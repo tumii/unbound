@@ -196,6 +196,17 @@ struct HoldTargets {
                                             WeaponBoxPose const& held,
                                             BodyMotion const& motion = {});
 
+/// \brief Share of the incoming tube leg (`p_in / k_tube_in_end`) by which the right elbow hint
+///   has turned from the default to `detail::liftElbowHint` (elbow out): 0.3, 15 ms of the 150 ms
+///   switch (engineering: before the gun reaches the arm on any shipped suit, slot and gun).
+inline constexpr double k_tube_lift_hint_out_share = 0.3;
+
+/// \brief Share of the incoming tube leg from which the right elbow hint turns from
+///   `detail::liftElbowHint` to `detail::keyElbowHint` (elbow straight back), reaching it at the
+///   hand-over: 0.85 (engineering: the measured right-arm clearance stays positive on every shipped
+///   suit, slot and gun; a later turn is a faster elbow swing).
+inline constexpr double k_tube_lift_hint_back_share = 0.85;
+
 /// \brief Both human arms of `state` for `aim` at `now`, on the body moved by `motion`.
 /// \pre `aim.frame` unit; `state.live.slots.current`, `presentation.previous_slot` and
 ///   `*presentation.hand_slot` (when engaged) < `k_inventory_slot_count`;
@@ -446,13 +457,18 @@ struct HoldTargets {
 ///   is solved with its default hint (`detail::defaultElbowHint`, elbow out and down; for the right
 ///   arm holding a hand-held gun on its settled hold the settled hold's pole hint
 ///   `poleBendHint(right shoulder, holdElbowPole(state, aim.frame, holdClassForSlot(...)), K.right
-///   - K.up)` stands in for the right default), except the right arm of an incoming tube gun, whose
-///   hint turns from the default to `detail::keyElbowHint` (elbow straight back) by `t /
-///   k_tube_in_end` and back to the default by `share(t, k_tube_in_end, 1)`
-///   (`detail::blendedHint`), the right arm on a returning tube gun (its hint above), and the
-///   Carry rule's right arm (below). Whether a wrist reaches its
-///   target on a switch leg is measured, not promised (animation/tube_layout.hpp's reach at the
-///   keys).
+///   - K.up)` stands in for the right default), except the right arm of an incoming tube gun: with
+///   `s = t / k_tube_in_end`, `D` the right default, `O = detail::liftElbowHint(K)` (elbow out) and
+///   `B = detail::keyElbowHint(K)` (elbow straight back), its hint is `detail::blendedHint(D, O, s
+///   / k_tube_lift_hint_out_share)` for `s < k_tube_lift_hint_out_share`, `O` up to
+///   `k_tube_lift_hint_back_share`, then `detail::blendedHint(O, B, (s -
+///   k_tube_lift_hint_back_share) / (1 - k_tube_lift_hint_back_share))` until the hand-over, and
+///   from `t >= k_tube_in_end` `detail::blendedHint(B, D, share(t, k_tube_in_end, 1))`; so the gun
+///   the right tube swings to the hip passes between the hip and the out-turned arm, and the elbow
+///   is straight back when the hand closes on the grip. Continuous in `t`. Two more arms have their
+///   own hint: the right arm on a returning tube gun (its hint above) and the Carry rule's right
+///   arm (below). Whether a wrist reaches its target on a switch leg is measured, not promised
+///   (animation/tube_layout.hpp's reach at the keys).
 ///
 ///   Carry. With `C = handCarryBox(state, aim, now, motion, presentation)` engaged
 ///   (hand_carry.hpp: the gun the right hand keeps in a low carry while a robot-carried slot is
