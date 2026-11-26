@@ -956,7 +956,7 @@ TEST(ThrusterPodPosesTest, EveryPodsArrivalReachIsItsRoots) {
     }
 }
 
-TEST(SlewedThrusterPodPosesTest, KeepsEveryPodsArrivalReach) {
+TEST(SlewedThrusterPodPosesTest, ArrivalReachFollowsTheDrawnAxis) {
     for (suit::SuitType const suit : k_pod_suits) {
         ThrusterClearance const table = buildThrusterClearance(suit, 3000.0 * mm);
         for (PodDemand const& demand : podDemands(suit)) {
@@ -969,7 +969,22 @@ TEST(SlewedThrusterPodPosesTest, KeepsEveryPodsArrivalReach) {
                 for (std::size_t i = 0; i < poses.count; ++i) {
                     SCOPED_TRACE(::testing::Message() << "suit " << static_cast<int>(suit)
                                                       << " pod " << i << " ns " << pose_ns);
-                    EXPECT_EQ(slewed.pods[i].arrival_reach_mm, poses.pods[i].arrival_reach_mm);
+                    BoneFrame const& frame = poses.torso.bones[toUnderlying(
+                        thrusterBone(suitThrusters(demand.state.spawn.suit_type)[i]))];
+                    Vec3<double> const& axis = slewed.pods[i].axis;
+                    ThrusterRoot const caps{
+                        .arrival_reach_mm = poses.pods[i].arrival_reach_mm,
+                        .arrival_reach_long_mm = poses.pods[i].arrival_reach_long_mm};
+                    double const expected = thrusterArrivalReachMm(
+                        caps, Vec3<double>{dot(frame.right, axis), dot(frame.forward, axis),
+                                           dot(frame.up, axis)});
+                    if (std::isfinite(expected)) {
+                        EXPECT_NEAR(slewed.pods[i].arrival_reach_mm, expected, 1e-6);
+                    } else {
+                        EXPECT_EQ(slewed.pods[i].arrival_reach_mm, expected);
+                    }
+                    EXPECT_EQ(slewed.pods[i].arrival_reach_long_mm,
+                              poses.pods[i].arrival_reach_long_mm);
                 }
             }
         }
@@ -1296,7 +1311,7 @@ TEST(SlewedThrusterPodPosesTest, EveryFieldButCentreAxisAndFiringIsTheInputs) {
                 EXPECT_TRUE(a.root_tangent.x == b.root_tangent.x &&
                             a.root_tangent.y == b.root_tangent.y &&
                             a.root_tangent.z == b.root_tangent.z);
-                EXPECT_EQ(a.arrival_reach_mm, b.arrival_reach_mm);
+                EXPECT_EQ(a.arrival_reach_long_mm, b.arrival_reach_long_mm);
                 EXPECT_TRUE(!b.firing || a.firing);
             }
             for (std::size_t k = 0; k < fr.in.torso.bones.size(); ++k) {
