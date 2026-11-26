@@ -286,11 +286,21 @@ HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim, Tick
     if (tube.incoming.has_value()) {
         right_hold = HandHold::k_grip;
         Vec3<double> const key_hint = detail::keyElbowHint(chest);
-        targets.right_hint =
-            switch_progress < k_tube_in_end
-                ? detail::blendedHint(right_default, key_hint, switch_progress / k_tube_in_end)
-                : detail::blendedHint(key_hint, right_default,
-                                      share_of(switch_progress, k_tube_in_end, 1.0));
+        Vec3<double> const lift_hint = detail::liftElbowHint(chest);
+        double const leg_share = switch_progress / k_tube_in_end;
+        if (switch_progress >= k_tube_in_end) {
+            targets.right_hint = detail::blendedHint(key_hint, right_default,
+                                                     share_of(switch_progress, k_tube_in_end, 1.0));
+        } else if (leg_share < k_tube_lift_hint_out_share) {
+            targets.right_hint = detail::blendedHint(right_default, lift_hint,
+                                                     leg_share / k_tube_lift_hint_out_share);
+        } else if (leg_share < k_tube_lift_hint_back_share) {
+            targets.right_hint = lift_hint;
+        } else {
+            targets.right_hint = detail::blendedHint(
+                lift_hint, key_hint,
+                (leg_share - k_tube_lift_hint_back_share) / (1.0 - k_tube_lift_hint_back_share));
+        }
         if (switch_progress < k_tube_in_end) {
             WeaponBoxPose const hand_over = incoming_at(tube.incoming->slot, k_tube_in_end);
             right = blend(ready_right_hand, grip_on(hand_over, held_weapon, BodySide::k_right),
