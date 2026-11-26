@@ -1293,6 +1293,21 @@ TEST(SlewedThrusterPodPosesTest, MidSlewTheCentreFollowsTheDrawnAxisNotTheTarget
     EXPECT_GT(between, 0) << "no pod's centre lay between its start and target slides";
 }
 
+// The light and the medium keep the short handle on every axis, so slewing never changes a cap.
+TEST(SlewedThrusterPodPosesTest, OnTheLightAndMediumSlewingLeavesEveryArrivalReach) {
+    for (suit::SuitType const suit : {suit::SuitType::k_light, suit::SuitType::k_medium}) {
+        SCOPED_TRACE(suit::name(suit));
+        std::vector<SlewFrame> const frames = slewRun(suit);
+        for (std::size_t n = 0; n < frames.size(); ++n) {
+            SlewFrame const& fr = frames[n];
+            for (std::size_t i = 0; i < fr.in.count; ++i) {
+                EXPECT_EQ(fr.out.pods[i].arrival_reach_mm, fr.in.pods[i].arrival_reach_mm)
+                    << "frame " << n << " pod " << i;
+            }
+        }
+    }
+}
+
 TEST(SlewedThrusterPodPosesTest, EveryFieldButCentreAxisAndFiringIsTheInputs) {
     for (suit::SuitType const suit : k_pod_suits) {
         SCOPED_TRACE(suit::name(suit));
@@ -3118,6 +3133,40 @@ TEST(DrawnThrusterPodPosesTest, ANonJettingStateHasNoFiringPod) {
             for (std::size_t i = 0; i < poses.count; ++i) EXPECT_FALSE(poses.pods[i].firing) << i;
         }
     }
+}
+
+// Smoke, as the renderer draws: a heavy at rest draws every main trunk with the long arrival
+// cap; jetting straight up (exhaust straight down), once settled, every firing main with the short.
+TEST(DrawnThrusterPodPosesTest, HeavyMainsDrawTheLongCapAtRestAndTheShortJettingUp) {
+    SuitMeshTable const& meshes = clearanceMeshTable();
+    suit::SuitType const suit = suit::SuitType::k_heavy;
+    double const long_cap = k_root_arrival_reach_long_mm[static_cast<std::size_t>(suit)];
+    std::span<ThrusterGeometry const> const specs = suitThrusters(suit);
+    auto settled = [&](PlayerState state) {
+        state.spawn.agent_id = 11;
+        ThrusterAimHold hold;
+        ThrusterPodPoses poses;
+        for (int f = 0; f < k_slew_settle_frames; ++f) {
+            poses = drawnThrusterPodPoses(state, AgentPresentation{}, aimAt(0, 0), BodyMotion{},
+                                          meshes, hold, k_pose_ns + f * k_slew_frame_ns);
+        }
+        return poses;
+    };
+    ThrusterPodPoses const rest = settled(podState(suit));
+    ThrusterPodPoses const up = settled(jettingUpState(suit));
+    int mains = 0;
+    int firing = 0;
+    for (std::size_t i = 0; i < specs.size(); ++i) {
+        if (!isMainThruster(specs[i].role)) continue;
+        SCOPED_TRACE(i);
+        ++mains;
+        EXPECT_NEAR(rest.pods[i].arrival_reach_mm, long_cap, 1e-9);
+        if (!up.pods[i].firing) continue;
+        ++firing;
+        EXPECT_NEAR(up.pods[i].arrival_reach_mm, k_root_arrival_reach_mm, 1e-9);
+    }
+    EXPECT_GT(mains, 0);
+    EXPECT_GT(firing, 0);
 }
 
 // --- jet trails from drawn pods (smoke) ---------------------
