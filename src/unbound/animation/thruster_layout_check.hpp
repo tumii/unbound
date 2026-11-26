@@ -113,6 +113,8 @@ struct ThrusterCheckFiring {
 ///   stow solid lies below or beside every medium stow solid, and positive when a small solid
 ///   enters a medium one or lies above it. Pure.
 /// \pre `suit` valid.
+/// \todo ISSUE 26-11-26-02 Stowed disc launcher S sight block reaches into the stowed disc launcher
+/// M
 [[nodiscard]] I64 stowFitDepthMm(suit::SuitType suit);
 
 /// \brief Every exhaust of `suit` at rest that meets a stowed gun: for every orb `i` of
