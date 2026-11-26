@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <limits>
 #include <numbers>
 #include <optional>
 #include <string>
@@ -978,10 +979,9 @@ TEST(TubeCurvesTest, EveryRootBallLiesWithinItsStowedGunsHeight) {
 }
 
 // Through every switch: every tube end not attached at both of two
-// consecutive 1 ms samples moves at most 20 mm between them at pitch 0, except the right one on
-// the outgoing tube leg, which follows the gun's free rear end (logged only); an end attached at
-// both rides its grip point and is not speed-bounded; every end continuous across the keys,
-// `attached` exactly while the tube holds the gun, an attached end on its attach point, every
+// consecutive 1 ms samples moves at most 20 mm between them at pitch 0, with no exception; an end
+// attached at both rides its grip point and is not speed-bounded; every end continuous across the
+// keys, `attached` exactly while the tube holds the gun, an attached end on its attach point, every
 // control point finite.
 TEST(TubeSwitchMatrixTest, TubeEndsAreContinuousAndHoldTheGunAtItsAttachPoints) {
     for (suit::SuitType const suit : k_suits) {
@@ -1035,11 +1035,8 @@ TEST(TubeSwitchMatrixTest, TubeEndsAreContinuousAndHoldTheGunAtItsAttachPoints) 
                                 Length const step =
                                     magnitude(toLength(c.shape.bend_mm[3]) - toLength(*last[side]));
                                 logs[side].add(step);
-                                bool const chasing_rear =
-                                    !incoming && c.side == TubeSide::k_right &&
-                                    tubeOutgoingProgress(s.state, now) >= k_hand_back_end - 1e-3;
                                 bool const held_both = c.attached && last_attached[side];
-                                if (pitch == 0.0 && !held_both && !chasing_rear) {
+                                if (pitch == 0.0 && !held_both) {
                                     EXPECT_LE(step, k_max_jump) << ms << " side " << side;
                                 }
                             }
@@ -1102,6 +1099,141 @@ TEST(TubeCurvesTest, TheReleasedRightTubePullsBackThenRestsBeforeTheSwitchEnds) 
             }
             expectNear(rest, right_end(at(k_tube_in_end + k_tube_release_share) + 1000 * ns),
                        k_on_point);
+        }
+    }
+}
+
+// --- tubeCurves: the outgoing right end, tangent turn and shape step ---
+
+// The end tangent as tubeCurves' Doxygen defines it.
+Vec3<double> endTangent(TubeCurve const& c) {
+    Vec3<double> d = c.shape.bend_mm[3] - c.shape.bend_mm[2];
+    if (magnitude(d) < 1e-9) d = c.shape.leg_mm[3] - c.shape.leg_mm[2];
+    if (magnitude(d) < 1e-9) d = c.shape.leg_mm[3] - c.shape.leg_mm[0];
+    return normalized(d);
+}
+
+std::vector<Vec3<double>> polyline(TubeCurve const& c) {
+    std::vector<Vec3<double>> out;
+    for (int q = 0; q <= 32; ++q) out.push_back(tubeCurvePoint(c, q / 32.0));
+    return out;
+}
+
+double pointToPolylineMm(Vec3<double> const& p, std::vector<Vec3<double>> const& line) {
+    double best = std::numeric_limits<double>::infinity();
+    for (std::size_t i = 0; i + 1 < line.size(); ++i) {
+        Vec3<double> const ab = line[i + 1] - line[i];
+        double const len2 = dot(ab, ab);
+        double const t = len2 > 0.0 ? std::clamp(dot(p - line[i], ab) / len2, 0.0, 1.0) : 0.0;
+        best = std::min(best, magnitude(p - (line[i] + ab * t)));
+    }
+    return best;
+}
+
+double hausdorffMm(std::vector<Vec3<double>> const& a, std::vector<Vec3<double>> const& b) {
+    double h = 0.0;
+    for (Vec3<double> const& p : a) h = std::max(h, pointToPolylineMm(p, b));
+    for (Vec3<double> const& p : b) h = std::max(h, pointToPolylineMm(p, a));
+    return h;
+}
+
+TubeCurve rightCurve(std::vector<TubeCurve> const& curves, StowSlot slot) {
+    for (TubeCurve const& c : curves) {
+        if (c.slot == slot && c.side == TubeSide::k_right) return c;
+    }
+    ADD_FAILURE() << "no right tube";
+    return curves.front();
+}
+
+// On the outgoing tube leg the own slot's right tube is free and its end runs linearly in `p_out`
+// from its rest end (the drawn state's free end) to `R` of the gun's stow box; one sample before
+// the end it is near `R`, at the end and after it attached on `R`.
+TEST(TubeSwitchMatrixTest, TheOutgoingRightTubeEndRunsLinearlyFromItsRestEndToItsStowGrip) {
+    for (suit::SuitType const suit : k_suits) {
+        std::int64_t const d_ns = switchNs(suit);
+        int const d_ms = static_cast<int>(d_ns / 1'000'000);
+        for (auto const& [slot, layout] : layouts(suit)) {
+            weapon::WeaponType const gun =
+                layout.state.spawn.loadout.weapons[static_cast<std::size_t>(layout.slot)];
+            Switching const s = outgoingSwitch(layout);
+            PlayerState drawn = layout.state;
+            drawn.live.slots.current = static_cast<std::uint8_t>(layout.slot);
+            MilliMeterI32 const r = tubeArm(suit, slot, TubeSide::k_right)->radius;
+            for (double const pitch : k_pitches_deg) {
+                SCOPED_TRACE(label(suit, slot, gun, pitch));
+                WeaponAim const aim = aimAt(s.state, pitch);
+                Vec3<Length> const grip =
+                    tubeGraspPoint(tubeStowPose(s.state, aim, layout.slot), gun, TubeSide::k_right,
+                                   r, tubeGraspRight(suit, slot, gun, r));
+                TickPoint const t_hb =
+                    k_now + static_cast<std::int64_t>(std::llround(k_hand_back_end * d_ns)) * ns;
+                double const p_hb = tubeOutgoingProgress(s.state, t_hb);
+                ASSERT_NEAR(p_hb, k_hand_back_end, 1e-6);
+                TubeCurve const c0 = rightCurve(curvesAt(s, pitch, t_hb), slot);
+                EXPECT_FALSE(c0.attached);
+                Vec3<Length> const e0 = toLength(c0.shape.bend_mm[3]);
+                Vec3<Length> const rest =
+                    toLength(rightCurve(tubeCurves(drawn, aimAt(drawn, pitch), t_hb), slot)
+                                 .shape.bend_mm[3]);
+                expectNear(rest, e0, k_on_key);
+                int samples = 0;
+                for (int ms = 0; ms < d_ms; ++ms) {
+                    TickPoint const now = atMs(ms);
+                    double const p = tubeOutgoingProgress(s.state, now);
+                    if (p < p_hb || p >= 1.0) continue;
+                    TubeCurve const c = rightCurve(curvesAt(s, pitch, now), slot);
+                    EXPECT_FALSE(c.attached) << ms;
+                    double const f = (p - p_hb) / (1.0 - p_hb);
+                    expectNear(e0 + (grip - e0) * f, toLength(c.shape.bend_mm[3]), k_on_key);
+                    ++samples;
+                }
+                EXPECT_GT(samples, 0);
+                TubeCurve const last =
+                    rightCurve(curvesAt(s, pitch, k_now + (d_ns - 1'000'000) * ns), slot);
+                EXPECT_LE(magnitude(toLength(last.shape.bend_mm[3]) - grip), k_max_jump);
+                for (std::int64_t const after : {std::int64_t{0}, std::int64_t{10'000'000}}) {
+                    TubeCurve const c =
+                        rightCurve(curvesAt(s, pitch, k_now + (d_ns + after) * ns), slot);
+                    EXPECT_TRUE(c.attached) << after;
+                    expectNear(grip, toLength(c.shape.bend_mm[3]), k_on_point);
+                }
+            }
+        }
+    }
+}
+
+// For every tube, both paths and pitches -60, 0 and 60, per pair of consecutive 1 ms samples: an
+// end not attached at both turns its tangent by at most 6 degrees; the 33-point polylines lie
+// within the end's move plus 20 mm of each other (symmetric Hausdorff distance).
+TEST(TubeSwitchMatrixTest, TubeEndTangentsTurnSlowlyAndShapesStepWithTheirEnds) {
+    double const max_turn = std::cos(6.0 * std::numbers::pi / 180.0);
+    for (suit::SuitType const suit : k_suits) {
+        int const d_ms = static_cast<int>(switchNs(suit) / 1'000'000);
+        for (auto const& [slot, layout] : layouts(suit)) {
+            weapon::WeaponType const gun =
+                layout.state.spawn.loadout.weapons[static_cast<std::size_t>(layout.slot)];
+            for (bool const incoming : {true, false}) {
+                Switching const s = incoming ? incomingSwitch(layout) : outgoingSwitch(layout);
+                for (double const pitch : k_pitches_deg) {
+                    SCOPED_TRACE(label(suit, slot, gun, pitch) + (incoming ? " in" : " out"));
+                    std::vector<TubeCurve> prev = curvesAt(s, pitch, atMs(0));
+                    for (int ms = 1; ms <= d_ms; ++ms) {
+                        std::vector<TubeCurve> const cur = curvesAt(s, pitch, atMs(ms));
+                        ASSERT_EQ(cur.size(), prev.size());
+                        for (std::size_t i = 0; i < cur.size(); ++i) {
+                            double const end_move =
+                                magnitude(cur[i].shape.bend_mm[3] - prev[i].shape.bend_mm[3]);
+                            EXPECT_LE(hausdorffMm(polyline(prev[i]), polyline(cur[i])),
+                                      end_move + 20.0)
+                                << "tube " << i << " at " << ms;
+                            if (cur[i].attached && prev[i].attached) continue;
+                            EXPECT_GE(dot(endTangent(prev[i]), endTangent(cur[i])), max_turn)
+                                << "tube " << i << " at " << ms;
+                        }
+                        prev = cur;
+                    }
+                }
+            }
         }
     }
 }
@@ -1180,6 +1312,7 @@ TEST(TubeLayoutTest, EverySlotGunsSwitchPathsStayInReachAndLogTheirClearance) {
                         c.main_mm[i], c.gun_mm[i], c.own_gun_mm[i], c.end_step_mm[i],
                         c.shape_step_mm[i]);
                     EXPECT_LE(c.shape_step_mm[i], c.end_step_mm[i] + 20.0);
+                    EXPECT_GE(c.main_mm[i], 0.0) << "switching tubes against the main orbs";
                 }
                 std::printf("[measured] %s stretch %.2f\n", label(suit, slot, gun, 0.0).c_str(),
                             tubeMaxStretch(*layout));
