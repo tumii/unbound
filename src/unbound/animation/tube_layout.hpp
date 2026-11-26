@@ -152,19 +152,24 @@ struct TubePathMeasure {
 ///   (15 mm surface sampling, `extra` the rest thruster trunks), every gun of `tubeSlotGuns`;
 ///   measured, not promised. Least per suit and slot, with gun, path and ms
 ///   of the switch:
-///   - light small: body 0.0 (in 0); main 30.7 (chaingun S, out 146.0); trunks 6.3 (chaingun S,
-///     in 0); stowed guns none;
+///   - light small: body 0.0 (in 0); main 25.1 (chaingun S, in 3.6); trunks 6.3 (chaingun S, in
+///     0); stowed guns none;
 ///   - medium small: body 0.0 (in 0); main 0.0 (chaingun S, in 0); trunks 0.8 (chaingun S, in 0);
 ///     stowed guns 28.2 (disc launcher S, in 0);
-///   - medium medium: body 0.0 (in 0); main 148.4 (disc launcher M, in 31.0); trunks 3.3
-///     (chaingun S, in 0); stowed guns -12.3 (chaingun M, in 5.8);
-///   - heavy small: body 0.0 (chaingun S, in 0); main -57.3 (chaingun S, out 147.8); waist -1.7
-///     (impaler S, in 19.5); trunks -42.0 (impaler S, in 2.4); stowed guns -72.4 (chaingun S, out
-///     147.3);
-///   - heavy medium: body 0.0 (chaingun S, in 0); main 74.2 (disc launcher M, in 33.0); waist
-///     -27.8 (disc launcher M, in 28.5); trunks -12.8 (disc launcher M, in 28.5); stowed guns
-///     -90.6 (chaingun M, out 144.2).
-///   Shares per path: 284 to 342 on average per suit and slot, 351 at most.
+///   - medium medium: body 0.0 (in 0); main 111.1 (disc launcher M, in 31.0); trunks 3.3
+///     (chaingun S, in 0); stowed guns 6.0 (disc launcher M, in 0);
+///   - heavy small: body 0.0 (chaingun S, in 0); main 4.2 (chaingun S, in 0); waist 19.4 (disc
+///     launcher S, in 25.5); trunks -4.0 (chaingun S, in 0); stowed guns -72.6 (chaingun S, out
+///     142.7);
+///   - heavy medium: body 0.0 (chaingun S, in 0); main 100.5 (disc launcher M, in 34.5); waist
+///     5.1 (disc launcher M, in 30.0); trunks 20.2 (disc launcher M, in 30.0); stowed guns -90.4
+///     (chaingun M, out 143.7).
+///   Shares per path: 259 to 341 on average per suit and slot, 358 at most.
+///   Deviations (the swing anchor cannot reach them):
+///   - heavy small: a stowed gun lies 4.0 mm into a rest trunk at its stow;
+///   - heavy: each gun returning to its stow passes through the gun on the large carrier over the
+///     last 10 ms of the outgoing tube leg. On the small slot that is -72.6 mm (the large
+///     stand-in); on the medium slot -90.4 mm (the loadout's chaingun S on the large carrier).
 /// \todo ISSUE 26-10-19-02 Tube clearance residuals
 /// \pre `sample_mm > 0`; `keys`' directions unit within 1/1000; every sphere of `extra` has a
 ///   finite centre and `radius_mm >= 0`.
@@ -207,7 +212,7 @@ inline constexpr double k_tube_root_skip = 2.5;
 /// \detail Promised on the shipped rows (asserted, every suit, slot and gun of `tubeSlotGuns`):
 ///   `own_stow_mm >= 0` (measured least: 3.82 on heavy small `shuriken_launcher_s`, at least 3.9
 ///   on every other suit and slot); `shape_step_mm[i] <= end_step_mm[i] + 20` (measured excess
-///   `shape_step_mm[i] - end_step_mm[i]` at most 3.0); `stow_body_mm >= 0`, `rest_body_mm >= 0`
+///   `shape_step_mm[i] - end_step_mm[i]` at most 15.6); `stow_body_mm >= 0`, `rest_body_mm >= 0`
 ///   and `rest_main_mm >= 0` (measured least: 15.95, 15.03 and 80.89).
 struct TubeClearance {
     std::array<double, 2> body_mm;
@@ -288,7 +293,7 @@ struct TubeRightArmClearance {
 };
 
 /// \brief The right arm against `layout`'s switching gun on the table's keys
-///   (`tubeSwitchKeys`).
+///   (`tubeSwitchKeys`); equals the keys overload with the table's keys.
 /// \detail At every share `s` of `tubeSampleShares(layout, keys)` and on each path whose gun pose
 ///   at `s` (`tubeIncomingPoseOn` / `tubeOutgoingPoseOn`) has a `holder` other than
 ///   `Holder::k_right_hand`: the layout state switched at `t0` (incoming: current `layout.slot`,
@@ -304,15 +309,30 @@ struct TubeRightArmClearance {
 ///   `k_tube_gun_inflation_mm`; negative means the inflated box meets the arm. `+inf` (time 0,
 ///   not incoming) when no sample qualifies. Pure.
 ///   Promised on the shipped rows (asserted, every suit, slot and gun of `tubeSlotGuns`):
-///   `upper_arm_mm >= 0` and `forearm_mm >= 0` (measured least: 105.7 and 14.1).
+///   `upper_arm_mm >= 0` and `forearm_mm >= 0` (measured least: 105.7 and 10.6).
 ///   Measured on the shipped rows by `tools/arm_layout --tubes --report` (15 mm), least per suit
 ///   and slot (upper arm; forearm), with gun, path and ms: light small 122.5 (impaler S, out
-///   20.0); 46.0 (impaler S, in 44.5); medium small 126.9 (disc launcher S, out 20.0); 58.3
-///   (impaler S, in 45.0); medium medium 105.7 (disc launcher M, out 20.0); 14.1 (impaler M, in
-///   44.5); heavy small 162.3 (impaler S, out 20.0); 81.0 (impaler S, in 45.5); heavy medium
-///   117.1 (disc launcher M, in 33.0); 14.6 (impaler M, in 44.5).
+///   20.0); 42.3 (impaler S, in 44.5); medium small 126.9 (disc launcher S, out 20.0); 58.7
+///   (impaler S, in 44.5); medium medium 105.7 (disc launcher M, out 20.0); 10.6 (impaler M, in
+///   44.5); heavy small 162.3 (impaler S, out 20.0); 71.7 (impaler S, in 45.5); heavy medium
+///   132.7 (impaler M, in 37.0); 14.2 (impaler M, in 45.0).
 /// \pre `layout` from `tubeLayoutState`; `sample_mm > 0`.
 [[nodiscard]] TubeRightArmClearance measureTubeRightArm(TubeLayoutState const& layout,
+                                                        double sample_mm);
+
+/// \brief `measureTubeRightArm` with the switching gun on the paths of `keys` in place of the
+///   table's: the same samples (`tubeSampleShares(layout, keys)`), the same legs (holder other
+///   than `Holder::k_right_hand`), the same capsules and inflation; the gun pose at each share is
+///   `tubeIncomingPoseOn` / `tubeOutgoingPoseOn` with `keys`. The right arm is `humanArmPoses` of
+///   the layout state, which reads the table's keys; on these legs it depends only on the
+///   `hand_over` and `take_over` keys, hence the precondition. With the table's keys
+///   (`*tubeSwitchKeys(suit, slot, gun)`) every field equals `measureTubeRightArm(layout,
+///   sample_mm)`. Pure.
+/// \pre `layout` from `tubeLayoutState`; `sample_mm > 0`; `keys`' directions unit within 1/1000;
+///   `keys.hand_over` and `keys.take_over` equal the table's for the layout's suit, slot and gun
+///   (otherwise the arm and the gun disagree: the result is unspecified).
+[[nodiscard]] TubeRightArmClearance measureTubeRightArm(TubeLayoutState const& layout,
+                                                        TubeSwitchKeys const& keys,
                                                         double sample_mm);
 
 /// \brief The largest stretch of `suit`'s tubes over every switch of `layout`'s gun (incoming and
