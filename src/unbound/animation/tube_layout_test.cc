@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "src/unbound/animation/tube_switch.hpp"
+#include "unbound/common/suit/suit_description.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
@@ -81,11 +82,7 @@ double switchMs(suit::SuitType suit) {
     return static_cast<double>(toNanos(suit::describe(suit).slot_switch_duration)) * 1e-6;
 }
 
-WeaponAim forwardAim() {
-    WeaponAim aim{};
-    aim.frame = {0.0, 1.0, 0.0};
-    return aim;
-}
+WeaponAim forwardAim() { return WeaponAim{.frame = {0.0, 1.0, 0.0}, .target = {}}; }
 
 SwitchGunPose poseOn(Case const& c, bool incoming, double share) {
     return incoming
@@ -290,32 +287,62 @@ TEST(TubePathsMeasureTest, SharesOrbsStowedGunsAndNoExtraOnEveryGun) {
     }
 }
 
-TEST(TubePathsMeasureTest, AnotherCountedGunInTheLoadoutIsAlwaysMeasured) {
-    for (Case const& c : cases()) {
-        SCOPED_TRACE(label(c));
-        bool other = false;
+// The state `measureTubeClearance` measures in, by its stated stand-in rule: the layout's loadout
+// plus, in order, a chaingun M (small tube slot, capacity has a medium carrier), a chaingun S
+// (medium tube slot, capacity has a small carrier) and the stand-in large gun (capacity has a
+// large carrier), each in the first empty numbered position only, dropped when that would move
+// `layout.slot` off its tube slot or when no position is empty.
+PlayerState standInState(Case const& c) {
+    PlayerState state = c.layout.state;
+    suit::WeaponCapacity const& cap = suit::describe(c.suit).capacity;
+    std::vector<weapon::WeaponType> stand_ins;
+    if (c.slot == StowSlot::k_small && cap.medium > 0) {
+        stand_ins.push_back(weapon::WeaponType::k_chaingun_m);
+    }
+    if (c.slot == StowSlot::k_medium && cap.small > 0) {
+        stand_ins.push_back(weapon::WeaponType::k_chaingun_s);
+    }
+    if (cap.large > 0) stand_ins.push_back(tubeStandInLargeGun());
+    for (weapon::WeaponType const w : stand_ins) {
         for (auto s = static_cast<int>(InventorySlot::k_weapon_1);
              s <= static_cast<int>(InventorySlot::k_weapon_4); ++s) {
-            auto const slot = static_cast<InventorySlot>(s);
-            if (slot == c.layout.slot) continue;
-            weapon::WeaponCategoryType const k =
-                carrierClass(c.suit, c.layout.state.spawn.loadout.weapons, slot);
-            if (k == weapon::WeaponCategoryType::k_small ||
-                k == weapon::WeaponCategoryType::k_medium ||
-                k == weapon::WeaponCategoryType::k_large) {
-                other = true;
-            }
+            auto& at = state.spawn.loadout.weapons[static_cast<std::size_t>(s)];
+            if (at != weapon::WeaponType::k_none) continue;
+            PlayerState trial = state;
+            trial.spawn.loadout.weapons[static_cast<std::size_t>(s)] = w;
+            if (tubeSlotOf(trial, c.layout.slot) == c.slot) state = trial;
+            break;  // only the first empty position is tried
         }
-        if (!other) continue;
-        EXPECT_TRUE(std::isfinite(measureTubePaths(c.layout, c.keys, k_coarse_mm).stowed_gun_mm));
     }
+    return state;
 }
 
-TEST(TubePathsMeasureTest, TheLightSmallSlotHasNoOtherStowedGun) {
+// Whether another numbered slot of `state` holds a gun on a small, medium or large carrier.
+bool hasOtherCountedGun(Case const& c, PlayerState const& state) {
+    for (auto s = static_cast<int>(InventorySlot::k_weapon_1);
+         s <= static_cast<int>(InventorySlot::k_weapon_4); ++s) {
+        auto const slot = static_cast<InventorySlot>(s);
+        if (slot == c.layout.slot) continue;
+        weapon::WeaponCategoryType const k =
+            carrierClass(c.suit, state.spawn.loadout.weapons, slot);
+        if (k == weapon::WeaponCategoryType::k_small || k == weapon::WeaponCategoryType::k_medium ||
+            k == weapon::WeaponCategoryType::k_large) {
+            return true;
+        }
+    }
+    return false;
+}
+
+TEST(TubePathsMeasureTest, StowedGunIsInfiniteExactlyWithoutAnotherCountedGun) {
     for (Case const& c : cases()) {
-        if (c.suit != suit::SuitType::k_light || c.slot != StowSlot::k_small) continue;
         SCOPED_TRACE(label(c));
-        EXPECT_EQ(measureTubePaths(c.layout, c.keys, k_coarse_mm).stowed_gun_mm, k_inf);
+        bool const other = hasOtherCountedGun(c, standInState(c));
+        double const v = measureTubePaths(c.layout, c.keys, k_coarse_mm).stowed_gun_mm;
+        if (other) {
+            EXPECT_TRUE(std::isfinite(v)) << v;
+        } else {
+            EXPECT_EQ(v, k_inf);
+        }
     }
 }
 
