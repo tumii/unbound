@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <optional>
+#include <span>
 #include <vector>
 
 #include "src/unbound/animation/tube_switch.hpp"
@@ -13,8 +14,9 @@
 #include "unbound/state/agent.hpp"
 
 // The promise model of the tube switch: the guns a stow slot holds, a state that stows one of them
-// there, and the clearance of its switch paths against the core body and the thruster orbs, the
-// hands' reach at the keys and the tubes' stretch. Read by the tube search (tools/arm_layout
+// there, and the clearance of its switch paths against the core body, the thruster orbs,
+// caller-given sphere obstacles, the other stowed guns and the right arm, the hands' reach at the
+// keys and the tubes' stretch. Read by the tube search (tools/arm_layout
 // --tubes) and the tube tests; never by the game.
 namespace unbound {
 
@@ -95,7 +97,15 @@ struct TubeLayoutState {
 ///   of 150) of each minimum, and `body_incoming`, `main_incoming`, `waist_incoming` whether it was
 ///   on the incoming path. The samples: the incoming and the outgoing path of the gun at every
 ///   share of `tubeSampleShares(layout, keys)` (`share_count` of them per path), at pitch 0, zero
-///   motion; a sample's time is its share times the suit's switch duration.
+///   motion; a sample's time is its share times the suit's switch duration. `stowed_gun_mm`: the
+///   suit's other stowed guns, placed as `measureTubeClearance` places them (the layout's loadout
+///   plus its extras), each the box `idleWeaponPose` gives it with the current slot melee and no
+///   switch, counted when its `carrierClass` is small, medium or large: the least, over the
+///   surface points of either box (`sample_mm` grid), of the point's signed distance to the other
+///   box, minus `k_tube_gun_inflation_mm`. `extra_mm`: the spheres of `extra`, exact box-to-sphere
+///   signed distance minus the sphere's radius and `k_tube_gun_inflation_mm`. Each with the time
+///   and path of its minimum (`*_ms`, `*_incoming`); `+inf` (time 0, not incoming) with nothing
+///   to measure. Both are measurements, like `body_mm`.
 ///   `incoming_length_mm` (tube leg, hand leg) and `outgoing_length_mm` (right hand, left hand,
 ///   tube leg): the driven point's path length per leg (see `held_step_mm`), from the same samples.
 ///   `right_reach_mm`: the right wrist target's distance at the hand-over key (`gripTarget` on the
@@ -123,13 +133,22 @@ struct TubePathMeasure {
     double right_reach_mm;
     double left_reach_mm;
     double held_step_mm;
+    double stowed_gun_mm;
+    double stowed_gun_ms;
+    bool stowed_gun_incoming;
+    double extra_mm;
+    double extra_ms;
+    bool extra_incoming;
     std::size_t share_count;
 };
 
-/// \brief The measure of `layout`'s gun on the paths of `keys` (see `TubePathMeasure`).
-/// \pre `sample_mm > 0`; `keys`' directions unit within 1/1000.
+/// \brief The measure of `layout`'s gun on the paths of `keys` (see `TubePathMeasure`), with the
+///   caller's sphere obstacles `extra` (none by default).
+/// \pre `sample_mm > 0`; `keys`' directions unit within 1/1000; every sphere of `extra` has a
+///   finite centre and `radius_mm >= 0`.
 [[nodiscard]] TubePathMeasure measureTubePaths(TubeLayoutState const& layout,
-                                               TubeSwitchKeys const& keys, double sample_mm);
+                                               TubeSwitchKeys const& keys, double sample_mm,
+                                               std::span<TubeObstacleSphere const> extra = {});
 
 /// \brief How many tube radii from its root a tube sample must lie to count in
 ///   `measureTubeClearance`: the root itself is seated in the back.
@@ -159,7 +178,10 @@ inline constexpr double k_tube_root_skip = 2.5;
 ///   tubes of the measured gun's slot against the core body (as `body_mm`: same parts, 33
 ///   samples, root skip). `rest_body_mm` and `rest_main_mm`: the drawn state (the measured gun's
 ///   slot current, no switch), that slot's two free rest stubs against the core body and the main
-///   thruster orbs (as `body_mm` and `main_mm`).
+///   thruster orbs (as `body_mm` and `main_mm`). `extra_mm[i]`, `stow_extra_mm`, `rest_extra_mm`:
+///   as `main_mm[i]`, `stow_body_mm` and `rest_main_mm` (same tubes, samples and root skip)
+///   against the spheres of `extra`: the least `|p - c| - radius_mm - r` over tube samples `p`
+///   (tube radius `r`) and spheres; `+inf` with no sphere. Measured, not promised.
 /// \detail Promised on the shipped rows (asserted, every suit, slot and gun of `tubeSlotGuns`):
 ///   `own_stow_mm >= 0` (measured least: 3.82 on heavy small `shuriken_launcher_s`, at least 3.9
 ///   on every other suit and slot); `shape_step_mm[i] <= end_step_mm[i] + 20` (measured excess
@@ -176,6 +198,9 @@ struct TubeClearance {
     double stow_body_mm;
     double rest_body_mm;
     double rest_main_mm;
+    std::array<double, 2> extra_mm;
+    double stow_extra_mm;
+    double rest_extra_mm;
 };
 
 /// \brief The most 1 ms samples of a fresh tube switch a switching gun may be inside the turning
@@ -218,9 +243,42 @@ struct LiftArmClearance {
 ///   other stowed guns present: the layout's loadout plus, in free numbered positions, a chaingun M
 ///   on the other tube slot (a chaingun S when that is the small slot) and `tubeStandInLargeGun()`
 ///   on the large carrier where the suit has them and adding them keeps `layout.slot` on its
-///   carrier. Measured, not promised. Reads the table's keys. Pure.
-/// \pre `layout` from `tubeLayoutState`.
-[[nodiscard]] TubeClearance measureTubeClearance(TubeLayoutState const& layout);
+///   carrier, with the caller's sphere obstacles `extra` (none by default). Measured, not promised.
+///   Reads the table's keys. Pure.
+/// \pre `layout` from `tubeLayoutState`; `extra` as `measureTubePaths`.
+[[nodiscard]] TubeClearance measureTubeClearance(TubeLayoutState const& layout,
+                                                 std::span<TubeObstacleSphere const> extra = {});
+
+/// \brief How close the switching gun comes to the right arm while the right hand does not hold
+///   it: per capsule the least distance (mm) and the time (ms of the switch) and path of that
+///   least.
+struct TubeRightArmClearance {
+    double upper_arm_mm;
+    double upper_arm_ms;
+    bool upper_arm_incoming;
+    double forearm_mm;
+    double forearm_ms;
+    bool forearm_incoming;
+};
+
+/// \brief The right arm against `layout`'s switching gun on the table's keys
+///   (`tubeSwitchKeys`).
+/// \detail At every share `s` of `tubeSampleShares(layout, keys)` and on each path whose gun pose
+///   at `s` (`tubeIncomingPoseOn` / `tubeOutgoingPoseOn`) has a `holder` other than
+///   `Holder::k_right_hand`: the layout state switched at `t0` (incoming: current `layout.slot`,
+///   `previous_slot` melee; outgoing: current melee, `previous_slot` `layout.slot`), at `now = t0
+///   + llround(s D)` with `D` the suit's switch duration in ns, its right arm `R =
+///   humanArmPoses(state, {0, 1, 0}, now, {}, presentation).right`. `upper_arm_mm`: the capsule
+///   from `R.shoulder` to `R.elbow` with radius `max(radius, end_radius)` of `suitCoreBody`'s right
+///   `k_upper_arm` part; `forearm_mm`: the capsule from `R.elbow` to the midpoint of `R.elbow` and
+///   `R.wrist` with the right `k_forearm` part's radius likewise (the wrist half closes on the grip
+///   at the hand-over and is not counted). Each: the least, over the surface points of the folded
+///   gun box at `sample_mm`, of the point's distance to the capsule surface, minus
+///   `k_tube_gun_inflation_mm`; negative means the inflated box meets the arm. `+inf` (time 0,
+///   not incoming) when no sample qualifies. Measured, not promised. Pure.
+/// \pre `layout` from `tubeLayoutState`; `sample_mm > 0`.
+[[nodiscard]] TubeRightArmClearance measureTubeRightArm(TubeLayoutState const& layout,
+                                                        double sample_mm);
 
 /// \brief The largest stretch of `suit`'s tubes over every switch of `layout`'s gun (incoming and
 ///   outgoing, `k_tube_sample_share` steps, pitch 0): the greatest ratio of a tube curve's length
