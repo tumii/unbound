@@ -167,9 +167,11 @@ V catmullRom(std::span<V const> points, std::size_t i, double u) {
 ///   `keys`: the driven point (each key's anchor, or each key's muzzle face centre when
 ///   `by_muzzle`) at uniform arc-length speed along the spline through those points, the frame
 ///   slerped by the segment parameter. The result's `anchor` (or `muzzle` when `by_muzzle`) is the
-///   driven point.
+///   driven point. On the leg's first segment the slerp parameter is 0 up to `delay_first` of the
+///   segment parameter and rises linearly to 1 after; on its last segment it rises linearly to 1
+///   at `1 - delay_last` and stays 1 after. A delay of 0 leaves the segment's parameter as is.
 Key legPose(std::span<Key const> keys, std::size_t first, std::size_t last, double s,
-            bool by_muzzle = false) {
+            bool by_muzzle = false, double delay_first = 0.0, double delay_last = 0.0) {
     std::vector<V> points;
     points.reserve(keys.size());
     for (Key const& key : keys) points.push_back(by_muzzle ? key.muzzle : key.anchor);
@@ -214,7 +216,13 @@ Key legPose(std::span<Key const> keys, std::size_t first, std::size_t last, doub
     }
     Key const& a = keys[seg];
     Key const& b = keys[seg + 1];
-    Quat const q = slerp(quatOf(a.right, a.forward, a.up), quatOf(b.right, b.forward, b.up), u);
+    double turn = u;
+    if (seg == first && delay_first > 0.0) {
+        turn = u <= delay_first ? 0.0 : (u - delay_first) / (1.0 - delay_first);
+    } else if (seg + 1 == last && delay_last > 0.0) {
+        turn = u < 1.0 - delay_last ? u / (1.0 - delay_last) : 1.0;
+    }
+    Quat const q = slerp(quatOf(a.right, a.forward, a.up), quatOf(b.right, b.forward, b.up), turn);
     V const forward = normalized(rotated(q, V{0.0, 1.0, 0.0}));
     V const up = normalized(rotated(q, V{0.0, 0.0, 1.0}));
     V const driven = catmullRom(points, seg, u);
@@ -461,7 +469,8 @@ SwitchGunPose tubeIncomingPoseOn(PlayerState const& state, WeaponAim const& aim,
     std::array<Key, 4> const path{key_box(keys.stow), key_box(keys.swing), key_box(keys.hand_over),
                                   keyOf(firingWeaponPose(state, aim, slot))};
     if (p < k_tube_in_end) {
-        return SwitchGunPose{.box = boxOn(legPose(path, 0, 2, std::max(p, 0.0) / k_tube_in_end),
+        return SwitchGunPose{.box = boxOn(legPose(path, 0, 2, std::max(p, 0.0) / k_tube_in_end,
+                                                  false, k_tube_stow_turn_delay, 0.0),
                                           envelopeOf(weapon, 0.0)),
                              .holder = Holder::k_right_tube,
                              .slot = slot,
@@ -502,12 +511,12 @@ SwitchGunPose tubeOutgoingPoseOn(PlayerState const& state, WeaponAim const& aim,
             .slot = slot,
             .p = p};
     }
-    return SwitchGunPose{
-        .box = boxOnMuzzle(legPose(path, 2, 4, shareOf(p, k_hand_back_end, 1.0), true),
-                           envelopeOf(weapon, 0.0)),
-        .holder = Holder::k_left_tube,
-        .slot = slot,
-        .p = p};
+    return SwitchGunPose{.box = boxOnMuzzle(legPose(path, 2, 4, shareOf(p, k_hand_back_end, 1.0),
+                                                    true, 0.0, k_tube_stow_turn_delay),
+                                            envelopeOf(weapon, 0.0)),
+                         .holder = Holder::k_left_tube,
+                         .slot = slot,
+                         .p = p};
 }
 
 TubeSwitchPoses tubeSwitchPosesAt(PlayerState const& state, WeaponAim const& aim, double p_in,
