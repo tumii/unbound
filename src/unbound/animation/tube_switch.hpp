@@ -354,7 +354,6 @@ struct TubeCurve {
     bool attached;
 };
 
-/// \todo ISSUE 26-10-19-01 Outgoing right tube end chases the gun's free end
 /// \brief The tubes of `state` at `now`: one curve per tube of the suit (`tubeArm` engaged), small
 ///   slot first, right before left in each slot (two curves on the light, four on the medium and
 ///   heavy).
@@ -382,25 +381,36 @@ struct TubeCurve {
 ///     back away from the gun the hand lifts, then curls to rest; the left tube free, its end
 ///     moving linearly from `F` of the stow box to its rest end over `[0, k_tube_in_end]`;
 ///   - on a stow path (the `outgoing` or `outgoing_other` pose of `tubeSwitchPoses`, `p_out` its
-///     `p`): the left tube attached on `F(B)` from
-///     `k_hand_back_end` on, before that free, its end moving linearly from its rest end to `F` of
-///     the left hand-over box over `[k_hand_back_end - k_tube_in_end, k_hand_back_end]`; the right
-///     tube free, its end moving linearly from its rest end to `R(B)` over `[k_hand_back_end, 1]`
-///     (so it is on `R` of the stow box when the gun arrives).
+///     `p`): the left tube attached on `F(B)` from `k_hand_back_end` on, before that free, its end
+///     moving linearly from its rest end to `F` of the left hand-over box over `[k_hand_back_end -
+///     k_tube_in_end, k_hand_back_end]`; the right tube free, its end moving linearly from its rest
+///     end to `R(S)` over `[k_hand_back_end, 1]`, `S` the gun's stow box (`tubeStowPose`, the box
+///     it arrives in; not the live box `B`), its tangent turning from the rest tangent to
+///     `S.forward` about `S.up`: it reaches for the grip the gun lands in instead of following
+///     the gun's free rear face, and is on `R(S)` when the gun arrives.
 ///   So `attached` is true exactly while the gun's holder is that tube or the gun is stowed, and
 ///   every tube end is continuous in time, also across a switch that finds its gun on a tube draw
 ///   or stow path (a reversed gun plays the same end paths backward), but not across a switch
 ///   that interrupts a put-away from the hand carry (the gun is at its stow from the interrupting
-///   stamp, a jump, as `tubeSwitchPoses`). Tube-end speed. Promised on the shipped rows
-///   at pitch 0 (asserted, every gun of every slot, 1 ms samples of both paths): a tube end that is
-///   not attached at both of two consecutive samples moves at most 20 mm between them, except the
-///   right tube's end on the outgoing tube leg (`p_out >= k_hand_back_end`). An end attached at
-///   both samples is not speed-bounded: it lies on its grip (`tubeGraspPoint`), so it moves as the
-///   gun's grip edge does, which sits `h.up - r` off the face centre the keys swing about.
-///   Measured only, not promised: the excepted right tube end, which follows the gun's free rear
-///   face while the gun swings about its muzzle (up to about 320 mm per ms on the heavy), and the
-///   gun's free rear end on the outgoing left-hand leg (up to about 24 mm per ms at pitch -60);
-///   and every tube end at pitches other than 0. The
+///   stamp, a jump, as `tubeSwitchPoses`). So every moving end runs between two ends fixed to the
+///   chest. Promised on the shipped rows (asserted, every gun of every slot of every suit, 1 ms
+///   samples of the suit's switch duration on both paths):
+///   - end speed, at pitch 0: a tube end that is not attached at both of two consecutive samples
+///     moves at most 20 mm between them (no exception; measured: the outgoing right end at most
+///     2.3 mm). An end attached at both samples is not speed-bounded: it lies on its grip
+///     (`tubeGraspPoint`), so it moves as the gun's grip edge does;
+///   - tangent turn, at pitches -60, 0 and 60: the end tangent of a tube that is not attached at
+///     both of two consecutive samples turns by at most 6 degrees between them (measured most
+///     4.6, at the right tube's release at `k_tube_in_end`), the end tangent being the unit
+///     direction of `shape.bend_mm[3] - shape.bend_mm[2]`, or of `shape.leg_mm[3] -
+///     shape.leg_mm[2]` where that is shorter than 1e-9 mm, or of `shape.leg_mm[3] -
+///     shape.leg_mm[0]` where that is too;
+///   - shape step, at pitches -60, 0 and 60: for each tube and each pair of consecutive samples,
+///     the symmetric Hausdorff distance (from a vertex of either polyline to the other polyline)
+///     between its polylines `tubeCurvePoint(curve, q / 32)`, `q = 0..32`, is at most that tube's
+///     end move between the two samples plus 20 mm (measured most excess 15.6).
+///   Measured only, not promised: the gun's free rear end on the outgoing left-hand leg (up to
+///   about 24 mm per ms at pitch -60), and the end speed at pitches other than 0. The
 ///   shape is `tubeShapeBetween(root, root tangent, end, t1, tubeBendRadiusMm(G.radius))` with `t1`
 ///   the end tangent: an attached right tube arrives along `B.forward` (into the rear face), an
 ///   attached left tube along `-B.forward` (into the muzzle face), a free end along the rest
@@ -414,8 +424,6 @@ struct TubeCurve {
 ///   lies on the root's tangent line. `radius_mm` and `base_flatten` are the tube's (`G`). Every
 ///   control point is finite. The tube's length is the curve's; no length bound is enforced (the
 ///   tube may stretch, see `tools/arm_layout --tubes`'s report). Pure.
-/// \todo ISSUE 26-11-23-08 Tubes pass through the ridge thruster trunks during a switch
-/// \todo ISSUE 26-11-23-09 Moving tube ends: no bound on how fast the tangent turns off pitch 0
 [[nodiscard]] std::vector<TubeCurve> tubeCurves(PlayerState const& state, WeaponAim const& aim,
                                                 TickPoint now, BodyMotion const& motion = {},
                                                 AgentPresentation const& presentation = {});

@@ -545,6 +545,54 @@ TEST(TubeCurvesTest, TubeEndsAreContinuousAcrossAnInterruption) {
     }
 }
 
+// A switch back at the outgoing share 0.8 (inside the tube leg): the small slot's right tube end
+// agrees 1 us either side of the stamp, then runs back toward its rest end (the drawn state's
+// free end) and away from its stow grip `R`, as the forward path played backward.
+Vec3<Length> toLength(Vec3<double> const& v_mm) {
+    return Vec3<Length>{v_mm.x * mm, v_mm.y * mm, v_mm.z * mm};
+}
+
+TEST(TubeCurvesTest, ASwitchBackOnTheTubeLegRunsTheRightEndBackToItsRest) {
+    ASSERT_GT(0.8, k_hand_back_end);
+    TickPoint const t1 = k_t0 + share(0.8);
+    Rig before = settledRig('s');
+    select(before, before.medium, k_t0);
+    Rig after = before;
+    select(after, after.small, t1);
+    WeaponAim const aim = aimOf(after.state);
+    auto const end_of = [&](Rig const& r, TickPoint now) {
+        return toLength(curveOf(tubeCurves(r.state, aim, now, {}, r.presentation),
+                                StowSlot::k_small, TubeSide::k_right)
+                            .shape.bend_mm[3]);
+    };
+    NanosecondI64 const us = std::int64_t{1000} * ns;
+    EXPECT_LE(magnitude(end_of(before, t1 - us) - end_of(after, t1 + us)), 0.5 * mm);
+
+    Rig const drawn = settledRig('s');
+    Vec3<Length> const rest = end_of(drawn, t1);
+    WeaponType const gun = gunOf(after, after.small);
+    MilliMeterI32 const radius = tubeArm(k_suit, StowSlot::k_small, TubeSide::k_right)->radius;
+    Vec3<Length> const grip =
+        tubeGraspPoint(tubeStowPose(after.state, aim, after.small), gun, TubeSide::k_right, radius,
+                       tubeGraspRight(k_suit, StowSlot::k_small, gun, radius));
+    Vec3<Length> last = end_of(after, t1);
+    int on_leg = 0;
+    for (NanosecondI64 e = std::int64_t{1000000} * ns; e <= share(0.8);
+         e += NanosecondI64{std::int64_t{1000000} * ns}) {
+        TickPoint const now = t1 + e;
+        TubeGunPaths const g = tubeGunPaths(after.state, now, after.presentation);
+        if (!g.outgoing || g.outgoing->p < k_hand_back_end) break;
+        ASSERT_TRUE(g.outgoing->reversed);
+        Vec3<Length> const end = end_of(after, now);
+        EXPECT_LE(magnitude(end - rest), magnitude(last - rest) + k_same) << g.outgoing->p;
+        EXPECT_GE(magnitude(end - grip), magnitude(last - grip) - k_same) << g.outgoing->p;
+        last = end;
+        ++on_leg;
+    }
+    EXPECT_GT(on_leg, 0);
+    EXPECT_LT(magnitude(last - rest), magnitude(end_of(after, t1) - rest));
+}
+
 // --- tubeLiftWeight ---
 
 double liftOf(TubeGunPaths const& g) {
