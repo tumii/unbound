@@ -966,6 +966,8 @@ tools/arm_layout -> game
 tools/arm_layout -> kinematics
 tools/arm_layout -> modelling
 tools/arm_layout -> state
+# The tube report measures against the rest thruster trunks (a tool reaching a render leaf).
+tools/arm_layout -> render:thruster_trunk
 
 # structure (//unbound/structure): the structure primitives and their render styles as pure data,
 # a leaf (scripts/check_structural_deps.sh assertion 12). Every target that names one of its types
