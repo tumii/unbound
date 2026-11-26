@@ -119,6 +119,58 @@ WeaponBoxPose foldedOn(WeaponBoxPose const& box, weapon::WeaponType gun) {
     return folded;
 }
 
+/// \brief The eight corners (mm) of `box`, ordered by their signs along `right`, `up`, `forward`.
+std::array<V, 8> boxCorners(WeaponBoxPose const& box) {
+    V const c = mmOf(box.center);
+    double const hx = box.half_extents.x.numerical_value_in(mm);
+    double const hy = box.half_extents.y.numerical_value_in(mm);
+    double const hz = box.half_extents.z.numerical_value_in(mm);
+    std::array<V, 8> corners{};
+    std::size_t i = 0;
+    for (double const sx : {-1.0, 1.0}) {
+        for (double const sy : {-1.0, 1.0}) {
+            for (double const sz : {-1.0, 1.0}) {
+                corners[i++] =
+                    c + (box.right * (sx * hx)) + (box.up * (sy * hy)) + (box.forward * (sz * hz));
+            }
+        }
+    }
+    return corners;
+}
+
+/// \brief The largest distance (mm) between matching corners of `a` and `b`.
+double cornerMoveMm(WeaponBoxPose const& a, WeaponBoxPose const& b) {
+    std::array<V, 8> const ca = boxCorners(a);
+    std::array<V, 8> const cb = boxCorners(b);
+    double move = 0.0;
+    for (std::size_t i = 0; i < ca.size(); ++i) move = std::max(move, magnitude(ca[i] - cb[i]));
+    return move;
+}
+
+/// \brief The folded gun boxes of both switch paths at one share.
+struct ShareBoxes {
+    double share;
+    WeaponBoxPose incoming;
+    WeaponBoxPose outgoing;
+};
+
+/// \brief Appends to `shares` the shares strictly after `a.share` up to `b.share` (included) that
+///   `tubeSampleShares` keeps in the gap `[a, b]`, splitting it while it is wider than 1.5
+///   `k_tube_sample_share_min` and a corner of either box moves more than `k_tube_sample_move_mm`.
+template <typename At>
+void refineShares(ShareBoxes const& a, ShareBoxes const& b, At const& at,
+                  std::vector<double>& shares) {
+    bool const wide = b.share - a.share > 1.5 * k_tube_sample_share_min;
+    if (wide && std::max(cornerMoveMm(a.incoming, b.incoming),
+                         cornerMoveMm(a.outgoing, b.outgoing)) > k_tube_sample_move_mm) {
+        ShareBoxes const middle = at(0.5 * (a.share + b.share));
+        refineShares(a, middle, at, shares);
+        refineShares(middle, b, at, shares);
+        return;
+    }
+    shares.push_back(b.share);
+}
+
 /// \brief The distance (mm) from `p` to the segment from `a` to `b`.
 double segmentDistanceMm(V const& p, V const& a, V const& b) {
     V const ab = b - a;
@@ -249,6 +301,28 @@ std::optional<TubeLayoutState> tubeLayoutState(suit::SuitType suit, StowSlot slo
     return TubeLayoutState{.state = state, .slot = gun_slot};
 }
 
+std::vector<double> tubeSampleShares(TubeLayoutState const& layout, TubeSwitchKeys const& keys) {
+    PlayerState const& state = layout.state;
+    weapon::WeaponType const gun =
+        state.spawn.loadout.weapons[static_cast<std::size_t>(layout.slot)];
+    WeaponAim const aim{.frame = {0.0, 1.0, 0.0}, .target = {}};
+    auto const at = [&](double p) {
+        return ShareBoxes{
+            .share = p,
+            .incoming = foldedOn(tubeIncomingPoseOn(state, aim, layout.slot, keys, p).box, gun),
+            .outgoing = foldedOn(tubeOutgoingPoseOn(state, aim, layout.slot, keys, p).box, gun)};
+    };
+    std::size_t const steps = static_cast<std::size_t>(std::lround(1.0 / k_tube_sample_share));
+    std::vector<double> shares{0.0};
+    ShareBoxes previous = at(0.0);
+    for (std::size_t i = 1; i <= steps; ++i) {
+        ShareBoxes const next = at(static_cast<double>(i) / static_cast<double>(steps));
+        refineShares(previous, next, at, shares);
+        previous = next;
+    }
+    return shares;
+}
+
 TubePathMeasure measureTubePaths(TubeLayoutState const& layout, TubeSwitchKeys const& keys,
                                  double sample_mm) {
     PlayerState const& state = layout.state;
@@ -256,9 +330,9 @@ TubePathMeasure measureTubePaths(TubeLayoutState const& layout, TubeSwitchKeys c
     weapon::WeaponType const gun =
         state.spawn.loadout.weapons[static_cast<std::size_t>(layout.slot)];
     WeaponAim const aim{.frame = {0.0, 1.0, 0.0}, .target = {}};
-    std::size_t const steps = static_cast<std::size_t>(std::lround(1.0 / k_tube_sample_share));
     double const duration_ms =
         static_cast<double>(toNanos(suit::describe(suit).slot_switch_duration)) / 1e6;
+    std::vector<double> const shares = tubeSampleShares(layout, keys);
 
     std::vector<Sample> samples;
     TubePathMeasure m{.body_mm = std::numeric_limits<double>::infinity(),
@@ -275,7 +349,8 @@ TubePathMeasure measureTubePaths(TubeLayoutState const& layout, TubeSwitchKeys c
                       .outgoing_length_mm = {0.0, 0.0, 0.0},
                       .right_reach_mm = 0.0,
                       .left_reach_mm = 0.0,
-                      .held_step_mm = 0.0};
+                      .held_step_mm = 0.0,
+                      .share_count = shares.size()};
     auto const rear = [](WeaponBoxPose const& box) {
         return mmOf(box.center - box.forward * box.half_extents.z);
     };
@@ -284,8 +359,7 @@ TubePathMeasure measureTubePaths(TubeLayoutState const& layout, TubeSwitchKeys c
     };
     std::optional<V> previous_in;
     std::optional<WeaponBoxPose> previous_out;
-    for (std::size_t k = 0; k <= steps; ++k) {
-        double const p = static_cast<double>(k) / static_cast<double>(steps);
+    for (double const p : shares) {
         SwitchGunPose const in = tubeIncomingPoseOn(state, aim, layout.slot, keys, p);
         SwitchGunPose const out = tubeOutgoingPoseOn(state, aim, layout.slot, keys, p);
         samples.push_back({foldedOn(in.box, gun), true, p * duration_ms});
