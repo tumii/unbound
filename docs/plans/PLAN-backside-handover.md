@@ -1,6 +1,6 @@
 # PLAN-backside-handover: hand-over paths clear of the new back (umbrella)
 
-Status: draft (umbrella; sub-plans below, 9a done, the next to plan is 9b)
+Status: draft (umbrella; sub-plans below; 9a and 9b1 done, 9b2 ready, the next to plan is 9b3)
 Pair: per sub-plan
 Backlog source: docs/backlog/final-backside-redesign.md (series step 9 of 9): "handover animations should not be blocked or clip, the place between hip and arm should suffice for all weapons, the arm can be animated outwards (lift right arm for handover taking the gun etc.)"
 Concept sources: `guidance/unbound - armors - public summary.csv` row "arm array,(...) when weapon is inactive they hold it on the armors back, reload with help of the smaller arms, when active the gun is held such that the human arms can aim it (...)".
@@ -60,7 +60,15 @@ The ridge trunks live in `render/thruster_root` (on `render:pack_ridge`). `scrip
 - 9a has landed: `measureTubePaths`, `measureTubeRightArm`, `render/thruster_trunk` and the tube report are the measure 9b searches against.
 - 9b is split (planner, 2026-11-26):
   - **9b1 `backside-handover-arm-lift`** is ready (low; probes lift-1 and lift-2). The right elbow is held out on the incoming tube leg; the right-arm clearance becomes a promise (least 14.1 mm). The palm lift was dropped: 6 to 7 times today's wrist speed.
-  - **9b2 `backside-handover-rekey`** comes next: the tube search scores the trunks, the other stowed guns, the fine stow ends and the right arm (through a key-parametric arm), the rows are re-keyed, residuals are recorded as deviations, and the DEEP tube roots (26-11-24-11) are fixed.
+  - **9b2 `backside-handover-stow-turn`** is ready (low; probes pull-1..3, delay-1). The gun keeps its stow frame over the first 70 % of the segment that leaves the stow, and finishes its turn before the last 30 % on the way back. Every test target passes.
+    - Fixed by it: medium small main -25.5 → 0.0, trunks -11.4 → 0.8; light main 0.7 → 30.7; both heavy body clashes → 0.
+    - Eased by it: heavy small main -67 → -57, trunks -53 → -42.
+    - A pull-off key was rejected: it overshoots the swing anchor into a hairpin, and the uniform-speed test fails under every pull table.
+  - **9b3 `backside-handover-rekey`** comes next. The tube search scores the trunks, the other stowed guns, the fine stow ends and the right arm (through a key-parametric arm), the rows are re-keyed, residuals are recorded as deviations, and the DEEP tube roots (26-11-24-11) are fixed. Left for it after 9b2 (probe delay-1):
+    - heavy small main -57.3, trunks -42.0, stowed -72.4 (the hanging large gun, 141–147 ms out);
+    - heavy medium waist -27.8 and trunks -12.8 (mid-path, 28.5 ms in), stowed -90.6;
+    - medium medium stowed -12.3;
+    - the elbow flip and the heavy's high elbow noted below.
 
 ## Open questions
 
