@@ -214,6 +214,8 @@ Vec3<double> defaultElbowHint(BoneFrame const& chest, BodySide side) {
 
 Vec3<double> keyElbowHint(BoneFrame const& chest) { return chest.forward * -1.0; }
 
+Vec3<double> liftElbowHint(BoneFrame const& chest) { return chest.right; }
+
 Vec3<double> blendedHint(Vec3<double> const& from, Vec3<double> const& to, double s) {
     double const c = std::clamp(s, 0.0, 1.0);
     if (c <= 0.0) return from;
