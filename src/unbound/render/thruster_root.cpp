@@ -55,7 +55,8 @@ ThrusterRoot onSideOf(ThrusterGeometry const& pod, ThrusterRoot const& root) {
     return ThrusterRoot{.bone = root.bone,
                         .point = mirroredAcrossRight(root.point),
                         .tangent = V{-root.tangent.x, root.tangent.y, root.tangent.z},
-                        .arrival_reach_mm = root.arrival_reach_mm};
+                        .arrival_reach_mm = root.arrival_reach_mm,
+                        .arrival_reach_long_mm = root.arrival_reach_long_mm};
 }
 
 /// \brief The lean tangent of a root at `point` with outward normal `normal`, for the
@@ -122,7 +123,8 @@ ThrusterRoot waistRoot(suit::SuitType suit, ThrusterGeometry const& pod, V const
     return onSideOf(pod, ThrusterRoot{.bone = Bone::k_chest,
                                       .point = roundedMm(hit - (out * k_root_sink_mm)),
                                       .tangent = out,
-                                      .arrival_reach_mm = k_root_arrival_reach_mm});
+                                      .arrival_reach_mm = k_root_arrival_reach_mm,
+                                      .arrival_reach_long_mm = k_root_arrival_reach_mm});
 }
 
 /// \brief The forward (mm) of the spine ridge's rear on the mirror plane at height `up`, inset 0.
@@ -179,10 +181,12 @@ ThrusterRoot mainRoot(suit::SuitType suit, std::span<ThrusterGeometry const> pod
     FrameOffsetMm const point =
         roundedMm(V{right_mm, forward_mm, up_mm} - (normal * k_root_sink_mm));
     return onSideOf(
-        pod, ThrusterRoot{.bone = Bone::k_chest,
-                          .point = point,
-                          .tangent = inner ? leanTangent(pod, normal, point, center) : normal,
-                          .arrival_reach_mm = k_root_arrival_reach_mm});
+        pod,
+        ThrusterRoot{.bone = Bone::k_chest,
+                     .point = point,
+                     .tangent = inner ? leanTangent(pod, normal, point, center) : normal,
+                     .arrival_reach_mm = k_root_arrival_reach_mm,
+                     .arrival_reach_long_mm = k_root_arrival_reach_long_mm[toUnderlying(suit)]});
 }
 
 /// \brief The root of heel pod `pod` of `suit` with right twin centre `center`: no cast, `point`
