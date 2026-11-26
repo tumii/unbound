@@ -30,3 +30,8 @@ Checklist: STATUS touched by the coder (tube clearance clauses); issues 26-10-19
 The series' leftover nits: ISSUE 26-11-17-04 closed as not a defect, the dead flattened tube-tail branch removed (26-11-18-08), the lift clearance stated as promised, a Doxygen rewrap, and both tube scene scripts updated (current motion described; heavy framed with helmet and gun in view). Reviewer mergeable with two cosmetic nits (a 1.84 m camera against the header's 1.8 m claim; one leftover short Doxygen line).
 MERGED 9dc084a (docs 7bb5ccb); unit 842, smoke 15.
 Checklist: STATUS unchanged (no behaviour change); issues 26-11-17-04 and 26-11-18-08 closed, 26-11-16-18, 26-11-23-10, 26-10-19-04 trimmed with their links retitled; PLAYTEST, KEYS, MAP unchanged (no behaviour, binding or header); plan deleted; worktree and branch removed.
+
+### PLAN-backside-slide-rows
+The thruster slide tables now carry role-neutral names (`JetSlide`, `k_jet_slides`, `TrunkSlideAnchor`, `k_trunk_slide_anchors`), and the own-cluster refusals of the mains are recorded as measured residuals in `thrusterPodAllows`' Doxygen; no slide row could clear them (probe rf-4). Tester added nothing (plan's contract); reviewer mergeable with no findings.
+MERGED 3fde7ac (docs 062ff12); unit 842, smoke 15.
+Checklist: STATUS unchanged (no behaviour change); ISSUE 26-11-25-19 rewritten, stays open for the cluster-plane tilt or the developer's acceptance; PLAYTEST, KEYS unchanged; MAP touched (thruster_slide names); plan deleted; worktree and branch removed.
