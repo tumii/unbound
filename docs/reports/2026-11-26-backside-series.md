@@ -35,3 +35,15 @@ Checklist: STATUS unchanged (no behaviour change); issues 26-11-17-04 and 26-11-
 The thruster slide tables now carry role-neutral names (`JetSlide`, `k_jet_slides`, `TrunkSlideAnchor`, `k_trunk_slide_anchors`), and the own-cluster refusals of the mains are recorded as measured residuals in `thrusterPodAllows`' Doxygen; no slide row could clear them (probe rf-4). Tester added nothing (plan's contract); reviewer mergeable with no findings.
 MERGED 3fde7ac (docs 062ff12); unit 842, smoke 15.
 Checklist: STATUS unchanged (no behaviour change); ISSUE 26-11-25-19 rewritten, stays open for the cluster-plane tilt or the developer's acceptance; PLAYTEST, KEYS unchanged; MAP touched (thruster_slide names); plan deleted; worktree and branch removed.
+
+## Run closed
+
+The planner reports that none of the remaining backside plans (`PLAN-backside-finish`, `PLAN-backside-thruster-fields`, 9d2 overlap) can be readied without the developer.
+
+## Points of attention
+
+- Plans: all four plans were `Pair: low`, and each one merged on its first review round, with no fix round. Fully specified plans with probe figures and a test contract that says "add nothing" when nothing behaves differently cost little in total (tester and reviewer runs under a minute each on the doc-only plans).
+- Plans: a plan listing acceptance criteria that need the scene viewer (pixel diff, framing) should say who produces them; the coder has no display, and the tester and reviewer skip them. Here the orchestrator shot the framing and waived the pixel diff (D4).
+- Agent files: coders hand back while their own background test runs are still alive ("waiting on its own background work"); the orchestrator checked for live Bazel processes before putting a tester in that worktree. Two coders reported a dead Bazel server or a permission error in the output base when they ran gate scripts in parallel with `tools/run_tests.sh` in the same worktree; the coder contract could say to run the gates one after another.
+- Tools: every `git worktree remove`/`branch -d` outside the sandbox printed "could not lock config file .git/config" because a stale `.git/config.lock` exists (O1); branches were deleted regardless, but their config sections may remain.
+- Tools: the tube report (`search --tubes --report`) is the source for the issue figures; reducing its per-gun lines to per-slot minima took an ad-hoc awk script. A `--summary` flag printing the per-slot worst values would make the figure refresh after each tube plan one command.
