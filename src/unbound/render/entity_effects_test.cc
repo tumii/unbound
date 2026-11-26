@@ -1195,7 +1195,7 @@ TEST(SlewedThrusterPodPosesSmoke, TheMediumsShouldersSlideOutOnTheirForwardDownJ
     }
     ASSERT_EQ(shoulders, 2u);
     I32 distance = 0;
-    for (MainJetSlide const& row : k_main_jet_slides) {
+    for (JetSlide const& row : k_jet_slides) {
         if (row.suit == suit && row.role == ThrusterRole::k_shoulder &&
             row.jet == JetDirection{0, 1, -1}) {
             distance = row.distance_mm;

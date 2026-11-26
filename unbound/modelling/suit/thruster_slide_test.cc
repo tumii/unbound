@@ -79,15 +79,15 @@ bool hasRole(suit::SuitType suit, ThrusterRole role) {
 }
 
 std::optional<I32> rowDistance(suit::SuitType suit, ThrusterRole role, JetDirection g) {
-    for (MainJetSlide const& row : k_main_jet_slides) {
+    for (JetSlide const& row : k_jet_slides) {
         if (row.suit == suit && row.role == role && row.jet == g) return row.distance_mm;
     }
     return std::nullopt;
 }
 
 bool roleHasRow(suit::SuitType suit, ThrusterRole role) {
-    return std::any_of(k_main_jet_slides.begin(), k_main_jet_slides.end(),
-                       [&](MainJetSlide const& r) { return r.suit == suit && r.role == role; });
+    return std::any_of(k_jet_slides.begin(), k_jet_slides.end(),
+                       [&](JetSlide const& r) { return r.suit == suit && r.role == role; });
 }
 
 bool isDownForward(JetDirection g) { return g.forward == 1 && g.up == -1; }
@@ -123,7 +123,7 @@ TEST(IsMainThruster, TrueForTheFourMainRolesOnly) {
 }
 
 TEST(MainJetSlides, EveryRowIsAMainOrShoulderRoleOfItsSuitWithAPositiveDistance) {
-    for (MainJetSlide const& row : k_main_jet_slides) {
+    for (JetSlide const& row : k_jet_slides) {
         EXPECT_TRUE(isMainThruster(row.role) || row.role == ThrusterRole::k_shoulder);
         EXPECT_TRUE(hasRole(row.suit, row.role));
         EXPECT_GT(row.distance_mm, 0);
@@ -132,27 +132,27 @@ TEST(MainJetSlides, EveryRowIsAMainOrShoulderRoleOfItsSuitWithAPositiveDistance)
 }
 
 TEST(MainJetSlides, NoTwoRowsShareSuitRoleAndJet) {
-    for (std::size_t i = 0; i < k_main_jet_slides.size(); ++i) {
-        for (std::size_t j = i + 1; j < k_main_jet_slides.size(); ++j) {
-            auto const& a = k_main_jet_slides[i];
-            auto const& b = k_main_jet_slides[j];
+    for (std::size_t i = 0; i < k_jet_slides.size(); ++i) {
+        for (std::size_t j = i + 1; j < k_jet_slides.size(); ++j) {
+            auto const& a = k_jet_slides[i];
+            auto const& b = k_jet_slides[j];
             EXPECT_FALSE(a.suit == b.suit && a.role == b.role && a.jet == b.jet) << i << " " << j;
         }
     }
 }
 
 TEST(MainJetSlides, RowsAreOrderedBySuitRoleThenJetIndex) {
-    auto const key = [](MainJetSlide const& r) {
+    auto const key = [](JetSlide const& r) {
         return std::make_tuple(static_cast<int>(r.suit), static_cast<int>(r.role), jetIndex(r.jet));
     };
-    for (std::size_t i = 1; i < k_main_jet_slides.size(); ++i) {
-        EXPECT_LT(key(k_main_jet_slides[i - 1]), key(k_main_jet_slides[i])) << i;
+    for (std::size_t i = 1; i < k_jet_slides.size(); ++i) {
+        EXPECT_LT(key(k_jet_slides[i - 1]), key(k_jet_slides[i])) << i;
     }
 }
 
 // Every slide row is a jet its role fires on its suit, so no row is a field exception.
 TEST(MainJetSlides, EveryRowsJetIsAllowedForItsRoleOnItsSuit) {
-    for (MainJetSlide const& row : k_main_jet_slides) {
+    for (JetSlide const& row : k_jet_slides) {
         std::size_t const k = jetIndex(row.jet);
         EXPECT_EQ((thrusterForbiddenMask(row.suit, row.role) >> k) & 1U, 0U)
             << static_cast<int>(row.suit) << " role " << static_cast<int>(row.role) << " k " << k;
@@ -161,7 +161,7 @@ TEST(MainJetSlides, EveryRowsJetIsAllowedForItsRoleOnItsSuit) {
 
 TEST(MainJetSlides, NoFieldExceptionHasARow) {
     for (MainFieldException const& e : k_main_field_exceptions) {
-        for (MainJetSlide const& row : k_main_jet_slides) {
+        for (JetSlide const& row : k_jet_slides) {
             EXPECT_FALSE(row.suit == e.suit && row.role == e.role && row.jet == e.jet)
                 << static_cast<int>(e.suit) << " role " << static_cast<int>(e.role);
         }
@@ -169,28 +169,28 @@ TEST(MainJetSlides, NoFieldExceptionHasARow) {
 }
 
 TEST(MainJetSlides, EveryShoulderRowIsDownForward) {
-    for (MainJetSlide const& row : k_main_jet_slides) {
+    for (JetSlide const& row : k_jet_slides) {
         if (row.role == ThrusterRole::k_shoulder) EXPECT_TRUE(isDownForward(row.jet));
     }
 }
 
 TEST(MainSlideAnchors, EveryRowThatIsNotDownForwardHasExactlyOneAnchor) {
-    for (MainJetSlide const& row : k_main_jet_slides) {
+    for (JetSlide const& row : k_jet_slides) {
         if (isDownForward(row.jet)) continue;
         auto const n = std::count_if(
-            k_main_slide_anchors.begin(), k_main_slide_anchors.end(),
-            [&](MainSlideAnchor const& a) { return a.suit == row.suit && a.role == row.role; });
+            k_trunk_slide_anchors.begin(), k_trunk_slide_anchors.end(),
+            [&](TrunkSlideAnchor const& a) { return a.suit == row.suit && a.role == row.role; });
         EXPECT_EQ(n, 1);
     }
 }
 
 TEST(MainSlideAnchors, AreMainRolesOfTheirSuitOrderedBySuitThenRole) {
-    for (std::size_t i = 0; i < k_main_slide_anchors.size(); ++i) {
-        auto const& a = k_main_slide_anchors[i];
+    for (std::size_t i = 0; i < k_trunk_slide_anchors.size(); ++i) {
+        auto const& a = k_trunk_slide_anchors[i];
         EXPECT_TRUE(isMainThruster(a.role));
         EXPECT_TRUE(hasRole(a.suit, a.role));
         if (i == 0) continue;
-        auto const& p = k_main_slide_anchors[i - 1];
+        auto const& p = k_trunk_slide_anchors[i - 1];
         EXPECT_LT(std::make_tuple(static_cast<int>(p.suit), static_cast<int>(p.role)),
                   std::make_tuple(static_cast<int>(a.suit), static_cast<int>(a.role)));
     }
@@ -211,7 +211,7 @@ TEST(ThrusterJetSlideMm, LengthEqualsTheRowDistanceOrZeroWithoutARow) {
 }
 
 TEST(ThrusterJetSlideMm, DownForwardJetSlidesStraightOut) {
-    for (MainJetSlide const& row : k_main_jet_slides) {
+    for (JetSlide const& row : k_jet_slides) {
         if (!isDownForward(row.jet)) continue;
         for (ThrusterSide const side : k_sides) {
             V const s = thrusterJetSlideMm(row.suit, row.role, side, jetIndex(row.jet));
@@ -221,12 +221,12 @@ TEST(ThrusterJetSlideMm, DownForwardJetSlidesStraightOut) {
 }
 
 TEST(ThrusterJetSlideMm, OtherJetsSlideAlongTheTrunkFromTheAnchorTowardTheOrb) {
-    for (MainJetSlide const& row : k_main_jet_slides) {
+    for (JetSlide const& row : k_jet_slides) {
         if (isDownForward(row.jet)) continue;
         auto const anchor = std::find_if(
-            k_main_slide_anchors.begin(), k_main_slide_anchors.end(),
-            [&](MainSlideAnchor const& a) { return a.suit == row.suit && a.role == row.role; });
-        ASSERT_NE(anchor, k_main_slide_anchors.end());
+            k_trunk_slide_anchors.begin(), k_trunk_slide_anchors.end(),
+            [&](TrunkSlideAnchor const& a) { return a.suit == row.suit && a.role == row.role; });
+        ASSERT_NE(anchor, k_trunk_slide_anchors.end());
         for (ThrusterSide const side : k_sides) {
             std::optional<V> centre;
             for (ThrusterGeometry const& orb : suitThrusters(row.suit)) {
@@ -424,7 +424,7 @@ TEST(ThrusterSlideMm, NeverLongerThanTheRolesLongestJetSlide) {
 
 // The plan's smoke scenario (no app entry point yet): every main twin, along every row's jet.
 TEST(ThrusterSlideSmoke, EveryRowsJetDirectionGivesThatJetsSlide) {
-    for (MainJetSlide const& row : k_main_jet_slides) {
+    for (JetSlide const& row : k_jet_slides) {
         for (ThrusterSide const side : k_sides) {
             expectNear(thrusterSlideMm(row.suit, row.role, side, jetDirection(row.jet, side)),
                        thrusterJetSlideMm(row.suit, row.role, side, jetIndex(row.jet)), k_eps);
