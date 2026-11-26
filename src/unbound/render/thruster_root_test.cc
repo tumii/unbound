@@ -95,14 +95,14 @@ void forEveryRoot(Check const& check) {
 }
 
 // The trunk of a pod at rest toward exhaust `axis`, drawn to the orb centre `centre` (body frame,
-// mm), composed as the header composes it: one span from the root, its arrival handle capped by the
-// root's reach.
+// mm), composed as the header composes it: one span from the root, its arrival handle capped by
+// `thrusterArrivalReachMm` of the root toward `axis`.
 std::vector<TubeSample> trunkTo(ThrusterGeometry const& pod, ThrusterRoot const& root,
                                 V const& centre, V const& axis) {
     double const depth = k_pod_outlet_depth_share * whole(pod.radius);
     std::vector<CubicSpan> const spans{thrusterStalk(mmOf(root.point), root.tangent, centre, axis,
                                                      depth, k_thruster_stalk_radius_mm,
-                                                     root.arrival_reach_mm)
+                                                     thrusterArrivalReachMm(root, axis))
                                            .curve};
     return sampleTube(spans, k_thruster_stalk_samples, k_thruster_stalk_radius_mm,
                       k_thruster_stalk_radius_mm);
@@ -171,6 +171,7 @@ TEST(ThrusterRootsTest, LeftAndRightTwinsMirrorExactly) {
             EXPECT_EQ(left.tangent.y, right.tangent.y);
             EXPECT_EQ(left.tangent.z, right.tangent.z);
             EXPECT_EQ(left.arrival_reach_mm, right.arrival_reach_mm);
+            EXPECT_EQ(left.arrival_reach_long_mm, right.arrival_reach_long_mm);
         }
     }
 }
@@ -367,7 +368,7 @@ TEST(ThrusterRootsTest, EveryTrunkEndsOnItsBellsBackAndArrivesAlongTheAxis) {
             ThrusterStalk const stalk =
                 thrusterStalk(start, root.tangent, target.centre, axis,
                               k_pod_outlet_depth_share * whole(pod.radius),
-                              k_thruster_stalk_radius_mm, root.arrival_reach_mm);
+                              k_thruster_stalk_radius_mm, thrusterArrivalReachMm(root, axis));
             std::vector<TubeSample> const trunk = trunkTo(pod, root, target.centre, axis);
             ASSERT_FALSE(trunk.empty());
             V const end = trunk.back().center_mm;
@@ -598,13 +599,78 @@ void forEveryMainRoot(Check const& check) {
 }
 
 TEST(ThrusterRootsTest, OnlyAMainOrWaistRootCapsItsArrivalReach) {
-    forEveryRoot([](suit::SuitType, ThrusterGeometry const& pod, ThrusterRoot const& root) {
-        if (isMain(pod) || pod.role == ThrusterRole::k_waist) {
+    double const inf = std::numeric_limits<double>::infinity();
+    forEveryRoot([&](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+        if (isMain(pod)) {
             EXPECT_EQ(root.arrival_reach_mm, k_root_arrival_reach_mm);
+            EXPECT_EQ(root.arrival_reach_long_mm,
+                      k_root_arrival_reach_long_mm[static_cast<std::size_t>(suit)]);
+        } else if (pod.role == ThrusterRole::k_waist) {
+            EXPECT_EQ(root.arrival_reach_mm, k_root_arrival_reach_mm);
+            EXPECT_EQ(root.arrival_reach_long_mm, root.arrival_reach_mm);
         } else {
-            EXPECT_EQ(root.arrival_reach_mm, std::numeric_limits<double>::infinity());
+            EXPECT_EQ(root.arrival_reach_mm, inf);
+            EXPECT_EQ(root.arrival_reach_long_mm, inf);
         }
     });
+}
+
+// --- thrusterArrivalReachMm ---
+
+// Caps chosen apart so every class is visible; the function is pure in them.
+constexpr ThrusterRoot k_bent{.arrival_reach_mm = 10.0, .arrival_reach_long_mm = 50.0};
+
+TEST(ThrusterArrivalReachMmTest, AnUnboundedOrEqualLongCapGivesTheShortCapOnEveryAxis) {
+    ThrusterRoot const unbounded{.arrival_reach_mm = 10.0};
+    ThrusterRoot const equal{.arrival_reach_mm = 10.0, .arrival_reach_long_mm = 10.0};
+    ThrusterRoot const both_inf{};
+    for (V const& axis : {k_thruster_idle_axis, V{0.0, -1.0, 0.0}, V{0.0, 0.0, -1.0},
+                          V{0.0, 1.0, 0.0}, V{1.0, -0.3, 0.2}}) {
+        EXPECT_EQ(thrusterArrivalReachMm(unbounded, axis), 10.0);
+        EXPECT_EQ(thrusterArrivalReachMm(equal, axis), 10.0);
+        EXPECT_EQ(thrusterArrivalReachMm(both_inf, axis), std::numeric_limits<double>::infinity());
+    }
+}
+
+TEST(ThrusterArrivalReachMmTest, ABackwardAxisGivesTheLongCap) {
+    for (V const& axis :
+         {k_thruster_idle_axis, V{0.0, -1.0, 0.0}, V{0.0, -1.0, -1.0}, V{0.5, -1.0, 0.5}}) {
+        EXPECT_NEAR(thrusterArrivalReachMm(k_bent, axis), 50.0, 1e-9)
+            << axis.x << " " << axis.y << " " << axis.z;
+    }
+}
+
+TEST(ThrusterArrivalReachMmTest, ADownLevelOrForwardAxisGivesTheShortCap) {
+    for (V const& axis : {V{0.0, 0.0, -1.0}, V{0.0, 1.0, -1.0}, V{1.0, 0.0, 0.0}}) {
+        EXPECT_EQ(thrusterArrivalReachMm(k_bent, axis), 10.0)
+            << axis.x << " " << axis.y << " " << axis.z;
+    }
+}
+
+TEST(ThrusterArrivalReachMmTest, HalfWayBackwardGivesTheMeanOfTheCaps) {
+    // Forward share -sqrt(2)/4 of a unit axis.
+    double const y = -std::numbers::sqrt2 / 4.0;
+    V const axis{0.0, y, -std::sqrt(1.0 - (y * y))};
+    EXPECT_NEAR(thrusterArrivalReachMm(k_bent, axis), 30.0, 1e-9);
+}
+
+TEST(ThrusterArrivalReachMmTest, IsScaleInvariant) {
+    for (V const& axis : {k_thruster_idle_axis, V{0.0, -0.3, -1.0}, V{0.2, -0.5, -0.4}}) {
+        double const unit = thrusterArrivalReachMm(k_bent, axis);
+        EXPECT_NEAR(thrusterArrivalReachMm(k_bent, axis * 0.01), unit, 1e-9);
+        EXPECT_NEAR(thrusterArrivalReachMm(k_bent, axis * 100.0), unit, 1e-9);
+    }
+}
+
+TEST(ThrusterArrivalReachMmTest, IsContinuous) {
+    // Sweeps the forward component across both clamp knees and the linear band between.
+    for (int i = -1100; i <= 200; ++i) {
+        V const axis{0.0, i * 1e-3, -1.0};
+        double const here = thrusterArrivalReachMm(k_bent, axis);
+        for (V const& step : {V{1e-6, 0.0, 0.0}, V{0.0, 1e-6, 0.0}, V{0.0, 0.0, 1e-6}}) {
+            EXPECT_LT(std::abs(thrusterArrivalReachMm(k_bent, axis + step) - here), 1e-3) << i;
+        }
+    }
 }
 
 TEST(ThrusterRootsTest, ARightMainRootIsTheRuleRecomputedFromTheRidgesPublicRear) {
@@ -895,16 +961,14 @@ double leastCurvatureRadiusMm(CubicSpan const& span) {
     return least;
 }
 
-TEST(ThrusterRootsTest, OnTheLightAndMediumEveryIdleMainTrunkBendsNoTighterThanItsRadius) {
-    forEveryMainRoot(
-        [](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
-            if (suit == suit::SuitType::k_heavy) return;
-            ThrusterStalk const stalk =
-                thrusterStalk(mmOf(root.point), root.tangent, mmOf(pod.center),
-                              k_thruster_idle_axis, k_pod_outlet_depth_share * whole(pod.radius),
-                              k_thruster_stalk_radius_mm, root.arrival_reach_mm);
-            EXPECT_GE(leastCurvatureRadiusMm(stalk.curve), k_thruster_stalk_radius_mm);
-        });
+TEST(ThrusterRootsTest, EveryIdleMainTrunkBendsNoTighterThanItsRadius) {
+    forEveryMainRoot([](suit::SuitType, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+        ThrusterStalk const stalk =
+            thrusterStalk(mmOf(root.point), root.tangent, mmOf(pod.center), k_thruster_idle_axis,
+                          k_pod_outlet_depth_share * whole(pod.radius), k_thruster_stalk_radius_mm,
+                          thrusterArrivalReachMm(root, k_thruster_idle_axis));
+        EXPECT_GE(leastCurvatureRadiusMm(stalk.curve), k_thruster_stalk_radius_mm);
+    });
 }
 
 // At rest a bone's axes are the body axes: the CORE lead-in starts `k_thruster_lead_in_mm` from the

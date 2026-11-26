@@ -1,6 +1,10 @@
 #pragma once
 
+#include <algorithm>
+#include <array>
+#include <cmath>
 #include <limits>
+#include <numbers>
 #include <span>
 
 #include "unbound/common/suit/suit_type.hpp"
@@ -26,10 +30,17 @@ inline constexpr double k_root_inner_x_mm = 27.0;
 inline constexpr double k_root_row_offset_mm = 24.0;
 /// \brief The longest arrival handle (mm) of a main or waist trunk's curve (`thrusterStalk`'s
 ///   `arrival_reach_max_mm`): short enough that every main trunk stays out of the small stows
-///   (measured: the waist needs it to clear the small stows).
+///   (measured: the waist needs it to clear the small stows). The short cap; see
+///   `k_root_arrival_reach_long_mm`.
 /// \todo ISSUE 26-11-16-01 Main thruster roots: closer spacing and a smooth trunk-to-thruster
 /// transition
 inline constexpr double k_root_arrival_reach_mm = 35.0;
+/// \brief The longest arrival handle (mm) of a main trunk whose exhaust axis points backward, per
+///   suit (light, medium, heavy): `thrusterArrivalReachMm` lengthens `k_root_arrival_reach_mm`
+///   toward it as the axis turns backward, so the heavy's trunks curve gently at rest while a
+///   trunk pointing down or forward keeps the short handle that keeps it out of the stows
+///   (measured; the light and the medium keep the short handle everywhere).
+inline constexpr std::array<double, 3> k_root_arrival_reach_long_mm{35.0, 35.0, 60.0};
 /// \brief How far below the higher of their two roots (mm) two ridge trunks of one side may merge:
 ///   above that height they sink into each other as one base, below it
 ///   `k_root_pair_overlap_max_mm` bounds them (engineering).
@@ -41,13 +52,36 @@ inline constexpr double k_root_pair_overlap_max_mm = 6.0;
 ///   little under the drawn surface or inside the spine ridge, the unit direction it leaves along
 ///   as components `(right, forward, up)` of the bone's axes (at rest a bone's axes are the body
 ///   axes, so `tangent` is also the direction's components in the body frame), and the longest
-///   arrival handle of its trunk's curve (mm; `+inf` but on a main or waist pod).
+///   arrival handle of its trunk's curve (mm; `+inf` but on a main or waist pod), and the same cap
+///   for a backward-pointing exhaust.
 struct ThrusterRoot {
     Bone bone = Bone::k_pelvis;
     FrameOffsetMm point{};
     Vec3<double> tangent{};
     double arrival_reach_mm = std::numeric_limits<double>::infinity();
+    /// The arrival handle's cap (mm) for a backward-pointing exhaust: `+inf` but on a main or
+    /// waist pod; equal to `arrival_reach_mm` but on the heavy's mains.
+    double arrival_reach_long_mm = std::numeric_limits<double>::infinity();
 };
+
+/// \brief The arrival cap (mm) of `root`'s trunk toward exhaust `axis` (the root bone's
+///   `(right, forward, up)` components, any non-zero length): `arrival_reach_mm` when
+///   `arrival_reach_long_mm` is not finite or equals it; otherwise `arrival_reach_mm + (long -
+///   arrival_reach_mm) s` with `s = clamp(-sqrt(2) axis.y / |axis|, 0, 1)`. So the long cap from a
+///   forward component of `-sqrt(2)/2 |axis|` backward (the rest axis `k_thruster_idle_axis`
+///   included), the short cap at a forward component of 0 or more (straight down, level, forward),
+///   linear in between. Continuous and scale-invariant in `axis`. Pure.
+/// \pre `axis` non-zero.
+[[nodiscard]] inline double thrusterArrivalReachMm(ThrusterRoot const& root,
+                                                   Vec3<double> const& axis) {
+    if (!std::isfinite(root.arrival_reach_long_mm) ||
+        root.arrival_reach_long_mm == root.arrival_reach_mm) {
+        return root.arrival_reach_mm;
+    }
+    double const length = std::sqrt(axis.x * axis.x + axis.y * axis.y + axis.z * axis.z);
+    double const s = std::clamp(-std::numbers::sqrt2 * axis.y / length, 0.0, 1.0);
+    return root.arrival_reach_mm + (root.arrival_reach_long_mm - root.arrival_reach_mm) * s;
+}
 
 using unbound::isMainThruster;
 
@@ -64,7 +98,8 @@ using unbound::isMainThruster;
 ///   k_spine_foot_half_width_mm[suit]` (render/pack_ridge.hpp), `nozzle = c +
 ///   k_pod_outlet_depth_share radius k_thruster_idle_axis`. Rules:
 ///   - main pods (`isMainThruster(role)`): `bone == k_chest`, `arrival_reach_mm ==
-///     k_root_arrival_reach_mm`. Built on the right, mirrored to the pod's side. Rows: a side with
+///     k_root_arrival_reach_mm`, `arrival_reach_long_mm == k_root_arrival_reach_long_mm[suit]`.
+///     Built on the right, mirrored to the pod's side. Rows: a side with
 ///     a `k_main_rear` pod has a rear row (`k_main_rear`, `k_main_upper`) and a front row (the
 ///     others), every other side one row; `f_mid = (ρ(F) + ρ(B)) / 2`, `f_row = f_mid` on a
 ///     one-row side, `f_mid + k_root_row_offset_mm` on a front row, `f_mid -
@@ -81,7 +116,8 @@ using unbound::isMainThruster;
 ///     is within 0.5 of `W - k_root_sink_mm / sqrt 2`; on a two-row side each rear-row root lies
 ///     behind and above the front-row root of its slot;
 ///   - the waist (`k_waist`, the heavy): `bone == k_chest`, `arrival_reach_mm ==
-///     k_root_arrival_reach_mm`. Built on the right, mirrored to the pod's side. With `u_w` midway
+///     k_root_arrival_reach_mm`, `arrival_reach_long_mm == arrival_reach_mm`. Built on the
+///     right, mirrored to the pod's side. With `u_w` midway
 ///     between the highest box corner of every solid of the `k_small`-carrier entries of
 ///     `armLayoutStowsAt(suit, F)` (animation/arm_layout.hpp) and the lowest box corner of every
 ///     solid of the other entries, `f_w = c.forward + k_thruster_stalk_radius_mm`
@@ -90,7 +126,8 @@ using unbound::isMainThruster;
 ///     k_root_sink_mm (1, 0, 0))` (whole mm), `tangent = (1, 0, 0)` (straight out to its side).
 ///     So the root lies inside the ridge's flank between the two stow rows, one trunk radius in
 ///     front of the orb's centre;
-///   - `k_shoulder`: `bone == k_chest`, `arrival_reach_mm` `+inf`. Built on the right, mirrored
+///   - `k_shoulder`: `bone == k_chest`, `arrival_reach_mm` and
+///     `arrival_reach_long_mm` `+inf`. Built on the right, mirrored
 ///     to the pod's side. With `A = spineShoulderArm(suit)` (render/pack_ridge.hpp) and `a =
 ///     unit(c - A.corner)` (right twin): `point = round(X - k_root_sink_mm a)` (whole mm), `X`
 ///     the first point `A.corner + s a`, `s = 0, 0.25, 0.5, …` mm, with `spineRidgeOutsideMm(suit,
@@ -101,14 +138,14 @@ using unbound::isMainThruster;
 ///     inflation + foot_half.up)` from the suit row's `body_proportions`, `tangent = unit(c -
 ///     point)`. No trunk is drawn for a heel pod; the trunk clauses below hold for every other
 ///     pod;
-///   - every pod but a main or the waist has `arrival_reach_mm == +inf`;
+///   - every pod but a main or the waist has `arrival_reach_mm == arrival_reach_long_mm == +inf`;
 ///   - left and right twins mirror exactly in `right` (`point`, `tangent`);
 ///   The trunk of a pod is `sampleTube` over `{thrusterStalk(point, tangent, c, e, depth, r,
-///   arrival_reach_mm).curve}` (render/thruster_stalk.hpp), `k_thruster_stalk_samples` pieces,
-///   radius `k_thruster_stalk_radius_mm`. At rest, for every pod but a heel pod, for
-///   `k_thruster_idle_axis` with the trunk to `c`, and for every jet `k` allowed by
-///   `thrusterForbiddenMask`, with `e = thrusterJetDirection(k, side)` and the trunk drawn to the
-///   slid centre `c' = c + thrusterJetSlideMm(suit, role, side, k)`
+///   thrusterArrivalReachMm(root, e)).curve}` (render/thruster_stalk.hpp),
+///   `k_thruster_stalk_samples` pieces, radius `k_thruster_stalk_radius_mm`. At rest, for every pod
+///   but a heel pod, for `k_thruster_idle_axis` with the trunk to `c`, and for every jet `k`
+///   allowed by `thrusterForbiddenMask`, with `e = thrusterJetDirection(k, side)` and the trunk
+///   drawn to the slid centre `c' = c + thrusterJetSlideMm(suit, role, side, k)`
 ///   (modelling/suit/thruster_slide.hpp; `c' = c` where the slide is zero), in place of `c`:
 ///   - every sample past the first stays ahead of the root, `(p - point) · tangent > 0`;
 ///   - no sample lies deeper inside `suitBody(suit)`, the `k_backpack` landmark included, than its
@@ -134,8 +171,8 @@ using unbound::isMainThruster;
 ///     `point.up` less `k_root_merge_drop_mm`: every two samples, one of each, whose centres both
 ///     lie at or below `u` overlap by at most `k_root_pair_overlap_max_mm` (sample surfaces);
 ///     samples above `u` may merge;
-///   - on the light and the medium every main trunk at `k_thruster_idle_axis` has a least radius
-///     of curvature of at least `k_thruster_stalk_radius_mm` (as found; not on the heavy).
+///   - every main trunk at `k_thruster_idle_axis` has a least radius of curvature of at least
+///     `k_thruster_stalk_radius_mm` (as found: the heavy's `k_main_upper` 1.06 of it).
 ///   The stilt of every pod but a heel pod (MERC's drawing, `addThrusters` with `k_orb`) is the
 ///   frustum from
 ///   `point` to `c`, radius `k_thruster_stilt_root_radius_mm` at `point` falling linearly to
@@ -158,7 +195,6 @@ using unbound::isMainThruster;
 ///   and its orb's centre outside; the waist's line starts outside at the orb and meets the
 ///   ridge's flank); a suit where they do not is a programming error and the first call does not
 ///   return. Thread safe, deterministic.
-/// \todo ISSUE 26-11-24-18 heavy corner main trunks cross the inner ones; the two rows do not read
 [[nodiscard]] std::span<ThrusterRoot const> thrusterRoots(suit::SuitType suit);
 
 }  // namespace unbound::render
