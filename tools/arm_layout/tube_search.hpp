@@ -41,8 +41,9 @@ inline constexpr double k_tube_report_mm = 15.0;
 ///   `tubeSlotGuns` gives it, with `g = k_tube_search_margin_mm`: `1000 * (max(0, g - body_mm) +
 ///   max(0, g - main_mm) + max(0, right_reach_mm) + max(0, left_reach_mm)) + 100 * max(0, g -
 ///   waist_mm) + 1000 * max(0, held_step_mm - k_tube_search_step_mm)` plus the driven point's
-///   path length of every leg divided by the gun count (`measureTubePaths` at `sample_mm`). 0 would
-///   be no path at all; lower is better.
+///   path length of every leg divided by the gun count (`measureTubePaths` at `sample_mm`; the
+///   measure samples at `tubeSampleShares`; no sphere obstacles). 0 would be no path at all; lower
+///   is better.
 /// \pre `suit` valid.
 /// \todo ISSUE 26-10-19-05 Tube search refines only the anchors
 [[nodiscard]] double tubeRowScore(suit::SuitType suit, TubeSuitRow const& row, double sample_mm);
@@ -70,10 +71,14 @@ struct TubeSearchResult {
 ///   minimum body, main and waist clearance (with where and when), the reach
 ///   excesses, the leg lengths, the tubes' maximum stretch (`tubeMaxStretch`), the largest
 ///   held-point move per 1 ms (`held_step_mm`) and the tube clearance per path
-///   (`measureTubeClearance`); the last two tube measures read the shipped table. Then one line per
-///   gun: `measureLiftArmClearance`, how many 1 ms samples of the switch the utility arm turning
-///   into `k_switch_lift` is inside the gun box and the least distance of its turn back
-///   (measured, not promised).
+///   (`measureTubeClearance`); the last two tube measures read the shipped table. Beside these, the
+///   gun against the suit's rest thruster trunks (`trunkObstacles(restThrusterTrunks(suit))`,
+///   field `trunk`) and the other stowed guns (`stowed`), its share count (`shares`), and the tubes
+///   against the trunks per path (`trunk`), stowed (`stow trunk`) and at rest (`rest trunk`). Then
+///   one line per gun: `measureLiftArmClearance`, how many 1 ms samples of the switch the utility
+///   arm turning into `k_switch_lift` is inside the gun box and the least distance of its turn
+///   back, and the right arm (`measureTubeRightArm` at `k_tube_report_mm`, fields `right arm upper`
+///   and `forearm`) (measured, not promised).
 /// \pre `suit` valid.
 [[nodiscard]] std::vector<std::string> tubeReport(suit::SuitType suit, TubeSuitRow const& row);
 
