@@ -144,6 +144,24 @@ struct TubePathMeasure {
 
 /// \brief The measure of `layout`'s gun on the paths of `keys` (see `TubePathMeasure`), with the
 ///   caller's sphere obstacles `extra` (none by default).
+/// \detail Measured on the shipped rows (`k_tube_rows`) by `tools/arm_layout --tubes --report`
+///   (15 mm surface sampling, `extra` the rest thruster trunks), every gun of `tubeSlotGuns`;
+///   measured, not promised (developer decision). Least per suit and slot, with gun, path and ms
+///   of the switch:
+///   - light small: body 0.0 (in 0); main 0.7 (chaingun S, in 0.6); trunks 6.3 (chaingun S, in
+///     0); stowed guns none;
+///   - medium small: body 0.0 (in 0); main -25.5 (chaingun S, out 149.7); trunks -11.4
+///     (chaingun S, in 0.2); stowed guns 28.2 (disc launcher S, in 0);
+///   - medium medium: body 0.0 (in 0); main 142.6 (disc launcher M, out 149.5); trunks 3.3
+///     (chaingun S, in 0); stowed guns -22.8 (disc launcher M, in 0.6);
+///   - heavy small: body -3.2 (disc launcher S, out 148.9); main -67.2 (chaingun S, out 149.4);
+///     waist -1.7 (impaler S, in 19.5); trunks -52.8 (chaingun S, out 149.5); stowed guns -72.4
+///     (chaingun S, out 147.0);
+///   - heavy medium: body -7.8 (chaingun M, out 149.1); main 74.2 (disc launcher M, in 33.0);
+///     waist -27.8 (disc launcher M, in 28.5); trunks -12.8 (disc launcher M, in 28.5); stowed
+///     guns -90.6 (chaingun M, out 146.8).
+///   Shares per path: 342 to 379 on average per suit and slot, 410 at most.
+/// \todo ISSUE 26-10-19-02 Tube clearance residuals
 /// \pre `sample_mm > 0`; `keys`' directions unit within 1/1000; every sphere of `extra` has a
 ///   finite centre and `radius_mm >= 0`.
 [[nodiscard]] TubePathMeasure measureTubePaths(TubeLayoutState const& layout,
@@ -276,6 +294,12 @@ struct TubeRightArmClearance {
 ///   gun box at `sample_mm`, of the point's distance to the capsule surface, minus
 ///   `k_tube_gun_inflation_mm`; negative means the inflated box meets the arm. `+inf` (time 0,
 ///   not incoming) when no sample qualifies. Measured, not promised. Pure.
+///   Measured on the shipped rows by `tools/arm_layout --tubes --report` (15 mm), least per suit
+///   and slot (upper arm; forearm), with gun, path and ms: light small -14.4 (impaler S, in 29.0);
+///   -16.7 (impaler S, in 39.0); medium small -34.7 (impaler S, in 28.5); -20.7 (impaler S, in
+///   28.5); medium medium -64.8 (impaler S, in 30.0); -50.6 (grenade launcher M, in 31.0); heavy
+///   small 15.2 (impaler S, in 27.5); 13.5 (impaler S, in 38.5); heavy medium -80.5 (chaingun S,
+///   in 27.5); -62.9 (impaler M, in 38.0).
 /// \pre `layout` from `tubeLayoutState`; `sample_mm > 0`.
 [[nodiscard]] TubeRightArmClearance measureTubeRightArm(TubeLayoutState const& layout,
                                                         double sample_mm);
