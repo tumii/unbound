@@ -440,5 +440,49 @@ TEST(TubeRightArmTest, TheGunKeepsClearOfTheRightArmOnEveryShippedRow) {
     EXPECT_GT(checked, 0);
 }
 
+// --- measureTubeRightArm, keys overload ---
+
+TEST(TubeRightArmKeysTest, TheTablesKeysGiveTheTwoArgumentResultExactly) {
+    int checked = 0;
+    for (Case const& c : cases()) {
+        SCOPED_TRACE(label(c));
+        TubeRightArmClearance const a = measureTubeRightArm(c.layout, k_sample_mm);
+        TubeRightArmClearance const b = measureTubeRightArm(c.layout, c.keys, k_sample_mm);
+        EXPECT_EQ(b.upper_arm_mm, a.upper_arm_mm);
+        EXPECT_EQ(b.upper_arm_ms, a.upper_arm_ms);
+        EXPECT_EQ(b.upper_arm_incoming, a.upper_arm_incoming);
+        EXPECT_EQ(b.forearm_mm, a.forearm_mm);
+        EXPECT_EQ(b.forearm_ms, a.forearm_ms);
+        EXPECT_EQ(b.forearm_incoming, a.forearm_incoming);
+        ++checked;
+    }
+    EXPECT_GT(checked, 0);
+}
+
+// A candidate row (the shipped one with the slot's swing anchor moved 40 mm right; hand-over and
+// take-over unchanged, so the precondition holds): every figure is a distance or +inf and every
+// time lies within the switch.
+TEST(TubeRightArmKeysTest, ACandidateRowsFiguresAreDistancesAndTimesWithinTheSwitch) {
+    int checked = 0;
+    for (Case const& c : cases()) {
+        SCOPED_TRACE(label(c));
+        TubeSuitRow row = k_tube_rows[static_cast<std::size_t>(c.suit)];
+        row.slots[static_cast<std::size_t>(c.slot)]->swing.anchor.right += 40 * mm;
+        TubeSwitchKeys const keys = tubeSwitchKeysOf(row, c.suit, c.slot, c.gun);
+        ASSERT_NE(keys, c.keys);
+        TubeRightArmClearance const r = measureTubeRightArm(c.layout, keys, k_sample_mm);
+        double const d_ms = switchMs(c.suit);
+        for (double const v : {r.upper_arm_mm, r.forearm_mm}) {
+            EXPECT_TRUE(std::isfinite(v) || v == k_inf) << v;
+        }
+        for (double const ms : {r.upper_arm_ms, r.forearm_ms}) {
+            EXPECT_GE(ms, 0.0);
+            EXPECT_LE(ms, d_ms);
+        }
+        ++checked;
+    }
+    EXPECT_GT(checked, 0);
+}
+
 }  // namespace
 }  // namespace unbound
