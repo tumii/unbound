@@ -1764,6 +1764,27 @@ cc_library(
 )
 
 cc_test(
+    name = "thruster_trunk_test",
+    srcs = ["thruster_trunk_test.cc"],
+    deps = [
+        ":thruster_root",
+        ":thruster_stalk",
+        ":thruster_trunk",
+        ":tube_path",
+        "//src/unbound/animation:thruster_firing",
+        "//src/unbound/animation:tube_layout",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:thruster_layout",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "thruster_root_test",
     srcs = ["thruster_root_test.cc"],
     deps = [
