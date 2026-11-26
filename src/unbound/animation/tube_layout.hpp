@@ -74,10 +74,11 @@ struct TubeLayoutState {
 ///   1.5 k_tube_sample_share_min` and some corner of the folded gun box (`weaponFoldedHalfExtents`
 ///   of the gun about the posed box's rear-face centre; corners matched by their signs along
 ///   `right`, `up`, `forward`) moves more than `k_tube_sample_move_mm` between `a` and `b` on the
-///   incoming path (`tubeIncomingPoseOn(layout.state, {0, 1, 0}, layout.slot, keys, ·)`) or on the
-///   outgoing path (`tubeOutgoingPoseOn`, same arguments). So the result is strictly ascending,
-///   starts at 0 and ends at 1, contains every grid share `i / N`, every gap is `1 / (N 2^j)` for
-///   some `j` in 0..5, and in every gap with `j < 5` no corner of either path's box moves more than
+///   incoming path (`tubeIncomingPoseOn(layout.state, aim, layout.slot, keys, ·)` with `aim` the
+///   `WeaponAim` of frame `{0, 1, 0}` and target `{}`) or on the outgoing path
+///   (`tubeOutgoingPoseOn`, same arguments). So the result is strictly ascending, starts at 0 and
+///   ends at 1, contains every grid share `i / N`, every gap is `1 / (N 2^j)` for some `j` in 0..5,
+///   and in every gap with `j < 5` no corner of either path's box moves more than
 ///   `k_tube_sample_move_mm`. Pure, deterministic.
 /// \pre `layout` from `tubeLayoutState`; `keys`' directions unit within 1/1000.
 [[nodiscard]] std::vector<double> tubeSampleShares(TubeLayoutState const& layout,
@@ -93,19 +94,22 @@ struct TubeLayoutState {
 ///   (`k_upper_arm`, `k_elbow_joint`, `k_forearm`, `k_hand`, which move with the hands); its part
 ///   index in `body_part`. `main_mm`: the main thruster orbs (roles `k_main_lower`, `k_main_upper`,
 ///   `k_main_lower_outer`, `k_main_rear`; exact box-to-sphere distance). `waist_mm`: the waist
-///   orbs (`k_waist`), `+inf` without any. `body_ms`, `main_ms`, `waist_ms`: the switch time (ms
+///   orbs (`k_waist`), `+inf` without any. Each orb is a sphere at the rest centre of its
+///   `suitThrusters(suit)` pod, `(right, forward, up)` mm in `TubeObstacleSphere`'s frame, of the
+///   pod's `radius`. `body_ms`, `main_ms`, `waist_ms`: the switch time (ms
 ///   of 150) of each minimum, and `body_incoming`, `main_incoming`, `waist_incoming` whether it was
 ///   on the incoming path. The samples: the incoming and the outgoing path of the gun at every
 ///   share of `tubeSampleShares(layout, keys)` (`share_count` of them per path), at pitch 0, zero
 ///   motion; a sample's time is its share times the suit's switch duration. `stowed_gun_mm`: the
 ///   suit's other stowed guns, placed as `measureTubeClearance` places them (the layout's loadout
-///   plus its extras), each the box `idleWeaponPose` gives it with the current slot melee and no
-///   switch, counted when its `carrierClass` is small, medium or large: the least, over the
-///   surface points of either box (`sample_mm` grid), of the point's signed distance to the other
-///   box, minus `k_tube_gun_inflation_mm`. `extra_mm`: the spheres of `extra`, exact box-to-sphere
-///   signed distance minus the sphere's radius and `k_tube_gun_inflation_mm`. Each with the time
-///   and path of its minimum (`*_ms`, `*_incoming`); `+inf` (time 0, not incoming) with nothing
-///   to measure. Both are measurements, like `body_mm`.
+///   plus its stand-in guns, by the rule stated there), each the box `idleWeaponPose` gives it with
+///   the current slot melee and no switch, counted when its `carrierClass` is small, medium or
+///   large (so `stowed_gun_mm` is `+inf` exactly when no other numbered slot of that state holds a
+///   gun on such a carrier): the least, over the surface points of either box (`sample_mm` grid),
+///   of the point's signed distance to the other box, minus `k_tube_gun_inflation_mm`. `extra_mm`:
+///   the spheres of `extra`, exact box-to-sphere signed distance minus the sphere's radius and
+///   `k_tube_gun_inflation_mm`. Each with the time and path of its minimum (`*_ms`, `*_incoming`);
+///   `+inf` (time 0, not incoming) with nothing to measure. Both are measurements, like `body_mm`.
 ///   `incoming_length_mm` (tube leg, hand leg) and `outgoing_length_mm` (right hand, left hand,
 ///   tube leg): the driven point's path length per leg (see `held_step_mm`), from the same samples.
 ///   `right_reach_mm`: the right wrist target's distance at the hand-over key (`gripTarget` on the
@@ -146,7 +150,7 @@ struct TubePathMeasure {
 ///   caller's sphere obstacles `extra` (none by default).
 /// \detail Measured on the shipped rows (`k_tube_rows`) by `tools/arm_layout --tubes --report`
 ///   (15 mm surface sampling, `extra` the rest thruster trunks), every gun of `tubeSlotGuns`;
-///   measured, not promised (developer decision). Least per suit and slot, with gun, path and ms
+///   measured, not promised. Least per suit and slot, with gun, path and ms
 ///   of the switch:
 ///   - light small: body 0.0 (in 0); main 0.7 (chaingun S, in 0.6); trunks 6.3 (chaingun S, in
 ///     0); stowed guns none;
@@ -258,10 +262,14 @@ struct LiftArmClearance {
 [[nodiscard]] weapon::WeaponType tubeStandInLargeGun();
 
 /// \brief The tube clearance (`TubeClearance`) over the switches of `layout`'s gun, with the suit's
-///   other stowed guns present: the layout's loadout plus, in free numbered positions, a chaingun M
-///   on the other tube slot (a chaingun S when that is the small slot) and `tubeStandInLargeGun()`
-///   on the large carrier where the suit has them and adding them keeps `layout.slot` on its
-///   carrier, with the caller's sphere obstacles `extra` (none by default). Measured, not promised.
+///   other stowed guns present: the layout's loadout plus stand-in guns, in this order: a chaingun
+///   M when `layout.slot` is on the small tube slot and the suit's capacity has a medium carrier, a
+///   chaingun S when it is on the medium tube slot and the capacity has a small carrier, and
+///   `tubeStandInLargeGun()` when the capacity has a large carrier. Each stand-in tries only the
+///   first numbered position (`k_weapon_1` to `k_weapon_4`) still empty at that point; it is
+///   placed there unless that would move `layout.slot` off its tube slot (`tubeSlotOf`), in which
+///   case it is dropped and no other position is tried; with no empty position it is dropped.
+///   Also measures the caller's sphere obstacles `extra` (none by default). Measured, not promised.
 ///   Reads the table's keys. Pure.
 /// \pre `layout` from `tubeLayoutState`; `extra` as `measureTubePaths`.
 [[nodiscard]] TubeClearance measureTubeClearance(TubeLayoutState const& layout,
@@ -286,7 +294,8 @@ struct TubeRightArmClearance {
 ///   `Holder::k_right_hand`: the layout state switched at `t0` (incoming: current `layout.slot`,
 ///   `previous_slot` melee; outgoing: current melee, `previous_slot` `layout.slot`), at `now = t0
 ///   + llround(s D)` with `D` the suit's switch duration in ns, its right arm `R =
-///   humanArmPoses(state, {0, 1, 0}, now, {}, presentation).right`. `upper_arm_mm`: the capsule
+///   humanArmPoses(state, aim, now, {}, presentation).right` (`aim` the `WeaponAim` of frame
+///   `{0, 1, 0}`, target `{}`). `upper_arm_mm`: the capsule
 ///   from `R.shoulder` to `R.elbow` with radius `max(radius, end_radius)` of `suitCoreBody`'s right
 ///   `k_upper_arm` part; `forearm_mm`: the capsule from `R.elbow` to the midpoint of `R.elbow` and
 ///   `R.wrist` with the right `k_forearm` part's radius likewise (the wrist half closes on the grip
