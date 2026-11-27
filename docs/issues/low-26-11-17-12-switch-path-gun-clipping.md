@@ -9,4 +9,3 @@ Tube guns on draw and stow paths do not avoid each other or the stowed guns (hea
 - [ ] (b) An outgoing gun passes through the incoming gun on a plain switch (same scene, top 1020: the small gun through the medium gun's grip and stock).
 - [ ] (c) A gun on its stow path passes through a stowed gun and its tubes at the waist (`--do switch:2@0,switch:3@1000,switch:5@1020,switch:4@1040`, side 1130).
 - [ ] (d) A gun on its stow path passes through the large gun being drawn (same scene, side and back 1140).
-- [ ] (e) Taste: stow paths end in a snap (about 0.3 m and a quarter turn in one 10 ms frame, back 1140-1150).
