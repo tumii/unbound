@@ -2289,6 +2289,8 @@ cc_test(
     size = "small",
     srcs = ["tube_pivot_test.cc"],
     deps = [
+        ":body_motion",
+        ":skeleton_frame",
         ":tube_layout",
         ":tube_switch",
         "//unbound/common:suit",
