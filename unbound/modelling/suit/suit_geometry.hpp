@@ -124,7 +124,9 @@ struct ArmReadyPath {
 ///   Sources: the root on the yoke is a developer decision; `root`, `hang`, `idle_tilt_back` and
 ///   `ready` are hand-set row values; `segment_lengths[0..1]` is
 ///   `k_utility_arm_weapon_segment_length`; `hang` is straight back, then straight down
-///   (`segment1_back` 90 degrees, `segment2_back` 180 degrees).
+///   (`segment1_back` 90 degrees, `segment2_back` 180 degrees) on the light and medium; on the
+///   heavy both segments point straight back (90 and 90 degrees), which takes both hanging guns
+///   off the tube stows and the tube switch paths (developer decision).
 struct ArmGeometry {
     FrameOffsetMm root;
     std::array<MilliMeterI32, 3> segment_lengths;
@@ -557,7 +559,7 @@ inline constexpr std::array
                     .arm_root = {.right = 230 * mm, .forward = -150 * mm, .up = 1850 * mm},
                     .throw_offset = {.right = 240 * mm, .forward = 300 * mm, .up = 135 * mm},
                     .arm_hang = {.segment1_back = 90 * deg,
-                                 .segment2_back = 180 * deg,
+                                 .segment2_back = 90 * deg,
                                  .rear_drop = 730 * mm},
                     .arm_ready =
                         {.via_level = {.right = 500 * mm, .forward = -620 * mm, .up = 2370 * mm},
@@ -709,7 +711,9 @@ inline constexpr std::array
 ///   (`k_utility_arm_segment_radius`, `k_utility_arm_hand_segment_length`); the utility-arm root
 ///   `arm_root`, `idle_tilt_back`, `arm_ready`, and `arm_hang`'s `rear_drop` are
 ///   hand-set row values;
-///   `arm_hang` is straight back, then straight down (developer decision); the weapon-arm segment
+///   `arm_hang` is straight back, then straight down on the light and medium, and straight back
+///   with both segments on the heavy, which takes both hanging guns off the tube stows and the
+///   tube switch paths (developer decision); the weapon-arm segment
 ///   length `l` is `k_utility_arm_weapon_segment_length` (developer decision); the sidearm position
 ///   is a point in front of the eye, within the right arm's reach: the pistol's grip at about 80 %
 ///   of `upper_arm_length + forearm_length` from the right shoulder joint, half the

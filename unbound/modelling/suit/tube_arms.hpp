@@ -142,22 +142,19 @@ inline constexpr MilliMeterI32 k_tube_hand_back_out = 60 * mm;
 ///   `(·, base.forward, base.up)`: the root's centre lies inside the ridge, one radius in from its
 ///   flank. The tubes grip every gun at the root's height (`tubeGraspRight`), so a stowed tube is
 ///   a flat U on every gun. The tubes' measured figures:
-///   `measureTubeClearance` (animation/tube_layout.hpp). `stow_right` is 0 on every row; on the
-///   heavy that leaves every hanging large gun 15 mm into the medium chaingun's medium stow
-///   (accepted, asserted in arm_layout_test; any `stow_right` that clears it puts the medium stows
-///   into the right shoulder thruster's downward jet). Small and medium stows of one suit never
-///   overlap: `stowFitDepthMm` (animation/thruster_layout_check.hpp) is 0 on every suit, and on a 2
-///   mm surface grid every small stow solid keeps at least `k_stow_gap` from every medium one
-///   (least: medium 5.5 mm, heavy 24.8 mm), the flat launchers' shingle tilt (`isFlatStow`) making
-///   room on the medium. Their measured clearances (switching gun against body, orbs, trunks,
-///   stowed guns and the right arm) are listed under `measureTubePaths` and `measureTubeRightArm`
-///   (animation/tube_layout.hpp); measured, not promised. Promised and asserted:
-///   every hand target at the keys within `k_hold_reach_fraction` of its arm's reach, and the
-///   driven point (rear face; muzzle face on the outgoing left-hand and tube legs) at most 35 mm
-///   per ms (pitches -60, 0, 60; measured 31.5, heavy medium chaingun S). Asserted: a switching gun
-///   is inside the utility arm, which turns into `k_switch_lift` at `k_switch_lift_turn_rad_s`, for
-///   at most `k_switch_lift_inside_max_ms` samples of a switch, and the arm's turn back clears the
-///   gun
+///   `measureTubeClearance` (animation/tube_layout.hpp). `stow_right` is 0 on every row. Small and
+///   medium stows of one suit never overlap: `stowFitDepthMm` (animation/thruster_layout_check.hpp)
+///   is 0 on every suit, and on a 2 mm surface grid every small stow solid keeps at least
+///   `k_stow_gap` from every medium one (least: medium 5.5 mm, heavy 24.8 mm), the flat launchers'
+///   shingle tilt (`isFlatStow`) making room on the medium. Their measured clearances (switching
+///   gun against body, orbs, trunks, stowed guns and the right arm) are listed under
+///   `measureTubePaths` and `measureTubeRightArm` (animation/tube_layout.hpp); measured, not
+///   promised. Promised and asserted: every hand target at the keys within `k_hold_reach_fraction`
+///   of its arm's reach, and the driven point (rear face; muzzle face on the outgoing left-hand and
+///   tube legs) at most 35 mm per ms (pitches -60, 0, 60; measured 31.5, heavy medium chaingun S).
+///   Asserted: a switching gun is inside the utility arm, which turns into `k_switch_lift` at
+///   `k_switch_lift_turn_rad_s`, for at most `k_switch_lift_inside_max_ms` samples of a switch, and
+///   the arm's turn back clears the gun
 ///   (`measureLiftArmClearance`); measured: light 0 ms, medium 0 ms, heavy 13 ms.
 /// \todo ISSUE 26-10-19-02 Tube clearance residuals
 /// \todo ISSUE 26-11-24-11 DEEP's resting tube roots stand clear of the shallow ridge
