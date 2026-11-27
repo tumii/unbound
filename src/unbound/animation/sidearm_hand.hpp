@@ -96,12 +96,11 @@ struct SidearmSnapPose {
                                               HumanArmPose const& right_arm, double hand_share);
 
 /// \brief The side-arm draw's progress (fraction of `slotSwitchProgress`) at which the right hand
-///   reaches the grip, fully open, and the gun starts its arc about the pin ("reach" ends): 1/2
-///   (10 ms).
+///   reaches the grip, fully open, and the gun starts its arc about the pin ("reach" ends): 1/2.
 inline constexpr double k_sidearm_reach_end = 1.0 / 2.0;
 
 /// \brief The draw's progress at which the side arm is in the hand and the hand starts to close:
-///   9/10 (18 ms of 20).
+///   9/10.
 inline constexpr double k_sidearm_swing_end = 9.0 / 10.0;
 
 /// \brief The put-away's progress (fraction of `slotStowProgress`) at which the hand is fully
