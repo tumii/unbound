@@ -159,12 +159,10 @@ TEST(TubeLiftElbowTest, JustBeforeTheHandOverTheRightElbowBendsMoreBackThanOut) 
         SCOPED_TRACE(label(c.suit, c.slot, c.gun));
         WeaponAim const aim = forwardAim(c.state);
         double const leg_ms = switchMs(c.suit) * k_tube_in_end;
-        for (double ms = 0.0; ms < leg_ms; ms += k_sample_ms) {
+        for (double ms = leg_ms - k_sample_ms; ms < leg_ms; ms += k_sample_ms / 4.0) {
             TickPoint const now = atMs(ms);
             double const p = tubeIncomingProgress(c.state, now);
-            if (p >= k_tube_in_end || (k_tube_in_end - p) * switchMs(c.suit) > k_sample_ms) {
-                continue;
-            }
+            if (p >= k_tube_in_end) continue;
             std::optional<Vec3<double>> const b =
                 bendOffset(humanArmPoses(c.state, aim, now, {}, c.presentation).right);
             ASSERT_TRUE(b.has_value()) << ms << " ms: the arm is straight";

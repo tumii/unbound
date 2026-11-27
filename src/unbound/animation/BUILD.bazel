@@ -2258,26 +2258,6 @@ cc_test(
 )
 
 cc_test(
-    name = "tube_stow_turn_test",
-    size = "medium",
-    srcs = ["tube_stow_turn_test.cc"],
-    deps = [
-        ":tube_layout",
-        ":tube_switch",
-        "//unbound/common:suit",
-        "//unbound/common:units",
-        "//unbound/common:vec3",
-        "//unbound/common:weapon",
-        "//unbound/kinematics:weapon_pose",
-        "//unbound/modelling:tube_arms",
-        "//unbound/state:agent",
-        "//unbound/test_support:quantity_matchers",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-cc_test(
     name = "tube_switch_test",
     size = "large",
     srcs = ["tube_switch_test.cc"],

@@ -459,7 +459,7 @@ TEST(TubeRightArmKeysTest, TheTablesKeysGiveTheTwoArgumentResultExactly) {
     EXPECT_GT(checked, 0);
 }
 
-// A candidate row (the shipped one with the slot's swing anchor moved 40 mm right; hand-over and
+// A candidate row (the shipped one with the slot's lift 40 mm longer; hand-over and
 // take-over unchanged, so the precondition holds): every figure is a distance or +inf and every
 // time lies within the switch.
 TEST(TubeRightArmKeysTest, ACandidateRowsFiguresAreDistancesAndTimesWithinTheSwitch) {
@@ -467,7 +467,7 @@ TEST(TubeRightArmKeysTest, ACandidateRowsFiguresAreDistancesAndTimesWithinTheSwi
     for (Case const& c : cases()) {
         SCOPED_TRACE(label(c));
         TubeSuitRow row = k_tube_rows[static_cast<std::size_t>(c.suit)];
-        row.slots[static_cast<std::size_t>(c.slot)]->swing.anchor.right += 40 * mm;
+        row.slots[static_cast<std::size_t>(c.slot)]->lift += 40 * mm;
         TubeSwitchKeys const keys = tubeSwitchKeysOf(row, c.suit, c.slot, c.gun);
         ASSERT_NE(keys, c.keys);
         TubeRightArmClearance const r = measureTubeRightArm(c.layout, keys, k_sample_mm);
