@@ -239,10 +239,12 @@ inline constexpr double k_hand_turn_long_way = 2.0 * std::numbers::pi / 3.0;
 
 /// \brief The left hand's target on `type` posed as `box` while it carries a tube-stowed gun
 ///   between the take-over and the left hand-over key: the hand on the gun's front attach
-///   (`tubeAttachPoint(box, type, k_left)`, the barrel's top behind the muzzle), palm down on it:
-///   `palm = attach + box.up * suitHand(suit).palm_half.up` (the palm's inner face on the top
-///   face), `forward = box.forward`, `up = box.up` (the back of the hand up), grip `k_fist`. Moves
-///   with `box` under translation and rotation. Pure.
+///   (`tubeAttachPoint(box, type, k_left)`, the barrel's top behind the muzzle), palm down on it,
+///   fingers toward the gun's rear: `palm = attach + box.up * suitHand(suit).palm_half.up` (the
+///   palm's inner face on the top face), `forward = -box.forward`, `up = box.up` (the back of the
+///   hand up), grip `k_fist`. So the wrist (`palm - forward * wrist_to_palm`) lies on the muzzle
+///   side of the palm: outboard at the take-over (barrel left), above the palm at the left
+///   hand-over (barrel up). Moves with `box` under translation and rotation. Pure.
 /// \pre `box`'s axes unit and orthogonal.
 [[nodiscard]] HandTarget frontAttachTarget(WeaponBoxPose const& box, weapon::WeaponType type,
                                            suit::SuitType suit);
