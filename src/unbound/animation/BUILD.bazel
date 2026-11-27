@@ -2282,6 +2282,32 @@ cc_test(
     ],
 )
 
+# tube_switch.hpp's pivot rule: tubePivotOffset, tubePivotPoint, the tube legs' phases, the slot
+# lifts, and a medium-suit switch through tubeSwitchPoses.
+cc_test(
+    name = "tube_pivot_test",
+    size = "small",
+    srcs = ["tube_pivot_test.cc"],
+    deps = [
+        ":tube_layout",
+        ":tube_switch",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:thruster_layout",
+        "//unbound/modelling:tube_arms",
+        "//unbound/modelling:weapon",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # hand_target.hpp's liftElbowHint and humanArmPoses' incoming tube elbow rule on every tube gun.
 cc_test(
     name = "tube_arm_lift_test",
