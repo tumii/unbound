@@ -153,11 +153,12 @@ inline constexpr MilliMeterI32 k_tube_hand_back_out = 60 * mm;
 ///   stowed guns and the right arm) are listed under `measureTubePaths` and `measureTubeRightArm`
 ///   (animation/tube_layout.hpp); measured, not promised. Promised and asserted:
 ///   every hand target at the keys within `k_hold_reach_fraction` of its arm's reach, and the
-///   driven point (rear face; muzzle face on the outgoing left-hand and tube legs) at most 18.6 mm
-///   per ms (pitches -60, 0, 60). Asserted: a switching gun is inside the utility arm, which turns
-///   into `k_switch_lift` at `k_switch_lift_turn_rad_s`, for at most `k_switch_lift_inside_max_ms`
-///   samples of a switch, and the arm's turn back clears the gun
-///   (`measureLiftArmClearance`); measured: light 0 ms, medium 1 ms, heavy 7 ms.
+///   driven point (rear face; muzzle face on the outgoing left-hand and tube legs) at most 35 mm
+///   per ms (pitches -60, 0, 60; measured 31.5, heavy medium chaingun S). Asserted: a switching gun
+///   is inside the utility arm, which turns into `k_switch_lift` at `k_switch_lift_turn_rad_s`, for
+///   at most `k_switch_lift_inside_max_ms` samples of a switch, and the arm's turn back clears the
+///   gun
+///   (`measureLiftArmClearance`); measured: light 0 ms, medium 0 ms, heavy 13 ms.
 /// \todo ISSUE 26-10-19-02 Tube clearance residuals
 /// \todo ISSUE 26-11-24-11 DEEP's resting tube roots stand clear of the shallow ridge
 inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{

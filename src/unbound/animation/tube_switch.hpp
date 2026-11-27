@@ -16,11 +16,12 @@
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
 
-// The switch path of a tube-stowed gun (a small- or medium-carrier gun): the incoming gun leaves
-// its stow across the pack held by the right tube at its rear, turns about that end to point back
-// and tilts down to the right hand-over key, where the right hand takes it to the aim; the outgoing
-// gun goes from the aim to the human left hand in front of the chest, to the left hand-over key
-// beside the left hip, where the left tube takes it by its muzzle and swings it back to the stow.
+// The switch path of a tube-stowed gun (a small- or medium-carrier gun): the incoming gun, held by
+// the right tube at its rear, pulls straight back off its stow across the pack, turns barrel down
+// about the middle of the tube's U and arcs round the right hip to the right hand-over key, where
+// the right hand takes it to the aim; the outgoing gun goes from the aim to the human left hand in
+// front of the chest, to the left hand-over key beside the left hip, where the left tube takes it
+// by its muzzle, arcs it back round the hip, turns it barrel left and pushes it onto its stow.
 // Also the drawn tubes themselves (Bezier curves from their pack-side roots). Presentation only; no
 // simulation code reads it. Pure, a function of state (plus a caller-supplied aim and time) alone.
 namespace unbound {
@@ -101,7 +102,7 @@ inline constexpr double k_tube_release_retreat_mm = 150.0;
 
 /// \brief Share of the switch over which the utility arm lifts at its start and lowers at its
 ///   end (`tubeLiftWeight`): 3 %, 4.5 ms of the 150 ms switch (engineering: the hand segment is
-///   up before the incoming gun's swing about its right end reaches the hanging hand, and down
+///   up before the incoming gun's turn about its pivot reaches the hanging hand, and down
 ///   only once the outgoing gun is back on its stow); the drawn arm follows this target at
 ///   `k_switch_lift_turn_rad_s`.
 inline constexpr double k_switch_lift_blend = 0.03;
@@ -215,8 +216,6 @@ inline constexpr double k_switch_lift_turn_rad_s = 1000.0 * std::numbers::pi / 1
 ///   at the aim); the right hand's leg runs from `start` to `take_over`; every later leg is as
 ///   without `start`. With `start` empty the path starts from the firing box.
 /// \pre as `tubeIncomingPoseOn`; `start`, when given, a box with unit orthogonal axes.
-/// \todo ISSUE 26-11-26-03 Switching guns pass through the heavy's hip thrusters and the right
-/// forearm
 [[nodiscard]] SwitchGunPose tubeOutgoingPoseOn(PlayerState const& state, WeaponAim const& aim,
                                                InventorySlot slot, TubeSwitchKeys const& keys,
                                                double p, BodyMotion const& motion = {},
@@ -457,20 +456,20 @@ struct TubeCurve {
 ///   samples of the suit's switch duration on both paths):
 ///   - end speed, at pitch 0: a tube end that is not attached at both of two consecutive samples
 ///     moves at most 20 mm between them (no exception; measured: the outgoing right end at most
-///     2.3 mm). An end attached at both samples is not speed-bounded: it lies on its grip
+///     1.8 mm). An end attached at both samples is not speed-bounded: it lies on its grip
 ///     (`tubeGraspPoint`), so it moves as the gun's grip edge does;
 ///   - tangent turn, at pitches -60, 0 and 60: the end tangent of a tube that is not attached at
 ///     both of two consecutive samples turns by at most 6 degrees between them (measured most
-///     4.6, at the right tube's release at `k_tube_in_end`), the end tangent being the unit
-///     direction of `shape.bend_mm[3] - shape.bend_mm[2]`, or of `shape.leg_mm[3] -
+///     2.8, the heavy's small left tube 1 ms before `k_tube_in_end`), the end tangent being the
+///     unit direction of `shape.bend_mm[3] - shape.bend_mm[2]`, or of `shape.leg_mm[3] -
 ///     shape.leg_mm[2]` where that is shorter than 1e-9 mm, or of `shape.leg_mm[3] -
 ///     shape.leg_mm[0]` where that is too;
 ///   - shape step, at pitches -60, 0 and 60: for each tube and each pair of consecutive samples,
 ///     the symmetric Hausdorff distance (from a vertex of either polyline to the other polyline)
 ///     between its polylines `tubeCurvePoint(curve, q / 32)`, `q = 0..32`, is at most that tube's
-///     end move between the two samples plus 20 mm (measured most excess 15.6).
+///     end move between the two samples plus 20 mm (measured most excess 9.7).
 ///   Measured only, not promised: the gun's free rear end on the outgoing left-hand leg (up to
-///   about 24 mm per ms at pitch -60), and the end speed at pitches other than 0. The
+///   about 22 mm per ms at pitch -60), and the end speed at pitches other than 0. The
 ///   shape is `tubeShapeBetween(root, root tangent, end, t1, tubeBendRadiusMm(G.radius))` with `t1`
 ///   the end tangent: an attached right tube arrives along `B.forward` (into the rear face), an
 ///   attached left tube along `-B.forward` (into the muzzle face), a free end along the rest

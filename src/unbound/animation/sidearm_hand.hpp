@@ -108,7 +108,7 @@ inline constexpr double k_sidearm_swing_end = 9.0 / 10.0;
 ///   open and the gun starts its arc back: 1/15 (10 ms of 150); also when the hand leaves the grip.
 inline constexpr double k_sidearm_open_end = 1.0 / 15.0;
 
-/// \brief The put-away's progress at which the gun is back at rest: `k_tube_in_end` (1/3), so it
+/// \brief The put-away's progress at which the gun is back at rest: `k_tube_in_end` (13/30), so it
 ///   is down before the hand takes an incoming tube gun at the right hand-over key.
 inline constexpr double k_sidearm_swing_back_end = k_tube_in_end;
 

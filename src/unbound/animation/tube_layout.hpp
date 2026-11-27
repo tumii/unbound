@@ -119,7 +119,7 @@ struct TubeLayoutState {
 ///   largest distance the driven point moves between consecutive 1 ms samples of either path
 ///   (the suit's switch duration) at pitches -60, 0 and 60: both samples measured at the driven
 ///   point of the earlier sample's leg (rear face; muzzle face on the outgoing left-hand and tube
-///   legs; see `tubeSwitchPosesAt`). `body_mm`, `main_mm`, `waist_mm` (and their parts and times)
+///   legs). `body_mm`, `main_mm`, `waist_mm` (and their parts and times)
 ///   are measurements: negative values are reported residuals, not contract violations.
 struct TubePathMeasure {
     double body_mm;
@@ -152,24 +152,26 @@ struct TubePathMeasure {
 ///   (15 mm surface sampling, `extra` the rest thruster trunks), every gun of `tubeSlotGuns`;
 ///   measured, not promised. Least per suit and slot, with gun, path and ms
 ///   of the switch:
-///   - light small: body 0.0 (in 0); main 25.1 (chaingun S, in 3.6); trunks 6.3 (chaingun S, in
-///     0); stowed guns none;
+///   - light small: body 0.0 (in 0); main 19.0 (chaingun S, out 128.0); trunks 6.3 (chaingun S,
+///     in 0); stowed guns none;
 ///   - medium small: body 0.0 (in 0); main 0.0 (chaingun S, in 0); trunks 0.8 (chaingun S, in 0);
 ///     stowed guns 28.2 (disc launcher S, in 0);
-///   - medium medium: body 0.0 (in 0); main 111.1 (disc launcher M, in 31.0); trunks 3.3
-///     (chaingun S, in 0); stowed guns 6.0 (disc launcher M, in 0);
-///   - heavy small: body 0.0 (chaingun S, in 0); main 4.2 (chaingun S, in 0); waist 19.4 (disc
-///     launcher S, in 25.5); trunks -4.0 (chaingun S, in 0); stowed guns -72.6 (chaingun S, out
-///     142.7);
-///   - heavy medium: body 0.0 (chaingun S, in 0); main 100.5 (disc launcher M, in 34.5); waist
-///     5.1 (disc launcher M, in 30.0); trunks 20.2 (disc launcher M, in 30.0); stowed guns -90.4
-///     (chaingun M, out 143.7).
-///   Shares per path: 259 to 341 on average per suit and slot, 358 at most.
-///   Deviations (the swing anchor cannot reach them):
+///   - medium medium: body 0.0 (in 0); main 79.6 (chaingun S, in 26.5); trunks 3.3 (chaingun S,
+///     in 0); stowed guns 2.1 (chaingun S, in 31.0);
+///   - heavy small: body 0.0 (chaingun S, in 0); main 4.2 (chaingun S, in 0); waist 49.7
+///     (shuriken launcher S, in 0); trunks -4.0 (chaingun S, in 0); stowed guns -69.7 (disc
+///     launcher S, out 116.5);
+///   - heavy medium: body 0.0 (chaingun S, in 0); main 17.9 (chaingun M, in 25.2); waist 48.1
+///     (disc launcher M, in 43.5); trunks 35.0 (chaingun M, in 25.2); stowed guns -88.9 (chaingun
+///     M, in 8.0).
+///   Shares per path: 250 to 329 on average per suit and slot, 334 at most. `held_step_mm`:
+///   promised at most 35 mm per ms (`k_tube_rows`; measured 31.5, heavy medium chaingun S).
+///   Deviations:
 ///   - heavy small: a stowed gun lies 4.0 mm into a rest trunk at its stow;
-///   - heavy: each gun returning to its stow passes through the gun on the large carrier over the
-///     last 10 ms of the outgoing tube leg. On the small slot that is -72.6 mm (the large
-///     stand-in); on the medium slot -90.4 mm (the loadout's chaingun S on the large carrier).
+///   - heavy: each tube gun drawn from or returned to its stow passes through the gun on the large
+///     carrier at its hang: on the medium slot -88.9 mm (chaingun M, incoming at 8.0 ms, the
+///     loadout's chaingun S on the large carrier), on the small slot -69.7 mm (disc launcher S,
+///     outgoing at 116.5 ms, the large stand-in).
 /// \todo ISSUE 26-10-19-02 Tube clearance residuals
 /// \pre `sample_mm > 0`; `keys`' directions unit within 1/1000; every sphere of `extra` has a
 ///   finite centre and `radius_mm >= 0`.
@@ -212,12 +214,12 @@ inline constexpr double k_tube_root_skip = 2.5;
 /// \detail Promised on the shipped rows (asserted, every suit, slot and gun of `tubeSlotGuns`):
 ///   `own_stow_mm >= 0` (measured least: 3.82 on heavy small `shuriken_launcher_s`, at least 3.9
 ///   on every other suit and slot); `shape_step_mm[i] <= end_step_mm[i] + 20` (measured excess
-///   `shape_step_mm[i] - end_step_mm[i]` at most 15.6); `stow_body_mm >= 0`, `rest_body_mm >= 0`
+///   `shape_step_mm[i] - end_step_mm[i]` at most 0.0); `stow_body_mm >= 0`, `rest_body_mm >= 0`
 ///   and `rest_main_mm >= 0` (measured least: 15.95, 15.03 and 80.89);
-///   `main_mm[i] >= 0` (measured least: 59.6 incoming, 56.4 outgoing); and with `extra` the rest
+///   `main_mm[i] >= 0` (measured least: 63.7 incoming, 63.7 outgoing); and with `extra` the rest
 ///   thruster trunks (`render::trunkObstacles(render::restThrusterTrunks(suit))`,
 ///   render/thruster_trunk.hpp): `extra_mm[i] >= 0`, `stow_extra_mm >= 0` and `rest_extra_mm >= 0`
-///   (measured least: 38.6 incoming, 41.0 outgoing, 48.6 and 49.2).
+///   (measured least: 30.2 incoming, 39.0 outgoing, 48.6 and 49.2).
 struct TubeClearance {
     std::array<double, 2> body_mm;
     std::array<double, 2> main_mm;
@@ -313,13 +315,13 @@ struct TubeRightArmClearance {
 ///   `k_tube_gun_inflation_mm`; negative means the inflated box meets the arm. `+inf` (time 0,
 ///   not incoming) when no sample qualifies. Pure.
 ///   Promised on the shipped rows (asserted, every suit, slot and gun of `tubeSlotGuns`):
-///   `upper_arm_mm >= 0` and `forearm_mm >= 0` (measured least: 105.7 and 10.6).
-///   Measured on the shipped rows by `tools/arm_layout --tubes --report` (15 mm), least per suit
-///   and slot (upper arm; forearm), with gun, path and ms: light small 122.5 (impaler S, out
-///   20.0); 42.3 (impaler S, in 44.5); medium small 126.9 (disc launcher S, out 20.0); 58.7
-///   (impaler S, in 44.5); medium medium 105.7 (disc launcher M, out 20.0); 10.6 (impaler M, in
-///   44.5); heavy small 162.3 (impaler S, out 20.0); 71.7 (impaler S, in 45.5); heavy medium
-///   132.7 (impaler M, in 37.0); 14.2 (impaler M, in 45.0).
+///   `upper_arm_mm >= 0` and `forearm_mm >= 0` (measured least: 105.7 and 28.0).
+///   Measured on the shipped rows by `tools/arm_layout --tubes` (15 mm), least per suit and slot
+///   (upper arm; forearm), with gun, path and ms: light small 122.5 (impaler S, out 20.0); 37.8
+///   (impaler S, in 57.0); medium small 126.9 (disc launcher S, out 20.0); 49.5 (impaler S, in
+///   58.0); medium medium 105.7 (disc launcher M, out 20.0); 28.0 (impaler M, in 57.5); heavy
+///   small 162.3 (impaler S, out 20.0); 66.1 (impaler S, in 58.5); heavy medium 139.3 (disc
+///   launcher M, out 20.0); 45.4 (impaler M, in 58.0).
 /// \pre `layout` from `tubeLayoutState`; `sample_mm > 0`.
 [[nodiscard]] TubeRightArmClearance measureTubeRightArm(TubeLayoutState const& layout,
                                                         double sample_mm);

@@ -7,15 +7,21 @@
 # Output: <out>/<model>/<suit>/<camera>/.
 # Correct: at rest every stowed gun lies across the pack, barrel left, grip back, held at both end
 # faces by two tubes from the ridge, each hooked over the gun's upper edge in a flat U; drawing,
-# the gun slides off its stow, swings about its right end to point back and tilts down beside the
-# right hip (300 to 350), where the right hand takes it at 350 and brings it up to the aim (450);
-# on the second switch the outgoing gun goes from the right hand to the left hand in front of the
-# chest (820), which leads it by its muzzle down to the left hip (900). There the left tube takes
-# the muzzle and swings the gun back onto its stow (950), while the right tube reaches for its
-# grip on the stow. Meanwhile the incoming gun runs the right-hand path. During each switch the
-# utility arm lifts its hand segment level, pointing back. In mesh mode the tubes carry three
-# glowing stripes.
-# Wrong: a gun through the body or a thruster; a tube end jumping; a gun with no tube or hand on it.
+# the gun slides straight back off its stow behind the lower-back thrusters (300 to 310), turns
+# about its right end, barrel swinging down, with the tube's bend barely moving (310 to 330), then
+# hangs barrel down and travels round the right hip to beside the thigh (330 to 365), where the
+# right hand takes it and brings it up to the aim (450); on the second switch the outgoing gun goes
+# from the right hand to the left hand in front of the chest (820), which leads it by its muzzle
+# down to the left hip (885). There the left tube takes the barrel-up gun, carries it back round
+# the hip, turns it up from below into the stow plane (920 to 940) and pushes it forward onto its
+# stow (940 to 950), while the right tube reaches for its grip on the stow. Meanwhile the incoming
+# gun runs the right-hand path. During each switch the utility arm lifts its hand segment level,
+# pointing back. In mesh mode the tubes carry three glowing stripes.
+# Wrong: a gun through the body, a thruster or the other stowed gun; a quarter turn within one
+# frame; a gun hanging inside the thruster cluster; a tube end jumping; a gun with no tube or hand
+# on it. Expected on the heavy: the switching gun passes through the hanging large gun.
+# Over-corrected: the gun swinging further out from the hip than a forearm's length, or still
+# horizontal beside the hip.
 # Run `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
@@ -39,7 +45,8 @@ for model in body mesh; do
         for camera in back side front; do
             "$V" --out "$out/$model/$suit/$camera" --suit "$suit" --suit-model "$model" \
                 --weapons "$(loadout "$suit")" --camera "$camera" --do "$actions" \
-                --at 250,310,330,350,400,450,810,820,860,900,920,950 --size 1280x720 "$@"
+                --at 250,300,310,320,330,340,350,360,370,400,450,810,820,860,880,900,920,930,940,950 \
+                --size 1280x720 "$@"
         done
     done
 done
