@@ -237,7 +237,7 @@ HandTarget frontAttachTarget(WeaponBoxPose const& box, weapon::WeaponType type,
                              suit::SuitType suit) {
     return HandTarget{.palm = tubeAttachPoint(box, type, TubeSide::k_left) +
                               box.up * MilliMeterF64{suitHand(suit).palm_half.up},
-                      .forward = box.forward,
+                      .forward = box.forward * -1.0,
                       .up = box.up,
                       .grip = HandGrip::k_fist};
 }

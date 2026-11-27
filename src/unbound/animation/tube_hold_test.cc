@@ -134,7 +134,7 @@ Vec3<double> inFrame(WeaponBoxPose const& box, Vec3<Length> const& p) {
 
 // --- detail::frontAttachTarget ---
 
-TEST(FrontAttachTargetTest, IsThePalmDownOnTheFrontAttachAFistAlongTheBox) {
+TEST(FrontAttachTargetTest, IsThePalmDownOnTheFrontAttachAFistTowardTheBoxRear) {
     for (suit::SuitType const suit : k_suits) {
         for (TubeLayoutState const& layout : layouts(suit)) {
             weapon::WeaponType const gun = gunOf(layout);
@@ -146,7 +146,7 @@ TEST(FrontAttachTargetTest, IsThePalmDownOnTheFrontAttachAFistAlongTheBox) {
             expectNear(tubeAttachPoint(box, gun, TubeSide::k_left) +
                            box.up * MilliMeterF64{suitHand(suit).palm_half.up},
                        t.palm, k_tol);
-            expectNearDir(box.forward, t.forward, 1e-12);
+            expectNearDir(box.forward * -1.0, t.forward, 1e-12);
             expectNearDir(box.up, t.up, 1e-12);
             EXPECT_EQ(t.grip, HandGrip::k_fist);
         }
