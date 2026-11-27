@@ -4100,6 +4100,16 @@ cc_library(
     deps = [":camera3d"],
 )
 
+# The screen-space edge rule of the structure outline (structure.frag's written definition): pure,
+# render -> detail_level.
+cc_library(
+    name = "structure_outline",
+    srcs = ["structure_outline.cpp"],
+    hdrs = ["structure_outline.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [":detail_level"],
+)
+
 cc_test(
     name = "detail_level_test",
     srcs = ["detail_level_test.cc"],
