@@ -1,9 +1,12 @@
 #include "src/unbound/render/structure_renderer.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstring>
 #include <limits>
+#include <numbers>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -13,6 +16,8 @@
 #include "src/unbound/render/feature_mesh.hpp"
 #include "src/unbound/render/gpu_context.hpp"
 #include "src/unbound/render/structure_frag.spv.h"
+#include "src/unbound/render/structure_outline.hpp"
+#include "src/unbound/render/structure_outline_surface_frag.spv.h"
 #include "src/unbound/render/structure_vert.spv.h"
 #include "src/unbound/render/styled_region_wall_mesh.hpp"
 
@@ -24,6 +29,17 @@ namespace {
 struct VertUniforms {
     float mvp[16];
 };
+
+// std140 fragment uniform block of structure_outline_surface.frag: the camera world position.
+struct OutlineSurfaceFragUniforms {
+    float camera_pos_mm[4];
+};
+
+/// \brief The format of the outline position target: full floats, so a surface point a few
+///   kilometres from the camera keeps sub-millimetre steps.
+constexpr SDL_GPUTextureFormat k_outline_position_format = SDL_GPU_TEXTUREFORMAT_R32G32B32A32_FLOAT;
+/// \brief The format of the outline normal target.
+constexpr SDL_GPUTextureFormat k_outline_normal_format = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
 
 // The overview camera's substitute rim when `style.outline_color` has no alpha of its own: the
 // same fill-darkened rule overview/overview_structures.hpp's buildOverviewStructures uses for the
@@ -51,7 +67,8 @@ SDL_GPUShader* createShader(SDL_GPUDevice* device, SDL_GPUShaderStage stage,
     info.stage = stage;
     // Fragment slots: 0 fog/palette params, 1 rubber patches, 2 local lights; the fragment stage
     // also reads one sampler (set = 2), the sun shadow map.
-    // The depth-only fragment stage reads nothing and is created with 0.
+    // The depth-only fragment stage reads nothing and is created with 0; the outline surface
+    // stage reads one uniform block and no sampler.
     info.num_uniform_buffers =
         stage == SDL_GPU_SHADERSTAGE_FRAGMENT ? num_fragment_uniform_buffers : 1;
     info.num_samplers = stage == SDL_GPU_SHADERSTAGE_FRAGMENT ? num_fragment_samplers : 0;
@@ -60,7 +77,41 @@ SDL_GPUShader* createShader(SDL_GPUDevice* device, SDL_GPUShaderStage stage,
     return shader;
 }
 
+/// \brief A single-level 2D texture of `width` x `height`; null when SDL cannot create it.
+SDL_GPUTexture* createTargetTexture(SDL_GPUDevice* device, SDL_GPUTextureFormat format,
+                                    SDL_GPUTextureUsageFlags usage, std::uint32_t width,
+                                    std::uint32_t height) {
+    SDL_GPUTextureCreateInfo info = {};
+    info.type = SDL_GPU_TEXTURETYPE_2D;
+    info.format = format;
+    info.usage = usage;
+    info.width = width;
+    info.height = height;
+    info.layer_count_or_depth = 1;
+    info.num_levels = 1;
+    info.sample_count = SDL_GPU_SAMPLECOUNT_1;
+    return SDL_CreateGPUTexture(device, &info);
+}
+
 }  // namespace
+
+bool structureOutlinesWanted(std::span<StructureBatch const> batches, bool overview) {
+    return std::ranges::any_of(batches, [overview](StructureBatch const& b) {
+        return !b.feature && (overview || b.style.outline_color.a > 0.0f);
+    });
+}
+
+StructureOutlineParams structureOutlineParams(std::uint32_t height_px, DetailScale const& scale) {
+    bool const ortho = scale.ortho_px_per_mm > 0.0;
+    StructureOutlineParams params;
+    params.radius_px = static_cast<float>(outlineRadiusPx(height_px));
+    params.footprint_per_mm =
+        !ortho && scale.px_per_radian > 0.0 ? static_cast<float>(1.0 / scale.px_per_radian) : 0.0f;
+    params.footprint_ortho_mm = ortho ? static_cast<float>(1.0 / scale.ortho_px_per_mm) : 0.0f;
+    params.crease_cos =
+        static_cast<float>(std::cos(k_outline_crease_deg * std::numbers::pi / 180.0));
+    return params;
+}
 
 StructureFragUniforms makeStructureFragUniforms(
     float camera_x_mm, float camera_y_mm, float camera_z_mm, bool overview,
@@ -218,7 +269,7 @@ StructureRenderer::StructureRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat
     vbuf_desc.input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX;
     vbuf_desc.instance_step_rate = 0;
 
-    SDL_GPUVertexAttribute attrs[4] = {};
+    SDL_GPUVertexAttribute attrs[5] = {};
     attrs[0].location = 0;
     attrs[0].buffer_slot = 0;
     attrs[0].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3;
@@ -235,6 +286,10 @@ StructureRenderer::StructureRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat
     attrs[3].buffer_slot = 0;
     attrs[3].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4;
     attrs[3].offset = offsetof(StructureVertex, edge_mm);
+    attrs[4].location = 4;
+    attrs[4].buffer_slot = 0;
+    attrs[4].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3;
+    attrs[4].offset = offsetof(StructureVertex, smooth_normal);
 
     SDL_GPUColorTargetDescription color_target = {};
     color_target.format = color_format;
@@ -245,7 +300,7 @@ StructureRenderer::StructureRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat
     pipe.vertex_input_state.vertex_buffer_descriptions = &vbuf_desc;
     pipe.vertex_input_state.num_vertex_buffers = 1;
     pipe.vertex_input_state.vertex_attributes = attrs;
-    pipe.vertex_input_state.num_vertex_attributes = 4;
+    pipe.vertex_input_state.num_vertex_attributes = 5;
     pipe.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
     pipe.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
     // ISSUE 26-11-10-12 "this phase" below reads as history
@@ -287,12 +342,46 @@ StructureRenderer::StructureRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat
     pipe_shadow.target_info.depth_stencil_format = k_depth_format;
     m_pipeline_shadow = SDL_CreateGPUGraphicsPipeline(device, &pipe_shadow);
 
+    // Outline surface pipelines: the vertex stage, layout, depth test and the two cull modes
+    // above, with the outline surface fragment stage writing the position and normal targets
+    // unblended (renderOutlineSurfaces).
+    SDL_GPUShader* outline_frag =
+        createShader(device, SDL_GPU_SHADERSTAGE_FRAGMENT, k_structure_outline_surface_frag_spv,
+                     k_structure_outline_surface_frag_spv_len, 1, 0);
+    SDL_GPUColorTargetDescription outline_targets[2] = {};
+    outline_targets[0].format = k_outline_position_format;
+    outline_targets[1].format = k_outline_normal_format;
+    SDL_GPUGraphicsPipelineCreateInfo pipe_outline = pipe;
+    pipe_outline.fragment_shader = outline_frag;
+    pipe_outline.target_info.color_target_descriptions = outline_targets;
+    pipe_outline.target_info.num_color_targets = 2;
+    pipe_outline.target_info.depth_stencil_format = k_depth_format;
+    m_pipeline_outline = SDL_CreateGPUGraphicsPipeline(device, &pipe_outline);
+    pipe_outline.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_BACK;
+    m_pipeline_outline_walls = SDL_CreateGPUGraphicsPipeline(device, &pipe_outline);
+
     SDL_ReleaseGPUShader(device, vert);
     SDL_ReleaseGPUShader(device, frag);
     SDL_ReleaseGPUShader(device, depth_frag);
+    SDL_ReleaseGPUShader(device, outline_frag);
     if (m_pipeline == nullptr) fail("SDL_CreateGPUGraphicsPipeline failed");
     if (m_pipeline_walls == nullptr) fail("SDL_CreateGPUGraphicsPipeline (walls) failed");
     if (m_pipeline_shadow == nullptr) fail("SDL_CreateGPUGraphicsPipeline (shadow) failed");
+    if (m_pipeline_outline == nullptr) fail("SDL_CreateGPUGraphicsPipeline (outline) failed");
+    if (m_pipeline_outline_walls == nullptr) {
+        fail("SDL_CreateGPUGraphicsPipeline (outline walls) failed");
+    }
+
+    SDL_GPUSamplerCreateInfo sampler_info = {};
+    sampler_info.min_filter = SDL_GPU_FILTER_NEAREST;
+    sampler_info.mag_filter = SDL_GPU_FILTER_NEAREST;
+    sampler_info.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_NEAREST;
+    sampler_info.address_mode_u = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+    sampler_info.address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+    sampler_info.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+    m_outline_sampler = SDL_CreateGPUSampler(device, &sampler_info);
+    if (m_outline_sampler == nullptr) fail("SDL_CreateGPUSampler (outline) failed");
+    if (!ensureOutlineTargets(1, 1)) fail("SDL_CreateGPUTexture (outline) failed");
 }
 
 StructureRenderer::~StructureRenderer() {
@@ -300,8 +389,111 @@ StructureRenderer::~StructureRenderer() {
     if (m_pipeline != nullptr) SDL_ReleaseGPUGraphicsPipeline(m_device, m_pipeline);
     if (m_pipeline_walls != nullptr) SDL_ReleaseGPUGraphicsPipeline(m_device, m_pipeline_walls);
     if (m_pipeline_shadow != nullptr) SDL_ReleaseGPUGraphicsPipeline(m_device, m_pipeline_shadow);
+    if (m_pipeline_outline != nullptr) {
+        SDL_ReleaseGPUGraphicsPipeline(m_device, m_pipeline_outline);
+    }
+    if (m_pipeline_outline_walls != nullptr) {
+        SDL_ReleaseGPUGraphicsPipeline(m_device, m_pipeline_outline_walls);
+    }
+    if (m_outline_sampler != nullptr) SDL_ReleaseGPUSampler(m_device, m_outline_sampler);
+    releaseOutlineTargets();
     if (m_vertex_buffer != nullptr) SDL_ReleaseGPUBuffer(m_device, m_vertex_buffer);
     if (m_index_buffer != nullptr) SDL_ReleaseGPUBuffer(m_device, m_index_buffer);
+}
+
+void StructureRenderer::releaseOutlineTargets() {
+    if (m_outline_position != nullptr) SDL_ReleaseGPUTexture(m_device, m_outline_position);
+    if (m_outline_normal != nullptr) SDL_ReleaseGPUTexture(m_device, m_outline_normal);
+    if (m_outline_depth != nullptr) SDL_ReleaseGPUTexture(m_device, m_outline_depth);
+    m_outline_position = nullptr;
+    m_outline_normal = nullptr;
+    m_outline_depth = nullptr;
+    m_outline_width = 0;
+    m_outline_height = 0;
+}
+
+bool StructureRenderer::ensureOutlineTargets(std::uint32_t width_px, std::uint32_t height_px) {
+    if (m_outline_position != nullptr && m_outline_width == width_px &&
+        m_outline_height == height_px) {
+        return true;
+    }
+    releaseOutlineTargets();
+    SDL_GPUTextureUsageFlags const sampled_target =
+        SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    m_outline_position = createTargetTexture(m_device, k_outline_position_format, sampled_target,
+                                             width_px, height_px);
+    m_outline_normal =
+        createTargetTexture(m_device, k_outline_normal_format, sampled_target, width_px, height_px);
+    m_outline_depth = createTargetTexture(
+        m_device, k_depth_format, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET, width_px, height_px);
+    if (m_outline_position == nullptr || m_outline_normal == nullptr ||
+        m_outline_depth == nullptr) {
+        releaseOutlineTargets();
+        return false;
+    }
+    m_outline_width = width_px;
+    m_outline_height = height_px;
+    return true;
+}
+
+void StructureRenderer::renderOutlineSurfaces(SDL_GPUCommandBuffer* cmd, float const mvp[16],
+                                              float camera_x_mm, float camera_y_mm,
+                                              float camera_z_mm, bool overview,
+                                              std::uint32_t width_px, std::uint32_t height_px,
+                                              DetailScale const& scale) {
+    m_outline_ready = false;
+    if (width_px == 0 || height_px == 0) return;
+    if (!structureOutlinesWanted(m_draws, overview) &&
+        !structureOutlinesWanted(m_wall_draws, overview)) {
+        return;
+    }
+    if (!ensureOutlineTargets(width_px, height_px)) return;
+
+    SDL_GPUColorTargetInfo color_targets[2] = {};
+    color_targets[0].texture = m_outline_position;
+    color_targets[1].texture = m_outline_normal;
+    for (SDL_GPUColorTargetInfo& target : color_targets) {
+        target.clear_color = SDL_FColor{0.0f, 0.0f, 0.0f, 0.0f};
+        target.load_op = SDL_GPU_LOADOP_CLEAR;
+        target.store_op = SDL_GPU_STOREOP_STORE;
+        target.cycle = true;
+    }
+    SDL_GPUDepthStencilTargetInfo depth_info = {};
+    depth_info.texture = m_outline_depth;
+    depth_info.clear_depth = k_depth_clear;
+    depth_info.load_op = SDL_GPU_LOADOP_CLEAR;
+    depth_info.store_op = SDL_GPU_STOREOP_DONT_CARE;
+    depth_info.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
+    depth_info.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
+    depth_info.cycle = true;
+
+    VertUniforms vert_uniforms;
+    std::memcpy(vert_uniforms.mvp, mvp, sizeof(vert_uniforms.mvp));
+    SDL_PushGPUVertexUniformData(cmd, 0, &vert_uniforms, sizeof(vert_uniforms));
+    OutlineSurfaceFragUniforms const frag_uniforms{{camera_x_mm, camera_y_mm, camera_z_mm, 0.0f}};
+    SDL_PushGPUFragmentUniformData(cmd, 0, &frag_uniforms, sizeof(frag_uniforms));
+
+    SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmd, color_targets, 2, &depth_info);
+    SDL_GPUBufferBinding vbind = {};
+    vbind.buffer = m_vertex_buffer;
+    SDL_BindGPUVertexBuffers(pass, 0, &vbind, 1);
+    SDL_GPUBufferBinding ibind = {};
+    ibind.buffer = m_index_buffer;
+    SDL_BindGPUIndexBuffer(pass, &ibind, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+    auto const draw_runs = [&](SDL_GPUGraphicsPipeline* pipeline,
+                               std::vector<StructureBatch> const& draws) {
+        if (draws.empty()) return;
+        SDL_BindGPUGraphicsPipeline(pass, pipeline);
+        for (StructureBatch const& draw : draws) {
+            SDL_DrawGPUIndexedPrimitives(pass, draw.index_count, 1, draw.first_index, 0, 0);
+        }
+    };
+    draw_runs(m_pipeline_outline, m_draws);
+    draw_runs(m_pipeline_outline_walls, m_wall_draws);
+    SDL_EndGPURenderPass(pass);
+
+    m_outline_params = structureOutlineParams(height_px, scale);
+    m_outline_ready = true;
 }
 
 void StructureRenderer::renderDepth(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
@@ -330,6 +522,7 @@ void StructureRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
                                render::RubberPatchFragUniforms const& rubber,
                                render::LocalLightFragUniforms const& lights,
                                render::SceneLight const& light, ShadowBinding const& shadow) {
+    m_outline_ready = false;
     if (m_pipeline == nullptr || (m_draws.empty() && m_wall_draws.empty())) return;
 
     VertUniforms vert_uniforms;
