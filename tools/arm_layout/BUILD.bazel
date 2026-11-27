@@ -77,8 +77,8 @@ cc_library(
     ],
 )
 
-# The tube search: measures the tube switch keys against animation:tube_layout and nudges their
-# anchors within a time budget. Tool only; nothing in the game links it.
+# The tube report: measures the tube switch keys against animation:tube_layout. Tool only; nothing
+# in the game links it.
 cc_library(
     name = "tube_search",
     srcs = ["tube_search.cpp"],
@@ -90,7 +90,6 @@ cc_library(
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:weapon",
-        "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "//unbound/modelling:tube_arms",
     ],
@@ -217,26 +216,6 @@ cc_test(
         "//unbound/kinematics:weapon_pose",
         "//unbound/modelling:hold_table",
         "//unbound/modelling:weapon",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-# Test contract: the tube slot score's terms and total, the row score as their sum, and the slot
-# and row refinements (zero budget is the seed; a full light small refinement improves on it and
-# changes only the swing anchor).
-cc_test(
-    name = "tube_search_test",
-    size = "large",
-    srcs = ["tube_search_test.cc"],
-    deps = [
-        ":tube_search",
-        "//src/unbound/animation:tube_layout",
-        "//src/unbound/render:thruster_trunk",
-        "//unbound/common:suit",
-        "//unbound/common:units",
-        "//unbound/common:weapon",
-        "//unbound/modelling:tube_arms",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
