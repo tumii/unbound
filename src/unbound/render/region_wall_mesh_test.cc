@@ -632,5 +632,13 @@ TEST(StyledRegionWallMeshTest, ClockwiseVoidPolygonWallsFaceTheirNormals) {
     }
 }
 
+TEST(StyledRegionWallMeshTest, WallVerticesCarryTheFlatNormalAsTheirSmoothNormal) {
+    StructureMesh const mesh = buildStyledRegionWallMesh(mixedStyledMap());
+    ASSERT_FALSE(mesh.vertices.empty());
+    for (StructureVertex const& v : mesh.vertices) {
+        EXPECT_EQ(v.smooth_normal, v.normal);
+    }
+}
+
 }  // namespace
 }  // namespace unbound::render3d
