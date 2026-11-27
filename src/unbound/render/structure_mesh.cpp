@@ -89,12 +89,13 @@ std::array<std::array<float, 4>, 3> triEdgeMm(Vec3d const& p0, Vec3d const& p1, 
 }
 
 StructureVertex makeVertex(Vec3d const& p, Vec3d const& n, Vec3d const& g,
-                           std::array<float, 4> const& edge_mm) {
+                           std::array<float, 4> const& edge_mm, Vec3d const& smooth) {
     return StructureVertex{
         {static_cast<float>(p.x), static_cast<float>(p.y), static_cast<float>(p.z)},
         {static_cast<float>(n.x), static_cast<float>(n.y), static_cast<float>(n.z)},
         {static_cast<float>(g.x), static_cast<float>(g.y), static_cast<float>(g.z)},
-        edge_mm};
+        edge_mm,
+        {static_cast<float>(smooth.x), static_cast<float>(smooth.y), static_cast<float>(smooth.z)}};
 }
 
 // Yaw-about-+z transform from a primitive's local frame to world millimetres, after the shear z +=
@@ -136,42 +137,60 @@ struct LocalToWorld {
 // component j of every emitted vertex always means "distance to the
 // originally-passed edge j", regardless of the swap. `g0..g3` are each
 // corner's structure-local grid coordinate (StructureVertex::local_position);
-// ordered the same as p0..p3.
-bool addQuad(StructureMesh& mesh, Vec3d p0, Vec3d p1, Vec3d p2, Vec3d p3, Vec3d const& n, Vec3d g0,
-             Vec3d g1, Vec3d g2, Vec3d g3, std::array<bool, 4> const& crease = k_all_edges4) {
+// ordered the same as p0..p3. `smooth` is each corner's StructureVertex::smooth_normal, ordered the
+// same and swapped with its vertex.
+bool addQuad(StructureMesh& mesh, Vec3d p0, Vec3d p1, Vec3d p2, Vec3d p3, Vec3d const& n,
+             std::array<Vec3d, 4> smooth, Vec3d g0, Vec3d g1, Vec3d g2, Vec3d g3,
+             std::array<bool, 4> const& crease = k_all_edges4) {
     std::array<std::array<float, 4>, 4> edge = quadEdgeMm(p0, p1, p2, p3, crease);
     bool const swapped = dot(cross(p1 - p0, p2 - p0), n) < 0.0;
     if (swapped) {
         std::swap(p1, p3);
         std::swap(g1, g3);
         std::swap(edge[1], edge[3]);
+        std::swap(smooth[1], smooth[3]);
     }
     auto const base = static_cast<std::uint32_t>(mesh.vertices.size());
-    mesh.vertices.push_back(makeVertex(p0, n, g0, edge[0]));
-    mesh.vertices.push_back(makeVertex(p1, n, g1, edge[1]));
-    mesh.vertices.push_back(makeVertex(p2, n, g2, edge[2]));
-    mesh.vertices.push_back(makeVertex(p3, n, g3, edge[3]));
+    mesh.vertices.push_back(makeVertex(p0, n, g0, edge[0], smooth[0]));
+    mesh.vertices.push_back(makeVertex(p1, n, g1, edge[1], smooth[1]));
+    mesh.vertices.push_back(makeVertex(p2, n, g2, edge[2], smooth[2]));
+    mesh.vertices.push_back(makeVertex(p3, n, g3, edge[3], smooth[3]));
     for (std::uint32_t i : {0u, 1u, 2u, 0u, 2u, 3u}) mesh.indices.push_back(base + i);
     return swapped;
 }
 
+// addQuad for a planar face: every corner's smooth normal is `n`.
+bool addQuad(StructureMesh& mesh, Vec3d p0, Vec3d p1, Vec3d p2, Vec3d p3, Vec3d const& n, Vec3d g0,
+             Vec3d g1, Vec3d g2, Vec3d g3, std::array<bool, 4> const& crease = k_all_edges4) {
+    return addQuad(mesh, p0, p1, p2, p3, n, std::array<Vec3d, 4>{n, n, n, n}, g0, g1, g2, g3,
+                   crease);
+}
+
 // Same as addQuad but for a triangle (no fourth edge/corner). `g0..g2` are
-// each corner's structure-local grid coordinate.
-bool addTri(StructureMesh& mesh, Vec3d p0, Vec3d p1, Vec3d p2, Vec3d const& n, Vec3d g0, Vec3d g1,
-            Vec3d g2, std::array<bool, 3> const& crease = k_all_edges3) {
+// each corner's structure-local grid coordinate, `smooth` each corner's smooth normal.
+bool addTri(StructureMesh& mesh, Vec3d p0, Vec3d p1, Vec3d p2, Vec3d const& n,
+            std::array<Vec3d, 3> smooth, Vec3d g0, Vec3d g1, Vec3d g2,
+            std::array<bool, 3> const& crease = k_all_edges3) {
     std::array<std::array<float, 4>, 3> edge = triEdgeMm(p0, p1, p2, crease);
     bool const swapped = dot(cross(p1 - p0, p2 - p0), n) < 0.0;
     if (swapped) {
         std::swap(p1, p2);
         std::swap(g1, g2);
         std::swap(edge[1], edge[2]);
+        std::swap(smooth[1], smooth[2]);
     }
     auto const base = static_cast<std::uint32_t>(mesh.vertices.size());
-    mesh.vertices.push_back(makeVertex(p0, n, g0, edge[0]));
-    mesh.vertices.push_back(makeVertex(p1, n, g1, edge[1]));
-    mesh.vertices.push_back(makeVertex(p2, n, g2, edge[2]));
+    mesh.vertices.push_back(makeVertex(p0, n, g0, edge[0], smooth[0]));
+    mesh.vertices.push_back(makeVertex(p1, n, g1, edge[1], smooth[1]));
+    mesh.vertices.push_back(makeVertex(p2, n, g2, edge[2], smooth[2]));
     for (std::uint32_t i : {0u, 1u, 2u}) mesh.indices.push_back(base + i);
     return swapped;
+}
+
+// addTri for a planar face: every corner's smooth normal is `n`.
+bool addTri(StructureMesh& mesh, Vec3d p0, Vec3d p1, Vec3d p2, Vec3d const& n, Vec3d g0, Vec3d g1,
+            Vec3d g2, std::array<bool, 3> const& crease = k_all_edges3) {
+    return addTri(mesh, p0, p1, p2, n, std::array<Vec3d, 3>{n, n, n}, g0, g1, g2, crease);
 }
 
 // Adds a quad given LOCAL corners + LOCAL outward normal, transformed to world, reporting the same
@@ -220,6 +239,19 @@ bool addArcLocalQuad(StructureMesh& mesh, LocalToWorld const& x, Vec3d const& l0
                    arcGridLocal(l0, start) + x.grid_offset, arcGridLocal(l1, start) + x.grid_offset,
                    arcGridLocal(l2, start) + x.grid_offset, arcGridLocal(l3, start) + x.grid_offset,
                    crease);
+}
+
+// addArcLocalQuad for a curved surface: `ls` holds each corner's LOCAL smooth normal, transformed
+// to world like `ln`.
+bool addArcLocalQuad(StructureMesh& mesh, LocalToWorld const& x, Vec3d const& l0, Vec3d const& l1,
+                     Vec3d const& l2, Vec3d const& l3, Vec3d const& ln,
+                     std::array<Vec3d, 4> const& ls, double start,
+                     std::array<bool, 4> const& crease) {
+    return addQuad(
+        mesh, x.point(l0), x.point(l1), x.point(l2), x.point(l3), x.normal(ln),
+        std::array<Vec3d, 4>{x.normal(ls[0]), x.normal(ls[1]), x.normal(ls[2]), x.normal(ls[3])},
+        arcGridLocal(l0, start) + x.grid_offset, arcGridLocal(l1, start) + x.grid_offset,
+        arcGridLocal(l2, start) + x.grid_offset, arcGridLocal(l3, start) + x.grid_offset, crease);
 }
 
 // Per-face bookkeeping alongside a collected StructurePlanarFace: where its corners' vertices sit
@@ -357,7 +389,8 @@ Vec3d arcTangent(double a) { return {std::cos(a), 0.0, std::sin(a)}; }
 // y = -half_len / +half_len are a crease when `rim_neg` / `rim_pos` (false at a
 // joined end); the seams between segments are not,
 // except the two sweep-end edges (segment 0's start, the last segment's end)
-// which are a crease unless the pipe is `closed` (no sweep ends then).
+// which are a crease unless the pipe is `closed` (no sweep ends then). Each corner's smooth
+// normal is the radial direction at its own angle, times `sign`.
 void addArcShell(StructureMesh& mesh, LocalToWorld const& x, double radius, double start,
                  double sweep, double half_len, int segs, double sign, bool closed, bool rim_neg,
                  bool rim_pos) {
@@ -374,7 +407,10 @@ void addArcShell(StructureMesh& mesh, LocalToWorld const& x, double radius, doub
         Vec3d const dm = arcRadial((a0 + a1) * 0.5);
         std::array<bool, 4> const crease{i == 0 && !closed, rim_pos, i == segs - 1 && !closed,
                                          rim_neg};
-        addArcLocalQuad(mesh, x, p0, p1, p2, p3, {sign * dm.x, 0.0, sign * dm.z}, start, crease);
+        Vec3d const s0 = d0 * sign;
+        Vec3d const s1 = d1 * sign;
+        addArcLocalQuad(mesh, x, p0, p1, p2, p3, {sign * dm.x, 0.0, sign * dm.z}, {s0, s0, s1, s1},
+                        start, crease);
     }
 }
 
@@ -402,7 +438,8 @@ void addArcEndRing(StructureMesh& mesh, LocalToWorld const& x, double r_lo, doub
 // shells (its edges along the length a crease, its rims at y = -/+half_len
 // when `rim_neg` / `rim_pos`), or a rounded lip -- a half-cylinder of radius
 // (r_hi-r_lo)/2 bulging outward (its rims likewise, the profile seams between
-// quads not, except where the first/last quad meets a shell).
+// quads not, except where the first/last quad meets a shell; each corner's smooth normal is the
+// direction from the lip profile's centre).
 void addArcEndCap(StructureMesh& mesh, LocalToWorld const& x, double a, double r_lo, double r_hi,
                   double half_len, double tan_sign, ArcEdge edge, int cap_segs, bool rim_neg,
                   bool rim_pos, std::size_t structure_index,
@@ -436,8 +473,8 @@ void addArcEndCap(StructureMesh& mesh, LocalToWorld const& x, double a, double r
         addArcLocalQuad(mesh, x, {center.x + half_t * u0.x, -half_len, center.z + half_t * u0.z},
                         {center.x + half_t * u0.x, half_len, center.z + half_t * u0.z},
                         {center.x + half_t * u1.x, half_len, center.z + half_t * u1.z},
-                        {center.x + half_t * u1.x, -half_len, center.z + half_t * u1.z}, nm, a,
-                        crease);
+                        {center.x + half_t * u1.x, -half_len, center.z + half_t * u1.z}, nm,
+                        {u0, u0, u1, u1}, a, crease);
     }
 }
 
@@ -567,7 +604,6 @@ bool sampleCoveredByAnyOtherFace(Vec3d const& p, std::size_t own_structure_index
 
 // Suppresses (sets to k_no_edge_mm) every collected face's edge for which creaseContinues holds,
 // on that edge's component across every vertex of that face.
-// ISSUE 26-11-25-08 An edge lying partly on a frustum cap keeps its whole crease outline
 void suppressContinuedCreases(std::vector<StructurePlanarFace> const& faces,
                               std::span<StructurePrimitive const> solids,
                               std::vector<FaceEdgeSlots> const& slots,
@@ -603,7 +639,10 @@ Vec3d facetNormal(Vec3d const& p0, Vec3d const& p1, Vec3d const& p2, Vec3d const
 /// \detail Side facet i joins the rims at angles 2*pi*i/segments and 2*pi*(i+1)/segments; with a
 ///   zero top radius it is a triangle up to the apex. Crease edges are the bottom rim and the top
 ///   rim (top_radius_mm > 0); seams and cap spokes are not. local_position: side (theta * (r_b +
-///   r_t) / 2, rho, z - z0), caps (x - cx, y - cy, z - z0). Yaw ignored. Every cap triangle (the
+///   r_t) / 2, rho, z - z0), caps (x - cx, y - cy, z - z0). Yaw ignored. A side vertex's smooth
+///   normal is normalize(cos(theta) H, sin(theta) H, r_b - r_t) at its own angle theta, H the
+///   height; the apex vertex takes its facet's normal; caps carry their flat normal. Every cap
+///   triangle (the
 ///   top fan when r_t > 0, the bottom fan always) is also collected through collectPlanarTriFace as
 ///   a StructurePlanarFace of `structure_index` with its FaceEdgeSlots; side facets are not.
 /// \pre `faces` and `slots` are non-null.
@@ -628,6 +667,10 @@ void addFrustum(StructureMesh& mesh, StructurePrimitive const& s, int segments,
     auto const cap_local = [&](Vec3d const& p) {
         return Vec3d{p.x - s.center_x_mm, p.y - s.center_y_mm, p.z - z0};
     };
+    auto const side_normal = [&](double theta) {
+        return normalize(
+            Vec3d{std::cos(theta) * (z1 - z0), std::sin(theta) * (z1 - z0), r_b - r_t});
+    };
     for (int i = 0; i < segments; ++i) {
         double const a0 = angle_of(i);
         double const a1 = angle_of(i + 1);
@@ -637,16 +680,19 @@ void addFrustum(StructureMesh& mesh, StructurePrimitive const& s, int segments,
         Vec3d const radial_hint{std::cos(mid), std::sin(mid), 0.0};
         Vec3d const gb0{a0 * mean_radius, r_b, 0.0};
         Vec3d const gb1{a1 * mean_radius, r_b, 0.0};
+        Vec3d const s0 = side_normal(a0);
+        Vec3d const s1 = side_normal(a1);
         if (apex) {
             Vec3d const n = facetNormal(b0, b1, top_center, radial_hint);
-            addTri(mesh, b0, b1, top_center, n, gb0, gb1, Vec3d{mid * mean_radius, 0.0, z1 - z0},
-                   {true, false, false});
+            addTri(mesh, b0, b1, top_center, n, {s0, s1, n}, gb0, gb1,
+                   Vec3d{mid * mean_radius, 0.0, z1 - z0}, {true, false, false});
         } else {
             Vec3d const t1 = rim(a1, r_t, z1);
             Vec3d const t0 = rim(a0, r_t, z1);
             Vec3d const n = facetNormal(b0, b1, t1, radial_hint);
-            addQuad(mesh, b0, b1, t1, t0, n, gb0, gb1, Vec3d{a1 * mean_radius, r_t, z1 - z0},
-                    Vec3d{a0 * mean_radius, r_t, z1 - z0}, {true, false, true, false});
+            addQuad(mesh, b0, b1, t1, t0, n, {s0, s1, s1, s0}, gb0, gb1,
+                    Vec3d{a1 * mean_radius, r_t, z1 - z0}, Vec3d{a0 * mean_radius, r_t, z1 - z0},
+                    {true, false, true, false});
             auto const top_base = static_cast<std::uint32_t>(mesh.vertices.size());
             bool const top_swapped =
                 addTri(mesh, top_center, t0, t1, Vec3d{0.0, 0.0, 1.0}, cap_local(top_center),
@@ -673,7 +719,8 @@ void addFrustum(StructureMesh& mesh, StructurePrimitive const& s, int segments,
 ///   are one circle. local_position is (longitude * R, m, R), m = latitude * R - h on the bottom
 ///   hemisphere, the local z on the side and latitude * R + h on the top. Normals are the flat
 ///   facets' outward normals (facetNormal with the local outward direction at the facet's mid
-///   angles).
+///   angles). Each vertex's smooth normal is the outward direction at its own latitude and
+///   longitude: from the hemisphere's centre on a hemisphere, from the axis on the side band.
 /// \pre `lx`, `ly`, `lz` orthonormal and right-handed, R > 0, h >= 0, `segments` >= 3,
 ///   `bands` >= 1.
 void addRound(StructureMesh& mesh, Vec3d const& center, Vec3d const& lx, Vec3d const& ly,
@@ -703,6 +750,10 @@ void addRound(StructureMesh& mesh, Vec3d const& center, Vec3d const& lx, Vec3d c
     auto const grid = [&](double latitude, double longitude, double offset) {
         return Vec3d{longitude * radius, latitude * radius + offset, radius};
     };
+    auto const smooth = [&](double latitude, double longitude) {
+        return direction(Vec3d{std::cos(latitude) * std::cos(longitude),
+                               std::cos(latitude) * std::sin(longitude), std::sin(latitude)});
+    };
     auto const hemisphere_band = [&](int ring) {
         double const offset = ring < bands ? -h : h;
         double const lat0 = latitude_of(ring);
@@ -722,6 +773,7 @@ void addRound(StructureMesh& mesh, Vec3d const& center, Vec3d const& lx, Vec3d c
                 Vec3d const p1 = surface(lat1, lon1, offset);
                 Vec3d const p2 = surface(lat1, lon0, offset);
                 addTri(mesh, pole, p1, p2, facetNormal(pole, p1, p2, hint),
+                       {smooth(lat0, lon_mid), smooth(lat1, lon1), smooth(lat1, lon0)},
                        grid(lat0, lon_mid, offset), grid(lat1, lon1, offset),
                        grid(lat1, lon0, offset), {false, upper_is_rim, false});
             } else if (ring == rings - 1) {
@@ -729,6 +781,7 @@ void addRound(StructureMesh& mesh, Vec3d const& center, Vec3d const& lx, Vec3d c
                 Vec3d const p1 = surface(lat0, lon1, offset);
                 Vec3d const pole = surface(lat1, lon_mid, offset);
                 addTri(mesh, p0, p1, pole, facetNormal(p0, p1, pole, hint),
+                       {smooth(lat0, lon0), smooth(lat0, lon1), smooth(lat1, lon_mid)},
                        grid(lat0, lon0, offset), grid(lat0, lon1, offset),
                        grid(lat1, lon_mid, offset), {lower_is_rim, false, false});
             } else {
@@ -737,6 +790,8 @@ void addRound(StructureMesh& mesh, Vec3d const& center, Vec3d const& lx, Vec3d c
                 Vec3d const p2 = surface(lat1, lon1, offset);
                 Vec3d const p3 = surface(lat1, lon0, offset);
                 addQuad(mesh, p0, p1, p2, p3, facetNormal(p0, p1, p2, hint),
+                        {smooth(lat0, lon0), smooth(lat0, lon1), smooth(lat1, lon1),
+                         smooth(lat1, lon0)},
                         grid(lat0, lon0, offset), grid(lat0, lon1, offset),
                         grid(lat1, lon1, offset), grid(lat1, lon0, offset),
                         {lower_is_rim, false, upper_is_rim, false});
@@ -755,6 +810,7 @@ void addRound(StructureMesh& mesh, Vec3d const& center, Vec3d const& lx, Vec3d c
             Vec3d const p2 = surface(0.0, lon1, h);
             Vec3d const p3 = surface(0.0, lon0, h);
             addQuad(mesh, p0, p1, p2, p3, facetNormal(p0, p1, p2, hint),
+                    {smooth(0.0, lon0), smooth(0.0, lon1), smooth(0.0, lon1), smooth(0.0, lon0)},
                     Vec3d{lon0 * radius, -h, radius}, Vec3d{lon1 * radius, -h, radius},
                     Vec3d{lon1 * radius, h, radius}, Vec3d{lon0 * radius, h, radius},
                     {true, false, true, false});
@@ -777,12 +833,14 @@ void addSphere(StructureMesh& mesh, StructurePrimitive const& s, int segments, i
 /// \brief One polyline of a bend's cross-section, in the section plane (x = s along u(phi), z up,
 ///   both relative to the centreline), to be revolved.
 /// \detail `hints[i]` is an in-plane direction with a positive component along segment i's
-///   outward normal. `crease_first`/`crease_last`: whether the revolution edge through the first /
+///   outward normal. `normals[i]` is the in-plane unit normal of the untessellated profile at
+///   point i. `crease_first`/`crease_last`: whether the revolution edge through the first /
 ///   last point is a crease. `lip_ref`: the grid reference angle of a sweep-end lip or cut (its end
 ///   angle); empty for a shell, which grids from the sweep start.
 struct BendProfile {
     std::vector<Vec3d> points;
     std::vector<Vec3d> hints;
+    std::vector<Vec3d> normals;
     bool crease_first = false;
     bool crease_last = false;
     std::optional<double> lip_ref;
@@ -847,7 +905,8 @@ struct BendFrame {
 
 /// \brief Revolves `profile` over [0, bend_rad] in `steps` equal steps: one flat quad per
 ///   profile segment and step (a triangle where a profile point lies on the bend axis), each
-///   normal the facet's outward normal.
+///   normal the facet's outward normal, each vertex's smooth normal its profile point's
+///   `normals` entry lifted into the section plane at the vertex's own revolution angle.
 /// \detail Crease edges: the revolution edges through the profile's first / last point when
 ///   `crease_first` / `crease_last`, and the profile edges at phi = 0 / bend_rad (the rims) unless
 ///   that end is joined; never a revolution or profile seam.
@@ -873,21 +932,26 @@ void revolveBendProfile(StructureMesh& mesh, BendFrame const& f, BendProfile con
             Vec3d const g11 = f.grid(phi1, s1, profile.lip_ref);
             Vec3d const g10 = f.grid(phi0, s1, profile.lip_ref);
             Vec3d const hint = f.liftHint(phi_mid, profile.hints[i]);
+            Vec3d const n00 = f.liftHint(phi0, profile.normals[i]);
+            Vec3d const n01 = f.liftHint(phi1, profile.normals[i]);
+            Vec3d const n11 = f.liftHint(phi1, profile.normals[i + 1]);
+            Vec3d const n10 = f.liftHint(phi0, profile.normals[i + 1]);
             bool const first_crease = i == 0 && profile.crease_first;
             bool const last_crease = i + 1 == last && profile.crease_last;
             bool const s0_on_axis = std::abs(b.bend_radius_mm + s0.x) < 1e-9;
             bool const s1_on_axis = std::abs(b.bend_radius_mm + s1.x) < 1e-9;
             if (s0_on_axis && s1_on_axis) continue;
             if (s0_on_axis) {
-                addTri(mesh, c01, c11, c10, facetNormal(c01, c11, c10, hint), g01, g11, g10,
-                       {rim_end, last_crease, rim_start});
+                addTri(mesh, c01, c11, c10, facetNormal(c01, c11, c10, hint), {n01, n11, n10}, g01,
+                       g11, g10, {rim_end, last_crease, rim_start});
             } else if (s1_on_axis) {
-                addTri(mesh, c00, c01, c11, facetNormal(c00, c01, c11, hint), g00, g01, g11,
-                       {first_crease, rim_end, rim_start});
+                addTri(mesh, c00, c01, c11, facetNormal(c00, c01, c11, hint), {n00, n01, n11}, g00,
+                       g01, g11, {first_crease, rim_end, rim_start});
             } else {
                 Vec3d const n = normalize(cross(c11 - c00, c10 - c01));
-                addQuad(mesh, c00, c01, c11, c10, dot(n, hint) < 0.0 ? n * -1.0 : n, g00, g01, g11,
-                        g10, {first_crease, rim_end, last_crease, rim_start});
+                addQuad(mesh, c00, c01, c11, c10, dot(n, hint) < 0.0 ? n * -1.0 : n,
+                        {n00, n01, n11, n10}, g00, g01, g11, g10,
+                        {first_crease, rim_end, last_crease, rim_start});
             }
         }
     }
@@ -934,6 +998,7 @@ BendProfile bendEndCapProfile(double a, double r_lo, double r_hi, double tan_sig
     if (edge == ArcEdge::k_straight) {
         profile.points = {rad * r_lo, rad * r_hi};
         profile.hints = {out_tan};
+        profile.normals = {out_tan, out_tan};
         return profile;
     }
     double const r_mid = 0.5 * (r_lo + r_hi);
@@ -942,6 +1007,7 @@ BendProfile bendEndCapProfile(double a, double r_lo, double r_hi, double tan_sig
     double const dphi = std::numbers::pi / static_cast<double>(cap_segs);
     for (int i = 0; i <= cap_segs; ++i) {
         profile.points.push_back(rad * r_mid + dir(static_cast<double>(i) * dphi) * half_t);
+        profile.normals.push_back(dir(static_cast<double>(i) * dphi));
     }
     for (int i = 0; i < cap_segs; ++i) {
         profile.hints.push_back(dir((static_cast<double>(i) + 0.5) * dphi));
@@ -958,8 +1024,9 @@ BendProfile bendShellProfile(StructurePrimitive const& b, double radius, int seg
     profile.crease_last = crease_last;
     double const da = b.sweep_rad / static_cast<double>(segs);
     for (int i = 0; i <= segs; ++i) {
-        profile.points.push_back(arcRadial(b.sweep_start_rad + static_cast<double>(i) * da) *
-                                 radius);
+        Vec3d const radial = arcRadial(b.sweep_start_rad + static_cast<double>(i) * da);
+        profile.points.push_back(radial * radius);
+        profile.normals.push_back(radial * sign);
     }
     for (int i = 0; i < segs; ++i) {
         profile.hints.push_back(arcRadial(b.sweep_start_rad + (static_cast<double>(i) + 0.5) * da) *

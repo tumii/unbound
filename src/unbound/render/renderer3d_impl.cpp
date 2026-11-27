@@ -1609,12 +1609,13 @@ class Renderer3d final : public Renderer {
 
         m_entity->begin(mvp, cam.position, render3d::cameraBasis(cam).forward, s.glow_percent > 0);
         m_entity->setMeshView(s.mesh_view);
-        m_entity->setDetailScale(render3d::DetailScale{
+        render3d::DetailScale const detail_scale{
             .px_per_radian =
                 cam.orthographic ? 0.0 : static_cast<double>(m_height) / cam.vertical_fov,
             .ortho_px_per_mm =
                 cam.orthographic ? static_cast<double>(m_height) / (2.0 * cam.ortho_half_height_mm)
-                                 : 0.0});
+                                 : 0.0};
+        m_entity->setDetailScale(detail_scale);
         std::optional<profile::Scope> phase;
         if (playing) {
             phase.emplace("render.deployables_flags");
@@ -2158,6 +2159,10 @@ class Renderer3d final : public Renderer {
                                            s.spawn_zone_effective_teams, s.spawn_zone_own_dimmed,
                                            s.spawn_zone_veil);
                 }
+                m_structure->renderOutlineSurfaces(cmd, mvp_f, cam_x, cam_y, cam_z, map_select,
+                                                   static_cast<std::uint32_t>(m_width),
+                                                   static_cast<std::uint32_t>(m_height),
+                                                   detail_scale);
                 m_entity->prepare(cmd);
             });
         if (!screenshot_buf.empty()) {
