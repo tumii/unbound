@@ -53,8 +53,8 @@ int usage() {
                  "with --steady the left hand's steady intervals on the row's holds, read from\n"
                  "the suit's baked joint-limit table in the runfiles; with --hold the hold\n"
                  "curves refined from the table's rows (or the rows of FILE) within their budget,\n"
-                 "with --report only their report; with --tubes the tube switch keys refined\n"
-                 "within their budget and their report, with --report only the report;\n"
+                 "with --report only their report; with --tubes the tube switch keys' report\n"
+                 "(--report changes nothing there);\n"
                  "with --verbose every violation of the result; with --carry the lowered\n"
                  "hand-gun carry candidates ranked against body, robot guns, reach and view).\n");
     return 2;
@@ -524,26 +524,14 @@ int runHold(std::optional<suit::SuitType> only_suit, std::optional<HoldClass> on
 
 }  // namespace
 
-/// \brief The tube stage: for every suit (or `only_suit`) the row of `k_tube_rows`, refined by
-///   `refineTubeRow` within `k_tube_budget_s` per slot unless `report_only`; prints the refined
-///   row's C++, its score, time and whether a slot's budget was hit, and its report.
-int runTubes(std::optional<suit::SuitType> only_suit, bool report_only) {
+/// \brief The tube stage: for every suit (or `only_suit`) the report of its `k_tube_rows` row.
+int runTubes(std::optional<suit::SuitType> only_suit) {
     for (suit::SuitType const type :
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         if (only_suit.has_value() && *only_suit != type) continue;
-        TubeSuitRow row = k_tube_rows[static_cast<std::size_t>(type)];
+        TubeSuitRow const& row = k_tube_rows[static_cast<std::size_t>(type)];
         std::string_view const name = suit::describe(type).name;
-        if (!report_only) {
-            double const before = tools::tubeRowScore(type, row, tools::k_tube_search_sample_mm);
-            tools::TubeSearchResult const result =
-                tools::refineTubeRow(type, row, tools::k_tube_budget_s);
-            row = result.row;
-            std::printf("%.*s: score %.1f -> %.1f, %zu evaluations, %.1f s, budget_hit %s\n",
-                        static_cast<int>(name.size()), name.data(), before, result.score,
-                        result.evaluations, result.seconds, result.budget_hit ? "true" : "false");
-        }
-        std::printf("%.*s row:\n    %s\n", static_cast<int>(name.size()), name.data(),
-                    tools::tubeRowText(row).c_str());
+        std::printf("%.*s:\n", static_cast<int>(name.size()), name.data());
         for (std::string const& line : tools::tubeReport(type, row)) {
             std::printf("  %s\n", line.c_str());
         }
@@ -631,7 +619,7 @@ int main(int argc, char** argv) {
             rows.has_value()) {
             return usage();
         }
-        return runTubes(type, report);
+        return runTubes(type);
     }
     if (hold) {
         if (steady || length.has_value() || verbose) return usage();
