@@ -45,11 +45,12 @@ constexpr std::array k_suits{suit::SuitType::k_light, suit::SuitType::k_medium,
                              suit::SuitType::k_heavy};
 constexpr std::array k_slots{StowSlot::k_small, StowSlot::k_medium};
 constexpr std::array k_leg_pitches_deg{0.0, -45.0, -80.0};
-// The evenness bound: no 1 ms step of a leg over this many times the leg's mean step. The put-away
-// onto the attach turns the hand from the stow direction to the gun's rear, a longer swing near
-// the pole of the heavy suit's steepest view pitch, so its largest step reaches about 3.06 times
-// the mean.
-constexpr double k_even_ratio = 3.25;
+// The evenness bound: no 1 ms step of a leg over this many times the leg's mean step.
+constexpr double k_even_ratio = 3.0;
+// The put-away's leg onto the attach turns the hand from the stow direction to the gun's rear, a
+// longer swing near the pole of the heavy suit's steepest view pitch; its largest step reaches
+// about 3.06 times the mean, so that leg alone has this wider bound.
+constexpr double k_onto_attach_even_ratio = 3.25;
 
 WeaponAim aimAt(PlayerState const& state, double pitch_deg) {
     // The layout state faces +y.
@@ -143,8 +144,9 @@ std::vector<HumanArmPose> leg(Switching const& s, WeaponAim const& aim, Progress
     return out;
 }
 
-// Each 1 ms turn of the leg at most k_even_ratio times the leg's mean 1 ms turn.
-void expectEven(std::vector<HumanArmPose> const& samples, std::string const& what) {
+// Each 1 ms turn of the leg at most `ratio` times the leg's mean 1 ms turn.
+void expectEven(std::vector<HumanArmPose> const& samples, std::string const& what,
+                double ratio = k_even_ratio) {
     ASSERT_GE(samples.size(), 3U) << what;
     double largest = 0.0;
     double sum = 0.0;
@@ -154,7 +156,7 @@ void expectEven(std::vector<HumanArmPose> const& samples, std::string const& wha
         sum += step;
     }
     double const mean = sum / static_cast<double>(samples.size() - 1);
-    EXPECT_LE(largest, k_even_ratio * mean + 1e-9)
+    EXPECT_LE(largest, ratio * mean + 1e-9)
         << what << ": largest 1 ms turn " << largest / k_deg << " deg, mean " << mean / k_deg;
 }
 
@@ -187,7 +189,7 @@ TEST(LeftHandTurnTest, ThePutAwaysLegsTurnTheLeftHandEvenly) {
             Switching const s = outgoingSwitch(c.layout);
             WeaponAim const aim = aimAt(s.state, pitch);
             expectEven(leg(s, aim, putAwayProgress, 0.0, k_take_over_end),
-                       "put-away onto the attach " + label(c, pitch));
+                       "put-away onto the attach " + label(c, pitch), k_onto_attach_even_ratio);
             expectEven(leg(s, aim, putAwayProgress, k_hand_back_end, 1.0),
                        "put-away back " + label(c, pitch));
         }
@@ -280,7 +282,8 @@ TEST(LeftHandTurnSmokeTest, ALightDrawsAndPutsAwayTheDiscLauncherSWithAnEvenTurn
     Switching const out = outgoingSwitch(*layout);
     expectSameHand(suit::SuitType::k_light, leftAt(settled, aim, k_now), leftAt(out, aim, k_now),
                    "put-away start");
-    expectEven(leg(out, aim, putAwayProgress, 0.0, k_take_over_end), "put-away onto the attach");
+    expectEven(leg(out, aim, putAwayProgress, 0.0, k_take_over_end), "put-away onto the attach",
+               k_onto_attach_even_ratio);
     expectEven(leg(out, aim, putAwayProgress, k_hand_back_end, 1.0), "put-away back");
     TickPoint const away = k_now + d_ns * ns;
     ASSERT_EQ(tubeOutgoingProgress(out.state, away), 1.0);
