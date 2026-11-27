@@ -17,9 +17,8 @@
 // a GameMap's structure primitives into one interleaved vertex/index buffer of
 // its own StructureVertex layout (position float3 mm + normal float3 + a
 // structure-local grid coordinate float3 + a per-face crease-edge distance
-// float4, tightly packed), ready for GPU upload, plus one StructureBatch per
-// structure so the renderer can draw each run of equal style with its own
-// colours.
+// float4 + a smooth normal float3, tightly packed), ready for GPU upload, plus one StructureBatch
+// per structure so the renderer can draw each run of equal style with its own colours.
 //
 // ISSUE 26-11-03-26 Pipe rim highlight lines break into dashes.
 //
@@ -97,10 +96,10 @@ inline constexpr float k_outline_touch_tolerance_mm = 10.0f;
 inline constexpr float k_outline_edge_inset_mm = 5.0f;
 
 /// \brief One structure mesh vertex: world position (mm), flat face normal, a structure-local grid
-///   coordinate (mm), and the distance (mm) to each of its face's up-to-four edges -- 0 on the two
+///   coordinate (mm), the distance (mm) to each of its face's up-to-four edges -- 0 on the two
 ///   edges the vertex lies on, the perpendicular distance to the others, k_no_edge_mm for an edge
 ///   that is not a crease (an arc tessellation seam) or does not exist (a triangle's fourth
-///   component).
+///   component) -- and `smooth_normal`.
 /// \detail `local_position` is the coordinate structure.frag grids every 1 m along, in each
 ///   primitive's own frame (fixes the grid to a yawed structure's edges instead of world x/y): for
 ///   a box or wedge it is the vertex's own pre-yaw, pre-translate local (x, y, z); for an arc it is
@@ -110,13 +109,28 @@ inline constexpr float k_outline_edge_inset_mm = 5.0f;
 ///   pipe's length, on z as rings around it, and the shader's existing axis-parallel guard
 ///   (evaluated on the local normal `structure_mesh.cpp` derives from `local_position`'s own
 ///   screen-space derivatives) skips whichever of the three is aligned with the face's own normal.
+///   `smooth_normal` is unit length and on the same side as `normal` (positive dot product). On a
+///   planar face (box, wedge, tapered box, every cap, end ring and flat cut of an arc, frustum
+///   caps) it equals `normal`. On a curved surface (arc shell, rounded lip, frustum side, sphere,
+///   capsule, every revolved surface of a bend) it is the untessellated surface's normal at the
+///   vertex's position, so vertices at one position on adjacent facets of one curved surface carry
+///   equal smooth normals: an arc shell's is perpendicular to the arc axis along the radial line
+///   through the vertex; a rounded lip's points from the lip profile's centre; a frustum side's is
+///   perpendicular to the side line from the bottom rim to the top rim at the vertex's angle,
+///   pointing outward (an apex vertex takes its facet's normal); a sphere's is parallel to the
+///   vertex minus the centre; a capsule's to the vertex minus the closest point of its axis
+///   segment; a bend's lies in the section plane at the vertex's revolution angle, pointing from
+///   the tube's centre circle on a shell, from the lip profile's centre on a rounded lip and
+///   perpendicular to the cut line on a revolved flat cut. Feature meshes and styled region walls
+///   carry `normal`.
 struct StructureVertex {
     std::array<float, 3> position{};
     std::array<float, 3> normal{};
     std::array<float, 3> local_position{};
     std::array<float, 4> edge_mm{};
+    std::array<float, 3> smooth_normal{};
 };
-static_assert(sizeof(StructureVertex) == 52);
+static_assert(sizeof(StructureVertex) == 64);
 
 /// \brief The index range of one map structure or one feature mesh (render/feature_mesh.hpp)
 ///   inside StructureMesh, and its effective style.
