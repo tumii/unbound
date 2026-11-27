@@ -743,5 +743,14 @@ TEST(FeatureLightsTest, RocksCliffsAndNoFeaturesGiveNone) {
     EXPECT_TRUE(featureLights(map).empty());
 }
 
+TEST(FeatureMeshTest, FeatureVerticesCarryTheFlatNormalAsTheirSmoothNormal) {
+    StructureMesh mesh;
+    appendFeatureMeshes(singleFeatureMap(FeatureLook::k_rock, trilithon()), &mesh);
+    ASSERT_FALSE(mesh.vertices.empty());
+    for (StructureVertex const& v : mesh.vertices) {
+        EXPECT_EQ(v.smooth_normal, v.normal);
+    }
+}
+
 }  // namespace
 }  // namespace unbound::render3d
