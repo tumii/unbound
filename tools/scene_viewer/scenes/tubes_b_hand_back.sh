@@ -3,15 +3,16 @@
 # The outgoing tube gun's hand-over to the left tube, each suit, 1280x720, mesh mode: the suit
 # draws its small gun (slot 1) at 300 and puts it away at 800 (medium and heavy: switching to the
 # medium gun, slot 2; light: switching to the sword, slot 0), all at the suit's 150 ms switch.
-# The outgoing legs: the right hand 800 to 820, the left hand 820 to 900, the left tube 900 to
+# The outgoing legs: the right hand 800 to 820, the left hand 820 to 885, the left tube 885 to
 # 950. Output: <out>/<suit>/<view>/ with body-frame views "front_left", "left" and "back" (the
 # heavy: "front_left", "left" and "back_right", framed 250 mm higher and further out so its helmet
 # stays in frame, the back camera right of the mortar), each camera at least 1.8 m from the body
 # axis.
-# Correct: at 820 the left hand holds the gun's muzzle end in front of the chest; from 820 to 900
-# it swings that end down to the left hip, the gun hanging below the hand; at 900 the left tube
-# end is on the muzzle at about the height where the right hand takes a drawn gun; from 900 to
-# 950 the tube swings the gun into its stow.
+# Correct: at 820 the left hand holds the gun's muzzle end in front of the chest; from 820 to 885
+# it swings that end down to the left hip, the gun hanging below the hand; at 885 the left tube
+# end is on the muzzle at about the height where the right hand takes a drawn gun; from 885 to
+# 950 the tube carries the barrel-up gun back round the hip, turns it up from below into the stow
+# plane (920 to 940) and pushes it forward onto its stow (940 to 950).
 # Wrong: the muzzle above the shoulder, the left hand reaching above the shoulder, or the gun
 # through the chest. Over-corrected: the gun's lower end through the thigh or the ground.
 # Extra arguments after the output directory go to the scene viewer. Run
