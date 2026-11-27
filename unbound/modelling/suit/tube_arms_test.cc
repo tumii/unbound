@@ -269,21 +269,6 @@ TEST(TubeSwitchKeysTest, BothSlotsGiveTheSameHandBackForOneWeapon) {
     }
 }
 
-TEST(TubeSwitchKeysTest, SwingBackHoldsItsMuzzleOnTheMirroredSwingAnchor) {
-    for (suit::SuitType const suit : k_suits) {
-        for (StowSlot const slot : k_slots) {
-            if (isLightMedium(suit, slot)) continue;
-            SCOPED_TRACE(label(suit, slot));
-            TubeSwitchKeys const k = *tubeSwitchKeys(suit, slot, k_gun);
-            FrameOffsetMm muzzle = k.swing_back.anchor;
-            muzzle.forward = muzzle.forward + (2 * weaponFoldedHalfExtents(k_gun).forward);
-            EXPECT_EQ(muzzle, mirroredAcrossRight(k.swing.anchor));
-            EXPECT_EQ(k.swing_back.forward, (DirectionMilli{0, 1000, 0})) << "barrel forward";
-            EXPECT_EQ(k.swing_back.up, (DirectionMilli{0, 0, -1000})) << "grip up";
-        }
-    }
-}
-
 TEST(TubeSwitchKeysTest, EveryKeyDirectionIsUnitWithinAThousandthAndOrthogonal) {
     for (suit::SuitType const suit : k_suits) {
         for (StowSlot const slot : k_slots) {
@@ -291,18 +276,15 @@ TEST(TubeSwitchKeysTest, EveryKeyDirectionIsUnitWithinAThousandthAndOrthogonal) 
             SCOPED_TRACE(label(suit, slot));
             TubeSwitchKeys const k = *tubeSwitchKeys(suit, slot, k_gun);
             expectUnitAndOrthogonal(k.stow, "stow");
-            expectUnitAndOrthogonal(k.swing, "swing");
             expectUnitAndOrthogonal(k.hand_over, "hand_over");
             expectUnitAndOrthogonal(k.take_over, "take_over");
             expectUnitAndOrthogonal(k.hand_back, "hand_back");
-            expectUnitAndOrthogonal(k.swing_back, "swing_back");
         }
     }
 }
 
 // The key directions tubeSwitchKeys' \detail states for every row.
 TEST(TubeSwitchKeysTest, KeysPointAsDocumented) {
-    constexpr DirectionMilli k_back{0, -1000, 0};
     constexpr DirectionMilli k_down{0, 0, -1000};
     for (suit::SuitType const suit : k_suits) {
         for (StowSlot const slot : k_slots) {
@@ -311,8 +293,6 @@ TEST(TubeSwitchKeysTest, KeysPointAsDocumented) {
             TubeSwitchKeys const k = *tubeSwitchKeys(suit, slot, k_gun);
             EXPECT_EQ(k.stow.forward, (DirectionMilli{-1000, 0, 0})) << "stow barrel left";
             EXPECT_EQ(k.stow.up, (DirectionMilli{0, 1000, 0})) << "grip back";
-            EXPECT_EQ(k.swing.forward, k_back);
-            EXPECT_EQ(k.swing.up, k_down) << "grip up";
             EXPECT_EQ(k.hand_over.forward, k_down);
             EXPECT_EQ(k.hand_over.up, (DirectionMilli{0, 1000, 0})) << "grip back";
             EXPECT_EQ(k.take_over.forward, (DirectionMilli{-1000, 0, 0})) << "points left";
@@ -329,7 +309,6 @@ TEST(TubeSwitchKeysTest, KeysSitWhereTheRowsSay) {
             SCOPED_TRACE(label(suit, slot));
             TubeSwitchKeys const k = *tubeSwitchKeys(suit, slot, k_gun);
             EXPECT_LT(k.stow.anchor.forward, 0 * mm) << "stow behind the body";
-            EXPECT_GT(k.swing.anchor.right, k.stow.anchor.right) << "beside the stow's right end";
             EXPECT_GT(k.hand_over.anchor.right, 0 * mm) << "beside the right hip";
             EXPECT_GT(k.take_over.anchor.forward, k.stow.anchor.forward) << "in front of the chest";
             EXPECT_GT(k.take_over.anchor.forward, 0 * mm);
