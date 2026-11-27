@@ -99,7 +99,8 @@ inline constexpr float k_outline_edge_inset_mm = 5.0f;
 ///   coordinate (mm), the distance (mm) to each of its face's up-to-four edges -- 0 on the two
 ///   edges the vertex lies on, the perpendicular distance to the others, k_no_edge_mm for an edge
 ///   that is not a crease (an arc tessellation seam) or does not exist (a triangle's fourth
-///   component) -- and `smooth_normal`.
+///   component) -- and `smooth_normal`. `edge_mm` is not a vertex attribute of any pipeline: the
+///   drawn outline is the screen-space rule of render/structure_outline.hpp.
 /// \detail `local_position` is the coordinate structure.frag grids every 1 m along, in each
 ///   primitive's own frame (fixes the grid to a yawed structure's edges instead of world x/y): for
 ///   a box or wedge it is the vertex's own pre-yaw, pre-translate local (x, y, z); for an arc it is

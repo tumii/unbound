@@ -28,20 +28,32 @@
 // (structures and styled regions are few -- no chunking), uploaded once at construction. render()
 // records one indexed draw per run of equal style (mergeStructureBatches) into a caller-provided
 // render pass. Uses its own vertex shader (structure.vert, a copy of terrain.vert plus a per-vertex
-// structure-local grid coordinate and crease-edge distance passthrough) and structure.frag (terrain
-// palette/light/fog, a structure-local grid and a crease-edge outline, both tunable per structure;
-// a feature draw has neither and takes a stone tone and its emission instead).
+// structure-local grid coordinate and smooth normal passthrough) and structure.frag (terrain
+// palette/light/fog, a structure-local grid and a screen-space outline read from the outline
+// surfaces, both tunable per structure; a feature draw has neither and takes a stone tone and its
+// emission instead).
 //
 // Render-layer code is untyped -- no mp-units cross into render3d.
 
 namespace unbound::render3d {
 
-/// \brief The structure fragment uniform block, std140-trivial (fourteen vec4, 224 bytes): camera
+/// \brief The outline pass parameters structure.frag reads as `outline_params`.
+/// \detail `radius_px` 0 means no outline surfaces this frame (structure.frag draws no outline).
+struct StructureOutlineParams {
+    float radius_px = 0.0f;
+    float footprint_per_mm = 0.0f;    ///< 1 / px_per_radian (perspective), else 0
+    float footprint_ortho_mm = 0.0f;  ///< 1 / ortho_px_per_mm (orthographic), else 0
+    float crease_cos = 0.0f;          ///< cos(k_outline_crease_deg)
+};
+
+/// \brief The structure fragment uniform block, std140-trivial (fifteen vec4, 240 bytes): camera
 ///   xyz plus the distance fog weight in w (render/distance_fog.hpp), height range min/max in xy,
 ///   fill, grid and outline colours as straight RGBA, then the scene light: `light_dir` (xyz
 ///   direction, w 0), `light_key` (rgb, a 0) and `light_ambient` (rgb, a 0); then `shadow`
 ///   (render/shadow_fit.hpp ShadowFragUniforms: the shadow matrix and its params); then `feature`:
-///   x 1 on a feature draw, else 0; y the draw's emission peak (0 in overview); z its look; w 0.
+///   x 1 on a feature draw, else 0; y the draw's emission peak (0 in overview); z its look; w 0;
+///   then `outline_params` (StructureOutlineParams: x radius px, y footprint per mm, z orthographic
+///   footprint mm, w crease cosine).
 struct StructureFragUniforms {
     float camera_pos_mm[4];
     float height_range_mm[4];
@@ -53,8 +65,9 @@ struct StructureFragUniforms {
     float light_ambient[4];
     render::ShadowFragUniforms shadow;
     float feature[4];
+    float outline_params[4];
 };
-static_assert(sizeof(StructureFragUniforms) == 224);
+static_assert(sizeof(StructureFragUniforms) == 240);
 
 /// \brief Packs one draw's uniforms: `camera_pos_mm = {x, y, z, w}` with `w = 0` when `overview`,
 ///   else `w = distanceFogWeight(camera_z_mm - range.max_mm)` (render/distance_fog.hpp), the fog
@@ -65,29 +78,22 @@ static_assert(sizeof(StructureFragUniforms) == 224);
 ///   colour is REPLACED with `{style.fill_color.r/g/b} * unbound::k_overview_structure_rim_darken`
 ///   at alpha 1 -- the same rim-from-fill rule overview/overview_structures.hpp's
 ///   `buildOverviewStructures` uses for the flat HUD minimap/2D bird's-eye, so a structure with no
-///   authored outline still shows a crease edge on the map-select camera instead of reading as a
+///   authored outline still shows its edges on the map-select camera instead of reading as a
 ///   flat, edgeless slab. A map-authored outline (`a > 0`) is kept unchanged in both modes. And
 ///   `light_dir = {light.direction, 0}`, `light_key = {light.key, 0}` and
 ///   `light_ambient = {light.ambient, 0}`, copied whatever `overview` is; and `shadow` copied
 ///   unchanged, whatever `overview` is. And `feature = {feature ? 1 : 0, overview ? 0 : emissive,
 ///   look, 0}`: whether the draw is a feature mesh (render/feature_mesh.hpp), its emission peak
-///   (none in overview, which shows no light) and its FeatureLook as a number.
+///   (none in overview, which shows no light) and its FeatureLook as a number. And
+///   `outline_params = {outline.radius_px, outline.footprint_per_mm, outline.footprint_ortho_mm,
+///   outline.crease_cos}`, copied whatever `overview` and `feature` are.
 /// \detail Pure; the only place the host-side order of the block is decided, so a gtest can pin it
 ///   against structure.frag's declaration.
 [[nodiscard]] StructureFragUniforms makeStructureFragUniforms(
     float camera_x_mm, float camera_y_mm, float camera_z_mm, bool overview,
     HeightRangeMm const& range, StructureStyle const& style, render::SceneLight const& light,
     render::ShadowFragUniforms const& shadow, bool feature = false, float emissive = 0.0f,
-    std::uint8_t look = 0);
-
-/// \brief The outline pass parameters structure.frag reads as `outline_params`.
-/// \detail `radius_px` 0 means no outline surfaces this frame (structure.frag draws no outline).
-struct StructureOutlineParams {
-    float radius_px = 0.0f;
-    float footprint_per_mm = 0.0f;    ///< 1 / px_per_radian (perspective), else 0
-    float footprint_ortho_mm = 0.0f;  ///< 1 / ortho_px_per_mm (orthographic), else 0
-    float crease_cos = 0.0f;          ///< cos(k_outline_crease_deg)
-};
+    std::uint8_t look = 0, StructureOutlineParams const& outline = {});
 
 /// \brief Whether any outline can show this frame: true iff some batch in `batches` is not a
 ///   feature and either `overview` holds (overview substitutes an outline colour) or its
@@ -174,14 +180,19 @@ class StructureRenderer {
     ///   map, see makeStructureFragUniforms), lit by the same scene light as play (matches
     ///   TerrainRenderer); the structure-local grid is off in overview (`makeStructureFragUniforms`
     ///   zeroes its alpha) but the outline still draws -- substituted from the fill when the style
-    ///   authored none, so overview structures always show a crease edge (see
-    ///   `makeStructureFragUniforms`). `rubber` is pushed as fragment uniform slot 1 for every draw
-    ///   this frame (the shader's `RubberParams`). `lights` is pushed as fragment uniform slot 2
-    ///   for every draw this frame (the shader's `LocalLights`). `light` is the frame's scene light
-    ///   (render/scene_light.hpp), written into every slot 0 block and used by the shader in every
-    ///   mode. `shadow.texture` and `shadow.sampler` are bound at fragment sampler slot 0 after
-    ///   every pipeline bind and `shadow.uniforms` is written into every slot 0 block; with
-    ///   `uniforms.params[3]` 0 the structures draw as without shadows.
+    ///   authored none, so overview structures always show their edges (see
+    ///   `makeStructureFragUniforms`) -- on a frame whose renderOutlineSurfaces recorded the
+    ///   outline surfaces: the outline parameters written into every slot 0 block come from the
+    ///   last renderOutlineSurfaces since the previous render(), else `{}` (no outline), and
+    ///   render() clears them for the next frame. `rubber` is pushed as fragment uniform slot 1 for
+    ///   every draw this frame (the shader's `RubberParams`). `lights` is pushed as fragment
+    ///   uniform slot 2 for every draw this frame (the shader's `LocalLights`). `light` is the
+    ///   frame's scene light (render/scene_light.hpp), written into every slot 0 block and used by
+    ///   the shader in every mode. `shadow.texture` and `shadow.sampler` are bound at fragment
+    ///   sampler slot 0 after every pipeline bind and `shadow.uniforms` is written into every slot
+    ///   0 block; with `uniforms.params[3]` 0 the structures draw as without shadows. Fragment
+    ///   samplers 1 and 2 are the outline position and normal targets, bound after every pipeline
+    ///   bind.
     /// \pre `shadow.texture` and `shadow.sampler` are valid GPU objects (render/shadow_map.hpp).
     void render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, float const mvp[16],
                 float camera_x_mm, float camera_y_mm, float camera_z_mm, bool overview,

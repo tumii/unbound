@@ -3225,9 +3225,8 @@ cc_test(
     ],
 )
 
-# Structure vertex shader: terrain.vert plus a per-vertex crease-edge distance
-# passthrough (StructureVertex::edge_mm) for structure.frag's outline pass and a smooth normal
-# passthrough for the outline surfaces.
+# Structure vertex shader: terrain.vert plus a per-vertex structure-local grid coordinate and a
+# smooth normal passthrough for the outline surfaces.
 glsl_shader(
     name = "structure_vert",
     spv = "shaders/structure.vert.spv",
@@ -3235,7 +3234,8 @@ glsl_shader(
 )
 
 # Structure fragment shader: terrain-like height palette + key light + fog,
-# a world-x/y grid and a crease-edge outline, both tunable per structure.
+# a structure-local grid and a screen-space outline read from the outline surfaces, both tunable
+# per structure.
 glsl_shader(
     name = "structure_frag",
     spv = "shaders/structure.frag.spv",
