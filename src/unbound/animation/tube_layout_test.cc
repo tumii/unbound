@@ -17,6 +17,7 @@
 #include <string>
 #include <vector>
 
+#include "src/unbound/animation/arm_layout.hpp"
 #include "src/unbound/animation/tube_switch.hpp"
 #include "unbound/common/suit/suit_description.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -482,6 +483,147 @@ TEST(TubeRightArmKeysTest, ACandidateRowsFiguresAreDistancesAndTimesWithinTheSwi
         ++checked;
     }
     EXPECT_GT(checked, 0);
+}
+
+// --- measureTubeArmGun ---
+
+// The layout with `arm` in its arm slot.
+TubeLayoutState withArmGun(TubeLayoutState layout, weapon::WeaponType arm) {
+    layout.state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = arm;
+    return layout;
+}
+
+void expectSame(TubeArmGunClearance const& a, TubeArmGunClearance const& b) {
+    EXPECT_EQ(a.gun_mm, b.gun_mm);
+    EXPECT_EQ(a.gun_ms, b.gun_ms);
+    EXPECT_EQ(a.gun_incoming, b.gun_incoming);
+}
+
+bool isImpaler(weapon::WeaponType w) {
+    return w == weapon::WeaponType::k_impaler_s || w == weapon::WeaponType::k_impaler_ex_s;
+}
+
+std::string armLabel(Case const& c, weapon::WeaponType arm) {
+    return label(c) + " arm " + std::to_string(static_cast<int>(arm));
+}
+
+void logArmGun(Case const& c, weapon::WeaponType arm, TubeArmGunClearance const& r) {
+    std::printf("[measured] %s gun %.1f (%s %.2f ms)\n", armLabel(c, arm).c_str(), r.gun_mm,
+                r.gun_incoming ? "in" : "out", r.gun_ms);
+}
+
+// The heavy's promise, full matrix: every tube gun on both slots against every utility-arm gun is
+// clear, but the two impalers on the medium slot, a recorded deviation of at most 15 mm (0.5 mm
+// slack). Every result is a finite distance at a time within the switch.
+TEST(TubeArmGunTest, OnTheHeavyEveryTubeGunClearsEveryHangingArmGunButTheRecordedImpalers) {
+    suit::SuitType const heavy = suit::SuitType::k_heavy;
+    double const d_ms = switchMs(heavy);
+    int checked = 0;
+    for (Case const& c : cases()) {
+        if (c.suit != heavy) continue;
+        for (weapon::WeaponType const arm : armGunSet(heavy, +1)) {
+            SCOPED_TRACE(armLabel(c, arm));
+            TubeArmGunClearance const r = measureTubeArmGun(c.layout, c.keys, k_sample_mm, arm);
+            logArmGun(c, arm, r);
+            EXPECT_TRUE(std::isfinite(r.gun_mm)) << r.gun_mm;
+            EXPECT_GE(r.gun_ms, 0.0);
+            EXPECT_LE(r.gun_ms, d_ms);
+            double const floor = c.slot == StowSlot::k_medium && isImpaler(arm) ? -15.5 : 0.0;
+            EXPECT_GE(r.gun_mm, floor);
+            ++checked;
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
+// The light and the medium: measured, not promised; every tube gun and arm gun checked for finite
+// figures within the switch and logged.
+TEST(TubeArmGunTest, LightAndMediumFiguresAreFiniteWithinTheSwitchAndLogged) {
+    int checked = 0;
+    for (Case const& c : cases()) {
+        if (c.suit == suit::SuitType::k_heavy) continue;
+        double const d_ms = switchMs(c.suit);
+        for (weapon::WeaponType const arm : armGunSet(c.suit, +1)) {
+            SCOPED_TRACE(armLabel(c, arm));
+            TubeArmGunClearance const r = measureTubeArmGun(c.layout, c.keys, k_sample_mm, arm);
+            logArmGun(c, arm, r);
+            EXPECT_TRUE(std::isfinite(r.gun_mm)) << r.gun_mm;
+            EXPECT_GE(r.gun_ms, 0.0);
+            EXPECT_LE(r.gun_ms, d_ms);
+            ++checked;
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
+TEST(TubeArmGunTest, IsDeterministic) {
+    for (Case const& c : firstGuns()) {
+        SCOPED_TRACE(label(c));
+        weapon::WeaponType const arm = armGunSet(c.suit, +1).front();
+        expectSame(measureTubeArmGun(c.layout, c.keys, k_coarse_mm, arm),
+                   measureTubeArmGun(c.layout, c.keys, k_coarse_mm, arm));
+    }
+}
+
+// Whatever the layout's arm slot holds (nothing, the measured gun or another arm gun) is replaced.
+TEST(TubeArmGunTest, DoesNotDependOnWhatTheLayoutsArmSlotHolds) {
+    for (Case const& c : firstGuns()) {
+        SCOPED_TRACE(label(c));
+        std::span<weapon::WeaponType const> const set = armGunSet(c.suit, +1);
+        ASSERT_GE(set.size(), 2U);
+        weapon::WeaponType const arm = set.front();
+        TubeArmGunClearance const base = measureTubeArmGun(
+            withArmGun(c.layout, weapon::WeaponType::k_none), c.keys, k_coarse_mm, arm);
+        for (weapon::WeaponType const held : {arm, set.back()}) {
+            SCOPED_TRACE("held " + std::to_string(static_cast<int>(held)));
+            expectSame(measureTubeArmGun(withArmGun(c.layout, held), c.keys, k_coarse_mm, arm),
+                       base);
+        }
+    }
+}
+
+// The arm-slot gun is not part of `stowed_gun_mm`: measureTubePaths ignores the arm slot.
+TEST(TubePathsMeasureTest, IsUnchangedByAGunInTheArmSlot) {
+    for (Case const& c : firstGuns()) {
+        SCOPED_TRACE(label(c));
+        TubePathMeasure const a =
+            measureTubePaths(withArmGun(c.layout, weapon::WeaponType::k_none), c.keys, k_coarse_mm);
+        TubePathMeasure const b = measureTubePaths(
+            withArmGun(c.layout, armGunSet(c.suit, +1).front()), c.keys, k_coarse_mm);
+        EXPECT_EQ(a.stowed_gun_mm, b.stowed_gun_mm);
+        EXPECT_EQ(a.stowed_gun_ms, b.stowed_gun_ms);
+        EXPECT_EQ(a.stowed_gun_incoming, b.stowed_gun_incoming);
+        EXPECT_EQ(a.body_mm, b.body_mm);
+        EXPECT_EQ(a.main_mm, b.main_mm);
+        EXPECT_EQ(a.share_count, b.share_count);
+    }
+}
+
+// measureTubePaths' promise on the heavy: no switching gun meets a stowed gun on either slot.
+TEST(TubePathsMeasureTest, OnTheHeavyNoSwitchingGunMeetsAStowedGun) {
+    int checked = 0;
+    for (Case const& c : cases()) {
+        if (c.suit != suit::SuitType::k_heavy) continue;
+        SCOPED_TRACE(label(c));
+        EXPECT_GE(measureTubePaths(c.layout, c.keys, k_sample_mm).stowed_gun_mm, 0.0);
+        ++checked;
+    }
+    EXPECT_GT(checked, 0);
+}
+
+// End to end: the heavy's medium chaingun switches clear of the hanging railgun and of its stowed
+// guns, and the heavy's hang has no violation.
+TEST(HandoverLargeHangSmokeTest, TheHeavysMediumChaingunSwitchesClearOfTheHangingRailgun) {
+    suit::SuitType const heavy = suit::SuitType::k_heavy;
+    weapon::WeaponType const gun = weapon::WeaponType::k_chaingun_m;
+    std::optional<TubeLayoutState> const layout = tubeLayoutState(heavy, StowSlot::k_medium, gun);
+    std::optional<TubeSwitchKeys> const keys = tubeSwitchKeys(heavy, StowSlot::k_medium, gun);
+    ASSERT_TRUE(layout.has_value());
+    ASSERT_TRUE(keys.has_value());
+    EXPECT_GE(measureTubeArmGun(*layout, *keys, k_sample_mm, weapon::WeaponType::k_railgun).gun_mm,
+              0.0);
+    EXPECT_GE(measureTubePaths(*layout, *keys, k_sample_mm).stowed_gun_mm, 0.0);
+    EXPECT_TRUE(armHangViolations(suitArmLayout(heavy), heavy).empty());
 }
 
 }  // namespace
