@@ -223,5 +223,201 @@ TEST(OutlineEdgeAtTest, AnEqualDistanceNonJoiningNeighbourDraws) {
     EXPECT_TRUE(edgeAt(p, n));
 }
 
+// --- outlineSurfacesMeetConcave ---
+
+// An inner corner seen from the camera at the origin: a floor 5 m below (normal +z) meeting a
+// wall 5 m out along +x (normal -x, facing the camera), the corner line at x = 5000, z = -5000.
+constexpr float k_corner_mm = 5000.0f;
+constexpr float k_wide_footprint_mm = 200.0f;
+
+OutlineSample floorNearCorner(float back_mm) {
+    return OutlineSample{true, {k_corner_mm - back_mm, 0.0f, -k_corner_mm}, {0.0f, 0.0f, 1.0f}};
+}
+OutlineSample wallNearCorner(float up_mm) {
+    return OutlineSample{true, {k_corner_mm, 0.0f, -k_corner_mm + up_mm}, {-1.0f, 0.0f, 0.0f}};
+}
+
+float dist(OutlineSample const& s) {
+    return std::hypot(s.offset_mm[0], s.offset_mm[1], s.offset_mm[2]);
+}
+
+TEST(OutlineSurfacesMeetConcaveTest, AFloorAndTheWallOnItMeetConcave) {
+    OutlineSample const p = floorNearCorner(20.0f);
+    OutlineSample const q = wallNearCorner(40.0f);
+    ASSERT_FALSE(outlineSurfacesJoin(p, q, k_wide_footprint_mm, 1));
+    EXPECT_TRUE(outlineSurfacesMeetConcave(p, q, k_wide_footprint_mm, 1));
+}
+
+TEST(OutlineSurfacesMeetConcaveTest, ADistanceGapBeyondTheReachIsNotConcave) {
+    // Each lies on the camera's side of the other's plane, but with no footprint there is no reach
+    // for their differing distances.
+    OutlineSample const p = floorNearCorner(20.0f);
+    OutlineSample const q = wallNearCorner(40.0f);
+    ASSERT_NE(dist(p), dist(q));
+    EXPECT_FALSE(outlineSurfacesMeetConcave(p, q, 0.0f, 1));
+}
+
+// grazing(s) as outlineSurfacesMeetConcave documents it.
+double grazing(OutlineSample const& s) {
+    double const d = std::max(static_cast<double>(dist(s)), 1.0);
+    double const facing = -(s.normal[0] * s.offset_mm[0] + s.normal[1] * s.offset_mm[1] +
+                            s.normal[2] * s.offset_mm[2]) /
+                          d;
+    double const f = std::clamp(facing, static_cast<double>(k_outline_min_facing), 1.0);
+    return std::sqrt(1.0 - f * f) / f;
+}
+
+TEST(OutlineSurfacesMeetConcaveTest, TheReachBoundsTheDistanceGap) {
+    OutlineSample const p = floorNearCorner(20.0f);
+    OutlineSample const q = wallNearCorner(60.0f);
+    int const r = 2;
+    double const gap = std::abs(static_cast<double>(dist(p)) - dist(q));
+    double const per_footprint = k_outline_concave_reach * r * (grazing(p) + grazing(q));
+    // The footprint at which the reach equals the gap.
+    double const fp = gap / per_footprint;
+    EXPECT_TRUE(outlineSurfacesMeetConcave(p, q, static_cast<float>(fp * 1.01), r));
+    EXPECT_FALSE(outlineSurfacesMeetConcave(p, q, static_cast<float>(fp * 0.99), r));
+}
+
+TEST(OutlineSurfacesMeetConcaveTest, AnOuterCornerIsNotConcave) {
+    // A box top (normal +z) for x < -5000 and its side face x = -5000 (normal +x) below it.
+    OutlineSample const top{true, {-k_corner_mm - 20.0f, 0.0f, -k_corner_mm}, {0.0f, 0.0f, 1.0f}};
+    OutlineSample const side{true, {-k_corner_mm, 0.0f, -k_corner_mm - 20.0f}, {1.0f, 0.0f, 0.0f}};
+    EXPECT_FALSE(outlineSurfacesMeetConcave(top, side, k_wide_footprint_mm, 1));
+}
+
+TEST(OutlineSurfacesMeetConcaveTest, ASurfaceInFrontOfAnotherIsNotConcave) {
+    OutlineSample const front = flat(0.0f, 0.0f, k_depth_mm);
+    OutlineSample const back = tipped(flat(0.0f, 0.0f, k_depth_mm - 500.0f), 30.0);
+    EXPECT_FALSE(outlineSurfacesMeetConcave(front, back, k_wide_footprint_mm, 1));
+}
+
+TEST(OutlineSurfacesMeetConcaveTest, SwappingTheSamplesGivesTheSameResult) {
+    OutlineSample const cases[][2] = {
+        {floorNearCorner(20.0f), wallNearCorner(40.0f)},
+        {floorNearCorner(20.0f), wallNearCorner(20.0f)},
+        {floorNearCorner(300.0f), wallNearCorner(10.0f)},
+        {OutlineSample{true, {-k_corner_mm - 20.0f, 0.0f, -k_corner_mm}, {0.0f, 0.0f, 1.0f}},
+         OutlineSample{true, {-k_corner_mm, 0.0f, -k_corner_mm - 20.0f}, {1.0f, 0.0f, 0.0f}}},
+        {flat(0.0f, 0.0f, k_depth_mm), tipped(flat(0.0f, 0.0f, k_depth_mm - 500.0f), 30.0)},
+    };
+    for (float footprint : {0.0f, 5.0f, k_wide_footprint_mm}) {
+        for (int r : {1, 3}) {
+            for (auto const& c : cases) {
+                EXPECT_EQ(outlineSurfacesMeetConcave(c[0], c[1], footprint, r),
+                          outlineSurfacesMeetConcave(c[1], c[0], footprint, r));
+            }
+        }
+    }
+}
+
+// --- outlineEdgeAt in an inner corner ---
+
+bool edgeAtWide(OutlineSample const& p, std::array<OutlineSample, 4> const& n) {
+    return outlineEdgeAt(p, std::span<OutlineSample const, 4>(n), k_wide_footprint_mm, 1);
+}
+
+TEST(OutlineEdgeAtTest, InAnInnerCornerTheFartherSampleDrawsAndTheNearerDoesNot) {
+    OutlineSample const floor_s = floorNearCorner(20.0f);
+    OutlineSample const wall_s = wallNearCorner(40.0f);
+    ASSERT_TRUE(outlineSurfacesMeetConcave(floor_s, wall_s, k_wide_footprint_mm, 1));
+    ASSERT_GT(dist(floor_s), dist(wall_s));
+    std::array<OutlineSample, 4> n = allOf(floor_s);
+    n[0] = wall_s;
+    EXPECT_TRUE(edgeAtWide(floor_s, n));
+    std::array<OutlineSample, 4> m = allOf(wall_s);
+    m[1] = floor_s;
+    EXPECT_FALSE(edgeAtWide(wall_s, m));
+}
+
+TEST(OutlineEdgeAtTest, InAnInnerCornerATieDrawsOnBothSides) {
+    OutlineSample const floor_s = floorNearCorner(20.0f);
+    OutlineSample const wall_s = wallNearCorner(20.0f);
+    ASSERT_EQ(dist(floor_s), dist(wall_s));
+    ASSERT_TRUE(outlineSurfacesMeetConcave(floor_s, wall_s, k_wide_footprint_mm, 1));
+    std::array<OutlineSample, 4> n = allOf(floor_s);
+    n[0] = wall_s;
+    EXPECT_TRUE(edgeAtWide(floor_s, n));
+    std::array<OutlineSample, 4> m = allOf(wall_s);
+    m[1] = floor_s;
+    EXPECT_TRUE(edgeAtWide(wall_s, m));
+}
+
+// --- outlineEdgeAt with the beyond samples (cracks) ---
+
+bool edgeAt5(OutlineSample const& p, std::array<OutlineSample, 4> const& n,
+             std::array<OutlineSample, 4> const& b) {
+    return outlineEdgeAt(p, std::span<OutlineSample const, 4>(n),
+                         std::span<OutlineSample const, 4>(b), 0.0f, 1);
+}
+
+std::array<OutlineSample, 4> noneBeyond() { return {}; }
+
+TEST(OutlineEdgeAtTest, ABeyondSampleThatJoinsSuppressesAnUncoveredNeighbour) {
+    OutlineSample const p = flat(0.0f, 0.0f, k_depth_mm);
+    std::array<OutlineSample, 4> n = allOf(p);
+    n[0] = OutlineSample{};
+    std::array<OutlineSample, 4> b = noneBeyond();
+    b[0] = flat(40.0f, 0.0f, k_depth_mm);
+    EXPECT_FALSE(edgeAt5(p, n, b));
+}
+
+TEST(OutlineEdgeAtTest, ABeyondSampleThatJoinsSuppressesANonJoiningNeighbour) {
+    OutlineSample const p = flat(0.0f, 0.0f, k_depth_mm);
+    std::array<OutlineSample, 4> n = allOf(p);
+    n[2] = flat(20.0f, 0.0f, k_depth_mm - 500.0f);  // a sliver far behind, p nearer
+    std::array<OutlineSample, 4> b = noneBeyond();
+    b[2] = flat(40.0f, 0.0f, k_depth_mm);
+    EXPECT_FALSE(edgeAt5(p, n, b));
+}
+
+TEST(OutlineEdgeAtTest, AnUncoveredOrNonJoiningBeyondSampleDoesNotSuppress) {
+    OutlineSample const p = flat(0.0f, 0.0f, k_depth_mm);
+    OutlineSample const neighbours[] = {OutlineSample{}, flat(20.0f, 0.0f, k_depth_mm - 500.0f)};
+    OutlineSample const beyonds[] = {OutlineSample{}, tipped(flat(40.0f, 0.0f, k_depth_mm), 60.0),
+                                     flat(40.0f, 0.0f, k_depth_mm - 500.0f)};
+    for (OutlineSample const& q : neighbours) {
+        for (OutlineSample const& bq : beyonds) {
+            std::array<OutlineSample, 4> n = allOf(p);
+            n[1] = q;
+            std::array<OutlineSample, 4> b = noneBeyond();
+            b[1] = bq;
+            EXPECT_TRUE(edgeAt5(p, n, b));
+        }
+    }
+}
+
+TEST(OutlineEdgeAtTest, ABeyondSampleSuppressesOnlyTheNeighbourInItsOwnDirection) {
+    OutlineSample const p = flat(0.0f, 0.0f, k_depth_mm);
+    std::array<OutlineSample, 4> n = allOf(p);
+    n[0] = OutlineSample{};
+    std::array<OutlineSample, 4> b = noneBeyond();
+    b[1] = flat(40.0f, 0.0f, k_depth_mm);
+    EXPECT_TRUE(edgeAt5(p, n, b));
+}
+
+TEST(OutlineEdgeAtTest, AnUncoveredSampleNeverDrawsWhateverTheBeyondSamples) {
+    OutlineSample const covered = flat(0.0f, 0.0f, k_depth_mm);
+    EXPECT_FALSE(edgeAt5(OutlineSample{}, allOf(OutlineSample{}), allOf(covered)));
+    EXPECT_FALSE(edgeAt5(OutlineSample{}, allOf(covered), noneBeyond()));
+}
+
+TEST(OutlineEdgeAtTest, TheFourArgumentFormEqualsEveryBeyondUncovered) {
+    OutlineSample const p = flat(0.0f, 0.0f, k_depth_mm);
+    OutlineSample const qs[] = {p,
+                                OutlineSample{},
+                                tipped(p, 16.0),
+                                tipped(p, 14.0),
+                                flat(0.0f, 0.0f, k_depth_mm - 500.0f),
+                                flat(0.0f, 0.0f, k_depth_mm + 500.0f)};
+    for (OutlineSample const& q : qs) {
+        for (int i = 0; i < 4; ++i) {
+            std::array<OutlineSample, 4> n = allOf(p);
+            n[i] = q;
+            EXPECT_EQ(edgeAt(p, n), edgeAt5(p, n, noneBeyond())) << i;
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound::render3d
