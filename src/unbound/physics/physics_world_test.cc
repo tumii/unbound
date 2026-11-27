@@ -2266,18 +2266,14 @@ TEST(WeaponFireTest, SemiAutoWeaponDoesNotFireOnFireHeldAloneWithoutFirePressed)
 // so re-pressing it (fire_pressed true again after its cooldown clears)
 // fires again. Through the sidearm slot -- slot 0 (melee) does not fire a
 // projectile on fire_pressed, it commits a swing instead,
-// so this waits out the pistol's own (non-zero) cooldown between presses.
+// so this waits out the thumper's own (non-zero) cooldown between presses.
 TEST(WeaponFireTest, SemiAutoWeaponFiresOnFirePressedAndAgainOnNextRisingEdge) {
     GameMap const map = makeFlatTestMap();
     PlayerState state = freshAgent();
     state.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
-        weapon::WeaponType::k_pistol;
+        weapon::WeaponType::k_thumper;
     state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-    // The pistol gates fire on its own magazine --
-    // seed it full, mirroring how a real spawn stamps it (GameServer::setAgentWeapons).
-    state.live.slots.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
-        magazineRounds(weapon::WeaponType::k_pistol);
 
     PlayerInputState pressed_input;
     pressed_input.controls.fire_held = true;
@@ -2289,7 +2285,11 @@ TEST(WeaponFireTest, SemiAutoWeaponFiresOnFirePressedAndAgainOnNextRisingEdge) {
 
     PlayerInputState held_input = pressed_input;
     held_input.intents.fire_pressed = false;
-    for (int i = 0; i < 20; ++i) {
+    std::int64_t const cooldown_ticks =
+        (toNanos(weapon::describe(weapon::WeaponType::k_thumper).cooldown) + k_physics_tick_ns -
+         1) /
+        k_physics_tick_ns;
+    for (std::int64_t i = 0; i < cooldown_ticks; ++i) {
         AgentStep const state_step_2 = step(state, held_input, k_step_now, map);
         state = state_step_2.state;
         ASSERT_FALSE(state_step_2.output.fire_requested);
@@ -2300,12 +2300,10 @@ TEST(WeaponFireTest, SemiAutoWeaponFiresOnFirePressedAndAgainOnNextRisingEdge) {
     EXPECT_TRUE(state_step_3.output.fire_requested);
 }
 
-// The pistol is semi-auto (weapon::describe's own `automatic == false`): a single
-// press, held down for many ticks with no further rising edge, must still
-// fire exactly once -- mirrors SemiAutoWeaponDoesNotFireOnFireHeldAloneWith-
-// outFirePressed, but through a real hand-weapon slot rather than melee's
-// zero cooldown.
-TEST(WeaponFireTest, PistolFiresOnceOverTenTicksOfHoldingFireWithOnlyOneRisingEdge) {
+// The pistol is automatic, but holding is what continues: a single press,
+// released on the next tick, fires exactly once over ten ticks -- through a
+// real hand-weapon slot rather than melee's zero cooldown.
+TEST(WeaponFireTest, PistolFiresOnceOverTenTicksWhenPressedAndReleased) {
     GameMap const map = makeFlatTestMap();
     PlayerState state = freshAgent();
     state.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
@@ -2326,64 +2324,11 @@ TEST(WeaponFireTest, PistolFiresOnceOverTenTicksOfHoldingFireWithOnlyOneRisingEd
         AgentStep const state_step = step(state, input, k_step_now, map);
         state = state_step.state;
         if (state_step.output.fire_requested) ++fire_count;
-        input.intents.fire_pressed = false;  // held, but no further press
+        input.intents.fire_pressed = false;  // released, no further press
+        input.controls.fire_held = false;
     }
 
-    EXPECT_EQ(fire_count, 1) << "a single click must not turn into repeat fire while held";
-}
-
-// "Pistol refires exactly at its table
-// cooldown" -- a press one tick before slot_cooldown_remaining reaches 0 must not fire, but the
-// very next tick (cooldown at exactly 0) does. Read entirely from weapon::describe(k_pistol), never
-// the 100ms literal.
-TEST(WeaponFireTest, PistolRefiresOnTheExactTickItsCooldownElapsesNotOneTickEarlier) {
-    GameMap const map = makeFlatTestMap();
-    PlayerState state = freshAgent();
-    state.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    std::size_t const slot = static_cast<std::size_t>(InventorySlot::k_weapon_1);
-    state.spawn.loadout.weapons[slot] = weapon::WeaponType::k_pistol;
-    state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-    state.live.slots.magazine_rounds[slot] = magazineRounds(weapon::WeaponType::k_pistol);
-
-    NanosecondI64 const cooldown = weapon::describe(weapon::WeaponType::k_pistol).cooldown;
-    ASSERT_EQ(toNanos(cooldown) % k_physics_tick_ns, 0)
-        << "test setup: the cooldown must be an exact multiple of the tick for a clean boundary";
-
-    PlayerInputState pressed;
-    pressed.intents.select_slot = state.live.slots.current;
-    pressed.controls.fire_held = true;
-    pressed.intents.fire_pressed = true;
-    PlayerInputState idle = pressed;
-    idle.intents.fire_pressed = false;
-
-    AgentStep const state_step = step(state, pressed, k_step_now, map);
-    state = state_step.state;
-    ASSERT_TRUE(state_step.output.fire_requested) << "test setup: the first shot must fire";
-    ASSERT_EQ(state.live.slots.cooldown_remaining[slot], cooldown);
-
-    // Each step decays the remaining cooldown by one tick BEFORE deciding whether this same tick
-    // may fire (proven by the chaingun cadence tests above, e.g. ChainGunSFiresEverySevenTicks-
-    // MatchingItsOwnCooldown: a 66.667ms cooldown -- 6.667 ticks -- still refires on the 7th tick,
-    // not the 8th), so the tick that still refuses to fire is the one whose PRE-decay remaining is
-    // two ticks, decaying to one tick's worth (still > 0); the tick whose pre-decay remaining is
-    // exactly one tick decays to exactly 0 and fires.
-    NanosecondI64 const two_ticks = 2 * k_physics_tick_ns * ns;
-    while (state.live.slots.cooldown_remaining[slot] > two_ticks) {
-        state = step(state, idle, k_step_now, map).state;
-    }
-    ASSERT_EQ(state.live.slots.cooldown_remaining[slot], two_ticks)
-        << "test setup: exactly two ticks short of the cooldown clearing";
-
-    AgentStep const one_tick_early_step = step(state, pressed, k_step_now, map);
-    PlayerState const one_tick_early = one_tick_early_step.state;
-    EXPECT_FALSE(one_tick_early_step.output.fire_requested)
-        << "must not refire while a whole tick's worth of cooldown still remains after decay";
-    ASSERT_EQ(one_tick_early.live.slots.cooldown_remaining[slot], k_physics_tick_ns * ns);
-
-    AgentStep const on_time_step = step(one_tick_early, pressed, k_step_now, map);
-    PlayerState const on_time = on_time_step.state;
-    EXPECT_TRUE(on_time_step.output.fire_requested)
-        << "must refire on the exact tick its own cooldown decays to zero";
+    EXPECT_EQ(fire_count, 1) << "a single click must not turn into repeat fire";
 }
 
 // Automatic weapons fire every tick their own cooldown allows: chaingun M's
@@ -2445,7 +2390,7 @@ TEST(WeaponFireTest, ChainGunSFiresEverySevenTicksMatchingItsOwnCooldown) {
 }
 
 // The mortar is a unique, unrated weapon on its own
-// cooldown (weapon::describe's own automatic == false, semi-auto like the pistol) -- refire must be
+// cooldown (weapon::describe's own automatic == false, semi-auto) -- refire must be
 // gated by weapon::describe(k_mortar).cooldown through the real fire path exactly like every other
 // weapon's slot_cooldown_remaining, never a hardcoded tick count or "1.8s" literal: fires again on
 // the tick the cooldown recovers, not one tick earlier.
@@ -2919,11 +2864,11 @@ TEST(StepMagazineIntegrationTest, PistolOffHandPartialMagazineReachesFullAtHalfR
               0 * ns);
 }
 
-// "The 13th trigger pull inside the reload
-// window fires nothing; after magazine_reload it fires again" -- empties a full pistol magazine
-// one semi-auto press per cooldown, confirms the next press (mid-reload) fires nothing, then
-// confirms a press once the reload has fully elapsed fires again. Every count/duration is read
-// from weapon::describe(k_pistol), never the 12/100ms/1s literals.
+// "The trigger pull after the last round, inside the reload
+// window, fires nothing; after magazine_reload it fires again" -- empties a full pistol magazine
+// one press per cooldown (released in between), confirms the next press (mid-reload) fires nothing,
+// then confirms a press once the reload has fully elapsed fires again. Every count/duration is read
+// from weapon::describe(k_pistol), never a literal.
 TEST(StepMagazineIntegrationTest,
      PistolEmptiesItsMagazineThenAPressDuringReloadFiresNothingButAfterReloadItFiresAgain) {
     GameMap const map = makeFlatTestMap();
@@ -2943,6 +2888,7 @@ TEST(StepMagazineIntegrationTest,
     pressed.intents.fire_pressed = true;
     PlayerInputState idle = pressed;
     idle.intents.fire_pressed = false;
+    idle.controls.fire_held = false;
 
     for (std::uint8_t shot = 0; shot < magazineRounds(spec.type); ++shot) {
         AgentStep const state_step = step(state, pressed, k_step_now, map);
@@ -2960,7 +2906,7 @@ TEST(StepMagazineIntegrationTest,
     AgentStep const during_reload_step = step(state, pressed, k_step_now, map);
     PlayerState const during_reload = during_reload_step.state;
     EXPECT_FALSE(during_reload_step.output.fire_requested)
-        << "the 13th trigger pull inside the reload window must fire nothing";
+        << "the trigger pull after the last round, inside the reload window must fire nothing";
 
     state = during_reload;
     while (state.live.slots.magazine_reload_remaining[slot] > 0 * ns) {

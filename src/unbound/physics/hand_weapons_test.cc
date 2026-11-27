@@ -31,7 +31,7 @@ constexpr std::int64_t k_now_ns = 1000 * k_physics_tick_ns;
 TickPoint const k_now = tickFromNanos(k_now_ns);
 NanosecondI64 const k_tick = k_physics_tick_ns * ns;
 
-constexpr std::uint8_t k_pistol_slot = 1;    // semi-automatic, magazine
+constexpr std::uint8_t k_pistol_slot = 1;    // automatic, magazine, side arm
 constexpr std::uint8_t k_auto_slot = 2;      // automatic, magazine, no spin-up
 constexpr std::uint8_t k_chaingun_slot = 3;  // automatic with spin-up
 constexpr std::uint8_t k_empty_slot = 4;
@@ -424,19 +424,18 @@ TEST(TakeMagazinesTest, LateReloadIsLessTheLagAndRefusedWhenHeld) {
 // --- takeFire ---
 
 TEST(TakeFireTest, SemiAutomaticFiresOnThePressEdgeOnly) {
-    ASSERT_FALSE(weapon::describe(WeaponType::k_pistol).firing.automatic);
-    ASSERT_TRUE(weaponSpinup(WeaponType::k_pistol) == 0 * ns);
-    ASSERT_EQ(weapon::fireEnergyCost(WeaponType::k_pistol), 0);
-    PlayerState const prev = equipped(k_pistol_slot);
+    ASSERT_FALSE(weapon::describe(WeaponType::k_thumper).firing.automatic);
+    ASSERT_TRUE(weaponSpinup(WeaponType::k_thumper) == 0 * ns);
+    ASSERT_EQ(weapon::fireEnergyCost(WeaponType::k_thumper), 0);
+    PlayerState const prev = equipped(k_pistol_slot, WeaponType::k_thumper);
     PlayerInputState held_only;
     held_only.controls.fire_held = true;
     EXPECT_FALSE(runHand(prev, held_only, nullptr).fire.requested);
     HandRun const r = runHand(prev, pressFire(), nullptr);
     EXPECT_TRUE(r.fire.requested);
-    EXPECT_EQ(r.fire.fired_weapon, WeaponType::k_pistol);
-    EXPECT_EQ(r.fire.magazine_rounds[k_pistol_slot], magazineRounds(WeaponType::k_pistol) - 1);
+    EXPECT_EQ(r.fire.fired_weapon, WeaponType::k_thumper);
     EXPECT_QUANTITY_EQ(r.slots.cooldowns[k_pistol_slot],
-                       firingPropertiesForWeapon(WeaponType::k_pistol).fire_cooldown);
+                       firingPropertiesForWeapon(WeaponType::k_thumper).fire_cooldown);
 }
 
 TEST(TakeFireTest, AutomaticFiresWhileHeld) {
