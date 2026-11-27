@@ -214,6 +214,7 @@ struct TubeArmGunClearance {
 ///   The light and medium figures are measured, not promised. Pure, deterministic.
 /// \pre as `measureTubePaths` (`sample_mm > 0`, `keys`' directions unit within 1/1000);
 ///   `weaponRail(arm_gun, k_arm)` engaged (as `hangingWeaponPose` side +1).
+/// \todo ISSUE 26-11-28-01 Light and medium arm-slot guns clash with the tube switch paths
 [[nodiscard]] TubeArmGunClearance measureTubeArmGun(TubeLayoutState const& layout,
                                                     TubeSwitchKeys const& keys, double sample_mm,
                                                     weapon::WeaponType arm_gun);
