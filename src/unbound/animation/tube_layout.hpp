@@ -176,6 +176,48 @@ struct TubePathMeasure {
                                                TubeSwitchKeys const& keys, double sample_mm,
                                                std::span<TubeObstacleSphere const> extra = {});
 
+/// \brief A switching tube gun against the utility arm's hanging arm-slot gun: `gun_mm` the least
+///   clearance (mm), `gun_ms` the switch time (ms) of that minimum, `gun_incoming` whether it was
+///   on the incoming path.
+struct TubeArmGunClearance {
+    double gun_mm;
+    double gun_ms;
+    bool gun_incoming;
+};
+
+/// \brief The clearance of `layout`'s gun on the paths of `keys` from the gun `arm_gun` hanging
+///   idle on the utility arm (side +1).
+/// \detail The samples are exactly `measureTubePaths`' (same `layout`, `keys`): the incoming and
+///   the outgoing path at every share of `tubeSampleShares(layout, keys)`, pitch 0, zero motion,
+///   each the folded box about its rear-face centre; a sample's time is its share times the suit's
+///   switch duration. The obstacle is `hangingWeaponPose(S, (0, 1, 0), +1, arm_gun)` with `S` =
+///   `layout.state` with `arm_gun` in `InventorySlot::k_arm`, the melee slot current and no switch
+///   (whatever `layout.state` holds in its arm slot is replaced, so the result does not depend on
+///   it). `gun_mm` is the least, over the surface points of either box on a `sample_mm` grid, of
+///   the point's signed distance to the other box, minus `k_tube_gun_inflation_mm` (as
+///   `stowed_gun_mm`); negative means the inflated box meets the hanging gun. `gun_ms` and
+///   `gun_incoming` are those of the first sample in share order that reaches the minimum. The
+///   arm-slot gun is not part of `measureTubePaths`' `stowed_gun_mm`. Measured on the shipped rows
+///   at `sample_mm` 15 with the table's keys (`tubeSwitchKeys`), least per suit and slot over
+///   `tubeSlotGuns` and every gun the utility arm carries (railgun, grapple and every small
+///   weapon), with the tube gun, path and ms:
+///   - heavy small: 44.0 (railgun; chaingun S, out 135.0);
+///   - heavy medium: 8.0 (chaingun M, in 15.25) for every arm gun but `k_impaler_s` and
+///     `k_impaler_ex_s`, which reach -15.0 (chaingun M, in 15.25);
+///   - light small: 13.0 (chaingun S, in 15.0); `k_impaler_s`, `k_impaler_ex_s` -10.0 (chaingun S,
+///     out 135.0);
+///   - medium small: 18.0 (chaingun S, in 15.0); `k_impaler_s`, `k_impaler_ex_s` -5.0 (out 135.0);
+///   - medium medium: -79.0 (chaingun M, in 15.25); `k_impaler_s`, `k_impaler_ex_s` -88.4
+///     (chaingun M, in 13.5).
+///   Promised on the heavy (asserted): `gun_mm >= 0` on both slots for every arm gun except
+///   `k_impaler_s` and `k_impaler_ex_s` on the medium slot, a recorded deviation of at most 15 mm.
+///   The light and medium figures are measured, not promised. Pure, deterministic.
+/// \pre as `measureTubePaths` (`sample_mm > 0`, `keys`' directions unit within 1/1000);
+///   `weaponRail(arm_gun, k_arm)` engaged (as `hangingWeaponPose` side +1).
+[[nodiscard]] TubeArmGunClearance measureTubeArmGun(TubeLayoutState const& layout,
+                                                    TubeSwitchKeys const& keys, double sample_mm,
+                                                    weapon::WeaponType arm_gun);
+
 /// \brief How many tube radii from its root a tube sample must lie to count in
 ///   `measureTubeClearance`: the root itself is seated in the back.
 inline constexpr double k_tube_root_skip = 2.5;
