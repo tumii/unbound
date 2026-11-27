@@ -19,7 +19,7 @@
 # pointing back. In mesh mode the tubes carry three glowing stripes.
 # Wrong: a gun through the body, a thruster or the other stowed gun; a quarter turn within one
 # frame; a gun hanging inside the thruster cluster; a tube end jumping; a gun with no tube or hand
-# on it. Expected on the heavy: the switching gun passes through the hanging large gun.
+# on it. On the heavy the switching gun clears the hanging large gun.
 # Over-corrected: the gun swinging further out from the hip than a forearm's length, or still
 # horizontal beside the hip.
 # Run `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
