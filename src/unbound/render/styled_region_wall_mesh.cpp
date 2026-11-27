@@ -75,6 +75,7 @@ StructureMesh buildStyledRegionWallMesh(GameMap const& map, double arc_length_mm
                 v.edge_mm = {distanceToLine(p, q.position[0], q.position[1]),
                              distanceToLine(p, q.position[3], q.position[2]), k_no_edge_mm,
                              k_no_edge_mm};
+                v.smooth_normal = v.normal;
                 mesh.vertices.push_back(v);
             }
             for (std::uint32_t k : {0u, 1u, 2u, 0u, 2u, 3u}) mesh.indices.push_back(base + k);
@@ -90,6 +91,7 @@ StructureMesh buildStyledRegionWallMesh(GameMap const& map, double arc_length_mm
                                     static_cast<float>(p[2] - lowest_z)};
                 v.edge_mm = {distanceToLine(p, t.position[1], t.position[2]), k_no_edge_mm,
                              k_no_edge_mm, k_no_edge_mm};
+                v.smooth_normal = v.normal;
                 mesh.vertices.push_back(v);
             }
             for (std::uint32_t k : {0u, 1u, 2u}) mesh.indices.push_back(base + k);
