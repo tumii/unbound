@@ -44,7 +44,7 @@ constexpr SDL_GPUTextureFormat k_outline_normal_format = SDL_GPU_TEXTUREFORMAT_R
 // The overview camera's substitute rim when `style.outline_color` has no alpha of its own: the
 // same fill-darkened rule overview/overview_structures.hpp's buildOverviewStructures uses for the
 // flat HUD minimap/2D bird's-eye, so a map-select structure with no authored outline still shows
-// a crease edge instead of reading as a flat, edgeless slab.
+// its edges instead of reading as a flat, edgeless slab.
 LayerRgba overviewFallbackRim(LayerRgba const& fill) {
     return {fill.r * unbound::k_overview_structure_rim_darken,
             fill.g * unbound::k_overview_structure_rim_darken,
@@ -58,7 +58,7 @@ LayerRgba overviewFallbackRim(LayerRgba const& fill) {
 SDL_GPUShader* createShader(SDL_GPUDevice* device, SDL_GPUShaderStage stage,
                             unsigned char const* code, std::size_t code_len,
                             Uint32 num_fragment_uniform_buffers = 3,
-                            Uint32 num_fragment_samplers = 1) {
+                            Uint32 num_fragment_samplers = 3) {
     SDL_GPUShaderCreateInfo info = {};
     info.code = code;
     info.code_size = code_len;
@@ -66,7 +66,8 @@ SDL_GPUShader* createShader(SDL_GPUDevice* device, SDL_GPUShaderStage stage,
     info.format = SDL_GPU_SHADERFORMAT_SPIRV;
     info.stage = stage;
     // Fragment slots: 0 fog/palette params, 1 rubber patches, 2 local lights; the fragment stage
-    // also reads one sampler (set = 2), the sun shadow map.
+    // also reads three samplers (set = 2): the sun shadow map and the outline position and normal
+    // targets.
     // The depth-only fragment stage reads nothing and is created with 0; the outline surface
     // stage reads one uniform block and no sampler.
     info.num_uniform_buffers =
@@ -116,7 +117,8 @@ StructureOutlineParams structureOutlineParams(std::uint32_t height_px, DetailSca
 StructureFragUniforms makeStructureFragUniforms(
     float camera_x_mm, float camera_y_mm, float camera_z_mm, bool overview,
     HeightRangeMm const& range, StructureStyle const& style, render::SceneLight const& light,
-    render::ShadowFragUniforms const& shadow, bool feature, float emissive, std::uint8_t look) {
+    render::ShadowFragUniforms const& shadow, bool feature, float emissive, std::uint8_t look,
+    StructureOutlineParams const& outline) {
     StructureFragUniforms u = {};
     u.camera_pos_mm[0] = camera_x_mm;
     u.camera_pos_mm[1] = camera_y_mm;
@@ -132,13 +134,13 @@ StructureFragUniforms makeStructureFragUniforms(
     u.grid_color[1] = style.grid_color.g;
     u.grid_color[2] = style.grid_color.b;
     u.grid_color[3] = overview ? 0.0f : style.grid_color.a;
-    LayerRgba const outline = (overview && style.outline_color.a == 0.0f)
-                                  ? overviewFallbackRim(style.fill_color)
-                                  : style.outline_color;
-    u.outline_color[0] = outline.r;
-    u.outline_color[1] = outline.g;
-    u.outline_color[2] = outline.b;
-    u.outline_color[3] = outline.a;
+    LayerRgba const outline_rgba = (overview && style.outline_color.a == 0.0f)
+                                       ? overviewFallbackRim(style.fill_color)
+                                       : style.outline_color;
+    u.outline_color[0] = outline_rgba.r;
+    u.outline_color[1] = outline_rgba.g;
+    u.outline_color[2] = outline_rgba.b;
+    u.outline_color[3] = outline_rgba.a;
     for (std::size_t c = 0; c < 3; ++c) {
         u.light_dir[c] = light.direction[c];
         u.light_key[c] = light.key[c];
@@ -148,6 +150,10 @@ StructureFragUniforms makeStructureFragUniforms(
     u.feature[0] = feature ? 1.0f : 0.0f;
     u.feature[1] = overview ? 0.0f : emissive;
     u.feature[2] = static_cast<float>(look);
+    u.outline_params[0] = outline.radius_px;
+    u.outline_params[1] = outline.footprint_per_mm;
+    u.outline_params[2] = outline.footprint_ortho_mm;
+    u.outline_params[3] = outline.crease_cos;
     return u;
 }
 
@@ -269,7 +275,7 @@ StructureRenderer::StructureRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat
     vbuf_desc.input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX;
     vbuf_desc.instance_step_rate = 0;
 
-    SDL_GPUVertexAttribute attrs[5] = {};
+    SDL_GPUVertexAttribute attrs[4] = {};
     attrs[0].location = 0;
     attrs[0].buffer_slot = 0;
     attrs[0].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3;
@@ -282,14 +288,10 @@ StructureRenderer::StructureRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat
     attrs[2].buffer_slot = 0;
     attrs[2].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3;
     attrs[2].offset = offsetof(StructureVertex, local_position);
-    attrs[3].location = 3;
+    attrs[3].location = 4;
     attrs[3].buffer_slot = 0;
-    attrs[3].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4;
-    attrs[3].offset = offsetof(StructureVertex, edge_mm);
-    attrs[4].location = 4;
-    attrs[4].buffer_slot = 0;
-    attrs[4].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3;
-    attrs[4].offset = offsetof(StructureVertex, smooth_normal);
+    attrs[3].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3;
+    attrs[3].offset = offsetof(StructureVertex, smooth_normal);
 
     SDL_GPUColorTargetDescription color_target = {};
     color_target.format = color_format;
@@ -300,7 +302,7 @@ StructureRenderer::StructureRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat
     pipe.vertex_input_state.vertex_buffer_descriptions = &vbuf_desc;
     pipe.vertex_input_state.num_vertex_buffers = 1;
     pipe.vertex_input_state.vertex_attributes = attrs;
-    pipe.vertex_input_state.num_vertex_attributes = 5;
+    pipe.vertex_input_state.num_vertex_attributes = 4;
     pipe.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
     pipe.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
     // ISSUE 26-11-10-12 "this phase" below reads as history
@@ -522,6 +524,8 @@ void StructureRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
                                render::RubberPatchFragUniforms const& rubber,
                                render::LocalLightFragUniforms const& lights,
                                render::SceneLight const& light, ShadowBinding const& shadow) {
+    StructureOutlineParams const outline =
+        m_outline_ready ? m_outline_params : StructureOutlineParams{};
     m_outline_ready = false;
     if (m_pipeline == nullptr || (m_draws.empty() && m_wall_draws.empty())) return;
 
@@ -539,9 +543,13 @@ void StructureRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
     SDL_BindGPUIndexBuffer(pass, &ibind, SDL_GPU_INDEXELEMENTSIZE_32BIT);
 
     HeightRangeMm const range{m_min_height_mm, m_max_height_mm};
-    SDL_GPUTextureSamplerBinding shadow_bind = {};
-    shadow_bind.texture = shadow.texture;
-    shadow_bind.sampler = shadow.sampler;
+    SDL_GPUTextureSamplerBinding sampler_binds[3] = {};
+    sampler_binds[0].texture = shadow.texture;
+    sampler_binds[0].sampler = shadow.sampler;
+    sampler_binds[1].texture = m_outline_position;
+    sampler_binds[1].sampler = m_outline_sampler;
+    sampler_binds[2].texture = m_outline_normal;
+    sampler_binds[2].sampler = m_outline_sampler;
     // Two passes over the one buffer pair: structures from both sides, then
     // the styled region walls with their back side culled. A pipeline with
     // nothing to draw is not bound.
@@ -549,13 +557,13 @@ void StructureRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
                                std::vector<StructureBatch> const& draws) {
         if (draws.empty()) return;
         SDL_BindGPUGraphicsPipeline(pass, pipeline);
-        SDL_BindGPUFragmentSamplers(pass, 0, &shadow_bind, 1);
+        SDL_BindGPUFragmentSamplers(pass, 0, sampler_binds, 3);
         SDL_PushGPUFragmentUniformData(cmd, 1, &rubber, sizeof(rubber));
         SDL_PushGPUFragmentUniformData(cmd, 2, &lights, sizeof(lights));
         for (StructureBatch const& draw : draws) {
             StructureFragUniforms const frag_uniforms = makeStructureFragUniforms(
                 camera_x_mm, camera_y_mm, camera_z_mm, overview, range, draw.style, light,
-                shadow.uniforms, draw.feature, draw.emissive, draw.look);
+                shadow.uniforms, draw.feature, draw.emissive, draw.look, outline);
             SDL_PushGPUFragmentUniformData(cmd, 0, &frag_uniforms, sizeof(frag_uniforms));
             SDL_DrawGPUIndexedPrimitives(pass, draw.index_count, 1, draw.first_index, 0, 0);
         }

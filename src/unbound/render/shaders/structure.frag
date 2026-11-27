@@ -23,17 +23,18 @@
 // before the key light is applied, so a grid line on a shadowed face darkens
 // along with the fill it sits on (mixing it in after lighting let the grid's
 // fixed colour read BRIGHTER than a dim lit fill on some faces -- the
-// "faintly darker" look flipping polarity face to face). A crease-edge
-// outline (StructureVertex::edge_mm, built by the pure mesh builder) reads on
+// "faintly darker" look flipping polarity face to face). The outline reads on
 // top of the lit result instead, deliberately unlit -- it is a vivid
 // annotation colour (e.g. neon purple), not part of the surface, and must
-// stay legible on a shadowed face too. Outline band width:
-// each of the four edge_mm components gets its OWN screen-space-safe half-
-// width (`max(k_min_line_width_mm, fwidth(component) * k_outline_min_px)`),
-// never derived from a min()-reduced distance -- fwidth() of a min() is
-// discontinuous wherever the arg-min switches between adjacent fragments,
-// which is exactly what aliased the line into dashes at distance/grazing
-// angles and dissolved thin arcs into dots in the map-select camera. An
+// stay legible on a shadowed face too. It is a screen-space edge test on the
+// outline surfaces (a structure-only position and smooth-normal target that
+// StructureRenderer::renderOutlineSurfaces draws before the scene pass, see
+// structure_outline_surface.frag): a pixel takes the outline colour where a
+// neighbour a few pixels away is no structure, lies off this pixel's surface
+// plane or has a normal turned by more than the crease angle, on the nearer
+// side of the two (outlineMask below; render/structure_outline.hpp
+// outlineEdgeAt is the written definition). So every corner and silhouette
+// carries one line and a join of two pieces that continue one surface none. An
 // overview mode (map-select camera) keeps the map's scene light without sun
 // shadow or local lights and goes fog-free (fog weight 0) so the whole map is legible from
 // directly overhead -- the outline still shows in overview, the grid does not
@@ -60,14 +61,13 @@
 //
 // SDL_GPU SPIR-V binding convention (SDL_gpu.h, SDL_CreateGPUShader): fragment
 // uniform buffers live in set = 3. Params are pushed per-frame via
-// SDL_PushGPUFragmentUniformData(cmd, /*slot=*/0, ...). Eight vec4s, then a mat4 and a vec4 for the sun shadow, then the feature vec4, keep the
+// SDL_PushGPUFragmentUniformData(cmd, /*slot=*/0, ...). Eight vec4s, then a mat4 and a vec4 for the sun shadow, then the feature vec4 and the outline vec4, keep the
 // std140 layout trivially aligned (no vec3-straddling scalars) -- the uniform
 // layout matches terrain.frag's own block.
 
 layout(location = 0) in vec3 v_world_pos;  // world millimetres
 layout(location = 1) in vec3 v_normal;
 layout(location = 2) in vec3 v_local_pos;  // structure-local grid coordinate (mm), see header comment
-layout(location = 3) in vec4 v_edge_mm;    // distance (mm) to each of the face's up-to-4 edges
 layout(location = 0) out vec4 out_color;
 
 layout(set = 3, binding = 0) uniform FragParams {
@@ -75,13 +75,20 @@ layout(set = 3, binding = 0) uniform FragParams {
     vec4 height_range_mm;  // x: min terrain height, y: max (mm); zw unused
     vec4 fill_color;       // straight rgba, blended over the height palette by its alpha
     vec4 grid_color;       // straight rgba, world x/y grid line colour; alpha is line strength
-    vec4 outline_color;    // straight rgba, crease-edge outline colour; alpha is line strength
+    vec4 outline_color;    // straight rgba, outline colour; alpha is line strength
     vec4 light_dir;      // xyz: unit direction from a surface to the key light, world axes
     vec4 light_key;      // rgb: key light colour, times k_diffuse
     vec4 light_ambient;  // rgb: ambient colour, times k_ambient
     mat4 shadow_matrix;  // world mm -> shadow clip (x, y in -1..1, z = height in 0..1)
     vec4 shadow_params;  // x: 1 / size, y: texel (mm), z: height range (mm), w: 1 on, 0 off
     vec4 feature;        // x: 1 on a feature draw, else 0; y: emission peak; z: look (0 rock, 1 cliff, 2 crystal); w: 0
+    // The outline pass (render/structure_renderer.hpp StructureOutlineParams). x: neighbour
+    // distance and line width (px), 0 when there are no outline surfaces this frame; it is 1 per
+    // k_outline_reference_height_px = 720 px of target height, rounded, at least 1. y: pixel size
+    // (mm) per mm of distance, perspective, else 0. z: pixel size (mm), orthographic, else 0.
+    // w: cos(k_outline_crease_deg), k_outline_crease_deg = 15 degrees.
+    // source of both constants: render/structure_outline.hpp. Keep in sync.
+    vec4 outline_params;
 } u;
 
 // Rubber patches, pushed at slot 1 (render/rubber_patch_visual.hpp RubberPatchFragUniforms). A
@@ -109,6 +116,13 @@ const float k_rubber_rim_min_px = 2.0;
 // lookup and the bias): depth is height, compared GREATER_OR_EQUAL, so a lookup returns 1 where
 // the fragment is at least as high as what the light sees first.
 layout(set = 2, binding = 0) uniform sampler2DShadow shadow_map;
+
+// The outline surfaces of this frame, one texel per pixel (render/structure_outline.hpp
+// OutlineSample): position holds the nearest structure surface minus the camera position (mm) in
+// xyz and 1 in w where a structure covers the pixel, 0 elsewhere; normal holds that surface's
+// unit smooth normal, facing the camera, in xyz.
+layout(set = 2, binding = 1) uniform sampler2D outline_position;
+layout(set = 2, binding = 2) uniform sampler2D outline_normal;
 
 // Height palette (shared with terrain.frag / the 2D birds-eye view), in 0..1.
 const float k_shade_base = 40.0 / 255.0;
@@ -156,12 +170,10 @@ const float k_axis_parallel = 0.999;
 // any axis" (draw every axis) rather than divide by ~0.
 const float k_min_local_normal_len2 = 1.0e-12;
 
-// Crease-edge outline: no density fade (a crease cannot merge with a
-// neighbour the way a repeating grid can). k_outline_min_px is the minimum
-// screen-space half-width in pixels -- slightly heavier than the grid line so
-// it wins where the two cross, and enough to survive AA at any distance or
-// grazing angle (see the per-component band in outlineComponentMask below).
-const float k_outline_min_px = 1.25;
+// Outline: a step off the surface plane draws once it exceeds k_outline_step_px neighbour
+// distances on screen, and never at or below k_outline_min_step_mm.
+const float k_outline_step_px = 1.0;      // source: render/structure_outline.hpp. Keep in sync.
+const float k_outline_min_step_mm = 2.0;  // source: render/structure_outline.hpp. Keep in sync.
 // ---------------------------------------------------------------------------
 
 // Feature draws (see the header comment). The fill varies by at most k_feature_tone_depth.
@@ -285,17 +297,56 @@ float lineMask(float coord, float spacing, float width_px) {
     return line * fade * lineFade(spacing_px);
 }
 
-// One outline edge_mm component's own line mask: a screen-space-safe band
-// (see the header comment) computed from THIS component's own fwidth, never
-// a min()-reduced one -- min() is discontinuous exactly where the deciding
-// component switches between neighbouring fragments, which is what aliased
-// the outline into dashes/dots. A component carrying k_no_edge_mm (an
-// unmarked seam) has zero derivative and a huge value, so it always masks to
-// 0 here regardless of the band -- safe to combine by max() with the other
-// three.
-float outlineComponentMask(float d) {
-    float band = max(k_min_line_width_mm, fwidth(d) * k_outline_min_px);
-    return 1.0 - smoothstep(0.0, band, d);
+// Whether two covered outline samples (offset from the camera in mm, unit normal) continue one
+// surface: their normals are within the crease angle and neither lies further than `tolerance_mm`
+// off the other's plane. render/structure_outline.hpp outlineSurfacesJoin is the written
+// definition.
+bool outlineSurfacesJoin(vec3 p_offset, vec3 p_normal, vec3 q_offset, vec3 q_normal,
+                         float tolerance_mm) {
+    if (dot(p_normal, q_normal) < u.outline_params.w) return false;
+    float step_mm = max(abs(dot(p_normal, q_offset - p_offset)),
+                        abs(dot(q_normal, p_offset - q_offset)));
+    return step_mm <= tolerance_mm;
+}
+
+// The outline mask of this fragment, 0 or 1. render/structure_outline.hpp outlineEdgeAt is the
+// written definition: with p this pixel's outline sample and q each of its four neighbours
+// `radius` pixels away along x and y, the outline draws where p is covered and some q is not
+// covered, or does not join p (outlineSurfacesJoin) while p is the nearer or equally near of the
+// two. A neighbour outside the target counts as p itself. The tolerance is
+// max(k_outline_min_step_mm, k_outline_step_px * radius * pixel size at p). Also 0 without
+// outline surfaces this frame (outline_params.x 0), outside the target, and where this fragment
+// is not the surface the sample holds (further from it than the tolerance).
+float outlineMask() {
+    float radius_px = u.outline_params.x;
+    if (radius_px < 0.5) return 0.0;
+    ivec2 size = textureSize(outline_position, 0);
+    ivec2 at = ivec2(gl_FragCoord.xy);
+    if (any(greaterThanEqual(at, size))) return 0.0;
+    vec4 p = texelFetch(outline_position, at, 0);
+    if (p.w < 0.5) return 0.0;
+    vec3 p_normal = texelFetch(outline_normal, at, 0).xyz;
+    float footprint_mm = u.outline_params.z > 0.0
+                             ? u.outline_params.z
+                             : max(length(p.xyz), 1.0) * u.outline_params.y;
+    float tolerance_mm =
+        max(k_outline_min_step_mm, k_outline_step_px * radius_px * footprint_mm);
+    if (distance(v_world_pos - u.camera_pos_mm.xyz, p.xyz) > tolerance_mm) return 0.0;
+    float p_distance2 = dot(p.xyz, p.xyz);
+    int radius = int(radius_px + 0.5);
+    const ivec2 k_neighbours[4] = ivec2[4](ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1));
+    for (int i = 0; i < 4; ++i) {
+        ivec2 q_at = at + k_neighbours[i] * radius;
+        if (any(lessThan(q_at, ivec2(0))) || any(greaterThanEqual(q_at, size))) continue;
+        vec4 q = texelFetch(outline_position, q_at, 0);
+        if (q.w < 0.5) return 1.0;
+        vec3 q_normal = texelFetch(outline_normal, q_at, 0).xyz;
+        if (!outlineSurfacesJoin(p.xyz, p_normal, q.xyz, q_normal, tolerance_mm) &&
+            p_distance2 <= dot(q.xyz, q.xyz)) {
+            return 1.0;
+        }
+    }
+    return 0.0;
 }
 
 // The frame's local lights (render/local_lights.hpp localLightAt is the written definition): a
@@ -398,14 +449,9 @@ void main() {
         }
     }
 
-    // Crease-edge outline: deliberately unlit (see header comment), read on
-    // top of the lit result. Each edge_mm component contributes its own mask
-    // (outlineComponentMask); combining by max() after masking is safe since
-    // every component's mask is individually smooth.
-    float outline_mask =
-        max(max(outlineComponentMask(v_edge_mm.x), outlineComponentMask(v_edge_mm.y)),
-            max(outlineComponentMask(v_edge_mm.z), outlineComponentMask(v_edge_mm.w)));
-    if (is_feature) outline_mask = 0.0;
+    // Outline: deliberately unlit (see header comment), read on top of the lit result; never
+    // on a feature.
+    float outline_mask = is_feature ? 0.0 : outlineMask();
     lit = mix(lit, u.outline_color.rgb, outline_mask * u.outline_color.a);
 
     vec3 emissive = vec3(0.0);

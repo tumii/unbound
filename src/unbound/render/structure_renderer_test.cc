@@ -13,12 +13,12 @@ namespace {
 
 // --- makeStructureFragUniforms: the host-side packing pinned against the GLSL layout ----------
 
-TEST(MakeStructureFragUniformsTest, StructSizeIsNineVec4PlusTheShadowBlock) {
-    EXPECT_EQ(sizeof(StructureFragUniforms), 9 * 16 + sizeof(render::ShadowFragUniforms));
+TEST(MakeStructureFragUniformsTest, StructSizeIsTenVec4PlusTheShadowBlock) {
+    EXPECT_EQ(sizeof(StructureFragUniforms), 10 * 16 + sizeof(render::ShadowFragUniforms));
 }
 
-TEST(MakeStructureFragUniformsTest, TheBlockIs224BytesWithFeatureAtOffset208) {
-    EXPECT_EQ(sizeof(StructureFragUniforms), 224u);
+TEST(MakeStructureFragUniformsTest, TheBlockIs240BytesWithFeatureAtOffset208) {
+    EXPECT_EQ(sizeof(StructureFragUniforms), 240u);
     EXPECT_EQ(offsetof(StructureFragUniforms, feature), 208u);
 }
 
