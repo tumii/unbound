@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # A heavy (which spawns with the mortar drawn) switches to its shotgun at 0 and back to the mortar
-# (position 4) at 300. Correct: at 250 the mortar hangs down-back from the short two-segment arm on
-# the pack's top left; from 300 it swings up over the left shoulder with the arm on it. Wrong: a gap
+# (position 4) at 300. Correct: at 250 the mortar hangs muzzle up from the short two-segment arm
+# held straight back from the pack's top left; from 300 it swings up over the left shoulder with the arm on it. Wrong: a gap
 # between the grip and the mortar while it hangs or swings; the mortar through the head.
 # Run `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
 set -euo pipefail
