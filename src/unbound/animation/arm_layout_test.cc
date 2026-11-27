@@ -445,6 +445,16 @@ TEST(ArmLayoutPromiseTest, EveryRowsHangViolationIsLogged) {
     }
 }
 
+// armHangViolations' promise: on the heavy's row the list is empty (every side, gun and pitch).
+TEST(ArmLayoutPromiseTest, TheHeavysHangHasNoViolationAtAnyPitch) {
+    suit::SuitType const heavy = suit::SuitType::k_heavy;
+    for (ArmViolation const& x : armHangViolations(suitArmLayout(heavy), heavy)) {
+        ADD_FAILURE() << "side " << x.side << " " << weapon::name(x.weapon) << " pitch "
+                      << x.pitch_deg << " " << kindName(x.kind) << " obstacle "
+                      << static_cast<std::size_t>(x.obstacle);
+    }
+}
+
 // A5: the row's idle tilt is clear at every look and is a multiple of 5 in [0, 90].
 TEST(ArmLayoutPromiseTest, EveryRowsIdleTiltIsClearAndAMultipleOfFiveInRange) {
     for (suit::SuitType const suit : k_suits) {

@@ -2339,6 +2339,7 @@ cc_test(
     size = "large",
     srcs = ["tube_layout_test.cc"],
     deps = [
+        ":arm_layout",
         ":tube_layout",
         ":tube_switch",
         "//unbound/common:suit",
