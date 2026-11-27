@@ -15,6 +15,8 @@
 #include <utility>
 #include <vector>
 
+#include "src/unbound/animation/body_motion.hpp"
+#include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/tube_layout.hpp"
 #include "src/unbound/animation/tube_switch.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -22,6 +24,7 @@
 #include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/modelling/suit/suit_thrusters.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
 #include "unbound/modelling/suit/tube_arms.hpp"
@@ -232,6 +235,13 @@ TEST(TubePivotPointTest, OnALongerBoxWithTheSameRearFaceIsTheFoldedBoxsPivot) {
 
 // --- tubeSwitchPosesAt: the tube legs' phases ---
 
+// The chest bone's forward axis `F` of `torsoSkeletonPose(state, aim.frame, {})`.
+Vec3<double> chestForward(PlayerState const& state, WeaponAim const& aim) {
+    return torsoSkeletonPose(state, aim.frame, {})
+        .bones[static_cast<std::size_t>(Bone::k_chest)]
+        .forward;
+}
+
 struct Switching {
     PlayerState state;
     AgentPresentation presentation;
@@ -254,18 +264,18 @@ Switching outgoingSwitch(TubeLayoutState const& layout) {
 }
 
 // Over the lift share of a tube leg (sampled by `box_at(s)`, `s` the leg share) the box keeps
-// `stow`'s frame and its pivot runs on the segment from the stow box's pivot, `lift` long and
-// backward (world -y for the layout state facing +y), monotonically; over the hold share the
-// pivot stays at the segment's end; from `k_tube_turn_end` the frame is `hand`'s.
+// `stow`'s frame and its pivot runs monotonically on the segment from the stow box's pivot `lift`
+// along `-chest_forward` (the chest bone's `F`); over the hold share the pivot stays at the
+// segment's end; from `k_tube_turn_end` the frame is `hand`'s.
 template <typename BoxAt, typename PivotOf>
 void expectTubeLegPhases(BoxAt const& box_at, PivotOf const& pivot_of, WeaponBoxPose const& stow,
-                         WeaponBoxPose const& hand, Length lift) {
+                         WeaponBoxPose const& hand, Length lift,
+                         Vec3<double> const& chest_forward) {
     constexpr int k_n = 24;
     Vec3<Length> const p_s = pivot_of(stow);
-    Vec3<Length> const p_l = pivot_of(box_at(k_tube_lift_end));
-    EXPECT_QUANTITY_NEAR(magnitude(p_l - p_s), lift, 0.05 * mm);
-    EXPECT_LT((p_l - p_s).y, 0.0 * mm) << "pulls back";
-    Vec3<Length> const seg = p_l - p_s;
+    Vec3<Length> const seg = chest_forward * (-lift);
+    Vec3<Length> const p_l = p_s + seg;
+    expectNear(p_l, pivot_of(box_at(k_tube_lift_end)), 0.05 * mm);
     Length along_last = -1.0 * mm;
     for (int i = 0; i <= k_n; ++i) {
         double const s = k_tube_lift_end * i / k_n;
@@ -311,7 +321,7 @@ TEST(TubeLegPhaseTest, IncomingPullsBackInTheStowFrameWaitsAndTurnsToTheHandOver
             };
             expectTubeLegPhases(box_at, pivot_of, tubeStowPose(s.state, aim, c.state.slot),
                                 tubeKeyPose(s.state, aim, c.state.slot, keys.hand_over),
-                                MilliMeterF64{keys.lift});
+                                MilliMeterF64{keys.lift}, chestForward(s.state, aim));
             ++checked;
         }
     }
@@ -341,7 +351,7 @@ TEST(TubeLegPhaseTest, OutgoingTurnsFromTheHandBackWaitsAndPushesOntoTheStow) {
             };
             expectTubeLegPhases(box_at, pivot_of, tubeStowPose(s.state, aim, c.state.slot),
                                 tubeKeyPose(s.state, aim, c.state.slot, keys.hand_back),
-                                MilliMeterF64{keys.lift});
+                                MilliMeterF64{keys.lift}, chestForward(s.state, aim));
             ++checked;
         }
     }
@@ -379,6 +389,42 @@ TEST(TubeLegPhaseTest, TheFrameTurnsContinuouslyOnBothTubeLegs) {
                 last = b;
             }
             EXPECT_LE(worst, k_max_turn_rad) << "outgoing";
+        }
+    }
+}
+
+// The incoming hand leg is the straight segment from the `hand_over` box's anchor (rear-face
+// centre) to the firing box's anchor, run monotonically.
+TEST(TubeHandLegTest, TheIncomingHandLegIsTheSegmentFromTheHandOverAnchorToTheFiringAnchor) {
+    constexpr int k_n = 32;
+    auto const anchor = [](WeaponBoxPose const& b) {
+        return b.center - (b.forward * b.half_extents.z);
+    };
+    for (Layout const& c : allLayouts()) {
+        TubeSwitchKeys const keys = *tubeSwitchKeys(c.suit, c.stow, c.gun);
+        Switching const s = incomingSwitch(c.state);
+        for (double const pitch : k_pitches_deg) {
+            SCOPED_TRACE(label(c.suit, c.stow, c.gun) + " pitch " + std::to_string(pitch));
+            WeaponAim const aim = aimAt(s.state, pitch);
+            Vec3<Length> const a = anchor(tubeKeyPose(s.state, aim, c.state.slot, keys.hand_over));
+            Vec3<Length> const b = anchor(firingWeaponPose(s.state, aim, c.state.slot));
+            Vec3<Length> const seg = b - a;
+            Length const len = magnitude(seg);
+            ASSERT_GT(len, 1.0 * mm);
+            Length along_last = -1.0 * mm;
+            for (int i = 0; i < k_n; ++i) {
+                double const p = k_tube_in_end + ((1.0 - k_tube_in_end) * i / k_n);
+                std::optional<SwitchGunPose> const in =
+                    tubeSwitchPosesAt(s.state, aim, p, 1.0, {}, s.presentation).incoming;
+                ASSERT_TRUE(in.has_value());
+                Vec3<Length> const d = anchor(in->box) - a;
+                Length const along = dot(seg, d) / len;
+                EXPECT_QUANTITY_NEAR(magnitude(d - (seg * (along / len))), 0.0 * mm, 0.05 * mm)
+                    << "p " << p << " on the segment";
+                EXPECT_GE(along, along_last - k_tol) << "p " << p;
+                EXPECT_LE(along, len + k_tol) << "p " << p;
+                along_last = along;
+            }
         }
     }
 }
