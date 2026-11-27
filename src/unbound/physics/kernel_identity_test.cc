@@ -77,7 +77,7 @@ bool isDisc(weapon::WeaponType t) {
 bool isChaingun(weapon::WeaponType t) {
     weapon::WeaponDescription const& d = weapon::describe(t);
     return d.firing.automatic && d.projectile == weapon::ProjectileType::k_bullet_light &&
-           d.firing.pellets == 1;
+           d.firing.pellets == 1 && d.category != weapon::WeaponCategoryType::k_side_arm;
 }
 
 /// \brief Whether `t` is a hand-held grenade launcher: fires launcher grenades, not an arm row.
