@@ -400,7 +400,10 @@ inline constexpr double k_tube_lift_hint_back_share = 0.85;
 ///     P.outgoing.slot` and `held = firingWeaponPose(state, aim, P.outgoing.slot)` (what the hand
 ///     showed before the switch: the eased steady, ready or laser) when `P.outgoing.slot ==
 ///     presentation.previous_slot`, else its target `T_left` of the rules above; so the left
-///     hand's first tick of a put-away is the settled hold's left target of the gun put away. It
+///     hand's first tick of a put-away is the settled hold's left target of the gun put away. `F`
+///     points the fingers toward the gun's rear: for the light and medium suits at level aim the
+///     back of the hand faces inward (toward `+K.right`) at the turn's midpoint; for the heavy
+///     suit and at steep downward pitch the turn's direction is not promised. It
 ///     holds `F(O)` until `k_hand_back_end`, then returns: `turn(F(O(k_hand_back_end)), T_left,
 ///     share(t_out, k_hand_back_end, 1))` (`k_grip` while its own hold is `k_ready`). `O(p)` is the
 ///     outgoing gun's box at `t_out = p` (`tubeOutgoingPoseOn`, the carry start when it is put
