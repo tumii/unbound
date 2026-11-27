@@ -38,6 +38,7 @@ struct SteadyPitchEntry {
 ///   non-empty interval contains level aim with `k_steady_release_pitch_band` to spare on each
 ///   side (`steadyPitchWeight(interval, 0) == 1`).
 /// \todo ISSUE 26-10-19-14 Heavy suit: thin hand-held guns get no left-hand steady
+/// \todo ISSUE 26-11-28-02 Heavy steady pitch intervals are stale against the search
 inline constexpr std::array<SteadyPitchEntry, 30> k_steady_pitch_intervals{{
     {suit::SuitType::k_light, weapon::WeaponType::k_chaingun_s, {.min_deg = -70, .max_deg = 70}},
     {suit::SuitType::k_light,
