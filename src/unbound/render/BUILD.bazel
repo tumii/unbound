@@ -3368,9 +3368,9 @@ cc_test(
     name = "structure_renderer_test",
     srcs = ["structure_renderer_test.cc"],
     deps = [
+        ":detail_level",
         ":distance_fog",
         ":scene_light",
-        ":detail_level",
         ":shadow_fit",
         ":structure_mesh",
         ":structure_outline",

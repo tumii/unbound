@@ -419,20 +419,24 @@ bool StructureRenderer::ensureOutlineTargets(std::uint32_t width_px, std::uint32
         m_outline_height == height_px) {
         return true;
     }
-    releaseOutlineTargets();
     SDL_GPUTextureUsageFlags const sampled_target =
         SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
-    m_outline_position = createTargetTexture(m_device, k_outline_position_format, sampled_target,
-                                             width_px, height_px);
-    m_outline_normal =
+    SDL_GPUTexture* const position = createTargetTexture(m_device, k_outline_position_format,
+                                                         sampled_target, width_px, height_px);
+    SDL_GPUTexture* const normal =
         createTargetTexture(m_device, k_outline_normal_format, sampled_target, width_px, height_px);
-    m_outline_depth = createTargetTexture(
+    SDL_GPUTexture* const depth = createTargetTexture(
         m_device, k_depth_format, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET, width_px, height_px);
-    if (m_outline_position == nullptr || m_outline_normal == nullptr ||
-        m_outline_depth == nullptr) {
-        releaseOutlineTargets();
+    if (position == nullptr || normal == nullptr || depth == nullptr) {
+        if (position != nullptr) SDL_ReleaseGPUTexture(m_device, position);
+        if (normal != nullptr) SDL_ReleaseGPUTexture(m_device, normal);
+        if (depth != nullptr) SDL_ReleaseGPUTexture(m_device, depth);
         return false;
     }
+    releaseOutlineTargets();
+    m_outline_position = position;
+    m_outline_normal = normal;
+    m_outline_depth = depth;
     m_outline_width = width_px;
     m_outline_height = height_px;
     return true;

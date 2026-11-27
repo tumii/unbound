@@ -202,8 +202,8 @@ class StructureRenderer {
 
    private:
     /// \brief Makes the outline position, normal and depth targets `width_px` x `height_px`,
-    ///   releasing those of another size; false when SDL cannot create one (the targets are then
-    ///   unusable until a later call succeeds).
+    ///   releasing those of another size; false when SDL cannot create one, and the targets then
+    ///   stay as they were (those of the previous size, still valid to bind).
     /// \pre `width_px > 0` and `height_px > 0`.
     [[nodiscard]] bool ensureOutlineTargets(std::uint32_t width_px, std::uint32_t height_px);
 
