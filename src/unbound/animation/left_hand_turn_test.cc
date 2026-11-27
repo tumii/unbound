@@ -241,6 +241,23 @@ TEST(LeftHandTurnTest, AtLevelTheBackOfTheDrawsHandFacesOutwardAndThePutAwaysInw
     EXPECT_GT(steadied, 0);
 }
 
+// Promised for the light and medium suits at level aim only.
+TEST(LeftHandTurnTest, ALightOrMediumPutAwayAtLevelTurnsTheBackOfTheHandInward) {
+    int checked = 0;
+    for (Case const& c : cases()) {
+        if (c.suit == suit::SuitType::k_heavy) continue;
+        ++checked;
+        Switching const out = outgoingSwitch(c.layout);
+        WeaponAim const aim = aimAt(out.state, 0.0);
+        TickPoint const mid_out =
+            k_now + toNanos(suit::describe(c.suit).slot_switch_duration) / 15 * ns;
+        ASSERT_NEAR(tubeOutgoingProgress(out.state, mid_out), k_take_over_end / 2.0, 1e-9);
+        EXPECT_GT(dot(leftAt(out, aim, mid_out).hand_up, chestRight(out, aim)), 0.0)
+            << label(c, 0.0);
+    }
+    EXPECT_GT(checked, 0);
+}
+
 TEST(LeftHandTurnTest, SweepingTheViewPitchNeverFlipsTheHeldGunsLeftHand) {
     for (Case const& c : cases()) {
         Switching const s = held(c.layout);
