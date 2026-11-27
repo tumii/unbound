@@ -150,7 +150,7 @@ struct TubePathMeasure {
 ///   caller's sphere obstacles `extra` (none by default).
 /// \detail Measured on the shipped rows (`k_tube_rows`) by `tools/arm_layout --tubes --report`
 ///   (15 mm surface sampling, `extra` the rest thruster trunks), every gun of `tubeSlotGuns`;
-///   measured, not promised. Least per suit and slot, with gun, path and ms
+///   measured, promised only where stated below. Least per suit and slot, with gun, path and ms
 ///   of the switch:
 ///   - light small: body 0.0 (in 0); main 19.0 (chaingun S, out 128.0); trunks 6.3 (chaingun S,
 ///     in 0); stowed guns none;
@@ -159,19 +159,16 @@ struct TubePathMeasure {
 ///   - medium medium: body 0.0 (in 0); main 79.6 (chaingun S, in 26.5); trunks 3.3 (chaingun S,
 ///     in 0); stowed guns 2.1 (chaingun S, in 31.0);
 ///   - heavy small: body 0.0 (chaingun S, in 0); main 4.2 (chaingun S, in 0); waist 49.7
-///     (shuriken launcher S, in 0); trunks -4.0 (chaingun S, in 0); stowed guns -69.7 (disc
-///     launcher S, out 116.5);
+///     (shuriken launcher S, in 0); trunks -4.0 (chaingun S, in 0); stowed guns 86.8 (chaingun
+///     S, out 138.0);
 ///   - heavy medium: body 0.0 (chaingun S, in 0); main 17.9 (chaingun M, in 25.2); waist 48.1
-///     (disc launcher M, in 43.5); trunks 35.0 (chaingun M, in 25.2); stowed guns -88.9 (chaingun
-///     M, in 8.0).
+///     (disc launcher M, in 43.5); trunks 35.0 (chaingun M, in 25.2); stowed guns 8.0 (chaingun
+///     M, in 15.25).
 ///   Shares per path: 250 to 329 on average per suit and slot, 334 at most. `held_step_mm`:
 ///   promised at most 35 mm per ms (`k_tube_rows`; measured 31.5, heavy medium chaingun S).
-///   Deviations:
-///   - heavy small: a stowed gun lies 4.0 mm into a rest trunk at its stow;
-///   - heavy: each tube gun drawn from or returned to its stow passes through the gun on the large
-///     carrier at its hang: on the medium slot -88.9 mm (chaingun M, incoming at 8.0 ms, the
-///     loadout's chaingun S on the large carrier), on the small slot -69.7 mm (disc launcher S,
-///     outgoing at 116.5 ms, the large stand-in).
+///   Promised on the heavy: `stowed_gun_mm >= 0` for every gun of `tubeSlotGuns` on both slots
+///   (asserted).
+///   Deviation: heavy small: a stowed gun lies 4.0 mm into a rest trunk at its stow.
 /// \todo ISSUE 26-10-19-02 Tube clearance residuals
 /// \pre `sample_mm > 0`; `keys`' directions unit within 1/1000; every sphere of `extra` has a
 ///   finite centre and `radius_mm >= 0`.
