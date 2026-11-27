@@ -32,9 +32,11 @@
 // structure_outline_surface.frag): a pixel takes the outline colour where a
 // neighbour a few pixels away is no structure, lies off this pixel's surface
 // plane or has a normal turned by more than the crease angle, on the nearer
-// side of the two (outlineMask below; render/structure_outline.hpp
-// outlineEdgeAt is the written definition). So every corner and silhouette
-// carries one line and a join of two pieces that continue one surface none. An
+// side of the two (in an inner corner the farther), and not where the surface
+// continues just past that neighbour, a crack (outlineMask below;
+// render/structure_outline.hpp outlineEdgeAt is the written definition). So
+// every corner and silhouette carries one line and a join of two pieces that
+// continue one surface none. An
 // overview mode (map-select camera) keeps the map's scene light without sun
 // shadow or local lights and goes fog-free (fog weight 0) so the whole map is legible from
 // directly overhead -- the outline still shows in overview, the grid does not
@@ -174,6 +176,8 @@ const float k_min_local_normal_len2 = 1.0e-12;
 // distances on screen, and never at or below k_outline_min_step_mm.
 const float k_outline_step_px = 1.0;      // source: render/structure_outline.hpp. Keep in sync.
 const float k_outline_min_step_mm = 2.0;  // source: render/structure_outline.hpp. Keep in sync.
+const float k_outline_concave_reach = 2.0;  // source: render/structure_outline.hpp. Keep in sync.
+const float k_outline_min_facing = 0.05;    // source: render/structure_outline.hpp. Keep in sync.
 // ---------------------------------------------------------------------------
 
 // Feature draws (see the header comment). The fill varies by at most k_feature_tone_depth.
@@ -309,11 +313,35 @@ bool outlineSurfacesJoin(vec3 p_offset, vec3 p_normal, vec3 q_offset, vec3 q_nor
     return step_mm <= tolerance_mm;
 }
 
+// Whether two covered outline samples that do not join meet in a concave (inner) corner: each
+// lies on the camera's side of the other's plane, and their distances from the camera differ by
+// no more than two samples `radius_px` pixels from the shared edge can.
+// render/structure_outline.hpp outlineSurfacesMeetConcave is the written definition.
+float outlineGrazing(vec3 offset, vec3 normal, float dist) {
+    float facing = clamp(-dot(normal, offset) / max(dist, 1.0), k_outline_min_facing, 1.0);
+    return sqrt(1.0 - facing * facing) / facing;
+}
+bool outlineSurfacesMeetConcave(vec3 p_offset, vec3 p_normal, vec3 q_offset, vec3 q_normal,
+                                float footprint_mm, float radius_px) {
+    if (dot(q_normal, p_offset - q_offset) <= 0.0) return false;
+    if (dot(p_normal, q_offset - p_offset) <= 0.0) return false;
+    float p_dist = length(p_offset);
+    float q_dist = length(q_offset);
+    float reach = k_outline_concave_reach * radius_px * footprint_mm *
+                  (outlineGrazing(p_offset, p_normal, p_dist) +
+                   outlineGrazing(q_offset, q_normal, q_dist));
+    return abs(p_dist - q_dist) <= reach;
+}
+
 // The outline mask of this fragment, 0 or 1. render/structure_outline.hpp outlineEdgeAt is the
-// written definition: with p this pixel's outline sample and q each of its four neighbours
-// `radius` pixels away along x and y, the outline draws where p is covered and some q is not
-// covered, or does not join p (outlineSurfacesJoin) while p is the nearer or equally near of the
-// two. A neighbour outside the target counts as p itself. The tolerance is
+// written definition: with p this pixel's outline sample, q each of its four neighbours `radius`
+// pixels away along x and y and b the sample `2 * radius` pixels away in the same direction, the
+// outline draws where p is covered and some q gives a line. q gives none when b is covered and
+// joins p (outlineSurfacesJoin): p's surface continues past q, a crack and not an edge. Otherwise
+// q gives a line when it is not covered, or when it does not join p and p is on the drawing side:
+// the farther or equally far of the two in a concave corner (outlineSurfacesMeetConcave), else
+// the nearer or equally near. A neighbour outside the target counts as p itself, a beyond sample
+// outside it as not covered. The tolerance is
 // max(k_outline_min_step_mm, k_outline_step_px * radius * pixel size at p). Also 0 without
 // outline surfaces this frame (outline_params.x 0), outside the target, and where this fragment
 // is not the surface the sample holds (further from it than the tolerance).
@@ -339,12 +367,30 @@ float outlineMask() {
         ivec2 q_at = at + k_neighbours[i] * radius;
         if (any(lessThan(q_at, ivec2(0))) || any(greaterThanEqual(q_at, size))) continue;
         vec4 q = texelFetch(outline_position, q_at, 0);
-        if (q.w < 0.5) return 1.0;
         vec3 q_normal = texelFetch(outline_normal, q_at, 0).xyz;
-        if (!outlineSurfacesJoin(p.xyz, p_normal, q.xyz, q_normal, tolerance_mm) &&
-            p_distance2 <= dot(q.xyz, q.xyz)) {
-            return 1.0;
+        bool line;
+        if (q.w < 0.5) {
+            line = true;
+        } else if (outlineSurfacesJoin(p.xyz, p_normal, q.xyz, q_normal, tolerance_mm)) {
+            line = false;
+        } else {
+            float q_distance2 = dot(q.xyz, q.xyz);
+            line = outlineSurfacesMeetConcave(p.xyz, p_normal, q.xyz, q_normal, footprint_mm,
+                                              radius_px)
+                       ? p_distance2 >= q_distance2
+                       : p_distance2 <= q_distance2;
         }
+        if (!line) continue;
+        ivec2 b_at = q_at + k_neighbours[i] * radius;
+        if (all(greaterThanEqual(b_at, ivec2(0))) && all(lessThan(b_at, size))) {
+            vec4 b = texelFetch(outline_position, b_at, 0);
+            vec3 b_normal = texelFetch(outline_normal, b_at, 0).xyz;
+            if (b.w >= 0.5 &&
+                outlineSurfacesJoin(p.xyz, p_normal, b.xyz, b_normal, tolerance_mm)) {
+                continue;
+            }
+        }
+        return 1.0;
     }
     return 0.0;
 }

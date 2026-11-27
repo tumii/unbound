@@ -18,6 +18,12 @@ inline constexpr double k_outline_crease_deg = 15.0;
 inline constexpr float k_outline_step_px = 1.0f;
 /// \brief Steps up to this size (mm) never draw, at any distance.
 inline constexpr float k_outline_min_step_mm = 2.0f;
+/// \brief How many times the distance spread of two samples one neighbour distance from a shared
+///   edge may be exceeded before two surfaces no longer count as meeting in an inner corner.
+inline constexpr float k_outline_concave_reach = 2.0f;
+/// \brief The smallest cosine between a surface's normal and the direction to the camera that
+///   outlineSurfacesMeetConcave reckons with; a more grazing surface counts as this.
+inline constexpr float k_outline_min_facing = 0.05f;
 /// \brief The target height (px) at which outlines are one pixel wide.
 inline constexpr std::uint32_t k_outline_reference_height_px = 720;
 
@@ -50,13 +56,43 @@ struct OutlineSample {
 [[nodiscard]] bool outlineSurfacesJoin(OutlineSample const& p, OutlineSample const& q,
                                        float footprint_mm, int radius_px);
 
+/// \brief Whether two covered samples that do not join lie on two surfaces meeting in a concave
+///   (inner) corner between them, as a floor and the wall standing on it.
+/// \pre `p.covered` and `q.covered`; normals unit length; `radius_px >= 1`, `footprint_mm >= 0`.
+/// \detail True iff each sample lies on the camera's side of the other's plane,
+///   `dot(q.normal, p.offset_mm - q.offset_mm) > 0` and `dot(p.normal, q.offset_mm - p.offset_mm)
+///   > 0`, AND their distances from the camera differ by no more than two samples `radius_px`
+///   pixels from the shared edge can: `abs(|p.offset_mm| - |q.offset_mm|) <=
+///   k_outline_concave_reach * radius_px * footprint_mm * (grazing(p) + grazing(q))`, with
+///   `grazing(s) = sqrt(1 - f * f) / f` and `f = clamp(dot(s.normal, -s.offset_mm) /
+///   max(|s.offset_mm|, 1), k_outline_min_facing, 1)`. An outer corner has both dot products
+///   negative, a surface in front of another one of each sign. Symmetric in p and q. Pure.
+[[nodiscard]] bool outlineSurfacesMeetConcave(OutlineSample const& p, OutlineSample const& q,
+                                              float footprint_mm, int radius_px);
+
 /// \brief Whether the outline draws at sample `p`, given its four neighbours `radius_px` pixels
-///   away (+x, -x, +y, -y in any order).
+///   away (+x, -x, +y, -y in any order) and the four samples `beyond` them, `2 * radius_px` pixels
+///   away in the same directions and the same order.
 /// \pre Normals of covered samples unit length; `radius_px >= 1`, `footprint_mm >= 0`.
-/// \detail False when `p` is not covered. Otherwise true iff some neighbour q is not covered, or
-///   `!outlineSurfacesJoin(p, q, footprint_mm, radius_px)` and `|p.offset_mm| <= |q.offset_mm|`
-///   (the line goes on the nearer surface; on a tie both sides draw). A caller passes `p` itself
-///   for a neighbour outside the target. structure.frag implements exactly this rule. Pure.
+/// \detail False when `p` is not covered. Otherwise true iff some neighbour q with its beyond
+///   sample b gives a line. q gives no line when b is covered and
+///   `outlineSurfacesJoin(p, b, footprint_mm, radius_px)`: p's surface continues past q, so q is a
+///   crack or a sliver no wider than `radius_px` pixels, not an edge. Otherwise q gives a line
+///   when it is not covered, or when `!outlineSurfacesJoin(p, q, footprint_mm, radius_px)` and p
+///   is on the drawing side: with `outlineSurfacesMeetConcave(p, q, footprint_mm, radius_px)` the
+///   farther one, `|p.offset_mm| >= |q.offset_mm|`, else (an outer corner, or one surface in front
+///   of another) the nearer one, `|p.offset_mm| <= |q.offset_mm|`; on a tie both sides draw.
+///   Either choice puts the line on the sample whose distance is closer to the shared edge's, so
+///   along an edge the line is one unbroken run `radius_px` wide, in an inner corner as on an
+///   outer one. A caller passes `p` itself for a neighbour outside the target and an uncovered
+///   sample for a beyond sample outside it. structure.frag implements exactly this rule. Pure.
+[[nodiscard]] bool outlineEdgeAt(OutlineSample const& p,
+                                 std::span<OutlineSample const, 4> neighbours,
+                                 std::span<OutlineSample const, 4> beyond, float footprint_mm,
+                                 int radius_px);
+
+/// \brief `outlineEdgeAt` with every beyond sample uncovered: no neighbour is taken for a crack.
+/// \pre As the five-argument overload.
 [[nodiscard]] bool outlineEdgeAt(OutlineSample const& p,
                                  std::span<OutlineSample const, 4> neighbours, float footprint_mm,
                                  int radius_px);

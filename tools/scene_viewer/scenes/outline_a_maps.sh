@@ -10,11 +10,12 @@
 #   aqueduct alike; a line where a pillar meets its base and the lintel.
 #   Wrong: a pillar side without a line, a line that breaks where the background changes, vertical
 #   lines on a pillar's face (facet seams).
-# b_arcade (arx_novena_ta): two arches of the aqueduct arcade and the pier between them.
-#   Correct: one line round each arch's rim and a line where an arch meets the pier (a real inner
-#   corner); cornice and deck edges lined.
-#   Wrong: diagonal or short stray strokes on the soffits or haunches, a line across a flat face
-#   where two blocks stack flush.
+# b_arcade (arx_novena_ta): the aqueduct arcade seen square on, arches with the piers between
+#   them.
+#   Correct: one line round each arch's rim; no line where an arch leaves its pier, since the
+#   arch's soffit runs on tangentially from the pier's face there; cornice and deck edges lined.
+#   Wrong: a line across the springing, diagonal or short stray strokes on the soffits or
+#   haunches, a line across a flat face where two blocks stack flush.
 # c_trough (arx_novena_ta): the half-pipe trough from above, where a sloped piece joins a level
 #   one in the middle of the frame.
 #   Correct: no line across the trough at the join; a line along both rims.
@@ -36,7 +37,7 @@ out="${1:-/tmp/unbound_sv/outline_a_maps}"
 shift || true
 for shot in \
     a_pillars:arx_novena_ta:-24600,-88500,14000:-24600,-80300,18500 \
-    b_arcade:arx_novena_ta:-12000,-32000,32000:4000,-10560,36000 \
+    b_arcade:arx_novena_ta:-61440,-36560,34000:-61440,-10560,38000 \
     c_trough:arx_novena_ta:-210000,409600,60500:-226050,409600,49500 \
     d_base_plate:katabatic_ta:-352000,-580000,26000:-330000,-557000,22500 \
     e_base_tower:dangerous_crossing_ta:14000,-292000,100000:54000,-342000,112000; do
