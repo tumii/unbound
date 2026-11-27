@@ -134,7 +134,7 @@ Vec3<double> inFrame(WeaponBoxPose const& box, Vec3<Length> const& p) {
 
 // --- detail::frontAttachTarget ---
 
-TEST(FrontAttachTargetTest, IsThePalmDownOnTheFrontAttachAFistAlongTheBox) {
+TEST(FrontAttachTargetTest, IsThePalmDownOnTheFrontAttachAFistTowardTheBoxRear) {
     for (suit::SuitType const suit : k_suits) {
         for (TubeLayoutState const& layout : layouts(suit)) {
             weapon::WeaponType const gun = gunOf(layout);
@@ -146,9 +146,54 @@ TEST(FrontAttachTargetTest, IsThePalmDownOnTheFrontAttachAFistAlongTheBox) {
             expectNear(tubeAttachPoint(box, gun, TubeSide::k_left) +
                            box.up * MilliMeterF64{suitHand(suit).palm_half.up},
                        t.palm, k_tol);
-            expectNearDir(box.forward, t.forward, 1e-12);
+            expectNearDir(box.forward * -1.0, t.forward, 1e-12);
             expectNearDir(box.up, t.up, 1e-12);
             EXPECT_EQ(t.grip, HandGrip::k_fist);
+        }
+    }
+}
+
+TEST(FrontAttachTargetTest, PointsTheFingersTowardTheBoxRearAtEveryOrientation) {
+    // Barrel left (forward -x), barrel up (forward +z) and an oblique box.
+    Vec3<Length> const c{100.0 * mm, -50.0 * mm, 1200.0 * mm};
+    WeaponBoxPose barrel_up = boxAt(c, 0.0, 0.0);
+    barrel_up.forward = Vec3<double>{0.0, 0.0, 1.0};
+    barrel_up.right = Vec3<double>{0.0, -1.0, 0.0};
+    barrel_up.up = cross(barrel_up.right, barrel_up.forward);
+    std::array const boxes{boxAt(c, std::numbers::pi, 0.0), barrel_up, boxAt(c, -2.3, 1.1)};
+    for (suit::SuitType const suit : k_suits) {
+        for (TubeLayoutState const& layout : layouts(suit)) {
+            weapon::WeaponType const gun = gunOf(layout);
+            for (std::size_t i = 0; i < boxes.size(); ++i) {
+                SCOPED_TRACE(std::string(suit::name(suit)) + " gun " +
+                             std::to_string(static_cast<int>(gun)) + " box " + std::to_string(i));
+                WeaponBoxPose const& box = boxes[i];
+                detail::HandTarget const t = detail::frontAttachTarget(box, gun, suit);
+                expectNear(tubeAttachPoint(box, gun, TubeSide::k_left) +
+                               box.up * MilliMeterF64{suitHand(suit).palm_half.up},
+                           t.palm, k_tol);
+                expectNearDir(box.forward * -1.0, t.forward, 1e-12);
+                expectNearDir(box.up, t.up, 1e-12);
+                EXPECT_EQ(t.grip, HandGrip::k_fist);
+            }
+        }
+    }
+}
+
+TEST(FrontAttachTargetTest, TheHandFrameRotatesWithTheBox) {
+    auto const local = [](WeaponBoxPose const& box, Vec3<double> const& d) {
+        return Vec3<double>{dot(d, box.right), dot(d, box.up), dot(d, box.forward)};
+    };
+    for (suit::SuitType const suit : k_suits) {
+        for (TubeLayoutState const& layout : layouts(suit)) {
+            weapon::WeaponType const gun = gunOf(layout);
+            WeaponBoxPose const a = boxAt(Vec3<Length>{0.0 * mm, 0.0 * mm, 1000.0 * mm}, 0.0, 0.0);
+            WeaponBoxPose const b =
+                boxAt(Vec3<Length>{250.0 * mm, 400.0 * mm, 1300.0 * mm}, 2.1, -0.8);
+            detail::HandTarget const ta = detail::frontAttachTarget(a, gun, suit);
+            detail::HandTarget const tb = detail::frontAttachTarget(b, gun, suit);
+            expectNearDir(local(a, ta.forward), local(b, tb.forward), 1e-9);
+            expectNearDir(local(a, ta.up), local(b, tb.up), 1e-9);
         }
     }
 }
@@ -209,6 +254,41 @@ TEST(HumanArmPosesTubeTest, TheLeftHandHoldsTheOutgoingGunsFrontAttachOverItsLeg
                 EXPECT_GT(samples, 0);
                 // The tube table keeps the left target in reach at the take-over and hand-back
                 // keys (`TubePathMeasure::left_reach_mm`), so the leg's first sample is on it.
+                EXPECT_GT(on, 0);
+            }
+        }
+    }
+}
+
+// On the left-hand leg, wherever the palm is on its target, the fingers point toward the outgoing
+// gun's rear.
+TEST(HumanArmPosesTubeTest, OnTheLeftHandLegTheFingersPointTowardTheOutgoingGunsRear) {
+    for (suit::SuitType const suit : k_suits) {
+        for (TubeLayoutState const& layout : layouts(suit)) {
+            weapon::WeaponType const gun = gunOf(layout);
+            Switching const s = switching(layout, false);
+            for (double const pitch : k_pitches_deg) {
+                SCOPED_TRACE(std::string(suit::name(suit)) + " gun " +
+                             std::to_string(static_cast<int>(gun)) + " pitch " +
+                             std::to_string(pitch));
+                WeaponAim const aim = aimAt(s.state, pitch);
+                int on = 0;
+                for (int i = 0; i <= 20; ++i) {
+                    double const p =
+                        k_take_over_end + (k_hand_back_end - k_take_over_end) * (i / 21.0);
+                    TickPoint const now = atShare(suit, p);
+                    double const t_out = tubeOutgoingProgress(s.state, now);
+                    if (t_out < k_take_over_end || t_out >= k_hand_back_end) continue;
+                    std::optional<SwitchGunPose> const out =
+                        tubeSwitchPoses(s.state, aim, now, {}, s.presentation).outgoing;
+                    ASSERT_TRUE(out.has_value()) << p;
+                    detail::HandTarget const f = detail::frontAttachTarget(out->box, gun, suit);
+                    HumanArmPose const left =
+                        humanArmPoses(s.state, aim, now, {}, s.presentation).left;
+                    if (magnitude(palmCenter(suit, left) - f.palm) > k_on_point) continue;
+                    ++on;
+                    EXPECT_LT(dot(left.hand_forward, out->box.forward), 0.0) << p;
+                }
                 EXPECT_GT(on, 0);
             }
         }
