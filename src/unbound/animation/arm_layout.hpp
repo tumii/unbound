@@ -410,10 +410,8 @@ struct ArmLayoutHang {
 ///     L.head_reach` (the drawn helmet's top, `L = bodyLandmarks(row's body_proportions)`).
 ///   The arm-only kinds (`k_arm_body`, `k_arm_head`, `k_arm_orb`, `k_arm_stow`, `k_arm_other`,
 ///   arm `k_view`, `k_silhouette`) are recorded on every gun of the side's set.
-///   Accepted residual on the shipped rows (developer decision): on the heavy every gun of
-///   `armGunSet(k_heavy, -1)` (the large guns on the large arm) meets the medium tube stow of the
-///   medium chaingun (`k_gun_stow`, side -1); at level aim its box reaches at most 15 mm into that
-///   stow's box (asserted in arm_layout_test). No other side -1 `k_gun_stow` entry occurs.
+///   On the heavy's row the list is empty (asserted in arm_layout_test); the light's and medium's
+///   entries are measured and logged.
 [[nodiscard]] std::vector<ArmViolation> armHangViolations(ArmLayout const& layout,
                                                           suit::SuitType suit);
 
