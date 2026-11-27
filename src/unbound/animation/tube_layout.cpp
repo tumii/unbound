@@ -330,6 +330,32 @@ double rightPartRadiusMm(suit::SuitType suit, BodyPartKind kind) {
     return 0.0;
 }
 
+/// \brief The path samples of `measureTubePaths` and `measureTubeArmGun`: for every share `p` of
+///   `shares` in order, the incoming and then the outgoing pose of `layout`'s gun on `keys` (pitch
+///   0, zero motion), each folded about its rear-face centre, with the time `p` times the suit's
+///   switch duration (ms); `visit(in, out)` sees the unfolded poses of each share.
+template <typename Visit>
+std::vector<Sample> tubePathSamples(TubeLayoutState const& layout, TubeSwitchKeys const& keys,
+                                    std::span<double const> shares, Visit const& visit) {
+    PlayerState const& state = layout.state;
+    weapon::WeaponType const gun =
+        state.spawn.loadout.weapons[static_cast<std::size_t>(layout.slot)];
+    WeaponAim const aim{.frame = {0.0, 1.0, 0.0}, .target = {}};
+    double const duration_ms =
+        static_cast<double>(toNanos(suit::describe(state.spawn.suit_type).slot_switch_duration)) /
+        1e6;
+    std::vector<Sample> samples;
+    samples.reserve(2 * shares.size());
+    for (double const p : shares) {
+        SwitchGunPose const in = tubeIncomingPoseOn(state, aim, layout.slot, keys, p);
+        SwitchGunPose const out = tubeOutgoingPoseOn(state, aim, layout.slot, keys, p);
+        samples.push_back({foldedOn(in.box, gun), true, p * duration_ms});
+        samples.push_back({foldedOn(out.box, gun), false, p * duration_ms});
+        visit(in, out);
+    }
+    return samples;
+}
+
 }  // namespace
 
 std::vector<weapon::WeaponType> tubeSlotGuns(suit::SuitType suit, StowSlot slot) {
@@ -431,26 +457,23 @@ TubePathMeasure measureTubePaths(TubeLayoutState const& layout, TubeSwitchKeys c
     };
     std::optional<V> previous_in;
     std::optional<WeaponBoxPose> previous_out;
-    for (double const p : shares) {
-        SwitchGunPose const in = tubeIncomingPoseOn(state, aim, layout.slot, keys, p);
-        SwitchGunPose const out = tubeOutgoingPoseOn(state, aim, layout.slot, keys, p);
-        samples.push_back({foldedOn(in.box, gun), true, p * duration_ms});
-        samples.push_back({foldedOn(out.box, gun), false, p * duration_ms});
-        V const a_in = rear(in.box);
-        if (previous_in.has_value()) {
-            m.incoming_length_mm[in.holder == Holder::k_right_tube ? 0 : 1] +=
-                magnitude(a_in - *previous_in);
-            std::size_t const leg = out.holder == Holder::k_right_hand  ? 0
-                                    : out.holder == Holder::k_left_hand ? 1
-                                                                        : 2;
-            bool const by_muzzle =
-                out.holder == Holder::k_left_tube || out.holder == Holder::k_left_hand;
-            m.outgoing_length_mm[leg] +=
-                magnitude(driven(out.box, by_muzzle) - driven(*previous_out, by_muzzle));
-        }
-        previous_in = a_in;
-        previous_out = out.box;
-    }
+    samples = tubePathSamples(
+        layout, keys, shares, [&](SwitchGunPose const& in, SwitchGunPose const& out) {
+            V const a_in = rear(in.box);
+            if (previous_in.has_value()) {
+                m.incoming_length_mm[in.holder == Holder::k_right_tube ? 0 : 1] +=
+                    magnitude(a_in - *previous_in);
+                std::size_t const leg = out.holder == Holder::k_right_hand  ? 0
+                                        : out.holder == Holder::k_left_hand ? 1
+                                                                            : 2;
+                bool const by_muzzle =
+                    out.holder == Holder::k_left_tube || out.holder == Holder::k_left_hand;
+                m.outgoing_length_mm[leg] +=
+                    magnitude(driven(out.box, by_muzzle) - driven(*previous_out, by_muzzle));
+            }
+            previous_in = a_in;
+            previous_out = out.box;
+        });
 
     std::vector<WeaponBoxPose> stowed_guns;
     {
@@ -741,6 +764,29 @@ TubeClearance measureTubeClearance(TubeLayoutState const& layout,
         }
     }
     return result;
+}
+
+TubeArmGunClearance measureTubeArmGun(TubeLayoutState const& layout, TubeSwitchKeys const& keys,
+                                      double sample_mm, weapon::WeaponType arm_gun) {
+    std::vector<double> const shares = tubeSampleShares(layout, keys);
+    std::vector<Sample> const samples =
+        tubePathSamples(layout, keys, shares, [](SwitchGunPose const&, SwitchGunPose const&) {});
+    PlayerState hanging_state = layout.state;
+    hanging_state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = arm_gun;
+    hanging_state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
+    hanging_state.live.slots.switched_at.reset();
+    WeaponBoxPose const hanging = hangingWeaponPose(hanging_state, {0.0, 1.0, 0.0}, 1.0, arm_gun);
+    TubeArmGunClearance c{
+        .gun_mm = std::numeric_limits<double>::infinity(), .gun_ms = 0.0, .gun_incoming = false};
+    for (Sample const& sample : samples) {
+        double const d = boxBoxMm(sample.box, hanging, sample_mm) - k_tube_gun_inflation_mm;
+        if (d < c.gun_mm) {
+            c.gun_mm = d;
+            c.gun_ms = sample.ms;
+            c.gun_incoming = sample.incoming;
+        }
+    }
+    return c;
 }
 
 TubeRightArmClearance measureTubeRightArm(TubeLayoutState const& layout, double sample_mm) {
