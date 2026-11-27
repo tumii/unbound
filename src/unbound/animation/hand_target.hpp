@@ -246,6 +246,7 @@ inline constexpr double k_hand_turn_long_way = 2.0 * std::numbers::pi / 3.0;
 ///   side of the palm: outboard at the take-over (barrel left), above the palm at the left
 ///   hand-over (barrel up). Moves with `box` under translation and rotation. Pure.
 /// \pre `box`'s axes unit and orthogonal.
+/// \todo ISSUE 26-11-27-01 Left hand cups the muzzle on the outgoing gun
 [[nodiscard]] HandTarget frontAttachTarget(WeaponBoxPose const& box, weapon::WeaponType type,
                                            suit::SuitType suit);
 
