@@ -167,11 +167,9 @@ V catmullRom(std::span<V const> points, std::size_t i, double u) {
 ///   `keys`: the driven point (each key's anchor, or each key's muzzle face centre when
 ///   `by_muzzle`) at uniform arc-length speed along the spline through those points, the frame
 ///   slerped by the segment parameter. The result's `anchor` (or `muzzle` when `by_muzzle`) is the
-///   driven point. On the leg's first segment the slerp parameter is 0 up to `delay_first` of the
-///   segment parameter and rises linearly to 1 after; on its last segment it rises linearly to 1
-///   at `1 - delay_last` and stays 1 after. A delay of 0 leaves the segment's parameter as is.
+///   driven point.
 Key legPose(std::span<Key const> keys, std::size_t first, std::size_t last, double s,
-            bool by_muzzle = false, double delay_first = 0.0, double delay_last = 0.0) {
+            bool by_muzzle = false) {
     std::vector<V> points;
     points.reserve(keys.size());
     for (Key const& key : keys) points.push_back(by_muzzle ? key.muzzle : key.anchor);
@@ -216,13 +214,7 @@ Key legPose(std::span<Key const> keys, std::size_t first, std::size_t last, doub
     }
     Key const& a = keys[seg];
     Key const& b = keys[seg + 1];
-    double turn = u;
-    if (seg == first && delay_first > 0.0) {
-        turn = u <= delay_first ? 0.0 : (u - delay_first) / (1.0 - delay_first);
-    } else if (seg + 1 == last && delay_last > 0.0) {
-        turn = u < 1.0 - delay_last ? u / (1.0 - delay_last) : 1.0;
-    }
-    Quat const q = slerp(quatOf(a.right, a.forward, a.up), quatOf(b.right, b.forward, b.up), turn);
+    Quat const q = slerp(quatOf(a.right, a.forward, a.up), quatOf(b.right, b.forward, b.up), u);
     V const forward = normalized(rotated(q, V{0.0, 1.0, 0.0}));
     V const up = normalized(rotated(q, V{0.0, 0.0, 1.0}));
     V const driven = catmullRom(points, seg, u);
@@ -265,6 +257,80 @@ V lerp(V const& x, V const& y, double a) { return x + ((y - x) * std::clamp(a, 0
 /// \brief The share of `[from, to]` that `p` has covered, clamped to [0, 1].
 double shareOf(double p, double from, double to) {
     return std::clamp((p - from) / (to - from), 0.0, 1.0);
+}
+
+/// \brief The smoothstep `u^2 (3 - 2u)` of `u` clamped to [0, 1].
+double ease(double u) {
+    double const t = std::clamp(u, 0.0, 1.0);
+    return t * t * (3.0 - (2.0 * t));
+}
+
+/// \brief Bezier parameter steps of the tube leg's arc-length table.
+constexpr int k_tube_arc_steps = 64;
+
+/// \brief The point at arc-length share `a` in [0, 1] along the quadratic Bezier `p0 -> k -> p1`,
+///   its length tabulated on `k_tube_arc_steps` equal parameter steps and inverted linearly
+///   between them.
+V bezierAtArcShare(V const& p0, V const& k, V const& p1, double a) {
+    auto const at = [&](double t) {
+        double const r = 1.0 - t;
+        return (p0 * (r * r)) + (k * (2.0 * r * t)) + (p1 * (t * t));
+    };
+    std::array<double, k_tube_arc_steps + 1> lengths{};
+    V previous = p0;
+    for (int i = 1; i <= k_tube_arc_steps; ++i) {
+        V const point = at(static_cast<double>(i) / k_tube_arc_steps);
+        lengths[static_cast<std::size_t>(i)] =
+            lengths[static_cast<std::size_t>(i - 1)] + magnitude(point - previous);
+        previous = point;
+    }
+    double const target = std::clamp(a, 0.0, 1.0) * lengths.back();
+    std::size_t i = 1;
+    while (i < lengths.size() - 1 && lengths[i] < target) ++i;
+    double const span = lengths[i] - lengths[i - 1];
+    double const w = span > 1e-12 ? (target - lengths[i - 1]) / span : 0.0;
+    return at((static_cast<double>(i - 1) + w) / k_tube_arc_steps);
+}
+
+/// \brief The tube leg `L(stow, hand, offset, lift_mm, side_sign, s)` of `tubeSwitchPosesAt`: the
+///   box at leg share `s` (0 the stow box, 1 the hand key's box) of a gun whose gun-frame pivot is
+///   `offset` (mm about the folded centre), pulled `lift_mm` along `-F` off its stow, turned about
+///   the pivot and arced round the hip, on the chest bone `chest` (`R`, `F` its right and forward
+///   axes). `stow` and `hand` are folded boxes; the result has `stow`'s half extents.
+WeaponBoxPose tubeLegBox(WeaponBoxPose const& stow, WeaponBoxPose const& hand, V const& offset,
+                         double lift_mm, double side_sign, BoneFrame const& chest, double s) {
+    V const right_w = boneDirection(chest, V{1.0, 0.0, 0.0});
+    V const forward_w = boneDirection(chest, V{0.0, 1.0, 0.0});
+    V const up_w = normalized(cross(right_w, forward_w));
+    auto const pivot_of = [&](WeaponBoxPose const& box) {
+        return mmOf(box.center) + (box.right * offset.x) + (box.forward * offset.y) +
+               (box.up * offset.z);
+    };
+    V const p_s = pivot_of(stow);
+    V const p_h = pivot_of(hand);
+    V const p_l = p_s - (forward_w * lift_mm);
+    V const d = p_h - p_l;
+    V const control = p_l + (right_w * (side_sign * std::max(side_sign * dot(d, right_w), 0.0))) +
+                      (up_w * dot(d, up_w));
+    V pivot = p_l;
+    if (s <= k_tube_lift_end) {
+        pivot = p_s + ((p_l - p_s) * ease(s / k_tube_lift_end));
+    } else if (s >= k_tube_arc_start) {
+        pivot = bezierAtArcShare(p_l, control, p_h,
+                                 ease((s - k_tube_arc_start) / (1.0 - k_tube_arc_start)));
+    }
+    double const turn = ease((s - k_tube_turn_start) / (k_tube_turn_end - k_tube_turn_start));
+    Quat const q = slerp(quatOf(stow.right, stow.forward, stow.up),
+                         quatOf(hand.right, hand.forward, hand.up), turn);
+    V const forward = normalized(rotated(q, V{0.0, 1.0, 0.0}));
+    V const up = normalized(rotated(q, V{0.0, 0.0, 1.0}));
+    V const right = normalized(cross(forward, up));
+    V const center = pivot - ((right * offset.x) + (forward * offset.y) + (up * offset.z));
+    return WeaponBoxPose{.center = lengthOf(center),
+                         .forward = forward,
+                         .right = right,
+                         .up = up,
+                         .half_extents = stow.half_extents};
 }
 
 /// \brief `a` and `b` blended by `s` and normalised (`b` when the blend vanishes).
@@ -462,21 +528,24 @@ TubeGunPaths tubeGunPaths(PlayerState const& state, TickPoint now,
 SwitchGunPose tubeIncomingPoseOn(PlayerState const& state, WeaponAim const& aim, InventorySlot slot,
                                  TubeSwitchKeys const& keys, double p, BodyMotion const& motion) {
     weapon::WeaponType const weapon = state.spawn.loadout.weapons[static_cast<std::size_t>(slot)];
-    auto const key_box = [&](GunKey const& key) {
-        return keyOf(tubeKeyPose(state, aim, slot, key, motion));
-    };
-    std::array<Key, 4> const path{key_box(keys.stow), key_box(keys.swing), key_box(keys.hand_over),
-                                  keyOf(firingWeaponPose(state, aim, slot))};
+    suit::SuitType const suit = state.spawn.suit_type;
+    SkeletonPose const torso = torsoSkeletonPose(state, aim.frame, motion);
+    WeaponBoxPose const hand_over = tubeKeyPoseOn(suit, torso, weapon, keys.hand_over);
     if (p < k_tube_in_end) {
-        return SwitchGunPose{.box = boxOn(legPose(path, 0, 2, std::max(p, 0.0) / k_tube_in_end,
-                                                  false, k_tube_stow_turn_delay, 0.0),
-                                          envelopeOf(weapon, 0.0)),
-                             .holder = Holder::k_right_tube,
-                             .slot = slot,
-                             .p = p};
+        StowSlot const stow_slot = *tubeSlotOf(state, slot);
+        return SwitchGunPose{
+            .box = tubeLegBox(tubeKeyPoseOn(suit, torso, weapon, keys.stow), hand_over,
+                              tubePivotOffset(suit, stow_slot, weapon, TubeSide::k_right),
+                              static_cast<double>(keys.lift.numerical_value_in(mm)), 1.0,
+                              torso.bones[toUnderlying(Bone::k_chest)],
+                              std::max(p, 0.0) / k_tube_in_end),
+            .holder = Holder::k_right_tube,
+            .slot = slot,
+            .p = p};
     }
+    std::array<Key, 2> const path{keyOf(hand_over), keyOf(firingWeaponPose(state, aim, slot))};
     double const share = shareOf(p, k_tube_in_end, 1.0);
-    return SwitchGunPose{.box = boxOn(legPose(path, 2, 3, share), envelopeOf(weapon, share)),
+    return SwitchGunPose{.box = boxOn(legPose(path, 0, 1, share), envelopeOf(weapon, share)),
                          .holder = Holder::k_right_hand,
                          .slot = slot,
                          .p = p};
@@ -486,12 +555,24 @@ SwitchGunPose tubeOutgoingPoseOn(PlayerState const& state, WeaponAim const& aim,
                                  TubeSwitchKeys const& keys, double p, BodyMotion const& motion,
                                  std::optional<WeaponBoxPose> const& start) {
     weapon::WeaponType const weapon = state.spawn.loadout.weapons[static_cast<std::size_t>(slot)];
-    auto const key_box = [&](GunKey const& key) {
-        return keyOf(tubeKeyPose(state, aim, slot, key, motion));
-    };
-    std::array<Key, 5> path{keyOf(start.value_or(firingWeaponPose(state, aim, slot))),
-                            key_box(keys.take_over), key_box(keys.hand_back),
-                            key_box(keys.swing_back), key_box(keys.stow)};
+    suit::SuitType const suit = state.spawn.suit_type;
+    SkeletonPose const torso = torsoSkeletonPose(state, aim.frame, motion);
+    WeaponBoxPose const hand_back = tubeKeyPoseOn(suit, torso, weapon, keys.hand_back);
+    if (p >= k_hand_back_end) {
+        StowSlot const stow_slot = *tubeSlotOf(state, slot);
+        return SwitchGunPose{
+            .box = tubeLegBox(tubeKeyPoseOn(suit, torso, weapon, keys.stow), hand_back,
+                              tubePivotOffset(suit, stow_slot, weapon, TubeSide::k_left),
+                              static_cast<double>(keys.lift.numerical_value_in(mm)), -1.0,
+                              torso.bones[toUnderlying(Bone::k_chest)],
+                              1.0 - shareOf(p, k_hand_back_end, 1.0)),
+            .holder = Holder::k_left_tube,
+            .slot = slot,
+            .p = p};
+    }
+    std::array<Key, 3> path{keyOf(start.value_or(firingWeaponPose(state, aim, slot))),
+                            keyOf(tubeKeyPoseOn(suit, torso, weapon, keys.take_over)),
+                            keyOf(hand_back)};
     if (p < k_take_over_end) {
         double const share = std::max(p, 0.0) / k_take_over_end;
         return SwitchGunPose{
@@ -501,21 +582,12 @@ SwitchGunPose tubeOutgoingPoseOn(PlayerState const& state, WeaponAim const& aim,
             .p = p};
     }
     if (start.has_value()) path[0] = keyOf(firingWeaponPose(state, aim, slot));
-    if (p < k_hand_back_end) {
-        return SwitchGunPose{
-            .box =
-                boxOnMuzzle(legPose(path, 1, 2, shareOf(p, k_take_over_end, k_hand_back_end), true),
-                            envelopeOf(weapon, 0.0)),
-            .holder = Holder::k_left_hand,
-            .slot = slot,
-            .p = p};
-    }
-    return SwitchGunPose{.box = boxOnMuzzle(legPose(path, 2, 4, shareOf(p, k_hand_back_end, 1.0),
-                                                    true, 0.0, k_tube_stow_turn_delay),
-                                            envelopeOf(weapon, 0.0)),
-                         .holder = Holder::k_left_tube,
-                         .slot = slot,
-                         .p = p};
+    return SwitchGunPose{
+        .box = boxOnMuzzle(legPose(path, 1, 2, shareOf(p, k_take_over_end, k_hand_back_end), true),
+                           envelopeOf(weapon, 0.0)),
+        .holder = Holder::k_left_hand,
+        .slot = slot,
+        .p = p};
 }
 
 TubeSwitchPoses tubeSwitchPosesAt(PlayerState const& state, WeaponAim const& aim, double p_in,
@@ -589,6 +661,28 @@ Vec3<Length> tubeGraspPoint(WeaponBoxPose const& box, weapon::WeaponType type, T
     FrameOffsetMm const o = tubeGraspOffset(type, side, radius, right_offset);
     return box.center + box.right * MilliMeterF64{o.right} + box.up * MilliMeterF64{o.up} +
            box.forward * MilliMeterF64{o.forward};
+}
+
+Vec3<double> tubePivotOffset(suit::SuitType suit, StowSlot slot, weapon::WeaponType weapon,
+                             TubeSide side) {
+    MilliMeterI32 const radius = tubeArm(suit, slot, side)->radius;
+    FrameOffsetMm const h = weaponFoldedHalfExtents(weapon);
+    double const r = static_cast<double>(radius.numerical_value_in(mm));
+    double const b = tubeBendRadiusMm(radius);
+    double const g =
+        static_cast<double>(tubeGraspRight(suit, slot, weapon, radius).numerical_value_in(mm));
+    double const along = static_cast<double>(h.forward.numerical_value_in(mm)) + b;
+    return V{g, side == TubeSide::k_right ? -along : along,
+             static_cast<double>(h.up.numerical_value_in(mm)) - r + b};
+}
+
+Vec3<Length> tubePivotPoint(WeaponBoxPose const& box, suit::SuitType suit, StowSlot slot,
+                            weapon::WeaponType weapon, TubeSide side) {
+    V const o = tubePivotOffset(suit, slot, weapon, side);
+    MilliMeterF64 const folded_half{weaponFoldedHalfExtents(weapon).forward};
+    Vec3<Length> const center = box.center - box.forward * (box.half_extents.z - folded_half);
+    return center + box.right * MilliMeterF64{o.x * mm} + box.forward * MilliMeterF64{o.y * mm} +
+           box.up * MilliMeterF64{o.z * mm};
 }
 
 double tubeLiftWeight(PlayerState const& state, TickPoint now,

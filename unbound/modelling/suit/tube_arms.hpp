@@ -72,27 +72,26 @@ struct GunKey {
     constexpr bool operator==(GunKey const&) const = default;
 };
 
-/// \brief The keys of a stowed gun's paths: `stow` across the pack, `swing` turned about its right
-///   end to point back,
-///   `hand_over` beside the right hip where the right hand takes it, `take_over` in front of the
-///   upper chest at about shoulder height where the left hand takes it over, `hand_back` beside the
-///   left hip, the gun hanging below its muzzle end, where the left tube takes it, `swing_back`
-///   beside the left end of the stow, pointing forward.
+/// \brief The keys of a stowed gun's paths: `stow` across the pack, `hand_over` beside the right
+///   hip where the right hand takes it (barrel down, grip back), `take_over` in front of the upper
+///   chest at about shoulder height where the left hand takes it over, `hand_back` beside the left
+///   hip (barrel up, grip back, the gun hanging below its muzzle end) where the left tube takes
+///   it, and `lift`: how far straight back (mm, along the chest's `-forward`) the tube pulls the
+///   gun off its stow before it turns (`tubeIncomingPoseOn`, animation/tube_switch.hpp).
 /// \todo ISSUE 26-10-19-04 Tube switch motion reads
 struct TubeSwitchKeys {
     GunKey stow;
-    GunKey swing;
     GunKey hand_over;
     GunKey take_over;
     GunKey hand_back;
-    GunKey swing_back;
+    MilliMeterI32 lift;
     constexpr bool operator==(TubeSwitchKeys const&) const = default;
 };
 
-/// \brief One slot's own rows: its swing key, the stowed envelope centre's `right` and its right
-///   tube (the left tube is its mirror image).
+/// \brief One slot's own rows: its lift (mm, `TubeSwitchKeys::lift`), the stowed envelope centre's
+///   `right` and its right tube (the left tube is its mirror image).
 struct TubeSlotRow {
-    GunKey swing;
+    MilliMeterI32 lift;
     MilliMeterI32 stow_right;
     TubeArmGeometry right_tube;
 };
@@ -115,12 +114,16 @@ inline constexpr MilliMeterI32 k_tube_front_attach_setback = 30 * mm;
 inline constexpr MilliMeterI32 k_tube_hand_back_out = 60 * mm;
 
 /// \brief Light, medium and heavy rows (indexed by `suit::SuitType`), hand-authored from the pack,
-///   hip and thruster geometry; `tools/arm_layout --tubes` then refines only each slot's swing
-///   anchor (`refineTubeSlot`). `hand_over` and `take_over`, the key directions, `stow_right` and
-///   every tube are hand-set and not searched: the right arm reads the hand-over keys. The tubes
-///   follow the rule below and the stows the rule of `tubeStowKey`.
-/// \detail The stows lie across the pack, barrel left, grip back (`tubeStowKey`). The swing points
-///   back with the grip up, just behind and right of the stows' right ends. `hand_over` points down
+///   hip and thruster geometry; `tools/arm_layout --tubes` reports what they measure. The right
+///   arm reads the hand-over keys. The tubes follow the rule below and the stows the rule of
+///   `tubeStowKey`.
+/// \detail The stows lie across the pack, barrel left, grip back (`tubeStowKey`). `lift` per slot
+///   (engineering, `measureTubePaths`): the small slot's pulls the stowed gun's pack-side face 15
+///   mm behind the main thruster cluster's rear edge (the most rearward point of any main orb plus
+///   `k_tube_gun_inflation_mm`), rounded up to 5 mm: light 90, medium 90, heavy 195; the medium
+///   slot's is at least `2 max stowHalfDepth` over the small slot's guns plus `k_stow_gap` plus 10
+///   (151), so the medium gun passes behind the small stow while it turns, and at least the small
+///   slot's: medium 151, heavy 195. `hand_over` points down
 ///   beside the right hip with the grip back; `take_over` lies in front of the upper chest at or
 ///   just above shoulder height, pointing left with the grip down. Every right tube:
 ///   `base_tangent (1000, 0, 0)`, `base_flatten 1`, `rest_end` as `TubeArmGeometry` says;
@@ -150,18 +153,17 @@ inline constexpr MilliMeterI32 k_tube_hand_back_out = 60 * mm;
 ///   stowed guns and the right arm) are listed under `measureTubePaths` and `measureTubeRightArm`
 ///   (animation/tube_layout.hpp); measured, not promised. Promised and asserted:
 ///   every hand target at the keys within `k_hold_reach_fraction` of its arm's reach, and the
-///   driven point (rear face; muzzle face on the outgoing left-hand and tube legs) at most 18.6 mm
-///   per ms (pitches -60, 0, 60). Asserted: a switching gun is inside the utility arm, which turns
-///   into `k_switch_lift` at `k_switch_lift_turn_rad_s`, for at most `k_switch_lift_inside_max_ms`
-///   samples of a switch, and the arm's turn back clears the gun
-///   (`measureLiftArmClearance`); measured: light 0 ms, medium 1 ms, heavy 7 ms.
+///   driven point (rear face; muzzle face on the outgoing left-hand and tube legs) at most 35 mm
+///   per ms (pitches -60, 0, 60; measured 31.5, heavy medium chaingun S). Asserted: a switching gun
+///   is inside the utility arm, which turns into `k_switch_lift` at `k_switch_lift_turn_rad_s`, for
+///   at most `k_switch_lift_inside_max_ms` samples of a switch, and the arm's turn back clears the
+///   gun
+///   (`measureLiftArmClearance`); measured: light 0 ms, medium 0 ms, heavy 13 ms.
 /// \todo ISSUE 26-10-19-02 Tube clearance residuals
 /// \todo ISSUE 26-11-24-11 DEEP's resting tube roots stand clear of the shallow ridge
 inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
     {.slots = {{TubeSlotRow{
-                    .swing = {.anchor = {.right = 216 * mm, .forward = -214 * mm, .up = 1125 * mm},
-                              .forward = {0, -1000, 0},
-                              .up = {0, 0, -1000}},
+                    .lift = 90 * mm,
                     .stow_right = 0 * mm,
                     .right_tube =
                         {.base = {.right = 15 * mm, .forward = -116 * mm, .up = 1096 * mm},
@@ -177,9 +179,7 @@ inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
                    .forward = {-1000, 0, 0},
                    .up = {0, 0, 1000}}},
     {.slots = {{TubeSlotRow{
-                    .swing = {.anchor = {.right = 225 * mm, .forward = -255 * mm, .up = 1240 * mm},
-                              .forward = {0, -1000, 0},
-                              .up = {0, 0, -1000}},
+                    .lift = 90 * mm,
                     .stow_right = 0 * mm,
                     .right_tube =
                         {.base = {.right = 15 * mm, .forward = -142 * mm, .up = 1215 * mm},
@@ -188,9 +188,7 @@ inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
                          .base_flatten = 1,
                          .rest_end = {.right = 140 * mm, .forward = -142 * mm, .up = 1215 * mm}}},
                 TubeSlotRow{
-                    .swing = {.anchor = {.right = 255 * mm, .forward = -287 * mm, .up = 1480 * mm},
-                              .forward = {0, -1000, 0},
-                              .up = {0, 0, -1000}},
+                    .lift = 151 * mm,
                     .stow_right = 0 * mm,
                     .right_tube =
                         {.base = {.right = 30 * mm, .forward = -153 * mm, .up = 1476 * mm},
@@ -205,9 +203,7 @@ inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
                    .forward = {-1000, 0, 0},
                    .up = {0, 0, 1000}}},
     {.slots = {{TubeSlotRow{
-                    .swing = {.anchor = {.right = 285 * mm, .forward = -388 * mm, .up = 1348 * mm},
-                              .forward = {0, -1000, 0},
-                              .up = {0, 0, -1000}},
+                    .lift = 195 * mm,
                     .stow_right = 0 * mm,
                     .right_tube =
                         {.base = {.right = 25 * mm, .forward = -177 * mm, .up = 1293 * mm},
@@ -216,9 +212,7 @@ inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
                          .base_flatten = 1,
                          .rest_end = {.right = 175 * mm, .forward = -177 * mm, .up = 1293 * mm}}},
                 TubeSlotRow{
-                    .swing = {.anchor = {.right = 320 * mm, .forward = -383 * mm, .up = 1673 * mm},
-                              .forward = {0, -1000, 0},
-                              .up = {0, 0, -1000}},
+                    .lift = 195 * mm,
                     .stow_right = 0 * mm,
                     .right_tube =
                         {.base = {.right = 35 * mm, .forward = -195 * mm, .up = 1638 * mm},
@@ -392,19 +386,14 @@ inline namespace modelling {
 }
 
 /// \brief The keys `row` gives `weapon` in `suit`'s `slot`: `stow` the stow rule
-///   (`tubeStowKey`'s, with `row`'s `stow_right` for the slot and the suit's stow floor); `swing`
-///   the slot's own; `hand_over` and `take_over` the suit's, so both slots of a suit share them.
+///   (`tubeStowKey`'s, with `row`'s `stow_right` for the slot and the suit's stow floor);
+///   `hand_over` and `take_over` the suit's, so both slots of a suit share them; `lift` the slot
+///   row's.
 ///   `hand_back` is `mirroredKey(hand_over)` with `forward` then reversed (the barrel up instead
 ///   of down, the grip still back) and its anchor moved by `(-k_tube_hand_back_out, 0, -2 *
 ///   h.forward)` (`h = weaponFoldedHalfExtents(weapon)`): its muzzle face centre is at the
 ///   height of the right hand-over's anchor and the gun hangs below it, `k_tube_hand_back_out`
-///   further from the mid-plane. It depends on the weapon through `h`. `swing_back` points the
-///   barrel forward (`(0, 1000, 0)`) with the grip up (`up (0, 0, -1000)`), its muzzle face centre
-///   on `mirroredAcrossRight(swing.anchor)`: anchor (the rear attach) that point minus `(0, 2
-///   h.forward, 0)` with `h = weaponFoldedHalfExtents(weapon)`. So it is `swing` mirrored about the
-///   held end: from `hand_back` to `swing_back` the gun tilts about the right axis, from
-///   `swing_back` to the stow it turns about its left (muzzle) end and rolls the grip from up to
-///   back, the mirror of the incoming `stow -> swing` turn about its right (rear) end.
+///   further from the mid-plane. It depends on the weapon through `h`.
 /// \pre `row.slots[slot]` engaged; `suit` valid.
 [[nodiscard]] constexpr TubeSwitchKeys tubeSwitchKeysOf(TubeSuitRow const& row, suit::SuitType suit,
                                                         StowSlot slot, weapon::WeaponType weapon) {
@@ -414,29 +403,22 @@ inline namespace modelling {
     hand_back.forward = reversedDirection(hand_back.forward);
     hand_back.anchor.up = hand_back.anchor.up - (2 * h.forward);
     hand_back.anchor.right = hand_back.anchor.right - k_tube_hand_back_out;
-    FrameOffsetMm rear = mirroredAcrossRight(own.swing.anchor);
-    rear.forward = rear.forward - (2 * h.forward);
-    GunKey const swing_back{.anchor = rear, .forward = {0, 1000, 0}, .up = {0, 0, -1000}};
     return TubeSwitchKeys{.stow = detail::tubeStowKeyWith(suit, slot, weapon, own.stow_right,
                                                           suitGeometry(suit).stow_floor_up),
-                          .swing = own.swing,
                           .hand_over = row.hand_over,
                           .take_over = row.take_over,
                           .hand_back = hand_back,
-                          .swing_back = swing_back};
+                          .lift = own.lift};
 }
 
 /// \brief The keys of `weapon` in `suit`'s `slot`, `tubeSwitchKeysOf(k_tube_rows[suit], suit,
 ///   slot, weapon)`; nullopt when the suit has no such stow slot (the light's medium slot).
 /// \detail `stow == *tubeStowKey(suit, slot, weapon)`: barrel left `(-1000, 0, 0)`, grip back
-///   (`up (0, 1000, 0)`). On every row: `swing.forward` points back (`(0, -1000, 0)`) and
-///   `swing.up` down (`(0, 0, -1000)`, the grip up); `hand_over.forward` points down (`(0, 0,
+///   (`up (0, 1000, 0)`). On every row: `hand_over.forward` points down (`(0, 0,
 ///   -1000)`) with `hand_over.up` forward (`(0, 1000, 0)`, the grip back), and so
 ///   `hand_back.forward` points up, its muzzle face centre (`anchor + (0, 0, 2 h.forward)`) at
 ///   `hand_over.anchor.up`; `take_over.forward` points left (`(-1000, 0, 0)`) with
-///   `take_over.up` up (the grip down); `swing_back.forward` `(0, 1000, 0)`, `swing_back.up` `(0,
-///   0, -1000)`, its muzzle face centre (`anchor + (0, 2 h.forward, 0)`) on
-///   `mirroredAcrossRight(swing.anchor)`. Every direction is unit within 1/1000.
+///   `take_over.up` up (the grip down). Every direction is unit within 1/1000.
 /// \pre `suit` valid (`< suit::SuitType::k_count`).
 [[nodiscard]] constexpr std::optional<TubeSwitchKeys> tubeSwitchKeys(suit::SuitType suit,
                                                                      StowSlot slot,

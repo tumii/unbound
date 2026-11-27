@@ -197,7 +197,7 @@ struct HoldTargets {
                                             BodyMotion const& motion = {});
 
 /// \brief Share of the incoming tube leg (`p_in / k_tube_in_end`) by which the right elbow hint
-///   has turned from the default to `detail::liftElbowHint` (elbow out): 0.3, 15 ms of the 150 ms
+///   has turned from the default to `detail::liftElbowHint` (elbow out): 0.3, 19.5 ms of the 150 ms
 ///   switch (engineering: before the gun reaches the arm on any shipped suit, slot and gun).
 inline constexpr double k_tube_lift_hint_out_share = 0.3;
 
@@ -343,8 +343,8 @@ inline constexpr double k_tube_lift_hint_back_share = 0.85;
 ///   target `T` is `settledHoldArms`' left target.
 ///
 ///   Switch. With `P = tubeSwitchPoses(state, aim, now, motion, presentation)` (animation/
-///   tube_switch.hpp; a small- or medium-carrier gun runs its tube path, `k_tube_in_end` 1/3,
-///   `k_take_over_end` 2/15, `k_hand_back_end` 2/3 of the path; every tube gun on a path at its
+///   tube_switch.hpp; a small- or medium-carrier gun runs its tube path, `k_tube_in_end` 13/30,
+///   `k_take_over_end` 2/15, `k_hand_back_end` 17/30 of the path; every tube gun on a path at its
 ///   own fraction, also after a switch that interrupts another), `p_in = P.incoming.p`, `t_out =
 ///   P.outgoing.p`, and `share(x, a, b) = clamp((x - a) / (b - a), 0, 1)`. Every key box is
 ///   `tubeIncomingPoseOn` / `tubeOutgoingPoseOn` of that gun's slot and keys at the key's fraction
@@ -464,11 +464,11 @@ inline constexpr double k_tube_lift_hint_back_share = 0.85;
 ///   `k_tube_lift_hint_back_share`, then `detail::blendedHint(O, B, (s -
 ///   k_tube_lift_hint_back_share) / (1 - k_tube_lift_hint_back_share))` until the hand-over, and
 ///   from `t >= k_tube_in_end` `detail::blendedHint(B, D, share(t, k_tube_in_end, 1))`; so the gun
-///   the right tube swings to the hip passes between the hip and the out-turned arm, and the elbow
-///   is straight back when the hand closes on the grip. Continuous in `t`. Two more arms have their
-///   own hint: the right arm on a returning tube gun (its hint above) and the Carry rule's right
-///   arm (below). Whether a wrist reaches its target on a switch leg is measured, not promised
-///   (animation/tube_layout.hpp's reach at the keys).
+///   the right tube carries round the hip passes between the hip and the out-turned arm, and the
+///   elbow is straight back when the hand closes on the grip. Continuous in `t`. Two more arms have
+///   their own hint: the right arm on a returning tube gun (its hint above) and the Carry rule's
+///   right arm (below). Whether a wrist reaches its target on a switch leg is measured, not
+///   promised (animation/tube_layout.hpp's reach at the keys).
 ///
 ///   Carry. With `C = handCarryBox(state, aim, now, motion, presentation)` engaged
 ///   (hand_carry.hpp: the gun the right hand keeps in a low carry while a robot-carried slot is

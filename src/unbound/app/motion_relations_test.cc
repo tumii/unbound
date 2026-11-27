@@ -286,8 +286,8 @@ TEST(MotionRelationsTest, EveryTubeSwitchKeyRidesOnTheChest) {
                     if (!stow.has_value()) continue;
                     TubeSwitchKeys const keys = *tubeSwitchKeys(
                         suit, *stow, state.spawn.loadout.weapons[static_cast<std::size_t>(slot)]);
-                    for (GunKey const& key : {keys.stow, keys.swing, keys.hand_over, keys.take_over,
-                                              keys.hand_back, keys.swing_back}) {
+                    for (GunKey const& key :
+                         {keys.stow, keys.hand_over, keys.take_over, keys.hand_back}) {
                         SCOPED_TRACE(::testing::Message()
                                      << suit::name(suit) << " slot " << idx(slot));
                         expectBoxNear(c.box(tubeKeyPose(state, aim, slot, key)),

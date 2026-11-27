@@ -2750,7 +2750,10 @@ TEST(HumanArmKeyHintTest, AtTheRightHandOverTheRightArmIsSolvedWithTheKeyHint) {
             PlayerState state = holding(suit, weapons, slot);
             AgentPresentation presentation;
             presentation.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_melee);
-            state.live.slots.switched_at = k_now - (duration / 3) * ns;
+            state.live.slots.switched_at =
+                k_now - static_cast<std::int64_t>(
+                            std::llround(static_cast<double>(duration) * k_tube_in_end)) *
+                            ns;
             ASSERT_EQ(slotSwitchProgress(state, k_now), k_tube_in_end);
             for (double const pitch : {-30.0, 0.0, 30.0}) {
                 for (double const torso_pitch : {0.0, 0.2}) {

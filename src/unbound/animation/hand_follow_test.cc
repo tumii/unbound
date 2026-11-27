@@ -721,15 +721,16 @@ TEST(ResolveHandFollowTest, ResolvedThroughTheEndOfAnInterruptedSwitchTheHandsRe
     EXPECT_FALSE(heldHandFollow(hold, k_id).has_value());
 }
 
-// small -> medium -> small, the second stamp 50 ms after the first: the right hand's target
+// small -> medium -> small, the second stamp 65 ms after the first (the medium gun at its right
+// hand-over, `k_tube_in_end` of the 150 ms switch): the right hand's target
 // leaves the returning gun inside the path, a jump with no new stamp, which the offset takes. A
 // frame lands exactly on the second stamp, so the jump falls into a later frame.
 TEST(ResolveHandFollowTest, AJumpInsideAPathIsTakenByTheOffsetWithinTheBound) {
     Rig const base = layoutRig(SuitType::k_medium);
     ASSERT_TRUE(base.medium.has_value());
     Sequence const q =
-        twoSwitches(SuitType::k_medium, base.small, *base.medium, base.small, 50 * k_ms);
-    std::int64_t const s2 = k_t0 + 50 * k_ms;
+        twoSwitches(SuitType::k_medium, base.small, *base.medium, base.small, 65 * k_ms);
+    std::int64_t const s2 = k_t0 + 65 * k_ms;
     RunStats const s =
         runSequence(q, k_frame_60, s2 + k_hand_follow_window_ns, s2 - 9 * k_frame_60);
     EXPECT_GT(s.jump_frames_without_stamp, 0);
