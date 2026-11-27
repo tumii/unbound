@@ -3,9 +3,11 @@
 #include <SDL3/SDL.h>
 
 #include <cstdint>
+#include <span>
 #include <vector>
 
 #include "src/unbound/overview/overview_structures.hpp"
+#include "src/unbound/render/detail_level.hpp"
 #include "src/unbound/render/local_light.hpp"
 #include "src/unbound/render/rubber_patch_visual.hpp"
 #include "src/unbound/render/scene_light.hpp"
@@ -19,7 +21,8 @@
 //
 // Owns three structure graphics pipelines (structures drawn from both sides;
 // styled region walls after them with the back side culled; a depth-only one for the sun shadow
-// map) plus one vertex + one index GPU buffer
+// map), two more with the same cull modes that write the outline surfaces (a structure-only
+// position and normal target, renderOutlineSurfaces) plus one vertex + one index GPU buffer
 // holding the structure mesh (buildStructureMesh(map)), then the feature meshes
 // (render/feature_mesh.hpp), then the styled region walls (buildStyledRegionWallMesh(map))
 // (structures and styled regions are few -- no chunking), uploaded once at construction. render()
@@ -77,6 +80,28 @@ static_assert(sizeof(StructureFragUniforms) == 224);
     render::ShadowFragUniforms const& shadow, bool feature = false, float emissive = 0.0f,
     std::uint8_t look = 0);
 
+/// \brief The outline pass parameters structure.frag reads as `outline_params`.
+/// \detail `radius_px` 0 means no outline surfaces this frame (structure.frag draws no outline).
+struct StructureOutlineParams {
+    float radius_px = 0.0f;
+    float footprint_per_mm = 0.0f;    ///< 1 / px_per_radian (perspective), else 0
+    float footprint_ortho_mm = 0.0f;  ///< 1 / ortho_px_per_mm (orthographic), else 0
+    float crease_cos = 0.0f;          ///< cos(k_outline_crease_deg)
+};
+
+/// \brief Whether any outline can show this frame: true iff some batch in `batches` is not a
+///   feature and either `overview` holds (overview substitutes an outline colour) or its
+///   `style.outline_color.a > 0`. False for an empty span or one holding only feature batches.
+///   Pure.
+[[nodiscard]] bool structureOutlinesWanted(std::span<StructureBatch const> batches, bool overview);
+
+/// \brief The outline parameters for a target `height_px` tall seen with `scale`:
+///   `{outlineRadiusPx(height_px), ortho ? 0 : 1 / px_per_radian, ortho ? 1 / ortho_px_per_mm : 0,
+///   cos(k_outline_crease_deg)}`, where ortho means `scale.ortho_px_per_mm > 0`; an unset scale
+///   gives 0 for both footprints. Pure.
+[[nodiscard]] StructureOutlineParams structureOutlineParams(std::uint32_t height_px,
+                                                            DetailScale const& scale);
+
 /// \brief The draw runs a mesh's batches collapse to: consecutive batches with equal style,
 ///   feature, look and emissive merge, empty batches drop. Pure; what StructureRenderer records in
 ///   order.
@@ -93,8 +118,10 @@ class StructureRenderer {
     ///   and creates three pipelines matching
     ///   `color_format`/`depth_format`: one drawing structures from both sides, one drawing the
     ///   styled region walls and caps with their back side (the side in rock) culled, and one
-    ///   depth-only pipeline for the sun shadow map. A map with no structures and no styled region
-    ///   yields an empty renderer whose render() is a no-op.
+    ///   depth-only pipeline for the sun shadow map; and the outline surfaces: two pipelines with
+    ///   those two cull modes, a nearest sampler and the position, normal and depth targets at
+    ///   1 x 1. A map with no structures and no styled region yields an empty renderer whose
+    ///   render() is a no-op.
     /// \pre `device` must outlive this renderer.
     /// \throws std::runtime_error on any GPU-object failure.
     StructureRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color_format,
@@ -117,6 +144,25 @@ class StructureRenderer {
     /// \detail No culling and no depth bias. Pushes `matrix` as vertex uniform slot 0 on `cmd`. A
     ///   no-op for an empty renderer.
     void renderDepth(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, float const matrix[16]);
+
+    /// \brief Records the outline surfaces for this frame: a render pass of its own, outside any
+    ///   other pass, that draws every structure, feature and styled region wall (the same index
+    ///   ranges and cull modes as render()) into the position and normal targets (`width_px` x
+    ///   `height_px`, recreated on a size change; cleared to 0, depth cleared to k_depth_clear).
+    /// \pre Called on `cmd` before the scene pass that calls render() with the same `mvp`, camera
+    ///   and `overview`; `mvp` 16 floats, column-major.
+    /// \detail Records nothing, and render() then draws no outline, when `width_px` or `height_px`
+    ///   is 0, when structureOutlinesWanted is false over this renderer's structure and wall
+    ///   batches, or when the targets cannot be created at the new size. Otherwise the next
+    ///   render() pushes `structureOutlineParams(height_px, scale)` and samples these targets;
+    ///   render() resets the flag, so a frame without this call draws no outline. Texel content:
+    ///   `OutlineSample` (render/structure_outline.hpp) as rgba (xyz offset mm and w 1 where
+    ///   covered, 0 elsewhere; normal xyz facing the camera). Pushes `mvp` as vertex uniform slot
+    ///   0 and the camera position as fragment uniform slot 0 on `cmd`.
+    void renderOutlineSurfaces(SDL_GPUCommandBuffer* cmd, float const mvp[16], float camera_x_mm,
+                               float camera_y_mm, float camera_z_mm, bool overview,
+                               std::uint32_t width_px, std::uint32_t height_px,
+                               DetailScale const& scale);
 
     /// \brief Records the structure draws into `pass`: one indexed draw per run of equal style,
     ///   structures and after them the feature meshes (one draw per feature, with its feature
@@ -144,11 +190,30 @@ class StructureRenderer {
                 ShadowBinding const& shadow);
 
    private:
+    /// \brief Makes the outline position, normal and depth targets `width_px` x `height_px`,
+    ///   releasing those of another size; false when SDL cannot create one (the targets are then
+    ///   unusable until a later call succeeds).
+    /// \pre `width_px > 0` and `height_px > 0`.
+    [[nodiscard]] bool ensureOutlineTargets(std::uint32_t width_px, std::uint32_t height_px);
+
+    /// \brief Releases the outline targets and zeroes their recorded size.
+    void releaseOutlineTargets();
+
     SDL_GPUDevice* m_device = nullptr;
     SDL_GPUGraphicsPipeline* m_pipeline = nullptr;        // structures: both sides
     SDL_GPUGraphicsPipeline* m_pipeline_walls = nullptr;  // styled region walls: back culled
     SDL_GPUGraphicsPipeline* m_pipeline_shadow =
         nullptr;  // depth only, unculled, for the shadow map
+    SDL_GPUGraphicsPipeline* m_pipeline_outline = nullptr;        // outline surfaces: both sides
+    SDL_GPUGraphicsPipeline* m_pipeline_outline_walls = nullptr;  // outline surfaces: back culled
+    SDL_GPUTexture* m_outline_position = nullptr;  // xyz surface minus camera (mm), w covered
+    SDL_GPUTexture* m_outline_normal = nullptr;    // xyz smooth normal facing the camera
+    SDL_GPUTexture* m_outline_depth = nullptr;
+    SDL_GPUSampler* m_outline_sampler = nullptr;  // nearest, clamp to edge
+    std::uint32_t m_outline_width = 0;
+    std::uint32_t m_outline_height = 0;
+    bool m_outline_ready = false;  // this frame's outline surfaces are recorded
+    StructureOutlineParams m_outline_params{};
     SDL_GPUBuffer* m_vertex_buffer = nullptr;
     SDL_GPUBuffer* m_index_buffer = nullptr;
     std::vector<StructureBatch> m_draws;       // mergeStructureBatches(structure batches)
