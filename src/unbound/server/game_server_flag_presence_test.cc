@@ -1,7 +1,7 @@
 // GameServer's flag seeding through seededFlags, from game_server.hpp's Doxygen: no MERC flag at
-// construction, one at home once setModeRules turns flag scoring on, untouched by a same-rule
-// call, gone (and its carrier released) when the rule flips off, re-seeded by resetWorld, and none
-// at the warmup -> live ResetFlags under non-scoring rules.
+// construction, only it at home once setModeRules turns flag scoring on, untouched by a same-rule
+// call, gone (and its carrier released) when ctf replaces it with the team flags, re-seeded by
+// resetWorld, and none at the warmup -> live ResetFlags under non-scoring rules.
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -93,7 +93,7 @@ TEST(GameServerFlagPresenceTest, ScoringOnPresetSeedsOneHomeMercFlag) {
         std::optional<FlagState> const merc = flagOfTeam(server.state(), 0);
         ASSERT_TRUE(merc.has_value());
         EXPECT_EQ(merc->live.phase, FlagPhase::k_home);
-        EXPECT_TRUE(flagOfTeam(server.state(), 1).has_value());
+        EXPECT_FALSE(flagOfTeam(server.state(), 1).has_value());
     }
 }
 
@@ -123,7 +123,7 @@ TEST(GameServerFlagPresenceTest, FlippingOffRemovesTheCarriedMercFlagAndReleases
         server.resetWorld(map, carriedMercWorld(map, presetRules(preset)));
         ASSERT_TRUE(anyFlagCarrier(server.state()));
 
-        server.setModeRules(rulesFor(ModeKind::k_duel));
+        server.setModeRules(rulesFor(ModeKind::k_ctf));
 
         EXPECT_FALSE(flagOfTeam(server.state(), 0).has_value());
         EXPECT_TRUE(flagOfTeam(server.state(), 1).has_value());
@@ -145,7 +145,7 @@ TEST(GameServerFlagPresenceTest, ResetWorldUnderScoringRulesSeedsTheMercFlag) {
 
 TEST(GameServerFlagPresenceTest, GoingLiveUnderNonScoringRulesSeedsNoMercFlag) {
     GameServer server(mercMap(), WorldState{}, 64);
-    ModeRules rules = rulesFor(ModeKind::k_ffa);
+    ModeRules rules = rulesFor(ModeKind::k_ctf);
     rules.warmup_s = 1;
     ASSERT_FALSE(flagScoringOn(rules));
     server.setModeRules(rules);
@@ -168,7 +168,7 @@ TEST(GameServerFlagPresenceTest, GoingLiveUnderNonScoringRulesSeedsNoMercFlag) {
 // warmup is home again and its carrier released, and still no MERC flag appears.
 TEST(GameServerFlagPresenceTest, GoingLiveUnderNonScoringRulesSendsACarriedTeamFlagHome) {
     GameMap const map = mercMap();
-    ModeRules rules = rulesFor(ModeKind::k_ffa);
+    ModeRules rules = rulesFor(ModeKind::k_ctf);
     rules.warmup_s = 1;
     GameServer server(map, WorldState{}, 64);
     server.setModeRules(rules);

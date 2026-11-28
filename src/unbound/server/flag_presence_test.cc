@@ -124,18 +124,15 @@ void expectSameHomeFlag(FlagState const& got, FlagState const& want) {
 ModeRules onRules() { return rulesWith(ScoringKind::k_kills, 2, 1, 0, 0); }
 ModeRules offRules() { return ModeRules{}; }
 
-TEST(SeededFlagsTest, ScoringOnKeepsEveryFlagInInitialFlagsOrder) {
+TEST(SeededFlagsTest, ScoringOnKeepsOnlyTheTeamZeroFlag) {
     GameMap map;
     map.objectives = {standOf(1, -3000.0), standOf(0, 0.0), standOf(2, 3000.0)};
     std::vector<FlagState> const all = initialFlags(map);
     ASSERT_EQ(all.size(), 3u);
 
     std::vector<FlagState> const seeded = seededFlags(map, onRules());
-    ASSERT_EQ(seeded.size(), all.size());
-    for (std::size_t i = 0; i < all.size(); ++i) {
-        SCOPED_TRACE(i);
-        expectSameHomeFlag(seeded[i], all[i]);
-    }
+    ASSERT_EQ(seeded.size(), 1u);
+    expectSameHomeFlag(seeded[0], all[1]);
 }
 
 TEST(SeededFlagsTest, ScoringOffDropsOnlyTheTeamZeroFlag) {
