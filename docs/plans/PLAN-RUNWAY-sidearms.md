@@ -44,7 +44,7 @@ Settled while writing SA-1a to SA-1c (planner):
 12. **Light pistol reload 650 ms, not 700 ms.** A slot cooldown decays per 10 ms tick, floored at 0 (`physics/hand_weapons.cpp`), so 66.7 ms fires every 70 ms. With 0.7 s the in-play rate would be 302 hp/s (-3.9 %); 0.65 s gives 320 nominal (`nominalDps`, +1.9 %) and 311 in play (-1.1 %). The target is documented as `k_magazine_sidearm_target_dps` 314.5, tolerance 3 % (`game/weapon_rating.hpp`), static_asserted per pistol.
 13. **SA-1 split in three** (developer declined the test-breakage probe and chose to split): SA-1a pistol numbers and draw, SA-1b revolver on today's light bullet, SA-1c heavy bullet body. The automatic pistol matches `kernel_identity_test`'s "first automatic light-bullet row" chaingun predicate; SA-1a tightens it.
 14. **Revolver row:** profile `k_direct_impact`, fire sound `pistolFire()`, tutorial booth on the side-arm floor after the pistol's (every `WeaponType` gets a booth, `tutorial/course.hpp` `booths()`). Snapshot version 83 (the enum shift).
-15. **Heavy bullet:** colour `{204, 184, 41}` (the light bullet's times 0.8); one predicate `weapon::isBullet` in `projectile_type.hpp`; no hash or snapshot change (the body is not serialized). The placeholder magazine draws in the reloading weapon's colour.
+15. **Heavy bullet:** colour `{204, 184, 41}` (the light bullet's times 0.8); one predicate `weapon::isBullet` in `projectile_type.hpp`; no hash or snapshot change (the body is not serialized). The placeholder magazine draws in the reloading weapon's colour. After SA-1c the revolver row has no colour of its own: SA-1b's interim `Color{200, 160, 30, 255}` is deleted (the info page refuses three weapons with one colour in one column). `color(k_revolver)` is then the heavy bullet's `{204, 184, 41}`, which no other weapon in column SA uses.
 
 Settled while preparing SA-2 and SA-3 (planner, Benjamin away; he may overrule):
 
@@ -183,6 +183,7 @@ SA-3 + SA-5 ──> SA-7
 - 2026-11-27 (planner): please file an issue (area arms/animation): `k_steady_pitch_intervals` is stale for six heavy rows against today's `search --suit heavy --steady` (values under decision 18's probe note); no test compares the table with the search. Not part of the side-arm series.
 
 - 2026-11-28 (orchestrator): SA-1b gave `k_revolver` an interim own colour, `Color{200, 160, 30, 255}` (dark yellow): with the light bullet's yellow on pistol, revolver and shotgun, `//src/unbound/serve:info_page` refused three weapons sharing one colour in column SA. So "the magazine colour equals the revolver's" no longer holds: the reload placeholder still draws the pistol's yellow. Please settle the revolver's colour in SA-1c (magazine colour per weapon), or tell me if another route is wanted.
+- 2026-11-28 (planner): settled in SA-1c (`PLAN-sidearm-heavy-bullet.md`, still ready). SA-1c deletes the interim row colour, so the revolver takes its colour from its body: the heavy bullet's `{204, 184, 41}`. Tracer, HUD row, magazine placeholder and info-page line then match. Column SA has pistol and shotgun on the light yellow (two, separated by the o marks) and the revolver on its own colour. Until SA-1c merges, keep the interim colour.
 
 ## Plans written
 
