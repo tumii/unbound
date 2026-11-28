@@ -1865,6 +1865,7 @@ cc_test(
     deps = [
         ":body_motion",
         ":human_arm",
+        ":reload_pose",
         ":skeleton_frame",
         ":weapon",
         ":weapon_parts",
