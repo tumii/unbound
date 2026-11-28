@@ -580,7 +580,7 @@ struct HoldCoverResidual {
 ///   held set's arms posed with the zero body motion, through `viewCoverOf` from that state's eye
 ///   along the view. Every other sample of the report's grid keeps cover <= 0.30 and, inside its
 ///   band, gun share >= 0.008.
-inline constexpr std::array<HoldCoverResidual, 409> k_hold_cover_residuals{{
+inline constexpr std::array<HoldCoverResidual, 412> k_hold_cover_residuals{{
     {.suit = suit::SuitType::k_light,
      .cls = HoldClass::k_side_arm,
      .weapon = weapon::WeaponType::k_thumper,
@@ -1544,6 +1544,24 @@ inline constexpr std::array<HoldCoverResidual, 409> k_hold_cover_residuals{{
     {.suit = suit::SuitType::k_heavy,
      .cls = HoldClass::k_side_arm,
      .weapon = weapon::WeaponType::k_pistol,
+     .pitch_deg = -80,
+     .kind = HoldResidualKind::k_gun,
+     .value = 0.007},
+    {.suit = suit::SuitType::k_heavy,
+     .cls = HoldClass::k_side_arm,
+     .weapon = weapon::WeaponType::k_revolver,
+     .pitch_deg = -89,
+     .kind = HoldResidualKind::k_gun,
+     .value = 0.000},
+    {.suit = suit::SuitType::k_heavy,
+     .cls = HoldClass::k_side_arm,
+     .weapon = weapon::WeaponType::k_revolver,
+     .pitch_deg = -85,
+     .kind = HoldResidualKind::k_gun,
+     .value = 0.001},
+    {.suit = suit::SuitType::k_heavy,
+     .cls = HoldClass::k_side_arm,
+     .weapon = weapon::WeaponType::k_revolver,
      .pitch_deg = -80,
      .kind = HoldResidualKind::k_gun,
      .value = 0.007},

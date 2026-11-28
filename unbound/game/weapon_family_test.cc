@@ -40,12 +40,12 @@ std::int32_t directHitAtLaunch(WeaponDescription const& row) {
     return static_cast<std::int32_t>(std::llround(nominalDirectHitDemand(row.type)));
 }
 
-TEST(WeaponFamilyTest, EveryBulletRowButThePistolSharesOneHitYield) {
+TEST(WeaponFamilyTest, EveryBulletRowButTheMagazineSidearmsSharesOneHitYield) {
     std::optional<double> shared;
     int rows = 0;
     for (WeaponDescription const& row : weapon::k_weapons) {
         if (row.projectile != weapon::ProjectileType::k_bullet_light) continue;
-        if (row.type == WeaponType::k_pistol) continue;
+        if (row.type == WeaponType::k_pistol || row.type == WeaponType::k_revolver) continue;
         ++rows;
         if (!shared) shared = row.firing.hit_yield;
         EXPECT_DOUBLE_EQ(row.firing.hit_yield, *shared) << row.name;

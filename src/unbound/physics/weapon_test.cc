@@ -210,14 +210,14 @@ TEST(WeaponTableTest, EveryImpalerRowIsAutomatic) {
 }
 
 // hasMagazine (unbound/common/weapon/weapon_table.hpp): true for exactly the six impaler rows, the
-// wrist crossbows and the pistol, false for every other row (including k_none).
-TEST(HasMagazineTest, TrueOnlyForTheCrossbowRowsAndThePistol) {
-    std::array<weapon::WeaponType, 9> const magazine_weapons = {
+// wrist crossbows, the pistol and the revolver, false for every other row (including k_none).
+TEST(HasMagazineTest, TrueOnlyForTheCrossbowRowsAndTheSidearmMagazines) {
+    std::array<weapon::WeaponType, 10> const magazine_weapons = {
         weapon::WeaponType::k_wrist_crossbow, weapon::WeaponType::k_wrist_crossbow_ex,
-        weapon::WeaponType::k_pistol,         weapon::WeaponType::k_impaler_s,
-        weapon::WeaponType::k_impaler_m,      weapon::WeaponType::k_impaler_l,
-        weapon::WeaponType::k_impaler_ex_s,   weapon::WeaponType::k_impaler_ex_m,
-        weapon::WeaponType::k_impaler_ex_l};
+        weapon::WeaponType::k_pistol,         weapon::WeaponType::k_revolver,
+        weapon::WeaponType::k_impaler_s,      weapon::WeaponType::k_impaler_m,
+        weapon::WeaponType::k_impaler_l,      weapon::WeaponType::k_impaler_ex_s,
+        weapon::WeaponType::k_impaler_ex_m,   weapon::WeaponType::k_impaler_ex_l};
     for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
         auto const t = static_cast<weapon::WeaponType>(i);
         bool const expect_magazine = std::find(magazine_weapons.begin(), magazine_weapons.end(),

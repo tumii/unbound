@@ -210,7 +210,8 @@ inline namespace modelling {
 ///   but the ball launcher and the wrist crossbows the smallest that holds its drawn round (`r =
 ///   drawnRoundRadius(type)`) with `k_weapon_bore_wall` (`w`) around it; for those three their
 ///   muzzle, narrower than their round. By the constructions of this header:
-///   - a single bore on the axis (pistol, thumper, grenade launchers s/m/l, mortar, railgun):
+///   - a single bore on the axis (pistol, revolver, thumper, grenade launchers s/m/l, mortar,
+///   railgun):
 ///     `(r + w, r + w)`; the thumper and grenade launchers fire the 40 mm launcher shell, so
 ///     (45, 45);
 ///   - the ball launcher: its muzzle, the side-arm grip floor's section

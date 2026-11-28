@@ -146,8 +146,8 @@ inline constexpr double k_rating_tolerance = 0.15;
 ///   (a heavy-only unique weapon, hand-tuned, its own tier -- like the railgun), `k_boom_blaster`
 ///   (a heavy-only push weapon whose damage is its push part, hand-tuned, not rated), every arm
 ///   item
-///   (`weapon::isArmItemWeapon`: throwables, grapple, protector, marker), `k_pistol` (a magazine
-///   sidearm, hand-tuned to `k_magazine_sidearm_target_dps`),
+///   (`weapon::isArmItemWeapon`: throwables, grapple, protector, marker), `k_pistol` and
+///   `k_revolver` (magazine sidearms, hand-tuned to `k_magazine_sidearm_target_dps`),
 ///   `k_wrist_crossbow` and `k_wrist_crossbow_ex` (hand-tuned sidearms: they share the bolt's
 ///   damage and keep a slow reload, so they sit far below the size and profile band), and `k_none`
 ///   (an empty slot). True only for the shotgun, thumper, chaingun, disc, shuriken, impaler, ex-tip
@@ -166,6 +166,7 @@ inline constexpr double k_rating_tolerance = 0.15;
         case weapon::WeaponType::k_boom_blaster:
         default:  // arm items (throwables, grapple, protector)
         case weapon::WeaponType::k_pistol:
+        case weapon::WeaponType::k_revolver:
         case weapon::WeaponType::k_wrist_crossbow:
         case weapon::WeaponType::k_wrist_crossbow_ex:
         case weapon::WeaponType::k_none:
@@ -196,8 +197,9 @@ inline constexpr double k_rating_tolerance = 0.15;
 }
 
 /// \brief The sustained damage rate (hp/s) the magazine side arms are tuned to: `nominalDps` of
-///   `k_pistol` lies within `k_magazine_sidearm_dps_tolerance` of it (static_asserted below).
-///   Developer decision; not part of the rating rule (`ratingApplies` is false for these rows).
+///   `k_pistol` and of `k_revolver` lies within `k_magazine_sidearm_dps_tolerance` of it
+///   (static_asserted below). Developer decision; not part of the rating rule (`ratingApplies` is
+///   false for these rows).
 inline constexpr double k_magazine_sidearm_target_dps = 314.5;
 
 /// \brief Allowed relative deviation of a magazine side arm's `nominalDps` from
@@ -206,8 +208,8 @@ inline constexpr double k_magazine_sidearm_dps_tolerance = 0.03;
 
 /// \brief Whether `t`'s `nominalDps` lies within `k_magazine_sidearm_dps_tolerance` of
 ///   `k_magazine_sidearm_target_dps`: `|nominalDps(t) / k_magazine_sidearm_target_dps - 1| <=
-///   k_magazine_sidearm_dps_tolerance`. True for `k_pistol` (static_asserted); false for a row
-///   whose `nominalDps` is 0 (`k_none`, `k_sword`). Pure, constexpr.
+///   k_magazine_sidearm_dps_tolerance`. True for `k_pistol` and `k_revolver` (static_asserted);
+///   false for a row whose `nominalDps` is 0 (`k_none`, `k_sword`). Pure, constexpr.
 /// \pre `t` is a valid weapon::WeaponType.
 [[nodiscard]] constexpr bool magazineSidearmOnTarget(weapon::WeaponType t) {
     double const deviation = nominalDps(t) / k_magazine_sidearm_target_dps - 1.0;
@@ -217,6 +219,8 @@ inline constexpr double k_magazine_sidearm_dps_tolerance = 0.03;
 
 static_assert(magazineSidearmOnTarget(weapon::WeaponType::k_pistol),
               "the pistol keeps the magazine side arms' sustained damage rate");
+static_assert(magazineSidearmOnTarget(weapon::WeaponType::k_revolver),
+              "the revolver keeps the magazine side arms' sustained damage rate");
 
 }  // namespace game
 }  // namespace unbound
