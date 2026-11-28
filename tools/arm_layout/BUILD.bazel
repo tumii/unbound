@@ -197,6 +197,27 @@ cc_test(
     ],
 )
 
+# Test contract: the support search on every suit (the side-arm rows of the steady table are what
+# the search prints).
+cc_test(
+    name = "support_search_test",
+    size = "large",
+    srcs = ["support_search_test.cc"],
+    data = ["//src/unbound/animation:joint_limit_tables"],
+    # The model evaluates its cases on every core; run alone so it does not starve the others.
+    tags = ["exclusive"],
+    deps = [
+        ":layout_search",
+        "//src/unbound/animation:held_arm_model",
+        "//src/unbound/animation:joint_limits",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Test contract: the hold rules over the shipped hold table (every suit, class, gun and check
 # pitch) and the muzzle's continuity.
 cc_test(

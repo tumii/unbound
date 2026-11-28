@@ -218,6 +218,15 @@ TEST(SteadyPitchTableTest, EveryCarriedGunOfEverySuitIsListed) {
     }
 }
 
+// steady_pitch.hpp: the heavy suit lists no side arm, so it holds every side arm one-handed.
+TEST(SteadyPitchTableTest, TheHeavySuitListsNoSideArm) {
+    for (SteadyPitchEntry const& entry : k_steady_pitch_intervals) {
+        if (entry.suit != suit::SuitType::k_heavy) continue;
+        EXPECT_NE(weapon::category(entry.weapon), Category::k_side_arm)
+            << weapon::name(entry.weapon);
+    }
+}
+
 // A5.
 TEST(HeldArmModelTest, EachGunsSteadyIsOneIntervalAndEasesSmoothly) {
     for (SteadyPitchEntry const& entry : k_steady_pitch_intervals) {
