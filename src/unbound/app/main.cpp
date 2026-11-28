@@ -1908,8 +1908,10 @@ int main(int argc, char** argv) {
             unbound::app::buildHudState(unbound::app::hudStateInputFrom(*view, out.frame.hud));
         hud_state.main_profile =
             main_profile_publisher.refresh(&main_profile, unbound::profile::nowNs());
-        hud_state.build_stamp = unbound::app::buildStampLine(
-            unbound::app::buildCommit(), unbound::app::buildOsTag(), current_map_name,
+        hud_state.build_stamp =
+            unbound::app::buildStampLine(unbound::app::buildCommit(), unbound::app::buildOsTag());
+        hud_state.build_map = unbound::app::buildStampMapLine(
+            current_map_name,
             view->match.mode_announced ? unbound::modeName(view->match.mode) : std::string_view{});
         hud_state.build_note = std::string(unbound::app::buildNote());
         if (std::shared_ptr<unbound::profile::LiveProfile const> knowledge_profile =
