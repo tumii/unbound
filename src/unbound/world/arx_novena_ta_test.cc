@@ -851,6 +851,8 @@ TEST_F(ArxNovenaTaTest, MapHasFourBendsOfOneWidth) {
     }
 }
 
+// ISSUE 26-11-28-19 Arx Novena TA: terrain holes beside the aqueduct bends at the bend-carve
+// overlaps
 TEST_F(ArxNovenaTaTest, BendCarvesStayTwoCentimetresInsideTheFootprint) {
     for (StructurePrimitive const& b : bendsOf(*map)) {
         SCOPED_TRACE(std::to_string(b.center_x_mm) + " " + std::to_string(b.center_y_mm));
