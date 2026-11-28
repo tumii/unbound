@@ -1105,6 +1105,25 @@ cc_test(
 )
 
 cc_test(
+    name = "map_flag_modes_test",
+    srcs = ["map_flag_modes_test.cc"],
+    data = [
+        "//maps:katabatic_t2_ubdmap",
+        "//maps:raindance_ta_ubdmap",
+        "//maps:ubd_cave_ubdmap",
+        "//maps:ubd_drop_ubdmap",
+        "//maps:ubd_tutorial_ubdmap",
+    ],
+    deps = [
+        ":map_compile_lib",
+        ":map_data",
+        ":map_flag_modes",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "map_compile_test",
     srcs = ["map_compile_test.cc"],
     data = [
