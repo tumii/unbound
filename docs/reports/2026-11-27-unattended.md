@@ -1,6 +1,6 @@
 # Unattended run 2026-11-27
 
-Next: D9, O4
+Next: D10, O5
 
 Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11-27, runway `docs/plans/PLAN-RUNWAY-sidearms.md`). Lane 2 runs PLAN-screen-space-outlines (art-ultra), then PLAN-crease-outline-removal, then small plans from `docs/backlog/playtest-findings-11-25.md` (planner-27-aux).
 
@@ -15,11 +15,13 @@ Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11
 - D6: screen-space-outlines merged with the critic's should-fix items (crack pixels, dashed centimetre steps, dotted small rings) and the reviewer's false concave-sign sentence filed as ISSUE 26-11-28-03 and 26-11-28-04 instead of a second fix round; the plan's "line on the nearer surface" and "line where arches meet piers" were superseded by the coder's inner-corner rule and the tangent springing, and the status doc and P-REN-134 state the rule as built.
 - D7: sidearm-pistol-numbers round 1 changed one Doxygen sentence (the side-arm draw as `slot_switch_duration / k_sidearm_switch_divisor`) and one test comment; the tester was not rerun, since the loadout tests already pin that relation.
 - D8: the revolver branch gave the revolver its own dark yellow (`Color{200, 160, 30, 255}`) because the info-page build refuses three graphed weapons sharing one colour in one column; kept as interim, and the final colour is left to SA-1c (magazine colour per weapon), noted in the runway for the planner.
+- D9: `collision_performance_test` failed after the deploy-drop merge (13-18 ms against a 10 ms budget) at load averages of 22-31 while the SA-1c coder built; the identical tree measured 4.8 ms minutes earlier, so the merge stands and the test is rerun once the machine is quiet.
 
 ## Open points
 - O1: worktrees `agent-a68596cb99723cfea` (uncommitted `app/match_hud_view.*` edits) and `agent-a90de8ab71446d9f4` (uncommitted `maps/tools/ta_to_source.py` edit and two `ta_fit*_probe.py` scripts) were kept, not removed: their work is on no branch. Keep or discard?
 - O2: taste items from the art critic on the heavy: from behind, the mortar and an arm-slot railgun stand as two upright slabs either side of the head and crowd the chase camera; folded into P-ARM-71.
 - O3: art critic taste on the pistol HUD: the 720p pips alternate 5 and 6 px wide, and the grey reload fill is the panel's lowest-contrast state with no other reload cue; folded into P-WPN-84.
+- O4: the planner decided that a deployable placed in flight appears on the floor at once rather than visibly falling; a visible fall would need a live centre, gravity step, snapshot bump and both renderers (P-MOD-84).
 
 ## Plans
 
@@ -37,5 +39,9 @@ Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11
   Checklist: STATUS unchanged; status/modes touched (go-live); issues touched (26-11-05-11 closed by the coder); PLAYTEST touched (P-MOD-82, P-MOD-56 known line removed); KEYS unchanged; MAP unchanged; plan deleted; worktree and branch removed; no journal.
 - PLAN-spot-points: every spot pays its spot points in every team mode (capper spot or other spot, live only), on the Tab SCORE and the summary Score. MERGED 94ff614, 845 unit + 14 smoke. A host-level smoke through `GameHost::scores()` could not be built (loopback match stayed in intermission); filed with the unstated laser-release rule as ISSUE 26-11-28-05.
   Checklist: STATUS unchanged; status/modes and status/network touched (spots); issues touched (26-11-28-05 new); PLAYTEST touched (P-MOD-83); KEYS unchanged; MAP unchanged; plan deleted; worktree and branch removed; no journal.
+- PLAN-sidearm-revolver (SA-1b): a semi-automatic six-round revolver side arm (yield 64, 150 ms, 500 ms reload) right after the pistol, the left hand busy during its reload, a tutorial booth, hold residuals extended. Snapshot 83; kernel 0xd035525635c90957 -> 0x08345f536fe6cfdc, ski-lock 0xcef4d0dd6fe95af2 -> 0x5faaea0cce47baee. MERGED de707da, 846 unit + 14 smoke (main merged in first). Interim own colour (D8), settled by the planner in SA-1c.
+  Checklist: STATUS touched (versions); status/combat touched (revolver); issues unchanged (none filed: the open colour and pistol geometry are planned work); PLAYTEST touched (P-WPN-85); KEYS unchanged; MAP unchanged; plan deleted; worktree and branch removed; no journal.
+- PLAN-deploy-drop: a deployable whose downward cast misses lands on the highest floor or structure top below the spot. MERGED 88e75b9, 847 unit + 13 of 14 smoke: `collision_performance_test` red under load (D9). Allowlist conflict with the revolver resolved by keeping both lines.
+  Checklist: STATUS unchanged; status/combat touched (placement); issues unchanged; PLAYTEST touched (P-MOD-84); KEYS unchanged; MAP unchanged; plan deleted; worktree and branch removed; no journal.
 
 ## Points of attention
