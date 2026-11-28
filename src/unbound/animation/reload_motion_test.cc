@@ -484,6 +484,31 @@ TEST(PistolMagazineCenterTest, SlidesOutDropsComesBackAndSeatsAtTheFifths) {
                   *detail::pistolMagazineCenter(envelope, WeaponType::k_pistol, 0.3), k_tol);
 }
 
+// The revolver's magazine path is the pistol's schedule seated on the revolver's own trigger
+// point, which is not the pistol's on the same box.
+TEST(PistolMagazineCenterTest, ARevolverSeatsOnItsOwnTriggerPointAtTheSameFifths) {
+    WeaponBoxPose envelope = tiltedShotgun();
+    envelope.half_extents = weaponFrameVec(weaponBoxHalfExtents(WeaponType::k_revolver));
+    Vec3<Length> const seated = triggerGripPoint(envelope, WeaponType::k_revolver);
+    Vec3<Length> const pistol_seated = triggerGripPoint(envelope, WeaponType::k_pistol);
+    EXPECT_GT(magnitude(seated - pistol_seated), 1.0 * mm);
+    Vec3<Length> const out = seated - envelope.up * k_pistol_magazine_out_mm;
+    Vec3<Length> const dropped =
+        out - Vec3<Length>{0.0 * mm, 0.0 * mm, MilliMeterF64{k_pistol_magazine_drop_mm}};
+    auto const at = [&](double p) {
+        return detail::pistolMagazineCenter(envelope, WeaponType::k_revolver, p);
+    };
+    expectVecNear(seated, *at(0.0), k_tol);
+    expectVecNear(seated, *at(-0.3), k_tol);
+    expectVecNear(out, *at(0.2), k_tol);
+    expectVecNear(dropped, *at(0.4), k_tol);
+    expectVecNear(out, *at(0.6), k_tol);
+    expectVecNear(out + (dropped - out) * 0.5, *at(0.3), k_tol);
+    expectVecNear(seated, *at(0.8 - 1e-9), 1e-3 * mm);
+    EXPECT_FALSE(at(k_pistol_magazine_seated_from));
+    EXPECT_FALSE(at(1.0));
+}
+
 // --- pistolMagazinePose ---
 
 TEST(PistolMagazinePoseTest, IsAbsentOutsideARunningPistolReloadAndOnceSeated) {
@@ -501,6 +526,35 @@ TEST(PistolMagazinePoseTest, IsAbsentOutsideARunningPistolReloadAndOnceSeated) {
     switching.live.slots.switched_at = k_now;
     EXPECT_FALSE(pistolMagazinePose(switching, levelAim(switching, 0.0), k_now, {}, switched_from)
                      .has_value());
+}
+
+// A revolver at the start of its magazine reload shows the magazine on the revolver's own trigger
+// point (where the out point is within the left arm's reach; elsewhere it is not drawn yet).
+TEST(PistolMagazinePoseTest, ARevolverReloadStartsOnTheRevolversTriggerPoint) {
+    for (suit::SuitType const suit : k_suits) {
+        for (double const yaw : {0.0, 125.0}) {
+            PlayerState state = holding(suit, WeaponType::k_revolver);
+            state.live.slots.magazine_reload_remaining[k_index] =
+                magazineReload(WeaponType::k_revolver);
+            WeaponAim const aim = levelAim(state, yaw);
+            SCOPED_TRACE("suit " + std::to_string(static_cast<int>(suit)) + " yaw " +
+                         std::to_string(yaw));
+            std::optional<ReloadMotion> const motion = reloadMotion(state, k_now);
+            ASSERT_TRUE(motion.has_value());
+            ASSERT_EQ(motion->kind, ReloadKind::k_pistol_magazine);
+            WeaponBoxPose const held = heldWeaponPose(state, aim);
+            HumanArmPose const left = humanArmPoses(state, aim, k_now).left;
+            Vec3<Length> const out =
+                *detail::pistolMagazineCenter(held, WeaponType::k_revolver, k_reload_hand_in);
+            std::optional<WeaponBoxPose> const magazine = pistolMagazinePose(state, aim, k_now);
+            if (magnitude(out - left.shoulder) > reachOf(suit)) {
+                EXPECT_FALSE(magazine.has_value());
+                continue;
+            }
+            ASSERT_TRUE(magazine.has_value());
+            expectVecNear(triggerGripPoint(held, WeaponType::k_revolver), magazine->center, k_tol);
+        }
+    }
 }
 
 // From 0.2 to 0.8 the magazine rides just ahead of the closed left
