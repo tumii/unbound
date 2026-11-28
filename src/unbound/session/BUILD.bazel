@@ -1097,6 +1097,36 @@ cc_test(
     ],
 )
 
+# The flag-mode gate end to end in local play: typed lines through the chat entry point and the
+# local executor on the catalogue maps.
+cc_test(
+    name = "flag_mode_gate_smoke_test",
+    srcs = ["flag_mode_gate_smoke_test.cc"],
+    data = ["//maps:all_ubdmaps"],
+    deps = [
+        ":command_rules",
+        ":local_commands",
+        ":session_feed",
+        ":session_world",
+        "//src/unbound/platform:paths",
+        "//src/unbound/server:bot_roster",
+        "//src/unbound/server:chat_commands",
+        "//src/unbound/server:game_server",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:chat",
+        "//src/unbound/world:map_catalog",
+        "//src/unbound/world:map_data",
+        "//unbound/common:units",
+        "//unbound/game:game_mode",
+        "//unbound/game:rule_settings",
+        "//unbound/state:flag",
+        "//unbound/state:rules",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "local_commands_test",
     srcs = ["local_commands_test.cc"],
