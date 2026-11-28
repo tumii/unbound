@@ -43,7 +43,7 @@ Vec3<double> toWorld(Frame const& f, double u, double v, double z) {
 
 class KatabaticTaTest : public ::testing::Test {
    protected:
-    static void SetUpTestSuite() { map = new GameMap(loadMap("maps/katabatic_ta.fpsmap")); }
+    static void SetUpTestSuite() { map = new GameMap(loadMap("maps/katabatic_ta.ubdmap")); }
     static void TearDownTestSuite() {
         delete map;
         map = nullptr;
@@ -689,7 +689,7 @@ TEST_F(KatabaticTaTest, PadRimIsClearOfThePadPile) {
 }
 
 TEST_F(KatabaticTaTest, SmokeMapWithRockPilesLoads) {
-    GameMap const m = loadMap("maps/katabatic_ta.fpsmap");
+    GameMap const m = loadMap("maps/katabatic_ta.ubdmap");
     EXPECT_FALSE(m.features.empty());
     EXPECT_EQ(m.features, map->features);
 }

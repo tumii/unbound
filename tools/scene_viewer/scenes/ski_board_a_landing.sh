@@ -45,7 +45,7 @@ for suit in light medium heavy; do
                 --camera "$camera" \
                 --distance 3500 \
                 --size "$size" \
-                --map drop \
+                --map ubd_drop \
                 --spawn air \
                 --spawn-xy 60000,0 \
                 --do "ski:3200@0,move:f:1200@2000" \
@@ -59,7 +59,7 @@ for suit in light medium heavy; do
             --distance 9000 \
             --fov 45 \
             --size "$size" \
-            --map drop \
+            --map ubd_drop \
             --spawn air \
             --spawn-xy 60000,0 \
             --do "ski:3200@0" \

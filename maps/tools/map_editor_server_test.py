@@ -158,7 +158,7 @@ class SourceDirForTest(unittest.TestCase):
 
     def test_valid_name(self):
         self.assertEqual(
-            s.source_dir_for("maps", "testbed"), os.path.join("maps", "testbed_source")
+            s.source_dir_for("maps", "ubdev_testbed"), os.path.join("maps", "ubdev_testbed_source")
         )
 
     def test_invalid_names(self):
@@ -181,11 +181,11 @@ class RouteTest(unittest.TestCase):
             (("GET", "/../x"), ("not_found", None)),
             (("GET", "/a/b.js"), ("not_found", None)),
             (("GET", "/api/maps"), ("maps_list", None)),
-            (("GET", "/maps/testbed.unbmap"), ("bundle_get", "testbed")),
-            (("PUT", "/maps/testbed.unbmap"), ("bundle_put", "testbed")),
+            (("GET", "/maps/ubdev_testbed.unbmap"), ("bundle_get", "ubdev_testbed")),
+            (("PUT", "/maps/ubdev_testbed.unbmap"), ("bundle_put", "ubdev_testbed")),
             (("GET", "/maps/Bad-Name.unbmap"), ("not_found", None)),
             (("GET", "/maps/x.zip"), ("not_found", None)),
-            (("POST", "/api/bake/testbed"), ("bake_post", "testbed")),
+            (("POST", "/api/bake/ubdev_testbed"), ("bake_post", "ubdev_testbed")),
             (("GET", "/api/bake"), ("bake_get", None)),
             (("DELETE", "/api/maps"), ("method_not_allowed", None)),
             (("GET", "/api/maps?x=1"), ("maps_list", None)),
@@ -201,8 +201,8 @@ class BundleBytesTest(unittest.TestCase):
 
     def test_equals_pack_dir_on_testbed(self):
         self.assertEqual(
-            s.bundle_bytes("maps", "testbed"),
-            map_pack.pack_dir(os.path.join("maps", "testbed_source")),
+            s.bundle_bytes("maps", "ubdev_testbed"),
+            map_pack.pack_dir(os.path.join("maps", "ubdev_testbed_source")),
         )
 
     def test_missing_dir_raises_file_not_found(self):
@@ -227,13 +227,13 @@ class BundleBytesTest(unittest.TestCase):
 class SaveBundleTest(unittest.TestCase):
 
     def test_round_trip_identical_to_fixture(self):
-        fixture = os.path.join("maps", "testbed_source")
+        fixture = os.path.join("maps", "ubdev_testbed_source")
         data = map_pack.pack_dir(fixture)
         with tempfile.TemporaryDirectory() as tmp:
-            written = s.save_bundle(tmp, "testbed", data)
+            written = s.save_bundle(tmp, "ubdev_testbed", data)
             expected = map_pack.unpack_bytes(data)
             self.assertEqual(written, len(expected))
-            result_dir = os.path.join(tmp, "testbed_source")
+            result_dir = os.path.join(tmp, "ubdev_testbed_source")
             self.assertEqual(_snapshot(result_dir), expected)
             # gen_testbed.py is not referenced by the manifest but pack_dir walks
             # the whole tree, so it must round-trip too.
@@ -243,15 +243,15 @@ class SaveBundleTest(unittest.TestCase):
                 self.assertEqual(f.read(), fixture_gen)
 
     def test_pregenerated_file_not_in_bundle_survives_save(self):
-        data = _valid_bundle_bytes("testbed")
+        data = _valid_bundle_bytes("ubdev_testbed")
         with tempfile.TemporaryDirectory() as tmp:
-            dest = os.path.join(tmp, "testbed_source")
+            dest = os.path.join(tmp, "ubdev_testbed_source")
             os.makedirs(dest)
             gen_path = os.path.join(dest, "gen_testbed.py")
             gen_contents = b"# generator, not part of the uploaded bundle\n"
             with open(gen_path, "wb") as f:
                 f.write(gen_contents)
-            written = s.save_bundle(tmp, "testbed", data)
+            written = s.save_bundle(tmp, "ubdev_testbed", data)
             self.assertEqual(written, 2)
             with open(gen_path, "rb") as f:
                 self.assertEqual(f.read(), gen_contents)
@@ -270,43 +270,43 @@ class SaveBundleTest(unittest.TestCase):
 
     def test_non_zip_bytes_raises_and_writes_nothing(self):
         with tempfile.TemporaryDirectory() as tmp:
-            before = _snapshot(os.path.join(tmp, "testbed_source"))
+            before = _snapshot(os.path.join(tmp, "ubdev_testbed_source"))
             with self.assertRaises(ValueError):
-                s.save_bundle(tmp, "testbed", b"not a zip at all")
-            self.assertEqual(_snapshot(os.path.join(tmp, "testbed_source")), before)
+                s.save_bundle(tmp, "ubdev_testbed", b"not a zip at all")
+            self.assertEqual(_snapshot(os.path.join(tmp, "ubdev_testbed_source")), before)
 
     def test_manifest_name_mismatch_raises_and_writes_nothing(self):
         data = _valid_bundle_bytes("other")
         with tempfile.TemporaryDirectory() as tmp:
-            before = _snapshot(os.path.join(tmp, "testbed_source"))
+            before = _snapshot(os.path.join(tmp, "ubdev_testbed_source"))
             with self.assertRaises(ValueError):
-                s.save_bundle(tmp, "testbed", data)
-            self.assertEqual(_snapshot(os.path.join(tmp, "testbed_source")), before)
+                s.save_bundle(tmp, "ubdev_testbed", data)
+            self.assertEqual(_snapshot(os.path.join(tmp, "ubdev_testbed_source")), before)
 
     def test_check_bundle_finding_raises_with_message_and_writes_nothing(self):
         data = _zip_bytes({
-            "testbed.json": _manifest_bytes(),
+            "ubdev_testbed.json": _manifest_bytes(),
             "l0.png": _png(4, 4, 8),  # wrong bit depth: a check_bundle finding
         })
         with tempfile.TemporaryDirectory() as tmp:
-            before = _snapshot(os.path.join(tmp, "testbed_source"))
+            before = _snapshot(os.path.join(tmp, "ubdev_testbed_source"))
             with self.assertRaises(ValueError) as ctx:
-                s.save_bundle(tmp, "testbed", data)
+                s.save_bundle(tmp, "ubdev_testbed", data)
             self.assertIn("bit depth", str(ctx.exception))
-            self.assertEqual(_snapshot(os.path.join(tmp, "testbed_source")), before)
+            self.assertEqual(_snapshot(os.path.join(tmp, "ubdev_testbed_source")), before)
 
     def test_unsafe_entry_raises_and_writes_nothing(self):
         data = _zip_bytes({
-            "testbed.json": _manifest_bytes(),
+            "ubdev_testbed.json": _manifest_bytes(),
             "l0.png": _png(4, 4, 16),
             "../x": b"evil",
         })
         with tempfile.TemporaryDirectory() as tmp:
-            before = _snapshot(os.path.join(tmp, "testbed_source"))
+            before = _snapshot(os.path.join(tmp, "ubdev_testbed_source"))
             with self.assertRaises(ValueError) as ctx:
-                s.save_bundle(tmp, "testbed", data)
+                s.save_bundle(tmp, "ubdev_testbed", data)
             self.assertIn("unsafe entry name", str(ctx.exception))
-            self.assertEqual(_snapshot(os.path.join(tmp, "testbed_source")), before)
+            self.assertEqual(_snapshot(os.path.join(tmp, "ubdev_testbed_source")), before)
 
 
 # --- bake_command / tail_lines ------------------------------------------------
@@ -315,7 +315,7 @@ class BakeCommandTest(unittest.TestCase):
 
     def test_exact_list(self):
         self.assertEqual(
-            s.bake_command("testbed"), ["bazel", "build", "//maps:testbed_fpsmap_gen"]
+            s.bake_command("ubdev_testbed"), ["bazel", "build", "//maps:ubdev_testbed_ubdmap_gen"]
         )
 
 
@@ -349,22 +349,22 @@ class BakeJobTest(unittest.TestCase):
     def test_start_calls_runner_and_reaches_done(self):
         fake = _FakeRunner(returncode=0, stdout="l1\nl2\n")
         job = s.BakeJob(runner=fake, tail_lines=20)
-        started = job.start("testbed", "/repo")
+        started = job.start("ubdev_testbed", "/repo")
         self.assertTrue(started)
         self.assertTrue(_wait_until(lambda: job.status()["state"] == "done"))
         status = job.status()
-        self.assertEqual(status["name"], "testbed")
+        self.assertEqual(status["name"], "ubdev_testbed")
         self.assertEqual(status["exitCode"], 0)
         self.assertEqual(status["tail"], "l1\nl2")
         self.assertEqual(len(fake.calls), 1)
-        self.assertEqual(fake.calls[0]["argv"], s.bake_command("testbed"))
+        self.assertEqual(fake.calls[0]["argv"], s.bake_command("ubdev_testbed"))
         self.assertEqual(fake.calls[0]["cwd"], "/repo")
 
     def test_start_while_running_returns_false_then_succeeds_after_done(self):
         fake = _FakeRunner(returncode=0, stdout="ok\n")
         fake.block()
         job = s.BakeJob(runner=fake)
-        self.assertTrue(job.start("testbed", "/repo"))
+        self.assertTrue(job.start("ubdev_testbed", "/repo"))
         self.assertTrue(_wait_until(lambda: job.status()["state"] == "running"))
         self.assertFalse(job.start("other", "/repo"))
         fake.release()
@@ -385,13 +385,13 @@ class BakeJobTest(unittest.TestCase):
             raise FileNotFoundError("bazel: command not found")
 
         job = s.BakeJob(runner=raising_runner)
-        self.assertTrue(job.start("testbed", "/repo"))
+        self.assertTrue(job.start("ubdev_testbed", "/repo"))
         self.assertTrue(_wait_until(lambda: job.status()["state"] == "done"))
         status = job.status()
         self.assertEqual(status["exitCode"], -1)
         self.assertIn("bazel: command not found", status["tail"])
         # A raising runner must not wedge the job in "running" forever.
-        self.assertTrue(job.start("testbed", "/repo"))
+        self.assertTrue(job.start("ubdev_testbed", "/repo"))
 
 
 # --- handle_request (the tested surface for the HTTP handler) ---------------
@@ -424,7 +424,7 @@ class HandleRequestTest(unittest.TestCase):
 
     def test_put_bad_bundle_is_400_json_with_error(self):
         status, headers, body = self._handle(
-            s.BakeJob(runner=_FakeRunner()), "PUT", "/maps/testbed.unbmap", b"not a zip"
+            s.BakeJob(runner=_FakeRunner()), "PUT", "/maps/ubdev_testbed.unbmap", b"not a zip"
         )
         self.assertEqual(status, 400)
         self.assertEqual(headers["Content-Type"], "application/json; charset=utf-8")
@@ -464,7 +464,7 @@ class SmokeTest(unittest.TestCase):
             maps_dir = os.path.join(tmp, "maps")
             os.makedirs(maps_dir)
             shutil.copytree(
-                os.path.join("maps", "testbed_source"), os.path.join(maps_dir, "testbed_source")
+                os.path.join("maps", "ubdev_testbed_source"), os.path.join(maps_dir, "ubdev_testbed_source")
             )
             editor_dir = os.path.join(tmp, "editor")
             os.makedirs(editor_dir)
@@ -480,20 +480,20 @@ class SmokeTest(unittest.TestCase):
             self.assertEqual(
                 json.loads(body),
                 {"maps": [{
-                    "name": "testbed",
-                    "dir": "maps/testbed_source",
-                    "bakeTarget": "//maps:testbed_fpsmap_gen",
+                    "name": "ubdev_testbed",
+                    "dir": "maps/ubdev_testbed_source",
+                    "bakeTarget": "//maps:ubdev_testbed_ubdmap_gen",
                 }]},
             )
 
-            status, _headers, bundle = handle("GET", "/maps/testbed.unbmap")
+            status, _headers, bundle = handle("GET", "/maps/ubdev_testbed.unbmap")
             self.assertEqual(status, 200)
 
-            status, _headers, body = handle("PUT", "/maps/testbed.unbmap", bundle)
+            status, _headers, body = handle("PUT", "/maps/ubdev_testbed.unbmap", bundle)
             self.assertEqual(status, 200)
-            self.assertEqual(json.loads(body)["dir"], "maps/testbed_source")
+            self.assertEqual(json.loads(body)["dir"], "maps/ubdev_testbed_source")
 
-            status, _headers, _body = handle("POST", "/api/bake/testbed")
+            status, _headers, _body = handle("POST", "/api/bake/ubdev_testbed")
             self.assertEqual(status, 202)
 
             self.assertTrue(_wait_until(lambda: bake_job.status()["state"] == "done"))

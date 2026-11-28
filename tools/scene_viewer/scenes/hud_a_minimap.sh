@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# P-HUD-01 Minimap on `rolling_hills_1600x1600`: `size=360,360` symbols about double and the map
+# P-HUD-01 Minimap on `ubdev_rolling_hills`: `size=360,360` symbols about double and the map
 # fills the box; `size=90,90` symbols shrink to their floor and stay legible; `range=200` 200 m
 # across centred on the ego; `range=0` the whole map. Each through a `--hud` file written under the
 # output directory that holds only the box under test, then the 2D bird's-eye (`--backend 2d --menu
@@ -20,7 +20,7 @@ minimap() {
     echo "$element $* bg=#00000080 border=1 team_border=1 team_bg=1" >>"$hud_file"
     "$V" \
         --out "$out/$name" \
-        --map rolling_hills_1600x1600 \
+        --map ubdev_rolling_hills \
         --hud "$hud_file" \
         --agent suit=heavy,team=2,x=40000 \
         --camera third \
@@ -33,7 +33,7 @@ minimap range_200 size=180,180 range=200
 minimap range_0 size=180,180 range=0
 "$V" \
     --out "$out/birds_eye_2d" \
-    --map rolling_hills_1600x1600 \
+    --map ubdev_rolling_hills \
     --backend 2d \
     --menu map-select \
     --size 1280x720 \

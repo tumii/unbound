@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The sun on `--map rabbit_hole` (P-REN-68), seen from a world camera 400 m up, looking along the
+# The sun on `--map ubd_rabbit_hole` (P-REN-68), seen from a world camera 400 m up, looking along the
 # baked sun direction (azimuth 20, elevation 50 degrees: 0.604023, 0.219846, 0.766044), 1000 m out.
 # Correct: one round warm-white disc at the image centre, about 6 px across, on the blue gradient,
 # no stars. Wrong: no disc, a disc off centre, a square or ragged disc. Run
@@ -13,7 +13,7 @@ shoot() {
     local name="$1"
     bazel-bin/tools/scene_viewer/scene_viewer \
         --out "$out/$name" \
-        --map rabbit_hole \
+        --map ubd_rabbit_hole \
         --suit medium \
         --spawn-xy 0,0,300 \
         --camera free \

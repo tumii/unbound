@@ -16,7 +16,7 @@ out="${1:-/tmp/unbound_sv/map_b_skatepark_canyon_rim}"
 V=bazel-bin/tools/scene_viewer/scene_viewer
 "$V" \
     --out "$out/rim_straight" \
-    --map skatepark \
+    --map ubd_skatepark \
     --camera free \
     --camera-frame world \
     --camera-at 134000,-13000,25000 \
@@ -25,7 +25,7 @@ V=bazel-bin/tools/scene_viewer/scene_viewer
     --at 100
 "$V" \
     --out "$out/rim_diagonal" \
-    --map skatepark \
+    --map ubd_skatepark \
     --camera free \
     --camera-frame world \
     --camera-at 30000,-40000,28000 \
@@ -34,7 +34,7 @@ V=bazel-bin/tools/scene_viewer/scene_viewer
     --at 100
 "$V" \
     --out "$out/rim_border" \
-    --map skatepark \
+    --map ubd_skatepark \
     --camera free \
     --camera-frame world \
     --camera-at 230000,0,24000 \

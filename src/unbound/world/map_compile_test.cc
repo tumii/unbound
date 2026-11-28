@@ -1501,7 +1501,7 @@ TEST(MapCompileSmoke, StarsOffSurvivesParseBakeSaveLoad) {
     ManifestSpec const spec = parseManifest(text);
     GameMap const baked = bakeMap(spec, {makeImage(2, 2, {0, 0, 0, 0})}, smallSkyImage());
     char const* dir = std::getenv("TEST_TMPDIR");
-    std::string const path = std::string(dir != nullptr ? dir : ".") + "/stars_smoke.fpsmap";
+    std::string const path = std::string(dir != nullptr ? dir : ".") + "/stars_smoke.ubdmap";
     saveMap(baked, path);
     GameMap const loaded = loadMap(path);
     EXPECT_FALSE(loaded.sky_color.has_value());
@@ -1721,7 +1721,7 @@ TEST(MapCompileSmoke, SunSurvivesParseBakeSaveLoad) {
     ManifestSpec const spec = parseManifest(text);
     GameMap const baked = bakeMap(spec, {makeImage(2, 2, {0, 0, 0, 0})}, smallSkyImage());
     char const* dir = std::getenv("TEST_TMPDIR");
-    std::string const path = std::string(dir != nullptr ? dir : ".") + "/sun_smoke.fpsmap";
+    std::string const path = std::string(dir != nullptr ? dir : ".") + "/sun_smoke.ubdmap";
     saveMap(baked, path);
     GameMap const loaded = loadMap(path);
     ASSERT_TRUE(loaded.skybox.sun.has_value());
@@ -3392,7 +3392,7 @@ TEST(MapCompileZones, SerializeRoundTripsZonesAndObjectives) {
     EXPECT_DOUBLE_EQ(p.objectives[0].z_mm, 250.0);
 }
 
-// The full authoring loop: manifest -> bake -> .fpsmap -> load -> export ->
+// The full authoring loop: manifest -> bake -> .ubdmap -> load -> export ->
 // recompile, with both lists intact at every hop.
 TEST(MapCompileZones, ExportCompileRoundTripsZonesAndObjectivesThroughTheBinary) {
     ManifestSpec spec = flatSlabSpec();
@@ -3410,7 +3410,7 @@ TEST(MapCompileZones, ExportCompileRoundTripsZonesAndObjectivesThroughTheBinary)
     GameMap const src = bakeMap(spec, flatSlabImages());
 
     std::string const dir = tempDir() + "/exp_zones";
-    std::string const binary = dir + "/z.fpsmap";
+    std::string const binary = dir + "/z.ubdmap";
     std::filesystem::create_directories(dir);
     saveMap(src, binary);
     GameMap const loaded = loadMap(binary);
@@ -3714,8 +3714,8 @@ TEST(MapCompileCourseZone, SerializeEmitsKindAndSpansOnlyWhenSetAndParsesBackUnc
     EXPECT_FALSE(p.spawn_zones[1].z_span.has_value());
 }
 
-// Manifest -> bake -> .fpsmap -> export -> compile keeps kind and spans unchanged.
-TEST(MapCompileCourseZone, CourseZonesAndSpansSurviveBakeFpsmapExportAndRecompile) {
+// Manifest -> bake -> .ubdmap -> export -> compile keeps kind and spans unchanged.
+TEST(MapCompileCourseZone, CourseZonesAndSpansSurviveBakeUbdmapExportAndRecompile) {
     ManifestSpec spec = flatSlabSpec();
     MapZone course = makeMapZone("gap", 0, 0.0, 2000.0, 1000.0);
     course.kind = MapZoneKind::k_course;
@@ -3728,8 +3728,8 @@ TEST(MapCompileCourseZone, CourseZonesAndSpansSurviveBakeFpsmapExportAndRecompil
 
     std::string const dir = tempDir() + "/course_zone_round_trip";
     std::filesystem::create_directories(dir);
-    saveMap(bakeMap(spec, flatSlabImages()), dir + "/baked.fpsmap");
-    GameMap const loaded = loadMap(dir + "/baked.fpsmap");
+    saveMap(bakeMap(spec, flatSlabImages()), dir + "/baked.ubdmap");
+    GameMap const loaded = loadMap(dir + "/baked.ubdmap");
     exportMap(loaded, dir, "c");
     GameMap const re = compileMap(dir + "/c.json");
 
@@ -5571,7 +5571,7 @@ TEST(MapCompileNoKindMask, ExportOfThreeLayersWritesManifestAndThreeHeightmapsOn
 // time and loaded as the game loads them: every cell is a surface (an empty `kinds` and one
 // all k_surface mean the same, MapLayer::kinds) and every height is finite.
 TEST(MapCompileSmoke, ShippedSourcesCompileToAllSurfaceLayersWithFiniteHeights) {
-    for (char const* path : {"maps/testbed.fpsmap", "maps/tutorial.fpsmap"}) {
+    for (char const* path : {"maps/ubdev_testbed.ubdmap", "maps/ubd_tutorial.ubdmap"}) {
         GameMap const map = loadMap(path);
         SCOPED_TRACE(path);
         ASSERT_FALSE(map.layers.empty());
@@ -5687,7 +5687,7 @@ TEST(MapCompileFade, BakeSaveLoadKeepsTheWholeStyle) {
     GameMap const baked = bakeMap(spec, {makeImage(2, 2, {0, 10, 20, 30})});
     ASSERT_EQ(baked.layers.size(), 1u);
     EXPECT_EQ(baked.layers[0].style, spec.layers[0].style);
-    std::string const path = tempDir() + "/fade_round_trip.fpsmap";
+    std::string const path = tempDir() + "/fade_round_trip.ubdmap";
     saveMap(baked, path);
     GameMap const loaded = loadMap(path);
     ASSERT_EQ(loaded.layers.size(), 1u);
@@ -5721,7 +5721,7 @@ TEST(MapCompileSmoke, LayerZeroFadeSurvivesParseBakeSaveLoad) {
                     "fade_color": [0.9, 0.95, 1.0, 0.7], "fade_heights_mm": [0, 20000] } ] })json";
     ManifestSpec const spec = parseManifest(text);
     GameMap const baked = bakeMap(spec, {makeImage(2, 2, {0, 0, 0, 0})});
-    std::string const path = tempDir() + "/fade_smoke.fpsmap";
+    std::string const path = tempDir() + "/fade_smoke.ubdmap";
     saveMap(baked, path);
     GameMap const loaded = loadMap(path);
     ASSERT_EQ(loaded.layers.size(), 1u);

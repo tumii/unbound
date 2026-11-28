@@ -1,5 +1,5 @@
 // DEPRECATED, out of the map pipeline. The shipped map is now compiled from
-// authorable source (maps/rolling_hills_source/rolling_hills.json + its PNG)
+// authorable source (maps/ubdev_rolling_hills_source/ubdev_rolling_hills.json + its PNG)
 // by world/map_compile; regenerate with that tool, not this one. Kept only as
 // the reference generator the source was exported from (via world/map_export).
 #include <cmath>
@@ -497,7 +497,7 @@ int main() {
 
     appendStructures(map);
 
-    std::string const out_path = "maps/rolling_hills_1600x1600.fpsmap";
+    std::string const out_path = "maps/ubdev_rolling_hills.ubdmap";
     unbound::saveMap(map, out_path);
     std::printf("wrote %s (%u x %u grid, %zu structures)\n", out_path.c_str(),
                 map.layers[0].grid_width, map.layers[0].grid_height, map.structures.size());

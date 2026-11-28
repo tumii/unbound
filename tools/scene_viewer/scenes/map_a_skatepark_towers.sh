@@ -14,7 +14,7 @@ out="${1:-/tmp/unbound_sv/map_a_skatepark_towers}"
 V=bazel-bin/tools/scene_viewer/scene_viewer
 "$V" \
     --out "$out/up" \
-    --map skatepark \
+    --map ubd_skatepark \
     --spawn-xy 0,298000 \
     --camera free \
     --camera-frame world \
@@ -24,7 +24,7 @@ V=bazel-bin/tools/scene_viewer/scene_viewer
     --at 100
 "$V" \
     --out "$out/down" \
-    --map skatepark \
+    --map ubd_skatepark \
     --spawn-xy 0,298000 \
     --camera free \
     --camera-frame world \
@@ -34,7 +34,7 @@ V=bazel-bin/tools/scene_viewer/scene_viewer
     --at 100
 "$V" \
     --out "$out/drop" \
-    --map skatepark \
+    --map ubd_skatepark \
     --flags \
     --spawn-xy 0,298000,175000 \
     --camera free \

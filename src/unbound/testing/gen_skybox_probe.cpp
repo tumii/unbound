@@ -146,7 +146,7 @@ int main(int argc, char** argv) {
     std::string const heightmap_path = out_dir + "/probe_layer0.png";
     std::string const sky_path = out_dir + "/probe_sky.png";
     std::string const manifest_path = out_dir + "/probe_manifest.json";
-    std::string const fpsmap_path = out_dir + "/probe.fpsmap";
+    std::string const ubdmap_path = out_dir + "/probe.ubdmap";
 
     if (!writeFlatHeightmap16(heightmap_path, k_heightmap_n, k_flat_height_value)) {
         std::fprintf(stderr, "failed to write %s\n", heightmap_path.c_str());
@@ -178,13 +178,13 @@ int main(int argc, char** argv) {
     std::printf("wrote %s, %s, %s\n\n", heightmap_path.c_str(), sky_path.c_str(),
                 manifest_path.c_str());
     std::printf("bake it:\n  bazel run //src/unbound/world:map_compile -- %s %s\n\n",
-                manifest_path.c_str(), fpsmap_path.c_str());
+                manifest_path.c_str(), ubdmap_path.c_str());
     std::printf("view it (needs a real or software Vulkan device):\n");
     for (char const* camera : {"front", "side", "back", "top"}) {
         std::printf(
             "  bazel run //tools/scene_viewer:scene_viewer -- --map %s --camera %s "
             "--spawn ground --out %s/shots\n",
-            fpsmap_path.c_str(), camera, out_dir.c_str());
+            ubdmap_path.c_str(), camera, out_dir.c_str());
     }
     std::printf(
         "\nEach shot's dominant colour identifies which world direction the "

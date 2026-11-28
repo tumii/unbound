@@ -39,7 +39,7 @@ for model in mesh body; do
             "$@"
         "$V" \
             --out "$out/spawn_zone_${model}_${size}" \
-            --map testbed \
+            --map ubdev_testbed \
             --menu map-select \
             --size "$size" \
             --suit-model "$model" \

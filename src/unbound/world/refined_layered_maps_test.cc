@@ -59,7 +59,7 @@ struct Refined {
 class RefinedLayeredMapsTest : public ::testing::TestWithParam<Refined> {};
 
 TEST_P(RefinedLayeredMapsTest, BakesAtItsRefinedCellSize) {
-    GameMap const map = loadMap("maps/" + GetParam().name + ".fpsmap");
+    GameMap const map = loadMap("maps/" + GetParam().name + ".ubdmap");
     EXPECT_DOUBLE_EQ(map.cell_size_m, GetParam().cell_m);
     EXPECT_GT(map.layers.size(), 1u);
 }
@@ -67,7 +67,7 @@ TEST_P(RefinedLayeredMapsTest, BakesAtItsRefinedCellSize) {
 TEST_P(RefinedLayeredMapsTest, CellShrinksByTheRefineFactor) {
     Source const src = loadSource(GetParam().name);
     ASSERT_GT(src.spec.refine, 1) << "the manifest does not refine";
-    GameMap const shipped = loadMap("maps/" + GetParam().name + ".fpsmap");
+    GameMap const shipped = loadMap("maps/" + GetParam().name + ".ubdmap");
     GameMap const coarse = bakeWithRefine(src, 1);
     EXPECT_DOUBLE_EQ(shipped.cell_size_m * src.spec.refine, coarse.cell_size_m);
     EXPECT_DOUBLE_EQ(shipped.width_m, coarse.width_m);
@@ -79,7 +79,7 @@ TEST_P(RefinedLayeredMapsTest, AuthoredGridPointsKeepTheirDecodedHeights) {
     Source const src = loadSource(name);
     int const n = src.spec.refine;
     ASSERT_GT(n, 1) << "the manifest does not refine";
-    GameMap const shipped = loadMap("maps/" + name + ".fpsmap");
+    GameMap const shipped = loadMap("maps/" + name + ".ubdmap");
     GameMap const coarse = bakeWithRefine(src, 1);
     ASSERT_EQ(shipped.layers.size(), coarse.layers.size());
     auto const un = static_cast<std::uint32_t>(n);
@@ -99,8 +99,10 @@ TEST_P(RefinedLayeredMapsTest, AuthoredGridPointsKeepTheirDecodedHeights) {
 }
 
 INSTANTIATE_TEST_SUITE_P(Shipped, RefinedLayeredMapsTest,
-                         ::testing::Values(Refined{"cave", 1.0}, Refined{"cave_stress", 1.0},
-                                           Refined{"skatepark", 1.0}, Refined{"testbed", 1.0}),
+                         ::testing::Values(Refined{"ubd_cave", 1.0},
+                                           Refined{"ubdev_cave_stress", 1.0},
+                                           Refined{"ubd_skatepark", 1.0},
+                                           Refined{"ubdev_testbed", 1.0}),
                          [](auto const& info) { return info.param.name; });
 
 // Vertical distance from z to the nearest layer surface of `map` at (x, y).
@@ -115,7 +117,7 @@ double distanceToLayersMm(GameMap const& map, double x_mm, double y_mm, double z
 }
 
 TEST(RefinedCave, SolidOrVoidAwayFromTheLayersMatchesTheUnrefinedBake) {
-    Source const src = loadSource("cave");
+    Source const src = loadSource("ubd_cave");
     GameMap const refined = bakeWithRefine(src, src.spec.refine);
     GameMap const coarse = bakeWithRefine(src, 1);
     double const half_w = coarse.width_m * 500.0, half_d = coarse.depth_m * 500.0;

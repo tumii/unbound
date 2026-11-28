@@ -1,11 +1,11 @@
 # Maps for internal testing only: not listed by /map, not reachable by /force map or a vote,
 # not offered by the host tab. Reachable through the server config (map_path) and /dev_test_map.
-# One map stem per line (the .fpsmap file name without extension).
-carve_slope
-cave_stress
-pipe_park
-rock_garden
-rolling_hills_1600x1600
-testbed
-tilt_park
-tutorial
+# One map stem per line (the .ubdmap file name without extension).
+ubdev_carve_slope
+ubdev_cave_stress
+ubdev_pipe_park
+ubdev_rock_garden
+ubdev_rolling_hills
+ubdev_testbed
+ubdev_tilt_park
+ubd_tutorial

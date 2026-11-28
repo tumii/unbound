@@ -52,8 +52,8 @@ class NullChannel final : public Channel {
     void disconnect(PeerId /*peer*/) override {}
 };
 
-/// A catalogue stem baked into //maps:all_fpsmaps.
-constexpr char const* k_catalogue_stem = "cave";
+/// A catalogue stem baked into //maps:all_ubdmaps.
+constexpr char const* k_catalogue_stem = "ubd_cave";
 
 std::filesystem::path freshReplayDir() {
     char const* tmp = std::getenv("TEST_TMPDIR");
@@ -640,7 +640,7 @@ TEST_F(HostCommandsTest, ChangeMapRollsTheRecordingOntoTheNewStem) {
     std::vector<std::string> const lines = localLines();
     ASSERT_TRUE(startsWith(lines, "saved "));
     EXPECT_TRUE(std::any_of(lines.begin(), lines.end(), [](std::string const& l) {
-        return l.rfind("saved ", 0) == 0 && l.find("-cave-") != std::string::npos;
+        return l.rfind("saved ", 0) == 0 && l.find("-ubd_cave-") != std::string::npos;
     }));
 }
 

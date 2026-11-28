@@ -1,7 +1,7 @@
 # maps/tools
 
 Map authoring tools. `map_compile` / `map_export` are the C++ targets under
-`src/unbound/world` (they bake `maps/<name>_source/` into `maps/<name>.fpsmap`);
+`src/unbound/world` (they bake `maps/<name>_source/` into `maps/<name>.ubdmap`);
 this directory holds the standalone Python tools and the browser editor, none
 of which enter the Bazel game graph.
 
@@ -24,9 +24,9 @@ Python tests: `bazel test //maps/tools:ter_to_source_test //maps/tools:map_pack_
 A map is `maps/<name>_source/`: one root-level manifest `<name>.json`, one
 16-bit grayscale PNG per heightmap layer (`<name>_layerN.png`), a `skybox/` directory, an optional `editor.json` (editor session state,
 ignored by `map_compile`) and optional generator scripts (`gen_<name>.py`).
-Sources are checked in; `.fpsmap` files are build products. `maps/BUILD.bazel`
-has one `<name>_fpsmap_gen` genrule per map; `bazel build //...` bakes them all
-into the binaries' runfiles, `bazel build //maps:<name>_fpsmap_gen` bakes one.
+Sources are checked in; `.ubdmap` files are build products. `maps/BUILD.bazel`
+has one `<name>_ubdmap_gen` genrule per map; `bazel build //...` bakes them all
+into the binaries' runfiles, `bazel build //maps:<name>_ubdmap_gen` bakes one.
 A new map needs its genrule registered by hand.
 
 Manifest keys (see `world/map_compile_lib.cpp` for the full grammar):
@@ -49,12 +49,12 @@ A map that hosts `slice_wars` must satisfy `server/slice_wars.hpp`'s
 start: (1) `zones.size()` is odd and >= 3; (2) exactly one `flag_stand` per
 team; (3) team 1's stand lies inside `zones[0]` and team 2's inside
 `zones[n-1]`; (4) every zone has a linked spawn zone for team 1 and for team 2.
-`slice_valley_source/gen_slice_valley.py` generates the reference map.
+`ubd_slice_valley_source/gen_slice_valley.py` generates the reference map.
 
 Generated maps: `cave`, `cave_stress`, `testbed`, `drop`, `slice_valley`,
 `rabbit_hole`, `tilt_park`, `rock_garden` have `gen_*.py` scripts beside their source (`rabbit_hole`'s layers 0 and 1
-lie at the apron height under its hill outside the tunnels; outside the roof all three coincide); `tutorial_source/gen_tutorial.py`
-writes `tutorial_source/tutorial.json` and its heightmaps.
+lie at the apron height under its hill outside the tunnels; outside the roof all three coincide); `ubd_tutorial_source/gen_tutorial.py`
+writes `ubd_tutorial_source/ubd_tutorial.json` and its heightmaps.
 
 ## ter_to_source.py
 
@@ -94,7 +94,7 @@ terrain density with no `refine` key, named by a generation prefix:
 | `:classic_t2` | `t2_katabatic`, `t2_dangerous_crossing`, `t2_raindance`, `t2_riverdance`, `t2_scarabrae` | the mission's Torque square: 8 m (`cell_size_mm` 8000), `t2_scarabrae` 9 m (`cell_size_mm` 9000) |
 | `:classic_ta` | `ta_katabatic`, `ta_raindance`, `ta_dangerous_crossing`, `ta_arx_novena`, `ta_drydock` | every terrain sample of the extracted level at 5.12 m (`cell_size_mm` 5120) |
 
-The default playtest set (`:default_fpsmaps`, the only maps `//dist` ships)
+The default playtest set (`:default_ubdmaps`, the only maps `//dist` ships)
 keeps the smoothed postfix maps, but none has a source folder of its own: each
 is a second genrule on its classic source that runs `map_compile --refine N`,
 so the pair can never drift apart. `raindance_t1`, `dangerous_crossing_t1`,
@@ -694,14 +694,14 @@ exactly one `maps/<name>_source/` directory's files at the archive root (no
 directory prefix). Pure stdlib.
 
 ```sh
-python3 maps/tools/map_pack.py pack   maps/testbed_source            [-o testbed.unbmap]
-python3 maps/tools/map_pack.py unpack testbed.unbmap                  [-o maps/testbed_source] [--force]
-python3 maps/tools/map_pack.py check  testbed.unbmap | maps/testbed_source
+python3 maps/tools/map_pack.py pack   maps/ubdev_testbed_source            [-o testbed.unbmap]
+python3 maps/tools/map_pack.py unpack testbed.unbmap                  [-o maps/ubdev_testbed_source] [--force]
+python3 maps/tools/map_pack.py check  testbed.unbmap | maps/ubdev_testbed_source
 ```
 
 - `pack` writes `<name>.unbmap` to the cwd by default; exit 2 unless the source has exactly one root-level `*.json` besides an optional `editor.json`.
 - `unpack` writes to `maps/<name>_source` by default, refuses to overwrite an existing directory without `--force` (then files with matching names are replaced, others kept), and rejects entries with an absolute name or a `..` component.
-- `check` reports every finding (missing, wrong-depth or wrong-dimension heightmaps, a layer's `kind_mask` key, unsafe path, malformed or duplicated manifest, non-positive `cell_size_mm`): exit 0 with `ok: <name> (<n> layers, <w>x<h>)`, or 1 with one finding per line. It does not re-implement the bake's geometric validation (layer ordering, play bounds); `map_compile` / `bazel build //maps:<name>_fpsmap_gen` is the gate for those.
+- `check` reports every finding (missing, wrong-depth or wrong-dimension heightmaps, a layer's `kind_mask` key, unsafe path, malformed or duplicated manifest, non-positive `cell_size_mm`): exit 0 with `ok: <name> (<n> layers, <w>x<h>)`, or 1 with one finding per line. It does not re-implement the bake's geometric validation (layer ordering, play bounds); `map_compile` / `bazel build //maps:<name>_ubdmap_gen` is the gate for those.
 - A bundle may carry `editor.json` (`{"observer_mm": [x, y] | null, "active_layer": int, "plan_zoom": number}`), which the editor writes to resume a session.
 
 ## Browser editor
@@ -748,6 +748,6 @@ tree; there is no authentication.
 
 - `GET /api/maps`: every `maps/<stem>_source/` with one root-level manifest, sorted; fills the toolbar dropdown.
 - `GET` / `PUT /maps/<name>.unbmap`: pack / unpack that source directory on the fly; no bundle file exists on disk. `PUT` replaces the files the bundle names and leaves the rest (`gen_<name>.py`, licences, `editor.json`); it answers 400 with the failing `check_bundle` finding instead of writing a broken tree.
-- `POST /api/bake/<name>`: runs `bazel build //maps:<name>_fpsmap_gen` in the background (one at a time; a second POST gets 409). `GET /api/bake` polls `idle` / `running` / `done`, the exit code and the last 20 output lines. A running game must be restarted to pick up the new `.fpsmap`.
+- `POST /api/bake/<name>`: runs `bazel build //maps:<name>_ubdmap_gen` in the background (one at a time; a second POST gets 409). `GET /api/bake` polls `idle` / `running` / `done`, the exit code and the last 20 output lines. A running game must be restarted to pick up the new `.ubdmap`.
 - Baking a map created with New fails with Bazel's "no such target" until its genrule is registered in `maps/BUILD.bazel`.
 - Under `http:` / `https:` Save writes through the server and the map dropdown and Bake button appear; under `file://` they stay hidden and the editor issues no network requests.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The half-pipe: a medium suit skis along the straight course pipe at y = 132 m on `--map skatepark`
+# The half-pipe: a medium suit skis along the straight course pipe at y = 132 m on `--map ubd_skatepark`
 # (pipe from x = -52 m to 52 m, radius 6 m, axis at z = 20 m, so its bottom is at z = 14 m), seen
 # from a world camera above the rim, looking down the pipe. Checked with `scene_trace`: the suit
 # rides the bottom, at about 6.5, 13 and 19.3 m/s at the three shots.
@@ -13,7 +13,7 @@ cd "$(git rev-parse --show-toplevel)"
 out="${1:-/tmp/unbound_sv/ski_board_d_half_pipe}"
 bazel-bin/tools/scene_viewer/scene_viewer \
     --out "$out" \
-    --map skatepark \
+    --map ubd_skatepark \
     --suit medium \
     --spawn-xy -40000,132000,14500 \
     --camera free \

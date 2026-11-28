@@ -33,7 +33,7 @@ TEST(SkyLightKeysSmokeTest, AnAuthoredSunAndStarLevelReachTheDrawnSky) {
     GameMap const baked = bakeMap(spec, {layer}, sky);
 
     char const* dir = std::getenv("TEST_TMPDIR");
-    std::string const path = std::string(dir != nullptr ? dir : ".") + "/sky_keys_smoke.fpsmap";
+    std::string const path = std::string(dir != nullptr ? dir : ".") + "/sky_keys_smoke.ubdmap";
     saveMap(baked, path);
     GameMap const loaded = loadMap(path);
 

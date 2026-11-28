@@ -270,7 +270,7 @@ struct GameConfig {
     bool auto_close_spawn_screen = true;
 
     // -- World / net --
-    std::string map_path = "maps/drop.fpsmap";
+    std::string map_path = "maps/ubd_drop.ubdmap";
     int net_port = 7777;
     // Whether a hosting session (--host / --serve / the dedicated server) tries a
     // UPnP IGD port forward for net_port on start: true = try, releasing the mapping on a
@@ -1024,7 +1024,7 @@ DomainParseResult parseGameConfigDomain(ConfigSection section, std::string const
 std::string serializeGameConfigDomain(ConfigSection section, GameConfig const& config);
 
 /// \brief Whether `name` matches the saved-config name grammar `[a-z0-9][a-z0-9_-]{0,31}` (matches
-///   maps/*.fpsmap's convention).
+///   maps/*.ubdmap's convention).
 bool isValidConfigName(std::string const& name);
 
 /// \brief The on-disk file name for saved config `name` in `domain`: "<name>.<domain>.cfg".

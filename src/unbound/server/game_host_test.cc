@@ -1058,7 +1058,7 @@ TEST(GameHostTest, AnnouncesTheMapNameToJoiners) {
     initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
     LoopbackLink link;
     GameHost host(map, initial, &link.server(), spawn, 256, 5);
-    host.configureServerInfo("test", "maps/testbed.fpsmap", 8, true);
+    host.configureServerInfo("test", "maps/ubdev_testbed.ubdmap", 8, true);
     link.client().send(encodeHello());
 
     std::optional<std::string> announced;
@@ -1073,7 +1073,7 @@ TEST(GameHostTest, AnnouncesTheMapNameToJoiners) {
         }
     }
     ASSERT_TRUE(announced.has_value()) << "host never announced session info";
-    EXPECT_EQ(*announced, "maps/testbed.fpsmap");
+    EXPECT_EQ(*announced, "maps/ubdev_testbed.ubdmap");
 }
 
 // The slice-view flag rides every k_session_info the host sends --
@@ -1193,13 +1193,13 @@ TEST(GameHostTest, MapChangeSessionInfoCarriesSliceViewForbidden) {
     link.client().send(encodeHello());
     ASSERT_FALSE(collectSessionInfos(host, link, 20).empty());
 
-    host.changeMap("testbed", makeFlatMap(), initial);
+    host.changeMap("ubdev_testbed", makeFlatMap(), initial);
     // Only the map-change announcement is looked at: collect for fewer ticks than any cadence
     // could matter, and require the new map name so the datagram is provably the new one.
     std::vector<SessionInfoData> const infos = collectSessionInfos(host, link, 3);
     bool saw_new_map = false;
     for (SessionInfoData const& info : infos) {
-        if (info.map_name == "maps/testbed.fpsmap") saw_new_map = true;
+        if (info.map_name == "maps/ubdev_testbed.ubdmap") saw_new_map = true;
         EXPECT_FALSE(info.slice_view_allowed);
     }
     EXPECT_TRUE(saw_new_map) << "no session info for the new map after changeMap";
@@ -4370,7 +4370,7 @@ struct VoiceSession {
                   return makeAgent(x, 5'000.0, 0);
               },
               256, 5) {
-        host.configureServerInfo("voice", "maps/testbed.fpsmap", 8, listen_host);
+        host.configureServerInfo("voice", "maps/ubdev_testbed.ubdmap", 8, listen_host);
         near.link = &link.client();
         far.link = &link.addClient();
         near.agent_id = handshakeOn(host, link, *near.link, &near.stream);
@@ -5680,7 +5680,7 @@ TEST(GameHostLoadoutsOnJoin, MapChangeDeliversEveryAgentsLoadoutAfterTheWelcome)
     WorldState next = egoAndTwoBotsOfDistinctLoadouts();
     next.agents[1].spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_shotgun;
-    host.changeMap("testbed", makeFlatMap(), next);
+    host.changeMap("ubdev_testbed", makeFlatMap(), next);
     WorldState const after_change = host.state();
 
     LoadoutsSeen const seen = collectLoadouts(host, link, reliable, reliable_ticks, 30);

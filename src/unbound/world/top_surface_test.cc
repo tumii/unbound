@@ -207,15 +207,15 @@ TEST(TopSurfaceHeight, BoundedPairGivesItsTopInsideTheFootprintAndLayerZeroOutsi
 }
 
 TEST(TopSurfaceHeight, IsTheHighestBoundedIntervalTopOnEveryShippedMap) {
-    std::vector<std::string> const names = {"cave",
-                                            "cave_stress",
-                                            "rolling_hills_1600x1600",
-                                            "testbed",
-                                            "tutorial",
-                                            "drop",
-                                            "pipe_park",
-                                            "skatepark",
-                                            "slice_valley",
+    std::vector<std::string> const names = {"ubd_cave",
+                                            "ubdev_cave_stress",
+                                            "ubdev_rolling_hills",
+                                            "ubdev_testbed",
+                                            "ubd_tutorial",
+                                            "ubd_drop",
+                                            "ubdev_pipe_park",
+                                            "ubd_skatepark",
+                                            "ubd_slice_valley",
                                             "katabatic_t2",
                                             "dangerous_crossing_t2",
                                             "raindance_t2",
@@ -227,10 +227,10 @@ TEST(TopSurfaceHeight, IsTheHighestBoundedIntervalTopOnEveryShippedMap) {
                                             "dangerous_crossing_ta",
                                             "arx_novena_ta",
                                             "ta_drydock",
-                                            "rabbit_hole"};
+                                            "ubd_rabbit_hole"};
     constexpr int k_steps = 24;
     for (std::string const& name : names) {
-        GameMap const map = loadMap("maps/" + name + ".fpsmap");
+        GameMap const map = loadMap("maps/" + name + ".ubdmap");
         double const w_mm = map.width_m * 1000.0;
         double const d_mm = map.depth_m * 1000.0;
         for (int iy = 0; iy < k_steps; ++iy) {

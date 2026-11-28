@@ -17,7 +17,7 @@ namespace unbound {
 
 namespace {
 
-// .fpsmap binary layout (little-endian, native float/double widths):
+// .ubdmap binary layout (little-endian, native float/double widths):
 //   char[8]   magic "UNBNDMAP"
 //   double    width_m
 //   double    depth_m

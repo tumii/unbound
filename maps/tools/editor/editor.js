@@ -1833,7 +1833,7 @@
       }
       dom.bakeButton.disabled = false;
       if (status.exitCode === 0) {
-        setStatus("bake ok: //maps:" + stem + "_fpsmap_gen — restart ./play to load it");
+        setStatus("bake ok: //maps:" + stem + "_ubdmap_gen — restart ./play to load it");
       } else {
         var lines = status.tail ? status.tail.split("\n") : [];
         var lastLine = lines.length ? lines[lines.length - 1] : "";
@@ -1853,7 +1853,7 @@
     if (!state.model || !Editor.server.available()) return;
     var stem = manifestStem(state.model);
     dom.bakeButton.disabled = true;
-    setStatus("baking //maps:" + stem + "_fpsmap_gen…");
+    setStatus("baking //maps:" + stem + "_ubdmap_gen…");
     Editor.server.startBake(stem).then(function () {
       pollBake(stem);
     }).catch(function (err) {

@@ -21,7 +21,7 @@ namespace {
 // End to end through the renderer's entry points on the shipped map: loadMap, buildStructureMesh,
 // appendFeatureMeshes and featureLights.
 TEST(FeatureMeshSmokeTest, RockGardenBuildsBoundedFeatureMeshesAndOneCrystalLight) {
-    GameMap const map = loadMap("maps/rock_garden.fpsmap");
+    GameMap const map = loadMap("maps/ubdev_rock_garden.ubdmap");
     ASSERT_EQ(map.features.size(), 12u);
 
     auto const start = std::chrono::steady_clock::now();

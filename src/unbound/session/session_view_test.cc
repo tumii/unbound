@@ -489,10 +489,10 @@ TEST(SessionViewBuilderSetMapLoadingTest, DefaultIsEmpty) {
 TEST(SessionViewBuilderSetMapLoadingTest, PublishedViewCarriesTheValueAndItsClear) {
     SessionViewBuilder builder;
     SnapshotBuffer<SessionView> buffer;
-    builder.setMapLoading(shell::SessionMapLoad{"maps/skatepark.fpsmap", "ctf"});
+    builder.setMapLoading(shell::SessionMapLoad{"maps/ubd_skatepark.ubdmap", "ctf"});
     builder.publish(&buffer);
     ASSERT_TRUE(buffer.read().map_loading.has_value());
-    EXPECT_EQ(buffer.read().map_loading->map_name, "maps/skatepark.fpsmap");
+    EXPECT_EQ(buffer.read().map_loading->map_name, "maps/ubd_skatepark.ubdmap");
     EXPECT_EQ(buffer.read().map_loading->mode_name, "ctf");
     builder.setMapLoading(std::nullopt);
     builder.publish(&buffer);

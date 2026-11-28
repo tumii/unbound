@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Terrain and structures under the map's authored sun or moon: one sun map (rabbit_hole, seen from
 # above at 60 m so its slopes fill the frame), one moon map (skatepark: a pale blue-white disc, low
-# levels) and one map without a sun (rolling_hills_1600x1600), the latter two with a medium suit
+# levels) and one map without a sun (ubdev_rolling_hills), the latter two with a medium suit
 # seen from the side at 12 m; 1280x720, shot at 300 ms.
 # katabatic_t2, drop, arx_novena_ta and raindance_t2 are shot the same way (side, 12 m); the last
 # stands at a spawn point (--spawn-xy) where open ground, a slope, a structure and sky are in frame.
@@ -28,8 +28,8 @@ cd "$(git rev-parse --show-toplevel)"
 
 out="${1:-/tmp/unbound_sv/scene_light_a_maps}"
 shift || true
-for shot in rabbit_hole:top:60000 skatepark:side:12000 rolling_hills_1600x1600:side:12000 \
-    katabatic_t2:side:12000 drop:side:12000 arx_novena_ta:side:12000 \
+for shot in ubd_rabbit_hole:top:60000 ubd_skatepark:side:12000 ubdev_rolling_hills:side:12000 \
+    katabatic_t2:side:12000 ubd_drop:side:12000 arx_novena_ta:side:12000 \
     raindance_t2:side:12000:-147512,406480; do
     IFS=: read -r map camera distance spawn_xy <<<"$shot"
     extra=()

@@ -202,7 +202,7 @@ bool onRoof(PlayerState const& p, Scene const& sc) {
 }
 
 TEST(StructureGridSmokeTest, AGriddedAndAGridClearedMapStepTheSameStateEveryTick) {
-    GameMap const map = loadMap("maps/katabatic_t2.fpsmap");
+    GameMap const map = loadMap("maps/katabatic_t2.ubdmap");
     ASSERT_TRUE(structureGridCovers(map.structure_grid, map.structures.size()));
     GameMap cleared = map;
     cleared.structure_grid = StructureGrid{};

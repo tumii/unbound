@@ -42,12 +42,12 @@ class TempMapDir : public ::testing::Test {
     }
 };
 
-TEST_F(TempMapDir, DiscoversRegularFpsmapFilesSortedAndDeduplicated) {
-    touchFile("b.fpsmap");
-    touchFile("a.fpsmap");
-    std::string const duplicate_stem_file = "a.fpsmap";
+TEST_F(TempMapDir, DiscoversRegularUbdmapFilesSortedAndDeduplicated) {
+    touchFile("b.ubdmap");
+    touchFile("a.ubdmap");
+    std::string const duplicate_stem_file = "a.ubdmap";
     std::string const wrong_extension_file = "c.txt";
-    std::string const directory_not_a_regular_file = "d.fpsmap";
+    std::string const directory_not_a_regular_file = "d.ubdmap";
     touchFile(duplicate_stem_file);
     touchFile(wrong_extension_file);
     touchDir(directory_not_a_regular_file);
@@ -148,9 +148,9 @@ TEST(MakeMapCatalogTest, EveryNameInternalListsNothing) {
 // --- discoverMapCatalog ---------------------------------------------------------------------
 
 TEST_F(TempMapDir, CatalogueTakesTheManifestsStemsOutOfTheListedMaps) {
-    touchFile("a.fpsmap");
-    touchFile("b.fpsmap");
-    touchFile("c.fpsmap");
+    touchFile("a.ubdmap");
+    touchFile("b.ubdmap");
+    touchFile("c.ubdmap");
     std::ofstream(dir() + "/" + std::string(k_internal_maps_file_name)) << "# internal\nb\n";
     MapCatalog const c = discoverMapCatalog(dir());
     EXPECT_EQ(c.all, (Names{"a", "b", "c"}));
@@ -158,15 +158,15 @@ TEST_F(TempMapDir, CatalogueTakesTheManifestsStemsOutOfTheListedMaps) {
 }
 
 TEST_F(TempMapDir, WithoutAManifestEveryMapIsListed) {
-    touchFile("a.fpsmap");
-    touchFile("b.fpsmap");
+    touchFile("a.ubdmap");
+    touchFile("b.ubdmap");
     MapCatalog const c = discoverMapCatalog(dir());
     EXPECT_EQ(c.all, (Names{"a", "b"}));
     EXPECT_EQ(c.listed, c.all);
 }
 
 TEST_F(TempMapDir, AManifestThatIsADirectoryCountsAsMissing) {
-    touchFile("a.fpsmap");
+    touchFile("a.ubdmap");
     touchDir(std::string(k_internal_maps_file_name));
     MapCatalog const c = discoverMapCatalog(dir());
     EXPECT_EQ(c.all, (Names{"a"}));
@@ -191,6 +191,15 @@ TEST(ShippedInternalMapsTest, EveryManifestStemNamesABakedMap) {
     for (std::string const& stem : parseInternalMapList(text.str())) {
         EXPECT_TRUE(std::find(baked.begin(), baked.end(), stem) != baked.end())
             << stem << " names no baked map";
+    }
+}
+
+TEST(ShippedInternalMapsTest, ListedCatalogueHasNoDevMapAndNoTutorial) {
+    MapCatalog const catalog = discoverMapCatalog("maps");
+    ASSERT_FALSE(catalog.listed.empty());
+    for (std::string const& stem : catalog.listed) {
+        EXPECT_FALSE(stem.starts_with("ubdev_")) << stem << " is a dev map but listed";
+        EXPECT_NE(stem, "ubd_tutorial");
     }
 }
 

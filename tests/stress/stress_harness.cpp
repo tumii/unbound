@@ -38,7 +38,7 @@
 namespace {
 
 struct Args {
-    std::string map_path = "maps/cave_stress.fpsmap";
+    std::string map_path = "maps/ubdev_cave_stress.ubdmap";
     int num_clients = 64;
     int duration_s = 60;
     std::uint16_t port = 7777;

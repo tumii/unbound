@@ -661,7 +661,7 @@ TEST(ClearanceAlongReferenceTest, LayersOnDifferentGridsMatchTheReference) {
 
 TEST(ClearanceAlongReferenceTest, RandomRaysOnRealMapsMatchTheReference) {
     for (std::string const path :
-         {"maps/skatepark.fpsmap", "maps/cave.fpsmap", "maps/testbed.fpsmap"}) {
+         {"maps/ubd_skatepark.ubdmap", "maps/ubd_cave.ubdmap", "maps/ubdev_testbed.ubdmap"}) {
         SCOPED_TRACE(path);
         GameMap const map = loadMap(path);
         ASSERT_FALSE(map.layers.empty());
@@ -881,7 +881,7 @@ TEST(ClearanceAlongReferenceTest, AGapRegionOnTheTopLayerMatchesTheReference) {
 // Starts 0.5 m to 3 m above every floor of the column (the top of each closed solid interval),
 // so stacked floors and low ground such as a canyon all get starts.
 TEST(ClearanceAlongReferenceTest, StartsAboveEveryFloorOfTheRealMapsMatchTheReference) {
-    for (std::string const path : {"maps/skatepark.fpsmap", "maps/cave.fpsmap"}) {
+    for (std::string const path : {"maps/ubd_skatepark.ubdmap", "maps/ubd_cave.ubdmap"}) {
         SCOPED_TRACE(path);
         GameMap const map = loadMap(path);
         ASSERT_FALSE(map.layers.empty());
@@ -933,7 +933,7 @@ TEST(ClearanceAlongReferenceTest, StartsAboveEveryFloorOfTheRealMapsMatchTheRefe
 }
 
 TEST(PointInSolidColumnTest, AgreesWithSolidIntervalsMembershipOnTheRealMaps) {
-    for (std::string const path : {"maps/skatepark.fpsmap", "maps/cave.fpsmap"}) {
+    for (std::string const path : {"maps/ubd_skatepark.ubdmap", "maps/ubd_cave.ubdmap"}) {
         SCOPED_TRACE(path);
         GameMap const map = loadMap(path);
         ASSERT_FALSE(map.layers.empty());
@@ -1066,7 +1066,7 @@ TEST(ClearanceAlongGridTest, CoveringGridEmptyGridAndNonCoveringGridGiveEqualHit
 
 TEST(ClearanceAlongGridTest, RandomRaysOnRealMapsAreEqualWithTheLoadedGridAndWithoutIt) {
     for (std::string const path :
-         {"maps/skatepark.fpsmap", "maps/cave.fpsmap", "maps/testbed.fpsmap"}) {
+         {"maps/ubd_skatepark.ubdmap", "maps/ubd_cave.ubdmap", "maps/ubdev_testbed.ubdmap"}) {
         SCOPED_TRACE(path);
         GameMap const map = loadMap(path);
         ASSERT_FALSE(map.layers.empty());

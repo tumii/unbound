@@ -16,7 +16,7 @@ namespace {
 class RefinedMapsTest : public ::testing::TestWithParam<std::string> {};
 
 TEST_P(RefinedMapsTest, BakesAtOneMetreCellsWithAFiniteSurface) {
-    GameMap const map = loadMap("maps/" + GetParam() + ".fpsmap");
+    GameMap const map = loadMap("maps/" + GetParam() + ".ubdmap");
     EXPECT_DOUBLE_EQ(map.cell_size_m, 1.0);
     ASSERT_EQ(map.layers.size(), 1u);
     MapLayer const& layer = map.layers[0];
@@ -29,10 +29,10 @@ TEST_P(RefinedMapsTest, BakesAtOneMetreCellsWithAFiniteSurface) {
 }
 
 INSTANTIATE_TEST_SUITE_P(Shipped, RefinedMapsTest,
-                         ::testing::Values("carve_slope", "dangerous_crossing_t1",
+                         ::testing::Values("ubdev_carve_slope", "dangerous_crossing_t1",
                                            "dangerous_crossing_t2", "katabatic_t2", "raindance_t1",
-                                           "raindance_t2", "rolling_hills_1600x1600",
-                                           "slice_valley"));
+                                           "raindance_t2", "ubdev_rolling_hills",
+                                           "ubd_slice_valley"));
 
 }  // namespace
 }  // namespace unbound

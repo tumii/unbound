@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# A light gliding on skis over the open drop map (`--map drop --spawn air --spawn-xy 60000,0`, clear
+# A light gliding on skis over the open drop map (`--map ubd_drop --spawn air --spawn-xy 60000,0`, clear
 # of walls), seen from above (the dish ellipse in plan) and from the side, at 1280x720 and
 # 1920x1080.
 # Timeline: spawned 10 m up, jetting forward 0-900 ms to build speed; ski held from 900 ms to
@@ -35,7 +35,7 @@ for camera in top side; do
             --camera "$camera" \
             --distance 4000 \
             --size "$size" \
-            --map drop \
+            --map ubd_drop \
             --spawn air \
             --spawn-xy 60000,0 \
             --do "jet:900@0,move:f:900@0,ski:2100@900,move:f:800@1800,look:90,0@2200" \
