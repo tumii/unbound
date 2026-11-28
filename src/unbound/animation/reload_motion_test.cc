@@ -627,6 +627,45 @@ TEST(PistolMagazinePoseTest, SlidesOutOfTheGripBeforeTheHandTakesIt) {
     }
 }
 
+// Just before the hand takes it, the magazine lies straight below the seat (the seated magazine's
+// centre) by the travel `D * p / 0.2`, with `D = max(out, 2 * grip_span - trigger half height +
+// e)`.
+TEST(PistolMagazinePoseTest, JustBeforeTheHandTakesItTheMagazineIsTheTravelBelowTheSeat) {
+    double const p = 0.199;
+    Vec3<Length> const half = weaponFrameVec(k_pistol_magazine_half_extents);
+    Length const e = magnitude(half);
+    int checked = 0;
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = pistolReloadAt(suit, p);
+        WeaponAim const aim = levelAim(state, 0.0);
+        WeaponBoxPose const held = heldWeaponPose(state, aim);
+        std::optional<WeaponBoxPose> const magazine = pistolMagazinePose(state, aim, k_now);
+        if (!magazine.has_value()) continue;  // out point beyond reach: covered above
+        ++checked;
+        Length const d = std::max(Length{k_pistol_magazine_out_mm},
+                                  Length{MilliMeterF64{2 * suitHand(suit).grip_span}} -
+                                      Length{MilliMeterF64{k_weapon_trigger_half_extents.up}} + e);
+        Vec3<Length> const seat = triggerGripPoint(held, WeaponType::k_pistol) -
+                                  held.up * MilliMeterF64{k_pistol_magazine_seat_drop};
+        expectVecNear(seat - held.up * (d * (p / 0.2)), magazine->center, 1e-3 * mm);
+    }
+    EXPECT_GT(checked, 0);
+}
+
+// The loose magazine's seat is the seated magazine part's centre: at p = 0 the centre equals the
+// last part weaponPartPoses appends for the light pistol on a hand-held carrier.
+TEST(PistolMagazineCenterTest, TheSeatIsTheCentreOfTheSeatedMagazinePart) {
+    WeaponBoxPose envelope = tiltedShotgun();
+    envelope.half_extents = weaponFrameVec(weaponBoxHalfExtents(WeaponType::k_pistol));
+    std::optional<Vec3<Length>> const seat =
+        detail::pistolMagazineCenter(envelope, WeaponType::k_pistol, 0.0);
+    ASSERT_TRUE(seat.has_value());
+    WeaponPartPoses const parts = weaponPartPoses(envelope, WeaponType::k_pistol, 0.0, 0.0, 0.0,
+                                                  weapon::WeaponCategoryType::k_side_arm);
+    ASSERT_GE(parts.count, 1U);
+    expectVecNear(parts.parts[parts.count - 1].pose.center, *seat, k_tol);
+}
+
 // The slide is monotonic: the magazine moves further below the grip as p grows toward 0.2, and
 // covers at least the out distance (D >= k_pistol_magazine_out_mm) by the end of it.
 TEST(PistolMagazinePoseTest, SlideDepthGrowsWithProgressAndReachesTheOutDistance) {
