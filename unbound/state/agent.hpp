@@ -193,10 +193,10 @@ struct AgentSlots {
     /// recovery s's entry is raised to at least
     /// `max(0, slotSwitchDuration(suit_type, loadout.weapons, s) - (now - switched_at))`, so s
     /// cannot fire before `switched_at + slotSwitchDuration(...)` (a larger remaining fire cooldown
-    /// keeps governing). That duration is the destination's: a tenth of the suit's
-    /// `slot_switch_duration` (rounded up to a tick) when s is carried by the side-arm carrier,
-    /// `k_robot_arm_draw_duration` when s is the occupied arm slot or the large carrier's slot, the
-    /// suit's duration otherwise (game/loadout.hpp).
+    /// keeps governing). That duration is the destination's: the suit's
+    /// `slot_switch_duration / k_sidearm_switch_divisor` (rounded up to a tick) when s is carried
+    /// by the side-arm carrier, `k_robot_arm_draw_duration` when s is the occupied arm slot or the
+    /// large carrier's slot, the suit's duration otherwise (game/loadout.hpp).
     std::array<NanosecondI64, k_inventory_slot_count> cooldown_remaining{};
     /// Rounds left in each slot's magazine -- 0 for a slot whose weapon isn't a
     /// magazine weapon (`magazineRounds(weapons[i]) == 0`), stamped to `magazineRounds(weapons[i])`

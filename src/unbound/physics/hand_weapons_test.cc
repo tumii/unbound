@@ -31,7 +31,7 @@ constexpr std::int64_t k_now_ns = 1000 * k_physics_tick_ns;
 TickPoint const k_now = tickFromNanos(k_now_ns);
 NanosecondI64 const k_tick = k_physics_tick_ns * ns;
 
-constexpr std::uint8_t k_pistol_slot = 1;    // automatic, magazine, side arm
+constexpr std::uint8_t k_pistol_slot = 1;    // the side-arm slot; the pistol by default
 constexpr std::uint8_t k_auto_slot = 2;      // automatic, magazine, no spin-up
 constexpr std::uint8_t k_chaingun_slot = 3;  // automatic with spin-up
 constexpr std::uint8_t k_empty_slot = 4;
