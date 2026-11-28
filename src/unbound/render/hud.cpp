@@ -2597,24 +2597,28 @@ void drawFollowAnnouncement(HudState const& hud_state, float viewport_w, float v
                     announcement.name.c_str(), font_px);
 }
 
-/// \brief Draws the build stamp (drawHudLayout's last step): `hud_state.build_stamp` with its
-///   top-left at `buildStampOrigin(hud_state.layout, viewport_w, viewport_h)` and
-///   `hud_state.build_note` `k_build_stamp_line_pitch_px` below it, each only when non-empty, at
-///   `k_build_stamp_font_px`, opaque white with a 1 px black outline.
+/// \brief Draws the build stamp (drawHudLayout's last step): `hud_state.build_stamp`,
+///   `hud_state.build_map` and `hud_state.build_note`, line k (1, 2, 3) with its top-left at
+///   `buildStampOrigin(hud_state.layout, viewport_w, viewport_h)` moved down by (k - 1) *
+///   `k_build_stamp_line_pitch_px`, each only when non-empty (an empty line leaves its slot
+///   blank), at `k_build_stamp_font_px`, opaque white with a 1 px black outline.
 void drawBuildStamp(HudState const& hud_state, float viewport_w, float viewport_h) {
-    if (hud_state.build_stamp.empty() && hud_state.build_note.empty()) return;
+    if (hud_state.build_stamp.empty() && hud_state.build_map.empty() &&
+        hud_state.build_note.empty()) {
+        return;
+    }
     render::HudPoint const origin =
         render::buildStampOrigin(hud_state.layout, viewport_w, viewport_h);
     ImDrawList* const draw_list = ImGui::GetBackgroundDrawList();
     ImU32 const white = IM_COL32(255, 255, 255, 255);
-    if (!hud_state.build_stamp.empty()) {
-        addTextWithOutline(draw_list, ImVec2(origin.x, origin.y), white,
-                           hud_state.build_stamp.c_str(), render::k_build_stamp_font_px);
-    }
-    if (!hud_state.build_note.empty()) {
+    std::array<std::string const*, 3> const lines{&hud_state.build_stamp, &hud_state.build_map,
+                                                  &hud_state.build_note};
+    for (std::size_t slot = 0; slot < lines.size(); ++slot) {
+        if (lines[slot]->empty()) continue;
         addTextWithOutline(draw_list,
-                           ImVec2(origin.x, origin.y + render::k_build_stamp_line_pitch_px), white,
-                           hud_state.build_note.c_str(), render::k_build_stamp_font_px);
+                           ImVec2(origin.x, origin.y + static_cast<float>(slot) *
+                                                           render::k_build_stamp_line_pitch_px),
+                           white, lines[slot]->c_str(), render::k_build_stamp_font_px);
     }
 }
 

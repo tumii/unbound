@@ -171,12 +171,12 @@ void drawProfilePanel(HudState const& hud_state, int display_w, int display_h);
 ///   `followAnnouncementCentreY(*layout, w, h)` (`h / 4` without a layout),
 ///   `k_follow_announce_font_scale` times the HUD font, white at that alpha with a 1 px black halo,
 ///   on top of every element; no element gate (gameplay or spectator) applies to it. Last of all,
-///   whatever the layout and with no gate: `hud_state.build_stamp` and then
-///   `hud_state.build_note`, each only when non-empty, the first with its top-left at
-///   `render::buildStampOrigin(hud_state.layout, viewport_w, viewport_h)` and the second
-///   `render::k_build_stamp_line_pitch_px` below it, at `render::k_build_stamp_font_px`, opaque
-///   white with a 1 px opaque black outline (the text at all eight 1 px neighbour offsets), on top
-///   of every other HUD mark.
+///   whatever the layout and with no gate: `hud_state.build_stamp`,
+///   `hud_state.build_map` and `hud_state.build_note`, each only when non-empty, line k (1, 2, 3)
+///   with its top-left at `render::buildStampOrigin(hud_state.layout, viewport_w, viewport_h)`
+///   moved down by (k - 1) * `render::k_build_stamp_line_pitch_px` (fixed slots: an empty line
+///   leaves its slot blank), at `render::k_build_stamp_font_px`, opaque white with a 1 px opaque
+///   black outline (the text at all eight 1 px neighbour offsets), on top of every other HUD mark.
 /// \pre viewport_w > 0 && viewport_h > 0 (resolveHudRect's own precondition; forwarded here
 ///   unchanged for every element that draws).
 void drawHudLayout(HudState const& hud_state, ColorPalette const& palette, float viewport_w,
