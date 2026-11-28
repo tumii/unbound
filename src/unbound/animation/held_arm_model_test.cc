@@ -148,7 +148,10 @@ TEST(HeldArmModelTest, EverySettledHoldOfTheFullSetIsReachableWithinLimitsAndCli
             std::string const where = std::string(suit::name(suit)) + " " + caseName(v.where) +
                                       " " + (v.arm == BodySide::k_left ? "left" : "right") + " " +
                                       kindName(v.kind);
-            if (heldArmRecordedDeviation(suit, v.where.weapon, v.where.carrier, v.where.driven)) {
+            // The predicate's Doxygen: there the right arm leaves its joint-limit table; nothing
+            // else is excepted.
+            if (v.arm == BodySide::k_right && v.kind == HeldArmViolationKind::k_limits &&
+                heldArmRecordedDeviation(suit, v.where.weapon, v.where.carrier, v.where.driven)) {
                 ++recorded;
                 std::printf("[measured] recorded deviation %s depth %.2f\n", where.c_str(),
                             v.depth_mm);

@@ -932,5 +932,27 @@ TEST(SideArmHoldSmokeTest, ALevelPistolHasAStraightWristAndTheLeftHandOnTheSuppo
     }
 }
 
+// Smoke, through the renderers' entry point: the medium's settled pistol at level aim is gripped,
+// supported by the left hand, its right wrist inside the wrist rule's level bounds, and the table's
+// grip at or right of the body axis.
+TEST(SideArmHoldSmokeTest, AMediumLevelPistolIsGrippedSupportedAndKeepsTheWristRule) {
+    constexpr TickPoint k_later = tickFromNanos(10'000'000'000);
+    suit::SuitType const suit = suit::SuitType::k_medium;
+    HoldCase const c = holdCase(suit, HoldClass::k_side_arm, weapon::WeaponType::k_pistol, 0.0);
+    AgentPresentation presentation;
+    presentation.previous_slot = c.state.live.slots.current;
+    HumanArmPoses const arms = humanArmPoses(c.state, c.aim, k_later, c.motion, presentation);
+    EXPECT_EQ(arms.right.hold, HandHold::k_grip);
+    EXPECT_EQ(arms.left.hold, HandHold::k_support);
+    WristAngles const w = wristAngles(arms.right);
+    double const b = holdWristMaxDeg(0.0);
+    EXPECT_LE(w.deviation_deg, b);
+    EXPECT_GE(w.deviation_deg, -k_hold_wrist_radial_max_deg);
+    EXPECT_LE(std::abs(w.flexion_deg), b);
+    for (HoldKey const& key : holdCurve(suit, HoldClass::k_side_arm)) {
+        EXPECT_GE(key.grip.right, k_hold_side_arm_grip_right_min);
+    }
+}
+
 }  // namespace
 }  // namespace unbound::tools
