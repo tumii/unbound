@@ -2685,6 +2685,7 @@ cc_test(
         ":types",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/world:map_data",
+        "//src/unbound/world:structure_contains",
         "//unbound/common:units",
         "//unbound/common:weapon",
         "//unbound/game:contact",
