@@ -1027,6 +1027,7 @@ cc_test(
     name = "projectile_type_test",
     srcs = ["projectile_type_test.cc"],
     deps = [
+        ":types",
         "//unbound/common:enum",
         "//unbound/common:weapon",
         "@googletest//:gtest",
@@ -1829,6 +1830,29 @@ cc_test(
         "//unbound/common:weapon",
         "//unbound/state:agent",
         "//unbound/state:controls",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The revolver's heavy bullet through stepWorld: flies and hits as the pistol's light bullet.
+cc_test(
+    name = "heavy_bullet_flight_test",
+    srcs = ["heavy_bullet_flight_test.cc"],
+    deps = [
+        ":sim",
+        ":types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:direct_hit",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:events",
+        "//unbound/state:projectile",
+        "//unbound/state:world",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

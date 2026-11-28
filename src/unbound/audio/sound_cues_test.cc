@@ -578,13 +578,14 @@ TEST(HasFlybyTest, FollowsTheProjectileType) {
     for (WeaponType const w : allWeapons()) {
         weapon::ProjectileType const p = weapon::projectile(w);
         bool const expected =
-            p == weapon::ProjectileType::k_bullet_light || p == weapon::ProjectileType::k_disc ||
+            weapon::isBullet(p) || p == weapon::ProjectileType::k_disc ||
             p == weapon::ProjectileType::k_bolt || p == weapon::ProjectileType::k_grenade ||
             p == weapon::ProjectileType::k_launcher_grenade ||
             p == weapon::ProjectileType::k_mortar_shell || p == weapon::ProjectileType::k_ball;
         EXPECT_EQ(hasFlyby(w), expected) << static_cast<int>(w);
     }
     EXPECT_TRUE(hasFlyby(WeaponType::k_chaingun_l));
+    EXPECT_TRUE(hasFlyby(WeaponType::k_revolver));
     EXPECT_FALSE(hasFlyby(WeaponType::k_railgun));
     EXPECT_FALSE(hasFlyby(WeaponType::k_none));
 }

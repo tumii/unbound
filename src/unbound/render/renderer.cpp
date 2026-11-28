@@ -1473,7 +1473,7 @@ void drawWeaponBoxes(SDL_Renderer* renderer, Camera const& camera, Slice const& 
         pistolMagazinePose(state, aim, now, BodyMotion{}, presentation);
     if (magazine.has_value()) {
         drawWeaponBoxRect(renderer, camera, slice, *magazine,
-                          weaponColor(weapon::WeaponType::k_pistol));
+                          weaponColor(state.spawn.loadout.weapons[state.live.slots.current]));
     }
 }
 

@@ -47,6 +47,15 @@ inline constexpr std::array k_projectiles = std::to_array<ProjectileDescription>
          .mass = 0.04 * kg,
          .air_drag = 5e-8 / mm},
         {//
+         .type = ProjectileType::k_bullet_heavy,
+         .name = "bullet_heavy",
+         .display_name = "Heavy Bullet",
+         .color = Color{204, 184, 41, 255},
+         .radius = 60.0 * mm,
+         // mass: the ejected projectile, not the cartridge
+         .mass = 0.04 * kg,
+         .air_drag = 5e-8 / mm},
+        {//
          .type = ProjectileType::k_disc,
          .name = "disc",
          .display_name = "Disc",

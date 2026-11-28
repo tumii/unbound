@@ -228,24 +228,28 @@ constexpr double k_tracer_fill_step_radius_factor = .5;  // sample spacing, in b
 constexpr int k_tracer_max_fill_per_segment =
     24;  // cap so a very fast round can't explode the count
 
-// Per-kind overrides: chaingun rounds render as a tapered cone tracer (usesConeTracer below)
-// instead of the general sphere streak (the streak reads as a chain of dim beads with gaps at 833
-// m/s / 10ms ticks; a solid cone per path segment reads as continuous lines of fire instead).
+// Per-kind overrides: bullets (`weapon::isBullet`) render as a tapered cone tracer (usesConeTracer
+// below) instead of the general sphere streak (the streak reads as a chain of dim beads with gaps
+// at 833 m/s / 10ms ticks; a solid cone per path segment reads as continuous lines of fire
+// instead).
 
-/// \brief The tracer streak's alpha just behind the head, for a projectile of `kind`.
+/// \brief The tracer streak's alpha just behind the head, for a projectile of `kind`; both bullet
+///   bodies share one value.
 constexpr float tracerHeadAlphaForProjectile(weapon::ProjectileType kind) {
     switch (kind) {
         case weapon::ProjectileType::k_bullet_light:
+        case weapon::ProjectileType::k_bullet_heavy:
             return 0.55f;
         default:
             return k_tracer_head_alpha;
     }
 }
 /// \brief The tracer streak's radius factor at the window's old (tail) edge, for a projectile of
-///   `kind`.
+///   `kind`; both bullet bodies share one value.
 constexpr double tracerTailRadiusScaleForProjectile(weapon::ProjectileType kind) {
     switch (kind) {
         case weapon::ProjectileType::k_bullet_light:
+        case weapon::ProjectileType::k_bullet_heavy:
             return 0.0;  // a point: the cone tracer's own tail comes to a sharp end
         default:
             return k_tracer_tail_radius_scale;
@@ -254,12 +258,12 @@ constexpr double tracerTailRadiusScaleForProjectile(weapon::ProjectileType kind)
 
 /// \brief Whether `kind`'s own tracer draws as contiguous truncated cones (`ui::buildTracerCones`,
 ///   `EntityRenderer::addTranslucentOrientedCone`'s 6-argument overload) instead of the general
-///   sphere streak (`ui::buildTracerStreak`, `addTranslucentSphere`). True only for
-///   `k_bullet_light` -- every other kind is unchanged, including the protector turret's own rounds
-///   and shotgun pellets, which share this same `weapon::ProjectileType`.
-constexpr bool usesConeTracer(weapon::ProjectileType kind) {
-    return kind == weapon::ProjectileType::k_bullet_light;
-}
+///   sphere streak (`ui::buildTracerStreak`, `addTranslucentSphere`). True exactly for
+///   the bullet bodies (`weapon::isBullet(kind)`: pistol, revolver, shotgun pellets, chaingun and
+///   the protector turret's rounds); every other kind draws the sphere streak.
+/// \todo ISSUE 26-11-28-06 Bullet tracers saturate, so the heavy bullet's darker colour does not
+/// show in flight
+constexpr bool usesConeTracer(weapon::ProjectileType kind) { return weapon::isBullet(kind); }
 
 }  // namespace unbound::render
 

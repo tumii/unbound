@@ -238,6 +238,7 @@ double LoopVoice::nextSample(double smooth) {
     double raw = 0.0;
     switch (weapon::projectile(m_weapon)) {
         case weapon::ProjectileType::k_bullet_light:
+        case weapon::ProjectileType::k_bullet_heavy:
             raw = m_filter.process(FilterKind::k_bandpass, nextNoise(&m_noise_state),
                                    3500.0 * m_pitch, 3.0, m_sample_rate) *
                   2.0;

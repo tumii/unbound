@@ -591,6 +591,7 @@ VoiceClass voiceClass(SoundKind kind) {
 bool hasFlyby(WeaponType weapon) {
     switch (weapon::projectile(weapon)) {
         case weapon::ProjectileType::k_bullet_light:
+        case weapon::ProjectileType::k_bullet_heavy:
         case weapon::ProjectileType::k_disc:
         case weapon::ProjectileType::k_bolt:
         case weapon::ProjectileType::k_grenade:
