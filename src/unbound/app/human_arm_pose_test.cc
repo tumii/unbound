@@ -1840,12 +1840,9 @@ double angleBetween(Vec3<double> const& a, Vec3<double> const& b) {
 
 // The promise of humanArmPoses' "Inner reach" paragraph for an arm whose unturned hand forward is
 // `f`: the turn is at most 15.5 degrees, and a hand turned at the inner reach (its wrist on `r_in`)
-// turns in the plane of `f` and `palm - shoulder` (the palm stays on its target). A hand turned
-// away from `f` with its wrist off `r_in` is held to the bound only when `off_reach_bound_only`
-// (the settled holds, whose side-arm grips may turn off the inner reach).
+// turns in the plane of `f` and `palm - shoulder` (the palm stays on its target).
 void expectAtMostTheInnerReachTurn(suit::SuitType suit, HumanArmPose const& arm,
-                                   Vec3<double> const& f, double* largest_turn = nullptr,
-                                   bool off_reach_bound_only = false) {
+                                   Vec3<double> const& f, double* largest_turn = nullptr) {
     double const turn = angleBetween(f, arm.hand_forward);
     if (largest_turn != nullptr) {
         *largest_turn = std::max(*largest_turn, turn);
@@ -1853,10 +1850,6 @@ void expectAtMostTheInnerReachTurn(suit::SuitType suit, HumanArmPose const& arm,
         EXPECT_LE(turn, (15.5 * k_deg) + 1e-9);
     }
     if (turn <= 1e-6) return;  // floating-point rounding of the unit axes, not a turn
-    if (off_reach_bound_only && abs(abs(upperArm(suit) - forearm(suit)) -
-                                    magnitude(arm.wrist - arm.shoulder)) > k_on_target) {
-        return;
-    }
     EXPECT_QUANTITY_NEAR(abs(upperArm(suit) - forearm(suit)), magnitude(arm.wrist - arm.shoulder),
                          k_on_target);
     Vec3<double> const normal = cross(f, normalized(palmCenter(suit, arm) - arm.shoulder));
@@ -1884,25 +1877,21 @@ TEST(HumanArmInnerReachTest, ASettledHoldTurnsAtMostThePromisedAngle) {
                         expectAtMostTheInnerReachTurn(
                             hc.suit, arms.right,
                             carry.has_value() ? carry->box.forward
-                                              : firingWeaponPose(state, aim, hc.slot).forward,
-                            nullptr, true);
+                                              : firingWeaponPose(state, aim, hc.slot).forward);
                     }
-                    if (arms.left.hold == HandHold::k_steady) {
+                    // A steady eased in (0 < w < 1) is `turn(ready_T, steady_T, w)`, a swing and
+                    // roll whose forward is not the linear blend of the two; only the full steady
+                    // (w == 1) has a table forward this test can name.
+                    if (arms.left.hold == HandHold::k_steady &&
+                        heldSteadyWeight(state, aim, hc.slot, arms.left.shoulder) >= 1.0) {
                         WeaponBoxPose const held = firingWeaponPose(state, aim, hc.slot);
-                        double const w = heldSteadyWeight(state, aim, hc.slot, arms.left.shoulder);
-                        Vec3<double> const ready_forward =
-                            readyHand(hc.suit, bodyPartPoses(state, aim.frame), BodySide::k_left)
-                                .forward;
                         double const tilt = detail::steadyTilt(hc.suit);
-                        Vec3<double> const steady_forward =
-                            held.forward * std::cos(tilt) + held.up * std::sin(tilt);
                         expectAtMostTheInnerReachTurn(
                             hc.suit, arms.left,
-                            normalized(ready_forward + (steady_forward - ready_forward) * w),
-                            nullptr, true);
+                            held.forward * std::cos(tilt) + held.up * std::sin(tilt));
                     }
                     if (arms.left.hold == HandHold::k_laser) {
-                        expectAtMostTheInnerReachTurn(hc.suit, arms.left, aim.frame, nullptr, true);
+                        expectAtMostTheInnerReachTurn(hc.suit, arms.left, aim.frame);
                     }
                 }
             }
