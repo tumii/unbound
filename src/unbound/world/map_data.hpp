@@ -8,6 +8,7 @@
 
 #include "src/unbound/world/map_callout.hpp"
 #include "src/unbound/world/map_feature.hpp"
+#include "src/unbound/world/map_flag_modes.hpp"
 #include "src/unbound/world/map_sign.hpp"
 #include "src/unbound/world/play_bounds.hpp"
 #include "src/unbound/world/region.hpp"
@@ -135,6 +136,8 @@ struct GameMap {
     std::vector<SpawnZone> spawn_zones;
     std::vector<MapZone> zones;
     std::vector<MapObjective> objectives;
+    // The flag layouts this map offers to modes (world/map_flag_modes.hpp); default none.
+    MapFlagModes flag_modes;
 
     // Text signs the 3D view draws, in manifest order; render-only, never in the sim.
     std::vector<MapSign> signs;
