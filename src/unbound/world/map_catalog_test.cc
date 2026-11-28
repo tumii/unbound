@@ -194,5 +194,14 @@ TEST(ShippedInternalMapsTest, EveryManifestStemNamesABakedMap) {
     }
 }
 
+TEST(ShippedInternalMapsTest, ListedCatalogueHasNoDevMapAndNoTutorial) {
+    MapCatalog const catalog = discoverMapCatalog("maps");
+    ASSERT_FALSE(catalog.listed.empty());
+    for (std::string const& stem : catalog.listed) {
+        EXPECT_FALSE(stem.starts_with("ubdev_")) << stem << " is a dev map but listed";
+        EXPECT_NE(stem, "ubd_tutorial");
+    }
+}
+
 }  // namespace
 }  // namespace unbound
