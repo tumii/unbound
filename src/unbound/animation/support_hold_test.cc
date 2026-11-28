@@ -478,15 +478,14 @@ TEST(SupportPutAwayTest, FromAHeavyPistolTheFirstTickShowsTheReadyPose) {
     ASSERT_EQ(posed(settled, settledPresentation(settled)).left.hold, HandHold::k_ready);
     Switch const s = switched(suit::SuitType::k_heavy, k_side_slot, k_small_slot, pitch);
     HumanArmPose const first = posed(s.state, s.presentation, k_now).left;
-    // The hand is on the ready target; the elbow is the solve's toward it (the incoming tube gun's
-    // left target is the ready target with its own hold), which the header does not tie to the
-    // ready elbow.
+    // The hand is on the ready target and the elbow within 2 mm of the ready elbow.
     HumanArmPose const ready = readyLeft(s.state);
     EXPECT_EQ(first.hold, HandHold::k_ready);
     EXPECT_EQ(first.grip, ready.grip);
     expectNear(ready.wrist, first.wrist);
     expectNear(ready.hand_forward, first.hand_forward, 1e-6);
     expectNear(ready.hand_up, first.hand_up, 1e-6);
+    EXPECT_LE(magnitude(first.elbow - ready.elbow), 2.0 * mm);
     // Its end T_left (hold k_steady) counts as off the ready pose, so the arm is solved toward
     // the ready target (left_eased), not the ready pose: both segments keep the suit's lengths.
     auto const& body = suitGeometry(suit::SuitType::k_heavy).body_proportions;
