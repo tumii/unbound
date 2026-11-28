@@ -1076,7 +1076,7 @@ MatchSummary GameServer::buildMatchSummary(MatchEventData const& event) {
     summary.mode = m_match.rules.kind;
     summary.round_index = event.round_index;
     summary.tick = m_world.tick;
-    summary.winner_agent = event.subject_agent;
+    if (event.subject_agent != 0) summary.winner_agent = event.subject_agent;
     summary.winner_team = event.winner_team;
     summary.team_scores = m_match.team_scores;
     MatchStatsTable const& table =

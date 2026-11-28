@@ -5435,7 +5435,7 @@ TEST(GameServerMatchStatsTest, ATeamlessMatchEndWithASharedTopScoreIsADraw) {
     EXPECT_EQ(end->subject_agent, 0u);
     EXPECT_EQ(end->winner_team, 0);
     ASSERT_EQ(f.server.matchSummaries().size(), 1u);
-    EXPECT_EQ(f.server.matchSummaries()[0].winner_agent, 0u);
+    EXPECT_FALSE(f.server.matchSummaries()[0].winner_agent.has_value());
 }
 
 // Fires `shooter`'s chaingun at the point `aim_x_mm` on the y = 0 line for `ticks` ticks, or
