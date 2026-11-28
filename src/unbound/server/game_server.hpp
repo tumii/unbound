@@ -401,7 +401,7 @@ class GameServer {
     ///   `rules.team_count` is lower than before (an agent on a team above the new count stays
     ///   on it). A call whose `rules.kind` differs from the kind before it erases every role
     ///   record (setAgentRole); a call with the same kind keeps them.
-    ///   When `flagScoringOn(rules)` differs from `flagScoringOn` of the rules before the call, the
+    ///   When `flagSeedFor(rules)` differs from `flagSeedFor` of the rules before the call, the
     ///   world's flags are replaced by `seededFlags(map(), rules)` and every agent whose arm item
     ///   is `k_flag` gets its weapon's arm item back, as at a ResetFlags. When it is the same, the
     ///   flags are untouched.

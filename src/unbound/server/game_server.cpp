@@ -1149,9 +1149,9 @@ void GameServer::setModeRules(ModeRules const& rules) {
     m_match_events.clear();
     m_match_stats = MatchStatsTracker{};
     m_event_origins = EventOrigins{};
-    bool const was_on = flagScoringOn(m_match.rules);
+    FlagSeed const was_seed = flagSeedFor(m_match.rules);
     std::ignore = actOnMatch(SetModeRules{rules});
-    if (was_on != flagScoringOn(m_match.rules)) resetFlags();
+    if (was_seed != flagSeedFor(m_match.rules)) resetFlags();
 }
 
 bool GameServer::setZoneOwners(std::vector<std::uint8_t> owners) {
