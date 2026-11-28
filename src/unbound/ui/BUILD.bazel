@@ -532,6 +532,7 @@ cc_library(
     deps = [
         ":spectate",
         "//src/unbound/render:api",
+        "//src/unbound/render:camera_arm",
         "//unbound/common:angle",
         "//unbound/common:suit",
         "//unbound/common:types",

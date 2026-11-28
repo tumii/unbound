@@ -14,6 +14,10 @@
 // computes the follow camera's destination pose with render/view_cameras.hpp and hands the result
 // to the renderer as FrameScene::camera_override or a follow camera. Angles follow the
 // render3d::Camera3D conventions (render/camera_pose.hpp); positions are world mm, speeds m/s.
+namespace unbound {
+struct GameMap;
+}
+
 namespace unbound::ui {
 
 /// \brief Seconds free fly takes to reach its target speed from rest, and to stop.
@@ -32,8 +36,27 @@ inline constexpr double k_fly_base_max_mps = 60.0;
 /// \brief How far from a click ray an agent's capsule centre may lie and still be picked, mm
 ///   (engineering: about a capsule plus the aim slop of a click on a small figure).
 inline constexpr double k_pick_radius_mm = 2000.0;
+/// \brief How far the free-fly camera keeps from terrain, region solids and structures, mm
+///   (engineering: the third-person boom's k_camera_arm_clearance_mm, so the near plane never
+///   cuts into a floor it approaches).
+inline constexpr double k_free_fly_clearance_mm = 250.0;
 /// \brief Extra room around the map in the top view (engineering: 5 %).
 inline constexpr double k_top_view_margin = 1.05;
+
+/// \brief Where a free-fly camera moving from `from` to `to` (world mm) ends when it may not
+///   enter the map's solid volume.
+/// \pre clearance_mm > 0; `map` passes validateLayerOrder (as cameraPointClear needs).
+/// \detail When `from` is not clear (render3d::cameraPointClear(map, from, clearance_mm) is
+///   false: the camera starts inside or too near a solid), the result is `to`, so a camera that
+///   got inside can always fly out. Otherwise the move is cut into n = max(1, ceil(|to - from| /
+///   clearance_mm)) equal steps d = (to - from) / n, applied in order to a current point c
+///   starting at `from`: c + d when that is clear; else each axis in the order z, x, y, where c
+///   takes that axis's part of d when the point with it is clear (a slide along a floor, wall
+///   or ceiling); a step none of whose parts is clear leaves c. The result is the final c. So
+///   from a clear start the result is always clear, a move that stays clear returns `to`
+///   exactly, and a move into a floor keeps its horizontal parts. Pure.
+[[nodiscard]] Vec3d clippedFlyMove(GameMap const& map, Vec3d const& from, Vec3d const& to,
+                                   double clearance_mm);
 
 /// \brief The live-tunable camera numbers (graphics config `spectator_*`).
 struct CameraTuning {
@@ -213,7 +236,9 @@ class SpectatorCamera {
     ///     again: a flight to it starts (speed 0) in the remembered view; the wait lasts until that
     ///     flight arrives.
     ///   Then the mode:
-    ///   - k_free_fly: FreeFly::step with `input`;
+    ///   - k_free_fly: FreeFly::step with `input`; when `map` is not null its position change is
+    ///     clippedFlyMove(*map, the previous pose's position, the stepped position,
+    ///     k_free_fly_clearance_mm) (look and velocity as FreeFly left them);
     ///   - k_top: the pose becomes `top_pose`;
     ///   - k_flying_to: FlyTo::step toward `top_pose` or `agent_destination` (when that is nullopt
     ///     the pose stays); on arrival at the top view the mode becomes k_top (a wait continues),
@@ -230,7 +255,8 @@ class SpectatorCamera {
     [[nodiscard]] SpectatorFrame step(std::vector<PlayerState> const& agents,
                                       std::optional<CameraPose> const& agent_destination,
                                       CameraPose const& top_pose, FlyInput const& input,
-                                      CameraTuning const& tuning, double dt_s);
+                                      CameraTuning const& tuning, double dt_s,
+                                      GameMap const* map = nullptr);
     /// \brief Whether the camera is waiting for a dead or departed target to return.
     [[nodiscard]] bool awaiting() const;
     /// \brief The current mode (k_free_fly initially; see step() and the operations).
