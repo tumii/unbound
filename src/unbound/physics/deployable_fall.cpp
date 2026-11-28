@@ -62,6 +62,33 @@ ExactSpeed exactSpeedFromMmPerS(double v) {
     return static_cast<std::int64_t>(std::llround(v)) * (mm / s);
 }
 
+/// \brief The whole-mm centre for (`x`, `y`, `z`) mm: the per-axis llround when that point is not
+///   blocked, else the first unblocked of the eight floor/ceil corners around it (x outermost, z
+///   innermost, floor before ceil), else the llround.
+/// \detail A centre stopped just short of a surface-inclusive face would otherwise round onto
+///   the face, and every later move from it would test as blocked.
+Vec3Point<ExactLength> freeWholeMmCentre(GameMap const& map,
+                                         std::span<StructurePrimitive const> others, double x,
+                                         double y, double z) {
+    auto const exact = [](double a, double b, double c) {
+        return Vec3Point<ExactLength>{exactLengthFromMm(static_cast<std::int64_t>(a)),
+                                      exactLengthFromMm(static_cast<std::int64_t>(b)),
+                                      exactLengthFromMm(static_cast<std::int64_t>(c))};
+    };
+    double const rx = static_cast<double>(std::llround(x));
+    double const ry = static_cast<double>(std::llround(y));
+    double const rz = static_cast<double>(std::llround(z));
+    if (!blockedAt(map, others, rx, ry, rz)) return exact(rx, ry, rz);
+    for (double const ax : {std::floor(x), std::ceil(x)}) {
+        for (double const ay : {std::floor(y), std::ceil(y)}) {
+            for (double const az : {std::floor(z), std::ceil(z)}) {
+                if (!blockedAt(map, others, ax, ay, az)) return exact(ax, ay, az);
+            }
+        }
+    }
+    return exact(rx, ry, rz);
+}
+
 }  // namespace
 
 KilogramF64 deployableMass(DeployableState const& d) {
@@ -158,9 +185,7 @@ DeployableFallTick stepDeployableFall(DeployableState const& d, GameMap const& m
     }
 
     DeployableState& next = out.next;
-    next.spawn.center = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(cx)),
-                                               exactLengthFromMm(std::llround(cy)),
-                                               exactLengthFromMm(std::llround(cz))};
+    next.spawn.center = freeWholeMmCentre(map, other_solids, cx, cy, cz);
     next.live.falling = falling;
     next.live.fall_velocity =
         falling ? Vec3<ExactSpeed>{exactSpeedFromMmPerS(v1x), exactSpeedFromMmPerS(v1y),

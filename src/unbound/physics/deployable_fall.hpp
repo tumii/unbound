@@ -59,7 +59,10 @@ struct DeployableFallTick {
 ///      ceiling contact at closing speed v1.z, v1.z becomes 0 and no later part moves in z; else
 ///      c.z += d.z.
 ///   Blocked: pointInSolidColumn, or inside a map structure or an `other_solids` box
-///   (structureContainsPoint). The centre is rounded to whole mm per axis; while still falling,
+///   (structureContainsPoint). The centre is rounded to whole mm per axis (llround), except that
+///   a rounded centre that is blocked (a stop just short of a surface-inclusive face) is replaced
+///   by the first unblocked of the eight whole-mm floor/ceil corners around the unrounded centre,
+///   so a stop at a wall never leaves the centre on the face; while still falling,
 ///   `fall_velocity` is v1 (with the zeroed axes) rounded per axis to whole mm/s (llround).
 ///   Damage: demand = the sum over this tick's contacts of contactHitpoints(deployableMass(d),
 ///   0, closing speed); removed = min(hitpoints, contactArmorHitpoints(demand)) comes off
