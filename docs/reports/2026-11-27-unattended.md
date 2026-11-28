@@ -1,6 +1,6 @@
 # Unattended run 2026-11-27
 
-Next: D15, O7
+Next: D16, O7
 
 Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11-27, runway `docs/plans/PLAN-RUNWAY-sidearms.md`). Lane 2 runs PLAN-screen-space-outlines (art-ultra), then PLAN-crease-outline-removal, then small plans from `docs/backlog/playtest-findings-11-25.md` (planner-27-aux).
 
@@ -21,14 +21,15 @@ Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11
 - D12: sidearm-envelopes merged without the critic's two extra shots (magazine slide-out from the revolver grip, muzzle close-up): both are pinned by the tester's reload_motion and muzzle smoke tests. The coder's weakening of the settled-hold reach test was reverted by the tester (wrong reference forward in the test); reviewer agreed.
 - D13: sidearm-models merged without a step-5 round on the critic's should-fix items (hovering reload magazine, jagged drum-rear dashes, untestable render behaviour): filed as ISSUE 26-11-28-10, -11 and -12, because the developer asked to stop after this plan. The stowed-gun check the critic could not sign off was shot by the orchestrator (light, medium, heavy; pistol, revolver, wrist crossbow; side): no visible cut into the suit at 1.8 m; the folded-crossbow comparison is left to P-WPN-88.
 - D14: resumed in session orchestrator-11-28: PLAN-deployable-fall (lane 2, planner-27-aux) committed on main as written and given to a coder; lane 1 waits for SA-4 (`PLAN-sidearm-hold.md`) from planner-11-27.
+- D15: on the developer's word: O5 answered (the heavy round may look like the light one in flight; a deeper sound is to tell them apart), ISSUE 26-11-28-06 closed; O6 answered (per-weapon release pitches accepted: the revolver is shaped differently and packs more punch), ISSUE 26-11-28-09 closed.
 
 ## Open points
 - O1: worktrees `agent-a68596cb99723cfea` (uncommitted `app/match_hud_view.*` edits) and `agent-a90de8ab71446d9f4` (uncommitted `maps/tools/ta_to_source.py` edit and two `ta_fit*_probe.py` scripts) were kept, not removed: their work is on no branch. Keep or discard?
 - O2: taste items from the art critic on the heavy: from behind, the mortar and an arm-slot railgun stand as two upright slabs either side of the head and crowd the chase camera; folded into P-ARM-71.
 - O3: art critic taste on the pistol HUD: the 720p pips alternate 5 and 6 px wide, and the grey reload fill is the panel's lowest-contrast state with no other reload cue; folded into P-WPN-84.
 - O4: the planner decided that a deployable placed in flight appears on the floor at once rather than visibly falling; a visible fall would need a live centre, gravity step, snapshot bump and both renderers (P-MOD-84).
-- O5: whether a revolver round should differ from pistol fire by more than lightness (hue or shape) is a design call (ISSUE 26-11-28-06 (b)).
-- O6: on the medium the pistol drops the support near -40 while the revolver keeps it to -89 (search output); accept per-weapon release pitches or share one interval (ISSUE 26-11-28-09).
+- O5 (answered, D15): whether a revolver round should differ from pistol fire by more than lightness (hue or shape) is a design call (ISSUE 26-11-28-06 (b)).
+- O6 (answered, D15): on the medium the pistol drops the support near -40 while the revolver keeps it to -89 (search output); accept per-weapon release pitches or share one interval (ISSUE 26-11-28-09).
 
 ## Plans
 
