@@ -34,15 +34,13 @@ struct SteadyPitchEntry {
 /// \brief The searched intervals (`search --suit <suit> --steady`): per suit, the guns that suit's
 ///   own side-arm, small and medium carriers hold; on a side-arm carrier the interval is where the
 ///   left hand supports the right (`HandHold::k_support`), on small and medium where it steadies
-///   the gun. A gun not listed has `k_no_steady_pitch` (held one-handed); the heavy suit lists no
-///   side arm, since the search finds no support pitch for it. An entry holds for every carrier
-///   that holds the weapon (`k_side_arm`, `k_small` and `k_medium` alike), so the search clears it
-///   on all of them. A
-///   non-empty interval contains level aim with `k_steady_release_pitch_band` to spare on each
-///   side (`steadyPitchWeight(interval, 0) == 1`).
+///   the gun. A gun not listed has `k_no_steady_pitch` (held one-handed). An entry holds for every
+///   carrier that holds the weapon (`k_side_arm`, `k_small` and `k_medium` alike), so the search
+///   clears it on all of them. A non-empty interval contains level aim with
+///   `k_steady_release_pitch_band` to spare on each side (`steadyPitchWeight(interval, 0) == 1`).
 /// \todo ISSUE 26-10-19-14 Heavy suit: thin hand-held guns get no left-hand steady
 /// \todo ISSUE 26-11-28-02 Heavy steady pitch intervals are stale against the search
-inline constexpr std::array<SteadyPitchEntry, 44> k_steady_pitch_intervals{{
+inline constexpr std::array<SteadyPitchEntry, 51> k_steady_pitch_intervals{{
     {suit::SuitType::k_light, weapon::WeaponType::k_chaingun_s, {.min_deg = -70, .max_deg = 70}},
     {suit::SuitType::k_light,
      weapon::WeaponType::k_disc_launcher_s,
@@ -127,6 +125,17 @@ inline constexpr std::array<SteadyPitchEntry, 44> k_steady_pitch_intervals{{
     {suit::SuitType::k_heavy,
      weapon::WeaponType::k_grenade_launcher_m,
      {.min_deg = -80, .max_deg = 40}},
+    {suit::SuitType::k_heavy, weapon::WeaponType::k_pistol, {.min_deg = -40, .max_deg = 35}},
+    {suit::SuitType::k_heavy, weapon::WeaponType::k_revolver, {.min_deg = -40, .max_deg = 35}},
+    {suit::SuitType::k_heavy, weapon::WeaponType::k_shotgun, {.min_deg = -40, .max_deg = 35}},
+    {suit::SuitType::k_heavy, weapon::WeaponType::k_thumper, {.min_deg = -40, .max_deg = 35}},
+    {suit::SuitType::k_heavy, weapon::WeaponType::k_ball_launcher, {.min_deg = -40, .max_deg = 35}},
+    {suit::SuitType::k_heavy,
+     weapon::WeaponType::k_wrist_crossbow,
+     {.min_deg = -40, .max_deg = 35}},
+    {suit::SuitType::k_heavy,
+     weapon::WeaponType::k_wrist_crossbow_ex,
+     {.min_deg = -40, .max_deg = 35}},
 }};
 
 /// \brief The steady interval of `weapon` on `suit`: its entry of `k_steady_pitch_intervals`, or
