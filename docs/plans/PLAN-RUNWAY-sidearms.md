@@ -56,6 +56,13 @@ Probe `generated/probe/sidearm-support-1/` (BASE `ea1d20d`, no fixes; sanity pas
 
 Found by the probe, outside this series: `k_steady_pitch_intervals` (`modelling/suit/steady_pitch.hpp`) is stale for the heavy. Today's `search --suit heavy --steady` on an unmodified tree prints lower `min_deg` for six rows (chaingun s -85 not -75, m -89 not -80; disc launcher s -85 not -75, m -89 not -80; shuriken launcher s -85 not -70, m -89 not -80). Nothing checks the table against the search.
 
+Decisions 19 to 24 are recorded under SA-5, SA-4 and the 2026-11-28 handover entries. Settled with the developer for SA-4b (2026-11-28, evening):
+
+25. **Side-arm gun floor 0.3 %.** The side-arm class gets its own visibility floor, `k_hold_side_arm_gun_min = 0.003` (`holdGunMin(cls)`); every other class keeps `k_hold_gun_min = 0.008`. Reason: a centred pistol held about 550 mm out is a small target in first person (0.35 to 0.7 % of the rays at -30..-20 and +15..+30 on the medium, probe `sidearm-hold-6`); 0.3 % at 720p is a patch of about 52x52 px.
+26. **The heavy keeps its side-arm rows.** SA-4b re-searches the medium only; the heavy keeps today's rows, SA-4's support band -40..35 and no wrist rule (`holdWristRuled(heavy)` stays false). In the centred far stance its left hand falls up to 220 mm short of the support at -30 and its wrist breaks the bound at 35 samples (probe `sidearm-hold-6`). A follow-up records it.
+27. **SA-4b ships with a recorded exception.** The medium's new side-arm rows (probe `sidearm-hold-12`) keep every hold rule. The only failures left are 8 driven cases: airborne at pitch -45, 40000 mm/s, directions 135 and 225, pistol and wrist crossbow, laser on and off. There the right arm leaves its limits, and twice the upper arm enters the abdomen by 2.3 mm. A4 and A7 list exactly those cases as a recorded deviation with an issue; every other case stays strict.
+28. **The gun comes in for a side-arm reload** (Benjamin, 2026-11-28). During a pistol or revolver magazine reload the drawn gun and the right arm move to a reload pose that the left hand reaches on every suit and pitch, then go back. As planned after the probes, the pose is the settled side-arm hold at the view elevation clamped to a per-suit, per-weapon reload band, eased in over the reload's first fifth and out over its last. A gun cannot fire while reloading (`stepMagazine` `can_fire`), so the drawn pose may leave the firing pose without touching the simulation. Reason: probe `sidearm-reload-1` (BASE `67801b6`). In today's held pose the left hand cannot reach the magazine seat at 66 of 179 pitches on the light (up to 176 mm short at -60), 75 on the medium, 21 on the heavy (only near -89). The out and fetch points under the gun are worse. SA-7 splits: SA-7a the reload pose, SA-7b magazine and drum.
+
 ## Design rows the pieces derive from
 
 - numbers - weapons.csv: `pistol,sa,small projectile,3000,fast,low,-,medium` and `heavy pistol,sa,large projectile,3000,medium,low+,-,small`.
@@ -173,6 +180,24 @@ Pair: normal. Needs SA-1b. `k_bullet_heavy`, `isBullet`, every bullet rule throu
 - Pistol: the longer magazine slides out and back along the grip (`pistolMagazineCenter` distances follow the new magazine).
 - Revolver: the drum is ejected to the right out of the square hole and falls away; the left hand brings a new drum and puts it into the hole; a `ReloadKind` of its own.
 - To settle: drum path and timing inside the 0.5 s equipped reload (1.0 s off hand; the animation plays only equipped); the left hand's path and clearance; what remote viewers see (presentation from state only).
+- Split by decision 28:
+  - SA-7a `PLAN-sidearm-reload-pose.md` (ready): the reload pose.
+    - The settled side-arm hold at the reload pitch, the view elevation clamped to a per-suit, per-weapon band, eased in over [0, 0.2) and out over [0.8, 1] by smoothstep.
+    - Bands, pistol / revolver:
+
+      | suit | pistol | revolver |
+      |---|---|---|
+      | light | -31..31 | -43..54 |
+      | medium | -39..29 | -32..77 |
+      | heavy | -7..82 | -64..67 |
+
+    - A searched free hold sample (probes `-2`, `-3`) was dropped: the level hold already reaches the seat on every suit. The binding limits were SA-7b's path.
+  - SA-7b `PLAN-sidearm-reloads.md` (ready):
+    - Pistol: the magazine slides out to 10 mm below the right fist (101 / 110 / 119 mm) and back by 0.4 / 0.8, on the flat left palm, which stops 20 mm short of the seat. There is no fetch drop: every drop failed at level aim on the light (probe `-4`).
+    - Revolver: `ReloadKind` `k_revolver_drum`. The old drum slides out right 71 mm (frame half width 20 + drum radius 41 + 10), flies on and falls 150 mm, gone at 0.4. The hand goes to 71 mm left of the seat, fetches 60 mm further left (no drop: a drop under the approach point hit the right hand) and slides the new drum in from the left, palm on its left side.
+    - The seated part is hidden while a loose one is drawn. Closes ISSUE 26-11-28-10.
+  - Probes `sidearm-reload-4` to `-6` measured the bands on these paths (BASE `019caa6`). Round 5's check of the magazine against the right hand while it slides through the fist was wrong: the shipped seated magazine already overlaps the right hand's boxes by 22-26 mm. Round 6 checks it only once it is out.
+  - Probe `sidearm-reload-1` measured today's reload start and end: no elbow or wrist jump (0.00 mm, every suit, both side arms, pitches -60..60). It also measured the right fist's depth below the gun's bottom face (light 91, medium 100, heavy 109 mm).
 
 ## Order and hand-offs
 
@@ -219,6 +244,19 @@ SA-3 + SA-5 ──> SA-7
   - `HoldSearchSmokeTest` asserts `hard_failures == 0` after a 0.7 s refinement, which `searchHold` does not promise for any budget (the plan's test contract asked for it); state it in the header or drop the assertion.
   - The `hold_table.hpp` sentence on the 2-degree aim-error slack tells the probe history; rephrase as current state when the table is next touched.
   - The art critic's picture leftovers (released hand in the first-person down view, half-released hand on the belly) are ISSUE 26-11-28-17.
+- 2026-11-28 (planner): `PLAN-left-elbow-ready.md` (ISSUE 26-11-28-07, pair normal) is ready.
+  - It fixes the left elbow jump of 145 to 172 mm on every suit, on switches out of the ready pose and at steady/support interval ends.
+  - It regenerates `k_hold_cover_residuals`, so it must not run beside SA-4b (`PLAN-sidearm-hold-medium.md`, coming next) or beside SA-6/SA-7 (`human_arm_pose.cpp`). It may run before SA-4b; whichever runs second regenerates the residuals.
+- 2026-11-28 (planner): `PLAN-sidearm-hold-medium.md` (SA-4b, pair normal) is ready.
+  - Run it alone against `hold_table.hpp`: not beside the elbow plan; either order.
+  - At merge, please file an issue for the 8 recorded airborne cases (medium side arm, pistol and wrist crossbow, airborne -45, 40000 mm/s, directions 135/225: right-arm limits, 2.3 mm abdomen overlap twice). Add its `\todo ISSUE` link to `heldArmRecordedDeviation`'s Doxygen (`held_arm_model.hpp`).
+  - The new kernel hash goes into STATUS's version block.
+  - After both plans: SA-7 (reloads) and SA-6 (ring link) can be planned; both need SA-4/SA-4b's held pose.
+- 2026-11-28 (planner): SA-7 is split in two (decision 28); both plans are ready, run them in this order:
+  1. `PLAN-sidearm-reload-pose.md` (SA-7a, normal, P-ARM-76): the side arm comes in to a reload pitch during its reload. A new leaf `animation/reload_pose.hpp`; no sim, hash or residual change.
+  2. `PLAN-sidearm-reloads.md` (SA-7b, normal, P-ARM-77): the magazine on the palm and the revolver drum swap. Closes ISSUE 26-11-28-10; adds `ReloadKind::k_revolver_drum` (`weapon_progress.hpp`, 196 dependents, step 1 of its own).
+  - Neither beside SA-6, nor beside the other: all three edit `human_arm_pose.cpp` and `weapon_motion.hpp`.
+  - The art critic needs the reload shot times in each plan's Playtest steps: the reload starts on the press tick, `reload@100`.
 
 ## Plans written
 
@@ -238,6 +276,14 @@ SA-3 + SA-5 ──> SA-7
   - `-2` to `-6`: rule and row searches;
   - `-7`: integration;
   - `-8` to `-10`: the light row repair. Its rows, intervals, residual counts, hash and expected test changes come from `-10` stage 2 (BASE `3290b47`).
+- SA-4b: `PLAN-sidearm-hold-medium.md` (ready, normal). P-ARM-75 (the next arm step is P-ARM-76). Probes `sidearm-hold-11` to `-16`.
+  - Rows: round 12's keys -60..+60 with keys -89 and +89 kept from today (probe `-16`).
+  - Residuals 421 -> 412; steady rows unchanged.
+  - Hash `0x7249197e28d0c224` (BASE `065af40`).
+  - The 8 airborne cases go through `heldArmRecordedDeviation`.
+- SA-7a: `PLAN-sidearm-reload-pose.md` (ready, normal). P-ARM-76. Probes `sidearm-reload-1` to `-6`; bands from `-6` (BASE `019caa6`).
+- SA-7b: `PLAN-sidearm-reloads.md` (ready, normal). P-ARM-77 (the next arm step is P-ARM-78). Paths from `-4` to `-6`.
+- Elbow pop (ISSUE 26-11-28-07): `PLAN-left-elbow-ready.md` (ready, normal). P-ARM-74. Probes `elbow-pop-1` to `-4`. The fix is the left ready share with settled eased share `max(0, 1 - 2w)`, plus a residual regeneration. Green at BASE `065af40`; kernel hash unchanged.
 
 ## Out of scope / follow-ups
 
@@ -318,4 +364,51 @@ SA-3 + SA-5 ──> SA-7
   - give a sanity line that reproduces the previous round's numbers;
   - patches stack (`probe.patch` of round N applies on round N-1's base); round 10's is cumulative against BASE.
   - The hold search must not trade the barrel: the wrist is a separate tier.
+- 2026-11-28, night: SA-4 merged. Benjamin present: decisions 25 (side-arm gun floor 0.003) and 26 (the heavy keeps its rows; SA-4b is the medium only).
+  - Probe `sidearm-hold-11` (BASE `0cfb6cb`, no fixes, S1/S2 passed).
+    - Rule change: `k_hold_side_arm_gun_min`, `holdGunMin(cls)` in every gun-share test of `hold_search.cpp` and `search_main.cpp`, `holdWristRuled(medium)`.
+    - Today's medium rows fail the wrist rule at 175 samples (deviation +46..+83).
+    - Probe 6's medium `CURVE G`, as seed: hard 0 at the new floor (gun share at least 0.0035), barrel 3, A4 20/4, A7 24/2 (below/above level).
+    - After the 1.5-degree clamp and a key -60 grid (best (-30, +30, +30)): barrel 0, hard 0, residuals 2, A4 12/4, A7 6/2. Not clean, so no stage 2.
+  - Launched:
+    - `sidearm-hold-12`: lists the failing cases, then a coordinate descent of grip and pole shifts over keys -60..+60; stage 2 if clean.
+    - `elbow-pop-1`: per-suit first-tick left elbow jump on a switch into a steadied tube gun, the ready pose against a two-bone solve with the default or the ready hint, and the eased-edge jump across steady/support interval ends.
+  - Probe `sidearm-hold-12` (rounds 11+12 patch, no number-moving fix, sanity passed):
+    - The failing cases of round 11's curve are all airborne at 40000 mm/s with the pistol and wrist crossbow: the right arm out of its limits, plus abdomen against upper arm 0.9..4.5 mm or chest against elbow 2.2 mm.
+    - A descent of grip and pole shifts over keys -60..+60 (466 evaluations) reached barrel 0, hard 0, residuals 1, A4 8/0, A7 2/0.
+    - The 8 left are airborne at pitch -45, 40000 mm/s, directions 135 and 225, pistol and wrist crossbow, laser on and off: right-arm limits, and 2.3 mm abdomen against upper arm in the two direction-225, laser-off cases.
+    - Its `CURVE` is the SA-4b row set.
+  - Probe `sidearm-hold-13` (BASE `10ad882`): 452 of 3024 key -60 grip and pole shifts clear the 8 cases, but none of them improves the full evaluation. No clean curve.
+  - Decision 27 (developer): SA-4b ships round 12's rows. The 8 cases become a recorded exception in held_arm_model A4 and the A7 no-clip test, with an issue filed. Probe `sidearm-hold-14` integrates them: paste, medium `--steady`, residuals, full tests, hash.
+  - Probe `elbow-pop-1` (BASE `0cfb6cb`, no fixes, sanity passed):
+    - The ready left arm against a two-bone solve toward its own ready target: elbow off by 144.7 / 158.2 / 172.1 mm (light / medium / heavy) with the default hint, 1.3 / 1.4 / 1.5 mm with `readyElbowHint`.
+    - The first tick of a switch from the ready pose into a steadied tube gun (from a side arm below its support row, or from an empty slot) pops by that amount on every suit.
+    - So does a settled hold at the ends of the steady and support intervals, where the weight leaves 0.
+  - Probe `elbow-pop-2` (BASE `10ad882`): the "left ready share" rule. Every left target carries `r` (1 the ready target), `r` is linear in every turn or blend, and the solved left arm bends toward `blendedHint(readyElbowHint, H, 1 - r)`; in the settled eased band `r = 1 - w`.
+    - Every pop drops to 1.5 mm or less.
+    - The settled eased band breaks three targets: A4 with 7 left-limit violations at the `w = 1/2` cases, `held_search_test` (light steady intervals), and `hold_search_test` (23 cover residuals).
+    - `elbow-pop-3` launched: variant A `r = max(0, 1 - 2w)`, variant B `r = 0` in the settled band.
+  - Probe `sidearm-hold-14` (BASE `8105fbc`): integration of round 12's rows.
+    - Steady intervals unchanged. Residuals 421 -> 406: medium side 11 -> 1, heavy side 18 -> 13 (the floor).
+    - Hash `0x7249197e28d0c224`.
+    - Failures:
+      - the 8 A4 and 2 A7 exception cases;
+      - `support_hold_test` medium-pistol easing (reach now releases before the row end);
+      - three `hold_search_test` expectations of the old rule set (wrist-ruled set, medium measures the wrist, matrix floor `k_hold_gun_min` -> `holdGunMin(cls)`);
+      - `weapon_pose_test` vertical-up fallback heading (key +89 barrel sideways -7);
+      - `HoldContinuityTest` at -88 (key -89 barrel sideways -17: revolver 41 mm, thumper 33 mm, bound 30).
+  - Probe `sidearm-hold-15`: barrels +-89 set to `{0, 18, +-1000}`. Key +89 fixes `weapon_pose_test`. Key -89 fixes the continuity but breaks the right-arm limits at -89 for all seven medium side arms (hard 7, A4 +14).
+  - Probe `sidearm-hold-16` launched: a grid of key -89 barrels plus today's key -89, scored on hard, A4/A7 and the continuity (below 28 mm), then stage 2.
+  - Probe `sidearm-hold-16`: of 28 key -89 barrels, only today's key -89 keeps hard 0, A4/A7 at the exception and the continuity (17.4 mm). Integration is green apart from the expected test changes; residuals 412; hash unchanged from probe 14.
+  - Probes `elbow-pop-3` and `-4`: variant A (`max(0, 1 - 2w)`) fails only on stale heavy cover residuals; it is green with them regenerated (BASE `065af40`).
+  - Written ready: `PLAN-left-elbow-ready.md` (P-ARM-74) and `PLAN-sidearm-hold-medium.md` (P-ARM-75). The SA-4 notes are folded into SA-4b: the smoke-test assertion is dropped, the slack sentence rephrased.
+  - Next action: SA-7 `PLAN-sidearm-reloads.md` (pistol magazine path, revolver drum ejection, ISSUE 26-11-28-10), then SA-6 `PLAN-sidearm-ring-link.md`. Both after SA-4b's held pose is settled; planning may start now.
+  - Leftover probe worktrees (the sandbox could not remove them): `agent-ac38cc2d820df7b30`, `agent-ac2d4a83dc8ee35ea`, `agent-ae852f5c2bb9718ca`, possibly `agent-a32e8bdb663626b05`.
+- 2026-11-28, late: SA-4b and the elbow plan merged; SA-7 planned (decision 28).
+  - Probe `sidearm-reload-1` (BASE `67801b6`): in today's held pose the left hand misses the seat at many pitches (light 66/179, medium 75, heavy 21). Benjamin chose "the gun comes in".
+  - Probes `-2` and `-3`: a free reload-pose search in the hold frame found nothing at first; the diagnostics showed the path, not the pose, was binding. The level hold reaches the seat on every suit.
+  - Probes `-4` to `-6` (BASE `019caa6`): SA-7b's paths and the per-suit bands.
+  - Written ready: `PLAN-sidearm-reload-pose.md` (SA-7a, P-ARM-76) and `PLAN-sidearm-reloads.md` (SA-7b, P-ARM-77).
+  - Lesson: a search probe prints its rejection reasons per criterion from the first round (round 2 cost a round for lack of them). A clearance check must not test a state the shipped model already has (round 5's magazine inside the fist).
+  - Next action: SA-6 `PLAN-sidearm-ring-link.md`. Read `animation/sidearm_hand.hpp` (`sidearmSnapPose`, the shares `k_sidearm_*`), `animation/forearm_mount.hpp`, `modelling/suit/forearm_mounts.hpp` (pin and strap sections), ISSUE 26-10-26-07, -08 and -11. It needs a probe of the pin construction and the arc's clearance.
 - Superseded next action of the first handover entry: plan SA-3 (support hand; needs a probe over real poses: left-arm reach and joint limits to a support point on the right hand, every suit, pitches -89..89 every 5 degrees, zero and airborne/skiing/crouched motion, current side-arm rows) and SA-2 (envelopes; decide the drum's bore placement with the developer first, then a probe of the muzzle move and residuals). Read first for SA-3: `animation/human_arm_pose.hpp` "Holds from c_class" and the `k_steady` target, `animation/steady_hold.hpp`, `animation/hand_follow.hpp`, `animation/human_arm_types.hpp` (`HandHold`, `HandGrip::k_cradle`), `animation/joint_limits.hpp`, `app/hand_pose_test.cc` and `app/human_arm_pose_test.cc` for how poses are sampled in tests.
