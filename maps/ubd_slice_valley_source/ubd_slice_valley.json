@@ -288,5 +288,8 @@
       ],
       "ground_relative": true
     }
+  ],
+  "modes": [
+    "two_flag"
   ]
 }

@@ -12046,5 +12046,8 @@
       ],
       "max_distance_mm": 6000
     }
+  ],
+  "modes": [
+    "two_flag"
   ]
 }

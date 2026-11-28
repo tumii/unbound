@@ -3859,5 +3859,8 @@
       1.0
     ],
     "grid_spacing_mm": 5000
-  }
+  },
+  "modes": [
+    "one_flag"
+  ]
 }

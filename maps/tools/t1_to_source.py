@@ -460,6 +460,7 @@ def _convert(args):
         "skybox": skybox,
         "rotate_quarter_turns": quarter_turns(mission.flags),
     }
+    manifest["modes"] = ["two_flag"]
 
     os.makedirs(args.out, exist_ok=True)
     with open(os.path.join(args.out, args.name + ".json"), "w") as handle:

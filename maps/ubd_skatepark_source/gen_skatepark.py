@@ -792,6 +792,7 @@ def main():
          "position_mm": [0, mm(sy * TOWER_Y_M), mm(TUNNEL_FLOOR_M)], "ground_relative": False}
         for sy in (-1, 1)
     ]
+    manifest["modes"] = ["two_flag"]
     with open(os.path.join(here, "ubd_skatepark.json"), "w") as f:
         json.dump(manifest, f, indent=2)
         f.write("\n")

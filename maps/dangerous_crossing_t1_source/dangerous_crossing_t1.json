@@ -785,5 +785,8 @@
       "ambient": 0.8
     }
   },
-  "rotate_quarter_turns": 2
+  "rotate_quarter_turns": 2,
+  "modes": [
+    "two_flag"
+  ]
 }
