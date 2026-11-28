@@ -52,7 +52,8 @@ struct WeaponDescription {
                              ///< \ref k_infinite_lifetime for what stays until removed
     Firing firing{};
     /// @brief The weapon's own colour, used by \ref color(WeaponType) instead of the projectile and
-    ///        payload rule; `std::nullopt` (the rule applies) for every row but the sword.
+    ///        payload rule; `std::nullopt` (the rule applies) for every row but the sword and the
+    ///        buckler.
     std::optional<Color> color = std::nullopt;
 };
 
