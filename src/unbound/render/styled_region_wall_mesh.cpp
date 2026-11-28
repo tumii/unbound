@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -17,19 +16,6 @@
 namespace unbound::render3d {
 
 namespace {
-
-// Perpendicular distance (mm) from `p` to the line through `a` and `b`.
-float distanceToLine(std::array<float, 3> const& p, std::array<float, 3> const& a,
-                     std::array<float, 3> const& b) {
-    double const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
-    double const wx = p[0] - a[0], wy = p[1] - a[1], wz = p[2] - a[2];
-    double const cx = uy * wz - uz * wy;
-    double const cy = uz * wx - ux * wz;
-    double const cz = ux * wy - uy * wx;
-    double const len = std::sqrt(ux * ux + uy * uy + uz * uz);
-    if (!(len > 0.0)) return static_cast<float>(std::sqrt(wx * wx + wy * wy + wz * wz));
-    return static_cast<float>(std::sqrt(cx * cx + cy * cy + cz * cz) / len);
-}
 
 /// \brief The clips `region`'s walls are cut by: those of its base layer when it is a k_layer_gap
 ///   region whose base layer is a bounded pair's ceiling, null otherwise.
@@ -72,15 +58,11 @@ StructureMesh buildStyledRegionWallMesh(GameMap const& map, double arc_length_mm
                 // ISSUE 26-11-10-11 the grid shows a sliver line where along_mm restarts
                 v.local_position = {static_cast<float>(q.along_mm[k]), 0.0f,
                                     static_cast<float>(p[2] - lowest_z)};
-                v.edge_mm = {distanceToLine(p, q.position[0], q.position[1]),
-                             distanceToLine(p, q.position[3], q.position[2]), k_no_edge_mm,
-                             k_no_edge_mm};
                 v.smooth_normal = v.normal;
                 mesh.vertices.push_back(v);
             }
             for (std::uint32_t k : {0u, 1u, 2u, 0u, 2u, 3u}) mesh.indices.push_back(base + k);
         };
-        // ISSUE 26-11-10-17 void z-span caps crease along every edge 1-2, not only the loop
         auto const on_triangle = [&](CapTriangle const& t) {
             std::uint32_t const base = static_cast<std::uint32_t>(mesh.vertices.size());
             for (std::array<float, 3> const& p : t.position) {
@@ -89,8 +71,6 @@ StructureMesh buildStyledRegionWallMesh(GameMap const& map, double arc_length_mm
                 v.normal = {0.0f, 0.0f, t.nz};
                 v.local_position = {static_cast<float>(p[0] - cx), static_cast<float>(p[1] - cy),
                                     static_cast<float>(p[2] - lowest_z)};
-                v.edge_mm = {distanceToLine(p, t.position[1], t.position[2]), k_no_edge_mm,
-                             k_no_edge_mm, k_no_edge_mm};
                 v.smooth_normal = v.normal;
                 mesh.vertices.push_back(v);
             }

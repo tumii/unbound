@@ -119,14 +119,6 @@ TEST(StructureMeshTilted, IsTheUntiltedTwinPlacedByTheFrame) {
                 for (std::size_t k = 0; k < 3; ++k) {
                     EXPECT_FLOAT_EQ(v.local_position[k], t.local_position[k]) << i;
                 }
-                for (std::size_t k = 0; k < 4; ++k) {
-                    // A distance in mm, measured after placement: equal to float rounding.
-                    if (t.edge_mm[k] == k_no_edge_mm) {
-                        EXPECT_EQ(v.edge_mm[k], k_no_edge_mm) << i;
-                    } else {
-                        EXPECT_NEAR(v.edge_mm[k], t.edge_mm[k], k_position_tol_mm) << i;
-                    }
-                }
             }
         }
     }
