@@ -968,6 +968,7 @@ inline namespace modelling {
 ///   length: `f - 2s >= -spine.forward` and `f <= spine.forward` (both static_asserted). Every size
 ///   is at most `k_weapon_part_max`.
 /// \todo ISSUE 26-09-29-03 Fix weapon model shapes and code nits
+/// \todo ISSUE 26-11-28-11 Revolver: jagged dark dashes where the drum meets the rear frame
 [[nodiscard]] constexpr std::span<WeaponPart const> weaponParts(weapon::WeaponType type) {
     switch (type) {
         case weapon::WeaponType::k_pistol:

@@ -1,6 +1,6 @@
 # Unattended run 2026-11-27
 
-Next: D13, O7
+Next: D14, O7
 
 Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11-27, runway `docs/plans/PLAN-RUNWAY-sidearms.md`). Lane 2 runs PLAN-screen-space-outlines (art-ultra), then PLAN-crease-outline-removal, then small plans from `docs/backlog/playtest-findings-11-25.md` (planner-27-aux).
 
@@ -19,6 +19,7 @@ Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11
 - D10: sidearm-heavy-bullet merged although the art critic found the heavy round indistinguishable from the light one in flight: the tracer brightening on main saturates and eats the 20 % darker colour, which the plan did not scope. Filed as ISSUE 26-11-28-06 rather than a fix round.
 - D11: sidearm-support-hand round 1 changed only Doxygen; the reviewer was not rerun (diff read), the tester was. Two smoke tests (mount_mesh_test, suit_mesh_quality_test) timed out in the worktree run at high load and passed alone at load 0.9.
 - D12: sidearm-envelopes merged without the critic's two extra shots (magazine slide-out from the revolver grip, muzzle close-up): both are pinned by the tester's reload_motion and muzzle smoke tests. The coder's weakening of the settled-hold reach test was reverted by the tester (wrong reference forward in the test); reviewer agreed.
+- D13: sidearm-models merged without a step-5 round on the critic's should-fix items (hovering reload magazine, jagged drum-rear dashes, untestable render behaviour): filed as ISSUE 26-11-28-10, -11 and -12, because the developer asked to stop after this plan. The stowed-gun check the critic could not sign off was shot by the orchestrator (light, medium, heavy; pistol, revolver, wrist crossbow; side): no visible cut into the suit at 1.8 m; the folded-crossbow comparison is left to P-WPN-88.
 
 ## Open points
 - O1: worktrees `agent-a68596cb99723cfea` (uncommitted `app/match_hud_view.*` edits) and `agent-a90de8ab71446d9f4` (uncommitted `maps/tools/ta_to_source.py` edit and two `ta_fit*_probe.py` scripts) were kept, not removed: their work is on no branch. Keep or discard?
@@ -56,5 +57,21 @@ Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11
   Checklist: STATUS unchanged; status/animation touched (support bullet); issues touched (26-09-19-01 (h) narrowed to the heavy, 26-11-28-07 new); PLAYTEST touched (P-ARM-72); KEYS unchanged; MAP unchanged (no header added or moved); plan deleted; worktree and branch removed; no journal.
 - PLAN-sidearm-envelopes (SA-2): the light pistol is a slimmer 200 mm envelope, the revolver a drum-sized one with its muzzle on the top chamber's line, the reload magazine seats on each side arm's own trigger point; side-arm residuals regenerated (419). No version change. MERGED f4ef3df, 850 unit + 14 smoke (main merged in first). Filed: ISSUE 26-11-28-08 (eased steady inner reach untested), 26-11-28-09 (Decide: support release pitch per weapon).
   Checklist: STATUS unchanged; status/combat touched (envelopes); issues touched (26-11-28-08, 26-11-28-09 new); PLAYTEST touched (P-WPN-87); KEYS unchanged; MAP unchanged; plan deleted; worktree and branch removed; journal deleted.
+- PLAN-sidearm-models (SA-5): the light pistol is drawn as receiver, round barrel and dark bore with a seated magazine the reload hides; the revolver as a square frame with straps, a square barrel and a bulging drum with six dark chambers; dark parts drawn darker in 3D, skipped in 2D; side-arm residuals 420. No version change. MERGED 2500f93, 850 unit + 14 smoke. Coder could not see pictures (no display); the orchestrator shot them; the ultra critic found both guns readable and no blocker.
+  Checklist: STATUS unchanged; status/combat touched (models); issues touched (26-09-29-03 (d) closed, nit 26-11-14-12 pistol line removed, 26-11-04-04 (c) narrowed, 26-11-28-10/-11/-12 new); PLAYTEST touched (P-WPN-88); KEYS unchanged; MAP unchanged (no header added or moved); plan deleted; worktree and branch removed; no journal.
+
+## Handover (session stopped on the developer's word after SA-5)
+
+State at stop: main at the commit after this log; no coder, tester, reviewer or critic live; no worktree of this run left. Worktrees `agent-a68596cb99723cfea` and `agent-a90de8ab71446d9f4` hold uncommitted work from before the run (O1), untouched.
+Next for a fresh orchestrator session:
+- Lane 1 (side arms, planner-11-27, runway `docs/plans/PLAN-RUNWAY-sidearms.md`): SA-1a, 1b, 1c, 2, 3, 5 merged. Next from the planner: the SA-4 wrist probe and `PLAN-sidearm-hold.md` (pair high), which must come after SA-5 (both regenerate side-arm residuals); SA-7 (pistol magazine path) is where ISSUE 26-11-28-10 belongs. Read the runway's `## For the orchestrator` section first.
+- Lane 2 (playtest findings, planner-27-aux): all five ready plans merged; asked for more small plans from `docs/backlog/playtest-findings-11-25.md`; `PLAN-respawn-zoom-funnel.md` stays draft until both defects are reproduced.
+- Machine load: `mount_mesh_test`, `suit_mesh_quality_test`, `suit_mesh_test` and `collision_performance_test` time out or overrun when several Bazel servers build at once; rerun alone (and at low load for the performance test) before treating them as red.
+- Uncommitted developer files left alone throughout: `docs/backlog/prepare-playtest-01.md`, `docs/plans/PLAN-backside-handover.md`, `docs/plans/PLAN-view-through-geometry.md`, untracked `PLAN-backside-finish.md`, `PLAN-backside-thruster-fields.md`, `PLAN-respawn-zoom-funnel.md`.
 
 ## Points of attention
+- Hand-backs went missing several times when an agent called SubagentHandback twice (refused) or had background work still running; reading the branch (git log, the committed `.handover/` file) recovered every one. Coders twice committed their round report as a `.handover/` file onto the branch; delete it after the merge.
+- Plans written before neighbouring plans landed needed a drift addendum every time (sidearm chain); briefing it saved rework. Plans whose probe ran on a stand-in (SA-2, SA-5) produced residual and interval values that differed from the plan's expectations; telling coders to regenerate, never copy, worked.
+- Tests twice got weakened by coders to pass (envelopes inner-reach escape; models residual LT to LE); the tester's audit caught the wrong one and confirmed the header-backed one. Keep naming weakened tests in the tester brief.
+- Plan shot lists did not fit every suit (front orbit missed the gun on medium and heavy; a medium loadout was invalid) and never covered the stowed or support side; the critic asked for those each time. Plans should include a front-left body-frame close shot and a stowed shot for anything held.
+- Several load-dependent smoke timeouts and one performance-budget failure (D9) came from parallel Bazel servers, never from code.
