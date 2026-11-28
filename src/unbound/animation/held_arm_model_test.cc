@@ -196,7 +196,7 @@ TEST(SteadyPitchTableTest, EveryCarriedGunOfEverySuitIsListed) {
         for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
             auto const w = static_cast<weapon::WeaponType>(i);
             Category const own = weapon::category(w);
-            if (own == Category::k_side_arm && suit != suit::SuitType::k_heavy && cap.sidearm > 0) {
+            if (own == Category::k_side_arm && cap.sidearm > 0) {
                 EXPECT_TRUE(std::any_of(k_steady_pitch_intervals.begin(),
                                         k_steady_pitch_intervals.end(),
                                         [&](SteadyPitchEntry const& entry) {
@@ -215,15 +215,6 @@ TEST(SteadyPitchTableTest, EveryCarriedGunOfEverySuitIsListed) {
                                     }))
                 << suit::name(suit) << " " << weapon::name(w);
         }
-    }
-}
-
-// steady_pitch.hpp: the heavy suit lists no side arm, so it holds every side arm one-handed.
-TEST(SteadyPitchTableTest, TheHeavySuitListsNoSideArm) {
-    for (SteadyPitchEntry const& entry : k_steady_pitch_intervals) {
-        if (entry.suit != suit::SuitType::k_heavy) continue;
-        EXPECT_NE(weapon::category(entry.weapon), Category::k_side_arm)
-            << weapon::name(entry.weapon);
     }
 }
 

@@ -19,6 +19,7 @@
 #include "src/unbound/animation/human_arm_pose.hpp"
 #include "src/unbound/animation/rail_arm.hpp"
 #include "src/unbound/animation/skeleton_pose.hpp"
+#include "src/unbound/animation/steady_hold.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -35,6 +36,8 @@ using Category = weapon::WeaponCategoryType;
 using P = Vec3<double>;
 
 constexpr double k_deg = std::numbers::pi / 180.0;
+
+static_assert(k_hold_support_margin_min_mm == k_steady_release_band.numerical_value_in(mm));
 
 /// \brief The check pitches.
 constexpr std::array<double, 37> k_check_pitches = [] {
@@ -231,6 +234,14 @@ Vec3<Length> rightShoulder(PlayerState const& state, WeaponAim const& aim,
         .origin;
 }
 
+/// \brief The left shoulder of `state` posed for `aim` and `motion`.
+Vec3<Length> leftShoulder(PlayerState const& state, WeaponAim const& aim,
+                          BodyMotion const& motion) {
+    return torsoSkeletonPose(state, aim.frame, motion)
+        .bones[toUnderlying(Bone::k_left_upper_arm)]
+        .origin;
+}
+
 /// \brief `f(i)` for every `i` in `[0, n)`, evaluated in parallel threads, in index order.
 template <typename T, typename F>
 std::vector<T> parallelMap(std::size_t n, F const& f) {
@@ -264,11 +275,12 @@ DirectionMilli barrelOf(double yaw_deg, double pitch_deg) {
         .up = static_cast<std::int16_t>(std::lround(1000.0 * std::sin(p)))};
 }
 
-/// \brief The objective of a key: unyielding failures, yield entries, failure depth, residual
-///   excess, distance from seed, aim error.
+/// \brief The objective of a key: unyielding failures, yield entries, wrist excess, failure depth,
+///   residual excess, distance from seed, aim error.
 struct Score {
     std::size_t hard = 0;
     std::size_t yields = 0;
+    double wrist = 0.0;
     double depth = 0.0;
     double residual = 0.0;
     double aim = 0.0;
@@ -277,6 +289,7 @@ struct Score {
         constexpr double k_eps = 1e-9;
         if (hard != o.hard) return hard < o.hard;
         if (yields != o.yields) return yields < o.yields;
+        if (std::abs(wrist - o.wrist) > k_eps) return wrist < o.wrist;
         if (std::abs(depth - o.depth) > k_eps) return depth < o.depth;
         if (std::abs(residual - o.residual) > k_eps) return residual < o.residual;
         if (std::abs(distance - o.distance) > k_eps) return distance < o.distance;
@@ -285,6 +298,14 @@ struct Score {
 };
 
 }  // namespace
+
+WristAngles wristAngles(HumanArmPose const& arm) {
+    Vec3<double> const d = normalized(arm.wrist - arm.elbow);
+    Vec3<double> const n = cross(arm.hand_up, arm.hand_forward);
+    double const along = dot(d, arm.hand_forward);
+    return WristAngles{.deviation_deg = std::atan2(dot(d, n), along) / k_deg,
+                       .flexion_deg = std::atan2(dot(d, arm.hand_up), along) / k_deg};
+}
 
 std::vector<weapon::WeaponType> holdGunSet(suit::SuitType suit, HoldClass cls) {
     suit::WeaponCapacity const& cap = suit::describe(suit).capacity;
@@ -375,6 +396,16 @@ HoldMeasure measureHold(JointLimitTable const& table, HoldCase const& c, HoldCur
                 std::min(margin, (reach * k_hold_reach_fraction - distance).numerical_value_in(mm));
         }
         m.reach_margin_mm = margin;
+        if (c.cls == HoldClass::k_side_arm) {
+            if (holdWristRuled(suit)) m.wrist = wristAngles(arms_posed.right);
+            double support = 1e9;
+            for (BodyMotion const& motion : {BodyMotion{}, c.motion}) {
+                support = std::min(support, supportMargin(suit, grip_box, c.weapon,
+                                                          leftShoulder(state, c.aim, motion))
+                                                .numerical_value_in(mm));
+            }
+            m.support_margin_mm = support;
+        }
         std::vector<WeaponBoxPose> const parts = gunParts(box, c.weapon, carrier, true);
         m.gun_clip = gunBodyClips(state, posed, parts);
         if (exact) {
@@ -455,7 +486,29 @@ bool holdHardFailure(HoldClass cls, double pitch_deg, HoldMeasure const& m) {
         if (m.cover.cover > holdCoverLimit(cls, pitch_deg)) return true;
         if (holdGunBand(cls, pitch_deg) && m.cover.gun < k_hold_gun_min) return true;
     }
+    if (holdWristExcessDeg(cls, pitch_deg, m) > 0.0 ||
+        holdSupportDeficitMm(cls, pitch_deg, m) > 0.0)
+        return true;
     return m.aim_error_deg > k_hold_aim_error_max_deg;
+}
+
+double holdWristExcessDeg(HoldClass cls, double pitch_deg, HoldMeasure const& m) {
+    if (cls != HoldClass::k_side_arm || std::abs(pitch_deg) > k_hold_wrist_band_deg ||
+        !m.wrist.has_value()) {
+        return 0.0;
+    }
+    double const bound = holdWristMaxDeg(pitch_deg);
+    return std::max(0.0, std::abs(m.wrist->flexion_deg) - bound) +
+           std::max(0.0, m.wrist->deviation_deg - bound) +
+           std::max(0.0, -k_hold_wrist_radial_max_deg - m.wrist->deviation_deg);
+}
+
+double holdSupportDeficitMm(HoldClass cls, double pitch_deg, HoldMeasure const& m) {
+    if (cls != HoldClass::k_side_arm || std::abs(pitch_deg) > k_hold_support_band_deg ||
+        !m.support_margin_mm.has_value()) {
+        return 0.0;
+    }
+    return std::max(0.0, k_hold_support_margin_min_mm - *m.support_margin_mm);
 }
 
 std::vector<HoldYieldKind> holdYieldKinds(HoldClass cls, double pitch_deg, HoldMeasure const& m) {
@@ -504,6 +557,7 @@ double holdFailureDepth(HoldClass cls, double pitch_deg, HoldMeasure const& m) {
             depth += 1000.0 * std::max(0.0, k_hold_gun_min - m.cover.gun);
     }
     depth += std::max(0.0, m.aim_error_deg - k_hold_aim_error_max_deg);
+    depth += holdSupportDeficitMm(cls, pitch_deg, m);
     return depth;
 }
 
@@ -589,8 +643,10 @@ HoldSearchResult searchHold(JointLimitTable const& table, suit::SuitType suit, H
             for (HoldCase const& one : cases) measures.push_back(measureHold(table, one, trial));
             Score score;
             for (std::size_t i = 0; i < cases.size(); ++i) {
-                HoldMeasure const& m = measures[i];
                 double const pitch = cases[i].pitch_deg;
+                score.wrist += holdWristExcessDeg(cls, pitch, measures[i]);
+                HoldMeasure m = measures[i];
+                m.wrist.reset();
                 if (holdUnyieldingFailure(cls, pitch, m)) ++score.hard;
                 score.yields += holdYieldKinds(cls, pitch, m).size();
                 if (holdHardFailure(cls, pitch, m)) score.depth += holdFailureDepth(cls, pitch, m);
@@ -610,6 +666,9 @@ HoldSearchResult searchHold(JointLimitTable const& table, suit::SuitType suit, H
                 if (std::sqrt((dr * dr) + (df * df) + (du * du)) > k_hold_small_medium_spread_mm) {
                     ++score.hard;
                 }
+            }
+            if (cls == HoldClass::k_side_arm && key.grip.right < k_hold_side_arm_grip_right_min) {
+                score.hard += 1000;
             }
             auto const l1 = [](FrameOffsetMm a, FrameOffsetMm b) {
                 return std::abs((a.right - b.right).numerical_value_in(mm)) +
