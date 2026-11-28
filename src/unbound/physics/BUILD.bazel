@@ -1813,6 +1813,24 @@ cc_test(
     ],
 )
 
+# The revolver through stepWorld: cadence, magazine, reload and one round per press.
+cc_test(
+    name = "revolver_smoke_test",
+    srcs = ["revolver_smoke_test.cc"],
+    deps = [
+        ":sim",
+        ":types",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "rubber_patch_test",
     srcs = ["rubber_patch_test.cc"],
