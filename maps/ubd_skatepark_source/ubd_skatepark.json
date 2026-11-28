@@ -16843,5 +16843,8 @@
       ],
       "ground_relative": false
     }
+  ],
+  "modes": [
+    "two_flag"
   ]
 }

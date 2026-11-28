@@ -416,6 +416,7 @@ def _convert(args):
     }
     if regions:
         manifest["regions"] = regions
+    manifest["modes"] = ["two_flag"]
 
     os.makedirs(args.out, exist_ok=True)
     with open(os.path.join(args.out, args.name + ".json"), "w") as handle:

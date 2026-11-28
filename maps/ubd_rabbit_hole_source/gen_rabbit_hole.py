@@ -719,6 +719,7 @@ def manifest(max_play):
         "objectives": [{"kind": "flag_stand", "team": 0, "position_mm": [0, 0, mm(-10.0 + LIFT_M)]}],
         "play_bounds": {"shape": "rectangle", "x_mm": [-p, p], "y_mm": [-p, p],
                         "color": [1.0, 0.88, 0.10, 1.0], "grid_spacing_mm": 5000},
+        "modes": ["one_flag"],
     }
 
 
