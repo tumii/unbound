@@ -257,8 +257,8 @@ std::vector<DeployableState> blockerDeployables(std::size_t group, RegionAabbMm 
     for (std::size_t i = 0; i < kinds.size(); ++i) {
         DeployableState state;
         double const center_x_mm = box.min_x_mm + (static_cast<double>(i) + 0.5) * pitch_mm;
-        state.spawn.center = Vec3Point<ExactLength>{roundedMm(center_x_mm), roundedMm(center_y_mm),
-                                                    roundedMm(center_z_mm)};
+        state.live.center = Vec3Point<ExactLength>{roundedMm(center_x_mm), roundedMm(center_y_mm),
+                                                   roundedMm(center_z_mm)};
         state.spawn.half_extents = Vec3<ExactLength>{roundedMm(k_block_half_thickness_mm),
                                                      roundedMm(half_y_mm), roundedMm(half_z_mm)};
         state.spawn.yaw = 0;
@@ -285,9 +285,9 @@ bool meleeReachesBlock(MeleeSwingEvent const& swing, suit::SuitType suit, weapon
         double const h = static_cast<double>(toMillimeters(half));
         return std::clamp(p, c - h, c + h);
     };
-    double const vx = nearest(px, block.spawn.center.x, block.spawn.half_extents.x) - px;
-    double const vy = nearest(py, block.spawn.center.y, block.spawn.half_extents.y) - py;
-    double const vz = nearest(pz, block.spawn.center.z, block.spawn.half_extents.z) - pz;
+    double const vx = nearest(px, block.live.center.x, block.spawn.half_extents.x) - px;
+    double const vy = nearest(py, block.live.center.y, block.spawn.half_extents.y) - py;
+    double const vz = nearest(pz, block.live.center.z, block.spawn.half_extents.z) - pz;
     double const dist = std::sqrt(vx * vx + vy * vy + vz * vz);
     weapon::Melee const& spec = meleeOf(melee);
     if (dist > toMillimetersF64(spec.range)) return false;

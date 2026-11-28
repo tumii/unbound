@@ -451,7 +451,7 @@ TEST(GameClientTest, LeanAndFullSnapshotsBothAdoptTheServersDeployables) {
     initial.agents.push_back(makeAgent(0.0, 5000.0));  // ego, id 0
     DeployableState d;
     d.spawn.id = 9;
-    d.spawn.center = Vec3Point<ExactLength>{1000 * mm, 0 * mm, 0 * mm};
+    d.live.center = Vec3Point<ExactLength>{1000 * mm, 0 * mm, 0 * mm};
     d.spawn.half_extents = Vec3<ExactLength>{300 * mm, 300 * mm, 300 * mm};
     d.live.hitpoints = 50;
     d.spawn.hitpoints_max = 50;
@@ -490,7 +490,7 @@ TEST(GameClientTest, LeanSnapshotReplacesDifferingDeployablesAndKeepsOwnPredicte
         DeployableState d;
         d.spawn.id = id;
         d.spawn.kind = DeployableKind::k_protector_turret;
-        d.spawn.center = Vec3Point<ExactLength>{x_mm * mm, 0 * mm, 300 * mm};
+        d.live.center = Vec3Point<ExactLength>{x_mm * mm, 0 * mm, 300 * mm};
         d.spawn.half_extents = Vec3<ExactLength>{300 * mm, 300 * mm, 300 * mm};
         d.live.hitpoints = 50;
         d.spawn.hitpoints_max = 50;

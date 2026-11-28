@@ -17,7 +17,7 @@ namespace {
 DeployableState makeDeployable() {
     DeployableState d;
     d.spawn.id = 1;
-    d.spawn.center = Vec3Point<ExactLength>{1234 * mm, -567 * mm, 8901 * mm};
+    d.live.center = Vec3Point<ExactLength>{1234 * mm, -567 * mm, 8901 * mm};
     d.spawn.half_extents = Vec3<ExactLength>{500 * mm, 600 * mm, 700 * mm};
     d.spawn.yaw = 0;
     d.live.hitpoints = 1;
@@ -33,9 +33,9 @@ TEST(DeployableSolidTest, IsABoxAtTheDeployablesCentreAndHalfExtents) {
     StructurePrimitive const solid = deployableSolid(d);
 
     EXPECT_EQ(solid.kind, StructureKind::k_box);
-    EXPECT_EQ(solid.center_x_mm, toMillimeters(d.spawn.center.x));
-    EXPECT_EQ(solid.center_y_mm, toMillimeters(d.spawn.center.y));
-    EXPECT_EQ(solid.center_z_mm, toMillimeters(d.spawn.center.z));
+    EXPECT_EQ(solid.center_x_mm, toMillimeters(d.live.center.x));
+    EXPECT_EQ(solid.center_y_mm, toMillimeters(d.live.center.y));
+    EXPECT_EQ(solid.center_z_mm, toMillimeters(d.live.center.z));
     EXPECT_EQ(solid.half_x_mm, toMillimeters(d.spawn.half_extents.x));
     EXPECT_EQ(solid.half_y_mm, toMillimeters(d.spawn.half_extents.y));
     EXPECT_EQ(solid.half_z_mm, toMillimeters(d.spawn.half_extents.z));
@@ -218,7 +218,7 @@ TEST(DeployableHalfExtentsTest, MarkerIsWiderThanTallAndSmallerThanTheProtectorO
 DeployableState markerAt(Vec3Point<ExactLength> center, ExactLength half_z) {
     DeployableState d;
     d.spawn.kind = DeployableKind::k_marker_turret;
-    d.spawn.center = center;
+    d.live.center = center;
     d.spawn.half_extents = Vec3<ExactLength>{150 * mm, 150 * mm, half_z};
     return d;
 }
@@ -236,7 +236,7 @@ TEST(MarkerEmitterPointTest, SitsStrictlyAboveTheTopFace) {
     DeployableState const d = markerAt(Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm},
                                        deployableHalfExtents(DeployableKind::k_marker_turret).z);
     Vec3<Length> const e = markerEmitterPoint(d);
-    EXPECT_GT(e.z, Length{d.spawn.center.z + d.spawn.half_extents.z});
+    EXPECT_GT(e.z, Length{d.live.center.z + d.spawn.half_extents.z});
 }
 
 TEST(MarkerEmitterPointTest, IsTranslationInvariant) {
@@ -246,9 +246,9 @@ TEST(MarkerEmitterPointTest, IsTranslationInvariant) {
         markerAt(Vec3Point<ExactLength>{-40'010 * mm, 7'020 * mm, 12'030 * mm}, hz);
     Vec3<Length> const ea = markerEmitterPoint(a);
     Vec3<Length> const eb = markerEmitterPoint(b);
-    EXPECT_QUANTITY_NEAR(Length{b.spawn.center.x - a.spawn.center.x}, eb.x - ea.x, 1e-9 * mm);
-    EXPECT_QUANTITY_NEAR(Length{b.spawn.center.y - a.spawn.center.y}, eb.y - ea.y, 1e-9 * mm);
-    EXPECT_QUANTITY_NEAR(Length{b.spawn.center.z - a.spawn.center.z}, eb.z - ea.z, 1e-9 * mm);
+    EXPECT_QUANTITY_NEAR(Length{b.live.center.x - a.live.center.x}, eb.x - ea.x, 1e-9 * mm);
+    EXPECT_QUANTITY_NEAR(Length{b.live.center.y - a.live.center.y}, eb.y - ea.y, 1e-9 * mm);
+    EXPECT_QUANTITY_NEAR(Length{b.live.center.z - a.live.center.z}, eb.z - ea.z, 1e-9 * mm);
 }
 
 }  // namespace

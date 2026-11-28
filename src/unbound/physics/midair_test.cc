@@ -743,7 +743,7 @@ TEST(JugglingTest, DeployableContactBesideAnAirborneTargetForEverySuitAndSize) {
             DeployableState box;
             box.spawn.id = 1;
             box.spawn.kind = DeployableKind::k_box;
-            box.spawn.center = pointAt(0.0, box_y, chest);
+            box.live.center = pointAt(0.0, box_y, chest);
             box.spawn.half_extents = Vec3<ExactLength>{300 * mm, 300 * mm, 300 * mm};
             box.live.hitpoints = box.spawn.hitpoints_max = 1'000'000;
             ProjectileState p = roundSweepingInto(t, w);
@@ -804,7 +804,7 @@ TEST(JugglingTest, MineBlastOnAnAirborneTargetForEverySuit) {
         mine.spawn.id = 1;
         mine.spawn.owner = k_shooter;
         mine.spawn.kind = DeployableKind::k_mine;
-        mine.spawn.center =
+        mine.live.center =
             pointAt(0.0, toMillimetersF64(suit::describe(su).radius) + 100.0, 3000.0 + chestMm(su));
         mine.spawn.half_extents = Vec3<ExactLength>{100 * mm, 100 * mm, 100 * mm};
         mine.live.mine_armed = true;

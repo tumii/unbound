@@ -70,15 +70,15 @@ TEST(DeployableHalfExtentsTest, ShapesMatchTheirDescription) {
 
 TEST(MarkerEmitterPointTest, BallRestsOnTheTopFaceAboveTheCentre) {
     DeployableState turret = deployable(DeployableKind::k_marker_turret, 1, 1);
-    turret.spawn.center = Vec3Point<ExactLength>{exactLengthFromMm(1200), exactLengthFromMm(-300),
-                                                 exactLengthFromMm(4000)};
+    turret.live.center = Vec3Point<ExactLength>{exactLengthFromMm(1200), exactLengthFromMm(-300),
+                                                exactLengthFromMm(4000)};
     Vec3<Length> const p = markerEmitterPoint(turret);
     EXPECT_QUANTITY_NEAR(1200.0 * mm, p.x, 1e-6 * mm);
     EXPECT_QUANTITY_NEAR(-300.0 * mm, p.y, 1e-6 * mm);
     Length const expected_z =
-        turret.spawn.center.z + turret.spawn.half_extents.z + k_marker_emitter_radius_mm;
+        turret.live.center.z + turret.spawn.half_extents.z + k_marker_emitter_radius_mm;
     EXPECT_QUANTITY_NEAR(expected_z, p.z, 1e-6 * mm);
-    EXPECT_GT(p.z, Length{turret.spawn.center.z + turret.spawn.half_extents.z});
+    EXPECT_GT(p.z, Length{turret.live.center.z + turret.spawn.half_extents.z});
 }
 
 TEST(MarkerAimDirectionTest, ZeroAnglesPointAlongPlusX) {

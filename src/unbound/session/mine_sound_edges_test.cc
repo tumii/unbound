@@ -19,7 +19,7 @@ DeployableState makeMineDeployable(std::uint64_t id, double x_mm) {
     DeployableState d;
     d.spawn.id = id;
     d.spawn.kind = DeployableKind::k_mine;
-    d.spawn.center = Vec3Point<ExactLength>{static_cast<Millimeters>(x_mm) * mm, 0 * mm, 0 * mm};
+    d.live.center = Vec3Point<ExactLength>{static_cast<Millimeters>(x_mm) * mm, 0 * mm, 0 * mm};
     return d;
 }
 
@@ -42,9 +42,9 @@ TEST(MineSoundEdgesTest, ArmedRiseYieldsOneArmedCueNamingTheMinesIdAndPosition) 
     ASSERT_EQ(cues.size(), 1u);
     EXPECT_EQ(cues[0].id, 5u);
     EXPECT_EQ(cues[0].cue, MineSoundCue::k_armed);
-    EXPECT_QUANTITY_EQ(mine.spawn.center.x, cues[0].position.x);
-    EXPECT_QUANTITY_EQ(mine.spawn.center.y, cues[0].position.y);
-    EXPECT_QUANTITY_EQ(mine.spawn.center.z, cues[0].position.z);
+    EXPECT_QUANTITY_EQ(mine.live.center.x, cues[0].position.x);
+    EXPECT_QUANTITY_EQ(mine.live.center.y, cues[0].position.y);
+    EXPECT_QUANTITY_EQ(mine.live.center.z, cues[0].position.z);
 }
 
 TEST(MineSoundEdgesTest, AlertRiseYieldsOneAlertCue) {

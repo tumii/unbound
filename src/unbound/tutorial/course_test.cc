@@ -301,7 +301,7 @@ MeleeSwingEvent swingFacing(double yaw_rad, double pitch_rad) {
 DeployableState blockAlong(double dx, double dy, double dz, double gap_mm) {
     double const c = gap_mm + k_block_half_mm;
     DeployableState block;
-    block.spawn.center = Vec3Point<ExactLength>{
+    block.live.center = Vec3Point<ExactLength>{
         exactLengthFromMm(std::llround(dx * c)), exactLengthFromMm(std::llround(dy * c)),
         exactLengthFromMm(std::llround(capsuleCentreZMm() + dz * c))};
     ExactLength const h = exactLengthFromMm(std::llround(k_block_half_mm));
@@ -341,7 +341,7 @@ TEST(MeleeReachesBlockTest, PitchingDownTowardABlockBelowReachesIt) {
 
 TEST(MeleeReachesBlockTest, ABlockOverlappingTheCapsuleCentreIsReachedFacingAnyWay) {
     DeployableState block = blockAlong(1, 0, 0, 0.0);
-    block.spawn.center =
+    block.live.center =
         Vec3Point<ExactLength>{0 * mm, 0 * mm, exactLengthFromMm(std::llround(capsuleCentreZMm()))};
     EXPECT_TRUE(reaches(swingFacing(0.0, 0.0), block));
     EXPECT_TRUE(reaches(swingFacing(std::numbers::pi, 0.0), block));
@@ -382,13 +382,13 @@ struct BlockExtent {
 };
 
 BlockExtent extentOf(DeployableState const& d) {
-    return BlockExtent{mmOf(d.spawn.center.x) - mmOf(d.spawn.half_extents.x),
-                       mmOf(d.spawn.center.x) + mmOf(d.spawn.half_extents.x),
-                       mmOf(d.spawn.center.y) - mmOf(d.spawn.half_extents.y),
-                       mmOf(d.spawn.center.y) + mmOf(d.spawn.half_extents.y),
-                       mmOf(d.spawn.center.z) - mmOf(d.spawn.half_extents.z),
-                       mmOf(d.spawn.center.z) + mmOf(d.spawn.half_extents.z),
-                       mmOf(d.spawn.center.x)};
+    return BlockExtent{mmOf(d.live.center.x) - mmOf(d.spawn.half_extents.x),
+                       mmOf(d.live.center.x) + mmOf(d.spawn.half_extents.x),
+                       mmOf(d.live.center.y) - mmOf(d.spawn.half_extents.y),
+                       mmOf(d.live.center.y) + mmOf(d.spawn.half_extents.y),
+                       mmOf(d.live.center.z) - mmOf(d.spawn.half_extents.z),
+                       mmOf(d.live.center.z) + mmOf(d.spawn.half_extents.z),
+                       mmOf(d.live.center.x)};
 }
 
 // Three block widths per block: room between them, whole-millimetre centres.
@@ -978,7 +978,7 @@ std::vector<DeployableState> blockerGroup(std::size_t group) {
 double nearFaceMm(std::vector<DeployableState> const& blocks) {
     double near_mm = 1e300;
     for (DeployableState const& d : blocks) {
-        near_mm = std::min(near_mm, static_cast<double>(toMillimeters(d.spawn.center.x)) -
+        near_mm = std::min(near_mm, static_cast<double>(toMillimeters(d.live.center.x)) -
                                         static_cast<double>(toMillimeters(d.spawn.half_extents.x)));
     }
     return near_mm;

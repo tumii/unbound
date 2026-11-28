@@ -392,7 +392,7 @@ int main(int argc, char** argv) {
         protector.spawn.kind = unbound::DeployableKind::k_protector_turret;
         protector.spawn.half_extents =
             unbound::deployableHalfExtents(unbound::DeployableKind::k_protector_turret);
-        protector.spawn.center = unbound::Vec3Point<unbound::ExactLength>{
+        protector.live.center = unbound::Vec3Point<unbound::ExactLength>{
             initial_state.live.body.position.x + unbound::exactLengthFromMm(3000),
             initial_state.live.body.position.y + unbound::exactLengthFromMm(-1500),
             ground_z + protector.spawn.half_extents.z};
@@ -418,7 +418,7 @@ int main(int argc, char** argv) {
         mine.spawn.team_id = initial_state.spawn.team_id;
         mine.spawn.kind = unbound::DeployableKind::k_mine;
         mine.spawn.half_extents = unbound::deployableHalfExtents(unbound::DeployableKind::k_mine);
-        mine.spawn.center = unbound::Vec3Point<unbound::ExactLength>{
+        mine.live.center = unbound::Vec3Point<unbound::ExactLength>{
             initial_state.live.body.position.x + unbound::exactLengthFromMm(2000),
             initial_state.live.body.position.y + unbound::exactLengthFromMm(1500),
             ground_z + mine.spawn.half_extents.z};
