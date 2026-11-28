@@ -1104,6 +1104,8 @@ void putDeployable(Bytes& b, DeployableState const& d) {
     if (d.live.marked_agent.has_value()) putU64(b, *d.live.marked_agent);
     putBool(b, d.live.tracked_agent.has_value());
     if (d.live.tracked_agent.has_value()) putU64(b, *d.live.tracked_agent);
+    putBool(b, d.live.falling);
+    putVel(b, d.live.fall_velocity);
 }
 DeployableState getDeployable(Reader& r) {
     DeployableState d;
@@ -1186,6 +1188,14 @@ DeployableState getDeployable(Reader& r) {
     std::uint8_t const tracked_raw = r.u8();
     if (tracked_raw > 1) throw std::runtime_error("deserialize: bad deployable tracked_agent");
     if (tracked_raw == 1) d.live.tracked_agent = r.u64();
+    std::uint8_t const falling_raw = r.u8();
+    if (falling_raw > 1) throw std::runtime_error("deserialize: bad deployable falling");
+    d.live.falling = falling_raw == 1;
+    d.live.fall_velocity = getVel(r);
+    if (!d.live.falling &&
+        (d.live.fall_velocity.x != 0 * mm / s || d.live.fall_velocity.y != 0 * mm / s ||
+         d.live.fall_velocity.z != 0 * mm / s))
+        throw std::runtime_error("deserialize: bad deployable fall_velocity");
     return d;
 }
 
