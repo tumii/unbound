@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <utility>
 
@@ -325,6 +326,45 @@ TEST(WristCrossbowRatingTest, ThePlainBoltTheRateOfFireAndTheBlastFollowTheSmall
     }
     EXPECT_EQ(extension<weapon::Explosion>(weapon::WeaponType::k_wrist_crossbow_ex)->radius,
               extension<weapon::Explosion>(weapon::WeaponType::k_impaler_ex_s)->radius);
+}
+
+// --- The pistol: an automatic side arm on the light chaingun's bullet and rate. ---
+
+TEST(PistolRowTest, IsAutomaticOnTheChaingunSBulletYieldAndCooldown) {
+    weapon::WeaponDescription const& pistol = weapon::describe(weapon::WeaponType::k_pistol);
+    weapon::WeaponDescription const& chaingun = weapon::describe(weapon::WeaponType::k_chaingun_s);
+    EXPECT_TRUE(pistol.firing.automatic);
+    EXPECT_EQ(pistol.projectile, weapon::ProjectileType::k_bullet_light);
+    EXPECT_EQ(pistol.firing.hit_yield, chaingun.firing.hit_yield);
+    EXPECT_EQ(pistol.cooldown, chaingun.cooldown);
+}
+
+TEST(PistolRowTest, ReloadsFasterThanItEmptiesItsMagazine) {
+    weapon::WeaponType const t = weapon::WeaponType::k_pistol;
+    ASSERT_GT(magazineRounds(t), 0);
+    EXPECT_GT(magazineReload(t), 0 * ns);
+    EXPECT_LT(magazineReload(t), weapon::describe(t).cooldown * magazineRounds(t));
+}
+
+// --- magazineSidearmOnTarget ---
+
+TEST(MagazineSidearmOnTargetTest, ThePistolIsOnTarget) {
+    EXPECT_TRUE(magazineSidearmOnTarget(weapon::WeaponType::k_pistol));
+}
+
+TEST(MagazineSidearmOnTargetTest, RowsWithoutADamageRateAreOffTarget) {
+    for (weapon::WeaponType const t : {weapon::WeaponType::k_none, weapon::WeaponType::k_sword}) {
+        ASSERT_EQ(nominalDps(t), 0.0) << "test setup: " << weapon::name(t);
+        EXPECT_FALSE(magazineSidearmOnTarget(t)) << weapon::name(t);
+    }
+}
+
+TEST(MagazineSidearmOnTargetTest, EveryRowFollowsTheDocumentedBand) {
+    for (weapon::WeaponDescription const& row : weapon::k_weapons) {
+        double const deviation = nominalDps(row.type) / k_magazine_sidearm_target_dps - 1.0;
+        bool const expected = std::abs(deviation) <= k_magazine_sidearm_dps_tolerance;
+        EXPECT_EQ(magazineSidearmOnTarget(row.type), expected) << weapon::name(row.type);
+    }
 }
 
 }  // namespace

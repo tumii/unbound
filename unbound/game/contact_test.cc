@@ -190,12 +190,12 @@ TEST(HitYieldTest, EveryYieldRowLaunchesRounds) {
     }
 }
 
-TEST(HitYieldTest, BulletRowsShareAYieldBelowThePistol) {
+TEST(HitYieldTest, BulletRowsShareAYield) {
     double const shotgun = yieldOf(WeaponType::k_shotgun);
     EXPECT_EQ(yieldOf(WeaponType::k_chaingun_s), shotgun);
     EXPECT_EQ(yieldOf(WeaponType::k_chaingun_m), shotgun);
     EXPECT_EQ(yieldOf(WeaponType::k_chaingun_l), shotgun);
-    EXPECT_LT(shotgun, yieldOf(WeaponType::k_pistol));
+    EXPECT_EQ(yieldOf(WeaponType::k_pistol), shotgun);
 }
 
 TEST(HitYieldTest, BoltRowsShareAYieldPerTipAndTheExTipIsLower) {
