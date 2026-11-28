@@ -1318,6 +1318,35 @@ cc_test(
     ],
 )
 
+# Smoke: a light pistol drawn at -70 degrees fires dry; mid-reload its box is the held pistol at
+# the reload band's edge, after the reload the held pistol at the aim.
+cc_test(
+    name = "sidearm_reload_pose_smoke_test",
+    size = "medium",
+    srcs = ["sidearm_reload_pose_smoke_test.cc"],
+    deps = [
+        "//src/unbound/animation:reload_pose",
+        "//src/unbound/animation:weapon",
+        "//src/unbound/animation:weapon_progress",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:angle",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:tuning",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:world",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # A spot callout through publishChatLine, read back by shell::spotPingsFrom and timed by the
 # minimap's spot-ping functions.
 cc_test(

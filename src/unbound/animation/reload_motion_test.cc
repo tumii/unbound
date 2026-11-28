@@ -16,6 +16,7 @@
 
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/human_arm_pose.hpp"
+#include "src/unbound/animation/reload_pose.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "src/unbound/animation/weapon_parts.hpp"
@@ -834,7 +835,9 @@ TEST(HumanArmPosesReloadTest, TheReloadingHandTurnsAtMostThePromisedAngleFromThe
                                  std::to_string(pitch_deg) + " p " + std::to_string(p));
                     ASSERT_EQ(left.hold, HandHold::k_reload);
                     double const turn = std::acos(std::clamp(
-                        dot(heldWeaponPose(state, aim).forward, left.hand_forward), -1.0, 1.0));
+                        dot(heldWeaponPose(state, reloadHoldAim(state, aim, k_now)).forward,
+                            left.hand_forward),
+                        -1.0, 1.0));
                     EXPECT_LE(turn, (15.5 * std::numbers::pi / 180.0) + 1e-9);
                     if (turn > 1e-6) {
                         BodyProportions const& body = suitGeometry(suit).body_proportions;

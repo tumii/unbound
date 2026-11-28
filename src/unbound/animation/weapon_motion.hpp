@@ -13,6 +13,7 @@
 #include "src/unbound/animation/forearm_mount.hpp"
 #include "src/unbound/animation/hand_carry.hpp"
 #include "src/unbound/animation/human_arm_pose.hpp"
+#include "src/unbound/animation/reload_pose.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/tube_switch.hpp"
 #include "src/unbound/animation/weapon_blend.hpp"
@@ -260,10 +261,11 @@ struct WeaponPartPoses {
 ///   progress, `p >= 0.8`: seated, part of the gun). Placeholder (the draft lets the magazine
 ///   appear out of thin air and vanish into the grip), placed so it is never hidden inside a hand:
 ///   it rides just ahead of the left fist, and when it slides out of the grip it goes below the
-///   right hand closed on that grip. With `G = heldWeaponPose(state, aim)`, `L =
-///   humanArmPoses(state, aim, now, motion).left`, `R` the suit's `upper_arm_length +
-///   forearm_length`, `e = |k_pistol_magazine_half_extents|` (the box's half diagonal), `(a, b, c)
-///   = suitHand(suit).palm_half`, `t` the hand's digit half thickness, `grip_span =
+///   right hand closed on that grip. With `G = heldWeaponPose(state, reloadHoldAim(state, aim,
+///   now))` (reload_pose.hpp: the gun at its reload pitch), `L = humanArmPoses(state, aim, now,
+///   motion).left`, `R` the suit's `upper_arm_length + forearm_length`, `e =
+///   |k_pistol_magazine_half_extents|` (the box's half diagonal), `(a, b, c) =
+///   suitHand(suit).palm_half`, `t` the hand's digit half thickness, `grip_span =
 ///   suitHand(suit).grip_span`, `w = state.spawn.loadout.weapons[state.live.slots.current]` (the
 ///   reloading weapon), `S = triggerGripPoint(G, w) - G.up * k_pistol_magazine_seat_drop` (the
 ///   seat: for the light pistol the centre of its seated magazine part, so at `p = 0` the loose
@@ -300,7 +302,7 @@ struct WeaponPartPoses {
     if (!reload.has_value() || reload->kind != ReloadKind::k_pistol_magazine) return std::nullopt;
     double const p = reload->progress;
     if (p >= k_pistol_magazine_seated_from) return std::nullopt;
-    WeaponBoxPose const held = heldWeaponPose(state, aim);
+    WeaponBoxPose const held = heldWeaponPose(state, reloadHoldAim(state, aim, now));
     weapon::WeaponType const reloading =
         state.spawn.loadout.weapons[static_cast<std::size_t>(state.live.slots.current)];
     HumanArmPose const left = humanArmPoses(state, aim, now, motion, presentation).left;
@@ -798,46 +800,46 @@ struct WeaponPartPoses {
 ///   `slot_switch_duration` otherwise): the melee slot -> `meleeSlotBox(state, aim, now, motion,
 ///   presentation)` (its rest, the grab, the blade's arc and the put-back); the current slot ->
 ///   exactly `heldWeaponPose(state, aim)` once `t
-///   >= 1` (the settled gun in the hands, every carrier), before that `blendWeaponPose(idle,
-///   heldWeaponPose(state, aim), t)`; `presentation.previous_slot` (when it differs from
-///   `slots.current`, is
-///   occupied and `t_out < 1`) -> `blendWeaponPose(firingWeaponPose(state, aim, previous), idle,
-///   t_out)`; every other slot -> its idle pose. A slot of the large carrier (`carrierClass`
-///   `k_large`) instead follows the large arm's ready path:
-///   `armReadyPose(state, aim, -1, w, tau, motion).gun` (arm_ready_pose.hpp, `w` the slot's weapon)
-///   with `tau = t` as the current slot (exactly `heldWeaponPose(state, aim)` from `t = 1`), `tau
-///   = 1 - t_out` as the just-left previous slot (`t_out < 1`) and `tau = 0` (its idle pose, the
-///   hang) otherwise; the path's clearance is promised as `armReadyViolationAsserted` states; see
-///   `armReadyViolations` of animation/arm_layout.hpp. The side-arm carrier's slot (`carrierClass`
-///   `k_side_arm`) instead rides its link: as the current slot `sidearmSnapPoseOf(state, aim, now,
-///   motion, presentation)->gun` while `t < 1` (the gun's arc about the pin into the hand) and
-///   exactly `heldWeaponPose(state, aim)` from `t = 1`; as the just-left previous slot (`t_out <
-///   1`), or as `carryPutAwaySlot(state, presentation)` with `handPutAwayProgress(state, now) < 1`
-///   (put away from the hand carry, starting on the carry's grip; at `handPutAwayProgress = 0`
-///   the box's centre and axes are the carry's, `handCarryPose(state, aim, slot, motion)`; its half
-///   extents are the rest box's, as everywhere on the snap path), `sidearmSnapPoseOf(...)->gun`
-///   (the arc back onto the forearm); otherwise its idle pose
-///   (the rest on the right forearm armour). A tube-stowed slot (`tubeSlotOf(state,
-///   slot)` engaged: a `k_small` or `k_medium` carrier; the same rule for both) runs its tube
-///   switch path instead (`tubeSwitchPoses(state, aim, now, motion, presentation)`,
-///   animation/tube_switch.hpp): the box of whichever of its `incoming`, `outgoing`,
-///   `outgoing_other` and `returning[*]` poses has this slot; else exactly `heldWeaponPose(state,
-///   aim)` as the current slot; else its idle pose (the stow). With every `slot_paths` record
-///   `k_none` that is: as the current slot its `incoming` box while `t < 1`, `heldWeaponPose` from
-///   `t = 1`; as the just-left previous slot, or as `carryPutAwaySlot` (put away from the hand
-///   carry, its path starting at the carry), its `outgoing` box while its put-away share
-///   `tubeOutgoingProgress < 1` (the suit's `slot_switch_duration`), its idle pose after. A switch
-///   that finds a tube gun on its path carries the gun on from its box (forward when its goal is
-///   unchanged, back along the same path when it flipped). When the two durations are equal (every
-///   switch except one to the side-arm carrier, from a hand-held slot to a robot-carried one, or
-///   from the large slot to a hand-held one) `t == t_out`. While `speedLanceOut(state)` (both hands
-///   on the lance) every occupied numbered slot is at its rest, whatever the switch progress: a
-///   large-carrier slot `armReadyPose(state, aim, -1, w, 0, motion).gun` (the hang), every other
-///   one `idleWeaponPose(state, aim, now, slot, motion, presentation)`. Kept hand gun (after the
-///   melee and lance rules, before the tube, large and side-arm rules): the slot
-///   `handCarryBox(state, aim, now, motion, presentation)->slot`, when engaged, is that box
-///   (lowering into the carry, carried, or raised out of it, hand_carry.hpp); no other rule poses
-///   it. Colour is the caller's
+///   >= 1` (the settled gun in the hands, every carrier; the side-arm carrier's reload below),
+///   before that `blendWeaponPose(idle, heldWeaponPose(state, aim), t)`;
+///   `presentation.previous_slot` (when it differs from `slots.current`, is occupied and `t_out <
+///   1`) -> `blendWeaponPose(firingWeaponPose(state, aim, previous), idle, t_out)`; every other
+///   slot -> its idle pose. A slot of the large carrier (`carrierClass` `k_large`) instead follows
+///   the large arm's ready path: `armReadyPose(state, aim, -1, w, tau, motion).gun`
+///   (arm_ready_pose.hpp, `w` the slot's weapon) with `tau = t` as the current slot (exactly
+///   `heldWeaponPose(state, aim)` from `t = 1`), `tau = 1 - t_out` as the just-left previous slot
+///   (`t_out < 1`) and `tau = 0` (its idle pose, the hang) otherwise; the path's clearance is
+///   promised as `armReadyViolationAsserted` states; see `armReadyViolations` of
+///   animation/arm_layout.hpp. The side-arm carrier's slot (`carrierClass` `k_side_arm`) instead
+///   rides its link: as the current slot `sidearmSnapPoseOf(state, aim, now, motion,
+///   presentation)->gun` while `t < 1` (the gun's arc about the pin into the hand) and exactly
+///   `heldWeaponPose(state, reloadHoldAim(state, aim, now))` from `t = 1` (`aim` itself outside a
+///   side-arm magazine reload); as the just-left previous slot (`t_out < 1`), or as
+///   `carryPutAwaySlot(state, presentation)` with `handPutAwayProgress(state, now) < 1` (put away
+///   from the hand carry, starting on the carry's grip; at `handPutAwayProgress = 0` the box's
+///   centre and axes are the carry's, `handCarryPose(state, aim, slot, motion)`; its half extents
+///   are the rest box's, as everywhere on the snap path), `sidearmSnapPoseOf(...)->gun` (the arc
+///   back onto the forearm); otherwise its idle pose (the rest on the right forearm armour). A
+///   tube-stowed slot (`tubeSlotOf(state, slot)` engaged: a `k_small` or `k_medium` carrier; the
+///   same rule for both) runs its tube switch path instead (`tubeSwitchPoses(state, aim, now,
+///   motion, presentation)`, animation/tube_switch.hpp): the box of whichever of its `incoming`,
+///   `outgoing`, `outgoing_other` and `returning[*]` poses has this slot; else exactly
+///   `heldWeaponPose(state, aim)` as the current slot; else its idle pose (the stow). With every
+///   `slot_paths` record `k_none` that is: as the current slot its `incoming` box while `t < 1`,
+///   `heldWeaponPose` from `t = 1`; as the just-left previous slot, or as `carryPutAwaySlot` (put
+///   away from the hand carry, its path starting at the carry), its `outgoing` box while its
+///   put-away share `tubeOutgoingProgress < 1` (the suit's `slot_switch_duration`), its idle pose
+///   after. A switch that finds a tube gun on its path carries the gun on from its box (forward
+///   when its goal is unchanged, back along the same path when it flipped). When the two durations
+///   are equal (every switch except one to the side-arm carrier, from a hand-held slot to a
+///   robot-carried one, or from the large slot to a hand-held one) `t == t_out`. While
+///   `speedLanceOut(state)` (both hands on the lance) every occupied numbered slot is at its rest,
+///   whatever the switch progress: a large-carrier slot `armReadyPose(state, aim, -1, w, 0,
+///   motion).gun` (the hang), every other one `idleWeaponPose(state, aim, now, slot, motion,
+///   presentation)`. Kept hand gun (after the melee and lance rules, before the tube, large and
+///   side-arm rules): the slot `handCarryBox(state, aim, now, motion, presentation)->slot`, when
+///   engaged, is that box (lowering into the carry, carried, or raised out of it, hand_carry.hpp);
+///   no other rule poses it. Colour is the caller's
 ///   (`weaponColor(state.spawn.loadout.weapons[i])`). Pure; both renderers draw exactly this set
 ///   (plus their own separate `armWeaponBoxPose` draw).
 /// \pre `aim.frame` is a unit vector; `state.live.slots.current`, `presentation.previous_slot` and
@@ -858,8 +860,9 @@ struct WeaponPartPoses {
 ///   slot while `speedLanceOut(state)`) is `C` of its
 ///   zero-motion box (centre and axes), `C` the rigid map that takes the rest chest frame onto the
 ///   posed one; the current slot's settled box (a numbered slot, `t >= 1`, the lance not out) is
-///   `heldWeaponPose(state, aim)` exactly and so independent of
-///   `motion`.
+///   `heldWeaponPose(state, aim)` exactly (`heldWeaponPose(state, reloadHoldAim(state, aim, now))`
+///   for the side-arm carrier, `aim` itself outside a side-arm magazine reload) and so independent
+///   of `motion`.
 [[nodiscard]] inline std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count>
 weaponBoxPoses(PlayerState const& state, WeaponAim const& aim, TickPoint now,
                BodyMotion const& motion = {}, AgentPresentation const& presentation = {}) {
@@ -934,7 +937,7 @@ weaponBoxPoses(PlayerState const& state, WeaponAim const& aim, TickPoint now,
         if (carrier == weapon::WeaponCategoryType::k_side_arm) {
             bool const drawing = i == state.live.slots.current && progress < 1.0;
             if (i == state.live.slots.current && !drawing) {
-                result[i] = heldWeaponPose(state, aim);
+                result[i] = heldWeaponPose(state, reloadHoldAim(state, aim, now));
             } else if (drawing || leaving ||
                        (carryPutAwaySlot(state, presentation) == slot &&
                         handPutAwayProgress(state, now) < 1.0)) {

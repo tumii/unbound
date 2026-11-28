@@ -19,11 +19,13 @@ namespace unbound {
 ///   k_right) == palmCenter(suit, arm)`. Reads only `arm`'s wrist and hand axes. Pure.
 ///   On a settled side-arm hold it is the held gun: with `arm = humanArmPoses(state, aim, now,
 ///   motion, presentation).right`, `slotSwitchProgress(state, now) == 1`, the current slot on the
-///   side-arm carrier and `w` its weapon, it equals `heldWeaponPose(state, aim)` (centre within
-///   1e-6 mm, axes within 1e-9, half extents exactly) whenever the right wrist target lies within
-///   the arm's reach and is not turned at the inner reach (`settledHoldArms`' grip: the hand's
-///   axes are then `B.forward` and `B.right` and its palm `gripPalmPoint(B, w, suit, k_right)`), so
-///   `weaponBoxPoses`' switch from the snap pose's gun to `heldWeaponPose` at `t = 1` is seamless.
+///   side-arm carrier and `w` its weapon, it equals `heldWeaponPose(state, A)` with `A =
+///   reloadHoldAim(state, aim, now)` (`aim` itself outside a side-arm magazine reload) (centre
+///   within 1e-6 mm, axes within 1e-9, half extents exactly) whenever the right wrist target lies
+///   within the arm's reach and is not turned at the inner reach (`settledHoldArms`' grip: the
+///   hand's axes are then `B.forward` and `B.right` and its palm `gripPalmPoint(B, w, suit,
+///   k_right)`), so `weaponBoxPoses`' switch from the snap pose's gun to `heldWeaponPose` at `t =
+///   1` is seamless.
 /// \pre `arm`'s hand axes unit and orthogonal; `weapon::describe(w).category == k_side_arm`;
 ///   `suit` valid.
 /// \todo ISSUE 26-10-26-11 sidearmInHandBox held-pose equality tested loosely
