@@ -7365,5 +7365,99 @@ TEST(GameServerVerdictTest, ATeamModeEndHasATeamWinnerAndNoAgentWinner) {
     EXPECT_EQ(e->detail, 0);
 }
 
+// --- Going live from warmup zeroes the stats ------------------------------------
+
+// Tdm (the preset's team lives) with a warmup long enough for a warmup fight and no time limit.
+ModeRules longWarmupTdmRules() {
+    ModeRules rules = rulesFor(ModeKind::k_tdm);
+    rules.warmup_s = 10;
+    rules.time_limit_s = 0;
+    return rules;
+}
+
+// Forces the warmup ready and ticks until the phase turns live, within the warmup's own length
+// plus `extra_ticks`; returns whether it did.
+bool tickToGoLive(GameServer& server, int extra_ticks) {
+    std::int64_t const warmup_ticks =
+        std::int64_t{server.modeRules().warmup_s} * 1'000'000'000 / k_tick_ns;
+    return tickUntilPhase(server, MatchPhase::k_live, static_cast<int>(warmup_ticks) + extra_ticks);
+}
+
+PlayerState respawnedTarget() {
+    PlayerState p = makeDuelist(3000.0);
+    p.spawn.team_id = 2;
+    return p;
+}
+
+TEST(GameServerGoLiveStatsTest, TheGoLiveTickZeroesEveryRowAndKeepsTheIds) {
+    TdmPair p(longWarmupTdmRules());
+    ASSERT_EQ(p.server.match().phase, MatchPhase::k_warmup);
+    ASSERT_TRUE(tickUntilKilled(p.server, p.shooter, p.target, 400));
+    ASSERT_EQ(p.server.match().phase, MatchPhase::k_warmup) << "setup: a warmup kill";
+    ASSERT_EQ(p.server.stats().count(p.shooter), 1u);
+    ASSERT_EQ(p.server.stats().count(p.target), 1u);
+    ASSERT_GT(p.server.stats().at(p.shooter).kills, 0) << "setup: warmup kills count";
+    ASSERT_GT(p.server.stats().at(p.shooter).damage_dealt, 0) << "setup: warmup damage counts";
+
+    ASSERT_TRUE(tickToGoLive(p.server, 50));
+    EXPECT_EQ(p.server.stats().size(), 2u) << "the ids stay";
+    ASSERT_EQ(p.server.stats().count(p.shooter), 1u);
+    ASSERT_EQ(p.server.stats().count(p.target), 1u);
+    for (auto const& [id, row] : p.server.stats()) {
+        EXPECT_EQ(row, PlayerStats{}) << "row of agent " << id << " on the go-live tick";
+    }
+}
+
+TEST(GameServerGoLiveStatsTest, AKillAfterGoLiveCountsOne) {
+    TdmPair p(longWarmupTdmRules());
+    ASSERT_TRUE(tickUntilKilled(p.server, p.shooter, p.target, 400));
+    ASSERT_TRUE(tickToGoLive(p.server, 50));
+    ASSERT_TRUE(p.server.resetAgent(p.target, respawnedTarget()));
+    ASSERT_TRUE(tickUntilKilled(p.server, p.shooter, p.target, 400));
+    ASSERT_EQ(p.server.match().phase, MatchPhase::k_live);
+    EXPECT_EQ(p.server.stats().at(p.shooter).kills, 1);
+    EXPECT_EQ(p.server.stats().at(p.target).deaths, 1);
+}
+
+TEST(GameServerGoLiveStatsTest, ADepartedPlayerKeepsARowOfZeros) {
+    TdmPair p(longWarmupTdmRules());
+    ASSERT_TRUE(tickUntilKilled(p.server, p.shooter, p.target, 400));
+    p.server.removeAgent(p.target);
+    ASSERT_FALSE(p.server.isPresent(p.target));
+    ASSERT_EQ(p.server.stats().count(p.target), 1u);
+    ASSERT_TRUE(tickToGoLive(p.server, 50));
+    ASSERT_EQ(p.server.stats().count(p.target), 1u) << "a departed id keeps its row";
+    EXPECT_EQ(p.server.stats().at(p.target), PlayerStats{});
+}
+
+TEST(GameServerGoLiveStatsTest, OnlyWarmupToLiveZeroesNotTheWayBackToWarmup) {
+    ModeRules rules = longWarmupTdmRules();
+    rules.score_limit = 1;  // one life per team: the first live kill ends the match
+    rules.intermission_s = 1;
+    TdmPair p(rules);
+    ASSERT_TRUE(tickToGoLive(p.server, 50));
+    ASSERT_TRUE(tickUntilKilled(p.server, p.shooter, p.target, 400));
+    ASSERT_EQ(p.server.match().phase, MatchPhase::k_intermission) << "setup: the kill ends it";
+    StatsTable const ended = p.server.stats();
+    ASSERT_GT(ended.at(p.shooter).kills, 0);
+
+    ASSERT_TRUE(tickUntilPhase(p.server, MatchPhase::k_warmup, 400));
+    EXPECT_EQ(p.server.stats(), ended) << "live -> intermission -> warmup keeps the rows";
+
+    ASSERT_TRUE(tickToGoLive(p.server, 50));
+    ASSERT_EQ(p.server.stats().size(), ended.size());
+    for (auto const& [id, row] : p.server.stats()) {
+        EXPECT_EQ(row, PlayerStats{}) << "row of agent " << id << " after the next go-live";
+    }
+}
+
+TEST(GameServerScoreboardScoreTest, ATdmAgentScoresZeroRightAfterGoLive) {
+    TdmPair p(longWarmupTdmRules());
+    ASSERT_TRUE(tickUntilKilled(p.server, p.shooter, p.target, 400));
+    ASSERT_GT(p.server.scoreboardScore(p.shooter), 0) << "setup: the warmup kill scores";
+    ASSERT_TRUE(tickToGoLive(p.server, 50));
+    EXPECT_EQ(p.server.scoreboardScore(p.shooter), 0);
+}
+
 }  // namespace
 }  // namespace unbound
