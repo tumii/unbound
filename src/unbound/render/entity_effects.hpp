@@ -795,6 +795,7 @@ struct RoundedBoxSolids {
 ///   graphics setting `body_motion` off), passed to every pose call.
 /// \detail `presentation` is the agent's (kinematics/presentation_fold.hpp), passed to every pose
 ///   call that reads it.
+/// \todo ISSUE 26-11-28-12 Weapon part rendering has no test seam
 void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state,
                     unbound::AgentPresentation const& presentation, unbound::WeaponAim const& aim,

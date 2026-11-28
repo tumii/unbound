@@ -292,6 +292,7 @@ struct WeaponPartPoses {
 ///   every reach and clearance statement above is for the zero
 ///   motion. The magazine rides on the held gun (`G`, unchanged by `motion`)
 ///   or in the left hand of `humanArmPoses` with `motion` and `presentation`.
+/// \todo ISSUE 26-11-28-10 The pistol's loose reload magazine hovers ahead of the left fist
 [[nodiscard]] inline std::optional<WeaponBoxPose> pistolMagazinePose(
     PlayerState const& state, WeaponAim const& aim, TickPoint now, BodyMotion const& motion = {},
     AgentPresentation const& presentation = {}) {
