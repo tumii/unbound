@@ -105,4 +105,26 @@ MilliMeterF64 steadyMargin(suit::SuitType suit, WeaponBoxPose const& held,
                                          left_shoulder);
 }
 
+detail::HandTarget supportHandTarget(suit::SuitType suit, WeaponBoxPose const& grip_box,
+                                     weapon::WeaponType weapon) {
+    double const phi = k_support_tilt_deg * (std::numbers::pi / 180.0);
+    Vec3<double> const forward = grip_box.forward * std::cos(phi) + grip_box.up * std::sin(phi);
+    Vec3<double> const up = -grip_box.right;
+    Length const finger =
+        MilliMeterF64{suitHand(suit).digits[toUnderlying(Digit::k_index)].half_thickness};
+    Vec3<Length> const palm =
+        gripPalmPoint(grip_box, weapon, suit, BodySide::k_left) - grip_box.right * (2.0 * finger);
+    return detail::handFromWrist(suit, palm - forward * detail::wristToPalm(suit), forward, up,
+                                 HandGrip::k_fist);
+}
+
+MilliMeterF64 supportMargin(suit::SuitType suit, WeaponBoxPose const& grip_box,
+                            weapon::WeaponType weapon, Vec3<Length> const& left_shoulder) {
+    BodyProportions const& p = suitGeometry(suit).body_proportions;
+    Length const reach = MilliMeterF64{p.upper_arm_length + p.forearm_length};
+    detail::HandTarget const target = supportHandTarget(suit, grip_box, weapon);
+    Vec3<Length> const wrist = target.palm - target.forward * detail::wristToPalm(suit);
+    return MilliMeterF64{reach * k_steady_reach_fraction - magnitude(wrist - left_shoulder)};
+}
+
 }  // namespace unbound

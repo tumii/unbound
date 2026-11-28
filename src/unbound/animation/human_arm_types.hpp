@@ -16,7 +16,9 @@ namespace unbound {
 ///   `k_laser` left arm stretched along the aim (the wrist laser); `k_melee` the left hand takes,
 ///   swings and puts back the melee weapon; `k_reload` left hand working a reload (the pistol's
 ///   magazine, the shotgun's breech); `k_lance` a hand on the held-out speed lance (both arms);
-///   `k_buckler` the left fist holding the raised buckler's projector out along the aim.
+///   `k_buckler` the left fist holding the raised buckler's projector out along the aim;
+///   `k_support` the left hand wrapped round the right hand on a side arm (two-handed pistol grip,
+///   the side-arm counterpart of `k_steady`).
 enum class HandHold : std::uint8_t {
     k_ready,
     k_grip,
@@ -25,7 +27,8 @@ enum class HandHold : std::uint8_t {
     k_melee,
     k_reload,
     k_lance,
-    k_buckler
+    k_buckler,
+    k_support
 };
 
 /// \brief How a hand is closed: `k_open` flat; `k_relaxed` slightly curled (the ready hand);

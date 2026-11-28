@@ -335,7 +335,8 @@ CaseFinding poseFinding(JointLimitTable const& table, PlayerState const& state,
             gun = gunBoxes(weaponPartPoses(held, weapon, 0.0, 0.0, 0.0, carrier));
         }
         if (targets != nullptr && !right_grip &&
-            (arm.hold == HandHold::k_grip || arm.hold == HandHold::k_steady)) {
+            (arm.hold == HandHold::k_grip || arm.hold == HandHold::k_steady ||
+             arm.hold == HandHold::k_support)) {
             Vec3<Length> const palm = left ? targets->left.palm : targets->right.palm;
             Length const distance = magnitude(palm - arm.hand_forward * to_palm - arm.shoulder);
             Length const limit = (reach * k_hold_reach_fraction) + k_reach_tolerance;
