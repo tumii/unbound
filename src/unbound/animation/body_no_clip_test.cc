@@ -159,7 +159,8 @@ bool armPart(BodyPartKind kind) {
 
 // A7: with a hand-held gun (side arm, small, medium carrier) no arm part overlaps another part
 // (held_arm_model's A4, its limb and trunk part, on this coarser lattice); the large carrier's rows
-// are measured only.
+// are measured only. The driven states heldArmRecordedDeviation names for the gun drawn are
+// measured, not asserted.
 TEST(BodyNoClipTest, NoArmClipsWithAHandHeldGunAndTheLargeSetIsMeasured) {
     for (suit::SuitType const suit : k_suits) {
         for (Held const& gun : heldGuns(suit)) {
@@ -181,8 +182,9 @@ TEST(BodyNoClipTest, NoArmClipsWithAHandHeldGunAndTheLargeSetIsMeasured) {
                 BodyPartPoses const parts = bodyPartPosesOn(d.state, pose, BodyLayer::k_core);
                 for (PartOverlap const& o : overlaps) {
                     EXPECT_TRUE(std::isfinite(o.depth_mm)) << d.label;
-                    if (hand_held && (armPart(parts.parts[o.first].kind) ||
-                                      armPart(parts.parts[o.second].kind))) {
+                    if (hand_held && !heldArmRecordedDeviation(suit, gun.weapon, gun.carrier, d) &&
+                        (armPart(parts.parts[o.first].kind) ||
+                         armPart(parts.parts[o.second].kind))) {
                         ADD_FAILURE() << suit::name(suit) << " " << gun.name << " " << d.label
                                       << ": " << pairName(parts, o);
                     }

@@ -447,7 +447,7 @@ HoldReportLines printHoldReport(JointLimitTable const& table, suit::SuitType typ
                       value);
         residuals.emplace_back(line);
         if (cover_over && tools::holdGunBand(cls, r.pitch_deg) &&
-            m.cover.gun < tools::k_hold_gun_min) {
+            m.cover.gun < tools::holdGunMin(cls)) {
             std::snprintf(line, sizeof(line),
                           "    {.suit = suit::SuitType::%s, .cls = HoldClass::%s, .weapon = "
                           "weapon::WeaponType::k_%s, .pitch_deg = %d, .kind = "

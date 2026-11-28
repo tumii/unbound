@@ -484,7 +484,7 @@ bool holdHardFailure(HoldClass cls, double pitch_deg, HoldMeasure const& m) {
     if (m.barrel_up > std::sin(89.0 * k_deg)) return true;
     if (holdCoverStrict(cls, pitch_deg)) {
         if (m.cover.cover > holdCoverLimit(cls, pitch_deg)) return true;
-        if (holdGunBand(cls, pitch_deg) && m.cover.gun < k_hold_gun_min) return true;
+        if (holdGunBand(cls, pitch_deg) && m.cover.gun < holdGunMin(cls)) return true;
     }
     if (holdWristExcessDeg(cls, pitch_deg, m) > 0.0 ||
         holdSupportDeficitMm(cls, pitch_deg, m) > 0.0)
@@ -518,7 +518,7 @@ std::vector<HoldYieldKind> holdYieldKinds(HoldClass cls, double pitch_deg, HoldM
     if (m.holder_clip > 0) kinds.push_back(HoldYieldKind::k_arm_clip);
     if (m.gun_clip > 0) kinds.push_back(HoldYieldKind::k_gun_clip);
     if (holdCoverStrict(cls, pitch_deg) && holdGunBand(cls, pitch_deg) &&
-        m.cover.gun < k_hold_gun_min) {
+        m.cover.gun < holdGunMin(cls)) {
         kinds.push_back(HoldYieldKind::k_gun_share);
     }
     return kinds;
@@ -554,7 +554,7 @@ double holdFailureDepth(HoldClass cls, double pitch_deg, HoldMeasure const& m) {
     if (holdCoverStrict(cls, pitch_deg)) {
         depth += 1000.0 * std::max(0.0, m.cover.cover - holdCoverLimit(cls, pitch_deg));
         if (holdGunBand(cls, pitch_deg))
-            depth += 1000.0 * std::max(0.0, k_hold_gun_min - m.cover.gun);
+            depth += 1000.0 * std::max(0.0, holdGunMin(cls) - m.cover.gun);
     }
     depth += std::max(0.0, m.aim_error_deg - k_hold_aim_error_max_deg);
     depth += holdSupportDeficitMm(cls, pitch_deg, m);
@@ -564,7 +564,7 @@ double holdFailureDepth(HoldClass cls, double pitch_deg, HoldMeasure const& m) {
 bool holdResidual(HoldClass cls, double pitch_deg, HoldMeasure const& m) {
     if (holdCoverStrict(cls, pitch_deg)) return false;
     return m.cover.cover > k_hold_cover_max ||
-           (holdGunBand(cls, pitch_deg) && m.cover.gun < k_hold_gun_min);
+           (holdGunBand(cls, pitch_deg) && m.cover.gun < holdGunMin(cls));
 }
 
 std::span<double const> holdCheckPitches() { return k_check_pitches; }
@@ -653,7 +653,7 @@ HoldSearchResult searchHold(JointLimitTable const& table, suit::SuitType suit, H
                 if (holdResidual(cls, pitch, m)) {
                     score.residual +=
                         std::max(0.0, m.cover.cover - k_hold_cover_max) +
-                        (holdGunBand(cls, pitch) ? std::max(0.0, k_hold_gun_min - m.cover.gun)
+                        (holdGunBand(cls, pitch) ? std::max(0.0, holdGunMin(cls) - m.cover.gun)
                                                  : 0.0);
                 }
                 score.aim += m.aim_error_deg;

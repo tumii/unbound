@@ -44,6 +44,10 @@ inline constexpr double k_hold_large_level_cover_max = 0.15;
 ///   the rays.
 inline constexpr double k_hold_gun_min = 0.008;
 
+/// \brief The visibility floor of a side arm (developer decision): the gun is the first hit of at
+///   least 0.3 % of the rays. A side arm held centred at arm's length is small in first person.
+inline constexpr double k_hold_side_arm_gun_min = 0.003;
+
 /// \brief The aim-error ceiling (degrees), every class, every pitch. Developer decision.
 inline constexpr double k_hold_aim_error_max_deg = 2.0;
 
@@ -89,15 +93,21 @@ inline constexpr MilliMeterI32 k_hold_side_arm_grip_right_min = 0 * mm;
            ((k_hold_wrist_down_max_deg - k_hold_wrist_level_max_deg) * (-pitch_deg / 30.0));
 }
 
-/// \brief Whether the side-arm rows of `suit` are held to the wrist rule: true for `k_light`, false
-///   for `k_medium` and `k_heavy` (their rows are not re-searched yet). Pure.
+/// \brief Whether the side-arm rows of `suit` are held to the wrist rule: true for `k_light` and
+///   `k_medium`, false for `k_heavy` (its rows are not re-searched). Pure.
 [[nodiscard]] constexpr bool holdWristRuled(suit::SuitType suit) {
-    return suit == suit::SuitType::k_light;
+    return suit == suit::SuitType::k_light || suit == suit::SuitType::k_medium;
 }
 
 /// \brief Whether `cls` is held by the human right hand (`k_side_arm`, `k_small`, `k_medium`).
 [[nodiscard]] constexpr bool handHold(HoldClass cls) {
     return cls == HoldClass::k_side_arm || cls == HoldClass::k_small || cls == HoldClass::k_medium;
+}
+
+/// \brief The visibility floor of `cls`: `k_hold_side_arm_gun_min` for `k_side_arm`, else
+///   `k_hold_gun_min`. Every gun-share rule of this header compares with it. Pure.
+[[nodiscard]] constexpr double holdGunMin(HoldClass cls) {
+    return cls == HoldClass::k_side_arm ? k_hold_side_arm_gun_min : k_hold_gun_min;
 }
 
 /// \brief The strict cover band of `cls`: the pitches (degrees) at which the cover must stay at or
@@ -116,7 +126,7 @@ inline constexpr MilliMeterI32 k_hold_side_arm_grip_right_min = 0 * mm;
 }
 
 /// \brief The visible band of `cls`: the pitches (degrees) at which the gun share must reach
-///   `k_hold_gun_min`, strictly inside `holdCoverStrict`'s band, else as a listed residual:
+///   `holdGunMin(cls)`, strictly inside `holdCoverStrict`'s band, else as a listed residual:
 ///   [-89, 30] for a hand-held class, [-10, 10] for `k_large` and `k_arm`.
 [[nodiscard]] constexpr bool holdGunBand(HoldClass cls, double pitch_deg) {
     if (handHold(cls)) return pitch_deg <= 30.0;
@@ -229,7 +239,7 @@ struct HoldMeasure {
 
 /// \brief Whether `m` of a sample of `cls` at `pitch_deg` breaks a hard rule: the reach margin
 ///   below 0, the joint limits, a clip, `|barrel.up| > sin 89 degrees`, the cover above
-///   `holdCoverLimit` inside `holdCoverStrict`, the gun share below `k_hold_gun_min` inside
+///   `holdCoverLimit` inside `holdCoverStrict`, the gun share below `holdGunMin(cls)` inside
 ///   `holdCoverStrict` and `holdGunBand`, the aim error above `k_hold_aim_error_max_deg` (at
 ///   every pitch), `holdWristExcessDeg(cls, pitch_deg, m) > 0`, or `holdSupportDeficitMm(cls,
 ///   pitch_deg, m) > 0`. Pure.
@@ -238,7 +248,7 @@ struct HoldMeasure {
 /// \brief How far `m` breaks the hard rules of `holdHardFailure` (0 when it keeps them): the clip
 ///   count, plus the reach deficit in mm, plus 10 for a joint-limit break, plus 10000 times the
 ///   barrel's excess over `sin 89 degrees`, plus 1000 times the cover's excess over
-///   `holdCoverLimit` and the gun share's shortfall below `k_hold_gun_min` where those are hard,
+///   `holdCoverLimit` and the gun share's shortfall below `holdGunMin(cls)` where those are hard,
 ///   plus the aim error's excess over `k_hold_aim_error_max_deg` (degrees) at every pitch, plus
 ///   `holdSupportDeficitMm` (mm). The wrist excess is not part of the depth: the search ranks it
 ///   in a tier of its own (`searchHold`). The search's tie-breaker among equal failure counts.
@@ -250,7 +260,7 @@ struct HoldMeasure {
 /// \detail For `k_large` and `k_arm`: `k_reach` when `m.reach_margin_mm < 0`; `k_arm_clip` when
 ///   `m.holder_clip > 0`; `k_gun_clip` when `m.gun_clip > 0`; `k_gun_share` when
 ///   `holdCoverStrict(cls, pitch_deg)`, `holdGunBand(cls, pitch_deg)` and `m.cover.gun <
-///   k_hold_gun_min`. Aim error, joint limits, `barrel_up` and the strict cover limit are never
+///   holdGunMin(cls)`. Aim error, joint limits, `barrel_up` and the strict cover limit are never
 ///   in the result. Pure.
 [[nodiscard]] std::vector<HoldYieldKind> holdYieldKinds(HoldClass cls, double pitch_deg,
                                                         HoldMeasure const& m);
@@ -269,7 +279,7 @@ struct HoldMeasure {
 [[nodiscard]] bool holdUnyieldingFailure(HoldClass cls, double pitch_deg, HoldMeasure const& m);
 
 /// \brief Whether `m` is an acceptable residual outside the strict bands: the cover above
-///   `k_hold_cover_max` outside `holdCoverStrict`, or the gun share below `k_hold_gun_min` inside
+///   `k_hold_cover_max` outside `holdCoverStrict`, or the gun share below `holdGunMin(cls)` inside
 ///   `holdGunBand` but outside `holdCoverStrict`. Pure.
 [[nodiscard]] bool holdResidual(HoldClass cls, double pitch_deg, HoldMeasure const& m);
 
@@ -315,7 +325,7 @@ struct HoldSearchResult {
 ///   the state; the objective, lexicographic, is (the unyielding failures, then the yield
 ///   entries, then the summed `holdWristExcessDeg`, then the summed `holdFailureDepth` of the
 ///   hard-failing samples, then the cover residual (the sum of the cover above
-///   `k_hold_cover_max` and of the gun share below `k_hold_gun_min` over the residual samples),
+///   `k_hold_cover_max` and of the gun share below `holdGunMin(cls)` over the residual samples),
 ///   then the L1 distance of the grip and the elbow hint from the seed in mm, then the summed aim
 ///   error in degrees: the search never trades the barrel rule for a yielding one, moves a key
 ///   only to remove a failure, a yield, a wrist excess or a residual, and otherwise only turns its
@@ -334,7 +344,8 @@ struct HoldSearchResult {
 ///   evaluation (its seed's evaluation always runs). Deterministic up to the budget's cut. Prints
 ///   its progress to stderr. Only the refinement is bounded by `budget_s`: after it,
 ///   `hard_failures` counts the unyielding failures and `yields` the yield entries of `holdReport`
-///   of the result (every gun, exact rule), which runs outside the budget.
+///   of the result (every gun, exact rule), which runs outside the budget. No budget promises
+///   `hard_failures == 0`; the result is the best found.
 /// \pre `table.suit == suit`; `suit` has a carrier of `cls`; `budget_s > 0`.
 [[nodiscard]] HoldSearchResult searchHold(JointLimitTable const& table, suit::SuitType suit,
                                           HoldClass cls, HoldCurve const& seed,

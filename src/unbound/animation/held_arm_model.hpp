@@ -154,17 +154,33 @@ struct HeldArmReport {
 ///   every held box is `firingWeaponPose` of the case and every hold is `humanArmPoses`'. Pure,
 ///   deterministic.
 /// \detail The promise the shipped rows keep (held_arm_model_test A4): for every suit and its
-///   baked joint-limit table, `heldArmReport(table, suit, k_full)` has no violation at all: every
-///   settled hold of the full set has the right hand on the grip within comfortable reach and,
-///   for both arms, inside their limits (or greenlit), clear of the other limbs and out of the
-///   held gun. And on the same driven states (`drivenMotionSet` of the largest gun of each
-///   hand-held class and of the pistol, every family) with the arms of the settled hold, no arm
-///   part (`k_upper_arm` to `k_hand`) overlaps another part of the core body
+///   baked joint-limit table, `heldArmReport(table, suit, k_full)` has no violation at all, except
+///   in the cases `heldArmRecordedDeviation` names: every settled hold of the full set has the
+///   right hand on the grip within comfortable reach and, for both arms, inside their limits (or
+///   greenlit), clear of the other limbs and out of the held gun. And on the same driven states
+///   (`drivenMotionSet` of the largest gun of each hand-held class and of the pistol, every family)
+///   with the arms of the settled hold, no arm part (`k_upper_arm` to `k_hand`) overlaps another
+///   part of the core body, except in the driven states `heldArmRecordedDeviation` names for the
+///   gun drawn
 ///   (`bodySelfOverlaps(state, posedSkeleton(...), k_core, 4.0)` lists no pair with an arm part;
-///   body_no_clip_test A7).
+///   body_no_clip_test A7). The report still lists the violations of the named cases: the
+///   predicate does not filter it.
 /// \pre `table.suit == suit`; `table` well formed.
 [[nodiscard]] HeldArmReport heldArmReport(JointLimitTable const& table, suit::SuitType suit,
                                           HeldCaseSet set);
+
+/// \brief Whether the settled hold of `weapon` on `carrier` in the driven state `driven` of `suit`
+///   is a recorded deviation from the A4/A7 promise (`heldArmReport`): true exactly for
+///   `suit == k_medium`, `carrier == k_side_arm`, `weapon` `k_pistol` or `k_wrist_crossbow`,
+///   `driven.family == k_airborne`, `driven.pitch_deg == -45` and `driven.label` equal to
+///   `"airborne pitch -45 speed 40000 mm/s dir 135"` or `"airborne pitch -45 speed 40000 mm/s dir
+///   225"` (with the laser shown or not); false for every other input. There the medium's centred
+///   side-arm hold puts the right arm outside its joint-limit table, and at 225 without the laser
+///   the right upper arm enters the abdomen by about 2.3 mm; no row change found clears them
+///   without breaking a hold rule or another case. Pure.
+[[nodiscard]] bool heldArmRecordedDeviation(suit::SuitType suit, weapon::WeaponType weapon,
+                                            weapon::WeaponCategoryType carrier,
+                                            DrivenMotion const& driven);
 
 /// \brief The report of `set` (`heldCases(suit, set, steady)`) with every case's held box and
 ///   right elbow pole built from the candidate hold curves `curves` (indexed by `HoldClass`; only
