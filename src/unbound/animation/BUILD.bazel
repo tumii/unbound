@@ -678,6 +678,7 @@ cc_library(
         ":hand_carry",
         ":weapon_blend",
         ":human_arm",
+        ":reload_pose",
         ":skeleton_frame",
         ":tube_switch",
         ":weapon_parts",
