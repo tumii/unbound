@@ -2736,3 +2736,35 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# The left hand's support on a side arm: supportHandTarget, supportMargin, the eased support of the
+# settled hold, the side-arm put-away's left-hand turn and the light pistol's draw end to end.
+cc_test(
+    name = "support_hold_test",
+    size = "medium",
+    srcs = ["support_hold_test.cc"],
+    deps = [
+        ":body_motion",
+        ":grip_point",
+        ":human_arm",
+        ":human_arm_types",
+        ":tube_switch",
+        ":weapon_progress",
+        "//unbound/common:angle",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/kinematics:wrist_laser",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
