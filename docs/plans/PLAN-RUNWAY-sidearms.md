@@ -137,7 +137,13 @@ Pair: normal. Needs SA-1b. `k_bullet_heavy`, `isBullet`, every bullet rule throu
 
 ### SA-5 Side-arm models
 
-`PLAN-sidearm-models.md`. Pair: art-ultra (judged by how it looks). Needs SA-2. May run beside SA-3 and SA-4.
+`PLAN-sidearm-models.md` (ready). Pair: art-ultra (judged by how it looks). Needs SA-2. Not beside SA-4: both regenerate the side-arm residuals.
+- Decision 19 (planner): the shapes from the plan's Shapes tables.
+  - Pistol: receiver box, round barrel (r 17), dark bore.
+  - Revolver: rear frame 40 wide, straps flush with the envelope, square barrel on the top chamber's line, drum r 41 bulging 21 mm out of each side, six dark chambers.
+  - New `WeaponPart::dark`: drawn at 0.3 of the gun colour in 3D, skipped in 2D.
+  - Seated magazine (10, 20, 63), 46 mm out of the grip (heavy fist reaches 29 mm below it, probe `sidearm-models-1`), hidden while the loose one is drawn.
+  - The reload seat moves to the seated magazine's centre.
 - Pistol: round barrel (cylinder part), magazine a box in the grip, smaller in section but longer, its bottom a few cm out of the grip (`k_pistol_magazine_half_extents` and its static_assert change: it no longer fits inside the trigger box).
 - Revolver: square body with a square hole, the drum a cylinder of six chambers in it (decision 6).
 - Heavy bullet colour drawn (data from SA-1).
@@ -171,7 +177,7 @@ SA-3 + SA-5 ──> SA-7
 
 - SA-1a, SA-1b, SA-1c one after the other (each rebuilds the 1208 dependents of `common:weapon`; none beside another plan editing `common/weapon`).
 - SA-3 after SA-1b (both rewrite side-arm residuals); beside SA-1c is fine.
-- SA-2 after SA-3 (it re-runs the support search and regenerates the residuals on top of SA-3's); SA-1c may be before or after it. SA-5 after SA-2, beside SA-4.
+- SA-2 after SA-3 (it re-runs the support search and regenerates the residuals on top of SA-3's); SA-1c may be before or after it. SA-5 after SA-2; SA-4 after SA-5 or rebased on its residuals (both regenerate the side-arm residuals).
 - SA-4 after SA-2 and SA-3. SA-6 after SA-4 and SA-5. SA-7 after SA-3 and SA-5; not beside SA-6 (both edit the right and left hand rules in `human_arm_pose.cpp`).
 - **Orchestrator, wake the planner** when a piece is merged whose successor has no ready plan, and when a reviewer or tester finding contradicts a decision above.
 
@@ -183,6 +189,11 @@ SA-3 + SA-5 ──> SA-7
 - 2026-11-27 (planner): please file an issue (area arms/animation): `k_steady_pitch_intervals` is stale for six heavy rows against today's `search --suit heavy --steady` (values under decision 18's probe note); no test compares the table with the search. Not part of the side-arm series.
 
 - 2026-11-28 (orchestrator): SA-1b gave `k_revolver` an interim own colour, `Color{200, 160, 30, 255}` (dark yellow): with the light bullet's yellow on pistol, revolver and shotgun, `//src/unbound/serve:info_page` refused three weapons sharing one colour in column SA. So "the magazine colour equals the revolver's" no longer holds: the reload placeholder still draws the pistol's yellow. Please settle the revolver's colour in SA-1c (magazine colour per weapon), or tell me if another route is wanted.
+- 2026-11-28 (orchestrator, by message): SA-1a, SA-1b, SA-1c and SA-3 are merged; SA-2 is with a coder. Points for later plans:
+  - SA-3's medium revolver support row came out -89..50 from the search, not the pistol's -40..50.
+  - The heavy's left elbow pops on a switch from a side arm into a steadied tube gun (ISSUE 26-11-28-07, pre-existing). Planner: goes to SA-4.
+  - In flight the heavy bullet looks like the light one: the tracer brightening saturates the 20 % darker colour (ISSUE 26-11-28-06). Hue or shape is parked for Benjamin. Planner: not in SA-5, whose models are the guns.
+- 2026-11-28 (planner): `PLAN-sidearm-models.md` (SA-5, art-ultra) is ready; run it after SA-2 merges. Not beside SA-4 (both regenerate side-arm residuals). Next from the planner: the SA-4 wrist probe and `PLAN-sidearm-hold.md` (pair high), which also takes ISSUE 26-11-28-07.
 - 2026-11-28 (planner): settled in SA-1c (`PLAN-sidearm-heavy-bullet.md`, still ready). SA-1c deletes the interim row colour, so the revolver takes its colour from its body: the heavy bullet's `{204, 184, 41}`. Tracer, HUD row, magazine placeholder and info-page line then match. Column SA has pistol and shotgun on the light yellow (two, separated by the o marks) and the revolver on its own colour. Until SA-1c merges, keep the interim colour.
 
 ## Plans written
@@ -192,6 +203,11 @@ SA-3 + SA-5 ──> SA-7
 - SA-1c: `PLAN-sidearm-heavy-bullet.md` (ready, normal). P-WPN-86.
 - SA-2: `PLAN-sidearm-envelopes.md` (ready, normal). P-WPN-87. Probe `sidearm-envelopes-2` (BASE `ea1d20d`, pistol as stand-in): no hard failure, no residual inside [-30, 30], support intervals unchanged; light pistol shifts heavy gun-share residuals, the revolver geometry adds light cover residuals at -85/-80. Needs SA-1b and SA-3.
 - SA-3: `PLAN-sidearm-support-hand.md` (ready, normal). P-ARM-72. Also gives the left hand a turn off the support on a side-arm put-away (it jumped; `hand_follow_test` 240 Hz caught it in probe `sidearm-envelopes-2`'s control run) and lists the six existing test targets that change. Probes `sidearm-support-1`, `-2`: light and medium get support intervals, heavy none (its left arm enters the body by up to 2 mm at every pitch from -65 up and meets joint limits at -70..-45; for SA-4 to fix). Cover (`sidearm-support-3`, the round `-2` cover and test claims were wrong, measured without the rows compiled in): look-down cover rises (light -60 0.247 -> 0.296, medium 0.260 -> 0.322, medium gains five residuals at -65..-60, light loses thumper -75), nothing inside [-30, 30], no hard failure. With the support rows in, the common baseline of later side-arm probes reads light "residuals 2", medium "residuals 5", heavy "residuals 14".
+- SA-5: `PLAN-sidearm-models.md` (ready, art-ultra). P-WPN-88. Probe `sidearm-models-1` (BASE `6b935bd`; control C = SA-2's envelopes on main, P = C plus the parts):
+  - Fist overhang below the grip: light 11, medium 20, heavy 29 mm.
+  - P vs C: no hard failure, no residual inside [-30, 30], steady rows byte-identical.
+  - The tests that change are listed in the plan.
+  - Main's baseline at `6b935bd` (merged support hand, revolver): light 2 residuals, medium 6, heavy 17.
 
 ## Out of scope / follow-ups
 
@@ -205,4 +221,14 @@ SA-3 + SA-5 ──> SA-7
 - 2026-11-27: runway written with decisions 1 to 11; SA-1a, SA-1b, SA-1c written ready (decisions 12 to 15). Playtest IDs used: P-WPN-84..86 (P-ARM-71 is taken by `PLAN-handover-large-hang.md`; the next arm step is P-ARM-72).
 - 2026-11-27, later: Benjamin away, the orchestrator runs the series unattended and talks through `## For the orchestrator` only. SA-3 written ready (decision 18, probes `sidearm-support-1`, `-2`). Decisions 16, 17 (SA-2 geometry) taken by the planner. Probe `sidearm-envelopes-1` launched (pistol as stand-in for the light pistol envelope, variant L, and the revolver geometry, variant R, on top of the support patch: hold report, support intervals, tests). Next action: read `generated/probe/sidearm-envelopes-1/output.txt`, apply its decision rules, write `PLAN-sidearm-envelopes.md` (SA-2; also generalise the magazine placeholder to the reloading weapon's trigger box, re-run the support search, regenerate residuals; kernel hash). Then SA-5 (models, art-ultra), then SA-4's wrist probe.
 - 2026-11-28: SA-3 corrected (cover from `sidearm-support-3`, put-away rule and six expected test changes from `sidearm-envelopes-2`'s control run); SA-2 written ready from `sidearm-envelopes-2`. Lesson for later probes: give a sanity line that proves table data is compiled in (a static_assert on a row), not only tool output. Next action: SA-5 `PLAN-sidearm-models.md` (art-ultra): read `modelling/weapon/weapon_geometry.hpp` `weaponParts` and the part shapes, `render/entity_effects.cpp` `addWeaponPart`, the 2D `drawWeaponPartRect`, `animation/weapon_parts.hpp`, `render/visuals.hpp` weapon colours, the scene viewer's weapon flags (`tools/scene_viewer/scene_script.hpp`), ISSUE 26-09-29-03 (d), 26-11-04-04 (c), nit 26-11-14-12; then the SA-4 wrist probe (wrist angles of today's side-arm holds per suit and pitch; the heavy's 2 mm left-arm overlap with the support).
+- 2026-11-28, later: SA-1a, SA-1b, SA-1c and SA-3 merged; SA-2 with a coder.
+  - The revolver colour was settled in SA-1c: it is the heavy bullet's.
+  - SA-5 was written ready from probe `sidearm-models-1` (decision 19).
+  - Next action: SA-4 `PLAN-sidearm-hold.md` (pair high), in this order:
+    1. Wrist probe on main after SA-2 (or with SA-2's `probe-C.patch` from `generated/probe/sidearm-models-1/` as a stand-in): today's side-arm hold wrist angles per suit and pitch -89..89 every 5. Measure the forearm direction in the hand frame (deviation about the gun's right axis, flexion about its up axis), plus how far forward the grip sits from the shoulder.
+    2. The heavy's left-arm overlap with the support (k_limb ≤ 2 mm from -65 up, k_limits at -70..-45).
+    3. ISSUE 26-11-28-07: the heavy left elbow pop on a switch from a side arm into a steadied tube gun.
+  - Read for it: `tools/arm_layout/hold_search.cpp` (hard rules, objective, `k_hold_search_budget`), `animation/held_arm_model.cpp` (violation kinds), `modelling/suit/hold_table.hpp` (`k_hold_curves` side rows), `animation/steady_hold.hpp` `supportHandTarget`, ISSUE 26-11-28-07, ISSUE 26-11-04-04 (a).
+  - Propose the wrist bound from the probe. Benjamin is away, so the planner decides it and records it as a decision.
+  - Probe lesson kept: give a sanity line that proves table data is compiled in.
 - Superseded next action of the first handover entry: plan SA-3 (support hand; needs a probe over real poses: left-arm reach and joint limits to a support point on the right hand, every suit, pitches -89..89 every 5 degrees, zero and airborne/skiing/crouched motion, current side-arm rows) and SA-2 (envelopes; decide the drum's bore placement with the developer first, then a probe of the muzzle move and residuals). Read first for SA-3: `animation/human_arm_pose.hpp` "Holds from c_class" and the `k_steady` target, `animation/steady_hold.hpp`, `animation/hand_follow.hpp`, `animation/human_arm_types.hpp` (`HandHold`, `HandGrip::k_cradle`), `animation/joint_limits.hpp`, `app/hand_pose_test.cc` and `app/human_arm_pose_test.cc` for how poses are sampled in tests.
