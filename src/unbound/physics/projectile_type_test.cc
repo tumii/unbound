@@ -5,6 +5,7 @@
 #include <set>
 #include <string_view>
 
+#include "src/unbound/physics/projectile.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
 
@@ -35,6 +36,13 @@ TEST(ProjectileTypeTokenTest, FromTokenRejectsUnknownOrMistypedInput) {
     EXPECT_EQ(weapon::projectileTypeFromName("Disc"), std::nullopt);
     EXPECT_EQ(weapon::projectileTypeFromName(" disc"), std::nullopt);
     EXPECT_EQ(weapon::projectileTypeFromName("disc "), std::nullopt);
+}
+
+TEST(IsSmallTest, BothBulletsAndTheRailSlugAreSmallTheDiscIsNot) {
+    EXPECT_TRUE(isSmall(weapon::ProjectileType::k_bullet_light));
+    EXPECT_TRUE(isSmall(weapon::ProjectileType::k_bullet_heavy));
+    EXPECT_TRUE(isSmall(weapon::ProjectileType::k_rail_slug));
+    EXPECT_FALSE(isSmall(weapon::ProjectileType::k_disc));
 }
 
 }  // namespace

@@ -16,10 +16,10 @@
 #include "unbound/common/weapon/projectile_type.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
 
-// `k_bullet_light` switches to the cone tracer with its own brighter head alpha and point-tail
-// radius scale; every other kind keeps the general sphere-streak table. The exact chaingun head
-// alpha (0.55f) is an engineering/look value that is not pinned -- these tests assert the relation
-// to the shared table instead.
+// A bullet body (`isBullet`) switches to the cone tracer with its own brighter head alpha and
+// point-tail radius scale; every other kind keeps the general sphere-streak table. The exact
+// chaingun head alpha (0.55f) is an engineering/look value that is not pinned -- these tests assert
+// the relation to the shared table instead.
 
 namespace unbound::render {
 namespace {
@@ -34,12 +34,19 @@ TEST(ThrusterFlameLengthTest, IsTheModellingFlameLength) {
                      static_cast<double>(k_thruster_flame_length.numerical_value_in(mm)));
 }
 
-TEST(UsesConeTracerTest, TrueOnlyForChaingunRoundAcrossEveryKind) {
+TEST(UsesConeTracerTest, TrueOnlyForBulletsAcrossEveryKind) {
     for (std::size_t i = 0; i < toUnderlying(weapon::ProjectileType::k_count); ++i) {
         auto const kind = static_cast<weapon::ProjectileType>(i);
-        EXPECT_EQ(usesConeTracer(kind), kind == weapon::ProjectileType::k_bullet_light)
-            << "kind index " << i;
+        EXPECT_EQ(usesConeTracer(kind), weapon::isBullet(kind)) << "kind index " << i;
     }
+}
+
+TEST(HeavyBulletTracerTest, DrawsAsTheLightBullet) {
+    auto const heavy = weapon::ProjectileType::k_bullet_heavy;
+    auto const light = weapon::ProjectileType::k_bullet_light;
+    EXPECT_EQ(usesConeTracer(heavy), usesConeTracer(light));
+    EXPECT_EQ(tracerHeadAlphaForProjectile(heavy), tracerHeadAlphaForProjectile(light));
+    EXPECT_EQ(tracerTailRadiusScaleForProjectile(heavy), tracerTailRadiusScaleForProjectile(light));
 }
 
 TEST(TracerHeadAlphaForProjectileTest, ChaingunRoundIsBrighterThanTheGeneralStreakDefault) {
@@ -50,7 +57,7 @@ TEST(TracerHeadAlphaForProjectileTest, ChaingunRoundIsBrighterThanTheGeneralStre
 TEST(TracerHeadAlphaForProjectileTest, EveryOtherKindMatchesTheGeneralStreakDefault) {
     for (std::size_t i = 0; i < toUnderlying(weapon::ProjectileType::k_count); ++i) {
         auto const kind = static_cast<weapon::ProjectileType>(i);
-        if (kind == weapon::ProjectileType::k_bullet_light) continue;
+        if (weapon::isBullet(kind)) continue;
         EXPECT_EQ(tracerHeadAlphaForProjectile(kind), k_tracer_head_alpha) << "kind index " << i;
     }
 }
@@ -66,7 +73,7 @@ TEST(TracerTailRadiusScaleForProjectileTest, ChaingunRoundTapersToAPoint) {
 TEST(TracerTailRadiusScaleForProjectileTest, EveryOtherKindMatchesTheGeneralStreakDefault) {
     for (std::size_t i = 0; i < toUnderlying(weapon::ProjectileType::k_count); ++i) {
         auto const kind = static_cast<weapon::ProjectileType>(i);
-        if (kind == weapon::ProjectileType::k_bullet_light) continue;
+        if (weapon::isBullet(kind)) continue;
         EXPECT_EQ(tracerTailRadiusScaleForProjectile(kind), k_tracer_tail_radius_scale)
             << "kind index " << i;
     }

@@ -53,6 +53,7 @@ TEST(CountsMidairTest, FollowsTheBodyClasses) {
         auto const w = static_cast<WeaponType>(i);
         switch (weapon::projectile(w)) {
             case ProjectileType::k_bullet_light:
+            case ProjectileType::k_bullet_heavy:
             case ProjectileType::k_rail_slug:
             case ProjectileType::k_none:
             case ProjectileType::k_grapple_hook:
