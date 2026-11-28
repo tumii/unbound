@@ -63,11 +63,11 @@ struct StatsStepInputs {
 ///   `F.live.position` <= k_near_flag_radius; a team's own flag is a flag with
 ///   `spawn.team_id == team`. The current tick is `in.after.tick`. "role(x)" = `(*in.roles)[x]`,
 ///   k_flex when x is missing; "credit(x, m)" = `extra_points_milli += m` on x's row of both
-///   tables. Credits (steps 2g, 4a+, 4b+, 5c) happen only while `in.roles` is set (spot points,
-///   step 3b, are paid either way), and a credit of 0 creates no row; every memory rule applies
-///   either way. In this order: 0. `foldStepStats(table.base, in.events, in.after.agents)` for each
-///   table. 0b. Carry: for each flag i, when `in.before.flags[i]` is k_carried and its
-///   spawn.team_id !=
+///   tables. Credits (steps 2g, 4a+, 4b+, 5c) happen only while `in.roles` is set, and a credit
+///   of 0 creates no row; spot points (3b) are paid either way; every memory rule applies either
+///   way. In this order:
+///   0. `foldStepStats(table.base, in.events, in.after.agents)` for each table.
+///   0b. Carry: for each flag i, when `in.before.flags[i]` is k_carried and its spawn.team_id !=
 ///      teamOf(holder), `last_carry[holder] = current`; the same for `in.after.flags[i]`.
 ///   1. Fires: each FireEvent adds `rounds[projectile_id] = {owner, weapon, position, false}`;
 ///      when countsForAccuracy(weapon), the owner's `accuracy[weapon].fired += 1`.
