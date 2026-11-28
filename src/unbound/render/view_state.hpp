@@ -249,8 +249,11 @@ struct HudState {
     /// \brief The build stamp's first line (app/build_stamp_text.hpp's buildStampLine), drawn by
     ///   drawHudLayout right of the score panel; "" draws no first line.
     std::string build_stamp;
-    /// \brief The build stamp's second line, the build note (app/build_stamp.hpp's buildNote);
-    ///   "" draws no second line.
+    /// \brief The build stamp's second line, map and mode (app/build_stamp_text.hpp's
+    ///   buildStampMapLine), one line pitch below the first; "" leaves the slot blank.
+    std::string build_map;
+    /// \brief The build stamp's third line, the build note (app/build_stamp.hpp's buildNote), two
+    ///   line pitches below the first; "" draws no third line.
     std::string build_note;
     /// The tab Player Debug forces open each frame; nullopt (the game) leaves the choice to ImGui.
     std::optional<DebugPanelTab> debug_tab;
