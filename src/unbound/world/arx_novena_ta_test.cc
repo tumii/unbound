@@ -618,15 +618,16 @@ TEST_F(ArxNovenaTaTest, AqueductWallsRunStraightDownFromTheLedge) {
     }
 }
 
-/// Whether along `s` on line `l` lies on a kept ramp (C within 17 m of x 0, N and S ramp spans).
+/// Whether along `s` on line `l` lies on a jump span or an end block (C within 20.6 m of x 0, N and
+/// S jump spans and end blocks).
 bool onKeptRamp(Line l, double s) {
     switch (l) {
         case Line::k_c:
-            return std::abs(s) <= 17000;
+            return std::abs(s) <= 20600;
         case Line::k_n:
-            return s >= -277400 && s <= -243500;
+            return (s >= -281100 && s <= -239900) || s >= 31000;
         case Line::k_s:
-            return s >= 243500 && s <= 277400;
+            return (s >= 239900 && s <= 281100) || s <= -29900;
         default:
             return false;
     }
@@ -767,7 +768,7 @@ TEST_F(ArxNovenaTaTest, AqueductEndsRunIntoTheHill) {
             EXPECT_FALSE(solidM(sg * 45000, y, z)) << "beyond the end z " << z;
         }
         EXPECT_TRUE(solidM(sg * 39800, y, rideFloor(l, sg * 39800) - 100)) << "shell at the end";
-        EXPECT_FALSE(solidM(sg * 35660, y, 69000)) << "old floating end piece";
+        EXPECT_TRUE(solidM(sg * 35660, y, 69000)) << "end block";
 
         // World is manifest (-x, -y).
         auto const top = [&](double x) { return topSurfaceHeight(*map, -x * mm, -y * mm); };
@@ -830,9 +831,9 @@ struct Jump {
 };
 
 constexpr Jump k_jumps[] = {
-    {Line::k_n, 56181.850, -260480, -276070},
-    {Line::k_s, 56171.570, 260480, 244890},
-    {Line::k_c, 57451.569, 0, -15590},
+    {Line::k_n, 56181.850, -260480, -280987.5},
+    {Line::k_s, 56171.570, 260480, 239972.5},
+    {Line::k_c, 57451.569, 0, -20507.5},
 };
 
 TEST_F(ArxNovenaTaTest, JumpFlatPartIsLevelBelowTheRim) {
@@ -851,8 +852,8 @@ TEST_F(ArxNovenaTaTest, JumpRampsSlopeUpToTheFlatFromBothSides) {
         SCOPED_TRACE(lineName(j.line));
         double const y = lineAxis(j.line);
         double const high_end = 2 * j.centre - j.low_end;
-        for (double u : {500.0, 3800.0, 7100.0}) {
-            double const z = j.rim - 4690 + 0.5714 * u;
+        for (double u : {500.0, 3800.0, 7100.0, 10000.0, 12000.0}) {
+            double const z = j.rim - k_pipe_r + 0.571429 * u;
             for (double x : {j.low_end + u, high_end - u}) {
                 EXPECT_TRUE(solidM(x, y, z - 100)) << "x " << x << " u " << u;
                 EXPECT_FALSE(solidM(x, y, z + 100)) << "x " << x << " u " << u;
@@ -861,14 +862,15 @@ TEST_F(ArxNovenaTaTest, JumpRampsSlopeUpToTheFlatFromBothSides) {
     }
 }
 
-TEST_F(ArxNovenaTaTest, JumpLeavesTheTroughOpenBelowIt) {
+TEST_F(ArxNovenaTaTest, JumpIsSolidDownToTheFloor) {
     for (Jump const& j : k_jumps) {
         SCOPED_TRACE(lineName(j.line));
         double const y = lineAxis(j.line);
         double const floor = j.rim - k_pipe_r;
-        for (double t : {-15000.0, 0.0, 15000.0}) {
-            for (double z = floor + 300; z <= j.rim - 4800; z += 500) {
-                EXPECT_FALSE(solidM(j.centre + t, y, z)) << "t " << t << " z " << z;
+        for (double t : {-19000.0, -10000.0, 0.0, 10000.0, 19000.0}) {
+            double const top = floor + 0.571429 * (j.centre - j.low_end - std::abs(t)) - 100;
+            for (double z = floor + 300; z <= std::min(top, j.rim - 330 - 100); z += 500) {
+                EXPECT_TRUE(solidM(j.centre + t, y, z)) << "t " << t << " z " << z;
             }
         }
     }
@@ -1197,7 +1199,6 @@ constexpr double k_puddle_tops[][3] = {
     {421.001, -164.453, 1.900},   {545.314, -300.409, 1.900},
 };
 
-// ISSUE 26-11-25-25 Arx Novena TA aqueduct outer-face strips differ between N and S
 TEST_F(ArxNovenaTaTest, PuddlePatchesAreGone) {
     for (auto const& p : k_puddle_tops) {
         EXPECT_FALSE(solidLocal(p[0], p[1], 0, 0, 0, p[2])) << p[0] << " " << p[1] << " " << p[2];
