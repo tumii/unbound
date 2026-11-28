@@ -1678,6 +1678,18 @@ TEST(SideArmEnvelopeTest, RevolverLeavesFromTheTopChambersLine) {
     EXPECT_EQ(weaponMuzzleAnchor(weapon::WeaponType::k_revolver), muzzles[0]);
 }
 
+// The revolver's bore sits on the top chamber's line, where its muzzle is, and the envelope holds
+// it there: its top reaches the envelope's top face and its section stays inside the drum.
+TEST(SideArmEnvelopeTest, RevolverBoreOnTheMuzzleLineFitsTheEnvelope) {
+    FrameOffsetMm const e = weaponBoxHalfExtents(weapon::WeaponType::k_revolver);
+    FrameOffsetMm const bore = weaponBoreHalfExtents(weapon::WeaponType::k_revolver);
+    FrameOffsetMm const muzzle = weaponMuzzles(weapon::WeaponType::k_revolver)[0];
+    EXPECT_EQ(muzzle.up + bore.up, e.up);
+    EXPECT_GE(muzzle.up - bore.up, -e.up);
+    EXPECT_LE(bore.right, e.right);
+    EXPECT_GT(muzzle.up, 0 * mm);
+}
+
 TEST(SideArmEnvelopeTest, PistolAndRevolverGripPointsFollowTheTriggerBoxFormula) {
     for (weapon::WeaponType const type :
          {weapon::WeaponType::k_pistol, weapon::WeaponType::k_revolver}) {
