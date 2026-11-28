@@ -1962,7 +1962,6 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
 - P-MAP-108 Arx base and plaza:
   - Setup: `bazel build //...`, then `cp -f bazel-bin/maps/*.ubdmap maps/`, then `./play --host`, then `/force map arx_novena_ta`.
   - Fly over team 1's base and compare with `screenshots/ArxBase.webp`: the flag deck has a bevelled rim all round, and the front is an apron in front of the passage with open ground at the front corners.
-  - Decide: the apron is 60.8 m wide and 10.8 m deep; the reference shows a narrow bridge about 23 m wide and 16 m deep. Say whether a narrower, deeper bridge is wanted.
   - Walk the plaza (093456 and 093449 spots): one flat deck from the base side to the aqueduct; a round plate inside the bend, with no gaps or brown terrain between deck and pipe; a house where the second pagoda was; the pagoda by the pad unchanged.
   - Walk round the corner house by the bend (093344): plain walls. Repeat at team 2.
   - Wrong: holes at the bend, a step inside the plaza, a pagoda left, protrusions left, terrain patches poking through the plaza deck (note where).

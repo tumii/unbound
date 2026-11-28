@@ -337,6 +337,7 @@ TEST_F(ArxNovenaTaTest, PagodaRoofsFloatOverBevelledBases) {
     }
 }
 
+// ISSUE 26-11-28-23 Arx Novena TA: base front apron sized to the reference bridge
 TEST_F(ArxNovenaTaTest, FrontCornersOfThePlateAreOpen) {
     double const pts[][3] = {{-210, 275, 34.5}, {-125, 275, 34.5}, {-170, 270.5, 35.5}};
     for (int t : k_teams) {
