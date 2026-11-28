@@ -173,6 +173,7 @@ SynthRecipe fireRecipe(WeaponType w) {
     }
     switch (w) {
         case WeaponType::k_pistol:
+        case WeaponType::k_revolver:
             return pistolFire();
         case WeaponType::k_shotgun:
             return SynthRecipe{{noise(FilterKind::k_lowpass, 1500.0, 1500.0, 0.0, 160.0, 1.0),

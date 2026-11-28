@@ -156,6 +156,7 @@ TEST(ContactHitpointsTest, IsLinearInMassAndOnePlusRestitutionAboveTheDeadZone) 
 
 constexpr WeaponType k_yield_rows[] = {
     WeaponType::k_pistol,
+    WeaponType::k_revolver,
     WeaponType::k_shotgun,
     WeaponType::k_chaingun_s,
     WeaponType::k_chaingun_m,

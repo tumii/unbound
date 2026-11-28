@@ -144,13 +144,14 @@ struct ReloadMotion {
 };
 
 /// \brief The current slot's reload animation at `now`: `nullopt` iff `!leftHandReloading(state,
-///   now)` (kinematics/left_hand.hpp: no switch in progress, the lance not out, and a pistol
-///   magazine change or a shotgun break running in the current slot). Otherwise, with `s =
-///   state.live.slots.current`: a pistol -> `{k_pistol_magazine, clamp(1 - remaining / R, 0, 1)}`
-///   with `R = magazineReload(k_pistol)` and `remaining = slots.magazine_reload_remaining[s]`; a
-///   shotgun -> `{k_shotgun_break, clamp(1 - remaining / C, 0, 1)}` with `C =
-///   weapon::describe(k_shotgun).cooldown` and `remaining = slots.cooldown_remaining[s]` (clamped
-///   because a switch may leave the cooldown above `C`, giving 0). Pure.
+///   now)` (kinematics/left_hand.hpp: no switch in progress, the lance not out, and a pistol or
+///   revolver magazine change or a shotgun break running in the current slot). Otherwise, with `s =
+///   state.live.slots.current`: a pistol or revolver -> `{k_pistol_magazine, clamp(1 - remaining /
+///   R, 0, 1)}` with `R = magazineReload(held)` (`held` the slot's weapon) and `remaining =
+///   slots.magazine_reload_remaining[s]`; a shotgun -> `{k_shotgun_break, clamp(1 - remaining / C,
+///   0, 1)}` with `C = weapon::describe(k_shotgun).cooldown` and `remaining =
+///   slots.cooldown_remaining[s]` (clamped because a switch may leave the cooldown above `C`,
+///   giving 0). Pure.
 /// \pre `state.live.slots.current < k_inventory_slot_count`; `now >= *state.live.slots.switched_at`
 ///   when set.
 [[nodiscard]] inline std::optional<ReloadMotion> reloadMotion(PlayerState const& state,
@@ -163,7 +164,7 @@ struct ReloadMotion {
             1.0 - (static_cast<double>(toNanos(remaining)) / static_cast<double>(toNanos(total))),
             0.0, 1.0);
     };
-    if (held == weapon::WeaponType::k_pistol) {
+    if (held == weapon::WeaponType::k_pistol || held == weapon::WeaponType::k_revolver) {
         return ReloadMotion{
             ReloadKind::k_pistol_magazine,
             fraction(state.live.slots.magazine_reload_remaining[slot], magazineReload(held))};
