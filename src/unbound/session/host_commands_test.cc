@@ -54,6 +54,15 @@ class NullChannel final : public Channel {
 
 /// A catalogue stem baked into //maps:all_ubdmaps.
 constexpr char const* k_catalogue_stem = "ubd_cave";
+// A catalogue map whose flag modes admit the rabbit preset (one_flag).
+constexpr char const* k_one_flag_stem = "ubd_rabbit_hole";
+
+// makeFlatMap offering both flag modes, so every mode and preset passes the flag-mode check.
+GameMap bothFlagModesFlatMap() {
+    GameMap map = makeFlatMap();
+    map.flag_modes = MapFlagModes{.one_flag = true, .two_flag = true};
+    return map;
+}
 
 std::filesystem::path freshReplayDir() {
     char const* tmp = std::getenv("TEST_TMPDIR");
@@ -129,7 +138,7 @@ class HostCommandsTest : public ::testing::Test {
             EXPECT_TRUE(hasAgent(m_host.state(), e.agent_id)) << e.agent_id;
     }
 
-    GameMap const m_flat_map = makeFlatMap();
+    GameMap const m_flat_map = bothFlagModesFlatMap();
     NullChannel m_link;
     GameHost m_host;
     std::vector<BotEntry> m_roster;
@@ -263,7 +272,7 @@ TEST_F(HostCommandsTest, ChangeMapWithAModeAndAPresetStartsThePresetUnderTheOver
     ModePreset const& preset = k_mode_presets.front();
     (void)run(SetRuleSettingCommand{.key = "warmup_s", .value = 3});
     HostCommandOutcome const o = run(ChangeMapCommand{
-        .stem = k_catalogue_stem, .mode = preset.kind, .preset = std::string(preset.name)});
+        .stem = k_one_flag_stem, .mode = preset.kind, .preset = std::string(preset.name)});
     EXPECT_TRUE(o.world_rebuilt);
     EXPECT_TRUE(o.mode_changed);
     EXPECT_EQ(m_running_preset, preset.name);
@@ -959,7 +968,7 @@ class ModerationSession {
         }
     }
 
-    GameMap const m_flat = makeFlatMap();
+    GameMap const m_flat = bothFlagModesFlatMap();
     LoopbackLink m_link;
     GameHost m_host;
     replay::RecordingSession m_recording;

@@ -36,6 +36,15 @@ namespace {
 
 /// A catalogue stem baked into //maps:all_ubdmaps.
 constexpr char const* k_catalogue_stem = "ubd_cave";
+// A catalogue map whose flag modes admit the rabbit preset (one_flag).
+constexpr char const* k_one_flag_stem = "ubd_rabbit_hole";
+
+// makeFlatMap offering both flag modes, so every mode and preset passes the flag-mode check.
+GameMap bothFlagModesFlatMap() {
+    GameMap map = makeFlatMap();
+    map.flag_modes = MapFlagModes{.one_flag = true, .two_flag = true};
+    return map;
+}
 constexpr char const* k_unknown_stem = "no_such_map_anywhere";
 constexpr std::int32_t k_overtime_min = 7;
 
@@ -96,7 +105,7 @@ class LocalCommandsTest : public ::testing::Test {
         expectOneBodyPerRosterEntry();
     }
 
-    GameMap const m_flat_map = makeFlatMap();
+    GameMap const m_flat_map = bothFlagModesFlatMap();
     MovementConstraint m_constraint{};
     std::mt19937 m_bot_rng{7};
     ModeRules const m_configured_rules = rulesFor(ModeKind::k_tdm);
@@ -234,7 +243,7 @@ TEST_F(LocalCommandsTest, ChangeMapWithAModeAndAPresetStartsThePresetUnderTheOve
     ModePreset const& preset = k_mode_presets.front();
     (void)run(SetRuleSettingCommand{.key = "warmup_s", .value = 3});
     LocalCommandOutcome const o = run(ChangeMapCommand{
-        .stem = k_catalogue_stem, .mode = preset.kind, .preset = std::string(preset.name)});
+        .stem = k_one_flag_stem, .mode = preset.kind, .preset = std::string(preset.name)});
     EXPECT_TRUE(o.world_rebuilt);
     EXPECT_TRUE(o.mode_changed);
     EXPECT_EQ(m_running_preset, preset.name);
