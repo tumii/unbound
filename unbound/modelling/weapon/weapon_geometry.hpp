@@ -210,10 +210,10 @@ inline namespace modelling {
 ///   but the ball launcher and the wrist crossbows the smallest that holds its drawn round (`r =
 ///   drawnRoundRadius(type)`) with `k_weapon_bore_wall` (`w`) around it; for those three their
 ///   muzzle, narrower than their round. By the constructions of this header:
-///   - a single bore on the axis (pistol, revolver, thumper, grenade launchers s/m/l, mortar,
-///   railgun):
-///     `(r + w, r + w)`; the thumper and grenade launchers fire the 40 mm launcher shell, so
-///     (45, 45);
+///   - a single bore (on the envelope axis for the pistol, thumper, grenade launchers s/m/l,
+///     mortar and railgun; for the revolver `k_revolver_chamber_ring_radius` above it, the top
+///     chamber's line): `(r + w, r + w)`; the thumper and grenade launchers fire the 40 mm launcher
+///     shell, so (45, 45);
 ///   - the ball launcher: its muzzle, the side-arm grip floor's section
 ///     `(k_weapon_side_arm_grip_min_half_section.right, 0,
 ///     k_weapon_side_arm_grip_min_half_section.up)` = (24, 0, 24), not its 150 mm ball plus wall;
@@ -770,11 +770,11 @@ inline namespace modelling {
 ///   - ball launcher: 1 `k_cylinder` filling the envelope (24, 115, 24); its muzzle is the front
 ///     face centre;
 ///   - wrist crossbow / ex-tip wrist crossbow (shared by both): 1 spine box at offset 0 with the
-///     side-arm class rule's half extents, then 2 half-limbs of one bar at roll 0 with `spins ==
-///     false`, `folds
-///     == true`: the bar lies horizontal on the spine's top face, hinged at `up = spine.up +
-///     k_wrist_crossbow_hinge_standoff`, `forward = spine.forward * 3 / 5`, half width
-///     `k_wrist_crossbow_limb_half_width`, half thickness `k_wrist_crossbow_limb_half_thickness`.
+///     side-arm class rule's half extents, then 2 half-limbs of one bar at roll 0 with
+///     `spins == false`, `folds == true`: the bar lies horizontal on the spine's top face, hinged
+///     at `up = spine.up + k_wrist_crossbow_hinge_standoff`, `forward = spine.forward * 3 / 5`,
+///     half width `k_wrist_crossbow_limb_half_width`, half thickness
+///     `k_wrist_crossbow_limb_half_thickness`.
 ///     Non-spinning at roll 0, so these parts fall under the per-axis envelope rule, not the
 ///     every-roll limb rule;
 ///   - impaler / ex-tip impaler (shared by both families of one size): 1 spine box at offset 0
