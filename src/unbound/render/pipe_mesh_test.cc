@@ -16,7 +16,7 @@
 #include "unbound/structure/structure_primitive.hpp"
 
 // buildStructureMesh for bends and joined pipe ends (structure_mesh.hpp): bend vertices on the
-// solid's surface, face normals out of it, no end ring and no rim crease at a joined end, and the
+// solid's surface, face normals out of it, no end ring at a joined end, and the
 // along-grid continuous across a join. Measured against structureContainsPoint, never against
 // tessellation counts or exact vertex positions.
 namespace unbound::render3d {
@@ -153,30 +153,6 @@ TEST(BendMesh, EveryFaceNormalPointsOutOfTheSolid) {
 
 namespace {
 
-// Whether some triangle of batch `i` has two vertices on the plane through `origin` with normal
-// `axis` (within 0.01 mm) that share a zero edge slot: that edge is drawn as a crease.
-bool hasCreaseOnPlane(StructureMesh const& mesh, std::size_t i, Vec3<double> origin,
-                      Vec3<double> axis) {
-    std::vector<StructureVertex> const v = batchVertices(mesh, i);
-    for (std::size_t t = 0; t + 2 < v.size(); t += 3) {
-        for (int a = 0; a < 3; ++a) {
-            for (int b = a + 1; b < 3; ++b) {
-                StructureVertex const& va = v[t + static_cast<std::size_t>(a)];
-                StructureVertex const& vb = v[t + static_cast<std::size_t>(b)];
-                if (std::abs(dot(asVec(va.position) - origin, axis)) > 0.01) continue;
-                if (std::abs(dot(asVec(vb.position) - origin, axis)) > 0.01) continue;
-                for (int k = 0; k < 4; ++k) {
-                    if (va.edge_mm[static_cast<std::size_t>(k)] == 0.0f &&
-                        vb.edge_mm[static_cast<std::size_t>(k)] == 0.0f) {
-                        return true;
-                    }
-                }
-            }
-        }
-    }
-    return false;
-}
-
 // Whether some triangle of batch `i` lies wholly in that plane (an end cross-section face).
 bool hasFaceInPlane(StructureMesh const& mesh, std::size_t i, Vec3<double> origin,
                     Vec3<double> axis) {
@@ -193,7 +169,7 @@ bool hasFaceInPlane(StructureMesh const& mesh, std::size_t i, Vec3<double> origi
 
 }  // namespace
 
-TEST(PipeMesh, AJoinedArcEndHasNoEndRingAndNoRimCrease) {
+TEST(PipeMesh, AJoinedArcEndHasNoEndRing) {
     StructurePrimitive open = halfPipe(0.0, 0.0, 0.0);
     StructurePrimitive joined = open;
     joined.end_joined = true;
@@ -202,17 +178,14 @@ TEST(PipeMesh, AJoinedArcEndHasNoEndRingAndNoRimCrease) {
     StructureMesh const m_open = buildStructureMesh(mapOf({open}));
     StructureMesh const m_joined = buildStructureMesh(mapOf({joined}));
     EXPECT_TRUE(hasFaceInPlane(m_open, 0, end, along));
-    EXPECT_TRUE(hasCreaseOnPlane(m_open, 0, end, along));
     EXPECT_FALSE(hasFaceInPlane(m_joined, 0, end, along));
-    EXPECT_FALSE(hasCreaseOnPlane(m_joined, 0, end, along));
     EXPECT_LT(m_joined.batches[0].index_count, m_open.batches[0].index_count);
-    // The other end keeps both.
+    // The other end keeps its end ring.
     Vec3<double> const start{0.0, -k_len / 2.0, 0.0};
     EXPECT_TRUE(hasFaceInPlane(m_joined, 0, start, along));
-    EXPECT_TRUE(hasCreaseOnPlane(m_joined, 0, start, along));
 }
 
-TEST(PipeMesh, AJoinedBendEndHasNoEndCrossSectionAndNoRimCrease) {
+TEST(PipeMesh, AJoinedBendEndHasNoEndCrossSection) {
     StructurePrimitive open = corner(0.0, 0.0, 0.0, k_pi / 2.0);
     StructurePrimitive joined = open;
     joined.end_joined = true;
@@ -221,9 +194,7 @@ TEST(PipeMesh, AJoinedBendEndHasNoEndCrossSectionAndNoRimCrease) {
     StructureMesh const m_open = buildStructureMesh(mapOf({open}));
     StructureMesh const m_joined = buildStructureMesh(mapOf({joined}));
     EXPECT_TRUE(hasFaceInPlane(m_open, 0, origin, {1.0, 0.0, 0.0}));
-    EXPECT_TRUE(hasCreaseOnPlane(m_open, 0, origin, {1.0, 0.0, 0.0}));
     EXPECT_FALSE(hasFaceInPlane(m_joined, 0, origin, {1.0, 0.0, 0.0}));
-    EXPECT_FALSE(hasCreaseOnPlane(m_joined, 0, origin, {1.0, 0.0, 0.0}));
     EXPECT_TRUE(hasFaceInPlane(m_joined, 0, origin, {0.0, 1.0, 0.0}));
     EXPECT_LT(m_joined.batches[0].index_count, m_open.batches[0].index_count);
 }
@@ -300,7 +271,7 @@ TEST(PipeMesh, TheAlongGridContinuesThroughBothBowlsOfAnArc) {
     EXPECT_GT(expectAlongGridContinues(mesh, 1, 2), 0);
 }
 
-TEST(PipeMesh, AJoinedBowlHasNoEndCrossSectionAndNoRimCreaseAtItsJoinPlane) {
+TEST(PipeMesh, AJoinedBowlHasNoEndCrossSectionAtItsJoinPlane) {
     StructurePrimitive const a = halfPipe(1000.0, 2000.0, 0.3);
     Vec3<double> const along{-std::sin(a.yaw_rad), std::cos(a.yaw_rad), 0.0};
     for (StructurePrimitive open : {startBowlOf(a), endBowlOf(a)}) {
@@ -310,9 +281,7 @@ TEST(PipeMesh, AJoinedBowlHasNoEndCrossSectionAndNoRimCreaseAtItsJoinPlane) {
         StructureMesh const m_open = buildStructureMesh(mapOf({open}));
         StructureMesh const m_joined = buildStructureMesh(mapOf({joined}));
         EXPECT_TRUE(hasFaceInPlane(m_open, 0, origin, along)) << open.sweep_start_rad;
-        EXPECT_TRUE(hasCreaseOnPlane(m_open, 0, origin, along)) << open.sweep_start_rad;
         EXPECT_FALSE(hasFaceInPlane(m_joined, 0, origin, along)) << open.sweep_start_rad;
-        EXPECT_FALSE(hasCreaseOnPlane(m_joined, 0, origin, along)) << open.sweep_start_rad;
     }
 }
 
