@@ -12,11 +12,14 @@
 namespace unbound {
 
 /// \brief What a deployable is from its placement on: identity, owner, team, solid, maxima, kind
-///   and payload; never changed by a step.
+///   and payload; never changed by a step, except `center`, which follows the flight while
+///   `live.falling` (stepDeployableFall, physics/deployable_fall.hpp).
 struct DeployableSpawn {
     std::uint64_t id = 0;
     std::uint64_t owner = 0;
     std::uint8_t team_id = 0;
+    /// The box centre; never changed by a step, except while `live.falling`, when it follows the
+    /// flight (stepDeployableFall, physics/deployable_fall.hpp).
     Vec3Point<ExactLength> center;
     Vec3<ExactLength> half_extents;
     std::uint16_t yaw = 0;
@@ -96,6 +99,12 @@ struct DeployableLive {
     /// when no hostile agent is a candidate -- k_marker_turret only (empty for every other kind);
     /// drives whether the marker's beam is drawn.
     std::optional<std::uint64_t> tracked_agent;
+    /// Whether the deployable is still in flight after its placement; see stepDeployableFall
+    /// (physics/deployable_fall.hpp). A falling turret does not track, fire or mark; a falling mine
+    /// is stepped by stepMine as on the ground.
+    bool falling = false;
+    /// The flight velocity while `falling`, zero otherwise.
+    Vec3<ExactSpeed> fall_velocity{};
 };
 
 /// \brief One placed, static, destructible object: the element type of WorldState::deployables --
@@ -113,8 +122,9 @@ struct DeployableLive {
 ///   arm/detonate it, see `stepMine`). `owner` is the agent that placed it, 0 for a world-owned
 ///   one. `id` is server-minted (GameServer::addDeployable) or minted from
 ///   `WorldState::next_deployable_id` by `stepWorld`, stable, never 0 inside a world. The fields
-///   below `last_damage` are meaningful only for the kind named in their own comment; every other
-///   kind leaves them at their default.
+///   below `last_damage` up to `tracked_agent` are meaningful only for the kind named in their own
+///   comment; every other kind leaves them at their default. `falling` and `fall_velocity` apply to
+///   every kind. `center` moves only while `live.falling`.
 /// \todo ISSUE 26-09-26-03 State grapple/turret invariants and tidy constants
 struct DeployableState {
     DeployableSpawn spawn;
