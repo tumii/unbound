@@ -34,9 +34,17 @@ cc_library(
         "//unbound/structure:structure_style",
         ":map_callout",
         ":map_feature",
+        ":map_flag_modes",
         ":structure_grid",
         ":terrain_paint",
     ],
+)
+
+# The flag layouts a map offers to modes: the data and its file byte.
+cc_library(
+    name = "map_flag_modes",
+    hdrs = ["map_flag_modes.hpp"],
+    visibility = ["//visibility:public"],
 )
 
 # Unstructured terrain features: the look and the run of structures each one draws as.
