@@ -1,6 +1,6 @@
 # Unattended run 2026-11-27
 
-Next: D12, O6
+Next: D13, O7
 
 Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11-27, runway `docs/plans/PLAN-RUNWAY-sidearms.md`). Lane 2 runs PLAN-screen-space-outlines (art-ultra), then PLAN-crease-outline-removal, then small plans from `docs/backlog/playtest-findings-11-25.md` (planner-27-aux).
 
@@ -18,6 +18,7 @@ Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11
 - D9: `collision_performance_test` failed after the deploy-drop merge (13-18 ms against a 10 ms budget) at load averages of 22-31 while the SA-1c coder built; the identical tree measured 4.8 ms minutes earlier, so the merge stands; the next full run on main (after spectator-clip) passed it, 14 of 14 smoke.
 - D10: sidearm-heavy-bullet merged although the art critic found the heavy round indistinguishable from the light one in flight: the tracer brightening on main saturates and eats the 20 % darker colour, which the plan did not scope. Filed as ISSUE 26-11-28-06 rather than a fix round.
 - D11: sidearm-support-hand round 1 changed only Doxygen; the reviewer was not rerun (diff read), the tester was. Two smoke tests (mount_mesh_test, suit_mesh_quality_test) timed out in the worktree run at high load and passed alone at load 0.9.
+- D12: sidearm-envelopes merged without the critic's two extra shots (magazine slide-out from the revolver grip, muzzle close-up): both are pinned by the tester's reload_motion and muzzle smoke tests. The coder's weakening of the settled-hold reach test was reverted by the tester (wrong reference forward in the test); reviewer agreed.
 
 ## Open points
 - O1: worktrees `agent-a68596cb99723cfea` (uncommitted `app/match_hud_view.*` edits) and `agent-a90de8ab71446d9f4` (uncommitted `maps/tools/ta_to_source.py` edit and two `ta_fit*_probe.py` scripts) were kept, not removed: their work is on no branch. Keep or discard?
@@ -25,6 +26,7 @@ Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11
 - O3: art critic taste on the pistol HUD: the 720p pips alternate 5 and 6 px wide, and the grey reload fill is the panel's lowest-contrast state with no other reload cue; folded into P-WPN-84.
 - O4: the planner decided that a deployable placed in flight appears on the floor at once rather than visibly falling; a visible fall would need a live centre, gravity step, snapshot bump and both renderers (P-MOD-84).
 - O5: whether a revolver round should differ from pistol fire by more than lightness (hue or shape) is a design call (ISSUE 26-11-28-06 (b)).
+- O6: on the medium the pistol drops the support near -40 while the revolver keeps it to -89 (search output); accept per-weapon release pitches or share one interval (ISSUE 26-11-28-09).
 
 ## Plans
 
@@ -52,5 +54,7 @@ Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11
   Checklist: STATUS unchanged (no version change); status/combat touched (revolver, heavy bullet); issues touched (26-11-28-06 new); PLAYTEST touched (P-WPN-86, P-WPN-85 known line); KEYS unchanged; MAP unchanged; plan deleted; worktree and branch removed; no journal.
 - PLAN-sidearm-support-hand (SA-3): on a light or medium side arm the left hand supports the right hand (`HandHold::k_support`), eased by reach and a searched pitch interval; the heavy keeps ready; a put-away turns the left hand off the support. Medium revolver row came out -89..50 (search), not the pistol's -40..50 the plan expected. MERGED 2ec98bb, 850 unit + 14 smoke (main merged in first). Pre-existing heavy elbow pop filed as ISSUE 26-11-28-07.
   Checklist: STATUS unchanged; status/animation touched (support bullet); issues touched (26-09-19-01 (h) narrowed to the heavy, 26-11-28-07 new); PLAYTEST touched (P-ARM-72); KEYS unchanged; MAP unchanged (no header added or moved); plan deleted; worktree and branch removed; no journal.
+- PLAN-sidearm-envelopes (SA-2): the light pistol is a slimmer 200 mm envelope, the revolver a drum-sized one with its muzzle on the top chamber's line, the reload magazine seats on each side arm's own trigger point; side-arm residuals regenerated (419). No version change. MERGED f4ef3df, 850 unit + 14 smoke (main merged in first). Filed: ISSUE 26-11-28-08 (eased steady inner reach untested), 26-11-28-09 (Decide: support release pitch per weapon).
+  Checklist: STATUS unchanged; status/combat touched (envelopes); issues touched (26-11-28-08, 26-11-28-09 new); PLAYTEST touched (P-WPN-87); KEYS unchanged; MAP unchanged; plan deleted; worktree and branch removed; journal deleted.
 
 ## Points of attention
