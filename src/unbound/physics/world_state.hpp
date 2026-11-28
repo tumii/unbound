@@ -146,7 +146,11 @@ struct WorldStepTiming {
 ///   arm.item))`; the `k_arm_throw` action still lands in `events_out->actions` (the server
 ///   re-decides it), and the arm cooldown and `refill_remaining_ns` stay as the charge commit set
 ///   them; an unblocked protector placement first destroys the placer's live protector, then
-///   appends the new one; a `k_grapple_cast` takes `grappleLaunchBasis` and launches a flying hook
+///   appends the new one; a placement whose `deployPlacement(...).falls` (recomputed from the
+///   basis's own `aim_target` and `yaw`) is true starts `falling` with the placer's velocity; the
+///   fall pass (`stepDeployableFall`, physics/deployable_fall.hpp) runs over every falling live
+///   deployable in vector order before the protector pass, and falling turrets skip the protector
+///   and marker passes; a `k_grapple_cast` takes `grappleLaunchBasis` and launches a flying hook
 ///   from `basis.origin` with `hookLaunchVelocity` (physics/grapple.hpp): an in-time cast's hook
 ///   starts at the cast's `basis.origin` and the same tick's hook pass advances it once
 ///   (`advanceGrappleHook`), so after the cast tick its anchor is one flight step past
