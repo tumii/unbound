@@ -8,3 +8,5 @@ A tester writing `bakeMap` tests from the header alone had to learn three rules 
 - (c) where a sample sits in plan (`x = ix * cell - (w - 1) * cell / 2`, likewise y): the Normals paragraph tests plan points half a cell from a sample against footprints in world millimetres, but the position comes only from `sampleGround`'s "centred grid" wording.
 
 Done when the `bakeMap` Doxygen states all three, so its tests can be written from the header.
+- [ ] (x1) The flag-modes sentence says the check runs "against the mirror-expanded objectives"; objectives are never mirror-expanded (`bakeMap` copies `spec.objectives` as they are). The check's place (after `validatePlayBounds`, before `transformMapOrientation`) is right; only the wording is wrong.
+- [ ] (x2) The comment block was rewrapped as one paragraph, so the "Layer order." and "Normals." headings no longer start their own lines; split it back into scannable paragraphs.
