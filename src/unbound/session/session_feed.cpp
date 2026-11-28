@@ -187,7 +187,7 @@ std::int64_t nowNs() {
         .count();
 }
 
-std::string mapPathForStem(std::string const& stem) { return "maps/" + stem + ".fpsmap"; }
+std::string mapPathForStem(std::string const& stem) { return "maps/" + stem + ".ubdmap"; }
 
 void publishChatLine(ChatLine const& line, std::int64_t now_ns, std::deque<ChatLineTag>* ring,
                      SessionViewBuilder* session_view) {

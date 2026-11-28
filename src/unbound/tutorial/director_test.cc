@@ -38,7 +38,7 @@
 #include "unbound/state/world.hpp"
 #include "unbound/structure/structure_primitive.hpp"
 
-// TutorialDirector driven against the real baked maps/tutorial.fpsmap and its course zones
+// TutorialDirector driven against the real baked maps/tutorial.ubdmap and its course zones
 // through the same beforeTick/server.tick()/afterTick sequence session/local_session.hpp's
 // runPhysicsThread uses. The ego is teleported (GameServer::resetAgent) into target zones, the jump
 // and ski rules use real input, and event-gated phases are driven by synthetic WorldStepEvents fed
@@ -58,7 +58,7 @@ PlayerState freshAgent() {
 }
 
 GameMap const& tutorialMap() {
-    static GameMap const k_map = loadMap("maps/tutorial.fpsmap");
+    static GameMap const k_map = loadMap("maps/tutorial.ubdmap");
     return k_map;
 }
 

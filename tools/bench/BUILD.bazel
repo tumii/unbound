@@ -127,7 +127,7 @@ cc_binary(
     name = "bench",
     srcs = ["bench_main.cpp"],
     testonly = True,
-    data = ["//maps:all_fpsmaps"],
+    data = ["//maps:all_ubdmaps"],
     visibility = ["//visibility:public"],
     deps = [
         ":bench_args",

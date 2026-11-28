@@ -230,7 +230,7 @@ TEST(TopSurfaceHeight, IsTheHighestBoundedIntervalTopOnEveryShippedMap) {
                                             "rabbit_hole"};
     constexpr int k_steps = 24;
     for (std::string const& name : names) {
-        GameMap const map = loadMap("maps/" + name + ".fpsmap");
+        GameMap const map = loadMap("maps/" + name + ".ubdmap");
         double const w_mm = map.width_m * 1000.0;
         double const d_mm = map.depth_m * 1000.0;
         for (int iy = 0; iy < k_steps; ++iy) {

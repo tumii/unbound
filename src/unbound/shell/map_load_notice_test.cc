@@ -14,35 +14,35 @@ namespace {
 constexpr std::int64_t k_t0 = 5'000'000'000;
 constexpr std::int64_t k_frame = 16'000'000;
 
-TEST(MapStemOf, StripsDirectoryAndExtension) { EXPECT_EQ(mapStemOf("maps/drop.fpsmap"), "drop"); }
+TEST(MapStemOf, StripsDirectoryAndExtension) { EXPECT_EQ(mapStemOf("maps/drop.ubdmap"), "drop"); }
 
 TEST(MapStemOf, BareNameIsUnchanged) { EXPECT_EQ(mapStemOf("drop"), "drop"); }
 
-TEST(MapStemOf, ExtensionWithoutDirectory) { EXPECT_EQ(mapStemOf("drop.fpsmap"), "drop"); }
+TEST(MapStemOf, ExtensionWithoutDirectory) { EXPECT_EQ(mapStemOf("drop.ubdmap"), "drop"); }
 
 TEST(MapStemOf, DirectoryWithoutExtension) { EXPECT_EQ(mapStemOf("maps/drop"), "drop"); }
 
 TEST(MapStemOf, SeveralSlashesKeepTextAfterTheLast) {
-    EXPECT_EQ(mapStemOf("a/b/maps/skatepark.fpsmap"), "skatepark");
+    EXPECT_EQ(mapStemOf("a/b/maps/skatepark.ubdmap"), "skatepark");
 }
 
 TEST(MapStemOf, EmptyGivesEmpty) { EXPECT_EQ(mapStemOf(""), ""); }
 
 TEST(MapStemOf, OnlyExtensionGivesEmpty) {
-    EXPECT_EQ(mapStemOf(".fpsmap"), "");
-    EXPECT_EQ(mapStemOf("maps/.fpsmap"), "");
+    EXPECT_EQ(mapStemOf(".ubdmap"), "");
+    EXPECT_EQ(mapStemOf("maps/.ubdmap"), "");
 }
 
 TEST(MapLoadText, WithModeAppendsParenthesizedMode) {
-    EXPECT_EQ(mapLoadText("maps/drop.fpsmap", "duel"), "loading drop (duel)");
+    EXPECT_EQ(mapLoadText("maps/drop.ubdmap", "duel"), "loading drop (duel)");
 }
 
 TEST(MapLoadText, EmptyModeIsLoadingStemOnly) {
-    EXPECT_EQ(mapLoadText("maps/drop.fpsmap", ""), "loading drop");
+    EXPECT_EQ(mapLoadText("maps/drop.ubdmap", ""), "loading drop");
 }
 
 TEST(MapLoadText, NamesTheStemOfMapStemOf) {
-    for (char const* name : {"a/b/skatepark.fpsmap", "drop", "maps/x"}) {
+    for (char const* name : {"a/b/skatepark.ubdmap", "drop", "maps/x"}) {
         EXPECT_EQ(mapLoadText(name, ""), "loading " + mapStemOf(name)) << name;
         EXPECT_EQ(mapLoadText(name, "ctf"), "loading " + mapStemOf(name) + " (ctf)") << name;
     }
@@ -58,7 +58,7 @@ TEST(StepMapLoad, DefaultStateIsEmpty) {
 TEST(StepMapLoad, NoChangeDrawsAndLoadsNothing) {
     MapLoadState s;
     for (int i = 0; i < 5; ++i) {
-        MapLoadFrame const f = stepMapLoad(s, "maps/drop.fpsmap", "maps/drop.fpsmap", k_t0 + i);
+        MapLoadFrame const f = stepMapLoad(s, "maps/drop.ubdmap", "maps/drop.ubdmap", k_t0 + i);
         EXPECT_FALSE(f.load_now);
         EXPECT_FALSE(f.draw_box);
         markMapLoadBoxPresented(s);
@@ -68,14 +68,14 @@ TEST(StepMapLoad, NoChangeDrawsAndLoadsNothing) {
 
 TEST(StepMapLoad, ChangePresentedLoadHoldGone) {
     MapLoadState s;
-    MapLoadFrame f = stepMapLoad(s, "maps/b.fpsmap", "maps/a.fpsmap", k_t0);
+    MapLoadFrame f = stepMapLoad(s, "maps/b.ubdmap", "maps/a.ubdmap", k_t0);
     EXPECT_TRUE(f.draw_box);
     EXPECT_FALSE(f.load_now);
-    EXPECT_EQ(s.shown, "maps/b.fpsmap");
+    EXPECT_EQ(s.shown, "maps/b.ubdmap");
     markMapLoadBoxPresented(s);
     EXPECT_TRUE(s.box_presented);
 
-    f = stepMapLoad(s, "maps/b.fpsmap", "maps/a.fpsmap", k_t0 + k_frame);
+    f = stepMapLoad(s, "maps/b.ubdmap", "maps/a.ubdmap", k_t0 + k_frame);
     EXPECT_TRUE(f.draw_box);
     EXPECT_TRUE(f.load_now);
     std::int64_t const t = k_t0 + 2 * k_frame;
@@ -84,14 +84,14 @@ TEST(StepMapLoad, ChangePresentedLoadHoldGone) {
     EXPECT_FALSE(s.box_presented);
     ASSERT_TRUE(s.loaded_at_ns.has_value());
     EXPECT_EQ(*s.loaded_at_ns, t);
-    EXPECT_EQ(s.shown, "maps/b.fpsmap");
+    EXPECT_EQ(s.shown, "maps/b.ubdmap");
 
-    f = stepMapLoad(s, "maps/b.fpsmap", "maps/b.fpsmap", t);
+    f = stepMapLoad(s, "maps/b.ubdmap", "maps/b.ubdmap", t);
     EXPECT_TRUE(f.draw_box);
     EXPECT_FALSE(f.load_now);
-    EXPECT_EQ(s.shown, "maps/b.fpsmap");
+    EXPECT_EQ(s.shown, "maps/b.ubdmap");
 
-    f = stepMapLoad(s, "maps/b.fpsmap", "maps/b.fpsmap", t + k_map_load_box_hold_ns);
+    f = stepMapLoad(s, "maps/b.ubdmap", "maps/b.ubdmap", t + k_map_load_box_hold_ns);
     EXPECT_FALSE(f.draw_box);
     EXPECT_FALSE(f.load_now);
     EXPECT_FALSE(s.loaded_at_ns.has_value());
@@ -232,35 +232,35 @@ void expectLoadOnceThenHoldThenGone(std::vector<FrameLog> const& log) {
 
 TEST(MapLoadSmoke, JoinToAHostOnAnotherMapThanTheConfigMap) {
     MapLoadState s;
-    std::string current = "maps/drop.fpsmap";  // the config map
+    std::string current = "maps/drop.ubdmap";  // the config map
     std::int64_t now = k_t0;
     int const frames = static_cast<int>(2 * k_map_load_box_hold_ns / k_frame);
-    auto const log = runFrames(s, current, "maps/skatepark.fpsmap", frames, now);
+    auto const log = runFrames(s, current, "maps/skatepark.ubdmap", frames, now);
     expectLoadOnceThenHoldThenGone(log);
-    EXPECT_EQ(current, "maps/skatepark.fpsmap");
+    EXPECT_EQ(current, "maps/skatepark.ubdmap");
     EXPECT_EQ(mapLoadText(s.shown, "ctf"), "loading skatepark (ctf)");
 }
 
 TEST(MapLoadSmoke, MapChangeDuringPlay) {
     MapLoadState s;
-    std::string current = "maps/drop.fpsmap";
+    std::string current = "maps/drop.ubdmap";
     std::int64_t now = k_t0;
     int const frames = static_cast<int>(2 * k_map_load_box_hold_ns / k_frame);
-    auto const quiet = runFrames(s, current, "maps/drop.fpsmap", 10, now);
+    auto const quiet = runFrames(s, current, "maps/drop.ubdmap", 10, now);
     for (auto const& e : quiet) {
         EXPECT_FALSE(e.drew);
         EXPECT_FALSE(e.loaded);
     }
-    auto const log = runFrames(s, current, "maps/skatepark.fpsmap", frames, now);
+    auto const log = runFrames(s, current, "maps/skatepark.ubdmap", frames, now);
     expectLoadOnceThenHoldThenGone(log);
-    EXPECT_EQ(current, "maps/skatepark.fpsmap");
+    EXPECT_EQ(current, "maps/skatepark.ubdmap");
 }
 
 // stepSessionMapLoad: the session thread's own load drives the box.
 
-constexpr char k_x[] = "maps/skatepark.fpsmap";
-constexpr char k_y[] = "maps/rabbit_hole.fpsmap";
-constexpr char k_cur[] = "maps/drop.fpsmap";
+constexpr char k_x[] = "maps/skatepark.ubdmap";
+constexpr char k_y[] = "maps/rabbit_hole.ubdmap";
+constexpr char k_cur[] = "maps/drop.ubdmap";
 
 void expectMatchesStepMapLoad(MapLoadState const& start, std::string_view loading,
                               std::string_view announced, std::string_view current,

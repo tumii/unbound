@@ -1,5 +1,5 @@
 // Callouts through the map pipeline: manifest parse, bake validation, orientation,
-// serializeManifest/exportMap, the .fpsmap round trip and a bake-save-load-lookup smoke.
+// serializeManifest/exportMap, the .ubdmap round trip and a bake-save-load-lookup smoke.
 
 #include "src/unbound/world/map_callout.hpp"
 
@@ -317,7 +317,7 @@ TEST(CalloutOrientation, VerticesMoveLikePointsOrderKept) {
 
 TEST(CalloutRoundTrip, SaveLoadKeepsEveryField) {
     GameMap map = bakeMap(oneLayerSpec(), oneImage());
-    std::string const path = tempDir() + "/callout_round_trip.fpsmap";
+    std::string const path = tempDir() + "/callout_round_trip.ubdmap";
     for (std::vector<MapCallout> const& callouts : {
              std::vector<MapCallout>{},
              std::vector<MapCallout>{callout("West Aqueduct", asymmetric())},
@@ -335,7 +335,7 @@ TEST(CalloutRoundTrip, SaveLoadKeepsEveryField) {
 TEST(CalloutRoundTrip, LoadRejectsAnOverlongName) {
     GameMap map = bakeMap(oneLayerSpec(), oneImage());
     map.callouts = {callout(std::string(k_max_callout_name_bytes + 1, 'x'), triangle())};
-    std::string const path = tempDir() + "/callout_long_name.fpsmap";
+    std::string const path = tempDir() + "/callout_long_name.ubdmap";
     saveMap(map, path);
     EXPECT_THROW((void)loadMap(path), std::runtime_error);
 }
@@ -343,7 +343,7 @@ TEST(CalloutRoundTrip, LoadRejectsAnOverlongName) {
 TEST(CalloutRoundTrip, LoadRejectsTooManyVertices) {
     GameMap map = bakeMap(oneLayerSpec(), oneImage());
     map.callouts = {callout("Many", nPoints(k_max_callout_vertices + 1))};
-    std::string const path = tempDir() + "/callout_many_vertices.fpsmap";
+    std::string const path = tempDir() + "/callout_many_vertices.ubdmap";
     saveMap(map, path);
     EXPECT_THROW((void)loadMap(path), std::runtime_error);
 }
@@ -380,7 +380,7 @@ TEST(CalloutSmoke, BakeSaveLoadThenLookUp) {
       { "name": "Low Ground", "points_mm": [[-1000, -1000], [1000, -1000], [1000, 1000],
                                             [-1000, 1000]] } ])json"));
     GameMap const baked = bakeMap(spec, oneImage());
-    std::string const path = tempDir() + "/callout_smoke.fpsmap";
+    std::string const path = tempDir() + "/callout_smoke.ubdmap";
     saveMap(baked, path);
     GameMap const loaded = loadMap(path);
 

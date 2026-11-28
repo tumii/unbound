@@ -5,32 +5,32 @@ load("@rules_python//python:defs.bzl", "py_test")
 # bakes it, so the geometry tests and the game run against is always what the
 # source describes.
 #
-# `//src/unbound/app:main` and `:server_main` carry `data = [":all_fpsmaps"]`,
+# `//src/unbound/app:main` and `:server_main` carry `data = [":all_ubdmaps"]`,
 # so `bazel build //...` bakes every map straight into the binaries'
 # runfiles -- platform/paths.cpp's runtimeSearchRoots() finds them there with
 # no manual copy step.
 
 genrule(
-    name = "cave_fpsmap_gen",
+    name = "cave_ubdmap_gen",
     srcs = glob(["cave_source/**"]),
-    outs = ["cave.fpsmap"],
+    outs = ["cave.ubdmap"],
     cmd = "$(location //src/unbound/world:map_compile) $(location cave_source/cave.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
 genrule(
-    name = "cave_stress_fpsmap_gen",
+    name = "cave_stress_ubdmap_gen",
     srcs = glob(["cave_stress_source/**"]),
-    outs = ["cave_stress.fpsmap"],
+    outs = ["cave_stress.ubdmap"],
     cmd = "$(location //src/unbound/world:map_compile) $(location cave_stress_source/cave_stress.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
 # ISSUE 26-09-13-11 Floating or buried structures and minimap terrain glitches
 genrule(
-    name = "rolling_hills_fpsmap_gen",
+    name = "rolling_hills_ubdmap_gen",
     srcs = glob(["rolling_hills_source/**"]),
-    outs = ["rolling_hills_1600x1600.fpsmap"],
+    outs = ["rolling_hills_1600x1600.ubdmap"],
     cmd = "$(location //src/unbound/world:map_compile) $(location rolling_hills_source/rolling_hills.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
@@ -41,66 +41,66 @@ genrule(
 # imports, converted by maps/tools/ter_to_source.py from a heightmap pack -- see
 # maps/tools/README.md for provenance and the exact convert commands.
 genrule(
-    name = "t2_katabatic_fpsmap_gen",
+    name = "t2_katabatic_ubdmap_gen",
     srcs = glob(["t2_katabatic_source/**"]),
-    outs = ["t2_katabatic.fpsmap"],
+    outs = ["t2_katabatic.ubdmap"],
     cmd = "$(location //src/unbound/world:map_compile) $(location t2_katabatic_source/t2_katabatic.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
 genrule(
-    name = "katabatic_t2_fpsmap_gen",
+    name = "katabatic_t2_ubdmap_gen",
     srcs = glob(["t2_katabatic_source/**"]),
-    outs = ["katabatic_t2.fpsmap"],
+    outs = ["katabatic_t2.ubdmap"],
     cmd = "$(location //src/unbound/world:map_compile) --refine 8 $(location t2_katabatic_source/t2_katabatic.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
 # ISSUE 26-09-13-11 Floating or buried structures and minimap terrain glitches
 genrule(
-    name = "t2_dangerous_crossing_fpsmap_gen",
+    name = "t2_dangerous_crossing_ubdmap_gen",
     srcs = glob(["t2_dangerous_crossing_source/**"]),
-    outs = ["t2_dangerous_crossing.fpsmap"],
+    outs = ["t2_dangerous_crossing.ubdmap"],
     cmd = "$(location //src/unbound/world:map_compile) $(location t2_dangerous_crossing_source/t2_dangerous_crossing.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
 genrule(
-    name = "dangerous_crossing_t2_fpsmap_gen",
+    name = "dangerous_crossing_t2_ubdmap_gen",
     srcs = glob(["dangerous_crossing_t2_source/**"]),
-    outs = ["dangerous_crossing_t2.fpsmap"],
+    outs = ["dangerous_crossing_t2.ubdmap"],
     cmd = "$(location //src/unbound/world:map_compile) $(location dangerous_crossing_t2_source/dangerous_crossing_t2.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
 genrule(
-    name = "t2_raindance_fpsmap_gen",
+    name = "t2_raindance_ubdmap_gen",
     srcs = glob(["t2_raindance_source/**"]),
-    outs = ["t2_raindance.fpsmap"],
+    outs = ["t2_raindance.ubdmap"],
     cmd = "$(location //src/unbound/world:map_compile) $(location t2_raindance_source/t2_raindance.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
 genrule(
-    name = "raindance_t2_fpsmap_gen",
+    name = "raindance_t2_ubdmap_gen",
     srcs = glob(["raindance_t2_source/**"]),
-    outs = ["raindance_t2.fpsmap"],
+    outs = ["raindance_t2.ubdmap"],
     cmd = "$(location //src/unbound/world:map_compile) $(location raindance_t2_source/raindance_t2.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
 genrule(
-    name = "t2_riverdance_fpsmap_gen",
+    name = "t2_riverdance_ubdmap_gen",
     srcs = glob(["t2_riverdance_source/**"]),
-    outs = ["t2_riverdance.fpsmap"],
+    outs = ["t2_riverdance.ubdmap"],
     cmd = "$(location //src/unbound/world:map_compile) $(location t2_riverdance_source/t2_riverdance.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
 genrule(
-    name = "t2_scarabrae_fpsmap_gen",
+    name = "t2_scarabrae_ubdmap_gen",
     srcs = glob(["t2_scarabrae_source/**"]),
-    outs = ["t2_scarabrae.fpsmap"],
+    outs = ["t2_scarabrae.ubdmap"],
     cmd = "$(location //src/unbound/world:map_compile) $(location t2_scarabrae_source/t2_scarabrae.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
@@ -113,57 +113,57 @@ genrule(
 # dangerous_crossing_t2_source/, dangerous_crossing_ta_source/, katabatic_ta_source/ and
 # arx_novena_ta_source/.
 genrule(
-    name = "t1_raindance_fpsmap_gen",
+    name = "t1_raindance_ubdmap_gen",
     srcs = glob(["t1_raindance_source/**"]),
-    outs = ["t1_raindance.fpsmap"],
+    outs = ["t1_raindance.ubdmap"],
     cmd = "$(location //src/unbound/world:map_compile) $(location t1_raindance_source/t1_raindance.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
 genrule(
-    name = "raindance_t1_fpsmap_gen",
+    name = "raindance_t1_ubdmap_gen",
     srcs = glob(["raindance_t1_source/**"]),
-    outs = ["raindance_t1.fpsmap"],
+    outs = ["raindance_t1.ubdmap"],
     cmd = "$(location //src/unbound/world:map_compile) $(location raindance_t1_source/raindance_t1.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
 genrule(
-    name = "t1_dangerous_crossing_fpsmap_gen",
+    name = "t1_dangerous_crossing_ubdmap_gen",
     srcs = glob(["t1_dangerous_crossing_source/**"]),
-    outs = ["t1_dangerous_crossing.fpsmap"],
+    outs = ["t1_dangerous_crossing.ubdmap"],
     cmd = "$(location //src/unbound/world:map_compile) $(location t1_dangerous_crossing_source/t1_dangerous_crossing.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
 genrule(
-    name = "dangerous_crossing_t1_fpsmap_gen",
+    name = "dangerous_crossing_t1_ubdmap_gen",
     srcs = glob(["dangerous_crossing_t1_source/**"]),
-    outs = ["dangerous_crossing_t1.fpsmap"],
+    outs = ["dangerous_crossing_t1.ubdmap"],
     cmd = "$(location //src/unbound/world:map_compile) $(location dangerous_crossing_t1_source/dangerous_crossing_t1.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
 genrule(
-    name = "t1_rollercoaster_fpsmap_gen",
+    name = "t1_rollercoaster_ubdmap_gen",
     srcs = glob(["t1_rollercoaster_source/**"]),
-    outs = ["t1_rollercoaster.fpsmap"],
+    outs = ["t1_rollercoaster.ubdmap"],
     cmd = "$(location //src/unbound/world:map_compile) $(location t1_rollercoaster_source/t1_rollercoaster.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
 genrule(
-    name = "t1_stonehenge_fpsmap_gen",
+    name = "t1_stonehenge_ubdmap_gen",
     srcs = glob(["t1_stonehenge_source/**"]),
-    outs = ["t1_stonehenge.fpsmap"],
+    outs = ["t1_stonehenge.ubdmap"],
     cmd = "$(location //src/unbound/world:map_compile) $(location t1_stonehenge_source/t1_stonehenge.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
 genrule(
-    name = "t1_scarabrae_fpsmap_gen",
+    name = "t1_scarabrae_ubdmap_gen",
     srcs = glob(["t1_scarabrae_source/**"]),
-    outs = ["t1_scarabrae.fpsmap"],
+    outs = ["t1_scarabrae.ubdmap"],
     cmd = "$(location //src/unbound/world:map_compile) $(location t1_scarabrae_source/t1_scarabrae.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
@@ -171,73 +171,73 @@ genrule(
 # Tribes: Ascend: converted from the extracted level bundles by ta_to_source.py;
 # defaults --refine 2. See maps/tools/README.md.
 genrule(
-    name = "ta_katabatic_fpsmap_gen",
+    name = "ta_katabatic_ubdmap_gen",
     srcs = glob(["ta_katabatic_source/**"]),
-    outs = ["ta_katabatic.fpsmap"],
+    outs = ["ta_katabatic.ubdmap"],
     cmd = "$(location //src/unbound/world:map_compile) $(location ta_katabatic_source/ta_katabatic.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
 genrule(
-    name = "katabatic_ta_fpsmap_gen",
+    name = "katabatic_ta_ubdmap_gen",
     srcs = glob(["katabatic_ta_source/**"]),
-    outs = ["katabatic_ta.fpsmap"],
+    outs = ["katabatic_ta.ubdmap"],
     cmd = "$(location //src/unbound/world:map_compile) $(location katabatic_ta_source/katabatic_ta.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
 genrule(
-    name = "ta_raindance_fpsmap_gen",
+    name = "ta_raindance_ubdmap_gen",
     srcs = glob(["ta_raindance_source/**"]),
-    outs = ["ta_raindance.fpsmap"],
+    outs = ["ta_raindance.ubdmap"],
     cmd = "$(location //src/unbound/world:map_compile) $(location ta_raindance_source/ta_raindance.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
 genrule(
-    name = "raindance_ta_fpsmap_gen",
+    name = "raindance_ta_ubdmap_gen",
     srcs = glob(["raindance_ta_source/**"]),
-    outs = ["raindance_ta.fpsmap"],
+    outs = ["raindance_ta.ubdmap"],
     cmd = "$(location //src/unbound/world:map_compile) $(location raindance_ta_source/raindance_ta.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
 genrule(
-    name = "ta_dangerous_crossing_fpsmap_gen",
+    name = "ta_dangerous_crossing_ubdmap_gen",
     srcs = glob(["ta_dangerous_crossing_source/**"]),
-    outs = ["ta_dangerous_crossing.fpsmap"],
+    outs = ["ta_dangerous_crossing.ubdmap"],
     cmd = "$(location //src/unbound/world:map_compile) $(location ta_dangerous_crossing_source/ta_dangerous_crossing.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
 genrule(
-    name = "dangerous_crossing_ta_fpsmap_gen",
+    name = "dangerous_crossing_ta_ubdmap_gen",
     srcs = glob(["dangerous_crossing_ta_source/**"]),
-    outs = ["dangerous_crossing_ta.fpsmap"],
+    outs = ["dangerous_crossing_ta.ubdmap"],
     cmd = "$(location //src/unbound/world:map_compile) $(location dangerous_crossing_ta_source/dangerous_crossing_ta.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
 genrule(
-    name = "ta_arx_novena_fpsmap_gen",
+    name = "ta_arx_novena_ubdmap_gen",
     srcs = glob(["ta_arx_novena_source/**"]),
-    outs = ["ta_arx_novena.fpsmap"],
+    outs = ["ta_arx_novena.ubdmap"],
     cmd = "$(location //src/unbound/world:map_compile) $(location ta_arx_novena_source/ta_arx_novena.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
 genrule(
-    name = "arx_novena_ta_fpsmap_gen",
+    name = "arx_novena_ta_ubdmap_gen",
     srcs = glob(["arx_novena_ta_source/**"]),
-    outs = ["arx_novena_ta.fpsmap"],
+    outs = ["arx_novena_ta.ubdmap"],
     cmd = "$(location //src/unbound/world:map_compile) $(location arx_novena_ta_source/arx_novena_ta.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
 genrule(
-    name = "ta_drydock_fpsmap_gen",
+    name = "ta_drydock_ubdmap_gen",
     srcs = glob(["ta_drydock_source/**"]),
-    outs = ["ta_drydock.fpsmap"],
+    outs = ["ta_drydock.ubdmap"],
     cmd = "$(location //src/unbound/world:map_compile) $(location ta_drydock_source/ta_drydock.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
@@ -247,9 +247,9 @@ genrule(
 # spawn zone per duelist team -- every map feature exactly once. See
 # maps/testbed_source/gen_testbed.py.
 genrule(
-    name = "testbed_fpsmap_gen",
+    name = "testbed_ubdmap_gen",
     srcs = glob(["testbed_source/**"]),
-    outs = ["testbed.fpsmap"],
+    outs = ["testbed.ubdmap"],
     cmd = "$(location //src/unbound/world:map_compile) $(location testbed_source/testbed.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
@@ -321,9 +321,9 @@ filegroup(
 # from named constants, with the course zones the tutorial director reads
 # (tutorial/course.hpp names them). See maps/tutorial_source/gen_tutorial.py.
 genrule(
-    name = "tutorial_fpsmap_gen",
+    name = "tutorial_ubdmap_gen",
     srcs = glob(["tutorial_source/**"]),
-    outs = ["tutorial.fpsmap"],
+    outs = ["tutorial.ubdmap"],
     cmd = "$(location //src/unbound/world:map_compile) $(location tutorial_source/tutorial.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
@@ -331,9 +331,9 @@ genrule(
 # "drop": a frozen drop-impact ripple field in a round 200 m play area, with
 # frustum towers and sphere structures. See maps/drop_source/gen_drop.py.
 genrule(
-    name = "drop_fpsmap_gen",
+    name = "drop_ubdmap_gen",
     srcs = glob(["drop_source/**"]),
-    outs = ["drop.fpsmap"],
+    outs = ["drop.ubdmap"],
     cmd = "$(location //src/unbound/world:map_compile) $(location drop_source/drop.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
@@ -342,9 +342,9 @@ genrule(
 # MERC flag stand, a shaft from the hilltop and two N-S cross tunnels, all opening through sloped
 # trenches. See maps/rabbit_hole_source/gen_rabbit_hole.py.
 genrule(
-    name = "rabbit_hole_fpsmap_gen",
+    name = "rabbit_hole_ubdmap_gen",
     srcs = glob(["rabbit_hole_source/**"]),
-    outs = ["rabbit_hole.fpsmap"],
+    outs = ["rabbit_hole.ubdmap"],
     cmd = "$(location //src/unbound/world:map_compile) $(location rabbit_hole_source/rabbit_hole.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
@@ -363,9 +363,9 @@ py_test(
 # "carve_slope": a plane sloping up toward +x with a house, a tower, a ball and a ramp, each
 # carving its own site (carve_terrain). See maps/carve_slope_source/gen_carve_slope.py.
 genrule(
-    name = "carve_slope_fpsmap_gen",
+    name = "carve_slope_ubdmap_gen",
     srcs = glob(["carve_slope_source/**"]),
-    outs = ["carve_slope.fpsmap"],
+    outs = ["carve_slope.ubdmap"],
     cmd = "$(location //src/unbound/world:map_compile) $(location carve_slope_source/carve_slope.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
@@ -383,9 +383,9 @@ py_test(
 # "tilt_park": flat ground with boxes and wedges tilted by pitch_deg and roll_deg. See
 # maps/tilt_park_source/gen_tilt_park.py.
 genrule(
-    name = "tilt_park_fpsmap_gen",
+    name = "tilt_park_ubdmap_gen",
     srcs = glob(["tilt_park_source/**"]),
-    outs = ["tilt_park.fpsmap"],
+    outs = ["tilt_park.ubdmap"],
     cmd = "$(location //src/unbound/world:map_compile) $(location tilt_park_source/tilt_park.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
@@ -403,9 +403,9 @@ py_test(
 # "rock_garden": flat ground with unstructured terrain features (rocks, a cliff, a crystal). See
 # maps/rock_garden_source/gen_rock_garden.py.
 genrule(
-    name = "rock_garden_fpsmap_gen",
+    name = "rock_garden_ubdmap_gen",
     srcs = glob(["rock_garden_source/**"]),
-    outs = ["rock_garden.fpsmap"],
+    outs = ["rock_garden.ubdmap"],
     cmd = "$(location //src/unbound/world:map_compile) $(location rock_garden_source/rock_garden.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
@@ -423,9 +423,9 @@ py_test(
 # "pipe_park": a flat dev floor with a sloped half-pipe, an L and a U chain of straights and
 # corners, and a straight with bowl ends. See maps/pipe_park_source/gen_pipe_park.py.
 genrule(
-    name = "pipe_park_fpsmap_gen",
+    name = "pipe_park_ubdmap_gen",
     srcs = glob(["pipe_park_source/**"]),
-    outs = ["pipe_park.fpsmap"],
+    outs = ["pipe_park.ubdmap"],
     cmd = "$(location //src/unbound/world:map_compile) $(location pipe_park_source/pipe_park.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
@@ -434,9 +434,9 @@ genrule(
 # a canyon and round entrances down to a lower floor of bowls, corners and a spine). See
 # maps/skatepark_source/gen_skatepark.py.
 genrule(
-    name = "skatepark_fpsmap_gen",
+    name = "skatepark_ubdmap_gen",
     srcs = glob(["skatepark_source/**"]),
-    outs = ["skatepark.fpsmap"],
+    outs = ["skatepark.ubdmap"],
     cmd = "$(location //src/unbound/world:map_compile) $(location skatepark_source/skatepark.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
@@ -467,9 +467,9 @@ py_test(
 # spawn zone per team, a hill (flag stand on its plateau) at either end. See
 # maps/slice_valley_source/gen_slice_valley.py.
 genrule(
-    name = "slice_valley_fpsmap_gen",
+    name = "slice_valley_ubdmap_gen",
     srcs = glob(["slice_valley_source/**"]),
-    outs = ["slice_valley.fpsmap"],
+    outs = ["slice_valley.ubdmap"],
     cmd = "$(location //src/unbound/world:map_compile) $(location slice_valley_source/slice_valley.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
@@ -477,224 +477,224 @@ genrule(
 # Exposed so tests can drive the simulation against the real geometry the game
 # ships, not a hand-built stand-in.
 filegroup(
-    name = "cave_fpsmap",
-    srcs = [":cave.fpsmap"],
+    name = "cave_ubdmap",
+    srcs = [":cave.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
 filegroup(
-    name = "cave_stress_fpsmap",
-    srcs = [":cave_stress.fpsmap"],
+    name = "cave_stress_ubdmap",
+    srcs = [":cave_stress.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
 filegroup(
-    name = "rolling_hills_fpsmap",
-    srcs = [":rolling_hills_1600x1600.fpsmap"],
+    name = "rolling_hills_ubdmap",
+    srcs = [":rolling_hills_1600x1600.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
 filegroup(
-    name = "testbed_fpsmap",
-    srcs = [":testbed.fpsmap"],
+    name = "testbed_ubdmap",
+    srcs = [":testbed.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
 filegroup(
-    name = "tutorial_fpsmap",
-    srcs = [":tutorial.fpsmap"],
+    name = "tutorial_ubdmap",
+    srcs = [":tutorial.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
 filegroup(
-    name = "drop_fpsmap",
-    srcs = [":drop.fpsmap"],
+    name = "drop_ubdmap",
+    srcs = [":drop.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
 filegroup(
-    name = "carve_slope_fpsmap",
-    srcs = [":carve_slope.fpsmap"],
+    name = "carve_slope_ubdmap",
+    srcs = [":carve_slope.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
 filegroup(
-    name = "pipe_park_fpsmap",
-    srcs = [":pipe_park.fpsmap"],
+    name = "pipe_park_ubdmap",
+    srcs = [":pipe_park.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
 filegroup(
-    name = "tilt_park_fpsmap",
-    srcs = [":tilt_park.fpsmap"],
+    name = "tilt_park_ubdmap",
+    srcs = [":tilt_park.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
 filegroup(
-    name = "rock_garden_fpsmap",
-    srcs = [":rock_garden.fpsmap"],
+    name = "rock_garden_ubdmap",
+    srcs = [":rock_garden.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
 filegroup(
-    name = "skatepark_fpsmap",
-    srcs = [":skatepark.fpsmap"],
+    name = "skatepark_ubdmap",
+    srcs = [":skatepark.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
 filegroup(
-    name = "slice_valley_fpsmap",
-    srcs = [":slice_valley.fpsmap"],
+    name = "slice_valley_ubdmap",
+    srcs = [":slice_valley.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
 filegroup(
-    name = "t2_katabatic_fpsmap",
-    srcs = [":t2_katabatic.fpsmap"],
+    name = "t2_katabatic_ubdmap",
+    srcs = [":t2_katabatic.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
 filegroup(
-    name = "katabatic_t2_fpsmap",
-    srcs = [":katabatic_t2.fpsmap"],
+    name = "katabatic_t2_ubdmap",
+    srcs = [":katabatic_t2.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
 filegroup(
-    name = "t2_dangerous_crossing_fpsmap",
-    srcs = [":t2_dangerous_crossing.fpsmap"],
+    name = "t2_dangerous_crossing_ubdmap",
+    srcs = [":t2_dangerous_crossing.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
 filegroup(
-    name = "dangerous_crossing_t2_fpsmap",
-    srcs = [":dangerous_crossing_t2.fpsmap"],
+    name = "dangerous_crossing_t2_ubdmap",
+    srcs = [":dangerous_crossing_t2.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
 filegroup(
-    name = "t2_raindance_fpsmap",
-    srcs = [":t2_raindance.fpsmap"],
+    name = "t2_raindance_ubdmap",
+    srcs = [":t2_raindance.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
 filegroup(
-    name = "raindance_t2_fpsmap",
-    srcs = [":raindance_t2.fpsmap"],
+    name = "raindance_t2_ubdmap",
+    srcs = [":raindance_t2.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
 filegroup(
-    name = "t2_riverdance_fpsmap",
-    srcs = [":t2_riverdance.fpsmap"],
+    name = "t2_riverdance_ubdmap",
+    srcs = [":t2_riverdance.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
 filegroup(
-    name = "t2_scarabrae_fpsmap",
-    srcs = [":t2_scarabrae.fpsmap"],
+    name = "t2_scarabrae_ubdmap",
+    srcs = [":t2_scarabrae.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
 filegroup(
-    name = "t1_raindance_fpsmap",
-    srcs = [":t1_raindance.fpsmap"],
+    name = "t1_raindance_ubdmap",
+    srcs = [":t1_raindance.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
 filegroup(
-    name = "raindance_t1_fpsmap",
-    srcs = [":raindance_t1.fpsmap"],
+    name = "raindance_t1_ubdmap",
+    srcs = [":raindance_t1.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
 filegroup(
-    name = "t1_dangerous_crossing_fpsmap",
-    srcs = [":t1_dangerous_crossing.fpsmap"],
+    name = "t1_dangerous_crossing_ubdmap",
+    srcs = [":t1_dangerous_crossing.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
 filegroup(
-    name = "dangerous_crossing_t1_fpsmap",
-    srcs = [":dangerous_crossing_t1.fpsmap"],
+    name = "dangerous_crossing_t1_ubdmap",
+    srcs = [":dangerous_crossing_t1.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
 filegroup(
-    name = "t1_rollercoaster_fpsmap",
-    srcs = [":t1_rollercoaster.fpsmap"],
+    name = "t1_rollercoaster_ubdmap",
+    srcs = [":t1_rollercoaster.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
 filegroup(
-    name = "t1_stonehenge_fpsmap",
-    srcs = [":t1_stonehenge.fpsmap"],
+    name = "t1_stonehenge_ubdmap",
+    srcs = [":t1_stonehenge.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
 filegroup(
-    name = "t1_scarabrae_fpsmap",
-    srcs = [":t1_scarabrae.fpsmap"],
+    name = "t1_scarabrae_ubdmap",
+    srcs = [":t1_scarabrae.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
 filegroup(
-    name = "ta_katabatic_fpsmap",
-    srcs = [":ta_katabatic.fpsmap"],
+    name = "ta_katabatic_ubdmap",
+    srcs = [":ta_katabatic.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
 filegroup(
-    name = "katabatic_ta_fpsmap",
-    srcs = [":katabatic_ta.fpsmap"],
+    name = "katabatic_ta_ubdmap",
+    srcs = [":katabatic_ta.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
 filegroup(
-    name = "ta_raindance_fpsmap",
-    srcs = [":ta_raindance.fpsmap"],
+    name = "ta_raindance_ubdmap",
+    srcs = [":ta_raindance.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
 filegroup(
-    name = "raindance_ta_fpsmap",
-    srcs = [":raindance_ta.fpsmap"],
+    name = "raindance_ta_ubdmap",
+    srcs = [":raindance_ta.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
 filegroup(
-    name = "ta_dangerous_crossing_fpsmap",
-    srcs = [":ta_dangerous_crossing.fpsmap"],
+    name = "ta_dangerous_crossing_ubdmap",
+    srcs = [":ta_dangerous_crossing.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
 filegroup(
-    name = "dangerous_crossing_ta_fpsmap",
-    srcs = [":dangerous_crossing_ta.fpsmap"],
+    name = "dangerous_crossing_ta_ubdmap",
+    srcs = [":dangerous_crossing_ta.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
 filegroup(
-    name = "ta_arx_novena_fpsmap",
-    srcs = [":ta_arx_novena.fpsmap"],
+    name = "ta_arx_novena_ubdmap",
+    srcs = [":ta_arx_novena.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
 filegroup(
-    name = "arx_novena_ta_fpsmap",
-    srcs = [":arx_novena_ta.fpsmap"],
+    name = "arx_novena_ta_ubdmap",
+    srcs = [":arx_novena_ta.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
 filegroup(
-    name = "ta_drydock_fpsmap",
-    srcs = [":ta_drydock.fpsmap"],
+    name = "ta_drydock_ubdmap",
+    srcs = [":ta_drydock.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
 filegroup(
-    name = "rabbit_hole_fpsmap",
-    srcs = [":rabbit_hole.fpsmap"],
+    name = "rabbit_hole_ubdmap",
+    srcs = [":rabbit_hole.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
@@ -704,51 +704,51 @@ filegroup(
 # `dangerous_crossing_t2`, `dangerous_crossing_ta`, `katabatic_ta` and `arx_novena_ta`, which are
 # baked from their own hand-edited sources.
 filegroup(
-    name = "default_fpsmaps",
+    name = "default_ubdmaps",
     srcs = [
-        ":arx_novena_ta.fpsmap",
-        ":carve_slope.fpsmap",
-        ":cave.fpsmap",
-        ":cave_stress.fpsmap",
-        ":dangerous_crossing_t1.fpsmap",
-        ":dangerous_crossing_t2.fpsmap",
-        ":dangerous_crossing_ta.fpsmap",
-        ":drop.fpsmap",
-        ":katabatic_t2.fpsmap",
-        ":katabatic_ta.fpsmap",
-        ":pipe_park.fpsmap",
-        ":rabbit_hole.fpsmap",
-        ":raindance_t1.fpsmap",
-        ":raindance_t2.fpsmap",
-        ":raindance_ta.fpsmap",
-        ":rock_garden.fpsmap",
-        ":rolling_hills_1600x1600.fpsmap",
-        ":skatepark.fpsmap",
-        ":slice_valley.fpsmap",
-        ":testbed.fpsmap",
-        ":tilt_park.fpsmap",
-        ":tutorial.fpsmap",
+        ":arx_novena_ta.ubdmap",
+        ":carve_slope.ubdmap",
+        ":cave.ubdmap",
+        ":cave_stress.ubdmap",
+        ":dangerous_crossing_t1.ubdmap",
+        ":dangerous_crossing_t2.ubdmap",
+        ":dangerous_crossing_ta.ubdmap",
+        ":drop.ubdmap",
+        ":katabatic_t2.ubdmap",
+        ":katabatic_ta.ubdmap",
+        ":pipe_park.ubdmap",
+        ":rabbit_hole.ubdmap",
+        ":raindance_t1.ubdmap",
+        ":raindance_t2.ubdmap",
+        ":raindance_ta.ubdmap",
+        ":rock_garden.ubdmap",
+        ":rolling_hills_1600x1600.ubdmap",
+        ":skatepark.ubdmap",
+        ":slice_valley.ubdmap",
+        ":testbed.ubdmap",
+        ":tilt_park.ubdmap",
+        ":tutorial.ubdmap",
     ],
     visibility = ["//visibility:public"],
 )
 
-# The reduced playtest set, a subset of :default_fpsmaps, shipped instead of it by the client and
+# The reduced playtest set, a subset of :default_ubdmaps, shipped instead of it by the client and
 # server packages under `--config=playtest` (//dist:map_set). Holds the maps the shipped configs
 # name (`drop`, `rabbit_hole`) and the tutorial.
 filegroup(
-    name = "playtest_fpsmaps",
+    name = "playtest_ubdmaps",
     srcs = [
-        ":arx_novena_ta.fpsmap",
-        ":dangerous_crossing_t1.fpsmap",
-        ":dangerous_crossing_t2.fpsmap",
-        ":dangerous_crossing_ta.fpsmap",
-        ":drop.fpsmap",
-        ":katabatic_ta.fpsmap",
-        ":rabbit_hole.fpsmap",
-        ":raindance_t1.fpsmap",
-        ":raindance_t2.fpsmap",
-        ":raindance_ta.fpsmap",
-        ":tutorial.fpsmap",
+        ":arx_novena_ta.ubdmap",
+        ":dangerous_crossing_t1.ubdmap",
+        ":dangerous_crossing_t2.ubdmap",
+        ":dangerous_crossing_ta.ubdmap",
+        ":drop.ubdmap",
+        ":katabatic_ta.ubdmap",
+        ":rabbit_hole.ubdmap",
+        ":raindance_t1.ubdmap",
+        ":raindance_t2.ubdmap",
+        ":raindance_ta.ubdmap",
+        ":tutorial.ubdmap",
     ],
     visibility = ["//visibility:public"],
 )
@@ -757,11 +757,11 @@ filegroup(
 filegroup(
     name = "classic_t1",
     srcs = [
-        ":t1_dangerous_crossing.fpsmap",
-        ":t1_raindance.fpsmap",
-        ":t1_rollercoaster.fpsmap",
-        ":t1_scarabrae.fpsmap",
-        ":t1_stonehenge.fpsmap",
+        ":t1_dangerous_crossing.ubdmap",
+        ":t1_raindance.ubdmap",
+        ":t1_rollercoaster.ubdmap",
+        ":t1_scarabrae.ubdmap",
+        ":t1_stonehenge.ubdmap",
     ],
     visibility = ["//visibility:public"],
 )
@@ -769,11 +769,11 @@ filegroup(
 filegroup(
     name = "classic_t2",
     srcs = [
-        ":t2_dangerous_crossing.fpsmap",
-        ":t2_katabatic.fpsmap",
-        ":t2_raindance.fpsmap",
-        ":t2_riverdance.fpsmap",
-        ":t2_scarabrae.fpsmap",
+        ":t2_dangerous_crossing.ubdmap",
+        ":t2_katabatic.ubdmap",
+        ":t2_raindance.ubdmap",
+        ":t2_riverdance.ubdmap",
+        ":t2_scarabrae.ubdmap",
     ],
     visibility = ["//visibility:public"],
 )
@@ -781,11 +781,11 @@ filegroup(
 filegroup(
     name = "classic_ta",
     srcs = [
-        ":ta_arx_novena.fpsmap",
-        ":ta_dangerous_crossing.fpsmap",
-        ":ta_drydock.fpsmap",
-        ":ta_katabatic.fpsmap",
-        ":ta_raindance.fpsmap",
+        ":ta_arx_novena.ubdmap",
+        ":ta_dangerous_crossing.ubdmap",
+        ":ta_drydock.ubdmap",
+        ":ta_katabatic.ubdmap",
+        ":ta_raindance.ubdmap",
     ],
     visibility = ["//visibility:public"],
 )
@@ -797,7 +797,7 @@ filegroup(
         ":classic_t1",
         ":classic_t2",
         ":classic_ta",
-        ":default_fpsmaps",
+        ":default_ubdmaps",
     ],
     visibility = ["//visibility:public"],
 )
@@ -807,7 +807,7 @@ filegroup(
 # into the run tree -- see the file header note above.
 # ISSUE 26-09-15-13 Map created in the editor cannot be baked until BUILD edited by hand
 filegroup(
-    name = "all_fpsmaps",
+    name = "all_ubdmaps",
     srcs = [":all"],
     visibility = ["//visibility:public"],
 )

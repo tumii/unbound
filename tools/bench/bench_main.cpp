@@ -135,7 +135,7 @@ int main(int argc, char** argv) {
             unbound::replay::DecodedReplay const replay =
                 unbound::replay::decodeReplay(readFile(*bench_args.replay_path));
             unbound::GameMap const map = unbound::loadMap(unbound::platform::resolveRuntimePath(
-                "maps/" + replay.header.map_stem + ".fpsmap"));
+                "maps/" + replay.header.map_stem + ".ubdmap"));
             unbound::app::installLoadoutChoices();
             unbound::bench::ReplayBenchOptions options;
             options.viewer = bench_args.viewer;

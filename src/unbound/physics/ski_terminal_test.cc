@@ -164,7 +164,7 @@ TEST(SkiTerminalStepTest, JustAboveTheTerminalSpeedTheSkierSlowsDown) {
 // --- smoke: the shipped skatepark midline pipe, from rest at its high end ---
 
 GameMap const& skatepark() {
-    static GameMap const k_map = loadMap("maps/skatepark.fpsmap");
+    static GameMap const k_map = loadMap("maps/skatepark.ubdmap");
     return k_map;
 }
 

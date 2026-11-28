@@ -417,8 +417,8 @@ cc_test(
     srcs = ["net_session_test.cc"],
     # GameHost::changeMap smoke: a second, distinct real map to change to.
     data = [
-        "//maps:cave_fpsmap",
-        "//maps:testbed_fpsmap",
+        "//maps:cave_ubdmap",
+        "//maps:testbed_ubdmap",
     ],
     deps = [
         "//unbound/common:angle",

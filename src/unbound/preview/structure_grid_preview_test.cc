@@ -65,7 +65,7 @@ struct Scene {
 Scene const& scene() {
     static Scene const k_scene = [] {
         Scene sc;
-        sc.map = loadMap("maps/katabatic_t2.fpsmap");
+        sc.map = loadMap("maps/katabatic_t2.ubdmap");
         sc.cleared = sc.map;
         sc.cleared.structure_grid = StructureGrid{};
         std::optional<std::size_t> const roof = testing::highestPlainBox(sc.map);

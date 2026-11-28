@@ -447,7 +447,7 @@ cc_binary(
     ],
 )
 
-# The baked joint-limit tables, one per suit: build products like maps/*.fpsmap. Tests list
+# The baked joint-limit tables, one per suit: build products like maps/*.ubdmap. Tests list
 # :joint_limit_tables in `data` and open "src/unbound/animation/joint_limits_<suit>.jlt".
 genrule(
     name = "joint_limits_light_gen",

@@ -69,7 +69,7 @@ inline constexpr double k_bot_spawn_separation_mm = 2000.0;
                                    std::mt19937& bot_rng, std::span<BotEntry const> roster,
                                    NanosecondI64 spawn_hold);
 
-/// \brief The catalogue stem of a map path: "maps/cave.fpsmap" -> "cave".
+/// \brief The catalogue stem of a map path: "maps/cave.ubdmap" -> "cave".
 /// \detail `std::filesystem::path(path).stem()`: the file name without its last extension; ""
 ///   for an empty path.
 [[nodiscard]] std::string stemOfMapPath(std::string const& path);

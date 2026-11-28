@@ -34,7 +34,7 @@ constexpr std::array<suit::SuitType, 3> k_suits = {
     suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
 
 GameMap const& tiltPark() {
-    static GameMap const k_map = loadMap("maps/tilt_park.fpsmap");
+    static GameMap const k_map = loadMap("maps/tilt_park.ubdmap");
     return k_map;
 }
 

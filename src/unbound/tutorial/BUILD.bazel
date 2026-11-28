@@ -62,11 +62,11 @@ cc_library(
 )
 
 # course.hpp's own data contract (phase table, boss loadout, placed deployables) plus physics
-# checks driven against the real baked maps/tutorial.fpsmap.
+# checks driven against the real baked maps/tutorial.ubdmap.
 cc_test(
     name = "course_test",
     srcs = ["course_test.cc"],
-    data = ["//maps:tutorial_fpsmap"],
+    data = ["//maps:tutorial_ubdmap"],
     deps = [
         ":course",
         "//src/unbound/physics:sim",
@@ -99,7 +99,7 @@ cc_test(
     name = "tutorial_map_test",
     size = "large",
     srcs = ["map_test.cc"],
-    data = ["//maps:tutorial_fpsmap"],
+    data = ["//maps:tutorial_ubdmap"],
     deps = [
         ":course",
         "//src/unbound/world:map_data",
@@ -250,13 +250,13 @@ cc_library(
     ],
 )
 
-# TutorialDirector driven against the real baked maps/tutorial.fpsmap and its course zones: spawn
+# TutorialDirector driven against the real baked maps/tutorial.ubdmap and its course zones: spawn
 # and blockers, the checklist view shape, respawn anchors, target zones, popups, the boss's shotgun
 # and the full phase progression to completion.
 cc_test(
     name = "director_test",
     srcs = ["director_test.cc"],
-    data = ["//maps:tutorial_fpsmap"],
+    data = ["//maps:tutorial_ubdmap"],
     deps = [
         ":bots",
         ":course",

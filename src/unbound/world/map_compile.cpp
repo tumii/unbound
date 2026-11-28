@@ -10,18 +10,18 @@
 #include "src/unbound/world/map_compile_lib.hpp"
 #include "src/unbound/world/map_data.hpp"
 
-// Bakes an authored map manifest (+ its PNG layers) into a binary .fpsmap.
+// Bakes an authored map manifest (+ its PNG layers) into a binary .ubdmap.
 //
-//   map_compile [--refine N] <manifest.json> [out.fpsmap]
+//   map_compile [--refine N] <manifest.json> [out.ubdmap]
 //
 // `--refine N` bakes as if the manifest said `"refine": N` (N a decimal integer).
 // With no output path, the result is written beside the manifest with its
-// extension replaced by ".fpsmap". Exit 0 on success, 1 on a bake failure
+// extension replaced by ".ubdmap". Exit 0 on success, 1 on a bake failure
 // (message on stderr), 2 on a malformed command line (usage on stderr).
 
 /// \brief Prints the usage line to stderr and returns exit code 2.
 static int usage(char const* argv0) {
-    std::fprintf(stderr, "usage: %s [--refine N] <manifest.json> [out.fpsmap]\n", argv0);
+    std::fprintf(stderr, "usage: %s [--refine N] <manifest.json> [out.ubdmap]\n", argv0);
     return 2;
 }
 
@@ -34,7 +34,7 @@ static std::optional<int> parseInt(std::string_view token) {
     return value;
 }
 
-/// \brief Entry point: parses the command line, bakes the manifest and writes the .fpsmap.
+/// \brief Entry point: parses the command line, bakes the manifest and writes the .ubdmap.
 int main(int argc, char** argv) {
     std::optional<int> refine_override;
     std::vector<std::string> positional;
@@ -61,7 +61,7 @@ int main(int argc, char** argv) {
             out_path = positional[1];
         } else {
             std::filesystem::path derived(manifest_path);
-            derived.replace_extension(".fpsmap");
+            derived.replace_extension(".ubdmap");
             out_path = derived.string();
         }
 

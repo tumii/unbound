@@ -37,7 +37,7 @@ inline constexpr std::size_t k_max_match_event_backlog = 32;
 [[nodiscard]] std::int64_t nowNs();
 
 /// \brief The catalogue path for a resolved map stem (map_catalog.hpp's vocabulary), e.g. "cave"
-///   -> "maps/cave.fpsmap" -- the same shape GameConfig::map_path/ServeSettings::map_name carry.
+///   -> "maps/cave.ubdmap" -- the same shape GameConfig::map_path/ServeSettings::map_name carry.
 [[nodiscard]] std::string mapPathForStem(std::string const& stem);
 
 /// \brief Appends `ChatLineTag{line.from_agent, line.scope, line.text, now_ns,

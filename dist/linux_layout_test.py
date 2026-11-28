@@ -4,7 +4,7 @@
 Opens :unbound_linux_tar and checks, against the contract in the target's comment:
 its file entries are exactly unbound/unbound, unbound/libSDL3.so.0,
 unbound/README.txt, unbound/unbound.portable and the data part derived from the
-test's own //maps:default_fpsmaps, //maps:internal_maps, //sounds:voice_samples and
+test's own //maps:default_ubdmaps, //maps:internal_maps, //sounds:voice_samples and
 //configs:default_cfgs data deps; no path occurs twice; the client is
 owner-executable; the README holds dist/README-linux.txt's bytes; and, unpacked,
 `ldd` resolves libSDL3.so.0 inside the unpacked folder with nothing "not found".
@@ -19,7 +19,7 @@ TARBALL = "dist/unbound-linux-x64.tar.gz"
 
 
 def _expected_data():
-    maps = {"unbound/maps/" + n for n in os.listdir("maps") if n.endswith(".fpsmap") or n == "internal_maps.txt"}
+    maps = {"unbound/maps/" + n for n in os.listdir("maps") if n.endswith(".ubdmap") or n == "internal_maps.txt"}
     sounds = {"unbound/sounds/voice/" + n for n in os.listdir("sounds/voice") if n.endswith(".wav")}
     configs = {
         "unbound/configs/" + n

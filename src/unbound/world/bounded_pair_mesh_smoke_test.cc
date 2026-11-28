@@ -65,7 +65,7 @@ GameMap bakedBoundedMap() {
     GameMap const baked =
         bakeMap(spec, {uniformImage(2000), uniformImage(3000), uniformImage(4000)});
     char const* dir = std::getenv("TEST_TMPDIR");
-    std::string const path = std::string(dir != nullptr ? dir : ".") + "/bounded_smoke.fpsmap";
+    std::string const path = std::string(dir != nullptr ? dir : ".") + "/bounded_smoke.ubdmap";
     saveMap(baked, path);
     return loadMap(path);
 }

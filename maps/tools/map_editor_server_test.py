@@ -315,7 +315,7 @@ class BakeCommandTest(unittest.TestCase):
 
     def test_exact_list(self):
         self.assertEqual(
-            s.bake_command("testbed"), ["bazel", "build", "//maps:testbed_fpsmap_gen"]
+            s.bake_command("testbed"), ["bazel", "build", "//maps:testbed_ubdmap_gen"]
         )
 
 
@@ -482,7 +482,7 @@ class SmokeTest(unittest.TestCase):
                 {"maps": [{
                     "name": "testbed",
                     "dir": "maps/testbed_source",
-                    "bakeTarget": "//maps:testbed_fpsmap_gen",
+                    "bakeTarget": "//maps:testbed_ubdmap_gen",
                 }]},
             )
 
