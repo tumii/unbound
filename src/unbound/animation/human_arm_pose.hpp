@@ -546,21 +546,21 @@ inline constexpr double k_tube_lift_hint_back_share = 0.85;
 ///   `K(p)`
 ///   the `k_reload` target of the planned point `X(p)` with `forward = G.forward` and grip
 ///   `k_fist`, `up = -G.up` (palm up) for `k_pistol_magazine` and `up = +G.up` (back of the hand
-///   up) for `k_shotgun_break`: for `k_pistol_magazine` `X(p) = detail::pistolMagazineCenter(G, p)`
-///   (the magazine's centre, `pistolMagazinePose`), or `triggerGripPoint(G, k_pistol)` (seated)
-///   from `p = 0.8` on; for `k_shotgun_break` `X(p) = detail::shotgunBreechPoint(G,
-///   detail::shotgunBreakShare(p) * detail::shotgunBreakMaxRad())` (the centre of the broken
-///   barrels' rear faces, `shotgunBreakRad`). The palm is on the planned point where its wrist is
-///   within reach, else the wrist is at the arm's full reach toward `X(p) - f * o` (the magazine
-///   sticks out of that fist, `pistolMagazinePose`). When `N`'s hold was `k_ready` (the ready
-///   target, or a support or steady eased less than halfway in; not when it was `k_support`,
-///   `k_steady` or `k_laser`), the reload arm
-///   bends toward `detail::readyElbowHint(ready left arm)` instead of the usual left hint, and its
-///   elbow is blended toward the ready elbow by `1 - p / 0.2` for `p < 0.2` and `(p - 0.8) / 0.2`
-///   for `p >= 0.8` (`elbow = E + (ready_elbow - E) * share`, `E` the solved elbow), so the arm
-///   equals the ready pose at `p = 0` and returns to it continuously: no elbow jump. In those blend
-///   windows the two segment lengths may differ from the suit's by the ready pose's own offset from
-///   a two-bone solve (no numeric bound is promised); the wrist is still the solved one. For
+///   up) for `k_shotgun_break`: for `k_pistol_magazine` `X(p) = detail::pistolMagazineCenter(G, w,
+///   p)` (the magazine's centre, `pistolMagazinePose`; `w` the held weapon), or
+///   `triggerGripPoint(G, w)` (seated) from `p = 0.8` on; for `k_shotgun_break` `X(p) =
+///   detail::shotgunBreechPoint(G, detail::shotgunBreakShare(p) * detail::shotgunBreakMaxRad())`
+///   (the centre of the broken barrels' rear faces, `shotgunBreakRad`). The palm is on the planned
+///   point where its wrist is within reach, else the wrist is at the arm's full reach toward `X(p)
+///   - f * o` (the magazine sticks out of that fist, `pistolMagazinePose`). When `N`'s hold was
+///   `k_ready` (the ready target, or a support or steady eased less than halfway in; not when it
+///   was `k_support`, `k_steady` or `k_laser`), the reload arm bends toward
+///   `detail::readyElbowHint(ready left arm)` instead of the usual left hint, and its elbow is
+///   blended toward the ready elbow by `1 - p / 0.2` for `p < 0.2` and `(p - 0.8) / 0.2` for `p >=
+///   0.8` (`elbow = E + (ready_elbow - E) * share`, `E` the solved elbow), so the arm equals the
+///   ready pose at `p = 0` and returns to it continuously: no elbow jump. In those blend windows
+///   the two segment lengths may differ from the suit's by the ready pose's own offset from a
+///   two-bone solve (no numeric bound is promised); the wrist is still the solved one. For
 ///   `k_shotgun_break` the left grip is `k_fist` for every `p` (also in the blend windows, where
 ///   the blend alone would show `N`'s grip for the first and last share); for `k_pistol_magazine`
 ///   the grip follows the blend. The right arm is unchanged by a reload.

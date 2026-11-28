@@ -230,17 +230,19 @@ struct WeaponPartPoses {
     return detail::shotgunBreakShare(motion->progress) * detail::shotgunBreakMaxRad();
 }
 
-/// \brief The loose pistol magazine to draw at `now`, in world space, while `reloadMotion(state,
-///   now)` is `k_pistol_magazine` with progress `p < k_pistol_magazine_seated_from` (0.8);
-///   `nullopt` otherwise (no pistol reload, a switch in progress, `p >= 0.8`: seated, part of the
-///   gun). Placeholder (the draft lets the magazine appear out of thin air and vanish into the
-///   grip), placed so it is never hidden inside a hand: it rides just ahead of the left fist, and
-///   when it slides out of the grip it goes below the right hand closed on that grip.
-///   With `G = heldWeaponPose(state, aim)`, `L = humanArmPoses(state, aim, now, motion).left`, `R`
-///   the suit's `upper_arm_length + forearm_length`, `e = |k_pistol_magazine_half_extents|` (the
-///   box's half diagonal), `(a, b, c) = suitHand(suit).palm_half`, `t` the hand's digit half
-///   thickness, `grip_span = suitHand(suit).grip_span`, `S = triggerGripPoint(G, k_pistol)` and `O
-///   = detail::pistolMagazineCenter(G, 0.2)` (the out point):
+/// \brief The loose magazine of the reloading pistol or revolver to draw at `now`, in world
+///   space, while `reloadMotion(state, now)` is `k_pistol_magazine` with progress `p <
+///   k_pistol_magazine_seated_from` (0.8); `nullopt` otherwise (no magazine reload, a switch in
+///   progress, `p >= 0.8`: seated, part of the gun). Placeholder (the draft lets the magazine
+///   appear out of thin air and vanish into the grip), placed so it is never hidden inside a hand:
+///   it rides just ahead of the left fist, and when it slides out of the grip it goes below the
+///   right hand closed on that grip. With `G = heldWeaponPose(state, aim)`, `L =
+///   humanArmPoses(state, aim, now, motion).left`, `R` the suit's `upper_arm_length +
+///   forearm_length`, `e = |k_pistol_magazine_half_extents|` (the box's half diagonal), `(a, b, c)
+///   = suitHand(suit).palm_half`, `t` the hand's digit half thickness, `grip_span =
+///   suitHand(suit).grip_span`, `w = state.spawn.loadout.weapons[state.live.slots.current]` (the
+///   reloading weapon), `S = triggerGripPoint(G, w)` and `O = detail::pistolMagazineCenter(G, w,
+///   0.2)` (the out point):
 ///   - for `p < 0.2`: when `|O - L.shoulder| <= R`, `S - G.up * (D * p / 0.2)` with `D =
 ///     max(k_pistol_magazine_out_mm, 2 * grip_span - k_weapon_trigger_half_extents.up + e)`
 ///     (sliding out of the grip to a point whose box is wholly below `2 * grip_span` under the
@@ -272,6 +274,8 @@ struct WeaponPartPoses {
     double const p = reload->progress;
     if (p >= k_pistol_magazine_seated_from) return std::nullopt;
     WeaponBoxPose const held = heldWeaponPose(state, aim);
+    weapon::WeaponType const reloading =
+        state.spawn.loadout.weapons[static_cast<std::size_t>(state.live.slots.current)];
     HumanArmPose const left = humanArmPoses(state, aim, now, motion, presentation).left;
     HandGeometry const& hand = suitHand(state.spawn.suit_type);
     Vec3<Length> const half_extents = weaponFrameVec(k_pistol_magazine_half_extents);
@@ -280,13 +284,12 @@ struct WeaponPartPoses {
     if (p < k_reload_hand_in) {
         BodyProportions const& body = suitGeometry(state.spawn.suit_type).body_proportions;
         Length const reach = MilliMeterF64{body.upper_arm_length + body.forearm_length};
-        Vec3<Length> const out = *detail::pistolMagazineCenter(held, k_reload_hand_in);
+        Vec3<Length> const out = *detail::pistolMagazineCenter(held, reloading, k_reload_hand_in);
         if (magnitude(out - left.shoulder) > reach) return std::nullopt;
         Length const travel = std::max<Length>(
             k_pistol_magazine_out_mm,
             MilliMeterF64{(2 * hand.grip_span) - k_weapon_trigger_half_extents.up} + half_diagonal);
-        center = triggerGripPoint(held, weapon::WeaponType::k_pistol) -
-                 held.up * (travel * (p / k_reload_hand_in));
+        center = triggerGripPoint(held, reloading) - held.up * (travel * (p / k_reload_hand_in));
     } else {
         Length const ahead = MilliMeterF64{
             hand.palm_half.forward + hand.digits[toUnderlying(Digit::k_index)].half_thickness};

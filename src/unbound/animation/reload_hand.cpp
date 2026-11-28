@@ -22,10 +22,11 @@ double shotgunBreakMaxRad() {
         .numerical_value_in(mp_units::si::radian);
 }
 
-std::optional<Vec3<Length>> pistolMagazineCenter(WeaponBoxPose const& box, double p) {
+std::optional<Vec3<Length>> pistolMagazineCenter(WeaponBoxPose const& box,
+                                                 weapon::WeaponType weapon, double p) {
     double const q = std::max(p, 0.0);
     if (q >= k_pistol_magazine_seated_from) return std::nullopt;
-    Vec3<Length> const seated = triggerGripPoint(box, weapon::WeaponType::k_pistol);
+    Vec3<Length> const seated = triggerGripPoint(box, weapon);
     Vec3<Length> const out = seated - box.up * k_pistol_magazine_out_mm;
     Vec3<Length> const dropped = out - Vec3<Length>{0.0 * mm, 0.0 * mm, k_pistol_magazine_drop_mm};
     auto const lerp = [](Vec3<Length> const& a, Vec3<Length> const& b, double t) {
