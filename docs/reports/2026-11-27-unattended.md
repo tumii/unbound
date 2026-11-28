@@ -1,6 +1,6 @@
 # Unattended run 2026-11-27
 
-Next: D24, O8
+Next: D25, O8
 
 Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11-27, runway `docs/plans/PLAN-RUNWAY-sidearms.md`). Lane 2 runs PLAN-screen-space-outlines (art-ultra), then PLAN-crease-outline-removal, then small plans from `docs/backlog/playtest-findings-11-25.md` (planner-27-aux).
 
@@ -30,6 +30,7 @@ Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11
 - D21: PLAN-flag-mode-gate merged without a fix round: the reviewer's test gap (a `/map` without a mode is never refused in a test), stale `WorldState::flags` contract, the announce-then-refuse chat line (planned that way) and small nits were filed as ISSUE 26-11-28-16. The plan's P-MOD-85 became P-MOD-86 (85 is the deployable fall).
 - D22: PLAN-spawn-zone-widen merged as is: its commits carry no attribution trailers (the sandbox refused commit commands with them; history is not rewritten); the plan's "1 mm short is widened" contradicted its own rule 5 (a shortfall up to 1 mm counts as met), and the code and tests follow rule 5.
 - D23: SA-4 merged after one round (a missing direct BUILD dep). The art critic's should-fix "light lets go at -45/+45 against rows to -70/+80" was judged by the orchestrator as the plan's intent: the support weight is min(reach margin, pitch row), and P-ARM-73 asks for release past about 40 down and 50 up; the extra batch (17 frames) showed the revolver held at -40 and the straight right wrist from the right side, so no second critic run. The released and half-released left hand went to ISSUE 26-11-28-17.
+- D24: resumed in a fresh session: lane 2 runs PLAN-hud-stamp-map-line (pair low), then PLAN-mapfixes-dc-pagodas, PLAN-mapfixes-arx-5, PLAN-mapfixes-arx-6 (planner, map-fixes-continued); the four plans were committed on main as written. Lane 1 waits for the next sidearm plan from its prober and planner.
 
 ## Open points
 - O1 (closed, D18): worktrees `agent-a68596cb99723cfea` (uncommitted `app/match_hud_view.*` edits) and `agent-a90de8ab71446d9f4` (uncommitted `maps/tools/ta_to_source.py` edit and two `ta_fit*_probe.py` scripts) were kept, not removed: their work is on no branch. Keep or discard?
