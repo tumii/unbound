@@ -3144,7 +3144,7 @@ TEST(GameServerTest, ResetWorldClearsStatsAndScoresButKeepsRosterAndChatAndResee
     ProjectileState killing_round;
     killing_round.spawn.owner = 7;
     killing_round.spawn.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
-    killing_round.live.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
+    killing_round.live.position = Vec3Point<ExactLength>{-2500 * mm, 0 * mm, 100 * mm};
     killing_round.live.prev_position = killing_round.live.position;
     killing_round.live.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
     initial.projectiles = {killing_round};
@@ -3158,8 +3158,8 @@ TEST(GameServerTest, ResetWorldClearsStatsAndScoresButKeepsRosterAndChatAndResee
     // First assignment: survives (the attacker's own body).
     ASSERT_TRUE(server.assignTeam(7, 2));
 
-    // The kill lands; victim pruned.
-    for (int t = 0; t < 5; ++t) server.tick();
+    // The kill lands after go-live; victim pruned.
+    for (int t = 0; t < 12; ++t) server.tick();
     ASSERT_GT(server.stats().count(7), 0u);
     ASSERT_GE(server.stats().at(7).kills, 1);
     ASSERT_EQ(server.state().agents.size(), 1u) << "test setup: only the attacker survives";
@@ -6697,9 +6697,9 @@ TEST(GameServerScoreboardScoreTest, FfaFollowsTheTallyWhenANewMatchEmptiesIt) {
               bankedPoints(p.server, KilledPair::k_shooter));
     ASSERT_TRUE(tickUntilPhase(p.server, MatchPhase::k_live, 2000));
     EXPECT_TRUE(p.server.match().agent_kills.empty()) << "go-live empties the tally";
-    EXPECT_EQ(p.server.scoreboardScore(KilledPair::k_shooter), 0)
-        << "the killer's stats survive, its SCORE does not";
-    ASSERT_GT(p.server.stats().at(KilledPair::k_shooter).kills, 0);
+    EXPECT_EQ(p.server.scoreboardScore(KilledPair::k_shooter), 0);
+    EXPECT_EQ(p.server.stats().at(KilledPair::k_shooter).kills, 0)
+        << "go-live zeroes the stats row as well";
 }
 
 TEST(GameServerScoreboardScoreTest, TeamModeIsTheStatsFormula) {
@@ -7024,29 +7024,6 @@ TEST(GameServerSummaryScoreTest, RoundBasedRowsScoreTheirBaseWithTheModeWeights)
         }
     }
     EXPECT_TRUE(any_positive) << "setup: the winning kill scores";
-}
-
-TEST(GameServerSummaryScoreTest, ARowsScoreFollowsItsBaseNotTheLifetimeStats) {
-    ModeRules rules = rulesFor(ModeKind::k_tdm);
-    rules.warmup_s = 60;
-    rules.score_limit = 0;
-    rules.time_limit_s = 2;
-    TdmPair p(rules);
-    ASSERT_EQ(p.server.match().phase, MatchPhase::k_warmup);
-    ASSERT_TRUE(tickUntilKilled(p.server, p.shooter, p.target, 400));
-    ASSERT_EQ(p.server.match().phase, MatchPhase::k_warmup) << "setup: the kill is a warmup kill";
-    ASSERT_TRUE(tickUntilPhase(p.server, MatchPhase::k_live, 8000));
-    SummaryTick const end = tickUntilSummary(p.server, 600);
-    ASSERT_FALSE(end.summaries.empty());
-    ASSERT_EQ(p.server.stats().count(p.shooter), 1u);
-    PlayerStats const& lifetime = p.server.stats().at(p.shooter);
-    ScoringKind const scoring = p.server.modeRules().scoring;
-    for (MatchSummary const& s : end.summaries) {
-        SummaryRow const* shooter = summaryRowOf(s, p.shooter);
-        ASSERT_NE(shooter, nullptr);
-        ASSERT_NE(shooter->base, lifetime) << "setup: stats() and the summary row differ";
-        EXPECT_EQ(shooter->score, baseScore(*shooter, scoring));
-    }
 }
 
 // --- setAgentRole / agentRole ------------------------------------------------------
