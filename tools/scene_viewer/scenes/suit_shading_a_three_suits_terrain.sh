@@ -31,7 +31,7 @@ for model in mesh body; do
             map=katabatic_ta
             x=-388000
         else
-            map=drop
+            map=ubd_drop
             x=-150000
         fi
         for size in 1280x720 1920x1080; do
