@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -343,6 +344,54 @@ TEST(RuleSettingStoredLineTest, ABoolSettingIsWrittenAsItsText) {
               "friendly_fire = " + ruleSettingText(*setting, 1) + " from the next map");
     EXPECT_EQ(ruleSettingStoredLine("friendly_fire", 0),
               "friendly_fire = " + ruleSettingText(*setting, 0) + " from the next map");
+}
+
+// -- flagModeRefusal -----------------------------------------------------------
+
+ModeRules rabbitPresetRules() {
+    ModePreset const* preset = findModePreset("rabbit");
+    EXPECT_NE(preset, nullptr);
+    return preset == nullptr ? ModeRules{} : withModePreset(rulesFor(preset->kind), *preset);
+}
+
+TEST(FlagModeRefusalTest, AFlaglessModeIsNeverRefused) {
+    EXPECT_EQ(flagModeRefusal(rulesFor(ModeKind::k_duel), "duel",
+                              MapFlagModes{.one_flag = false, .two_flag = false}, "plain"),
+              std::nullopt);
+}
+
+TEST(FlagModeRefusalTest, ATwoFlagModeOnAOneFlagMapIsRefused) {
+    EXPECT_EQ(flagModeRefusal(rulesFor(ModeKind::k_ctf), "ctf",
+                              MapFlagModes{.one_flag = true, .two_flag = false}, "hole"),
+              std::optional<std::string>("ctf needs a two-flag map; hole is not one"));
+}
+
+TEST(FlagModeRefusalTest, ATwoFlagModeOnATwoFlagMapPasses) {
+    EXPECT_EQ(flagModeRefusal(rulesFor(ModeKind::k_ctf), "ctf",
+                              MapFlagModes{.one_flag = false, .two_flag = true}, "dance"),
+              std::nullopt);
+}
+
+TEST(FlagModeRefusalTest, AOneFlagModeOnATwoFlagMapIsRefused) {
+    EXPECT_EQ(flagModeRefusal(rabbitPresetRules(), "rabbit",
+                              MapFlagModes{.one_flag = false, .two_flag = true}, "dance"),
+              std::optional<std::string>("rabbit needs a one-flag map; dance is not one"));
+}
+
+TEST(FlagModeRefusalTest, AOneFlagModeOnABothFlagMapPasses) {
+    EXPECT_EQ(flagModeRefusal(rabbitPresetRules(), "rabbit",
+                              MapFlagModes{.one_flag = true, .two_flag = true}, "both"),
+              std::nullopt);
+}
+
+TEST(FlagModeRefusalTest, NameAndStemAreCopiedByteForByte) {
+    std::string const name("Ct F\xC3\xA9 x");
+    std::string const stem("ubd_Odd-Stem.v2");
+    std::optional<std::string> const line =
+        flagModeRefusal(rulesFor(ModeKind::k_slice_wars), name,
+                        MapFlagModes{.one_flag = true, .two_flag = false}, stem);
+    ASSERT_TRUE(line.has_value());
+    EXPECT_EQ(*line, name + " needs a two-flag map; " + stem + " is not one");
 }
 
 }  // namespace
