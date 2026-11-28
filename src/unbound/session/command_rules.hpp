@@ -2,10 +2,11 @@
 
 // What both server-command executors (local play, GameHost sessions) share: the /mode rules
 // (presets and stored rule settings included), the rule-setting announcement, /bot spawn
-// entries and cap, roster lookup and the slice-wars map fact.
+// entries and cap, roster lookup, the slice-wars map fact and the flag-mode refusal.
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -13,6 +14,7 @@
 #include "src/unbound/server/bot_roster.hpp"
 #include "src/unbound/server/server_command.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/map_flag_modes.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/rule_settings.hpp"
 
@@ -21,6 +23,18 @@ namespace unbound {
 /// \brief Whether `map` passes the slice-wars layout rule (what `/mode slice_wars` needs):
 ///   `!sliceWarsLayoutError(map)`.
 [[nodiscard]] bool mapHostsSliceWars(GameMap const& map);
+
+/// \brief Why a match under `rules` cannot run on a map offering `offered`, as the line the
+///   sender (or the start-up console) reads; nullopt when it can.
+/// \detail flagModeNeed(rules) == k_two_flag and !offered.two_flag: "<mode_name> needs a
+///   two-flag map; <map_stem> is not one". k_one_flag and !offered.one_flag: "<mode_name> needs
+///   a one-flag map; <map_stem> is not one". k_none, or the needed flag set offered: nullopt.
+///   The other flag set being offered or not never matters. `mode_name` and `map_stem` are
+///   copied unchanged. THE predicate both command executors and both start paths use. Pure.
+[[nodiscard]] std::optional<std::string> flagModeRefusal(ModeRules const& rules,
+                                                         std::string_view mode_name,
+                                                         MapFlagModes offered,
+                                                         std::string_view map_stem);
 
 /// \brief The roster entries a `/bot spawn` adds, ids still unset: `command.count` entries on
 ///   `command.team`, each with `command.suit`, or rotatedBotSuit(i) for entry i when it named
