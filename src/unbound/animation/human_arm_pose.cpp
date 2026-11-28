@@ -52,6 +52,7 @@ HoldTargets settledHoldTargets(PlayerState const& state, WeaponAim const& aim,
         state.spawn.loadout.weapons[static_cast<std::size_t>(current)];
     Category const carrier = carrierClass(suit, state.spawn.loadout.weapons, current);
     HoldTargets targets{.left = readyHand(suit, ready_left), .right = readyHand(suit, ready_right)};
+    targets.left_ready_share = 1.0;
     switch (carrier) {
         case Category::k_side_arm:
         case Category::k_small:
@@ -73,12 +74,14 @@ HoldTargets settledHoldTargets(PlayerState const& state, WeaponAim const& aim,
                 if (support_weight >= 1.0) {
                     targets.left_hold = HandHold::k_support;
                     targets.left = support;
+                    targets.left_ready_share = 0.0;
                     break;
                 }
                 targets.left =
                     turnedHand(targets.left, support, support_weight, chest.right, -chest.right);
                 targets.left_hold = support_weight >= 0.5 ? HandHold::k_support : HandHold::k_ready;
                 targets.left_eased = support_weight < 0.5;
+                targets.left_ready_share = 0.0;
                 break;
             }
             double const weight = std::min(
@@ -99,12 +102,14 @@ HoldTargets settledHoldTargets(PlayerState const& state, WeaponAim const& aim,
             if (weight >= 1.0) {
                 targets.left_hold = HandHold::k_steady;
                 targets.left = steady_target;
+                targets.left_ready_share = 0.0;
                 break;
             }
             targets.left =
                 turnedHand(targets.left, steady_target, weight, chest.right, -chest.right);
             targets.left_hold = weight >= 0.5 ? HandHold::k_steady : HandHold::k_ready;
             targets.left_eased = weight < 0.5;
+            targets.left_ready_share = 0.0;
             break;
         }
         case Category::k_large:
@@ -117,6 +122,7 @@ HoldTargets settledHoldTargets(PlayerState const& state, WeaponAim const& aim,
     if (laserShown(state) || carrier == Category::k_arm) {
         targets.left_hold = HandHold::k_laser;
         targets.left_eased = false;
+        targets.left_ready_share = 0.0;
         targets.left =
             handFromWrist(suit, ready_left.shoulder + aim.frame * (reach * k_laser_reach_fraction),
                           aim.frame, levelUp(aim.frame, chest.right), HandGrip::k_fist);
@@ -132,9 +138,14 @@ HumanArmPoses solvedHoldArms(PlayerState const& state, SkeletonPose const& torso
     HumanArmPose const ready_right = readyArmPose(torso, BodySide::k_right);
     HumanArmPoses poses{.left = ready_left, .right = ready_right};
     if (targets.left_hold != HandHold::k_ready || targets.left_eased) {
-        Vec3<double> const hint = targets.left_hold == HandHold::k_reload
-                                      ? left_hint
-                                      : targets.left_hint.value_or(-chest.right - chest.up);
+        Vec3<double> hint = targets.left_hold == HandHold::k_reload
+                                ? left_hint
+                                : targets.left_hint.value_or(-chest.right - chest.up);
+        if (targets.left_hold != HandHold::k_reload && targets.left_ready_share > 0.0) {
+            Vec3<double> const usual = normalized(hint);
+            hint = blendedHint(readyElbowHint(ready_left, usual), usual,
+                               1.0 - std::min(targets.left_ready_share, 1.0));
+        }
         poses.left =
             solvedArmPose(state, ready_left, targets.left, hint, targets.left_hold, chest.right);
         if (targets.left_hold == HandHold::k_reload && ready_elbow_share > 0.0) {
@@ -326,16 +337,25 @@ HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim, Tick
             WeaponBoxPose const hand_over = incoming_at(tube.incoming->slot, k_tube_in_end);
             right = blend(ready_right_hand, grip_on(hand_over, held_weapon, BodySide::k_right),
                           switch_progress / k_tube_in_end);
-            if (left_off_ready) left = ready_left_hand;
+            if (left_off_ready) {
+                left = ready_left_hand;
+                targets.left_ready_share = 1.0;
+            }
             if (left_hold == HandHold::k_ready) targets.left_eased = false;
         } else {
             right = grip_on(tube.incoming->box, held_weapon, BodySide::k_right);
             if (left_off_ready) {
-                left = turn(ready_left_hand, left, share_of(switch_progress, k_tube_in_end, 1.0));
+                double const s = share_of(switch_progress, k_tube_in_end, 1.0);
+                left = turn(ready_left_hand, left, s);
+                targets.left_ready_share = (1.0 - s) + (s * targets.left_ready_share);
             }
         }
     } else if (switch_progress < 1.0) {
-        if (left_off_ready) left = blend(ready_left_hand, left, switch_progress);
+        if (left_off_ready) {
+            left = blend(ready_left_hand, left, switch_progress);
+            targets.left_ready_share =
+                (1.0 - switch_progress) + (switch_progress * targets.left_ready_share);
+        }
         if (drawing_sidearm) {
             HandTarget const start =
                 tube.outgoing.has_value()
@@ -358,6 +378,7 @@ HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim, Tick
         left = ready_left_hand;
         left_hold = HandHold::k_ready;
         targets.left_eased = false;
+        targets.left_ready_share = 1.0;
     }
     std::optional<SwitchGunPose> returning;
     for (std::optional<SwitchGunPose> const& gun : tube.returning) {
@@ -384,19 +405,25 @@ HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim, Tick
             if (right_hold == HandHold::k_ready) right_hold = HandHold::k_grip;
         }
         if (outgoing_progress < k_take_over_end) {
-            HandTarget const from = tube.outgoing->slot == previous || switching_back
-                                        ? own_targets(tube.outgoing->slot).left
-                                        : left;
-            left = turn(from, detail::frontAttachTarget(box, outgoing_weapon, suit),
-                        outgoing_progress / k_take_over_end);
+            bool const from_own = tube.outgoing->slot == previous || switching_back;
+            detail::HoldTargets const own =
+                from_own ? own_targets(tube.outgoing->slot) : detail::HoldTargets{};
+            HandTarget const from = from_own ? own.left : left;
+            double const from_share = from_own ? own.left_ready_share : targets.left_ready_share;
+            double const s = outgoing_progress / k_take_over_end;
+            left = turn(from, detail::frontAttachTarget(box, outgoing_weapon, suit), s);
+            targets.left_ready_share = (1.0 - s) * from_share;
             left_hold = HandHold::k_grip;
         } else if (outgoing_progress < k_hand_back_end) {
             left = detail::frontAttachTarget(box, outgoing_weapon, suit);
+            targets.left_ready_share = 0.0;
             left_hold = HandHold::k_grip;
         } else {
+            double const s = share_of(outgoing_progress, k_hand_back_end, 1.0);
             left =
                 turn(detail::frontAttachTarget(outgoing_at(k_hand_back_end), outgoing_weapon, suit),
-                     left, share_of(outgoing_progress, k_hand_back_end, 1.0));
+                     left, s);
+            targets.left_ready_share = s * targets.left_ready_share;
             if (left_hold == HandHold::k_ready) left_hold = HandHold::k_grip;
         }
         targets.left_hint.reset();
@@ -408,6 +435,8 @@ HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim, Tick
             bool const own_off_ready = own.left_hold != HandHold::k_ready || own.left_eased;
             bool const rules_off_ready = left_hold != HandHold::k_ready || targets.left_eased;
             left = turn(own.left, left, swing_share);
+            targets.left_ready_share = ((1.0 - swing_share) * own.left_ready_share) +
+                                       (swing_share * targets.left_ready_share);
             if (swing_share < 0.5) {
                 left_hold = own.left_hold;
                 targets.left_hint = own.left_hint;
@@ -473,6 +502,8 @@ HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim, Tick
             bool const own_off_ready = own.left_hold != HandHold::k_ready || own.left_eased;
             bool const rules_off_ready = left_hold != HandHold::k_ready || targets.left_eased;
             left = turn(own.left, left, stow_progress);
+            targets.left_ready_share = ((1.0 - stow_progress) * own.left_ready_share) +
+                                       (stow_progress * targets.left_ready_share);
             if (stow_progress < 0.5) {
                 left_hold = own.left_hold;
                 targets.left_hint = own.left_hint;

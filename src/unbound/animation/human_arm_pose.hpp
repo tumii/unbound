@@ -79,12 +79,18 @@ namespace detail {
 ///   (`solvedHoldArms`; the right arm's is the hold's elbow pole whenever it grips a settled
 ///   hand-held gun, and the switch frames that hold a gun at or toward a swing key set either);
 ///   `right_open_share` the right arm's `open_share` (`humanArmPoses`' side-arm rules; 0
-///   otherwise).
+///   otherwise); `left_ready_share`: how much of the left target is still the ready target
+///   `ready_T`
+///   (`r` in [0, 1]): 1 for `ready_T` itself, 0 for a target that owes nothing to it (steady,
+///   support, laser, a front attach point), and for a turn or blend of `a` and `b` by share `s`
+///   (`turnedHand`, `blendedHand`) `(1 - s) r_a + s r_b`. `solvedHoldArms` bends a solved left arm
+///   near the ready target toward the ready elbow by it.
 struct HoldTargets {
     WeaponBoxPose grip_box{};
     HandHold left_hold = HandHold::k_ready;
     HandTarget left;
     bool left_eased = false;
+    double left_ready_share = 0.0;
     HandHold right_hold = HandHold::k_ready;
     HandTarget right;
     std::optional<Vec3<double>> left_hint;
@@ -102,7 +108,9 @@ struct HoldTargets {
 ///   eased left target has hold `k_ready`, `0 < w < 1/2`). `held` and `right_pole` are read only
 ///   for a `k_side_arm`, `k_small` or `k_medium` carrier. `settledHoldArms` solves these targets;
 ///   `humanArmPoses` starts its switch, reload and melee rules from them. The steady interval is
-///   `steady_pitch` (on a side-arm carrier, the support interval).
+///   `steady_pitch` (on a side-arm carrier, the support interval). `left_ready_share` is 1 for the
+///   ready target, 0 for a full steady, a full support and the laser, and `max(0, 1 - 2w)` for an
+///   eased steady or support of weight `0 < w < 1` (1 at `w -> 0`, 0 from `w = 1/2` on).
 /// \pre as `settledHoldArms`; `torso` is `torsoSkeletonPose(state, aim.frame, motion)`.
 [[nodiscard]] HoldTargets settledHoldTargets(PlayerState const& state, WeaponAim const& aim,
                                              WeaponBoxPose const& held, SkeletonPose const& torso,
@@ -110,14 +118,20 @@ struct HoldTargets {
                                              Vec3<Length> const& right_pole);
 
 /// \brief Both arms solved from `targets` on `torso` (the last step of `humanArmPoses`): the left
-///   arm is the ready pose when its hold is `k_ready` and it is not `left_eased`, else
-///   `solvedArmPose` toward `targets.left` with hint `left_hint` for a `k_reload` hold and
-///   `targets.left_hint`, or when that is empty `-K.right - K.up`, otherwise (`K` the torso's
-///   chest), its elbow then moved toward the ready elbow by `ready_elbow_share` for a `k_reload`
-///   hold; the right arm is the ready pose when its hold is `k_ready`, else `solvedArmPose`
-///   toward `targets.right` with hint `targets.right_hint`, or when that is empty `K.right -
-///   K.up`, and `open_share` `targets.right_open_share`. Every other `open_share` is 0.
-/// \pre `torso` is `torsoSkeletonPose(state, aim.frame, motion)`; the targets' forwards unit.
+///   arm is the ready pose when its hold is `k_ready` and it is not `left_eased`; otherwise
+///   `solvedArmPose` toward `targets.left` with the hint `H`: `left_hint` for a `k_reload` hold,
+///   else `targets.left_hint` or, when that is empty, `-K.right - K.up` (`K` the torso's chest);
+///   and when the hold is not `k_reload` and `r = targets.left_ready_share > 0`, the hint is
+///   instead `blendedHint(readyElbowHint(ready left arm, Hu), Hu, 1 - min(r, 1))` with `Hu = H /
+///   |H|`. So at `r = 0` the hint is `H` itself, and at `r = 1` the arm solved toward the ready
+///   target has its elbow within the ready pose's own offset from a two-bone solve (at most 2 mm
+///   on the shipped suits) of the ready elbow. For a `k_reload` hold the share is ignored and the
+///   elbow is then moved toward the ready elbow by `ready_elbow_share`. The right arm is the ready
+///   pose when its hold is `k_ready`, else `solvedArmPose` toward `targets.right` with hint
+///   `targets.right_hint`, or when that is empty `K.right - K.up`, and `open_share`
+///   `targets.right_open_share`. Every other `open_share` is 0.
+/// \pre `torso` is `torsoSkeletonPose(state, aim.frame, motion)`; the targets' forwards unit; `H`
+///   not zero.
 [[nodiscard]] HumanArmPoses solvedHoldArms(PlayerState const& state, SkeletonPose const& torso,
                                            HoldTargets const& targets,
                                            Vec3<double> const& left_hint, double ready_elbow_share);
@@ -497,7 +511,13 @@ inline constexpr double k_tube_lift_hint_back_share = 0.85;
 ///   elbow is straight back when the hand closes on the grip. Continuous in `t`. Two more arms have
 ///   their own hint: the right arm on a returning tube gun (its hint above) and the Carry rule's
 ///   right arm (below). Whether a wrist reaches its target on a switch leg is measured, not
-///   promised (animation/tube_layout.hpp's reach at the keys).
+///   promised (animation/tube_layout.hpp's reach at the keys). The left arm's hint is blended
+///   toward the ready elbow by the target's left ready share (`detail::HoldTargets`,
+///   `detail::solvedHoldArms`). Every switch rule that turns or blends the left target carries the
+///   share linearly. So a left arm leaving or reaching the ready pose (a switch into or out of a
+///   steadied gun, the side-arm put-away, the carry lowering, the outgoing tube's take-over) moves
+///   its elbow by at most 2 mm in the tick it leaves the ready pose, the ready pose's own offset
+///   from a two-bone solve.
 ///
 ///   Carry. With `C = handCarryBox(state, aim, now, motion, presentation)` engaged
 ///   (hand_carry.hpp: the gun the right hand keeps in a low carry while a robot-carried slot is
