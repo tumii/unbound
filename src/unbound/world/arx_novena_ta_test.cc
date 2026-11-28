@@ -72,7 +72,7 @@ GameMap* ArxNovenaTaTest::map = nullptr;
 constexpr int k_teams[] = {1, 2};
 
 TEST_F(ArxNovenaTaTest, PlateTopIsFlat) {
-    double const pts[][2] = {{-200, 272},   {-140, 272},   {-221.5, 290},
+    double const pts[][2] = {{-180, 276},   {-160, 276},   {-200, 283},  {-221.5, 290},
                              {-116.0, 290}, {-200, 331.5}, {-140, 331.5}};
     for (int t : k_teams) {
         SCOPED_TRACE(t);
@@ -87,8 +87,8 @@ TEST_F(ArxNovenaTaTest, PlateTopEdgeIsChamfered) {
     for (int t : k_teams) {
         SCOPED_TRACE(t);
         for (double d : {0.25, 1.75}) {
-            double const pts[][2] = {
-                {-170, 268.8 - d}, {-210, 332.8 + d}, {-222.7 - d, 280}, {-115.2 + d, 280}};
+            double const pts[][2] = {{-170, 273.4 - d}, {-210, 332.8 + d},  {-222.7 - d, 290},
+                                     {-115.2 + d, 290}, {-199.35 - d, 277}, {-138.55 + d, 277}};
             for (auto const& p : pts) {
                 EXPECT_TRUE(solid(t, p[0], p[1], 36 - d - 0.1)) << p[0] << " " << p[1];
                 EXPECT_FALSE(solid(t, p[0], p[1], 36 - d + 0.1)) << p[0] << " " << p[1];
@@ -99,8 +99,8 @@ TEST_F(ArxNovenaTaTest, PlateTopEdgeIsChamfered) {
 
 TEST_F(ArxNovenaTaTest, PlateSidesAreVertical) {
     // Bottom outline points and their outward normals.
-    double const pts[][4] = {
-        {-170, 266.8, 0, -1}, {-210, 334.8, 0, 1}, {-224.7, 280, -1, 0}, {-113.2, 280, 1, 0}};
+    double const pts[][4] = {{-170, 271.4, 0, -1}, {-210, 334.8, 0, 1},   {-224.7, 290, -1, 0},
+                             {-113.2, 290, 1, 0},  {-201.35, 276, -1, 0}, {-136.55, 276, 1, 0}};
     for (int t : k_teams) {
         SCOPED_TRACE(t);
         for (double z : {33.9, 25.5}) {
@@ -130,7 +130,7 @@ TEST_F(ArxNovenaTaTest, MainBuildingIsClosed) {
 TEST_F(ArxNovenaTaTest, MainBuildingWallsArePlanes) {
     for (int t : k_teams) {
         SCOPED_TRACE(t);
-        for (double z : {43.0, 48.5}) {
+        for (double z : {43.0, 46.5}) {
             for (double y : {290.0, 320.0}) {
                 EXPECT_TRUE(solid(t, -220.15 + 0.1, y, z)) << "west y " << y << " z " << z;
                 EXPECT_FALSE(solid(t, -220.15 - 0.1, y, z)) << "west y " << y << " z " << z;
@@ -304,7 +304,7 @@ TEST_F(ArxNovenaTaTest, HouseAndKioskAreBoxesWithFrustumRoofs) {
 }
 
 TEST_F(ArxNovenaTaTest, PagodaRoofsFloatOverBevelledBases) {
-    double const centres[][2] = {{-311.68, 386.24}, {-231.68, 383.36}};
+    double const centres[][2] = {{-311.68, 386.24}};
     for (int t : k_teams) {
         SCOPED_TRACE(t);
         for (auto const& c : centres) {
@@ -329,6 +329,120 @@ TEST_F(ArxNovenaTaTest, PagodaRoofsFloatOverBevelledBases) {
                 EXPECT_TRUE(solid(t, c[0] + e - 0.1, c[1], 63 + h)) << "h " << h;
                 EXPECT_FALSE(solid(t, c[0] + e + 0.1, c[1], 63 + h)) << "h " << h;
             }
+        }
+    }
+}
+
+TEST_F(ArxNovenaTaTest, FrontCornersOfThePlateAreOpen) {
+    double const pts[][3] = {{-210, 275, 34.5}, {-125, 275, 34.5}, {-170, 270.5, 35.5}};
+    for (int t : k_teams) {
+        SCOPED_TRACE(t);
+        for (auto const& p : pts) {
+            EXPECT_FALSE(solid(t, p[0], p[1], p[2])) << p[0] << " " << p[1];
+        }
+    }
+}
+
+TEST_F(ArxNovenaTaTest, DeckRimIsBevelledAtFortyFiveDegrees) {
+    for (int t : k_teams) {
+        SCOPED_TRACE(t);
+        for (double e : {0.25, 1.75}) {
+            double const pts[][2] = {
+                {-218.15 - e, 305}, {-119.75 + e, 305}, {-169, 286.2 - e}, {-169, 328.2 + e}};
+            for (auto const& p : pts) {
+                EXPECT_TRUE(solid(t, p[0], p[1], 49 - e - 0.1)) << p[0] << " " << p[1];
+                EXPECT_FALSE(solid(t, p[0], p[1], 49 - e + 0.1)) << p[0] << " " << p[1];
+            }
+        }
+    }
+}
+
+TEST_F(ArxNovenaTaTest, PlazaHouseIsABoxWithAFrustumRoofAndNoPagodaLeft) {
+    constexpr double k_cx = -231.68;
+    constexpr double k_cy = 383.36;
+    for (int t : k_teams) {
+        SCOPED_TRACE(t);
+        for (double z : {57.0, 60.0, 64.9}) {
+            EXPECT_TRUE(solid(t, k_cx, k_cy, z)) << "body z " << z;
+            for (double s : {-1.0, 1.0}) {
+                EXPECT_TRUE(solid(t, k_cx + s * 5.93, k_cy, z)) << s << " z " << z;
+                EXPECT_FALSE(solid(t, k_cx + s * 6.13, k_cy, z)) << s << " z " << z;
+                EXPECT_TRUE(solid(t, k_cx, k_cy + s * 5.93, z)) << s << " z " << z;
+                EXPECT_FALSE(solid(t, k_cx, k_cy + s * 6.13, z)) << s << " z " << z;
+            }
+        }
+        for (double h : {0.5, 2.5}) {
+            double const e = 6.03 - 0.977199 * h;
+            EXPECT_TRUE(solid(t, k_cx + e - 0.1, k_cy, 65 + h)) << "h " << h;
+            EXPECT_FALSE(solid(t, k_cx + e + 0.1, k_cy, 65 + h)) << "h " << h;
+        }
+        EXPECT_TRUE(solid(t, k_cx, k_cy, 67.97));
+        EXPECT_FALSE(solid(t, k_cx, k_cy, 68.17));
+        // The old pagoda's wider roof eave and bevelled base rim are gone.
+        EXPECT_FALSE(solid(t, k_cx + 6.4, k_cy, 63.3));
+        EXPECT_FALSE(solid(t, k_cx + 6.5, k_cy, 56.4));
+    }
+}
+
+/// Plaza skip zones in team-1 manifest metres: the pad, pagoda A and the plaza house.
+bool onPlazaFurniture(double x, double y) {
+    if (std::hypot(x + 285.12, y - 384.64) < 16.5) {
+        return true;
+    }
+    if (std::abs(x + 311.68) < 8.0 && std::abs(y - 386.24) < 8.0) {
+        return true;
+    }
+    return std::abs(x + 231.68) < 6.6 && std::abs(y - 383.36) < 6.6;
+}
+
+constexpr double k_bend_cx = -307.2;
+constexpr double k_bend_cy = 389.12;
+
+TEST_F(ArxNovenaTaTest, PlazaIsOneFlatDeckWithoutHoles) {
+    for (double sg : {1.0, -1.0}) {
+        SCOPED_TRACE(sg);
+        for (double x = -316.6; x <= -224.5; x += 2.3) {
+            for (double y = 366.5; y <= 398.5; y += 2.0) {
+                if (onPlazaFurniture(x, y)) {
+                    continue;
+                }
+                if (x < k_bend_cx && y > k_bend_cy &&
+                    std::hypot(x - k_bend_cx, y - k_bend_cy) >= 9.8) {
+                    continue;
+                }
+                for (double z = 55.0; z <= 55.91; z += 0.1) {
+                    EXPECT_TRUE(solidManifest(sg * x, sg * y, z)) << x << " " << y << " z " << z;
+                }
+                EXPECT_FALSE(solidManifest(sg * x, sg * y, 56.1)) << x << " " << y;
+            }
+        }
+    }
+}
+
+TEST_F(ArxNovenaTaTest, BendPlateIsARoundFlatPlateAtPlazaHeight) {
+    for (double sg : {1.0, -1.0}) {
+        SCOPED_TRACE(sg);
+        for (int i = 0; i < 16; ++i) {
+            double const a = i * std::numbers::pi / 8.0;
+            for (double r : {0.0, 4.0, 9.8, 12.9}) {
+                double const x = k_bend_cx + r * std::cos(a);
+                double const y = k_bend_cy + r * std::sin(a);
+                for (double z : {46.5, 55.0, 55.5, 55.9}) {
+                    EXPECT_TRUE(solidManifest(sg * x, sg * y, z))
+                        << "r " << r << " i " << i << " z " << z;
+                }
+                if (r <= 9.8 && !onPlazaFurniture(x, y)) {
+                    EXPECT_FALSE(solidManifest(sg * x, sg * y, 56.1)) << "r " << r << " i " << i;
+                }
+            }
+        }
+    }
+}
+
+TEST_F(ArxNovenaTaTest, CornerHouseProtrusionsAreGone) {
+    for (double sg : {1.0, -1.0}) {
+        for (double y : {421.429, 413.522}) {
+            EXPECT_FALSE(solidManifest(sg * -331.879, sg * y, 66.09)) << sg << " " << y;
         }
     }
 }
@@ -631,6 +745,11 @@ TEST_F(ArxNovenaTaTest, AqueductBendsAreOpenTroughsBetweenSolidWalls) {
             }
             for (double rad : {29510.0, 11387.5}) {
                 for (double z : {0.0, b.rim - 500}) {
+                    // The plaza bends' inner plate stands on the terrain, so their inner wall is
+                    // only sampled near the rim.
+                    if (rad < 20480 && b.rim < 57000 && z < b.rim - 10000) {
+                        continue;
+                    }
                     EXPECT_TRUE(solidM(b.cx + rad * ux, b.cy + rad * uy, z))
                         << "phi " << phi_deg << " wall " << rad << " z " << z;
                 }
