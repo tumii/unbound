@@ -17,6 +17,7 @@
 #include "src/unbound/animation/human_arm_types.hpp"
 #include "src/unbound/animation/melee_hand.hpp"
 #include "src/unbound/animation/reload_hand.hpp"
+#include "src/unbound/animation/reload_pose.hpp"
 #include "src/unbound/animation/sidearm_hand.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/speed_lance_pose.hpp"
@@ -329,8 +330,8 @@ inline constexpr double k_tube_lift_hint_back_share = 0.85;
 ///     `W = meleeHandPoint(state, a, motion)`; `f = detail::meleeHandDirection(state, a)` (the
 ///     swing direction of that progress); `u = levelUp(f, heading.right)`, `k_fist`. The grab and
 ///     the put-back are the "Melee" rule below.
-///   - `k_reload` at reload progress `p` on `G = firingWeaponPose(state, aim, current)`: the
-///   planned
+///   - `k_reload` at reload progress `p` on `G = firingWeaponPose(state, reloadHoldAim(state, aim,
+///   now), current)`: the planned
 ///     point `X(p)`, `f = G.forward`, `u = -G.up` for `k_pistol_magazine` and `u = G.up` for
 ///     `k_shotgun_break`, `k_fist`; the wrist `X(p) - f * o` is clamped
 ///     to reach (`detail::clampedToReach(left shoulder, ., R)`) and `P` is that clamped wrist plus
@@ -587,7 +588,14 @@ inline constexpr double k_tube_lift_hint_back_share = 0.85;
 ///   two-bone solve (no numeric bound is promised); the wrist is still the solved one. For
 ///   `k_shotgun_break` the left grip is `k_fist` for every `p` (also in the blend windows, where
 ///   the blend alone would show `N`'s grip for the first and last share); for `k_pistol_magazine`
-///   the grip follows the blend. The right arm is unchanged by a reload.
+///   the grip follows the blend. The current side arm's held box, its elbow pole and its settled
+///   hold targets, and the reload gun `G` of this rule, are posed for `A = reloadHoldAim(state,
+///   aim, now)` (reload_pose.hpp) instead of `aim`. During a pistol or revolver reload on the
+///   side-arm carrier, the gun and the right arm take the settled hold of the reload pitch, eased
+///   in over `p < 0.2` and out over `p > 0.8`; elsewhere `A == aim`. Every other part of this
+///   rule reads `aim`. The right arm is the settled right arm for `A`: `humanArmPoses(state, aim,
+///   now, motion, presentation).right` equals `humanArmPoses(S, A, now, motion,
+///   presentation).right`, with `S` the same state with no reload running.
 ///
 ///   Hand follow. With `motion.hand_follow` set (animation/hand_follow.hpp's offsets), outside
 ///   the buckler and the melee rules (neither `bucklerUp(state)` nor a swing in flight nor a

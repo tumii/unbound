@@ -3,6 +3,7 @@
 #include <optional>
 
 #include "src/unbound/animation/hand_target.hpp"
+#include "src/unbound/animation/reload_pose.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
@@ -28,6 +29,11 @@ inline constexpr double k_reload_hand_in = 0.2;
 
 /// \brief The reload progress from which the left hand returns to its normal hold (both reloads).
 inline constexpr double k_reload_hand_out = 0.8;
+
+static_assert(k_reload_pose_in == k_reload_hand_in,
+              "the side arm's reload pose is fully in where the left hand reaches its target");
+static_assert(k_reload_pose_out == k_reload_hand_out,
+              "the side arm's reload pose eases out where the left hand returns");
 
 /// \brief The magazine reload progress from which the magazine is seated again (not drawn
 ///   separately): `k_reload_hand_out`.
