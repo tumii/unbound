@@ -1643,7 +1643,7 @@ TEST(StepMatchTeamlessLivesTest, LivesNeverEndTheMatchAndTheTimeLimitDoesWithNoW
 }
 
 // ============================================================================
-// killLimitWinner
+// bankedLeader
 // ============================================================================
 
 MatchState ffaWithKills(std::uint32_t score_limit, std::map<std::uint64_t, std::int64_t> kills) {
@@ -1652,39 +1652,39 @@ MatchState ffaWithKills(std::uint32_t score_limit, std::map<std::uint64_t, std::
     return m;
 }
 
-TEST(KillLimitWinnerTest, TheOneAgentAtTheLimitWins) {
-    EXPECT_EQ(killLimitWinner(ffaWithKills(3, {{4, 3}, {5, 1}})), std::optional<std::uint64_t>{4});
-    EXPECT_EQ(killLimitWinner(ffaWithKills(3, {{4, 5}, {5, 3}})), std::optional<std::uint64_t>{4})
-        << "the highest tally wins when two pass the limit";
+TEST(BankedLeaderTest, TheUniqueTopTallyLeads) {
+    EXPECT_EQ(bankedLeader(ffaWithKills(3, {{4, 3}, {5, 1}})), std::optional<std::uint64_t>{4});
+    EXPECT_EQ(bankedLeader(ffaWithKills(3, {{4, 5}, {5, 3}})), std::optional<std::uint64_t>{4});
 }
 
-TEST(KillLimitWinnerTest, TheEgoAgentZeroIsAValidWinner) {
-    EXPECT_EQ(killLimitWinner(ffaWithKills(2, {{k_ego_agent_id, 2}, {5, 1}})),
+TEST(BankedLeaderTest, TheEgoAgentZeroIsAValidLeader) {
+    EXPECT_EQ(bankedLeader(ffaWithKills(2, {{k_ego_agent_id, 2}, {5, 1}})),
               std::optional<std::uint64_t>{k_ego_agent_id});
 }
 
-TEST(KillLimitWinnerTest, NobodyBelowTheLimitOrOnASharedTopTally) {
-    EXPECT_FALSE(killLimitWinner(ffaWithKills(3, {{4, 2}, {5, 2}})).has_value());
-    EXPECT_FALSE(killLimitWinner(ffaWithKills(3, {{4, 3}, {5, 3}})).has_value());
-    EXPECT_FALSE(killLimitWinner(ffaWithKills(3, {})).has_value());
+TEST(BankedLeaderTest, TheScoreLimitIsNotRead) {
+    EXPECT_EQ(bankedLeader(ffaWithKills(3, {{4, 2}, {5, 1}})), std::optional<std::uint64_t>{4});
+    EXPECT_EQ(bankedLeader(ffaWithKills(0, {{4, 50}})), std::optional<std::uint64_t>{4});
 }
 
-TEST(KillLimitWinnerTest, NobodyWithAZeroScoreLimit) {
-    EXPECT_FALSE(killLimitWinner(ffaWithKills(0, {{4, 50}})).has_value());
+TEST(BankedLeaderTest, NobodyOnASharedTopEmptyOrNonPositiveTally) {
+    EXPECT_FALSE(bankedLeader(ffaWithKills(3, {{4, 2}, {5, 2}})).has_value());
+    EXPECT_FALSE(bankedLeader(ffaWithKills(3, {})).has_value());
+    EXPECT_FALSE(bankedLeader(ffaWithKills(3, {{4, 0}, {5, -1}})).has_value());
 }
 
-TEST(KillLimitWinnerTest, NobodyInAnotherMode) {
+TEST(BankedLeaderTest, NobodyInAnotherMode) {
     GameMap const map = flatFloor();
     ModeRules team = teamKillsRules();
     team.score_limit = 1;
     MatchState t = withRules(team, map, worldAt(atSeconds(0)));
     t.agent_kills = {{4, 5}};
-    EXPECT_FALSE(killLimitWinner(t).has_value());
+    EXPECT_FALSE(bankedLeader(t).has_value());
     ModeRules lives = teamlessKillsRules(1);
     lives.scoring = ScoringKind::k_lives;
     MatchState l = withRules(lives, map, worldAt(atSeconds(0)));
     l.agent_kills = {{4, 5}};
-    EXPECT_FALSE(killLimitWinner(l).has_value());
+    EXPECT_FALSE(bankedLeader(l).has_value());
 }
 
 TEST(StepMatchTest, AnIntermissionWithTooFewEntrantsAbandonsTheMatchIntoWarmup) {
@@ -4294,7 +4294,7 @@ TEST(StepMatchFlagScoreTest, ACarrierKillJumpingPastTheLimitEndsTheMatchNamingIt
     MatchStep const out = f.kills({DeathEvent{.killer = 2, .victim = 1}});
     ASSERT_GT(killsOf(out.next, 2), 3) << "the tally passes the limit without equalling it";
     EXPECT_EQ(out.next.phase, MatchPhase::k_intermission);
-    EXPECT_EQ(killLimitWinner(out.next), std::optional<std::uint64_t>{2});
+    EXPECT_EQ(bankedLeader(out.next), std::optional<std::uint64_t>{2});
     std::optional<MatchEventData> const end = firstOf(out.events, MatchEventKind::k_match_end);
     ASSERT_TRUE(end.has_value());
     EXPECT_EQ(end->subject_agent, 2u);
