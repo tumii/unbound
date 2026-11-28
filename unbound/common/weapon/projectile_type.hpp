@@ -10,7 +10,8 @@ namespace weapon {
 enum class ProjectileType : U8 {
     k_none = 0,      ///< melee, placed items
     k_ball,          ///< development test ball
-    k_bullet_light,  ///< pistol, revolver, shotgun, chaingun
+    k_bullet_light,  ///< pistol, shotgun, chaingun s/m/l (the protector turret's rounds too)
+    k_bullet_heavy,  ///< revolver: flies and hits as `k_bullet_light`, drawn darker
     k_disc,
     k_bolt,
     k_grenade,
@@ -27,6 +28,13 @@ enum class ProjectileType : U8 {
     //
     k_count  ///< sentinel for size check (must stay last)
 };
+
+/// \brief Whether `p` is a bullet body: `k_bullet_light` or `k_bullet_heavy`; false for every other
+///   value, `k_none` and `k_count` included. Every rule about bullets (pair collisions, drawn
+///   radius, tracer, fly-by) reads this instead of naming one body. Pure, constexpr.
+[[nodiscard]] constexpr bool isBullet(ProjectileType p) {
+    return p == ProjectileType::k_bullet_light || p == ProjectileType::k_bullet_heavy;
+}
 }  // namespace weapon
 }  // namespace common
 }  // namespace unbound
