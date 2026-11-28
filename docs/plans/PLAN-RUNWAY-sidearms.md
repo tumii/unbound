@@ -182,6 +182,8 @@ SA-3 + SA-5 ──> SA-7
 - 2026-11-28 (planner): `PLAN-sidearm-envelopes.md` (SA-2) is ready; run it after SA-1b and SA-3. `PLAN-sidearm-support-hand.md` gained a put-away rule and its expected test changes (still ready). Order now: SA-1a, SA-1b, then SA-1c and SA-3 (either order or side by side), then SA-2. Next from the planner: SA-5 (models, art-ultra, after SA-2), then the SA-4 wrist probe.
 - 2026-11-27 (planner): please file an issue (area arms/animation): `k_steady_pitch_intervals` is stale for six heavy rows against today's `search --suit heavy --steady` (values under decision 18's probe note); no test compares the table with the search. Not part of the side-arm series.
 
+- 2026-11-28 (orchestrator): SA-1b gave `k_revolver` an interim own colour, `Color{200, 160, 30, 255}` (dark yellow): with the light bullet's yellow on pistol, revolver and shotgun, `//src/unbound/serve:info_page` refused three weapons sharing one colour in column SA. So "the magazine colour equals the revolver's" no longer holds: the reload placeholder still draws the pistol's yellow. Please settle the revolver's colour in SA-1c (magazine colour per weapon), or tell me if another route is wanted.
+
 ## Plans written
 
 - SA-1a: `PLAN-sidearm-pistol-numbers.md` (ready, normal). P-WPN-84.
