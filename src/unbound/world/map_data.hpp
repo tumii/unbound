@@ -225,7 +225,7 @@ void buildRegionIndex(GameMap* map);
 /// \detail A layer round-trips as its grid size, heights, normals, style and `pair_bounded`, each
 ///   bit for bit. A file written by a build with a different layout fails to load or yields a
 ///   wrong map. `structure_grid` is `buildStructureGrid(structures)`, so it covers the loaded
-///   structures.
+///   structures. `flag_modes` round-trips with saveMap; its byte follows the 8-byte magic.
 /// \throws std::runtime_error on any read/format error. Throws when a layer height is not finite
 ///   (NaN, +infinity or -infinity); that message contains "non-finite height", the layer index and
 ///   the sample index. Throws when a callout's name count exceeds k_max_callout_name_bytes or its
@@ -237,6 +237,8 @@ void buildRegionIndex(GameMap* map);
 ///   - a feature look byte that is no FeatureLook: "unknown feature look";
 ///   - mapFeaturesError(map) set once the features are read: "bad feature", followed by that
 ///     message.
+///   Throws when the flag-modes byte has a bit above bit 1 set: message contains "unknown flag
+///   modes".
 /// \todo ISSUE 26-09-06-00 Stale .ubdmap files fail with bad_alloc / read error
 /// \todo ISSUE 26-11-25-15 loadMap does not say whether the region index comes back built
 GameMap loadMap(std::string const& path);
@@ -267,7 +269,8 @@ GameMap loadMap(std::string const& path);
 ///   such a file. A layer round-trips as its grid size,
 ///   heights, normals, style and `pair_bounded`, each bit for bit. Heights are written as they
 ///   are, a non-finite one included; loadMap rejects such a file. `structure_grid` is not
-///   written: the bytes are those of the same map with a default grid.
+///   written: the bytes are those of the same map with a default grid. `flag_modes` is written as
+///   flagModesByte directly after the 8-byte magic.
 void saveMap(GameMap const& map, std::string const& path);
 
 /// \brief Samples layer 0's height and normal at world (x, y), given in
