@@ -1,4 +1,4 @@
-load("@rules_python//python:defs.bzl", "py_test")
+load("@rules_python//python:defs.bzl", "py_binary", "py_test")
 
 # Tribes 2 .mis/.ter -> map source converter.
 # Pure stdlib, like maps/*_source/gen_*.py; no bazel data dep on real Tribes 2
@@ -284,4 +284,15 @@ py_test(
     # A Linux-side authoring tool: the Windows box (no Python) skips it as
     # incompatible rather than failing `bazel test //...`.
     target_compatible_with = ["@platforms//os:linux"],
+)
+
+# Widens the team-1/2 spawn zones of two-team manifests to 2/3 of the play area
+# across and 2/3 of the room behind the base; see README.md.
+py_binary(
+    name = "widen_spawn_zones",
+    srcs = ["widen_spawn_zones.py"],
+    legacy_create_init = False,
+    main = "widen_spawn_zones.py",
+    target_compatible_with = ["@platforms//os:linux"],
+    visibility = ["//maps:__pkg__"],
 )

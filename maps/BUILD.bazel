@@ -265,6 +265,63 @@ filegroup(
     ],
 )
 
+# The 24 two-team manifests whose spawn zones widen_spawn_zones.py governs, with
+# each layer-0 PNG its play-area fallback reads, for maps/tools' check over them.
+filegroup(
+    name = "widened_spawn_manifests",
+    srcs = [
+        "arx_novena_ta_source/arx_novena_ta.json",
+        "arx_novena_ta_source/arx_novena_ta_layer0.png",
+        "dangerous_crossing_t1_source/dangerous_crossing_t1.json",
+        "dangerous_crossing_t1_source/dangerous_crossing_t1_layer0.png",
+        "dangerous_crossing_t2_source/dangerous_crossing_t2.json",
+        "dangerous_crossing_t2_source/dangerous_crossing_t2_layer0.png",
+        "dangerous_crossing_ta_source/dangerous_crossing_ta.json",
+        "dangerous_crossing_ta_source/dangerous_crossing_ta_layer0.png",
+        "katabatic_ta_source/katabatic_ta.json",
+        "katabatic_ta_source/katabatic_ta_layer0.png",
+        "raindance_t1_source/raindance_t1.json",
+        "raindance_t1_source/raindance_t1_layer0.png",
+        "raindance_t2_source/raindance_t2.json",
+        "raindance_t2_source/raindance_t2_layer0.png",
+        "raindance_ta_source/raindance_ta.json",
+        "raindance_ta_source/raindance_ta_layer0.png",
+        "t1_dangerous_crossing_source/t1_dangerous_crossing.json",
+        "t1_dangerous_crossing_source/t1_dangerous_crossing_layer0.png",
+        "t1_raindance_source/t1_raindance.json",
+        "t1_raindance_source/t1_raindance_layer0.png",
+        "t1_rollercoaster_source/t1_rollercoaster.json",
+        "t1_rollercoaster_source/t1_rollercoaster_layer0.png",
+        "t1_scarabrae_source/t1_scarabrae.json",
+        "t1_scarabrae_source/t1_scarabrae_layer0.png",
+        "t1_stonehenge_source/t1_stonehenge.json",
+        "t1_stonehenge_source/t1_stonehenge_layer0.png",
+        "t2_dangerous_crossing_source/t2_dangerous_crossing.json",
+        "t2_dangerous_crossing_source/t2_dangerous_crossing_layer0.png",
+        "t2_katabatic_source/t2_katabatic.json",
+        "t2_katabatic_source/t2_katabatic_layer0.png",
+        "t2_raindance_source/t2_raindance.json",
+        "t2_raindance_source/t2_raindance_layer0.png",
+        "t2_riverdance_source/t2_riverdance.json",
+        "t2_riverdance_source/t2_riverdance_layer0.png",
+        "t2_scarabrae_source/t2_scarabrae.json",
+        "t2_scarabrae_source/t2_scarabrae_layer0.png",
+        "ta_arx_novena_source/ta_arx_novena.json",
+        "ta_arx_novena_source/ta_arx_novena_layer0.png",
+        "ta_dangerous_crossing_source/ta_dangerous_crossing.json",
+        "ta_dangerous_crossing_source/ta_dangerous_crossing_layer0.png",
+        "ta_drydock_source/ta_drydock.json",
+        "ta_drydock_source/ta_drydock_layer0.png",
+        "ta_katabatic_source/ta_katabatic.json",
+        "ta_katabatic_source/ta_katabatic_layer0.png",
+        "ta_raindance_source/ta_raindance.json",
+        "ta_raindance_source/ta_raindance_layer0.png",
+        "ubd_skatepark_source/ubd_skatepark.json",
+        "ubd_skatepark_source/ubd_skatepark_layer0.png",
+    ],
+    visibility = ["//maps/tools:__pkg__"],
+)
+
 # The ten converted T1/T2 classic manifests, for maps/tools' checks over the
 # converters' committed output.
 filegroup(
