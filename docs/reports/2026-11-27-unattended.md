@@ -102,3 +102,13 @@ Next for a fresh orchestrator session:
   Checklist: STATUS unchanged (summary holds); status/maps touched (spawn zones line); issues unchanged (follow-ups `ter_to_source.py` and editor are noted in status, not filed); PLAYTEST touched (P-MAP-104); KEYS unchanged; MAP unchanged (no C++ header; tool listed in maps status); plan deleted; worktree and branch removed; no journal.
 - PLAN-sidearm-hold (SA-4): the light holds its side arms centred and two-handed under a new wrist rule in the hold search (light only); a 4 mm support-hand gap lets the heavy support its side arms at -40..35; residuals 421; kernel 0xef993b0f32a3d353. Round 1: one BUILD dep. Critic: mergeable, leftovers filed. MERGED 8fadfec, 854 unit + 14 smoke.
   Checklist: STATUS touched (kernel hash); status/animation touched (side-arm support line); issues touched (26-11-28-17 new; 26-09-19-01 (h) narrowed); PLAYTEST touched (P-ARM-73); KEYS unchanged (no binding); MAP unchanged (no header added or moved); plan deleted (runway notes for the planner); worktree and branch removed; no journal.
+
+## Points of attention (session orchestrator-11-28)
+
+- Worktrees: coders that leave background work keep their worktree locked after they exit (stale pid in the lock reason); `git worktree unlock` plus `remove --force` cleared them. Probe worktrees appear locked at old heads and vanish on their own; the developer plans an orchestration fix.
+- Plans written before a sibling merged (map rename, flag modes) carried old names; a rename table in the brief as a binding addendum was enough every time.
+- Two plans reused playtest IDs already taken in the same series (P-MOD-85); planners writing in parallel should claim IDs from main at write time.
+- The sandbox refused commit commands carrying attribution trailers for one coder_low run; its commits landed without them.
+- Coders running the gate scripts beside the suite killed their own Bazel server more than once; the brief line "never run gate scripts concurrently with the suite" stopped it.
+- The art critic read steady-pitch rows as the release points; for side-arm support the reach margin releases first. A brief line naming the weight rule would save the extra batch.
+
