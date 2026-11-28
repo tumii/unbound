@@ -920,9 +920,11 @@ cc_binary(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        "//src/unbound/session:command_rules",
         "//src/unbound/session:host_session",
         "//src/unbound/session:local_session",
         "//src/unbound/session:session_view",
+        "//src/unbound/session:session_world",
         "//src/unbound/render:imgui_ui_scale",
         "//src/unbound/render:ui_scale",
         "//src/unbound/world:color_palette",
@@ -1072,8 +1074,10 @@ cc_binary(
     deps = [
         ":cli_args",
         "//src/unbound/config:loadout_config",
+        "//src/unbound/session:command_rules",
         "//src/unbound/session:dedicated_server",
         "//src/unbound/session:hosting",
+        "//src/unbound/session:session_world",
         "//src/unbound/shell:view_policy",
         "//src/unbound/config",
         "//src/unbound/physics:types",
