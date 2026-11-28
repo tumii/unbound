@@ -709,18 +709,21 @@ struct MatchBannerViewer {
 ///   viewer's business (someone else's promotion or elimination).
 /// \detail k_overtime shows "OVERTIME" in `k_banner_alert_color` to every viewer (own team,
 ///   enemy team, teamless or spectating alike).
-///   k_match_end with winner_team 0 and subject 0 (a drawn continuous match) shows "MATCH DRAW"
-///   in `k_banner_neutral_color` to every viewer; any other k_match_end shows "MATCH WON" to the
-///   viewer that is its non-zero subject or on its winner team, "MATCH LOST" to another viewer on
-///   a numbered team, "MATCH OVER" to the rest.
-///   k_map_end shows "MAP WON" in `k_banner_good_color` to the viewer that is its non-zero
-///   subject, "MAP OVER" in `k_banner_neutral_color` to everyone else.
+///   k_match_end with detail != k_verdict_detail_winner and winner_team 0 (a drawn or leaderless
+///   match) shows "MATCH DRAW" in `k_banner_neutral_color` to every viewer. Any other k_match_end
+///   shows "MATCH WON" to the viewer whose agent_id equals subject_agent when detail is
+///   k_verdict_detail_winner (agent 0 included) or who is on winner_team, "MATCH LOST" to
+///   another viewer on a numbered team, and "MATCH OVER" to the rest.
+///   k_map_end shows "MAP WON" in `k_banner_good_color` to the viewer whose agent_id equals
+///   subject_agent when detail is k_verdict_detail_winner (agent 0 included), and "MAP OVER" in
+///   `k_banner_neutral_color` to everyone else.
 ///   k_countdown shows its value as text to every viewer in `k_banner_neutral_color`: "3", "2",
 ///   "1" for values 3, 2, 1 and "GO" for 0; any other value is a k_none banner.
 [[nodiscard]] inline constexpr MatchBanner matchBannerFor(MatchEventData const& event,
                                                           MatchBannerViewer const& viewer) {
     bool const own_team = isNumberedTeam(viewer.team_id);
     bool const subject_is_viewer = event.subject_agent == viewer.agent_id;
+    bool const names_winner = event.detail == k_verdict_detail_winner;
     switch (event.kind) {
         case MatchEventKind::k_round_start:
             return MatchBanner{MatchBannerKind::k_round_start, k_banner_neutral_color, "ROUND",
@@ -738,12 +741,11 @@ struct MatchBannerViewer {
             }
             return MatchBanner{MatchBannerKind::k_round_over, k_banner_neutral_color, "ROUND OVER"};
         case MatchEventKind::k_match_end:
-            // ISSUE 26-11-03-23 agent id 0 doubles as nobody (the ego can be the subject).
-            if (event.winner_team == 0 && event.subject_agent == 0) {
+            if (event.winner_team == 0 && !names_winner) {
                 return MatchBanner{MatchBannerKind::k_match_draw, k_banner_neutral_color,
                                    "MATCH DRAW"};
             }
-            if ((subject_is_viewer && event.subject_agent != 0) ||
+            if ((subject_is_viewer && names_winner) ||
                 (own_team && viewer.team_id == event.winner_team)) {
                 return MatchBanner{MatchBannerKind::k_match_won, k_banner_good_color, "MATCH WON"};
             }
@@ -778,7 +780,7 @@ struct MatchBannerViewer {
         case MatchEventKind::k_overtime:
             return MatchBanner{MatchBannerKind::k_overtime, k_banner_alert_color, "OVERTIME"};
         case MatchEventKind::k_map_end:
-            if (subject_is_viewer && event.subject_agent != 0) {
+            if (subject_is_viewer && names_winner) {
                 return MatchBanner{MatchBannerKind::k_map_won, k_banner_good_color, "MAP WON"};
             }
             return MatchBanner{MatchBannerKind::k_map_over, k_banner_neutral_color, "MAP OVER"};

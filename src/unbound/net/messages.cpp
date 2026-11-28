@@ -600,7 +600,8 @@ std::vector<std::byte> encodeMatchSummary(MatchSummary const& summary) {
     putByte(out, static_cast<std::uint8_t>(summary.mode));
     putLe(out, summary.round_index, 4);
     putLe(out, static_cast<std::uint64_t>(toNanos(summary.tick)), 8);
-    putLe(out, summary.winner_agent, 8);
+    putByte(out, summary.winner_agent.has_value() ? 1 : 0);
+    putLe(out, summary.winner_agent.value_or(0), 8);
     putByte(out, summary.winner_team);
     for (std::int64_t const score : summary.team_scores) {
         putLe(out, static_cast<std::uint64_t>(score), 8);
@@ -656,7 +657,10 @@ MatchSummary decodeMatchSummary(std::vector<std::byte> const& datagram) {
     summary.mode = static_cast<ModeKind>(mode);
     summary.round_index = static_cast<std::uint32_t>(in.le(4));
     summary.tick = tickFromNanos(in.i64());
-    summary.winner_agent = in.le(8);
+    std::uint8_t const has_winner_agent = in.u8();
+    requireSummary(has_winner_agent < 2);
+    std::uint64_t const winner_agent = in.le(8);
+    if (has_winner_agent == 1) summary.winner_agent = winner_agent;
     summary.winner_team = in.u8();
     for (std::int64_t& score : summary.team_scores) score = in.i64();
     std::uint8_t const row_count = in.u8();

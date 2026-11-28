@@ -2317,6 +2317,52 @@ TEST(MatchSummaryCodecTest, RejectsAnotherTypeAndTruncation) {
     EXPECT_THROW((void)decodeMatchSummary(dg), std::runtime_error);
 }
 
+TEST(MatchSummaryCodecTest, EveryWinnerAgentPresenceRoundTrips) {
+    for (std::optional<std::uint64_t> const winner :
+         {std::optional<std::uint64_t>{}, std::optional<std::uint64_t>{0},
+          std::optional<std::uint64_t>{7}}) {
+        MatchSummary s = fullSummary(2, "pilot");
+        s.winner_team = 0;
+        s.winner_agent = winner;
+        MatchSummary const back = decodeMatchSummary(encodeMatchSummary(s));
+        EXPECT_EQ(back.winner_agent, winner);
+        EXPECT_EQ(back, s);
+    }
+}
+
+TEST(MatchSummaryCodecTest, AWinnerPresenceByteOfTwoIsBad) {
+    MatchSummary absent = fullSummary(1, "a");
+    absent.winner_agent = std::nullopt;
+    MatchSummary ego = absent;
+    ego.winner_agent = 0;
+    std::vector<std::byte> dg = encodeMatchSummary(absent);
+    dg[differingByte(dg, encodeMatchSummary(ego))] = std::byte{2};
+    try {
+        (void)decodeMatchSummary(dg);
+        ADD_FAILURE() << "a presence byte of 2 decoded";
+    } catch (std::runtime_error const& e) {
+        EXPECT_STREQ(e.what(), "net message: bad match summary");
+    }
+}
+
+TEST(MatchSummaryCodecTest, ADatagramEndingAtTheWinnerPresenceByteIsTruncated) {
+    MatchSummary absent = fullSummary(1, "a");
+    absent.winner_agent = std::nullopt;
+    MatchSummary ego = absent;
+    ego.winner_agent = 0;
+    std::vector<std::byte> const dg = encodeMatchSummary(absent);
+    std::size_t const presence = differingByte(dg, encodeMatchSummary(ego));
+    for (std::size_t const size : {presence, presence + 1}) {
+        std::vector<std::byte> const cut(dg.begin(), dg.begin() + static_cast<long>(size));
+        try {
+            (void)decodeMatchSummary(cut);
+            ADD_FAILURE() << "a datagram of " << size << " bytes decoded";
+        } catch (std::runtime_error const& e) {
+            EXPECT_STREQ(e.what(), "net message: truncated match summary") << size;
+        }
+    }
+}
+
 TEST(MatchSummaryCodecTest, RejectsOutOfRangeKindModeRoleWeaponAndAwardBytes) {
     MatchSummary base = fullSummary(1, "a");
     base.rows[0].stats.accuracy = {{weapon::WeaponType::k_pistol, WeaponAccuracy{2, 1}}};

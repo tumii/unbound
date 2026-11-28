@@ -982,7 +982,10 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
     dropStaleRoles();
     m_match_events = std::move(match_step.events);
     if (phase_before != MatchPhase::k_live && m_match.phase == MatchPhase::k_live) {
-        if (phase_before == MatchPhase::k_warmup) resetMatchStatsTable(m_match_stats.match);
+        if (phase_before == MatchPhase::k_warmup) {
+            resetMatchStatsTable(m_match_stats.match);
+            for (auto& row : m_stats) row.second = PlayerStats{};
+        }
         clearStatsLivesAndWindows(m_match_stats.memory);
     }
     m_match_summaries.clear();
@@ -991,8 +994,10 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
             continue;
         }
         if (event.kind == MatchEventKind::k_match_end && !roundBased(m_match) &&
-            m_match.rules.team_count == 0) {
-            event.subject_agent = killLimitWinner(m_match).value_or(matchTopScorer());
+            m_match.rules.team_count == 0 && m_match.rules.scoring != ScoringKind::k_kills) {
+            std::optional<std::uint64_t> const top = matchTopScorer();
+            event.subject_agent = top.value_or(0);
+            event.detail = top ? k_verdict_detail_winner : std::uint8_t{0};
         }
         m_match_summaries.push_back(buildMatchSummary(event));
         if (m_match_summaries.back().kind == MatchSummaryKind::k_map) {
@@ -1040,14 +1045,12 @@ std::int64_t GameServer::scoreboardScore(std::uint64_t agent_id) const {
         score = scoreFor(s.kills, s.damage_dealt, s.captures, s.returns,
                          scoreWeightsFor(m_match.rules.scoring));
     }
-    if (modeHasRoles(m_match.rules.kind)) {
-        auto const row = m_match_stats.map.rows.find(agent_id);
-        if (row != m_match_stats.map.rows.end()) score += row->second.extra_points_milli / 1000;
-    }
+    auto const row = m_match_stats.map.rows.find(agent_id);
+    if (row != m_match_stats.map.rows.end()) score += row->second.extra_points_milli / 1000;
     return score;
 }
 
-std::uint64_t GameServer::matchTopScorer() const {
+std::optional<std::uint64_t> GameServer::matchTopScorer() const {
     ScoreWeights const weights = scoreWeightsFor(m_match.rules.scoring);
     std::uint64_t best_id = 0;
     std::int64_t best_score = 0;
@@ -1065,7 +1068,8 @@ std::uint64_t GameServer::matchTopScorer() const {
             shared = true;
         }
     }
-    return any && !shared ? best_id : 0;
+    if (!any || shared) return std::nullopt;
+    return best_id;
 }
 
 MatchSummary GameServer::buildMatchSummary(MatchEventData const& event) {
@@ -1076,7 +1080,7 @@ MatchSummary GameServer::buildMatchSummary(MatchEventData const& event) {
     summary.mode = m_match.rules.kind;
     summary.round_index = event.round_index;
     summary.tick = m_world.tick;
-    summary.winner_agent = event.subject_agent;
+    if (event.detail == k_verdict_detail_winner) summary.winner_agent = event.subject_agent;
     summary.winner_team = event.winner_team;
     summary.team_scores = m_match.team_scores;
     MatchStatsTable const& table =
@@ -1102,7 +1106,7 @@ MatchSummary GameServer::buildMatchSummary(MatchEventData const& event) {
             row.score = scoreFor(row.base.kills, row.base.damage_dealt, row.base.captures,
                                  row.base.returns, weights);
         }
-        if (modeHasRoles(m_match.rules.kind)) row.score += row.stats.extra_points_milli / 1000;
+        row.score += row.stats.extra_points_milli / 1000;
     }
     if (summary.kind == MatchSummaryKind::k_map) {
         summary.awards = pickAwards(summary.mode, summary.rows);
