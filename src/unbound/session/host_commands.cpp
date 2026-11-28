@@ -50,6 +50,12 @@ void rebuildOnActiveMap(HostCommandTarget& target) {
                                         target.spawn_hold));
 }
 
+/// \brief The name a flag-mode refusal quotes: `preset` when non-empty, else
+///   modeName(rules.kind).
+std::string refusalModeName(std::string const& preset, ModeRules const& rules) {
+    return preset.empty() ? std::string(modeName(rules.kind)) : preset;
+}
+
 }  // namespace
 
 HostCommandOutcome executeHostCommand(HostCommandTarget& target, PendingCommand const& pending) {
@@ -59,26 +65,39 @@ HostCommandOutcome executeHostCommand(HostCommandTarget& target, PendingCommand 
             using Command = std::decay_t<decltype(command)>;
             if constexpr (std::is_same_v<Command, ChangeMapCommand>) {
                 try {
-                    GameMap new_map =
+                    GameMap candidate =
                         loadMap(platform::resolveRuntimePath(mapPathForStem(command.stem)));
-                    target.owned_map = std::move(new_map);
+                    bool reset_teams = command.mode.has_value();
+                    ModeRules next = target.mode_rules;
+                    std::string next_preset = target.running_preset;
+                    if (command.mode) {
+                        next = rulesForModeChange(*command.mode, command.preset.value_or(""),
+                                                  target.configured_rules, target.ctf_overtime_min,
+                                                  target.rule_overlay);
+                        next_preset = command.preset.value_or("");
+                    } else {
+                        next = withRuleOverlay(target.mode_rules, target.rule_overlay);
+                    }
+                    if (std::optional<std::string> refusal =
+                            flagModeRefusal(next, refusalModeName(next_preset, next),
+                                            candidate.flag_modes, command.stem)) {
+                        std::printf("[%s] map '%s' refused: %s\n", target.log_tag,
+                                    command.stem.c_str(), refusal->c_str());
+                        std::array<std::string, 1> const line{std::move(*refusal)};
+                        target.host.deliverPrivateChat(pending.from_agent, line);
+                        return;
+                    }
+                    target.owned_map = std::move(candidate);
                     target.active_map = &*target.owned_map;
                     target.map_stem = command.stem;
-                    bool reset_teams = command.mode.has_value();
                     if (command.mode) {
-                        target.mode_rules = rulesForModeChange(
-                            *command.mode, command.preset.value_or(""), target.configured_rules,
-                            target.ctf_overtime_min, target.rule_overlay);
-                        target.running_preset = command.preset.value_or("");
+                        target.mode_rules = next;
+                        target.running_preset = next_preset;
                         target.host.setModeRules(target.mode_rules);
-                    } else {
-                        ModeRules const next =
-                            withRuleOverlay(target.mode_rules, target.rule_overlay);
-                        if (next != target.mode_rules) {
-                            reset_teams = next.team_count != target.mode_rules.team_count;
-                            target.mode_rules = next;
-                            target.host.setModeRules(target.mode_rules);
-                        }
+                    } else if (next != target.mode_rules) {
+                        reset_teams = next.team_count != target.mode_rules.team_count;
+                        target.mode_rules = next;
+                        target.host.setModeRules(target.mode_rules);
                     }
                     rebuildOnActiveMap(target);
                     if (reset_teams) {
@@ -99,10 +118,21 @@ HostCommandOutcome executeHostCommand(HostCommandTarget& target, PendingCommand 
                 restartReplayMap(target.replay, target.map_stem, target.log_tag);
                 outcome.world_rebuilt = true;
             } else if constexpr (std::is_same_v<Command, SetModeCommand>) {
-                target.mode_rules = rulesForModeChange(
+                ModeRules const next = rulesForModeChange(
                     command.kind, command.preset.value_or(""), target.configured_rules,
                     target.ctf_overtime_min, target.rule_overlay);
-                target.running_preset = command.preset.value_or("");
+                std::string const next_preset = command.preset.value_or("");
+                std::string const name = refusalModeName(next_preset, next);
+                if (std::optional<std::string> refusal = flagModeRefusal(
+                        next, name, target.active_map->flag_modes, target.map_stem)) {
+                    std::printf("[%s] mode '%s' refused: %s\n", target.log_tag, name.c_str(),
+                                refusal->c_str());
+                    std::array<std::string, 1> const line{std::move(*refusal)};
+                    target.host.deliverPrivateChat(pending.from_agent, line);
+                    return;
+                }
+                target.mode_rules = next;
+                target.running_preset = next_preset;
                 target.host.setModeRules(target.mode_rules);
                 rebuildOnActiveMap(target);
                 target.host.resetTeamsForNewMode();
