@@ -520,22 +520,24 @@ HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim, Tick
         WeaponBoxPose const reload_held = firingWeaponPose(state, reload_aim, current);
         double const progress = reload->progress;
         HandTarget const normal = left;
-        Vec3<Length> point{};
-        if (reload->kind == ReloadKind::k_pistol_magazine ||
-            reload->kind == ReloadKind::k_revolver_drum) {
-            point = detail::pistolMagazineCenter(reload_held, held_weapon, progress)
-                        .value_or(triggerGripPoint(reload_held, held_weapon) -
-                                  reload_held.up * MilliMeterF64{k_pistol_magazine_seat_drop});
+        bool const shotgun = reload->kind == ReloadKind::k_shotgun_break;
+        HandTarget planned{};
+        if (reload->kind == ReloadKind::k_pistol_magazine) {
+            planned = detail::pistolMagazineHand(reload_held, suit, progress);
+        } else if (reload->kind == ReloadKind::k_revolver_drum) {
+            planned = detail::revolverDrumHand(reload_held, suit, progress);
         } else {
-            point = detail::shotgunBreechPoint(
+            Vec3<Length> const breech = detail::shotgunBreechPoint(
                 reload_held, detail::shotgunBreakShare(progress) * detail::shotgunBreakMaxRad());
+            planned = HandTarget{.palm = breech,
+                                 .forward = reload_held.forward,
+                                 .up = reload_held.up,
+                                 .grip = HandGrip::k_fist};
         }
         Vec3<Length> const wrist = detail::clampedToReach(
-            ready_left.shoulder, point - reload_held.forward * to_palm, reach);
-        bool const shotgun = reload->kind == ReloadKind::k_shotgun_break;
+            ready_left.shoulder, planned.palm - planned.forward * to_palm, reach);
         HandTarget const on =
-            detail::handFromWrist(suit, wrist, reload_held.forward,
-                                  shotgun ? reload_held.up : -reload_held.up, HandGrip::k_fist);
+            detail::handFromWrist(suit, wrist, planned.forward, planned.up, planned.grip);
         if (left_hold == HandHold::k_ready) {
             left_hint = detail::readyElbowHint(ready_left, left_hint);
             ready_elbow_share = progress < k_reload_hand_in ? 1.0 - (progress / k_reload_hand_in)

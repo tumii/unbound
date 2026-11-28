@@ -331,11 +331,10 @@ inline constexpr double k_tube_lift_hint_back_share = 0.85;
 ///     swing direction of that progress); `u = levelUp(f, heading.right)`, `k_fist`. The grab and
 ///     the put-back are the "Melee" rule below.
 ///   - `k_reload` at reload progress `p` on `G = firingWeaponPose(state, reloadHoldAim(state, aim,
-///   now), current)`: the planned
-///     point `X(p)`, `f = G.forward`, `u = -G.up` for `k_pistol_magazine` and `u = G.up` for
-///     `k_shotgun_break`, `k_fist`; the wrist `X(p) - f * o` is clamped
-///     to reach (`detail::clampedToReach(left shoulder, ., R)`) and `P` is that clamped wrist plus
-///     `f * o`.
+///     now), current)`: the planned target `K(p)` (the "Reload." rule below) with palm `X`,
+///     forward `f` and up `u`; the wrist `X - f * o` is clamped to reach
+///     (`detail::clampedToReach(left shoulder, ., R)`) and `P` is that clamped wrist plus `f * o`,
+///     with `K(p)`'s `f`, `u` and grip.
 ///
 ///   Blends. `blend(A, B, s)` of two hand targets: `P = P_A + (P_B - P_A) * s`; `f = f_A + (f_B -
 ///   f_A) * s` normalised (`f_A` when shorter than 1e-6); `u = u_A + (u_B - u_A) * s` made
@@ -567,17 +566,14 @@ inline constexpr double k_tube_lift_hint_back_share = 0.85;
 ///   is the left target the rules above give (for the side-arm pistol its settled left target:
 ///   the support, hold `k_support`, where its interval and reach give `w == 1`, as on every suit
 ///   at level aim; an easing support; or the ready target, where they give `w == 0`),
-///   `K(p)`
-///   the `k_reload` target of the planned point `X(p)` with `forward = G.forward` and grip
-///   `k_fist`, `up = -G.up` (palm up) for `k_pistol_magazine` and `up = +G.up` (back of the hand
-///   up) for `k_shotgun_break`: for `k_pistol_magazine` `X(p) = detail::pistolMagazineCenter(G, w,
-///   p)` (the magazine's centre, `pistolMagazinePose`; `w` the held weapon), or
-///   `triggerGripPoint(G, w) - G.up * k_pistol_magazine_seat_drop` (the seated magazine's centre)
-///   from `p = 0.8` on; for `k_shotgun_break` `X(p) =
+///   `K(p)` the planned `k_reload` target: `detail::pistolMagazineHand(G, suit, p)` for
+///   `k_pistol_magazine` (palm up under the loose magazine, grip `k_open`),
+///   `detail::revolverDrumHand(G, suit, p)` for `k_revolver_drum` (palm on the drum's left side,
+///   grip `k_open`), and for `k_shotgun_break` a `k_fist` with its palm on `X(p) =
 ///   detail::shotgunBreechPoint(G, detail::shotgunBreakShare(p) * detail::shotgunBreakMaxRad())`
-///   (the centre of the broken barrels' rear faces, `shotgunBreakRad`). The palm is on the planned
-///   point where its wrist is within reach, else the wrist is at the arm's full reach toward `X(p)
-///   - f * o` (the magazine sticks out of that fist, `pistolMagazinePose`). When `N`'s hold was
+///   (the centre of the broken barrels' rear faces, `shotgunBreakRad`), `forward = G.forward`,
+///   `up = +G.up` (back of the hand up). The palm is on `K(p)`'s palm where its wrist is within
+///   reach, else the wrist is at the arm's full reach toward `K(p)`'s wrist. When `N`'s hold was
 ///   `k_ready` (the ready target, or a support or steady eased less than halfway in; not when it
 ///   was `k_support`, `k_steady` or `k_laser`), the reload arm bends toward
 ///   `detail::readyElbowHint(ready left arm)` instead of the usual left hint, and its elbow is
@@ -588,14 +584,18 @@ inline constexpr double k_tube_lift_hint_back_share = 0.85;
 ///   two-bone solve (no numeric bound is promised); the wrist is still the solved one. For
 ///   `k_shotgun_break` the left grip is `k_fist` for every `p` (also in the blend windows, where
 ///   the blend alone would show `N`'s grip for the first and last share); for `k_pistol_magazine`
-///   the grip follows the blend. The current side arm's held box, its elbow pole and its settled
-///   hold targets, and the reload gun `G` of this rule, are posed for `A = reloadHoldAim(state,
-///   aim, now)` (reload_pose.hpp) instead of `aim`. During a pistol or revolver reload on the
-///   side-arm carrier, the gun and the right arm take the settled hold of the reload pitch, eased
-///   in over `p < 0.2` and out over `p > 0.8`; elsewhere `A == aim`. Every other part of this
-///   rule reads `aim`. The right arm is the settled right arm for `A`: `humanArmPoses(state, aim,
-///   now, motion, presentation).right` equals `humanArmPoses(S, A, now, motion,
-///   presentation).right`, with `S` the same state with no reload running.
+///   and `k_revolver_drum` the grip follows the blend (`k_open` for `0.2 <= p < 0.8`). The current
+///   side arm's held box, its elbow pole and its settled hold targets, and the reload gun `G` of
+///   this rule, are posed for `A = reloadHoldAim(state, aim, now)` (reload_pose.hpp) instead of
+///   `aim`. During a pistol or revolver reload on the side-arm carrier, the gun and the right arm
+///   take the settled hold of the reload pitch, eased in over `p < 0.2` and out over `p > 0.8`;
+///   elsewhere `A == aim`. Every other part of this rule reads `aim`. The right arm is the settled
+///   right arm for `A`: `humanArmPoses(state, aim, now, motion, presentation).right` equals
+///   `humanArmPoses(S, A, now, motion, presentation).right`, with `S` the same state with no reload
+///   running. During a pistol or revolver reload on the side-arm carrier, for `0.2 <= p < 0.8`, the
+///   left palm centre is within 1 mm of `K(p)`'s palm at every view pitch (the reload pose keeps
+///   the gun inside the band where it is in reach), and no point of a part of `looseReloadParts`
+///   lies strictly inside a box of the left hand (`humanHandPoses`).
 ///
 ///   Hand follow. With `motion.hand_follow` set (animation/hand_follow.hpp's offsets), outside
 ///   the buckler and the melee rules (neither `bucklerUp(state)` nor a swing in flight nor a
