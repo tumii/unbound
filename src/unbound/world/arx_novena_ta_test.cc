@@ -333,6 +333,120 @@ TEST_F(ArxNovenaTaTest, PagodaRoofsFloatOverBevelledBases) {
     }
 }
 
+TEST_F(ArxNovenaTaTest, FrontCornersOfThePlateAreOpen) {
+    double const pts[][3] = {{-210, 275, 34.5}, {-125, 275, 34.5}, {-170, 270.5, 35.5}};
+    for (int t : k_teams) {
+        SCOPED_TRACE(t);
+        for (auto const& p : pts) {
+            EXPECT_FALSE(solid(t, p[0], p[1], p[2])) << p[0] << " " << p[1];
+        }
+    }
+}
+
+TEST_F(ArxNovenaTaTest, DeckRimIsBevelledAtFortyFiveDegrees) {
+    for (int t : k_teams) {
+        SCOPED_TRACE(t);
+        for (double e : {0.25, 1.75}) {
+            double const pts[][2] = {
+                {-218.15 - e, 305}, {-119.75 + e, 305}, {-169, 286.2 - e}, {-169, 328.2 + e}};
+            for (auto const& p : pts) {
+                EXPECT_TRUE(solid(t, p[0], p[1], 49 - e - 0.1)) << p[0] << " " << p[1];
+                EXPECT_FALSE(solid(t, p[0], p[1], 49 - e + 0.1)) << p[0] << " " << p[1];
+            }
+        }
+    }
+}
+
+TEST_F(ArxNovenaTaTest, PlazaHouseIsABoxWithAFrustumRoofAndNoPagodaLeft) {
+    constexpr double k_cx = -231.68;
+    constexpr double k_cy = 383.36;
+    for (int t : k_teams) {
+        SCOPED_TRACE(t);
+        for (double z : {57.0, 60.0, 64.9}) {
+            EXPECT_TRUE(solid(t, k_cx, k_cy, z)) << "body z " << z;
+            for (double s : {-1.0, 1.0}) {
+                EXPECT_TRUE(solid(t, k_cx + s * 5.93, k_cy, z)) << s << " z " << z;
+                EXPECT_FALSE(solid(t, k_cx + s * 6.13, k_cy, z)) << s << " z " << z;
+                EXPECT_TRUE(solid(t, k_cx, k_cy + s * 5.93, z)) << s << " z " << z;
+                EXPECT_FALSE(solid(t, k_cx, k_cy + s * 6.13, z)) << s << " z " << z;
+            }
+        }
+        for (double h : {0.5, 2.5}) {
+            double const e = 6.03 - 0.977199 * h;
+            EXPECT_TRUE(solid(t, k_cx + e - 0.1, k_cy, 65 + h)) << "h " << h;
+            EXPECT_FALSE(solid(t, k_cx + e + 0.1, k_cy, 65 + h)) << "h " << h;
+        }
+        EXPECT_TRUE(solid(t, k_cx, k_cy, 67.97));
+        EXPECT_FALSE(solid(t, k_cx, k_cy, 68.17));
+        // The old pagoda's wider roof eave and bevelled base rim are gone.
+        EXPECT_FALSE(solid(t, k_cx + 6.4, k_cy, 63.3));
+        EXPECT_FALSE(solid(t, k_cx + 6.5, k_cy, 56.4));
+    }
+}
+
+/// Plaza skip zones in team-1 manifest metres: the pad, pagoda A and the plaza house.
+bool onPlazaFurniture(double x, double y) {
+    if (std::hypot(x + 285.12, y - 384.64) < 16.5) {
+        return true;
+    }
+    if (std::abs(x + 311.68) < 8.0 && std::abs(y - 386.24) < 8.0) {
+        return true;
+    }
+    return std::abs(x + 231.68) < 6.6 && std::abs(y - 383.36) < 6.6;
+}
+
+constexpr double k_bend_cx = -307.2;
+constexpr double k_bend_cy = 389.12;
+
+TEST_F(ArxNovenaTaTest, PlazaIsOneFlatDeckWithoutHoles) {
+    for (double sg : {1.0, -1.0}) {
+        SCOPED_TRACE(sg);
+        for (double x = -316.6; x <= -224.5; x += 2.3) {
+            for (double y = 366.5; y <= 398.5; y += 2.0) {
+                if (onPlazaFurniture(x, y)) {
+                    continue;
+                }
+                if (x < k_bend_cx && y > k_bend_cy &&
+                    std::hypot(x - k_bend_cx, y - k_bend_cy) >= 9.8) {
+                    continue;
+                }
+                for (double z = 55.0; z <= 55.91; z += 0.1) {
+                    EXPECT_TRUE(solidManifest(sg * x, sg * y, z)) << x << " " << y << " z " << z;
+                }
+                EXPECT_FALSE(solidManifest(sg * x, sg * y, 56.1)) << x << " " << y;
+            }
+        }
+    }
+}
+
+TEST_F(ArxNovenaTaTest, BendPlateIsARoundFlatPlateAtPlazaHeight) {
+    for (double sg : {1.0, -1.0}) {
+        SCOPED_TRACE(sg);
+        for (int i = 0; i < 16; ++i) {
+            double const a = i * std::numbers::pi / 8.0;
+            for (double r : {0.0, 4.0, 9.8, 12.9}) {
+                double const x = k_bend_cx + r * std::cos(a);
+                double const y = k_bend_cy + r * std::sin(a);
+                for (double z : {46.5, 55.0, 55.5, 55.9}) {
+                    EXPECT_TRUE(solidManifest(sg * x, sg * y, z))
+                        << "r " << r << " i " << i << " z " << z;
+                }
+                if (r <= 9.8 && !onPlazaFurniture(x, y)) {
+                    EXPECT_FALSE(solidManifest(sg * x, sg * y, 56.1)) << "r " << r << " i " << i;
+                }
+            }
+        }
+    }
+}
+
+TEST_F(ArxNovenaTaTest, CornerHouseProtrusionsAreGone) {
+    for (double sg : {1.0, -1.0}) {
+        for (double y : {421.429, 413.522}) {
+            EXPECT_FALSE(solidManifest(sg * -331.879, sg * y, 66.09)) << sg << " " << y;
+        }
+    }
+}
+
 TEST_F(ArxNovenaTaTest, PadIsAFlatDiscWithABevelledEdge) {
     constexpr double k_px = -285.12;
     constexpr double k_py = 384.64;
