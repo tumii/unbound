@@ -81,7 +81,7 @@ HoldTargets settledHoldTargets(PlayerState const& state, WeaponAim const& aim,
                     turnedHand(targets.left, support, support_weight, chest.right, -chest.right);
                 targets.left_hold = support_weight >= 0.5 ? HandHold::k_support : HandHold::k_ready;
                 targets.left_eased = support_weight < 0.5;
-                targets.left_ready_share = 0.0;
+                targets.left_ready_share = std::max(0.0, 1.0 - (2.0 * support_weight));
                 break;
             }
             double const weight = std::min(
@@ -109,7 +109,7 @@ HoldTargets settledHoldTargets(PlayerState const& state, WeaponAim const& aim,
                 turnedHand(targets.left, steady_target, weight, chest.right, -chest.right);
             targets.left_hold = weight >= 0.5 ? HandHold::k_steady : HandHold::k_ready;
             targets.left_eased = weight < 0.5;
-            targets.left_ready_share = 0.0;
+            targets.left_ready_share = std::max(0.0, 1.0 - (2.0 * weight));
             break;
         }
         case Category::k_large:
@@ -269,8 +269,6 @@ HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim, Tick
     bool const left_off_ready = left_hold != HandHold::k_ready || targets.left_eased;
 
     // ISSUE 26-11-28-08 The inner-reach promise for an eased steady hand is untested
-    // ISSUE 26-11-28-07 Heavy: the left elbow pops when switching from a side arm to a steadied
-    // tube gun
     TubeSwitchPoses const tube = tubeSwitchPoses(state, aim, now, motion, presentation);
     TubeGunPaths const tube_paths = tubeGunPaths(state, now, presentation);
     double const stow_progress = slotStowProgress(state, presentation, now);

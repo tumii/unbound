@@ -170,6 +170,9 @@ struct HoldTargets {
 ///   w, K.right, -K.right)`, hold `k_support` when `w >= 1/2`, else `k_ready` (eased, not the ready
 ///   pose). A side arm without a row in `k_steady_pitch_intervals` (an empty `steady_pitch`) is
 ///   held one-handed (`w == 0`). The turn's continuity caveat of the eased steady below applies.
+///   The arm is solved with the left ready share `max(0, 1 - 2w)` (`detail::solvedHoldArms`): at
+///   `w -> 0` the elbow is within 2 mm of the ready elbow, so the arm leaves the ready pose without
+///   a jump; from `w = 1/2` on the hint is the default one.
 ///
 ///   The eased steady. For a `k_small` or `k_medium`
 ///   carrier with the laser not shown (`laserShown(state)` false), with `w =
@@ -187,7 +190,9 @@ struct HoldTargets {
 ///     -K.right)` (its grip `k_cradle` from `w >= 1/2`, `k_relaxed` below), solved like every
 ///     non-ready arm (wrist on `P - f' * o` within reach, the left hint), hold `k_steady` when
 ///     `w >= 1/2` and `k_ready` below. Such a `k_ready` arm is not the ready pose: its palm is on
-///     the blend.
+///     the blend. The arm is solved with the left ready share `max(0, 1 - 2w)`
+///     (`detail::solvedHoldArms`): at `w -> 0` the elbow is within 2 mm of the ready elbow, so the
+///     arm leaves the ready pose without a jump; from `w = 1/2` on the hint is the default one.
 ///   Should rounding make `leftSteadyPoint` give `nullopt` at a margin just above 0, the arm is the
 ///   ready pose. `w` is continuous in the aim, the view pitch and the body motion and eases over
 ///   about 50 mm of margin or 5 degrees of pitch. The hand is continuous only while `turnedHand`
