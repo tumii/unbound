@@ -34,6 +34,7 @@
 #include "unbound/game/contact.hpp"
 #include "unbound/game/damage.hpp"
 #include "unbound/game/direct_hit.hpp"
+#include "unbound/game/loadout.hpp"
 #include "unbound/game/shield.hpp"
 #include "unbound/game/shock.hpp"
 #include "unbound/game/weapon_ttk.hpp"
@@ -2329,6 +2330,144 @@ TEST(WeaponFireTest, PistolFiresOnceOverTenTicksWhenPressedAndReleased) {
     }
 
     EXPECT_EQ(fire_count, 1) << "a single click must not turn into repeat fire";
+}
+
+// A light suit with the pistol in its side-arm carrier's slot and a small gun in its small
+// carrier's slot, both read from carrierClass, never a hardcoded slot index.
+struct SidearmRig {
+    PlayerState state;
+    std::uint8_t pistol_slot = 0;
+    std::uint8_t small_slot = 0;
+};
+
+SidearmRig sidearmRig() {
+    SidearmRig rig{.state = freshAgent()};
+    PlayerState& state = rig.state;
+    state.spawn.suit_type = suit::SuitType::k_light;
+    state.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.spawn.loadout.weapons = game::defaultLoadout(suit::SuitType::k_light).weapons;
+    bool found_pistol = false;
+    bool found_small = false;
+    for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+        weapon::WeaponCategoryType const c = game::carrierClass(
+            state.spawn.suit_type, state.spawn.loadout.weapons, static_cast<InventorySlot>(i));
+        if (c == weapon::WeaponCategoryType::k_side_arm && !found_pistol) {
+            rig.pistol_slot = static_cast<std::uint8_t>(i);
+            found_pistol = true;
+        } else if (c == weapon::WeaponCategoryType::k_small && !found_small) {
+            rig.small_slot = static_cast<std::uint8_t>(i);
+            found_small = true;
+        }
+    }
+    EXPECT_TRUE(found_pistol && found_small) << "test setup: light carriers";
+    state.spawn.loadout.weapons[rig.pistol_slot] = weapon::WeaponType::k_pistol;
+    state.spawn.loadout.weapons[rig.small_slot] = weapon::WeaponType::k_chaingun_s;
+    EXPECT_EQ(game::carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons,
+                                 static_cast<InventorySlot>(rig.pistol_slot)),
+              weapon::WeaponCategoryType::k_side_arm)
+        << "test setup";
+    state.live.slots.magazine_rounds[rig.pistol_slot] =
+        magazineRounds(weapon::WeaponType::k_pistol);
+    state.live.slots.magazine_reload_remaining[rig.pistol_slot] = 0 * ns;
+    return rig;
+}
+
+std::int64_t ticksCovering(NanosecondI64 d) {
+    return (toNanos(d) + k_physics_tick_ns - 1) / k_physics_tick_ns;
+}
+
+// Held fire for 2 s with no reload press: one round per ceil(cooldown / tick) ticks for a whole
+// magazine, then silence for the magazine reload (within a tick), then firing resumes.
+TEST(PistolSmokeTest, HeldFireEmptiesTheMagazineAtItsCadenceThenResumesAfterTheReload) {
+    GameMap const map = makeFlatTestMap();
+    SidearmRig rig = sidearmRig();
+    PlayerState state = rig.state;
+    state.live.slots.current = rig.pistol_slot;
+    weapon::WeaponType const pistol = weapon::WeaponType::k_pistol;
+
+    PlayerInputState input;
+    input.intents.select_slot = rig.pistol_slot;
+    input.controls.fire_held = true;
+    input.intents.fire_pressed = true;
+
+    std::vector<std::int64_t> fire_ticks;
+    TickPoint now = k_step_now;
+    std::int64_t const ticks = 2'000'000'000 / k_physics_tick_ns;
+    for (std::int64_t t = 0; t < ticks; ++t) {
+        AgentStep const s = step(state, input, now, map);
+        state = s.state;
+        if (s.output.fire_requested) {
+            EXPECT_EQ(s.output.fired_weapon, pistol) << "tick " << t;
+            fire_ticks.push_back(t);
+        }
+        input.intents.fire_pressed = false;
+        now = now + k_physics_tick_ns * ns;
+    }
+
+    std::size_t const rounds = magazineRounds(pistol);
+    std::int64_t const cadence = ticksCovering(weapon::describe(pistol).cooldown);
+    ASSERT_GT(fire_ticks.size(), rounds) << "firing must resume after the reload";
+    EXPECT_EQ(fire_ticks.front(), 0) << "the first round leaves on the first held tick";
+    for (std::size_t i = 1; i < rounds; ++i) {
+        EXPECT_EQ(fire_ticks[i] - fire_ticks[i - 1], cadence) << "round " << i;
+    }
+    std::int64_t const gap_ns = (fire_ticks[rounds] - fire_ticks[rounds - 1]) * k_physics_tick_ns;
+    EXPECT_LE(std::abs(gap_ns - toNanos(magazineReload(pistol))), k_physics_tick_ns)
+        << "the reload gap is the magazine reload, within one tick";
+    if (fire_ticks.size() > rounds + 1) {
+        EXPECT_EQ(fire_ticks[rounds + 1] - fire_ticks[rounds], cadence) << "the cadence resumes";
+    }
+}
+
+// From the small gun, a switch to the side-arm slot with fire held: the first pistol round leaves
+// on the first tick at or after switched_at + slotSwitchDuration, not before.
+TEST(PistolSmokeTest, TheFirstRoundAfterASideArmSwitchLeavesWhenTheSwitchDurationHasRun) {
+    GameMap const map = makeFlatTestMap();
+    SidearmRig rig = sidearmRig();
+    PlayerState state = rig.state;
+    state.live.slots.current = rig.small_slot;
+
+    TickPoint now = k_step_now;
+    PlayerInputState idle;
+    idle.intents.select_slot = rig.small_slot;
+    // settle on the small gun, past any switch it started in
+    std::int64_t const settle =
+        ticksCovering(suit::describe(state.spawn.suit_type).slot_switch_duration) + 1;
+    for (std::int64_t t = 0; t < settle; ++t) {
+        state = step(state, idle, now, map).state;
+        now = now + k_physics_tick_ns * ns;
+    }
+    ASSERT_EQ(state.live.slots.current, rig.small_slot) << "test setup";
+
+    PlayerInputState to_pistol;
+    to_pistol.intents.select_slot = rig.pistol_slot;
+    to_pistol.controls.fire_held = true;
+    to_pistol.intents.fire_pressed = true;
+    TickPoint const switch_tick = now;
+    NanosecondI64 const draw =
+        game::slotSwitchDuration(state.spawn.suit_type, state.spawn.loadout.weapons,
+                                 static_cast<InventorySlot>(rig.pistol_slot));
+    std::optional<TickPoint> first_fire;
+    for (int t = 0; t < 100 && !first_fire; ++t) {
+        AgentStep const s = step(state, to_pistol, now, map);
+        state = s.state;
+        if (t == 0) {
+            ASSERT_EQ(state.live.slots.current, rig.pistol_slot) << "test setup: the switch";
+            ASSERT_TRUE(state.live.slots.switched_at.has_value());
+            ASSERT_EQ(*state.live.slots.switched_at, switch_tick);
+        }
+        if (s.output.fire_requested) {
+            EXPECT_EQ(s.output.fired_weapon, weapon::WeaponType::k_pistol);
+            first_fire = now;
+        }
+        to_pistol.intents.fire_pressed = false;
+        now = now + k_physics_tick_ns * ns;
+    }
+    ASSERT_TRUE(first_fire.has_value()) << "the pistol never fired after the switch";
+    TickPoint const ready = switch_tick + draw;
+    EXPECT_GE(*first_fire, ready) << "fired before the switch duration had run";
+    EXPECT_LT(*first_fire - k_physics_tick_ns * ns, ready)
+        << "not the first tick at or after the switch duration";
 }
 
 // Automatic weapons fire every tick their own cooldown allows: chaingun M's
