@@ -443,7 +443,11 @@ void foldSpotPoints(MatchStatsTracker& tracker, StatsStepInputs const& in) {
         BaseAction const action = roleOf(in, spot.target) == PlayerRole::k_capper
                                       ? BaseAction::k_spot_capper
                                       : BaseAction::k_spot_other;
-        credit(tracker, in, spot.spotter, k_base_actions[static_cast<std::size_t>(action)]);
+        std::int64_t const milli = k_base_actions[static_cast<std::size_t>(action)];
+        if (milli == 0) continue;
+        for (MatchStatsTable* table : tablesOf(tracker)) {
+            table->rows[spot.spotter].extra_points_milli += milli;
+        }
     }
 }
 
