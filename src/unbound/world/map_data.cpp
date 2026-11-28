@@ -10,6 +10,7 @@
 #include <string>
 #include <utility>
 
+#include "src/unbound/world/map_flag_modes.hpp"
 #include "src/unbound/world/plan_shape.hpp"
 #include "src/unbound/world/terrain_square.hpp"
 
@@ -19,6 +20,7 @@ namespace {
 
 // .ubdmap binary layout (little-endian, native float/double widths):
 //   char[8]   magic "UNBNDMAP"
+//   uint8     flag_modes (flagModesByte: bit 0 one_flag, bit 1 two_flag)
 //   double    width_m
 //   double    depth_m
 //   double    cell_size_m
@@ -158,6 +160,7 @@ void saveMap(GameMap const& map, std::string const& path) {
     if (!out) throw std::runtime_error("SaveMap: cannot open " + path);
 
     out.write(k_magic, sizeof(k_magic));
+    writeRaw(out, flagModesByte(map.flag_modes));
     writeRaw(out, map.width_m);
     writeRaw(out, map.depth_m);
     writeRaw(out, map.cell_size_m);
@@ -448,6 +451,13 @@ GameMap loadMap(std::string const& path) {
     }
 
     GameMap map;
+    std::uint8_t flag_modes_byte = 0;
+    readRaw(in, flag_modes_byte);
+    std::optional<MapFlagModes> const flag_modes = flagModesFromByte(flag_modes_byte);
+    if (!flag_modes) {
+        throw std::runtime_error("LoadMap: unknown flag modes byte in " + path);
+    }
+    map.flag_modes = *flag_modes;
     readRaw(in, map.width_m);
     readRaw(in, map.depth_m);
     readRaw(in, map.cell_size_m);

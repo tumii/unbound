@@ -10,6 +10,7 @@
 
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/map_feature.hpp"
+#include "src/unbound/world/map_flag_modes.hpp"
 #include "unbound/structure/structure_primitive.hpp"
 
 // Bakes an authored map -- a JSON manifest plus one 16-bit grayscale PNG per
@@ -180,6 +181,7 @@ struct ManifestSpec {
     std::vector<ZonePlacement> zone_placements;            // one per spawn zone, same order
     std::vector<MapObjective> objectives;                  // initialFlags reads k_flag_stand ones
     std::vector<ObjectivePlacement> objective_placements;  // one per objective, same order
+    MapFlagModes flag_modes;     // "modes": the flag layouts offered, see parseManifest
     std::vector<MapSign> signs;  // "signs": text signs in manifest order, never mirror-expanded
     std::vector<TerrainPaint> terrain_paints;  // "terrain_paints": manifest order, never mirrored
     std::vector<MapCallout> callouts;          // "callouts": manifest order, never mirror-expanded
@@ -422,6 +424,11 @@ struct LayerImage {
 /// structure's own message); the capsule form's reads `manifest.features[<i>]: <the structure's
 /// own message>`, and a bad feature colour or "mirror" value reads `manifest.features[<i>]:
 /// <the structure's own message for that key>`.
+/// Optional top-level "modes": an array of distinct strings, each "one_flag" or "two_flag",
+/// setting the matching `flag_modes` member; absent or [] gives no modes. Failures:
+/// `manifest.modes must be an array` (not an array); `manifest.modes: unknown mode "<text>"` (an
+/// element that is not one of the two strings; a non-string element prints as its JSON dump);
+/// `manifest.modes: duplicate "<text>"` (a repeat).
 ManifestSpec parseManifest(std::string const& json_text);
 
 /// \brief Loads a 16-bit grayscale PNG. Rejects 8-bit (or otherwise
@@ -575,54 +582,56 @@ inline constexpr double k_span_cut_slack_mm = 2.0;
 /// (planShapeAnchorMm) and objective must lie inside it, inclusive (else "bake: spawn_zone N has
 /// its anchor outside the play bounds" / "bake: zone N has its anchor outside the play bounds" /
 /// "bake: objective N stands outside the play bounds") -- checked before transformMapOrientation,
-/// in the authored (pre-flip/rotate) frame. `map.signs = spec.signs` (never mirror-expanded), each
-/// validated before transformMapOrientation, failing `manifest.signs[<i>]: <reason>` with the
-/// first that applies: a k_text sign's text empty ("text is empty") or holding a byte outside
-/// printable ASCII other than '\n' ("text holds a character outside printable ASCII"); a name
-/// sign's non-empty text failing parseManifest's prefix rules (the same "prefix ..." reasons); a
-/// stats sign with non-empty text ("stats sign carries text"); a weapon
-/// source with weapon k_none or out of range ("unknown weapon \"<byte>\""); a suit source with a
-/// suit out of range ("unknown suit \"<byte>\""); height_mm not > 0 ("height_mm must be > 0");
-/// max_distance_mm not >= 0 ("max_distance_mm must be >= 0"); |x_mm| or |y_mm| beyond the
-/// mirror-expanded map's half extent ("position outside the map"). `map.terrain_paints =
-/// spec.terrain_paints` (never mirror-expanded, no extent check: a paint may reach beyond the map),
-/// validated in map order before transformMapOrientation, failing `bake: terrain_paints[<i>]
-/// <reason>` with the first that applies. Per paint the outline is checked first
-/// (paintOutlineError's message); then, for each bit k set in layer_mask in ascending order, layer
-/// existence, the paint cap and the edge cap, in that order, with that paint counted in: "layer <k>
-/// does not exist" (k >= map.layers.size()); "layer <k> has more than 8 paints" (more than
-/// k_max_terrain_paints_per_layer paints hold layer k; <i> is the first paint over the cap);
-/// "layer <k> has more than 96 paint edges" (the outline sizes of the paints holding layer k sum
-/// past k_max_terrain_paint_edges_per_layer; <i> is the first paint to cross it). The cap numbers
-/// are spelled from the constants. `map.callouts = spec.callouts` (never mirror-expanded, no
-/// extent check), each validated in map order before transformMapOrientation, failing
-/// `manifest.callouts[<i>]: <reason>` with the first that applies: "name is empty"; "name holds a
-/// character outside printable ASCII"; "name is longer than 32 bytes"; "needs at least 3 points";
-/// "has more than 64 points"; "duplicate name \"<name>\"" (byte-equal to an earlier entry's
-/// name). The numbers are spelled from the constants. `map.structure_style` is copied
-/// from `spec.structure_style`; every emitted structure (including mirror copies) gets `style` =
-/// `spec.structure_style` with each present placement optional (`fill_color`, `grid_color`,
-/// `outline_color`) overlaid on top. Non-fatal authoring warnings ("map_compile: warning: ..."
-/// lines: a structure or circle region on a mirror seam, a void region entirely inside another
-/// of the same interval) are written to `warnings`, which defaults to std::cerr. No file I/O.
-/// Each layer's `pair_bounded` is its LayerSource::bounded. A bounded layer N must be a ceiling
-/// layer with a layer above (`bake: layer N is bounded but is not a ceiling layer with a ground
-/// layer above it`) and at least one region with sign k_solid, extent k_layer_gap and base_layer
-/// N must exist after mirror expansion (`bake: layer N is bounded but no solid layer_gap region
-/// has base_layer N`).
-/// Layer order. At every grid sample the layers present are compared bottom to top, each with
-/// the next present one; the upper may lie at most 1e-4 m under the lower, else
-/// `bake: layer U dips below layer L at pixel (x, y): ...` with U and L the two compared.
-/// Every layer is present at every sample, except the two layers
-/// of a bounded pair at a sample farther than two grid cells (in x or in y) from every footprint
-/// region of that pair, which are left out there; a sample within one cell of a footprint always
-/// counts, one between one and two cells away may or may not. Every sample of a cell a footprint
-/// touches counts, so inverted pair samples under a footprint fail the bake. So a bounded pair's
-/// samples are unconstrained far from its footprints, and the layers above and below it must be
-/// ordered against each other there. The check runs after regions are placed and validated, so a
-/// region error is reported before a layer-order error.
-/// Normals. A surface sample's normal is `normalize(-sx, -sy, 1)`, where the slope `sx` along x
-/// is `(h(x+1) - h(x-1)) / (2 * cell)` over the layer's own heights, `(h(x+1) - h(x)) / cell` or
+/// in the authored (pre-flip/rotate) frame. `map.flag_modes = spec.flag_modes`, validated after
+/// the objective play-bounds check against the mirror-expanded objectives: one_flag set and no
+/// k_flag_stand with team 0 fails `bake: modes one_flag needs a team-0 flag stand`; two_flag set
+/// and no team-1 or no team-2 k_flag_stand fails `bake: modes two_flag needs a team-1 and a team-2
+/// flag stand`. Flag stands without a declared mode are allowed. `map.signs = spec.signs` (never
+/// mirror-expanded), each validated before transformMapOrientation, failing `manifest.signs[<i>]:
+/// <reason>` with the first that applies: a k_text sign's text empty ("text is empty") or holding a
+/// byte outside printable ASCII other than '\n' ("text holds a character outside printable ASCII");
+/// a name sign's non-empty text failing parseManifest's prefix rules (the same "prefix ..."
+/// reasons); a stats sign with non-empty text ("stats sign carries text"); a weapon source with
+/// weapon k_none or out of range ("unknown weapon \"<byte>\""); a suit source with a suit out of
+/// range ("unknown suit \"<byte>\""); height_mm not > 0 ("height_mm must be > 0"); max_distance_mm
+/// not >= 0 ("max_distance_mm must be >= 0"); |x_mm| or |y_mm| beyond the mirror-expanded map's
+/// half extent ("position outside the map"). `map.terrain_paints = spec.terrain_paints` (never
+/// mirror-expanded, no extent check: a paint may reach beyond the map), validated in map order
+/// before transformMapOrientation, failing `bake: terrain_paints[<i>] <reason>` with the first that
+/// applies. Per paint the outline is checked first (paintOutlineError's message); then, for each
+/// bit k set in layer_mask in ascending order, layer existence, the paint cap and the edge cap, in
+/// that order, with that paint counted in: "layer <k> does not exist" (k >= map.layers.size());
+/// "layer <k> has more than 8 paints" (more than k_max_terrain_paints_per_layer paints hold layer
+/// k; <i> is the first paint over the cap); "layer <k> has more than 96 paint edges" (the outline
+/// sizes of the paints holding layer k sum past k_max_terrain_paint_edges_per_layer; <i> is the
+/// first paint to cross it). The cap numbers are spelled from the constants. `map.callouts =
+/// spec.callouts` (never mirror-expanded, no extent check), each validated in map order before
+/// transformMapOrientation, failing `manifest.callouts[<i>]: <reason>` with the first that applies:
+/// "name is empty"; "name holds a character outside printable ASCII"; "name is longer than 32
+/// bytes"; "needs at least 3 points"; "has more than 64 points"; "duplicate name \"<name>\""
+/// (byte-equal to an earlier entry's name). The numbers are spelled from the constants.
+/// `map.structure_style` is copied from `spec.structure_style`; every emitted structure (including
+/// mirror copies) gets `style` = `spec.structure_style` with each present placement optional
+/// (`fill_color`, `grid_color`, `outline_color`) overlaid on top. Non-fatal authoring warnings
+/// ("map_compile: warning: ..." lines: a structure or circle region on a mirror seam, a void region
+/// entirely inside another of the same interval) are written to `warnings`, which defaults to
+/// std::cerr. No file I/O. Each layer's `pair_bounded` is its LayerSource::bounded. A bounded layer
+/// N must be a ceiling layer with a layer above (`bake: layer N is bounded but is not a ceiling
+/// layer with a ground layer above it`) and at least one region with sign k_solid, extent
+/// k_layer_gap and base_layer N must exist after mirror expansion (`bake: layer N is bounded but no
+/// solid layer_gap region has base_layer N`). Layer order. At every grid sample the layers present
+/// are compared bottom to top, each with the next present one; the upper may lie at most 1e-4 m
+/// under the lower, else `bake: layer U dips below layer L at pixel (x, y): ...` with U and L the
+/// two compared. Every layer is present at every sample, except the two layers of a bounded pair at
+/// a sample farther than two grid cells (in x or in y) from every footprint region of that pair,
+/// which are left out there; a sample within one cell of a footprint always counts, one between one
+/// and two cells away may or may not. Every sample of a cell a footprint touches counts, so
+/// inverted pair samples under a footprint fail the bake. So a bounded pair's samples are
+/// unconstrained far from its footprints, and the layers above and below it must be ordered against
+/// each other there. The check runs after regions are placed and validated, so a region error is
+/// reported before a layer-order error. Normals. A surface sample's normal is `normalize(-sx, -sy,
+/// 1)`, where the slope `sx` along x is `(h(x+1) - h(x-1)) / (2 * cell)` over the layer's own
+/// heights, `(h(x+1) - h(x)) / cell` or
 /// `(h(x) - h(x-1)) / cell` when one neighbour is absent, and 0 when both are; `sy` likewise
 /// along y. A neighbour is absent off the grid.
 /// On a map with at least one bounded pair two more rules apply, in the map's final frame before
@@ -904,6 +913,8 @@ QuantizedLayer quantizeLayer(MapLayer const& layer);
 ///   when mirror is false, and "blocks" (each block as a structure with its block placement),
 ///   never a short form or a feature-level colour; parseManifest(serializeManifest(spec)) keeps
 ///   the features equal (angles up to the degree round trip).
+///   Writes "modes" only when a mode is set, one_flag before two_flag;
+///   `parseManifest(serializeManifest(spec)).flag_modes == spec.flag_modes`.
 /// \todo ISSUE 26-07-31-04 Map compiler: layer-0 placement, zone mirror, z rounding, polygon rule
 std::string serializeManifest(ManifestSpec const& spec);
 
@@ -945,7 +956,7 @@ void writeHeightmapPng(std::string const& path, LayerImage const& image);
 /// k_structured and colour placements set where a component differs from map.structure_style
 /// (the structures' rule); "structures" holds, in map order, only the structures outside every
 /// run. Re-baking the export of a baked map gives back equal structures in the same order and
-/// equal features.
+/// equal features. The written manifest's "modes" equals `map.flag_modes`.
 /// \throws std::runtime_error on failure.
 void exportMap(GameMap const& map, std::string const& out_dir, std::string const& name);
 

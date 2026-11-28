@@ -282,6 +282,7 @@ def main():
         ],
     }
 
+    manifest["modes"] = ["two_flag"]
     with open(os.path.join(out_dir, "ubd_slice_valley.json"), "w") as f:
         json.dump(manifest, f, indent=2)
         f.write("\n")

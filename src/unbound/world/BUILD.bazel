@@ -34,9 +34,17 @@ cc_library(
         "//unbound/structure:structure_style",
         ":map_callout",
         ":map_feature",
+        ":map_flag_modes",
         ":structure_grid",
         ":terrain_paint",
     ],
+)
+
+# The flag layouts a map offers to modes: the data and its file byte.
+cc_library(
+    name = "map_flag_modes",
+    hdrs = ["map_flag_modes.hpp"],
+    visibility = ["//visibility:public"],
 )
 
 # Unstructured terrain features: the look and the run of structures each one draws as.
@@ -858,6 +866,7 @@ cc_library(
         ":structure_reflect",
         ":map_data",
         ":map_feature",
+        ":map_flag_modes",
         ":terrain_refine",
         ":top_surface",
         "//third_party/json",
@@ -1090,6 +1099,25 @@ cc_test(
         ":map_data",
         "//src/unbound/render:structure_mesh",
         "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "map_flag_modes_test",
+    srcs = ["map_flag_modes_test.cc"],
+    data = [
+        "//maps:katabatic_t2_ubdmap",
+        "//maps:raindance_ta_ubdmap",
+        "//maps:ubd_cave_ubdmap",
+        "//maps:ubd_drop_ubdmap",
+        "//maps:ubd_tutorial_ubdmap",
+    ],
+    deps = [
+        ":map_compile_lib",
+        ":map_data",
+        ":map_flag_modes",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

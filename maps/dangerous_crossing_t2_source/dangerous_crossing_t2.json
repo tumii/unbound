@@ -1190,5 +1190,8 @@
       "ambient": 1.05
     }
   },
-  "rotate_quarter_turns": 1
+  "rotate_quarter_turns": 1,
+  "modes": [
+    "two_flag"
+  ]
 }
