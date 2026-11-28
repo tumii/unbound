@@ -124,6 +124,11 @@ Next for a fresh orchestrator session:
 - Coders running the gate scripts beside the suite killed their own Bazel server more than once; the brief line "never run gate scripts concurrently with the suite" stopped it.
 - The art critic read steady-pitch rows as the release points; for side-arm support the reach margin releases first. A brief line naming the weight rule would save the extra batch.
 
+- Map plans that edit one JSON in a chain (arx-5, -6, -holes) carried over cleanly because each found pieces by geometry; the one index-free check worth doing before each spawn was a diff of the untouched arrays (regions identical) and a JSON non-target diff after the coder.
+- Team-2 transforms in plans give offsets in mm that read like metres (19.766 mm); the orchestrator's first team-2 shots missed by that. Scene scripts should derive team-2 points from the plan's P formula in code, not by hand.
+- Map plans with a terrain-cut goal ("nowhere see-through") were met in data but not in pictures: the overlap of void loops is a terrain-cut mechanism, not a region-placement one. A probe that renders the result (or samples see-through after the bake) would have caught it before the plan was written.
+- Two sequential hold-table plans each regenerate `k_hold_cover_residuals`; the second needs the brief to say so and to take the printed hash.
+- The scene viewer runs about 25 s per shot while other agents build; 69-shot batches need the background flag.
 
 ## PLAN-hud-stamp-map-line
 The HUD build stamp draws commit and OS on line 1, the whole map stem and mode on line 2 and the build note on line 3; ISSUE 26-11-24-24 closed. Tester, reviewer_low and art critic: no defects; the third line is a playtest step.
