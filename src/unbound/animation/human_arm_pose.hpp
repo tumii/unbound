@@ -474,7 +474,11 @@ inline constexpr double k_tube_lift_hint_back_share = 0.85;
 ///     pose or the laser) and `T_left` the left target of the rules above, for `t_s <
 ///     k_sidearm_swing_back_end` the left target is `turn(S_out, T_left, t_s /
 ///     k_sidearm_swing_back_end)`, its hold and hint `S_out`'s below share 1/2 and `T_left`'s from
-///     it, `left_eased` when the hold is `k_ready` and either end is off the ready pose; so the
+///     it, `left_eased` when the resulting hold is `k_ready` and either end counts as off the
+///     ready pose, decided by hold and flag, not by position: an end is off it when its hold is
+///     not `k_ready` or its `left_eased` is set (so a `T_left` with hold `k_steady` counts as off
+///     it even where its target sits on the ready hand, and a `k_ready` end with `left_eased`
+///     unset counts as on it); so the
 ///     first tick of the put-away shows the hand the settled side arm showed, and from
 ///     `k_sidearm_swing_back_end` on the rules above alone place it. The reload and melee rules
 ///     below still override it.
@@ -536,7 +540,10 @@ inline constexpr double k_tube_lift_hint_back_share = 0.85;
 ///   Reload. While `reloadMotion(state, now)` is engaged with progress `p` (only after a complete
 ///   switch), the left arm holds `k_reload` with target `blend(N, K(p), p / 0.2)` for `p < 0.2`,
 ///   `K(p)` for `0.2 <= p < 0.8` and `blend(K(p), N, (p - 0.8) / 0.2)` for `p >= 0.8`, where `N`
-///   is the left target the rules above give (the ready target for the side-arm pistol), `K(p)`
+///   is the left target the rules above give (for the side-arm pistol its settled left target:
+///   the support, hold `k_support`, where its interval and reach give `w == 1`, as on the light
+///   and medium suits at level aim; an easing support; or the ready target, as on the heavy suit),
+///   `K(p)`
 ///   the `k_reload` target of the planned point `X(p)` with `forward = G.forward` and grip
 ///   `k_fist`, `up = -G.up` (palm up) for `k_pistol_magazine` and `up = +G.up` (back of the hand
 ///   up) for `k_shotgun_break`: for `k_pistol_magazine` `X(p) = detail::pistolMagazineCenter(G, p)`
@@ -545,7 +552,9 @@ inline constexpr double k_tube_lift_hint_back_share = 0.85;
 ///   detail::shotgunBreakShare(p) * detail::shotgunBreakMaxRad())` (the centre of the broken
 ///   barrels' rear faces, `shotgunBreakRad`). The palm is on the planned point where its wrist is
 ///   within reach, else the wrist is at the arm's full reach toward `X(p) - f * o` (the magazine
-///   sticks out of that fist, `pistolMagazinePose`). When `N`'s hold was `k_ready`, the reload arm
+///   sticks out of that fist, `pistolMagazinePose`). When `N`'s hold was `k_ready` (the ready
+///   target, or a support or steady eased less than halfway in; not when it was `k_support`,
+///   `k_steady` or `k_laser`), the reload arm
 ///   bends toward `detail::readyElbowHint(ready left arm)` instead of the usual left hint, and its
 ///   elbow is blended toward the ready elbow by `1 - p / 0.2` for `p < 0.2` and `(p - 0.8) / 0.2`
 ///   for `p >= 0.8` (`elbow = E + (ready_elbow - E) * share`, `E` the solved elbow), so the arm
