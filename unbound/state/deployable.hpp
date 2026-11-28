@@ -12,15 +12,11 @@
 namespace unbound {
 
 /// \brief What a deployable is from its placement on: identity, owner, team, solid, maxima, kind
-///   and payload; never changed by a step, except `center`, which follows the flight while
-///   `live.falling` (stepDeployableFall, physics/deployable_fall.hpp).
+///   and payload; never changed by a step.
 struct DeployableSpawn {
     std::uint64_t id = 0;
     std::uint64_t owner = 0;
     std::uint8_t team_id = 0;
-    /// The box centre; never changed by a step, except while `live.falling`, when it follows the
-    /// flight (stepDeployableFall, physics/deployable_fall.hpp).
-    Vec3Point<ExactLength> center;
     Vec3<ExactLength> half_extents;
     std::uint16_t yaw = 0;
     std::int32_t hitpoints_max = 1;
@@ -45,9 +41,12 @@ struct DeployableSpawn {
     bool mine_hovers = false;
 };
 
-/// \brief What the step advances for a deployable every tick: hitpoints, shield and the per-kind
-///   mine and turret state.
+/// \brief What the step advances for a deployable every tick: centre while falling, hitpoints,
+///   shield and the per-kind mine and turret state.
 struct DeployableLive {
+    /// The centre (int mm, affine); moves only while `falling` (stepDeployableFall,
+    /// physics/deployable_fall.hpp).
+    Vec3Point<ExactLength> center;
     std::int32_t hitpoints = 1;
     std::int32_t shield = 0;
     std::optional<TickPoint> last_damage;
@@ -110,7 +109,7 @@ struct DeployableLive {
 /// \brief One placed, static, destructible object: the element type of WorldState::deployables --
 ///   today's plain box (`k_box`), a mine (`k_mine`), the protector turret (`k_protector_turret`)
 ///   or the marker turret (`k_marker_turret`).
-/// \detail Fixed-point like PlayerState: `center` is an exact-mm affine point, `half_extents`
+/// \detail Fixed-point like PlayerState: `live.center` is an exact-mm affine point, `half_extents`
 ///   exact mm (> 0 on every axis), `yaw` a quantized turn (common/angle.hpp, 65536 units per
 ///   circle) about world +z. `hitpoints` never regenerates; `shield` regenerates toward
 ///   `shield_max` on the agents' own gate/rate (physics/deployable_step.hpp). `shield_max == 0`
@@ -124,7 +123,7 @@ struct DeployableLive {
 ///   `WorldState::next_deployable_id` by `stepWorld`, stable, never 0 inside a world. The fields
 ///   below `last_damage` up to `tracked_agent` are meaningful only for the kind named in their own
 ///   comment; every other kind leaves them at their default. `falling` and `fall_velocity` apply to
-///   every kind. `center` moves only while `live.falling`.
+///   every kind. `live.center` moves only while `live.falling`.
 /// \todo ISSUE 26-09-26-03 State grapple/turret invariants and tidy constants
 struct DeployableState {
     DeployableSpawn spawn;

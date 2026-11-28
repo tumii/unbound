@@ -1622,10 +1622,10 @@ class Renderer3d final : public Renderer {
             TickPoint const deployable_now = tickFromNanos(s.pose_ns);
             for (DeployableState const& deployable : s.deployables) {
                 double const yaw_rad = yawFromQuantum(deployable.spawn.yaw);
-                render3d::Vec3 const center = toRenderVec3(deployable.spawn.center);
+                render3d::Vec3 const center = toRenderVec3(deployable.live.center);
                 WeaponBoxPose const frame{
-                    unbound::Vec3<Length>{deployable.spawn.center.x, deployable.spawn.center.y,
-                                          deployable.spawn.center.z},
+                    unbound::Vec3<Length>{deployable.live.center.x, deployable.live.center.y,
+                                          deployable.live.center.z},
                     unbound::Vec3<double>{std::cos(yaw_rad), std::sin(yaw_rad), 0.0},
                     unbound::Vec3<double>{-std::sin(yaw_rad), std::cos(yaw_rad), 0.0},
                     unbound::Vec3<double>{0.0, 0.0, 1.0},

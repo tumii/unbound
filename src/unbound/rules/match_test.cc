@@ -92,7 +92,7 @@ bool sameDeployable(DeployableState const& a, DeployableState const& b) {
     };
     return a.spawn.id == b.spawn.id && a.spawn.owner == b.spawn.owner &&
            a.spawn.team_id == b.spawn.team_id && a.spawn.kind == b.spawn.kind &&
-           same_point(a.spawn.center, b.spawn.center) &&
+           same_point(a.live.center, b.live.center) &&
            same_point(a.spawn.half_extents, b.spawn.half_extents) && a.spawn.yaw == b.spawn.yaw &&
            a.spawn.hitpoints_max == b.spawn.hitpoints_max &&
            a.spawn.shield_max == b.spawn.shield_max && a.live.hitpoints == b.live.hitpoints &&

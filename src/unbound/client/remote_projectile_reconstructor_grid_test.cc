@@ -152,7 +152,7 @@ TEST(RemoteProjectileReconstructorGridTest, DiscsAtTheRoofAndADeployableMatchThe
     DeployableState box;
     box.spawn.id = 1;
     box.spawn.kind = DeployableKind::k_box;
-    box.spawn.center = pointMm(cx + quarter, cy, top + 500.0);
+    box.live.center = pointMm(cx + quarter, cy, top + 500.0);
     box.spawn.half_extents =
         Vec3<ExactLength>{exactLengthFromMm(500), exactLengthFromMm(500), exactLengthFromMm(500)};
     box.live.hitpoints = 400;
@@ -165,7 +165,7 @@ TEST(RemoteProjectileReconstructorGridTest, DiscsAtTheRoofAndADeployableMatchThe
     std::vector<NetGameEvent> const events = {
         fireAt(start, 100, pointMm(cx - 3.0 * quarter, cy + 6000.0, top + 6000.0),
                pointMm(cx, cy, top)),
-        fireAt(start, 101, pointMm(cx + 8000.0 + quarter, cy, top + 3000.0), box.spawn.center),
+        fireAt(start, 101, pointMm(cx + 8000.0 + quarter, cy, top + 3000.0), box.live.center),
     };
     std::vector<PlayerState> const agents;
 

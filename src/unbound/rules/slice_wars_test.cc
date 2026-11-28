@@ -307,12 +307,12 @@ TEST(SliceWarsTest, ProtectorAtTheFirstSliceDefendsTeamOneAndFacesTheAttackersAn
     // team 1's stand sits at (0, -6000, 0); the attacking team 2's spawn-zone anchor of
     // zones[0] (spawn_zones[1]) sits at (1500, -6000) -- straight +x from the stand.
     double const dx_mm =
-        static_cast<double>(toMillimeters(turret.spawn.center.x)) - map.objectives[0].x_mm;
+        static_cast<double>(toMillimeters(turret.live.center.x)) - map.objectives[0].x_mm;
     double const dy_mm =
-        static_cast<double>(toMillimeters(turret.spawn.center.y)) - map.objectives[0].y_mm;
+        static_cast<double>(toMillimeters(turret.live.center.y)) - map.objectives[0].y_mm;
     EXPECT_NEAR(std::sqrt(dx_mm * dx_mm + dy_mm * dy_mm), k_slice_wars_turret_offset_mm, 1.0);
     EXPECT_GT(dx_mm, 0.0) << "must point toward the attacker's anchor, +x here";
-    EXPECT_EQ(toMillimeters(turret.spawn.center.z),
+    EXPECT_EQ(toMillimeters(turret.live.center.z),
               static_cast<std::int64_t>(map.objectives[0].z_mm) +
                   toMillimeters(turret.spawn.half_extents.z));
 }

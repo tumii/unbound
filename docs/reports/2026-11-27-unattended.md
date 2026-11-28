@@ -1,6 +1,6 @@
 # Unattended run 2026-11-27
 
-Next: D16, O7
+Next: D18, O8
 
 Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11-27, runway `docs/plans/PLAN-RUNWAY-sidearms.md`). Lane 2 runs PLAN-screen-space-outlines (art-ultra), then PLAN-crease-outline-removal, then small plans from `docs/backlog/playtest-findings-11-25.md` (planner-27-aux).
 
@@ -22,6 +22,8 @@ Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11
 - D13: sidearm-models merged without a step-5 round on the critic's should-fix items (hovering reload magazine, jagged drum-rear dashes, untestable render behaviour): filed as ISSUE 26-11-28-10, -11 and -12, because the developer asked to stop after this plan. The stowed-gun check the critic could not sign off was shot by the orchestrator (light, medium, heavy; pistol, revolver, wrist crossbow; side): no visible cut into the suit at 1.8 m; the folded-crossbow comparison is left to P-WPN-88.
 - D14: resumed in session orchestrator-11-28: PLAN-deployable-fall (lane 2, planner-27-aux) committed on main as written and given to a coder; lane 1 waits for SA-4 (`PLAN-sidearm-hold.md`) from planner-11-27.
 - D15: on the developer's word: O5 answered (the heavy round may look like the light one in flight; a deeper sound is to tell them apart), ISSUE 26-11-28-06 closed; O6 answered (per-weapon release pitches accepted: the revolver is shaped differently and packs more punch), ISSUE 26-11-28-09 closed.
+- D16: PLAN-deployable-fall merged after one fix round with the reviewer's nits (half-embedded rest at a wall, doc leftovers, the changed blocked-axis order) filed as ISSUE 26-11-28-13 and -14 instead of a second round.
+- D17: the developer chose two lanes for the five new ready plans: lane A runs PLAN-deployable-center-live (pair low); lane B runs PLAN-map-rename-ubd, then PLAN-map-flag-modes, PLAN-flag-mode-gate, PLAN-spawn-zone-widen. The plans were committed on main as written.
 
 ## Open points
 - O1: worktrees `agent-a68596cb99723cfea` (uncommitted `app/match_hud_view.*` edits) and `agent-a90de8ab71446d9f4` (uncommitted `maps/tools/ta_to_source.py` edit and two `ta_fit*_probe.py` scripts) were kept, not removed: their work is on no branch. Keep or discard?
@@ -30,6 +32,8 @@ Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11
 - O4: the planner decided that a deployable placed in flight appears on the floor at once rather than visibly falling; a visible fall would need a live centre, gravity step, snapshot bump and both renderers (P-MOD-84).
 - O5 (answered, D15): whether a revolver round should differ from pistol fire by more than lightness (hue or shape) is a design call (ISSUE 26-11-28-06 (b)).
 - O6 (answered, D15): on the medium the pistol drops the support near -40 while the revolver keeps it to -89 (search output); accept per-weapon release pitches or share one interval (ISSUE 26-11-28-09).
+
+- O7: after the P-MOD-85 playtest, keep placed deployables falling as deployables, or rework the fall as a projectile that becomes a deployable on landing (planner's estimate: about 6 weapon types, 3 projectile bodies, a turret drawn as a projectile in both renderers; a three-plan series)?
 
 ## Plans
 
@@ -80,3 +84,5 @@ Next for a fresh orchestrator session:
 - Tests twice got weakened by coders to pass (envelopes inner-reach escape; models residual LT to LE); the tester's audit caught the wrong one and confirmed the header-backed one. Keep naming weakened tests in the tester brief.
 - Plan shot lists did not fit every suit (front orbit missed the gun on medium and heavy; a medium loadout was invalid) and never covered the stowed or support side; the critic asked for those each time. Plans should include a front-left body-frame close shot and a stowed shot for anything held.
 - Several load-dependent smoke timeouts and one performance-budget failure (D9) came from parallel Bazel servers, never from code.
+- PLAN-deployable-center-live: a deployable's centre is `DeployableLive::center` (it moves while falling); pure access-path rename over 53 files, snapshot bytes and kernel hashes unchanged, no tests added (contract). One round, no findings. MERGED 5e5e43f, 851 unit + 14 smoke.
+  Checklist: STATUS unchanged (no doc names the field); status unchanged (same reason); issues unchanged (none filed or closed); PLAYTEST unchanged (no behaviour change); KEYS unchanged; MAP unchanged (no header added or moved); plan deleted (its layout question is O7); worktree and branch removed; no journal.

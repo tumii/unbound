@@ -154,9 +154,9 @@ TEST(StepDeployableFallTest, ANotFallingDeployableIsReturnedUnchanged) {
     DeployableFallTick const r = step(d, map);
     EXPECT_EQ(r.contact_hitpoints, 0);
     EXPECT_FALSE(r.next.live.falling);
-    EXPECT_QUANTITY_EQ(d.spawn.center.x, r.next.spawn.center.x);
-    EXPECT_QUANTITY_EQ(d.spawn.center.y, r.next.spawn.center.y);
-    EXPECT_QUANTITY_EQ(d.spawn.center.z, r.next.spawn.center.z);
+    EXPECT_QUANTITY_EQ(d.live.center.x, r.next.live.center.x);
+    EXPECT_QUANTITY_EQ(d.live.center.y, r.next.live.center.y);
+    EXPECT_QUANTITY_EQ(d.live.center.z, r.next.live.center.z);
     EXPECT_EQ(r.next.live.hitpoints, d.live.hitpoints);
     EXPECT_EQ(r.next.live.shield, d.live.shield);
     EXPECT_FALSE(r.next.live.last_damage.has_value());
@@ -174,7 +174,7 @@ TEST(StepDeployableFallTest, FreeFallFromRestAcceleratesDownwardBelowTheTerminal
     for (int t = 0; t < 300; ++t) {
         DeployableFallTick const r = step(d, map);
         ASSERT_TRUE(r.next.live.falling) << "tick " << t;
-        EXPECT_LT(r.next.spawn.center.z, d.spawn.center.z) << "tick " << t;
+        EXPECT_LT(r.next.live.center.z, d.live.center.z) << "tick " << t;
         EXPECT_LT(r.next.live.fall_velocity.z, d.live.fall_velocity.z) << "tick " << t;
         EXPECT_LE(-r.next.live.fall_velocity.z, terminal_mm_s * mm / s) << "tick " << t;
         EXPECT_EQ(r.contact_hitpoints, 0);
@@ -201,8 +201,8 @@ TEST(StepDeployableFallTest, HorizontalVelocityDecaysUnderDragWithoutChangingSig
         EXPECT_GT(r.next.live.fall_velocity.x, 0 * mm / s) << "tick " << t;
         EXPECT_GT(r.next.live.fall_velocity.y, d.live.fall_velocity.y) << "tick " << t;
         EXPECT_LT(r.next.live.fall_velocity.y, 0 * mm / s) << "tick " << t;
-        EXPECT_GT(r.next.spawn.center.x, d.spawn.center.x);
-        EXPECT_LT(r.next.spawn.center.y, d.spawn.center.y);
+        EXPECT_GT(r.next.live.center.x, d.live.center.x);
+        EXPECT_LT(r.next.live.center.y, d.live.center.y);
         d = r.next;
     }
 }
@@ -216,10 +216,10 @@ TEST(StepDeployableFallTest, LandsOnFlatGroundExactlyAndNeverBelowIt) {
         int t = 0;
         for (; t < 3000 && d.live.falling; ++t) {
             d = step(d, map).next;
-            EXPECT_GE(d.spawn.center.z, 0 * mm + halfZ(kind)) << "tick " << t;
+            EXPECT_GE(d.live.center.z, 0 * mm + halfZ(kind)) << "tick " << t;
         }
         ASSERT_FALSE(d.live.falling) << static_cast<int>(kind);
-        EXPECT_QUANTITY_EQ(0 * mm + halfZ(kind), d.spawn.center.z) << static_cast<int>(kind);
+        EXPECT_QUANTITY_EQ(0 * mm + halfZ(kind), d.live.center.z) << static_cast<int>(kind);
         EXPECT_QUANTITY_EQ(0 * mm / s, d.live.fall_velocity.x);
         EXPECT_QUANTITY_EQ(0 * mm / s, d.live.fall_velocity.y);
         EXPECT_QUANTITY_EQ(0 * mm / s, d.live.fall_velocity.z);
@@ -314,7 +314,7 @@ TEST(StepDeployableFallTest, AStartWithItsBottomInsideTheGroundLandsOnTheTopThat
     DeployableState const d = fallingAt(kind, 0, 0, toMillimeters(halfZ(kind)) - 200, 0, 0, 0);
     DeployableFallTick const r = step(d, map);
     EXPECT_FALSE(r.next.live.falling);
-    EXPECT_QUANTITY_EQ(0 * mm + halfZ(kind), r.next.spawn.center.z);
+    EXPECT_QUANTITY_EQ(0 * mm + halfZ(kind), r.next.live.center.z);
 }
 
 TEST(StepDeployableFallTest, NoFloorAtAllStopsWhereItIsWithoutDamage) {
@@ -324,7 +324,7 @@ TEST(StepDeployableFallTest, NoFloorAtAllStopsWhereItIsWithoutDamage) {
     EXPECT_FALSE(r.next.live.falling);
     EXPECT_EQ(r.contact_hitpoints, 0);
     EXPECT_EQ(r.next.live.hitpoints, d.live.hitpoints);
-    EXPECT_QUANTITY_EQ(d.spawn.center.z, r.next.spawn.center.z);
+    EXPECT_QUANTITY_EQ(d.live.center.z, r.next.live.center.z);
     EXPECT_QUANTITY_EQ(0 * mm / s, r.next.live.fall_velocity.z);
 }
 
@@ -343,10 +343,10 @@ TEST(StepDeployableFallTest, LandsOnASlopedFloorAtItsOwnColumn) {
     DeployableKind const kind = DeployableKind::k_mine;
     DeployableState const d = fallToRest(fallingAt(kind, 4000, 0, 10'000, 0, 0, 0), map);
     ASSERT_FALSE(d.live.falling);
-    double const floor_at_column = k_slope * static_cast<double>(toMillimeters(d.spawn.center.x));
+    double const floor_at_column = k_slope * static_cast<double>(toMillimeters(d.live.center.x));
     EXPECT_QUANTITY_NEAR(static_cast<std::int64_t>(std::lround(floor_at_column)) * mm + halfZ(kind),
-                         d.spawn.center.z, 2 * mm);
-    EXPECT_GT(d.spawn.center.z, 0 * mm + halfZ(kind)) << "the floor at the origin is lower";
+                         d.live.center.z, 2 * mm);
+    EXPECT_GT(d.live.center.z, 0 * mm + halfZ(kind)) << "the floor at the origin is lower";
 }
 
 TEST(StepDeployableFallTest, LandsOnAStructureTopBelowIt) {
@@ -355,7 +355,7 @@ TEST(StepDeployableFallTest, LandsOnAStructureTopBelowIt) {
     DeployableKind const kind = DeployableKind::k_marker_turret;
     DeployableState const d = fallToRest(fallingAt(kind, 0, 0, 12'000, 0, 0, 0), map);
     ASSERT_FALSE(d.live.falling);
-    EXPECT_QUANTITY_EQ(5000 * mm + halfZ(kind), d.spawn.center.z);
+    EXPECT_QUANTITY_EQ(5000 * mm + halfZ(kind), d.live.center.z);
 }
 
 TEST(StepDeployableFallTest, LandsOnTheTerrainUnderAStructureThatOverhangsTheColumn) {
@@ -365,7 +365,7 @@ TEST(StepDeployableFallTest, LandsOnTheTerrainUnderAStructureThatOverhangsTheCol
     DeployableKind const kind = DeployableKind::k_mine;
     DeployableState const d = fallToRest(fallingAt(kind, 0, 0, 8000, 0, 0, 0), map);
     ASSERT_FALSE(d.live.falling);
-    EXPECT_QUANTITY_EQ(0 * mm + halfZ(kind), d.spawn.center.z);
+    EXPECT_QUANTITY_EQ(0 * mm + halfZ(kind), d.live.center.z);
 }
 
 TEST(StepDeployableFallTest, LandsOnAnOtherSolidsTop) {
@@ -374,12 +374,12 @@ TEST(StepDeployableFallTest, LandsOnAnOtherSolidsTop) {
         fallingAt(DeployableKind::k_protector_turret, 0, 0,
                   toMillimeters(halfZ(DeployableKind::k_protector_turret)), 0, 0, 0);
     std::vector<StructurePrimitive> const others = {deployableSolid(resting)};
-    ExactLength const other_top = resting.spawn.center.z + resting.spawn.half_extents.z;
+    ExactLength const other_top = resting.live.center.z + resting.spawn.half_extents.z;
 
     DeployableKind const kind = DeployableKind::k_mine;
     DeployableState const d = fallToRest(fallingAt(kind, 0, 0, 8000, 0, 0, 0), map, 3000, others);
     ASSERT_FALSE(d.live.falling);
-    EXPECT_QUANTITY_EQ(other_top + halfZ(kind), d.spawn.center.z);
+    EXPECT_QUANTITY_EQ(other_top + halfZ(kind), d.live.center.z);
 }
 
 // Layers 0, 10 m and 11 m: a 10 m cave under a 1 m slab. A start inside the cave lands on its
@@ -389,7 +389,7 @@ TEST(StepDeployableFallTest, LandsOnTheCaveFloorUnderASlabNotOnTheSlabTop) {
     DeployableKind const kind = DeployableKind::k_mine;
     DeployableState const d = fallToRest(fallingAt(kind, 0, 0, 7000, 0, 0, 0), map);
     ASSERT_FALSE(d.live.falling);
-    EXPECT_QUANTITY_EQ(0 * mm + halfZ(kind), d.spawn.center.z);
+    EXPECT_QUANTITY_EQ(0 * mm + halfZ(kind), d.live.center.z);
 }
 
 TEST(StepDeployableFallTest, AStartAboveTheSlabLandsOnTheSlabTop) {
@@ -397,7 +397,7 @@ TEST(StepDeployableFallTest, AStartAboveTheSlabLandsOnTheSlabTop) {
     DeployableKind const kind = DeployableKind::k_mine;
     DeployableState const d = fallToRest(fallingAt(kind, 0, 0, 15'000, 0, 0, 0), map);
     ASSERT_FALSE(d.live.falling);
-    EXPECT_QUANTITY_EQ(11'000 * mm + halfZ(kind), d.spawn.center.z);
+    EXPECT_QUANTITY_EQ(11'000 * mm + halfZ(kind), d.live.center.z);
 }
 
 // --- stepDeployableFall: walls and ceilings ---
@@ -413,12 +413,12 @@ TEST(StepDeployableFallTest, HeadOnIntoAWallStopsThatAxisAndKeepsFalling) {
     bool stopped = false;
     for (int t = 0; t < 3000 && d.live.falling; ++t) {
         d = step(d, map).next;
-        EXPECT_LT(d.spawn.center.x, 1000 * mm) << "the centre entered the wall on tick " << t;
+        EXPECT_LT(d.live.center.x, 1000 * mm) << "the centre entered the wall on tick " << t;
         if (d.live.falling && d.live.fall_velocity.x == 0 * mm / s) stopped = true;
     }
     EXPECT_TRUE(stopped) << "the x velocity never stopped at the wall";
     ASSERT_FALSE(d.live.falling);
-    EXPECT_QUANTITY_EQ(0 * mm + halfZ(kind), d.spawn.center.z) << "it kept falling to the floor";
+    EXPECT_QUANTITY_EQ(0 * mm + halfZ(kind), d.live.center.z) << "it kept falling to the floor";
 }
 
 // A stop just short of a surface-inclusive face never leaves the stored centre on or in the wall,
@@ -432,9 +432,9 @@ TEST(StepDeployableFallTest, AStopAtAWallNeverLeavesTheCentreInsideIt) {
             DeployableState d = fallingAt(DeployableKind::k_mine, x0, 0, 10'000, vx, 0, 0);
             for (int t = 0; t < 20 && d.live.falling; ++t) {
                 d = step(d, map).next;
-                Vec3<double> const c{static_cast<double>(toMillimeters(d.spawn.center.x)),
-                                     static_cast<double>(toMillimeters(d.spawn.center.y)),
-                                     static_cast<double>(toMillimeters(d.spawn.center.z))};
+                Vec3<double> const c{static_cast<double>(toMillimeters(d.live.center.x)),
+                                     static_cast<double>(toMillimeters(d.live.center.y)),
+                                     static_cast<double>(toMillimeters(d.live.center.z))};
                 EXPECT_FALSE(structureContainsPoint(wall, c))
                     << "x0 " << x0 << " vx " << vx << " tick " << t;
             }
@@ -448,18 +448,18 @@ TEST(StepDeployableFallTest, ObliqueIntoAWallSlidesAlongTheOtherAxis) {
     DeployableState const d = fallingAt(DeployableKind::k_mine, 900, 0, 10'000, 20'000, 10'000, 0);
     DeployableFallTick const r = step(d, map);
     ASSERT_TRUE(r.next.live.falling);
-    EXPECT_LT(r.next.spawn.center.x, 1000 * mm);
+    EXPECT_LT(r.next.live.center.x, 1000 * mm);
     EXPECT_QUANTITY_EQ(0 * mm / s, r.next.live.fall_velocity.x);
     EXPECT_GT(r.next.live.fall_velocity.y, 0 * mm / s);
-    EXPECT_GT(r.next.spawn.center.y, d.spawn.center.y) << "the other axis keeps moving";
+    EXPECT_GT(r.next.live.center.y, d.live.center.y) << "the other axis keeps moving";
     DeployableState cur = r.next;
     for (int t = 0; t < 10; ++t) {
         DeployableFallTick const later = step(cur, map);
         ASSERT_TRUE(later.next.live.falling) << "tick " << t;
         EXPECT_EQ(later.contact_hitpoints, 0) << "no further wall contact on tick " << t;
-        EXPECT_LT(later.next.spawn.center.x, 1000 * mm) << "tick " << t;
+        EXPECT_LT(later.next.live.center.x, 1000 * mm) << "tick " << t;
         EXPECT_GT(later.next.live.fall_velocity.y, 0 * mm / s) << "tick " << t;
-        EXPECT_GT(later.next.spawn.center.y, cur.spawn.center.y) << "still sliding on tick " << t;
+        EXPECT_GT(later.next.live.center.y, cur.live.center.y) << "still sliding on tick " << t;
         cur = later.next;
     }
 }
@@ -490,7 +490,7 @@ TEST(StepDeployableFallTest, RisingUnderACeilingStopsInZThenFalls) {
     Speed const w = oneTickVelocity(d.live.fall_velocity).z;
     DeployableFallTick const r = step(d, map);
     ASSERT_TRUE(r.next.live.falling);
-    EXPECT_LE(r.next.spawn.center.z + halfZ(kind), 6000 * mm) << "the top went into the ceiling";
+    EXPECT_LE(r.next.live.center.z + halfZ(kind), 6000 * mm) << "the top went into the ceiling";
     EXPECT_LE(r.next.live.fall_velocity.z, 0 * mm / s);
     std::int32_t const expected = contactLoss(d, w);
     EXPECT_GT(expected, 0);
@@ -498,7 +498,7 @@ TEST(StepDeployableFallTest, RisingUnderACeilingStopsInZThenFalls) {
 
     DeployableState const rest = fallToRest(r.next, map);
     ASSERT_FALSE(rest.live.falling);
-    EXPECT_QUANTITY_EQ(0 * mm + halfZ(kind), rest.spawn.center.z);
+    EXPECT_QUANTITY_EQ(0 * mm + halfZ(kind), rest.live.center.z);
 }
 
 }  // namespace

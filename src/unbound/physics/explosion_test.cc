@@ -553,7 +553,7 @@ namespace {
 DeployableState makeWideDeployable(double center_x_mm, double half_x_mm) {
     DeployableState d;
     d.spawn.id = 1;
-    d.spawn.center =
+    d.live.center =
         Vec3Point<ExactLength>{static_cast<Millimeters>(center_x_mm) * mm, 0 * mm, 0 * mm};
     d.spawn.half_extents =
         Vec3<ExactLength>{static_cast<Millimeters>(half_x_mm) * mm, 2000 * mm, 2000 * mm};
@@ -627,9 +627,9 @@ TEST(ApplyExplosionForceTest, DeployablesNeverMoveEvenAtPointBlankRange) {
                         /*source_team=*/0, &agents, &projectiles, /*damage_out=*/nullptr,
                         /*friendly_fire=*/false, &deployables);
 
-    EXPECT_EQ(toMillimeters(deployables[0].spawn.center.x), toMillimeters(before.spawn.center.x));
-    EXPECT_EQ(toMillimeters(deployables[0].spawn.center.y), toMillimeters(before.spawn.center.y));
-    EXPECT_EQ(toMillimeters(deployables[0].spawn.center.z), toMillimeters(before.spawn.center.z));
+    EXPECT_EQ(toMillimeters(deployables[0].live.center.x), toMillimeters(before.live.center.x));
+    EXPECT_EQ(toMillimeters(deployables[0].live.center.y), toMillimeters(before.live.center.y));
+    EXPECT_EQ(toMillimeters(deployables[0].live.center.z), toMillimeters(before.live.center.z));
     EXPECT_EQ(toMillimeters(deployables[0].spawn.half_extents.x),
               toMillimeters(before.spawn.half_extents.x));
     EXPECT_EQ(toMillimeters(deployables[0].spawn.half_extents.y),

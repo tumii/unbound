@@ -154,7 +154,7 @@ WorldState initialWorld(GameMap const& map, Scene const& sc) {
     DeployableState box;
     box.spawn.id = w.next_deployable_id++;
     box.spawn.kind = DeployableKind::k_box;
-    box.spawn.center = pointMm(sc.cx + sc.inner / 2.0, sc.cy, sc.top + 500.0);
+    box.live.center = pointMm(sc.cx + sc.inner / 2.0, sc.cy, sc.top + 500.0);
     box.spawn.half_extents =
         Vec3<ExactLength>{exactLengthFromMm(500), exactLengthFromMm(500), exactLengthFromMm(500)};
     box.live.hitpoints = 400;
