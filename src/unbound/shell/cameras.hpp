@@ -152,6 +152,8 @@ struct SpectatorStepContext {
     ui::FlyInput fly_keys;                  ///< the free-fly keys held (no look, no wheel)
     std::optional<CameraPose> destination;  ///< the follow camera on the target, if alive
     CameraPose top_view_pose;               ///< the top view of the map on this display
+    GameMap const* map =
+        nullptr;  ///< the loaded map; free fly keeps clear of it (null: no clipping)
 };
 
 /// \brief Whether the spectator camera set applies this frame:
@@ -357,10 +359,10 @@ void followFromHud(CameraState& state, std::uint64_t agent_id);
 ///   With the spectator cameras on (spectatorCamerasOn) on a mouselook backend: the held keys
 ///   (when no settings, loadout screen or chat is open), the motion while the
 ///   look button is held with relative mouse on, and the spectator's wheel notches drive
-///   ui::SpectatorCamera::step over spectatorTargets toward `destination`; the follow,
-///   last_followed_id and spectator_look_yaw follow the frame, which is returned.
-///   Otherwise the follow resets and nothing is returned. The wheel notches clear every call.
-///   The announcement restarts on every new follow target and ends when the follow ends.
+///   ui::SpectatorCamera::step over spectatorTargets toward `destination` with `context.map`; the
+///   follow, last_followed_id and spectator_look_yaw follow the frame, which is returned. Otherwise
+///   the follow resets and nothing is returned. The wheel notches clear every call. The
+///   announcement restarts on every new follow target and ends when the follow ends.
 /// \todo ISSUE 26-09-30-05 Kill-cam and follow announcement UI gaps
 [[nodiscard]] std::optional<ui::SpectatorFrame> stepSpectatorCamera(
     CameraState& state, FrameInputs const& in, SpectatorStepContext const& context);

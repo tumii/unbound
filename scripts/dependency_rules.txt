@@ -688,6 +688,8 @@ ui -> audio
 # ui reaches render:api only; splitting Vec3/Vec4 out of camera3d.hpp into an api-level leaf is
 # future work).
 ui -> render:camera3d
+# ui -> render:camera_arm: the free-fly spectator camera keeps cameraPointClear's clearance.
+ui -> render:camera_arm
 
 ui -> game
 ui -> kinematics

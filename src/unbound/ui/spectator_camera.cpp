@@ -4,6 +4,7 @@
 #include <cmath>
 #include <numbers>
 
+#include "src/unbound/render/camera_arm.hpp"
 #include "src/unbound/ui/spectate.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -226,10 +227,39 @@ void SpectatorCamera::startFlight(bool to_agent) {
     if (to_agent) m_orbit.reset();
 }
 
+Vec3d clippedFlyMove(GameMap const& map, Vec3d const& from, Vec3d const& to, double clearance_mm) {
+    auto const clear = [&](Vec3d const& p) {
+        return render3d::cameraPointClear(map, render3d::Vec3{p.x, p.y, p.z}, clearance_mm);
+    };
+    if (!clear(from)) return to;
+    Vec3d const delta = to - from;
+    double const length = std::sqrt(dot(delta, delta));
+    double const count = std::max(1.0, std::ceil(length / clearance_mm));
+    int const steps = static_cast<int>(count);
+    Vec3d const d = delta * (1.0 / count);
+    Vec3d c = from;
+    bool whole = true;
+    for (int i = 0; i < steps; ++i) {
+        Vec3d const full = c + d;
+        if (clear(full)) {
+            c = full;
+            continue;
+        }
+        whole = false;
+        Vec3d const part_z{c.x, c.y, c.z + d.z};
+        if (clear(part_z)) c = part_z;
+        Vec3d const part_x{c.x + d.x, c.y, c.z};
+        if (clear(part_x)) c = part_x;
+        Vec3d const part_y{c.x, c.y + d.y, c.z};
+        if (clear(part_y)) c = part_y;
+    }
+    return whole ? to : c;
+}
+
 SpectatorFrame SpectatorCamera::step(std::vector<PlayerState> const& agents,
                                      std::optional<CameraPose> const& agent_destination,
                                      CameraPose const& top_pose, FlyInput const& input,
-                                     CameraTuning const& tuning, double dt_s) {
+                                     CameraTuning const& tuning, double dt_s, GameMap const* map) {
     PlayerState const* const target_agent = findSpectatable(agents, m_target);
     bool const on_agent = m_mode == SpectatorMode::k_follow ||
                           (m_mode == SpectatorMode::k_flying_to && m_flight_to_agent);
@@ -243,9 +273,14 @@ SpectatorFrame SpectatorCamera::step(std::vector<PlayerState> const& agents,
     SpectatorFrame frame;
     frame.view = m_view;
     switch (m_mode) {
-        case SpectatorMode::k_free_fly:
-            m_pose = m_free_fly.step(m_pose, input, tuning, dt_s);
-            break;
+        case SpectatorMode::k_free_fly: {
+            CameraPose next = m_free_fly.step(m_pose, input, tuning, dt_s);
+            if (map != nullptr) {
+                next.position_mm = clippedFlyMove(*map, m_pose.position_mm, next.position_mm,
+                                                  k_free_fly_clearance_mm);
+            }
+            m_pose = next;
+        } break;
         case SpectatorMode::k_top:
             m_pose = top_pose;
             break;

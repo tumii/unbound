@@ -6,6 +6,9 @@
 #include <numbers>
 
 #include "src/unbound/render/camera3d.hpp"
+#include "src/unbound/render/camera_arm.hpp"
+#include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/world/map_data.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/game/game_mode.hpp"
 
@@ -887,6 +890,183 @@ TEST(TopViewPoseTest, TheCameraSitsAboveTheHighestTerrain) {
     CameraPose const high = topViewPose(400'000.0, 400'000.0, 30'000.0, 1.0, 16.0 / 9.0);
     EXPECT_GT(low.position_mm.z, 0.0);
     EXPECT_NEAR(high.position_mm.z - low.position_mm.z, 30'000.0, 1e-6);
+}
+
+// ---------------------------------------------------------------- clippedFlyMove
+
+constexpr double k_clear = k_free_fly_clearance_mm;
+
+bool clear(GameMap const& map, Vec3d const& p) {
+    return render3d::cameraPointClear(map, render3d::Vec3{p.x, p.y, p.z}, k_clear);
+}
+
+void expectSamePoint(Vec3d const& a, Vec3d const& b) {
+    EXPECT_DOUBLE_EQ(a.x, b.x);
+    EXPECT_DOUBLE_EQ(a.y, b.y);
+    EXPECT_DOUBLE_EQ(a.z, b.z);
+}
+
+TEST(ClippedFlyMoveTest, AClearMoveReturnsTheTargetExactly) {
+    GameMap const map = flatFloor();
+    Vec3d const from{-2000.0, -1000.0, 2000.0};
+    Vec3d const to{3000.0, 1500.0, 4000.0};
+    ASSERT_TRUE(clear(map, from));
+    expectSamePoint(clippedFlyMove(map, from, to, k_clear), to);
+}
+
+TEST(ClippedFlyMoveTest, AZeroMoveReturnsTheStart) {
+    GameMap const map = flatFloor();
+    Vec3d const from{500.0, -700.0, 1500.0};
+    expectSamePoint(clippedFlyMove(map, from, from, k_clear), from);
+}
+
+TEST(ClippedFlyMoveTest, AVerticalDiveIntoTheFloorStopsClearAboveIt) {
+    GameMap const map = flatFloor();
+    Vec3d const from{0.0, 0.0, 3000.0};
+    Vec3d const result = clippedFlyMove(map, from, Vec3d{0.0, 0.0, -1000.0}, k_clear);
+    EXPECT_TRUE(clear(map, result));
+    EXPECT_LT(result.z, from.z);
+    EXPECT_GE(result.z, k_clear);
+    EXPECT_NEAR(result.x, 0.0, 1e-9);
+    EXPECT_NEAR(result.y, 0.0, 1e-9);
+}
+
+TEST(ClippedFlyMoveTest, ADiagonalDiveIntoTheFloorKeepsItsHorizontalParts) {
+    GameMap const map = flatFloor();
+    Vec3d const from{-2000.0, -1000.0, 2000.0};
+    Vec3d const to{3000.0, 1000.0, -1000.0};
+    Vec3d const result = clippedFlyMove(map, from, to, k_clear);
+    EXPECT_TRUE(clear(map, result));
+    EXPECT_GE(result.z, k_clear);
+    EXPECT_NEAR(result.x, to.x, 1e-6);
+    EXPECT_NEAR(result.y, to.y, 1e-6);
+}
+
+TEST(ClippedFlyMoveTest, AHeadOnMoveIntoAWallStopsShortOfIt) {
+    // The divider is a solid wall along y = 0 rising from the floor to mid-cavern height.
+    GameMap const map = halfHeightDivider();
+    Vec3d const from{0.0, -3000.0, 1200.0};
+    ASSERT_TRUE(clear(map, from));
+    Vec3d const result = clippedFlyMove(map, from, Vec3d{0.0, 0.0, 1200.0}, k_clear);
+    EXPECT_TRUE(clear(map, result));
+    EXPECT_GT(result.y, from.y);
+    EXPECT_LT(result.y, 0.0);
+    EXPECT_NEAR(result.x, from.x, 1e-9);
+    EXPECT_NEAR(result.z, from.z, 1e-9);
+}
+
+TEST(ClippedFlyMoveTest, AnObliqueMoveIntoAWallSlidesAlongIt) {
+    GameMap const map = halfHeightDivider();
+    Vec3d const from{-2000.0, -3000.0, 1200.0};
+    Vec3d const to{2000.0, 0.0, 1200.0};
+    Vec3d const result = clippedFlyMove(map, from, to, k_clear);
+    EXPECT_TRUE(clear(map, result));
+    EXPECT_LT(result.y, 0.0);
+    EXPECT_NEAR(result.x, to.x, 1e-6);
+    EXPECT_NEAR(result.z, from.z, 1e-9);
+}
+
+TEST(ClippedFlyMoveTest, ARiseIntoASlabUndersideStopsClearBelowIt) {
+    // twoStackedGaps: the lower cavern [0, 3000] mm is capped by a solid slab.
+    GameMap const map = twoStackedGaps();
+    Vec3d const from{0.0, 0.0, 1500.0};
+    ASSERT_TRUE(clear(map, from));
+    Vec3d const result = clippedFlyMove(map, from, Vec3d{1000.0, 0.0, 3300.0}, k_clear);
+    EXPECT_TRUE(clear(map, result));
+    EXPECT_GT(result.z, from.z);
+    EXPECT_LE(result.z, 3000.0 - k_clear);
+    EXPECT_NEAR(result.x, 1000.0, 1e-6);
+}
+
+TEST(ClippedFlyMoveTest, AStartThatIsNotClearReturnsTheTarget) {
+    GameMap const map = flatFloor();
+    Vec3d const from{0.0, 0.0, 50.0};
+    ASSERT_FALSE(clear(map, from));
+    Vec3d const to{0.0, 0.0, -2000.0};
+    expectSamePoint(clippedFlyMove(map, from, to, k_clear), to);
+}
+
+TEST(ClippedFlyMoveTest, ALongMoveThroughAThinWallStopsAtTheWall) {
+    GameMap const map = halfHeightDivider();
+    Vec3d const from{0.0, -3000.0, 1200.0};
+    Vec3d const to{0.0, 3000.0, 1200.0};
+    ASSERT_TRUE(clear(map, to));
+    Vec3d const result = clippedFlyMove(map, from, to, k_clear);
+    EXPECT_TRUE(clear(map, result));
+    EXPECT_LT(result.y, 0.0);
+}
+
+TEST(ClippedFlyMoveTest, AMoveEndingJustAboveTheClearanceBandReachesItsTarget) {
+    GameMap const map = flatFloor();
+    Vec3d const from{0.0, 0.0, 2000.0};
+    Vec3d const outside{0.0, 0.0, k_clear + 1.0};
+    ASSERT_TRUE(clear(map, outside));
+    expectSamePoint(clippedFlyMove(map, from, outside, k_clear), outside);
+
+    Vec3d const inside{0.0, 0.0, k_clear - 1.0};
+    ASSERT_FALSE(clear(map, inside));
+    Vec3d const result = clippedFlyMove(map, from, inside, k_clear);
+    EXPECT_TRUE(clear(map, result));
+    EXPECT_GT(result.z, inside.z);
+}
+
+// ---------------------------------------------------------------- SpectatorCamera with a map
+
+FlyInput diveInput() {
+    FlyInput input;
+    input.up = -1;
+    input.boost = true;
+    return input;
+}
+
+TEST(SpectatorCameraMapTest, FreeFlyIntoTheFloorStopsClearOfIt) {
+    GameMap const map = flatFloor();
+    CameraPose const start{{0.0, 0.0, 2000.0}, 0.0, 0.0};
+    SpectatorCamera camera(start);
+    for (int i = 0; i < 120; ++i) {
+        SpectatorFrame const frame = camera.step({}, std::nullopt, CameraPose{}, diveInput(),
+                                                 CameraTuning{}, 1.0 / 60.0, &map);
+        ASSERT_TRUE(frame.camera_override.has_value());
+        EXPECT_TRUE(clear(map, frame.camera_override->position_mm)) << "frame " << i;
+    }
+    EXPECT_LT(camera.pose().position_mm.z, start.position_mm.z);
+    EXPECT_GE(camera.pose().position_mm.z, k_clear);
+}
+
+TEST(SpectatorCameraMapTest, WithoutAMapFreeFlyIsUnclipped) {
+    CameraPose const start{{0.0, 0.0, 2000.0}, 0.0, 0.0};
+    SpectatorCamera defaulted(start);
+    SpectatorCamera explicit_null(start);
+    for (int i = 0; i < 120; ++i) {
+        (void)defaulted.step({}, std::nullopt, CameraPose{}, diveInput(), CameraTuning{},
+                             1.0 / 60.0);
+        (void)explicit_null.step({}, std::nullopt, CameraPose{}, diveInput(), CameraTuning{},
+                                 1.0 / 60.0, nullptr);
+    }
+    EXPECT_LT(defaulted.pose().position_mm.z, 0.0);
+    expectSamePoint(explicit_null.pose().position_mm, defaulted.pose().position_mm);
+}
+
+TEST(SpectatorCameraMapTest, TopViewIgnoresTheMap) {
+    GameMap const map = flatFloor();
+    SpectatorCamera camera(CameraPose{{0.0, 0.0, 2000.0}, 0.0, 0.0});
+    camera.topView();
+    CameraPose const top{{0.0, 0.0, -500.0}, 0.0, 0.0};
+    SpectatorFrame const frame =
+        camera.step({}, std::nullopt, top, FlyInput{}, CameraTuning{}, 1.0 / 60.0, &map);
+    ASSERT_TRUE(frame.camera_override.has_value());
+    expectSamePoint(frame.camera_override->position_mm, top.position_mm);
+}
+
+TEST(SpectatorCameraMapTest, FollowIgnoresTheMap) {
+    GameMap const map = flatFloor();
+    SpectatorCamera camera(CameraPose{{0.0, 0.0, 2000.0}, 0.0, 0.0});
+    camera.followInstant(7, FollowView::k_third);
+    CameraPose const destination{{0.0, 0.0, -500.0}, 0.0, 0.0};
+    SpectatorFrame const frame = camera.step({makeAgent(7, 1)}, destination, CameraPose{},
+                                             FlyInput{}, CameraTuning{}, 1.0 / 60.0, &map);
+    EXPECT_EQ(frame.follow_id, std::optional<std::uint64_t>{7});
+    expectSamePoint(camera.pose().position_mm, destination.position_mm);
 }
 
 }  // namespace
