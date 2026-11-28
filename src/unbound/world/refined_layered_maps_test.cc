@@ -99,8 +99,10 @@ TEST_P(RefinedLayeredMapsTest, AuthoredGridPointsKeepTheirDecodedHeights) {
 }
 
 INSTANTIATE_TEST_SUITE_P(Shipped, RefinedLayeredMapsTest,
-                         ::testing::Values(Refined{"cave", 1.0}, Refined{"cave_stress", 1.0},
-                                           Refined{"skatepark", 1.0}, Refined{"testbed", 1.0}),
+                         ::testing::Values(Refined{"ubd_cave", 1.0},
+                                           Refined{"ubdev_cave_stress", 1.0},
+                                           Refined{"ubd_skatepark", 1.0},
+                                           Refined{"ubdev_testbed", 1.0}),
                          [](auto const& info) { return info.param.name; });
 
 // Vertical distance from z to the nearest layer surface of `map` at (x, y).
@@ -115,7 +117,7 @@ double distanceToLayersMm(GameMap const& map, double x_mm, double y_mm, double z
 }
 
 TEST(RefinedCave, SolidOrVoidAwayFromTheLayersMatchesTheUnrefinedBake) {
-    Source const src = loadSource("cave");
+    Source const src = loadSource("ubd_cave");
     GameMap const refined = bakeWithRefine(src, src.spec.refine);
     GameMap const coarse = bakeWithRefine(src, 1);
     double const half_w = coarse.width_m * 500.0, half_d = coarse.depth_m * 500.0;

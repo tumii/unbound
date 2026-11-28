@@ -1082,7 +1082,7 @@ TEST(TerrainMeshTest, AxisAlignedSparsePolygonVoidEmitsNoDegenerateTriangles) {
 // Smoke: the skatepark canyon, a polygon void with vertices far apart over 4 m cells, leaves no
 // triangle of the two slab faces it carves inside its footprint.
 TEST(TerrainMeshTest, SkateparkCanyonLeavesNoTriangleInsideItsFootprint) {
-    GameMap const map = loadMap("maps/skatepark.ubdmap");
+    GameMap const map = loadMap("maps/ubd_skatepark.ubdmap");
     std::vector<Region const*> canyons;
     for (Region const& r : map.regions) {
         if (r.shape == RegionShape::k_polygon && r.sign == RegionSign::k_void &&

@@ -1,0 +1,163 @@
+{
+  "name": "ubd_cave",
+  "skybox": {
+    "sun": {
+      "azimuth_deg": 51,
+      "elevation_deg": 50,
+      "diameter_deg": 0,
+      "color": [
+        0.8,
+        0.86,
+        1.0
+      ],
+      "intensity": 0.6,
+      "ambient": 0.65
+    }
+  },
+  "cell_size_mm": 4000,
+  "refine": 4,
+  "layers": [
+    {
+      "heightmap": "ubd_cave_layer0.png",
+      "z_zero_mm": 0,
+      "z_step_mm": 1
+    },
+    {
+      "heightmap": "ubd_cave_layer1.png",
+      "z_zero_mm": 0,
+      "z_step_mm": 1
+    },
+    {
+      "heightmap": "ubd_cave_layer2.png",
+      "z_zero_mm": 0,
+      "z_step_mm": 1
+    }
+  ],
+  "regions": [
+    {
+      "shape": "circle",
+      "sign": "void",
+      "extent": "layer_gap",
+      "base_layer": 1,
+      "center_mm": [
+        0.0,
+        0.0
+      ],
+      "radius_mm": 48000.0
+    },
+    {
+      "shape": "circle",
+      "sign": "void",
+      "extent": "layer_gap",
+      "base_layer": 1,
+      "center_mm": [
+        -112000.0,
+        0.0
+      ],
+      "radius_mm": 28000.0
+    },
+    {
+      "shape": "circle",
+      "sign": "void",
+      "extent": "layer_gap",
+      "base_layer": 1,
+      "center_mm": [
+        112000.0,
+        0.0
+      ],
+      "radius_mm": 28000.0
+    },
+    {
+      "shape": "circle",
+      "sign": "void",
+      "extent": "layer_gap",
+      "base_layer": 1,
+      "center_mm": [
+        0.0,
+        -112000.0
+      ],
+      "radius_mm": 28000.0
+    },
+    {
+      "shape": "circle",
+      "sign": "void",
+      "extent": "layer_gap",
+      "base_layer": 1,
+      "center_mm": [
+        0.0,
+        112000.0
+      ],
+      "radius_mm": 28000.0
+    },
+    {
+      "shape": "wall",
+      "sign": "solid",
+      "extent": "layer_gap",
+      "base_layer": 0,
+      "from_mm": [
+        -30000.0,
+        -70000.0
+      ],
+      "to_mm": [
+        30000.0,
+        -70000.0
+      ],
+      "half_width_mm": 1500.0
+    },
+    {
+      "shape": "wall",
+      "sign": "solid",
+      "extent": "layer_offset",
+      "base_layer": 0,
+      "z_min_mm": 0.0,
+      "z_max_mm": 2200.0,
+      "from_mm": [
+        70000.0,
+        -30000.0
+      ],
+      "to_mm": [
+        70000.0,
+        30000.0
+      ],
+      "half_width_mm": 600.0
+    }
+  ],
+  "spawn_zones": [
+    {
+      "shape": "polygon",
+      "points_mm": [
+        [
+          50000.0,
+          -116000.0
+        ],
+        [
+          -50000.0,
+          -116000.0
+        ],
+        [
+          0.0,
+          -75000.0
+        ]
+      ],
+      "team": 1
+    },
+    {
+      "shape": "polygon",
+      "points_mm": [
+        [
+          -50000.0,
+          116000.0
+        ],
+        [
+          50000.0,
+          116000.0
+        ],
+        [
+          0.0,
+          75000.0
+        ]
+      ],
+      "team": 2
+    }
+  ]
+}

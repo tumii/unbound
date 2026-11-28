@@ -15,7 +15,7 @@ cd "$(git rev-parse --show-toplevel)"
 out="${1:-/tmp/unbound_sv/weapons_k_chaingun_l_far_mark}"
 bazel-bin/tools/scene_viewer/scene_viewer \
     --out "$out/far" \
-    --map rolling_hills_1600x1600 \
+    --map ubdev_rolling_hills \
     --suit heavy \
     --weapons sword,pistol,chaingun_s,disc_launcher_m,chaingun_l \
     --structure box:-200000,0,45000,3000,3000,45000 \
@@ -29,7 +29,7 @@ bazel-bin/tools/scene_viewer/scene_viewer \
     --at 1600,2000,2400
 bazel-bin/tools/scene_viewer/scene_viewer \
     --out "$out/control" \
-    --map rolling_hills_1600x1600 \
+    --map ubdev_rolling_hills \
     --suit heavy \
     --weapons sword,pistol,chaingun_s,disc_launcher_m,chaingun_l \
     --camera free \

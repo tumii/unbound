@@ -270,7 +270,7 @@ struct GameConfig {
     bool auto_close_spawn_screen = true;
 
     // -- World / net --
-    std::string map_path = "maps/drop.ubdmap";
+    std::string map_path = "maps/ubd_drop.ubdmap";
     int net_port = 7777;
     // Whether a hosting session (--host / --serve / the dedicated server) tries a
     // UPnP IGD port forward for net_port on start: true = try, releasing the mapping on a

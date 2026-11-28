@@ -25,7 +25,7 @@ shot() {
 }
 for size in 1280x720 1920x1080; do
     for suit in light medium heavy; do
-        shot "tutorial_$suit" "$size" --map tutorial --suit "$suit"
+        shot "tutorial_$suit" "$size" --map ubd_tutorial --suit "$suit"
     done
     shot stage_medium "$size" --suit medium
 done

@@ -424,7 +424,7 @@ TEST(SpawnZoneMesh, FillUnderACeilingSitsOnTheFloorNotTheRoof) {
     map.spawn_zones.push_back(circleZone(5000.0, 5000.0, 1500.0, /*team=*/2));
     std::vector<SpawnZoneFill> const fills = buildSpawnZoneFills(map, 400.0, 4, k_lift_mm);
     ASSERT_EQ(fills.size(), 1u);
-    expectEveryVertexOnTheSpawnSurface(map, fills, k_lift_mm, "cave");
+    expectEveryVertexOnTheSpawnSurface(map, fills, k_lift_mm, "ubd_cave");
     for (TerrainVertex const& v : fills[0].vertices) {
         EXPECT_LT(static_cast<double>(v.position[2]), 3000.0);
         GroundSample const g = groundAt(map, v);
@@ -524,15 +524,15 @@ TEST(SpawnZoneMesh, StoredPlanPositionIsTheExactPointRoundedToFloat) {
     }
 }
 
-std::vector<char const*> const k_shipped_maps = {"cave",
-                                                 "cave_stress",
-                                                 "rolling_hills_1600x1600",
-                                                 "testbed",
-                                                 "tutorial",
-                                                 "drop",
-                                                 "pipe_park",
-                                                 "skatepark",
-                                                 "slice_valley",
+std::vector<char const*> const k_shipped_maps = {"ubd_cave",
+                                                 "ubdev_cave_stress",
+                                                 "ubdev_rolling_hills",
+                                                 "ubdev_testbed",
+                                                 "ubd_tutorial",
+                                                 "ubd_drop",
+                                                 "ubdev_pipe_park",
+                                                 "ubd_skatepark",
+                                                 "ubd_slice_valley",
                                                  "katabatic_t2",
                                                  "dangerous_crossing_t2",
                                                  "raindance_t2",
@@ -544,7 +544,7 @@ std::vector<char const*> const k_shipped_maps = {"cave",
                                                  "dangerous_crossing_ta",
                                                  "arx_novena_ta",
                                                  "ta_drydock",
-                                                 "rabbit_hole"};
+                                                 "ubd_rabbit_hole"};
 
 TEST(SpawnZoneMesh, EveryFillVertexOfEveryShippedMapSitsOnTheSpawnSurface) {
     for (char const* name : k_shipped_maps) {
@@ -570,7 +570,7 @@ TEST(SpawnZoneMesh, EveryFillVertexOfEveryShippedMapSitsOnTheSpawnSurface) {
 
 // Smoke: the skatepark, whose layer 0 is buried under every zone.
 TEST(SpawnZoneMeshSmoke, SkateparkFillsSitOnTheSpawnSurfaceNotOnBuriedLayerZero) {
-    GameMap const map = loadMap("maps/skatepark.ubdmap");
+    GameMap const map = loadMap("maps/ubd_skatepark.ubdmap");
     OverviewTerrain const overview =
         buildOverviewTerrain(map, k_overview_terrain_cells, k_overview_terrain_cells);
     EXPECT_FALSE(std::all_of(overview.shade.begin(), overview.shade.end(),
@@ -578,7 +578,7 @@ TEST(SpawnZoneMeshSmoke, SkateparkFillsSitOnTheSpawnSurfaceNotOnBuriedLayerZero)
 
     std::vector<SpawnZoneFill> const fills = buildSpawnZoneFills(map);
     ASSERT_FALSE(fills.empty());
-    expectEveryVertexOnTheSpawnSurface(map, fills, k_lift_mm, "skatepark");
+    expectEveryVertexOnTheSpawnSurface(map, fills, k_lift_mm, "ubd_skatepark");
     for (SpawnZoneFill const& fill : fills) {
         for (TerrainVertex const& v : fill.vertices) {
             EXPECT_GT(std::abs(static_cast<double>(v.position[2]) -

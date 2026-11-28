@@ -174,7 +174,7 @@ TEST(BuildOverviewTerrainTest, ShadesTheNormalisedTopSurfaceOnStackedFixtures) {
 }
 
 TEST(BuildOverviewTerrainTest, ShadesTheNormalisedTopSurfaceOnShippedMaps) {
-    for (char const* path : {"maps/skatepark.ubdmap", "maps/pipe_park.ubdmap"}) {
+    for (char const* path : {"maps/ubd_skatepark.ubdmap", "maps/ubdev_pipe_park.ubdmap"}) {
         GameMap const map = loadMap(path);
         expectNormalisedTopSurface(map, 1, 1);
         expectNormalisedTopSurface(map, 16, 16);
@@ -200,7 +200,7 @@ TEST(BuildOverviewTerrainTest, FlatLayerZeroUnderAnUnevenTopIsNotConstant) {
 // On single-layer maps without carve regions the top surface is layer 0 bit for bit at every
 // overview cell centre, so the overview shades exactly what it shaded from layer 0.
 TEST(BuildOverviewTerrainTest, SingleLayerShippedMapsShadeLayerZeroUnchanged) {
-    for (char const* path : {"maps/dangerous_crossing_t2.ubdmap", "maps/pipe_park.ubdmap",
+    for (char const* path : {"maps/dangerous_crossing_t2.ubdmap", "maps/ubdev_pipe_park.ubdmap",
                              "maps/ta_dangerous_crossing.ubdmap"}) {
         GameMap const map = loadMap(path);
         ASSERT_TRUE(map.regions.empty()) << path;
@@ -220,7 +220,7 @@ TEST(BuildOverviewTerrainTest, SingleLayerShippedMapsShadeLayerZeroUnchanged) {
 }
 
 TEST(BuildOverviewTerrainTest, SkateparkIsNotConstant) {
-    GameMap const map = loadMap("maps/skatepark.ubdmap");
+    GameMap const map = loadMap("maps/ubd_skatepark.ubdmap");
     EXPECT_FALSE(
         isConstant(buildOverviewTerrain(map, k_overview_terrain_cells, k_overview_terrain_cells)));
 }

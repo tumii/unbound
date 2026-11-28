@@ -2218,7 +2218,7 @@ TEST(GameConfigTest, DiscoverConfigNamesFindsMatchingDomainOnly) {
 // The compiled fallback hosts the 1v1 duel on drop with no bots.
 TEST(GameConfigTest, DefaultMatchIsTheDuelOnDropWithNoBots) {
     GameConfig const config;
-    EXPECT_EQ(config.map_path, "maps/drop.ubdmap");
+    EXPECT_EQ(config.map_path, "maps/ubd_drop.ubdmap");
     EXPECT_EQ(config.game_mode, "duel");
     EXPECT_EQ(config.bots, 0);
 }

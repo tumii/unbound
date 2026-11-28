@@ -312,7 +312,7 @@ TEST(JoinFunnelBypassRegressionTest, AServerMapChangeDropsThenRebuildsThePredict
         256, 5);
     // Matches the client's own initial_map_name below, so the very first announcement is not
     // itself a "map changed" edge -- only the changeMap call further down is.
-    host.configureServerInfo("test", "maps/testbed.ubdmap", 8, false);
+    host.configureServerInfo("test", "maps/ubdev_testbed.ubdmap", 8, false);
 
     LatchedInputBuffer input_buffer;
     SnapshotBuffer<SessionView> session_view_buffer;
@@ -332,7 +332,7 @@ TEST(JoinFunnelBypassRegressionTest, AServerMapChangeDropsThenRebuildsThePredict
 
     std::jthread client(runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer,
                         &identity_buffer, &team_buffer, &suicide_buffer, &chat_buffer, &sound_queue,
-                        &scene_queue, &map, std::string("maps/testbed.ubdmap"),
+                        &scene_queue, &map, std::string("maps/ubdev_testbed.ubdmap"),
                         std::string("127.0.0.1"), host_link->localPort(), identity,
                         /*replay_buffer=*/nullptr, replay::Settings{},
                         /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
@@ -356,8 +356,8 @@ TEST(JoinFunnelBypassRegressionTest, AServerMapChangeDropsThenRebuildsThePredict
 
     // A server-administered map change: every joiner (this one included) goes bodiless, keeping
     // its own id, and is re-Welcomed on the freshly loaded map.
-    GameMap const cave = loadMap("maps/cave.ubdmap");
-    host.changeMap("cave", cave, WorldState{});
+    GameMap const cave = loadMap("maps/ubd_cave.ubdmap");
+    host.changeMap("ubd_cave", cave, WorldState{});
 
     EXPECT_TRUE(pump_until([&] { return !session_view_buffer.read().local.has_body; },
                            std::chrono::seconds(2)))
@@ -397,7 +397,7 @@ TEST(PollMapSwitchSmokeTest, AJoinersPollShowsTheHeldSwitchAndClearsAfterTheMapC
         },
         256, 5);
     host.configureServerInfo("test", "flat", 8, false);
-    host.setMapCatalog(MapCatalog{.listed = {"drop", "flat"}, .all = {"drop", "flat"}});
+    host.setMapCatalog(MapCatalog{.listed = {"ubd_drop", "flat"}, .all = {"ubd_drop", "flat"}});
 
     LatchedInputBuffer input_buffer;
     SnapshotBuffer<SessionView> view;
@@ -443,7 +443,7 @@ TEST(PollMapSwitchSmokeTest, AJoinersPollShowsTheHeldSwitchAndClearsAfterTheMapC
     ASSERT_TRUE(host.pendingMapSwitch().has_value()) << "the hold ended before the view saw it";
     std::optional<MapSwitchPoll> const seen = view.read().poll.state.map_switch;
     ASSERT_TRUE(seen.has_value());
-    EXPECT_EQ(seen->map, "drop");
+    EXPECT_EQ(seen->map, "ubd_drop");
     EXPECT_EQ(seen->map, host.pendingMapSwitch()->map_stem);
     EXPECT_EQ(seen->mode, std::string(modeName(host.pendingMapSwitch()->mode)));
 
@@ -453,8 +453,8 @@ TEST(PollMapSwitchSmokeTest, AJoinersPollShowsTheHeldSwitchAndClearsAfterTheMapC
     std::vector<PendingCommand> const released = host.takePendingCommands();
     ASSERT_EQ(released.size(), 1u);
     ASSERT_TRUE(std::holds_alternative<ChangeMapCommand>(released[0].command));
-    EXPECT_EQ(std::get<ChangeMapCommand>(released[0].command).stem, "drop");
-    host.changeMap("drop", makeFlatMap(), WorldState{});
+    EXPECT_EQ(std::get<ChangeMapCommand>(released[0].command).stem, "ubd_drop");
+    host.changeMap("ubd_drop", makeFlatMap(), WorldState{});
 
     EXPECT_TRUE(pump_until([&] { return !view.read().local.has_body; }, std::chrono::seconds(3)))
         << "the client never took the map-change Welcome";
@@ -522,7 +522,7 @@ TEST(ModeAnnouncedTest, AJoinersModeIsAnnouncedAgainAfterAMapChange) {
         pump_until([&] { return view.read().match.mode_announced; }, std::chrono::seconds(3)))
         << "the joiner's mode was never announced";
 
-    host.changeMap("cave", loadMap("maps/cave.ubdmap"), WorldState{});
+    host.changeMap("ubd_cave", loadMap("maps/ubd_cave.ubdmap"), WorldState{});
     EXPECT_TRUE(
         pump_until([&] { return view.read().session.map_name != "flat"; }, std::chrono::seconds(3)))
         << "the joiner never saw the new map name";
@@ -550,7 +550,7 @@ std::vector<std::string> recordedStems(std::filesystem::path const& dir) {
     return stems;
 }
 
-// A recording joiner (record_on_start) spawns on "testbed"; the host then changes its map to
+// A recording joiner (record_on_start) spawns on "ubdev_testbed"; the host then changes its map to
 // `next_stem` with GameHost::changeMap. Returns the stems of the files the joiner recorded, read
 // after the client thread has stopped.
 std::vector<std::string> joinerRecordingsAcrossAMapChange(std::string const& next_stem) {
@@ -570,7 +570,7 @@ std::vector<std::string> joinerRecordingsAcrossAMapChange(std::string const& nex
             return makeSpawnState(map, x, y, l, 0 * ns);
         },
         256, 5);
-    host.configureServerInfo("test", "maps/testbed.ubdmap", 8, false);
+    host.configureServerInfo("test", "maps/ubdev_testbed.ubdmap", 8, false);
 
     LatchedInputBuffer input_buffer;
     SnapshotBuffer<SessionView> session_view_buffer;
@@ -601,8 +601,8 @@ std::vector<std::string> joinerRecordingsAcrossAMapChange(std::string const& nex
         std::jthread client(
             runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer, &identity_buffer,
             &team_buffer, &suicide_buffer, &chat_buffer, &sound_queue, &scene_queue, &map,
-            std::string("maps/testbed.ubdmap"), std::string("127.0.0.1"), host_link->localPort(),
-            identity,
+            std::string("maps/ubdev_testbed.ubdmap"), std::string("127.0.0.1"),
+            host_link->localPort(), identity,
             /*replay_buffer=*/nullptr, replay::Settings{.record_on_start = true, .directory = dir},
             /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
             /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr, nullptr, nullptr);
@@ -612,7 +612,7 @@ std::vector<std::string> joinerRecordingsAcrossAMapChange(std::string const& nex
         pump_until([] { return false; }, std::chrono::milliseconds(k_regression_net_wait_ms));
 
         GameMap const next =
-            next_stem == "testbed" ? map : loadMap("maps/" + next_stem + ".ubdmap");
+            next_stem == "ubdev_testbed" ? map : loadMap("maps/" + next_stem + ".ubdmap");
         host.changeMap(next_stem, next, WorldState{});
         EXPECT_TRUE(pump_until([&] { return !session_view_buffer.read().local.has_body; },
                                std::chrono::milliseconds(2000)))
@@ -623,16 +623,16 @@ std::vector<std::string> joinerRecordingsAcrossAMapChange(std::string const& nex
 }
 
 TEST(ClientReplayRecordingTest, ARebuildUnderTheSameMapNameRestartsTheRecordingOnce) {
-    std::vector<std::string> const stems = joinerRecordingsAcrossAMapChange("testbed");
+    std::vector<std::string> const stems = joinerRecordingsAcrossAMapChange("ubdev_testbed");
     ASSERT_EQ(stems.size(), 2U) << "one file before the rebuild, exactly one after";
-    for (std::string const& s : stems) EXPECT_EQ(s, "testbed");
+    for (std::string const& s : stems) EXPECT_EQ(s, "ubdev_testbed");
 }
 
 TEST(ClientReplayRecordingTest, AMapChangeToANewNameBeginsExactlyOneRecordingOfIt) {
-    std::vector<std::string> const stems = joinerRecordingsAcrossAMapChange("cave");
-    EXPECT_EQ(std::count(stems.begin(), stems.end(), std::string("cave")), 1)
+    std::vector<std::string> const stems = joinerRecordingsAcrossAMapChange("ubd_cave");
+    EXPECT_EQ(std::count(stems.begin(), stems.end(), std::string("ubd_cave")), 1)
         << "the new map is recorded once";
-    EXPECT_GE(std::count(stems.begin(), stems.end(), std::string("testbed")), 1);
+    EXPECT_GE(std::count(stems.begin(), stems.end(), std::string("ubdev_testbed")), 1);
     // At most one extra old-stem file: a Welcome adopted before its SessionInfo restarts once.
     EXPECT_LE(stems.size(), 3U);
 }
@@ -1228,8 +1228,8 @@ TEST(RunClientThreadPollTest, AHostVoteShowsTheJoinersBallotCountsAndAMapChangeE
             pump_until([&] { return session_view_buffer.read().poll.state.vote.has_value(); },
                        std::chrono::seconds(2)));
     }
-    GameMap const cave = loadMap("maps/cave.ubdmap");
-    host.changeMap("cave", cave, WorldState{});
+    GameMap const cave = loadMap("maps/ubd_cave.ubdmap");
+    host.changeMap("ubd_cave", cave, WorldState{});
     EXPECT_TRUE(pump_until([&] { return session_view_buffer.read().poll.state == PollState{}; },
                            std::chrono::seconds(2)))
         << "a map-change Welcome must leave the joiner's poll empty";

@@ -1254,8 +1254,8 @@ cc_test(
     srcs = ["client_session_test.cc"],
     # A server-administered map change: a second, distinct real map to reload.
     data = [
-        "//maps:cave_ubdmap",
-        "//maps:testbed_ubdmap",
+        "//maps:ubd_cave_ubdmap",
+        "//maps:ubdev_testbed_ubdmap",
     ],
     deps = [
         "//src/unbound/shell:session_datums",

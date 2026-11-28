@@ -400,8 +400,8 @@ cc_test(
     srcs = ["overview_terrain_test.cc"],
     data = [
         "//maps:dangerous_crossing_t2_ubdmap",
-        "//maps:pipe_park_ubdmap",
-        "//maps:skatepark_ubdmap",
+        "//maps:ubdev_pipe_park_ubdmap",
+        "//maps:ubd_skatepark_ubdmap",
         "//maps:ta_dangerous_crossing_ubdmap",
     ],
     deps = [
@@ -421,8 +421,8 @@ cc_test(
     name = "region_test",
     srcs = ["region_test.cc"],
     data = [
-        "//maps:cave_ubdmap",
-        "//maps:skatepark_ubdmap",
+        "//maps:ubd_cave_ubdmap",
+        "//maps:ubd_skatepark_ubdmap",
     ],
     tags = [
         "manual",
@@ -468,9 +468,9 @@ cc_test(
     name = "jet_clearance_test",
     srcs = ["jet_clearance_test.cc"],
     data = [
-        "//maps:cave_ubdmap",
-        "//maps:skatepark_ubdmap",
-        "//maps:testbed_ubdmap",
+        "//maps:ubd_cave_ubdmap",
+        "//maps:ubd_skatepark_ubdmap",
+        "//maps:ubdev_testbed_ubdmap",
     ],
     deps = [
         ":jet_clearance",
@@ -650,8 +650,8 @@ cc_test(
     name = "map_data_test",
     srcs = ["map_data_test.cc"],
     data = [
-        "//maps:testbed_ubdmap",
-        "//maps:tutorial_ubdmap",
+        "//maps:ubdev_testbed_ubdmap",
+        "//maps:ubd_tutorial_ubdmap",
     ],
     deps = [
         ":spawn_surface",
@@ -783,11 +783,11 @@ cc_test(
 )
 
 # The baked integration fixture: an in-test builder of the testbed
-# map's own geometry, checked against the actual compiled maps/testbed.ubdmap.
+# map's own geometry, checked against the actual compiled maps/ubdev_testbed.ubdmap.
 cc_test(
     name = "testbed_map_test",
     srcs = ["testbed_map_test.cc"],
-    data = ["//maps:testbed_ubdmap"],
+    data = ["//maps:ubdev_testbed_ubdmap"],
     deps = [
         ":map_data",
         ":terrain_refine",
@@ -799,11 +799,11 @@ cc_test(
 
 # The cave's baked integration fixture, matching testbed_map_test.cc: an
 # in-test builder of the cave's own geometry, checked against the actual
-# compiled maps/cave.ubdmap.
+# compiled maps/ubd_cave.ubdmap.
 cc_test(
     name = "cave_map_test",
     srcs = ["cave_map_test.cc"],
-    data = ["//maps:cave_ubdmap"],
+    data = ["//maps:ubd_cave_ubdmap"],
     deps = [
         ":map_data",
         ":terrain_refine",
@@ -817,7 +817,7 @@ cc_test(
 cc_test(
     name = "rabbit_hole_map_test",
     srcs = ["rabbit_hole_map_test.cc"],
-    data = ["//maps:rabbit_hole_ubdmap"],
+    data = ["//maps:ubd_rabbit_hole_ubdmap"],
     deps = [
         ":layer_pair",
         ":map_data",
@@ -1099,8 +1099,8 @@ cc_test(
     name = "map_compile_test",
     srcs = ["map_compile_test.cc"],
     data = [
-        "//maps:testbed_ubdmap",
-        "//maps:tutorial_ubdmap",
+        "//maps:ubdev_testbed_ubdmap",
+        "//maps:ubd_tutorial_ubdmap",
         "testdata/converted_t2_manifest.json",
         "testdata/editor_saved_manifest.json",
     ],
@@ -1127,7 +1127,7 @@ cc_test(
 cc_test(
     name = "map_compile_feature_test",
     srcs = ["map_compile_feature_test.cc"],
-    data = ["//maps:rock_garden_ubdmap"],
+    data = ["//maps:ubdev_rock_garden_ubdmap"],
     deps = [
         ":map_compile_lib",
         ":map_data",
@@ -1236,7 +1236,7 @@ cc_test(
 cc_test(
     name = "skatepark_map_test",
     srcs = ["skatepark_map_test.cc"],
-    data = ["//maps:skatepark_ubdmap"],
+    data = ["//maps:ubd_skatepark_ubdmap"],
     deps = [
         ":spawn_surface",
         ":structure_contains",
@@ -1259,7 +1259,7 @@ cc_test(
 cc_test(
     name = "drop_map_test",
     srcs = ["drop_map_test.cc"],
-    data = ["//maps:drop_ubdmap"],
+    data = ["//maps:ubd_drop_ubdmap"],
     deps = [
         ":spawn_surface",
         ":structure_contains",
@@ -1401,14 +1401,14 @@ cc_test(
     name = "refined_layered_maps_test",
     srcs = ["refined_layered_maps_test.cc"],
     data = [
-        "//maps:cave_ubdmap",
-        "//maps:cave_source_files",
-        "//maps:cave_stress_ubdmap",
-        "//maps:cave_stress_source_files",
-        "//maps:skatepark_ubdmap",
-        "//maps:skatepark_source_files",
-        "//maps:testbed_ubdmap",
-        "//maps:testbed_source_files",
+        "//maps:ubd_cave_ubdmap",
+        "//maps:ubd_cave_source_files",
+        "//maps:ubdev_cave_stress_ubdmap",
+        "//maps:ubdev_cave_stress_source_files",
+        "//maps:ubd_skatepark_ubdmap",
+        "//maps:ubd_skatepark_source_files",
+        "//maps:ubdev_testbed_ubdmap",
+        "//maps:ubdev_testbed_source_files",
     ],
     deps = [
         ":map_compile_lib",
@@ -1425,14 +1425,14 @@ cc_test(
     name = "refined_maps_test",
     srcs = ["refined_maps_test.cc"],
     data = [
-        "//maps:carve_slope_ubdmap",
+        "//maps:ubdev_carve_slope_ubdmap",
         "//maps:dangerous_crossing_t1_ubdmap",
         "//maps:dangerous_crossing_t2_ubdmap",
         "//maps:katabatic_t2_ubdmap",
         "//maps:raindance_t1_ubdmap",
         "//maps:raindance_t2_ubdmap",
-        "//maps:rolling_hills_ubdmap",
-        "//maps:slice_valley_ubdmap",
+        "//maps:ubdev_rolling_hills_ubdmap",
+        "//maps:ubd_slice_valley_ubdmap",
     ],
     deps = [
         ":map_data",

@@ -78,7 +78,7 @@ cc_library(
 cc_test(
     name = "slice_wars_test",
     srcs = ["slice_wars_test.cc"],
-    data = ["//maps:slice_valley_ubdmap"],
+    data = ["//maps:ubd_slice_valley_ubdmap"],
     deps = [
         ":slice_wars",
         "//src/unbound/physics:types",
@@ -258,7 +258,7 @@ cc_test(
 cc_test(
     name = "match_test",
     srcs = ["match_test.cc"],
-    data = ["//maps:slice_valley_ubdmap"],
+    data = ["//maps:ubd_slice_valley_ubdmap"],
     deps = [
         ":event_distances",
         ":match",

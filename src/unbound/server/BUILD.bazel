@@ -1010,7 +1010,7 @@ cc_test(
 cc_test(
     name = "drop_merc_flag_smoke_test",
     srcs = ["drop_merc_flag_smoke_test.cc"],
-    data = ["//maps:drop_ubdmap"],
+    data = ["//maps:ubd_drop_ubdmap"],
     deps = [
         ":game_server",
         "//src/unbound/testing:net_test_util",

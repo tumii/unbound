@@ -19,7 +19,7 @@ shot() {
     "$V" \
         --out "$out/${name}_${size}" \
         "$@" \
-        --map tutorial \
+        --map ubd_tutorial \
         --hud configs/default.hud.cfg --match \
         --camera first \
         --size "$size" \

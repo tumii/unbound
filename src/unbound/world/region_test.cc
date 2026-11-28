@@ -414,7 +414,7 @@ TEST(RegionIndex, InteriorVerticesOfEveryFixtureListOnlyShapesReachingTheirSquar
 }
 
 TEST(RegionIndex, RealMapsFileIndexAndRebuiltIndexAreTightSupersets) {
-    for (char const* path : {"maps/skatepark.ubdmap", "maps/cave.ubdmap"}) {
+    for (char const* path : {"maps/ubd_skatepark.ubdmap", "maps/ubd_cave.ubdmap"}) {
         SCOPED_TRACE(path);
         GameMap map = loadMap(path);
         ASSERT_FALSE(map.layers.empty());

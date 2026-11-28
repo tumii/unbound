@@ -407,7 +407,7 @@ TEST(AttachFlowModesTest, AClampedSessionNeverLocksInAnyMode) {
 // -- Smoke: the tutorial's first leg-A wall ---------------------------------------------------
 
 GameMap const& tutorialMap() {
-    static GameMap const k_map = loadMap("maps/tutorial.ubdmap");
+    static GameMap const k_map = loadMap("maps/ubd_tutorial.ubdmap");
     return k_map;
 }
 

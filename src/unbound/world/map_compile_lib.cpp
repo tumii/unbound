@@ -2053,7 +2053,7 @@ std::vector<SpawnZone> placeSpawnZones(ManifestSpec const& spec, MirrorAxes cons
 // Layers stack bottom-up, and the sim reads that off heights alone: a column's
 // support is the highest face at or below the body and its ceiling the lowest at
 // or above. Two layers may TOUCH -- that is how a cavern closes, and how
-// cave.ubdmap's ceiling meets its floor -- but a layer authored BELOW the one
+// ubd_cave.ubdmap's ceiling meets its floor -- but a layer authored BELOW the one
 // beneath it inverts the pair, handing the sim a "ground" under the floor with
 // an up normal that resolves a body downward into it. Nothing downstream can
 // detect that from a face, so it fails here rather than rot silently.

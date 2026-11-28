@@ -49,12 +49,12 @@ A map that hosts `slice_wars` must satisfy `server/slice_wars.hpp`'s
 start: (1) `zones.size()` is odd and >= 3; (2) exactly one `flag_stand` per
 team; (3) team 1's stand lies inside `zones[0]` and team 2's inside
 `zones[n-1]`; (4) every zone has a linked spawn zone for team 1 and for team 2.
-`slice_valley_source/gen_slice_valley.py` generates the reference map.
+`ubd_slice_valley_source/gen_slice_valley.py` generates the reference map.
 
 Generated maps: `cave`, `cave_stress`, `testbed`, `drop`, `slice_valley`,
 `rabbit_hole`, `tilt_park`, `rock_garden` have `gen_*.py` scripts beside their source (`rabbit_hole`'s layers 0 and 1
-lie at the apron height under its hill outside the tunnels; outside the roof all three coincide); `tutorial_source/gen_tutorial.py`
-writes `tutorial_source/tutorial.json` and its heightmaps.
+lie at the apron height under its hill outside the tunnels; outside the roof all three coincide); `ubd_tutorial_source/gen_tutorial.py`
+writes `ubd_tutorial_source/ubd_tutorial.json` and its heightmaps.
 
 ## ter_to_source.py
 
@@ -694,9 +694,9 @@ exactly one `maps/<name>_source/` directory's files at the archive root (no
 directory prefix). Pure stdlib.
 
 ```sh
-python3 maps/tools/map_pack.py pack   maps/testbed_source            [-o testbed.unbmap]
-python3 maps/tools/map_pack.py unpack testbed.unbmap                  [-o maps/testbed_source] [--force]
-python3 maps/tools/map_pack.py check  testbed.unbmap | maps/testbed_source
+python3 maps/tools/map_pack.py pack   maps/ubdev_testbed_source            [-o testbed.unbmap]
+python3 maps/tools/map_pack.py unpack testbed.unbmap                  [-o maps/ubdev_testbed_source] [--force]
+python3 maps/tools/map_pack.py check  testbed.unbmap | maps/ubdev_testbed_source
 ```
 
 - `pack` writes `<name>.unbmap` to the cwd by default; exit 2 unless the source has exactly one root-level `*.json` besides an optional `editor.json`.

@@ -1,6 +1,6 @@
 // A baked integration fixture: an in-test builder of the SAME geometry
-// maps/testbed_source/gen_testbed.py authors, checked against the actual
-// compiled maps/testbed.ubdmap -- compiler output and runtime queries
+// maps/ubdev_testbed_source/gen_testbed.py authors, checked against the actual
+// compiled maps/ubdev_testbed.ubdmap -- compiler output and runtime queries
 // agreeing with an independent build of the same geometry is itself the
 // property under test.
 #include <algorithm>
@@ -172,7 +172,7 @@ void expectInFixtureCellRange(GameMap const& in_test, double x_mm, double y_mm, 
     EXPECT_LE(baked, hi + slack) << "at (" << x_mm << ", " << y_mm << ")";
 }
 
-constexpr char const* k_testbed_path = "maps/testbed.ubdmap";
+constexpr char const* k_testbed_path = "maps/ubdev_testbed.ubdmap";
 
 GameMap const& bakedTestbed() {
     static GameMap const k_map = loadMap(k_testbed_path);

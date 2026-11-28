@@ -331,7 +331,7 @@ class TestbedSmokeTest(unittest.TestCase):
     """Smoke scenario: pack_dir over a real map source."""
 
     def test_testbed_round_trips_clean(self):
-        source_dir = os.path.join("maps", "testbed_source")
+        source_dir = os.path.join("maps", "ubdev_testbed_source")
         data = m.pack_dir(source_dir)
         findings = m.check_bundle(m.unpack_bytes(data))
         self.assertEqual(findings, [])
