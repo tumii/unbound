@@ -683,7 +683,7 @@ cc_library(
 cc_test(
     name = "host_commands_test",
     srcs = ["host_commands_test.cc"],
-    data = ["//maps:all_fpsmaps"],
+    data = ["//maps:all_ubdmaps"],
     deps = [
         ":command_rules",
         ":host_commands",
@@ -1095,7 +1095,7 @@ cc_test(
 cc_test(
     name = "local_commands_test",
     srcs = ["local_commands_test.cc"],
-    data = ["//maps:all_fpsmaps"],
+    data = ["//maps:all_ubdmaps"],
     deps = [
         ":command_rules",
         ":local_commands",
@@ -1254,8 +1254,8 @@ cc_test(
     srcs = ["client_session_test.cc"],
     # A server-administered map change: a second, distinct real map to reload.
     data = [
-        "//maps:cave_fpsmap",
-        "//maps:testbed_fpsmap",
+        "//maps:ubd_cave_ubdmap",
+        "//maps:ubdev_testbed_ubdmap",
     ],
     deps = [
         "//src/unbound/shell:session_datums",

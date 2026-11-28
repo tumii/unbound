@@ -34,8 +34,8 @@
 namespace unbound {
 namespace {
 
-/// A catalogue stem baked into //maps:all_fpsmaps.
-constexpr char const* k_catalogue_stem = "cave";
+/// A catalogue stem baked into //maps:all_ubdmaps.
+constexpr char const* k_catalogue_stem = "ubd_cave";
 constexpr char const* k_unknown_stem = "no_such_map_anywhere";
 constexpr std::int32_t k_overtime_min = 7;
 
@@ -571,13 +571,13 @@ TEST(LocalCommandReplyTest, ReadyAndForceReadyAreAnsweredLocallyAndNotQueued) {
 TEST(LocalCommandReplyTest, CallVoteWithAChangeMapProposalPassesIntoThatCommand) {
     CommandReply const r = localCommandReply(replyWith(
         CallVoteCommand{.caller = k_ego_agent_id,
-                        .proposal = ChangeMapCommand{.stem = "cave", .mode = ModeKind::k_roam},
+                        .proposal = ChangeMapCommand{.stem = "ubd_cave", .mode = ModeKind::k_roam},
                         .question = "map cave?"}));
     EXPECT_EQ(r.lines, std::vector<std::string>{"vote passed: map cave?"});
     ASSERT_TRUE(r.command.has_value());
     auto const* change = std::get_if<ChangeMapCommand>(&*r.command);
     ASSERT_NE(change, nullptr);
-    EXPECT_EQ(change->stem, "cave");
+    EXPECT_EQ(change->stem, "ubd_cave");
     EXPECT_EQ(change->mode, std::optional{ModeKind::k_roam});
 }
 
@@ -637,7 +637,7 @@ TEST(LocalCommandReplyTest, AReplyWithoutCommandPassesThroughUnchanged) {
 // --- tutorialCommandReply -----------------------------------------------------------------
 
 std::vector<ServerCommand> everyCommandAlternative() {
-    return {ServerCommand{ChangeMapCommand{.stem = "drop", .mode = std::nullopt}},
+    return {ServerCommand{ChangeMapCommand{.stem = "ubd_drop", .mode = std::nullopt}},
             ServerCommand{SetModeCommand{.kind = ModeKind::k_roam}},
             ServerCommand{RestartCommand{}},
             ServerCommand{SpawnBotsCommand{.team = 1, .count = 2, .suit = std::nullopt}},
@@ -687,7 +687,7 @@ TEST(TutorialCommandReplyTest, TheRefusalLineReadsNotInTheTutorial) {
 TEST(TutorialCommandReplyTest, RepliesWithoutCommandComeBackUnchanged) {
     for (std::vector<std::string> const& lines :
          {std::vector<std::string>{}, std::vector<std::string>{"usage: /map <name>"},
-          std::vector<std::string>{"maps:", "drop", "cave"}}) {
+          std::vector<std::string>{"maps:", "ubd_drop", "ubd_cave"}}) {
         CommandReply const r =
             tutorialCommandReply(CommandReply{.lines = lines, .command = std::nullopt});
         EXPECT_EQ(r.lines, lines);
@@ -698,7 +698,7 @@ TEST(TutorialCommandReplyTest, RepliesWithoutCommandComeBackUnchanged) {
 TEST(TutorialCommandReplyTest, AfterLocalCommandReplyAVoteIsRefusedWithoutItsPassedLine) {
     CommandReply const r = tutorialCommandReply(localCommandReply(replyWith(
         CallVoteCommand{.caller = k_ego_agent_id,
-                        .proposal = ChangeMapCommand{.stem = "cave", .mode = std::nullopt},
+                        .proposal = ChangeMapCommand{.stem = "ubd_cave", .mode = std::nullopt},
                         .question = "map cave?"})));
     EXPECT_EQ(r.lines, std::vector<std::string>{std::string(k_tutorial_command_refused_line)});
     EXPECT_FALSE(r.command.has_value());

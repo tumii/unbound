@@ -18,7 +18,7 @@ cc_library(
 cc_test(
     name = "scene_map_test",
     srcs = ["scene_map_test.cc"],
-    data = ["//maps:testbed_fpsmap"],
+    data = ["//maps:ubdev_testbed_ubdmap"],
     deps = [
         ":scene_map",
         "//src/unbound/platform:paths",
@@ -278,7 +278,7 @@ cc_binary(
     name = "scene_viewer",
     srcs = ["scene_viewer.cpp"],
     testonly = True,
-    data = ["//maps:all_fpsmaps"],
+    data = ["//maps:all_ubdmaps"],
     visibility = ["//visibility:public"],
     deps = [
         ":scene_fixtures",
@@ -356,7 +356,7 @@ cc_binary(
     name = "scene_trace",
     srcs = ["scene_trace.cpp"],
     testonly = True,
-    data = ["//maps:all_fpsmaps"],
+    data = ["//maps:all_ubdmaps"],
     visibility = ["//visibility:public"],
     deps = [
         ":scene_map",
@@ -408,9 +408,9 @@ cc_test(
     data = [
         ":scene_trace",
         ":scene_viewer",
-        "//maps:dangerous_crossing_t2_fpsmap",
-        "//maps:rolling_hills_fpsmap",
-        "//maps:testbed_fpsmap",
+        "//maps:dangerous_crossing_t2_ubdmap",
+        "//maps:ubdev_rolling_hills_ubdmap",
+        "//maps:ubdev_testbed_ubdmap",
     ],
     deps = [
         "//src/unbound/render:hud_layout",

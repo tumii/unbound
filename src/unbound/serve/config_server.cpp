@@ -888,8 +888,8 @@ std::optional<std::string> replayMapPath(ReplayPanel const& panel, std::string c
         return std::nullopt;
     }
     std::string const path = panel.maps_dir.empty()
-                                 ? platform::resolveRuntimePath("maps/" + stem + ".fpsmap")
-                                 : panel.maps_dir + "/" + stem + ".fpsmap";
+                                 ? platform::resolveRuntimePath("maps/" + stem + ".ubdmap")
+                                 : panel.maps_dir + "/" + stem + ".ubdmap";
     std::error_code ec;
     if (!std::filesystem::is_regular_file(path, ec)) return std::nullopt;
     return path;

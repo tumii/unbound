@@ -12,7 +12,7 @@ namespace unbound {
 
 std::vector<std::string> discoverMapNames(std::string const& dir) {
     std::set<std::string> names;
-    std::string const suffix = ".fpsmap";
+    std::string const suffix = ".ubdmap";
     std::error_code ec;
     if (std::filesystem::exists(dir, ec) && !ec) {
         for (auto const& entry : std::filesystem::directory_iterator(dir, ec)) {

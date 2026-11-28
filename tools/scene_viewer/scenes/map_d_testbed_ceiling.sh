@@ -11,7 +11,7 @@ out="${1:-/tmp/unbound_sv/map_d_testbed_ceiling}"
 
 bazel-bin/tools/scene_viewer/scene_viewer \
     --out "$out" \
-    --map bazel-bin/maps/testbed.fpsmap \
+    --map bazel-bin/maps/ubdev_testbed.ubdmap \
     --suit medium \
     --camera free \
     --camera-frame world \

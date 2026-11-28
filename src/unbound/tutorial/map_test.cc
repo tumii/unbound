@@ -1,4 +1,4 @@
-// The baked maps/tutorial.fpsmap against the layout's relations: the extruded 2D strip and
+// The baked maps/ubd_tutorial.ubdmap against the layout's relations: the extruded 2D strip and
 // its profile bands, the valley under the 2D gap that is the bowl between B and C, the volcano's
 // one mountain with a round crater pit and no groove at the valley, the C-D band,
 // the building sites, the East building's rooms and doorways, pillars A-D with their stoppers,
@@ -79,7 +79,7 @@ constexpr std::array<suit::SuitType, 3> k_suits = {
 
 /// \brief The baked generated tutorial map, loaded once.
 GameMap const& tutorialMap() {
-    static GameMap const k_map = loadMap("maps/tutorial.fpsmap");
+    static GameMap const k_map = loadMap("maps/ubd_tutorial.ubdmap");
     return k_map;
 }
 

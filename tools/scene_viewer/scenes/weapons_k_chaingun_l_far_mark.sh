@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The chaingun L's laser mark beyond 500 m (P-WPN-13): the mark is the wrist laser's end. A heavy
-# stands still on a 90 m tall box on `rolling_hills_1600x1600` (feet at exact z 90 m, x -200 m) with
+# stands still on a 90 m tall box on `ubdev_rolling_hills` (feet at exact z 90 m, x -200 m) with
 # the laser nearly level at the terrain and fires a 2 s burst. Checked with `scene_trace`: the ego
 # stays at z 90000 and the rounds end at about (548, 0, 53) m, about 750 m out. far/: a world camera
 # close to that point.
@@ -15,7 +15,7 @@ cd "$(git rev-parse --show-toplevel)"
 out="${1:-/tmp/unbound_sv/weapons_k_chaingun_l_far_mark}"
 bazel-bin/tools/scene_viewer/scene_viewer \
     --out "$out/far" \
-    --map rolling_hills_1600x1600 \
+    --map ubdev_rolling_hills \
     --suit heavy \
     --weapons sword,pistol,chaingun_s,disc_launcher_m,chaingun_l \
     --structure box:-200000,0,45000,3000,3000,45000 \
@@ -29,7 +29,7 @@ bazel-bin/tools/scene_viewer/scene_viewer \
     --at 1600,2000,2400
 bazel-bin/tools/scene_viewer/scene_viewer \
     --out "$out/control" \
-    --map rolling_hills_1600x1600 \
+    --map ubdev_rolling_hills \
     --suit heavy \
     --weapons sword,pistol,chaingun_s,disc_launcher_m,chaingun_l \
     --camera free \

@@ -10,7 +10,7 @@ cd "$(git rev-parse --show-toplevel)"
 out="${1:-/tmp/unbound_sv/ui_g_map_select_skatepark}"
 bazel-bin/tools/scene_viewer/scene_viewer \
     --out "$out" \
-    --map bazel-bin/maps/skatepark.fpsmap \
+    --map bazel-bin/maps/ubd_skatepark.ubdmap \
     --menu map-select \
     --size 1280x720 \
     --at 0

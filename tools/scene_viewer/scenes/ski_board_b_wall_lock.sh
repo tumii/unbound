@@ -30,7 +30,7 @@
 # - first_33 and first_0 (`--camera first`, `--tilt-percent 33` and `0`). Correct at 33: the
 #   horizon rolls away from the wall by about a third of the board's 45 degrees (about 15 degrees)
 #   once the motion settles; at 0: a level horizon. The crosshair stays centred in both.
-# - rising_* (medium only): the same box on the drop map's slope (`--map drop --spawn-xy
+# - rising_* (medium only): the same box on the drop map's slope (`--map ubd_drop --spawn-xy
 #   55000,7000`), where the floor rises toward the wall. A 250 ms jet does not lock there (the
 #   leaned board would not fit over the higher ground under its low edge: the minimum height);
 #   a 400 ms jet locks at about 400 ms and holds about 1.5 m over the floor to 2000 ms. Shots
@@ -101,7 +101,7 @@ for suit in light medium heavy; do
                 bazel-bin/tools/scene_viewer/scene_viewer \
                     --out "$out/${suit}_${size}_rising_${shot}" \
                     --suit "$suit" \
-                    --map drop \
+                    --map ubd_drop \
                     --spawn-xy 55000,7000 \
                     --box "$box" \
                     --box-yaw 90 \

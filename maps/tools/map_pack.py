@@ -5,9 +5,9 @@ entries stored at the archive root (no directory prefix). Pure stdlib
 (zipfile, json, struct, argparse), like maps/tools/ter_to_source.py.
 
 Usage:
-    python3 maps/tools/map_pack.py pack   maps/testbed_source            [-o testbed.unbmap]
-    python3 maps/tools/map_pack.py unpack testbed.unbmap                  [-o maps/testbed_source] [--force]
-    python3 maps/tools/map_pack.py check  testbed.unbmap | maps/testbed_source
+    python3 maps/tools/map_pack.py pack   maps/ubdev_testbed_source            [-o testbed.unbmap]
+    python3 maps/tools/map_pack.py unpack testbed.unbmap                  [-o maps/ubdev_testbed_source] [--force]
+    python3 maps/tools/map_pack.py check  testbed.unbmap | maps/ubdev_testbed_source
 
 `pack` writes `<dir_basename_without _source>.unbmap` to the cwd by default and
 fails (exit 2) when the source directory does not have exactly one root-level

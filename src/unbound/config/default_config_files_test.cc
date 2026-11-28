@@ -210,7 +210,7 @@ TEST(DefaultConfigFileTest, ThirdPersonPortKeysAndViewBindingsDefaultLikeGameCon
 // (parsed over a base that differs in all three, so each value comes from the file).
 TEST(DefaultConfigFileTest, ServerFileHostsTheDefaultDuelOnDropWithNoBots) {
     GameConfig base;
-    base.map_path = "maps/other.fpsmap";
+    base.map_path = "maps/other.ubdmap";
     base.game_mode = "tdm";
     base.bots = GameConfig{}.bots + 4;
     DomainParseResult const server = parseGameConfigDomain(
@@ -241,6 +241,17 @@ TEST_P(ShippedServerPresetTest, ListsEveryServerKeyExactlyOnceAndParsesCleanly) 
     EXPECT_TRUE(parsed.warnings.empty())
         << (parsed.warnings.empty() ? std::string{} : parsed.warnings.front());
     EXPECT_EQ(flagHoldScoreWarning(parsed.config), std::nullopt) << path;
+}
+
+// Every shipped preset's map_path names a .ubdmap file the build bakes (present in the runfiles
+// through //maps:all_ubdmaps).
+TEST_P(ShippedServerPresetTest, MapPathNamesABakedUbdmap) {
+    std::string const path = std::string("configs/") + GetParam() + ".server.cfg";
+    DomainParseResult const parsed = parseGameConfigDomain(ConfigSection::k_server, readFile(path));
+    ASSERT_TRUE(parsed.ok()) << path;
+    std::string const& map_path = parsed.config.map_path;
+    EXPECT_TRUE(map_path.ends_with(".ubdmap")) << path << ": " << map_path;
+    EXPECT_TRUE(std::ifstream(map_path).good()) << path << ": " << map_path << " is not baked";
 }
 
 INSTANTIATE_TEST_SUITE_P(Presets, ShippedServerPresetTest,

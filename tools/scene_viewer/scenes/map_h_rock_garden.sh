@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Unstructured terrain on `--map rock_garden`, seen from world cameras: the capsule rocks, the
+# Unstructured terrain on `--map ubdev_rock_garden`, seen from world cameras: the capsule rocks, the
 # half-buried dome, the trilithon ring, the cliff and the crystal in its west face. The suit is
 # spawned out of every frame.
 #   rocks_wide        the three western rocks (upright, lying, leaning)
@@ -21,8 +21,8 @@
 # serrated edges from the mesh cells, a hole or crack, a grid on a rock, a crystal that is one
 # flat blob or throws no light, colours far from the authored fills, a rock floating over or sunk
 # into the ground it stands on, a chamfer or a gap under the foot of an upright or the altar.
-# Run `bazel build //tools/scene_viewer //maps:rock_garden_fpsmap && cp -f
-# bazel-bin/maps/rock_garden.fpsmap maps/` first; this only runs the already-built binary.
+# Run `bazel build //tools/scene_viewer //maps:ubdev_rock_garden_ubdmap && cp -f
+# bazel-bin/maps/ubdev_rock_garden.ubdmap maps/` first; this only runs the already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
@@ -32,7 +32,7 @@ shoot() {
     local name="$1" camera_at="$2" look_at="$3"
     bazel-bin/tools/scene_viewer/scene_viewer \
         --out "$out/$name" \
-        --map rock_garden \
+        --map ubdev_rock_garden \
         --suit medium \
         --spawn-xy 0,-35000,300 \
         --camera free \

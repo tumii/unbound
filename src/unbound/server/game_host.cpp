@@ -797,9 +797,9 @@ void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) 
     m_server.resetWorld(std::move(map), std::move(initial));
     m_snapshot_ring.clear();
     // The wire/browser form every OTHER map_name field already carries (ServeSettings::map_name,
-    // GameConfig::map_path): "maps/<stem>.fpsmap", never the bare catalogue stem this function
+    // GameConfig::map_path): "maps/<stem>.ubdmap", never the bare catalogue stem this function
     // itself takes.
-    m_server_info_base.map_name = "maps/" + map_name + ".fpsmap";
+    m_server_info_base.map_name = "maps/" + map_name + ".ubdmap";
     for (Joiner& joiner : m_joiners) {
         if (joiner.agent_id) m_server.setAuthored(*joiner.agent_id);
         joiner.spawn_marker.reset();

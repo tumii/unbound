@@ -132,7 +132,7 @@ void expectSameOutputs(RemoteProjectileReconstructor const& a,
 }
 
 TEST(RemoteProjectileReconstructorGridTest, DiscsAtTheRoofAndADeployableMatchTheGridlessMap) {
-    GameMap const map = loadMap("maps/katabatic_t2.fpsmap");
+    GameMap const map = loadMap("maps/katabatic_t2.ubdmap");
     ASSERT_TRUE(structureGridCovers(map.structure_grid, map.structures.size()));
     GameMap cleared = map;
     cleared.structure_grid = StructureGrid{};

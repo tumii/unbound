@@ -7,7 +7,7 @@
 #   covers the ground and the pillar side facing it;
 # - top: 0.3 m above the pillar's top;
 # - pipe: 0.5 m above the floor (z = 300) of the level half-pipe along y at x = 0, y = -75 m of
-#   `--map pipe_park`.
+#   `--map ubdev_pipe_park`.
 # Cameras side and back, distance 9000, 1280x720, frames --at 1000 (steady rim, strong bloom),
 # 2100 (on, half), 2350 (off: pink rim, no glow), 3050 (on, a quarter), 4030 (on, an eighth),
 # 5100 (patch gone) ms. Correct: pink paint following the hills and the pipe's curve; the pillar
@@ -38,5 +38,5 @@ for camera in side back; do
     run hills "$camera" --spawn-xy 1000,-4000 --rubber-patch 5000,0,386
     run beside "$camera" --spawn-xy -4000,0 --rubber-patch 1000,0,495
     run top "$camera" --spawn-xy -4000,0 --rubber-patch 0,0,1300
-    run pipe "$camera" --map pipe_park --spawn-xy -3000,-75000 --rubber-patch 0,-75000,800
+    run pipe "$camera" --map ubdev_pipe_park --spawn-xy -3000,-75000 --rubber-patch 0,-75000,800
 done

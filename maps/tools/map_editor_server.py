@@ -169,8 +169,8 @@ def save_bundle(maps_dir, name, data):
 
 
 def bake_command(name):
-    """["bazel", "build", "//maps:<name>_fpsmap_gen"]. Pure."""
-    return ["bazel", "build", f"//maps:{name}_fpsmap_gen"]
+    """["bazel", "build", "//maps:<name>_ubdmap_gen"]. Pure."""
+    return ["bazel", "build", f"//maps:{name}_ubdmap_gen"]
 
 
 def tail_lines(text, count):
@@ -293,7 +293,7 @@ def handle_request(maps_dir, editor_dir, bake_job, repo_root, method, path, body
             {
                 "name": stem,
                 "dir": f"maps/{stem}_source",
-                "bakeTarget": f"//maps:{stem}_fpsmap_gen",
+                "bakeTarget": f"//maps:{stem}_ubdmap_gen",
             }
             for stem in list_map_sources(maps_dir)
         ]
@@ -326,7 +326,7 @@ def handle_request(maps_dir, editor_dir, bake_job, repo_root, method, path, body
             return _json_response(
                 409, {"error": f"bake already running: {running_name}"}
             )
-        return _json_response(202, {"target": f"//maps:{name}_fpsmap_gen"})
+        return _json_response(202, {"target": f"//maps:{name}_ubdmap_gen"})
 
     if kind == "bake_get":
         return _json_response(200, bake_job.status())

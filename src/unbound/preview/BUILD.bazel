@@ -121,7 +121,7 @@ cc_test(
 cc_test(
     name = "structure_grid_preview_test",
     srcs = ["structure_grid_preview_test.cc"],
-    data = ["//maps:katabatic_t2_fpsmap"],
+    data = ["//maps:katabatic_t2_ubdmap"],
     deps = [
         ":preview",
         "//src/unbound/physics:sim",

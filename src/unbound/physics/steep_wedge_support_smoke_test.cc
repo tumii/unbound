@@ -45,7 +45,7 @@ std::optional<std::size_t> largestSteepWalkableWedge(GameMap const& map) {
 }
 
 TEST(SteepWedgeSupportSmoke, MediumSuitStandsOnTheLargestFortyFiveToSixtyDegreeWedge) {
-    GameMap const map = loadMap("maps/t2_dangerous_crossing.fpsmap");
+    GameMap const map = loadMap("maps/t2_dangerous_crossing.ubdmap");
     std::optional<std::size_t> const index = largestSteepWalkableWedge(map);
     ASSERT_TRUE(index.has_value());
     StructurePrimitive const& w = map.structures[*index];

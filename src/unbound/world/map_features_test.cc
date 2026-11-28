@@ -1,4 +1,4 @@
-// GameMap::features: the agreement rules of mapFeaturesError, the .fpsmap round trip of capsules,
+// GameMap::features: the agreement rules of mapFeaturesError, the .ubdmap round trip of capsules,
 // surfaces and features, loadMap's rejections, and the load path a capsule feature takes into the
 // structure grid and containment.
 #include <gtest/gtest.h>
@@ -178,7 +178,7 @@ TEST(MapFeaturesRoundTripTest, CapsuleFieldsSurfaceAndFeaturesSurvive) {
     };
     ASSERT_FALSE(mapFeaturesError(map).has_value());
 
-    GameMap const loaded = roundTrip(map, "capsule_round_trip.fpsmap");
+    GameMap const loaded = roundTrip(map, "capsule_round_trip.ubdmap");
     ASSERT_EQ(loaded.structures.size(), map.structures.size());
     EXPECT_EQ(loaded.structures[0].surface, StructureSurface::k_structured);
     for (std::size_t i = 1; i < 4; ++i) {
@@ -200,7 +200,7 @@ TEST(MapFeaturesRoundTripTest, CapsuleFieldsSurfaceAndFeaturesSurvive) {
 
 TEST(MapFeaturesRoundTripTest, NoFeaturesLoadsEmpty) {
     GameMap map = withSurfaces("ss");
-    GameMap const loaded = roundTrip(map, "no_features.fpsmap");
+    GameMap const loaded = roundTrip(map, "no_features.ubdmap");
     EXPECT_TRUE(loaded.features.empty());
     EXPECT_EQ(loaded.structures.size(), 2U);
 }
@@ -220,31 +220,31 @@ void expectLoadThrows(GameMap const& map, std::string const& name, std::string c
 TEST(MapFeaturesLoadTest, UnknownKindIsRejected) {
     GameMap map = withSurfaces("s");
     map.structures[0].kind = static_cast<StructureKind>(7);
-    expectLoadThrows(map, "bad_kind.fpsmap", "unknown structure kind");
+    expectLoadThrows(map, "bad_kind.ubdmap", "unknown structure kind");
 }
 
 TEST(MapFeaturesLoadTest, UnknownSurfaceIsRejected) {
     GameMap map = withSurfaces("s");
     map.structures[0].surface = static_cast<StructureSurface>(2);
-    expectLoadThrows(map, "bad_surface.fpsmap", "unknown structure surface");
+    expectLoadThrows(map, "bad_surface.ubdmap", "unknown structure surface");
 }
 
 TEST(MapFeaturesLoadTest, UnknownLookIsRejected) {
     GameMap map = withSurfaces("u");
     map.features = {MapFeature{static_cast<FeatureLook>(3), 0, 1, 0}};
-    expectLoadThrows(map, "bad_look.fpsmap", "unknown feature look");
+    expectLoadThrows(map, "bad_look.ubdmap", "unknown feature look");
 }
 
 TEST(MapFeaturesLoadTest, MoreFeaturesThanStructuresIsRejected) {
     GameMap map = withSurfaces("u");
     map.features = {feature(0, 1), feature(1, 1)};
-    expectLoadThrows(map, "too_many_features.fpsmap", "bad feature");
+    expectLoadThrows(map, "too_many_features.ubdmap", "bad feature");
 }
 
 TEST(MapFeaturesLoadTest, EachBrokenRuleIsRejected) {
     int i = 0;
     for (auto const& [what, map] : brokenMaps()) {
-        expectLoadThrows(map, "broken_" + std::to_string(i++) + ".fpsmap", "bad feature");
+        expectLoadThrows(map, "broken_" + std::to_string(i++) + ".ubdmap", "bad feature");
     }
 }
 
@@ -272,7 +272,7 @@ TEST(MapFeaturesSmokeTest, CapsuleFeaturesLoadIntoGridAndContainment) {
     map.features = {MapFeature{FeatureLook::k_rock, 1, 1, 5},
                     MapFeature{FeatureLook::k_crystal, 2, 1, 9}};
 
-    GameMap const loaded = roundTrip(map, "capsule_smoke.fpsmap");
+    GameMap const loaded = roundTrip(map, "capsule_smoke.ubdmap");
     EXPECT_EQ(loaded.features, map.features);
     ASSERT_EQ(loaded.structures.size(), 3U);
     for (std::size_t i = 0; i < 3; ++i) {
