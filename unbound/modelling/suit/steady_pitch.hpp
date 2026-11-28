@@ -42,6 +42,8 @@ struct SteadyPitchEntry {
 ///   side (`steadyPitchWeight(interval, 0) == 1`).
 /// \todo ISSUE 26-10-19-14 Heavy suit: thin hand-held guns get no left-hand steady
 /// \todo ISSUE 26-11-28-02 Heavy steady pitch intervals are stale against the search
+/// \todo ISSUE 26-11-28-09 Decide: medium pistol and revolver let go of the support at very
+/// different pitches
 inline constexpr std::array<SteadyPitchEntry, 44> k_steady_pitch_intervals{{
     {suit::SuitType::k_light, weapon::WeaponType::k_chaingun_s, {.min_deg = -70, .max_deg = 70}},
     {suit::SuitType::k_light,
