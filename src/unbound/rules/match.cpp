@@ -655,6 +655,7 @@ void MatchCall::endRoundIfDecided() {
     finishRound(winner, winner_team);
 }
 
+// ISSUE 26-11-03-23 Agent id 0 doubles as "nobody" in round subject fields
 void MatchCall::finishRound(std::optional<std::uint64_t> winner, std::uint8_t winner_team) {
     MatchState& m = match();
     if (winner_team != 0 && winner_team < m.team_scores.size()) m.team_scores[winner_team] += 1;
