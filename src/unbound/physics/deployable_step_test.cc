@@ -417,6 +417,114 @@ TEST(DeployPlacementTest, NoLayerAndNoStructureKeepsTheFeetHeight) {
     }
 }
 
+// --- deployPlacement: the five height rows and `falls` ---
+
+// placeAlongX's placement with the placer's `grounded` flag set as given.
+DeployPlacement placementAlongX(GameMap const& map, double feet_z_mm, bool grounded,
+                                DeployableKind kind) {
+    PlayerState placer = makePlacer(0.0, 0.0, feet_z_mm);
+    placer.live.body.grounded = grounded;
+    Vec3Point<ExactLength> const aim{5000 * mm, 0 * mm, static_cast<Millimeters>(feet_z_mm) * mm};
+    return deployPlacement(placer, aim, 0, map, kind);
+}
+
+TEST(DeployPlacementTest, StartInsideSolidKeepsTheFeetHeightWithoutAFallForEitherPlacer) {
+    GameMap map = flatFloor();
+    map.structures.push_back(boxOverSpot(0.0, 30'000.0));
+    for (bool const grounded : {false, true}) {
+        for (DeployableKind const kind : k_placed_kinds) {
+            DeployPlacement const p = placementAlongX(map, 20'000.0, grounded, kind);
+            EXPECT_QUANTITY_EQ(restingOn(20'000.0, kind), p.center.z) << static_cast<int>(kind);
+            EXPECT_FALSE(p.falls) << static_cast<int>(kind);
+        }
+    }
+}
+
+// A grounded placer whose cast hits: the ground at the spot, as before falling placements existed.
+TEST(DeployPlacementTest, GroundedPlacerWithTheGroundInTheCastSitsOnTheGroundWithoutAFall) {
+    GameMap const map = flatFloor();
+    for (double const feet : {0.0, 1000.0}) {
+        for (DeployableKind const kind : k_placed_kinds) {
+            DeployPlacement const p = placementAlongX(map, feet, true, kind);
+            EXPECT_QUANTITY_EQ(restingOn(0.0, kind), p.center.z)
+                << "feet " << feet << " kind " << static_cast<int>(kind);
+            EXPECT_FALSE(p.falls);
+            EXPECT_EQ(toMillimeters(p.center.x), static_cast<std::int64_t>(spotXMm()));
+            EXPECT_EQ(toMillimeters(p.center.y), 0);
+        }
+    }
+}
+
+// Ground at the spot higher than the airborne placer's feet (a step up ahead): the ground.
+TEST(DeployPlacementTest, AirbornePlacerWithTheGroundAboveTheFeetSitsOnTheGroundWithoutAFall) {
+    GameMap map = flatFloor();
+    map.structures.push_back(boxOverSpot(0.0, 500.0));
+    for (DeployableKind const kind : k_placed_kinds) {
+        DeployPlacement const p = placementAlongX(map, 200.0, false, kind);
+        EXPECT_QUANTITY_EQ(restingOn(500.0, kind), p.center.z) << static_cast<int>(kind);
+        EXPECT_FALSE(p.falls);
+    }
+}
+
+// The boundary between rows three and four: ground exactly at the feet sits on it, 1 mm below falls
+// from the feet.
+TEST(DeployPlacementTest, AirborneGroundAtTheFeetSitsAndOneMillimetreBelowFalls) {
+    GameMap const map = flatFloor();
+    for (DeployableKind const kind : k_placed_kinds) {
+        DeployPlacement const at = placementAlongX(map, 0.0, false, kind);
+        EXPECT_QUANTITY_EQ(restingOn(0.0, kind), at.center.z) << static_cast<int>(kind);
+        EXPECT_FALSE(at.falls) << static_cast<int>(kind);
+
+        DeployPlacement const below = placementAlongX(map, 1.0, false, kind);
+        EXPECT_QUANTITY_EQ(restingOn(1.0, kind), below.center.z) << static_cast<int>(kind);
+        EXPECT_TRUE(below.falls) << static_cast<int>(kind);
+    }
+}
+
+TEST(DeployPlacementTest, AirbornePlacerAboveGroundInTheCastFallsFromTheFeet) {
+    GameMap const map = flatFloor();
+    for (DeployableKind const kind : k_placed_kinds) {
+        DeployPlacement const p = placementAlongX(map, 1500.0, false, kind);
+        EXPECT_QUANTITY_EQ(restingOn(1500.0, kind), p.center.z) << static_cast<int>(kind);
+        EXPECT_TRUE(p.falls) << static_cast<int>(kind);
+        EXPECT_EQ(toMillimeters(p.center.x), static_cast<std::int64_t>(spotXMm()));
+    }
+}
+
+// No ground within the cast (feet far above the floor): the feet, falling, whatever `grounded`
+// says.
+TEST(DeployPlacementTest, CastMissFallsFromTheFeetForEitherPlacer) {
+    GameMap const map = flatFloor();
+    for (bool const grounded : {false, true}) {
+        for (DeployableKind const kind : k_placed_kinds) {
+            DeployPlacement const p = placementAlongX(map, 20'000.0, grounded, kind);
+            EXPECT_QUANTITY_EQ(restingOn(20'000.0, kind), p.center.z) << static_cast<int>(kind);
+            EXPECT_TRUE(p.falls) << "grounded " << grounded << " kind " << static_cast<int>(kind);
+        }
+    }
+}
+
+TEST(DeployPlacementTest, NoLayerAndNoStructureFalls) {
+    GameMap const map = flatLayers({});
+    for (DeployableKind const kind : k_placed_kinds) {
+        EXPECT_TRUE(placementAlongX(map, 20'000.0, false, kind).falls) << static_cast<int>(kind);
+    }
+}
+
+// A grounded placer on a tall block, the spot beyond its edge over a floor far below the cast:
+// a cliff edge, so the deployable falls from the feet.
+TEST(DeployPlacementTest, GroundedPlacerAtACliffEdgeGetsAFallingDeployable) {
+    GameMap map = flatFloor();
+    double const cliff_top = 10'000.0;
+    map.structures.push_back(box(0.0, 0.0, cliff_top / 2.0, 800.0, 800.0, cliff_top / 2.0));
+    ASSERT_GT(spotXMm(), 800.0) << "the spot must lie beyond the block's edge";
+    for (DeployableKind const kind : k_placed_kinds) {
+        DeployPlacement const p = placementAlongX(map, cliff_top, true, kind);
+        EXPECT_QUANTITY_EQ(restingOn(cliff_top, kind), p.center.z) << static_cast<int>(kind);
+        EXPECT_TRUE(p.falls) << static_cast<int>(kind);
+    }
+}
+
 // --- placedDeployable / mineFromProjectile ---
 
 TEST(PlacedDeployableTest, MineFieldsMatchTheDocumentedContract) {
