@@ -869,9 +869,9 @@ inline constexpr Color k_default_weapon_color{255, 255, 255, 255};
 
 /// @brief The weapon's color: its row's own `color` when set (the sword: a light grey, the
 ///        buckler: a pale blue, both distinct from the white speed lance and from
-///        \ref k_default_weapon_color; the revolver: a dark yellow, distinct from the light
-///        bullet's yellow it shares with the pistol and shotgun), else from its
-///        projectile and payload
+///        \ref k_default_weapon_color), else from its projectile and payload; a row without its own
+///        colour whose payload is k_none takes its body's colour untinted (the revolver: the
+///        heavy bullet's darker yellow; the pistol and shotgun: the light bullet's yellow)
 /// @details without an own colour: a colored projectile keeps its color, mixed 50/50 with the
 ///          payload's if that payload tints (i.e., is not explosive); a projectile without color
 ///          (grenade, mine, none) shows the payload's color as is, else
