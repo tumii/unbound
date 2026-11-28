@@ -15,12 +15,32 @@ bool flagScoringOn(ModeRules const& rules) {
     return per_kill || hold;
 }
 
+FlagModeNeed flagModeNeed(ModeRules const& rules) {
+    if (rules.kind == ModeKind::k_ctf || rules.kind == ModeKind::k_slice_wars) {
+        return FlagModeNeed::k_two_flag;
+    }
+    return flagScoringOn(rules) ? FlagModeNeed::k_one_flag : FlagModeNeed::k_none;
+}
+
+FlagSeed flagSeedFor(ModeRules const& rules) {
+    switch (flagModeNeed(rules)) {
+        case FlagModeNeed::k_two_flag:
+            return FlagSeed::k_numbered;
+        case FlagModeNeed::k_one_flag:
+            return FlagSeed::k_merc;
+        case FlagModeNeed::k_none:
+            break;
+    }
+    return rules.kind == ModeKind::k_roam ? FlagSeed::k_numbered : FlagSeed::k_none;
+}
+
 std::vector<FlagState> seededFlags(GameMap const& map, ModeRules const& rules) {
     std::vector<FlagState> flags = initialFlags(map);
-    if (!flagScoringOn(rules)) {
-        std::erase_if(flags,
-                      [](FlagState const& flag) { return flag.spawn.team_id == k_merc_team; });
-    }
+    FlagSeed const seed = flagSeedFor(rules);
+    std::erase_if(flags, [seed](FlagState const& flag) {
+        bool const merc = flag.spawn.team_id == k_merc_team;
+        return seed == FlagSeed::k_none || (seed == FlagSeed::k_merc) != merc;
+    });
     return flags;
 }
 

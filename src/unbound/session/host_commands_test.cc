@@ -32,10 +32,12 @@
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/game/flag.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/rule_settings.hpp"
 #include "unbound/state/agent_identity.hpp"
+#include "unbound/state/flag.hpp"
 #include "unbound/state/rules.hpp"
 #include "unbound/state/world.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
@@ -54,6 +56,15 @@ class NullChannel final : public Channel {
 
 /// A catalogue stem baked into //maps:all_ubdmaps.
 constexpr char const* k_catalogue_stem = "ubd_cave";
+// A catalogue map whose flag modes admit the rabbit preset (one_flag).
+constexpr char const* k_one_flag_stem = "ubd_rabbit_hole";
+
+// makeFlatMap offering both flag modes, so every mode and preset passes the flag-mode check.
+GameMap bothFlagModesFlatMap() {
+    GameMap map = makeFlatMap();
+    map.flag_modes = MapFlagModes{.one_flag = true, .two_flag = true};
+    return map;
+}
 
 std::filesystem::path freshReplayDir() {
     char const* tmp = std::getenv("TEST_TMPDIR");
@@ -129,7 +140,7 @@ class HostCommandsTest : public ::testing::Test {
             EXPECT_TRUE(hasAgent(m_host.state(), e.agent_id)) << e.agent_id;
     }
 
-    GameMap const m_flat_map = makeFlatMap();
+    GameMap const m_flat_map = bothFlagModesFlatMap();
     NullChannel m_link;
     GameHost m_host;
     std::vector<BotEntry> m_roster;
@@ -263,7 +274,7 @@ TEST_F(HostCommandsTest, ChangeMapWithAModeAndAPresetStartsThePresetUnderTheOver
     ModePreset const& preset = k_mode_presets.front();
     (void)run(SetRuleSettingCommand{.key = "warmup_s", .value = 3});
     HostCommandOutcome const o = run(ChangeMapCommand{
-        .stem = k_catalogue_stem, .mode = preset.kind, .preset = std::string(preset.name)});
+        .stem = k_one_flag_stem, .mode = preset.kind, .preset = std::string(preset.name)});
     EXPECT_TRUE(o.world_rebuilt);
     EXPECT_TRUE(o.mode_changed);
     EXPECT_EQ(m_running_preset, preset.name);
@@ -299,6 +310,111 @@ TEST_F(HostCommandsTest, AFailedMapLoadKeepsTheOverlayAndTheRunningPreset) {
     EXPECT_EQ(m_rule_overlay, overlay);
     EXPECT_EQ(m_running_preset, preset.name);
     EXPECT_EQ(m_mode_rules, rules);
+}
+
+// --- Flag-mode refusal ---------------------------------------------------------------------
+
+class HostFlagModeRefusalTest : public HostCommandsTest {
+   protected:
+    /// Loads the one-flag catalogue map under the rabbit preset; the map must not offer two_flag.
+    void loadOneFlagMap() {
+        ModePreset const* rabbit = findModePreset("rabbit");
+        ASSERT_NE(rabbit, nullptr);
+        HostCommandOutcome const o = run(ChangeMapCommand{
+            .stem = k_one_flag_stem, .mode = rabbit->kind, .preset = std::string(rabbit->name)});
+        ASSERT_TRUE(o.world_rebuilt);
+        ASSERT_TRUE(m_owned_map.has_value());
+        ASSERT_TRUE(m_owned_map->flag_modes.one_flag);
+        ASSERT_FALSE(m_owned_map->flag_modes.two_flag) << "test setup: a one-flag-only map";
+    }
+
+    /// What flagModeRefusal says for a plain ctf on the one-flag stem offering `offered`.
+    std::string ctfRefusal(MapFlagModes offered) const {
+        std::optional<std::string> const line = flagModeRefusal(
+            rulesForModeChange(ModeKind::k_ctf, "", m_configured_rules, 7, m_rule_overlay),
+            modeName(ModeKind::k_ctf), offered, k_one_flag_stem);
+        EXPECT_TRUE(line.has_value());
+        return line.value_or("");
+    }
+
+    std::vector<std::pair<std::uint8_t, FlagPhase>> flagSummary() const {
+        std::vector<std::pair<std::uint8_t, FlagPhase>> out;
+        for (FlagState const& f : m_host.state().flags)
+            out.emplace_back(f.spawn.team_id, f.live.phase);
+        return out;
+    }
+};
+
+TEST_F(HostFlagModeRefusalTest, SetModeCtfOnAOneFlagMapIsRefusedPrivatelyAndChangesNothing) {
+    loadOneFlagMap();
+    addBots(2);
+    (void)localLines();
+    std::vector<std::uint64_t> const ids = rosterIds();
+    ModeRules const rules = m_mode_rules;
+    ModeRules const host_rules = m_host.match().rules;
+    std::string const preset = m_running_preset;
+    std::string const stem = m_map_stem;
+    auto const flags = flagSummary();
+    GameMap const* const map = m_active_map;
+    std::string const want = ctfRefusal(m_active_map->flag_modes);
+
+    HostCommandOutcome const o = run(SetModeCommand{.kind = ModeKind::k_ctf});
+
+    expectNoFlags(o);
+    EXPECT_EQ(localLines(), (std::vector<std::string>{want}));
+    EXPECT_EQ(m_mode_rules, rules);
+    EXPECT_EQ(m_host.match().rules, host_rules);
+    EXPECT_EQ(m_running_preset, preset);
+    EXPECT_EQ(m_map_stem, stem);
+    EXPECT_EQ(m_active_map, map);
+    EXPECT_EQ(flagSummary(), flags);
+    EXPECT_EQ(rosterIds(), ids);
+    expectOneBodyPerRosterEntry();
+}
+
+TEST_F(HostFlagModeRefusalTest, ChangeMapToAOneFlagMapWithCtfKeepsTheActiveMap) {
+    addBots(1);
+    (void)localLines();
+    std::vector<std::uint64_t> const ids = rosterIds();
+    ModeRules const rules = m_mode_rules;
+    std::string const preset = m_running_preset;
+
+    HostCommandOutcome const o =
+        run(ChangeMapCommand{.stem = k_one_flag_stem, .mode = ModeKind::k_ctf});
+
+    expectNoFlags(o);
+    EXPECT_EQ(localLines().size(), 1U);
+    EXPECT_EQ(m_map_stem, "flat");
+    EXPECT_EQ(m_active_map, &m_flat_map);
+    EXPECT_FALSE(m_owned_map.has_value());
+    EXPECT_EQ(m_mode_rules, rules);
+    EXPECT_EQ(m_running_preset, preset);
+    EXPECT_EQ(rosterIds(), ids);
+    expectOneBodyPerRosterEntry();
+}
+
+TEST_F(HostFlagModeRefusalTest, TheChangeMapRefusalLineIsTheSharedPredicatesLine) {
+    loadOneFlagMap();
+    (void)localLines();
+    GameMap const* const map = m_active_map;
+    std::string const want = ctfRefusal(m_active_map->flag_modes);
+
+    HostCommandOutcome const o =
+        run(ChangeMapCommand{.stem = k_one_flag_stem, .mode = ModeKind::k_ctf});
+
+    expectNoFlags(o);
+    EXPECT_EQ(localLines(), (std::vector<std::string>{want}));
+    EXPECT_EQ(m_active_map, map);
+}
+
+TEST_F(HostFlagModeRefusalTest, AFlaglessModeOnTheOneFlagMapIsAccepted) {
+    loadOneFlagMap();
+    HostCommandOutcome const o = run(SetModeCommand{.kind = ModeKind::k_duel});
+    EXPECT_TRUE(o.mode_changed);
+    EXPECT_TRUE(o.world_rebuilt);
+    EXPECT_EQ(m_mode_rules.kind, ModeKind::k_duel);
+    EXPECT_EQ(m_host.match().rules, m_mode_rules);
+    EXPECT_TRUE(m_host.state().flags.empty());
 }
 
 TEST_F(HostCommandsTest, AStoredTeamCountChangeOnAMapChangeResetsTeams) {
@@ -959,7 +1075,7 @@ class ModerationSession {
         }
     }
 
-    GameMap const m_flat = makeFlatMap();
+    GameMap const m_flat = bothFlagModesFlatMap();
     LoopbackLink m_link;
     GameHost m_host;
     replay::RecordingSession m_recording;

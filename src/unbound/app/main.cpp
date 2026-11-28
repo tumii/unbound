@@ -94,6 +94,7 @@
 #include "src/unbound/serve/config_server.hpp"
 #include "src/unbound/serve/first_start.hpp"
 #include "src/unbound/session/client_session.hpp"
+#include "src/unbound/session/command_rules.hpp"
 #include "src/unbound/session/dedicated_server.hpp"
 #include "src/unbound/session/host_session.hpp"
 #include "src/unbound/session/hosting.hpp"
@@ -102,6 +103,7 @@
 #include "src/unbound/session/replay_thread.hpp"
 #include "src/unbound/session/session_feed.hpp"
 #include "src/unbound/session/session_view.hpp"
+#include "src/unbound/session/session_world.hpp"
 #include "src/unbound/session/sound_feed.hpp"
 #include "src/unbound/shell/cameras.hpp"
 #include "src/unbound/shell/follow_camera_pose.hpp"
@@ -700,6 +702,14 @@ int main(int argc, char** argv) {
         mode_rules.kind == unbound::ModeKind::k_slice_wars) {
         if (auto const err = unbound::sliceWarsLayoutError(map)) {
             std::printf("slice_wars needs a slice-wars map: %s\n", err->c_str());
+            return 1;
+        }
+    }
+    if (net.mode == NetMode::k_host || net.mode == NetMode::k_serve) {
+        if (auto const refusal =
+                unbound::flagModeRefusal(mode_rules, config.game_mode, map.flag_modes,
+                                         unbound::stemOfMapPath(config.map_path))) {
+            std::printf("%s\n", refusal->c_str());
             return 1;
         }
     }

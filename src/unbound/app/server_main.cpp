@@ -11,8 +11,10 @@
 #include "src/unbound/replay/recording_session.hpp"
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/rules/slice_wars.hpp"
+#include "src/unbound/session/command_rules.hpp"
 #include "src/unbound/session/dedicated_server.hpp"
 #include "src/unbound/session/hosting.hpp"
+#include "src/unbound/session/session_world.hpp"
 #include "src/unbound/shell/view_policy.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/game/game_mode.hpp"
@@ -71,13 +73,19 @@ int main(int argc, char** argv) {
 
     // Same refusal as main.cpp's --host/--serve paths: this binary always
     // hosts, so a slice_wars config on a map missing the mode's four-rule layout
-    // (rules/slice_wars.hpp's sliceWarsLayoutError) must be caught here too, not just there.
+    // (rules/slice_wars.hpp's sliceWarsLayoutError) must be caught here too, not just there; the
+    // same holds for a mode whose flag set the map does not offer (flagModeRefusal).
     unbound::ModeRules const mode_rules = unbound::modeRulesFromConfig(config);
     if (mode_rules.kind == unbound::ModeKind::k_slice_wars) {
         if (auto const err = unbound::sliceWarsLayoutError(map)) {
             std::printf("slice_wars needs a slice-wars map: %s\n", err->c_str());
             return 1;
         }
+    }
+    if (auto const refusal = unbound::flagModeRefusal(mode_rules, config.game_mode, map.flag_modes,
+                                                      unbound::stemOfMapPath(config.map_path))) {
+        std::printf("%s\n", refusal->c_str());
+        return 1;
     }
 
     unbound::app::NetConfig const args =
