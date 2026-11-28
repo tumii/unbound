@@ -559,6 +559,9 @@ cc_test(
     deps = [
         ":spectator_camera",
         "//src/unbound/render:camera3d",
+        "//src/unbound/render:camera_arm",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
         "//unbound/game:game_mode",
         "//unbound/common:angle",
         "@googletest//:gtest",
