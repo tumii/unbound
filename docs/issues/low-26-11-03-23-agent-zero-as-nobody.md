@@ -1,8 +1,10 @@
-# Agent id 0 doubles as "nobody" in subject fields
+# Agent id 0 doubles as "nobody" in round subject fields
 
-Area: render-3d, ui, rules, net
-Where: `src/unbound/render/visuals.hpp` (the k_match_end and k_map_end banners read `subject_agent == 0` as a draw or no winner); `MatchSummary::winner_agent` and the summary card star; `rules/match.cpp` (`killLimitWinner(m).value_or(0)`, and the match events' `subject_agent`, which is still 0 for "no winner")
+Area: rules, net, render-3d
+Where: `src/unbound/rules/match.cpp` (`finishRound`: `k_round_end` carries `winner.value_or(0)`; `k_round_start`); `unbound/game/match_event.hpp` (class-level `\detail`); `src/unbound/server/game_server_test.cc` (`ATeamlessMatchEndNamesTheTopScorer`, `ATeamlessTimeLimitEndNamesTheTopScorer`)
 
-`k_ego_agent_id` is 0, the local player or host. Inside the rules the round, set and map winners are optional (`MatchState::match_winner`, `map_winner`, `MapVerdict::winner`), so the ego scores, wins sets and maps like any agent. The wire and display side still uses 0 for "no agent": the ego's duel summary card is not starred and its map win reads "MAP OVER". Flag events now carry an explicit origin, so only `FlagEventOrigin::k_timer` means no agent there; the other fields have no such marker.
-
-Done when every "nobody" in a subject field has its own sentinel or flag, not 0.
+`k_ego_agent_id` is 0, the local player or host. `k_match_end` and `k_map_end` now mark a named winner with `k_verdict_detail_winner`, and `MatchSummary::winner_agent` is optional, so the ego wins matches and maps on screen. What remains:
+- [ ] (a) `k_round_start` and `k_round_end` still use subject 0 for "no winner". Their banners decide by `winner_team`, so nothing reads wrong today; a future per-agent round banner would.
+- [ ] (b) `match_event.hpp`'s class-level `\detail` still says "0 reads as none" with the host as a standing exception, without saying that `k_match_end` and `k_map_end` now resolve it through `detail`.
+- [ ] (c) Two `game_server_test` names still state the old rule (the stats top scorer names a teamless `k_kills` winner); they pass because the killer is both banked leader and top scorer, and they do not assert `detail`.
+Done when round subjects have their own marker or the remainder is accepted, and (b) and (c) say the current rule.
