@@ -17,7 +17,7 @@ cd "$(git rev-parse --show-toplevel)"
 
 out="${1:-/tmp/unbound_sv/far_view_a_overview}"
 shift || true
-for shot in katabatic_t2:1280x720 katabatic_t2:1920x1080 katabatic_ta:1280x720 drop:1280x720 \
+for shot in katabatic_t2:1280x720 katabatic_t2:1920x1080 katabatic_ta:1280x720 ubd_drop:1280x720 \
     raindance_t1:1920x1080; do
     IFS=: read -r map size <<<"$shot"
     bazel-bin/tools/scene_viewer/scene_viewer --out "$out/${map}_mapselect_${size}" \

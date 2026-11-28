@@ -2,9 +2,9 @@
 
 #include <gtest/gtest.h>
 
-// buildStampLine: the map-stem rule (path separators, ".ubdmap", first-5-plus-last-3 cut for stems
-// over 8 bytes), the four join cases of stem and mode, and commit/os/mode passing through
-// unchanged.
+// buildStampLine: the map-stem rule (path separators, ".ubdmap", one leading "ubdev_" or "ubd_"
+// stripped, first-5-plus-last-3 cut for stems over 8 bytes), the four join cases of stem and
+// mode, and commit/os/mode passing through unchanged.
 
 namespace unbound::app {
 namespace {
