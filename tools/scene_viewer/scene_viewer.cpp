@@ -916,8 +916,10 @@ int main(int argc, char** argv) {
         unbound::HudState hud_state = unbound::app::buildHudState(
             unbound::app::hudStateInputFrom(session_view, shell_hud_inputs));
         hud_state.main_profile = scene_profile;
-        hud_state.build_stamp = unbound::app::buildStampLine(
-            unbound::app::buildCommit(), unbound::app::buildOsTag(), script.map_name,
+        hud_state.build_stamp =
+            unbound::app::buildStampLine(unbound::app::buildCommit(), unbound::app::buildOsTag());
+        hud_state.build_map = unbound::app::buildStampMapLine(
+            script.map_name,
             script.match ? unbound::modeName(script.match_mode) : std::string_view{});
         hud_state.build_note = std::string(unbound::app::buildNote());
         hud_state.profile_expanded = script.profile_fixture;
