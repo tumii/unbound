@@ -1,6 +1,7 @@
 // GameServer::spotLines() / spots() from game_server.hpp: agent A (team 1) holds its wrist laser
 // on enemy B (team 2) until stepWorld writes B into A's laser_mark, per mode. Positions are setup
-// only.
+// only. Spot points: the spotter's scoreboardScore and k_map summary score grow by the spot's
+// k_base_actions entry while the match is live.
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -11,11 +12,13 @@
 #include <string>
 #include <vector>
 
+#include "src/unbound/rules/role_points.hpp"
 #include "src/unbound/rules/spotting.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/score_rules.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -27,6 +30,7 @@
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
+#include "unbound/state/match_stats.hpp"
 
 namespace unbound {
 namespace {
@@ -78,12 +82,14 @@ struct Rig {
         return map;
     }
 
-    explicit Rig(ModeKind kind, suit::SuitType target_suit = suit::SuitType::k_medium)
+    explicit Rig(ModeKind kind, suit::SuitType target_suit = suit::SuitType::k_medium,
+                 void (*tweak)(ModeRules&) = nullptr)
         : server(mapFor(kind), Slice{}, 1024) {
         ModeRules rules = rulesFor(kind);
         rules.warmup_s = 0;
         rules.time_limit_s = 0;
         rules.score_limit = 0;
+        if (tweak != nullptr) tweak(rules);
         server.setModeRules(rules);
         a = server.addAgent(makeAgent(k_spotter_mm, 0.0));
         b = server.addAgent(makeAgent(k_target_mm, 0.0, 0, target_suit));
@@ -234,6 +240,92 @@ TEST(GameServerSpotTest, ResetWorldEmptiesTheSpotMemory) {
     for (int t = 0; t < 5 && rig.lines.size() < 2; ++t) rig.holdLaser();
     ASSERT_TRUE(rig.marked());
     EXPECT_EQ(rig.lines.size(), 2u) << "the held mark is new again to an emptied memory";
+}
+
+// --- Spot points ---------------------------------------------------------------------------
+
+std::int64_t spotPoints(BaseAction action) {
+    return k_base_actions[static_cast<std::size_t>(action)] / 1000;
+}
+
+// A's scoreboardScore after its laser marks B minus before.
+std::int64_t scoreGainOfOneMark(Rig& rig) {
+    std::int64_t const before = rig.server.scoreboardScore(rig.a);
+    EXPECT_TRUE(rig.laserUntilMarked()) << "test setup: stepWorld must write the laser mark";
+    EXPECT_EQ(rig.spots.size(), 1u);
+    return rig.server.scoreboardScore(rig.a) - before;
+}
+
+TEST(GameServerSpotPointsTest, ATdmSpotAddsTheOtherSpotToTheSpottersScore) {
+    Rig rig(ModeKind::k_tdm);
+    ASSERT_EQ(rig.server.match().phase, MatchPhase::k_live);
+    EXPECT_EQ(scoreGainOfOneMark(rig), spotPoints(BaseAction::k_spot_other));
+    EXPECT_GE(spotPoints(BaseAction::k_spot_other), 1) << "a spot shows on the scoreboard";
+}
+
+TEST(GameServerSpotPointsTest, ACtfSpotOfAFlexAddsTheOtherSpot) {
+    Rig rig(ModeKind::k_ctf);
+    ASSERT_EQ(rig.server.match().phase, MatchPhase::k_live);
+    EXPECT_EQ(scoreGainOfOneMark(rig), spotPoints(BaseAction::k_spot_other));
+}
+
+TEST(GameServerSpotPointsTest, ACtfSpotOfACapperAddsTheCapperSpot) {
+    Rig rig(ModeKind::k_ctf);
+    ASSERT_EQ(rig.server.match().phase, MatchPhase::k_live);
+    ASSERT_TRUE(rig.server.setAgentRole(rig.b, PlayerRole::k_capper));
+    EXPECT_EQ(scoreGainOfOneMark(rig), spotPoints(BaseAction::k_spot_capper));
+}
+
+TEST(GameServerSpotPointsTest, ASpotInWarmupAddsNothing) {
+    Rig rig(ModeKind::k_tdm, suit::SuitType::k_medium, [](ModeRules& r) { r.warmup_s = 3600; });
+    ASSERT_EQ(rig.server.match().phase, MatchPhase::k_warmup);
+    EXPECT_EQ(scoreGainOfOneMark(rig), 0);
+    EXPECT_EQ(rig.server.match().phase, MatchPhase::k_warmup);
+}
+
+TEST(GameServerSpotPointsTest, ASecondRestOnTheSameTargetInsideItsCooldownPaysNothingMore) {
+    Rig rig(ModeKind::k_tdm);
+    ASSERT_EQ(rig.server.match().phase, MatchPhase::k_live);
+    std::int64_t const before = rig.server.scoreboardScore(rig.a);
+    ASSERT_TRUE(rig.laserUntilMarked());
+    std::int64_t const after_first = rig.server.scoreboardScore(rig.a);
+    ASSERT_EQ(after_first - before, spotPoints(BaseAction::k_spot_other));
+    for (int t = 0; t < 50 && rig.marked(); ++t) {
+        rig.server.setInput(rig.a, PlayerInputState{});
+        rig.tick();
+    }
+    ASSERT_FALSE(rig.marked()) << "test setup: releasing the laser must clear the mark";
+    ASSERT_TRUE(rig.laserUntilMarked());
+    EXPECT_EQ(rig.spots.size(), 1u) << "the target cooldown lets no second spot through";
+    EXPECT_EQ(rig.server.scoreboardScore(rig.a), after_first);
+}
+
+TEST(GameServerSpotPointsTest, ATdmMapSummaryRowScoreIsScoreForPlusTheSpotPoints) {
+    Rig rig(ModeKind::k_tdm, suit::SuitType::k_medium, [](ModeRules& r) {
+        r.time_limit_s = 3;
+        r.overtime_min = 0;
+    });
+    ASSERT_EQ(rig.server.match().phase, MatchPhase::k_live);
+    ASSERT_TRUE(rig.laserUntilMarked());
+    ASSERT_EQ(rig.server.match().phase, MatchPhase::k_live) << "test setup: spot before the clock";
+    std::optional<MatchSummary> summary;
+    for (int t = 0; t < k_tick_budget && !summary; ++t) {
+        rig.server.setInput(rig.a, PlayerInputState{});
+        rig.tick();
+        for (MatchSummary const& s : rig.server.matchSummaries()) {
+            if (s.kind == MatchSummaryKind::k_map) summary = s;
+        }
+    }
+    ASSERT_TRUE(summary.has_value()) << "test setup: the clock must end the map";
+    auto const row = std::find_if(summary->rows.begin(), summary->rows.end(),
+                                  [&](SummaryRow const& r) { return r.agent_id == rig.a; });
+    ASSERT_NE(row, summary->rows.end());
+    EXPECT_EQ(row->stats.extra_points_milli,
+              k_base_actions[static_cast<std::size_t>(BaseAction::k_spot_other)]);
+    EXPECT_EQ(row->score,
+              scoreFor(row->base.kills, row->base.damage_dealt, row->base.captures,
+                       row->base.returns, scoreWeightsFor(rig.server.modeRules().scoring)) +
+                  spotPoints(BaseAction::k_spot_other));
 }
 
 }  // namespace
