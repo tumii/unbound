@@ -128,8 +128,7 @@ class MatchCall {
     [[nodiscard]] std::array<std::int64_t, k_max_teams + 1> verdictScores() const;
     [[nodiscard]] bool teamOut(std::uint8_t team) const;
     [[nodiscard]] std::optional<std::uint8_t> livesRemainingTeam() const;
-    void endContinuousMatch(std::optional<std::uint8_t> winner_override = std::nullopt,
-                            std::uint64_t subject = 0);
+    void endContinuousMatch(std::optional<std::uint8_t> winner_override = std::nullopt);
     void finishRound(std::optional<std::uint64_t> winner, std::uint8_t winner_team);
     void endRoundIfDecided();
     [[nodiscard]] bool mapLevel() const;
@@ -588,8 +587,7 @@ std::optional<std::uint8_t> MatchCall::livesRemainingTeam() const {
     return remaining;
 }
 
-void MatchCall::endContinuousMatch(std::optional<std::uint8_t> winner_override,
-                                   std::uint64_t subject) {
+void MatchCall::endContinuousMatch(std::optional<std::uint8_t> winner_override) {
     std::array<std::int64_t, k_max_teams + 1> const scores = verdictScores();
     enterPhase(MatchPhase::k_intermission);
     MatchState& m = match();
@@ -607,8 +605,10 @@ void MatchCall::endContinuousMatch(std::optional<std::uint8_t> winner_override,
     }
     if (shared) winner_team = 0;
     if (winner_override) winner_team = *winner_override;
-    m_out.events.push_back(
-        MatchEventData{MatchEventKind::k_match_end, m.round_index, subject, 0, winner_team});
+    std::optional<std::uint64_t> const leader = bankedLeader(m);
+    m_out.events.push_back(MatchEventData{MatchEventKind::k_match_end, m.round_index,
+                                          leader.value_or(0), 0, winner_team,
+                                          leader ? k_verdict_detail_winner : std::uint8_t{0}});
 }
 
 void MatchCall::sliceWarsRoundEndReset(std::uint8_t front) {
@@ -626,8 +626,8 @@ void MatchCall::sliceWarsHandleCapture(std::uint64_t holder) {
     ++m.round_index;
     m_out.events.push_back(
         MatchEventData{MatchEventKind::k_round_end, m.round_index, holder, 0, winner_team});
-    m_out.events.push_back(
-        MatchEventData{MatchEventKind::k_match_end, m.round_index, holder, 0, winner_team});
+    m_out.events.push_back(MatchEventData{MatchEventKind::k_match_end, m.round_index, holder, 0,
+                                          winner_team, k_verdict_detail_winner});
     m.match_over = true;
     m.match_winner = holder;
     enterPhase(MatchPhase::k_intermission);
@@ -668,7 +668,8 @@ void MatchCall::finishRound(std::optional<std::uint64_t> winner, std::uint8_t wi
         m.match_over = true;
         m.match_winner = winner;
         m_out.events.push_back(MatchEventData{MatchEventKind::k_match_end, m.round_index,
-                                              winner.value_or(0), 0, winner_team});
+                                              winner.value_or(0), 0, winner_team,
+                                              winner ? k_verdict_detail_winner : std::uint8_t{0}});
     }
     enterPhase(MatchPhase::k_intermission);
     m.eliminated.clear();
@@ -710,8 +711,12 @@ void MatchCall::endMap(std::optional<std::uint64_t> winner) {
     m.match_over = true;
     m.match_winner = winner;
     if (m.phase != MatchPhase::k_intermission) enterPhase(MatchPhase::k_intermission);
-    MatchEventData event{MatchEventKind::k_map_end, m.round_index, winner.value_or(0), 0,
-                         winner ? teamOf(m, *winner) : std::uint8_t{0}};
+    MatchEventData event{MatchEventKind::k_map_end,
+                         m.round_index,
+                         winner.value_or(0),
+                         0,
+                         winner ? teamOf(m, *winner) : std::uint8_t{0},
+                         winner ? k_verdict_detail_winner : std::uint8_t{0}};
     if (winner) {
         auto const wins = m.match_wins.find(*winner);
         event.value = wins != m.match_wins.end() ? static_cast<std::int32_t>(wins->second) : 0;
@@ -925,7 +930,7 @@ void MatchCall::advanceClock() {
                     });
                     if (reached) {
                         // ISSUE 26-11-03-20 a tied top tally should go to sudden death.
-                        endContinuousMatch(std::nullopt, killLimitWinner(m).value_or(0));
+                        endContinuousMatch();
                         break;
                     }
                 }
@@ -1078,11 +1083,8 @@ std::uint32_t flagKillMultiplier(ModeRules const& rules, WorldState const& world
                                                             : rules.flag_kill_others;
 }
 
-std::optional<std::uint64_t> killLimitWinner(MatchState const& m) {
-    if (m.rules.team_count != 0 || m.rules.scoring != ScoringKind::k_kills ||
-        m.rules.score_limit == 0) {
-        return std::nullopt;
-    }
+std::optional<std::uint64_t> bankedLeader(MatchState const& m) {
+    if (m.rules.team_count != 0 || m.rules.scoring != ScoringKind::k_kills) return std::nullopt;
     std::int64_t best = 0;
     std::uint64_t leader = 0;
     bool shared = false;
@@ -1095,7 +1097,7 @@ std::optional<std::uint64_t> killLimitWinner(MatchState const& m) {
             shared = true;
         }
     }
-    if (shared || best < static_cast<std::int64_t>(m.rules.score_limit)) return std::nullopt;
+    if (shared || best <= 0) return std::nullopt;
     return leader;
 }
 

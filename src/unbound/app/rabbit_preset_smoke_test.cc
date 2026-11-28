@@ -5,12 +5,15 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/render/speed_unit.hpp"
+#include "src/unbound/render/visuals.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/ui/match_summary_layout.hpp"
@@ -18,12 +21,14 @@
 #include "unbound/common/types.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/game_mode.hpp"
+#include "unbound/game/match_event.hpp"
 #include "unbound/game/match_phase.hpp"
 #include "unbound/kinematics/flag.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/flag.hpp"
 #include "unbound/state/match.hpp"
 #include "unbound/state/match_stats.hpp"
+#include "unbound/state/world.hpp"
 
 namespace unbound {
 namespace {
@@ -138,6 +143,70 @@ TEST(RabbitPresetSmokeTest, TheCarriersBankedPointsLeadTheDecodedSummaryTable) {
     ASSERT_EQ(layout.columns.back(), ui::SummaryColumnId::k_score);
     ASSERT_EQ(first.cells.size(), layout.columns.size());
     EXPECT_EQ(first.cells.back(), std::to_string(banked));
+}
+
+// The rabbit preset with a short clock: the ego (agent 0) banks a higher tally than a second
+// agent below the score limit, the clock ends the match, and the ego is the winner on the
+// decoded summary and on its own match-end banner.
+TEST(RabbitPresetSmokeTest, TheEgoLeadingTheTallyAtTheTimeLimitWinsTheMatch) {
+    std::vector<std::string> warnings;
+    GameConfig const config = loadGameConfigNamedSet("configs", "rabbit", &warnings);
+    ModeRules rules = modeRulesFromConfig(config);
+    rules.time_limit_s = 3;
+    WorldState initial;
+    initial.rules.slice = Slice{};
+    initial.agents = {makeAgent(0.0, 0.0)};
+    initial.agents[0].spawn.agent_id = k_ego_agent_id;
+    GameServer server{loadMap(config.map_path), initial, 1024};
+    server.setModeRules(rules);
+    std::uint64_t const other = server.addAgent(makeAgent(3000.0, 0.0));
+    ASSERT_NE(other, k_ego_agent_id);
+    server.joinQueue(k_ego_agent_id);
+    server.joinQueue(other);
+    bool live = false;
+    for (int t = 0; t < k_tick_budget && !live; ++t) {
+        if (server.match().phase == MatchPhase::k_warmup && !server.match().ready_forced) {
+            ASSERT_TRUE(server.forceReady());
+        }
+        server.tick();
+        live = server.match().phase == MatchPhase::k_live;
+    }
+    ASSERT_TRUE(live);
+    ASSERT_FALSE(server.state().flags.empty()) << "rabbit hole has a flag";
+
+    std::vector<MatchSummary> summaries;
+    std::optional<MatchEventData> end;
+    std::map<std::uint64_t, std::int64_t> tally;
+    for (int t = 0; t < k_tick_budget && summaries.empty(); ++t) {
+        bool const holding = flagIndexHeldBy(server.state().flags, k_ego_agent_id).has_value();
+        if (!holding && server.state().flags.front().live.phase == FlagPhase::k_home) {
+            standOnTheFlag(server, k_ego_agent_id);
+        }
+        server.tick();
+        summaries = server.matchSummaries();
+        tally = server.match().agent_kills;
+        for (MatchEventData const& e : server.matchEvents()) {
+            if (e.kind == MatchEventKind::k_match_end) end = e;
+        }
+    }
+    ASSERT_FALSE(summaries.empty()) << "the clock ends the match";
+    ASSERT_TRUE(end.has_value());
+    std::int64_t const ego_banked = tally.contains(k_ego_agent_id) ? tally.at(k_ego_agent_id) : 0;
+    std::int64_t const other_banked = tally.contains(other) ? tally.at(other) : 0;
+    ASSERT_GT(ego_banked, other_banked) << "setup: the ego leads the tally";
+    ASSERT_LT(ego_banked, static_cast<std::int64_t>(rules.score_limit))
+        << "setup: the clock, not the score limit, ends the match";
+
+    MatchSummary const received = decodeMatchSummary(encodeMatchSummary(summaries.front()));
+    EXPECT_EQ(received, summaries.front());
+    EXPECT_EQ(received.winner_agent, std::optional<std::uint64_t>{k_ego_agent_id});
+    ui::MatchSummaryLayout const layout =
+        ui::layoutMatchSummary(received, render::SpeedUnit::k_kmh);
+    EXPECT_EQ(layout.verdict, server.nameOf(k_ego_agent_id) + " WINS");
+
+    MatchBanner const banner = matchBannerFor(*end, MatchBannerViewer{k_ego_agent_id, 0});
+    EXPECT_EQ(banner.kind, MatchBannerKind::k_match_won);
+    EXPECT_STREQ(banner.text, "MATCH WON");
 }
 
 }  // namespace

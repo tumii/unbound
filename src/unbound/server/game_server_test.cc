@@ -5435,7 +5435,7 @@ TEST(GameServerMatchStatsTest, ATeamlessMatchEndWithASharedTopScoreIsADraw) {
     EXPECT_EQ(end->subject_agent, 0u);
     EXPECT_EQ(end->winner_team, 0);
     ASSERT_EQ(f.server.matchSummaries().size(), 1u);
-    EXPECT_EQ(f.server.matchSummaries()[0].winner_agent, 0u);
+    EXPECT_FALSE(f.server.matchSummaries()[0].winner_agent.has_value());
 }
 
 // Fires `shooter`'s chaingun at the point `aim_x_mm` on the y = 0 line for `ticks` ticks, or
@@ -7273,6 +7273,119 @@ TEST(AgentRoleTest, SetModeRulesKeepsTeamsEvenWhenTheTeamCountDrops) {
     server.setModeRules(ctfRules());
     EXPECT_EQ(server.teamOf(low), 1) << "a kind change keeps teams too";
     EXPECT_EQ(server.teamOf(high), 4);
+}
+
+// ============================================================================
+// The verdict's winner in matchEvents and matchSummaries
+// ============================================================================
+
+TEST(GameServerVerdictTest, TheEgoLeadingTheTallyAtATeamlessTimeLimitWinsOverAHigherTopScorer) {
+    WorldState initial;
+    initial.agents = {makeDuelist(-3000.0)};
+    initial.agents[0].spawn.agent_id = k_ego_agent_id;
+    GameServer server{makeFlatMap(), initial, 512};
+    ModeRules rules = teamlessKillRules();
+    rules.score_limit = 0;
+    rules.time_limit_s = 600;
+    rules.overtime_min = 0;
+    server.setModeRules(rules);
+    std::uint64_t const damager = server.addAgent(makeDuelist(0.0));
+    PlayerState sponge = makeDuelist(3000.0);
+    sponge.live.vitals.armor = 1'000'000'000;
+    std::uint64_t const target = server.addAgent(sponge);
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 50));
+    server.tick();
+
+    for (int round = 0; round < 200 && ffaScoreOf(server, damager) <= 300; ++round) {
+        fireAt(server, damager, 3000.0, 100);
+    }
+    ASSERT_GT(ffaScoreOf(server, damager), 300);
+    ASSERT_TRUE(hasAgent(server.state(), target));
+    ASSERT_TRUE(tickUntilKilled(server, k_ego_agent_id, damager, 400));
+    ASSERT_EQ(server.match().phase, MatchPhase::k_live) << "setup: the clock has not run out";
+
+    constexpr int k_ticks = static_cast<int>(700'000'000'000LL / k_physics_tick_ns);
+    std::optional<MatchEventData> end;
+    std::vector<MatchSummary> summaries;
+    for (int t = 0; t < k_ticks && !end; ++t) {
+        server.tick();
+        end = matchEndOf(server);
+        summaries = server.matchSummaries();
+    }
+    ASSERT_TRUE(end.has_value()) << "the time limit ends the match";
+    ASSERT_GT(tallyOf(server.match().agent_kills, k_ego_agent_id),
+              tallyOf(server.match().agent_kills, damager))
+        << "setup: the ego leads the tally";
+    ASSERT_GT(ffaScoreOf(server, damager), ffaScoreOf(server, k_ego_agent_id))
+        << "setup: the top scorer alone would name the damager";
+    EXPECT_EQ(end->subject_agent, k_ego_agent_id);
+    EXPECT_EQ(end->detail, k_verdict_detail_winner);
+    ASSERT_EQ(summaries.size(), 1u);
+    EXPECT_EQ(summaries[0].winner_agent, std::optional<std::uint64_t>{k_ego_agent_id});
+}
+
+ModeRules teamlessLivesRules(std::int32_t time_limit_s) {
+    ModeRules rules = rulesFor(ModeKind::k_ffa);
+    rules.scoring = ScoringKind::k_lives;
+    rules.life = LifeKind::k_continuous;
+    rules.score_limit = 3;
+    rules.time_limit_s = time_limit_s;
+    rules.overtime_min = 0;
+    rules.warmup_s = 0;
+    rules.intermission_s = 5;
+    return rules;
+}
+
+TEST(GameServerVerdictTest, ATeamlessLivesEndNamesTheStatsTopScorer) {
+    KilledPair p(teamlessLivesRules(2));
+    ASSERT_TRUE(p.live);
+    ASSERT_TRUE(p.killed);
+    SummaryTick const end = tickUntilSummary(p.server, 600);
+    ASSERT_EQ(end.summaries.size(), 1u) << "the time limit ends the match";
+    std::optional<MatchEventData> const e = matchEndOf(p.server);
+    ASSERT_TRUE(e.has_value());
+    SummaryRow const* shooter = summaryRowOf(end.summaries[0], KilledPair::k_shooter);
+    SummaryRow const* victim = summaryRowOf(end.summaries[0], KilledPair::k_victim);
+    ASSERT_NE(shooter, nullptr);
+    ASSERT_NE(victim, nullptr);
+    ASSERT_GT(baseScore(*shooter, ScoringKind::k_lives), baseScore(*victim, ScoringKind::k_lives))
+        << "setup: the kill makes the shooter the top scorer";
+    EXPECT_EQ(e->subject_agent, KilledPair::k_shooter);
+    EXPECT_EQ(e->detail, k_verdict_detail_winner);
+    EXPECT_EQ(end.summaries[0].winner_agent, std::optional<std::uint64_t>{KilledPair::k_shooter});
+    EXPECT_EQ(end.summaries[0].winner_team, 0);
+}
+
+TEST(GameServerVerdictTest, ATeamlessLivesEndWithASharedTopScoreHasNoWinner) {
+    GameServer server(makeFlatMap(), KilledPair::world(), 1024);
+    server.setModeRules(teamlessLivesRules(1));
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 2000));
+    SummaryTick const end = tickUntilSummary(server, 600);
+    ASSERT_EQ(end.summaries.size(), 1u) << "the time limit ends the match";
+    std::optional<MatchEventData> const e = matchEndOf(server);
+    ASSERT_TRUE(e.has_value());
+    EXPECT_EQ(e->subject_agent, 0u);
+    EXPECT_EQ(e->detail, 0);
+    EXPECT_FALSE(end.summaries[0].winner_agent.has_value());
+}
+
+TEST(GameServerVerdictTest, ATeamModeEndHasATeamWinnerAndNoAgentWinner) {
+    ModeRules rules = rulesFor(ModeKind::k_tdm);
+    rules.warmup_s = 0;
+    rules.score_limit = 0;
+    rules.time_limit_s = 10;
+    rules.overtime_min = 0;
+    TdmPair p(rules);
+    ASSERT_TRUE(tickUntilPhase(p.server, MatchPhase::k_live, 2000));
+    SummaryTick const end = tickUntilSummary(p.server, 5000, p.shooter);
+    ASSERT_EQ(end.summaries.size(), 1u) << "the shooter's kill or the clock ends the match";
+    EXPECT_FALSE(end.summaries[0].winner_agent.has_value());
+    EXPECT_EQ(end.summaries[0].winner_team, p.server.teamOf(p.shooter))
+        << "setup: the shooter's team leads";
+    std::optional<MatchEventData> const e = matchEndOf(p.server);
+    ASSERT_TRUE(e.has_value());
+    EXPECT_EQ(e->subject_agent, 0u);
+    EXPECT_EQ(e->detail, 0);
 }
 
 }  // namespace

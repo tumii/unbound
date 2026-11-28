@@ -153,10 +153,10 @@ struct MatchSummaryLayout {
 ///   winner = winner_team != 0 && team_id == winner_team. Rows inside a block: present first,
 ///   then CTF captures desc, kills desc, damage_dealt desc, name asc; ffa score desc, kills
 ///   desc, deaths asc, damage_dealt desc, name asc; other modes kills desc, deaths asc,
-///   damage_dealt desc, name asc (score is not a key there). Player winner = winner_agent != 0 &&
-///   agent_id == winner_agent. Verdict: winner_team != 0 -> "<teamDisplayName> WINS"; else
-///   winner_agent != 0
-///   -> "<its row name, or ?> WINS"; else "DRAW". Title: duel k_match "SET <round_index + 1>",
+///   damage_dealt desc, name asc (score is not a key there). Player winner = winner_agent has a
+///   value && agent_id == *winner_agent (agent 0 included). Verdict: winner_team != 0 ->
+///   "<teamDisplayName> WINS"; else winner_agent has a value -> "<its row name, or ?> WINS";
+///   else "DRAW". Title: duel k_match "SET <round_index + 1>",
 ///   duel k_map "MAP OVER", otherwise "MATCH OVER". Award line: awardLabel, agent_id, player
 ///   name, awardValueText, moment_tick = moment.tick iff moment.set. Pure.
 [[nodiscard]] MatchSummaryLayout layoutMatchSummary(MatchSummary const& summary,
