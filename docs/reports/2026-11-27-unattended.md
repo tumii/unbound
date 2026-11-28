@@ -1,6 +1,6 @@
 # Unattended run 2026-11-27
 
-Next: D33, O9
+Next: D34, O9
 
 Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11-27, runway `docs/plans/PLAN-RUNWAY-sidearms.md`). Lane 2 runs PLAN-screen-space-outlines (art-ultra), then PLAN-crease-outline-removal, then small plans from `docs/backlog/playtest-findings-11-25.md` (planner-27-aux).
 
@@ -39,6 +39,7 @@ Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11
 - D30: mapfixes-arx-6 merged without a fix round; the plan's S up-wedge span (232342.5..252520, 20 m for a 12.5 m run) was a typo and was built as the mirror of N (239972.5..252520). The art critic's should-fix terrain notch past the end blocks (an older end void region) was filed as ISSUE 26-11-28-18, since PLAN-mapfixes-arx-holes covers only bend and line carves; the unshot S and W faces are covered by the tester's face samples and named in P-MAP-107. Reviewer nits (the test header's "both ends running into the hill", plan literals) left as is; the stale ISSUE 26-11-25-25 reference in P-MAP-103 removed.
 - D31: mapfixes-arx-holes merged although the art critic judged its own goal unmet: the edit is exactly the plan's and cuts the visible see-through by about 85-90 %, but short notches remain where neighbouring bend carves overlap (also the grey tabs of 094045), out of reach of the 2 cm inset; filed as ISSUE 26-11-28-19 and allowed for in P-MAP-109. The line-carve half has no picture of ground meeting an outer face (the shot spots stand on piers); it rests on the tester's ground-beside-the-lines test and P-MAP-109.
 - D32: lane 2's map-fixes series is done. Lane 1 resumes with the two plans the sidearm planner wrote ready, committed on main as written, run one after the other because both regenerate `k_hold_cover_residuals`: PLAN-left-elbow-ready first, then PLAN-sidearm-hold-medium (SA-4b), which re-pins the kernel hash.
+- D33: left-elbow-ready merged without a fix round. Reviewer nits left as is: a broken Doxygen wrap and `ready_T` used before its definition in `HoldTargets`, the loose "the hint is the default one" in `settledHoldArms` (the tester's contract gap; tests compare within 1e-6 mm), and the `humanArmPoses` 2 mm claim tested only for the incoming-tube switch. The art critic's eased-band batch was not shot (the tests pin the per-ms bound); its three pre-existing observations were filed as ISSUE 26-11-28-20.
 
 ## Open points
 - O1 (closed, D18): worktrees `agent-a68596cb99723cfea` (uncommitted `app/match_hud_view.*` edits) and `agent-a90de8ab71446d9f4` (uncommitted `maps/tools/ta_to_source.py` edit and two `ta_fit*_probe.py` scripts) were kept, not removed: their work is on no branch. Keep or discard?
@@ -147,3 +148,8 @@ Checklist: STATUS unchanged; status/maps arx_novena_ta entry (end blocks, plain 
 arx_novena_ta's 32 bend-sector carves and 262 line carves now stay 2 cm inside the aqueduct faces; the see-through beside the bends is much reduced, with short notches left at the bend-carve overlaps (ISSUE 26-11-28-19). Tester and reviewer_low: no defects; art critic: mergeable as an improvement.
 MERGED 6121e18, 854 unit + 14 smoke.
 Checklist: STATUS unchanged; status/maps arx_novena_ta entry (carves inside the faces, ISSUE 26-11-28-19); issues: 26-11-28-19 filed with its code link; PLAYTEST P-MAP-109 added; KEYS unchanged; MAP unchanged; plan deleted; worktree and branch removed; no journals.
+
+## PLAN-left-elbow-ready
+The left elbow now leaves the ready pose without a jump: a left ready share blends the elbow hint through switches and the eased support and steady; ISSUE 26-11-28-07 closed. Tester, reviewer and art critic: no defects.
+MERGED b93df40, 855 unit + 14 smoke.
+Checklist: STATUS unchanged (hash unchanged, summary still holds); status/animation side-arm support bullet (left ready share replaces the pop note); issues: 26-11-28-07 closed by the coder (P-ARM-73 note removed), 26-11-28-20 filed with its code link; PLAYTEST P-ARM-74 added; KEYS unchanged; MAP unchanged (no new header); plan deleted; worktree and branch removed; no journals.
