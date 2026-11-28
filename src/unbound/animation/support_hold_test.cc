@@ -164,7 +164,7 @@ TEST(SupportHandTargetTest, ThePalmLiesBesideTheRightPalmOnTheGunsLeftBeyondTheR
             MilliMeterF64{hand.digits[static_cast<std::size_t>(Digit::k_index)].half_thickness};
         Length const gap =
             (MilliMeterF64{k_weapon_trigger_half_extents.right + hand.palm_half.up} * 2.0) +
-            (t * 2.0);
+            (t * 2.0) + k_support_hand_gap;
         for (weapon::WeaponType const w : sideArms()) {
             SCOPED_TRACE(std::string(suit::name(suit)) + " " + std::string(weapon::name(w)));
             detail::HandTarget const t = supportHandTarget(suit, b, w);
@@ -304,8 +304,9 @@ TEST(SettledSupportTest, TheShownLaserTakesTheLeftArmOffTheSupport) {
     EXPECT_EQ(posed(state, settledPresentation(state)).left.hold, HandHold::k_laser);
 }
 
+// View pitch 60 lies outside the heavy pistol's support interval.
 TEST(SettledSupportTest, AHeavyPistolKeepsTheLeftArmReady) {
-    PlayerState const state = holding(suit::SuitType::k_heavy, k_side_slot, 0.0);
+    PlayerState const state = holding(suit::SuitType::k_heavy, k_side_slot, 60.0);
     HumanArmPose const left = posed(state, settledPresentation(state)).left;
     EXPECT_EQ(left.hold, HandHold::k_ready);
     expectSameArm(readyLeft(state), left);
@@ -392,9 +393,9 @@ struct Switch {
     AgentPresentation presentation;
 };
 
-// `suit` switched from `from` to `to` at `k_now`, view pitch 0.
-Switch switched(suit::SuitType suit, InventorySlot from, InventorySlot to) {
-    Switch s{holding(suit, to, 0.0), {}};
+// `suit` switched from `from` to `to` at `k_now`, view pitch `pitch_deg`.
+Switch switched(suit::SuitType suit, InventorySlot from, InventorySlot to, double pitch_deg = 0.0) {
+    Switch s{holding(suit, to, pitch_deg), {}};
     s.state.live.slots.switched_at = k_now;
     s.presentation.previous_slot = static_cast<std::uint8_t>(from);
     return s;
@@ -450,10 +451,12 @@ TEST(SupportPutAwayTest, TheLeftHandTurnsOffTheSupportOverTheSwingBack) {
     EXPECT_GT(after, 0);
 }
 
+// View pitch -45 lies below the heavy pistol's support interval and inside the steady interval
+// of the heavy's incoming tube gun.
 TEST(SupportPutAwayTest, FromAHeavyPistolTheFirstTickShowsTheReadyPose) {
-    PlayerState const settled = holding(suit::SuitType::k_heavy, k_side_slot, 0.0);
+    PlayerState const settled = holding(suit::SuitType::k_heavy, k_side_slot, -45.0);
     ASSERT_EQ(posed(settled, settledPresentation(settled)).left.hold, HandHold::k_ready);
-    Switch const s = switched(suit::SuitType::k_heavy, k_side_slot, k_small_slot);
+    Switch const s = switched(suit::SuitType::k_heavy, k_side_slot, k_small_slot, -45.0);
     HumanArmPose const first = posed(s.state, s.presentation, k_now).left;
     // The hand is on the ready target; the elbow is the solve's toward it (the incoming tube gun's
     // left target is the ready target with its own hold), which the header does not tie to the
