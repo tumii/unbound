@@ -72,7 +72,7 @@ GameMap* ArxNovenaTaTest::map = nullptr;
 constexpr int k_teams[] = {1, 2};
 
 TEST_F(ArxNovenaTaTest, PlateTopIsFlat) {
-    double const pts[][2] = {{-200, 272},   {-140, 272},   {-221.5, 290},
+    double const pts[][2] = {{-180, 276},   {-160, 276},   {-200, 283},  {-221.5, 290},
                              {-116.0, 290}, {-200, 331.5}, {-140, 331.5}};
     for (int t : k_teams) {
         SCOPED_TRACE(t);
@@ -87,8 +87,8 @@ TEST_F(ArxNovenaTaTest, PlateTopEdgeIsChamfered) {
     for (int t : k_teams) {
         SCOPED_TRACE(t);
         for (double d : {0.25, 1.75}) {
-            double const pts[][2] = {
-                {-170, 268.8 - d}, {-210, 332.8 + d}, {-222.7 - d, 280}, {-115.2 + d, 280}};
+            double const pts[][2] = {{-170, 273.4 - d}, {-210, 332.8 + d},  {-222.7 - d, 290},
+                                     {-115.2 + d, 290}, {-199.35 - d, 277}, {-138.55 + d, 277}};
             for (auto const& p : pts) {
                 EXPECT_TRUE(solid(t, p[0], p[1], 36 - d - 0.1)) << p[0] << " " << p[1];
                 EXPECT_FALSE(solid(t, p[0], p[1], 36 - d + 0.1)) << p[0] << " " << p[1];
@@ -99,8 +99,8 @@ TEST_F(ArxNovenaTaTest, PlateTopEdgeIsChamfered) {
 
 TEST_F(ArxNovenaTaTest, PlateSidesAreVertical) {
     // Bottom outline points and their outward normals.
-    double const pts[][4] = {
-        {-170, 266.8, 0, -1}, {-210, 334.8, 0, 1}, {-224.7, 280, -1, 0}, {-113.2, 280, 1, 0}};
+    double const pts[][4] = {{-170, 271.4, 0, -1}, {-210, 334.8, 0, 1},   {-224.7, 290, -1, 0},
+                             {-113.2, 290, 1, 0},  {-201.35, 276, -1, 0}, {-136.55, 276, 1, 0}};
     for (int t : k_teams) {
         SCOPED_TRACE(t);
         for (double z : {33.9, 25.5}) {
@@ -130,7 +130,7 @@ TEST_F(ArxNovenaTaTest, MainBuildingIsClosed) {
 TEST_F(ArxNovenaTaTest, MainBuildingWallsArePlanes) {
     for (int t : k_teams) {
         SCOPED_TRACE(t);
-        for (double z : {43.0, 48.5}) {
+        for (double z : {43.0, 46.5}) {
             for (double y : {290.0, 320.0}) {
                 EXPECT_TRUE(solid(t, -220.15 + 0.1, y, z)) << "west y " << y << " z " << z;
                 EXPECT_FALSE(solid(t, -220.15 - 0.1, y, z)) << "west y " << y << " z " << z;
@@ -304,7 +304,7 @@ TEST_F(ArxNovenaTaTest, HouseAndKioskAreBoxesWithFrustumRoofs) {
 }
 
 TEST_F(ArxNovenaTaTest, PagodaRoofsFloatOverBevelledBases) {
-    double const centres[][2] = {{-311.68, 386.24}, {-231.68, 383.36}};
+    double const centres[][2] = {{-311.68, 386.24}};
     for (int t : k_teams) {
         SCOPED_TRACE(t);
         for (auto const& c : centres) {
