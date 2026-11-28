@@ -70,6 +70,8 @@ struct DeployableFallTick {
 ///   contact at or below k_contact_safe_speed costs nothing, and at a given closing speed every
 ///   kind loses the same share of hitpoints_max (up to rounding). Every field not named here is
 ///   copied. Emits nothing. Pure.
+/// \todo ISSUE 26-11-28-13 A fallen deployable can rest half inside a wall or fall past a ledge
+/// \todo ISSUE 26-11-28-14 Deployable fall: header and test leftovers
 [[nodiscard]] DeployableFallTick stepDeployableFall(
     DeployableState const& d, GameMap const& map, std::span<StructurePrimitive const> other_solids,
     TickPoint now, NanosecondI64 dt);
