@@ -1009,8 +1009,7 @@ void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::BodyMotion const& motion) {
     std::array<std::optional<unbound::WeaponBoxPose>, unbound::k_inventory_slot_count> const poses =
         unbound::weaponBoxPoses(state, aim, now, motion, presentation);
-    std::optional<unbound::WeaponBoxPose> const magazine =
-        unbound::pistolMagazinePose(state, aim, now, motion, presentation);
+    unbound::WeaponPartPoses const loose = unbound::looseReloadParts(state, aim, now);
     for (std::size_t i = 0; i < unbound::k_inventory_slot_count; ++i) {
         if (!poses[i].has_value()) continue;
         unbound::weapon::WeaponType const weapon = state.spawn.loadout.weapons[i];
@@ -1022,17 +1021,16 @@ void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
             unbound::carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons, slot);
         unbound::WeaponPartPoses parts = unbound::drawnWeaponParts(
             *poses[i], weapon, spin_rad, fold, unbound::shotgunBreakRad(state, slot, now), carrier);
-        if (magazine.has_value() && i == state.live.slots.current) {
-            parts = unbound::withoutSeatedMagazine(parts, weapon, carrier);
+        if (loose.count > 0 && i == state.live.slots.current) {
+            parts = unbound::withoutSeatedReloadPart(parts, weapon, carrier);
         }
         SDL_FColor const color = color_for_weapon(weapon);
         for (std::size_t j = 0; j < parts.count; ++j) {
             addWeaponPart(entity_renderer, parts.parts[j], color);
         }
     }
-    if (magazine.has_value()) {
-        addWeaponPart(entity_renderer,
-                      unbound::WeaponPartPose{unbound::WeaponPartShape::k_box, *magazine},
+    for (std::size_t j = 0; j < loose.count; ++j) {
+        addWeaponPart(entity_renderer, loose.parts[j],
                       color_for_weapon(state.spawn.loadout.weapons[state.live.slots.current]));
     }
 }

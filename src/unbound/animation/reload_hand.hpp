@@ -15,16 +15,6 @@
 // Presentation only; pure.
 namespace unbound {
 
-/// \brief How far the pistol's magazine slides out of the grip, along the pistol's `-up`: twice
-///   the magazine's `k_pistol_magazine_half_extents.up` plus 20 mm, so the out magazine is wholly
-///   below the grip. Engineering.
-inline constexpr MilliMeterF64 k_pistol_magazine_out_mm =
-    (2.0 * MilliMeterF64{k_pistol_magazine_half_extents.up}) + (20.0 * mm);
-
-/// \brief How far the left hand drops (world `-z`) with the old magazine and brings the new one up
-///   from. Engineering.
-inline constexpr MilliMeterF64 k_pistol_magazine_drop_mm = 150.0 * mm;
-
 /// \brief The reload progress by which the left hand has reached its reload target (both
 ///   reloads), and the length of each fifth of the pistol's magazine schedule.
 inline constexpr double k_reload_hand_in = 0.2;
@@ -79,19 +69,6 @@ namespace detail {
 
 /// \brief `k_shotgun_break_deg` in radians.
 [[nodiscard]] double shotgunBreakMaxRad();
-
-/// \brief The centre of the loose magazine on the held magazine side arm `weapon` posed as `box`
-///   at magazine reload progress `p`, or `nullopt` from `k_pistol_magazine_seated_from` (0.8) on
-///   (seated, part of the gun). With `S = triggerGripPoint(box, weapon) - box.up *
-///   k_pistol_magazine_seat_drop` (seated: for the light pistol the centre of its seated magazine
-///   part, `weaponMagazineBox`), `O = S - box.up * k_pistol_magazine_out_mm` (out) and `D = O - (0,
-///   0, k_pistol_magazine_drop_mm)` (dropped, world `-z`), linear within each fifth: `[0, 0.2)` S
-///   to O; `[0.2, 0.4)` O to D (the old magazine, gone at 0.4); `[0.4, 0.6)` D to O (the new one);
-///   `[0.6, 0.8)` O to S. `p` below 0 counts as 0.
-/// \pre `weapon` is `k_pistol` or `k_revolver`; `box` a pose of `weapon`'s envelope with unit
-///   orthogonal axes.
-[[nodiscard]] std::optional<Vec3<Length>> pistolMagazineCenter(WeaponBoxPose const& box,
-                                                               weapon::WeaponType weapon, double p);
 
 /// \brief The pistol magazine's travel out of the grip for `suit`: `grip_span + palm_half.right`
 ///   of `suitHand(suit)` (the right fist's lowest point below the gun's bottom face) plus

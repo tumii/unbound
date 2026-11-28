@@ -49,24 +49,6 @@ double shotgunBreakMaxRad() {
         .numerical_value_in(mp_units::si::radian);
 }
 
-std::optional<Vec3<Length>> pistolMagazineCenter(WeaponBoxPose const& box,
-                                                 weapon::WeaponType weapon, double p) {
-    double const q = std::max(p, 0.0);
-    if (q >= k_pistol_magazine_seated_from) return std::nullopt;
-    Vec3<Length> const seated =
-        triggerGripPoint(box, weapon) - box.up * MilliMeterF64{k_pistol_magazine_seat_drop};
-    Vec3<Length> const out = seated - box.up * k_pistol_magazine_out_mm;
-    Vec3<Length> const dropped = out - Vec3<Length>{0.0 * mm, 0.0 * mm, k_pistol_magazine_drop_mm};
-    auto const lerp = [](Vec3<Length> const& a, Vec3<Length> const& b, double t) {
-        return a + (b - a) * t;
-    };
-    double const fifth = k_reload_hand_in;
-    if (q < fifth) return lerp(seated, out, q / fifth);
-    if (q < 2.0 * fifth) return lerp(out, dropped, (q - fifth) / fifth);
-    if (q < 3.0 * fifth) return lerp(dropped, out, (q - (2.0 * fifth)) / fifth);
-    return lerp(out, seated, (q - (3.0 * fifth)) / fifth);
-}
-
 Length pistolMagazineTravel(suit::SuitType suit) {
     HandGeometry const& hand = suitHand(suit);
     return MilliMeterF64{hand.grip_span + hand.palm_half.right} + k_pistol_magazine_clearance;
