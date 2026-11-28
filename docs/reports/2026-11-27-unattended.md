@@ -1,6 +1,6 @@
 # Unattended run 2026-11-27
 
-Next: D8, O4
+Next: D9, O4
 
 Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11-27, runway `docs/plans/PLAN-RUNWAY-sidearms.md`). Lane 2 runs PLAN-screen-space-outlines (art-ultra), then PLAN-crease-outline-removal, then small plans from `docs/backlog/playtest-findings-11-25.md` (planner-27-aux).
 
@@ -14,6 +14,7 @@ Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11
 - D5: the planner's request to file the stale heavy steady pitch table became ISSUE 26-11-28-02.
 - D6: screen-space-outlines merged with the critic's should-fix items (crack pixels, dashed centimetre steps, dotted small rings) and the reviewer's false concave-sign sentence filed as ISSUE 26-11-28-03 and 26-11-28-04 instead of a second fix round; the plan's "line on the nearer surface" and "line where arches meet piers" were superseded by the coder's inner-corner rule and the tangent springing, and the status doc and P-REN-134 state the rule as built.
 - D7: sidearm-pistol-numbers round 1 changed one Doxygen sentence (the side-arm draw as `slot_switch_duration / k_sidearm_switch_divisor`) and one test comment; the tester was not rerun, since the loadout tests already pin that relation.
+- D8: the revolver branch gave the revolver its own dark yellow (`Color{200, 160, 30, 255}`) because the info-page build refuses three graphed weapons sharing one colour in one column; kept as interim, and the final colour is left to SA-1c (magazine colour per weapon), noted in the runway for the planner.
 
 ## Open points
 - O1: worktrees `agent-a68596cb99723cfea` (uncommitted `app/match_hud_view.*` edits) and `agent-a90de8ab71446d9f4` (uncommitted `maps/tools/ta_to_source.py` edit and two `ta_fit*_probe.py` scripts) were kept, not removed: their work is on no branch. Keep or discard?
@@ -34,5 +35,7 @@ Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11
   Checklist: STATUS unchanged; status/modes touched (verdicts); issues touched (26-11-03-23 narrowed, relinked at `finishRound`); PLAYTEST touched (P-MOD-81); KEYS unchanged; MAP unchanged; plan deleted; worktree and branch removed; no journal.
 - PLAN-go-live-reset: going live from warmup clears deployables before resetting flags and zeroes every scoreboard stats row; a hosted smoke shows a warmup mine gone and its owner's pouch full. MERGED b05f479, 845 unit + 14 smoke (main merged in first; `match.cpp` auto-merged). Reviewer note: the round-based world-state check is only an edit-order test; the tester found a slice-wars go-live with a defended front unreachable in play.
   Checklist: STATUS unchanged; status/modes touched (go-live); issues touched (26-11-05-11 closed by the coder); PLAYTEST touched (P-MOD-82, P-MOD-56 known line removed); KEYS unchanged; MAP unchanged; plan deleted; worktree and branch removed; no journal.
+- PLAN-spot-points: every spot pays its spot points in every team mode (capper spot or other spot, live only), on the Tab SCORE and the summary Score. MERGED 94ff614, 845 unit + 14 smoke. A host-level smoke through `GameHost::scores()` could not be built (loopback match stayed in intermission); filed with the unstated laser-release rule as ISSUE 26-11-28-05.
+  Checklist: STATUS unchanged; status/modes and status/network touched (spots); issues touched (26-11-28-05 new); PLAYTEST touched (P-MOD-83); KEYS unchanged; MAP unchanged; plan deleted; worktree and branch removed; no journal.
 
 ## Points of attention
