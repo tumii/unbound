@@ -64,6 +64,13 @@ struct HostCommandOutcome {
 ///   resolved against mode_rules.team_count), then `host.addBot` for each body, the minted id
 ///   written to its entry, and the entry appended to `roster`; an empty entry list adds nothing.
 ///   - ChangeMapCommand{stem, mode, preset}: loads `resolveRuntimePath(mapPathForStem(stem))`.
+///     - Flag-mode refusal: the candidate rules are computed first (with a mode,
+///       `rulesForModeChange(...)` as below and the preset `preset.value_or("")`; without, the
+///       `next` below and the running preset). When `flagModeRefusal(candidate rules, name,
+///       loaded map's flag_modes, stem)` has a value (name: the candidate preset when non-empty,
+///       else modeName(candidate kind)), nothing changes: no map, rules, preset, rebuild, team
+///       reset or replay restart, and no flag is set. "[<log_tag>] map '<stem>' refused: <line>"
+///       is printed and the refusal line alone goes privately to the sender.
 ///     - On success: `owned_map` holds it, `active_map` points at it, and `map_stem = stem`.
 ///       With a mode, `mode_rules = rulesForModeChange(*mode, preset.value_or(""),
 ///       configured_rules, ctf_overtime_min, rule_overlay)`, `running_preset =
@@ -88,7 +95,11 @@ struct HostCommandOutcome {
 ///   - SetModeCommand{kind, preset}: `mode_rules`, `running_preset` and `setModeRules` as for a
 ///     ChangeMapCommand with a mode (`kind` as the mode), rebuild,
 ///     `resetTeamsForNewMode()`, then `restartReplayMap(replay, map_stem, log_tag)`;
-///     `world_rebuilt` and `mode_changed`.
+///     `world_rebuilt` and `mode_changed`. First, when `flagModeRefusal(rules, name,
+///     active_map->flag_modes, map_stem)` has a value for the rules and preset the change would
+///     set (name: `preset` when non-empty, else modeName(kind)), nothing changes (no rules,
+///     preset, rebuild, team reset or replay restart, no flag set); "[<log_tag>] mode '<name>'
+///     refused: <line>" is printed and the refusal line alone goes privately to the sender.
 ///   - SpawnBotsCommand: add bots for `withinBotCap(newBotEntries(command), roster.size())`.
 ///     When that cut any entry, the private line `botLimitLine(<roster size before>)` goes to
 ///     the sender (at the cap with a count of at least 1: nothing is added and the line is sent;

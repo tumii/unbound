@@ -1,12 +1,14 @@
 // GameServer's flag seeding through seededFlags, from game_server.hpp's Doxygen: no MERC flag at
-// construction, one at home once setModeRules turns flag scoring on, untouched by a same-rule
-// call, gone (and its carrier released) when the rule flips off, re-seeded by resetWorld, and none
-// at the warmup -> live ResetFlags under non-scoring rules.
+// construction, only it at home once setModeRules turns flag scoring on, untouched by a same-rule
+// call, gone (and its carrier released) when ctf replaces it with the team flags, re-seeded by
+// resetWorld, and none at the warmup -> live ResetFlags under non-scoring rules.
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/server/flag_presence.hpp"
@@ -93,7 +95,7 @@ TEST(GameServerFlagPresenceTest, ScoringOnPresetSeedsOneHomeMercFlag) {
         std::optional<FlagState> const merc = flagOfTeam(server.state(), 0);
         ASSERT_TRUE(merc.has_value());
         EXPECT_EQ(merc->live.phase, FlagPhase::k_home);
-        EXPECT_TRUE(flagOfTeam(server.state(), 1).has_value());
+        EXPECT_FALSE(flagOfTeam(server.state(), 1).has_value());
     }
 }
 
@@ -123,7 +125,7 @@ TEST(GameServerFlagPresenceTest, FlippingOffRemovesTheCarriedMercFlagAndReleases
         server.resetWorld(map, carriedMercWorld(map, presetRules(preset)));
         ASSERT_TRUE(anyFlagCarrier(server.state()));
 
-        server.setModeRules(rulesFor(ModeKind::k_duel));
+        server.setModeRules(rulesFor(ModeKind::k_ctf));
 
         EXPECT_FALSE(flagOfTeam(server.state(), 0).has_value());
         EXPECT_TRUE(flagOfTeam(server.state(), 1).has_value());
@@ -145,7 +147,7 @@ TEST(GameServerFlagPresenceTest, ResetWorldUnderScoringRulesSeedsTheMercFlag) {
 
 TEST(GameServerFlagPresenceTest, GoingLiveUnderNonScoringRulesSeedsNoMercFlag) {
     GameServer server(mercMap(), WorldState{}, 64);
-    ModeRules rules = rulesFor(ModeKind::k_ffa);
+    ModeRules rules = rulesFor(ModeKind::k_ctf);
     rules.warmup_s = 1;
     ASSERT_FALSE(flagScoringOn(rules));
     server.setModeRules(rules);
@@ -168,7 +170,7 @@ TEST(GameServerFlagPresenceTest, GoingLiveUnderNonScoringRulesSeedsNoMercFlag) {
 // warmup is home again and its carrier released, and still no MERC flag appears.
 TEST(GameServerFlagPresenceTest, GoingLiveUnderNonScoringRulesSendsACarriedTeamFlagHome) {
     GameMap const map = mercMap();
-    ModeRules rules = rulesFor(ModeKind::k_ffa);
+    ModeRules rules = rulesFor(ModeKind::k_ctf);
     rules.warmup_s = 1;
     GameServer server(map, WorldState{}, 64);
     server.setModeRules(rules);
@@ -202,6 +204,98 @@ TEST(GameServerFlagPresenceTest, GoingLiveUnderNonScoringRulesSendsACarriedTeamF
     EXPECT_EQ(own->live.phase, FlagPhase::k_home);
     EXPECT_FALSE(anyFlagCarrier(server.state()));
     EXPECT_FALSE(flagOfTeam(server.state(), 0).has_value());
+}
+
+// --- setModeRules re-seeds only when flagSeedFor changes ----------------------------------
+
+// makeFlatMap with stands for teams 0, 1 and 2.
+GameMap allStandsMap() {
+    GameMap map = mercMap();
+    MapObjective other;
+    other.kind = ObjectiveKind::k_flag_stand;
+    other.team_id = 2;
+    other.x_mm = 6000.0;
+    map.objectives.push_back(other);
+    return map;
+}
+
+// A world whose flags are `flags` with the team-`team` flag carried by one agent on team 2.
+WorldState carriedTeamWorld(std::vector<FlagState> flags, std::uint8_t team) {
+    WorldState w;
+    w.flags = std::move(flags);
+    PlayerState carrier = makeAgent(-1000.0, 0.0, k_carrier);
+    carrier.spawn.team_id = 2;
+    carrier.live.arm.item = ArmItem::k_flag;
+    carrier.live.arm.items_ready = 1;
+    for (FlagState& f : w.flags) {
+        if (f.spawn.team_id != team) continue;
+        f.live.phase = FlagPhase::k_carried;
+        f.live.holder = k_carrier;
+        f.live.position = carrier.live.body.position;
+    }
+    w.agents = {carrier};
+    return w;
+}
+
+TEST(GameServerFlagPresenceTest, RoamToCtfKeepsTheFlagsAndACarriedFlagStaysCarried) {
+    GameMap const map = allStandsMap();
+    ModeRules const roam = rulesFor(ModeKind::k_roam);
+    ModeRules const ctf = rulesFor(ModeKind::k_ctf);
+    ASSERT_EQ(flagSeedFor(roam), flagSeedFor(ctf));
+    GameServer server(map, WorldState{}, 64);
+    server.setModeRules(roam);
+    server.resetWorld(map, carriedTeamWorld(seededFlags(map, roam), 1));
+    std::size_t const before = server.state().flags.size();
+
+    server.setModeRules(ctf);
+
+    EXPECT_EQ(server.state().flags.size(), before);
+    std::optional<FlagState> const own = flagOfTeam(server.state(), 1);
+    ASSERT_TRUE(own.has_value());
+    EXPECT_EQ(own->live.phase, FlagPhase::k_carried);
+    EXPECT_EQ(own->live.holder, k_carrier);
+    EXPECT_TRUE(anyFlagCarrier(server.state()));
+}
+
+TEST(GameServerFlagPresenceTest, CtfToRabbitReseedsTheTeamZeroFlagAndFreesTheCarrier) {
+    GameMap const map = allStandsMap();
+    ModeRules const ctf = rulesFor(ModeKind::k_ctf);
+    ModePreset const* rabbit_preset = findModePreset("rabbit");
+    ASSERT_NE(rabbit_preset, nullptr);
+    ModeRules const rabbit = presetRules(*rabbit_preset);
+    GameServer server(map, WorldState{}, 64);
+    server.setModeRules(ctf);
+    server.resetWorld(map, carriedTeamWorld(seededFlags(map, ctf), 1));
+    ASSERT_TRUE(anyFlagCarrier(server.state()));
+
+    server.setModeRules(rabbit);
+
+    ASSERT_EQ(server.state().flags.size(), 1u);
+    EXPECT_EQ(server.state().flags[0].spawn.team_id, 0);
+    EXPECT_EQ(server.state().flags[0].live.phase, FlagPhase::k_home);
+    EXPECT_FALSE(anyFlagCarrier(server.state()));
+}
+
+TEST(GameServerFlagPresenceTest, TdmToDuelTouchesNoFlag) {
+    GameMap const map = allStandsMap();
+    ModeRules const tdm = rulesFor(ModeKind::k_tdm);
+    ModeRules const duel = rulesFor(ModeKind::k_duel);
+    ASSERT_EQ(flagSeedFor(tdm), flagSeedFor(duel));
+    GameServer server(map, WorldState{}, 64);
+    server.setModeRules(tdm);
+    // A hand-built world keeps its flags as given, so an unchanged seed has something to keep.
+    server.resetWorld(map, carriedTeamWorld(seededFlags(map, rulesFor(ModeKind::k_ctf)), 1));
+    std::size_t const before = server.state().flags.size();
+    ASSERT_GT(before, 0u);
+
+    server.setModeRules(duel);
+
+    EXPECT_EQ(server.state().flags.size(), before);
+    std::optional<FlagState> const own = flagOfTeam(server.state(), 1);
+    ASSERT_TRUE(own.has_value());
+    EXPECT_EQ(own->live.phase, FlagPhase::k_carried);
+    EXPECT_EQ(own->live.holder, k_carrier);
+    EXPECT_TRUE(anyFlagCarrier(server.state()));
 }
 
 }  // namespace

@@ -63,6 +63,12 @@ struct LocalCommandOutcome {
 ///   `server.assignTeam(id, team)` when the entry's team is not 0 (its result ignored), and
 ///   appending the entry with its new id to `roster`.
 ///   - ChangeMapCommand{stem, mode, preset}: loads `resolveRuntimePath(mapPathForStem(stem))`.
+///     - Flag-mode refusal: the candidate rules are computed first (with a mode, as the mode
+///       steps would set them, with the preset `preset.value_or("")`; without, the `next` below
+///       and the running preset). When `flagModeRefusal(candidate rules, name, loaded map's
+///       flag_modes, stem)` has a value (name: the candidate preset when non-empty, else
+///       modeName(candidate kind)), nothing changes (no map, rules, preset, rebuild or spectator
+///       move), no outcome flag is set, and the refusal line is the only line.
 ///     - On success: `owned_map` holds it, `active_map` points at it, `loaded_map_name =
 ///       mapPathForStem(stem)`. With a mode (also one equal to the running mode), the mode
 ///       steps. Without a mode, `next = withRuleOverlay(mode_rules, rule_overlay)`; when `next !=
@@ -73,7 +79,11 @@ struct LocalCommandOutcome {
 ///     - On a load failure (any std::exception): only the line "failed to load <stem>: <what>";
 ///       nothing else changes (`rule_overlay` and `running_preset` included).
 ///   - RestartCommand: rebuild.
-///   - SetModeCommand{kind, preset}: the mode steps, then rebuild.
+///   - SetModeCommand{kind, preset}: the mode steps, then rebuild. First, when
+///     `flagModeRefusal(rules, name, active_map->flag_modes, stemOfMapPath(loaded_map_name))`
+///     has a value for the rules and preset the mode steps would set (name: `preset` when
+///     non-empty, else modeName(kind)), nothing changes, no outcome flag is set, and the refusal
+///     line is the only line.
 ///   - SetRuleSettingCommand{key, value}: a key findRuleSetting does not know or a value outside
 ///     its row's [min, max]: nothing. Otherwise `rule_overlay[key] = value` and the line
 ///     `ruleSettingStoredLine(key, value)`; nothing is rebuilt and no flag is set.

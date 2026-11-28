@@ -3093,8 +3093,8 @@ TEST(GameServerTest, CaptureEventBanksAScoreUnderScoringKindCaptures) {
     EXPECT_EQ(server.teamScores()[2], 1);
 }
 
-// The identical sequence under ScoringKind::k_kills (tdm) never touches the score table -- only
-// k_captures banks a FlagEvent::k_captured.
+// The identical sequence under ScoringKind::k_kills (team roam) never touches the score table --
+// only k_captures banks a FlagEvent::k_captured.
 TEST(GameServerTest, CaptureEventUnderScoringKindKillsLeavesScoresUnchanged) {
     GameMap map = makeFlatMap();
     map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 1, 0.0, 0.0, 0.0});
@@ -3102,7 +3102,7 @@ TEST(GameServerTest, CaptureEventUnderScoringKindKillsLeavesScoresUnchanged) {
 
     GameServer server(map, Slice{}, 64);
     ModeRules rules;
-    rules.kind = ModeKind::k_tdm;
+    rules.kind = ModeKind::k_roam;
     rules.team_count = 2;
     rules.scoring = ScoringKind::k_kills;
     rules.warmup_s = 600;  // the flag play stays in warmup: going live sends flags home
@@ -3542,15 +3542,16 @@ TEST(GameServerTest, TimedReturnProducesAFlagReturnedMatchEventWithNoSubjectAndC
 }
 
 // The flag match-event stream is unconditional on scoring mode: tdm (kills scoring, no flag
-// scoring at all) still announces a grab, and the score table stays untouched by it.
-TEST(GameServerTest, GrabFiresAFlagTakenEventInTdmWithoutTouchingScores) {
+// scoring at all; team roam, which keeps the team flags) still announces a grab, and the score
+// table stays untouched by it.
+TEST(GameServerTest, GrabFiresAFlagTakenEventInTeamRoamWithoutTouchingScores) {
     GameMap map = makeFlatMap();
     map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 1, 0.0, 0.0, 0.0});
     map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 2, 20000.0, 0.0, 0.0});
 
     GameServer server(map, Slice{}, 64);
     ModeRules rules;
-    rules.kind = ModeKind::k_tdm;
+    rules.kind = ModeKind::k_roam;
     rules.team_count = 2;
     rules.scoring = ScoringKind::k_kills;
     rules.warmup_s = 600;  // the flag play stays in warmup: going live sends flags home
@@ -4927,7 +4928,9 @@ TEST(GameServerPouchTest, ADuelRoundEndRefillsTheSurvivorAndTheLosersRespawnStar
 
 TEST(GameServerPouchTest, ALiveFlagCarrierKeepsItsFlagPouchAcrossARoundEnd) {
     GameServer server(duelMapWithStandUnderA(), Slice{}, 1024);
-    server.setModeRules(instantDuelRules(2));
+    ModeRules rules = instantDuelRules(2);
+    rules.kind = ModeKind::k_slice_wars;
+    server.setModeRules(rules);
     std::uint64_t const a = server.addAgent(emptyPouchDuelist(0.0));
     std::uint64_t const b = server.addAgent(emptyPouchDuelist(3000.0));
     server.joinQueue(a);

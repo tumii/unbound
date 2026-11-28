@@ -5,6 +5,7 @@
 #include <exception>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 #include <variant>
@@ -15,6 +16,7 @@
 #include "src/unbound/session/command_rules.hpp"
 #include "src/unbound/session/session_feed.hpp"
 #include "src/unbound/session/session_world.hpp"
+#include "src/unbound/world/map_flag_modes.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/rule_settings.hpp"
@@ -63,6 +65,24 @@ void changeLocalMode(LocalCommandTarget& target, ModeKind kind,
     outcome.mode_changed = true;
 }
 
+/// \brief The flag-mode refusal for running the rules a mode change to `kind` with `preset`
+///   (empty: none) would set, or without a kind the rules the stored settings would turn the
+///   running ones into under the running preset, on a map offering `offered` named `stem`.
+std::optional<std::string> localFlagModeRefusal(LocalCommandTarget const& target,
+                                                std::optional<ModeKind> kind,
+                                                std::optional<std::string> const& preset,
+                                                MapFlagModes offered, std::string_view stem) {
+    ModeRules rules = withRuleOverlay(target.mode_rules, target.rule_overlay);
+    std::string name = target.running_preset;
+    if (kind) {
+        rules = rulesForModeChange(*kind, preset.value_or(""), target.configured_rules,
+                                   target.ctf_overtime_min, target.rule_overlay);
+        name = preset.value_or("");
+    }
+    if (name.empty()) name = std::string(modeName(rules.kind));
+    return flagModeRefusal(rules, name, offered, stem);
+}
+
 }  // namespace
 
 LocalCommandOutcome executeLocalCommand(LocalCommandTarget& target, ServerCommand const& command) {
@@ -74,6 +94,11 @@ LocalCommandOutcome executeLocalCommand(LocalCommandTarget& target, ServerComman
                 try {
                     GameMap new_map =
                         loadMap(platform::resolveRuntimePath(mapPathForStem(cmd.stem)));
+                    if (std::optional<std::string> refusal = localFlagModeRefusal(
+                            target, cmd.mode, cmd.preset, new_map.flag_modes, cmd.stem)) {
+                        outcome.lines.push_back(std::move(*refusal));
+                        return;
+                    }
                     target.owned_map = std::move(new_map);
                     target.active_map = &*target.owned_map;
                     target.loaded_map_name = mapPathForStem(cmd.stem);
@@ -101,6 +126,12 @@ LocalCommandOutcome executeLocalCommand(LocalCommandTarget& target, ServerComman
             } else if constexpr (std::is_same_v<Command, RestartCommand>) {
                 rebuildLocalWorld(target, outcome);
             } else if constexpr (std::is_same_v<Command, SetModeCommand>) {
+                if (std::optional<std::string> refusal = localFlagModeRefusal(
+                        target, cmd.kind, cmd.preset, target.active_map->flag_modes,
+                        stemOfMapPath(target.loaded_map_name))) {
+                    outcome.lines.push_back(std::move(*refusal));
+                    return;
+                }
                 changeLocalMode(target, cmd.kind, cmd.preset, outcome);
                 rebuildLocalWorld(target, outcome);
             } else if constexpr (std::is_same_v<Command, SpawnBotsCommand>) {
