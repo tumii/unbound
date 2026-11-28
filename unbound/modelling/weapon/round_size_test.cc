@@ -45,8 +45,7 @@ TEST(DrawnRoundRadiusTest, EveryOtherRoundIsItsPhysicsRadiusRoundedUpToWholeMm) 
     for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
         weapon::WeaponType const type = typeAt(i);
         weapon::ProjectileType const round = weapon::describe(type).projectile;
-        if (round == weapon::ProjectileType::k_none ||
-            round == weapon::ProjectileType::k_bullet_light ||
+        if (round == weapon::ProjectileType::k_none || weapon::isBullet(round) ||
             round == weapon::ProjectileType::k_disc) {
             continue;
         }

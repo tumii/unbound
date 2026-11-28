@@ -131,11 +131,12 @@ inline constexpr std::int64_t k_beam_fade_ns = 200'000'000;    // 200ms fade to 
 ///   window, not a linear one -- `k_shockwave` (a push wave part, drawn as a growing sphere) is 0:
 ///   no streak -- so `k_trail_history_retention_ns` (which must cover every kind's
 ///   window) stays correct off this same return value. `k_launcher_grenade` gets `k_grenade`'s
-///   window (500 ms, shared with `k_mine`).
+///   window (500 ms, shared with `k_mine`); `k_bullet_heavy` shares `k_bullet_light`'s.
 /// \todo ISSUE 26-07-18-00 Rework projectile trails and fix trail start artifacts
 inline constexpr std::int64_t trailWindowNsForProjectile(weapon::ProjectileType kind) {
     switch (kind) {
         case weapon::ProjectileType::k_bullet_light:
+        case weapon::ProjectileType::k_bullet_heavy:
             return 100'000'000;
         case weapon::ProjectileType::k_disc:
             return 250'000'000;
@@ -173,10 +174,11 @@ inline constexpr float k_trail_start_alpha = 0.5f;
 
 /// \brief The drawn radius of a round's own head sphere AND its own trail/streak (both render
 ///   backends' live-head draw, persistent trail tube and, in the 3D backend, the tracer streak
-///   samples): `k_bullet_draw_radius` (//unbound/modelling:weapon, 12 mm) for `k_bullet_light`,
+///   samples): `k_bullet_draw_radius` (//unbound/modelling:weapon, 12 mm) for a bullet
+///   (`weapon::isBullet(kind)`),
 ///   else `weapon::describe(kind).radius` (every other kind -- head and trail agree).
 [[nodiscard]] inline MilliMeterF64 projectileHeadRenderRadiusMm(weapon::ProjectileType kind) {
-    if (kind == weapon::ProjectileType::k_bullet_light) return MilliMeterF64{k_bullet_draw_radius};
+    if (weapon::isBullet(kind)) return MilliMeterF64{k_bullet_draw_radius};
     return weapon::describe(kind).radius;
 }
 
