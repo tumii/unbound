@@ -805,6 +805,7 @@ void MatchCall::goLive() {
     m.team_scores = startingScores(m.rules);
     m.agent_kills.clear();
     m.flag_hold_ticks.clear();
+    m_out.edits.emplace_back(ClearDeployables{});
     m_out.edits.emplace_back(ResetFlags{});
     beginRound();
 }

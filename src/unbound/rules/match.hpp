@@ -245,8 +245,10 @@ struct MatchStep {
 ///        Readiness is not read again once the countdown runs. Every k_countdown carries the
 ///        current round index, subjects 0, winner_team 0, detail 0. The live phase thus starts
 ///        at max(warmup_s, ready + k_ready_countdown_s). Going live sets countdown_left = 0
-///        and first resets team_scores to startingScores(rules), then emits ResetFlags (every
-///        mode, continuous and round-based) before the round start's edits.
+///        and first resets team_scores to startingScores(rules), clears agent_kills and
+///        flag_hold_ticks, then emits ClearDeployables and ResetFlags, in that order (every
+///        mode, continuous and round-based), before the round start's edits (RefillPouches, then
+///        slice wars' protector AddDeployable when it applies).
 ///      - live, shootout: in place of the ladder's round end, after step 6. f_t = the first entry
 ///        of shootoutLine(next, t) for t = 1, 2, or none. If either is none the round ends, with
 ///        no k_up_next this step: exactly one team with an f wins (team_scores + 1), none is a
