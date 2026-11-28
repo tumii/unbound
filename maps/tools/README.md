@@ -208,6 +208,22 @@ These live only in the checked-in classic sources (the default variants inherit 
 - `rolling_hills` spawn zones: north zone team 2, south zone team 1. `cave` spawn triangles are south and north (`gen_cave.py`).
 - `"stars": false` on the day and overcast skies.
 
+## Widen spawn zones
+
+`python3 maps/tools/widen_spawn_zones.py [--check] MANIFEST_JSON...` widens the team-1 and team-2 spawn zones of two-team manifests so a respawn spreads over the back field. It does not touch zones of other teams or any other key.
+
+Rule, per team (axis = x when the flag-to-flag vector is mostly along x, else y; "front" is the zone edge facing the enemy flag):
+
+- width across the axis = max(current width, 2/3 of the play area's extent across the axis);
+- depth along the axis = max(current depth, 2/3 of the distance from the front edge to the play edge behind the base);
+- the front edge stays where it is; the zone is centred across on its old centre, shifted inward the least amount that keeps it inside the play area;
+- the play area is `play_bounds` (rectangles only) when present, else the heightmap extent;
+- a team already meeting both minimums within 1 mm is left as is, and a team that does not must have one axis-aligned rectangle zone, else the tool exits 2.
+
+Without `--check` it rewrites the manifests that change (indent 2, trailing newline); with `--check` it only lists them and exits 1 if any would change. `//maps:widened_spawn_manifests` lists the 24 two-team sources it governs (every source with a team-1 and a team-2 flag stand except `ubd_tutorial` and `ubd_slice_valley`).
+
+Rerun it after `--rezone` or after reconverting a classic map: `ter_to_source.py` still writes the narrow `spawn_boxes` rectangle.
+
 ## ta_to_source.py
 
 Converts one Tribes: Ascend CTF level, extracted from the game files, into a
