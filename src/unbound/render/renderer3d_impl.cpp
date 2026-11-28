@@ -2202,15 +2202,15 @@ class Renderer3d final : public Renderer {
     ///   `TrailEntry`/`ui::TracerPathPoint` head-first convention) at `sim_now_ns`, `radius_mm` the
     ///   kind's own head/streak radius (already resolved by the caller -- `discDrawRadius` for
     ///   a disc-like kind, `projectileHeadRenderRadiusMm` otherwise), in `color`.
-    /// \detail `render::usesConeTracer(kind)` (currently only `k_bullet_light`, including its
-    ///   shared kind with shotgun pellets and the protector turret's own rounds) submits contiguous
-    ///   truncated cones (`ui::buildTracerCones`, `addTranslucentOrientedCone`'s 6-argument
-    ///   overload) instead of the general translucent sphere streak (`ui::buildTracerStreak`,
-    ///   `addTranslucentSphere`) every other kind still draws. Every alpha is multiplied by `fade`
-    ///   (the round's `outOfMapFade`, 1 inside the map). Every cone end and streak sample is
-    ///   widened to at least `k_projectile_trail_min_px` on screen at its own distance from
-    ///   `camera_pos_mm` (`viewport_px_per_radian` converts pixels to angle). A disc-like kind's
-    ///   tracer glows at `k_glow_disc_tracer` with every alpha also scaled by
+    /// \detail `render::usesConeTracer(kind)` (the bullet bodies, `weapon::isBullet`: pistol,
+    ///   revolver, shotgun pellets, chaingun and the protector turret's own rounds) submits
+    ///   contiguous truncated cones (`ui::buildTracerCones`, `addTranslucentOrientedCone`'s
+    ///   6-argument overload) instead of the general translucent sphere streak
+    ///   (`ui::buildTracerStreak`, `addTranslucentSphere`) every other kind still draws. Every
+    ///   alpha is multiplied by `fade` (the round's `outOfMapFade`, 1 inside the map). Every cone
+    ///   end and streak sample is widened to at least `k_projectile_trail_min_px` on screen at its
+    ///   own distance from `camera_pos_mm` (`viewport_px_per_radian` converts pixels to angle). A
+    ///   disc-like kind's tracer glows at `k_glow_disc_tracer` with every alpha also scaled by
     ///   `k_disc_tracer_alpha_scale`; every other kind's at `k_glow_projectile_tracer`.
     /// \todo ISSUE 26-09-07-01 Fix tracer readability (thickness, contrast, defects)
     /// \todo ISSUE 26-09-19-09 Projectile, tracer and rail-beam doc/test nits

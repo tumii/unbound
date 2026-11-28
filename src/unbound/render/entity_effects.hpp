@@ -773,9 +773,10 @@ struct RoundedBoxSolids {
 ///   half_extents.z, colour)`, `k_frustum` parts via `addOrientedFrustum(center - forward *
 ///   half_extents.z, center + forward * half_extents.z, half_extents.y, half_extents.x, colour)`:
 ///   rear radius at the rear end, front radius at the front end), plus `pistolMagazinePose(state,
-///   aim, now)` when engaged, as one `k_box` part in `color_for_weapon(k_pistol)`. `aim` drives
-///   every hand/shoulder/side/back pose's orientation -- the caller supplies it (the ego's own
-///   `weaponAim` of its own aim point for itself; a remote agent's comes off the wire, see
+///   aim, now)` when engaged, as one `k_box` part in the colour of the weapon being
+///   reloaded, `color_for_weapon(state.spawn.loadout.weapons[state.live.slots.current])`. `aim`
+///   drives every hand/shoulder/side/back pose's orientation -- the caller supplies it (the ego's
+///   own `weaponAim` of its own aim point for itself; a remote agent's comes off the wire, see
 ///   `kinematics/weapon_pose.hpp`'s `weaponAimOf`). `color_for_weapon` resolves each part's colour
 ///   (the caller passes `render/visuals.hpp`'s `weaponColor` or `weaponColor` -- this file itself
 ///   stays decoupled from the colour palette, same as `effect_color` above being a parameter rather

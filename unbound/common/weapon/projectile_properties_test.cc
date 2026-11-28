@@ -68,5 +68,56 @@ TEST(LauncherGrenadeRowTest, ReferenceWeaponFiresTheShell) {
         weapon::ProjectileType::k_launcher_grenade);
 }
 
+// --- the heavy bullet: the revolver's body, a light bullet drawn darker ---
+
+TEST(IsBulletTest, TrueExactlyForTheTwoBulletBodiesAcrossEveryKind) {
+    for (std::size_t i = 0; i < toUnderlying(weapon::ProjectileType::k_count); ++i) {
+        auto const kind = static_cast<weapon::ProjectileType>(i);
+        bool const bullet = kind == weapon::ProjectileType::k_bullet_light ||
+                            kind == weapon::ProjectileType::k_bullet_heavy;
+        EXPECT_EQ(weapon::isBullet(kind), bullet) << "kind index " << i;
+    }
+    EXPECT_FALSE(weapon::isBullet(weapon::ProjectileType::k_count));
+}
+
+TEST(HeavyBulletRowTest, FliesAsTheLightBullet) {
+    weapon::ProjectileDescription const& heavy =
+        weapon::describe(weapon::ProjectileType::k_bullet_heavy);
+    weapon::ProjectileDescription const& light =
+        weapon::describe(weapon::ProjectileType::k_bullet_light);
+    EXPECT_EQ(heavy.type, weapon::ProjectileType::k_bullet_heavy);
+    EXPECT_EQ(heavy.radius, light.radius);
+    EXPECT_EQ(heavy.mass, light.mass);
+    EXPECT_EQ(heavy.air_drag, light.air_drag);
+    EXPECT_EQ(heavy.midair, light.midair);
+}
+
+TEST(HeavyBulletRowTest, IsDrawnInADarkerColourThanTheLightBullet) {
+    auto const& heavy = weapon::describe(weapon::ProjectileType::k_bullet_heavy).color;
+    auto const& light = weapon::describe(weapon::ProjectileType::k_bullet_light).color;
+    ASSERT_TRUE(heavy.has_value());
+    ASSERT_TRUE(light.has_value());
+    EXPECT_NE(*heavy, *light);
+    EXPECT_LE(heavy->r, light->r);
+    EXPECT_LE(heavy->g, light->g);
+    EXPECT_LE(heavy->b, light->b);
+    EXPECT_EQ(heavy->a, light->a);
+}
+
+TEST(HeavyBulletRowTest, TheRevolverFiresItAndIsItsReferenceWeapon) {
+    EXPECT_EQ(weapon::projectile(weapon::WeaponType::k_revolver),
+              weapon::ProjectileType::k_bullet_heavy);
+    EXPECT_EQ(referenceWeapon(weapon::ProjectileType::k_bullet_heavy),
+              weapon::WeaponType::k_revolver);
+}
+
+TEST(HeavyBulletRowTest, TheRevolverTakesTheBodysColourDistinctFromThePistol) {
+    EXPECT_NE(weapon::color(weapon::WeaponType::k_revolver),
+              weapon::color(weapon::WeaponType::k_pistol));
+    auto const& body = weapon::describe(weapon::ProjectileType::k_bullet_heavy).color;
+    ASSERT_TRUE(body.has_value());
+    EXPECT_EQ(weapon::color(weapon::WeaponType::k_revolver), *body);
+}
+
 }  // namespace
 }  // namespace unbound

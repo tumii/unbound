@@ -256,15 +256,15 @@ class MortarShell : public ProjectileEntity<MortarShell> {
 // these two lookups depends on physics:types without pulling in this
 // header's algorithms.
 
-/// \brief Whether `kind` is a "small" projectile -- a fast, low-mass round (the chaingun's, and
-///   the railgun slug) whose ball-vs-ball collisions against another small
-///   round are cut entirely (see resolveProjectileCollisions): two smalls pass through each
-///   other, while small-vs-large and large-vs-large pairs still meet by the pair rules there.
+/// \brief Whether `kind` is a "small" projectile -- a bullet (`weapon::isBullet(kind)`) or the
+///   railgun slug (`k_rail_slug`), fast low-mass rounds whose ball-vs-ball collisions against
+///   another small round are cut entirely (see resolveProjectileCollisions): two smalls pass
+///   through each other, while small-vs-large and large-vs-large pairs still meet by the pair rules
+///   there.
 /// \detail Trims the O(n^2) pair work fast bullet swarms dominate and drops the least predictable
 ///   interaction from the look-ahead sound lead.
 inline constexpr bool isSmall(weapon::ProjectileType kind) {
-    return kind == weapon::ProjectileType::k_bullet_light ||
-           kind == weapon::ProjectileType::k_rail_slug;
+    return weapon::isBullet(kind) || kind == weapon::ProjectileType::k_rail_slug;
 }
 
 /// \brief Below this speed (mm/s) a hover-chassis projectile (a thrown mine, body `k_mine`)
