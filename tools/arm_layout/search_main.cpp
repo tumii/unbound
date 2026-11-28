@@ -392,13 +392,21 @@ HoldReportLines printHoldReport(JointLimitTable const& table, suit::SuitType typ
         tools::HoldMeasure const& m = r.measure;
         if (tools::holdUnyieldingFailure(cls, r.pitch_deg, m)) {
             ++hard;
+            char wrist[48] = "-";
+            if (m.wrist.has_value()) {
+                std::snprintf(wrist, sizeof(wrist), "%.1f/%.1f", m.wrist->deviation_deg,
+                              m.wrist->flexion_deg);
+            }
+            char support[32] = "-";
+            if (m.support_margin_mm.has_value())
+                std::snprintf(support, sizeof(support), "%.1f", *m.support_margin_mm);
             std::printf(
                 "fail %s %s %s %g aim %.2f cover %.3f gun %.3f reach %.1f limits %d clip %zu/%zu "
-                "up %.5f\n",
+                "up %.5f wrist %s support %s\n",
                 std::string(suit::name(type)).c_str(), holdClassName(cls),
                 std::string(weapon::name(r.weapon)).c_str(), r.pitch_deg, m.aim_error_deg,
                 m.cover.cover, m.cover.gun, m.reach_margin_mm, m.limits_ok ? 1 : 0, m.gun_clip,
-                m.holder_clip, m.barrel_up);
+                m.holder_clip, m.barrel_up, wrist, support);
         }
         for (tools::HoldYieldKind const kind : tools::holdYieldKinds(cls, r.pitch_deg, m)) {
             constexpr std::array<char const*, 4> k_kind_names = {"reach", "arm_clip", "gun_clip",
