@@ -1,6 +1,6 @@
 # Unattended run 2026-11-27
 
-Next: D20, O8
+Next: D21, O8
 
 Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11-27, runway `docs/plans/PLAN-RUNWAY-sidearms.md`). Lane 2 runs PLAN-screen-space-outlines (art-ultra), then PLAN-crease-outline-removal, then small plans from `docs/backlog/playtest-findings-11-25.md` (planner-27-aux).
 
@@ -26,6 +26,7 @@ Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11
 - D17: the developer chose two lanes for the five new ready plans: lane A runs PLAN-deployable-center-live (pair low); lane B runs PLAN-map-rename-ubd, then PLAN-map-flag-modes, PLAN-flag-mode-gate, PLAN-spawn-zone-widen. The plans were committed on main as written.
 - D18: on the developer's word the four leftover worktrees (the two of O1 and two locked probe worktrees at 9fd3a5f) were removed with their branches; O1 closed.
 - D19: map-rename-ubd round 1 changed only scene scripts and comments; the orchestrator read the diff and checked every renamed `--map` stem exists instead of a second reviewer run; the tester was not rerun (no header changed). Knowledge docs and issues were swept to the new names by path pattern (maps/<stem>_source, <stem>.ubdmap, //maps targets, --map); prose short names like "drop" were kept.
+- D20: PLAN-map-flag-modes ran before PLAN-spawn-zone-widen, against the plan's own note, because the developer's order put it first; both touch the 28 manifests at different keys. Its two Doxygen nits (a false "mirror-expanded objectives" sentence, a rewrapped bakeMap block) went into the existing ISSUE 26-11-10-06 instead of a fix round.
 
 ## Open points
 - O1 (closed, D18): worktrees `agent-a68596cb99723cfea` (uncommitted `app/match_hud_view.*` edits) and `agent-a90de8ab71446d9f4` (uncommitted `maps/tools/ta_to_source.py` edit and two `ta_fit*_probe.py` scripts) were kept, not removed: their work is on no branch. Keep or discard?
@@ -90,3 +91,5 @@ Next for a fresh orchestrator session:
   Checklist: STATUS unchanged (no doc names the field); status unchanged (same reason); issues unchanged (none filed or closed); PLAYTEST unchanged (no behaviour change); KEYS unchanged; MAP unchanged (no header added or moved); plan deleted (its layout question is O7); worktree and branch removed; no journal.
 - PLAN-map-rename-ubd: map files are `.ubdmap`; original maps take `ubd_`, dev and test maps `ubdev_` (13 source directories renamed, generators diffed empty), the build stamp strips the prefix. Round 1 fixed four scene scripts that still passed old stems through shot lists. `docs/GUIDELINES.md` line 72 still says `.fpsmap` (developer-owned). MERGED 0bde583, 851 unit + 14 smoke (main merged into the branch first).
   Checklist: STATUS touched (paths); status touched (maps naming line; paths in maps, simulation); issues touched (26-11-28-15 new with code link; paths in three issues); PLAYTEST touched (P-MAP-105; paths throughout); KEYS unchanged (no binding); MAP touched (paths; no header added or moved); plan deleted; worktree and branch removed; no journal.
+- PLAN-map-flag-modes: maps declare their flag modes in the manifest (`"modes"`), baked into `GameMap::flag_modes` and one `.ubdmap` byte after the magic; bake refuses a mode without its stands; 28 manifests, 5 generators and 3 converters updated. One round, no defects. MERGED d493944, 852 unit + 14 smoke.
+  Checklist: STATUS unchanged (summary holds); status/maps touched (flag modes line); issues touched (26-11-10-06 gained two items); PLAYTEST unchanged (no visible change; the gate plan adds its steps); KEYS unchanged; MAP touched (`map_flag_modes.hpp`); plan deleted; worktree and branch removed; no journal.
