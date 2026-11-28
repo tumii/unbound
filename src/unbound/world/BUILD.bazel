@@ -1079,15 +1079,14 @@ cc_test(
     ],
 )
 
-# The mesh of a cut host: outlines on the solid's creases only, every piece gridded in the
-# host's frame. Its world -> render test edge has the same rationale as structure_style_smoke_test
-# below: it needs :map_compile_lib, which is not visible from render/.
+# The mesh of a cut host: every piece gridded in the host's frame. Its world -> render test edge
+# has the same rationale as structure_style_smoke_test below: it needs :map_compile_lib, which is
+# not visible from render/.
 cc_test(
     name = "box_cuts_mesh_test",
     srcs = ["box_cuts_mesh_test.cc"],
     deps = [
         ":map_compile_lib",
-        ":structure_contains",
         ":map_data",
         "//src/unbound/render:structure_mesh",
         "//unbound/structure:structure_primitive",

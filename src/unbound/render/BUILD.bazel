@@ -1226,7 +1226,6 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/world:map_data",
-        "//src/unbound/world:structure_contains",
         "//src/unbound/world:structure_frame",
         "//unbound/structure:structure_primitive",
         "//unbound/structure:structure_style",
@@ -1284,18 +1283,10 @@ cc_test(
     ],
 )
 
-# In the smoke stage: it bakes every shipped map's structures, and the largest map alone takes
-# minutes, which runs past the default limit.
-# ISSUE 26-11-24-09 buildStructureMesh grows worse than linearly with structure count
 cc_test(
     name = "structure_mesh_test",
-    timeout = "long",
     srcs = ["structure_mesh_test.cc"],
     data = ["//maps:all_fpsmaps"],
-    tags = [
-        "manual",
-        "smoke",
-    ],
     deps = [
         ":structure_mesh",
         "//src/unbound/world:map_data",

@@ -173,42 +173,6 @@ TEST(StructureMeshCapsuleTest, FixedCountIndexCountFollowsTheHeaderRule) {
     }
 }
 
-int finiteSlots(StructureVertex const& v) {
-    int n = 0;
-    for (float e : v.edge_mm) n += e != k_no_edge_mm ? 1 : 0;
-    return n;
-}
-
-// ISSUE 26-11-24-21 accepts a creased side seam: it checks only that finite edge_mm slots sit on
-// rim vertices
-TEST(StructureMeshCapsuleTest, OnlyTheRimEdgesCrease) {
-    for (StructurePrimitive const& s : fixtures()) {
-        StructureMesh const mesh = buildStructureMesh(mapWith({s}));
-        auto const on_rim = [&](StructureVertex const& v) {
-            double const z = structureLocalPoint(s, pos(v)).z;
-            return std::abs(std::abs(z) - s.half_z_mm) <= k_surface_tol_mm;
-        };
-        bool any_finite = false;
-        for (std::size_t t = 0; t < mesh.indices.size(); t += 3) {
-            bool touches = false;
-            for (int k = 0; k < 3; ++k)
-                touches = touches || on_rim(mesh.vertices[mesh.indices[t + k]]);
-            for (int k = 0; k < 3; ++k) {
-                StructureVertex const& v = mesh.vertices[mesh.indices[t + k]];
-                any_finite = any_finite || finiteSlots(v) > 0;
-                if (!touches) EXPECT_EQ(finiteSlots(v), 0) << "triangle " << t / 3;
-                for (float e : v.edge_mm) {
-                    // A vertex at zero distance from a crease edge lies on that edge: a rim.
-                    if (e != k_no_edge_mm && std::abs(e) <= k_surface_tol_mm) {
-                        EXPECT_TRUE(on_rim(v)) << "triangle " << t / 3;
-                    }
-                }
-            }
-        }
-        EXPECT_TRUE(any_finite);
-    }
-}
-
 TEST(StructureMeshCapsuleTest, ZeroLengthUntiltedCapsuleIsTheSphere) {
     StructurePrimitive const c = sphereCapsule();
     StructurePrimitive sphere;

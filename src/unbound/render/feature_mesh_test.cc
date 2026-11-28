@@ -353,9 +353,6 @@ void expectWeatheredSolid(GameMap const& map, StructureMesh const& mesh, std::si
         double const d = featureCollisionDistanceMm(map, f, toD(v.position));
         ASSERT_LE(std::abs(d), k_feature_mesh_bound_mm + k_float_slack_mm) << name;
         ASSERT_NEAR(length(toD(v.normal)), 1.0, 1e-4) << name;
-        for (float const e : v.edge_mm) {
-            ASSERT_EQ(e, k_no_edge_mm) << name;
-        }
         for (int i = 0; i < 3; ++i) {
             ASSERT_EQ(v.local_position[i], v.position[i]) << name;
         }
@@ -467,7 +464,7 @@ TEST(AppendFeatureMeshesTest, IsDeterministic) {
         ASSERT_EQ(m1.vertices[i].position, m2.vertices[i].position) << i;
         ASSERT_EQ(m1.vertices[i].normal, m2.vertices[i].normal) << i;
         ASSERT_EQ(m1.vertices[i].local_position, m2.vertices[i].local_position) << i;
-        ASSERT_EQ(m1.vertices[i].edge_mm, m2.vertices[i].edge_mm) << i;
+        ASSERT_EQ(m1.vertices[i].smooth_normal, m2.vertices[i].smooth_normal) << i;
     }
     EXPECT_EQ(m1.indices, m2.indices);
 }
@@ -554,9 +551,6 @@ TEST(AppendFeatureMeshesTest, ACapsuleCrystalIsAFacetedPrismInsideItsCapsule) {
         for (std::uint32_t const vi : batchVertices(mesh, b)) {
             StructureVertex const& v = mesh.vertices[vi];
             EXPECT_LE(featureCollisionDistanceMm(map, map.features[0], toD(v.position)), 0.0);
-            for (float const e : v.edge_mm) {
-                EXPECT_EQ(e, k_no_edge_mm);
-            }
         }
         int sides = 0;
         int tips = 0;
@@ -618,7 +612,6 @@ TEST(BuildStructureMeshFeatureTest, FeatureBlocksEmitNoGeometryAndLeaveTheStruct
         StructureVertex const& vb = b.vertices[b.indices[b.batches[0].first_index + i]];
         ASSERT_EQ(va.position, vb.position) << i;
         ASSERT_EQ(va.normal, vb.normal) << i;
-        ASSERT_EQ(va.edge_mm, vb.edge_mm) << i;
     }
 }
 

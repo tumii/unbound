@@ -355,50 +355,6 @@ TEST(StyledRegionWallMeshTest, NoStyledRegionGivesEmptyMesh) {
     }
 }
 
-TEST(StyledRegionWallMeshTest, WallRimsAreCreasesAndVerticalSeamsAreNot) {
-    StructureMesh const mesh = buildStyledRegionWallMesh(mixedStyledMap());
-    ASSERT_FALSE(mesh.indices.empty());
-    std::size_t wall_vertices = 0;
-    for (std::size_t t = 0; t + 2 < mesh.indices.size(); t += 3) {
-        StructureVertex const* v[3] = {&mesh.vertices[mesh.indices[t]],
-                                       &mesh.vertices[mesh.indices[t + 1]],
-                                       &mesh.vertices[mesh.indices[t + 2]]};
-        if (isCapVertex(*v[0])) continue;
-        for (StructureVertex const* p : v) {
-            ++wall_vertices;
-            // Every wall vertex lies on exactly one rim: 0 there, a finite distance to the other.
-            EXPECT_TRUE((p->edge_mm[0] == 0.0f) != (p->edge_mm[1] == 0.0f))
-                << p->edge_mm[0] << " " << p->edge_mm[1];
-            EXPECT_LT(std::max(p->edge_mm[0], p->edge_mm[1]), k_no_edge_mm);
-            EXPECT_EQ(p->edge_mm[2], k_no_edge_mm);
-            EXPECT_EQ(p->edge_mm[3], k_no_edge_mm);
-        }
-    }
-    EXPECT_GT(wall_vertices, 0u);
-}
-
-TEST(StyledRegionWallMeshTest, CapBoundaryIsACreaseAndFanSpokesAreNot) {
-    StructureMesh const mesh = buildStyledRegionWallMesh(mixedStyledMap());
-    std::size_t cap_triangles = 0;
-    for (std::size_t t = 0; t + 2 < mesh.indices.size(); t += 3) {
-        StructureVertex const* v[3] = {&mesh.vertices[mesh.indices[t]],
-                                       &mesh.vertices[mesh.indices[t + 1]],
-                                       &mesh.vertices[mesh.indices[t + 2]]};
-        if (!isCapVertex(*v[0])) continue;
-        ++cap_triangles;
-        int on_boundary = 0;
-        for (StructureVertex const* p : v) {
-            if (p->edge_mm[0] == 0.0f) ++on_boundary;
-            EXPECT_LT(p->edge_mm[0], k_no_edge_mm);
-            EXPECT_EQ(p->edge_mm[1], k_no_edge_mm);
-            EXPECT_EQ(p->edge_mm[2], k_no_edge_mm);
-            EXPECT_EQ(p->edge_mm[3], k_no_edge_mm);
-        }
-        EXPECT_EQ(on_boundary, 2);  // the boundary edge's two ends; the fan hub is off it
-    }
-    EXPECT_GT(cap_triangles, 0u);
-}
-
 TEST(StyledRegionWallMeshTest, WallLocalPositionRunsAlongTheLoopAndUpFromItsLowestRim) {
     StructureMesh const mesh = buildStyledRegionWallMesh(mixedStyledMap());
     ASSERT_FALSE(mesh.batches.empty());
