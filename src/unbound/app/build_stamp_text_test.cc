@@ -14,17 +14,17 @@ TEST(BuildStampLineTest, DetailExamples) {
               "4e086536_lnx raindnce_ctf");
     EXPECT_EQ(buildStampLine("4e086536", "lnx", "maps/raindance_t2.ubdmap", "ctf"),
               "4e086536_lnx raind_t2_ctf");
-    EXPECT_EQ(buildStampLine("4e086536", "win", "maps\\drop.ubdmap", ""), "4e086536_win drop");
+    EXPECT_EQ(buildStampLine("4e086536", "win", "maps\\ubd_drop.ubdmap", ""), "4e086536_win drop");
     EXPECT_EQ(buildStampLine("4e086536", "lnx", "", "tdm"), "4e086536_lnx tdm");
     EXPECT_EQ(buildStampLine("4e086536", "lnx", "", ""), "4e086536_lnx");
 }
 
 TEST(BuildStampLineTest, StemIsAfterTheLastSlash) {
-    EXPECT_EQ(buildStampLine("c", "o", "a/b/drop.ubdmap", "m"), "c_o drop_m");
+    EXPECT_EQ(buildStampLine("c", "o", "a/b/ubd_drop.ubdmap", "m"), "c_o drop_m");
 }
 
 TEST(BuildStampLineTest, StemIsAfterTheLastBackslash) {
-    EXPECT_EQ(buildStampLine("c", "o", "a\\b\\drop.ubdmap", "m"), "c_o drop_m");
+    EXPECT_EQ(buildStampLine("c", "o", "a\\b\\ubd_drop.ubdmap", "m"), "c_o drop_m");
 }
 
 TEST(BuildStampLineTest, StemIsAfterTheLastOfMixedSeparators) {
@@ -34,7 +34,7 @@ TEST(BuildStampLineTest, StemIsAfterTheLastOfMixedSeparators) {
 
 TEST(BuildStampLineTest, BareStemWithAndWithoutExtension) {
     EXPECT_EQ(buildStampLine("c", "o", "drop", "m"), "c_o drop_m");
-    EXPECT_EQ(buildStampLine("c", "o", "drop.ubdmap", "m"), "c_o drop_m");
+    EXPECT_EQ(buildStampLine("c", "o", "ubd_drop.ubdmap", "m"), "c_o drop_m");
 }
 
 TEST(BuildStampLineTest, ExtensionAloneIsAnEmptyStem) {
