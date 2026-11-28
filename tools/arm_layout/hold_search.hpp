@@ -89,9 +89,11 @@ inline constexpr MilliMeterI32 k_hold_side_arm_grip_right_min = 0 * mm;
            ((k_hold_wrist_down_max_deg - k_hold_wrist_level_max_deg) * (-pitch_deg / 30.0));
 }
 
-/// \brief Whether the side-arm rows of `suit` are held to the wrist rule: false for every suit
-///   (no suit's side-arm rows are searched under it yet). Pure.
-[[nodiscard]] constexpr bool holdWristRuled(suit::SuitType) { return false; }
+/// \brief Whether the side-arm rows of `suit` are held to the wrist rule: true for `k_light`, false
+///   for `k_medium` and `k_heavy` (their rows are not re-searched yet). Pure.
+[[nodiscard]] constexpr bool holdWristRuled(suit::SuitType suit) {
+    return suit == suit::SuitType::k_light;
+}
 
 /// \brief Whether `cls` is held by the human right hand (`k_side_arm`, `k_small`, `k_medium`).
 [[nodiscard]] constexpr bool handHold(HoldClass cls) {

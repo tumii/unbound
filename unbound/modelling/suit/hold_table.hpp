@@ -122,16 +122,20 @@ using SuitHoldCurves = std::array<HoldCurve, k_hold_class_count>;
 ///   each other at every key. Every curve keeps its barrel within 2 degrees of the aim direction of
 ///   the pitch it is read at, at every whole-degree pitch from -89 to +89: with `b = holdAt(suit,
 ///   cls, p).barrel` (hold frame: right, forward, up) and `a = (0, cos p, sin p)`, `acos(dot(a, b))
-///   <= 2 degrees`.
+///   <= 2 degrees`. Every light `k_side_arm` key has `grip.right >= 0`.
 /// \detail Keys moved by hand after the search, for checks the search does not make (it measures
 ///   only the look motion): the light's `k_small` keys -60 and -30 (grip `right` 160 mm, `forward`
 ///   +40 mm; the forearm clear of the chest airborne and inside its limits skiing and crouching at
 ///   -45, held_arm_model.hpp's A4 and body_no_clip's A7); the medium's and heavy's `k_small` and
 ///   `k_medium` keys +30 and +60 (grip `forward` +20 mm; the chaingun M clear of the helmet and the
-///   arm inside its limits airborne at +45, body_motion_drive.hpp's promise C and A4); and every
-///   +-89 key whose barrel had a sideways part of at most 10 thousandths (search noise; it swung
-///   the gun's right axis about the barrel near vertical) has it set to 0, its forward part at
-///   least 18 thousandths
+///   arm inside its limits airborne at +45, body_motion_drive.hpp's promise C and A4); the light's
+///   `k_side_arm` keys -60..60 have their barrels within 1.5 degrees of their key's aim (the
+///   search used its 2-degree aim-error slack to lower the wrist tier, which broke the barrel
+///   promise between keys), and its key -60 is moved (105, 0, 60) mm with its pole so that the
+///   right arm stays clear of the abdomen airborne at -45 (A4, A7); and every +-89 key, the
+///   light's `k_side_arm` keys excepted, whose barrel had a sideways part of at most 10 thousandths
+///   (search noise; it swung the gun's right axis about the barrel near vertical) has it set to 0,
+///   its forward part at least 18 thousandths
 ///   (`|up| <= sin 89` degrees). On the shipped rows the report (every 5 degrees and +-89, every
 ///   gun of every class) has no unyielding failure; the robot-arm samples that break the reach,
 ///   clip or gun-share rule are listed in `k_hold_yields` (tools/arm_layout/hold_yields.hpp). For
@@ -142,25 +146,25 @@ inline constexpr std::array<SuitHoldCurves, 3> k_hold_curves{{
     SuitHoldCurves{{
         HoldCurve{{
             {.grip = {.right = 90 * mm, .forward = 164 * mm, .up = -492 * mm},
-             .barrel = {0, 18, -1000},
+             .barrel = {-5, 23, -1000},
              .elbow_hint = {.right = 475 * mm, .forward = -112 * mm, .up = -181 * mm}},
-            {.grip = {.right = 90 * mm, .forward = 386 * mm, .up = -281 * mm},
-             .barrel = {0, 500, -866},
-             .elbow_hint = {.right = 475 * mm, .forward = -149 * mm, .up = -193 * mm}},
-            {.grip = {.right = 90 * mm, .forward = 408 * mm, .up = -137 * mm},
-             .barrel = {-4, 866, -500},
-             .elbow_hint = {.right = 475 * mm, .forward = -132 * mm, .up = -226 * mm}},
-            {.grip = {.right = 90 * mm, .forward = 380 * mm, .up = 20 * mm},
-             .barrel = {-4, 1000, 5},
-             .elbow_hint = {.right = 475 * mm, .forward = -100 * mm, .up = -250 * mm}},
-            {.grip = {.right = 114 * mm, .forward = 334 * mm, .up = 182 * mm},
-             .barrel = {-4, 864, 504},
-             .elbow_hint = {.right = 475 * mm, .forward = -32 * mm, .up = -267 * mm}},
-            {.grip = {.right = 137 * mm, .forward = 224 * mm, .up = 308 * mm},
-             .barrel = {-5, 496, 868},
-             .elbow_hint = {.right = 475 * mm, .forward = 38 * mm, .up = -267 * mm}},
+            {.grip = {.right = 379 * mm, .forward = 189 * mm, .up = -523 * mm},
+             .barrel = {-9, 504, -864},
+             .elbow_hint = {.right = 509 * mm, .forward = -145 * mm, .up = -356 * mm}},
+            {.grip = {.right = 6 * mm, .forward = 465 * mm, .up = -285 * mm},
+             .barrel = {-6, 878, -478},
+             .elbow_hint = {.right = 204 * mm, .forward = 238 * mm, .up = -801 * mm}},
+            {.grip = {.right = 4 * mm, .forward = 542 * mm, .up = -44 * mm},
+             .barrel = {0, 1000, 26},
+             .elbow_hint = {.right = -189 * mm, .forward = 281 * mm, .up = -438 * mm}},
+            {.grip = {.right = 1 * mm, .forward = 505 * mm, .up = 195 * mm},
+             .barrel = {0, 864, 504},
+             .elbow_hint = {.right = 161 * mm, .forward = 498 * mm, .up = -113 * mm}},
+            {.grip = {.right = 301 * mm, .forward = 433 * mm, .up = 230 * mm},
+             .barrel = {-12, 489, 872},
+             .elbow_hint = {.right = 431 * mm, .forward = 429 * mm, .up = -146 * mm}},
             {.grip = {.right = 160 * mm, .forward = 1 * mm, .up = 342 * mm},
-             .barrel = {0, 18, 1000},
+             .barrel = {-5, 17, 1000},
              .elbow_hint = {.right = 475 * mm, .forward = 30 * mm, .up = -279 * mm}},
         }},
         HoldCurve{{
@@ -580,19 +584,7 @@ struct HoldCoverResidual {
 ///   held set's arms posed with the zero body motion, through `viewCoverOf` from that state's eye
 ///   along the view. Every other sample of the report's grid keeps cover <= 0.30 and, inside its
 ///   band, gun share >= 0.008.
-inline constexpr std::array<HoldCoverResidual, 423> k_hold_cover_residuals{{
-    {.suit = suit::SuitType::k_light,
-     .cls = HoldClass::k_side_arm,
-     .weapon = weapon::WeaponType::k_thumper,
-     .pitch_deg = -85,
-     .kind = HoldResidualKind::k_cover,
-     .value = 0.307},
-    {.suit = suit::SuitType::k_light,
-     .cls = HoldClass::k_side_arm,
-     .weapon = weapon::WeaponType::k_thumper,
-     .pitch_deg = -80,
-     .kind = HoldResidualKind::k_cover,
-     .value = 0.314},
+inline constexpr std::array<HoldCoverResidual, 421> k_hold_cover_residuals{{
     {.suit = suit::SuitType::k_light,
      .cls = HoldClass::k_small,
      .weapon = weapon::WeaponType::k_chaingun_s,
