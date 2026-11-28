@@ -1468,6 +1468,16 @@ TEST(FoldMatchStatsRolePointsTest, WithoutRolesAKillOfACapperPaysNothing) {
     EXPECT_EQ(sim.row(1).extra_points_milli, 0);
 }
 
+TEST(FoldMatchStatsRolePointsTest, WithoutRolesAKillNearAFlagPaysNothingInEitherTable) {
+    for (std::int64_t const x : {k_enemy_flag_x, std::int64_t{0}}) {
+        Sim sim;
+        sim.agent(2).live.body.position = at(x, 1);
+        sim.kill(1, 2);
+        EXPECT_EQ(sim.tracker.match.rows[1].extra_points_milli, 0) << x;
+        EXPECT_EQ(sim.tracker.map.rows[1].extra_points_milli, 0) << x;
+    }
+}
+
 // Memory (0b, 5c, 6) and the row fold
 
 TEST(FoldMatchStatsRolePointsTest, AKillIsRememberedWithTheKillersRoleUntilItsGrabWindowEnds) {
