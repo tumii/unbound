@@ -62,7 +62,24 @@ HoldTargets settledHoldTargets(PlayerState const& state, WeaponAim const& aim,
             targets.right = gripTarget(targets.grip_box, held_weapon, suit, BodySide::k_right);
             targets.right_hint = poleBendHint(ready_right.shoulder, right_pole,
                                               defaultElbowHint(chest, BodySide::k_right));
-            if (carrier == Category::k_side_arm) break;
+            if (carrier == Category::k_side_arm) {
+                double const support_weight =
+                    std::min(steadyWeight(supportMargin(suit, targets.grip_box, held_weapon,
+                                                        ready_left.shoulder)),
+                             steadyPitchWeight(steady_pitch, steadyViewPitchDeg(state)));
+                if (support_weight <= 0.0) break;
+                HandTarget const support = supportHandTarget(suit, targets.grip_box, held_weapon);
+                if (support_weight >= 1.0) {
+                    targets.left_hold = HandHold::k_support;
+                    targets.left = support;
+                    break;
+                }
+                targets.left =
+                    turnedHand(targets.left, support, support_weight, chest.right, -chest.right);
+                targets.left_hold = support_weight >= 0.5 ? HandHold::k_support : HandHold::k_ready;
+                targets.left_eased = support_weight < 0.5;
+                break;
+            }
             double const weight = std::min(
                 steadyWeight(steadyMargin(suit, held, held_weapon, carrier, ready_left.shoulder)),
                 steadyPitchWeight(steady_pitch, steadyViewPitchDeg(state)));
@@ -381,6 +398,21 @@ HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim, Tick
             if (left_hold == HandHold::k_ready) left_hold = HandHold::k_grip;
         }
         targets.left_hint.reset();
+    }
+    if (putting_away_sidearm && !putting_away_carried_sidearm) {
+        double const swing_share = share_of(stow_progress, 0.0, k_sidearm_swing_back_end);
+        if (swing_share < 1.0) {
+            detail::HoldTargets const own = own_targets(previous);
+            bool const own_off_ready = own.left_hold != HandHold::k_ready || own.left_eased;
+            bool const rules_off_ready = left_hold != HandHold::k_ready || targets.left_eased;
+            left = turn(own.left, left, swing_share);
+            if (swing_share < 0.5) {
+                left_hold = own.left_hold;
+                targets.left_hint = own.left_hint;
+            }
+            targets.left_eased =
+                (own_off_ready || rules_off_ready) && left_hold == HandHold::k_ready;
+        }
     }
     if (putting_away_sidearm || putting_away_carried_sidearm) {
         InventorySlot const leaving = putting_away_sidearm ? previous : *carry_put_away;

@@ -2,6 +2,7 @@
 
 #include <optional>
 
+#include "src/unbound/animation/grip_point.hpp"
 #include "src/unbound/animation/hand_target.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
@@ -13,7 +14,8 @@
 #include "unbound/state/agent.hpp"
 
 // The left hand steadying a held gun: its reach, release bands and pitch weight, the steady box
-// and edge, the steady point and margin. Presentation only; pure.
+// and edge, the steady point and margin; and the left hand supporting the right on a side arm:
+// the support tilt, target and margin. Presentation only; pure.
 
 // ISSUE 26-11-09-02 Left fingers pass through the impaler's fin on the steady
 namespace unbound {
@@ -140,5 +142,36 @@ namespace detail {
                                          weapon::WeaponType weapon,
                                          weapon::WeaponCategoryType carrier,
                                          Vec3<Length> const& left_shoulder);
+
+/// \brief How far the supporting left hand's fingers are turned up from the side arm's barrel
+///   toward its `up`, degrees: the thumbs-forward grip puts the support wrist below and behind
+///   the gripping wrist. Engineering.
+inline constexpr double k_support_tilt_deg = 25.0;
+
+/// \brief The left hand's support target on the side arm `weapon` whose grip box is `grip_box`
+///   (`settledHoldTargets`' `targets.grip_box`): `forward = grip_box.forward cos(phi) +
+///   grip_box.up sin(phi)` (`phi = k_support_tilt_deg` in radians), `up = -grip_box.right`, palm
+///   `gripPalmPoint(grip_box, weapon, suit, k_left) - grip_box.right * 2 t` (`t =
+///   suitHand(suit).digits[index].half_thickness`, the right hand's fingers lying between the
+///   trigger box's left face and the left palm), wrist `palm - forward * wristToPalm(suit)`, grip
+///   `k_fist` (`handFromWrist`). Reads only `grip_box`'s centre and axes; moves rigidly with it.
+///   Its palm lies on the gun's left (`dot(palm - right palm, grip_box.right) < 0`, `right palm =
+///   gripPalmPoint(grip_box, weapon, suit, k_right)`), at `2 (k_weapon_trigger_half_extents.right
+///   + palm_half.up) + 2 t` from the right palm along `-grip_box.right` and level with it along
+///   `grip_box.forward` and `grip_box.up`. Pure.
+/// \pre `weapon::describe(weapon).category == k_side_arm`; `grip_box`'s axes unit and orthogonal;
+///   `suit` valid.
+[[nodiscard]] detail::HandTarget supportHandTarget(suit::SuitType suit,
+                                                   WeaponBoxPose const& grip_box,
+                                                   weapon::WeaponType weapon);
+
+/// \brief The reach margin of the left hand's support: `reach * k_steady_reach_fraction - |W -
+///   left_shoulder|` with `reach = upper_arm_length + forearm_length` of `suit` and `W` the wrist
+///   of `supportHandTarget(suit, grip_box, weapon)`. Positive inside the reach share, 0 on it,
+///   negative beyond. Pure.
+/// \pre as `supportHandTarget`.
+[[nodiscard]] MilliMeterF64 supportMargin(suit::SuitType suit, WeaponBoxPose const& grip_box,
+                                          weapon::WeaponType weapon,
+                                          Vec3<Length> const& left_shoulder);
 
 }  // namespace unbound
