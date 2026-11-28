@@ -12,11 +12,14 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <numbers>
 #include <string>
+#include <vector>
 
 #include "gtest/gtest.h"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/region.hpp"
 #include "src/unbound/world/structure_contains.hpp"
 #include "src/unbound/world/top_surface.hpp"
 #include "unbound/common/vec3.hpp"
@@ -779,6 +782,191 @@ TEST_F(ArxNovenaTaTest, AqueductEndsRunIntoTheHill) {
         };
         EXPECT_QUANTITY_EQ(ground(sg * 45000), top(sg * 45000)) << "no carve beyond the end";
         EXPECT_LT(top(sg * 38000) + 1000.0 * mm, ground(sg * 38000)) << "trough carve inside";
+    }
+}
+
+// --- Terrain carves stay inside the aqueduct footprint (world frame throughout). ---
+
+constexpr double k_deg = std::numbers::pi / 180.0;
+
+/// The map's bend structures.
+std::vector<StructurePrimitive> bendsOf(GameMap const& m) {
+    std::vector<StructurePrimitive> out;
+    for (StructurePrimitive const& s : m.structures) {
+        if (s.kind == StructureKind::k_bend && s.bend_radius_mm > 0) {
+            out.push_back(s);
+        }
+    }
+    return out;
+}
+
+double bendInner(StructurePrimitive const& b) {
+    return b.bend_radius_mm - (b.radius_mm + b.thickness_mm);
+}
+double bendOuter(StructurePrimitive const& b) {
+    return b.bend_radius_mm + b.radius_mm + b.thickness_mm;
+}
+
+/// Revolution angle of (x, y) about bend `b`, counter-clockwise from its yaw, in (-pi, pi].
+double bendPhi(StructurePrimitive const& b, double x, double y) {
+    double const a = std::atan2(y - b.center_y_mm, x - b.center_x_mm) - b.yaw_rad;
+    return std::remainder(a, 2 * std::numbers::pi);
+}
+
+bool isVoidZSpanPolygon(Region const& r) {
+    return r.shape == RegionShape::k_polygon && r.sign == RegionSign::k_void &&
+           r.extent == RegionExtent::k_z_span;
+}
+
+/// Even-odd point-in-polygon over the region's vertices in `m.region_points`.
+bool insidePolygon(GameMap const& m, Region const& r, double x, double y) {
+    bool in = false;
+    std::uint32_t const n = r.point_count;
+    for (std::uint32_t i = 0, j = n - 1; i < n; j = i++) {
+        RegionPoint const& a = m.region_points[r.first_point + i];
+        RegionPoint const& b = m.region_points[r.first_point + j];
+        if ((a.y_mm > y) != (b.y_mm > y) &&
+            x < (b.x_mm - a.x_mm) * (y - a.y_mm) / (b.y_mm - a.y_mm) + a.x_mm) {
+            in = !in;
+        }
+    }
+    return in;
+}
+
+bool insideSomeVoidCarve(GameMap const& m, double x, double y) {
+    for (Region const& r : m.regions) {
+        if (isVoidZSpanPolygon(r) && insidePolygon(m, r, x, y)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+TEST_F(ArxNovenaTaTest, MapHasFourBendsOfOneWidth) {
+    std::vector<StructurePrimitive> const bends = bendsOf(*map);
+    ASSERT_EQ(bends.size(), 4u);
+    for (StructurePrimitive const& b : bends) {
+        EXPECT_DOUBLE_EQ(b.radius_mm + b.thickness_mm, bends[0].radius_mm + bends[0].thickness_mm);
+        EXPECT_GT(bendInner(b), 0);
+    }
+}
+
+TEST_F(ArxNovenaTaTest, BendCarvesStayTwoCentimetresInsideTheFootprint) {
+    for (StructurePrimitive const& b : bendsOf(*map)) {
+        SCOPED_TRACE(std::to_string(b.center_x_mm) + " " + std::to_string(b.center_y_mm));
+        double const r_in = bendInner(b);
+        double const r_out = bendOuter(b);
+        int sectors = 0;
+        for (Region const& reg : map->regions) {
+            if (!isVoidZSpanPolygon(reg)) {
+                continue;
+            }
+            bool near = true;
+            for (std::uint32_t i = 0; i < reg.point_count && near; ++i) {
+                RegionPoint const& p = map->region_points[reg.first_point + i];
+                double const r = std::hypot(p.x_mm - b.center_x_mm, p.y_mm - b.center_y_mm);
+                double const phi = bendPhi(b, p.x_mm, p.y_mm);
+                near = r <= r_out + 300 && phi >= -1e-9 && phi <= b.bend_rad + 1e-9;
+            }
+            if (!near || reg.point_count == 0) {
+                continue;
+            }
+            ++sectors;
+            for (std::uint32_t i = 0; i < reg.point_count; ++i) {
+                RegionPoint const& p = map->region_points[reg.first_point + i];
+                double const r = std::hypot(p.x_mm - b.center_x_mm, p.y_mm - b.center_y_mm);
+                EXPECT_GE(r, r_in + 20 - 1) << "vertex " << i;
+                EXPECT_LE(r, r_out - 20 + 1) << "vertex " << i;
+            }
+        }
+        EXPECT_GT(sectors, 0) << "no carve found on this bend";
+    }
+}
+
+TEST_F(ArxNovenaTaTest, BendCarvesCoverTheWholeTrough) {
+    for (StructurePrimitive const& b : bendsOf(*map)) {
+        SCOPED_TRACE(std::to_string(b.center_x_mm) + " " + std::to_string(b.center_y_mm));
+        double const r_in = bendInner(b);
+        double const r_out = bendOuter(b);
+        for (double r : {r_in + 25, (r_in + r_out) / 2, r_out - 25}) {
+            for (double phi_deg = 0; phi_deg <= b.bend_rad / k_deg + 1e-9; phi_deg += 0.5) {
+                double const a = b.yaw_rad + phi_deg * k_deg;
+                EXPECT_TRUE(insideSomeVoidCarve(*map, b.center_x_mm + r * std::cos(a),
+                                                b.center_y_mm + r * std::sin(a)))
+                    << "r " << r << " phi " << phi_deg;
+            }
+        }
+    }
+}
+
+TEST_F(ArxNovenaTaTest, GroundBesideTheBendsIsNotCut) {
+    for (StructurePrimitive const& b : bendsOf(*map)) {
+        SCOPED_TRACE(std::to_string(b.center_x_mm) + " " + std::to_string(b.center_y_mm));
+        for (double r : {bendOuter(b) + 30, bendInner(b) - 30}) {
+            for (double phi_deg = 3; phi_deg <= 87 + 1e-9; phi_deg += 0.25) {
+                double const a = b.yaw_rad + phi_deg * k_deg;
+                MilliMeterF64 const x = (b.center_x_mm + r * std::cos(a)) * mm;
+                MilliMeterF64 const y = (b.center_y_mm + r * std::sin(a)) * mm;
+                EXPECT_QUANTITY_EQ(sampleGround(*map, x, y).height_mm, topSurfaceHeight(*map, x, y))
+                    << "r " << r << " phi " << phi_deg;
+            }
+        }
+    }
+}
+
+/// Signed across offset of world point (x, y) from line `l`'s axis, in the manifest frame
+/// (world is manifest negated).
+double acrossOffset(Line l, double x, double y) {
+    double const across = (l == Line::k_w || l == Line::k_e) ? -x : -y;
+    return across - lineAxis(l);
+}
+
+TEST_F(ArxNovenaTaTest, LineCarvesStayTwoCentimetresInsideTheFaces) {
+    std::vector<StructurePrimitive> const bends = bendsOf(*map);
+    ASSERT_FALSE(bends.empty());
+    double const w = bends[0].radius_mm + bends[0].thickness_mm;
+    for (Line l : {Line::k_c, Line::k_n, Line::k_s, Line::k_w, Line::k_e}) {
+        SCOPED_TRACE(lineName(l));
+        int found = 0;
+        for (Region const& reg : map->regions) {
+            if (!isVoidZSpanPolygon(reg) || reg.point_count != 4) {
+                continue;
+            }
+            int pos = 0;
+            int neg = 0;
+            for (std::uint32_t i = 0; i < 4; ++i) {
+                RegionPoint const& p = map->region_points[reg.first_point + i];
+                double const d = acrossOffset(l, p.x_mm, p.y_mm);
+                if (std::abs(d) >= w - 300 && std::abs(d) <= w + 300) {
+                    (d > 0 ? pos : neg) += 1;
+                }
+            }
+            if (pos != 2 || neg != 2) {
+                continue;
+            }
+            ++found;
+            for (std::uint32_t i = 0; i < 4; ++i) {
+                RegionPoint const& p = map->region_points[reg.first_point + i];
+                EXPECT_NEAR(std::abs(acrossOffset(l, p.x_mm, p.y_mm)), w - 20, 1) << "vertex " << i;
+            }
+        }
+        EXPECT_GT(found, 0) << "no line rectangle found";
+    }
+}
+
+TEST_F(ArxNovenaTaTest, GroundBesideTheLinesIsNotCut) {
+    std::vector<StructurePrimitive> const bends = bendsOf(*map);
+    ASSERT_FALSE(bends.empty());
+    double const w = bends[0].radius_mm + bends[0].thickness_mm;
+    for (Station const& st : k_stations) {
+        SCOPED_TRACE(lineName(st.line) + " " + std::to_string(st.s));
+        for (double d : {w + 5, -(w + 5)}) {
+            Plan const p = onLine(st.line, st.s, d);
+            MilliMeterF64 const x = -p.x * mm;
+            MilliMeterF64 const y = -p.y * mm;
+            EXPECT_QUANTITY_EQ(sampleGround(*map, x, y).height_mm, topSurfaceHeight(*map, x, y))
+                << "d " << d;
+        }
     }
 }
 
