@@ -317,6 +317,7 @@ def main():
             }
         ],
     }
+    manifest["modes"] = ["one_flag"]
     with open(os.path.join(out_dir, "ubd_drop.json"), "w") as f:
         json.dump(manifest, f, indent=2)
         f.write("\n")

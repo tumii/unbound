@@ -1635,6 +1635,7 @@ def build():
         "spawn_zones": spawn_zones(zones()),
         "objectives": objectives(),
         "signs": signs(),
+        "modes": ["two_flag"],
     }
     text = json.dumps(manifest, indent=2) + "\n"
     outputs = {MAP_NAME + ".json": text.encode()}
