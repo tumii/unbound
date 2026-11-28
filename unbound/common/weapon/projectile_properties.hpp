@@ -56,6 +56,8 @@ struct ProjectileYieldProperties {
             return weapon::WeaponType::k_ball_launcher;
         case weapon::ProjectileType::k_bullet_light:
             return weapon::WeaponType::k_chaingun_s;
+        case weapon::ProjectileType::k_bullet_heavy:
+            return weapon::WeaponType::k_revolver;
         case weapon::ProjectileType::k_disc:
             return weapon::WeaponType::k_disc_launcher_s;
         case weapon::ProjectileType::k_bolt:
