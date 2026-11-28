@@ -108,7 +108,7 @@ DeployableState deployable(std::uint64_t id) {
     DeployableState d;
     d.spawn.id = id;
     d.spawn.owner = 7;
-    d.spawn.center = Vec3Point<ExactLength>{1234 * mm, -567 * mm, 8901 * mm};
+    d.live.center = Vec3Point<ExactLength>{1234 * mm, -567 * mm, 8901 * mm};
     d.spawn.half_extents = Vec3<ExactLength>{500 * mm, 600 * mm, 700 * mm};
     d.live.hitpoints = 80;
     d.spawn.hitpoints_max = 100;

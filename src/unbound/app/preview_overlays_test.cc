@@ -750,7 +750,7 @@ DeployableState markerTurret(std::uint64_t id, std::uint8_t team, std::uint64_t 
     d.spawn.team_id = team;
     d.spawn.owner = owner;
     d.spawn.half_extents = deployableHalfExtents(DeployableKind::k_marker_turret);
-    d.spawn.center = Vec3Point<ExactLength>{x_mm * mm, y_mm * mm, d.spawn.half_extents.z};
+    d.live.center = Vec3Point<ExactLength>{x_mm * mm, y_mm * mm, d.spawn.half_extents.z};
     d.live.hitpoints = 100;
     d.spawn.hitpoints_max = 100;
     d.live.tracked_agent = 99;

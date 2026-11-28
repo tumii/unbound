@@ -138,7 +138,7 @@ TEST(DeployableFallWorldTest, EveryKindPlacedHighInFlightFallsAndComesToRestOnTh
         DeployableState const placed = w.deployables.front();
         EXPECT_EQ(placed.spawn.kind, kind);
         EXPECT_TRUE(placed.live.falling) << static_cast<int>(kind);
-        EXPECT_GT(placed.spawn.center.z, 4000 * mm + deployableHalfExtents(kind).z);
+        EXPECT_GT(placed.live.center.z, 4000 * mm + deployableHalfExtents(kind).z);
 
         for (int t = 0; t < 1000 && !w.deployables.empty() && w.deployables.front().live.falling;
              ++t) {
@@ -148,7 +148,7 @@ TEST(DeployableFallWorldTest, EveryKindPlacedHighInFlightFallsAndComesToRestOnTh
             << "a 20 m drop destroyed kind " << static_cast<int>(kind);
         EXPECT_FALSE(w.deployables.front().live.falling);
         EXPECT_QUANTITY_EQ(0 * mm + deployableHalfExtents(kind).z,
-                           w.deployables.front().spawn.center.z)
+                           w.deployables.front().live.center.z)
             << static_cast<int>(kind);
     }
 }
@@ -202,8 +202,8 @@ TEST(DeployableFallWorldTest, AFallingProtectorNeverFiresAtAHostileRoundAndFires
         disc.spawn.owner_team = 2;
         disc.spawn.weapon = referenceWeapon(weapon::ProjectileType::k_disc);
         disc.live.motion = ProjectileMotion::k_free;
-        disc.live.position = Vec3Point<ExactLength>{turret.spawn.center.x + 5000 * mm,
-                                                    turret.spawn.center.y, turret.spawn.center.z};
+        disc.live.position = Vec3Point<ExactLength>{turret.live.center.x + 5000 * mm,
+                                                    turret.live.center.y, turret.live.center.z};
         disc.live.prev_position = disc.live.position;
         return disc;
     };
@@ -373,11 +373,11 @@ TEST(DeployableFallSmokeTest, AMinePlacedInFlightLandsAheadAndAWalkerSetsItOff) 
     ASSERT_FALSE(landed.live.falling);
     EXPECT_GT(landed.live.hitpoints, 0);
     EXPECT_QUANTITY_EQ(0 * mm + deployableHalfExtents(DeployableKind::k_mine).z,
-                       landed.spawn.center.z);
-    EXPECT_GT(landed.spawn.center.x, placed.spawn.center.x) << "it should land ahead of the spot";
+                       landed.live.center.z);
+    EXPECT_GT(landed.live.center.x, placed.live.center.x) << "it should land ahead of the spot";
 
-    std::int64_t const mine_x = toMillimeters(landed.spawn.center.x);
-    std::int64_t const mine_y = toMillimeters(landed.spawn.center.y);
+    std::int64_t const mine_x = toMillimeters(landed.live.center.x);
+    std::int64_t const mine_y = toMillimeters(landed.live.center.y);
     w.agents.push_back(
         agentAt(k_other, suit::SuitType::k_medium, pointAt(mine_x - 8000, mine_y, 0)));
     auto const input = [mine_x, mine_y](WorldState const& at, bool walk) {

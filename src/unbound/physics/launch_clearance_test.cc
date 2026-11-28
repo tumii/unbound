@@ -253,7 +253,7 @@ TEST(ClearLaunchStartTest, ADeployableInSolidsBlocksAndTheSameBoxAbsentDoesNot) 
     PlayerState const a = authorAt(k_suit, pointAt(0, 0, 0));
     DeployableState box;
     box.spawn.id = 3;
-    box.spawn.center = pointAt(800, 0, midZ());
+    box.live.center = pointAt(800, 0, midZ());
     box.spawn.half_extents = Vec3<ExactLength>{250 * mm, 250 * mm, 250 * mm};
     box.spawn.hitpoints_max = 1000;
     box.live.hitpoints = 1000;

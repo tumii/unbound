@@ -141,7 +141,7 @@ DeployableState sliceWarsProtector(GameMap const& map, std::uint8_t front) {
     turret.spawn.id = 0;
     turret.spawn.owner = 0;
     turret.spawn.team_id = defending_team;
-    turret.spawn.center = Vec3Point<ExactLength>{
+    turret.live.center = Vec3Point<ExactLength>{
         exactLengthFromMm(static_cast<std::int64_t>(std::llround(centre_x_mm))),
         exactLengthFromMm(static_cast<std::int64_t>(std::llround(centre_y_mm))),
         exactLengthFromMm(static_cast<std::int64_t>(std::llround(centre_z_mm)))};

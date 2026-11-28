@@ -1519,7 +1519,7 @@ DeployableState makeDeployableAlpha() {
     d.spawn.id = 1001;
     d.spawn.owner = 7;
     d.spawn.team_id = 2;
-    d.spawn.center = Vec3Point<ExactLength>{1234 * mm, -567 * mm, 8901 * mm};
+    d.live.center = Vec3Point<ExactLength>{1234 * mm, -567 * mm, 8901 * mm};
     d.spawn.half_extents = Vec3<ExactLength>{500 * mm, 600 * mm, 700 * mm};
     d.spawn.yaw = 16384;  // a quarter turn
     d.live.hitpoints = 80;
@@ -1535,7 +1535,7 @@ DeployableState makeDeployableBeta() {
     d.spawn.id = 1002;
     d.spawn.owner = 0;  // world-owned
     d.spawn.team_id = 0;
-    d.spawn.center = Vec3Point<ExactLength>{-2000 * mm, 0 * mm, 0 * mm};
+    d.live.center = Vec3Point<ExactLength>{-2000 * mm, 0 * mm, 0 * mm};
     d.spawn.half_extents = Vec3<ExactLength>{300 * mm, 300 * mm, 300 * mm};
     d.live.hitpoints = 1;
     d.spawn.hitpoints_max = 1;
@@ -1550,7 +1550,7 @@ DeployableState makeDeployableGamma() {
     d.spawn.id = 1003;
     d.spawn.owner = 7;
     d.spawn.team_id = k_spectator_team;  // the same wire-legal sentinel a player's team_id carries
-    d.spawn.center = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    d.live.center = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     d.spawn.half_extents = Vec3<ExactLength>{100 * mm, 100 * mm, 100 * mm};
     d.live.hitpoints = 250;
     d.spawn.hitpoints_max = 250;  // boundary: hitpoints == hitpoints_max
@@ -1563,9 +1563,9 @@ void appendDeployable(std::vector<std::int64_t>& sig, DeployableState const& d) 
     sig.push_back(static_cast<std::int64_t>(d.spawn.id));
     sig.push_back(static_cast<std::int64_t>(d.spawn.owner));
     sig.push_back(d.spawn.team_id);
-    sig.push_back(toMillimeters(d.spawn.center.x));
-    sig.push_back(toMillimeters(d.spawn.center.y));
-    sig.push_back(toMillimeters(d.spawn.center.z));
+    sig.push_back(toMillimeters(d.live.center.x));
+    sig.push_back(toMillimeters(d.live.center.y));
+    sig.push_back(toMillimeters(d.live.center.z));
     sig.push_back(toMillimeters(d.spawn.half_extents.x));
     sig.push_back(toMillimeters(d.spawn.half_extents.y));
     sig.push_back(toMillimeters(d.spawn.half_extents.z));

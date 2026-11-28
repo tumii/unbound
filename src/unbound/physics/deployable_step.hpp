@@ -130,7 +130,7 @@ struct DeployPlacement {
 ///   placer still inside the capture radius when the mine arms (`k_mine_arm_delay_ns` after it
 ///   is placed or settles; a falling mine counts down and is stepped in flight) is tracked like
 ///   anyone else and sets the mine off by walking out, so it has to leave before the mine arms.
-///   `ds` = the smallest `mineSurfaceDistanceMm(mine.spawn.center, agent)` over the qualifying
+///   `ds` = the smallest `mineSurfaceDistanceMm(mine.live.center, agent)` over the qualifying
 ///   agents, int mm, ties toward the lower agent index (or none with no such agent at all). Only
 ///   this single nearest agent is tracked: while agent A stays nearest and does not retreat,
 ///   another agent B passing farther out than A neither alerts nor detonates the mine, even if B
@@ -270,7 +270,7 @@ struct YawStep {
 ///   `d.live.hitpoints > 0` -- skipping a `k_protector_turret` owned by `*replaced_owner` when it
 ///   is set (any other kind of that owner, and any other owner's protector, still counts) -- has a
 ///   horizontal centre distance `< hypot(h.x, h.y) + hypot(d.spawn.half_extents.x,
-///   d.spawn.half_extents.y)` AND `|center.z - d.spawn.center.z| < h.z + d.spawn.half_extents.z`
+///   d.spawn.half_extents.y)` AND `|center.z - d.live.center.z| < h.z + d.spawn.half_extents.z`
 ///   (bounding circles in plan, yaw-free; strict, so touching at either sum does not block). Every
 ///   kind blocks and is blocked, any owner, any team; an empty list never blocks. Pure.
 [[nodiscard]] bool placementBlocked(DeployableKind kind, Vec3Point<ExactLength> center,

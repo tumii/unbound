@@ -138,9 +138,9 @@ constexpr std::int64_t k_test_tick_ns = 10'000'000;  // 100 Hz, matches the sim
     sig.push_back(static_cast<std::int64_t>(w.deployables.size()));
     for (DeployableState const& d : w.deployables) {
         sig.push_back(static_cast<std::int64_t>(d.spawn.id));
-        sig.push_back(toMillimeters(d.spawn.center.x));
-        sig.push_back(toMillimeters(d.spawn.center.y));
-        sig.push_back(toMillimeters(d.spawn.center.z));
+        sig.push_back(toMillimeters(d.live.center.x));
+        sig.push_back(toMillimeters(d.live.center.y));
+        sig.push_back(toMillimeters(d.live.center.z));
         sig.push_back(d.live.hitpoints);
         sig.push_back(d.live.shield);
     }
