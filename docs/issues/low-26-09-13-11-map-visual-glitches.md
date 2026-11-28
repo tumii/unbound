@@ -1,7 +1,7 @@
 # Floating or buried structures and minimap terrain glitches
 
 Area: maps/world
-Where: rolling_hills terrain, dc bridge slab; maps/rolling_hills_source; maps/t2_dangerous_crossing_source
+Where: rolling_hills terrain, dc bridge slab; maps/ubdev_rolling_hills_source; maps/t2_dangerous_crossing_source
 
 Fix visible map glitches; done when each picture below is clean.
 
