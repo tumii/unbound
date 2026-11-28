@@ -1,6 +1,6 @@
 # Unattended run 2026-11-27
 
-Next: D11, O6
+Next: D12, O6
 
 Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11-27, runway `docs/plans/PLAN-RUNWAY-sidearms.md`). Lane 2 runs PLAN-screen-space-outlines (art-ultra), then PLAN-crease-outline-removal, then small plans from `docs/backlog/playtest-findings-11-25.md` (planner-27-aux).
 
@@ -17,6 +17,7 @@ Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11
 - D8: the revolver branch gave the revolver its own dark yellow (`Color{200, 160, 30, 255}`) because the info-page build refuses three graphed weapons sharing one colour in one column; kept as interim, and the final colour is left to SA-1c (magazine colour per weapon), noted in the runway for the planner.
 - D9: `collision_performance_test` failed after the deploy-drop merge (13-18 ms against a 10 ms budget) at load averages of 22-31 while the SA-1c coder built; the identical tree measured 4.8 ms minutes earlier, so the merge stands; the next full run on main (after spectator-clip) passed it, 14 of 14 smoke.
 - D10: sidearm-heavy-bullet merged although the art critic found the heavy round indistinguishable from the light one in flight: the tracer brightening on main saturates and eats the 20 % darker colour, which the plan did not scope. Filed as ISSUE 26-11-28-06 rather than a fix round.
+- D11: sidearm-support-hand round 1 changed only Doxygen; the reviewer was not rerun (diff read), the tester was. Two smoke tests (mount_mesh_test, suit_mesh_quality_test) timed out in the worktree run at high load and passed alone at load 0.9.
 
 ## Open points
 - O1: worktrees `agent-a68596cb99723cfea` (uncommitted `app/match_hud_view.*` edits) and `agent-a90de8ab71446d9f4` (uncommitted `maps/tools/ta_to_source.py` edit and two `ta_fit*_probe.py` scripts) were kept, not removed: their work is on no branch. Keep or discard?
@@ -49,5 +50,7 @@ Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11
   Checklist: STATUS unchanged; status/network touched (spectator cameras); issues unchanged; PLAYTEST touched (P-HUD-54); KEYS unchanged (no new binding); MAP unchanged (no header added or moved); plan deleted; worktree and branch removed; no journal.
 - PLAN-sidearm-heavy-bullet (SA-1c): a heavy bullet body (the light bullet's flight, 20 % darker), `weapon::isBullet` behind every bullet rule, the revolver fires it and takes its colour, the reload magazine draws in the held weapon's colour. No version change. MERGED 162b41a, 848 unit + 14 smoke (main merged in first). In flight the two rounds look alike (D10).
   Checklist: STATUS unchanged (no version change); status/combat touched (revolver, heavy bullet); issues touched (26-11-28-06 new); PLAYTEST touched (P-WPN-86, P-WPN-85 known line); KEYS unchanged; MAP unchanged; plan deleted; worktree and branch removed; no journal.
+- PLAN-sidearm-support-hand (SA-3): on a light or medium side arm the left hand supports the right hand (`HandHold::k_support`), eased by reach and a searched pitch interval; the heavy keeps ready; a put-away turns the left hand off the support. Medium revolver row came out -89..50 (search), not the pistol's -40..50 the plan expected. MERGED 2ec98bb, 850 unit + 14 smoke (main merged in first). Pre-existing heavy elbow pop filed as ISSUE 26-11-28-07.
+  Checklist: STATUS unchanged; status/animation touched (support bullet); issues touched (26-09-19-01 (h) narrowed to the heavy, 26-11-28-07 new); PLAYTEST touched (P-ARM-72); KEYS unchanged; MAP unchanged (no header added or moved); plan deleted; worktree and branch removed; no journal.
 
 ## Points of attention
