@@ -142,6 +142,37 @@ TEST(ReloadMotionTest, APistolWithAFullMagazineHasNoMotionEvenWhileItsFireCoolsD
     EXPECT_FALSE(reloadMotion(state, k_now).has_value());
 }
 
+TEST(ReloadMotionTest, ARevolverReloadRunsOverItsOwnReloadAsAMagazineChange) {
+    NanosecondI64 const reload = magazineReload(WeaponType::k_revolver);
+    ASSERT_GT(reload, 1 * ns);
+    PlayerState state = holding(suit::SuitType::k_light, WeaponType::k_revolver);
+    struct Case {
+        NanosecondI64 remaining;
+        double progress;
+    };
+    for (Case const c : {Case{reload, 0.0}, Case{reload / 2, 0.5}}) {
+        state.live.slots.magazine_reload_remaining[k_index] = c.remaining;
+        std::optional<ReloadMotion> const motion = reloadMotion(state, k_now);
+        ASSERT_TRUE(motion.has_value()) << c.progress;
+        EXPECT_EQ(motion->kind, ReloadKind::k_pistol_magazine);
+        EXPECT_NEAR(motion->progress, c.progress, 1e-9);
+    }
+    state.live.slots.magazine_reload_remaining[k_index] = 1 * ns;
+    std::optional<ReloadMotion> const last = reloadMotion(state, k_now);
+    ASSERT_TRUE(last.has_value());
+    EXPECT_EQ(last->kind, ReloadKind::k_pistol_magazine);
+    EXPECT_LT(last->progress, 1.0);
+    EXPECT_GT(last->progress, 0.99);
+}
+
+TEST(ReloadMotionTest, ARevolverNotReloadingHasNoMotion) {
+    PlayerState state = holding(suit::SuitType::k_light, WeaponType::k_revolver);
+    EXPECT_FALSE(reloadMotion(state, k_now).has_value());
+    state.live.slots.cooldown_remaining[k_index] =
+        weapon::describe(WeaponType::k_revolver).cooldown;
+    EXPECT_FALSE(reloadMotion(state, k_now).has_value());
+}
+
 TEST(ReloadMotionTest, AShotgunInItsWaitBreaksWithTheElapsedShareOfItsCooldown) {
     for (double const p : {0.0, 0.3, 0.75, 0.99}) {
         std::optional<ReloadMotion> const motion =
