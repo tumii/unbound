@@ -45,7 +45,8 @@ struct StatsStepInputs {
     WorldStepEvents const& events;
     MatchState const& match;
     /// \brief The chosen roles by agent (GameServer's record; a missing id is k_flex); null =
-    ///   no extra points this step (every mode without roles).
+    ///   no role points and no CTF base extras this step (every mode without roles). Spot points
+    ///   (rule 3b) are paid either way.
     std::map<std::uint64_t, PlayerRole> const* roles = nullptr;
     /// \brief This step's spots (GameServer::spots()).
     std::span<Spot const> spots = {};
@@ -62,10 +63,11 @@ struct StatsStepInputs {
 ///   `F.live.position` <= k_near_flag_radius; a team's own flag is a flag with
 ///   `spawn.team_id == team`. The current tick is `in.after.tick`. "role(x)" = `(*in.roles)[x]`,
 ///   k_flex when x is missing; "credit(x, m)" = `extra_points_milli += m` on x's row of both
-///   tables. Credits (steps 2g, 3b, 4a+, 4b+, 5c) happen only while `in.roles` is set, and a credit
-///   of 0 creates no row; every memory rule applies either way. In this order:
-///   0. `foldStepStats(table.base, in.events, in.after.agents)` for each table.
-///   0b. Carry: for each flag i, when `in.before.flags[i]` is k_carried and its spawn.team_id !=
+///   tables. Credits (steps 2g, 4a+, 4b+, 5c) happen only while `in.roles` is set (spot points,
+///   step 3b, are paid either way), and a credit of 0 creates no row; every memory rule applies
+///   either way. In this order: 0. `foldStepStats(table.base, in.events, in.after.agents)` for each
+///   table. 0b. Carry: for each flag i, when `in.before.flags[i]` is k_carried and its
+///   spawn.team_id !=
 ///      teamOf(holder), `last_carry[holder] = current`; the same for `in.after.flags[i]`.
 ///   1. Fires: each FireEvent adds `rounds[projectile_id] = {owner, weapon, position, false}`;
 ///      when countsForAccuracy(weapon), the owner's `accuracy[weapon].fired += 1`.
@@ -94,8 +96,10 @@ struct StatsStepInputs {
 ///      agent of `in.after` with `live.look.laser_mark` set adds itself, to
 ///      `lives[marked].spotters` when that spotter is an enemy of the marked agent. A turret mark
 ///      and a laser mark by the same agent on the same life are one spotter.
-///   3b. Spot points, per Spot in `in.spots`: credit(spotter, k_base_actions[k_spot_capper] when
-///      role(target) == k_capper, else k_base_actions[k_spot_other]).
+///   3b. Spot points, per Spot in `in.spots`, also when `in.roles` is null: extra_points_milli +=
+///      k_base_actions[k_spot_capper] when role(target) == k_capper, else
+///      k_base_actions[k_spot_other], on the spotter's row of both tables (with roles null,
+///      role(target) is k_flex, so every spot pays k_spot_other).
 ///   4. Flags, per FlagEvent in order. The event's flag is the lowest index i with
 ///      `spawn.team_id == flag_team` whose state matches (grabbed: `after` holder == agent;
 ///      captured/dropped/thrown: `before` holder == agent; returned: `after` k_home), else the

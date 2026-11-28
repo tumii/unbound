@@ -1187,13 +1187,13 @@ TEST(FoldMatchStatsRolePointsTest, ASpotOfATargetWithoutARecordIsAnOtherSpot) {
     EXPECT_EQ(sim.points(1), baseOf(BaseAction::k_spot_other));
 }
 
-TEST(FoldMatchStatsRolePointsTest, SpotsAreIgnoredWithoutRolesAndMakeNoRow) {
+TEST(FoldMatchStatsRolePointsTest, SpotsPayTheOtherSpotWithoutRoles) {
     Sim sim;
     sim.roles[2] = R::k_capper;
     sim.spots = {Spot{1, 2}};
     sim.step({});
-    EXPECT_FALSE(sim.tracker.match.rows.contains(1));
-    EXPECT_FALSE(sim.tracker.map.rows.contains(1));
+    EXPECT_EQ(sim.tracker.match.rows.at(1).extra_points_milli, baseOf(BaseAction::k_spot_other));
+    EXPECT_EQ(sim.tracker.map.rows.at(1).extra_points_milli, baseOf(BaseAction::k_spot_other));
 }
 
 // Stand grabs (4a+)
