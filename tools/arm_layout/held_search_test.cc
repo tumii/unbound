@@ -68,7 +68,8 @@ std::vector<SteadyPitchEntry>* LightSteadySearchTest::result = nullptr;
 TEST_F(LightSteadySearchTest, OneEntryPerSteadiedGunAscending) {
     std::vector<weapon::WeaponType> guns;
     for (HeldArmCase const& c : heldCases(k_light, HeldCaseSet::k_full)) {
-        if (c.carrier != weapon::WeaponCategoryType::k_small &&
+        if (c.carrier != weapon::WeaponCategoryType::k_side_arm &&
+            c.carrier != weapon::WeaponCategoryType::k_small &&
             c.carrier != weapon::WeaponCategoryType::k_medium) {
             continue;
         }

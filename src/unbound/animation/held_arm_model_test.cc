@@ -190,18 +190,20 @@ TEST(HeldArmModelTest, TheRightHandGripsAtEveryPitch) {
     }
 }
 
-TEST(SteadyPitchTableTest, EveryCarriedGunOfEverySuitIsListedAndNoSideArm) {
-    for (SteadyPitchEntry const& entry : k_steady_pitch_intervals) {
-        EXPECT_NE(weapon::category(entry.weapon), Category::k_side_arm)
-            << weapon::name(entry.weapon);
-    }
+TEST(SteadyPitchTableTest, EveryCarriedGunOfEverySuitIsListed) {
     for (suit::SuitType const suit : k_suits) {
         suit::WeaponCapacity const& cap = suit::describe(suit).capacity;
         for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
             auto const w = static_cast<weapon::WeaponType>(i);
             Category const own = weapon::category(w);
-            if (own == Category::k_side_arm) {
-                EXPECT_EQ(steadyPitchInterval(suit, w), k_no_steady_pitch) << weapon::name(w);
+            if (own == Category::k_side_arm && suit != suit::SuitType::k_heavy && cap.sidearm > 0) {
+                EXPECT_TRUE(std::any_of(k_steady_pitch_intervals.begin(),
+                                        k_steady_pitch_intervals.end(),
+                                        [&](SteadyPitchEntry const& entry) {
+                                            return entry.suit == suit && entry.weapon == w;
+                                        }))
+                    << suit::name(suit) << " " << weapon::name(w);
+                continue;
             }
             bool const carried = (cap.small > 0 && carrierTakes(Category::k_small, own)) ||
                                  (cap.medium > 0 && carrierTakes(Category::k_medium, own));

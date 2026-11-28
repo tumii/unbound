@@ -512,6 +512,25 @@ double heldSteadyWeight(PlayerState const& state, WeaponAim const& aim, Inventor
                           steadyViewPitchDeg(state)));
 }
 
+// The left hand's support target on the side arm in `slot` held at its firing pose.
+Hand supportHand(PlayerState const& state, WeaponAim const& aim, InventorySlot slot) {
+    detail::HandTarget const t =
+        supportHandTarget(state.spawn.suit_type, gripBox(state, aim, slot),
+                          state.spawn.loadout.weapons[static_cast<std::size_t>(slot)]);
+    return Hand{.palm = t.palm, .forward = t.forward, .up = t.up, .grip = t.grip};
+}
+
+// The left hand's support weight of `settledHoldArms` for the side arm in `slot`: the smaller of
+// the support's reach weight and the pitch weight of the suit's interval for it.
+double heldSupportWeight(PlayerState const& state, WeaponAim const& aim, InventorySlot slot,
+                         Vec3<Length> const& shoulder) {
+    weapon::WeaponType const w = state.spawn.loadout.weapons[static_cast<std::size_t>(slot)];
+    return std::min(
+        steadyWeight(supportMargin(state.spawn.suit_type, gripBox(state, aim, slot), w, shoulder)),
+        steadyPitchWeight(steadyPitchInterval(state.spawn.suit_type, w),
+                          steadyViewPitchDeg(state)));
+}
+
 // The laser target of humanArmPoses' \detail for the left shoulder `shoulder`.
 Hand laserHand(suit::SuitType suit, Vec3<Length> const& shoulder, WeaponAim const& aim) {
     return fistFromWrist(suit, shoulder + aim.frame * (reachOf(suit) * k_laser_reach_fraction),
@@ -538,7 +557,19 @@ void expectHoldTable(PlayerState const& state, WeaponAim const& aim, HumanArmPos
                                        state.spawn.loadout.weapons[static_cast<std::size_t>(slot)],
                                        BodySide::k_right));
             if (c == Category::k_side_arm) {
-                expectReadyArm(arms.left, body, BodySide::k_left);
+                double const w = heldSupportWeight(state, aim, slot, arms.left.shoulder);
+                Hand const support = supportHand(state, aim, slot);
+                if (w <= 0.0) {
+                    expectReadyArm(arms.left, body, BodySide::k_left);
+                } else if (w >= 1.0) {
+                    EXPECT_EQ(arms.left.hold, HandHold::k_support);
+                    expectReachingFor(suit, arms.left, support);
+                } else {
+                    EXPECT_EQ(arms.left.hold, w >= 0.5 ? HandHold::k_support : HandHold::k_ready);
+                    expectReachingFor(
+                        suit, arms.left,
+                        turnHand(readyHand(suit, body, BodySide::k_left), support, w, state, aim));
+                }
                 break;
             }
             double const w = heldSteadyWeight(state, aim, slot, arms.left.shoulder);
@@ -730,6 +761,8 @@ TEST(HumanArmPosesTest, HalfwayThroughASwitchEveryTargetIsTheMidpointFromTheRead
                                        hc.weapons[static_cast<std::size_t>(hc.slot)], side);
             } else if (done.hold == HandHold::k_laser) {
                 full_target = laserHand(hc.suit, done.shoulder, aim);
+            } else if (done.hold == HandHold::k_support) {
+                full_target = supportHand(state, aim, hc.slot);
             } else {
                 std::optional<Hand> const steady = steadyHand(state, aim, hc.slot, done.shoulder);
                 ASSERT_TRUE(steady.has_value());

@@ -720,7 +720,6 @@ std::vector<SteadyPitchEntry> searchSteadyIntervals(suit::SuitType type,
     SuitHoldCurves const& curves = k_hold_curves[static_cast<std::size_t>(type)];
     std::vector<weapon::WeaponType> guns;
     for (HeldArmCase const& c : heldCases(type, HeldCaseSet::k_full)) {
-        if (c.carrier == weapon::WeaponCategoryType::k_side_arm) continue;
         if (std::find(guns.begin(), guns.end(), c.weapon) == guns.end()) guns.push_back(c.weapon);
     }
     std::sort(guns.begin(), guns.end());
@@ -790,9 +789,12 @@ std::vector<SteadyPitchEntry> searchSteadyIntervals(suit::SuitType type,
         for (SteadyPitchEntry& entry : entries) {
             SteadyPitchInterval& in = entry.interval;
             for (weapon::WeaponCategoryType const carrier :
-                 {weapon::WeaponCategoryType::k_small, weapon::WeaponCategoryType::k_medium}) {
-                int const count = carrier == weapon::WeaponCategoryType::k_small ? capacity.small
-                                                                                 : capacity.medium;
+                 {weapon::WeaponCategoryType::k_side_arm, weapon::WeaponCategoryType::k_small,
+                  weapon::WeaponCategoryType::k_medium}) {
+                int const count =
+                    carrier == weapon::WeaponCategoryType::k_side_arm ? capacity.sidearm
+                    : carrier == weapon::WeaponCategoryType::k_small  ? capacity.small
+                                                                      : capacity.medium;
                 if (count == 0 || in.min_deg > in.max_deg) continue;
                 if (toUnderlying(weapon::category(entry.weapon)) > toUnderlying(carrier)) continue;
                 auto const [step, at] = largestPalmStep(type, entry.weapon, carrier, in);
