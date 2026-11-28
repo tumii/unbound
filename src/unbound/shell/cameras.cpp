@@ -557,9 +557,9 @@ std::optional<ui::SpectatorFrame> stepSpectatorCamera(CameraState& state, FrameI
             camera_input.look_pitch_rad = -context.mouse.dy * context.radians_per_pixel;
         }
         camera_input.wheel_notches = state.spectator_wheel_notches;
-        frame =
-            state.spectator_camera.step(targets, context.destination, context.top_view_pose,
-                                        camera_input, cameraTuningFrom(*in.config), camera_dt_s);
+        frame = state.spectator_camera.step(targets, context.destination, context.top_view_pose,
+                                            camera_input, cameraTuningFrom(*in.config), camera_dt_s,
+                                            context.map);
         state.spectate = ui::SpectateState{frame->follow_id.has_value(), frame->follow_id};
         if (state.spectate.following) state.last_followed_id = state.spectate.target_id;
         state.spectator_look_yaw = frame->look_yaw_rad;
