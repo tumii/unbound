@@ -130,7 +130,15 @@ Pair: normal. Needs SA-1b. `k_bullet_heavy`, `isBullet`, every bullet rule throu
 
 ### SA-4 Straighter side-arm hold
 
-`PLAN-sidearm-hold.md`. Pair: high (a new hard rule in the hold search plus a re-derived table). Needs SA-1, SA-2, SA-3.
+`PLAN-sidearm-hold.md` (ready). Pair: high (a new hard rule in the hold search plus a re-derived table). Needs SA-1, SA-2, SA-3.
+- As written (decisions 20 to 24):
+  - the wrist rule (30/45/10 degrees) in the hold search for the light only;
+  - the support-reach rule for every suit;
+  - the light's new rows (probe `sidearm-hold-10`), centred two-handed;
+  - the 4 mm support-hand gap (the heavy gains support -40..35);
+  - kernel hash `0xef993b0f32a3d353`.
+- Medium and heavy right-arm rows: SA-4b.
+- The text below is the pre-probe sketch.
 - A wrist measure (the forearm direction in the hand frame: deviation about the gun's right axis, flexion about its up axis) and a bound on it, a hard rule of `tools/arm_layout` `--hold` for the side-arm class; the side-arm rows re-searched (grip further forward, wrist straighter) with the left support's reach as a further hard rule; residuals regenerated; kernel hash.
 - Probe first: today's wrist angles per suit and pitch (the baseline that "would break the wrist"), then the bound to propose to the developer; search run time (`k_hold_search_budget`-style, seconds per suit and class).
 - To settle: the bound (proposal after the probe); conflict with cover <= 0.30 and gun share >= 0.008 when the gun moves forward (the draft wants it further forward); body no-clip and joint-limit promises re-run (`held_arm_model.hpp` A4, body_no_clip A7); `look_pitch_view_test`'s crossbow limb rule (ISSUE 26-11-04-04 (a): a hold further under the view lets the limbs grow; not in scope, note it).
@@ -195,6 +203,15 @@ SA-3 + SA-5 ──> SA-7
   - In flight the heavy bullet looks like the light one: the tracer brightening saturates the 20 % darker colour (ISSUE 26-11-28-06). Hue or shape is parked for Benjamin. Planner: not in SA-5, whose models are the guns.
 - 2026-11-28 (planner): `PLAN-sidearm-models.md` (SA-5, art-ultra) is ready; run it after SA-2 merges. Not beside SA-4 (both regenerate side-arm residuals). Next from the planner: the SA-4 wrist probe and `PLAN-sidearm-hold.md` (pair high), which also takes ISSUE 26-11-28-07.
 - 2026-11-28 (planner): SA-4 (`PLAN-sidearm-hold.md`) is being probed; not ready yet. ISSUE 26-11-28-07 no longer goes to SA-4 (decision 20): a small plan of its own after SA-4. Please run nothing that edits the side-arm rows of `hold_table.hpp` or `steady_pitch.hpp` until SA-4 has landed.
+- 2026-11-28 (planner): `PLAN-sidearm-hold.md` (SA-4, pair high) is ready.
+  - Run it alone against `hold_table.hpp`, `steady_pitch.hpp` and `steady_hold`; not beside SA-6, SA-7 or the elbow-pop plan.
+  - It closes ISSUE 26-09-19-01 (h): the heavy now supports its side arm. Please tick or remove that item when it lands.
+  - ISSUE 26-11-04-04 (a) (crossbow limb cap) is untouched, but the light's hold under it changes; `look_pitch_view_test` passes on the new rows.
+  - Two plans to expect from the planner next:
+    - SA-4b `PLAN-sidearm-hold-medium-heavy.md`: medium and heavy rows under the wrist rule. Not easy: the medium reached 8 hard failures (gun share), the heavy 80.
+    - The elbow-pop plan for ISSUE 26-11-28-07, after SA-4.
+  - SA-6 and SA-7 can be planned once SA-4 has landed.
+  - Leftover probe worktrees: if `git worktree list` still shows `agent-ac4bc544380ba2efb` (probe round 2), it can be removed.
 - 2026-11-28 (planner): settled in SA-1c (`PLAN-sidearm-heavy-bullet.md`, still ready). SA-1c deletes the interim row colour, so the revolver takes its colour from its body: the heavy bullet's `{204, 184, 41}`. Tracer, HUD row, magazine placeholder and info-page line then match. Column SA has pistol and shotgun on the light yellow (two, separated by the o marks) and the revolver on its own colour. Until SA-1c merges, keep the interim colour.
 - 2026-11-28 (orchestrator): Benjamin settled two points: the heavy round may look like the light one in flight, a deeper sound is to tell them apart (ISSUE 26-11-28-06 closed); per-weapon support release pitches are accepted (ISSUE 26-11-28-09 closed).
 
@@ -210,6 +227,12 @@ SA-3 + SA-5 ──> SA-7
   - P vs C: no hard failure, no residual inside [-30, 30], steady rows byte-identical.
   - The tests that change are listed in the plan.
   - Main's baseline at `6b935bd` (merged support hand, revolver): light 2 residuals, medium 6, heavy 17.
+
+- SA-4: `PLAN-sidearm-hold.md` (ready, high). P-ARM-73 (free; the next arm step is P-ARM-74). Probes `sidearm-hold-1` to `-10`:
+  - `-1`: wrist baseline;
+  - `-2` to `-6`: rule and row searches;
+  - `-7`: integration;
+  - `-8` to `-10`: the light row repair. Its rows, intervals, residual counts, hash and expected test changes come from `-10` stage 2 (BASE `3290b47`).
 
 ## Out of scope / follow-ups
 
@@ -253,5 +276,41 @@ SA-3 + SA-5 ──> SA-7
     - At -30 the light needs about 30 ulnar, the medium 40/-40, and the heavy has none: extended arms bring the gun onto the view axis, the hands cover it (gun share), and the left hand falls short.
     - Several best keys put the grip up to 16 cm left of the capsule axis (no lateral rule in the grid): a right-handed gun drawn left of the crosshair. SA-4 adds `grip.right >= 0`.
   - Decision 21 (planner; Benjamin away): the wrist bound depends on pitch. Ulnar deviation and |flexion| at most 20 degrees at pitch >= 0, widening linearly to 45 at -30 and staying 45 down to -60; radial deviation at most 10; no wrist rule beyond ±60. Today's rows sit at about 75. Inside the search the wrist is its own tier, after the unyielding failures and yields and before the depth, so the barrel is never traded for it.
-  - Probe `sidearm-hold-4` launched on `sidearm-hold-3/probe.patch`. It picks a grid-seeded key per key pitch -60..60 (grip `right >= 0`, finer grid), then runs a 30 s search with the wrist tier and the lateral rule, and reports `SUMMARY G` per suit. Rule: `hard 0` and `wrist 0` on every suit means the rows go into the plan and round 5 integrates them (paste, `search --steady`, tests).
+  - Probe `sidearm-hold-4` result (no fixes, sanity passed): every suit still has hard failures (light 63, medium 22, heavy 98, mostly wrist). The grid picked each key's elbow bend direction on its own (light: out at -60 and +30, in at 0). The linear interpolation of grip and pole between such keys breaks the wrist between keys (-15, +15). Every key hit the 30 s budget.
+  - Decision 22 (developer, 2026-11-28): the side arm sits centred in a two-handed stance, the gun at the bottom centre under the crosshair and never left of the body axis (grip `right >= 0`).
+  - Decision 23 (developer, 2026-11-28; replaces decision 21's numbers): wrist bound 30 degrees (ulnar and |flexion|) at pitch >= 0, widening linearly to 45 at -30 and staying 45 down to -60; radial at most 10.
+  - Probe `sidearm-hold-5` launched on `sidearm-hold-4/probe.patch`: one elbow bend direction per suit shared by the keys -60..60 (13 tried, scored over the whole curve at every check pitch), reach, deviation and flexion per key, then a 120 s search. Rule: `hard 0` on every suit means round 6 integrates the curve (paste, `search --steady`, full tests).
+  - Probe `sidearm-hold-5` result (no fixes, sanity passed, 437 s):
+    - Light: shared bend +30 (elbow out-down). After a search (87 s) the report reads `hard 0`, residuals 0, wrist deviation -1.0..+38.9, flexion -32.6..+4.5 in [-60, 60] (at level +21.1/+4.5), support min 50.2 in [-30, 30]. These rows go to SA-4: `generated/probe/sidearm-hold-5/output.txt`, `CURVE G light`.
+    - Medium (hard 77) and heavy (hard 59) fail. A centred pistol about 600 mm out shows under 0.8 % gun share at level and up, and sinks out of view looking up. The heavy's left hand cannot reach the support at -30 and -45 (margin -158). One shared bend is too strict for the medium at -30.
+  - Decision 24 (developer, 2026-11-28): if medium and heavy still fail after one more round, SA-4 is split. SA-4 ships the wrist rule (for the suits whose rows were re-searched), the light rows and the heavy's support clearance. SA-4b gets the medium and heavy rows.
+  - Probe `sidearm-hold-6` launched on `sidearm-hold-5/probe.patch`, medium and heavy only: the bend may change by at most 30 degrees from key to key, every such sequence (about 6,000) is scored over the whole curve, then a 240 s search. Rule: a suit at `hard 0` joins the light in the integration round (round 7); otherwise decision 24 applies.
+  - Probe `sidearm-hold-6` result: medium reaches `hard 8` (all gun share), heavy `hard 80`. Decision 24 applies: SA-4 ships the light only; medium and heavy rows go to SA-4b (`PLAN-sidearm-hold-medium-heavy.md`, not written; start from `generated/probe/sidearm-hold-6/output.txt`, medium `CURVE G`).
+  - Probe `sidearm-hold-7` (BASE `3290b47`): integration of the light rows. The hold report reads `hard 0` on every suit and class; light side residuals 2 -> 0, medium 8 -> 11, heavy 18 -> 18 (421 entries). Side-arm support intervals:
+    - light: pistol and wrist crossbow -40..80, the other five -70..80 (thumper -70..85);
+    - medium: unchanged;
+    - heavy: all seven -40..35. The 4 mm gap closes ISSUE 26-09-19-01 (h).
+    Kernel `0xef993b0f32a3d353` (on that tree). Five failing targets:
+    - support_hold_test (gap, heavy now supported) and held_arm_model `TheHeavySuitListsNoSideArm`: expected;
+    - kernel hash: expected;
+    - hold_table_test: barrels 2.02 degrees off the aim at -30 and 0. The search used the barrel inside its aim-error rule to lower the wrist tier.
+    - body_no_clip A7 / held_arm_model A4: the light's extended arm enters the abdomen and pelvis airborne at -45.
+  - Probe `sidearm-hold-8` launched on `sidearm-hold-7/probe.patch`. It clamps the light barrels to 1.9 degrees and tries 60 shifts of keys -60 and -30 against the barrel promise, the hold report, A4 and A7. The clean best is pasted, the light intervals and residuals regenerated, and every test re-run. Its output is the plan's data.
+  - Probe `sidearm-hold-8`: a 1.9-degree barrel clamp leaves 5 barrel failures between keys. Shifting keys -60 and -30 together clears A4/A7 but breaks the hold report (hard 21 and up), because key -30 governs the support, gun-share and cover band.
+  - Probe `sidearm-hold-9`: a 1.5-degree clamp clears the barrel promise (hard 0). Key -60 alone shifted right 120 clears A4/A7 but breaks reach at 7 samples. (90, -30, 30) keeps reach but leaves A4 4 / A7 2.
+  - Probe `sidearm-hold-10` launched: a narrow grid of key -60 shifts (right 90..150, forward -120..0, up 0..90) with clamp 1.5, then stage 2 (paste, light `--steady`, residuals, every test). `PLAN-sidearm-hold.md` is drafted and waits for its numbers.
+  - (Superseded) Probe `sidearm-hold-4` launched on `sidearm-hold-3/probe.patch`. It picks a grid-seeded key per key pitch -60..60 (grip `right >= 0`, finer grid), then runs a 30 s search with the wrist tier and the lateral rule, and reports `SUMMARY G` per suit. Rule: `hard 0` and `wrist 0` on every suit means the rows go into the plan and round 5 integrates them (paste, `search --steady`, tests).
+- 2026-11-28, evening: SA-4 written ready (decisions 20 to 24, probes up to `sidearm-hold-10`). Next actions, in order:
+  1. SA-4b `PLAN-sidearm-hold-medium-heavy.md`. Start from `generated/probe/sidearm-hold-6/output.txt` (medium `CURVE G`, hard 8, all gun share at +15..+30 and -30..-60) and from the probe method:
+     - an analytic key grid per pitch;
+     - a bend direction changing at most 30 degrees between keys;
+     - then the search;
+     - then a hand repair for airborne A4/A7 at -45 by shifting key -60 alone, and a 1.5-degree barrel clamp.
+     The medium's gun share at a centred far stance is the blocker; ask Benjamin whether the side-arm gun-share floor may drop before probing further (he chose the split over lowering it so far). The heavy also needs its left support reach at -30.
+  2. The elbow-pop plan for ISSUE 26-11-28-07 (small, `human_arm_pose.cpp`), after SA-4 lands.
+  3. SA-7 (reloads), then SA-6 (ring link, needs SA-4's held pose).
+  Probe lessons:
+  - give a sanity line that reproduces the previous round's numbers;
+  - patches stack (`probe.patch` of round N applies on round N-1's base); round 10's is cumulative against BASE.
+  - The hold search must not trade the barrel: the wrist is a separate tier.
 - Superseded next action of the first handover entry: plan SA-3 (support hand; needs a probe over real poses: left-arm reach and joint limits to a support point on the right hand, every suit, pitches -89..89 every 5 degrees, zero and airborne/skiing/crouched motion, current side-arm rows) and SA-2 (envelopes; decide the drum's bore placement with the developer first, then a probe of the muzzle move and residuals). Read first for SA-3: `animation/human_arm_pose.hpp` "Holds from c_class" and the `k_steady` target, `animation/steady_hold.hpp`, `animation/hand_follow.hpp`, `animation/human_arm_types.hpp` (`HandHold`, `HandGrip::k_cradle`), `animation/joint_limits.hpp`, `app/hand_pose_test.cc` and `app/human_arm_pose_test.cc` for how poses are sampled in tests.
