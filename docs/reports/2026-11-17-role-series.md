@@ -21,7 +21,7 @@ Lane: the spotting-and-roles plans, run one after another; runs alongside the vi
 ## Plans
 
 ### PLAN-map-callouts
-Callouts are map data (manifest key, `.fpsmap`, orientation, export) with `calloutAt` falling back to nine compass cells; nothing in game reads them yet. Reviewer nit (loadMap Doxygen says "name count" for name length) left as is.
+Callouts are map data (manifest key, `.ubdmap`, orientation, export) with `calloutAt` falling back to nine compass cells; nothing in game reads them yet. Reviewer nit (loadMap Doxygen says "name count" for name length) left as is.
 MERGED 5a5f833, 734 unit + 2 smoke.
 Update: STATUS touched (maps bullet); issues unchanged (none filed or closed); PLAYTEST unchanged (no visible change); KEYS unchanged; MAP touched (world: map_callout, callout_area); plan deleted; worktree removed; journals none.
 

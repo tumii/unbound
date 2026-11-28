@@ -19,7 +19,7 @@ Plans in order: `PLAN-void-span-walls`, `PLAN-void-span-render`, `PLAN-structure
 
 - O2: carve_slope's ramp (a ground_relative wedge on the slope) sits in a trench: the carve exposes dirt walls above its long sides, a trap for a skiing game. Decide whether the key should allow this or the map/author must avoid it; it matters for `PLAN-tutorial-sw-carve`.
 - O4: decide whether the tutorial ships with the shading band (D8) or the render fix for issue 26-11-10-19 is planned first.
-- O1: playtests P-MAP-49 and P-MAP-50 (carve_slope, editor carve keys) cover the whole series; `cp -f bazel-bin/maps/*.fpsmap maps/` first, since `./play`'s map copies are stale.
+- O1: playtests P-MAP-49 and P-MAP-50 (carve_slope, editor carve keys) cover the whole series; `cp -f bazel-bin/maps/*.ubdmap maps/` first, since `./play`'s map copies are stale.
 - O3: `.git/config.lock` (empty, read-only, since 2026-11-09 15:32) makes every `git config` write fail ("could not lock config file"); branch deletes still work. Remove it if it is not deliberate.
 
 ## Plans

@@ -3,7 +3,7 @@
 Status: draft
 Owner of the plan: planner + developer.
 
-Part 1 (data, `.fpsmap`, `world/structure_frame.hpp`, containment, footprint, bounds, mirroring) is on `main`. What follows is the planner's input for the next parts.
+Part 1 (data, `.ubdmap`, `world/structure_frame.hpp`, containment, footprint, bounds, mirroring) is on `main`. What follows is the planner's input for the next parts.
 
 ## Out of scope / follow-ups
 
@@ -22,7 +22,7 @@ The series, each part its own plan, each leaving `main` green:
     - a tilt with `cuts` (`pieceToBox` is yaw-only);
     - a tilted wedge with a half extent <= 0 (the tilted collision's and `structureColumnSpan`'s precondition; the bake checks half extents today for boxes only).
   - The `transformMapOrientation` Doxygen's "centre + yaw" wording.
-  - A showcase dev map `tilt_park` (generator plus checked-in json/png like `carve_slope`: genrule, `_gen_check_test`, the `_fpsmap` filegroup, `all_fpsmaps`). It holds:
+  - A showcase dev map `tilt_park` (generator plus checked-in json/png like `carve_slope`: genrule, `_gen_check_test`, the `_ubdmap` filegroup, `all_ubdmaps`). It holds:
     - a box pitched 10° (walkable);
     - a box pitched 70° (too steep);
     - a wedge rolled 180° raised as an overhang;

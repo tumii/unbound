@@ -175,7 +175,7 @@ Decisions after VF-21:
 
 **VF-22 Bake-time refinement.** A per-map refine factor in the manifest; `map_compile` inserts samples on a smooth curve through the authored ones, so authored samples keep their heights.
 - To settle: the curve; multi-layer maps, bounded pairs, carved regions and region loops on the finer grid; normals.
-- Derived data: every refined `.fpsmap`, the kernel hash where its scenario maps change, replays, package size.
+- Derived data: every refined `.ubdmap`, the kernel hash where its scenario maps change, replays, package size.
 
 **VF-23 Map opt-in.** Set the factor per map from VF-21, rebake, and re-derive the per-map tests (`rabbit_hole_map_test`, `cave_map_test`, `classic_maps_test`, the tutorial map's distances).
 
