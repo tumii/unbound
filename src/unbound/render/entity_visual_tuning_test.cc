@@ -41,6 +41,14 @@ TEST(UsesConeTracerTest, TrueOnlyForBulletsAcrossEveryKind) {
     }
 }
 
+TEST(HeavyBulletTracerTest, DrawsAsTheLightBullet) {
+    auto const heavy = weapon::ProjectileType::k_bullet_heavy;
+    auto const light = weapon::ProjectileType::k_bullet_light;
+    EXPECT_EQ(usesConeTracer(heavy), usesConeTracer(light));
+    EXPECT_EQ(tracerHeadAlphaForProjectile(heavy), tracerHeadAlphaForProjectile(light));
+    EXPECT_EQ(tracerTailRadiusScaleForProjectile(heavy), tracerTailRadiusScaleForProjectile(light));
+}
+
 TEST(TracerHeadAlphaForProjectileTest, ChaingunRoundIsBrighterThanTheGeneralStreakDefault) {
     EXPECT_GT(tracerHeadAlphaForProjectile(weapon::ProjectileType::k_bullet_light),
               k_tracer_head_alpha);
