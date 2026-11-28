@@ -3144,7 +3144,7 @@ TEST(GameServerTest, ResetWorldClearsStatsAndScoresButKeepsRosterAndChatAndResee
     ProjectileState killing_round;
     killing_round.spawn.owner = 7;
     killing_round.spawn.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
-    killing_round.live.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
+    killing_round.live.position = Vec3Point<ExactLength>{-2500 * mm, 0 * mm, 100 * mm};
     killing_round.live.prev_position = killing_round.live.position;
     killing_round.live.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
     initial.projectiles = {killing_round};
@@ -3158,8 +3158,8 @@ TEST(GameServerTest, ResetWorldClearsStatsAndScoresButKeepsRosterAndChatAndResee
     // First assignment: survives (the attacker's own body).
     ASSERT_TRUE(server.assignTeam(7, 2));
 
-    // The kill lands; victim pruned.
-    for (int t = 0; t < 5; ++t) server.tick();
+    // The kill lands after go-live; victim pruned.
+    for (int t = 0; t < 12; ++t) server.tick();
     ASSERT_GT(server.stats().count(7), 0u);
     ASSERT_GE(server.stats().at(7).kills, 1);
     ASSERT_EQ(server.state().agents.size(), 1u) << "test setup: only the attacker survives";
@@ -5435,7 +5435,7 @@ TEST(GameServerMatchStatsTest, ATeamlessMatchEndWithASharedTopScoreIsADraw) {
     EXPECT_EQ(end->subject_agent, 0u);
     EXPECT_EQ(end->winner_team, 0);
     ASSERT_EQ(f.server.matchSummaries().size(), 1u);
-    EXPECT_EQ(f.server.matchSummaries()[0].winner_agent, 0u);
+    EXPECT_FALSE(f.server.matchSummaries()[0].winner_agent.has_value());
 }
 
 // Fires `shooter`'s chaingun at the point `aim_x_mm` on the y = 0 line for `ticks` ticks, or
@@ -6697,9 +6697,9 @@ TEST(GameServerScoreboardScoreTest, FfaFollowsTheTallyWhenANewMatchEmptiesIt) {
               bankedPoints(p.server, KilledPair::k_shooter));
     ASSERT_TRUE(tickUntilPhase(p.server, MatchPhase::k_live, 2000));
     EXPECT_TRUE(p.server.match().agent_kills.empty()) << "go-live empties the tally";
-    EXPECT_EQ(p.server.scoreboardScore(KilledPair::k_shooter), 0)
-        << "the killer's stats survive, its SCORE does not";
-    ASSERT_GT(p.server.stats().at(KilledPair::k_shooter).kills, 0);
+    EXPECT_EQ(p.server.scoreboardScore(KilledPair::k_shooter), 0);
+    EXPECT_EQ(p.server.stats().at(KilledPair::k_shooter).kills, 0)
+        << "go-live zeroes the stats row as well";
 }
 
 TEST(GameServerScoreboardScoreTest, TeamModeIsTheStatsFormula) {
@@ -7026,29 +7026,6 @@ TEST(GameServerSummaryScoreTest, RoundBasedRowsScoreTheirBaseWithTheModeWeights)
     EXPECT_TRUE(any_positive) << "setup: the winning kill scores";
 }
 
-TEST(GameServerSummaryScoreTest, ARowsScoreFollowsItsBaseNotTheLifetimeStats) {
-    ModeRules rules = rulesFor(ModeKind::k_tdm);
-    rules.warmup_s = 60;
-    rules.score_limit = 0;
-    rules.time_limit_s = 2;
-    TdmPair p(rules);
-    ASSERT_EQ(p.server.match().phase, MatchPhase::k_warmup);
-    ASSERT_TRUE(tickUntilKilled(p.server, p.shooter, p.target, 400));
-    ASSERT_EQ(p.server.match().phase, MatchPhase::k_warmup) << "setup: the kill is a warmup kill";
-    ASSERT_TRUE(tickUntilPhase(p.server, MatchPhase::k_live, 8000));
-    SummaryTick const end = tickUntilSummary(p.server, 600);
-    ASSERT_FALSE(end.summaries.empty());
-    ASSERT_EQ(p.server.stats().count(p.shooter), 1u);
-    PlayerStats const& lifetime = p.server.stats().at(p.shooter);
-    ScoringKind const scoring = p.server.modeRules().scoring;
-    for (MatchSummary const& s : end.summaries) {
-        SummaryRow const* shooter = summaryRowOf(s, p.shooter);
-        ASSERT_NE(shooter, nullptr);
-        ASSERT_NE(shooter->base, lifetime) << "setup: stats() and the summary row differ";
-        EXPECT_EQ(shooter->score, baseScore(*shooter, scoring));
-    }
-}
-
 // --- setAgentRole / agentRole ------------------------------------------------------
 
 constexpr std::array<PlayerRole, k_player_role_count> k_every_role{
@@ -7273,6 +7250,213 @@ TEST(AgentRoleTest, SetModeRulesKeepsTeamsEvenWhenTheTeamCountDrops) {
     server.setModeRules(ctfRules());
     EXPECT_EQ(server.teamOf(low), 1) << "a kind change keeps teams too";
     EXPECT_EQ(server.teamOf(high), 4);
+}
+
+// ============================================================================
+// The verdict's winner in matchEvents and matchSummaries
+// ============================================================================
+
+TEST(GameServerVerdictTest, TheEgoLeadingTheTallyAtATeamlessTimeLimitWinsOverAHigherTopScorer) {
+    WorldState initial;
+    initial.agents = {makeDuelist(-3000.0)};
+    initial.agents[0].spawn.agent_id = k_ego_agent_id;
+    GameServer server{makeFlatMap(), initial, 512};
+    ModeRules rules = teamlessKillRules();
+    rules.score_limit = 0;
+    rules.time_limit_s = 600;
+    rules.overtime_min = 0;
+    server.setModeRules(rules);
+    std::uint64_t const damager = server.addAgent(makeDuelist(0.0));
+    PlayerState sponge = makeDuelist(3000.0);
+    sponge.live.vitals.armor = 1'000'000'000;
+    std::uint64_t const target = server.addAgent(sponge);
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 50));
+    server.tick();
+
+    for (int round = 0; round < 200 && ffaScoreOf(server, damager) <= 300; ++round) {
+        fireAt(server, damager, 3000.0, 100);
+    }
+    ASSERT_GT(ffaScoreOf(server, damager), 300);
+    ASSERT_TRUE(hasAgent(server.state(), target));
+    ASSERT_TRUE(tickUntilKilled(server, k_ego_agent_id, damager, 400));
+    ASSERT_EQ(server.match().phase, MatchPhase::k_live) << "setup: the clock has not run out";
+
+    constexpr int k_ticks = static_cast<int>(700'000'000'000LL / k_physics_tick_ns);
+    std::optional<MatchEventData> end;
+    std::vector<MatchSummary> summaries;
+    for (int t = 0; t < k_ticks && !end; ++t) {
+        server.tick();
+        end = matchEndOf(server);
+        summaries = server.matchSummaries();
+    }
+    ASSERT_TRUE(end.has_value()) << "the time limit ends the match";
+    ASSERT_GT(tallyOf(server.match().agent_kills, k_ego_agent_id),
+              tallyOf(server.match().agent_kills, damager))
+        << "setup: the ego leads the tally";
+    ASSERT_GT(ffaScoreOf(server, damager), ffaScoreOf(server, k_ego_agent_id))
+        << "setup: the top scorer alone would name the damager";
+    EXPECT_EQ(end->subject_agent, k_ego_agent_id);
+    EXPECT_EQ(end->detail, k_verdict_detail_winner);
+    ASSERT_EQ(summaries.size(), 1u);
+    EXPECT_EQ(summaries[0].winner_agent, std::optional<std::uint64_t>{k_ego_agent_id});
+}
+
+ModeRules teamlessLivesRules(std::int32_t time_limit_s) {
+    ModeRules rules = rulesFor(ModeKind::k_ffa);
+    rules.scoring = ScoringKind::k_lives;
+    rules.life = LifeKind::k_continuous;
+    rules.score_limit = 3;
+    rules.time_limit_s = time_limit_s;
+    rules.overtime_min = 0;
+    rules.warmup_s = 0;
+    rules.intermission_s = 5;
+    return rules;
+}
+
+TEST(GameServerVerdictTest, ATeamlessLivesEndNamesTheStatsTopScorer) {
+    KilledPair p(teamlessLivesRules(2));
+    ASSERT_TRUE(p.live);
+    ASSERT_TRUE(p.killed);
+    SummaryTick const end = tickUntilSummary(p.server, 600);
+    ASSERT_EQ(end.summaries.size(), 1u) << "the time limit ends the match";
+    std::optional<MatchEventData> const e = matchEndOf(p.server);
+    ASSERT_TRUE(e.has_value());
+    SummaryRow const* shooter = summaryRowOf(end.summaries[0], KilledPair::k_shooter);
+    SummaryRow const* victim = summaryRowOf(end.summaries[0], KilledPair::k_victim);
+    ASSERT_NE(shooter, nullptr);
+    ASSERT_NE(victim, nullptr);
+    ASSERT_GT(baseScore(*shooter, ScoringKind::k_lives), baseScore(*victim, ScoringKind::k_lives))
+        << "setup: the kill makes the shooter the top scorer";
+    EXPECT_EQ(e->subject_agent, KilledPair::k_shooter);
+    EXPECT_EQ(e->detail, k_verdict_detail_winner);
+    EXPECT_EQ(end.summaries[0].winner_agent, std::optional<std::uint64_t>{KilledPair::k_shooter});
+    EXPECT_EQ(end.summaries[0].winner_team, 0);
+}
+
+TEST(GameServerVerdictTest, ATeamlessLivesEndWithASharedTopScoreHasNoWinner) {
+    GameServer server(makeFlatMap(), KilledPair::world(), 1024);
+    server.setModeRules(teamlessLivesRules(1));
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 2000));
+    SummaryTick const end = tickUntilSummary(server, 600);
+    ASSERT_EQ(end.summaries.size(), 1u) << "the time limit ends the match";
+    std::optional<MatchEventData> const e = matchEndOf(server);
+    ASSERT_TRUE(e.has_value());
+    EXPECT_EQ(e->subject_agent, 0u);
+    EXPECT_EQ(e->detail, 0);
+    EXPECT_FALSE(end.summaries[0].winner_agent.has_value());
+}
+
+TEST(GameServerVerdictTest, ATeamModeEndHasATeamWinnerAndNoAgentWinner) {
+    ModeRules rules = rulesFor(ModeKind::k_tdm);
+    rules.warmup_s = 0;
+    rules.score_limit = 0;
+    rules.time_limit_s = 10;
+    rules.overtime_min = 0;
+    TdmPair p(rules);
+    ASSERT_TRUE(tickUntilPhase(p.server, MatchPhase::k_live, 2000));
+    SummaryTick const end = tickUntilSummary(p.server, 5000, p.shooter);
+    ASSERT_EQ(end.summaries.size(), 1u) << "the shooter's kill or the clock ends the match";
+    EXPECT_FALSE(end.summaries[0].winner_agent.has_value());
+    EXPECT_EQ(end.summaries[0].winner_team, p.server.teamOf(p.shooter))
+        << "setup: the shooter's team leads";
+    std::optional<MatchEventData> const e = matchEndOf(p.server);
+    ASSERT_TRUE(e.has_value());
+    EXPECT_EQ(e->subject_agent, 0u);
+    EXPECT_EQ(e->detail, 0);
+}
+
+// --- Going live from warmup zeroes the stats ------------------------------------
+
+// Tdm (the preset's team lives) with a warmup long enough for a warmup fight and no time limit.
+ModeRules longWarmupTdmRules() {
+    ModeRules rules = rulesFor(ModeKind::k_tdm);
+    rules.warmup_s = 10;
+    rules.time_limit_s = 0;
+    return rules;
+}
+
+// Forces the warmup ready and ticks until the phase turns live, within the warmup's own length
+// plus `extra_ticks`; returns whether it did.
+bool tickToGoLive(GameServer& server, int extra_ticks) {
+    std::int64_t const warmup_ticks =
+        std::int64_t{server.modeRules().warmup_s} * 1'000'000'000 / k_tick_ns;
+    return tickUntilPhase(server, MatchPhase::k_live, static_cast<int>(warmup_ticks) + extra_ticks);
+}
+
+PlayerState respawnedTarget() {
+    PlayerState p = makeDuelist(3000.0);
+    p.spawn.team_id = 2;
+    return p;
+}
+
+TEST(GameServerGoLiveStatsTest, TheGoLiveTickZeroesEveryRowAndKeepsTheIds) {
+    TdmPair p(longWarmupTdmRules());
+    ASSERT_EQ(p.server.match().phase, MatchPhase::k_warmup);
+    ASSERT_TRUE(tickUntilKilled(p.server, p.shooter, p.target, 400));
+    ASSERT_EQ(p.server.match().phase, MatchPhase::k_warmup) << "setup: a warmup kill";
+    ASSERT_EQ(p.server.stats().count(p.shooter), 1u);
+    ASSERT_EQ(p.server.stats().count(p.target), 1u);
+    ASSERT_GT(p.server.stats().at(p.shooter).kills, 0) << "setup: warmup kills count";
+    ASSERT_GT(p.server.stats().at(p.shooter).damage_dealt, 0) << "setup: warmup damage counts";
+
+    ASSERT_TRUE(tickToGoLive(p.server, 50));
+    EXPECT_EQ(p.server.stats().size(), 2u) << "the ids stay";
+    ASSERT_EQ(p.server.stats().count(p.shooter), 1u);
+    ASSERT_EQ(p.server.stats().count(p.target), 1u);
+    for (auto const& [id, row] : p.server.stats()) {
+        EXPECT_EQ(row, PlayerStats{}) << "row of agent " << id << " on the go-live tick";
+    }
+}
+
+TEST(GameServerGoLiveStatsTest, AKillAfterGoLiveCountsOne) {
+    TdmPair p(longWarmupTdmRules());
+    ASSERT_TRUE(tickUntilKilled(p.server, p.shooter, p.target, 400));
+    ASSERT_TRUE(tickToGoLive(p.server, 50));
+    ASSERT_TRUE(p.server.resetAgent(p.target, respawnedTarget()));
+    ASSERT_TRUE(tickUntilKilled(p.server, p.shooter, p.target, 400));
+    ASSERT_EQ(p.server.match().phase, MatchPhase::k_live);
+    EXPECT_EQ(p.server.stats().at(p.shooter).kills, 1);
+    EXPECT_EQ(p.server.stats().at(p.target).deaths, 1);
+}
+
+TEST(GameServerGoLiveStatsTest, ADepartedPlayerKeepsARowOfZeros) {
+    TdmPair p(longWarmupTdmRules());
+    ASSERT_TRUE(tickUntilKilled(p.server, p.shooter, p.target, 400));
+    p.server.removeAgent(p.target);
+    ASSERT_FALSE(p.server.isPresent(p.target));
+    ASSERT_EQ(p.server.stats().count(p.target), 1u);
+    ASSERT_TRUE(tickToGoLive(p.server, 50));
+    ASSERT_EQ(p.server.stats().count(p.target), 1u) << "a departed id keeps its row";
+    EXPECT_EQ(p.server.stats().at(p.target), PlayerStats{});
+}
+
+TEST(GameServerGoLiveStatsTest, OnlyWarmupToLiveZeroesNotTheWayBackToWarmup) {
+    ModeRules rules = longWarmupTdmRules();
+    rules.score_limit = 1;  // one life per team: the first live kill ends the match
+    rules.intermission_s = 1;
+    TdmPair p(rules);
+    ASSERT_TRUE(tickToGoLive(p.server, 50));
+    ASSERT_TRUE(tickUntilKilled(p.server, p.shooter, p.target, 400));
+    ASSERT_EQ(p.server.match().phase, MatchPhase::k_intermission) << "setup: the kill ends it";
+    StatsTable const ended = p.server.stats();
+    ASSERT_GT(ended.at(p.shooter).kills, 0);
+
+    ASSERT_TRUE(tickUntilPhase(p.server, MatchPhase::k_warmup, 400));
+    EXPECT_EQ(p.server.stats(), ended) << "live -> intermission -> warmup keeps the rows";
+
+    ASSERT_TRUE(tickToGoLive(p.server, 50));
+    ASSERT_EQ(p.server.stats().size(), ended.size());
+    for (auto const& [id, row] : p.server.stats()) {
+        EXPECT_EQ(row, PlayerStats{}) << "row of agent " << id << " after the next go-live";
+    }
+}
+
+TEST(GameServerScoreboardScoreTest, ATdmAgentScoresZeroRightAfterGoLive) {
+    TdmPair p(longWarmupTdmRules());
+    ASSERT_TRUE(tickUntilKilled(p.server, p.shooter, p.target, 400));
+    ASSERT_GT(p.server.scoreboardScore(p.shooter), 0) << "setup: the warmup kill scores";
+    ASSERT_TRUE(tickToGoLive(p.server, 50));
+    EXPECT_EQ(p.server.scoreboardScore(p.shooter), 0);
 }
 
 }  // namespace

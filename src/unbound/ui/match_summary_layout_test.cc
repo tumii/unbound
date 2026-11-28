@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -337,6 +338,51 @@ TEST(MatchSummaryLayoutTest, DrawHasNoWinners) {
         EXPECT_FALSE(b.winner);
         for (auto const& p : b.players) EXPECT_FALSE(p.winner);
     }
+}
+
+TEST(MatchSummaryLayoutTest, NoWinnerAgentIsADrawWithNoFlaggedPlayer) {
+    MatchSummary s = tdmSummary({makeRow(0, "ego", 0), makeRow(2, "bob", 0)});
+    s.mode = ModeKind::k_ffa;
+    s.winner_agent = std::nullopt;
+    auto const layout = layoutMatchSummary(s, render::SpeedUnit::k_kmh);
+    EXPECT_EQ(layout.verdict, "DRAW");
+    for (auto const& b : layout.blocks) {
+        for (auto const& p : b.players) EXPECT_FALSE(p.winner) << p.agent_id;
+    }
+}
+
+TEST(MatchSummaryLayoutTest, AgentZeroAsWinnerNamesAndFlagsItsRow) {
+    MatchSummary s = tdmSummary({makeRow(0, "ego", 0), makeRow(2, "bob", 0)});
+    s.mode = ModeKind::k_ffa;
+    s.winner_agent = 0;
+    auto const layout = layoutMatchSummary(s, render::SpeedUnit::k_kmh);
+    EXPECT_EQ(layout.verdict, "ego WINS");
+    ASSERT_EQ(layout.blocks.size(), 1U);
+    for (auto const& p : layout.blocks[0].players) EXPECT_EQ(p.winner, p.agent_id == 0);
+}
+
+TEST(MatchSummaryLayoutTest, ANonZeroWinnerNextToAnAgentZeroRowFlagsOnlyTheWinner) {
+    MatchSummary s = tdmSummary({makeRow(0, "ego", 0), makeRow(2, "bob", 0)});
+    s.mode = ModeKind::k_ffa;
+    s.winner_agent = 2;
+    auto const layout = layoutMatchSummary(s, render::SpeedUnit::k_kmh);
+    EXPECT_EQ(layout.verdict, "bob WINS");
+    ASSERT_EQ(layout.blocks.size(), 1U);
+    for (auto const& p : layout.blocks[0].players) EXPECT_EQ(p.winner, p.agent_id == 2);
+}
+
+TEST(MatchSummaryLayoutTest, AWinnerAgentZeroWithoutARowNamesQuestionMark) {
+    MatchSummary s = tdmSummary({makeRow(1, "alice", 0)});
+    s.winner_agent = 0;
+    EXPECT_EQ(layoutMatchSummary(s, render::SpeedUnit::k_kmh).verdict, "? WINS");
+}
+
+TEST(MatchSummaryLayoutTest, ATeamWinnerTakesPrecedenceOverTheWinnerAgent) {
+    MatchSummary s = tdmSummary({makeRow(0, "ego", 1), makeRow(2, "bob", 2)});
+    s.winner_team = 2;
+    s.winner_agent = 0;
+    auto const layout = layoutMatchSummary(s, render::SpeedUnit::k_kmh);
+    EXPECT_EQ(layout.verdict, teamDisplayName(2) + " WINS");
 }
 
 TEST(MatchSummaryLayoutTest, DuelSetIsTwoCardsTeamOneThenTwo) {

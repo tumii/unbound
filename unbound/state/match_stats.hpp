@@ -56,9 +56,10 @@ struct MatchStatsRow {
     std::int64_t kills_near_own_flag = 0;
     std::int64_t kills_after_own_grab = 0;
     std::int64_t kills_after_enemy_grab = 0;
-    /// CTF points beyond scoreFor's kills, damage, captures and returns, in thousandths of a
-    ///   point: the role points and the base extras (capture assists, carrier kills and assists,
-    ///   spots). Credited by foldMatchStatsStep only while StatsStepInputs::roles is set; the last
+    /// Points beyond scoreFor's kills, damage, captures and returns, in thousandths of a point:
+    ///   the role points and the base extras (capture assists, carrier kills and assists, spots).
+    ///   The role points and the CTF base extras are credited by foldMatchStatsStep only while
+    ///   StatsStepInputs::roles is set; spot points in every mode the fold runs in; the last
     ///   of the counts, so the summary codec's counts in declaration order include it.
     std::int64_t extra_points_milli = 0;
     StatHighlight fastest_grab;
@@ -211,9 +212,10 @@ struct MatchSummary {
     MatchSummaryKind kind = MatchSummaryKind::k_match;
     ModeKind mode = ModeKind::k_roam;
     std::uint32_t round_index = 0;
-    TickPoint tick = tickFromNanos(0);  ///< the world tick the summary was built at
-    std::uint64_t winner_agent = 0;     ///< the k_match_end subject (0 = none)
-    std::uint8_t winner_team = 0;       ///< the k_match_end winner_team (0 = draw or none)
+    TickPoint tick = tickFromNanos(0);          ///< the world tick the summary was built at
+    std::optional<std::uint64_t> winner_agent;  ///< the verdict's winner (any id, 0 included);
+                                                ///< nullopt = no agent winner
+    std::uint8_t winner_team = 0;               ///< the k_match_end winner_team (0 = draw or none)
     std::array<std::int64_t, k_max_teams + 1> team_scores{};
     std::vector<SummaryRow> rows;
     std::vector<Award> awards;  ///< empty for k_match

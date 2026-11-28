@@ -1187,13 +1187,13 @@ TEST(FoldMatchStatsRolePointsTest, ASpotOfATargetWithoutARecordIsAnOtherSpot) {
     EXPECT_EQ(sim.points(1), baseOf(BaseAction::k_spot_other));
 }
 
-TEST(FoldMatchStatsRolePointsTest, SpotsAreIgnoredWithoutRolesAndMakeNoRow) {
+TEST(FoldMatchStatsRolePointsTest, SpotsPayTheOtherSpotWithoutRoles) {
     Sim sim;
     sim.roles[2] = R::k_capper;
     sim.spots = {Spot{1, 2}};
     sim.step({});
-    EXPECT_FALSE(sim.tracker.match.rows.contains(1));
-    EXPECT_FALSE(sim.tracker.map.rows.contains(1));
+    EXPECT_EQ(sim.tracker.match.rows.at(1).extra_points_milli, baseOf(BaseAction::k_spot_other));
+    EXPECT_EQ(sim.tracker.map.rows.at(1).extra_points_milli, baseOf(BaseAction::k_spot_other));
 }
 
 // Stand grabs (4a+)
@@ -1466,6 +1466,16 @@ TEST(FoldMatchStatsRolePointsTest, WithoutRolesAKillOfACapperPaysNothing) {
     sim.roles[1] = R::k_defense;
     sim.kill(1, 2);
     EXPECT_EQ(sim.row(1).extra_points_milli, 0);
+}
+
+TEST(FoldMatchStatsRolePointsTest, WithoutRolesAKillNearAFlagPaysNothingInEitherTable) {
+    for (std::int64_t const x : {k_enemy_flag_x, std::int64_t{0}}) {
+        Sim sim;
+        sim.agent(2).live.body.position = at(x, 1);
+        sim.kill(1, 2);
+        EXPECT_EQ(sim.tracker.match.rows[1].extra_points_milli, 0) << x;
+        EXPECT_EQ(sim.tracker.map.rows[1].extra_points_milli, 0) << x;
+    }
 }
 
 // Memory (0b, 5c, 6) and the row fold

@@ -660,22 +660,22 @@ class GameServer {
     ///   stream (and, later, on-screen banners). Empty on a tick that announced nothing.
     ///   Round-taxonomy kinds (k_round_start/k_round_end/k_up_next/k_elimination) appear only in
     ///   a round-based mode; k_match_end also ends a continuous match (stepMatch). For a
-    ///   continuous match of a teamless mode (team_count 0) tick() sets that k_match_end's
-    ///   subject to killLimitWinner(match state after the tick's stepMatch) when that has a value
-    ///   (the agent whose kills reached the score limit, the ego, agent 0, included) and
-    ///   otherwise to the top scorer of matchStats().match.base (scoreFor with the mode's
-    ///   scoreWeightsFor, world/score_rules.hpp), or 0 when the top score is shared or the table
-    ///   is empty; winner_team stays 0; k_flag_taken/k_flag_returned/k_flag_captured/
-    ///   k_flag_dropped appear in ANY mode whose map has a flag stand, including roam, independent
-    ///   of the mode being round-based or the scoring kind -- a flag
-    ///   stand present in tdm still announces (and so does a drop/throw in roam free play), even
-    ///   though neither ever scores there. k_flag_dropped's subject is the agent the flag left (a
-    ///   death, a forced drop, or a throw -- game/match_event.hpp's own doc), detail 0/1 dropped/
-    ///   thrown. k_overtime appears only in a continuous (non-round-based) mode whose live clock
-    ///   ran out into overtime (see overtime()). Every tick, in every mode: one k_kill per
-    ///   DeathEvent of the tick (subject = victim, other = killer, winner_team = teamOf(killer),
-    ///   detail as game/match_event.hpp); value = k_kill_value_midair when the DeathEvent's
-    ///   `midair` is set, otherwise 0.
+    ///   continuous match of a teamless mode (team_count 0) whose scoring is not k_kills, tick()
+    ///   sets that k_match_end's subject to the top scorer of matchStats().match.base (scoreFor
+    ///   with the mode's scoreWeightsFor, world/score_rules.hpp) and its detail to
+    ///   k_verdict_detail_winner, or subject 0 and detail 0 when the top score is shared or the
+    ///   table is empty; a teamless k_kills k_match_end keeps stepMatch's subject and detail
+    ///   (bankedLeader, the ego, agent 0, included); winner_team stays 0;
+    ///   k_flag_taken/k_flag_returned/k_flag_captured/ k_flag_dropped appear in ANY mode whose map
+    ///   has a flag stand, including roam, independent of the mode being round-based or the scoring
+    ///   kind -- a flag stand present in tdm still announces (and so does a drop/throw in roam free
+    ///   play), even though neither ever scores there. k_flag_dropped's subject is the agent the
+    ///   flag left (a death, a forced drop, or a throw -- game/match_event.hpp's own doc), detail
+    ///   0/1 dropped/ thrown. k_overtime appears only in a continuous (non-round-based) mode whose
+    ///   live clock ran out into overtime (see overtime()). Every tick, in every mode: one k_kill
+    ///   per DeathEvent of the tick (subject = victim, other = killer, winner_team =
+    ///   teamOf(killer), detail as game/match_event.hpp); value = k_kill_value_midair when the
+    ///   DeathEvent's `midair` is set, otherwise 0.
     [[nodiscard]] std::vector<MatchEventData> const& matchEvents() const { return m_match_events; }
 
     /// Per-team accumulated score (index = team_id; index 0 is the FFA/no-team bucket every
@@ -778,6 +778,10 @@ class GameServer {
     ///   names an agent id, and is kept even after an agent leaves (until a
     ///   fold erases its row), so departed players keep their final numbers on a scoreboard (see
     ///   ISSUE 26-09-21-13).
+    ///   On the tick a live phase begins from k_warmup (the phase before the tick's stepMatch was
+    ///   k_warmup and after it k_live) every row is set to PlayerStats{} after that tick's fold:
+    ///   the ids stay (a present or departed player keeps a row of zeros), and the numbers count
+    ///   from the next tick on. No other phase change touches them; resetWorld empties the table.
     /// \todo ISSUE 26-09-23-02 Server/session doc and test nits
     StatsTable const& stats() const { return m_stats; }
 
@@ -786,10 +790,10 @@ class GameServer {
     ///   ScoringKind::k_kills) it is the agent's entry in match().agent_kills, the tally the
     ///   score limit is checked against, or 0 without an entry. In every other mode it is
     ///   scoreFor(kills, damage_dealt, captures, returns, scoreWeightsFor(modeRules().scoring))
-    ///   over the agent's stats() entry (world/score_rules.hpp), or 0 for an id without one. In a
-    ///   mode with roles (modeHasRoles) the value then adds
-    ///   matchStats().map.rows[agent_id].extra_points_milli / 1000 (truncating; 0 without a row),
-    ///   also for an id without a stats() entry. Agent 0 is a valid id.
+    ///   over the agent's stats() entry (world/score_rules.hpp), or 0 for an id without one. The
+    ///   value then adds matchStats().map.rows[agent_id].extra_points_milli / 1000 (truncating; 0
+    ///   without a row), also for an id without a stats() entry: role points in a mode with roles
+    ///   and spot points in every team mode. Agent 0 is a valid id.
     [[nodiscard]] std::int64_t scoreboardScore(std::uint64_t agent_id) const;
 
     /// \brief The stats this server recorded (rules/match_stats.hpp): the match table since warmup
@@ -807,12 +811,12 @@ class GameServer {
     [[nodiscard]] MatchStatsTracker const& matchStats() const { return m_match_stats; }
 
     /// \brief The summaries the most recent tick() produced, in event order; empty on most ticks.
-    ///   winner_agent is the k_match_end subject as matchEvents() carries it (a teamless
-    ///   continuous match's score-limit agent or top scorer included).
+    ///   winner_agent = the event's subject_agent when its detail is k_verdict_detail_winner,
+    ///   else nullopt (matchEvents() carries the teamless leader or top scorer that way).
     /// \detail One per k_match_end and k_map_end of the tick, in event order: a round-based
     ///   k_match_end -> kind k_match (match table, no awards); a continuous k_match_end or a
     ///   k_map_end -> kind k_map (map table, awards; winner from that event); mode =
-    ///   modeRules().kind; round_index, winner_agent (subject) and
+    ///   modeRules().kind; round_index, winner_agent (as above) and
     ///   winner_team from the event; team_scores = teamScores() after the tick's stepMatch; tick =
     ///   state().tick; rows = buildSummaryRows of the kind's table (match table for k_match, map
     ///   table for k_map) with at most k_max_summary_rows rows and each id's nameOf (truncated to
@@ -822,8 +826,8 @@ class GameServer {
     ///   ScoringKind::k_kills, the row id's entry in match().agent_kills after the tick's stepMatch
     ///   (0 without an entry); in every other mode scoreFor(base.kills, base.damage_dealt,
     ///   base.captures, base.returns, scoreWeightsFor(modeRules().scoring)) over the row's own
-    ///   `base` (world/score_rules.hpp), plus row.stats.extra_points_milli / 1000 (truncating) in a
-    ///   mode with roles (modeHasRoles). Agent 0 is a valid id. After a k_map summary the map table
+    ///   `base` (world/score_rules.hpp), plus row.stats.extra_points_milli / 1000 (truncating), in
+    ///   every mode. Agent 0 is a valid id. After a k_map summary the map table
     ///   is emptied. The teamless top scorer rule applies to a continuous k_match_end only, never
     ///   to k_map_end.
     [[nodiscard]] std::vector<MatchSummary> const& matchSummaries() const {
@@ -905,9 +909,9 @@ class GameServer {
     void collectSpotLines(WorldState const& next);
     // Moves `from`'s rows of both match stats tables into `into`'s and erases `from`'s.
     void foldMatchStatsRows(std::uint64_t into, std::uint64_t from);
-    // The top scorer of the match table's base columns under the mode's score weights, 0 when
-    // the top score is shared or the table is empty.
-    std::uint64_t matchTopScorer() const;
+    // The top scorer of the match table's base columns under the mode's score weights, nullopt
+    // when the top score is shared or the table is empty.
+    std::optional<std::uint64_t> matchTopScorer() const;
     // The team an agent had when it picked its role, and the role (see setAgentRole).
     struct RoleRecord {
         std::uint8_t team_id = 0;

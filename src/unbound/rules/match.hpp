@@ -245,35 +245,38 @@ struct MatchStep {
 ///        Readiness is not read again once the countdown runs. Every k_countdown carries the
 ///        current round index, subjects 0, winner_team 0, detail 0. The live phase thus starts
 ///        at max(warmup_s, ready + k_ready_countdown_s). Going live sets countdown_left = 0
-///        and first resets team_scores to startingScores(rules), then emits ResetFlags (every
-///        mode, continuous and round-based) before the round start's edits.
+///        and first resets team_scores to startingScores(rules), clears agent_kills and
+///        flag_hold_ticks, then emits ClearDeployables and ResetFlags, in that order (every
+///        mode, continuous and round-based), before the round start's edits (RefillPouches, then
+///        slice wars' protector AddDeployable when it applies).
 ///      - live, shootout: in place of the ladder's round end, after step 6. f_t = the first entry
 ///        of shootoutLine(next, t) for t = 1, 2, or none. If either is none the round ends, with
 ///        no k_up_next this step: exactly one team with an f wins (team_scores + 1), none is a
 ///        draw (winner_team 0, no score); round index + 1; k_round_end (subject 0, winner_team);
 ///        when the winning team reaches score_limit > 0, match_over with match_winner nullopt and
-///        k_match_end (subject 0, winner_team); intermission; eliminations cleared; RefillPouches.
-///        Each team's fighter becomes its front of this step: a surviving fighter stays the
-///        fighter through the intermission; a team whose line ran out has none (after a draw,
-///        neither has one).
-///        Otherwise, for each t in ascending order whose f_t differs from shootout_fighters[t]:
-///        shootout_fighters[t] = f_t and k_up_next (subject f_t, winner_team t); any change sets
-///        bout_start_tick = now. Then the bout clock (only when the round did not end): with
-///        time_limit_s > 0 and e = (now - bout_start_tick) in ticks - time_limit_s in ticks >= 1,
-///        for t = 1, 2 whose fighter has a body in the working roster, a DrainArmor{fighter,
-///        shootoutDrainStep(suit::describe(its ctx.world body's spawn.suit_type).armor, e)} when
-///        that amount is > 0, team 1 first. A fighter change therefore drains nothing in its step.
-///        The ladder's round clock (a round ends as a draw at time_limit_s) does not apply.
+///        k_match_end (subject 0, detail 0, winner_team); intermission; eliminations cleared;
+///        RefillPouches. Each team's fighter becomes its front of this step: a surviving fighter
+///        stays the fighter through the intermission; a team whose line ran out has none (after a
+///        draw, neither has one). Otherwise, for each t in ascending order whose f_t differs from
+///        shootout_fighters[t]: shootout_fighters[t] = f_t and k_up_next (subject f_t, winner_team
+///        t); any change sets bout_start_tick = now. Then the bout clock (only when the round did
+///        not end): with time_limit_s > 0 and e = (now - bout_start_tick) in ticks - time_limit_s
+///        in ticks >= 1, for t = 1, 2 whose fighter has a body in the working roster, a
+///        DrainArmor{fighter, shootoutDrainStep(suit::describe(its ctx.world body's
+///        spawn.suit_type).armor, e)} when that amount is > 0, team 1 first. A fighter change
+///        therefore drains nothing in its step. The ladder's round clock (a round ends as a draw at
+///        time_limit_s) does not apply.
 ///      - live, ladder (ladderRounds): on a valid slice-wars layout a capture (sliceWarsCapturer)
 ///        gives the capturer's team a point, round index + 1, k_round_end then k_match_end (subject
-///        the capturer), match over with that winner, intermission, eliminations cleared, then the
-///        slice-wars reset at the current front. Else the round ends when at most one duelist is
-///        not eliminated or time_limit_s > 0 has elapsed: one survivor scores for its team, none or
-///        several is a draw (no winner: nullopt, the event's subject 0; no score); round index + 1;
-///        k_round_end; match over (k_match_end, match_winner, agent 0 included) when the winner's
-///        team reaches score_limit > 0; intermission; eliminations cleared; RefillPouches; on slice
-///        wars the reset at the front moved by sliceWarsFrontAfterRound. No duelist slots: nothing
-///        happens.
+///        the capturer, detail k_verdict_detail_winner), match over with that winner, intermission,
+///        eliminations cleared, then the slice-wars reset at the current front. Else the round ends
+///        when at most one duelist is not eliminated or time_limit_s > 0 has elapsed: one survivor
+///        scores for its team, none or several is a draw (no winner: nullopt, the event's subject
+///        0; no score); round index + 1; k_round_end; match over (k_match_end with subject the
+///        winner and detail k_verdict_detail_winner, match_winner, agent 0 included) when the
+///        winner's team reaches score_limit > 0; intermission; eliminations cleared; RefillPouches;
+///        on slice wars the reset at the front moved by sliceWarsFrontAfterRound. No duelist slots:
+///        nothing happens.
 ///      - map level (ladder with match_limit > 0 or map_time_limit_s > 0; with both 0
 ///        nothing in this bullet happens): on each k_match_end of a round end (not slice wars'
 ///        capture) matches_played += 1 and match_wins[winner] += 1 (agent 0 included; nothing
@@ -289,7 +292,8 @@ struct MatchStep {
 ///        Ending the map: map_over, map_deciding false, map_winner = the verdict's winner (nullopt
 ///        when none), match_over true and match_winner = map_winner (the ladder rotation keeps it
 ///        at the front), phase intermission (an intermission the round end already entered is kept,
-///        not restamped), and k_map_end (subject map_winner or 0 without one, winner_team its team
+///        not restamped), and k_map_end (subject map_winner and detail k_verdict_detail_winner, or
+///        subject 0 and detail 0 without a winner; winner_team its team
 ///        record or 0 without a winner, value its match wins this map, 0 without a winner, the
 ///        current round index) after the round's events.
 ///      - live, continuous, k_lives: the score-limit check does not apply; team t in
@@ -314,11 +318,14 @@ struct MatchStep {
 ///        that is decided or spent into k_none) also announces k_match_end: winner_team
 ///        = the one team in [1, team_count] with the highest team score (team 0 for a teamless
 ///        mode's FFA bucket when team_count == 0), 0 when the highest score is shared, round index
-///        = the index after the increment; subject = for the teamless k_kills score-limit end,
-///        the agent with the highest agent_kills when exactly one agent holds that value, else 0;
-///        0 for every other end (k_ego_agent_id is 0 too, so a subject 0 alone does not tell
-///        the ego's win from no winner; killLimitWinner does). GameServer::tick re-derives the
-///        subject of a teamless k_match_end from killLimitWinner and the top scorer.
+///        = the index after the increment; for team_count == 0 and k_kills, at the score limit
+///        and at the time limit alike, subject = bankedLeader(next)'s value and detail
+///        k_verdict_detail_winner when it has one, else subject 0 and detail 0 (a tied top
+///        tally at the limit therefore ends the match without a winner); every other continuous
+///        end: subject 0, detail 0. detail tells the ego's win (subject 0, detail
+///        k_verdict_detail_winner) from no winner (subject 0, detail 0). GameServer::tick
+///        re-derives the subject and detail of a teamless non-k_kills k_match_end from the top
+///        scorer.
 ///      - intermission, once phase_ticks >= intermission_s (in ticks; earlier the step does
 ///        nothing in this bullet): ladder and not over -> promote; with at least
 ///        team_count entrants the next round starts once every duelist has a body (else it
@@ -473,12 +480,12 @@ struct ReadyTally {
 ///   index in [1, team_count] and 0 elsewhere; for every other kind all 0. Pure.
 [[nodiscard]] std::array<std::int64_t, k_max_teams + 1> startingScores(ModeRules const& rules);
 
-/// \brief The agent whose points reached a teamless score limit: with team_count == 0,
-///   ScoringKind::k_kills and score_limit > 0, the one agent holding the highest agent_kills
-///   value when that value is >= score_limit and no other agent holds it. nullopt in every other
-///   case (another mode, score_limit 0, top tally below the limit, a shared top tally). Agent 0
-///   (k_ego_agent_id) is a valid result. Pure.
-[[nodiscard]] std::optional<std::uint64_t> killLimitWinner(MatchState const& match);
+/// \brief The teamless points leader: with team_count == 0 and ScoringKind::k_kills, the one
+///   agent holding the highest agent_kills value when that value is > 0 and no other agent
+///   holds it. nullopt in every other case: another team_count or scoring kind, an empty
+///   agent_kills, a top value <= 0, or a top value shared by two or more agents. score_limit is
+///   not read. Agent 0 (k_ego_agent_id) is a valid result. Pure.
+[[nodiscard]] std::optional<std::uint64_t> bankedLeader(MatchState const& match);
 
 /// \brief What a kill by `killer` is worth under `rules`: `rules.flag_kill_holder` when `killer`
 ///   carries a flag in `world` (`flagIndexHeldBy(world.flags, killer)` has a value), else

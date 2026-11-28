@@ -642,15 +642,16 @@ ServerInfoData decodeServerInfo(std::vector<std::byte> const& datagram);
 std::vector<ScoreEntryData> decodeStats(std::vector<std::byte> const& datagram);
 
 /// \brief A k_match_summary datagram: the type byte, then every MatchSummary field in declaration
-///   order (u8 kind, u8 mode, u32 round_index, i64 tick ns, u64 winner_agent, u8 winner_team,
-///   k_max_teams + 1 x i64 team_scores, u8 row count, rows, u8 award count, awards), all
-///   little-endian. A row: u64 agent_id, u8 name length + bytes, u8 team_id, u8 present, the
-///   PlayerStats fields in declaration order (i64, top_speed i32), the MatchStatsRow counts in
-///   declaration order (i64 each), its eight highlights (fastest_grab, slowest_grab,
-///   quickest_conversion, longest_conversion, longest_pass, longest_midair_hit,
-///   longest_midair_kill, best_damage_window; each u8 set, i64 value, i64 tick ns, u64
-///   other_agent), u8 accuracy entry count then per entry (u8 weapon, i64 fired, i64 hit) in
-///   weapon order, u8 role, i64 score. An award: u8 kind, u64 agent_id, i64 value, one highlight.
+///   order (u8 kind, u8 mode, u32 round_index, i64 tick ns, u8 has_winner_agent (1 iff winner_agent
+///   has a value), u64 winner_agent (0 when absent), u8 winner_team, k_max_teams + 1 x i64
+///   team_scores, u8 row count, rows, u8 award count, awards), all little-endian. A row: u64
+///   agent_id, u8 name length + bytes, u8 team_id, u8 present, the PlayerStats fields in
+///   declaration order (i64, top_speed i32), the MatchStatsRow counts in declaration order (i64
+///   each), its eight highlights (fastest_grab, slowest_grab, quickest_conversion,
+///   longest_conversion, longest_pass, longest_midair_hit, longest_midair_kill, best_damage_window;
+///   each u8 set, i64 value, i64 tick ns, u64 other_agent), u8 accuracy entry count then per entry
+///   (u8 weapon, i64 fired, i64 hit) in weapon order, u8 role, i64 score. An award: u8 kind, u64
+///   agent_id, i64 value, one highlight.
 /// \pre `summary.rows.size() <= k_max_summary_rows`, every name <= k_max_player_name_bytes,
 ///   awards.size() <= k_award_kind_count.
 std::vector<std::byte> encodeMatchSummary(MatchSummary const& summary);
@@ -658,7 +659,8 @@ std::vector<std::byte> encodeMatchSummary(MatchSummary const& summary);
 /// \brief The MatchSummary encodeMatchSummary wrote (decode(encode(s)) == s).
 /// \detail Throws std::runtime_error on a datagram of another type, a truncated one ("net
 ///   message: truncated match summary"), a kind byte >= 2, a mode byte >= k_all_mode_kinds.size(),
-///   a row count > k_max_summary_rows, a weapon byte >= weapon::WeaponType::k_count, a role byte
+///   a has_winner_agent byte other than 0 or 1, a row count > k_max_summary_rows, a weapon byte
+///   >= weapon::WeaponType::k_count, a role byte
 ///   >= k_player_role_count, an award kind >= k_award_kind_count, a name length >
 ///   k_max_player_name_bytes, or hit > fired ("net message: bad match summary"). A non-zero
 ///   `present` or highlight `set` byte reads as true. A datagram that ends inside a row's score is
