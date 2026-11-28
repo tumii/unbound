@@ -620,9 +620,8 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     for (std::size_t i = 0; i < next.deployables.size(); ++i) {
         DeployableState& deployable = next.deployables[i];
         if (deployable.live.hitpoints <= 0) continue;
-        if (boundsContain(play_bounds,
-                          static_cast<double>(toMillimeters(deployable.spawn.center.x)),
-                          static_cast<double>(toMillimeters(deployable.spawn.center.y)))) {
+        if (boundsContain(play_bounds, static_cast<double>(toMillimeters(deployable.live.center.x)),
+                          static_cast<double>(toMillimeters(deployable.live.center.y)))) {
             continue;
         }
         deployable.live.hitpoints = 0;
@@ -705,7 +704,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             mine_chain_progressed = true;
 
             Explosion explosion;
-            explosion.position = mine.spawn.center;
+            explosion.position = mine.live.center;
             explosion.source_weapon = mineBlastWeapon(mine.spawn.payload);
             explosion.spawn_timestamp = next.tick;
             local_explosions.push_back(ExplosionEvent{next.tick, mine.spawn.owner,

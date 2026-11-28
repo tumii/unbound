@@ -103,9 +103,9 @@ DeployableFallTick stepDeployableFall(DeployableState const& d, GameMap const& m
 
     double const dt_s = mp_units::value_cast<double>(dt).numerical_value_in(s);
     double const hz = static_cast<double>(d.spawn.half_extents.z.numerical_value_in(mm));
-    double cx = static_cast<double>(d.spawn.center.x.numerical_value_in(mm));
-    double cy = static_cast<double>(d.spawn.center.y.numerical_value_in(mm));
-    double cz = static_cast<double>(d.spawn.center.z.numerical_value_in(mm));
+    double cx = static_cast<double>(d.live.center.x.numerical_value_in(mm));
+    double cy = static_cast<double>(d.live.center.y.numerical_value_in(mm));
+    double cz = static_cast<double>(d.live.center.z.numerical_value_in(mm));
     double const vx = static_cast<double>(d.live.fall_velocity.x.numerical_value_in(mm / s));
     double const vy = static_cast<double>(d.live.fall_velocity.y.numerical_value_in(mm / s));
     double const vz = static_cast<double>(d.live.fall_velocity.z.numerical_value_in(mm / s));
@@ -185,7 +185,7 @@ DeployableFallTick stepDeployableFall(DeployableState const& d, GameMap const& m
     }
 
     DeployableState& next = out.next;
-    next.spawn.center = freeWholeMmCentre(map, other_solids, cx, cy, cz);
+    next.live.center = freeWholeMmCentre(map, other_solids, cx, cy, cz);
     next.live.falling = falling;
     next.live.fall_velocity =
         falling ? Vec3<ExactSpeed>{exactSpeedFromMmPerS(v1x), exactSpeedFromMmPerS(v1y),

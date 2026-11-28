@@ -314,7 +314,7 @@ TEST(MarkerBeamStartOffsetTest, TheEgosWristBeamInFirstPersonStartsAtItsWristPoi
 DeployableState shellDeployable(DeployableKind kind) {
     DeployableState d;
     d.spawn.kind = kind;
-    d.spawn.center = Vec3Point<ExactLength>{1234 * mm, -567 * mm, 890 * mm};
+    d.live.center = Vec3Point<ExactLength>{1234 * mm, -567 * mm, 890 * mm};
     d.spawn.half_extents = kind == DeployableKind::k_box
                                ? Vec3<ExactLength>{400 * mm, 250 * mm, 600 * mm}
                                : deployableHalfExtents(kind);
@@ -338,9 +338,9 @@ void expectSolidCornersInside(DeployableState const& d, ShieldShellBox const& sh
         for (int sy : {-1, 1}) {
             for (int sz : {-1, 1}) {
                 expectStrictlyInside(shell,
-                                     {mmOf(d.spawn.center.x) + sx * mmOf(d.spawn.half_extents.x),
-                                      mmOf(d.spawn.center.y) + sy * mmOf(d.spawn.half_extents.y),
-                                      mmOf(d.spawn.center.z) + sz * mmOf(d.spawn.half_extents.z)});
+                                     {mmOf(d.live.center.x) + sx * mmOf(d.spawn.half_extents.x),
+                                      mmOf(d.live.center.y) + sy * mmOf(d.spawn.half_extents.y),
+                                      mmOf(d.live.center.z) + sz * mmOf(d.spawn.half_extents.z)});
             }
         }
     }
@@ -351,9 +351,9 @@ TEST(DeployableShieldShellBoxTest, BoxAndMineShellsAreCentredAndUniformlyInflate
     for (DeployableKind kind : {DeployableKind::k_box, DeployableKind::k_mine}) {
         DeployableState const d = shellDeployable(kind);
         ShieldShellBox const shell = deployableShieldShellBox(d);
-        EXPECT_NEAR(mmOf(d.spawn.center.x), shell.center_mm.x, k_tol_mm);
-        EXPECT_NEAR(mmOf(d.spawn.center.y), shell.center_mm.y, k_tol_mm);
-        EXPECT_NEAR(mmOf(d.spawn.center.z), shell.center_mm.z, k_tol_mm);
+        EXPECT_NEAR(mmOf(d.live.center.x), shell.center_mm.x, k_tol_mm);
+        EXPECT_NEAR(mmOf(d.live.center.y), shell.center_mm.y, k_tol_mm);
+        EXPECT_NEAR(mmOf(d.live.center.z), shell.center_mm.z, k_tol_mm);
         double const ix = shell.half_extents_mm.x - mmOf(d.spawn.half_extents.x);
         EXPECT_GT(ix, 0.0);
         EXPECT_NEAR(ix, shell.half_extents_mm.y - mmOf(d.spawn.half_extents.y), k_tol_mm);

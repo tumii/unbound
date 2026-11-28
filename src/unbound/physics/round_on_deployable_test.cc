@@ -44,7 +44,7 @@ WorldState roundFacingBox(WeaponType w, std::int64_t speed_mm_s, std::uint8_t ow
     DeployableState box;
     box.spawn.id = k_box;
     box.spawn.team_id = box_team;
-    box.spawn.center = Vec3Point<ExactLength>{1000 * mm, 0 * mm, 800 * mm};
+    box.live.center = Vec3Point<ExactLength>{1000 * mm, 0 * mm, 800 * mm};
     box.spawn.half_extents = Vec3<ExactLength>{300 * mm, 300 * mm, 300 * mm};
     box.spawn.hitpoints_max = k_box_hitpoints;
     box.live.hitpoints = k_box_hitpoints;

@@ -1078,7 +1078,7 @@ void putDeployable(Bytes& b, DeployableState const& d) {
     putU64(b, d.spawn.id);
     putU64(b, d.spawn.owner);
     putU8(b, d.spawn.team_id);
-    putPoint(b, d.spawn.center);
+    putPoint(b, d.live.center);
     putHalfExtents(b, d.spawn.half_extents);
     putU16(b, d.spawn.yaw);
     putI32(b, d.live.hitpoints);
@@ -1112,7 +1112,7 @@ DeployableState getDeployable(Reader& r) {
     d.spawn.id = r.u64();
     d.spawn.owner = r.u64();
     d.spawn.team_id = checkedTeam(r);
-    d.spawn.center = getPoint(r);
+    d.live.center = getPoint(r);
     d.spawn.half_extents = getHalfExtents(r);
     if (d.spawn.half_extents.x <= 0 * mm || d.spawn.half_extents.y <= 0 * mm ||
         d.spawn.half_extents.z <= 0 * mm) {

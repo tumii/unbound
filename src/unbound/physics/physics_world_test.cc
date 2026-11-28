@@ -680,7 +680,7 @@ TEST(StepWorldDeployablesTest, ProtectorFiresAChaingunRoundAtAHostileDisc) {
     turret.spawn.owner = 1;
     turret.spawn.team_id = 0;
     turret.spawn.kind = DeployableKind::k_protector_turret;
-    turret.spawn.center = Vec3Point<ExactLength>{0 * mm, 0 * mm, 1000 * mm};
+    turret.live.center = Vec3Point<ExactLength>{0 * mm, 0 * mm, 1000 * mm};
     turret.spawn.half_extents = deployableHalfExtents(DeployableKind::k_protector_turret);
     turret.live.hitpoints =
         extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints;
@@ -745,7 +745,7 @@ TEST(StepWorldDeployablesTest, ProtectorRoundKeepsItsMuzzleSpawnPointAsPrevPosit
     turret.spawn.owner = 1;
     turret.spawn.team_id = 0;
     turret.spawn.kind = DeployableKind::k_protector_turret;
-    turret.spawn.center = Vec3Point<ExactLength>{0 * mm, 0 * mm, 1000 * mm};
+    turret.live.center = Vec3Point<ExactLength>{0 * mm, 0 * mm, 1000 * mm};
     turret.spawn.half_extents = deployableHalfExtents(DeployableKind::k_protector_turret);
     turret.live.hitpoints =
         extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints;
@@ -7775,7 +7775,7 @@ DeployableState makeTestDeployable(std::uint64_t id, double cx, double cy, doubl
                                    double hy, double hz) {
     DeployableState d;
     d.spawn.id = id;
-    d.spawn.center =
+    d.live.center =
         Vec3Point<ExactLength>{static_cast<Millimeters>(cx) * mm, static_cast<Millimeters>(cy) * mm,
                                static_cast<Millimeters>(cz) * mm};
     d.spawn.half_extents =
@@ -7790,13 +7790,13 @@ DeployableState makeTestDeployable(std::uint64_t id, double cx, double cy, doubl
 // (-x) face, guaranteed to cross into it in one tick.
 ProjectileState makeChainguRoundInto(DeployableState const& target, std::uint64_t owner) {
     double const near_face_mm =
-        toMillimeters(target.spawn.center.x) - toMillimeters(target.spawn.half_extents.x);
+        toMillimeters(target.live.center.x) - toMillimeters(target.spawn.half_extents.x);
     ProjectileState round;
     round.spawn.weapon = weapon::WeaponType::k_chaingun_s;
     round.spawn.owner = owner;
     round.live.position =
         Vec3Point<ExactLength>{static_cast<Millimeters>(near_face_mm - 100.0) * mm,
-                               target.spawn.center.y, target.spawn.center.z};
+                               target.live.center.y, target.live.center.z};
     round.live.prev_position = round.live.position;
     round.live.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
     return round;
@@ -8004,14 +8004,14 @@ TEST(StepWorldDeployablesTest, MineDrivenToZeroHitpointsExplodesDamagesNearbyAge
     DeployableState mine;
     mine.spawn.id = 7;
     mine.spawn.kind = DeployableKind::k_mine;
-    mine.spawn.center = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1000 * mm};
+    mine.live.center = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1000 * mm};
     mine.spawn.half_extents = deployableHalfExtents(DeployableKind::k_mine);
     mine.live.hitpoints = k_mine_hitpoints;
     mine.spawn.hitpoints_max = k_mine_hitpoints;
     world.deployables = {mine};
     world.projectiles = {makeChainguRoundInto(mine, /*owner=*/42)};
 
-    // Off the round's own flight line (which runs along y = mine.spawn.center.y), so any damage it
+    // Off the round's own flight line (which runs along y = mine.live.center.y), so any damage it
     // takes can only be the mine's splash, never a direct hit from the round itself.
     PlayerState nearby = freshAgent();
     nearby.spawn.agent_id = 1;
@@ -8048,7 +8048,7 @@ TEST(StepWorldDeployablesTest, TeammatesChaingunRoundDestroysATeammatesMineWithF
     mine.spawn.kind = DeployableKind::k_mine;
     mine.spawn.owner = 1;
     mine.spawn.team_id = 0;  // The only value placedDeployable ever gives it
-    mine.spawn.center = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1000 * mm};
+    mine.live.center = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1000 * mm};
     mine.spawn.half_extents = deployableHalfExtents(DeployableKind::k_mine);
     mine.live.hitpoints = k_mine_hitpoints;
     mine.spawn.hitpoints_max = k_mine_hitpoints;
@@ -8092,7 +8092,7 @@ TEST(StepWorldDeployablesTest, TeammatesBlastDestroysATeammatesMineWithFriendlyF
     mine.spawn.team_id = 0;
     // Off the bolt's own straight-down flight line (x=y=0), so any damage it takes is splash,
     // never a direct hit from the bolt itself.
-    mine.spawn.center = Vec3Point<ExactLength>{2000 * mm, 0 * mm, 50 * mm};
+    mine.live.center = Vec3Point<ExactLength>{2000 * mm, 0 * mm, 50 * mm};
     mine.spawn.half_extents = deployableHalfExtents(DeployableKind::k_mine);
     mine.live.hitpoints = k_mine_hitpoints;
     mine.spawn.hitpoints_max = k_mine_hitpoints;
@@ -8148,7 +8148,7 @@ TEST(StepWorldDeployablesTest,
     turret.spawn.kind = DeployableKind::k_protector_turret;
     turret.spawn.owner = 1;
     turret.spawn.team_id = 2;
-    turret.spawn.center = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1000 * mm};
+    turret.live.center = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1000 * mm};
     turret.spawn.half_extents = deployableHalfExtents(DeployableKind::k_protector_turret);
     turret.live.hitpoints =
         extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints;
@@ -8186,7 +8186,7 @@ TEST(StepWorldDeployablesTest, MinesSplashDamageIsCreditedToTheMinesOwnerNotItsD
     mine.spawn.kind = DeployableKind::k_mine;
     mine.spawn.owner = 5;  // the mine's own placer
     mine.spawn.team_id = 0;
-    mine.spawn.center = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1000 * mm};
+    mine.live.center = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1000 * mm};
     mine.spawn.half_extents = deployableHalfExtents(DeployableKind::k_mine);
     mine.live.hitpoints = k_mine_hitpoints;
     mine.spawn.hitpoints_max = k_mine_hitpoints;
@@ -8228,7 +8228,7 @@ TEST(StepWorldDeployablesTest, TwoMinesOneMeterApartChainReactInTheSameTick) {
     DeployableState mine_a;
     mine_a.spawn.id = 1;
     mine_a.spawn.kind = DeployableKind::k_mine;
-    mine_a.spawn.center = Vec3Point<ExactLength>{0 * mm, 0 * mm, 1000 * mm};
+    mine_a.live.center = Vec3Point<ExactLength>{0 * mm, 0 * mm, 1000 * mm};
     mine_a.spawn.half_extents = deployableHalfExtents(DeployableKind::k_mine);
     mine_a.live.hitpoints = 0;  // already detonating this tick
     mine_a.spawn.hitpoints_max = k_mine_hitpoints;
@@ -8236,7 +8236,7 @@ TEST(StepWorldDeployablesTest, TwoMinesOneMeterApartChainReactInTheSameTick) {
     DeployableState mine_b;
     mine_b.spawn.id = 2;
     mine_b.spawn.kind = DeployableKind::k_mine;
-    mine_b.spawn.center =
+    mine_b.live.center =
         Vec3Point<ExactLength>{1000 * mm, 0 * mm, 1000 * mm};  // 1m away, well within R
     mine_b.spawn.half_extents = deployableHalfExtents(DeployableKind::k_mine);
     mine_b.live.hitpoints = k_mine_hitpoints;  // still alive, but inside mine_a's blast
@@ -8274,7 +8274,7 @@ TEST(StepWorldDeployablesTest, ShockMineBlastOverchargesTheNearbyAgentItDamages)
     mine.spawn.id = 9;
     mine.spawn.kind = DeployableKind::k_mine;
     mine.spawn.payload = weapon::PayloadType::k_shock;
-    mine.spawn.center = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1000 * mm};
+    mine.live.center = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1000 * mm};
     mine.spawn.half_extents = deployableHalfExtents(DeployableKind::k_mine);
     mine.live.hitpoints = k_mine_hitpoints;
     mine.spawn.hitpoints_max = k_mine_hitpoints;
@@ -8315,7 +8315,7 @@ TEST(StepWorldDeployablesTest, MineArmsThenDetonatesOnTheRetreatTickAfterAlertin
     DeployableState mine;
     mine.spawn.id = 1;
     mine.spawn.kind = DeployableKind::k_mine;
-    mine.spawn.center =
+    mine.live.center =
         Vec3Point<ExactLength>{0 * mm, 0 * mm, static_cast<Millimeters>(heavy_center_z_mm) * mm};
     mine.spawn.half_extents = deployableHalfExtents(DeployableKind::k_mine);
     mine.live.hitpoints = k_mine_hitpoints;
@@ -8700,7 +8700,7 @@ BlastOutcome shootMineNextToRestingAgent(GameMap const& map, weapon::PayloadType
     mine.spawn.id = 9;
     mine.spawn.kind = DeployableKind::k_mine;
     mine.spawn.payload = payload;
-    mine.spawn.center = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1000 * mm};
+    mine.live.center = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1000 * mm};
     mine.spawn.half_extents = deployableHalfExtents(DeployableKind::k_mine);
     mine.live.hitpoints = k_mine_hitpoints;
     mine.spawn.hitpoints_max = k_mine_hitpoints;
@@ -10205,7 +10205,7 @@ DeployableState foreignDeployable(DeployableKind kind, std::uint64_t id,
     d.spawn.owner = 7;
     d.spawn.team_id = 1;
     d.spawn.half_extents = deployableHalfExtents(kind);
-    d.spawn.center = center;
+    d.live.center = center;
     d.live.hitpoints = 100;
     d.spawn.hitpoints_max = 100;
     return d;
@@ -10233,7 +10233,7 @@ BlockedPlacement runBlockedPlacement(WorldState const& world, GameMap const& map
                     return w.spawn.id == d.spawn.id;
                 })) {
                 placed_at = i;
-                spot = d.spawn.center;
+                spot = d.live.center;
             }
         }
     }
@@ -10298,7 +10298,7 @@ TEST(StepWorldPlacementBlockedTest, ARefusedProtectorPlacementKeepsThePlacersOwn
     world.agents = {heavyProtectorPlacer()};
     DeployableState own = foreignDeployable(DeployableKind::k_protector_turret, 800,
                                             Vec3Point<ExactLength>{-30'000 * mm, 0 * mm, 0 * mm});
-    own.spawn.center.z = own.spawn.half_extents.z;
+    own.live.center.z = own.spawn.half_extents.z;
     own.spawn.owner = world.agents[0].spawn.agent_id;
     world.deployables = {own};
     world.next_deployable_id = 801;
