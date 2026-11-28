@@ -194,8 +194,10 @@ struct ArmReadySearchResult {
 ///   view pitches 0.1 degrees apart (animation/human_arm_pose.hpp's eased-steady bound).
 inline constexpr double k_steady_palm_step_max_mm = 25.0;
 
-/// \brief The steady intervals of `type` on its own holds, one entry per gun a small or
-///   medium carrier of `type` holds in `heldCases(type, k_full)` (ascending `WeaponType`).
+/// \brief The steady and support intervals of `type` on its own holds, one entry per gun a
+///   side-arm, small or medium carrier of `type` holds in `heldCases(type, k_full)` (ascending
+///   `WeaponType`); on a side-arm carrier the interval is where the left hand supports the right
+///   (`HandHold::k_support`), on small and medium where it steadies the gun.
 ///   Deterministic.
 /// \pre `type` valid; `table.suit == type`, well formed.
 /// \detail First every gun steadies everywhere (interval `[-1000, 1000]`): a pitch of
@@ -211,8 +213,8 @@ inline constexpr double k_steady_palm_step_max_mm = 25.0;
 ///   cross, or that no longer steadies fully at level aim (`steadyPitchWeight(interval, 0) < 1`),
 ///   becomes `k_no_steady_pitch`; and, in the same round, an interval whose settled left palm
 ///   centre steps more than `k_steady_palm_step_max_mm` between view pitches 0.1 degrees apart
-///   from -89 to +89 on a small or medium carrier the suit has that holds the gun (standing,
-///   view yaw 0, the target 10 m out on the view ray, the laser not shown, the motion
+///   from -89 to +89 on every side-arm, small or medium carrier the suit has that holds the gun
+///   (standing, view yaw 0, the target 10 m out on the view ray, the laser not shown, the motion
 ///   `bodyMotionTarget`) moves the end nearer to the largest step one pitch of
 ///   `k_arm_layout_pitches` inward (the lower end when equally near); until a round changes
 ///   nothing. So the left hand has no violation on `k_full` with the result, its palm eases
