@@ -46,6 +46,12 @@ struct WeaponPart {
     bool folds = false;
     bool breaks = false;
     MilliMeterI32 corner_radius{};
+    /// \brief Whether the part is an opening (a bore or a chamber mouth) drawn darker than the gun:
+    ///   the 3D renderer draws it in the weapon colour scaled by `k_weapon_part_dark_scale`, the 2D
+    ///   renderer not at all. Every clearance, cover and layout checker treats it as any other
+    ///   solid. True only for the light pistol's bore and the revolver's bore and six chambers;
+    ///   false for every other part of every weapon.
+    bool dark = false;
 };
 
 }  // namespace modelling

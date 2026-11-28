@@ -772,9 +772,13 @@ struct RoundedBoxSolids {
 ///   `addOrientedBox`, `k_cylinder` parts via `addOrientedCylinder(center, forward, half_extents.x,
 ///   half_extents.z, colour)`, `k_frustum` parts via `addOrientedFrustum(center - forward *
 ///   half_extents.z, center + forward * half_extents.z, half_extents.y, half_extents.x, colour)`:
-///   rear radius at the rear end, front radius at the front end), plus `pistolMagazinePose(state,
-///   aim, now)` when engaged, as one `k_box` part in the colour of the weapon being
-///   reloaded, `color_for_weapon(state.spawn.loadout.weapons[state.live.slots.current])`. `aim`
+///   rear radius at the rear end, front radius at the front end; a part with `dark`, a bore or a
+///   chamber mouth, in `scaledRgb(colour, k_weapon_part_dark_scale)` instead of `colour`), plus
+///   `pistolMagazinePose(state, aim, now)` when engaged, as one `k_box` part in the colour of the
+///   weapon being reloaded,
+///   `color_for_weapon(state.spawn.loadout.weapons[state.live.slots.current])`; while it is
+///   engaged, the current slot's parts are drawn through `withoutSeatedMagazine` (the loose
+///   magazine replaces the light pistol's seated one, so a magazine is never drawn twice). `aim`
 ///   drives every hand/shoulder/side/back pose's orientation -- the caller supplies it (the ego's
 ///   own `weaponAim` of its own aim point for itself; a remote agent's comes off the wire, see
 ///   `kinematics/weapon_pose.hpp`'s `weaponAimOf`). `color_for_weapon` resolves each part's colour

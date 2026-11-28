@@ -1420,8 +1420,11 @@ void drawWeaponBoxRect(SDL_Renderer* renderer, Camera const& camera, Slice const
 /// \brief One posed weapon part through `drawWeaponBoxRect`: a `k_box`, `k_rounded_box` or
 ///   `k_cylinder` part as its own pose; a `k_frustum` part as its bounding box, the pose with
 ///   `half_extents.x` and `.y` both set to the larger of its two radii (front `x`, rear `y`).
+///   Nothing for a `dark` part (a bore or a chamber mouth): its rect lies inside the solid that
+///   holds it and would paint a stripe across it.
 void drawWeaponPartRect(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                         WeaponPartPose const& part, SDL_FColor color) {
+    if (part.dark) return;
     if (part.shape != WeaponPartShape::k_frustum) {
         drawWeaponBoxRect(renderer, camera, slice, part.pose, color);
         return;
@@ -1441,9 +1444,11 @@ void drawWeaponPartRect(SDL_Renderer* renderer, Camera const& camera, Slice cons
 // - weaponOpenFraction(state, now, slot), shotgunBreakRad(state, slot, now), carrierClass(suit,
 // weapons, slot)) (animation/baton_parts.hpp: weaponPartPoses except the swung shock baton's rod
 // and head; the carrier picks the trigger box or the rail), plus the loose pistol
-// magazine (pistolMagazinePose) during a pistol reload in the pistol's colour; every part
-// (cylinders included) draws through the same drawWeaponBoxRect projection (drawWeaponPartRect: a
-// frustum as its bounding box), using its own half_extents.y/.z as the rect's bounding box. Colour
+// magazine (pistolMagazinePose) during a pistol reload in the pistol's colour; while it is drawn,
+// the current slot's parts go through withoutSeatedMagazine (the loose magazine replaces the
+// seated one). Every part (cylinders included) draws through the same drawWeaponBoxRect projection
+// (drawWeaponPartRect: a frustum as its bounding box, a dark part not at all), using its own
+// half_extents.y/.z as the rect's bounding box. Colour
 // is `weaponColor`, not the plain `weaponColor`: identical to it for every weapon but
 // `k_shock_baton` (which only a melee slot can ever hold), where it reads cyan instead of the
 // fallback red `weaponColor` would otherwise give a row whose own `kind` is the neutral placeholder
@@ -1454,6 +1459,8 @@ void drawWeaponBoxes(SDL_Renderer* renderer, Camera const& camera, Slice const& 
                      WeaponAim const& aim, TickPoint now) {
     std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> const poses =
         weaponBoxPoses(state, aim, now, BodyMotion{}, presentation);
+    std::optional<WeaponBoxPose> const magazine =
+        pistolMagazinePose(state, aim, now, BodyMotion{}, presentation);
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
         if (!poses[i].has_value()) continue;
         weapon::WeaponType const weapon = state.spawn.loadout.weapons[i];
@@ -1461,16 +1468,18 @@ void drawWeaponBoxes(SDL_Renderer* renderer, Camera const& camera, Slice const& 
         double const spin_rad =
             chaingunSpinAngle(state, presentation, slot, now) + crossbowSpinAngle(state, slot);
         double const fold = 1.0 - weaponOpenFraction(state, presentation, now, slot);
-        WeaponPartPoses const parts = drawnWeaponParts(
-            *poses[i], weapon, spin_rad, fold, shotgunBreakRad(state, slot, now),
-            carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons, slot));
+        weapon::WeaponCategoryType const carrier =
+            carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons, slot);
+        WeaponPartPoses parts = drawnWeaponParts(*poses[i], weapon, spin_rad, fold,
+                                                 shotgunBreakRad(state, slot, now), carrier);
+        if (magazine.has_value() && i == state.live.slots.current) {
+            parts = withoutSeatedMagazine(parts, weapon, carrier);
+        }
         SDL_FColor const color = weaponColor(weapon);
         for (std::size_t j = 0; j < parts.count; ++j) {
             drawWeaponPartRect(renderer, camera, slice, parts.parts[j], color);
         }
     }
-    std::optional<WeaponBoxPose> const magazine =
-        pistolMagazinePose(state, aim, now, BodyMotion{}, presentation);
     if (magazine.has_value()) {
         drawWeaponBoxRect(renderer, camera, slice, *magazine,
                           weaponColor(state.spawn.loadout.weapons[state.live.slots.current]));
