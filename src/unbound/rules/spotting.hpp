@@ -12,6 +12,8 @@
 
 namespace unbound {
 
+// ISSUE 26-11-28-05 Releasing the wrist laser clearing the spot mark is unstated
+
 /// \brief A spot: `spotter` started marking enemy `target` and the cooldowns let it through.
 struct Spot {
     std::uint64_t spotter = 0;
