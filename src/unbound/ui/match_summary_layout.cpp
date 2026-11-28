@@ -66,7 +66,7 @@ SummaryPlayer playerOf(SummaryRow const& row, std::vector<SummaryColumnId> const
     player.name = row.name;
     player.team_id = row.team_id;
     player.present = row.present;
-    player.winner = summary.winner_agent != 0 && row.agent_id == summary.winner_agent;
+    player.winner = summary.winner_agent.has_value() && row.agent_id == *summary.winner_agent;
     for (SummaryColumnId column : columns) player.cells.push_back(summaryCell(column, row));
     if (with_accuracy) {
         auto ranking = accuracyRanking(row.stats);
@@ -310,8 +310,8 @@ MatchSummaryLayout layoutMatchSummary(MatchSummary const& summary, render::Speed
     }
     if (summary.winner_team != 0) {
         layout.verdict = teamDisplayName(summary.winner_team) + " WINS";
-    } else if (summary.winner_agent != 0) {
-        layout.verdict = playerName(summary, summary.winner_agent) + " WINS";
+    } else if (summary.winner_agent.has_value()) {
+        layout.verdict = playerName(summary, *summary.winner_agent) + " WINS";
     } else {
         layout.verdict = "DRAW";
     }

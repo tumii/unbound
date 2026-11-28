@@ -211,9 +211,10 @@ struct MatchSummary {
     MatchSummaryKind kind = MatchSummaryKind::k_match;
     ModeKind mode = ModeKind::k_roam;
     std::uint32_t round_index = 0;
-    TickPoint tick = tickFromNanos(0);  ///< the world tick the summary was built at
-    std::uint64_t winner_agent = 0;     ///< the k_match_end subject (0 = none)
-    std::uint8_t winner_team = 0;       ///< the k_match_end winner_team (0 = draw or none)
+    TickPoint tick = tickFromNanos(0);          ///< the world tick the summary was built at
+    std::optional<std::uint64_t> winner_agent;  ///< the verdict's winner (any id, 0 included);
+                                                ///< nullopt = no agent winner
+    std::uint8_t winner_team = 0;               ///< the k_match_end winner_team (0 = draw or none)
     std::array<std::int64_t, k_max_teams + 1> team_scores{};
     std::vector<SummaryRow> rows;
     std::vector<Award> awards;  ///< empty for k_match

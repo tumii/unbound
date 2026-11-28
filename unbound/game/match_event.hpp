@@ -51,6 +51,12 @@ inline constexpr std::uint8_t k_kill_detail_crater = 253;
 ///   every other k_kill carries 0.
 inline constexpr std::int32_t k_kill_value_midair = 1;
 
+/// \brief `MatchEventData::detail` of a k_match_end or k_map_end whose `subject_agent` names the
+///   winner. Any agent id is a valid winner, k_ego_agent_id (0) included. Every other k_match_end
+///   or k_map_end carries detail 0 and subject 0 (a draw, a teamless match without a leader, an
+///   abandoned or undecided map).
+inline constexpr std::uint8_t k_verdict_detail_winner = 1;
+
 /// \brief One announcement. Which fields carry meaning depends on `kind`.
 /// \detail Server-assigned ids start at 1, so 0 reads as "none" -- with the
 /// listen-server host's own ego (locally id 0) the same standing exception it
@@ -60,9 +66,10 @@ inline constexpr std::int32_t k_kill_value_midair = 1;
 ///   k_round_end    subject = the surviving duelist (0 = draw), winner_team its
 ///                  team (0 = nobody scored)
 ///   k_match_end    subject = the match winner (a teamless continuous match: the
-///                  top scorer; any other continuous match: 0), winner_team its
-///                  team (0 = draw, or a teamless mode); subject 0 and
-///                  winner_team 0 = a draw
+///                  points leader; any other continuous match: 0), winner_team its
+///                  team (0 = draw, or a teamless mode), detail = k_verdict_detail_winner
+///                  when subject names the winner (any id, 0 included), else 0 and
+///                  subject 0; detail 0 and winner_team 0 = a draw
 ///   k_up_next      subject = the player just promoted into a duelist slot,
 ///                  winner_team = the slot it took -- its cue to pick a spawn
 ///   k_elimination  subject = the agent knocked out of this round,
@@ -96,8 +103,10 @@ inline constexpr std::int32_t k_kill_value_midair = 1;
 ///   k_overtime     a continuous match's live phase entered (or changed) overtime: detail = the
 ///                  OvertimeKind being entered as a byte (1 sudden death, 2 flag held),
 ///                  round_index = the current round index, winner_team 0, subjects 0
-///   k_map_end      subject = the map winner (0 = none), winner_team = its team record at the
-///                  event, value = its match wins this map, round_index = the current index
+///   k_map_end      subject = the map winner, winner_team = its team record at the
+///                  event, value = its match wins this map, round_index = the current index,
+///                  detail = k_verdict_detail_winner when subject names the winner (any id, 0
+///                  included), else 0 and subject 0
 ///   k_countdown    the warmup's ready countdown: value = whole seconds left (3, 2, 1), or 0 as
 ///                  the live phase starts; round_index = the current index, subjects 0,
 ///                  winner_team 0, detail 0

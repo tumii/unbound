@@ -14,6 +14,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/game_mode.hpp"
+#include "unbound/game/match_event.hpp"
 #include "unbound/kinematics/rubber_patch.hpp"
 #include "unbound/state/rubber_patch.hpp"
 
@@ -256,6 +257,7 @@ TEST(MatchBannerTest, ATeamlessMatchWonByATopScorerReadsWonForItAndOverForTheRes
     event.kind = MatchEventKind::k_match_end;
     event.subject_agent = 3;
     event.winner_team = 0;
+    event.detail = k_verdict_detail_winner;
     constexpr MatchBannerViewer k_winner{3, 0};
     constexpr MatchBannerViewer k_other{4, 0};
     EXPECT_EQ(matchBannerFor(event, k_winner).kind, MatchBannerKind::k_match_won);
@@ -274,6 +276,7 @@ TEST(MatchBannerTest, ARoundBasedMatchEndWithASubjectKeepsWonForTheSubject) {
     event.kind = MatchEventKind::k_match_end;
     event.subject_agent = 7;
     event.winner_team = 0;  // the subject alone decides it
+    event.detail = k_verdict_detail_winner;
     EXPECT_EQ(matchBannerFor(event, k_duelist).kind, MatchBannerKind::k_match_won);
     EXPECT_EQ(matchBannerFor(event, k_opponent).kind, MatchBannerKind::k_match_lost);
     EXPECT_EQ(matchBannerFor(event, k_spectator).kind, MatchBannerKind::k_match_over);
@@ -324,6 +327,7 @@ TEST(MatchBannerTest, AMapEndReadsWonForItsWinnerAndOverForEveryoneElse) {
     MatchEventData event;
     event.kind = MatchEventKind::k_map_end;
     event.subject_agent = 7;
+    event.detail = k_verdict_detail_winner;
     event.winner_team = 1;
     event.value = 3;
     MatchBanner const won = matchBannerFor(event, k_duelist);
@@ -343,6 +347,78 @@ TEST(MatchBannerTest, AMapEndWithoutAWinnerIsOverForEverybody) {
          {k_duelist, k_spectator, MatchBannerViewer{0, k_spectator_team}}) {
         EXPECT_EQ(matchBannerFor(event, viewer).kind, MatchBannerKind::k_map_over);
     }
+}
+
+TEST(MatchBannerTest, AMarkedMatchEndForAgentZeroReadsWonForTheEgo) {
+    MatchEventData event;
+    event.kind = MatchEventKind::k_match_end;
+    event.subject_agent = 0;
+    event.detail = k_verdict_detail_winner;
+    MatchBanner const won = matchBannerFor(event, MatchBannerViewer{0, 0});
+    EXPECT_EQ(won.kind, MatchBannerKind::k_match_won);
+    EXPECT_STREQ(won.text, "MATCH WON");
+    EXPECT_EQ(matchBannerFor(event, MatchBannerViewer{0, 1}).kind, MatchBannerKind::k_match_won)
+        << "the subject wins on a numbered team too";
+}
+
+TEST(MatchBannerTest, AMarkedMatchEndReadsLostForAnotherTeamViewerAndOverForTheRest) {
+    for (std::uint64_t const subject : {std::uint64_t{0}, std::uint64_t{7}}) {
+        MatchEventData event;
+        event.kind = MatchEventKind::k_match_end;
+        event.subject_agent = subject;
+        event.detail = k_verdict_detail_winner;
+        std::uint64_t const other = subject == 0 ? 7 : 0;
+        EXPECT_EQ(matchBannerFor(event, MatchBannerViewer{subject, 0}).kind,
+                  MatchBannerKind::k_match_won)
+            << subject;
+        EXPECT_EQ(matchBannerFor(event, MatchBannerViewer{other, 2}).kind,
+                  MatchBannerKind::k_match_lost)
+            << subject;
+        EXPECT_EQ(matchBannerFor(event, MatchBannerViewer{other, 0}).kind,
+                  MatchBannerKind::k_match_over)
+            << subject;
+        EXPECT_EQ(matchBannerFor(event, MatchBannerViewer{other, k_spectator_team}).kind,
+                  MatchBannerKind::k_match_over)
+            << subject;
+    }
+}
+
+TEST(MatchBannerTest, AnUnmarkedMatchEndWithSubjectZeroIsADrawEvenForTheEgo) {
+    MatchEventData event;
+    event.kind = MatchEventKind::k_match_end;
+    event.subject_agent = 0;
+    event.detail = 0;
+    MatchBanner const draw = matchBannerFor(event, MatchBannerViewer{0, 0});
+    EXPECT_EQ(draw.kind, MatchBannerKind::k_match_draw);
+    EXPECT_STREQ(draw.text, "MATCH DRAW");
+}
+
+TEST(MatchBannerTest, AMarkedMapEndForAgentZeroReadsMapWonForTheEgoOnly) {
+    for (std::uint64_t const subject : {std::uint64_t{0}, std::uint64_t{7}}) {
+        MatchEventData event;
+        event.kind = MatchEventKind::k_map_end;
+        event.subject_agent = subject;
+        event.detail = k_verdict_detail_winner;
+        std::uint64_t const other = subject == 0 ? 7 : 0;
+        MatchBanner const won = matchBannerFor(event, MatchBannerViewer{subject, 1});
+        EXPECT_EQ(won.kind, MatchBannerKind::k_map_won) << subject;
+        EXPECT_STREQ(won.text, "MAP WON");
+        for (MatchBannerViewer const viewer :
+             {MatchBannerViewer{other, 2}, MatchBannerViewer{other, 0},
+              MatchBannerViewer{other, k_spectator_team}}) {
+            EXPECT_EQ(matchBannerFor(event, viewer).kind, MatchBannerKind::k_map_over) << subject;
+        }
+    }
+}
+
+TEST(MatchBannerTest, AnUnmarkedMapEndWithSubjectZeroIsMapOverForTheEgo) {
+    MatchEventData event;
+    event.kind = MatchEventKind::k_map_end;
+    event.subject_agent = 0;
+    event.detail = 0;
+    MatchBanner const over = matchBannerFor(event, MatchBannerViewer{0, 1});
+    EXPECT_EQ(over.kind, MatchBannerKind::k_map_over);
+    EXPECT_STREQ(over.text, "MAP OVER");
 }
 
 TEST(MatchBannerTest, ACountdownShowsItsValueInTheNeutralColourToEveryViewer) {
