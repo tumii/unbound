@@ -1,6 +1,6 @@
 # Unattended run 2026-11-27
 
-Next: D30, O9
+Next: D31, O9
 
 Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11-27, runway `docs/plans/PLAN-RUNWAY-sidearms.md`). Lane 2 runs PLAN-screen-space-outlines (art-ultra), then PLAN-crease-outline-removal, then small plans from `docs/backlog/playtest-findings-11-25.md` (planner-27-aux).
 
@@ -36,6 +36,7 @@ Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11
 - D27: mapfixes-dc-pagodas merged without a fix round; the art critic's taste item (a 2.5-3 m downhill wall on T1 pagoda 2 and T2 pagoda B, a consequence of the straight-skirt rule) became a Decide line in P-MAP-106; reviewer nits (literal z pins, a helper copied between the two test files, both as the plan asked) left as is.
 - D28: arx-5's bend plate at the planned z -2..56 filled the arch bay beside each plaza bend (existing AqueductBaysAreOpenUnderASemicircularArch failed); the orchestrator took the coder's fix: plate bottom at floor_1000(inner-disc terrain min) - 1 m = z 46.0, the plan's own deck rule, still below the terrain.
 - D29: mapfixes-arx-5 merged without a fix round. The coder narrowed AqueductBendsAreOpenTroughsBetweenSolidWalls (z 0 inner-wall sample skipped at the two plaza bends) as a consequence of D28; tester and reviewer kept it. Reviewer nits (the bend-plate test samples 0.5 m above the plate bottom, the rim < 57 m bend discriminator, the README dropped the pad pagoda's shape) left as is. The orchestrator's first team 2 shots were aimed wrong (offset read as metres); the critic's corrected batch covered team 2.
+- D30: mapfixes-arx-6 merged without a fix round; the plan's S up-wedge span (232342.5..252520, 20 m for a 12.5 m run) was a typo and was built as the mirror of N (239972.5..252520). The art critic's should-fix terrain notch past the end blocks (an older end void region) was filed as ISSUE 26-11-28-18, since PLAN-mapfixes-arx-holes covers only bend and line carves; the unshot S and W faces are covered by the tester's face samples and named in P-MAP-107. Reviewer nits (the test header's "both ends running into the hill", plan literals) left as is; the stale ISSUE 26-11-25-25 reference in P-MAP-103 removed.
 
 ## Open points
 - O1 (closed, D18): worktrees `agent-a68596cb99723cfea` (uncommitted `app/match_hud_view.*` edits) and `agent-a90de8ab71446d9f4` (uncommitted `maps/tools/ta_to_source.py` edit and two `ta_fit*_probe.py` scripts) were kept, not removed: their work is on no branch. Keep or discard?
@@ -134,3 +135,8 @@ Checklist: STATUS unchanged (no summary claim on pagodas); status/maps DC T1 and
 arx_novena_ta's bases have a bevelled flag deck and a front apron with open corners; each corner plaza is one flat deck with a round plate in the aqueduct bend, a house for the second pagoda, and the corner-house protrusions are gone. The bend plate starts at z 46 instead of -2 (D28). Tester, reviewer and art critic: no defects; apron width is O8.
 MERGED 0e171ba, 854 unit + 14 smoke.
 Checklist: STATUS unchanged (no summary claim on Arx pieces); status/maps arx_novena_ta entry (apron, deck bevel, plaza deck, bend plate, house, corner houses); issues: none filed (pre-existing terrain specks at the bends belong to PLAN-mapfixes-arx-holes, the trough jump block to PLAN-mapfixes-arx-6); PLAYTEST P-MAP-108 with a Decide line; KEYS unchanged; MAP unchanged; plan deleted; worktree and branch removed; no journals.
+
+## PLAN-mapfixes-arx-6
+arx_novena_ta's aqueduct ends finish in solid blocks flush with the ledges, the thin strips on the outer faces are gone (103 deleted), and the three jumps are solid ramps from the trough floor; ISSUE 26-11-25-25 closed. Tester, reviewer_low and art critic: no defects; the hill notch past the end blocks is ISSUE 26-11-28-18.
+MERGED 7dc0035, 854 unit + 14 smoke.
+Checklist: STATUS unchanged; status/maps arx_novena_ta entry (end blocks, plain faces, solid jumps); issues: 26-11-25-25 closed by the coder (P-MAP-103 reference removed), 26-11-28-18 filed with its code link; PLAYTEST P-MAP-107 added; KEYS unchanged; MAP unchanged; plan deleted; worktree and branch removed; no journals.
