@@ -38,7 +38,8 @@ The revolver fires a body of its own, the heavy bullet: it flies, hits and sound
   - `src/unbound/render/renderer3d_impl.cpp` line 2200 (comment);
   - `src/unbound/audio/sound_cues.cpp` `hasFlyby` (and its Doxygen in `sound_cues.hpp`), `src/unbound/audio/voice.cpp` fly-by synthesis `case k_bullet_light`.
 - After `PLAN-sidearm-revolver.md`: `k_revolver` exists, fires `k_bullet_light`, yield 64; its reload shows the pistol's magazine placeholder (`animation/weapon_motion.hpp` `pistolMagazinePose`), drawn by `render/entity_effects.cpp` (`color_for_weapon(unbound::weapon::WeaponType::k_pistol)`) and `render/renderer.cpp` (`weaponColor(weapon::WeaponType::k_pistol)`). This plan needs that plan merged.
-- `weapon::color(w)` (`weapons.hpp`): a row without its own colour takes its body's colour (payload `k_none` does not tint), so the revolver's HUD row, crosshair and magazine colour follow the heavy bullet's colour once it fires it.
+- `weapon::color(w)` (`weapons.hpp`): a row with its own `.color` returns it; a row without one takes its body's colour (payload `k_none` does not tint).
+- The revolver plan as merged gave the revolver row an interim own colour, `.color = Color{200, 160, 30, 255}`. It did so because `src/unbound/serve/info_page/make_info_page.py` `graph_marked` raises when a third graphed weapon repeats a (colour, column) pair: pistol, revolver and shotgun all had the light bullet's yellow in column SA. The rule is exact equality of the colour value.
 
 ## Design
 
@@ -51,6 +52,8 @@ The revolver fires a body of its own, the heavy bullet: it flies, hits and sound
 | `radius`, `mass`, `air_drag` | `60.0 * mm`, `0.04 * kg`, `5e-8 / mm` | equal to `k_bullet_light` (draft "same size") |
 | `midair` | default (false) | equal to `k_bullet_light` |
 | `referenceWeapon(k_bullet_heavy)` | `k_revolver` | the only weapon firing it |
+
+**Revolver colour (decided).** This plan deletes the interim `.color` line from the revolver row. `weapon::color(k_revolver)` then derives from its body: `Color{204, 184, 41, 255}`, the heavy bullet's. The HUD row, crosshair, magazine placeholder and info-page line all follow the round. In column SA, pistol and shotgun keep sharing the light yellow (two weapons, so the o marks separate them), and the revolver is distinct. No other weapon or team colour equals `{204, 184, 41}` (checked by `git grep`). Do not keep a row colour beside the body colour: one source of truth.
 
 Every bullet-specific render and audio value (trail window, tracer alpha, tail scale, cone tracer, head radius, fly-by) is the light bullet's for the heavy one.
 
@@ -107,7 +110,9 @@ inline constexpr bool isSmall(weapon::ProjectileType kind);
 [[nodiscard]] bool hasFlyby(weapon::WeaponType weapon);
 // voice.cpp: the fly-by synthesis for k_bullet_heavy is k_bullet_light's.
 
-// unbound/common/weapon/weapons.hpp: revolver row `.projectile = ProjectileType::k_bullet_heavy`;
+// unbound/common/weapon/weapons.hpp: revolver row `.projectile = ProjectileType::k_bullet_heavy`,
+// and its interim `.color = Color{200, 160, 30, 255}` line deleted, so
+// `color(k_revolver) == describe(k_bullet_heavy).color` (body colour, payload k_none);
 // countsMidair Doxygen: "False for every weapon firing a bullet (`isBullet`: pistol, revolver,
 // shotgun, chaingun s/m/l) or k_rail_slug (railgun), ...".
 
@@ -132,11 +137,11 @@ Size: 12 production files (`projectile_type.hpp`, `projectiles.hpp`, `weapons.hp
 
 - Kernel hash, snapshot version, replay version: unchanged (checked: the body is not serialized, flight numbers are equal).
 - Hold residuals: unchanged (`drawnRoundRadius(k_revolver)` stays `k_bullet_draw_radius`, so the revolver's bore and envelope do not move).
-- Info page and config server: read the tables, no edit.
+- Info page and config server: read the tables, no edit. `//src/unbound/serve:info_page` must still build: the revolver's derived colour is unique in column SA.
 
 ## Acceptance criteria
 
-1. `ProjectileType::k_bullet_heavy` directly follows `k_bullet_light`; `k_projectiles`' row matches the Numbers table; `weapon::projectile(k_revolver) == k_bullet_heavy`.
+1. `ProjectileType::k_bullet_heavy` directly follows `k_bullet_light`; `k_projectiles`' row matches the Numbers table; `weapon::projectile(k_revolver) == k_bullet_heavy`; the revolver row has no `.color` (`grep -n '200, 160, 30' unbound` finds nothing).
 2. `isBullet` exists as sketched. In production code (`grep -rn 'k_bullet_light' src unbound tools --include=*.hpp --include=*.cpp`, tests excluded) `k_bullet_light` appears only in: the enumerator, its `k_projectiles` row, the `weapons.hpp` rows that fire it (pistol, shotgun, chainguns), `referenceWeapon`, `ChaingunRound`, `isBullet`, and `case` labels that sit directly beside a `case ...k_bullet_heavy:` label in the same `switch`.
 3. `kernel_identity_test` passes without a hash change; `k_snapshot_format_version` unchanged.
 4. A revolver reload draws its magazine in `weapon::color(k_revolver)`, a pistol reload in `weapon::color(k_pistol)` (read in the two render call sites).
@@ -146,7 +151,7 @@ Size: 12 production files (`projectile_type.hpp`, `projectiles.hpp`, `weapons.hp
 
 - `isBullet(p)`: true for `k_bullet_light` and `k_bullet_heavy`; false for every other enumerator from `k_none` to the last before `k_count` (loop).
 - `weapon::describe(k_bullet_heavy)` against `describe(k_bullet_light)`: equal `radius`, `mass`, `air_drag`, `midair`; the colour differs and each of its R, G, B channels is at most the light bullet's (darker), alpha equal.
-- `weapon::projectile(k_revolver) == k_bullet_heavy`; `referenceWeapon(k_bullet_heavy) == k_revolver`; `weapon::color(k_revolver) != weapon::color(k_pistol)`.
+- `weapon::projectile(k_revolver) == k_bullet_heavy`; `referenceWeapon(k_bullet_heavy) == k_revolver`; `weapon::color(k_revolver) != weapon::color(k_pistol)`; `weapon::color(k_revolver) == weapon::describe(k_bullet_heavy).color` (the body's colour, as the `color` Doxygen states for a row without its own).
 - `isSmall`: true for both bullets and the rail slug; false for `k_disc`.
 - `drawnRoundRadius(k_revolver) == drawnRoundRadius(k_pistol)`.
 - `usesConeTracer`, `tracerHeadAlphaForProjectile`, `tracerTailRadiusScaleForProjectile`, `trailWindowNsForProjectile`, `projectileHeadRenderRadiusMm`: equal values for `k_bullet_heavy` and `k_bullet_light`.
@@ -158,13 +163,13 @@ Size: 12 production files (`projectile_type.hpp`, `projectiles.hpp`, `weapons.hp
 
 P-WPN-86 (heavy bullet look), `./play --host` on `drop`, a loadout with the pistol and the revolver:
 1. Fire the pistol, then the revolver, at a wall 30 m away in daylight: the revolver's tracer reads as a darker gold, the pistol's as today's yellow; both look like the same kind of round (cone tracer, same thickness). Wrong: the same colour, or the revolver drawn as a sphere streak. Over-corrected: so dark it reads brown or orange.
-2. Reload the revolver: the placeholder magazine is in the revolver's darker colour.
+2. Reload the revolver: the placeholder magazine is in the revolver's darker colour, the same as its tracer and its HUD row.
 
 ## Sequencing
 
 1. Leaf and predicate: `projectile_type.hpp` (enumerator and `isBullet`), `projectiles.hpp` row, `projectile_properties.hpp` case. Build. `k_bullet_heavy` is fired by no weapon yet; nothing reads it. Commit if `bazel test //...` is green (a test that every body is fired by some row would fail here: then fold step 2 into this commit).
 2. Readers: `isSmall`, `drawnRoundRadius`, the render and audio sites, the Doxygen. Build, `bazel test //...` (no behaviour changes: every reader treats the new body like the light one, and nothing fires it). Commit.
-3. Switch: the revolver row's `projectile`, the magazine colour in both renderers, `countsMidair` Doxygen. `bazel test //...`, update the tests that expected the revolver's body or colour to equal the pistol's. Commit.
+3. Switch: the revolver row's `projectile`, delete its interim `.color`, the magazine colour in both renderers, `countsMidair` Doxygen. `bazel test //...`, update the tests that expected the revolver's body to equal the pistol's or its colour to equal `{200, 160, 30}`. Commit.
 4. `tools/run_tests.sh` and the three merge-gate scripts.
 
 Needs `PLAN-sidearm-revolver.md` merged. Not beside another plan editing `common/weapon`; may run beside `PLAN-sidearm-support-hand.md`.
