@@ -107,7 +107,7 @@ cc_test(
     name = "carve_slope_smoke_test",
     size = "medium",
     srcs = ["carve_slope_smoke_test.cc"],
-    data = ["//maps:carve_slope_fpsmap"],
+    data = ["//maps:carve_slope_ubdmap"],
     deps = [
         ":maneuvers",
         "//src/unbound/testing:map_fixtures",
@@ -129,7 +129,7 @@ cc_test(
     name = "tilt_park_smoke_test",
     size = "medium",
     srcs = ["tilt_park_smoke_test.cc"],
-    data = ["//maps:tilt_park_fpsmap"],
+    data = ["//maps:tilt_park_ubdmap"],
     deps = [
         ":maneuvers",
         "//src/unbound/world:map_data",

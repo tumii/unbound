@@ -1,4 +1,4 @@
-// The baked maps/skatepark.fpsmap, checked as relations against its documented layout: the extent,
+// The baked maps/skatepark.ubdmap, checked as relations against its documented layout: the extent,
 // the flag positions and the tunnel/pipe heights are the map's contract; everything else is a
 // relation (symmetry, slab thickness, clearances, joins). Solidity at a point is any structure
 // containing it or a solid interval of solidIntervals holding its z. The last test spawns every
@@ -44,7 +44,7 @@ constexpr std::size_t k_ceiling_layer = 3;
 constexpr std::size_t k_upper_layer = 4;
 
 GameMap const& skateparkMap() {
-    static GameMap const k_map = loadMap("maps/skatepark.fpsmap");
+    static GameMap const k_map = loadMap("maps/skatepark.ubdmap");
     return k_map;
 }
 

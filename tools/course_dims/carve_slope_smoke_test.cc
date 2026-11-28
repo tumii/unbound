@@ -33,7 +33,7 @@ constexpr std::int32_t k_ticks = 1000;
 constexpr double k_height_eps = 0.5;  // mm; layer heights are float metres
 
 GameMap const& carveSlope() {
-    static GameMap const k_map = loadMap("maps/carve_slope.fpsmap");
+    static GameMap const k_map = loadMap("maps/carve_slope.ubdmap");
     return k_map;
 }
 

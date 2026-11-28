@@ -210,7 +210,7 @@ TEST(DefaultConfigFileTest, ThirdPersonPortKeysAndViewBindingsDefaultLikeGameCon
 // (parsed over a base that differs in all three, so each value comes from the file).
 TEST(DefaultConfigFileTest, ServerFileHostsTheDefaultDuelOnDropWithNoBots) {
     GameConfig base;
-    base.map_path = "maps/other.fpsmap";
+    base.map_path = "maps/other.ubdmap";
     base.game_mode = "tdm";
     base.bots = GameConfig{}.bots + 4;
     DomainParseResult const server = parseGameConfigDomain(

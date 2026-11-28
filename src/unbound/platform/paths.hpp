@@ -29,7 +29,7 @@ namespace unbound::platform {
                                        std::string_view relative_path);
 
 /// resolveUnder(runtimeSearchRoots(), p): the run-tree lookup every asset and
-/// config path goes through ("maps/x.fpsmap", "configs").
+/// config path goes through ("maps/x.ubdmap", "configs").
 [[nodiscard]] std::string resolveRuntimePath(std::string_view relative_path);
 
 }  // namespace unbound::platform

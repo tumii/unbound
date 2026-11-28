@@ -928,7 +928,7 @@ TEST(BendRevolutionStepsTest, NulloptIsTheStepCountOfTheBendsRuleCount) {
 TEST(StructureMeshShippedMapsTest, EveryShippedMapBuildsInRuleModeWithOneBatchPerStructure) {
     int maps = 0;
     for (auto const& entry : std::filesystem::directory_iterator("maps")) {
-        if (entry.path().extension() != ".fpsmap") continue;
+        if (entry.path().extension() != ".ubdmap") continue;
         std::string const path = entry.path().string();
         GameMap const map = loadMap(path);
         StructureMesh const mesh = buildStructureMesh(map);

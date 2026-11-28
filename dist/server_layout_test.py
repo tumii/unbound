@@ -3,7 +3,7 @@
 
 Opens :unbound_server_linux_tar and checks, against the contract in the target's comment:
 its file entries are exactly unbound-server/unbound-server, unbound-server/README.txt and
-the data part derived from the test's own //maps:default_fpsmaps, //maps:internal_maps and
+the data part derived from the test's own //maps:default_ubdmaps, //maps:internal_maps and
 //configs:default_cfgs data deps (so no sounds, marker or SDL); the directory
 unbound-server/replays exists and is empty; no path occurs twice; the server is
 owner-executable; the README holds dist/README-server.txt's bytes; and, unpacked, `ldd`
@@ -21,7 +21,7 @@ REPLAYS = "unbound-server/replays"
 
 
 def _expected_data():
-    maps = {"unbound-server/maps/" + n for n in os.listdir("maps") if n.endswith(".fpsmap") or n == "internal_maps.txt"}
+    maps = {"unbound-server/maps/" + n for n in os.listdir("maps") if n.endswith(".ubdmap") or n == "internal_maps.txt"}
     configs = {
         "unbound-server/configs/" + n
         for n in os.listdir("configs")

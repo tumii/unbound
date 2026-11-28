@@ -99,7 +99,7 @@ configs/*.cfg
 !configs/ftdm.server.cfg
 
 # Map assets are build products (maps/BUILD.bazel bakes them from <name>_source/).
-/maps/*.fpsmap
+/maps/*.ubdmap
 
 # tools/windows/build.ps1 -Package's copy of the portable Windows zip.
 /dist-out/

@@ -149,9 +149,9 @@ struct ShippedMap {
 };
 
 constexpr ShippedMap k_maps[] = {
-    {"maps/tutorial.fpsmap"},     {"maps/skatepark.fpsmap"},    {"maps/cave.fpsmap"},
-    {"maps/cave_stress.fpsmap"},  {"maps/testbed.fpsmap"},      {"maps/rabbit_hole.fpsmap"},
-    {"maps/katabatic_t2.fpsmap"}, {"maps/raindance_t2.fpsmap"}, {"maps/drop.fpsmap"},
+    {"maps/tutorial.ubdmap"},     {"maps/skatepark.ubdmap"},    {"maps/cave.ubdmap"},
+    {"maps/cave_stress.ubdmap"},  {"maps/testbed.ubdmap"},      {"maps/rabbit_hole.ubdmap"},
+    {"maps/katabatic_t2.ubdmap"}, {"maps/raindance_t2.ubdmap"}, {"maps/drop.ubdmap"},
 };
 
 TEST(TerrainShippedFaces, NoLayerDrawsACellWhereItHasMetTheLayerDirectlyBelow) {

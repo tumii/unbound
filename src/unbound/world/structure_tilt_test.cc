@@ -24,7 +24,7 @@
 
 // A tilted box or wedge (pitch_rad, roll_rad) through every world-side geometry query: the frame
 // (structure_frame.hpp), containment, footprint, bounds, mirroring, map orientation and the
-// .fpsmap round trip. Checked as relations to the untilted twin and to the documented frame.
+// .ubdmap round trip. Checked as relations to the untilted twin and to the documented frame.
 namespace unbound {
 namespace {
 
@@ -541,7 +541,7 @@ TEST(StructureTiltRoundTrip, PitchAndRollSurviveBitForBit) {
     map.structures = {
         box(1000, 1000, 1000), tilted(box(1000, 800, 600), 0.1, k_pi / 7, -std::numbers::e / 3),
         tilted(wedge(2000, 900, 500), -0.5, -1.3, 3.0), tilted_arc, wedge(500, 500, 500)};
-    std::string const path = tempPath("tilt_roundtrip.fpsmap");
+    std::string const path = tempPath("tilt_roundtrip.ubdmap");
     saveMap(map, path);
     GameMap const back = loadMap(path);
     ASSERT_EQ(back.structures.size(), map.structures.size());
@@ -574,7 +574,7 @@ TEST(StructureTiltSmoke, SavedTiltedBoxBlocksCastsWhereItsSolidIs) {
     s.center_z_mm = 4000.0;  // hovering: lowest point well above the z = 0 floor
     ASSERT_GT(minCornerWorldZ(s), 0.0);
     map.structures = {s};
-    std::string const path = tempPath("tilt_smoke.fpsmap");
+    std::string const path = tempPath("tilt_smoke.ubdmap");
     saveMap(map, path);
     GameMap const loaded = loadMap(path);
     ASSERT_EQ(loaded.structures.size(), 1u);

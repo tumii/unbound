@@ -21,7 +21,7 @@
 
 // The mode's map contract, front/owner arithmetic, the capture test and the protector
 // placement -- all pure functions over map data + WorldState (rules/slice_wars.hpp), plus the
-// baked maps/slice_valley.fpsmap accepted at the end.
+// baked maps/slice_valley.ubdmap accepted at the end.
 namespace unbound {
 namespace {
 
@@ -326,7 +326,7 @@ TEST(SliceWarsTest, ProtectorAtTheLastSliceDefendsTeamTwo) {
 // -- The baked map -------------------------------------------------------------
 
 TEST(SliceWarsTest, TheBakedSliceValleyMapPassesTheLayoutCheck) {
-    GameMap const map = loadMap("maps/slice_valley.fpsmap");
+    GameMap const map = loadMap("maps/slice_valley.ubdmap");
     EXPECT_FALSE(sliceWarsLayoutError(map).has_value());
 }
 

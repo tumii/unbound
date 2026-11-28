@@ -452,7 +452,7 @@ class GameHost {
     void setMapCatalog(MapCatalog catalog) { m_map_catalog = std::move(catalog); }
 
     /// \brief Switches the served session to `map`: resets the server world (see
-    ///   GameServer::resetWorld), announces it as "maps/<map_name>.fpsmap" (serverInfo()'s own
+    ///   GameServer::resetWorld), announces it as "maps/<map_name>.ubdmap" (serverInfo()'s own
     ///   wire form, never the bare stem `map_name` itself is), then clears every joiner's spawn
     ///   reservation, last-requested spawn, sent ticks and acked tick (so its next snapshot is a
     ///   raw FULL; an ack for an earlier tick is ignored) and pending game events (its reliable

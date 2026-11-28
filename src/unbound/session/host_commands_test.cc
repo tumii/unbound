@@ -52,7 +52,7 @@ class NullChannel final : public Channel {
     void disconnect(PeerId /*peer*/) override {}
 };
 
-/// A catalogue stem baked into //maps:all_fpsmaps.
+/// A catalogue stem baked into //maps:all_ubdmaps.
 constexpr char const* k_catalogue_stem = "cave";
 
 std::filesystem::path freshReplayDir() {

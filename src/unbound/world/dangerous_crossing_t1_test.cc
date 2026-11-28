@@ -33,7 +33,7 @@ Vec3<double> toWorld(Frame const& f, double u, double v, double z) {
 class DangerousCrossingT1Test : public ::testing::Test {
    protected:
     static void SetUpTestSuite() {
-        map = new GameMap(loadMap("maps/dangerous_crossing_t1.fpsmap"));
+        map = new GameMap(loadMap("maps/dangerous_crossing_t1.ubdmap"));
     }
     static void TearDownTestSuite() {
         delete map;

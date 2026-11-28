@@ -20,7 +20,7 @@ namespace {
 double topOf(StructurePrimitive const& s) { return s.center_z_mm + s.half_z_mm; }
 
 TEST(StructureGridClearanceSmokeTest, JetAndLongCastsHitTheTallestBoxWithAndWithoutTheGrid) {
-    GameMap const map = loadMap("maps/katabatic_t2.fpsmap");
+    GameMap const map = loadMap("maps/katabatic_t2.ubdmap");
     ASSERT_FALSE(map.structures.empty());
     ASSERT_TRUE(structureGridCovers(map.structure_grid, map.structures.size()));
     GameMap cleared = map;

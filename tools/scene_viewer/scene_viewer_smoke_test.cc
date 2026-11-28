@@ -47,37 +47,37 @@ std::string sceneViewerBinaryPath() {
     return path;
 }
 
-// //maps:testbed_fpsmap's runfile path -- a `.fpsmap` file rather than a bare map name, since
+// //maps:testbed_ubdmap's runfile path -- a `.ubdmap` file rather than a bare map name, since
 // scene_viewer's own runtime-path resolution (resolveRuntimePath) is not guaranteed to find
-// `maps/testbed.fpsmap` relative to whatever cwd this test spawns the child with; `--map` accepts
+// `maps/testbed.ubdmap` relative to whatever cwd this test spawns the child with; `--map` accepts
 // either form.
 std::string testbedMapPath() {
     if (runfiles() == nullptr) return {};
-    std::string const path = runfiles()->Rlocation("unbound/maps/testbed.fpsmap");
+    std::string const path = runfiles()->Rlocation("unbound/maps/testbed.ubdmap");
     if (path.empty()) {
-        ADD_FAILURE() << "could not resolve runfile for //maps:testbed_fpsmap";
+        ADD_FAILURE() << "could not resolve runfile for //maps:testbed_ubdmap";
     }
     return path;
 }
 
 // Smoke scenario: a real classic map with authored flag stands
-// (//maps:dangerous_crossing_t2_fpsmap), and a real hilly map with structures
-// (//maps:rolling_hills_fpsmap) -- both real .fpsmap runfiles, same resolution rule as
+// (//maps:dangerous_crossing_t2_ubdmap), and a real hilly map with structures
+// (//maps:rolling_hills_ubdmap) -- both real .ubdmap runfiles, same resolution rule as
 // testbedMapPath() above.
 std::string dangerousCrossingT2MapPath() {
     if (runfiles() == nullptr) return {};
-    std::string const path = runfiles()->Rlocation("unbound/maps/dangerous_crossing_t2.fpsmap");
+    std::string const path = runfiles()->Rlocation("unbound/maps/dangerous_crossing_t2.ubdmap");
     if (path.empty()) {
-        ADD_FAILURE() << "could not resolve runfile for //maps:dangerous_crossing_t2_fpsmap";
+        ADD_FAILURE() << "could not resolve runfile for //maps:dangerous_crossing_t2_ubdmap";
     }
     return path;
 }
 
 std::string rollingHillsMapPath() {
     if (runfiles() == nullptr) return {};
-    std::string const path = runfiles()->Rlocation("unbound/maps/rolling_hills_1600x1600.fpsmap");
+    std::string const path = runfiles()->Rlocation("unbound/maps/rolling_hills_1600x1600.ubdmap");
     if (path.empty()) {
-        ADD_FAILURE() << "could not resolve runfile for //maps:rolling_hills_fpsmap";
+        ADD_FAILURE() << "could not resolve runfile for //maps:rolling_hills_ubdmap";
     }
     return path;
 }

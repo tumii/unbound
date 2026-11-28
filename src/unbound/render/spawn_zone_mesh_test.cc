@@ -548,7 +548,7 @@ std::vector<char const*> const k_shipped_maps = {"cave",
 
 TEST(SpawnZoneMesh, EveryFillVertexOfEveryShippedMapSitsOnTheSpawnSurface) {
     for (char const* name : k_shipped_maps) {
-        GameMap const map = loadMap(std::string("maps/") + name + ".fpsmap");
+        GameMap const map = loadMap(std::string("maps/") + name + ".ubdmap");
         std::vector<SpawnZoneFill> const fills = buildSpawnZoneFills(map);
         expectEveryVertexOnTheSpawnSurface(map, fills, k_lift_mm, name);
         for (SpawnZoneFill const& fill : fills) {
@@ -570,7 +570,7 @@ TEST(SpawnZoneMesh, EveryFillVertexOfEveryShippedMapSitsOnTheSpawnSurface) {
 
 // Smoke: the skatepark, whose layer 0 is buried under every zone.
 TEST(SpawnZoneMeshSmoke, SkateparkFillsSitOnTheSpawnSurfaceNotOnBuriedLayerZero) {
-    GameMap const map = loadMap("maps/skatepark.fpsmap");
+    GameMap const map = loadMap("maps/skatepark.ubdmap");
     OverviewTerrain const overview =
         buildOverviewTerrain(map, k_overview_terrain_cells, k_overview_terrain_cells);
     EXPECT_FALSE(std::all_of(overview.shade.begin(), overview.shade.end(),

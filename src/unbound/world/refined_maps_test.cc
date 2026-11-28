@@ -16,7 +16,7 @@ namespace {
 class RefinedMapsTest : public ::testing::TestWithParam<std::string> {};
 
 TEST_P(RefinedMapsTest, BakesAtOneMetreCellsWithAFiniteSurface) {
-    GameMap const map = loadMap("maps/" + GetParam() + ".fpsmap");
+    GameMap const map = loadMap("maps/" + GetParam() + ".ubdmap");
     EXPECT_DOUBLE_EQ(map.cell_size_m, 1.0);
     ASSERT_EQ(map.layers.size(), 1u);
     MapLayer const& layer = map.layers[0];

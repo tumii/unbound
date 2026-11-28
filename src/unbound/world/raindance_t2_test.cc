@@ -38,7 +38,7 @@ Vec3<double> toWorld(Frame const& f, double u, double v, double z) {
 
 class RaindanceT2Test : public ::testing::Test {
    protected:
-    static void SetUpTestSuite() { map = new GameMap(loadMap("maps/raindance_t2.fpsmap")); }
+    static void SetUpTestSuite() { map = new GameMap(loadMap("maps/raindance_t2.ubdmap")); }
     static void TearDownTestSuite() {
         delete map;
         map = nullptr;

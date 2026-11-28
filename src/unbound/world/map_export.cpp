@@ -6,16 +6,16 @@
 #include "src/unbound/world/map_compile_lib.hpp"
 #include "src/unbound/world/map_data.hpp"
 
-// Exports an existing binary .fpsmap back to authorable source (16-bit PNG
+// Exports an existing binary .ubdmap back to authorable source (16-bit PNG
 // layers + a JSON manifest) so a compiled map can be edited or recompiled.
 //
-//   map_export <in.fpsmap> <out_dir> [name]
+//   map_export <in.ubdmap> <out_dir> [name]
 //
 // Writes <out_dir>/<name>.json + <out_dir>/<name>_layerN.png. `name` defaults
 // to the input file's stem.
 int main(int argc, char** argv) {
     if (argc < 3 || argc > 4) {
-        std::fprintf(stderr, "usage: %s <in.fpsmap> <out_dir> [name]\n", argv[0]);
+        std::fprintf(stderr, "usage: %s <in.ubdmap> <out_dir> [name]\n", argv[0]);
         return 2;
     }
     try {

@@ -79,7 +79,7 @@ GameMap makeAllShapesMap() {
 
 TEST(RegionRoundTrip, AllShapesExtentsSignsAndIndexSurviveSaveLoad) {
     GameMap const map = makeAllShapesMap();
-    std::string const path = tempPath("regions_roundtrip.fpsmap");
+    std::string const path = tempPath("regions_roundtrip.ubdmap");
     saveMap(map, path);
     GameMap const loaded = loadMap(path);
 
@@ -136,7 +136,7 @@ TEST(RegionRoundTrip, EmptyRegionsRoundTrip) {
     map.layers.push_back(layer);
     buildRegionIndex(&map);
 
-    std::string const path = tempPath("regions_empty.fpsmap");
+    std::string const path = tempPath("regions_empty.ubdmap");
     saveMap(map, path);
     GameMap const loaded = loadMap(path);
     EXPECT_TRUE(loaded.regions.empty());
@@ -414,7 +414,7 @@ TEST(RegionIndex, InteriorVerticesOfEveryFixtureListOnlyShapesReachingTheirSquar
 }
 
 TEST(RegionIndex, RealMapsFileIndexAndRebuiltIndexAreTightSupersets) {
-    for (char const* path : {"maps/skatepark.fpsmap", "maps/cave.fpsmap"}) {
+    for (char const* path : {"maps/skatepark.ubdmap", "maps/cave.ubdmap"}) {
         SCOPED_TRACE(path);
         GameMap map = loadMap(path);
         ASSERT_FALSE(map.layers.empty());

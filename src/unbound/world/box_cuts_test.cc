@@ -23,7 +23,7 @@
 // Box cuts through their public contract: expandBoxCuts tiles exactly "host minus cuts" with
 // valid boxes in the documented order and grid phase, the manifest parses and serializes "cuts",
 // the bake expands, mirrors and rejects them with the documented messages, and the render-only
-// grid offset survives flipLocalY and the .fpsmap round trip. Every expectation is a relation to
+// grid offset survives flipLocalY and the .ubdmap round trip. Every expectation is a relation to
 // the host and its cuts, never a tuned number.
 namespace unbound {
 namespace {
@@ -330,7 +330,7 @@ TEST(ExpandBoxCutsTest, APlaneTouchingTheSlopedSideAtOneBandEndCountsAsCrossing)
     EXPECT_NE(what.find("structure 3 cut 0: plane y = 1100"), std::string::npos) << what;
 }
 
-// --- flipLocalY and the .fpsmap round trip of the grid offset --------------------
+// --- flipLocalY and the .ubdmap round trip of the grid offset --------------------
 
 TEST(GridOffsetTest, FlipLocalYNegatesOnlyTheYOffset) {
     for (StructureKind kind : {StructureKind::k_box, StructureKind::k_wedge}) {
@@ -515,14 +515,14 @@ TEST(MapCompileCutsTest, AnUncutBoxKeepsItsHandSetGridOffsetThroughTheBake) {
     EXPECT_DOUBLE_EQ(map.structures[0].grid_offset_z_mm, s.grid_offset_z_mm);
 }
 
-TEST(MapCompileCutsTest, PieceGridOffsetsSurviveTheFpsmapRoundTrip) {
+TEST(MapCompileCutsTest, PieceGridOffsetsSurviveTheUbdmapRoundTrip) {
     GameMap const map = bakeMap(parseManifest(manifestWith(k_tunnelled_box)), {flatImage()});
     bool any_offset = false;
     for (StructurePrimitive const& s : map.structures) {
         any_offset = any_offset || s.grid_offset_x_mm != 0.0 || s.grid_offset_z_mm != 0.0;
     }
     ASSERT_TRUE(any_offset) << "test setup: the tunnel's pieces sit off the host centre";
-    std::string const path = tempPath("grid_offset.fpsmap");
+    std::string const path = tempPath("grid_offset.ubdmap");
     saveMap(map, path);
     GameMap const loaded = loadMap(path);
     ASSERT_EQ(loaded.structures.size(), map.structures.size());

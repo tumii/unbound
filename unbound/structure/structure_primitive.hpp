@@ -149,7 +149,7 @@ struct StructurePrimitive {
     // plus the host's own offset). An arc or bend reads only grid_offset_y_mm, added to its along
     // coordinate; the bake's join pass (markJoinedPipeEnds) sets it so a joined pipe's grid
     // continues. Any other structure keeps the value it was given (0 by default). Round-trips
-    // through the .fpsmap (saveMap/loadMap). The sim never reads it.
+    // through the .ubdmap (saveMap/loadMap). The sim never reads it.
     double grid_offset_x_mm = 0.0;
     double grid_offset_y_mm = 0.0;
     double grid_offset_z_mm = 0.0;

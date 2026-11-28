@@ -240,7 +240,7 @@ cc_test(
 cc_test(
     name = "hud_state_test",
     srcs = ["hud_state_test.cc"],
-    data = ["//maps:drop_fpsmap"],
+    data = ["//maps:drop_ubdmap"],
     deps = [
         ":hud_state",
         ":session_datums",

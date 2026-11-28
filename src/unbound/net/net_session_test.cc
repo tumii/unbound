@@ -2528,7 +2528,7 @@ TEST(NetSessionTest, ChangeMapReWelcomesBothJoinersBodilessAndTheNextSnapshotIsF
     GameHost host(
         map, initial, &link.server(),
         [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
-    host.configureServerInfo("test", "maps/testbed.fpsmap", 8, true);
+    host.configureServerInfo("test", "maps/testbed.ubdmap", 8, true);
 
     std::uint64_t const id_a = handshakeJoiner(host, link, link.client());
     std::uint64_t const id_b = handshakeJoiner(host, link, second_link);
@@ -2542,7 +2542,7 @@ TEST(NetSessionTest, ChangeMapReWelcomesBothJoinersBodilessAndTheNextSnapshotIsF
 
     host.changeMap("cave", makeFlatMap(), WorldState{});
 
-    EXPECT_EQ(host.serverInfo().map_name, "maps/cave.fpsmap");
+    EXPECT_EQ(host.serverInfo().map_name, "maps/cave.ubdmap");
     EXPECT_FALSE(hasAgent(host.state(), id_a)) << "a re-Welcomed joiner has no body";
     EXPECT_FALSE(hasAgent(host.state(), id_b));
     EXPECT_TRUE(host.spawnMarkers().empty()) << "changeMap clears every reservation";
@@ -2602,14 +2602,14 @@ TEST(NetSessionTest, ChangeMapReWelcomesBothJoinersBodilessAndTheNextSnapshotIsF
 // and once the session thread's own role (resolve + load the map, then GameHost::changeMap) is
 // played back, both ends of the wire agree on the new map.
 TEST(NetSessionTest, MapChatCommandPrivatelyRepliesAndTheAppliedChangeReachesBothEnds) {
-    GameMap const map = loadMap("maps/testbed.fpsmap");
+    GameMap const map = loadMap("maps/testbed.ubdmap");
     WorldState initial;
     initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
     LoopbackLink link;
     GameHost host(
         map, initial, &link.server(),
         [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
-    host.configureServerInfo("test", "maps/testbed.fpsmap", 8, true);
+    host.configureServerInfo("test", "maps/testbed.ubdmap", 8, true);
     host.setMapCatalog({{"cave", "testbed"},
                         {"cave", "testbed"}});  // "cave" is the unique second stem asked for below
 
@@ -2664,10 +2664,10 @@ TEST(NetSessionTest, MapChatCommandPrivatelyRepliesAndTheAppliedChangeReachesBot
 
     // The session thread's own role (Design "Dispatch"): resolve and load the requested map, then
     // apply the change.
-    GameMap const cave = loadMap("maps/" + pending + ".fpsmap");
+    GameMap const cave = loadMap("maps/" + pending + ".ubdmap");
     host.changeMap(pending, cave, WorldState{});
 
-    EXPECT_EQ(host.serverInfo().map_name, "maps/cave.fpsmap");
+    EXPECT_EQ(host.serverInfo().map_name, "maps/cave.ubdmap");
     EXPECT_FALSE(hasAgent(host.state(), joiner_id))
         << "the host's world is now the fresh, bodiless one";
 

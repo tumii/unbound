@@ -13,9 +13,9 @@ inline constexpr int k_scene_flat_half_cells = 100;
 /// \detail Four cases, in this order:
 ///   - empty (no `--map`): the viewers' stage, `viewerStageMap()`;
 ///   - `"flat"`: `flatGroundMap(k_scene_flat_half_cells)`, the 400 m floor at z = 0 mm;
-///   - a name ending in `.fpsmap`: that file loaded as-is with `loadMap` (no `maps/` prefix, no
+///   - a name ending in `.ubdmap`: that file loaded as-is with `loadMap` (no `maps/` prefix, no
 ///     `resolveRuntimePath`);
-///   - any other name: `loadMap(platform::resolveRuntimePath("maps/" + map_name + ".fpsmap"))`.
+///   - any other name: `loadMap(platform::resolveRuntimePath("maps/" + map_name + ".ubdmap"))`.
 ///   Reads files only in the last two cases; `loadMap` throws `std::runtime_error` when the file
 ///   is missing or unreadable.
 [[nodiscard]] GameMap resolveSceneMap(std::string const& map_name);

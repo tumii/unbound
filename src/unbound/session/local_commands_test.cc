@@ -34,7 +34,7 @@
 namespace unbound {
 namespace {
 
-/// A catalogue stem baked into //maps:all_fpsmaps.
+/// A catalogue stem baked into //maps:all_ubdmaps.
 constexpr char const* k_catalogue_stem = "cave";
 constexpr char const* k_unknown_stem = "no_such_map_anywhere";
 constexpr std::int32_t k_overtime_min = 7;

@@ -23,7 +23,7 @@
 
 // The sloped arc and the k_bend (corner and bowl) through their public contracts: pipe_bend.hpp's
 // meridian helpers, structureContainsPoint, the mirror helpers, bowlEndsFor, markJoinedPipeEnds,
-// the .fpsmap round trip and the spawn top. Containment is checked as relations against the level
+// the .ubdmap round trip and the spawn top. Containment is checked as relations against the level
 // arc (the documented reference), sampled on deterministic random points.
 namespace unbound {
 namespace {
@@ -570,9 +570,9 @@ TEST(MarkJoinedPipeEnds, NeverClearsAFlag) {
     EXPECT_FALSE(one[0].end_joined);
 }
 
-// --- .fpsmap and spawn top ---
+// --- .ubdmap and spawn top ---
 
-TEST(PipeMapData, PipeFieldsRoundTripThroughTheFpsmap) {
+TEST(PipeMapData, PipeFieldsRoundTripThroughTheUbdmap) {
     GameMap map = flatFloor();
     StructurePrimitive arc = halfPipe(0.0, 0.0, 6000.0, 0.3);
     arc.slope = -0.2;
@@ -582,7 +582,7 @@ TEST(PipeMapData, PipeFieldsRoundTripThroughTheFpsmap) {
     c.grid_offset_y_mm = 4321.5;
     map.structures = {arc, c};
     char const* dir = std::getenv("TEST_TMPDIR");
-    std::string const path = std::string(dir != nullptr ? dir : ".") + "/pipe_bend.fpsmap";
+    std::string const path = std::string(dir != nullptr ? dir : ".") + "/pipe_bend.ubdmap";
     saveMap(map, path);
     GameMap const back = loadMap(path);
     ASSERT_EQ(back.structures.size(), 2u);

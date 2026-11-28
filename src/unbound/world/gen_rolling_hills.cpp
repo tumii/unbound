@@ -497,7 +497,7 @@ int main() {
 
     appendStructures(map);
 
-    std::string const out_path = "maps/rolling_hills_1600x1600.fpsmap";
+    std::string const out_path = "maps/rolling_hills_1600x1600.ubdmap";
     unbound::saveMap(map, out_path);
     std::printf("wrote %s (%u x %u grid, %zu structures)\n", out_path.c_str(),
                 map.layers[0].grid_width, map.layers[0].grid_height, map.structures.size());
