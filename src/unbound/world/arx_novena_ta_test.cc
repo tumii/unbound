@@ -10,6 +10,7 @@
 // with flat ledges and vertical walls on block piers with one tube arch per bay, four bends with
 // chord walls, both ends running into the hill, and four gates of block towers and a bridge.
 
+#include <algorithm>
 #include <cmath>
 #include <numbers>
 #include <string>
@@ -862,16 +863,98 @@ TEST_F(ArxNovenaTaTest, JumpRampsSlopeUpToTheFlatFromBothSides) {
     }
 }
 
+/// The jump's top at along `x` on its centreline: f + 4/7 (x - x0) up, the flat at rim - 330,
+/// f + 4/7 (x1 - x) down, with x1 the down-wedge's low end (the mirror of x0 about the centre).
+double jumpTop(Jump const& j, double x) {
+    double const f = j.rim - k_pipe_r;
+    double const x1 = 2 * j.centre - j.low_end;
+    return std::min({f + 0.571429 * (x - j.low_end), j.rim - 330, f + 0.571429 * (x1 - x)});
+}
+
 TEST_F(ArxNovenaTaTest, JumpIsSolidDownToTheFloor) {
     for (Jump const& j : k_jumps) {
         SCOPED_TRACE(lineName(j.line));
-        double const y = lineAxis(j.line);
-        double const floor = j.rim - k_pipe_r;
-        for (double t : {-19000.0, -10000.0, 0.0, 10000.0, 19000.0}) {
-            double const top = floor + 0.571429 * (j.centre - j.low_end - std::abs(t)) - 100;
-            for (double z = floor + 300; z <= std::min(top, j.rim - 330 - 100); z += 500) {
-                EXPECT_TRUE(solidM(j.centre + t, y, z)) << "t " << t << " z " << z;
+        double const f = j.rim - k_pipe_r;
+        double const x1 = 2 * j.centre - j.low_end;
+        for (double x = j.low_end + 500; x <= x1 - 500; x += 500) {
+            double const top = jumpTop(j, x) - 100;
+            for (double d : {0.0, 3000.0, -3000.0}) {
+                Plan const p = onLine(j.line, x, d);
+                for (double z = f + 100; z < top; z += 500) {
+                    EXPECT_TRUE(solidM(p.x, p.y, z)) << "x " << x << " d " << d << " z " << z;
+                }
+                EXPECT_TRUE(solidM(p.x, p.y, top)) << "x " << x << " d " << d << " top";
             }
+            Plan const c = onLine(j.line, x, 0);
+            EXPECT_FALSE(solidM(c.x, c.y, jumpTop(j, x) + 100)) << "x " << x << " above";
+        }
+    }
+}
+
+TEST_F(ArxNovenaTaTest, JumpRampsStartOnTheFloor) {
+    for (Jump const& j : k_jumps) {
+        SCOPED_TRACE(lineName(j.line));
+        double const f = j.rim - k_pipe_r;
+        double const x1 = 2 * j.centre - j.low_end;
+        for (double x : {j.low_end - 500, x1 + 500}) {
+            Plan const c = onLine(j.line, x, 0);
+            EXPECT_FALSE(solidM(c.x, c.y, f + 500)) << "x " << x;
+        }
+    }
+}
+
+/// An end block: its line, the along of its centre, its trough-side face, its far face, the rim.
+struct EndBlock {
+    Line line;
+    double centre;
+    double face;
+    double far_face;
+    double rim;
+};
+
+constexpr EndBlock k_end_blocks[] = {
+    {Line::k_n, 35524.994, 31049.988, 40000, 72171.569},
+    {Line::k_s, -34974.966, -29949.932, -40000, 72147.79},
+};
+
+TEST_F(ArxNovenaTaTest, AqueductEndBlocksAreSolidUpToTheRim) {
+    for (EndBlock const& b : k_end_blocks) {
+        SCOPED_TRACE(lineName(b.line));
+        double const in = b.far_face > b.face ? 500 : -500;
+        for (double s : {b.centre, b.face + in, b.far_face - in}) {
+            Plan const c = onLine(b.line, s, 0);
+            for (double z = b.rim - 7400; z < b.rim - 100; z += 1000) {
+                EXPECT_TRUE(solidM(c.x, c.y, z)) << "s " << s << " z " << z;
+            }
+            EXPECT_TRUE(solidM(c.x, c.y, b.rim - 100)) << "s " << s << " under the rim";
+            EXPECT_FALSE(solidM(c.x, c.y, b.rim + 100)) << "s " << s << " over the rim";
+        }
+        double const before = b.face - in;
+        Plan const t = onLine(b.line, before, 0);
+        EXPECT_FALSE(solidM(t.x, t.y, rideFloor(b.line, before) + 3000))
+            << "trough before the face";
+    }
+}
+
+/// Flank samples away from buildings, gates, the plaza and bridges.
+constexpr Station k_flank_stations[] = {
+    {Line::k_n, -100000}, {Line::k_n, -60000}, {Line::k_s, 60000},   {Line::k_s, 100000},
+    {Line::k_w, 100000},  {Line::k_w, 300000}, {Line::k_e, -100000}, {Line::k_e, -300000},
+};
+
+TEST_F(ArxNovenaTaTest, AqueductOuterFacesHaveNothingStickingOut) {
+    for (Station const& st : k_flank_stations) {
+        SCOPED_TRACE(lineName(st.line) + " " + std::to_string(st.s));
+        double const rim = rideFloor(st.line, st.s) + k_pipe_r;
+        for (double d : {10660.0, -10660.0, 11060.0, -11060.0}) {
+            Plan const p = onLine(st.line, st.s, d);
+            double const ground =
+                sampleGround(*map, -p.x * mm, -p.y * mm).height_mm.numerical_value_in(mm);
+            EXPECT_LT(ground + 500, rim) << "d " << d;
+            for (double z = ground + 500; z <= rim; z += 1000) {
+                EXPECT_FALSE(solidM(p.x, p.y, z)) << "d " << d << " z " << z;
+            }
+            EXPECT_FALSE(solidM(p.x, p.y, rim)) << "d " << d << " rim";
         }
     }
 }
