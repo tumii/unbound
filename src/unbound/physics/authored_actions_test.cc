@@ -990,7 +990,7 @@ TEST(CheckAuthoredActionsTest, AMarkerPlacementIsJudgedAgainstTheMarkersPlacemen
     for (DeployableState const& d : after.deployables) {
         if (d.spawn.kind != DeployableKind::k_marker_turret) continue;
         placed = true;
-        EXPECT_TRUE(samePoint(d.spawn.center, expected.origin));
+        EXPECT_TRUE(samePoint(d.live.center, expected.origin));
     }
     EXPECT_TRUE(placed);
 }

@@ -150,7 +150,7 @@ DeployableState armedMineTouching(PlayerState const& a) {
     std::int64_t const x =
         static_cast<std::int64_t>(suit::describe(a.spawn.suit_type).radius.numerical_value_in(mm)) +
         150;
-    mine.spawn.center = Vec3Point<ExactLength>{
+    mine.live.center = Vec3Point<ExactLength>{
         a.live.body.position.x + exactLengthFromMm(x), a.live.body.position.y,
         exactLengthFromMm(std::llround(bucklerCentreMm(a).z))};
     mine.spawn.mine_hovers = true;

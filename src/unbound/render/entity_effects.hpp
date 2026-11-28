@@ -883,8 +883,8 @@ struct ShieldShellBox {
 /// \pre `deployable.spawn.kind != DeployableKind::k_protector_turret`.
 /// \detail With `h = deployable.spawn.half_extents` (mm) and `i =
 ///   k_deployable_shield_shell_inflate_mm`: for `k_box` and `k_mine`, centre
-///   `deployable.spawn.center` and half extents `(h.x + i, h.y + i, h.z + i)` (as drawn before).
-///   For `k_marker_turret`, with `r = k_marker_emitter_radius_mm`: centre `deployable.spawn.center
+///   `deployable.live.center` and half extents `(h.x + i, h.y + i, h.z + i)` (as drawn before).
+///   For `k_marker_turret`, with `r = k_marker_emitter_radius_mm`: centre `deployable.live.center
 ///   + (0, 0, r)` and half extents `(h.x + i, h.y + i, h.z + r + i)`, so the shell's bottom stays
 ///   `i` below the solid's bottom face and its top is `i` above the top of the emitter ball: the
 ///   solid and the whole ball lie strictly inside it. The box is not rotated here: the caller

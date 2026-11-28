@@ -184,7 +184,7 @@ DeployableState armedMine(Vec3Point<ExactLength> center, bool hovers) {
     mine.spawn.kind = DeployableKind::k_mine;
     mine.spawn.payload = weapon::PayloadType::k_rubber;
     mine.spawn.mine_hovers = hovers;
-    mine.spawn.center = center;
+    mine.live.center = center;
     mine.spawn.half_extents = deployableHalfExtents(DeployableKind::k_mine);
     mine.live.hitpoints = k_mine_hitpoints;
     mine.spawn.hitpoints_max = k_mine_hitpoints;

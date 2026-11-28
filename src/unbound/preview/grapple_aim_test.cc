@@ -188,7 +188,7 @@ TEST(PreviewGrappleAimTest, ADeployableMatchesTheReleaseTick) {
     DeployableState d;
     d.spawn.id = 5;
     d.spawn.kind = DeployableKind::k_box;
-    d.spawn.center = pointAt(8000, 0, 1000);
+    d.live.center = pointAt(8000, 0, 1000);
     d.spawn.half_extents = Vec3<ExactLength>{1000 * mm, 1000 * mm, 1000 * mm};
     d.live.hitpoints = 100;
     d.spawn.hitpoints_max = 100;

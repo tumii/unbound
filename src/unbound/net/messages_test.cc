@@ -146,7 +146,7 @@ WorldState makeCrowdedWorld(std::size_t flag_count) {
         DeployableState d;
         d.spawn.id = i + 1;
         d.spawn.owner = i + 1;
-        d.spawn.center =
+        d.live.center =
             Vec3Point<ExactLength>{static_cast<std::int64_t>(i) * 500 * mm, 0 * mm, 0 * mm};
         w.deployables.push_back(d);
     }

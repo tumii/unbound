@@ -84,7 +84,7 @@ DeployableState markerTurret(std::uint64_t id, std::uint8_t team, std::uint64_t 
     d.spawn.kind = DeployableKind::k_marker_turret;
     d.spawn.team_id = team;
     d.spawn.owner = owner;
-    d.spawn.center = Vec3Point<ExactLength>{-50'000 * mm, 0 * mm, 500 * mm};
+    d.live.center = Vec3Point<ExactLength>{-50'000 * mm, 0 * mm, 500 * mm};
     d.spawn.hitpoints_max = 100;
     d.live.hitpoints = 100;
     d.live.marked_agent = marked;

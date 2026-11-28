@@ -1177,9 +1177,9 @@ HoverMineDiscAxes hoverMineDiscAxes(HoverMinePose const& pose) {
 
 ShieldShellBox deployableShieldShellBox(unbound::DeployableState const& deployable) {
     unbound::render3d::Vec3 const center{
-        static_cast<double>(unbound::toMillimeters(deployable.spawn.center.x)),
-        static_cast<double>(unbound::toMillimeters(deployable.spawn.center.y)),
-        static_cast<double>(unbound::toMillimeters(deployable.spawn.center.z))};
+        static_cast<double>(unbound::toMillimeters(deployable.live.center.x)),
+        static_cast<double>(unbound::toMillimeters(deployable.live.center.y)),
+        static_cast<double>(unbound::toMillimeters(deployable.live.center.z))};
     double const half_x_mm =
         static_cast<double>(unbound::toMillimeters(deployable.spawn.half_extents.x));
     double const half_y_mm =
