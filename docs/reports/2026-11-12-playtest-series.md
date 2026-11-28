@@ -14,7 +14,7 @@ Plans in order: `PLAN-map-switch-hold`, `PLAN-map-switch-panel`, `PLAN-map-load-
 
 ## Open points (O)
 
-- O1: playtests from this series, roughly in order of value: P-NET-39 (map switch countdown), P-HUD-43 (map change panel, unphotographed), P-SHELL-06 (map load box, unphotographed), P-FUNNEL-17 (loadout re-pick while held), P-MOD-70 (tutorial wall; `cp -f bazel-bin/maps/tutorial.fpsmap maps/` first), P-WIN-11 to -14 (docker packaging and a Wayland desktop; nobody ran `tools/package-linux.sh` this series).
+- O1: playtests from this series, roughly in order of value: P-NET-39 (map switch countdown), P-HUD-43 (map change panel, unphotographed), P-SHELL-06 (map load box, unphotographed), P-FUNNEL-17 (loadout re-pick while held), P-MOD-70 (tutorial wall; `cp -f bazel-bin/maps/tutorial.ubdmap maps/` first), P-WIN-11 to -14 (docker packaging and a Wayland desktop; nobody ran `tools/package-linux.sh` this series).
 - O2: the map change panel and the map load box have no scene-viewer staging, so no critic saw them; issue 26-11-11-03 (b) now names both. Decide whether staging is worth a small plan before the next HUD work.
 - O3: `docs/STATUS.md` sat at its 45 KB cap through the whole series; every merge needed a cut of code pointers (snapshot part layout, damage details, crossbow lengths, buckler mesh paths). Consider a planned pruning pass rather than per-merge trims.
 - O4: `PLAN-carve-normals` reads `Status: ready` but is uncommitted and was not run; say whether it joins this series.

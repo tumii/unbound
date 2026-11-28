@@ -58,7 +58,7 @@ MERGED e7d371f, 552 unit + 2 smoke tests.
 
 ## Points of attention
 
-- The net-2 probe command's `--map maps/drop.fpsmap` does not load from a worktree root; `bazel-bin/maps/drop.fpsmap` does. Later net plans that cite the probe should use that path.
+- The net-2 probe command's `--map maps/drop.ubdmap` does not load from a worktree root; `bazel-bin/maps/drop.ubdmap` does. Later net plans that cite the probe should use that path.
 - Both plans' reviewers rated them mergeable at first pass; every extra round was a Doxygen contract gap the tester's closure tests or the reviewer found. Header-only rounds were cheap (one to two minutes each).
 - `.claude/worktrees/` holds about 90 stale `agent-*` directories that are not registered worktrees (sandbox mount leftovers); they are worth a manual cleanup.
 

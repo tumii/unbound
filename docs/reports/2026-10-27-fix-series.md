@@ -80,7 +80,7 @@ MERGED a12900b, 486 tests + 2 smoke.
 Update: STATUS touched: tutorial bullet (plus trims). Issues touched: 26-10-27-09 filed with code link. PLAYTEST touched: P-MOD-22. KEYS unchanged: the leg-A attach line was already rewritten with attach-flow. MAP unchanged: no module added or moved. Plan deleted. Worktree and branch removed. Journals: none.
 
 ### map-signs (Pair normal)
-Maps can author 3D stroke-text signs (literal text, weapon or suit names and stats from the tables) in a 20-segment font, drawn unlit on a dark rim, depth-tested and facing the camera unless yawed; manifest, `.fpsmap`, export and orientation carry them, and testbed shows TESTBED. Two fix rounds driven by the art critic (B and D read as "I3"/"I]", then D as "CI"; contrast; rim slivers) plus one header-only contract round; reviewer and critic mergeable. Leftovers in 26-10-27-10.
+Maps can author 3D stroke-text signs (literal text, weapon or suit names and stats from the tables) in a 20-segment font, drawn unlit on a dark rim, depth-tested and facing the camera unless yawed; manifest, `.ubdmap`, export and orientation carry them, and testbed shows TESTBED. Two fix rounds driven by the art critic (B and D read as "I3"/"I]", then D as "CI"; contrast; rim slivers) plus one header-only contract round; reviewer and critic mergeable. Leftovers in 26-10-27-10.
 MERGED 6bdf55f, 489 tests + 2 smoke.
 Update: STATUS touched: maps bullet (plus trims). Issues touched: 26-10-27-10 filed with code link. PLAYTEST touched: P-MAP-29. KEYS unchanged: no bindings. MAP touched: common `sign_content`, game `sign_text`, world `map_sign`, render `segment_font` and `sign_mesh`. Plan deleted. Worktree and branch removed. Journals: none.
 

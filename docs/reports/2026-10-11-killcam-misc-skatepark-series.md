@@ -66,7 +66,7 @@ MERGED f082d93, 360 targets + smoke green.
 - plan: deleted. Worktree and branch: removed. Journals: none.
 
 ### PLAN-structure-cuts (T2)
-A box's manifest `cuts` are carved out at bake into box pieces with render-only grid offsets that keep one grid phase. Each DC T2 flagstand is now one tapered tower with a flag tunnel. One fix round: the tunnel's concave inside edges kept their outline (D4), plus .fpsmap layout and grid-offset contract sentences; a direct `creaseContinues` test followed. Art critic: no artifacts, the grid is continuous across seams, and outlines are unverifiable on this map (D6). Taste for the developer: at 0.9 the towers read as plain blocks next to the strongly tapered Tribes 2 original, and the flag window sits under a thin 2 m roof.
+A box's manifest `cuts` are carved out at bake into box pieces with render-only grid offsets that keep one grid phase. Each DC T2 flagstand is now one tapered tower with a flag tunnel. One fix round: the tunnel's concave inside edges kept their outline (D4), plus .ubdmap layout and grid-offset contract sentences; a direct `creaseContinues` test followed. Art critic: no artifacts, the grid is continuous across seams, and outlines are unverifiable on this map (D6). Taste for the developer: at 0.9 the towers read as plain blocks next to the strongly tapered Tribes 2 original, and the flag window sits under a thin 2 m roof.
 MERGED 0090f0c, 362 targets + smoke green.
 - STATUS: touched "Simulation core" (Structures bullet: cuts).
 - issues: touched, filed low-26-10-11-09 (link at `creaseContinues`); extended low-26-09-13-02 (c) and (d).
@@ -87,7 +87,7 @@ MERGED 8876f42, 366 targets + smoke green.
 
 
 ### PLAN-region-style (T4)
-A region can carry its own structure style (manifest `fill_color`/`grid_color`/`outline_color`, fpsmap, export, mirror, editor); styled region walls are drawn by the structure pass with grid and rim outlines, unstyled ones exactly as before. One fix round, comments only (a false editor doc claim, a missing brief, inline comments). No art critic (D9). Accepted deviations for the planner: an all-default style still exports `fill_color`, caps grid in plan from the loop centroid, a degenerate styled region keeps an empty batch, the editor gained a "styled" checkbox; "bake identically" means same content, one extra byte per region.
+A region can carry its own structure style (manifest `fill_color`/`grid_color`/`outline_color`, ubdmap, export, mirror, editor); styled region walls are drawn by the structure pass with grid and rim outlines, unstyled ones exactly as before. One fix round, comments only (a false editor doc claim, a missing brief, inline comments). No art critic (D9). Accepted deviations for the planner: an all-default style still exports `fill_color`, caps grid in plan from the loop centroid, a degenerate styled region keeps an empty batch, the editor gained a "styled" checkbox; "bake identically" means same content, one extra byte per region.
 MERGED 93b42ee, 366 targets + smoke green.
 - STATUS: touched "Rendering" (Structures style overrides per region; Terrain: styled walls in the structure pass).
 - issues: touched, low-26-09-12-02 (d) editor/C++ default grid colour mismatch (link at `DEFAULT_STRUCTURE_GRID_COLOR` in `model.js`); none closed.

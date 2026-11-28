@@ -48,9 +48,9 @@ MERGED 3c7b02a, 654 unit + 2 smoke.
 Update checklist: PLAYTEST touched (P-MOV-14, P-MOV-21, P-MOV-20, P-MAP-20, P-MAP-21, P-REN-20 coordinates; new P-MAP-40); issues touched (nit 26-10-11-16 trimmed, low 26-10-31-07 spawn updated, low 26-10-21-11 and 26-10-28-04 marked old-map numbers, new low 26-11-09-14 with its link in `gen_skatepark.py`); STATUS unchanged (names no skatepark layout); KEYS, MAP unchanged; plan deleted; worktree removed.
 
 ### layer-pair-bounded
-A ceiling layer flagged `pair_bounded` makes its slab exist only inside its `k_solid` `k_layer_gap` footprint regions; one byte per layer in `.fpsmap`, kernel hash unchanged. Two rounds: round 1 fixed a hole the plan's own sketch carried (the flag was honoured on layer 0 and even layers) and added two header sentences; round 2 corrected one of those sentences (outside the extent, footprints come from the nearest border cell and the unclamped point is tested against them).
+A ceiling layer flagged `pair_bounded` makes its slab exist only inside its `k_solid` `k_layer_gap` footprint regions; one byte per layer in `.ubdmap`, kernel hash unchanged. Two rounds: round 1 fixed a hole the plan's own sketch carried (the flag was honoured on layer 0 and even layers) and added two header sentences; round 2 corrected one of those sentences (outside the extent, footprints come from the nearest border cell and the unclamped point is tested against them).
 MERGED ecd9b42, 656 unit + 2 smoke.
-Update checklist: STATUS touched (Simulation core: bounded pair); STATUS version block unchanged (`.fpsmap` stays "rebake all"); issues: new nit 26-11-10-00; PLAYTEST, KEYS unchanged (no visible or bound change); MAP unchanged (no header added or moved); plan deleted; worktree removed.
+Update checklist: STATUS touched (Simulation core: bounded pair); STATUS version block unchanged (`.ubdmap` stays "rebake all"); issues: new nit 26-11-10-00; PLAYTEST, KEYS unchanged (no visible or bound change); MAP unchanged (no header added or moved); plan deleted; worktree removed.
 
 ### scene-viewer-match-modes
 The match HUD derivation moved from `main.cpp` into `app::matchHudViewFrom` statement for statement, and the scene viewer stages mode, phase, banner and named agents through it; three canned shootout scenes. One round: a warm-up frame for `--match` (the intermission strip was hidden on the first frame) and a split BUILD comment. The smoke's PNG half was run outside the sandbox and passes.
@@ -63,14 +63,14 @@ MERGED a97c05a, 658 unit + 2 smoke.
 Update checklist: STATUS touched (Simulation core: manifest key and two-cell rule); PLAYTEST touched (P-MAP-41); issues unchanged (no leftovers worth a file: the reviewer's nits are an unreachable early return and test distance wording); KEYS unchanged; MAP unchanged (no header added or moved); plan deleted; worktree removed.
 
 ### sky-stars
-A map's skybox has a `stars` switch (manifest `skybox.stars`, last byte of `.fpsmap`, editor checkbox); the eleven day and overcast maps turn it off. No round; reviewer and critic mergeable (critic checked the night map's 348 star pixels against the day skies: none left). The plan's P-REN-66 and P-MAP-38 were taken and became P-REN-67 and P-MAP-42.
+A map's skybox has a `stars` switch (manifest `skybox.stars`, last byte of `.ubdmap`, editor checkbox); the eleven day and overcast maps turn it off. No round; reviewer and critic mergeable (critic checked the night map's 348 star pixels against the day skies: none left). The plan's P-REN-66 and P-MAP-38 were taken and became P-REN-67 and P-MAP-42.
 MERGED f5252a3, 658 unit + 2 smoke.
-Update checklist: MAP touched (render `sky.hpp`); PLAYTEST touched (P-REN-67, P-MAP-42; P-MAP-35's known "stars over the day sky" removed); STATUS unchanged (no bullet names the sky; `.fpsmap` stays "rebake all"); KEYS unchanged; issues unchanged; plan deleted; worktree removed.
+Update checklist: MAP touched (render `sky.hpp`); PLAYTEST touched (P-REN-67, P-MAP-42; P-MAP-35's known "stars over the day sky" removed); STATUS unchanged (no bullet names the sky; `.ubdmap` stays "rebake all"); KEYS unchanged; issues unchanged; plan deleted; worktree removed.
 
 ### sky-sun
 A map's skybox can carry a sun (`skybox.sun`: azimuth, elevation, optional diameter), oriented with the map at bake and drawn per fragment by the skybox shader; rabbit_hole, katabatic_ta and drydock_ta ship one at the true 0.53 degrees. One round: a header sentence on error messages and a layout comment; the tester had opened the map compiler's visibility to the render package for its smoke, which the reviewer rejected (json/stb would have been linkable into the game) and the tester moved the smoke into world. Critic: disc round and on its predicted pixel within half a pixel on all three maps; size left to the developer (O3).
 MERGED b987047, 658 unit + 2 smoke.
-Update checklist: MAP touched (render `sky.hpp`: `sunDisc`); PLAYTEST touched (P-REN-68, renumbered from the plan's P-REN-67); issues: new low 26-11-10-03 (white triangle in the sky, no code locus yet); STATUS unchanged (no bullet names the sky; `.fpsmap` stays "rebake all"); KEYS unchanged; plan deleted; worktree removed.
+Update checklist: MAP touched (render `sky.hpp`: `sunDisc`); PLAYTEST touched (P-REN-68, renumbered from the plan's P-REN-67); issues: new low 26-11-10-03 (white triangle in the sky, no code locus yet); STATUS unchanged (no bullet names the sky; `.ubdmap` stays "rebake all"); KEYS unchanged; plan deleted; worktree removed.
 
 ## Points of attention
 

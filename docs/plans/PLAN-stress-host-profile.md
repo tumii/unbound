@@ -117,7 +117,7 @@ Size: 4 files (`game_host.cpp`, `src/unbound/server/BUILD.bazel`, `scripts/depen
 1. The eight scopes exist exactly as named and placed in Design.
 2. The dependency rule and BUILD deps are added, and `scripts/dependency-graph.sh --check` and `python3 scripts/unused_deps.py --check` pass.
 3. `--profile-out DIR` writes `DIR/trace.json` and `DIR/summary.json` and prints the lines specified.
-4. A commit message on the branch holds three runs of `bazel-bin/tests/stress/stress_harness --map bazel-bin/maps/drop.fpsmap --duration 15`, built with `bazel build //...` with nothing else building:
+4. A commit message on the branch holds three runs of `bazel-bin/tests/stress/stress_harness --map bazel-bin/maps/drop.ubdmap --duration 15`, built with `bazel build //...` with nothing else building:
    - (a) `--clients 32 --profile-out <a dir under $TMPDIR>`;
    - (b) `--clients 64 --profile-out <dir>`;
    - (c) `--clients 64` without profiling.

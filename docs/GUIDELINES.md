@@ -69,7 +69,7 @@ and hard rules that matter to the maintainer.
 - **Verification:** unit tests (gtest `*_test.cc`) are the safety net — add/adjust them with logic changes.
   Use the game's built-in screenshot key (`bind_screenshot`, default PrintScreen) to capture visual state for review.
 - **Data, one source of truth.** Values shown in UI/tools (suit stats, etc.) must read from the game's own tables, never be duplicated.
-- **On-disk formats are unversioned in dev.** Binary/asset formats (`.fpsmap`,…) carry a single current layout — the repo (git) is the version of record.
+- **On-disk formats are unversioned in dev.** Binary/asset formats (`.ubdmap`,…) carry a single current layout — the repo (git) is the version of record.
   Do **not** add in-file version numbers or backward-compat readers for old dev files: nothing is released.
   A release pipeline will replace the dev magic with a `vXYZ` — major/minor/bugfix — stamp; that pipeline is out of scope at the moment.
 - Keep game **events** flowing through the sim, not buried in render code — the event stream is what stats and sounds will consume.
