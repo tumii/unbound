@@ -259,7 +259,7 @@ WorldState makeInitialWorld(GameMap const& map) {
     box.spawn.id = w.next_deployable_id++;
     EXPECT_EQ(box.spawn.id, k_box_id);
     box.spawn.kind = DeployableKind::k_box;
-    box.spawn.center =
+    box.live.center =
         Vec3Point<ExactLength>{exactLengthFromMm(1500), 0 * mm, exactLengthFromMm(500)};
     box.spawn.half_extents =
         Vec3<ExactLength>{exactLengthFromMm(500), exactLengthFromMm(500), exactLengthFromMm(500)};

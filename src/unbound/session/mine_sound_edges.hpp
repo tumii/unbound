@@ -63,9 +63,9 @@ class MineSoundEdges {
             bool const alert_rose = d.live.mine_alert && !was_alert;
 
             if (armed_rose)
-                cues.push_back(MineSoundCueOut{d.spawn.id, d.spawn.center, MineSoundCue::k_armed});
+                cues.push_back(MineSoundCueOut{d.spawn.id, d.live.center, MineSoundCue::k_armed});
             if (alert_rose)
-                cues.push_back(MineSoundCueOut{d.spawn.id, d.spawn.center, MineSoundCue::k_alert});
+                cues.push_back(MineSoundCueOut{d.spawn.id, d.live.center, MineSoundCue::k_alert});
 
             next_seen[d.spawn.id] = Seen{d.live.mine_armed, d.live.mine_alert};
         }

@@ -572,7 +572,7 @@ TEST(AppendTraceTest, EmitsExactlyTheDocumentedLinesInOrder) {
     mine.spawn.id = 1;
     mine.spawn.owner = 7;
     mine.spawn.kind = DeployableKind::k_mine;
-    mine.spawn.center = Vec3Point<ExactLength>{7000 * mm, 8000 * mm, 9000 * mm};
+    mine.live.center = Vec3Point<ExactLength>{7000 * mm, 8000 * mm, 9000 * mm};
     mine.live.hitpoints = 1;
     mine.live.mine_armed = true;
     world.deployables.push_back(mine);

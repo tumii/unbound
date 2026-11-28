@@ -176,9 +176,9 @@ std::vector<std::int64_t> signature(WorldState const& w) {
     sig.push_back(static_cast<std::int64_t>(w.deployables.size()));
     for (DeployableState const& d : w.deployables) {
         sig.push_back(static_cast<std::int64_t>(d.spawn.id));
-        sig.push_back(toMillimeters(d.spawn.center.x));
-        sig.push_back(toMillimeters(d.spawn.center.y));
-        sig.push_back(toMillimeters(d.spawn.center.z));
+        sig.push_back(toMillimeters(d.live.center.x));
+        sig.push_back(toMillimeters(d.live.center.y));
+        sig.push_back(toMillimeters(d.live.center.z));
         sig.push_back(d.live.hitpoints);
         sig.push_back(d.live.shield);
         sig.push_back(static_cast<std::int64_t>(d.spawn.kind));
@@ -723,7 +723,7 @@ TEST(ReplayTest, DeployablesWorldReSimulatesIdentically) {
     WorldState initial = makeInitialWorld();
     DeployableState deployable;
     deployable.spawn.id = 77;
-    deployable.spawn.center = Vec3Point<ExactLength>{1500 * mm, 0 * mm, 4000 * mm};
+    deployable.live.center = Vec3Point<ExactLength>{1500 * mm, 0 * mm, 4000 * mm};
     deployable.spawn.half_extents = Vec3<ExactLength>{1000 * mm, 1000 * mm, 2000 * mm};
     deployable.live.hitpoints = 500;
     deployable.spawn.hitpoints_max = 500;
@@ -1177,7 +1177,7 @@ TEST(ReplayTest, ProtectorAndMinePlacementWorldReSimulatesIdentically) {
     existing_mine.spawn.id = 500;
     existing_mine.spawn.owner = 0;
     existing_mine.spawn.kind = DeployableKind::k_mine;
-    existing_mine.spawn.center = Vec3Point<ExactLength>{-2000 * mm, 0 * mm, 5050 * mm};
+    existing_mine.live.center = Vec3Point<ExactLength>{-2000 * mm, 0 * mm, 5050 * mm};
     existing_mine.spawn.half_extents = deployableHalfExtents(DeployableKind::k_mine);
     existing_mine.live.hitpoints = k_mine_hitpoints;
     existing_mine.spawn.hitpoints_max = k_mine_hitpoints;

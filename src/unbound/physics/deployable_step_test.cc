@@ -52,7 +52,7 @@ StructurePrimitive box(double cx, double cy, double cz, double hx, double hy, do
 DeployableState makeDeployable(std::uint64_t id, double cx, double cy, double cz) {
     DeployableState d;
     d.spawn.id = id;
-    d.spawn.center =
+    d.live.center =
         Vec3Point<ExactLength>{static_cast<Millimeters>(cx) * mm, static_cast<Millimeters>(cy) * mm,
                                static_cast<Millimeters>(cz) * mm};
     d.spawn.half_extents = Vec3<ExactLength>{300 * mm, 300 * mm, 300 * mm};
@@ -583,9 +583,9 @@ TEST(MineFromProjectileTest, CopiesPositionAndOwnerButTeamIsAlwaysZero) {
     // A mine is team-less regardless of the projectile's owner_team.
     EXPECT_EQ(d.spawn.team_id, 0);
     EXPECT_EQ(d.spawn.kind, DeployableKind::k_mine);
-    EXPECT_EQ(toMillimeters(d.spawn.center.x), 500);
-    EXPECT_EQ(toMillimeters(d.spawn.center.y), -200);
-    EXPECT_EQ(toMillimeters(d.spawn.center.z), 4000);
+    EXPECT_EQ(toMillimeters(d.live.center.x), 500);
+    EXPECT_EQ(toMillimeters(d.live.center.y), -200);
+    EXPECT_EQ(toMillimeters(d.live.center.z), 4000);
     EXPECT_EQ(d.spawn.payload, weapon::PayloadType::k_impulse);
     // A settled hover mine starts unarmed with a fresh arm-delay countdown,
     // same as a placed ground mine.
@@ -746,7 +746,7 @@ DeployableState makeMine(double x_mm) {
     mine.spawn.kind = DeployableKind::k_mine;
     mine.live.hitpoints = k_mine_hitpoints;
     mine.spawn.hitpoints_max = k_mine_hitpoints;
-    mine.spawn.center =
+    mine.live.center =
         Vec3Point<ExactLength>{static_cast<Millimeters>(x_mm) * mm, 0 * mm, 900 * mm};
     mine.live.mine_arm_remaining_ns = k_mine_arm_delay_ns;
     return mine;
@@ -762,7 +762,7 @@ DeployableState makeArmedMine(double x_mm) {
 
 // Feet on the mine's own z-level plane isn't required (stepMine's mine sits at z=900mm, a light
 // suit's own capsule center) -- every stepMine test below uses a light-suit agent unless it says
-// otherwise, so `mineSurfaceDistanceMm(mine.spawn.center, makeAgentAt(x))` collapses to
+// otherwise, so `mineSurfaceDistanceMm(mine.live.center, makeAgentAt(x))` collapses to
 // `x - suit::describe(k_light).radius`, matching the horizontal-only geometry
 // `MineSurfaceDistanceMmTest` already pins.
 PlayerState makeAgentAt(double x_mm) {
@@ -954,8 +954,8 @@ TEST(StepMineTest, HeavyNearerBySurfaceIsTrackedEvenWhenFartherByAxis) {
     ASSERT_LT(toMillimeters(light.live.body.position.x), toMillimeters(heavy.live.body.position.x))
         << "the light must be the nearer of the two by axis distance";
 
-    std::int32_t const heavy_ds = mineSurfaceDistanceMm(mine.spawn.center, heavy);
-    std::int32_t const light_ds = mineSurfaceDistanceMm(mine.spawn.center, light);
+    std::int32_t const heavy_ds = mineSurfaceDistanceMm(mine.live.center, heavy);
+    std::int32_t const light_ds = mineSurfaceDistanceMm(mine.live.center, light);
     ASSERT_LT(heavy_ds, light_ds) << "the heavy must be the nearer of the two by surface distance";
 
     MineTick const tick = stepMine(mine, {heavy, light}, tickFromNanos(0), k_mine_test_dt);
@@ -970,12 +970,12 @@ TEST(StepMineTest, NearerStationaryAgentMasksAFartherFlyByWithoutDetonating) {
     DeployableState mine = makeArmedMine(0.0);
     PlayerState placer = makeAgentAt(2000.0);  // ds well inside the capture radius, stays put
     placer.spawn.agent_id = 1;
-    std::int32_t const placer_ds = mineSurfaceDistanceMm(mine.spawn.center, placer);
+    std::int32_t const placer_ds = mineSurfaceDistanceMm(mine.live.center, placer);
 
     for (double const flyby_x_mm : {5000.0, 4000.0, 3000.0, 4000.0, 5000.0}) {
         PlayerState flyby = makeAgentAt(flyby_x_mm);
         flyby.spawn.agent_id = 2;
-        ASSERT_GT(mineSurfaceDistanceMm(mine.spawn.center, flyby), placer_ds)
+        ASSERT_GT(mineSurfaceDistanceMm(mine.live.center, flyby), placer_ds)
             << "the fly-by must never come closer than the placer at x=" << flyby_x_mm;
         MineTick const tick = stepMine(mine, {placer, flyby}, tickFromNanos(0), k_mine_test_dt);
         ASSERT_FALSE(tick.detonate) << "at x=" << flyby_x_mm;
@@ -1021,7 +1021,7 @@ TEST(StepMineTest, ContactBoundaryMatchesTheOldAxisRuleForEverySuit) {
         mine.spawn.kind = DeployableKind::k_mine;
         mine.live.hitpoints = k_mine_hitpoints;
         mine.spawn.hitpoints_max = k_mine_hitpoints;
-        mine.spawn.center = mineCenterLevelWith(suit, 0.0);
+        mine.live.center = mineCenterLevelWith(suit, 0.0);
         mine.live.mine_armed = true;
         mine.live.mine_arm_remaining_ns = 0 * ns;
         mine.live.mine_armed_at = tickFromNanos(0);
@@ -1299,7 +1299,7 @@ DeployableState makeTurret() {
     turret.spawn.owner = 4;
     turret.spawn.team_id = 1;
     turret.spawn.kind = DeployableKind::k_protector_turret;
-    turret.spawn.center = Vec3Point<ExactLength>{0 * mm, 0 * mm, 1000 * mm};
+    turret.live.center = Vec3Point<ExactLength>{0 * mm, 0 * mm, 1000 * mm};
     turret.live.hitpoints =
         extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints;
     turret.spawn.hitpoints_max =
@@ -1464,9 +1464,9 @@ TEST(StepProtectorTest, FiredRoundSitsAtTheMuzzleAtMuzzleSpeedAndGatesTheNextTic
     ASSERT_TRUE(tick.round.has_value());
 
     EXPECT_QUANTITY_NEAR(extension<weapon::Protector>(weapon::WeaponType::k_protector)->muzzle,
-                         tick.round->live.position.x - turret.spawn.center.x, 1.0 * mm);
-    EXPECT_QUANTITY_NEAR(0.0 * mm, tick.round->live.position.y - turret.spawn.center.y, 1.0 * mm);
-    EXPECT_QUANTITY_NEAR(0.0 * mm, tick.round->live.position.z - turret.spawn.center.z, 1.0 * mm);
+                         tick.round->live.position.x - turret.live.center.x, 1.0 * mm);
+    EXPECT_QUANTITY_NEAR(0.0 * mm, tick.round->live.position.y - turret.live.center.y, 1.0 * mm);
+    EXPECT_QUANTITY_NEAR(0.0 * mm, tick.round->live.position.z - turret.live.center.z, 1.0 * mm);
 
     Speed const round_speed = magnitude(Vec3<Speed>{tick.round->live.velocity});
     EXPECT_QUANTITY_NEAR(launchSpeedMmPerSecond(weapon::WeaponType::k_chaingun_s) * mm / s,
@@ -2282,7 +2282,7 @@ DeployableState liveOfKind(DeployableKind kind, std::uint64_t owner, Vec3Point<E
     d.spawn.owner = owner;
     d.spawn.team_id = 1;
     d.spawn.half_extents = deployableHalfExtents(kind);
-    d.spawn.center = c;
+    d.live.center = c;
     d.live.hitpoints = 10;
     d.spawn.hitpoints_max = 10;
     return d;
@@ -2419,7 +2419,7 @@ DeployableState makeMarker(std::uint8_t team = 1) {
     m.spawn.team_id = team;
     m.spawn.kind = DeployableKind::k_marker_turret;
     m.spawn.half_extents = deployableHalfExtents(DeployableKind::k_marker_turret);
-    m.spawn.center = Vec3Point<ExactLength>{0 * mm, 0 * mm, m.spawn.half_extents.z};
+    m.live.center = Vec3Point<ExactLength>{0 * mm, 0 * mm, m.spawn.half_extents.z};
     m.live.hitpoints = 100;
     m.spawn.hitpoints_max = 100;
     return m;

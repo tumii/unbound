@@ -388,7 +388,7 @@ TEST(NetSessionTest, HostDeployableSyncsAndTheClientsOwnShotDestroysItOnTheHost)
     // spawnFiredProjectile's own doc comment), so every shot converges on it
     // regardless of the ego's drift.
     DeployableState d;
-    d.spawn.center = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};
+    d.live.center = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};
     d.spawn.half_extents = Vec3<ExactLength>{500 * mm, 500 * mm, 500 * mm};
     // Enough hitpoints to survive past the first few periodic snapshots
     // (each landed round does a modest amount of kinetic-energy damage), so
@@ -453,7 +453,7 @@ TEST(NetSessionTest, ClientSeesTheHostsProtectorAndItsFireShootsDownTheClientsDi
     // disc the shooter fires converges on it and starts out already within the 10m track radius.
     DeployableState turret;
     turret.spawn.kind = DeployableKind::k_protector_turret;
-    turret.spawn.center = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};
+    turret.live.center = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};
     turret.spawn.half_extents = deployableHalfExtents(DeployableKind::k_protector_turret);
     turret.live.hitpoints =
         extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints;
@@ -491,7 +491,7 @@ TEST(NetSessionTest, ClientSeesTheHostsProtectorAndItsFireShootsDownTheClientsDi
         in.intents.fire_pressed = press;
         in.controls.fire_held = press;
         in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-        in.controls.aim_target = turret.spawn.center;
+        in.controls.aim_target = turret.live.center;
         in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
         PlayerInputState const stamped = predictStamped(client, in);
         link.client().send(serializePlayerInput(stamped));

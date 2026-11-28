@@ -510,9 +510,9 @@ void appendTrace(std::string* out, WorldState const& world, WorldStepEvents cons
                       static_cast<unsigned long long>(deployable.spawn.id),
                       static_cast<unsigned long long>(deployable.spawn.owner),
                       deployableKindToken(deployable.spawn.kind).c_str(),
-                      static_cast<long long>(toMillimeters(deployable.spawn.center.x)),
-                      static_cast<long long>(toMillimeters(deployable.spawn.center.y)),
-                      static_cast<long long>(toMillimeters(deployable.spawn.center.z)),
+                      static_cast<long long>(toMillimeters(deployable.live.center.x)),
+                      static_cast<long long>(toMillimeters(deployable.live.center.y)),
+                      static_cast<long long>(toMillimeters(deployable.live.center.z)),
                       deployable.live.hitpoints, deployable.live.mine_armed ? 1 : 0);
         appendLine(out, line);
     }

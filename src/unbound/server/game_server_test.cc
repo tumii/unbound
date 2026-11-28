@@ -2175,7 +2175,7 @@ TEST(GameServerTest, TickPrunesADestroyedDeployableAndNamesItInEvents) {
     d.spawn.id = 5;
     d.live.hitpoints = 1;
     d.spawn.hitpoints_max = 1;
-    d.spawn.center = Vec3Point<ExactLength>{2900 * mm, 0 * mm, 1000 * mm};
+    d.live.center = Vec3Point<ExactLength>{2900 * mm, 0 * mm, 1000 * mm};
     d.spawn.half_extents = Vec3<ExactLength>{500 * mm, 2000 * mm, 2000 * mm};
     initial.deployables = {d};
 
@@ -2211,7 +2211,7 @@ TEST(GameServerTest, StatsAreUnaffectedByDeployableDamage) {
     d.spawn.id = 5;
     d.live.hitpoints = 1;
     d.spawn.hitpoints_max = 1;
-    d.spawn.center = Vec3Point<ExactLength>{2900 * mm, 0 * mm, 1000 * mm};
+    d.live.center = Vec3Point<ExactLength>{2900 * mm, 0 * mm, 1000 * mm};
     d.spawn.half_extents = Vec3<ExactLength>{500 * mm, 2000 * mm, 2000 * mm};
     initial.deployables = {d};
 
@@ -2251,7 +2251,7 @@ DeployableState farAwayOwnedMine(std::uint64_t owner, double x_mm) {
     mine.spawn.half_extents = deployableHalfExtents(DeployableKind::k_mine);
     mine.live.hitpoints = k_mine_hitpoints;
     mine.spawn.hitpoints_max = k_mine_hitpoints;
-    mine.spawn.center =
+    mine.live.center =
         Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)), 0 * mm, 900 * mm};
     return mine;
 }
@@ -2327,7 +2327,7 @@ DeployableState farAwayOwnedMarker(std::uint64_t owner, double x_mm) {
     marker.spawn.half_extents = deployableHalfExtents(DeployableKind::k_marker_turret);
     marker.live.hitpoints = 100;
     marker.spawn.hitpoints_max = 100;
-    marker.spawn.center =
+    marker.live.center =
         Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)), 0 * mm, 900 * mm};
     return marker;
 }
@@ -6118,7 +6118,7 @@ TEST(GameServerGoLiveFlagTest, AnInPlaceResetKeepsTheCarriedFlagForTheStatsFold)
     DeployableState mine;  // B's armed mine against A's chest
     mine.spawn.owner = r.b;
     mine.spawn.kind = DeployableKind::k_mine;
-    mine.spawn.center = r.body(r.a)->live.body.position;
+    mine.live.center = r.body(r.a)->live.body.position;
     mine.spawn.half_extents = Vec3<ExactLength>{100 * mm, 100 * mm, 100 * mm};
     mine.live.mine_armed = true;
     ASSERT_NE(r.server.addDeployable(mine), 0u);

@@ -47,8 +47,8 @@ namespace unbound {
 ///   half_extents.z + k_marker_emitter_radius_mm)` (the ball rests on the top face). Pure.
 [[nodiscard]] inline Vec3<Length> markerEmitterPoint(DeployableState const& turret) {
     return Vec3<Length>{
-        turret.spawn.center.x, turret.spawn.center.y,
-        turret.spawn.center.z + turret.spawn.half_extents.z + k_marker_emitter_radius_mm};
+        turret.live.center.x, turret.live.center.y,
+        turret.live.center.z + turret.spawn.half_extents.z + k_marker_emitter_radius_mm};
 }
 
 /// \brief The unit direction of the turret's barrel: `(cos p cos y, cos p sin y, sin p)` with
@@ -115,9 +115,9 @@ namespace unbound {
 [[nodiscard]] inline StructurePrimitive deployableSolid(DeployableState const& deployable) {
     StructurePrimitive solid;
     solid.kind = StructureKind::k_box;
-    solid.center_x_mm = static_cast<double>(toMillimeters(deployable.spawn.center.x));
-    solid.center_y_mm = static_cast<double>(toMillimeters(deployable.spawn.center.y));
-    solid.center_z_mm = static_cast<double>(toMillimeters(deployable.spawn.center.z));
+    solid.center_x_mm = static_cast<double>(toMillimeters(deployable.live.center.x));
+    solid.center_y_mm = static_cast<double>(toMillimeters(deployable.live.center.y));
+    solid.center_z_mm = static_cast<double>(toMillimeters(deployable.live.center.z));
     solid.yaw_rad = yawFromQuantum(deployable.spawn.yaw);
     solid.half_x_mm = static_cast<double>(toMillimeters(deployable.spawn.half_extents.x));
     solid.half_y_mm = static_cast<double>(toMillimeters(deployable.spawn.half_extents.y));

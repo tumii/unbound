@@ -288,7 +288,7 @@ TEST(RemoteProjectileReconstructor, KnownDeployableInThePathStopsAReconstructedR
 
     DeployableState blocker;
     blocker.spawn.id = 1;
-    blocker.spawn.center = Vec3Point<ExactLength>{2'000 * mm, 0 * mm, 2'000 * mm};
+    blocker.live.center = Vec3Point<ExactLength>{2'000 * mm, 0 * mm, 2'000 * mm};
     blocker.spawn.half_extents = Vec3<ExactLength>{500 * mm, 500 * mm, 500 * mm};
     blocker.live.hitpoints = 100;
     blocker.spawn.hitpoints_max = 100;

@@ -211,8 +211,8 @@ MeleeSwingEvent swingReachingFirstBlock(Harness const& h, std::size_t group) {
     double const half_height_mm =
         suitCapsule(suit::SuitType::k_light).heightMm().numerical_value_in(mm) / 2.0;
     swing.position = Vec3Point<ExactLength>{
-        block->spawn.center.x, block->spawn.center.y,
-        block->spawn.center.z - exactLengthFromMm(std::llround(half_height_mm))};
+        block->live.center.x, block->live.center.y,
+        block->live.center.z - exactLengthFromMm(std::llround(half_height_mm))};
     return swing;
 }
 
