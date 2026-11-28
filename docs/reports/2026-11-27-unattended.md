@@ -1,6 +1,6 @@
 # Unattended run 2026-11-27
 
-Next: D35, O9
+Next: D36, O9
 
 Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11-27, runway `docs/plans/PLAN-RUNWAY-sidearms.md`). Lane 2 runs PLAN-screen-space-outlines (art-ultra), then PLAN-crease-outline-removal, then small plans from `docs/backlog/playtest-findings-11-25.md` (planner-27-aux).
 
@@ -41,6 +41,7 @@ Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11
 - D32: lane 2's map-fixes series is done. Lane 1 resumes with the two plans the sidearm planner wrote ready, committed on main as written, run one after the other because both regenerate `k_hold_cover_residuals`: PLAN-left-elbow-ready first, then PLAN-sidearm-hold-medium (SA-4b), which re-pins the kernel hash.
 - D33: left-elbow-ready merged without a fix round. Reviewer nits left as is: a broken Doxygen wrap and `ready_T` used before its definition in `HoldTargets`, the loose "the hint is the default one" in `settledHoldArms` (the tester's contract gap; tests compare within 1e-6 mm), and the `humanArmPoses` 2 mm claim tested only for the incoming-tube switch. The art critic's eased-band batch was not shot (the tests pin the per-ms bound); its three pre-existing observations were filed as ISSUE 26-11-28-20.
 - D34: sidearm-hold-medium (SA-4b) merged after one tests-only round (the reviewer's missing smoke test for the settled medium pistol, and the A4 skip narrowed to right-arm k_limits), which closed contract gaps and does not count against the budget; the reviewer was not rerun (the diff was read). Residuals regenerated on top of left-elbow-ready (413, not the plan's 412); hash 0x7249197e28d0c224 as planned. The grip-right check of the smoke test is on the table rows, since no header gives a body-axis frame for the posed hand. Filed: ISSUE 26-11-28-21 (the 8 recorded airborne cases, as the plan asked) and -22 (the art critic's should-fix: the medium's right arm fills the first-person view looking down).
+- D35: Benjamin answered O8: the Arx apron is to be dimensioned exactly like the bridge in the reference screenshot; filed as ISSUE 26-11-28-23 (code link at the apron test) for a planner, and the Decide line left P-MAP-108.
 
 ## Open points
 - O1 (closed, D18): worktrees `agent-a68596cb99723cfea` (uncommitted `app/match_hud_view.*` edits) and `agent-a90de8ab71446d9f4` (uncommitted `maps/tools/ta_to_source.py` edit and two `ta_fit*_probe.py` scripts) were kept, not removed: their work is on no branch. Keep or discard?
@@ -51,7 +52,7 @@ Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11
 - O6 (answered, D15): on the medium the pistol drops the support near -40 while the revolver keeps it to -89 (search output); accept per-weapon release pitches or share one interval (ISSUE 26-11-28-09).
 
 - O7: after the P-MOD-85 playtest, keep placed deployables falling as deployables, or rework the fall as a projectile that becomes a deployable on landing (planner's estimate: about 6 weapon types, 3 projectile bodies, a turret drawn as a projectile in both renderers; a three-plan series)?
-- O8: arx_novena_ta apron: built to the plan at 60.8 m wide and 10.8 m deep; the art critic measures the bridge in `screenshots/ArxBase.webp` at about 23 m wide and 16 m deep. Narrower, deeper bridge as a follow-up? (Decide line in P-MAP-108.)
+- O8 (answered, D35): arx_novena_ta apron: built to the plan at 60.8 m wide and 10.8 m deep; the art critic measures the bridge in `screenshots/ArxBase.webp` at about 23 m wide and 16 m deep. Narrower, deeper bridge as a follow-up? (Decide line in P-MAP-108.)
 
 ## Plans
 
