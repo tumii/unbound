@@ -14,6 +14,7 @@
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/region.hpp"
+#include "src/unbound/world/structure_contains.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/contact.hpp"
@@ -418,6 +419,27 @@ TEST(StepDeployableFallTest, HeadOnIntoAWallStopsThatAxisAndKeepsFalling) {
     EXPECT_TRUE(stopped) << "the x velocity never stopped at the wall";
     ASSERT_FALSE(d.live.falling);
     EXPECT_QUANTITY_EQ(0 * mm + halfZ(kind), d.spawn.center.z) << "it kept falling to the floor";
+}
+
+// A stop just short of a surface-inclusive face never leaves the stored centre on or in the wall,
+// whatever the approach speed and start offset.
+TEST(StepDeployableFallTest, AStopAtAWallNeverLeavesTheCentreInsideIt) {
+    GameMap map = flatFloor();
+    StructurePrimitive const wall = wallAtX1000();
+    map.structures.push_back(wall);
+    for (std::int64_t const x0 : {900, 950, 973, 999}) {
+        for (std::int64_t const vx : {1'234, 7'777, 20'000, 45'321}) {
+            DeployableState d = fallingAt(DeployableKind::k_mine, x0, 0, 10'000, vx, 0, 0);
+            for (int t = 0; t < 20 && d.live.falling; ++t) {
+                d = step(d, map).next;
+                Vec3<double> const c{static_cast<double>(toMillimeters(d.spawn.center.x)),
+                                     static_cast<double>(toMillimeters(d.spawn.center.y)),
+                                     static_cast<double>(toMillimeters(d.spawn.center.z))};
+                EXPECT_FALSE(structureContainsPoint(wall, c))
+                    << "x0 " << x0 << " vx " << vx << " tick " << t;
+            }
+        }
+    }
 }
 
 TEST(StepDeployableFallTest, ObliqueIntoAWallSlidesAlongTheOtherAxis) {

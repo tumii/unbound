@@ -9,7 +9,9 @@
 #include <optional>
 #include <vector>
 
+#include "src/unbound/physics/deployable_fall.hpp"
 #include "src/unbound/physics/deployable_step.hpp"
+#include "src/unbound/physics/entity.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -160,32 +162,26 @@ TEST(DeployableFallWorldTest, AProtectorPlacedInFlightStartsWithThePlacersVeloci
     placer.live.body.velocity = Vec3<ExactSpeed>{12'000 * mm / s, 3000 * mm / s, 0 * mm / s};
     w.agents = {placer};
 
-    std::optional<PlayerState> before;
     for (int t = 0; t < 400 && w.deployables.empty(); ++t) {
-        before = w.agents.front();
         w = stepWorld(w, placerInput(w, t < 30), map);
     }
     ASSERT_EQ(w.deployables.size(), 1U);
-    ASSERT_TRUE(before.has_value());
     DeployableState const d = w.deployables.front();
     EXPECT_TRUE(d.live.falling);
 
-    Vec3<ExactSpeed> const v_before = before->live.body.velocity;
-    Vec3<ExactSpeed> const v_after = w.agents.front().live.body.velocity;
-    ASSERT_GT(v_before.x, 5000 * mm / s) << "the placer must still be moving";
-    // One tick of gravity, both for the deployable's own fall step and the placer's own step.
-    ExactSpeed const tick_change = (std::llround(2.0 * k_gravity.numerical_value_in(mm / (s * s)) *
-                                                 static_cast<double>(k_physics_tick_ns) * 1e-9) +
-                                    200) *
-                                   mm / s;
-    auto const between = [&](ExactSpeed v, ExactSpeed a, ExactSpeed b) {
-        ExactSpeed const lo = (a < b ? a : b) - tick_change;
-        ExactSpeed const hi = (a < b ? b : a) + tick_change;
-        return lo <= v && v <= hi;
-    };
-    EXPECT_TRUE(between(d.live.fall_velocity.x, v_before.x, v_after.x));
-    EXPECT_TRUE(between(d.live.fall_velocity.y, v_before.y, v_after.y));
-    EXPECT_TRUE(between(d.live.fall_velocity.z, v_before.z, v_after.z));
+    // The placer's post-step velocity, then the same tick's fall step (stepDeployableFall's rule
+    // step 1, free flight far above the floor), rounded to whole mm/s.
+    Vec3<ExactSpeed> const v = w.agents.front().live.body.velocity;
+    ASSERT_GT(v.x, 5000 * mm / s) << "the placer must still be moving";
+    Vec3<Speed> const vs{Speed{v.x}, Speed{v.y}, Speed{v.z}};
+    Vec3<Acceleration> const drag = airDragAccel(k_deployable_air_drag, vs);
+    NanosecondI64 const dt = k_physics_tick_ns * ns;
+    Speed const ex = vs.x + drag.x * dt;
+    Speed const ey = vs.y + drag.y * dt;
+    Speed const ez = vs.z + (drag.z - k_gravity) * dt;
+    EXPECT_QUANTITY_NEAR(ex, Speed{d.live.fall_velocity.x}, 1.0 * mm / s);
+    EXPECT_QUANTITY_NEAR(ey, Speed{d.live.fall_velocity.y}, 1.0 * mm / s);
+    EXPECT_QUANTITY_NEAR(ez, Speed{d.live.fall_velocity.z}, 1.0 * mm / s);
 }
 
 // --- Falling turrets are inert ---
