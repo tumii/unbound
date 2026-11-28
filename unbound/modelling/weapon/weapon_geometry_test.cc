@@ -137,14 +137,10 @@ TEST(WeaponPartsTest, ImpalerPartCountsAreOneStockPlusTwoHalvesPerLimb) {
 }
 
 TEST(WeaponPartsTest, EveryOtherWeaponHasNoParts) {
-    std::array<weapon::WeaponType, 7> const single_box_weapons = {
-        weapon::WeaponType::k_sword,
-        weapon::WeaponType::k_pistol,
-        weapon::WeaponType::k_disc_launcher_s,
-        weapon::WeaponType::k_disc_launcher_m,
-        weapon::WeaponType::k_disc_launcher_l,
-        weapon::k_default_arm_throw,
-        weapon::WeaponType::k_none,
+    std::array<weapon::WeaponType, 6> const single_box_weapons = {
+        weapon::WeaponType::k_sword,           weapon::WeaponType::k_disc_launcher_s,
+        weapon::WeaponType::k_disc_launcher_m, weapon::WeaponType::k_disc_launcher_l,
+        weapon::k_default_arm_throw,           weapon::WeaponType::k_none,
     };
     for (weapon::WeaponType const w : single_box_weapons) {
         EXPECT_TRUE(weaponParts(w).empty()) << static_cast<int>(w);
@@ -383,6 +379,7 @@ TEST(WeaponPartsTest, NonEmptyExactlyForTheListedFamilies) {
     for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
         auto const type = static_cast<weapon::WeaponType>(i);
         bool const listed =
+            type == weapon::WeaponType::k_pistol || type == weapon::WeaponType::k_revolver ||
             type == weapon::WeaponType::k_shotgun || isChaingun(type) ||
             type == weapon::WeaponType::k_railgun || type == weapon::WeaponType::k_ball_launcher ||
             type == weapon::WeaponType::k_mortar || type == weapon::WeaponType::k_thumper ||

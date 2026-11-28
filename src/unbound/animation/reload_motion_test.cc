@@ -462,7 +462,8 @@ TEST(ShotgunBreechPointTest, IsTheMeanOfTheBrokenBarrelsRearFaceCentres) {
 TEST(PistolMagazineCenterTest, SlidesOutDropsComesBackAndSeatsAtTheFifths) {
     WeaponBoxPose envelope = tiltedShotgun();
     envelope.half_extents = weaponFrameVec(weaponBoxHalfExtents(WeaponType::k_pistol));
-    Vec3<Length> const seated = triggerGripPoint(envelope, WeaponType::k_pistol);
+    Vec3<Length> const seated = triggerGripPoint(envelope, WeaponType::k_pistol) -
+                                envelope.up * MilliMeterF64{k_pistol_magazine_seat_drop};
     Vec3<Length> const out = seated - envelope.up * k_pistol_magazine_out_mm;
     Vec3<Length> const dropped =
         out - Vec3<Length>{0.0 * mm, 0.0 * mm, MilliMeterF64{k_pistol_magazine_drop_mm}};
@@ -489,8 +490,9 @@ TEST(PistolMagazineCenterTest, SlidesOutDropsComesBackAndSeatsAtTheFifths) {
 TEST(PistolMagazineCenterTest, ARevolverSeatsOnItsOwnTriggerPointAtTheSameFifths) {
     WeaponBoxPose envelope = tiltedShotgun();
     envelope.half_extents = weaponFrameVec(weaponBoxHalfExtents(WeaponType::k_revolver));
-    Vec3<Length> const seated = triggerGripPoint(envelope, WeaponType::k_revolver);
-    Vec3<Length> const pistol_seated = triggerGripPoint(envelope, WeaponType::k_pistol);
+    Vec3<Length> const drop = envelope.up * MilliMeterF64{k_pistol_magazine_seat_drop};
+    Vec3<Length> const seated = triggerGripPoint(envelope, WeaponType::k_revolver) - drop;
+    Vec3<Length> const pistol_seated = triggerGripPoint(envelope, WeaponType::k_pistol) - drop;
     EXPECT_GT(magnitude(seated - pistol_seated), 1.0 * mm);
     Vec3<Length> const out = seated - envelope.up * k_pistol_magazine_out_mm;
     Vec3<Length> const dropped =
@@ -528,8 +530,9 @@ TEST(PistolMagazinePoseTest, IsAbsentOutsideARunningPistolReloadAndOnceSeated) {
                      .has_value());
 }
 
-// A revolver at the start of its magazine reload shows the magazine on the revolver's own trigger
-// point (where the out point is within the left arm's reach; elsewhere it is not drawn yet).
+// A revolver at the start of its magazine reload shows the magazine on the seat under the
+// revolver's own trigger point (where the out point is within the left arm's reach; elsewhere it is
+// not drawn yet).
 TEST(PistolMagazinePoseTest, ARevolverReloadStartsOnTheRevolversTriggerPoint) {
     for (suit::SuitType const suit : k_suits) {
         for (double const yaw : {0.0, 125.0}) {
@@ -552,7 +555,9 @@ TEST(PistolMagazinePoseTest, ARevolverReloadStartsOnTheRevolversTriggerPoint) {
                 continue;
             }
             ASSERT_TRUE(magazine.has_value());
-            expectVecNear(triggerGripPoint(held, WeaponType::k_revolver), magazine->center, k_tol);
+            expectVecNear(triggerGripPoint(held, WeaponType::k_revolver) -
+                              held.up * MilliMeterF64{k_pistol_magazine_seat_drop},
+                          magazine->center, k_tol);
         }
     }
 }
@@ -596,7 +601,7 @@ TEST(PistolMagazinePoseTest, RidesInTheLeftHandOnTheScheduleClampedToReachOnEver
 }
 
 // Before 0.2 the magazine slides straight down out of the grip (when the out point is within
-// reach), and it sits in the grip at p = 0.
+// reach), and it sits on its seat (the seated magazine's centre) at p = 0.
 TEST(PistolMagazinePoseTest, SlidesOutOfTheGripBeforeTheHandTakesIt) {
     for (suit::SuitType const suit : k_suits) {
         for (double const p : {0.0, 0.1, 0.19}) {
@@ -611,12 +616,12 @@ TEST(PistolMagazinePoseTest, SlidesOutOfTheGripBeforeTheHandTakesIt) {
                 continue;
             }
             ASSERT_TRUE(magazine.has_value()) << p;
-            Vec3<Length> const seated = triggerGripPoint(held, WeaponType::k_pistol);
+            Vec3<Length> const seated = triggerGripPoint(held, WeaponType::k_pistol) -
+                                        held.up * MilliMeterF64{k_pistol_magazine_seat_drop};
             EXPECT_LT(magnitude(cross(magazine->center - seated, held.up)), k_tol);
             EXPECT_LE(dot(magazine->center - seated, held.up), 0.0 * mm);
             if (p == 0.0) {
-                expectVecNear(triggerGripPoint(held, WeaponType::k_pistol), magazine->center,
-                              k_tol);
+                expectVecNear(seated, magazine->center, k_tol);
             }
         }
     }
@@ -668,7 +673,8 @@ Vec3<Length> reloadTarget(PlayerState const& state, WeaponAim const& aim, double
     WeaponBoxPose const held = heldWeaponPose(state, aim);
     if (state.spawn.loadout.weapons[k_index] == WeaponType::k_pistol) {
         return detail::pistolMagazineCenter(held, WeaponType::k_pistol, p)
-            .value_or(triggerGripPoint(held, WeaponType::k_pistol));
+            .value_or(triggerGripPoint(held, WeaponType::k_pistol) -
+                      held.up * MilliMeterF64{k_pistol_magazine_seat_drop});
     }
     return detail::shotgunBreechPoint(held, shotgunBreakRad(state, k_slot, k_now));
 }

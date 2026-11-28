@@ -487,14 +487,15 @@ bool centersMatchAsSet(std::vector<Vec3<Length>> const& a, std::vector<Vec3<Leng
 
 // A part-less gun: one box equal to the envelope, then its trigger box.
 TEST(WeaponPartPosesTest, SingleBoxWeaponReturnsOneBoxEqualToTheEnvelopeThenItsTrigger) {
-    WeaponBoxPose const envelope =
-        makeAxisAlignedPose(Vec3<Length>{100.0 * mm, -50.0 * mm, 20.0 * mm},
-                            Vec3<double>{0.0, 0.0, 1.0}, Vec3<double>{1.0, 0.0, 0.0},
-                            weaponFrameVec(weaponBoxHalfExtents(weapon::WeaponType::k_pistol)));
+    WeaponBoxPose const envelope = makeAxisAlignedPose(
+        Vec3<Length>{100.0 * mm, -50.0 * mm, 20.0 * mm}, Vec3<double>{0.0, 0.0, 1.0},
+        Vec3<double>{1.0, 0.0, 0.0},
+        weaponFrameVec(weaponBoxHalfExtents(weapon::WeaponType::k_disc_launcher_s)));
 
+    ASSERT_TRUE(weaponParts(weapon::WeaponType::k_disc_launcher_s).empty());
     WeaponPartPoses const result =
-        weaponPartPoses(envelope, weapon::WeaponType::k_pistol, 0.0, 0.0, 0.0,
-                        weapon::describe(weapon::WeaponType::k_pistol).category);
+        weaponPartPoses(envelope, weapon::WeaponType::k_disc_launcher_s, 0.0, 0.0, 0.0,
+                        weapon::describe(weapon::WeaponType::k_disc_launcher_s).category);
 
     ASSERT_EQ(result.count, 2u);
     EXPECT_EQ(result.parts[0].shape, WeaponPartShape::k_box);
@@ -1873,10 +1874,11 @@ TEST(WeaponPartPosesFoldTest, CountEqualsThePartTablePlusTheTriggerAtEveryFold) 
         }
     }
     // An empty table is one box equal to the envelope whatever the fold, then the trigger.
-    WeaponBoxPose const envelope = tiltedEnvelope(weapon::WeaponType::k_pistol);
+    ASSERT_TRUE(weaponParts(weapon::WeaponType::k_disc_launcher_s).empty());
+    WeaponBoxPose const envelope = tiltedEnvelope(weapon::WeaponType::k_disc_launcher_s);
     WeaponPartPoses const one =
-        weaponPartPoses(envelope, weapon::WeaponType::k_pistol, 0.0, 1.0, 0.0,
-                        weapon::describe(weapon::WeaponType::k_pistol).category);
+        weaponPartPoses(envelope, weapon::WeaponType::k_disc_launcher_s, 0.0, 1.0, 0.0,
+                        weapon::describe(weapon::WeaponType::k_disc_launcher_s).category);
     ASSERT_EQ(one.count, 2u);
     expectPoseNear(envelope, one.parts[0].pose);
 }
@@ -2361,19 +2363,21 @@ TEST(WeaponPartPosesTriggerTest, CountIsThePartsOrOneBoxPlusOneForAnEngagedTrigg
         bool const underside =
             weaponTriggerBox(type, weapon::describe(type).category).has_value() ||
             weaponRail(type, weapon::describe(type).category).has_value();
-        std::size_t const expected =
-            std::max<std::size_t>(1, weaponParts(type).size()) + (underside ? 1 : 0);
+        bool const magazine = weaponMagazineBox(type, weapon::describe(type).category).has_value();
+        std::size_t const expected = std::max<std::size_t>(1, weaponParts(type).size()) +
+                                     (underside ? 1 : 0) + (magazine ? 1 : 0);
         for (double const fold : {0.0, 1.0}) {
             WeaponPartPoses const posed = weaponPartPoses(tiltedEnvelope(type), type, 0.4, fold,
                                                           0.0, weapon::describe(type).category);
             EXPECT_EQ(posed.count, expected) << weapon::name(type);
-            EXPECT_LE(posed.count, k_weapon_part_max + 1) << weapon::name(type);
+            EXPECT_LE(posed.count, k_weapon_part_max + 2) << weapon::name(type);
         }
     }
 }
 
-// The last part is the trigger: a box of the trigger's half extents, on the envelope's axes, at the
-// trigger offset in the envelope's frame, and exactly at triggerGripPoint.
+// The trigger is the last part, or the last but one when the seated magazine follows it: a box of
+// the trigger's half extents, on the envelope's axes, at the trigger offset in the envelope's
+// frame, and exactly at triggerGripPoint.
 TEST(WeaponPartPosesTriggerTest, TheLastPartIsTheTriggerPosedThroughTheEnvelopesAxes) {
     for (weapon::WeaponType const type : everyWeaponType()) {
         std::optional<WeaponPart> const trigger =
@@ -2383,8 +2387,10 @@ TEST(WeaponPartPosesTriggerTest, TheLastPartIsTheTriggerPosedThroughTheEnvelopes
         WeaponBoxPose const envelope = tiltedEnvelope(type);
         WeaponPartPoses const posed =
             weaponPartPoses(envelope, type, 0.0, 0.0, 0.0, weapon::describe(type).category);
-        ASSERT_GE(posed.count, 2u);
-        WeaponPartPose const& last = posed.parts[posed.count - 1];
+        std::size_t const trailing =
+            weaponMagazineBox(type, weapon::describe(type).category).has_value() ? 2 : 1;
+        ASSERT_GE(posed.count, 1u + trailing);
+        WeaponPartPose const& last = posed.parts[posed.count - trailing];
         EXPECT_EQ(last.shape, WeaponPartShape::k_box);
         Vec3<Length> const o = weaponFrameVec(trigger->offset);
         WeaponBoxPose const expected{
@@ -2606,8 +2612,8 @@ TEST(WeaponPartPosesTest, BallLauncherIsOneCylinderWithItsHalfExtentsThenTheTrig
 }
 
 // Smoke: a light suit holding each side arm at level aim, posed through the entry points both
-// renderers use. Every part's centre lies within the drawn envelope and the trigger box hangs below
-// the envelope's centre.
+// renderers use. Every part's centre lies within the drawn envelope, and the trigger box and the
+// seated magazine (the trailing underside parts) hang below the envelope's centre.
 TEST(SideArmSmokeTest, LightSuitHoldsEverySideArmWithPartsInsideAndTheTriggerBelow) {
     for (weapon::WeaponType const w :
          {weapon::WeaponType::k_pistol, weapon::WeaponType::k_shotgun,
@@ -2624,15 +2630,19 @@ TEST(SideArmSmokeTest, LightSuitHoldsEverySideArmWithPartsInsideAndTheTriggerBel
             weaponPartPoses(*env, w, 0.0, 0.0, 0.0, weapon::describe(w).category);
         ASSERT_TRUE(weaponTriggerBox(w, weapon::describe(w).category).has_value())
             << weapon::name(w);
-        ASSERT_GE(posed.count, 2U) << weapon::name(w);
-        for (std::size_t i = 0; i + 1 < posed.count; ++i) {
+        std::size_t const trailing =
+            weaponMagazineBox(w, weapon::describe(w).category).has_value() ? 2 : 1;
+        ASSERT_GE(posed.count, 1U + trailing) << weapon::name(w);
+        for (std::size_t i = 0; i + trailing < posed.count; ++i) {
             Vec3<Length> const d = posed.parts[i].pose.center - env->center;
             EXPECT_LE(abs(dot(d, env->right)), env->half_extents.x + k_tol) << weapon::name(w);
             EXPECT_LE(abs(dot(d, env->up)), env->half_extents.y + k_tol) << weapon::name(w);
             EXPECT_LE(abs(dot(d, env->forward)), env->half_extents.z + k_tol) << weapon::name(w);
         }
-        Vec3<Length> const t = posed.parts[posed.count - 1].pose.center - env->center;
-        EXPECT_LT(dot(t, env->up), 0.0 * mm) << weapon::name(w);
+        for (std::size_t i = posed.count - trailing; i < posed.count; ++i) {
+            Vec3<Length> const t = posed.parts[i].pose.center - env->center;
+            EXPECT_LT(dot(t, env->up), 0.0 * mm) << weapon::name(w);
+        }
     }
 }
 
@@ -2669,8 +2679,9 @@ TEST(WeaponPartPosesCarrierTest, TheGrappleOnTheArmIsTheLauncherEnvelopePlusItsR
     expectSamePartPose(WeaponPartPose{WeaponPartShape::k_box, expected}, result.parts[1]);
 }
 
-// A hand-held gun on its own carrier and on the arm: the same parts but the last, which is the
-// trigger box on the one and the rail on the other.
+// A hand-held gun on its own carrier and on the arm: the same parts but the trailing underside
+// ones, which are the trigger box (then the seated magazine, when the gun has one) on the one and
+// the rail on the other.
 TEST(WeaponPartPosesCarrierTest, TheSameGunOnTwoCarriersDiffersOnlyInTheLastPart) {
     int checked = 0;
     for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
@@ -2682,7 +2693,10 @@ TEST(WeaponPartPosesCarrierTest, TheSameGunOnTwoCarriersDiffersOnlyInTheLastPart
             weaponPartPoses(envelope, type, 0.3, 0.0, 0.0, weapon::WeaponCategoryType::k_side_arm);
         WeaponPartPoses const arm =
             weaponPartPoses(envelope, type, 0.3, 0.0, 0.0, weapon::WeaponCategoryType::k_arm);
-        ASSERT_EQ(hand.count, arm.count);
+        std::size_t const magazine =
+            weaponMagazineBox(type, weapon::WeaponCategoryType::k_side_arm).has_value() ? 1 : 0;
+        ASSERT_FALSE(weaponMagazineBox(type, weapon::WeaponCategoryType::k_arm).has_value());
+        ASSERT_EQ(hand.count, arm.count + magazine);
         ASSERT_GE(arm.count, 2u);
         for (std::size_t k = 0; k + 1 < arm.count; ++k)
             expectSamePartPose(hand.parts[k], arm.parts[k]);
@@ -2705,8 +2719,9 @@ TEST(WeaponPartPosesCarrierTest, CountIsThePartsPlusOneWhenTriggerOrRailIsEngage
             auto const carrier = static_cast<weapon::WeaponCategoryType>(c);
             bool const engaged = weaponTriggerBox(type, carrier).has_value() ||
                                  weaponRail(type, carrier).has_value();
-            std::size_t const expected =
-                std::max<std::size_t>(1, weaponParts(type).size()) + (engaged ? 1 : 0);
+            bool const magazine = weaponMagazineBox(type, carrier).has_value();
+            std::size_t const expected = std::max<std::size_t>(1, weaponParts(type).size()) +
+                                         (engaged ? 1 : 0) + (magazine ? 1 : 0);
             EXPECT_EQ(weaponPartPoses(envelope, type, 0.0, 0.0, 0.0, carrier).count, expected)
                 << weapon::name(type) << " on " << c;
         }
