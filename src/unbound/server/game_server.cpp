@@ -1045,10 +1045,8 @@ std::int64_t GameServer::scoreboardScore(std::uint64_t agent_id) const {
         score = scoreFor(s.kills, s.damage_dealt, s.captures, s.returns,
                          scoreWeightsFor(m_match.rules.scoring));
     }
-    if (modeHasRoles(m_match.rules.kind)) {
-        auto const row = m_match_stats.map.rows.find(agent_id);
-        if (row != m_match_stats.map.rows.end()) score += row->second.extra_points_milli / 1000;
-    }
+    auto const row = m_match_stats.map.rows.find(agent_id);
+    if (row != m_match_stats.map.rows.end()) score += row->second.extra_points_milli / 1000;
     return score;
 }
 
@@ -1108,7 +1106,7 @@ MatchSummary GameServer::buildMatchSummary(MatchEventData const& event) {
             row.score = scoreFor(row.base.kills, row.base.damage_dealt, row.base.captures,
                                  row.base.returns, weights);
         }
-        if (modeHasRoles(m_match.rules.kind)) row.score += row.stats.extra_points_milli / 1000;
+        row.score += row.stats.extra_points_milli / 1000;
     }
     if (summary.kind == MatchSummaryKind::k_map) {
         summary.awards = pickAwards(summary.mode, summary.rows);
