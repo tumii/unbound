@@ -3104,6 +3104,110 @@ TEST(StepMatchTest, ALaterRoundGoingLiveFromIntermissionDoesNotResetFlags) {
 }
 
 // ============================================================================
+// stepMatch: going live from warmup clears the deployables before resetting the flags
+// ============================================================================
+
+// Going live from warmup clears the deployables directly before ResetFlags and refills pouches
+// after both.
+void expectGoLiveClearsThenResetsThenRefills(std::vector<WorldEdit> const& edits) {
+    auto const clear = findEdit(edits, ClearDeployables{});
+    auto const reset = findEdit(edits, ResetFlags{});
+    auto const refill = findEdit(edits, RefillPouches{});
+    ASSERT_NE(clear, edits.end()) << "going live from warmup clears the deployables";
+    ASSERT_NE(reset, edits.end());
+    ASSERT_NE(refill, edits.end());
+    EXPECT_EQ(clear + 1, reset) << "ClearDeployables directly before ResetFlags";
+    EXPECT_LT(reset, refill);
+    EXPECT_EQ(countEdits<ClearDeployables>(edits), 1u);
+}
+
+TEST(StepMatchGoLiveTest, ContinuousTdmGoingLiveClearsDeployablesDirectlyBeforeResetFlags) {
+    GameMap const map = flatFloor();
+    std::vector<PlayerState> const bodies = {body(1, 1), body(2, 2)};
+    ModeRules rules = teamKillsRules();
+    rules.warmup_s = 1;
+    MatchState const warm = recordTeams(withRules(rules, map, worldAt(atSeconds(0), bodies)),
+                                        {{1, 1}, {2, 2}}, map, worldAt(atSeconds(0), bodies));
+    MatchStep const live = readyThroughCountdown(warm, map, bodies);
+    ASSERT_EQ(live.next.phase, MatchPhase::k_live);
+    expectGoLiveClearsThenResetsThenRefills(live.edits);
+}
+
+TEST(StepMatchGoLiveTest, FfaGoingLiveClearsDeployablesDirectlyBeforeResetFlags) {
+    GameMap const map = flatFloor();
+    std::vector<PlayerState> const bodies = {body(1, 0), body(2, 0), body(3, 0)};
+    ModeRules rules = teamlessKillsRules(5);
+    rules.warmup_s = 1;
+    MatchState const warm = withRules(rules, map, worldAt(atSeconds(0), bodies));
+    MatchStep const live = readyThroughCountdown(warm, map, bodies);
+    ASSERT_EQ(live.next.phase, MatchPhase::k_live);
+    expectGoLiveClearsThenResetsThenRefills(live.edits);
+}
+
+TEST(StepMatchGoLiveTest, RoundBasedDuelGoingLiveClearsDeployablesDirectlyBeforeResetFlags) {
+    GameMap const map = flatFloor();
+    std::vector<PlayerState> const bodies = {body(1, 1), body(2, 2)};
+    MatchState const warm =
+        roundBasedWithLadder(duelRules(), {1, 2}, map, worldAt(atSeconds(0), bodies));
+    MatchStep const live = readyThroughCountdown(warm, map, bodies);
+    ASSERT_EQ(live.next.phase, MatchPhase::k_live);
+    expectGoLiveClearsThenResetsThenRefills(live.edits);
+}
+
+TEST(StepMatchGoLiveTest, SliceWarsGoingLiveWithADefendedFrontClearsBeforeAddingTheProtector) {
+    // A valid layout's warmup always sits at the undefended initial front, so the warmup is
+    // composed at team 1's end zone directly.
+    GameMap const map = sliceWarsMap();
+    std::vector<PlayerState> const bodies = {body(1, 1), body(2, 2)};
+    MatchState warm =
+        roundBasedWithLadder(sliceWarsRules(), {1, 2}, map, worldAt(atSeconds(0), bodies));
+    warm.zone_owners = sliceWarsZoneOwners(map.zones.size(), 0);
+    ASSERT_TRUE(sliceWarsFront(warm).has_value());
+    std::uint8_t const front = *sliceWarsFront(warm);
+    ASSERT_TRUE(sliceWarsDefendingTeam(front, map.zones.size()).has_value())
+        << "setup: the initial front is defended";
+    MatchStep const live = readyThroughCountdown(warm, map, bodies);
+    ASSERT_EQ(live.next.phase, MatchPhase::k_live);
+    expectGoLiveClearsThenResetsThenRefills(live.edits);
+    auto const clear = findEdit(live.edits, ClearDeployables{});
+    auto const protector = findEdit(live.edits, AddDeployable{sliceWarsProtector(map, front)});
+    ASSERT_NE(protector, live.edits.end()) << "the defended front gets its protector";
+    EXPECT_LT(clear, protector) << "the go-live clear never removes the round's protector";
+}
+
+TEST(StepMatchGoLiveTest, ADuelRoundGoingLiveFromIntermissionClearsNoDeployables) {
+    LiveRound r(duelRules(), {1, 2});
+    MatchStep const ended = r.advance(deaths({DeathEvent{.killer = 1, .victim = 2}}));
+    ASSERT_EQ(ended.next.phase, MatchPhase::k_intermission);
+    ASSERT_FALSE(ended.next.match_over);
+    TickPoint const due = atNs(toNanos(r.now) + duelRules().intermission_s * k_second_ns);
+    MatchStep const out = step(ended.next, {}, r.map, worldAt(due, {body(1, 1), body(2, 2)}));
+    ASSERT_EQ(out.next.phase, MatchPhase::k_live);
+    EXPECT_EQ(countEdits<ClearDeployables>(out.edits), 0u);
+}
+
+TEST(StepMatchGoLiveTest, ASliceWarsRoundResetStillClearsItsOwnDeployables) {
+    GameMap const map = sliceWarsMap();
+    LiveRound r(sliceWarsRules(), {1, 2}, map);
+    MatchStep const ended = r.advance(deaths({DeathEvent{.killer = 2, .victim = 1}}));
+    ASSERT_EQ(ended.next.phase, MatchPhase::k_intermission);
+    EXPECT_EQ(countEdits<ClearDeployables>(ended.edits), 1u);
+}
+
+TEST(StepMatchGoLiveTest, AWarmupStepThatDoesNotGoLiveClearsNoDeployables) {
+    GameMap const map = flatFloor();
+    std::vector<PlayerState> const bodies = {body(1, 1), body(2, 2)};
+    ModeRules rules = teamKillsRules();
+    rules.warmup_s = 100;
+    MatchState const warm = recordTeams(withRules(rules, map, worldAt(atSeconds(0), bodies)),
+                                        {{1, 1}, {2, 2}}, map, worldAt(atSeconds(0), bodies));
+    MatchStep const out = step(warm, {}, map, worldAt(atSeconds(1), bodies));
+    ASSERT_EQ(out.next.phase, MatchPhase::k_warmup);
+    EXPECT_EQ(countEdits<ClearDeployables>(out.edits), 0u);
+    EXPECT_FALSE(hasEdit(out.edits, ResetFlags{}));
+}
+
+// ============================================================================
 // stepMatch and mapVerdict: agent 0 (the ego) is an agent like any other
 // ============================================================================
 

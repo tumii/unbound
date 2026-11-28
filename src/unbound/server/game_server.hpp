@@ -778,6 +778,10 @@ class GameServer {
     ///   names an agent id, and is kept even after an agent leaves (until a
     ///   fold erases its row), so departed players keep their final numbers on a scoreboard (see
     ///   ISSUE 26-09-21-13).
+    ///   On the tick a live phase begins from k_warmup (the phase before the tick's stepMatch was
+    ///   k_warmup and after it k_live) every row is set to PlayerStats{} after that tick's fold:
+    ///   the ids stay (a present or departed player keeps a row of zeros), and the numbers count
+    ///   from the next tick on. No other phase change touches them; resetWorld empties the table.
     /// \todo ISSUE 26-09-23-02 Server/session doc and test nits
     StatsTable const& stats() const { return m_stats; }
 
