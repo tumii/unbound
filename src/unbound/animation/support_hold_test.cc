@@ -374,6 +374,17 @@ TEST(SettledSupportTest, ARunningPistolReloadStillHoldsTheReloadTarget) {
     EXPECT_GT(magnitude(palmCenter(suit::SuitType::k_light, left) - support(state).palm), 1.0 * mm);
 }
 
+// The reload starts from the settled support (its N), not from the ready pose.
+TEST(SettledSupportTest, APistolReloadStartsFromTheSettledSupport) {
+    PlayerState state = holding(suit::SuitType::k_light, k_side_slot, 0.0);
+    detail::HandTarget const t = support(state);
+    state.live.slots.magazine_reload_remaining[static_cast<std::size_t>(k_side_slot)] =
+        magazineReload(weapon::WeaponType::k_pistol) - (1 * ns);
+    HumanArmPose const left = posed(state, settledPresentation(state)).left;
+    EXPECT_EQ(left.hold, HandHold::k_reload);
+    expectNear(t.palm, palmCenter(suit::SuitType::k_light, left), 0.01 * mm);
+}
+
 // --- the side-arm put-away's left hand ---
 
 struct Switch {
@@ -453,6 +464,13 @@ TEST(SupportPutAwayTest, FromAHeavyPistolTheFirstTickShowsTheReadyPose) {
     expectNear(ready.wrist, first.wrist);
     expectNear(ready.hand_forward, first.hand_forward, 1e-6);
     expectNear(ready.hand_up, first.hand_up, 1e-6);
+    // Its end T_left (hold k_steady) counts as off the ready pose, so the arm is solved toward
+    // the ready target (left_eased), not the ready pose: both segments keep the suit's lengths.
+    auto const& body = suitGeometry(suit::SuitType::k_heavy).body_proportions;
+    EXPECT_QUANTITY_NEAR(MilliMeterF64{body.upper_arm_length},
+                         magnitude(first.elbow - first.shoulder), 1e-6 * mm);
+    EXPECT_QUANTITY_NEAR(MilliMeterF64{body.forearm_length}, magnitude(first.wrist - first.elbow),
+                         1e-6 * mm);
 }
 
 // --- smoke ---
