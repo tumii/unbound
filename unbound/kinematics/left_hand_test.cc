@@ -213,6 +213,66 @@ TEST(LeftHandReloadingTest, NotWhileASwitchIsInProgressNorWhileTheLanceIsOut) {
     }
 }
 
+// --- leftHandReloading: the revolver ---
+
+PlayerState revolverReloading(suit::SuitType suit) {
+    PlayerState p = holding(suit, WeaponType::k_revolver);
+    p.live.slots.magazine_reload_remaining[idx(InventorySlot::k_weapon_1)] =
+        magazineReload(WeaponType::k_revolver);
+    return p;
+}
+
+TEST(LeftHandReloadingTest, ARevolverMagazineChangeInTheCurrentSlotWithoutASwitch) {
+    ASSERT_GT(magazineReload(WeaponType::k_revolver), 0 * ns);
+    for (suit::SuitType const suit : k_suits) {
+        EXPECT_TRUE(leftHandReloading(revolverReloading(suit), k_now)) << suit::name(suit);
+    }
+}
+
+TEST(LeftHandReloadingTest, ARevolverWithNoReloadRunningIsNotReloadingEvenWhileItCoolsDown) {
+    PlayerState p = holding(suit::SuitType::k_light, WeaponType::k_revolver);
+    EXPECT_FALSE(leftHandReloading(p, k_now));
+    p.live.slots.cooldown_remaining[idx(InventorySlot::k_weapon_1)] =
+        weapon::describe(WeaponType::k_revolver).cooldown;
+    EXPECT_FALSE(leftHandReloading(p, k_now));
+}
+
+TEST(LeftHandReloadingTest, ARevolverReloadIsHiddenByASwitchOrTheLance) {
+    PlayerState switching = revolverReloading(suit::SuitType::k_light);
+    switching.live.slots.switched_at = k_now;
+    ASSERT_TRUE(slotSwitchInProgress(switching, k_now));
+    EXPECT_FALSE(leftHandReloading(switching, k_now));
+
+    PlayerState lance = revolverReloading(suit::SuitType::k_heavy);
+    lance.spawn.loadout.weapons[idx(InventorySlot::k_melee)] = WeaponType::k_speed_lance;
+    lance.live.melee.deployed = true;
+    ASSERT_TRUE(speedLanceOut(lance));
+    EXPECT_FALSE(leftHandReloading(lance, k_now));
+}
+
+TEST(LeftHandReloadingTest, ARevolverOneNanosecondLeftCountsAndZeroDoesNot) {
+    PlayerState p = revolverReloading(suit::SuitType::k_light);
+    p.live.slots.magazine_reload_remaining[idx(InventorySlot::k_weapon_1)] = 1 * ns;
+    EXPECT_TRUE(leftHandReloading(p, k_now));
+    p.live.slots.magazine_reload_remaining[idx(InventorySlot::k_weapon_1)] = 0 * ns;
+    EXPECT_FALSE(leftHandReloading(p, k_now));
+}
+
+TEST(LeftHandReloadingTest, APistolReloadStillCountsBesideTheRevolver) {
+    EXPECT_TRUE(leftHandReloading(pistolReloading(suit::SuitType::k_light), k_now));
+}
+
+TEST(LaserWantedBusyTest, ARevolverReloadStopsTheLaserLikeAPistolReload) {
+    for (PlayerState p :
+         {revolverReloading(suit::SuitType::k_light), pistolReloading(suit::SuitType::k_light)}) {
+        p.live.look.laser_on = true;
+        ASSERT_TRUE(leftHandBusy(p, k_now));
+        EXPECT_FALSE(laserWanted(p, k_now));
+        p.live.slots.magazine_reload_remaining[idx(InventorySlot::k_weapon_1)] = 0 * ns;
+        EXPECT_TRUE(laserWanted(p, k_now)) << "the laser returns once the reload is done";
+    }
+}
+
 // --- leftHandBusy ---
 
 // A free agent and one state per busy term, each with that term alone.

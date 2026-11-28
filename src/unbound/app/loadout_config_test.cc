@@ -416,6 +416,27 @@ TEST(LoadoutToConfigTest, RoundTripsTheShockBatonMeleeField) {
               weapon::WeaponType::k_shock_baton);
 }
 
+// The revolver token: parsed from a weapon field to k_revolver and written back as "revolver".
+TEST(LoadoutFromConfigTest, TheRevolverTokenParsesAndSerializesBack) {
+    ASSERT_EQ(weapon::weaponFromName("revolver"), weapon::WeaponType::k_revolver);
+    installLoadoutChoices();
+    EXPECT_TRUE(contains(choicesFor("loadout_3_weapon_1"), "revolver"));
+
+    GameConfig config;
+    loadoutToConfig(config, 3, "Revolver", defaultLoadout(suit::SuitType::k_light));
+    ASSERT_EQ(config.loadout_3_weapon_1, "pistol") << "test setup: the light's side arm";
+    config.loadout_3_weapon_1 = "revolver";
+
+    Loadout const parsed = loadoutFromConfig(config, 3);
+    ASSERT_EQ(parsed.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)],
+              weapon::WeaponType::k_revolver);
+    EXPECT_TRUE(validateLoadout(parsed));
+
+    GameConfig written;
+    loadoutToConfig(written, 3, "Revolver", parsed);
+    EXPECT_EQ(written.loadout_3_weapon_1, "revolver");
+}
+
 TEST(LoadoutToConfigTest, RoundTripsTheProtectorArmItem) {
     GameConfig config;
     Loadout original = defaultLoadout(suit::SuitType::k_heavy);
