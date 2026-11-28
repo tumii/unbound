@@ -59,7 +59,7 @@ namespace unbound {
 namespace {
 
 // ISSUE 26-10-25-09 The kernel identity scenario never pulls on an attached rope
-constexpr std::uint64_t k_kernel_identity_hash = 0x1335b2af8fe7ef6ULL;
+constexpr std::uint64_t k_kernel_identity_hash = 0xd035525635c90957ULL;
 
 constexpr std::uint64_t k_fnv_offset_basis = 0xcbf29ce484222325ULL;
 constexpr std::uint64_t k_fnv_prime = 0x100000001b3ULL;
@@ -77,7 +77,7 @@ bool isDisc(weapon::WeaponType t) {
 bool isChaingun(weapon::WeaponType t) {
     weapon::WeaponDescription const& d = weapon::describe(t);
     return d.firing.automatic && d.projectile == weapon::ProjectileType::k_bullet_light &&
-           d.firing.pellets == 1;
+           d.firing.pellets == 1 && d.category != weapon::WeaponCategoryType::k_side_arm;
 }
 
 /// \brief Whether `t` is a hand-held grenade launcher: fires launcher grenades, not an arm row.

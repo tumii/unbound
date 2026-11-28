@@ -34,6 +34,7 @@
 #include "unbound/game/contact.hpp"
 #include "unbound/game/damage.hpp"
 #include "unbound/game/direct_hit.hpp"
+#include "unbound/game/loadout.hpp"
 #include "unbound/game/shield.hpp"
 #include "unbound/game/shock.hpp"
 #include "unbound/game/weapon_ttk.hpp"
@@ -2266,18 +2267,14 @@ TEST(WeaponFireTest, SemiAutoWeaponDoesNotFireOnFireHeldAloneWithoutFirePressed)
 // so re-pressing it (fire_pressed true again after its cooldown clears)
 // fires again. Through the sidearm slot -- slot 0 (melee) does not fire a
 // projectile on fire_pressed, it commits a swing instead,
-// so this waits out the pistol's own (non-zero) cooldown between presses.
+// so this waits out the thumper's own (non-zero) cooldown between presses.
 TEST(WeaponFireTest, SemiAutoWeaponFiresOnFirePressedAndAgainOnNextRisingEdge) {
     GameMap const map = makeFlatTestMap();
     PlayerState state = freshAgent();
     state.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
-        weapon::WeaponType::k_pistol;
+        weapon::WeaponType::k_thumper;
     state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-    // The pistol gates fire on its own magazine --
-    // seed it full, mirroring how a real spawn stamps it (GameServer::setAgentWeapons).
-    state.live.slots.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
-        magazineRounds(weapon::WeaponType::k_pistol);
 
     PlayerInputState pressed_input;
     pressed_input.controls.fire_held = true;
@@ -2289,7 +2286,11 @@ TEST(WeaponFireTest, SemiAutoWeaponFiresOnFirePressedAndAgainOnNextRisingEdge) {
 
     PlayerInputState held_input = pressed_input;
     held_input.intents.fire_pressed = false;
-    for (int i = 0; i < 20; ++i) {
+    std::int64_t const cooldown_ticks =
+        (toNanos(weapon::describe(weapon::WeaponType::k_thumper).cooldown) + k_physics_tick_ns -
+         1) /
+        k_physics_tick_ns;
+    for (std::int64_t i = 0; i < cooldown_ticks; ++i) {
         AgentStep const state_step_2 = step(state, held_input, k_step_now, map);
         state = state_step_2.state;
         ASSERT_FALSE(state_step_2.output.fire_requested);
@@ -2300,12 +2301,10 @@ TEST(WeaponFireTest, SemiAutoWeaponFiresOnFirePressedAndAgainOnNextRisingEdge) {
     EXPECT_TRUE(state_step_3.output.fire_requested);
 }
 
-// The pistol is semi-auto (weapon::describe's own `automatic == false`): a single
-// press, held down for many ticks with no further rising edge, must still
-// fire exactly once -- mirrors SemiAutoWeaponDoesNotFireOnFireHeldAloneWith-
-// outFirePressed, but through a real hand-weapon slot rather than melee's
-// zero cooldown.
-TEST(WeaponFireTest, PistolFiresOnceOverTenTicksOfHoldingFireWithOnlyOneRisingEdge) {
+// The pistol is automatic, but holding is what continues: a single press,
+// released on the next tick, fires exactly once over ten ticks -- through a
+// real hand-weapon slot rather than melee's zero cooldown.
+TEST(WeaponFireTest, PistolFiresOnceOverTenTicksWhenPressedAndReleased) {
     GameMap const map = makeFlatTestMap();
     PlayerState state = freshAgent();
     state.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
@@ -2326,64 +2325,149 @@ TEST(WeaponFireTest, PistolFiresOnceOverTenTicksOfHoldingFireWithOnlyOneRisingEd
         AgentStep const state_step = step(state, input, k_step_now, map);
         state = state_step.state;
         if (state_step.output.fire_requested) ++fire_count;
-        input.intents.fire_pressed = false;  // held, but no further press
+        input.intents.fire_pressed = false;  // released, no further press
+        input.controls.fire_held = false;
     }
 
-    EXPECT_EQ(fire_count, 1) << "a single click must not turn into repeat fire while held";
+    EXPECT_EQ(fire_count, 1) << "a single click must not turn into repeat fire";
 }
 
-// "Pistol refires exactly at its table
-// cooldown" -- a press one tick before slot_cooldown_remaining reaches 0 must not fire, but the
-// very next tick (cooldown at exactly 0) does. Read entirely from weapon::describe(k_pistol), never
-// the 100ms literal.
-TEST(WeaponFireTest, PistolRefiresOnTheExactTickItsCooldownElapsesNotOneTickEarlier) {
-    GameMap const map = makeFlatTestMap();
-    PlayerState state = freshAgent();
+// A light suit with the pistol in its side-arm carrier's slot and a small gun in its small
+// carrier's slot, both read from carrierClass, never a hardcoded slot index.
+struct SidearmRig {
+    PlayerState state;
+    std::uint8_t pistol_slot = 0;
+    std::uint8_t small_slot = 0;
+};
+
+SidearmRig sidearmRig() {
+    SidearmRig rig{.state = freshAgent()};
+    PlayerState& state = rig.state;
+    state.spawn.suit_type = suit::SuitType::k_light;
     state.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    std::size_t const slot = static_cast<std::size_t>(InventorySlot::k_weapon_1);
-    state.spawn.loadout.weapons[slot] = weapon::WeaponType::k_pistol;
-    state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-    state.live.slots.magazine_rounds[slot] = magazineRounds(weapon::WeaponType::k_pistol);
-
-    NanosecondI64 const cooldown = weapon::describe(weapon::WeaponType::k_pistol).cooldown;
-    ASSERT_EQ(toNanos(cooldown) % k_physics_tick_ns, 0)
-        << "test setup: the cooldown must be an exact multiple of the tick for a clean boundary";
-
-    PlayerInputState pressed;
-    pressed.intents.select_slot = state.live.slots.current;
-    pressed.controls.fire_held = true;
-    pressed.intents.fire_pressed = true;
-    PlayerInputState idle = pressed;
-    idle.intents.fire_pressed = false;
-
-    AgentStep const state_step = step(state, pressed, k_step_now, map);
-    state = state_step.state;
-    ASSERT_TRUE(state_step.output.fire_requested) << "test setup: the first shot must fire";
-    ASSERT_EQ(state.live.slots.cooldown_remaining[slot], cooldown);
-
-    // Each step decays the remaining cooldown by one tick BEFORE deciding whether this same tick
-    // may fire (proven by the chaingun cadence tests above, e.g. ChainGunSFiresEverySevenTicks-
-    // MatchingItsOwnCooldown: a 66.667ms cooldown -- 6.667 ticks -- still refires on the 7th tick,
-    // not the 8th), so the tick that still refuses to fire is the one whose PRE-decay remaining is
-    // two ticks, decaying to one tick's worth (still > 0); the tick whose pre-decay remaining is
-    // exactly one tick decays to exactly 0 and fires.
-    NanosecondI64 const two_ticks = 2 * k_physics_tick_ns * ns;
-    while (state.live.slots.cooldown_remaining[slot] > two_ticks) {
-        state = step(state, idle, k_step_now, map).state;
+    state.spawn.loadout.weapons = game::defaultLoadout(suit::SuitType::k_light).weapons;
+    bool found_pistol = false;
+    bool found_small = false;
+    for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+        weapon::WeaponCategoryType const c = game::carrierClass(
+            state.spawn.suit_type, state.spawn.loadout.weapons, static_cast<InventorySlot>(i));
+        if (c == weapon::WeaponCategoryType::k_side_arm && !found_pistol) {
+            rig.pistol_slot = static_cast<std::uint8_t>(i);
+            found_pistol = true;
+        } else if (c == weapon::WeaponCategoryType::k_small && !found_small) {
+            rig.small_slot = static_cast<std::uint8_t>(i);
+            found_small = true;
+        }
     }
-    ASSERT_EQ(state.live.slots.cooldown_remaining[slot], two_ticks)
-        << "test setup: exactly two ticks short of the cooldown clearing";
+    EXPECT_TRUE(found_pistol && found_small) << "test setup: light carriers";
+    state.spawn.loadout.weapons[rig.pistol_slot] = weapon::WeaponType::k_pistol;
+    state.spawn.loadout.weapons[rig.small_slot] = weapon::WeaponType::k_chaingun_s;
+    EXPECT_EQ(game::carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons,
+                                 static_cast<InventorySlot>(rig.pistol_slot)),
+              weapon::WeaponCategoryType::k_side_arm)
+        << "test setup";
+    state.live.slots.magazine_rounds[rig.pistol_slot] =
+        magazineRounds(weapon::WeaponType::k_pistol);
+    state.live.slots.magazine_reload_remaining[rig.pistol_slot] = 0 * ns;
+    return rig;
+}
 
-    AgentStep const one_tick_early_step = step(state, pressed, k_step_now, map);
-    PlayerState const one_tick_early = one_tick_early_step.state;
-    EXPECT_FALSE(one_tick_early_step.output.fire_requested)
-        << "must not refire while a whole tick's worth of cooldown still remains after decay";
-    ASSERT_EQ(one_tick_early.live.slots.cooldown_remaining[slot], k_physics_tick_ns * ns);
+std::int64_t ticksCovering(NanosecondI64 d) {
+    return (toNanos(d) + k_physics_tick_ns - 1) / k_physics_tick_ns;
+}
 
-    AgentStep const on_time_step = step(one_tick_early, pressed, k_step_now, map);
-    PlayerState const on_time = on_time_step.state;
-    EXPECT_TRUE(on_time_step.output.fire_requested)
-        << "must refire on the exact tick its own cooldown decays to zero";
+// Held fire for 2 s with no reload press: one round per ceil(cooldown / tick) ticks for a whole
+// magazine, then silence for the magazine reload (within a tick), then firing resumes.
+TEST(PistolSmokeTest, HeldFireEmptiesTheMagazineAtItsCadenceThenResumesAfterTheReload) {
+    GameMap const map = makeFlatTestMap();
+    SidearmRig rig = sidearmRig();
+    PlayerState state = rig.state;
+    state.live.slots.current = rig.pistol_slot;
+    weapon::WeaponType const pistol = weapon::WeaponType::k_pistol;
+
+    PlayerInputState input;
+    input.intents.select_slot = rig.pistol_slot;
+    input.controls.fire_held = true;
+    input.intents.fire_pressed = true;
+
+    std::vector<std::int64_t> fire_ticks;
+    TickPoint now = k_step_now;
+    std::int64_t const ticks = 2'000'000'000 / k_physics_tick_ns;
+    for (std::int64_t t = 0; t < ticks; ++t) {
+        AgentStep const s = step(state, input, now, map);
+        state = s.state;
+        if (s.output.fire_requested) {
+            EXPECT_EQ(s.output.fired_weapon, pistol) << "tick " << t;
+            fire_ticks.push_back(t);
+        }
+        input.intents.fire_pressed = false;
+        now = now + k_physics_tick_ns * ns;
+    }
+
+    std::size_t const rounds = magazineRounds(pistol);
+    std::int64_t const cadence = ticksCovering(weapon::describe(pistol).cooldown);
+    ASSERT_GT(fire_ticks.size(), rounds) << "firing must resume after the reload";
+    EXPECT_EQ(fire_ticks.front(), 0) << "the first round leaves on the first held tick";
+    for (std::size_t i = 1; i < rounds; ++i) {
+        EXPECT_EQ(fire_ticks[i] - fire_ticks[i - 1], cadence) << "round " << i;
+    }
+    std::int64_t const gap_ns = (fire_ticks[rounds] - fire_ticks[rounds - 1]) * k_physics_tick_ns;
+    EXPECT_LE(std::abs(gap_ns - toNanos(magazineReload(pistol))), k_physics_tick_ns)
+        << "the reload gap is the magazine reload, within one tick";
+    if (fire_ticks.size() > rounds + 1) {
+        EXPECT_EQ(fire_ticks[rounds + 1] - fire_ticks[rounds], cadence) << "the cadence resumes";
+    }
+}
+
+// From the small gun, a switch to the side-arm slot with fire held: the first pistol round leaves
+// on the first tick at or after switched_at + slotSwitchDuration, not before.
+TEST(PistolSmokeTest, TheFirstRoundAfterASideArmSwitchLeavesWhenTheSwitchDurationHasRun) {
+    GameMap const map = makeFlatTestMap();
+    SidearmRig rig = sidearmRig();
+    PlayerState state = rig.state;
+    state.live.slots.current = rig.small_slot;
+
+    TickPoint now = k_step_now;
+    PlayerInputState idle;
+    idle.intents.select_slot = rig.small_slot;
+    // settle on the small gun, past any switch it started in
+    std::int64_t const settle =
+        ticksCovering(suit::describe(state.spawn.suit_type).slot_switch_duration) + 1;
+    for (std::int64_t t = 0; t < settle; ++t) {
+        state = step(state, idle, now, map).state;
+        now = now + k_physics_tick_ns * ns;
+    }
+    ASSERT_EQ(state.live.slots.current, rig.small_slot) << "test setup";
+
+    PlayerInputState to_pistol;
+    to_pistol.intents.select_slot = rig.pistol_slot;
+    to_pistol.controls.fire_held = true;
+    to_pistol.intents.fire_pressed = true;
+    TickPoint const switch_tick = now;
+    NanosecondI64 const draw =
+        game::slotSwitchDuration(state.spawn.suit_type, state.spawn.loadout.weapons,
+                                 static_cast<InventorySlot>(rig.pistol_slot));
+    std::optional<TickPoint> first_fire;
+    for (int t = 0; t < 100 && !first_fire; ++t) {
+        AgentStep const s = step(state, to_pistol, now, map);
+        state = s.state;
+        if (t == 0) {
+            ASSERT_EQ(state.live.slots.current, rig.pistol_slot) << "test setup: the switch";
+            ASSERT_TRUE(state.live.slots.switched_at.has_value());
+            ASSERT_EQ(*state.live.slots.switched_at, switch_tick);
+        }
+        if (s.output.fire_requested) {
+            EXPECT_EQ(s.output.fired_weapon, weapon::WeaponType::k_pistol);
+            first_fire = now;
+        }
+        to_pistol.intents.fire_pressed = false;
+        now = now + k_physics_tick_ns * ns;
+    }
+    ASSERT_TRUE(first_fire.has_value()) << "the pistol never fired after the switch";
+    TickPoint const ready = switch_tick + draw;
+    EXPECT_GE(*first_fire, ready) << "fired before the switch duration had run";
+    EXPECT_LT(*first_fire - k_physics_tick_ns * ns, ready)
+        << "not the first tick at or after the switch duration";
 }
 
 // Automatic weapons fire every tick their own cooldown allows: chaingun M's
@@ -2445,7 +2529,7 @@ TEST(WeaponFireTest, ChainGunSFiresEverySevenTicksMatchingItsOwnCooldown) {
 }
 
 // The mortar is a unique, unrated weapon on its own
-// cooldown (weapon::describe's own automatic == false, semi-auto like the pistol) -- refire must be
+// cooldown (weapon::describe's own automatic == false, semi-auto) -- refire must be
 // gated by weapon::describe(k_mortar).cooldown through the real fire path exactly like every other
 // weapon's slot_cooldown_remaining, never a hardcoded tick count or "1.8s" literal: fires again on
 // the tick the cooldown recovers, not one tick earlier.
@@ -2919,11 +3003,11 @@ TEST(StepMagazineIntegrationTest, PistolOffHandPartialMagazineReachesFullAtHalfR
               0 * ns);
 }
 
-// "The 13th trigger pull inside the reload
-// window fires nothing; after magazine_reload it fires again" -- empties a full pistol magazine
-// one semi-auto press per cooldown, confirms the next press (mid-reload) fires nothing, then
-// confirms a press once the reload has fully elapsed fires again. Every count/duration is read
-// from weapon::describe(k_pistol), never the 12/100ms/1s literals.
+// "The trigger pull after the last round, inside the reload
+// window, fires nothing; after magazine_reload it fires again" -- empties a full pistol magazine
+// one press per cooldown (released in between), confirms the next press (mid-reload) fires nothing,
+// then confirms a press once the reload has fully elapsed fires again. Every count/duration is read
+// from weapon::describe(k_pistol), never a literal.
 TEST(StepMagazineIntegrationTest,
      PistolEmptiesItsMagazineThenAPressDuringReloadFiresNothingButAfterReloadItFiresAgain) {
     GameMap const map = makeFlatTestMap();
@@ -2943,6 +3027,7 @@ TEST(StepMagazineIntegrationTest,
     pressed.intents.fire_pressed = true;
     PlayerInputState idle = pressed;
     idle.intents.fire_pressed = false;
+    idle.controls.fire_held = false;
 
     for (std::uint8_t shot = 0; shot < magazineRounds(spec.type); ++shot) {
         AgentStep const state_step = step(state, pressed, k_step_now, map);
@@ -2960,7 +3045,7 @@ TEST(StepMagazineIntegrationTest,
     AgentStep const during_reload_step = step(state, pressed, k_step_now, map);
     PlayerState const during_reload = during_reload_step.state;
     EXPECT_FALSE(during_reload_step.output.fire_requested)
-        << "the 13th trigger pull inside the reload window must fire nothing";
+        << "the trigger pull after the last round, inside the reload window must fire nothing";
 
     state = during_reload;
     while (state.live.slots.magazine_reload_remaining[slot] > 0 * ns) {

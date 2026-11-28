@@ -207,8 +207,8 @@ static_assert(
 }
 
 /// \brief Divisor applied to the suit's `slot_switch_duration` for a switch to the slot the
-///   side-arm carrier carries (roughly 10 %).
-inline constexpr std::int64_t k_sidearm_switch_divisor = 10;
+///   side-arm carrier carries: 3, a third of the suit's switch (50 ms on every shipped suit).
+inline constexpr std::int64_t k_sidearm_switch_divisor = 3;
 
 /// \brief Granularity a shortened switch duration is rounded up to: 10 ms, one physics tick
 ///   (physics pins the equality with a static_assert; `k_physics_tick_ns` itself lives in physics).
