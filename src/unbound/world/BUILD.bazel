@@ -1031,6 +1031,8 @@ cc_test(
     deps = [
         ":map_data",
         ":structure_contains",
+        ":top_surface",
+        "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/structure:structure_primitive",
         "@googletest//:gtest",
@@ -1047,6 +1049,8 @@ cc_test(
     deps = [
         ":map_data",
         ":structure_contains",
+        ":top_surface",
+        "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/structure:structure_primitive",
         "@googletest//:gtest",

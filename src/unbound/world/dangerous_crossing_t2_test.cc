@@ -5,12 +5,16 @@
 // Points are given in each piece's local frame (u, v, z) in the manifest, then turned to world by
 // the map's one quarter turn: manifest (x, y) -> world (-y, x), z unchanged.
 
+#include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <vector>
 
 #include "gtest/gtest.h"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/structure_contains.hpp"
+#include "src/unbound/world/top_surface.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/structure/structure_primitive.hpp"
 
@@ -33,7 +37,9 @@ Vec3<double> toWorld(Frame const& f, double u, double v, double z) {
 class DangerousCrossingT2Test : public ::testing::Test {
    protected:
     static void SetUpTestSuite() {
-        map = new GameMap(loadMap("maps/dangerous_crossing_t2.ubdmap"));
+        auto* loaded = new GameMap(loadMap("maps/dangerous_crossing_t2.ubdmap"));
+        buildRegionIndex(loaded);
+        map = loaded;
     }
     static void TearDownTestSuite() {
         delete map;
@@ -49,6 +55,12 @@ class DangerousCrossingT2Test : public ::testing::Test {
             }
         }
         return false;
+    }
+
+    /// The terrain's top surface under the local point (u, v) of frame `f`.
+    static MilliMeterF64 terrain(Frame const& f, double u, double v) {
+        Vec3<double> const p = toWorld(f, u, v, 0.0);
+        return topSurfaceHeight(*map, p.x * mm, p.y * mm);
     }
 
     static GameMap const* map;
@@ -161,6 +173,65 @@ TEST_F(DangerousCrossingT2Test, PagodaRoofFloatsOverAnOpenBevelledBase) {
                 EXPECT_TRUE(solid(p.frame, 0.0, r, p.z_b - d - 100.0)) << "bevel v " << r;
                 EXPECT_FALSE(solid(p.frame, 0.0, r, p.z_b - d + 100.0)) << "bevel v " << r;
             }
+        }
+    }
+}
+
+// A pagoda's bottom footprint (the top square grown by the bevel depth) on a 0.5 m grid that
+// includes both edges.
+std::vector<double> footprintSamples(double bottom_half) {
+    std::vector<double> out;
+    for (double t = -bottom_half; t < bottom_half; t += 500.0) {
+        out.push_back(t);
+    }
+    out.push_back(bottom_half);
+    return out;
+}
+
+TEST_F(DangerousCrossingT2Test, PagodaFloorClearsTheTerrainUnderTheWholeBottomFootprint) {
+    for (Pagoda const& p : k_pagodas) {
+        SCOPED_TRACE(p.name);
+        std::vector<double> const t = footprintSamples(10950.0 + p.d);
+        for (double u : t) {
+            for (double v : t) {
+                EXPECT_LT(terrain(p.frame, u, v), p.z_b * mm) << "u " << u << " v " << v;
+            }
+        }
+    }
+}
+
+TEST_F(DangerousCrossingT2Test,
+       PagodaSkirtFillsTheBottomFootprintFromUnderTheTerrainToTheBevelFoot) {
+    for (Pagoda const& p : k_pagodas) {
+        SCOPED_TRACE(p.name);
+        double const bottom_half = 10950.0 + p.d;
+        std::vector<double> const t = footprintSamples(bottom_half);
+        MilliMeterF64 lowest = terrain(p.frame, 0.0, 0.0);
+        for (double u : t) {
+            for (double v : t) {
+                lowest = std::min(lowest, terrain(p.frame, u, v));
+            }
+        }
+        // The skirt's foot lies at least 1 m under the lowest terrain of the footprint.
+        double const z_lo = lowest.numerical_value_in(mm) - 900.0;
+        double const z_hi = p.z_b - p.d - 100.0;
+        ASSERT_LT(z_lo, z_hi);
+        double const c = bottom_half - 100.0;
+        for (double su : {-1.0, 1.0}) {
+            for (double sv : {-1.0, 1.0}) {
+                for (double z = z_lo; z < z_hi; z += 250.0) {
+                    EXPECT_TRUE(solid(p.frame, su * c, sv * c, z))
+                        << "corner " << su << " " << sv << " z " << z;
+                }
+                EXPECT_TRUE(solid(p.frame, su * c, sv * c, z_hi)) << "corner top";
+            }
+        }
+        double const z_mid = 0.5 * (z_lo + z_hi);
+        double const out = bottom_half + 100.0;
+        for (double s : {-1.0, 1.0}) {
+            EXPECT_FALSE(solid(p.frame, s * out, 0.0, z_mid)) << "outside u " << s;
+            EXPECT_FALSE(solid(p.frame, 0.0, s * out, z_mid)) << "outside v " << s;
+            EXPECT_FALSE(solid(p.frame, s * out, s * out, z_mid)) << "outside corner " << s;
         }
     }
 }
