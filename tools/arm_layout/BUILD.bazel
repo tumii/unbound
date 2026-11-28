@@ -59,6 +59,7 @@ cc_library(
         "//src/unbound/animation:body_motion",
         "//src/unbound/animation:held_arm_model",
         "//src/unbound/animation:human_arm",
+        "//src/unbound/animation:human_arm_types",
         "//src/unbound/animation:joint_limits",
         "//src/unbound/animation:rail_arm",
         "//src/unbound/animation:skeleton",
