@@ -272,7 +272,9 @@ cc_test(
     srcs = ["deployable_step_test.cc"],
     deps = [
         ":sim",
+        ":types",
         "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
         "//unbound/common:angle",
         "//unbound/common:suit",
         "//unbound/common:weapon",
