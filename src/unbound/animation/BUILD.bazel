@@ -2769,3 +2769,33 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# The left arm's ready share: detail::solvedHoldArms' blended left hint, the eased support and
+# steady of the settled hold near the ready elbow, and switches leaving the ready pose.
+cc_test(
+    name = "left_elbow_ready_test",
+    size = "medium",
+    srcs = ["left_elbow_ready_test.cc"],
+    deps = [
+        ":body_motion",
+        ":human_arm",
+        ":human_arm_types",
+        ":skeleton_frame",
+        ":tube_switch",
+        ":weapon_progress",
+        "//unbound/common:angle",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:suit",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
