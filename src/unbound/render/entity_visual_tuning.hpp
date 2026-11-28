@@ -107,6 +107,10 @@ constexpr float k_thruster_backfire_alpha = 0.18f;
 // thruster).
 constexpr double k_arm_darken_scale = 0.8;
 
+/// \brief The RGB scale of a dark weapon part (`WeaponPart::dark`: a bore or a chamber mouth)
+///   against its weapon's colour: dark enough to read as an opening, keeping the gun's hue.
+constexpr double k_weapon_part_dark_scale = 0.3;
+
 /// \brief The forearm mounts' colour (the side arm's link and pin, the melee rail): light steel
 ///   grey, distinct from the dark body and the gold guns.
 constexpr SDL_FColor k_forearm_mount_color{0.62f, 0.64f, 0.67f, 1.0f};

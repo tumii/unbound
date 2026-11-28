@@ -1691,6 +1691,7 @@ cc_test(
     deps = [
         ":arm_ready",
         ":arm_rig",
+        ":baton_parts",
         ":hand_carry",
         ":human_arm",
         ":skeleton_frame",

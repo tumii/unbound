@@ -548,7 +548,8 @@ inline constexpr double k_tube_lift_hint_back_share = 0.85;
 ///   `k_fist`, `up = -G.up` (palm up) for `k_pistol_magazine` and `up = +G.up` (back of the hand
 ///   up) for `k_shotgun_break`: for `k_pistol_magazine` `X(p) = detail::pistolMagazineCenter(G, w,
 ///   p)` (the magazine's centre, `pistolMagazinePose`; `w` the held weapon), or
-///   `triggerGripPoint(G, w)` (seated) from `p = 0.8` on; for `k_shotgun_break` `X(p) =
+///   `triggerGripPoint(G, w) - G.up * k_pistol_magazine_seat_drop` (the seated magazine's centre)
+///   from `p = 0.8` on; for `k_shotgun_break` `X(p) =
 ///   detail::shotgunBreechPoint(G, detail::shotgunBreakShare(p) * detail::shotgunBreakMaxRad())`
 ///   (the centre of the broken barrels' rear faces, `shotgunBreakRad`). The palm is on the planned
 ///   point where its wrist is within reach, else the wrist is at the arm's full reach toward `X(p)

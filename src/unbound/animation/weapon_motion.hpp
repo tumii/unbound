@@ -62,12 +62,14 @@ struct WeaponPartPose {
     WeaponBoxPose pose;
     /// The part's `WeaponPart::corner_radius` (a `k_rounded_box`'s); 0 for every other shape.
     Length corner_radius{};
+    /// The part's `WeaponPart::dark`; false for the trigger box, the rail and the magazine.
+    bool dark = false;
 };
 
 /// \brief A fixed-capacity list of posed parts (no allocation in the pose path): room for
-///   `k_weapon_part_max` parts plus the trigger box or the rail.
+///   `k_weapon_part_max` parts plus the trigger box or the rail plus the seated magazine.
 struct WeaponPartPoses {
-    std::array<WeaponPartPose, k_weapon_part_max + 1> parts{};
+    std::array<WeaponPartPose, k_weapon_part_max + 2> parts{};
     std::size_t count = 0;
 };
 
@@ -83,7 +85,7 @@ struct WeaponPartPoses {
 ///   unaffected, its `half_extents.x == .y`); `forward` is the envelope's; `half_extents` is the
 ///   part's own `weaponFrameVec(half_extents)`. A `k_frustum` part is
 ///   posed like a box part; its `half_extents` keep the frustum meaning (x front radius, y rear
-///   radius, z half length).
+///   radius, z half length). Every posed part carries its `WeaponPart::dark`.
 ///
 ///   A folding part (`folds == true`) with `offset (σ s, f, r)`, `σ = ±1`, `s =
 ///   half_extents.right`, `α = fold * π / 2`, in the unrolled weapon frame: hinge `H = (0, f, r)`,
@@ -110,18 +112,23 @@ struct WeaponPartPoses {
 ///
 ///   When `weaponParts(type)` is empty the first part is exactly one `k_box` equal to `envelope`.
 ///
-///   Then, with the last part chosen by `carrier`: when `weaponTriggerBox(type, carrier)` or
-///   `weaponRail(type, carrier)` is engaged (never both), one more `k_box` part, the last: that
+///   Then, with the underside parts chosen by `carrier`: when `weaponTriggerBox(type, carrier)` or
+///   `weaponRail(type, carrier)` is engaged (never both), one more `k_box` part: that
 ///   part posed like a non-spinning, non-folding part with roll 0, whatever `spin_rad`, `fold` and
 ///   `break_rad` (centre `envelope.center + right*o.x + up*o.y + forward*o.z` with `o =
 ///   weaponFrameVec(part.offset)`, the envelope's own `forward`/`right`/`up`, `half_extents =
-///   weaponFrameVec(part.half_extents)`); it does not read `envelope.half_extents`. So a side-arm,
-///   small or medium gun ends in its trigger box on a hand-held carrier (`k_side_arm`, `k_small`,
-///   `k_medium`), and every gun (side arm through large, the railgun, the grapple launcher) ends in
-///   its rail on a robot carrier (`k_arm`, `k_large`); `weaponPartPoses(box, k_grapple, 0, 0, 0,
-///   k_arm)` is the launcher's envelope (`weaponParts(k_grapple)` is empty) plus its rail. The
-///   same gun on two carriers differs at most in that last part. `count` is `max(1,
-///   weaponParts(type).size()) + (either engaged ? 1 : 0)`, at most `k_weapon_part_max + 1`.
+///   weaponFrameVec(part.half_extents)`); it does not read `envelope.half_extents`. After it, when
+///   `weaponMagazineBox(type, carrier)` is engaged, one more `k_box` part, the last: the seated
+///   magazine, posed the same way from its own offset and half extents, whatever `spin_rad`,
+///   `fold` and `break_rad`. Neither is dark. So the light pistol on a hand-held carrier
+///   (`k_side_arm`, `k_small`, `k_medium`) ends in its trigger box, then its magazine; every other
+///   side-arm, small or medium gun ends in its trigger box there, and every gun (side arm through
+///   large, the railgun, the grapple launcher) ends in its rail on a robot carrier (`k_arm`,
+///   `k_large`); `weaponPartPoses(box, k_grapple, 0, 0, 0, k_arm)` is the launcher's envelope
+///   (`weaponParts(k_grapple)` is empty) plus its rail. The same gun on two carriers differs at
+///   most in those trailing underside parts. `count` is `max(1, weaponParts(type).size()) +
+///   (trigger or rail engaged ? 1 : 0) + (magazine engaged ? 1 : 0)`, at most `k_weapon_part_max +
+///   2`.
 /// \pre `envelope`'s axes are unit and mutually orthogonal (as `weaponBoxPoses` yields).
 /// \todo ISSUE 26-09-19-01 Fix held weapon and pose art defects
 [[nodiscard]] inline WeaponPartPoses weaponPartPoses(WeaponBoxPose const& envelope,
@@ -132,16 +139,20 @@ struct WeaponPartPoses {
     std::optional<WeaponPart> const trigger_box = weaponTriggerBox(type, carrier);
     std::optional<WeaponPart> const underside =
         trigger_box.has_value() ? trigger_box : weaponRail(type, carrier);
-    auto const append_underside = [&] {
-        if (!underside.has_value()) return;
-        Vec3<Length> const o = weaponFrameVec(underside->offset);
+    std::optional<WeaponPart> const magazine = weaponMagazineBox(type, carrier);
+    auto const append_box = [&](std::optional<WeaponPart> const& part) {
+        if (!part.has_value()) return;
+        Vec3<Length> const o = weaponFrameVec(part->offset);
         Vec3<Length> const center =
             envelope.center + envelope.right * o.x + envelope.up * o.y + envelope.forward * o.z;
-        result.parts[result.count] =
-            WeaponPartPose{WeaponPartShape::k_box,
-                           WeaponBoxPose{center, envelope.forward, envelope.right, envelope.up,
-                                         weaponFrameVec(underside->half_extents)}};
+        result.parts[result.count] = WeaponPartPose{
+            WeaponPartShape::k_box, WeaponBoxPose{center, envelope.forward, envelope.right,
+                                                  envelope.up, weaponFrameVec(part->half_extents)}};
         ++result.count;
+    };
+    auto const append_underside = [&] {
+        append_box(underside);
+        append_box(magazine);
     };
     std::span<WeaponPart const> const parts = weaponParts(type);
     if (parts.empty()) {
@@ -207,11 +218,24 @@ struct WeaponPartPoses {
         Vec3<double> const up = to_world(rolled(local_up));
         result.parts[i] =
             WeaponPartPose{part.shape, WeaponBoxPose{center, forward, right, up, half_extents},
-                           MilliMeterF64{part.corner_radius}};
+                           MilliMeterF64{part.corner_radius}, part.dark};
     }
     result.count = n;
     append_underside();
     return result;
+}
+
+/// \brief `parts` without the seated magazine: when `weaponMagazineBox(type, carrier)` is engaged,
+///   `parts` with its last entry dropped (`count - 1`; the entries before it unchanged); `parts`
+///   unchanged otherwise. Meant for `weaponPartPoses(..., type, ..., carrier)` or
+///   `drawnWeaponParts` of the same `type` and `carrier`, while the loose magazine of a reload is
+///   drawn instead. Pure.
+/// \pre `parts.count >= 1` when the magazine is engaged (it is the last entry).
+[[nodiscard]] inline WeaponPartPoses withoutSeatedMagazine(WeaponPartPoses parts,
+                                                           weapon::WeaponType type,
+                                                           weapon::WeaponCategoryType carrier) {
+    if (weaponMagazineBox(type, carrier).has_value()) --parts.count;
+    return parts;
 }
 
 /// \brief The shotgun's break angle in radians for `slot` at `now`: when `slot` is
@@ -241,8 +265,10 @@ struct WeaponPartPoses {
 ///   forearm_length`, `e = |k_pistol_magazine_half_extents|` (the box's half diagonal), `(a, b, c)
 ///   = suitHand(suit).palm_half`, `t` the hand's digit half thickness, `grip_span =
 ///   suitHand(suit).grip_span`, `w = state.spawn.loadout.weapons[state.live.slots.current]` (the
-///   reloading weapon), `S = triggerGripPoint(G, w)` and `O = detail::pistolMagazineCenter(G, w,
-///   0.2)` (the out point):
+///   reloading weapon), `S = triggerGripPoint(G, w) - G.up * k_pistol_magazine_seat_drop` (the
+///   seat: for the light pistol the centre of its seated magazine part, so at `p = 0` the loose
+///   magazine coincides with the seated one) and `O = detail::pistolMagazineCenter(G, w, 0.2)`
+///   (the out point):
 ///   - for `p < 0.2`: when `|O - L.shoulder| <= R`, `S - G.up * (D * p / 0.2)` with `D =
 ///     max(k_pistol_magazine_out_mm, 2 * grip_span - k_weapon_trigger_half_extents.up + e)`
 ///     (sliding out of the grip to a point whose box is wholly below `2 * grip_span` under the
@@ -256,7 +282,7 @@ struct WeaponPartPoses {
 ///   reload's hold, or a melee swing's), whose every point lies at or behind `b + t` along
 ///   `hand_forward` from the palm centre, and every point of the magazine lies at or ahead of it.
 ///   Axes `G`'s `forward`/`right`/`up`, `half_extents =
-///   weaponFrameVec(k_pistol_magazine_half_extents)`. Pure.
+///   weaponFrameVec(k_pistol_magazine_half_extents)` (the seated magazine's size). Pure.
 /// \pre `aim.frame` unit; `state.live.slots.current < k_inventory_slot_count`;
 ///   `state.spawn.suit_type` valid; `now >= *state.live.slots.switched_at` when set; every field
 ///   of `motion` finite.
@@ -289,7 +315,9 @@ struct WeaponPartPoses {
         Length const travel = std::max<Length>(
             k_pistol_magazine_out_mm,
             MilliMeterF64{(2 * hand.grip_span) - k_weapon_trigger_half_extents.up} + half_diagonal);
-        center = triggerGripPoint(held, reloading) - held.up * (travel * (p / k_reload_hand_in));
+        Vec3<Length> const seat = triggerGripPoint(held, reloading) -
+                                  held.up * MilliMeterF64{k_pistol_magazine_seat_drop};
+        center = seat - held.up * (travel * (p / k_reload_hand_in));
     } else {
         Length const ahead = MilliMeterF64{
             hand.palm_half.forward + hand.digits[toUnderlying(Digit::k_index)].half_thickness};
