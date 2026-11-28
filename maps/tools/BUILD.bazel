@@ -296,3 +296,19 @@ py_binary(
     target_compatible_with = ["@platforms//os:linux"],
     visibility = ["//maps:__pkg__"],
 )
+
+# The spawn-zone widening rule on synthetic manifests, and --check over the
+# shipped two-team manifests.
+py_test(
+    name = "widen_spawn_zones_test",
+    srcs = [
+        "widen_spawn_zones.py",
+        "widen_spawn_zones_test.py",
+    ],
+    data = ["//maps:widened_spawn_manifests"],
+    legacy_create_init = False,
+    main = "widen_spawn_zones_test.py",
+    # A Linux-side authoring tool: the Windows box (no Python) skips it as
+    # incompatible rather than failing `bazel test //...`.
+    target_compatible_with = ["@platforms//os:linux"],
+)
