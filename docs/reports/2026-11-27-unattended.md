@@ -1,6 +1,6 @@
 # Unattended run 2026-11-27
 
-Next: D37, O9
+Next: D38, O10
 
 Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11-27, runway `docs/plans/PLAN-RUNWAY-sidearms.md`). Lane 2 runs PLAN-screen-space-outlines (art-ultra), then PLAN-crease-outline-removal, then small plans from `docs/backlog/playtest-findings-11-25.md` (planner-27-aux).
 
@@ -43,6 +43,7 @@ Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11
 - D34: sidearm-hold-medium (SA-4b) merged after one tests-only round (the reviewer's missing smoke test for the settled medium pistol, and the A4 skip narrowed to right-arm k_limits), which closed contract gaps and does not count against the budget; the reviewer was not rerun (the diff was read). Residuals regenerated on top of left-elbow-ready (413, not the plan's 412); hash 0x7249197e28d0c224 as planned. The grip-right check of the smoke test is on the table rows, since no header gives a body-axis frame for the posed hand. Filed: ISSUE 26-11-28-21 (the 8 recorded airborne cases, as the plan asked) and -22 (the art critic's should-fix: the medium's right arm fills the first-person view looking down).
 - D35: Benjamin answered O8: the Arx apron is to be dimensioned exactly like the bridge in the reference screenshot; filed as ISSUE 26-11-28-23 (code link at the apron test) for a planner, and the Decide line left P-MAP-108.
 - D36: ISSUE 26-11-28-23 closed without a geometry change, on the developer's word: the 23 x 16 m slab the critic measured is the base's back slab, which the map already has; the front apron matches the reference's front slab. Applied by the orchestrator as a doc commit, no coder.
+- D37: SA-7a merged after one round without a fix round: the reviewer's leftovers were nits and two test gaps (`pistolMagazinePose` at the reload aim untested; acceptance 3 checked only through `reloadHoldAim` for most cases), and the critic's should-fix (first-person arms crossing the view centre at -70, against the plan's "leaves the bottom") is a design call, filed as ISSUE 26-11-29-01 with P-ARM-76 step 4 rewritten to the pictures.
 
 ## Open points
 - O1 (closed, D18): worktrees `agent-a68596cb99723cfea` (uncommitted `app/match_hud_view.*` edits) and `agent-a90de8ab71446d9f4` (uncommitted `maps/tools/ta_to_source.py` edit and two `ta_fit*_probe.py` scripts) were kept, not removed: their work is on no branch. Keep or discard?
@@ -54,6 +55,7 @@ Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11
 
 - O7: after the P-MOD-85 playtest, keep placed deployables falling as deployables, or rework the fall as a projectile that becomes a deployable on landing (planner's estimate: about 6 weapon types, 3 projectile bodies, a turret drawn as a projectile in both renderers; a three-plan series)?
 - O8 (answered, D35): arx_novena_ta apron: built to the plan at 60.8 m wide and 10.8 m deep; the art critic measures the bridge in `screenshots/ArxBase.webp` at about 23 m wide and 16 m deep. Narrower, deeper bridge as a follow-up? (Decide line in P-MAP-108.)
+- O9: ISSUE 26-11-29-01: during the side-arm reload hold looking far down, the right arm crosses the middle of the first-person view for about 0.4 s, and the heavy pistol at -70 comes up almost level at helmet height. Accept, or keep the arms out of the centre?
 
 ## Plans
 
@@ -166,3 +168,9 @@ Checklist: STATUS unchanged (hash unchanged, summary still holds); status/animat
 The medium holds its side arms centred and two-handed under the wrist rule, side arms have their own 0.3 % gun-share floor, and eight airborne medium cases are recorded as a deviation (ISSUE 26-11-28-21). Tester, reviewer and art critic: no defects after one tests-only round; the low-look arm in first person is ISSUE 26-11-28-22.
 MERGED 3a53149, 855 unit + 14 smoke.
 Checklist: STATUS version block (kernel hash); status/animation side-arm support bullet (medium centred, gun floor, recorded deviation); issues: 26-11-28-21 and -22 filed with code links; PLAYTEST P-ARM-75 added, P-ARM-73 known note narrowed to the heavy; KEYS unchanged; MAP unchanged (no new header or module); plan deleted; worktree and branch removed; no journals.
+
+## PLAN-sidearm-reload-pose
+During a pistol or revolver magazine reload the side arm and the right arm ease to the edge of a per-suit, per-weapon reload band and back; inside the band nothing moves. Tester: no defects; reviewer: mergeable, nits only; art critic: no blockers, the first-person view looking far down is ISSUE 26-11-29-01 and the heavy's specular blotches ISSUE 26-11-29-02 (pre-existing).
+MERGED dd106a5, 857 unit + 14 smoke.
+Checklist: STATUS unchanged (summary holds; no hash or version change); status/animation touched (side-arm support bullet: reload pose); issues touched (26-11-29-01, -02 filed with code links); PLAYTEST touched (P-ARM-76); KEYS unchanged (no binding); MAP touched (`reload_pose.hpp`); plan deleted; worktree and branch removed; no journals.
+
