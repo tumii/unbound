@@ -1200,7 +1200,7 @@ TEST(ArmItemForWeaponTest, TheMarkerWeaponIsTheMarkerTurretAndBack) {
 
 // The shortened duration's documented rounding, as relations against the suit's own duration:
 // a whole multiple of the granularity, the smallest one at or above full / divisor.
-void expectIsTheRoundedUpTenth(NanosecondI64 actual, NanosecondI64 full, std::string const& what) {
+void expectIsTheRoundedUpShare(NanosecondI64 actual, NanosecondI64 full, std::string const& what) {
     std::int64_t const d = toNanos(actual);
     std::int64_t const g = toNanos(k_slot_switch_granularity);
     std::int64_t const f = toNanos(full);
@@ -1211,14 +1211,30 @@ void expectIsTheRoundedUpTenth(NanosecondI64 actual, NanosecondI64 full, std::st
     EXPECT_LT(d, f) << what;
 }
 
-TEST(SlotSwitchDurationTest, TheSideArmCarriersSlotTakesTheSuitDurationsTenthRoundedUpToATick) {
+TEST(SlotSwitchDurationTest, TheSideArmCarriersSlotTakesTheSuitDurationsShareRoundedUpToATick) {
     for (suit::SuitType const suit : k_carrier_suits) {
         SlotWeapons weapons = emptyWeapons();
         weapons[k_slot_w1] = weapon::WeaponType::k_pistol;
         ASSERT_EQ(carrierClass(suit, weapons, InventorySlot::k_weapon_1), Category::k_side_arm);
-        expectIsTheRoundedUpTenth(slotSwitchDuration(suit, weapons, InventorySlot::k_weapon_1),
+        expectIsTheRoundedUpShare(slotSwitchDuration(suit, weapons, InventorySlot::k_weapon_1),
                                   suit::describe(suit).slot_switch_duration,
                                   std::string(suit::name(suit)));
+    }
+}
+
+TEST(SlotSwitchDurationTest, TheSideArmSwitchIsShorterThanTheSameSuitsSmallSlotSwitch) {
+    for (suit::SuitType const suit : k_carrier_suits) {
+        SlotWeapons const weapons = defaultLoadout(suit).weapons;
+        std::optional<NanosecondI64> side_arm;
+        std::optional<NanosecondI64> small;
+        for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+            auto const slot = static_cast<InventorySlot>(i);
+            Category const c = carrierClass(suit, weapons, slot);
+            if (c == Category::k_side_arm) side_arm = slotSwitchDuration(suit, weapons, slot);
+            if (c == Category::k_small) small = slotSwitchDuration(suit, weapons, slot);
+        }
+        ASSERT_TRUE(side_arm.has_value() && small.has_value()) << suit::name(suit);
+        EXPECT_LT(*side_arm, *small) << suit::name(suit);
     }
 }
 
@@ -1243,7 +1259,7 @@ TEST(SlotSwitchDurationTest, EveryOtherCarrierAndEmptySlotTakesTheSuitDuration) 
             NanosecondI64 const d = slotSwitchDuration(suit, weapons, slot);
             if (c == Category::k_side_arm) {
                 seen[0] = true;
-                expectIsTheRoundedUpTenth(d, full, what);
+                expectIsTheRoundedUpShare(d, full, what);
                 continue;
             }
             if (c == Category::k_arm || c == Category::k_large) {

@@ -93,10 +93,10 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .projectile = ProjectileType::k_bullet_light,
          .behavior = ImpactBehavior::k_impact,
          .payload = PayloadType::k_none,
-         .cooldown = 100'000'000 * ns,
+         .cooldown = 66'666'667 * ns,
          .launch_speed = 833'333 * mm / s,
          .lifetime = 1'500'000'000 * ns,
-         .firing = {.hit_yield = 53.0, .profile = DamageProfile::k_sustained}},
+         .firing = {.automatic = true, .hit_yield = 31.0, .profile = DamageProfile::k_sustained}},
         {//
          .type = WeaponType::k_shotgun,
          .name = "shotgun",

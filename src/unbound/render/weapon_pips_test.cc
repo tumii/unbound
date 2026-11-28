@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <vector>
 
@@ -69,6 +70,25 @@ TEST(WeaponRowPipFillsTest, PartlySpentMagazineNotReloadingFillsExactlyTheRounds
             EXPECT_FLOAT_EQ(fills[i], 0.0f) << "pip " << i;
         }
     }
+}
+
+TEST(WeaponRowPipFillsTest, AWholePistolMagazineDrawsAsPips) {
+    EXPECT_EQ(magazineRounds(weapon::WeaponType::k_pistol), k_weapon_row_max_pips);
+}
+
+TEST(WeaponRowPipFillsTest, OneRoundFiredEmptiesOnlyTheLastPistolPip) {
+    PlayerState state;
+    std::size_t const slot_index = static_cast<std::size_t>(InventorySlot::k_weapon_1);
+    std::uint8_t const full = magazineRounds(weapon::WeaponType::k_pistol);
+    state.spawn.loadout.weapons[slot_index] = weapon::WeaponType::k_pistol;
+    state.live.slots.magazine_rounds[slot_index] = static_cast<std::uint8_t>(full - 1);
+    state.live.slots.magazine_reload_remaining[slot_index] = 0 * ns;
+
+    std::vector<float> const fills = weaponRowPipFills(state, InventorySlot::k_weapon_1);
+
+    ASSERT_EQ(fills.size(), static_cast<std::size_t>(full));
+    for (std::size_t i = 0; i + 1 < fills.size(); ++i) EXPECT_FLOAT_EQ(fills[i], 1.0f) << i;
+    EXPECT_FLOAT_EQ(fills.back(), 0.0f);
 }
 
 TEST(WeaponRowPipFillsTest, EmptyMagazineNotYetReloadingHasEveryPipEmpty) {
