@@ -23,15 +23,20 @@
 #include <utility>
 #include <vector>
 
+#include "src/unbound/animation/human_arm_pose.hpp"
+#include "src/unbound/animation/human_arm_types.hpp"
 #include "src/unbound/animation/joint_limits.hpp"
 #include "tools/arm_layout/hold_yields.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/suit/hold_table.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 
 namespace unbound::tools {
 namespace {
@@ -538,6 +543,300 @@ TEST(HoldGunSetTest, AHandHeldSetIsWhatItsCarrierTakes) {
             EXPECT_EQ(holdGunSet(suit, cls), want)
                 << suit::name(suit) << " class " << static_cast<int>(cls);
         }
+    }
+}
+
+// --- The side-arm wrist and support rules ---
+
+constexpr double k_deg = std::numbers::pi / 180.0;
+
+// A right arm with hand frame `f`, `u`, the wrist at `wrist` and the elbow at `wrist - length d`.
+HumanArmPose armWithForearm(Vec3<double> const& f, Vec3<double> const& u, Vec3<double> const& d,
+                            Vec3<Length> const& wrist, double length_mm) {
+    HumanArmPose arm;
+    arm.hand_forward = f;
+    arm.hand_up = u;
+    arm.wrist = wrist;
+    arm.elbow = wrist - (Vec3<Length>{d.x * mm, d.y * mm, d.z * mm} * length_mm);
+    arm.shoulder = arm.elbow - Vec3<Length>{0.0 * mm, 0.0 * mm, 300.0 * mm};
+    return arm;
+}
+
+// A generic orthonormal hand frame (not axis aligned), `n = cross(u, f)`.
+struct Frame {
+    Vec3<double> f;
+    Vec3<double> u;
+    Vec3<double> n;
+};
+
+Frame genericFrame() {
+    Vec3<double> const f = normalized(Vec3<double>{0.3, 0.8, -0.2});
+    Vec3<double> const u = normalized(cross(f, Vec3<double>{0.1, 0.2, 1.0}));
+    return {f, u, cross(u, f)};
+}
+
+constexpr Vec3<Length> k_wrist_at{120.0 * mm, 450.0 * mm, 1300.0 * mm};
+
+TEST(WristAnglesTest, AForearmAlongTheBarrelIsStraight) {
+    Frame const fr = genericFrame();
+    WristAngles const a = wristAngles(armWithForearm(fr.f, fr.u, fr.f, k_wrist_at, 260.0));
+    EXPECT_NEAR(a.deviation_deg, 0.0, 1e-9);
+    EXPECT_NEAR(a.flexion_deg, 0.0, 1e-9);
+}
+
+TEST(WristAnglesTest, AForearmTurnedTowardTheThumbSideIsUlnarDeviation) {
+    Frame const fr = genericFrame();
+    for (double const a : {-40.0, -10.0, 10.0, 40.0}) {
+        Vec3<double> const d = (fr.f * std::cos(a * k_deg)) + (fr.n * std::sin(a * k_deg));
+        WristAngles const w = wristAngles(armWithForearm(fr.f, fr.u, d, k_wrist_at, 260.0));
+        EXPECT_NEAR(w.deviation_deg, a, 1e-9) << a;
+        EXPECT_NEAR(w.flexion_deg, 0.0, 1e-9) << a;
+    }
+}
+
+TEST(WristAnglesTest, AForearmTurnedTowardTheGunsRightIsFlexion) {
+    Frame const fr = genericFrame();
+    for (double const a : {-40.0, -10.0, 10.0, 40.0}) {
+        Vec3<double> const d = (fr.f * std::cos(a * k_deg)) + (fr.u * std::sin(a * k_deg));
+        WristAngles const w = wristAngles(armWithForearm(fr.f, fr.u, d, k_wrist_at, 260.0));
+        EXPECT_NEAR(w.flexion_deg, a, 1e-9) << a;
+        EXPECT_NEAR(w.deviation_deg, 0.0, 1e-9) << a;
+    }
+}
+
+TEST(WristAnglesTest, DependsNeitherOnTheForearmLengthNorOnTheWristPosition) {
+    Frame const fr = genericFrame();
+    Vec3<double> const d = normalized((fr.f * 0.9) + (fr.n * 0.3) + (fr.u * -0.2));
+    WristAngles const base = wristAngles(armWithForearm(fr.f, fr.u, d, k_wrist_at, 260.0));
+    for (double const length : {40.0, 900.0}) {
+        for (Vec3<Length> const& at :
+             {k_wrist_at, Vec3<Length>{-700.0 * mm, 20.0 * mm, 90.0 * mm}}) {
+            WristAngles const w = wristAngles(armWithForearm(fr.f, fr.u, d, at, length));
+            EXPECT_NEAR(w.deviation_deg, base.deviation_deg, 1e-9);
+            EXPECT_NEAR(w.flexion_deg, base.flexion_deg, 1e-9);
+        }
+    }
+}
+
+TEST(HoldWristMaxDegTest, LevelAboveAndDownBelowWithTheMeanHalfway) {
+    EXPECT_EQ(holdWristMaxDeg(0.0), k_hold_wrist_level_max_deg);
+    EXPECT_EQ(holdWristMaxDeg(30.0), k_hold_wrist_level_max_deg);
+    EXPECT_EQ(holdWristMaxDeg(-30.0), k_hold_wrist_down_max_deg);
+    EXPECT_EQ(holdWristMaxDeg(-60.0), k_hold_wrist_down_max_deg);
+    EXPECT_NEAR(holdWristMaxDeg(-15.0),
+                (k_hold_wrist_level_max_deg + k_hold_wrist_down_max_deg) / 2.0, 1e-12);
+}
+
+TEST(HoldWristMaxDegTest, NonIncreasingInThePitchAndContinuousAtTheEnds) {
+    for (double p = -30.0; p < 0.0; p += 0.5) {
+        EXPECT_GE(holdWristMaxDeg(p), holdWristMaxDeg(p + 0.5)) << p;
+    }
+    for (double const end : {-30.0, 0.0}) {
+        EXPECT_NEAR(holdWristMaxDeg(end - 1e-9), holdWristMaxDeg(end + 1e-9), 1e-6) << end;
+    }
+}
+
+TEST(HoldWristRuledTest, OnlyTheLightSuitIsHeldToTheWristRule) {
+    EXPECT_TRUE(holdWristRuled(suit::SuitType::k_light));
+    EXPECT_FALSE(holdWristRuled(suit::SuitType::k_medium));
+    EXPECT_FALSE(holdWristRuled(suit::SuitType::k_heavy));
+}
+
+HoldMeasure withWrist(HoldMeasure m, double deviation, double flexion) {
+    m.wrist = WristAngles{.deviation_deg = deviation, .flexion_deg = flexion};
+    return m;
+}
+
+HoldMeasure withSupport(HoldMeasure m, double margin_mm) {
+    m.support_margin_mm = margin_mm;
+    return m;
+}
+
+constexpr std::array<double, 5> k_wrist_band_pitches = {-60.0, -20.0, 0.0, 30.0, 60.0};
+
+TEST(HoldWristExcessDegTest, ZeroOutsideTheSideArmTheBandOrWithoutAWrist) {
+    HoldMeasure const bent = withWrist(keepsEveryOtherRule(0.0), 80.0, -80.0);
+    for (HoldClass const cls :
+         {HoldClass::k_small, HoldClass::k_medium, HoldClass::k_large, HoldClass::k_arm}) {
+        EXPECT_EQ(holdWristExcessDeg(cls, 0.0, bent), 0.0) << static_cast<int>(cls);
+    }
+    EXPECT_EQ(holdWristExcessDeg(HoldClass::k_side_arm, 0.0, keepsEveryOtherRule(0.0)), 0.0);
+    double const out = k_hold_wrist_band_deg + 1e-6;
+    EXPECT_EQ(holdWristExcessDeg(HoldClass::k_side_arm, out, bent), 0.0);
+    EXPECT_EQ(holdWristExcessDeg(HoldClass::k_side_arm, -out, bent), 0.0);
+    EXPECT_GT(holdWristExcessDeg(HoldClass::k_side_arm, k_hold_wrist_band_deg, bent), 0.0);
+}
+
+TEST(HoldWristExcessDegTest, ZeroAtTheBoundAndOneDegreePerDegreeBeyond) {
+    HoldMeasure const ok = keepsEveryOtherRule(0.0);
+    HoldClass const s = HoldClass::k_side_arm;
+    for (double const p : k_wrist_band_pitches) {
+        SCOPED_TRACE(p);
+        double const b = holdWristMaxDeg(p);
+        EXPECT_NEAR(holdWristExcessDeg(s, p, withWrist(ok, b, 0.0)), 0.0, 1e-9);
+        EXPECT_NEAR(holdWristExcessDeg(s, p, withWrist(ok, 0.0, b)), 0.0, 1e-9);
+        EXPECT_NEAR(holdWristExcessDeg(s, p, withWrist(ok, 0.0, -b)), 0.0, 1e-9);
+        EXPECT_NEAR(holdWristExcessDeg(s, p, withWrist(ok, b + 1.0, 0.0)), 1.0, 1e-9);
+        EXPECT_NEAR(holdWristExcessDeg(s, p, withWrist(ok, 0.0, b + 1.0)), 1.0, 1e-9);
+        EXPECT_NEAR(holdWristExcessDeg(s, p, withWrist(ok, 0.0, -(b + 1.0))), 1.0, 1e-9);
+        double const radial = -k_hold_wrist_radial_max_deg;
+        EXPECT_NEAR(holdWristExcessDeg(s, p, withWrist(ok, radial, 0.0)), 0.0, 1e-9);
+        EXPECT_NEAR(holdWristExcessDeg(s, p, withWrist(ok, radial - 1.0, 0.0)), 1.0, 1e-9);
+        EXPECT_NEAR(holdWristExcessDeg(s, p, withWrist(ok, b + 1.0, b + 2.0)), 3.0, 1e-9);
+    }
+}
+
+TEST(HoldSupportDeficitMmTest, ZeroOutsideTheSideArmTheBandOrWithoutAMargin) {
+    HoldMeasure const short_m = withSupport(keepsEveryOtherRule(0.0), -500.0);
+    for (HoldClass const cls :
+         {HoldClass::k_small, HoldClass::k_medium, HoldClass::k_large, HoldClass::k_arm}) {
+        EXPECT_EQ(holdSupportDeficitMm(cls, 0.0, short_m), 0.0) << static_cast<int>(cls);
+    }
+    EXPECT_EQ(holdSupportDeficitMm(HoldClass::k_side_arm, 0.0, keepsEveryOtherRule(0.0)), 0.0);
+    double const out = k_hold_support_band_deg + 1e-6;
+    EXPECT_EQ(holdSupportDeficitMm(HoldClass::k_side_arm, out, short_m), 0.0);
+    EXPECT_EQ(holdSupportDeficitMm(HoldClass::k_side_arm, -out, short_m), 0.0);
+    EXPECT_GT(holdSupportDeficitMm(HoldClass::k_side_arm, k_hold_support_band_deg, short_m), 0.0);
+}
+
+TEST(HoldSupportDeficitMmTest, ZeroAtTheLeastMarginAndOneMmPerMmShort) {
+    HoldMeasure const ok = keepsEveryOtherRule(0.0);
+    HoldClass const s = HoldClass::k_side_arm;
+    double const min = k_hold_support_margin_min_mm;
+    for (double const p : {-30.0, 0.0, 30.0}) {
+        SCOPED_TRACE(p);
+        EXPECT_NEAR(holdSupportDeficitMm(s, p, withSupport(ok, min)), 0.0, 1e-9);
+        EXPECT_NEAR(holdSupportDeficitMm(s, p, withSupport(ok, min + 1.0)), 0.0, 1e-9);
+        EXPECT_NEAR(holdSupportDeficitMm(s, p, withSupport(ok, min - 1.0)), 1.0, 1e-9);
+    }
+}
+
+// Measures that keep every other rule, with the wrist and the support each inside, at and beyond
+// their bounds at `pitch`.
+std::vector<HoldMeasure> wristAndSupportCases(double pitch) {
+    HoldMeasure const ok = keepsEveryOtherRule(0.0);
+    double const b = holdWristMaxDeg(pitch);
+    double const min = k_hold_support_margin_min_mm;
+    std::vector<HoldMeasure> out{ok};
+    for (double const dev : {0.0, b, b + 1.0, -k_hold_wrist_radial_max_deg - 1.0}) {
+        for (double const flex : {0.0, -b, b + 3.0}) {
+            for (double const margin : {min + 10.0, min, min - 5.0}) {
+                out.push_back(withSupport(withWrist(ok, dev, flex), margin));
+            }
+        }
+    }
+    return out;
+}
+
+TEST(HoldHardFailureTest, ASideArmFailsExactlyOnAWristExcessOrASupportDeficit) {
+    HoldClass const s = HoldClass::k_side_arm;
+    for (double const p : {-75.0, -60.0, -30.0, 0.0, 20.0, 45.0, 60.0}) {
+        for (HoldMeasure const& m : wristAndSupportCases(p)) {
+            EXPECT_EQ(holdHardFailure(s, p, m),
+                      holdWristExcessDeg(s, p, m) > 0.0 || holdSupportDeficitMm(s, p, m) > 0.0)
+                << p;
+        }
+    }
+}
+
+TEST(HoldFailureDepthTest, GrowsByTheSupportDeficitAndIgnoresTheWrist) {
+    HoldClass const s = HoldClass::k_side_arm;
+    for (double const p : {-30.0, 0.0, 30.0}) {
+        SCOPED_TRACE(p);
+        HoldMeasure const base = keepsEveryOtherRule(k_hold_aim_error_max_deg + 1.0);
+        double const d0 = holdFailureDepth(s, p, base);
+        for (double const margin : {k_hold_support_margin_min_mm - 7.0, -20.0}) {
+            HoldMeasure const m = withSupport(base, margin);
+            EXPECT_GT(holdSupportDeficitMm(s, p, m), 0.0);
+            EXPECT_NEAR(holdFailureDepth(s, p, m), d0 + holdSupportDeficitMm(s, p, m), 1e-9);
+        }
+        double const b = holdWristMaxDeg(p);
+        for (HoldMeasure const& m :
+             {withWrist(base, 0.0, 0.0), withWrist(base, b + 5.0, -(b + 9.0)),
+              withWrist(base, -k_hold_wrist_radial_max_deg - 4.0, 0.0)}) {
+            EXPECT_DOUBLE_EQ(holdFailureDepth(s, p, m), d0);
+        }
+    }
+}
+
+TEST(HoldUnyieldingFailureTest, HandHeldStillEqualsTheHardFailureWithWristAndSupport) {
+    for (HoldClass const cls : k_hand_classes) {
+        for (double const p : {-60.0, 0.0, 30.0}) {
+            for (HoldMeasure const& m : wristAndSupportCases(p)) {
+                EXPECT_EQ(holdUnyieldingFailure(cls, p, m), holdHardFailure(cls, p, m))
+                    << static_cast<int>(cls) << " " << p;
+            }
+        }
+    }
+}
+
+TEST(MeasureHoldTest, ALightSideArmMeasuresTheWristAndTheSupportAtEveryPitch) {
+    suit::SuitType const suit = suit::SuitType::k_light;
+    HoldClass const cls = HoldClass::k_side_arm;
+    for (weapon::WeaponType const w : holdGunSet(suit, cls)) {
+        for (double const p : {-89.0, -45.0, 0.0, 70.0, 89.0}) {
+            SCOPED_TRACE(label(suit, cls, w, p));
+            HoldMeasure const m =
+                measureHold(bakedTable(suit), holdCase(suit, cls, w, p), holdCurve(suit, cls));
+            EXPECT_TRUE(m.wrist.has_value());
+            EXPECT_TRUE(m.support_margin_mm.has_value());
+        }
+    }
+}
+
+TEST(MeasureHoldTest, AMediumOrHeavySideArmMeasuresTheSupportAlone) {
+    HoldClass const cls = HoldClass::k_side_arm;
+    for (suit::SuitType const suit : {suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        for (weapon::WeaponType const w : holdGunSet(suit, cls)) {
+            SCOPED_TRACE(label(suit, cls, w, 0.0));
+            HoldMeasure const m =
+                measureHold(bakedTable(suit), holdCase(suit, cls, w, 0.0), holdCurve(suit, cls));
+            EXPECT_FALSE(m.wrist.has_value());
+            EXPECT_TRUE(m.support_margin_mm.has_value());
+        }
+    }
+}
+
+TEST(MeasureHoldTest, OtherClassesMeasureNeitherWristNorSupport) {
+    for (suit::SuitType const suit : k_suits) {
+        for (HoldClass const cls :
+             {HoldClass::k_small, HoldClass::k_medium, HoldClass::k_large, HoldClass::k_arm}) {
+            std::vector<weapon::WeaponType> const guns = holdGunSet(suit, cls);
+            if (guns.empty()) continue;
+            SCOPED_TRACE(label(suit, cls, guns.front(), 0.0));
+            HoldMeasure const m = measureHold(
+                bakedTable(suit), holdCase(suit, cls, guns.front(), 0.0), holdCurve(suit, cls));
+            EXPECT_FALSE(m.wrist.has_value());
+            EXPECT_FALSE(m.support_margin_mm.has_value());
+        }
+    }
+}
+
+// hold_table.hpp: every light side-arm key keeps the gun at or right of the body axis.
+TEST(HoldTableTest, EveryLightSideArmKeyIsAtOrRightOfTheBodyAxis) {
+    for (HoldKey const& key : holdCurve(suit::SuitType::k_light, HoldClass::k_side_arm)) {
+        EXPECT_GE(key.grip.right, k_hold_side_arm_grip_right_min);
+    }
+}
+
+// Smoke, through the renderers' entry point: a settled light pistol at level aim keeps its right
+// wrist inside the wrist rule's bounds and is supported by the left hand; a heavy pistol at level
+// aim is supported too.
+TEST(SideArmHoldSmokeTest, ALevelPistolHasAStraightWristAndTheLeftHandOnTheSupport) {
+    constexpr TickPoint k_later = tickFromNanos(10'000'000'000);
+    for (suit::SuitType const suit : {suit::SuitType::k_light, suit::SuitType::k_heavy}) {
+        SCOPED_TRACE(suit::name(suit));
+        HoldCase const c = holdCase(suit, HoldClass::k_side_arm, weapon::WeaponType::k_pistol, 0.0);
+        AgentPresentation presentation;
+        presentation.previous_slot = c.state.live.slots.current;
+        HumanArmPoses const arms = humanArmPoses(c.state, c.aim, k_later, c.motion, presentation);
+        EXPECT_EQ(arms.left.hold, HandHold::k_support);
+        if (suit != suit::SuitType::k_light) continue;
+        WristAngles const w = wristAngles(arms.right);
+        double const b = holdWristMaxDeg(0.0);
+        EXPECT_LE(w.deviation_deg, b);
+        EXPECT_GE(w.deviation_deg, -k_hold_wrist_radial_max_deg);
+        EXPECT_LE(std::abs(w.flexion_deg), b);
     }
 }
 

@@ -332,20 +332,18 @@ inline constexpr double k_tube_lift_hint_back_share = 0.85;
 ///   `w == 0` -> the ready pose exactly, hold `k_ready`; `w == 1` -> exactly
 ///   `supportHandTarget(suit, B, weapon)`, hold `k_support`; `0 < w < 1` -> `turn(ready_T,
 ///   support_T, w)`, hold `k_support` when `w >= 1/2`, else `k_ready` (eased, not the ready pose));
-///   a side arm without a row in `k_steady_pitch_intervals` (every heavy side arm on the shipped
-///   tables) is held one-handed (`w == 0`); `k_small`/`k_medium` -> right the same `k_grip` on
-///   `grip(B, weapon, right)`, left the eased steady of `settledHoldArms` with the gun's steady
-///   interval `steadyPitchInterval(suit, weapon)` (with `w = min(steadyWeight(steadyMargin(...)),
-///   steadyPitchWeight(...))`, the `k_steady` target on `B` at `w == 1`, the ready pose at `w ==
-///   0`, `turn(ready_T, steady target, w)` between, hold `k_steady` from `w >= 1/2`);
-///   `k_large`/`k_arm` -> left `k_ready` (the laser rule makes it `k_laser` for `k_arm`), right
-///   `k_ready`, except the Carry rule's right hand; `k_melee`/`k_none` -> both `k_ready`. Then,
-///   whenever `laserShown(state)` or `c_class == k_arm`, the left arm instead holds `k_laser` for
-///   every carrier; the right arm
-///   keeps its carrier's rule (a side-arm, small or medium gun keeps its right grip while the left
-///   arm points).
-///   Settled hold. These two rules are `settledHoldArms`: whenever the draw progress `t` (Switch,
-///   below) is 1 and no tube gun is on a switch path (`tubeSwitchPoses` has no `incoming`,
+///   a side arm without a row in `k_steady_pitch_intervals` is held one-handed (`w == 0`);
+///   `k_small`/`k_medium` -> right the same `k_grip` on `grip(B, weapon, right)`, left the eased
+///   steady of `settledHoldArms` with the gun's steady interval `steadyPitchInterval(suit, weapon)`
+///   (with `w = min(steadyWeight(steadyMargin(...)), steadyPitchWeight(...))`, the `k_steady`
+///   target on `B` at `w == 1`, the ready pose at `w == 0`, `turn(ready_T, steady target, w)`
+///   between, hold `k_steady` from `w >= 1/2`); `k_large`/`k_arm` -> left `k_ready` (the laser rule
+///   makes it `k_laser` for `k_arm`), right `k_ready`, except the Carry rule's right hand;
+///   `k_melee`/`k_none` -> both `k_ready`. Then, whenever `laserShown(state)` or `c_class ==
+///   k_arm`, the left arm instead holds `k_laser` for every carrier; the right arm keeps its
+///   carrier's rule (a side-arm, small or medium gun keeps its right grip while the left arm
+///   points). Settled hold. These two rules are `settledHoldArms`: whenever the draw progress `t`
+///   (Switch, below) is 1 and no tube gun is on a switch path (`tubeSwitchPoses` has no `incoming`,
 ///   `outgoing` or `returning` pose; so also after a switch back once every tube gun rests while
 ///   `slotSwitchProgress < 1`), no
 ///   reload is engaged, no melee swing is in flight and
@@ -541,8 +539,8 @@ inline constexpr double k_tube_lift_hint_back_share = 0.85;
 ///   switch), the left arm holds `k_reload` with target `blend(N, K(p), p / 0.2)` for `p < 0.2`,
 ///   `K(p)` for `0.2 <= p < 0.8` and `blend(K(p), N, (p - 0.8) / 0.2)` for `p >= 0.8`, where `N`
 ///   is the left target the rules above give (for the side-arm pistol its settled left target:
-///   the support, hold `k_support`, where its interval and reach give `w == 1`, as on the light
-///   and medium suits at level aim; an easing support; or the ready target, as on the heavy suit),
+///   the support, hold `k_support`, where its interval and reach give `w == 1`, as on every suit
+///   at level aim; an easing support; or the ready target, where they give `w == 0`),
 ///   `K(p)`
 ///   the `k_reload` target of the planned point `X(p)` with `forward = G.forward` and grip
 ///   `k_fist`, `up = -G.up` (palm up) for `k_pistol_magazine` and `up = +G.up` (back of the hand

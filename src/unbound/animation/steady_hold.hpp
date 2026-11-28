@@ -148,16 +148,22 @@ namespace detail {
 ///   the gripping wrist. Engineering.
 inline constexpr double k_support_tilt_deg = 25.0;
 
+/// \brief The gap between the right hand's fingers and the supporting left palm (mm): with the
+///   fingers' thickness alone the heavy's two hands overlap. Engineering.
+inline constexpr MilliMeterF64 k_support_hand_gap = 4.0 * mm;
+
 /// \brief The left hand's support target on the side arm `weapon` whose grip box is `grip_box`
 ///   (`settledHoldTargets`' `targets.grip_box`): `forward = grip_box.forward cos(phi) +
 ///   grip_box.up sin(phi)` (`phi = k_support_tilt_deg` in radians), `up = -grip_box.right`, palm
-///   `gripPalmPoint(grip_box, weapon, suit, k_left) - grip_box.right * 2 t` (`t =
-///   suitHand(suit).digits[index].half_thickness`, the right hand's fingers lying between the
-///   trigger box's left face and the left palm), wrist `palm - forward * wristToPalm(suit)`, grip
-///   `k_fist` (`handFromWrist`). Reads only `grip_box`'s centre and axes; moves rigidly with it.
-///   Its palm lies on the gun's left (`dot(palm - right palm, grip_box.right) < 0`, `right palm =
-///   gripPalmPoint(grip_box, weapon, suit, k_right)`), at `2 (k_weapon_trigger_half_extents.right
-///   + palm_half.up) + 2 t` from the right palm along `-grip_box.right` and level with it along
+///   `gripPalmPoint(grip_box, weapon, suit, k_left) - grip_box.right * (2 t + k_support_hand_gap)`
+///   (`t = suitHand(suit).digits[index].half_thickness`, the right hand's fingers and the gap
+///   lying between the trigger box's left face and the left palm), wrist `palm - forward *
+///   wristToPalm(suit)`, grip `k_fist` (`handFromWrist`). Reads only `grip_box`'s centre and axes;
+///   moves rigidly with it. Its palm lies on the gun's left (`dot(palm - right palm,
+///   grip_box.right) < 0`, `right palm = gripPalmPoint(grip_box, weapon, suit, k_right)`), at `2
+///   (k_weapon_trigger_half_extents.right
+///   + palm_half.up) + 2 t + k_support_hand_gap` from the right palm along `-grip_box.right` and
+///   level with it along
 ///   `grip_box.forward` and `grip_box.up`. Pure.
 /// \pre `weapon::describe(weapon).category == k_side_arm`; `grip_box`'s axes unit and orthogonal;
 ///   `suit` valid.

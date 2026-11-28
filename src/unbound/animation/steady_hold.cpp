@@ -112,8 +112,8 @@ detail::HandTarget supportHandTarget(suit::SuitType suit, WeaponBoxPose const& g
     Vec3<double> const up = -grip_box.right;
     Length const finger =
         MilliMeterF64{suitHand(suit).digits[toUnderlying(Digit::k_index)].half_thickness};
-    Vec3<Length> const palm =
-        gripPalmPoint(grip_box, weapon, suit, BodySide::k_left) - grip_box.right * (2.0 * finger);
+    Vec3<Length> const palm = gripPalmPoint(grip_box, weapon, suit, BodySide::k_left) -
+                              grip_box.right * ((2.0 * finger) + k_support_hand_gap);
     return detail::handFromWrist(suit, palm - forward * detail::wristToPalm(suit), forward, up,
                                  HandGrip::k_fist);
 }
