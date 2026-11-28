@@ -466,16 +466,22 @@ TEST(PistolMagazineCenterTest, SlidesOutDropsComesBackAndSeatsAtTheFifths) {
     Vec3<Length> const out = seated - envelope.up * k_pistol_magazine_out_mm;
     Vec3<Length> const dropped =
         out - Vec3<Length>{0.0 * mm, 0.0 * mm, MilliMeterF64{k_pistol_magazine_drop_mm}};
-    expectVecNear(seated, *detail::pistolMagazineCenter(envelope, 0.0), k_tol);
-    expectVecNear(seated, *detail::pistolMagazineCenter(envelope, -0.3), k_tol);
-    expectVecNear(out, *detail::pistolMagazineCenter(envelope, 0.2), k_tol);
-    expectVecNear(dropped, *detail::pistolMagazineCenter(envelope, 0.4), k_tol);
-    expectVecNear(out, *detail::pistolMagazineCenter(envelope, 0.6), k_tol);
-    expectVecNear(seated, *detail::pistolMagazineCenter(envelope, 0.8 - 1e-9), 1e-3 * mm);
-    EXPECT_FALSE(detail::pistolMagazineCenter(envelope, k_pistol_magazine_seated_from));
-    EXPECT_FALSE(detail::pistolMagazineCenter(envelope, 1.0));
+    expectVecNear(seated, *detail::pistolMagazineCenter(envelope, WeaponType::k_pistol, 0.0),
+                  k_tol);
+    expectVecNear(seated, *detail::pistolMagazineCenter(envelope, WeaponType::k_pistol, -0.3),
+                  k_tol);
+    expectVecNear(out, *detail::pistolMagazineCenter(envelope, WeaponType::k_pistol, 0.2), k_tol);
+    expectVecNear(dropped, *detail::pistolMagazineCenter(envelope, WeaponType::k_pistol, 0.4),
+                  k_tol);
+    expectVecNear(out, *detail::pistolMagazineCenter(envelope, WeaponType::k_pistol, 0.6), k_tol);
+    expectVecNear(seated, *detail::pistolMagazineCenter(envelope, WeaponType::k_pistol, 0.8 - 1e-9),
+                  1e-3 * mm);
+    EXPECT_FALSE(detail::pistolMagazineCenter(envelope, WeaponType::k_pistol,
+                                              k_pistol_magazine_seated_from));
+    EXPECT_FALSE(detail::pistolMagazineCenter(envelope, WeaponType::k_pistol, 1.0));
     // Linear within a fifth: the midpoint of [0.2, 0.4) is halfway from out to dropped.
-    expectVecNear(out + (dropped - out) * 0.5, *detail::pistolMagazineCenter(envelope, 0.3), k_tol);
+    expectVecNear(out + (dropped - out) * 0.5,
+                  *detail::pistolMagazineCenter(envelope, WeaponType::k_pistol, 0.3), k_tol);
 }
 
 // --- pistolMagazinePose ---
@@ -523,7 +529,8 @@ TEST(PistolMagazinePoseTest, RidesInTheLeftHandOnTheScheduleClampedToReachOnEver
                 expectVecNear(palmCenter(suit, left) + left.hand_forward * ahead, magazine->center,
                               k_tol);
                 WeaponBoxPose const held = heldWeaponPose(state, aim);
-                Vec3<Length> const named = *detail::pistolMagazineCenter(held, p);
+                Vec3<Length> const named =
+                    *detail::pistolMagazineCenter(held, WeaponType::k_pistol, p);
                 Length const to_palm = MilliMeterF64{hand.wrist_to_palm};
                 expectVecNear(detail::clampedToReach(left.shoulder, named - held.forward * to_palm,
                                                      reachOf(suit)),
@@ -543,7 +550,7 @@ TEST(PistolMagazinePoseTest, SlidesOutOfTheGripBeforeTheHandTakesIt) {
             WeaponAim const aim = levelAim(state, 0.0);
             WeaponBoxPose const held = heldWeaponPose(state, aim);
             HumanArmPose const left = humanArmPoses(state, aim, k_now).left;
-            Vec3<Length> const out = *detail::pistolMagazineCenter(held, 0.2);
+            Vec3<Length> const out = *detail::pistolMagazineCenter(held, WeaponType::k_pistol, 0.2);
             std::optional<WeaponBoxPose> const magazine = pistolMagazinePose(state, aim, k_now);
             if (magnitude(out - left.shoulder) > reachOf(suit)) {
                 EXPECT_FALSE(magazine.has_value()) << p;
@@ -606,8 +613,8 @@ TEST(PistolMagazinePoseTest, HasTheHeldPistolsAxesAndTheMagazineHalfExtents) {
 Vec3<Length> reloadTarget(PlayerState const& state, WeaponAim const& aim, double p) {
     WeaponBoxPose const held = heldWeaponPose(state, aim);
     if (state.spawn.loadout.weapons[k_index] == WeaponType::k_pistol) {
-        return detail::pistolMagazineCenter(held, p).value_or(
-            triggerGripPoint(held, WeaponType::k_pistol));
+        return detail::pistolMagazineCenter(held, WeaponType::k_pistol, p)
+            .value_or(triggerGripPoint(held, WeaponType::k_pistol));
     }
     return detail::shotgunBreechPoint(held, shotgunBreakRad(state, k_slot, k_now));
 }
