@@ -866,6 +866,7 @@ cc_library(
         ":structure_reflect",
         ":map_data",
         ":map_feature",
+        ":map_flag_modes",
         ":terrain_refine",
         ":top_surface",
         "//third_party/json",

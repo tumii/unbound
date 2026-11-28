@@ -2448,6 +2448,22 @@ void validatePlayBounds(GameMap const& map) {
     }
 }
 
+/// \brief Fails the bake when a declared flag mode lacks the flag stands it needs.
+/// \detail one_flag needs a team-0 k_flag_stand; two_flag a team-1 and a team-2 one. Stands
+///   without a declared mode pass.
+void validateFlagModes(GameMap const& map) {
+    std::array<bool, 3> has_team{};
+    for (MapObjective const& o : map.objectives) {
+        if (o.kind == ObjectiveKind::k_flag_stand && o.team_id < 3) has_team[o.team_id] = true;
+    }
+    if (map.flag_modes.one_flag && !has_team[0]) {
+        fail("bake: modes one_flag needs a team-0 flag stand");
+    }
+    if (map.flag_modes.two_flag && (!has_team[1] || !has_team[2])) {
+        fail("bake: modes two_flag needs a team-1 and a team-2 flag stand");
+    }
+}
+
 // PNG (16-bit grayscale) encode + manifest serialize helpers (export path) ---
 
 std::array<std::uint32_t, 256> const& crcTable() {
@@ -2978,6 +2994,20 @@ ManifestSpec parseManifest(std::string const& json_text) {
             ObjectivePlacement placement;
             spec.objectives.push_back(parseObjective(o, &placement));
             spec.objective_placements.push_back(placement);
+        }
+    }
+
+    if (doc.contains("modes")) {
+        json const& modes = doc.at("modes");
+        if (!modes.is_array()) fail("manifest.modes must be an array");
+        for (json const& m : modes) {
+            std::string const text = m.is_string() ? m.get<std::string>() : m.dump();
+            bool* flag = nullptr;
+            if (m.is_string() && text == "one_flag") flag = &spec.flag_modes.one_flag;
+            if (m.is_string() && text == "two_flag") flag = &spec.flag_modes.two_flag;
+            if (flag == nullptr) fail("manifest.modes: unknown mode \"" + text + "\"");
+            if (*flag) fail("manifest.modes: duplicate \"" + text + "\"");
+            *flag = true;
         }
     }
 
@@ -3719,6 +3749,8 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
     map.bounds_style = spec.bounds_style;
     map.structure_style = spec.structure_style;
     validatePlayBounds(map);
+    map.flag_modes = spec.flag_modes;
+    validateFlagModes(map);
     map = transformMapOrientation(std::move(map), spec.flip_x, spec.rotate_quarter_turns);
 
     if (spec.skybox.has_value()) {
@@ -3905,6 +3937,13 @@ std::string serializeManifest(ManifestSpec const& spec) {
         doc["objectives"] = objectives;
     }
 
+    if (spec.flag_modes.one_flag || spec.flag_modes.two_flag) {
+        json modes = json::array();
+        if (spec.flag_modes.one_flag) modes.push_back("one_flag");
+        if (spec.flag_modes.two_flag) modes.push_back("two_flag");
+        doc["modes"] = modes;
+    }
+
     if (!spec.signs.empty()) {
         json signs = json::array();
         for (MapSign const& sign : spec.signs) signs.push_back(signToJson(sign));
@@ -4018,6 +4057,7 @@ void exportMap(GameMap const& map, std::string const& out_dir, std::string const
     spec.spawn_zones = map.spawn_zones;
     spec.zone_placements.assign(map.spawn_zones.size(), ZonePlacement{});
     spec.objectives = map.objectives;
+    spec.flag_modes = map.flag_modes;
     spec.signs = map.signs;
     spec.terrain_paints = map.terrain_paints;
     spec.callouts = map.callouts;
