@@ -21,9 +21,11 @@
 // separately legible quantities instead of conflating them into one pip sweep.
 namespace unbound::render {
 
-/// \brief The most pips a weapon row draws before falling back to the plain reload bar; the
-///   pistol's own 12-round magazine sets it.
-inline constexpr std::uint8_t k_weapon_row_max_pips = 12;
+/// \brief The most pips a weapon row draws before falling back to the plain reload bar: the
+///   pistol's magazine, `magazineRounds(k_pistol)`, so a whole pistol magazine draws as pips
+///   (static_asserted).
+inline constexpr std::uint8_t k_weapon_row_max_pips = 16;
+static_assert(k_weapon_row_max_pips == magazineRounds(weapon::WeaponType::k_pistol));
 
 /// \brief Pip fill fractions for inventory slot `slot` of `state`, left to right, every value in
 ///   [0, 1].

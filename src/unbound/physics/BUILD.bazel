@@ -313,6 +313,7 @@ cc_test(
         "//unbound/game:contact",
         "//unbound/game:damage",
         "//unbound/game:direct_hit",
+        "//unbound/game:loadout",
         "//unbound/game:shield",
         "//unbound/game:shock",
         "//unbound/game:weapon_ttk",
