@@ -22811,11 +22811,11 @@
       "center_mm": [
         -307200.182,
         389119.829,
-        27000
+        51000
       ],
       "bottom_radius_mm": 12980,
       "top_radius_mm": 12980,
-      "half_height_mm": 29000,
+      "half_height_mm": 5000,
       "yaw_deg": 0,
       "ground_relative": false
     },
@@ -22947,11 +22947,11 @@
       "center_mm": [
         307199.808,
         -389119.913,
-        27000
+        51000
       ],
       "bottom_radius_mm": 12980,
       "top_radius_mm": 12980,
-      "half_height_mm": 29000,
+      "half_height_mm": 5000,
       "yaw_deg": 0,
       "ground_relative": false
     }
