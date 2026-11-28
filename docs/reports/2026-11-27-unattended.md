@@ -1,6 +1,6 @@
 # Unattended run 2026-11-27
 
-Next: D6, O3
+Next: D7, O3
 
 Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11-27, runway `docs/plans/PLAN-RUNWAY-sidearms.md`). Lane 2 runs PLAN-screen-space-outlines (art-ultra), then PLAN-crease-outline-removal, then small plans from `docs/backlog/playtest-findings-11-25.md` (planner-27-aux).
 
@@ -12,6 +12,7 @@ Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11
 - D3: handover-large-hang round 1 changed only comments and scene scripts; the tester was not rerun, and the orchestrator checked the re-shot rig_a and rig_d frames itself instead of a second critic run.
 - D4: screen-space-outlines step 6 edits two issue files instead of deleting them, as the plan asked; kept (issues are orchestrator-owned).
 - D5: the planner's request to file the stale heavy steady pitch table became ISSUE 26-11-28-02.
+- D6: screen-space-outlines merged with the critic's should-fix items (crack pixels, dashed centimetre steps, dotted small rings) and the reviewer's false concave-sign sentence filed as ISSUE 26-11-28-03 and 26-11-28-04 instead of a second fix round; the plan's "line on the nearer surface" and "line where arches meet piers" were superseded by the coder's inner-corner rule and the tangent springing, and the status doc and P-REN-134 state the rule as built.
 
 ## Open points
 - O1: worktrees `agent-a68596cb99723cfea` (uncommitted `app/match_hud_view.*` edits) and `agent-a90de8ab71446d9f4` (uncommitted `maps/tools/ta_to_source.py` edit and two `ta_fit*_probe.py` scripts) were kept, not removed: their work is on no branch. Keep or discard?
@@ -21,5 +22,7 @@ Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11
 
 - PLAN-handover-large-hang: both heavy weapon arms hang straight back (90/90), the heavy's tube switches clear the stowed and hanging large guns, and the new `measureTubeArmGun` records the arm-slot gun (heavy clear except a 15 mm impaler graze). Light and medium arm-slot clashes filed as ISSUE 26-11-28-01. MERGED b9dbdbc, 841 unit + 15 smoke.
   Checklist: STATUS unchanged (summary still holds); status/animation touched (tube arms clearances); issues touched (26-11-28-01 new, 26-10-19-02 (a) and 26-09-15-06 (d) updated); PLAYTEST touched (P-ARM-71, P-ARM-70 known list); KEYS unchanged (no binding); MAP unchanged (no header added or moved); plan deleted; worktree and branch removed; journal deleted.
+- PLAN-screen-space-outlines: structure outlines come from a screen-space edge test on a position and smooth-normal prepass; coplanar joins, faceting and terrain contact draw nothing, inner corners draw one unbroken line (fixed in round 1 after the critic's blocker), cracks up to one line width are suppressed. MERGED 197b470, 843 unit + 15 smoke (main merged into the branch first, green there too).
+  Checklist: STATUS unchanged (summary holds); status/presentation touched (structure outlines); issues touched (26-11-28-03, 26-11-28-04 new; 26-09-13-02 (a) wording; 26-11-25-08, 26-11-03-26 closed by the coder); PLAYTEST touched (P-REN-134, P-MAP-18 known list); KEYS unchanged (no binding); MAP touched (`:structure_outline`); plan deleted; worktree and branch removed; no journal.
 
 ## Points of attention
