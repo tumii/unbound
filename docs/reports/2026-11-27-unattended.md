@@ -1,6 +1,6 @@
 # Unattended run 2026-11-27
 
-Next: D23, O8
+Next: D24, O8
 
 Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11-27, runway `docs/plans/PLAN-RUNWAY-sidearms.md`). Lane 2 runs PLAN-screen-space-outlines (art-ultra), then PLAN-crease-outline-removal, then small plans from `docs/backlog/playtest-findings-11-25.md` (planner-27-aux).
 
@@ -29,6 +29,7 @@ Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11
 - D20: PLAN-map-flag-modes ran before PLAN-spawn-zone-widen, against the plan's own note, because the developer's order put it first; both touch the 28 manifests at different keys. Its two Doxygen nits (a false "mirror-expanded objectives" sentence, a rewrapped bakeMap block) went into the existing ISSUE 26-11-10-06 instead of a fix round.
 - D21: PLAN-flag-mode-gate merged without a fix round: the reviewer's test gap (a `/map` without a mode is never refused in a test), stale `WorldState::flags` contract, the announce-then-refuse chat line (planned that way) and small nits were filed as ISSUE 26-11-28-16. The plan's P-MOD-85 became P-MOD-86 (85 is the deployable fall).
 - D22: PLAN-spawn-zone-widen merged as is: its commits carry no attribution trailers (the sandbox refused commit commands with them; history is not rewritten); the plan's "1 mm short is widened" contradicted its own rule 5 (a shortfall up to 1 mm counts as met), and the code and tests follow rule 5.
+- D23: SA-4 merged after one round (a missing direct BUILD dep). The art critic's should-fix "light lets go at -45/+45 against rows to -70/+80" was judged by the orchestrator as the plan's intent: the support weight is min(reach margin, pitch row), and P-ARM-73 asks for release past about 40 down and 50 up; the extra batch (17 frames) showed the revolver held at -40 and the straight right wrist from the right side, so no second critic run. The released and half-released left hand went to ISSUE 26-11-28-17.
 
 ## Open points
 - O1 (closed, D18): worktrees `agent-a68596cb99723cfea` (uncommitted `app/match_hud_view.*` edits) and `agent-a90de8ab71446d9f4` (uncommitted `maps/tools/ta_to_source.py` edit and two `ta_fit*_probe.py` scripts) were kept, not removed: their work is on no branch. Keep or discard?
@@ -99,3 +100,5 @@ Next for a fresh orchestrator session:
   Checklist: STATUS unchanged (summary holds); status/modes touched (flag presence); issues touched (26-11-28-16 new with code link); PLAYTEST touched (P-MOD-86); KEYS unchanged (no binding); MAP touched (`flag_presence.hpp` functions); plan deleted; worktree and branch removed; no journal.
 - PLAN-spawn-zone-widen: `maps/tools/widen_spawn_zones.py` widened the team-1 and team-2 spawn zones of 23 manifests to at least 2/3 of the play area wide and deep with the front edge kept; a `--check` test keeps them there. No C++ change. One round, no findings beyond nits. MERGED f036a9d, 854 unit + 14 smoke.
   Checklist: STATUS unchanged (summary holds); status/maps touched (spawn zones line); issues unchanged (follow-ups `ter_to_source.py` and editor are noted in status, not filed); PLAYTEST touched (P-MAP-104); KEYS unchanged; MAP unchanged (no C++ header; tool listed in maps status); plan deleted; worktree and branch removed; no journal.
+- PLAN-sidearm-hold (SA-4): the light holds its side arms centred and two-handed under a new wrist rule in the hold search (light only); a 4 mm support-hand gap lets the heavy support its side arms at -40..35; residuals 421; kernel 0xef993b0f32a3d353. Round 1: one BUILD dep. Critic: mergeable, leftovers filed. MERGED 8fadfec, 854 unit + 14 smoke.
+  Checklist: STATUS touched (kernel hash); status/animation touched (side-arm support line); issues touched (26-11-28-17 new; 26-09-19-01 (h) narrowed); PLAYTEST touched (P-ARM-73); KEYS unchanged (no binding); MAP unchanged (no header added or moved); plan deleted (runway notes for the planner); worktree and branch removed; no journal.

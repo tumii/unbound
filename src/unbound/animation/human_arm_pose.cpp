@@ -63,6 +63,7 @@ HoldTargets settledHoldTargets(PlayerState const& state, WeaponAim const& aim,
             targets.right_hint = poleBendHint(ready_right.shoulder, right_pole,
                                               defaultElbowHint(chest, BodySide::k_right));
             if (carrier == Category::k_side_arm) {
+                // ISSUE 26-11-28-17 The released and half-released left hand reads badly
                 double const support_weight =
                     std::min(steadyWeight(supportMargin(suit, targets.grip_box, held_weapon,
                                                         ready_left.shoulder)),

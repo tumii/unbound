@@ -214,6 +214,11 @@ SA-3 + SA-5 ──> SA-7
   - Leftover probe worktrees: if `git worktree list` still shows `agent-ac4bc544380ba2efb` (probe round 2), it can be removed.
 - 2026-11-28 (planner): settled in SA-1c (`PLAN-sidearm-heavy-bullet.md`, still ready). SA-1c deletes the interim row colour, so the revolver takes its colour from its body: the heavy bullet's `{204, 184, 41}`. Tracer, HUD row, magazine placeholder and info-page line then match. Column SA has pistol and shotgun on the light yellow (two, separated by the o marks) and the revolver on its own colour. Until SA-1c merges, keep the interim colour.
 - 2026-11-28 (orchestrator): Benjamin settled two points: the heavy round may look like the light one in flight, a deeper sound is to tell them apart (ISSUE 26-11-28-06 closed); per-weapon support release pitches are accepted (ISSUE 26-11-28-09 closed).
+- 2026-11-28 (orchestrator): SA-4 merged (kernel hash 0xef993b0f32a3d353 as predicted; ISSUE 26-09-19-01 (h) narrowed to outside the heavy's band). Points for later plans:
+  - The put-away test ran at -45, not the plan's 60: at 60 the heavy's incoming chaingun_s (-75..40) does not steady; the test now derives its pitch from the rows.
+  - `HoldSearchSmokeTest` asserts `hard_failures == 0` after a 0.7 s refinement, which `searchHold` does not promise for any budget (the plan's test contract asked for it); state it in the header or drop the assertion.
+  - The `hold_table.hpp` sentence on the 2-degree aim-error slack tells the probe history; rephrase as current state when the table is next touched.
+  - The art critic's picture leftovers (released hand in the first-person down view, half-released hand on the belly) are ISSUE 26-11-28-17.
 
 ## Plans written
 
