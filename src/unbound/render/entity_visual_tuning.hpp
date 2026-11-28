@@ -261,6 +261,8 @@ constexpr double tracerTailRadiusScaleForProjectile(weapon::ProjectileType kind)
 ///   sphere streak (`ui::buildTracerStreak`, `addTranslucentSphere`). True exactly for
 ///   the bullet bodies (`weapon::isBullet(kind)`: pistol, revolver, shotgun pellets, chaingun and
 ///   the protector turret's rounds); every other kind draws the sphere streak.
+/// \todo ISSUE 26-11-28-06 Bullet tracers saturate, so the heavy bullet's darker colour does not
+/// show in flight
 constexpr bool usesConeTracer(weapon::ProjectileType kind) { return weapon::isBullet(kind); }
 
 }  // namespace unbound::render
