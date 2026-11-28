@@ -173,8 +173,8 @@ struct FireGateInputs {
                                              std::optional<Slice> const& clamp = std::nullopt);
 
 /// \brief The basis a placement of `kind` by `author` uses: `origin` = `deployPlacement(author,
-///   aim_target, view_yaw, map, kind)` (the placed centre), `aim_target`, `shooter_velocity` the
-///   author's velocity, `yaw` = `view_yaw`, `pitch` the author's view pitch.
+///   aim_target, view_yaw, map, kind).center` (the placed centre), `aim_target`, `shooter_velocity`
+///   the author's velocity, `yaw` = `view_yaw`, `pitch` the author's view pitch.
 [[nodiscard]] LaunchBasis placementLaunchBasis(PlayerState const& author,
                                                Vec3Point<ExactLength> aim_target,
                                                std::uint16_t view_yaw, GameMap const& map,

@@ -141,6 +141,7 @@ cc_library(
         "buckler_block.cpp",
         "buckler_dome_hit.cpp",
         "collision.cpp",
+        "deployable_fall.cpp",
         "deployable_step.cpp",
         "entity.cpp",
         "explosion.cpp",
@@ -176,6 +177,7 @@ cc_library(
         "ballistic_aim.hpp",
         "buckler_block.hpp",
         "buckler_dome_hit.hpp",
+        "deployable_fall.hpp",
         "deployable_step.hpp",
         "flag_hit_volume.hpp",
         "flag_step.hpp",
@@ -2651,8 +2653,8 @@ cc_test(
 )
 
 cc_test(
-    name = "deploy_drop_smoke_test",
-    srcs = ["deploy_drop_smoke_test.cc"],
+    name = "deployable_fall_world_test",
+    srcs = ["deployable_fall_world_test.cc"],
     deps = [
         ":sim",
         ":types",
@@ -2668,6 +2670,31 @@ cc_test(
         "//unbound/state:controls",
         "//unbound/state:deployable",
         "//unbound/state:events",
+        "//unbound/state:projectile",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "deployable_fall_test",
+    srcs = ["deployable_fall_test.cc"],
+    deps = [
+        ":sim",
+        ":types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:structure_contains",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:contact",
+        "//unbound/kinematics:deployable",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:deployable",
+        "//unbound/structure:structure_primitive",
+        "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

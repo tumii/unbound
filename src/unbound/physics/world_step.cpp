@@ -12,6 +12,7 @@
 #include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/ballistic_aim.hpp"
 #include "src/unbound/physics/constants.hpp"
+#include "src/unbound/physics/deployable_fall.hpp"
 #include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/physics/flag_step.hpp"
@@ -386,9 +387,16 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                         }
                     }
                 }
-                next.deployables.push_back(placedDeployable(kind, agent, thrown_action->basis.yaw,
-                                                            thrown_action->basis.origin,
-                                                            next.next_deployable_id));
+                DeployPlacement const placement = deployPlacement(
+                    agent, thrown_action->basis.aim_target, thrown_action->basis.yaw, map, kind);
+                DeployableState placed =
+                    placedDeployable(kind, agent, thrown_action->basis.yaw,
+                                     thrown_action->basis.origin, next.next_deployable_id);
+                if (placement.falls) {
+                    placed.live.falling = true;
+                    placed.live.fall_velocity = agent.live.body.velocity;
+                }
+                next.deployables.push_back(placed);
                 ++next.next_deployable_id;
                 continue;
             }
@@ -456,11 +464,26 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         }
     }
 
+    // The fall pass: every live deployable still in flight after its placement takes one fall
+    // step, in vector order, against the map and the other live deployables at their current
+    // centres (earlier ones have already moved this tick).
+    for (std::size_t i = 0; i < next.deployables.size(); ++i) {
+        if (next.deployables[i].live.hitpoints <= 0 || !next.deployables[i].live.falling) continue;
+        std::vector<StructurePrimitive> other_solids;
+        for (std::size_t j = 0; j < next.deployables.size(); ++j) {
+            if (j == i || next.deployables[j].live.hitpoints <= 0) continue;
+            other_solids.push_back(deployableSolid(next.deployables[j]));
+        }
+        next.deployables[i] =
+            stepDeployableFall(next.deployables[i], map, other_solids, next.tick, dt).next;
+    }
+
     // The protector pass: every alive turret tracks and, on its own cooldown, fires at the
     // closest hostile large projectile within range -- before the projectile step below, so a
     // round fired this tick takes its own first stepProjectile the same as an agent's shot does.
     for (DeployableState& turret : next.deployables) {
-        if (turret.spawn.kind != DeployableKind::k_protector_turret || turret.live.hitpoints <= 0)
+        if (turret.spawn.kind != DeployableKind::k_protector_turret || turret.live.hitpoints <= 0 ||
+            turret.live.falling)
             continue;
         ProtectorTick const tick = stepProtector(turret, next.projectiles, next.tick, dt);
         turret = tick.next;
@@ -489,7 +512,8 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     for (std::size_t i = 0; i < next.agents.size(); ++i)
         next.agents[i].live.look.laser_mark = laser_marks[i];
     for (DeployableState& marker : next.deployables) {
-        if (marker.spawn.kind != DeployableKind::k_marker_turret || marker.live.hitpoints <= 0)
+        if (marker.spawn.kind != DeployableKind::k_marker_turret || marker.live.hitpoints <= 0 ||
+            marker.live.falling)
             continue;
         marker = stepMarker(marker, next.agents, map, dt);
     }

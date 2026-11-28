@@ -39,7 +39,7 @@ namespace unbound {
 ///   `RopePivot{}`. A flag record ends with `plant_normal` as three `i16` (each component times
 ///   `k_attach_normal_scale`, rounded), decoded as `i16 / k_attach_normal_scale` with no range
 ///   check.
-inline constexpr std::uint8_t k_snapshot_format_version = 83;
+inline constexpr std::uint8_t k_snapshot_format_version = 84;
 
 /// \brief The largest magnitude (mm) a decoded i64 length component may have: every point, offset
 ///   and length deserializeWorldState, deserializeWorldInput, deserializePlayerInput and
@@ -130,6 +130,8 @@ enum class SnapshotSections : std::uint8_t {
 /// above), and a deployable's half extents are narrowed to i32 per axis (a value outside i32
 /// wraps; a non-positive decoded one throws), so their width alone keeps them inside
 /// k_max_wire_coordinate_mm.
+/// A deployable record ends with `..., tracked_agent, u8 falling (0/1), fall_velocity` (i64 mm/s
+/// per axis).
 /// With `k_per_viewer` in `sections`, each agent record starts with `u8 form`: 1 for the agent
 /// whose agent_id equals `*owner`, followed by the record as without k_per_viewer; 0 for every
 /// other agent (every agent when `owner` is empty or names none), followed by the same fields in
@@ -259,6 +261,8 @@ MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& b
 ///     `checkedViewPitch`'s range check)
 ///   - a decoded `DeployableLive::burst_remaining` above `Protector::burst_shots_after_target_lost`
 ///   - a deployable `half_extents` component <= 0 after decoding
+///   - a deployable `falling` byte other than 0/1 ("deserialize: bad deployable falling"), or a
+///     non-zero `fall_velocity` with `falling` 0 ("deserialize: bad deployable fall_velocity")
 ///   - a `AgentLive::grapple.phase` at/past `k_grapple_phase_count`, a `grapple.target` at/past
 ///     `k_grapple_target_kind_count`, a negative `grapple.attach_length_mm` or
 ///     `grapple.remaining_ns`, a `grapple.pivot_count` above `k_rope_max_pivots`, a live pivot's
