@@ -47,22 +47,22 @@ std::string sceneViewerBinaryPath() {
     return path;
 }
 
-// //maps:testbed_ubdmap's runfile path -- a `.ubdmap` file rather than a bare map name, since
+// //maps:ubdev_testbed_ubdmap's runfile path -- a `.ubdmap` file rather than a bare map name, since
 // scene_viewer's own runtime-path resolution (resolveRuntimePath) is not guaranteed to find
-// `maps/testbed.ubdmap` relative to whatever cwd this test spawns the child with; `--map` accepts
-// either form.
+// `maps/ubdev_testbed.ubdmap` relative to whatever cwd this test spawns the child with; `--map`
+// accepts either form.
 std::string testbedMapPath() {
     if (runfiles() == nullptr) return {};
-    std::string const path = runfiles()->Rlocation("unbound/maps/testbed.ubdmap");
+    std::string const path = runfiles()->Rlocation("unbound/maps/ubdev_testbed.ubdmap");
     if (path.empty()) {
-        ADD_FAILURE() << "could not resolve runfile for //maps:testbed_ubdmap";
+        ADD_FAILURE() << "could not resolve runfile for //maps:ubdev_testbed_ubdmap";
     }
     return path;
 }
 
 // Smoke scenario: a real classic map with authored flag stands
 // (//maps:dangerous_crossing_t2_ubdmap), and a real hilly map with structures
-// (//maps:rolling_hills_ubdmap) -- both real .ubdmap runfiles, same resolution rule as
+// (//maps:ubdev_rolling_hills_ubdmap) -- both real .ubdmap runfiles, same resolution rule as
 // testbedMapPath() above.
 std::string dangerousCrossingT2MapPath() {
     if (runfiles() == nullptr) return {};
@@ -75,9 +75,9 @@ std::string dangerousCrossingT2MapPath() {
 
 std::string rollingHillsMapPath() {
     if (runfiles() == nullptr) return {};
-    std::string const path = runfiles()->Rlocation("unbound/maps/rolling_hills_1600x1600.ubdmap");
+    std::string const path = runfiles()->Rlocation("unbound/maps/ubdev_rolling_hills.ubdmap");
     if (path.empty()) {
-        ADD_FAILURE() << "could not resolve runfile for //maps:rolling_hills_ubdmap";
+        ADD_FAILURE() << "could not resolve runfile for //maps:ubdev_rolling_hills_ubdmap";
     }
     return path;
 }

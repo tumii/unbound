@@ -2032,11 +2032,11 @@ cc_library(
 )
 
 # TutorialFrontEnd::begin course check and player adoption and update name-dialog opening on
-# the real baked maps/tutorial.ubdmap.
+# the real baked maps/ubd_tutorial.ubdmap.
 cc_test(
     name = "tutorial_front_test",
     srcs = ["tutorial_front_test.cc"],
-    data = ["//maps:tutorial_ubdmap"],
+    data = ["//maps:ubd_tutorial_ubdmap"],
     deps = [
         ":tutorial_front",
         "//src/unbound/config",
@@ -2056,7 +2056,7 @@ cc_test(
 cc_test(
     name = "tutorial_sign_layout_test",
     srcs = ["tutorial_sign_layout_test.cc"],
-    data = ["//maps:tutorial_ubdmap"],
+    data = ["//maps:ubd_tutorial_ubdmap"],
     deps = [
         "//src/unbound/render:sign_mesh",
         "//src/unbound/world:map_data",
@@ -2073,7 +2073,7 @@ cc_test(
     name = "attach_flow_test",
     size = "medium",
     srcs = ["attach_flow_test.cc"],
-    data = ["//maps:tutorial_ubdmap"],
+    data = ["//maps:ubd_tutorial_ubdmap"],
     deps = [
         "//src/unbound/input:keymap",
         "//src/unbound/physics:sim",
@@ -2168,7 +2168,7 @@ cc_test(
     srcs = ["rabbit_preset_smoke_test.cc"],
     data = [
         "//configs:default_cfgs",
-        "//maps:rabbit_hole_ubdmap",
+        "//maps:ubd_rabbit_hole_ubdmap",
     ],
     deps = [
         "//src/unbound/config",

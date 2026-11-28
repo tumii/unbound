@@ -5571,7 +5571,7 @@ TEST(MapCompileNoKindMask, ExportOfThreeLayersWritesManifestAndThreeHeightmapsOn
 // time and loaded as the game loads them: every cell is a surface (an empty `kinds` and one
 // all k_surface mean the same, MapLayer::kinds) and every height is finite.
 TEST(MapCompileSmoke, ShippedSourcesCompileToAllSurfaceLayersWithFiniteHeights) {
-    for (char const* path : {"maps/testbed.ubdmap", "maps/tutorial.ubdmap"}) {
+    for (char const* path : {"maps/ubdev_testbed.ubdmap", "maps/ubd_tutorial.ubdmap"}) {
         GameMap const map = loadMap(path);
         SCOPED_TRACE(path);
         ASSERT_FALSE(map.layers.empty());

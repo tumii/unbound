@@ -11,27 +11,27 @@ load("@rules_python//python:defs.bzl", "py_test")
 # no manual copy step.
 
 genrule(
-    name = "cave_ubdmap_gen",
-    srcs = glob(["cave_source/**"]),
-    outs = ["cave.ubdmap"],
-    cmd = "$(location //src/unbound/world:map_compile) $(location cave_source/cave.json) $@",
+    name = "ubd_cave_ubdmap_gen",
+    srcs = glob(["ubd_cave_source/**"]),
+    outs = ["ubd_cave.ubdmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location ubd_cave_source/ubd_cave.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
 genrule(
-    name = "cave_stress_ubdmap_gen",
-    srcs = glob(["cave_stress_source/**"]),
-    outs = ["cave_stress.ubdmap"],
-    cmd = "$(location //src/unbound/world:map_compile) $(location cave_stress_source/cave_stress.json) $@",
+    name = "ubdev_cave_stress_ubdmap_gen",
+    srcs = glob(["ubdev_cave_stress_source/**"]),
+    outs = ["ubdev_cave_stress.ubdmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location ubdev_cave_stress_source/ubdev_cave_stress.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
 # ISSUE 26-09-13-11 Floating or buried structures and minimap terrain glitches
 genrule(
-    name = "rolling_hills_ubdmap_gen",
-    srcs = glob(["rolling_hills_source/**"]),
-    outs = ["rolling_hills_1600x1600.ubdmap"],
-    cmd = "$(location //src/unbound/world:map_compile) $(location rolling_hills_source/rolling_hills.json) $@",
+    name = "ubdev_rolling_hills_ubdmap_gen",
+    srcs = glob(["ubdev_rolling_hills_source/**"]),
+    outs = ["ubdev_rolling_hills.ubdmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location ubdev_rolling_hills_source/ubdev_rolling_hills.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
@@ -245,20 +245,20 @@ genrule(
 # The region-volume testbed: a circular shaft over hilly ground, a solid wall
 # as one vertical cavern side, a half-height divider, a converging rim, and one
 # spawn zone per duelist team -- every map feature exactly once. See
-# maps/testbed_source/gen_testbed.py.
+# maps/ubdev_testbed_source/gen_testbed.py.
 genrule(
-    name = "testbed_ubdmap_gen",
-    srcs = glob(["testbed_source/**"]),
-    outs = ["testbed.ubdmap"],
-    cmd = "$(location //src/unbound/world:map_compile) $(location testbed_source/testbed.json) $@",
+    name = "ubdev_testbed_ubdmap_gen",
+    srcs = glob(["ubdev_testbed_source/**"]),
+    outs = ["ubdev_testbed.ubdmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location ubdev_testbed_source/ubdev_testbed.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
 # maps/tools/map_pack_test.py's smoke scenario: pack_dir/check_bundle
 # exercised against a real map source directory, not a synthetic fixture.
 filegroup(
-    name = "testbed_source_files",
-    srcs = glob(["testbed_source/**"]),
+    name = "ubdev_testbed_source_files",
+    srcs = glob(["ubdev_testbed_source/**"]),
     visibility = [
         "//maps/tools:__pkg__",
         "//src/unbound/world:__pkg__",
@@ -300,52 +300,52 @@ filegroup(
 
 # The refined multi-layer maps' sources, baked in-test with and without refine.
 filegroup(
-    name = "cave_source_files",
-    srcs = glob(["cave_source/**"]),
+    name = "ubd_cave_source_files",
+    srcs = glob(["ubd_cave_source/**"]),
     visibility = ["//src/unbound/world:__pkg__"],
 )
 
 filegroup(
-    name = "cave_stress_source_files",
-    srcs = glob(["cave_stress_source/**"]),
+    name = "ubdev_cave_stress_source_files",
+    srcs = glob(["ubdev_cave_stress_source/**"]),
     visibility = ["//src/unbound/world:__pkg__"],
 )
 
 filegroup(
-    name = "skatepark_source_files",
-    srcs = glob(["skatepark_source/**"]),
+    name = "ubd_skatepark_source_files",
+    srcs = glob(["ubd_skatepark_source/**"]),
     visibility = ["//src/unbound/world:__pkg__"],
 )
 
 # The tutorial map: terrain, volcano, the valley that is the bowl, the East building and pillars A-D, all
 # from named constants, with the course zones the tutorial director reads
-# (tutorial/course.hpp names them). See maps/tutorial_source/gen_tutorial.py.
+# (tutorial/course.hpp names them). See maps/ubd_tutorial_source/gen_tutorial.py.
 genrule(
-    name = "tutorial_ubdmap_gen",
-    srcs = glob(["tutorial_source/**"]),
-    outs = ["tutorial.ubdmap"],
-    cmd = "$(location //src/unbound/world:map_compile) $(location tutorial_source/tutorial.json) $@",
+    name = "ubd_tutorial_ubdmap_gen",
+    srcs = glob(["ubd_tutorial_source/**"]),
+    outs = ["ubd_tutorial.ubdmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location ubd_tutorial_source/ubd_tutorial.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
-# "drop": a frozen drop-impact ripple field in a round 200 m play area, with
-# frustum towers and sphere structures. See maps/drop_source/gen_drop.py.
+# "ubd_drop": a frozen drop-impact ripple field in a round 200 m play area, with
+# frustum towers and sphere structures. See maps/ubd_drop_source/gen_drop.py.
 genrule(
-    name = "drop_ubdmap_gen",
-    srcs = glob(["drop_source/**"]),
-    outs = ["drop.ubdmap"],
-    cmd = "$(location //src/unbound/world:map_compile) $(location drop_source/drop.json) $@",
+    name = "ubd_drop_ubdmap_gen",
+    srcs = glob(["ubd_drop_source/**"]),
+    outs = ["ubd_drop.ubdmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location ubd_drop_source/ubd_drop.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
-# "rabbit_hole": a rolling-hill bowl around a central hill, a W-E tunnel through a cavern with a
+# "ubd_rabbit_hole": a rolling-hill bowl around a central hill, a W-E tunnel through a cavern with a
 # MERC flag stand, a shaft from the hilltop and two N-S cross tunnels, all opening through sloped
-# trenches. See maps/rabbit_hole_source/gen_rabbit_hole.py.
+# trenches. See maps/ubd_rabbit_hole_source/gen_rabbit_hole.py.
 genrule(
-    name = "rabbit_hole_ubdmap_gen",
-    srcs = glob(["rabbit_hole_source/**"]),
-    outs = ["rabbit_hole.ubdmap"],
-    cmd = "$(location //src/unbound/world:map_compile) $(location rabbit_hole_source/rabbit_hole.json) $@",
+    name = "ubd_rabbit_hole_ubdmap_gen",
+    srcs = glob(["ubd_rabbit_hole_source/**"]),
+    outs = ["ubd_rabbit_hole.ubdmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location ubd_rabbit_hole_source/ubd_rabbit_hole.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
@@ -353,198 +353,198 @@ genrule(
 # layer-order, quantisation and slab guards pass.
 py_test(
     name = "rabbit_hole_gen_check_test",
-    srcs = ["rabbit_hole_source/gen_rabbit_hole.py"],
+    srcs = ["ubd_rabbit_hole_source/gen_rabbit_hole.py"],
     args = ["--check"],
-    data = glob(["rabbit_hole_source/rabbit_hole*"]),
+    data = glob(["ubd_rabbit_hole_source/ubd_rabbit_hole*"]),
     legacy_create_init = False,
-    main = "rabbit_hole_source/gen_rabbit_hole.py",
+    main = "ubd_rabbit_hole_source/gen_rabbit_hole.py",
 )
 
-# "carve_slope": a plane sloping up toward +x with a house, a tower, a ball and a ramp, each
-# carving its own site (carve_terrain). See maps/carve_slope_source/gen_carve_slope.py.
+# "ubdev_carve_slope": a plane sloping up toward +x with a house, a tower, a ball and a ramp, each
+# carving its own site (carve_terrain). See maps/ubdev_carve_slope_source/gen_carve_slope.py.
 genrule(
-    name = "carve_slope_ubdmap_gen",
-    srcs = glob(["carve_slope_source/**"]),
-    outs = ["carve_slope.ubdmap"],
-    cmd = "$(location //src/unbound/world:map_compile) $(location carve_slope_source/carve_slope.json) $@",
+    name = "ubdev_carve_slope_ubdmap_gen",
+    srcs = glob(["ubdev_carve_slope_source/**"]),
+    outs = ["ubdev_carve_slope.ubdmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location ubdev_carve_slope_source/ubdev_carve_slope.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
 # The checked-in carve_slope outputs are what gen_carve_slope.py writes, byte for byte.
 py_test(
     name = "carve_slope_gen_check_test",
-    srcs = ["carve_slope_source/gen_carve_slope.py"],
+    srcs = ["ubdev_carve_slope_source/gen_carve_slope.py"],
     args = ["--check"],
-    data = glob(["carve_slope_source/carve_slope*"]),
+    data = glob(["ubdev_carve_slope_source/ubdev_carve_slope*"]),
     legacy_create_init = False,
-    main = "carve_slope_source/gen_carve_slope.py",
+    main = "ubdev_carve_slope_source/gen_carve_slope.py",
 )
 
-# "tilt_park": flat ground with boxes and wedges tilted by pitch_deg and roll_deg. See
-# maps/tilt_park_source/gen_tilt_park.py.
+# "ubdev_tilt_park": flat ground with boxes and wedges tilted by pitch_deg and roll_deg. See
+# maps/ubdev_tilt_park_source/gen_tilt_park.py.
 genrule(
-    name = "tilt_park_ubdmap_gen",
-    srcs = glob(["tilt_park_source/**"]),
-    outs = ["tilt_park.ubdmap"],
-    cmd = "$(location //src/unbound/world:map_compile) $(location tilt_park_source/tilt_park.json) $@",
+    name = "ubdev_tilt_park_ubdmap_gen",
+    srcs = glob(["ubdev_tilt_park_source/**"]),
+    outs = ["ubdev_tilt_park.ubdmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location ubdev_tilt_park_source/ubdev_tilt_park.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
 # The checked-in tilt_park outputs are what gen_tilt_park.py writes, byte for byte.
 py_test(
     name = "tilt_park_gen_check_test",
-    srcs = ["tilt_park_source/gen_tilt_park.py"],
+    srcs = ["ubdev_tilt_park_source/gen_tilt_park.py"],
     args = ["--check"],
-    data = glob(["tilt_park_source/tilt_park*"]),
+    data = glob(["ubdev_tilt_park_source/ubdev_tilt_park*"]),
     legacy_create_init = False,
-    main = "tilt_park_source/gen_tilt_park.py",
+    main = "ubdev_tilt_park_source/gen_tilt_park.py",
 )
 
-# "rock_garden": flat ground with unstructured terrain features (rocks, a cliff, a crystal). See
-# maps/rock_garden_source/gen_rock_garden.py.
+# "ubdev_rock_garden": flat ground with unstructured terrain features (rocks, a cliff, a crystal). See
+# maps/ubdev_rock_garden_source/gen_rock_garden.py.
 genrule(
-    name = "rock_garden_ubdmap_gen",
-    srcs = glob(["rock_garden_source/**"]),
-    outs = ["rock_garden.ubdmap"],
-    cmd = "$(location //src/unbound/world:map_compile) $(location rock_garden_source/rock_garden.json) $@",
+    name = "ubdev_rock_garden_ubdmap_gen",
+    srcs = glob(["ubdev_rock_garden_source/**"]),
+    outs = ["ubdev_rock_garden.ubdmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location ubdev_rock_garden_source/ubdev_rock_garden.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
 # The checked-in rock_garden outputs are what gen_rock_garden.py writes, byte for byte.
 py_test(
     name = "rock_garden_gen_check_test",
-    srcs = ["rock_garden_source/gen_rock_garden.py"],
+    srcs = ["ubdev_rock_garden_source/gen_rock_garden.py"],
     args = ["--check"],
-    data = glob(["rock_garden_source/rock_garden*"]),
+    data = glob(["ubdev_rock_garden_source/ubdev_rock_garden*"]),
     legacy_create_init = False,
-    main = "rock_garden_source/gen_rock_garden.py",
+    main = "ubdev_rock_garden_source/gen_rock_garden.py",
 )
 
-# "pipe_park": a flat dev floor with a sloped half-pipe, an L and a U chain of straights and
-# corners, and a straight with bowl ends. See maps/pipe_park_source/gen_pipe_park.py.
+# "ubdev_pipe_park": a flat dev floor with a sloped half-pipe, an L and a U chain of straights and
+# corners, and a straight with bowl ends. See maps/ubdev_pipe_park_source/gen_pipe_park.py.
 genrule(
-    name = "pipe_park_ubdmap_gen",
-    srcs = glob(["pipe_park_source/**"]),
-    outs = ["pipe_park.ubdmap"],
-    cmd = "$(location //src/unbound/world:map_compile) $(location pipe_park_source/pipe_park.json) $@",
+    name = "ubdev_pipe_park_ubdmap_gen",
+    srcs = glob(["ubdev_pipe_park_source/**"]),
+    outs = ["ubdev_pipe_park.ubdmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location ubdev_pipe_park_source/ubdev_pipe_park.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
-# "skatepark": the two-floor neon skatepark CTF map (flag towers with tunnels, sloped pipes,
+# "ubd_skatepark": the two-floor neon skatepark CTF map (flag towers with tunnels, sloped pipes,
 # a canyon and round entrances down to a lower floor of bowls, corners and a spine). See
-# maps/skatepark_source/gen_skatepark.py.
+# maps/ubd_skatepark_source/gen_skatepark.py.
 genrule(
-    name = "skatepark_ubdmap_gen",
-    srcs = glob(["skatepark_source/**"]),
-    outs = ["skatepark.ubdmap"],
-    cmd = "$(location //src/unbound/world:map_compile) $(location skatepark_source/skatepark.json) $@",
+    name = "ubd_skatepark_ubdmap_gen",
+    srcs = glob(["ubd_skatepark_source/**"]),
+    outs = ["ubd_skatepark.ubdmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location ubd_skatepark_source/ubd_skatepark.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
 # The checked-in tutorial outputs are what gen_tutorial.py writes, byte for byte.
 py_test(
     name = "tutorial_gen_test",
-    srcs = ["tutorial_source/gen_tutorial.py"],
+    srcs = ["ubd_tutorial_source/gen_tutorial.py"],
     args = ["--check"],
-    data = glob(["tutorial_source/tutorial*"]),
+    data = glob(["ubd_tutorial_source/ubd_tutorial*"]),
     legacy_create_init = False,
-    main = "tutorial_source/gen_tutorial.py",
+    main = "ubd_tutorial_source/gen_tutorial.py",
 )
 
 # gen_tutorial.py against its docstrings: write, --check, build(), read_png16, the terrain functions.
 py_test(
     name = "tutorial_gen_contract_test",
     srcs = [
-        "tutorial_source/gen_tutorial.py",
-        "tutorial_source/gen_tutorial_test.py",
+        "ubd_tutorial_source/gen_tutorial.py",
+        "ubd_tutorial_source/gen_tutorial_test.py",
     ],
-    data = glob(["tutorial_source/tutorial*"]),
+    data = glob(["ubd_tutorial_source/ubd_tutorial*"]),
     legacy_create_init = False,
-    main = "tutorial_source/gen_tutorial_test.py",
+    main = "ubd_tutorial_source/gen_tutorial_test.py",
 )
 
 # The slice-wars valley: five slice zones north to south, each with a linked
 # spawn zone per team, a hill (flag stand on its plateau) at either end. See
-# maps/slice_valley_source/gen_slice_valley.py.
+# maps/ubd_slice_valley_source/gen_slice_valley.py.
 genrule(
-    name = "slice_valley_ubdmap_gen",
-    srcs = glob(["slice_valley_source/**"]),
-    outs = ["slice_valley.ubdmap"],
-    cmd = "$(location //src/unbound/world:map_compile) $(location slice_valley_source/slice_valley.json) $@",
+    name = "ubd_slice_valley_ubdmap_gen",
+    srcs = glob(["ubd_slice_valley_source/**"]),
+    outs = ["ubd_slice_valley.ubdmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location ubd_slice_valley_source/ubd_slice_valley.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
 # Exposed so tests can drive the simulation against the real geometry the game
 # ships, not a hand-built stand-in.
 filegroup(
-    name = "cave_ubdmap",
-    srcs = [":cave.ubdmap"],
+    name = "ubd_cave_ubdmap",
+    srcs = [":ubd_cave.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
 filegroup(
-    name = "cave_stress_ubdmap",
-    srcs = [":cave_stress.ubdmap"],
+    name = "ubdev_cave_stress_ubdmap",
+    srcs = [":ubdev_cave_stress.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
 filegroup(
-    name = "rolling_hills_ubdmap",
-    srcs = [":rolling_hills_1600x1600.ubdmap"],
+    name = "ubdev_rolling_hills_ubdmap",
+    srcs = [":ubdev_rolling_hills.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
 filegroup(
-    name = "testbed_ubdmap",
-    srcs = [":testbed.ubdmap"],
+    name = "ubdev_testbed_ubdmap",
+    srcs = [":ubdev_testbed.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
 filegroup(
-    name = "tutorial_ubdmap",
-    srcs = [":tutorial.ubdmap"],
+    name = "ubd_tutorial_ubdmap",
+    srcs = [":ubd_tutorial.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
 filegroup(
-    name = "drop_ubdmap",
-    srcs = [":drop.ubdmap"],
+    name = "ubd_drop_ubdmap",
+    srcs = [":ubd_drop.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
 filegroup(
-    name = "carve_slope_ubdmap",
-    srcs = [":carve_slope.ubdmap"],
+    name = "ubdev_carve_slope_ubdmap",
+    srcs = [":ubdev_carve_slope.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
 filegroup(
-    name = "pipe_park_ubdmap",
-    srcs = [":pipe_park.ubdmap"],
+    name = "ubdev_pipe_park_ubdmap",
+    srcs = [":ubdev_pipe_park.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
 filegroup(
-    name = "tilt_park_ubdmap",
-    srcs = [":tilt_park.ubdmap"],
+    name = "ubdev_tilt_park_ubdmap",
+    srcs = [":ubdev_tilt_park.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
 filegroup(
-    name = "rock_garden_ubdmap",
-    srcs = [":rock_garden.ubdmap"],
+    name = "ubdev_rock_garden_ubdmap",
+    srcs = [":ubdev_rock_garden.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
 filegroup(
-    name = "skatepark_ubdmap",
-    srcs = [":skatepark.ubdmap"],
+    name = "ubd_skatepark_ubdmap",
+    srcs = [":ubd_skatepark.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
 filegroup(
-    name = "slice_valley_ubdmap",
-    srcs = [":slice_valley.ubdmap"],
+    name = "ubd_slice_valley_ubdmap",
+    srcs = [":ubd_slice_valley.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
@@ -693,8 +693,8 @@ filegroup(
 )
 
 filegroup(
-    name = "rabbit_hole_ubdmap",
-    srcs = [":rabbit_hole.ubdmap"],
+    name = "ubd_rabbit_hole_ubdmap",
+    srcs = [":ubd_rabbit_hole.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
@@ -707,27 +707,27 @@ filegroup(
     name = "default_ubdmaps",
     srcs = [
         ":arx_novena_ta.ubdmap",
-        ":carve_slope.ubdmap",
-        ":cave.ubdmap",
-        ":cave_stress.ubdmap",
+        ":ubdev_carve_slope.ubdmap",
+        ":ubd_cave.ubdmap",
+        ":ubdev_cave_stress.ubdmap",
         ":dangerous_crossing_t1.ubdmap",
         ":dangerous_crossing_t2.ubdmap",
         ":dangerous_crossing_ta.ubdmap",
-        ":drop.ubdmap",
+        ":ubd_drop.ubdmap",
         ":katabatic_t2.ubdmap",
         ":katabatic_ta.ubdmap",
-        ":pipe_park.ubdmap",
-        ":rabbit_hole.ubdmap",
+        ":ubdev_pipe_park.ubdmap",
+        ":ubd_rabbit_hole.ubdmap",
         ":raindance_t1.ubdmap",
         ":raindance_t2.ubdmap",
         ":raindance_ta.ubdmap",
-        ":rock_garden.ubdmap",
-        ":rolling_hills_1600x1600.ubdmap",
-        ":skatepark.ubdmap",
-        ":slice_valley.ubdmap",
-        ":testbed.ubdmap",
-        ":tilt_park.ubdmap",
-        ":tutorial.ubdmap",
+        ":ubdev_rock_garden.ubdmap",
+        ":ubdev_rolling_hills.ubdmap",
+        ":ubd_skatepark.ubdmap",
+        ":ubd_slice_valley.ubdmap",
+        ":ubdev_testbed.ubdmap",
+        ":ubdev_tilt_park.ubdmap",
+        ":ubd_tutorial.ubdmap",
     ],
     visibility = ["//visibility:public"],
 )
@@ -742,13 +742,13 @@ filegroup(
         ":dangerous_crossing_t1.ubdmap",
         ":dangerous_crossing_t2.ubdmap",
         ":dangerous_crossing_ta.ubdmap",
-        ":drop.ubdmap",
+        ":ubd_drop.ubdmap",
         ":katabatic_ta.ubdmap",
-        ":rabbit_hole.ubdmap",
+        ":ubd_rabbit_hole.ubdmap",
         ":raindance_t1.ubdmap",
         ":raindance_t2.ubdmap",
         ":raindance_ta.ubdmap",
-        ":tutorial.ubdmap",
+        ":ubd_tutorial.ubdmap",
     ],
     visibility = ["//visibility:public"],
 )

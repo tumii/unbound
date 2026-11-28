@@ -431,7 +431,7 @@ TEST(MapDataTest, RoundTripPreservesEverySignField) {
 
 // Smoke: the build bakes the testbed map with its demo sign; loading it gives that sign back.
 TEST(MapDataTest, TestbedMapLoadsItsDemoSign) {
-    GameMap const map = loadMap("maps/testbed.ubdmap");
+    GameMap const map = loadMap("maps/ubdev_testbed.ubdmap");
     ASSERT_EQ(map.signs.size(), 1u);
     MapSign const& sign = map.signs[0];
     EXPECT_EQ(sign.content.source, SignSource::k_text);
@@ -1100,7 +1100,7 @@ TEST(MapDataLayerRoundTrip, ThreeLayersComeBackBitForBitInOrder) {
 
 // Smoke: the shipped tutorial map saved again and reloaded equals itself in every layer field.
 TEST(MapDataLayerRoundTrip, TheTutorialMapRoundTripsEveryLayerField) {
-    GameMap const map = loadMap("maps/tutorial.ubdmap");
+    GameMap const map = loadMap("maps/ubd_tutorial.ubdmap");
     ASSERT_FALSE(map.layers.empty());
     GameMap const loaded = roundTrip(map, "tutorial_again.ubdmap");
     ASSERT_EQ(loaded.layers.size(), map.layers.size());
@@ -1156,7 +1156,7 @@ TEST(MapDataFiniteHeights, LoadRejectsANonFiniteHeightOnAnyLayerAtEitherEnd) {
 // Smoke: the tutorial map saved unchanged reloads equal; with one layer-1 height set to NaN the
 // saved copy fails to load.
 TEST(MapDataFiniteHeights, TutorialCopyLoadsAndANaNInLayerOneIsRejected) {
-    GameMap map = loadMap("maps/tutorial.ubdmap");
+    GameMap map = loadMap("maps/ubd_tutorial.ubdmap");
     ASSERT_GE(map.layers.size(), 2u);
     GameMap const loaded = roundTrip(map, "tutorial_finite.ubdmap");
     ASSERT_EQ(loaded.layers.size(), map.layers.size());

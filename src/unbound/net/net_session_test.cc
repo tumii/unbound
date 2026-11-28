@@ -2528,7 +2528,7 @@ TEST(NetSessionTest, ChangeMapReWelcomesBothJoinersBodilessAndTheNextSnapshotIsF
     GameHost host(
         map, initial, &link.server(),
         [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
-    host.configureServerInfo("test", "maps/testbed.ubdmap", 8, true);
+    host.configureServerInfo("test", "maps/ubdev_testbed.ubdmap", 8, true);
 
     std::uint64_t const id_a = handshakeJoiner(host, link, link.client());
     std::uint64_t const id_b = handshakeJoiner(host, link, second_link);
@@ -2540,9 +2540,9 @@ TEST(NetSessionTest, ChangeMapReWelcomesBothJoinersBodilessAndTheNextSnapshotIsF
     (void)link.client().receive();  // drain whatever cadence traffic is already queued
     (void)second_link.receive();
 
-    host.changeMap("cave", makeFlatMap(), WorldState{});
+    host.changeMap("ubd_cave", makeFlatMap(), WorldState{});
 
-    EXPECT_EQ(host.serverInfo().map_name, "maps/cave.ubdmap");
+    EXPECT_EQ(host.serverInfo().map_name, "maps/ubd_cave.ubdmap");
     EXPECT_FALSE(hasAgent(host.state(), id_a)) << "a re-Welcomed joiner has no body";
     EXPECT_FALSE(hasAgent(host.state(), id_b));
     EXPECT_TRUE(host.spawnMarkers().empty()) << "changeMap clears every reservation";
@@ -2602,16 +2602,17 @@ TEST(NetSessionTest, ChangeMapReWelcomesBothJoinersBodilessAndTheNextSnapshotIsF
 // and once the session thread's own role (resolve + load the map, then GameHost::changeMap) is
 // played back, both ends of the wire agree on the new map.
 TEST(NetSessionTest, MapChatCommandPrivatelyRepliesAndTheAppliedChangeReachesBothEnds) {
-    GameMap const map = loadMap("maps/testbed.ubdmap");
+    GameMap const map = loadMap("maps/ubdev_testbed.ubdmap");
     WorldState initial;
     initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
     LoopbackLink link;
     GameHost host(
         map, initial, &link.server(),
         [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
-    host.configureServerInfo("test", "maps/testbed.ubdmap", 8, true);
-    host.setMapCatalog({{"cave", "testbed"},
-                        {"cave", "testbed"}});  // "cave" is the unique second stem asked for below
+    host.configureServerInfo("test", "maps/ubdev_testbed.ubdmap", 8, true);
+    host.setMapCatalog(
+        {{"ubd_cave", "ubdev_testbed"},
+         {"ubd_cave", "ubdev_testbed"}});  // "ubd_cave" is the unique second stem asked for below
 
     std::uint64_t const joiner_id = handshakeJoiner(host, link, link.client());
     ASSERT_NE(joiner_id, k_unspawned_agent_id);
@@ -2647,7 +2648,7 @@ TEST(NetSessionTest, MapChatCommandPrivatelyRepliesAndTheAppliedChangeReachesBot
     }
     ASSERT_EQ(private_lines.size(), 1u) << "the command's reply must reach the sender exactly once";
     EXPECT_EQ(private_lines[0].text,
-              "changing map to cave (" + std::string(modeName(ModeRules{}.kind)) + ")");
+              "changing map to ubd_cave (" + std::string(modeName(ModeRules{}.kind)) + ")");
     for (ChatLine const& line : host.takeLocalChat()) {
         EXPECT_EQ(line.from_agent, k_server_chat_agent_id) << line.text;
         EXPECT_TRUE(line.text.starts_with("switching map"))
@@ -2659,7 +2660,7 @@ TEST(NetSessionTest, MapChatCommandPrivatelyRepliesAndTheAppliedChangeReachesBot
     EXPECT_EQ(commands[0].from_agent, joiner_id);
     ASSERT_TRUE(std::holds_alternative<ChangeMapCommand>(commands[0].command));
     std::string const pending = std::get<ChangeMapCommand>(commands[0].command).stem;
-    EXPECT_EQ(pending, "cave");
+    EXPECT_EQ(pending, "ubd_cave");
     EXPECT_TRUE(host.takePendingCommands().empty()) << "cleared on read";
 
     // The session thread's own role (Design "Dispatch"): resolve and load the requested map, then
@@ -2667,7 +2668,7 @@ TEST(NetSessionTest, MapChatCommandPrivatelyRepliesAndTheAppliedChangeReachesBot
     GameMap const cave = loadMap("maps/" + pending + ".ubdmap");
     host.changeMap(pending, cave, WorldState{});
 
-    EXPECT_EQ(host.serverInfo().map_name, "maps/cave.ubdmap");
+    EXPECT_EQ(host.serverInfo().map_name, "maps/ubd_cave.ubdmap");
     EXPECT_FALSE(hasAgent(host.state(), joiner_id))
         << "the host's world is now the fresh, bodiless one";
 

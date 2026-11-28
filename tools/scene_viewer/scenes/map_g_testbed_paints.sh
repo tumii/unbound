@@ -20,7 +20,7 @@ out="${1:-generated/sv/map_g_testbed_paints}"
 shot() {
     bazel-bin/tools/scene_viewer/scene_viewer \
         --out "$out/$1" \
-        --map bazel-bin/maps/testbed.ubdmap \
+        --map bazel-bin/maps/ubdev_testbed.ubdmap \
         --suit medium \
         --camera free \
         --camera-frame world \

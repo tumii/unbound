@@ -5,7 +5,7 @@
 # - ski (side view): the ski key held on the ground from 200 ms, sampled at 900 ms. Correct: the
 #   knees bent forward, both feet on the ground on the dish, the pelvis, chest and head lower, the
 #   gun level in the hands and outside the body.
-# - fly_forward (side view): spawned in the air over the open drop map (`--map drop --spawn air
+# - fly_forward (side view): spawned in the air over the open drop map (`--map ubd_drop --spawn air
 #   --spawn-xy 60000,0`, clear of any wall), jetting and moving forward from 0 ms, sampled at 600,
 #   1000 and 1500 ms. Correct: the body leans forward into the flight about the shoulders, the
 #   legs trailing behind; the head, shoulders and gun stay put.
@@ -49,7 +49,7 @@ for suit in light medium heavy; do
             --camera side \
             --distance 3500 \
             --size "$size" \
-            --map drop \
+            --map ubd_drop \
             --spawn air \
             --spawn-xy 60000,0 \
             --do "switch:${largest_slot}@0,jet:1600@0,move:f:1600@0" \
@@ -62,7 +62,7 @@ for suit in light medium heavy; do
             --camera front \
             --distance 3500 \
             --size "$size" \
-            --map drop \
+            --map ubd_drop \
             --spawn air \
             --spawn-xy 60000,0 \
             --do "switch:${largest_slot}@0,jet:1600@0,move:r:1600@0" \

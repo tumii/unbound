@@ -560,7 +560,7 @@ cc_test(
 cc_test(
     name = "ski_terminal_test",
     srcs = ["ski_terminal_test.cc"],
-    data = ["//maps:skatepark_ubdmap"],
+    data = ["//maps:ubd_skatepark_ubdmap"],
     deps = [
         ":sim",
         ":types",
@@ -1486,7 +1486,7 @@ cc_test(
 cc_test(
     name = "cave_sim_test",
     srcs = ["cave_sim_test.cc"],
-    data = ["//maps:cave_ubdmap"],
+    data = ["//maps:ubd_cave_ubdmap"],
     deps = [
         ":sim",
         ":types",
@@ -1529,8 +1529,8 @@ cc_test(
     name = "refined_terrain_smoke_test",
     srcs = ["refined_terrain_smoke_test.cc"],
     data = [
-        "//maps:cave_ubdmap",
-        "//maps:rolling_hills_ubdmap",
+        "//maps:ubd_cave_ubdmap",
+        "//maps:ubdev_rolling_hills_ubdmap",
     ],
     deps = [
         ":sim",
@@ -1552,7 +1552,7 @@ cc_test(
 cc_test(
     name = "rabbit_hole_map_test",
     srcs = ["rabbit_hole_map_test.cc"],
-    data = ["//maps:rabbit_hole_ubdmap"],
+    data = ["//maps:ubd_rabbit_hole_ubdmap"],
     deps = [
         ":sim",
         ":types",
@@ -1576,8 +1576,8 @@ cc_test(
     name = "projectile_path_rule_test",
     srcs = ["projectile_path_rule_test.cc"],
     data = [
-        "//maps:rabbit_hole_ubdmap",
-        "//maps:skatepark_ubdmap",
+        "//maps:ubd_rabbit_hole_ubdmap",
+        "//maps:ubd_skatepark_ubdmap",
     ],
     deps = [
         ":sim",
@@ -2627,7 +2627,7 @@ cc_test(
 cc_test(
     name = "launch_clearance_test",
     srcs = ["launch_clearance_test.cc"],
-    data = ["//maps:skatepark_ubdmap"],
+    data = ["//maps:ubd_skatepark_ubdmap"],
     deps = [
         ":sim",
         ":types",

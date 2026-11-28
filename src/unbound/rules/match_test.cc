@@ -365,7 +365,7 @@ TEST(ApplyMatchActionTest, SetModeRulesSliceWarsOnAValidLayoutOpensOnlyTheInitia
 }
 
 TEST(ApplyMatchActionTest, SetModeRulesSliceWarsOnTheBakedSliceValleyMapIsActive) {
-    GameMap const map = loadMap("maps/slice_valley.ubdmap");
+    GameMap const map = loadMap("maps/ubd_slice_valley.ubdmap");
     MatchState const m = withRules(sliceWarsRules(), map, worldAt(atSeconds(0)));
     EXPECT_TRUE(m.slice_wars_active);
     EXPECT_EQ(m.zone_owners,

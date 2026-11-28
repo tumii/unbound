@@ -25,8 +25,8 @@
 // The tutorial course's map side: the names of the map zones it reacts to, the blocker groups,
 // the boss's loadout and the agent ids. Every place the course cares about -- targets, respawn
 // anchors, entrances to fill with blocks, the valley, the boss's spot -- is a named `k_course` zone
-// (or a spawn zone linked to one) in the map maps/tutorial_source/gen_tutorial.py generates, so the
-// map is reshaped there without touching code. This header carries no world coordinate.
+// (or a spawn zone linked to one) in the map maps/ubd_tutorial_source/gen_tutorial.py generates, so
+// the map is reshaped there without touching code. This header carries no world coordinate.
 namespace unbound::tutorial {
 
 /// \brief The last enemy's roster name: the one string constant the director passes to wherever

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The `--map rabbit_hole` map from world cameras: the whole 600 m bowl from the south, the long
+# The `--map ubd_rabbit_hole` map from world cameras: the whole 600 m bowl from the south, the long
 # central hill from the north apron, the east trench mouth of the W-E tunnel, the cavern with its
 # flag stand, the brown floor of the W-E tunnel, the NE cross trench, the NE skate bowl sunk in its
 # pit, the floating wall over the north pad, and the NE orb inside the bounds.
@@ -21,7 +21,7 @@ shoot() {
     local name="$1" camera_at="$2" look_at="$3"
     bazel-bin/tools/scene_viewer/scene_viewer \
         --out "$out/$name" \
-        --map rabbit_hole \
+        --map ubd_rabbit_hole \
         --suit medium \
         --spawn-xy 280000,-280000,0 \
         --camera free \

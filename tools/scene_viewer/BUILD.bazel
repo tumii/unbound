@@ -18,7 +18,7 @@ cc_library(
 cc_test(
     name = "scene_map_test",
     srcs = ["scene_map_test.cc"],
-    data = ["//maps:testbed_ubdmap"],
+    data = ["//maps:ubdev_testbed_ubdmap"],
     deps = [
         ":scene_map",
         "//src/unbound/platform:paths",
@@ -409,8 +409,8 @@ cc_test(
         ":scene_trace",
         ":scene_viewer",
         "//maps:dangerous_crossing_t2_ubdmap",
-        "//maps:rolling_hills_ubdmap",
-        "//maps:testbed_ubdmap",
+        "//maps:ubdev_rolling_hills_ubdmap",
+        "//maps:ubdev_testbed_ubdmap",
     ],
     deps = [
         "//src/unbound/render:hud_layout",

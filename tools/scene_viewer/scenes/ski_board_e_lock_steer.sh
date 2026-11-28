@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Steering a ski lock on the straight half-pipe of `--map skatepark` (see ski_board_d_half_pipe.sh):
+# Steering a ski lock on the straight half-pipe of `--map ubd_skatepark` (see ski_board_d_half_pipe.sh):
 # a medium suit, viewing along +x with the wall at +y, jets onto the wall and locks; the right key
 # then steers away from the wall, down off the lock and across the pipe floor. Checked with
 # `scene_trace` (the same arguments plus `--out /dev/null --trace -`): z is about 19.3 m at 3000 ms,
@@ -16,7 +16,7 @@ cd "$(git rev-parse --show-toplevel)"
 out="${1:-/tmp/unbound_sv/ski_board_e_lock_steer}"
 bazel-bin/tools/scene_viewer/scene_viewer \
     --out "$out" \
-    --map skatepark \
+    --map ubd_skatepark \
     --suit medium \
     --spawn-xy -40000,132000,14500 \
     --camera free \

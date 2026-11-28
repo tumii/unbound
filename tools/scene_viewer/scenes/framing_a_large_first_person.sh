@@ -11,5 +11,5 @@ out="${1:-/tmp/unbound_sv/framing_a_large_first_person}"
 for gun in mortar chaingun_l disc_launcher_l shuriken_launcher_l impaler_l grenade_launcher_l boom_blaster; do
     bazel-bin/tools/scene_viewer/scene_viewer --out "$out/$gun" --suit heavy \
         --weapons "sword,shotgun,chaingun_s,disc_launcher_m,$gun,none" --camera first \
-        --size 1280x720 --map drop --spawn-xy 60000,0 --do "switch:4@0,look:0,30@600" --at 500,800
+        --size 1280x720 --map ubd_drop --spawn-xy 60000,0 --do "switch:4@0,look:0,30@600" --at 500,800
 done

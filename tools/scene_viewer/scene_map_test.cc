@@ -60,9 +60,9 @@ TEST(ResolveSceneMapTest, AnUbdmapPathIsLoadedAsIs) {
 }
 
 TEST(ResolveSceneMapTest, AnyOtherNameIsTheShippedMap) {
-    GameMap const want = loadMap(platform::resolveRuntimePath("maps/testbed.ubdmap"));
-    expectSameShape(want, resolveSceneMap("testbed"));
-    EXPECT_FALSE(resolveSceneMap("testbed").sky_color.has_value());
+    GameMap const want = loadMap(platform::resolveRuntimePath("maps/ubdev_testbed.ubdmap"));
+    expectSameShape(want, resolveSceneMap("ubdev_testbed"));
+    EXPECT_FALSE(resolveSceneMap("ubdev_testbed").sky_color.has_value());
 }
 
 TEST(ResolveSceneMapTest, AMissingFileThrows) {

@@ -15,7 +15,8 @@ namespace unbound::shell {
 inline constexpr std::int64_t k_map_load_box_hold_ns = 1'000'000'000;
 
 /// \brief The map's short name from a session map name: the text after the last '/', without a
-///   trailing ".ubdmap". "maps/drop.ubdmap" gives "drop"; "drop" gives "drop"; "" gives "";
+///   trailing ".ubdmap". "maps/ubd_drop.ubdmap" gives "ubd_drop"; "ubd_drop" gives "ubd_drop"; ""
+///   gives "";
 ///   ".ubdmap" gives "".
 [[nodiscard]] inline std::string mapStemOf(std::string_view map_name) {
     constexpr std::string_view k_extension = ".ubdmap";

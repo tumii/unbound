@@ -16,13 +16,13 @@
 #include "unbound/game/loadout.hpp"
 
 // TutorialFrontEnd::begin's course check and player adoption, and update's name-dialog opening,
-// against the real baked maps/tutorial.ubdmap. Name confirms come only from drawDialogs (ImGui) and
-// are not exercised here.
+// against the real baked maps/ubd_tutorial.ubdmap. Name confirms come only from drawDialogs (ImGui)
+// and are not exercised here.
 namespace unbound::app {
 namespace {
 
 GameMap const& tutorialMap() {
-    static GameMap const k_map = loadMap("maps/tutorial.ubdmap");
+    static GameMap const k_map = loadMap("maps/ubd_tutorial.ubdmap");
     return k_map;
 }
 

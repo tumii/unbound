@@ -49,7 +49,7 @@ If the map is missing, recompile it from its source assets:
 ```sh
 bazel build //src/unbound/world:map_compile
 ./bazel-bin/src/unbound/world/map_compile \
-  maps/rolling_hills_source/rolling_hills.json maps/rolling_hills_1600x1600.ubdmap
+  maps/ubdev_rolling_hills_source/ubdev_rolling_hills.json maps/ubdev_rolling_hills.ubdmap
 ```
 
 The `gen_rolling_hills` generator is **deprecated** and no longer part of the map pipeline (the source was exported from it once via `map_export`).

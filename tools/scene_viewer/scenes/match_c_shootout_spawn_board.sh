@@ -9,7 +9,7 @@ cd "$(git rev-parse --show-toplevel)"
 out="${1:-/tmp/unbound_sv/match_c_shootout_spawn_board}"
 for size in 1280x720 1920x1080; do
     bazel-bin/tools/scene_viewer/scene_viewer --out "$out/${size#*x}" --size "$size" \
-        --map bazel-bin/maps/testbed.ubdmap --menu map-select --funnel-stage team \
+        --map bazel-bin/maps/ubdev_testbed.ubdmap --menu map-select --funnel-stage team \
         --hud configs/default.hud.cfg --ego-team 1 --name Core_Player_With_A_Long_Name_001 \
         --agent team=1,x=2000,y=0,name=Core_Player_With_A_Long_Name_002 \
         --agent team=1,x=4000,y=0,name=Core_Player_With_A_Long_Name_003 \
