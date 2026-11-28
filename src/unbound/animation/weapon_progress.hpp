@@ -133,9 +133,9 @@ static_assert(meleeCooldown(weapon::WeaponType::k_sword) -
     return std::clamp(progress, 0.0, 1.0);
 }
 
-/// \brief Which placeholder reload animation plays: the pistol's
-///   magazine change or the shotgun's break after every shot.
-enum class ReloadKind : std::uint8_t { k_pistol_magazine, k_shotgun_break };
+/// \brief Which reload animation plays: the pistol's magazine change, the revolver's drum swap or
+///   the shotgun's break after every shot.
+enum class ReloadKind : std::uint8_t { k_pistol_magazine, k_revolver_drum, k_shotgun_break };
 
 /// \brief A reload animation and how far it has run, `progress` in [0, 1].
 struct ReloadMotion {

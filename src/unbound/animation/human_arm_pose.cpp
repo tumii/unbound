@@ -521,7 +521,8 @@ HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim, Tick
         double const progress = reload->progress;
         HandTarget const normal = left;
         Vec3<Length> point{};
-        if (reload->kind == ReloadKind::k_pistol_magazine) {
+        if (reload->kind == ReloadKind::k_pistol_magazine ||
+            reload->kind == ReloadKind::k_revolver_drum) {
             point = detail::pistolMagazineCenter(reload_held, held_weapon, progress)
                         .value_or(triggerGripPoint(reload_held, held_weapon) -
                                   reload_held.up * MilliMeterF64{k_pistol_magazine_seat_drop});
