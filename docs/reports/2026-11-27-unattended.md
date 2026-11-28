@@ -1,6 +1,6 @@
 # Unattended run 2026-11-27
 
-Next: D32, O9
+Next: D33, O9
 
 Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11-27, runway `docs/plans/PLAN-RUNWAY-sidearms.md`). Lane 2 runs PLAN-screen-space-outlines (art-ultra), then PLAN-crease-outline-removal, then small plans from `docs/backlog/playtest-findings-11-25.md` (planner-27-aux).
 
@@ -38,6 +38,7 @@ Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11
 - D29: mapfixes-arx-5 merged without a fix round. The coder narrowed AqueductBendsAreOpenTroughsBetweenSolidWalls (z 0 inner-wall sample skipped at the two plaza bends) as a consequence of D28; tester and reviewer kept it. Reviewer nits (the bend-plate test samples 0.5 m above the plate bottom, the rim < 57 m bend discriminator, the README dropped the pad pagoda's shape) left as is. The orchestrator's first team 2 shots were aimed wrong (offset read as metres); the critic's corrected batch covered team 2.
 - D30: mapfixes-arx-6 merged without a fix round; the plan's S up-wedge span (232342.5..252520, 20 m for a 12.5 m run) was a typo and was built as the mirror of N (239972.5..252520). The art critic's should-fix terrain notch past the end blocks (an older end void region) was filed as ISSUE 26-11-28-18, since PLAN-mapfixes-arx-holes covers only bend and line carves; the unshot S and W faces are covered by the tester's face samples and named in P-MAP-107. Reviewer nits (the test header's "both ends running into the hill", plan literals) left as is; the stale ISSUE 26-11-25-25 reference in P-MAP-103 removed.
 - D31: mapfixes-arx-holes merged although the art critic judged its own goal unmet: the edit is exactly the plan's and cuts the visible see-through by about 85-90 %, but short notches remain where neighbouring bend carves overlap (also the grey tabs of 094045), out of reach of the 2 cm inset; filed as ISSUE 26-11-28-19 and allowed for in P-MAP-109. The line-carve half has no picture of ground meeting an outer face (the shot spots stand on piers); it rests on the tester's ground-beside-the-lines test and P-MAP-109.
+- D32: lane 2's map-fixes series is done. Lane 1 resumes with the two plans the sidearm planner wrote ready, committed on main as written, run one after the other because both regenerate `k_hold_cover_residuals`: PLAN-left-elbow-ready first, then PLAN-sidearm-hold-medium (SA-4b), which re-pins the kernel hash.
 
 ## Open points
 - O1 (closed, D18): worktrees `agent-a68596cb99723cfea` (uncommitted `app/match_hud_view.*` edits) and `agent-a90de8ab71446d9f4` (uncommitted `maps/tools/ta_to_source.py` edit and two `ta_fit*_probe.py` scripts) were kept, not removed: their work is on no branch. Keep or discard?
