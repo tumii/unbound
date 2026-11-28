@@ -1,6 +1,6 @@
 # Unattended run 2026-11-27
 
-Next: D34, O9
+Next: D35, O9
 
 Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11-27, runway `docs/plans/PLAN-RUNWAY-sidearms.md`). Lane 2 runs PLAN-screen-space-outlines (art-ultra), then PLAN-crease-outline-removal, then small plans from `docs/backlog/playtest-findings-11-25.md` (planner-27-aux).
 
@@ -40,6 +40,7 @@ Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11
 - D31: mapfixes-arx-holes merged although the art critic judged its own goal unmet: the edit is exactly the plan's and cuts the visible see-through by about 85-90 %, but short notches remain where neighbouring bend carves overlap (also the grey tabs of 094045), out of reach of the 2 cm inset; filed as ISSUE 26-11-28-19 and allowed for in P-MAP-109. The line-carve half has no picture of ground meeting an outer face (the shot spots stand on piers); it rests on the tester's ground-beside-the-lines test and P-MAP-109.
 - D32: lane 2's map-fixes series is done. Lane 1 resumes with the two plans the sidearm planner wrote ready, committed on main as written, run one after the other because both regenerate `k_hold_cover_residuals`: PLAN-left-elbow-ready first, then PLAN-sidearm-hold-medium (SA-4b), which re-pins the kernel hash.
 - D33: left-elbow-ready merged without a fix round. Reviewer nits left as is: a broken Doxygen wrap and `ready_T` used before its definition in `HoldTargets`, the loose "the hint is the default one" in `settledHoldArms` (the tester's contract gap; tests compare within 1e-6 mm), and the `humanArmPoses` 2 mm claim tested only for the incoming-tube switch. The art critic's eased-band batch was not shot (the tests pin the per-ms bound); its three pre-existing observations were filed as ISSUE 26-11-28-20.
+- D34: sidearm-hold-medium (SA-4b) merged after one tests-only round (the reviewer's missing smoke test for the settled medium pistol, and the A4 skip narrowed to right-arm k_limits), which closed contract gaps and does not count against the budget; the reviewer was not rerun (the diff was read). Residuals regenerated on top of left-elbow-ready (413, not the plan's 412); hash 0x7249197e28d0c224 as planned. The grip-right check of the smoke test is on the table rows, since no header gives a body-axis frame for the posed hand. Filed: ISSUE 26-11-28-21 (the 8 recorded airborne cases, as the plan asked) and -22 (the art critic's should-fix: the medium's right arm fills the first-person view looking down).
 
 ## Open points
 - O1 (closed, D18): worktrees `agent-a68596cb99723cfea` (uncommitted `app/match_hud_view.*` edits) and `agent-a90de8ab71446d9f4` (uncommitted `maps/tools/ta_to_source.py` edit and two `ta_fit*_probe.py` scripts) were kept, not removed: their work is on no branch. Keep or discard?
@@ -153,3 +154,8 @@ Checklist: STATUS unchanged; status/maps arx_novena_ta entry (carves inside the 
 The left elbow now leaves the ready pose without a jump: a left ready share blends the elbow hint through switches and the eased support and steady; ISSUE 26-11-28-07 closed. Tester, reviewer and art critic: no defects.
 MERGED b93df40, 855 unit + 14 smoke.
 Checklist: STATUS unchanged (hash unchanged, summary still holds); status/animation side-arm support bullet (left ready share replaces the pop note); issues: 26-11-28-07 closed by the coder (P-ARM-73 note removed), 26-11-28-20 filed with its code link; PLAYTEST P-ARM-74 added; KEYS unchanged; MAP unchanged (no new header); plan deleted; worktree and branch removed; no journals.
+
+## PLAN-sidearm-hold-medium
+The medium holds its side arms centred and two-handed under the wrist rule, side arms have their own 0.3 % gun-share floor, and eight airborne medium cases are recorded as a deviation (ISSUE 26-11-28-21). Tester, reviewer and art critic: no defects after one tests-only round; the low-look arm in first person is ISSUE 26-11-28-22.
+MERGED 3a53149, 855 unit + 14 smoke.
+Checklist: STATUS version block (kernel hash); status/animation side-arm support bullet (medium centred, gun floor, recorded deviation); issues: 26-11-28-21 and -22 filed with code links; PLAYTEST P-ARM-75 added, P-ARM-73 known note narrowed to the heavy; KEYS unchanged; MAP unchanged (no new header or module); plan deleted; worktree and branch removed; no journals.
