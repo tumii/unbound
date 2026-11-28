@@ -13068,20 +13068,18 @@
       ]
     },
     {
-      "kind": "arc",
+      "kind": "box",
       "center_mm": [
         -34974.966,
         -409599.976,
-        72147.79
+        66092.79
       ],
-      "yaw_deg": -90.0,
-      "length_mm": 10050.068,
-      "radius_mm": 7500.0,
-      "sweep_deg": 180.0,
-      "sweep_start_deg": -90.0,
-      "concave": true,
-      "thickness_mm": 3060.0,
-      "slope": 0.0,
+      "half_mm": [
+        5025.034,
+        10560,
+        6055
+      ],
+      "yaw_deg": 0,
       "ground_relative": false
     },
     {
@@ -13272,20 +13270,18 @@
       "ground_relative": false
     },
     {
-      "kind": "arc",
+      "kind": "box",
       "center_mm": [
         35524.994,
         409600.067,
-        72171.569
+        66116.569
       ],
-      "yaw_deg": -90.0,
-      "length_mm": 8950.012,
-      "radius_mm": 7500.0,
-      "sweep_deg": 180.0,
-      "sweep_start_deg": -90.0,
-      "concave": true,
-      "thickness_mm": 3060.0,
-      "slope": 0.0,
+      "half_mm": [
+        4475.006,
+        10560,
+        6055
+      ],
+      "yaw_deg": 0,
       "ground_relative": false
     },
     {
