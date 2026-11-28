@@ -9,7 +9,10 @@
 #include <optional>
 #include <vector>
 
+#include "src/unbound/physics/constants.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/region.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/marker.hpp"
@@ -350,6 +353,192 @@ TEST(DeployPlacementTest, NoHorizontalAimFallsBackToViewYaw) {
         placer, *input.controls.aim_target, input.controls.view_yaw, map, DeployableKind::k_mine);
     EXPECT_GT(toMillimeters(center.x), 0);
     EXPECT_NEAR(static_cast<double>(toMillimeters(center.y)), 0.0, 1.0);
+}
+
+// --- deployPlacement: the floor below a placement whose cast misses ---
+
+// Every kind placedDeployable accepts (its \pre excludes k_box).
+constexpr std::array<DeployableKind, 3> k_placed_kinds = {
+    DeployableKind::k_mine, DeployableKind::k_protector_turret, DeployableKind::k_marker_turret};
+
+// The placement of `kind` by a heavy whose feet sit at (0, 0, feet_z_mm), aiming 5 m along +x at
+// its own feet height: the spot is the reach along +x (k_deploy_reach_max_mm, the clamp's top).
+Vec3Point<ExactLength> placeAlongX(GameMap const& map, double feet_z_mm, DeployableKind kind) {
+    PlayerState const placer = makePlacer(0.0, 0.0, feet_z_mm);
+    Vec3Point<ExactLength> const aim{5000 * mm, 0 * mm, static_cast<Millimeters>(feet_z_mm) * mm};
+    return deployPlacement(placer, aim, 0, map, kind);
+}
+
+// The spot of placeAlongX: x = k_deploy_reach_max_mm (the reach clamp's upper bound), y = 0.
+double spotXMm() { return k_deploy_reach_max_mm.numerical_value_in(mm); }
+
+// A box over the spot column, 1 m wide on each side of it, spanning z = [bottom, top].
+StructurePrimitive boxOverSpot(double bottom_mm, double top_mm) {
+    return box(spotXMm(), 0.0, (bottom_mm + top_mm) / 2.0, 500.0, 500.0,
+               (top_mm - bottom_mm) / 2.0);
+}
+
+// The ground height the centre of `kind` resting on `ground_mm` has.
+ExactLength restingOn(double ground_mm, DeployableKind kind) {
+    return static_cast<Millimeters>(ground_mm) * mm + deployableHalfExtents(kind).z;
+}
+
+// How far below the feet the cast reaches: k_deploy_probe_range_mm - k_deploy_probe_up_mm.
+double castReachBelowFeetMm() {
+    return (k_deploy_probe_range_mm - k_deploy_probe_up_mm).numerical_value_in(mm);
+}
+
+// 9x9 cells 2000 mm apart, one layer per height in `heights_mm` (flat), no regions.
+GameMap flatLayers(std::vector<double> const& heights_mm) {
+    constexpr std::uint32_t k_n = 9;
+    constexpr double k_cell = 2000.0;
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
+    for (double h : heights_mm) {
+        map.layers.push_back(
+            map_fixtures_detail::buildLayer(k_n, k_n, k_cell, [h](double, double) { return h; }));
+    }
+    buildRegionIndex(&map);
+    return map;
+}
+
+TEST(DeployPlacementTest, GroundWithinTheCastSitsEveryKindOnTheGround) {
+    GameMap const map = flatFloor();
+    for (DeployableKind const kind : k_placed_kinds) {
+        Vec3Point<ExactLength> const c = placeAlongX(map, 1000.0, kind);
+        EXPECT_QUANTITY_EQ(restingOn(0.0, kind), c.z) << static_cast<int>(kind);
+    }
+}
+
+TEST(DeployPlacementTest, FlatGroundFarBelowTheCastSitsEveryKindOnTheGround) {
+    GameMap const map = flatFloor();
+    for (DeployableKind const kind : k_placed_kinds) {
+        Vec3Point<ExactLength> const c = placeAlongX(map, 20'000.0, kind);
+        EXPECT_QUANTITY_EQ(restingOn(0.0, kind), c.z) << static_cast<int>(kind);
+        EXPECT_EQ(toMillimeters(c.x), static_cast<std::int64_t>(spotXMm()));
+        EXPECT_EQ(toMillimeters(c.y), 0);
+    }
+}
+
+// The boundary: feet exactly at the cast's reach above the floor, 1 mm and one step beyond. The
+// centre rests on the floor in all three (inside the cast and beyond it alike).
+TEST(DeployPlacementTest, FeetAtAndJustBeyondTheCastReachSitOnTheFloor) {
+    GameMap const map = flatFloor();
+    double const reach = castReachBelowFeetMm();
+    double const step = k_deploy_probe_step_mm.numerical_value_in(mm);
+    for (double const feet : {reach, reach + 1.0, reach + step}) {
+        for (DeployableKind const kind : k_placed_kinds) {
+            EXPECT_QUANTITY_EQ(restingOn(0.0, kind), placeAlongX(map, feet, kind).z)
+                << "feet " << feet << " kind " << static_cast<int>(kind);
+        }
+    }
+}
+
+// A sloped layer: the floor at the spot, not the floor under the feet.
+TEST(DeployPlacementTest, SlopedGroundBeyondTheCastIsTheFloorAtTheSpot) {
+    constexpr std::uint32_t k_n = 9;
+    constexpr double k_cell = 2000.0;
+    constexpr double k_slope = 0.2;
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
+    map.layers.push_back(map_fixtures_detail::buildTiltedLayer(
+        k_n, k_n, k_cell, k_slope, 0.0, [](double x, double) { return k_slope * x; }));
+    buildRegionIndex(&map);
+
+    double const floor_at_spot = k_slope * spotXMm();
+    for (DeployableKind const kind : k_placed_kinds) {
+        Vec3Point<ExactLength> const c = placeAlongX(map, 20'000.0, kind);
+        EXPECT_QUANTITY_NEAR(restingOn(floor_at_spot, kind), c.z, 1 * mm) << static_cast<int>(kind);
+        EXPECT_GT(c.z, restingOn(0.0, kind)) << "the floor under the feet is lower";
+    }
+}
+
+TEST(DeployPlacementTest, StructureTopBelowTheStartBeyondTheCastIsTheGround) {
+    GameMap map = flatFloor();
+    map.structures.push_back(boxOverSpot(0.0, 5000.0));
+    for (DeployableKind const kind : k_placed_kinds) {
+        EXPECT_QUANTITY_EQ(restingOn(5000.0, kind), placeAlongX(map, 20'000.0, kind).z)
+            << static_cast<int>(kind);
+    }
+}
+
+TEST(DeployPlacementTest, StructureOverheadOnlyLeavesTheTerrainBelowAsTheGround) {
+    GameMap map = flatFloor();
+    // Its span lies wholly above the cast's start (feet + k_deploy_probe_up_mm).
+    double const start = 20'000.0 + k_deploy_probe_up_mm.numerical_value_in(mm);
+    map.structures.push_back(boxOverSpot(start + 1000.0, start + 5000.0));
+    for (DeployableKind const kind : k_placed_kinds) {
+        EXPECT_QUANTITY_EQ(restingOn(0.0, kind), placeAlongX(map, 20'000.0, kind).z)
+            << static_cast<int>(kind);
+    }
+}
+
+TEST(DeployPlacementTest, TerrainAboveABuriedStructureWins) {
+    GameMap map = flatFloor();
+    map.structures.push_back(boxOverSpot(-3000.0, -1000.0));
+    for (DeployableKind const kind : k_placed_kinds) {
+        EXPECT_QUANTITY_EQ(restingOn(0.0, kind), placeAlongX(map, 20'000.0, kind).z)
+            << static_cast<int>(kind);
+    }
+}
+
+TEST(DeployPlacementTest, StructureAboveTheTerrainWins) {
+    GameMap map = flatFloor();
+    map.structures.push_back(boxOverSpot(-1000.0, 2500.0));
+    for (DeployableKind const kind : k_placed_kinds) {
+        EXPECT_QUANTITY_EQ(restingOn(2500.0, kind), placeAlongX(map, 20'000.0, kind).z)
+            << static_cast<int>(kind);
+    }
+}
+
+// floorUnder's region top: a solid region standing on the floor under the spot.
+TEST(DeployPlacementTest, RegionSlabBelowTheStartIsTheGround) {
+    GameMap map = flatLayers({0.0});
+    Region pillar;
+    pillar.shape = RegionShape::k_circle;
+    pillar.sign = RegionSign::k_solid;
+    pillar.extent = RegionExtent::k_layer_offset;
+    pillar.base_layer = 0;
+    pillar.z_min_mm = 0.0;
+    pillar.z_max_mm = 2500.0;
+    pillar.center_x_mm = spotXMm();
+    pillar.center_y_mm = 0.0;
+    pillar.radius_mm = 1000.0;
+    map.regions.push_back(pillar);
+    buildRegionIndex(&map);
+    for (DeployableKind const kind : k_placed_kinds) {
+        EXPECT_QUANTITY_EQ(restingOn(2500.0, kind), placeAlongX(map, 20'000.0, kind).z)
+            << static_cast<int>(kind);
+    }
+}
+
+// A 10 m cave under a 1 m slab: a placer in the cave, its floor beyond the cast, lands on the
+// cave floor, not on the slab above.
+TEST(DeployPlacementTest, StartInsideACaveLandsOnTheCaveFloorNotTheSlabTop) {
+    GameMap const map = flatLayers({0.0, 10'000.0, 11'000.0});
+    double const feet = castReachBelowFeetMm() + 2000.0;
+    ASSERT_LT(feet + k_deploy_probe_up_mm.numerical_value_in(mm), 10'000.0);
+    for (DeployableKind const kind : k_placed_kinds) {
+        EXPECT_QUANTITY_EQ(restingOn(0.0, kind), placeAlongX(map, feet, kind).z)
+            << static_cast<int>(kind);
+    }
+}
+
+TEST(DeployPlacementTest, StartInsideAStructureKeepsTheFeetHeight) {
+    GameMap map = flatFloor();
+    map.structures.push_back(boxOverSpot(0.0, 30'000.0));
+    for (DeployableKind const kind : k_placed_kinds) {
+        EXPECT_QUANTITY_EQ(restingOn(20'000.0, kind), placeAlongX(map, 20'000.0, kind).z)
+            << static_cast<int>(kind);
+    }
+}
+
+TEST(DeployPlacementTest, NoLayerAndNoStructureKeepsTheFeetHeight) {
+    GameMap const map = flatLayers({});
+    for (DeployableKind const kind : k_placed_kinds) {
+        EXPECT_QUANTITY_EQ(restingOn(20'000.0, kind), placeAlongX(map, 20'000.0, kind).z)
+            << static_cast<int>(kind);
+    }
 }
 
 // --- placedDeployable / mineFromProjectile ---
@@ -2101,9 +2290,6 @@ TEST(StepProtectorTest, AStillHostileProjectileIsTrackedToAConstantAimAfterTheSe
 }
 
 // --- placementBlocked ---
-
-constexpr std::array<DeployableKind, 3> k_placed_kinds = {
-    DeployableKind::k_mine, DeployableKind::k_protector_turret, DeployableKind::k_marker_turret};
 
 DeployableState liveOfKind(DeployableKind kind, std::uint64_t owner, Vec3Point<ExactLength> c) {
     DeployableState d;
