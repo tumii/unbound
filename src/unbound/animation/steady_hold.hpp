@@ -14,7 +14,8 @@
 #include "unbound/state/agent.hpp"
 
 // The left hand steadying a held gun: its reach, release bands and pitch weight, the steady box
-// and edge, the steady point and margin. Presentation only; pure.
+// and edge, the steady point and margin; and the left hand supporting the right on a side arm:
+// the support tilt, target and margin. Presentation only; pure.
 
 // ISSUE 26-11-09-02 Left fingers pass through the impaler's fin on the steady
 namespace unbound {
