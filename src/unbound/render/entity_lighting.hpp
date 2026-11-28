@@ -18,6 +18,7 @@ namespace unbound::render3d {
 ///   `peak`. With `white == 1` it is 1 for every `peak`; with `white < 1` it rises above 1. Pure.
 [[nodiscard]] float softCapScale(float peak, float white);
 
+/// \todo ISSUE 26-11-29-02 Heavy suit: large white specular blotches on chest, shoulder and knees
 /// \brief The lit colour `shaders/entity.frag` computes before the emissive term, for a fragment
 ///   of `color` and tone `tone` with unit normal `normal`, unit light direction `light_dir` and
 ///   unit surface-to-camera direction `view_dir` (zero: no highlight).
