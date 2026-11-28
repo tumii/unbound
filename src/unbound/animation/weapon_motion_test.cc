@@ -2479,13 +2479,13 @@ TEST(WeaponPartPosesMagazineTest, HandHeldAndArmDifferOnlyInTheTrailingUnderside
     for (std::size_t k = 0; k < n; ++k) expectSamePartPose(hand.parts[k], arm.parts[k]);
 }
 
-TEST(WithoutSeatedMagazineTest, DropsExactlyTheLightPistolsMagazineOnAHandHeldCarrier) {
+TEST(WithoutSeatedReloadPartTest, DropsExactlyTheLightPistolsMagazineOnAHandHeldCarrier) {
     weapon::WeaponType const w = weapon::WeaponType::k_pistol;
     for (weapon::WeaponCategoryType const carrier :
          {weapon::WeaponCategoryType::k_side_arm, weapon::WeaponCategoryType::k_small,
           weapon::WeaponCategoryType::k_medium}) {
         WeaponPartPoses const posed = weaponPartPoses(tiltedEnvelope(w), w, 0.0, 0.0, 0.0, carrier);
-        WeaponPartPoses const without = withoutSeatedMagazine(posed, w, carrier);
+        WeaponPartPoses const without = withoutSeatedReloadPart(posed, w, carrier);
         ASSERT_EQ(without.count, posed.count - 1);
         for (std::size_t k = 0; k < without.count; ++k) {
             expectSamePartPose(posed.parts[k], without.parts[k]);
@@ -2494,20 +2494,31 @@ TEST(WithoutSeatedMagazineTest, DropsExactlyTheLightPistolsMagazineOnAHandHeldCa
     }
 }
 
-TEST(WithoutSeatedMagazineTest, LeavesEveryOtherGunAndCarrierUnchanged) {
-    std::array<std::pair<weapon::WeaponType, weapon::WeaponCategoryType>, 3> const cases = {{
-        {weapon::WeaponType::k_revolver, weapon::WeaponCategoryType::k_side_arm},
+TEST(WithoutSeatedReloadPartTest, LeavesEveryOtherGunAndCarrierUnchanged) {
+    std::array<std::pair<weapon::WeaponType, weapon::WeaponCategoryType>, 2> const cases = {{
         {weapon::WeaponType::k_pistol, weapon::WeaponCategoryType::k_arm},
         {weapon::WeaponType::k_chaingun_m,
          weapon::describe(weapon::WeaponType::k_chaingun_m).category},
     }};
     for (auto const& [w, carrier] : cases) {
         WeaponPartPoses const posed = weaponPartPoses(tiltedEnvelope(w), w, 0.3, 0.0, 0.0, carrier);
-        WeaponPartPoses const without = withoutSeatedMagazine(posed, w, carrier);
+        WeaponPartPoses const without = withoutSeatedReloadPart(posed, w, carrier);
         ASSERT_EQ(without.count, posed.count) << weapon::name(w);
         for (std::size_t k = 0; k < posed.count; ++k) {
             expectSamePartPose(posed.parts[k], without.parts[k]);
         }
+    }
+}
+
+TEST(WithoutSeatedReloadPartTest, TheRevolverLosesItsDrumAndChambersAndKeepsTheRestInOrder) {
+    weapon::WeaponType const w = weapon::WeaponType::k_revolver;
+    weapon::WeaponCategoryType const carrier = weapon::WeaponCategoryType::k_side_arm;
+    WeaponPartPoses const posed = weaponPartPoses(tiltedEnvelope(w), w, 0.0, 0.0, 0.0, carrier);
+    WeaponPartPoses const without = withoutSeatedReloadPart(posed, w, carrier);
+    ASSERT_EQ(without.count, posed.count - 7);
+    for (std::size_t k = 0; k < 5; ++k) expectSamePartPose(posed.parts[k], without.parts[k]);
+    for (std::size_t k = 5; k < without.count; ++k) {
+        expectSamePartPose(posed.parts[k + 7], without.parts[k]);
     }
 }
 

@@ -226,16 +226,27 @@ struct WeaponPartPoses {
     return result;
 }
 
-/// \brief `parts` without the seated magazine: when `weaponMagazineBox(type, carrier)` is engaged,
-///   `parts` with its last entry dropped (`count - 1`; the entries before it unchanged); `parts`
-///   unchanged otherwise. Meant for `weaponPartPoses(..., type, ..., carrier)` or
-///   `drawnWeaponParts` of the same `type` and `carrier`, while the loose magazine of a reload is
-///   drawn instead. Pure.
-/// \pre `parts.count >= 1` when the magazine is engaged (it is the last entry).
-[[nodiscard]] inline WeaponPartPoses withoutSeatedMagazine(WeaponPartPoses parts,
-                                                           weapon::WeaponType type,
-                                                           weapon::WeaponCategoryType carrier) {
-    if (weaponMagazineBox(type, carrier).has_value()) --parts.count;
+/// \brief `parts` without the seated reload part of `type` on `carrier`: for `k_pistol` with
+///   `weaponMagazineBox(type, carrier)` engaged, `parts` with its last entry dropped; for
+///   `k_revolver`, `parts` with entries 5 to 11 (the drum and its chambers) removed and the
+///   entries after them moved up in order; `parts` unchanged otherwise. Meant for
+///   `drawnWeaponParts` of the same `type` and `carrier`, while `looseReloadParts` is not empty.
+///   Pure.
+/// \pre for `k_pistol` with the magazine engaged `parts.count >= 1`; for `k_revolver`
+///   `parts.count >= 12`.
+[[nodiscard]] inline WeaponPartPoses withoutSeatedReloadPart(WeaponPartPoses parts,
+                                                             weapon::WeaponType type,
+                                                             weapon::WeaponCategoryType carrier) {
+    if (type == weapon::WeaponType::k_pistol && weaponMagazineBox(type, carrier).has_value()) {
+        --parts.count;
+    } else if (type == weapon::WeaponType::k_revolver) {
+        std::size_t constexpr k_first = 5;
+        std::size_t constexpr k_removed = 7;
+        for (std::size_t i = k_first; i + k_removed < parts.count; ++i) {
+            parts.parts[i] = parts.parts[i + k_removed];
+        }
+        parts.count -= k_removed;
+    }
     return parts;
 }
 
@@ -255,79 +266,50 @@ struct WeaponPartPoses {
     return detail::shotgunBreakShare(motion->progress) * detail::shotgunBreakMaxRad();
 }
 
-/// \brief The loose magazine of the reloading pistol or revolver to draw at `now`, in world
-///   space, while `reloadMotion(state, now)` is `k_pistol_magazine` with progress `p <
-///   k_pistol_magazine_seated_from` (0.8); `nullopt` otherwise (no magazine reload, a switch in
-///   progress, `p >= 0.8`: seated, part of the gun). Placeholder (the draft lets the magazine
-///   appear out of thin air and vanish into the grip), placed so it is never hidden inside a hand:
-///   it rides just ahead of the left fist, and when it slides out of the grip it goes below the
-///   right hand closed on that grip. With `G = heldWeaponPose(state, reloadHoldAim(state, aim,
-///   now))` (reload_pose.hpp: the gun at its reload pitch), `L = humanArmPoses(state, aim, now,
-///   motion).left`, `R` the suit's `upper_arm_length + forearm_length`, `e =
-///   |k_pistol_magazine_half_extents|` (the box's half diagonal), `(a, b, c) =
-///   suitHand(suit).palm_half`, `t` the hand's digit half thickness, `grip_span =
-///   suitHand(suit).grip_span`, `w = state.spawn.loadout.weapons[state.live.slots.current]` (the
-///   reloading weapon), `S = triggerGripPoint(G, w) - G.up * k_pistol_magazine_seat_drop` (the
-///   seat: for the light pistol the centre of its seated magazine part, so at `p = 0` the loose
-///   magazine coincides with the seated one) and `O = detail::pistolMagazineCenter(G, w, 0.2)`
-///   (the out point):
-///   - for `p < 0.2`: when `|O - L.shoulder| <= R`, `S - G.up * (D * p / 0.2)` with `D =
-///     max(k_pistol_magazine_out_mm, 2 * grip_span - k_weapon_trigger_half_extents.up + e)`
-///     (sliding out of the grip to a point whose box is wholly below `2 * grip_span` under the
-///     gun's bottom face, where the right hand gripping the pistol no longer reaches); otherwise
-///     `nullopt` (the magazine appears in the hand at 0.2);
-///   - for `0.2 <= p < 0.8`: `palmCenter(suit, L) + L.hand_forward * (b + t + e)` (just ahead of
-///     the closed left hand; the hand holds `k_reload` on the target where reachable, else
-///     at the arm's reach toward it, and the magazine vanishes into the grip at 0.8).
-///   Promise: while it rides in the left hand (`0.2 <= p < 0.8`) no point of the magazine box
-///   lies strictly inside a box of the left hand (`humanHandPoses`): the hand is `k_fist` (the
-///   reload's hold, or a melee swing's), whose every point lies at or behind `b + t` along
-///   `hand_forward` from the palm centre, and every point of the magazine lies at or ahead of it.
-///   Axes `G`'s `forward`/`right`/`up`, `half_extents =
-///   weaponFrameVec(k_pistol_magazine_half_extents)` (the seated magazine's size). Pure.
-/// \pre `aim.frame` unit; `state.live.slots.current < k_inventory_slot_count`;
-///   `state.spawn.suit_type` valid; `now >= *state.live.slots.switched_at` when set; every field
-///   of `motion` finite.
-/// \detail `motion`: the body's motion; body-attached points and directions follow
-///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
-///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
-///   every reach and clearance statement above is for the zero
-///   motion. The magazine rides on the held gun (`G`, unchanged by `motion`)
-///   or in the left hand of `humanArmPoses` with `motion` and `presentation`.
-/// \todo ISSUE 26-11-28-10 The pistol's loose reload magazine hovers ahead of the left fist
-[[nodiscard]] inline std::optional<WeaponBoxPose> pistolMagazinePose(
-    PlayerState const& state, WeaponAim const& aim, TickPoint now, BodyMotion const& motion = {},
-    AgentPresentation const& presentation = {}) {
+/// \brief The loose reload parts of the current slot at `now`, in world space: with `G =
+///   heldWeaponPose(state, reloadHoldAim(state, aim, now))` and `p` the progress of
+///   `reloadMotion(state, now)`:
+///   - `k_pistol_magazine` and `p < 0.8`: one `k_box` part, centre
+///     `*detail::pistolMagazineCenter(G, suit, p)`, `G`'s axes, half extents
+///     `weaponFrameVec(k_pistol_magazine_half_extents)`, not dark;
+///   - `k_revolver_drum` and `p < 0.8`: the seven parts 5 to 11 of `weaponPartPoses(G,
+///     k_revolver, 0, 0, 0, k_side_arm)` (the drum cylinder, then its six dark chambers, in that
+///     order), each translated by `X - detail::revolverDrumSeat(G)` with `X` the old drum's centre
+///     for `p < 0.4` and the new drum's for `0.4 <= p < 0.8`, axes and half extents unchanged;
+///   - otherwise (no reload, `k_shotgun_break`, `p >= 0.8`) none (`count == 0`).
+///   At `p = 0` the parts coincide with the seated ones. Pure.
+/// \pre as `weaponBoxPoses`.
+[[nodiscard]] inline WeaponPartPoses looseReloadParts(PlayerState const& state,
+                                                      WeaponAim const& aim, TickPoint now) {
+    WeaponPartPoses result;
     std::optional<ReloadMotion> const reload = reloadMotion(state, now);
-    if (!reload.has_value() || reload->kind != ReloadKind::k_pistol_magazine) return std::nullopt;
+    if (!reload.has_value() || reload->kind == ReloadKind::k_shotgun_break) return result;
     double const p = reload->progress;
-    if (p >= k_pistol_magazine_seated_from) return std::nullopt;
+    if (p >= k_pistol_magazine_seated_from) return result;
     WeaponBoxPose const held = heldWeaponPose(state, reloadHoldAim(state, aim, now));
-    weapon::WeaponType const reloading =
-        state.spawn.loadout.weapons[static_cast<std::size_t>(state.live.slots.current)];
-    HumanArmPose const left = humanArmPoses(state, aim, now, motion, presentation).left;
-    HandGeometry const& hand = suitHand(state.spawn.suit_type);
-    Vec3<Length> const half_extents = weaponFrameVec(k_pistol_magazine_half_extents);
-    Length const half_diagonal = magnitude(half_extents);
-    Vec3<Length> center{};
-    if (p < k_reload_hand_in) {
-        BodyProportions const& body = suitGeometry(state.spawn.suit_type).body_proportions;
-        Length const reach = MilliMeterF64{body.upper_arm_length + body.forearm_length};
-        Vec3<Length> const out = *detail::pistolMagazineCenter(held, reloading, k_reload_hand_in);
-        if (magnitude(out - left.shoulder) > reach) return std::nullopt;
-        Length const travel = std::max<Length>(
-            k_pistol_magazine_out_mm,
-            MilliMeterF64{(2 * hand.grip_span) - k_weapon_trigger_half_extents.up} + half_diagonal);
-        Vec3<Length> const seat = triggerGripPoint(held, reloading) -
-                                  held.up * MilliMeterF64{k_pistol_magazine_seat_drop};
-        center = seat - held.up * (travel * (p / k_reload_hand_in));
-    } else {
-        Length const ahead = MilliMeterF64{
-            hand.palm_half.forward + hand.digits[toUnderlying(Digit::k_index)].half_thickness};
-        center =
-            palmCenter(state.spawn.suit_type, left) + left.hand_forward * (ahead + half_diagonal);
+    if (reload->kind == ReloadKind::k_pistol_magazine) {
+        result.parts[0] = WeaponPartPose{
+            WeaponPartShape::k_box,
+            WeaponBoxPose{*detail::pistolMagazineCenter(held, state.spawn.suit_type, p),
+                          held.forward, held.right, held.up,
+                          weaponFrameVec(k_pistol_magazine_half_extents)}};
+        result.count = 1;
+        return result;
     }
-    return WeaponBoxPose{center, held.forward, held.right, held.up, half_extents};
+    std::optional<Vec3<Length>> const old_drum = detail::revolverOldDrumCenter(held, p);
+    Vec3<Length> const center =
+        old_drum.has_value() ? *old_drum : *detail::revolverNewDrumCenter(held, p);
+    Vec3<Length> const shift = center - detail::revolverDrumSeat(held);
+    WeaponPartPoses const seated = weaponPartPoses(held, weapon::WeaponType::k_revolver, 0.0, 0.0,
+                                                   0.0, weapon::WeaponCategoryType::k_side_arm);
+    std::size_t constexpr k_first = 5;
+    std::size_t constexpr k_drum_parts = 7;
+    for (std::size_t i = 0; i < k_drum_parts; ++i) {
+        result.parts[i] = seated.parts[k_first + i];
+        result.parts[i].pose.center = result.parts[i].pose.center + shift;
+    }
+    result.count = k_drum_parts;
+    return result;
 }
 
 /// \brief Barrel spin angle in radians for the weapon in `slot`, in [0, 2*pi).
