@@ -1838,6 +1838,7 @@ cc_test(
     srcs = ["heavy_bullet_flight_test.cc"],
     deps = [
         ":sim",
+        ":types",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/testing:net_test_util",
         "//unbound/common:suit",
