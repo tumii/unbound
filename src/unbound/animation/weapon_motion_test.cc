@@ -13,6 +13,7 @@
 
 #include "src/unbound/animation/arm_ready_pose.hpp"
 #include "src/unbound/animation/arm_rig.hpp"
+#include "src/unbound/animation/baton_parts.hpp"
 #include "src/unbound/animation/hand_carry.hpp"
 #include "src/unbound/animation/human_arm_pose.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
@@ -2399,6 +2400,175 @@ TEST(WeaponPartPosesTriggerTest, TheLastPartIsTheTriggerPosedThroughTheEnvelopes
             weaponFrameVec(k_weapon_trigger_half_extents)};
         expectPoseNear(expected, last.pose);
         expectNear(triggerGripPoint(envelope, type), last.pose.center);
+    }
+}
+
+// --- the light pistol's seated magazine and dark parts ---
+
+void expectSamePartPose(WeaponPartPose const& a, WeaponPartPose const& b);  // defined below
+
+// `part` placed in `envelope`'s frame on its axes, as weaponPartPoses places the underside boxes.
+WeaponBoxPose placedOnAxes(WeaponBoxPose const& envelope, WeaponPart const& part) {
+    Vec3<Length> const o = weaponFrameVec(part.offset);
+    return WeaponBoxPose{
+        envelope.center + envelope.right * o.x + envelope.up * o.y + envelope.forward * o.z,
+        envelope.forward, envelope.right, envelope.up, weaponFrameVec(part.half_extents)};
+}
+
+TEST(WeaponPartPosesMagazineTest, LightPistolHandHeldEndsInItsTriggerThenItsMagazineAtEveryMotion) {
+    weapon::WeaponType const w = weapon::WeaponType::k_pistol;
+    WeaponBoxPose const envelope = tiltedEnvelope(w);
+    for (weapon::WeaponCategoryType const carrier :
+         {weapon::WeaponCategoryType::k_side_arm, weapon::WeaponCategoryType::k_small,
+          weapon::WeaponCategoryType::k_medium}) {
+        std::optional<WeaponPart> const trigger = weaponTriggerBox(w, carrier);
+        std::optional<WeaponPart> const magazine = weaponMagazineBox(w, carrier);
+        ASSERT_TRUE(trigger.has_value());
+        ASSERT_TRUE(magazine.has_value());
+        for (double const spin : {0.0, 1.3}) {
+            for (double const fold : {0.0, 1.0}) {
+                for (double const brk : {0.0, 0.4}) {
+                    WeaponPartPoses const posed =
+                        weaponPartPoses(envelope, w, spin, fold, brk, carrier);
+                    ASSERT_EQ(posed.count, weaponParts(w).size() + 2);
+                    WeaponPartPose const& t = posed.parts[posed.count - 2];
+                    WeaponPartPose const& m = posed.parts[posed.count - 1];
+                    EXPECT_EQ(t.shape, WeaponPartShape::k_box);
+                    EXPECT_EQ(m.shape, WeaponPartShape::k_box);
+                    expectPoseNear(placedOnAxes(envelope, *trigger), t.pose);
+                    expectPoseNear(placedOnAxes(envelope, *magazine), m.pose);
+                }
+            }
+        }
+    }
+}
+
+TEST(WeaponPartPosesMagazineTest, LightPistolOnTheArmEndsInItsRailWithoutAMagazine) {
+    weapon::WeaponType const w = weapon::WeaponType::k_pistol;
+    ASSERT_TRUE(weaponRail(w, weapon::WeaponCategoryType::k_arm).has_value());
+    WeaponPartPoses const posed =
+        weaponPartPoses(tiltedEnvelope(w), w, 0.0, 0.0, 0.0, weapon::WeaponCategoryType::k_arm);
+    EXPECT_EQ(posed.count, weaponParts(w).size() + 1);
+}
+
+TEST(WeaponPartPosesMagazineTest, EachPosedPartCarriesItsDarkFlagAndTheUndersidePartsAreNotDark) {
+    for (weapon::WeaponType const type : everyWeaponType()) {
+        for (weapon::WeaponCategoryType const carrier :
+             {weapon::describe(type).category, weapon::WeaponCategoryType::k_arm}) {
+            WeaponPartPoses const posed =
+                weaponPartPoses(tiltedEnvelope(type), type, 0.0, 0.0, 0.0, carrier);
+            std::span<WeaponPart const> const table = weaponParts(type);
+            for (std::size_t i = 0; i < posed.count; ++i) {
+                bool const expected = i < table.size() && table[i].dark;
+                EXPECT_EQ(posed.parts[i].dark, expected) << weapon::name(type) << " part " << i;
+            }
+        }
+    }
+}
+
+TEST(WeaponPartPosesMagazineTest, HandHeldAndArmDifferOnlyInTheTrailingUndersideParts) {
+    weapon::WeaponType const w = weapon::WeaponType::k_pistol;
+    WeaponBoxPose const envelope = tiltedEnvelope(w);
+    WeaponPartPoses const hand =
+        weaponPartPoses(envelope, w, 0.0, 0.0, 0.0, weapon::WeaponCategoryType::k_side_arm);
+    WeaponPartPoses const arm =
+        weaponPartPoses(envelope, w, 0.0, 0.0, 0.0, weapon::WeaponCategoryType::k_arm);
+    std::size_t const n = weaponParts(w).size();
+    ASSERT_GE(hand.count, n);
+    ASSERT_GE(arm.count, n);
+    for (std::size_t k = 0; k < n; ++k) expectSamePartPose(hand.parts[k], arm.parts[k]);
+}
+
+TEST(WithoutSeatedMagazineTest, DropsExactlyTheLightPistolsMagazineOnAHandHeldCarrier) {
+    weapon::WeaponType const w = weapon::WeaponType::k_pistol;
+    for (weapon::WeaponCategoryType const carrier :
+         {weapon::WeaponCategoryType::k_side_arm, weapon::WeaponCategoryType::k_small,
+          weapon::WeaponCategoryType::k_medium}) {
+        WeaponPartPoses const posed = weaponPartPoses(tiltedEnvelope(w), w, 0.0, 0.0, 0.0, carrier);
+        WeaponPartPoses const without = withoutSeatedMagazine(posed, w, carrier);
+        ASSERT_EQ(without.count, posed.count - 1);
+        for (std::size_t k = 0; k < without.count; ++k) {
+            expectSamePartPose(posed.parts[k], without.parts[k]);
+            EXPECT_EQ(posed.parts[k].dark, without.parts[k].dark);
+        }
+    }
+}
+
+TEST(WithoutSeatedMagazineTest, LeavesEveryOtherGunAndCarrierUnchanged) {
+    std::array<std::pair<weapon::WeaponType, weapon::WeaponCategoryType>, 3> const cases = {{
+        {weapon::WeaponType::k_revolver, weapon::WeaponCategoryType::k_side_arm},
+        {weapon::WeaponType::k_pistol, weapon::WeaponCategoryType::k_arm},
+        {weapon::WeaponType::k_chaingun_m,
+         weapon::describe(weapon::WeaponType::k_chaingun_m).category},
+    }};
+    for (auto const& [w, carrier] : cases) {
+        WeaponPartPoses const posed = weaponPartPoses(tiltedEnvelope(w), w, 0.3, 0.0, 0.0, carrier);
+        WeaponPartPoses const without = withoutSeatedMagazine(posed, w, carrier);
+        ASSERT_EQ(without.count, posed.count) << weapon::name(w);
+        for (std::size_t k = 0; k < posed.count; ++k) {
+            expectSamePartPose(posed.parts[k], without.parts[k]);
+        }
+    }
+}
+
+// Lowest point of a box posed on `env`'s axes, along `env.up`.
+Length lowestAlongUp(WeaponPartPose const& part, WeaponBoxPose const& env) {
+    return dot(part.pose.center - env.center, env.up) - part.pose.half_extents.y;
+}
+
+// Smoke: a light suit holding the light pistol and a medium suit holding the revolver, posed
+// through weaponBoxPoses and drawnWeaponParts as the renderers do. The gun's own parts lie inside
+// the envelope; the pistol's magazine sticks out below its trigger box; the revolver's chambers lie
+// within its drum.
+TEST(SideArmSmokeTest, LightPistolAndRevolverModelsSitInTheirEnvelopesWhenHeld) {
+    for (auto const& [suit, w] :
+         {std::pair{suit::SuitType::k_light, weapon::WeaponType::k_pistol},
+          std::pair{suit::SuitType::k_medium, weapon::WeaponType::k_revolver}}) {
+        SCOPED_TRACE(weapon::name(w));
+        PlayerState state = makeState(suit);
+        auto const slot = static_cast<std::size_t>(InventorySlot::k_weapon_1);
+        state.spawn.loadout.weapons[slot] = w;
+        state.live.slots.current = slot;
+        WeaponAim const aim = along(state, Vec3<double>{1.0, 0.0, 0.0});
+        auto const boxes = weaponBoxPoses(state, aim, k_now);
+        ASSERT_TRUE(boxes[slot].has_value());
+        WeaponBoxPose const& env = *boxes[slot];
+        weapon::WeaponCategoryType const carrier = weapon::describe(w).category;
+        WeaponPartPoses const posed = drawnWeaponParts(env, w, 0.0, 0.0, 0.0, carrier);
+        std::size_t const n = weaponParts(w).size();
+        ASSERT_GE(posed.count, n + 1);
+        for (std::size_t i = 0; i < n; ++i) {
+            WeaponPartPose const& p = posed.parts[i];
+            Vec3<Length> const d = p.pose.center - env.center;
+            EXPECT_LE(abs(dot(d, env.right)) + p.pose.half_extents.x, env.half_extents.x + k_tol)
+                << i;
+            EXPECT_LE(abs(dot(d, env.up)) + p.pose.half_extents.y, env.half_extents.y + k_tol) << i;
+            EXPECT_LE(abs(dot(d, env.forward)) + p.pose.half_extents.z, env.half_extents.z + k_tol)
+                << i;
+        }
+        if (w == weapon::WeaponType::k_pistol) {
+            ASSERT_EQ(posed.count, n + 2);
+            EXPECT_LT(lowestAlongUp(posed.parts[n + 1], env), lowestAlongUp(posed.parts[n], env));
+            continue;
+        }
+        std::optional<WeaponPartPose> drum;
+        for (std::size_t i = 0; i < n; ++i) {
+            if (posed.parts[i].shape == WeaponPartShape::k_cylinder && !posed.parts[i].dark) {
+                drum = posed.parts[i];
+            }
+        }
+        ASSERT_TRUE(drum.has_value());
+        int chambers = 0;
+        for (std::size_t i = 0; i < n; ++i) {
+            WeaponPartPose const& c = posed.parts[i];
+            Vec3<Length> const d = c.pose.center - drum->pose.center;
+            if (!c.dark || abs(dot(d, env.forward)) > k_tol) continue;
+            ++chambers;
+            Vec3<Length> const radial = d - env.forward * dot(d, env.forward);
+            EXPECT_LE(magnitude(radial) + c.pose.half_extents.x, drum->pose.half_extents.x + k_tol)
+                << i;
+        }
+        EXPECT_EQ(chambers, 6);
     }
 }
 
