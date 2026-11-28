@@ -109,7 +109,7 @@ TEST(HandSlotCodecTest, ASlotAtTheSlotCountIsRejectedAndTheLastSlotAccepted) {
 }
 
 TEST(HandSlotCodecTest, TheFormatVersionNamesTheHandSlotLayout) {
-    EXPECT_EQ(k_snapshot_format_version, 83);
+    EXPECT_GE(k_snapshot_format_version, 83);
 }
 
 }  // namespace

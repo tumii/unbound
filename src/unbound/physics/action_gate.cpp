@@ -261,7 +261,7 @@ LaunchBasis grappleLaunchBasis(PlayerState const& author, Vec3Point<ExactLength>
 LaunchBasis placementLaunchBasis(PlayerState const& author, Vec3Point<ExactLength> aim_target,
                                  std::uint16_t view_yaw, GameMap const& map, DeployableKind kind) {
     LaunchBasis basis;
-    basis.origin = deployPlacement(author, aim_target, view_yaw, map, kind);
+    basis.origin = deployPlacement(author, aim_target, view_yaw, map, kind).center;
     basis.aim_target = aim_target;
     basis.shooter_velocity = author.live.body.velocity;
     basis.yaw = view_yaw;

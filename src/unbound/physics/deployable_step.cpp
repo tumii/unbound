@@ -9,9 +9,7 @@
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/laser_ray.hpp"
 #include "src/unbound/physics/physics_world.hpp"
-#include "src/unbound/world/floor_under.hpp"
 #include "src/unbound/world/jet_clearance.hpp"
-#include "src/unbound/world/structure_section.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/marker.hpp"
@@ -31,21 +29,6 @@ Vec3Point<ExactLength> toExactPointMm(double x_mm, double y_mm, double z_mm) {
     return Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
                                   exactLengthFromMm(std::llround(y_mm)),
                                   exactLengthFromMm(std::llround(z_mm))};
-}
-
-// The highest floor below `z_mm` in the vertical line through (`x_mm`, `y_mm`): the terrain and
-// region floor `floorUnder` finds, or the top of a structure whose whole span at that line lies at
-// or below `z_mm`. Nullopt when neither exists.
-std::optional<double> floorBelowMm(GameMap const& map, double x_mm, double y_mm, double z_mm) {
-    std::optional<double> best;
-    std::optional<IntervalBound> const floor = floorUnder(map, x_mm * mm, y_mm * mm, z_mm * mm);
-    if (floor.has_value()) best = floor->height_mm.numerical_value_in(mm);
-    for (StructurePrimitive const& s : map.structures) {
-        std::optional<ColumnSpan> const span = structureColumnSpan(s, x_mm, y_mm);
-        if (!span.has_value() || span->bottom_mm > z_mm || span->top_mm > z_mm) continue;
-        if (!best.has_value() || span->top_mm > *best) best = span->top_mm;
-    }
-    return best;
 }
 
 // The distance from `point` to the capsule axis segment `bottom` -> `top` -- the same clamped-
@@ -167,9 +150,8 @@ DeployableState stepDeployableShield(DeployableState const& deployable, TickPoin
     return out;
 }
 
-Vec3Point<ExactLength> deployPlacement(PlayerState const& placer, Vec3Point<ExactLength> aim_target,
-                                       std::uint16_t view_yaw, GameMap const& map,
-                                       DeployableKind kind) {
+DeployPlacement deployPlacement(PlayerState const& placer, Vec3Point<ExactLength> aim_target,
+                                std::uint16_t view_yaw, GameMap const& map, DeployableKind kind) {
     double const feet_x = static_cast<double>(toMillimeters(placer.live.body.position.x));
     double const feet_y = static_cast<double>(toMillimeters(placer.live.body.position.y));
     double const feet_z = static_cast<double>(toMillimeters(placer.live.body.position.z));
@@ -207,14 +189,20 @@ Vec3Point<ExactLength> deployPlacement(PlayerState const& placer, Vec3Point<Exac
         clearanceAlong(map, probe_start, probe_dir, toMillimetersF64(k_deploy_probe_range_mm),
                        toMillimetersF64(k_deploy_probe_step_mm), 0.0);
     double ground_z = feet_z;
+    bool falls = false;
     if (!hit.hit) {
-        ground_z = floorBelowMm(map, spot_x, spot_y, probe_start.z).value_or(feet_z);
+        falls = true;
     } else if (hit.distance_mm > 0.0) {
-        ground_z = probe_start.z - hit.distance_mm;
+        double const cast_ground_z = probe_start.z - hit.distance_mm;
+        if (placer.live.body.grounded || cast_ground_z >= feet_z) {
+            ground_z = cast_ground_z;
+        } else {
+            falls = true;
+        }
     }
 
     double const half_height_mm = static_cast<double>(toMillimeters(half_extents.z));
-    return toExactPointMm(spot_x, spot_y, ground_z + half_height_mm);
+    return DeployPlacement{toExactPointMm(spot_x, spot_y, ground_z + half_height_mm), falls};
 }
 
 DeployableState placedDeployable(DeployableKind kind, PlayerState const& placer, std::uint16_t yaw,

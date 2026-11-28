@@ -119,7 +119,9 @@ struct WorldStepTiming {
 ///   `attaches` (one `AttachEvent` per round that attached this tick, from
 ///   `resolveProjectileCollisions`), `explosions`, `despawns`, `melee_swings` and `flags`.
 /// \detail A mine driven to `hitpoints <= 0` this tick (direct damage, its own `stepMine`
-///   detonation, or another mine's blast in this same chain-reaction sweep) explodes through
+///   detonation, its landing damage from `stepDeployableFall`, or another mine's blast in this
+///   same chain-reaction sweep) explodes at its current (for a landed mine, its landed) centre
+///   through
 ///   `applyExplosionForce` (physics/explosion.hpp) with `source_owner = mine.spawn.owner` (so the
 ///   kill is credited to whoever placed/threw it, and their own self-hit is exempted the same way a
 ///   live agent's self-splash is) and `source_team = mine.spawn.team_id`, which
@@ -146,9 +148,16 @@ struct WorldStepTiming {
 ///   arm.item))`; the `k_arm_throw` action still lands in `events_out->actions` (the server
 ///   re-decides it), and the arm cooldown and `refill_remaining_ns` stay as the charge commit set
 ///   them; an unblocked protector placement first destroys the placer's live protector, then
-///   appends the new one; a `k_grapple_cast` takes `grappleLaunchBasis` and launches a flying hook
-///   from `basis.origin` with `hookLaunchVelocity` (physics/grapple.hpp): an in-time cast's hook
-///   starts at the cast's `basis.origin` and the same tick's hook pass advances it once
+///   appends the new one; a placement whose `deployPlacement(...).falls` (recomputed from the
+///   basis's own `aim_target` and `yaw`) is true starts `falling` with the placer's post-step
+///   (end-of-tick) velocity, and the same tick's fall pass already applies to it; the fall pass
+///   (`stepDeployableFall`, physics/deployable_fall.hpp) runs over every falling live deployable
+///   in vector order before the protector pass, and falling turrets skip the protector and marker
+///   passes; the fall step emits no `DeployableDamageEvent`, so a turret destroyed by its landing
+///   is pruned with a `DeployableDestroyedEvent` of killer 0; a `k_grapple_cast` takes
+///   `grappleLaunchBasis` and launches a flying hook from `basis.origin` with `hookLaunchVelocity`
+///   (physics/grapple.hpp): an in-time cast's hook starts at the cast's `basis.origin` and the same
+///   tick's hook pass advances it once
 ///   (`advanceGrappleHook`), so after the cast tick its anchor is one flight step past
 ///   `basis.origin`; a late cast's hook is
 ///   caught up to the produced tick by one `advanceGrappleHook` per tick of lateness. After a spawn

@@ -48,28 +48,32 @@ namespace unbound {
 [[nodiscard]] DeployableState stepDeployableShield(DeployableState const& deployable,
                                                    TickPoint now);
 
-/// \brief Where the arm puts a placed deployable of `kind`: along the horizontal aim from the
-///   placer's capsule centre (`aim_target`, else `view_yaw` when the aim has no
-///   horizontal part), at a reach clamped to [suit radius + half extent + k_deploy_clearance_mm,
-///   k_deploy_reach_max_mm], on the ground below that spot; the returned centre sits half the
-///   kind's height above that ground.
-/// \detail The ground is found by a downward clearanceAlong cast from k_deploy_probe_up_mm above
-///   the placer's feet (range k_deploy_probe_range_mm, step k_deploy_probe_step_mm): its first
-///   solid sample is the ground. A start sample that is already solid (the spot is inside a wall
-///   or structure) places it at the placer's own feet height. When the cast meets nothing (the
-///   placer flies higher above the floor than the cast reaches), the ground is the highest floor
-///   below the cast's start at the spot: the top of the highest solid run of the column that
-///   begins at or below the start height (floorUnder: terrain layers and regions), or the top of
-///   a structure the vertical line through the spot passes, whose whole span at that line lies
-///   at or below the start height, whichever is higher. Nothing below either (no layer, no
-///   structure under the spot) places it at the placer's own feet height. Deployables are not
-///   ground (map solids only). Pure; int-mm result.
+/// \brief Where a placement puts a deployable and whether it starts in flight.
+struct DeployPlacement {
+    Vec3Point<ExactLength> center;  ///< the placed centre (int mm)
+    bool falls = false;             ///< true: the deployable starts falling (stepDeployableFall)
+};
+
+/// \brief Where the arm puts a placed deployable of `kind`, and whether it falls: along the
+///   horizontal aim from the placer's capsule centre (`aim_target`, else `view_yaw` when the aim
+///   has no horizontal part), at a reach clamped to [suit radius + half extent +
+///   k_deploy_clearance_mm, k_deploy_reach_max_mm]; the centre sits half the kind's height above
+///   the height chosen below.
+/// \detail A downward clearanceAlong cast from k_deploy_probe_up_mm above the placer's feet (range
+///   k_deploy_probe_range_mm, step k_deploy_probe_step_mm) finds the ground at the spot: its first
+///   solid sample. Then, with feet_z the placer's feet height:
+///   - start sample already solid (the spot is inside a wall or structure): feet_z, no fall;
+///   - ground found and the placer `grounded`: the ground, no fall;
+///   - ground found, placer airborne, ground at or above feet_z: the ground, no fall;
+///   - ground found below feet_z with the placer airborne, or no ground within the cast (any
+///     placer): feet_z, and `falls` is true.
+///   Deployables are not ground here (map solids only). Pure; int-mm centre.
 /// \todo ISSUE 26-10-01-06 No feedback for a refused deployable placement
 /// \todo ISSUE 26-10-01-19 Marker/turret test and script nits
-[[nodiscard]] Vec3Point<ExactLength> deployPlacement(PlayerState const& placer,
-                                                     Vec3Point<ExactLength> aim_target,
-                                                     std::uint16_t view_yaw, GameMap const& map,
-                                                     DeployableKind kind);
+[[nodiscard]] DeployPlacement deployPlacement(PlayerState const& placer,
+                                              Vec3Point<ExactLength> aim_target,
+                                              std::uint16_t view_yaw, GameMap const& map,
+                                              DeployableKind kind);
 
 /// \brief The DeployableState a placement of `kind` by `placer` becomes, at `center` with `id`.
 /// \pre `kind != k_box`; `id != 0`.
@@ -124,15 +128,15 @@ namespace unbound {
 /// \detail No friend-or-foe: every agent with `armor > 0` and `spawn_hold_remaining_ns == 0`
 ///   counts -- the placer, their teammates and every enemy alike. The placer gets no grace: a
 ///   placer still inside the capture radius when the mine arms (`k_mine_arm_delay_ns` after it
-///   lands) is tracked like anyone else and sets the mine off by walking out, so it has to leave
-///   before the mine arms. `ds` = the smallest
-///   `mineSurfaceDistanceMm(mine.spawn.center, agent)` over the qualifying agents, int mm, ties
-///   toward the lower agent index (or none with no such agent at all). Only this single nearest
-///   agent is tracked: while agent A stays nearest and does not retreat, another agent B passing
-///   farther out than A neither alerts nor detonates the mine, even if B approaches and leaves
-///   again (a nearer stationary agent does mask a farther agent's fly-by; there is no per-agent
-///   state). Rules in order: 1) Unarmed (`!mine.live.mine_armed`): `next.mine_arm_remaining_ns =
-///   max(0, mine.
+///   is placed or settles; a falling mine counts down and is stepped in flight) is tracked like
+///   anyone else and sets the mine off by walking out, so it has to leave before the mine arms.
+///   `ds` = the smallest `mineSurfaceDistanceMm(mine.spawn.center, agent)` over the qualifying
+///   agents, int mm, ties toward the lower agent index (or none with no such agent at all). Only
+///   this single nearest agent is tracked: while agent A stays nearest and does not retreat,
+///   another agent B passing farther out than A neither alerts nor detonates the mine, even if B
+///   approaches and leaves again (a nearer stationary agent does mask a farther agent's fly-by;
+///   there is no per-agent state). Rules in order: 1) Unarmed (`!mine.live.mine_armed`):
+///   `next.mine_arm_remaining_ns = max(0, mine.
 ///      mine_arm_remaining_ns - dt)`; `next.mine_alert = false`, `next.mine_nearest_mm = 0`; once
 ///      the countdown reaches 0 this tick, `next.mine_armed = true` and `next.mine_armed_at =
 ///      now`. Never detonates (an unarmed mine is inert even on contact -- a mine explodes on
