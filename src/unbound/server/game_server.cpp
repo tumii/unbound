@@ -982,7 +982,10 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
     dropStaleRoles();
     m_match_events = std::move(match_step.events);
     if (phase_before != MatchPhase::k_live && m_match.phase == MatchPhase::k_live) {
-        if (phase_before == MatchPhase::k_warmup) resetMatchStatsTable(m_match_stats.match);
+        if (phase_before == MatchPhase::k_warmup) {
+            resetMatchStatsTable(m_match_stats.match);
+            for (auto& row : m_stats) row.second = PlayerStats{};
+        }
         clearStatsLivesAndWindows(m_match_stats.memory);
     }
     m_match_summaries.clear();

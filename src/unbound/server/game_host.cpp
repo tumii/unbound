@@ -222,7 +222,6 @@ bool GameHost::spawnPromoted(std::uint64_t agent_id, bool replace_body) {
     return built;
 }
 
-// ISSUE 26-11-05-11 Going live from warmup does not clear what warmup left behind
 void GameHost::respawnForLive() {
     std::vector<std::uint64_t> ids;
     ids.reserve(m_server.state().agents.size());
