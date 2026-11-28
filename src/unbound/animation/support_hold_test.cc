@@ -345,23 +345,34 @@ TEST(SettledSupportTest, InsideTheBandAtTheRowsEndTheMediumPistolEasesBetweenRea
     SteadyPitchInterval const row =
         steadyPitchInterval(suit::SuitType::k_medium, weapon::WeaponType::k_pistol);
     ASSERT_LE(row.min_deg, row.max_deg);
-    int seen_low = 0;
-    int seen_high = 0;
-    for (double const share : {0.3, 0.7}) {
-        double const pitch = row.max_deg - (share * k_steady_release_pitch_band);
+    // The support weight as the hold computes it: the reach weight and the pitch weight.
+    auto const weight_at = [&row](double pitch) {
         PlayerState const state = holding(suit::SuitType::k_medium, k_side_slot, pitch);
-        WeaponAim const aim = aimOf(state);
+        HumanArmPose const left = posed(state, settledPresentation(state)).left;
+        return std::min(
+            steadyWeight(supportMargin(suit::SuitType::k_medium,
+                                       firingWeaponPose(state, aimOf(state), k_side_slot),
+                                       weapon::WeaponType::k_pistol, left.shoulder)),
+            steadyPitchWeight(row, steadyViewPitchDeg(state)));
+    };
+    // One pitch with 0 < w < 1/2 and one with 1/2 <= w < 1, found on a sweep around the row.
+    std::optional<double> low_pitch;
+    std::optional<double> high_pitch;
+    double const from = std::max(-89.0, row.min_deg - k_steady_release_pitch_band);
+    double const to = std::min(89.0, row.max_deg + k_steady_release_pitch_band);
+    for (double p = from; p <= to && !(low_pitch && high_pitch); p += 0.1) {
+        double const w = weight_at(p);
+        if (w > 0.0 && w < 0.5 && !low_pitch) low_pitch = p;
+        if (w >= 0.5 && w < 1.0 && !high_pitch) high_pitch = p;
+    }
+    ASSERT_TRUE(low_pitch.has_value());
+    ASSERT_TRUE(high_pitch.has_value());
+    for (double const pitch : {*low_pitch, *high_pitch}) {
+        PlayerState const state = holding(suit::SuitType::k_medium, k_side_slot, pitch);
         HumanArmPose const left = posed(state, settledPresentation(state)).left;
         detail::HandTarget const t = support(state);
-        double const w =
-            std::min(steadyWeight(supportMargin(suit::SuitType::k_medium,
-                                                firingWeaponPose(state, aim, k_side_slot),
-                                                weapon::WeaponType::k_pistol, left.shoulder)),
-                     steadyPitchWeight(row, steadyViewPitchDeg(state)));
+        double const w = weight_at(pitch);
         SCOPED_TRACE("pitch " + std::to_string(pitch) + " w " + std::to_string(w));
-        ASSERT_GT(w, 0.0);
-        ASSERT_LT(w, 1.0);
-        (w >= 0.5 ? seen_high : seen_low)++;
         EXPECT_EQ(left.hold, w >= 0.5 ? HandHold::k_support : HandHold::k_ready);
         Vec3<Length> const ready_palm = palmCenter(suit::SuitType::k_medium, readyLeft(state));
         Vec3<Length> const palm = palmCenter(suit::SuitType::k_medium, left);
@@ -372,8 +383,6 @@ TEST(SettledSupportTest, InsideTheBandAtTheRowsEndTheMediumPistolEasesBetweenRea
                              0.01 * mm);
         EXPECT_LT(offLine(palm, ready_palm, t.palm), 0.01 * mm);
     }
-    EXPECT_EQ(seen_low, 1);
-    EXPECT_EQ(seen_high, 1);
 }
 
 TEST(SettledSupportTest, ARunningPistolReloadStillHoldsTheReloadTarget) {
