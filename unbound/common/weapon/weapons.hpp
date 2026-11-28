@@ -98,6 +98,20 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .lifetime = 1'500'000'000 * ns,
          .firing = {.automatic = true, .hit_yield = 31.0, .profile = DamageProfile::k_sustained}},
         {//
+         .type = WeaponType::k_revolver,
+         .name = "revolver",
+         .display_name = "Revolver",
+         .family = "revolver",
+         .category = WeaponCategoryType::k_side_arm,
+         .projectile = ProjectileType::k_bullet_light,
+         .behavior = ImpactBehavior::k_impact,
+         .payload = PayloadType::k_none,
+         .cooldown = 150'000'000 * ns,
+         .launch_speed = 833'333 * mm / s,
+         .lifetime = 1'500'000'000 * ns,
+         .firing = {.hit_yield = 64.0, .profile = DamageProfile::k_direct_impact},
+         .color = Color{200, 160, 30, 255}},
+        {//
          .type = WeaponType::k_shotgun,
          .name = "shotgun",
          .display_name = "Shotgun",
@@ -789,7 +803,7 @@ static_assert(detail::everyHitYieldIsNonNegative(), "hit_yield >= 0 on every row
 
 /// @brief Whether a hit by \p w can count as a midair: `describe(projectile(w)).midair`
 /// @details the only place the rule is read; no weapon list. False for every weapon firing
-///          \ref ProjectileType::k_bullet_light (pistol, shotgun, chaingun s/m/l) or
+///          \ref ProjectileType::k_bullet_light (pistol, revolver, shotgun, chaingun s/m/l) or
 ///          \ref ProjectileType::k_rail_slug (railgun), and for every weapon whose body is k_none,
 ///          k_grapple_hook, k_flag or k_shockwave (sword, shock baton, protector, marker, grapple,
 ///          flag throw, boom blaster);
@@ -856,7 +870,8 @@ inline constexpr Color k_default_weapon_color{255, 255, 255, 255};
 
 /// @brief The weapon's color: its row's own `color` when set (the sword: a light grey, the
 ///        buckler: a pale blue, both distinct from the white speed lance and from
-///        \ref k_default_weapon_color), else from its
+///        \ref k_default_weapon_color; the revolver: a dark yellow, distinct from the light
+///        bullet's yellow it shares with the pistol and shotgun), else from its
 ///        projectile and payload
 /// @details without an own colour: a colored projectile keeps its color, mixed 50/50 with the
 ///          payload's if that payload tints (i.e., is not explosive); a projectile without color

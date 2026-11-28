@@ -3201,8 +3201,9 @@ TEST(TutorialMapGalleryTest, TheTopFloorHoldsTheSideArmsOnly) {
         MapZone const& z = boothZoneOf(b);
         if (onFloor(z, k_floor_tops.back())) on_top.insert(z.name);
     }
-    EXPECT_EQ(on_top, (std::set<std::string>{"booth_pistol", "booth_shotgun", "booth_thumper",
-                                             "booth_wrist_crossbow", "booth_wrist_crossbow_ex"}));
+    EXPECT_EQ(on_top, (std::set<std::string>{"booth_pistol", "booth_revolver", "booth_shotgun",
+                                             "booth_thumper", "booth_wrist_crossbow",
+                                             "booth_wrist_crossbow_ex"}));
 }
 
 // Criterion: the ground cluster under the medium floor, columns by payload, rows by chassis.

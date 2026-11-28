@@ -41,22 +41,23 @@ namespace unbound {
 
 /// \brief Whether the left hand works a side-arm reload at `now`. True iff
 ///   `!speedLanceOut(state)`, `!slotSwitchInProgress(state, now)`, and, with `s =
-///   state.live.slots.current` and `w = state.spawn.loadout.weapons[s]`, either `w == k_pistol`
-///   with `magazineReload(k_pistol) > 0` and `state.live.slots.magazine_reload_remaining[s] > 0`
-///   (the magazine change), or `w == k_shotgun` with `weapon::describe(k_shotgun).cooldown > 0`
-///   and `state.live.slots.cooldown_remaining[s] > 0` (the break after every shot).
+///   state.live.slots.current` and `w = state.spawn.loadout.weapons[s]`, either `w` is `k_pistol`
+///   or `k_revolver` with `magazineReload(w) > 0` and
+///   `state.live.slots.magazine_reload_remaining[s] > 0` (the magazine change), or `w == k_shotgun`
+///   with `weapon::describe(k_shotgun).cooldown > 0` and `state.live.slots.cooldown_remaining[s] >
+///   0` (the break after every shot).
 /// \detail False for every other weapon in the current slot (an empty slot included), whatever
 ///   its timers, and never true because of a timer on a slot other than the current one (passive
-///   reloads do not count). A pistol firing with a full magazine (only its fire cooldown running)
-///   is not reloading. Keyed on the weapon type; for an admitted loadout the pistol and shotgun
-///   ride only the side-arm carrier. Exactly the states for which `reloadMotion`
-///   (animation/weapon_progress.hpp) has a value. Pure.
+///   reloads do not count). A pistol or revolver firing with a full magazine (only its fire
+///   cooldown running) is not reloading. Keyed on the weapon type; for an admitted loadout the
+///   pistol, revolver and shotgun ride only the side-arm carrier. Exactly the states for which
+///   `reloadMotion` (animation/weapon_progress.hpp) has a value. Pure.
 /// \pre `state.live.slots.current < k_inventory_slot_count`; `state.spawn.suit_type` valid.
 [[nodiscard]] inline bool leftHandReloading(PlayerState const& state, TickPoint now) {
     if (speedLanceOut(state) || slotSwitchInProgress(state, now)) return false;
     std::size_t const slot = state.live.slots.current;
     weapon::WeaponType const held = state.spawn.loadout.weapons[slot];
-    if (held == weapon::WeaponType::k_pistol) {
+    if (held == weapon::WeaponType::k_pistol || held == weapon::WeaponType::k_revolver) {
         return magazineReload(held) > 0 * ns &&
                state.live.slots.magazine_reload_remaining[slot] > 0 * ns;
     }

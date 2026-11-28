@@ -14,6 +14,7 @@ enum class WeaponType : U8 {
     k_speed_lance,
     k_buckler,
     k_pistol,
+    k_revolver,  ///< the heavy side arm: six heavy rounds, swapped whole on reload
     k_shotgun,
     k_thumper,
     k_ball_launcher,

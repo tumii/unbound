@@ -25,6 +25,9 @@ inline constexpr std::array k_magazine_extensions =
              .key = WeaponType::k_pistol,
              .value = {.rounds = 16, .reload = 650'000'000 * ns}},
             {//
+             .key = WeaponType::k_revolver,
+             .value = {.rounds = 6, .reload = 500'000'000 * ns}},
+            {//
              .key = WeaponType::k_wrist_crossbow,
              .value = {.rounds = 1, .reload = 1'000'000'000 * ns}},
             {//
