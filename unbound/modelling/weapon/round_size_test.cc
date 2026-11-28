@@ -20,11 +20,16 @@ TEST(DrawnRoundRadiusTest, BulletWeaponsDrawTheBulletRadius) {
     int checked = 0;
     for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
         weapon::WeaponType const type = typeAt(i);
-        if (weapon::describe(type).projectile != weapon::ProjectileType::k_bullet_light) continue;
+        if (!weapon::isBullet(weapon::describe(type).projectile)) continue;
         EXPECT_EQ(drawnRoundRadius(type), k_bullet_draw_radius) << weapon::name(type);
         ++checked;
     }
     EXPECT_GT(checked, 0);
+}
+
+TEST(DrawnRoundRadiusTest, TheRevolverDrawsThePistolsRound) {
+    EXPECT_EQ(drawnRoundRadius(weapon::WeaponType::k_revolver),
+              drawnRoundRadius(weapon::WeaponType::k_pistol));
 }
 
 TEST(DrawnRoundRadiusTest, DiscAndShurikenWeaponsDrawTheirDiscDrawRadius) {

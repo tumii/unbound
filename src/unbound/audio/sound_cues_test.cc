@@ -585,6 +585,7 @@ TEST(HasFlybyTest, FollowsTheProjectileType) {
         EXPECT_EQ(hasFlyby(w), expected) << static_cast<int>(w);
     }
     EXPECT_TRUE(hasFlyby(WeaponType::k_chaingun_l));
+    EXPECT_TRUE(hasFlyby(WeaponType::k_revolver));
     EXPECT_FALSE(hasFlyby(WeaponType::k_railgun));
     EXPECT_FALSE(hasFlyby(WeaponType::k_none));
 }

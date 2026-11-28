@@ -44,6 +44,16 @@ TEST(TrailWindowNsForProjectileTest, LauncherShellGetsTheGrenadesWindow) {
 
 // --- opaqueSdlColor ---
 
+TEST(TrailWindowNsForProjectileTest, HeavyBulletGetsTheLightBulletsWindow) {
+    EXPECT_EQ(trailWindowNsForProjectile(weapon::ProjectileType::k_bullet_heavy),
+              trailWindowNsForProjectile(weapon::ProjectileType::k_bullet_light));
+}
+
+TEST(ProjectileHeadRenderRadiusMmTest, HeavyBulletIsDrawnAsLargeAsTheLightBullet) {
+    EXPECT_QUANTITY_EQ(projectileHeadRenderRadiusMm(weapon::ProjectileType::k_bullet_heavy),
+                       projectileHeadRenderRadiusMm(weapon::ProjectileType::k_bullet_light));
+}
+
 TEST(OpaqueSdlColorTest, AlphaIsOneWhateverTheInputAlpha) {
     EXPECT_EQ(opaqueSdlColor(Color{10, 20, 30, 0}).a, 1.0f);
     EXPECT_EQ(opaqueSdlColor(Color{10, 20, 30, 255}).a, 1.0f);
