@@ -1,6 +1,6 @@
 # Unattended run 2026-11-27
 
-Next: D31, O9
+Next: D32, O9
 
 Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11-27, runway `docs/plans/PLAN-RUNWAY-sidearms.md`). Lane 2 runs PLAN-screen-space-outlines (art-ultra), then PLAN-crease-outline-removal, then small plans from `docs/backlog/playtest-findings-11-25.md` (planner-27-aux).
 
@@ -37,6 +37,7 @@ Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11
 - D28: arx-5's bend plate at the planned z -2..56 filled the arch bay beside each plaza bend (existing AqueductBaysAreOpenUnderASemicircularArch failed); the orchestrator took the coder's fix: plate bottom at floor_1000(inner-disc terrain min) - 1 m = z 46.0, the plan's own deck rule, still below the terrain.
 - D29: mapfixes-arx-5 merged without a fix round. The coder narrowed AqueductBendsAreOpenTroughsBetweenSolidWalls (z 0 inner-wall sample skipped at the two plaza bends) as a consequence of D28; tester and reviewer kept it. Reviewer nits (the bend-plate test samples 0.5 m above the plate bottom, the rim < 57 m bend discriminator, the README dropped the pad pagoda's shape) left as is. The orchestrator's first team 2 shots were aimed wrong (offset read as metres); the critic's corrected batch covered team 2.
 - D30: mapfixes-arx-6 merged without a fix round; the plan's S up-wedge span (232342.5..252520, 20 m for a 12.5 m run) was a typo and was built as the mirror of N (239972.5..252520). The art critic's should-fix terrain notch past the end blocks (an older end void region) was filed as ISSUE 26-11-28-18, since PLAN-mapfixes-arx-holes covers only bend and line carves; the unshot S and W faces are covered by the tester's face samples and named in P-MAP-107. Reviewer nits (the test header's "both ends running into the hill", plan literals) left as is; the stale ISSUE 26-11-25-25 reference in P-MAP-103 removed.
+- D31: mapfixes-arx-holes merged although the art critic judged its own goal unmet: the edit is exactly the plan's and cuts the visible see-through by about 85-90 %, but short notches remain where neighbouring bend carves overlap (also the grey tabs of 094045), out of reach of the 2 cm inset; filed as ISSUE 26-11-28-19 and allowed for in P-MAP-109. The line-carve half has no picture of ground meeting an outer face (the shot spots stand on piers); it rests on the tester's ground-beside-the-lines test and P-MAP-109.
 
 ## Open points
 - O1 (closed, D18): worktrees `agent-a68596cb99723cfea` (uncommitted `app/match_hud_view.*` edits) and `agent-a90de8ab71446d9f4` (uncommitted `maps/tools/ta_to_source.py` edit and two `ta_fit*_probe.py` scripts) were kept, not removed: their work is on no branch. Keep or discard?
@@ -140,3 +141,8 @@ Checklist: STATUS unchanged (no summary claim on Arx pieces); status/maps arx_no
 arx_novena_ta's aqueduct ends finish in solid blocks flush with the ledges, the thin strips on the outer faces are gone (103 deleted), and the three jumps are solid ramps from the trough floor; ISSUE 26-11-25-25 closed. Tester, reviewer_low and art critic: no defects; the hill notch past the end blocks is ISSUE 26-11-28-18.
 MERGED 7dc0035, 854 unit + 14 smoke.
 Checklist: STATUS unchanged; status/maps arx_novena_ta entry (end blocks, plain faces, solid jumps); issues: 26-11-25-25 closed by the coder (P-MAP-103 reference removed), 26-11-28-18 filed with its code link; PLAYTEST P-MAP-107 added; KEYS unchanged; MAP unchanged; plan deleted; worktree and branch removed; no journals.
+
+## PLAN-mapfixes-arx-holes
+arx_novena_ta's 32 bend-sector carves and 262 line carves now stay 2 cm inside the aqueduct faces; the see-through beside the bends is much reduced, with short notches left at the bend-carve overlaps (ISSUE 26-11-28-19). Tester and reviewer_low: no defects; art critic: mergeable as an improvement.
+MERGED 6121e18, 854 unit + 14 smoke.
+Checklist: STATUS unchanged; status/maps arx_novena_ta entry (carves inside the faces, ISSUE 26-11-28-19); issues: 26-11-28-19 filed with its code link; PLAYTEST P-MAP-109 added; KEYS unchanged; MAP unchanged; plan deleted; worktree and branch removed; no journals.

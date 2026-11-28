@@ -1964,6 +1964,11 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Ski down each of the three jumps from both sides (both bases, centre): the ramp starts on the trough floor with no lip, and nothing is open under it.
   - Wrong: a step or gap at a ramp's foot; a hole under a jump; terrain in the pipe end; strips left on a face.
   - Over-corrected: an end block standing proud of the ledge, or a ramp that throws you noticeably higher than before (the top height is unchanged).
+- P-MAP-109 No see-through at the aqueduct:
+  - Setup: `bazel build //...`, then `cp -f bazel-bin/maps/*.ubdmap maps/`, then `./play --host`, then `/force map arx_novena_ta`.
+  - Ride or jet along the outer ledge of each of the four bends (both plaza corners, both ends of the centre line), looking down over the outer edge and the inner edge. Then walk along the W and E gates' outer walls where the ground meets them (unphotographed).
+  - Correct: ground meets the ledge edge and the outer wall without any sky-coloured spot or line, except the known short notches at the bend-carve seams (ISSUE 26-11-28-19, about 1.5 m long, at the plaza bends' outer edge): say whether you see them at b1/b2 too.
+  - Wrong: any other light spot or hairline beside the ledge, or a grass sliver standing above the ledge's outer edge (terrain left uncut within 2 cm of the edge and higher than the ledge).
 - P-MAP-89 Grapple on features. Same setup as P-MAP-87.
   - Hook the lying rock from its side and swing round it: the rope wraps round its side. Hook the cliff top edge and climb. Hook the crystal.
   - Wrong: the hook passing through a rock or the crystal; the rope cutting through the lying rock.
