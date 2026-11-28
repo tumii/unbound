@@ -13,7 +13,8 @@
 namespace unbound {
 inline namespace modelling {
 
-/// \brief The drawn radius of a live chaingun, pistol or shotgun round (`k_bullet_light`): smaller
+/// \brief The drawn radius of a live bullet round (`weapon::isBullet`: chaingun, pistol, revolver
+///   and shotgun): smaller
 ///   than its physics radius so the tracer reads thin (12 mm). Both the head
 ///   sphere and the trail read it.
 inline constexpr MilliMeterI32 k_bullet_draw_radius = 12 * mm;
@@ -52,15 +53,16 @@ inline constexpr double k_disc_half_thickness_fraction = 0.12;
 }
 
 /// \brief The drawn radius of the round `type` fires, integer mm: `k_bullet_draw_radius` for a
-///   `k_bullet_light` weapon; `discDrawRadius(type)` for a `k_disc` weapon; otherwise the physics
-///   radius of `weapon::describe(type).projectile`, rounded up to whole mm; 0 for a weapon without
-///   a projectile (`k_none`, melee, protector, marker).
+///   weapon whose body is a bullet (`weapon::isBullet`); `discDrawRadius(type)` for a `k_disc`
+///   weapon; otherwise the physics radius of `weapon::describe(type).projectile`, rounded up to
+///   whole mm; 0 for a weapon without a projectile (`k_none`, melee, protector, marker).
 [[nodiscard]] constexpr MilliMeterI32 drawnRoundRadius(weapon::WeaponType type) {
     weapon::ProjectileType const round = weapon::describe(type).projectile;
     switch (round) {
         case weapon::ProjectileType::k_none:
             return 0 * mm;
         case weapon::ProjectileType::k_bullet_light:
+        case weapon::ProjectileType::k_bullet_heavy:
             return k_bullet_draw_radius;
         case weapon::ProjectileType::k_disc:
             return discDrawRadius(type);

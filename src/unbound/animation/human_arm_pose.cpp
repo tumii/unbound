@@ -256,6 +256,8 @@ HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim, Tick
     HandTarget& right = targets.right;
     bool const left_off_ready = left_hold != HandHold::k_ready || targets.left_eased;
 
+    // ISSUE 26-11-28-07 Heavy: the left elbow pops when switching from a side arm to a steadied
+    // tube gun
     TubeSwitchPoses const tube = tubeSwitchPoses(state, aim, now, motion, presentation);
     TubeGunPaths const tube_paths = tubeGunPaths(state, now, presentation);
     double const stow_progress = slotStowProgress(state, presentation, now);

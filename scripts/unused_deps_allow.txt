@@ -155,3 +155,4 @@
 //src/unbound/physics:unstructured_rock_smoke_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
 //src/unbound/physics:deploy_drop_smoke_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types; stepWorld in the smoke test
 //src/unbound/physics:revolver_smoke_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types; stepWorld in the smoke test
+//src/unbound/physics:heavy_bullet_flight_test -> //src/unbound/physics:sim  # link: stepWorld, which its :types headers declare, is defined in :sim

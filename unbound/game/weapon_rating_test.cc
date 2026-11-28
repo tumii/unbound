@@ -356,13 +356,13 @@ TEST(PistolRowTest, ReloadsFasterThanItEmptiesItsMagazine) {
 
 // --- the revolver row, against the pistol's ---
 
-TEST(RevolverRowTest, IsASemiAutomaticSideArmOnThePistolsBullet) {
+TEST(RevolverRowTest, IsASemiAutomaticSideArmOnTheHeavyBullet) {
     weapon::WeaponDescription const& revolver = weapon::describe(weapon::WeaponType::k_revolver);
     weapon::WeaponDescription const& pistol = weapon::describe(weapon::WeaponType::k_pistol);
     EXPECT_EQ(revolver.type, weapon::WeaponType::k_revolver);
     EXPECT_EQ(revolver.category, weapon::WeaponCategoryType::k_side_arm);
     EXPECT_FALSE(revolver.firing.automatic);
-    EXPECT_EQ(revolver.projectile, pistol.projectile);
+    EXPECT_EQ(revolver.projectile, weapon::ProjectileType::k_bullet_heavy);
     EXPECT_EQ(revolver.launch_speed, pistol.launch_speed);
     EXPECT_EQ(revolver.lifetime, pistol.lifetime);
 }
