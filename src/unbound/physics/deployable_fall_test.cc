@@ -412,8 +412,7 @@ TEST(StepDeployableFallTest, HeadOnIntoAWallStopsThatAxisAndKeepsFalling) {
     bool stopped = false;
     for (int t = 0; t < 3000 && d.live.falling; ++t) {
         d = step(d, map).next;
-        // Not past the face; the whole-mm rounding of the centre may leave it on the face itself.
-        EXPECT_LE(d.spawn.center.x, 1000 * mm) << "the centre entered the wall on tick " << t;
+        EXPECT_LT(d.spawn.center.x, 1000 * mm) << "the centre entered the wall on tick " << t;
         if (d.live.falling && d.live.fall_velocity.x == 0 * mm / s) stopped = true;
     }
     EXPECT_TRUE(stopped) << "the x velocity never stopped at the wall";
@@ -431,6 +430,16 @@ TEST(StepDeployableFallTest, ObliqueIntoAWallSlidesAlongTheOtherAxis) {
     EXPECT_QUANTITY_EQ(0 * mm / s, r.next.live.fall_velocity.x);
     EXPECT_GT(r.next.live.fall_velocity.y, 0 * mm / s);
     EXPECT_GT(r.next.spawn.center.y, d.spawn.center.y) << "the other axis keeps moving";
+    DeployableState cur = r.next;
+    for (int t = 0; t < 10; ++t) {
+        DeployableFallTick const later = step(cur, map);
+        ASSERT_TRUE(later.next.live.falling) << "tick " << t;
+        EXPECT_EQ(later.contact_hitpoints, 0) << "no further wall contact on tick " << t;
+        EXPECT_LT(later.next.spawn.center.x, 1000 * mm) << "tick " << t;
+        EXPECT_GT(later.next.live.fall_velocity.y, 0 * mm / s) << "tick " << t;
+        EXPECT_GT(later.next.spawn.center.y, cur.spawn.center.y) << "still sliding on tick " << t;
+        cur = later.next;
+    }
 }
 
 TEST(StepDeployableFallTest, AWallContactDamagesAtTheAxisSpeed) {
