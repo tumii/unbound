@@ -498,6 +498,24 @@ cc_library(
     ],
 )
 
+# The side arm's reload pitch bands, the reload pose share and the reload hold aim.
+cc_library(
+    name = "reload_pose",
+    srcs = ["reload_pose.cpp"],
+    hdrs = ["reload_pose.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":weapon_progress",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
+    ],
+)
+
 # Drawn-only weapon sizes (the melee pivot, the arm grip inset, the disc render radius).
 cc_library(
     name = "weapon_parts",
@@ -615,6 +633,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":human_arm_types",
+        ":reload_pose",
         ":speed_lance_pose",
         ":arm_chain",
         ":arm_ready",
