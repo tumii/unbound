@@ -253,14 +253,15 @@ HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim, Tick
         return detail::handFromWrist(suit, wrist, forward, detail::levelUp(forward, chest.right),
                                      HandGrip::k_fist);
     };
+    WeaponAim const reload_aim = reloadHoldAim(state, aim, now);
     WeaponBoxPose held{};
     if (carrier == Category::k_side_arm || carrier == Category::k_small ||
         carrier == Category::k_medium) {
-        held = firingWeaponPose(state, aim, current);
+        held = firingWeaponPose(state, reload_aim, current);
     }
     detail::HoldTargets targets = detail::settledHoldTargets(
-        state, aim, held, torso, steadyPitchInterval(suit, held_weapon),
-        holdElbowPole(state, aim.frame,
+        state, reload_aim, held, torso, steadyPitchInterval(suit, held_weapon),
+        holdElbowPole(state, reload_aim.frame,
                       holdClassForSlot(suit, current, state.spawn.loadout.weapons)));
     Vec3<double> const right_default =
         targets.right_hint.value_or(detail::defaultElbowHint(chest, BodySide::k_right));
@@ -516,7 +517,7 @@ HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim, Tick
     Vec3<double> left_hint = -chest.right - chest.up;
     double ready_elbow_share = 0.0;
     if (reload.has_value()) {
-        WeaponBoxPose const reload_held = firingWeaponPose(state, aim, current);
+        WeaponBoxPose const reload_held = firingWeaponPose(state, reload_aim, current);
         double const progress = reload->progress;
         HandTarget const normal = left;
         Vec3<Length> point{};
