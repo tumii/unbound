@@ -88,8 +88,8 @@ inline constexpr std::int64_t k_max_cue_duration_ns = 2'000'000'000;
 [[nodiscard]] VoiceClass voiceClass(SoundKind kind);
 
 /// \brief Whether rounds of `weapon` have a fly-by loop: true when weapon::projectile(weapon) is
-///   k_bullet_light, k_disc, k_bolt, k_grenade, k_launcher_grenade (as k_grenade), k_mortar_shell
-///   or k_ball; false otherwise.
+///   a bullet (`weapon::isBullet`), k_disc, k_bolt, k_grenade, k_launcher_grenade (as k_grenade),
+///   k_mortar_shell or k_ball; false otherwise.
 [[nodiscard]] bool hasFlyby(weapon::WeaponType weapon);
 
 /// \brief Spin rotors: 1 for k_chaingun_s and k_chaingun_m, 2 for k_chaingun_l, 0 otherwise.
