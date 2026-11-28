@@ -1,6 +1,6 @@
 # Unattended run 2026-11-27
 
-Next: D27, O8
+Next: D28, O8
 
 Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11-27, runway `docs/plans/PLAN-RUNWAY-sidearms.md`). Lane 2 runs PLAN-screen-space-outlines (art-ultra), then PLAN-crease-outline-removal, then small plans from `docs/backlog/playtest-findings-11-25.md` (planner-27-aux).
 
@@ -33,6 +33,7 @@ Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11
 - D24: resumed in a fresh session: lane 2 runs PLAN-hud-stamp-map-line (pair low), then PLAN-mapfixes-dc-pagodas, PLAN-mapfixes-arx-5, PLAN-mapfixes-arx-6 (planner, map-fixes-continued); the four plans were committed on main as written. Lane 1 waits for the next sidearm plan from its prober and planner.
 - D25: hud-stamp-map-line merged without a fix round; the art critic's should-fix (line 3 unseen, since a local build has no note, and it sits on the event log's second row at 720p) went into P-HUD-55 as a step, since the draft accepts overlap for any line. Reviewer nits (an empty-slot comment wording, a duplicated test input) left as is.
 - D26: PLAN-mapfixes-arx-holes (part 5, pair low) appeared ready and was committed on main as written; it runs after arx-6 in lane 2.
+- D27: mapfixes-dc-pagodas merged without a fix round; the art critic's taste item (a 2.5-3 m downhill wall on T1 pagoda 2 and T2 pagoda B, a consequence of the straight-skirt rule) became a Decide line in P-MAP-106; reviewer nits (literal z pins, a helper copied between the two test files, both as the plan asked) left as is.
 
 ## Open points
 - O1 (closed, D18): worktrees `agent-a68596cb99723cfea` (uncommitted `app/match_hud_view.*` edits) and `agent-a90de8ab71446d9f4` (uncommitted `maps/tools/ta_to_source.py` edit and two `ta_fit*_probe.py` scripts) were kept, not removed: their work is on no branch. Keep or discard?
@@ -120,3 +121,8 @@ Next for a fresh orchestrator session:
 The HUD build stamp draws commit and OS on line 1, the whole map stem and mode on line 2 and the build note on line 3; ISSUE 26-11-24-24 closed. Tester, reviewer_low and art critic: no defects; the third line is a playtest step.
 MERGED b1df39b, 854 unit + 14 smoke.
 Checklist: STATUS unchanged (summary still holds); status/presentation build stamp bullet; issues: 26-11-24-24 closed by the coder, no dangling link; PLAYTEST P-HUD-52 replaced by P-HUD-55, P-MAP-105 stamp clause removed; KEYS unchanged (no binding); MAP build_stamp_text entry; plan deleted; worktree and branch removed; no journals.
+
+## PLAN-mapfixes-dc-pagodas
+The four Dangerous Crossing T1/T2 pagodas are raised clear of the terrain, each on a straight skirt set into the ground; tests check the floor over the whole footprint and the skirt. Tester, reviewer_low and art critic: no defects.
+MERGED 50a7adf, 854 unit + 14 smoke.
+Checklist: STATUS unchanged (no summary claim on pagodas); status/maps DC T1 and T2 pagoda descriptions; issues: none filed or closed; PLAYTEST P-MAP-106 added with a Decide line; KEYS unchanged; MAP unchanged (no header or BUILD module change beyond test deps); plan deleted; worktree and branch removed; no journals.
