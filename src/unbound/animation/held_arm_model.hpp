@@ -178,6 +178,7 @@ struct HeldArmReport {
 ///   side-arm hold puts the right arm outside its joint-limit table, and at 225 without the laser
 ///   the right upper arm enters the abdomen by about 2.3 mm; no row change found clears them
 ///   without breaking a hold rule or another case. Pure.
+/// \todo ISSUE 26-11-28-21 Medium side arm: eight airborne cases outside the right-arm joint limits
 [[nodiscard]] bool heldArmRecordedDeviation(suit::SuitType suit, weapon::WeaponType weapon,
                                             weapon::WeaponCategoryType carrier,
                                             DrivenMotion const& driven);

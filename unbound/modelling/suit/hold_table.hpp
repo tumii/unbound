@@ -145,6 +145,7 @@ using SuitHoldCurves = std::array<HoldCurve, k_hold_class_count>;
 ///   every suit, class and gun of the report, between adjacent whole-degree view pitches from -89
 ///   to +89 (the report's holder state) the muzzle (`muzzlePoint`) moves less than 30 mm and the
 ///   held gun's right axis never flips (its dot product with the previous one stays positive).
+/// \todo ISSUE 26-11-28-22 Medium side arm: the right arm fills the first-person view looking down
 inline constexpr std::array<SuitHoldCurves, 3> k_hold_curves{{
     SuitHoldCurves{{
         HoldCurve{{
