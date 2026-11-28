@@ -790,10 +790,10 @@ class GameServer {
     ///   ScoringKind::k_kills) it is the agent's entry in match().agent_kills, the tally the
     ///   score limit is checked against, or 0 without an entry. In every other mode it is
     ///   scoreFor(kills, damage_dealt, captures, returns, scoreWeightsFor(modeRules().scoring))
-    ///   over the agent's stats() entry (world/score_rules.hpp), or 0 for an id without one. In a
-    ///   mode with roles (modeHasRoles) the value then adds
-    ///   matchStats().map.rows[agent_id].extra_points_milli / 1000 (truncating; 0 without a row),
-    ///   also for an id without a stats() entry. Agent 0 is a valid id.
+    ///   over the agent's stats() entry (world/score_rules.hpp), or 0 for an id without one. The
+    ///   value then adds matchStats().map.rows[agent_id].extra_points_milli / 1000 (truncating; 0
+    ///   without a row), also for an id without a stats() entry: role points in a mode with roles
+    ///   and spot points in every team mode. Agent 0 is a valid id.
     [[nodiscard]] std::int64_t scoreboardScore(std::uint64_t agent_id) const;
 
     /// \brief The stats this server recorded (rules/match_stats.hpp): the match table since warmup
@@ -826,8 +826,8 @@ class GameServer {
     ///   ScoringKind::k_kills, the row id's entry in match().agent_kills after the tick's stepMatch
     ///   (0 without an entry); in every other mode scoreFor(base.kills, base.damage_dealt,
     ///   base.captures, base.returns, scoreWeightsFor(modeRules().scoring)) over the row's own
-    ///   `base` (world/score_rules.hpp), plus row.stats.extra_points_milli / 1000 (truncating) in a
-    ///   mode with roles (modeHasRoles). Agent 0 is a valid id. After a k_map summary the map table
+    ///   `base` (world/score_rules.hpp), plus row.stats.extra_points_milli / 1000 (truncating), in
+    ///   every mode. Agent 0 is a valid id. After a k_map summary the map table
     ///   is emptied. The teamless top scorer rule applies to a continuous k_match_end only, never
     ///   to k_map_end.
     [[nodiscard]] std::vector<MatchSummary> const& matchSummaries() const {
