@@ -46,6 +46,45 @@ TEST(BuildStampLineTest, OnlyATrailingExtensionIsRemoved) {
     EXPECT_EQ(buildStampLine("c", "o", "a.ubdmapx", ""), "c_o a.ubdapx");
 }
 
+TEST(BuildStampLineTest, LeadingUbdPrefixIsStripped) {
+    EXPECT_EQ(buildStampLine("c", "o", "maps/ubd_drop.ubdmap", "tdm"), "c_o drop_tdm");
+}
+
+TEST(BuildStampLineTest, LeadingUbdevPrefixIsStripped) {
+    EXPECT_EQ(buildStampLine("c", "o", "maps/ubdev_testbed.ubdmap", "roam"), "c_o testbed_roam");
+}
+
+TEST(BuildStampLineTest, OnlyOnePrefixIsStripped) {
+    EXPECT_EQ(buildStampLine("c", "o", "maps/ubdev_ubd_a.ubdmap", ""), "c_o ubd_a");
+    EXPECT_EQ(buildStampLine("c", "o", "maps/ubd_ubd_a.ubdmap", ""), "c_o ubd_a");
+}
+
+TEST(BuildStampLineTest, ClassicStemWithoutPrefixIsKept) {
+    EXPECT_EQ(buildStampLine("c", "o", "maps/t1_raind.ubdmap", ""), "c_o t1_raind");
+}
+
+TEST(BuildStampLineTest, PrefixLaterInTheStemIsKept) {
+    EXPECT_EQ(buildStampLine("c", "o", "maps/xubd_a.ubdmap", "m"), "c_o xubd_a_m");
+}
+
+TEST(BuildStampLineTest, StemThatIsOnlyAPrefixBecomesEmpty) {
+    EXPECT_EQ(buildStampLine("c", "o", "maps/ubd_.ubdmap", ""), "c_o");
+    EXPECT_EQ(buildStampLine("c", "o", "maps/ubdev_.ubdmap", "m"), "c_o m");
+}
+
+TEST(BuildStampLineTest, UbdevWithoutUnderscoreIsKept) {
+    EXPECT_EQ(buildStampLine("c", "o", "maps/ubdev.ubdmap", ""), "c_o ubdev");
+}
+
+TEST(BuildStampLineTest, PrefixIsStrippedOnBackslashPaths) {
+    EXPECT_EQ(buildStampLine("c", "o", "maps\\ubdev_testbed.ubdmap", ""), "c_o testbed");
+}
+
+TEST(BuildStampLineTest, StrippedStemLengthBoundaries) {
+    EXPECT_EQ(buildStampLine("c", "o", "maps/ubd_abcdefgh.ubdmap", ""), "c_o abcdefgh");
+    EXPECT_EQ(buildStampLine("c", "o", "maps/ubdev_abcdefghi.ubdmap", ""), "c_o abcdeghi");
+}
+
 TEST(BuildStampLineTest, StemLengthBoundaries) {
     EXPECT_EQ(buildStampLine("c", "o", "maps/abcdefg.ubdmap", ""), "c_o abcdefg");
     EXPECT_EQ(buildStampLine("c", "o", "maps/abcdefgh.ubdmap", ""), "c_o abcdefgh");
