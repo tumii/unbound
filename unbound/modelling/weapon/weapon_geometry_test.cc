@@ -1628,5 +1628,87 @@ TEST(WristCrossbowGeometryTest, BoxIsTheSpinesLengthAndGrowsToTheOpenBarOnRight)
     }
 }
 
+// --- Side-arm envelopes: the light pistol and the revolver drum ---
+
+TEST(SideArmEnvelopeTest, LightPistolIsShorterThanTheClassBelowTheGripFloorAndHoldsItsBore) {
+    FrameOffsetMm const pistol = weaponBoxHalfExtents(weapon::WeaponType::k_pistol);
+    FrameOffsetMm const bore = weaponBoreHalfExtents(weapon::WeaponType::k_pistol);
+    EXPECT_EQ(pistol, k_pistol_half_extents);
+    EXPECT_LT(pistol.forward, weaponClassTarget(Category::k_side_arm).forward);
+    EXPECT_LT(pistol.right, k_weapon_side_arm_grip_min_half_section.right);
+    EXPECT_LT(pistol.up, k_weapon_side_arm_grip_min_half_section.up);
+    EXPECT_GE(pistol.right, bore.right);
+    EXPECT_GE(pistol.up, bore.up);
+}
+
+TEST(SideArmEnvelopeTest, LightPistolIsSmallerThanTheSideArmClassRuleOnEveryAxis) {
+    FrameOffsetMm const pistol = weaponBoxHalfExtents(weapon::WeaponType::k_pistol);
+    FrameOffsetMm const rule = detail::classRuleHalfExtents(weapon::WeaponType::k_pistol);
+    EXPECT_LT(pistol.right, rule.right);
+    EXPECT_LT(pistol.forward, rule.forward);
+    EXPECT_LT(pistol.up, rule.up);
+}
+
+TEST(SideArmEnvelopeTest, RevolverIsCentredOnItsDrumWithTheBarrelAboveIt) {
+    FrameOffsetMm const revolver = weaponBoxHalfExtents(weapon::WeaponType::k_revolver);
+    EXPECT_EQ(revolver.right, k_revolver_drum_radius);
+    EXPECT_EQ(revolver.up, k_revolver_chamber_ring_radius +
+                               weaponBoreHalfExtents(weapon::WeaponType::k_revolver).up);
+    EXPECT_EQ(revolver.forward, weaponClassTarget(Category::k_side_arm).forward);
+}
+
+TEST(SideArmEnvelopeTest, RevolverIsWiderAndTallerThanTheLightPistol) {
+    FrameOffsetMm const revolver = weaponBoxHalfExtents(weapon::WeaponType::k_revolver);
+    FrameOffsetMm const pistol = weaponBoxHalfExtents(weapon::WeaponType::k_pistol);
+    EXPECT_GT(revolver.right, pistol.right);
+    EXPECT_GT(revolver.up, pistol.up);
+}
+
+TEST(SideArmEnvelopeTest, SixDrawnRoundsFitTheChamberRingAndTheDrumHoldsThem) {
+    // Six chambers 60 degrees apart on a ring of radius R are R apart (2 R sin 30).
+    EXPECT_GE(k_revolver_chamber_ring_radius, 2 * k_bullet_draw_radius);
+    EXPECT_GT(k_revolver_drum_radius, k_revolver_chamber_ring_radius + k_bullet_draw_radius);
+}
+
+TEST(SideArmEnvelopeTest, RevolverLeavesFromTheTopChambersLine) {
+    std::span<FrameOffsetMm const> const muzzles = weaponMuzzles(weapon::WeaponType::k_revolver);
+    ASSERT_EQ(muzzles.size(), 1u);
+    EXPECT_EQ(muzzles[0].right, 0 * mm);
+    EXPECT_EQ(muzzles[0].up, k_revolver_chamber_ring_radius);
+    EXPECT_EQ(weaponMuzzleAnchor(weapon::WeaponType::k_revolver), muzzles[0]);
+}
+
+TEST(SideArmEnvelopeTest, PistolAndRevolverGripPointsFollowTheTriggerBoxFormula) {
+    for (weapon::WeaponType const type :
+         {weapon::WeaponType::k_pistol, weapon::WeaponType::k_revolver}) {
+        std::optional<WeaponPart> const trigger = weaponTriggerBox(type, Category::k_side_arm);
+        ASSERT_TRUE(trigger.has_value()) << weapon::name(type);
+        FrameOffsetMm const e = weaponBoxHalfExtents(type);
+        FrameOffsetMm const a = weaponMuzzleAnchor(type);
+        FrameOffsetMm const expected{.right = trigger->offset.right - a.right,
+                                     .forward = trigger->offset.forward - e.forward - a.forward,
+                                     .up = trigger->offset.up - a.up};
+        EXPECT_EQ(weaponGripPoint(type, Category::k_side_arm), expected) << weapon::name(type);
+    }
+}
+
+TEST(SideArmEnvelopeTest, MuzzleHeightAboveTheTriggerBoxCentre) {
+    // Gun frame: the trigger box's top face touches the envelope's bottom face, so its centre is
+    // `E.up + k_weapon_trigger_half_extents.up` below the axis; the revolver's muzzle is on the top
+    // chamber's line, the pistol's on the axis.
+    auto const rise = [](weapon::WeaponType type) {
+        FrameOffsetMm const muzzle = weaponMuzzles(type)[0];
+        FrameOffsetMm const grip = weaponGripPoint(type, Category::k_side_arm);
+        FrameOffsetMm const a = weaponMuzzleAnchor(type);
+        return muzzle.up - (grip.up + a.up);
+    };
+    EXPECT_EQ(
+        rise(weapon::WeaponType::k_pistol),
+        weaponBoxHalfExtents(weapon::WeaponType::k_pistol).up + k_weapon_trigger_half_extents.up);
+    EXPECT_EQ(rise(weapon::WeaponType::k_revolver),
+              weaponBoxHalfExtents(weapon::WeaponType::k_revolver).up +
+                  k_weapon_trigger_half_extents.up + k_revolver_chamber_ring_radius);
+}
+
 }  // namespace
 }  // namespace unbound
