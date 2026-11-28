@@ -3969,6 +3969,7 @@ std::string serializeManifest(ManifestSpec const& spec) {
     return doc.dump(2);
 }
 
+// ISSUE 26-10-11-09 Box cuts: export, order and flag-tunnel readability
 void exportMap(GameMap const& map, std::string const& out_dir, std::string const& name) {
     std::filesystem::create_directories(out_dir);
     ManifestSpec spec;

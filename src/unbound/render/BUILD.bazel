@@ -1226,7 +1226,6 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/world:map_data",
-        "//src/unbound/world:structure_contains",
         "//src/unbound/world:structure_frame",
         "//unbound/structure:structure_primitive",
         "//unbound/structure:structure_style",
@@ -1245,6 +1244,19 @@ cc_test(
         "//src/unbound/world:structure_frame",
         "//unbound/common:units",
         "//unbound/common:vec3",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# StructureVertex::smooth_normal on a map holding every structure kind.
+cc_test(
+    name = "structure_mesh_smooth_normal_test",
+    srcs = ["structure_mesh_smooth_normal_test.cc"],
+    deps = [
+        ":structure_mesh",
+        "//src/unbound/world:map_data",
         "//unbound/structure:structure_primitive",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -1271,18 +1283,10 @@ cc_test(
     ],
 )
 
-# In the smoke stage: it bakes every shipped map's structures, and the largest map alone takes
-# minutes, which runs past the default limit.
-# ISSUE 26-11-24-09 buildStructureMesh grows worse than linearly with structure count
 cc_test(
     name = "structure_mesh_test",
-    timeout = "long",
     srcs = ["structure_mesh_test.cc"],
     data = ["//maps:all_fpsmaps"],
-    tags = [
-        "manual",
-        "smoke",
-    ],
     deps = [
         ":structure_mesh",
         "//src/unbound/world:map_data",
@@ -3225,8 +3229,8 @@ cc_test(
     ],
 )
 
-# Structure vertex shader: terrain.vert plus a per-vertex crease-edge distance
-# passthrough (StructureVertex::edge_mm) for structure.frag's outline pass.
+# Structure vertex shader: terrain.vert plus a per-vertex structure-local grid coordinate and a
+# smooth normal passthrough for the outline surfaces.
 glsl_shader(
     name = "structure_vert",
     spv = "shaders/structure.vert.spv",
@@ -3234,10 +3238,19 @@ glsl_shader(
 )
 
 # Structure fragment shader: terrain-like height palette + key light + fog,
-# a world-x/y grid and a crease-edge outline, both tunable per structure.
+# a structure-local grid and a screen-space outline read from the outline surfaces, both tunable
+# per structure.
 glsl_shader(
     name = "structure_frag",
     spv = "shaders/structure.frag.spv",
+    visibility = ["//visibility:public"],
+)
+
+# Structure outline surface fragment shader: writes the structure-only position and normal
+# targets structure.frag's outline reads. Pairs with structure.vert.
+glsl_shader(
+    name = "structure_outline_surface_frag",
+    spv = "shaders/structure_outline_surface.frag.spv",
     visibility = ["//visibility:public"],
 )
 
@@ -3320,6 +3333,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":depth_only_frag",
+        ":detail_level",
         ":distance_fog",
         ":feature_mesh",
         ":gpu_context",
@@ -3330,6 +3344,8 @@ cc_library(
         ":shadow_map",
         ":structure_frag",
         ":structure_mesh",
+        ":structure_outline",
+        ":structure_outline_surface_frag",
         ":structure_vert",
         ":styled_region_wall_mesh",
         ":terrain_mesh",
@@ -3343,9 +3359,12 @@ cc_test(
     name = "structure_renderer_test",
     srcs = ["structure_renderer_test.cc"],
     deps = [
+        ":detail_level",
         ":distance_fog",
         ":scene_light",
         ":shadow_fit",
+        ":structure_mesh",
+        ":structure_outline",
         ":structure_renderer",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -4098,6 +4117,27 @@ cc_library(
     hdrs = ["detail_level.hpp"],
     visibility = ["//visibility:public"],
     deps = [":camera3d"],
+)
+
+# The screen-space edge rule of the structure outline (structure.frag's written definition): pure,
+# render -> detail_level.
+cc_library(
+    name = "structure_outline",
+    srcs = ["structure_outline.cpp"],
+    hdrs = ["structure_outline.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [":detail_level"],
+)
+
+cc_test(
+    name = "structure_outline_test",
+    srcs = ["structure_outline_test.cc"],
+    deps = [
+        ":detail_level",
+        ":structure_outline",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
 )
 
 cc_test(
