@@ -73,5 +73,18 @@ TEST(HoldSearchSmokeTest, ARefinementStaysWithinItsBudgetAndReportsItsOwnResult)
     EXPECT_LE(r.seconds, (budget_s + (2.0 * k_hold_key_count * eval_s) + report_s) * 1.1);
 }
 
+// A short refinement of the light side-arm row keeps every key at or right of the body axis and
+// ends without an unyielding failure.
+TEST(HoldSearchSmokeTest, TheLightSideArmRefinementKeepsTheGripRightFloorAndTheHardRules) {
+    suit::SuitType const suit = suit::SuitType::k_light;
+    HoldClass const cls = HoldClass::k_side_arm;
+    HoldSearchResult const r = searchHold(bakedTable(suit), suit, cls, holdCurve(suit, cls),
+                                          k_hold_curves[static_cast<std::size_t>(suit)], 0.7);
+    for (HoldKey const& key : r.curve) {
+        EXPECT_GE(key.grip.right, k_hold_side_arm_grip_right_min);
+    }
+    EXPECT_EQ(r.hard_failures, 0U);
+}
+
 }  // namespace
 }  // namespace unbound::tools
