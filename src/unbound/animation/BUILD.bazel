@@ -1888,6 +1888,31 @@ cc_test(
     ],
 )
 
+# reload_pose.hpp's bands, share and reload hold aim, and the side-arm box and arms that read it.
+cc_test(
+    name = "reload_pose_test",
+    srcs = ["reload_pose_test.cc"],
+    deps = [
+        ":grip_point",
+        ":human_arm",
+        ":reload_pose",
+        ":weapon",
+        ":weapon_progress",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
+        "//unbound/state:agent",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # rail_arm.hpp (slide limit, rest and drawn slides, railArmPose's reach
 # interval, soft reach band, bend side, segment lengths, determinism).
 cc_test(
