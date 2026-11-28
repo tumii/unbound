@@ -277,7 +277,8 @@ TEST(WeaponMuzzlesTest, EveryOtherSingleMuzzleWeaponLeavesOnTheEnvelopeAxis) {
     for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
         auto const type = static_cast<weapon::WeaponType>(i);
         if (type == weapon::WeaponType::k_chaingun_s || type == weapon::WeaponType::k_chaingun_m ||
-            type == weapon::WeaponType::k_chaingun_l || type == weapon::WeaponType::k_shotgun) {
+            type == weapon::WeaponType::k_chaingun_l || type == weapon::WeaponType::k_shotgun ||
+            type == weapon::WeaponType::k_revolver) {
             continue;
         }
         std::span<FrameOffsetMm const> const muzzles = weaponMuzzles(type);
@@ -845,6 +846,8 @@ TEST(WeaponBoxHalfExtentsTest, EveryNonImpalerGunFollowsTheBoreAndGripRule) {
     for (weapon::WeaponType const type : allTypes()) {
         Category const c = weapon::describe(type).category;
         if (!isGunCategory(c) || crossbowLimbCount(type) > 0) continue;
+        if (type == weapon::WeaponType::k_pistol || type == weapon::WeaponType::k_revolver)
+            continue;
         if (type == weapon::WeaponType::k_grenade_launcher_s ||
             type == weapon::WeaponType::k_grenade_launcher_m ||
             type == weapon::WeaponType::k_grenade_launcher_l) {
@@ -895,7 +898,7 @@ TEST(WeaponBoxHalfExtentsTest, EveryGunOfOneClassHasTheSameLength) {
          {Category::k_side_arm, Category::k_small, Category::k_medium, Category::k_large}) {
         for (weapon::WeaponType const type : allTypes()) {
             if (weapon::describe(type).category != c) continue;
-            if (type == weapon::WeaponType::k_thumper) {
+            if (type == weapon::WeaponType::k_thumper || type == weapon::WeaponType::k_pistol) {
                 EXPECT_LT(weaponGripHalfExtents(type).forward, weaponClassTarget(c).forward)
                     << weapon::name(type);
                 continue;
@@ -1120,20 +1123,21 @@ TEST(WeaponRailTest, IsNotOneOfTheWeaponsParts) {
 
 TEST(WeaponClassTargetTest, SideArmTargetIsTheDocumentedMaximumBelowTheSmallClass) {
     FrameOffsetMm const side = weaponClassTarget(Category::k_side_arm);
-    EXPECT_EQ(side.forward, weaponBoxHalfExtents(weapon::WeaponType::k_pistol).forward);
+    EXPECT_EQ(side.forward, weaponBoxHalfExtents(weapon::WeaponType::k_revolver).forward);
+    EXPECT_LT(weaponBoxHalfExtents(weapon::WeaponType::k_pistol).forward, side.forward);
     FrameOffsetMm const small = weaponClassTarget(Category::k_small);
     EXPECT_LT(side.right, small.right);
     EXPECT_LT(side.forward, small.forward);
     EXPECT_LT(side.up, small.up);
 }
 
-TEST(WeaponBoxHalfExtentsTest, SideArmGripFloorIsWiderThanTheGeneralOneAndBoundsThePistol) {
+TEST(WeaponBoxHalfExtentsTest, SideArmGripFloorIsWiderThanTheGeneralOneAndBoundsTheClassRule) {
     EXPECT_GT(k_weapon_side_arm_grip_min_half_section.right, k_weapon_grip_min_half_section.right);
     EXPECT_GT(k_weapon_side_arm_grip_min_half_section.up, k_weapon_grip_min_half_section.up);
-    FrameOffsetMm const pistol = weaponBoxHalfExtents(weapon::WeaponType::k_pistol);
-    EXPECT_GE(pistol.right, k_weapon_side_arm_grip_min_half_section.right);
-    EXPECT_GE(pistol.up, k_weapon_side_arm_grip_min_half_section.up);
-    EXPECT_EQ(pistol.forward, weaponClassTarget(Category::k_side_arm).forward);
+    FrameOffsetMm const rule = detail::classRuleHalfExtents(weapon::WeaponType::k_pistol);
+    EXPECT_GE(rule.right, k_weapon_side_arm_grip_min_half_section.right);
+    EXPECT_GE(rule.up, k_weapon_side_arm_grip_min_half_section.up);
+    EXPECT_EQ(rule.forward, weaponClassTarget(Category::k_side_arm).forward);
 }
 
 TEST(WeaponBoxHalfExtentsTest, ThumperIsShorterThanItsClassButHoldsItsBore) {
@@ -1222,9 +1226,9 @@ TEST(RoundedCornerRadiusTest, ForwardIsUnread) {
     EXPECT_EQ(roundedCornerRadius(short_box), roundedCornerRadius(long_box));
 }
 
-TEST(BallLauncherTest, EnvelopeIsThePistols) {
+TEST(BallLauncherTest, EnvelopeIsTheSideArmClassRules) {
     EXPECT_EQ(weaponBoxHalfExtents(weapon::WeaponType::k_ball_launcher),
-              weaponBoxHalfExtents(weapon::WeaponType::k_pistol));
+              detail::classRuleHalfExtents(weapon::WeaponType::k_pistol));
 }
 
 TEST(BallLauncherTest, BoreIsTheSideArmGripFloorAndNarrowerThanTheBall) {
@@ -1535,8 +1539,8 @@ TEST(WristCrossbowGeometryTest, BothGunsShareOneEnvelopeAndOneSetOfParts) {
     EXPECT_EQ(weaponParts(plain).data(), weaponParts(ex).data());
 }
 
-TEST(WristCrossbowGeometryTest, EnvelopeHoldsEveryPartIsNoLongerThanThePistolAndSpansTheBar) {
-    FrameOffsetMm const pistol = weaponBoxHalfExtents(weapon::WeaponType::k_pistol);
+TEST(WristCrossbowGeometryTest, EnvelopeHoldsEveryPartIsNoLongerThanTheClassRuleAndSpansTheBar) {
+    FrameOffsetMm const pistol = detail::classRuleHalfExtents(weapon::WeaponType::k_pistol);
     for (weapon::WeaponType const type : k_wrist_crossbows) {
         FrameOffsetMm const box = weaponBoxHalfExtents(type);
         EXPECT_LE(box.forward, pistol.forward) << weapon::name(type);
@@ -1549,16 +1553,17 @@ TEST(WristCrossbowGeometryTest, EnvelopeHoldsEveryPartIsNoLongerThanThePistolAnd
     }
 }
 
-TEST(WristCrossbowGeometryTest, BoreIsTheBallLaunchersAndGripThePistols) {
+TEST(WristCrossbowGeometryTest, BoreIsTheBallLaunchersAndGripTheClassRules) {
     for (weapon::WeaponType const type : k_wrist_crossbows) {
         EXPECT_EQ(weaponBoreHalfExtents(type),
                   weaponBoreHalfExtents(weapon::WeaponType::k_ball_launcher));
-        EXPECT_EQ(weaponGripHalfExtents(type), weaponGripHalfExtents(weapon::WeaponType::k_pistol));
+        EXPECT_EQ(weaponGripHalfExtents(type),
+                  detail::classRuleHalfExtents(weapon::WeaponType::k_pistol));
     }
 }
 
-TEST(WristCrossbowGeometryTest, FoldedIsInsideTheBoxThePistolsWidthAndTheSideArmClassTarget) {
-    FrameOffsetMm const pistol = weaponBoxHalfExtents(weapon::WeaponType::k_pistol);
+TEST(WristCrossbowGeometryTest, FoldedIsInsideTheBoxTheClassRulesWidthAndTheSideArmClassTarget) {
+    FrameOffsetMm const pistol = detail::classRuleHalfExtents(weapon::WeaponType::k_pistol);
     FrameOffsetMm const target = weaponClassTarget(weapon::WeaponCategoryType::k_side_arm);
     for (weapon::WeaponType const type : k_wrist_crossbows) {
         FrameOffsetMm const folded = weaponFoldedHalfExtents(type);
@@ -1582,9 +1587,9 @@ TEST(WristCrossbowGeometryTest, HalfSpanIsTheNamedConstantAndTheImpalersKeepThei
     EXPECT_EQ(detail::impalerLimbHalfSpan(weapon::WeaponType::k_impaler_l), 130 * mm);
 }
 
-TEST(WristCrossbowGeometryTest, TriggerIsThePistolsOnTheSideArmCarrier) {
+TEST(WristCrossbowGeometryTest, TriggerIsTheClassRuleGunsOnTheSideArmCarrier) {
     weapon::WeaponCategoryType const carrier = weapon::WeaponCategoryType::k_side_arm;
-    auto const pistol = weaponTriggerBox(weapon::WeaponType::k_pistol, carrier);
+    auto const pistol = weaponTriggerBox(weapon::WeaponType::k_ball_launcher, carrier);
     ASSERT_TRUE(pistol.has_value());
     for (weapon::WeaponType const type : k_wrist_crossbows) {
         auto const trigger = weaponTriggerBox(type, carrier);
@@ -1600,12 +1605,13 @@ TEST(WeaponBoxHalfExtentsTest, SpeedLanceEqualsTheBladeBoxAndFoldedBox) {
               weaponFoldedHalfExtents(weapon::WeaponType::k_sword));
 }
 
-TEST(WeaponBoxHalfExtentsTest, EverySideArmButTheThumperHasTheClassLengthAndTheThumperIsShorter) {
+TEST(WeaponBoxHalfExtentsTest,
+     EverySideArmButTheThumperAndThePistolHasTheClassLengthAndTheyAreShorter) {
     MilliMeterI32 const length = weaponClassTarget(Category::k_side_arm).forward;
     for (weapon::WeaponType const type : allTypes()) {
         if (weapon::describe(type).category != Category::k_side_arm) continue;
-        if (type == weapon::WeaponType::k_thumper) {
-            EXPECT_LT(weaponBoxHalfExtents(type).forward, length);
+        if (type == weapon::WeaponType::k_thumper || type == weapon::WeaponType::k_pistol) {
+            EXPECT_LT(weaponBoxHalfExtents(type).forward, length) << weapon::name(type);
             continue;
         }
         EXPECT_EQ(weaponBoxHalfExtents(type).forward, length) << weapon::name(type);
@@ -1613,13 +1619,107 @@ TEST(WeaponBoxHalfExtentsTest, EverySideArmButTheThumperHasTheClassLengthAndTheT
 }
 
 TEST(WristCrossbowGeometryTest, BoxIsTheSpinesLengthAndGrowsToTheOpenBarOnRight) {
-    FrameOffsetMm const spine = weaponBoxHalfExtents(weapon::WeaponType::k_pistol);
+    FrameOffsetMm const spine = detail::classRuleHalfExtents(weapon::WeaponType::k_pistol);
     for (weapon::WeaponType const type : k_wrist_crossbows) {
         MilliMeterI32 const bar = 2 * detail::impalerLimbHalfSpan(type);
         FrameOffsetMm const box = weaponBoxHalfExtents(type);
         EXPECT_EQ(box.forward, spine.forward) << weapon::name(type);
         EXPECT_EQ(box.right, std::max(spine.right, bar)) << weapon::name(type);
     }
+}
+
+// --- Side-arm envelopes: the light pistol and the revolver drum ---
+
+TEST(SideArmEnvelopeTest, LightPistolIsShorterThanTheClassBelowTheGripFloorAndHoldsItsBore) {
+    FrameOffsetMm const pistol = weaponBoxHalfExtents(weapon::WeaponType::k_pistol);
+    FrameOffsetMm const bore = weaponBoreHalfExtents(weapon::WeaponType::k_pistol);
+    EXPECT_EQ(pistol, k_pistol_half_extents);
+    EXPECT_LT(pistol.forward, weaponClassTarget(Category::k_side_arm).forward);
+    EXPECT_LT(pistol.right, k_weapon_side_arm_grip_min_half_section.right);
+    EXPECT_LT(pistol.up, k_weapon_side_arm_grip_min_half_section.up);
+    EXPECT_GE(pistol.right, bore.right);
+    EXPECT_GE(pistol.up, bore.up);
+}
+
+TEST(SideArmEnvelopeTest, LightPistolIsSmallerThanTheSideArmClassRuleOnEveryAxis) {
+    FrameOffsetMm const pistol = weaponBoxHalfExtents(weapon::WeaponType::k_pistol);
+    FrameOffsetMm const rule = detail::classRuleHalfExtents(weapon::WeaponType::k_pistol);
+    EXPECT_LT(pistol.right, rule.right);
+    EXPECT_LT(pistol.forward, rule.forward);
+    EXPECT_LT(pistol.up, rule.up);
+}
+
+TEST(SideArmEnvelopeTest, RevolverIsCentredOnItsDrumWithTheBarrelAboveIt) {
+    FrameOffsetMm const revolver = weaponBoxHalfExtents(weapon::WeaponType::k_revolver);
+    EXPECT_EQ(revolver.right, k_revolver_drum_radius);
+    EXPECT_EQ(revolver.up, k_revolver_chamber_ring_radius +
+                               weaponBoreHalfExtents(weapon::WeaponType::k_revolver).up);
+    EXPECT_EQ(revolver.forward, weaponClassTarget(Category::k_side_arm).forward);
+}
+
+TEST(SideArmEnvelopeTest, RevolverIsWiderAndTallerThanTheLightPistol) {
+    FrameOffsetMm const revolver = weaponBoxHalfExtents(weapon::WeaponType::k_revolver);
+    FrameOffsetMm const pistol = weaponBoxHalfExtents(weapon::WeaponType::k_pistol);
+    EXPECT_GT(revolver.right, pistol.right);
+    EXPECT_GT(revolver.up, pistol.up);
+}
+
+TEST(SideArmEnvelopeTest, SixDrawnRoundsFitTheChamberRingAndTheDrumHoldsThem) {
+    // Six chambers 60 degrees apart on a ring of radius R are R apart (2 R sin 30).
+    EXPECT_GE(k_revolver_chamber_ring_radius, 2 * k_bullet_draw_radius);
+    EXPECT_GT(k_revolver_drum_radius, k_revolver_chamber_ring_radius + k_bullet_draw_radius);
+}
+
+TEST(SideArmEnvelopeTest, RevolverLeavesFromTheTopChambersLine) {
+    std::span<FrameOffsetMm const> const muzzles = weaponMuzzles(weapon::WeaponType::k_revolver);
+    ASSERT_EQ(muzzles.size(), 1u);
+    EXPECT_EQ(muzzles[0].right, 0 * mm);
+    EXPECT_EQ(muzzles[0].up, k_revolver_chamber_ring_radius);
+    EXPECT_EQ(weaponMuzzleAnchor(weapon::WeaponType::k_revolver), muzzles[0]);
+}
+
+// The revolver's bore sits on the top chamber's line, where its muzzle is, and the envelope holds
+// it there: its top reaches the envelope's top face and its section stays inside the drum.
+TEST(SideArmEnvelopeTest, RevolverBoreOnTheMuzzleLineFitsTheEnvelope) {
+    FrameOffsetMm const e = weaponBoxHalfExtents(weapon::WeaponType::k_revolver);
+    FrameOffsetMm const bore = weaponBoreHalfExtents(weapon::WeaponType::k_revolver);
+    FrameOffsetMm const muzzle = weaponMuzzles(weapon::WeaponType::k_revolver)[0];
+    EXPECT_EQ(muzzle.up + bore.up, e.up);
+    EXPECT_GE(muzzle.up - bore.up, -e.up);
+    EXPECT_LE(bore.right, e.right);
+    EXPECT_GT(muzzle.up, 0 * mm);
+}
+
+TEST(SideArmEnvelopeTest, PistolAndRevolverGripPointsFollowTheTriggerBoxFormula) {
+    for (weapon::WeaponType const type :
+         {weapon::WeaponType::k_pistol, weapon::WeaponType::k_revolver}) {
+        std::optional<WeaponPart> const trigger = weaponTriggerBox(type, Category::k_side_arm);
+        ASSERT_TRUE(trigger.has_value()) << weapon::name(type);
+        FrameOffsetMm const e = weaponBoxHalfExtents(type);
+        FrameOffsetMm const a = weaponMuzzleAnchor(type);
+        FrameOffsetMm const expected{.right = trigger->offset.right - a.right,
+                                     .forward = trigger->offset.forward - e.forward - a.forward,
+                                     .up = trigger->offset.up - a.up};
+        EXPECT_EQ(weaponGripPoint(type, Category::k_side_arm), expected) << weapon::name(type);
+    }
+}
+
+TEST(SideArmEnvelopeTest, MuzzleHeightAboveTheTriggerBoxCentre) {
+    // Gun frame: the trigger box's top face touches the envelope's bottom face, so its centre is
+    // `E.up + k_weapon_trigger_half_extents.up` below the axis; the revolver's muzzle is on the top
+    // chamber's line, the pistol's on the axis.
+    auto const rise = [](weapon::WeaponType type) {
+        FrameOffsetMm const muzzle = weaponMuzzles(type)[0];
+        FrameOffsetMm const grip = weaponGripPoint(type, Category::k_side_arm);
+        FrameOffsetMm const a = weaponMuzzleAnchor(type);
+        return muzzle.up - (grip.up + a.up);
+    };
+    EXPECT_EQ(
+        rise(weapon::WeaponType::k_pistol),
+        weaponBoxHalfExtents(weapon::WeaponType::k_pistol).up + k_weapon_trigger_half_extents.up);
+    EXPECT_EQ(rise(weapon::WeaponType::k_revolver),
+              weaponBoxHalfExtents(weapon::WeaponType::k_revolver).up +
+                  k_weapon_trigger_half_extents.up + k_revolver_chamber_ring_radius);
 }
 
 }  // namespace

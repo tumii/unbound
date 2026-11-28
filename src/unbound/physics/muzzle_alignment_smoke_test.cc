@@ -23,6 +23,7 @@
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
@@ -235,6 +236,88 @@ TEST(MuzzleAlignmentSmokeTest, MediumChaingunLookingDownFiresAlongTheDrawnBarrel
         world = next;
     }
     EXPECT_TRUE(fired) << "the medium chaingun did not fire";
+}
+
+// A light suit holds the revolver in a side-arm slot at level aim and fires: the round starts on
+// the held revolver's muzzle anchor. The same state holding the pistol in that slot puts its grip
+// point on the same world point, so the two anchors differ in the held gun's frame by the grip
+// points' difference.
+TEST(MuzzleAlignmentSmokeTest, RevolverFiresFromItsMuzzleAnchorAndSharesThePistolsGripPoint) {
+    GameMap const map = flatFloor();
+    PlayerState shooter;
+    shooter.spawn.agent_id = k_shooter;
+    shooter.spawn.suit_type = suit::SuitType::k_light;
+    shooter.live.vitals.energy = suit::describe(shooter.spawn.suit_type).energy;
+    shooter.live.vitals.armor = suit::describe(shooter.spawn.suit_type).armor;
+    shooter.live.body.grounded = true;
+    shooter.live.arm.items_ready = armCapacity(shooter.spawn.suit_type, shooter.live.arm.item);
+    auto const slot = static_cast<std::size_t>(InventorySlot::k_weapon_1);
+    shooter.spawn.loadout.weapons[slot] = WeaponType::k_revolver;
+    shooter.live.slots.magazine_rounds[slot] = magazineRounds(WeaponType::k_revolver);
+    shooter.live.slots.current = static_cast<std::uint8_t>(slot);
+    ASSERT_EQ(holdClassForSlot(shooter.spawn.suit_type, InventorySlot::k_weapon_1,
+                               shooter.spawn.loadout.weapons),
+              HoldClass::k_side_arm);
+    WorldState world;
+    world.agents.push_back(shooter);
+
+    Vec3<Length> const eye = eyePoint(shooter);
+    Vec3Point<ExactLength> const aim_point{20'000 * mm, 0 * mm,
+                                           std::llround(eye.z.numerical_value_in(mm)) * mm};
+    PlayerInputState in;
+    in.controls.aim_target = aim_point;
+    in.controls.fire_held = true;
+    in.intents.fire_pressed = true;
+
+    bool fired = false;
+    for (int t = 0; t < 400 && !fired; ++t) {
+        in.controls.tick = world.tick + k_physics_tick_ns * ns;
+        WorldInput wi;
+        wi.agent_inputs.push_back(AgentInput(in));
+        WorldStepEvents events;
+        WorldState const next = stepWorld(world, wi, map, nullptr, &events);
+        in.intents.fire_pressed = false;
+        PlayerState const* author = findAgent(next, k_shooter);
+        ASSERT_NE(author, nullptr);
+        for (AgentActionRecord const& r : events.actions) {
+            if (r.agent_id != k_shooter || r.action.kind != ActionKind::k_fire) continue;
+            FireEvent const* fire = nullptr;
+            for (FireEvent const& f : events.fires) {
+                if (f.projectile_id == r.action.first_projectile_id) fire = &f;
+            }
+            ASSERT_NE(fire, nullptr);
+            WeaponAim const aim = weaponAimOf(*author);
+            Vec3<Length> const anchor =
+                heldGunMuzzleAnchor(*author, aim.frame, WeaponType::k_revolver,
+                                    HoldClass::k_side_arm)
+                    .muzzle_anchor;
+            Vec3<Length> const origin = asLength(fire->position);
+            EXPECT_QUANTITY_NEAR(anchor.x, origin.x, 1.0 * mm);
+            EXPECT_QUANTITY_NEAR(anchor.y, origin.y, 1.0 * mm);
+            EXPECT_QUANTITY_NEAR(anchor.z, origin.z, 1.0 * mm);
+            fired = true;
+        }
+        world = next;
+    }
+    ASSERT_TRUE(fired) << "the revolver did not fire";
+
+    PlayerState const* held = findAgent(world, k_shooter);
+    ASSERT_NE(held, nullptr);
+    WeaponAim const aim = weaponAimOf(*held);
+    HeldGun const revolver =
+        heldGunMuzzleAnchor(*held, aim.frame, WeaponType::k_revolver, HoldClass::k_side_arm);
+    HeldGun const pistol =
+        heldGunMuzzleAnchor(*held, aim.frame, WeaponType::k_pistol, HoldClass::k_side_arm);
+    FrameOffsetMm const p =
+        weaponGripPoint(WeaponType::k_pistol, weapon::WeaponCategoryType::k_side_arm);
+    FrameOffsetMm const v =
+        weaponGripPoint(WeaponType::k_revolver, weapon::WeaponCategoryType::k_side_arm);
+    Vec3<Length> const d = revolver.muzzle_anchor - pistol.muzzle_anchor;
+    EXPECT_QUANTITY_NEAR(dot(d, revolver.basis.right), MilliMeterF64{p.right - v.right}, 1e-6 * mm);
+    EXPECT_QUANTITY_NEAR(dot(d, revolver.basis.forward), MilliMeterF64{p.forward - v.forward},
+                         1e-6 * mm);
+    EXPECT_QUANTITY_NEAR(dot(d, revolver.basis.up), MilliMeterF64{p.up - v.up}, 1e-6 * mm);
+    EXPECT_GT(magnitude(d), 1.0 * mm);
 }
 
 }  // namespace

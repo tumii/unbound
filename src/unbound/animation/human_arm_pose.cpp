@@ -489,8 +489,8 @@ HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim, Tick
         HandTarget const normal = left;
         Vec3<Length> point{};
         if (reload->kind == ReloadKind::k_pistol_magazine) {
-            point = detail::pistolMagazineCenter(reload_held, progress)
-                        .value_or(triggerGripPoint(reload_held, weapon::WeaponType::k_pistol));
+            point = detail::pistolMagazineCenter(reload_held, held_weapon, progress)
+                        .value_or(triggerGripPoint(reload_held, held_weapon));
         } else {
             point = detail::shotgunBreechPoint(
                 reload_held, detail::shotgunBreakShare(progress) * detail::shotgunBreakMaxRad());

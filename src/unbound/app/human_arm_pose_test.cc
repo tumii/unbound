@@ -1839,8 +1839,8 @@ double angleBetween(Vec3<double> const& a, Vec3<double> const& b) {
 }
 
 // The promise of humanArmPoses' "Inner reach" paragraph for an arm whose unturned hand forward is
-// `f`: the turn is at most 15.5 degrees, and a turned hand keeps its wrist on `r_in` with the turn
-// in the plane of `f` and `palm - shoulder` (the palm stays on its target).
+// `f`: the turn is at most 15.5 degrees, and a hand turned at the inner reach (its wrist on `r_in`)
+// turns in the plane of `f` and `palm - shoulder` (the palm stays on its target).
 void expectAtMostTheInnerReachTurn(suit::SuitType suit, HumanArmPose const& arm,
                                    Vec3<double> const& f, double* largest_turn = nullptr) {
     double const turn = angleBetween(f, arm.hand_forward);
@@ -1879,18 +1879,16 @@ TEST(HumanArmInnerReachTest, ASettledHoldTurnsAtMostThePromisedAngle) {
                             carry.has_value() ? carry->box.forward
                                               : firingWeaponPose(state, aim, hc.slot).forward);
                     }
-                    if (arms.left.hold == HandHold::k_steady) {
+                    // A steady eased in (0 < w < 1) is `turn(ready_T, steady_T, w)`, a swing and
+                    // roll whose forward is not the linear blend of the two; only the full steady
+                    // (w == 1) has a table forward this test can name.
+                    if (arms.left.hold == HandHold::k_steady &&
+                        heldSteadyWeight(state, aim, hc.slot, arms.left.shoulder) >= 1.0) {
                         WeaponBoxPose const held = firingWeaponPose(state, aim, hc.slot);
-                        double const w = heldSteadyWeight(state, aim, hc.slot, arms.left.shoulder);
-                        Vec3<double> const ready_forward =
-                            readyHand(hc.suit, bodyPartPoses(state, aim.frame), BodySide::k_left)
-                                .forward;
                         double const tilt = detail::steadyTilt(hc.suit);
-                        Vec3<double> const steady_forward =
-                            held.forward * std::cos(tilt) + held.up * std::sin(tilt);
                         expectAtMostTheInnerReachTurn(
                             hc.suit, arms.left,
-                            normalized(ready_forward + (steady_forward - ready_forward) * w));
+                            held.forward * std::cos(tilt) + held.up * std::sin(tilt));
                     }
                     if (arms.left.hold == HandHold::k_laser) {
                         expectAtMostTheInnerReachTurn(hc.suit, arms.left, aim.frame);
