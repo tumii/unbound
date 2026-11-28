@@ -1,12 +1,35 @@
 #include "src/unbound/session/command_rules.hpp"
 
 #include <algorithm>
+#include <optional>
+#include <string>
+#include <string_view>
 
 #include "src/unbound/rules/slice_wars.hpp"
+#include "src/unbound/server/flag_presence.hpp"
 
 namespace unbound {
 
 bool mapHostsSliceWars(GameMap const& map) { return !sliceWarsLayoutError(map).has_value(); }
+
+std::optional<std::string> flagModeRefusal(ModeRules const& rules, std::string_view mode_name,
+                                           MapFlagModes offered, std::string_view map_stem) {
+    std::string_view kind;
+    switch (flagModeNeed(rules)) {
+        case FlagModeNeed::k_two_flag:
+            if (offered.two_flag) return std::nullopt;
+            kind = "two-flag";
+            break;
+        case FlagModeNeed::k_one_flag:
+            if (offered.one_flag) return std::nullopt;
+            kind = "one-flag";
+            break;
+        case FlagModeNeed::k_none:
+            return std::nullopt;
+    }
+    return std::string(mode_name) + " needs a " + std::string(kind) + " map; " +
+           std::string(map_stem) + " is not one";
+}
 
 std::vector<BotEntry> newBotEntries(SpawnBotsCommand const& command) {
     std::vector<BotEntry> entries;

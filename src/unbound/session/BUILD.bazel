@@ -423,8 +423,10 @@ cc_library(
     deps = [
         "//src/unbound/rules:slice_wars",
         "//src/unbound/server:bot_roster",
+        "//src/unbound/server:flag_presence",
         "//src/unbound/server:server_command",
         "//src/unbound/world:map_data",
+        "//src/unbound/world:map_flag_modes",
         "//unbound/game:game_mode",
         "//unbound/game:rule_settings",
     ],
@@ -963,6 +965,7 @@ cc_library(
         "//src/unbound/server:game_server",
         "//src/unbound/server:server_command",
         "//src/unbound/world:map_data",
+        "//src/unbound/world:map_flag_modes",
         "//src/unbound/world:team_palette",
         "//unbound/common:units",
         "//unbound/game:game_mode",
