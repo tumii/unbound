@@ -13,6 +13,7 @@
 #include "unbound/common/weapon/explosion.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/common/weapon/slot.hpp"
+#include "unbound/common/weapon/weapon_category_type.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/damage.hpp"
@@ -353,10 +354,43 @@ TEST(PistolRowTest, ReloadsFasterThanItEmptiesItsMagazine) {
     EXPECT_LT(magazineReload(t), weapon::describe(t).cooldown * magazineRounds(t));
 }
 
+// --- the revolver row, against the pistol's ---
+
+TEST(RevolverRowTest, IsASemiAutomaticSideArmOnThePistolsBullet) {
+    weapon::WeaponDescription const& revolver = weapon::describe(weapon::WeaponType::k_revolver);
+    weapon::WeaponDescription const& pistol = weapon::describe(weapon::WeaponType::k_pistol);
+    EXPECT_EQ(revolver.type, weapon::WeaponType::k_revolver);
+    EXPECT_EQ(revolver.category, weapon::WeaponCategoryType::k_side_arm);
+    EXPECT_FALSE(revolver.firing.automatic);
+    EXPECT_EQ(revolver.projectile, pistol.projectile);
+    EXPECT_EQ(revolver.launch_speed, pistol.launch_speed);
+    EXPECT_EQ(revolver.lifetime, pistol.lifetime);
+}
+
+TEST(RevolverRowTest, HitsHarderAndFiresSlowerThanThePistol) {
+    weapon::WeaponDescription const& revolver = weapon::describe(weapon::WeaponType::k_revolver);
+    weapon::WeaponDescription const& pistol = weapon::describe(weapon::WeaponType::k_pistol);
+    EXPECT_GT(revolver.firing.hit_yield, pistol.firing.hit_yield);
+    EXPECT_GT(revolver.cooldown, pistol.cooldown);
+}
+
+TEST(RevolverRowTest, CarriesASmallerMagazineThanThePistolWithAReload) {
+    EXPECT_GT(magazineRounds(weapon::WeaponType::k_revolver), 0);
+    EXPECT_LT(magazineRounds(weapon::WeaponType::k_revolver),
+              magazineRounds(weapon::WeaponType::k_pistol));
+    EXPECT_GT(magazineReload(weapon::WeaponType::k_revolver), 0 * ns);
+}
+
+TEST(RevolverRowTest, IsNotRated) { EXPECT_FALSE(ratingApplies(weapon::WeaponType::k_revolver)); }
+
 // --- magazineSidearmOnTarget ---
 
 TEST(MagazineSidearmOnTargetTest, ThePistolIsOnTarget) {
     EXPECT_TRUE(magazineSidearmOnTarget(weapon::WeaponType::k_pistol));
+}
+
+TEST(MagazineSidearmOnTargetTest, TheRevolverIsOnTarget) {
+    EXPECT_TRUE(magazineSidearmOnTarget(weapon::WeaponType::k_revolver));
 }
 
 TEST(MagazineSidearmOnTargetTest, RowsWithoutADamageRateAreOffTarget) {
