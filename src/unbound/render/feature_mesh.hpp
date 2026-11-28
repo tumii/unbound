@@ -133,8 +133,8 @@ inline constexpr double k_crystal_prism_inset_mm = 0.25;
 ///   each face with its outward flat normal on its own vertices and counter-clockwise seen from
 ///   outside; every vertex has featureCollisionDistanceMm <= 0, also after rounding to float. A
 ///   capsule block adds 6 * 6 + 12 * 3 indices.
-///   Every appended vertex's edge_mm is k_no_edge_mm in all four components and its
-///   local_position its world position. The batch: style = the first block's style with
+///   Every appended vertex's `local_position` is its world position and its `smooth_normal` its
+///   `normal`. The batch: style = the first block's style with
 ///   grid_color.a and outline_color.a 0, feature = true, look = the feature's look, emissive =
 ///   glowPeak(GlowLevel::k_bright) for a crystal and 0 otherwise. A feature with an empty run
 ///   appends an empty batch of a default style. Deterministic: the same map gives the same

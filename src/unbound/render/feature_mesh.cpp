@@ -289,11 +289,7 @@ void appendWeatheredSolid(std::vector<BlockFrame> const& blocks, std::uint32_t s
     auto const first_vertex = static_cast<std::uint32_t>(mesh->vertices.size());
     mesh->vertices.reserve(mesh->vertices.size() + nets.vertices.size());
     for (EntityVertex const& v : nets.vertices) {
-        mesh->vertices.push_back(
-            StructureVertex{v.position,
-                            v.normal,
-                            v.position,
-                            {k_no_edge_mm, k_no_edge_mm, k_no_edge_mm, k_no_edge_mm}});
+        mesh->vertices.push_back(StructureVertex{v.position, v.normal, v.position, v.normal});
     }
     mesh->indices.reserve(mesh->indices.size() + nets.indices.size());
     for (std::uint32_t index : nets.indices) mesh->indices.push_back(first_vertex + index);
@@ -310,8 +306,7 @@ void appendFlatFace(std::array<Vec3d, 4> const& corners, std::size_t corner_coun
         std::array<float, 3> const position{static_cast<float>(corners[i].x),
                                             static_cast<float>(corners[i].y),
                                             static_cast<float>(corners[i].z)};
-        mesh->vertices.push_back(StructureVertex{
-            position, n, position, {k_no_edge_mm, k_no_edge_mm, k_no_edge_mm, k_no_edge_mm}});
+        mesh->vertices.push_back(StructureVertex{position, n, position, n});
     }
     for (std::uint32_t const offset : {0U, 1U, 2U}) mesh->indices.push_back(first_vertex + offset);
     if (corner_count == 4) {

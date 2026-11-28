@@ -1,24 +1,30 @@
 #include "src/unbound/render/structure_renderer.hpp"
 
 #include <array>
+#include <cmath>
 #include <cstddef>
+#include <cstdint>
+#include <numbers>
 
 #include "gtest/gtest.h"
+#include "src/unbound/render/detail_level.hpp"
 #include "src/unbound/render/distance_fog.hpp"
 #include "src/unbound/render/scene_light.hpp"
 #include "src/unbound/render/shadow_fit.hpp"
+#include "src/unbound/render/structure_mesh.hpp"
+#include "src/unbound/render/structure_outline.hpp"
 
 namespace unbound::render3d {
 namespace {
 
 // --- makeStructureFragUniforms: the host-side packing pinned against the GLSL layout ----------
 
-TEST(MakeStructureFragUniformsTest, StructSizeIsNineVec4PlusTheShadowBlock) {
-    EXPECT_EQ(sizeof(StructureFragUniforms), 9 * 16 + sizeof(render::ShadowFragUniforms));
+TEST(MakeStructureFragUniformsTest, StructSizeIsTenVec4PlusTheShadowBlock) {
+    EXPECT_EQ(sizeof(StructureFragUniforms), 10 * 16 + sizeof(render::ShadowFragUniforms));
 }
 
-TEST(MakeStructureFragUniformsTest, TheBlockIs224BytesWithFeatureAtOffset208) {
-    EXPECT_EQ(sizeof(StructureFragUniforms), 224u);
+TEST(MakeStructureFragUniformsTest, TheBlockIs240BytesWithFeatureAtOffset208) {
+    EXPECT_EQ(sizeof(StructureFragUniforms), 240u);
     EXPECT_EQ(offsetof(StructureFragUniforms, feature), 208u);
 }
 
@@ -376,6 +382,100 @@ TEST(MergeStructureBatchesTest, DifferentFeatureLookOrEmissiveStayApart) {
         EXPECT_EQ(merged[1].look, other.look);
         EXPECT_EQ(merged[1].emissive, other.emissive);
     }
+}
+
+// --- outline parameters ---
+
+TEST(MakeStructureFragUniformsTest, OutlineParamsSitAtOffset224) {
+    EXPECT_EQ(offsetof(StructureFragUniforms, outline_params), 224u);
+}
+
+TEST(MakeStructureFragUniformsTest, OutlineParamsAreCopiedInEveryOverviewAndFeatureCombination) {
+    StructureOutlineParams const o{3.0f, 0.002f, 4.0f, 0.9f};
+    for (bool overview : {false, true}) {
+        for (bool feature : {false, true}) {
+            StructureFragUniforms const u =
+                makeStructureFragUniforms(0.0f, 0.0f, 0.0f, overview, HeightRangeMm{},
+                                          StructureStyle{}, unbound::render::k_neutral_scene_light,
+                                          unbound::render::noShadow(), feature, 1.5f, 1, o);
+            EXPECT_EQ(u.outline_params[0], o.radius_px) << overview << feature;
+            EXPECT_EQ(u.outline_params[1], o.footprint_per_mm) << overview << feature;
+            EXPECT_EQ(u.outline_params[2], o.footprint_ortho_mm) << overview << feature;
+            EXPECT_EQ(u.outline_params[3], o.crease_cos) << overview << feature;
+        }
+    }
+}
+
+TEST(MakeStructureFragUniformsTest, OutlineParamsDefaultToZero) {
+    StructureFragUniforms const u = makeStructureFragUniforms(
+        0.0f, 0.0f, 0.0f, true, HeightRangeMm{}, StructureStyle{},
+        unbound::render::k_neutral_scene_light, unbound::render::noShadow(), true, 1.0f, 2);
+    for (int i = 0; i < 4; ++i) {
+        EXPECT_EQ(u.outline_params[i], 0.0f) << i;
+    }
+}
+
+StructureBatch outlineBatch(bool feature, float outline_alpha) {
+    StructureBatch b;
+    b.index_count = 3;
+    b.feature = feature;
+    b.style.outline_color.a = outline_alpha;
+    return b;
+}
+
+TEST(StructureOutlinesWantedTest, EmptySpanWantsNone) {
+    EXPECT_FALSE(structureOutlinesWanted({}, false));
+    EXPECT_FALSE(structureOutlinesWanted({}, true));
+}
+
+TEST(StructureOutlinesWantedTest, FeatureBatchesAloneWantNoneEvenWithAnOutlineOrInOverview) {
+    std::array<StructureBatch, 2> const b{outlineBatch(true, 1.0f), outlineBatch(true, 0.0f)};
+    EXPECT_FALSE(structureOutlinesWanted(b, false));
+    EXPECT_FALSE(structureOutlinesWanted(b, true));
+}
+
+TEST(StructureOutlinesWantedTest, AStructureWithoutAnOutlineWantsOneOnlyInOverview) {
+    std::array<StructureBatch, 2> const b{outlineBatch(true, 1.0f), outlineBatch(false, 0.0f)};
+    EXPECT_FALSE(structureOutlinesWanted(b, false));
+    EXPECT_TRUE(structureOutlinesWanted(b, true));
+}
+
+TEST(StructureOutlinesWantedTest, AStructureWithAnOutlineWantsOneInBothModes) {
+    std::array<StructureBatch, 1> const b{outlineBatch(false, 0.5f)};
+    EXPECT_TRUE(structureOutlinesWanted(b, false));
+    EXPECT_TRUE(structureOutlinesWanted(b, true));
+}
+
+TEST(StructureOutlineParamsTest, RadiusFollowsOutlineRadiusPx) {
+    for (std::uint32_t h : {0u, 720u, 1080u, 1440u, 2160u}) {
+        EXPECT_EQ(structureOutlineParams(h, DetailScale{1000.0, 0.0}).radius_px,
+                  static_cast<float>(outlineRadiusPx(h)))
+            << h;
+    }
+}
+
+TEST(StructureOutlineParamsTest, PerspectiveSetsThePerMmFootprintOnly) {
+    StructureOutlineParams const o = structureOutlineParams(1080, DetailScale{800.0, 0.0});
+    EXPECT_FLOAT_EQ(o.footprint_per_mm, 1.0f / 800.0f);
+    EXPECT_EQ(o.footprint_ortho_mm, 0.0f);
+}
+
+TEST(StructureOutlineParamsTest, OrthographicSetsTheOrthoFootprintOnly) {
+    StructureOutlineParams const o = structureOutlineParams(1080, DetailScale{800.0, 0.25});
+    EXPECT_EQ(o.footprint_per_mm, 0.0f);
+    EXPECT_FLOAT_EQ(o.footprint_ortho_mm, 1.0f / 0.25f);
+}
+
+TEST(StructureOutlineParamsTest, UnsetScaleGivesNoFootprint) {
+    StructureOutlineParams const o = structureOutlineParams(720, DetailScale{});
+    EXPECT_EQ(o.footprint_per_mm, 0.0f);
+    EXPECT_EQ(o.footprint_ortho_mm, 0.0f);
+}
+
+TEST(StructureOutlineParamsTest, CreaseCosineIsTheCosineOfTheCreaseAngle) {
+    StructureOutlineParams const o = structureOutlineParams(720, DetailScale{800.0, 0.0});
+    EXPECT_FLOAT_EQ(o.crease_cos,
+                    static_cast<float>(std::cos(k_outline_crease_deg * std::numbers::pi / 180.0)));
 }
 
 }  // namespace

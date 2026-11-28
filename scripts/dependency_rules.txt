@@ -1154,3 +1154,11 @@ render:feature_mesh -> structure
 render:feature_mesh -> world
 render:structure_renderer -> render:feature_mesh
 render:backend_3d -> render:feature_mesh
+
+# The structure outline: structure_outline is the pure screen-space edge rule, sized by the
+# frame's pixel scale (detail_level); structure_renderer records the outline surfaces with
+# structure_outline_surface.frag and packs the rule's parameters for structure.frag.
+render:structure_outline -> render:detail_level
+render:structure_renderer -> render:detail_level
+render:structure_renderer -> render:structure_outline
+render:structure_renderer -> render:structure_outline_surface_frag
