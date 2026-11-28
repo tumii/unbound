@@ -415,7 +415,7 @@ TEST_P(HoldMatrixTest, EverySampleKeepsTheHoldRulesAndEveryResidualIsListedAtIts
             }
             bool const gun_under = holdGunBand(cls, s.pitch_deg) &&
                                    !holdCoverStrict(cls, s.pitch_deg) &&
-                                   m.cover.gun < k_hold_gun_min;
+                                   m.cover.gun < holdGunMin(cls);
             std::optional<HoldCoverResidual> const gun_r =
                 listedResidual(suit, cls, s.weapon, s.pitch_deg, HoldResidualKind::k_gun);
             if (gun_r) {
@@ -493,7 +493,7 @@ TEST(HoldResidualTest, EveryResidualBreaksTheRuleItRelaxes) {
         if (r.kind == HoldResidualKind::k_cover) {
             EXPECT_GE(r.value, k_hold_cover_max) << r.pitch_deg;
         } else {
-            EXPECT_LE(r.value, k_hold_gun_min) << r.pitch_deg;
+            EXPECT_LE(r.value, holdGunMin(r.cls)) << r.pitch_deg;
         }
     }
 }
@@ -636,9 +636,9 @@ TEST(HoldWristMaxDegTest, NonIncreasingInThePitchAndContinuousAtTheEnds) {
     }
 }
 
-TEST(HoldWristRuledTest, OnlyTheLightSuitIsHeldToTheWristRule) {
+TEST(HoldWristRuledTest, TheLightAndMediumSuitsAreHeldToTheWristRule) {
     EXPECT_TRUE(holdWristRuled(suit::SuitType::k_light));
-    EXPECT_FALSE(holdWristRuled(suit::SuitType::k_medium));
+    EXPECT_TRUE(holdWristRuled(suit::SuitType::k_medium));
     EXPECT_FALSE(holdWristRuled(suit::SuitType::k_heavy));
 }
 
@@ -784,16 +784,29 @@ TEST(MeasureHoldTest, ALightSideArmMeasuresTheWristAndTheSupportAtEveryPitch) {
     }
 }
 
-TEST(MeasureHoldTest, AMediumOrHeavySideArmMeasuresTheSupportAlone) {
+TEST(MeasureHoldTest, AMediumSideArmMeasuresTheWristAndTheSupport) {
+    suit::SuitType const suit = suit::SuitType::k_medium;
     HoldClass const cls = HoldClass::k_side_arm;
-    for (suit::SuitType const suit : {suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
-        for (weapon::WeaponType const w : holdGunSet(suit, cls)) {
-            SCOPED_TRACE(label(suit, cls, w, 0.0));
+    for (weapon::WeaponType const w : holdGunSet(suit, cls)) {
+        for (double const p : {-89.0, 0.0, 89.0}) {
+            SCOPED_TRACE(label(suit, cls, w, p));
             HoldMeasure const m =
-                measureHold(bakedTable(suit), holdCase(suit, cls, w, 0.0), holdCurve(suit, cls));
-            EXPECT_FALSE(m.wrist.has_value());
+                measureHold(bakedTable(suit), holdCase(suit, cls, w, p), holdCurve(suit, cls));
+            EXPECT_TRUE(m.wrist.has_value());
             EXPECT_TRUE(m.support_margin_mm.has_value());
         }
+    }
+}
+
+TEST(MeasureHoldTest, AHeavySideArmMeasuresTheSupportAlone) {
+    suit::SuitType const suit = suit::SuitType::k_heavy;
+    HoldClass const cls = HoldClass::k_side_arm;
+    for (weapon::WeaponType const w : holdGunSet(suit, cls)) {
+        SCOPED_TRACE(label(suit, cls, w, 0.0));
+        HoldMeasure const m =
+            measureHold(bakedTable(suit), holdCase(suit, cls, w, 0.0), holdCurve(suit, cls));
+        EXPECT_FALSE(m.wrist.has_value());
+        EXPECT_TRUE(m.support_margin_mm.has_value());
     }
 }
 
@@ -812,10 +825,89 @@ TEST(MeasureHoldTest, OtherClassesMeasureNeitherWristNorSupport) {
     }
 }
 
-// hold_table.hpp: every light side-arm key keeps the gun at or right of the body axis.
-TEST(HoldTableTest, EveryLightSideArmKeyIsAtOrRightOfTheBodyAxis) {
-    for (HoldKey const& key : holdCurve(suit::SuitType::k_light, HoldClass::k_side_arm)) {
-        EXPECT_GE(key.grip.right, k_hold_side_arm_grip_right_min);
+// hold_table.hpp: every side-arm key of a wrist-ruled suit keeps the gun at or right of the body
+// axis.
+TEST(HoldTableTest, EveryWristRuledSideArmKeyIsAtOrRightOfTheBodyAxis) {
+    for (suit::SuitType const suit : {suit::SuitType::k_light, suit::SuitType::k_medium}) {
+        for (HoldKey const& key : holdCurve(suit, HoldClass::k_side_arm)) {
+            EXPECT_GE(key.grip.right, k_hold_side_arm_grip_right_min) << suit::name(suit);
+        }
+    }
+}
+
+// --- The per-class visibility floor ---
+
+TEST(HoldGunMinTest, TheSideArmGetsTheSideArmFloorAndEveryOtherClassTheGeneralOne) {
+    EXPECT_EQ(holdGunMin(HoldClass::k_side_arm), k_hold_side_arm_gun_min);
+    for (HoldClass const cls :
+         {HoldClass::k_small, HoldClass::k_medium, HoldClass::k_large, HoldClass::k_arm}) {
+        EXPECT_EQ(holdGunMin(cls), k_hold_gun_min) << static_cast<int>(cls);
+    }
+}
+
+// A measure keeping every rule but the gun share, which is `gun`.
+HoldMeasure withGun(double gun) {
+    HoldMeasure m = keepsEveryOtherRule(0.0);
+    m.cover.gun = gun;
+    return m;
+}
+
+constexpr double k_between_floors = (k_hold_side_arm_gun_min + k_hold_gun_min) / 2.0;
+
+TEST(HoldGunMinTest, AShareBetweenTheFloorsFailsASmallGunButNotASideArmInsideTheStrictBand) {
+    for (double const p : {-30.0, 0.0, 30.0}) {
+        SCOPED_TRACE(p);
+        ASSERT_TRUE(holdCoverStrict(HoldClass::k_side_arm, p) &&
+                    holdGunBand(HoldClass::k_side_arm, p));
+        HoldMeasure const m = withGun(k_between_floors);
+        EXPECT_FALSE(holdHardFailure(HoldClass::k_side_arm, p, m));
+        EXPECT_EQ(holdFailureDepth(HoldClass::k_side_arm, p, m), 0.0);
+        EXPECT_TRUE(holdHardFailure(HoldClass::k_small, p, m));
+        EXPECT_GT(holdFailureDepth(HoldClass::k_small, p, m), 0.0);
+        EXPECT_TRUE(holdYieldKinds(HoldClass::k_side_arm, p, m).empty());
+        EXPECT_TRUE(holdYieldKinds(HoldClass::k_small, p, m).empty());
+        EXPECT_FALSE(holdResidual(HoldClass::k_side_arm, p, m));
+        EXPECT_FALSE(holdResidual(HoldClass::k_small, p, m));
+    }
+}
+
+TEST(HoldGunMinTest, AShareBetweenTheFloorsIsAGunShareYieldOfALargeGunAtALevelLook) {
+    HoldMeasure const m = withGun(k_between_floors);
+    std::vector<HoldYieldKind> const kinds = holdYieldKinds(HoldClass::k_large, 0.0, m);
+    EXPECT_EQ(kinds, std::vector<HoldYieldKind>{HoldYieldKind::k_gun_share});
+    EXPECT_TRUE(holdHardFailure(HoldClass::k_large, 0.0, m));
+}
+
+TEST(HoldGunMinTest, OutsideTheStrictBandAShareBetweenTheFloorsIsAResidualOfASmallGunOnly) {
+    double const p = -45.0;
+    for (HoldClass const cls : {HoldClass::k_side_arm, HoldClass::k_small}) {
+        ASSERT_FALSE(holdCoverStrict(cls, p));
+        ASSERT_TRUE(holdGunBand(cls, p));
+    }
+    HoldMeasure const m = withGun(k_between_floors);
+    EXPECT_FALSE(holdResidual(HoldClass::k_side_arm, p, m));
+    EXPECT_TRUE(holdResidual(HoldClass::k_small, p, m));
+    EXPECT_FALSE(holdHardFailure(HoldClass::k_side_arm, p, m));
+    EXPECT_FALSE(holdHardFailure(HoldClass::k_small, p, m));
+}
+
+TEST(HoldGunMinTest, EachFloorSeparatesFailureFromPassOneMillionthEitherSide) {
+    constexpr double k_unit = 1e-6;
+    for (HoldClass const cls : {HoldClass::k_side_arm, HoldClass::k_small, HoldClass::k_large}) {
+        double const floor = holdGunMin(cls);
+        SCOPED_TRACE(static_cast<int>(cls));
+        HoldMeasure const below = withGun(floor - k_unit);
+        HoldMeasure const above = withGun(floor + k_unit);
+        EXPECT_TRUE(holdHardFailure(cls, 0.0, below));
+        EXPECT_FALSE(holdHardFailure(cls, 0.0, above));
+        EXPECT_GT(holdFailureDepth(cls, 0.0, below), 0.0);
+        EXPECT_EQ(holdFailureDepth(cls, 0.0, above), 0.0);
+        bool const robot = cls == HoldClass::k_large;
+        EXPECT_EQ(holdYieldKinds(cls, 0.0, below).empty(), !robot);
+        EXPECT_TRUE(holdYieldKinds(cls, 0.0, above).empty());
+        if (robot) continue;
+        EXPECT_TRUE(holdResidual(cls, -45.0, below));
+        EXPECT_FALSE(holdResidual(cls, -45.0, above));
     }
 }
 
