@@ -1,6 +1,6 @@
 # Unattended run 2026-11-27
 
-Next: D28, O8
+Next: D30, O9
 
 Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11-27, runway `docs/plans/PLAN-RUNWAY-sidearms.md`). Lane 2 runs PLAN-screen-space-outlines (art-ultra), then PLAN-crease-outline-removal, then small plans from `docs/backlog/playtest-findings-11-25.md` (planner-27-aux).
 
@@ -34,6 +34,8 @@ Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11
 - D25: hud-stamp-map-line merged without a fix round; the art critic's should-fix (line 3 unseen, since a local build has no note, and it sits on the event log's second row at 720p) went into P-HUD-55 as a step, since the draft accepts overlap for any line. Reviewer nits (an empty-slot comment wording, a duplicated test input) left as is.
 - D26: PLAN-mapfixes-arx-holes (part 5, pair low) appeared ready and was committed on main as written; it runs after arx-6 in lane 2.
 - D27: mapfixes-dc-pagodas merged without a fix round; the art critic's taste item (a 2.5-3 m downhill wall on T1 pagoda 2 and T2 pagoda B, a consequence of the straight-skirt rule) became a Decide line in P-MAP-106; reviewer nits (literal z pins, a helper copied between the two test files, both as the plan asked) left as is.
+- D28: arx-5's bend plate at the planned z -2..56 filled the arch bay beside each plaza bend (existing AqueductBaysAreOpenUnderASemicircularArch failed); the orchestrator took the coder's fix: plate bottom at floor_1000(inner-disc terrain min) - 1 m = z 46.0, the plan's own deck rule, still below the terrain.
+- D29: mapfixes-arx-5 merged without a fix round. The coder narrowed AqueductBendsAreOpenTroughsBetweenSolidWalls (z 0 inner-wall sample skipped at the two plaza bends) as a consequence of D28; tester and reviewer kept it. Reviewer nits (the bend-plate test samples 0.5 m above the plate bottom, the rim < 57 m bend discriminator, the README dropped the pad pagoda's shape) left as is. The orchestrator's first team 2 shots were aimed wrong (offset read as metres); the critic's corrected batch covered team 2.
 
 ## Open points
 - O1 (closed, D18): worktrees `agent-a68596cb99723cfea` (uncommitted `app/match_hud_view.*` edits) and `agent-a90de8ab71446d9f4` (uncommitted `maps/tools/ta_to_source.py` edit and two `ta_fit*_probe.py` scripts) were kept, not removed: their work is on no branch. Keep or discard?
@@ -44,6 +46,7 @@ Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11
 - O6 (answered, D15): on the medium the pistol drops the support near -40 while the revolver keeps it to -89 (search output); accept per-weapon release pitches or share one interval (ISSUE 26-11-28-09).
 
 - O7: after the P-MOD-85 playtest, keep placed deployables falling as deployables, or rework the fall as a projectile that becomes a deployable on landing (planner's estimate: about 6 weapon types, 3 projectile bodies, a turret drawn as a projectile in both renderers; a three-plan series)?
+- O8: arx_novena_ta apron: built to the plan at 60.8 m wide and 10.8 m deep; the art critic measures the bridge in `screenshots/ArxBase.webp` at about 23 m wide and 16 m deep. Narrower, deeper bridge as a follow-up? (Decide line in P-MAP-108.)
 
 ## Plans
 
@@ -126,3 +129,8 @@ Checklist: STATUS unchanged (summary still holds); status/presentation build sta
 The four Dangerous Crossing T1/T2 pagodas are raised clear of the terrain, each on a straight skirt set into the ground; tests check the floor over the whole footprint and the skirt. Tester, reviewer_low and art critic: no defects.
 MERGED 50a7adf, 854 unit + 14 smoke.
 Checklist: STATUS unchanged (no summary claim on pagodas); status/maps DC T1 and T2 pagoda descriptions; issues: none filed or closed; PLAYTEST P-MAP-106 added with a Decide line; KEYS unchanged; MAP unchanged (no header or BUILD module change beyond test deps); plan deleted; worktree and branch removed; no journals.
+
+## PLAN-mapfixes-arx-5
+arx_novena_ta's bases have a bevelled flag deck and a front apron with open corners; each corner plaza is one flat deck with a round plate in the aqueduct bend, a house for the second pagoda, and the corner-house protrusions are gone. The bend plate starts at z 46 instead of -2 (D28). Tester, reviewer and art critic: no defects; apron width is O8.
+MERGED 0e171ba, 854 unit + 14 smoke.
+Checklist: STATUS unchanged (no summary claim on Arx pieces); status/maps arx_novena_ta entry (apron, deck bevel, plaza deck, bend plate, house, corner houses); issues: none filed (pre-existing terrain specks at the bends belong to PLAN-mapfixes-arx-holes, the trough jump block to PLAN-mapfixes-arx-6); PLAYTEST P-MAP-108 with a Decide line; KEYS unchanged; MAP unchanged; plan deleted; worktree and branch removed; no journals.
