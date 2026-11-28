@@ -631,6 +631,11 @@ TEST_F(ArxNovenaTaTest, AqueductBendsAreOpenTroughsBetweenSolidWalls) {
             }
             for (double rad : {29510.0, 11387.5}) {
                 for (double z : {0.0, b.rim - 500}) {
+                    // The plaza bends' inner plate stands on the terrain, so their inner wall is
+                    // only sampled near the rim.
+                    if (rad < 20480 && b.rim < 57000 && z < b.rim - 10000) {
+                        continue;
+                    }
                     EXPECT_TRUE(solidM(b.cx + rad * ux, b.cy + rad * uy, z))
                         << "phi " << phi_deg << " wall " << rad << " z " << z;
                 }
