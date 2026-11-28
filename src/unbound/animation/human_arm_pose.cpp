@@ -52,6 +52,8 @@ HoldTargets settledHoldTargets(PlayerState const& state, WeaponAim const& aim,
         state.spawn.loadout.weapons[static_cast<std::size_t>(current)];
     Category const carrier = carrierClass(suit, state.spawn.loadout.weapons, current);
     HoldTargets targets{.left = readyHand(suit, ready_left), .right = readyHand(suit, ready_right)};
+    // ISSUE 26-11-28-20 Heavy switch and steady: second gun in the hand, yellow grip fingers, left
+    // arm across the helmet
     targets.left_ready_share = 1.0;
     switch (carrier) {
         case Category::k_side_arm:
