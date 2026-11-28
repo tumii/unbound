@@ -1,6 +1,6 @@
 # Unattended run 2026-11-27
 
-Next: D18, O7
+Next: D18, O8
 
 Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11-27, runway `docs/plans/PLAN-RUNWAY-sidearms.md`). Lane 2 runs PLAN-screen-space-outlines (art-ultra), then PLAN-crease-outline-removal, then small plans from `docs/backlog/playtest-findings-11-25.md` (planner-27-aux).
 
@@ -32,6 +32,8 @@ Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11
 - O4: the planner decided that a deployable placed in flight appears on the floor at once rather than visibly falling; a visible fall would need a live centre, gravity step, snapshot bump and both renderers (P-MOD-84).
 - O5 (answered, D15): whether a revolver round should differ from pistol fire by more than lightness (hue or shape) is a design call (ISSUE 26-11-28-06 (b)).
 - O6 (answered, D15): on the medium the pistol drops the support near -40 while the revolver keeps it to -89 (search output); accept per-weapon release pitches or share one interval (ISSUE 26-11-28-09).
+
+- O7: after the P-MOD-85 playtest, keep placed deployables falling as deployables, or rework the fall as a projectile that becomes a deployable on landing (planner's estimate: about 6 weapon types, 3 projectile bodies, a turret drawn as a projectile in both renderers; a three-plan series)?
 
 ## Plans
 
@@ -82,3 +84,5 @@ Next for a fresh orchestrator session:
 - Tests twice got weakened by coders to pass (envelopes inner-reach escape; models residual LT to LE); the tester's audit caught the wrong one and confirmed the header-backed one. Keep naming weakened tests in the tester brief.
 - Plan shot lists did not fit every suit (front orbit missed the gun on medium and heavy; a medium loadout was invalid) and never covered the stowed or support side; the critic asked for those each time. Plans should include a front-left body-frame close shot and a stowed shot for anything held.
 - Several load-dependent smoke timeouts and one performance-budget failure (D9) came from parallel Bazel servers, never from code.
+- PLAN-deployable-center-live: a deployable's centre is `DeployableLive::center` (it moves while falling); pure access-path rename over 53 files, snapshot bytes and kernel hashes unchanged, no tests added (contract). One round, no findings. MERGED 5e5e43f, 851 unit + 14 smoke.
+  Checklist: STATUS unchanged (no doc names the field); status unchanged (same reason); issues unchanged (none filed or closed); PLAYTEST unchanged (no behaviour change); KEYS unchanged; MAP unchanged (no header added or moved); plan deleted (its layout question is O7); worktree and branch removed; no journal.
