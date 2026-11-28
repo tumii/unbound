@@ -690,6 +690,7 @@ class Frame {
         step_context.radians_per_pixel = lookRadiansPerPixel();
         step_context.fly_keys = flyKeysHeld(m_in.held_keys);
         step_context.top_view_pose = top_view_pose;
+        step_context.map = &map;
         CameraState const& cameras = m_s.cameras;
         std::vector<PlayerState> const targets = spectatorTargets(cameras, m_view);
         if (spectatorCamerasOn(cameras) && m_in.supports_mouselook) {
