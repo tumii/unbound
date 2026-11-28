@@ -76,6 +76,7 @@ PlayerState laserAgent(std::uint64_t id, std::int64_t x_mm, std::int64_t y_mm) {
     state.spawn.loadout.weapons = defaultLoadout(state.spawn.suit_type).weapons;
     state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     state.live.look.laser_on = true;
+    state.live.look.laser_warmup_ns = k_laser_warmup_ns;
     state.live.body.position = Vec3Point<ExactLength>{x_mm * mm, y_mm * mm, 0 * mm};
     state.live.body.prev_position = state.live.body.position;
     return state;

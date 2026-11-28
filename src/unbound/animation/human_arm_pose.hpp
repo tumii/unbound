@@ -98,11 +98,11 @@ struct HoldTargets {
 ///   `weaponFrameVec(weaponGripHalfExtents(weapon))` (`grip_box`), the right hand on the grip at
 ///   every pitch with `right_hint = poleBendHint(right shoulder, right_pole, K.right - K.up)`, the
 ///   left
-///   hand's steady eased as `settledHoldArms` states (`left_eased` set exactly when the eased left
-///   target has hold `k_ready`, `0 < w < 1/2`). `held` and `right_pole` are read only for a
-///   `k_side_arm`, `k_small` or `k_medium` carrier. `settledHoldArms` solves these targets;
+///   hand's steady or support eased as `settledHoldArms` states (`left_eased` set exactly when the
+///   eased left target has hold `k_ready`, `0 < w < 1/2`). `held` and `right_pole` are read only
+///   for a `k_side_arm`, `k_small` or `k_medium` carrier. `settledHoldArms` solves these targets;
 ///   `humanArmPoses` starts its switch, reload and melee rules from them. The steady interval is
-///   `steady_pitch`.
+///   `steady_pitch` (on a side-arm carrier, the support interval).
 /// \pre as `settledHoldArms`; `torso` is `torsoSkeletonPose(state, aim.frame, motion)`.
 [[nodiscard]] HoldTargets settledHoldTargets(PlayerState const& state, WeaponAim const& aim,
                                              WeaponBoxPose const& held, SkeletonPose const& torso,
@@ -146,6 +146,16 @@ struct HoldTargets {
 ///   shoulder, right_pole, K.right - K.up)`. The palm is on `G` wherever the wrist target lies
 ///   within the arm's reach; how far within it the hold rows keep it is the hold search's and
 ///   tests' (unbound/modelling/suit/hold_table.hpp).
+///
+///   The eased support. For a `k_side_arm` carrier with the laser not shown, with `w =
+///   min(steadyWeight(supportMargin(suit, B, weapon, left shoulder)),
+///   steadyPitchWeight(steady_pitch, steadyViewPitchDeg(state)))` and `support_T =
+///   supportHandTarget(suit, B, weapon)`: `w == 0`
+///   -> the left arm is the ready pose exactly, hold `k_ready`; `w == 1` -> the left target is
+///   exactly `support_T`, hold `k_support`; `0 < w < 1` -> `detail::turnedHand(ready_T, support_T,
+///   w, K.right, -K.right)`, hold `k_support` when `w >= 1/2`, else `k_ready` (eased, not the ready
+///   pose). A side arm without a row in `k_steady_pitch_intervals` (an empty `steady_pitch`) is
+///   held one-handed (`w == 0`). The turn's continuity caveat of the eased steady below applies.
 ///
 ///   The eased steady. For a `k_small` or `k_medium`
 ///   carrier with the laser not shown (`laserShown(state)` false), with `w =
@@ -317,12 +327,17 @@ inline constexpr double k_tube_lift_hint_back_share = 0.85;
 ///
 ///   Holds from `c_class`: `k_side_arm` -> right `k_grip` on `grip(B, weapon, right)` at every
 ///   pitch, its elbow bent toward the hold's pole (`settledHoldArms`' grip, `holdElbowPole`), left
-///   `k_ready`; `k_small`/`k_medium` -> right the same `k_grip` on `grip(B, weapon, right)`, left
-///   the
-///   eased steady of `settledHoldArms` with the gun's steady interval `steadyPitchInterval(suit,
-///   weapon)` (with `w = min(steadyWeight(steadyMargin(...)), steadyPitchWeight(...))`, the
-///   `k_steady` target on `B` at `w == 1`, the ready pose at
-///   `w == 0`, `turn(ready_T, steady target, w)` between, hold `k_steady` from `w >= 1/2`);
+///   the eased support of `settledHoldArms` with `steadyPitchInterval(suit, weapon)` (with `w =
+///   min(steadyWeight(supportMargin(suit, B, weapon, left shoulder)), steadyPitchWeight(...))`:
+///   `w == 0` -> the ready pose exactly, hold `k_ready`; `w == 1` -> exactly
+///   `supportHandTarget(suit, B, weapon)`, hold `k_support`; `0 < w < 1` -> `turn(ready_T,
+///   support_T, w)`, hold `k_support` when `w >= 1/2`, else `k_ready` (eased, not the ready pose));
+///   a side arm without a row in `k_steady_pitch_intervals` (every heavy side arm on the shipped
+///   tables) is held one-handed (`w == 0`); `k_small`/`k_medium` -> right the same `k_grip` on
+///   `grip(B, weapon, right)`, left the eased steady of `settledHoldArms` with the gun's steady
+///   interval `steadyPitchInterval(suit, weapon)` (with `w = min(steadyWeight(steadyMargin(...)),
+///   steadyPitchWeight(...))`, the `k_steady` target on `B` at `w == 1`, the ready pose at `w ==
+///   0`, `turn(ready_T, steady target, w)` between, hold `k_steady` from `w >= 1/2`);
 ///   `k_large`/`k_arm` -> left `k_ready` (the laser rule makes it `k_laser` for `k_arm`), right
 ///   `k_ready`, except the Carry rule's right hand; `k_melee`/`k_none` -> both `k_ready`. Then,
 ///   whenever `laserShown(state)` or `c_class == k_arm`, the left arm instead holds `k_laser` for
@@ -453,7 +468,20 @@ inline constexpr double k_tube_lift_hint_back_share = 0.85;
 ///     gives for an incoming tube gun, else `detail::readyElbowHint(ready right arm, K.right -
 ///     K.up)` (the elbow toward the ready elbow's side, so the arm meets the ready pose). For the
 ///     carry case the hint starts from the carry's hint `detail::defaultElbowHint(K, k_right)`
-///     instead of the side-arm hold's pole hint.
+///     instead of the side-arm hold's pole hint. The left hand (not in the carry case): with
+///     `S_out` the left target `settledHoldTargets` gives for `state` with `current = previous` and
+///     `held = firingWeaponPose(state, aim, previous)` (the support, an easing support, the ready
+///     pose or the laser) and `T_left` the left target of the rules above, for `t_s <
+///     k_sidearm_swing_back_end` the left target is `turn(S_out, T_left, t_s /
+///     k_sidearm_swing_back_end)`, its hold and hint `S_out`'s below share 1/2 and `T_left`'s from
+///     it, `left_eased` when the resulting hold is `k_ready` and either end counts as off the
+///     ready pose, decided by hold and flag, not by position: an end is off it when its hold is
+///     not `k_ready` or its `left_eased` is set (so a `T_left` with hold `k_steady` counts as off
+///     it even where its target sits on the ready hand, and a `k_ready` end with `left_eased`
+///     unset counts as on it); so the
+///     first tick of the put-away shows the hand the settled side arm showed, and from
+///     `k_sidearm_swing_back_end` on the rules above alone place it. The reload and melee rules
+///     below still override it.
 ///   Open share: every arm's `open_share` is 0 except the right arm in the two side-arm rules and
 ///   the left arm in the melee grab and put-back; it is in [0, 1]. At `t == 1` (the side arm
 ///   settled) the right arm is `settledHoldArms`' right arm with `open_share` 0. Elbow: every arm
@@ -512,7 +540,10 @@ inline constexpr double k_tube_lift_hint_back_share = 0.85;
 ///   Reload. While `reloadMotion(state, now)` is engaged with progress `p` (only after a complete
 ///   switch), the left arm holds `k_reload` with target `blend(N, K(p), p / 0.2)` for `p < 0.2`,
 ///   `K(p)` for `0.2 <= p < 0.8` and `blend(K(p), N, (p - 0.8) / 0.2)` for `p >= 0.8`, where `N`
-///   is the left target the rules above give (the ready target for the side-arm pistol), `K(p)`
+///   is the left target the rules above give (for the side-arm pistol its settled left target:
+///   the support, hold `k_support`, where its interval and reach give `w == 1`, as on the light
+///   and medium suits at level aim; an easing support; or the ready target, as on the heavy suit),
+///   `K(p)`
 ///   the `k_reload` target of the planned point `X(p)` with `forward = G.forward` and grip
 ///   `k_fist`, `up = -G.up` (palm up) for `k_pistol_magazine` and `up = +G.up` (back of the hand
 ///   up) for `k_shotgun_break`: for `k_pistol_magazine` `X(p) = detail::pistolMagazineCenter(G, p)`
@@ -521,7 +552,9 @@ inline constexpr double k_tube_lift_hint_back_share = 0.85;
 ///   detail::shotgunBreakShare(p) * detail::shotgunBreakMaxRad())` (the centre of the broken
 ///   barrels' rear faces, `shotgunBreakRad`). The palm is on the planned point where its wrist is
 ///   within reach, else the wrist is at the arm's full reach toward `X(p) - f * o` (the magazine
-///   sticks out of that fist, `pistolMagazinePose`). When `N`'s hold was `k_ready`, the reload arm
+///   sticks out of that fist, `pistolMagazinePose`). When `N`'s hold was `k_ready` (the ready
+///   target, or a support or steady eased less than halfway in; not when it was `k_support`,
+///   `k_steady` or `k_laser`), the reload arm
 ///   bends toward `detail::readyElbowHint(ready left arm)` instead of the usual left hint, and its
 ///   elbow is blended toward the ready elbow by `1 - p / 0.2` for `p < 0.2` and `(p - 0.8) / 0.2`
 ///   for `p >= 0.8` (`elbow = E + (ready_elbow - E) * share`, `E` the solved elbow), so the arm
