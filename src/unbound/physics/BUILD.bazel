@@ -836,6 +836,7 @@ cc_test(
         "//unbound/kinematics:suit",
         "//unbound/kinematics:tuning",
         "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:frame_offset",
         "//unbound/modelling:weapon",
         "//unbound/state:agent",
         "//unbound/state:controls",
