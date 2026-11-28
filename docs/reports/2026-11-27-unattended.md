@@ -1,6 +1,6 @@
 # Unattended run 2026-11-27
 
-Next: D14, O7
+Next: D15, O7
 
 Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11-27, runway `docs/plans/PLAN-RUNWAY-sidearms.md`). Lane 2 runs PLAN-screen-space-outlines (art-ultra), then PLAN-crease-outline-removal, then small plans from `docs/backlog/playtest-findings-11-25.md` (planner-27-aux).
 
@@ -20,6 +20,7 @@ Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11
 - D11: sidearm-support-hand round 1 changed only Doxygen; the reviewer was not rerun (diff read), the tester was. Two smoke tests (mount_mesh_test, suit_mesh_quality_test) timed out in the worktree run at high load and passed alone at load 0.9.
 - D12: sidearm-envelopes merged without the critic's two extra shots (magazine slide-out from the revolver grip, muzzle close-up): both are pinned by the tester's reload_motion and muzzle smoke tests. The coder's weakening of the settled-hold reach test was reverted by the tester (wrong reference forward in the test); reviewer agreed.
 - D13: sidearm-models merged without a step-5 round on the critic's should-fix items (hovering reload magazine, jagged drum-rear dashes, untestable render behaviour): filed as ISSUE 26-11-28-10, -11 and -12, because the developer asked to stop after this plan. The stowed-gun check the critic could not sign off was shot by the orchestrator (light, medium, heavy; pistol, revolver, wrist crossbow; side): no visible cut into the suit at 1.8 m; the folded-crossbow comparison is left to P-WPN-88.
+- D14: resumed in session orchestrator-11-28: PLAN-deployable-fall (lane 2, planner-27-aux) committed on main as written and given to a coder; lane 1 waits for SA-4 (`PLAN-sidearm-hold.md`) from planner-11-27.
 
 ## Open points
 - O1: worktrees `agent-a68596cb99723cfea` (uncommitted `app/match_hud_view.*` edits) and `agent-a90de8ab71446d9f4` (uncommitted `maps/tools/ta_to_source.py` edit and two `ta_fit*_probe.py` scripts) were kept, not removed: their work is on no branch. Keep or discard?
