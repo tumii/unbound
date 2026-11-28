@@ -2901,6 +2901,31 @@ TEST(SerializationTest, LoadoutWithImpalerLRoundTrips) {
               weapon::WeaponType::k_impaler_l);
 }
 
+// An agent carrying the revolver in its side-arm slot, mid reload, and a revolver round in flight
+// survive a snapshot.
+TEST(SerializationTest, ARevolverCarrierAndARevolverRoundRoundTrip) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    ASSERT_FALSE(world.projectiles.empty());
+    constexpr std::size_t k_side = static_cast<std::size_t>(InventorySlot::k_weapon_1);
+    world.agents[0].spawn.loadout.weapons[k_side] = weapon::WeaponType::k_revolver;
+    world.agents[0].live.slots.current = static_cast<std::uint8_t>(k_side);
+    world.agents[0].live.slots.magazine_rounds[k_side] = 2;
+    world.agents[0].live.slots.magazine_reload_remaining[k_side] = 1'000 * ns;
+    world.projectiles[0].spawn.weapon = weapon::WeaponType::k_revolver;
+
+    WorldState const restored = deserializeWorldState(serializeWorldState(world, k_with_loadouts));
+    EXPECT_EQ(signature(restored), signature(world));
+    ASSERT_FALSE(restored.agents.empty());
+    ASSERT_FALSE(restored.projectiles.empty());
+    EXPECT_EQ(restored.agents[0].spawn.loadout.weapons[k_side], weapon::WeaponType::k_revolver);
+    EXPECT_EQ(restored.agents[0].live.slots.magazine_rounds[k_side], 2);
+    EXPECT_EQ(restored.agents[0].live.slots.magazine_reload_remaining[k_side], 1'000 * ns);
+    EXPECT_EQ(restored.projectiles[0].spawn.weapon, weapon::WeaponType::k_revolver);
+    EXPECT_EQ(projectileBody(restored.projectiles[0]),
+              weapon::describe(weapon::WeaponType::k_revolver).projectile);
+}
+
 // --- The weapon is a projectile's, an agent's arm's and a blast's
 // whole identity on the wire (deserializeWorldState's own range checks). ---
 

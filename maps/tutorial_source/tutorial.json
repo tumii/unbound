@@ -4785,6 +4785,19 @@
     {
       "kind": "box",
       "center_mm": [
+        -48000,
+        -19850,
+        29550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
         -84000,
         -19850,
         22550
@@ -7503,7 +7516,7 @@
     },
     {
       "kind": "course",
-      "name": "booth_shotgun",
+      "name": "booth_revolver",
       "z_span_mm": [
         29000,
         32000
@@ -7524,6 +7537,33 @@
         ],
         [
           -25250,
+          -20250
+        ]
+      ]
+    },
+    {
+      "kind": "course",
+      "name": "booth_shotgun",
+      "z_span_mm": [
+        29000,
+        32000
+      ],
+      "shape": "polygon",
+      "points_mm": [
+        [
+          -31250,
+          -22750
+        ],
+        [
+          -28750,
+          -22750
+        ],
+        [
+          -28750,
+          -20250
+        ],
+        [
+          -31250,
           -20250
         ]
       ]
@@ -7538,19 +7578,19 @@
       "shape": "polygon",
       "points_mm": [
         [
-          -31250,
+          -37250,
           -22750
         ],
         [
-          -28750,
+          -34750,
           -22750
         ],
         [
-          -28750,
+          -34750,
           -20250
         ],
         [
-          -31250,
+          -37250,
           -20250
         ]
       ]
@@ -7565,19 +7605,19 @@
       "shape": "polygon",
       "points_mm": [
         [
-          -37250,
+          -43250,
           -22750
         ],
         [
-          -34750,
+          -40750,
           -22750
         ],
         [
-          -34750,
+          -40750,
           -20250
         ],
         [
-          -37250,
+          -43250,
           -20250
         ]
       ]
@@ -7592,19 +7632,19 @@
       "shape": "polygon",
       "points_mm": [
         [
-          -43250,
+          -49250,
           -22750
         ],
         [
-          -40750,
+          -46750,
           -22750
         ],
         [
-          -40750,
+          -46750,
           -20250
         ],
         [
-          -43250,
+          -49250,
           -20250
         ]
       ]
@@ -9543,7 +9583,7 @@
         -21500
       ],
       "radius_mm": 2000,
-      "zone": 90,
+      "zone": 91,
       "team": 0,
       "z_span_mm": [
         28000,
@@ -9557,7 +9597,7 @@
         224000
       ],
       "radius_mm": 7000,
-      "zone": 92,
+      "zone": 93,
       "team": 0,
       "z_span_mm": [
         0,
@@ -9769,7 +9809,7 @@
       "max_distance_mm": 6000
     },
     {
-      "weapon": "shotgun",
+      "weapon": "revolver",
       "show": "name",
       "position_mm": [
         -24000,
@@ -9787,7 +9827,7 @@
       "max_distance_mm": 60000
     },
     {
-      "weapon": "shotgun",
+      "weapon": "revolver",
       "show": "stats",
       "position_mm": [
         -24000,
@@ -9805,7 +9845,7 @@
       "max_distance_mm": 6000
     },
     {
-      "weapon": "thumper",
+      "weapon": "shotgun",
       "show": "name",
       "position_mm": [
         -30000,
@@ -9823,7 +9863,7 @@
       "max_distance_mm": 60000
     },
     {
-      "weapon": "thumper",
+      "weapon": "shotgun",
       "show": "stats",
       "position_mm": [
         -30000,
@@ -9841,7 +9881,7 @@
       "max_distance_mm": 6000
     },
     {
-      "weapon": "wrist_crossbow",
+      "weapon": "thumper",
       "show": "name",
       "position_mm": [
         -36000,
@@ -9859,7 +9899,7 @@
       "max_distance_mm": 60000
     },
     {
-      "weapon": "wrist_crossbow",
+      "weapon": "thumper",
       "show": "stats",
       "position_mm": [
         -36000,
@@ -9877,7 +9917,7 @@
       "max_distance_mm": 6000
     },
     {
-      "weapon": "wrist_crossbow_ex",
+      "weapon": "wrist_crossbow",
       "show": "name",
       "position_mm": [
         -42000,
@@ -9895,10 +9935,46 @@
       "max_distance_mm": 60000
     },
     {
-      "weapon": "wrist_crossbow_ex",
+      "weapon": "wrist_crossbow",
       "show": "stats",
       "position_mm": [
         -42000,
+        -20180,
+        29750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "wrist_crossbow_ex",
+      "show": "name",
+      "position_mm": [
+        -48000,
+        -19050,
+        32000
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "wrist_crossbow_ex",
+      "show": "stats",
+      "position_mm": [
+        -48000,
         -20180,
         29750
       ],
