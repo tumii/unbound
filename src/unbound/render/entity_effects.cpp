@@ -1027,7 +1027,7 @@ void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
     if (magazine.has_value()) {
         addWeaponPart(entity_renderer,
                       unbound::WeaponPartPose{unbound::WeaponPartShape::k_box, *magazine},
-                      color_for_weapon(unbound::weapon::WeaponType::k_pistol));
+                      color_for_weapon(state.spawn.loadout.weapons[state.live.slots.current]));
     }
 }
 
