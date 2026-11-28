@@ -585,7 +585,9 @@ cc_test(
     srcs = ["laser_spotting_smoke_test.cc"],
     deps = [
         ":game_server",
+        "//src/unbound/rules:role_points",
         "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:chat",
         "//src/unbound/world:map_data",
         "//unbound/common:angle",
         "//unbound/common:units",
