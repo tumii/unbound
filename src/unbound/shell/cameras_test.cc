@@ -18,9 +18,11 @@
 #include "src/unbound/shell/requests.hpp"
 #include "src/unbound/shell/routing.hpp"
 #include "src/unbound/shell/session_datums.hpp"
+#include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/ui/bodiless_kind.hpp"
 #include "src/unbound/ui/spectator_camera.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
+#include "src/unbound/world/map_data.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/game/match_phase.hpp"
@@ -710,6 +712,29 @@ TEST_F(CamerasTest, StepWhileFollowingReturnsAFollowFrameAndAnnounces) {
     m_state.spectator_camera.freeFly();
     (void)stepSpectatorCamera(m_state, m_in, context);
     EXPECT_FALSE(m_state.follow_announcement.has_value());
+}
+
+// The shell's spectator path over a flat map: free fly diving with the down key held for 2 s of
+// 60 Hz frames never takes the camera within the free-fly clearance of the ground.
+TEST_F(CamerasTest, SmokeFreeFlyDiveOverAFlatMapStaysAboveTheGround) {
+    startWatching();
+    GameMap const map = flatFloor();
+    m_state.spectator_camera = ui::SpectatorCamera(CameraPose{{0.0, 0.0, 2000.0}, 0.0, 0.0});
+    SpectatorStepContext context;
+    context.supports_mouselook = true;
+    context.map = &map;
+    context.fly_keys.up = -1;
+    context.fly_keys.boost = true;
+    constexpr std::int64_t k_60hz_ns = 16'666'667;
+    for (int frame = 0; frame < 120; ++frame) {
+        std::optional<ui::SpectatorFrame> const out = stepSpectatorCamera(m_state, m_in, context);
+        ASSERT_TRUE(out.has_value());
+        ASSERT_TRUE(out->camera_override.has_value());
+        EXPECT_GE(out->camera_override->position_mm.z, ui::k_free_fly_clearance_mm)
+            << "frame " << frame;
+        m_in.now_ns += k_60hz_ns;
+    }
+    EXPECT_LT(m_state.spectator_camera.pose().position_mm.z, 2000.0);
 }
 
 // --- listener ---
