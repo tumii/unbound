@@ -1980,6 +1980,90 @@ TEST(SerializationTest, DeployableMineHoversByteRejectsAnythingOtherThanZeroOrOn
     EXPECT_THROW((void)deserializeWorldState(garbage), std::runtime_error);
 }
 
+TEST(SerializationTest, AFallingAndARestingDeployableRoundTripFallingAndFallVelocity) {
+    WorldState world = makeVariedWorld();
+    DeployableState falling = makeDeployableAlpha();
+    falling.live.falling = true;
+    falling.live.fall_velocity = Vec3<ExactSpeed>{1234 * mm / s, -567 * mm / s, -89'012 * mm / s};
+    DeployableState resting = makeDeployableBeta();
+    resting.live.falling = false;
+    resting.live.fall_velocity = Vec3<ExactSpeed>{};
+    world.deployables = {falling, resting};
+
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    ASSERT_EQ(restored.deployables.size(), 2U);
+    EXPECT_TRUE(restored.deployables[0].live.falling);
+    EXPECT_EQ(restored.deployables[0].live.fall_velocity.x, falling.live.fall_velocity.x);
+    EXPECT_EQ(restored.deployables[0].live.fall_velocity.y, falling.live.fall_velocity.y);
+    EXPECT_EQ(restored.deployables[0].live.fall_velocity.z, falling.live.fall_velocity.z);
+    EXPECT_FALSE(restored.deployables[1].live.falling);
+    EXPECT_EQ(restored.deployables[1].live.fall_velocity.x, 0 * mm / s);
+    EXPECT_EQ(restored.deployables[1].live.fall_velocity.y, 0 * mm / s);
+    EXPECT_EQ(restored.deployables[1].live.fall_velocity.z, 0 * mm / s);
+}
+
+namespace {
+
+// The index of the single byte two equal-sized encodings differ in, or `a.size()` when they do not
+// differ in exactly one byte.
+std::size_t singleDifferingByte(std::vector<std::byte> const& a, std::vector<std::byte> const& b) {
+    if (a.size() != b.size()) return a.size();
+    std::size_t index = a.size();
+    int count = 0;
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        if (a[i] != b[i]) {
+            index = i;
+            ++count;
+        }
+    }
+    return count == 1 ? index : a.size();
+}
+
+}  // namespace
+
+TEST(SerializationTest, DeployableFallingByteRejectsAnythingOtherThanZeroOrOne) {
+    WorldState world = makeVariedWorld();
+    DeployableState d = makeDeployableAlpha();
+    d.live.falling = false;
+    world.deployables = {d};
+    std::vector<std::byte> const resting = serializeWorldState(world);
+    d.live.falling = true;
+    world.deployables = {d};
+    std::vector<std::byte> const falling = serializeWorldState(world);
+
+    std::size_t const i = singleDifferingByte(resting, falling);
+    ASSERT_LT(i, resting.size()) << "falling must land in exactly one wire byte";
+    EXPECT_EQ(resting[i], std::byte{0});
+    EXPECT_EQ(falling[i], std::byte{1});
+
+    std::vector<std::byte> garbage = falling;
+    garbage[i] = std::byte{2};
+    EXPECT_THROW((void)deserializeWorldState(garbage), std::runtime_error);
+}
+
+TEST(SerializationTest, DeployableFallVelocityWithoutFallingIsRejected) {
+    WorldState world = makeVariedWorld();
+    DeployableState d = makeDeployableAlpha();
+    d.live.falling = false;
+    world.deployables = {d};
+    std::vector<std::byte> const resting = serializeWorldState(world);
+    d.live.falling = true;
+    world.deployables = {d};
+    std::vector<std::byte> const falling_still = serializeWorldState(world);
+    std::size_t const i = singleDifferingByte(resting, falling_still);
+    ASSERT_LT(i, resting.size());
+
+    // A falling record with a velocity decodes; the same record with the falling byte cleared does
+    // not.
+    d.live.fall_velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -5000 * mm / s};
+    world.deployables = {d};
+    std::vector<std::byte> moving = serializeWorldState(world);
+    ASSERT_EQ(moving[i], std::byte{1});
+    EXPECT_NO_THROW((void)deserializeWorldState(moving));
+    moving[i] = std::byte{0};
+    EXPECT_THROW((void)deserializeWorldState(moving), std::runtime_error);
+}
+
 TEST(SerializationTest, DeployableAimPitchOutOfRangeThrows) {
     WorldState world = makeVariedWorld();
     DeployableState d = makeDeployableAlpha();
