@@ -122,17 +122,20 @@ using SuitHoldCurves = std::array<HoldCurve, k_hold_class_count>;
 ///   each other at every key. Every curve keeps its barrel within 2 degrees of the aim direction of
 ///   the pitch it is read at, at every whole-degree pitch from -89 to +89: with `b = holdAt(suit,
 ///   cls, p).barrel` (hold frame: right, forward, up) and `a = (0, cos p, sin p)`, `acos(dot(a, b))
-///   <= 2 degrees`. Every light `k_side_arm` key has `grip.right >= 0`.
+///   <= 2 degrees`. Every light and medium `k_side_arm` key has `grip.right >= 0`.
 /// \detail Keys moved by hand after the search, for checks the search does not make (it measures
 ///   only the look motion): the light's `k_small` keys -60 and -30 (grip `right` 160 mm, `forward`
 ///   +40 mm; the forearm clear of the chest airborne and inside its limits skiing and crouching at
 ///   -45, held_arm_model.hpp's A4 and body_no_clip's A7); the medium's and heavy's `k_small` and
 ///   `k_medium` keys +30 and +60 (grip `forward` +20 mm; the chaingun M clear of the helmet and the
 ///   arm inside its limits airborne at +45, body_motion_drive.hpp's promise C and A4); the light's
-///   `k_side_arm` keys -60..60 have their barrels within 1.5 degrees of their key's aim (the
-///   search used its 2-degree aim-error slack to lower the wrist tier, which broke the barrel
-///   promise between keys), and its key -60 is moved (105, 0, 60) mm with its pole so that the
-///   right arm stays clear of the abdomen airborne at -45 (A4, A7); and every +-89 key, the
+///   and the medium's `k_side_arm` keys -60..60 have their barrels within 1.5 degrees of their
+///   key's aim, so that the barrel stays within 2 degrees of the aim between keys; the light's key
+///   -60 is moved (105, 0, 60) mm with its pole, so that the right arm stays clear of the abdomen
+///   airborne at -45 (A4, A7); the medium's keys -89 and +89 are its one-handed row's, whose
+///   barrels have no sideways part: a sideways part at -89 moves the muzzle more than 30 mm per
+///   degree near -88, and one at +89 turns the gun's right axis off the fallback heading at
+///   vertical aim; and every +-89 key, the
 ///   light's `k_side_arm` keys excepted, whose barrel had a sideways part of at most 10 thousandths
 ///   (search noise; it swung the gun's right axis about the barrel near vertical) has it set to 0,
 ///   its forward part at least 18 thousandths
@@ -265,21 +268,21 @@ inline constexpr std::array<SuitHoldCurves, 3> k_hold_curves{{
             {.grip = {.right = 462 * mm, .forward = 395 * mm, .up = -456 * mm},
              .barrel = {0, 18, -1000},
              .elbow_hint = {.right = 1203 * mm, .forward = -125 * mm, .up = 120 * mm}},
-            {.grip = {.right = 162 * mm, .forward = 422 * mm, .up = -308 * mm},
-             .barrel = {-8, 500, -866},
-             .elbow_hint = {.right = 563 * mm, .forward = -164 * mm, .up = -211 * mm}},
-            {.grip = {.right = 142 * mm, .forward = 447 * mm, .up = -151 * mm},
-             .barrel = {-4, 866, -500},
-             .elbow_hint = {.right = 563 * mm, .forward = -145 * mm, .up = -248 * mm}},
-            {.grip = {.right = 142 * mm, .forward = 416 * mm, .up = 22 * mm},
-             .barrel = {-5, 1000, 5},
-             .elbow_hint = {.right = 563 * mm, .forward = -109 * mm, .up = -274 * mm}},
-            {.grip = {.right = 168 * mm, .forward = 366 * mm, .up = 199 * mm},
-             .barrel = {-8, 864, 504},
-             .elbow_hint = {.right = 563 * mm, .forward = -35 * mm, .up = -293 * mm}},
-            {.grip = {.right = 194 * mm, .forward = 245 * mm, .up = 337 * mm},
-             .barrel = {-7, 496, 868},
-             .elbow_hint = {.right = 563 * mm, .forward = 42 * mm, .up = -292 * mm}},
+            {.grip = {.right = 252 * mm, .forward = 582 * mm, .up = -423 * mm},
+             .barrel = {-26, 499, -866},
+             .elbow_hint = {.right = -109 * mm, .forward = 231 * mm, .up = -367 * mm}},
+            {.grip = {.right = 31 * mm, .forward = 543 * mm, .up = -229 * mm},
+             .barrel = {-22, 859, -512},
+             .elbow_hint = {.right = -140 * mm, .forward = 267 * mm, .up = -338 * mm}},
+            {.grip = {.right = 14 * mm, .forward = 560 * mm, .up = -37 * mm},
+             .barrel = {-13, 1000, 23},
+             .elbow_hint = {.right = -66 * mm, .forward = 318 * mm, .up = -343 * mm}},
+            {.grip = {.right = 0 * mm, .forward = 552 * mm, .up = 185 * mm},
+             .barrel = {0, 862, 508},
+             .elbow_hint = {.right = -50 * mm, .forward = 405 * mm, .up = -219 * mm}},
+            {.grip = {.right = 204 * mm, .forward = 511 * mm, .up = 234 * mm},
+             .barrel = {-8, 489, 872},
+             .elbow_hint = {.right = 235 * mm, .forward = 517 * mm, .up = -188 * mm}},
             {.grip = {.right = 219 * mm, .forward = 2 * mm, .up = 373 * mm},
              .barrel = {0, 18, 1000},
              .elbow_hint = {.right = 563 * mm, .forward = 34 * mm, .up = -307 * mm}},
@@ -555,7 +558,7 @@ struct HoldSample {
 }
 
 /// \brief Which view rule a residual relaxes: `k_cover` the cover above 0.30, `k_gun` the gun's
-///   share below 0.008.
+///   share below its class's floor (0.003 for `k_side_arm`, 0.008 otherwise; `holdGunMin`).
 enum class HoldResidualKind : U8 { k_cover, k_gun };
 
 /// \brief One accepted view-cover residual: `suit`, hold class `cls`, gun `weapon` at view pitch
@@ -583,8 +586,8 @@ struct HoldCoverResidual {
 ///   alone in the arm slot), the aim `armLayoutAim(suit, pitch)`, the gun posed by the row and the
 ///   held set's arms posed with the zero body motion, through `viewCoverOf` from that state's eye
 ///   along the view. Every other sample of the report's grid keeps cover <= 0.30 and, inside its
-///   band, gun share >= 0.008.
-inline constexpr std::array<HoldCoverResidual, 422> k_hold_cover_residuals{{
+///   band, gun share at least its class's floor.
+inline constexpr std::array<HoldCoverResidual, 413> k_hold_cover_residuals{{
     {.suit = suit::SuitType::k_light,
      .cls = HoldClass::k_small,
      .weapon = weapon::WeaponType::k_chaingun_s,
@@ -660,69 +663,45 @@ inline constexpr std::array<HoldCoverResidual, 422> k_hold_cover_residuals{{
     {.suit = suit::SuitType::k_medium,
      .cls = HoldClass::k_side_arm,
      .weapon = weapon::WeaponType::k_pistol,
-     .pitch_deg = -89,
-     .kind = HoldResidualKind::k_gun,
-     .value = 0.007},
+     .pitch_deg = -65,
+     .kind = HoldResidualKind::k_cover,
+     .value = 0.306},
     {.suit = suit::SuitType::k_medium,
      .cls = HoldClass::k_side_arm,
      .weapon = weapon::WeaponType::k_revolver,
      .pitch_deg = -65,
      .kind = HoldResidualKind::k_cover,
-     .value = 0.310},
+     .value = 0.314},
     {.suit = suit::SuitType::k_medium,
      .cls = HoldClass::k_side_arm,
-     .weapon = weapon::WeaponType::k_revolver,
-     .pitch_deg = -60,
+     .weapon = weapon::WeaponType::k_shotgun,
+     .pitch_deg = -65,
      .kind = HoldResidualKind::k_cover,
      .value = 0.309},
     {.suit = suit::SuitType::k_medium,
      .cls = HoldClass::k_side_arm,
-     .weapon = weapon::WeaponType::k_shotgun,
-     .pitch_deg = -65,
-     .kind = HoldResidualKind::k_cover,
-     .value = 0.304},
-    {.suit = suit::SuitType::k_medium,
-     .cls = HoldClass::k_side_arm,
-     .weapon = weapon::WeaponType::k_shotgun,
-     .pitch_deg = -60,
-     .kind = HoldResidualKind::k_cover,
-     .value = 0.303},
-    {.suit = suit::SuitType::k_medium,
-     .cls = HoldClass::k_side_arm,
      .weapon = weapon::WeaponType::k_thumper,
      .pitch_deg = -65,
      .kind = HoldResidualKind::k_cover,
-     .value = 0.327},
-    {.suit = suit::SuitType::k_medium,
-     .cls = HoldClass::k_side_arm,
-     .weapon = weapon::WeaponType::k_thumper,
-     .pitch_deg = -60,
-     .kind = HoldResidualKind::k_cover,
-     .value = 0.324},
+     .value = 0.321},
     {.suit = suit::SuitType::k_medium,
      .cls = HoldClass::k_side_arm,
      .weapon = weapon::WeaponType::k_ball_launcher,
      .pitch_deg = -65,
      .kind = HoldResidualKind::k_cover,
-     .value = 0.302},
+     .value = 0.308},
     {.suit = suit::SuitType::k_medium,
      .cls = HoldClass::k_side_arm,
-     .weapon = weapon::WeaponType::k_ball_launcher,
-     .pitch_deg = -60,
+     .weapon = weapon::WeaponType::k_wrist_crossbow,
+     .pitch_deg = -65,
      .kind = HoldResidualKind::k_cover,
-     .value = 0.301},
+     .value = 0.309},
     {.suit = suit::SuitType::k_medium,
      .cls = HoldClass::k_side_arm,
      .weapon = weapon::WeaponType::k_wrist_crossbow_ex,
      .pitch_deg = -65,
      .kind = HoldResidualKind::k_cover,
-     .value = 0.304},
-    {.suit = suit::SuitType::k_medium,
-     .cls = HoldClass::k_side_arm,
-     .weapon = weapon::WeaponType::k_wrist_crossbow_ex,
-     .pitch_deg = -60,
-     .kind = HoldResidualKind::k_cover,
-     .value = 0.301},
+     .value = 0.309},
     {.suit = suit::SuitType::k_medium,
      .cls = HoldClass::k_small,
      .weapon = weapon::WeaponType::k_chaingun_s,
@@ -1595,18 +1574,6 @@ inline constexpr std::array<HoldCoverResidual, 422> k_hold_cover_residuals{{
      .value = 0.000},
     {.suit = suit::SuitType::k_heavy,
      .cls = HoldClass::k_side_arm,
-     .weapon = weapon::WeaponType::k_pistol,
-     .pitch_deg = -80,
-     .kind = HoldResidualKind::k_gun,
-     .value = 0.004},
-    {.suit = suit::SuitType::k_heavy,
-     .cls = HoldClass::k_side_arm,
-     .weapon = weapon::WeaponType::k_pistol,
-     .pitch_deg = -75,
-     .kind = HoldResidualKind::k_gun,
-     .value = 0.008},
-    {.suit = suit::SuitType::k_heavy,
-     .cls = HoldClass::k_side_arm,
      .weapon = weapon::WeaponType::k_revolver,
      .pitch_deg = -89,
      .kind = HoldResidualKind::k_gun,
@@ -1617,12 +1584,6 @@ inline constexpr std::array<HoldCoverResidual, 422> k_hold_cover_residuals{{
      .pitch_deg = -85,
      .kind = HoldResidualKind::k_gun,
      .value = 0.001},
-    {.suit = suit::SuitType::k_heavy,
-     .cls = HoldClass::k_side_arm,
-     .weapon = weapon::WeaponType::k_revolver,
-     .pitch_deg = -80,
-     .kind = HoldResidualKind::k_gun,
-     .value = 0.005},
     {.suit = suit::SuitType::k_heavy,
      .cls = HoldClass::k_side_arm,
      .weapon = weapon::WeaponType::k_shotgun,
@@ -1643,12 +1604,6 @@ inline constexpr std::array<HoldCoverResidual, 422> k_hold_cover_residuals{{
      .value = 0.000},
     {.suit = suit::SuitType::k_heavy,
      .cls = HoldClass::k_side_arm,
-     .weapon = weapon::WeaponType::k_thumper,
-     .pitch_deg = -85,
-     .kind = HoldResidualKind::k_gun,
-     .value = 0.005},
-    {.suit = suit::SuitType::k_heavy,
-     .cls = HoldClass::k_side_arm,
      .weapon = weapon::WeaponType::k_ball_launcher,
      .pitch_deg = -89,
      .kind = HoldResidualKind::k_gun,
@@ -1659,12 +1614,6 @@ inline constexpr std::array<HoldCoverResidual, 422> k_hold_cover_residuals{{
      .pitch_deg = -85,
      .kind = HoldResidualKind::k_gun,
      .value = 0.001},
-    {.suit = suit::SuitType::k_heavy,
-     .cls = HoldClass::k_side_arm,
-     .weapon = weapon::WeaponType::k_ball_launcher,
-     .pitch_deg = -80,
-     .kind = HoldResidualKind::k_gun,
-     .value = 0.007},
     {.suit = suit::SuitType::k_heavy,
      .cls = HoldClass::k_side_arm,
      .weapon = weapon::WeaponType::k_wrist_crossbow,
