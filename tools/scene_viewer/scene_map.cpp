@@ -12,6 +12,7 @@ namespace unbound::tools {
 GameMap resolveSceneMap(std::string const& map_name) {
     if (map_name.empty()) return viewerStageMap();
     if (map_name == "flat") return flatGroundMap(k_scene_flat_half_cells);
+    // ISSUE 26-11-28-15 The map file extension is spelled in several places
     if (std::string_view(map_name).ends_with(".ubdmap")) return loadMap(map_name);
     return loadMap(platform::resolveRuntimePath("maps/" + map_name + ".ubdmap"));
 }

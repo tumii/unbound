@@ -1,7 +1,7 @@
 # Rabbit Hole mouths: lip face along the approach, wide end strip, eye in solid
 
 Area: maps/rabbit_hole
-Where: maps/rabbit_hole_source/gen_rabbit_hole.py `regions()` mouth polygons and lip; src/unbound/render/first_person_eye_rabbit_hole_test.cc
+Where: maps/ubd_rabbit_hole_source/gen_rabbit_hole.py `regions()` mouth polygons and lip; src/unbound/render/first_person_eye_rabbit_hole_test.cc
 
 The mouths read as ovals from the front and above; done when each item below is resolved or judged acceptable in playtest P-MAP-58.
 

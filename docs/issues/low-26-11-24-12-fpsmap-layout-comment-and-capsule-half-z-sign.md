@@ -1,4 +1,4 @@
-# .fpsmap layout comment out of order; capsule half_z sign unguarded
+# .ubdmap layout comment out of order; capsule half_z sign unguarded
 
 Area: world (map format, structure geometry)
 Where: `src/unbound/world/map_data.cpp` byte-layout comment; `src/unbound/world/structure_sphere.hpp`, `structure_footprint.hpp`, `structure_bounds.hpp`, `structure_contains.cpp` `capsuleContains`

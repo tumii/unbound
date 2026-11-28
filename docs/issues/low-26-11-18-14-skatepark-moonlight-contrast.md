@@ -1,7 +1,7 @@
 # Skatepark under the moon: pipe walls and upper-floor grid barely read
 
 Area: render scene light, skatepark map
-Where: `maps/skatepark_source/gen_skatepark.py` (moon levels, pipe and grid colours), `render/scene_light.hpp`
+Where: `maps/ubd_skatepark_source/gen_skatepark.py` (moon levels, pipe and grid colours), `render/scene_light.hpp`
 
 Done when, under the skatepark moon, the moonlit pipe wall is visibly lighter than the opposite one and the upper-floor grid cells stay visible.
 
