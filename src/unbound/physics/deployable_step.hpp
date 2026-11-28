@@ -51,12 +51,19 @@ namespace unbound {
 /// \brief Where the arm puts a placed deployable of `kind`: along the horizontal aim from the
 ///   placer's capsule centre (`aim_target`, else `view_yaw` when the aim has no
 ///   horizontal part), at a reach clamped to [suit radius + half extent + k_deploy_clearance_mm,
-///   k_deploy_reach_max_mm], on the ground found by a downward clearanceAlong cast from 1 m
-///   above the placer's feet (range 4 m, step 50 mm); the returned centre sits half the kind's
-///   height above that ground.
-/// \detail No ground within range, or a start sample already solid (the spot is inside a wall),
-///   places it at the placer's own feet height. Deployables are not ground (map solids only).
-///   Pure; int-mm result.
+///   k_deploy_reach_max_mm], on the ground below that spot; the returned centre sits half the
+///   kind's height above that ground.
+/// \detail The ground is found by a downward clearanceAlong cast from k_deploy_probe_up_mm above
+///   the placer's feet (range k_deploy_probe_range_mm, step k_deploy_probe_step_mm): its first
+///   solid sample is the ground. A start sample that is already solid (the spot is inside a wall
+///   or structure) places it at the placer's own feet height. When the cast meets nothing (the
+///   placer flies higher above the floor than the cast reaches), the ground is the highest floor
+///   below the cast's start at the spot: the top of the highest solid run of the column that
+///   begins at or below the start height (floorUnder: terrain layers and regions), or the top of
+///   a structure the vertical line through the spot passes, whose whole span at that line lies
+///   at or below the start height, whichever is higher. Nothing below either (no layer, no
+///   structure under the spot) places it at the placer's own feet height. Deployables are not
+///   ground (map solids only). Pure; int-mm result.
 /// \todo ISSUE 26-10-01-06 No feedback for a refused deployable placement
 /// \todo ISSUE 26-10-01-19 Marker/turret test and script nits
 [[nodiscard]] Vec3Point<ExactLength> deployPlacement(PlayerState const& placer,
