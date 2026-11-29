@@ -63,8 +63,6 @@ struct WeaponPartPose {
     WeaponBoxPose pose;
     /// The part's `WeaponPart::corner_radius` (a `k_rounded_box`'s); 0 for every other shape.
     Length corner_radius{};
-    /// The part's `WeaponPart::dark`; false for the trigger box, the rail and the magazine.
-    bool dark = false;
 };
 
 /// \brief A fixed-capacity list of posed parts (no allocation in the pose path): room for
@@ -86,7 +84,7 @@ struct WeaponPartPoses {
 ///   unaffected, its `half_extents.x == .y`); `forward` is the envelope's; `half_extents` is the
 ///   part's own `weaponFrameVec(half_extents)`. A `k_frustum` part is
 ///   posed like a box part; its `half_extents` keep the frustum meaning (x front radius, y rear
-///   radius, z half length). Every posed part carries its `WeaponPart::dark`.
+///   radius, z half length).
 ///
 ///   A folding part (`folds == true`) with `offset (σ s, f, r)`, `σ = ±1`, `s =
 ///   half_extents.right`, `α = fold * π / 2`, in the unrolled weapon frame: hinge `H = (0, f, r)`,
@@ -121,7 +119,7 @@ struct WeaponPartPoses {
 ///   weaponFrameVec(part.half_extents)`); it does not read `envelope.half_extents`. After it, when
 ///   `weaponMagazineBox(type, carrier)` is engaged, one more `k_box` part, the last: the seated
 ///   magazine, posed the same way from its own offset and half extents, whatever `spin_rad`,
-///   `fold` and `break_rad`. Neither is dark. So the light pistol on a hand-held carrier
+///   `fold` and `break_rad`. So the light pistol on a hand-held carrier
 ///   (`k_side_arm`, `k_small`, `k_medium`) ends in its trigger box, then its magazine; every other
 ///   side-arm, small or medium gun ends in its trigger box there, and every gun (side arm through
 ///   large, the railgun, the grapple launcher) ends in its rail on a robot carrier (`k_arm`,
@@ -219,7 +217,7 @@ struct WeaponPartPoses {
         Vec3<double> const up = to_world(rolled(local_up));
         result.parts[i] =
             WeaponPartPose{part.shape, WeaponBoxPose{center, forward, right, up, half_extents},
-                           MilliMeterF64{part.corner_radius}, part.dark};
+                           MilliMeterF64{part.corner_radius}};
     }
     result.count = n;
     append_underside();
@@ -228,20 +226,20 @@ struct WeaponPartPoses {
 
 /// \brief `parts` without the seated reload part of `type` on `carrier`: for `k_pistol` with
 ///   `weaponMagazineBox(type, carrier)` engaged, `parts` with its last entry dropped; for
-///   `k_revolver`, `parts` with entries 5 to 11 (the drum and its chambers) removed and the
-///   entries after them moved up in order; `parts` unchanged otherwise. Meant for
+///   `k_revolver`, `parts` with entry 4 (the drum) removed and the entries
+///   after it moved up in order; `parts` unchanged otherwise. Meant for
 ///   `drawnWeaponParts` of the same `type` and `carrier`, while `looseReloadParts` is not empty.
 ///   Pure.
 /// \pre for `k_pistol` with the magazine engaged `parts.count >= 1`; for `k_revolver`
-///   `parts.count >= 12`.
+///   `parts.count >= 5`.
 [[nodiscard]] inline WeaponPartPoses withoutSeatedReloadPart(WeaponPartPoses parts,
                                                              weapon::WeaponType type,
                                                              weapon::WeaponCategoryType carrier) {
     if (type == weapon::WeaponType::k_pistol && weaponMagazineBox(type, carrier).has_value()) {
         --parts.count;
     } else if (type == weapon::WeaponType::k_revolver) {
-        std::size_t constexpr k_first = 5;
-        std::size_t constexpr k_removed = 7;
+        std::size_t constexpr k_first = 4;
+        std::size_t constexpr k_removed = 1;
         for (std::size_t i = k_first; i + k_removed < parts.count; ++i) {
             parts.parts[i] = parts.parts[i + k_removed];
         }
@@ -271,11 +269,11 @@ struct WeaponPartPoses {
 ///   `reloadMotion(state, now)`:
 ///   - `k_pistol_magazine` and `p < 0.8`: one `k_box` part, centre
 ///     `*detail::pistolMagazineCenter(G, suit, p)`, `G`'s axes, half extents
-///     `weaponFrameVec(k_pistol_magazine_half_extents)`, not dark;
-///   - `k_revolver_drum` and `p < 0.8`: the seven parts 5 to 11 of `weaponPartPoses(G,
-///     k_revolver, 0, 0, 0, k_side_arm)` (the drum cylinder, then its six dark chambers, in that
-///     order), each translated by `X - detail::revolverDrumSeat(G)` with `X` the old drum's centre
-///     for `p < 0.4` and the new drum's for `0.4 <= p < 0.8`, axes and half extents unchanged;
+///     `weaponFrameVec(k_pistol_magazine_half_extents)`;
+///   - `k_revolver_drum` and `p < 0.8`: one part, part 4 of `weaponPartPoses(G,
+///     k_revolver, 0, 0, 0, k_side_arm)` (the drum cylinder), translated by
+///     `X - detail::revolverDrumSeat(G)` with `X` the old drum's centre for `p < 0.4` and the
+///     new drum's for `0.4 <= p < 0.8`, axes and half extents unchanged;
 ///   - otherwise (no reload, `k_shotgun_break`, `p >= 0.8`) none (`count == 0`).
 ///   At `p = 0` the parts coincide with the seated ones. Pure.
 /// \pre as `weaponBoxPoses`.
@@ -303,8 +301,8 @@ struct WeaponPartPoses {
     Vec3<Length> const shift = center - detail::revolverDrumSeat(held);
     WeaponPartPoses const seated = weaponPartPoses(held, weapon::WeaponType::k_revolver, 0.0, 0.0,
                                                    0.0, weapon::WeaponCategoryType::k_side_arm);
-    std::size_t constexpr k_first = 5;
-    std::size_t constexpr k_drum_parts = 7;
+    std::size_t constexpr k_first = 4;
+    std::size_t constexpr k_drum_parts = 1;
     for (std::size_t i = 0; i < k_drum_parts; ++i) {
         result.parts[i] = seated.parts[k_first + i];
         result.parts[i].pose.center = result.parts[i].pose.center + shift;

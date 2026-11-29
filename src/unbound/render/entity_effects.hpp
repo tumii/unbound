@@ -772,11 +772,10 @@ struct RoundedBoxSolids {
 ///   `addOrientedBox`, `k_cylinder` parts via `addOrientedCylinder(center, forward, half_extents.x,
 ///   half_extents.z, colour)`, `k_frustum` parts via `addOrientedFrustum(center - forward *
 ///   half_extents.z, center + forward * half_extents.z, half_extents.y, half_extents.x, colour)`:
-///   rear radius at the rear end, front radius at the front end; a part with `dark`, a bore or a
-///   chamber mouth, in `scaledRgb(colour, k_weapon_part_dark_scale)` instead of `colour`), plus
+///   rear radius at the rear end, front radius at the front end), plus
 ///   every part of `looseReloadParts(state, aim, now)` in the colour of the weapon being
-///   reloaded, `color_for_weapon(state.spawn.loadout.weapons[state.live.slots.current])` (a dark
-///   part in the dark scale; the 2D view skips dark parts as everywhere); while it is not empty,
+///   reloaded, `color_for_weapon(state.spawn.loadout.weapons[state.live.slots.current])`;
+///   while it is not empty,
 ///   the current slot's parts are drawn through `withoutSeatedReloadPart` (the loose parts replace
 ///   the seated magazine or drum, so neither is ever drawn twice). `aim`
 ///   drives every hand/shoulder/side/back pose's orientation -- the caller supplies it (the ego's

@@ -379,20 +379,12 @@ inline constexpr MilliMeterI32 k_revolver_chamber_ring_radius =
 inline constexpr MilliMeterI32 k_revolver_drum_radius =
     k_revolver_chamber_ring_radius + k_bullet_draw_radius + k_revolver_drum_wall;
 
-/// \brief How far a dark bore or chamber stands proud of the face it opens on, and how far a
-///   barrel's front face sits behind the envelope's front face (so the bore ends on the muzzle
-///   plane). Engineering: visible, too small to change any check.
-inline constexpr MilliMeterI32 k_weapon_bore_relief = 1 * mm;
-
-/// \brief The half length of a dark bore part at a muzzle. Engineering.
-inline constexpr MilliMeterI32 k_weapon_bore_mark_half_length = 5 * mm;
-
 /// \brief The light pistol's receiver half length: the receiver covers the rear of the envelope
 ///   and the trigger box below it. Engineering.
 inline constexpr MilliMeterI32 k_pistol_receiver_half_length = 55 * mm;
 
 /// \brief The light pistol's round barrel half length; its front face sits
-///   `k_weapon_bore_relief` behind the envelope's front, its rear inside the receiver.
+///   on the envelope's front, its rear inside the receiver.
 inline constexpr MilliMeterI32 k_pistol_barrel_half_length = 50 * mm;
 
 /// \brief The revolver frame's half width (rear frame and straps); narrower than
@@ -567,18 +559,15 @@ inline constexpr std::array<WeaponPart, 1> k_railgun_parts{{
      .half_extents = weaponBoxHalfExtents(weapon::WeaponType::k_railgun)},
 }};
 
-/// \brief The light pistol's three parts, with `E` its envelope: the receiver box over the rear
+/// \brief The light pistol's two parts, with `E` its envelope: [0] the receiver box over the rear
 ///   (`(0, -E.forward + k_pistol_receiver_half_length, 0)`, half extents `(E.right,
-///   k_pistol_receiver_half_length, E.up)`), the round barrel on the axis (radius
+///   k_pistol_receiver_half_length, E.up)`), [1] the round barrel on the axis (radius
 ///   `weaponBoreHalfExtents(k_pistol).right`, half length `k_pistol_barrel_half_length`, front
-///   face `k_weapon_bore_relief` behind `E.forward`), and the dark bore on the axis (radius
-///   `drawnRoundRadius(k_pistol)`, half length `k_weapon_bore_mark_half_length`, front face at
-///   `E.forward`).
-[[nodiscard]] constexpr std::array<WeaponPart, 3> pistolParts() {
+///   face at `E.forward`).
+[[nodiscard]] constexpr std::array<WeaponPart, 2> pistolParts() {
     weapon::WeaponType const type = weapon::WeaponType::k_pistol;
     FrameOffsetMm const envelope = weaponBoxHalfExtents(type);
     MilliMeterI32 const barrel_radius = weaponBoreHalfExtents(type).right;
-    MilliMeterI32 const bore_radius = drawnRoundRadius(type);
     return {{
         {.shape = WeaponPartShape::k_box,
          .offset = {.right = 0 * mm,
@@ -589,46 +578,33 @@ inline constexpr std::array<WeaponPart, 1> k_railgun_parts{{
                           .up = envelope.up}},
         {.shape = WeaponPartShape::k_cylinder,
          .offset = {.right = 0 * mm,
-                    .forward =
-                        envelope.forward - k_weapon_bore_relief - k_pistol_barrel_half_length,
+                    .forward = envelope.forward - k_pistol_barrel_half_length,
                     .up = 0 * mm},
          .half_extents = {.right = barrel_radius,
                           .forward = k_pistol_barrel_half_length,
                           .up = barrel_radius}},
-        {.shape = WeaponPartShape::k_cylinder,
-         .offset = {.right = 0 * mm,
-                    .forward = envelope.forward - k_weapon_bore_mark_half_length,
-                    .up = 0 * mm},
-         .half_extents = {.right = bore_radius,
-                          .forward = k_weapon_bore_mark_half_length,
-                          .up = bore_radius},
-         .dark = true},
     }};
 }
 
-inline constexpr std::array<WeaponPart, 3> k_pistol_parts = pistolParts();
+inline constexpr std::array<WeaponPart, 2> k_pistol_parts = pistolParts();
 
-/// \brief The revolver's twelve parts, with `E` its envelope, `R =
-///   k_revolver_chamber_ring_radius` and `f = -E.forward + 2 * k_revolver_rear_half_length +
-///   k_revolver_drum_half_length` (the drum's centre): the rear frame box, the top and the bottom
-///   strap box, the square barrel box at `up = R` (from `k_weapon_bore_relief` inside the drum's
-///   front face to `k_weapon_bore_relief` behind `E.forward`), the dark bore at `up = R` (front
-///   face at `E.forward`), the drum cylinder on the envelope axis, then six dark chamber cylinders
-///   `k_weapon_bore_relief` proud of both drum faces: chamber `k` at angle `k pi / 3` from `+up`
-///   toward `-right` on a ring of radius `R` about the drum axis, offsets rounded to whole mm (the
-///   first on the barrel's line).
-[[nodiscard]] constexpr std::array<WeaponPart, 12> revolverParts() {
+/// \brief The revolver's five parts, with `E` its envelope, `R = k_revolver_chamber_ring_radius`
+///   and `f = -E.forward + 2 * k_revolver_rear_half_length + k_revolver_drum_half_length` (the
+///   drum's centre): [0] the rear frame box, [1] the top and [2] the bottom strap box, [3] the
+///   square barrel box at `up = R` from the drum's front face `f + k_revolver_drum_half_length` to
+///   `E.forward`, [4] the drum cylinder on the envelope axis at `forward = f`, radius
+///   `k_revolver_drum_radius`. Only the drum reaches beyond `k_revolver_frame_half_width` in
+///   `right`.
+[[nodiscard]] constexpr std::array<WeaponPart, 5> revolverParts() {
     weapon::WeaponType const type = weapon::WeaponType::k_revolver;
     FrameOffsetMm const envelope = weaponBoxHalfExtents(type);
     MilliMeterI32 const barrel_half_section = weaponBoreHalfExtents(type).right;
-    MilliMeterI32 const bore_radius = drawnRoundRadius(type);
     MilliMeterI32 const drum_forward =
         -envelope.forward + (2 * k_revolver_rear_half_length) + k_revolver_drum_half_length;
     MilliMeterI32 const strap_up = envelope.up - k_revolver_strap_half_thickness;
-    MilliMeterI32 const barrel_rear =
-        drum_forward + k_revolver_drum_half_length - k_weapon_bore_relief;
-    MilliMeterI32 const barrel_front = envelope.forward - k_weapon_bore_relief;
-    std::array<WeaponPart, 12> parts{};
+    MilliMeterI32 const barrel_rear = drum_forward + k_revolver_drum_half_length;
+    MilliMeterI32 const barrel_front = envelope.forward;
+    std::array<WeaponPart, 5> parts{};
     parts[0] = WeaponPart{.shape = WeaponPartShape::k_box,
                           .offset = {.right = 0 * mm,
                                      .forward = -envelope.forward + k_revolver_rear_half_length,
@@ -651,36 +627,14 @@ inline constexpr std::array<WeaponPart, 3> k_pistol_parts = pistolParts();
                                            .forward = (barrel_front - barrel_rear) / 2,
                                            .up = barrel_half_section}};
     parts[4] = WeaponPart{.shape = WeaponPartShape::k_cylinder,
-                          .offset = {.right = 0 * mm,
-                                     .forward = envelope.forward - k_weapon_bore_mark_half_length,
-                                     .up = k_revolver_chamber_ring_radius},
-                          .half_extents = {.right = bore_radius,
-                                           .forward = k_weapon_bore_mark_half_length,
-                                           .up = bore_radius},
-                          .dark = true};
-    parts[5] = WeaponPart{.shape = WeaponPartShape::k_cylinder,
                           .offset = {.right = 0 * mm, .forward = drum_forward, .up = 0 * mm},
                           .half_extents = {.right = k_revolver_drum_radius,
                                            .forward = k_revolver_drum_half_length,
                                            .up = k_revolver_drum_radius}};
-    double const ring_mm =
-        static_cast<double>(k_revolver_chamber_ring_radius.numerical_value_in(mm));
-    for (std::size_t k = 0; k < 6; ++k) {
-        double const angle = std::numbers::pi * static_cast<double>(k) / 3.0;
-        parts[6 + k] = WeaponPart{
-            .shape = WeaponPartShape::k_cylinder,
-            .offset = {.right = roundedMm(-ring_mm * constexprSin(angle)),
-                       .forward = drum_forward,
-                       .up = roundedMm(ring_mm * constexprCos(angle))},
-            .half_extents = {.right = bore_radius,
-                             .forward = k_revolver_drum_half_length + k_weapon_bore_relief,
-                             .up = bore_radius},
-            .dark = true};
-    }
     return parts;
 }
 
-inline constexpr std::array<WeaponPart, 12> k_revolver_parts = revolverParts();
+inline constexpr std::array<WeaponPart, 5> k_revolver_parts = revolverParts();
 
 /// \brief The large chaingun's cluster axis offset: `chaingunRingRadius(k_chaingun_l) +
 ///   k_chaingun_barrel_draw_radius + k_chaingun_cluster_gap / 2` (79 mm), right of the axis for
@@ -897,14 +851,12 @@ inline namespace modelling {
 ///   railgun, the mortar, the thumper, the grenade launchers s/m/l, the ball launcher, the wrist
 ///   crossbows and the impaler / ex-tip impaler s/m/l, each built by a stated construction inside
 ///   its envelope `E = weaponBoxHalfExtents(type)`:
-///   - light pistol (`k_pistol`), 3 parts: a receiver box at `(0, -E.forward +
+///   - light pistol (`k_pistol`), 2 parts: a receiver box at `(0, -E.forward +
 ///     k_pistol_receiver_half_length, 0)`, half extents `(E.right, k_pistol_receiver_half_length,
 ///     E.up)`; a round barrel (`k_cylinder`) on the axis, radius
 ///     `weaponBoreHalfExtents(k_pistol).right`, half length `k_pistol_barrel_half_length`, front
-///     face at `E.forward - k_weapon_bore_relief`; a dark bore cylinder on the axis, radius
-///     `drawnRoundRadius(k_pistol)`, half length `k_weapon_bore_mark_half_length`, front face at
-///     `E.forward` (on the muzzle);
-///   - revolver (`k_revolver`), 12 parts, with `R = k_revolver_chamber_ring_radius`, `f =
+///     face at `E.forward`;
+///   - revolver (`k_revolver`), 5 parts, with `R = k_revolver_chamber_ring_radius`, `f =
 ///     -E.forward + 2 * k_revolver_rear_half_length + k_revolver_drum_half_length` (the drum's
 ///     centre): a rear frame box behind the drum (`(0, -E.forward + k_revolver_rear_half_length,
 ///     0)`, half extents `(k_revolver_frame_half_width, k_revolver_rear_half_length, E.up)`); a
@@ -912,17 +864,11 @@ inline namespace modelling {
 ///     k_revolver_strap_half_thickness)`, half extents `(k_revolver_frame_half_width,
 ///     k_revolver_drum_half_length, k_revolver_strap_half_thickness)`; a square barrel box at `up
 ///     = R`, section half extents `weaponBoreHalfExtents(k_revolver)`, from `f +
-///     k_revolver_drum_half_length - k_weapon_bore_relief` to `E.forward - k_weapon_bore_relief`;
-///     a dark bore cylinder at `up = R`, radius `drawnRoundRadius(k_revolver)`, half length
-///     `k_weapon_bore_mark_half_length`, front face at `E.forward` (on the muzzle); the drum, a
+///     k_revolver_drum_half_length` (the drum's front face) to `E.forward`; the drum, a
 ///     cylinder on the envelope axis at `forward = f`, radius `k_revolver_drum_radius`, half
-///     length `k_revolver_drum_half_length`; six dark chamber cylinders, radius
-///     `drawnRoundRadius(k_revolver)`, half length `k_revolver_drum_half_length +
-///     k_weapon_bore_relief` (proud of both drum faces), at `forward = f`, chamber `k` (0..5) at
-///     angle `k pi / 3` from `+up` toward `-right` on a ring of radius `R` about the drum axis,
-///     offsets rounded to whole mm (the first on the barrel's line). The drum and its four side
-///     chambers reach beyond `k_revolver_frame_half_width` in `right`; every other part of it lies
-///     within it. No part of either pistol spins, rolls, folds or breaks;
+///     length `k_revolver_drum_half_length`. Only the drum reaches beyond
+///     `k_revolver_frame_half_width` in `right`; every other part of it lies within it. No part of
+///     either pistol spins, rolls, folds or breaks;
 ///   - shotgun: 2 barrel boxes at `right = +-E.right / 2`, half extents `(E.right / 2 -
 ///     k_shotgun_barrel_gap / 2, E.forward, E.up)`;
 ///   - chaingun: 1 rear block, a box from `-E.forward` to the barrels' rear end (half extents
@@ -968,7 +914,6 @@ inline namespace modelling {
 ///   length: `f - 2s >= -spine.forward` and `f <= spine.forward` (both static_asserted). Every size
 ///   is at most `k_weapon_part_max`.
 /// \todo ISSUE 26-09-29-03 Fix weapon model shapes and code nits
-/// \todo ISSUE 26-11-28-11 Revolver: jagged dark dashes where the drum meets the rear frame
 [[nodiscard]] constexpr std::span<WeaponPart const> weaponParts(weapon::WeaponType type) {
     switch (type) {
         case weapon::WeaponType::k_pistol:
@@ -1189,8 +1134,8 @@ inline namespace modelling {
 ///   type (the revolver included) and on every other carrier. When engaged: half extents
 ///   `k_pistol_magazine_half_extents`, offset `(t.right, t.forward, t.up -
 ///   k_pistol_magazine_seat_drop)` with `t` the trigger box's offset: centred under the grip in
-///   `right` and `forward`, top face on the trigger box's top face. `spins`, `folds`, `breaks`,
-///   `dark` false, `roll` 0. Not part of `weaponParts`; it lies outside the envelope, below it.
+///   `right` and `forward`, top face on the trigger box's top face. `spins`, `folds`, `breaks`
+///   false, `roll` 0. Not part of `weaponParts`; it lies outside the envelope, below it.
 ///   Pure, constexpr.
 [[nodiscard]] constexpr std::optional<WeaponPart> weaponMagazineBox(
     weapon::WeaponType type, weapon::WeaponCategoryType carrier) {
