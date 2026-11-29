@@ -3241,7 +3241,8 @@ TEST(SidearmSnapPoseTest, OnTheGamesRightArmsAtSteepPitchesThePreconditionsHold)
 }
 
 // Drawing from melee and putting away to melee at pitch 89: the right hand turns, it does not
-// flip; its forward never turns by more than 10 degrees per 1/100 of progress.
+// flip; its forward never turns by more than 10 degrees per 1/100 of progress, except while the
+// put-away straightens the gun (its turn into the link hand is short by design).
 TEST(HumanArmPosesTest, AtPitch89TheRightHandTurnsEvenlyThroughASideArmDrawAndPutAway) {
     int checked = 0;
     for (suit::SuitType const suit : k_suits) {
@@ -3257,7 +3258,7 @@ TEST(HumanArmPosesTest, AtPitch89TheRightHandTurnsEvenlyThroughASideArmDrawAndPu
                     humanArmPoses(s.state, along(s.state, aimAt(0.0, 89.0)), k_now, {},
                                   s.presentation)
                         .right.hand_forward;
-                if (previous) {
+                if (previous && (!put_away || t > k_sidearm_straighten_end)) {
                     // The step's angle, scaled to a step of 1/100 of progress.
                     double const angle = std::acos(std::clamp(dot(*previous, forward), -1.0, 1.0)) *
                                          180.0 / std::numbers::pi * (1.0 / 100.0) / (end / 100.0);

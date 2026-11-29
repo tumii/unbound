@@ -620,8 +620,11 @@ TEST(SidearmPutAwayOpenShareTest, OpensByTheOpenEndStaysOpenAndClosesByTheBlends
         EXPECT_EQ(sidearmPutAwayOpenShare((k_sidearm_open_end + close_from) / 2.0, e), 1.0);
         EXPECT_EQ(sidearmPutAwayOpenShare(e, e), 0.0);
         EXPECT_EQ(sidearmPutAwayOpenShare(e + 0.1, e), 0.0);
-        EXPECT_GT(sidearmPutAwayOpenShare(k_sidearm_open_end / 2.0, e), 0.0);
-        EXPECT_LT(sidearmPutAwayOpenShare(k_sidearm_open_end / 2.0, e), 1.0);
+        EXPECT_EQ(sidearmPutAwayOpenShare(k_sidearm_straighten_end / 2.0, e), 0.0);
+        EXPECT_EQ(sidearmPutAwayOpenShare(k_sidearm_straighten_end, e), 0.0);
+        double const opening = (k_sidearm_straighten_end + k_sidearm_open_end) / 2.0;
+        EXPECT_GT(sidearmPutAwayOpenShare(opening, e), 0.0);
+        EXPECT_LT(sidearmPutAwayOpenShare(opening, e), 1.0);
         EXPECT_NEAR(sidearmPutAwayOpenShare(e - 1e-7, e), 0.0, 1e-6);
     }
     expectShareCurve(putAwayOpenToOne, 0.0, 1.0, 0);

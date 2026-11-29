@@ -170,9 +170,13 @@ inline constexpr double k_sidearm_reach_end = 1.0 / 2.0;
 ///   9/10.
 inline constexpr double k_sidearm_swing_end = 9.0 / 10.0;
 
-/// \brief The put-away's progress (fraction of `slotStowProgress`) at which the hand is fully
-///   open and the gun starts its arc back: 1/15 (10 ms of 150); also when the hand leaves the grip.
-inline constexpr double k_sidearm_open_end = 1.0 / 15.0;
+/// \brief The put-away's progress (fraction of `slotStowProgress`) at which the hand has turned
+///   the gun from the held grip into the link hand: 1/15 (10 ms of 150).
+inline constexpr double k_sidearm_straighten_end = 1.0 / 15.0;
+
+/// \brief The put-away's progress at which the hand is fully open and the gun starts its arc
+///   back: 2/15 (20 ms of 150); also when the hand leaves for the next gun.
+inline constexpr double k_sidearm_open_end = 2.0 / 15.0;
 
 /// \brief The put-away's progress at which the gun is back at rest: `k_tube_in_end` (13/30), so it
 ///   is down before the hand takes an incoming tube gun at the right hand-over key.
@@ -183,6 +187,17 @@ inline constexpr double k_sidearm_swing_back_end = k_tube_in_end;
 ///   k_sidearm_reach_end))` below `k_sidearm_swing_end`; 1 from there. Continuous,
 ///   non-decreasing, zero slope at both bounds. Pure.
 [[nodiscard]] double sidearmDrawHandShare(double t);
+
+/// \brief The draw's settle share at progress `t` (`ease = armReadyEase`): 0 for `t <
+///   k_sidearm_swing_end`; `ease((t - k_sidearm_swing_end) / (1 - k_sidearm_swing_end))` below 1;
+///   1 from 1. Continuous, non-decreasing, zero slope at both bounds; `1 - sidearmDrawOpenShare(t)`
+///   on [k_sidearm_swing_end, 1]. Pure.
+[[nodiscard]] double sidearmDrawSettleShare(double t);
+
+/// \brief The put-away's straighten share at progress `t`: 0 for `t <= 0`; `armReadyEase(t /
+///   k_sidearm_straighten_end)` below `k_sidearm_straighten_end`; 1 from there. Continuous,
+///   non-decreasing, zero slope at both bounds. Pure.
+[[nodiscard]] double sidearmPutAwayStraightenShare(double t);
 
 /// \brief The side arm's hand share in the put-away at progress `t`: 1 for `t <=
 ///   k_sidearm_open_end`; `1 - ease((t - k_sidearm_open_end) / (k_sidearm_swing_back_end -
@@ -197,10 +212,28 @@ inline constexpr double k_sidearm_swing_back_end = k_tube_in_end;
 [[nodiscard]] double sidearmDrawOpenShare(double t);
 
 /// \brief The right hand's open share in the put-away at progress `t`, its blend ending at `e`:
-///   with `r = k_sidearm_open_end` (1/15) and `c = e - (e - r) / 5`: `armReadyEase(t / r)` below
-///   `r`, 1 on [r, c), `1 - armReadyEase((t - c) / (e - c))` on [c, e), 0 from `e`. In [0, 1];
-///   continuous; 0 at 0 and `e`. Pure.
+///   with `q = k_sidearm_straighten_end`, `r = k_sidearm_open_end` and `c = e - (e - r) / 5`: 0
+///   below `q` (closed while it straightens the gun), `armReadyEase((t - q) / (r - q))` on [q, r),
+///   1 on [r, c), `1 - armReadyEase((t - c) / (e - c))` on [c, e), 0 from `e`. In [0, 1];
+///   continuous; 0 at 0, at `q` and at `e`. Pure.
 /// \pre `e > k_sidearm_open_end`.
 [[nodiscard]] double sidearmPutAwayOpenShare(double t, double e);
+
+namespace detail {
+
+/// \brief The right hand's target on the link hand for a hold whose right target is `held`,
+///   solved with the elbow hint `hint`: with `A = solvedArmPose(state, readyArmPose(torso,
+///   k_right), held, hint, HandHold::k_grip, side)` and `X = sidearmLinkHandAxes(suit,
+///   forearmBone(torso, A, k_right))` (`suit = state.spawn.suit_type`): `handFromWrist(suit,
+///   A.wrist, X.forward, X.up, held.grip)`. Solving it with the same `hint` gives `A`'s joints
+///   again and hand axes `X` (within 1e-9) whenever `A.wrist` lies beyond the arm's inner reach
+///   from the shoulder. Pure.
+/// \pre `held.forward` and `held.up` unit and orthogonal; `torso` a `torsoSkeletonPose` of
+///   `state`; `hint` and `side` non-zero.
+[[nodiscard]] HandTarget sidearmLinkTarget(PlayerState const& state, SkeletonPose const& torso,
+                                           HandTarget const& held, Vec3<double> const& hint,
+                                           Vec3<double> const& side);
+
+}  // namespace detail
 
 }  // namespace unbound
