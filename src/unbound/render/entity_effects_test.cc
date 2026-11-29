@@ -49,6 +49,7 @@
 #include "unbound/game/deployable.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/deployable.hpp"
+#include "unbound/kinematics/slot_path.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/forearm_mounts.hpp"
@@ -2470,6 +2471,8 @@ void expectSameBox(WeaponBoxPose const& want, WeaponBoxPose const& got) {
     }
 }
 
+// Engaged only while the gun is on its arc (hand share strictly between 0 and 1), then the link
+// of the snap pose; nullopt with the gun at rest or settled in the hand.
 TEST(SidearmHarnessDrawTest, IsTheLinkOfTheSnapPoseOnTheDrawnRightArm) {
     TickPoint const now = tickFromNanos(k_pose_ns);
     int checked = 0;
@@ -2490,15 +2493,22 @@ TEST(SidearmHarnessDrawTest, IsTheLinkOfTheSnapPoseOnTheDrawnRightArm) {
                 ASSERT_TRUE(p.has_value());
                 std::optional<SidearmHarnessDraw> const draw =
                     sidearmHarnessDraw(state, presentation, aim, now, motion);
+                std::optional<double> const share = sidearmHandShare(state, presentation, now);
+                ASSERT_TRUE(share.has_value());
+                if (*share <= 0.0 || *share >= 1.0) {
+                    EXPECT_FALSE(draw.has_value());
+                    ++checked;
+                    continue;
+                }
                 ASSERT_TRUE(draw.has_value());
-                expectSameBox(p->strap, draw->strap);
-                EXPECT_NEAR(p->pivot.x.numerical_value_in(mm), draw->hinge.x.numerical_value_in(mm),
-                            k_tol_mm);
-                EXPECT_NEAR(p->pivot.y.numerical_value_in(mm), draw->hinge.y.numerical_value_in(mm),
-                            k_tol_mm);
-                EXPECT_NEAR(p->pivot.z.numerical_value_in(mm), draw->hinge.z.numerical_value_in(mm),
-                            k_tol_mm);
-                EXPECT_QUANTITY_NEAR(draw->hinge_radius, MilliMeterF64{k_sidearm_hinge_radius},
+                for (std::size_t i = 0; i < p->ring.points.size(); ++i) {
+                    Vec3<Length> const& a = p->ring.points[i];
+                    Vec3<Length> const& b = draw->ring.points[i];
+                    EXPECT_NEAR(a.x.numerical_value_in(mm), b.x.numerical_value_in(mm), k_tol_mm);
+                    EXPECT_NEAR(a.y.numerical_value_in(mm), b.y.numerical_value_in(mm), k_tol_mm);
+                    EXPECT_NEAR(a.z.numerical_value_in(mm), b.z.numerical_value_in(mm), k_tol_mm);
+                }
+                EXPECT_QUANTITY_NEAR(draw->bar_radius, MilliMeterF64{k_sidearm_ring_bar_radius},
                                      1e-12 * mm);
                 EXPECT_EQ(draw->color.r, k_forearm_mount_color.r);
                 EXPECT_EQ(draw->color.g, k_forearm_mount_color.g);
@@ -2525,6 +2535,67 @@ TEST(SidearmHarnessDrawTest, IsNulloptWithoutASideArm) {
                 .has_value())
             << suit::name(suit);
     }
+}
+
+// Mid-draw (t = 0.45) and mid-put-away (t_s = 0.2) the gun is on its arc: the link is drawn, the
+// ring of the snap pose with the ring's bar radius and the mount colour. Settled on the side arm or
+// on another slot it is not drawn.
+TEST(SidearmHarnessDrawTest, IsDrawnOnlyWhileTheGunIsOnItsArc) {
+    TickPoint const now = tickFromNanos(k_pose_ns);
+    int engaged = 0;
+    for (suit::SuitType const suit : k_mesh_suits) {
+        PlayerState const base = meshAgent(suit);
+        std::optional<InventorySlot> const side = sidearmSlot(base);
+        if (!side.has_value()) continue;
+        auto const settled = [&](InventorySlot current) {
+            PlayerState state = base;
+            state.live.slots.current = static_cast<std::uint8_t>(current);
+            AgentPresentation presentation;
+            presentation.previous_slot = state.live.slots.current;
+            return sidearmHarnessDraw(state, presentation, egoAim(state), now, BodyMotion{});
+        };
+        EXPECT_FALSE(settled(*side).has_value()) << suit::name(suit);
+        EXPECT_FALSE(settled(InventorySlot::k_melee).has_value()) << suit::name(suit);
+        for (bool const put_away : {false, true}) {
+            SCOPED_TRACE(std::string(suit::name(suit)) + (put_away ? " put-away" : " draw"));
+            PlayerState state = base;
+            AgentPresentation presentation;
+            InventorySlot const current = put_away ? InventorySlot::k_melee : *side;
+            state.live.slots.current = static_cast<std::uint8_t>(current);
+            presentation.previous_slot =
+                static_cast<std::uint8_t>(put_away ? *side : InventorySlot::k_melee);
+            NanosecondI64 const d =
+                put_away ? slotStowDuration(suit, state.spawn.loadout.weapons, *side)
+                         : slotSwitchDuration(suit, state.spawn.loadout.weapons, current);
+            double const t = put_away ? 0.2 : 0.45;
+            state.live.slots.switched_at =
+                now - std::llround(static_cast<double>(toNanos(d)) * t) * ns;
+            WeaponAim const aim = egoAim(state);
+            std::optional<double> const share = sidearmHandShare(state, presentation, now);
+            ASSERT_TRUE(share.has_value());
+            ASSERT_GT(*share, 0.0);
+            ASSERT_LT(*share, 1.0);
+            std::optional<SidearmSnapPose> const p =
+                sidearmSnapPoseOf(state, aim, now, BodyMotion{}, presentation);
+            std::optional<SidearmHarnessDraw> const draw =
+                sidearmHarnessDraw(state, presentation, aim, now, BodyMotion{});
+            ASSERT_TRUE(p.has_value());
+            ASSERT_TRUE(draw.has_value());
+            for (std::size_t i = 0; i < p->ring.points.size(); ++i) {
+                EXPECT_QUANTITY_NEAR(p->ring.points[i].x, draw->ring.points[i].x, k_tol_mm * mm);
+                EXPECT_QUANTITY_NEAR(p->ring.points[i].y, draw->ring.points[i].y, k_tol_mm * mm);
+                EXPECT_QUANTITY_NEAR(p->ring.points[i].z, draw->ring.points[i].z, k_tol_mm * mm);
+            }
+            EXPECT_QUANTITY_NEAR(draw->bar_radius, MilliMeterF64{k_sidearm_ring_bar_radius},
+                                 1e-12 * mm);
+            EXPECT_EQ(draw->color.r, k_forearm_mount_color.r);
+            EXPECT_EQ(draw->color.g, k_forearm_mount_color.g);
+            EXPECT_EQ(draw->color.b, k_forearm_mount_color.b);
+            EXPECT_EQ(draw->color.a, k_forearm_mount_color.a);
+            ++engaged;
+        }
+    }
+    EXPECT_GT(engaged, 0);
 }
 
 // --- meleeRailDraw ---
@@ -2590,10 +2661,10 @@ bool sameBox(WeaponBoxPose const& a, WeaponBoxPose const& b) {
 
 // Medium suit, loadout melee, pistol, chaingun S, settled on the chaingun: (1) the pistol rests on
 // the posed right forearm and the rail rides the left; (2) the pistol's draw, sampled every 1 ms,
-// starts at the rest, ends at the held pose, and the strap always joins the pin to the gun's
-// attach point; (3) settled on the pistol, a committed melee swing and its put-back, sampled every
-// 1 ms, take the melee box rest -> grip in hand -> blade -> grip in hand -> rest and end with the
-// left arm back on its hold.
+// starts at the rest, ends at the held pose, and while the gun is on its arc the ring's front end
+// passes through the gun's attach point (no ring at rest or in the hand); (3) settled on the
+// pistol, a committed melee swing and its put-back, sampled every 1 ms, take the melee box rest ->
+// grip in hand -> blade -> grip in hand -> rest and end with the left arm back on its hold.
 TEST(ForearmMountsSmokeTest, MediumPistolDrawAndMeleeSwingRideTheForearms) {
     suit::SuitType const suit = suit::SuitType::k_medium;
     PlayerState state = meshAgent(suit);
@@ -2653,11 +2724,15 @@ TEST(ForearmMountsSmokeTest, MediumPistolDrawAndMeleeSwingRideTheForearms) {
         if (slotSwitchProgress(state, now) >= 1.0) expectSameBox(heldWeaponPose(state, aim), *box);
         std::optional<SidearmHarnessDraw> const link =
             sidearmHarnessDraw(state, presentation, aim, now, motion);
+        std::optional<double> const share = sidearmHandShare(state, presentation, now);
+        ASSERT_TRUE(share.has_value());
+        if (*share <= 0.0 || *share >= 1.0) {
+            EXPECT_FALSE(link.has_value());
+            continue;
+        }
         ASSERT_TRUE(link.has_value());
-        expectNearMm(link->hinge,
-                     link->strap.center - link->strap.forward * link->strap.half_extents.z, 1e-6);
         expectNearMm(sidearmAttachPoint(*box, weapon::WeaponType::k_pistol),
-                     link->strap.center + link->strap.forward * link->strap.half_extents.z, 1e-4);
+                     link->ring.points[2 + (k_sidearm_ring_arc_segments / 2)], 1e-4);
         ++samples;
     }
     EXPECT_GE(samples, 2);
