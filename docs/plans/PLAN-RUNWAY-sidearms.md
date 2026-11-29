@@ -62,6 +62,7 @@ Decisions 19 to 24 are recorded under SA-5, SA-4 and the 2026-11-28 handover ent
 26. **The heavy keeps its side-arm rows.** SA-4b re-searches the medium only; the heavy keeps today's rows, SA-4's support band -40..35 and no wrist rule (`holdWristRuled(heavy)` stays false). In the centred far stance its left hand falls up to 220 mm short of the support at -30 and its wrist breaks the bound at 35 samples (probe `sidearm-hold-6`). A follow-up records it.
 27. **SA-4b ships with a recorded exception.** The medium's new side-arm rows (probe `sidearm-hold-12`) keep every hold rule. The only failures left are 8 driven cases: airborne at pitch -45, 40000 mm/s, directions 135 and 225, pistol and wrist crossbow, laser on and off. There the right arm leaves its limits, and twice the upper arm enters the abdomen by 2.3 mm. A4 and A7 list exactly those cases as a recorded deviation with an issue; every other case stays strict.
 28. **The gun comes in for a side-arm reload** (Benjamin, 2026-11-28). During a pistol or revolver magazine reload the drawn gun and the right arm move to a reload pose that the left hand reaches on every suit and pitch, then go back. As planned after the probes, the pose is the settled side-arm hold at the view elevation clamped to a per-suit, per-weapon reload band, eased in over the reload's first fifth and out over its last. A gun cannot fire while reloading (`stepMagazine` `can_fire`), so the drawn pose may leave the firing pose without touching the simulation. Reason: probe `sidearm-reload-1` (BASE `67801b6`). In today's held pose the left hand cannot reach the magazine seat at 66 of 179 pitches on the light (up to 176 mm short at -60), 75 on the medium, 21 on the heavy (only near -89). The out and fetch points under the gun are worse. SA-7 splits: SA-7a the reload pose, SA-7b magazine and drum.
+29. **The ring hands the side arm to a straight hand, then the hand turns it** (Benjamin, 2026-11-29). The gun's arc ends in an open hand fixed to the forearm (the reference hand of `sidearmPivot`, wrist straight, thumb up as at rest), so the arc is rigid with the forearm. On the draw the hand then closes while turning the gun into the held grip; on the put-away it first turns it back ("straighten the gun"). The turn is light 53 to 123 degrees, medium 42 to 86, heavy 140 to 149, mostly a roll, in 5 ms and 10 ms. Reason: probes `sidearm-ring-1` and `-2` (BASE `690a4f0`). This arc touches neither the body nor the right arm on any case. An arc into the held grip (today's, with or without the new pin) cuts up to 28 mm through the forearm, and one into a wrist-straightened hand up to 31 mm. The pin lies on the forearm's dorsal line at half the core elbow radius.
 
 ## Design rows the pieces derive from
 
@@ -173,6 +174,13 @@ Pair: normal. Needs SA-1b. `k_bullet_heavy`, `isBullet`, every bullet rule throu
 - Put-away (150 ms): the hand straightens the gun, the ring takes it back, the hand already reaches for the next gun.
 - To settle: the pin construction (bisector plane of the two attach points meets the forearm's interosseous line); ring length and section; the axle direction; clearance of gun and ring against forearm, hand, upper arm, body and first-person view during the arc (ISSUE 26-10-26-08's side-arm items); the new shares replacing `k_sidearm_*`.
 - Closes ISSUE 26-10-26-07, the side-arm part of 26-10-26-08; touches 26-10-26-11.
+- Written ready (decision 29):
+  - pin on the dorsal line at depth share 0.5;
+  - ring 14 mm wide, bar radius 3 mm, a 6-segment round front end through the attach point;
+  - the arc ends in the link hand;
+  - draw settle over [9/10, 1);
+  - put-away straighten [0, 1/15), open [1/15, 2/15), arc back to 13/30.
+  The melee's shared draw shares stay unchanged.
 
 ### SA-7 Reload animations
 
@@ -257,6 +265,11 @@ SA-3 + SA-5 ──> SA-7
   2. `PLAN-sidearm-reloads.md` (SA-7b, normal, P-ARM-77): the magazine on the palm and the revolver drum swap. Closes ISSUE 26-11-28-10; adds `ReloadKind::k_revolver_drum` (`weapon_progress.hpp`, 196 dependents, step 1 of its own).
   - Neither beside SA-6, nor beside the other: all three edit `human_arm_pose.cpp` and `weapon_motion.hpp`.
   - The art critic needs the reload shot times in each plan's Playtest steps: the reload starts on the press tick, `reload@100`.
+- 2026-11-29 (planner): `PLAN-sidearm-ring-link.md` (SA-6, normal, P-ARM-78) is ready. It is uncommitted (the planner cannot commit); please commit it.
+  - The pin moves into the forearm, the strap becomes a ring, and the gun arcs into a straight hand fixed to the forearm, which then turns it into the grip (decision 29).
+  - It closes ISSUE 26-10-26-07. Its new header promise covers ISSUE 26-10-26-08's side-arm body and right-arm clip items; please trim 26-10-26-08 to what is left (first-person view, thrusters, tubes, another held gun, the body-mode sink, the melee items).
+  - Presentation only: no hash, snapshot or residual change. Not beside a plan that edits `human_arm_pose.cpp`, `sidearm_hand.*` or `entity_effects.*`.
+  - The art critic: the draw's arc is visible at shots 130 and 140 (`switch:1@100`). The settle (the last 5 ms) falls between shots; the put-away's straightened hand shows at 310.
 
 ## Plans written
 
@@ -282,7 +295,8 @@ SA-3 + SA-5 ──> SA-7
   - Hash `0x7249197e28d0c224` (BASE `065af40`).
   - The 8 airborne cases go through `heldArmRecordedDeviation`.
 - SA-7a: `PLAN-sidearm-reload-pose.md` (ready, normal). P-ARM-76. Probes `sidearm-reload-1` to `-6`; bands from `-6` (BASE `019caa6`).
-- SA-7b: `PLAN-sidearm-reloads.md` (ready, normal). P-ARM-77 (the next arm step is P-ARM-78). Paths from `-4` to `-6`.
+- SA-7b: `PLAN-sidearm-reloads.md` (ready, normal). P-ARM-77. Paths from `-4` to `-6`.
+- SA-6: `PLAN-sidearm-ring-link.md` (ready, normal). P-ARM-78 (the next arm step is P-ARM-79). Probes `sidearm-ring-1` (pin depths, arc into the link hand, BASE `690a4f0`) and `-2` (arcs into the held grip and into a wrist-straightened hand, both rejected).
 - Elbow pop (ISSUE 26-11-28-07): `PLAN-left-elbow-ready.md` (ready, normal). P-ARM-74. Probes `elbow-pop-1` to `-4`. The fix is the left ready share with settled eased share `max(0, 1 - 2w)`, plus a residual regeneration. Green at BASE `065af40`; kernel hash unchanged.
 
 ## Out of scope / follow-ups
@@ -411,4 +425,12 @@ SA-3 + SA-5 ──> SA-7
   - Written ready: `PLAN-sidearm-reload-pose.md` (SA-7a, P-ARM-76) and `PLAN-sidearm-reloads.md` (SA-7b, P-ARM-77).
   - Lesson: a search probe prints its rejection reasons per criterion from the first round (round 2 cost a round for lack of them). A clearance check must not test a state the shipped model already has (round 5's magazine inside the fist).
   - Next action: SA-6 `PLAN-sidearm-ring-link.md`. Read `animation/sidearm_hand.hpp` (`sidearmSnapPose`, the shares `k_sidearm_*`), `animation/forearm_mount.hpp`, `modelling/suit/forearm_mounts.hpp` (pin and strap sections), ISSUE 26-10-26-07, -08 and -11. It needs a probe of the pin construction and the arc's clearance.
+- 2026-11-29: SA-7a and SA-7b merged; SA-6 planned (decision 29).
+  - Probe `sidearm-ring-1`:
+    - depth share 0.5 keeps a 14 mm back bar 7.7 mm or more inside the core forearm (1.0 leaves it by up to 20 mm);
+    - the arc into the forearm-fixed link hand is clear everywhere (today's arc reaches 27.7 mm into the forearm);
+    - the posed wrist lies up to 1.5 mm from the bone-carried rest wrist.
+  - Probe `-2`: arcs into the held grip (28.2 mm) or into a wrist-straightened hand that keeps its roll (31.4 mm) cut the forearm. Only an arc end fixed to the forearm clears.
+  - Lesson: a probe whose decision rule names a variant must also measure the variant that isolates each factor. Round 1 changed pin and hand-over together, so round 2 was needed to tell which one cleared the forearm.
+  - Next action: the series' remaining open items are follow-ups. Decision 26's heavy side-arm stance (the heavy keeps today's rows, its support band -40..35) could become SA-4c if Benjamin wants it; ISSUE 26-11-29-01 (first-person reload view) waits for his decision.
 - Superseded next action of the first handover entry: plan SA-3 (support hand; needs a probe over real poses: left-arm reach and joint limits to a support point on the right hand, every suit, pitches -89..89 every 5 degrees, zero and airborne/skiing/crouched motion, current side-arm rows) and SA-2 (envelopes; decide the drum's bore placement with the developer first, then a probe of the muzzle move and residuals). Read first for SA-3: `animation/human_arm_pose.hpp` "Holds from c_class" and the `k_steady` target, `animation/steady_hold.hpp`, `animation/hand_follow.hpp`, `animation/human_arm_types.hpp` (`HandHold`, `HandGrip::k_cradle`), `animation/joint_limits.hpp`, `app/hand_pose_test.cc` and `app/human_arm_pose_test.cc` for how poses are sampled in tests.
