@@ -2000,7 +2000,8 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Chute: east gangway, north along the east wall, west at the centre line; the gangway runs flat into the chute's start (no hump, no step), then a steep gully onto the plateau; walk back up (about 29 s).
   - Plateau: six ways in, evenly readable; the pool a shallow red disc; the giant's tip about 3 m over it. Judge (taste, from the art critic): big stalactites meet the ceiling at a crease like hanging pots; the giant's lower 80 m is a needle; the minor ceiling is a uniform busy backdrop behind high suits; crystals are specks beyond about 100 m.
   - Bowls: drop into level III, rough ridges with bowls 250 m below the gangways; jetting back up needs a way, not one jet. Judge: the dark brown monochrome at ground level.
-  - Minimap and map-select overview show a flat roof: expected until ISSUE 26-11-29-07.
+  - Minimap and map-select overview: the cave floor, with dark bowls, the light round plateau, the ramp curves, chutes and spur. Wrong: one flat even surface (the roof). Judge: the gangways merge into the bright wall ring (ISSUE 26-11-29-08).
+  - One flag: `/force mode one_flag` (or the server's one-flag preset); the team-0 stand stands in the red pool under the giant's tip, about 3 m clear of it, readable from all three ways in and on the minimap among the red crystal markers. Wrong: the flag clips the stalactite, or it is lost among the red markers.
   - Report FPS on the plateau looking up and from a flag looking across, against `ubd_rabbit_hole`; with 2 humans, judge whether a 30 to 60 s cap (chute up, ramp down) is possible.
 - P-MAP-89 Grapple on features. Same setup as P-MAP-87.
   - Hook the lying rock from its side and swing round it: the rope wraps round its side. Hook the cliff top edge and climb. Hook the crystal.

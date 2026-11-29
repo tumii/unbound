@@ -32,6 +32,7 @@ namespace {
 
 // A fill vertex at the surface a spawn at (x, y) stands on, lifted by lift_mm;
 // layer 0's normal where that surface is layer 0, straight up elsewhere.
+// ISSUE 26-11-29-09 Spawn-zone drape takes layer 0's normal whatever the spawn layer
 [[nodiscard]] TerrainVertex surfaceVertex(GameMap const& map, double x_mm, double y_mm,
                                           double lift_mm) {
     GroundSample const g = sampleGround(map, milliMetersF64(x_mm), milliMetersF64(y_mm));
