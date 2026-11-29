@@ -184,6 +184,7 @@ struct SceneTick {
 ///   (`weapon::name`/`armItemToken`/`weapon::name`), so the whole trace is `grep`/`awk`-parseable.
 /// \detail Pure; `*out` is only ever appended to, never cleared.
 /// \pre `out` non-null.
+/// \todo ISSUE 26-11-29-10 Scene trace event lines: tokens and fields not documented
 void appendTrace(std::string* out, WorldState const& world, WorldStepEvents const& events);
 
 /// \brief Writes `trace` to stdout for `"-"`, else to `path`, creating parent directories. Returns
