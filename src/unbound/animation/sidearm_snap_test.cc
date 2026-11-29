@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -7,11 +8,16 @@
 #include <numbers>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/animation/body_motion.hpp"
+#include "src/unbound/animation/body_pose.hpp"
 #include "src/unbound/animation/forearm_mount.hpp"
+#include "src/unbound/animation/hand_target.hpp"
 #include "src/unbound/animation/human_arm_pose.hpp"
+#include "src/unbound/animation/human_arm_types.hpp"
+#include "src/unbound/animation/sidearm_hand.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/skeleton_pose.hpp"
 #include "src/unbound/animation/tube_switch.hpp"
@@ -24,11 +30,16 @@
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/slot_path.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/body_proportions.hpp"
 #include "unbound/modelling/suit/forearm_hull.hpp"
 #include "unbound/modelling/suit/forearm_mounts.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
+#include "unbound/modelling/weapon/weapon_part.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
@@ -48,6 +59,7 @@ constexpr std::array<weapon::WeaponType, 6> k_side_arms = {
     weapon::WeaponType::k_pistol,         weapon::WeaponType::k_shotgun,
     weapon::WeaponType::k_thumper,        weapon::WeaponType::k_ball_launcher,
     weapon::WeaponType::k_wrist_crossbow, weapon::WeaponType::k_wrist_crossbow_ex};
+constexpr weapon::WeaponCategoryType k_side_arm_category = weapon::WeaponCategoryType::k_side_arm;
 constexpr std::array<double, 5> k_pitches_deg = {-89.0, -45.0, 0.0, 45.0, 89.0};
 
 Vec3<double> aimAt(double yaw_deg, double pitch_deg) {
@@ -378,12 +390,11 @@ HumanArmPose referenceArm(suit::SuitType suit, ForearmHull const& hull) {
         return Vec3<Length>{MilliMeterF64{o.right}, MilliMeterF64{o.forward}, MilliMeterF64{o.up}};
     };
     auto const& joint = suitSkeleton(suit).joint;
-    Vec3<double> const up{0.0, 0.0, 1.0};
     return HumanArmPose{.shoulder = point(joint[toUnderlying(Bone::k_right_upper_arm)]),
                         .elbow = hull.elbow,
                         .wrist = point(joint[toUnderlying(Bone::k_right_hand)]),
                         .hand_forward = hull.axis,
-                        .hand_up = normalized(up - hull.axis * dot(up, hull.axis))};
+                        .hand_up = detail::levelUp(hull.axis, hull.side)};
 }
 
 BoneFrame restBone(ForearmHull const& hull) {
@@ -416,7 +427,8 @@ TEST(SidearmPivotTest, OnTheRestBoneItIsEquidistantOnTheRidgeBetweenElbowAndFron
                        off - hull.axis * dot(off, hull.axis));
             Length const along = dot(pin - hull.elbow, hull.axis);
             EXPECT_GT(along, 0.0 * mm);
-            EXPECT_LE(along, hull.front_along);
+            EXPECT_LT(along, hull.front_along);
+            EXPECT_GT(dot(a_h - a_r, hull.axis), 0.0 * mm);
         }
     }
 }
@@ -477,11 +489,10 @@ TEST(SidearmSnapPoseTest, ItsEndsAreTheRestAndTheInHandBoxAndTheShareIsClamped) 
     for (SnapCase const& c : snapCases()) {
         SCOPED_TRACE(c.what);
         WeaponBoxPose const rest = sidearmRestBox(c.suit, c.w, c.forearm);
-        WeaponBoxPose in_hand = sidearmInHandBox(c.suit, c.w, c.arm);
+        WeaponBoxPose const in_hand = sidearmInHandBox(c.suit, c.w, c.arm);
         SidearmSnapPose const at0 = sidearmSnapPose(c.suit, c.w, c.forearm, c.arm, 0.0);
         SidearmSnapPose const at1 = sidearmSnapPose(c.suit, c.w, c.forearm, c.arm, 1.0);
         expectSameBox(rest, at0.gun);
-        in_hand.half_extents = rest.half_extents;
         expectSameBox(in_hand, at1.gun);
         expectSameBox(at0.gun, sidearmSnapPose(c.suit, c.w, c.forearm, c.arm, -0.5).gun);
         expectSameBox(at1.gun, sidearmSnapPose(c.suit, c.w, c.forearm, c.arm, 1.7).gun);
@@ -666,6 +677,510 @@ TEST(WeaponBoxPosesSidearmRestTest, IsTheRestBoxOnThePosedRightForearmLyingAlong
                     ++checked;
                 }
             }
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
+// --- sidearmPivot: the back bar inside the core forearm ---
+
+// Distance of `p` from the segment `a`-`b` and the segment parameter of its foot, in [0, 1].
+std::pair<Length, double> segmentDistance(Vec3<Length> const& p, Vec3<Length> const& a,
+                                          Vec3<Length> const& b) {
+    Vec3<Length> const ab = b - a;
+    double const t =
+        std::clamp((dot(p - a, ab) / dot(ab, ab)).numerical_value_in(mp_units::one), 0.0, 1.0);
+    return {magnitude(p - (a + ab * t)), t};
+}
+
+Vec3<Length> bodyPoint(FrameOffsetMm const& o) {
+    return Vec3<Length>{MilliMeterF64{o.right}, MilliMeterF64{o.forward}, MilliMeterF64{o.up}};
+}
+
+TEST(SidearmPivotTest, TheRestBackBarEndsLieInsideTheCoreRightForearm) {
+    for (suit::SuitType const suit : k_suits) {
+        ForearmHull const hull = forearmHull(suit, BodySide::k_right);
+        BoneFrame const rest = restBone(hull);
+        std::optional<BodyPart> forearm;
+        for (BodyPart const& part : suitCoreBody(suit)) {
+            if (part.kind == BodyPartKind::k_forearm && part.side == BodySide::k_right) {
+                forearm = part;
+            }
+        }
+        ASSERT_TRUE(forearm.has_value());
+        Vec3<Length> const a = bodyPoint(forearm->a);
+        Vec3<Length> const b = bodyPoint(forearm->b);
+        for (weapon::WeaponType const w : k_side_arms) {
+            SCOPED_TRACE(std::string(suit::name(suit)) + " " + std::string(weapon::name(w)));
+            Vec3<Length> const pin = sidearmPivot(suit, w, rest);
+            Vec3<Length> const a_r = sidearmAttachPoint(sidearmRestBox(suit, w, rest), w);
+            Vec3<Length> const a_h =
+                sidearmAttachPoint(sidearmInHandBox(suit, w, referenceArm(suit, hull)), w);
+            Vec3<double> const k0 = normalized(cross(a_r - pin, a_h - pin));
+            for (double const sign : {-1.0, 1.0}) {
+                Vec3<Length> const end =
+                    pin + k0 * (MilliMeterF64{k_sidearm_ring_width} * (sign * 0.5));
+                auto const [d, t] = segmentDistance(end, a, b);
+                Length const r =
+                    MilliMeterF64{forearm->radius} +
+                    (MilliMeterF64{forearm->end_radius} - MilliMeterF64{forearm->radius}) * t;
+                EXPECT_LT(d, r) << sign;
+            }
+        }
+    }
+}
+
+// --- sidearmLinkHandAxes ---
+
+TEST(SidearmLinkHandAxesTest, AreUnitOrthogonalTheReferenceHandAtRestAndRigidWithTheBone) {
+    for (suit::SuitType const suit : k_suits) {
+        ForearmHull const hull = forearmHull(suit, BodySide::k_right);
+        HandAxes const at_rest = sidearmLinkHandAxes(suit, restBone(hull));
+        expectNear(hull.axis, at_rest.forward);
+        expectNear(detail::levelUp(hull.axis, hull.side), at_rest.up);
+        for (double const pitch : {-60.0, 0.0, 60.0}) {
+            SCOPED_TRACE(std::string(suit::name(suit)) + " pitch " + std::to_string(pitch));
+            GameArm const g = gameRightArm(settledOn(suit, InventorySlot::k_weapon_2), pitch);
+            HandAxes const x = sidearmLinkHandAxes(suit, g.forearm);
+            EXPECT_NEAR(magnitude(x.forward), 1.0, 1e-9);
+            EXPECT_NEAR(magnitude(x.up), 1.0, 1e-9);
+            EXPECT_NEAR(dot(x.forward, x.up), 0.0, 1e-9);
+            HandAxes const moved = sidearmLinkHandAxes(suit, k_rigid.bone(g.forearm));
+            expectNear(k_rigid.dir(x.forward), moved.forward);
+            expectNear(k_rigid.dir(x.up), moved.up);
+        }
+    }
+}
+
+// --- sidearmRing ---
+
+void expectRingRelations(Vec3<Length> const& pivot, Vec3<Length> const& attach,
+                         Vec3<double> const& axle) {
+    SidearmRing const ring = sidearmRing(pivot, attach, axle);
+    constexpr std::size_t k_n = k_sidearm_ring_arc_segments;
+    Length const width = MilliMeterF64{k_sidearm_ring_width};
+    Length const h = width * 0.5;
+    Vec3<double> const u = normalized(attach - pivot);
+    Vec3<double> const q = normalized(axle - u * dot(axle, u));
+    Vec3<double> const normal = normalized(cross(q, u));
+    // The back bar: centred on the pin, along q, the ring width long.
+    expectNear(pivot, ring.points[0] + (ring.points[1] - ring.points[0]) * 0.5);
+    EXPECT_QUANTITY_NEAR(magnitude(ring.points[1] - ring.points[0]), width, k_tol);
+    EXPECT_NEAR(dot(normalized(ring.points[1] - ring.points[0]), q), 1.0, 1e-9);
+    // The front end passes through the attach point, its ends at C +- q h.
+    expectNear(attach, ring.points[2 + (k_n / 2)]);
+    Vec3<Length> const c = attach - u * h;
+    expectNear(c + q * h, ring.points[2]);
+    expectNear(c - q * h, ring.points[2 + k_n]);
+    Length const chord = h * (2.0 * std::sin(std::numbers::pi / (2.0 * k_n)));
+    for (std::size_t j = 0; j < k_n; ++j) {
+        EXPECT_QUANTITY_NEAR(magnitude(ring.points[3 + j] - ring.points[2 + j]), chord, k_tol) << j;
+        EXPECT_QUANTITY_NEAR(magnitude(ring.points[2 + j] - c), h, k_tol) << j;
+    }
+    for (Vec3<Length> const& p : ring.points) {
+        EXPECT_QUANTITY_NEAR(dot(p - pivot, normal), 0.0 * mm, k_tol);
+    }
+}
+
+TEST(SidearmRingTest, HoldsItsRelationsForAnAxleOrthogonalToTheLink) {
+    Vec3<Length> const pivot{12.0 * mm, -30.0 * mm, 900.0 * mm};
+    Vec3<double> const u = normalized(Vec3<double>{0.3, 0.8, -0.2});
+    Vec3<double> const axle = normalized(cross(u, Vec3<double>{0.0, 0.0, 1.0}));
+    expectRingRelations(pivot, pivot + u * (60.0 * mm), axle);
+}
+
+TEST(SidearmRingTest, ProjectsAnObliqueAxleOffTheLink) {
+    Vec3<Length> const pivot{-5.0 * mm, 40.0 * mm, 1100.0 * mm};
+    Vec3<double> const u = normalized(Vec3<double>{-0.6, 0.2, 0.7});
+    Vec3<double> const ortho = normalized(cross(u, Vec3<double>{1.0, 0.0, 0.0}));
+    Vec3<double> const axle = normalized(ortho + u);  // 45 degrees to the link
+    Vec3<Length> const attach = pivot + u * (45.0 * mm);
+    expectRingRelations(pivot, attach, axle);
+    // The q projection: the same ring as with the axle's orthogonal part.
+    SidearmRing const a = sidearmRing(pivot, attach, axle);
+    SidearmRing const b = sidearmRing(pivot, attach, ortho);
+    for (std::size_t i = 0; i < a.points.size(); ++i) expectNear(b.points[i], a.points[i]);
+}
+
+TEST(SidearmRingTest, HoldsItsRelationsJustAboveTheRingWidth) {
+    Vec3<Length> const pivot{0.0 * mm, 0.0 * mm, 1000.0 * mm};
+    Vec3<double> const u = normalized(Vec3<double>{0.0, 1.0, 0.1});
+    Vec3<double> const axle = normalized(cross(u, Vec3<double>{0.0, 0.0, 1.0}));
+    Length const d = MilliMeterF64{k_sidearm_ring_width} + 1e-3 * mm;
+    expectRingRelations(pivot, pivot + u * d, axle);
+}
+
+// --- sidearmSnapPose: the link hand, the hand's axes, the ring ---
+
+HumanArmPose linkArm(SnapCase const& c) {
+    HandAxes const x = sidearmLinkHandAxes(c.suit, c.forearm);
+    HumanArmPose arm = c.arm;
+    arm.hand_forward = x.forward;
+    arm.hand_up = x.up;
+    return arm;
+}
+
+void expectBoxNear(WeaponBoxPose const& want, WeaponBoxPose const& got, Length tol,
+                   double dir_tol) {
+    expectNear(want.center, got.center, tol);
+    expectNear(want.forward, got.forward, dir_tol);
+    expectNear(want.right, got.right, dir_tol);
+    expectNear(want.up, got.up, dir_tol);
+}
+
+TEST(SidearmSnapPoseTest, ApproachesTheGunInTheLinkHandAndMeetsItThereAtOne) {
+    for (SnapCase const& c : snapCases()) {
+        SCOPED_TRACE(c.what);
+        HumanArmPose const link = linkArm(c);
+        WeaponBoxPose const b_l = sidearmInHandBox(c.suit, c.w, link);
+        // s -> 1: the link-hand gun, whatever the arm's own hand axes.
+        expectBoxNear(b_l, sidearmSnapPose(c.suit, c.w, c.forearm, c.arm, 1.0 - 1e-9).gun,
+                      1e-6 * mm, 1e-6);
+        // s == 1 with the hand on the link axes: the same gun.
+        expectBoxNear(b_l, sidearmSnapPose(c.suit, c.w, c.forearm, link, 1.0).gun, k_tol, 1e-9);
+    }
+}
+
+TEST(SidearmSnapPoseTest, BelowOneTheGunIgnoresTheArmsHandAxes) {
+    for (SnapCase const& c : snapCases()) {
+        SCOPED_TRACE(c.what);
+        HumanArmPose turned_hand = c.arm;
+        turned_hand.hand_forward = turned(c.arm.hand_forward, normalized(c.arm.hand_up), 0.7);
+        for (double const s : {0.0, 0.3, 0.7, 0.999}) {
+            SidearmSnapPose const a = sidearmSnapPose(c.suit, c.w, c.forearm, c.arm, s);
+            SidearmSnapPose const b = sidearmSnapPose(c.suit, c.w, c.forearm, turned_hand, s);
+            expectSameBox(a.gun, b.gun);
+        }
+    }
+}
+
+TEST(SidearmSnapPoseTest, ItsRingIsTheRingFromThePinToTheGunsAttachPointAboutTheAxle) {
+    for (SnapCase const& c : snapCases()) {
+        SCOPED_TRACE(c.what);
+        Vec3<Length> const pin = sidearmPivot(c.suit, c.w, c.forearm);
+        Vec3<Length> const r0 =
+            sidearmAttachPoint(sidearmRestBox(c.suit, c.w, c.forearm), c.w) - pin;
+        Vec3<Length> const r1 =
+            sidearmAttachPoint(sidearmInHandBox(c.suit, c.w, linkArm(c)), c.w) - pin;
+        Vec3<double> const k = normalized(cross(r0, r1));
+        for (double const s : {0.0, 0.4, 0.8, 1.0}) {
+            SidearmSnapPose const p = sidearmSnapPose(c.suit, c.w, c.forearm, c.arm, s);
+            SidearmRing const want = sidearmRing(pin, sidearmAttachPoint(p.gun, c.w), k);
+            for (std::size_t i = 0; i < want.points.size(); ++i) {
+                expectNear(want.points[i], p.ring.points[i]);
+            }
+        }
+    }
+}
+
+// --- sidearmSnapPose on the game's arms: ring length and clearance ---
+
+bool isArmPart(BodyPartKind kind) {
+    return kind == BodyPartKind::k_shoulder_joint || kind == BodyPartKind::k_upper_arm ||
+           kind == BodyPartKind::k_elbow_joint || kind == BodyPartKind::k_forearm ||
+           kind == BodyPartKind::k_hand;
+}
+
+// Calls `f` on sample points of `box`'s volume, at most `step` apart along each axis, faces
+// included.
+template <typename F>
+void forBoxSamples(WeaponBoxPose const& box, Length step, F&& f) {
+    auto const count = [&](Length half) {
+        return std::max(1, static_cast<int>(
+                               std::ceil(((half * 2.0) / step).numerical_value_in(mp_units::one))));
+    };
+    int const nx = count(box.half_extents.x);
+    int const ny = count(box.half_extents.y);
+    int const nz = count(box.half_extents.z);
+    for (int i = 0; i <= nx; ++i) {
+        for (int j = 0; j <= ny; ++j) {
+            for (int k = 0; k <= nz; ++k) {
+                f(box.center + box.right * (box.half_extents.x * ((2.0 * i / nx) - 1.0)) +
+                  box.up * (box.half_extents.y * ((2.0 * j / ny) - 1.0)) +
+                  box.forward * (box.half_extents.z * ((2.0 * k / nz) - 1.0)));
+            }
+        }
+    }
+}
+
+// How far `q` lies inside the capsule `a`-`b` whose radius tapers from `r` at `a` to `r_end`.
+double capsuleDepthMm(Vec3<Length> const& q, Vec3<Length> const& a, Vec3<Length> const& b,
+                      TaperedRadius const& r) {
+    auto const [d, t] = segmentDistance(q, a, b);
+    Length const radius =
+        MilliMeterF64{r.start} + (MilliMeterF64{r.end} - MilliMeterF64{r.start}) * t;
+    return (radius - d).numerical_value_in(mm);
+}
+
+TEST(SidearmSnapPoseTest, OnTheGameArmsTheRingKeepsItsLengthAndTheGunClearsTheCoreBody) {
+    int checked = 0;
+    for (suit::SuitType const suit : k_suits) {
+        if (!hasSidearm(suit)) continue;
+        BodyProportions const& body = suitGeometry(suit).body_proportions;
+        for (weapon::WeaponType const w : k_side_arms) {
+            Posed const p = settledOn(suit, InventorySlot::k_weapon_1, w);
+            if (!sidearmSlot(p.state).has_value()) continue;
+            bool const has_trigger = weaponTriggerBox(w, k_side_arm_category).has_value();
+            std::size_t const trailing =
+                weaponMagazineBox(w, k_side_arm_category).has_value() ? 2 : 1;
+            for (double const pitch : {-60.0, -30.0, 0.0, 30.0, 60.0}) {
+                WeaponAim const aim = along(p.state, aimAt(0.0, pitch));
+                HumanArmPose const arm =
+                    humanArmPoses(p.state, aim, k_now, {}, p.presentation).right;
+                SkeletonPose const torso = torsoSkeletonPose(p.state, aim.frame, {});
+                BoneFrame const forearm = forearmBone(torso, arm, BodySide::k_right);
+                BodyPartPoses const parts = bodyPartPosesOn(p.state, torso, BodyLayer::k_core);
+                Vec3<Length> const pin = sidearmPivot(suit, w, forearm);
+                Length const rest_len =
+                    magnitude(sidearmAttachPoint(sidearmRestBox(suit, w, forearm), w) - pin);
+                for (int si = 0; si <= 20; ++si) {
+                    double const s = si / 20.0;
+                    SCOPED_TRACE(std::string(suit::name(suit)) + " " +
+                                 std::string(weapon::name(w)) + " pitch " + std::to_string(pitch) +
+                                 " s " + std::to_string(s));
+                    SidearmSnapPose const snap = sidearmSnapPose(suit, w, forearm, arm, s);
+                    if (s < 1.0) {
+                        EXPECT_LE(abs(magnitude(sidearmAttachPoint(snap.gun, w) - pin) - rest_len),
+                                  2.0 * mm);
+                    }
+                    WeaponPartPoses const gun_parts =
+                        weaponPartPoses(snap.gun, w, 0.0, 1.0, 0.0, k_side_arm_category);
+                    double worst = 0.0;
+                    for (std::size_t i = 0; i < gun_parts.count; ++i) {
+                        if (has_trigger && i == gun_parts.count - trailing) continue;
+                        WeaponBoxPose box = gun_parts.parts[i].pose;
+                        if (checkedShape(gun_parts.parts[i].shape) != WeaponPartShape::k_box) {
+                            Length const radial = std::max(box.half_extents.x, box.half_extents.y);
+                            box.half_extents.x = radial;
+                            box.half_extents.y = radial;
+                        }
+                        forBoxSamples(box, 12.0 * mm, [&](Vec3<Length> const& q) {
+                            for (std::size_t j = 0; j < parts.count; ++j) {
+                                if (isArmPart(parts.parts[j].kind)) continue;
+                                worst = std::max(worst,
+                                                 -posedBodyPartOutsideMm(p.state, BodyLayer::k_core,
+                                                                         parts.parts[j], q));
+                            }
+                            worst = std::max(worst, capsuleDepthMm(q, arm.shoulder, arm.elbow,
+                                                                   body.upper_arm_radius));
+                            worst = std::max(worst, capsuleDepthMm(q, arm.elbow, arm.wrist,
+                                                                   body.forearm_radius));
+                            worst = std::max(
+                                worst,
+                                MilliMeterF64{body.elbow_joint_radius}.numerical_value_in(mm) -
+                                    magnitude(q - arm.elbow).numerical_value_in(mm));
+                        });
+                    }
+                    EXPECT_LE(worst, 1.0);
+                    ++checked;
+                }
+            }
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
+// --- the side-arm draw and put-away shares ---
+
+void expectZeroSlopeAt(double (*f)(double), double t) {
+    EXPECT_NEAR((f(t + 1e-6) - f(t)) / 1e-6, 0.0, 1e-3) << t;
+    EXPECT_NEAR((f(t) - f(t - 1e-6)) / 1e-6, 0.0, 1e-3) << t;
+}
+
+TEST(SidearmDrawArcShareTest, ArcsFromZeroAtTheArcStartToOneAtTheArcEnd) {
+    for (double const t : {-0.1, 0.0, 0.2, k_sidearm_draw_arc_start}) {
+        EXPECT_EQ(sidearmDrawArcShare(t), 0.0) << t;
+    }
+    for (double const t : {k_sidearm_draw_arc_end, 0.8, 1.0, 1.3}) {
+        EXPECT_EQ(sidearmDrawArcShare(t), 1.0) << t;
+    }
+    double const mid = (k_sidearm_draw_arc_start + k_sidearm_draw_arc_end) / 2.0;
+    EXPECT_GT(sidearmDrawArcShare(mid), 0.0);
+    EXPECT_LT(sidearmDrawArcShare(mid), 1.0);
+    expectZeroSlopeAt(sidearmDrawArcShare, k_sidearm_draw_arc_start);
+    expectZeroSlopeAt(sidearmDrawArcShare, k_sidearm_draw_arc_end);
+    expectShareCurve(sidearmDrawArcShare, 0.0, 1.0, +1);
+}
+
+TEST(SidearmDrawSettleShareTest, SettlesFromTheArcEndToTheDrawsEnd) {
+    for (double const t : {0.0, 0.5, k_sidearm_draw_arc_end}) {
+        EXPECT_EQ(sidearmDrawSettleShare(t), 0.0) << t;
+    }
+    for (double const t : {1.0, 1.2}) EXPECT_EQ(sidearmDrawSettleShare(t), 1.0) << t;
+    EXPECT_GT(sidearmDrawSettleShare(0.8), 0.0);
+    EXPECT_LT(sidearmDrawSettleShare(0.8), 1.0);
+    expectZeroSlopeAt(sidearmDrawSettleShare, k_sidearm_draw_arc_end);
+    expectZeroSlopeAt(sidearmDrawSettleShare, 1.0);
+    expectShareCurve(sidearmDrawSettleShare, 0.0, 1.2, +1);
+}
+
+TEST(SidearmDrawGripOpenShareTest, OpensOnTheReachStaysOpenWhileTheGunLandsAndClosesOnTheSettle) {
+    EXPECT_EQ(sidearmDrawGripOpenShare(0.0), 0.0);
+    EXPECT_EQ(sidearmDrawGripOpenShare(1.0), 0.0);
+    EXPECT_EQ(sidearmDrawGripOpenShare(1.2), 0.0);
+    for (double const t : {k_sidearm_reach_end, 0.55}) {
+        EXPECT_EQ(sidearmDrawGripOpenShare(t), 1.0) << t;
+    }
+    EXPECT_GT(sidearmDrawGripOpenShare(0.25), 0.0);
+    EXPECT_LT(sidearmDrawGripOpenShare(0.25), 1.0);
+    for (double t = k_sidearm_draw_arc_end; t < 1.0; t += 0.01) {
+        EXPECT_DOUBLE_EQ(sidearmDrawGripOpenShare(t), 1.0 - sidearmDrawSettleShare(t)) << t;
+    }
+    expectShareCurve(sidearmDrawGripOpenShare, 0.0, k_sidearm_reach_end, +1);
+    expectShareCurve(sidearmDrawGripOpenShare, k_sidearm_draw_arc_end, 1.0, -1);
+    expectShareCurve(sidearmDrawGripOpenShare, 0.0, 1.0, 0);
+}
+
+TEST(SidearmPutAwayStraightenShareTest, StraightensOverTheFirstStretch) {
+    for (double const t : {-0.1, 0.0}) EXPECT_EQ(sidearmPutAwayStraightenShare(t), 0.0) << t;
+    for (double const t : {k_sidearm_straighten_end, 0.5, 1.0}) {
+        EXPECT_EQ(sidearmPutAwayStraightenShare(t), 1.0) << t;
+    }
+    double const mid = k_sidearm_straighten_end / 2.0;
+    EXPECT_GT(sidearmPutAwayStraightenShare(mid), 0.0);
+    EXPECT_LT(sidearmPutAwayStraightenShare(mid), 1.0);
+    expectZeroSlopeAt(sidearmPutAwayStraightenShare, 0.0);
+    expectZeroSlopeAt(sidearmPutAwayStraightenShare, k_sidearm_straighten_end);
+    expectShareCurve(sidearmPutAwayStraightenShare, 0.0, 1.0, +1);
+}
+
+// --- detail::sidearmLinkTarget ---
+
+TEST(SidearmLinkTargetTest, ReSolvingItGivesTheSameJointsAndTheLinkHandAxes) {
+    int checked = 0;
+    for (suit::SuitType const suit : k_suits) {
+        if (!hasSidearm(suit)) continue;
+        Posed const p = settledOn(suit, InventorySlot::k_weapon_1);
+        for (double const pitch : {-60.0, 0.0, 60.0}) {
+            SCOPED_TRACE(std::string(suit::name(suit)) + " pitch " + std::to_string(pitch));
+            WeaponAim const aim = along(p.state, aimAt(0.0, pitch));
+            SkeletonPose const torso = torsoSkeletonPose(p.state, aim.frame, {});
+            HumanArmPose const settled =
+                humanArmPoses(p.state, aim, k_now, {}, p.presentation).right;
+            detail::HandTarget const held = detail::handFromWrist(
+                suit, settled.wrist, settled.hand_forward, settled.hand_up, HandGrip::k_trigger);
+            BoneFrame const& chest = torso.bones[toUnderlying(Bone::k_chest)];
+            Vec3<double> const hint = chest.right - chest.up;
+            Vec3<double> const side = chest.right;
+            HumanArmPose const ready = detail::readyArmPose(torso, BodySide::k_right);
+            HumanArmPose const a =
+                detail::solvedArmPose(p.state, ready, held, hint, HandHold::k_grip, side);
+            detail::HandTarget const link =
+                detail::sidearmLinkTarget(p.state, torso, held, hint, side);
+            HumanArmPose const again =
+                detail::solvedArmPose(p.state, ready, link, hint, HandHold::k_grip, side);
+            expectNear(a.shoulder, again.shoulder);
+            expectNear(a.elbow, again.elbow);
+            expectNear(a.wrist, again.wrist);
+            HandAxes const x = sidearmLinkHandAxes(suit, forearmBone(torso, a, BodySide::k_right));
+            expectNear(x.forward, again.hand_forward);
+            expectNear(x.up, again.hand_up);
+            ++checked;
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
+// --- humanArmPoses: the side-arm draw and put-away ---
+
+// The angle of the turn between two hand frames.
+double handTurn(Vec3<double> const& f1, Vec3<double> const& u1, Vec3<double> const& f2,
+                Vec3<double> const& u2) {
+    double const trace = dot(f1, f2) + dot(u1, u2) + dot(cross(f1, u1), cross(f2, u2));
+    return std::acos(std::clamp((trace - 1.0) / 2.0, -1.0, 1.0));
+}
+
+struct ArmSample {
+    HumanArmPose right;
+    HandAxes link;
+};
+
+// The right arm of `p` at `pitch` and the link hand axes on its forearm.
+ArmSample armSample(Posed const& p, double pitch) {
+    WeaponAim const aim = along(p.state, aimAt(0.0, pitch));
+    HumanArmPose const right = humanArmPoses(p.state, aim, k_now, {}, p.presentation).right;
+    return {right, sidearmLinkHandAxes(p.state.spawn.suit_type,
+                                       forearmBone(torsoSkeletonPose(p.state, aim.frame, {}), right,
+                                                   BodySide::k_right))};
+}
+
+double turnToLink(ArmSample const& d) {
+    return handTurn(d.right.hand_forward, d.right.hand_up, d.link.forward, d.link.up);
+}
+
+TEST(HumanArmPosesSidearmDrawTest, TheRightHandTurnsIntoTheLinkHandThenIntoTheHold) {
+    int checked = 0;
+    for (suit::SuitType const suit : k_suits) {
+        if (!hasSidearm(suit)) continue;
+        for (double const pitch : {-60.0, 0.0, 60.0}) {
+            SCOPED_TRACE(std::string(suit::name(suit)) + " pitch " + std::to_string(pitch));
+            auto const at = [&](double t) {
+                return armSample(
+                    switching(suit, InventorySlot::k_melee, InventorySlot::k_weapon_1, t), pitch);
+            };
+            // Before 1/2 the hand turns toward the link hand.
+            EXPECT_LT(turnToLink(at(0.25)), turnToLink(at(0.02)));
+            EXPECT_LT(turnToLink(at(0.45)), turnToLink(at(0.25)));
+            // On [1/2, 3/5) the hand is the link hand.
+            for (double const t : {0.5, 0.55}) {
+                ArmSample const d = at(t);
+                expectNear(d.link.forward, d.right.hand_forward);
+                expectNear(d.link.up, d.right.hand_up);
+            }
+            // At t = 1 the settled hold.
+            HumanArmPose const settled =
+                armSample(settledOn(suit, InventorySlot::k_weapon_1), pitch).right;
+            HumanArmPose const done = at(1.0).right;
+            expectNear(settled.wrist, done.wrist);
+            expectNear(settled.hand_forward, done.hand_forward);
+            expectNear(settled.hand_up, done.hand_up);
+            // At 0.8, between the link hand and the held hand.
+            ArmSample const mid = at(0.8);
+            double const span =
+                handTurn(mid.link.forward, mid.link.up, settled.hand_forward, settled.hand_up);
+            EXPECT_LT(turnToLink(mid), span);
+            EXPECT_LT(handTurn(mid.right.hand_forward, mid.right.hand_up, settled.hand_forward,
+                               settled.hand_up),
+                      span);
+            ++checked;
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
+// `carrierState(suit)` putting the side arm away for the melee slot, `t_s` into the put-away.
+Posed puttingAway(suit::SuitType suit, double t_s) {
+    Posed p{carrierState(suit), {}};
+    p.state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
+    p.presentation.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+    NanosecondI64 const d =
+        slotStowDuration(suit, p.state.spawn.loadout.weapons, InventorySlot::k_weapon_1);
+    p.state.live.slots.switched_at =
+        k_now - std::llround(static_cast<double>(toNanos(d)) * t_s) * ns;
+    return p;
+}
+
+TEST(HumanArmPosesSidearmPutAwayTest, TheClosedHandStraightensOntoTheLinkHandThenOpens) {
+    int checked = 0;
+    for (suit::SuitType const suit : k_suits) {
+        if (!hasSidearm(suit)) continue;
+        for (double const pitch : {-60.0, 0.0, 60.0}) {
+            SCOPED_TRACE(std::string(suit::name(suit)) + " pitch " + std::to_string(pitch));
+            HumanArmPose const settled =
+                armSample(settledOn(suit, InventorySlot::k_weapon_1), pitch).right;
+            Posed const start = puttingAway(suit, 0.0);
+            ASSERT_EQ(slotStowProgress(start.state, start.presentation, k_now), 0.0);
+            ArmSample const s0 = armSample(start, pitch);
+            EXPECT_EQ(s0.right.open_share, 0.0);
+            expectNear(settled.hand_forward, s0.right.hand_forward, 1e-6);
+            expectNear(settled.hand_up, s0.right.hand_up, 1e-6);
+            EXPECT_EQ(armSample(puttingAway(suit, 0.07), pitch).right.open_share, 0.0);
+            ArmSample const s15 = armSample(puttingAway(suit, 0.15), pitch);
+            expectNear(s15.link.forward, s15.right.hand_forward);
+            expectNear(s15.link.up, s15.right.hand_up);
+            ArmSample const s30 = armSample(puttingAway(suit, 0.3), pitch);
+            EXPECT_GT(s30.right.open_share, 0.0);
+            ++checked;
         }
     }
     EXPECT_GT(checked, 0);
