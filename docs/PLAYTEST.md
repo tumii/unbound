@@ -1562,6 +1562,11 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
 - P-REP-18 Scripted replay (outside the sandbox: `bazel build //tools/scene_replay:scene_replay //src/unbound/app:main`, then `tools/scene_replay/scenes/demo_a_crossfire.sh` and `./play --replay generated/scene_replay/demo_a_crossfire.ubreplay`):
   - Correct: the player opens following Alpha (light, team 1); the spectator list names Alpha and Bravo; Bravo strafes left under Alpha's chaingun stream and dies at about 4.7 s, with the event log reading Alpha killing Bravo with the chaingun; both ctf flags at their bases; the keypad speed keys slow it to 25 % with tracers and sounds slowed and pitched down; seek (Left/Right) and pause work.
   - Wrong: bot names (`bot_light`, `bot_medium`) in the list or feed; the agents not 6 m apart at the start; no death; a "forced ready" chat line or a countdown banner.
+
+- P-REP-19 Lead aim (`bazel build //tools/scene_viewer:scene_trace //tools/scene_viewer:scene_viewer`): run `tools/scene_viewer/scenes/trace_g_aim_lead.sh`; the digest reads a `kill` line (Alpha kills Bravo with impaler_m at about 2.2 s). Then, outside the sandbox, run `scene_viewer` with the script's args minus `--digest`, plus `--camera side --at 600,800,1000,1200`, and once more with `aim_lead:1:120` in place of `aim_lead:1`.
+  - Correct: the gun turns to a point ahead of the strafing target and bolts meet its body. With `:120` the turn-in is visibly smoothed and the bolts trail the target and miss (no kill): the lag trails a crossing target by design.
+  - Wrong: without lag, bolts pass behind the target or the gun points at the body as with `aim_at`.
+  - Over-corrected: bolts pass in front of the target.
 ## FUNNEL Spawn screen column
 
 - P-FUNNEL-01 `./play --host`, fresh join. Correct: only SELECT TEAM bright; the map dim; the compact scoreboard over the lower two panels. Hover CORE, then DEEP: each lights its own zones only while hovered. Wrong: zones light without a hover, or the map stays bright. Over-corrected: the map so dark the zones are unreadable.
