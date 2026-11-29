@@ -10,6 +10,7 @@
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/config/loadout_config.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "tools/scene_viewer/scene_digest.hpp"
 #include "tools/scene_viewer/scene_map.hpp"
 #include "tools/scene_viewer/scene_runner.hpp"
 #include "tools/scene_viewer/scene_script.hpp"
@@ -17,8 +18,9 @@
 // tools/scene_viewer/scene_trace: the sandbox-runnable half of scene_viewer -- everything
 // scene_viewer.cpp does EXCEPT rendering: parses the same argv grammar, builds the scene through
 // :scene_runner, steps it through the real stepWorld, and either writes the plain-text trace or
-// checks two from-scratch runs agree, then exits. Exit codes: 0 success; 2 bad argument; 4 the two
-// runs diverged; 5 the map cannot be loaded, the config load failed or the trace write failed.
+// checks two from-scratch runs agree, then exits. With `--digest` it also writes the outcome digest
+// (scene_digest.hpp). Exit codes: 0 success; 2 bad argument; 4 the two runs diverged; 5 the map
+// cannot be loaded, the config load failed or the trace or digest write failed.
 // Never links render/*, SDL or net.
 
 namespace {
@@ -52,17 +54,28 @@ int main(int argc, char** argv) {
 
     std::int64_t const last_tick = unbound::tools::lastSceneTick(script);
 
-    if (!script.trace_path.empty()) {
+    if (!script.trace_path.empty() || !script.digest_path.empty()) {
         unbound::tools::SceneSetup setup = unbound::tools::buildSceneSetup(script, map, config);
         unbound::WorldState world = std::move(setup.world);
         std::string trace;
+        unbound::tools::SceneDigest digest;
         for (std::int64_t tick = 0; tick <= last_tick; ++tick) {
             unbound::tools::SceneTick stepped =
                 unbound::tools::stepScene(script, world, setup.map, tick);
+            unbound::tools::accumulateDigest(&digest, script, tick, world, stepped.world,
+                                             stepped.events);
             world = std::move(stepped.world);
             unbound::tools::appendTrace(&trace, world, stepped.events);
         }
-        if (!unbound::tools::writeSceneTrace("scene_trace", script.trace_path, trace)) return 5;
+        if (!script.trace_path.empty() &&
+            !unbound::tools::writeSceneTrace("scene_trace", script.trace_path, trace)) {
+            return 5;
+        }
+        if (!script.digest_path.empty() &&
+            !unbound::tools::writeSceneTrace("scene_trace", script.digest_path,
+                                             unbound::tools::formatDigest(digest, script, world))) {
+            return 5;
+        }
     }
 
     if (script.verify_determinism) {

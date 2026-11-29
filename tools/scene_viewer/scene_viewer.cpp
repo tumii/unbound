@@ -341,6 +341,10 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "scene_viewer: --verify-determinism needs scene_trace\n");
         return 2;
     }
+    if (!script.digest_path.empty()) {
+        std::fprintf(stderr, "scene_viewer: --digest needs scene_trace\n");
+        return 2;
+    }
 
     unbound::GameMap map;
     try {
