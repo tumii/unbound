@@ -531,6 +531,17 @@ genrule(
     tools = ["//src/unbound/world:map_compile"],
 )
 
+# "ubd_stalactite": a two-flag cave under a stalactite ceiling, flags on overhangs above gangways,
+# three ways down to a round central plateau under a giant stalactite, and a bowl floor 250 m
+# below. See maps/ubd_stalactite_source/gen_stalactite.py.
+genrule(
+    name = "ubd_stalactite_ubdmap_gen",
+    srcs = glob(["ubd_stalactite_source/**"]),
+    outs = ["ubd_stalactite.ubdmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location ubd_stalactite_source/ubd_stalactite.json) $@",
+    tools = ["//src/unbound/world:map_compile"],
+)
+
 # The checked-in stalactite outputs are what gen_stalactite.py writes, byte for byte, and its
 # layer-order, ramp-grade and crystal-host guards pass.
 py_test(
@@ -613,6 +624,12 @@ filegroup(
 filegroup(
     name = "ubd_slice_valley_ubdmap",
     srcs = [":ubd_slice_valley.ubdmap"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "ubd_stalactite_ubdmap",
+    srcs = [":ubd_stalactite.ubdmap"],
     visibility = ["//visibility:public"],
 )
 
@@ -793,6 +810,7 @@ filegroup(
         ":ubdev_rolling_hills.ubdmap",
         ":ubd_skatepark.ubdmap",
         ":ubd_slice_valley.ubdmap",
+        ":ubd_stalactite.ubdmap",
         ":ubdev_testbed.ubdmap",
         ":ubdev_tilt_park.ubdmap",
         ":ubd_tutorial.ubdmap",

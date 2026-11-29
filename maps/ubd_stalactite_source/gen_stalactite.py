@@ -10,8 +10,9 @@ Frame: x east, y north, metres unless a name ends in _MM, origin at the map cent
 described for the south half; the north half is its 180-degree point image P(x, y) = (-x, -y).
 
 Contract (what the map test may pin):
-- Extent 900 m x 900 m centred on (0, 0), 1 m cells, two layers: 0 floor, 1 ceiling, no third.
-  Team 1 south. The whole map is 180-degree point-symmetric about (0, 0): heights of both layers
+- Extent 900 m x 900 m centred on (0, 0), 1 m cells, three layers: 0 floor, 1 ceiling, 2 roof
+  (flat 400 m; ceiling to roof is solid rock).
+  Team 1 south. The whole map is 180-degree point-symmetric about (0, 0): heights of all layers
   at (x, y) and (-x, -y) are equal; every structure, objective, spawn zone and crystal feature has
   its image (team 1 <-> team 2, CORE <-> DEEP crystal colour, MERC unchanged).
 - Outside the cave outline (|x|, |y| <= 430 m, corner radius 50 m) floor equals ceiling; inside
@@ -38,7 +39,7 @@ Contract (what the map test may pin):
   the spur) the slope
   between consecutive 1 m samples stays below 60 degrees (walkable, so the line has no step), the
   ceiling stays at least 25 m above the floor, and the line runs from level I (floor >= 274.95 m)
-  to the plateau (105 m +- 0.05 m). The chute is the steepest way (about 47 degrees).
+  to the plateau (105 m +- 0.05 m). The chute is the steepest way (about 48 degrees).
 - Crystals: 66 crystal features, 4 capsule blocks each. Every block's centre lies outside rock
   and within 1.5 x its radius of rock. Fill colours: every feature's fill rgb is the effect
   colour of team 1, team 2 or MERC; 21 features each for team 1 and team 2, 24 MERC; team 1's
@@ -50,27 +51,32 @@ Construction (S(t) = 3 t^2 - 2 t^3 with t clamped to [0, 1]; heights quantised t
   25 m base, ridges to 65 m, plus point-symmetric value noise up to 3.5 m); the plateau (105 m
   inside R(theta) = 125 + 4 cos(2 theta + 0.5) + 2.5 cos(4 theta + 1.1), a smoothstep cliff 85 m
   down over 30 m outside it); the pool (a 3 m deep cosine dish of radius 30 m, overriding); the
-  paths (union of ridges: centreline height, half-width w, optional bank, sides falling at angle
+  paths (each a ridge from its centreline's nearest point: centreline height, half-width w,
+  optional bank, sides falling at angle
   alpha; gangways 275 m, w 5, 72 deg; chute w 7.5, 60 deg; ramp w 12.5, 50 deg; spur w 8, 55 deg);
   the serpentine block (strip heights, sides falling at 80 deg); the bastion (the flag terrace,
   275 m at the gangway rising to 280 m, sides at 85 deg) with a 279 m patch under the overhang box.
-  Outside the cave outline the floor takes the ceiling's pixel.
+  Outside the cave outline the floor takes the ceiling's pixel. The chute starts flat and unbanked
+  at 275 m from x = 289 to 284 m where the east gangway ends, its bank coming in from x = 270 to
+  250 m.
 - Ceiling: C_base(rho) = 310 + 60 S(1 - rho / 375) less the deepest stalactite at each sample;
   a stalactite of radius R, exponent p and length L is L (1 - (d / R)^(1 / p)) deep at distance d
   from its axis. The giant, six spiral-arm stalactites, five corner-cluster stalactites and a minor
   stalactite per 22 m cell (skipped near the outline, the big stalactites and the flags) for the
   south half, plus images. Each length is clamped so the ceiling keeps 5 m over the pool, 25 m over
   the ways, the bastion, the serpentine block and the plateau, and 15 m elsewhere.
+- Roof: layer 2 is flat at 400 m (above the highest ceiling, 370 m), closing the cave; the
+  ceiling-to-roof slab is solid rock.
 - Crystals: veins of 4 capsules placed on the quantised, triangle-interpolated surface by a
   horizontal ray march, centres 0.3 x radius out from the rock.
 
 The generator exits 1 without writing when a guard fails: the layer order (floor above ceiling at
-a sample), a height outside the 16-bit range, a ramp step steeper than 16 degrees, or a crystal
+a sample, or ceiling above roof), a height outside the 16-bit range, a ramp step steeper than 16 degrees, or a crystal
 block whose host surface is not found within 60 m of its start. It prints one summary line:
 stalactite: minors N, crystals 66, min_clearance_path_m X.
 
-Outputs (next to this script): ubd_stalactite.json, ubd_stalactite_layer0.png (floor) and
-ubd_stalactite_layer1.png (ceiling). Run from anywhere:
+Outputs (next to this script): ubd_stalactite.json, ubd_stalactite_layer0.png (floor),
+ubd_stalactite_layer1.png (ceiling) and ubd_stalactite_layer2.png (roof). Run from anywhere:
 python3 maps/ubd_stalactite_source/gen_stalactite.py [--check]
 --check regenerates into memory and exits 1 naming the first output that differs from the file
 on disk.
@@ -92,6 +98,7 @@ OUTLINE_HALF = 430.0
 OUTLINE_CORNER_R = 50.0
 OUTLINE_CORNER_C = 380.0
 FLAG_Z = 280.0
+ROOF_M = 400.0
 FLAG_Y = 356.0
 TAN16 = math.tan(math.radians(16.0))
 
@@ -244,20 +251,24 @@ def paths():
     out.append(("east_gangway", [(x, y, 275.0, 0.0) for x, y in east], 5.0, math.tan(math.radians(72.0))))
 
     def chute_z(x):
-        if x >= 289.0:
+        if x >= 284.0:
             return 275.0
         if x <= 130.0:
             return 105.0
-        return 105.0 + 170.0 * (x - 130.0) / 159.0
+        return 105.0 + 170.0 * (x - 130.0) / 154.0
 
     def chute_b(x):
+        if x >= 270.0:
+            return 0.0
+        if x >= 250.0:
+            return 3.0 * (270.0 - x) / 20.0
         if x >= 150.0:
             return 3.0
         if x <= 130.0:
             return 0.0
         return 3.0 * (x - 130.0) / 20.0
 
-    chute = [(x, 0.0, chute_z(x), chute_b(x)) for x in (289.0, 150.0, 130.0, 115.0)]
+    chute = [(x, 0.0, chute_z(x), chute_b(x)) for x in (289.0, 284.0, 270.0, 250.0, 150.0, 130.0, 115.0)]
     out.append(("chute", chute, 7.5, math.tan(math.radians(60.0))))
 
     ramp, a7 = ramp_polyline()
@@ -278,9 +289,13 @@ def image_path(path):
 
 def raster_path(path, floor, way_mask):
     """Raises floor to the path's ridge over the computed half and marks samples within w + 2 m of
-    the centreline in way_mask."""
+    the centreline in way_mask.
+    The ridge at a sample is taken from the nearest point of the whole centreline (the
+    higher ridge on a tie), so the path has round ends but an interior vertex adds no cap of its
+    own: along the centreline the floor is exactly the height profile."""
     _, verts, w, tan_a = path
     mark = w + 2.0
+    best = {}
     for (ax, ay, za, ba), (bx, by, zb, bb) in zip(verts, verts[1:]):
         dx, dy = bx - ax, by - ay
         l2 = dx * dx + dy * dy
@@ -288,13 +303,9 @@ def raster_path(path, floor, way_mask):
         reach = w + max(0.0, (top - 20.0) / tan_a)
         x_lo, x_hi = col_range(min(ax, bx) - reach, max(ax, bx) + reach)
         for iy, y in half_rows(min(ay, by) - reach, max(ay, by) + reach):
-            row = floor[iy]
-            mrow = way_mask[iy]
-            if iy == MID:
-                hi = min(x_hi, MID)
-            else:
-                hi = x_hi
+            hi = min(x_hi, MID) if iy == MID else x_hi
             py = y - ay
+            base = iy * N
             for ix in range(x_lo, hi + 1):
                 px = ix - HALF - ax
                 t = (px * dx + py * dy) / l2
@@ -313,10 +324,16 @@ def raster_path(path, floor, way_mask):
                     v = z + b * (d / w) ** 2
                 else:
                     v = z + b - (d - w) * tan_a
-                if v > row[ix]:
-                    row[ix] = v
-                if d <= mark:
-                    mrow[ix] = 1
+                key = base + ix
+                old = best.get(key)
+                if old is None or d < old[0] or (d == old[0] and v > old[1]):
+                    best[key] = (d, v)
+    for key, (d, v) in best.items():
+        iy, ix = divmod(key, N)
+        if v > floor[iy][ix]:
+            floor[iy][ix] = v
+        if d <= mark:
+            way_mask[iy][ix] = 1
 
 
 # ---- Floor -------------------------------------------------------------------------------------
@@ -746,6 +763,10 @@ def manifest(features):
              "fill_color": [0.36, 0.35, 0.33, 1.0], "grid_color": [0.25, 0.24, 0.22, 0.30],
              "height_line_color": [0.22, 0.21, 0.19, 0.40], "fade_color": [0.30, 0.25, 0.20, 1.0],
              "fade_heights_mm": [280000, 360000]},
+            {"heightmap": NAME + "_layer2.png", "z_zero_mm": 0, "z_step_mm": Z_STEP_MM,
+             "fill_color": [0.36, 0.35, 0.33, 1.0], "grid_color": [0.25, 0.24, 0.22, 0.30],
+             "height_line_color": [0.22, 0.21, 0.19, 0.40], "fade_color": [0.30, 0.25, 0.20, 1.0],
+             "fade_heights_mm": [280000, 360000]},
         ],
         "structure_fill_color": [0.47, 0.46, 0.44, 1.0],
         "structure_grid_color": [0.30, 0.29, 0.27, 0.35],
@@ -801,6 +822,8 @@ def build():
                 floor[iy][ix] = ceil[iy][ix]
     fq = quantise(floor)
     cq = quantise(ceil)
+    # ISSUE 26-11-29-07 Map metadata for the layer spawns and the overview read
+    tq = [[int(ROOF_M * 100.0)] * N for _ in range(N)]
     order = 0
     clamps = 0
     min_path = 1e9
@@ -808,9 +831,9 @@ def build():
         y = iy - HALF
         frow, crow, wrow = fq[iy], cq[iy], way[iy]
         for ix in range(N):
-            if frow[ix] > crow[ix]:
+            if frow[ix] > crow[ix] or crow[ix] > tq[iy][ix]:
                 order += 1
-            if not (0 <= frow[ix] <= 65535 and 0 <= crow[ix] <= 65535):
+            if not (0 <= frow[ix] <= 65535 and 0 <= crow[ix] <= 65535 and tq[iy][ix] <= 65535):
                 clamps += 1
             if wrow[ix] and inside_outline(ix - HALF, y):
                 min_path = min(min_path, (crow[ix] - frow[ix]) / 100.0)
@@ -818,7 +841,8 @@ def build():
     stats = {"order": order, "clamps": clamps, "min_path": min_path, "misses": misses,
              "minors": 2 * len(stal[3]), "crystals": len(features), "ramp": ramp_steepest()}
     outputs = {NAME + ".json": (json.dumps(manifest(features), indent=2) + "\n").encode(),
-               NAME + "_layer0.png": png16_bytes(fq), NAME + "_layer1.png": png16_bytes(cq)}
+               NAME + "_layer0.png": png16_bytes(fq), NAME + "_layer1.png": png16_bytes(cq),
+               NAME + "_layer2.png": png16_bytes(tq)}
     return outputs, stats
 
 
