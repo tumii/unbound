@@ -134,6 +134,29 @@ cc_test(
     ],
 )
 
+# The aim_lead solver: where a scripted shooter aims so its round meets a moving target, and the
+# first-order aim lag. Pure doubles; never part of the authoritative simulation.
+cc_library(
+    name = "scene_aim_lead",
+    srcs = ["scene_aim_lead.cpp"],
+    hdrs = ["scene_aim_lead.hpp"],
+    testonly = True,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/physics:sim",
+        "//unbound/common:angle",
+        "//unbound/common:suit",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:tuning",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
+    ],
+)
+
 # The shared world-building/stepping/trace-formatting library behind both scene_viewer (pixels)
 # and scene_trace (a plain-text state trace, no GPU). Testonly; never linked into a shipped binary.
 # Never links a render backend, SDL or net directly; render:api is only its SDL-free camera and
@@ -145,6 +168,7 @@ cc_library(
     testonly = True,
     visibility = ["//visibility:public"],
     deps = [
+        ":scene_aim_lead",
         ":scene_script",
         "//src/unbound/config:loadout_config",
         "//src/unbound/shell:spawn_hold",
