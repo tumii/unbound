@@ -1,6 +1,6 @@
 # Unattended run 2026-11-27
 
-Next: D42, O11
+Next: D43, O11
 
 Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11-27, runway `docs/plans/PLAN-RUNWAY-sidearms.md`). Lane 2 runs PLAN-screen-space-outlines (art-ultra), then PLAN-crease-outline-removal, then small plans from `docs/backlog/playtest-findings-11-25.md` (planner-27-aux).
 
@@ -48,6 +48,7 @@ Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11
 - D39: Benjamin accepted ISSUE 26-11-29-01 (the arm crossing the first-person view during the side-arm reload hold looking far down; the heavy pistol near level at -70) and ISSUE 26-11-29-05 (the pistol reload not visible in first person at level aim); both closed, recorded as accepted in the animation status, P-ARM-76 step 4 dropped.
 - D40: SA-6's hand-follow conflict (the heavy settle and straighten turned faster than the jump limit) went to the planner, not to a test exclusion; the planner widened both windows to 20 ms and the coder applied it as fix round 1.
 - D41: merging `main` into the SA-6 branch was refused by the auto-mode classifier for the coder and for the orchestrator; skipped, since `main` had gained only the plan's own commits since the branch base. Agents read the amended plan from `main`.
+- D42: SA-6's two art-critic blockers (ring through the gun at rest, the open hand cutting the pistol in the put-away) went to the planner, who settled them with Benjamin (decision 30: ring drawn only on the arc, arc back by 3/10, hand leaves at 7/30); applied as fix round 2, no tie-breaker. The round-1 test gap (revolver missing, coarse pitch grid) was closed by the tester alone.
 
 ## Open points
 - O1 (closed, D18): worktrees `agent-a68596cb99723cfea` (uncommitted `app/match_hud_view.*` edits) and `agent-a90de8ab71446d9f4` (uncommitted `maps/tools/ta_to_source.py` edit and two `ta_fit*_probe.py` scripts) were kept, not removed: their work is on no branch. Keep or discard?
@@ -60,7 +61,7 @@ Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11
 - O7: after the P-MOD-85 playtest, keep placed deployables falling as deployables, or rework the fall as a projectile that becomes a deployable on landing (planner's estimate: about 6 weapon types, 3 projectile bodies, a turret drawn as a projectile in both renderers; a three-plan series)?
 - O8 (answered, D35): arx_novena_ta apron: built to the plan at 60.8 m wide and 10.8 m deep; the art critic measures the bridge in `screenshots/ArxBase.webp` at about 23 m wide and 16 m deep. Narrower, deeper bridge as a follow-up? (Decide line in P-MAP-108.)
 - O9 (answered, D39): ISSUE 26-11-29-01: during the side-arm reload hold looking far down, the right arm crosses the middle of the first-person view for about 0.4 s, and the heavy pistol at -70 comes up almost level at helmet height. Accept, or keep the arms out of the centre?
-- O10: SA-6 art-critic blockers, waiting on the planner and probably on you: (1) at rest the ring runs straight from the pin through the gun's slide and grip to the grip's lower back corner, so only stubs show; the attach point or the routing needs a design choice; (2) about 340 ms into the put-away the open right hand likely passes through the pistol, a case the plan's clearance probe never measured. Taste: the ring reads as a needle at 720p; the heavy's settle points the gun at the sky.
+- O10 (answered, D42): SA-6 art-critic blockers: (1) at rest the ring runs straight from the pin through the gun's slide and grip to the grip's lower back corner, so only stubs show; the attach point or the routing needs a design choice; (2) about 340 ms into the put-away the open right hand likely passes through the pistol, a case the plan's clearance probe never measured. Taste: the ring reads as a needle at 720p; the heavy's settle points the gun at the sky.
 
 ## Plans
 
@@ -184,3 +185,7 @@ The pistol's magazine slides out of the grip onto the open left palm and back; t
 MERGED f4145c6, 859 unit + 14 smoke.
 Checklist: STATUS unchanged (summary holds; no hash or version change); status/animation touched (side-arm support bullet: magazine and drum paths); issues touched (26-11-28-10 closed by the coder; 26-11-29-03, -04, -05 filed with code links; 26-11-28-12 names updated); PLAYTEST touched (P-ARM-77; 26-11-28-10 notes removed from P-WPN-88 and P-ARM-76); KEYS unchanged (no binding); MAP unchanged (no header added or moved; the renamed functions are not named there); plan deleted; worktree and branch removed; no journals.
 
+## PLAN-sidearm-ring-link
+The side arm's link is a ring from a pin inside the forearm's back, drawn only while the gun is on its arc; the draw hands the gun into an open link hand fixed to the forearm and settles it into the grip over 20 ms, the put-away straightens it there first and the hand waits for the gun. Tester: no defects (revolver and a 15-degree grid added on the reviewer's must-fix); reviewer: mergeable after round 2; art critic: mergeable after round 2 (ring at rest and the put-away hand settled by decision 30). Two fix rounds, both on plan amendments; the two render mesh smoke tests time out in some full runs and pass alone.
+MERGED 6d990d9, 860 unit + 14 smoke.
+Checklist: STATUS unchanged (summary holds; no hash or version change); status/animation touched (new side-arm link bullet); issues touched (26-10-26-07 closed by the coder; 26-10-26-08 trimmed to what is left; 26-11-29-06 filed for SA-6b with its code link); PLAYTEST touched (P-ARM-78 added; P-ARM-24 rest and draw lines rewritten; strap mention dropped from the carry step); KEYS unchanged (no binding); MAP touched (`forearm_mounts.hpp` line); plan deleted; worktree and branch removed; no journals.
