@@ -21,6 +21,8 @@
 #include "unbound/common/vec3.hpp"
 #include "unbound/game/arm_item.hpp"
 #include "unbound/kinematics/jet_ground_effect.hpp"
+#include "unbound/kinematics/jet_hover.hpp"
+#include "unbound/kinematics/steer.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
@@ -290,6 +292,80 @@ TEST(JetThrustTest, HoverCancelsGravityExactly) {
     EXPECT_QUANTITY_EQ(Acceleration{0.0 * mm / (s * s)}, jet.accel.x);
     EXPECT_QUANTITY_EQ(Acceleration{0.0 * mm / (s * s)}, jet.accel.y);
     EXPECT_QUANTITY_EQ(Acceleration{k_gravity}, jet.accel.z);
+}
+
+TEST(JetThrustTest, AMovingHoverIsHoverJetAccelOfThePrevVelocityWithItsDrainShare) {
+    GameMap const map = flatFloor();
+    MoveKeys const keys = moveKeys(PlayerControls{}, freeHeading());
+    for (suit::SuitType suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        for (std::array<std::int64_t, 3> v :
+             {std::array<std::int64_t, 3>{0, 0, 0}, std::array<std::int64_t, 3>{100, 0, 0},
+              std::array<std::int64_t, 3>{5000, -2000, 0}, std::array<std::int64_t, 3>{0, 0, -1000},
+              std::array<std::int64_t, 3>{30'000, 0, -30'000}}) {
+            // Near the floor: a hover takes no ground effect whatever the clearance.
+            PlayerState p = bodyAt(300.0);
+            p.spawn.suit_type = suit;
+            p.live.body.velocity = Vec3<ExactSpeed>{v[0] * mm / s, v[1] * mm / s, v[2] * mm / s};
+            JetThrust const jet = jetThrust(p, keys, map, suitCapsule(suit));
+            Vec3<Acceleration> const want = hoverJetAccel(suit, Vec3<Speed>{p.live.body.velocity});
+            EXPECT_TRUE(jet.hovers);
+            EXPECT_EQ(jet.clearance_mm, -1.0);
+            EXPECT_QUANTITY_EQ(want.x, jet.accel.x);
+            EXPECT_QUANTITY_EQ(want.y, jet.accel.y);
+            EXPECT_QUANTITY_EQ(want.z, jet.accel.z);
+            EXPECT_EQ(jet.drain_share, hoverDrainShare(suit, want));
+        }
+    }
+}
+
+TEST(JetThrustTest, DirectedJetsPayTheFullDrain) {
+    GameMap const map = flatFloor();
+    PlayerControls up;
+    up.thrust_z = 1;
+    PlayerControls fwd;
+    fwd.move_forward = true;
+    PlayerControls down_right;
+    down_right.thrust_z = -1;
+    down_right.move_right = true;
+    for (PlayerControls const& c : {up, fwd, down_right}) {
+        for (double z_mm : {300.0, 20'000.0}) {
+            PlayerState p = bodyAt(z_mm);
+            p.live.body.velocity = Vec3<ExactSpeed>{4000 * mm / s, 0 * mm / s, -1000 * mm / s};
+            JetThrust const jet =
+                jetThrust(p, moveKeys(c, freeHeading()), map, suitCapsule(k_suit));
+            EXPECT_FALSE(jet.hovers);
+            EXPECT_EQ(jet.drain_share, 1.0);
+        }
+    }
+}
+
+// moveKeys resolves the move keys by the rule of steer.hpp: for every combination of the four
+// move keys, two yaws and both constraint kinds.
+TEST(MoveKeysTest, WalkAndEngagedFollowTheSteerRule) {
+    Slice slice;
+    slice.direction = Vec3d{0.6, 0.8, 0.0};
+    MovementConstraint const constraints[] = {freeHeading(), MovementConstraint{slice}};
+    for (MovementConstraint const& constraint : constraints) {
+        for (std::uint16_t yaw : {std::uint16_t{0}, std::uint16_t{12345}}) {
+            for (int bits = 0; bits < 16; ++bits) {
+                PlayerControls c;
+                c.view_yaw = yaw;
+                c.move_left = (bits & 1) != 0;
+                c.move_right = (bits & 2) != 0;
+                c.move_forward = (bits & 4) != 0;
+                c.move_back = (bits & 8) != 0;
+                SteerAxes const axes = steerAxes(heldOf(c));
+                Vec3<double> const walk =
+                    steerWalkDirection(constraint, steerViewForward(yaw), axes.x, axes.f);
+                MoveKeys const keys = moveKeys(c, constraint);
+                EXPECT_EQ(keys.walk.x, walk.x) << bits << " " << yaw;
+                EXPECT_EQ(keys.walk.y, walk.y) << bits << " " << yaw;
+                EXPECT_EQ(keys.walk.z, walk.z) << bits << " " << yaw;
+                EXPECT_EQ(keys.engaged, !jetHovers(walk, 0.0)) << bits << " " << yaw;
+            }
+        }
+    }
 }
 
 TEST(JetThrustTest, DirectedJetFarFromSurfacesHasFullThrustAlongItsDirection) {
