@@ -55,10 +55,11 @@ constexpr TickPoint k_now = tickFromNanos(1'000'000'000);
 constexpr MilliMeterF64 k_tol = 1e-6 * mm;
 constexpr std::array<suit::SuitType, 3> k_suits = {
     suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
-constexpr std::array<weapon::WeaponType, 6> k_side_arms = {
-    weapon::WeaponType::k_pistol,         weapon::WeaponType::k_shotgun,
-    weapon::WeaponType::k_thumper,        weapon::WeaponType::k_ball_launcher,
-    weapon::WeaponType::k_wrist_crossbow, weapon::WeaponType::k_wrist_crossbow_ex};
+constexpr std::array<weapon::WeaponType, 7> k_side_arms = {
+    weapon::WeaponType::k_pistol,           weapon::WeaponType::k_revolver,
+    weapon::WeaponType::k_shotgun,          weapon::WeaponType::k_thumper,
+    weapon::WeaponType::k_ball_launcher,    weapon::WeaponType::k_wrist_crossbow,
+    weapon::WeaponType::k_wrist_crossbow_ex};
 constexpr weapon::WeaponCategoryType k_side_arm_category = weapon::WeaponCategoryType::k_side_arm;
 constexpr std::array<double, 5> k_pitches_deg = {-89.0, -45.0, 0.0, 45.0, 89.0};
 
@@ -923,7 +924,7 @@ TEST(SidearmSnapPoseTest, OnTheGameArmsTheRingKeepsItsLengthAndTheGunClearsTheCo
             bool const has_trigger = weaponTriggerBox(w, k_side_arm_category).has_value();
             std::size_t const trailing =
                 weaponMagazineBox(w, k_side_arm_category).has_value() ? 2 : 1;
-            for (double const pitch : {-60.0, -30.0, 0.0, 30.0, 60.0}) {
+            for (double const pitch : {-60.0, -45.0, -30.0, -15.0, 0.0, 15.0, 30.0, 45.0, 60.0}) {
                 WeaponAim const aim = along(p.state, aimAt(0.0, pitch));
                 HumanArmPose const arm =
                     humanArmPoses(p.state, aim, k_now, {}, p.presentation).right;
