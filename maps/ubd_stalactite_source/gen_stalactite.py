@@ -62,7 +62,9 @@ Construction (S(t) = 3 t^2 - 2 t^3 with t clamped to [0, 1]; heights quantised t
 - Ceiling: C_base(rho) = 310 + 60 S(1 - rho / 375) less the deepest stalactite at each sample;
   a stalactite of radius R, exponent p and length L is L (1 - (d / R)^(1 / p)) deep at distance d
   from its axis. The giant, six spiral-arm stalactites, five corner-cluster stalactites and a minor
-  stalactite per 22 m cell (skipped near the outline, the big stalactites and the flags) for the
+  stalactite per 22 m cell (skipped near the outline and the flags,
+  and where its footprint comes within 4 m of a big stalactite's, so the giant's ceiling rises
+  monotonically out to its radius) for the
   south half, plus images. Each length is clamped so the ceiling keeps 5 m over the pool, 25 m over
   the ways, the bastion, the serpentine block and the plateau, and 15 m elsewhere.
 - Roof: layer 2 is flat at 400 m (above the highest ceiling, 370 m), closing the cave; the
@@ -528,11 +530,12 @@ def minors(big):
             y = -450.0 + 22.0 * j + (0.2 + 0.6 * h(i, j, 6)) * 22.0
             if not inside_outline(x, y, 415.0, 35.0):
                 continue
-            if any(math.hypot(x - bx, y - by) <= br + 4.0 for bx, by, br, _, _ in big):
+            rad = 2.5 + 3.5 * h(i, j, 7)
+            if any(math.hypot(x - bx, y - by) <= br + rad + 4.0 for bx, by, br, _, _ in big):
                 continue
             if any(math.hypot(x - fx, y - fy) <= 20.0 for fx, fy in flags):
                 continue
-            out.append((x, y, 2.5 + 3.5 * h(i, j, 7), 1.2, 5.0 + 17.0 * h(i, j, 8)))
+            out.append((x, y, rad, 1.2, 5.0 + 17.0 * h(i, j, 8)))
     return out
 
 
