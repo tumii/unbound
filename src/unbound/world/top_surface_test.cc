@@ -207,27 +207,13 @@ TEST(TopSurfaceHeight, BoundedPairGivesItsTopInsideTheFootprintAndLayerZeroOutsi
 }
 
 TEST(TopSurfaceHeight, IsTheHighestBoundedIntervalTopOnEveryShippedMap) {
-    std::vector<std::string> const names = {"ubd_cave",
-                                            "ubdev_cave_stress",
-                                            "ubdev_rolling_hills",
-                                            "ubdev_testbed",
-                                            "ubd_tutorial",
-                                            "ubd_drop",
-                                            "ubdev_pipe_park",
-                                            "ubd_skatepark",
-                                            "ubd_slice_valley",
-                                            "katabatic_t2",
-                                            "dangerous_crossing_t2",
-                                            "raindance_t2",
-                                            "t2_riverdance",
-                                            "raindance_t1",
-                                            "dangerous_crossing_t1",
-                                            "katabatic_ta",
-                                            "raindance_ta",
-                                            "dangerous_crossing_ta",
-                                            "arx_novena_ta",
-                                            "ta_drydock",
-                                            "ubd_rabbit_hole"};
+    std::vector<std::string> const names = {
+        "ubd_cave",       "ubdev_cave_stress", "ubdev_rolling_hills",   "ubdev_testbed",
+        "ubd_tutorial",   "ubd_drop",          "ubdev_pipe_park",       "ubd_skatepark",
+        "ubd_stalactite", "ubd_slice_valley",  "katabatic_t2",          "dangerous_crossing_t2",
+        "raindance_t2",   "t2_riverdance",     "raindance_t1",          "dangerous_crossing_t1",
+        "katabatic_ta",   "raindance_ta",      "dangerous_crossing_ta", "arx_novena_ta",
+        "ta_drydock",     "ubd_rabbit_hole"};
     constexpr int k_steps = 24;
     for (std::string const& name : names) {
         GameMap const map = loadMap("maps/" + name + ".ubdmap");
