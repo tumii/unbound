@@ -406,21 +406,21 @@ inline constexpr double k_tube_lift_hint_back_share = 0.85;
 ///     h, K.right)`, `h` the right arm's elbow hint of this rule (the settled hold's side-arm pole
 ///     hint): for `t < k_sidearm_reach_end` (1/2) its target is `detail::slerpedHand(R0, Λ, ease(t
 ///     / k_sidearm_reach_end), K.right)` (the hand turns into the link hand, it does not lerp); on
-///     [1/2, `k_sidearm_swing_end`) (9/10) it is `Λ` (the open hand straight on the forearm while
-///     the gun arcs in); on [9/10, 1) it is `detail::slerpedHand(Λ, G, sidearmDrawSettleShare(t),
-///     K.right)` (the hand closes and turns the gun into the hold). So on [1/2, 9/10) the solved
-///     right arm's hand axes are `sidearmLinkHandAxes(suit, forearmBone(T, A.right, k_right))`
-///     within 1e-9. `R0 =
-///     grip(O(0), w', right)` (`O(0)` the outgoing gun's box at `t_out = 0`, its stow path's start:
-///     the `firingWeaponPose` of its slot, or the carry when the outgoing gun is put away from the
-///     hand carry; `w'` the outgoing slot's weapon) when a tube gun is outgoing and the ready
-///     target `ready_T` otherwise; its grip is `R0`'s for `t < k_sidearm_reach_end` and `k_trigger`
-///     from there on (the grip changes only where the hand is fully open, so the curl is
-///     continuous); its `open_share` is `sidearmDrawOpenShare(t)` (opening while it reaches, open
-///     while the gun arcs in about its pin, closing over the last 1/10); its elbow hint the settled
-///     hold's (the side-arm pole) throughout. Whenever the current slot is on the side-arm carrier
-///     (during the draw and after it) the outgoing tube rule's right-hand part below is skipped
-///     (the right hand lets go of the outgoing gun at once; its left-hand part stands).
+///     [1/2, `k_sidearm_draw_arc_end`) (3/5) it is `Λ` (the open hand straight on the forearm
+///     while the gun lands; its arc runs over [3/10, 3/5)); on [3/5, 1) it is
+///     `detail::slerpedHand(Λ, G, sidearmDrawSettleShare(t), K.right)` (the hand closes and turns
+///     the gun into the hold). So on [1/2, 3/5) the solved right arm's hand axes are
+///     `sidearmLinkHandAxes(suit, forearmBone(T, A.right, k_right))` within 1e-9. `R0 = grip(O(0),
+///     w', right)` (`O(0)` the outgoing gun's box at `t_out = 0`, its stow path's start: the
+///     `firingWeaponPose` of its slot, or the carry when the outgoing gun is put away from the hand
+///     carry; `w'` the outgoing slot's weapon) when a tube gun is outgoing and the ready target
+///     `ready_T` otherwise; its grip is `R0`'s for `t < k_sidearm_reach_end` and `k_trigger` from
+///     there on (the grip changes only where the hand is fully open, so the curl is continuous);
+///     its `open_share` is `sidearmDrawGripOpenShare(t)` (opening while it reaches, open while the
+///     gun lands, closing during the settle); its elbow hint the settled hold's (the side-arm pole)
+///     throughout. Whenever the current slot is on the side-arm carrier (during the draw and after
+///     it) the outgoing tube rule's right-hand part below is skipped (the right hand lets go of the
+///     outgoing gun at once; its left-hand part stands).
 ///   - Outgoing tube gun (`P.outgoing` engaged, box `O`, its weapon `w'` the weapon of
 ///     `P.outgoing.slot`: the previous slot, the gun put away from the hand carry
 ///     (`carryPutAwaySlot`), an earlier slot still on its stow path after a switch to a third
@@ -471,8 +471,8 @@ inline constexpr double k_tube_lift_hint_back_share = 0.85;
 ///     presentation)`, `t_s = slotStowProgress(state, presentation, now) < 1`; or the side arm
 ///     put away from the hand carry, `carryPutAwaySlot(state, presentation)` on the side-arm
 ///     carrier with `t_s = handPutAwayProgress(state, now) < 1`), overriding the rules above for
-///     the right hand: with `q = k_sidearm_straighten_end` (1/15), `r = k_sidearm_open_end`
-///     (2/15, where the hand is fully open and the gun starts its arc back), `e = k_tube_in_end`
+///     the right hand: with `q = k_sidearm_straighten_end` (2/15), `r = k_sidearm_open_end`
+///     (1/6, where the hand is fully open and the gun starts its arc back), `e = k_tube_in_end`
 ///     when a tube gun is incoming (`P.incoming` engaged) and 1 otherwise, `B' =
 ///     firingWeaponPose(state, aim, previous)` (for the carry case `handCarryPose(state, aim, X,
 ///     motion)` with `X` that slot, `w_prev` its weapon), `T_in` the right hand-over grip

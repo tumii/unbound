@@ -135,10 +135,23 @@ double sidearmDrawHandShare(double t) {
     return armReadyEase((t - k_sidearm_reach_end) / (k_sidearm_swing_end - k_sidearm_reach_end));
 }
 
+double sidearmDrawArcShare(double t) {
+    if (t <= k_sidearm_draw_arc_start) return 0.0;
+    if (t >= k_sidearm_draw_arc_end) return 1.0;
+    return armReadyEase((t - k_sidearm_draw_arc_start) /
+                        (k_sidearm_draw_arc_end - k_sidearm_draw_arc_start));
+}
+
 double sidearmDrawSettleShare(double t) {
-    if (t < k_sidearm_swing_end) return 0.0;
+    if (t < k_sidearm_draw_arc_end) return 0.0;
     if (t >= 1.0) return 1.0;
-    return armReadyEase((t - k_sidearm_swing_end) / (1.0 - k_sidearm_swing_end));
+    return armReadyEase((t - k_sidearm_draw_arc_end) / (1.0 - k_sidearm_draw_arc_end));
+}
+
+double sidearmDrawGripOpenShare(double t) {
+    if (t >= 1.0) return 0.0;
+    if (t < k_sidearm_reach_end) return armReadyEase(t / k_sidearm_reach_end);
+    return 1.0 - sidearmDrawSettleShare(t);
 }
 
 double sidearmPutAwayStraightenShare(double t) {
