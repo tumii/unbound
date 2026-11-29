@@ -1,0 +1,211 @@
+// overviewSurfaceHeight's contract: the top of the map's overview layer with everything from the
+// ceiling above it cut away, case by case on hand-built maps, and as a relation over every
+// shipped map's overview grid.
+#include "src/unbound/world/overview_surface.hpp"
+
+#include <gtest/gtest.h>
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/region.hpp"
+#include "src/unbound/world/top_surface.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
+
+namespace unbound {
+namespace {
+
+constexpr std::uint32_t k_n = 9;
+constexpr double k_cell_mm = 2000.0;
+
+MilliMeterF64 overview(GameMap const& map, double x_mm, double y_mm) {
+    return overviewSurfaceHeight(map, milliMetersF64(x_mm), milliMetersF64(y_mm));
+}
+
+MilliMeterF64 top(GameMap const& map, double x_mm, double y_mm) {
+    return topSurfaceHeight(map, milliMetersF64(x_mm), milliMetersF64(y_mm));
+}
+
+MilliMeterF64 ground(GameMap const& map, double x_mm, double y_mm) {
+    return sampleGround(map, milliMetersF64(x_mm), milliMetersF64(y_mm)).height_mm;
+}
+
+GameMap layeredMap(std::vector<double> const& flat_heights_mm) {
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell_mm);
+    for (double h : flat_heights_mm) {
+        map.layers.push_back(map_fixtures_detail::buildLayer(k_n, k_n, k_cell_mm,
+                                                             [h](double, double) { return h; }));
+    }
+    return map;
+}
+
+Region solidSpan(double cx, double cy, double radius_mm, double z_min_mm, double z_max_mm) {
+    Region r;
+    r.shape = RegionShape::k_circle;
+    r.sign = RegionSign::k_solid;
+    r.extent = RegionExtent::k_z_span;
+    r.center_x_mm = cx;
+    r.center_y_mm = cy;
+    r.radius_mm = radius_mm;
+    r.z_min_mm = z_min_mm;
+    r.z_max_mm = z_max_mm;
+    return r;
+}
+
+// Floor 0, ceiling 3000, top 4000 (the slab), a void shaft through the slab at the origin
+// (r = 3000), a solid region standing on the floor at (5000, -5000) and one above the slab at
+// (-5000, 5000).
+GameMap slabMap() {
+    GameMap map = flatSlabWithShaft();
+    map.regions.push_back(solidSpan(5000.0, -5000.0, 1500.0, -500.0, 1500.0));
+    map.regions.push_back(solidSpan(-5000.0, 5000.0, 1500.0, 5000.0, 6000.0));
+    buildRegionIndex(&map);
+    return map;
+}
+
+struct P {
+    double x;
+    double y;
+};
+
+constexpr P k_open{6000.0, 6000.0};
+constexpr P k_shaft{500.0, -1000.0};
+constexpr P k_on_floor{5000.0, -5000.0};
+constexpr P k_above_slab{-5000.0, 5000.0};
+
+TEST(OverviewSurfaceHeight, SingleLayerIsSampleGround) {
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell_mm);
+    map.layers.push_back(map_fixtures_detail::buildLayer(
+        k_n, k_n, k_cell_mm, [](double x, double y) { return 0.2 * x - 0.05 * y; }));
+    buildRegionIndex(&map);
+    for (GameMap const& m : {map, [&] {
+                                 GameMap with = map;
+                                 with.overview_layer = 0u;
+                                 return with;
+                             }()}) {
+        for (P const p : {P{0.0, 0.0}, P{1234.5, -777.7}, P{-6100.0, 3300.0}}) {
+            EXPECT_QUANTITY_EQ(ground(m, p.x, p.y), overview(m, p.x, p.y)) << p.x << "," << p.y;
+        }
+    }
+}
+
+TEST(OverviewSurfaceHeight, WithoutTheFieldItIsTheTopSurface) {
+    GameMap const map = slabMap();
+    ASSERT_FALSE(map.overview_layer.has_value());
+    for (P const p : {k_open, k_shaft, k_on_floor, k_above_slab}) {
+        EXPECT_QUANTITY_EQ(top(map, p.x, p.y), overview(map, p.x, p.y)) << p.x << "," << p.y;
+    }
+}
+
+TEST(OverviewSurfaceHeight, TheUpmostGroundLayerIsTheTopSurface) {
+    GameMap map = slabMap();
+    map.overview_layer = 2u;
+    for (P const p : {k_open, k_shaft, k_on_floor, k_above_slab}) {
+        EXPECT_QUANTITY_EQ(top(map, p.x, p.y), overview(map, p.x, p.y)) << p.x << "," << p.y;
+    }
+}
+
+TEST(OverviewSurfaceHeight, LayerZeroInAnOpenColumnIsTheFloor) {
+    GameMap map = slabMap();
+    map.overview_layer = 0u;
+    EXPECT_QUANTITY_EQ(ground(map, k_open.x, k_open.y), overview(map, k_open.x, k_open.y));
+    EXPECT_QUANTITY_EQ(ground(map, k_shaft.x, k_shaft.y), overview(map, k_shaft.x, k_shaft.y));
+    EXPECT_LT(overview(map, k_open.x, k_open.y), top(map, k_open.x, k_open.y));
+}
+
+TEST(OverviewSurfaceHeight, LayerZeroWhereTheCeilingMeetsTheFloorIsLayerZerosHeight) {
+    // A floor rising with x; the ceiling comes down onto it for x >= 4000, the slab stays on top.
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell_mm);
+    auto const floor = [](double x, double) { return 0.1 * x; };
+    map.layers.push_back(map_fixtures_detail::buildLayer(k_n, k_n, k_cell_mm, floor));
+    map.layers.push_back(map_fixtures_detail::buildLayer(
+        k_n, k_n, k_cell_mm,
+        [&](double x, double y) { return floor(x, y) + (x >= 4000.0 ? 0.0 : 3000.0); }));
+    map.layers.push_back(map_fixtures_detail::buildLayer(
+        k_n, k_n, k_cell_mm, [&](double x, double y) { return floor(x, y) + 4000.0; }));
+    buildRegionIndex(&map);
+    map.overview_layer = 0u;
+    for (P const p : {P{6000.0, 1234.0}, P{4000.0, -3000.0}, P{7000.0, 0.0}}) {
+        EXPECT_QUANTITY_EQ(ground(map, p.x, p.y), overview(map, p.x, p.y)) << p.x << "," << p.y;
+        EXPECT_LT(overview(map, p.x, p.y), top(map, p.x, p.y)) << p.x << "," << p.y;
+    }
+}
+
+TEST(OverviewSurfaceHeight, LayerZeroWithASolidRegionBelowTheCeilingIsTheRegionTop) {
+    GameMap map = slabMap();
+    map.overview_layer = 0u;
+    EXPECT_QUANTITY_EQ(milliMetersF64(1500.0), overview(map, k_on_floor.x, k_on_floor.y));
+}
+
+TEST(OverviewSurfaceHeight, LayerZeroWithASolidRegionReachingAboveTheCeilingIsTheFloor) {
+    GameMap map = flatSlabWithShaft();
+    map.regions.push_back(solidSpan(5000.0, -5000.0, 1500.0, 1000.0, 3500.0));
+    buildRegionIndex(&map);
+    map.overview_layer = 0u;
+    EXPECT_QUANTITY_EQ(ground(map, 5000.0, -5000.0), overview(map, 5000.0, -5000.0));
+}
+
+TEST(OverviewSurfaceHeight, LayerZeroIgnoresARegionAboveTheSlab) {
+    GameMap map = slabMap();
+    map.overview_layer = 0u;
+    EXPECT_QUANTITY_EQ(ground(map, k_above_slab.x, k_above_slab.y),
+                       overview(map, k_above_slab.x, k_above_slab.y));
+}
+
+TEST(OverviewSurfaceHeight, MiddleGroundLayerOfFiveIsCutAtTheLayerAboveIt) {
+    GameMap map = layeredMap({0.0, 3000.0, 4000.0, 7000.0, 8000.0});
+    buildRegionIndex(&map);
+    map.overview_layer = 2u;
+    for (P const p : {P{0.0, 0.0}, P{-4500.0, 3300.0}}) {
+        EXPECT_QUANTITY_EQ(milliMetersF64(4000.0), overview(map, p.x, p.y)) << p.x << "," << p.y;
+        EXPECT_LT(overview(map, p.x, p.y), top(map, p.x, p.y)) << p.x << "," << p.y;
+    }
+}
+
+// --- shipped maps, on the 48 x 48 overview grid ---
+
+TEST(OverviewSurfaceHeight, OnShippedMapsMatchesTheTopSurfaceOrTheCutFloorAtEveryOverviewCell) {
+    std::vector<std::string> const names = {
+        "ubd_cave",       "ubdev_cave_stress", "ubdev_rolling_hills",   "ubdev_testbed",
+        "ubd_tutorial",   "ubd_drop",          "ubdev_pipe_park",       "ubd_skatepark",
+        "ubd_stalactite", "ubd_slice_valley",  "katabatic_t2",          "dangerous_crossing_t2",
+        "raindance_t2",   "t2_riverdance",     "raindance_t1",          "dangerous_crossing_t1",
+        "katabatic_ta",   "raindance_ta",      "dangerous_crossing_ta", "arx_novena_ta",
+        "ta_drydock",     "ubd_rabbit_hole"};
+    constexpr int k_cells = 48;
+    for (std::string const& name : names) {
+        GameMap const map = loadMap("maps/" + name + ".ubdmap");
+        ASSERT_TRUE(map.overview_layer.has_value()) << name;
+        bool const upmost = *map.overview_layer == upmostGroundLayer(map);
+        if (!upmost && name != "ubd_stalactite") {
+            ADD_FAILURE() << name << " has a lower overview layer; no relation pinned for it";
+            continue;
+        }
+        double const w_mm = map.width_m * 1000.0;
+        double const d_mm = map.depth_m * 1000.0;
+        for (int r = 0; r < k_cells; ++r) {
+            for (int c = 0; c < k_cells; ++c) {
+                double const x = -w_mm / 2.0 + (c + 0.5) * (w_mm / k_cells);
+                double const y = -d_mm / 2.0 + (r + 0.5) * (d_mm / k_cells);
+                if (upmost) {
+                    EXPECT_QUANTITY_EQ(top(map, x, y), overview(map, x, y))
+                        << name << " at " << x << "," << y;
+                } else {
+                    EXPECT_QUANTITY_NEAR(ground(map, x, y), overview(map, x, y),
+                                         milliMetersF64(0.001))
+                        << name << " at " << x << "," << y;
+                }
+            }
+        }
+    }
+}
+
+}  // namespace
+}  // namespace unbound
