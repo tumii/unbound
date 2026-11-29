@@ -51,7 +51,9 @@ std::string readText(std::filesystem::path const& path) {
 }
 
 // Runs the binary with `args`, its stdout into `stdout_path`; returns the exit code or -1.
-int runBinary(std::vector<std::string> const& args, std::filesystem::path const& stdout_path) {
+// With `stderr_path`, its stderr goes there too.
+int runBinary(std::vector<std::string> const& args, std::filesystem::path const& stdout_path,
+              std::filesystem::path const& stderr_path = {}) {
     std::string const binary = binaryPath();
     std::vector<char*> argv;
     argv.push_back(const_cast<char*>(binary.c_str()));
@@ -63,6 +65,11 @@ int runBinary(std::vector<std::string> const& args, std::filesystem::path const&
     std::string const out = stdout_path.string();
     posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, out.c_str(),
                                      O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    std::string const err = stderr_path.string();
+    if (!err.empty()) {
+        posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, err.c_str(),
+                                         O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    }
     pid_t pid = 0;
     int const rc = posix_spawn(&pid, binary.c_str(), &actions, nullptr, argv.data(), environ);
     posix_spawn_file_actions_destroy(&actions);
@@ -76,6 +83,20 @@ int runBinary(std::vector<std::string> const& args, std::filesystem::path const&
         return -1;
     }
     return WEXITSTATUS(status);
+}
+
+TEST(SceneReplaySmoke, BadArgumentExitsTwoWithTheErrorOnStderr) {
+    std::filesystem::path const dir =
+        std::filesystem::path(::testing::TempDir()) / "scene_replay_smoke_bad";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir);
+    std::filesystem::path const out = dir / "x.txt";
+    EXPECT_EQ(runBinary({"--out", out.string(), "--map", "t2_katabatic"}, dir / "stdout.txt",
+                        dir / "stderr.txt"),
+              2);
+    EXPECT_NE(readText(dir / "stderr.txt").find("--out must end in .ubreplay"), std::string::npos)
+        << readText(dir / "stderr.txt");
+    EXPECT_FALSE(std::filesystem::exists(out));
 }
 
 TEST(SceneReplaySmoke, DemoSceneWritesADecodableFileAndTheLibraryTrace) {
