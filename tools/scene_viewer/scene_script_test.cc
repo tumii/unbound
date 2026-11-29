@@ -2550,4 +2550,224 @@ TEST(ParseSceneArgsTest, GpuDebugSmokeLeavesOtherFieldsAtDefault) {
     EXPECT_EQ(b.agents.size(), a.agents.size());
 }
 
+// -- aim_lead / --digest ------------------------------------------------------------------------
+
+using unbound::tools::aimLeadForTick;
+using unbound::tools::k_scene_aim_lag_max_ms;
+using unbound::tools::SceneAimLead;
+
+// The ego plus one medium agent, with `action` as the only --do element.
+std::variant<SceneScript, std::string> parseAimLead(std::string const& action) {
+    return parseSceneArgs({"--out", "/tmp/s", "--agent", "suit=medium", "--do", action});
+}
+
+std::string aimLeadError(std::string const& action) {
+    std::variant<SceneScript, std::string> const result = parseAimLead(action);
+    if (!std::holds_alternative<std::string>(result)) return "<parsed>";
+    return std::get<std::string>(result);
+}
+
+TEST(ParseSceneArgsTest, AimLeadWithoutALagParsesTargetAndZeroLag) {
+    std::variant<SceneScript, std::string> const result = parseAimLead("aim_lead:1@40");
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << std::get<std::string>(result);
+    SceneScript const& script = std::get<SceneScript>(result);
+    ASSERT_EQ(script.actions.size(), 1u);
+    EXPECT_EQ(script.actions[0].kind, SceneAction::Kind::k_aim_lead);
+    EXPECT_EQ(script.actions[0].agent, 0);
+    EXPECT_EQ(script.actions[0].target_agent, 1);
+    EXPECT_EQ(script.actions[0].aim_lag_ms, 0);
+    EXPECT_EQ(script.actions[0].at_ms, 40);
+}
+
+TEST(ParseSceneArgsTest, AimLeadAcceptsLagZeroAndTheLargestLag) {
+    for (std::int64_t const lag : {std::int64_t{0}, k_scene_aim_lag_max_ms}) {
+        std::variant<SceneScript, std::string> const result =
+            parseAimLead("aim_lead:1:" + std::to_string(lag) + "@0");
+        ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << lag;
+        SceneScript const& script = std::get<SceneScript>(result);
+        ASSERT_EQ(script.actions.size(), 1u);
+        EXPECT_EQ(script.actions[0].aim_lag_ms, lag);
+        EXPECT_EQ(script.actions[0].target_agent, 1);
+    }
+}
+
+TEST(ParseSceneArgsTest, AimLeadRejectsALagAboveTheMaxNegativeOrNotAnInteger) {
+    std::string const above = std::to_string(k_scene_aim_lag_max_ms + 1);
+    EXPECT_EQ(aimLeadError("aim_lead:1:" + above + "@0"), "aim_lead: invalid lag '" + above + "'");
+    EXPECT_EQ(aimLeadError("aim_lead:1:-5@0"), "aim_lead: invalid lag '-5'");
+    EXPECT_EQ(aimLeadError("aim_lead:1:1.5@0"), "aim_lead: invalid lag '1.5'");
+}
+
+TEST(ParseSceneArgsTest, AimLeadWithoutATargetOrWithFourTokensNeedsATarget) {
+    EXPECT_EQ(aimLeadError("aim_lead@0"), "aim_lead needs a target agent index");
+    EXPECT_EQ(aimLeadError("aim_lead:1:0:5@0"), "aim_lead needs a target agent index");
+}
+
+TEST(ParseSceneArgsTest, AimLeadRejectsANonIntegerOrNegativeTarget) {
+    EXPECT_EQ(aimLeadError("aim_lead:x@0"), "aim_lead: invalid target 'x'");
+    EXPECT_EQ(aimLeadError("aim_lead:-1@0"), "aim_lead: invalid target '-1'");
+}
+
+TEST(ParseSceneArgsTest, AimLeadTargetBeyondTheAgentsIsAnError) {
+    EXPECT_EQ(aimLeadError("aim_lead:5@0"), "aim_lead: agent 5 does not exist");
+}
+
+// The existence check runs at the END of parsing: a target named before its --agent is fine.
+TEST(ParseSceneArgsTest, AimLeadTargetIsCheckedAfterEveryAgent) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--do", "aim_lead:1@0", "--agent", "suit=medium"});
+    EXPECT_TRUE(std::holds_alternative<SceneScript>(result));
+}
+
+TEST(ParseSceneArgsTest, AimLeadAtTheActingAgentIsAnErrorWithAndWithoutAPrefix) {
+    EXPECT_EQ(aimLeadError("aim_lead:0@0"), "aim_lead: agent 0 aims at itself");
+    EXPECT_EQ(aimLeadError("1:aim_lead:1@0"), "aim_lead: agent 1 aims at itself");
+}
+
+TEST(ParseSceneArgsTest, DigestDefaultsToEmpty) { EXPECT_EQ(parsedOk({}).digest_path, ""); }
+
+TEST(ParseSceneArgsTest, DigestWithoutAValueIsAnError) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--digest"});
+    EXPECT_TRUE(std::holds_alternative<std::string>(result));
+}
+
+TEST(ParseSceneArgsTest, DigestStdoutWithTraceStdoutIsAnErrorInEitherOrder) {
+    EXPECT_EQ(parseError({"--out", "/tmp/s", "--digest", "-", "--trace", "-"}),
+              "--digest - and --trace - both write stdout");
+    EXPECT_EQ(parseError({"--out", "/tmp/s", "--trace", "-", "--digest", "-"}),
+              "--digest - and --trace - both write stdout");
+}
+
+TEST(ParseSceneArgsTest, DigestStdoutWithATraceFileIsAccepted) {
+    EXPECT_EQ(parsedOk({"--digest", "-", "--trace", "out/trace.txt"}).digest_path, "-");
+}
+
+TEST(ParseSceneArgsTest, DigestPathIsStoredVerbatim) {
+    EXPECT_EQ(parsedOk({"--digest", "some/dir/digest.txt"}).digest_path, "some/dir/digest.txt");
+}
+
+// -- aimLeadForTick / aimAtTargetForTick / aimPointForTick precedence ----------------------------
+
+SceneAction aimLeadAction(int agent, std::int64_t at_ms, int target, std::int64_t lag_ms = 0) {
+    return SceneAction{.kind = SceneAction::Kind::k_aim_lead,
+                       .at_ms = at_ms,
+                       .agent = agent,
+                       .target_agent = target,
+                       .aim_lag_ms = lag_ms};
+}
+
+SceneAction aimAtAction(int agent, std::int64_t at_ms, int target) {
+    return SceneAction{.kind = SceneAction::Kind::k_aim_at,
+                       .at_ms = at_ms,
+                       .agent = agent,
+                       .target_agent = target};
+}
+
+SceneAction aimPointAction(int agent, std::int64_t at_ms, double x) {
+    return SceneAction{.kind = SceneAction::Kind::k_aim_point,
+                       .at_ms = at_ms,
+                       .agent = agent,
+                       .aim_point = {x, 0.0, 0.0}};
+}
+
+SceneScript threeAgents() {
+    SceneScript script;
+    script.agents.resize(3);
+    return script;
+}
+
+TEST(AimLeadForTickTest, OnlyAnAimLeadIsActiveFromItsTickWithItsTargetAndLag) {
+    SceneScript script = threeAgents();
+    script.actions.push_back(aimLeadAction(0, 100, 2, 250));
+    EXPECT_FALSE(aimLeadForTick(script, 0, 9).has_value());
+    std::optional<SceneAimLead> const lead = aimLeadForTick(script, 0, 10);
+    ASSERT_TRUE(lead.has_value());
+    EXPECT_EQ(lead->target_agent, 2);
+    EXPECT_EQ(lead->lag_ms, 250);
+    EXPECT_TRUE(aimLeadForTick(script, 0, 500).has_value());
+    EXPECT_EQ(aimAtTargetForTick(script, 0, 10), std::nullopt);
+    EXPECT_FALSE(aimPointForTick(script, 0, 10).has_value());
+}
+
+TEST(AimLeadForTickTest, BeforeTheFirstAimActionAllThreeAreNullopt) {
+    SceneScript script = threeAgents();
+    script.actions.push_back(aimLeadAction(0, 100, 1));
+    script.actions.push_back(aimAtAction(0, 200, 2));
+    script.actions.push_back(aimPointAction(0, 300, 5.0));
+    EXPECT_FALSE(aimLeadForTick(script, 0, 9).has_value());
+    EXPECT_EQ(aimAtTargetForTick(script, 0, 9), std::nullopt);
+    EXPECT_FALSE(aimPointForTick(script, 0, 9).has_value());
+}
+
+TEST(AimLeadForTickTest, NoAimActionGivesNullopt) {
+    EXPECT_FALSE(aimLeadForTick(threeAgents(), 0, 100).has_value());
+}
+
+TEST(AimLeadForTickTest, ALaterAimAtReplacesAnAimLead) {
+    SceneScript script = threeAgents();
+    script.actions.push_back(aimLeadAction(0, 0, 1));
+    script.actions.push_back(aimAtAction(0, 500, 2));
+    EXPECT_TRUE(aimLeadForTick(script, 0, 49).has_value());
+    EXPECT_EQ(aimAtTargetForTick(script, 0, 49), std::nullopt);
+    EXPECT_FALSE(aimLeadForTick(script, 0, 50).has_value());
+    EXPECT_EQ(aimAtTargetForTick(script, 0, 50), 2);
+}
+
+TEST(AimLeadForTickTest, ALaterAimLeadReplacesAnAimAt) {
+    SceneScript script = threeAgents();
+    script.actions.push_back(aimAtAction(0, 0, 2));
+    script.actions.push_back(aimLeadAction(0, 500, 1));
+    EXPECT_EQ(aimAtTargetForTick(script, 0, 49), 2);
+    EXPECT_FALSE(aimLeadForTick(script, 0, 49).has_value());
+    EXPECT_EQ(aimAtTargetForTick(script, 0, 50), std::nullopt);
+    ASSERT_TRUE(aimLeadForTick(script, 0, 50).has_value());
+    EXPECT_EQ(aimLeadForTick(script, 0, 50)->target_agent, 1);
+}
+
+TEST(AimLeadForTickTest, AnAimLeadBeatsAnAimAtAtTheSameMsInEitherScriptOrder) {
+    for (bool const lead_first : {true, false}) {
+        SceneScript script = threeAgents();
+        if (lead_first) script.actions.push_back(aimLeadAction(0, 100, 1));
+        script.actions.push_back(aimAtAction(0, 100, 2));
+        if (!lead_first) script.actions.push_back(aimLeadAction(0, 100, 1));
+        ASSERT_TRUE(aimLeadForTick(script, 0, 10).has_value()) << lead_first;
+        EXPECT_EQ(aimLeadForTick(script, 0, 10)->target_agent, 1);
+        EXPECT_EQ(aimAtTargetForTick(script, 0, 10), std::nullopt);
+    }
+}
+
+TEST(AimLeadForTickTest, AnAimLeadBeatsAnAimPointAtTheSameMs) {
+    SceneScript script = threeAgents();
+    script.actions.push_back(aimPointAction(0, 100, 5.0));
+    script.actions.push_back(aimLeadAction(0, 100, 1));
+    EXPECT_TRUE(aimLeadForTick(script, 0, 10).has_value());
+    EXPECT_FALSE(aimPointForTick(script, 0, 10).has_value());
+}
+
+TEST(AimLeadForTickTest, AnotherAgentsActionsNeverCount) {
+    SceneScript script = threeAgents();
+    script.actions.push_back(aimLeadAction(1, 0, 2));
+    script.actions.push_back(aimAtAction(0, 0, 2));
+    script.actions.push_back(aimPointAction(2, 500, 5.0));
+    script.actions.push_back(aimLeadAction(2, 0, 0));
+    EXPECT_FALSE(aimLeadForTick(script, 0, 100).has_value());
+    EXPECT_EQ(aimAtTargetForTick(script, 0, 100), 2);
+    ASSERT_TRUE(aimLeadForTick(script, 1, 100).has_value());
+    EXPECT_EQ(aimLeadForTick(script, 1, 100)->target_agent, 2);
+    EXPECT_EQ(aimAtTargetForTick(script, 1, 100), std::nullopt);
+    EXPECT_TRUE(aimPointForTick(script, 2, 100).has_value());
+    EXPECT_FALSE(aimLeadForTick(script, 2, 100).has_value());
+}
+
+TEST(AimLeadForTickTest, OfTwoAimLeadsAtTheSameMsTheLaterInScriptOrderWins) {
+    SceneScript script = threeAgents();
+    script.actions.push_back(aimLeadAction(0, 100, 1, 10));
+    script.actions.push_back(aimLeadAction(0, 100, 2, 20));
+    std::optional<SceneAimLead> const lead = aimLeadForTick(script, 0, 10);
+    ASSERT_TRUE(lead.has_value());
+    EXPECT_EQ(lead->target_agent, 2);
+    EXPECT_EQ(lead->lag_ms, 20);
+}
+
 }  // namespace

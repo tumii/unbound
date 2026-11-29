@@ -11,6 +11,7 @@
 #include <system_error>
 
 #include "src/unbound/config/loadout_config.hpp"
+#include "src/unbound/physics/ballistic_aim.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/platform/paths.hpp"
 #include "src/unbound/render/look_at.hpp"
@@ -159,13 +160,6 @@ Vec3Point<ExactLength> aimTargetFor(PlayerState const& agent, std::uint16_t view
     return Vec3Point<ExactLength>{exactLengthFromMm(std::llround(fx + dx * k_aim_distance_mm)),
                                   exactLengthFromMm(std::llround(fy + dy * k_aim_distance_mm)),
                                   exactLengthFromMm(std::llround(fz + dz * k_aim_distance_mm))};
-}
-
-Vec3Point<ExactLength> agentCapsuleCentre(PlayerState const& agent) {
-    std::int64_t const half_height_mm =
-        std::llround(toMillimetersF64(suit::describe(agent.spawn.suit_type).height) / 2.0);
-    return Vec3Point<ExactLength>{agent.live.body.position.x, agent.live.body.position.y,
-                                  agent.live.body.position.z + exactLengthFromMm(half_height_mm)};
 }
 
 SceneSetup buildSceneSetup(SceneScript const& script, GameMap const& base_map,
@@ -334,6 +328,32 @@ SceneSetup buildSceneSetup(SceneScript const& script, GameMap const& base_map,
     return setup;
 }
 
+namespace {
+
+/// \brief The agent of `world` whose `agent_id` is `agent_id`, or nullptr when it is absent.
+PlayerState const* liveAgent(WorldState const& world, std::int64_t agent_id) {
+    for (PlayerState const& candidate : world.agents) {
+        if (static_cast<std::int64_t>(candidate.spawn.agent_id) == agent_id) return &candidate;
+    }
+    return nullptr;
+}
+
+/// \brief `agent` facing `target`'s capsule centre from `eyePoint(agent)`: the aim target is the
+///   capsule centre, the view `yawToQuantum(atan2(dy, dx))`, `pitchToQuantum(atan2(dz, hypot(dx,
+///   dy)))` with `(dx, dy, dz)` the centre minus the eye in mm.
+SceneAim facingCapsule(PlayerState const& agent, PlayerState const& target) {
+    Vec3Point<ExactLength> const point = agentCapsuleCentre(target);
+    Vec3<Length> const eye = eyePoint(agent);
+    double const dx = static_cast<double>(toMillimeters(point.x)) - eye.x.numerical_value_in(mm);
+    double const dy = static_cast<double>(toMillimeters(point.y)) - eye.y.numerical_value_in(mm);
+    double const dz = static_cast<double>(toMillimeters(point.z)) - eye.z.numerical_value_in(mm);
+    return SceneAim{.aim_target = point,
+                    .view_yaw = yawToQuantum(std::atan2(dy, dx)),
+                    .view_pitch = pitchToQuantum(std::atan2(dz, std::hypot(dx, dy)))};
+}
+
+}  // namespace
+
 WorldInput sceneInputsForTick(SceneScript const& script, WorldState const& world,
                               std::int64_t tick) {
     WorldInput world_input;
@@ -350,37 +370,37 @@ WorldInput sceneInputsForTick(SceneScript const& script, WorldState const& world
             if (!largeCarrierCurrent(held_after_switch)) input.controls.laser_held = true;
         }
 
+        std::optional<SceneAimLead> const aim_lead = aimLeadForTick(script, agent_index, tick);
+        PlayerState const* lead_target =
+            aim_lead.has_value() ? liveAgent(world, aim_lead->target_agent) : nullptr;
         std::optional<int> const aim_target_agent = aimAtTargetForTick(script, agent_index, tick);
-        PlayerState const* target = nullptr;
-        if (aim_target_agent.has_value()) {
-            for (PlayerState const& candidate : world.agents) {
-                if (static_cast<std::int64_t>(candidate.spawn.agent_id) == *aim_target_agent) {
-                    target = &candidate;
-                    break;
-                }
-            }
-        }
+        PlayerState const* target =
+            aim_target_agent.has_value() ? liveAgent(world, *aim_target_agent) : nullptr;
 
         std::optional<Vec3d> const aim_point = aimPointForTick(script, agent_index, tick);
-        if (aim_point.has_value()) {
+        if (lead_target != nullptr) {
+            std::uint8_t const slot = input.intents.select_slot.value_or(agent.live.slots.current);
+            std::optional<SceneAim> const solved = leadAim(agent, slot, *lead_target);
+            SceneAim const aim = laggedAim(
+                agent, solved.value_or(facingCapsule(agent, *lead_target)), aim_lead->lag_ms);
+            input.controls.view_yaw = aim.view_yaw;
+            input.controls.view_pitch = aim.view_pitch;
+            input.controls.aim_target = aim.aim_target;
+            PlayerState held = agent;
+            held.live.slots.current = slot;
+            if (solved.has_value() && ballisticAimApplies(held, slot, world.rules.constraint)) {
+                input.controls.laser_held = !agent.live.look.laser_on;
+            }
+        } else if (aim_point.has_value()) {
             input.controls.aim_target =
                 Vec3Point<ExactLength>{exactLengthFromMm(std::llround(aim_point->x)),
                                        exactLengthFromMm(std::llround(aim_point->y)),
                                        exactLengthFromMm(std::llround(aim_point->z))};
         } else if (target != nullptr) {
-            Vec3Point<ExactLength> const point = agentCapsuleCentre(*target);
-            Vec3<Length> const eye = eyePoint(agent);
-            double const dx =
-                static_cast<double>(toMillimeters(point.x)) - eye.x.numerical_value_in(mm);
-            double const dy =
-                static_cast<double>(toMillimeters(point.y)) - eye.y.numerical_value_in(mm);
-            double const dz =
-                static_cast<double>(toMillimeters(point.z)) - eye.z.numerical_value_in(mm);
-            double const yaw = std::atan2(dy, dx);
-            double const pitch = std::atan2(dz, std::hypot(dx, dy));
-            input.controls.view_yaw = yawToQuantum(yaw);
-            input.controls.view_pitch = pitchToQuantum(pitch);
-            input.controls.aim_target = point;
+            SceneAim const aim = facingCapsule(agent, *target);
+            input.controls.view_yaw = aim.view_yaw;
+            input.controls.view_pitch = aim.view_pitch;
+            input.controls.aim_target = aim.aim_target;
         } else {
             input.controls.aim_target =
                 aimTargetFor(agent, input.controls.view_yaw, input.controls.view_pitch);

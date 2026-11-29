@@ -134,6 +134,116 @@ cc_test(
     ],
 )
 
+# The aim_lead solver: where a scripted shooter aims so its round meets a moving target, and the
+# first-order aim lag. Pure doubles; never part of the authoritative simulation.
+cc_library(
+    name = "scene_aim_lead",
+    srcs = ["scene_aim_lead.cpp"],
+    hdrs = ["scene_aim_lead.hpp"],
+    testonly = True,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/physics:sim",
+        "//unbound/common:angle",
+        "//unbound/common:suit",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:tuning",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
+    ],
+)
+
+cc_test(
+    name = "scene_aim_lead_test",
+    srcs = ["scene_aim_lead_test.cc"],
+    deps = [
+        ":scene_aim_lead",
+        ":scene_runner",
+        ":scene_script",
+        "//src/unbound/config",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:angle",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:tuning",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The `--digest` outcome digest scene_trace writes: kill and flag lines, per-pair hit totals and
+# every agent's final armor.
+cc_library(
+    name = "scene_digest",
+    srcs = ["scene_digest.cpp"],
+    hdrs = ["scene_digest.hpp"],
+    testonly = True,
+    visibility = ["//visibility:public"],
+    deps = [
+        ":scene_script",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:bot_name",
+        "//unbound/state:agent",
+        "//unbound/state:events",
+        "//unbound/state:world",
+    ],
+)
+
+cc_test(
+    name = "scene_aim_lead_inputs_test",
+    srcs = ["scene_aim_lead_inputs_test.cc"],
+    deps = [
+        ":scene_aim_lead",
+        ":scene_map",
+        ":scene_runner",
+        ":scene_script",
+        "//src/unbound/config",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
+        "//unbound/common:angle",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:events",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "scene_digest_test",
+    srcs = ["scene_digest_test.cc"],
+    deps = [
+        ":scene_digest",
+        ":scene_script",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:bot_name",
+        "//unbound/state:agent",
+        "//unbound/state:events",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The shared world-building/stepping/trace-formatting library behind both scene_viewer (pixels)
 # and scene_trace (a plain-text state trace, no GPU). Testonly; never linked into a shipped binary.
 # Never links a render backend, SDL or net directly; render:api is only its SDL-free camera and
@@ -145,6 +255,7 @@ cc_library(
     testonly = True,
     visibility = ["//visibility:public"],
     deps = [
+        ":scene_aim_lead",
         ":scene_script",
         "//src/unbound/config:loadout_config",
         "//src/unbound/shell:spawn_hold",
@@ -359,6 +470,7 @@ cc_binary(
     data = ["//maps:all_ubdmaps"],
     visibility = ["//visibility:public"],
     deps = [
+        ":scene_digest",
         ":scene_map",
         ":scene_runner",
         ":scene_script",
