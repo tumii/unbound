@@ -138,6 +138,15 @@ struct GameMap {
     std::vector<MapObjective> objectives;
     // The flag layouts this map offers to modes (world/map_flag_modes.hpp); default none.
     MapFlagModes flag_modes;
+    /// \brief The ground layer spawns start from (spawnSurfaceHeight).
+    /// \detail Absent: layer 0. bakeMap always sets it (the manifest's "spawn_layer", else
+    ///   upmostGroundLayer). When set it is even and below layers.size(); loadMap rejects a file
+    ///   that breaks this. Round-trips through saveMap/loadMap, absent included.
+    std::optional<std::uint32_t> spawn_layer;
+    /// \brief The ground layer the height-shade overview reads (overviewSurfaceHeight).
+    /// \detail Absent: upmostGroundLayer. bakeMap always sets it (the manifest's
+    ///   "overview_layer", else upmostGroundLayer). Same validity and round-trip as spawn_layer.
+    std::optional<std::uint32_t> overview_layer;
 
     // Text signs the 3D view draws, in manifest order; render-only, never in the sim.
     std::vector<MapSign> signs;
@@ -169,6 +178,12 @@ struct GameMap {
     // structure. Empty in a default or hand-built map.
     StructureGrid structure_grid;
 };
+
+/// \brief The highest even layer index below map.layers.size(): the upmost ground layer.
+/// \detail 1 layer gives 0, 2 layers (a floor and a lone ceiling) give 0, 3 give 2, 5 give 4.
+///   Pure.
+/// \pre map.layers is non-empty (undefined otherwise).
+[[nodiscard]] std::uint32_t upmostGroundLayer(GameMap const& map);
 
 /// \brief The area suits are confined to: `map.play_bounds` when set (rectangle or circle), else
 ///   the map's own extent as a rectangle `[-width_m*500, +width_m*500] x [-depth_m*500,
@@ -226,6 +241,7 @@ void buildRegionIndex(GameMap* map);
 ///   bit for bit. A file written by a build with a different layout fails to load or yields a
 ///   wrong map. `structure_grid` is `buildStructureGrid(structures)`, so it covers the loaded
 ///   structures. `flag_modes` round-trips with saveMap; its byte follows the 8-byte magic.
+///   `spawn_layer` and `overview_layer` round-trip with saveMap, absent included.
 /// \throws std::runtime_error on any read/format error. Throws when a layer height is not finite
 ///   (NaN, +infinity or -infinity); that message contains "non-finite height", the layer index and
 ///   the sample index. Throws when a callout's name count exceeds k_max_callout_name_bytes or its
@@ -239,6 +255,9 @@ void buildRegionIndex(GameMap* map);
 ///     message.
 ///   Throws when the flag-modes byte has a bit above bit 1 set: message contains "unknown flag
 ///   modes".
+///   Throws when a layer-key presence byte is neither 0 nor 1: message contains "bad layer key".
+///   Throws when a present spawn_layer is odd or >= the layer count: "bad spawn layer"; the same
+///   for overview_layer: "bad overview layer" (checked once the layers are read).
 /// \todo ISSUE 26-09-06-00 Stale .ubdmap files fail with bad_alloc / read error
 /// \todo ISSUE 26-11-25-15 loadMap does not say whether the region index comes back built
 GameMap loadMap(std::string const& path);
@@ -270,7 +289,10 @@ GameMap loadMap(std::string const& path);
 ///   heights, normals, style and `pair_bounded`, each bit for bit. Heights are written as they
 ///   are, a non-finite one included; loadMap rejects such a file. `structure_grid` is not
 ///   written: the bytes are those of the same map with a default grid. `flag_modes` is written as
-///   flagModesByte directly after the 8-byte magic.
+///   flagModesByte directly after the 8-byte magic. `spawn_layer` and `overview_layer` are written
+///   directly after the flag-modes byte, each as a uint8 presence flag and, when present, a
+///   uint32. Both round-trip, absent included. A value that loadMap would reject is written
+///   unchecked.
 void saveMap(GameMap const& map, std::string const& path);
 
 /// \brief Samples layer 0's height and normal at world (x, y), given in

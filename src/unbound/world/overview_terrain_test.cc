@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
@@ -223,6 +224,42 @@ TEST(BuildOverviewTerrainTest, SkateparkIsNotConstant) {
     GameMap const map = loadMap("maps/ubd_skatepark.ubdmap");
     EXPECT_FALSE(
         isConstant(buildOverviewTerrain(map, k_overview_terrain_cells, k_overview_terrain_cells)));
+}
+
+// With the floor as the overview layer the slab and the shaft are cut away: the flat floor
+// shades flat.
+TEST(BuildOverviewTerrainTest, ShadesTheOverviewLayerNotTheTopSurface) {
+    GameMap map = flatSlabWithShaft();
+    map.overview_layer = 0u;
+    OverviewTerrain const terrain = buildOverviewTerrain(map, 16, 16);
+    for (std::uint8_t s : terrain.shade) {
+        EXPECT_EQ(s, 0);
+    }
+}
+
+// Smoke: the shipped cave reads its floor, so the high flag levels and walls shade brighter than
+// the pool at the centre instead of the flat roof shading uniformly.
+TEST(BuildOverviewTerrainTest, StalactiteShadesItsFloorWithTheHighGroundBrighterThanThePool) {
+    GameMap const map = loadMap("maps/ubd_stalactite.ubdmap");
+    std::uint32_t const n = k_overview_terrain_cells;
+    OverviewTerrain const terrain = buildOverviewTerrain(map, n, n);
+    ASSERT_EQ(terrain.shade.size(), static_cast<std::size_t>(n) * n);
+    EXPECT_FALSE(isConstant(terrain));
+    double const w_mm = map.width_m * 1000.0;
+    double const d_mm = map.depth_m * 1000.0;
+    std::uint32_t const centre = n / 2;  // the cell whose lower corner is the map centre
+    int high_cells = 0;
+    for (std::uint32_t r = 0; r < n; ++r) {
+        for (std::uint32_t c = 0; c < n; ++c) {
+            MilliMeterF64 const x = milliMetersF64(-w_mm / 2.0 + (c + 0.5) * (w_mm / n));
+            MilliMeterF64 const y = milliMetersF64(-d_mm / 2.0 + (r + 0.5) * (d_mm / n));
+            if (sampleGround(map, x, y).height_mm > milliMetersF64(270'000.0)) {
+                ++high_cells;
+                EXPECT_GT(terrain.at(c, r), terrain.at(centre, centre)) << "cell " << c << "," << r;
+            }
+        }
+    }
+    EXPECT_GT(high_cells, 0);
 }
 
 }  // namespace

@@ -56,6 +56,7 @@ GameMap bakedBoundedMap() {
         spec.layers.push_back(src);
     }
     spec.layers[1].bounded = true;
+    spec.spawn_layer = 0;
     for (Region const& r : {circle(RegionSign::k_solid, -2000.0, 0.0, 4300.0),
                             circle(RegionSign::k_solid, 2700.0, 600.0, 3700.0),
                             circle(RegionSign::k_void, 6300.0, -1000.0, 1900.0)}) {
