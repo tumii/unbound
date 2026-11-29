@@ -118,7 +118,7 @@ TEST(RevolverReloadSmokeTest, TheDrumSwapRunsLooseAndClearOfTheLeftHand) {
         if (!motion.has_value()) {
             if (reload_ticks > 0) {
                 EXPECT_EQ(looseReloadParts(*agent, aim, world.tick).count, 0U) << what;
-                EXPECT_EQ(drawnCount(*agent, aim, world.tick, false), 13U) << what;
+                EXPECT_EQ(drawnCount(*agent, aim, world.tick, false), 6U) << what;
                 reloaded = true;
             }
             continue;
@@ -131,8 +131,8 @@ TEST(RevolverReloadSmokeTest, TheDrumSwapRunsLooseAndClearOfTheLeftHand) {
             continue;
         }
         ++loose_ticks;
-        EXPECT_EQ(loose.count, 7U) << what;
-        EXPECT_EQ(drawnCount(*agent, aim, world.tick, true), 6U) << what;
+        EXPECT_EQ(loose.count, 1U) << what;
+        EXPECT_EQ(drawnCount(*agent, aim, world.tick, true), 5U) << what;
         HandPose const hand = humanHandPoses(*agent, aim, world.tick).left;
         for (std::size_t j = 0; j < loose.count; ++j) {
             for (Vec3<Length> const& q : partPoints(loose.parts[j].pose)) {

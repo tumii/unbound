@@ -257,7 +257,7 @@ TEST(RevolverDrumSeatTest, IsTheCentreOfThePosedDrumPart) {
         WeaponPartPoses const posed = weaponPartPoses(box, WeaponType::k_revolver, 0.0, 0.0, 0.0,
                                                       WeaponCategoryType::k_side_arm);
         ASSERT_GT(posed.count, 5U);
-        expectVecNear(posed.parts[5].pose.center, detail::revolverDrumSeat(box), k_tol);
+        expectVecNear(posed.parts[4].pose.center, detail::revolverDrumSeat(box), k_tol);
     }
 }
 
@@ -353,7 +353,7 @@ TEST(LooseReloadPartsDrumTest, CountsOneMagazineOrSevenDrumPartsBeforePointEight
             PlayerState const pistol = reloadingAt(suit, WeaponType::k_pistol, p);
             EXPECT_EQ(looseReloadParts(pistol, aimAt(pistol, 0.0), k_now).count, 1U) << p;
             PlayerState const revolver = reloadingAt(suit, WeaponType::k_revolver, p);
-            EXPECT_EQ(looseReloadParts(revolver, aimAt(revolver, 0.0), k_now).count, 7U) << p;
+            EXPECT_EQ(looseReloadParts(revolver, aimAt(revolver, 0.0), k_now).count, 1U) << p;
         }
         for (double const p : {0.8, 0.9}) {
             PlayerState const revolver = reloadingAt(suit, WeaponType::k_revolver, p);
@@ -364,7 +364,7 @@ TEST(LooseReloadPartsDrumTest, CountsOneMagazineOrSevenDrumPartsBeforePointEight
     }
 }
 
-// The loose drum is the seated drum and its chambers (dark), moved rigidly by one shift.
+// The loose drum is the seated drum, moved by one shift.
 TEST(LooseReloadPartsDrumTest, TheDrumIsATranslatedCopyOfTheSeatedDrumParts) {
     for (suit::SuitType const suit : k_suits) {
         for (double const p : {0.0, 0.1, 0.3, 0.5, 0.7}) {
@@ -375,16 +375,15 @@ TEST(LooseReloadPartsDrumTest, TheDrumIsATranslatedCopyOfTheSeatedDrumParts) {
             WeaponPartPoses const seated = weaponPartPoses(gun, WeaponType::k_revolver, 0.0, 0.0,
                                                            0.0, WeaponCategoryType::k_side_arm);
             WeaponPartPoses const loose = looseReloadParts(state, aim, k_now);
-            ASSERT_EQ(loose.count, 7U);
+            ASSERT_EQ(loose.count, 1U);
             std::optional<Vec3<Length>> const old_drum = detail::revolverOldDrumCenter(gun, p);
             Vec3<Length> const x =
                 old_drum.has_value() ? *old_drum : *detail::revolverNewDrumCenter(gun, p);
             Vec3<Length> const shift = x - detail::revolverDrumSeat(gun);
-            for (std::size_t i = 0; i < 7; ++i) {
-                WeaponPartPose const& want = seated.parts[5 + i];
+            for (std::size_t i = 0; i < 1; ++i) {
+                WeaponPartPose const& want = seated.parts[4 + i];
                 WeaponPartPose const& got = loose.parts[i];
                 EXPECT_EQ(got.shape, want.shape) << i;
-                EXPECT_EQ(got.dark, i != 0) << i;
                 expectVecNear(want.pose.center + shift, got.pose.center, k_tol);
                 expectDirNear(want.pose.forward, got.pose.forward);
                 expectDirNear(want.pose.right, got.pose.right);
@@ -392,8 +391,8 @@ TEST(LooseReloadPartsDrumTest, TheDrumIsATranslatedCopyOfTheSeatedDrumParts) {
                 expectVecNear(want.pose.half_extents, got.pose.half_extents, k_tol);
             }
             if (p == 0.0) {
-                for (std::size_t i = 0; i < 7; ++i) {
-                    expectVecNear(seated.parts[5 + i].pose.center, loose.parts[i].pose.center,
+                for (std::size_t i = 0; i < 1; ++i) {
+                    expectVecNear(seated.parts[4 + i].pose.center, loose.parts[i].pose.center,
                                   k_tol);
                 }
             }
@@ -410,7 +409,6 @@ TEST(LooseReloadPartsDrumTest, TheMagazineIsALightBoxOnTheMagazinePath) {
             WeaponPartPoses const loose = looseReloadParts(state, aim, k_now);
             ASSERT_EQ(loose.count, 1U);
             EXPECT_EQ(loose.parts[0].shape, WeaponPartShape::k_box);
-            EXPECT_FALSE(loose.parts[0].dark);
             expectVecNear(*detail::pistolMagazineCenter(gun, suit, p), loose.parts[0].pose.center,
                           k_tol);
             expectDirNear(gun.forward, loose.parts[0].pose.forward);

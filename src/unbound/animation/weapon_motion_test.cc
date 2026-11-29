@@ -2451,21 +2451,6 @@ TEST(WeaponPartPosesMagazineTest, LightPistolOnTheArmEndsInItsRailWithoutAMagazi
     EXPECT_EQ(posed.count, weaponParts(w).size() + 1);
 }
 
-TEST(WeaponPartPosesMagazineTest, EachPosedPartCarriesItsDarkFlagAndTheUndersidePartsAreNotDark) {
-    for (weapon::WeaponType const type : everyWeaponType()) {
-        for (weapon::WeaponCategoryType const carrier :
-             {weapon::describe(type).category, weapon::WeaponCategoryType::k_arm}) {
-            WeaponPartPoses const posed =
-                weaponPartPoses(tiltedEnvelope(type), type, 0.0, 0.0, 0.0, carrier);
-            std::span<WeaponPart const> const table = weaponParts(type);
-            for (std::size_t i = 0; i < posed.count; ++i) {
-                bool const expected = i < table.size() && table[i].dark;
-                EXPECT_EQ(posed.parts[i].dark, expected) << weapon::name(type) << " part " << i;
-            }
-        }
-    }
-}
-
 TEST(WeaponPartPosesMagazineTest, HandHeldAndArmDifferOnlyInTheTrailingUndersideParts) {
     weapon::WeaponType const w = weapon::WeaponType::k_pistol;
     WeaponBoxPose const envelope = tiltedEnvelope(w);
@@ -2489,7 +2474,6 @@ TEST(WithoutSeatedReloadPartTest, DropsExactlyTheLightPistolsMagazineOnAHandHeld
         ASSERT_EQ(without.count, posed.count - 1);
         for (std::size_t k = 0; k < without.count; ++k) {
             expectSamePartPose(posed.parts[k], without.parts[k]);
-            EXPECT_EQ(posed.parts[k].dark, without.parts[k].dark);
         }
     }
 }
@@ -2510,15 +2494,15 @@ TEST(WithoutSeatedReloadPartTest, LeavesEveryOtherGunAndCarrierUnchanged) {
     }
 }
 
-TEST(WithoutSeatedReloadPartTest, TheRevolverLosesItsDrumAndChambersAndKeepsTheRestInOrder) {
+TEST(WithoutSeatedReloadPartTest, TheRevolverLosesItsDrumAndKeepsTheRestInOrder) {
     weapon::WeaponType const w = weapon::WeaponType::k_revolver;
     weapon::WeaponCategoryType const carrier = weapon::WeaponCategoryType::k_side_arm;
     WeaponPartPoses const posed = weaponPartPoses(tiltedEnvelope(w), w, 0.0, 0.0, 0.0, carrier);
     WeaponPartPoses const without = withoutSeatedReloadPart(posed, w, carrier);
-    ASSERT_EQ(without.count, posed.count - 7);
-    for (std::size_t k = 0; k < 5; ++k) expectSamePartPose(posed.parts[k], without.parts[k]);
-    for (std::size_t k = 5; k < without.count; ++k) {
-        expectSamePartPose(posed.parts[k + 7], without.parts[k]);
+    ASSERT_EQ(without.count, posed.count - 1);
+    for (std::size_t k = 0; k < 4; ++k) expectSamePartPose(posed.parts[k], without.parts[k]);
+    for (std::size_t k = 4; k < without.count; ++k) {
+        expectSamePartPose(posed.parts[k + 1], without.parts[k]);
     }
 }
 
@@ -2529,8 +2513,7 @@ Length lowestAlongUp(WeaponPartPose const& part, WeaponBoxPose const& env) {
 
 // Smoke: a light suit holding the light pistol and a medium suit holding the revolver, posed
 // through weaponBoxPoses and drawnWeaponParts as the renderers do. The gun's own parts lie inside
-// the envelope; the pistol's magazine sticks out below its trigger box; the revolver's chambers lie
-// within its drum.
+// the envelope; the pistol's magazine sticks out below its trigger box; the revolver has a drum.
 TEST(SideArmSmokeTest, LightPistolAndRevolverModelsSitInTheirEnvelopesWhenHeld) {
     for (auto const& [suit, w] :
          {std::pair{suit::SuitType::k_light, weapon::WeaponType::k_pistol},
@@ -2564,22 +2547,9 @@ TEST(SideArmSmokeTest, LightPistolAndRevolverModelsSitInTheirEnvelopesWhenHeld) 
         }
         std::optional<WeaponPartPose> drum;
         for (std::size_t i = 0; i < n; ++i) {
-            if (posed.parts[i].shape == WeaponPartShape::k_cylinder && !posed.parts[i].dark) {
-                drum = posed.parts[i];
-            }
+            if (posed.parts[i].shape == WeaponPartShape::k_cylinder) drum = posed.parts[i];
         }
         ASSERT_TRUE(drum.has_value());
-        int chambers = 0;
-        for (std::size_t i = 0; i < n; ++i) {
-            WeaponPartPose const& c = posed.parts[i];
-            Vec3<Length> const d = c.pose.center - drum->pose.center;
-            if (!c.dark || abs(dot(d, env.forward)) > k_tol) continue;
-            ++chambers;
-            Vec3<Length> const radial = d - env.forward * dot(d, env.forward);
-            EXPECT_LE(magnitude(radial) + c.pose.half_extents.x, drum->pose.half_extents.x + k_tol)
-                << i;
-        }
-        EXPECT_EQ(chambers, 6);
     }
 }
 

@@ -154,15 +154,13 @@ void addRoundedBoxPart(unbound::render3d::EntityRenderer& entity_renderer,
     }
 }
 
-/// \brief Draws one posed weapon part in `color`, or for a `dark` part (a bore or a chamber mouth)
-///   in `scaledRgb(color, k_weapon_part_dark_scale)`: a `k_rounded_box` via `addRoundedBoxPart`;
+/// \brief Draws one posed weapon part in `color`: a `k_rounded_box` via `addRoundedBoxPart`;
 /// `k_box` via `addOrientedBox`, `k_cylinder` via
 ///   `addOrientedCylinder` (radius `half_extents.x`, half length `half_extents.z`), `k_frustum` via
 ///   `addOrientedFrustum` from the rear end (radius `half_extents.y`) to the front end (radius
 ///   `half_extents.x`), the ends `half_extents.z` either side of the centre along `forward`.
 void addWeaponPart(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::WeaponPartPose const& part, SDL_FColor color) {
-    if (part.dark) color = scaledRgb(color, k_weapon_part_dark_scale);
     switch (part.shape) {
         case unbound::WeaponPartShape::k_box:
             entity_renderer.addOrientedBox(
