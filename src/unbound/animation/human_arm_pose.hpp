@@ -593,7 +593,9 @@ inline constexpr double k_tube_lift_hint_back_share = 0.85;
 ///   right arm for `A`: `humanArmPoses(state, aim, now, motion, presentation).right` equals
 ///   `humanArmPoses(S, A, now, motion, presentation).right`, with `S` the same state with no reload
 ///   running. During a pistol or revolver reload on the side-arm carrier, for `0.2 <= p < 0.8`, the
-///   left palm centre is within 1 mm of `K(p)`'s palm at every view pitch (the reload pose keeps
+///   left palm centre (`left.wrist + left.hand_forward * detail::wristToPalm(suit)`, the point
+///   `P` of the `k_reload` target rule) is within 1 mm of `K(p)`'s palm at every view pitch (the
+///   reload pose keeps
 ///   the gun inside the band where it is in reach), and no point of a part of `looseReloadParts`
 ///   lies strictly inside a box of the left hand (`humanHandPoses`).
 ///
