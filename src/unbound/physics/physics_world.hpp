@@ -165,7 +165,8 @@ struct AgentStep {
 ///   the original line: through the origin, along x. UNCLAMPED (free heading) instead drives
 ///   movement from the input's quantized view_yaw and skips the slice projection -- see step()'s
 ///   body. Jet: `jetEngaged` and `jetThrust` (agent_drive.hpp); every jetting tick drains
-///   `k_energy_drain_per_second` per second (a milli-energy remainder carries sub-unit drain
+///   `k_energy_drain_per_second` per second times `JetThrust::drain_share` (a hover pays for the
+///   thrust it uses; a milli-energy remainder carries sub-unit drain
 ///   across ticks). Jump: `takeJumps`, `applyJumps` (`grounded` as in the ski field's step 3
 ///   below, whether or not the body is jetting this tick). Dash: `takeDashes`, `applyDashes`. Hand
 ///   weapons: `takeSlotSwitch`, `decaySlotCooldowns`, `takeMagazines`, `takeFire`

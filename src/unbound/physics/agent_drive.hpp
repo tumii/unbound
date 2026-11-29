@@ -107,12 +107,18 @@ struct JetThrust {
     bool hovers = false;
     /// The ground-effect cast's hit distance, mm; -1 when it found nothing or the jet hovers.
     double clearance_mm = -1.0;
+    /// The share of the full jet drain this tick costs (`stepEnergy`): 1 for a directed jet,
+    /// `hoverDrainShare(suit, accel)` (kinematics/jet_hover.hpp) for a hover.
+    double drain_share = 1.0;
 };
 
 /// \brief The jet's acceleration for a burning jet.
 /// \pre The jet burns this tick (`jetEngaged`); `volume` is `prev`'s capsule.
-/// \detail A hover (`jetHovers(keys.walk, keys.z)`, kinematics/steer.hpp) is `+k_gravity` along z.
-/// A directed jet
+/// \detail A hover (`jetHovers(keys.walk, keys.z)`, kinematics/steer.hpp) is
+/// `hoverJetAccel(prev.spawn.suit_type,
+///   prev.live.body.velocity)` (kinematics/jet_hover.hpp: gravity cancelled, the rest of the
+///   thrust braking the velocity to zero) with `drain_share = hoverDrainShare(suit, accel)`, no
+///   ground effect and `clearance_mm = -1`. A directed jet has `drain_share = 1` and
 ///   accelerates along the unit vector of `(keys.walk, keys.z)` by `thrustAccel(suit) *
 ///   jetGroundEffectGain(d)` (kinematics/jet_ground_effect.hpp), `d` the clearance cast
 ///   (`clearanceAlong`, up to `k_jet_ground_effect_range_mm`) from the capsule surface opposite

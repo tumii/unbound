@@ -11,6 +11,7 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/kinematics/flag.hpp"
 #include "unbound/kinematics/jet_ground_effect.hpp"
+#include "unbound/kinematics/jet_hover.hpp"
 #include "unbound/kinematics/steer.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
@@ -76,7 +77,9 @@ JetThrust jetThrust(PlayerState const& prev, MoveKeys const& keys, GameMap const
     jet.hovers = jetHovers(keys.walk, keys.z);
     // ISSUE 26-09-03-03 Jet blast knockback
     if (jet.hovers) {
-        jet.accel = Vec3<Acceleration>{0.0 * (mm / (s * s)), 0.0 * (mm / (s * s)), k_gravity};
+        suit::SuitType const suit_type = prev.spawn.suit_type;
+        jet.accel = hoverJetAccel(suit_type, Vec3<Speed>{prev.live.body.velocity});
+        jet.drain_share = hoverDrainShare(suit_type, jet.accel);
         return jet;
     }
     Length const cap_radius = volume.radiusMm();
