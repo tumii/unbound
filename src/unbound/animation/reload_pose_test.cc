@@ -575,8 +575,8 @@ TEST(ReloadPoseArmTest, AShotgunBreakKeepsTheRightArmOfNoReload) {
     }
 }
 
-// Acceptance 5: in the hold window the left wrist is on the magazine of the gun posed at the
-// reload hold aim, clamped to reach.
+// Acceptance 5: in the hold window the left wrist is on the reload target of the gun posed at the
+// reload hold aim (the magazine's or drum's palm target), clamped to reach.
 TEST(ReloadPoseArmTest, TheLeftHandWorksOnTheGunAtTheReloadHoldAim) {
     for (suit::SuitType const suit : k_suits) {
         BodyProportions const& body = suitGeometry(suit).body_proportions;
@@ -592,9 +592,9 @@ TEST(ReloadPoseArmTest, TheLeftHandWorksOnTheGunAtTheReloadHoldAim) {
                     ASSERT_EQ(left.hold, HandHold::k_reload);
                     WeaponBoxPose const gun =
                         firingWeaponPose(state, reloadHoldAim(state, aim, k_now), k_slot);
-                    Vec3<Length> const x = detail::pistolMagazineCenter(gun, w, p).value_or(
-                        triggerGripPoint(gun, w) -
-                        gun.up * MilliMeterF64{k_pistol_magazine_seat_drop});
+                    Vec3<Length> const x = w == WeaponType::k_pistol
+                                               ? detail::pistolMagazineHand(gun, suit, p).palm
+                                               : detail::revolverDrumHand(gun, suit, p).palm;
                     expectVecNear(
                         detail::clampedToReach(left.shoulder,
                                                x - gun.forward * detail::wristToPalm(suit), reach),

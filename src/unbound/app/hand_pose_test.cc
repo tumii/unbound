@@ -975,13 +975,13 @@ TEST(HumanHandPosesTest, ASteadyingHandCradlesTheGunWithoutEnteringItOrTheRightH
     EXPECT_GT(front_end, 0);
 }
 
-// --- pistolMagazinePose against the left hand ---
+// --- looseReloadParts against the left hand ---
 
-PlayerState pistolReloadAt(suit::SuitType suit, double p) {
+PlayerState sideArmReloadAt(suit::SuitType suit, weapon::WeaponType w, double p) {
     SlotWeapons weapons = defaultLoadout(suit).weapons;
-    weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = weapon::WeaponType::k_pistol;
+    weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = w;
     PlayerState state = holding(suit, weapons, InventorySlot::k_weapon_1);
-    NanosecondI64 const total = magazineReload(weapon::WeaponType::k_pistol);
+    NanosecondI64 const total = magazineReload(w);
     state.live.slots
         .magazine_reload_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         static_cast<std::int64_t>(std::llround(static_cast<double>(toNanos(total)) * (1.0 - p))) *
@@ -989,23 +989,28 @@ PlayerState pistolReloadAt(suit::SuitType suit, double p) {
     return state;
 }
 
-TEST(PistolMagazinePoseTest, TheMagazineInTheLeftHandOverlapsNoBoxOfThatHand) {
+TEST(LooseReloadPartsTest, TheLoosePartsInTheLeftHandOverlapNoBoxOfThatHand) {
     int checked = 0;
     for (suit::SuitType const suit : k_suits) {
-        for (int pitch_deg = -45; pitch_deg <= 45; pitch_deg += 15) {
-            for (int i = 0; i < 24; ++i) {
-                double const p = 0.2 + (0.6 * (i + 0.5) / 24.0);
-                PlayerState const state = pistolReloadAt(suit, p);
-                WeaponAim const aim =
-                    aimAt(state, aimDirFromYawPitch(0.4, pitch_deg * k_deg), 10'000.0);
-                std::optional<WeaponBoxPose> const magazine = pistolMagazinePose(state, aim, k_now);
-                ASSERT_TRUE(magazine.has_value()) << suit::name(suit) << " p " << p;
-                HandPose const hand = humanHandPoses(state, aim, k_now).left;
-                for (std::size_t k = 0; k < k_hand_part_count; ++k) {
-                    ++checked;
-                    EXPECT_FALSE(boxesOverlap(*magazine, hand.parts[k]))
-                        << suit::name(suit) << " pitch " << pitch_deg << " p " << p << " part "
-                        << k;
+        for (weapon::WeaponType const w :
+             {weapon::WeaponType::k_pistol, weapon::WeaponType::k_revolver}) {
+            for (int pitch_deg = -45; pitch_deg <= 45; pitch_deg += 15) {
+                for (int i = 0; i < 24; ++i) {
+                    double const p = 0.2 + (0.6 * (i + 0.5) / 24.0);
+                    PlayerState const state = sideArmReloadAt(suit, w, p);
+                    WeaponAim const aim =
+                        aimAt(state, aimDirFromYawPitch(0.4, pitch_deg * k_deg), 10'000.0);
+                    WeaponPartPoses const loose = looseReloadParts(state, aim, k_now);
+                    ASSERT_GT(loose.count, 0U) << suit::name(suit) << " p " << p;
+                    HandPose const hand = humanHandPoses(state, aim, k_now).left;
+                    for (std::size_t j = 0; j < loose.count; ++j) {
+                        for (std::size_t k = 0; k < k_hand_part_count; ++k) {
+                            ++checked;
+                            EXPECT_FALSE(boxesOverlap(loose.parts[j].pose, hand.parts[k]))
+                                << suit::name(suit) << " " << static_cast<int>(w) << " pitch "
+                                << pitch_deg << " p " << p << " loose " << j << " part " << k;
+                        }
+                    }
                 }
             }
         }
