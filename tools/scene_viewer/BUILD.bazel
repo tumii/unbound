@@ -157,6 +157,25 @@ cc_library(
     ],
 )
 
+# The `--digest` outcome digest scene_trace writes: kill and flag lines, per-pair hit totals and
+# every agent's final armor.
+cc_library(
+    name = "scene_digest",
+    srcs = ["scene_digest.cpp"],
+    hdrs = ["scene_digest.hpp"],
+    testonly = True,
+    visibility = ["//visibility:public"],
+    deps = [
+        ":scene_script",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:bot_name",
+        "//unbound/state:agent",
+        "//unbound/state:events",
+        "//unbound/state:world",
+    ],
+)
+
 # The shared world-building/stepping/trace-formatting library behind both scene_viewer (pixels)
 # and scene_trace (a plain-text state trace, no GPU). Testonly; never linked into a shipped binary.
 # Never links a render backend, SDL or net directly; render:api is only its SDL-free camera and
@@ -383,6 +402,7 @@ cc_binary(
     data = ["//maps:all_ubdmaps"],
     visibility = ["//visibility:public"],
     deps = [
+        ":scene_digest",
         ":scene_map",
         ":scene_runner",
         ":scene_script",
