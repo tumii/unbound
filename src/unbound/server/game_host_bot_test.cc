@@ -12,7 +12,9 @@
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "unbound/common/color.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/game/loadout.hpp"
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/world.hpp"
@@ -90,6 +92,28 @@ std::optional<AgentIdentity> rosterEntry(std::vector<AgentIdentity> const& roste
     return std::nullopt;
 }
 
+// One joiner's Hello -> Welcome -> SpawnRequest -> spawned Welcome on `link.client()`; returns its
+// agent id (k_unspawned_agent_id on timeout).
+std::uint64_t handshake(Rig& rig) {
+    Channel& client = rig.link.client();
+    client.send(encodeHello());
+    std::uint64_t my_id = k_unspawned_agent_id;
+    for (int t = 0; t < 200 && my_id == k_unspawned_agent_id; ++t) {
+        rig.step();
+        for (auto& [from, dg] : client.receive()) {
+            if (messageType(dg) != MessageType::k_welcome) continue;
+            std::uint64_t const id = decodeWelcomeAgentId(dg);
+            if (id == k_unspawned_agent_id) {
+                client.send(encodeSpawnRequest(
+                    SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
+            } else {
+                my_id = id;
+            }
+        }
+    }
+    return my_id;
+}
+
 TEST(GameHostSetBotInput, BotMovesAndKeepsMovingWithoutANewCall) {
     Rig idle(twoAgents());
     Rig once(twoAgents());
@@ -165,6 +189,24 @@ TEST(GameHostSetBotIdentity, RosterListsEgoFirstThenBotsAscending) {
     EXPECT_EQ(roster[1].name, "Bravo");
     EXPECT_EQ(roster[2].agent_id, 2U);
     EXPECT_EQ(roster[2].name, "Charlie");
+}
+
+TEST(GameHostSetBotIdentity, RosterListsEgoThenJoinersThenBotsAscending) {
+    Rig rig(threeAgents());
+    std::uint64_t const joiner_id = handshake(rig);
+    ASSERT_NE(joiner_id, k_unspawned_agent_id);
+    rig.link.client().send(encodePlayerInfo(AgentIdentity{.agent_id = 999, .name = "joiny"}));
+    rig.step(5);
+    rig.host.setLocalIdentity(identityOf("Alpha", Color{1, 1, 1, 255}, Color{2, 2, 2, 255}));
+    rig.host.setBotIdentity(2, identityOf("Charlie", Color{3, 3, 3, 255}, Color{4, 4, 4, 255}));
+    rig.host.setBotIdentity(1, identityOf("Bravo", Color{5, 5, 5, 255}, Color{6, 6, 6, 255}));
+    std::vector<AgentIdentity> const roster = rig.host.roster();
+    ASSERT_EQ(roster.size(), 4U);
+    EXPECT_EQ(roster[0].agent_id, k_ego_agent_id);
+    EXPECT_EQ(roster[1].agent_id, joiner_id);
+    EXPECT_EQ(roster[1].name, "joiny");
+    EXPECT_EQ(roster[2].agent_id, 1U);
+    EXPECT_EQ(roster[3].agent_id, 2U);
 }
 
 TEST(GameHostSetBotIdentity, IdentityAgentIdFieldIsIgnored) {
