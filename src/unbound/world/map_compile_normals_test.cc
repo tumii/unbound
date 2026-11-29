@@ -53,6 +53,7 @@ ManifestSpec specWithLayers(std::size_t count) {
         src.heightmap_path = "layer.png";
         spec.layers.push_back(src);
     }
+    spec.spawn_layer = 0;
     return spec;
 }
 
@@ -918,7 +919,7 @@ TEST(MapCompileNormalsSpanCut, AnUnusedPairSampleBesideACutDropsTheCutNeighbour)
 // --- smoke: a tutorial-shaped tunnel through parseManifest and bakeMap -------------------
 
 TEST(MapCompileNormalsSmoke, TunnelGroundBorderNormalFollowsTheHillAlongBothLongBorders) {
-    constexpr char const* k_text = R"json({ "cell_size_mm": 1000, "layers": [
+    constexpr char const* k_text = R"json({ "cell_size_mm": 1000, "spawn_layer": 0, "layers": [
         { "heightmap": "ground.png", "z_zero_mm": 0, "z_step_mm": 1 },
         { "heightmap": "ceiling.png", "z_zero_mm": 0, "z_step_mm": 1, "bounded": true },
         { "heightmap": "hill.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
