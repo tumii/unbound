@@ -15,3 +15,32 @@ cc_library(
         "//unbound/game:game_mode",
     ],
 )
+
+# The run: the scene stepped by a GameHost under real match rules, recorded as a server replay.
+cc_library(
+    name = "scene_replay_run",
+    srcs = ["scene_replay_run.cpp"],
+    hdrs = ["scene_replay_run.hpp"],
+    testonly = True,
+    visibility = ["//visibility:public"],
+    deps = [
+        ":scene_replay_args",
+        "//src/unbound/config",
+        "//src/unbound/net",
+        "//src/unbound/replay:format",
+        "//src/unbound/replay:recording_session",
+        "//src/unbound/rules:spawn_state",
+        "//src/unbound/server:game_host",
+        "//src/unbound/world:map_data",
+        "//tools/scene_viewer:scene_runner",
+        "//tools/scene_viewer:scene_script",
+        "//unbound/common:color",
+        "//unbound/game:bot_name",
+        "//unbound/game:game_mode",
+        "//unbound/game:match_phase",
+        "//unbound/state:agent_identity",
+        "//unbound/state:controls",
+        "//unbound/state:events",
+        "//unbound/state:world",
+    ],
+)
