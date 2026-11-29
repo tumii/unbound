@@ -1453,13 +1453,14 @@ std::optional<SidearmHarnessDraw> sidearmHarnessDraw(unbound::PlayerState const&
                                                      unbound::WeaponAim const& aim,
                                                      unbound::TickPoint now,
                                                      unbound::BodyMotion const& motion) {
+    std::optional<double> const share = unbound::sidearmHandShare(state, presentation, now);
+    if (!share.has_value() || *share <= 0.0 || *share >= 1.0) return std::nullopt;
     std::optional<unbound::SidearmSnapPose> const pose =
         unbound::sidearmSnapPoseOf(state, aim, now, motion, presentation);
     if (!pose.has_value()) return std::nullopt;
     return SidearmHarnessDraw{
-        .strap = pose->strap,
-        .hinge = pose->pivot,
-        .hinge_radius = unbound::MilliMeterF64{unbound::k_sidearm_hinge_radius},
+        .ring = pose->ring,
+        .bar_radius = unbound::MilliMeterF64{unbound::k_sidearm_ring_bar_radius},
         .color = k_forearm_mount_color};
 }
 
@@ -1471,12 +1472,16 @@ void addSidearmHarness(unbound::render3d::EntityRenderer& entity_renderer,
     std::optional<SidearmHarnessDraw> const draw =
         sidearmHarnessDraw(state, presentation, aim, now, motion);
     if (!draw.has_value()) return;
-    unbound::WeaponBoxPose const& strap = draw->strap;
-    entity_renderer.addOrientedBox(toRenderVec3(strap.center), toRenderVec3(strap.half_extents),
-                                   toRenderDir(strap.forward), toRenderDir(strap.right),
-                                   toRenderDir(strap.up), draw->color);
-    entity_renderer.addSphere(toRenderVec3(draw->hinge),
-                              draw->hinge_radius.numerical_value_in(unbound::mm), draw->color);
+    double const radius_mm = draw->bar_radius.numerical_value_in(unbound::mm);
+    auto const& points = draw->ring.points;
+    for (std::size_t i = 0; i < points.size(); ++i) {
+        unbound::render3d::Vec3 const from = toRenderVec3(points[i]);
+        unbound::render3d::Vec3 const delta = toRenderVec3(points[(i + 1) % points.size()]) - from;
+        double const length_mm = unbound::render3d::length(delta);
+        entity_renderer.addOrientedCylinder(from + delta * 0.5, delta * (1.0 / length_mm),
+                                            radius_mm, length_mm * 0.5, draw->color);
+        entity_renderer.addSphere(from, radius_mm, draw->color);
+    }
 }
 
 std::optional<MeleeRailDraw> meleeRailDraw(unbound::PlayerState const& state,

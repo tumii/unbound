@@ -401,20 +401,26 @@ inline constexpr double k_tube_lift_hint_back_share = 0.85;
 ///     blends as `blend(ready_T, T, t)`, a non-ready right target as `blend(ready_T, T, t)`, except
 ///     the side-arm draw's right hand below.
 ///   - Side-arm draw (`c_class == k_side_arm`, `t < 1`, not `drawnFromCarry(state,
-///     presentation)`; `ease = armReadyEase`): the right hand
-///     `k_grip`, its target `detail::slerpedHand(R0, grip(B, weapon, right), ease(t /
-///     k_sidearm_reach_end), K.right)` (the hand turns, it does not lerp) for
-///     `t < k_sidearm_reach_end` (1/2) and `grip(B, weapon, right)` from there on, with `R0 =
-///     grip(O(0), w', right)` (`O(0)` the outgoing gun's box at `t_out = 0`, its stow path's start:
-///     the `firingWeaponPose` of its slot, or the carry when the outgoing gun is put away from the
-///     hand carry; `w'` the outgoing slot's weapon) when a tube gun is outgoing and the ready
-///     target `ready_T` otherwise; its grip is `R0`'s for `t < k_sidearm_reach_end` and `k_trigger`
-///     from there on (the grip changes only where the hand is fully open, so the curl is
-///     continuous); its `open_share` is `sidearmDrawOpenShare(t)` (opening while it reaches, open
-///     while the gun arcs in about its pin, closing over the last 1/10); its elbow hint the settled
-///     hold's (the side-arm pole) throughout. Whenever the current slot is on the side-arm carrier
-///     (during the draw and after it) the outgoing tube rule's right-hand part below is skipped
-///     (the right hand lets go of the outgoing gun at once; its left-hand part stands).
+///     presentation)`; `ease = armReadyEase`): the right hand holds
+///     `k_grip`. With `G = grip(B, weapon, right)` and `Λ = detail::sidearmLinkTarget(state, T, G,
+///     h, K.right)`, `h` the right arm's elbow hint of this rule (the settled hold's side-arm pole
+///     hint): for `t < k_sidearm_reach_end` (1/2) its target is `detail::slerpedHand(R0, Λ, ease(t
+///     / k_sidearm_reach_end), K.right)` (the hand turns into the link hand, it does not lerp); on
+///     [1/2, `k_sidearm_draw_arc_end`) (3/5) it is `Λ` (the open hand straight on the forearm
+///     while the gun lands; its arc runs over [3/10, 3/5)); on [3/5, 1) it is
+///     `detail::slerpedHand(Λ, G, sidearmDrawSettleShare(t), K.right)` (the hand closes and turns
+///     the gun into the hold). So on [1/2, 3/5) the solved right arm's hand axes are
+///     `sidearmLinkHandAxes(suit, forearmBone(T, A.right, k_right))` within 1e-9. `R0 = grip(O(0),
+///     w', right)` (`O(0)` the outgoing gun's box at `t_out = 0`, its stow path's start: the
+///     `firingWeaponPose` of its slot, or the carry when the outgoing gun is put away from the hand
+///     carry; `w'` the outgoing slot's weapon) when a tube gun is outgoing and the ready target
+///     `ready_T` otherwise; its grip is `R0`'s for `t < k_sidearm_reach_end` and `k_trigger` from
+///     there on (the grip changes only where the hand is fully open, so the curl is continuous);
+///     its `open_share` is `sidearmDrawGripOpenShare(t)` (opening while it reaches, open while the
+///     gun lands, closing during the settle); its elbow hint the settled hold's (the side-arm pole)
+///     throughout. Whenever the current slot is on the side-arm carrier (during the draw and after
+///     it) the outgoing tube rule's right-hand part below is skipped (the right hand lets go of the
+///     outgoing gun at once; its left-hand part stands).
 ///   - Outgoing tube gun (`P.outgoing` engaged, box `O`, its weapon `w'` the weapon of
 ///     `P.outgoing.slot`: the previous slot, the gun put away from the hand carry
 ///     (`carryPutAwaySlot`), an earlier slot still on its stow path after a switch to a third
@@ -465,21 +471,28 @@ inline constexpr double k_tube_lift_hint_back_share = 0.85;
 ///     presentation)`, `t_s = slotStowProgress(state, presentation, now) < 1`; or the side arm
 ///     put away from the hand carry, `carryPutAwaySlot(state, presentation)` on the side-arm
 ///     carrier with `t_s = handPutAwayProgress(state, now) < 1`), overriding the rules above for
-///     the right hand: with `r =
-///     k_sidearm_open_end` (1/15, where the hand is fully open and the gun starts its arc back), `e
-///     = k_tube_in_end` when a tube gun is incoming (`P.incoming` engaged) and 1 otherwise, `B' =
+///     the right hand: with `q = k_sidearm_straighten_end` (2/15), `r = k_sidearm_open_end`
+///     (1/6, where the hand is fully open and the gun starts its arc back), `ℓ =
+///     k_sidearm_leave_start` (7/30, where the hand leaves for the next gun), `e = k_tube_in_end`
+///     when a tube gun is incoming (`P.incoming` engaged) and 1 otherwise, `B' =
 ///     firingWeaponPose(state, aim, previous)` (for the carry case `handCarryPose(state, aim, X,
-///     motion)` with `X` that slot, `w_prev` its weapon) and `T_in` the right hand-over grip
+///     motion)` with `X` that slot, `w_prev` its weapon), `T_in` the right hand-over grip
 ///     `grip(H, weapon, right)` (as the incoming rule) for an incoming tube gun, else the ready
-///     target `ready_T`: for `t_s < e` the right hand holds `k_grip` with target `grip(B', w_prev,
-///     right)` for `t_s < r` and `detail::slerpedHand(grip(B', w_prev, right), T_in, ease((t_s - r)
-///     / (e - r)), K.right)` after (the hand turns, it does not lerp, so it never flips between
-///     opposite forwards), and `open_share` `sidearmPutAwayOpenShare(t_s, e)` (opening on the grip,
-///     open on the way, closing over the last fifth of the blend; the blend's grip switch at its
-///     share 1/2 falls where the hand is fully open, so the curl is continuous); from `t_s >= e`
-///     the rules above stand (the incoming tube gun's grip `grip(P.incoming.box, ...)`, equal to
-///     `T_in` at `e`). Its elbow hint turns by the same eased share from the side-arm hold's pole
-///     hint
+///     target `ready_T`, `G' = grip(B', w_prev, right)` and `Λ = detail::sidearmLinkTarget(state,
+///     T, G', h0, K.right)` with `h0` the elbow hint this rule gives at share 0 (the side-arm
+///     hold's pole hint, or the carry's hint in the carry case): for `t_s < e` the right hand
+///     holds `k_grip` with target `detail::slerpedHand(G', Λ, sidearmPutAwayStraightenShare(t_s),
+///     K.right)` for `t_s < q` (the closed hand straightens the gun), `Λ` on [q, ℓ) (the hand
+///     opens on the link hand over [q, r) and waits open while the gun leaves it, its arc back
+///     running over [r, `k_sidearm_arc_back_end`) = [1/6, 3/10)), and `detail::slerpedHand(Λ,
+///     T_in, ease((t_s - ℓ) / (e - ℓ)), K.right)` after (the hand turns, it does not lerp, so it
+///     never flips between opposite forwards), and `open_share` `sidearmPutAwayOpenShare(t_s, e)`
+///     (closed while it straightens, opening on the link hand, open on the way, closing over the
+///     last fifth of the blend; the blend's grip switch at its share 1/2 falls where the hand is
+///     fully open, so the curl is continuous); from `t_s >= e` the rules above stand (the incoming
+///     tube gun's grip `grip(P.incoming.box, ...)`, equal to `T_in` at `e`). Its elbow hint turns
+///     by that same eased share `ease((t_s - ℓ) / (e - ℓ))` (0 before `ℓ`) from the side-arm hold's
+///     pole hint
 ///     (`poleBendHint(right shoulder, holdElbowPole(state, aim.frame, holdClassForSlot(suit,
 ///     previous, weapons)), K.right - K.up)`) to the incoming one: the hint the incoming tube rule
 ///     gives for an incoming tube gun, else `detail::readyElbowHint(ready right arm, K.right -

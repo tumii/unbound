@@ -362,12 +362,21 @@ HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim, Tick
                 tube.outgoing.has_value()
                     ? grip_on(outgoing_at(0.0), weapon_of(tube.outgoing->slot), BodySide::k_right)
                     : ready_right_hand;
+            HandTarget const held_grip = right;
+            HandTarget const link = detail::sidearmLinkTarget(
+                state, torso, held_grip, targets.right_hint.value_or(chest.right - chest.up),
+                chest.right);
             if (switch_progress < k_sidearm_reach_end) {
                 right = detail::slerpedHand(
-                    start, right, armReadyEase(switch_progress / k_sidearm_reach_end), chest.right);
+                    start, link, armReadyEase(switch_progress / k_sidearm_reach_end), chest.right);
                 right.grip = start.grip;
+            } else if (switch_progress < k_sidearm_draw_arc_end) {
+                right = link;
+            } else {
+                right = detail::slerpedHand(link, held_grip,
+                                            sidearmDrawSettleShare(switch_progress), chest.right);
             }
-            targets.right_open_share = sidearmDrawOpenShare(switch_progress);
+            targets.right_open_share = sidearmDrawGripOpenShare(switch_progress);
         } else if (right_hold != HandHold::k_ready) {
             right = blend(ready_right_hand, right, switch_progress);
         }
@@ -462,10 +471,10 @@ HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim, Tick
                                       ? grip_on(incoming_at(tube.incoming->slot, k_tube_in_end),
                                                 held_weapon, BodySide::k_right)
                                       : ready_right_hand;
-            double const share = leaving_progress < k_sidearm_open_end
+            double const share = leaving_progress < k_sidearm_leave_start
                                      ? 0.0
-                                     : armReadyEase((leaving_progress - k_sidearm_open_end) /
-                                                    (end - k_sidearm_open_end));
+                                     : armReadyEase((leaving_progress - k_sidearm_leave_start) /
+                                                    (end - k_sidearm_leave_start));
             Vec3<double> const sidearm_hint =
                 putting_away_sidearm
                     ? poleBendHint(ready_right.shoulder,
@@ -480,8 +489,18 @@ HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim, Tick
                     : detail::readyElbowHint(ready_right,
                                              detail::defaultElbowHint(chest, BodySide::k_right));
             targets.right_hint = detail::blendedHint(sidearm_hint, incoming_hint, share);
+            HandTarget const link = detail::sidearmLinkTarget(
+                state, torso, from, detail::blendedHint(sidearm_hint, incoming_hint, 0.0),
+                chest.right);
             right_hold = HandHold::k_grip;
-            right = share <= 0.0 ? from : detail::slerpedHand(from, to, share, chest.right);
+            if (leaving_progress < k_sidearm_straighten_end) {
+                right = detail::slerpedHand(
+                    from, link, sidearmPutAwayStraightenShare(leaving_progress), chest.right);
+            } else if (share <= 0.0) {
+                right = link;
+            } else {
+                right = detail::slerpedHand(link, to, share, chest.right);
+            }
             targets.right_open_share = sidearmPutAwayOpenShare(leaving_progress, end);
         }
     }
