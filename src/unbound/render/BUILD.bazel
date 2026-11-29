@@ -1555,6 +1555,7 @@ cc_test(
         "//maps:ubd_rabbit_hole_ubdmap",
         "//maps:raindance_t2_ubdmap",
         "//maps:ubd_skatepark_ubdmap",
+        "//maps:ubd_stalactite_ubdmap",
         "//maps:ubdev_testbed_ubdmap",
         "//maps:ubd_tutorial_ubdmap",
     ],
