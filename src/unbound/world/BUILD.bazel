@@ -440,6 +440,7 @@ cc_test(
         "//maps:ubdev_pipe_park_ubdmap",
         "//maps:ubd_skatepark_ubdmap",
         "//maps:ta_dangerous_crossing_ubdmap",
+        "//maps:ubd_stalactite_ubdmap",
     ],
     deps = [
         ":overview_terrain",
