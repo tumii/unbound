@@ -14,6 +14,7 @@
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
+#include "unbound/kinematics/jet_hover.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/rules.hpp"
@@ -97,6 +98,39 @@ TEST_P(JetThrustDirTest, HoverPointsStraightUp) {
     PlayerState const out = stepFree(airborne(GetParam()), c);
     ASSERT_TRUE(out.live.body.jetting);
     expectStoredDirection(out.live.body.jet_thrust_dir, Vec3<double>{0.0, 0.0, 1.0});
+}
+
+// A moving hover stores normalized(hoverJetAccel(prev velocity)): tilted against a horizontal
+// velocity, downward in a fast straight climb.
+TEST_P(JetThrustDirTest, AMovingHoverPointsAlongItsHoverJetAccel) {
+    using namespace mp_units::si::unit_symbols;
+    PlayerControls c;
+    c.jet_held = true;
+    for (std::int64_t const vx : {std::int64_t{5000}, std::int64_t{-30'000}}) {
+        PlayerState prev = airborne(GetParam());
+        prev.live.body.velocity = Vec3<ExactSpeed>{vx * mm / s, 0 * mm / s, 0 * mm / s};
+        Vec3<Acceleration> const a =
+            hoverJetAccel(GetParam(), Vec3<Speed>{prev.live.body.velocity});
+        double const ax = a.x.numerical_value_in(mm / (s * s));
+        double const az = a.z.numerical_value_in(mm / (s * s));
+        double const len = std::hypot(ax, az);
+        PlayerState const out = stepFree(prev, c);
+        ASSERT_TRUE(out.live.body.jetting);
+        expectStoredDirection(out.live.body.jet_thrust_dir, Vec3<double>{ax / len, 0.0, az / len});
+        // Tilted against the motion.
+        EXPECT_LT(out.live.body.jet_thrust_dir.x * static_cast<double>(vx), 0.0) << vx;
+    }
+}
+
+TEST_P(JetThrustDirTest, AFastStraightClimbHoverPointsDown) {
+    using namespace mp_units::si::unit_symbols;
+    PlayerControls c;
+    c.jet_held = true;
+    PlayerState prev = airborne(GetParam());
+    prev.live.body.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, 30'000 * mm / s};
+    PlayerState const out = stepFree(prev, c);
+    ASSERT_TRUE(out.live.body.jetting);
+    expectStoredDirection(out.live.body.jet_thrust_dir, Vec3<double>{0.0, 0.0, -1.0});
 }
 
 TEST_P(JetThrustDirTest, ForwardAtAYawPointsAlongTheQuantizedHeading) {
