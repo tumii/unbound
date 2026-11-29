@@ -123,6 +123,20 @@ void GameHost::setLocalIdentity(AgentIdentity identity) {
     m_roster_dirty = true;
 }
 
+void GameHost::setBotInput(std::uint64_t agent_id, PlayerInputState input) {
+    m_server.setInput(agent_id, input);
+}
+
+void GameHost::setBotIdentity(std::uint64_t agent_id, AgentIdentity identity) {
+    m_server.setAgentName(agent_id, identity.name);
+    m_bot_identities[agent_id] = std::move(identity);
+    m_roster_dirty = true;
+}
+
+bool GameHost::placeAgent(std::uint64_t agent_id, PlayerState state) {
+    return m_server.resetAgent(agent_id, std::move(state));
+}
+
 void GameHost::configureServerInfo(std::string server_name, std::string map_name, int max_players,
                                    bool local_player_is_playing) {
     m_server_info_base.server_name = std::move(server_name);
@@ -277,6 +291,11 @@ std::vector<AgentIdentity> GameHost::roster() const {
             entry.agent_id = *joiner.agent_id;
             entries.push_back(std::move(entry));
         }
+    }
+    for (auto const& [agent_id, identity] : m_bot_identities) {
+        AgentIdentity entry = identity;
+        entry.agent_id = agent_id;
+        entries.push_back(std::move(entry));
     }
     return entries;
 }
@@ -795,6 +814,7 @@ void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) 
         deliverChat(ChatLine{k_server_chat_agent_id, ChatScope::k_all, line});
     }
     m_server.resetWorld(std::move(map), std::move(initial));
+    m_bot_identities.clear();
     m_snapshot_ring.clear();
     // The wire/browser form every OTHER map_name field already carries (ServeSettings::map_name,
     // GameConfig::map_path): "maps/<stem>.ubdmap", never the bare catalogue stem this function

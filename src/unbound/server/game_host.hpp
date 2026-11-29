@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <deque>
 #include <functional>
+#include <map>
 #include <optional>
 #include <set>
 #include <span>
@@ -261,6 +262,33 @@ class GameHost {
     /// The host's own ego input for the next tick (routed to k_ego_agent_id).
     void setLocalInput(PlayerInputState input);
 
+    /// \brief The input `agent_id` applies from the next tick() on, until replaced:
+    ///   `GameServer::setInput(agent_id, input)`.
+    /// \detail Latest-wins. An agent with no buffered input steps with a default (no-keys) input.
+    ///   `setBotInput(k_ego_agent_id, x)` is `setLocalInput(x)`. An agent a joiner drives (marked
+    ///   authored) ignores it. An id with no body is never stepped, so its input has no effect.
+    void setBotInput(std::uint64_t agent_id, PlayerInputState input);
+
+    /// \brief Gives the bot `agent_id` a roster identity: `roster()` lists it and the scoreboard
+    /// name
+    ///   becomes `identity.name` (`GameServer::setAgentName`).
+    /// \detail `identity.agent_id` is ignored; the roster entry carries `agent_id`. A second call
+    /// for
+    ///   the same id replaces the first. `roster()` lists bot identities after the joiners, in
+    ///   ascending id, while this host keeps them: until the next `changeMap`, which drops them
+    ///   all. The roster goes out at the next tick() (the roster-dirty rule `setLocalIdentity`
+    ///   uses).
+    /// \pre `agent_id != k_ego_agent_id` (the ego's identity is `setLocalIdentity`'s).
+    void setBotIdentity(std::uint64_t agent_id, AgentIdentity identity);
+
+    /// \brief Stores `state` as `agent_id`'s body: `GameServer::resetAgent(agent_id, state)`.
+    /// \detail Returns false, changing nothing, when one of resetAgent's gates refuses: a
+    /// spectator,
+    ///   an eliminated ladder entrant, a shootout body that is not allowed, or a `spawnRefusalFor`
+    ///   refusal. Returns true otherwise, and the next tick() steps the stored body.
+    /// \pre Between ticks.
+    [[nodiscard]] bool placeAgent(std::uint64_t agent_id, PlayerState state);
+
     /// \brief Two-tier cadence: a joiner's first snapshot and every k_full_snapshot_period-th
     ///   one after it is FULL (every section); the others are LEAN (agents and deployables).
     /// \detail Delta rule, per joiner: an ack (k_snapshot_ack) counts only when its tick is one of
@@ -457,10 +485,10 @@ class GameHost {
     ///   reservation, last-requested spawn, sent ticks and acked tick (so its next snapshot is a
     ///   raw FULL; an ack for an earlier tick is ignored) and pending game events (its reliable
     ///   stream is kept), plus the host's own local reservation memory, clears the host's snapshot
-    ///   ring, and raises the map generation. Every joiner then receives a fresh k_session_info and
-    ///   a k_welcome carrying its KEPT agent id (or the unspawned sentinel) and the new map
-    ///   generation over the new, bodiless world -- so every screen lands back on the spawn picker
-    ///   with its roster/team assignment intact.
+    ///   ring, drops every setBotIdentity identity, and raises the map generation. Every joiner
+    ///   then receives a fresh k_session_info and a k_welcome carrying its KEPT agent id (or the
+    ///   unspawned sentinel) and the new map generation over the new, bodiless world -- so every
+    ///   screen lands back on the spawn picker with its roster/team assignment intact.
     /// \detail Both go out twice: once as plain datagrams (the fast path) and once through the
     ///   joiner's reliable stream, so every joiner receives the map-change Welcome, even under
     ///   loss. The reliable copy arrives in stream order, after every old-map k_game_events batch
@@ -717,7 +745,7 @@ class GameHost {
     void setLocalIdentity(AgentIdentity identity);
     /// \brief The currently known identities, each with its `agent_id`: the host ego first (when
     ///   its identity has a non-empty name), then every joiner that has both an agent id and an
-    ///   identity.
+    ///   identity, then every setBotIdentity bot in ascending id.
     std::vector<AgentIdentity> roster() const;
 
     /// \brief Every known reservation (host ego + joiners that ever sent a spawn request past the
@@ -1038,6 +1066,8 @@ class GameHost {
     // Join metadata (see setLocalIdentity).
     AgentIdentity m_local_identity;
     bool m_roster_dirty = false;
+    // Bot roster identities (see setBotIdentity), ascending id; cleared by changeMap.
+    std::map<std::uint64_t, AgentIdentity> m_bot_identities;
     // The host's own reservation (see respawnLocal). Never sim state.
     std::optional<SpawnMarkerData> m_local_spawn_marker;
     bool m_spawn_markers_dirty = false;
