@@ -325,8 +325,21 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":overview_terrain",
-        ":top_surface",
+        ":overview_surface",
         ":map_data",
+        "//unbound/common:units",
+    ],
+)
+
+cc_library(
+    name = "overview_surface",
+    srcs = ["overview_surface.cpp"],
+    hdrs = ["overview_surface.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":map_data",
+        ":top_surface",
+        ":volume_sample",
         "//unbound/common:units",
     ],
 )
