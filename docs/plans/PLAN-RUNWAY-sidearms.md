@@ -62,7 +62,7 @@ Decisions 19 to 24 are recorded under SA-5, SA-4 and the 2026-11-28 handover ent
 26. **The heavy keeps its side-arm rows.** SA-4b re-searches the medium only; the heavy keeps today's rows, SA-4's support band -40..35 and no wrist rule (`holdWristRuled(heavy)` stays false). In the centred far stance its left hand falls up to 220 mm short of the support at -30 and its wrist breaks the bound at 35 samples (probe `sidearm-hold-6`). A follow-up records it.
 27. **SA-4b ships with a recorded exception.** The medium's new side-arm rows (probe `sidearm-hold-12`) keep every hold rule. The only failures left are 8 driven cases: airborne at pitch -45, 40000 mm/s, directions 135 and 225, pistol and wrist crossbow, laser on and off. There the right arm leaves its limits, and twice the upper arm enters the abdomen by 2.3 mm. A4 and A7 list exactly those cases as a recorded deviation with an issue; every other case stays strict.
 28. **The gun comes in for a side-arm reload** (Benjamin, 2026-11-28). During a pistol or revolver magazine reload the drawn gun and the right arm move to a reload pose that the left hand reaches on every suit and pitch, then go back. As planned after the probes, the pose is the settled side-arm hold at the view elevation clamped to a per-suit, per-weapon reload band, eased in over the reload's first fifth and out over its last. A gun cannot fire while reloading (`stepMagazine` `can_fire`), so the drawn pose may leave the firing pose without touching the simulation. Reason: probe `sidearm-reload-1` (BASE `67801b6`). In today's held pose the left hand cannot reach the magazine seat at 66 of 179 pitches on the light (up to 176 mm short at -60), 75 on the medium, 21 on the heavy (only near -89). The out and fetch points under the gun are worse. SA-7 splits: SA-7a the reload pose, SA-7b magazine and drum.
-29. **The ring hands the side arm to a straight hand, then the hand turns it** (Benjamin, 2026-11-29). The gun's arc ends in an open hand fixed to the forearm (the reference hand of `sidearmPivot`, wrist straight, thumb up as at rest), so the arc is rigid with the forearm. On the draw the hand then closes while turning the gun into the held grip; on the put-away it first turns it back ("straighten the gun"). The turn is light 53 to 123 degrees, medium 42 to 86, heavy 140 to 149, mostly a roll, in 5 ms and 10 ms. Reason: probes `sidearm-ring-1` and `-2` (BASE `690a4f0`). This arc touches neither the body nor the right arm on any case. An arc into the held grip (today's, with or without the new pin) cuts up to 28 mm through the forearm, and one into a wrist-straightened hand up to 31 mm. The pin lies on the forearm's dorsal line at half the core elbow radius.
+29. **The ring hands the side arm to a straight hand, then the hand turns it** (Benjamin, 2026-11-29). The gun's arc ends in an open hand fixed to the forearm (the reference hand of `sidearmPivot`, wrist straight, thumb up as at rest), so the arc is rigid with the forearm. On the draw the hand then closes while turning the gun into the held grip; on the put-away it first turns it back ("straighten the gun"). The turn is light 53 to 123 degrees, medium 42 to 86, heavy 140 to 149, mostly a roll, in 20 ms each (the hand-follow jump bound of 20 degrees/ms rules out shorter turns on the heavy). Reason: probes `sidearm-ring-1` and `-2` (BASE `690a4f0`). This arc touches neither the body nor the right arm on any case. An arc into the held grip (today's, with or without the new pin) cuts up to 28 mm through the forearm, and one into a wrist-straightened hand up to 31 mm. The pin lies on the forearm's dorsal line at half the core elbow radius.
 
 ## Design rows the pieces derive from
 
@@ -178,8 +178,8 @@ Pair: normal. Needs SA-1b. `k_bullet_heavy`, `isBullet`, every bullet rule throu
   - pin on the dorsal line at depth share 0.5;
   - ring 14 mm wide, bar radius 3 mm, a 6-segment round front end through the attach point;
   - the arc ends in the link hand;
-  - draw settle over [9/10, 1);
-  - put-away straighten [0, 1/15), open [1/15, 2/15), arc back to 13/30.
+  - draw arc [3/10, 3/5), settle [3/5, 1);
+  - put-away straighten [0, 2/15), open [2/15, 1/6), arc back to 13/30.
   The melee's shared draw shares stay unchanged.
 
 ### SA-7 Reload animations
@@ -269,7 +269,15 @@ SA-3 + SA-5 ──> SA-7
   - The pin moves into the forearm, the strap becomes a ring, and the gun arcs into a straight hand fixed to the forearm, which then turns it into the grip (decision 29).
   - It closes ISSUE 26-10-26-07. Its new header promise covers ISSUE 26-10-26-08's side-arm body and right-arm clip items; please trim 26-10-26-08 to what is left (first-person view, thrusters, tubes, another held gun, the body-mode sink, the melee items).
   - Presentation only: no hash, snapshot or residual change. Not beside a plan that edits `human_arm_pose.cpp`, `sidearm_hand.*` or `entity_effects.*`.
-  - The art critic: the draw's arc is visible at shots 130 and 140 (`switch:1@100`). The settle (the last 5 ms) falls between shots; the put-away's straightened hand shows at 310.
+  - The art critic (`switch:1@100`): the draw's arc shows at 120, the gun in the link hand at 130, the settle at 140. The put-away's straightened hand shows at 320, the arc back at 340 and 350.
+- 2026-11-29 (planner), answer to the hand-follow blocker on SA-6: the plan is amended in place; please pass it to the waiting coder as binding. It is uncommitted.
+  - Timing:
+    - draw arc [3/10, 3/5), settle and close [3/5, 1) (20 ms, the coder's verified window);
+    - put-away straighten [0, 2/15) (20 ms), open [2/15, 1/6), arc back and leave from 1/6.
+  - Side-arm-only shares, so the melee grab is untouched: `sidearmDrawArcShare`, `sidearmDrawGripOpenShare`. `weapon_motion.hpp` `sidearmHandShare` takes the arc share (one line).
+  - `hand_follow_test` must pass unmodified (no exclusion, no threshold change).
+  - The unexplained heavy put-away jumps at +54 to +62 ms: the coder re-runs after the timing change. If any remain, it reports hand, rule, per-ms angle and palm step, and both targets (Sequencing step 3) and changes nothing else.
+  - Lesson for the planner: a plan that adds a fast hand turn must check it against `k_hand_follow_jump_rad_per_ms`.
 
 ## Plans written
 
