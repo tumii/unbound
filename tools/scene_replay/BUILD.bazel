@@ -1,4 +1,4 @@
-load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
 # scene_replay: a scene script run through a GameHost under real match rules and recorded as a
 # server replay. Testonly like the scene runner it reuses.
@@ -13,6 +13,17 @@ cc_library(
     deps = [
         "//tools/scene_viewer:scene_script",
         "//unbound/game:game_mode",
+    ],
+)
+
+cc_test(
+    name = "scene_replay_args_test",
+    srcs = ["scene_replay_args_test.cc"],
+    deps = [
+        ":scene_replay_args",
+        "//unbound/game:game_mode",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
