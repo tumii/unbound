@@ -103,3 +103,29 @@ cc_binary(
         "//tools/scene_viewer:scene_runner",
     ],
 )
+
+# Smoke: the binary spawned with the demo scene's arguments; its file decodes and its `--trace -`
+# stdout equals runSceneReplay's trace.
+cc_test(
+    name = "scene_replay_smoke_test",
+    srcs = ["scene_replay_smoke_test.cc"],
+    # POSIX-only (posix_spawn/waitpid).
+    target_compatible_with = ["@platforms//os:linux"],
+    data = [
+        ":scene_replay",
+        "//maps:t2_katabatic_ubdmap",
+    ],
+    deps = [
+        ":scene_replay_args",
+        ":scene_replay_run",
+        "//src/unbound/config",
+        "//src/unbound/config:loadout_config",
+        "//src/unbound/replay:summary",
+        "//src/unbound/world:map_data",
+        "//tools/scene_viewer:scene_map",
+        "//tools/scene_viewer:scene_runner",
+        "@bazel_tools//tools/cpp/runfiles",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
