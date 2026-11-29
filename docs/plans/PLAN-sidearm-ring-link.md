@@ -21,7 +21,8 @@ Today the gun's arc cuts up to 28 mm through the own forearm. The new arc touche
   - The gun's arc ends in a straight-wristed open hand fixed to the forearm (the link hand), so the arc is rigid with the forearm.
   - Draw: the right hand reaches the link hand, the gun arcs in, then the hand closes while turning into the held grip (the settle).
   - Put-away: the hand turns the gun from the held grip into the link hand (straightens it), opens, the gun arcs back, and the hand reaches for the next gun.
-  - The 3D renderer draws the ring.
+  - The 3D renderer draws the ring, only while the gun is on its arc (amendment 2).
+  - Put-away (amendment 2): the gun's arc back ends at 3/10 (45 ms), and the hand leaves the link hand at 7/30 (35 ms).
   - Closes ISSUE 26-10-26-07.
 - Out:
   - The rest box `sidearmRestBox` (unchanged, decision 11).
@@ -105,7 +106,42 @@ Depth was sampled every 12 mm over the gun's parts (fold 1, trigger box excepted
   - The ring length changes along the arc by at most 1.5 mm, because the posed wrist lies up to 1.5 mm from the rest wrist carried by the forearm bone.
 - Arc into the held box with the new pin (round 2, `arc_B`): up to 28.2 mm. Arc into a wrist-straightened hand with its roll kept (`arc_S`): up to 31.4 mm. Both rejected: only an arc end fixed to the forearm clears.
 - The settle turns the hand by light 53 to 123 degrees, medium 42 to 86, heavy 140 to 149 (mostly a roll about the barrel). It lasts 20 ms at the end of the draw and 20 ms at the start of the put-away (first planned as 5 and 10 ms; see the hand-follow bound below). Benjamin chose this over the arc that cuts the forearm (2026-11-29).
-- In the held pose the ring is up to 31 mm longer or shorter than along the arc; it is drawn at its current length (as today's strap).
+- In the held pose the ring is up to 31 mm longer or shorter than along the arc. It is no longer drawn there (amendment 2).
+
+### Amendment 2: art-critic blockers of the first fix round (probes `sidearm-ring-3` and `-4`)
+
+Both probes ran on the coder's branch, BASE `a3a5945` (`generated/probe/sidearm-ring-3/`, `-4/`). The sanity checks passed:
+- the drawn rest box equals the snap gun within 5e-13 mm;
+- the probe's ring formula reproduces `sidearmRing` within 3e-13 mm;
+- the 14 mm back bar's margin inside the core forearm is 7.7 to 13.1 mm (as `sidearm-ring-1`);
+- round 4's baseline reproduces round 3's put-away overlaps (14.0 mm light pistol at 39 ms, 16.0 mm medium pistol at 43 ms);
+- `hand_follow_test` passes on the branch.
+
+Hand-vs-gun depth is the deepest point inside both a hand box (`humanHandPoses`) and a gun part (`weaponPartPoses(box, w, 0, 0, 0, k_side_arm)`), on a 2 mm lattice. The cases are the draws and the put-aways to the melee slot and to each tube slot, at pitch 0.
+
+- **The ring at rest crosses the gun on every suit and side arm, and no ring width fixes it** (round 3).
+  - In the gun's frame the pin lies 25 to 60 mm beyond the gun's top face (inside the forearm), 14 to 21 mm to its right and mid-length. The attach point lies 100 to 125 mm below the top face at the grip's rear.
+  - So the straight sides run through the receiver and the grip (pistol: 20 mm deep at 14 mm width). The critic saw this as grey stubs.
+  - A wider stadium whose sides straddle the gun fails:
+    - at 30 mm the back bar already reaches the core forearm's surface (0.4 mm margin, light pistol), and from 40 mm it leaves it;
+    - even at 100 mm the sides still cut the thumper (14 mm);
+    - and at every width the held ring crosses the right hand.
+  - Benjamin's decision (2026-11-29): the ring is drawn only while the gun is on its arc, where it clears the still link hand (largest ring-into-hand depth over the whole arc: -1.8 mm, i.e. a gap). Rest and held show no ring. A ring that reads at rest goes to follow-up SA-6b.
+- **The held 14 mm ring crosses the right hand** (round 3): heavy 15 to 16 mm, medium 2 to 3 mm, light at most 0.5 mm. Hiding the held ring removes it.
+- **The put-away to a tube gun drives the palm through the gun** (round 3).
+  - Light and medium pistol and revolver: 14 to 16 mm at 39 to 43 ms. Heavy revolver: 8 to 10 mm at 48 ms.
+  - The cause: the hand leaves the link hand at 1/6 and turns toward the tube grip while the gun is still on its way back.
+  - The put-away to the melee slot only grazes (0.0 mm at 26 ms); the critic's view of it was an occlusion.
+  - The draws clear: at most -1.0 mm (a gap) for the pistol and revolver.
+- **The fix: the gun is back at rest earlier, and the hand leaves later** (round 4).
+  - Variant V2: arc back over [1/6, 3/10) (25 to 45 ms of 150), hand leaving from 7/30 (35 ms):
+    - the mid-arc cut is gone;
+    - what remains is the palm brushing the resting gun's muzzle and receiver at 47 to 49 ms: pistol 2.0 mm, revolver 2.6 to 4.0, shotgun and thumper 5.2 to 6.0;
+    - the heavy clears;
+    - `hand_follow_test` passes.
+  - Variant V1 (leaving at 3/10) has the same 6.0 mm maximum with less time for the hand.
+  - Benjamin accepted V2 with this residual (2026-11-29). It is the same class of contact as the settled small-tube hold's own 4 to 6 mm overlap with the resting side arm (measured at the start of a draw from the tube gun). That overlap comes from the resting gun's position, which this plan does not change, so it is likely already on main. Both go to SA-6b.
+- **Found, not fixed here (SA-6b):** the open thumb cuts the shotgun and the thumper at the hand-over: 10.5 to 11.7 mm at 29 ms of the draw, 6.5 to 12 mm at 26 ms of the put-away. The pistol and revolver clear. The wrist crossbows were not measured folded.
 
 ### Modules and files
 
@@ -117,7 +153,7 @@ Depth was sampled every 12 mm over the gun's parts (fold 1, trigger box excepted
   - the pin's construction;
   - `sidearmLinkHandAxes`, `sidearmRing`, `SidearmRing`;
   - `SidearmSnapPose::ring` replaces `strap`, and the arc ends in the link hand;
-  - the put-away shares (`k_sidearm_straighten_end`, `k_sidearm_open_end` moves);
+  - the put-away shares (`k_sidearm_straighten_end`, `k_sidearm_open_end` moves, `k_sidearm_arc_back_end`, `k_sidearm_leave_start`);
   - `sidearmDrawSettleShare`, `sidearmPutAwayStraightenShare`;
   - `detail::sidearmLinkTarget`.
 - `src/unbound/animation/human_arm_pose.cpp/.hpp`: the draw and put-away right-hand rules and their Doxygen.
@@ -146,8 +182,11 @@ Depth was sampled every 12 mm over the gun's parts (fold 1, trigger box excepted
   - [3/5, 1): the hand closes (`sidearmDrawGripOpenShare`) and settles from the link hand to the held grip by `sidearmDrawSettleShare` (20 ms).
 - Put-away:
   - `k_sidearm_straighten_end = 2/15` (20 ms of 150): the hand turns the gun from the held grip into the link hand.
-  - `k_sidearm_open_end` 1/15 -> `1/6` (25 ms): the hand opens over [2/15, 1/6), and the gun starts its arc back at 1/6, when the hand also leaves.
-  - `k_sidearm_swing_back_end` stays `k_tube_in_end` (13/30), so the arc back takes 40 ms (today 55).
+  - `k_sidearm_open_end` 1/15 -> `1/6` (25 ms): the hand opens over [2/15, 1/6), and the gun starts its arc back at 1/6.
+  - `k_sidearm_arc_back_end = 3/10` (45 ms, amendment 2): the gun is back at rest; the arc back takes 20 ms.
+  - `k_sidearm_leave_start = 7/30` (35 ms, amendment 2): the open hand waits on the link hand over [1/6, 7/30), then turns toward the next gun by `ease((t_s - 7/30) / (e - 7/30))`. For `e = 13/30` (an incoming tube gun) that turn takes 30 ms; for `e = 1`, 115 ms.
+  - `k_sidearm_swing_back_end` stays `k_tube_in_end` (13/30) and now times only the left hand's turn.
+  - The blend's grip switch at its share 1/2 (at `t_s = (7/30 + e) / 2`: 1/3 for `e = 13/30`, 37/60 for `e = 1`) still falls where the hand is fully open: before `c = e - (e - 1/6) / 5` (0.38 and 0.83).
 - `weapon_motion.hpp` `sidearmHandShare` takes `sidearmDrawArcShare(t)` for the draw in place of `sidearmDrawHandShare(t)`.
 
 ### Public API sketch
@@ -316,8 +355,20 @@ inline constexpr double k_sidearm_draw_arc_end = 3.0 / 5.0;
 inline constexpr double k_sidearm_straighten_end = 2.0 / 15.0;
 
 /// \brief The put-away's progress at which the hand is fully open and the gun starts its arc
-///   back: 1/6 (25 ms of 150); also when the hand leaves for the next gun.
+///   back: 1/6 (25 ms of 150).
 inline constexpr double k_sidearm_open_end = 1.0 / 6.0;
+
+/// \brief The put-away's progress at which the gun is back at rest: 3/10 (45 ms of 150), so the
+///   open hand turns toward the next gun only once the gun has left it.
+inline constexpr double k_sidearm_arc_back_end = 3.0 / 10.0;
+
+/// \brief The put-away's progress at which the open hand leaves the link hand for the next gun:
+///   7/30 (35 ms of 150), half-way through the gun's arc back.
+inline constexpr double k_sidearm_leave_start = 7.0 / 30.0;
+
+/// \brief The put-away's progress by which the left hand's turn ends (`humanArmPoses`, side-arm
+///   put-away): `k_tube_in_end` (13/30). The right hand and the gun do not read it.
+inline constexpr double k_sidearm_swing_back_end = k_tube_in_end;  // value unchanged; brief replaced
 
 /// \brief The put-away's straighten share at progress `t`: 0 for `t <= 0`; `armReadyEase(t /
 ///   k_sidearm_straighten_end)` below `k_sidearm_straighten_end`; 1 from there. Continuous,
@@ -325,9 +376,10 @@ inline constexpr double k_sidearm_open_end = 1.0 / 6.0;
 [[nodiscard]] double sidearmPutAwayStraightenShare(double t);
 
 /// \brief The side arm's hand share in the put-away at progress `t`: 1 for `t <=
-///   k_sidearm_open_end`; `1 - ease((t - k_sidearm_open_end) / (k_sidearm_swing_back_end -
-///   k_sidearm_open_end))` below `k_sidearm_swing_back_end`; 0 from there. Continuous,
-///   non-increasing, zero slope at both bounds. Pure.
+///   k_sidearm_open_end`; `1 - ease((t - k_sidearm_open_end) / (k_sidearm_arc_back_end -
+///   k_sidearm_open_end))` below `k_sidearm_arc_back_end`; 0 from there. Continuous,
+///   non-increasing, zero slope at both bounds; 1/2 at `k_sidearm_leave_start` (the mid-point of
+///   the arc's window, where the eased share is 1/2). Pure.
 [[nodiscard]] double sidearmPutAwayHandShare(double t);
 
 /// \brief The right hand's open share in the put-away at progress `t`, its blend ending at `e`:
@@ -380,11 +432,11 @@ Its sentence "so `weaponBoxPoses`' switch from the snap pose's gun to `heldWeapo
     - `Λ = detail::sidearmLinkTarget(state, T, G', h0, K.right)`, with `h0` the elbow hint this rule gives at share 0 (the side-arm hold's pole hint, or the carry's hint in the carry case).
   - For `t_s < e` the right hand holds `k_grip`, with target:
     - `detail::slerpedHand(G', Λ, sidearmPutAwayStraightenShare(t_s), K.right)` for `t_s < q` (the closed hand straightens the gun);
-    - `Λ` on [q, r) (the hand opens);
-    - `detail::slerpedHand(Λ, T_in, ease((t_s - r) / (e - r)), K.right)` after (the hand turns, it does not lerp).
-  - `open_share` is `sidearmPutAwayOpenShare(t_s, e)`.
+    - `Λ` on [q, ℓ), `ℓ = k_sidearm_leave_start` (7/30): the hand opens over [q, r) and waits open while the gun leaves it (its arc back runs over [r, `k_sidearm_arc_back_end`) = [1/6, 3/10));
+    - `detail::slerpedHand(Λ, T_in, ease((t_s - ℓ) / (e - ℓ)), K.right)` after (the hand turns, it does not lerp).
+  - `open_share` is `sidearmPutAwayOpenShare(t_s, e)` (unchanged; the blend's grip switch at its share 1/2 still falls where the hand is fully open).
   - From `t_s >= e` the rules above stand (equal to `T_in` at `e`).
-  - The elbow-hint sentence stays with `r` now 1/6.
+  - The elbow hint turns by that same eased share `ease((t_s - ℓ) / (e - ℓ))` (0 before `ℓ`), from the side-arm hold's pole hint (or the carry's) to the incoming one, as before.
   - The left-hand part (`k_sidearm_swing_back_end`) is unchanged.
 
 `src/unbound/render/entity_effects.hpp`:
@@ -397,9 +449,12 @@ struct SidearmHarnessDraw {
     SDL_FColor color;
 };
 
-/// \brief The side arm's link: when `sidearmSnapPoseOf(state, aim, now, motion, presentation)` is
-///   engaged (`p`): `{p.ring, k_sidearm_ring_bar_radius, k_forearm_mount_color}`; nullopt otherwise
-///   (no side arm). From state alone, so a joined client draws the same. Pure.
+/// \brief The side arm's link while the gun is on its arc: when `s = sidearmHandShare(state,
+///   presentation, now)` is engaged with `0 < s < 1` and `sidearmSnapPoseOf(state, aim, now,
+///   motion, presentation)` is engaged (`p`): `{p.ring, k_sidearm_ring_bar_radius,
+///   k_forearm_mount_color}`; nullopt otherwise: no side arm, the gun at rest (`s == 0`, the ring
+///   would run through it) or in the hand (`s == 1`, it would cross the hand). From state alone,
+///   so a joined client draws the same. Pure.
 /// \pre `aim.frame` unit; as `humanArmPoses`.
 [[nodiscard]] std::optional<SidearmHarnessDraw> sidearmHarnessDraw(...);  // signature unchanged
 
@@ -441,6 +496,7 @@ The tester rewrites these from the new contract:
 - `src/unbound/render/entity_effects_test.cc` around the harness draw (`k_sidearm_hinge_radius`, `strap`).
 - `src/unbound/animation/weapon_motion_test.cc`: the snap and draw sections that sample the right target or the open share at the old `k_sidearm_open_end`.
 - Any `human_arm_pose` / `hand_carry_test` / `support_hold_test` expectation that the draw's right target is `grip(B)` from 1/2, or that the put-away opens from 0.
+- After amendment 2: the branch's tests that end `sidearmPutAwayHandShare` at `k_sidearm_swing_back_end`, that expect the put-away's right target to leave `Λ` from 1/6, or that expect a harness draw with the side arm at rest or held (`sidearm_snap_test`, `weapon_motion_test`, `entity_effects_test`, the draw smoke test if it checks the ring).
 
 ## Acceptance criteria
 
@@ -459,10 +515,11 @@ The tester rewrites these from the new contract:
   - the spacing of the front end.
 - The share functions meet their Doxygen. `sidearmDrawHandShare`, `sidearmDrawOpenShare`, `k_sidearm_reach_end` and `k_sidearm_swing_end` are unchanged (the melee tests pass unmodified).
 - During a side-arm draw at `t` in [1/2, 3/5) the right arm's hand axes equal `sidearmLinkHandAxes(suit, forearmBone(T, A.right, k_right))` within 1e-9, and the drawn side-arm box equals `sidearmSnapPose(...).gun` on the same arm.
-- During a put-away at `t_s` in [2/15, 1/6) the right arm's hand axes equal the link hand axes the same way. At `t_s = 0` the right target is the held grip and the open share 0.
+- During a put-away at `t_s` in [2/15, 7/30) the right arm's hand axes equal the link hand axes the same way. At `t_s = 0` the right target is the held grip and the open share 0.
+- `sidearmPutAwayHandShare` is 0 from `k_sidearm_arc_back_end` (3/10) and 1/2 at `k_sidearm_leave_start` (7/30); `k_sidearm_swing_back_end` keeps its value and is read only by the left-hand put-away rule (`grep -n k_sidearm_swing_back_end` in `human_arm_pose.cpp` and `sidearm_hand.cpp`).
 - `//src/unbound/animation:hand_follow_test` passes unmodified for every suit: no exclusion added and `k_hand_follow_jump_rad_per_ms` / `_mm_per_ms` unchanged.
 - `sidearmHandShare` (`weapon_motion.hpp`) uses `sidearmDrawArcShare` for the draw. The melee grab's code and tests are unchanged.
-- `addSidearmHarness` emits `k_sidearm_ring_arc_segments + 3` cylinders and as many spheres per side arm (`entity_effects_test`).
+- `addSidearmHarness` emits `k_sidearm_ring_arc_segments + 3` cylinders and as many spheres while the side arm is on its arc, and nothing with the side arm at rest or settled in the hand (`entity_effects_test`).
 - ISSUE 26-10-26-07's file is deleted and `grep -rn "26-10-26-07"` finds no code link. `sidearmPivot` carries no issue link; the `\todo ISSUE 26-10-26-08` link on `sidearmSnapPose` stays.
 - `tools/run_tests.sh`, `unused_deps.py --check`, `dependency-graph.sh --check` and `check_docs_refs.py --check` pass.
 
@@ -493,10 +550,12 @@ The tester rewrites these from the new contract:
 - `detail::sidearmLinkTarget`: re-solving its result with the same hint gives the same joints within 1e-6 mm and hand axes `X` within 1e-9, on settled side-arm hold arms of each suit at pitch -60, 0, 60.
 - `humanArmPoses`:
   - draw (current slot side arm, `t` in {0.25, 0.5, 0.55, 0.8, 0.95}): before 1/2 the target turns toward the link target; on [1/2, 3/5) the link-axes relation; at 0.8 the axes lie between link and held (angle to each smaller than between them); at `t = 1` the settled hold.
-  - put-away (`t_s` in {0, 0.07, 0.15, 0.3}): held grip at 0, open share 0 at 0.07, link-axes relation at 0.15.
-- `sidearmHarnessDraw` / `addSidearmHarness`: the ring of `sidearmSnapPoseOf`, bar radius `k_sidearm_ring_bar_radius`, colour `k_forearm_mount_color`; the primitive count; nullopt without a side arm.
+  - put-away (`t_s` in {0, 0.07, 0.15, 0.2, 0.3}): held grip at 0, open share 0 at 0.07, link-axes relation at 0.15 and 0.2; at 0.3 with an incoming tube gun the target lies between `Λ` and `T_in` (angle to each smaller than between them).
+- `sidearmHarnessDraw` / `addSidearmHarness`:
+  - classes: no side arm (nullopt); side arm at rest, settled on another slot (share 0: nullopt); side arm settled in the hand (share 1: nullopt); mid-draw at `t` = 0.45 and mid-put-away at `t_s` = 0.2 (share strictly between 0 and 1: engaged);
+  - when engaged: the ring of `sidearmSnapPoseOf`, bar radius `k_sidearm_ring_bar_radius`, colour `k_forearm_mount_color`, and the primitive count.
 - Smoke scenario: a light pistol drawn from the melee slot through `stepWorld` (as the reload smoke tests do). At every tick of the 50 ms draw and the 150 ms put-away, `weaponBoxPoses`' side-arm box equals `sidearmSnapPoseOf(...)->gun`, finite and orthonormal; after the draw it equals `heldWeaponPose`.
-- Do not test: the probe's literal depths or angles, the ring width or bar radius values, the pin's position, or the settle angle.
+- Do not test: the probe's literal depths or angles, the ring width or bar radius values, the pin's position, the settle angle, or hand-versus-gun depths (the residual contacts of amendment 2 are follow-up SA-6b).
 
 ## Playtest steps
 
@@ -505,8 +564,8 @@ P-ARM-78 (side-arm ring link):
 1. Draw:
    `bazel run //tools/scene_viewer -- --suit light --suit-model mesh --weapons sword,pistol --slot 0 --do switch:1@100 --camera side --at 100,120,130,140,150`
    - Correct:
-     - at 100 the pistol rests on the forearm, and a thin ring runs from inside the forearm's back to the grip's lower back corner;
-     - at 120 the gun is part-way through its swing about that point; at 130 it lies in the open hand, which points straight along the forearm;
+     - at 100 the pistol rests on the forearm, with no ring drawn;
+     - at 120 the gun is part-way through its swing, and a thin ring runs from inside the forearm's back to the grip's lower back corner; at 130 it lies in the open hand, which points straight along the forearm, and the ring is gone;
      - at 140 the hand is half closed and half turned toward the grip;
      - at 150 the hand is closed on the held pistol.
    - Wrong: the gun passes through the forearm or hand; the ring floats off the arm or ends away from the grip.
@@ -516,12 +575,14 @@ P-ARM-78 (side-arm ring link):
    - Correct:
      - at 310 the closed hand is turning the gun;
      - at 320 it holds the gun straight along the forearm;
-     - at 330 the hand is open and leaving;
-     - at 340 and 350 the gun swings back;
-     - at 370 it rests on the forearm.
+     - at 330 the hand is open and waits while the gun swings back on its ring;
+     - at 340 the gun is almost down and the hand has started to leave;
+     - at 350 and 370 the gun rests on the forearm, with no ring.
+   - Wrong: the gun passes through the open hand.
+   - Repeat toward a tube gun: `--weapons sword,pistol,chaingun_s --do switch:1@100 --do switch:2@300 --at 300,320,330,340,350,360`. Correct: at 330 and 340 the gun swings back clear of the hand. At 350 and 360 the hand turns toward the chaingun, at most grazing the resting pistol's muzzle (a known residual for SA-6b).
 3. Held: `--weapons sword,pistol --slot 1 --camera side --at 100`, light, medium and heavy, `--do look:0,-45@0` and `look:0,45@0`.
-   - Correct: the ring runs from the forearm to the grip at a believable length.
-   - Wrong: a ring longer than the forearm or crossing the hand.
+   - Correct: no ring is drawn while the pistol is held.
+   - Wrong: a ring crossing the hand.
 4. In play, first person: draw and put away the pistol a few times.
    - Correct: nothing new flickers in view.
    - Wrong: a ring visible across the view.
@@ -559,7 +620,29 @@ P-ARM-78 (side-arm ring link):
      - the two hand targets it blends.
    - Do not change anything else for it.
 
+4. **Fix round 2 (amendment 2), on the existing branch.** Change only this; the ring's geometry, the pin, the draw and the shares not named stay as they are.
+   - `sidearm_hand.hpp/.cpp`:
+     - add `k_sidearm_arc_back_end` (3/10) and `k_sidearm_leave_start` (7/30) with the briefs of the API sketch;
+     - replace the briefs of `k_sidearm_open_end` and `k_sidearm_swing_back_end` (values unchanged);
+     - `sidearmPutAwayHandShare` ends at `k_sidearm_arc_back_end` in place of `k_sidearm_swing_back_end` (body and Doxygen).
+   - `human_arm_pose.cpp`, side-arm put-away rule: the right-hand turn share (about line 474) is 0 below `k_sidearm_leave_start` and `armReadyEase((leaving_progress - k_sidearm_leave_start) / (end - k_sidearm_leave_start))` after, in place of `k_sidearm_open_end`. The same variable already drives the elbow hint and the `share <= 0.0` branch, so nothing else in the rule changes. The left-hand part keeps `k_sidearm_swing_back_end`.
+   - `human_arm_pose.hpp`: the put-away bullet as in "Public API sketch" (`ℓ`, the wait on `Λ`, the hint sentence).
+   - `entity_effects.hpp/.cpp`: `sidearmHarnessDraw` returns nullopt unless `sidearmHandShare(state, presentation, now)` is engaged and strictly between 0 and 1 (its Doxygen as above).
+   - Builds on its own. Then run `bazel test //src/unbound/animation:hand_follow_test`: it must pass unmodified (it did in probe `sidearm-ring-4` with exactly these values).
+   - The exact edit to `sidearmPutAwayHandShare` and the share line was measured as `generated/probe/sidearm-ring-4/probe.patch` (config V2). Its constants carry no briefs and its test file is a probe, not part of the change.
+
 Not beside any plan editing `human_arm_pose.cpp`, `sidearm_hand.*` or `entity_effects.*`.
+
+## Out of scope / follow-ups
+
+SA-6b (for the orchestrator to file as one issue in the animation area, with the numbers of "Amendment 2"; a backlog draft only on Benjamin's word):
+- a ring that reads at rest: the straight ring from a pin inside the forearm to the grip's lower back corner crosses the gun on every side arm, and no stadium width clears it (needs a different pin or route; a design question for Benjamin);
+- the held ring crosses the right hand (heavy 15 to 16 mm, medium 2 to 3): hidden for now;
+- the open thumb cuts the shotgun and the thumper at the hand-over (up to 12 mm);
+- after the put-away the leaving palm brushes the resting gun (up to 6 mm), and the settled small-tube hold overlaps the resting side arm by 4 to 6 mm (likely already on main);
+- the wrist crossbows' hand clearance with folded limbs is unmeasured.
+
+Taste notes from the critic, for Benjamin (no change here): the ring reads as a needle or fork at 720p; the heavy's settle and straighten point the gun at the sky beside the head.
 
 ## Open questions
 
@@ -570,7 +653,7 @@ None.
 - [x] Every function in the API sketch has `\brief`, and `\pre` where a precondition is real.
 - [x] Every number has a source, and every criterion and Design sentence was recomputed from those numbers.
 - [x] Every "Current state" claim and every relied-on library behaviour is cited from code read for this plan.
-- [x] Geometric premises carry a probe result (`generated/probe/sidearm-ring-1/`, `-2/`, BASE `690a4f0`) with passed sanity lines; derived data is listed.
+- [x] Geometric premises carry a probe result (`generated/probe/sidearm-ring-1/`, `-2/`, BASE `690a4f0`; amendment 2: `-3/`, `-4/`, BASE `a3a5945`) with passed sanity lines; derived data is listed.
 - [x] Playtest and issue IDs are free or exist; scene shot times are 10 ms multiples; no "with tests" in coder steps.
 - [x] No new dependency edge violates MAP.md; no include cycle.
 - [x] Blast radius filled in; shared-header edits are a step of their own; the plan fits the size limit.
