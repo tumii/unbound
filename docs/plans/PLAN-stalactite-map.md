@@ -26,16 +26,18 @@ Owner of the plan: planner + developer. Coder, tester and reviewer read it; the 
 - D2 Height: gangway to deepest bowl **250 m**, the whole range of Riverdance's heightmap (`maps/t2_riverdance_source/t2_riverdance_layer0.png`: samples 1223–9230 at `z_step_mm` 31.25, so 38.2–288.4 m; 39.5–233.8 m in the central 400 × 800 m).
 - D3 Footprint: **900 m square**.
 - D4 Pool: a red terrain paint in the depression now. The translucent volume needs a render feature that does not exist and is a follow-up.
+- D5 Roof (amendment after step 1): `bakeMap` refuses an even layer count ("layers past 0 must come in ceiling/ground pairs"), so the map gets a third layer, a flat roof, instead of an engine change. Which layer the overview and spawns read becomes map metadata in a follow-up (issue file), not in this plan.
+- D6 Chute start (amendment after step 1): the chute starts flat and unbanked where the east gangway ends, so the two join as one path (the plan's first geometry raised the gangway to 277.6 m and left a 72° step).
 
 ## Goal
 
 An original two-flag cave map: flags high on overhangs under a stalactite ceiling, three ways down from each base to a round central plateau under one giant stalactite, and a rough bowl floor 250 m below the gangways.
-It is the first shipped map with a closed two-layer cave (floor plus ceiling, no outer top). It exercises crystals as lighting and team colour on a full-size map.
+It is the first shipped map with a closed cave whose only outer top is a flat roof layer over solid rock (floor, ceiling, roof). It exercises crystals as lighting and team colour on a full-size map.
 
 ## Scope
 
 - In:
-  - `maps/ubd_stalactite_source/gen_stalactite.py` (stdlib only, deterministic) and its checked-in outputs: `ubd_stalactite.json`, `ubd_stalactite_layer0.png` (floor), `ubd_stalactite_layer1.png` (ceiling).
+  - `maps/ubd_stalactite_source/gen_stalactite.py` (stdlib only, deterministic) and its checked-in outputs: `ubd_stalactite.json`, `ubd_stalactite_layer0.png` (floor), `ubd_stalactite_layer1.png` (ceiling), `ubd_stalactite_layer2.png` (roof).
   - `maps/BUILD.bazel`:
     - genrule `ubd_stalactite_ubdmap_gen`;
     - public filegroup `ubd_stalactite_ubdmap`;
@@ -58,10 +60,10 @@ It is the first shipped map with a closed two-layer cave (floor plus ceiling, no
 - Generated originals follow one pattern: a stdlib Python script beside its outputs writes 16-bit PNGs with its own zlib/struct writer, plus the JSON. The outputs are checked in. The genrule bakes the JSON with `//src/unbound/world:map_compile`. Examples: `maps/ubd_cave_source/gen_cave.py`, `maps/ubd_skatepark_source/gen_skatepark.py`, `maps/ubd_rabbit_hole_source/gen_rabbit_hole.py`.
   - `--check` regenerates into memory and exits 1 naming the first differing output (`gen_rabbit_hole.py` lines 118–119).
   - `gen_rabbit_hole.py --check` (901 × 901, three layers) takes 11 s on the dev machine, measured for this plan.
-- Layers by parity (`world/volume_sample.hpp` `solidIntervals`): layer 0 is ground, layer 1 ceiling. A trailing unpaired odd layer leaves [h(last), +inf) solid, so **floor + ceiling with no third layer is a closed cave** (volume_sample.hpp lines 96–102).
+- Layers by parity (`world/volume_sample.hpp` `solidIntervals`): layer 0 is ground, layer 1 ceiling. A trailing unpaired odd layer leaves [h(last), +inf) solid in the sampler (volume_sample.hpp lines 96–102), **but `bakeMap` refuses an even total layer count** (`map_compile_lib.cpp`, "layers past 0 must come in ceiling/ground pairs"). So the cave is closed by a third layer (roof) above the ceiling: [ceiling, roof] is solid rock.
   - Where floor equals ceiling the void pinches shut on parity alone (the `gen_cave.py` rim).
   - `bakeMap` requires every layer at or above the one below at every sample (within 1e-4 m).
-  - `topSurfaceHeight` takes the highest interval that has an upper bound, so under rock to +infinity it is the cave floor (`world/top_surface.hpp` lines 8–16). The minimap and overview therefore show the floor.
+  - `topSurfaceHeight` takes the highest interval that has an upper bound; with the roof layer that is the flat roof, so the minimap and overview show a flat roof over this map until the follow-up metadata (D5) lands. Accepted for this plan.
   - Ceilings are drawn only from below.
 - `spawnSurfaceHeight` stands spawns on layer 0 in cave columns and honours a spawn zone's `z_span_mm` (`world/spawn_surface.hpp` lines 8–24).
 - Manifest grammar is in `world/map_compile_lib.hpp` `parseManifest`. Used here:
@@ -95,8 +97,8 @@ Frame: x east, y north, metres in this text (the generator writes mm). Extent [�
 ### Grid, layers, quantisation
 
 - `cell_size_mm` 1000, grid 901 × 901, no `refine` (1). Stalactite tips need the 1 m samples; a refined cubic would blunt them.
-- Both layers: `z_zero_mm` 0, `z_step_mm` 10. Pixel = round(height_mm / 10); max 655.35 m.
-- Layer 0 = floor F, layer 1 = ceiling C. No third layer.
+- All three layers: `z_zero_mm` 0, `z_step_mm` 10. Pixel = round(height_mm / 10); max 655.35 m.
+- Layer 0 = floor F, layer 1 = ceiling C, layer 2 = roof T: constant 400 m at every sample (above max C = 370 m; T ≥ C everywhere). Output `ubd_stalactite_layer2.png`. Layer 2 takes layer 1's colours. Spawns are unaffected: `spawnSurfaceHeight` stands them on layer 0 in cave columns.
 - Cave outline: the rounded square |x| ≤ 430, |y| ≤ 430 with corner radius 50 (corner centres (±380, ±380)), boundary included. **Outside it F's pixel equals C's pixel** (closed rock).
 
 ### Levels (D2)
@@ -135,12 +137,12 @@ Gangway minus III base = 250 m (D2). Ceiling over the flag = 310.45 m, 30.45 m a
    |---|---|---|---|---|
    | a West gangway | (−56, −425) → (−380, −425) | 275 | 5 | 72° |
    | b East gangway | (150, −425) → (380, −425) → arc about (380, −380) r 45 to (425, −380) → (425, −45) → arc about (380, −45) r 45 to (380, 0) → (289, 0) | 275 | 5 | 72° |
-   | c Chute | (289, 0) → (115, 0) | 275 at x = 289, linear to 105 at x = 130, 105 on to 115 | 7.5; bank b = 3 for x ≥ 150, linear to 0 at x = 130, 0 below (the plateau stays flat) | 60° |
+   | c Chute | (289, 0) → (115, 0) | 275 from x = 289 to x = 284 (flat start that covers the gangway's round end), linear to 105 at x = 130, 105 on to 115 | 7.5; bank b = 0 for x ≥ 270, linear to 3 at x = 250, 3 down to x = 150, linear to 0 at x = 130, 0 below (the gangway junction and the plateau stay flat) | 60° |
    | d Ramp | uniform Catmull-Rom through A0 (−160, −412), A1 (−285, −392), A2 (−355, −330), A3 (−372, −245), A4 (−335, −185), A5 (−245, −165), A6 (−160, −145), A7 (−104, −104), A8 (−85, −85); end tangents A1 − A0 and A8 − A7 | linear in arclength from 275 at A0 to 105 at A7; 105 from A7 to A8 | 12.5 | 50° |
    | f Spur | (45, −313) → (0, −135) → (0, −110) | 125 at the start, linear to 105 at (0, −135), 105 on to the end | 8 | 55° |
 
    Gangway centrelines lie 5 m inside the wall, so each shelf runs from the rock face to 10 m out ("roughly 10m broad"). The east gangway's corner arc (r 45, outer edge 50) is concentric with the outline's corner.
-   - Chute: 170 m over 159 m = 46.9°.
+   - Chute: 170 m over 154 m = 47.8°.
    - Ramp: about 640 m of arclength, so 170 / 640 ≈ 14.9°. The grade is constant along it, and every 2 m step must stay ≤ 16° (the generator asserts this).
    - The ramp ends at the plateau at azimuth 225°. The chute (b, c) enters at 0°, the spur at −90°. The north images enter at 45°, 180° and 90°: six ways (request "6 ways going into it").
 5. **Serpentine** (e). Block x ∈ [40, 150], y ∈ [−373, −309], eight strips. Strip i (i = 0..7) covers y ∈ [−373 + 8i, −365 + 8i).
@@ -274,8 +276,9 @@ No new C++ API. The contract is the generator's module docstring; the tester wri
 
 ```text
 Contract (what the map test may pin):
-- Extent 900 m x 900 m centred on (0, 0), 1 m cells, two layers: 0 floor, 1 ceiling, no third.
-  Team 1 south. The whole map is 180-degree point-symmetric about (0, 0): heights of both layers
+- Extent 900 m x 900 m centred on (0, 0), 1 m cells, three layers: 0 floor, 1 ceiling, 2 roof
+  (flat 400 m; ceiling to roof is solid rock).
+  Team 1 south. The whole map is 180-degree point-symmetric about (0, 0): heights of all layers
   at (x, y) and (-x, -y) are equal; every structure, objective, spawn zone and crystal feature has
   its image (team 1 <-> team 2, CORE <-> DEEP crystal colour, MERC unchanged).
 - Outside the cave outline (|x|, |y| <= 430 m, corner radius 50 m) floor equals ceiling; inside
@@ -302,7 +305,7 @@ Contract (what the map test may pin):
   the spur) the slope
   between consecutive 1 m samples stays below 60 degrees (walkable, so the line has no step), the
   ceiling stays at least 25 m above the floor, and the line runs from level I (floor >= 274.95 m)
-  to the plateau (105 m +- 0.05 m). The chute is the steepest way (about 47 degrees).
+  to the plateau (105 m +- 0.05 m). The chute is the steepest way (about 48 degrees).
 - Crystals: 66 crystal features, 4 capsule blocks each. Every block's centre lies outside rock
   and within 1.5 x its radius of rock. Fill colours: every feature's fill rgb is the effect
   colour of team 1, team 2 or MERC; 21 features each for team 1 and team 2, 24 MERC; team 1's
@@ -343,7 +346,7 @@ Decision (rule fixed before the run): the ramp stays at 14.8°; the chute stays 
 2. `bazel test //maps:stalactite_gen_check_test` passes: the checked-in JSON and PNGs are byte-identical to the generator's output.
 3. The baked map meets every line of the Contract block (`stalactite_map_test`).
 4. Every suit spawns for both teams through `selectSpawn` on a spawn surface within [270, 285] m and stands 100 ticks: no fall through, no push out of bounds.
-5. A light, a medium and a heavy suit walking +x from (125, 0) up the chute (move_forward only) reach feet z ≥ 274 m within 4500 ticks. The probe's ideal-plane time is 2859 ticks.
+5. A light, a medium and a heavy suit walking +x from (125, 0) up the chute (move_forward only) reach feet z ≥ 274 m within 4500 ticks. The probe's ideal-plane time is 2859 ticks at 46.9°; the amended chute is 47.8°, still well inside the 4500-tick bound.
 6. `top_surface_test`, `spawn_zone_mesh_test` and `terrain_shipped_faces_test` pass with `ubd_stalactite` in their lists.
 7. All merge gates green; kernel hash unchanged.
 
@@ -351,7 +354,7 @@ Decision (rule fixed before the run): the ramp stays at 14.8°; the chute stays 
 
 `src/unbound/world/stalactite_map_test.cc` (data `//maps:ubd_stalactite_ubdmap`; deps as `skatepark_map_test` plus `//tools/course_dims:maneuvers` for the chute walk). One TEST per Contract line, plus:
 
-- **Rock.** Solidity at a point = any structure contains it (`structureContainsPoint`) or a `solidIntervals` interval holds its z. Floor and ceiling heights come from `layerSurfaceAt` (layers 0 and 1).
+- **Rock.** Solidity at a point = any structure contains it (`structureContainsPoint`) or a `solidIntervals` interval holds its z. Floor and ceiling heights come from `layerSurfaceAt` (layers 0 and 1); layer 2 is the roof.
 - **Symmetry.** Sample on a 7 m grid (it avoids the 1 m lattice and aligns with no feature).
   - Floor and ceiling at p and P(p) agree within 0.011 m (one quantisation step plus float).
   - Structures, objectives and spawn zones pair up as images.
@@ -409,6 +412,7 @@ Disjoint from every open plan's files except `maps/BUILD.bazel`. Its edits are a
 - Callouts (Gangway, Ramp, Serpentine, Chute, Plateau, Pool); nothing reads callouts in game yet.
 - Crystal colours that follow a user colour scheme rather than the canonical team effect colours.
 - Bot navigation of the ways.
+- Map metadata naming the layer that spawns and the overview/minimap read (D5); until then the overview shows the flat roof. Filed as an issue.
 - Architecture note: crystals and minor stalactites are placed by a map-specific script. A shared Python helper for "feature on a heightmap face" (used here and by future cave maps) is a candidate refactor once a second map needs it.
 
 ## Open questions
