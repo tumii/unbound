@@ -2504,6 +2504,10 @@ TEST(WithoutSeatedReloadPartTest, TheRevolverLosesItsDrumAndKeepsTheRestInOrder)
     for (std::size_t k = 4; k < without.count; ++k) {
         expectSamePartPose(posed.parts[k + 1], without.parts[k]);
     }
+    std::size_t const n = weaponParts(w).size();
+    for (std::size_t k = 0; k + 1 < n; ++k) {
+        EXPECT_NE(without.parts[k].shape, WeaponPartShape::k_cylinder) << k;
+    }
 }
 
 // Lowest point of a box posed on `env`'s axes, along `env.up`.

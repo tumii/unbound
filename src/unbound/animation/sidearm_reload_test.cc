@@ -347,7 +347,7 @@ TEST(ReloadMotionDrumTest, ARevolverRemainingAboveItsReloadIsClampedToZero) {
 
 // --- looseReloadParts ---
 
-TEST(LooseReloadPartsDrumTest, CountsOneMagazineOrSevenDrumPartsBeforePointEight) {
+TEST(LooseReloadPartsDrumTest, CountsOneMagazineOrOneDrumBeforePointEight) {
     for (suit::SuitType const suit : k_suits) {
         for (double const p : {0.0, 0.1, 0.3, 0.5, 0.7, 0.79}) {
             PlayerState const pistol = reloadingAt(suit, WeaponType::k_pistol, p);
@@ -365,7 +365,7 @@ TEST(LooseReloadPartsDrumTest, CountsOneMagazineOrSevenDrumPartsBeforePointEight
 }
 
 // The loose drum is the seated drum, moved by one shift.
-TEST(LooseReloadPartsDrumTest, TheDrumIsATranslatedCopyOfTheSeatedDrumParts) {
+TEST(LooseReloadPartsDrumTest, TheDrumIsATranslatedCopyOfTheSeatedDrum) {
     for (suit::SuitType const suit : k_suits) {
         for (double const p : {0.0, 0.1, 0.3, 0.5, 0.7}) {
             SCOPED_TRACE(std::string(suit::name(suit)) + " p " + std::to_string(p));
@@ -380,22 +380,16 @@ TEST(LooseReloadPartsDrumTest, TheDrumIsATranslatedCopyOfTheSeatedDrumParts) {
             Vec3<Length> const x =
                 old_drum.has_value() ? *old_drum : *detail::revolverNewDrumCenter(gun, p);
             Vec3<Length> const shift = x - detail::revolverDrumSeat(gun);
-            for (std::size_t i = 0; i < 1; ++i) {
-                WeaponPartPose const& want = seated.parts[4 + i];
-                WeaponPartPose const& got = loose.parts[i];
-                EXPECT_EQ(got.shape, want.shape) << i;
-                expectVecNear(want.pose.center + shift, got.pose.center, k_tol);
-                expectDirNear(want.pose.forward, got.pose.forward);
-                expectDirNear(want.pose.right, got.pose.right);
-                expectDirNear(want.pose.up, got.pose.up);
-                expectVecNear(want.pose.half_extents, got.pose.half_extents, k_tol);
-            }
-            if (p == 0.0) {
-                for (std::size_t i = 0; i < 1; ++i) {
-                    expectVecNear(seated.parts[4 + i].pose.center, loose.parts[i].pose.center,
-                                  k_tol);
-                }
-            }
+            WeaponPartPose const& want = seated.parts[4];
+            WeaponPartPose const& got = loose.parts[0];
+            EXPECT_EQ(got.shape, WeaponPartShape::k_cylinder);
+            EXPECT_EQ(got.shape, want.shape);
+            expectVecNear(want.pose.center + shift, got.pose.center, k_tol);
+            expectDirNear(want.pose.forward, got.pose.forward);
+            expectDirNear(want.pose.right, got.pose.right);
+            expectDirNear(want.pose.up, got.pose.up);
+            expectVecNear(want.pose.half_extents, got.pose.half_extents, k_tol);
+            if (p == 0.0) expectVecNear(want.pose.center, got.pose.center, k_tol);
         }
     }
 }
