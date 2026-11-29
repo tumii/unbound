@@ -1141,6 +1141,18 @@ cc_test(
 )
 
 cc_test(
+    name = "map_layer_keys_test",
+    srcs = ["map_layer_keys_test.cc"],
+    deps = [
+        ":map_compile_lib",
+        ":map_data",
+        "//src/unbound/testing:map_fixtures",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "map_compile_test",
     srcs = ["map_compile_test.cc"],
     data = [
