@@ -8,6 +8,7 @@
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/render/camera_pose.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "tools/scene_viewer/scene_aim_lead.hpp"
 #include "tools/scene_viewer/scene_script.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/game/loadout.hpp"
@@ -62,11 +63,6 @@ inline constexpr double k_aim_distance_mm = 10'000.0;
 ///   the script's look state.
 [[nodiscard]] Vec3Point<ExactLength> aimTargetFor(PlayerState const& agent, std::uint16_t view_yaw,
                                                   std::int16_t view_pitch);
-
-/// \brief `agent`'s capsule centre: `position` plus half the suit's own height along +z -- the
-///   same point `resolveProjectileCollisions`/`grapple_step.cpp`'s tether resolve as an agent's
-///   collidable/grabbable centre.
-[[nodiscard]] Vec3Point<ExactLength> agentCapsuleCentre(PlayerState const& agent);
 
 /// \brief What a scene starts from: the (possibly `--box`-extended) map and the tick-0 world.
 struct SceneSetup {

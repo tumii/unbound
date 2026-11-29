@@ -161,13 +161,6 @@ Vec3Point<ExactLength> aimTargetFor(PlayerState const& agent, std::uint16_t view
                                   exactLengthFromMm(std::llround(fz + dz * k_aim_distance_mm))};
 }
 
-Vec3Point<ExactLength> agentCapsuleCentre(PlayerState const& agent) {
-    std::int64_t const half_height_mm =
-        std::llround(toMillimetersF64(suit::describe(agent.spawn.suit_type).height) / 2.0);
-    return Vec3Point<ExactLength>{agent.live.body.position.x, agent.live.body.position.y,
-                                  agent.live.body.position.z + exactLengthFromMm(half_height_mm)};
-}
-
 SceneSetup buildSceneSetup(SceneScript const& script, GameMap const& base_map,
                            GameConfig const& config) {
     SceneSetup setup;
