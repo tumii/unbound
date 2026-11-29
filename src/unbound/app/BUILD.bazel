@@ -1400,6 +1400,33 @@ cc_test(
     ],
 )
 
+# Smoke: a medium suit empties the revolver through stepWorld; the drum swap's loose parts, the
+# left hand clear of them and the drawn revolver without its drum, every tick.
+cc_test(
+    name = "revolver_reload_smoke_test",
+    size = "medium",
+    srcs = ["revolver_reload_smoke_test.cc"],
+    deps = [
+        "//src/unbound/animation:baton_parts",
+        "//src/unbound/animation:hand",
+        "//src/unbound/animation:weapon",
+        "//src/unbound/animation:weapon_progress",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Real strafing through stepWorld and resolveBodyMotion: the gait's invariants and the plant.
 cc_test(
     name = "gait_smoke_test",
