@@ -29,16 +29,15 @@ inline constexpr std::int64_t k_scene_replay_unix_s = 0;
 
 /// \brief The roster identity of a scene agent.
 /// \detail `name` = `spec.name`, else `botDisplayName(spec.suit)`; `body_color` =
-/// `spec.body_color`,
-///   else FFFFFF; `effect_color` = `spec.effect_color`, else 00FFFF. Every colour has alpha 255,
-///   and `agent_id` and `uid` are 0. Pure.
+///   `spec.body_color`, else FFFFFF; `effect_color` = `spec.effect_color`, else 00FFFF. Every
+///   colour has alpha 255, and `agent_id` and `uid` are 0. Pure.
 [[nodiscard]] AgentIdentity sceneAgentIdentity(SceneAgentSpec const& spec);
 
 /// \brief What one run produced.
 struct SceneReplayResult {
-    std::filesystem::path
-        file;           ///< the recording, inside `work_dir`, under RecordingSession's name
-    std::string trace;  ///< appendTrace lines of every scene tick, tick 0 first
+    /// The recording, inside `work_dir`, under RecordingSession's name.
+    std::filesystem::path file;
+    std::string trace;               ///< appendTrace lines of every scene tick, tick 0 first
     std::int64_t preroll_ticks = 0;  ///< ticks stepped before the live phase
 };
 

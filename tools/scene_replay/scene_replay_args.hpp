@@ -49,7 +49,8 @@ struct SceneReplayArgs {
 ///      These stage things that are not on the catalogue map or not under the server's rules.
 ///   6. `script.out_dir` not ending in `.ubreplay`: `"--out must end in .ubreplay"`.
 ///   7. The lowest index i whose agent team t exceeds `rulesFor(mode).team_count` n:
-///      `"agent <i>: team <t> is beyond <mode>'s <n> teams"`.
+///      `"agent <i>: team <t> is beyond <mode>'s <n> teams"`. The scene's ego defaults to team
+///      1, so ffa and roam scenes need `--ego-team 0`.
 ///   8. A `--viewer` value that is not a decimal integer in [0, agents.size()): `"invalid
 ///      --viewer '<v>'"`.
 ///   Every other scene flag (cameras, render options, `--at`, `--trace`, `--until`) parses as in
