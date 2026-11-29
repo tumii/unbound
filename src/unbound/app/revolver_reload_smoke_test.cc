@@ -1,8 +1,8 @@
 // Smoke scenario, through stepWorld as the app runs it: a medium suit with the revolver drawn at
 // level aim fires its six rounds and the drum swap runs. Every tick of the reload the loose drum
-// has its seven parts while the progress is below 0.8, none of their points lies inside a box of
-// the left hand, and the drawn revolver without its seated drum has six parts; after the reload no
-// part is loose and the drawn revolver has all thirteen.
+// is one part while the progress is below 0.8, none of its points lies inside a box of the left
+// hand, the drawn revolver without its seated drum has one part fewer, and the drawn parts plus
+// the loose ones never hold two drum-sized cylinders; after the reload no part is loose.
 
 #include <gtest/gtest.h>
 
@@ -133,6 +133,26 @@ TEST(RevolverReloadSmokeTest, TheDrumSwapRunsLooseAndClearOfTheLeftHand) {
         ++loose_ticks;
         EXPECT_EQ(loose.count, 1U) << what;
         EXPECT_EQ(drawnCount(*agent, aim, world.tick, true), 5U) << what;
+        {
+            auto const boxes = weaponBoxPoses(*agent, aim, world.tick);
+            ASSERT_TRUE(boxes[k_index].has_value()) << what;
+            weapon::WeaponCategoryType const carrier =
+                carrierClass(agent->spawn.suit_type, agent->spawn.loadout.weapons, k_slot);
+            WeaponPartPoses const shown = withoutSeatedReloadPart(
+                drawnWeaponParts(*boxes[k_index], weapon::WeaponType::k_revolver, 0.0, 0.0, 0.0,
+                                 carrier),
+                weapon::WeaponType::k_revolver, carrier);
+            ASSERT_EQ(loose.count, 1U) << what;
+            Vec3<Length> const drum = loose.parts[0].pose.half_extents;
+            auto const drum_sized = [&](WeaponPartPose const& q) {
+                Vec3<Length> const d = q.pose.half_extents - drum;
+                return q.shape == WeaponPartShape::k_cylinder && magnitude(d) < 1e-3 * mm;
+            };
+            int drums = drum_sized(loose.parts[0]) ? 1 : 0;
+            for (std::size_t j = 0; j < shown.count; ++j)
+                drums += drum_sized(shown.parts[j]) ? 1 : 0;
+            EXPECT_EQ(drums, 1) << what;
+        }
         HandPose const hand = humanHandPoses(*agent, aim, world.tick).left;
         for (std::size_t j = 0; j < loose.count; ++j) {
             for (Vec3<Length> const& q : partPoints(loose.parts[j].pose)) {

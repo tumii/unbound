@@ -1820,6 +1820,21 @@ TEST(SidearmPartsTest, RevolverBarrelRunsFromTheDrumFrontFaceToTheMuzzlePlane) {
     EXPECT_EQ(barrels, 1);
 }
 
+TEST(SidearmPartsTest, LightPistolReceiverBoxIsPartZeroAndTheBarrelCylinderPartOne) {
+    std::span<WeaponPart const> const parts = weaponParts(weapon::WeaponType::k_pistol);
+    ASSERT_EQ(parts.size(), 2U);
+    EXPECT_EQ(parts[0].shape, WeaponPartShape::k_box);
+    EXPECT_EQ(parts[1].shape, WeaponPartShape::k_cylinder);
+}
+
+TEST(SidearmPartsTest, RevolverDrumIsPartFour) {
+    std::optional<WeaponPart> const drum = revolverDrum();
+    ASSERT_TRUE(drum.has_value());
+    std::span<WeaponPart const> const parts = weaponParts(weapon::WeaponType::k_revolver);
+    ASSERT_EQ(parts.size(), 5U);
+    EXPECT_TRUE(samePart(parts[4], *drum));
+}
+
 TEST(SidearmPartsTest, OnlyTheRevolverDrumBulgesPastTheFrameWidth) {
     std::optional<WeaponPart> const drum = revolverDrum();
     ASSERT_TRUE(drum.has_value());
