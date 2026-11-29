@@ -20,7 +20,8 @@
 // --viewer) run through a GameHost under real match rules and written as a server replay to
 // --out, which `./play --replay` plays. Exit codes: 0 success; 2 bad argument; 5 the map cannot be
 // loaded, the config load failed, or the replay or trace cannot be written; 6 the run failed (the
-// match never went live or an agent could not be placed).
+// match never went live or an agent could not be placed). Stdout carries only a `--trace -`
+// trace; the closing "scene_replay: wrote <out>" line and every error go to stderr.
 
 namespace {
 
@@ -78,6 +79,6 @@ int main(int argc, char** argv) {
         return 5;
     }
 
-    std::printf("scene_replay: wrote %s\n", out.string().c_str());
+    std::fprintf(stderr, "scene_replay: wrote %s\n", out.string().c_str());
     return 0;
 }

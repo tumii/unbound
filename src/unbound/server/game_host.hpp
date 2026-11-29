@@ -270,22 +270,20 @@ class GameHost {
     void setBotInput(std::uint64_t agent_id, PlayerInputState input);
 
     /// \brief Gives the bot `agent_id` a roster identity: `roster()` lists it and the scoreboard
-    /// name
-    ///   becomes `identity.name` (`GameServer::setAgentName`).
+    ///   name becomes `identity.name` (`GameServer::setAgentName`).
     /// \detail `identity.agent_id` is ignored; the roster entry carries `agent_id`. A second call
-    /// for
-    ///   the same id replaces the first. `roster()` lists bot identities after the joiners, in
-    ///   ascending id, while this host keeps them: until the next `changeMap`, which drops them
-    ///   all. The roster goes out at the next tick() (the roster-dirty rule `setLocalIdentity`
-    ///   uses).
+    ///   for the same id replaces the first. `roster()` lists bot identities after the joiners,
+    ///   in ascending id, while this host keeps them: until the next `changeMap`, which drops
+    ///   them all. The roster goes out at the next tick() (the roster-dirty rule
+    ///   `setLocalIdentity` uses).
     /// \pre `agent_id != k_ego_agent_id` (the ego's identity is `setLocalIdentity`'s).
     void setBotIdentity(std::uint64_t agent_id, AgentIdentity identity);
 
     /// \brief Stores `state` as `agent_id`'s body: `GameServer::resetAgent(agent_id, state)`.
     /// \detail Returns false, changing nothing, when one of resetAgent's gates refuses: a
-    /// spectator,
-    ///   an eliminated ladder entrant, a shootout body that is not allowed, or a `spawnRefusalFor`
-    ///   refusal. Returns true otherwise, and the next tick() steps the stored body.
+    ///   spectator, an eliminated ladder entrant, a shootout body that is not allowed, or a
+    ///   `spawnRefusalFor` refusal. Returns true otherwise, and the next tick() steps the stored
+    ///   body.
     /// \pre Between ticks.
     [[nodiscard]] bool placeAgent(std::uint64_t agent_id, PlayerState state);
 
