@@ -1,14 +1,18 @@
 # Unattended run 2026-11-29
 
-Next: D2, O1
+Next: D4, O2
 
 Lanes: video (plans from planner-11-27), hover and jet (plans from planner-27-aux).
 
 ## Decisions
 
 - D1: scene-aim-lead merged without a fix round for the one confirmed contract gap (missing-value error text undocumented in `parseSceneArgs`): it predates the branch and is a nit; filed as issue 26-11-29-01.
+- D2: hover-in-place: the plan's `|hover accel| >= g` invariant is false for a rising velocity; law kept as planned (a rising hover brakes its climb), headers corrected to `<= T` always and `>= g` only when not rising; planner-27-aux told. Side effect for the developer: around +2.45 m/s climb the hover drains almost nothing for a few ticks.
+- D3: deleted the finished PLAN-hover-in-place although it carried the planner's uncommitted correction of the same invariant; the correction is reflected in the merged headers and in the simulation status.
 
 ## Open points
+
+- O1: P-MOV-33 step 5: is the nearly free climb decay of a rising hover acceptable (D2)?
 
 ## Plans
 
@@ -20,6 +24,8 @@ Checklist: STATUS touched: status/maps.md scene viewer bullet (summary unchanged
 
 ### PLAN-hover-in-place (hover and jet lane)
 
-In flight.
+Jet alone now brakes to a standstill and drains by the thrust it uses; one round fixed the plan's false `>= g` bound in Doxygen and tests, law unchanged; reviewer mergeable after it, no art critic (physics only).
+MERGED dd1c29a, 874 unit + 14 smoke tests; kernel hash and snapshot version unchanged.
+Checklist: STATUS touched: status/simulation.md jet bullet (summary still holds); issues unchanged: none filed, none closed; PLAYTEST touched: P-MOV-33; KEYS unchanged: no bindings; MAP touched: kinematics steer and jet_hover; plan deleted; worktree removed; no journals.
 
 ## Points of attention
