@@ -21,6 +21,8 @@ namespace {
 // .ubdmap binary layout (little-endian, native float/double widths):
 //   char[8]   magic "UNBNDMAP"
 //   uint8     flag_modes (flagModesByte: bit 0 one_flag, bit 1 two_flag)
+//   uint8     has_spawn_layer (0 or 1), then uint32 spawn_layer when 1
+//   uint8     has_overview_layer (0 or 1), then uint32 overview_layer when 1
 //   double    width_m
 //   double    depth_m
 //   double    cell_size_m
@@ -153,6 +155,34 @@ void gridAxis(double world_mm, double cell_size_m, std::uint32_t grid_count, int
     *frac = cell_pos - static_cast<double>(*i0);
 }
 
+/// \brief Writes an optional layer index as a uint8 presence flag and, when present, a uint32.
+void writeLayerKey(std::ofstream& out, std::optional<std::uint32_t> const& layer) {
+    writeRaw(out, static_cast<std::uint8_t>(layer.has_value() ? 1 : 0));
+    if (layer) writeRaw(out, *layer);
+}
+
+/// \brief Reads an optional layer index written by writeLayerKey.
+/// \throws std::runtime_error "bad layer key" when the presence byte is neither 0 nor 1.
+std::optional<std::uint32_t> readLayerKey(std::ifstream& in, std::string const& path) {
+    std::uint8_t present = 0;
+    readRaw(in, present);
+    if (!in) return std::nullopt;
+    if (present > 1) throw std::runtime_error("LoadMap: bad layer key in " + path);
+    if (present == 0) return std::nullopt;
+    std::uint32_t layer = 0;
+    readRaw(in, layer);
+    return layer;
+}
+
+/// \brief Throws "bad <name> layer" when a present layer index is odd or >= layer_count.
+void checkLayerKey(std::optional<std::uint32_t> const& layer, std::size_t layer_count,
+                   char const* name, std::string const& path) {
+    if (layer && (*layer % 2 != 0 || *layer >= layer_count)) {
+        throw std::runtime_error(std::string("LoadMap: bad ") + name + " layer " +
+                                 std::to_string(*layer) + " in " + path);
+    }
+}
+
 }  // namespace
 
 void saveMap(GameMap const& map, std::string const& path) {
@@ -161,6 +191,8 @@ void saveMap(GameMap const& map, std::string const& path) {
 
     out.write(k_magic, sizeof(k_magic));
     writeRaw(out, flagModesByte(map.flag_modes));
+    writeLayerKey(out, map.spawn_layer);
+    writeLayerKey(out, map.overview_layer);
     writeRaw(out, map.width_m);
     writeRaw(out, map.depth_m);
     writeRaw(out, map.cell_size_m);
@@ -458,6 +490,8 @@ GameMap loadMap(std::string const& path) {
         throw std::runtime_error("LoadMap: unknown flag modes byte in " + path);
     }
     map.flag_modes = *flag_modes;
+    map.spawn_layer = readLayerKey(in, path);
+    map.overview_layer = readLayerKey(in, path);
     readRaw(in, map.width_m);
     readRaw(in, map.depth_m);
     readRaw(in, map.cell_size_m);
@@ -539,6 +573,10 @@ GameMap loadMap(std::string const& path) {
         std::uint8_t pair_bounded = 0;
         readRaw(in, pair_bounded);
         layer.pair_bounded = pair_bounded != 0;
+    }
+    if (in) {
+        checkLayerKey(map.spawn_layer, map.layers.size(), "spawn", path);
+        checkLayerKey(map.overview_layer, map.layers.size(), "overview", path);
     }
 
     std::uint32_t structure_count = 0;
@@ -957,6 +995,11 @@ GroundSample sampleGround(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 
         sample.normal_z = 1.0;
     }
     return sample;
+}
+
+std::uint32_t upmostGroundLayer(GameMap const& map) {
+    auto const n = static_cast<std::uint32_t>(map.layers.size());
+    return (n - 1) & ~std::uint32_t{1};
 }
 
 PlayBoundsMm effectivePlayBounds(GameMap const& map) {
