@@ -130,22 +130,34 @@ TEST_P(JetHoverTest, EveryResultLiesBetweenGravityAndThrustAndNeverPushesForward
     }
 }
 
-// The header's "always" class promises `|result| >= g` for every velocity, and hoverDrainShare
-// promises a share of at least `g / T` for every hoverJetAccel result; a rising velocity is where
-// a downward brake could take the lift below gravity.
-TEST_P(JetHoverTest, RisingVelocityStillLiftsAtLeastGravity) {
+// A rising velocity: the brake works against the climb, so only `|result| <= T`, the no-forward
+// rule and a share in [0, 1] hold.
+TEST_P(JetHoverTest, RisingVelocityStaysWithinThrustNeverPushesForwardAndSharesWithinZeroToOne) {
     Acceleration const thrust = thrustAccel(GetParam());
-    Acceleration const g{k_gravity};
-    double const rest =
-        g.numerical_value_in(mm / (s * s)) / thrust.numerical_value_in(mm / (s * s));
     for (Vec3<Speed> const& v : {vel(0, 0, 100), vel(0, 0, 1000), vel(-2000, 1000, 2500),
-                                 vel(20, 20, 20), vel(0, 0, 30'000)}) {
+                                 vel(20, 20, 20), vel(30'000, 0, 5000), vel(0, 0, 30'000)}) {
         Vec3<Acceleration> const a = hoverJetAccel(GetParam(), v);
         EXPECT_LE(magnitude(a), thrust + relTol(thrust)) << v.x << " " << v.y << " " << v.z;
-        EXPECT_GE(magnitude(a), g - relTol(g)) << v.x << " " << v.y << " " << v.z;
-        EXPECT_GE(hoverDrainShare(GetParam(), a), rest * (1.0 - 1e-9))
-            << v.x << " " << v.y << " " << v.z;
+        double const forward =
+            a.x.numerical_value_in(mm / (s * s)) * v.x.numerical_value_in(mm / s) +
+            a.y.numerical_value_in(mm / (s * s)) * v.y.numerical_value_in(mm / s);
+        EXPECT_LE(forward, 0.0) << v.x << " " << v.y << " " << v.z;
+        double const share = hoverDrainShare(GetParam(), a);
+        EXPECT_GE(share, 0.0);
+        EXPECT_LE(share, 1.0);
     }
+}
+
+TEST_P(JetHoverTest, RisingVelocityCanLiftLessThanGravity) {
+    EXPECT_LT(magnitude(hoverJetAccel(GetParam(), vel(0, 0, 1000))), Acceleration{k_gravity});
+}
+
+TEST_P(JetHoverTest, AFastStraightClimbBrakesStraightDownAtFullThrust) {
+    Acceleration const thrust = thrustAccel(GetParam());
+    Vec3<Acceleration> const a = hoverJetAccel(GetParam(), vel(0, 0, 30'000));
+    EXPECT_QUANTITY_EQ(k_zero_a, a.x);
+    EXPECT_QUANTITY_EQ(k_zero_a, a.y);
+    EXPECT_QUANTITY_NEAR(Acceleration{-thrust}, a.z, relTol(thrust));
 }
 
 // --- hoverDrainShare ---

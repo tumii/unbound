@@ -423,6 +423,7 @@ cc_test(
         "//unbound/common:types",
         "//unbound/common:units",
         "//unbound/common:vec3",
+        "//unbound/kinematics:jet_hover",
         "//unbound/state:agent",
         "//unbound/state:controls",
         "//unbound/state:rules",
