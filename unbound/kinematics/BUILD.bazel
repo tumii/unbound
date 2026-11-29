@@ -149,6 +149,18 @@ cc_library(
 )
 
 cc_library(
+    name = "jet_hover",
+    hdrs = ["jet_hover.hpp"],
+    deps = [
+        ":suit",
+        ":tuning",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+    ],
+)
+
+cc_library(
     name = "look_rig",
     hdrs = ["look_rig.hpp"],
     deps = [
