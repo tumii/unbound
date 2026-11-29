@@ -15,8 +15,10 @@ Contract (what the map test may pin):
   Team 1 south. The whole map is 180-degree point-symmetric about (0, 0): heights of all layers
   at (x, y) and (-x, -y) are equal; every structure, objective, spawn zone and crystal feature has
   its image (team 1 <-> team 2, CORE <-> DEEP crystal colour, MERC unchanged).
-- Outside the cave outline (|x|, |y| <= 430 m, corner radius 50 m) floor equals ceiling; inside
-  it the ceiling is at least 2 m above the floor everywhere.
+- Rock = the terrain layers and the overhang boxes (crystal blocks excluded).
+- Closure: at every grid sample outside the cave outline (|x|, |y| <= 430 m, corner radius 50 m)
+  floor equals ceiling; at every grid sample more than one cell inside it the ceiling is at least
+  2 m above the floor.
 - Flag stands: team 1 (0, -356 m, 280 m), team 2 (0, 356 m, 280 m), each on an overhang box whose
   top is at 280 m and reaches 4 m past the flag toward the centre; the floor directly below the
   box's lip is more than 100 m lower. The ceiling above each flag is 29.5 to 31 m above it.
@@ -33,13 +35,14 @@ Contract (what the map test may pin):
   (-104, -104), (-85, -85) with end tangents P1 - P0 and P8 - P7; chute (289, 0) -> (115, 0);
   serpentine block x in [40, 150], y in [-373, -309] whose 8 strips (strip i: y in
   [-373 + 8 i, -365 + 8 i)) descend from 280 m to 125 m, strip 0 eastward, then alternating, each
-  joined to the next over an end landing (x in [140, 150] after an even strip, [40, 50] after an
-  odd one); spur (45, -313) -> (0, -135) -> (0, -110). Along each way's walked line (path
+  joined straight across each landing at its end x (x in [140, 150] after an even strip, [40, 50]
+  after an odd one); strip 7 joins the spur at (45, -313); spur (45, -313) -> (0, -135) -> (0, -110). Along each way's walked line (path
   centrelines; serpentine strip centres y = -369 + 8 i over x in [40, 150] in walk order, then
   the spur) the slope
   between consecutive 1 m samples stays below 60 degrees (walkable, so the line has no step), the
   ceiling stays at least 25 m above the floor, and the line runs from level I (floor >= 274.95 m)
-  to the plateau (105 m +- 0.05 m). The chute is the steepest way (about 48 degrees).
+  to the plateau (105 m +- 0.05 m). The chute is the steepest way: its largest slope between
+  consecutive 1 m samples on the walked line exceeds every other way's (it is about 48 degrees).
 - Crystals: 66 crystal features, 4 capsule blocks each. Every block's centre lies outside rock
   and within 1.5 x its radius of rock. Fill colours: every feature's fill rgb is the effect
   colour of team 1, team 2 or MERC; 21 features each for team 1 and team 2, 24 MERC; team 1's
@@ -51,9 +54,10 @@ Construction (S(t) = 3 t^2 - 2 t^3 with t clamped to [0, 1]; heights quantised t
   25 m base, ridges to 65 m, plus point-symmetric value noise up to 3.5 m); the plateau (105 m
   inside R(theta) = 125 + 4 cos(2 theta + 0.5) + 2.5 cos(4 theta + 1.1), a smoothstep cliff 85 m
   down over 30 m outside it); the pool (a 3 m deep cosine dish of radius 30 m, overriding); the
-  paths (each a ridge from its centreline's nearest point: centreline height, half-width w,
-  optional bank, sides falling at angle
-  alpha; gangways 275 m, w 5, 72 deg; chute w 7.5, 60 deg; ramp w 12.5, 50 deg; spur w 8, 55 deg);
+  paths (a top band within w of the centreline at its nearest point's height plus bank, and flanks
+  falling at angle alpha from the whole path: the maximum over every segment's band rectangle and
+  the two round ends, so flanks stay continuous where a path bends back on itself; inside the band
+  only sources more than 50 m of arclength away count; the larger of band and flank wins; gangways 275 m, w 5, 72 deg; chute w 7.5, 60 deg; ramp w 12.5, 50 deg; spur w 8, 55 deg);
   the serpentine block (strip heights, sides falling at 80 deg); the bastion (the flag terrace,
   275 m at the gangway rising to 280 m, sides at 85 deg) with a 279 m patch under the overhang box.
   Outside the cave outline the floor takes the ceiling's pixel. The chute starts flat and unbanked
@@ -62,10 +66,10 @@ Construction (S(t) = 3 t^2 - 2 t^3 with t clamped to [0, 1]; heights quantised t
 - Ceiling: C_base(rho) = 310 + 60 S(1 - rho / 375) less the deepest stalactite at each sample;
   a stalactite of radius R, exponent p and length L is L (1 - (d / R)^(1 / p)) deep at distance d
   from its axis. The giant, six spiral-arm stalactites, five corner-cluster stalactites and a minor
-  stalactite per 22 m cell (skipped near the outline and the flags,
-  and where its footprint comes within 4 m of a big stalactite's, so the giant's ceiling rises
-  monotonically out to its radius) for the
-  south half, plus images. Each length is clamped so the ceiling keeps 5 m over the pool, 25 m over
+  stalactite per 22 m cell for the south half, plus images. A minor is skipped when its axis lies
+  outside the outline shrunk by 15 m, within 20 m of a flag stand, or within R_big + R_minor + 4 m
+  of a big (giant, arm or cluster) stalactite's axis, so its footprint stays 4 m clear of every big
+  one's and the giant's ceiling rises monotonically out to its radius. Each length is clamped so the ceiling keeps 5 m over the pool, 25 m over
   the ways, the bastion, the serpentine block and the plateau, and 15 m elsewhere.
 - Roof: layer 2 is flat at 400 m (above the highest ceiling, 370 m), closing the cave; the
   ceiling-to-roof slab is solid rock.
@@ -289,49 +293,107 @@ def image_path(path):
     return (name + "_image", [(-x, -y, z, b) for x, y, z, b in verts], w, tan_a)
 
 
+PATH_FAR_M = 50.0
+
+
 def raster_path(path, floor, way_mask):
     """Raises floor to the path's ridge over the computed half and marks samples within w + 2 m of
     the centreline in way_mask.
-    The ridge at a sample is taken from the nearest point of the whole centreline (the
-    higher ridge on a tie), so the path has round ends but an interior vertex adds no cap of its
-    own: along the centreline the floor is exactly the height profile."""
+    Top band (nearest centreline point within w): the nearest point's height z plus b (d / w)^2,
+    so the walked line is exactly the height profile. Flank: the maximum over the whole path of
+    each segment's band rectangle (the segment widened by w either side, at its height plus bank)
+    falling at tan alpha with distance from the rectangle, and of the two round ends (discs of
+    radius w at the end heights) falling the same way. A source counts only for a sample outside
+    it; inside the top band only sources more than PATH_FAR_M of arclength from the nearest point
+    count, so a path that bends back on itself shades its lower leg continuously while nearby
+    sources never lift the band. The path's height is the larger of top and flank."""
     _, verts, w, tan_a = path
     mark = w + 2.0
-    best = {}
-    for (ax, ay, za, ba), (bx, by, zb, bb) in zip(verts, verts[1:]):
-        dx, dy = bx - ax, by - ay
-        l2 = dx * dx + dy * dy
+    n = len(verts)
+    s_at = [0.0]
+    for k in range(n - 1):
+        s_at.append(s_at[-1] + math.hypot(verts[k + 1][0] - verts[k][0], verts[k + 1][1] - verts[k][1]))
+    segs = []
+    for k in range(n - 1):
+        ax, ay, za, ba = verts[k]
+        bx, by, zb, bb = verts[k + 1]
         top = max(za, zb) + max(ba, bb)
         reach = w + max(0.0, (top - 20.0) / tan_a)
         x_lo, x_hi = col_range(min(ax, bx) - reach, max(ax, bx) + reach)
-        for iy, y in half_rows(min(ay, by) - reach, max(ay, by) + reach):
+        segs.append((k, ax, ay, za, ba, bx - ax, by - ay, zb - za, bb - ba, reach, x_lo, x_hi,
+                     half_rows(min(ay, by) - reach, max(ay, by) + reach)))
+    best = {}
+    for k, ax, ay, za, ba, dx, dy, dz, db, reach, x_lo, x_hi, rows in segs:
+        l2 = dx * dx + dy * dy
+        for iy, y in rows:
             hi = min(x_hi, MID) if iy == MID else x_hi
             py = y - ay
             base = iy * N
             for ix in range(x_lo, hi + 1):
                 px = ix - HALF - ax
                 t = (px * dx + py * dy) / l2
-                if t < 0.0:
-                    t = 0.0
-                elif t > 1.0:
-                    t = 1.0
-                ex = px - t * dx
-                ey = py - t * dy
+                tc = 0.0 if t < 0.0 else (1.0 if t > 1.0 else t)
+                ex = px - tc * dx
+                ey = py - tc * dy
                 d = math.sqrt(ex * ex + ey * ey)
                 if d > reach:
                     continue
-                z = za + (zb - za) * t
-                b = ba + (bb - ba) * t
-                if d <= w:
-                    v = z + b * (d / w) ** 2
-                else:
-                    v = z + b - (d - w) * tan_a
                 key = base + ix
                 old = best.get(key)
+                v = za + dz * tc + (ba + db * tc) * (d / w) ** 2
                 if old is None or d < old[0] or (d == old[0] and v > old[1]):
-                    best[key] = (d, v)
-    for key, (d, v) in best.items():
+                    best[key] = (d, v, s_at[k] + tc * (s_at[k + 1] - s_at[k]))
+    flank = {}
+
+    def offer(key, v, s_src):
+        b = best.get(key)
+        if b is None:
+            return
+        if b[0] <= w and abs(s_src - b[2]) <= PATH_FAR_M:
+            return
+        if v > flank.get(key, -1e18):
+            flank[key] = v
+
+    for k, ax, ay, za, ba, dx, dy, dz, db, reach, x_lo, x_hi, rows in segs:
+        length = math.sqrt(dx * dx + dy * dy)
+        ux, uy = dx / length, dy / length
+        for iy, y in rows:
+            hi = min(x_hi, MID) if iy == MID else x_hi
+            py = y - ay
+            base = iy * N
+            for ix in range(x_lo, hi + 1):
+                px = ix - HALF - ax
+                along = px * ux + py * uy
+                lateral = abs(px * uy - py * ux)
+                if along < 0.0:
+                    beyond, tc = -along, 0.0
+                elif along > length:
+                    beyond, tc = along - length, 1.0
+                else:
+                    beyond, tc = 0.0, along / length
+                out = lateral - w
+                if out <= 0.0 and beyond == 0.0:
+                    continue
+                rd = math.sqrt(beyond * beyond + (out * out if out > 0.0 else 0.0))
+                if rd > reach:
+                    continue
+                offer(base + ix, za + dz * tc + ba + db * tc - rd * tan_a, s_at[k] + tc * (s_at[k + 1] - s_at[k]))
+    for k in (0, n - 1):
+        x0, y0, z0, b0 = verts[k]
+        reach = w + max(0.0, (z0 + b0 - 20.0) / tan_a)
+        x_lo, x_hi = col_range(x0 - reach, x0 + reach)
+        for iy, y in half_rows(y0 - reach, y0 + reach):
+            hi = min(x_hi, MID) if iy == MID else x_hi
+            for ix in range(x_lo, hi + 1):
+                d = math.hypot(ix - HALF - x0, y - y0)
+                if w < d <= reach:
+                    offer(iy * N + ix, z0 + b0 - (d - w) * tan_a, s_at[k])
+    for key, (d, top, _) in best.items():
         iy, ix = divmod(key, N)
+        v = top if d <= w else -1e18
+        f = flank.get(key)
+        if f is not None and f > v:
+            v = f
         if v > floor[iy][ix]:
             floor[iy][ix] = v
         if d <= mark:
