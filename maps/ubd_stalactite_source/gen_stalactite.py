@@ -839,6 +839,7 @@ def manifest(features):
              "fade_heights_mm": [280000, 360000]},
         ],
         "spawn_layer": 0,
+        # ISSUE 26-11-29-08 ubd_stalactite minimap: gangways merge into the wall ring
         "overview_layer": 0,
         "structure_fill_color": [0.47, 0.46, 0.44, 1.0],
         "structure_grid_color": [0.30, 0.29, 0.27, 0.35],
