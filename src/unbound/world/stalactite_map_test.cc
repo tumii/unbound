@@ -395,17 +395,49 @@ TEST(StalactiteMapTest, CrystalFeatureIPairsWithFeatureIPlus33AsItsImageWithSwap
 
 // --- Closure ---
 
-TEST(StalactiteMapTest, OutsideTheOutlineFloorMeetsCeilingAndInsideTheCaveIsAtLeastTwoMetresHigh) {
-    int failures = 0;
-    for (double x = -447.5; x <= 450.0; x += 5.0) {
-        for (double y = -447.5; y <= 450.0; y += 5.0) {
-            double const d = outlineDistance(x, y);
-            if (std::abs(d) < 1.5) continue;  // within a cell of the outline the faces blend
-            double const gap = ceilingAt(x, y) - floorAt(x, y);
-            bool const ok = d > 0.0 ? gap <= k_quant : gap >= 2.0 * k_m - k_quant;
-            if (!ok && ++failures <= 10) ADD_FAILURE() << x << "," << y << " gap " << gap;
+// World coordinate (m) of grid sample `i` on an axis of `n` samples (centred grid, 1 m cells).
+double gridSampleM(std::uint32_t i, std::uint32_t n) {
+    return (static_cast<double>(i) - static_cast<double>(n - 1) / 2.0) *
+           stalactiteMap().cell_size_m;
+}
+
+// Calls `check(x_m, y_m)` at every grid sample of the floor layer.
+template <class F>
+void forEveryGridSample(F&& check) {
+    MapLayer const& l = stalactiteMap().layers[k_floor];
+    for (std::uint32_t iy = 0; iy < l.grid_height; ++iy) {
+        for (std::uint32_t ix = 0; ix < l.grid_width; ++ix) {
+            check(gridSampleM(ix, l.grid_width), gridSampleM(iy, l.grid_height));
         }
     }
+}
+
+TEST(StalactiteMapTest, AtEveryGridSampleOutsideTheOutlineFloorEqualsCeiling) {
+    int failures = 0;
+    int checked = 0;
+    forEveryGridSample([&](double x, double y) {
+        if (outlineDistance(x, y) <= 0.0) return;
+        ++checked;
+        double const gap = ceilingAt(x, y) - floorAt(x, y);
+        if (std::abs(gap) > k_quant && ++failures <= 10)
+            ADD_FAILURE() << x << "," << y << " gap " << gap;
+    });
+    EXPECT_GT(checked, 0);
+    EXPECT_EQ(failures, 0);
+}
+
+TEST(StalactiteMapTest, AtEveryGridSampleMoreThanOneCellInsideTheOutlineCeilingIsTwoMetresUp) {
+    int failures = 0;
+    int checked = 0;
+    double const cell = stalactiteMap().cell_size_m;
+    forEveryGridSample([&](double x, double y) {
+        if (outlineDistance(x, y) >= -cell) return;
+        ++checked;
+        double const gap = ceilingAt(x, y) - floorAt(x, y);
+        if (gap < 2.0 * k_m - k_quant && ++failures <= 10)
+            ADD_FAILURE() << x << "," << y << " gap " << gap;
+    });
+    EXPECT_GT(checked, 0);
     EXPECT_EQ(failures, 0);
 }
 
