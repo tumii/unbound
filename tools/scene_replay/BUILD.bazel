@@ -56,6 +56,37 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "scene_replay_run_test",
+    srcs = ["scene_replay_run_test.cc"],
+    data = ["//maps:t2_katabatic_ubdmap"],
+    deps = [
+        ":scene_replay_args",
+        ":scene_replay_run",
+        "//src/unbound/config",
+        "//src/unbound/config:loadout_config",
+        "//src/unbound/net:messages",
+        "//src/unbound/replay:codec",
+        "//src/unbound/replay:format",
+        "//src/unbound/replay:playback",
+        "//src/unbound/replay:summary",
+        "//src/unbound/world:map_data",
+        "//tools/scene_viewer:scene_map",
+        "//tools/scene_viewer:scene_runner",
+        "//tools/scene_viewer:scene_script",
+        "//unbound/common:color",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/game:bot_name",
+        "//unbound/game:game_mode",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent_identity",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The binary: parse, load map and config, run, move the recording to --out.
 cc_binary(
     name = "scene_replay",
