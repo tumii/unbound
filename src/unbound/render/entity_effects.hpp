@@ -1038,26 +1038,26 @@ void addTubeArms(unbound::render3d::EntityRenderer& entity_renderer,
                  unbound::BodyMotion const& motion, SuitModel model, SDL_FColor armor_color,
                  SDL_FColor body_color, AuxArmStyle aux_style);
 
-/// \brief What `addSidearmHarness` draws: the link strap's box, the pin sphere's centre and radius,
-///   and their colour.
+/// \brief What `addSidearmHarness` draws: the ring's centreline loop, its bar radius and colour.
 struct SidearmHarnessDraw {
-    unbound::WeaponBoxPose strap;
-    unbound::Vec3<unbound::Length> hinge;
-    unbound::Length hinge_radius;
+    unbound::SidearmRing ring;
+    unbound::Length bar_radius;
     SDL_FColor color;
 };
 
 /// \brief The side arm's link: when `sidearmSnapPoseOf(state, aim, now, motion, presentation)` is
-///   engaged (`p`): `{p.strap, p.pivot, k_sidearm_hinge_radius, k_forearm_mount_color}`; nullopt
-///   otherwise (no side arm). From state alone, so a joined client draws the same. Pure.
+///   engaged (`p`): `{p.ring, k_sidearm_ring_bar_radius, k_forearm_mount_color}`; nullopt otherwise
+///   (no side arm). From state alone, so a joined client draws the same. Pure.
 /// \pre `aim.frame` unit; as `humanArmPoses`.
 [[nodiscard]] std::optional<SidearmHarnessDraw> sidearmHarnessDraw(
     unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
     unbound::WeaponAim const& aim, unbound::TickPoint now, unbound::BodyMotion const& motion);
 
-/// \brief Emits `sidearmHarnessDraw(state, presentation, aim, now, motion)` when engaged: one
-///   `addOrientedBox` (the strap's centre, half extents, axes, colour) and one `addSphere` (hinge,
-///   radius, colour); nothing otherwise. The 2D renderer draws no link.
+/// \brief Emits `sidearmHarnessDraw(state, presentation, aim, now, motion)` when engaged: for
+///   each `i` of the ring's `n = k_sidearm_ring_arc_segments + 3` points, one `addOrientedCylinder`
+///   from `points[i]` to `points[(i + 1) % n]` (centre the midpoint, axis the unit direction,
+///   radius `bar_radius`, half length half the distance, the colour) and one `addSphere(points[i],
+///   bar_radius, colour)` (the bends); nothing otherwise. The 2D renderer draws no link.
 /// \pre as `sidearmHarnessDraw`.
 void addSidearmHarness(unbound::render3d::EntityRenderer& entity_renderer,
                        unbound::PlayerState const& state,

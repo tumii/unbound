@@ -2491,14 +2491,14 @@ TEST(SidearmHarnessDrawTest, IsTheLinkOfTheSnapPoseOnTheDrawnRightArm) {
                 std::optional<SidearmHarnessDraw> const draw =
                     sidearmHarnessDraw(state, presentation, aim, now, motion);
                 ASSERT_TRUE(draw.has_value());
-                expectSameBox(p->strap, draw->strap);
-                EXPECT_NEAR(p->pivot.x.numerical_value_in(mm), draw->hinge.x.numerical_value_in(mm),
-                            k_tol_mm);
-                EXPECT_NEAR(p->pivot.y.numerical_value_in(mm), draw->hinge.y.numerical_value_in(mm),
-                            k_tol_mm);
-                EXPECT_NEAR(p->pivot.z.numerical_value_in(mm), draw->hinge.z.numerical_value_in(mm),
-                            k_tol_mm);
-                EXPECT_QUANTITY_NEAR(draw->hinge_radius, MilliMeterF64{k_sidearm_hinge_radius},
+                for (std::size_t i = 0; i < p->ring.points.size(); ++i) {
+                    Vec3<Length> const& a = p->ring.points[i];
+                    Vec3<Length> const& b = draw->ring.points[i];
+                    EXPECT_NEAR(a.x.numerical_value_in(mm), b.x.numerical_value_in(mm), k_tol_mm);
+                    EXPECT_NEAR(a.y.numerical_value_in(mm), b.y.numerical_value_in(mm), k_tol_mm);
+                    EXPECT_NEAR(a.z.numerical_value_in(mm), b.z.numerical_value_in(mm), k_tol_mm);
+                }
+                EXPECT_QUANTITY_NEAR(draw->bar_radius, MilliMeterF64{k_sidearm_ring_bar_radius},
                                      1e-12 * mm);
                 EXPECT_EQ(draw->color.r, k_forearm_mount_color.r);
                 EXPECT_EQ(draw->color.g, k_forearm_mount_color.g);
@@ -2590,10 +2590,10 @@ bool sameBox(WeaponBoxPose const& a, WeaponBoxPose const& b) {
 
 // Medium suit, loadout melee, pistol, chaingun S, settled on the chaingun: (1) the pistol rests on
 // the posed right forearm and the rail rides the left; (2) the pistol's draw, sampled every 1 ms,
-// starts at the rest, ends at the held pose, and the strap always joins the pin to the gun's
-// attach point; (3) settled on the pistol, a committed melee swing and its put-back, sampled every
-// 1 ms, take the melee box rest -> grip in hand -> blade -> grip in hand -> rest and end with the
-// left arm back on its hold.
+// starts at the rest, ends at the held pose, and the ring's front end always passes through the
+// gun's attach point; (3) settled on the pistol, a committed melee swing and its put-back, sampled
+// every 1 ms, take the melee box rest -> grip in hand -> blade -> grip in hand -> rest and end with
+// the left arm back on its hold.
 TEST(ForearmMountsSmokeTest, MediumPistolDrawAndMeleeSwingRideTheForearms) {
     suit::SuitType const suit = suit::SuitType::k_medium;
     PlayerState state = meshAgent(suit);
@@ -2654,10 +2654,8 @@ TEST(ForearmMountsSmokeTest, MediumPistolDrawAndMeleeSwingRideTheForearms) {
         std::optional<SidearmHarnessDraw> const link =
             sidearmHarnessDraw(state, presentation, aim, now, motion);
         ASSERT_TRUE(link.has_value());
-        expectNearMm(link->hinge,
-                     link->strap.center - link->strap.forward * link->strap.half_extents.z, 1e-6);
         expectNearMm(sidearmAttachPoint(*box, weapon::WeaponType::k_pistol),
-                     link->strap.center + link->strap.forward * link->strap.half_extents.z, 1e-4);
+                     link->ring.points[2 + (k_sidearm_ring_arc_segments / 2)], 1e-4);
         ++samples;
     }
     EXPECT_GE(samples, 2);

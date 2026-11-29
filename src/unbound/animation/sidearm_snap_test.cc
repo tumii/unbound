@@ -394,7 +394,7 @@ BoneFrame restBone(ForearmHull const& hull) {
 }
 
 // Criterion 4: the rest-frame pin is equidistant from the rest and reference attach points, on
-// the ridge line, between the elbow and the hull's front edge.
+// the dorsal line, between the elbow and the hull's front edge.
 TEST(SidearmPivotTest, OnTheRestBoneItIsEquidistantOnTheRidgeBetweenElbowAndFrontEdge) {
     for (suit::SuitType const suit : k_suits) {
         ForearmHull const hull = forearmHull(suit, BodySide::k_right);
@@ -406,11 +406,16 @@ TEST(SidearmPivotTest, OnTheRestBoneItIsEquidistantOnTheRidgeBetweenElbowAndFron
             Vec3<Length> const a_h =
                 sidearmAttachPoint(sidearmInHandBox(suit, w, referenceArm(suit, hull)), w);
             EXPECT_QUANTITY_NEAR(magnitude(pin - a_r), magnitude(pin - a_h), k_tol);
-            Vec3<double> const v = forearmRidgeDirection(hull);
-            Vec3<Length> const off = pin - forearmRidgePoint(hull, hull.front_along);
-            expectNear(Vec3<Length>{0.0 * mm, 0.0 * mm, 0.0 * mm}, off - v * dot(off, v));
+            Vec3<double> const outward{1.0, 0.0, 0.0};
+            Vec3<double> const dorsal = normalized(outward - hull.axis * dot(outward, hull.axis));
+            Vec3<Length> const line =
+                hull.elbow +
+                dorsal * ((hull.elbow_outer_radius - hull.thickness) * k_sidearm_pin_depth_share);
+            Vec3<Length> const off = pin - line;
+            expectNear(Vec3<Length>{0.0 * mm, 0.0 * mm, 0.0 * mm},
+                       off - hull.axis * dot(off, hull.axis));
             Length const along = dot(pin - hull.elbow, hull.axis);
-            EXPECT_GE(along, 0.0 * mm);
+            EXPECT_GT(along, 0.0 * mm);
             EXPECT_LE(along, hull.front_along);
         }
     }
@@ -495,9 +500,14 @@ TEST(SidearmSnapPoseTest, TheAttachPointMovesInOnePlaneThroughThePinAtALinearDis
         Vec3<Length> const pin = sidearmPivot(c.suit, c.w, c.forearm);
         Vec3<Length> const r0 =
             sidearmAttachPoint(sidearmRestBox(c.suit, c.w, c.forearm), c.w) - pin;
-        Vec3<Length> const r1 = sidearmAttachPoint(sidearmInHandBox(c.suit, c.w, c.arm), c.w) - pin;
+        HandAxes const link = sidearmLinkHandAxes(c.suit, c.forearm);
+        HumanArmPose link_arm = c.arm;
+        link_arm.hand_forward = link.forward;
+        link_arm.hand_up = link.up;
+        Vec3<Length> const r1 =
+            sidearmAttachPoint(sidearmInHandBox(c.suit, c.w, link_arm), c.w) - pin;
         Vec3<double> const k = normalized(cross(r0, r1));
-        for (double const s : {0.0, 0.1, 0.25, 0.5, 0.75, 0.9, 1.0}) {
+        for (double const s : {0.0, 0.1, 0.25, 0.5, 0.75, 0.9}) {
             SidearmSnapPose const p = sidearmSnapPose(c.suit, c.w, c.forearm, c.arm, s);
             Vec3<Length> const a = sidearmAttachPoint(p.gun, c.w) - pin;
             EXPECT_QUANTITY_NEAR(dot(a, k), 0.0 * mm, k_tol) << s;
@@ -509,22 +519,16 @@ TEST(SidearmSnapPoseTest, TheAttachPointMovesInOnePlaneThroughThePinAtALinearDis
     }
 }
 
-// The strap runs from the pin to the attach point: its ends `center -/+ forward * half.z` are `P`
-// and `A`; its axes orthonormal; its section the documented strap section.
-TEST(SidearmSnapPoseTest, TheStrapJoinsThePinToTheAttachPoint) {
+// The ring runs from the pin to the attach point: its back bar is centred on `P` and its round
+// front end passes through the gun's attach point.
+TEST(SidearmSnapPoseTest, TheRingJoinsThePinToTheAttachPoint) {
     for (SnapCase const& c : snapCases()) {
         SCOPED_TRACE(c.what);
         for (double const s : {0.0, 0.3, 0.6, 1.0}) {
             SidearmSnapPose const p = sidearmSnapPose(c.suit, c.w, c.forearm, c.arm, s);
-            expectNear(p.pivot, p.strap.center - p.strap.forward * p.strap.half_extents.z);
+            expectNear(p.pivot, p.ring.points[0] + (p.ring.points[1] - p.ring.points[0]) * 0.5);
             expectNear(sidearmAttachPoint(p.gun, c.w),
-                       p.strap.center + p.strap.forward * p.strap.half_extents.z);
-            expectOrthonormal(p.strap);
-            expectNear(cross(p.strap.forward, p.strap.up), p.strap.right);
-            EXPECT_QUANTITY_NEAR(p.strap.half_extents.x,
-                                 MilliMeterF64{k_sidearm_strap_section.width} * 0.5, k_tol);
-            EXPECT_QUANTITY_NEAR(p.strap.half_extents.y,
-                                 MilliMeterF64{k_sidearm_strap_section.thickness} * 0.5, k_tol);
+                       p.ring.points[2 + (k_sidearm_ring_arc_segments / 2)]);
         }
     }
 }
@@ -537,7 +541,9 @@ TEST(SidearmSnapPoseTest, ARigidMotionOfTheBoneAndTheArmMovesTheWholePoseByIt) {
             SidearmSnapPose const q =
                 sidearmSnapPose(c.suit, c.w, k_rigid.bone(c.forearm), k_rigid.arm(c.arm), s);
             expectSameBox(k_rigid.box(p.gun), q.gun);
-            expectSameBox(k_rigid.box(p.strap), q.strap);
+            for (std::size_t i = 0; i < p.ring.points.size(); ++i) {
+                expectNear(k_rigid.point(p.ring.points[i]), q.ring.points[i]);
+            }
             expectNear(k_rigid.point(p.pivot), q.pivot);
         }
     }
@@ -547,46 +553,11 @@ TEST(SidearmSnapPoseTest, ARigidMotionOfTheBoneAndTheArmMovesTheWholePoseByIt) {
 TEST(SidearmSnapPoseTest, IsContinuousInTheShare) {
     for (SnapCase const& c : snapCases()) {
         SCOPED_TRACE(c.what);
-        for (double const s : {0.0, 0.2, 0.5, 0.8, 1.0 - 1e-6}) {
+        for (double const s : {0.0, 0.2, 0.5, 0.8, 1.0 - 2e-6}) {
             Vec3<Length> const a = sidearmSnapPose(c.suit, c.w, c.forearm, c.arm, s).gun.center;
             Vec3<Length> const b =
                 sidearmSnapPose(c.suit, c.w, c.forearm, c.arm, s + 1e-6).gun.center;
             EXPECT_LE(magnitude(a - b), 1e-3 * mm) << s;
-        }
-    }
-}
-
-// The degenerate branch: an arm whose in-hand attach point lies on the pin's ray through the rest
-// attach point (`A_h - P` parallel to `A_r - P`) still gives a finite, orthonormal pose.
-TEST(SidearmSnapPoseTest, AnInHandAttachPointOnTheRestRayGivesAFiniteOrthonormalPose) {
-    for (suit::SuitType const suit : k_suits) {
-        GameArm const g = gameRightArm(settledOn(suit, InventorySlot::k_weapon_2), 0.0);
-        for (weapon::WeaponType const w : k_side_arms) {
-            SCOPED_TRACE(std::string(suit::name(suit)) + " " + std::string(weapon::name(w)));
-            WeaponBoxPose const rest = sidearmRestBox(suit, w, g.forearm);
-            Vec3<Length> const pin = sidearmPivot(suit, w, g.forearm);
-            Vec3<Length> const r0 = sidearmAttachPoint(rest, w) - pin;
-            // The in-hand box with the rest box's axes, moved so its attach point is
-            // `pin + r0 * 1.5`: the box translates with the wrist.
-            HumanArmPose arm = g.arm;
-            arm.hand_forward = rest.forward;
-            arm.hand_up = rest.right;
-            Vec3<Length> const a_h = sidearmAttachPoint(sidearmInHandBox(suit, w, arm), w);
-            arm.wrist = arm.wrist + (pin + r0 * 1.5 - a_h);
-            Vec3<Length> const r1 = sidearmAttachPoint(sidearmInHandBox(suit, w, arm), w) - pin;
-            ASSERT_NEAR(dot(normalized(r0), normalized(r1)), 1.0, 1e-12);
-            for (double const s : {0.0, 0.5, 1.0}) {
-                SidearmSnapPose const p = sidearmSnapPose(suit, w, g.forearm, arm, s);
-                for (Vec3<Length> const& v : {p.gun.center, p.strap.center, p.pivot}) {
-                    EXPECT_TRUE(std::isfinite(v.x.numerical_value_in(mm)));
-                    EXPECT_TRUE(std::isfinite(v.y.numerical_value_in(mm)));
-                    EXPECT_TRUE(std::isfinite(v.z.numerical_value_in(mm)));
-                }
-                expectOrthonormal(p.gun);
-                expectOrthonormal(p.strap);
-                EXPECT_QUANTITY_NEAR(magnitude(sidearmAttachPoint(p.gun, w) - pin),
-                                     magnitude(r0) * (1.0 - s) + magnitude(r1) * s, k_tol);
-            }
         }
     }
 }

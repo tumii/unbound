@@ -2,9 +2,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <numbers>
 
 #include "src/unbound/animation/arm_ready_pose.hpp"
-#include "src/unbound/animation/forearm_mount.hpp"
 #include "src/unbound/animation/grip_point.hpp"
 #include "src/unbound/animation/weapon_blend.hpp"
 #include "unbound/modelling/suit/forearm_hull.hpp"
@@ -49,13 +50,38 @@ Vec3<Length> sidearmPivot(suit::SuitType suit, weapon::WeaponType w,
         .hand_up = detail::levelUp(hull.axis, hull.side)};
     Vec3<Length> const rest_attach = sidearmAttachPoint(sidearmRestBox(suit, w, rest_bone), w);
     Vec3<Length> const hand_attach = sidearmAttachPoint(sidearmInHandBox(suit, w, reference), w);
-    Vec3<Length> const front = forearmRidgePoint(hull, hull.front_along);
-    Vec3<double> const along = forearmRidgeDirection(hull);
+    Vec3<double> const outward{1.0, 0.0, 0.0};
+    Vec3<double> const dorsal = normalized(outward - hull.axis * dot(outward, hull.axis));
+    Length const depth = (hull.elbow_outer_radius - hull.thickness) * k_sidearm_pin_depth_share;
+    Vec3<Length> const line = hull.elbow + dorsal * depth;
     Vec3<Length> const chord = hand_attach - rest_attach;
     Vec3<Length> const mid = rest_attach + chord * 0.5;
-    double const t = dot(mid - front, chord).numerical_value_in(mm * mm) /
-                     dot(along, chord).numerical_value_in(mm);
-    return forearmMountPoint(right_forearm, hull, front + along * (t * mm));
+    double const t = dot(mid - line, chord).numerical_value_in(mm * mm) /
+                     dot(hull.axis, chord).numerical_value_in(mm);
+    return forearmMountPoint(right_forearm, hull, line + hull.axis * (t * mm));
+}
+
+HandAxes sidearmLinkHandAxes(suit::SuitType suit, BoneFrame const& right_forearm) {
+    ForearmHull const hull = forearmHull(suit, BodySide::k_right);
+    return HandAxes{.forward = boneDirection(right_forearm, hull.axis),
+                    .up = boneDirection(right_forearm, detail::levelUp(hull.axis, hull.side))};
+}
+
+SidearmRing sidearmRing(Vec3<Length> const& pivot, Vec3<Length> const& attach,
+                        Vec3<double> const& axle) {
+    Vec3<double> const u = normalized(attach - pivot);
+    Vec3<double> const q = normalized(axle - u * dot(axle, u));
+    Length const h = MilliMeterF64{k_sidearm_ring_width} * 0.5;
+    Vec3<Length> const front_centre = attach - u * h;
+    SidearmRing ring{};
+    ring.points[0] = pivot - q * h;
+    ring.points[1] = pivot + q * h;
+    for (std::size_t j = 0; j <= k_sidearm_ring_arc_segments; ++j) {
+        double const a = std::numbers::pi * static_cast<double>(j) /
+                         static_cast<double>(k_sidearm_ring_arc_segments);
+        ring.points[2 + j] = front_centre + (q * std::cos(a) + u * std::sin(a)) * h;
+    }
+    return ring;
 }
 
 SidearmSnapPose sidearmSnapPose(suit::SuitType suit, weapon::WeaponType w,
@@ -66,10 +92,14 @@ SidearmSnapPose sidearmSnapPose(suit::SuitType suit, weapon::WeaponType w,
                             v.z.numerical_value_in(mm)};
     };
     WeaponBoxPose const rest = sidearmRestBox(suit, w, right_forearm);
-    WeaponBoxPose const in_hand = sidearmInHandBox(suit, w, right_arm);
+    HandAxes const link_axes = sidearmLinkHandAxes(suit, right_forearm);
+    HumanArmPose link_arm = right_arm;
+    link_arm.hand_forward = link_axes.forward;
+    link_arm.hand_up = link_axes.up;
+    WeaponBoxPose const in_link = sidearmInHandBox(suit, w, link_arm);
     Vec3<Length> const pivot = sidearmPivot(suit, w, right_forearm);
     Vec3<double> const r0 = in_mm(sidearmAttachPoint(rest, w) - pivot);
-    Vec3<double> const r1 = in_mm(sidearmAttachPoint(in_hand, w) - pivot);
+    Vec3<double> const r1 = in_mm(sidearmAttachPoint(in_link, w) - pivot);
     double const s = std::clamp(hand_share, 0.0, 1.0);
     double const l0 = magnitude(r0);
     double const l1 = magnitude(r1);
@@ -84,25 +114,19 @@ SidearmSnapPose sidearmSnapPose(suit::SuitType suit, weapon::WeaponType w,
         }
         k = normalized(fallback);
     }
-    double const angle = s * std::atan2(sine, dot(r0, r1));
-    Vec3<double> const x = r0 * (1.0 / l0);
-    Vec3<double> const turned = x * std::cos(angle) + cross(k, x) * std::sin(angle) +
-                                k * (dot(k, x) * (1.0 - std::cos(angle)));
-    Vec3<Length> const attach = pivot + turned * ((((1.0 - s) * l0) + (s * l1)) * mm);
-    WeaponBoxPose gun = blendWeaponPose(rest, in_hand, s);
-    gun.half_extents = rest.half_extents;
-    gun.center = gun.center + (attach - sidearmAttachPoint(gun, w));
-    Vec3<double> const strap_forward = normalized(attach - pivot);
-    Vec3<double> const strap_up = normalized(k - strap_forward * dot(k, strap_forward));
-    WeaponBoxPose const strap{
-        .center = pivot + (attach - pivot) * 0.5,
-        .forward = strap_forward,
-        .right = cross(strap_forward, strap_up),
-        .up = strap_up,
-        .half_extents = Vec3<Length>{MilliMeterF64{k_sidearm_strap_section.width} * 0.5,
-                                     MilliMeterF64{k_sidearm_strap_section.thickness} * 0.5,
-                                     magnitude(attach - pivot) * 0.5}};
-    return SidearmSnapPose{.gun = gun, .strap = strap, .pivot = pivot};
+    WeaponBoxPose gun = sidearmInHandBox(suit, w, right_arm);
+    if (s < 1.0) {
+        double const angle = s * std::atan2(sine, dot(r0, r1));
+        Vec3<double> const x = r0 * (1.0 / l0);
+        Vec3<double> const turned = x * std::cos(angle) + cross(k, x) * std::sin(angle) +
+                                    k * (dot(k, x) * (1.0 - std::cos(angle)));
+        Vec3<Length> const attach = pivot + turned * ((((1.0 - s) * l0) + (s * l1)) * mm);
+        gun = blendWeaponPose(rest, in_link, s);
+        gun.half_extents = rest.half_extents;
+        gun.center = gun.center + (attach - sidearmAttachPoint(gun, w));
+    }
+    return SidearmSnapPose{
+        .gun = gun, .ring = sidearmRing(pivot, sidearmAttachPoint(gun, w), k), .pivot = pivot};
 }
 
 double sidearmDrawHandShare(double t) {

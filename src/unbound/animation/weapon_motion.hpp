@@ -605,7 +605,7 @@ struct WeaponPartPoses {
 ///   1` -> `sidearmPutAwayHandShare(t_x)`; otherwise 0. 0 while `speedLanceOut(state)` (with a side
 ///   arm); that rule comes first. Before the draw and put-away rules: 1 when the side-arm slot is
 ///   `carriedHandSlot(state, presentation)`, or is current with `drawnFromCarry(state,
-///   presentation)` and `slotSwitchProgress < 1` (the gun is in the hand; the strap follows it).
+///   presentation)` and `slotSwitchProgress < 1` (the gun is in the hand; the ring follows it).
 ///   Pure.
 /// \pre as `weaponBoxPoses`.
 [[nodiscard]] inline std::optional<double> sidearmHandShare(PlayerState const& state,
