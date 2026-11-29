@@ -1358,6 +1358,7 @@ cc_test(
         "//src/unbound/animation:weapon",
         "//src/unbound/animation:weapon_progress",
         "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
         "//src/unbound/testing:map_fixtures",
         "//unbound/common:suit",
         "//unbound/common:units",
