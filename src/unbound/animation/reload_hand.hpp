@@ -97,9 +97,9 @@ namespace detail {
 [[nodiscard]] HandTarget pistolMagazineHand(WeaponBoxPose const& box, suit::SuitType suit,
                                             double p);
 
-/// \brief The seated drum's centre on the revolver `box`: part 5 of `weaponPartPoses(box,
+/// \brief The seated drum's centre on the revolver `box`: part 4 of `weaponPartPoses(box,
 ///   k_revolver, 0, 0, 0, k_side_arm)` (weapon_motion.hpp), computed here from
-///   `weaponParts(k_revolver)[5]` (its offset rolled by its own roll about its spin axis, placed
+///   `weaponParts(k_revolver)[4]` (its offset rolled by its own roll about its spin axis, placed
 ///   in `box`'s frame).
 /// \pre `box` a pose of the revolver's envelope with unit orthogonal axes.
 [[nodiscard]] Vec3<Length> revolverDrumSeat(WeaponBoxPose const& box);

@@ -1420,11 +1420,8 @@ void drawWeaponBoxRect(SDL_Renderer* renderer, Camera const& camera, Slice const
 /// \brief One posed weapon part through `drawWeaponBoxRect`: a `k_box`, `k_rounded_box` or
 ///   `k_cylinder` part as its own pose; a `k_frustum` part as its bounding box, the pose with
 ///   `half_extents.x` and `.y` both set to the larger of its two radii (front `x`, rear `y`).
-///   Nothing for a `dark` part (a bore or a chamber mouth): its rect lies inside the solid that
-///   holds it and would paint a stripe across it.
 void drawWeaponPartRect(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                         WeaponPartPose const& part, SDL_FColor color) {
-    if (part.dark) return;
     if (part.shape != WeaponPartShape::k_frustum) {
         drawWeaponBoxRect(renderer, camera, slice, part.pose, color);
         return;
@@ -1444,11 +1441,10 @@ void drawWeaponPartRect(SDL_Renderer* renderer, Camera const& camera, Slice cons
 // - weaponOpenFraction(state, now, slot), shotgunBreakRad(state, slot, now), carrierClass(suit,
 // weapons, slot)) (animation/baton_parts.hpp: weaponPartPoses except the swung shock baton's rod
 // and head; the carrier picks the trigger box or the rail), plus every part of
-// looseReloadParts(state, aim, now) in the colour of the weapon being reloaded (a dark part in the
-// dark scale; the 2D view skips dark parts as everywhere); while it is not empty, the current
-// slot's parts are drawn through withoutSeatedReloadPart (the loose parts replace the seated
-// ones). Every part (cylinders included) draws through the same drawWeaponBoxRect projection
-// (drawWeaponPartRect: a frustum as its bounding box, a dark part not at all), using its own
+// looseReloadParts(state, aim, now) in the colour of the weapon being reloaded; while it is not
+// empty, the current slot's parts are drawn through withoutSeatedReloadPart (the loose parts
+// replace the seated ones). Every part (cylinders included) draws through the same
+// drawWeaponBoxRect projection (drawWeaponPartRect: a frustum as its bounding box), using its own
 // half_extents.y/.z as the rect's bounding box. Colour
 // is `weaponColor`, not the plain `weaponColor`: identical to it for every weapon but
 // `k_shock_baton` (which only a melee slot can ever hold), where it reads cyan instead of the
