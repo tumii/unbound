@@ -1,0 +1,17 @@
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
+# scene_replay: a scene script run through a GameHost under real match rules and recorded as a
+# server replay. Testonly like the scene runner it reuses.
+
+# Pure argv -> SceneReplayArgs: the scene grammar plus --mode and --viewer, with the refusals.
+cc_library(
+    name = "scene_replay_args",
+    srcs = ["scene_replay_args.cpp"],
+    hdrs = ["scene_replay_args.hpp"],
+    testonly = True,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//tools/scene_viewer:scene_script",
+        "//unbound/game:game_mode",
+    ],
+)
