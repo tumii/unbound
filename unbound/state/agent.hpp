@@ -105,11 +105,14 @@ struct AgentBody {
     /// The unit direction of this tick's jet thrust (the way it pushes the body), on the
     ///   k_attach_normal_scale grid, or zero when `jetting` is false. step() writes
     ///   `toStoredNormal(normalized(a))` with `a` the jet acceleration it applied this tick:
-    ///   `(0, 0, 1)` for a hover (jet held with no walk direction and no `thrust_z`), else the
-    ///   vectoring direction `normalized(walk.x, walk.y, thrust_z)` (walk from the move keys and
-    ///   the view yaw, or along the slice when clamped). A held (materialising) body writes zero.
-    ///   step() never reads it: it rides the snapshot so every viewer (host, joined client,
-    ///   replay, kill-cam) can point the exhaust opposite it.
+    ///   for a hover (jet held with no walk direction and no `thrust_z`)
+    ///   `normalized(hoverJetAccel)` (kinematics/jet_hover.hpp): `(0, 0, 1)` at rest, tilted
+    ///   against the horizontal velocity while moving, possibly downward in a fast climb, and zero
+    ///   where that acceleration is zero (normalized() of zero is zero); else the vectoring
+    ///   direction `normalized(walk.x, walk.y, thrust_z)` (walk from the move keys and the view
+    ///   yaw, or along the slice when clamped). A held (materialising) body writes zero. step()
+    ///   never reads it: it rides the snapshot so every viewer (host, joined client, replay,
+    ///   kill-cam) can point the exhaust opposite it.
     Vec3<double> jet_thrust_dir{};
     /// Whether the ski field acted this tick and still has a surface at the end of it
     /// (physics_world.hpp's step(), ski field step 12); the renderer draws a ski dish under the

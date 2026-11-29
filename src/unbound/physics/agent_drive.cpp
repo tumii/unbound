@@ -8,10 +8,11 @@
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/movement.hpp"
 #include "src/unbound/world/jet_clearance.hpp"
-#include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/kinematics/flag.hpp"
 #include "unbound/kinematics/jet_ground_effect.hpp"
+#include "unbound/kinematics/jet_hover.hpp"
+#include "unbound/kinematics/steer.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
 
@@ -26,33 +27,19 @@ Vec3<Length> toLengthVec(Vec3Point<ExactLength> const& p) { return {p.x, p.y, p.
 
 Vec3<double> walkDirectionFor(MovementConstraint const& constraint,
                               Vec3<double> const& view_forward, double move_x, double move_f) {
-    if (constraint.clamped()) {
-        Slice const& slice = constraint.slice();
-        Vec3<double> const slice_dir{slice.direction.x, slice.direction.y, slice.direction.z};
-        return slice_dir * move_x;
-    }
-    Vec3<double> const right_dir{view_forward.y, -view_forward.x, 0.0};
-    return view_forward * move_f + right_dir * move_x;
+    return steerWalkDirection(constraint, view_forward, move_x, move_f);
 }
 
 MoveKeys moveKeys(PlayerControls const& controls, MovementConstraint const& constraint) {
-    double dir_x = 0.0;
-    if (controls.move_left && !controls.move_right) dir_x = -1.0;
-    if (controls.move_right && !controls.move_left) dir_x = 1.0;
-    double const dir_z = static_cast<double>(controls.thrust_z);
-    double dir_f = 0.0;
-    if (controls.move_forward && !controls.move_back) dir_f = 1.0;
-    if (controls.move_back && !controls.move_forward) dir_f = -1.0;
-
-    double const view_heading = yawFromQuantum(controls.view_yaw);
-    Vec3<double> const view_forward{std::cos(view_heading), std::sin(view_heading), 0.0};
-    Vec3<double> const walk_direction = walkDirectionFor(constraint, view_forward, dir_x, dir_f);
-    bool const walk_direction_engaged = dot(walk_direction, walk_direction) > 1e-9;
-    std::array<std::int8_t, 3> const thrust{static_cast<std::int8_t>(dir_x),
-                                            static_cast<std::int8_t>(dir_f),
-                                            static_cast<std::int8_t>(dir_z)};
+    SteerAxes const axes = steerAxes(heldOf(controls));
+    Vec3<double> const view_forward = steerViewForward(controls.view_yaw);
+    Vec3<double> const walk_direction = walkDirectionFor(constraint, view_forward, axes.x, axes.f);
+    bool const walk_direction_engaged = !jetHovers(walk_direction, 0.0);
+    std::array<std::int8_t, 3> const thrust{static_cast<std::int8_t>(axes.x),
+                                            static_cast<std::int8_t>(axes.f),
+                                            static_cast<std::int8_t>(axes.z)};
     return MoveKeys{
-        dir_x, dir_f, dir_z, thrust, view_forward, walk_direction, walk_direction_engaged};
+        axes.x, axes.f, axes.z, thrust, view_forward, walk_direction, walk_direction_engaged};
 }
 
 StartSupport startSupport(PlayerState const& prev, GameMap const& map, SolidSet solids,
@@ -87,10 +74,12 @@ bool jetEngaged(PlayerState const& prev, bool jet_held) {
 JetThrust jetThrust(PlayerState const& prev, MoveKeys const& keys, GameMap const& map,
                     Capsule const& volume) {
     JetThrust jet;
-    jet.hovers = !keys.engaged && keys.z == 0.0;
+    jet.hovers = jetHovers(keys.walk, keys.z);
     // ISSUE 26-09-03-03 Jet blast knockback
     if (jet.hovers) {
-        jet.accel = Vec3<Acceleration>{0.0 * (mm / (s * s)), 0.0 * (mm / (s * s)), k_gravity};
+        suit::SuitType const suit_type = prev.spawn.suit_type;
+        jet.accel = hoverJetAccel(suit_type, Vec3<Speed>{prev.live.body.velocity});
+        jet.drain_share = hoverDrainShare(suit_type, jet.accel);
         return jet;
     }
     Length const cap_radius = volume.radiusMm();
