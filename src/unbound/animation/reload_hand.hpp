@@ -70,6 +70,7 @@ namespace detail {
 /// \brief `k_shotgun_break_deg` in radians.
 [[nodiscard]] double shotgunBreakMaxRad();
 
+/// \todo ISSUE 26-11-29-05 Pistol reload does not show in first person at level aim
 /// \brief The pistol magazine's travel out of the grip for `suit`: `grip_span + palm_half.right`
 ///   of `suitHand(suit)` (the right fist's lowest point below the gun's bottom face) plus
 ///   `k_pistol_magazine_clearance`.
@@ -104,6 +105,8 @@ namespace detail {
 /// \pre `box` a pose of the revolver's envelope with unit orthogonal axes.
 [[nodiscard]] Vec3<Length> revolverDrumSeat(WeaponBoxPose const& box);
 
+/// \todo ISSUE 26-11-29-03 Revolver drum swap reads as a teleport at the 0.4 cut
+/// \todo ISSUE 26-11-29-04 Heavy: the falling revolver drum may graze the right fist
 /// \brief The ejected drum's centre at progress `p`, `nullopt` from 0.4: with `S =
 ///   revolverDrumSeat(box)`, `T = k_revolver_frame_half_width + k_revolver_drum_radius +
 ///   k_revolver_drum_clearance` and `q = max(p, 0)`: `S + box.right * T * q / 0.2` for `q < 0.2`;

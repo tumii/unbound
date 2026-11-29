@@ -1,6 +1,6 @@
 # Unattended run 2026-11-27
 
-Next: D38, O10
+Next: D39, O10
 
 Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11-27, runway `docs/plans/PLAN-RUNWAY-sidearms.md`). Lane 2 runs PLAN-screen-space-outlines (art-ultra), then PLAN-crease-outline-removal, then small plans from `docs/backlog/playtest-findings-11-25.md` (planner-27-aux).
 
@@ -44,6 +44,7 @@ Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11
 - D35: Benjamin answered O8: the Arx apron is to be dimensioned exactly like the bridge in the reference screenshot; filed as ISSUE 26-11-28-23 (code link at the apron test) for a planner, and the Decide line left P-MAP-108.
 - D36: ISSUE 26-11-28-23 closed without a geometry change, on the developer's word: the 23 x 16 m slab the critic measured is the base's back slab, which the map already has; the front apron matches the reference's front slab. Applied by the orchestrator as a doc commit, no coder.
 - D37: SA-7a merged after one round without a fix round: the reviewer's leftovers were nits and two test gaps (`pistolMagazinePose` at the reload aim untested; acceptance 3 checked only through `reloadHoldAim` for most cases), and the critic's should-fix (first-person arms crossing the view centre at -70, against the plan's "leaves the bottom") is a design call, filed as ISSUE 26-11-29-01 with P-ARM-76 step 4 rewritten to the pictures.
+- D38: SA-7b merged after one wording round (a stale `k_reload_hand_in` sentence; the revolver's end test named after the pistol) plus a Doxygen-only contract-gap round that defined the left palm centre; the tester was not rerun after it, since its sweep already checks that point. The critic's three should-fix items (drum cut at 0.4, a possible heavy drum graze, the pistol reload invisible in first person at level aim) are filed as ISSUE 26-11-29-03 to -05, not sent to a fix round: the cut is what the plan specifies, and the other two need a measurement or an SA-7a hold decision.
 
 ## Open points
 - O1 (closed, D18): worktrees `agent-a68596cb99723cfea` (uncommitted `app/match_hud_view.*` edits) and `agent-a90de8ab71446d9f4` (uncommitted `maps/tools/ta_to_source.py` edit and two `ta_fit*_probe.py` scripts) were kept, not removed: their work is on no branch. Keep or discard?
@@ -173,4 +174,9 @@ Checklist: STATUS version block (kernel hash); status/animation side-arm support
 During a pistol or revolver magazine reload the side arm and the right arm ease to the edge of a per-suit, per-weapon reload band and back; inside the band nothing moves. Tester: no defects; reviewer: mergeable, nits only; art critic: no blockers, the first-person view looking far down is ISSUE 26-11-29-01 and the heavy's specular blotches ISSUE 26-11-29-02 (pre-existing).
 MERGED dd106a5, 857 unit + 14 smoke.
 Checklist: STATUS unchanged (summary holds; no hash or version change); status/animation touched (side-arm support bullet: reload pose); issues touched (26-11-29-01, -02 filed with code links); PLAYTEST touched (P-ARM-76); KEYS unchanged (no binding); MAP touched (`reload_pose.hpp`); plan deleted; worktree and branch removed; no journals.
+
+## PLAN-sidearm-reloads
+The pistol's magazine slides out of the grip onto the open left palm and back; the revolver ejects its drum to the right, and the left hand brings a new one from the frame's left. ISSUE 26-11-28-10 closed. Tester: no defects; reviewer: mergeable after the wording round; art critic: mergeable (light and medium drum fall clear, heavy unconfirmed graze).
+MERGED f4145c6, 859 unit + 14 smoke.
+Checklist: STATUS unchanged (summary holds; no hash or version change); status/animation touched (side-arm support bullet: magazine and drum paths); issues touched (26-11-28-10 closed by the coder; 26-11-29-03, -04, -05 filed with code links; 26-11-28-12 names updated); PLAYTEST touched (P-ARM-77; 26-11-28-10 notes removed from P-WPN-88 and P-ARM-76); KEYS unchanged (no binding); MAP unchanged (no header added or moved; the renamed functions are not named there); plan deleted; worktree and branch removed; no journals.
 
