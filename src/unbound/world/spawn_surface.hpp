@@ -7,13 +7,15 @@ namespace unbound {
 
 /// \brief The surface a spawn at world (x, y) should stand on: the climbed ground or a higher
 ///   structure top.
-/// \detail The ground candidate starts at layer-0 terrain (sampleGround). When that height is
+/// \detail g = map.spawn_layer, or 0 when absent. The ground candidate starts at layer g's
+///   height: sampleGround for g == 0, layerSurfaceAt(map, g, x, y) otherwise. When that height is
 ///   buried -- it lies inside a solid interval of solidIntervals(map, x, y) at least 1 mm below
 ///   that interval's top (lower bound absent or at most the height) -- it climbs to the top of
 ///   that one contiguous solid run; an interval with no top (rock to +infinity) leaves it where it
-///   is. Where layer 0 is open (the usual case, and every cave column: the cave floor is the top of
-///   the lowest run, with the cavern above it) the ground candidate is layer-0 terrain unchanged,
-///   so a spawn under a ceiling stays under it and never lands on the slab above. Where layer 0
+///   is. Where layer g is open (for g == 0 the usual case, and every cave column: the cave floor
+///   is the top of the lowest run, with the cavern above it) the ground candidate is layer g's
+///   height unchanged, so a spawn under a ceiling stays under it and never lands on the slab
+///   above. Where layer g
 ///   lies inside a solid region (a solid fill between floor and ceiling under a mountain) it
 ///   becomes the top of that run, e.g. the upper terrain over the fill. The other candidates are
 ///   the top of every structure covering (x, y). When (x, y) lies inside a spawn zone that carries
@@ -45,7 +47,8 @@ namespace unbound {
 /// divides by it; the bake
 ///   guarantees it through boxShapeValid). A plain box has no such requirement. A tilted box or
 ///   wedge has half extents > 0, and a tilted box boxShapeValid (structureColumnSpan's
-///   precondition). A capsule has radius_mm > 0 and half_z_mm >= 0.
+///   precondition). A capsule has radius_mm > 0 and half_z_mm >= 0. A set `spawn_layer` is even
+///   and below `layers.size()` (loadMap and bakeMap guarantee it); undefined otherwise.
 /// \todo ISSUE 26-07-31-03 Fix spawnSurfaceHeight for upper ledges and partial arcs
 MilliMeterF64 spawnSurfaceHeight(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm);
 

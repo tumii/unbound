@@ -181,7 +181,9 @@ struct ManifestSpec {
     std::vector<ZonePlacement> zone_placements;            // one per spawn zone, same order
     std::vector<MapObjective> objectives;                  // initialFlags reads k_flag_stand ones
     std::vector<ObjectivePlacement> objective_placements;  // one per objective, same order
-    MapFlagModes flag_modes;     // "modes": the flag layouts offered, see parseManifest
+    MapFlagModes flag_modes;  // "modes": the flag layouts offered, see parseManifest
+    std::optional<std::uint32_t> spawn_layer;     ///< "spawn_layer": absent = bakeMap's default
+    std::optional<std::uint32_t> overview_layer;  ///< "overview_layer": absent = bakeMap's default
     std::vector<MapSign> signs;  // "signs": text signs in manifest order, never mirror-expanded
     std::vector<TerrainPaint> terrain_paints;  // "terrain_paints": manifest order, never mirrored
     std::vector<MapCallout> callouts;          // "callouts": manifest order, never mirror-expanded
@@ -429,6 +431,10 @@ struct LayerImage {
 /// `manifest.modes must be an array` (not an array); `manifest.modes: unknown mode "<text>"` (an
 /// element that is not one of the two strings; a non-string element prints as its JSON dump);
 /// `manifest.modes: duplicate "<text>"` (a repeat).
+/// Optional top-level "spawn_layer" and "overview_layer": each a JSON integer in
+/// [0, 4294967295], setting the matching ManifestSpec member; absent leaves it unset. Failures:
+/// `manifest.spawn_layer must be an integer in [0, 4294967295]` (not an integer, negative, too
+/// large, or a non-integral number); the same text with overview_layer.
 ManifestSpec parseManifest(std::string const& json_text);
 
 /// \brief Loads a 16-bit grayscale PNG. Rejects 8-bit (or otherwise
@@ -738,6 +744,18 @@ inline constexpr double k_span_cut_slack_mm = 2.0;
 /// radius_mm > 0 and half_z_mm >= 0`, so every baked capsule has a non-negative half length.
 /// A feature whose block_placements is not as long as its blocks fails `bake: features[<i>]:
 /// needs one block placement per block`.
+/// After the layer-count check, with n = the layer count: map.spawn_layer =
+/// spec.spawn_layer.value_or(n - 1) and map.overview_layer = spec.overview_layer.value_or(n - 1),
+/// so a baked map always has both and a missing key means the upmost ground layer. Each
+/// resolved value g, missing key or not, is validated:
+/// - g odd or g >= n: `bake: spawn_layer <g> is not a ground layer (an even index below <n>)`,
+///   and the same text with overview_layer;
+/// - spawn layer g > 0 with layers[g - 1] pair_bounded: `bake: spawn_layer <g> tops a bounded
+/// pair`;
+/// - overview layer g with g + 1 < n and layers[g + 1] pair_bounded: `bake: overview_layer <g>
+///   lies under a bounded pair`.
+/// The spawn layer is checked before the overview layer. Mirror, flip and rotate leave both
+/// indices as they are.
 /// \pre `1 <= spec.refine <= k_max_refine` (parseManifest guarantees it).
 /// \throws std::runtime_error on any validation failure.
 /// \todo ISSUE 26-11-10-06 bakeMap's Doxygen leaves three rules unstated
@@ -915,6 +933,8 @@ QuantizedLayer quantizeLayer(MapLayer const& layer);
 ///   the features equal (angles up to the degree round trip).
 ///   Writes "modes" only when a mode is set, one_flag before two_flag;
 ///   `parseManifest(serializeManifest(spec)).flag_modes == spec.flag_modes`.
+///   Writes "spawn_layer" and "overview_layer" when the spec member is set, and nothing when it is
+///   unset; `parseManifest(serializeManifest(spec))` keeps both members equal.
 /// \todo ISSUE 26-07-31-04 Map compiler: layer-0 placement, zone mirror, z rounding, polygon rule
 std::string serializeManifest(ManifestSpec const& spec);
 
@@ -956,7 +976,9 @@ void writeHeightmapPng(std::string const& path, LayerImage const& image);
 /// k_structured and colour placements set where a component differs from map.structure_style
 /// (the structures' rule); "structures" holds, in map order, only the structures outside every
 /// run. Re-baking the export of a baked map gives back equal structures in the same order and
-/// equal features. The written manifest's "modes" equals `map.flag_modes`.
+/// equal features. The written manifest's "modes" equals `map.flag_modes`. The exported spec's
+/// `spawn_layer` and `overview_layer` are the map's fields, so re-baking the export of a baked
+/// map gives back equal fields.
 /// \throws std::runtime_error on failure.
 void exportMap(GameMap const& map, std::string const& out_dir, std::string const& name);
 

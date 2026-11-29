@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <optional>
 
 #include "src/unbound/world/box_section.hpp"
@@ -127,7 +128,11 @@ MilliMeterF64 spawnSurfaceHeight(GameMap const& map, MilliMeterF64 x_mm, MilliMe
             break;
         }
     }
-    double ground_mm = sampleGround(map, x_mm, y_mm).height_mm.numerical_value_in(mm);
+    std::uint32_t const spawn_layer = map.spawn_layer.value_or(0);
+    MilliMeterF64 const layer_mm = spawn_layer == 0
+                                       ? sampleGround(map, x_mm, y_mm).height_mm
+                                       : layerSurfaceAt(map, spawn_layer, x_mm, y_mm).height_mm;
+    double ground_mm = layer_mm.numerical_value_in(mm);
     for (SolidInterval const& run : solidIntervals(map, x_mm, y_mm)) {
         if (!run.upper.has_value()) continue;
         double const top_mm = run.upper->height_mm.numerical_value_in(mm);

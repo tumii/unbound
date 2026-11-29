@@ -102,6 +102,8 @@
       ]
     }
   ],
+  "spawn_layer": 0,
+  "overview_layer": 0,
   "structure_fill_color": [
     0.47,
     0.46,
@@ -4451,9 +4453,20 @@
         280000
       ],
       "ground_relative": false
+    },
+    {
+      "kind": "flag_stand",
+      "team": 0,
+      "position_mm": [
+        0,
+        0,
+        102000
+      ],
+      "ground_relative": false
     }
   ],
   "modes": [
+    "one_flag",
     "two_flag"
   ],
   "skybox": {
