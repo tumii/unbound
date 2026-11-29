@@ -1443,10 +1443,11 @@ void drawWeaponPartRect(SDL_Renderer* renderer, Camera const& camera, Slice cons
 // drawnWeaponParts(pose, weapon, chaingunSpinAngle(state, slot) + crossbowSpinAngle(state, slot), 1
 // - weaponOpenFraction(state, now, slot), shotgunBreakRad(state, slot, now), carrierClass(suit,
 // weapons, slot)) (animation/baton_parts.hpp: weaponPartPoses except the swung shock baton's rod
-// and head; the carrier picks the trigger box or the rail), plus the loose pistol
-// magazine (pistolMagazinePose) during a pistol reload in the pistol's colour; while it is drawn,
-// the current slot's parts go through withoutSeatedMagazine (the loose magazine replaces the
-// seated one). Every part (cylinders included) draws through the same drawWeaponBoxRect projection
+// and head; the carrier picks the trigger box or the rail), plus every part of
+// looseReloadParts(state, aim, now) in the colour of the weapon being reloaded (a dark part in the
+// dark scale; the 2D view skips dark parts as everywhere); while it is not empty, the current
+// slot's parts are drawn through withoutSeatedReloadPart (the loose parts replace the seated
+// ones). Every part (cylinders included) draws through the same drawWeaponBoxRect projection
 // (drawWeaponPartRect: a frustum as its bounding box, a dark part not at all), using its own
 // half_extents.y/.z as the rect's bounding box. Colour
 // is `weaponColor`, not the plain `weaponColor`: identical to it for every weapon but
@@ -1459,8 +1460,7 @@ void drawWeaponBoxes(SDL_Renderer* renderer, Camera const& camera, Slice const& 
                      WeaponAim const& aim, TickPoint now) {
     std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> const poses =
         weaponBoxPoses(state, aim, now, BodyMotion{}, presentation);
-    std::optional<WeaponBoxPose> const magazine =
-        pistolMagazinePose(state, aim, now, BodyMotion{}, presentation);
+    WeaponPartPoses const loose = looseReloadParts(state, aim, now);
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
         if (!poses[i].has_value()) continue;
         weapon::WeaponType const weapon = state.spawn.loadout.weapons[i];
@@ -1472,17 +1472,17 @@ void drawWeaponBoxes(SDL_Renderer* renderer, Camera const& camera, Slice const& 
             carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons, slot);
         WeaponPartPoses parts = drawnWeaponParts(*poses[i], weapon, spin_rad, fold,
                                                  shotgunBreakRad(state, slot, now), carrier);
-        if (magazine.has_value() && i == state.live.slots.current) {
-            parts = withoutSeatedMagazine(parts, weapon, carrier);
+        if (loose.count > 0 && i == state.live.slots.current) {
+            parts = withoutSeatedReloadPart(parts, weapon, carrier);
         }
         SDL_FColor const color = weaponColor(weapon);
         for (std::size_t j = 0; j < parts.count; ++j) {
             drawWeaponPartRect(renderer, camera, slice, parts.parts[j], color);
         }
     }
-    if (magazine.has_value()) {
-        drawWeaponBoxRect(renderer, camera, slice, *magazine,
-                          weaponColor(state.spawn.loadout.weapons[state.live.slots.current]));
+    for (std::size_t j = 0; j < loose.count; ++j) {
+        drawWeaponPartRect(renderer, camera, slice, loose.parts[j],
+                           weaponColor(state.spawn.loadout.weapons[state.live.slots.current]));
     }
 }
 

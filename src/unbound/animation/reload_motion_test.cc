@@ -1,5 +1,5 @@
 // reloadMotion (weapon_progress.hpp), the shotgun break
-// (shotgunBreakRad, weaponPartPoses' break_rad), the pistol magazine (pistolMagazinePose) and the
+// (shotgunBreakRad, weaponPartPoses' break_rad), the loose reload parts (looseReloadParts) and the
 // left hand's k_reload hold in humanArmPoses. Timers are read symbolically from the weapon tables,
 // never as millisecond figures.
 #include <gtest/gtest.h>
@@ -143,7 +143,7 @@ TEST(ReloadMotionTest, APistolWithAFullMagazineHasNoMotionEvenWhileItsFireCoolsD
     EXPECT_FALSE(reloadMotion(state, k_now).has_value());
 }
 
-TEST(ReloadMotionTest, ARevolverReloadRunsOverItsOwnReloadAsAMagazineChange) {
+TEST(ReloadMotionTest, ARevolverReloadRunsOverItsOwnReloadAsADrumSwap) {
     NanosecondI64 const reload = magazineReload(WeaponType::k_revolver);
     ASSERT_GT(reload, 1 * ns);
     PlayerState state = holding(suit::SuitType::k_light, WeaponType::k_revolver);
@@ -155,13 +155,13 @@ TEST(ReloadMotionTest, ARevolverReloadRunsOverItsOwnReloadAsAMagazineChange) {
         state.live.slots.magazine_reload_remaining[k_index] = c.remaining;
         std::optional<ReloadMotion> const motion = reloadMotion(state, k_now);
         ASSERT_TRUE(motion.has_value()) << c.progress;
-        EXPECT_EQ(motion->kind, ReloadKind::k_pistol_magazine);
+        EXPECT_EQ(motion->kind, ReloadKind::k_revolver_drum);
         EXPECT_NEAR(motion->progress, c.progress, 1e-9);
     }
     state.live.slots.magazine_reload_remaining[k_index] = 1 * ns;
     std::optional<ReloadMotion> const last = reloadMotion(state, k_now);
     ASSERT_TRUE(last.has_value());
-    EXPECT_EQ(last->kind, ReloadKind::k_pistol_magazine);
+    EXPECT_EQ(last->kind, ReloadKind::k_revolver_drum);
     EXPECT_LT(last->progress, 1.0);
     EXPECT_GT(last->progress, 0.99);
 }
@@ -458,269 +458,53 @@ TEST(ShotgunBreechPointTest, IsTheMeanOfTheBrokenBarrelsRearFaceCentres) {
     }
 }
 
-// --- pistolMagazineCenter's named points ---
+// --- looseReloadParts ---
 
-TEST(PistolMagazineCenterTest, SlidesOutDropsComesBackAndSeatsAtTheFifths) {
-    WeaponBoxPose envelope = tiltedShotgun();
-    envelope.half_extents = weaponFrameVec(weaponBoxHalfExtents(WeaponType::k_pistol));
-    Vec3<Length> const seated = triggerGripPoint(envelope, WeaponType::k_pistol) -
-                                envelope.up * MilliMeterF64{k_pistol_magazine_seat_drop};
-    Vec3<Length> const out = seated - envelope.up * k_pistol_magazine_out_mm;
-    Vec3<Length> const dropped =
-        out - Vec3<Length>{0.0 * mm, 0.0 * mm, MilliMeterF64{k_pistol_magazine_drop_mm}};
-    expectVecNear(seated, *detail::pistolMagazineCenter(envelope, WeaponType::k_pistol, 0.0),
-                  k_tol);
-    expectVecNear(seated, *detail::pistolMagazineCenter(envelope, WeaponType::k_pistol, -0.3),
-                  k_tol);
-    expectVecNear(out, *detail::pistolMagazineCenter(envelope, WeaponType::k_pistol, 0.2), k_tol);
-    expectVecNear(dropped, *detail::pistolMagazineCenter(envelope, WeaponType::k_pistol, 0.4),
-                  k_tol);
-    expectVecNear(out, *detail::pistolMagazineCenter(envelope, WeaponType::k_pistol, 0.6), k_tol);
-    expectVecNear(seated, *detail::pistolMagazineCenter(envelope, WeaponType::k_pistol, 0.8 - 1e-9),
-                  1e-3 * mm);
-    EXPECT_FALSE(detail::pistolMagazineCenter(envelope, WeaponType::k_pistol,
-                                              k_pistol_magazine_seated_from));
-    EXPECT_FALSE(detail::pistolMagazineCenter(envelope, WeaponType::k_pistol, 1.0));
-    // Linear within a fifth: the midpoint of [0.2, 0.4) is halfway from out to dropped.
-    expectVecNear(out + (dropped - out) * 0.5,
-                  *detail::pistolMagazineCenter(envelope, WeaponType::k_pistol, 0.3), k_tol);
-}
-
-// The revolver's magazine path is the pistol's schedule seated on the revolver's own trigger
-// point, which is not the pistol's on the same box.
-TEST(PistolMagazineCenterTest, ARevolverSeatsOnItsOwnTriggerPointAtTheSameFifths) {
-    WeaponBoxPose envelope = tiltedShotgun();
-    envelope.half_extents = weaponFrameVec(weaponBoxHalfExtents(WeaponType::k_revolver));
-    Vec3<Length> const drop = envelope.up * MilliMeterF64{k_pistol_magazine_seat_drop};
-    Vec3<Length> const seated = triggerGripPoint(envelope, WeaponType::k_revolver) - drop;
-    Vec3<Length> const pistol_seated = triggerGripPoint(envelope, WeaponType::k_pistol) - drop;
-    EXPECT_GT(magnitude(seated - pistol_seated), 1.0 * mm);
-    Vec3<Length> const out = seated - envelope.up * k_pistol_magazine_out_mm;
-    Vec3<Length> const dropped =
-        out - Vec3<Length>{0.0 * mm, 0.0 * mm, MilliMeterF64{k_pistol_magazine_drop_mm}};
-    auto const at = [&](double p) {
-        return detail::pistolMagazineCenter(envelope, WeaponType::k_revolver, p);
-    };
-    expectVecNear(seated, *at(0.0), k_tol);
-    expectVecNear(seated, *at(-0.3), k_tol);
-    expectVecNear(out, *at(0.2), k_tol);
-    expectVecNear(dropped, *at(0.4), k_tol);
-    expectVecNear(out, *at(0.6), k_tol);
-    expectVecNear(out + (dropped - out) * 0.5, *at(0.3), k_tol);
-    expectVecNear(seated, *at(0.8 - 1e-9), 1e-3 * mm);
-    EXPECT_FALSE(at(k_pistol_magazine_seated_from));
-    EXPECT_FALSE(at(1.0));
-}
-
-// --- pistolMagazinePose ---
-
-TEST(PistolMagazinePoseTest, IsAbsentOutsideARunningPistolReloadAndOnceSeated) {
+TEST(LooseReloadPartsTest, IsEmptyOutsideARunningSideArmReloadAndOnceSeated) {
     PlayerState const idle = holding(suit::SuitType::k_light, WeaponType::k_pistol);
-    EXPECT_FALSE(pistolMagazinePose(idle, levelAim(idle, 0.0), k_now).has_value());
+    EXPECT_EQ(looseReloadParts(idle, levelAim(idle, 0.0), k_now).count, 0U);
     for (double const p : {0.8, 0.9, 0.999}) {
         PlayerState const state = pistolReloadAt(suit::SuitType::k_light, p);
-        EXPECT_FALSE(pistolMagazinePose(state, levelAim(state, 0.0), k_now).has_value()) << p;
+        EXPECT_EQ(looseReloadParts(state, levelAim(state, 0.0), k_now).count, 0U) << p;
     }
     PlayerState const shotgun = shotgunBreakAt(suit::SuitType::k_light, 0.5);
-    EXPECT_FALSE(pistolMagazinePose(shotgun, levelAim(shotgun, 0.0), k_now).has_value());
+    EXPECT_EQ(looseReloadParts(shotgun, levelAim(shotgun, 0.0), k_now).count, 0U);
     PlayerState switching = pistolReloadAt(suit::SuitType::k_light, 0.5);
-    AgentPresentation switched_from;
-    switched_from.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     switching.live.slots.switched_at = k_now;
-    EXPECT_FALSE(pistolMagazinePose(switching, levelAim(switching, 0.0), k_now, {}, switched_from)
-                     .has_value());
-}
-
-// A revolver at the start of its magazine reload shows the magazine on the seat under the
-// revolver's own trigger point (where the out point is within the left arm's reach; elsewhere it is
-// not drawn yet).
-TEST(PistolMagazinePoseTest, ARevolverReloadStartsOnTheRevolversTriggerPoint) {
-    for (suit::SuitType const suit : k_suits) {
-        for (double const yaw : {0.0, 125.0}) {
-            PlayerState state = holding(suit, WeaponType::k_revolver);
-            state.live.slots.magazine_reload_remaining[k_index] =
-                magazineReload(WeaponType::k_revolver);
-            WeaponAim const aim = levelAim(state, yaw);
-            SCOPED_TRACE("suit " + std::to_string(static_cast<int>(suit)) + " yaw " +
-                         std::to_string(yaw));
-            std::optional<ReloadMotion> const motion = reloadMotion(state, k_now);
-            ASSERT_TRUE(motion.has_value());
-            ASSERT_EQ(motion->kind, ReloadKind::k_pistol_magazine);
-            WeaponBoxPose const held = heldWeaponPose(state, aim);
-            HumanArmPose const left = humanArmPoses(state, aim, k_now).left;
-            Vec3<Length> const out =
-                *detail::pistolMagazineCenter(held, WeaponType::k_revolver, k_reload_hand_in);
-            std::optional<WeaponBoxPose> const magazine = pistolMagazinePose(state, aim, k_now);
-            if (magnitude(out - left.shoulder) > reachOf(suit)) {
-                EXPECT_FALSE(magazine.has_value());
-                continue;
-            }
-            ASSERT_TRUE(magazine.has_value());
-            expectVecNear(triggerGripPoint(held, WeaponType::k_revolver) -
-                              held.up * MilliMeterF64{k_pistol_magazine_seat_drop},
-                          magazine->center, k_tol);
-        }
-    }
-}
-
-// From 0.2 to 0.8 the magazine rides just ahead of the closed left
-// hand (`b + t + e` along the hand's forward from the palm centre), and the palm
-// is on the named point where its wrist is within the arm's reach, else the wrist is at full reach
-// toward the point's wrist.
-TEST(PistolMagazinePoseTest, RidesInTheLeftHandOnTheScheduleClampedToReachOnEverySuit) {
-    for (suit::SuitType const suit : k_suits) {
-        for (double const yaw : {0.0, 125.0}) {
-            for (int i = 0; i < 60; ++i) {
-                double const p = 0.2 + 1e-6 + (0.6 * i / 60.0);  // past the timer's ns rounding
-                PlayerState const state = pistolReloadAt(suit, p);
-                WeaponAim const aim = levelAim(state, yaw);
-                SCOPED_TRACE("suit " + std::to_string(static_cast<int>(suit)) + " p " +
-                             std::to_string(p));
-                std::optional<WeaponBoxPose> const magazine = pistolMagazinePose(state, aim, k_now);
-                ASSERT_TRUE(magazine.has_value());
-                HumanArmPose const left = humanArmPoses(state, aim, k_now).left;
-                EXPECT_EQ(left.hold, HandHold::k_reload);
-                HandGeometry const& hand = suitHand(suit);
-                Length const ahead =
-                    MilliMeterF64{
-                        hand.palm_half.forward +
-                        hand.digits[static_cast<std::size_t>(Digit::k_index)].half_thickness} +
-                    magnitude(weaponFrameVec(k_pistol_magazine_half_extents));
-                expectVecNear(palmCenter(suit, left) + left.hand_forward * ahead, magazine->center,
-                              k_tol);
-                WeaponBoxPose const held = heldWeaponPose(state, aim);
-                Vec3<Length> const named =
-                    *detail::pistolMagazineCenter(held, WeaponType::k_pistol, p);
-                Length const to_palm = MilliMeterF64{hand.wrist_to_palm};
-                expectVecNear(detail::clampedToReach(left.shoulder, named - held.forward * to_palm,
-                                                     reachOf(suit)),
-                              left.wrist, k_tol);
-                EXPECT_LE(magnitude(left.wrist - left.shoulder), reachOf(suit) + k_tol);
-            }
-        }
-    }
-}
-
-// Before 0.2 the magazine slides straight down out of the grip (when the out point is within
-// reach), and it sits on its seat (the seated magazine's centre) at p = 0.
-TEST(PistolMagazinePoseTest, SlidesOutOfTheGripBeforeTheHandTakesIt) {
-    for (suit::SuitType const suit : k_suits) {
-        for (double const p : {0.0, 0.1, 0.19}) {
-            PlayerState const state = pistolReloadAt(suit, p);
-            WeaponAim const aim = levelAim(state, 0.0);
-            WeaponBoxPose const held = heldWeaponPose(state, aim);
-            HumanArmPose const left = humanArmPoses(state, aim, k_now).left;
-            Vec3<Length> const out = *detail::pistolMagazineCenter(held, WeaponType::k_pistol, 0.2);
-            std::optional<WeaponBoxPose> const magazine = pistolMagazinePose(state, aim, k_now);
-            if (magnitude(out - left.shoulder) > reachOf(suit)) {
-                EXPECT_FALSE(magazine.has_value()) << p;
-                continue;
-            }
-            ASSERT_TRUE(magazine.has_value()) << p;
-            Vec3<Length> const seated = triggerGripPoint(held, WeaponType::k_pistol) -
-                                        held.up * MilliMeterF64{k_pistol_magazine_seat_drop};
-            EXPECT_LT(magnitude(cross(magazine->center - seated, held.up)), k_tol);
-            EXPECT_LE(dot(magazine->center - seated, held.up), 0.0 * mm);
-            if (p == 0.0) {
-                expectVecNear(seated, magazine->center, k_tol);
-            }
-        }
-    }
-}
-
-// Just before the hand takes it, the magazine lies straight below the seat (the seated magazine's
-// centre) by the travel `D * p / 0.2`, with `D = max(out, 2 * grip_span - trigger half height +
-// e)`.
-TEST(PistolMagazinePoseTest, JustBeforeTheHandTakesItTheMagazineIsTheTravelBelowTheSeat) {
-    double const p = 0.199;
-    Vec3<Length> const half = weaponFrameVec(k_pistol_magazine_half_extents);
-    Length const e = magnitude(half);
-    int checked = 0;
-    for (suit::SuitType const suit : k_suits) {
-        PlayerState const state = pistolReloadAt(suit, p);
-        WeaponAim const aim = levelAim(state, 0.0);
-        WeaponBoxPose const held = heldWeaponPose(state, aim);
-        std::optional<WeaponBoxPose> const magazine = pistolMagazinePose(state, aim, k_now);
-        if (!magazine.has_value()) continue;  // out point beyond reach: covered above
-        ++checked;
-        Length const d = std::max(Length{k_pistol_magazine_out_mm},
-                                  Length{MilliMeterF64{2 * suitHand(suit).grip_span}} -
-                                      Length{MilliMeterF64{k_weapon_trigger_half_extents.up}} + e);
-        Vec3<Length> const seat = triggerGripPoint(held, WeaponType::k_pistol) -
-                                  held.up * MilliMeterF64{k_pistol_magazine_seat_drop};
-        expectVecNear(seat - held.up * (d * (p / 0.2)), magazine->center, 1e-3 * mm);
-    }
-    EXPECT_GT(checked, 0);
-}
-
-// The loose magazine's seat is the seated magazine part's centre: at p = 0 the centre equals the
-// last part weaponPartPoses appends for the light pistol on a hand-held carrier.
-TEST(PistolMagazineCenterTest, TheSeatIsTheCentreOfTheSeatedMagazinePart) {
-    WeaponBoxPose envelope = tiltedShotgun();
-    envelope.half_extents = weaponFrameVec(weaponBoxHalfExtents(WeaponType::k_pistol));
-    std::optional<Vec3<Length>> const seat =
-        detail::pistolMagazineCenter(envelope, WeaponType::k_pistol, 0.0);
-    ASSERT_TRUE(seat.has_value());
-    WeaponPartPoses const parts = weaponPartPoses(envelope, WeaponType::k_pistol, 0.0, 0.0, 0.0,
-                                                  weapon::WeaponCategoryType::k_side_arm);
-    ASSERT_GE(parts.count, 1U);
-    expectVecNear(parts.parts[parts.count - 1].pose.center, *seat, k_tol);
-}
-
-// The slide is monotonic: the magazine moves further below the grip as p grows toward 0.2, and
-// covers at least the out distance (D >= k_pistol_magazine_out_mm) by the end of it.
-TEST(PistolMagazinePoseTest, SlideDepthGrowsWithProgressAndReachesTheOutDistance) {
-    for (suit::SuitType const suit : k_suits) {
-        Length last = -1.0 * mm;
-        for (double const p : {0.02, 0.06, 0.1, 0.14, 0.18, 0.199}) {
-            PlayerState const state = pistolReloadAt(suit, p);
-            WeaponAim const aim = levelAim(state, 0.0);
-            WeaponBoxPose const held = heldWeaponPose(state, aim);
-            std::optional<WeaponBoxPose> const magazine = pistolMagazinePose(state, aim, k_now);
-            if (!magazine.has_value()) break;  // out point beyond reach: covered above
-            Length const depth =
-                dot(triggerGripPoint(held, WeaponType::k_pistol) - magazine->center, held.up);
-            EXPECT_GT(depth, last) << p;
-            last = depth;
-            if (p == 0.199) {
-                EXPECT_GE(depth, Length{k_pistol_magazine_out_mm} * (0.199 / 0.2) - k_tol);
-            }
-        }
-    }
-}
-
-TEST(PistolMagazinePoseTest, HasTheHeldPistolsAxesAndTheMagazineHalfExtents) {
-    for (suit::SuitType const suit : k_suits) {
-        for (double const p : {0.1, 0.3, 0.7}) {
-            PlayerState const state = pistolReloadAt(suit, p);
-            WeaponAim const aim = levelAim(state, 125.0);
-            std::optional<WeaponBoxPose> const magazine = pistolMagazinePose(state, aim, k_now);
-            if (!magazine.has_value()) continue;  // the p < 0.2 unreachable-out case
-            WeaponBoxPose const held = heldWeaponPose(state, aim);
-            expectDirNear(held.forward, magazine->forward);
-            expectDirNear(held.right, magazine->right);
-            expectDirNear(held.up, magazine->up);
-            expectVecNear(weaponFrameVec(k_pistol_magazine_half_extents), magazine->half_extents,
-                          k_tol);
-        }
-    }
+    EXPECT_EQ(looseReloadParts(switching, levelAim(switching, 0.0), k_now).count, 0U);
 }
 
 // --- humanArmPoses' k_reload ---
 
-// The left hand's reload target on the held weapon at progress `p` (the \detail's X(p)).
-Vec3<Length> reloadTarget(PlayerState const& state, WeaponAim const& aim, double p) {
+// The left hand's planned reload target on the held weapon at progress `p` (the \detail's K(p)).
+detail::HandTarget reloadTarget(PlayerState const& state, WeaponAim const& aim, double p) {
     WeaponBoxPose const held = heldWeaponPose(state, aim);
-    if (state.spawn.loadout.weapons[k_index] == WeaponType::k_pistol) {
-        return detail::pistolMagazineCenter(held, WeaponType::k_pistol, p)
-            .value_or(triggerGripPoint(held, WeaponType::k_pistol) -
-                      held.up * MilliMeterF64{k_pistol_magazine_seat_drop});
+    WeaponType const type = state.spawn.loadout.weapons[k_index];
+    if (type == WeaponType::k_pistol) {
+        return detail::pistolMagazineHand(held, state.spawn.suit_type, p);
     }
-    return detail::shotgunBreechPoint(held, shotgunBreakRad(state, k_slot, k_now));
+    if (type == WeaponType::k_revolver) {
+        return detail::revolverDrumHand(held, state.spawn.suit_type, p);
+    }
+    return detail::HandTarget{
+        .palm = detail::shotgunBreechPoint(held, shotgunBreakRad(state, k_slot, k_now)),
+        .forward = held.forward,
+        .up = held.up,
+        .grip = HandGrip::k_fist};
+}
+
+// A revolver whose magazine reload has run `p` of `magazineReload(k_revolver)`.
+PlayerState revolverReloadAt(suit::SuitType suit, double p) {
+    PlayerState state = holding(suit, WeaponType::k_revolver);
+    state.live.slots.magazine_reload_remaining[k_index] =
+        scaled(magazineReload(WeaponType::k_revolver), 1.0 - p);
+    return state;
 }
 
 PlayerState reloadAt(WeaponType type, suit::SuitType suit, double p) {
-    return type == WeaponType::k_pistol ? pistolReloadAt(suit, p) : shotgunBreakAt(suit, p);
+    if (type == WeaponType::k_pistol) return pistolReloadAt(suit, p);
+    if (type == WeaponType::k_revolver) return revolverReloadAt(suit, p);
+    return shotgunBreakAt(suit, p);
 }
 
 TEST(HumanArmPosesReloadTest, TheLeftHandHoldsKReloadExactlyWhileAReloadPlays) {
@@ -747,12 +531,12 @@ TEST(HumanArmPosesReloadTest, TheLeftHandHoldsKReloadExactlyWhileAReloadPlays) {
     }
 }
 
-// In [0.2, 0.8) the left palm is on the magazine / breech where its
-// wrist (`wrist_to_palm` behind it along the gun's forward) is within reach, else that wrist is at
-// full reach toward it, on every suit at level aim; the hand points along the gun, palm up on the
-// pistol, back of the hand up on the shotgun.
+// In [0.2, 0.8) the left palm is on the planned target where its wrist (`wrist_to_palm` behind it
+// along the gun's forward) is within reach, else that wrist is at full reach toward it, on every
+// suit at level aim; the hand takes the target's axes and grip.
 TEST(HumanArmPosesReloadTest, InTheMiddleWindowTheLeftHandIsOnTheTargetClampedToReach) {
-    for (WeaponType const type : {WeaponType::k_pistol, WeaponType::k_shotgun}) {
+    for (WeaponType const type :
+         {WeaponType::k_pistol, WeaponType::k_revolver, WeaponType::k_shotgun}) {
         for (suit::SuitType const suit : k_suits) {
             for (double const yaw : {0.0, 125.0}) {
                 for (int i = 0; i < 30; ++i) {
@@ -765,14 +549,14 @@ TEST(HumanArmPosesReloadTest, InTheMiddleWindowTheLeftHandIsOnTheTargetClampedTo
                                  std::to_string(p));
                     WeaponBoxPose const held = heldWeaponPose(state, aim);
                     Length const to_palm = MilliMeterF64{suitHand(suit).wrist_to_palm};
+                    detail::HandTarget const target = reloadTarget(state, aim, p);
                     expectVecNear(
-                        detail::clampedToReach(left.shoulder,
-                                               reloadTarget(state, aim, p) - held.forward * to_palm,
+                        detail::clampedToReach(left.shoulder, target.palm - held.forward * to_palm,
                                                reachOf(suit)),
                         left.wrist, k_tol);
-                    expectDirNear(held.forward, left.hand_forward);
-                    expectDirNear(type == WeaponType::k_shotgun ? held.up : -held.up, left.hand_up);
-                    EXPECT_EQ(left.grip, HandGrip::k_fist);
+                    expectDirNear(target.forward, left.hand_forward);
+                    expectDirNear(target.up, left.hand_up);
+                    EXPECT_EQ(left.grip, target.grip);
                 }
             }
         }
@@ -970,12 +754,6 @@ TEST(ReloadConstantsTest, TheBreakOpensThenHoldsThenCloses) {
     EXPECT_NEAR(detail::shotgunBreakShare(1.0), 0.0, 1e-12);
     EXPECT_NEAR(detail::shotgunBreakShare(k_shotgun_break_open_at / 2.0), 0.5, 1e-12);
     EXPECT_NEAR(detail::shotgunBreakShare((1.0 + k_shotgun_break_close_from) / 2.0), 0.5, 1e-12);
-}
-
-// The out magazine is wholly below the grip: its travel exceeds the magazine's full height.
-TEST(ReloadConstantsTest, TheMagazineSlidesFullyOutOfTheGrip) {
-    EXPECT_GT(k_pistol_magazine_out_mm, 2.0 * MilliMeterF64{k_pistol_magazine_half_extents.up});
-    EXPECT_GT(k_pistol_magazine_drop_mm, 0.0 * mm);
 }
 
 }  // namespace
