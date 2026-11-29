@@ -709,6 +709,8 @@ def manifest(max_play):
                            "intensity": 1.35, "ambient": 0.8}},
         "cell_size_mm": mm(CELL_M),
         "layers": layers,
+        "spawn_layer": 0,
+        "overview_layer": 2,
         "regions": regions(),
         "structures": structures(),
         "terrain_paints": paints(),

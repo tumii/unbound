@@ -1241,5 +1241,54 @@ TEST(MapDataTest, SaveDoesNotWriteTheStructureGrid) {
     EXPECT_EQ(a, fileBytes(with));
 }
 
+// --- spawnSurfaceHeight's spawn layer ---------------------------------
+// flatSlabWithShaft: floor 0, slab [3000, 4000], a void shaft of r = 3000 through it at the origin.
+
+constexpr double k_slab_top_mm = 4000.0;
+
+GameMap slabWithBoxOnTop() {
+    GameMap map = flatSlabWithShaft();
+    StructurePrimitive box;
+    box.kind = StructureKind::k_box;
+    box.center_x_mm = 5000.0;
+    box.center_y_mm = 5000.0;
+    box.center_z_mm = k_slab_top_mm + 500.0;
+    box.half_x_mm = 1000.0;
+    box.half_y_mm = 1000.0;
+    box.half_z_mm = 500.0;
+    map.structures.push_back(box);
+    return map;
+}
+
+TEST(SpawnSurfaceHeightLayerTest, AbsentSpawnLayerIsLayerZero) {
+    GameMap const absent = slabWithBoxOnTop();
+    GameMap zero = absent;
+    zero.spawn_layer = 0u;
+    for (auto const& [x, y] : {std::pair{6000.0, -6000.0}, std::pair{0.0, 0.0},
+                               std::pair{5000.0, 5000.0}, std::pair{-1234.5, 2777.0}}) {
+        EXPECT_DOUBLE_EQ(surfaceAt(zero, x, y), surfaceAt(absent, x, y)) << x << "," << y;
+    }
+}
+
+TEST(SpawnSurfaceHeightLayerTest, SpawnLayerTwoStartsOnTheSlabTopInAStructureFreeColumn) {
+    GameMap map = slabWithBoxOnTop();
+    map.spawn_layer = 2u;
+    EXPECT_DOUBLE_EQ(surfaceAt(map, 6000.0, -6000.0), k_slab_top_mm);
+    EXPECT_DOUBLE_EQ(surfaceAt(map, -6000.0, 0.0), k_slab_top_mm);
+}
+
+TEST(SpawnSurfaceHeightLayerTest, SpawnLayerTwoUnderABoxOnTheSlabGivesTheBoxTop) {
+    GameMap map = slabWithBoxOnTop();
+    map.spawn_layer = 2u;
+    EXPECT_DOUBLE_EQ(surfaceAt(map, 5000.0, 5000.0), k_slab_top_mm + 1000.0);
+}
+
+TEST(SpawnSurfaceHeightLayerTest, SpanHoldingOnlyTheFloorFallsBackToTheSlabTopOnSpawnLayerTwo) {
+    GameMap map = flatSlabWithShaft();
+    map.spawn_zones.push_back(spannedSpawn(6000.0, -500.0, 500.0));  // holds the floor at 0
+    map.spawn_layer = 2u;
+    EXPECT_DOUBLE_EQ(surfaceAt(map, 6000.0, 0.0), k_slab_top_mm);
+}
+
 }  // namespace
 }  // namespace unbound

@@ -58,6 +58,7 @@ ManifestSpec specWithLayers(std::size_t count, double cell_mm, int refine) {
         src.z_step_mm = 1.0;
         spec.layers.push_back(src);
     }
+    spec.spawn_layer = 0;
     return spec;
 }
 

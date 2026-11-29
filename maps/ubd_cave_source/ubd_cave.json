@@ -33,6 +33,8 @@
       "z_step_mm": 1
     }
   ],
+  "spawn_layer": 0,
+  "overview_layer": 2,
   "regions": [
     {
       "shape": "circle",
