@@ -599,8 +599,8 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     bool const ski_locked_out = ski_end.locked;
     bool const ski_preparing_out = ski_end.preparing;
 
-    EnergyTick const energy =
-        stepEnergy(prev, dashes.size(), jetting, lock_assist_applied, lock_assist_wanted);
+    EnergyTick const energy = stepEnergy(prev, dashes.size(), jetting, lock_assist_applied,
+                                         lock_assist_wanted, jetting ? jet.drain_share : 1.0);
     std::int32_t new_energy = energy.energy;
     std::int32_t const new_shield = stepShield(prev, now);
 
