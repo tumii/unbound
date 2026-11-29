@@ -1,5 +1,27 @@
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
+# Smoke: a hover of each suit through stepWorld holds still from rest, brakes a level and a falling
+# velocity to a standstill, and drains the share of the jet it uses.
+cc_test(
+    name = "hover_in_place_smoke_test",
+    srcs = ["hover_in_place_smoke_test.cc"],
+    deps = [
+        ":sim",
+        ":types",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Smoke: the jet ground-effect cast and a 300 m cast on a loaded classic map, with the structure
 # grid loadMap builds and with it cleared.
 cc_test(
@@ -235,11 +257,13 @@ cc_library(
         "//unbound/kinematics:deployable",
         "//unbound/kinematics:flag_standing_pose",
         "//unbound/kinematics:jet_ground_effect",
+        "//unbound/kinematics:jet_hover",
         "//unbound/kinematics:left_hand",
         "//unbound/kinematics:rope",
         "//unbound/kinematics:rubber_patch",
         "//unbound/kinematics:step_dip",
         "//unbound/kinematics:speed_lance",
+        "//unbound/kinematics:steer",
         "//unbound/kinematics:suit",
         "//unbound/kinematics:tuning",
         "//unbound/kinematics:volume",
@@ -399,6 +423,7 @@ cc_test(
         "//unbound/common:types",
         "//unbound/common:units",
         "//unbound/common:vec3",
+        "//unbound/kinematics:jet_hover",
         "//unbound/state:agent",
         "//unbound/state:controls",
         "//unbound/state:rules",
@@ -1447,6 +1472,8 @@ cc_test(
         "//unbound/common:vec3",
         "//unbound/game:arm_item",
         "//unbound/kinematics:jet_ground_effect",
+        "//unbound/kinematics:jet_hover",
+        "//unbound/kinematics:steer",
         "//unbound/kinematics:suit",
         "//unbound/kinematics:tuning",
         "//unbound/state:agent",

@@ -30,11 +30,12 @@ struct EnergyTick {
 ///   milli accumulators:
 ///   1. Dashes: `row.dash_energy_cost * dash_count` leaves the pool (the dash tick still
 ///      regenerates as below, because the regen gate reads `prev`).
-///   2. Jetting: `llround(k_energy_drain_per_second * tick * 1000)` milli-energy
-///      (kinematics/suit.hpp) is added to `jet_drain_millis`; its whole thousands (integer
-///      division) leave the pool and the remainder carries, so the pool reaches exactly 0 even
-///      where the per-tick drain is not a whole unit. `ski_lock_drain_millis` carries unchanged and
-///      nothing regenerates.
+///   2. Jetting: `llround(k_energy_drain_per_second * tick * 1000 * jet_drain_share)`
+///      milli-energy (kinematics/suit.hpp) is added to `jet_drain_millis`; its whole thousands
+///      (integer division) leave the pool and the remainder carries, so the pool reaches exactly 0
+///      even where the per-tick drain is not a whole unit. `ski_lock_drain_millis` carries
+///      unchanged and nothing regenerates. `jet_drain_share` 1 is the full drain (10000
+///      milli-energy per tick); a share of 0 drains nothing and still blocks regen.
 ///   3. Not jetting: the lock cost of an added speed `a` is `llround(k_energy_drain_per_second *
 ///      tick * share * 1000)` milli-energy with `share = a / (thrustAccel(suit) * tick)` (0 when
 ///      `thrustAccel(suit)` is not positive). Regen, `static_cast<int32_t>(
@@ -50,9 +51,11 @@ struct EnergyTick {
 ///   Later phases of the same tick (melee, fire) pay out of the returned pool. `prev`'s spawn hold
 ///   is not read. Pure.
 /// \pre `lock_assist_applied >= 0` and `lock_assist_wanted >= 0` (both `SkiLockAssist::applied`
-///   values, ski_step.hpp).
+///   values, ski_step.hpp); `0 <= jet_drain_share <= 1` (`JetThrust::drain_share`,
+///   agent_drive.hpp).
 [[nodiscard]] EnergyTick stepEnergy(PlayerState const& prev, std::size_t dash_count, bool jetting,
-                                    Speed lock_assist_applied, Speed lock_assist_wanted);
+                                    Speed lock_assist_applied, Speed lock_assist_wanted,
+                                    double jet_drain_share = 1.0);
 
 /// \brief The shield after this tick's regen.
 /// \detail The gate measures `now - 1 tick` against `prev.live.vitals.last_damage`: with a

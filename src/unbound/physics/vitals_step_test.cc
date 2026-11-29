@@ -172,6 +172,71 @@ TEST(StepEnergyTest, SpawnHoldIsNotRead) {
 
 // --- stepShield ---
 
+// --- stepEnergy's jet_drain_share ---
+
+TEST(StepEnergyTest, ShareOneAndTheDefaultedCallAgree) {
+    for (bool jetting : {false, true}) {
+        for (std::int32_t carry : {0, 500, 999}) {
+            PlayerState prev = agent(row().energy / 2);
+            prev.live.body.jet_drain_millis = carry;
+            prev.live.body.ski_lock_drain_millis = carry;
+            EnergyTick const dflt =
+                stepEnergy(prev, 1, jetting, fullLockSpeed() / 2, fullLockSpeed());
+            EnergyTick const one =
+                stepEnergy(prev, 1, jetting, fullLockSpeed() / 2, fullLockSpeed(), 1.0);
+            EXPECT_EQ(dflt.energy, one.energy);
+            EXPECT_EQ(dflt.jet_drain_millis, one.jet_drain_millis);
+            EXPECT_EQ(dflt.ski_lock_drain_millis, one.ski_lock_drain_millis);
+        }
+    }
+}
+
+TEST(StepEnergyTest, AHoverShareDrainsItsRoundedMillisPerTickAndEmptiesThePoolExactly) {
+    double const share = k_gravity.numerical_value_in(mm / (s * s)) /
+                         thrustAccel(k_suit).numerical_value_in(mm / (s * s));
+    ASSERT_GT(share, 0.0);
+    ASSERT_LT(share, 1.0);
+    std::int64_t const per_tick = std::llround(k_energy_drain_per_second * k_tick_s * 1000 * share);
+    PlayerState prev = agent(row().energy);
+    std::int64_t paid_millis = 0;  // milli-energy charged so far: whole units left plus the carry
+    bool reached_zero = false;
+    for (int t = 0; t < 1'000'000 && !reached_zero; ++t) {
+        EnergyTick const e = stepEnergy(prev, 0, true, 0 * m / s, 0 * m / s, share);
+        ASSERT_LE(e.energy, prev.live.vitals.energy);
+        ASSERT_GE(e.jet_drain_millis, 0);
+        ASSERT_LT(e.jet_drain_millis, 1000);
+        paid_millis += per_tick;
+        if (e.energy > 0) {
+            EXPECT_EQ(std::int64_t{row().energy} * 1000 - std::int64_t{e.energy} * 1000,
+                      paid_millis - e.jet_drain_millis)
+                << t;
+        }
+        reached_zero = e.energy == 0;
+        prev.live.vitals.energy = e.energy;
+        prev.live.body.jet_drain_millis = e.jet_drain_millis;
+    }
+    EXPECT_TRUE(reached_zero);
+}
+
+TEST(StepEnergyTest, ShareZeroDrainsNothingAndStillBlocksRegen) {
+    ASSERT_GT(regenPerTick(), 0);
+    PlayerState prev = agent(row().energy / 2);
+    prev.live.body.jet_drain_millis = 400;
+    EnergyTick const e = stepEnergy(prev, 0, true, 0 * m / s, 0 * m / s, 0.0);
+    EXPECT_EQ(e.energy, row().energy / 2);
+    EXPECT_EQ(e.jet_drain_millis, 400);
+}
+
+TEST(StepEnergyTest, ALowerShareNeverDrainsMore) {
+    PlayerState const prev = agent(row().energy / 2);
+    std::int32_t last = -1;
+    for (double share : {1.0, 0.75, 0.5, 0.25, 0.0}) {
+        std::int32_t const left = stepEnergy(prev, 0, true, 0 * m / s, 0 * m / s, share).energy;
+        EXPECT_GE(left, last) << share;
+        last = left;
+    }
+}
+
 TEST(StepShieldTest, NeverDamagedAgentRegeneratesFromTickZero) {
     // The elapsed time is `now - 1 tick` since tick 0; assert that the documented rate yields a
     // whole hitpoint there, so the expectation follows from the header alone.

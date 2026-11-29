@@ -14,7 +14,7 @@
 namespace unbound {
 
 EnergyTick stepEnergy(PlayerState const& prev, std::size_t dash_count, bool jetting,
-                      Speed lock_assist_applied, Speed lock_assist_wanted) {
+                      Speed lock_assist_applied, Speed lock_assist_wanted, double jet_drain_share) {
     suit::SuitDescription const& suit_row = suit::describe(prev.spawn.suit_type);
     double const dt_seconds = k_physics_tick.numerical_value_in(s);
     Acceleration const lock_thrust = thrustAccel(prev.spawn.suit_type);
@@ -24,7 +24,7 @@ EnergyTick stepEnergy(PlayerState const& prev, std::size_t dash_count, bool jett
     new_energy -= suit_row.dash_energy_cost * static_cast<std::int32_t>(dash_count);
     if (jetting) {
         new_jet_drain_millis += static_cast<std::int32_t>(
-            std::llround(k_energy_drain_per_second * dt_seconds * 1000.0));
+            std::llround(k_energy_drain_per_second * dt_seconds * 1000.0 * jet_drain_share));
         std::int32_t const flat_drained = new_jet_drain_millis / 1000;
         new_jet_drain_millis -= flat_drained * 1000;
         new_energy -= flat_drained;
