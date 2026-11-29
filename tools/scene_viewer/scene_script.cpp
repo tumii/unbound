@@ -246,6 +246,25 @@ std::variant<SceneAction, std::string> parseOneAction(std::string_view spec, std
         }
         action.kind = SceneAction::Kind::k_aim_at;
         action.target_agent = static_cast<int>(*target);
+    } else if (name == "aim_lead") {
+        if (tokens.size() != 2 && tokens.size() != 3) {
+            return std::string("aim_lead needs a target agent index");
+        }
+        auto const target = parseI64(std::string(tokens[1]));
+        if (!target || *target < 0) {
+            return "aim_lead: invalid target '" + std::string(tokens[1]) + "'";
+        }
+        std::int64_t lag_ms = 0;
+        if (tokens.size() == 3) {
+            auto const lag = parseI64(std::string(tokens[2]));
+            if (!lag || *lag < 0 || *lag > k_scene_aim_lag_max_ms) {
+                return "aim_lead: invalid lag '" + std::string(tokens[2]) + "'";
+            }
+            lag_ms = *lag;
+        }
+        action.kind = SceneAction::Kind::k_aim_lead;
+        action.target_agent = static_cast<int>(*target);
+        action.aim_lag_ms = lag_ms;
     } else if (name == "aim_point") {
         std::optional<Vec3d> const point =
             tokens.size() == 2 ? parseTriple(tokens[1]) : std::nullopt;
@@ -988,6 +1007,8 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             ego_z_mm = parts.size() == 3 ? std::optional<double>(numbers[2]) : std::nullopt;
         } else if (flag == "--trace") {
             script.trace_path = std::string(value);
+        } else if (flag == "--digest") {
+            script.digest_path = std::string(value);
         } else if (flag == "--until") {
             auto const n = parseI64(std::string(value));
             if (!n || *n < 0) return "invalid --until '" + std::string(value) + "'";
@@ -1055,6 +1076,9 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             "--verify-determinism together with --trace - would interleave the two runs on "
             "stdout");
     }
+    if (script.digest_path == "-" && script.trace_path == "-") {
+        return std::string("--digest - and --trace - both write stdout");
+    }
 
     SceneAgentSpec ego;
     ego.suit = script.suit;
@@ -1082,6 +1106,15 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             (action.target_agent < 0 ||
              static_cast<std::size_t>(action.target_agent) >= script.agents.size())) {
             return "aim_at: agent " + std::to_string(action.target_agent) + " does not exist";
+        }
+        if (action.kind == SceneAction::Kind::k_aim_lead) {
+            if (action.target_agent < 0 ||
+                static_cast<std::size_t>(action.target_agent) >= script.agents.size()) {
+                return "aim_lead: agent " + std::to_string(action.target_agent) + " does not exist";
+            }
+            if (action.target_agent == action.agent) {
+                return "aim_lead: agent " + std::to_string(action.target_agent) + " aims at itself";
+            }
         }
     }
 
@@ -1216,6 +1249,7 @@ PlayerInputState inputForTick(SceneScript const& script, int agent_index, std::i
                 break;
             case SceneAction::Kind::k_aim_at:
             case SceneAction::Kind::k_aim_point:
+            case SceneAction::Kind::k_aim_lead:
                 break;
         }
     }
@@ -1224,6 +1258,52 @@ PlayerInputState inputForTick(SceneScript const& script, int agent_index, std::i
 
 PlayerInputState inputForTick(SceneScript const& script, std::int64_t tick) {
     return inputForTick(script, 0, tick);
+}
+
+namespace {
+
+/// \brief Which aim kind wins for one agent at one tick.
+enum class AimWinner { k_none, k_aim_at, k_aim_lead, k_aim_point };
+
+/// \brief The aim kind active for `agent_index` at `tick`.
+/// \detail Among the agent's `k_aim_at`, `k_aim_lead` and `k_aim_point` actions with `at_ms <=
+///   tick * 10` the greatest `at_ms` wins; on equal `at_ms` `k_aim_lead` beats `k_aim_at` beats
+///   `k_aim_point`. `k_none` when the agent has no such action.
+AimWinner aimWinnerForTick(SceneScript const& script, int agent_index, std::int64_t tick) {
+    std::int64_t const tick_ms = tick * k_scene_tick_ms;
+    std::int64_t at_ms = -1;
+    std::int64_t lead_ms = -1;
+    std::int64_t point_ms = -1;
+    for (SceneAction const& action : script.actions) {
+        if (action.agent != agent_index || action.at_ms > tick_ms) continue;
+        if (action.kind == SceneAction::Kind::k_aim_at) at_ms = std::max(at_ms, action.at_ms);
+        if (action.kind == SceneAction::Kind::k_aim_lead) lead_ms = std::max(lead_ms, action.at_ms);
+        if (action.kind == SceneAction::Kind::k_aim_point) {
+            point_ms = std::max(point_ms, action.at_ms);
+        }
+    }
+    if (lead_ms >= 0 && lead_ms >= at_ms && lead_ms >= point_ms) return AimWinner::k_aim_lead;
+    if (at_ms >= 0 && at_ms >= point_ms) return AimWinner::k_aim_at;
+    if (point_ms >= 0) return AimWinner::k_aim_point;
+    return AimWinner::k_none;
+}
+
+}  // namespace
+
+std::optional<SceneAimLead> aimLeadForTick(SceneScript const& script, int agent_index,
+                                           std::int64_t tick) {
+    if (aimWinnerForTick(script, agent_index, tick) != AimWinner::k_aim_lead) return std::nullopt;
+    std::int64_t const tick_ms = tick * k_scene_tick_ms;
+    std::int64_t best_ms = -1;
+    std::optional<SceneAimLead> best;
+    for (SceneAction const& action : script.actions) {
+        if (action.agent != agent_index || action.kind != SceneAction::Kind::k_aim_lead) continue;
+        if (action.at_ms <= tick_ms && action.at_ms >= best_ms) {
+            best_ms = action.at_ms;
+            best = SceneAimLead{.target_agent = action.target_agent, .lag_ms = action.aim_lag_ms};
+        }
+    }
+    return best;
 }
 
 std::optional<int> aimAtTargetForTick(SceneScript const& script, int agent_index,
@@ -1238,6 +1318,7 @@ std::optional<int> aimAtTargetForTick(SceneScript const& script, int agent_index
             best_target = action.target_agent;
         }
     }
+    if (aimWinnerForTick(script, agent_index, tick) == AimWinner::k_aim_lead) return std::nullopt;
     return best_target;
 }
 
@@ -1245,18 +1326,16 @@ std::optional<Vec3d> aimPointForTick(SceneScript const& script, int agent_index,
                                      std::int64_t tick) {
     std::int64_t const tick_ms = tick * k_scene_tick_ms;
     std::int64_t best_ms = -1;
-    std::int64_t best_aim_at_ms = -1;
     std::optional<Vec3d> best_point;
     for (SceneAction const& action : script.actions) {
         if (action.agent != agent_index || action.at_ms > tick_ms) continue;
-        if (action.kind == SceneAction::Kind::k_aim_at) {
-            best_aim_at_ms = std::max(best_aim_at_ms, action.at_ms);
-        } else if (action.kind == SceneAction::Kind::k_aim_point && action.at_ms >= best_ms) {
+        if (action.kind == SceneAction::Kind::k_aim_point && action.at_ms >= best_ms) {
             best_ms = action.at_ms;
             best_point = action.aim_point;
         }
     }
-    return best_aim_at_ms >= best_ms ? std::nullopt : best_point;
+    if (aimWinnerForTick(script, agent_index, tick) != AimWinner::k_aim_point) return std::nullopt;
+    return best_point;
 }
 
 }  // namespace unbound::tools
