@@ -1289,6 +1289,32 @@ cc_test(
 )
 
 cc_test(
+    name = "stalactite_map_test",
+    srcs = ["stalactite_map_test.cc"],
+    data = ["//maps:ubd_stalactite_ubdmap"],
+    deps = [
+        ":map_data",
+        ":map_feature",
+        ":spawn_surface",
+        ":structure_contains",
+        ":team_palette",
+        ":volume_sample",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/rules:spawn_select",
+        "//tools/course_dims:maneuvers",
+        "//unbound/common:color",
+        "//unbound/common:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "drop_map_test",
     srcs = ["drop_map_test.cc"],
     data = ["//maps:ubd_drop_ubdmap"],

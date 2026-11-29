@@ -153,7 +153,7 @@ constexpr ShippedMap k_maps[] = {
     {"maps/ubd_cave.ubdmap"},      {"maps/ubdev_cave_stress.ubdmap"},
     {"maps/ubdev_testbed.ubdmap"}, {"maps/ubd_rabbit_hole.ubdmap"},
     {"maps/katabatic_t2.ubdmap"},  {"maps/raindance_t2.ubdmap"},
-    {"maps/ubd_drop.ubdmap"},
+    {"maps/ubd_drop.ubdmap"},      {"maps/ubd_stalactite.ubdmap"},
 };
 
 TEST(TerrainShippedFaces, NoLayerDrawsACellWhereItHasMetTheLayerDirectlyBelow) {
