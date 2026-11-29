@@ -472,7 +472,8 @@ inline constexpr double k_tube_lift_hint_back_share = 0.85;
 ///     put away from the hand carry, `carryPutAwaySlot(state, presentation)` on the side-arm
 ///     carrier with `t_s = handPutAwayProgress(state, now) < 1`), overriding the rules above for
 ///     the right hand: with `q = k_sidearm_straighten_end` (2/15), `r = k_sidearm_open_end`
-///     (1/6, where the hand is fully open and the gun starts its arc back), `e = k_tube_in_end`
+///     (1/6, where the hand is fully open and the gun starts its arc back), `ℓ =
+///     k_sidearm_leave_start` (7/30, where the hand leaves for the next gun), `e = k_tube_in_end`
 ///     when a tube gun is incoming (`P.incoming` engaged) and 1 otherwise, `B' =
 ///     firingWeaponPose(state, aim, previous)` (for the carry case `handCarryPose(state, aim, X,
 ///     motion)` with `X` that slot, `w_prev` its weapon), `T_in` the right hand-over grip
@@ -481,15 +482,17 @@ inline constexpr double k_tube_lift_hint_back_share = 0.85;
 ///     T, G', h0, K.right)` with `h0` the elbow hint this rule gives at share 0 (the side-arm
 ///     hold's pole hint, or the carry's hint in the carry case): for `t_s < e` the right hand
 ///     holds `k_grip` with target `detail::slerpedHand(G', Λ, sidearmPutAwayStraightenShare(t_s),
-///     K.right)` for `t_s < q` (the closed hand straightens the gun), `Λ` on [q, r) (the hand
-///     opens on the link hand), and `detail::slerpedHand(Λ, T_in, ease((t_s - r) / (e - r)),
-///     K.right)` after (the hand turns, it does not lerp, so it never flips between opposite
-///     forwards), and `open_share` `sidearmPutAwayOpenShare(t_s, e)` (closed while it
-///     straightens, opening on the link hand, open on the way, closing over the last fifth of the
-///     blend; the blend's grip switch at its share 1/2 falls where the hand is fully open, so the
-///     curl is continuous); from `t_s >= e` the rules above stand (the incoming tube gun's grip
-///     `grip(P.incoming.box, ...)`, equal to `T_in` at `e`). Its elbow hint turns by the same eased
-///     share from the side-arm hold's pole hint
+///     K.right)` for `t_s < q` (the closed hand straightens the gun), `Λ` on [q, ℓ) (the hand
+///     opens on the link hand over [q, r) and waits open while the gun leaves it, its arc back
+///     running over [r, `k_sidearm_arc_back_end`) = [1/6, 3/10)), and `detail::slerpedHand(Λ,
+///     T_in, ease((t_s - ℓ) / (e - ℓ)), K.right)` after (the hand turns, it does not lerp, so it
+///     never flips between opposite forwards), and `open_share` `sidearmPutAwayOpenShare(t_s, e)`
+///     (closed while it straightens, opening on the link hand, open on the way, closing over the
+///     last fifth of the blend; the blend's grip switch at its share 1/2 falls where the hand is
+///     fully open, so the curl is continuous); from `t_s >= e` the rules above stand (the incoming
+///     tube gun's grip `grip(P.incoming.box, ...)`, equal to `T_in` at `e`). Its elbow hint turns
+///     by that same eased share `ease((t_s - ℓ) / (e - ℓ))` (0 before `ℓ`) from the side-arm hold's
+///     pole hint
 ///     (`poleBendHint(right shoulder, holdElbowPole(state, aim.frame, holdClassForSlot(suit,
 ///     previous, weapons)), K.right - K.up)`) to the incoming one: the hint the incoming tube rule
 ///     gives for an incoming tube gun, else `detail::readyElbowHint(ready right arm, K.right -

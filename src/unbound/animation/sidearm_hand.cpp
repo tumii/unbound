@@ -162,9 +162,9 @@ double sidearmPutAwayStraightenShare(double t) {
 
 double sidearmPutAwayHandShare(double t) {
     if (t <= k_sidearm_open_end) return 1.0;
-    if (t >= k_sidearm_swing_back_end) return 0.0;
+    if (t >= k_sidearm_arc_back_end) return 0.0;
     return 1.0 -
-           armReadyEase((t - k_sidearm_open_end) / (k_sidearm_swing_back_end - k_sidearm_open_end));
+           armReadyEase((t - k_sidearm_open_end) / (k_sidearm_arc_back_end - k_sidearm_open_end));
 }
 
 double sidearmDrawOpenShare(double t) {

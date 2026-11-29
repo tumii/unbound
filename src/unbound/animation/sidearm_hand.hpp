@@ -186,11 +186,19 @@ inline constexpr double k_sidearm_draw_arc_end = 3.0 / 5.0;
 inline constexpr double k_sidearm_straighten_end = 2.0 / 15.0;
 
 /// \brief The put-away's progress at which the hand is fully open and the gun starts its arc
-///   back: 1/6 (25 ms of 150); also when the hand leaves for the next gun.
+///   back: 1/6 (25 ms of 150).
 inline constexpr double k_sidearm_open_end = 1.0 / 6.0;
 
-/// \brief The put-away's progress at which the gun is back at rest: `k_tube_in_end` (13/30), so it
-///   is down before the hand takes an incoming tube gun at the right hand-over key.
+/// \brief The put-away's progress at which the gun is back at rest: 3/10 (45 ms of 150), so the
+///   open hand turns toward the next gun only once the gun has left it.
+inline constexpr double k_sidearm_arc_back_end = 3.0 / 10.0;
+
+/// \brief The put-away's progress at which the open hand leaves the link hand for the next gun:
+///   7/30 (35 ms of 150), half-way through the gun's arc back.
+inline constexpr double k_sidearm_leave_start = 7.0 / 30.0;
+
+/// \brief The put-away's progress by which the left hand's turn ends (`humanArmPoses`, side-arm
+///   put-away): `k_tube_in_end` (13/30). The right hand and the gun do not read it.
 inline constexpr double k_sidearm_swing_back_end = k_tube_in_end;
 
 /// \brief The side arm's hand share in the draw at progress `t` (`ease = armReadyEase`): 0 for
@@ -224,9 +232,10 @@ inline constexpr double k_sidearm_swing_back_end = k_tube_in_end;
 [[nodiscard]] double sidearmPutAwayStraightenShare(double t);
 
 /// \brief The side arm's hand share in the put-away at progress `t`: 1 for `t <=
-///   k_sidearm_open_end`; `1 - ease((t - k_sidearm_open_end) / (k_sidearm_swing_back_end -
-///   k_sidearm_open_end))` below `k_sidearm_swing_back_end`; 0 from there. Continuous,
-///   non-increasing, zero slope at both bounds. Pure.
+///   k_sidearm_open_end`; `1 - ease((t - k_sidearm_open_end) / (k_sidearm_arc_back_end -
+///   k_sidearm_open_end))` below `k_sidearm_arc_back_end`; 0 from there. Continuous,
+///   non-increasing, zero slope at both bounds; 1/2 at `k_sidearm_leave_start` (the mid-point of
+///   the arc's window, where the eased share is 1/2). Pure.
 [[nodiscard]] double sidearmPutAwayHandShare(double t);
 
 /// \brief The right hand's open share in the draw at progress `t`: `armReadyEase(t / (1/2))` below

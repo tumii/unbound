@@ -1045,9 +1045,12 @@ struct SidearmHarnessDraw {
     SDL_FColor color;
 };
 
-/// \brief The side arm's link: when `sidearmSnapPoseOf(state, aim, now, motion, presentation)` is
-///   engaged (`p`): `{p.ring, k_sidearm_ring_bar_radius, k_forearm_mount_color}`; nullopt otherwise
-///   (no side arm). From state alone, so a joined client draws the same. Pure.
+/// \brief The side arm's link while the gun is on its arc: when `s = sidearmHandShare(state,
+///   presentation, now)` is engaged with `0 < s < 1` and `sidearmSnapPoseOf(state, aim, now,
+///   motion, presentation)` is engaged (`p`): `{p.ring, k_sidearm_ring_bar_radius,
+///   k_forearm_mount_color}`; nullopt otherwise: no side arm, the gun at rest (`s == 0`, the ring
+///   would run through it) or in the hand (`s == 1`, it would cross the hand). From state alone,
+///   so a joined client draws the same. Pure.
 /// \pre `aim.frame` unit; as `humanArmPoses`.
 [[nodiscard]] std::optional<SidearmHarnessDraw> sidearmHarnessDraw(
     unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
