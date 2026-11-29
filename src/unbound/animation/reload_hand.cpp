@@ -71,7 +71,7 @@ HandTarget pistolMagazineHand(WeaponBoxPose const& box, suit::SuitType suit, dou
 }
 
 Vec3<Length> revolverDrumSeat(WeaponBoxPose const& box) {
-    WeaponPart const& drum = weaponParts(weapon::WeaponType::k_revolver)[5];
+    WeaponPart const& drum = weaponParts(weapon::WeaponType::k_revolver)[4];
     double const roll =
         static_cast<double>(drum.roll.numerical_value_in(deg)) * std::numbers::pi_v<double> / 180.0;
     Vec3<Length> const axis = weaponFrameVec(drum.spin_axis_offset);

@@ -1721,7 +1721,7 @@ TEST(SideArmEnvelopeTest, MuzzleHeightAboveTheTriggerBoxCentre) {
                   k_weapon_trigger_half_extents.up + k_revolver_chamber_ring_radius);
 }
 
-// --- The light pistol's and the revolver's part tables, dark parts, the seated magazine ---
+// --- The light pistol's and the revolver's part tables, the seated magazine ---
 
 MilliMeterI32 frontFace(WeaponPart const& p) { return p.offset.forward + p.half_extents.forward; }
 MilliMeterI32 rearFace(WeaponPart const& p) { return p.offset.forward - p.half_extents.forward; }
@@ -1733,46 +1733,28 @@ void expectInsideEnvelope(WeaponPart const& p, FrameOffsetMm const& e) {
 }
 
 bool samePart(WeaponPart const& a, WeaponPart const& b) {
-    return a.shape == b.shape && a.offset == b.offset && a.half_extents == b.half_extents &&
-           a.dark == b.dark;
+    return a.shape == b.shape && a.offset == b.offset && a.half_extents == b.half_extents;
 }
 
-TEST(SidearmPartsTest, LightPistolHasThreePartsInsideItsEnvelope) {
+TEST(SidearmPartsTest, LightPistolHasTwoPartsInsideItsEnvelope) {
     FrameOffsetMm const e = weaponBoxHalfExtents(weapon::WeaponType::k_pistol);
     std::span<WeaponPart const> const parts = weaponParts(weapon::WeaponType::k_pistol);
-    ASSERT_EQ(parts.size(), 3U);
+    ASSERT_EQ(parts.size(), 2U);
     for (WeaponPart const& p : parts) expectInsideEnvelope(p, e);
 }
 
-TEST(SidearmPartsTest, LightPistolBoreIsOneDarkCylinderOnTheMuzzleAxisAtTheFrontFace) {
-    weapon::WeaponType const w = weapon::WeaponType::k_pistol;
-    FrameOffsetMm const e = weaponBoxHalfExtents(w);
-    FrameOffsetMm const m = weaponMuzzles(w)[0];
-    int dark = 0;
-    for (WeaponPart const& p : weaponParts(w)) {
-        if (!p.dark) continue;
-        ++dark;
-        EXPECT_EQ(p.shape, WeaponPartShape::k_cylinder);
-        EXPECT_EQ(p.offset.right, m.right);
-        EXPECT_EQ(p.offset.up, m.up);
-        EXPECT_EQ(p.half_extents.right, drawnRoundRadius(w));
-        EXPECT_EQ(frontFace(p), e.forward);
-    }
-    EXPECT_EQ(dark, 1);
-}
-
-TEST(SidearmPartsTest, LightPistolBarrelIsOneRoundCylinderOnTheAxisBehindTheMuzzlePlane) {
+TEST(SidearmPartsTest, LightPistolBarrelIsOneRoundCylinderOnTheAxisAtTheMuzzlePlane) {
     weapon::WeaponType const w = weapon::WeaponType::k_pistol;
     FrameOffsetMm const e = weaponBoxHalfExtents(w);
     FrameOffsetMm const m = weaponMuzzles(w)[0];
     int barrels = 0;
     for (WeaponPart const& p : weaponParts(w)) {
-        if (p.dark || p.shape != WeaponPartShape::k_cylinder) continue;
+        if (p.shape != WeaponPartShape::k_cylinder) continue;
         ++barrels;
         EXPECT_EQ(p.offset.right, m.right);
         EXPECT_EQ(p.offset.up, m.up);
         EXPECT_EQ(p.half_extents.right, weaponBoreHalfExtents(w).right);
-        EXPECT_EQ(frontFace(p), e.forward - k_weapon_bore_relief);
+        EXPECT_EQ(frontFace(p), e.forward);
     }
     EXPECT_EQ(barrels, 1);
 }
@@ -1795,30 +1777,25 @@ TEST(SidearmPartsTest, LightPistolReceiverCoversTheRearAndTheTriggerBoxSpan) {
     EXPECT_EQ(boxes, 1);
 }
 
-TEST(SidearmPartsTest, RevolverHasTwelvePartsInsideItsEnvelope) {
+TEST(SidearmPartsTest, RevolverHasFivePartsInsideItsEnvelope) {
     FrameOffsetMm const e = weaponBoxHalfExtents(weapon::WeaponType::k_revolver);
     std::span<WeaponPart const> const parts = weaponParts(weapon::WeaponType::k_revolver);
-    ASSERT_EQ(parts.size(), 12U);
+    ASSERT_EQ(parts.size(), 5U);
     for (WeaponPart const& p : parts) expectInsideEnvelope(p, e);
 }
 
-// The revolver's only non-dark cylinder, or nullopt when there is none or more than one.
+// The revolver's only cylinder, or nullopt when there is none or more than one.
 std::optional<WeaponPart> revolverDrum() {
     std::optional<WeaponPart> drum;
     for (WeaponPart const& p : weaponParts(weapon::WeaponType::k_revolver)) {
-        if (p.dark || p.shape != WeaponPartShape::k_cylinder) continue;
+        if (p.shape != WeaponPartShape::k_cylinder) continue;
         if (drum.has_value()) return std::nullopt;
         drum = p;
     }
     return drum;
 }
 
-bool isRevolverChamber(WeaponPart const& p, WeaponPart const& drum) {
-    return p.dark && p.shape == WeaponPartShape::k_cylinder &&
-           p.offset.forward == drum.offset.forward;
-}
-
-TEST(SidearmPartsTest, RevolverDrumIsTheOnlyNonDarkCylinderOnTheEnvelopeAxis) {
+TEST(SidearmPartsTest, RevolverDrumIsTheOnlyCylinderOnTheEnvelopeAxis) {
     std::optional<WeaponPart> const drum = revolverDrum();
     ASSERT_TRUE(drum.has_value());
     EXPECT_EQ(drum->offset.right, 0 * mm);
@@ -1826,73 +1803,32 @@ TEST(SidearmPartsTest, RevolverDrumIsTheOnlyNonDarkCylinderOnTheEnvelopeAxis) {
     EXPECT_EQ(drum->half_extents.right, k_revolver_drum_radius);
 }
 
-TEST(SidearmPartsTest, RevolverHasSixDarkChambersOnTheRingAroundTheDrumAxis) {
-    weapon::WeaponType const w = weapon::WeaponType::k_revolver;
-    std::optional<WeaponPart> const drum = revolverDrum();
-    ASSERT_TRUE(drum.has_value());
-    double const ring = asMm(k_revolver_chamber_ring_radius);
-    double const round = asMm(drawnRoundRadius(w));
-    std::vector<WeaponPart> chambers;
-    for (WeaponPart const& p : weaponParts(w)) {
-        if (isRevolverChamber(p, *drum)) chambers.push_back(p);
-    }
-    ASSERT_EQ(chambers.size(), 6U);
-    bool on_barrel_line = false;
-    for (std::size_t i = 0; i < chambers.size(); ++i) {
-        WeaponPart const& c = chambers[i];
-        SCOPED_TRACE(i);
-        EXPECT_EQ(c.half_extents.right, drawnRoundRadius(w));
-        EXPECT_EQ(c.half_extents.forward, drum->half_extents.forward + k_weapon_bore_relief);
-        EXPECT_NEAR(std::hypot(asMm(c.offset.right), asMm(c.offset.up)), ring, 1.0);
-        if (c.offset.right == 0 * mm && c.offset.up == k_revolver_chamber_ring_radius) {
-            on_barrel_line = true;
-        }
-        for (std::size_t j = i + 1; j < chambers.size(); ++j) {
-            double const d = std::hypot(asMm(c.offset.right - chambers[j].offset.right),
-                                        asMm(c.offset.up - chambers[j].offset.up));
-            EXPECT_GE(d, (2.0 * round) + asMm(k_revolver_chamber_gap) - 1.0) << j;
-        }
-    }
-    EXPECT_TRUE(on_barrel_line);
-}
-
-TEST(SidearmPartsTest, RevolverBoreIsADarkCylinderThroughTheMuzzleAtTheFrontFace) {
+TEST(SidearmPartsTest, RevolverBarrelRunsFromTheDrumFrontFaceToTheMuzzlePlane) {
     weapon::WeaponType const w = weapon::WeaponType::k_revolver;
     FrameOffsetMm const e = weaponBoxHalfExtents(w);
-    FrameOffsetMm const m = weaponMuzzles(w)[0];
     std::optional<WeaponPart> const drum = revolverDrum();
     ASSERT_TRUE(drum.has_value());
-    int bores = 0;
+    int barrels = 0;
     for (WeaponPart const& p : weaponParts(w)) {
-        if (!p.dark || isRevolverChamber(p, *drum)) continue;
-        ++bores;
-        EXPECT_EQ(p.shape, WeaponPartShape::k_cylinder);
-        EXPECT_EQ(p.offset.right, m.right);
-        EXPECT_EQ(p.offset.up, m.up);
+        if (p.shape != WeaponPartShape::k_box || p.offset.up != k_revolver_chamber_ring_radius) {
+            continue;
+        }
+        ++barrels;
         EXPECT_EQ(frontFace(p), e.forward);
+        EXPECT_EQ(rearFace(p), frontFace(*drum));
     }
-    EXPECT_EQ(bores, 1);
+    EXPECT_EQ(barrels, 1);
 }
 
-TEST(SidearmPartsTest, OnlyTheRevolverDrumAndChambersBulgePastTheFrameWidth) {
+TEST(SidearmPartsTest, OnlyTheRevolverDrumBulgesPastTheFrameWidth) {
     std::optional<WeaponPart> const drum = revolverDrum();
     ASSERT_TRUE(drum.has_value());
     for (WeaponPart const& p : weaponParts(weapon::WeaponType::k_revolver)) {
-        if (samePart(p, *drum) || isRevolverChamber(p, *drum)) continue;
+        if (samePart(p, *drum)) continue;
         EXPECT_LE(absMm(p.offset.right) + p.half_extents.right, k_revolver_frame_half_width);
     }
     EXPECT_GT(drum->offset.right + drum->half_extents.right, k_revolver_frame_half_width);
     EXPECT_LT(drum->offset.right - drum->half_extents.right, -k_revolver_frame_half_width);
-}
-
-TEST(SidearmPartsTest, NoPartOfAnyOtherWeaponIsDark) {
-    for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
-        auto const type = static_cast<weapon::WeaponType>(i);
-        if (type == weapon::WeaponType::k_pistol || type == weapon::WeaponType::k_revolver) {
-            continue;
-        }
-        for (WeaponPart const& p : weaponParts(type)) EXPECT_FALSE(p.dark) << i;
-    }
 }
 
 TEST(WeaponMagazineBoxTest, EngagedOnlyForTheLightPistolOnAHandHeldCarrier) {
@@ -1918,7 +1854,6 @@ TEST(WeaponMagazineBoxTest, SitsUnderTheGripTopFlushAndSticksOutBelowIt) {
         ASSERT_TRUE(mag.has_value());
         ASSERT_TRUE(t.has_value());
         EXPECT_EQ(mag->shape, WeaponPartShape::k_box);
-        EXPECT_FALSE(mag->dark);
         EXPECT_EQ(mag->offset.right, t->offset.right);
         EXPECT_EQ(mag->offset.forward, t->offset.forward);
         EXPECT_EQ(mag->offset.up + mag->half_extents.up, t->offset.up + t->half_extents.up);
