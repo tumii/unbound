@@ -531,6 +531,17 @@ genrule(
     tools = ["//src/unbound/world:map_compile"],
 )
 
+# The checked-in stalactite outputs are what gen_stalactite.py writes, byte for byte, and its
+# layer-order, ramp-grade and crystal-host guards pass.
+py_test(
+    name = "stalactite_gen_check_test",
+    srcs = ["ubd_stalactite_source/gen_stalactite.py"],
+    args = ["--check"],
+    data = glob(["ubd_stalactite_source/ubd_stalactite*"]),
+    legacy_create_init = False,
+    main = "ubd_stalactite_source/gen_stalactite.py",
+)
+
 # Exposed so tests can drive the simulation against the real geometry the game
 # ships, not a hand-built stand-in.
 filegroup(

@@ -1,0 +1,858 @@
+#!/usr/bin/env python3
+"""Generates the Stalactite map: a two-flag cave under a stalactite ceiling. Each base's flag stands
+high on an overhang over a sheer cliff, gangways run along the wall behind it, and three ways lead
+down to a round central plateau (a broad ramp, a serpentine path down the cliff with a spur, and a
+steep chute at the end of the east gangway). A giant stalactite hangs over the plateau's pool; the
+lower floor is a field of rough ridges with bowls between them. Crystals line the base walls in
+team colour and the central spiral of stalactites and the plateau cliff in MERC red.
+
+Frame: x east, y north, metres unless a name ends in _MM, origin at the map centre. Everything is
+described for the south half; the north half is its 180-degree point image P(x, y) = (-x, -y).
+
+Contract (what the map test may pin):
+- Extent 900 m x 900 m centred on (0, 0), 1 m cells, two layers: 0 floor, 1 ceiling, no third.
+  Team 1 south. The whole map is 180-degree point-symmetric about (0, 0): heights of both layers
+  at (x, y) and (-x, -y) are equal; every structure, objective, spawn zone and crystal feature has
+  its image (team 1 <-> team 2, CORE <-> DEEP crystal colour, MERC unchanged).
+- Outside the cave outline (|x|, |y| <= 430 m, corner radius 50 m) floor equals ceiling; inside
+  it the ceiling is at least 2 m above the floor everywhere.
+- Flag stands: team 1 (0, -356 m, 280 m), team 2 (0, 356 m, 280 m), each on an overhang box whose
+  top is at 280 m and reaches 4 m past the flag toward the centre; the floor directly below the
+  box's lip is more than 100 m lower. The ceiling above each flag is 29.5 to 31 m above it.
+- Gangway (level I) floor 275 m: along the gangway centrelines (west y = -425 m from x = -56 to
+  -380 m; east y = -425 m from x = 150 to 380 m, x = 425 m from y = -380 to -45 m, y = 0 from
+  x = 380 to 289 m; and images) the floor is 275 m +- 0.05 m at every metre.
+- Level III: the lowest floor sample inside the outline lies in [25, 28.5] m (gangway minus it is
+  about 250 m). Plateau (level II): floor 105 m +- 0.05 m at every sample with 30 m < r <= 118 m.
+  Pool: the floor at (0, 0) is 102 m +- 0.05 m and rises monotonically to 105 m at r = 30 m.
+- Giant stalactite: the ceiling at (0, 0) is 108 m +- 0.05 m (3 m over the pool surface) and
+  rises monotonically along every ray from (0, 0) out to r = 95 m.
+- Ways to the plateau (south; north are images): ramp = uniform Catmull-Rom through (-160, -412),
+  (-285, -392), (-355, -330), (-372, -245), (-335, -185), (-245, -165), (-160, -145),
+  (-104, -104), (-85, -85) with end tangents P1 - P0 and P8 - P7; chute (289, 0) -> (115, 0);
+  serpentine block x in [40, 150], y in [-373, -309] whose 8 strips (strip i: y in
+  [-373 + 8 i, -365 + 8 i)) descend from 280 m to 125 m, strip 0 eastward, then alternating, each
+  joined to the next over an end landing (x in [140, 150] after an even strip, [40, 50] after an
+  odd one); spur (45, -313) -> (0, -135) -> (0, -110). Along each way's walked line (path
+  centrelines; serpentine strip centres y = -369 + 8 i over x in [40, 150] in walk order, then
+  the spur) the slope
+  between consecutive 1 m samples stays below 60 degrees (walkable, so the line has no step), the
+  ceiling stays at least 25 m above the floor, and the line runs from level I (floor >= 274.95 m)
+  to the plateau (105 m +- 0.05 m). The chute is the steepest way (about 47 degrees).
+- Crystals: 66 crystal features, 4 capsule blocks each. Every block's centre lies outside rock
+  and within 1.5 x its radius of rock. Fill colours: every feature's fill rgb is the effect
+  colour of team 1, team 2 or MERC; 21 features each for team 1 and team 2, 24 MERC; team 1's
+  lie in y < 0, team 2's in y > 0.
+- Spawn zones: three per team with z span [270 m, 285 m], every zone inside its own half.
+
+Construction (S(t) = 3 t^2 - 2 t^3 with t clamped to [0, 1]; heights quantised to 10 mm steps):
+- Floor, in order: III bowls (Worley-style ridges on the borders of a jittered 90 m seed lattice,
+  25 m base, ridges to 65 m, plus point-symmetric value noise up to 3.5 m); the plateau (105 m
+  inside R(theta) = 125 + 4 cos(2 theta + 0.5) + 2.5 cos(4 theta + 1.1), a smoothstep cliff 85 m
+  down over 30 m outside it); the pool (a 3 m deep cosine dish of radius 30 m, overriding); the
+  paths (union of ridges: centreline height, half-width w, optional bank, sides falling at angle
+  alpha; gangways 275 m, w 5, 72 deg; chute w 7.5, 60 deg; ramp w 12.5, 50 deg; spur w 8, 55 deg);
+  the serpentine block (strip heights, sides falling at 80 deg); the bastion (the flag terrace,
+  275 m at the gangway rising to 280 m, sides at 85 deg) with a 279 m patch under the overhang box.
+  Outside the cave outline the floor takes the ceiling's pixel.
+- Ceiling: C_base(rho) = 310 + 60 S(1 - rho / 375) less the deepest stalactite at each sample;
+  a stalactite of radius R, exponent p and length L is L (1 - (d / R)^(1 / p)) deep at distance d
+  from its axis. The giant, six spiral-arm stalactites, five corner-cluster stalactites and a minor
+  stalactite per 22 m cell (skipped near the outline, the big stalactites and the flags) for the
+  south half, plus images. Each length is clamped so the ceiling keeps 5 m over the pool, 25 m over
+  the ways, the bastion, the serpentine block and the plateau, and 15 m elsewhere.
+- Crystals: veins of 4 capsules placed on the quantised, triangle-interpolated surface by a
+  horizontal ray march, centres 0.3 x radius out from the rock.
+
+The generator exits 1 without writing when a guard fails: the layer order (floor above ceiling at
+a sample), a height outside the 16-bit range, a ramp step steeper than 16 degrees, or a crystal
+block whose host surface is not found within 60 m of its start. It prints one summary line:
+stalactite: minors N, crystals 66, min_clearance_path_m X.
+
+Outputs (next to this script): ubd_stalactite.json, ubd_stalactite_layer0.png (floor) and
+ubd_stalactite_layer1.png (ceiling). Run from anywhere:
+python3 maps/ubd_stalactite_source/gen_stalactite.py [--check]
+--check regenerates into memory and exits 1 naming the first output that differs from the file
+on disk.
+"""
+import array
+import json
+import math
+import os
+import sys
+import zlib
+import struct
+
+NAME = "ubd_stalactite"
+N = 901
+HALF = 450
+MID = 450
+Z_STEP_MM = 10
+OUTLINE_HALF = 430.0
+OUTLINE_CORNER_R = 50.0
+OUTLINE_CORNER_C = 380.0
+FLAG_Z = 280.0
+FLAG_Y = 356.0
+TAN16 = math.tan(math.radians(16.0))
+
+CORE = [0.2078, 0.7137, 0.6431, 1.0]
+DEEP = [0.9490, 0.7569, 0.3059, 1.0]
+MERC = [0.7216, 0.1294, 0.1961, 1.0]
+
+
+def ss(t):
+    t = min(1.0, max(0.0, t))
+    return t * t * (3.0 - 2.0 * t)
+
+
+def mix32(v):
+    v &= 0xFFFFFFFF
+    v ^= v >> 16
+    v = (v * 0x85EBCA6B) & 0xFFFFFFFF
+    v ^= v >> 13
+    v = (v * 0xC2B2AE35) & 0xFFFFFFFF
+    v ^= v >> 16
+    return v
+
+
+def h(i, j, salt):
+    return mix32((i * 0x8DA6B343) ^ (j * 0xD8163841) ^ (salt * 0xCB1AB31F)) / 4294967296.0
+
+
+class Noise:
+    """Value noise V(u, v, salt) over a precomputed lattice table covering |u|, |v| <= lim."""
+
+    def __init__(self, salt, lim):
+        self.lim = lim
+        size = 2 * lim + 2
+        self.table = [[h(i - lim, j - lim, salt) for j in range(size)] for i in range(size)]
+
+    def __call__(self, u, v):
+        i0 = math.floor(u)
+        j0 = math.floor(v)
+        su = ss(u - i0)
+        sv = ss(v - j0)
+        a = i0 + self.lim
+        b = j0 + self.lim
+        t0 = self.table[a]
+        t1 = self.table[a + 1]
+        lo = t0[b] + (t1[b] - t0[b]) * su
+        hi = t0[b + 1] + (t1[b + 1] - t0[b + 1]) * su
+        return lo + (hi - lo) * sv
+
+
+def inside_outline(x, y, half=OUTLINE_HALF, radius=OUTLINE_CORNER_R):
+    ax, ay = abs(x), abs(y)
+    if ax > half or ay > half:
+        return False
+    if ax > OUTLINE_CORNER_C and ay > OUTLINE_CORNER_C:
+        return math.hypot(ax - OUTLINE_CORNER_C, ay - OUTLINE_CORNER_C) <= radius
+    return True
+
+
+def plateau_r(theta):
+    return 125.0 + 4.0 * math.cos(2.0 * theta + 0.5) + 2.5 * math.cos(4.0 * theta + 1.1)
+
+
+def c_base(x, y):
+    return 310.0 + 60.0 * ss(1.0 - math.hypot(x, y) / 375.0)
+
+
+def new_grid(value=0.0):
+    return [[value] * N for _ in range(N)]
+
+
+def half_rows(y_lo, y_hi):
+    """Row indices (iy, y) of the computed half (y <= 0) within [y_lo, y_hi]."""
+    lo = max(0, int(math.ceil(y_lo)) + HALF)
+    hi = min(MID, int(math.floor(y_hi)) + HALF)
+    return [(iy, iy - HALF) for iy in range(lo, hi + 1)]
+
+
+def col_range(x_lo, x_hi):
+    return max(0, int(math.ceil(x_lo)) + HALF), min(N - 1, int(math.floor(x_hi)) + HALF)
+
+
+def mirror(grid):
+    """Copies the computed half (rows y < 0 and the west of row y = 0) onto its point image."""
+    row = grid[MID]
+    for ix in range(MID + 1, N):
+        row[ix] = row[N - 1 - ix]
+    for iy in range(MID + 1, N):
+        src = grid[N - 1 - iy]
+        grid[iy] = src[::-1]
+
+
+# ---- Paths -------------------------------------------------------------------------------------
+
+def arc(cx, cy, r, a0, a1, steps):
+    return [(cx + r * math.cos(a0 + (a1 - a0) * k / steps), cy + r * math.sin(a0 + (a1 - a0) * k / steps))
+            for k in range(steps + 1)]
+
+
+RAMP_POINTS = [(-160.0, -412.0), (-285.0, -392.0), (-355.0, -330.0), (-372.0, -245.0), (-335.0, -185.0),
+               (-245.0, -165.0), (-160.0, -145.0), (-104.0, -104.0), (-85.0, -85.0)]
+
+
+def ramp_polyline():
+    """The ramp's uniform Catmull-Rom centreline sampled with steps <= 2 m, and the index of A7."""
+    p = RAMP_POINTS
+    n = len(p)
+    tangents = []
+    for i in range(n):
+        if i == 0:
+            tangents.append((p[1][0] - p[0][0], p[1][1] - p[0][1]))
+        elif i == n - 1:
+            tangents.append((p[n - 1][0] - p[n - 2][0], p[n - 1][1] - p[n - 2][1]))
+        else:
+            tangents.append(((p[i + 1][0] - p[i - 1][0]) / 2.0, (p[i + 1][1] - p[i - 1][1]) / 2.0))
+    out = [p[0]]
+    a7 = 0
+    for i in range(n - 1):
+        (x0, y0), (x1, y1) = p[i], p[i + 1]
+        (mx0, my0), (mx1, my1) = tangents[i], tangents[i + 1]
+        steps = int(math.ceil(math.hypot(x1 - x0, y1 - y0) * 1.3 / 2.0)) + 1
+        for k in range(1, steps + 1):
+            t = k / steps
+            h00 = 2 * t ** 3 - 3 * t ** 2 + 1
+            h10 = t ** 3 - 2 * t ** 2 + t
+            h01 = -2 * t ** 3 + 3 * t ** 2
+            h11 = t ** 3 - t ** 2
+            out.append((h00 * x0 + h10 * mx0 + h01 * x1 + h11 * mx1, h00 * y0 + h10 * my0 + h01 * y1 + h11 * my1))
+        if i == 6:
+            a7 = len(out) - 1
+    return out, a7
+
+
+def arclengths(points):
+    s = [0.0]
+    for (ax, ay), (bx, by) in zip(points, points[1:]):
+        s.append(s[-1] + math.hypot(bx - ax, by - ay))
+    return s
+
+
+def paths():
+    """The south half's paths as (name, vertices [(x, y, z, bank)], w, tan alpha)."""
+    out = []
+    out.append(("west_gangway", [(-56.0, -425.0, 275.0, 0.0), (-380.0, -425.0, 275.0, 0.0)], 5.0,
+                math.tan(math.radians(72.0))))
+    east = [(150.0, -425.0), (380.0, -425.0)]
+    east += arc(380.0, -380.0, 45.0, -math.pi / 2.0, 0.0, 36)[1:]
+    east += [(425.0, -45.0)]
+    east += arc(380.0, -45.0, 45.0, 0.0, math.pi / 2.0, 36)[1:]
+    east += [(289.0, 0.0)]
+    out.append(("east_gangway", [(x, y, 275.0, 0.0) for x, y in east], 5.0, math.tan(math.radians(72.0))))
+
+    def chute_z(x):
+        if x >= 289.0:
+            return 275.0
+        if x <= 130.0:
+            return 105.0
+        return 105.0 + 170.0 * (x - 130.0) / 159.0
+
+    def chute_b(x):
+        if x >= 150.0:
+            return 3.0
+        if x <= 130.0:
+            return 0.0
+        return 3.0 * (x - 130.0) / 20.0
+
+    chute = [(x, 0.0, chute_z(x), chute_b(x)) for x in (289.0, 150.0, 130.0, 115.0)]
+    out.append(("chute", chute, 7.5, math.tan(math.radians(60.0))))
+
+    ramp, a7 = ramp_polyline()
+    s = arclengths(ramp)
+    s7 = s[a7]
+    out.append(("ramp", [(x, y, 275.0 - 170.0 * min(1.0, s[k] / s7), 0.0) for k, (x, y) in enumerate(ramp)], 12.5,
+                math.tan(math.radians(50.0))))
+
+    spur = [(45.0, -313.0, 125.0, 0.0), (0.0, -135.0, 105.0, 0.0), (0.0, -110.0, 105.0, 0.0)]
+    out.append(("spur", spur, 8.0, math.tan(math.radians(55.0))))
+    return out
+
+
+def image_path(path):
+    name, verts, w, tan_a = path
+    return (name + "_image", [(-x, -y, z, b) for x, y, z, b in verts], w, tan_a)
+
+
+def raster_path(path, floor, way_mask):
+    """Raises floor to the path's ridge over the computed half and marks samples within w + 2 m of
+    the centreline in way_mask."""
+    _, verts, w, tan_a = path
+    mark = w + 2.0
+    for (ax, ay, za, ba), (bx, by, zb, bb) in zip(verts, verts[1:]):
+        dx, dy = bx - ax, by - ay
+        l2 = dx * dx + dy * dy
+        top = max(za, zb) + max(ba, bb)
+        reach = w + max(0.0, (top - 20.0) / tan_a)
+        x_lo, x_hi = col_range(min(ax, bx) - reach, max(ax, bx) + reach)
+        for iy, y in half_rows(min(ay, by) - reach, max(ay, by) + reach):
+            row = floor[iy]
+            mrow = way_mask[iy]
+            if iy == MID:
+                hi = min(x_hi, MID)
+            else:
+                hi = x_hi
+            py = y - ay
+            for ix in range(x_lo, hi + 1):
+                px = ix - HALF - ax
+                t = (px * dx + py * dy) / l2
+                if t < 0.0:
+                    t = 0.0
+                elif t > 1.0:
+                    t = 1.0
+                ex = px - t * dx
+                ey = py - t * dy
+                d = math.sqrt(ex * ex + ey * ey)
+                if d > reach:
+                    continue
+                z = za + (zb - za) * t
+                b = ba + (bb - ba) * t
+                if d <= w:
+                    v = z + b * (d / w) ** 2
+                else:
+                    v = z + b - (d - w) * tan_a
+                if v > row[ix]:
+                    row[ix] = v
+                if d <= mark:
+                    mrow[ix] = 1
+
+
+# ---- Floor -------------------------------------------------------------------------------------
+
+def bowl_seeds():
+    seeds = []
+    for i in range(10):
+        for j in range(5):
+            x = (i + 0.15 + 0.7 * h(i, j, 3)) * 90.0 - 450.0
+            y = (j + 0.15 + 0.7 * h(i, j, 4)) * 90.0 - 450.0
+            seeds.append((i, j, x, y))
+    seeds += [(9 - i, 9 - j, -x, -y) for i, j, x, y in seeds]
+    return seeds
+
+
+def floor_bowls(floor):
+    cells = {}
+    for i, j, x, y in bowl_seeds():
+        cells[(i, j)] = (x, y)
+    cand = {}
+    for ci in range(10):
+        for cj in range(10):
+            cand[(ci, cj)] = [cells[(a, b)] for a in range(ci - 2, ci + 3) for b in range(cj - 2, cj + 3)
+                              if (a, b) in cells]
+    n1a, n1b = Noise(1, 21), Noise(2, 52)
+    for iy, y in half_rows(-HALF, 0):
+        row = floor[iy]
+        cj = min(9, int((y + 450.0) // 90.0))
+        for ix in range(0, (MID if iy == MID else N - 1) + 1):
+            x = ix - HALF
+            ci = min(9, int((x + 450.0) // 90.0))
+            d1 = d2 = 1e18
+            for sx, sy in cand[(ci, cj)]:
+                ex = x - sx
+                ey = y - sy
+                d = ex * ex + ey * ey
+                if d < d1:
+                    d2 = d1
+                    d1 = d
+                elif d < d2:
+                    d2 = d
+            r = (2.5 * n1a(x / 23.0, y / 23.0) + n1b(x / 9.0, y / 9.0)
+                 + 2.5 * n1a(-x / 23.0, -y / 23.0) + n1b(-x / 9.0, -y / 9.0)) / 2.0
+            row[ix] = 25.0 + 40.0 * (1.0 - ss((math.sqrt(d2) - math.sqrt(d1)) / 30.0)) + r
+
+
+def floor_plateau_and_pool(floor):
+    for iy, y in half_rows(-162.0, 0.0):
+        row = floor[iy]
+        lo, hi = col_range(-162.0, 162.0)
+        if iy == MID:
+            hi = MID
+        for ix in range(lo, hi + 1):
+            x = ix - HALF
+            r = math.hypot(x, y)
+            if r <= 30.0:
+                row[ix] = 105.0 - 3.0 * (1.0 + math.cos(math.pi * r / 30.0)) / 2.0
+                continue
+            rp = plateau_r(math.atan2(y, x))
+            if r <= rp:
+                row[ix] = max(row[ix], 105.0)
+            elif r < rp + 30.0:
+                row[ix] = max(row[ix], 105.0 - 85.0 * ss((r - rp) / 30.0))
+
+
+SERP_X = (40.0, 150.0)
+SERP_Y = (-373.0, -309.0)
+SERP_D = 155.0 / 8.0
+
+
+def serp_z(x, y):
+    i = min(7, int(math.floor((y + 373.0) / 8.0)))
+    if i % 2 == 0:
+        u = min(1.0, max(0.0, (x - 50.0) / 90.0))
+    else:
+        u = min(1.0, max(0.0, (140.0 - x) / 90.0))
+    return 280.0 - i * SERP_D - SERP_D * u
+
+
+def in_rect(x, y, x0, x1, y0, y1):
+    return x0 <= x <= x1 and y0 <= y <= y1
+
+
+def floor_block(floor, rect_fn, height_fn, tan_a, top, box):
+    """Raises floor to a block: height_fn inside, falling at tan_a with distance outside, where
+    rect_fn(x, y) returns (distance, clamped point)."""
+    reach = (top - 20.0) / tan_a
+    x_lo, x_hi = col_range(box[0] - reach, box[1] + reach)
+    for iy, y in half_rows(box[2] - reach, box[3] + reach):
+        row = floor[iy]
+        hi = min(x_hi, MID) if iy == MID else x_hi
+        for ix in range(x_lo, hi + 1):
+            x = ix - HALF
+            d, qx, qy = rect_fn(x, y)
+            v = height_fn(qx, qy) - d * tan_a
+            if v > row[ix]:
+                row[ix] = v
+
+
+def clamp_rect(x, y, x0, x1, y0, y1):
+    qx = min(x1, max(x0, x))
+    qy = min(y1, max(y0, y))
+    return math.hypot(x - qx, y - qy), qx, qy
+
+
+def serp_rect(x, y):
+    return clamp_rect(x, y, SERP_X[0], SERP_X[1], SERP_Y[0], SERP_Y[1])
+
+
+B1 = (-56.0, 40.0, -430.0, -365.0)
+B2 = (40.0, 150.0, -430.0, -373.0)
+
+
+def in_bastion(x, y):
+    return in_rect(x, y, *B1) or (40.0 < x <= 150.0 and -430.0 <= y <= -373.0)
+
+
+def bastion_h(y):
+    return 275.0 + 5.0 * ss((y + 420.0) / 28.0)
+
+
+def bastion_rect(x, y):
+    a = clamp_rect(x, y, *B1)
+    b = clamp_rect(x, y, *B2)
+    if a[0] < b[0] or (a[0] == b[0] and bastion_h(a[2]) >= bastion_h(b[2])):
+        return a
+    return b
+
+
+def floor_pre():
+    """The floor before the wall step (computed half, then mirrored) and the way mask."""
+    floor = new_grid()
+    way = [[0] * N for _ in range(N)]
+    floor_bowls(floor)
+    floor_plateau_and_pool(floor)
+    ps = paths()
+    for p in ps + [image_path(p) for p in ps]:
+        raster_path(p, floor, way)
+    floor_block(floor, serp_rect, serp_z, math.tan(math.radians(80.0)), 280.0,
+                (SERP_X[0], SERP_X[1], SERP_Y[0], SERP_Y[1]))
+    floor_block(floor, bastion_rect, lambda qx, qy: bastion_h(qy), math.tan(math.radians(85.0)), 280.0,
+                (-56.0, 150.0, -430.0, -365.0))
+    lo, hi = col_range(-31.0, 31.0)
+    for iy, _ in half_rows(-370.0, -365.0):
+        for ix in range(lo, hi + 1):
+            floor[iy][ix] = 279.0
+    mirror(floor)
+    mirror(way)
+    return floor, way, ps
+
+
+# ---- Ceiling -----------------------------------------------------------------------------------
+
+def clearance(x, y, way):
+    r = math.hypot(x, y)
+    if r <= 30.0:
+        return 5.0
+    if way[int(round(y)) + HALF][int(round(x)) + HALF]:
+        return 25.0
+    for px, py in ((x, y), (-x, -y)):
+        if in_bastion(px, py) or in_rect(px, py, SERP_X[0], SERP_X[1], SERP_Y[0], SERP_Y[1]):
+            return 25.0
+    if r <= plateau_r(math.atan2(y, x)):
+        return 25.0
+    return 15.0
+
+
+GIANT = (0.0, 0.0, 95.0, 1.6, 262.0)
+CLUSTER = [((-320.0, -320.0), 24.0), ((-282.0, -300.0), 16.0), ((-300.0, -272.0), 18.0),
+           ((-348.0, -286.0), 15.0), ((-290.0, -345.0), 14.0)]
+
+
+def arms():
+    out = []
+    for k in range(6):
+        rho = 170.0 + 44.0 * k
+        th = math.radians(-10.0 - 9.0 * k)
+        out.append((rho * math.cos(th), rho * math.sin(th), 30.0 - 3.5 * k, 1.4, 190.0 - 19.0 * k))
+    return out
+
+
+def clusters():
+    return [(x, y, r, 1.3, 320.0) for (x, y), r in CLUSTER]
+
+
+def minors(big):
+    out = []
+    flags = [(0.0, -FLAG_Y), (0.0, FLAG_Y)]
+    for i in range(41):
+        for j in range(21):
+            x = -450.0 + 22.0 * i + (0.2 + 0.6 * h(i, j, 5)) * 22.0
+            y = -450.0 + 22.0 * j + (0.2 + 0.6 * h(i, j, 6)) * 22.0
+            if not inside_outline(x, y, 415.0, 35.0):
+                continue
+            if any(math.hypot(x - bx, y - by) <= br + 4.0 for bx, by, br, _, _ in big):
+                continue
+            if any(math.hypot(x - fx, y - fy) <= 20.0 for fx, fy in flags):
+                continue
+            out.append((x, y, 2.5 + 3.5 * h(i, j, 7), 1.2, 5.0 + 17.0 * h(i, j, 8)))
+    return out
+
+
+def clamp_length(st, floor, way):
+    x0, y0, rad, p, length = st
+    inv = 1.0 / p
+    lo_x, hi_x = col_range(x0 - rad, x0 + rad)
+    lo_y, hi_y = col_range(y0 - rad, y0 + rad)
+    for iy in range(lo_y, hi_y + 1):
+        y = iy - HALF
+        for ix in range(lo_x, hi_x + 1):
+            x = ix - HALF
+            d = math.hypot(x - x0, y - y0)
+            if d >= rad:
+                continue
+            room = c_base(x, y) - floor[iy][ix] - clearance(x, y, way)
+            cap = room / (1.0 - (d / rad) ** inv)
+            if cap < length:
+                length = cap
+    return (x0, y0, rad, p, length)
+
+
+def ceiling(floor, way):
+    """The ceiling (computed half, then mirrored), and the south stalactites with clamped lengths
+    as (giant, arms, clusters, minors)."""
+    big_south = arms() + clusters()
+    big_all = [GIANT] + big_south + [(-x, -y, r, p, l) for x, y, r, p, l in big_south]
+    mins = minors(big_all)
+    giant = clamp_length(GIANT, floor, way)
+    arm_l = [clamp_length(s, floor, way) for s in arms()]
+    clu_l = [clamp_length(s, floor, way) for s in clusters()]
+    min_l = [clamp_length(s, floor, way) for s in mins]
+    south = arm_l + clu_l + min_l
+    every = [giant] + south + [(-x, -y, r, p, l) for x, y, r, p, l in south]
+    depth = new_grid()
+    for x0, y0, rad, p, length in every:
+        inv = 1.0 / p
+        lo_x, hi_x = col_range(x0 - rad, x0 + rad)
+        for iy, y in half_rows(y0 - rad, y0 + rad):
+            row = depth[iy]
+            hi = min(hi_x, MID) if iy == MID else hi_x
+            for ix in range(lo_x, hi + 1):
+                d = math.hypot(ix - HALF - x0, y - y0)
+                if d >= rad:
+                    continue
+                v = length * (1.0 - (d / rad) ** inv)
+                if v > row[ix]:
+                    row[ix] = v
+    ceil = new_grid()
+    for iy, y in half_rows(-HALF, 0):
+        row = ceil[iy]
+        drow = depth[iy]
+        for ix in range(N):
+            row[ix] = c_base(ix - HALF, y) - drow[ix]
+    mirror(ceil)
+    return ceil, (giant, arm_l, clu_l, min_l)
+
+
+# ---- Quantisation and surface sampling ---------------------------------------------------------
+
+def quantise(grid):
+    return [[int(math.floor(v * 100.0 + 0.5)) for v in row] for row in grid]
+
+
+def surface_at(q, x, y):
+    """Height in metres of a quantised layer at (x, y) by the engine's two-triangle rule."""
+    fx = x + HALF
+    fy = y + HALF
+    i = min(N - 2, max(0, int(math.floor(fx))))
+    j = min(N - 2, max(0, int(math.floor(fy))))
+    xp = fx - i
+    yp = fy - j
+    bl = q[j][i] / 100.0
+    br = q[j][i + 1] / 100.0
+    tl = q[j + 1][i] / 100.0
+    tr = q[j + 1][i + 1] / 100.0
+    if abs(bl - tr) < abs(br - tl):
+        if xp > yp:
+            return (1.0 - xp) * bl + (xp - yp) * br + yp * tr
+        return (1.0 - yp) * bl + (yp - xp) * tl + xp * tr
+    if 1.0 - xp > yp:
+        return (1.0 - xp - yp) * bl + xp * br + yp * tl
+    return (1.0 - yp) * br + (1.0 - xp) * tl + (xp + yp - 1.0) * tr
+
+
+def march(q, sx, sy, dx, dy, z):
+    """Distance along (dx, dy) from (sx, sy) to the first point where layer q reaches z, found in
+    0.05 m steps and bisected to 1 cm; None when the start is already in rock or no point within
+    60 m reaches z."""
+    if surface_at(q, sx, sy) >= z:
+        return None
+    prev = 0.0
+    k = 1
+    while k * 0.05 <= 60.0:
+        t = k * 0.05
+        if surface_at(q, sx + dx * t, sy + dy * t) >= z:
+            lo, hi = prev, t
+            while hi - lo > 0.01:
+                mid = (lo + hi) / 2.0
+                if surface_at(q, sx + dx * mid, sy + dy * mid) >= z:
+                    hi = mid
+                else:
+                    lo = mid
+            return hi
+        prev = t
+        k += 1
+    return None
+
+
+# ---- Crystals ----------------------------------------------------------------------------------
+
+def crystal_specs(stal):
+    """The 33 south crystal features as (colour, kind, start or axis (x, y), n azimuth deg, z_a),
+    kind 'floor' (march along -n from the start on the floor) or 'flank' (march along n from the
+    axis on the ceiling)."""
+    giant, arm_l, clu_l, _ = stal
+    out = []
+    for x in (-360.0, -290.0, -220.0, -150.0, -80.0, 160.0, 230.0, 300.0, 370.0):
+        out.append((CORE, "floor", (x, -420.0), 90.0, 298.0))
+    for y in (-300.0, -220.0, -140.0, -60.0):
+        out.append((CORE, "floor", (415.0, y), 180.0, 298.0))
+    for x, z in ((-40.0, 245.0), (-12.0, 205.0), (22.0, 170.0)):
+        out.append((CORE, "floor", (x, -340.0), 90.0, z))
+    for m, (x, y, _, _, length) in enumerate(clu_l):
+        tip = c_base(x, y) - length
+        out.append((CORE, "flank", (x, y), 45.0 + 72.0 * m, tip + 0.45 * length))
+    for az, z in ((-30.0, 300.0), (-90.0, 230.0), (-150.0, 165.0)):
+        out.append((MERC, "flank", (giant[0], giant[1]), az, z))
+    for k, (x, y, _, _, length) in enumerate(arm_l):
+        tip = c_base(x, y) - length
+        out.append((MERC, "flank", (x, y), -10.0 - 9.0 * k + 180.0, tip + 0.45 * length))
+    for phi in (-45.0, 202.5, 247.5):
+        pr = math.radians(phi)
+        r0 = plateau_r(pr) + 40.0
+        out.append((MERC, "floor", (r0 * math.cos(pr), r0 * math.sin(pr)), phi, 92.0))
+    return out
+
+
+def norm_deg(a):
+    a = math.fmod(a + 180.0, 360.0)
+    if a < 0.0:
+        a += 360.0
+    return a - 180.0
+
+
+def crystals(fq, cq, stal):
+    """The 66 crystal features (south then images) and the number of blocks whose host was not
+    found."""
+    south = []
+    misses = 0
+    for seed, (colour, kind, (sx, sy), az, za) in enumerate(crystal_specs(stal)):
+        ar = math.radians(az)
+        nx, ny = math.cos(ar), math.sin(ar)
+        tx, ty = -ny, nx
+        blocks = []
+        for j in range(4):
+            r = 0.9 - 0.15 * j
+            z = za - 2.2 * j
+            o = 0.8 * math.sin(1.3 * j + 0.7 * seed)
+            bx, by = sx + o * tx, sy + o * ty
+            if kind == "floor":
+                t = march(fq, bx, by, -nx, -ny, z)
+                if t is None:
+                    misses += 1
+                    t = 0.0
+                hx, hy = bx - nx * t, by - ny * t
+            else:
+                t = march(cq, bx, by, nx, ny, z)
+                if t is None:
+                    misses += 1
+                    t = 0.0
+                hx, hy = bx + nx * t, by + ny * t
+            cx, cy = hx + 0.3 * r * nx, hy + 0.3 * r * ny
+            blocks.append({"kind": "capsule",
+                           "center_mm": [round(cx * 1000.0, 1), round(cy * 1000.0, 1), round(z * 1000.0, 1)],
+                           "radius_mm": int(round(r * 1000.0)), "half_length_mm": 1600 - 300 * j,
+                           "tilt_deg": 30 if j % 2 == 0 else 40, "tilt_toward_deg": round(norm_deg(az), 3)})
+        south.append((colour, blocks))
+    features = []
+    for seed, (colour, blocks) in enumerate(south):
+        features.append({"look": "crystal", "seed": seed, "fill_color": colour, "blocks": blocks})
+    swap = {id(CORE): DEEP, id(DEEP): CORE, id(MERC): MERC}
+    for seed, (colour, blocks) in enumerate(south):
+        image = []
+        for b in blocks:
+            c = b["center_mm"]
+            image.append(dict(b, center_mm=[-c[0], -c[1], c[2]],
+                              tilt_toward_deg=round(norm_deg(b["tilt_toward_deg"] + 180.0), 3)))
+        features.append({"look": "crystal", "seed": len(south) + seed, "fill_color": swap[id(colour)],
+                         "blocks": image})
+    return features, misses
+
+
+# ---- Manifest ----------------------------------------------------------------------------------
+
+def mm(v):
+    return int(round(v * 1000.0))
+
+
+def image_points(points):
+    return [[-x, -y] for x, y in points]
+
+
+def rect_ccw(x0, x1, y0, y1):
+    return [[mm(x0), mm(y0)], [mm(x1), mm(y0)], [mm(x1), mm(y1)], [mm(x0), mm(y1)]]
+
+
+def manifest(features):
+    box = {"kind": "box", "center_mm": [0, -366000, 274000], "half_mm": [31000, 4000, 6000], "yaw_deg": 0,
+           "top_inset_mm": [0, 0, 0, -10000]}
+    box_image = dict(box, center_mm=[0, 366000, 274000], yaw_deg=180)
+    zones = [rect_ccw(-370.0, -56.0, -428.0, -422.0), rect_ccw(-54.0, 38.0, -428.0, -376.0),
+             rect_ccw(152.0, 370.0, -428.0, -422.0)]
+    spawn = [{"shape": "polygon", "points_mm": z, "team": 1, "z_span_mm": [270000, 285000]} for z in zones]
+    spawn += [{"shape": "polygon", "points_mm": image_points(z), "team": 2, "z_span_mm": [270000, 285000]}
+              for z in zones]
+    pool = [[mm(30.0 * math.cos(2.0 * math.pi * k / 32)), mm(30.0 * math.sin(2.0 * math.pi * k / 32))]
+            for k in range(32)]
+    return {
+        "name": NAME,
+        "cell_size_mm": 1000,
+        "layers": [
+            {"heightmap": NAME + "_layer0.png", "z_zero_mm": 0, "z_step_mm": Z_STEP_MM,
+             "fill_color": [0.42, 0.33, 0.24, 1.0], "grid_color": [0.30, 0.24, 0.17, 0.35],
+             "height_line_color": [0.26, 0.20, 0.14, 0.45], "fade_color": [0.50, 0.49, 0.47, 1.0],
+             "fade_heights_mm": [80000, 260000]},
+            {"heightmap": NAME + "_layer1.png", "z_zero_mm": 0, "z_step_mm": Z_STEP_MM,
+             "fill_color": [0.36, 0.35, 0.33, 1.0], "grid_color": [0.25, 0.24, 0.22, 0.30],
+             "height_line_color": [0.22, 0.21, 0.19, 0.40], "fade_color": [0.30, 0.25, 0.20, 1.0],
+             "fade_heights_mm": [280000, 360000]},
+        ],
+        "structure_fill_color": [0.47, 0.46, 0.44, 1.0],
+        "structure_grid_color": [0.30, 0.29, 0.27, 0.35],
+        "structure_outline_color": [0.20, 0.19, 0.18, 0.8],
+        "structures": [box, box_image],
+        "features": features,
+        "terrain_paints": [{"layers": [0], "points_mm": pool, "fill_color": [0.60, 0.07, 0.10, 0.90],
+                            "grid_color": [0.85, 0.20, 0.20, 0.40]}],
+        "spawn_zones": spawn,
+        "objectives": [
+            {"kind": "flag_stand", "team": 1, "position_mm": [0, -356000, 280000], "ground_relative": False},
+            {"kind": "flag_stand", "team": 2, "position_mm": [0, 356000, 280000], "ground_relative": False},
+        ],
+        "modes": ["two_flag"],
+        "skybox": {"stars": False,
+                   "sun": {"azimuth_deg": 40, "elevation_deg": 65, "diameter_deg": 0, "color": [0.95, 0.90, 0.82],
+                           "intensity": 0.8, "ambient": 0.75}},
+    }
+
+
+def png16_bytes(q):
+    def chunk(tag, data):
+        body = tag + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
+    ihdr = struct.pack(">IIBBBBB", N, N, 16, 0, 0, 0, 0)
+    raw = bytearray()
+    for iy in range(N - 1, -1, -1):
+        row = array.array("H", q[iy])
+        if sys.byteorder == "little":
+            row.byteswap()
+        raw += b"\x00" + row.tobytes()
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(bytes(raw), 9))
+            + chunk(b"IEND", b""))
+
+
+# ---- Guards and build --------------------------------------------------------------------------
+
+def ramp_steepest():
+    ramp = [p for p in paths() if p[0] == "ramp"][0][1]
+    worst = 0.0
+    for (ax, ay, za, _), (bx, by, zb, _) in zip(ramp, ramp[1:]):
+        worst = max(worst, abs(za - zb) / math.hypot(bx - ax, by - ay))
+    return worst
+
+
+def build():
+    floor, way, _ = floor_pre()
+    ceil, stal = ceiling(floor, way)
+    for iy in range(N):
+        y = iy - HALF
+        for ix in range(N):
+            if not inside_outline(ix - HALF, y):
+                floor[iy][ix] = ceil[iy][ix]
+    fq = quantise(floor)
+    cq = quantise(ceil)
+    order = 0
+    clamps = 0
+    min_path = 1e9
+    for iy in range(N):
+        y = iy - HALF
+        frow, crow, wrow = fq[iy], cq[iy], way[iy]
+        for ix in range(N):
+            if frow[ix] > crow[ix]:
+                order += 1
+            if not (0 <= frow[ix] <= 65535 and 0 <= crow[ix] <= 65535):
+                clamps += 1
+            if wrow[ix] and inside_outline(ix - HALF, y):
+                min_path = min(min_path, (crow[ix] - frow[ix]) / 100.0)
+    features, misses = crystals(fq, cq, stal)
+    stats = {"order": order, "clamps": clamps, "min_path": min_path, "misses": misses,
+             "minors": 2 * len(stal[3]), "crystals": len(features), "ramp": ramp_steepest()}
+    outputs = {NAME + ".json": (json.dumps(manifest(features), indent=2) + "\n").encode(),
+               NAME + "_layer0.png": png16_bytes(fq), NAME + "_layer1.png": png16_bytes(cq)}
+    return outputs, stats
+
+
+def main():
+    here = os.path.dirname(os.path.abspath(__file__))
+    outputs, stats = build()
+    print("stalactite: minors {}, crystals {}, min_clearance_path_m {:.2f}".format(
+        stats["minors"], stats["crystals"], stats["min_path"]))
+    if stats["order"] > 0:
+        print("stalactite: refusing to write: layer order guard failed ({} samples)".format(stats["order"]))
+        return 1
+    if stats["clamps"] > 0:
+        print("stalactite: refusing to write: quantisation guard failed ({} samples)".format(stats["clamps"]))
+        return 1
+    if stats["ramp"] > TAN16:
+        print("stalactite: refusing to write: ramp guard failed (steepest step {:.2f} deg)".format(
+            math.degrees(math.atan(stats["ramp"]))))
+        return 1
+    if stats["misses"] > 0:
+        print("stalactite: refusing to write: crystal guard failed ({} blocks without a host within 60 m)".format(
+            stats["misses"]))
+        return 1
+    if "--check" in sys.argv[1:]:
+        for name, data in outputs.items():
+            path = os.path.join(here, name)
+            if not os.path.exists(path) or open(path, "rb").read() != data:
+                print(name + " differs")
+                return 1
+        return 0
+    for name, data in outputs.items():
+        with open(os.path.join(here, name), "wb") as f:
+            f.write(data)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
