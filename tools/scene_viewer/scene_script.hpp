@@ -139,6 +139,9 @@ enum class SceneFunnelStage { k_team, k_loadout, k_spawn, k_reopen };
 ///   live at `t = 0`; `k_air` keeps `makeSpawnState`'s own 10 m spawn height, falling from there.
 enum class SceneSpawn { k_ground, k_air };
 
+/// \brief Largest `aim_lead` lag, ms. Engineering choice.
+inline constexpr std::int64_t k_scene_aim_lag_max_ms = 1000;
+
 /// \brief One scripted command and when it starts.
 /// \detail `duration_ms` is the held interval for the
 /// `_hold`/`jet`/`ski`/`attach`/`laser`/`move`/`thrust_z` kinds (an instantaneous kind --
@@ -146,10 +149,10 @@ enum class SceneSpawn { k_ground, k_air };
 /// `slot` is only meaningful for `k_switch` (an `InventorySlot` value, 0..4); `move_dir` is the
 /// travel direction for `k_move` (`'f'`/`'b'`/`'l'`/`'r'`) or the vertical thrust direction for
 /// `k_thrust_z` (`'u'`/`'d'`); `yaw_deg`/`pitch_deg` only for `k_look`; `target_agent` only for
-/// `k_aim_at`. `at_ms == 0` is a perfectly ordinary start time, not a special case: tick 0 is
-/// stepped like every other tick (see `inputForTick`), so a `fire@0`/`jump@0` action fires. `agent`
-/// is which scripted agent this action drives -- 0 is the ego, the default when no `<i>:` `--do`
-/// prefix is given.
+/// `k_aim_at`/`k_aim_lead`; `aim_lag_ms` only for `k_aim_lead`. `at_ms == 0` is a perfectly
+/// ordinary start time, not a special case: tick 0 is stepped like every other tick (see
+/// `inputForTick`), so a `fire@0`/`jump@0` action fires. `agent` is which scripted agent this
+/// action drives -- 0 is the ego, the default when no `<i>:` `--do` prefix is given.
 struct SceneAction {
     enum class Kind {
         k_fire,
@@ -196,6 +199,15 @@ struct SceneAction {
         /// while its view stays what `k_look` says. Not resolved by `inputForTick`; see
         /// `aimPointForTick`.
         k_aim_point,
+        /// The acting agent aims where the round of the weapon it holds meets `target_agent`,
+        ///   with `aim_lag_ms` of first-order lag; level, latest-wins among `k_aim_at`,
+        ///   `k_aim_lead` and `k_aim_point` (see `aimLeadForTick`). Grammar
+        ///   `aim_lead:<i>[:<lag_ms>]@<ms>`. The target is assumed to keep its velocity: against
+        ///   a running or skiing target every ranged hand weapon leads well to 50 m, against a
+        ///   jetting or falling one only bullets and short ranges do. With melee, the arm or an
+        ///   empty slot held it faces the target like `k_aim_at`. Not resolved by `inputForTick`;
+        ///   see `sceneInputsForTick` (scene_runner.hpp).
+        k_aim_lead,
         /// The wrist laser (`PlayerControls::laser_held`), token `laser:<ms>`, the same form as
         /// `jet:<ms>`: held for `duration_ms`. The real game sets it from V; the sim copies it into
         /// `AgentLook::laser_on`, so the acting agent's left arm points and its beam is drawn. With
@@ -216,8 +228,10 @@ struct SceneAction {
     double pitch_deg = 0.0;
     /// Which `SceneScript::agents` index this action drives. 0 = the ego, the default.
     int agent = 0;
-    /// `k_aim_at` only: the `SceneScript::agents` index `agent` aims at.
+    /// `k_aim_at` and `k_aim_lead`: the `SceneScript::agents` index `agent` aims at.
     int target_agent = 0;
+    /// `k_aim_lead` only: the lag in ms, 0..k_scene_aim_lag_max_ms.
+    std::int64_t aim_lag_ms = 0;
     /// `k_aim_point` only: the point `agent` aims at, in world mm.
     Vec3d aim_point;
 };
@@ -548,6 +562,12 @@ struct SceneScript {
     /// else is a filesystem path (parent directories created by the writer, never here). See
     /// `scene_runner.hpp`'s `appendTrace` for the format.
     std::string trace_path;
+    /// `--digest <path>|-`: `""` (the default) writes no digest; `"-"` writes it to stdout;
+    ///   anything else is a filesystem path (parent directories created by the writer, never
+    ///   here). `--digest -` with `--trace -` is `"--digest - and --trace - both write stdout"`.
+    ///   scene_trace writes it (format: scene_digest.hpp); scene_viewer refuses it with exit 2
+    ///   (`scene_viewer: --digest needs scene_trace`).
+    std::string digest_path;
     /// `--until <ms>`: the last simulated tick's time when no `--at` is given. See
     /// `scene_runner.hpp`'s `lastSceneTick` for how it combines with `shots_ms`/ `actions`.
     std::int64_t until_ms = 0;
@@ -668,7 +688,8 @@ struct SceneScript {
 ///   --flag-ahead '<v>'"`), `--verify-determinism`, `--predict <i>`, `--laser` (no value),
 ///   `--gpu-debug` (no value),
 ///   `--knowledge` (no value), a `<i>:` prefix on a `--do` element (targets `agents[i]`; absent =
-///   `agents[0]`) and the `aim_at:<i>` action. On success, `shots_ms` comes back sorted ascending
+///   `agents[0]`), the `aim_at:<i>` action, the `aim_lead:<i>[:<lag_ms>]` action and `--digest
+///   <path>|-` (see `SceneScript::digest_path`). On success, `shots_ms` comes back sorted ascending
 ///   and deduplicated, `agents[0]` is always present (built from
 ///   `--suit`/`--loadout`/`--weapons`/`--arm-item`/`--grenade <chassis>:<payload>`/`--ego-team`/
 ///   `--spawn-xy`/`--spawn`/`--name`), and every field `args` did not set keeps `SceneScript`'s own
@@ -681,7 +702,14 @@ struct SceneScript {
 ///   unknown `--agent` key, an out-of-range `--agent` `team`/`loadout`/`flag`, a `<i>:`/`aim_at`
 ///   target naming an agent that doesn't exist by the END of parsing, a malformed `--spawn-xy`, a
 ///   negative `--until`, `--verify-determinism` together with `--trace -` (the two runs would
-///   interleave on stdout), a `--predict` value that is not an integer (`"invalid --predict
+///   interleave on stdout), `--digest -` together with `--trace -` (`"--digest - and --trace -
+///   both write stdout"`, checked after the whole argv in either order), the `aim_lead` errors in
+///   the order the parser meets them (not 2 or 3 tokens: `"aim_lead needs a target agent
+///   index"`; a target that is not a decimal integer >= 0: `"aim_lead: invalid target '<v>'"`; a
+///   lag that is not a decimal integer in `[0, k_scene_aim_lag_max_ms]`: `"aim_lead: invalid lag
+///   '<v>'"`; by the END of parsing a target outside `0..agents.size()-1`: `"aim_lead: agent <i>
+///   does not exist"`, and a target equal to the acting agent: `"aim_lead: agent <i> aims at
+///   itself"`), a `--predict` value that is not an integer (`"invalid --predict
 ///   '<v>'"`), a repeated `--predict` (`"--predict given twice"`), or a `--predict` index naming no
 ///   agent by the END of parsing, i.e. outside `0..agents.size()-1` (`"--predict: agent <i> does
 ///   not exist"`)). Pure: no filesystem access (`--out`/`--trace`'s values are stored as-is, never
@@ -705,12 +733,13 @@ struct SceneScript {
 ///   from `tick`. Tick 0 is not a special case: an action with `at_ms == 0` (e.g. `fire@0`)
 ///   contributes its edge on tick 0 exactly as any other tick would -- the caller steps tick 0
 ///   through `stepWorld` the same way it steps every later tick, so that edge reaches the sim.
-///   `k_aim_at` contributes nothing here (it needs live world positions `inputForTick` doesn't
-///   have -- see `aimAtTargetForTick` and `scene_runner.hpp`'s `sceneInputsForTick`, which resolves
-///   it and overwrites `view_yaw`/`view_pitch`/`aim_target` when it applies, ignoring whatever a
-///   `k_look` for the same agent/tick set here). `controls.aim_target` is otherwise left at its
-///   default (nullopt) -- this function has no world state to derive a base point from; the caller
-///   overwrites it every tick from the agent's live position and the returned view_yaw/view_pitch.
+///   `k_aim_at`, `k_aim_lead` and `k_aim_point` contribute nothing here (it needs live world
+///   positions `inputForTick` doesn't have -- see `aimAtTargetForTick` and `scene_runner.hpp`'s
+///   `sceneInputsForTick`, which resolves it and overwrites `view_yaw`/`view_pitch`/`aim_target`
+///   when it applies, ignoring whatever a `k_look` for the same agent/tick set here).
+///   `controls.aim_target` is otherwise left at its default (nullopt) -- this function has no world
+///   state to derive a base point from; the caller overwrites it every tick from the agent's live
+///   position and the returned view_yaw/view_pitch.
 /// \pre `0 <= agent_index < script.agents.size()`.
 [[nodiscard]] PlayerInputState inputForTick(SceneScript const& script, int agent_index,
                                             std::int64_t tick);
@@ -722,7 +751,8 @@ struct SceneScript {
 /// \brief The active `k_aim_at` target for `agent_index` at `tick`: the `target_agent` of the
 ///   `k_aim_at` action of that agent with the greatest `at_ms <= tick * 10`, or `std::nullopt` when
 ///   no such action covers the tick (latest-wins, level, like `k_look`/ `k_switch` in
-///   `inputForTick`).
+///   `inputForTick`), and nullopt whenever a `k_aim_lead` wins under `aimLeadForTick`'s rule.
+///   `k_aim_point` does not affect it.
 /// \pre None. Pure.
 [[nodiscard]] std::optional<int> aimAtTargetForTick(SceneScript const& script, int agent_index,
                                                     std::int64_t tick);
@@ -731,9 +761,25 @@ struct SceneScript {
 /// \detail Grammar `aim_point:<x>,<y>,<z>@<ms>` (world mm, three finite numbers, else
 ///   `"aim_point needs x,y,z"`), with the usual `<i>:` prefix: the agent's `aim_target` is that
 ///   point from `at_ms` on, level and latest-wins, while the view stays what `look` says, so the
-///   agent aims off its view ray. Between `aim_at` and `aim_point` of one agent the greater `at_ms`
-///   wins; a tie goes to `aim_at`: nullopt whenever such an `aim_at` wins. Pure.
+///   agent aims off its view ray. Nullopt whenever a `k_aim_at` or a `k_aim_lead` wins under
+///   `aimLeadForTick`'s rule. Pure.
 [[nodiscard]] std::optional<Vec3d> aimPointForTick(SceneScript const& script, int agent_index,
                                                    std::int64_t tick);
+
+/// \brief The active `k_aim_lead` of one agent at one tick.
+struct SceneAimLead {
+    int target_agent = 0;     ///< the `SceneScript::agents` index aimed at
+    std::int64_t lag_ms = 0;  ///< 0..k_scene_aim_lag_max_ms
+};
+
+/// \brief The active `k_aim_lead` of `agent_index` at `tick`, or nullopt.
+/// \detail Among the agent's `k_aim_at`, `k_aim_lead` and `k_aim_point` actions with `at_ms <=
+///   tick * 10`, the greatest `at_ms` wins; on equal `at_ms` `k_aim_lead` beats `k_aim_at` beats
+///   `k_aim_point`; within one kind the later action in script order wins. Returns the winning
+///   `k_aim_lead`'s target and lag when one wins, else nullopt (also with no aim action at all).
+///   Pure.
+/// \pre None.
+[[nodiscard]] std::optional<SceneAimLead> aimLeadForTick(SceneScript const& script, int agent_index,
+                                                         std::int64_t tick);
 
 }  // namespace unbound::tools
