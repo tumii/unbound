@@ -70,7 +70,6 @@ namespace detail {
 /// \brief `k_shotgun_break_deg` in radians.
 [[nodiscard]] double shotgunBreakMaxRad();
 
-/// \todo ISSUE 26-11-29-05 Pistol reload does not show in first person at level aim
 /// \brief The pistol magazine's travel out of the grip for `suit`: `grip_span + palm_half.right`
 ///   of `suitHand(suit)` (the right fist's lowest point below the gun's bottom face) plus
 ///   `k_pistol_magazine_clearance`.

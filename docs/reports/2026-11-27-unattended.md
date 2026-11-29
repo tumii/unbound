@@ -1,6 +1,6 @@
 # Unattended run 2026-11-27
 
-Next: D39, O10
+Next: D40, O10
 
 Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11-27, runway `docs/plans/PLAN-RUNWAY-sidearms.md`). Lane 2 runs PLAN-screen-space-outlines (art-ultra), then PLAN-crease-outline-removal, then small plans from `docs/backlog/playtest-findings-11-25.md` (planner-27-aux).
 
@@ -45,6 +45,7 @@ Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11
 - D36: ISSUE 26-11-28-23 closed without a geometry change, on the developer's word: the 23 x 16 m slab the critic measured is the base's back slab, which the map already has; the front apron matches the reference's front slab. Applied by the orchestrator as a doc commit, no coder.
 - D37: SA-7a merged after one round without a fix round: the reviewer's leftovers were nits and two test gaps (`pistolMagazinePose` at the reload aim untested; acceptance 3 checked only through `reloadHoldAim` for most cases), and the critic's should-fix (first-person arms crossing the view centre at -70, against the plan's "leaves the bottom") is a design call, filed as ISSUE 26-11-29-01 with P-ARM-76 step 4 rewritten to the pictures.
 - D38: SA-7b merged after one wording round (a stale `k_reload_hand_in` sentence; the revolver's end test named after the pistol) plus a Doxygen-only contract-gap round that defined the left palm centre; the tester was not rerun after it, since its sweep already checks that point. The critic's three should-fix items (drum cut at 0.4, a possible heavy drum graze, the pistol reload invisible in first person at level aim) are filed as ISSUE 26-11-29-03 to -05, not sent to a fix round: the cut is what the plan specifies, and the other two need a measurement or an SA-7a hold decision.
+- D39: Benjamin accepted ISSUE 26-11-29-01 (the arm crossing the first-person view during the side-arm reload hold looking far down; the heavy pistol near level at -70) and ISSUE 26-11-29-05 (the pistol reload not visible in first person at level aim); both closed, recorded as accepted in the animation status, P-ARM-76 step 4 dropped.
 
 ## Open points
 - O1 (closed, D18): worktrees `agent-a68596cb99723cfea` (uncommitted `app/match_hud_view.*` edits) and `agent-a90de8ab71446d9f4` (uncommitted `maps/tools/ta_to_source.py` edit and two `ta_fit*_probe.py` scripts) were kept, not removed: their work is on no branch. Keep or discard?
@@ -56,7 +57,7 @@ Lanes: lane 1 runs PLAN-handover-large-hang, then the sidearm series (planner-11
 
 - O7: after the P-MOD-85 playtest, keep placed deployables falling as deployables, or rework the fall as a projectile that becomes a deployable on landing (planner's estimate: about 6 weapon types, 3 projectile bodies, a turret drawn as a projectile in both renderers; a three-plan series)?
 - O8 (answered, D35): arx_novena_ta apron: built to the plan at 60.8 m wide and 10.8 m deep; the art critic measures the bridge in `screenshots/ArxBase.webp` at about 23 m wide and 16 m deep. Narrower, deeper bridge as a follow-up? (Decide line in P-MAP-108.)
-- O9: ISSUE 26-11-29-01: during the side-arm reload hold looking far down, the right arm crosses the middle of the first-person view for about 0.4 s, and the heavy pistol at -70 comes up almost level at helmet height. Accept, or keep the arms out of the centre?
+- O9 (answered, D39): ISSUE 26-11-29-01: during the side-arm reload hold looking far down, the right arm crosses the middle of the first-person view for about 0.4 s, and the heavy pistol at -70 comes up almost level at helmet height. Accept, or keep the arms out of the centre?
 
 ## Plans
 
