@@ -1052,6 +1052,7 @@ struct SidearmHarnessDraw {
 ///   would run through it) or in the hand (`s == 1`, it would cross the hand). From state alone,
 ///   so a joined client draws the same. Pure.
 /// \pre `aim.frame` unit; as `humanArmPoses`.
+/// \todo ISSUE 26-11-29-06 Side-arm ring hidden at rest and in the hand; hand contacts left
 [[nodiscard]] std::optional<SidearmHarnessDraw> sidearmHarnessDraw(
     unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
     unbound::WeaponAim const& aim, unbound::TickPoint now, unbound::BodyMotion const& motion);
