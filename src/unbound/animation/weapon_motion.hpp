@@ -285,9 +285,10 @@ struct WeaponPartPoses {
     std::optional<ReloadMotion> const reload = reloadMotion(state, now);
     if (!reload.has_value() || reload->kind == ReloadKind::k_shotgun_break) return result;
     double const p = reload->progress;
-    if (p >= k_pistol_magazine_seated_from) return result;
+    bool const pistol = reload->kind == ReloadKind::k_pistol_magazine;
+    if (p >= (pistol ? k_pistol_magazine_seated_from : k_reload_hand_out)) return result;
     WeaponBoxPose const held = heldWeaponPose(state, reloadHoldAim(state, aim, now));
-    if (reload->kind == ReloadKind::k_pistol_magazine) {
+    if (pistol) {
         result.parts[0] = WeaponPartPose{
             WeaponPartShape::k_box,
             WeaponBoxPose{*detail::pistolMagazineCenter(held, state.spawn.suit_type, p),

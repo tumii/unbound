@@ -16,7 +16,7 @@
 namespace unbound {
 
 /// \brief The reload progress by which the left hand has reached its reload target (both
-///   reloads), and the length of each fifth of the pistol's magazine schedule.
+///   reloads, both side arms), and the length of each fifth of the revolver's drum schedule.
 inline constexpr double k_reload_hand_in = 0.2;
 
 /// \brief The reload progress from which the left hand returns to its normal hold (both reloads).
