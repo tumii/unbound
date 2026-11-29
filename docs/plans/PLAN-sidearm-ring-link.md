@@ -104,7 +104,7 @@ Depth was sampled every 12 mm over the gun's parts (fold 1, trigger box excepted
   - Today's arc reaches up to 27.7 mm into the right forearm (medium revolver at +60; light thumper 13.7 at 0).
   - The ring length changes along the arc by at most 1.5 mm, because the posed wrist lies up to 1.5 mm from the rest wrist carried by the forearm bone.
 - Arc into the held box with the new pin (round 2, `arc_B`): up to 28.2 mm. Arc into a wrist-straightened hand with its roll kept (`arc_S`): up to 31.4 mm. Both rejected: only an arc end fixed to the forearm clears.
-- The settle turns the hand by light 53 to 123 degrees, medium 42 to 86, heavy 140 to 149 (mostly a roll about the barrel). It lasts 5 ms on the draw and 10 ms at the start of the put-away. Benjamin chose this over the arc that cuts the forearm (2026-11-29).
+- The settle turns the hand by light 53 to 123 degrees, medium 42 to 86, heavy 140 to 149 (mostly a roll about the barrel). It lasts 20 ms at the end of the draw and 20 ms at the start of the put-away (first planned as 5 and 10 ms; see the hand-follow bound below). Benjamin chose this over the arc that cuts the forearm (2026-11-29).
 - In the held pose the ring is up to 31 mm longer or shorter than along the arc; it is drawn at its current length (as today's strap).
 
 ### Modules and files
@@ -121,6 +121,7 @@ Depth was sampled every 12 mm over the gun's parts (fold 1, trigger box excepted
   - `sidearmDrawSettleShare`, `sidearmPutAwayStraightenShare`;
   - `detail::sidearmLinkTarget`.
 - `src/unbound/animation/human_arm_pose.cpp/.hpp`: the draw and put-away right-hand rules and their Doxygen.
+- `src/unbound/animation/weapon_motion.hpp`: `sidearmHandShare`'s draw case (one call and one Doxygen phrase).
 - `src/unbound/render/entity_effects.hpp/.cpp`: `SidearmHarnessDraw` carries the ring; `addSidearmHarness` draws it.
 - No new target, no new dependency edge (`:human_arm` already depends on `:forearm_mount`, `//unbound/modelling:forearm_mounts` and `:forearm_hull`; render already on `:weapon` and `:human_arm`). Presentation only: no sim, wire, kernel hash, snapshot or threading change.
 
@@ -130,14 +131,24 @@ Depth was sampled every 12 mm over the gun's parts (fold 1, trigger box excepted
 - `k_sidearm_ring_bar_radius = 3 * mm` (`forearm_mounts.hpp`): the round bar's radius. Engineering. The back bar's surface then stays at least 4.7 mm inside the core forearm.
 - `k_sidearm_pin_depth_share = 0.5` (`sidearm_hand.hpp`): the dorsal line's distance from the forearm axis, as a share of the core forearm radius at the elbow (probe round 1).
 - `k_sidearm_ring_arc_segments = 6` (`sidearm_hand.hpp`): segments of the round front end; engineering.
+- Hand-follow bound (addendum after the first coder run):
+  - `resolveHandFollow` (`animation/hand_follow.hpp`) reads any hand turn faster than `k_hand_follow_jump_rad_per_ms` (20 degrees/ms) as a jump.
+  - The heavy's settle is up to 149 degrees, eased by smoothstep (peak rate 1.5 times the mean). In 5 ms (settle) or 10 ms (straighten) that breaks the bound: `hand_follow_test` failed on the heavy (draw 2->1, 3->1; put-away 1->2, 1->3; turning inside the window).
+  - The coder measured a 20 ms settle, [3/5, 1) of the draw: it clears every draw failure (about 11 degrees/ms mean times 1.5).
+  - So both turns take 20 ms:
+    - the draw's settle [3/5, 1);
+    - the put-away's straighten [0, 2/15).
+  - The reach keeps its verified 25 ms. On the draw the gun's arc overlaps the end of the reach.
+- Draw (side arm only; the melee keeps `k_sidearm_reach_end`, `k_sidearm_swing_end`, `sidearmDrawHandShare` and `sidearmDrawOpenShare` unchanged):
+  - reach [0, 1/2) (`k_sidearm_reach_end`): the hand moves from its start to the link hand, opening;
+  - arc [3/10, 3/5) (`k_sidearm_draw_arc_start`, `k_sidearm_draw_arc_end`): the gun swings in by `sidearmDrawArcShare`. It starts while the hand finishes its reach and lands 5 ms after the hand has arrived;
+  - [1/2, 3/5): the hand waits open on the link hand;
+  - [3/5, 1): the hand closes (`sidearmDrawGripOpenShare`) and settles from the link hand to the held grip by `sidearmDrawSettleShare` (20 ms).
 - Put-away:
-  - `k_sidearm_straighten_end = 1/15` (10 ms of 150): the hand turns the gun from the held grip into the link hand.
-  - `k_sidearm_open_end` 1/15 -> `2/15` (20 ms): the hand opens over [1/15, 2/15), and the gun starts its arc back at 2/15.
-  - `k_sidearm_swing_back_end` stays `k_tube_in_end` (13/30), so the arc back takes 45 ms (today 55).
-- Draw: unchanged keys:
-  - reach [0, 1/2): the hand moves from its start to the link hand, opening;
-  - arc [1/2, 9/10): the hand waits open on the link hand;
-  - [9/10, 1): the hand closes (`sidearmDrawOpenShare`) and settles from the link hand to the held grip by `sidearmDrawSettleShare`.
+  - `k_sidearm_straighten_end = 2/15` (20 ms of 150): the hand turns the gun from the held grip into the link hand.
+  - `k_sidearm_open_end` 1/15 -> `1/6` (25 ms): the hand opens over [2/15, 1/6), and the gun starts its arc back at 1/6, when the hand also leaves.
+  - `k_sidearm_swing_back_end` stays `k_tube_in_end` (13/30), so the arc back takes 40 ms (today 55).
+- `weapon_motion.hpp` `sidearmHandShare` takes `sidearmDrawArcShare(t)` for the draw in place of `sidearmDrawHandShare(t)`.
 
 ### Public API sketch
 
@@ -274,19 +285,39 @@ struct SidearmSnapPose {
                                               BoneFrame const& right_forearm,
                                               HumanArmPose const& right_arm, double hand_share);
 
-/// \brief The draw's settle share at progress `t` (`ease = armReadyEase`): 0 for `t <
-///   k_sidearm_swing_end`; `ease((t - k_sidearm_swing_end) / (1 - k_sidearm_swing_end))` below 1;
-///   1 from 1. Continuous, non-decreasing, zero slope at both bounds; `1 - sidearmDrawOpenShare(t)`
-///   on [k_sidearm_swing_end, 1]. Pure.
+/// \brief The side-arm draw's progress at which the gun starts its arc about the pin: 3/10 (the
+///   hand is still finishing its reach, `k_sidearm_reach_end`).
+inline constexpr double k_sidearm_draw_arc_start = 3.0 / 10.0;
+
+/// \brief The side-arm draw's progress at which the gun is in the link hand and the hand starts to
+///   close and settle: 3/5. The settle then takes 2/5 of the draw (20 ms of 50), so the hand turns
+///   below `k_hand_follow_jump_rad_per_ms` on every suit.
+inline constexpr double k_sidearm_draw_arc_end = 3.0 / 5.0;
+
+/// \brief The side arm's hand share (its arc) in the draw at progress `t` (`ease =
+///   armReadyEase`): 0 for `t <= k_sidearm_draw_arc_start`; `ease((t - k_sidearm_draw_arc_start)
+///   / (k_sidearm_draw_arc_end - k_sidearm_draw_arc_start))` below `k_sidearm_draw_arc_end`; 1 from
+///   there. Continuous, non-decreasing, zero slope at both bounds. Pure.
+[[nodiscard]] double sidearmDrawArcShare(double t);
+
+/// \brief The draw's settle share at progress `t`: 0 for `t < k_sidearm_draw_arc_end`;
+///   `armReadyEase((t - k_sidearm_draw_arc_end) / (1 - k_sidearm_draw_arc_end))` below 1; 1 from
+///   1. Continuous, non-decreasing, zero slope at both bounds. Pure.
 [[nodiscard]] double sidearmDrawSettleShare(double t);
 
+/// \brief The right hand's open share in the side-arm draw at progress `t`:
+///   `armReadyEase(t / k_sidearm_reach_end)` below `k_sidearm_reach_end`, 1 on
+///   [`k_sidearm_reach_end`, `k_sidearm_draw_arc_end`), `1 - sidearmDrawSettleShare(t)` on
+///   [`k_sidearm_draw_arc_end`, 1), 0 from 1. In [0, 1]; continuous; 0 at 0 and 1. Pure.
+[[nodiscard]] double sidearmDrawGripOpenShare(double t);
+
 /// \brief The put-away's progress at which the hand has turned the gun from the held grip into the
-///   link hand: 1/15 (10 ms of 150).
-inline constexpr double k_sidearm_straighten_end = 1.0 / 15.0;
+///   link hand: 2/15 (20 ms of 150, below `k_hand_follow_jump_rad_per_ms` on every suit).
+inline constexpr double k_sidearm_straighten_end = 2.0 / 15.0;
 
 /// \brief The put-away's progress at which the hand is fully open and the gun starts its arc
-///   back: 2/15 (20 ms of 150); also when the hand leaves for the next gun.
-inline constexpr double k_sidearm_open_end = 2.0 / 15.0;
+///   back: 1/6 (25 ms of 150); also when the hand leaves for the next gun.
+inline constexpr double k_sidearm_open_end = 1.0 / 6.0;
 
 /// \brief The put-away's straighten share at progress `t`: 0 for `t <= 0`; `armReadyEase(t /
 ///   k_sidearm_straighten_end)` below `k_sidearm_straighten_end`; 1 from there. Continuous,
@@ -324,7 +355,9 @@ namespace detail {
 }  // namespace detail
 ```
 
-`k_sidearm_reach_end`, `k_sidearm_swing_end`, `k_sidearm_swing_back_end`, `sidearmDrawHandShare` and `sidearmDrawOpenShare` keep their declarations and Doxygen.
+`k_sidearm_reach_end`, `k_sidearm_swing_end`, `k_sidearm_swing_back_end`, `sidearmDrawHandShare` and `sidearmDrawOpenShare` keep their declarations and values. After this plan the side-arm draw no longer reads `k_sidearm_swing_end`, `sidearmDrawHandShare` or `sidearmDrawOpenShare`; only the melee grab does. Add to each of their briefs one sentence: "Used by the melee grab; the side-arm draw uses `sidearmDrawArcShare` / `sidearmDrawGripOpenShare`."
+
+`src/unbound/animation/weapon_motion.hpp` `sidearmHandShare`: the draw case becomes `t < 1.0 ? sidearmDrawArcShare(t) : 1.0`, and its Doxygen says `sidearmDrawArcShare(t)` where it said `sidearmDrawHandShare(t)`. Nothing else in the file changes.
 `sidearmPutAwayOpenShare`'s old Doxygen ("armReadyEase(t / r) below r") is replaced as above.
 `sidearmInHandBox`'s Doxygen is unchanged.
 Its sentence "so `weaponBoxPoses`' switch from the snap pose's gun to `heldWeaponPose` at `t = 1` is seamless" still holds: at `t = 1` the settle share is 1 and the `s == 1` gun is the held hand's.
@@ -334,13 +367,14 @@ Its sentence "so `weaponBoxPoses`' switch from the snap pose's gun to `heldWeapo
 - **Side-arm draw.** Replace the sentence from "the right hand `k_grip`, its target `detail::slerpedHand(R0, grip(B, weapon, right), ...`" through "from there on" with:
   - The right hand holds `k_grip`. With `G = grip(B, weapon, right)` and `Λ = detail::sidearmLinkTarget(state, T, G, h, K.right)`, where `h` is the right arm's elbow hint of this rule (the settled hold's side-arm pole hint):
     - for `t < k_sidearm_reach_end` (1/2) its target is `detail::slerpedHand(R0, Λ, ease(t / k_sidearm_reach_end), K.right)`: the hand turns into the link hand;
-    - on [1/2, `k_sidearm_swing_end`) (9/10) it is `Λ`: the open hand straight on the forearm while the gun arcs in;
-    - on [9/10, 1) it is `detail::slerpedHand(Λ, G, sidearmDrawSettleShare(t), K.right)`: the hand closes and turns the gun into the hold.
-  - So on [1/2, 9/10) the solved right arm's hand axes are `sidearmLinkHandAxes(suit, forearmBone(T, A.right, k_right))` within 1e-9.
-  - The text on `R0`, the grip, the open share, the elbow hint and the outgoing tube rule stays.
+    - on [1/2, `k_sidearm_draw_arc_end`) (3/5) it is `Λ`: the open hand straight on the forearm while the gun lands (its arc runs over [3/10, 3/5));
+    - on [3/5, 1) it is `detail::slerpedHand(Λ, G, sidearmDrawSettleShare(t), K.right)`: the hand closes and turns the gun into the hold.
+  - So on [1/2, 3/5) the solved right arm's hand axes are `sidearmLinkHandAxes(suit, forearmBone(T, A.right, k_right))` within 1e-9.
+  - Its `open_share` is `sidearmDrawGripOpenShare(t)` (opening while it reaches, open while the gun lands, closing during the settle).
+  - The text on `R0`, the grip, the elbow hint and the outgoing tube rule stays.
 - **Side-arm put-away.** Replace the right-hand part, from "with `r = k_sidearm_open_end` (1/15, ..." through "the incoming tube gun's grip `grip(P.incoming.box, ...)`, equal to `T_in` at `e`)", with:
   - Definitions:
-    - `q = k_sidearm_straighten_end` (1/15) and `r = k_sidearm_open_end` (2/15);
+    - `q = k_sidearm_straighten_end` (2/15) and `r = k_sidearm_open_end` (1/6);
     - `e`, `B'`, `w_prev`, `T_in` as before;
     - `G' = grip(B', w_prev, right)`;
     - `Λ = detail::sidearmLinkTarget(state, T, G', h0, K.right)`, with `h0` the elbow hint this rule gives at share 0 (the side-arm hold's pole hint, or the carry's hint in the carry case).
@@ -350,7 +384,7 @@ Its sentence "so `weaponBoxPoses`' switch from the snap pose's gun to `heldWeapo
     - `detail::slerpedHand(Λ, T_in, ease((t_s - r) / (e - r)), K.right)` after (the hand turns, it does not lerp).
   - `open_share` is `sidearmPutAwayOpenShare(t_s, e)`.
   - From `t_s >= e` the rules above stand (equal to `T_in` at `e`).
-  - The elbow-hint sentence stays with `r` now 2/15.
+  - The elbow-hint sentence stays with `r` now 1/6.
   - The left-hand part (`k_sidearm_swing_back_end`) is unchanged.
 
 `src/unbound/render/entity_effects.hpp`:
@@ -385,9 +419,10 @@ void addSidearmHarness(...);  // signature unchanged
 | `unbound/modelling/suit/forearm_mounts.hpp` | `//unbound/modelling:forearm_mounts` | 191 |
 | `src/unbound/animation/sidearm_hand.hpp`, `human_arm_pose.hpp` | `//src/unbound/animation:human_arm` | 188 |
 | `src/unbound/render/entity_effects.hpp` | `//src/unbound/render:entity_effects` | 23 |
+| `src/unbound/animation/weapon_motion.hpp` | `//src/unbound/animation:weapon` | 134 |
 
 - No header that most of the tree includes.
-- Size: 7 changed files in 3 modules. The modelling change is one data header in step 1. About 80 to 110 coder turns.
+- Size: 8 changed files in 3 modules. The modelling change is one data header in step 1. About 80 to 110 coder turns.
 - Not beside a plan that edits `human_arm_pose.cpp` or `sidearm_hand.hpp`.
 
 ### Derived data
@@ -423,8 +458,10 @@ The tester rewrites these from the new contract:
   - `points[5] == attach`;
   - the spacing of the front end.
 - The share functions meet their Doxygen. `sidearmDrawHandShare`, `sidearmDrawOpenShare`, `k_sidearm_reach_end` and `k_sidearm_swing_end` are unchanged (the melee tests pass unmodified).
-- During a side-arm draw at `t` in [1/2, 9/10) the right arm's hand axes equal `sidearmLinkHandAxes(suit, forearmBone(T, A.right, k_right))` within 1e-9, and the drawn side-arm box equals `sidearmSnapPose(...).gun` on the same arm.
-- During a put-away at `t_s` in [1/15, 2/15) the right arm's hand axes equal the link hand axes the same way. At `t_s = 0` the right target is the held grip and the open share 0.
+- During a side-arm draw at `t` in [1/2, 3/5) the right arm's hand axes equal `sidearmLinkHandAxes(suit, forearmBone(T, A.right, k_right))` within 1e-9, and the drawn side-arm box equals `sidearmSnapPose(...).gun` on the same arm.
+- During a put-away at `t_s` in [2/15, 1/6) the right arm's hand axes equal the link hand axes the same way. At `t_s = 0` the right target is the held grip and the open share 0.
+- `//src/unbound/animation:hand_follow_test` passes unmodified for every suit: no exclusion added and `k_hand_follow_jump_rad_per_ms` / `_mm_per_ms` unchanged.
+- `sidearmHandShare` (`weapon_motion.hpp`) uses `sidearmDrawArcShare` for the draw. The melee grab's code and tests are unchanged.
 - `addSidearmHarness` emits `k_sidearm_ring_arc_segments + 3` cylinders and as many spheres per side arm (`entity_effects_test`).
 - ISSUE 26-10-26-07's file is deleted and `grep -rn "26-10-26-07"` finds no code link. `sidearmPivot` carries no issue link; the `\todo ISSUE 26-10-26-08` link on `sidearmSnapPose` stays.
 - `tools/run_tests.sh`, `unused_deps.py --check`, `dependency-graph.sh --check` and `check_docs_refs.py --check` pass.
@@ -452,11 +489,11 @@ The tester rewrites these from the new contract:
   - rigidity under one rigid motion;
   - the ring equals `sidearmRing(pivot, attach of gun, k)`.
   - Clearance and ring-length relations on the game's arms: the grid of the acceptance criteria, with depth sampled at 12 mm or finer over the listed parts.
-- Shares: each piecewise function at its keys, in [0, 1], monotone where promised, zero slope at the bounds (finite difference). `sidearmDrawSettleShare(t) == 1 - sidearmDrawOpenShare(t)` on [9/10, 1].
+- Shares: each piecewise function at its keys, in [0, 1], monotone where promised, zero slope at the bounds (finite difference). `sidearmDrawGripOpenShare(t) == 1 - sidearmDrawSettleShare(t)` on [3/5, 1]. The draw's arc share is 0 at 3/10 and 1 at 3/5; the put-away's straighten share is 1 at 2/15.
 - `detail::sidearmLinkTarget`: re-solving its result with the same hint gives the same joints within 1e-6 mm and hand axes `X` within 1e-9, on settled side-arm hold arms of each suit at pitch -60, 0, 60.
 - `humanArmPoses`:
-  - draw (current slot side arm, `t` in {0.25, 0.5, 0.7, 0.9, 0.95}): before 1/2 the target turns toward the link target; on [1/2, 9/10) the link-axes relation; at 0.95 the axes lie between link and held (angle to each smaller than between them); at `t = 1` the settled hold.
-  - put-away (`t_s` in {0, 0.03, 0.1, 0.2}): held grip at 0, link-axes relation at 0.1, open share 0 at 0.03.
+  - draw (current slot side arm, `t` in {0.25, 0.5, 0.55, 0.8, 0.95}): before 1/2 the target turns toward the link target; on [1/2, 3/5) the link-axes relation; at 0.8 the axes lie between link and held (angle to each smaller than between them); at `t = 1` the settled hold.
+  - put-away (`t_s` in {0, 0.07, 0.15, 0.3}): held grip at 0, open share 0 at 0.07, link-axes relation at 0.15.
 - `sidearmHarnessDraw` / `addSidearmHarness`: the ring of `sidearmSnapPoseOf`, bar radius `k_sidearm_ring_bar_radius`, colour `k_forearm_mount_color`; the primitive count; nullopt without a side arm.
 - Smoke scenario: a light pistol drawn from the melee slot through `stepWorld` (as the reload smoke tests do). At every tick of the 50 ms draw and the 150 ms put-away, `weaponBoxPoses`' side-arm box equals `sidearmSnapPoseOf(...)->gun`, finite and orthonormal; after the draw it equals `heldWeaponPose`.
 - Do not test: the probe's literal depths or angles, the ring width or bar radius values, the pin's position, or the settle angle.
@@ -469,17 +506,19 @@ P-ARM-78 (side-arm ring link):
    `bazel run //tools/scene_viewer -- --suit light --suit-model mesh --weapons sword,pistol --slot 0 --do switch:1@100 --camera side --at 100,120,130,140,150`
    - Correct:
      - at 100 the pistol rests on the forearm, and a thin ring runs from inside the forearm's back to the grip's lower back corner;
-     - at 130 and 140 the gun swings forward about that point into the open hand, which points straight along the forearm;
+     - at 120 the gun is part-way through its swing about that point; at 130 it lies in the open hand, which points straight along the forearm;
+     - at 140 the hand is half closed and half turned toward the grip;
      - at 150 the hand is closed on the held pistol.
    - Wrong: the gun passes through the forearm or hand; the ring floats off the arm or ends away from the grip.
    - Over-corrected: a ring so thick it reads as a bracket.
    - Repeat with `--suit heavy` and with `--weapons sword,thumper`.
-2. Put-away: the same command with `--do switch:1@100 --do switch:0@300 --at 300,310,320,340,360,380`.
+2. Put-away: the same command with `--do switch:1@100 --do switch:0@300 --at 300,310,320,330,340,350,370`.
    - Correct:
-     - at 310 the closed hand holds the gun straight along the forearm;
-     - at 320 the hand is open;
-     - at 340 and 360 the gun swings back;
-     - at 380 it rests on the forearm, and the hand has left.
+     - at 310 the closed hand is turning the gun;
+     - at 320 it holds the gun straight along the forearm;
+     - at 330 the hand is open and leaving;
+     - at 340 and 350 the gun swings back;
+     - at 370 it rests on the forearm.
 3. Held: `--weapons sword,pistol --slot 1 --camera side --at 100`, light, medium and heavy, `--do look:0,-45@0` and `look:0,45@0`.
    - Correct: the ring runs from the forearm to the grip at a believable length.
    - Wrong: a ring longer than the forearm or crossing the hand.
@@ -499,10 +538,26 @@ P-ARM-78 (side-arm ring link):
    - `entity_effects.hpp/.cpp`: `SidearmHarnessDraw` and `addSidearmHarness` draw the ring.
    - Builds on its own. Until step 2 the drawn hand is not yet on the link hand, so the gun jumps at 9/10 of the draw; tests of that come after step 2.
 2. **Shares and hand rules.**
-   - `sidearm_hand.hpp/.cpp`: `k_sidearm_straighten_end`, `k_sidearm_open_end` = 2/15, `sidearmDrawSettleShare`, `sidearmPutAwayStraightenShare`, the new `sidearmPutAwayOpenShare`, `detail::sidearmLinkTarget`.
-   - `human_arm_pose.cpp`: the draw and put-away right-hand rules; compute `Λ` with the same torso and the same hint the rule's right arm is solved with.
+   - `sidearm_hand.hpp/.cpp`:
+     - `k_sidearm_draw_arc_start` (3/10), `k_sidearm_draw_arc_end` (3/5);
+     - `sidearmDrawArcShare`, `sidearmDrawSettleShare`, `sidearmDrawGripOpenShare`;
+     - `k_sidearm_straighten_end` (2/15), `k_sidearm_open_end` (1/6);
+     - `sidearmPutAwayStraightenShare`, the new `sidearmPutAwayOpenShare`;
+     - `detail::sidearmLinkTarget`;
+     - the melee-only sentence on the four unchanged draw declarations.
+   - `weapon_motion.hpp`: `sidearmHandShare`'s draw case takes `sidearmDrawArcShare`.
+   - `human_arm_pose.cpp`: the draw and put-away right-hand rules (draw open share `sidearmDrawGripOpenShare`); compute `Λ` with the same torso and the same hint the rule's right arm is solved with.
    - `human_arm_pose.hpp`: the Doxygen bullets above.
    - Builds on its own.
+3. **Hand-follow gate (addendum).**
+   - Run `bazel test //src/unbound/animation:hand_follow_test`. It must pass unmodified on every suit, with no exclusion and no change to `k_hand_follow_jump_*`.
+   - The draw side is covered by the coder's measurement of a 20 ms settle.
+   - If a put-away case still reads a jump (the first run also showed jumps at +54 to +62 ms of the heavy put-away 1->2 and 1->3, not yet explained), stop. Report to the planner through the orchestrator, per failing case:
+     - which hand;
+     - which rule is active (straighten, open, leave toward `T_in`, or the incoming tube rule after `e`);
+     - the per-millisecond turn angle and palm step at the jump;
+     - the two hand targets it blends.
+   - Do not change anything else for it.
 
 Not beside any plan editing `human_arm_pose.cpp`, `sidearm_hand.*` or `entity_effects.*`.
 
