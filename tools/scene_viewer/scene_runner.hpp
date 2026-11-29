@@ -124,6 +124,19 @@ struct SceneSetup {
 ///   is not carried by the large carrier (`largeCarrierCurrent`), as the game's V key does (there
 ///   the laser is always on and V would flip the dumb-fire latch instead), so a first-tick switch
 ///   to the large carrier does not press the laser and its laser shows after the warm-up.
+///   Before all of that, a winning `aim_lead` (`aimLeadForTick`) whose target is LIVE (found in
+///   `world.agents` by `agent_id`, never by index) is resolved first: `slot` is the entry's
+///   pending `select_slot` if any, else `agent.live.slots.current`; the solved aim is
+///   `leadAim(agent, slot, target)`, or, when that is nullopt (melee, the arm slot, an empty slot,
+///   a weapon that launches nothing), the `aim_at` facing of the target's capsule centre above;
+///   the entry's `view_yaw`/`view_pitch`/`aim_target` are `laggedAim(agent, solved, lag_ms)`. When
+///   `leadAim` had a value and `ballisticAimApplies(agent with slots.current = slot, slot,
+///   world.rules.constraint)` holds, `controls.laser_held` is `!agent.live.look.laser_on`,
+///   overriding a scripted `laser` hold and the `script.laser` rule: one press on the next tick
+///   the key is up, which flips the heavy's `large_laser_off` latch on so the game's ballistic aim
+///   no longer re-aims the round onto the laser mark; from then on the gate is false and no more
+///   taps happen, and the latch outlives slot switches. A winning `aim_lead` whose target is dead
+///   or absent takes the look-ray rule, as `aim_at` does.
 /// \pre `world.agents` non-empty.
 [[nodiscard]] WorldInput sceneInputsForTick(SceneScript const& script, WorldState const& world,
                                             std::int64_t tick);
