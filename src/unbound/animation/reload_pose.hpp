@@ -26,8 +26,6 @@ inline constexpr double k_reload_pose_in = 0.2;
 ///   reload window `k_reload_hand_out` (static_asserted in reload_hand.hpp).
 inline constexpr double k_reload_pose_out = 0.8;
 
-/// \todo ISSUE 26-11-29-01 Decide: side-arm reload hold covers the first-person view looking far
-/// down
 /// \brief The reload band of `weapon` held by `suit`: per suit (light, medium, heavy) the pistol's
 ///   {-31, 31}, {-39, 29}, {-7, 82} and the revolver's {-43, 54}, {-32, 77}, {-64, 67} (measured:
 ///   the bands over which the left hand's reload path keeps reach, clearance and the joint limits
