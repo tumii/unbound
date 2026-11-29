@@ -606,17 +606,18 @@ TEST(SidearmDrawHandShareTest, IsZeroThroughTheReachOneFromTheSwingEndAndContinu
     expectShareCurve(sidearmDrawHandShare, 0.0, 1.0, +1);
 }
 
-TEST(SidearmPutAwayHandShareTest, IsOneWhileTheHandOpensZeroFromTheSwingBackAndContinuous) {
+TEST(SidearmPutAwayHandShareTest, IsOneWhileTheHandOpensZeroFromTheArcBackEndAndContinuous) {
     for (double const t : {-0.1, 0.0, 0.03, k_sidearm_open_end}) {
         EXPECT_EQ(sidearmPutAwayHandShare(t), 1.0) << t;
     }
-    for (double const t : {k_sidearm_swing_back_end, 0.5, 1.0, 1.3}) {
+    for (double const t : {k_sidearm_arc_back_end, 0.5, 1.0, 1.3}) {
         EXPECT_EQ(sidearmPutAwayHandShare(t), 0.0) << t;
     }
     EXPECT_LT(sidearmPutAwayHandShare(k_sidearm_open_end + 0.05), 1.0);
-    EXPECT_GT(sidearmPutAwayHandShare(k_sidearm_swing_back_end - 0.05), 0.0);
+    EXPECT_GT(sidearmPutAwayHandShare(k_sidearm_arc_back_end - 0.05), 0.0);
     EXPECT_NEAR(sidearmPutAwayHandShare(k_sidearm_open_end + 1e-7), 1.0, 1e-6);
-    EXPECT_NEAR(sidearmPutAwayHandShare(k_sidearm_swing_back_end - 1e-7), 0.0, 1e-6);
+    EXPECT_NEAR(sidearmPutAwayHandShare(k_sidearm_arc_back_end - 1e-7), 0.0, 1e-6);
+    EXPECT_NEAR(sidearmPutAwayHandShare(k_sidearm_leave_start), 0.5, 1e-12);
     expectShareCurve(sidearmPutAwayHandShare, 0.0, 1.0, -1);
 }
 

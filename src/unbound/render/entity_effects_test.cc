@@ -2470,6 +2470,8 @@ void expectSameBox(WeaponBoxPose const& want, WeaponBoxPose const& got) {
     }
 }
 
+// Engaged only while the gun is on its arc (hand share strictly between 0 and 1), then the link
+// of the snap pose; nullopt with the gun at rest or settled in the hand.
 TEST(SidearmHarnessDrawTest, IsTheLinkOfTheSnapPoseOnTheDrawnRightArm) {
     TickPoint const now = tickFromNanos(k_pose_ns);
     int checked = 0;
@@ -2490,6 +2492,13 @@ TEST(SidearmHarnessDrawTest, IsTheLinkOfTheSnapPoseOnTheDrawnRightArm) {
                 ASSERT_TRUE(p.has_value());
                 std::optional<SidearmHarnessDraw> const draw =
                     sidearmHarnessDraw(state, presentation, aim, now, motion);
+                std::optional<double> const share = sidearmHandShare(state, presentation, now);
+                ASSERT_TRUE(share.has_value());
+                if (*share <= 0.0 || *share >= 1.0) {
+                    EXPECT_FALSE(draw.has_value());
+                    ++checked;
+                    continue;
+                }
                 ASSERT_TRUE(draw.has_value());
                 for (std::size_t i = 0; i < p->ring.points.size(); ++i) {
                     Vec3<Length> const& a = p->ring.points[i];
@@ -2590,10 +2599,10 @@ bool sameBox(WeaponBoxPose const& a, WeaponBoxPose const& b) {
 
 // Medium suit, loadout melee, pistol, chaingun S, settled on the chaingun: (1) the pistol rests on
 // the posed right forearm and the rail rides the left; (2) the pistol's draw, sampled every 1 ms,
-// starts at the rest, ends at the held pose, and the ring's front end always passes through the
-// gun's attach point; (3) settled on the pistol, a committed melee swing and its put-back, sampled
-// every 1 ms, take the melee box rest -> grip in hand -> blade -> grip in hand -> rest and end with
-// the left arm back on its hold.
+// starts at the rest, ends at the held pose, and while the gun is on its arc the ring's front end
+// passes through the gun's attach point (no ring at rest or in the hand); (3) settled on the
+// pistol, a committed melee swing and its put-back, sampled every 1 ms, take the melee box rest ->
+// grip in hand -> blade -> grip in hand -> rest and end with the left arm back on its hold.
 TEST(ForearmMountsSmokeTest, MediumPistolDrawAndMeleeSwingRideTheForearms) {
     suit::SuitType const suit = suit::SuitType::k_medium;
     PlayerState state = meshAgent(suit);
@@ -2653,6 +2662,12 @@ TEST(ForearmMountsSmokeTest, MediumPistolDrawAndMeleeSwingRideTheForearms) {
         if (slotSwitchProgress(state, now) >= 1.0) expectSameBox(heldWeaponPose(state, aim), *box);
         std::optional<SidearmHarnessDraw> const link =
             sidearmHarnessDraw(state, presentation, aim, now, motion);
+        std::optional<double> const share = sidearmHandShare(state, presentation, now);
+        ASSERT_TRUE(share.has_value());
+        if (*share <= 0.0 || *share >= 1.0) {
+            EXPECT_FALSE(link.has_value());
+            continue;
+        }
         ASSERT_TRUE(link.has_value());
         expectNearMm(sidearmAttachPoint(*box, weapon::WeaponType::k_pistol),
                      link->ring.points[2 + (k_sidearm_ring_arc_segments / 2)], 1e-4);

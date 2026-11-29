@@ -471,10 +471,10 @@ HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim, Tick
                                       ? grip_on(incoming_at(tube.incoming->slot, k_tube_in_end),
                                                 held_weapon, BodySide::k_right)
                                       : ready_right_hand;
-            double const share = leaving_progress < k_sidearm_open_end
+            double const share = leaving_progress < k_sidearm_leave_start
                                      ? 0.0
-                                     : armReadyEase((leaving_progress - k_sidearm_open_end) /
-                                                    (end - k_sidearm_open_end));
+                                     : armReadyEase((leaving_progress - k_sidearm_leave_start) /
+                                                    (end - k_sidearm_leave_start));
             Vec3<double> const sidearm_hint =
                 putting_away_sidearm
                     ? poleBendHint(ready_right.shoulder,
