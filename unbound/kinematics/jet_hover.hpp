@@ -39,8 +39,12 @@ static_assert(thrustAccel(suit::SuitType::k_light) > k_gravity &&
 ///     horizontal part of `-velocity`;
 ///   - always: `z` component of the result minus `g` equals `s b0.z` with `s` in `[0, 1]`, so a
 ///     level velocity (`velocity.z == 0`) gives `z == g` exactly; `|result| <= T` (within 1e-9
-///     relative); `|result| >= g` (within 1e-9 relative). The horizontal part never points
-///     along the horizontal velocity (the brake never pushes forward). Pure.
+///     relative). The horizontal part never points along the horizontal velocity (the brake
+///     never pushes forward);
+///   - non-rising velocity (`velocity.z <= 0`): `|result| >= g` (within 1e-9 relative);
+///   - rising velocity (`velocity.z > 0`): the brake works against the climb, so `|result|` can
+///     fall below `g`, near zero, and the result can point down (a straight 30 m/s climb gives
+///     `(0, 0, -T)`). Pure.
 [[nodiscard]] inline Vec3<Acceleration> hoverJetAccel(suit::SuitType suit,
                                                       Vec3<Speed> const& velocity) {
     Vec3<Acceleration> const lift{0.0 * (m / (s * s)), 0.0 * (m / (s * s)), k_gravity};
@@ -63,7 +67,8 @@ static_assert(thrustAccel(suit::SuitType::k_light) > k_gravity &&
 
 /// \brief The share of the full jet drain a hover with jet acceleration `accel` costs:
 ///   `|accel| / thrustAccel(suit)` clamped to `[0, 1]`. For any `hoverJetAccel` result it lies in
-///   `[k_gravity / thrustAccel(suit), 1]`; at zero velocity it is `k_gravity / thrustAccel(suit)`.
+///   `[0, 1]`, and in `[k_gravity / thrustAccel(suit), 1]` for a non-rising velocity; at zero
+///   velocity it is `k_gravity / thrustAccel(suit)`.
 /// \pre `suit` valid. Pure.
 [[nodiscard]] inline double hoverDrainShare(suit::SuitType suit, Vec3<Acceleration> const& accel) {
     double const ratio = magnitude(accel).numerical_value_in(m / (s * s)) /

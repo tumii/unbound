@@ -115,12 +115,12 @@ struct JetThrust {
 /// \brief The jet's acceleration for a burning jet.
 /// \pre The jet burns this tick (`jetEngaged`); `volume` is `prev`'s capsule.
 /// \detail A hover (`jetHovers(keys.walk, keys.z)`, kinematics/steer.hpp) is
-/// `hoverJetAccel(prev.spawn.suit_type,
-///   prev.live.body.velocity)` (kinematics/jet_hover.hpp: gravity cancelled, the rest of the
-///   thrust braking the velocity to zero) with `drain_share = hoverDrainShare(suit, accel)`, no
-///   ground effect and `clearance_mm = -1`. A directed jet has `drain_share = 1` and
-///   accelerates along the unit vector of `(keys.walk, keys.z)` by `thrustAccel(suit) *
-///   jetGroundEffectGain(d)` (kinematics/jet_ground_effect.hpp), `d` the clearance cast
+///   `hoverJetAccel(prev.spawn.suit_type, prev.live.body.velocity)` (kinematics/jet_hover.hpp:
+///   gravity cancelled, the rest of the thrust braking the velocity to zero) with `drain_share =
+///   hoverDrainShare(suit, accel)`, no ground effect and `clearance_mm = -1`. A directed jet has
+///   `drain_share = 1` and accelerates along the unit vector of `(keys.walk, keys.z)` by
+///   `thrustAccel(suit) * jetGroundEffectGain(d)` (kinematics/jet_ground_effect.hpp), `d` the
+///   clearance cast
 ///   (`clearanceAlong`, up to `k_jet_ground_effect_range_mm`) from the capsule surface opposite
 ///   the thrust along the reversed thrust direction; gain 1 with no hit. Pure.
 [[nodiscard]] JetThrust jetThrust(PlayerState const& prev, MoveKeys const& keys, GameMap const& map,
