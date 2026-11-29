@@ -1308,6 +1308,7 @@ cc_test(
     deps = [
         ":map_data",
         ":map_feature",
+        ":map_flag_modes",
         ":spawn_surface",
         ":structure_contains",
         ":team_palette",
