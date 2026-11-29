@@ -325,8 +325,21 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":overview_terrain",
-        ":top_surface",
+        ":overview_surface",
         ":map_data",
+        "//unbound/common:units",
+    ],
+)
+
+cc_library(
+    name = "overview_surface",
+    srcs = ["overview_surface.cpp"],
+    hdrs = ["overview_surface.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":map_data",
+        ":top_surface",
+        ":volume_sample",
         "//unbound/common:units",
     ],
 )
@@ -404,6 +417,22 @@ cc_test(
 )
 
 cc_test(
+    name = "overview_surface_test",
+    srcs = ["overview_surface_test.cc"],
+    data = ["//maps:all_ubdmaps"],
+    deps = [
+        ":map_data",
+        ":overview_surface",
+        ":top_surface",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:units",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "overview_terrain_test",
     srcs = ["overview_terrain_test.cc"],
     data = [
@@ -411,6 +440,7 @@ cc_test(
         "//maps:ubdev_pipe_park_ubdmap",
         "//maps:ubd_skatepark_ubdmap",
         "//maps:ta_dangerous_crossing_ubdmap",
+        "//maps:ubd_stalactite_ubdmap",
     ],
     deps = [
         ":overview_terrain",
@@ -1128,6 +1158,18 @@ cc_test(
 )
 
 cc_test(
+    name = "map_layer_keys_test",
+    srcs = ["map_layer_keys_test.cc"],
+    deps = [
+        ":map_compile_lib",
+        ":map_data",
+        "//src/unbound/testing:map_fixtures",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "map_compile_test",
     srcs = ["map_compile_test.cc"],
     data = [
@@ -1295,6 +1337,7 @@ cc_test(
     deps = [
         ":map_data",
         ":map_feature",
+        ":map_flag_modes",
         ":spawn_surface",
         ":structure_contains",
         ":team_palette",

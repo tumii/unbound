@@ -20,6 +20,7 @@
 #include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/map_feature.hpp"
+#include "src/unbound/world/map_flag_modes.hpp"
 #include "src/unbound/world/play_bounds.hpp"
 #include "src/unbound/world/spawn_surface.hpp"
 #include "src/unbound/world/structure_contains.hpp"
@@ -312,6 +313,13 @@ TEST(StalactiteMapTest, FloorAndCeilingArePointSymmetricAboutTheCentre) {
     EXPECT_EQ(failures, 0);
 }
 
+// The team an objective's point image belongs to: 1 and 2 swap, team 0 is its own image.
+std::uint8_t imageTeam(std::uint8_t team) {
+    if (team == 1) return 2;
+    if (team == 2) return 1;
+    return team;
+}
+
 TEST(StalactiteMapTest, StructuresObjectivesAndSpawnZonesPairUpAsPointImages) {
     GameMap const& map = stalactiteMap();
     for (StructurePrimitive const& s : map.structures) {
@@ -339,8 +347,9 @@ TEST(StalactiteMapTest, StructuresObjectivesAndSpawnZonesPairUpAsPointImages) {
     }
     for (MapObjective const& o : map.objectives) {
         bool found = std::ranges::any_of(map.objectives, [&](MapObjective const& q) {
-            return q.kind == o.kind && q.team_id != o.team_id && std::abs(q.x_mm + o.x_mm) <= 1.0 &&
-                   std::abs(q.y_mm + o.y_mm) <= 1.0 && std::abs(q.z_mm - o.z_mm) <= 1.0;
+            return q.kind == o.kind && q.team_id == imageTeam(o.team_id) &&
+                   std::abs(q.x_mm + o.x_mm) <= 1.0 && std::abs(q.y_mm + o.y_mm) <= 1.0 &&
+                   std::abs(q.z_mm - o.z_mm) <= 1.0;
         });
         EXPECT_TRUE(found) << "objective of team " << int{o.team_id};
     }
@@ -480,6 +489,33 @@ TEST(StalactiteMapTest, CeilingAboveEachFlagIs29Point5To31MetresUp) {
         EXPECT_GE(gap, 29.5 * k_m) << int{team};
         EXPECT_LE(gap, 31.0 * k_m) << int{team};
     }
+}
+
+TEST(StalactiteMapTest, TeamZeroFlagStandsAtTheCentreOnThePoolFloorAt102Metres) {
+    MapObjective const* f = flagOf(0);
+    ASSERT_NE(f, nullptr);
+    EXPECT_NEAR(f->x_mm, 0.0, 1.0);
+    EXPECT_NEAR(f->y_mm, 0.0, 1.0);
+    EXPECT_NEAR(f->z_mm, 102.0 * k_m, 1.0);
+}
+
+TEST(StalactiteMapTest, CeilingAboveTheTeamZeroFlagIsSixMetresUp) {
+    MapObjective const* f = flagOf(0);
+    ASSERT_NE(f, nullptr);
+    double const gap = layerAt(k_ceiling, f->x_mm, f->y_mm) - f->z_mm;
+    EXPECT_NEAR(gap, 6.0 * k_m, 0.1 * k_m);
+}
+
+// --- Contract: modes and layer keys ---
+
+TEST(StalactiteMapTest, OffersOneFlagAndTwoFlag) {
+    EXPECT_TRUE(stalactiteMap().flag_modes.one_flag);
+    EXPECT_TRUE(stalactiteMap().flag_modes.two_flag);
+}
+
+TEST(StalactiteMapTest, SpawnLayerAndOverviewLayerAreBothTheFloor) {
+    EXPECT_EQ(stalactiteMap().spawn_layer, std::optional<std::uint32_t>{k_floor});
+    EXPECT_EQ(stalactiteMap().overview_layer, std::optional<std::uint32_t>{k_floor});
 }
 
 // --- Contract: gangways ---

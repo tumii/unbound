@@ -4,7 +4,7 @@
 #include <cmath>
 #include <vector>
 
-#include "src/unbound/world/top_surface.hpp"
+#include "src/unbound/world/overview_surface.hpp"
 #include "unbound/common/units.hpp"
 
 namespace unbound {
@@ -29,7 +29,7 @@ OverviewTerrain buildOverviewTerrain(GameMap const& map, std::uint32_t cols, std
         for (std::uint32_t col = 0; col < cols; ++col) {
             double const world_x = -half_width_mm + (col + 0.5) * cell_w;
             double const h = toMillimetersF64(
-                topSurfaceHeight(map, milliMetersF64(world_x), milliMetersF64(world_y)));
+                overviewSurfaceHeight(map, milliMetersF64(world_x), milliMetersF64(world_y)));
             heights[static_cast<std::size_t>(row) * cols + col] = h;
             min_height = std::min(min_height, h);
             max_height = std::max(max_height, h);

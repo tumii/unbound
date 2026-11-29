@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates the Stalactite map: a two-flag cave under a stalactite ceiling. Each base's flag stands
+"""Generates the Stalactite map: a one- and two-flag cave under a stalactite ceiling. Each base's flag stands
 high on an overhang over a sheer cliff, gangways run along the wall behind it, and three ways lead
 down to a round central plateau (a broad ramp, a serpentine path down the cliff with a spur, and a
 steep chute at the end of the east gangway). A giant stalactite hangs over the plateau's pool; the
@@ -14,7 +14,10 @@ Contract (what the map test may pin):
   (flat 400 m; ceiling to roof is solid rock).
   Team 1 south. The whole map is 180-degree point-symmetric about (0, 0): heights of all layers
   at (x, y) and (-x, -y) are equal; every structure, objective, spawn zone and crystal feature has
-  its image (team 1 <-> team 2, CORE <-> DEEP crystal colour, MERC unchanged).
+  its image (team 1 <-> team 2, CORE <-> DEEP crystal colour, MERC unchanged); the team-0 flag
+  stand at (0, 0) is its own image.
+- Modes: one_flag and two_flag.
+- Layer keys: spawn layer 0 (the floor) and overview layer 0 (the floor).
 - Rock = the terrain layers and the overhang boxes (crystal blocks excluded).
 - Closure: at every grid sample outside the cave outline (|x|, |y| <= 430 m, corner radius 50 m)
   floor equals ceiling; at every grid sample more than one cell inside it the ceiling is at least
@@ -22,6 +25,8 @@ Contract (what the map test may pin):
 - Flag stands: team 1 (0, -356 m, 280 m), team 2 (0, 356 m, 280 m), each on an overhang box whose
   top is at 280 m and reaches 4 m past the flag toward the centre; the floor directly below the
   box's lip is more than 100 m lower. The ceiling above each flag is 29.5 to 31 m above it.
+  Team 0 (one_flag): (0, 0, 102 m), on the pool floor under the giant stalactite's tip; the
+  ceiling above it is 6 m +- 0.1 m higher (3 m over the 3 m flag pole's top).
 - Gangway (level I) floor 275 m: along the gangway centrelines (west y = -425 m from x = -56 to
   -380 m; east y = -425 m from x = 150 to 380 m, x = 425 m from y = -380 to -45 m, y = 0 from
   x = 380 to 289 m; and images) the floor is 275 m +- 0.05 m at every metre.
@@ -833,6 +838,8 @@ def manifest(features):
              "height_line_color": [0.22, 0.21, 0.19, 0.40], "fade_color": [0.30, 0.25, 0.20, 1.0],
              "fade_heights_mm": [280000, 360000]},
         ],
+        "spawn_layer": 0,
+        "overview_layer": 0,
         "structure_fill_color": [0.47, 0.46, 0.44, 1.0],
         "structure_grid_color": [0.30, 0.29, 0.27, 0.35],
         "structure_outline_color": [0.20, 0.19, 0.18, 0.8],
@@ -844,8 +851,9 @@ def manifest(features):
         "objectives": [
             {"kind": "flag_stand", "team": 1, "position_mm": [0, -356000, 280000], "ground_relative": False},
             {"kind": "flag_stand", "team": 2, "position_mm": [0, 356000, 280000], "ground_relative": False},
+            {"kind": "flag_stand", "team": 0, "position_mm": [0, 0, 102000], "ground_relative": False},
         ],
-        "modes": ["two_flag"],
+        "modes": ["one_flag", "two_flag"],
         "skybox": {"stars": False,
                    "sun": {"azimuth_deg": 40, "elevation_deg": 65, "diameter_deg": 0, "color": [0.95, 0.90, 0.82],
                            "intensity": 0.8, "ambient": 0.75}},
@@ -887,7 +895,6 @@ def build():
                 floor[iy][ix] = ceil[iy][ix]
     fq = quantise(floor)
     cq = quantise(ceil)
-    # ISSUE 26-11-29-07 Map metadata for the layer spawns and the overview read
     tq = [[int(ROOF_M * 100.0)] * N for _ in range(N)]
     order = 0
     clamps = 0
