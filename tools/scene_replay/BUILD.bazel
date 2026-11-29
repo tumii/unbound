@@ -1,4 +1,4 @@
-load("@rules_cc//cc:defs.bzl", "cc_library")
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
 
 # scene_replay: a scene script run through a GameHost under real match rules and recorded as a
 # server replay. Testonly like the scene runner it reuses.
@@ -42,5 +42,22 @@ cc_library(
         "//unbound/state:controls",
         "//unbound/state:events",
         "//unbound/state:world",
+    ],
+)
+
+# The binary: parse, load map and config, run, move the recording to --out.
+cc_binary(
+    name = "scene_replay",
+    srcs = ["scene_replay.cpp"],
+    testonly = True,
+    data = ["//maps:all_ubdmaps"],
+    deps = [
+        ":scene_replay_args",
+        ":scene_replay_run",
+        "//src/unbound/config",
+        "//src/unbound/config:loadout_config",
+        "//src/unbound/world:map_data",
+        "//tools/scene_viewer:scene_map",
+        "//tools/scene_viewer:scene_runner",
     ],
 )
