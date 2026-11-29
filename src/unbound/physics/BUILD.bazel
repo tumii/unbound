@@ -240,6 +240,7 @@ cc_library(
         "//unbound/kinematics:rubber_patch",
         "//unbound/kinematics:step_dip",
         "//unbound/kinematics:speed_lance",
+        "//unbound/kinematics:steer",
         "//unbound/kinematics:suit",
         "//unbound/kinematics:tuning",
         "//unbound/kinematics:volume",

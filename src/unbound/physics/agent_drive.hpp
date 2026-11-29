@@ -51,12 +51,15 @@ struct MoveKeys {
 ///   never consumed (the jet is the vertical channel), and only the accel direction follows the
 ///   heading: velocity is never rotated. A dash's or a jump's own authored `(move_x, move_f)`
 ///   goes through the same rule, so an applied impulse points exactly where a decided one would.
-///   Not normalized: a diagonal has length sqrt(2). Pure.
+///   Not normalized: a diagonal has length sqrt(2). The rule of `steerWalkDirection`
+///   (kinematics/steer.hpp). Pure.
 [[nodiscard]] Vec3<double> walkDirectionFor(MovementConstraint const& constraint,
                                             Vec3<double> const& view_forward, double move_x,
                                             double move_f);
 
-/// \brief The tick's move keys from `controls`. Pure.
+/// \brief The tick's move keys from `controls`: the axes by the rule of `steerAxes`, the view
+///   heading by the rule of `steerViewForward` and the walk direction by the rule of
+///   `steerWalkDirection` (kinematics/steer.hpp); `engaged` is `!jetHovers(walk, 0)`. Pure.
 [[nodiscard]] MoveKeys moveKeys(PlayerControls const& controls,
                                 MovementConstraint const& constraint);
 
@@ -99,7 +102,8 @@ struct StartSupport {
 struct JetThrust {
     /// The jet's own acceleration (gravity not included).
     Vec3<Acceleration> accel{};
-    /// No walk direction and `thrust_z == 0`: the jet cancels gravity exactly.
+    /// `jetHovers(keys.walk, keys.z)` (kinematics/steer.hpp): no walk direction and `thrust_z ==
+    /// 0`.
     bool hovers = false;
     /// The ground-effect cast's hit distance, mm; -1 when it found nothing or the jet hovers.
     double clearance_mm = -1.0;
@@ -107,7 +111,8 @@ struct JetThrust {
 
 /// \brief The jet's acceleration for a burning jet.
 /// \pre The jet burns this tick (`jetEngaged`); `volume` is `prev`'s capsule.
-/// \detail A hover (`!keys.engaged && keys.z == 0`) is `+k_gravity` along z. A directed jet
+/// \detail A hover (`jetHovers(keys.walk, keys.z)`, kinematics/steer.hpp) is `+k_gravity` along z.
+/// A directed jet
 ///   accelerates along the unit vector of `(keys.walk, keys.z)` by `thrustAccel(suit) *
 ///   jetGroundEffectGain(d)` (kinematics/jet_ground_effect.hpp), `d` the clearance cast
 ///   (`clearanceAlong`, up to `k_jet_ground_effect_range_mm`) from the capsule surface opposite
