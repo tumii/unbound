@@ -135,6 +135,18 @@ double sidearmDrawHandShare(double t) {
     return armReadyEase((t - k_sidearm_reach_end) / (k_sidearm_swing_end - k_sidearm_reach_end));
 }
 
+double sidearmDrawSettleShare(double t) {
+    if (t < k_sidearm_swing_end) return 0.0;
+    if (t >= 1.0) return 1.0;
+    return armReadyEase((t - k_sidearm_swing_end) / (1.0 - k_sidearm_swing_end));
+}
+
+double sidearmPutAwayStraightenShare(double t) {
+    if (t <= 0.0) return 0.0;
+    if (t >= k_sidearm_straighten_end) return 1.0;
+    return armReadyEase(t / k_sidearm_straighten_end);
+}
+
 double sidearmPutAwayHandShare(double t) {
     if (t <= k_sidearm_open_end) return 1.0;
     if (t >= k_sidearm_swing_back_end) return 0.0;
@@ -151,10 +163,28 @@ double sidearmDrawOpenShare(double t) {
 
 double sidearmPutAwayOpenShare(double t, double e) {
     if (t >= e) return 0.0;
-    if (t < k_sidearm_open_end) return armReadyEase(t / k_sidearm_open_end);
+    if (t < k_sidearm_straighten_end) return 0.0;
+    if (t < k_sidearm_open_end) {
+        return armReadyEase((t - k_sidearm_straighten_end) /
+                            (k_sidearm_open_end - k_sidearm_straighten_end));
+    }
     double const close_from = e - ((e - k_sidearm_open_end) / 5.0);
     if (t < close_from) return 1.0;
     return 1.0 - armReadyEase((t - close_from) / (e - close_from));
 }
+
+namespace detail {
+
+HandTarget sidearmLinkTarget(PlayerState const& state, SkeletonPose const& torso,
+                             HandTarget const& held, Vec3<double> const& hint,
+                             Vec3<double> const& side) {
+    suit::SuitType const suit = state.spawn.suit_type;
+    HumanArmPose const arm = solvedArmPose(state, readyArmPose(torso, BodySide::k_right), held,
+                                           hint, HandHold::k_grip, side);
+    HandAxes const link = sidearmLinkHandAxes(suit, forearmBone(torso, arm, BodySide::k_right));
+    return handFromWrist(suit, arm.wrist, link.forward, link.up, held.grip);
+}
+
+}  // namespace detail
 
 }  // namespace unbound
