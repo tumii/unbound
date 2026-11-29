@@ -163,20 +163,31 @@ struct SidearmSnapPose {
                                               HumanArmPose const& right_arm, double hand_share);
 
 /// \brief The side-arm draw's progress (fraction of `slotSwitchProgress`) at which the right hand
-///   reaches the grip, fully open, and the gun starts its arc about the pin ("reach" ends): 1/2.
+///   reaches the link hand, fully open ("reach" ends): 1/2. Also the melee grab's reach end.
 inline constexpr double k_sidearm_reach_end = 1.0 / 2.0;
 
-/// \brief The draw's progress at which the side arm is in the hand and the hand starts to close:
-///   9/10.
+/// \brief The draw's progress at which the gun is in the hand and the hand starts to close: 9/10.
+///   Used by the melee grab; the side-arm draw uses `sidearmDrawArcShare` /
+///   `sidearmDrawGripOpenShare`.
 inline constexpr double k_sidearm_swing_end = 9.0 / 10.0;
 
+/// \brief The side-arm draw's progress at which the gun starts its arc about the pin: 3/10 (the
+///   hand is still finishing its reach, `k_sidearm_reach_end`).
+inline constexpr double k_sidearm_draw_arc_start = 3.0 / 10.0;
+
+/// \brief The side-arm draw's progress at which the gun is in the link hand and the hand starts to
+///   close and settle: 3/5. The settle then takes 2/5 of the draw (20 ms of 50), so the hand turns
+///   below `k_hand_follow_jump_rad_per_ms` on every suit.
+inline constexpr double k_sidearm_draw_arc_end = 3.0 / 5.0;
+
 /// \brief The put-away's progress (fraction of `slotStowProgress`) at which the hand has turned
-///   the gun from the held grip into the link hand: 1/15 (10 ms of 150).
-inline constexpr double k_sidearm_straighten_end = 1.0 / 15.0;
+///   the gun from the held grip into the link hand: 2/15 (20 ms of 150, below
+///   `k_hand_follow_jump_rad_per_ms` on every suit).
+inline constexpr double k_sidearm_straighten_end = 2.0 / 15.0;
 
 /// \brief The put-away's progress at which the hand is fully open and the gun starts its arc
-///   back: 2/15 (20 ms of 150); also when the hand leaves for the next gun.
-inline constexpr double k_sidearm_open_end = 2.0 / 15.0;
+///   back: 1/6 (25 ms of 150); also when the hand leaves for the next gun.
+inline constexpr double k_sidearm_open_end = 1.0 / 6.0;
 
 /// \brief The put-away's progress at which the gun is back at rest: `k_tube_in_end` (13/30), so it
 ///   is down before the hand takes an incoming tube gun at the right hand-over key.
@@ -186,13 +197,26 @@ inline constexpr double k_sidearm_swing_back_end = k_tube_in_end;
 ///   `t <= k_sidearm_reach_end`; `ease((t - k_sidearm_reach_end) / (k_sidearm_swing_end -
 ///   k_sidearm_reach_end))` below `k_sidearm_swing_end`; 1 from there. Continuous,
 ///   non-decreasing, zero slope at both bounds. Pure.
+///   Used by the melee grab; the side-arm draw uses `sidearmDrawArcShare` /
+///   `sidearmDrawGripOpenShare`.
 [[nodiscard]] double sidearmDrawHandShare(double t);
 
-/// \brief The draw's settle share at progress `t` (`ease = armReadyEase`): 0 for `t <
-///   k_sidearm_swing_end`; `ease((t - k_sidearm_swing_end) / (1 - k_sidearm_swing_end))` below 1;
-///   1 from 1. Continuous, non-decreasing, zero slope at both bounds; `1 - sidearmDrawOpenShare(t)`
-///   on [k_sidearm_swing_end, 1]. Pure.
+/// \brief The side arm's hand share (its arc) in the draw at progress `t` (`ease =
+///   armReadyEase`): 0 for `t <= k_sidearm_draw_arc_start`; `ease((t - k_sidearm_draw_arc_start)
+///   / (k_sidearm_draw_arc_end - k_sidearm_draw_arc_start))` below `k_sidearm_draw_arc_end`; 1 from
+///   there. Continuous, non-decreasing, zero slope at both bounds. Pure.
+[[nodiscard]] double sidearmDrawArcShare(double t);
+
+/// \brief The draw's settle share at progress `t`: 0 for `t < k_sidearm_draw_arc_end`;
+///   `armReadyEase((t - k_sidearm_draw_arc_end) / (1 - k_sidearm_draw_arc_end))` below 1; 1 from
+///   1. Continuous, non-decreasing, zero slope at both bounds. Pure.
 [[nodiscard]] double sidearmDrawSettleShare(double t);
+
+/// \brief The right hand's open share in the side-arm draw at progress `t`:
+///   `armReadyEase(t / k_sidearm_reach_end)` below `k_sidearm_reach_end`, 1 on
+///   [`k_sidearm_reach_end`, `k_sidearm_draw_arc_end`), `1 - sidearmDrawSettleShare(t)` on
+///   [`k_sidearm_draw_arc_end`, 1), 0 from 1. In [0, 1]; continuous; 0 at 0 and 1. Pure.
+[[nodiscard]] double sidearmDrawGripOpenShare(double t);
 
 /// \brief The put-away's straighten share at progress `t`: 0 for `t <= 0`; `armReadyEase(t /
 ///   k_sidearm_straighten_end)` below `k_sidearm_straighten_end`; 1 from there. Continuous,
@@ -209,6 +233,8 @@ inline constexpr double k_sidearm_swing_back_end = k_tube_in_end;
 ///   1/2 (`k_sidearm_reach_end`), 1 on [1/2, 9/10), `1 - armReadyEase((t - 9/10) / (1/10))` on
 ///   [9/10, 1) (`k_sidearm_swing_end`), 0 from 1. In [0, 1]; continuous on [0, 1]; 0 at 0 and 1.
 ///   Pure.
+///   Used by the melee grab; the side-arm draw uses `sidearmDrawArcShare` /
+///   `sidearmDrawGripOpenShare`.
 [[nodiscard]] double sidearmDrawOpenShare(double t);
 
 /// \brief The right hand's open share in the put-away at progress `t`, its blend ending at `e`:

@@ -597,7 +597,7 @@ struct WeaponPartPoses {
 }
 
 /// \brief The hand share of `state`'s side arm (`sidearmSlot`): `nullopt` without one; that slot
-///   current with `t = slotSwitchProgress(state, now) < 1` -> `sidearmDrawHandShare(t)`; current
+///   current with `t = slotSwitchProgress(state, now) < 1` -> `sidearmDrawArcShare(t)`; current
 ///   and settled -> 1; the just-left previous slot (`presentation.previous_slot`, differing from
 ///   the current slot) with `t_out = slotStowProgress(state, presentation, now) < 1` ->
 ///   `sidearmPutAwayHandShare(t_out)`; the side-arm slot equal to `carryPutAwaySlot(state,
@@ -619,7 +619,7 @@ struct WeaponPartPoses {
     if (i == state.live.slots.current) {
         double const t = slotSwitchProgress(state, now);
         if (drawnFromCarry(state, presentation)) return 1.0;
-        return t < 1.0 ? sidearmDrawHandShare(t) : 1.0;
+        return t < 1.0 ? sidearmDrawArcShare(t) : 1.0;
     }
     double const t_out = slotStowProgress(state, presentation, now);
     if (i == presentation.previous_slot && presentation.previous_slot != state.live.slots.current &&

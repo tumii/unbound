@@ -2983,7 +2983,7 @@ TEST(SidearmHandShareTest, FollowsTheDrawAndPutAwaySchedules) {
             ASSERT_LT(td, 1.0);
             std::optional<double> const a = sidearmHandShare(draw.state, draw.presentation, k_now);
             ASSERT_TRUE(a.has_value());
-            EXPECT_EQ(*a, sidearmDrawHandShare(td)) << suit::name(suit) << " draw " << t;
+            EXPECT_EQ(*a, sidearmDrawArcShare(td)) << suit::name(suit) << " draw " << t;
 
             SidearmSwitch const away = sidearmSwitch(suit, InventorySlot::k_melee, t, true);
             double const ts = slotStowProgress(away.state, away.presentation, k_now);
@@ -3034,7 +3034,7 @@ TEST(WeaponBoxPosesTest, TheSideArmRidesItsLinkThroughTheDrawAndThePutAway) {
                             *box);
                     } else {
                         double const share =
-                            put_away ? sidearmPutAwayHandShare(p) : sidearmDrawHandShare(p);
+                            put_away ? sidearmPutAwayHandShare(p) : sidearmDrawArcShare(p);
                         BoneFrame const forearm = forearmBone(
                             torsoSkeletonPose(s.state, aim.frame, {}), right, BodySide::k_right);
                         expectSameBox(sidearmSnapPose(suit, w, forearm, right, share).gun, *box);
@@ -3069,7 +3069,7 @@ TEST(HumanArmPosesTest, TheRightHandsOpenShareFollowsTheSideArmSchedules) {
                     double const want = p >= 1.0 ? 0.0
                                         : put_away
                                             ? sidearmPutAwayOpenShare(p, tube ? k_tube_in_end : 1.0)
-                                            : sidearmDrawOpenShare(p);
+                                            : sidearmDrawGripOpenShare(p);
                     EXPECT_NEAR(arms.right.open_share, want, 1e-12);
                     EXPECT_GE(arms.right.open_share, 0.0);
                     EXPECT_LE(arms.right.open_share, 1.0);
@@ -3117,9 +3117,11 @@ TEST(HumanArmPosesTest, TheRightPalmIsContinuousAcrossTheSideArmPhaseBounds) {
             bool const tube = tubeSlotOf(carrierState(suit), from).has_value();
             for (bool const put_away : {false, true}) {
                 std::vector<double> const bounds =
-                    put_away ? std::vector<double>{k_sidearm_open_end, k_sidearm_swing_back_end,
-                                                   tube ? k_tube_in_end : 0.999}
-                             : std::vector<double>{1e-5, k_sidearm_reach_end, k_sidearm_swing_end};
+                    put_away
+                        ? std::vector<double>{k_sidearm_straighten_end, k_sidearm_open_end,
+                                              k_sidearm_swing_back_end,
+                                              tube ? k_tube_in_end : 0.999}
+                        : std::vector<double>{1e-5, k_sidearm_reach_end, k_sidearm_draw_arc_end};
                 for (double const b : bounds) {
                     SidearmSwitch const s = sidearmSwitch(suit, from, b, put_away);
                     SCOPED_TRACE(std::string(suit::name(suit)) + " from " +
@@ -3241,8 +3243,7 @@ TEST(SidearmSnapPoseTest, OnTheGamesRightArmsAtSteepPitchesThePreconditionsHold)
 }
 
 // Drawing from melee and putting away to melee at pitch 89: the right hand turns, it does not
-// flip; its forward never turns by more than 10 degrees per 1/100 of progress, except while the
-// put-away straightens the gun (its turn into the link hand is short by design).
+// flip; its forward never turns by more than 10 degrees per 1/100 of progress.
 TEST(HumanArmPosesTest, AtPitch89TheRightHandTurnsEvenlyThroughASideArmDrawAndPutAway) {
     int checked = 0;
     for (suit::SuitType const suit : k_suits) {
@@ -3258,7 +3259,7 @@ TEST(HumanArmPosesTest, AtPitch89TheRightHandTurnsEvenlyThroughASideArmDrawAndPu
                     humanArmPoses(s.state, along(s.state, aimAt(0.0, 89.0)), k_now, {},
                                   s.presentation)
                         .right.hand_forward;
-                if (previous && (!put_away || t > k_sidearm_straighten_end)) {
+                if (previous) {
                     // The step's angle, scaled to a step of 1/100 of progress.
                     double const angle = std::acos(std::clamp(dot(*previous, forward), -1.0, 1.0)) *
                                          180.0 / std::numbers::pi * (1.0 / 100.0) / (end / 100.0);

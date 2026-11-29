@@ -370,13 +370,13 @@ HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim, Tick
                 right = detail::slerpedHand(
                     start, link, armReadyEase(switch_progress / k_sidearm_reach_end), chest.right);
                 right.grip = start.grip;
-            } else if (switch_progress < k_sidearm_swing_end) {
+            } else if (switch_progress < k_sidearm_draw_arc_end) {
                 right = link;
             } else {
                 right = detail::slerpedHand(link, held_grip,
                                             sidearmDrawSettleShare(switch_progress), chest.right);
             }
-            targets.right_open_share = sidearmDrawOpenShare(switch_progress);
+            targets.right_open_share = sidearmDrawGripOpenShare(switch_progress);
         } else if (right_hold != HandHold::k_ready) {
             right = blend(ready_right_hand, right, switch_progress);
         }
