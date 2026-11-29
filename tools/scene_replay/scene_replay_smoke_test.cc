@@ -1,0 +1,152 @@
+// End-to-end smoke for //tools/scene_replay:scene_replay: the binary is spawned with the demo
+// scene's arguments (tools/scene_replay/scenes/demo_a_crossfire.sh) and its file and stdout trace
+// are checked against the library run of the same arguments.
+
+#include <fcntl.h>
+#include <spawn.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#include <cstddef>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <variant>
+#include <vector>
+
+#include "gtest/gtest.h"
+#include "src/unbound/config/game_config.hpp"
+#include "src/unbound/config/loadout_config.hpp"
+#include "src/unbound/replay/summary.hpp"
+#include "src/unbound/world/map_data.hpp"
+#include "tools/cpp/runfiles/runfiles.h"
+#include "tools/scene_replay/scene_replay_args.hpp"
+#include "tools/scene_replay/scene_replay_run.hpp"
+#include "tools/scene_viewer/scene_map.hpp"
+#include "tools/scene_viewer/scene_runner.hpp"
+
+extern char** environ;
+
+namespace unbound::tools {
+namespace {
+
+using bazel::tools::cpp::runfiles::Runfiles;
+
+std::string binaryPath() {
+    std::string error;
+    std::unique_ptr<Runfiles> const runfiles(Runfiles::CreateForTest(&error));
+    if (runfiles == nullptr) {
+        ADD_FAILURE() << "Runfiles::CreateForTest failed: " << error;
+        return {};
+    }
+    return runfiles->Rlocation("unbound/tools/scene_replay/scene_replay");
+}
+
+std::string readText(std::filesystem::path const& path) {
+    std::ifstream in(path, std::ios::binary);
+    return {(std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>()};
+}
+
+// Runs the binary with `args`, its stdout into `stdout_path`; returns the exit code or -1.
+// With `stderr_path`, its stderr goes there too.
+int runBinary(std::vector<std::string> const& args, std::filesystem::path const& stdout_path,
+              std::filesystem::path const& stderr_path = {}) {
+    std::string const binary = binaryPath();
+    std::vector<char*> argv;
+    argv.push_back(const_cast<char*>(binary.c_str()));
+    for (std::string const& arg : args) argv.push_back(const_cast<char*>(arg.c_str()));
+    argv.push_back(nullptr);
+
+    posix_spawn_file_actions_t actions;
+    posix_spawn_file_actions_init(&actions);
+    std::string const out = stdout_path.string();
+    posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, out.c_str(),
+                                     O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    std::string const err = stderr_path.string();
+    if (!err.empty()) {
+        posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, err.c_str(),
+                                         O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    }
+    pid_t pid = 0;
+    int const rc = posix_spawn(&pid, binary.c_str(), &actions, nullptr, argv.data(), environ);
+    posix_spawn_file_actions_destroy(&actions);
+    if (rc != 0) {
+        ADD_FAILURE() << "posix_spawn(" << binary << ") failed: " << rc;
+        return -1;
+    }
+    int status = 0;
+    if (waitpid(pid, &status, 0) != pid || !WIFEXITED(status)) {
+        ADD_FAILURE() << binary << " did not exit normally";
+        return -1;
+    }
+    return WEXITSTATUS(status);
+}
+
+TEST(SceneReplaySmoke, BadArgumentExitsTwoWithTheErrorOnStderr) {
+    std::filesystem::path const dir =
+        std::filesystem::path(::testing::TempDir()) / "scene_replay_smoke_bad";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir);
+    std::filesystem::path const out = dir / "x.txt";
+    EXPECT_EQ(runBinary({"--out", out.string(), "--map", "t2_katabatic"}, dir / "stdout.txt",
+                        dir / "stderr.txt"),
+              2);
+    EXPECT_NE(readText(dir / "stderr.txt").find("--out must end in .ubreplay"), std::string::npos)
+        << readText(dir / "stderr.txt");
+    EXPECT_FALSE(std::filesystem::exists(out));
+}
+
+TEST(SceneReplaySmoke, DemoSceneWritesADecodableFileAndTheLibraryTrace) {
+    std::filesystem::path const dir =
+        std::filesystem::path(::testing::TempDir()) / "scene_replay_smoke";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir);
+    std::filesystem::path const out = dir / "demo.ubreplay";
+    std::vector<std::string> const args = {
+        "--out",      out.string(),
+        "--mode",     "ctf",
+        "--viewer",   "0",
+        "--map",      "t2_katabatic",
+        "--spawn-xy", "0,0",
+        "--suit",     "light",
+        "--ego-team", "1",
+        "--weapons",  "sword,pistol,chaingun_s",
+        "--name",     "Alpha",
+        "--agent",    "suit=medium,team=2,x=6000,y=0,name=Bravo",
+        "--do",       "0:aim_at:1@0,0:switch:2@0,0:fire_hold:6000@50,1:move:l:3000@0",
+        "--until",    "7000",
+        "--trace",    "-"};
+
+    std::filesystem::path const stdout_path = dir / "stdout.txt";
+    ASSERT_EQ(runBinary(args, stdout_path), 0);
+    ASSERT_TRUE(std::filesystem::exists(out));
+    std::string const file = readText(out);
+    std::vector<std::byte> bytes(file.size());
+    for (std::size_t i = 0; i < file.size(); ++i) bytes[i] = static_cast<std::byte>(file[i]);
+    EXPECT_NO_THROW((void)replay::summarize(bytes));
+
+    std::vector<std::string_view> const views(args.begin(), args.end());
+    auto const parsed = parseSceneReplayArgs(views);
+    ASSERT_TRUE(std::holds_alternative<SceneReplayArgs>(parsed));
+    SceneReplayArgs const& scene = std::get<SceneReplayArgs>(parsed);
+    app::installLoadoutChoices();
+    GameMap const map = resolveSceneMap(scene.script.map_name);
+    GameConfig const config = loadSceneConfig(scene.script);
+    std::filesystem::path const work = dir / "library";
+    std::filesystem::create_directories(work);
+    SceneReplayResult const library = runSceneReplay(scene, map, config, work);
+
+    std::string const got = readText(stdout_path);
+    bool const prefix = got.compare(0, library.trace.size(), library.trace) == 0;
+    EXPECT_TRUE(got == library.trace)
+        << "stdout (" << got.size() << " bytes) differs from the library trace ("
+        << library.trace.size() << " bytes); "
+        << (prefix ? "stdout = trace + '" + got.substr(library.trace.size()) + "'"
+                   : std::string("stdout does not start with the trace"));
+}
+
+}  // namespace
+}  // namespace unbound::tools

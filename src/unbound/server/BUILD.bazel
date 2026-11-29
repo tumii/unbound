@@ -484,6 +484,28 @@ cc_test(
     ],
 )
 
+# GameHost's scripted-bot members: setBotInput, setBotIdentity, placeAgent.
+cc_test(
+    name = "game_host_bot_test",
+    srcs = ["game_host_bot_test.cc"],
+    deps = [
+        ":game_host",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/common:color",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/game:loadout",
+        "//unbound/state:agent_identity",
+        "//unbound/state:controls",
+        "//unbound/state:world",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "game_host_record_feed_test",
     srcs = ["game_host_record_feed_test.cc"],
