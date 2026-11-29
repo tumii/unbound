@@ -1150,10 +1150,10 @@ TEST(HumanArmPosesSidearmDrawTest, TheRightHandTurnsIntoTheLinkHandThenIntoTheHo
     EXPECT_GT(checked, 0);
 }
 
-// `carrierState(suit)` putting the side arm away for the melee slot, `t_s` into the put-away.
-Posed puttingAway(suit::SuitType suit, double t_s) {
+// `carrierState(suit)` putting the side arm away for `to`, `t_s` into the put-away.
+Posed puttingAway(suit::SuitType suit, double t_s, InventorySlot to = InventorySlot::k_melee) {
     Posed p{carrierState(suit), {}};
-    p.state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
+    p.state.live.slots.current = static_cast<std::uint8_t>(to);
     p.presentation.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     NanosecondI64 const d =
         slotStowDuration(suit, p.state.spawn.loadout.weapons, InventorySlot::k_weapon_1);
@@ -1177,11 +1177,43 @@ TEST(HumanArmPosesSidearmPutAwayTest, TheClosedHandStraightensOntoTheLinkHandThe
             expectNear(settled.hand_forward, s0.right.hand_forward, 1e-6);
             expectNear(settled.hand_up, s0.right.hand_up, 1e-6);
             EXPECT_EQ(armSample(puttingAway(suit, 0.07), pitch).right.open_share, 0.0);
-            ArmSample const s15 = armSample(puttingAway(suit, 0.15), pitch);
-            expectNear(s15.link.forward, s15.right.hand_forward);
-            expectNear(s15.link.up, s15.right.hand_up);
+            // The hand waits on the link hand over [2/15, 7/30).
+            for (double const t_s : {0.15, 0.2}) {
+                ArmSample const w = armSample(puttingAway(suit, t_s), pitch);
+                expectNear(w.link.forward, w.right.hand_forward);
+                expectNear(w.link.up, w.right.hand_up);
+            }
             ArmSample const s30 = armSample(puttingAway(suit, 0.3), pitch);
             EXPECT_GT(s30.right.open_share, 0.0);
+            ++checked;
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
+// Put away for an incoming tube gun: still on the link hand at 0.2, and at 0.3 the hand lies
+// between the link hand and the hand-over grip it holds at `k_tube_in_end`.
+TEST(HumanArmPosesSidearmPutAwayTest, TowardAnIncomingTubeGunTheHandLeavesTheLinkHandAfterTheGun) {
+    int checked = 0;
+    for (suit::SuitType const suit : k_suits) {
+        if (!hasSidearm(suit)) continue;
+        if (!tubeSlotOf(carrierState(suit), InventorySlot::k_weapon_2).has_value()) continue;
+        for (double const pitch : {-60.0, 0.0, 60.0}) {
+            SCOPED_TRACE(std::string(suit::name(suit)) + " pitch " + std::to_string(pitch));
+            auto const at = [&](double t_s) {
+                return armSample(puttingAway(suit, t_s, InventorySlot::k_weapon_2), pitch);
+            };
+            ArmSample const waiting = at(0.2);
+            expectNear(waiting.link.forward, waiting.right.hand_forward);
+            expectNear(waiting.link.up, waiting.right.hand_up);
+            ArmSample const mid = at(0.3);
+            HumanArmPose const handed = at(k_tube_in_end).right;
+            double const span =
+                handTurn(mid.link.forward, mid.link.up, handed.hand_forward, handed.hand_up);
+            EXPECT_LT(turnToLink(mid), span);
+            EXPECT_LT(handTurn(mid.right.hand_forward, mid.right.hand_up, handed.hand_forward,
+                               handed.hand_up),
+                      span);
             ++checked;
         }
     }

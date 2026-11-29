@@ -49,6 +49,7 @@
 #include "unbound/game/deployable.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/deployable.hpp"
+#include "unbound/kinematics/slot_path.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/forearm_mounts.hpp"
@@ -2534,6 +2535,67 @@ TEST(SidearmHarnessDrawTest, IsNulloptWithoutASideArm) {
                 .has_value())
             << suit::name(suit);
     }
+}
+
+// Mid-draw (t = 0.45) and mid-put-away (t_s = 0.2) the gun is on its arc: the link is drawn, the
+// ring of the snap pose with the ring's bar radius and the mount colour. Settled on the side arm or
+// on another slot it is not drawn.
+TEST(SidearmHarnessDrawTest, IsDrawnOnlyWhileTheGunIsOnItsArc) {
+    TickPoint const now = tickFromNanos(k_pose_ns);
+    int engaged = 0;
+    for (suit::SuitType const suit : k_mesh_suits) {
+        PlayerState const base = meshAgent(suit);
+        std::optional<InventorySlot> const side = sidearmSlot(base);
+        if (!side.has_value()) continue;
+        auto const settled = [&](InventorySlot current) {
+            PlayerState state = base;
+            state.live.slots.current = static_cast<std::uint8_t>(current);
+            AgentPresentation presentation;
+            presentation.previous_slot = state.live.slots.current;
+            return sidearmHarnessDraw(state, presentation, egoAim(state), now, BodyMotion{});
+        };
+        EXPECT_FALSE(settled(*side).has_value()) << suit::name(suit);
+        EXPECT_FALSE(settled(InventorySlot::k_melee).has_value()) << suit::name(suit);
+        for (bool const put_away : {false, true}) {
+            SCOPED_TRACE(std::string(suit::name(suit)) + (put_away ? " put-away" : " draw"));
+            PlayerState state = base;
+            AgentPresentation presentation;
+            InventorySlot const current = put_away ? InventorySlot::k_melee : *side;
+            state.live.slots.current = static_cast<std::uint8_t>(current);
+            presentation.previous_slot =
+                static_cast<std::uint8_t>(put_away ? *side : InventorySlot::k_melee);
+            NanosecondI64 const d =
+                put_away ? slotStowDuration(suit, state.spawn.loadout.weapons, *side)
+                         : slotSwitchDuration(suit, state.spawn.loadout.weapons, current);
+            double const t = put_away ? 0.2 : 0.45;
+            state.live.slots.switched_at =
+                now - std::llround(static_cast<double>(toNanos(d)) * t) * ns;
+            WeaponAim const aim = egoAim(state);
+            std::optional<double> const share = sidearmHandShare(state, presentation, now);
+            ASSERT_TRUE(share.has_value());
+            ASSERT_GT(*share, 0.0);
+            ASSERT_LT(*share, 1.0);
+            std::optional<SidearmSnapPose> const p =
+                sidearmSnapPoseOf(state, aim, now, BodyMotion{}, presentation);
+            std::optional<SidearmHarnessDraw> const draw =
+                sidearmHarnessDraw(state, presentation, aim, now, BodyMotion{});
+            ASSERT_TRUE(p.has_value());
+            ASSERT_TRUE(draw.has_value());
+            for (std::size_t i = 0; i < p->ring.points.size(); ++i) {
+                EXPECT_QUANTITY_NEAR(p->ring.points[i].x, draw->ring.points[i].x, k_tol_mm * mm);
+                EXPECT_QUANTITY_NEAR(p->ring.points[i].y, draw->ring.points[i].y, k_tol_mm * mm);
+                EXPECT_QUANTITY_NEAR(p->ring.points[i].z, draw->ring.points[i].z, k_tol_mm * mm);
+            }
+            EXPECT_QUANTITY_NEAR(draw->bar_radius, MilliMeterF64{k_sidearm_ring_bar_radius},
+                                 1e-12 * mm);
+            EXPECT_EQ(draw->color.r, k_forearm_mount_color.r);
+            EXPECT_EQ(draw->color.g, k_forearm_mount_color.g);
+            EXPECT_EQ(draw->color.b, k_forearm_mount_color.b);
+            EXPECT_EQ(draw->color.a, k_forearm_mount_color.a);
+            ++engaged;
+        }
+    }
+    EXPECT_GT(engaged, 0);
 }
 
 // --- meleeRailDraw ---
