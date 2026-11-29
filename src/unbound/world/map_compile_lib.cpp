@@ -13,6 +13,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -3011,6 +3012,20 @@ ManifestSpec parseManifest(std::string const& json_text) {
         }
     }
 
+    for (char const* key : {"spawn_layer", "overview_layer"}) {
+        if (!doc.contains(key)) continue;
+        json const& v = doc.at(key);
+        bool const ok = v.is_number_unsigned() &&
+                        v.get<std::uint64_t>() <= std::numeric_limits<std::uint32_t>::max();
+        if (!ok) fail(std::string("manifest.") + key + " must be an integer in [0, 4294967295]");
+        auto const layer = static_cast<std::uint32_t>(v.get<std::uint64_t>());
+        if (std::string_view(key) == "spawn_layer") {
+            spec.spawn_layer = layer;
+        } else {
+            spec.overview_layer = layer;
+        }
+    }
+
     if (doc.contains("signs")) {
         json const& signs = doc.at("signs");
         if (!signs.is_array()) fail("manifest.signs must be an array");
@@ -3602,6 +3617,24 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
     if ((images.size() - 1) % 2 != 0) {
         fail("bake: layers past 0 must come in ceiling/ground pairs (odd total layer count)");
     }
+    auto const layer_count = static_cast<std::uint32_t>(images.size());
+    std::uint32_t const spawn_layer = spec.spawn_layer.value_or(layer_count - 1);
+    std::uint32_t const overview_layer = spec.overview_layer.value_or(layer_count - 1);
+    for (auto const& [name, g] :
+         {std::pair{"spawn_layer", spawn_layer}, std::pair{"overview_layer", overview_layer}}) {
+        if (g % 2 != 0 || g >= layer_count) {
+            fail(std::string("bake: ") + name + " " + std::to_string(g) +
+                 " is not a ground layer (an even index below " + std::to_string(layer_count) +
+                 ")");
+        }
+        if (std::string_view(name) == "spawn_layer" && g > 0 && spec.layers[g - 1].bounded) {
+            fail("bake: spawn_layer " + std::to_string(g) + " tops a bounded pair");
+        }
+        if (std::string_view(name) == "overview_layer" && g + 1 < layer_count &&
+            spec.layers[g + 1].bounded) {
+            fail("bake: overview_layer " + std::to_string(g) + " lies under a bounded pair");
+        }
+    }
 
     int const refine = spec.refine;
     if (refine > 1) {
@@ -3617,6 +3650,8 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
     std::uint32_t const fh = refinedGridSize(mh, refine);
 
     GameMap map;
+    map.spawn_layer = spawn_layer;
+    map.overview_layer = overview_layer;
     map.cell_size_m = cell_mm / 1000.0;
     map.width_m = static_cast<double>(fw - 1) * cell_mm / 1000.0;
     map.depth_m = static_cast<double>(fh - 1) * cell_mm / 1000.0;
@@ -3943,6 +3978,8 @@ std::string serializeManifest(ManifestSpec const& spec) {
         if (spec.flag_modes.two_flag) modes.push_back("two_flag");
         doc["modes"] = modes;
     }
+    if (spec.spawn_layer) doc["spawn_layer"] = *spec.spawn_layer;
+    if (spec.overview_layer) doc["overview_layer"] = *spec.overview_layer;
 
     if (!spec.signs.empty()) {
         json signs = json::array();
@@ -4058,6 +4095,8 @@ void exportMap(GameMap const& map, std::string const& out_dir, std::string const
     spec.zone_placements.assign(map.spawn_zones.size(), ZonePlacement{});
     spec.objectives = map.objectives;
     spec.flag_modes = map.flag_modes;
+    spec.spawn_layer = map.spawn_layer;
+    spec.overview_layer = map.overview_layer;
     spec.signs = map.signs;
     spec.terrain_paints = map.terrain_paints;
     spec.callouts = map.callouts;
