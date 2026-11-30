@@ -18,6 +18,7 @@
 #include "src/unbound/shell/frame_inputs.hpp"
 #include "src/unbound/shell/funnel.hpp"
 #include "src/unbound/shell/keys.hpp"
+#include "src/unbound/shell/loadout_notice.hpp"
 #include "src/unbound/shell/routing.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/shell/shell.hpp"
@@ -29,6 +30,8 @@
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
+#include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/suit/suits.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
@@ -340,6 +343,28 @@ TEST_F(ShellSmokeTest, FirstWalkThenReopensCloseOnALoadoutKeyAsTheSettingSays) {
     EXPECT_EQ(m_state.screen.app_mode, AppMode::k_birds_eye_select_spawn);
     (void)frame(view(true), {keyDown(k_key_escape)});
     EXPECT_EQ(m_state.screen.app_mode, AppMode::k_playing);
+}
+
+// A match that closes heavy: team 1 by its digit, then the digit of a saved heavy row. The frame's
+// labels carry the refusal with the closed-suit reason, and the pick did not take.
+TEST_F(ShellSmokeTest, RefusedHeavyRowKeyLabelsTheRefusalWithTheDisabledReason) {
+    m_bindings.loadout[1].keys[0] = k_key_2;
+    app::loadoutToConfig(m_config, 2, "Heavy", defaultLoadout(suit::SuitType::k_heavy));
+    auto closed = view(false);
+    closed->match.suit_cap_thirds = {3, 3, 0};
+    closed->match.team_count = 2;
+    closed->match.team_population[1] = 1;
+    closed->match.local_team = 1;
+
+    (void)frame(closed, {keyDown(k_key_1)});
+    ShellOutputs const pick = frame(closed, {keyDown(k_key_2)});
+    ASSERT_TRUE(pick.labels.loadout_notice.has_value());
+    EXPECT_TRUE(pick.labels.loadout_notice->refused);
+    EXPECT_EQ(pick.labels.loadout_notice->text, app::loadoutRefusedText("Heavy"));
+    EXPECT_EQ(pick.labels.loadout_notice->reason,
+              std::string(suit::displayName(suit::SuitType::k_heavy)) + " suits are disabled");
+    EXPECT_FALSE(pick.requests.respawn.has_value());
+    EXPECT_NE(m_state.funnel.pending_loadout_index, std::optional<int>{2});
 }
 
 // The spectate digit 8 on a fresh join ends the spawn screen on its own frame.

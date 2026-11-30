@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "src/unbound/config/game_config.hpp"
+#include "src/unbound/config/loadout_config.hpp"
 #include "src/unbound/input/bindings.hpp"
 #include "src/unbound/overview/overview_structures.hpp"
 #include "src/unbound/render/hud_layout.hpp"
@@ -25,6 +26,7 @@
 #include "src/unbound/shell/frame_inputs.hpp"
 #include "src/unbound/shell/frame_scene.hpp"
 #include "src/unbound/shell/keys.hpp"
+#include "src/unbound/shell/loadout_notice.hpp"
 #include "src/unbound/shell/playback_command.hpp"
 #include "src/unbound/shell/routing.hpp"
 #include "src/unbound/shell/session_datums.hpp"
@@ -39,6 +41,7 @@
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
 #include "src/unbound/world/team_palette.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
@@ -171,6 +174,40 @@ class StepShellTest : public ::testing::Test {
     std::int64_t m_now_ns = 0;
     std::optional<bool> m_relative_mouse;
 };
+
+// --- loadout notice label ---
+
+// Team 1 picked, then the digit of a saved heavy row while the match closes heavy.
+TEST_F(StepShellTest, RefusedLoadoutKeyLabelsARefusedNoticeWithItsReasonUntilTheFadeEnds) {
+    app::loadoutToConfig(m_config, 2, "Tank", defaultLoadout(suit::SuitType::k_heavy));
+    auto closed = view(false);
+    closed->match.suit_cap_thirds = {3, 3, 0};
+    closed->match.team_count = 2;
+    closed->match.team_population[1] = 1;
+    closed->match.local_team = 1;
+
+    (void)frame(closed, {keyDown(k_key_1)});
+    ASSERT_EQ(m_state.funnel.join_funnel.team, std::optional<std::uint8_t>{1});
+    ShellOutputs const refused = frame(closed, {keyDown(k_key_2)});
+    ASSERT_TRUE(refused.labels.loadout_notice.has_value());
+    EXPECT_TRUE(refused.labels.loadout_notice->refused);
+    EXPECT_EQ(refused.labels.loadout_notice->text, app::loadoutRefusedText("Tank"));
+    EXPECT_EQ(refused.labels.loadout_notice->reason,
+              app::suitCapReasonText(suit::SuitType::k_heavy, 0, 0, 0));
+    EXPECT_FALSE(refused.labels.loadout_notice->reason.empty());
+
+    m_now_ns += static_cast<std::int64_t>(
+        (app::k_loadout_notice_hold_s + app::k_loadout_notice_fade_s) * 1e9);
+    EXPECT_FALSE(frame(closed).labels.loadout_notice.has_value());
+}
+
+TEST_F(StepShellTest, AcceptedLoadoutKeyLabelsAnAmberNoticeWithoutAReason) {
+    (void)frame(view(false), {keyDown(k_key_1)});
+    ShellOutputs const taken = frame(view(false), {keyDown(k_key_1)});
+    ASSERT_TRUE(taken.labels.loadout_notice.has_value());
+    EXPECT_FALSE(taken.labels.loadout_notice->refused);
+    EXPECT_TRUE(taken.labels.loadout_notice->reason.empty());
+}
 
 // makeShellState
 

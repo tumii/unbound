@@ -3,9 +3,11 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include "src/unbound/config/game_config.hpp"
@@ -33,6 +35,7 @@
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/match_phase.hpp"
 #include "unbound/game/player_role.hpp"
+#include "unbound/game/suit_cap.hpp"
 #include "unbound/state/agent.hpp"
 
 namespace unbound::shell {
@@ -1099,6 +1102,8 @@ TEST_F(FunnelTest, SavedLoadoutPickConfirmsTheStepAndShowsTheNoticeAtTheFrameTim
     ASSERT_TRUE(m_funnel.loadout_notice.has_value());
     EXPECT_EQ(m_funnel.loadout_notice->text, app::loadoutSelectedText("Tank"));
     EXPECT_EQ(m_funnel.loadout_notice->shown_at_ns, m_in.now_ns);
+    EXPECT_FALSE(m_funnel.loadout_notice->refused);
+    EXPECT_TRUE(m_funnel.loadout_notice->reason.empty());
 }
 
 TEST_F(FunnelTest, SavedLoadoutPickBeforeATeamShowsNoNotice) {
@@ -1261,6 +1266,95 @@ TEST_F(FunnelTest, ChooseLoadoutRefusesASuitWhoseCapTeammatesAlreadyFill) {
         << "a heavy on the other team does not count";
 }
 
+// The reason line chooseSavedLoadout and confirmRespawn contract for `suit` on `team`, built from
+// the same public helpers the contract names.
+std::string expectedCapReason(SessionView const& view, std::uint8_t team, suit::SuitType suit) {
+    std::uint8_t const thirds = view.match.suit_cap_thirds[static_cast<std::size_t>(suit)];
+    std::size_t const n = ui::suitCapTeamSize(
+        view.match, ui::localBodyTeam(view.local.has_body, view.local.state), team);
+    std::size_t const taken =
+        view.others ? ui::bodiesInSuit(*view.others, team, suit) : std::size_t{0};
+    return app::suitCapReasonText(suit, thirds, suitCap(thirds, n), taken);
+}
+
+TEST_F(FunnelTest, RefusedSavedPickShowsARefusedNoticeWithTheCapReasonAndChangesNothingElse) {
+    m_funnel.join_funnel.team = 1;
+    auto view = heavyClosed(freshView());
+    m_funnel.pending_loadout = defaultLoadout(suit::SuitType::k_medium);
+    m_funnel.pending_loadout_index = 2;
+    std::uint32_t const picks = m_funnel.loadout_picks;
+    AppMode const mode = m_screen.app_mode;
+
+    chooseSavedLoadout(m_funnel, m_screen, m_death, *view, 3,
+                       defaultLoadout(suit::SuitType::k_heavy), "Tank", m_in.now_ns, true, false);
+
+    ASSERT_TRUE(m_funnel.loadout_notice.has_value());
+    EXPECT_EQ(m_funnel.loadout_notice->text, app::loadoutRefusedText("Tank"));
+    EXPECT_EQ(m_funnel.loadout_notice->shown_at_ns, m_in.now_ns);
+    EXPECT_TRUE(m_funnel.loadout_notice->refused);
+    EXPECT_EQ(m_funnel.loadout_notice->reason,
+              expectedCapReason(*view, 1, suit::SuitType::k_heavy));
+    EXPECT_EQ(m_funnel.loadout_notice->reason,
+              std::string(suit::displayName(suit::SuitType::k_heavy)) + " suits are disabled");
+    EXPECT_EQ(m_funnel.pending_loadout.suit, suit::SuitType::k_medium);
+    EXPECT_EQ(m_funnel.pending_loadout_index, std::optional<int>{2});
+    EXPECT_EQ(m_funnel.loadout_picks, picks);
+    EXPECT_EQ(m_screen.app_mode, mode);
+    EXPECT_FALSE(m_funnel.join_funnel.loadout_confirmed);
+}
+
+TEST_F(FunnelTest, RefusedSavedPickBeforeATeamShowsNoNotice) {
+    auto view = heavyClosed(freshView());
+    chooseSavedLoadout(m_funnel, m_screen, m_death, *view, 3,
+                       defaultLoadout(suit::SuitType::k_heavy), "Tank", m_in.now_ns, true, false);
+    EXPECT_FALSE(m_funnel.loadout_notice.has_value());
+}
+
+TEST_F(FunnelTest, RefusedSavedPickWhileWatchingShowsNoNotice) {
+    m_funnel.join_funnel.team = 1;
+    m_funnel.join_funnel.watching = true;
+    auto view = heavyClosed(freshView());
+    chooseSavedLoadout(m_funnel, m_screen, m_death, *view, 3,
+                       defaultLoadout(suit::SuitType::k_heavy), "Tank", m_in.now_ns, true, false);
+    EXPECT_FALSE(m_funnel.loadout_notice.has_value());
+}
+
+// Heavy at one third, two on team 1 plus the uncounted local player, one teammate already heavy.
+TEST_F(FunnelTest, RefusedSavedPickOnAFullCapReportsTheCapAndTheTakenCount) {
+    m_funnel.join_funnel.team = 1;
+    auto view = freshView();
+    view->match.suit_cap_thirds = {3, 3, 1};
+    view->match.team_count = 2;
+    view->match.team_population[1] = 2;
+    view->match.local_team = 1;
+    view->others = std::make_shared<std::vector<PlayerState> const>(std::vector<PlayerState>{
+        teammateIn(1, suit::SuitType::k_heavy), teammateIn(1, suit::SuitType::k_light),
+        teammateIn(2, suit::SuitType::k_heavy)});
+    std::size_t const n = ui::suitCapTeamSize(view->match, std::nullopt, 1);
+    std::size_t const taken = ui::bodiesInSuit(*view->others, 1, suit::SuitType::k_heavy);
+    ASSERT_EQ(taken, 1U);
+    ASSERT_GE(taken, suitCap(1, n)) << "the fixture must fill the cap";
+
+    chooseSavedLoadout(m_funnel, m_screen, m_death, *view, 3,
+                       defaultLoadout(suit::SuitType::k_heavy), "Tank", m_in.now_ns, true, false);
+
+    ASSERT_TRUE(m_funnel.loadout_notice.has_value());
+    EXPECT_TRUE(m_funnel.loadout_notice->refused);
+    EXPECT_EQ(m_funnel.loadout_notice->reason,
+              app::suitCapReasonText(suit::SuitType::k_heavy, 1, suitCap(1, n), taken));
+}
+
+TEST_F(FunnelTest, AcceptedSavedPickUnderACapShowsAnAmberNoticeWithoutAReason) {
+    m_funnel.join_funnel.team = 1;
+    auto view = heavyClosed(freshView());
+    chooseSavedLoadout(m_funnel, m_screen, m_death, *view, 2,
+                       defaultLoadout(suit::SuitType::k_medium), "Mid", m_in.now_ns, true, false);
+    ASSERT_TRUE(m_funnel.loadout_notice.has_value());
+    EXPECT_EQ(m_funnel.loadout_notice->text, app::loadoutSelectedText("Mid"));
+    EXPECT_FALSE(m_funnel.loadout_notice->refused);
+    EXPECT_TRUE(m_funnel.loadout_notice->reason.empty());
+}
+
 TEST_F(FunnelTest, ConfirmRespawnWithACappedPendingLoadoutRewindsToTheLoadoutStep) {
     walkToSpawnStep();
     m_funnel.pending_loadout = defaultLoadout(suit::SuitType::k_heavy);
@@ -1278,6 +1372,10 @@ TEST_F(FunnelTest, ConfirmRespawnWithACappedPendingLoadoutRewindsToTheLoadoutSte
     ASSERT_TRUE(m_funnel.loadout_notice.has_value());
     EXPECT_EQ(m_funnel.loadout_notice->text, app::suitFullText(suit::SuitType::k_heavy));
     EXPECT_EQ(m_funnel.loadout_notice->shown_at_ns, m_in.now_ns);
+    EXPECT_TRUE(m_funnel.loadout_notice->refused);
+    EXPECT_FALSE(m_funnel.loadout_notice->reason.empty());
+    EXPECT_EQ(m_funnel.loadout_notice->reason,
+              expectedCapReason(*view, 1, suit::SuitType::k_heavy));
     EXPECT_FALSE(m_funnel.join_funnel.loadout_confirmed);
     EXPECT_EQ(ui::joinStage(m_funnel.join_funnel), ui::JoinStage::k_pick_loadout);
 }
