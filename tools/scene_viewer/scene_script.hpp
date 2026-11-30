@@ -287,7 +287,9 @@ struct SceneAgentSpec {
     /// `pitch=<deg>`: the starting view pitch in degrees (positive up), in [-89, 89] (else
     ///   `"invalid --agent pitch '<v>'"`). Default 0 (level).
     double pitch_deg = 0.0;
-    /// 0 = carries no flag; otherwise the team of a flag this agent starts carrying.
+    /// 0 = carries no flag; otherwise the team of a flag this agent starts carrying. Set by
+    ///   `--agent flag=<0..4>`, and for agents[0] by `--ego-flag <0..4>` (else `"invalid
+    ///   --ego-flag '<v>'"`; the last occurrence wins).
     int flag_team = 0;
     /// `body=<hex>` (parseHexColor; else `"invalid --agent body '<v>'"`): the agent's body colour.
     ///   Unset = the bot default tint for that role. For `agents[0]` (the ego) it is always set,
@@ -301,6 +303,14 @@ struct SceneAgentSpec {
     ///   `"--agent: invalid name '<v>'"`; kept as given, spaces included (a `,` ends the pair).
     ///   nullopt: `botDisplayName` of its suit. For `agents[0]` it is `SceneScript::name`.
     std::optional<std::string> name;
+    /// `armor=<pct>` (and `--armor` for agents[0]): 1..100, the agent's starting armor as a
+    ///   percent of its suit's full armor, else `"--agent: invalid armor '<v>'"` / `"invalid
+    ///   --armor '<v>'"`. nullopt: full armor. buildSceneSetup applies it.
+    std::optional<int> armor_pct;
+    /// `energy=<pct>` (and `--energy` for agents[0]): 0..100, the starting energy as a percent of
+    ///   the suit's full energy, else `"--agent: invalid energy '<v>'"` / `"invalid --energy
+    ///   '<v>'"`. nullopt: full energy. buildSceneSetup applies it.
+    std::optional<int> energy_pct;
 };
 
 /// \brief A fully parsed scene_viewer invocation: the scene to build (map/suit/loadout/camera/
@@ -662,7 +672,9 @@ struct SceneScript {
 ///   including `--agent <k=v>[,<k=v>...]` (repeatable; the i-th occurrence becomes `agents[i]`, i
 ///   >= 1 -- keys `suit`/`loadout`/`weapons` (`;`-separated tokens, NOT `,` -- that separates `k=v`
 ///   pairs)/ `arm`/`grenade` (`<chassis>:<payload>`
-///   tokens)/`x`/`y`/`z`/`team`/`yaw`/`pitch`/`flag`/`slot`/ `body`/`effect`/`name`, all optional,
+///   tokens)/`x`/`y`/`z`/`team`/`yaw`/`pitch`/`flag`/`slot`/ `body`/`effect`/`name`/`armor`
+///   (1..100, else `"--agent: invalid armor '<v>'"`)/`energy` (0..100, else `"--agent: invalid
+///   energy '<v>'"`), all optional,
 ///   see `SceneAgentSpec`), `--camera free` with `--camera-at`,
 ///   `--look-at`, `--camera-frame` and `--camera-agent`, `--body-color`, `--effect-color` (see
 ///   the `SceneScript` fields of those names for their errors), `--spawn-xy <x_mm>,<y_mm>[,<z_mm>]`
@@ -674,7 +686,12 @@ struct SceneScript {
 ///   `--death-prompt-blink`, `--name`, `--match-mode`, `--match-phase`, `--match-banner` (the three
 ///   match flags each need `--match`, checked after the whole argv in the order mode, phase,
 ///   banner, so flag order does not matter),
-///   `--killcam-label` (see the `SceneScript` fields), the `aim_point` action (see
+///   `--killcam-label` (see the `SceneScript` fields), the ego's `--armor <pct>` (an integer in
+///   1..100, else `"invalid --armor '<v>'"`) and `--energy <pct>` (an integer in 0..100, else
+///   `"invalid --energy '<v>'"`), copied into `agents[0].armor_pct`/`energy_pct`, and
+///   `--ego-flag <team>` (an integer in 0..4, else `"invalid --ego-flag '<v>'"`), copied into
+///   `agents[0].flag_team` with the same meaning as `--agent flag=` (each of the three: the
+///   last occurrence wins), the `aim_point` action (see
 ///   `aimPointForTick`), `--trace <path>|-`, `--until <ms>`, `--fov <deg>` (0 < deg < 180),
 ///   `--suit-model body|capsule|mesh` (repeatable: a later occurrence replaces an earlier one, so
 ///   the last one wins and a script can override a wrapper's default), `--mesh-quality
@@ -692,8 +709,8 @@ struct SceneScript {
 ///   <path>|-` (see `SceneScript::digest_path`). On success, `shots_ms` comes back sorted ascending
 ///   and deduplicated, `agents[0]` is always present (built from
 ///   `--suit`/`--loadout`/`--weapons`/`--arm-item`/`--grenade <chassis>:<payload>`/`--ego-team`/
-///   `--spawn-xy`/`--spawn`/`--name`), and every field `args` did not set keeps `SceneScript`'s own
-///   default.
+///   `--spawn-xy`/`--spawn`/`--name`/`--armor`/`--energy`/`--ego-flag`), and every field `args` did
+///   not set keeps `SceneScript`'s own default.
 ///   `--suit <v>` and `--agent suit=<v>` accept exactly a `suit::name` value (case-sensitive, via
 ///   `suit::suitFromName`: `light`/`medium`/`heavy`); any other value, e.g. `Heavy`, fails with
 ///   `"unknown --suit '<v>'"` or `"--agent: unknown suit

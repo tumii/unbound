@@ -148,5 +148,50 @@ TEST(SceneReplaySmoke, DemoSceneWritesADecodableFileAndTheLibraryTrace) {
                    : std::string("stdout does not start with the trace"));
 }
 
+// A short scene for the --digest cases; `digest` is the path given to --digest.
+std::vector<std::string> digestArgs(std::filesystem::path const& out, std::string const& digest) {
+    return {"--out",      out.string(), "--map",    "t2_katabatic",
+            "--spawn-xy", "0,0",        "--suit",   "light",
+            "--ego-team", "1",          "--agent",  "suit=medium,team=2,x=6000,y=0",
+            "--until",    "300",        "--digest", digest};
+}
+
+TEST(SceneReplaySmoke, DigestFileIsTheLibraryDigest) {
+    std::filesystem::path const dir =
+        std::filesystem::path(::testing::TempDir()) / "scene_replay_smoke_digest";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir);
+    std::filesystem::path const digest = dir / "digest.txt";
+    std::vector<std::string> const args = digestArgs(dir / "d.ubreplay", digest.string());
+    ASSERT_EQ(runBinary(args, dir / "stdout.txt"), 0);
+    ASSERT_TRUE(std::filesystem::exists(digest));
+
+    std::vector<std::string_view> const views(args.begin(), args.end());
+    auto const parsed = parseSceneReplayArgs(views);
+    ASSERT_TRUE(std::holds_alternative<SceneReplayArgs>(parsed));
+    SceneReplayArgs const& scene = std::get<SceneReplayArgs>(parsed);
+    app::installLoadoutChoices();
+    GameMap const map = resolveSceneMap(scene.script.map_name);
+    GameConfig const config = loadSceneConfig(scene.script);
+    std::filesystem::path const work = dir / "library";
+    std::filesystem::create_directories(work);
+    SceneReplayResult const library = runSceneReplay(scene, map, config, work);
+    ASSERT_FALSE(library.digest.empty());
+    EXPECT_EQ(readText(digest), library.digest);
+}
+
+TEST(SceneReplaySmoke, UnwritableDigestPathExitsFive) {
+    std::filesystem::path const dir =
+        std::filesystem::path(::testing::TempDir()) / "scene_replay_smoke_digest_bad";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir);
+    // An existing directory cannot be opened as a file (missing parents would be created).
+    std::filesystem::path const digest = dir / "a_directory";
+    std::filesystem::create_directories(digest);
+    EXPECT_EQ(runBinary(digestArgs(dir / "d.ubreplay", digest.string()), dir / "stdout.txt",
+                        dir / "stderr.txt"),
+              5);
+}
+
 }  // namespace
 }  // namespace unbound::tools

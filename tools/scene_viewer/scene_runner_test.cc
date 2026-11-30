@@ -198,6 +198,76 @@ TEST(BuildSceneSetupTest, FlagTeamSeedsACarriedFlagHeldByThatAgent) {
     EXPECT_TRUE(found);
 }
 
+// armor_pct/energy_pct: llround(full x pct / 100) of the agent's own spawned value, per suit.
+TEST(BuildSceneSetupTest, ArmorAndEnergyPercentScaleEachSuitsFullValues) {
+    for (unbound::suit::SuitType const suit :
+         {unbound::suit::SuitType::k_light, unbound::suit::SuitType::k_medium,
+          unbound::suit::SuitType::k_heavy}) {
+        SceneScript full;
+        full.agents.resize(2);
+        full.agents[1].suit = suit;
+        SceneSetup const base = buildSceneSetup(full, flatFloor(), GameConfig{});
+        std::int32_t const full_armor = base.world.agents[1].live.vitals.armor;
+        std::int32_t const full_energy = base.world.agents[1].live.vitals.energy;
+        ASSERT_GT(full_armor, 0);
+        ASSERT_GT(full_energy, 0);
+        for (int const pct : {1, 30, 33, 99, 100}) {
+            SceneScript staged = full;
+            staged.agents[1].armor_pct = pct;
+            staged.agents[1].energy_pct = pct;
+            SceneSetup const setup = buildSceneSetup(staged, flatFloor(), GameConfig{});
+            EXPECT_EQ(setup.world.agents[1].live.vitals.armor,
+                      std::llround(full_armor * pct / 100.0))
+                << static_cast<int>(suit) << " " << pct;
+            EXPECT_EQ(setup.world.agents[1].live.vitals.energy,
+                      std::llround(full_energy * pct / 100.0))
+                << static_cast<int>(suit) << " " << pct;
+        }
+    }
+}
+
+TEST(BuildSceneSetupTest, ZeroEnergyPercentEmptiesEnergyAndLeavesArmorFull) {
+    SceneScript script;
+    script.agents.resize(1);
+    SceneSetup const base = buildSceneSetup(script, flatFloor(), GameConfig{});
+    script.agents[0].energy_pct = 0;
+    SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
+    EXPECT_EQ(setup.world.agents[0].live.vitals.energy, 0);
+    EXPECT_EQ(setup.world.agents[0].live.vitals.armor, base.world.agents[0].live.vitals.armor);
+}
+
+TEST(BuildSceneSetupTest, StagingOneAgentLeavesTheOthersFull) {
+    SceneScript script;
+    script.agents.resize(2);
+    SceneSetup const base = buildSceneSetup(script, flatFloor(), GameConfig{});
+    script.agents[0].armor_pct = 50;
+    script.agents[0].energy_pct = 50;
+    SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
+    EXPECT_EQ(setup.world.agents[1].live.vitals.armor, base.world.agents[1].live.vitals.armor);
+    EXPECT_EQ(setup.world.agents[1].live.vitals.energy, base.world.agents[1].live.vitals.energy);
+    EXPECT_LT(setup.world.agents[0].live.vitals.armor, base.world.agents[0].live.vitals.armor);
+}
+
+// --ego-flag sets agents[0].flag_team: the ego carries it like any `--agent flag=` agent.
+TEST(BuildSceneSetupTest, EgoFlagSeedsACarriedFlagHeldByTheEgo) {
+    std::variant<SceneScript, std::string> const parsed =
+        unbound::tools::parseSceneArgs({"--out", "/tmp/s", "--ego-team", "1", "--ego-flag", "2"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(parsed));
+    SceneSetup const setup =
+        buildSceneSetup(std::get<SceneScript>(parsed), flatFloor(), GameConfig{});
+    ASSERT_FALSE(setup.world.agents.empty());
+    PlayerState const& ego = setup.world.agents[0];
+    EXPECT_EQ(ego.live.arm.item, ArmItem::k_flag);
+    int carried = 0;
+    for (FlagState const& flag : setup.world.flags) {
+        if (flag.live.phase != FlagPhase::k_carried) continue;
+        ++carried;
+        EXPECT_EQ(flag.live.holder, ego.spawn.agent_id);
+        EXPECT_EQ(flag.spawn.team_id, 2);
+    }
+    EXPECT_EQ(carried, 1);
+}
+
 // An invalid per-agent weapons list (a large-only weapon in the small slot) still yields a
 // validateLoadout-satisfying agent -- buildSceneSetup's own sanitizeLoadout step for i >= 1.
 TEST(BuildSceneSetupTest, InvalidWeaponsListIsSanitizedIntoAValidLoadout) {

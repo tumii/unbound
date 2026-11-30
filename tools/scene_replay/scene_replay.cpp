@@ -19,9 +19,10 @@
 // tools/scene_replay/scene_replay: a scene script (tools/scene_viewer's grammar plus --mode and
 // --viewer) run through a GameHost under real match rules and written as a server replay to
 // --out, which `./play --replay` plays. Exit codes: 0 success; 2 bad argument; 5 the map cannot be
-// loaded, the config load failed, or the replay or trace cannot be written; 6 the run failed (the
-// match never went live or an agent could not be placed). Stdout carries only a `--trace -`
-// trace; the closing "scene_replay: wrote <out>" line and every error go to stderr.
+// loaded, the config load failed, or the replay, trace or digest cannot be written; 6 the run
+// failed (the match never went live, an agent could not be placed, or staging was refused). Stdout
+// carries only a `--trace -` trace or a `--digest -` digest; the closing "scene_replay: wrote
+// <out>" line and every error go to stderr.
 
 namespace {
 
@@ -76,6 +77,12 @@ int main(int argc, char** argv) {
     if (!replay_args.script.trace_path.empty() &&
         !unbound::tools::writeSceneTrace("scene_replay", replay_args.script.trace_path,
                                          result.trace)) {
+        return 5;
+    }
+
+    if (!replay_args.script.digest_path.empty() &&
+        !unbound::tools::writeSceneTrace("scene_replay", replay_args.script.digest_path,
+                                         result.digest)) {
         return 5;
     }
 
