@@ -1205,6 +1205,40 @@ TEST(ThrusterRootsTest, AShoulderLeadInStartsDeeperInTheSpineRidgeThanItsRoot) {
     EXPECT_GT(shoulders, 0);
 }
 
+// CORE's drawn shoulder path at the idle axis, the lead-in into the ridge included, clears every
+// arm socket's pad cone and root ball, as the trunk alone does.
+TEST(ThrusterRootsTest, AShoulderDrawnPathWithItsLeadInClearsEveryArmSocketsPadConeAndRootBall) {
+    int shoulders = 0;
+    forEveryRoot([&](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+        if (!isShoulder(pod)) return;
+        ++shoulders;
+        std::vector<ArmSocket> const sockets = armSockets(suit);
+        ASSERT_FALSE(sockets.empty());
+        V const point = mmOf(root.point);
+        double const depth = k_pod_outlet_depth_share * whole(pod.radius);
+        ThrusterStalk const stalk = thrusterStalk(
+            point, root.tangent, mmOf(pod.center), k_thruster_idle_axis, depth,
+            k_thruster_stalk_radius_mm, thrusterArrivalReachMm(root, k_thruster_idle_axis));
+        std::vector<CubicSpan> const spans{thrusterLeadIn(point, root.tangent, -root.tangent),
+                                           stalk.curve};
+        std::vector<TubeSample> const path =
+            sampleTube(spans, k_thruster_stalk_samples, k_thruster_stalk_radius_mm,
+                       k_thruster_stalk_radius_mm);
+        ASSERT_FALSE(path.empty());
+        for (ArmSocket const& socket : sockets) {
+            V const ball{socket.root[0], socket.root[1], socket.root[2]};
+            for (std::size_t j = 0; j < path.size(); ++j) {
+                V const& p = path[j].center_mm;
+                EXPECT_GE(padConeDistanceMm(socket, p), path[j].radius_mm)
+                    << "pad cone of " << socket.root[0] << " sample " << j;
+                EXPECT_GE(magnitude(p - ball), socket.joint_radius_mm + path[j].radius_mm)
+                    << "root ball of " << socket.root[0] << " sample " << j;
+            }
+        }
+    });
+    EXPECT_GT(shoulders, 0);
+}
+
 // thruster_slide.hpp promises each main slide anchor equals the right twin's root point here.
 TEST(ThrusterRoot, MainSlideAnchorsEqualTheRightTwinRoots) {
     for (TrunkSlideAnchor const& anchor : k_trunk_slide_anchors) {
