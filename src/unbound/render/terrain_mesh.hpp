@@ -191,6 +191,20 @@ struct TerrainChunk {
 [[nodiscard]] std::vector<TerrainChunk> buildTerrainChunks(GameMap const& map,
                                                            int cells_per_chunk = 64);
 
+/// \brief The cut floor of layer `layer`: the chunks buildTerrainChunks(map, cells_per_chunk)
+///   would build for that layer if every layer above it were absent in every cell for the
+///   hidden-face group rule.
+/// \detail Only chunks with chunk.layer == layer. Every other rule of buildTerrainChunks applies
+///   unchanged (the second hidden-face rule, region clipping, span cut, watertight welds, bounded
+///   pair samples, chunk order and bounds). So in a cell where `layer` is whole, it is drawn
+///   unless it has met the layer below with opposite-parity grouping. Where it has met the
+///   ceiling above, it is drawn at its own height, where buildTerrainChunks draws nothing.
+///   Empty when layer >= map.layers.size() or for any input where buildTerrainChunks is empty.
+///   For the upmost layer the result equals buildTerrainChunks' chunks of that layer. Pure.
+/// \pre As buildTerrainChunks.
+[[nodiscard]] std::vector<TerrainChunk> buildCutawayChunks(GameMap const& map, std::size_t layer,
+                                                           int cells_per_chunk = 64);
+
 /// \brief Min/max height over EVERY layer of a map, in millimetres, the result type of
 ///   `heightRangeMm`.
 struct HeightRangeMm {

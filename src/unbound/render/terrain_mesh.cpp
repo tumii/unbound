@@ -631,11 +631,15 @@ void emitClippedCell(GameMap const& map, std::size_t layer_index,
     }
 }
 
-}  // namespace
-
-std::vector<TerrainChunk> buildTerrainChunks(GameMap const& map, int cells_per_chunk) {
+/// \brief The body of buildTerrainChunks and buildCutawayChunks: the chunks of every layer, or
+///   with `cut_layer` set only those of that layer, built as if every layer above it were absent
+///   in every cell for the hidden-face group rule.
+/// \detail Empty when `cut_layer` is set and not below map.layers.size().
+std::vector<TerrainChunk> buildChunks(GameMap const& map, int cells_per_chunk,
+                                      std::optional<std::size_t> cut_layer) {
     std::vector<TerrainChunk> chunks;
-    if (map.layers.empty() || cells_per_chunk <= 0) {
+    if (map.layers.empty() || cells_per_chunk <= 0 ||
+        (cut_layer.has_value() && *cut_layer >= map.layers.size())) {
         return chunks;
     }
 
@@ -753,7 +757,8 @@ std::vector<TerrainChunk> buildTerrainChunks(GameMap const& map, int cells_per_c
         std::size_t b = li;
         for (;;) {
             std::optional<std::size_t> next;
-            for (std::size_t k = b + 1; k < layer_count; ++k) {
+            std::size_t const group_top = cut_layer.has_value() ? *cut_layer + 1 : layer_count;
+            for (std::size_t k = b + 1; k < group_top; ++k) {
                 CellState const st = cell_state(k, ix, iy);
                 if (st == CellState::k_absent) continue;
                 if (st == CellState::k_whole) next = k;
@@ -775,6 +780,7 @@ std::vector<TerrainChunk> buildTerrainChunks(GameMap const& map, int cells_per_c
     };
 
     for (std::size_t li = 0; li < map.layers.size(); ++li) {
+        if (cut_layer.has_value() && li != *cut_layer) continue;
         MapLayer const& layer = map.layers[li];
         std::uint32_t const gw = layer.grid_width;
         std::uint32_t const gh = layer.grid_height;
@@ -1029,6 +1035,17 @@ std::vector<TerrainChunk> buildTerrainChunks(GameMap const& map, int cells_per_c
     }
 
     return chunks;
+}
+
+}  // namespace
+
+std::vector<TerrainChunk> buildTerrainChunks(GameMap const& map, int cells_per_chunk) {
+    return buildChunks(map, cells_per_chunk, std::nullopt);
+}
+
+std::vector<TerrainChunk> buildCutawayChunks(GameMap const& map, std::size_t layer,
+                                             int cells_per_chunk) {
+    return buildChunks(map, cells_per_chunk, layer);
 }
 
 HeightRangeMm heightRangeMm(GameMap const& map) {

@@ -1318,6 +1318,68 @@ cc_test(
     ],
 )
 
+# Ceiling cutaway of the top views: the ground layer they cut down to, the
+# structures, features and region walls that cut hides. Pure, world only.
+cc_library(
+    name = "cutaway",
+    srcs = ["cutaway.cpp"],
+    hdrs = ["cutaway.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:map_feature",
+        "//src/unbound/world:spawn_surface",
+        "//src/unbound/world:structure_bounds",
+        "//src/unbound/world:volume_sample",
+        "//unbound/common:units",
+    ],
+)
+
+cc_test(
+    name = "cutaway_test",
+    srcs = ["cutaway_test.cc"],
+    data = [
+        "//maps:ubd_cave_ubdmap",
+        "//maps:ubd_rabbit_hole_ubdmap",
+        "//maps:ubd_skatepark_ubdmap",
+        "//maps:ubd_stalactite_ubdmap",
+        "//maps:ubd_tutorial_ubdmap",
+        "//maps:ubdev_cave_stress_ubdmap",
+        "//maps:ubdev_testbed_ubdmap",
+    ],
+    deps = [
+        ":cutaway",
+        ":terrain_mesh",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:map_feature",
+        "//src/unbound/world:structure_bounds",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The cutaway on the baked ubd_stalactite: cut floor, hidden runs, flag-stand supports kept.
+cc_test(
+    name = "cutaway_smoke_test",
+    timeout = "long",
+    srcs = ["cutaway_smoke_test.cc"],
+    data = ["//maps:ubd_stalactite_ubdmap"],
+    tags = [
+        "manual",
+        "smoke",
+    ],
+    deps = [
+        ":cutaway",
+        ":terrain_mesh",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:structure_bounds",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Pure spawn-zone overlay builder: every authored SpawnZone's footprint through
 # the one tessellator (regionBoundaryLoop), draped over the ground as a filled
 # disc. BOTH render paths consume this one build (the 2D bird's-eye projects the
@@ -3058,6 +3120,7 @@ cc_library(
         ":camera3d",
         ":contact_shadow",
         ":core_beard",
+        ":cutaway",
         ":debris",
         ":debris_worker",
         ":disc_pose",
@@ -3103,6 +3166,7 @@ cc_library(
         ":structure_renderer",
         ":suit_mesh",
         ":suit_render",
+        ":terrain_mesh",
         ":terrain_renderer",
         ":ui_scale",
         ":view_cameras",
@@ -3173,6 +3237,7 @@ cc_library(
     hdrs = ["terrain_renderer.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":cutaway",
         ":depth_only_frag",
         ":distance_fog",
         ":gpu_context",
@@ -3339,6 +3404,7 @@ cc_library(
     hdrs = ["structure_renderer.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":cutaway",
         ":depth_only_frag",
         ":detail_level",
         ":distance_fog",

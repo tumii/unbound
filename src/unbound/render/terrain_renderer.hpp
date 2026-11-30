@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #include "src/unbound/render/local_light.hpp"
@@ -194,14 +195,18 @@ class TerrainRenderer {
     ///   (render/scene_light.hpp), written into every slot 0 block and used by the shader in every
     ///   mode. `shadow.texture` and `shadow.sampler` are bound at fragment sampler slot 0 after
     ///   every pipeline bind and `shadow.uniforms` is written into every slot 0 block; with
-    ///   `uniforms.params[3]` 0 the terrain draws as without shadows.
+    ///   `uniforms.params[3]` 0 the terrain draws as without shadows. `cutaway` (cutawayActive
+    ///   this frame): when set and the map has a cutaway layer g (cutawayLayer), records the
+    ///   chunks of layers below g, the cut floor of g (buildCutawayChunks) and the region walls of
+    ///   cutawayWallMap(map, g) instead of the chunks of layers g and above and the full wall
+    ///   mesh; otherwise exactly the draws above.
     /// \pre `shadow.texture` and `shadow.sampler` are valid GPU objects (render/shadow_map.hpp).
     /// \todo ISSUE 26-07-19-01 Terrain renderer culling, vertex waste, far edge and AA
     void render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, float const mvp[16],
                 ViewFrustum const& frustum, float camera_x_mm, float camera_y_mm, float camera_z_mm,
                 bool overview, render::RubberPatchFragUniforms const& rubber,
                 render::LocalLightFragUniforms const& lights, render::SceneLight const& light,
-                ShadowBinding const& shadow);
+                ShadowBinding const& shadow, bool cutaway);
 
     /// \brief The box of every vertex this renderer draws (chunks and region walls), world mm;
     ///   empty (`min > max`) for a map without terrain geometry.
@@ -248,6 +253,12 @@ class TerrainRenderer {
     SDL_GPUBuffer* m_vertex_buffer = nullptr;
     SDL_GPUBuffer* m_index_buffer = nullptr;
     std::vector<ChunkDraw> m_chunks;
+
+    // The map's cutaway layer (cutawayLayer), and the draws render() records in its place with
+    // the cutaway on: the cut floor's chunks, then the walls of cutawayWallMap (`wall` true).
+    // Empty without a cutaway layer.
+    std::optional<std::size_t> m_cutaway_layer;
+    std::vector<ChunkDraw> m_cutaway_chunks;
 
     // The box of every uploaded vertex position, world mm; empty (min > max) without geometry.
     render::ShadowBounds m_bounds{};

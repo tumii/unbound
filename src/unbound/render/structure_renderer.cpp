@@ -6,11 +6,13 @@
 #include <cstring>
 #include <limits>
 #include <numbers>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
+#include "src/unbound/render/cutaway.hpp"
 #include "src/unbound/render/depth_only_frag.spv.h"
 #include "src/unbound/render/distance_fog.hpp"
 #include "src/unbound/render/feature_mesh.hpp"
@@ -195,6 +197,35 @@ StructureRenderer::StructureRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat
     }
     m_draws = mergeStructureBatches(mesh.batches);
     m_wall_draws = mergeStructureBatches(wall_batches);
+
+    // The cutaway runs: the batches without the structures and features the cutaway hides, and
+    // the styled walls of the regions not lying wholly above the cutaway layer, in the same upload.
+    if (std::optional<std::size_t> const g = cutawayLayer(map); g.has_value()) {
+        m_has_cutaway = true;
+        std::vector<bool> const structures_hidden = structuresHiddenInCutaway(map, *g);
+        std::vector<bool> const features_hidden = featuresHiddenInCutaway(map, structures_hidden);
+        std::vector<StructureBatch> cut_batches = mesh.batches;
+        for (std::size_t i = 0; i < structures_hidden.size(); ++i) {
+            if (structures_hidden[i]) cut_batches[i].index_count = 0;
+        }
+        for (std::size_t j = 0; j < features_hidden.size(); ++j) {
+            if (features_hidden[j]) cut_batches[structures_hidden.size() + j].index_count = 0;
+        }
+        m_cutaway_draws = mergeStructureBatches(cut_batches);
+        StructureMesh const cut_walls = buildStyledRegionWallMesh(cutawayWallMap(map, *g));
+        std::uint32_t const cut_vertex_offset = static_cast<std::uint32_t>(mesh.vertices.size());
+        std::uint32_t const cut_index_offset = static_cast<std::uint32_t>(mesh.indices.size());
+        mesh.vertices.insert(mesh.vertices.end(), cut_walls.vertices.begin(),
+                             cut_walls.vertices.end());
+        for (std::uint32_t i : cut_walls.indices) mesh.indices.push_back(cut_vertex_offset + i);
+        std::vector<StructureBatch> cut_wall_batches;
+        cut_wall_batches.reserve(cut_walls.batches.size());
+        for (StructureBatch b : cut_walls.batches) {
+            b.first_index += cut_index_offset;
+            cut_wall_batches.push_back(b);
+        }
+        m_cutaway_wall_draws = mergeStructureBatches(cut_wall_batches);
+    }
 
     constexpr float k_inf = std::numeric_limits<float>::infinity();
     m_bounds.min = {k_inf, k_inf, k_inf};
@@ -446,11 +477,13 @@ void StructureRenderer::renderOutlineSurfaces(SDL_GPUCommandBuffer* cmd, float c
                                               float camera_x_mm, float camera_y_mm,
                                               float camera_z_mm, bool overview,
                                               std::uint32_t width_px, std::uint32_t height_px,
-                                              DetailScale const& scale) {
+                                              DetailScale const& scale, bool cutaway) {
     m_outline_ready = false;
     if (width_px == 0 || height_px == 0) return;
-    if (!structureOutlinesWanted(m_draws, overview) &&
-        !structureOutlinesWanted(m_wall_draws, overview)) {
+    bool const cut = cutaway && m_has_cutaway;
+    std::vector<StructureBatch> const& runs = cut ? m_cutaway_draws : m_draws;
+    std::vector<StructureBatch> const& wall_runs = cut ? m_cutaway_wall_draws : m_wall_draws;
+    if (!structureOutlinesWanted(runs, overview) && !structureOutlinesWanted(wall_runs, overview)) {
         return;
     }
     if (!ensureOutlineTargets(width_px, height_px)) return;
@@ -494,8 +527,8 @@ void StructureRenderer::renderOutlineSurfaces(SDL_GPUCommandBuffer* cmd, float c
             SDL_DrawGPUIndexedPrimitives(pass, draw.index_count, 1, draw.first_index, 0, 0);
         }
     };
-    draw_runs(m_pipeline_outline, m_draws);
-    draw_runs(m_pipeline_outline_walls, m_wall_draws);
+    draw_runs(m_pipeline_outline, runs);
+    draw_runs(m_pipeline_outline_walls, wall_runs);
     SDL_EndGPURenderPass(pass);
 
     m_outline_params = structureOutlineParams(height_px, scale);
@@ -527,11 +560,15 @@ void StructureRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
                                float camera_z_mm, bool overview,
                                render::RubberPatchFragUniforms const& rubber,
                                render::LocalLightFragUniforms const& lights,
-                               render::SceneLight const& light, ShadowBinding const& shadow) {
+                               render::SceneLight const& light, ShadowBinding const& shadow,
+                               bool cutaway) {
     StructureOutlineParams const outline =
         m_outline_ready ? m_outline_params : StructureOutlineParams{};
     m_outline_ready = false;
-    if (m_pipeline == nullptr || (m_draws.empty() && m_wall_draws.empty())) return;
+    bool const cut = cutaway && m_has_cutaway;
+    std::vector<StructureBatch> const& runs = cut ? m_cutaway_draws : m_draws;
+    std::vector<StructureBatch> const& wall_runs = cut ? m_cutaway_wall_draws : m_wall_draws;
+    if (m_pipeline == nullptr || (runs.empty() && wall_runs.empty())) return;
 
     VertUniforms vert_uniforms;
     std::memcpy(vert_uniforms.mvp, mvp, sizeof(vert_uniforms.mvp));
@@ -572,8 +609,8 @@ void StructureRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
             SDL_DrawGPUIndexedPrimitives(pass, draw.index_count, 1, draw.first_index, 0, 0);
         }
     };
-    draw_runs(m_pipeline, m_draws);
-    draw_runs(m_pipeline_walls, m_wall_draws);
+    draw_runs(m_pipeline, runs);
+    draw_runs(m_pipeline_walls, wall_runs);
 }
 
 }  // namespace unbound::render3d

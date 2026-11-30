@@ -8,6 +8,7 @@
 #include <stdexcept>
 #include <string>
 
+#include "src/unbound/render/cutaway.hpp"
 #include "src/unbound/render/depth_only_frag.spv.h"
 #include "src/unbound/render/distance_fog.hpp"
 #include "src/unbound/render/gpu_context.hpp"
@@ -151,6 +152,37 @@ TerrainRenderer::TerrainRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat col
         m_chunks.push_back(draw);
         vertices.insert(vertices.end(), walls.vertices.begin(), walls.vertices.end());
         indices.insert(indices.end(), walls.indices.begin(), walls.indices.end());
+    }
+
+    // The cut floor of the cutaway layer and the walls of the regions not lying wholly above it,
+    // in the same buffers: render() draws them instead of layers g and above and the full walls.
+    m_cutaway_layer = cutawayLayer(map);
+    if (m_cutaway_layer.has_value()) {
+        for (TerrainChunk const& chunk : buildCutawayChunks(map, *m_cutaway_layer)) {
+            if (chunk.indices.empty()) continue;
+            ChunkDraw draw;
+            draw.first_index = static_cast<std::uint32_t>(indices.size());
+            draw.num_indices = static_cast<std::uint32_t>(chunk.indices.size());
+            draw.vertex_offset = static_cast<std::int32_t>(vertices.size());
+            draw.biased = needsDepthBiasPipeline(chunk.layer);
+            draw.ceiling = cullsUpperSide(chunk.layer);
+            draw.layer = chunk.layer;
+            draw.sphere = terrainChunkSphere(chunk);
+            m_cutaway_chunks.push_back(draw);
+            vertices.insert(vertices.end(), chunk.vertices.begin(), chunk.vertices.end());
+            indices.insert(indices.end(), chunk.indices.begin(), chunk.indices.end());
+        }
+        RegionWallMesh const cut_walls = buildRegionWallMesh(cutawayWallMap(map, *m_cutaway_layer));
+        if (!cut_walls.indices.empty()) {
+            ChunkDraw draw;
+            draw.first_index = static_cast<std::uint32_t>(indices.size());
+            draw.num_indices = static_cast<std::uint32_t>(cut_walls.indices.size());
+            draw.vertex_offset = static_cast<std::int32_t>(vertices.size());
+            draw.wall = true;
+            m_cutaway_chunks.push_back(draw);
+            vertices.insert(vertices.end(), cut_walls.vertices.begin(), cut_walls.vertices.end());
+            indices.insert(indices.end(), cut_walls.indices.begin(), cut_walls.indices.end());
+        }
     }
 
     constexpr float k_inf = std::numeric_limits<float>::infinity();
@@ -354,8 +386,20 @@ void TerrainRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
                              float camera_y_mm, float camera_z_mm, bool overview,
                              render::RubberPatchFragUniforms const& rubber,
                              render::LocalLightFragUniforms const& lights,
-                             render::SceneLight const& light, ShadowBinding const& shadow) {
+                             render::SceneLight const& light, ShadowBinding const& shadow,
+                             bool cutaway) {
     if (m_pipeline == nullptr || m_chunks.empty()) return;
+    bool const cut = cutaway && m_cutaway_layer.has_value();
+    // Calls `draw` for every chunk this frame records: all of m_chunks, or with the cutaway on
+    // the terrain chunks below the cutaway layer followed by the cutaway draws.
+    auto const for_each_draw = [&](auto const& draw) {
+        for (ChunkDraw const& chunk : m_chunks) {
+            if (cut && (chunk.wall || chunk.layer >= *m_cutaway_layer)) continue;
+            draw(chunk);
+        }
+        if (!cut) return;
+        for (ChunkDraw const& chunk : m_cutaway_chunks) draw(chunk);
+    };
 
     VertUniforms vert_uniforms;
     std::memcpy(vert_uniforms.mvp, mvp, sizeof(vert_uniforms.mvp));
@@ -411,13 +455,13 @@ void TerrainRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
     SDL_PushGPUFragmentUniformData(cmd, 1, &rubber, sizeof(rubber));
     SDL_PushGPUFragmentUniformData(cmd, 3, &lights, sizeof(lights));
     std::optional<std::size_t> last_unbiased_layer;
-    for (ChunkDraw const& chunk : m_chunks) {
-        if (chunk.biased || chunk.wall) continue;
-        if (sphereOutside(frustum, chunk.sphere.center_mm, chunk.sphere.radius_mm)) continue;
+    for_each_draw([&](ChunkDraw const& chunk) {
+        if (chunk.biased || chunk.wall) return;
+        if (sphereOutside(frustum, chunk.sphere.center_mm, chunk.sphere.radius_mm)) return;
         push_for_layer(&last_unbiased_layer, chunk.layer, true);
         SDL_DrawGPUIndexedPrimitives(pass, chunk.num_indices, 1, chunk.first_index,
                                      chunk.vertex_offset, 0);
-    }
+    });
     SDL_BindGPUGraphicsPipeline(pass, m_pipeline_walls);
     SDL_BindGPUFragmentSamplers(pass, 0, &shadow_bind, 1);
     SDL_PushGPUFragmentUniformData(cmd, 1, &rubber, sizeof(rubber));
@@ -425,37 +469,37 @@ void TerrainRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
     TerrainPaintFragUniforms const no_paints = makeTerrainPaintFragUniforms({}, 0, overview);
     SDL_PushGPUFragmentUniformData(cmd, 2, &no_paints, sizeof(no_paints));
     std::optional<std::size_t> last_wall_layer;
-    for (ChunkDraw const& chunk : m_chunks) {
-        if (!chunk.wall) continue;
+    for_each_draw([&](ChunkDraw const& chunk) {
+        if (!chunk.wall) return;
         push_for_layer(&last_wall_layer, chunk.layer, false);
         SDL_DrawGPUIndexedPrimitives(pass, chunk.num_indices, 1, chunk.first_index,
                                      chunk.vertex_offset, 0);
-    }
+    });
     SDL_BindGPUGraphicsPipeline(pass, m_pipeline_ceiling);
     SDL_BindGPUFragmentSamplers(pass, 0, &shadow_bind, 1);
     SDL_PushGPUFragmentUniformData(cmd, 1, &rubber, sizeof(rubber));
     SDL_PushGPUFragmentUniformData(cmd, 3, &lights, sizeof(lights));
     std::optional<std::size_t> last_ceiling_layer;
-    for (ChunkDraw const& chunk : m_chunks) {
-        if (!chunk.ceiling) continue;
-        if (sphereOutside(frustum, chunk.sphere.center_mm, chunk.sphere.radius_mm)) continue;
+    for_each_draw([&](ChunkDraw const& chunk) {
+        if (!chunk.ceiling) return;
+        if (sphereOutside(frustum, chunk.sphere.center_mm, chunk.sphere.radius_mm)) return;
         push_for_layer(&last_ceiling_layer, chunk.layer, true);
         SDL_DrawGPUIndexedPrimitives(pass, chunk.num_indices, 1, chunk.first_index,
                                      chunk.vertex_offset, 0);
-    }
+    });
     // ISSUE 26-11-10-13 a slab of no thickness shows this pass's underside from below
     SDL_BindGPUGraphicsPipeline(pass, m_pipeline_biased);
     SDL_BindGPUFragmentSamplers(pass, 0, &shadow_bind, 1);
     SDL_PushGPUFragmentUniformData(cmd, 1, &rubber, sizeof(rubber));
     SDL_PushGPUFragmentUniformData(cmd, 3, &lights, sizeof(lights));
     std::optional<std::size_t> last_biased_layer;
-    for (ChunkDraw const& chunk : m_chunks) {
-        if (!chunk.biased || chunk.ceiling) continue;
-        if (sphereOutside(frustum, chunk.sphere.center_mm, chunk.sphere.radius_mm)) continue;
+    for_each_draw([&](ChunkDraw const& chunk) {
+        if (!chunk.biased || chunk.ceiling) return;
+        if (sphereOutside(frustum, chunk.sphere.center_mm, chunk.sphere.radius_mm)) return;
         push_for_layer(&last_biased_layer, chunk.layer, true);
         SDL_DrawGPUIndexedPrimitives(pass, chunk.num_indices, 1, chunk.first_index,
                                      chunk.vertex_offset, 0);
-    }
+    });
 }
 
 void TerrainRenderer::renderDepth(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
