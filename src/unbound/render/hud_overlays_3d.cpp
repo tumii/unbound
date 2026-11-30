@@ -3,12 +3,14 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <string>
 #include <vector>
 
 #include "src/unbound/render/entity_renderer.hpp"
+#include "src/unbound/render/grapple_aim_mark.hpp"
 #include "src/unbound/render/hud_common.hpp"  // drawSpawnMarkerScreen
 #include "src/unbound/render/hud_overlay_tuning.hpp"
 #include "src/unbound/render/knowledge_marker.hpp"
@@ -490,6 +492,30 @@ void drawKnowledgeMarker3d(unbound::render3d::Camera3D const& camera, int viewpo
                                     static_cast<float>(top_sp.x), static_cast<float>(top_sp.y));
     drawMarkerCorners(ImGui::GetBackgroundDrawList(), box, knowledgeCorners(quarters),
                       markerColor(color));
+}
+
+void drawGrappleNoAttachMark3d(unbound::render3d::Camera3D const& camera, int viewport_w,
+                               int viewport_h, unbound::render3d::Vec3 const& end_mm) {
+    unbound::render3d::ScreenPoint const center = unbound::render3d::worldToScreen(
+        camera, static_cast<double>(viewport_w), static_cast<double>(viewport_h), end_mm);
+    if (center.behind) return;
+    std::array<MarkLine, 2> const lines =
+        grappleNoAttachMarkLines(static_cast<float>(center.x), static_cast<float>(center.y));
+    ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
+    ImU32 const halo = IM_COL32(0, 0, 0, 255);
+    ImU32 const color = ImGui::ColorConvertFloat4ToU32(
+        ImVec4{k_grapple_no_attach_mark_color[0], k_grapple_no_attach_mark_color[1],
+               k_grapple_no_attach_mark_color[2], k_grapple_no_attach_mark_color[3]});
+    float const halo_thickness =
+        k_grapple_no_attach_mark_thickness_px + 2.0f * k_grapple_no_attach_mark_halo_px;
+    for (MarkLine const& line : lines) {
+        draw_list->AddLine(ImVec2{line.x0, line.y0}, ImVec2{line.x1, line.y1}, halo,
+                           halo_thickness);
+    }
+    for (MarkLine const& line : lines) {
+        draw_list->AddLine(ImVec2{line.x0, line.y0}, ImVec2{line.x1, line.y1}, color,
+                           k_grapple_no_attach_mark_thickness_px);
+    }
 }
 
 }  // namespace unbound::render

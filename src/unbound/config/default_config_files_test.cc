@@ -22,6 +22,23 @@
 namespace unbound {
 namespace {
 
+// The weapon tokens the shipped loadouts file writes into weapon slots; the stub weapon choice
+// list below is extended with them so the shipped defaults parse whatever weapons the file names.
+std::vector<std::string> weaponTokensInLoadoutsFile() {
+    std::vector<std::string> tokens;
+    std::ifstream file("configs/default.loadouts.cfg");
+    std::string line;
+    while (std::getline(file, line)) {
+        std::size_t const eq = line.find('=');
+        if (eq == std::string::npos || line.find("_weapon") == std::string::npos) continue;
+        std::size_t const begin = line.find_first_not_of(" \t", eq + 1);
+        if (begin == std::string::npos) continue;
+        std::size_t const end = line.find_last_not_of(" \t\r");
+        tokens.push_back(line.substr(begin, end - begin + 1));
+    }
+    return tokens;
+}
+
 // The loadouts domain's suit/weapon-slot EnumFields start with EMPTY choices
 // (config stays free of a `physics` dependency -- see
 // game_config_fields.hpp's setEnumFieldChoices, filled for real by
@@ -32,8 +49,10 @@ namespace {
 // TEST body runs, mirroring game_config_test.cc's own setup.
 bool const k_g_loadout_test_choices_installed = [] {
     std::vector<std::string_view> const suit_choices = {"light", "medium", "heavy"};
-    std::vector<std::string_view> const weapon_choices = {
+    static std::vector<std::string> const k_file_tokens = weaponTokensInLoadoutsFile();
+    std::vector<std::string_view> weapon_choices = {
         "none", "pistol", "shotgun", "chaingun_s", "disc_launcher_s", "disc_launcher_m", "mortar"};
+    for (std::string const& token : k_file_tokens) weapon_choices.emplace_back(token);
     std::vector<std::string_view> const melee_choices = {"sword", "shock_baton", "speed_lance",
                                                          "buckler"};
     for (int i = 1; i <= 9; ++i) {

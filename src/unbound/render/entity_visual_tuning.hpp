@@ -216,9 +216,6 @@ constexpr double k_laser_dot_target_px = 6.0;
 constexpr double k_marker_beam_segment_distance_fraction = 0.25;
 constexpr int k_marker_beam_max_segments = 64;
 
-// Grapple aim help: the "won't hold" orb on ground.
-constexpr SDL_FColor k_grapple_aim_ground_color{0.6f, 0.6f, 0.6f, 0.6f};
-
 // Projectile tracer streak: a crisp opaque head sphere trailed by one
 // continuous translucent streak built from the per-id path history
 // (buildTracerStreak, projectile_tracer.hpp).
