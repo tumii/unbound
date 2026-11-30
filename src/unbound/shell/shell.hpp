@@ -110,10 +110,12 @@ struct WindowCommands {
     bool relative_mouse = false;       ///< the relative mouse mode this frame wants
 };
 
-/// \brief The saved-loadout notice on screen.
+/// \brief The loadout notice on screen.
 struct LoadoutNoticeView {
     std::string text;
-    float alpha = 1.0F;  ///< in (0, 1]
+    float alpha = 1.0F;    ///< in (0, 1]
+    std::string reason;    ///< second line; empty: none
+    bool refused = false;  ///< drawn red, else amber
 };
 
 /// \brief The SPAWN NOW button (or its countdown) on the spawn screen.

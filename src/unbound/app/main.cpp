@@ -290,23 +290,34 @@ void drawReplayLabel(std::string const& label, ImU32 color) {
     ImGui::GetForegroundDrawList()->AddText(position, color, label.c_str());
 }
 
-/// \brief Draws the saved-loadout pick notice (shell/loadout_notice.hpp) on ImGui's foreground draw
-///   list, horizontally centred on the main viewport, two ImGui text lines
+/// \brief The colour of a refused loadout notice: the red of the KILLCAM label.
+constexpr ImU32 k_loadout_refused_color = IM_COL32(255, 80, 64, 255);
+
+/// \brief Draws the loadout notice (shell/loadout_notice.hpp) on ImGui's foreground draw list: its
+///   `text` horizontally centred on the main viewport, two ImGui text lines
 ///   (`GetTextLineHeightWithSpacing`) below the time-scale label's top edge (the row under the
-///   replay label, so it overlaps neither), in the time-scale amber with its alpha channel scaled
-///   by `alpha`.
-/// \pre An ImGui frame is open; `alpha` in [0, 1].
-void drawLoadoutNotice(std::string const& text, float alpha) {
+///   replay label, so it overlaps neither). A non-empty `reason` is a second centred line one text
+///   line below it. The colour is `k_loadout_refused_color` when `notice.refused`, else the
+///   time-scale amber, with its alpha channel scaled by `notice.alpha`.
+/// \pre An ImGui frame is open; `notice.alpha` in [0, 1].
+void drawLoadoutNotice(unbound::shell::LoadoutNoticeView const& notice) {
     ImGuiViewport const* const viewport = ImGui::GetMainViewport();
-    ImVec2 const text_size = ImGui::CalcTextSize(text.c_str());
-    ImVec2 const position{viewport->Pos.x + ((viewport->Size.x - text_size.x) * 0.5f),
-                          viewport->Pos.y + k_time_scale_label_top_px +
-                              (2.0f * ImGui::GetTextLineHeightWithSpacing())};
-    ImU32 const base_alpha = (k_time_scale_label_color >> IM_COL32_A_SHIFT) & 0xFFu;
-    ImU32 const scaled_alpha = static_cast<ImU32>(static_cast<float>(base_alpha) * alpha + 0.5f);
-    ImU32 const color =
-        (k_time_scale_label_color & ~IM_COL32_A_MASK) | (scaled_alpha << IM_COL32_A_SHIFT);
-    ImGui::GetForegroundDrawList()->AddText(position, color, text.c_str());
+    ImU32 const base_color = notice.refused ? k_loadout_refused_color : k_time_scale_label_color;
+    ImU32 const base_alpha = (base_color >> IM_COL32_A_SHIFT) & 0xFFu;
+    ImU32 const scaled_alpha =
+        static_cast<ImU32>(static_cast<float>(base_alpha) * notice.alpha + 0.5f);
+    ImU32 const color = (base_color & ~IM_COL32_A_MASK) | (scaled_alpha << IM_COL32_A_SHIFT);
+    float const line_height = ImGui::GetTextLineHeightWithSpacing();
+    float y = viewport->Pos.y + k_time_scale_label_top_px + (2.0f * line_height);
+    for (std::string const* line : {&notice.text, &notice.reason}) {
+        if (!line->empty()) {
+            ImVec2 const text_size = ImGui::CalcTextSize(line->c_str());
+            ImGui::GetForegroundDrawList()->AddText(
+                ImVec2{viewport->Pos.x + ((viewport->Size.x - text_size.x) * 0.5f), y}, color,
+                line->c_str());
+        }
+        y += line_height;
+    }
 }
 
 /// \brief The SPAWN NOW label's font size as a multiple of the HUD font ("prominently").
@@ -2300,7 +2311,7 @@ int main(int argc, char** argv) {
                                                           : k_replay_rec_label_color);
             }
             if (labels.loadout_notice.has_value()) {
-                drawLoadoutNotice(labels.loadout_notice->text, labels.loadout_notice->alpha);
+                drawLoadoutNotice(*labels.loadout_notice);
             }
             // The way back to the summary while a highlight replays.
             if (labels.highlight_hint) {
