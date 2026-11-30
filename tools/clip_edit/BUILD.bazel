@@ -1,4 +1,4 @@
-load("@rules_python//python:defs.bzl", "py_library")
+load("@rules_python//python:defs.bzl", "py_library", "py_test")
 
 # Renders a JSON edit list (cuts, crossfades, titles, music bed) to an mp4 with ffmpeg.
 py_library(
@@ -6,4 +6,26 @@ py_library(
     srcs = ["edit.py"],
     imports = ["."],
     visibility = ["//visibility:public"],
+)
+
+py_test(
+    name = "edit_test",
+    srcs = ["edit_test.py"],
+    data = ["examples/demo_edit.json"],
+    legacy_create_init = False,
+    main = "edit_test.py",
+    deps = [":edit"],
+)
+
+# Real ffmpeg render checked by ffprobe; skips without ffmpeg, ffprobe or an fc-match font.
+py_test(
+    name = "edit_smoke_test",
+    srcs = ["edit_smoke_test.py"],
+    legacy_create_init = False,
+    main = "edit_smoke_test.py",
+    tags = [
+        "manual",
+        "smoke",
+    ],
+    deps = [":edit"],
 )
