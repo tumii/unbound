@@ -13,6 +13,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "src/unbound/render/bounds_grid_tuning.hpp"
@@ -69,9 +70,8 @@ bool drawsCrosshair(HudState const& hud) {
 
 class Renderer2d final : public Renderer {
    public:
-    Renderer2d(SDL_Window* window, GameMap const& map, int width, int height, int ui_scale_percent)
-        : m_map(&map),
-          m_width(width),
+    Renderer2d(SDL_Window* window, int width, int height, int ui_scale_percent)
+        : m_width(width),
           m_height(height),
           m_ui(render::uiViewport(width, height, ui_scale_percent)) {
         m_renderer = SDL_CreateRenderer(window, nullptr);
@@ -82,18 +82,6 @@ class Renderer2d final : public Renderer {
         ImGui_ImplSDL3_InitForSDLRenderer(window, m_renderer);
         ImGui_ImplSDLRenderer3_Init(m_renderer);
         m_camera = makeDefaultCamera(width, height);
-        m_birds_eye_fit = makeBirdsEyeCamera(map, width, height, m_ui.scale);
-        m_birds_eye = m_birds_eye_fit;
-        m_min_ppm = minPixelsPerMm(map, Slice{}, width);
-        // Zones are static map data: tessellated once, here (the same build the
-        // 3D path drapes over the ground).
-        m_spawn_zone_fills = render3d::buildSpawnZoneFills(map);
-        // The bird's-eye's terrain shading -- built once here (never re-sampled per frame), the
-        // same grid the HUD minimap and the browser watch view draw.
-        m_overview_terrain =
-            buildOverviewTerrain(map, k_overview_terrain_cells, k_overview_terrain_cells);
-        // The map's once-per-map visible structure footprints -- built once, like the terrain.
-        m_overview_structures = buildOverviewStructures(map);
     }
 
     ~Renderer2d() override {
@@ -104,6 +92,46 @@ class Renderer2d final : public Renderer {
 
     Renderer2d(Renderer2d const&) = delete;
     Renderer2d& operator=(Renderer2d const&) = delete;
+
+    /// \brief Forgets the map and returns every member but the window, the SDL renderer, the
+    ///   ImGui backends, the size and the UI viewport to its freshly constructed value.
+    void releaseMap() override {
+        m_map = nullptr;
+        m_ski_dish_hold = {};
+        m_camera = makeDefaultCamera(m_width, m_height);
+        m_birds_eye_fit = BirdsEyeCamera{};
+        m_birds_eye = BirdsEyeCamera{};
+        m_map_view = {};
+        m_min_ppm = 0.0;
+        m_spawn_zone_fills.clear();
+        m_overview_terrain = {};
+        m_overview_structures = {};
+        m_trail.clear();
+        m_last_trail_tick_ns = -1;
+        m_projectile_trails.clear();
+        m_last_projectile_trail_tick_ns = -1;
+        m_round_epoch = 0;
+    }
+
+    /// \brief The one 2D stage name, "overview and zones".
+    [[nodiscard]] std::vector<std::string_view> mapStageNames() const override {
+        return {k_stage_overview};
+    }
+
+    /// \brief The one 2D stage onto `map`: the bird's-eye fit, the minimum pixels per mm, the
+    ///   spawn zone fills and the overview terrain and structures, then `map` is set.
+    [[nodiscard]] std::vector<RendererMapStage> mapStages(GameMap const& map) override {
+        return {{k_stage_overview, [this, &map] { buildOverviewStage(map); }}};
+    }
+
+    /// \brief Presents the ImGui draw data over a black clear.
+    void drawLoadingFrame() override {
+        ImGui::Render();
+        SDL_SetRenderDrawColor(m_renderer, 0, 0, 0, 255);
+        SDL_RenderClear(m_renderer);
+        ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), m_renderer);
+        SDL_RenderPresent(m_renderer);
+    }
 
     [[nodiscard]] bool supportsMouselook() const override { return false; }
 
@@ -455,6 +483,26 @@ class Renderer2d final : public Renderer {
         }
     }
 
+    static constexpr std::string_view k_stage_overview = "overview and zones";
+
+    /// \brief Builds everything the 2D view derives from `map`, then sets it as this renderer's
+    ///   map.
+    void buildOverviewStage(GameMap const& map) {
+        m_birds_eye_fit = makeBirdsEyeCamera(map, m_width, m_height, m_ui.scale);
+        m_birds_eye = m_birds_eye_fit;
+        m_min_ppm = minPixelsPerMm(map, Slice{}, m_width);
+        // Zones are static map data: tessellated once per map (the same build the 3D path drapes
+        // over the ground).
+        m_spawn_zone_fills = render3d::buildSpawnZoneFills(map);
+        // The bird's-eye's terrain shading -- built once per map (never re-sampled per frame), the
+        // same grid the HUD minimap and the browser watch view draw.
+        m_overview_terrain =
+            buildOverviewTerrain(map, k_overview_terrain_cells, k_overview_terrain_cells);
+        // The map's visible structure footprints -- built once per map, like the terrain.
+        m_overview_structures = buildOverviewStructures(map);
+        m_map = &map;
+    }
+
     SDL_Window* m_window = nullptr;
     SDL_Renderer* m_renderer = nullptr;
     GameMap const* m_map = nullptr;
@@ -463,7 +511,7 @@ class Renderer2d final : public Renderer {
     int m_height = 0;
     render::UiViewport m_ui;  // the logical UI viewport of the m_width x m_height drawable
     Camera m_camera;
-    BirdsEyeCamera m_birds_eye_fit;  // the whole-map fit, built once at construction
+    BirdsEyeCamera m_birds_eye_fit;  // the whole-map fit, built once per map
     BirdsEyeCamera m_birds_eye;  // applyMapView(m_birds_eye_fit, m_map_view), refreshed per frame
     render::MapViewState m_map_view;
     double m_min_ppm = 0.0;
@@ -480,10 +528,17 @@ class Renderer2d final : public Renderer {
 
 }  // namespace
 
+std::unique_ptr<Renderer> create2dRenderer(void* window, int width, int height,
+                                           int ui_scale_percent) {
+    return std::make_unique<Renderer2d>(static_cast<SDL_Window*>(window), width, height,
+                                        ui_scale_percent);
+}
+
 std::unique_ptr<Renderer> create2dRenderer(void* window, GameMap const& map, int width, int height,
                                            int ui_scale_percent) {
-    return std::make_unique<Renderer2d>(static_cast<SDL_Window*>(window), map, width, height,
-                                        ui_scale_percent);
+    std::unique_ptr<Renderer> renderer = create2dRenderer(window, width, height, ui_scale_percent);
+    for (RendererMapStage const& stage : renderer->mapStages(map)) stage.run();
+    return renderer;
 }
 
 }  // namespace unbound
