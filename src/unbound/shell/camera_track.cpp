@@ -553,4 +553,12 @@ std::int64_t displayedRecordingNs(PlaybackView const& playback, double sub_tick_
            std::llround(sub_tick_frac * static_cast<double>(k_physics_tick_ns));
 }
 
+std::optional<int> trackSpeedPercent(CameraTrack const& track, std::int64_t recording_ns) {
+    if (track.speed_keys.empty()) {
+        return std::nullopt;
+    }
+    return snappedPlaybackPercent(
+        static_cast<int>(std::lround(replay::speedPercentAt(track.speed_keys, 100, recording_ns))));
+}
+
 }  // namespace unbound::shell

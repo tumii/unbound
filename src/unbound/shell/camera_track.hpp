@@ -141,6 +141,20 @@ struct CameraTrackShot {
                                                              double agent_frac,
                                                              double default_fov_deg);
 
+/// \brief The interactive preview's per-session track state.
+struct CameraTrackState {
+    bool released = false;               ///< a spectator or speed key handed control back
+    std::optional<int> last_speed_sent;  ///< the track's last k_set_speed not yet seen applied
+};
+
+/// \brief The playback speed the track asks for at `recording_ns`, snapped to a playback step:
+///   snappedPlaybackPercent(lround(replay::speedPercentAt(track.speed_keys, 100, recording_ns))).
+///   nullopt when the track has no speed keys; 100 before the first speed key, the key's percent
+///   in a constant stretch, a step between a ramp's two ends inside it. Pure.
+/// \pre track came from parseCameraTrack.
+[[nodiscard]] std::optional<int> trackSpeedPercent(CameraTrack const& track,
+                                                   std::int64_t recording_ns);
+
 /// \brief The recording time a replay frame shows: playback.position_ns - k_physics_tick_ns +
 ///   llround(sub_tick_frac * k_physics_tick_ns). Exact for a capture frame (its views come from
 ///   ReplayCaptureFeed::showAt); an approximation for interactive playback.

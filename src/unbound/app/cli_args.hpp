@@ -52,6 +52,9 @@ struct NetConfig {
     /// entry after it when there is one, verbatim and in argv order; parsed by
     /// parseCaptureOptions (app/replay_capture.hpp). Empty when no such flag was given.
     std::vector<std::string> capture_args;
+    /// --camera-track: the .track file a --replay session previews live; nullopt when absent, ""
+    /// for a trailing flag with no value.
+    std::optional<std::string> camera_track_path;
     /// --profile-out: the capture directory (written at exit); empty = no capture.
     std::string profile_out;
     /// --profile-seconds: quit after this many seconds of frames; nullopt = run until closed.
@@ -83,7 +86,9 @@ struct NetConfig {
 ///   nullopt and warns. Neither profile flag sets explicit_mode. `--capture` and every token that
 ///   starts with `--capture-` are appended to capture_args together with the following argv
 ///   entry, whatever it is (a trailing flag is appended alone). They set no other field, do not
-///   set explicit_mode and are not warned about. Any other token is ignored and
+///   set explicit_mode and are not warned about. `--camera-track` consumes the following argv
+///   entry into camera_track_path (a trailing flag stores ""); it sets no other field, does not
+///   set explicit_mode and is not warned about. Any other token is ignored and
 ///   warned to stdout. Later flags win over earlier ones for the same field (an invalid or
 ///   trailing later profile flag resets its field to empty or nullopt).
 [[nodiscard]] NetConfig parseNetConfig(int argc, char** argv, std::uint16_t default_port);

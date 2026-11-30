@@ -186,9 +186,10 @@ struct ShellSession {
     Vec3d ego_start_mm{};                 ///< the placeholder body's feet before any spawn (mm)
     /// A replay's start camera follows its recorded viewer in third person instead of first.
     bool replay_follow_third = false;
-    /// In a replay, the authored camera track whose shot (cameraTrackShot at displayedRecordingNs)
-    /// replaces the drawn camera and FOV; the follow state, HUD and listener are unchanged. Null:
-    /// no track.
+    /// In a replay with active playback (`view.replay_playback.active`), the authored camera track
+    /// whose shot (cameraTrackShot at displayedRecordingNs) replaces the drawn camera and FOV
+    /// unless released (`ShellState::camera_track`); the follow state, HUD and listener are
+    /// unchanged. Null: no track.
     std::shared_ptr<CameraTrack const> camera_track;
 };
 
