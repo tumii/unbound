@@ -303,3 +303,13 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = ["//unbound/common:playback_speed"],
 )
+
+cc_test(
+    name = "time_remap_test",
+    srcs = ["time_remap_test.cc"],
+    deps = [
+        ":time_remap",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
