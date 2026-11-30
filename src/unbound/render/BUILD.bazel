@@ -3065,6 +3065,7 @@ cc_library(
     defines = ["UNBOUND_HAVE_3D"],
     visibility = ["//visibility:public"],
     deps = [
+        ":cutaway",
         ":agent_cull",
         ":anatomy_mesh",
         ":api",
@@ -3119,6 +3120,7 @@ cc_library(
         ":structure_renderer",
         ":suit_mesh",
         ":suit_render",
+        ":terrain_mesh",
         ":terrain_renderer",
         ":ui_scale",
         ":view_cameras",
