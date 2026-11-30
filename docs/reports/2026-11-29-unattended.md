@@ -57,4 +57,9 @@ Headless replay capture core: `--capture*` options, a lockstep replay feed on th
 MERGED c4512a6, 881 unit + 15 smoke.
 Checklist: STATUS unchanged (summary holds), network touched: offline replay capture bullet; issues touched: four filed with code links; PLAYTEST unchanged (nothing visible yet); KEYS unchanged; MAP touched: session replay_capture_feed, app replay capture line; plan deleted; worktree removed; no journals.
 
+### thruster-preaim-hover-fan
+Thruster pods pre-aim where the steering points, keep their flames lit while turning, and fan out in a slow hover; closes ISSUE 26-11-14-17 (a) and (h). One fix round (a stale Doxygen sentence, a vacuous-guard test, a misplaced BUILD comment), a header-only closure by the tester; art critic mergeable (I settled its one missing-evidence point with a close running/idle pair myself). Taste for the developer in P-REN-136 judge lines: light/medium shoulders appear at once on a strafe flip; the heavy's waist flames read as a beam. Older exhaust effects the critic saw went into ISSUE 26-09-05-00 (g).
+MERGED feccfaa, 882 unit + 15 smoke.
+Checklist: STATUS unchanged (summary holds), animation touched: thruster pre-aim, lit turn and hover fan sentence; issues touched: 26-11-14-17 (a), (h) ticked and (g) half done, 26-09-05-00 (g) added; PLAYTEST touched: P-REN-136; KEYS unchanged; MAP unchanged (one new leaf header in animation, covered by the existing thrusters line); plan deleted; worktree removed; no journals.
+
 ## Points of attention
