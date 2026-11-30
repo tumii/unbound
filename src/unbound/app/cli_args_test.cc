@@ -1,7 +1,14 @@
 #include "src/unbound/app/cli_args.hpp"
 
+#include <fcntl.h>
 #include <gtest/gtest.h>
+#include <unistd.h>
 
+#include <cstdio>
+#include <fstream>
+#include <functional>
+#include <iostream>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -333,6 +340,60 @@ TEST(CliArgsTest, ProfileFlagsCombineWithReplayInEitherOrder) {
         EXPECT_EQ(config.profile_seconds, 9);
         EXPECT_TRUE(config.explicit_mode);
     }
+}
+
+// Everything written to file descriptor 1 while `body` runs.
+// ISSUE 26-11-30-06 stdout capture is POSIX-only and ignores its errors
+std::string stdoutOf(std::function<void()> const& body) {
+    std::string const path = ::testing::TempDir() + "/cli_args_test_stdout.txt";
+    std::cout.flush();
+    std::fflush(stdout);
+    int const saved = dup(1);
+    int const fd = open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    dup2(fd, 1);
+    close(fd);
+    body();
+    std::cout.flush();
+    std::fflush(stdout);
+    dup2(saved, 1);
+    close(saved);
+    std::ifstream in(path);
+    return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+}
+
+TEST(CliArgsTest, CaptureFlagsAreCollectedWithTheirValuesSilently) {
+    unbound::app::NetConfig const bare = parse({});
+    unbound::app::NetConfig config;
+    std::string const printed =
+        stdoutOf([&] { config = parse({"--capture", "out", "--capture-fps", "30"}); });
+    ASSERT_FALSE(stdoutOf([] { (void)parse({"--wat"}); }).empty())
+        << "an unknown flag warns on stdout, so silence is observable";
+    EXPECT_EQ(config.capture_args,
+              (std::vector<std::string>{"--capture", "out", "--capture-fps", "30"}));
+    EXPECT_EQ(printed.find("capture"), std::string::npos) << printed;
+    EXPECT_EQ(config.explicit_mode, bare.explicit_mode);
+    EXPECT_EQ(config.mode, bare.mode);
+}
+
+TEST(CliArgsTest, ATrailingCaptureFlagIsAppendedAlone) {
+    EXPECT_EQ(parse({"--capture", "out", "--capture-fps"}).capture_args,
+              (std::vector<std::string>{"--capture", "out", "--capture-fps"}));
+}
+
+TEST(CliArgsTest, ACaptureFlagTakesTheNextEntryWhateverItIs) {
+    unbound::app::NetConfig const config = parse({"--capture", "--host"});
+    EXPECT_EQ(config.capture_args, (std::vector<std::string>{"--capture", "--host"}));
+    EXPECT_EQ(config.mode, unbound::app::NetMode::k_local);
+}
+
+TEST(CliArgsTest, CaptureFlagsLeaveTheOtherFlagsParsingAsBefore) {
+    unbound::app::NetConfig const config = parse({"--replay", "a.ubreplay", "--capture-speed", "25",
+                                                  "--port", "9000", "--capture-unknown", "x"});
+    EXPECT_EQ(config.mode, unbound::app::NetMode::k_replay);
+    EXPECT_EQ(config.port, 9000);
+    EXPECT_EQ(config.capture_args,
+              (std::vector<std::string>{"--capture-speed", "25", "--capture-unknown", "x"}));
+    EXPECT_TRUE(parse({"--host"}).capture_args.empty());
 }
 
 }  // namespace

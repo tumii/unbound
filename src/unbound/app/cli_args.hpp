@@ -48,6 +48,10 @@ struct NetConfig {
     /// --model-shot: every argv entry after the flag, verbatim (the shot's own flags, parsed by
     /// parseModelShotArgs); empty otherwise.
     std::vector<std::string> model_shot_args;
+    /// --capture and every --capture-* flag (offline replay capture), each followed by the argv
+    /// entry after it when there is one, verbatim and in argv order; parsed by
+    /// parseCaptureOptions (app/replay_capture.hpp). Empty when no such flag was given.
+    std::vector<std::string> capture_args;
     /// --profile-out: the capture directory (written at exit); empty = no capture.
     std::string profile_out;
     /// --profile-seconds: quit after this many seconds of frames; nullopt = run until closed.
@@ -76,7 +80,10 @@ struct NetConfig {
 ///   trailing `--profile-out` leaves profile_out empty and warns. `--profile-seconds N` consumes
 ///   the next entry and accepts a decimal integer 1..86400 into profile_seconds; anything else
 ///   (0, negative, "1.5", "abc", a value out of range, a missing value) leaves profile_seconds
-///   nullopt and warns. Neither profile flag sets explicit_mode. Any other token is ignored and
+///   nullopt and warns. Neither profile flag sets explicit_mode. `--capture` and every token that
+///   starts with `--capture-` are appended to capture_args together with the following argv
+///   entry, whatever it is (a trailing flag is appended alone). They set no other field, do not
+///   set explicit_mode and are not warned about. Any other token is ignored and
 ///   warned to stdout. Later flags win over earlier ones for the same field (an invalid or
 ///   trailing later profile flag resets its field to empty or nullopt).
 [[nodiscard]] NetConfig parseNetConfig(int argc, char** argv, std::uint16_t default_port);

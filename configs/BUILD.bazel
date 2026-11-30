@@ -7,3 +7,13 @@ filegroup(
         "ftdm.server.cfg",
     ],
 )
+
+# The capture HUD presets as test data; the binary reads them from the config directory.
+filegroup(
+    name = "capture_hud_cfgs",
+    srcs = [
+        "no.hud.cfg",
+        "pov.hud.cfg",
+        "video.hud.cfg",
+    ],
+)

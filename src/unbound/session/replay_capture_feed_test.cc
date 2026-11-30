@@ -1,0 +1,243 @@
+#include "src/unbound/session/replay_capture_feed.hpp"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "src/unbound/audio/sound_queue.hpp"
+#include "src/unbound/net/game_events.hpp"
+#include "src/unbound/replay/reader.hpp"
+#include "src/unbound/replay/replay_codec.hpp"
+#include "src/unbound/replay/replay_format.hpp"
+#include "src/unbound/session/session_view.hpp"
+#include "src/unbound/sync/serialization.hpp"
+#include "src/unbound/sync/snapshot_buffer.hpp"
+#include "src/unbound/testing/net_test_util.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
+#include "unbound/kinematics/tuning.hpp"
+#include "unbound/state/world.hpp"
+
+// The capture feed over a replay built record by record: keys a second apart from k_t0, agent 1
+// (the viewer) jetting along +x, and one chaingun shot off the tick grid.
+namespace unbound {
+namespace {
+
+constexpr std::int64_t k_s = 1'000'000'000;
+constexpr std::int64_t k_t0 = 1 * k_s;
+constexpr std::int64_t k_tick = k_physics_tick_ns;
+constexpr std::int64_t k_base = 7'000'000'000'000;
+constexpr std::uint64_t k_viewer_id = 1;
+constexpr std::int64_t k_shot_ns = k_t0 + (3 * k_s / 2) + 3'000'017;
+
+replay::Record rec(replay::RecordKind kind, std::int64_t time_ns, std::vector<std::byte> payload) {
+    return replay::Record{kind, NanosecondI64{time_ns * ns}, std::move(payload)};
+}
+
+WorldState world(std::int64_t second) {
+    WorldState w;
+    w.tick = tickFromNanos(second * k_s);
+    PlayerState mover = makeAgent(static_cast<double>(second) * 1000.0, 5000.0, k_viewer_id);
+    mover.live.body.jetting = true;
+    w.agents = {mover, makeAgent(-3000.0, 5000.0, 2)};
+    return w;
+}
+
+// Keys at k_t0 + n s for n in [0, seconds]; the shot when `shot`.
+replay::DecodedReplay file(std::int64_t seconds, bool shot) {
+    constexpr SnapshotSections k_sections = SnapshotSections::k_full | SnapshotSections::k_loadouts;
+    std::vector<replay::Record> records;
+    for (std::int64_t n = 0; n <= seconds; ++n) {
+        std::int64_t const t = k_t0 + (n * k_s);
+        records.push_back(
+            rec(replay::RecordKind::k_world_key, t, serializeWorldState(world(n), k_sections)));
+        std::vector<std::byte> viewer(8);
+        viewer[0] = static_cast<std::byte>(k_viewer_id);
+        records.push_back(rec(replay::RecordKind::k_viewer, t, viewer));
+        if (shot && n == 1) {
+            NetGameEvent e;
+            e.kind = NetEventKind::k_fire;
+            e.tick = tickFromNanos(k_shot_ns - k_t0);
+            e.owner = k_viewer_id;
+            e.projectile_id = 99;
+            e.weapon = weapon::WeaponType::k_chaingun_s;
+            records.push_back(rec(replay::RecordKind::k_message, k_shot_ns, encodeGameEvents({e})));
+        }
+    }
+    std::vector<std::byte> bytes = replay::encodeHeader(
+        replay::Header{replay::Role::k_server, replay::Fidelity::k_low, "flat", 0});
+    for (replay::Record const& r : records) {
+        std::vector<std::byte> const one = replay::encodeRecord(r);
+        bytes.insert(bytes.end(), one.begin(), one.end());
+    }
+    return replay::decodeReplay(bytes);
+}
+
+struct Outputs {
+    SnapshotBuffer<SessionView> views;
+    SoundQueue sounds;
+    SoundSceneQueue scenes;
+
+    [[nodiscard]] PlaybackView playback() const { return views.readShared()->replay_playback; }
+};
+
+// G(t): the largest grid point start + k * tick (k >= 0) at or before min(t, end).
+std::int64_t grid(std::int64_t start, std::int64_t end, std::int64_t t) {
+    std::int64_t const c = std::min(t, end);
+    return start + ((c - start) / k_tick) * k_tick;
+}
+
+// Recording time of 60 fps frame f at `speed` from `from` (the capture's frame mapping).
+std::int64_t frameNs(std::int64_t from, int speed, std::int64_t f) {
+    std::int64_t const video = f * k_s / 60;
+    return from + (video * speed / 100);
+}
+
+TEST(ReplayCaptureFeedTest, FirstCallPublishesTwoThenNothingUntilTheGridMoves) {
+    replay::DecodedReplay const f = file(2, false);
+    replay::ReplayReader reader(f);
+    std::int64_t const start = toNanos(reader.start());
+    ReplayCaptureFeed feed(replay::ReplayReader(f), "cap.ubreplay", start, 100, k_base);
+    EXPECT_EQ(feed.publishes(), 0);
+    Outputs out;
+    (void)feed.showAt(start, &out.views, &out.sounds, &out.scenes);
+    EXPECT_EQ(feed.publishes(), 2);
+    EXPECT_EQ(out.playback().position_ns, grid(start, toNanos(reader.end()), start + k_tick));
+    // Within the same grid cell nothing more is published.
+    (void)feed.showAt(start, &out.views, &out.sounds, &out.scenes);
+    (void)feed.showAt(start + k_tick / 2, &out.views, &out.sounds, &out.scenes);
+    EXPECT_EQ(feed.publishes(), 2);
+    // One grid step further publishes exactly one.
+    (void)feed.showAt(start + k_tick, &out.views, &out.sounds, &out.scenes);
+    EXPECT_EQ(feed.publishes(), 3);
+}
+
+TEST(ReplayCaptureFeedTest, AReplayShorterThanATickPublishesOnce) {
+    replay::DecodedReplay const f = file(0, false);
+    replay::ReplayReader reader(f);
+    std::int64_t const start = toNanos(reader.start());
+    ASSERT_LT(toNanos(reader.end()) - start, k_tick);
+    ReplayCaptureFeed feed(replay::ReplayReader(f), "cap.ubreplay", start, 100, k_base);
+    Outputs out;
+    (void)feed.showAt(start, &out.views, &out.sounds, &out.scenes);
+    EXPECT_EQ(feed.publishes(), 1);
+    EXPECT_EQ(out.playback().position_ns, start);
+}
+
+TEST(ReplayCaptureFeedTest, PublishedPlaybackCarriesTheGridPositionAndTheSpeed) {
+    replay::DecodedReplay const f = file(2, false);
+    replay::ReplayReader reader(f);
+    std::int64_t const start = toNanos(reader.start());
+    std::int64_t const end = toNanos(reader.end());
+    for (int const speed : {5, 25, 100, 400}) {
+        ReplayCaptureFeed feed(replay::ReplayReader(f), "cap.ubreplay", start, speed, k_base);
+        Outputs out;
+        for (std::int64_t frame = 0;; ++frame) {
+            std::int64_t const r = frameNs(start, speed, frame);
+            if (r > end) break;
+            double const fraction = feed.showAt(r, &out.views, &out.sounds, &out.scenes);
+            PlaybackView const p = out.playback();
+            std::int64_t const g = grid(start, end, r + k_tick);
+            ASSERT_EQ(p.position_ns, g) << speed << " % frame " << frame;
+            EXPECT_EQ(p.percent, speed);
+            EXPECT_FALSE(p.paused);
+            EXPECT_TRUE(p.active);
+            EXPECT_EQ(p.file_name, "cap.ubreplay");
+            if (r + k_tick <= grid(start, end, end)) {
+                double const drawn =
+                    static_cast<double>(g - k_tick) + (fraction * static_cast<double>(k_tick));
+                EXPECT_NEAR(drawn, static_cast<double>(r), 1.0) << speed << " % frame " << frame;
+            }
+        }
+    }
+}
+
+TEST(ReplayCaptureFeedTest, PositionIsTheGridPointAfterOneTickAtEverySpeed) {
+    replay::DecodedReplay const f = file(1, false);
+    replay::ReplayReader reader(f);
+    std::int64_t const start = toNanos(reader.start());
+    std::int64_t const end = toNanos(reader.end());
+    for (int speed = 5; speed <= 400; speed += 5) {
+        ReplayCaptureFeed feed(replay::ReplayReader(f), "cap.ubreplay", start, speed, k_base);
+        Outputs out;
+        for (std::int64_t k = 0; k < 6; ++k) {
+            for (std::int64_t const offset :
+                 {std::int64_t{0}, std::int64_t{1}, k_tick / 3, k_tick - 1}) {
+                std::int64_t const r = start + (k * k_tick) + offset;
+                (void)feed.showAt(r, &out.views, &out.sounds, &out.scenes);
+                ASSERT_EQ(out.playback().position_ns, grid(start, end, r + k_tick))
+                    << speed << " % at " << r - start;
+            }
+        }
+    }
+}
+
+TEST(ReplayCaptureFeedTest, PastTheEndPositionHoldsAtTheLastGridPointAndFractionIsOne) {
+    replay::DecodedReplay const f = file(1, false);
+    replay::ReplayReader reader(f);
+    std::int64_t const start = toNanos(reader.start());
+    std::int64_t const end = toNanos(reader.end());
+    std::int64_t const last = grid(start, end, end);
+    ReplayCaptureFeed feed(replay::ReplayReader(f), "cap.ubreplay", end - k_tick, 100, k_base);
+    Outputs out;
+    (void)feed.showAt(end - k_tick, &out.views, &out.sounds, &out.scenes);
+    for (std::int64_t const r : {last, end, end + k_tick, end + (10 * k_tick)}) {
+        double const fraction = feed.showAt(r, &out.views, &out.sounds, &out.scenes);
+        EXPECT_EQ(out.playback().position_ns, last);
+        EXPECT_DOUBLE_EQ(fraction, 1.0);
+    }
+    std::int64_t const held = feed.publishes();
+    (void)feed.showAt(end + (20 * k_tick), &out.views, &out.sounds, &out.scenes);
+    EXPECT_EQ(feed.publishes(), held);
+}
+
+TEST(ReplayCaptureFeedTest, ARecordedShotIsHeardAtItsStampedRecordingTime) {
+    replay::DecodedReplay const f = file(2, true);
+    replay::ReplayReader reader(f);
+    std::int64_t const start = toNanos(reader.start());
+    std::int64_t const end = toNanos(reader.end());
+    std::vector<replay::TimedMessage> const shots =
+        reader.oneShotsBetween(NanosecondI64{(start - 1) * ns}, reader.end());
+    ASSERT_EQ(shots.size(), 1u);
+    std::int64_t const shot_ns = toNanos(shots[0].time);
+
+    for (int const speed : {25, 100}) {
+        ReplayCaptureFeed feed(replay::ReplayReader(f), "cap.ubreplay", start, speed, k_base);
+        Outputs out;
+        (void)feed.showAt(start, &out.views, &out.sounds, &out.scenes);
+        EXPECT_TRUE(out.sounds.drain().empty()) << "the first call crosses no recorded sound";
+        std::vector<SoundEvent> heard;
+        for (std::int64_t frame = 1;; ++frame) {
+            std::int64_t const r = frameNs(start, speed, frame);
+            if (r > end) break;
+            (void)feed.showAt(r, &out.views, &out.sounds, &out.scenes);
+            for (SoundEvent const& e : out.sounds.drain()) heard.push_back(e);
+        }
+        std::vector<SoundEvent> fires;
+        for (SoundEvent const& e : heard) {
+            if (e.kind == SoundKind::k_fire) fires.push_back(e);
+        }
+        ASSERT_EQ(fires.size(), 1u) << speed << " %";
+        EXPECT_LE(std::llabs(fires[0].play_at_ns - feed.stampNs(shot_ns)), 1000) << speed << " %";
+    }
+}
+
+TEST(ReplayCaptureFeedTest, StampMapsRecordingTimeOntoTheVirtualClock) {
+    replay::DecodedReplay const f = file(2, false);
+    replay::ReplayReader reader(f);
+    std::int64_t const from = toNanos(reader.start()) + k_s;
+    ReplayCaptureFeed half(replay::ReplayReader(f), "cap.ubreplay", from, 50, k_base);
+    EXPECT_EQ(half.stampNs(from), k_base);
+    EXPECT_LT(half.stampNs(from - 1), k_base);
+    EXPECT_LT(half.stampNs(from - k_tick), half.stampNs(from - 1));
+    EXPECT_EQ(half.stampNs(from + k_tick) - half.stampNs(from), 2 * k_tick);
+    ReplayCaptureFeed quad(replay::ReplayReader(f), "cap.ubreplay", from, 400, k_base);
+    EXPECT_EQ(quad.stampNs(from + (4 * k_tick)) - quad.stampNs(from), k_tick);
+}
+
+}  // namespace
+}  // namespace unbound

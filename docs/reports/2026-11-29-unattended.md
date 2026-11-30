@@ -1,6 +1,6 @@
 # Unattended run 2026-11-29
 
-Next: D5, O2
+Next: D6, O2
 
 Lanes: video (plans from planner-11-27), hover and jet (plans from planner-27-aux).
 
@@ -10,6 +10,7 @@ Lanes: video (plans from planner-11-27), hover and jet (plans from planner-27-au
 - D2: hover-in-place: the plan's `|hover accel| >= g` invariant is false for a rising velocity; law kept as planned (a rising hover brakes its climb), headers corrected to `<= T` always and `>= g` only when not rising; planner-27-aux told. Side effect for the developer: around +2.45 m/s climb the hover drains almost nothing for a few ticks.
 - D3: deleted the finished PLAN-hover-in-place although it carried the planner's uncommitted correction of the same invariant; the correction is reflected in the merged headers and in the simulation status.
 - D4: scene-staging-server and clip-edit merged with their remaining confirmed nit gaps filed instead of a further round (where a carried flag sits after a tick belongs to the flag step: 26-11-30-01; a clip_edit unit test that needs fc-match on the host: 26-11-30-02).
+- D5: the finished PLAN-replay-capture was deleted although it held the planner's uncommitted edit (references to the merged core in place of the core plan); the edit described only how to read a dependency that had landed.
 
 ## Open points
 
@@ -51,5 +52,20 @@ Checklist: STATUS touched: status/network.md scripted replays and status/maps.md
 Shoulder trunk roots start 20 mm below the ridge's top corner, so trunk and lead-in clear every arm pad; closes ISSUE 26-11-25-14. One round, reviewer_low nits only (a measured 0.65 mm figure in the stow Doxygen), art critic mergeable after one close batch; taste: the heavy's pod still reads as touching the pad from the rear-right quarter (P-REN-135 judge line), a small trim-end blob on the heavy trunk.
 MERGED 18ef6ca, 877 unit + 15 smoke.
 Checklist: STATUS unchanged (summary holds), presentation root and lead-in sentences touched; issues touched: 26-11-25-14 deleted, no dangling link in src; PLAYTEST touched: P-REN-135 added, P-REN-128 Also line and P-REN-92 Known line dropped; KEYS unchanged; MAP unchanged (no header added or moved); plan deleted; worktree removed; no journals.
+
+### replay-capture-core
+Headless replay capture core: `--capture*` options, a lockstep replay feed on the recording-time grid, virtual-clock audio to a 48 kHz WAV and `CaptureRun` writing frame PNGs; not yet wired into `main.cpp` (that is replay-capture). One round, reviewer mergeable; its low findings filed as 26-11-30-04 (span overflow), -05 (hud path a directory), -06 (POSIX-only stdout capture in a test) and nit -07 (test and doc gaps).
+MERGED c4512a6, 881 unit + 15 smoke.
+Checklist: STATUS unchanged (summary holds), network touched: offline replay capture bullet; issues touched: four filed with code links; PLAYTEST unchanged (nothing visible yet); KEYS unchanged; MAP touched: session replay_capture_feed, app replay capture line; plan deleted; worktree removed; no journals.
+
+### thruster-preaim-hover-fan
+Thruster pods pre-aim where the steering points, keep their flames lit while turning, and fan out in a slow hover; closes ISSUE 26-11-14-17 (a) and (h). One fix round (a stale Doxygen sentence, a vacuous-guard test, a misplaced BUILD comment), a header-only closure by the tester; art critic mergeable (I settled its one missing-evidence point with a close running/idle pair myself). Taste for the developer in P-REN-136 judge lines: light/medium shoulders appear at once on a strafe flip; the heavy's waist flames read as a beam. Older exhaust effects the critic saw went into ISSUE 26-09-05-00 (g).
+MERGED feccfaa, 882 unit + 15 smoke.
+Checklist: STATUS unchanged (summary holds), animation touched: thruster pre-aim, lit turn and hover fan sentence; issues touched: 26-11-14-17 (a), (h) ticked and (g) half done, 26-09-05-00 (g) added; PLAYTEST touched: P-REN-136; KEYS unchanged; MAP touched: animation thruster_hover_fan leaf; plan deleted; worktree removed; no journals.
+
+### replay-capture
+`./play --replay FILE --capture DIR` renders a replay offline in a hidden window to frame PNGs and `audio.wav`, with `no`, `video` and `pov` HUD presets and `tools/capture/mux.py` for the mp4. One fix round (smoke test tags, a stale camera doc, the sub-tick override sentence, the --capture-without-replay exit moved before the first-start guard), tester closure added one test, reviewer round 2 mergeable. Merged without art-critic pictures: the scene viewer cannot show a capture, so its visible checks are P-REP-22.
+MERGED 64f5c49, 884 unit + 16 smoke.
+Checklist: STATUS unchanged (summary holds), network touched: offline replay capture bullet; issues unchanged (nothing deferred; one vsync nit left in the summary); PLAYTEST touched: P-REP-22; KEYS unchanged (no binding); MAP touched: app replay capture line; plan deleted (D5); worktree removed; no journals.
 
 ## Points of attention
