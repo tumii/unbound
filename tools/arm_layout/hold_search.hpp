@@ -23,9 +23,9 @@
 // holder on the grip within comfortable reach and its joint limits, no clip of gun or holder with
 // the look-posed core body, the first-person view cover and the gun's visibility, the barrel
 // along the view, on a side arm the right wrist's bend and the left hand's support reach) and
-// refines it locally from its seed, one key at a time, within a hard time
-// budget. A tool library: nothing in the game links it; its rows are pasted into
-// `k_hold_curves` (unbound/modelling/suit/hold_table.hpp).
+// refines it locally from its seed, one key at a time, within an evaluation cap per key. A tool
+// library: nothing in the game links it; its rows are pasted into `k_hold_curves`
+// (unbound/modelling/suit/hold_table.hpp).
 namespace unbound::tools {
 
 /// \brief How far out on the view ray the aim-error target lies (30 m, a typical engagement
@@ -54,8 +54,11 @@ inline constexpr double k_hold_aim_error_max_deg = 2.0;
 /// \brief The largest spread (mm) of the small and medium grips of one suit at one key.
 inline constexpr double k_hold_small_medium_spread_mm = 60.0;
 
-/// \brief The search's time budget per suit and class (seconds of one core).
-inline constexpr double k_hold_budget_s = 30.0;
+/// \brief The search's evaluation cap per key: a key stops after this many evaluations of its
+///   objective (its seed's included). The smallest of {250, 500, 1000, 1500} at or above the most
+///   evaluations a key needed to converge on the shipped medium/medium and heavy/large rows
+///   (664). Engineering.
+inline constexpr std::size_t k_hold_key_evaluations = 1000;
 
 /// \brief The side-arm wrist bound at view pitch 0 and above (degrees): ulnar deviation and
 ///   |flexion| at most this (`holdWristMaxDeg`). Developer decision.
@@ -189,19 +192,15 @@ struct WristAngles {
 ///   motion; for `k_large` and `k_arm` the weapon arm's comfortable reach (`(1 -
 ///   k_rail_arm_soft_reach_band) * 2 l`) minus the distance from its root to the claw anchor on the
 ///   grip (look-posed). `limits_ok` (look-posed; always true for the robot arms, whose hinge has
-///   no table): the right arm inside the joint-limit table, or inside the anatomy
-///   (`withinAnatomy`) with no axis sample of its upper arm (beyond its shoulder ball) or forearm
-///   within its core radius of a core trunk part; with `exact` the held-arm model's own rule
-///   instead
-///   (`heldArmPoseViolations` has no right-arm `k_limits` entry, the greenlight included).
-///   `clip`: the number of the gun's part samples strictly inside the look-posed core body
-///   (human arms excepted; the trigger box excepted, it sits in the fist), for a hand-held class
-///   plus the right upper arm's and forearm's axis samples within their core radius of a gun part
-///   (with `exact` instead one per right-arm `k_limb` or `k_arm_gun` entry of
-///   `heldArmPoseViolations`), and for the robot arms plus the `armFiringViolationsAt` entries
-///   of kinds `k_hint_chord`, `k_arm_body`, `k_arm_head`, `k_arm_gun`, `k_gun_body`,
-///   `k_gun_head` and `k_view`; `gun_clip` the gun's own samples of that count, `holder_clip` the
-///   rest, so `clip == gun_clip + holder_clip` always. `barrel_up`: `|barrel.up|`. `wrist`,
+///   no table): for a hand-held class no right-arm `k_limits` finding of `heldArmPoseViolations`
+///   (the greenlight included). `clip`: the number of the gun's part samples strictly inside the
+///   look-posed core body (human arms excepted; the trigger box excepted, it sits in the fist),
+///   for a hand-held class plus one per right-arm `k_limb` and one per right-arm `k_arm_gun`
+///   finding of `heldArmPoseViolations` (so `holder_clip` is 0, 1 or 2), and for the robot arms
+///   plus the `armFiringViolationsAt` entries of kinds `k_hint_chord`, `k_arm_body`,
+///   `k_arm_head`, `k_arm_gun`, `k_gun_body`, `k_gun_head` and `k_view`; `gun_clip` the gun's own
+///   samples of that count, `holder_clip` the rest, so `clip == gun_clip + holder_clip` always.
+///   `barrel_up`: `|barrel.up|`. `wrist`,
 ///   `support_margin_mm` and `elbow_lateral_mm`: below.
 struct HoldMeasure {
     double aim_error_deg = 0.0;
@@ -226,14 +225,12 @@ struct HoldMeasure {
     std::optional<double> elbow_lateral_mm;
 };
 
-/// \brief The measure of `c` held by `curve` (the held-arm model's exact holder rule with
-///   `exact`, the search's faster one without), `wrist` engaged for a `k_side_arm` sample of a
-///   `holdWristRuled` suit, `support_margin_mm` and `elbow_lateral_mm` for every `k_side_arm`
-///   sample (`HoldMeasure`).
-///   Pure, deterministic.
+/// \brief The measure of `c` held by `curve` (`HoldMeasure`): the held-arm model's holder rule,
+///   `wrist` engaged for a `k_side_arm` sample of a `holdWristRuled` suit, `support_margin_mm` and
+///   `elbow_lateral_mm` for every `k_side_arm` sample. Pure, deterministic.
 /// \pre `table.suit == c.state.spawn.suit_type`, well formed; `c` from `holdCase`.
 [[nodiscard]] HoldMeasure measureHold(JointLimitTable const& table, HoldCase const& c,
-                                      HoldCurve const& curve, bool exact = false);
+                                      HoldCurve const& curve);
 
 /// \brief How far the wrist of `m` leaves its bound (degrees; 0 inside): 0 unless
 ///   `cls == HoldClass::k_side_arm`, `|pitch_deg| <= k_hold_wrist_band_deg` and `m.wrist` is
@@ -302,13 +299,6 @@ struct HoldMeasure {
 /// \brief The pitches every hold rule is checked at: -89, -85, -80, ..., 85, 89 (37 values).
 [[nodiscard]] std::span<double const> holdCheckPitches();
 
-/// \brief The guns of `guns` the search evaluates: for each of the envelope's three axes (right,
-///   forward, up; `weaponBoxHalfExtents`, the launcher's own envelope for the grapple) the gun with
-///   the smallest and the one with the largest half extent (the first in `guns` on ties), without
-///   repeats, ascending `WeaponType`. Pure.
-[[nodiscard]] std::vector<weapon::WeaponType> holdRepresentatives(
-    std::vector<weapon::WeaponType> const& guns);
-
 /// \brief One reported sample.
 struct HoldSampleReport {
     weapon::WeaponType weapon;
@@ -316,55 +306,63 @@ struct HoldSampleReport {
     HoldMeasure measure;
 };
 
-/// \brief The exact measures (`measureHold` with `exact`) of `curve` for every gun of
-///   `holdGunSet(suit, cls)` at every pitch of `holdCheckPitches()`, gun-major, pitch ascending.
-///   Deterministic (evaluated in parallel threads; the order does not depend on their count).
+/// \brief The measures (`measureHold`) of `curve` for every gun of `holdGunSet(suit, cls)` at
+///   every pitch of `holdCheckPitches()`, gun-major, pitch ascending. Deterministic (evaluated in
+///   parallel threads; the order does not depend on their count).
 /// \pre `table.suit == suit`; `suit` has a carrier of `cls`.
 [[nodiscard]] std::vector<HoldSampleReport> holdReport(JointLimitTable const& table,
                                                        suit::SuitType suit, HoldClass cls,
                                                        HoldCurve const& curve);
 
-/// \brief The refined curve and what it reached: the curve, the unyielding failures
-///   (`holdUnyieldingFailure`) and the yield entries (`holdYieldKinds`) of its report, and the
-///   seconds used (the refinement and the final report together).
+/// \brief The refined curve and what it reached: the curve; the unyielding failures
+///   (`holdUnyieldingFailure`) and the yield entries (`holdYieldKinds`) of `holdReport` of it;
+///   per key the evaluations its refinement used and whether the cap stopped it (false when the
+///   descent converged first); the seconds used (refinement and final report; informational, no
+///   contract depends on them).
 struct HoldSearchResult {
     HoldCurve curve;
     std::size_t hard_failures = 0;
     std::size_t yields = 0;
+    std::array<std::size_t, k_hold_key_count> evaluations{};
+    std::array<bool, k_hold_key_count> capped{};
     double seconds = 0.0;
 };
 
 /// \brief The local refinement of `seed` for `suit` and `cls`, one key at a time from the first,
-///   within `budget_s` seconds (a share per key).
+///   at most `key_evaluations` objective evaluations per key.
 /// \detail Per key its grip (right, forward, up), its barrel (yaw and pitch of the direction, in
 ///   degrees, about the hold frame's up and right) and its elbow hint (right, forward, up) form
-///   the state; the objective, lexicographic, is (the unyielding failures, then the yield
-///   entries, then the summed `holdWristExcessDeg`, then the summed `holdFailureDepth` of the
-///   hard-failing samples, then the cover residual (the sum of the cover above
-///   `k_hold_cover_max` and of the gun share below `holdGunMin(cls)` over the residual samples),
-///   then the L1 distance of the grip and the elbow hint from the seed in mm, then the summed aim
-///   error in degrees: the search never trades the barrel rule for a yielding one, moves a key
-///   only to remove a failure, a yield, a wrist excess or a residual, and otherwise only turns its
-///   barrel; the unyielding failures, the yield entries and the depth are evaluated on each
-///   measure with `wrist` reset, so the wrist counts only in its own tier)
-///   over the samples the key moves (every check pitch strictly between its neighbouring keys and
-///   the key's own) of the class's representative guns (`holdRepresentatives(holdGunSet(suit,
-///   cls))`), evaluated on one thread; for `k_small` and `k_medium` a grip more than
-///   `k_hold_small_medium_spread_mm` from the other class's key of `curves` counts as an
-///   unyielding failure, and a `k_side_arm` key with `grip.right <
-///   k_hold_side_arm_grip_right_min` counts 1000 unyielding failures. Coordinate descent: each
-///   parameter in turn by -s, +s, the best strictly better move applied, with steps 80, 40, 20, 10,
-///   5, 2, 1 mm and 8, 4, 2, 1, 0.5, 0.25, 0.25 degrees, each step until no move improves; no
-///   restarts, no random sampling. A key that runs out of its share keeps the best found; the share
-///   is checked before each candidate evaluation, so a key overruns it by at most one candidate
-///   evaluation (its seed's evaluation always runs). Deterministic up to the budget's cut. Prints
-///   its progress to stderr. Only the refinement is bounded by `budget_s`: after it,
-///   `hard_failures` counts the unyielding failures and `yields` the yield entries of `holdReport`
-///   of the result (every gun, exact rule), which runs outside the budget. No budget promises
-///   `hard_failures == 0`; the result is the best found.
-/// \pre `table.suit == suit`; `suit` has a carrier of `cls`; `budget_s > 0`.
+///   the state. The key's cases: every gun of `holdGunSet(suit, cls)` at every check pitch
+///   strictly between its neighbouring keys (-90 below the first, +90 above the last), measured
+///   by `measureHold`, the rule `holdReport` uses. The objective, lexicographic:
+///   (1) the key constraints broken: +1 for `k_small` and `k_medium` (when the suit has the
+///   partner class's carrier) when the grip lies more than `k_hold_small_medium_spread_mm` from
+///   the partner class's key of `curves`, +1 for `k_side_arm` when `grip.right <
+///   k_hold_side_arm_grip_right_min`; (2) the cases with `holdUnyieldingFailure` (the wrist
+///   included); (3) the summed `holdYieldKinds` sizes; (4) the summed `holdWristExcessDeg`;
+///   (5) the summed `holdFailureDepth` of the cases with `holdHardFailure`, both on the measure
+///   with `wrist` reset; (6) the cover residual (the cover above `k_hold_cover_max` and the gun
+///   share below `holdGunMin(cls)` over the `holdResidual` cases); (7) the L1 distance (mm) of
+///   grip and elbow hint from the seed's key; (8) the summed aim error (degrees).
+///   Coordinate descent: each parameter in turn by -s, +s, the best strictly better move
+///   applied, steps 80, 40, 20, 10, 5, 2, 1 mm and 8, 4, 2, 1, 0.5, 0.25, 0.25 degrees, each
+///   step until no move improves; no restarts, no random sampling. The seed key's evaluation is
+///   the first; before each further evaluation the key stops when it has used
+///   `key_evaluations` (`capped` true) and keeps the best found. So `evaluations[k] <=
+///   key_evaluations` for every key, and with `key_evaluations == 1` the result's curve equals
+///   `seed`.
+///   Never worse: if no key of `seed` breaks a key constraint, then the result breaks none,
+///   `hard_failures` is at most the number of unyielding failures of `holdReport(table, suit,
+///   cls, seed)`, and when the two are equal `yields` is at most the seed's yield entries.
+///   Deterministic: the same arguments give the same result (curve, counts, `evaluations`,
+///   `capped`) whatever the number of hardware threads (each evaluation's measures are computed
+///   in parallel and summed in case order). Prints its progress to stderr (not a contract).
+///   No cap promises `hard_failures == 0`.
+/// \pre `table.suit == suit`; `suit` has a carrier of `cls`; `key_evaluations >= 1` (0 is
+///   undefined).
 [[nodiscard]] HoldSearchResult searchHold(JointLimitTable const& table, suit::SuitType suit,
                                           HoldClass cls, HoldCurve const& seed,
-                                          SuitHoldCurves const& curves, double budget_s);
+                                          SuitHoldCurves const& curves,
+                                          std::size_t key_evaluations);
 
 }  // namespace unbound::tools
