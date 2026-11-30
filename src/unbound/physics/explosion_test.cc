@@ -105,7 +105,7 @@ TEST(ApplyExplosionForceTest, PushesRadiallyOutwardFromSeveralDirections) {
     constexpr MomentumF64 k_peak_impulse = 1'000'000.0 * kg * mm / s;
     Explosion explosion;
     explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    explosion.source_weapon = weapon::WeaponType::k_impaler_ex_s;
+    explosion.source_weapon = weapon::WeaponType::k_imploder_s;
 
     std::vector<Vec3d> const directions = {
         {1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {1, 1, 0},
@@ -134,7 +134,7 @@ TEST(ApplyExplosionForceTest, PushesNearbyProjectilesTooNotJustTheEgo) {
     constexpr MomentumF64 k_peak_impulse = 1'000'000.0 * kg * mm / s;
     Explosion explosion;
     explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    explosion.source_weapon = weapon::WeaponType::k_impaler_ex_s;
+    explosion.source_weapon = weapon::WeaponType::k_imploder_s;
     double const radius_mm = toMillimetersF64(explosionRadius(explosion));
 
     PlayerState ego = freshAgent();

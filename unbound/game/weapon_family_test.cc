@@ -25,7 +25,7 @@ using weapon::WeaponDescription;
 using weapon::WeaponType;
 
 constexpr std::string_view k_plain_family = "impaler";
-constexpr std::string_view k_ex_tip_family = "impaler_ex";
+constexpr std::string_view k_ex_tip_family = "imploder";
 
 /// The rows of `family` in table order, which runs from small to large.
 std::vector<WeaponDescription> rowsOf(std::string_view family) {
@@ -54,7 +54,7 @@ TEST(WeaponFamilyTest, EveryBulletRowButTheMagazineSidearmsSharesOneHitYield) {
 }
 
 TEST(WeaponFamilyTest, EveryPlainBoltRowSharesOneHitYieldAndNoBlast) {
-    WeaponDescription const reference = weapon::describe(WeaponType::k_wrist_crossbow);
+    WeaponDescription const reference = weapon::describe(WeaponType::k_impaler_xs);
     int rows = 0;
     for (WeaponDescription const& row : weapon::k_weapons) {
         if (row.projectile != weapon::ProjectileType::k_bolt || row.family == k_ex_tip_family) {
@@ -68,14 +68,13 @@ TEST(WeaponFamilyTest, EveryPlainBoltRowSharesOneHitYieldAndNoBlast) {
     EXPECT_GT(rows, 1);
 }
 
-// Among the rows that explode, exactly the ex-tip crossbows also hit directly: they carry a
+// Among the rows that explode, exactly the imploders also hit directly: they carry a
 // hit_yield, every other exploding row pushes and blasts only.
 TEST(WeaponFamilyTest, AmongExplodingRowsExactlyTheExTipCrossbowsCarryAHitYield) {
     int ex_tip_rows = 0;
     for (WeaponDescription const& row : weapon::k_weapons) {
         if (extension<weapon::Explosion>(row.type) == nullptr) continue;
-        bool const ex_tip =
-            row.type == WeaponType::k_wrist_crossbow_ex || row.family == k_ex_tip_family;
+        bool const ex_tip = row.type == WeaponType::k_imploder_xs || row.family == k_ex_tip_family;
         if (ex_tip) {
             ++ex_tip_rows;
             EXPECT_GT(row.firing.hit_yield, 0.0) << row.name;
@@ -87,7 +86,7 @@ TEST(WeaponFamilyTest, AmongExplodingRowsExactlyTheExTipCrossbowsCarryAHitYield)
 }
 
 TEST(WeaponFamilyTest, EveryExTipRowSharesOneHitYieldAndOneBlastCentre) {
-    WeaponDescription const reference = weapon::describe(WeaponType::k_wrist_crossbow_ex);
+    WeaponDescription const reference = weapon::describe(WeaponType::k_imploder_xs);
     std::vector<WeaponDescription> const rows = rowsOf(k_ex_tip_family);
     EXPECT_GT(rows.size(), 1U);
     EXPECT_GT(blastCentreHitpoints(reference.type), 0.0);

@@ -157,17 +157,17 @@ TEST(WeaponTableTest, ShurikenLauncherRowsAreClassifiedDirectImpact) {
               weapon::DamageProfile::k_direct_impact);
 }
 
-// The impaler and ex-tip impaler families share the crossbow's magazine/burst shape
+// The impaler and imploder families share the crossbow's magazine/burst shape
 // -- same cooldown (the burst interval) across s/m/l/ex, magazine strictly increasing 2/4/6, and
 // magazine_reload strictly increasing with size, per family.
 TEST(WeaponTableTest, ImpalerSizesShareCooldownWithStrictlyIncreasingMagazineAndReload) {
     std::array<weapon::WeaponType, 3> const impaler = {weapon::WeaponType::k_impaler_s,
                                                        weapon::WeaponType::k_impaler_m,
                                                        weapon::WeaponType::k_impaler_l};
-    std::array<weapon::WeaponType, 3> const impaler_ex = {weapon::WeaponType::k_impaler_ex_s,
-                                                          weapon::WeaponType::k_impaler_ex_m,
-                                                          weapon::WeaponType::k_impaler_ex_l};
-    for (std::array<weapon::WeaponType, 3> const& family : {impaler, impaler_ex}) {
+    std::array<weapon::WeaponType, 3> const imploder = {weapon::WeaponType::k_imploder_s,
+                                                        weapon::WeaponType::k_imploder_m,
+                                                        weapon::WeaponType::k_imploder_l};
+    for (std::array<weapon::WeaponType, 3> const& family : {impaler, imploder}) {
         weapon::WeaponDescription const& s = weapon::describe(family[0]);
         weapon::WeaponDescription const& m = weapon::describe(family[1]);
         weapon::WeaponDescription const& l = weapon::describe(family[2]);
@@ -191,8 +191,8 @@ TEST(WeaponTableTest, ImpalerFiresBoltDirectImpactExTipFiresBoltExExplosive) {
             << static_cast<int>(t);
     }
     for (weapon::WeaponType const t :
-         {weapon::WeaponType::k_impaler_ex_s, weapon::WeaponType::k_impaler_ex_m,
-          weapon::WeaponType::k_impaler_ex_l}) {
+         {weapon::WeaponType::k_imploder_s, weapon::WeaponType::k_imploder_m,
+          weapon::WeaponType::k_imploder_l}) {
         EXPECT_EQ(weapon::projectile(t), weapon::ProjectileType::k_bolt) << static_cast<int>(t);
         EXPECT_EQ(weapon::describe(t).firing.profile, weapon::DamageProfile::k_explosive)
             << static_cast<int>(t);
@@ -203,21 +203,21 @@ TEST(WeaponTableTest, ImpalerFiresBoltDirectImpactExTipFiresBoltExExplosive) {
 TEST(WeaponTableTest, EveryImpalerRowIsAutomatic) {
     for (weapon::WeaponType const t :
          {weapon::WeaponType::k_impaler_s, weapon::WeaponType::k_impaler_m,
-          weapon::WeaponType::k_impaler_l, weapon::WeaponType::k_impaler_ex_s,
-          weapon::WeaponType::k_impaler_ex_m, weapon::WeaponType::k_impaler_ex_l}) {
+          weapon::WeaponType::k_impaler_l, weapon::WeaponType::k_imploder_s,
+          weapon::WeaponType::k_imploder_m, weapon::WeaponType::k_imploder_l}) {
         EXPECT_TRUE(weapon::describe(t).firing.automatic) << static_cast<int>(t);
     }
 }
 
 // hasMagazine (unbound/common/weapon/weapon_table.hpp): true for exactly the six impaler rows, the
-// wrist crossbows, the pistol and the revolver, false for every other row (including k_none).
+// impaler XS, the pistol and the revolver, false for every other row (including k_none).
 TEST(HasMagazineTest, TrueOnlyForTheCrossbowRowsAndTheSidearmMagazines) {
     std::array<weapon::WeaponType, 10> const magazine_weapons = {
-        weapon::WeaponType::k_wrist_crossbow, weapon::WeaponType::k_wrist_crossbow_ex,
-        weapon::WeaponType::k_pistol,         weapon::WeaponType::k_revolver,
-        weapon::WeaponType::k_impaler_s,      weapon::WeaponType::k_impaler_m,
-        weapon::WeaponType::k_impaler_l,      weapon::WeaponType::k_impaler_ex_s,
-        weapon::WeaponType::k_impaler_ex_m,   weapon::WeaponType::k_impaler_ex_l};
+        weapon::WeaponType::k_impaler_xs, weapon::WeaponType::k_imploder_xs,
+        weapon::WeaponType::k_pistol,     weapon::WeaponType::k_revolver,
+        weapon::WeaponType::k_impaler_s,  weapon::WeaponType::k_impaler_m,
+        weapon::WeaponType::k_impaler_l,  weapon::WeaponType::k_imploder_s,
+        weapon::WeaponType::k_imploder_m, weapon::WeaponType::k_imploder_l};
     for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
         auto const t = static_cast<weapon::WeaponType>(i);
         bool const expect_magazine = std::find(magazine_weapons.begin(), magazine_weapons.end(),

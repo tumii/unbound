@@ -3240,7 +3240,7 @@ TEST(StepMagazineIntegrationTest, NonMagazineWeaponsKeepBothMagazineFieldsAtZero
 // agent's own capsule so only splash (never a direct hit) could ever reach it.
 TEST(StepWorldProjectileExplosionTest, BoltExExplodesOnGroundContactWithSplashButPlainBoltDoesNot) {
     GameMap const map = makeFlatTestMap();
-    ASSERT_TRUE(yieldPropertiesForWeapon(weapon::WeaponType::k_impaler_ex_s).has_explosion);
+    ASSERT_TRUE(yieldPropertiesForWeapon(weapon::WeaponType::k_imploder_s).has_explosion);
     ASSERT_FALSE(yieldPropertiesForWeapon(weapon::WeaponType::k_impaler_s).has_explosion);
 
     auto make_descending_bolt = [](weapon::WeaponType fired_by) {
@@ -3257,10 +3257,10 @@ TEST(StepWorldProjectileExplosionTest, BoltExExplodesOnGroundContactWithSplashBu
     nearby.live.body.prev_position = nearby.live.body.position;
 
     WorldState ex_next;
-    ex_next.projectiles = {make_descending_bolt(weapon::WeaponType::k_impaler_ex_s)};
+    ex_next.projectiles = {make_descending_bolt(weapon::WeaponType::k_imploder_s)};
     ex_next.agents = {nearby};
     WorldStepEvents ex_events;
-    std::int64_t const ex_fuse_ticks = extension<weapon::Fuse>(weapon::WeaponType::k_impaler_ex_s)
+    std::int64_t const ex_fuse_ticks = extension<weapon::Fuse>(weapon::WeaponType::k_imploder_s)
                                            ->fuse_after_impact.numerical_value_in(ns) /
                                        k_physics_tick_ns;
     for (std::int64_t t = 0; t <= ex_fuse_ticks + 2 && ex_events.explosions.empty(); ++t) {
@@ -3271,7 +3271,7 @@ TEST(StepWorldProjectileExplosionTest, BoltExExplodesOnGroundContactWithSplashBu
     ASSERT_EQ(ex_events.explosions.size(), 1u);
     EXPECT_EQ(weapon::projectile(ex_events.explosions.front().weapon),
               weapon::ProjectileType::k_bolt);
-    EXPECT_EQ(ex_events.explosions.front().weapon, weapon::WeaponType::k_impaler_ex_s);
+    EXPECT_EQ(ex_events.explosions.front().weapon, weapon::WeaponType::k_imploder_s);
     ASSERT_EQ(ex_next.agents.size(), 1u);
     EXPECT_LT(ex_next.agents[0].live.vitals.shield + ex_next.agents[0].live.vitals.armor,
               nearby.live.vitals.shield + nearby.live.vitals.armor)
@@ -3319,7 +3319,7 @@ TEST(StepWorldProjectileExplosionTest,
         << "the event's weapon must match the Explosion built in the very same stepWorld call";
 
     ProjectileState bolt_ex;
-    bolt_ex.spawn.weapon = weapon::WeaponType::k_impaler_ex_s;
+    bolt_ex.spawn.weapon = weapon::WeaponType::k_imploder_s;
     bolt_ex.live.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
     bolt_ex.live.prev_position = bolt_ex.live.position;
     bolt_ex.live.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -50'000 * mm / s};
@@ -3336,7 +3336,7 @@ TEST(StepWorldProjectileExplosionTest,
     }
 
     ASSERT_EQ(bolt_events.explosions.size(), 1u);
-    EXPECT_EQ(bolt_events.explosions.front().weapon, weapon::WeaponType::k_impaler_ex_s);
+    EXPECT_EQ(bolt_events.explosions.front().weapon, weapon::WeaponType::k_imploder_s);
     ASSERT_EQ(bolt_next.explosions.size(), 1u);
     EXPECT_EQ(bolt_next.explosions.front().source_weapon, bolt_events.explosions.front().weapon);
 }
@@ -8077,11 +8077,11 @@ TEST(StepWorldDeployablesTest, TeammatesChaingunRoundDestroysATeammatesMineWithF
 
 // Same rule through the splash-damage path instead of a direct hit: a bolt_ex exploding after
 // sticking to the ground near the mine (never touching it directly -- see the x offset below, well
-// within the ex-tip bolt's own 3000mm blast radius per projectile_properties.hpp) still destroys it
-// via its blast, fired by a fellow team member, with friendly fire off.
+// within the imploder bolt's own 3000mm blast radius per projectile_properties.hpp) still destroys
+// it via its blast, fired by a fellow team member, with friendly fire off.
 TEST(StepWorldDeployablesTest, TeammatesBlastDestroysATeammatesMineWithFriendlyFireOff) {
     GameMap const map = makeFlatTestMap();
-    ASSERT_TRUE(yieldPropertiesForWeapon(weapon::WeaponType::k_impaler_ex_s).has_explosion);
+    ASSERT_TRUE(yieldPropertiesForWeapon(weapon::WeaponType::k_imploder_s).has_explosion);
     WorldState world;
     world.rules.friendly_fire = false;
 
@@ -8106,7 +8106,7 @@ TEST(StepWorldDeployablesTest, TeammatesBlastDestroysATeammatesMineWithFriendlyF
     world.agents = {teammate};
 
     ProjectileState blast;
-    blast.spawn.weapon = weapon::WeaponType::k_impaler_ex_s;
+    blast.spawn.weapon = weapon::WeaponType::k_imploder_s;
     blast.spawn.owner = teammate.spawn.agent_id;
     blast.spawn.owner_team = teammate.spawn.team_id;
     blast.live.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
@@ -8763,7 +8763,7 @@ TEST(BlastPushFromWeaponTest, MineImpulsePushesMoreAndShockLessThanExplosive) {
 TEST(ExplosionEventPayloadTest, EveryExplodingRoundReportsItsWeaponsPayload) {
     GameMap const map = makeFlatTestMap();
     for (weapon::WeaponType const w :
-         {weapon::WeaponType::k_disc_launcher_s, weapon::WeaponType::k_impaler_ex_s,
+         {weapon::WeaponType::k_disc_launcher_s, weapon::WeaponType::k_imploder_s,
           weapon::WeaponType::k_grenade_impact_shock, weapon::WeaponType::k_grenade_impact_impulse,
           weapon::WeaponType::k_mortar}) {
         BlastOutcome const out = dropRoundNextToRestingAgent(map, w, fullPushOffsetMm({w}));

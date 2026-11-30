@@ -294,15 +294,15 @@ TEST(ReloadHoldAimTest, AShotgunBreakLeavesTheAimUnchanged) {
     }
 }
 
-TEST(ReloadHoldAimTest, AWristCrossbowReloadingLeavesTheAimUnchanged) {
+TEST(ReloadHoldAimTest, AImpalerXsReloadingLeavesTheAimUnchanged) {
     for (suit::SuitType const suit : k_suits) {
         SCOPED_TRACE(suit::name(suit));
-        PlayerState state = holding(suit, WeaponType::k_wrist_crossbow);
+        PlayerState state = holding(suit, WeaponType::k_impaler_xs);
         state.live.slots.magazine_rounds[k_index] = 0;
-        state.live.slots.magazine_reload_remaining[k_index] = std::max(
-            scaled(magazineReload(WeaponType::k_wrist_crossbow), 0.5), NanosecondI64{1 * ns});
+        state.live.slots.magazine_reload_remaining[k_index] =
+            std::max(scaled(magazineReload(WeaponType::k_impaler_xs), 0.5), NanosecondI64{1 * ns});
         state.live.slots.cooldown_remaining[k_index] =
-            scaled(weapon::describe(WeaponType::k_wrist_crossbow).cooldown, 0.5);
+            scaled(weapon::describe(WeaponType::k_impaler_xs).cooldown, 0.5);
         WeaponAim const aim = aimAt(state, k_outside_every_band_deg);
         expectSameAim(aim, reloadHoldAim(state, aim, k_now));
     }

@@ -1820,11 +1820,11 @@ TEST(ResolveCourseMapTest, FaceZoneIsNulloptWhenItsZoneIsMissing) {
     EXPECT_FALSE(resolveCourseMap(map).face_zone[static_cast<std::size_t>(Phase::k_capture)]);
 }
 
-TEST(BoothEquipTest, EachWristCrossbowFillsTheSideArmPositionOnEverySuit) {
+TEST(BoothEquipTest, EachImpalerXsFillsTheSideArmPositionOnEverySuit) {
     int taken = 0;
     for (Booth const& booth : booths()) {
-        if (booth.weapon != weapon::WeaponType::k_wrist_crossbow &&
-            booth.weapon != weapon::WeaponType::k_wrist_crossbow_ex) {
+        if (booth.weapon != weapon::WeaponType::k_impaler_xs &&
+            booth.weapon != weapon::WeaponType::k_imploder_xs) {
             continue;
         }
         ++taken;

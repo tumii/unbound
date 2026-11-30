@@ -500,7 +500,7 @@ void expectSame(TubeArmGunClearance const& a, TubeArmGunClearance const& b) {
 }
 
 bool isImpaler(weapon::WeaponType w) {
-    return w == weapon::WeaponType::k_impaler_s || w == weapon::WeaponType::k_impaler_ex_s;
+    return w == weapon::WeaponType::k_impaler_s || w == weapon::WeaponType::k_imploder_s;
 }
 
 std::string armLabel(Case const& c, weapon::WeaponType arm) {

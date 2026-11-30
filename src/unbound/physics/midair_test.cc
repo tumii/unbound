@@ -84,7 +84,7 @@ TEST(CountsMidairTest, NamedWeaponsAndTheNoneBoundary) {
     EXPECT_FALSE(weapon::countsMidair(WeaponType::k_grapple));
     EXPECT_FALSE(weapon::countsMidair(WeaponType::k_flag_throw));
     EXPECT_TRUE(weapon::countsMidair(WeaponType::k_disc_launcher_m));
-    EXPECT_TRUE(weapon::countsMidair(WeaponType::k_impaler_ex_s));
+    EXPECT_TRUE(weapon::countsMidair(WeaponType::k_imploder_s));
     EXPECT_TRUE(weapon::countsMidair(WeaponType::k_mortar));
     EXPECT_TRUE(weapon::countsMidair(WeaponType::k_mine_explosive));
 }

@@ -213,10 +213,10 @@ TEST(ExplosionTableTest, ArmShockRowsPushHalfTheExplosiveRowOfTheirChassis) {
 }
 
 TEST(ExplosionTableTest, ArmExplosiveRowsKeepTheExTipRowsCentreDamage) {
-    double const ex_tip = blastCentreHitpoints(WeaponType::k_wrist_crossbow_ex);
+    double const ex_tip = blastCentreHitpoints(WeaponType::k_imploder_xs);
     ASSERT_GT(ex_tip, 0.0);
     for (WeaponType const t :
-         {WeaponType::k_impaler_ex_s, WeaponType::k_impaler_ex_m, WeaponType::k_impaler_ex_l}) {
+         {WeaponType::k_imploder_s, WeaponType::k_imploder_m, WeaponType::k_imploder_l}) {
         EXPECT_DOUBLE_EQ(blastCentreHitpoints(t), ex_tip) << static_cast<int>(t);
     }
     for (Chassis const& c : k_arm_chassis) {

@@ -177,7 +177,7 @@ struct FireEvent {
     std::uint64_t projectile_id = 0;
     /// \brief The weapon that fired the round (`ProjectileSpawn::weapon`; its body is
     ///   `weapon::projectile(weapon)`) -- what tells a disc from a shuriken or a bolt from an
-    ///   ex-tip bolt (color, lifetime, explosion).
+    ///   imploder bolt (color, lifetime, explosion).
     weapon::WeaponType weapon = weapon::WeaponType::k_none;
     /// Muzzle, mm.
     Vec3Point<ExactLength> position;
@@ -196,7 +196,7 @@ struct ExplosionEvent {
     std::uint64_t projectile_id = 0;
     /// \brief The weapon whose table row the blast reads (`Explosion::source_weapon`): for a
     ///   round, the weapon that fired it -- what tells a disc from a shuriken or a bolt from an
-    ///   ex-tip bolt; for a mine, the hover mine of the mine's payload (see
+    ///   imploder bolt; for a mine, the hover mine of the mine's payload (see
     ///   `DeployableSpawn::payload`), for a placed ground mine too. Its radius, push and payload
     ///   are that weapon's (`weapon::Explosion`, `weapon::payload`).
     weapon::WeaponType weapon = weapon::WeaponType::k_none;
@@ -213,7 +213,7 @@ struct DespawnEvent {
     std::uint64_t owner = 0;
     std::uint64_t projectile_id = 0;
     /// \brief The weapon that fired the round (`ProjectileSpawn::weapon`) -- what tells a disc
-    ///   from a shuriken or a bolt from an ex-tip bolt (color, lifetime, explosion).
+    ///   from a shuriken or a bolt from an imploder bolt (color, lifetime, explosion).
     weapon::WeaponType weapon = weapon::WeaponType::k_none;
     /// Impact/despawn point, mm.
     Vec3Point<ExactLength> position;

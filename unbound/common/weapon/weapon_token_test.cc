@@ -50,9 +50,9 @@ TEST(WeaponFamilyTokenTest, SizedFamiliesShareOneToken) {
     EXPECT_EQ(weapon::describe(weapon::WeaponType::k_impaler_s).family, "impaler");
     EXPECT_EQ(weapon::describe(weapon::WeaponType::k_impaler_m).family, "impaler");
     EXPECT_EQ(weapon::describe(weapon::WeaponType::k_impaler_l).family, "impaler");
-    EXPECT_EQ(weapon::describe(weapon::WeaponType::k_impaler_ex_s).family, "impaler_ex");
-    EXPECT_EQ(weapon::describe(weapon::WeaponType::k_impaler_ex_m).family, "impaler_ex");
-    EXPECT_EQ(weapon::describe(weapon::WeaponType::k_impaler_ex_l).family, "impaler_ex");
+    EXPECT_EQ(weapon::describe(weapon::WeaponType::k_imploder_s).family, "imploder");
+    EXPECT_EQ(weapon::describe(weapon::WeaponType::k_imploder_m).family, "imploder");
+    EXPECT_EQ(weapon::describe(weapon::WeaponType::k_imploder_l).family, "imploder");
 }
 
 TEST(WeaponFamilyTokenTest, UnsizedWeaponsAreTheirOwnFamily) {
@@ -63,18 +63,17 @@ TEST(WeaponFamilyTokenTest, UnsizedWeaponsAreTheirOwnFamily) {
     EXPECT_EQ(weapon::describe(weapon::WeaponType::k_shock_baton).family, "shock_baton");
 }
 
-TEST(WristCrossbowRowTest, TokensRoundTripAndTheRowsMatchTheirImpalers) {
+TEST(ImpalerXsRowTest, TokensRoundTripAndTheRowsMatchTheirImpalers) {
     struct Row {
         weapon::WeaponType gun;
         weapon::WeaponType impaler;
         char const* token;
         char const* family;
     };
-    for (Row const& r :
-         {Row{weapon::WeaponType::k_wrist_crossbow, weapon::WeaponType::k_impaler_s,
-              "wrist_crossbow", "impaler"},
-          Row{weapon::WeaponType::k_wrist_crossbow_ex, weapon::WeaponType::k_impaler_ex_s,
-              "wrist_crossbow_ex", "impaler_ex"}}) {
+    for (Row const& r : {Row{weapon::WeaponType::k_impaler_xs, weapon::WeaponType::k_impaler_s,
+                             "impaler_xs", "impaler"},
+                         Row{weapon::WeaponType::k_imploder_xs, weapon::WeaponType::k_imploder_s,
+                             "imploder_xs", "imploder"}}) {
         EXPECT_EQ(weapon::name(r.gun), r.token);
         EXPECT_EQ(weapon::weaponFromName(r.token), r.gun);
         weapon::WeaponDescription const& spec = weapon::describe(r.gun);

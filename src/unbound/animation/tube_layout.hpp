@@ -203,14 +203,14 @@ struct TubeArmGunClearance {
 ///   weapon), with the tube gun, path and ms:
 ///   - heavy small: 44.0 (railgun; chaingun S, out 135.0);
 ///   - heavy medium: 8.0 (chaingun M, in 15.25) for every arm gun but `k_impaler_s` and
-///     `k_impaler_ex_s`, which reach -15.0 (chaingun M, in 15.25);
-///   - light small: 13.0 (chaingun S, in 15.0); `k_impaler_s`, `k_impaler_ex_s` -10.0 (chaingun S,
+///     `k_imploder_s`, which reach -15.0 (chaingun M, in 15.25);
+///   - light small: 13.0 (chaingun S, in 15.0); `k_impaler_s`, `k_imploder_s` -10.0 (chaingun S,
 ///     out 135.0);
-///   - medium small: 18.0 (chaingun S, in 15.0); `k_impaler_s`, `k_impaler_ex_s` -5.0 (out 135.0);
-///   - medium medium: -79.0 (chaingun M, in 15.25); `k_impaler_s`, `k_impaler_ex_s` -88.4
+///   - medium small: 18.0 (chaingun S, in 15.0); `k_impaler_s`, `k_imploder_s` -5.0 (out 135.0);
+///   - medium medium: -79.0 (chaingun M, in 15.25); `k_impaler_s`, `k_imploder_s` -88.4
 ///     (chaingun M, in 13.5).
 ///   Promised on the heavy (asserted): `gun_mm >= 0` on both slots for every arm gun except
-///   `k_impaler_s` and `k_impaler_ex_s` on the medium slot, a recorded deviation of at most 15 mm.
+///   `k_impaler_s` and `k_imploder_s` on the medium slot, a recorded deviation of at most 15 mm.
 ///   The light and medium figures are measured, not promised. Pure, deterministic.
 /// \pre as `measureTubePaths` (`sample_mm > 0`, `keys`' directions unit within 1/1000);
 ///   `weaponRail(arm_gun, k_arm)` engaged (as `hangingWeaponPose` side +1).

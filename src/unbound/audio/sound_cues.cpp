@@ -124,8 +124,8 @@ SynthRecipe impalerFire() {
                        1100.0};
 }
 
-/// \brief The ex-tip impaler family's fire cue at size s: the impaler's plus a low thump.
-SynthRecipe impalerExFire() {
+/// \brief The imploder family's fire cue at size s: the impaler's plus a low thump.
+SynthRecipe imploderFire() {
     SynthRecipe recipe = impalerFire();
     recipe.layers.push_back(tone(Waveform::k_sine, 220.0, 220.0, 0.0, 80.0, 0.5));
     return recipe;
@@ -157,8 +157,8 @@ SynthRecipe fireRecipe(WeaponType w) {
     if (inFamily(WeaponType::k_impaler_s, w)) {
         return sized(impalerFire(), WeaponType::k_impaler_s, w);
     }
-    if (inFamily(WeaponType::k_impaler_ex_s, w)) {
-        return sized(impalerExFire(), WeaponType::k_impaler_ex_s, w);
+    if (inFamily(WeaponType::k_imploder_s, w)) {
+        return sized(imploderFire(), WeaponType::k_imploder_s, w);
     }
     if (inFamily(WeaponType::k_grenade_launcher_s, w)) {
         return sized(SynthRecipe{{tone(Waveform::k_sine, 240.0, 140.0, 80.0, 80.0, 0.9, 3.0),
@@ -188,10 +188,10 @@ SynthRecipe fireRecipe(WeaponType w) {
         case WeaponType::k_ball_launcher:
             return SynthRecipe{
                 {tone(Waveform::k_sine, 520.0, 880.0, 90.0, 90.0, 0.9)}, 0.25, 520.0};
-        case WeaponType::k_wrist_crossbow:
+        case WeaponType::k_impaler_xs:
             return sideArmSized(impalerFire());
-        case WeaponType::k_wrist_crossbow_ex:
-            return sideArmSized(impalerExFire());
+        case WeaponType::k_imploder_xs:
+            return sideArmSized(imploderFire());
         case WeaponType::k_mortar:
             return SynthRecipe{{tone(Waveform::k_sine, 120.0, 60.0, 200.0, 200.0, 0.9, 4.0),
                                 noise(FilterKind::k_lowpass, 400.0, 400.0, 0.0, 300.0, 0.5)},

@@ -733,7 +733,7 @@ TEST(HumanHandPosesTest, AHandOnACarriedImpalerOrBallLauncherStaysUnderItsTrigge
         HandGeometry const& g = suitHand(suit);
         DigitGeometry const& mitt = g.digits[toUnderlying(Digit::k_mitt)];
         for (weapon::WeaponType const w :
-             {weapon::WeaponType::k_impaler_s, weapon::WeaponType::k_impaler_ex_s,
+             {weapon::WeaponType::k_impaler_s, weapon::WeaponType::k_imploder_s,
               weapon::WeaponType::k_ball_launcher}) {
             SlotWeapons weapons = emptyWeapons();
             weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = w;

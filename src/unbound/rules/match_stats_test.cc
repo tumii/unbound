@@ -209,7 +209,7 @@ TEST(CountsForAccuracyTest, EveryRoundFiringGunCountsWhateverItsPayload) {
     for (WeaponType const w :
          {WeaponType::k_pistol, WeaponType::k_shotgun, WeaponType::k_ball_launcher,
           WeaponType::k_chaingun_s, WeaponType::k_chaingun_m, WeaponType::k_chaingun_l,
-          WeaponType::k_impaler_m, WeaponType::k_impaler_ex_m, WeaponType::k_grenade_launcher_m,
+          WeaponType::k_impaler_m, WeaponType::k_imploder_m, WeaponType::k_grenade_launcher_m,
           WeaponType::k_mortar, WeaponType::k_railgun, WeaponType::k_grenade_bouncy_explosive,
           WeaponType::k_grenade_sticky_shock}) {
         EXPECT_TRUE(countsForAccuracy(w)) << static_cast<int>(w);
@@ -1063,9 +1063,9 @@ TEST(BuildSummaryRowsTest, RoleIsCopiedFromTheIdentityAndAMissingIdReadsFlex) {
     }
 }
 
-TEST(CountsForAccuracyTest, TheWristCrossbowsCount) {
-    EXPECT_TRUE(countsForAccuracy(weapon::WeaponType::k_wrist_crossbow));
-    EXPECT_TRUE(countsForAccuracy(weapon::WeaponType::k_wrist_crossbow_ex));
+TEST(CountsForAccuracyTest, TheImpalerXssCount) {
+    EXPECT_TRUE(countsForAccuracy(weapon::WeaponType::k_impaler_xs));
+    EXPECT_TRUE(countsForAccuracy(weapon::WeaponType::k_imploder_xs));
 }
 
 // --- Role and base points (steps 0b, 2g, 3b, 4a+, 4b+, 5c, 6) ----------------------------
