@@ -35,6 +35,7 @@
 #include "src/unbound/render/camera3d.hpp"
 #include "src/unbound/render/contact_shadow.hpp"
 #include "src/unbound/render/core_beard.hpp"
+#include "src/unbound/render/cutaway.hpp"
 #include "src/unbound/render/debris.hpp"
 #include "src/unbound/render/debris_worker.hpp"
 #include "src/unbound/render/disc_pose.hpp"
@@ -81,6 +82,7 @@
 #include "src/unbound/render/structure_renderer.hpp"
 #include "src/unbound/render/suit_mesh.hpp"
 #include "src/unbound/render/suit_render.hpp"
+#include "src/unbound/render/terrain_mesh.hpp"
 #include "src/unbound/render/terrain_renderer.hpp"
 #include "src/unbound/render/ui_scale.hpp"
 #include "src/unbound/render/view_cameras.hpp"
@@ -1561,6 +1563,14 @@ class Renderer3d final : public Renderer {
                    bool playing, bool map_select, Vec3 const& ego_pos, SDL_FColor player_color,
                    SDL_FColor player_armor_color, SDL_FColor player_effect_color) {
         m_local_lights.clear();
+        // The ceiling cutaway: the map-select camera, or a free camera above the highest terrain;
+        // the player's own cameras never cut.
+        bool const cutaway =
+            render3d::cutawayActive(map_select,
+                                    playing && s.camera_override.has_value()
+                                        ? std::optional<double>(s.camera_override->position_mm.z)
+                                        : std::nullopt,
+                                    m_terrain_top_mm);
         // The pose time (FrameScene::pose_ns): the clock every sim-timed agent cue below reads.
         unbound::TickPoint const frame_tick = unbound::tickFromNanos(s.pose_ns);
         double const aspect = static_cast<double>(m_width) / static_cast<double>(m_height);
@@ -1588,8 +1598,9 @@ class Renderer3d final : public Renderer {
             s.rubber_patches, Vec3d{cam.position.x, cam.position.y, cam.position.z}, s.pose_ns,
             map_select);
         render::SceneLight const scene_light = render::sceneLight(*m_map);
-        render3d::ShadowBinding const shadow{m_shadow->texture(), m_shadow->sampler(),
-                                             map_select ? render::noShadow() : m_shadow_uniforms};
+        render3d::ShadowBinding const shadow{
+            m_shadow->texture(), m_shadow->sampler(),
+            (map_select || cutaway) ? render::noShadow() : m_shadow_uniforms};
         // The boundary grid's fade centre: the ego when it has a body, else the followed agent
         // (today's spectator rule), else the camera itself.
         Vec3 const bounds_focus = s.ego_has_body ? ego_pos
@@ -2143,9 +2154,9 @@ class Renderer3d final : public Renderer {
                     m_star->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z, star_level);
                 }
                 m_terrain->render(cmd, pass, mvp_f, view_frustum, cam_x, cam_y, cam_z, map_select,
-                                  rubber, lights, scene_light, shadow, false);
+                                  rubber, lights, scene_light, shadow, cutaway);
                 m_structure->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z, map_select, rubber,
-                                    lights, scene_light, shadow, false);
+                                    lights, scene_light, shadow, cutaway);
                 if (map_select && s.show_spawn_zones) {
                     // ISSUE 26-11-01-01 The veil ends past the map edge, inside the screen.
                     m_spawn_zones->render(cmd, pass);
@@ -2166,7 +2177,7 @@ class Renderer3d final : public Renderer {
                 m_structure->renderOutlineSurfaces(cmd, mvp_f, cam_x, cam_y, cam_z, map_select,
                                                    static_cast<std::uint32_t>(m_width),
                                                    static_cast<std::uint32_t>(m_height),
-                                                   detail_scale, false);
+                                                   detail_scale, cutaway);
                 m_entity->prepare(cmd);
             });
         if (!screenshot_buf.empty()) {
@@ -2563,10 +2574,11 @@ class Renderer3d final : public Renderer {
     static constexpr std::string_view k_stage_shadow = "sun shadow";
     static constexpr std::string_view k_stage_sky = "sky, zones and signs";
 
-    /// \brief Builds the terrain mesh of `map`.
+    /// \brief Builds the terrain mesh of `map` and records its highest terrain height.
     void buildTerrainStage(GameMap const& map) {
         m_terrain.emplace(m_gpu->device(), render3d::k_scene_color_format, render3d::k_depth_format,
                           map);
+        m_terrain_top_mm = render3d::heightRangeMm(map).max_mm;
     }
 
     /// \brief Builds the structure mesh of `map`.
@@ -2644,6 +2656,7 @@ class Renderer3d final : public Renderer {
         m_jet_trails = {};
         m_debris = {};
         m_shadow_uniforms = render::noShadow();
+        m_terrain_top_mm = 0.0;
         m_sign_strokes.clear();
         m_chase = Camera3D{};
         m_third = Camera3D{};
@@ -2690,6 +2703,8 @@ class Renderer3d final : public Renderer {
 
     std::optional<render3d::GpuContext> m_gpu;
     std::optional<render3d::TerrainRenderer> m_terrain;
+    // The map's highest terrain height in mm (heightRangeMm max): a free camera above it cuts.
+    double m_terrain_top_mm = 0.0;
     std::optional<render3d::StructureRenderer> m_structure;
     std::optional<render3d::ShadowMap> m_shadow;  // the map's sun shadow map, drawn once
     render::ShadowFragUniforms m_shadow_uniforms = render::noShadow();
