@@ -1035,6 +1035,27 @@ cc_test(
     ],
 )
 
+# The hand-edited default katabatic_t2: diagonal-cut bevelled base plates on a skirt with a fence;
+# point-symmetric buildings with lower and upper rooms, door, entry, window, drop hole, ramps and a
+# tunnel under the flag; vehicle pads with one ramp; side towers with a deck and half-disc balconies.
+cc_test(
+    name = "katabatic_t2_test",
+    srcs = ["katabatic_t2_test.cc"],
+    data = [
+        "//maps:katabatic_t2_ubdmap",
+        "//maps:t2_katabatic_ubdmap",
+    ],
+    deps = [
+        ":map_data",
+        ":structure_contains",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The hand-edited default arx_novena_ta: chamfered podiums under solid main buildings with a passage
 # under the flag; inner buildings with a corridor and frustum roofs; turrets, towers, annex, house,
 # kiosk; pagoda roofs over bevelled bases; flat vehicle pads with a bevelled edge.
