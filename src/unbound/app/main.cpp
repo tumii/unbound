@@ -1644,7 +1644,7 @@ int main(int argc, char** argv) {
                     view->map_loading            ? std::string_view{view->map_loading->mode_name}
                     : view->match.mode_announced ? unbound::modeName(view->match.mode)
                                                  : std::string_view{}),
-                ui_w, ui_h);
+                {}, 0.0f, ui_w, ui_h);
             unbound::shell::markMapLoadBoxPresented(map_load_state);
         }
         if ((connecting && !map_load_frame.draw_box) ||
