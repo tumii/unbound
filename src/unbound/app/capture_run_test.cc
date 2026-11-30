@@ -17,6 +17,7 @@
 #include "src/unbound/replay/reader.hpp"
 #include "src/unbound/replay/replay_codec.hpp"
 #include "src/unbound/replay/replay_format.hpp"
+#include "src/unbound/replay/time_remap.hpp"
 #include "src/unbound/session/session_view.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
@@ -183,6 +184,72 @@ TEST(CaptureRunTest, AMissingShotFailsTheCapture) {
     EXPECT_EQ(run.error(), "capture: frame 1 has no screenshot");
     EXPECT_TRUE(run.done());
     EXPECT_EQ(pngCount(fx.dir), 1u);
+}
+
+// Options over oneSecondFile at 30 fps and `speed` percent.
+CaptureOptions optionsAt(replay::DecodedReplay const& file, std::string const& dir, int speed) {
+    replay::ReplayReader reader(file);
+    CaptureParse const p =
+        parseCaptureOptions({"--capture", dir, "--capture-size", "64x64", "--capture-fps", "30",
+                             "--capture-speed", std::to_string(speed)},
+                            toNanos(reader.start()), toNanos(reader.end()));
+    EXPECT_TRUE(p.options.has_value()) << p.error;
+    return p.options.value_or(CaptureOptions{});
+}
+
+CaptureRun runWith(Fixture const& fx, CaptureOptions const& options,
+                   std::vector<replay::SpeedKey> keys) {
+    return CaptureRun(options, replay::ReplayReader(fx.file), "cap.ubreplay", fx.bank,
+                      SoundKindVolumes{}, 1.0F, std::move(keys));
+}
+
+TEST(CaptureRunSpeedTest, WithoutSpeedKeysFramesMatchTheConstantSpeedArithmetic) {
+    Fixture fx("no_keys");
+    for (int const speed : {25, 100, 400}) {
+        CaptureOptions const options = optionsAt(fx.file, fx.dir.string(), speed);
+        CaptureRun const run = runWith(fx, options, {});
+        EXPECT_EQ(run.frameCount(), captureFrameCount(options)) << speed << " %";
+        for (std::int64_t f = 0; f < run.frameCount(); ++f) {
+            ASSERT_EQ(run.recordingNs(f), captureRecordingNs(options, f)) << speed << " % " << f;
+        }
+    }
+}
+
+// A slow-down to 25 % over 200 ms, a third of the way in.
+std::vector<replay::SpeedKey> slowKeys(CaptureOptions const& o) {
+    return {replay::SpeedKey{o.from_ns + ((o.to_ns - o.from_ns) / 3), 25, 200'000'000}};
+}
+
+// A speed-up to 400 % over 200 ms, a third of the way in.
+std::vector<replay::SpeedKey> fastKeys(CaptureOptions const& o) {
+    return {replay::SpeedKey{o.from_ns + ((o.to_ns - o.from_ns) / 3), 400, 200'000'000}};
+}
+
+void expectFollowsTheRemap(CaptureRun const& run, CaptureOptions const& o,
+                           std::vector<replay::SpeedKey> const& keys) {
+    replay::TimeRemap const remap(keys, o.from_ns, o.speed_percent);
+    ASSERT_GE(run.frameCount(), 1);
+    for (std::int64_t f = 0; f <= run.frameCount(); ++f) {
+        ASSERT_EQ(run.recordingNs(f), remap.recordingNsAt(captureVideoNs(f, o.fps))) << f;
+    }
+    EXPECT_LE(run.recordingNs(run.frameCount() - 1), o.to_ns);
+    EXPECT_GT(run.recordingNs(run.frameCount()), o.to_ns);
+}
+
+TEST(CaptureRunSpeedTest, WithSpeedKeysFramesFollowTheRemapAndCountUpToTheEnd) {
+    Fixture fx("keys");
+    CaptureOptions const options = optionsAt(fx.file, fx.dir.string(), 100);
+    for (std::vector<replay::SpeedKey> const& keys : {slowKeys(options), fastKeys(options)}) {
+        expectFollowsTheRemap(runWith(fx, options, keys), options, keys);
+    }
+}
+
+TEST(CaptureRunSpeedTest, ASlowDownLengthensTheVideoAndASpeedUpShortensIt) {
+    Fixture fx("lengths");
+    CaptureOptions const options = optionsAt(fx.file, fx.dir.string(), 100);
+    std::int64_t const constant = runWith(fx, options, {}).frameCount();
+    EXPECT_GT(runWith(fx, options, slowKeys(options)).frameCount(), constant);
+    EXPECT_LT(runWith(fx, options, fastKeys(options)).frameCount(), constant);
 }
 
 }  // namespace

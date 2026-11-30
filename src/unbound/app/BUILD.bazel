@@ -988,6 +988,7 @@ cc_test(
         "//src/unbound/replay:codec",
         "//src/unbound/replay:format",
         "//src/unbound/replay:playback",
+        "//src/unbound/replay:time_remap",
         "//src/unbound/session:session_view",
         "//src/unbound/sync",
         "//src/unbound/sync:serialization",
