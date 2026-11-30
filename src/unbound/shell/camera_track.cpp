@@ -163,7 +163,7 @@ class KeyLineReader {
         }
         std::string_view const token = m_tokens[m_pos++];
         std::optional<std::int64_t> const ns = parseMsGrid(token);
-        if (!ns || *ns == 0 || *ns > k_max_speed_ramp_ns || *ns > INT64_MAX - key->at_ns) {
+        if (!ns || *ns == 0 || *ns > INT64_MAX - key->at_ns) {
             return fail("invalid " + std::string(word) + " duration '" + std::string(token) + "'");
         }
         key->blend = word == "linear" ? TrackBlend::k_linear : TrackBlend::k_smooth;
