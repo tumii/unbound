@@ -3189,6 +3189,7 @@ cc_library(
     hdrs = ["terrain_renderer.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":cutaway",
         ":depth_only_frag",
         ":distance_fog",
         ":gpu_context",
