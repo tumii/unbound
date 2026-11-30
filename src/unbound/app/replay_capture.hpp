@@ -110,18 +110,22 @@ struct CaptureParse {
                                                          std::string const& set,
                                                          GameConfig* config);
 
-/// \brief loadCaptureTrack's result: a track exactly when error is empty.
+/// \brief loadTrackFile's and loadCaptureTrack's result: a track exactly when error is empty.
 struct CaptureTrackLoad {
     std::shared_ptr<shell::CameraTrack const> track;
     std::string error;
 };
 
-/// \brief Reads and parses the .track file at `path`.
-/// \detail "--capture-track: cannot read <path>" when `path` is not a regular file
+/// \brief Reads and parses the .track file at `path`; every message is prefixed "<flag>: ".
+/// \detail "<flag>: cannot read <path>" when `path` is not a regular file
 ///   (std::filesystem::is_regular_file false: missing, a directory, ...) or reading fails;
-///   "--capture-track: <path>:<line>: <message>" for a parse error of a line and
-///   "--capture-track: <path>: <message>" for one of line 0 (parseCameraTrack's message). On
-///   error `track` is null.
+///   "<flag>: <path>:<line>: <message>" for a parse error of a line and
+///   "<flag>: <path>: <message>" for one of line 0 (parseCameraTrack's message). On error `track`
+///   is null.
+/// \pre path and flag are non-empty.
+[[nodiscard]] CaptureTrackLoad loadTrackFile(std::string const& path, std::string const& flag);
+
+/// \brief loadTrackFile(path, "--capture-track").
 /// \pre path is non-empty.
 [[nodiscard]] CaptureTrackLoad loadCaptureTrack(std::string const& path);
 
