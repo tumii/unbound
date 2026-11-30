@@ -49,8 +49,8 @@ inline constexpr double k_cutaway_touch_mm = 250.0;
 /// \brief For each of map.features, whether the cutaway hides it: its run is non-empty and every
 ///   structure of the run is hidden in `structures_hidden`.
 /// \detail Size map.features.size(); a feature with an empty run is kept. Pure.
-/// \pre structures_hidden.size() == map.structures.size(); every run lies inside it
-///   (mapFeaturesError holds).
+/// \pre structures_hidden.size() == map.structures.size(); every feature's run lies inside
+///   structures_hidden.
 [[nodiscard]] std::vector<bool> featuresHiddenInCutaway(GameMap const& map,
                                                         std::vector<bool> const& structures_hidden);
 
