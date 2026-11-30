@@ -862,6 +862,20 @@ cc_library(
     ],
 )
 
+# Offline replay capture's sound: the sound thread's mixing on a virtual clock, kept in memory and
+# written as a 16-bit PCM WAV file.
+cc_library(
+    name = "capture_audio",
+    srcs = ["capture_audio.cpp"],
+    hdrs = ["capture_audio.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/audio:sound",
+        "//src/unbound/audio:sound_queue",
+        "//src/unbound/audio:sound_types",
+    ],
+)
+
 # Offline replay capture's flags, frame and sample arithmetic, output directory check and the
 # capture HUD set loaded over the config.
 cc_library(
