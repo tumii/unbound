@@ -9,6 +9,7 @@ namespace unbound::render {
 /// \brief Alpha of a grapple aim line whose cast would not attach (engineering choice: half
 ///   translucent).
 inline constexpr float k_grapple_aim_no_attach_alpha = 0.5f;
+/// \todo ISSUE 26-11-30-12 Grapple aim: fixed red X, line enters from the top right in first person
 /// \brief Half the side of the square the no-attach X's diagonals span, logical px.
 inline constexpr float k_grapple_no_attach_mark_half_px = 9.0f;
 /// \brief Line thickness of the no-attach X, logical px.
