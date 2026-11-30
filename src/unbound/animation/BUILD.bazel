@@ -192,6 +192,17 @@ cc_library(
 
 # The target BodyMotion from an agent's state, its smoothing over presentation
 # time and the per-agent memory a renderer keeps of it. Includes body_motion.hpp and gait.hpp.
+# The hover fan: each thruster role's outward exhaust while its agent hovers nearly still.
+cc_library(
+    name = "thruster_hover_fan",
+    hdrs = ["thruster_hover_fan.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//unbound/common:vec3",
+        "//unbound/modelling:suit",
+    ],
+)
+
 cc_library(
     name = "thruster_slew",
     hdrs = ["thruster_slew.hpp"],
