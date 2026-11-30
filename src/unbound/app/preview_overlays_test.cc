@@ -15,7 +15,6 @@
 #include "src/unbound/preview/grapple_aim.hpp"
 #include "src/unbound/preview/marker_laser.hpp"
 #include "src/unbound/preview/trajectory.hpp"
-#include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/color_palette.hpp"
@@ -652,7 +651,7 @@ TEST(BuildPreviewOverlaysGrappleTest, AnAttachingCastGivesAnOpaqueGrappleColoure
     EXPECT_TRUE(orb.opaque);
 }
 
-TEST(BuildPreviewOverlaysGrappleTest, AGroundCastGivesATranslucentGroundColouredOrb) {
+TEST(BuildPreviewOverlaysGrappleTest, AGroundCastGivesThePathWithoutAnOrb) {
     Scene scene;
     scene.world.agents[0] = chargingGrappler(scene.world.agents[0]);
     PreviewOverlayInputs in = scene.inputs();
@@ -664,10 +663,7 @@ TEST(BuildPreviewOverlaysGrappleTest, AGroundCastGivesATranslucentGroundColoured
     PreviewOverlays const out = buildPreviewOverlays(in, egoColorScene(), k_palette);
     ASSERT_TRUE(out.grapple_aim.has_value());
     expectPathIsThePreviews(*out.grapple_aim, *expected);
-    ASSERT_TRUE(out.grapple_aim->orb.has_value());
-    expectRgb(render::k_grapple_aim_ground_color.r, render::k_grapple_aim_ground_color.g,
-              render::k_grapple_aim_ground_color.b, out.grapple_aim->orb->color);
-    EXPECT_FALSE(out.grapple_aim->orb->opaque);
+    EXPECT_FALSE(out.grapple_aim->orb.has_value());
 }
 
 TEST(BuildPreviewOverlaysGrappleTest, AMissGivesThePathWithoutAnOrb) {
@@ -738,6 +734,38 @@ TEST(BuildPreviewOverlaysGrappleTest, AbsentWhenNotChargingOrWithoutABody) {
     PreviewOverlayInputs charging = scene.inputs();
     EXPECT_TRUE(buildPreviewOverlays(charging, egoColorScene(), k_palette).grapple_aim.has_value())
         << "independent of show_path and laser_on, both off here";
+}
+
+// The cache's own entry follows the same orb rule as buildPreviewOverlays: an orb iff the cast
+// attaches, the preview's path for every outcome.
+TEST(PreviewOverlayCacheTest, TheGrappleAimHasAnOrbOnlyForAnAttachingCastAndAlwaysThePath) {
+    struct Case {
+        Vec3Point<ExactLength> aim;
+        GrappleCastOutcome outcome;
+    };
+    std::array<Case, 3> const cases{{
+        {Vec3Point<ExactLength>{5000 * mm, 0 * mm, 900 * mm}, GrappleCastOutcome::k_attached},
+        {Vec3Point<ExactLength>{2000 * mm, 2000 * mm, 0 * mm}, GrappleCastOutcome::k_ground},
+        {Vec3Point<ExactLength>{0 * mm, 1000 * mm, 100'000 * mm}, GrappleCastOutcome::k_miss},
+    }};
+    CacheScene const scene;
+    for (Case const& c : cases) {
+        SCOPED_TRACE(static_cast<int>(c.outcome));
+        PreviewFrame f = scene.frame();
+        f.ego = chargingGrappler(f.ego);
+        f.held.aim_target = c.aim;
+        WorldState const world = previewWorld(f);
+        std::optional<GrappleAimPreview> const expected =
+            previewGrappleAim(world, *f.map, f.ego, f.held.aim_target);
+        ASSERT_TRUE(expected.has_value());
+        ASSERT_EQ(expected->hit.outcome, c.outcome);
+
+        PreviewOverlayCache cache;
+        PreviewOverlays const out = cache.update(f, egoColorScene(), k_palette);
+        ASSERT_TRUE(out.grapple_aim.has_value());
+        expectPathIsThePreviews(*out.grapple_aim, *expected);
+        EXPECT_EQ(out.grapple_aim->orb.has_value(), c.outcome == GrappleCastOutcome::k_attached);
+    }
 }
 
 // --- markerBeamColor ---
