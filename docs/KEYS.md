@@ -58,6 +58,7 @@ Two mechanisms exist:
 | Replay: start / stop recording (host, dedicated server via `/record`, joined client; inert in local play) | `bind_replay_record` | F9 |
 | Replay: save the last 60 s ring (needs player setting `replay_ring = true`) | `bind_replay_save_ring` | F10 |
 | Replay playback (`--replay FILE`, or watching live with `spectator_rewind_buffer`): back 5 s (Shift: 30 s) / forward 5 s (Shift: 30 s) | `bind_replay_back` / `bind_replay_forward` | Left / Right |
+| Replay with `--camera-track FILE`: any spectator key, view toggle or view select, a HUD player-row follow, or a faster/slower/reset speed key releases the track for the rest of the session (jump and pause keep it) | (the keys above) | |
 | Replay playback: jump to the start (live: buffer start) / the end (live: back to live) | `bind_replay_start` / `bind_replay_end` | Home / End |
 | Replay playback speed: the time-scale bindings above read as playback keys (+/- change speed by 5 %, 0 skipped, down to -400 %; * is 100 % playing; / pauses) | (time-scale bindings) | Keypad |
 | Spectator: follow / free-fly toggle | `bind_spec_toggle_free` | F6 |

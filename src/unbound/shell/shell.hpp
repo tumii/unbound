@@ -188,6 +188,7 @@ struct ShellOutputs {
 ///   or `{nullopt, k_spectator_team}` when `session.replay_mode`.
 [[nodiscard]] ShellState makeShellState(ShellSession const& session, GameConfig const& config);
 
+/// \todo ISSUE 26-11-30-14 Camera track: speed command without a shot is undocumented
 /// \brief Runs one frame of the shell.
 /// \pre in.view, in.config, in.bindings, in.input_bindings, in.session, in.make_body and every
 ///   in.map pointer are non-null.
