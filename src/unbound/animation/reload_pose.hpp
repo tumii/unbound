@@ -27,7 +27,7 @@ inline constexpr double k_reload_pose_in = 0.2;
 inline constexpr double k_reload_pose_out = 0.8;
 
 /// \brief The reload band of `weapon` held by `suit`: per suit (light, medium, heavy) the pistol's
-///   {-31, 31}, {-39, 29}, {-7, 82} and the revolver's {-43, 54}, {-32, 77}, {-64, 67} (measured:
+///   {-31, 31}, {-36, 29}, {-7, 82} and the revolver's {-43, 54}, {-32, 77}, {-64, 67} (measured:
 ///   the bands over which the left hand's reload path keeps reach, clearance and the joint limits
 ///   on the settled hold). Every band contains 0. Pure.
 /// \pre `weapon` is `k_pistol` or `k_revolver`; `suit` valid.

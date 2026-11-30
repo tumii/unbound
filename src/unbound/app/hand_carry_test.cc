@@ -401,9 +401,12 @@ TEST(HandCarryPoseTest, IsTheLevelHeldBoxTurnedAndMovedOnTheRestChest) {
                 WeaponBoxPose const k = handCarryPose(state, aim, x);
                 W const w = weaponIn(state, x);
                 Vec3<Length> const g0 = gripPalmPoint(h0, w, suit, BodySide::k_right);
-                Vec3<Length> const moved = g0 + c0.right * (k_hand_carry_lateral_mm * mm) -
-                                           c0.forward * (k_hand_carry_back_mm * mm) -
-                                           c0.up * (k_hand_carry_drop_mm * mm);
+                Vec3<Length> const moved =
+                    g0 + c0.right * (k_hand_carry_lateral_mm * mm) -
+                    c0.forward * (k_hand_carry_back_mm * mm) -
+                    c0.up *
+                        (handCarryDropMm(holdClassForSlot(suit, x, state.spawn.loadout.weapons)) *
+                         mm);
                 expectVecNear(moved, gripPalmPoint(k, w, suit, BodySide::k_right), k_tol);
                 expectDirNear(rotated(h0.forward, c0.right, -k_hand_carry_tilt_deg * k_deg),
                               k.forward, 1e-9);

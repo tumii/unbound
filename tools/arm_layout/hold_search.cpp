@@ -405,6 +405,12 @@ HoldMeasure measureHold(JointLimitTable const& table, HoldCase const& c, HoldCur
                                                 .numerical_value_in(mm));
             }
             m.support_margin_mm = support;
+            HumanArmPose const& r = arms_posed.right;
+            Vec3<double> const u = normalized(r.wrist - r.shoulder);
+            Vec3<double> const e{(r.elbow.x - r.shoulder.x).numerical_value_in(mm),
+                                 (r.elbow.y - r.shoulder.y).numerical_value_in(mm),
+                                 (r.elbow.z - r.shoulder.z).numerical_value_in(mm)};
+            m.elbow_lateral_mm = dot(e - u * dot(e, u), frame.right);
         }
         std::vector<WeaponBoxPose> const parts = gunParts(box, c.weapon, carrier, true);
         m.gun_clip = gunBodyClips(state, posed, parts);
@@ -487,7 +493,8 @@ bool holdHardFailure(HoldClass cls, double pitch_deg, HoldMeasure const& m) {
         if (holdGunBand(cls, pitch_deg) && m.cover.gun < holdGunMin(cls)) return true;
     }
     if (holdWristExcessDeg(cls, pitch_deg, m) > 0.0 ||
-        holdSupportDeficitMm(cls, pitch_deg, m) > 0.0)
+        holdSupportDeficitMm(cls, pitch_deg, m) > 0.0 ||
+        holdElbowDeficitMm(cls, pitch_deg, m) > 0.0)
         return true;
     return m.aim_error_deg > k_hold_aim_error_max_deg;
 }
@@ -509,6 +516,14 @@ double holdSupportDeficitMm(HoldClass cls, double pitch_deg, HoldMeasure const& 
         return 0.0;
     }
     return std::max(0.0, k_hold_support_margin_min_mm - *m.support_margin_mm);
+}
+
+double holdElbowDeficitMm(HoldClass cls, double pitch_deg, HoldMeasure const& m) {
+    if (cls != HoldClass::k_side_arm || std::abs(pitch_deg) > k_hold_wrist_band_deg ||
+        !m.elbow_lateral_mm.has_value()) {
+        return 0.0;
+    }
+    return std::max(0.0, k_hold_elbow_out_min_mm - *m.elbow_lateral_mm);
 }
 
 std::vector<HoldYieldKind> holdYieldKinds(HoldClass cls, double pitch_deg, HoldMeasure const& m) {
@@ -558,6 +573,7 @@ double holdFailureDepth(HoldClass cls, double pitch_deg, HoldMeasure const& m) {
     }
     depth += std::max(0.0, m.aim_error_deg - k_hold_aim_error_max_deg);
     depth += holdSupportDeficitMm(cls, pitch_deg, m);
+    depth += holdElbowDeficitMm(cls, pitch_deg, m);
     return depth;
 }
 
