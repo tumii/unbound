@@ -198,13 +198,20 @@ class TutorialDirector {
     ///   respawn suit stays); when that row is `pickable`, the spawn zone also joins
     ///   pickableSpawnZones(). During k_gap, standing grounded inside the "valley" zone for
     ///   k_valley_stuck_ticks consecutive ticks shows the valley hint. Every phase entry queues
-    ///   that phase's message as a tutor line; entering the step after the k_name_answered row
-    ///   first queues "Nice to meet you, <name>!" (name, or "friend" when empty). Popups: entering
-    ///   a row with `Step::popup` raises that kind; applying a booth (not refused, beforeTick)
-    ///   raises boothPopup(booth) when set, then k_laser_aim when boothRaisesLaserPopup(booth);
-    ///   raising a kind not raised before this run appends it to
-    ///   the popup queue, raising it again does nothing; view().popup is the popup of the queue's
-    ///   front (title and body key-substituted, free of `{`), nullopt when the queue is empty.
+    ///   that phase's message as a tutor line, except a row whose rule is k_name_answered (k_name:
+    ///   the name dialog asks for the name, so its message is only the panel's prompt and never
+    ///   reaches the chat); entering the step after the k_name_answered row first queues "Nice to
+    ///   meet you, <name>!" (name, or "friend" when empty). Popups: entering a row with
+    ///   `Step::popup` raises that kind (k_disc k_shield, k_grenades k_grenades, k_map
+    ///   k_map_screen, k_loadout k_loadout_screen, k_done k_complete); applying a booth (not
+    ///   refused, beforeTick) raises boothPopup(booth) when set, then k_laser_aim when
+    ///   boothRaisesLaserPopup(booth); raising a kind not raised before this run appends it to the
+    ///   popup queue, raising it again does nothing; view().popup is the popup of the queue's front
+    ///   (title and body key-substituted, free of `{`), nullopt when the queue is empty. The
+    ///   k_map_screen popup is titled "MAP SCREEN" and its body is
+    ///   ui::substituteKeyNames(step(Phase::k_map).message, key names); the k_loadout_screen popup
+    ///   is titled "LOADOUT SCREEN" and its body is
+    ///   ui::substituteKeyNames(step(Phase::k_loadout).message, key names).
     ///   The k_boom_blaster body names extension<weapon::Shockwave>(k_boom_blaster)->range in
     ///   whole metres, rounded down. The k_laser_aim title is "TARGETING LASER" and its body
     ///   contains the substituted marker_laser key name. Entering k_done raises
