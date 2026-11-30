@@ -862,6 +862,20 @@ cc_library(
     ],
 )
 
+# Offline replay capture's flags, frame and sample arithmetic, output directory check and the
+# capture HUD set loaded over the config.
+cc_library(
+    name = "replay_capture",
+    srcs = ["replay_capture.cpp"],
+    hdrs = ["replay_capture.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/config",
+        "//src/unbound/shell:hot_reload",
+        "//unbound/common:playback_speed",
+    ],
+)
+
 cc_library(
     name = "screenshot_writer",
     srcs = ["screenshot_writer.cpp"],
