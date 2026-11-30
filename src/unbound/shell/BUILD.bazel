@@ -1317,6 +1317,34 @@ cc_test(
     ],
 )
 
+# The shipped slow-motion example track previewed live through stepShell: its speed commands and
+# the hand-back on a spectator key.
+cc_test(
+    name = "replay_track_preview_smoke_test",
+    srcs = ["replay_track_preview_smoke_test.cc"],
+    data = ["//tools/capture:examples/demo_b_slowmo.track"],
+    deps = [
+        ":camera_track",
+        ":frame_inputs",
+        ":keys",
+        ":playback_command",
+        ":session_datums",
+        ":shell",
+        "//src/unbound/config",
+        "//src/unbound/input:bindings",
+        "//src/unbound/overview:overview_structures",
+        "//src/unbound/render:api",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/ui:bodiless_kind",
+        "//src/unbound/world:map_data",
+        "//unbound/common:types",
+        "//unbound/game:loadout",
+        "//unbound/state:agent",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # stepShell and makeShellState against shell.hpp's contract: routing, panel actions, requests,
 # renderer ops.
 cc_test(
