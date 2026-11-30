@@ -30,6 +30,17 @@ team 2 pad, team 1 tower, team 2 tower; every piece "ground_relative": false:
   inset 6 m on the outward side (45 deg down to z -6 at o 6); a skirt strip o -1..6, z -14..-6;
   a fence o -0.5..0, z 0..1. At each convex corner a 45 deg cone frustum (radius 6 m, z -6..0)
   and a cylinder frustum (radius 6 m, z -14..-6). Bevel, skirt, corners and fence do not carve.
+  C0 is cut by the tunnel x -2..2, y -28..28, z -4.5..-1 and the ramp holes x -2..2, y 20..28 and
+  y -28..-20, z -4.5..0.5.
+- north building (the south one is its image): body box x -14..15, y 7.5..40.5, z 0..7 cut by the
+  lower room x -12.5..13.5, y 9..39, z 0..6, the drop hole x -1.5..2.5, y 32.5..36.5, z 6..7 and
+  the door x 13..16, y 21..27, z 0..3.5; roof over x -14..15, y 7.5..40.5, z 7..17 with top face
+  x -4..15, y 12.11..35.89 (45 deg on -x, vertical on +x, symmetric in y), as two stacked
+  tapered boxes split at z 12 so that no cut plane crosses a sloped side (the upper one x -9..15,
+  y 9.805..38.195, z 12..17, uncut); the lower one, z 7..12, is cut by the upper room x -8..13.5, y 11..37, z 7..12, the entry x -17..-7, y 22..26, z 7..10.5 (through the
+  45 deg face) and the window x 12..17, y 20..28, z 8.25..9.42; ramp wedge x -2..2, y 20..28,
+  z -4.5..0 rising toward +y; porch roof x 15..23, y 14..34, z 7..8 on posts x 22..23, y 14..15
+  and y 33..34, z 0..7.
 
 The generator exits 1 without writing when a removal count differs from the numbers above or a
 region lies more than 70 m from both base origins. It prints one summary line:
@@ -180,7 +191,31 @@ def frustum(x, y, z0, z1, bottom_radius, top_radius):
 
 def base_core():
     """The plate core C0, its own P image, emitted once."""
-    return [box(-21, 21, -48, 48, -14, 0, carve=True)]
+    core = box(-21, 21, -48, 48, -14, 0, carve=True)
+    core["cuts"] = [cut(core, -2, 2, -28, 28, -4.5, -1.0), cut(core, -2, 2, 20, 28, -4.5, 0.5),
+                    cut(core, -2, 2, -28, -20, -4.5, 0.5)]
+    return [core]
+
+
+def cut(host, x0, x1, y0, y1, z0, z1):
+    """A cut over frame ranges (m) given host-local to an unyawed frame box: (centre, half)."""
+    cx, cy, cz = host["center"]
+    return (((x0 + x1) / 2.0 - cx, (y0 + y1) / 2.0 - cy, (z0 + z1) / 2.0 - cz),
+            ((x1 - x0) / 2.0, (y1 - y0) / 2.0, (z1 - z0) / 2.0))
+
+
+def building_north():
+    """The north building: body with its lower room, roof with its upper room, ramp, porch."""
+    body = box(-14, 15, 7.5, 40.5, 0, 7)
+    body["cuts"] = [cut(body, -12.5, 13.5, 9, 39, 0, 6), cut(body, -1.5, 2.5, 32.5, 36.5, 6, 7),
+                    cut(body, 13, 16, 21, 27, 0, 3.5)]
+    roof = box(-14, 15, 7.5, 40.5, 7, 12, top_inset=(5.0, 0.0, 2.305, 2.305))
+    roof["cuts"] = [cut(roof, -8, 13.5, 11, 37, 7, 12), cut(roof, -17, -7, 22, 26, 7, 10.5),
+                    cut(roof, 12, 17, 20, 28, 8.25, 9.42)]
+    roof_top = box(-9, 15, 9.805, 38.195, 12, 17, top_inset=(5.0, 0.0, 2.305, 2.305))
+    ramp = {"kind": "wedge", "center": (0.0, 24.0, -2.25), "half": (4.0, 2.0, 2.25), "yaw": 90.0}
+    return [body, roof, roof_top, ramp, box(15, 23, 14, 34, 7, 8), box(22, 23, 14, 15, 0, 7),
+            box(22, 23, 33, 34, 0, 7)]
 
 
 def plate_north():
@@ -205,7 +240,7 @@ def plate_north():
 
 def base_north():
     """Every north-half base piece; each is emitted followed by its P image."""
-    return plate_north()
+    return plate_north() + building_north()
 
 
 def base_pieces():
