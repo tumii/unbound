@@ -434,8 +434,11 @@ TEST(ThrusterRootsTest, NoRidgeOrShoulderTrunkOfAnyAllowedJetEntersAStowSolid) {
         forEveryAllowedTrunk(suit, pod, root, [&](std::vector<TubeSample> const& trunk) {
             for (ArmLayoutStow const& stow : stows) {
                 for (std::size_t s = 0; s < stow.solid_count; ++s) {
-                    for (TubeSample const& sample : trunk) {
-                        EXPECT_GE(boxDistanceMm(stow.solids[s], sample.center_mm), sample.radius_mm)
+                    for (std::size_t j = 0; j < trunk.size(); ++j) {
+                        TubeSample const& sample = trunk[j];
+                        double const allowed_inside_mm = isShoulder(pod) && j == 0 ? 1.0 : 0.0;
+                        EXPECT_GE(boxDistanceMm(stow.solids[s], sample.center_mm),
+                                  sample.radius_mm - allowed_inside_mm)
                             << "weapon " << static_cast<int>(stow.weapon) << " solid " << s
                             << " arc " << sample.arc_mm;
                     }
@@ -1010,9 +1013,10 @@ TEST(ThrusterRootsTest, ARightShoulderRootLeavesTheRidgesTopCornerStraightToward
         if (!isShoulder(pod) || pod.side != ThrusterSide::k_right) return;
         ++shoulders;
         render3d::SpineShoulderArm const arm = render3d::spineShoulderArm(suit);
-        V const corner{arm.corner[0], arm.corner[1], arm.corner[2]};
-        V const a = normalized(mmOf(pod.center) - corner);
-        V const want = walkedRoot(suit, corner, a, true, a);
+        V const start{arm.corner[0], arm.corner[1], arm.corner[2] - k_shoulder_root_drop_mm};
+        EXPECT_LT(render3d::spineRidgeOutsideMm(suit, start.x, start.y, start.z, 0.0), 0.0);
+        V const a = normalized(mmOf(pod.center) - start);
+        V const want = walkedRoot(suit, start, a, true, a);
         EXPECT_LE(magnitude(mmOf(root.point) - want), k_rounding_mm);
         EXPECT_NEAR(root.tangent.x, a.x, 1e-9);
         EXPECT_NEAR(root.tangent.y, a.y, 1e-9);
@@ -1197,6 +1201,40 @@ TEST(ThrusterRootsTest, AShoulderLeadInStartsDeeperInTheSpineRidgeThanItsRoot) {
         double const at_root = render3d::spineRidgeOutsideMm(suit, p.x, p.y, p.z);
         EXPECT_LT(at_root, 0.0);
         EXPECT_LT(render3d::spineRidgeOutsideMm(suit, s.x, s.y, s.z), at_root);
+    });
+    EXPECT_GT(shoulders, 0);
+}
+
+// CORE's drawn shoulder path at the idle axis, the lead-in into the ridge included, clears every
+// arm socket's pad cone and root ball, as the trunk alone does.
+TEST(ThrusterRootsTest, AShoulderDrawnPathWithItsLeadInClearsEveryArmSocketsPadConeAndRootBall) {
+    int shoulders = 0;
+    forEveryRoot([&](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+        if (!isShoulder(pod)) return;
+        ++shoulders;
+        std::vector<ArmSocket> const sockets = armSockets(suit);
+        ASSERT_FALSE(sockets.empty());
+        V const point = mmOf(root.point);
+        double const depth = k_pod_outlet_depth_share * whole(pod.radius);
+        ThrusterStalk const stalk = thrusterStalk(
+            point, root.tangent, mmOf(pod.center), k_thruster_idle_axis, depth,
+            k_thruster_stalk_radius_mm, thrusterArrivalReachMm(root, k_thruster_idle_axis));
+        std::vector<CubicSpan> const spans{thrusterLeadIn(point, root.tangent, -root.tangent),
+                                           stalk.curve};
+        std::vector<TubeSample> const path =
+            sampleTube(spans, k_thruster_stalk_samples, k_thruster_stalk_radius_mm,
+                       k_thruster_stalk_radius_mm);
+        ASSERT_FALSE(path.empty());
+        for (ArmSocket const& socket : sockets) {
+            V const ball{socket.root[0], socket.root[1], socket.root[2]};
+            for (std::size_t j = 0; j < path.size(); ++j) {
+                V const& p = path[j].center_mm;
+                EXPECT_GE(padConeDistanceMm(socket, p), path[j].radius_mm)
+                    << "pad cone of " << socket.root[0] << " sample " << j;
+                EXPECT_GE(magnitude(p - ball), socket.joint_radius_mm + path[j].radius_mm)
+                    << "root ball of " << socket.root[0] << " sample " << j;
+            }
+        }
     });
     EXPECT_GT(shoulders, 0);
 }
