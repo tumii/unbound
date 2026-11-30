@@ -2,8 +2,8 @@
 // view-ray paragraph, look_rig.hpp): the drawn head carries the sim eye (A3), the view ray from the
 // eye clears the drawn body but the helmet (A4) and the held gun's box (A6), and the trunk posed at
 // the corners of the look's joint ranges has no core self-overlap (A8). Where the headers demote a
-// case to "measured, not promised" (the holding right arm on the ray; the impalers in the ray) the
-// case is skipped, not asserted.
+// case to "measured, not promised" (the holding right arm on the ray; the impalers and the impaler
+// XS in the ray) the case is skipped, not asserted.
 #include <gtest/gtest.h>
 
 #include <array>
@@ -161,6 +161,8 @@ bool demotedGun(weapon::WeaponType w) {
         case weapon::WeaponType::k_impaler_m:
         case weapon::WeaponType::k_imploder_s:
         case weapon::WeaponType::k_imploder_m:
+        case weapon::WeaponType::k_impaler_xs:
+        case weapon::WeaponType::k_imploder_xs:
             return true;
         default:
             return false;
