@@ -322,7 +322,8 @@ void followFromHud(CameraState& state, std::uint64_t agent_id);
 ///     with a body when an agent of view.others has its id; the camera's target() and awaiting()
 ///     are passed. A returned agent is flown to (flyToAgent) in the third-person view.
 ///   - In a replay, the first frame spectating on a mouselook backend whose recorded viewer is
-///     followable, the camera follows it at once in first person (once per session).
+///     followable, the camera follows it at once (once per session): in first person, or in
+///     third person when ShellSession::replay_follow_third is set.
 ///   - With the spectator cameras on (spectatorCamerasOn) on a mouselook backend, over
 ///     spectatorTargets (the ego included in debug spectate), the queued keys apply in pressed
 ///     order (team steps keep

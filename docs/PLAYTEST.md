@@ -961,6 +961,12 @@ Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model
 ## HUD HUD and UI
 Settings: local `./play`, default `hud` config (delete the personal hud file so the default seeds), 720p and 1080p, both backends unless stated.
 
+- P-REN-136 Thrusters pre-aim, stay lit through turns, fan in a still hover (stills `generated/sv/thruster-preaim/`, close running/idle pair `generated/sv/thruster-preaim-extra/heavy/`). `./play`, each suit, third person at 1280x720, flat map.
+  - Run forward without jet. Correct: the pods point back (and down where back is blocked), dark. Wrong: the idle down-back pose while running.
+  - Press jet while running. Correct: flames on the press, with no visible turn. Wrong: a visible 50–100 ms dark turn first.
+  - Strafe right, then left, mid-air with jet held. Correct: the flames sweep across without going out. Wrong: all flames vanish for a moment. Over-corrected: the flames jump instantly to the new side (judge the light and medium shoulders: in the stills they appear at once at their new angle).
+  - Release every key and keep jet held in the air until still. Correct: shoulders up-out, waist (heavy) straight out, mains fanned (light a V, heavy four angles), feet down-out (heavy: inner feet down-in), flames on all. Wrong: one column straight down, or the fan while still moving fast. Judge: the heavy's waist flames run straight out across the screen at hip height; say whether that reads as a beam.
+  - From standing, press jet with no direction. Correct: the mains light after a short turn, and the shoulders last (about 0.13 s).
 - P-HUD-01 Minimap (`ubdev_rolling_hills`, HUD tab line 15; sizes and ranges are in `tools/scene_viewer/scenes/hud_a_minimap.sh`):
   - `range=200`: scrolls to map edge, outside is background, no jump.
   - F8 alive: minimap stays, white ring vanishes; following a bot gives it the ring and centres on it when `range>0` (Wrong: minimap gone without a body).
@@ -1584,6 +1590,35 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
 - P-REP-21 Clip edit: point `tools/clip_edit/examples/demo_edit.json`'s `clips` at two real captures (or any two mp4 files with sound), run `python3 tools/clip_edit/edit.py tools/clip_edit/examples/demo_edit.json generated/clip/out.mp4` and watch `out.mp4`.
   - Correct: a cut at the first boundary, a soft crossfade at the second, a centred title that fades in and out, a lower-third, and music ducked under game sound.
   - Wrong: a black flash at a cut, a title flicker, or audio out of sync after the crossfade.
+- P-REP-22 Offline replay capture (unphotographed: the scene viewer cannot show a capture). Outside the sandbox (GPU): run `bazel build //src/unbound/app:main //tools/scene_replay:scene_replay`, then `tools/scene_replay/scenes/demo_b_clutch_capture.sh`.
+  1. **Video preset:** run `./play --replay generated/scene_replay/demo_b_clutch_capture.ubreplay --capture generated/capture/demo_b_video`, then `python3 tools/capture/mux.py generated/capture/demo_b_video generated/capture/demo_b_video.mp4`.
+     - Correct:
+       - no window appears;
+       - the terminal ends with `capture: 241 frames at 60 fps (4016 ms of video) and audio.wav in generated/capture/demo_b_video`; the frame count follows the replay's length, and 241 frames is a 4000 ms recording;
+       - the mp4 is 1920x1080 and opens on Alpha's first-person view, with the score at 4:4;
+       - Alpha captures and the score turns 5:4 with the banner;
+       - the kill feed and score are the only HUD;
+       - motion is smooth without a periodic stutter;
+       - the capture sound lands on the capture frame.
+     - Wrong:
+       - a timeline, transport, player lists, a crosshair, a minimap, a "100 %" label, a build stamp or a "following Alpha" name;
+       - a visible window;
+       - motion that steps every few frames;
+       - sound drifting from the picture by the end.
+  2. **POV preset at 25 %:** run `./play --replay generated/scene_replay/demo_b_clutch_capture.ubreplay --capture generated/capture/demo_b_pov --capture-hud pov --capture-from 0 --capture-to 2000 --capture-speed 25`, then mux it.
+     - Correct:
+       - 481 frames (8.0 s);
+       - status bars, weapons, speed bars, compass, crosshair, minimap, score and kill feed of Alpha;
+       - slow motion as smooth as step 1;
+       - sounds slowed and pitched down.
+     - Wrong:
+       - judder;
+       - normal-pitch sound;
+       - a timeline or player lists.
+  3. **Clean third person:** add `--capture-hud no --capture-view third` to step 1's command, with a new directory.
+     - Correct: a third-person follow of Alpha with no HUD element at all.
+     - Wrong: any HUD element, or a first-person view.
+
 ## FUNNEL Spawn screen column
 
 - P-FUNNEL-01 `./play --host`, fresh join. Correct: only SELECT TEAM bright; the map dim; the compact scoreboard over the lower two panels. Hover CORE, then DEEP: each lights its own zones only while hovered. Wrong: zones light without a hover, or the map stays bright. Over-corrected: the map so dark the zones are unreadable.
