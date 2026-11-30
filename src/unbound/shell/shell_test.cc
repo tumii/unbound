@@ -798,6 +798,23 @@ TEST_F(StepShellTest, AnUnsetSubTickOverrideDrawsTheSameFractionsAsAFrameWithout
     }
 }
 
+TEST_F(StepShellTest, AnUnsetFrameAfterOverrideFramesContinuesFromTheLastUnsetFrame) {
+    // The twin sees the same frames with the override frames left out.
+    ShellState twin = makeShellState(m_session, m_config);
+    for (int round = 0; round < 3; ++round) {
+        FrameInputs const unset = inputs(view(true));
+        ShellOutputs const a = step(unset);
+        ShellOutputs const b = stepShell(twin, unset);
+        EXPECT_DOUBLE_EQ(a.frame.scene.agent_frac, b.frame.scene.agent_frac) << round;
+        EXPECT_DOUBLE_EQ(a.frame.scene.pose_frac, b.frame.scene.pose_frac) << round;
+        for (double const set : {0.9, -0.5}) {
+            FrameInputs in = inputs(view(true));
+            in.sub_tick_override = set;
+            (void)step(in);
+        }
+    }
+}
+
 // A replay's start camera: the first frame follows the recorded viewer, first person by default
 // and third person with replay_follow_third.
 
