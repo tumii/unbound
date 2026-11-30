@@ -119,6 +119,7 @@ CaptureParse parseCaptureOptions(std::vector<std::string> const& args, std::int6
         has_dir = has_dir || flag == "--capture";
     }
     if (!has_dir) return {std::nullopt, "capture flags need --capture DIR"};
+    // ISSUE 26-11-30-04 --capture-from/--capture-to overflow on huge values
     std::int64_t const from = from_ms ? *from_ms * k_ns_per_ms : start_ns;
     std::int64_t const to = to_ms ? *to_ms * k_ns_per_ms : end_ns;
     if (!(start_ns <= from && from < to && to <= end_ns)) {
@@ -160,6 +161,7 @@ std::string captureFramePath(std::string const& dir, std::int64_t frame) {
 std::optional<std::string> captureDirError(std::string const& dir) {
     std::error_code error;
     std::filesystem::path const path(dir);
+    // ISSUE 26-11-30-07 Replay capture core: small test and doc gaps
     if (!std::filesystem::exists(path, error)) return std::nullopt;
     if (std::filesystem::is_directory(path, error) && std::filesystem::is_empty(path, error) &&
         !error) {
@@ -171,6 +173,7 @@ std::optional<std::string> captureDirError(std::string const& dir) {
 std::optional<std::string> applyCaptureHud(std::string const& config_dir, std::string const& set,
                                            GameConfig* config) {
     std::string const path = config_dir + "/" + domainFileName(set, ConfigSection::k_hud);
+    // ISSUE 26-11-30-05 A <set>.hud.cfg that is a directory applies the default HUD
     std::ifstream file(path, std::ios::binary);
     if (!file) return "--capture-hud: cannot read " + path;
     std::ostringstream text;
