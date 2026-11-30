@@ -1702,6 +1702,28 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
     - sound at normal pitch during slow motion, or sound drifting off the picture after the ramp;
     - judder during the ramp.
   - Over-corrected: audible pitch "stairs" during the ramps. The pitch moves in 5 % steps by design, so note how audible they are; a finer pitch is a follow-up.
+- P-REP-25 Camera track preview in an interactive replay (unphotographed). Run it outside the sandbox:
+  ```sh
+  bazel build //src/unbound/app:main //tools/scene_replay:scene_replay
+  tools/scene_replay/scenes/demo_b_clutch_capture.sh
+  ./play --replay generated/scene_replay/demo_b_clutch_capture.ubreplay --camera-track tools/capture/examples/demo_b_slowmo.track
+  ```
+  1. Watch from the start.
+     - Correct:
+       - the chase camera from behind Alpha;
+       - the speed label drops in 5 % steps to 25 % around the capture and climbs back to 100 %;
+       - the orbit follows, then Alpha's first-person view at 3 s.
+     - Wrong:
+       - the plain first-person replay view from the start;
+       - the speed staying at 100 %;
+       - the label flickering between two speeds.
+  2. Press Home, and the shot plays again from the start, track included. Then press F7 during the orbit.
+     - Correct: the spectator camera takes over at once, follows the next agent, and the speed stays where it was.
+     - Wrong: the track snapping back on the next frame.
+  3. Restart and press keypad `+` during the slow stretch.
+     - Correct: the speed goes up by 5 % and stays under your control, and the camera returns to the spectator's.
+  4. Run `./play --camera-track tools/capture/examples/demo_b.track`.
+     - Correct: it exits at once with `--camera-track needs --replay FILE`.
 
 ## FUNNEL Spawn screen column
 
@@ -1760,6 +1782,17 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Wrong: lines out of order, a bar that goes backwards, a step stuck at "[>]", a box cut at the screen edge, no hold.
   - Over-corrected: a box on `/force restart` or `/force mode`.
   - Known: if a renderer stage fails and the renderer is recreated, the box holds with that step stuck at "[>]" (ISSUE 26-11-30-13).
+- P-SHELL-10 Start-up progress box (unphotographed), 3D, at 1280x720 and 1920x1080 (`window_mode` windowed at both sizes).
+  - (a) `./play` (local play) with `map_path = maps/dangerous_crossing_t2.ubdmap`.
+    - Correct: the window appears at once, black, with the box "loading dangerous_crossing_t2 (<mode>)", a bar and 6 lines ticking from "[ ]" to "[x]". Then the game.
+    - stdout has 6 `[load]` lines and a total.
+  - (b) `./play --connect <host>`: the same box without a mode, then the connect box.
+  - (c) `render_mode = 2d`: 3 lines.
+  - (d) A wrong `map_path`: today's error text on stdout, exit code 1.
+  - (e) `./play --host` with a flag mode on a map that refuses it: today's refusal text, exit 1.
+  - (f) Close the window during the box: exit 0, no crash.
+  - Wrong: the box after a long blank window, a missing line, a crash on any error path, a box left on the first game frame.
+  - Known: `--host` with a refused map or mode now flashes the window and loads the map before printing the refusal (same text, exit 1).
 ## CFG Config and front end
 - P-CFG-01 In-game menu (Escape): live rebinds, sensitivity, identity apply and feel right.
 - P-CFG-02 Advanced options: Esc hides glow %, third-person distance/height/side, FOV step/transition, spectator speeds, `tutorial_completed`, raw hud/loadout lines; hud section keeps "Edit in browser", loadouts "Open loadout screen"; a section with only advanced fields says "(advanced fields hidden)".

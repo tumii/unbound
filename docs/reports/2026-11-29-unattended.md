@@ -130,4 +130,14 @@ A map change on the main thread runs as a staged load: a progress box with a che
 MERGED 7be43b4, 894 unit + 16 smoke (+ 5 GPU tests on the display).
 Checklist: STATUS unchanged; presentation touched: session map loads; issues touched: 26-11-30-13 filed with its code link; PLAYTEST touched: P-SHELL-09, P-SHELL-06/07 rewritten; KEYS unchanged; MAP unchanged (new shell leaf and app target covered by their module lines); plan deleted; worktree removed; no journals.
 
+### replay-track-preview
+`--replay FILE --camera-track FILE` plays a track's shots and speed in an interactive replay until any camera, follow or speed input releases it; closes nit 26-11-30-09. Clean round 1 (reviewer: wording only); the speed-without-shot wording became nit 26-11-30-14. Merged without pictures: P-REP-25.
+MERGED 95e5c4f, 895 unit + 16 smoke.
+Checklist: STATUS unchanged; network touched: camera track preview; issues touched: 26-11-30-09 closed by the coder, 26-11-30-14 filed with its code link; PLAYTEST touched: P-REP-25; KEYS touched: track release keys; MAP unchanged; plan deleted; worktree removed; no journals.
+
+### startup-load-progress
+Start-up loads its map as a staged load under the progress box on a map-less renderer; `--serve` loads its own map without a window; failure texts unchanged. Clean round 1 (reviewer_low nits: `--host` refusal now after the load, an overview failure labelled renderer init). Unrunnable here (GPU binary, no tests asked): P-SHELL-10.
+MERGED e34b3d8, 895 unit + 16 smoke.
+Checklist: STATUS unchanged; presentation touched: start-up load; issues unchanged; PLAYTEST touched: P-SHELL-10; KEYS unchanged; MAP unchanged; plan deleted; worktree removed; no journals.
+
 ## Points of attention
