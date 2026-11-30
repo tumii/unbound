@@ -696,6 +696,20 @@ cc_library(
 )
 
 # The SDL edge of a frame: polls the window's events into the shell's SDL-free FrameInputs.
+# A blocking load run step by step, a presented loading frame with the map-load box before each.
+cc_library(
+    name = "staged_load",
+    srcs = ["staged_load.cpp"],
+    hdrs = ["staged_load.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":shell_panels",
+        "//src/unbound/render:api",
+        "//src/unbound/shell:load_progress",
+        "//third_party/sdl3",
+    ],
+)
+
 cc_library(
     name = "frame_pump",
     srcs = ["frame_pump.cpp"],
