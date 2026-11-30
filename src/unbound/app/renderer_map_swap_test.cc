@@ -161,6 +161,10 @@ TEST(RendererMapSwapTest, ReleasingTwiceThenRunningTheStagesStillDrawsAsFresh) {
         std::unique_ptr<OffscreenRenderer> const offscreen = boot(dangerousCrossing(), backend);
         ASSERT_NE(offscreen, nullptr);
         Renderer& renderer = offscreen->renderer();
+        // Warm-up frame: the same ImGui history as freshShots (auto-resize windows hide on frame
+        // 1).
+        renderer.beginFrame();
+        renderer.drawFrame(FrameScene{}, HudState{}, ColorPalette{});
         renderer.releaseMap();
         renderer.releaseMap();
         runAllStages(renderer, rollingHills());
