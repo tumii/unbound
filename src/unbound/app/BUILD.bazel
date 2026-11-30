@@ -1071,6 +1071,8 @@ cc_binary(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        ":staged_load",
+        "//src/unbound/shell:load_progress",
         "//src/unbound/session:command_rules",
         "//src/unbound/session:host_session",
         "//src/unbound/session:local_session",
