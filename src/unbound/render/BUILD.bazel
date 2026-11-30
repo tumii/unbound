@@ -3614,6 +3614,21 @@ cc_library(
     ],
 )
 
+# Flat skin mapping for mail triangles a ring cannot cover: up-facing faces and the faces of the
+# heavy's anvil (skinFaceOf, planeSkinVertex, planeMapSkin). Pure.
+cc_library(
+    name = "skin_plane",
+    srcs = ["skin_plane.cpp"],
+    hdrs = ["skin_plane.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":entity_vertex",
+        ":mail_pattern",
+        "//unbound/common:units",
+        "//unbound/modelling:frame_offset",
+    ],
+)
+
 # mailTone, paletteToneOf, mailAxisOf, meshAxisVector: round trips and the six axes.
 cc_test(
     name = "entity_vertex_test",
