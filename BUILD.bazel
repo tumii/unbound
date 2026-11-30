@@ -38,5 +38,6 @@ test_suite(
         "//src/unbound/visibility:knowledge_performance_test",
         "//src/unbound/world:region_test",
         "//tools/arm_layout:layout_search_test",
+        "//tools/clip_edit:edit_smoke_test",
     ],
 )
