@@ -1,6 +1,6 @@
 # PLAN-backside-leftovers: what is still open from the backside series (umbrella)
 
-Status: draft (umbrella; three sub-plans below, none planned yet)
+Status: draft (umbrella; L1 planned as two ready plans, L2 and L3 not planned yet)
 Pair: per sub-plan (L1 and L2 `art-ultra`, L3 normal)
 Backlog source: docs/backlog/final-backside-redesign.md, "all thruster, utility and aux arm roots shall be embedded into the back ridge, nothing shall float" and "handover animations should not be blocked or clip".
 Concept sources: none beyond the backlog draft (render look and hand-over paths).
@@ -23,17 +23,13 @@ This plan holds only what a coder can still pick up. Each sub-plan is planned in
 - Accepted and closed, files and links to delete (the orchestrator does it with this plan): ISSUE 26-11-24-07 (heavy mortar-active M launcher hip hold), ISSUE 26-11-16-01 (the whole issue).
 - Out of scope: ISSUE 26-11-25-16 (legs and hip tassets do not move for the down-forward jets) is leg animation. ISSUE 26-10-19-02 stays with `docs/backlog/clear-arm-ready-paths.md`, except where L3 changes its figures.
 
-## L1 `backside-leftovers-deep`: the ridge and pack skin on DEEP and the heavy's anvil (art-ultra)
+## L1: planned, in two plans (status ready)
 
-Closes ISSUE 26-11-24-11, 26-11-25-06, 26-11-25-07, 26-11-26-01.
-
-- Roots: DEEP's medium-slot tube roots show full end discs standing clear of the ridge; the small rows already disappear below the chevrons. Target: inner ends vanish into the ridge with at most a sliver of rim, or the developer accepts the look in P-ARM-65. Shots: `generated/sv/backside-tube-roots/x_t2_medium_smallroot`, `x_t2_medium_mediumroot`, `x_t2_heavy_smallroot_12m`.
-- Pauldron: on the heavy DEEP the plate's inner rim meets the anvil's rounded outer end (about 260 to 300 mm out, 1790 to 1830 mm up) with no air between them. Shots `generated/sv/backside-anvil/x2_pauldron_{front,rear,level}`. The anvil's clearances were measured to stows, orbs and helmet, not to DEEP's plates.
-- Anvil top: CORE's hex and DEEP's scales stop at the rear face and edge. Shots `generated/sv/backside-anvil/t{1,2}_{empty,full}_top`.
-- Foot: under the wearer's-right lower launcher a patch of scale lines compresses to vertical comb streaks, with two white glints in the cusps between brim plates (`generated/sv/backside-foot-art/g2_heavy_foot`, about (653-680, 303-330), (590, 340), (640, 345); visible from about 0.9 m). Done when the rows read as down-lapping scales from every camera, no streak or glint larger than a scale.
-- Where: `render/pack_ridge.cpp` (`anvilOutsideMm`, `buildSpineRidgeMesh`), `render/suit_mesh.cpp` (DEEP ridge mail), `render/spine_foot.hpp`, `render/thruster_root.hpp`.
-- Probe lesson: `pack_ridge_test`, `mount_mesh_test`, `suit_mesh_test` and four more render targets are tagged `manual`, so `//...` skips them. A brief names them explicitly or runs `//:smoke`.
-- Art-critic notes from the shoulder step, to look at here: the top and back cameras cannot see the shoulder bases (the arm tubes hide them), so use close above-behind shots; from the heavy's rear-right quarter the shoulder pod still reads as touching the pad in projection; a small grey blob sits at the heavy trunk's cyan-trim end.
+- `docs/plans/PLAN-backside-leftovers-skin.md` (first): flat skin mapping on every up-facing torso surface and the heavy's anvil, DEEP's heavy ridge ring baked without the anvil. Closes ISSUE 26-11-25-07, 26-11-26-01. P-REN-140.
+- `docs/plans/PLAN-backside-leftovers-deep.md` (second; shares `suit_mesh.cpp`): DEEP tube-root sockets on the inset ridge, the heavy's shoulder chevrons' backward wrap 0.9. Closes ISSUE 26-11-24-11, 26-11-25-06. P-REN-141.
+- Decided in planning: socketing, not covering (nothing can cover a root from behind without entering the stow gap); trimming the plates, not carving the anvil (a carve that clears every arm pose cuts 68 mm and both arm pads); every up-facing torso skin maps flat, not only the anvil's top.
+- Probes `generated/probe/backside-leftovers-deep-{1..4}/`. The prober's sandbox has no GPU: scene-viewer renders fail there, so shots stay with the art coder.
+- Moved to L2: the art-critic note on a small grey blob at the heavy trunk's cyan-trim end. Dropped as camera advice for the art coder (in the deep plan's shot list): the shoulder bases need close above-behind shots.
 
 ## L2 `backside-leftovers-shading`: tube slivers and the heavy's blobs (art-ultra)
 
@@ -41,6 +37,8 @@ Closes ISSUE 26-11-24-19, 26-11-16-18, 26-11-17-02 (b), 26-11-29-02. Item (a) of
 
 - Slivers: a stripe covers two of a tube skin's 24 sides; the near stripe side seen edge-on within the last 15 to 30 degrees of the outline projects under a pixel and rasterizes as a broken bright line (55 to 100 % cyan, pale grey under an effect colour override, flickering in motion). `tubeStripeEdgeWeight` fades by one view direction per tube piece, not per fragment, and ends at facing 0.17 where a side can still be a pixel wide. Done when no stripe shows along a tube's outline from any camera: fade per fragment, or leave the edge-on sides out of the skin. Shots `generated/sv/backside-foot-art/{o_medium_rest_back,o_heavy_rest_back,e1_medium_quarter,s_medium_-800_-1400}`.
 - Blobs: the heavy's chest dome as a soft white blob in front_left frames, a bright blob on the gun at the hand-over (`tools/scene_viewer/scenes/tubes_b_hand_back.sh`, `generated/sv/tube-handover-low/after/heavy/`), and large white specular patches on chest, shoulder and knees (`generated/sv/sidearm-reload-pose/heavy/pistol/p-70/frontleft/430.png`). Light and medium do not show them. Probably one cause (`entity_lighting.hpp` `tone_specular`, the heavy mesh material); the planner decides by probe whether it is one step. Done when the heavy's highlights are no larger or brighter than the light's and medium's under the same light.
+- Also (art critic, shoulder step): a small grey blob at the heavy trunk's cyan-trim end.
+- Probe lesson: `pack_ridge_test`, `mount_mesh_test`, `suit_mesh_test` and four more render targets are tagged `manual`, so `//...` skips them; a brief names them or runs `//:smoke`. The prober cannot render (no GPU in its sandbox).
 - Where: `render/shaders/entity.frag` (`k_tube_stripe` branch), `render/tube_skin.hpp`, `render/entity_renderer.cpp` (`addSkinnedTube`), `render/entity_lighting.hpp`.
 - Blast radius: `entity.frag` and `suit_mesh.cpp` are shared by every suit. The sliver fix and the blob fix are separate steps.
 
@@ -68,5 +66,5 @@ Needs the developer's direction before it is planned (see Open questions).
 
 - L3: does the developer want the utility arm to change its hang on the light and medium (as on the heavy), or accept the -5 to -88 mm figures as recorded deviations?
 - L3: for ISSUE 26-11-17-12, do gun-against-gun clips on overlapping switches get new path geometry, or is a rule that a second switch waits for the first's stow acceptable?
-- L1/L2: P-REN and P-ARM step numbers (P-ARM-65 exists).
+- L2: P-REN step number (P-REN-140 and -141 are taken by L1's plans).
 - L2: whether the heavy's three blobs are one cause (planner's probe).
