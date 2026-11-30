@@ -1164,18 +1164,29 @@ void addCarrierArms(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::BodyMotion const& motion, SuitModel model, SuitMeshTable const& meshes,
                     SDL_FColor armor_color, SDL_FColor effect_color);
 
+/// \brief The front-face centre of the arm launcher as `addArmWeaponBox` draws it, mm world:
+///   with pose = armWeaponBoxPose(state, aim, now, motion, presentation),
+///   pose.center + pose.forward * pose.half_extents.z.
+/// \pre `aim.frame` unit; `state.live.arm.item == ArmItem::k_grapple`; every field of `motion`
+///   finite (armWeaponBoxPose's preconditions).
+/// \detail At ready weight 1 (the hook flying or attached, or a cast tick) the launcher is its
+///   held pose, so the result lies on `grappleMuzzlePoint(state, aim.frame)` within 1 mm; while
+///   the arm readies or stows it follows the drawn box. Pure.
+[[nodiscard]] unbound::render3d::Vec3 grappleLauncherFront(
+    unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
+    unbound::WeaponAim const& aim, unbound::TickPoint now, unbound::BodyMotion const& motion);
+
 /// \brief The grapple rope (a polyline with a screen-space width bound): draws
 ///   `animation/grapple_pose.hpp`'s `grappleRopeGeometry(state, ropePath(state.live.grapple,
 ///   muzzle, state.live.grapple.anchor, map.structures).points_mm, hand)` (kinematics/rope.hpp)
 ///   with muzzle = `grappleMuzzlePoint(state, aim.frame)` (the sim's rope owner end) and hand =
-///   the drawn launcher's front-face centre, `pose.center + pose.forward * pose.half_extents.z` of
-///   `armWeaponBoxPose(state, aim, now, motion, presentation)` (the box `addArmWeaponBox` draws),
-///   so the rope leaves the launcher wherever it is drawn, also while it swings back on a retract
-///   or a stow; at ready weight 1 hand and muzzle coincide. Drawn as opaque cylinders in
-///   `k_grapple_line_color`. So the rope wraps the same edges and round pivots, with their arcs,
-///   as the sim's. While the hook flies or holds (`k_flying`, `k_attached`) a hook head is added
-///   at the rope's last point: an opaque sphere in `k_grapple_hook_color` of radius max(the
-///   `k_grapple_hook` body radius, its camera distance * `k_grapple_hook_target_px` / 2 /
+///   `grappleLauncherFront(state, presentation, aim, now, motion)` (the drawn launcher's
+///   front-face centre), so the rope leaves the launcher wherever it is drawn, also while it swings
+///   back on a retract or a stow; at ready weight 1 hand and muzzle coincide. Drawn as opaque
+///   cylinders in `k_grapple_line_color`. So the rope wraps the same edges and round pivots, with
+///   their arcs, as the sim's. While the hook flies or holds (`k_flying`, `k_attached`) a hook head
+///   is added at the rope's last point: an opaque sphere in `k_grapple_hook_color` of radius
+///   max(the `k_grapple_hook` body radius, its camera distance * `k_grapple_hook_target_px` / 2 /
 ///   `viewport_px_per_radian`). Draws nothing when `grappleRopeGeometry` returns fewer than two
 ///   points (a `k_idle` grapple) or for a segment whose own two points coincide (a degenerate,
 ///   zero-length leg -- skipped, not a reason to skip the rest of the polyline). From state alone,
@@ -1187,8 +1198,10 @@ void addCarrierArms(unbound::render3d::EntityRenderer& entity_renderer,
 ///   corrections per segment, both keyed off `camera_pos_mm`: (1) the near end is pushed out along
 ///   that segment's own direction to at least `render::k_grapple_line_min_camera_distance_mm` from
 ///   the camera before drawing (a no-op once it already is, e.g. every remote agent's own rope, and
-///   never past the segment's own midpoint); (2) the segment is drawn as consecutive pieces, each
-///   at most a quarter of its start's camera distance (floored at that minimum distance) long,
+///   never past the segment's own midpoint). The first leg (i == 0) is never pushed while the phase
+///   is k_flying or k_attached: it starts at grappleLauncherFront, on the drawn launcher, in every
+///   view. k_retracting pushes every leg as above; (2) the segment is drawn as consecutive pieces,
+///   each at most a quarter of its start's camera distance (floored at that minimum distance) long,
 ///   whose radius is its closer end's camera distance (floored the same way) times
 ///   `render::k_grapple_line_target_px` / 2 / `viewport_px_per_radian`
 ///   (`viewport_height_px / vertical_fov_rad` of the camera drawing this frame), floored at
@@ -1212,15 +1225,24 @@ void addGrappleLine(unbound::render3d::EntityRenderer& entity_renderer,
 void addTrajectoryTube(unbound::render3d::EntityRenderer& entity_renderer,
                        unbound::TrajectoryTube const& tube);
 
-/// \brief Draws the grapple aim help: the path as `addMarkerBeam` of each consecutive pair
-///   (`MarkerBeam{path_mm[i], path_mm[i + 1], path_color}`, no wrist agent, no hit) with
-///   `camera_pos_mm` and `viewport_px_per_radian`, then the orb when set:
-///   `addSphere(center_mm, radius_mm, color)` when `orb.opaque`, else `addTranslucentSphere` with
-///   the same arguments. No reach shell. A path with fewer than two points draws no line.
+/// \brief Draws the grapple aim help from `start_mm` along the flight, and its end by outcome.
+/// \detail The drawn polyline is `start_mm`, then `aim.path_mm[1..]` (path_mm[0], the sim's
+///   launch origin from the tick state, is replaced by the caller's drawn launcher front). Each
+///   consecutive pair is drawn in `addMarkerBeam`'s pieces (same piece lengths, radius
+///   max(k_grapple_line_min_radius_mm, farthest camera distance * k_marker_beam_target_px / 2 /
+///   viewport_px_per_radian)) but with NO near-camera push on any segment (start offset 0).
+///   - `aim.orb` set (the cast attaches): opaque cylinders in fullValueColor(path_color) with glow
+///     k_glow_peak_marker_beam, as addMarkerBeam; then the orb, `addSphere` when `orb.opaque`,
+///     else `addTranslucentSphere`, at center_mm with radius_mm and its colour.
+///   - `aim.orb` empty (the cast would not attach: ground hit or miss): uncapped translucent tubes
+///     (`addTranslucentOrientedTube`) in fullValueColor(path_color)'s RGB at alpha
+///     k_grapple_aim_no_attach_alpha, glow 0; no orb. The red X at the end is drawn by
+///     drawGrappleNoAttachMark3d (hud_overlays_3d.hpp), not here.
+///   Fewer than two path points: nothing. A zero-length pair is skipped, the rest still drawn.
 /// \pre `viewport_px_per_radian > 0`.
-/// \todo ISSUE 26-09-28-04 Aim aids art: grey orb, 1 px beam, owner's body blocks beam
+/// \todo ISSUE 26-09-28-04 Aim aids art: 1 px beam, owner's body blocks beam
 void addGrappleAim(unbound::render3d::EntityRenderer& entity_renderer,
-                   unbound::GrappleAimOverlay const& aim,
+                   unbound::GrappleAimOverlay const& aim, unbound::render3d::Vec3 const& start_mm,
                    unbound::render3d::Vec3 const& camera_pos_mm, double viewport_px_per_radian);
 
 /// \brief How far along `beam` (from `start_mm` toward `end_mm`, in mm) its drawn part starts.

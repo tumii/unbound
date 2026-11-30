@@ -1378,19 +1378,45 @@ int main(int argc, char** argv) {
                     std::string const new_path =
                         unbound::platform::resolveRuntimePath(announced.map_name);
                     unbound::GameMap loaded = unbound::loadMap(new_path);
-                    // ISSUE 26-10-21-13 Map change: a throw after the renderer reset leaves it null
-                    renderer.reset();
+                    // Everything that can throw is built before the old map is released, so a
+                    // failure up to here leaves the old map and renderer intact.
+                    std::shared_ptr<unbound::GameMap const> next_shared =
+                        std::make_shared<unbound::GameMap const>(loaded);
+                    unbound::OverviewTerrain next_terrain =
+                        unbound::buildOverviewTerrain(loaded, unbound::k_overview_terrain_cells,
+                                                      unbound::k_overview_terrain_cells);
+                    unbound::OverviewStructures next_structures =
+                        unbound::buildOverviewStructures(loaded);
+                    std::vector<unbound::MapObjective> next_stands = flagStandObjectives(loaded);
+                    double const next_max_terrain_mm = unbound::app::maxTerrainHeightMm(loaded);
+                    renderer->releaseMap();
                     map = std::move(loaded);
-                    shared_map = std::make_shared<unbound::GameMap const>(map);
-                    overview_terrain = unbound::buildOverviewTerrain(
-                        map, unbound::k_overview_terrain_cells, unbound::k_overview_terrain_cells);
-                    overview_structures = unbound::buildOverviewStructures(map);
-                    flag_stands = flagStandObjectives(map);
-                    map_max_terrain_mm = unbound::app::maxTerrainHeightMm(map);
+                    shared_map = std::move(next_shared);
+                    overview_terrain = std::move(next_terrain);
+                    overview_structures = std::move(next_structures);
+                    flag_stands = std::move(next_stands);
+                    map_max_terrain_mm = next_max_terrain_mm;
                     current_map_name = announced.map_name;
-                    renderer = make_renderer(render3d);
-                    applied_relative_mouse.reset();
                     map_changed = true;
+                    try {
+                        for (unbound::RendererMapStage const& stage : renderer->mapStages(map)) {
+                            stage.run();
+                        }
+                    } catch (std::exception const& e) {
+                        std::printf("[session] renderer rebuild on '%s' failed: %s -- recreating\n",
+                                    announced.map_name.c_str(), e.what());
+                        renderer.reset();
+                        try {
+                            renderer = make_renderer(render3d);
+                        } catch (std::exception const& e2) {
+                            // A null renderer can't be left standing: quit cleanly instead.
+                            std::printf("[session] renderer re-init also failed: %s -- closing\n",
+                                        e2.what());
+                            running = false;
+                            continue;
+                        }
+                    }
+                    applied_relative_mouse.reset();
                     unbound::shell::noteMapLoaded(map_load_state, now_ns);
                     std::printf("[session] switched to server map '%s'\n",
                                 announced.map_name.c_str());

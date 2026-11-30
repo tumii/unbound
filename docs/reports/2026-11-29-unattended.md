@@ -16,7 +16,7 @@ Lanes: video (plans from planner-11-27), hover and jet (plans from planner-27-au
 
 - O1: P-MOV-33 step 5: is the nearly free climb decay of a rising hover acceptable (D2)?
 - O2: the CSVs in `guidance/` still name the wrist crossbows and ex-tip impalers; the game now says Impaler XS, Imploder XS and Imploder S/M/L. Edit the CSVs, or say the word for a `guidance/deviation-*.md`.
-- O3: your uncommitted `configs/default.loadouts.cfg` (melee `speed_lance` and other changes) fails `default_config_files_test` and `loadout_config_test` on the working tree; the committed tree is green. The tests still assume a sword in every default loadout and a clean parse; commit the file with the tests adjusted, or tell me to have a coder do it.
+- O3 (closed: fixed by test changes, loadouts file untouched): your uncommitted `configs/default.loadouts.cfg` (melee `speed_lance` and other changes) fails `default_config_files_test` and `loadout_config_test` on the working tree; the committed tree is green. The tests still assume a sword in every default loadout and a clean parse; commit the file with the tests adjusted, or tell me to have a coder do it.
 
 ## Plans
 
@@ -94,5 +94,25 @@ Checklist: STATUS unchanged (summary holds); network touched: camera track sente
 The light and medium side-arm holds keep the right elbow at least 20 mm out (a new hard rule in the hold search, new rows), the side-arm carry drops 300 mm, the medium pistol reload band starts at -36 and the magazine clearance is 7 mm; kernel hash re-pinned. Residuals regenerated to 404 (the plan said 406 from an older tree). One fix round (a stale hand-moved sentence, two nits; I read the docs-only diff myself, no closure tester since it removed text only); art critic mergeable, carry and reload unphotographed (my scripted batch missed both), medium wrist bend left to P-ARM-80; the unreachable -89 support rows became 26-11-30-10.
 MERGED 30e9ca2, 887 unit + 16 smoke (on the branch with main merged; main's own gate run is red only from the developer's uncommitted loadouts file, O3).
 Checklist: STATUS touched: kernel hash; animation touched: elbow rule, side-arm carry drop; issues touched: 26-11-30-10 filed with its code link; PLAYTEST touched: P-ARM-80; KEYS unchanged; MAP unchanged; plan deleted; worktree removed; no journals.
+
+### loadout tests (red main)
+The developer's default loadouts commit (eccea77) made `default_config_files_test` and `loadout_config_test` fail: the file was valid, the tests were not. Fixed with tests only: the melee check now asks for a melee-category weapon, the stub weapon list reads the file's own tokens; the loadouts file untouched. O3 is closed by this.
+MERGED b42a818, 887 unit + 16 smoke.
+Checklist: STATUS unchanged; status files unchanged; issues unchanged; PLAYTEST unchanged; KEYS unchanged; MAP unchanged; no plan; worktree removed; no journals.
+
+### replay-speed-remap
+Speed keys (`speed @<ms> <percent> [ramp <ms>]`) parse into camera tracks and `replay/time_remap` maps video time to recording time with smoothstep ramps; nothing applies them yet (replay-speed-capture). One fix round (a stale structural-deps comment, a Doxygen precision); the coder widened structural rule 14 so shell may use `replay:time_remap`, which the reviewer judged a plan omission. The unbounded ramp table went into replay-speed-capture's brief.
+MERGED ed212ae, 888 unit + 16 smoke.
+Checklist: STATUS unchanged; network touched: speed lines in the capture bullet; issues unchanged; PLAYTEST unchanged (nothing visible); KEYS unchanged; MAP touched: replay time_remap; plan deleted; worktree removed; no journals.
+
+### renderer-map-swap
+A map change keeps the renderer (device, vsync, ImGui backend, suit meshes) and runs its named map stages instead of rebuilding it; a failing stage recreates the renderer; closes ISSUE 26-10-21-13. The GPU test skips in the sandbox: I ran it on the display (`--test_env=DISPLAY ...`); its frame-0 mismatch was ImGui's first-frame auto-resize in the test harness, fixed with a warm-up frame in the test, not the renderer. One fix round (a struct that took Renderer's Doxygen block, two Doxygen riders). The test's missing per-session state became nit 26-11-30-11.
+MERGED e8ad78c, 889 unit + 16 smoke (+ 6 GPU tests passed on the display).
+Checklist: STATUS unchanged; presentation touched: map change bullet; issues touched: 26-10-21-13 closed by the coder, 26-11-30-11 filed with its code link; PLAYTEST touched: P-REN-137; KEYS unchanged; MAP unchanged (no new header); plan deleted; worktree removed; no journals.
+
+### grapple-aim-legibility
+The grapple aim line starts at the launcher front; it is opaque to an orb only when the hook would attach, otherwise half-translucent with a red X; the rope's first leg no longer jumps ahead of the camera. Clean round 1 (reviewer nits only); main merged into the branch twice (red-main fix, then renderer-map-swap) and the suit stayed green. Art critic mergeable: the mid-air start is gone, but in first person the launcher sits at the top right, so the line comes down from there, and the X's red is fixed; both in 26-11-30-12. Issue 26-09-28-04 lost its grey-orb sentence.
+MERGED 449f1f9, 890 unit + 16 smoke.
+Checklist: STATUS unchanged; presentation touched: grapple aim sentence; issues touched: 26-09-13-01 (b) closed by the coder, 26-09-28-04 rewritten (and its code link title), 26-11-30-12 filed with its code link; PLAYTEST touched: P-WPN-93, P-WPN-57 lines updated; KEYS unchanged; MAP unchanged (new leaf grapple_aim_mark covered by the render line); plan deleted; worktree removed; no journals.
 
 ## Points of attention
