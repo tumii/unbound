@@ -815,6 +815,7 @@ cc_test(
         "//src/unbound/animation:forearm_mount",
         "//src/unbound/animation:hand",
         "//src/unbound/animation:human_arm",
+        "//src/unbound/animation:pose",
         "//src/unbound/animation:skeleton",
         "//src/unbound/animation:skeleton_frame",
         "//src/unbound/animation:thruster_clearance",
@@ -4436,6 +4437,16 @@ cc_library(
     name = "grapple_aim_mark",
     hdrs = ["grapple_aim_mark.hpp"],
     visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "grapple_aim_mark_test",
+    srcs = ["grapple_aim_mark_test.cc"],
+    deps = [
+        ":grapple_aim_mark",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
 )
 
 cc_library(
