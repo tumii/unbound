@@ -13,6 +13,7 @@
 #include <exception>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iostream>
 #include <iterator>
 #include <map>
@@ -53,6 +54,7 @@
 #include "src/unbound/app/replay_capture.hpp"
 #include "src/unbound/app/screenshot_writer.hpp"
 #include "src/unbound/app/shell_panels.hpp"
+#include "src/unbound/app/staged_load.hpp"
 #include "src/unbound/app/tutorial_front.hpp"
 #include "src/unbound/app/voice_samples.hpp"
 #include "src/unbound/app/window_mode_apply.hpp"
@@ -120,6 +122,7 @@
 #include "src/unbound/shell/hud_state.hpp"
 #include "src/unbound/shell/hud_weapon_keys.hpp"
 #include "src/unbound/shell/killcam.hpp"
+#include "src/unbound/shell/load_progress.hpp"
 #include "src/unbound/shell/map_load_notice.hpp"
 #include "src/unbound/shell/replay_label.hpp"
 #include "src/unbound/shell/requests.hpp"
@@ -680,6 +683,7 @@ int main(int argc, char** argv) {
                                    : replay_mode   ? replay_map_name
                                                    : config.map_path;
     unbound::shell::MapLoadState map_load_state;
+    std::optional<unbound::shell::LoadProgress> load_progress;
     unbound::GameMap map;
     try {
         // ISSUE 26-09-30-42 main.cpp reports any loadMap failure as map not found
@@ -1365,6 +1369,7 @@ int main(int argc, char** argv) {
         // treats the next spawn as a first spawn and follows the session onto the spawn screen).
         bool map_changed = false;
         unbound::shell::MapLoadFrame map_load_frame;
+        std::string map_load_title;
         {
             unbound::SessionInfo const& announced = view->session;
             std::string_view const loading = replay_mode || !view->map_loading
@@ -1373,24 +1378,60 @@ int main(int argc, char** argv) {
             map_load_frame = unbound::shell::stepSessionMapLoad(
                 map_load_state, loading, replay_mode ? std::string_view{} : announced.map_name,
                 current_map_name, now_ns);
+            if (!map_load_frame.draw_box) {
+                load_progress.reset();
+            } else if (!map_load_state.pending.empty() &&
+                       (!load_progress || load_progress->map_name != map_load_state.pending)) {
+                std::vector<std::string> step_names;
+                if (!loading.empty()) {
+                    step_names.emplace_back(unbound::shell::k_session_load_step);
+                }
+                step_names.emplace_back(unbound::shell::k_read_map_step);
+                step_names.emplace_back(unbound::shell::k_overview_step);
+                for (std::string_view const stage_name : renderer->mapStageNames()) {
+                    step_names.emplace_back(stage_name);
+                }
+                load_progress = unbound::shell::startLoadProgress(map_load_state.pending,
+                                                                  std::move(step_names), now_ns);
+            }
+            map_load_title = unbound::shell::mapLoadText(
+                map_load_state.shown,
+                view->map_loading            ? std::string_view{view->map_loading->mode_name}
+                : view->match.mode_announced ? unbound::modeName(view->match.mode)
+                                             : std::string_view{});
             if (map_load_frame.load_now) {
-                try {
-                    std::string const new_path =
-                        unbound::platform::resolveRuntimePath(announced.map_name);
-                    unbound::GameMap loaded = unbound::loadMap(new_path);
+                if (load_progress->step_names.front() == unbound::shell::k_session_load_step &&
+                    load_progress->durations_ns.empty()) {
+                    unbound::shell::finishLoadStep(*load_progress, now_ns);
+                }
+                auto const steady_now = [&]() -> std::int64_t {
+                    return std::chrono::duration_cast<std::chrono::nanoseconds>(
+                               std::chrono::steady_clock::now() - start_time)
+                        .count();
+                };
+                unbound::render::UiViewport const load_ui =
+                    unbound::render::uiViewport(window_width, window_height, ui_scale_percent);
+                std::optional<unbound::GameMap> loaded;
+                bool committed = false;
+                std::vector<std::function<void()>> steps;
+                steps.emplace_back([&] {
+                    loaded =
+                        unbound::loadMap(unbound::platform::resolveRuntimePath(announced.map_name));
+                });
+                steps.emplace_back([&] {
                     // Everything that can throw is built before the old map is released, so a
                     // failure up to here leaves the old map and renderer intact.
                     std::shared_ptr<unbound::GameMap const> next_shared =
-                        std::make_shared<unbound::GameMap const>(loaded);
+                        std::make_shared<unbound::GameMap const>(*loaded);
                     unbound::OverviewTerrain next_terrain =
-                        unbound::buildOverviewTerrain(loaded, unbound::k_overview_terrain_cells,
+                        unbound::buildOverviewTerrain(*loaded, unbound::k_overview_terrain_cells,
                                                       unbound::k_overview_terrain_cells);
                     unbound::OverviewStructures next_structures =
-                        unbound::buildOverviewStructures(loaded);
-                    std::vector<unbound::MapObjective> next_stands = flagStandObjectives(loaded);
-                    double const next_max_terrain_mm = unbound::app::maxTerrainHeightMm(loaded);
+                        unbound::buildOverviewStructures(*loaded);
+                    std::vector<unbound::MapObjective> next_stands = flagStandObjectives(*loaded);
+                    double const next_max_terrain_mm = unbound::app::maxTerrainHeightMm(*loaded);
                     renderer->releaseMap();
-                    map = std::move(loaded);
+                    map = std::move(*loaded);
                     shared_map = std::move(next_shared);
                     overview_terrain = std::move(next_terrain);
                     overview_structures = std::move(next_structures);
@@ -1398,11 +1439,25 @@ int main(int argc, char** argv) {
                     map_max_terrain_mm = next_max_terrain_mm;
                     current_map_name = announced.map_name;
                     map_changed = true;
-                    try {
-                        for (unbound::RendererMapStage const& stage : renderer->mapStages(map)) {
-                            stage.run();
-                        }
-                    } catch (std::exception const& e) {
+                    committed = true;
+                });
+                std::vector<unbound::RendererMapStage> const stages = renderer->mapStages(map);
+                for (unbound::RendererMapStage const& stage : stages) {
+                    steps.emplace_back([&stage] { stage.run(); });
+                }
+                unbound::app::StagedLoadEnd end = unbound::app::StagedLoadEnd::k_done;
+                bool failed = false;
+                try {
+                    end = unbound::app::runStagedLoad(*renderer, *load_progress, map_load_title,
+                                                      steps, static_cast<int>(load_ui.width),
+                                                      static_cast<int>(load_ui.height), steady_now);
+                } catch (std::exception const& e) {
+                    if (!committed) {
+                        std::printf("[session] failed to load server map '%s': %s\n",
+                                    announced.map_name.c_str(), e.what());
+                        load_progress.reset();
+                        failed = true;
+                    } else {
                         std::printf("[session] renderer rebuild on '%s' failed: %s -- recreating\n",
                                     announced.map_name.c_str(), e.what());
                         renderer.reset();
@@ -1416,13 +1471,16 @@ int main(int argc, char** argv) {
                             continue;
                         }
                     }
+                }
+                if (end == unbound::app::StagedLoadEnd::k_quit) {
+                    running = false;
+                    continue;
+                }
+                if (!failed) {
+                    unbound::shell::noteMapLoaded(map_load_state, steady_now());
                     applied_relative_mouse.reset();
-                    unbound::shell::noteMapLoaded(map_load_state, now_ns);
                     std::printf("[session] switched to server map '%s'\n",
                                 announced.map_name.c_str());
-                } catch (std::exception const& e) {
-                    std::printf("[session] failed to load server map '%s': %s\n",
-                                announced.map_name.c_str(), e.what());
                 }
             }
         }
@@ -1643,12 +1701,10 @@ int main(int argc, char** argv) {
 
         if (map_load_frame.draw_box) {
             unbound::app::drawMapLoadBox(
-                unbound::shell::mapLoadText(
-                    map_load_state.shown,
-                    view->map_loading            ? std::string_view{view->map_loading->mode_name}
-                    : view->match.mode_announced ? unbound::modeName(view->match.mode)
-                                                 : std::string_view{}),
-                ui_w, ui_h);
+                map_load_title,
+                load_progress ? unbound::shell::loadProgressLines(*load_progress, now_ns)
+                              : std::vector<std::string>{},
+                load_progress ? unbound::shell::loadFraction(*load_progress) : 0.0f, ui_w, ui_h);
             unbound::shell::markMapLoadBoxPresented(map_load_state);
         }
         if ((connecting && !map_load_frame.draw_box) ||

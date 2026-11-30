@@ -7,6 +7,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/render/hud_layout.hpp"
@@ -82,10 +83,16 @@ void drawKillCamLabel(std::string const& label);
 void drawConnectingBox(std::string const& host, std::uint16_t port, int window_width,
                        int window_height, ConnectProgress const& progress);
 
-/// \brief Submits the centred auto-sized map load box with the single line `text`, placed and
-///   styled as drawConnectingBox, taking no input.
+/// \brief Width of the map-load box's progress bar, logical px (engineering: wider than the
+///   widest step line in the UI font).
+inline constexpr float k_map_load_bar_width = 320.0f;
+
+/// \brief The map-load box: a centred, auto-sized, input-transparent window, placed and styled as
+///   drawConnectingBox, with `title`, a progress bar k_map_load_bar_width logical px wide filled
+///   to `fraction` (clamped to [0, 1] by ImGui), then each of `lines`. Takes the logical UI size.
 /// \pre An ImGui frame is open; window_width > 0 && window_height > 0.
-void drawMapLoadBox(std::string const& text, int window_width, int window_height);
+void drawMapLoadBox(std::string const& title, std::vector<std::string> const& lines, float fraction,
+                    int window_width, int window_height);
 
 /// \brief What the spawn screen's column shows this frame.
 struct FunnelColumnView {
