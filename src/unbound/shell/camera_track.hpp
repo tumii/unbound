@@ -8,6 +8,7 @@
 
 #include "src/unbound/render/camera_pose.hpp"
 #include "src/unbound/render/view_state.hpp"
+#include "src/unbound/replay/time_remap.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/state/agent.hpp"
 
@@ -37,9 +38,11 @@ struct CameraKey {
     int line = 0;                   ///< 1-based source line
 };
 
-/// \brief A parsed .track file: camera keys in strictly increasing at_ns, at least one.
+/// \brief A parsed .track file: camera keys and speed keys, each in their own time order.
 struct CameraTrack {
-    std::vector<CameraKey> keys;
+    std::vector<CameraKey> keys;               ///< camera keys, strictly increasing at_ns, >= 1
+    std::vector<replay::SpeedKey> speed_keys;  ///< speed keys, strictly increasing at_ns, each
+                                               ///< at_ns + ramp_ns <= the next one's at_ns
 };
 
 /// \brief parseCameraTrack's result: a track exactly when error is empty.
@@ -58,6 +61,7 @@ struct CameraTrackParse {
 ///     orbit   @<ms> [<blend>] <id> radius <mm> height <mm> rate <deg/s> [phase <deg>] [fov <deg>]
 ///     look_at @<ms> [<blend>] <id> eye <x,y,z> [fov <deg>]
 ///     pov     @<ms>
+///     speed   @<ms> <percent> [ramp <ms>]
 ///     <blend> := cut | linear <ms> | smooth <ms>   (absent: cut)
 ///   Value rules: <ms> after '@' and a blend duration are decimal integers (std::from_chars over
 ///   the whole token, no sign) that are multiples of 10, the time >= 0 and the duration > 0; a
@@ -65,7 +69,12 @@ struct CameraTrackParse {
 ///   decimal std::uint64_t; radius finite and > 0; height, rate, phase finite; fov finite in
 ///   [render::k_fov_hard_min_deg, render::k_fov_hard_max_deg]. Times convert to ns by * 1'000'000;
 ///   a time whose ns exceed INT64_MAX is an invalid time, and a duration whose key time plus
-///   duration in ns exceeds INT64_MAX is an invalid duration.
+///   duration in ns exceeds INT64_MAX is an invalid duration. A speed line's <percent> is a
+///   decimal integer (from_chars over the whole token, no sign) in
+///   [k_playback_speed_step_percent, k_playback_speed_max_percent] and a multiple of
+///   k_playback_speed_step_percent; its ramp is a duration under the blend duration's rules. Speed
+///   lines fill `speed_keys` in file order and may stand between camera keys; the speed before
+///   the first speed key is the caller's.
 ///   The first failure, reading lines top to bottom and tokens left to right, is the error, with
 ///   `line` its line:
 ///   - "unknown key '<word>'" for a first token that is no key name;
@@ -81,13 +90,19 @@ struct CameraTrackParse {
 ///     "<key> needs 'phase'" / "<key> needs 'fov'";
 ///   - "unexpected '<token>'" for a token left over after the line's form is complete (a blend
 ///     or fov on pov included);
+///   - on a speed line, after its time: "speed needs a percent"; "invalid percent '<token>'";
+///     "ramp needs a duration"; "invalid ramp duration '<token>'"; then "unexpected '<token>'";
 ///   - "time <ms> is not after the previous key's <ms>", here and below each <ms> a bare decimal
-///     millisecond count (no '@');
+///     millisecond count (no '@'); this and the next two compare a camera key with the previous
+///     camera key only, speed keys taking no part;
 ///   - "key at <ms> starts before the blend of line <n> ends at <ms>" (the previous key's
 ///     at + blend > this key's at; equal is allowed);
-///   - "a blend cannot start from pov" for a linear or smooth key right after a pov key.
-///   A file with no key line gives line 0, "the track has no camera key". On error `track` is
-///   nullopt.
+///   - "a blend cannot start from pov" for a linear or smooth key right after a pov key;
+///   - "speed time <ms> is not after the previous speed key's <ms>" and "speed key at <ms> starts
+///     before the ramp of line <n> ends at <ms>" (the previous speed key's at + ramp > this key's
+///     at; equal is allowed), comparing a speed key with the previous speed key only.
+///   A file without a camera key line (speed lines alone included) gives line 0, "the track has
+///   no camera key". On error `track` is nullopt.
 [[nodiscard]] CameraTrackParse parseCameraTrack(std::string_view text);
 
 /// \brief What a track draws on one frame.

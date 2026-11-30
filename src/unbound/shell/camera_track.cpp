@@ -11,6 +11,7 @@
 #include "src/unbound/render/look_at.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/interp.hpp"
+#include "unbound/common/playback_speed.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
@@ -116,6 +117,10 @@ class KeyLineReader {
     /// \brief The next token without consuming it.
     /// \pre more().
     [[nodiscard]] std::string_view peek() const { return m_tokens[m_pos]; }
+
+    /// \brief Consumes the next token.
+    /// \pre more().
+    void skip() { ++m_pos; }
 
     /// \brief Records `message` as the error unless one is already set; returns false.
     bool fail(std::string message) {
@@ -326,6 +331,42 @@ std::string parseKeyLine(std::vector<std::string_view> const& tokens, CameraKey*
     return reader.error();
 }
 
+/// \brief Parses a speed line's tokens into `key`; returns the error, empty on success.
+/// \pre tokens[0] is "speed".
+std::string parseSpeedLine(std::vector<std::string_view> const& tokens, replay::SpeedKey* key) {
+    KeyLineReader reader(tokens, "speed");
+    if (!reader.readTime(&key->at_ns)) {
+        return reader.error();
+    }
+    if (!reader.more()) {
+        return "speed needs a percent";
+    }
+    std::string_view const percent_token = reader.peek();
+    reader.skip();
+    std::optional<std::uint64_t> const percent = parseUnsigned(percent_token);
+    if (!percent || *percent < static_cast<std::uint64_t>(k_playback_speed_step_percent) ||
+        *percent > static_cast<std::uint64_t>(k_playback_speed_max_percent) ||
+        *percent % static_cast<std::uint64_t>(k_playback_speed_step_percent) != 0) {
+        return "invalid percent '" + std::string(percent_token) + "'";
+    }
+    key->percent = static_cast<int>(*percent);
+    if (reader.more() && reader.peek() == "ramp") {
+        reader.skip();
+        if (!reader.more()) {
+            return "ramp needs a duration";
+        }
+        std::string_view const token = reader.peek();
+        reader.skip();
+        std::optional<std::int64_t> const ns = parseMsGrid(token);
+        if (!ns || *ns == 0 || *ns > INT64_MAX - key->at_ns) {
+            return "invalid ramp duration '" + std::string(token) + "'";
+        }
+        key->ramp_ns = *ns;
+    }
+    reader.finish();
+    return reader.error();
+}
+
 /// \brief Decimal milliseconds of `ns`.
 std::string msText(std::int64_t ns) { return std::to_string(ns / k_ns_per_ms); }
 
@@ -398,6 +439,7 @@ CameraTrackParse parseCameraTrack(std::string_view text) {
     CameraTrackParse result;
     CameraTrack track;
     int line_number = 0;
+    int speed_line = 0;
     std::size_t pos = 0;
     while (pos <= text.size()) {
         std::size_t end = text.find('\n', pos);
@@ -409,6 +451,29 @@ CameraTrackParse parseCameraTrack(std::string_view text) {
         pos = end + 1;
         std::vector<std::string_view> const tokens = lineTokens(line);
         if (tokens.empty()) {
+            continue;
+        }
+        if (tokens[0] == "speed") {
+            replay::SpeedKey speed;
+            std::string error = parseSpeedLine(tokens, &speed);
+            if (error.empty() && !track.speed_keys.empty()) {
+                replay::SpeedKey const& prev = track.speed_keys.back();
+                if (speed.at_ns <= prev.at_ns) {
+                    error = "speed time " + msText(speed.at_ns) +
+                            " is not after the previous speed key's " + msText(prev.at_ns);
+                } else if (prev.at_ns + prev.ramp_ns > speed.at_ns) {
+                    error = "speed key at " + msText(speed.at_ns) +
+                            " starts before the ramp of line " + std::to_string(speed_line) +
+                            " ends at " + msText(prev.at_ns + prev.ramp_ns);
+                }
+            }
+            if (!error.empty()) {
+                result.line = line_number;
+                result.error = std::move(error);
+                return result;
+            }
+            track.speed_keys.push_back(speed);
+            speed_line = line_number;
             continue;
         }
         CameraKey key;
