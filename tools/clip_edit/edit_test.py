@@ -1,0 +1,373 @@
+"""Tests for edit.py against its docstrings and the validation messages of its usage contract."""
+
+import contextlib
+import io
+import json
+import os
+import pathlib
+import re
+import subprocess
+import tempfile
+import unittest
+from unittest import mock
+
+import edit
+
+EXAMPLE = pathlib.Path(__file__).resolve().parent / "examples" / "demo_edit.json"
+
+
+def _clip(file="a.mp4", in_ms=0, out_ms=2000, **kw):
+    return {"file": file, "in_ms": in_ms, "out_ms": out_ms, **kw}
+
+
+class _TmpCase(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.dir = pathlib.Path(self._tmp.name)
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def write(self, data, name="edit.json"):
+        p = self.dir / name
+        p.write_text(json.dumps(data))
+        return p
+
+    def load(self, data):
+        return edit.load_edit(self.write(data))
+
+    def error(self, data):
+        with self.assertRaises(edit.EditError) as cm:
+            self.load(data)
+        return str(cm.exception)
+
+    def assert_error(self, data, message):
+        self.assertEqual(self.error(data), message)
+
+
+class LoadEditDefaultsTest(_TmpCase):
+    def test_defaults_filled_in(self):
+        e = self.load({"clips": [_clip(), _clip(xfade_ms=100)],
+                       "titles": [{"text": "hi", "start_ms": 0, "duration_ms": 1000}],
+                       "music": {"file": "m.wav"}})
+        self.assertEqual(e["output"], {"width": 1920, "height": 1080, "fps": 60, "crf": 18})
+        self.assertIsNone(e["font"])
+        self.assertEqual(e["clips"][0]["xfade_ms"], 0)
+        self.assertIs(e["clips"][0]["audio"], True)
+        t = e["titles"][0]
+        self.assertEqual((t["position"], t["size"], t["fade_ms"]), ("lower_third", 64, 200))
+        m = e["music"]
+        self.assertEqual((m["gain_db"], m["fade_in_ms"], m["fade_out_ms"], m["game_gain_db"]),
+                         (-8, 500, 1500, 0))
+
+    def test_absent_music_is_none_and_titles_empty(self):
+        e = self.load({"clips": [_clip()]})
+        self.assertIsNone(e["music"])
+        self.assertEqual(list(e["titles"]), [])
+
+    def test_relative_paths_resolve_against_list_directory(self):
+        sub = self.dir / "sub"
+        sub.mkdir()
+        p = sub / "e.json"
+        p.write_text(json.dumps({"font": "f/x.ttf", "clips": [_clip("shots/a.mp4")],
+                                 "music": {"file": "../m.wav"}}))
+        e = edit.load_edit(p)
+        for f in (e["clips"][0]["file"], e["music"]["file"], e["font"]):
+            self.assertTrue(pathlib.Path(f).is_absolute(), f)
+        self.assertEqual(pathlib.Path(e["clips"][0]["file"]).resolve(),
+                         (sub / "shots/a.mp4").resolve())
+        self.assertEqual(pathlib.Path(e["music"]["file"]).resolve(), (self.dir / "m.wav").resolve())
+        self.assertEqual(pathlib.Path(e["font"]).resolve(), (sub / "f/x.ttf").resolve())
+
+    def test_absolute_path_kept(self):
+        e = self.load({"clips": [_clip("/abs/a.mp4")]})
+        self.assertEqual(pathlib.Path(e["clips"][0]["file"]), pathlib.Path("/abs/a.mp4"))
+
+    def test_touches_no_other_file(self):
+        p = self.write({"clips": [_clip("nope.mp4")], "music": {"file": "nope.wav"}})
+        edit.load_edit(p)
+        self.assertEqual(sorted(os.listdir(self.dir)), ["edit.json"])
+
+
+class LoadEditErrorsTest(_TmpCase):
+    def test_out_ms_must_exceed_in_ms(self):
+        self.assert_error({"clips": [_clip(), _clip(in_ms=500, out_ms=500)]},
+                          "clips[1]: out_ms must exceed in_ms")
+
+    def test_first_xfade_must_be_zero(self):
+        self.assert_error({"clips": [_clip(xfade_ms=10)]}, "clips[0]: xfade_ms must be 0")
+
+    def test_xfade_equal_to_previous_length_is_error(self):
+        self.assert_error({"clips": [_clip(out_ms=1000), _clip(out_ms=3000, xfade_ms=1000)]},
+                          "clips[1]: xfade_ms must be below both clip lengths")
+
+    def test_xfade_equal_to_own_length_is_error(self):
+        self.assert_error({"clips": [_clip(out_ms=3000), _clip(out_ms=1000, xfade_ms=1000)]},
+                          "clips[1]: xfade_ms must be below both clip lengths")
+
+    def test_xfade_one_below_both_lengths_is_ok(self):
+        e = self.load({"clips": [_clip(out_ms=1000), _clip(out_ms=1000, xfade_ms=999)]})
+        self.assertEqual(e["clips"][1]["xfade_ms"], 999)
+
+    def test_title_ending_at_total_ok_and_one_after_error(self):
+        clips = [_clip(out_ms=2000), _clip(out_ms=2000, xfade_ms=500)]  # T = 3500
+        self.load({"clips": clips,
+                   "titles": [{"text": "a", "start_ms": 1500, "duration_ms": 2000}]})
+        self.assert_error({"clips": clips,
+                           "titles": [{"text": "a", "start_ms": 1500, "duration_ms": 2001}]},
+                          "titles[0]: ends after the clip (3501 > 3500)")
+
+    def test_title_index_in_message(self):
+        self.assert_error({"clips": [_clip()], "titles": [
+            {"text": "a", "start_ms": 0, "duration_ms": 400},
+            {"text": "b", "start_ms": 1999, "duration_ms": 2, "fade_ms": 0}]},
+            "titles[1]: ends after the clip (2001 > 2000)")
+
+    def test_fade_at_half_ok_and_one_above_error(self):
+        base = {"text": "a", "start_ms": 0, "duration_ms": 1000}
+        self.load({"clips": [_clip()], "titles": [{**base, "fade_ms": 500}]})
+        self.assert_error({"clips": [_clip()], "titles": [{**base, "fade_ms": 501}]},
+                          "titles[0]: fade_ms exceeds half the duration")
+
+    def test_unknown_key_top_level(self):
+        msg = self.error({"clips": [_clip()], "bogus": 1})
+        self.assertTrue(msg.endswith("unknown key 'bogus'"), msg)
+
+    def test_unknown_key_in_output(self):
+        self.assert_error({"output": {"depth": 8}, "clips": [_clip()]},
+                          "output: unknown key 'depth'")
+
+    def test_unknown_key_in_clip(self):
+        self.assert_error({"clips": [_clip(), _clip(), _clip(speed=2)]},
+                          "clips[2]: unknown key 'speed'")
+
+    def test_unknown_key_in_title(self):
+        self.assert_error({"clips": [_clip()], "titles": [
+            {"text": "a", "start_ms": 0, "duration_ms": 100, "color": "red"}]},
+            "titles[0]: unknown key 'color'")
+
+    def test_unknown_key_in_music(self):
+        self.assert_error({"clips": [_clip()], "music": {"file": "m.wav", "loop": True}},
+                          "music: unknown key 'loop'")
+
+    def test_required_keys(self):
+        self.assert_error({"clips": [{"in_ms": 0, "out_ms": 10}]}, "clips[0]: file is required")
+        self.assert_error({"clips": [{"file": "a", "out_ms": 10}]}, "clips[0]: in_ms is required")
+        self.assert_error({"clips": [{"file": "a", "in_ms": 0}]}, "clips[0]: out_ms is required")
+        self.assert_error({"clips": [_clip()], "titles": [{"start_ms": 0, "duration_ms": 1}]},
+                          "titles[0]: text is required")
+        self.assert_error({"clips": [_clip()], "music": {}}, "music: file is required")
+
+    def test_clips_required(self):
+        msg = self.error({})
+        self.assertTrue(msg.endswith("clips is required"), msg)
+
+    def test_wrong_types(self):
+        self.assertTrue(self.error({"clips": [_clip(in_ms="0")]})
+                        .startswith("clips[0]: in_ms must be "))
+        self.assertTrue(self.error({"clips": [_clip(out_ms=1.5)]})
+                        .startswith("clips[0]: out_ms must be "))
+        self.assertTrue(self.error({"output": {"fps": "60"}, "clips": [_clip()]})
+                        .startswith("output: fps must be "))
+        self.assertTrue(self.error({"clips": [_clip()], "music": {"file": "m", "gain_db": "x"}})
+                        .startswith("music: gain_db must be "))
+
+    def test_first_violation_in_document_order(self):
+        self.assert_error({"output": {"depth": 1}, "clips": [_clip(speed=1)],
+                           "music": {"loop": 1}}, "output: unknown key 'depth'")
+        self.assert_error({"clips": [_clip(), _clip(in_ms=5, out_ms=5)],
+                           "music": {"loop": 1}}, "clips[1]: out_ms must exceed in_ms")
+
+
+class TotalMsTest(_TmpCase):
+    def test_one_clip(self):
+        e = self.load({"clips": [_clip(in_ms=1000, out_ms=6000)]})
+        self.assertEqual(edit.total_ms(e), 5000)
+
+    def test_no_crossfades(self):
+        e = self.load({"clips": [_clip(in_ms=1000, out_ms=6000), _clip(out_ms=4000)]})
+        self.assertEqual(edit.total_ms(e), 9000)
+
+    def test_crossfades_subtract(self):
+        e = self.load({"clips": [_clip(out_ms=2000), _clip(out_ms=3000, xfade_ms=300),
+                                 _clip(out_ms=1000, xfade_ms=200)]})
+        self.assertEqual(edit.total_ms(e), 6000 - 500)
+
+
+def _filtergraph(argv):
+    return argv[argv.index("-filter_complex") + 1]
+
+
+def _inputs(argv):
+    return [argv[i + 1] for i, a in enumerate(argv) if a == "-i"]
+
+
+class BuildCommandTest(_TmpCase):
+    def cmd(self, data, out="out.mp4"):
+        return edit.build_command(self.load(data), self.dir / out, "/fonts/f.ttf")
+
+    def test_starts_with_ffmpeg_and_ends_with_output(self):
+        argv = self.cmd({"clips": [_clip()]})
+        self.assertEqual(argv[0], "ffmpeg")
+        self.assertEqual(argv[-2:], ["-y", str(self.dir / "out.mp4")])
+
+    def test_input_order_clips_then_music(self):
+        argv = self.cmd({"clips": [_clip("a.mp4"), _clip("b.mp4"), _clip("c.mp4")],
+                         "music": {"file": "m.wav"}})
+        self.assertEqual([pathlib.Path(p).name for p in _inputs(argv)],
+                         ["a.mp4", "b.mp4", "c.mp4", "m.wav"])
+
+    def test_join_kinds_follow_xfade(self):
+        g = _filtergraph(self.cmd({"clips": [_clip(), _clip(), _clip(xfade_ms=300),
+                                             _clip(xfade_ms=100), _clip()]}))
+        self.assertEqual(len(re.findall(r"(?<!a)xfade=", g)), 2)
+        self.assertEqual(g.count("acrossfade="), 2)
+        self.assertEqual(g.count("concat=n=2:v=1:a=0"), 2)
+        self.assertEqual(g.count("concat=n=2:v=0:a=1"), 2)
+
+    def test_no_xfade_without_crossfades(self):
+        g = _filtergraph(self.cmd({"clips": [_clip(), _clip()]}))
+        self.assertNotIn("xfade=", g)
+        self.assertNotIn("acrossfade", g)
+
+    def test_xfade_offsets_are_timeline_so_far_minus_duration(self):
+        # lengths 2000, 3000, 1500; xfades 300, 200: offsets 1700 and (2000 + 3000 - 300) - 200.
+        g = _filtergraph(self.cmd({"clips": [_clip(out_ms=2000), _clip(out_ms=3000, xfade_ms=300),
+                                             _clip(out_ms=1500, xfade_ms=200)]}))
+        found = re.findall(r"xfade=transition=fade:duration=([\d.]+):offset=([\d.]+)", g)
+        self.assertEqual(found, [("0.300", "1.700"), ("0.200", "4.500")])
+
+    def test_offset_after_hard_cut_counts_cut_clip(self):
+        g = _filtergraph(self.cmd({"clips": [_clip(out_ms=2000), _clip(out_ms=1000),
+                                             _clip(out_ms=1000, xfade_ms=250)]}))
+        self.assertIn("duration=0.250:offset=2.750", g)
+
+    def test_title_enable_windows(self):
+        g = _filtergraph(self.cmd({"clips": [_clip(out_ms=9000)], "titles": [
+            {"text": "a", "start_ms": 0, "duration_ms": 2000},
+            {"text": "b", "start_ms": 6000, "duration_ms": 3000, "fade_ms": 0}]}))
+        self.assertEqual(g.count("drawtext"), 2)
+        self.assertIn("between(t,0.000,2.000)", g)
+        self.assertIn("between(t,6.000,9.000)", g)
+        self.assertLess(g.index("between(t,0.000,2.000)"), g.index("between(t,6.000,9.000)"))
+
+    def test_fade_zero_title_has_no_alpha(self):
+        title = {"text": "b", "start_ms": 0, "duration_ms": 1000}
+        g = _filtergraph(self.cmd({"clips": [_clip()], "titles": [{**title, "fade_ms": 0}]}))
+        self.assertNotIn("alpha=", g)
+        g = _filtergraph(self.cmd({"clips": [_clip()], "titles": [{**title, "fade_ms": 100}]}))
+        self.assertIn("alpha=", g)
+
+    def test_title_textfiles_under_out_edit(self):
+        g = _filtergraph(self.cmd({"clips": [_clip()], "titles": [
+            {"text": "a", "start_ms": 0, "duration_ms": 400},
+            {"text": "b", "start_ms": 0, "duration_ms": 400}]}))
+        base = str(self.dir / "out.mp4") + ".edit/"
+        self.assertIn(base + "title_0.txt", g)
+        self.assertIn(base + "title_1.txt", g)
+        self.assertIn("/fonts/f.ttf", g)
+
+    def test_audio_false_uses_anullsrc(self):
+        g = _filtergraph(self.cmd({"clips": [_clip(), _clip(audio=False)]}))
+        self.assertEqual(g.count("anullsrc"), 1)
+        self.assertIn("[0:a]", g)
+        self.assertNotIn("[1:a]", g)
+
+    def test_no_anullsrc_when_all_audio(self):
+        self.assertNotIn("anullsrc", _filtergraph(self.cmd({"clips": [_clip(), _clip()]})))
+
+    def test_amix_only_with_music(self):
+        self.assertNotIn("amix", _filtergraph(self.cmd({"clips": [_clip()]})))
+        self.assertIn("amix", _filtergraph(self.cmd({"clips": [_clip()],
+                                                     "music": {"file": "m.wav"}})))
+
+    def test_final_labels_mapped(self):
+        argv = self.cmd({"clips": [_clip()]})
+        g = _filtergraph(argv)
+        self.assertIn("[vout]", g)
+        self.assertIn("[aout]", g)
+        self.assertIn("[vout]", argv)
+        self.assertIn("[aout]", argv)
+
+    def test_equal_inputs_give_equal_argv(self):
+        data = {"clips": [_clip(), _clip(xfade_ms=100, audio=False)],
+                "titles": [{"text": "x", "start_ms": 0, "duration_ms": 1000}],
+                "music": {"file": "m.wav"}}
+        self.assertEqual(self.cmd(data), self.cmd(data))
+
+    def test_creates_no_file(self):
+        self.cmd({"clips": [_clip()], "titles": [{"text": "x", "start_ms": 0, "duration_ms": 400}]})
+        self.assertEqual(sorted(os.listdir(self.dir)), ["edit.json"])
+
+
+def _run_main(argv):
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        code = edit.main(argv)
+    return code, out.getvalue(), err.getvalue()
+
+
+class MainTest(_TmpCase):
+    def test_wrong_argument_count(self):
+        for argv in ([], ["a.json"], ["a.json", "b.mp4", "--dry-run", "x"]):
+            code, _, err = _run_main(argv)
+            self.assertEqual(code, 2, argv)
+            self.assertTrue(err.strip(), argv)
+
+    def test_dry_run_creates_nothing_and_runs_nothing(self):
+        src = self.write({"clips": [_clip("missing.mp4"), _clip("m2.mp4", xfade_ms=100)],
+                          "titles": [{"text": "x", "start_ms": 0, "duration_ms": 1000}],
+                          "music": {"file": "missing.wav"}})
+        boom = mock.Mock(side_effect=AssertionError("subprocess called"))
+        with tempfile.TemporaryDirectory() as outdir:
+            with mock.patch.object(subprocess, "run", boom), \
+                    mock.patch.object(subprocess, "Popen", boom), \
+                    mock.patch.object(subprocess, "check_output", boom), \
+                    mock.patch.object(subprocess, "call", boom):
+                code, out, _ = _run_main([str(src), str(pathlib.Path(outdir) / "o.mp4"),
+                                          "--dry-run"])
+            self.assertEqual(code, 0)
+            self.assertEqual(os.listdir(outdir), [])
+        boom.assert_not_called()
+        lines = out.splitlines()
+        self.assertEqual(lines[0], "# total_ms 3900")
+        self.assertEqual(lines[1], "ffmpeg")
+        self.assertIn("<fc-match>", out)
+
+    def test_bad_edit_list_exits_2_with_message(self):
+        src = self.write({"clips": [_clip(xfade_ms=5)]})
+        code, _, err = _run_main([str(src), str(self.dir / "o.mp4"), "--dry-run"])
+        self.assertEqual(code, 2)
+        self.assertIn("edit: clips[0]: xfade_ms must be 0", err)
+
+    def test_output_path_with_quote_or_colon_refused(self):
+        src = self.write({"clips": [_clip()]})
+        for name in ("o'x.mp4", "o:x.mp4"):
+            code, _, err = _run_main([str(src), str(self.dir / name), "--dry-run"])
+            self.assertEqual(code, 2, name)
+            self.assertIn("edit: ", err)
+
+    def test_font_path_with_colon_refused(self):
+        src = self.write({"font": "/f/a:b.ttf", "clips": [_clip()]})
+        code, _, err = _run_main([str(src), str(self.dir / "o.mp4"), "--dry-run"])
+        self.assertEqual(code, 2)
+        self.assertIn("edit: ", err)
+
+    def test_real_run_missing_input(self):
+        src = self.write({"clips": [_clip("missing.mp4")]})
+        boom = mock.Mock(side_effect=AssertionError("ffmpeg must not run"))
+        with mock.patch.object(subprocess, "run", boom):
+            code, _, err = _run_main([str(src), str(self.dir / "o.mp4")])
+        self.assertEqual(code, 2)
+        self.assertIn("edit: missing file '", err)
+
+    def test_example_dry_run_total(self):
+        e = edit.load_edit(EXAMPLE)
+        expected = sum(c["out_ms"] - c["in_ms"] - c["xfade_ms"] for c in e["clips"])
+        code, out, _ = _run_main([str(EXAMPLE), str(self.dir / "out.mp4"), "--dry-run"])
+        self.assertEqual(code, 0)
+        self.assertEqual(out.splitlines()[0], f"# total_ms {expected}")
+
+
+if __name__ == "__main__":
+    unittest.main()
