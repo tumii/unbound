@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "src/unbound/app/capture_audio.hpp"
 #include "src/unbound/app/replay_capture.hpp"
@@ -9,6 +10,7 @@
 #include "src/unbound/audio/sound_types.hpp"
 #include "src/unbound/render/screenshot.hpp"
 #include "src/unbound/replay/reader.hpp"
+#include "src/unbound/replay/time_remap.hpp"
 #include "src/unbound/session/replay_capture_feed.hpp"
 #include "src/unbound/session/session_view.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
@@ -26,26 +28,38 @@ struct CaptureFrame {
 /// \brief One offline capture: frame f's views published at its recording time, its screenshot
 ///   written as captureFramePath(dir, f), its audio mixed, and audio.wav written after the last
 ///   frame.
-/// \detail Uses a ReplayCaptureFeed (from options.from_ns, options.speed_percent,
-///   k_capture_epoch_base_ns) and a CaptureAudio (k_capture_sample_rate, samples, volumes,
-///   master_gain). Not thread-safe; starts no thread; reads no clock. "base" below is
-///   k_capture_epoch_base_ns.
+/// \detail Uses a TimeRemap(speed_keys, options.from_ns, options.speed_percent), a
+///   ReplayCaptureFeed (that remap, k_capture_epoch_base_ns) and a CaptureAudio
+///   (k_capture_sample_rate, samples, volumes, master_gain). Not thread-safe; starts no thread;
+///   reads no clock. "base" below is k_capture_epoch_base_ns.
 class CaptureRun {
    public:
-    /// \brief A capture that has begun no frame yet.
+    /// \brief A capture that has begun no frame yet, its recording times following `speed_keys`
+    ///   from options.from_ns with options.speed_percent before the first key (so the capture
+    ///   speed is the speed before the first key).
     /// \pre reader.hasWorld(); options came from parseCaptureOptions(args, reader.start(),
-    ///   reader.end()); the directory options.dir exists (the caller creates it).
+    ///   reader.end()); the directory options.dir exists (the caller creates it); speed_keys
+    ///   satisfy replay::TimeRemap's constructor precondition (as parseCameraTrack's do).
     CaptureRun(CaptureOptions options, replay::ReplayReader reader, std::string file_name,
-               VoiceSampleBank const& samples, SoundKindVolumes volumes, float master_gain);
+               VoiceSampleBank const& samples, SoundKindVolumes volumes, float master_gain,
+               std::vector<replay::SpeedKey> speed_keys = {});
 
-    /// \brief captureFrameCount(options).
+    /// \brief The recording time frame `frame` shows:
+    ///   TimeRemap(speed_keys, options.from_ns, options.speed_percent)
+    ///   .recordingNsAt(captureVideoNs(frame, options.fps)); equal to
+    ///   captureRecordingNs(options, frame) without speed keys.
+    /// \pre frame >= 0.
+    [[nodiscard]] std::int64_t recordingNs(std::int64_t frame) const;
+
+    /// \brief The number of frames f >= 0 with recordingNs(f) <= options.to_ns (at least 1);
+    ///   captureFrameCount(options) without speed keys.
     [[nodiscard]] std::int64_t frameCount() const;
 
     /// \brief Whether the capture is over: every frame and audio.wav written, or a write failed.
     [[nodiscard]] bool done() const;
 
     /// \brief Starts frame f (the number of endFrame calls so far): feed.showAt(
-    ///   captureRecordingNs(options, f), views, sounds, scenes); then, for f > 0, audio.render(
+    ///   recordingNs(f), views, sounds, scenes); then, for f > 0, audio.render(
     ///   sounds, listener, scenes->read(), base + captureVideoNs(f - 1, fps),
     ///   captureSampleIndex(f, fps) - captureSampleIndex(f - 1, fps)).
     /// \return {f, captureVideoNs(f, fps), base + that, showAt's fraction}.
@@ -55,7 +69,7 @@ class CaptureRun {
 
     /// \brief Ends the open frame f: writes `shot` with saveScreenshotTo to
     ///   captureFramePath(dir, f). After the last frame (f + 1 == frameCount()) it then publishes
-    ///   up to captureRecordingNs(options, f + 1), renders the audio of
+    ///   up to recordingNs(f + 1), renders the audio of
     ///   [captureVideoNs(f), captureVideoNs(f + 1)) as beginFrame does, and writes
     ///   <dir>/audio.wav with writeWavFile at k_capture_sample_rate, so audio.wav holds exactly
     ///   captureSampleIndex(frameCount(), fps) stereo frames.
@@ -83,6 +97,7 @@ class CaptureRun {
     bool fail(std::string message);
 
     CaptureOptions m_options;
+    replay::TimeRemap m_remap;
     ReplayCaptureFeed m_feed;
     CaptureAudio m_audio;
     std::int64_t m_frame_count;
