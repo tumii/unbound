@@ -20,7 +20,16 @@ Removed (by centre in the named interior frame; local yaw = piece yaw - frame ya
 
 Authored, appended after the kept structures in the order team 1 base, team 2 base, team 1 pad,
 team 2 pad, team 1 tower, team 2 tower; every piece "ground_relative": false:
-- base plate core: C0 box x -21..21, y -48..48, z -14..0, carving the terrain (carve bottom 0).
+- base plate: outline (counter-clockwise, flat top at z 0) A (-21, 48), E' (-21, -2),
+  D' (-31, -12), C' (-31, -40), B' (-23, -48), A' (21, -48), E (21, 2), D (31, 12), C (31, 40),
+  B (23, 48); edges e0 A-E' .. e4 B'-A' and their images e5 .. e9; E and E' reflex.
+  Core, solid z -14..0 over the outline, every piece carving the terrain (carve bottom 0): C0 box
+  x -21..21, y -48..48 (its own image, emitted once); W1 x 21..31, y 12..40; W2 x 21..23,
+  y 40..48; W3 a box along E-D reaching 7.071 m inward; W4 a box along C-B reaching 5.657 m inward.
+  Per edge (local +x along the edge, outward offset o): a bevel strip o -1..6, z -6..0, its top
+  inset 6 m on the outward side (45 deg down to z -6 at o 6); a skirt strip o -1..6, z -14..-6;
+  a fence o -0.5..0, z 0..1. At each convex corner a 45 deg cone frustum (radius 6 m, z -6..0)
+  and a cylinder frustum (radius 6 m, z -14..-6). Bevel, skirt, corners and fence do not carve.
 
 The generator exits 1 without writing when a removal count differs from the numbers above or a
 region lies more than 70 m from both base origins. It prints one summary line:
@@ -143,14 +152,60 @@ def image(piece):
     return out
 
 
+OUTLINE_NORTH = [(-21.0, 48.0), (-21.0, -2.0), (-31.0, -12.0), (-31.0, -40.0), (-23.0, -48.0), (21.0, -48.0)]
+CONVEX_NORTH = [(-21.0, 48.0), (-31.0, -12.0), (-31.0, -40.0), (-23.0, -48.0)]
+
+
+def edge_box(p, q, o0, o1, z0, z1, **extra):
+    """A box along the edge p -> q of the counter-clockwise outline, vertex to vertex, over outward
+    offsets o0..o1 (m); its local +x runs along the edge, local -y points outward."""
+    dx = q[0] - p[0]
+    dy = q[1] - p[1]
+    length = math.hypot(dx, dy)
+    ox, oy = dy / length, -dx / length
+    om = (o0 + o1) / 2.0
+    piece = {"kind": "box",
+             "center": ((p[0] + q[0]) / 2.0 + ox * om, (p[1] + q[1]) / 2.0 + oy * om, (z0 + z1) / 2.0),
+             "half": (length / 2.0, (o1 - o0) / 2.0, (z1 - z0) / 2.0),
+             "yaw": math.degrees(math.atan2(dy, dx))}
+    piece.update(extra)
+    return piece
+
+
+def frustum(x, y, z0, z1, bottom_radius, top_radius):
+    """A frustum on the vertical axis through (x, y) over z0..z1 (m)."""
+    return {"kind": "frustum", "center": (x, y, (z0 + z1) / 2.0), "bottom_radius": bottom_radius,
+            "top_radius": top_radius, "half_height": (z1 - z0) / 2.0}
+
+
 def base_core():
     """The plate core C0, its own P image, emitted once."""
     return [box(-21, 21, -48, 48, -14, 0, carve=True)]
 
 
+def plate_north():
+    """The north-half plate pieces: wings, bevel and skirt strips, corner frustums, fence."""
+    pieces = [
+        box(21, 31, 12, 40, -14, 0, carve=True),
+        box(21, 23, 40, 48, -14, 0, carve=True),
+        edge_box((21.0, 2.0), (31.0, 12.0), -math.sqrt(50.0), 0.0, -14, 0, carve=True),
+        edge_box((31.0, 40.0), (23.0, 48.0), -math.sqrt(32.0), 0.0, -14, 0, carve=True),
+    ]
+    edges = list(zip(OUTLINE_NORTH[:-1], OUTLINE_NORTH[1:]))
+    for p, q in edges:
+        pieces.append(edge_box(p, q, -1.0, 6.0, -6, 0, top_inset=(0.0, 0.0, 6.0, 0.0)))
+        pieces.append(edge_box(p, q, -1.0, 6.0, -14, -6))
+    for x, y in CONVEX_NORTH:
+        pieces.append(frustum(x, y, -6, 0, 6.0, 0.0))
+        pieces.append(frustum(x, y, -14, -6, 6.0, 6.0))
+    for p, q in edges:
+        pieces.append(edge_box(p, q, -0.5, 0.0, 0, 1))
+    return pieces
+
+
 def base_north():
     """Every north-half base piece; each is emitted followed by its P image."""
-    return []
+    return plate_north()
 
 
 def base_pieces():
