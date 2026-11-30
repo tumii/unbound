@@ -94,6 +94,10 @@ void expectSameShots(std::vector<ScreenshotPtr> const& fresh,
 std::vector<ScreenshotPtr> freshShots(GameMap const& map, OffscreenBackend backend) {
     std::unique_ptr<OffscreenRenderer> const offscreen = boot(map, backend);
     if (offscreen == nullptr) return {};
+    // Warm-up frame: ImGui hides auto-resize HUD windows on a context's first frame, and the
+    // swapped side has drawn one frame already, so both sides need the same ImGui history.
+    offscreen->renderer().beginFrame();
+    offscreen->renderer().drawFrame(FrameScene{}, HudState{}, ColorPalette{});
     return shootAll(offscreen->renderer());
 }
 
