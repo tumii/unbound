@@ -25,6 +25,7 @@
 #include "src/unbound/animation/speed_lance_pose.hpp"
 #include "src/unbound/animation/thruster_exhaust.hpp"
 #include "src/unbound/animation/thruster_firing.hpp"
+#include "src/unbound/animation/thruster_hover_fan.hpp"
 #include "src/unbound/animation/tube_switch.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "src/unbound/animation/weapon_parts.hpp"
@@ -61,6 +62,7 @@
 #include "unbound/kinematics/deployable.hpp"
 #include "unbound/kinematics/jet_ground_effect.hpp"
 #include "unbound/kinematics/rope.hpp"
+#include "unbound/kinematics/steer.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/suit/forearm_mounts.hpp"
@@ -326,24 +328,47 @@ void addSkiDish(unbound::render3d::EntityRenderer& entity_renderer,
 
 ThrusterDemand thrusterDemand(unbound::PlayerState const& state,
                               unbound::AgentPresentation const& presentation,
-                              unbound::Vec3<double> const& board_up) {
+                              unbound::Vec3<double> const& board_up,
+                              unbound::MovementConstraint const& constraint) {
+    unbound::HeldControls const& held = state.live.look.held;
+    unbound::SteerAxes const axes = unbound::steerAxes(held);
+    unbound::Vec3<double> const walk = unbound::steerWalkDirection(
+        constraint, unbound::steerViewForward(state.live.look.view_yaw), axes.x, axes.f);
+    unbound::Vec3<double> const down{0.0, 0.0, -1.0};
     if (state.live.body.jetting) {
         unbound::Vec3<double> const thrust = state.live.body.jet_thrust_dir;
         bool const has_thrust = unbound::dot(thrust, thrust) > 0.25;
-        return ThrusterDemand{.exhaust = has_thrust ? unbound::normalized(thrust) * -1.0
-                                                    : unbound::Vec3<double>{0.0, 0.0, -1.0},
-                              .lit = true};
+        unbound::Vec3<double> const exhaust =
+            has_thrust ? unbound::normalized(thrust) * -1.0 : down;
+        if (unbound::jetHovers(walk, axes.z)) {
+            auto const& v = state.live.body.velocity;
+            unbound::Vec3<double> const velocity_mm_s{
+                static_cast<double>(v.x.numerical_value_in(unbound::mm / unbound::s)),
+                static_cast<double>(v.y.numerical_value_in(unbound::mm / unbound::s)),
+                static_cast<double>(v.z.numerical_value_in(unbound::mm / unbound::s))};
+            bool const slow =
+                unbound::magnitude(velocity_mm_s) < unbound::k_thruster_hover_fan_speed_mm_s;
+            return ThrusterDemand{
+                .exhaust = exhaust, .lit = has_thrust, .aimed = true, .hover_fan = slow};
+        }
+        return ThrusterDemand{.exhaust = exhaust, .lit = true, .aimed = true};
     }
     if (presentation.ski_lock_assisting) {
         return ThrusterDemand{.exhaust = unbound::Vec3<double>{board_up.x, board_up.y, -board_up.z},
-                              .lit = true};
+                              .lit = true,
+                              .aimed = true};
     }
-    return ThrusterDemand{.exhaust = unbound::Vec3<double>{0.0, 0.0, -1.0}, .lit = false};
+    unbound::Vec3<double> const wanted{walk.x, walk.y, held.jet_held ? axes.z : 0.0};
+    if (unbound::dot(wanted, wanted) > 1e-9) {
+        return ThrusterDemand{
+            .exhaust = unbound::normalized(wanted) * -1.0, .lit = false, .aimed = true};
+    }
+    return ThrusterDemand{.exhaust = down, .lit = false, .aimed = false};
 }
 
 namespace {
 
-/// \brief The drawn axis of a dark pod under a lit demand, as `thrusterPodPoses` documents.
+/// \brief The drawn axis of a dark pod under an aimed demand, as `thrusterPodPoses` documents.
 unbound::Vec3<double> darkPodAxis(suit::SuitType suit, unbound::ThrusterGeometry const& spec,
                                   unbound::ThrusterPodInput const& frame,
                                   unbound::Vec3<double> const& chord,
@@ -378,11 +403,12 @@ unbound::Vec3<double> darkPodAxis(suit::SuitType suit, unbound::ThrusterGeometry
 ThrusterPodPoses thrusterPodPoses(unbound::PlayerState const& state,
                                   unbound::AgentPresentation const& presentation,
                                   unbound::WeaponAim const& aim, unbound::BodyMotion const& motion,
-                                  unbound::ThrusterClearance const& clearance) {
+                                  unbound::ThrusterClearance const& clearance,
+                                  unbound::MovementConstraint const& constraint) {
     ThrusterPodPoses poses{.torso = unbound::torsoSkeletonPose(state, aim.frame, motion)};
-    ThrusterDemand const demand =
-        thrusterDemand(state, presentation,
-                       poses.torso.bones[unbound::toUnderlying(unbound::Bone::k_right_foot)].up);
+    ThrusterDemand const demand = thrusterDemand(
+        state, presentation,
+        poses.torso.bones[unbound::toUnderlying(unbound::Bone::k_right_foot)].up, constraint);
     std::span<unbound::ThrusterGeometry const> const thrusters =
         unbound::suitThrusters(state.spawn.suit_type);
     poses.count = thrusters.size();
@@ -397,12 +423,14 @@ ThrusterPodPoses thrusterPodPoses(unbound::PlayerState const& state,
                          .forward = frame.forward,
                          .up = frame.up};
     }
-    std::array<unbound::ThrusterFire, unbound::k_max_thrusters> const fires =
-        unbound::thrusterFiring(
-            state.spawn.suit_type, clearance,
-            std::span<unbound::ThrusterPodInput const>(inputs.data(), thrusters.size()),
-            unbound::detail::headingBasis(aim.frame).horizontal, demand.exhaust, demand.lit,
-            k_thruster_flame_length_mm * unbound::mm);
+    std::span<unbound::ThrusterPodInput const> const pod_inputs(inputs.data(), thrusters.size());
+    std::array<unbound::ThrusterFire, unbound::k_max_thrusters> fires{};
+    if (!demand.hover_fan) {
+        fires = unbound::thrusterFiring(state.spawn.suit_type, clearance, pod_inputs,
+                                        unbound::detail::headingBasis(aim.frame).horizontal,
+                                        demand.exhaust, demand.aimed,
+                                        k_thruster_flame_length_mm * unbound::mm);
+    }
     std::span<ThrusterRoot const> const roots = thrusterRoots(state.spawn.suit_type);
     for (std::size_t index = 0; index < thrusters.size(); ++index) {
         ThrusterRoot const& root = roots[index];
@@ -415,14 +443,27 @@ ThrusterPodPoses thrusterPodPoses(unbound::PlayerState const& state,
             inputs[index].forward * unbound::k_thruster_idle_axis.y +
             inputs[index].up * unbound::k_thruster_idle_axis.z;
         unbound::Vec3<double> const stilt = inputs[index].center_mm - root_mm;
+        unbound::Vec3<double> wanted = demand.exhaust;
+        bool fires_wanted = fires[index].firing;
+        unbound::Vec3<double> fire_axis = fires[index].axis;
+        if (demand.hover_fan) {
+            unbound::Vec3<double> const fan =
+                unbound::thrusterHoverFanAxis(thrusters[index].role, thrusters[index].side);
+            wanted = inputs[index].right * fan.x + inputs[index].forward * fan.y +
+                     inputs[index].up * fan.z;
+            fires_wanted = demand.lit && unbound::thrusterPodAllows(
+                                             state.spawn.suit_type, clearance, pod_inputs, index,
+                                             wanted, k_thruster_flame_length_mm * unbound::mm);
+            fire_axis = wanted;
+        }
         unbound::Vec3<double> const drawn_axis =
-            demand.lit && !fires[index].firing
+            demand.aimed && !fires_wanted
                 ? darkPodAxis(state.spawn.suit_type, thrusters[index], inputs[index],
-                              stilt / unbound::magnitude(stilt), demand.exhaust, idle_axis)
-                : fires[index].axis;
+                              stilt / unbound::magnitude(stilt), wanted, idle_axis)
+                : fire_axis;
         poses.pods[index] = {.center_mm = inputs[index].center_mm,
                              .axis = drawn_axis,
-                             .firing = fires[index].firing,
+                             .firing = fires_wanted && demand.lit,
                              .idle_axis = idle_axis,
                              .root_mm = root_mm,
                              .root_tangent = root_frame.right * root.tangent.x +
@@ -447,10 +488,15 @@ ThrusterPodPoses slewedThrusterPodPoses(unbound::ThrusterAimHold& hold,
         targets[i] = {unbound::dot(frame.right, axis), unbound::dot(frame.forward, axis),
                       unbound::dot(frame.up, axis)};
     }
+    auto const previous = hold.find(state.spawn.agent_id);
+    std::array<bool, unbound::k_max_thrusters> const was_lit =
+        previous == hold.end() ? std::array<bool, unbound::k_max_thrusters>{}
+                               : previous->second.lit;
     std::array<unbound::ThrusterAim, unbound::k_max_thrusters> const aims =
         unbound::resolveThrusterAims(
             hold, state.spawn.agent_id,
             std::span<unbound::Vec3<double> const>(targets.data(), poses.count), pose_ns);
+    unbound::ThrusterAimHoldEntry& entry = hold.at(state.spawn.agent_id);
     ThrusterPodPoses result = poses;
     for (std::size_t i = 0; i < poses.count; ++i) {
         auto const& frame =
@@ -460,7 +506,8 @@ ThrusterPodPoses slewedThrusterPodPoses(unbound::ThrusterAimHold& hold,
             unbound::Vec3<double> const& a = pod_aim.axis_in_bone;
             result.pods[i].axis = frame.right * a.x + frame.forward * a.y + frame.up * a.z;
         }
-        result.pods[i].firing = poses.pods[i].firing && pod_aim.on_target;
+        result.pods[i].firing = poses.pods[i].firing && (pod_aim.on_target || was_lit[i]);
+        entry.lit[i] = result.pods[i].firing;
         result.pods[i].arrival_reach_mm = thrusterArrivalReachMm(
             ThrusterRoot{.arrival_reach_mm = poses.pods[i].arrival_reach_mm,
                          .arrival_reach_long_mm = poses.pods[i].arrival_reach_long_mm},
@@ -521,13 +568,15 @@ ThrusterPodPoses drawnThrusterPodPoses(unbound::PlayerState const& state,
                                        unbound::WeaponAim const& aim,
                                        unbound::BodyMotion const& motion,
                                        SuitMeshTable const& meshes,
-                                       unbound::ThrusterAimHold& aim_hold, std::int64_t pose_ns) {
+                                       unbound::ThrusterAimHold& aim_hold, std::int64_t pose_ns,
+                                       unbound::MovementConstraint const& constraint) {
     auto const suit_index = static_cast<std::size_t>(state.spawn.suit_type);
     std::size_t const tuck_step =
         unbound::thrusterTuckStep(unbound::flightTuckOf(state.spawn.suit_type, motion));
     return slewedThrusterPodPoses(
         aim_hold, state,
-        thrusterPodPoses(state, presentation, aim, motion, meshes.clearance[suit_index][tuck_step]),
+        thrusterPodPoses(state, presentation, aim, motion, meshes.clearance[suit_index][tuck_step],
+                         constraint),
         pose_ns);
 }
 
@@ -538,9 +587,10 @@ ThrusterPodPoses addThrusters(unbound::render3d::EntityRenderer& entity_renderer
                               SDL_FColor body_color, SDL_FColor armor_color,
                               SDL_FColor effect_color, unbound::BodyMotion const& motion,
                               SuitModel model, SuitMeshTable const& meshes,
-                              unbound::ThrusterAimHold& aim_hold, std::int64_t pose_ns) {
-    ThrusterPodPoses const poses =
-        drawnThrusterPodPoses(state, presentation, aim, motion, meshes, aim_hold, pose_ns);
+                              unbound::ThrusterAimHold& aim_hold, std::int64_t pose_ns,
+                              unbound::MovementConstraint const& constraint) {
+    ThrusterPodPoses const poses = drawnThrusterPodPoses(state, presentation, aim, motion, meshes,
+                                                         aim_hold, pose_ns, constraint);
     auto const suit_index = static_cast<std::size_t>(state.spawn.suit_type);
 
     std::array<SDL_FColor, 4> const base_palette =
