@@ -1,0 +1,123 @@
+#pragma once
+
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "src/unbound/render/camera_pose.hpp"
+#include "src/unbound/render/view_state.hpp"
+#include "unbound/common/types.hpp"
+#include "unbound/state/agent.hpp"
+
+// The authored camera track of a replay: the .track grammar, its parser and the pure evaluator
+// that turns recording time and the replay's agents into a camera pose and FOV.
+namespace unbound::shell {
+
+/// \brief A camera key's rig: where its eye and target come from.
+enum class TrackRig : std::uint8_t { k_pose, k_follow, k_orbit, k_look_at, k_pov };
+/// \brief How a key is reached from the previous key's rig.
+enum class TrackBlend : std::uint8_t { k_cut, k_linear, k_smooth };
+
+/// \brief One line of a .track file.
+struct CameraKey {
+    std::int64_t at_ns = 0;  ///< @<ms> in recording ns
+    TrackRig rig = TrackRig::k_pose;
+    TrackBlend blend = TrackBlend::k_cut;
+    std::int64_t blend_ns = 0;      ///< 0 for k_cut
+    std::uint64_t agent_id = 0;     ///< follow, orbit, look_at
+    Vec3d eye_mm{};                 ///< pose, look_at: world mm; follow: (right, forward, up) mm
+    Vec3d at_mm{};                  ///< pose: world mm; follow: (right, forward, up) mm
+    double radius_mm = 0.0;         ///< orbit
+    double height_mm = 0.0;         ///< orbit
+    double rate_deg_s = 0.0;        ///< orbit
+    double phase_deg = 0.0;         ///< orbit (default 0)
+    std::optional<double> fov_deg;  ///< nullopt: the caller's default FOV
+    int line = 0;                   ///< 1-based source line
+};
+
+/// \brief A parsed .track file: camera keys in strictly increasing at_ns, at least one.
+struct CameraTrack {
+    std::vector<CameraKey> keys;
+};
+
+/// \brief parseCameraTrack's result: a track exactly when error is empty.
+struct CameraTrackParse {
+    std::optional<CameraTrack> track;
+    int line = 0;       ///< the 1-based line of the error; 0 for an error of the whole file
+    std::string error;  ///< the message without a line prefix
+};
+
+/// \brief Parses a .track file.
+/// \detail Lines: everything from '#' to the end of a line is a comment; a trailing '\r' is
+///   dropped; tokens are separated by spaces and tabs; empty lines are skipped. Line numbers count
+///   every line, skipped ones included. Key lines:
+///     pose    @<ms> [<blend>] eye <x,y,z> at <x,y,z> [fov <deg>]
+///     follow  @<ms> [<blend>] <id> eye <r,f,u> at <r,f,u> [fov <deg>]
+///     orbit   @<ms> [<blend>] <id> radius <mm> height <mm> rate <deg/s> [phase <deg>] [fov <deg>]
+///     look_at @<ms> [<blend>] <id> eye <x,y,z> [fov <deg>]
+///     pov     @<ms>
+///     <blend> := cut | linear <ms> | smooth <ms>   (absent: cut)
+///   Value rules: <ms> after '@' and a blend duration are decimal integers (std::from_chars over
+///   the whole token, no sign) that are multiples of 10, the time >= 0 and the duration > 0; a
+///   point is three comma-separated finite doubles (from_chars over each whole part); <id> a
+///   decimal std::uint64_t; radius finite and > 0; height, rate, phase finite; fov finite in
+///   [render::k_fov_hard_min_deg, render::k_fov_hard_max_deg]. Times convert to ns by * 1'000'000.
+///   The first failure, reading lines top to bottom and tokens left to right, is the error, with
+///   `line` its line:
+///   - "unknown key '<word>'" for a first token that is no key name;
+///   - "<key> needs @<ms>" when the second token is missing or does not start with '@';
+///     "invalid time '<token>'" for a bad time;
+///   - "<blend> needs a duration"; "invalid <blend> duration '<token>'";
+///   - "<key> needs an agent id"; "invalid agent id '<token>'";
+///   - "<key> needs '<word>'" for a missing required keyword (eye, at, radius, height, rate:
+///     the line ends or another token stands where it belongs) or its missing value; "invalid point
+///     '<token>'"; "invalid <word> '<token>'" for radius, height, rate, phase, fov;
+///   - "unexpected '<token>'" for a token left over after the line's form is complete (a blend
+///     or fov on pov included);
+///   - "time <ms> is not after the previous key's <ms>";
+///   - "key at <ms> starts before the blend of line <n> ends at <ms>" (the previous key's
+///     at + blend > this key's at; equal is allowed);
+///   - "a blend cannot start from pov" for a linear or smooth key right after a pov key.
+///   A file with no key line gives line 0, "the track has no camera key". On error `track` is
+///   nullopt.
+[[nodiscard]] CameraTrackParse parseCameraTrack(std::string_view text);
+
+/// \brief What a track draws on one frame.
+struct CameraTrackShot {
+    CameraPose pose;
+    double fov_deg = 90.0;
+};
+
+/// \brief The shot `track` draws at recording time `recording_ns`.
+/// \detail For an agent of `agents` (found by spawn.agent_id): anchor = lerpPoint(
+///   live.body.prev_position, live.body.position, agent_frac) in mm, yaw =
+///   yawFromQuantum(live.look.view_yaw), centre = anchor + (0, 0, suitCapsule(spawn.suit_type)
+///   .heightMm() / 2 in mm). A key's rig at t yields (eye, target, fov = key.fov_deg or
+///   default_fov_deg), or nothing when its agent is absent or the rig is k_pov:
+///   - k_pose: (eye_mm, at_mm);
+///   - k_follow: (bodyFramePoint(anchor, yaw, eye_mm), bodyFramePoint(anchor, yaw, at_mm));
+///   - k_orbit: theta = (phase_deg + rate_deg_s * (t - at_ns) / 1e9) in degrees;
+///     eye = centre + (radius cos theta, radius sin theta, height_mm), target = centre;
+///   - k_look_at: (eye_mm, centre).
+///   The shot: k = the last key with at_ns <= recording_ns (none: nullopt). Key k of rig k_pov:
+///   nullopt. cur = key k's rig; when key k's blend is linear or smooth, k > 0 and recording_ns <
+///   at_ns + blend_ns: prev = key k-1's rig, u = (recording_ns - at_ns) / blend_ns, w = u
+///   (linear) or u*u*(3 - 2u) (smooth), and eye, target and fov are prev + (cur - prev) * w; when
+///   only one of prev and cur exists it is used alone; when neither, nullopt. Then pose =
+///   lookAtCameraPose(eye, target) (nullopt from it: nullopt). Pure.
+/// \pre track came from parseCameraTrack; 0 <= agent_frac <= 1; default_fov_deg is finite.
+[[nodiscard]] std::optional<CameraTrackShot> cameraTrackShot(CameraTrack const& track,
+                                                             std::int64_t recording_ns,
+                                                             std::vector<PlayerState> const& agents,
+                                                             double agent_frac,
+                                                             double default_fov_deg);
+
+/// \brief The recording time a replay frame shows: playback.position_ns - k_physics_tick_ns +
+///   llround(sub_tick_frac * k_physics_tick_ns). Exact for a capture frame (its views come from
+///   ReplayCaptureFeed::showAt); an approximation for interactive playback.
+/// \pre 0 <= sub_tick_frac <= 1.
+[[nodiscard]] std::int64_t displayedRecordingNs(PlaybackView const& playback, double sub_tick_frac);
+
+}  // namespace unbound::shell
