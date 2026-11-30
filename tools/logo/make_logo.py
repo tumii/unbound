@@ -49,7 +49,8 @@ outline's x extent, so the U is centred on the axis. Y is found by bisection
 (tolerance 0.05) so that the U's smallest distance to the shield's top edge
 equals its smallest distance to the bottom curves; those two clearances and
 the smaller distance from the U's x extent to a straight side are each at
-least 2 * ICON_OUTLINE. (2) The U's outline is walked through the corners of
+least ICON_OUTLINE + ICON_GAP: the dark gap between the shield's glow band
+and the U is at least ICON_GAP. (2) The U's outline is walked through the corners of
 cap_u_outline() with samples no more than SAMPLE_STEP apart in letter space:
 the outer bowl as an arc of radius CAP_W / 2 + STROKE / 2, the inner bowl as
 an arc of radius CAP_W / 2 - STROKE / 2, both about (CAP_W / 2, -CAP_W / 2),
@@ -113,10 +114,12 @@ PATH_STEP_TOP = 50.0
 
 SAMPLE_STEP = 0.5
 
-# The application icon: the capital U's enlargement, the width of the glow
-# bands inside the shield edge and inside the U's outline, the glow blur's
+# The application icon: the capital U's enlargement, the least dark gap between
+# the shield's glow band and the U's outline in logo units, the width of the
+# glow bands inside the shield edge and inside the U's outline, the glow blur's
 # standard deviation and the margin round the shield in the view box.
-ICON_U_SCALE = 3.3
+ICON_U_SCALE = 2.8
+ICON_GAP = 25.8
 # ISSUE 26-11-25-20 Decide: the window icon's U reads filled, not hollow
 ICON_OUTLINE = 9.0
 ICON_GLOW_SIGMA = 6.0
@@ -609,8 +612,9 @@ def _icon_layout():
     top_clear, bottom_clear = clearances(baseline_y)
     xs = [x for x, _ in place_icon_u(letter, baseline_y)]
     side_clear = min(min(xs) - g["left"], g["right"] - max(xs))
-    if min(top_clear, bottom_clear, side_clear) < 2 * ICON_OUTLINE:
-        sys.exit("make_logo: the icon's U comes closer to the shield edge than two glow bands")
+    if min(top_clear, bottom_clear, side_clear) - ICON_OUTLINE < ICON_GAP:
+        sys.exit("make_logo: the icon's U leaves less than ICON_GAP of dark gap inside the "
+                 "shield's glow band")
     return (("scale", ICON_U_SCALE), ("baseline_y", baseline_y), ("top_clear", top_clear),
             ("bottom_clear", bottom_clear), ("side_clear", side_clear))
 
@@ -622,8 +626,9 @@ def icon_layout():
     shield outline's "top" samples, bottom_clear the same against the "bottom" samples;
     side_clear is the smaller of the distances from the U's x extent to the two straight sides.
     baseline_y is found by bisection, so |top_clear - bottom_clear| <= 0.2. All three
-    clearances are at least 2 * ICON_OUTLINE. Exits (SystemExit) when a clearance falls below
-    2 * ICON_OUTLINE or when STROKE * ICON_U_SCALE <= 2 * ICON_OUTLINE."""
+    clearances are at least ICON_OUTLINE + ICON_GAP: the dark gap between the shield's glow
+    band and the U's outline is at least ICON_GAP. Exits (SystemExit) when a clearance falls
+    below ICON_OUTLINE + ICON_GAP or when STROKE * ICON_U_SCALE <= 2 * ICON_OUTLINE."""
     return dict(_icon_layout())
 
 
