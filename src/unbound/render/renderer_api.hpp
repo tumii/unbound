@@ -585,16 +585,16 @@ struct FrameScene {
     return scene.app_mode == AppMode::k_playing;
 }
 
-/// \brief The behavioural rendering seam the app shell drives: an abstract interface with the
-///   concrete 2D (SDL_Renderer) and 3D (SDL_GPU) backends chosen at build time (see
-///   //src/unbound/render:backend). The deliberate exception to "no runtime polymorphism"
-///   (GUIDELINES.md): a genuine runtime backend choice.
 /// \brief One named step of building a renderer onto a map (Renderer::mapStages).
 struct RendererMapStage {
     std::string_view name;      ///< what the step builds, one of Renderer::mapStageNames()
     std::function<void()> run;  ///< builds it; reads the map passed to mapStages
 };
 
+/// \brief The behavioural rendering seam the app shell drives: an abstract interface with the
+///   concrete 2D (SDL_Renderer) and 3D (SDL_GPU) backends chosen at build time (see
+///   //src/unbound/render:backend). The deliberate exception to "no runtime polymorphism"
+///   (GUIDELINES.md): a genuine runtime backend choice.
 class Renderer {
    public:
     virtual ~Renderer() = default;
@@ -694,11 +694,11 @@ class Renderer {
     ///   presentation state (trails, motion holds, debris and its worker thread, cameras, map
     ///   view, FOV transition, dolly distances), leaving the renderer mapless.
     /// \detail Afterwards the map this renderer was built on may be replaced or destroyed. The
-    ///   device, the ImGui backend and the suit meshes are kept. A mapless renderer allows only
-    ///   beginFrame, drawLoadingFrame, setVsync, supportsMouselook, releaseMap, mapStageNames,
-    ///   mapStages, workerProfiles, captureWorkers, requestScreenshot, takeScreenshot and its
-    ///   destructor; any other member is undefined until every stage of a mapStages run has run.
-    ///   Calling it on a mapless renderer changes nothing.
+    ///   device (with its vsync setting), the ImGui backend and the suit meshes are kept. A mapless
+    ///   renderer allows only beginFrame, drawLoadingFrame, setVsync, supportsMouselook,
+    ///   releaseMap, mapStageNames, mapStages, workerProfiles, captureWorkers, requestScreenshot,
+    ///   takeScreenshot and its destructor; any other member is undefined until every stage of a
+    ///   mapStages run has run. Calling it on a mapless renderer changes nothing.
     /// \pre Called outside a frame (before beginFrame or after drawFrame/drawLoadingFrame).
     virtual void releaseMap() = 0;
 
@@ -711,7 +711,9 @@ class Renderer {
     ///   element by element.
     /// \detail Returning the stages builds nothing; each stage reads `map` only when it runs.
     ///   After the last stage the renderer has `map` and draws exactly as a renderer freshly
-    ///   created on `map` with the same window, size, UI scale and mesh quality.
+    ///   created on `map` with the same window, size, UI scale and mesh quality. The ImGui
+    ///   context is the caller's and outside the reset, so the equality holds given the same
+    ///   ImGui history (an auto-resizing window is hidden on the first frame it appears).
     /// \pre The renderer is mapless (releaseMap ran, or it came from a factory without a map)
     ///   when the first stage runs; the stages run in order, each once, outside a frame; `map`
     ///   stays alive and unchanged from the first stage until the renderer is released or
