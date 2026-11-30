@@ -1,6 +1,6 @@
 # Unattended run 2026-11-29
 
-Next: D6, O2
+Next: D6, O3
 
 Lanes: video (plans from planner-11-27), hover and jet (plans from planner-27-aux).
 
@@ -15,6 +15,7 @@ Lanes: video (plans from planner-11-27), hover and jet (plans from planner-27-au
 ## Open points
 
 - O1: P-MOV-33 step 5: is the nearly free climb decay of a rising hover acceptable (D2)?
+- O2: the CSVs in `guidance/` still name the wrist crossbows and ex-tip impalers; the game now says Impaler XS, Imploder XS and Imploder S/M/L. Edit the CSVs, or say the word for a `guidance/deviation-*.md`.
 
 ## Plans
 
@@ -67,5 +68,10 @@ Checklist: STATUS unchanged (summary holds), animation touched: thruster pre-aim
 `./play --replay FILE --capture DIR` renders a replay offline in a hidden window to frame PNGs and `audio.wav`, with `no`, `video` and `pov` HUD presets and `tools/capture/mux.py` for the mp4. One fix round (smoke test tags, a stale camera doc, the sub-tick override sentence, the --capture-without-replay exit moved before the first-start guard), tester closure added one test, reviewer round 2 mergeable. Merged without art-critic pictures: the scene viewer cannot show a capture, so its visible checks are P-REP-22.
 MERGED 64f5c49, 884 unit + 16 smoke.
 Checklist: STATUS unchanged (summary holds), network touched: offline replay capture bullet; issues unchanged (nothing deferred; one vsync nit left in the summary); PLAYTEST touched: P-REP-22; KEYS unchanged (no binding); MAP touched: app replay capture line; plan deleted (D5); worktree removed; no journals.
+
+### weapon-rename-imploder
+Wrist crossbows are now Impaler XS and Imploder XS, ex-tip impalers Imploder S/M/L (tokens, display names, families, tutorial booths); no numeric change. Round 1 clean (reviewer_low nits: the acceptance grep needs exclusions for `timeline.json` and the old-token test; odd plural comments), main merged into the branch first. Old names in the knowledge docs renamed by the plan's rules; CSV wording is O2.
+MERGED 15a2668, 884 unit + 16 smoke.
+Checklist: STATUS unchanged (no old name in it); combat and animation status touched (names); issues touched: names in 11 issue files; PLAYTEST touched: names, P-WPN-91; KEYS unchanged; MAP unchanged (no header moved; one test file renamed); plan deleted; worktree removed; no journals.
 
 ## Points of attention
