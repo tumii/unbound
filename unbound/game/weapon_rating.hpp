@@ -148,10 +148,10 @@ inline constexpr double k_rating_tolerance = 0.15;
 ///   item
 ///   (`weapon::isArmItemWeapon`: throwables, grapple, protector, marker), `k_pistol` and
 ///   `k_revolver` (magazine sidearms, hand-tuned to `k_magazine_sidearm_target_dps`),
-///   `k_wrist_crossbow` and `k_wrist_crossbow_ex` (hand-tuned sidearms: they share the bolt's
+///   `k_impaler_xs` and `k_imploder_xs` (hand-tuned sidearms: they share the bolt's
 ///   damage and keep a slow reload, so they sit far below the size and profile band), and `k_none`
-///   (an empty slot). True only for the shotgun, thumper, chaingun, disc, shuriken, impaler, ex-tip
-///   impaler and grenade launcher rows; a row not listed there is false.
+///   (an empty slot). True only for the shotgun, thumper, chaingun, disc, shuriken, impaler,
+///   imploder and grenade launcher rows; a row not listed there is false.
 /// \pre `t` is a valid weapon::WeaponType (`static_cast<std::size_t>(t) <
 /// toUnderlying(weapon::WeaponType::k_count)`).
 [[nodiscard]] constexpr bool ratingApplies(weapon::WeaponType t) {
@@ -167,8 +167,8 @@ inline constexpr double k_rating_tolerance = 0.15;
         default:  // arm items (throwables, grapple, protector)
         case weapon::WeaponType::k_pistol:
         case weapon::WeaponType::k_revolver:
-        case weapon::WeaponType::k_wrist_crossbow:
-        case weapon::WeaponType::k_wrist_crossbow_ex:
+        case weapon::WeaponType::k_impaler_xs:
+        case weapon::WeaponType::k_imploder_xs:
         case weapon::WeaponType::k_none:
             return false;
         case weapon::WeaponType::k_shotgun:
@@ -185,9 +185,9 @@ inline constexpr double k_rating_tolerance = 0.15;
         case weapon::WeaponType::k_impaler_s:
         case weapon::WeaponType::k_impaler_m:
         case weapon::WeaponType::k_impaler_l:
-        case weapon::WeaponType::k_impaler_ex_s:
-        case weapon::WeaponType::k_impaler_ex_m:
-        case weapon::WeaponType::k_impaler_ex_l:
+        case weapon::WeaponType::k_imploder_s:
+        case weapon::WeaponType::k_imploder_m:
+        case weapon::WeaponType::k_imploder_l:
         case weapon::WeaponType::k_grenade_launcher_s:
         case weapon::WeaponType::k_grenade_launcher_m:
         case weapon::WeaponType::k_grenade_launcher_l:

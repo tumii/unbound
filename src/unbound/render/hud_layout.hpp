@@ -451,7 +451,7 @@ struct CrosshairSet {
 ///   - `group=family:shuriken_launcher`: the eight disc lines renamed `shuriken_<corner>_h/_v`,
 ///     plus `shuriken_dot` from -1.5,-0.5 to 0.5,-0.5, thickness 2 (after ImGui AddLine's +0.5 px
 ///     offset, a solid 2x2 px block on the aim point).
-///   - `group=kind:bolt` (the impaler EX lands here): the four L-brackets of a 14x24 px vertical
+///   - `group=kind:bolt` (the imploder lands here): the four L-brackets of a 14x24 px vertical
 ///     box: `bolt_<corner>_h` (sx·7, sy·12) -> (sx·2, sy·12) and `bolt_<corner>_v` (sx·7, sy·12)
 ///     -> (sx·7, sy·7) -- the disc group with x and y swapped.
 ///   - `group=family:impaler`: the eight bolt lines renamed `impaler_<corner>_h/_v`, plus

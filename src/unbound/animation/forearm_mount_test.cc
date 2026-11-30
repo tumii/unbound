@@ -30,9 +30,9 @@ namespace {
 constexpr std::array<suit::SuitType, 3> k_suits = {
     suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
 constexpr std::array<weapon::WeaponType, 6> k_side_arms = {
-    weapon::WeaponType::k_pistol,         weapon::WeaponType::k_shotgun,
-    weapon::WeaponType::k_thumper,        weapon::WeaponType::k_ball_launcher,
-    weapon::WeaponType::k_wrist_crossbow, weapon::WeaponType::k_wrist_crossbow_ex};
+    weapon::WeaponType::k_pistol,     weapon::WeaponType::k_shotgun,
+    weapon::WeaponType::k_thumper,    weapon::WeaponType::k_ball_launcher,
+    weapon::WeaponType::k_impaler_xs, weapon::WeaponType::k_imploder_xs};
 constexpr std::array<weapon::WeaponType, 2> k_melee_weapons = {weapon::WeaponType::k_sword,
                                                                weapon::WeaponType::k_shock_baton};
 constexpr MilliMeterF64 k_tol = 1e-6 * mm;

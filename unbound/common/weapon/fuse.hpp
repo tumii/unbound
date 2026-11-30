@@ -25,7 +25,7 @@ struct Fuse {
     MilliMeterF64 proximity_radius = 0.0 * mm;  ///< triggers with an agent this close
 };
 
-/// @brief \ref Fuse of every fused weapon (grenades, the ex-tip crossbows, the mortar); everything
+/// @brief \ref Fuse of every fused weapon (grenades, the imploders, the mortar); everything
 ///        else triggers on contact or runs out its lifetime
 inline constexpr std::array k_fuse_extensions = std::to_array<ExtensionEntry<WeaponType, Fuse>>(  //
     {
@@ -33,16 +33,16 @@ inline constexpr std::array k_fuse_extensions = std::to_array<ExtensionEntry<Wea
          .key = WeaponType::k_thumper,
          .value = {.hard_fuse = 5'000'000'000 * ns}},
         {//
-         .key = WeaponType::k_wrist_crossbow_ex,
+         .key = WeaponType::k_imploder_xs,
          .value = {.fuse_after_impact = 500'000'000 * ns}},
         {//
-         .key = WeaponType::k_impaler_ex_s,
+         .key = WeaponType::k_imploder_s,
          .value = {.fuse_after_impact = 500'000'000 * ns}},
         {//
-         .key = WeaponType::k_impaler_ex_m,
+         .key = WeaponType::k_imploder_m,
          .value = {.fuse_after_impact = 500'000'000 * ns}},
         {//
-         .key = WeaponType::k_impaler_ex_l,
+         .key = WeaponType::k_imploder_l,
          .value = {.fuse_after_impact = 500'000'000 * ns}},
         {//
          .key = WeaponType::k_grenade_launcher_s,

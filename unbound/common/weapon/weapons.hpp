@@ -150,9 +150,9 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .lifetime = 3'000'000'000 * ns,
          .firing = {}},
         {//
-         .type = WeaponType::k_wrist_crossbow,
-         .name = "wrist_crossbow",
-         .display_name = "Wrist Crossbow",
+         .type = WeaponType::k_impaler_xs,
+         .name = "impaler_xs",
+         .display_name = "Impaler XS",
          .family = "impaler",
          .category = WeaponCategoryType::k_side_arm,
          .projectile = ProjectileType::k_bolt,
@@ -163,10 +163,10 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .lifetime = 4'000'000'000 * ns,
          .firing = {.hit_yield = 400.0, .profile = DamageProfile::k_direct_impact}},
         {//
-         .type = WeaponType::k_wrist_crossbow_ex,
-         .name = "wrist_crossbow_ex",
-         .display_name = "Ex-Tip Wrist Crossbow",
-         .family = "impaler_ex",
+         .type = WeaponType::k_imploder_xs,
+         .name = "imploder_xs",
+         .display_name = "Imploder XS",
+         .family = "imploder",
          .category = WeaponCategoryType::k_side_arm,
          .projectile = ProjectileType::k_bolt,
          .behavior = ImpactBehavior::k_sticky,
@@ -338,10 +338,10 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
                     .hit_yield = 400.0,
                     .profile = DamageProfile::k_direct_impact}},
         {//
-         .type = WeaponType::k_impaler_ex_s,
-         .name = "impaler_ex_s",
-         .display_name = "Ex-Tip Impaler S",
-         .family = "impaler_ex",
+         .type = WeaponType::k_imploder_s,
+         .name = "imploder_s",
+         .display_name = "Imploder S",
+         .family = "imploder",
          .category = WeaponCategoryType::k_small,
          .projectile = ProjectileType::k_bolt,
          .behavior = ImpactBehavior::k_sticky,
@@ -351,10 +351,10 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .lifetime = 4'000'000'000 * ns,
          .firing = {.automatic = true, .hit_yield = 50.0, .profile = DamageProfile::k_explosive}},
         {//
-         .type = WeaponType::k_impaler_ex_m,
-         .name = "impaler_ex_m",
-         .display_name = "Ex-Tip Impaler M",
-         .family = "impaler_ex",
+         .type = WeaponType::k_imploder_m,
+         .name = "imploder_m",
+         .display_name = "Imploder M",
+         .family = "imploder",
          .category = WeaponCategoryType::k_medium,
          .projectile = ProjectileType::k_bolt,
          .behavior = ImpactBehavior::k_sticky,
@@ -364,10 +364,10 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .lifetime = 4'000'000'000 * ns,
          .firing = {.automatic = true, .hit_yield = 50.0, .profile = DamageProfile::k_explosive}},
         {//
-         .type = WeaponType::k_impaler_ex_l,
-         .name = "impaler_ex_l",
-         .display_name = "Ex-Tip Impaler L",
-         .family = "impaler_ex",
+         .type = WeaponType::k_imploder_l,
+         .name = "imploder_l",
+         .display_name = "Imploder L",
+         .family = "imploder",
          .category = WeaponCategoryType::k_large,
          .projectile = ProjectileType::k_bolt,
          .behavior = ImpactBehavior::k_sticky,
@@ -808,7 +808,7 @@ static_assert(detail::everyHitYieldIsNonNegative(), "hit_yield >= 0 on every row
 ///          flag throw, boom blaster);
 ///          true for every weapon whose body is k_ball, k_disc, k_bolt, k_grenade,
 ///          k_launcher_grenade, k_mine or k_mortar_shell (disc and shuriken launchers, impalers
-///          and wrist crossbows incl. ex-tip, grenade launchers, thumper, mortar, ball launcher,
+///          and impaler XS and imploder XS, grenade launchers, thumper, mortar, ball launcher,
 ///          every thrown grenade and hover mine)
 [[nodiscard]] constexpr bool countsMidair(WeaponType w) { return describe(projectile(w)).midair; }
 

@@ -2183,10 +2183,10 @@ cc_test(
     ],
 )
 
-# The wrist crossbows through stepWorld: one shot, reload, off-hand rate, sticky ex-tip blast.
+# The impaler XS through stepWorld: one shot, reload, off-hand rate, sticky imploder blast.
 cc_test(
-    name = "wrist_crossbow_test",
-    srcs = ["wrist_crossbow_test.cc"],
+    name = "impaler_xs_test",
+    srcs = ["impaler_xs_test.cc"],
     deps = [
         ":sim",
         ":types",

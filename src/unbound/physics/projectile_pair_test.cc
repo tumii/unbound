@@ -252,7 +252,7 @@ TEST(ProjectilePairTest, BouncyRoundPastItsWindowEndsAgainstOneInsideItsWindow) 
 }
 
 TEST(ProjectilePairTest, StickyBoltEndsOnAMortarShellWithoutStickingAndTheShellFliesOn) {
-    WeaponType const bolt = WeaponType::k_impaler_ex_s;
+    WeaponType const bolt = WeaponType::k_imploder_s;
     WeaponType const mortar = WeaponType::k_mortar;
     ASSERT_EQ(weapon::behavior(bolt), ImpactBehavior::k_sticky);
     ASSERT_EQ(weapon::behavior(mortar), ImpactBehavior::k_bouncy);

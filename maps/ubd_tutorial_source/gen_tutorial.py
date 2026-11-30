@@ -211,10 +211,10 @@ LETTER_H = 6.0
 LETTER_COLOR = [0.9, 0.9, 0.95, 1.0]
 LETTER_E_INSET = (8.0, 4.0)
 LETTER_A_BOTTOM = TOP_Z + 40.0
-SIZED_WEAPONS = ("chaingun", "disc_launcher", "shuriken_launcher", "impaler", "impaler_ex",
+SIZED_WEAPONS = ("chaingun", "disc_launcher", "shuriken_launcher", "impaler", "imploder",
                  "grenade_launcher")
 BOOTH_FLOORS = [
-    (0, ["pistol", "revolver", "shotgun", "thumper", "wrist_crossbow", "wrist_crossbow_ex"]),
+    (0, ["pistol", "revolver", "shotgun", "thumper", "impaler_xs", "imploder_xs"]),
     (1, ["suit_light"] + [w + "_s" for w in SIZED_WEAPONS]),
     (2, ["suit_medium"] + [w + "_m" for w in SIZED_WEAPONS]),
     (3, ["suit_heavy"] + [w + "_l" for w in SIZED_WEAPONS] + ["mortar", "boom_blaster"]),

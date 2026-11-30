@@ -337,7 +337,7 @@ PlayerState heavyWithMediumOnLarge(WeaponType w) {
 std::uint8_t slotOf(InventorySlot s) { return static_cast<std::uint8_t>(s); }
 
 std::vector<WeaponType> const k_large_gravity{
-    WeaponType::k_chaingun_l, WeaponType::k_impaler_l, WeaponType::k_impaler_ex_l,
+    WeaponType::k_chaingun_l, WeaponType::k_impaler_l, WeaponType::k_imploder_l,
     WeaponType::k_grenade_launcher_l, WeaponType::k_mortar};
 
 // --- ballisticAimApplies ---

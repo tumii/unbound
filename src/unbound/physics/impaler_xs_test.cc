@@ -1,4 +1,4 @@
-// The wrist crossbows through stepWorld: one bolt per press, the magazine's reload on and off hand,
+// The impaler XS through stepWorld: one bolt per press, the magazine's reload on and off hand,
 // and the two bolts' behavior at a surface. Every duration is read from the weapon's own rows.
 
 #include <gtest/gtest.h>
@@ -66,8 +66,8 @@ class Range {
     int m_t = 0;
 };
 
-TEST(WristCrossbowFireTest, HoldingTheTriggerAcrossTwoReloadsFiresOnce) {
-    for (WeaponType const gun : {WeaponType::k_wrist_crossbow, WeaponType::k_wrist_crossbow_ex}) {
+TEST(ImpalerXsFireTest, HoldingTheTriggerAcrossTwoReloadsFiresOnce) {
+    for (WeaponType const gun : {WeaponType::k_impaler_xs, WeaponType::k_imploder_xs}) {
         Range range(gun, 5000.0);
         std::size_t fires = range.step(true, true).fires.size();
         for (int i = 0; i < 2 * ticksOf(magazineReload(gun)); ++i) {
@@ -77,8 +77,8 @@ TEST(WristCrossbowFireTest, HoldingTheTriggerAcrossTwoReloadsFiresOnce) {
     }
 }
 
-TEST(WristCrossbowFireTest, APressDuringTheReloadFiresNothingAndOneAfterItFiresAgain) {
-    WeaponType const gun = WeaponType::k_wrist_crossbow;
+TEST(ImpalerXsFireTest, APressDuringTheReloadFiresNothingAndOneAfterItFiresAgain) {
+    WeaponType const gun = WeaponType::k_impaler_xs;
     int const reload = ticksOf(magazineReload(gun));
     Range range(gun, 5000.0);
     ASSERT_EQ(range.step(true, true).fires.size(), 1u);
@@ -90,8 +90,8 @@ TEST(WristCrossbowFireTest, APressDuringTheReloadFiresNothingAndOneAfterItFiresA
     EXPECT_EQ(range.step(true, true).fires.size(), 1u);
 }
 
-TEST(WristCrossbowFireTest, AnOffHandSpentSlotRefillsInTwiceTheReload) {
-    WeaponType const gun = WeaponType::k_wrist_crossbow;
+TEST(ImpalerXsFireTest, AnOffHandSpentSlotRefillsInTwiceTheReload) {
+    WeaponType const gun = WeaponType::k_impaler_xs;
     int const reload = ticksOf(magazineReload(gun));
     Range range(gun, 5000.0);
     PlayerState& agent = range.world().agents.front();
@@ -105,8 +105,8 @@ TEST(WristCrossbowFireTest, AnOffHandSpentSlotRefillsInTwiceTheReload) {
     EXPECT_EQ(range.slots().magazine_rounds[k_gun_slot], 1);
 }
 
-TEST(WristCrossbowBoltTest, TheExTipBoltSticksAndBlastsAfterItsFuse) {
-    WeaponType const gun = WeaponType::k_wrist_crossbow_ex;
+TEST(ImpalerXsBoltTest, TheExTipBoltSticksAndBlastsAfterItsFuse) {
+    WeaponType const gun = WeaponType::k_imploder_xs;
     Range range(gun, 1500.0);
     range.step(true, true);
     int stuck_at = -1;
@@ -129,8 +129,8 @@ TEST(WristCrossbowBoltTest, TheExTipBoltSticksAndBlastsAfterItsFuse) {
     EXPECT_LE(std::abs(blast_at - stuck_at - fuse), 2);
 }
 
-TEST(WristCrossbowBoltTest, ThePlainBoltVanishesOnContactWithoutABlast) {
-    Range range(WeaponType::k_wrist_crossbow, 1500.0);
+TEST(ImpalerXsBoltTest, ThePlainBoltVanishesOnContactWithoutABlast) {
+    Range range(WeaponType::k_impaler_xs, 1500.0);
     range.step(true, true);
     bool spawned = !range.world().projectiles.empty();
     std::size_t explosions = 0;
