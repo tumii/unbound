@@ -1323,6 +1323,22 @@ cc_test(
 # disc. BOTH render paths consume this one build (the 2D bird's-eye projects the
 # same triangles), so no backend tessellates a footprint of its own.
 # Standard-library + world only -- no SDL, no I/O -- exercised entirely by gtest.
+# Ceiling cutaway of the top views: the ground layer they cut down to, the
+# structures, features and region walls that cut hides. Pure, world only.
+cc_library(
+    name = "cutaway",
+    srcs = ["cutaway.cpp"],
+    hdrs = ["cutaway.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:spawn_surface",
+        "//src/unbound/world:structure_bounds",
+        "//src/unbound/world:volume_sample",
+        "//unbound/common:units",
+    ],
+)
+
 cc_library(
     name = "spawn_zone_mesh",
     srcs = ["spawn_zone_mesh.cpp"],
