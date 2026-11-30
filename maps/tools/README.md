@@ -95,14 +95,12 @@ terrain density with no `refine` key, named by a generation prefix:
 | `:classic_ta` | `ta_katabatic`, `ta_raindance`, `ta_dangerous_crossing`, `ta_arx_novena`, `ta_drydock` | every terrain sample of the extracted level at 5.12 m (`cell_size_mm` 5120) |
 
 The default playtest set (`:default_ubdmaps`, the only maps `//dist` ships)
-keeps the smoothed postfix maps, but none has a source folder of its own: each
-is a second genrule on its classic source that runs `map_compile --refine N`,
-so the pair can never drift apart. `raindance_t1`, `dangerous_crossing_t1`,
-`dangerous_crossing_t2` and `raindance_t2` bake their
-`t1_`/`t2_` source with `--refine 8` (1 m cells); `katabatic_t2` has a source of its own
-generated from `t2_katabatic` ("Hand-edited content"); `katabatic_ta`,
-`raindance_ta`, `dangerous_crossing_ta` and `arx_novena_ta` have hand-edited
-sources of their own ("Hand-edited content") baked at 2.56 m cells. `t2_riverdance`, `t2_scarabrae` and `ta_drydock` have no
+keeps the smoothed postfix maps, each baked from a source folder of its own
+(see "Hand-edited content"). `raindance_t1`, `dangerous_crossing_t1`,
+`dangerous_crossing_t2` and `raindance_t2` have hand-edited sources carrying
+`"refine": 8` (1 m cells); `katabatic_t2` has one generated from `t2_katabatic`,
+also `"refine": 8`; `katabatic_ta`, `raindance_ta`, `dangerous_crossing_ta` and
+`arx_novena_ta` have hand-edited sources baked at 2.56 m cells. `t2_riverdance`, `t2_scarabrae` and `ta_drydock` have no
 default variant. `:all` is the default set plus the three packs.
 Every classic and default source sets `structure_outline_color` to opaque black (the three converters write it), so every structure's crease edges draw as black lines.
 
