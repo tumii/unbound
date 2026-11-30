@@ -89,8 +89,6 @@ inline constexpr double k_spine_ridge_fall_share = 0.5;
 ///   (`k_root_inner_x_mm + k_thruster_stalk_radius_mm`), the medium's and heavy's 15 mm more for
 ///   the corner roots (engineering, measured). Each lies strictly between
 ///   `spineRidgeHalfWidthMm(suit, F)` and `spineRidgeHalfWidthMm(suit, T)`.
-/// \todo ISSUE 26-11-26-01 DEEP heavy foot: scales compressed into comb streaks under the lower
-/// launcher
 inline constexpr std::array<double, 3> k_spine_foot_half_width_mm{52.0, 67.0, 67.0};
 
 /// \brief How much wider (mm) the spine ridge's foot is at its bottom `B` than at the stow floor
@@ -277,6 +275,26 @@ inline constexpr double k_spine_ridge_crown_share = 1.0;
 /// \pre `suit` valid.
 [[nodiscard]] PackBounds spineRidgeBounds(suit::SuitType suit);
 
+/// \brief The heavy's anvil as `spineRidgeOutsideMm` builds it, body frame (mm): `half_width`
+///   `X`, `front` `G`, `top` `U` (its rear is `L.backpack_rear`, its bottom `T =
+///   L.backpack_top`).
+struct SpineAnvil {
+    double half_width = 0.0;
+    double front = 0.0;
+    double top = 0.0;
+};
+
+/// \brief The anvil of `suit`'s spine ridge, or nullopt on a suit without one (no arm socket
+///   off the ridge's top: the light and the medium).
+/// \pre `suit` valid.
+/// \detail The same `X`, `G`, `U` as `spineRidgeOutsideMm`'s Doxygen defines. Consequences on a
+///   suit with an anvil: `X > spineRidgeHalfWidthMm(suit, T)`, `U > T`, `G > L.backpack_rear`;
+///   `(0, (L.backpack_rear + G) / 2, (T + U) / 2)` and `(X - 2t, (L.backpack_rear + G) / 2,
+///   U - 2t)` lie inside `spineRidgeOutsideMm` unless a firable column or the helmet's sweep carves
+///   them; `spineRidgeBounds(suit)` covers `|right| <= X + 2t`, `forward <= G + t`, `up <= U + 2t`
+///   (`t = k_pack_shell_mm`). Pure, deterministic.
+[[nodiscard]] std::optional<SpineAnvil> spineAnvil(suit::SuitType suit);
+
 /// \brief A shoulder arm's reach: its end lies at `|right| = k_spine_arm_reach_share |J.right|`,
 ///   `J` the drawn shoulder joint, unless a firable column stops it first (engineering).
 inline constexpr double k_spine_arm_reach_share = 0.75;
@@ -329,7 +347,6 @@ struct SpineShoulderArm {
 ///   `spineRidgeRearMm`) up to there, outside the arms' capsules grown by 2 `k_pack_shell_mm`,
 ///   `forward >= L.backpack_rear + rear_inset_mm`.
 /// \pre as `spineRidgeRearMm`.
-/// \todo ISSUE 26-11-25-07 The heavy's anvil top carries no faction skin
 [[nodiscard]] EntityMeshData buildSpineRidgeMesh(suit::SuitType suit, FrameOffsetMm chest_joint,
                                                  double rear_inset_mm = 0.0);
 
