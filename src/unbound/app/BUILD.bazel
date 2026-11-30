@@ -891,6 +891,7 @@ cc_library(
         "//src/unbound/audio:sound_types",
         "//src/unbound/render:api",
         "//src/unbound/replay:playback",
+        "//src/unbound/replay:time_remap",
         "//src/unbound/session:replay_capture_feed",
         "//src/unbound/session:session_view",
         "//src/unbound/sync",
