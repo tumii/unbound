@@ -144,88 +144,6 @@ std::size_t gunBodyClips(PlayerState const& state, SkeletonPose const& torso,
     return clips;
 }
 
-/// \brief The number of samples of the right arm's upper arm and forearm (their core radii) that
-///   lie within their radius of a part of `parts`.
-std::size_t armGunClips(BodyProportions const& p, HumanArmPose const& arm,
-                        std::vector<WeaponBoxPose> const& parts) {
-    std::size_t clips = 0;
-    auto const capsule = [&](Vec3<Length> const& a, Vec3<Length> const& b, double r0, double r1) {
-        double const length = magnitude(b - a).numerical_value_in(mm);
-        int const steps = std::max(1, static_cast<int>(std::ceil(length / k_sample_mm)));
-        for (int i = 0; i <= steps; ++i) {
-            double const t = static_cast<double>(i) / steps;
-            Vec3<Length> const c = a + (b - a) * t;
-            double const r = r0 + ((r1 - r0) * t);
-            for (WeaponBoxPose const& part : parts) {
-                if (boxDistanceMm(part, c) < r) {
-                    ++clips;
-                    break;
-                }
-            }
-        }
-    };
-    auto const mm_of = [](MilliMeterI32 v) {
-        return static_cast<double>(v.numerical_value_in(mm));
-    };
-    capsule(arm.shoulder, arm.elbow, mm_of(p.upper_arm_radius.start),
-            mm_of(p.upper_arm_radius.end));
-    capsule(arm.elbow, arm.wrist, mm_of(p.forearm_radius.start), mm_of(p.forearm_radius.end));
-    return clips;
-}
-
-/// \brief Whether `kind` is a trunk part (head, jaw, neck, yoke, chest, abdomen, pelvis).
-bool trunkKind(BodyPartKind kind) {
-    switch (kind) {
-        case BodyPartKind::k_head:
-        case BodyPartKind::k_jaw:
-        case BodyPartKind::k_neck:
-        case BodyPartKind::k_yoke:
-        case BodyPartKind::k_chest:
-        case BodyPartKind::k_abdomen:
-        case BodyPartKind::k_pelvis:
-            return true;
-        default:
-            break;
-    }
-    return false;
-}
-
-/// \brief The number of the right arm's axis samples (every `k_sample_mm`, the upper arm's beyond
-///   its shoulder ball and its own start radius from the shoulder, the whole forearm), each with
-///   its core radius, that lie within that radius of a core trunk part of `state` posed on
-///   `torso`: the arm entering the trunk.
-std::size_t armTrunkClips(PlayerState const& state, SkeletonPose const& torso,
-                          BodyProportions const& p, HumanArmPose const& arm) {
-    BodyPartPoses const body = bodyPartPosesOn(state, torso, BodyLayer::k_core);
-    auto const mm_of = [](MilliMeterI32 v) {
-        return static_cast<double>(v.numerical_value_in(mm));
-    };
-    double const skip = mm_of(p.shoulder_joint_radius) + mm_of(p.upper_arm_radius.start);
-    std::size_t clips = 0;
-    auto const capsule = [&](Vec3<Length> const& a, Vec3<Length> const& b, double r0, double r1,
-                             double from_mm) {
-        double const length = magnitude(b - a).numerical_value_in(mm);
-        int const steps = std::max(1, static_cast<int>(std::ceil(length / k_sample_mm)));
-        for (int i = 0; i <= steps; ++i) {
-            double const t = static_cast<double>(i) / steps;
-            if (t * length < from_mm) continue;
-            Vec3<Length> const c = a + (b - a) * t;
-            double const r = r0 + ((r1 - r0) * t);
-            for (std::size_t j = 0; j < body.count; ++j) {
-                if (!trunkKind(body.parts[j].kind)) continue;
-                if (posedBodyPartOutsideMm(state, BodyLayer::k_core, body.parts[j], c) < r) {
-                    ++clips;
-                    break;
-                }
-            }
-        }
-    };
-    capsule(arm.shoulder, arm.elbow, mm_of(p.upper_arm_radius.start), mm_of(p.upper_arm_radius.end),
-            skip);
-    capsule(arm.elbow, arm.wrist, mm_of(p.forearm_radius.start), mm_of(p.forearm_radius.end), 0.0);
-    return clips;
-}
-
 /// \brief The right shoulder of `state` posed for `aim` and `motion`.
 Vec3<Length> rightShoulder(PlayerState const& state, WeaponAim const& aim,
                            BodyMotion const& motion) {
@@ -278,6 +196,7 @@ DirectionMilli barrelOf(double yaw_deg, double pitch_deg) {
 /// \brief The objective of a key: unyielding failures, yield entries, wrist excess, failure depth,
 ///   residual excess, distance from seed, aim error.
 struct Score {
+    std::size_t constraint = 0;
     std::size_t hard = 0;
     std::size_t yields = 0;
     double wrist = 0.0;
@@ -287,6 +206,7 @@ struct Score {
     double distance = 0.0;
     bool operator<(Score const& o) const {
         constexpr double k_eps = 1e-9;
+        if (constraint != o.constraint) return constraint < o.constraint;
         if (hard != o.hard) return hard < o.hard;
         if (yields != o.yields) return yields < o.yields;
         if (std::abs(wrist - o.wrist) > k_eps) return wrist < o.wrist;
@@ -357,8 +277,7 @@ HoldCase holdCase(suit::SuitType suit, HoldClass cls, weapon::WeaponType weapon,
     return c;
 }
 
-HoldMeasure measureHold(JointLimitTable const& table, HoldCase const& c, HoldCurve const& curve,
-                        bool exact) {
+HoldMeasure measureHold(JointLimitTable const& table, HoldCase const& c, HoldCurve const& curve) {
     PlayerState const& state = c.state;
     suit::SuitType const suit = state.spawn.suit_type;
     Category const carrier = holdClassCarrier(c.cls);
@@ -414,24 +333,14 @@ HoldMeasure measureHold(JointLimitTable const& table, HoldCase const& c, HoldCur
         }
         std::vector<WeaponBoxPose> const parts = gunParts(box, c.weapon, carrier, true);
         m.gun_clip = gunBodyClips(state, posed, parts);
-        if (exact) {
-            for (HeldArmPoseFinding const& f : heldArmPoseViolations(
-                     table, state, c.aim, c.motion, arms_posed, box, c.weapon, carrier)) {
-                if (f.arm != BodySide::k_right) continue;
-                if (f.kind == HeldArmViolationKind::k_limits) m.limits_ok = false;
-                if (f.kind == HeldArmViolationKind::k_limb ||
-                    f.kind == HeldArmViolationKind::k_arm_gun) {
-                    ++m.holder_clip;
-                }
+        for (HeldArmPoseFinding const& f : heldArmPoseViolations(
+                 table, state, c.aim, c.motion, arms_posed, box, c.weapon, carrier)) {
+            if (f.arm != BodySide::k_right) continue;
+            if (f.kind == HeldArmViolationKind::k_limits) m.limits_ok = false;
+            if (f.kind == HeldArmViolationKind::k_limb ||
+                f.kind == HeldArmViolationKind::k_arm_gun) {
+                ++m.holder_clip;
             }
-        } else {
-            SkeletonPose const skeleton =
-                detail::skeletonWithArms(state, c.aim, arms_posed, c.motion);
-            m.limits_ok =
-                withinJointLimits(table, skeleton).limb_ok[toUnderlying(Limb::k_right_arm)] ||
-                (withinAnatomy(table, skeleton).limb_ok[toUnderlying(Limb::k_right_arm)] &&
-                 armTrunkClips(state, posed, p, arms_posed.right) == 0);
-            m.holder_clip = armGunClips(p, arms_posed.right, parts);
         }
     } else {
         double const side = c.cls == HoldClass::k_arm ? 1.0 : -1.0;
@@ -585,33 +494,6 @@ bool holdResidual(HoldClass cls, double pitch_deg, HoldMeasure const& m) {
 
 std::span<double const> holdCheckPitches() { return k_check_pitches; }
 
-std::vector<weapon::WeaponType> holdRepresentatives(std::vector<weapon::WeaponType> const& guns) {
-    std::vector<weapon::WeaponType> picked;
-    auto const add = [&](weapon::WeaponType w) {
-        if (std::find(picked.begin(), picked.end(), w) == picked.end()) picked.push_back(w);
-    };
-    auto const extent = [](weapon::WeaponType w, int axis) {
-        FrameOffsetMm const h = w == weapon::WeaponType::k_grapple ? k_grapple_launcher_half_extents
-                                                                   : weaponBoxHalfExtents(w);
-        MilliMeterI32 const v = axis == 0 ? h.right : axis == 1 ? h.forward : h.up;
-        return v.numerical_value_in(mm);
-    };
-    for (int axis = 0; axis < 3; ++axis) {
-        for (bool const largest : {false, true}) {
-            std::optional<weapon::WeaponType> best;
-            for (weapon::WeaponType const w : guns) {
-                if (!best.has_value() || (largest ? extent(w, axis) > extent(*best, axis)
-                                                  : extent(w, axis) < extent(*best, axis))) {
-                    best = w;
-                }
-            }
-            if (best.has_value()) add(*best);
-        }
-    }
-    std::sort(picked.begin(), picked.end());
-    return picked;
-}
-
 std::vector<HoldSampleReport> holdReport(JointLimitTable const& table, suit::SuitType suit,
                                          HoldClass cls, HoldCurve const& curve) {
     std::vector<weapon::WeaponType> const guns = holdGunSet(suit, cls);
@@ -622,22 +504,24 @@ std::vector<HoldSampleReport> holdReport(JointLimitTable const& table, suit::Sui
         return HoldSampleReport{
             .weapon = w,
             .pitch_deg = pitch,
-            .measure = measureHold(table, holdCase(suit, cls, w, pitch), curve, true)};
+            .measure = measureHold(table, holdCase(suit, cls, w, pitch), curve)};
     });
 }
 
 HoldSearchResult searchHold(JointLimitTable const& table, suit::SuitType suit, HoldClass cls,
-                            HoldCurve const& seed, SuitHoldCurves const& curves, double budget_s) {
+                            HoldCurve const& seed, SuitHoldCurves const& curves,
+                            std::size_t key_evaluations) {
     using Clock = std::chrono::steady_clock;
     Clock::time_point const start = Clock::now();
-    std::vector<weapon::WeaponType> const guns = holdRepresentatives(holdGunSet(suit, cls));
+    std::vector<weapon::WeaponType> const guns = holdGunSet(suit, cls);
     std::optional<HoldClass> const partner =
         cls == HoldClass::k_small    ? std::optional<HoldClass>{HoldClass::k_medium}
         : cls == HoldClass::k_medium ? std::optional<HoldClass>{HoldClass::k_small}
                                      : std::nullopt;
     bool const partner_held = partner.has_value() && !holdGunSet(suit, *partner).empty();
     HoldCurve curve = seed;
-    double const share = budget_s / static_cast<double>(k_hold_key_count);
+    std::array<std::size_t, k_hold_key_count> evaluations{};
+    std::array<bool, k_hold_key_count> capped{};
     for (std::size_t k = 0; k < k_hold_key_count; ++k) {
         Clock::time_point const key_start = Clock::now();
         double const low = k == 0 ? -90.0 : static_cast<double>(k_hold_key_pitches_deg[k - 1]);
@@ -655,16 +539,17 @@ HoldSearchResult searchHold(JointLimitTable const& table, suit::SuitType suit, H
         auto const evaluate = [&](HoldKey const& key) {
             HoldCurve trial = curve;
             trial[k] = key;
-            std::vector<HoldMeasure> measures;
-            for (HoldCase const& one : cases) measures.push_back(measureHold(table, one, trial));
+            ++evaluations[k];
+            std::vector<HoldMeasure> const measures = parallelMap<HoldMeasure>(
+                cases.size(), [&](std::size_t i) { return measureHold(table, cases[i], trial); });
             Score score;
             for (std::size_t i = 0; i < cases.size(); ++i) {
                 double const pitch = cases[i].pitch_deg;
+                if (holdUnyieldingFailure(cls, pitch, measures[i])) ++score.hard;
+                score.yields += holdYieldKinds(cls, pitch, measures[i]).size();
                 score.wrist += holdWristExcessDeg(cls, pitch, measures[i]);
                 HoldMeasure m = measures[i];
                 m.wrist.reset();
-                if (holdUnyieldingFailure(cls, pitch, m)) ++score.hard;
-                score.yields += holdYieldKinds(cls, pitch, m).size();
                 if (holdHardFailure(cls, pitch, m)) score.depth += holdFailureDepth(cls, pitch, m);
                 if (holdResidual(cls, pitch, m)) {
                     score.residual +=
@@ -680,11 +565,11 @@ HoldSearchResult searchHold(JointLimitTable const& table, suit::SuitType suit, H
                 double const df = (key.grip.forward - other.grip.forward).numerical_value_in(mm);
                 double const du = (key.grip.up - other.grip.up).numerical_value_in(mm);
                 if (std::sqrt((dr * dr) + (df * df) + (du * du)) > k_hold_small_medium_spread_mm) {
-                    ++score.hard;
+                    ++score.constraint;
                 }
             }
             if (cls == HoldClass::k_side_arm && key.grip.right < k_hold_side_arm_grip_right_min) {
-                score.hard += 1000;
+                ++score.constraint;
             }
             auto const l1 = [](FrameOffsetMm a, FrameOffsetMm b) {
                 return std::abs((a.right - b.right).numerical_value_in(mm)) +
@@ -698,9 +583,6 @@ HoldSearchResult searchHold(JointLimitTable const& table, suit::SuitType suit, H
         HoldKey best = curve[k];
         Score best_score = evaluate(best);
         Score const seed_score = best_score;
-        auto const out_of_time = [&] {
-            return std::chrono::duration<double>(Clock::now() - key_start).count() > share;
-        };
         bool stopped = false;
         for (std::size_t level = 0; level < 7 && !stopped; ++level) {
             constexpr std::array<int, 7> k_mm_steps = {80, 40, 20, 10, 5, 2, 1};
@@ -710,7 +592,7 @@ HoldSearchResult searchHold(JointLimitTable const& table, suit::SuitType suit, H
                 std::optional<std::pair<Score, HoldKey>> step_best;
                 for (int parameter = 0; parameter < 8 && !stopped; ++parameter) {
                     for (int const sign : {-1, 1}) {
-                        if (out_of_time()) {
+                        if (evaluations[k] >= key_evaluations) {
                             stopped = true;
                             break;
                         }
@@ -763,13 +645,15 @@ HoldSearchResult searchHold(JointLimitTable const& table, suit::SuitType suit, H
         }
         curve[k] = best;
         std::fprintf(stderr,
-                     "[hold] %s class %d key %d: hard %zu -> %zu, residual %.4f -> %.4f, aim %.2f "
-                     "-> %.2f deg (%.1f s)%s\n",
+                     "[hold] %s class %d key %d: constraint %zu -> %zu, hard %zu -> %zu, residual "
+                     "%.4f -> %.4f, aim %.2f -> %.2f deg, evals %zu (%.1f s)%s\n",
                      std::string(suit::name(suit)).c_str(), static_cast<int>(cls),
-                     k_hold_key_pitches_deg[k], seed_score.hard, best_score.hard,
-                     seed_score.residual, best_score.residual, seed_score.aim, best_score.aim,
+                     k_hold_key_pitches_deg[k], seed_score.constraint, best_score.constraint,
+                     seed_score.hard, best_score.hard, seed_score.residual, best_score.residual,
+                     seed_score.aim, best_score.aim, evaluations[k],
                      std::chrono::duration<double>(Clock::now() - key_start).count(),
-                     stopped ? " (budget)" : "");
+                     stopped ? " (cap)" : "");
+        capped[k] = stopped;
     }
     std::size_t hard = 0;
     std::size_t yields = 0;
@@ -780,6 +664,8 @@ HoldSearchResult searchHold(JointLimitTable const& table, suit::SuitType suit, H
     return HoldSearchResult{.curve = curve,
                             .hard_failures = hard,
                             .yields = yields,
+                            .evaluations = evaluations,
+                            .capped = capped,
                             .seconds = std::chrono::duration<double>(Clock::now() - start).count()};
 }
 
