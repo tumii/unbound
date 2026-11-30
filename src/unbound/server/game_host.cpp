@@ -137,6 +137,17 @@ bool GameHost::placeAgent(std::uint64_t agent_id, PlayerState state) {
     return m_server.resetAgent(agent_id, std::move(state));
 }
 
+bool GameHost::stageLiveMatch(std::array<std::int64_t, k_max_teams + 1> const& team_scores,
+                              std::int64_t clock_left_s) {
+    if (!m_server.stageLiveMatch(team_scores, clock_left_s)) return false;
+    broadcastAndFeed(encodeMatchState(matchState()));
+    return true;
+}
+
+bool GameHost::stageFlagCarry(std::uint8_t flag_team, std::uint64_t agent_id) {
+    return m_server.stageFlagCarry(flag_team, agent_id);
+}
+
 void GameHost::configureServerInfo(std::string server_name, std::string map_name, int max_players,
                                    bool local_player_is_playing) {
     m_server_info_base.server_name = std::move(server_name);
