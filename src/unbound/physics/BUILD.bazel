@@ -822,6 +822,30 @@ cc_test(
     ],
 )
 
+# The katabatic_t2 building window against every suit's muzzle and launch-check heights and capsule.
+cc_test(
+    name = "katabatic_t2_window_test",
+    srcs = ["katabatic_t2_window_test.cc"],
+    data = ["//maps:katabatic_t2_ubdmap"],
+    deps = [
+        ":sim",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:structure_contains",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:arm_item",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "weapon_pose_test",
     srcs = ["weapon_pose_test.cc"],
