@@ -459,6 +459,7 @@ class MainTest(_TmpCase):
             self.assertEqual(code, 2, font)
             self.assertIn(f"edit: font path must not contain ' or ': {font}", err)
 
+    # ISSUE 26-11-30-02 clip_edit unit test depends on fc-match being installed
     def _real_run_with_fc_match(self, stdout, returncode=0):
         """A real run whose only permitted subprocess is fc-match, faked to print `stdout`."""
         (self.dir / "a.mp4").write_bytes(b"")

@@ -1573,6 +1573,10 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Correct: the gun turns to a point ahead of the strafing target and bolts meet its body. With `:120` the turn-in is visibly smoothed and the bolts trail the target and miss (no kill): the lag trails a crossing target by design.
   - Wrong: without lag, bolts pass behind the target or the gun points at the body as with `aim_at`.
   - Over-corrected: bolts pass in front of the target.
+
+- P-REP-21 Clip edit: point `tools/clip_edit/examples/demo_edit.json`'s `clips` at two real captures (or any two mp4 files with sound), run `python3 tools/clip_edit/edit.py tools/clip_edit/examples/demo_edit.json generated/clip/out.mp4` and watch `out.mp4`.
+  - Correct: a cut at the first boundary, a soft crossfade at the second, a centred title that fades in and out, a lower-third, and music ducked under game sound.
+  - Wrong: a black flash at a cut, a title flicker, or audio out of sync after the crossfade.
 ## FUNNEL Spawn screen column
 
 - P-FUNNEL-01 `./play --host`, fresh join. Correct: only SELECT TEAM bright; the map dim; the compact scoreboard over the lower two panels. Hover CORE, then DEEP: each lights its own zones only while hovered. Wrong: zones light without a hover, or the map stays bright. Over-corrected: the map so dark the zones are unreadable.
