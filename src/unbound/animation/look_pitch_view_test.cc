@@ -154,6 +154,7 @@ bool checkedOnTheRay(BodyPartPose const& part, RayParts which) {
     return !armPart(part);
 }
 
+// ISSUE 26-11-30-08 Held-gun view-ray exemptions have no header behind them
 // The guns whose box the view ray crosses, measured, not promised (firingWeaponPose).
 bool demotedGun(weapon::WeaponType w) {
     switch (w) {
