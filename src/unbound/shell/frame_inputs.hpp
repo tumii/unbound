@@ -167,6 +167,8 @@ struct ShellMap {
     double max_terrain_mm = 0.0;  ///< the map's highest terrain (app::maxTerrainHeightMm)
 };
 
+struct CameraTrack;  // shell/camera_track.hpp
+
 /// \brief Launch-time constants the frame logic reads, built once by the app before the frame loop.
 struct ShellSession {
     bool local_play = false;              ///< the in-process local session (no network)
@@ -184,6 +186,10 @@ struct ShellSession {
     Vec3d ego_start_mm{};                 ///< the placeholder body's feet before any spawn (mm)
     /// A replay's start camera follows its recorded viewer in third person instead of first.
     bool replay_follow_third = false;
+    /// In a replay, the authored camera track whose shot (cameraTrackShot at displayedRecordingNs)
+    /// replaces the drawn camera and FOV; the follow state, HUD and listener are unchanged. Null:
+    /// no track.
+    std::shared_ptr<CameraTrack const> camera_track;
 };
 
 /// \brief Everything one frame of the shell reads.

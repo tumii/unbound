@@ -1,11 +1,16 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
 
 #include "src/unbound/config/game_config.hpp"
+
+namespace unbound::shell {
+struct CameraTrack;  // shell/camera_track.hpp
+}  // namespace unbound::shell
 
 namespace unbound::app {
 
@@ -26,6 +31,7 @@ struct CaptureOptions {
     int speed_percent = 100;        ///< --capture-speed
     std::string hud_set = "video";  ///< --capture-hud: the config dir's <set>.hud.cfg
     bool third_person = false;      ///< --capture-view third (default first)
+    std::string track_path;         ///< --capture-track FILE; empty: no track
 };
 
 /// \brief parseCaptureOptions' result: options exactly when error is empty.
@@ -40,7 +46,8 @@ struct CaptureParse {
 ///   alone. Read left to right; a later repeat of a flag wins. The first failure, in this order,
 ///   becomes `error`:
 ///   1. Per flag in argv order: a flag other than --capture, --capture-fps, --capture-size,
-///      --capture-from, --capture-to, --capture-speed, --capture-hud, --capture-view gives
+///      --capture-from, --capture-to, --capture-speed, --capture-hud, --capture-view,
+///      --capture-track gives
 ///      "unknown capture flag '<flag>'"; a flag with no value gives "<flag> needs a value"; a bad
 ///      value gives "invalid <flag> '<value>'", with these rules:
 ///      - --capture: non-empty;
@@ -51,7 +58,8 @@ struct CaptureParse {
 ///      - --capture-speed: a decimal integer in k_playback_speed_step_percent ..
 ///        k_playback_speed_max_percent that is a multiple of k_playback_speed_step_percent;
 ///      - --capture-hud: isValidConfigName;
-///      - --capture-view: "first" or "third".
+///      - --capture-view: "first" or "third";
+///      - --capture-track: non-empty.
 ///      A decimal integer is the whole string read by std::from_chars (no '+', no spaces).
 ///   2. No --capture at all: "capture flags need --capture DIR".
 ///   3. With from = the --capture-from value * 1'000'000 (else start_ns) and to likewise (else
@@ -101,5 +109,20 @@ struct CaptureParse {
 [[nodiscard]] std::optional<std::string> applyCaptureHud(std::string const& config_dir,
                                                          std::string const& set,
                                                          GameConfig* config);
+
+/// \brief loadCaptureTrack's result: a track exactly when error is empty.
+struct CaptureTrackLoad {
+    std::shared_ptr<shell::CameraTrack const> track;
+    std::string error;
+};
+
+/// \brief Reads and parses the .track file at `path`.
+/// \detail "--capture-track: cannot read <path>" when `path` is not a regular file
+///   (std::filesystem::is_regular_file false: missing, a directory, ...) or reading fails;
+///   "--capture-track: <path>:<line>: <message>" for a parse error of a line and
+///   "--capture-track: <path>: <message>" for one of line 0 (parseCameraTrack's message). On
+///   error `track` is null.
+/// \pre path is non-empty.
+[[nodiscard]] CaptureTrackLoad loadCaptureTrack(std::string const& path);
 
 }  // namespace unbound::app
