@@ -1,6 +1,6 @@
 # Unattended run 2026-11-29
 
-Next: D4, O2
+Next: D5, O2
 
 Lanes: video (plans from planner-11-27), hover and jet (plans from planner-27-aux).
 
@@ -9,6 +9,7 @@ Lanes: video (plans from planner-11-27), hover and jet (plans from planner-27-au
 - D1: scene-aim-lead merged without a fix round for the one confirmed contract gap (missing-value error text undocumented in `parseSceneArgs`): it predates the branch and is a nit; filed as issue 26-11-29-01.
 - D2: hover-in-place: the plan's `|hover accel| >= g` invariant is false for a rising velocity; law kept as planned (a rising hover brakes its climb), headers corrected to `<= T` always and `>= g` only when not rising; planner-27-aux told. Side effect for the developer: around +2.45 m/s climb the hover drains almost nothing for a few ticks.
 - D3: deleted the finished PLAN-hover-in-place although it carried the planner's uncommitted correction of the same invariant; the correction is reflected in the merged headers and in the simulation status.
+- D4: scene-staging-server and clip-edit merged with their remaining confirmed nit gaps filed instead of a further round (where a carried flag sits after a tick belongs to the flag step: 26-11-30-01; a clip_edit unit test that needs fc-match on the host: 26-11-30-02).
 
 ## Open points
 
@@ -27,5 +28,21 @@ Checklist: STATUS touched: status/maps.md scene viewer bullet (summary unchanged
 Jet alone now brakes to a standstill and drains by the thrust it uses; one round fixed the plan's false `>= g` bound in Doxygen and tests, law unchanged; reviewer mergeable after it, no art critic (physics only).
 MERGED dd1c29a, 874 unit + 14 smoke tests; kernel hash and snapshot version unchanged.
 Checklist: STATUS touched: status/simulation.md jet bullet (summary still holds); issues unchanged: none filed, none closed; PLAYTEST touched: P-MOV-33; KEYS unchanged: no bindings; MAP touched: kinematics steer and jet_hover; plan deleted; worktree removed; no journals.
+
+### PLAN-scene-staging-server (video lane)
+
+`GameServer`/`GameHost` gained `stageLiveMatch` and `stageFlagCarry`, so a scene replay can start mid-match; one round, reviewer mergeable with nits.
+MERGED bd68458, 876 unit + 14 smoke tests; kernel hash and snapshot version unchanged.
+Checklist: STATUS touched: status/network.md scripted replays bullet; issues touched: 26-11-30-01 filed with code link; PLAYTEST unchanged: exercised by PLAN-scene-staging; KEYS unchanged; MAP unchanged: no new header or target outside tests; plan deleted; worktree removed; no journals.
+
+### PLAN-clip-edit (video lane)
+
+`tools/clip_edit` renders a JSON edit list to a finished mp4 with ffmpeg; round 1 made an unreadable edit list exit 2, checked the fc-match font path and documented every message.
+MERGED e77f5ed, 877 unit + 15 smoke tests (the smoke renders a real clip).
+Checklist: STATUS touched: status/maps.md clip edit bullet; issues touched: 26-11-30-02 filed with code link; PLAYTEST touched: P-REP-21; KEYS unchanged; MAP touched: tools/clip_edit; plan deleted; worktree removed; no journals.
+
+### PLAN-scene-staging (video lane)
+
+In flight.
 
 ## Points of attention
