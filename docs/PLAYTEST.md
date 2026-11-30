@@ -1013,6 +1013,14 @@ Settings: local `./play`, default `hud` config (delete the personal hud file so 
   5. Look at the pack's upper corners above the shoulders.
      - Wrong: a new notch or hole that was not there before.
   - Judge: at `self_view high` the backpedal flames run from the lower corners to near the crosshair (four on the heavy); say whether that clutters play.
+- P-REN-139 Ceiling cutaway in top views (`./play --host`, 1280x720):
+  - (a) `ubd_stalactite`: the spawn screen shows the cave floor, the plateau, the bowls and both bases with their flag boxes, no roof and no hanging stalactites. The cave walls read as a flat-topped ring.
+  - (b) In play on `ubd_stalactite`, suicide (K) and watch the zoom-out. The roof vanishes once the camera rises above the map's top, and the top view shows the floor and other players, with no roof shadow.
+  - (c) `ubd_cave`: the spawn screen and top view show the floor with no floating skylight rings.
+  - (d) `ubd_rabbit_hole` and `ubd_skatepark`: the spawn screen and top view are unchanged from today.
+  - (e) Jet as high as possible on `ubd_stalactite` and `ubd_rabbit_hole` in first and third person: nothing ever disappears.
+  Wrong: holes showing sky colour inside the play area, floating wall rings, a flag stand floating without its box, or the outdoor surface missing on rabbit_hole. Over-corrected: floor-standing pillars or base structures missing.
+  - Also judge: the one-frame switch as the zoom-out passes the terrain top (intended, or reads as a glitch?); thin light circles on `ubd_cave`'s cut floor in a high free view (floor region outlines, or outlines of the dropped shafts?); small red glows in the pits under `ubd_stalactite`'s central platform (hidden crystals' lights without a source?). `ubd_cave`'s overview is dark and low-contrast: ISSUE 26-11-30-15.
 - P-HUD-01 Minimap (`ubdev_rolling_hills`, HUD tab line 15; sizes and ranges are in `tools/scene_viewer/scenes/hud_a_minimap.sh`):
   - `range=200`: scrolls to map edge, outside is background, no jump.
   - F8 alive: minimap stays, white ring vanishes; following a bot gives it the ring and centres on it when `range>0` (Wrong: minimap gone without a body).
