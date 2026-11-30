@@ -41,6 +41,14 @@ team 2 pad, team 1 tower, team 2 tower; every piece "ground_relative": false:
   45 deg face) and the window x 12..17, y 20..28, z 8.25..9.42; ramp wedge x -2..2, y 20..28,
   z -4.5..0 rising toward +y; porch roof x 15..23, y 14..34, z 7..8 on posts x 22..23, y 14..15
   and y 33..34, z 0..7.
+- vehicle pad (pad frame u, v): deck box u -21.15..21.15, v -41..25, z -2..2, top insets 0.4 m on
+  -u and +u; four feet 4 x 4 m centred (+-9, 11) and (+-9, -27), z -8..-2; one ramp wedge
+  u -10..10, v 25..41, z -2.5..2 rising toward -v (onto the deck); side rails u 19.25..20.75 and
+  -20.75..-19.25, v -39..9, z 2..4, each with three teeth 1.5 x 2 m, z 4..5, centred on the rail
+  at v 5.88, -2 and -10; back wall u -20.75..20.75, v -41..-39, z 2..4.
+- side tower (tower frame u, v): top deck box u -7..7, v -11..10.5, z 51..54; two half-disc
+  balconies, frustums centred (+-7, -0.25), z 52..54, radius 10.75 m (the deck's half width),
+  flush with the deck top.
 
 The generator exits 1 without writing when a removal count differs from the numbers above or a
 region lies more than 70 m from both base origins. It prints one summary line:
@@ -252,11 +260,23 @@ def base_pieces():
 
 
 def pad_pieces():
-    return []
+    """The vehicle pad: deck, feet, one ramp, rails with teeth, back wall."""
+    pieces = [box(-21.15, 21.15, -41, 25, -2, 2, top_inset=(0.4, 0.4, 0.0, 0.0))]
+    for u, v in ((9, 11), (-9, 11), (9, -27), (-9, -27)):
+        pieces.append(box(u - 2, u + 2, v - 2, v + 2, -8, -2))
+    pieces.append({"kind": "wedge", "center": (0.0, 33.0, -0.25), "half": (8.0, 10.0, 2.25), "yaw": -90.0})
+    for u0, u1 in ((19.25, 20.75), (-20.75, -19.25)):
+        pieces.append(box(u0, u1, -39, 9, 2, 4))
+        for v in (5.88, -2.0, -10.0):
+            pieces.append(box(u0, u1, v - 1, v + 1, 4, 5))
+    pieces.append(box(-20.75, 20.75, -41, -39, 2, 4))
+    return pieces
 
 
 def tower_pieces():
-    return []
+    """The side tower's top deck and its two half-disc balconies."""
+    return [box(-7, 7, -11, 10.5, 51, 54), frustum(7.0, -0.25, 52, 54, 10.75, 10.75),
+            frustum(-7.0, -0.25, 52, 54, 10.75, 10.75)]
 
 
 def build_manifest(src):
