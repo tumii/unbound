@@ -140,4 +140,14 @@ Start-up loads its map as a staged load under the progress box on a map-less ren
 MERGED e34b3d8, 895 unit + 16 smoke.
 Checklist: STATUS unchanged; presentation touched: start-up load; issues unchanged; PLAYTEST touched: P-SHELL-10; KEYS unchanged; MAP unchanged; plan deleted; worktree removed; no journals.
 
+### loadout-refused-notice
+A saved-loadout pick the suit cap refuses shows a red notice with a reason line; the capped respawn confirm carries the same reason. Clean round 1, reviewer_low mergeable (nit: the plan's cap example was off by one for the uncounted local player; tests use the corrected numbers). Unphotographed (the viewer cannot stage a refused pick): P-HUD-56.
+MERGED 4e040a5, 895 unit + 16 smoke.
+Checklist: STATUS unchanged; presentation touched: join funnel notice; issues unchanged; PLAYTEST touched: P-HUD-56; KEYS unchanged; MAP unchanged; plan deleted; worktree removed; no journals.
+
+### icon-u-margin
+The icon's U shrinks to scale 2.8 behind a new `ICON_GAP` dark-gap rule (least gap about 26.1 units). Clean round 1, reviewer_low mergeable (nits: one unwrapped docstring line, one inline test comment). Unphotographed (window icon): P-SHELL-11.
+MERGED 75131e7, 895 unit + 16 smoke.
+Checklist: STATUS unchanged; presentation touched: window icon; issues touched: 26-11-25-20 core width noted stale, 26-11-25-21 kept; PLAYTEST touched: P-SHELL-11; KEYS unchanged; MAP unchanged; plan deleted; worktree removed; no journals.
+
 ## Points of attention
