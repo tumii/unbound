@@ -27,6 +27,7 @@
 #include "unbound/game/bot_name.hpp"
 #include "unbound/game/voice_rate.hpp"
 #include "unbound/kinematics/deployable.hpp"
+#include "unbound/kinematics/flag.hpp"
 #include "unbound/kinematics/presentation_fold.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/deployable.hpp"
@@ -574,6 +575,48 @@ void GameServer::rejectAll(std::uint64_t agent_id, std::vector<AgentAction> cons
         m_verdicts.emplace_back(agent_id, verdict);
         ++m_actions_rejected;
     }
+}
+
+bool GameServer::stageLiveMatch(std::array<std::int64_t, k_max_teams + 1> const& team_scores,
+                                std::int64_t clock_left_s) {
+    if (m_match.phase != MatchPhase::k_live || clock_left_s < 0) return false;
+    if (clock_left_s > 0 &&
+        (m_match.rules.time_limit_s == 0 ||
+         clock_left_s > static_cast<std::int64_t>(m_match.rules.time_limit_s))) {
+        return false;
+    }
+    m_match.team_scores = team_scores;
+    if (clock_left_s > 0) {
+        std::int64_t const elapsed_s =
+            static_cast<std::int64_t>(m_match.rules.time_limit_s) - clock_left_s;
+        m_match.phase_start_tick =
+            tickFromNanos(toNanos(m_world.tick) - elapsed_s * 1'000'000'000LL);
+    }
+    return true;
+}
+
+bool GameServer::stageFlagCarry(std::uint8_t flag_team, std::uint64_t agent_id) {
+    auto const agent =
+        std::find_if(m_world.agents.begin(), m_world.agents.end(),
+                     [&](PlayerState const& a) { return a.spawn.agent_id == agent_id; });
+    if (agent == m_world.agents.end()) return false;
+    if (flagIndexHeldBy(m_world.flags, agent_id).has_value()) return false;
+    auto const flag =
+        std::find_if(m_world.flags.begin(), m_world.flags.end(), [&](FlagState const& f) {
+            return f.spawn.team_id == flag_team && f.live.phase == FlagPhase::k_home;
+        });
+    if (flag == m_world.flags.end()) return false;
+    agent->live.arm.item = ArmItem::k_flag;
+    agent->live.arm.items_ready = 1;
+    agent->live.arm.refill_remaining_ns = 0 * ns;
+    agent->live.arm.charge_ns = 0 * ns;
+    agent->live.arm.cooldown_remaining = 0 * ns;
+    flag->live.phase = FlagPhase::k_carried;
+    flag->live.holder = agent_id;
+    flag->live.position = agent->live.body.position;
+    flag->live.velocity = Vec3<ExactSpeed>{};
+    flag->live.return_remaining_ns = 0 * ns;
+    return true;
 }
 
 bool GameServer::resetAgent(std::uint64_t agent_id, PlayerState state) {

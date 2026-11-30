@@ -225,6 +225,35 @@ class GameServer {
     ///   `state`'s value.
     bool resetAgent(std::uint64_t agent_id, PlayerState state);
 
+    /// \brief Stages the live match for a scripted scene: replaces the team scores and, with
+    ///   `clock_left_s > 0`, sets the live clock to end `clock_left_s` seconds from now.
+    /// \pre Between ticks.
+    /// \detail Returns false and changes nothing when the phase is not `MatchPhase::k_live`, when
+    ///   `clock_left_s < 0`, or when `clock_left_s > 0` and either `modeRules().time_limit_s == 0`
+    ///   (no live clock) or `clock_left_s > modeRules().time_limit_s`. Otherwise:
+    ///   `match().team_scores == team_scores`; with `clock_left_s > 0`, `match().phase_start_tick`
+    ///   becomes `state().tick - (time_limit_s - clock_left_s) s`, so `phaseEndsNs() ==
+    ///   toNanos(state().tick) + clock_left_s * 1e9`; with `clock_left_s == 0` the clock is
+    ///   untouched. Returns true. Scores are not checked against `score_limit`: a staged score at
+    ///   the limit ends the match on the next tick, as a scored one would. No match event, no chat
+    ///   line, no world change.
+    bool stageLiveMatch(std::array<std::int64_t, k_max_teams + 1> const& team_scores,
+                        std::int64_t clock_left_s);
+
+    /// \brief Stages a carried flag: the first flag in `state().flags` order with
+    ///   `spawn.team_id == flag_team` and `live.phase == k_home` becomes carried by the body
+    ///   `agent_id`, with the field writes of a grab.
+    /// \pre Between ticks.
+    /// \detail Returns false and changes nothing when `agent_id` has no body, when a flag already
+    ///   has `live.holder == agent_id` and phase `k_carried` (`flagIndexHeldBy`), or when no flag
+    ///   of `flag_team` is at home. Otherwise the agent's `live.arm` gets `item = k_flag`,
+    ///   `items_ready = 1`, `refill_remaining_ns = 0`, `charge_ns = 0`, `cooldown_remaining = 0`,
+    ///   and the flag gets `live.phase = k_carried`, `holder = agent_id`, `position = the agent's
+    ///   live.body.position`, `velocity = 0`, `return_remaining_ns = 0`. Returns true. No
+    ///   FlagEvent, no match event. A carrier of its own team's flag is not refused here (callers
+    ///   decide); the flag rules then treat it as they treat any carried flag.
+    bool stageFlagCarry(std::uint8_t flag_team, std::uint64_t agent_id);
+
     /// \brief Replaces a living agent's inventory in place -- `weapons`, `current_slot`, every
     ///   `slot_cooldown_remaining` zeroed, and every `magazine_rounds`/`magazine_reload_remaining`
     ///   re-stamped from the new weapons (same rule as a fresh spawn), the spin (`slots.spin_ns`)
