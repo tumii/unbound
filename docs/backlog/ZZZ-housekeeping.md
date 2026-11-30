@@ -1,14 +1,13 @@
 THIS IS NOT A BACKLOG ITEM BUT RATHER THE HUMAN SCRATCHPAD TO PERSIST FINDINGS/IDEAS PRE BACKLOG ITEM
 
 RUNWAY
-* alpha lane: do sidearm, then finish backside leftovers, hover+thruster animations, then visual fidelity leftovers; finally: TRAILER stuff; then new maps
-* omega lane: misc playtest findings, map fixes, map renames, versioning, copyright header (then prep playtest01 should be done/removed), homepage improvements?
+* alpha lane: finish backside leftovers, then visual fidelity leftovers; then new maps
+* omega lane: map fixes, versioning, copyright header, homepage improvements?
 
 * next:
-  * pressing k during camera zoom out resets => once you have no body, k should only trigger the respawn
+  * zoom out on maps with ceiling -> do not draw ceiling?!
   * message if a loadout is not available (instead of the Loadout X selected => make text red, change to not selectable and give a second line with reason why (e.g., overall restriction of 1/3 of the team heavy, or due to global limit to X, which has the special case 0: light/medium/heavy suits disabled))
   * unbound tray logo: increase margin between U and shield border to double what it is now.
-  * investigate: loading bar during loading: how much effort would it be to add one
   * add copyright header to all files (/// (c) copyright 2026 Benjamin `tumi` Heinrich. All rights reserved.) and a `LICENSE.md` at the repo root that clarifies non-commercial re-use as okay if kudos are given. You will know the right license for that.
 * replay hash and kernel versioning shall be revamped to the format: YYCWA, where
   - YY last to digits of the year
@@ -16,12 +15,9 @@ RUNWAY
   - A letter counting up A-Z
   - hashes shall only be updated at the end of a plan series/feature branch, not for every in-between merge
   * raindance maps: green not brown!
-  * all default spawn zones behind the flags are to be at least a third of the widths wide: max(current_width, map_width/3) and cover at least half the distance to the oob wall behind the base max(current_depth, distance_spawn_zone_front_to_rear_oob_grid / 2)
-  * map improvements for arx, part 2
+  * map improvements for arx, part 3
   * map improvements kata_t2, t2_riverdance
   * investigate automation of map improvements now that we have examples
-  * stop pruning map string, the overlap to the event feed is minimal
-  * new map: stalactite *(add sketch photo)
   * logo animation
   * hype trailers from generated recordings => video, all by ai (large plan, do sunday, we need results by monday)
   * new map (still needs better concept): closer quarters
