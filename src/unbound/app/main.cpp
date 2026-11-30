@@ -107,6 +107,7 @@
 #include "src/unbound/session/session_view.hpp"
 #include "src/unbound/session/session_world.hpp"
 #include "src/unbound/session/sound_feed.hpp"
+#include "src/unbound/shell/camera_track.hpp"
 #include "src/unbound/shell/cameras.hpp"
 #include "src/unbound/shell/follow_camera_pose.hpp"
 #include "src/unbound/shell/frame_assembly.hpp"
@@ -1078,7 +1079,9 @@ int main(int argc, char** argv) {
                 capture_run.emplace(*capture_options, std::move(*replay_reader),
                                     std::filesystem::path(net.replay_path).filename().string(),
                                     voice_samples, kind_volumes_of(config),
-                                    volume_gain(config.master_volume_percent));
+                                    volume_gain(config.master_volume_percent),
+                                    capture_track ? capture_track->speed_keys
+                                                  : std::vector<unbound::replay::SpeedKey>{});
                 break;
             }
             physics_thread = std::jthread(
