@@ -16,7 +16,7 @@ Lanes: video (plans from planner-11-27), hover and jet (plans from planner-27-au
 
 - O1: P-MOV-33 step 5: is the nearly free climb decay of a rising hover acceptable (D2)?
 - O2: the CSVs in `guidance/` still name the wrist crossbows and ex-tip impalers; the game now says Impaler XS, Imploder XS and Imploder S/M/L. Edit the CSVs, or say the word for a `guidance/deviation-*.md`.
-- O3: your uncommitted `configs/default.loadouts.cfg` (melee `speed_lance` and other changes) fails `default_config_files_test` and `loadout_config_test` on the working tree; the committed tree is green. The tests still assume a sword in every default loadout and a clean parse; commit the file with the tests adjusted, or tell me to have a coder do it.
+- O3 (closed: fixed by test changes, loadouts file untouched): your uncommitted `configs/default.loadouts.cfg` (melee `speed_lance` and other changes) fails `default_config_files_test` and `loadout_config_test` on the working tree; the committed tree is green. The tests still assume a sword in every default loadout and a clean parse; commit the file with the tests adjusted, or tell me to have a coder do it.
 
 ## Plans
 
@@ -94,5 +94,15 @@ Checklist: STATUS unchanged (summary holds); network touched: camera track sente
 The light and medium side-arm holds keep the right elbow at least 20 mm out (a new hard rule in the hold search, new rows), the side-arm carry drops 300 mm, the medium pistol reload band starts at -36 and the magazine clearance is 7 mm; kernel hash re-pinned. Residuals regenerated to 404 (the plan said 406 from an older tree). One fix round (a stale hand-moved sentence, two nits; I read the docs-only diff myself, no closure tester since it removed text only); art critic mergeable, carry and reload unphotographed (my scripted batch missed both), medium wrist bend left to P-ARM-80; the unreachable -89 support rows became 26-11-30-10.
 MERGED 30e9ca2, 887 unit + 16 smoke (on the branch with main merged; main's own gate run is red only from the developer's uncommitted loadouts file, O3).
 Checklist: STATUS touched: kernel hash; animation touched: elbow rule, side-arm carry drop; issues touched: 26-11-30-10 filed with its code link; PLAYTEST touched: P-ARM-80; KEYS unchanged; MAP unchanged; plan deleted; worktree removed; no journals.
+
+### loadout tests (red main)
+The developer's default loadouts commit (eccea77) made `default_config_files_test` and `loadout_config_test` fail: the file was valid, the tests were not. Fixed with tests only: the melee check now asks for a melee-category weapon, the stub weapon list reads the file's own tokens; the loadouts file untouched. O3 is closed by this.
+MERGED b42a818, 887 unit + 16 smoke.
+Checklist: STATUS unchanged; status files unchanged; issues unchanged; PLAYTEST unchanged; KEYS unchanged; MAP unchanged; no plan; worktree removed; no journals.
+
+### replay-speed-remap
+Speed keys (`speed @<ms> <percent> [ramp <ms>]`) parse into camera tracks and `replay/time_remap` maps video time to recording time with smoothstep ramps; nothing applies them yet (replay-speed-capture). One fix round (a stale structural-deps comment, a Doxygen precision); the coder widened structural rule 14 so shell may use `replay:time_remap`, which the reviewer judged a plan omission. The unbounded ramp table went into replay-speed-capture's brief.
+MERGED ed212ae, 888 unit + 16 smoke.
+Checklist: STATUS unchanged; network touched: speed lines in the capture bullet; issues unchanged; PLAYTEST unchanged (nothing visible); KEYS unchanged; MAP touched: replay time_remap; plan deleted; worktree removed; no journals.
 
 ## Points of attention
