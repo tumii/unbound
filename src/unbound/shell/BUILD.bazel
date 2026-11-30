@@ -775,6 +775,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//unbound/game:player_role",
+        "//unbound/game:suit_cap",
         ":death",
         ":frame_inputs",
         ":funnel_state",
