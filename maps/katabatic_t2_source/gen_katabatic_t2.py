@@ -12,9 +12,10 @@ piece's yaw_deg is the frame yaw plus the piece yaw):
   every base piece below is listed for the north half (y > 0) and emitted followed by its P image.
 - pad frame: the svpad interior instance, z relative to its z. Tower frame: the stowr6 instance.
 
-Removed (by centre in the named interior frame; local yaw = piece yaw - frame yaw):
-- base: |u|, |v| <= 70 m, z in [-20, 120] m, local yaw within 0.01 deg of 0; 284 per team;
-- pad: |u|, |v| <= 40 m, z in [-20, 120] m; 45 (team 1) and 44 (team 2);
+Removed (by centre in the named frame):
+- base: in base frame B, |x| <= 40 m, |y| <= 56 m (the plate outline and its 6 m bevel with 3 m
+  to spare), z in [-23, 117] m; 289 per team;
+- pad: in the svpad frame, |u|, |v| <= 42 m, z in [-20, 120] m; 47 per team;
 - tower: |u|, |v| <= 40 m, z in [51.4, 54.6] m; 17 (team 1), at least 10 (team 2);
 - all 30 regions (the terrain holes under the two bases).
 
@@ -37,8 +38,8 @@ team 2 pad, team 1 tower, team 2 tower; every piece "ground_relative": false:
   the door x 13..16, y 21..27, z 0..3.5; roof over x -14..15, y 7.5..40.5, z 7..17 with top face
   x -4..15, y 12.11..35.89 (45 deg on -x, vertical on +x, symmetric in y), as two stacked
   tapered boxes split at z 12 so that no cut plane crosses a sloped side (the upper one x -9..15,
-  y 9.805..38.195, z 12..17, uncut); the lower one, z 7..12, is cut by the upper room x -8..13.5, y 11..37, z 7..12, the entry x -17..-7, y 22..26, z 7..10.5 (through the
-  45 deg face) and the window x 12..17, y 20..28, z 8.25..9.42; ramp wedge x -2..2, y 20..28,
+  y 9.805..38.195, z 12..17, uncut); the lower one, z 7..12, is cut by the upper room
+  x -8..13.5, y 11..37, z 7..12, the entry x -17..-7, y 22..26, z 7..10.5 (through the 45 deg face) and the window x 12..17, y 20..28, z 8.25..9.42; ramp wedge x -2..2, y 20..28,
   z -4.5..0 rising toward +y; porch roof x 15..23, y 14..34, z 7..8 on posts x 22..23, y 14..15
   and y 33..34, z 0..7.
 - vehicle pad (pad frame u, v): deck box u -21.15..21.15, v -41..25, z -2..2, top insets 0.4 m on
@@ -72,8 +73,8 @@ SVPAD = [((391987.0, -246184.0), 78101.3, 30.3667), ((-465436.0, 534968.0), 7735
 STOWR6 = [((296976.0, -274011.0), 97879.3, -68.7549), ((-354498.0, 581022.0), 106448.0, -33.2315)]
 FLAGS = [((463373.0, -177553.0), 96036.0), ((-438399.1476877343, 380518.58754203335), 89545.5)]
 
-BASE_REMOVED = [284, 284]
-PAD_REMOVED = [45, 44]
+BASE_REMOVED = [289, 289]
+PAD_REMOVED = [47, 47]
 TOWER_REMOVED_T1 = 17
 TOWER_REMOVED_T2_MIN = 10
 REGIONS_REMOVED = 30
@@ -102,14 +103,13 @@ def to_local(frame, center_mm):
 
 
 def in_base(frame, st):
-    u, v, z = to_local(frame, st["center_mm"])
-    yaw = wrap_deg(st.get("yaw_deg", 0.0) - frame[2])
-    return abs(u) <= 70.0 and abs(v) <= 70.0 and -20.0 <= z <= 120.0 and abs(yaw) <= 0.01
+    x, y, z = to_local(frame, st["center_mm"])
+    return abs(x) <= 40.0 and abs(y) <= 56.0 and -23.0 <= z <= 117.0
 
 
 def in_pad(frame, st):
     u, v, z = to_local(frame, st["center_mm"])
-    return abs(u) <= 40.0 and abs(v) <= 40.0 and -20.0 <= z <= 120.0
+    return abs(u) <= 42.0 and abs(v) <= 42.0 and -20.0 <= z <= 120.0
 
 
 def in_tower(frame, st):
@@ -286,7 +286,7 @@ def build_manifest(src):
     for st in structures:
         hit = False
         for team in range(2):
-            if in_base(SBUNK2[team], st):
+            if in_base((FLAGS[team][0], FLAGS[team][1], SBUNK2[team][2]), st):
                 removed["base"][team] += 1
                 hit = True
             elif in_pad(SVPAD[team], st):
