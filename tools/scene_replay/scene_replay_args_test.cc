@@ -104,10 +104,10 @@ TEST(ParseSceneReplayArgs, StagedThingsAreRefusedByName) {
     }
 }
 
-TEST(ParseSceneReplayArgs, AgentCarryingAFlagIsRefused) {
+TEST(ParseSceneReplayArgs, AgentCarryingAnEnemyFlagIsAccepted) {
     EXPECT_EQ(errorOf({"--out", "a.ubreplay", "--map", "t2_katabatic", "--ego-team", "1", "--agent",
                        "suit=medium,team=2,x=6000,y=0,flag=1"}),
-              "scene_replay does not take --agent flag=");
+              "<parsed>");
 }
 
 TEST(ParseSceneReplayArgs, FirstStagedThingInDocumentedOrderWins) {
