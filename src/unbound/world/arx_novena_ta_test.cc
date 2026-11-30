@@ -763,7 +763,6 @@ TEST_F(ArxNovenaTaTest, AqueductBendsAreOpenTroughsBetweenSolidWalls) {
     }
 }
 
-// ISSUE 26-11-28-18 Arx Novena TA: terrain notch beyond the aqueduct end blocks
 TEST_F(ArxNovenaTaTest, AqueductEndsRunIntoTheHill) {
     for (double sg : {1.0, -1.0}) {
         SCOPED_TRACE(sg);
