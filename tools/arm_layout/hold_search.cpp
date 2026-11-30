@@ -6,7 +6,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
-#include <mutex>
 #include <numbers>
 #include <optional>
 #include <thread>
@@ -48,13 +47,8 @@ constexpr std::array<double, 37> k_check_pitches = [] {
     return pitches;
 }();
 
-/// \brief The spacing (mm) of the capsule and face samples.
+/// \brief The spacing (mm) of the face samples.
 constexpr double k_sample_mm = 10.0;
-
-/// \brief `v` in untyped mm.
-P mmOf(Vec3<Length> const& v) {
-    return P{v.x.numerical_value_in(mm), v.y.numerical_value_in(mm), v.z.numerical_value_in(mm)};
-}
 
 /// \brief Whether `kind` is a human arm part, left out of the body the gun is checked against.
 bool armKind(BodyPartKind kind) {
@@ -88,20 +82,6 @@ std::vector<Vec3<Length>> boxSamples(WeaponBoxPose const& pose) {
         }
     }
     return points;
-}
-
-/// \brief The signed distance (mm) from `p` to the oriented box `box` (negative inside).
-double boxDistanceMm(WeaponBoxPose const& box, Vec3<Length> const& p) {
-    P const local = mmOf(p - box.center);
-    std::array<double, 3> const q = {
-        std::abs(dot(local, box.right)) - box.half_extents.x.numerical_value_in(mm),
-        std::abs(dot(local, box.up)) - box.half_extents.y.numerical_value_in(mm),
-        std::abs(dot(local, box.forward)) - box.half_extents.z.numerical_value_in(mm)};
-    double const ox = std::max(q[0], 0.0);
-    double const oy = std::max(q[1], 0.0);
-    double const oz = std::max(q[2], 0.0);
-    return std::sqrt((ox * ox) + (oy * oy) + (oz * oz)) +
-           std::min(std::max({q[0], q[1], q[2]}), 0.0);
 }
 
 /// \brief The part boxes of `weapon` held as `box` on `carrier`, the trigger box left out when
@@ -193,8 +173,8 @@ DirectionMilli barrelOf(double yaw_deg, double pitch_deg) {
         .up = static_cast<std::int16_t>(std::lround(1000.0 * std::sin(p)))};
 }
 
-/// \brief The objective of a key: unyielding failures, yield entries, wrist excess, failure depth,
-///   residual excess, distance from seed, aim error.
+/// \brief The objective of a key: broken key constraints, unyielding failures, yield entries, wrist
+///   excess, failure depth, residual excess, distance from seed, aim error.
 struct Score {
     std::size_t constraint = 0;
     std::size_t hard = 0;
