@@ -1683,6 +1683,25 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
        - a camera inside terrain in the wide shot (fix the example's eye and note it in the result).
   2. Add `--capture-track generated/capture/nope.track` to step 1's command, with a new directory.
      - Correct: it exits at once with `--capture-track: cannot read generated/capture/nope.track`, and no window or directory is created.
+- P-REP-24 Slow-motion capture (unphotographed: the scene viewer cannot show a capture). Run it outside the sandbox (GPU):
+  ```sh
+  bazel build //src/unbound/app:main //tools/scene_replay:scene_replay
+  tools/scene_replay/scenes/demo_b_clutch_capture.sh
+  ./play --replay generated/scene_replay/demo_b_clutch_capture.ubreplay --capture generated/capture/demo_b_slowmo --capture-track tools/capture/examples/demo_b_slowmo.track
+  python3 tools/capture/mux.py generated/capture/demo_b_slowmo generated/capture/demo_b_slowmo.mp4
+  ```
+  - Correct:
+    - the summary reports about 378 frames (about 6.3 s);
+    - Alpha walks in at normal speed and eases into slow motion from 0.2 s of recording time. The capture and banner fall in or just before the slow stretch (the scene only promises a capture within 0.5 s); then the replay eases back to normal speed;
+    - the motion never stutters through the ramps;
+    - the footsteps and the capture sound slow down and drop in pitch with the picture, and recover;
+    - the orbit and the final cut to Alpha's view come at normal speed.
+  - Wrong:
+    - 241 frames (speed keys ignored);
+    - a hard jump into slow motion;
+    - sound at normal pitch during slow motion, or sound drifting off the picture after the ramp;
+    - judder during the ramp.
+  - Over-corrected: audible pitch "stairs" during the ramps. The pitch moves in 5 % steps by design, so note how audible they are; a finer pitch is a follow-up.
 
 ## FUNNEL Spawn screen column
 
