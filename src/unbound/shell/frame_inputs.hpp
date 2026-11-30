@@ -182,6 +182,8 @@ struct ShellSession {
     bool can_hot_swap = false;            ///< this build links both render backends
     std::string config_dir;               ///< the config directory (the hud and crosshair files)
     Vec3d ego_start_mm{};                 ///< the placeholder body's feet before any spawn (mm)
+    /// A replay's start camera follows its recorded viewer in third person instead of first.
+    bool replay_follow_third = false;
 };
 
 /// \brief Everything one frame of the shell reads.
@@ -192,8 +194,11 @@ struct ShellSession {
 ///   `mouse_dx`/`mouse_dy` is the relative motion since the last read; a frame that changes the
 ///   relative mouse mode treats it as zero (the app drains it with the switch).
 struct FrameInputs {
-    std::int64_t now_ns = 0;             ///< steady clock since start
-    std::int64_t epoch_now_ns = 0;       ///< the same instant on the steady clock's own epoch
+    std::int64_t now_ns = 0;        ///< steady clock since start
+    std::int64_t epoch_now_ns = 0;  ///< the same instant on the steady clock's own epoch
+    /// When set, the frame draws at this fraction of a tick (clamped to [0, 1]) instead of the one
+    /// its sub-tick clock derives from `now_ns`; unset keeps the clock's fraction.
+    std::optional<double> sub_tick_override;
     std::vector<ShellEvent> events;      ///< this frame's events, in the order the window sent them
     ActionLevels levels{};               ///< the held actions at the pump, no wheel notches
     std::vector<bool> held_keys;         ///< which keys are held at the pump, indexed by KeyCode

@@ -676,7 +676,10 @@ class Frame {
 
         std::int64_t const tick_wall_ns = app::tickWallPeriodNs(m_time_scale, k_physics_tick_ns);
         double const sub_tick_frac =
-            advanceSubTick(m_s.assembly, toNanos(local_view.world_tick), m_in.now_ns, tick_wall_ns);
+            m_in.sub_tick_override.has_value()
+                ? std::clamp(*m_in.sub_tick_override, 0.0, 1.0)
+                : advanceSubTick(m_s.assembly, toNanos(local_view.world_tick), m_in.now_ns,
+                                 tick_wall_ns);
 
         CameraPose const& top_view_pose = m_top_view_pose;
         SpectatorStepContext step_context;
