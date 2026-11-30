@@ -85,15 +85,36 @@ def load_edit(path: pathlib.Path) -> dict:
     fade_in_ms, fade_out_ms, game_gain_db; None when absent). A title must end at or before the
     timeline total; a crossfade must be below both neighbouring clip lengths.
 
-    Raises EditError(message) with the messages of the plan's Design on the first violation, in
-    document order (output, font, clips in order, titles in order, music). Does not touch any file
-    but `path`.
+    Raises EditError(message) on the first violation, in document order (output, font, clips in
+    order, titles in order, music). Does not touch any file but `path`. Messages, where <where> is
+    `output`, `clips[<k>]`, `titles[<k>]` or `music`, and <path> is the edit-list path as given
+    (used for top-level violations):
+    - `<path>: cannot read (<reason>)` for a missing or unreadable file;
+    - `<path>: invalid JSON (<detail>)` for undecodable or malformed JSON;
+    - `<where or path>: must be an object` when a block is not an object;
+    - `<where or path>: unknown key '<key>'` for any key not listed;
+    - `<where or path>: <key> is required`;
+    - `<where or path>: <key> must be <type>` with <type> one of `a positive integer`,
+      `a non-negative integer` (in_ms, start_ms, xfade_ms, fade_ms, crf, music fades),
+      `a number` (gain_db, game_gain_db), `a string`, `a boolean` (audio), `a non-empty list`
+      (clips; also `<path>: titles must be a list`) and `a non-empty string` (title text);
+      duration_ms, size, width, height and fps are positive integers;
+    - `<path>: clips must be a non-empty list` for an empty clips list;
+    - `titles[<k>]: position must be one of center, lower_third, top`;
+    - `clips[<k>]: out_ms must exceed in_ms`;
+    - `clips[0]: xfade_ms must be 0`;
+    - `clips[<k>]: xfade_ms must be below both clip lengths` (equal to a neighbour's length
+      is an error);
+    - `titles[<k>]: ends after the clip (<end> > <total>)` (ending exactly at the total is ok);
+    - `titles[<k>]: fade_ms exceeds half the duration` (exactly half is ok).
     """
     path = pathlib.Path(path)
     base = path.resolve().parent
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as err:
+    except OSError as err:
+        raise EditError(f"{path}: cannot read ({err.strerror or err})") from err
+    except (json.JSONDecodeError, UnicodeDecodeError) as err:
         raise EditError(f"{path}: invalid JSON ({err})") from err
     root = _object(raw, str(path))
     _check_keys(root, str(path), ("output", "font", "clips", "titles", "music"))
@@ -231,7 +252,8 @@ def build_command(edit: dict, out_path: pathlib.Path, font: str) -> list[str]:
     \\detail Inputs are one -i per clip in order, then the music file when present. Clips are
     joined left to right: xfade (video) and acrossfade (audio) for a clip with xfade_ms > 0,
     concat otherwise. One drawtext per title follows in list order; a title with fade_ms 0 has no
-    alpha expression. amix appears only with music. The final labels are [vout] and [aout].
+    alpha expression. amix appears only with music; the music fade-out starts at the total minus
+    fade_out_ms, clamped at 0. The final labels are [vout] and [aout].
     """
     output = edit["output"]
     clips = edit["clips"]
@@ -324,6 +346,12 @@ def _resolve_font(font):
     raise EditError('no font found; set "font"')
 
 
+def _refuse_unquotable(label, value):
+    """Raises EditError when `value` contains ' or :, which the filtergraph quoting cannot carry."""
+    if "'" in value or ":" in value:
+        raise EditError(f"{label} path must not contain ' or ': {value}")
+
+
 def _run(argv):
     args = [a for a in argv if a != "--dry-run"]
     dry_run = len(args) != len(argv)
@@ -332,9 +360,8 @@ def _run(argv):
         return 2
     out_path = pathlib.Path(args[1])
     edit = load_edit(pathlib.Path(args[0]))
-    for label, value in (("output", str(out_path)), ("font", edit["font"] or "")):
-        if "'" in value or ":" in value:
-            raise EditError(f"{label} path must not contain ' or ': {value}")
+    _refuse_unquotable("output", str(out_path))
+    _refuse_unquotable("font", edit["font"] or "")
 
     if dry_run:
         font = edit["font"] if edit["font"] is not None else FONT_PLACEHOLDER
@@ -350,6 +377,7 @@ def _run(argv):
         if not pathlib.Path(file).is_file():
             raise EditError(f"missing file '{file}'")
     font = _resolve_font(edit["font"])
+    _refuse_unquotable("font", font)
     text_dir = pathlib.Path(f"{out_path}.edit")
     text_dir.mkdir(parents=True, exist_ok=True)
     for k, title in enumerate(edit["titles"]):
@@ -362,8 +390,11 @@ def main(argv: list[str]) -> int:
     """CLI: EDIT.json OUT.mp4 [--dry-run]; returns the exit code (0, 1 ffmpeg failed, 2 bad
     input). Wrong argument count prints usage to stderr and returns 2.
 
-    \\detail A bad edit list, a missing input file, an unresolvable font or an output or font path
-    containing ' or : prints "edit: <message>" to stderr and returns 2. --dry-run prints
+    \\detail A bad, missing or unreadable edit list (messages of load_edit), a missing input file
+    (`missing file '<path>'`), an unresolvable font (`no font found; set "font"`) or an output or
+    font path containing ' or : (`<label> path must not contain ' or ': <value>`, <label> being
+    `output` or `font`; checked also on the path fc-match returns) prints "edit: <message>" to
+    stderr and returns 2. --dry-run prints
     "# total_ms <T>" and then the ffmpeg argv, one shlex-quoted argument per line (the font
     prints as <fc-match> when unset); it creates no file, runs no subprocess and checks no input
     file. A real run writes the title text files to <OUT>.edit/ and passes ffmpeg's stderr through.
