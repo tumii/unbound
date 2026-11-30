@@ -2,9 +2,11 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "src/unbound/render/camera_pose.hpp"
@@ -587,6 +589,12 @@ struct FrameScene {
 ///   concrete 2D (SDL_Renderer) and 3D (SDL_GPU) backends chosen at build time (see
 ///   //src/unbound/render:backend). The deliberate exception to "no runtime polymorphism"
 ///   (GUIDELINES.md): a genuine runtime backend choice.
+/// \brief One named step of building a renderer onto a map (Renderer::mapStages).
+struct RendererMapStage {
+    std::string_view name;      ///< what the step builds, one of Renderer::mapStageNames()
+    std::function<void()> run;  ///< builds it; reads the map passed to mapStages
+};
+
 class Renderer {
    public:
     virtual ~Renderer() = default;
@@ -682,6 +690,41 @@ class Renderer {
     ///   ended earlier is not among them.
     [[nodiscard]] virtual std::vector<profile::ThreadCapture> captureWorkers() = 0;
 
+    /// \brief Drops everything this renderer built from its current map and every per-session
+    ///   presentation state (trails, motion holds, debris and its worker thread, cameras, map
+    ///   view, FOV transition, dolly distances), leaving the renderer mapless.
+    /// \detail Afterwards the map this renderer was built on may be replaced or destroyed. The
+    ///   device, the ImGui backend and the suit meshes are kept. A mapless renderer allows only
+    ///   beginFrame, drawLoadingFrame, setVsync, supportsMouselook, releaseMap, mapStageNames,
+    ///   mapStages, workerProfiles, captureWorkers, requestScreenshot, takeScreenshot and its
+    ///   destructor; any other member is undefined until every stage of a mapStages run has run.
+    ///   Calling it on a mapless renderer changes nothing.
+    /// \pre Called outside a frame (before beginFrame or after drawFrame/drawLoadingFrame).
+    virtual void releaseMap() = 0;
+
+    /// \brief The names of this backend's map stages, in run order; the same list every call.
+    /// \detail 3D: "terrain mesh", "structure mesh", "sun shadow", "sky, zones and signs".
+    ///   2D: "overview and zones". Non-empty, pairwise distinct.
+    [[nodiscard]] virtual std::vector<std::string_view> mapStageNames() const = 0;
+
+    /// \brief The stages that build this renderer onto `map`; their names equal mapStageNames(),
+    ///   element by element.
+    /// \detail Returning the stages builds nothing; each stage reads `map` only when it runs.
+    ///   After the last stage the renderer has `map` and draws exactly as a renderer freshly
+    ///   created on `map` with the same window, size, UI scale and mesh quality.
+    /// \pre The renderer is mapless (releaseMap ran, or it came from a factory without a map)
+    ///   when the first stage runs; the stages run in order, each once, outside a frame; `map`
+    ///   stays alive and unchanged from the first stage until the renderer is released or
+    ///   destroyed. A stage that throws leaves the renderer mapless; only releaseMap and the
+    ///   destructor are defined after that.
+    [[nodiscard]] virtual std::vector<RendererMapStage> mapStages(GameMap const& map) = 0;
+
+    /// \brief Presents a frame of the shell's ImGui windows over black, without world or HUD.
+    /// \detail Runs ImGui::Render() itself. Allowed with or without a map. Never services a
+    ///   screenshot request: a pending request stays pending for the next drawFrame.
+    /// \pre beginFrame was called this frame and neither drawFrame nor drawLoadingFrame since.
+    virtual void drawLoadingFrame() = 0;
+
    protected:
     bool m_screenshot_requested = false;
     ScreenshotPtr m_screenshot_result;
@@ -691,14 +734,27 @@ class Renderer {
 // single-backend build links exactly one; the shell guards the unlinked call
 // behind the matching UNBOUND_HAVE_2D / UNBOUND_HAVE_3D define.
 
-/// \brief Creates the 2D (SDL_Renderer) backend for `map`, sized `width` x `height`, its UI laid
-///   out at render::uiViewport(width, height, ui_scale_percent). `window` is the native SDL window
-///   handle as an opaque pointer (kept SDL-free here).
+/// \brief Creates the 2D (SDL_Renderer) backend without a map, sized `width` x `height`, its UI
+///   laid out at render::uiViewport(width, height, ui_scale_percent): mapless (see
+///   Renderer::releaseMap) until every stage of a mapStages run has run. `window` is the native
+///   SDL window handle as an opaque pointer (kept SDL-free here).
+/// \pre width > 0 && height > 0 && ui_scale_percent > 0.
+std::unique_ptr<Renderer> create2dRenderer(void* window, int width, int height,
+                                           int ui_scale_percent);
+/// \brief Creates the 2D backend for `map`: create2dRenderer without a map, then every stage of
+///   mapStages(map) run in order. `map` stays alive while the renderer has it.
 /// \pre width > 0 && height > 0 && ui_scale_percent > 0.
 std::unique_ptr<Renderer> create2dRenderer(void* window, GameMap const& map, int width, int height,
                                            int ui_scale_percent);
-/// \brief Creates the 3D (SDL_GPU) backend; as create2dRenderer. Every generated suit and helmet
-///   mesh is built once, here, at `mesh_quality`; no later call rebuilds one.
+/// \brief Creates the 3D (SDL_GPU) backend without a map; mapless as create2dRenderer without a
+///   map. Every generated suit and helmet mesh is built here at `mesh_quality`; no map stage and
+///   no later call rebuilds one.
+/// \pre width > 0 && height > 0 && ui_scale_percent > 0; `mesh_quality` a declared enumerator.
+std::unique_ptr<Renderer> create3dRenderer(
+    void* window, int width, int height, int ui_scale_percent,
+    render::MeshQuality mesh_quality = render::MeshQuality::k_high);
+/// \brief Creates the 3D backend for `map`: create3dRenderer without a map, then every stage of
+///   mapStages(map) in order. `map` stays alive while the renderer has it.
 /// \pre width > 0 && height > 0 && ui_scale_percent > 0; `mesh_quality` a declared enumerator.
 std::unique_ptr<Renderer> create3dRenderer(
     void* window, GameMap const& map, int width, int height, int ui_scale_percent,
