@@ -4,9 +4,10 @@
 # 400 ms, shot at 380, 400, 410, 420, 430, 440, 460, 500 and 600 ms.
 # Output: <out>/<faction>/.
 # Correct: from the 410 shot to about 600 the trunks and pods stand at intermediate angles between
-# the jet-up and the jet-down pose, and flames show only on pods already aimed along them.
+# the jet-up and the jet-down pose; a pod firing at 400 whose jet-down axis also fires keeps its
+# flame along its turning axis, and a pod that was dark lights only once aimed.
 # Wrong: the jet-up pose still whole at 410 after the jet-up pose at 400, or the complete jet-down
-# pose already at 410; a flame on a pod that is still turning. Extra arguments after the output
+# pose already at 410; every flame gone while the pods turn. Extra arguments after the output
 # directory go to the scene viewer. Run `bazel build //tools/scene_viewer` first; this only runs
 # the already-built binary.
 set -euo pipefail
