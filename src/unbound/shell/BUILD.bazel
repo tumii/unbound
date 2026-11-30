@@ -1397,3 +1397,25 @@ cc_library(
         "//unbound/state:agent",
     ],
 )
+
+# The .track grammar and its errors, each rig's shot, the blends and the displayed recording time.
+cc_test(
+    name = "camera_track_test",
+    srcs = ["camera_track_test.cc"],
+    deps = [
+        ":camera_track",
+        "//src/unbound/render:api",
+        "//src/unbound/render:fov",
+        "//unbound/common:angle",
+        "//unbound/common:interp",
+        "//unbound/common:suit",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
