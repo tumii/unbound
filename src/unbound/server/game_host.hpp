@@ -287,6 +287,18 @@ class GameHost {
     /// \pre Between ticks.
     [[nodiscard]] bool placeAgent(std::uint64_t agent_id, PlayerState state);
 
+    /// \brief GameServer::stageLiveMatch; when it returns true, one k_match_state with the staged
+    ///   values is broadcast and fed to the record feed at once (not at the next cadence).
+    ///   Returns what the server returned.
+    /// \pre Between ticks.
+    bool stageLiveMatch(std::array<std::int64_t, k_max_teams + 1> const& team_scores,
+                        std::int64_t clock_left_s);
+
+    /// \brief GameServer::stageFlagCarry, forwarded. The change reaches clients and recordings
+    ///   with the next snapshot.
+    /// \pre Between ticks.
+    bool stageFlagCarry(std::uint8_t flag_team, std::uint64_t agent_id);
+
     /// \brief Two-tier cadence: a joiner's first snapshot and every k_full_snapshot_period-th
     ///   one after it is FULL (every section); the others are LEAN (agents and deployables).
     /// \detail Delta rule, per joiner: an ack (k_snapshot_ack) counts only when its tick is one of

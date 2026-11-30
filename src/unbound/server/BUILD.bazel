@@ -41,6 +41,7 @@ cc_library(
         "//unbound/game:voice_line",
         "//unbound/game:voice_rate",
         "//unbound/kinematics:deployable",
+        "//unbound/kinematics:flag",
         "//unbound/kinematics:presentation_fold",
         "//unbound/kinematics:tuning",
         "//unbound/state:agent",
@@ -1043,6 +1044,55 @@ cc_test(
         "//unbound/game:game_mode",
         "//unbound/game:rule_settings",
         "//unbound/state:agent",
+        "//unbound/state:flag",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# GameServer::stageLiveMatch / stageFlagCarry: refusals, field writes, no announcements.
+cc_test(
+    name = "game_server_stage_test",
+    srcs = ["game_server_stage_test.cc"],
+    deps = [
+        ":game_server",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:map_data",
+        "//unbound/common:units",
+        "//unbound/game:arm",
+        "//unbound/game:flag",
+        "//unbound/game:game_mode",
+        "//unbound/game:match_phase",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:flag",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# GameHost staging forwards: the immediate k_match_state feed, and the staged-capture smoke.
+cc_test(
+    name = "game_host_stage_test",
+    srcs = ["game_host_stage_test.cc"],
+    deps = [
+        ":game_host",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:map_data",
+        "//unbound/common:units",
+        "//unbound/game:arm",
+        "//unbound/game:flag",
+        "//unbound/game:game_mode",
+        "//unbound/game:loadout",
+        "//unbound/game:match_phase",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
         "//unbound/state:flag",
         "//unbound/state:world",
         "@googletest//:gtest",
