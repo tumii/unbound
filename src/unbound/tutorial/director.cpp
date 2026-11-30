@@ -165,6 +165,14 @@ ui::TutorialPopup popupFor(ui::TutorialPopupKind kind, ui::TutorialKeyNames cons
                 "again to switch it back on. With any other weapon in hand, {laser} works your "
                 "wrist laser: it marks enemies for your team.";
             break;
+        case ui::TutorialPopupKind::k_map_screen:
+            title = "MAP SCREEN";
+            body = std::string(step(Phase::k_map).message);
+            break;
+        case ui::TutorialPopupKind::k_loadout_screen:
+            title = "LOADOUT SCREEN";
+            body = std::string(step(Phase::k_loadout).message);
+            break;
         case ui::TutorialPopupKind::k_complete:
             title = "TUTORIAL COMPLETE";
             body =
