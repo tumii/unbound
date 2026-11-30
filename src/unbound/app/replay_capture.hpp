@@ -7,7 +7,10 @@
 #include <vector>
 
 #include "src/unbound/config/game_config.hpp"
-#include "src/unbound/shell/camera_track.hpp"
+
+namespace unbound::shell {
+struct CameraTrack;  // shell/camera_track.hpp
+}  // namespace unbound::shell
 
 namespace unbound::app {
 

@@ -63,20 +63,26 @@ struct CameraTrackParse {
 ///   the whole token, no sign) that are multiples of 10, the time >= 0 and the duration > 0; a
 ///   point is three comma-separated finite doubles (from_chars over each whole part); <id> a
 ///   decimal std::uint64_t; radius finite and > 0; height, rate, phase finite; fov finite in
-///   [render::k_fov_hard_min_deg, render::k_fov_hard_max_deg]. Times convert to ns by * 1'000'000.
+///   [render::k_fov_hard_min_deg, render::k_fov_hard_max_deg]. Times convert to ns by * 1'000'000;
+///   a time whose ns exceed INT64_MAX is an invalid time, and a duration whose key time plus
+///   duration in ns exceeds INT64_MAX is an invalid duration.
 ///   The first failure, reading lines top to bottom and tokens left to right, is the error, with
 ///   `line` its line:
 ///   - "unknown key '<word>'" for a first token that is no key name;
-///   - "<key> needs @<ms>" when the second token is missing or does not start with '@';
-///     "invalid time '<token>'" for a bad time;
+///   - "<key> needs @<ms>" (the literal text "@<ms>") when the second token is missing or does
+///     not start with '@'; "invalid time '<token>'" for a bad time, <token> the whole token
+///     including its leading '@' (e.g. "invalid time '@5'");
 ///   - "<blend> needs a duration"; "invalid <blend> duration '<token>'";
 ///   - "<key> needs an agent id"; "invalid agent id '<token>'";
 ///   - "<key> needs '<word>'" for a missing required keyword (eye, at, radius, height, rate:
 ///     the line ends or another token stands where it belongs) or its missing value; "invalid point
-///     '<token>'"; "invalid <word> '<token>'" for radius, height, rate, phase, fov;
+///     '<token>'"; "invalid <word> '<token>'" for radius, height, rate, phase, fov; an optional
+///     `phase` or `fov` keyword at the end of the line with no value after it gives
+///     "<key> needs 'phase'" / "<key> needs 'fov'";
 ///   - "unexpected '<token>'" for a token left over after the line's form is complete (a blend
 ///     or fov on pov included);
-///   - "time <ms> is not after the previous key's <ms>";
+///   - "time <ms> is not after the previous key's <ms>", here and below each <ms> a bare decimal
+///     millisecond count (no '@');
 ///   - "key at <ms> starts before the blend of line <n> ends at <ms>" (the previous key's
 ///     at + blend > this key's at; equal is allowed);
 ///   - "a blend cannot start from pov" for a linear or smooth key right after a pov key.

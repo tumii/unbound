@@ -9,6 +9,7 @@
 #include <system_error>
 #include <utility>
 
+#include "src/unbound/shell/camera_track.hpp"
 #include "src/unbound/shell/hot_reload.hpp"
 #include "unbound/common/playback_speed.hpp"
 
