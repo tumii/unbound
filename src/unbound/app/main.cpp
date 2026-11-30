@@ -381,6 +381,22 @@ int chatFieldCallback(ImGuiInputTextCallbackData* data) {
     return 0;
 }
 
+/// \brief The refusal a hosted session (--host, --serve) prints and exits 1 on, or nullopt.
+/// \detail slice_wars without a slice-wars layout: "slice_wars needs a slice-wars map: <err>";
+///   otherwise flagModeRefusal(rules, game_mode, map.flag_modes, stemOfMapPath(map_path)).
+std::optional<std::string> hostedMapRefusal(unbound::ModeRules const& rules,
+                                            std::string const& game_mode,
+                                            std::string const& map_path,
+                                            unbound::GameMap const& map) {
+    if (rules.kind == unbound::ModeKind::k_slice_wars) {
+        if (auto const err = unbound::sliceWarsLayoutError(map)) {
+            return "slice_wars needs a slice-wars map: " + *err;
+        }
+    }
+    return unbound::flagModeRefusal(rules, game_mode, map.flag_modes,
+                                    unbound::stemOfMapPath(map_path));
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -750,17 +766,9 @@ int main(int argc, char** argv) {
     // A hosted slice_wars match needs the map's four-rule layout (rules/slice_wars.hpp) -- local
     // play (no host) is left alone: it behaves like a plain duel over the authored owners, which
     // is a legitimate way to free-play the mode's assets without a second player.
-    if ((net.mode == NetMode::k_host || net.mode == NetMode::k_serve) &&
-        mode_rules.kind == unbound::ModeKind::k_slice_wars) {
-        if (auto const err = unbound::sliceWarsLayoutError(map)) {
-            std::printf("slice_wars needs a slice-wars map: %s\n", err->c_str());
-            return 1;
-        }
-    }
     if (net.mode == NetMode::k_host || net.mode == NetMode::k_serve) {
         if (auto const refusal =
-                unbound::flagModeRefusal(mode_rules, config.game_mode, map.flag_modes,
-                                         unbound::stemOfMapPath(config.map_path))) {
+                hostedMapRefusal(mode_rules, config.game_mode, config.map_path, map)) {
             std::printf("%s\n", refusal->c_str());
             return 1;
         }
