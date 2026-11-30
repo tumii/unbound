@@ -2770,4 +2770,125 @@ TEST(AimLeadForTickTest, OfTwoAimLeadsAtTheSameMsTheLaterInScriptOrderWins) {
     EXPECT_EQ(lead->lag_ms, 20);
 }
 
+// -- --armor / --energy / --ego-flag and --agent armor= / energy= ----------------------------
+
+std::variant<SceneScript, std::string> parseWith(std::vector<std::string_view> extra) {
+    std::vector<std::string_view> args = {"--out", "/tmp/s"};
+    args.insert(args.end(), extra.begin(), extra.end());
+    return parseSceneArgs(args);
+}
+
+std::string stagingErrorOf(std::vector<std::string_view> extra) {
+    auto const result = parseWith(std::move(extra));
+    if (auto const* error = std::get_if<std::string>(&result)) return *error;
+    return "<parsed>";
+}
+
+SceneScript stagingParsed(std::vector<std::string_view> extra) {
+    auto const result = parseWith(std::move(extra));
+    if (auto const* error = std::get_if<std::string>(&result)) {
+        ADD_FAILURE() << "unexpected error: " << *error;
+        return {};
+    }
+    return std::get<SceneScript>(result);
+}
+
+TEST(ParseSceneArgsTest, WithoutStagingFlagsArmorAndEnergyAreUnsetAndNoFlagIsCarried) {
+    SceneScript const script = stagingParsed({"--agent", "x=1000"});
+    for (SceneAgentSpec const& agent : script.agents) {
+        EXPECT_FALSE(agent.armor_pct.has_value());
+        EXPECT_FALSE(agent.energy_pct.has_value());
+        EXPECT_EQ(agent.flag_team, 0);
+    }
+}
+
+TEST(ParseSceneArgsTest, EgoArmorAcceptsOneToHundred) {
+    EXPECT_EQ(stagingParsed({"--armor", "1"}).agents[0].armor_pct, 1);
+    EXPECT_EQ(stagingParsed({"--armor", "100"}).agents[0].armor_pct, 100);
+}
+
+TEST(ParseSceneArgsTest, EgoArmorOutsideOneToHundredOrNonIntegerIsRefused) {
+    for (std::string_view const v : {"0", "101", "abc", "50.5", ""}) {
+        EXPECT_EQ(stagingErrorOf({"--armor", v}), "invalid --armor '" + std::string(v) + "'") << v;
+    }
+}
+
+TEST(ParseSceneArgsTest, EgoEnergyAcceptsZeroToHundred) {
+    EXPECT_EQ(stagingParsed({"--energy", "0"}).agents[0].energy_pct, 0);
+    EXPECT_EQ(stagingParsed({"--energy", "100"}).agents[0].energy_pct, 100);
+}
+
+TEST(ParseSceneArgsTest, EgoEnergyOutsideZeroToHundredOrNonIntegerIsRefused) {
+    for (std::string_view const v : {"101", "-1", "x"}) {
+        EXPECT_EQ(stagingErrorOf({"--energy", v}), "invalid --energy '" + std::string(v) + "'")
+            << v;
+    }
+}
+
+TEST(ParseSceneArgsTest, EgoFlagAcceptsZeroToFourIntoTheEgosFlagTeam) {
+    EXPECT_EQ(stagingParsed({"--ego-flag", "0"}).agents[0].flag_team, 0);
+    EXPECT_EQ(stagingParsed({"--ego-flag", "4"}).agents[0].flag_team, 4);
+    EXPECT_EQ(stagingParsed({"--ego-flag", "2", "--agent", "x=1000"}).agents[1].flag_team, 0);
+}
+
+TEST(ParseSceneArgsTest, EgoFlagOutsideZeroToFourIsRefused) {
+    for (std::string_view const v : {"5", "-1", "x"}) {
+        EXPECT_EQ(stagingErrorOf({"--ego-flag", v}), "invalid --ego-flag '" + std::string(v) + "'")
+            << v;
+    }
+}
+
+TEST(ParseSceneArgsTest, RepeatedEgoStagingFlagsLastWins) {
+    SceneScript const script =
+        stagingParsed({"--armor", "10", "--armor", "90", "--energy", "5", "--energy", "60",
+                       "--ego-flag", "3", "--ego-flag", "2"});
+    EXPECT_EQ(script.agents[0].armor_pct, 90);
+    EXPECT_EQ(script.agents[0].energy_pct, 60);
+    EXPECT_EQ(script.agents[0].flag_team, 2);
+}
+
+TEST(ParseSceneArgsTest, EgoStagingFlagsDoNotReachOtherAgents) {
+    SceneScript const script = stagingParsed({"--armor", "40", "--energy", "20", "--agent", "x=1"});
+    ASSERT_EQ(script.agents.size(), 2u);
+    EXPECT_FALSE(script.agents[1].armor_pct.has_value());
+    EXPECT_FALSE(script.agents[1].energy_pct.has_value());
+}
+
+TEST(ParseSceneArgsTest, AgentArmorKeyAcceptsOneToHundred) {
+    EXPECT_EQ(stagingParsed({"--agent", "armor=1"}).agents[1].armor_pct, 1);
+    EXPECT_EQ(stagingParsed({"--agent", "armor=100"}).agents[1].armor_pct, 100);
+    EXPECT_FALSE(stagingParsed({"--agent", "armor=30"}).agents[0].armor_pct.has_value());
+}
+
+TEST(ParseSceneArgsTest, AgentArmorKeyOutsideOneToHundredOrNonIntegerIsRefused) {
+    for (std::string_view const v : {"0", "101", "abc"}) {
+        std::string const arg = "armor=" + std::string(v);
+        EXPECT_EQ(stagingErrorOf({"--agent", arg}),
+                  "--agent: invalid armor '" + std::string(v) + "'")
+            << v;
+    }
+}
+
+TEST(ParseSceneArgsTest, AgentEnergyKeyAcceptsZeroToHundred) {
+    EXPECT_EQ(stagingParsed({"--agent", "energy=0"}).agents[1].energy_pct, 0);
+    EXPECT_EQ(stagingParsed({"--agent", "energy=100"}).agents[1].energy_pct, 100);
+}
+
+TEST(ParseSceneArgsTest, AgentEnergyKeyOutsideZeroToHundredOrNonIntegerIsRefused) {
+    for (std::string_view const v : {"101", "-1", "x"}) {
+        std::string const arg = "energy=" + std::string(v);
+        EXPECT_EQ(stagingErrorOf({"--agent", arg}),
+                  "--agent: invalid energy '" + std::string(v) + "'")
+            << v;
+    }
+}
+
+TEST(ParseSceneArgsTest, AgentArmorAndEnergyKeysCombineWithOtherKeys) {
+    SceneScript const script = stagingParsed({"--agent", "suit=heavy,armor=30,energy=70,team=2"});
+    ASSERT_EQ(script.agents.size(), 2u);
+    EXPECT_EQ(script.agents[1].armor_pct, 30);
+    EXPECT_EQ(script.agents[1].energy_pct, 70);
+    EXPECT_EQ(script.agents[1].team, 2);
+}
+
 }  // namespace

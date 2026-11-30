@@ -92,8 +92,11 @@ struct SceneSetup {
 ///   -- hence this function returns the map too. Each `script.structures` entry is appended to the
 ///   map after `--pole` and `--box`, in order, in the map's own `structure_style`, its `yaw_deg`
 ///   converted to `yaw_rad`; agents are
-///   placed before any of these, so `spawnOnSurface` does not see them. Finally, one carried flag
-///   per agent whose `flag_team != 0`: `arm_item` becomes `k_flag` (a release restores
+///   placed before any of these, so `spawnOnSurface` does not see them. Right after its spawn
+///   state is made (before the surface clamp), an agent with `armor_pct` gets `live.vitals.armor =
+///   llround(full × armor_pct / 100)` and with `energy_pct` `live.vitals.energy = llround(full ×
+///   energy_pct / 100)`, `full` being its spawned value; without them both stay full. Finally, one
+///   carried flag per agent whose `flag_team != 0`: `arm_item` becomes `k_flag` (a release restores
 ///   `armItemForWeapon(arm_weapon)`), `arm.items_ready = 1`, and a `FlagState{k_carried, holder =
 ///   agent_id, position = stand = the agent's own spawn position}` is appended to `world.flags`.
 ///   Last, one `RubberPatch{center = the point rounded to whole mm, source_weapon =

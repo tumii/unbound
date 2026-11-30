@@ -444,6 +444,18 @@ std::variant<SceneAgentSpec, std::string> parseAgentSpec(std::string_view value)
                 return "--agent: flag '" + std::string(val) + "' is out of range (0..4)";
             }
             spec.flag_team = static_cast<int>(*n);
+        } else if (key == "armor") {
+            auto const n = parseI64(std::string(val));
+            if (!n || *n < 1 || *n > 100) {
+                return "--agent: invalid armor '" + std::string(val) + "'";
+            }
+            spec.armor_pct = static_cast<int>(*n);
+        } else if (key == "energy") {
+            auto const n = parseI64(std::string(val));
+            if (!n || *n < 0 || *n > 100) {
+                return "--agent: invalid energy '" + std::string(val) + "'";
+            }
+            spec.energy_pct = static_cast<int>(*n);
         } else {
             return "--agent: unknown key '" + std::string(key) + "'";
         }
@@ -510,6 +522,9 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
     double ego_y_mm = 0.0;
     std::optional<double> ego_z_mm;
     std::optional<std::uint8_t> ego_slot;
+    std::optional<int> ego_armor_pct;
+    std::optional<int> ego_energy_pct;
+    int ego_flag_team = 0;
     bool camera_given = false;
     std::vector<SceneAgentSpec> scripted_agents;
     std::optional<std::string> camera_agent_text;
@@ -616,6 +631,18 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             auto const n = parseI64(std::string(value));
             if (!n || *n < 0 || *n > 4) return std::string("--ego-team must be 0..4");
             script.ego_team = static_cast<int>(*n);
+        } else if (flag == "--armor") {
+            auto const n = parseI64(std::string(value));
+            if (!n || *n < 1 || *n > 100) return "invalid --armor '" + std::string(value) + "'";
+            ego_armor_pct = static_cast<int>(*n);
+        } else if (flag == "--energy") {
+            auto const n = parseI64(std::string(value));
+            if (!n || *n < 0 || *n > 100) return "invalid --energy '" + std::string(value) + "'";
+            ego_energy_pct = static_cast<int>(*n);
+        } else if (flag == "--ego-flag") {
+            auto const n = parseI64(std::string(value));
+            if (!n || *n < 0 || *n > 4) return "invalid --ego-flag '" + std::string(value) + "'";
+            ego_flag_team = static_cast<int>(*n);
         } else if (flag == "--loadout") {
             if (value == "default") {
                 script.loadout_index = 0;
@@ -1095,6 +1122,9 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
     ego.body_color = script.body_color;
     ego.effect_color = script.effect_color;
     ego.name = script.name;
+    ego.armor_pct = ego_armor_pct;
+    ego.energy_pct = ego_energy_pct;
+    ego.flag_team = ego_flag_team;
     script.agents.clear();
     script.agents.push_back(ego);
     for (SceneAgentSpec const& agent : scripted_agents) script.agents.push_back(agent);

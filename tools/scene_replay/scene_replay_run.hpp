@@ -39,16 +39,22 @@ struct SceneReplayResult {
     std::filesystem::path file;
     std::string trace;               ///< appendTrace lines of every scene tick, tick 0 first
     std::int64_t preroll_ticks = 0;  ///< ticks stepped before the live phase
+    /// formatDigest of the run when `script.digest_path` is non-empty, else empty.
+    std::string digest;
 };
 
 /// \brief Runs `args.script` through a GameHost under `sceneReplayRules(args.options.mode)` and
 ///   records it as a server, k_high replay in `work_dir`.
 /// \detail The sequence:
-///   - Build the scene (`buildSceneSetup`) and the host from its world. Agent i is id i, and
-///     agent 0 is the host's ego.
+///   - Build the scene (`buildSceneSetup`) and the host from its world with `flags` cleared, so
+///     the server seeds the map's own flags. Agent i is id i, and agent 0 is the host's ego.
 ///   - Identities from `sceneAgentIdentity`.
 ///   - Pre-roll until live (`forceReady` of the ego, then ticks).
 ///   - `placeAgent` of every scene body.
+///   - When any `options.team_scores` entry is set or `options.clock_left_s > 0`:
+///     `stageLiveMatch(startingScores(sceneReplayRules(mode)) with each set entry overriding its
+///     team, clock_left_s)`. Then, per agent i in index order with `flag_team != 0`,
+///     `stageFlagCarry(flag_team, i)`: the agent carries the map's flag of that team.
 ///   - Start the recording, then step ticks 0..`lastSceneTick(script)` with `sceneInputsForTick`
 ///     resolved against the host's state.
 ///
@@ -61,18 +67,28 @@ struct SceneReplayResult {
 ///     sceneAgentIdentity(agents[i]).name]`.
 ///   - With `options.viewer = v`, every key frame group has a k_viewer naming agent v. Without
 ///     it there is no k_viewer.
-///   - No k_chat_line or k_match_event of the pre-roll is in it.
+///   - No k_chat_line or k_match_event of the pre-roll is in it. Staging records neither.
+///   - With staged scores or clock, the k_match_state at recording time 0 has the staged scores
+///     and `phase_ends_ns` = the first recorded world's tick + `clock_left_s` s - 10 ms, within
+///     one tick. Each carrier holds its flag (`k_carried`, holder i) in the first recorded world.
+///     The first recorded world shows each agent's staged armor exactly, and its staged energy
+///     plus at most one tick of regeneration.
 ///
 ///   The trace is the bridge's own (the server's world and events per tick). For a scene in which
 ///   no agent reaches a flag, its `agent`, `projectile` and `event` lines equal `stepScene`'s.
 ///   In ctf and roam it also has `flag` lines for the map's seeded flags.
-///   Equal arguments, map and config give a byte-identical file and trace.
+///   With `script.digest_path` set, `digest` is the scene's digest (accumulateDigest over every
+///   scene tick, formatDigest of the last world): its `t_ms` are on the scene's own tick base
+///   (scene tick × 10), so pre-roll ticks never count. Without it `digest` is empty.
+///   Equal arguments, map and config give a byte-identical file, trace and digest.
 /// \pre `args` came from `parseSceneReplayArgs`; `base_map` is
 ///   `resolveSceneMap(args.script.map_name)`; `config` is `loadSceneConfig(args.script)` after
 ///   `app::installLoadoutChoices()`; `work_dir` exists and is writable.
 /// \throws std::runtime_error `"match not live after <k_scene_preroll_max_ticks> ticks"` when the
 ///   pre-roll ends without the live phase; `"agent <i> could not be placed"` when `placeAgent`
-///   refuses; whatever RecordingSession throws when the file cannot be created.
+///   refuses; `"match staging refused"` when stageLiveMatch refuses; `"agent <i>: no home flag
+///   of team <t> to carry"` when stageFlagCarry refuses (e.g. a mode or map without that flag);
+///   whatever RecordingSession throws when the file cannot be created.
 [[nodiscard]] SceneReplayResult runSceneReplay(SceneReplayArgs const& args, GameMap const& base_map,
                                                GameConfig const& config,
                                                std::filesystem::path const& work_dir);

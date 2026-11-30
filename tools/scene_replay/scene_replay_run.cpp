@@ -1,5 +1,6 @@
 #include "tools/scene_replay/scene_replay_run.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -13,10 +14,12 @@
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/replay/recording_session.hpp"
 #include "src/unbound/replay/replay_format.hpp"
+#include "src/unbound/rules/match.hpp"
 #include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "tools/scene_replay/scene_replay_args.hpp"
+#include "tools/scene_viewer/scene_digest.hpp"
 #include "tools/scene_viewer/scene_runner.hpp"
 #include "tools/scene_viewer/scene_script.hpp"
 #include "unbound/common/color.hpp"
@@ -62,9 +65,11 @@ SceneReplayResult runSceneReplay(SceneReplayArgs const& args, GameMap const& bas
     SceneSetup const setup = buildSceneSetup(script, base_map, config);
     GameMap const& map = setup.map;
 
+    WorldState host_world = setup.world;
+    host_world.flags.clear();
     LoopbackLink link;
     GameHost host(
-        map, setup.world, &link.server(),
+        map, host_world, &link.server(),
         [map](Loadout const& loadout, double x_mm, double y_mm) {
             return makeSpawnState(map, x_mm, y_mm, loadout, NanosecondI64{});
         },
@@ -117,8 +122,36 @@ SceneReplayResult runSceneReplay(SceneReplayArgs const& args, GameMap const& bas
         }
     }
 
+    SceneReplayOptions const& options = args.options;
+    bool score_staged = false;
+    for (std::optional<std::int64_t> const& score : options.team_scores) {
+        score_staged = score_staged || score.has_value();
+    }
+    if (score_staged || options.clock_left_s > 0) {
+        std::array<std::int64_t, k_max_teams + 1> scores =
+            startingScores(sceneReplayRules(options.mode));
+        for (std::size_t t = 0; t < scores.size(); ++t) {
+            if (options.team_scores[t]) scores[t] = *options.team_scores[t];
+        }
+        if (!host.stageLiveMatch(scores, options.clock_left_s)) {
+            throw std::runtime_error("match staging refused");
+        }
+    }
+    for (std::size_t i = 0; i < script.agents.size(); ++i) {
+        int const flag_team = script.agents[i].flag_team;
+        if (flag_team == 0) continue;
+        if (!host.stageFlagCarry(static_cast<std::uint8_t>(flag_team),
+                                 static_cast<std::uint64_t>(i))) {
+            throw std::runtime_error("agent " + std::to_string(i) + ": no home flag of team " +
+                                     std::to_string(flag_team) + " to carry");
+        }
+    }
+
     result.file = work_dir / session.start(replay::Fidelity::k_high, k_scene_replay_unix_s);
     std::int64_t const last_tick = lastSceneTick(script);
+    bool const with_digest = !script.digest_path.empty();
+    SceneDigest digest;
+    std::optional<WorldState> before;
     for (std::int64_t tick = 0; tick <= last_tick; ++tick) {
         WorldInput const input = sceneInputsForTick(script, host.state(), tick);
         for (std::size_t k = 0; k < input.agent_inputs.size() && k < host.state().agents.size();
@@ -129,9 +162,14 @@ SceneReplayResult runSceneReplay(SceneReplayArgs const& args, GameMap const& bas
                 host.state().agents[k].spawn.agent_id,
                 PlayerInputState{entry.controls, intents != nullptr ? *intents : PlayerIntents{}});
         }
+        if (with_digest) before = host.state();
         step();
         appendTrace(&result.trace, host.state(), host.events());
+        if (with_digest) {
+            accumulateDigest(&digest, script, tick, *before, host.state(), host.events());
+        }
     }
+    if (with_digest) result.digest = formatDigest(digest, script, host.state());
     (void)session.stop();
     return result;
 }

@@ -175,6 +175,14 @@ SceneSetup buildSceneSetup(SceneScript const& script, GameMap const& base_map,
         Loadout const loadout = resolveAgentLoadout(spec, config);
         PlayerState state =
             makeSpawnState(setup.map, spec.x_mm, spec.y_mm, loadout, spawnHoldFromDelay(0.0));
+        if (spec.armor_pct.has_value()) {
+            state.live.vitals.armor = static_cast<decltype(state.live.vitals.armor)>(std::llround(
+                static_cast<double>(state.live.vitals.armor) * *spec.armor_pct / 100.0));
+        }
+        if (spec.energy_pct.has_value()) {
+            state.live.vitals.energy = static_cast<decltype(state.live.vitals.energy)>(std::llround(
+                static_cast<double>(state.live.vitals.energy) * *spec.energy_pct / 100.0));
+        }
         state.spawn.agent_id = static_cast<std::uint64_t>(i);
         state.spawn.team_id = static_cast<std::uint8_t>(spec.team);
         state.live.look.view_yaw = yawToQuantum(spec.yaw_deg * std::numbers::pi / 180.0);

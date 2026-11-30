@@ -3,6 +3,7 @@
 #include <array>
 #include <charconv>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -31,15 +32,10 @@ namespace {
 /// \brief The option name of the first staging option `script` sets (step 5 of
 ///   parseSceneReplayArgs' refusal list), or nullopt when it sets none.
 [[nodiscard]] std::optional<std::string_view> firstStagingOption(SceneScript const& script) {
-    bool carries_flag = false;
-    for (SceneAgentSpec const& agent : script.agents) {
-        carries_flag = carries_flag || agent.flag_team != 0;
-    }
-    std::array<std::pair<bool, std::string_view>, 11> const checks{{
+    std::array<std::pair<bool, std::string_view>, 10> const checks{{
         {script.flags, "--flags"},
         {script.flag_dropped, "--flag-dropped"},
         {script.flag_ahead_mm.has_value(), "--flag-ahead"},
-        {carries_flag, "--agent flag="},
         {script.box_ahead_mm.has_value(), "--box"},
         {script.pole.has_value(), "--pole"},
         {!script.structures.empty(), "--structure"},
@@ -54,12 +50,25 @@ namespace {
     return std::nullopt;
 }
 
+/// \brief `text` as a decimal std::int64_t (an optional leading `-`, nothing else around it);
+///   nullopt otherwise.
+[[nodiscard]] std::optional<std::int64_t> decimal(std::string_view text) {
+    std::int64_t value = 0;
+    char const* const first = text.data();
+    char const* const last = first + text.size();
+    auto const [end, ec] = std::from_chars(first, last, value);
+    if (ec != std::errc{} || end != last || text.empty()) return std::nullopt;
+    return value;
+}
+
 }  // namespace
 
 std::variant<SceneReplayArgs, std::string> parseSceneReplayArgs(
     std::vector<std::string_view> const& args) {
     std::optional<std::string_view> mode_text;
     std::optional<std::string_view> viewer_text;
+    std::optional<std::string_view> clock_text;
+    std::vector<std::string_view> score_texts;
     std::vector<std::string_view> scene_args;
     scene_args.reserve(args.size());
     for (std::size_t i = 0; i < args.size(); ++i) {
@@ -67,6 +76,16 @@ std::variant<SceneReplayArgs, std::string> parseSceneReplayArgs(
         if (arg == "--mode" || arg == "--viewer") {
             if (i + 1 >= args.size()) return std::string(arg) + " needs a value";
             (arg == "--mode" ? mode_text : viewer_text) = args[i + 1];
+            ++i;
+            continue;
+        }
+        if (arg == "--team-score" || arg == "--clock-left") {
+            if (i + 1 >= args.size()) return std::string(arg) + " needs a value";
+            if (arg == "--team-score") {
+                score_texts.push_back(args[i + 1]);
+            } else {
+                clock_text = args[i + 1];
+            }
             ++i;
             continue;
         }
@@ -114,6 +133,59 @@ std::variant<SceneReplayArgs, std::string> parseSceneReplayArgs(
             return "invalid --viewer '" + std::string(*viewer_text) + "'";
         }
         out.options.viewer = viewer;
+    }
+
+    ModeRules const rules = rulesFor(out.options.mode);
+    std::string const mode_name(modeName(out.options.mode));
+    for (std::string_view const text : score_texts) {
+        std::size_t const eq = text.find('=');
+        std::optional<std::int64_t> const team =
+            eq == std::string_view::npos ? std::nullopt : decimal(text.substr(0, eq));
+        std::optional<std::int64_t> const value =
+            eq == std::string_view::npos ? std::nullopt : decimal(text.substr(eq + 1));
+        if (!team || !value) return "invalid --team-score '" + std::string(text) + "'";
+        if (*team < 1 || *team > team_count) {
+            return "--team-score: team " + std::to_string(*team) + " is beyond " + mode_name +
+                   "'s " + std::to_string(team_count) + " teams";
+        }
+        bool const lives = rules.scoring == ScoringKind::k_lives;
+        std::int64_t const lo = lives ? 1 : 0;
+        std::int64_t const hi = lives ? static_cast<std::int64_t>(rules.score_limit)
+                                      : static_cast<std::int64_t>(rules.score_limit) - 1;
+        if (*value < lo || *value > hi) {
+            return "--team-score " + std::to_string(*team) + "=" + std::to_string(*value) +
+                   " is outside " + std::to_string(lo) + ".." + std::to_string(hi) + " for " +
+                   mode_name;
+        }
+        out.options.team_scores[static_cast<std::size_t>(*team)] = *value;
+    }
+
+    if (clock_text) {
+        std::optional<std::int64_t> const clock = decimal(*clock_text);
+        if (!clock) return "invalid --clock-left '" + std::string(*clock_text) + "'";
+        if (rules.time_limit_s == 0) return "--clock-left: " + mode_name + " has no live clock";
+        if (*clock < 1 || *clock > static_cast<std::int64_t>(rules.time_limit_s)) {
+            return "--clock-left " + std::to_string(*clock) + " is outside 1.." +
+                   std::to_string(rules.time_limit_s) + " for " + mode_name;
+        }
+        out.options.clock_left_s = *clock;
+    }
+
+    for (std::size_t i = 0; i < script.agents.size(); ++i) {
+        int const flag_team = script.agents[i].flag_team;
+        if (flag_team == 0) continue;
+        std::string const agent = "agent " + std::to_string(i) + ": ";
+        if (flag_team > team_count) {
+            return agent + "flag team " + std::to_string(flag_team) + " is beyond " + mode_name +
+                   "'s " + std::to_string(team_count) + " teams";
+        }
+        if (flag_team == script.agents[i].team) return agent + "cannot carry its own team's flag";
+        for (std::size_t j = 0; j < i; ++j) {
+            if (script.agents[j].flag_team == flag_team) {
+                return agent + "team " + std::to_string(flag_team) +
+                       "'s flag is already carried by agent " + std::to_string(j);
+            }
+        }
     }
     return out;
 }
