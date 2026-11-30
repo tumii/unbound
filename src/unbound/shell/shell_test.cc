@@ -7,6 +7,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -15,6 +16,7 @@
 #include "src/unbound/overview/overview_structures.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/view_state.hpp"
+#include "src/unbound/shell/camera_track.hpp"
 #include "src/unbound/shell/color_settings.hpp"
 #include "src/unbound/shell/frame_assembly.hpp"
 #include "src/unbound/shell/frame_inputs.hpp"
@@ -880,6 +882,110 @@ TEST_F(ReplayStartCameraTest, AViewerAbsentFromTheViewStartsNoFollow) {
         ui::SpectatorCamera const& camera = m_state.cameras.spectator_camera;
         EXPECT_NE(camera.mode(), ui::SpectatorMode::k_follow) << "third " << third;
         EXPECT_NE(camera.target(), std::optional<std::uint64_t>{k_viewer}) << "third " << third;
+    }
+}
+
+// A replay's camera track: its shot replaces the drawn camera and FOV; follow and listener stay.
+
+class ReplayCameraTrackTest : public ReplayStartCameraTest {
+   protected:
+    static constexpr double k_frac = 0.5;
+
+    static std::shared_ptr<SessionView> trackView() {
+        auto v = replayView(true);
+        v->replay_playback.start_ns = 0;
+        v->replay_playback.end_ns = 10'000'000'000;
+        v->replay_playback.position_ns = 2'000'000'000;
+        return v;
+    }
+
+    // Steps the same frames with and without `track`; returns the last frame of each.
+    std::pair<ShellOutputs, ShellOutputs> twinFrames(std::shared_ptr<CameraTrack const> track) {
+        ShellSession tracked = m_session;
+        tracked.camera_track = std::move(track);
+        m_state = makeShellState(m_session, m_config);
+        ShellState twin = makeShellState(tracked, m_config);
+        std::pair<ShellOutputs, ShellOutputs> last;
+        for (int i = 0; i < 3; ++i) {
+            FrameInputs in = inputs(trackView());
+            in.backend_3d = true;
+            in.supports_mouselook = true;
+            in.sub_tick_override = k_frac;
+            FrameInputs with = in;
+            with.session = &tracked;
+            last.first = step(in);
+            last.second = stepShell(twin, with);
+        }
+        return last;
+    }
+
+    static std::shared_ptr<CameraTrack const> parsed(std::string const& text) {
+        CameraTrackParse p = parseCameraTrack(text);
+        EXPECT_TRUE(p.track.has_value()) << p.error;
+        return std::make_shared<CameraTrack const>(p.track.value_or(CameraTrack{}));
+    }
+};
+
+void expectSameListener(ShellOutputs const& a, ShellOutputs const& b) {
+    EXPECT_EQ(a.listener.position.x, b.listener.position.x);
+    EXPECT_EQ(a.listener.position.y, b.listener.position.y);
+    EXPECT_EQ(a.listener.position.z, b.listener.position.z);
+    EXPECT_EQ(a.listener.facing_yaw, b.listener.facing_yaw);
+    EXPECT_EQ(a.listener.agent_id, b.listener.agent_id);
+}
+
+void expectSameCamera(ShellOutputs const& a, ShellOutputs const& b) {
+    auto const& sa = a.frame.scene;
+    auto const& sb = b.frame.scene;
+    EXPECT_EQ(sa.fly_active, sb.fly_active);
+    EXPECT_EQ(sa.camera_override.has_value(), sb.camera_override.has_value());
+    if (sa.camera_override && sb.camera_override) {
+        EXPECT_EQ(sa.camera_override->position_mm.x, sb.camera_override->position_mm.x);
+        EXPECT_EQ(sa.camera_override->position_mm.y, sb.camera_override->position_mm.y);
+        EXPECT_EQ(sa.camera_override->position_mm.z, sb.camera_override->position_mm.z);
+        EXPECT_EQ(sa.camera_override->yaw_rad, sb.camera_override->yaw_rad);
+        EXPECT_EQ(sa.camera_override->pitch_rad, sb.camera_override->pitch_rad);
+    }
+    EXPECT_EQ(sa.follow_active, sb.follow_active);
+    EXPECT_EQ(sa.follow_first_person, sb.follow_first_person);
+    EXPECT_EQ(sa.fov_target_deg, sb.fov_target_deg);
+    EXPECT_EQ(sa.fov_transition_ms, sb.fov_transition_ms);
+}
+
+TEST_F(ReplayCameraTrackTest, ATrackShotReplacesTheDrawnCameraAndFov) {
+    auto const track = parsed("pose @0 eye 1000,-2000,3000 at 5000,4000,500 fov 60");
+    auto const [plain, tracked] = twinFrames(track);
+    std::int64_t const shown = displayedRecordingNs(trackView()->replay_playback, k_frac);
+    auto const want = cameraTrackShot(*track, shown, {}, k_frac, 90.0);
+    ASSERT_TRUE(want.has_value());
+    auto const& scene = tracked.frame.scene;
+    ASSERT_TRUE(scene.camera_override.has_value());
+    EXPECT_DOUBLE_EQ(scene.camera_override->position_mm.x, want->pose.position_mm.x);
+    EXPECT_DOUBLE_EQ(scene.camera_override->position_mm.y, want->pose.position_mm.y);
+    EXPECT_DOUBLE_EQ(scene.camera_override->position_mm.z, want->pose.position_mm.z);
+    EXPECT_DOUBLE_EQ(scene.camera_override->yaw_rad, want->pose.yaw_rad);
+    EXPECT_DOUBLE_EQ(scene.camera_override->pitch_rad, want->pose.pitch_rad);
+    EXPECT_TRUE(scene.fly_active);
+    EXPECT_FALSE(scene.follow_first_person);
+    EXPECT_DOUBLE_EQ(scene.fov_target_deg, 60.0);
+    EXPECT_DOUBLE_EQ(scene.fov_transition_ms, 0.0);
+    EXPECT_EQ(scene.follow_active, plain.frame.scene.follow_active);
+    expectSameListener(plain, tracked);
+}
+
+TEST_F(ReplayCameraTrackTest, ANullTrackDrawsTheTracklessFrame) {
+    auto const [plain, tracked] = twinFrames(nullptr);
+    expectSameCamera(plain, tracked);
+    expectSameListener(plain, tracked);
+}
+
+TEST_F(ReplayCameraTrackTest, ATimeWithoutAShotDrawsTheTracklessFrame) {
+    // Before the first key, and on a pov key.
+    for (char const* text :
+         {"pose @9000 eye 0,0,0 at 1000,0,0", "pose @0 eye 0,0,0 at 1000,0,0\npov @1000"}) {
+        auto const [plain, tracked] = twinFrames(parsed(text));
+        expectSameCamera(plain, tracked);
+        expectSameListener(plain, tracked);
     }
 }
 

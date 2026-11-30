@@ -1305,6 +1305,7 @@ cc_test(
     name = "shell_test",
     srcs = ["shell_test.cc"],
     deps = [
+        ":camera_track",
         ":color_settings",
         ":frame_assembly",
         ":frame_inputs",
