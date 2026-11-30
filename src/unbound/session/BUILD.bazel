@@ -1201,6 +1201,7 @@ cc_test(
         ":replay_capture_feed",
         ":session_view",
         "//src/unbound/audio:sound_queue",
+        "//src/unbound/audio:sound_types",
         "//src/unbound/net:game_events",
         "//src/unbound/replay:codec",
         "//src/unbound/replay:format",

@@ -623,13 +623,26 @@ TEST(CameraTrackSpeedTest, ARampAtTheMaximumIsAcceptedAndOneStepLongerIsRejected
     std::string const at_max = std::to_string(max_ms);
     EXPECT_EQ(track("pov @0\nspeed @0 50 ramp " + at_max + "\n").speed_keys.at(0).ramp_ns,
               k_max_speed_ramp_ns);
-    // The smallest longer ramp the grammar can write is 10 ms over (durations are multiples of 10).
+    // The smallest longer ramp the grammar can write is 10 ms over (durations are multiples of 10):
+    // on the grid, so only the bound rejects it.
     std::string const over = std::to_string(max_ms + 10);
+    ASSERT_EQ((max_ms + 10) % 10, 0);
     expectError("pov @0\nspeed @0 50 ramp " + over + "\n", 2,
                 "invalid ramp duration '" + over + "'");
+    // 1 ms over is off the 10 ms grid as well, so the grid alone rejects it.
     std::string const one_ms_over = std::to_string(max_ms + 1);
     expectError("pov @0\nspeed @0 50 ramp " + one_ms_over + "\n", 2,
                 "invalid ramp duration '" + one_ms_over + "'");
+}
+
+TEST(ParseCameraTrackTest, ACameraBlendLongerThanTheSpeedRampBoundIsAccepted) {
+    std::string const over = std::to_string((k_max_speed_ramp_ns / k_ms) + 10);
+    for (std::string const blend : {"linear", "smooth"}) {
+        CameraTrack const t = track("pose @0 eye 0,0,0 at 1,0,0\npose @1000 " + blend + " " + over +
+                                    " eye 0,0,0 at 1,0,0\n");
+        ASSERT_EQ(t.keys.size(), 2U) << blend;
+        EXPECT_EQ(t.keys[1].blend_ns, k_max_speed_ramp_ns + (10 * k_ms)) << blend;
+    }
 }
 
 }  // namespace
