@@ -105,10 +105,11 @@ struct PreviewOverlays {
 ///   lasered_agent empty. A lasered agent equal to path_subject's id still gets its own tube.
 ///   `grapple_aim` is set iff ego_has_body and previewGrappleAim(*world, *map, ego,
 ///   held.aim_target) has a value: path_mm = the preview's path (mm doubles), path_color =
-///   k_grapple_line_color's RGB at alpha 1. Its orb, by the cast's outcome: k_attached, at
-///   hit.anchor with radius grappleAimOrbRadiusMm(|anchor - preview origin| in mm), in
-///   k_grapple_line_color (alpha 1), opaque; k_ground, at hit.anchor with the same radius rule, in
-///   k_grapple_aim_ground_color, not opaque; k_miss, no orb. It is independent of show_path and L.
+///   k_grapple_line_color's RGB at alpha 1, for every outcome. `orb` is set iff the cast's outcome
+///   is k_attached: at hit.anchor with radius grappleAimOrbRadiusMm(|anchor - preview origin| in
+///   mm), in k_grapple_line_color (alpha 1), opaque. k_ground and k_miss leave `orb` empty, which
+///   means "would not attach" to the renderer (translucent line, X at the path's end). It is
+///   independent of show_path and L.
 ///   `turret_beams`: one per deployable with kind k_marker_turret, hitpoints > 0 and tracked_agent
 ///   set (a marker with no target draws no beam), in world->deployables order, from
 ///   markerEmitterPoint(d) to castLaserRay(world->agents, *map, nullopt, markerEmitterPoint(d),
