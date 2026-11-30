@@ -2,6 +2,9 @@
 
 #include <gtest/gtest.h>
 
+#include <cstddef>
+#include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -194,6 +197,216 @@ TEST(ParseSceneReplayArgs, RenderOnlyFlagChangesNoOption) {
     SceneReplayArgs const camera = parsed(with(base(), {"--viewer", "1", "--camera", "side"}));
     EXPECT_EQ(camera.options.mode, plain.options.mode);
     EXPECT_EQ(camera.options.viewer, plain.options.viewer);
+}
+
+// -- --team-score, --clock-left and carried flags (steps 1, 9, 10, 11) ----------------------
+
+// base() in `mode`: two teams in ctf and tdm.
+Args inMode(ModeKind mode, Args const& extra = {}) {
+    return with(with(base(), {"--mode", modeName(mode)}), extra);
+}
+
+// A scene with every agent on team 0, for the teamless modes.
+Args teamless(ModeKind mode, Args const& extra = {}) {
+    return with({"--out", "a.ubreplay", "--map", "t2_katabatic", "--ego-team", "0", "--agent",
+                 "x=6000", "--mode", modeName(mode)},
+                extra);
+}
+
+// The documented score range of `mode`: 1..limit for k_lives, else 0..limit - 1.
+std::int64_t scoreLo(ModeKind mode) {
+    return rulesFor(mode).scoring == ScoringKind::k_lives ? 1 : 0;
+}
+std::int64_t scoreHi(ModeKind mode) {
+    ModeRules const rules = rulesFor(mode);
+    return rules.scoring == ScoringKind::k_lives ? std::int64_t{rules.score_limit}
+                                                 : std::int64_t{rules.score_limit} - 1;
+}
+
+std::string outsideError(ModeKind mode, std::int64_t team, std::int64_t value) {
+    return "--team-score " + std::to_string(team) + "=" + std::to_string(value) + " is outside " +
+           std::to_string(scoreLo(mode)) + ".." + std::to_string(scoreHi(mode)) + " for " +
+           std::string(modeName(mode));
+}
+
+TEST(ParseSceneReplayArgs, NoStagingLeavesScoresAndClockUnset) {
+    SceneReplayArgs const args = parsed(base());
+    for (auto const& score : args.options.team_scores) EXPECT_FALSE(score.has_value());
+    EXPECT_EQ(args.options.clock_left_s, 0);
+}
+
+// Error 1 for the two new options.
+TEST(ParseSceneReplayArgs, TeamScoreOrClockLeftAsLastArgumentNeedsAValue) {
+    EXPECT_EQ(errorOf(with(base(), {"--team-score"})), "--team-score needs a value");
+    EXPECT_EQ(errorOf(with(base(), {"--clock-left"})), "--clock-left needs a value");
+}
+
+TEST(ParseSceneReplayArgs, TeamScoreSetsThatTeamOnly) {
+    SceneReplayArgs const args = parsed(with(base(), {"--team-score", "1=4"}));
+    EXPECT_EQ(args.options.team_scores[1], std::optional<std::int64_t>(4));
+    for (std::size_t t = 0; t < args.options.team_scores.size(); ++t) {
+        if (t != 1) EXPECT_FALSE(args.options.team_scores[t].has_value()) << t;
+    }
+}
+
+TEST(ParseSceneReplayArgs, TeamScoreAndClockLeftAreTakenOutAnywhere) {
+    Args const args = {"--team-score", "2=1", "--out",   "out/scene.ubreplay",
+                       "--clock-left", "20",  "--map",   "t2_katabatic",
+                       "--ego-team",   "1",   "--agent", "suit=medium,team=2,x=6000",
+                       "--team-score", "1=3"};
+    SceneReplayArgs const got = parsed(args);
+    EXPECT_EQ(got.options.team_scores[1], std::optional<std::int64_t>(3));
+    EXPECT_EQ(got.options.team_scores[2], std::optional<std::int64_t>(1));
+    EXPECT_EQ(got.options.clock_left_s, 20);
+    EXPECT_EQ(got.script.agents.size(), 2U);
+}
+
+TEST(ParseSceneReplayArgs, MalformedTeamScoreIsRefused) {
+    for (std::string_view const v : {"1=", "=4", "x=4", "1=x", "14", "1=4=4", ""}) {
+        EXPECT_EQ(errorOf(with(base(), {"--team-score", v})),
+                  "invalid --team-score '" + std::string(v) + "'")
+            << v;
+    }
+}
+
+TEST(ParseSceneReplayArgs, TeamScoreTeamMustBeOneToTheModesTeamCount) {
+    for (ModeKind const mode : {ModeKind::k_ctf, ModeKind::k_tdm}) {
+        int const n = rulesFor(mode).team_count;
+        std::string const name(modeName(mode));
+        std::string const lo = std::to_string(scoreLo(mode));
+        std::string const zero = "0=" + lo;
+        EXPECT_EQ(errorOf(inMode(mode, {"--team-score", zero})),
+                  "--team-score: team 0 is beyond " + name + "'s " + std::to_string(n) + " teams");
+        std::string const one = "1=" + lo;
+        EXPECT_EQ(errorOf(inMode(mode, {"--team-score", one})), "<parsed>") << name;
+        std::string const last = std::to_string(n) + "=" + lo;
+        EXPECT_EQ(errorOf(inMode(mode, {"--team-score", last})), "<parsed>") << name;
+        std::string const beyond = std::to_string(n + 1) + "=" + lo;
+        EXPECT_EQ(errorOf(inMode(mode, {"--team-score", beyond})),
+                  "--team-score: team " + std::to_string(n + 1) + " is beyond " + name + "'s " +
+                      std::to_string(n) + " teams");
+    }
+}
+
+TEST(ParseSceneReplayArgs, CtfScoreRangeIsZeroToBelowTheLimit) {
+    ModeKind const mode = ModeKind::k_ctf;
+    std::int64_t const limit = rulesFor(mode).score_limit;
+    ASSERT_NE(rulesFor(mode).scoring, ScoringKind::k_lives);
+    for (std::int64_t const v : {std::int64_t{0}, limit - 1}) {
+        std::string const arg = "1=" + std::to_string(v);
+        EXPECT_EQ(parsed(inMode(mode, {"--team-score", arg})).options.team_scores[1],
+                  std::optional<std::int64_t>(v));
+    }
+    std::string const at_limit = "1=" + std::to_string(limit);
+    EXPECT_EQ(errorOf(inMode(mode, {"--team-score", at_limit})), outsideError(mode, 1, limit));
+}
+
+TEST(ParseSceneReplayArgs, TdmLivesRangeIsOneToTheLimit) {
+    ModeKind const mode = ModeKind::k_tdm;
+    std::int64_t const limit = rulesFor(mode).score_limit;
+    ASSERT_EQ(rulesFor(mode).scoring, ScoringKind::k_lives);
+    EXPECT_EQ(errorOf(inMode(mode, {"--team-score", "2=0"})), outsideError(mode, 2, 0));
+    for (std::int64_t const v : {std::int64_t{1}, limit}) {
+        std::string const arg = "2=" + std::to_string(v);
+        EXPECT_EQ(parsed(inMode(mode, {"--team-score", arg})).options.team_scores[2],
+                  std::optional<std::int64_t>(v));
+    }
+    std::string const above = "2=" + std::to_string(limit + 1);
+    EXPECT_EQ(errorOf(inMode(mode, {"--team-score", above})), outsideError(mode, 2, limit + 1));
+}
+
+TEST(ParseSceneReplayArgs, RepeatedTeamScoreLastPerTeamWins) {
+    SceneReplayArgs const args =
+        parsed(with(base(), {"--team-score", "1=1", "--team-score", "2=2", "--team-score", "1=3"}));
+    EXPECT_EQ(args.options.team_scores[1], std::optional<std::int64_t>(3));
+    EXPECT_EQ(args.options.team_scores[2], std::optional<std::int64_t>(2));
+}
+
+TEST(ParseSceneReplayArgs, FfaRefusesEveryTeamScore) {
+    ModeKind const mode = ModeKind::k_ffa;
+    ASSERT_EQ(rulesFor(mode).team_count, 0);
+    EXPECT_EQ(errorOf(teamless(mode, {"--team-score", "1=1"})),
+              "--team-score: team 1 is beyond ffa's 0 teams");
+}
+
+TEST(ParseSceneReplayArgs, ClockLeftAcceptsOneToTheTimeLimit) {
+    for (ModeKind const mode : {ModeKind::k_ctf, ModeKind::k_tdm}) {
+        std::int64_t const limit = rulesFor(mode).time_limit_s;
+        ASSERT_GT(limit, 1) << modeName(mode);
+        for (std::int64_t const v : {std::int64_t{1}, limit}) {
+            std::string const arg = std::to_string(v);
+            EXPECT_EQ(parsed(inMode(mode, {"--clock-left", arg})).options.clock_left_s, v)
+                << modeName(mode);
+        }
+    }
+}
+
+TEST(ParseSceneReplayArgs, ClockLeftOutsideOneToTheTimeLimitIsRefused) {
+    for (ModeKind const mode : {ModeKind::k_ctf, ModeKind::k_tdm}) {
+        std::int64_t const limit = rulesFor(mode).time_limit_s;
+        std::string const tail =
+            " is outside 1.." + std::to_string(limit) + " for " + std::string(modeName(mode));
+        EXPECT_EQ(errorOf(inMode(mode, {"--clock-left", "0"})), "--clock-left 0" + tail);
+        std::string const above = std::to_string(limit + 1);
+        EXPECT_EQ(errorOf(inMode(mode, {"--clock-left", above})), "--clock-left " + above + tail);
+    }
+}
+
+TEST(ParseSceneReplayArgs, NonIntegerClockLeftIsRefused) {
+    for (std::string_view const v : {"x", "1.5", ""}) {
+        EXPECT_EQ(errorOf(with(base(), {"--clock-left", v})),
+                  "invalid --clock-left '" + std::string(v) + "'")
+            << v;
+    }
+}
+
+TEST(ParseSceneReplayArgs, RepeatedClockLeftLastWins) {
+    EXPECT_EQ(
+        parsed(with(base(), {"--clock-left", "5", "--clock-left", "20"})).options.clock_left_s, 20);
+}
+
+TEST(ParseSceneReplayArgs, RoamRefusesTheClock) {
+    ASSERT_EQ(rulesFor(ModeKind::k_roam).time_limit_s, 0U);
+    EXPECT_EQ(errorOf(teamless(ModeKind::k_roam, {"--clock-left", "1"})),
+              "--clock-left: roam has no live clock");
+}
+
+TEST(ParseSceneReplayArgs, AgentCarryingItsOwnTeamsFlagIsRefused) {
+    EXPECT_EQ(errorOf({"--out", "a.ubreplay", "--map", "t2_katabatic", "--ego-team", "1", "--agent",
+                       "team=2,x=6000,flag=2"}),
+              "agent 1: cannot carry its own team's flag");
+    EXPECT_EQ(errorOf(with(base(), {"--ego-flag", "1"})),
+              "agent 0: cannot carry its own team's flag");
+}
+
+TEST(ParseSceneReplayArgs, EgoFlagOfTheEnemyTeamIsAcceptedIntoFlagTeam) {
+    EXPECT_EQ(parsed(with(base(), {"--ego-flag", "2"})).script.agents[0].flag_team, 2);
+}
+
+TEST(ParseSceneReplayArgs, SecondCarrierOfTheSameFlagIsRefused) {
+    Args const args = {"--out",   "a.ubreplay",   "--map", "t2_katabatic", "--ego-team",
+                       "1",       "--ego-flag",   "2",     "--agent",      "team=1,x=3000,flag=2",
+                       "--agent", "team=2,x=6000"};
+    EXPECT_EQ(errorOf(args), "agent 1: team 2's flag is already carried by agent 0");
+}
+
+TEST(ParseSceneReplayArgs, FlagTeamBeyondTheModesTeamCountIsRefused) {
+    EXPECT_EQ(errorOf(with(base(), {"--ego-flag", "3"})),
+              "agent 0: flag team 3 is beyond ctf's 2 teams");
+}
+
+TEST(ParseSceneReplayArgs, TeamlessModesRefuseEveryCarry) {
+    EXPECT_EQ(errorOf(teamless(ModeKind::k_ffa, {"--ego-flag", "1"})),
+              "agent 0: flag team 1 is beyond ffa's 0 teams");
+    EXPECT_EQ(errorOf(teamless(ModeKind::k_roam, {"--ego-flag", "1"})),
+              "agent 0: flag team 1 is beyond roam's 0 teams");
+}
+
+TEST(ParseSceneReplayArgs, ArmorAndEnergyPassThroughTheSceneGrammar) {
+    SceneReplayArgs const args = parsed(with(base(), {"--armor", "40", "--energy", "0"}));
+    EXPECT_EQ(args.script.agents[0].armor_pct, 40);
+    EXPECT_EQ(args.script.agents[0].energy_pct, 0);
+    EXPECT_EQ(errorOf(with(base(), {"--armor", "0"})), "invalid --armor '0'");
 }
 
 }  // namespace
