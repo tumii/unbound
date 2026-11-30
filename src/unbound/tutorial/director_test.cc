@@ -17,6 +17,8 @@
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/tutorial/bots.hpp"
 #include "src/unbound/tutorial/course.hpp"
+#include "src/unbound/tutorial/steps.hpp"
+#include "src/unbound/ui/tutorial_view.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/plan_shape.hpp"
 #include "src/unbound/world/spawn_surface.hpp"
@@ -686,15 +688,12 @@ TEST(TutorialDirectorTest, PhaseNeverLeavesKNameWithoutAnAnsweredName) {
     EXPECT_EQ(h.director.phase(), tutorial::Phase::k_name);
 }
 
-TEST(TutorialDirectorTest, TheNameLineIsQueuedOnTheFirstTickAndDrainsOnce) {
+TEST(TutorialDirectorTest, TheNameStepPostsNoChatLine) {
     Harness h;
     h.tick();
-    std::vector<std::string> const lines = h.director.takeTutorLines();
-    ASSERT_EQ(lines.size(), 1u);
-    EXPECT_EQ(lines[0].find('{'), std::string::npos);
     EXPECT_TRUE(h.director.takeTutorLines().empty());
     h.tick();
-    EXPECT_TRUE(h.director.takeTutorLines().empty()) << "queued once, never again";
+    EXPECT_TRUE(h.director.takeTutorLines().empty());
 }
 
 TEST(TutorialDirectorTest, AnsweringTheNameAdvancesToKMoveLeftAndQueuesTheGreeting) {
@@ -3221,12 +3220,15 @@ void dismissPopup(Harness& h, PK kind) {
     h.tick();
 }
 
-// advanceTo(target), then dismisses the phase popups raised on the way (shield, grenades).
+// advanceTo(target), then dismisses the phase popups raised on the way (shield, grenades, map,
+// loadout).
 void advanceToWithPhasePopupsDismissed(Harness& h, tutorial::Phase target) {
     advanceTo(h, target);
     if (::testing::Test::HasFatalFailure()) return;
     dismissedFlag(h, PK::k_shield) = true;
     dismissedFlag(h, PK::k_grenades) = true;
+    dismissedFlag(h, PK::k_map_screen) = true;
+    dismissedFlag(h, PK::k_loadout_screen) = true;
     h.tick();
     ASSERT_EQ(popupKind(h), std::nullopt) << "test premise: no other popup pending";
 }
@@ -3273,6 +3275,7 @@ TEST(TutorialDirectorPopupTest, ADismissedPhasePopupNeverReturns) {
     if (HasFatalFailure()) return;
     dismissPopup(h, PK::k_shield);
     dismissPopup(h, PK::k_grenades);
+    dismissPopup(h, PK::k_map_screen);
     for (int t = 0; t < 5; ++t) {
         h.tick();
         EXPECT_EQ(popupKind(h), std::nullopt) << t;
@@ -3792,6 +3795,167 @@ TEST(TutorialDirectorArmoryTest, SuitPropsCentreAtHalfTheSuitHeightAboveTheFloor
     }
     EXPECT_GT(suits, 0U);
     EXPECT_TRUE(weapon_lift.has_value());
+}
+
+// -- Tutor lines and the map/loadout popups ------------------------------------------------------
+
+std::string substitutedMessage(Harness const& h, tutorial::Phase phase) {
+    return ui::substituteKeyNames(tutorial::step(phase).message, h.app_state.key_names);
+}
+
+std::ptrdiff_t countOf(std::vector<std::string> const& lines, std::string const& line) {
+    return std::count(lines.begin(), lines.end(), line);
+}
+
+void expectGreetingThenMoveLeft(std::string const& name, std::string const& greeted) {
+    Harness h;
+    h.tick();
+    (void)h.director.takeTutorLines();
+    h.answerName(name);
+    h.tick();
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_move_left);
+    std::vector<std::string> const lines = h.director.takeTutorLines();
+    std::string const greeting = "Nice to meet you, " + greeted + "!";
+    auto const g = std::find(lines.begin(), lines.end(), greeting);
+    ASSERT_NE(g, lines.end()) << name;
+    ASSERT_NE(g + 1, lines.end()) << "a line follows the greeting";
+    EXPECT_EQ(*(g + 1), substitutedMessage(h, tutorial::Phase::k_move_left));
+    EXPECT_EQ(countOf(lines, substitutedMessage(h, tutorial::Phase::k_name)), 0);
+}
+
+TEST(TutorialDirectorLinesTest, TheGreetingIsFollowedByTheMoveLeftMessage) {
+    expectGreetingThenMoveLeft("Ben", "Ben");
+}
+
+TEST(TutorialDirectorLinesTest, TheFriendGreetingIsFollowedByTheMoveLeftMessage) {
+    expectGreetingThenMoveLeft("", "friend");
+}
+
+TEST(TutorialDirectorLinesTest, EveryPhaseAfterTheNameDrainsItsOwnMessageOnce) {
+    Harness h;
+    std::vector<std::string> lines;
+    auto const drain = [&] {
+        std::vector<std::string> const d = h.director.takeTutorLines();
+        lines.insert(lines.end(), d.begin(), d.end());
+    };
+    h.tick();
+    for (int guard = 0; guard < 64 && h.director.phase() != tutorial::Phase::k_done; ++guard) {
+        drain();
+        completeActivePhase(h);
+        if (HasFatalFailure()) return;
+    }
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_done);
+    drain();
+    for (std::size_t i = 1; i < tutorial::k_phase_count; ++i) {
+        std::string const message = substitutedMessage(h, static_cast<tutorial::Phase>(i));
+        std::ptrdiff_t rows_with_message = 0;
+        for (std::size_t j = 1; j < tutorial::k_phase_count; ++j) {
+            if (substitutedMessage(h, static_cast<tutorial::Phase>(j)) == message) {
+                ++rows_with_message;
+            }
+        }
+        EXPECT_EQ(countOf(lines, message), rows_with_message) << "phase " << i << ": " << message;
+    }
+    EXPECT_EQ(countOf(lines, substitutedMessage(h, tutorial::Phase::k_name)), 0);
+}
+
+// Reports every kind except `keep` and k_complete dismissed, then ticks once.
+void dismissAllBut(Harness& h, PK keep) {
+    for (std::size_t k = 0; k < ui::k_tutorial_popup_kind_count; ++k) {
+        auto const kind = static_cast<PK>(k);
+        if (kind != keep && kind != PK::k_complete) dismissedFlag(h, kind) = true;
+    }
+    h.tick();
+}
+
+void expectScreenPopup(tutorial::Phase phase, PK kind, std::string const& title) {
+    Harness h;
+    h.app_state.key_names.map = "F1";
+    h.app_state.key_names.loadout = "F2";
+    advanceTo(h, phase);
+    if (::testing::Test::HasFatalFailure()) return;
+    dismissAllBut(h, kind);
+    ASSERT_EQ(h.director.phase(), phase) << "test premise: still in the lesson";
+    std::optional<ui::TutorialPopup> const& popup = h.director.view().popup;
+    ASSERT_TRUE(popup.has_value());
+    EXPECT_EQ(popup->kind, kind);
+    EXPECT_EQ(popup->title, title);
+    EXPECT_EQ(popup->body, substitutedMessage(h, phase));
+    EXPECT_EQ(popup->body.find('{'), std::string::npos) << popup->body;
+    std::string_view const raw = tutorial::step(phase).message;
+    if (raw.find("{map}") != std::string_view::npos) {
+        EXPECT_NE(popup->body.find("F1"), std::string::npos) << popup->body;
+    }
+    if (raw.find("{loadout}") != std::string_view::npos) {
+        EXPECT_NE(popup->body.find("F2"), std::string::npos) << popup->body;
+    }
+
+    for (int t = 0; t < 3; ++t) h.tick();
+    EXPECT_EQ(popupKind(h), kind) << "kept until dismissed";
+    dismissPopup(h, kind);
+    EXPECT_EQ(popupKind(h), std::nullopt);
+
+    ASSERT_EQ(h.director.phase(), phase);
+    dieAndRespawn(h);
+    if (::testing::Test::HasFatalFailure()) return;
+    ASSERT_EQ(h.director.phase(), phase);
+    for (int t = 0; t < 3; ++t) {
+        h.tick();
+        EXPECT_EQ(popupKind(h), std::nullopt) << "a respawn does not raise it again " << t;
+    }
+}
+
+TEST(TutorialDirectorPopupTest, EnteringTheMapRaisesTheMapScreenPopupOnce) {
+    expectScreenPopup(tutorial::Phase::k_map, PK::k_map_screen, "MAP SCREEN");
+}
+
+TEST(TutorialDirectorPopupTest, EnteringTheLoadoutRaisesTheLoadoutScreenPopupOnce) {
+    expectScreenPopup(tutorial::Phase::k_loadout, PK::k_loadout_screen, "LOADOUT SCREEN");
+}
+
+// Smoke: from the name to the loadout lesson, dismissing each popup as it appears; the phase
+// popups come in course order and the name's message never reaches the chat.
+TEST(TutorialDirectorPopupTest, SmokeNameToLoadoutSeesThePhasePopupsInOrder) {
+    Harness h;
+    std::vector<PK> seen;
+    std::vector<std::string> lines;
+    auto const drain = [&] {
+        std::vector<std::string> const d = h.director.takeTutorLines();
+        lines.insert(lines.end(), d.begin(), d.end());
+    };
+    auto const dismiss_shown = [&] {
+        for (int t = 0; t < 16 && popupKind(h).has_value(); ++t) {
+            PK const kind = *popupKind(h);
+            if (seen.empty() || seen.back() != kind) seen.push_back(kind);
+            dismissPopup(h, kind);
+        }
+    };
+    h.tick();
+    for (int guard = 0; guard < 64 && h.director.phase() != tutorial::Phase::k_tunnel; ++guard) {
+        dismiss_shown();
+        drain();
+        completeActivePhase(h);
+        if (HasFatalFailure()) return;
+    }
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_tunnel);
+    dismiss_shown();
+    drain();
+
+    std::vector<PK> phase_popups;
+    for (PK const k : seen) {
+        if (k == PK::k_shield || k == PK::k_grenades || k == PK::k_map_screen ||
+            k == PK::k_loadout_screen) {
+            phase_popups.push_back(k);
+        }
+    }
+    EXPECT_EQ(phase_popups, (std::vector<PK>{PK::k_shield, PK::k_grenades, PK::k_map_screen,
+                                             PK::k_loadout_screen}));
+    auto const map_at = std::find(seen.begin(), seen.end(), PK::k_map_screen);
+    for (auto it = seen.begin(); it != map_at; ++it) {
+        EXPECT_TRUE(*it == PK::k_shield || *it == PK::k_grenades)
+            << "only phase popups before the map: " << static_cast<int>(*it);
+    }
+    EXPECT_EQ(countOf(lines, substitutedMessage(h, tutorial::Phase::k_name)), 0);
 }
 
 }  // namespace

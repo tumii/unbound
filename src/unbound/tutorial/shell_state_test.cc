@@ -371,6 +371,25 @@ TEST(TutorialShellPopupTest, PopupsDismissedTurnsTrueExactlyWhenADismissIsTaken)
     EXPECT_TRUE(dismissedIn(shell, ui::TutorialPopupKind::k_protector));
 }
 
+void expectOnlyKindDismissed(ui::TutorialPopupKind kind) {
+    TutorialShell shell;
+    SessionView const view = popupView(kind);
+    std::int64_t const t0 = 2'000;
+    shell.update(view, at(t0));
+    shell.update(view, at(t0 + ui::k_tutorial_popup_min_open_ns, /*dismissed=*/true));
+    for (std::size_t k = 0; k < ui::k_tutorial_popup_kind_count; ++k) {
+        EXPECT_EQ(shell.appState().popups_dismissed[k], k == static_cast<std::size_t>(kind)) << k;
+    }
+}
+
+TEST(TutorialShellPopupTest, DismissingTheMapScreenPopupMarksThatKindOnly) {
+    expectOnlyKindDismissed(ui::TutorialPopupKind::k_map_screen);
+}
+
+TEST(TutorialShellPopupTest, DismissingTheLoadoutScreenPopupMarksThatKindOnly) {
+    expectOnlyKindDismissed(ui::TutorialPopupKind::k_loadout_screen);
+}
+
 TEST(TutorialShellPopupTest, EveryKindCanBeShownAndDismissedOnce) {
     TutorialShell shell;
     std::int64_t t = 0;
