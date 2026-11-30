@@ -186,6 +186,7 @@ struct ShellOutputs {
 ///   or `{nullopt, k_spectator_team}` when `session.replay_mode`.
 [[nodiscard]] ShellState makeShellState(ShellSession const& session, GameConfig const& config);
 
+/// \todo ISSUE 26-11-30-09 Camera track: the active-playback gate is not in the header
 /// \brief Runs one frame of the shell.
 /// \pre in.view, in.config, in.bindings, in.input_bindings, in.session, in.make_body and every
 ///   in.map pointer are non-null.
@@ -250,10 +251,14 @@ struct ShellOutputs {
 ///      reading or updating the remembered sub-tick fraction, so a later unset frame continues
 ///      from the last unset frame's); stepSpectatorCamera toward the follow camera on its target
 ///      (followCameraPose); the announce and event-log feeds; assembleFrame (context.match null:
-///      the app fills the match HUD view in); the death prompt; the labels (voice_menu: the menu
-///      as the frame ends it, its rows by the poll's availability; poll_panel while it is
-///      closed). The hit marker is
-///      the app's (its duration lives in the ImGui-bound render:hud_overlay_tuning).
+///      the app fills the match HUD view in), then, in a replay with `session.camera_track` set,
+///      a track shot (`cameraTrackShot` at `displayedRecordingNs(view.replay_playback,
+///      sub_tick_frac)`, default FOV the controls' `fov_target_deg`) sets the scene's
+///      `camera_override`, `fly_active = true`, `follow_first_person = false`, look yaw and pitch
+///      from the pose, `fov_target_deg` and `fov_transition_ms = 0`; the death prompt; the labels
+///      (voice_menu: the menu as the frame ends it, its rows by the poll's availability; poll_panel
+///      while it is closed). The hit marker is the app's (its duration lives in the ImGui-bound
+///      render:hud_overlay_tuning).
 ///   Every spawn the funnel or death publishes re-points the slice (local play), clears the
 ///   trails and re-seeds the look; an opened spawn screen resets the map view: each as a
 ///   RendererOp in the order it happened. Requests of every step go into `requests` (a

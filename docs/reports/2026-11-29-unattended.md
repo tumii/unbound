@@ -84,4 +84,9 @@ The impaler XS bar is 50 % longer (66 mm half span) and both XS side arms are de
 MERGED 9ec4d5d, 885 unit + 16 smoke.
 Checklist: STATUS unchanged (no bar length recorded); status files unchanged; issues touched: 26-11-04-04 (a) rewritten, 26-11-30-08 filed with its code link; PLAYTEST touched: P-WPN-90, P-REP-18/20 removed by the developer; KEYS unchanged; MAP unchanged; plan deleted; worktree removed; no journals.
 
+### replay-camera-track
+`--capture-track FILE` drives a capture's camera from a `.track` script (pose, follow, orbit, look_at, pov keys with cut/linear/smooth blends), applied by the shell at the displayed recording time. One contract-gap round (three Doxygen message rules) with two riders (blend-end overflow, a forward declaration), tester closure tightened and added tests, reviewer round 2 mergeable; main merged into the branch first. The active-playback gate missing from the header became nit 26-11-30-09. Merged without art-critic pictures (a capture cannot be shot in the scene viewer): P-REP-23.
+MERGED 35fb892, 887 unit + 16 smoke.
+Checklist: STATUS unchanged (summary holds); network touched: camera track sentence in the capture bullet; issues touched: 26-11-30-09 filed with its code link; PLAYTEST touched: P-REP-23; KEYS unchanged; MAP touched: shell camera_track, app loadCaptureTrack; plan deleted; worktree removed; no journals.
+
 ## Points of attention

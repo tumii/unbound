@@ -1207,6 +1207,7 @@ cc_library(
     hdrs = ["shell.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":camera_track",
         ":color_settings",
         "//src/unbound/world:chat_rate",
         "//src/unbound/world:color_palette",
@@ -1304,6 +1305,7 @@ cc_test(
     name = "shell_test",
     srcs = ["shell_test.cc"],
     deps = [
+        ":camera_track",
         ":color_settings",
         ":frame_assembly",
         ":frame_inputs",
@@ -1374,6 +1376,46 @@ cc_test(
     deps = [
         ":frame_pacing",
         "//src/unbound/config",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
+    name = "camera_track",
+    srcs = ["camera_track.cpp"],
+    hdrs = ["camera_track.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/render:api",
+        "//src/unbound/render:fov",
+        "//unbound/common:angle",
+        "//unbound/common:interp",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+    ],
+)
+
+# The .track grammar and its errors, each rig's shot, the blends and the displayed recording time.
+cc_test(
+    name = "camera_track_test",
+    srcs = ["camera_track_test.cc"],
+    deps = [
+        ":camera_track",
+        "//src/unbound/render:api",
+        "//src/unbound/render:fov",
+        "//unbound/common:angle",
+        "//unbound/common:interp",
+        "//unbound/common:suit",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

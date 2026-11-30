@@ -906,6 +906,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/config",
+        "//src/unbound/shell:camera_track",
         "//src/unbound/shell:hot_reload",
         "//unbound/common:playback_speed",
     ],
@@ -930,7 +931,29 @@ cc_test(
     deps = [
         ":replay_capture",
         "//src/unbound/config",
+        "//src/unbound/shell:camera_track",
         "//unbound/common:playback_speed",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The shipped demo_b example track: its four keys, and its shots over a standing agent.
+cc_test(
+    name = "replay_camera_track_smoke_test",
+    srcs = ["replay_camera_track_smoke_test.cc"],
+    data = ["//tools/capture:examples/demo_b.track"],
+    deps = [
+        ":replay_capture",
+        "//src/unbound/render:api",
+        "//src/unbound/shell:camera_track",
+        "//unbound/common:angle",
+        "//unbound/common:suit",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:suit",
+        "//unbound/state:agent",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
