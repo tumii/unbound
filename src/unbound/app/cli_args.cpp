@@ -80,6 +80,9 @@ NetConfig parseNetConfig(int argc, char** argv, std::uint16_t default_port) {
                 std::printf("[profile] --profile-seconds needs a whole number in 1..%d\n",
                             k_profile_seconds_max);
             }
+        } else if (arg == "--capture" || arg.starts_with("--capture-")) {
+            config.capture_args.push_back(arg);
+            if (i + 1 < argc) config.capture_args.emplace_back(argv[++i]);
         } else {
             std::printf("[net] ignoring unknown argument '%s'\n", arg.c_str());
         }
