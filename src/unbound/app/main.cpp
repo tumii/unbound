@@ -701,35 +701,19 @@ int main(int argc, char** argv) {
     unbound::shell::MapLoadState map_load_state;
     std::optional<unbound::shell::LoadProgress> load_progress;
     unbound::GameMap map;
-    try {
-        // ISSUE 26-09-30-42 main.cpp reports any loadMap failure as map not found
-        map = unbound::loadMap(map_path);
-    } catch (std::exception const& e) {
-        if (replay_mode) {
-            std::printf("replay: map '%s' not found\n", replay_map_stem.c_str());
-            return 1;
-        }
-        std::printf("Failed to load map '%s': %s\n", map_path.c_str(), e.what());
-        std::printf(
-            "Run `bazel build //...` (the maps are baked into the binary's runfiles) and check "
-            "`map_path` in the config.\n");
-        return 1;
-    }
     // The knowledge worker's copy of the map: a step still running on an earlier map keeps that
     // map alive, so replacing it never waits for the step.
-    std::shared_ptr<unbound::GameMap const> shared_map =
-        std::make_shared<unbound::GameMap const>(map);
+    std::shared_ptr<unbound::GameMap const> shared_map;
     // The HUD minimap / 2D bird's-eye / browser watch view's one shared terrain grid -- built
     // once per map (never per frame, never per query), rebuilt below whenever the map changes.
-    unbound::OverviewTerrain overview_terrain = unbound::buildOverviewTerrain(
-        map, unbound::k_overview_terrain_cells, unbound::k_overview_terrain_cells);
+    unbound::OverviewTerrain overview_terrain;
     // The same overviews' once-per-map visible structure footprints, rebuilt alongside
     // overview_terrain whenever the map changes.
-    unbound::OverviewStructures overview_structures = unbound::buildOverviewStructures(map);
+    unbound::OverviewStructures overview_structures;
     // The map's own flag stands -- static map data, rebuilt below alongside
     // overview_terrain whenever the map changes.
-    std::vector<unbound::MapObjective> flag_stands = flagStandObjectives(map);
-    double map_max_terrain_mm = unbound::app::maxTerrainHeightMm(map);
+    std::vector<unbound::MapObjective> flag_stands;
+    double map_max_terrain_mm = 0.0;
 
     // The served session's clamp: "y0" gives a shared y=0 slice,
     // anything else (default "none") runs the session unclamped so each client's
@@ -763,16 +747,6 @@ int main(int argc, char** argv) {
     unbound::ModeRules const mode_rules = tutorial_active ? unbound::tutorial::tutorialModeRules()
                                                           : unbound::modeRulesFromConfig(config);
     int const effective_bots = tutorial_active ? 0 : config.bots;
-    // A hosted slice_wars match needs the map's four-rule layout (rules/slice_wars.hpp) -- local
-    // play (no host) is left alone: it behaves like a plain duel over the authored owners, which
-    // is a legitimate way to free-play the mode's assets without a second player.
-    if (net.mode == NetMode::k_host || net.mode == NetMode::k_serve) {
-        if (auto const refusal =
-                hostedMapRefusal(mode_rules, config.game_mode, config.map_path, map)) {
-            std::printf("%s\n", refusal->c_str());
-            return 1;
-        }
-    }
     if (tutorial_active) {
         std::printf(
             "[tutorial] first launch -- starting the tutorial (set tutorial_completed = true in "
@@ -918,9 +892,23 @@ int main(int argc, char** argv) {
         (void)want_3d;
         return nullptr;
     };
+    auto const make_mapless_renderer = [&](bool want_3d) -> std::unique_ptr<unbound::Renderer> {
+        applied_vsync.reset();
+#if defined(UNBOUND_HAVE_3D)
+        if (want_3d)
+            return unbound::create3dRenderer(window, window_width, window_height, ui_scale_percent,
+                                             mesh_quality);
+#endif
+#if defined(UNBOUND_HAVE_2D)
+        if (!want_3d)
+            return unbound::create2dRenderer(window, window_width, window_height, ui_scale_percent);
+#endif
+        (void)want_3d;
+        return nullptr;
+    };
     std::unique_ptr<unbound::Renderer> renderer;
     try {
-        renderer = make_renderer(render3d);
+        renderer = make_mapless_renderer(render3d);
     } catch (std::exception const& e) {
         std::printf("Renderer init failed: %s\n", e.what());
         ImGui::DestroyContext();
@@ -929,6 +917,85 @@ int main(int argc, char** argv) {
         return 1;
     }
     if (capture_mode) renderer->setVsync(false);
+
+    {
+        auto const load_origin = std::chrono::steady_clock::now();
+        auto const load_now_ns = [&]() -> std::int64_t {
+            return std::chrono::duration_cast<std::chrono::nanoseconds>(
+                       std::chrono::steady_clock::now() - load_origin)
+                .count();
+        };
+        bool map_read = false;
+        std::vector<std::string> step_names;
+        step_names.emplace_back(unbound::shell::k_read_map_step);
+        step_names.emplace_back(unbound::shell::k_overview_step);
+        for (std::string_view const stage_name : renderer->mapStageNames()) {
+            step_names.emplace_back(stage_name);
+        }
+        unbound::shell::LoadProgress startup_progress = unbound::shell::startLoadProgress(
+            current_map_name, std::move(step_names), load_now_ns());
+        std::string const startup_title = unbound::shell::mapLoadText(
+            current_map_name, net.mode == NetMode::k_client || replay_mode
+                                  ? std::string_view{}
+                                  : std::string_view{unbound::modeName(mode_rules.kind)});
+        std::vector<std::function<void()>> steps;
+        steps.emplace_back([&] {
+            // ISSUE 26-09-30-42 main.cpp reports any loadMap failure as map not found
+            map = unbound::loadMap(map_path);
+            map_read = true;
+        });
+        steps.emplace_back([&] {
+            shared_map = std::make_shared<unbound::GameMap const>(map);
+            overview_terrain = unbound::buildOverviewTerrain(map, unbound::k_overview_terrain_cells,
+                                                             unbound::k_overview_terrain_cells);
+            overview_structures = unbound::buildOverviewStructures(map);
+            flag_stands = flagStandObjectives(map);
+            map_max_terrain_mm = unbound::app::maxTerrainHeightMm(map);
+        });
+        std::vector<unbound::RendererMapStage> const stages = renderer->mapStages(map);
+        for (unbound::RendererMapStage const& stage : stages) {
+            steps.emplace_back([&stage] { stage.run(); });
+        }
+        unbound::render::UiViewport const startup_ui =
+            unbound::render::uiViewport(window_width, window_height, ui_scale_percent);
+        unbound::app::StagedLoadEnd end = unbound::app::StagedLoadEnd::k_done;
+        bool failed = false;
+        try {
+            end = unbound::app::runStagedLoad(*renderer, startup_progress, startup_title, steps,
+                                              static_cast<int>(startup_ui.width),
+                                              static_cast<int>(startup_ui.height), load_now_ns);
+        } catch (std::exception const& e) {
+            failed = true;
+            if (!map_read && replay_mode) {
+                std::printf("replay: map '%s' not found\n", replay_map_stem.c_str());
+            } else if (!map_read) {
+                std::printf("Failed to load map '%s': %s\n", map_path.c_str(), e.what());
+                std::printf(
+                    "Run `bazel build //...` (the maps are baked into the binary's runfiles) and "
+                    "check `map_path` in the config.\n");
+            } else {
+                std::printf("Renderer init failed: %s\n", e.what());
+            }
+        }
+        if (failed || end == unbound::app::StagedLoadEnd::k_quit) {
+            renderer.reset();
+            ImGui::DestroyContext();
+            SDL_DestroyWindow(window);
+            SDL_Quit();
+            return failed ? 1 : 0;
+        }
+    }
+    if (net.mode == NetMode::k_host) {
+        if (auto const refusal =
+                hostedMapRefusal(mode_rules, config.game_mode, config.map_path, map)) {
+            std::printf("%s\n", refusal->c_str());
+            renderer.reset();
+            ImGui::DestroyContext();
+            SDL_DestroyWindow(window);
+            SDL_Quit();
+            return 1;
+        }
+    }
 
     // The sessions start on the default slice: origin (0,0), direction +x.
     unbound::Slice const initial_slice;
