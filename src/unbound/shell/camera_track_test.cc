@@ -13,8 +13,10 @@
 #include "src/unbound/render/fov.hpp"
 #include "src/unbound/render/look_at.hpp"
 #include "src/unbound/render/view_state.hpp"
+#include "src/unbound/replay/time_remap.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/interp.hpp"
+#include "unbound/common/playback_speed.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
@@ -526,6 +528,94 @@ TEST(DisplayedRecordingNsTest, IsThePositionLessOneTickPlusTheRoundedFraction) {
             << frac;
     }
     EXPECT_EQ(displayedRecordingNs(pb, 1.0), pb.position_ns);
+}
+
+// --- speed lines.
+
+TEST(CameraTrackSpeedTest, SpeedLinesFillSpeedKeysInFileOrderBetweenCameraKeys) {
+    CameraTrack const t = track(
+        "speed @0 50\n"
+        "pov @0\n"
+        "speed @100 25 ramp 300\n"
+        "pov @200\n"
+        "speed @500 100\n");
+    ASSERT_EQ(t.speed_keys.size(), 3U);
+    EXPECT_EQ(t.speed_keys[0], (replay::SpeedKey{0, 50, 0}));
+    EXPECT_EQ(t.speed_keys[1], (replay::SpeedKey{100 * k_ms, 25, 300 * k_ms}));
+    EXPECT_EQ(t.speed_keys[2], (replay::SpeedKey{500 * k_ms, 100, 0}));
+    EXPECT_EQ(t.keys.size(), 2U);
+}
+
+TEST(CameraTrackSpeedTest, ATrackWithoutSpeedLinesHasNoSpeedKeys) {
+    EXPECT_TRUE(track("pov @0\n").speed_keys.empty());
+}
+
+TEST(CameraTrackSpeedTest, PercentAtTheRangeEndsIsAccepted) {
+    std::string const step = std::to_string(k_playback_speed_step_percent);
+    std::string const max = std::to_string(k_playback_speed_max_percent);
+    EXPECT_EQ(track("pov @0\nspeed @0 " + step + "\n").speed_keys.at(0).percent,
+              k_playback_speed_step_percent);
+    EXPECT_EQ(track("pov @0\nspeed @0 " + max + "\n").speed_keys.at(0).percent,
+              k_playback_speed_max_percent);
+}
+
+TEST(CameraTrackSpeedTest, PercentOutsideTheRangeOffTheStepOrSignedIsRejected) {
+    for (std::string const bad : {"0", "3", "405", "-5", "+5", "50x", "5.0"}) {
+        expectError("pov @0\nspeed @0 " + bad + "\n", 2, "invalid percent '" + bad + "'");
+    }
+}
+
+TEST(CameraTrackSpeedTest, RampOfTenMsIsAcceptedAndZeroOrOffGridRejected) {
+    EXPECT_EQ(track("pov @0\nspeed @0 50 ramp 10\n").speed_keys.at(0).ramp_ns, 10 * k_ms);
+    expectError("pov @0\nspeed @0 50 ramp 0\n", 2, "invalid ramp duration '0'");
+    expectError("pov @0\nspeed @0 50 ramp 15\n", 2, "invalid ramp duration '15'");
+}
+
+TEST(CameraTrackSpeedTest, ARampEndingExactlyAtTheNextSpeedKeyIsAcceptedLaterIsRejected) {
+    expectAccepted("pov @0\nspeed @100 25 ramp 300\nspeed @400 100\n");
+    expectError("pov @0\nspeed @100 25 ramp 310\nspeed @400 100\n", 3,
+                "speed key at 400 starts before the ramp of line 2 ends at 410");
+}
+
+TEST(CameraTrackSpeedTest, EqualSpeedTimesAreRejected) {
+    expectError("pov @0\nspeed @100 25\nspeed @100 50\n", 3,
+                "speed time 100 is not after the previous speed key's 100");
+}
+
+TEST(CameraTrackSpeedTest, ASpeedKeyAtACameraKeysTimeIsAccepted) {
+    expectAccepted("pov @0\nspeed @0 50\npov @100\nspeed @100 25\n");
+}
+
+TEST(CameraTrackSpeedTest, CameraAndSpeedKeysAreOrderedIndependently) {
+    // A speed key later than a following camera key, and vice versa.
+    expectAccepted("pov @0\nspeed @500 50\npov @100\nspeed @600 25\n");
+    // The camera ordering message is unchanged and ignores speed keys.
+    expectError("pov @100\nspeed @50 50\npov @100\n", 3,
+                "time 100 is not after the previous key's 100");
+}
+
+TEST(CameraTrackSpeedTest, ASpeedOnlyFileHasNoCameraKey) {
+    expectError("speed @0 50\nspeed @100 25 ramp 100\n", 0, "the track has no camera key");
+}
+
+TEST(CameraTrackSpeedTest, EachSpeedMessageOnItsLine) {
+    expectError("pov @0\nspeed\n", 2, "speed needs @<ms>");
+    expectError("pov @0\nspeed 100 50\n", 2, "speed needs @<ms>");
+    expectError("pov @0\nspeed @5 50\n", 2, "invalid time '@5'");
+    expectError("pov @0\n\nspeed @100\n", 3, "speed needs a percent");
+    expectError("pov @0\nspeed @100 fast\n", 2, "invalid percent 'fast'");
+    expectError("pov @0\nspeed @100 50 ramp\n", 2, "ramp needs a duration");
+    expectError("pov @0\nspeed @100 50 ramp x\n", 2, "invalid ramp duration 'x'");
+    expectError("pov @0\nspeed @100 50 slow\n", 2, "unexpected 'slow'");
+    expectError("pov @0\nspeed @100 50 ramp 10 more\n", 2, "unexpected 'more'");
+    expectError("pov @0\nspeed @200 50\nspeed @100 25\n", 3,
+                "speed time 100 is not after the previous speed key's 200");
+    expectError("pov @0\nspeed @0 50 ramp 200\npov @50\nspeed @100 25\n", 4,
+                "speed key at 100 starts before the ramp of line 2 ends at 200");
+}
+
+TEST(CameraTrackSpeedTest, ARampWhoseEndOverflowsIsAnInvalidRampDuration) {
+    expectError("pov @0\nspeed @9223372036000 50 ramp 1000\n", 2, "invalid ramp duration '1000'");
 }
 
 }  // namespace
