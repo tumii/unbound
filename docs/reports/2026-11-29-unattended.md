@@ -79,4 +79,9 @@ The info page's stats tab lists the nine weapon families in the developer's orde
 MERGED e7b144f, 885 unit + 16 smoke.
 Checklist: STATUS unchanged (no family order recorded there); status files unchanged (none names the order); issues unchanged; PLAYTEST touched: P-WPN-92; KEYS unchanged; MAP unchanged; plan deleted; worktree removed; no journals.
 
+### impaler-xs-arms
+The impaler XS bar is 50 % longer (66 mm half span) and both XS side arms are demoted from the held-gun view-ray check; residuals regenerated on the current tree matched the plan exactly. Clean round 1 (the plan's old names mapped by a brief addendum); art critic mergeable after one close batch: folded bar clean, first person clear of the crosshair, but at gun height from 5 m the thin bar still reads as a pistol (filed in 26-11-04-04 (a)). The undocumented view-ray exemptions became 26-11-30-08. The developer's confirmation of P-REP-18 and P-REP-20 (deleted from PLAYTEST) rode in the docs commit.
+MERGED 9ec4d5d, 885 unit + 16 smoke.
+Checklist: STATUS unchanged (no bar length recorded); status files unchanged; issues touched: 26-11-04-04 (a) rewritten, 26-11-30-08 filed with its code link; PLAYTEST touched: P-WPN-90, P-REP-18/20 removed by the developer; KEYS unchanged; MAP unchanged; plan deleted; worktree removed; no journals.
+
 ## Points of attention
