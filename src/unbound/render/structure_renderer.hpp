@@ -164,11 +164,13 @@ class StructureRenderer {
     ///   render() resets the flag, so a frame without this call draws no outline. Texel content:
     ///   `OutlineSample` (render/structure_outline.hpp) as rgba (xyz offset mm and w 1 where
     ///   covered, 0 elsewhere; normal xyz facing the camera). Pushes `mvp` as vertex uniform slot
-    ///   0 and the camera position as fragment uniform slot 0 on `cmd`.
+    ///   0 and the camera position as fragment uniform slot 0 on `cmd`. `cutaway`: when set and
+    ///   the map has a cutaway layer, records (and judges structureOutlinesWanted over) the cutaway
+    ///   runs render() documents instead of today's runs.
     void renderOutlineSurfaces(SDL_GPUCommandBuffer* cmd, float const mvp[16], float camera_x_mm,
                                float camera_y_mm, float camera_z_mm, bool overview,
                                std::uint32_t width_px, std::uint32_t height_px,
-                               DetailScale const& scale);
+                               DetailScale const& scale, bool cutaway);
 
     /// \brief Records the structure draws into `pass`: one indexed draw per run of equal style,
     ///   structures and after them the feature meshes (one draw per feature, with its feature
@@ -192,13 +194,16 @@ class StructureRenderer {
     ///   sampler slot 0 after every pipeline bind and `shadow.uniforms` is written into every slot
     ///   0 block; with `uniforms.params[3]` 0 the structures draw as without shadows. Fragment
     ///   samplers 1 and 2 are the outline position and normal targets, bound after every pipeline
-    ///   bind.
+    ///   bind. `cutaway` (cutawayActive this frame): when set and the map has a cutaway layer g
+    ///   (cutawayLayer), records the runs without the structures and features
+    ///   structuresHiddenInCutaway / featuresHiddenInCutaway hide, and the styled walls of
+    ///   cutawayWallMap(map, g) instead of the full styled walls; otherwise today's runs.
     /// \pre `shadow.texture` and `shadow.sampler` are valid GPU objects (render/shadow_map.hpp).
     void render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, float const mvp[16],
                 float camera_x_mm, float camera_y_mm, float camera_z_mm, bool overview,
                 render::RubberPatchFragUniforms const& rubber,
                 render::LocalLightFragUniforms const& lights, render::SceneLight const& light,
-                ShadowBinding const& shadow);
+                ShadowBinding const& shadow, bool cutaway);
 
    private:
     /// \brief Makes the outline position, normal and depth targets `width_px` x `height_px`,
@@ -229,6 +234,11 @@ class StructureRenderer {
     SDL_GPUBuffer* m_index_buffer = nullptr;
     std::vector<StructureBatch> m_draws;       // mergeStructureBatches(structure batches)
     std::vector<StructureBatch> m_wall_draws;  // mergeStructureBatches(styled wall batches)
+    // With a cutaway layer: the structure and feature runs without the hidden ones, and the
+    // styled walls of cutawayWallMap; both empty and m_has_cutaway false without one.
+    bool m_has_cutaway = false;
+    std::vector<StructureBatch> m_cutaway_draws;
+    std::vector<StructureBatch> m_cutaway_wall_draws;
 
     // Terrain height range in mm, for the shared height palette (from the map).
     float m_min_height_mm = 0.0f;

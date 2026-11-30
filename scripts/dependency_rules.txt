@@ -414,6 +414,15 @@ render:self_view -> render:suit_model
 
 render:spawn_zone_mesh -> render:terrain_mesh
 
+# cutaway -> world: the ceiling cutaway reads the map's layers, spawn zones, structures and regions.
+render:cutaway -> world
+# terrain_renderer, structure_renderer -> cutaway: both build their cutaway draws from it.
+render:terrain_renderer -> render:cutaway
+render:structure_renderer -> render:cutaway
+# backend_3d -> cutaway, terrain_mesh: the frame's cutawayActive against heightRangeMm's top.
+render:backend_3d -> render:cutaway
+render:backend_3d -> render:terrain_mesh
+
 render:slice_ground -> world
 render:backend_2d -> render:slice_ground
 render:spawn_zone_mesh -> world
