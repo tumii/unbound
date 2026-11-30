@@ -906,6 +906,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/config",
+        "//src/unbound/shell:camera_track",
         "//src/unbound/shell:hot_reload",
         "//unbound/common:playback_speed",
     ],
