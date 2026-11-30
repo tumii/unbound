@@ -113,6 +113,7 @@
 #include "unbound/state/agent.hpp"
 #include "unbound/state/deployable.hpp"
 #include "unbound/state/projectile.hpp"
+#include "unbound/state/rules.hpp"
 
 // The 3D (SDL_GPU) backend behind the render:api Renderer seam: the star/
 // terrain/structure/entity passes, the gameplay/mouselook/fly/map cameras, the
@@ -879,17 +880,18 @@ class Renderer3d final : public Renderer {
 
     /// \brief The jet trail observation of an agent whose thrusters are not drawn this frame
     ///   (culled, followed, or the ego in first person without body effects): nothing unless
-    ///   `thrusterDemand(state, presentation, {0, 0, 1}).lit`, else `observeThrusters` of
-    ///   `drawnThrusterPodPoses` with the arguments `addThrusters` would take and the dash flash
-    ///   at `now`. So an agent that does not jet costs no pose.
+    ///   `thrusterDemand(state, presentation, {0, 0, 1}, constraint).lit`, else `observeThrusters`
+    ///   of `drawnThrusterPodPoses` with the arguments `addThrusters` would take (`constraint`
+    ///   included) and the dash flash at `now`. So an agent that does not jet costs no pose.
     void observeUndrawnThrusters(PlayerState const& state, AgentPresentation const& presentation,
                                  WeaponAim const& aim, BodyMotion const& motion, SDL_FColor effect,
-                                 std::int64_t pose_ns, unbound::TickPoint now) {
-        if (!render::thrusterDemand(state, presentation, {0.0, 0.0, 1.0}).lit) return;
+                                 std::int64_t pose_ns, unbound::TickPoint now,
+                                 unbound::MovementConstraint const& constraint) {
+        if (!render::thrusterDemand(state, presentation, {0.0, 0.0, 1.0}, constraint).lit) return;
         observeThrusters(
             state.spawn.agent_id, effect,
             render::drawnThrusterPodPoses(state, presentation, aim, motion, meshesFor(state),
-                                          m_thruster_aim_hold, pose_ns),
+                                          m_thruster_aim_hold, pose_ns, constraint),
             unbound::dashFlashActive(presentation, now));
     }
 
@@ -1790,6 +1792,8 @@ class Renderer3d final : public Renderer {
             }
             drawSigns(s, cam.position);
             phase.emplace("render.agents");
+            unbound::MovementConstraint const steer_constraint =
+                s.aim_clamp ? unbound::clampedTo(*s.aim_clamp) : unbound::freeHeading();
             render::beginJetTrailFrame(m_jet_trails, s.pose_ns);
             for (RenderAgent const& agent : s.agents) {
                 if (insideFollowCamera(s, agent.state)) {
@@ -1797,7 +1801,7 @@ class Renderer3d final : public Renderer {
                         agent.state, agent.presentation,
                         withBallisticTilt(s, agent.state, weaponAimOf(agent.state, s.aim_clamp)),
                         motionOf(agent.state.spawn.agent_id), toFColor(agent.colors.effect),
-                        s.pose_ns, frame_tick);
+                        s.pose_ns, frame_tick, steer_constraint);
                     render::addBucklerViewDome(*m_entity, agent.state, agent.presentation,
                                                frame_tick, cam, toFColor(agent.colors.effect));
                     continue;
@@ -1809,7 +1813,7 @@ class Renderer3d final : public Renderer {
                         agent.state, agent.presentation,
                         withBallisticTilt(s, agent.state, weaponAimOf(agent.state, s.aim_clamp)),
                         motionOf(agent.state.spawn.agent_id), toFColor(agent.colors.effect),
-                        s.pose_ns, frame_tick);
+                        s.pose_ns, frame_tick, steer_constraint);
                     addContactShadow(agent.state, s.suit_model);
                     if (grappleCordVisible(agent.state)) {
                         render::addGrappleLine(
@@ -1856,12 +1860,13 @@ class Renderer3d final : public Renderer {
                 }
                 render::addSkiDish(*m_entity, skiDishDrawOf(agent.state.spawn.agent_id), *m_map,
                                    effect, skiDiscLeanOf(s, agent.state, remote_aim, motion));
-                observeThrusters(agent.state.spawn.agent_id, effect,
-                                 render::addThrusters(
-                                     *m_entity, *m_map, agent.state, agent.presentation, frame_tick,
-                                     remote_aim, color, armor, effect, motion, s.suit_model,
-                                     meshesFor(agent.state), m_thruster_aim_hold, s.pose_ns),
-                                 unbound::dashFlashActive(agent.presentation, frame_tick));
+                observeThrusters(
+                    agent.state.spawn.agent_id, effect,
+                    render::addThrusters(*m_entity, *m_map, agent.state, agent.presentation,
+                                         frame_tick, remote_aim, color, armor, effect, motion,
+                                         s.suit_model, meshesFor(agent.state), m_thruster_aim_hold,
+                                         s.pose_ns, steer_constraint),
+                    unbound::dashFlashActive(agent.presentation, frame_tick));
                 render::addMeleeSwing(*m_entity, agent.state, effect);
                 beginSuitLighting(s.suit_model);
                 render::addWeaponBoxes(*m_entity, agent.state, agent.presentation, remote_aim,
@@ -1940,13 +1945,13 @@ class Renderer3d final : public Renderer {
                 render::addSkiDish(*m_entity, skiDishDrawOf(s.ego.spawn.agent_id), *m_map,
                                    player_effect_color,
                                    skiDiscLeanOf(s, s.ego, ego_aim, ego_motion));
-                observeThrusters(
-                    s.ego.spawn.agent_id, player_effect_color,
-                    render::addThrusters(*m_entity, *m_map, s.ego, s.ego_presentation, frame_tick,
-                                         ego_aim, player_color, player_armor_color,
-                                         player_effect_color, ego_motion, s.suit_model,
-                                         meshesFor(s.ego), m_thruster_aim_hold, s.pose_ns),
-                    unbound::dashFlashActive(s.ego_presentation, frame_tick));
+                observeThrusters(s.ego.spawn.agent_id, player_effect_color,
+                                 render::addThrusters(
+                                     *m_entity, *m_map, s.ego, s.ego_presentation, frame_tick,
+                                     ego_aim, player_color, player_armor_color, player_effect_color,
+                                     ego_motion, s.suit_model, meshesFor(s.ego),
+                                     m_thruster_aim_hold, s.pose_ns, steer_constraint),
+                                 unbound::dashFlashActive(s.ego_presentation, frame_tick));
                 render::addMeleeSwing(*m_entity, s.ego, player_effect_color);
                 if (!hide_body) {
                     render::addBucklerDome(
@@ -1982,12 +1987,14 @@ class Renderer3d final : public Renderer {
                         render::addThrusters(*m_entity, *m_map, s.ego, s.ego_presentation,
                                              frame_tick, ego_aim, player_color, player_armor_color,
                                              player_effect_color, ego_motion, s.suit_model,
-                                             meshesFor(s.ego), m_thruster_aim_hold, s.pose_ns),
+                                             meshesFor(s.ego), m_thruster_aim_hold, s.pose_ns,
+                                             steer_constraint),
                         unbound::dashFlashActive(s.ego_presentation, frame_tick));
                     render::addMeleeSwing(*m_entity, s.ego, player_effect_color);
                 } else {
                     observeUndrawnThrusters(s.ego, s.ego_presentation, ego_aim, ego_motion,
-                                            player_effect_color, s.pose_ns, frame_tick);
+                                            player_effect_color, s.pose_ns, frame_tick,
+                                            steer_constraint);
                 }
             }
             render::pruneSkiDishHold(m_ski_dish_hold);

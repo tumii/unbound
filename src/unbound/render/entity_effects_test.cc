@@ -24,6 +24,7 @@
 #include "src/unbound/animation/skeleton_pose.hpp"
 #include "src/unbound/animation/thruster_clearance.hpp"
 #include "src/unbound/animation/thruster_firing.hpp"
+#include "src/unbound/animation/thruster_hover_fan.hpp"
 #include "src/unbound/animation/thruster_slew.hpp"
 #include "src/unbound/animation/tube_switch.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
@@ -61,6 +62,8 @@
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/deployable.hpp"
+#include "unbound/state/held_controls.hpp"
+#include "unbound/state/rules.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
 
 namespace unbound::render {
@@ -430,6 +433,7 @@ Vec3<double> const k_level_board{0.0, 0.0, 1.0};
 TEST(ThrusterDemandTest, JettingWithThrustExhaustsAgainstIt) {
     PlayerState state;
     state.live.body.jetting = true;
+    state.live.look.held.thrust_z = 1;
     state.live.body.jet_thrust_dir = Vec3<double>{0.6, 0.0, 0.8};
     ThrusterDemand const d = thrusterDemand(state, AgentPresentation{}, k_level_board);
     EXPECT_TRUE(d.lit);
@@ -445,6 +449,7 @@ TEST(ThrusterDemandTest, JettingExhaustsAgainstEveryStoredDirection) {
           Vec3<double>{-0.5774, 0.5774, 0.5774}}) {
         PlayerState state;
         state.live.body.jetting = true;
+        state.live.look.held.thrust_z = 1;
         state.live.body.jet_thrust_dir = dir;
         ThrusterDemand const d = thrusterDemand(state, AgentPresentation{}, k_level_board);
         EXPECT_TRUE(d.lit);
@@ -458,6 +463,7 @@ TEST(ThrusterDemandTest, JettingExhaustsAgainstEveryStoredDirection) {
 TEST(ThrusterDemandTest, JettingWithZeroThrustDirectionExhaustsStraightDown) {
     PlayerState state;
     state.live.body.jetting = true;
+    state.live.look.held.thrust_z = 1;
     ThrusterDemand const d = thrusterDemand(state, AgentPresentation{}, k_level_board);
     EXPECT_TRUE(d.lit);
     expectDirNear(d.exhaust, Vec3<double>{0.0, 0.0, -1.0});
@@ -494,6 +500,7 @@ TEST(ThrusterDemandTest, JettingTakesPrecedenceOverTheAssist) {
     double const s2 = std::sqrt(0.5);
     PlayerState state;
     state.live.body.jetting = true;
+    state.live.look.held.thrust_z = 1;
     AgentPresentation presentation;
     presentation.ski_lock_assisting = true;
     state.live.body.jet_thrust_dir = Vec3<double>{0.0, 0.0, 1.0};
@@ -556,6 +563,7 @@ std::vector<PodDemand> podDemands(suit::SuitType suit) {
     PlayerState const idle = podState(suit);
     PlayerState jetting = idle;
     jetting.live.body.jetting = true;
+    jetting.live.look.held.thrust_z = 1;
     Vec3<double> const up_forward = normalized(Vec3<double>{0.0, 2000.0, 9000.0});
     auto grid = [](double v) { return std::round(v * 10000.0) / 10000.0; };
     jetting.live.body.jet_thrust_dir =
@@ -748,6 +756,7 @@ void expectPodVecNear(Vec3<double> const& got, Vec3<double> const& want) {
 PlayerState jettingUpState(suit::SuitType suit) {
     PlayerState state = podState(suit);
     state.live.body.jetting = true;
+    state.live.look.held.thrust_z = 1;
     state.live.body.jet_thrust_dir = Vec3<double>{0.0, 0.0, 1.0};
     return state;
 }
@@ -1003,6 +1012,7 @@ PlayerState slewJetState(suit::SuitType suit, Vec3<double> const& thrust) {
     PlayerState state = podState(suit);
     state.spawn.agent_id = 7;
     state.live.body.jetting = true;
+    state.live.look.held.thrust_z = 1;
     Vec3<double> const d = normalized(thrust);
     auto grid = [](double v) { return std::round(v * 10000.0) / 10000.0; };
     state.live.body.jet_thrust_dir = Vec3<double>{grid(d.x), grid(d.y), grid(d.z)};
@@ -1235,7 +1245,7 @@ TEST(SlewedThrusterPodPosesSmoke, TheMediumsShouldersSlideOutOnTheirForwardDownJ
     }
 }
 
-TEST(SlewedThrusterPodPosesTest, AFiringPodsCentreIsSlidForItsTargetAxis) {
+TEST(SlewedThrusterPodPosesTest, AFiringPodOnItsTargetHasItsCentreSlidForItsTargetAxis) {
     for (suit::SuitType const suit : k_pod_suits) {
         SCOPED_TRACE(suit::name(suit));
         int firing = 0;
@@ -1244,6 +1254,7 @@ TEST(SlewedThrusterPodPosesTest, AFiringPodsCentreIsSlidForItsTargetAxis) {
             SlewFrame const& fr = frames[n];
             for (std::size_t i = 0; i < fr.in.count; ++i) {
                 if (!fr.out.pods[i].firing) continue;
+                if (magnitude(fr.out.pods[i].axis - fr.in.pods[i].axis) != 0.0) continue;
                 ++firing;
                 SCOPED_TRACE(::testing::Message() << "frame " << n << " pod " << i);
                 Vec3<double> const t = inPodBone(fr.in, suit, i, fr.in.pods[i].axis);
@@ -1285,7 +1296,7 @@ TEST(SlewedThrusterPodPosesTest, MidSlewTheCentreFollowsTheDrawnAxisNotTheTarget
             Vec3<double> const to =
                 podSlideWorld(in, suit, i, inPodBone(in, suit, i, in.pods[i].axis));
             if (magnitude(to - from) <= 1.0) continue;
-            EXPECT_FALSE(out.pods[i].firing);
+            EXPECT_EQ(out.pods[i].firing, in.pods[i].firing && settled.pods[i].firing);
             Vec3<double> const slide = out.pods[i].center_mm - in.pods[i].center_mm;
             bool const differs = magnitude(slide - from) > 1e-6 && magnitude(slide - to) > 1e-6;
             between += differs ? 1 : 0;
@@ -1478,6 +1489,7 @@ void forEveryDarkPod(Check const& check) {
                                      << yaw << " " << pitch);
                         PlayerState state = podState(suit);
                         state.live.body.jetting = true;
+                        state.live.look.held.thrust_z = 1;
                         state.live.body.jet_thrust_dir = Vec3<double>{
                             std::cos(pitch * k) * std::cos(yaw * k),
                             std::cos(pitch * k) * std::sin(yaw * k), std::sin(pitch * k)};
@@ -3300,6 +3312,471 @@ TEST(JetTrailSmokeTest, AJettingSuitLaysOneTrailPerFiringPodThatWidensAndFadesAw
         EXPECT_TRUE(saw_full_width);
         EXPECT_TRUE(field.trails.empty());
         EXPECT_TRUE(jetTrailSegments(field).empty());
+    }
+}
+
+// --- thrusterDemand: hover, hover fan and pre-aim ---
+
+int fanSpeedMmS() { return static_cast<int>(k_thruster_hover_fan_speed_mm_s); }
+
+// A jetting state with no move key and no thrust_z (a hover), moving along x at `speed_mm_s`.
+PlayerState hoverState(int speed_mm_s, Vec3<double> const& thrust) {
+    PlayerState state;
+    state.live.body.jetting = true;
+    state.live.body.jet_thrust_dir = thrust;
+    state.live.body.velocity = Vec3<ExactSpeed>{speed_mm_s * mm / s, 0 * mm / s, 0 * mm / s};
+    return state;
+}
+
+void expectDemand(ThrusterDemand const& d, bool lit, bool aimed, bool hover_fan,
+                  Vec3<double> const& exhaust) {
+    EXPECT_EQ(d.lit, lit);
+    EXPECT_EQ(d.aimed, aimed);
+    EXPECT_EQ(d.hover_fan, hover_fan);
+    expectDirNear(d.exhaust, exhaust);
+}
+
+TEST(ThrusterDemandTest, ASlowHoverShowsTheLitFanAgainstItsThrust) {
+    for (Vec3<double> const t : {Vec3<double>{0.0, 0.0, 1.0}, Vec3<double>{0.6, 0.0, 0.8}}) {
+        expectDemand(thrusterDemand(hoverState(0, t), AgentPresentation{}, k_level_board), true,
+                     true, true, normalized(t) * -1.0);
+    }
+}
+
+TEST(ThrusterDemandTest, AHoverShowsTheFanOnlyBelowTheFanSpeed) {
+    Vec3<double> const t{-0.6, 0.0, 0.8};
+    for (int const v : {fanSpeedMmS() - 1, -(fanSpeedMmS() - 1)}) {
+        SCOPED_TRACE(v);
+        EXPECT_TRUE(thrusterDemand(hoverState(v, t), AgentPresentation{}, k_level_board).hover_fan);
+    }
+    for (int const v : {fanSpeedMmS(), fanSpeedMmS() + 1, -fanSpeedMmS()}) {
+        SCOPED_TRACE(v);
+        expectDemand(thrusterDemand(hoverState(v, t), AgentPresentation{}, k_level_board), true,
+                     true, false, normalized(t) * -1.0);
+    }
+}
+
+TEST(ThrusterDemandTest, AHoverWithoutThrustIsAimedAndDarkSlowOrFast) {
+    for (int const v : {0, fanSpeedMmS()}) {
+        SCOPED_TRACE(v);
+        bool const slow = v < fanSpeedMmS();
+        // |t|^2 == 0.25: no thrust; 0.26: thrust.
+        expectDemand(thrusterDemand(hoverState(v, Vec3<double>{0.5, 0.0, 0.0}), AgentPresentation{},
+                                    k_level_board),
+                     false, true, slow, Vec3<double>{0.0, 0.0, -1.0});
+        expectDemand(
+            thrusterDemand(hoverState(v, Vec3<double>{}), AgentPresentation{}, k_level_board),
+            false, true, slow, Vec3<double>{0.0, 0.0, -1.0});
+        Vec3<double> const t{0.5, 0.1, 0.0};
+        expectDemand(thrusterDemand(hoverState(v, t), AgentPresentation{}, k_level_board), true,
+                     true, slow, normalized(t) * -1.0);
+    }
+}
+
+TEST(ThrusterDemandTest, ADirectedJetIsLitAndAimedWithoutTheFan) {
+    PlayerState keyed = hoverState(0, Vec3<double>{1.0, 0.0, 0.0});
+    keyed.live.look.held.move_forward = true;
+    expectDemand(thrusterDemand(keyed, AgentPresentation{}, k_level_board), true, true, false,
+                 Vec3<double>{-1.0, 0.0, 0.0});
+    PlayerState diving = hoverState(0, Vec3<double>{0.0, 0.0, -1.0});
+    diving.live.look.held.thrust_z = -1;
+    expectDemand(thrusterDemand(diving, AgentPresentation{}, k_level_board), true, true, false,
+                 Vec3<double>{0.0, 0.0, 1.0});
+}
+
+TEST(ThrusterDemandTest, TheSkiAssistIsLitAndAimedWithoutTheFan) {
+    PlayerState state;
+    state.live.body.ski_locked = true;
+    AgentPresentation presentation;
+    presentation.ski_lock_assisting = true;
+    expectDemand(thrusterDemand(state, presentation, k_level_board), true, true, false,
+                 Vec3<double>{0.0, 0.0, -1.0});
+}
+
+// Held keys at view yaw 0 (forward +x, right -y) and the exhaust the pre-aim gives them.
+struct KeyCase {
+    bool f, b, l, r;
+    Vec3<double> exhaust;
+};
+
+TEST(ThrusterDemandTest, EveryMoveKeyCombinationPreAimsAgainstTheWalkUnderAFreeHeading) {
+    double const s2 = std::sqrt(0.5);
+    for (KeyCase const& c : {
+             KeyCase{true, false, false, false, {-1.0, 0.0, 0.0}},
+             KeyCase{false, true, false, false, {1.0, 0.0, 0.0}},
+             KeyCase{false, false, false, true, {0.0, 1.0, 0.0}},
+             KeyCase{false, false, true, false, {0.0, -1.0, 0.0}},
+             KeyCase{true, false, false, true, {-s2, s2, 0.0}},
+             KeyCase{true, false, true, false, {-s2, -s2, 0.0}},
+             KeyCase{false, true, false, true, {s2, s2, 0.0}},
+             KeyCase{false, true, true, false, {s2, -s2, 0.0}},
+         }) {
+        SCOPED_TRACE(::testing::Message() << c.f << c.b << c.l << c.r);
+        PlayerState state;
+        state.live.look.held.move_forward = c.f;
+        state.live.look.held.move_back = c.b;
+        state.live.look.held.move_left = c.l;
+        state.live.look.held.move_right = c.r;
+        expectDemand(thrusterDemand(state, AgentPresentation{}, k_level_board, freeHeading()),
+                     false, true, false, c.exhaust);
+    }
+}
+
+TEST(ThrusterDemandTest, ThePreAimTurnsWithTheViewYaw) {
+    PlayerState state;
+    state.live.look.held.move_forward = true;
+    state.live.look.view_yaw = 16384;  // facing +y
+    expectDemand(thrusterDemand(state, AgentPresentation{}, k_level_board), false, true, false,
+                 Vec3<double>{0.0, -1.0, 0.0});
+}
+
+TEST(ThrusterDemandTest, UnderAClampOnlyTheSideKeysPreAimAlongTheSlice) {
+    Slice slice;
+    slice.direction = Vec3d{0.6, 0.8, 0.0};
+    MovementConstraint const clamp = clampedTo(slice);
+    for (std::uint16_t const yaw : {std::uint16_t{0}, std::uint16_t{12345}}) {
+        for (bool const forward : {false, true}) {
+            SCOPED_TRACE(::testing::Message() << yaw << " " << forward);
+            PlayerState state;
+            state.live.look.view_yaw = yaw;
+            state.live.look.held.move_forward = forward;
+            state.live.look.held.move_right = true;
+            expectDemand(thrusterDemand(state, AgentPresentation{}, k_level_board, clamp), false,
+                         true, false, Vec3<double>{-0.6, -0.8, 0.0});
+            state.live.look.held.move_right = false;
+            state.live.look.held.move_left = true;
+            expectDemand(thrusterDemand(state, AgentPresentation{}, k_level_board, clamp), false,
+                         true, false, Vec3<double>{0.6, 0.8, 0.0});
+            state.live.look.held.move_left = false;
+            EXPECT_FALSE(thrusterDemand(state, AgentPresentation{}, k_level_board, clamp).aimed);
+        }
+    }
+}
+
+TEST(ThrusterDemandTest, ThrustZPreAimsOnlyWhileJetIsHeld) {
+    PlayerState state;
+    state.live.look.held.jet_held = true;  // energy empty: held but not jetting
+    state.live.look.held.thrust_z = 1;
+    expectDemand(thrusterDemand(state, AgentPresentation{}, k_level_board), false, true, false,
+                 Vec3<double>{0.0, 0.0, -1.0});
+    state.live.look.held.thrust_z = -1;
+    expectDemand(thrusterDemand(state, AgentPresentation{}, k_level_board), false, true, false,
+                 Vec3<double>{0.0, 0.0, 1.0});
+    state.live.look.held.thrust_z = 1;
+    state.live.look.held.move_forward = true;
+    expectDemand(thrusterDemand(state, AgentPresentation{}, k_level_board), false, true, false,
+                 normalized(Vec3<double>{-1.0, 0.0, -1.0}));
+}
+
+TEST(ThrusterDemandTest, ThrustZWithoutJetHeldIsNotAimed) {
+    PlayerState state;
+    state.live.look.held.thrust_z = 1;
+    expectDemand(thrusterDemand(state, AgentPresentation{}, k_level_board), false, false, false,
+                 Vec3<double>{0.0, 0.0, -1.0});
+    state.live.look.held.move_forward = true;
+    expectDemand(thrusterDemand(state, AgentPresentation{}, k_level_board), false, true, false,
+                 Vec3<double>{-1.0, 0.0, 0.0});
+}
+
+TEST(ThrusterDemandTest, OppositeKeysCancel) {
+    PlayerState state;
+    state.live.look.held.move_left = true;
+    state.live.look.held.move_right = true;
+    EXPECT_FALSE(thrusterDemand(state, AgentPresentation{}, k_level_board).aimed);
+    state.live.look.held.move_forward = true;
+    expectDemand(thrusterDemand(state, AgentPresentation{}, k_level_board), false, true, false,
+                 Vec3<double>{-1.0, 0.0, 0.0});
+    state.live.look.held.move_back = true;
+    EXPECT_FALSE(thrusterDemand(state, AgentPresentation{}, k_level_board).aimed);
+}
+
+TEST(ThrusterDemandTest, IdleIsNeitherLitNorAimedNorFanned) {
+    expectDemand(thrusterDemand(PlayerState{}, AgentPresentation{}, k_level_board), false, false,
+                 false, Vec3<double>{0.0, 0.0, -1.0});
+}
+
+TEST(ThrusterDemandTest, LitAndTheFanEachImplyAimedAndTheExhaustIsUnit) {
+    std::vector<PlayerState> states = {PlayerState{}, hoverState(0, {0.0, 0.0, 1.0}),
+                                       hoverState(0, {}), hoverState(fanSpeedMmS(), {})};
+    PlayerState pre;
+    pre.live.look.held.move_back = true;
+    pre.live.look.held.move_left = true;
+    states.push_back(pre);
+    pre.live.body.jetting = true;
+    pre.live.body.jet_thrust_dir = Vec3<double>{0.0, 1.0, 0.0};
+    states.push_back(pre);
+    for (std::size_t k = 0; k < states.size(); ++k) {
+        SCOPED_TRACE(k);
+        ThrusterDemand const d = thrusterDemand(states[k], AgentPresentation{}, k_level_board);
+        if (d.lit) EXPECT_TRUE(d.aimed);
+        if (d.hover_fan) EXPECT_TRUE(d.aimed);
+        EXPECT_NEAR(dot(d.exhaust, d.exhaust), 1.0, 1e-12);
+    }
+}
+
+// --- thrusterPodPoses: hover fan and pre-aim ---
+
+TEST(ThrusterPodPosesTest, ASlowHoverFiresEveryPodAlongItsFanAxis) {
+    for (suit::SuitType const suit : k_pod_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        ThrusterClearance const table =
+            buildThrusterClearance(suit, k_thruster_flame_length_mm * mm);
+        std::span<ThrusterGeometry const> const specs = suitThrusters(suit);
+        PlayerState state = podState(suit);
+        state.live.body.jetting = true;
+        state.live.body.jet_thrust_dir = Vec3<double>{0.0, 0.0, 1.0};
+        for (double const heading : {0.0, 90.0, 225.0}) {
+            ThrusterPodPoses const poses = thrusterPodPoses(
+                state, AgentPresentation{}, aimAt(heading, 0.0), BodyMotion{}, table);
+            ASSERT_EQ(poses.count, specs.size());
+            for (std::size_t i = 0; i < poses.count; ++i) {
+                SCOPED_TRACE(::testing::Message() << heading << " pod " << i);
+                BoneFrame const& f = poses.torso.bones[toUnderlying(thrusterBone(specs[i]))];
+                Vec3<double> const a = thrusterHoverFanAxis(specs[i].role, specs[i].side);
+                EXPECT_TRUE(poses.pods[i].firing);
+                expectPodVecNear(poses.pods[i].axis, f.right * a.x + f.forward * a.y + f.up * a.z);
+            }
+        }
+    }
+}
+
+TEST(ThrusterPodPosesTest, AHoverWithoutThrustFiresNoPodSlowOrFast) {
+    for (suit::SuitType const suit : k_pod_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        ThrusterClearance const table =
+            buildThrusterClearance(suit, k_thruster_flame_length_mm * mm);
+        for (int const v : {0, fanSpeedMmS() + 1}) {
+            PlayerState state = podState(suit);
+            state.live.body.jetting = true;
+            state.live.body.velocity = Vec3<ExactSpeed>{v * mm / s, 0 * mm / s, 0 * mm / s};
+            ThrusterPodPoses const poses =
+                thrusterPodPoses(state, AgentPresentation{}, aimAt(30.0, 0.0), BodyMotion{}, table);
+            for (std::size_t i = 0; i < poses.count; ++i) {
+                EXPECT_FALSE(poses.pods[i].firing) << v << " pod " << i;
+            }
+        }
+    }
+}
+
+// A pre-aimed state fires nothing and points every pod where the same state, jetting against the
+// pre-aim's exhaust, points it.
+TEST(ThrusterPodPosesTest, APreAimedPodPointsWhereTheLitJetWouldAndFiresNothing) {
+    HeldControls forward;  // exhaust (-1, 0, 0)
+    forward.move_forward = true;
+    HeldControls rising;  // exhaust (0, 0, -1)
+    rising.jet_held = true;
+    rising.thrust_z = 1;
+    std::array<std::pair<HeldControls, Vec3<double>>, 2> const cases = {
+        std::pair{forward, Vec3<double>{1.0, 0.0, 0.0}},
+        std::pair{rising, Vec3<double>{0.0, 0.0, 1.0}}};
+    for (suit::SuitType const suit : k_pod_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        ThrusterClearance const table =
+            buildThrusterClearance(suit, k_thruster_flame_length_mm * mm);
+        for (auto const& [held, thrust] : cases) {
+            PlayerState pre = podState(suit);
+            pre.live.look.held = held;
+            PlayerState lit = pre;
+            lit.live.body.jetting = true;
+            lit.live.body.jet_thrust_dir = thrust;
+            ASSERT_TRUE(thrusterDemand(pre, AgentPresentation{}, k_level_board).aimed);
+            int fired_lit = 0;
+            for (BodyMotion const& motion : podMotions()) {
+                for (double const heading : {0.0, 90.0}) {
+                    WeaponAim const aim = aimAt(heading, 0.0);
+                    ThrusterPodPoses const p =
+                        thrusterPodPoses(pre, AgentPresentation{}, aim, motion, table);
+                    ThrusterPodPoses const q =
+                        thrusterPodPoses(lit, AgentPresentation{}, aim, motion, table);
+                    ASSERT_EQ(p.count, q.count);
+                    for (std::size_t i = 0; i < p.count; ++i) {
+                        SCOPED_TRACE(::testing::Message() << heading << " pod " << i);
+                        EXPECT_FALSE(p.pods[i].firing);
+                        expectPodVecNear(p.pods[i].axis, q.pods[i].axis);
+                        fired_lit += q.pods[i].firing ? 1 : 0;
+                    }
+                }
+            }
+            EXPECT_GT(fired_lit, 0) << "the lit comparison state fired no pod";
+        }
+    }
+}
+
+TEST(ThrusterPodPosesTest, AnUnaimedStateRestsEveryPodOnItsIdleAxis) {
+    for (suit::SuitType const suit : k_pod_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        ThrusterClearance const table =
+            buildThrusterClearance(suit, k_thruster_flame_length_mm * mm);
+        PlayerState state = podState(suit);
+        state.live.look.held.thrust_z = 1;  // without jet_held: not aimed
+        state.live.look.held.move_left = true;
+        state.live.look.held.move_right = true;
+        ThrusterPodPoses const poses =
+            thrusterPodPoses(state, AgentPresentation{}, aimAt(30.0, 0.0), BodyMotion{}, table);
+        for (std::size_t i = 0; i < poses.count; ++i) {
+            SCOPED_TRACE(i);
+            EXPECT_FALSE(poses.pods[i].firing);
+            expectPodVecNear(poses.pods[i].axis, poses.pods[i].idle_axis);
+        }
+    }
+}
+
+// --- slewedThrusterPodPoses: the lit memory ---
+
+// Up and to one side, then up and to the other: a turn of several frames between two thrusts.
+PlayerState leanLeft(suit::SuitType suit) { return slewJetState(suit, {-0.5, 0.0, 1.0}); }
+PlayerState leanRight(suit::SuitType suit) { return slewJetState(suit, {0.5, 0.0, 1.0}); }
+PlayerState slewIdle(suit::SuitType suit) {
+    PlayerState state = podState(suit);
+    state.spawn.agent_id = 7;
+    return state;
+}
+
+// One slewed frame of `state` at `pose_ns`.
+SlewFrame slewFrame(ThrusterAimHold& hold, PlayerState const& state, std::int64_t pose_ns) {
+    ThrusterClearance const table =
+        buildThrusterClearance(state.spawn.suit_type, k_thruster_flame_length_mm * mm);
+    ThrusterPodPoses const in =
+        thrusterPodPoses(state, AgentPresentation{}, aimAt(30, 0), BodyMotion{}, table);
+    return {in, slewedThrusterPodPoses(hold, state, in, pose_ns)};
+}
+
+// Settles `hold` on `state`, advancing `pose_ns`; returns the last frame.
+SlewFrame settleOn(ThrusterAimHold& hold, PlayerState const& state, std::int64_t& pose_ns) {
+    SlewFrame fr;
+    for (int f = 0; f < k_slew_settle_frames; ++f) {
+        fr = slewFrame(hold, state, pose_ns);
+        pose_ns += k_slew_frame_ns;
+    }
+    return fr;
+}
+
+bool sameVec(Vec3<double> const& a, Vec3<double> const& b) {
+    return a.x == b.x && a.y == b.y && a.z == b.z;
+}
+
+TEST(SlewedThrusterPodPosesTest, APodFiringBeforeItsTargetTurnsStaysLitThroughTheTurn) {
+    for (suit::SuitType const suit : k_pod_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        ThrusterAimHold hold;
+        std::int64_t pose_ns = k_pose_ns;
+        SlewFrame const settled = settleOn(hold, leanLeft(suit), pose_ns);
+        std::array<bool, k_max_thrusters> kept{};
+        for (std::size_t i = 0; i < settled.out.count; ++i) kept[i] = settled.out.pods[i].firing;
+        int lit_mid_turn = 0;
+        for (int f = 0; f < k_slew_settle_frames; ++f) {
+            SlewFrame const fr = slewFrame(hold, leanRight(suit), pose_ns);
+            pose_ns += k_slew_frame_ns;
+            for (std::size_t i = 0; i < fr.in.count; ++i) {
+                SCOPED_TRACE(::testing::Message() << "frame " << f << " pod " << i);
+                EXPECT_EQ(hold.at(7).lit[i], fr.out.pods[i].firing);
+                if (!fr.in.pods[i].firing) kept[i] = false;
+                if (!kept[i]) continue;
+                EXPECT_TRUE(fr.out.pods[i].firing);
+                lit_mid_turn += sameVec(fr.out.pods[i].axis, fr.in.pods[i].axis) ? 0 : 1;
+            }
+        }
+        EXPECT_GT(lit_mid_turn, 0) << "no firing pod had to turn";
+    }
+}
+
+TEST(SlewedThrusterPodPosesTest, APodLightingFromDarkWaitsUntilItArrives) {
+    for (suit::SuitType const suit : k_pod_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        ThrusterAimHold hold;
+        std::int64_t pose_ns = k_pose_ns;
+        (void)settleOn(hold, slewIdle(suit), pose_ns);
+        int waited = 0;
+        SlewFrame fr;
+        for (int f = 0; f < k_slew_settle_frames; ++f) {
+            fr = slewFrame(hold, leanLeft(suit), pose_ns);
+            pose_ns += k_slew_frame_ns;
+            for (std::size_t i = 0; i < fr.in.count; ++i) {
+                SCOPED_TRACE(::testing::Message() << "frame " << f << " pod " << i);
+                if (fr.out.pods[i].firing) {
+                    EXPECT_TRUE(sameVec(fr.out.pods[i].axis, fr.in.pods[i].axis));
+                }
+                waited += fr.in.pods[i].firing && !fr.out.pods[i].firing ? 1 : 0;
+            }
+        }
+        EXPECT_GT(waited, 0) << "no pod had to turn before lighting";
+        for (std::size_t i = 0; i < fr.in.count; ++i) {
+            EXPECT_EQ(fr.out.pods[i].firing, fr.in.pods[i].firing) << "settled pod " << i;
+        }
+    }
+}
+
+TEST(SlewedThrusterPodPosesTest, ATargetGoingDarkMidTurnDarkensThePodAtOnce) {
+    for (suit::SuitType const suit : k_pod_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        ThrusterAimHold hold;
+        std::int64_t pose_ns = k_pose_ns;
+        (void)settleOn(hold, leanLeft(suit), pose_ns);
+        (void)slewFrame(hold, leanRight(suit), pose_ns);  // mid-turn
+        pose_ns += k_slew_frame_ns;
+        SlewFrame const dark = slewFrame(hold, slewIdle(suit), pose_ns);
+        for (std::size_t i = 0; i < dark.out.count; ++i) {
+            EXPECT_FALSE(dark.out.pods[i].firing) << i;
+            EXPECT_FALSE(hold.at(7).lit[i]) << i;
+        }
+    }
+}
+
+TEST(SlewedThrusterPodPosesTest, ANewEntryStartsUnlitAndFiresOnItsSnappedTarget) {
+    ThrusterAimHoldEntry const fresh;
+    for (bool const lit : fresh.lit) EXPECT_FALSE(lit);
+    for (suit::SuitType const suit : k_pod_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        ThrusterAimHold hold;
+        SlewFrame const fr = slewFrame(hold, leanLeft(suit), k_pose_ns);
+        int fired = 0;
+        for (std::size_t i = 0; i < fr.in.count; ++i) {
+            SCOPED_TRACE(i);
+            EXPECT_EQ(fr.out.pods[i].firing, fr.in.pods[i].firing);
+            EXPECT_TRUE(sameVec(fr.out.pods[i].axis, fr.in.pods[i].axis));
+            EXPECT_EQ(hold.at(7).lit[i], fr.out.pods[i].firing);
+            fired += fr.out.pods[i].firing ? 1 : 0;
+        }
+        EXPECT_GT(fired, 0);
+    }
+}
+
+TEST(SlewedThrusterPodPosesTest, ASecondCallAtTheSamePoseTimeGivesTheSameResult) {
+    for (suit::SuitType const suit : k_pod_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        for (bool const from_dark : {false, true}) {
+            ThrusterAimHold hold;
+            std::int64_t pose_ns = k_pose_ns;
+            (void)settleOn(hold, from_dark ? slewIdle(suit) : leanLeft(suit), pose_ns);
+            SlewFrame const first = slewFrame(hold, leanRight(suit), pose_ns);
+            ThrusterPodPoses const again =
+                slewedThrusterPodPoses(hold, leanRight(suit), first.in, pose_ns);
+            ASSERT_EQ(first.out.count, again.count);
+            for (std::size_t i = 0; i < again.count; ++i) {
+                SCOPED_TRACE(::testing::Message() << from_dark << " pod " << i);
+                EXPECT_EQ(again.pods[i].firing, first.out.pods[i].firing);
+                EXPECT_TRUE(sameVec(again.pods[i].axis, first.out.pods[i].axis));
+                EXPECT_TRUE(sameVec(again.pods[i].center_mm, first.out.pods[i].center_mm));
+            }
+        }
+    }
+}
+
+TEST(SlewedThrusterPodPosesTest, AfterAGapOverTheSnapTimeEveryPodIsOnTargetAndLitAtOnce) {
+    for (suit::SuitType const suit : k_pod_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        for (bool const from_dark : {false, true}) {
+            ThrusterAimHold hold;
+            std::int64_t pose_ns = k_pose_ns;
+            (void)settleOn(hold, from_dark ? slewIdle(suit) : leanLeft(suit), pose_ns);
+            SlewFrame const fr =
+                slewFrame(hold, leanRight(suit), pose_ns + k_thruster_slew_snap_ns + 1);
+            for (std::size_t i = 0; i < fr.in.count; ++i) {
+                SCOPED_TRACE(::testing::Message() << from_dark << " pod " << i);
+                EXPECT_TRUE(sameVec(fr.out.pods[i].axis, fr.in.pods[i].axis));
+                EXPECT_EQ(fr.out.pods[i].firing, fr.in.pods[i].firing);
+            }
+        }
     }
 }
 
