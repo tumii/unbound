@@ -876,6 +876,27 @@ cc_library(
     ],
 )
 
+# One offline replay capture, driven by the frame loop: the lockstep feed, the frame PNGs and
+# audio.wav.
+cc_library(
+    name = "capture_run",
+    srcs = ["capture_run.cpp"],
+    hdrs = ["capture_run.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":capture_audio",
+        ":replay_capture",
+        ":screenshot_writer",
+        "//src/unbound/audio:sound_queue",
+        "//src/unbound/audio:sound_types",
+        "//src/unbound/render:api",
+        "//src/unbound/replay:playback",
+        "//src/unbound/session:replay_capture_feed",
+        "//src/unbound/session:session_view",
+        "//src/unbound/sync",
+    ],
+)
+
 # Offline replay capture's flags, frame and sample arithmetic, output directory check and the
 # capture HUD set loaded over the config.
 cc_library(
