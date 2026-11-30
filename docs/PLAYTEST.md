@@ -1569,6 +1569,10 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Correct: the player opens following Alpha (light, team 1); the spectator list names Alpha and Bravo; Bravo strafes left under Alpha's chaingun stream and dies at about 4.7 s, with the event log reading Alpha killing Bravo with the chaingun; both ctf flags at their bases; the keypad speed keys slow it to 25 % with tracers and sounds slowed and pitched down; seek (Left/Right) and pause work.
   - Wrong: bot names (`bot_light`, `bot_medium`) in the list or feed; the agents not 6 m apart at the start; no death; a "forced ready" chat line or a countdown banner.
 
+- P-REP-20 Staged replay: run `tools/scene_replay/scenes/demo_b_clutch_capture.sh`, then `./play --replay generated/scene_replay/demo_b_clutch_capture.ubreplay`.
+  - Correct: from the first frame the scoreboard reads 4:4 with about 20 s left; Alpha carries the red flag; within half a second Alpha captures, the score turns 5:4 and the match-won banner shows; at 25 % speed the capture sound pitches down with the replay.
+  - Wrong: the scoreboard starts at 0:0, or switches from 0:0 to 4:4 after up to 2 s; or Alpha has no flag at the start.
+
 - P-REP-19 Lead aim (`bazel build //tools/scene_viewer:scene_trace //tools/scene_viewer:scene_viewer`): run `tools/scene_viewer/scenes/trace_g_aim_lead.sh`; the digest reads a `kill` line (Alpha kills Bravo with impaler_m at about 2.2 s). Then, outside the sandbox, run `scene_viewer` with the script's args minus `--digest`, plus `--camera side --at 600,800,1000,1200`, and once more with `aim_lead:1:120` in place of `aim_lead:1`.
   - Correct: the gun turns to a point ahead of the strafing target and bolts meet its body. With `:120` the turn-in is visibly smoothed and the bolts trail the target and miss (no kill): the lag trails a crossing target by design.
   - Wrong: without lag, bolts pass behind the target or the gun points at the body as with `aim_at`.

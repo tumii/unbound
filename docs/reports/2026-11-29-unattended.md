@@ -43,6 +43,8 @@ Checklist: STATUS touched: status/maps.md clip edit bullet; issues touched: 26-1
 
 ### PLAN-scene-staging (video lane)
 
-In flight.
+Scene replays now start mid-match (scores, clock, armor, energy, carried flags) and `scene_replay` writes `--digest`; one round, reviewer mergeable with nits; the parser/run rules equivalence is unguarded (issue 26-11-30-03).
+MERGED 76fac3c, 877 unit + 15 smoke tests; kernel hash and snapshot version unchanged.
+Checklist: STATUS touched: status/network.md scripted replays and status/maps.md scene viewer bullets; issues touched: 26-11-30-03 filed with code link; PLAYTEST touched: P-REP-20; KEYS unchanged; MAP touched: tools/scene_replay args and scenes; plan deleted; worktree removed; no journals.
 
 ## Points of attention

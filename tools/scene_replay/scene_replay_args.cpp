@@ -135,6 +135,7 @@ std::variant<SceneReplayArgs, std::string> parseSceneReplayArgs(
         out.options.viewer = viewer;
     }
 
+    // ISSUE 26-11-30-03 scene_replay: argument checks and the run read different rules, unguarded
     ModeRules const rules = rulesFor(out.options.mode);
     std::string const mode_name(modeName(out.options.mode));
     for (std::string_view const text : score_texts) {
