@@ -335,7 +335,6 @@ cc_test(
         "//src/unbound/physics:sim",
         "//src/unbound/preview",
         "//src/unbound/render:api",
-        "//src/unbound/render:entity_visual_tuning",
         "//src/unbound/render:visuals",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/world:map_data",
@@ -905,6 +904,7 @@ cc_library(
         "//src/unbound/audio:sound_types",
         "//src/unbound/render:api",
         "//src/unbound/replay:playback",
+        "//src/unbound/replay:time_remap",
         "//src/unbound/session:replay_capture_feed",
         "//src/unbound/session:session_view",
         "//src/unbound/sync",
@@ -973,6 +973,32 @@ cc_test(
     ],
 )
 
+# The shipped slow-motion example track: its keys, and a whole capture driven by its speed keys.
+cc_test(
+    name = "capture_run_slowmo_smoke_test",
+    srcs = ["capture_run_slowmo_smoke_test.cc"],
+    data = ["//tools/capture:examples/demo_b_slowmo.track"],
+    deps = [
+        ":capture_run",
+        ":replay_capture",
+        "//src/unbound/audio:sound_queue",
+        "//src/unbound/audio:sound_types",
+        "//src/unbound/render:api",
+        "//src/unbound/replay:codec",
+        "//src/unbound/replay:format",
+        "//src/unbound/replay:playback",
+        "//src/unbound/replay:time_remap",
+        "//src/unbound/session:session_view",
+        "//src/unbound/shell:camera_track",
+        "//src/unbound/sync",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The shipped capture HUD presets load and hold their spectator element types.
 cc_test(
     name = "capture_hud_presets_test",
@@ -1002,6 +1028,7 @@ cc_test(
         "//src/unbound/replay:codec",
         "//src/unbound/replay:format",
         "//src/unbound/replay:playback",
+        "//src/unbound/replay:time_remap",
         "//src/unbound/session:session_view",
         "//src/unbound/sync",
         "//src/unbound/sync:serialization",
@@ -1091,6 +1118,8 @@ cc_binary(
         ":overlays_worker",
         ":world_overlays",
         ":local_knowledge",
+        "//src/unbound/replay:time_remap",
+        "//src/unbound/shell:camera_track",
         "//src/unbound/shell:cameras",
         "//src/unbound/shell:funnel",
         "//src/unbound/shell:funnel_state",
@@ -1645,6 +1674,38 @@ cc_test(
 cc_test(
     name = "flight_tuck_smoke_test",
     srcs = ["flight_tuck_smoke_test.cc"],
+    deps = [
+        "//src/unbound/animation:body_motion",
+        "//src/unbound/animation:body_motion_drive",
+        "//src/unbound/animation:thruster_clearance",
+        "//src/unbound/animation:thruster_firing",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/render:entity_effects",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
+        "//unbound/common:angle",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:thruster_layout",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+        "//unbound/state:controls",
+        "//unbound/state:rules",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Jetting straight back through stepWorld, resolveBodyMotion and thrusterPodPoses: both shoulder
+# orbs fire at every view pitch.
+cc_test(
+    name = "shoulder_pass_smoke_test",
+    srcs = ["shoulder_pass_smoke_test.cc"],
     deps = [
         "//src/unbound/animation:body_motion",
         "//src/unbound/animation:body_motion_drive",

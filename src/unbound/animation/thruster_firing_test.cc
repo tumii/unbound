@@ -1987,5 +1987,58 @@ TEST(ThrusterFiringTest, TheMediumsUpperMainsFireDownTiltedEightDegreesForward) 
     EXPECT_EQ(uppers, 2);
 }
 
+// --- shoulder pass slide: clearance between level forward and forward-down ---
+
+// Every suit, both shoulder orbs at rest, along `normalized(±o, cos t, -sin t)` with `o` in
+// [0, 0.4] (0.01 steps, outward: the sign of the orb's side) and `t` in [0, 45] degrees (0.25
+// steps): the exhaust from the slid centre clears the body, the pack and every other orb slid for
+// the same direction.
+TEST(ShoulderPassClearance, EveryShoulderExhaustBetweenForwardAndForwardDownIsClear) {
+    MilliMeterF64 const length = MilliMeterF64{k_thruster_flame_length};
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+        auto const centre_mm = [](ThrusterGeometry const& g) {
+            return Vec3<double>{static_cast<double>(g.center.right.numerical_value_in(mm)),
+                                static_cast<double>(g.center.forward.numerical_value_in(mm)),
+                                static_cast<double>(g.center.up.numerical_value_in(mm))};
+        };
+        auto const slid = [&](ThrusterGeometry const& g, Vec3<double> const& e) {
+            Vec3<double> const c = centre_mm(g);
+            Vec3<double> const s = thrusterSlideMm(suit, g.role, g.side, e);
+            return Vec3<double>{c.x + s.x, c.y + s.y, c.z + s.z};
+        };
+        int shoulders = 0;
+        int failures = 0;
+        for (std::size_t i = 0; i < pods.size(); ++i) {
+            if (pods[i].role != ThrusterRole::k_shoulder) continue;
+            ++shoulders;
+            for (int ti = 0; ti <= 180; ++ti) {
+                double const t = ti * 0.25 * std::numbers::pi / 180.0;
+                for (int oi = 0; oi <= 40; ++oi) {
+                    double const o = (pods[i].side == ThrusterSide::k_left ? -0.01 : 0.01) * oi;
+                    double const n = std::sqrt((o * o) + 1.0);
+                    Vec3<double> const e{o / n, std::cos(t) / n, -std::sin(t) / n};
+                    bool ok = exhaustClearsBody(suit, i, e, length) &&
+                              exhaustClearsPack(suit, i, e, length);
+                    Vec3<double> const ci = slid(pods[i], e);
+                    for (std::size_t j = 0; ok && j < pods.size(); ++j) {
+                        if (j == i || !isThrusterOrbObstacle(pods[i].role, pods[j].role, e)) {
+                            continue;
+                        }
+                        ok = flameClearsOrb(ci, pods[i].radius, e, length, slid(pods[j], e),
+                                            pods[j].radius);
+                    }
+                    if (!ok && ++failures <= 10) {
+                        ADD_FAILURE() << "pod " << i << " t " << ti * 0.25 << " o " << o;
+                    }
+                }
+            }
+        }
+        EXPECT_EQ(shoulders, 2);
+        EXPECT_EQ(failures, 0);
+    }
+}
+
 }  // namespace
 }  // namespace unbound

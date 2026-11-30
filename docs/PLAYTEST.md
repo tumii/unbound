@@ -364,6 +364,13 @@ Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
   - Over-corrected: the bar hides the target at level aim.
 - P-WPN-91 Rename: `./play --host`, 720p and 1080p. (1) Loadout screen: the side-arm list shows "Impaler XS" and "Imploder XS", the sized lists show "Imploder S/M/L", and no "Wrist Crossbow" or "Ex-Tip" appears. (2) Equip the Imploder XS: the HUD weapon list names it in full, not cut off. (3) `./play --configure`, loadout tab: same names. (4) Info page (`/info`), equipment and stats tabs: the cards and graph rows read "Impaler XS", "Imploder XS" and "Imploder". (5) Tutorial map: the booths still work. Wrong: an old name anywhere, or a blank loadout slot where an old personal loadout named a crossbow (it should fall back to the repaired default).
 - P-WPN-92 Stats order: open `/info` (`./play --configure`, then the panel's info link), stats tab. The damage viewer's rows and the weapon table read Disc, Chaingun (with Pistol), Grenade Launcher (with Thumper), Imploder (with Imploder XS), Shuriken Launcher, Impaler (with Impaler XS), Mortar, Revolver, Shotgun. Wrong: Imploder after Impaler.
+- P-WPN-93 (stills `generated/sv/grapple-aim-legibility/`) Grapple aim reads hold/no-hold (`./play` local on `testbed`, grapple on the arm, each suit; first person then third person; 1280x720 then 1920x1080). Hold the throw key aimed at:
+  - a structure 20 m away: an opaque pink line from the launcher to a pink orb on it;
+  - the ground 10 m ahead: a half-translucent line ending in a red X on the ground;
+  - the sky: a half-translucent line ending in a red X at the end of the grapple's reach.
+  - Then strafe left/right while charging, in third person: the line stays on the launcher's muzzle, and in first person it starts at the launcher (known: the launcher sits at the top right, so the line comes down from there, ISSUE 26-11-30-12). Release at a structure: the rope also leaves the launcher in first person.
+  - Wrong: the line starts in mid-air in front of the crosshair; it lags beside the launcher while strafing; an X shows on a structure hit; an orb shows on a ground hit; the X is buried in the ground.
+  - Over-corrected: the X is so large or bright that it hides the target; the translucent line vanishes on the dark sky at 40 m.
 - P-WPN-81 Disc off a wall (`./play --host`, map `skatepark`, light suit with disc launcher S, then medium with disc launcher M, then heavy with disc launcher L). Hang on a round entrance's wall (attach, hold ski at the wall) or stand pressed against a wall-run wall, look at the wall and fire.
   - Correct: the disc explodes on the wall face at your height and throws you off it.
   - Wrong: the explosion is hidden inside the wall, appears below you on the cave ceiling or floor, or nothing explodes.
@@ -371,7 +378,7 @@ Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
   - Also fire chaingun at the wall and throw a mine at the wall from arm's length: impacts sit on the wall face, and the mine stays on your side of the wall.
 - P-WPN-55 Side-arm lengths (`./play`, 1280x720, loadouts with the pistol, the shotgun and the impaler XS on each suit): side arms look clearly shorter than small guns in first and third person and stowed; the crossbow's open arms read as a short bar across the gun's front (88 mm each side, capped by the light suit's view); folded arms stay on the gun. Wrong: a gun clipping the hand or the body; folded arms sticking through a holster. Known: the light suit's open bar tip touches the crosshair at steep and shallow look-down; the heavy sees little of its side arm looking straight down (issue 26-11-04-04).
 - P-WPN-56 Laser hit dot (`./play` local on `testbed`, laser on, 1280x720 then 1920x1080): aim at the ground at 5 m, a wall at 80 m and a far hill: a small dot of the beam's colour sits where the beam meets the surface, the same size on screen each time; aim into open sky: the beam fades out with no dot. `./play --host` plus a joiner who lasers you and the ground: the joiner's dot shows on your screen. Wrong: no dot on a surface, a dot in the sky or on a marker-turret beam, a dot that grows or shrinks with distance. Known: on shallow ground views the dot is a half-disc; on a player the beam ends in front of the suit (issue 26-11-04-00).
-- P-WPN-57 Grapple aim flight (`./play` local on `testbed`, grapple on the arm, first then third person, 1280x720 then 1920x1080): hold the throw key aiming at a structure 10, 30 and 40 m away: a thin rope-coloured line arcs from beside your head to the orb on the structure, drooping visibly at 40 m; at the ground: grey orb; at the sky: the line ends at the grapple's reach with no orb; no translucent sphere around you. Wrong: a straight line to the orb at 40 m, the line starting inside the camera, the reach sphere still drawn. Known: the line starts in mid-air beside the head (no arm attachment); the grey orb is hard to see on dark ground (issue 26-09-28-04).
+- P-WPN-57 Grapple aim flight (`./play` local on `testbed`, grapple on the arm, first then third person, 1280x720 then 1920x1080): hold the throw key aiming at a structure 10, 30 and 40 m away: a thin rope-coloured line arcs from beside your head to the orb on the structure, drooping visibly at 40 m; at the ground: a half-translucent line to a red X; at the sky: the line ends at the grapple's reach in a red X; no translucent sphere around you. Wrong: a straight line to the orb at 40 m, the line starting inside the camera, the reach sphere still drawn.
 - P-WPN-58 Moving muzzle (`./play --host`, `/force mode roam`, `/dev_test_map testbed`, medium suit with pistol and chaingun S, then heavy with the default heavy loadout; 1280x720):
   - Ski or jet sideways (strafe) at about 110 km/h on the HUD and fire the pistol, then the chaingun, at a wall about 20 m off; first person, then third-person port 1, then a recorded replay at 25 % speed. Correct: every streak starts at the drawn barrel tip and stays where it was fired while you move on. Wrong: streaks start beside or in front of the gun on the side you travel toward (about 0.3 m at 110 km/h). Over-corrected: streaks start behind the gun, trailing your travel. Known: even standing, a trail may start partway along the barrel (issue 26-11-05-03).
   - Same run, throw a grenade (hold F, release). Correct: it leaves the utility arm's hand, not ahead of it.
@@ -983,6 +990,29 @@ Settings: local `./play`, default `hud` config (delete the personal hud file so 
   - Strafe right, then left, mid-air with jet held. Correct: the flames sweep across without going out. Wrong: all flames vanish for a moment. Over-corrected: the flames jump instantly to the new side (judge the light and medium shoulders: in the stills they appear at once at their new angle).
   - Release every key and keep jet held in the air until still. Correct: shoulders up-out, waist (heavy) straight out, mains fanned (light a V, heavy four angles), feet down-out (heavy: inner feet down-in), flames on all. Wrong: one column straight down, or the fan while still moving fast. Judge: the heavy's waist flames run straight out across the screen at hip height; say whether that reads as a beam.
   - From standing, press jet with no direction. Correct: the mains light after a short turn, and the shoulders last (about 0.13 s).
+- P-REN-137 Map change keeps the picture, 3D at 1280x720.
+  - Setup: `./play` (PLAY LOCAL) on `drop`, play a short while, fire a few rounds so trails and debris exist, then `/force map dangerous_crossing_t2`.
+  - Correct: the load box behaves as P-SHELL-07 (c); the spawn screen of dangerous_crossing_t2 shows its sun shadow in play; no trail, debris or camera distance from `drop` survives; `/force map ubdev_rolling_hills` afterwards shows no shadow.
+  - Wrong: a crash or black world after the change, an old trail or debris piece, a shadow on rolling_hills, a frozen ImGui (clicks dead).
+  - Repeat once with the 2D backend (`render_mode = 2d`): same, minus shadows.
+  - Also watch stdout: no `renderer rebuild ... failed` line.
+- P-REN-138 Shoulder flames when jetting straight back. Stills: `generated/sv/shoulder-pass-slide/` (`tools/scene_viewer/scenes/thruster_shoulder_pass_a_jet_back.sh`; the light runs dry near 1 s, so only its 700 ms shot shows flames). `./play`, graphics `self_view = high`, `suit_model = mesh`, flat map, each suit (light, medium, heavy), each faction.
+  1. First person, look level, hold jet and back (no up/down) until moving back fast.
+     - Correct: two flames enter the view from the left and right edges, pointing forward past the shoulders.
+     - Wrong: no flame at all.
+     - Over-corrected: a flame crossing the screen centre or the crosshair.
+  2. Same, looking 20° up and 40° down.
+     - Correct: flames in every case.
+  3. Third person (chase camera), level look, same input.
+     - Correct: both shoulder orbs lit, flames forward along the arms' outside, clear of the shoulder balls.
+     - Wrong: a flame through a shoulder ball.
+     - Over-corrected: the orb visibly far from the shoulder, its trunk stretched.
+  4. From the side at 3 m, release back, then press it again.
+     - Correct: the shoulder orbs move out a few centimetres as they turn forward, and back as they turn up or down.
+     - Wrong: an orb jumping.
+  5. Look at the pack's upper corners above the shoulders.
+     - Wrong: a new notch or hole that was not there before.
+  - Judge: at `self_view high` the backpedal flames run from the lower corners to near the crosshair (four on the heavy); say whether that clutters play.
 - P-HUD-01 Minimap (`ubdev_rolling_hills`, HUD tab line 15; sizes and ranges are in `tools/scene_viewer/scenes/hud_a_minimap.sh`):
   - `range=200`: scrolls to map edge, outside is background, no jump.
   - F8 alive: minimap stays, white ring vanishes; following a bot gives it the ring and centres on it when `range>0` (Wrong: minimap gone without a body).
@@ -1653,6 +1683,25 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
        - a camera inside terrain in the wide shot (fix the example's eye and note it in the result).
   2. Add `--capture-track generated/capture/nope.track` to step 1's command, with a new directory.
      - Correct: it exits at once with `--capture-track: cannot read generated/capture/nope.track`, and no window or directory is created.
+- P-REP-24 Slow-motion capture (unphotographed: the scene viewer cannot show a capture). Run it outside the sandbox (GPU):
+  ```sh
+  bazel build //src/unbound/app:main //tools/scene_replay:scene_replay
+  tools/scene_replay/scenes/demo_b_clutch_capture.sh
+  ./play --replay generated/scene_replay/demo_b_clutch_capture.ubreplay --capture generated/capture/demo_b_slowmo --capture-track tools/capture/examples/demo_b_slowmo.track
+  python3 tools/capture/mux.py generated/capture/demo_b_slowmo generated/capture/demo_b_slowmo.mp4
+  ```
+  - Correct:
+    - the summary reports about 378 frames (about 6.3 s);
+    - Alpha walks in at normal speed and eases into slow motion from 0.2 s of recording time. The capture and banner fall in or just before the slow stretch (the scene only promises a capture within 0.5 s); then the replay eases back to normal speed;
+    - the motion never stutters through the ramps;
+    - the footsteps and the capture sound slow down and drop in pitch with the picture, and recover;
+    - the orbit and the final cut to Alpha's view come at normal speed.
+  - Wrong:
+    - 241 frames (speed keys ignored);
+    - a hard jump into slow motion;
+    - sound at normal pitch during slow motion, or sound drifting off the picture after the ramp;
+    - judder during the ramp.
+  - Over-corrected: audible pitch "stairs" during the ramps. The pitch moves in 5 % steps by design, so note how audible they are; a finer pitch is a follow-up.
 
 ## FUNNEL Spawn screen column
 

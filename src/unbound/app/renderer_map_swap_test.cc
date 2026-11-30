@@ -77,6 +77,7 @@ void runAllStages(Renderer& renderer, GameMap const& map) {
     for (RendererMapStage const& stage : renderer.mapStages(map)) stage.run();
 }
 
+// ISSUE 26-11-30-11 Map swap test: no per-session state exists before the release
 void expectSameShots(std::vector<ScreenshotPtr> const& fresh,
                      std::vector<ScreenshotPtr> const& swapped) {
     ASSERT_EQ(fresh.size(), swapped.size());

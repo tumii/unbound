@@ -149,18 +149,17 @@ std::optional<GrappleAimOverlay> buildGrappleAimPart(PreviewOverlayInputs const&
     overlay.path_color =
         RenderColor{k_grapple_line_color.r, k_grapple_line_color.g, k_grapple_line_color.b, 1.0f};
     GrappleCastOutcome const outcome = preview->hit.outcome;
-    if (outcome == GrappleCastOutcome::k_miss) return overlay;
+    if (outcome != GrappleCastOutcome::k_attached) return overlay;
     Vec3d const anchor_mm = toRenderMm(toLength(preview->hit.anchor));
     Vec3d const origin_mm = toRenderMm(preview->origin);
     Vec3d const offset{anchor_mm.x - origin_mm.x, anchor_mm.y - origin_mm.y,
                        anchor_mm.z - origin_mm.z};
     double const distance_mm =
         std::sqrt(offset.x * offset.x + offset.y * offset.y + offset.z * offset.z);
-    bool const attached = outcome == GrappleCastOutcome::k_attached;
-    SDL_FColor const color = attached ? k_grapple_line_color : render::k_grapple_aim_ground_color;
     overlay.orb = GrappleAimOverlay::Orb{
         anchor_mm, grappleAimOrbRadiusMm(distance_mm),
-        RenderColor{color.r, color.g, color.b, attached ? 1.0f : color.a}, attached};
+        RenderColor{k_grapple_line_color.r, k_grapple_line_color.g, k_grapple_line_color.b, 1.0f},
+        true};
     return overlay;
 }
 

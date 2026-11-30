@@ -358,7 +358,7 @@ std::string parseSpeedLine(std::vector<std::string_view> const& tokens, replay::
         std::string_view const token = reader.peek();
         reader.skip();
         std::optional<std::int64_t> const ns = parseMsGrid(token);
-        if (!ns || *ns == 0 || *ns > INT64_MAX - key->at_ns) {
+        if (!ns || *ns == 0 || *ns > k_max_speed_ramp_ns || *ns > INT64_MAX - key->at_ns) {
             return "invalid ramp duration '" + std::string(token) + "'";
         }
         key->ramp_ns = *ns;

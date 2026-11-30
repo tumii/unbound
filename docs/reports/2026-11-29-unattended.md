@@ -105,4 +105,24 @@ Speed keys (`speed @<ms> <percent> [ramp <ms>]`) parse into camera tracks and `r
 MERGED ed212ae, 888 unit + 16 smoke.
 Checklist: STATUS unchanged; network touched: speed lines in the capture bullet; issues unchanged; PLAYTEST unchanged (nothing visible); KEYS unchanged; MAP touched: replay time_remap; plan deleted; worktree removed; no journals.
 
+### renderer-map-swap
+A map change keeps the renderer (device, vsync, ImGui backend, suit meshes) and runs its named map stages instead of rebuilding it; a failing stage recreates the renderer; closes ISSUE 26-10-21-13. The GPU test skips in the sandbox: I ran it on the display (`--test_env=DISPLAY ...`); its frame-0 mismatch was ImGui's first-frame auto-resize in the test harness, fixed with a warm-up frame in the test, not the renderer. One fix round (a struct that took Renderer's Doxygen block, two Doxygen riders). The test's missing per-session state became nit 26-11-30-11.
+MERGED e8ad78c, 889 unit + 16 smoke (+ 6 GPU tests passed on the display).
+Checklist: STATUS unchanged; presentation touched: map change bullet; issues touched: 26-10-21-13 closed by the coder, 26-11-30-11 filed with its code link; PLAYTEST touched: P-REN-137; KEYS unchanged; MAP unchanged (no new header); plan deleted; worktree removed; no journals.
+
+### grapple-aim-legibility
+The grapple aim line starts at the launcher front; it is opaque to an orb only when the hook would attach, otherwise half-translucent with a red X; the rope's first leg no longer jumps ahead of the camera. Clean round 1 (reviewer nits only); main merged into the branch twice (red-main fix, then renderer-map-swap) and the suit stayed green. Art critic mergeable: the mid-air start is gone, but in first person the launcher sits at the top right, so the line comes down from there, and the X's red is fixed; both in 26-11-30-12. Issue 26-09-28-04 lost its grey-orb sentence.
+MERGED 449f1f9, 890 unit + 16 smoke.
+Checklist: STATUS unchanged; presentation touched: grapple aim sentence; issues touched: 26-09-13-01 (b) closed by the coder, 26-09-28-04 rewritten (and its code link title), 26-11-30-12 filed with its code link; PLAYTEST touched: P-WPN-93, P-WPN-57 lines updated; KEYS unchanged; MAP unchanged (new leaf grapple_aim_mark covered by the render line); plan deleted; worktree removed; no journals.
+
+### shoulder-pass-slide
+Between level forward and forward-down jets the shoulder orbs slide straight out by a per-suit pass slide, so jetting straight back lights both shoulders; presentation only, kernel hash untouched. Clean round 1 (reviewer_low nits: the plan's ±o sweep sign and a zero-class example are wording slips for the planner); the tester's 7421-direction clearance sweep per orb backs the art critic's open root-clearance point. Art critic mergeable; taste: at self_view high the backpedal flames fill the lower view.
+MERGED dc13c57, 891 unit + 16 smoke.
+Checklist: STATUS unchanged; presentation touched: shoulder pass slide; issues unchanged; PLAYTEST touched: P-REN-138 (the plan's P-REN-137 was taken by renderer-map-swap); KEYS unchanged; MAP unchanged; plan deleted; worktree removed; no journals.
+
+### replay-speed-capture
+Captures follow a track's speed keys: frames at the remap's recording time, published speed per grid point (pitch in 5 % steps), one-shots stamped at the remapped video time; speed ramps capped at 10 minutes (my addendum, from the speed-remap review). Two fix rounds: (1) the tester found one-shots inside a ramp 187 µs off (timed with the snapped clock rate across a grid step; now re-stamped from their recording time); (2) my ramp cap had leaked into camera blends, plus the tape-epoch promise and a stale precondition. I read round 2's one-condition code diff myself instead of a reviewer rerun. Merged without art-critic pictures (a capture cannot be shot): P-REP-24.
+MERGED d8781f9, 892 unit + 16 smoke.
+Checklist: STATUS unchanged; network touched: capture follows speed keys; issues unchanged; PLAYTEST touched: P-REP-24; KEYS unchanged; MAP unchanged; plan deleted; worktree removed; no journals.
+
 ## Points of attention
