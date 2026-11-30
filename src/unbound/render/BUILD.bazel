@@ -4365,6 +4365,7 @@ cc_library(
         "//src/unbound/animation:skeleton_frame",
         "//src/unbound/animation:speed_lance_pose",
         "//src/unbound/animation:thruster_clearance",
+        "//src/unbound/animation:thruster_hover_fan",
         "//src/unbound/animation:thruster_slew",
         "//src/unbound/animation:thruster_exhaust",
         "//src/unbound/animation:thruster_firing",
@@ -4384,6 +4385,7 @@ cc_library(
         "//unbound/kinematics:deployable",
         "//unbound/kinematics:jet_ground_effect",
         "//unbound/kinematics:rope",
+        "//unbound/kinematics:steer",
         "//unbound/kinematics:suit",
         "//unbound/kinematics:weapon_pose",
         "//unbound/modelling:forearm_mounts",
@@ -4395,6 +4397,7 @@ cc_library(
         "//unbound/state:agent_presentation",
         "//unbound/state:deployable",
         "//unbound/state:flag",
+        "//unbound/state:rules",
     ],
 )
 

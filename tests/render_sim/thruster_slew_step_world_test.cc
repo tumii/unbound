@@ -134,6 +134,7 @@ class JetUpRun {
         WorldInput input;
         PlayerInputState in;
         in.controls.jet_held = m_frame >= k_stand_frames;
+        in.controls.thrust_z = 1;
         input.agent_inputs.push_back(in);
         WorldState const before = m_world;
         WorldStepEvents events;
