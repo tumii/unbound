@@ -118,7 +118,7 @@ TEST(ColorForProjectileTest, ATintingPayloadSetsTheSameBodyApart) {
     EXPECT_FALSE(sameColor(colorForProjectile(weapon::WeaponType::k_shuriken_launcher_s),
                            colorForProjectile(weapon::WeaponType::k_disc_launcher_s)));
     EXPECT_FALSE(sameColor(colorForProjectile(weapon::WeaponType::k_impaler_s),
-                           colorForProjectile(weapon::WeaponType::k_impaler_ex_s)));
+                           colorForProjectile(weapon::WeaponType::k_imploder_s)));
 }
 
 TEST(ColorForProjectileTest, GrenadeColourDependsOnPayloadAlone) {

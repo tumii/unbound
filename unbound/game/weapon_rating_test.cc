@@ -123,7 +123,7 @@ TEST(WeaponRatingTest, AnImpulsePayloadScalesTheTargetOfTheSameSizeAndProfileByI
 TEST(WeaponRatingTest, NominalShotDamageOfAnExplodingKindIsTheBlastCentre) {
     for (weapon::WeaponType t :
          {weapon::WeaponType::k_disc_launcher_s, weapon::WeaponType::k_disc_launcher_m,
-          weapon::WeaponType::k_impaler_ex_s}) {
+          weapon::WeaponType::k_imploder_s}) {
         ASSERT_TRUE(yieldPropertiesForWeapon(t).has_explosion);
         EXPECT_DOUBLE_EQ(nominalShotDamage(t), blastCentreHitpoints(t));
     }
@@ -168,8 +168,8 @@ TEST(WeaponRatingTest, NominalDpsIsZeroWhenPelletsIsZero) {
 TEST(WeaponRatingTest, NominalDpsOfAMagazineWeaponUsesTheBurstThenReloadCycle) {
     for (weapon::WeaponType const t :
          {weapon::WeaponType::k_impaler_s, weapon::WeaponType::k_impaler_m,
-          weapon::WeaponType::k_impaler_l, weapon::WeaponType::k_impaler_ex_s,
-          weapon::WeaponType::k_impaler_ex_m, weapon::WeaponType::k_impaler_ex_l}) {
+          weapon::WeaponType::k_impaler_l, weapon::WeaponType::k_imploder_s,
+          weapon::WeaponType::k_imploder_m, weapon::WeaponType::k_imploder_l}) {
         weapon::WeaponDescription const& spec = weapon::describe(t);
         ASSERT_GT(magazineRounds(spec.type), 0)
             << "test setup: " << static_cast<int>(t) << " must be a magazine weapon";
@@ -194,23 +194,17 @@ TEST(WeaponRatingTest, MagazineCycleCoversMoreThanJustOneBurstInterval) {
     EXPECT_LT(nominalDps(weapon::WeaponType::k_impaler_m), plain_formula);
 }
 
-// The pistol, the revolver and the wrist crossbows are in the exempt set (sidearms
+// The pistol, the revolver and the impaler XS are in the exempt set (sidearms
 // tuned by hand, not the size x profile band).
 TEST(WeaponRatingTest, RatingAppliesIsFalseForExactlyTheDocumentedExemptRowsAndTrueForEveryOther) {
     std::array<weapon::WeaponType, 13> const exempt = {
-        weapon::WeaponType::k_sword,
-        weapon::WeaponType::k_shock_baton,
-        weapon::WeaponType::k_speed_lance,
-        weapon::WeaponType::k_buckler,
-        weapon::WeaponType::k_ball_launcher,
-        weapon::WeaponType::k_railgun,
-        weapon::WeaponType::k_mortar,
-        weapon::WeaponType::k_boom_blaster,
-        weapon::WeaponType::k_pistol,
-        weapon::WeaponType::k_revolver,
-        weapon::WeaponType::k_none,
-        weapon::WeaponType::k_wrist_crossbow,
-        weapon::WeaponType::k_wrist_crossbow_ex,
+        weapon::WeaponType::k_sword,         weapon::WeaponType::k_shock_baton,
+        weapon::WeaponType::k_speed_lance,   weapon::WeaponType::k_buckler,
+        weapon::WeaponType::k_ball_launcher, weapon::WeaponType::k_railgun,
+        weapon::WeaponType::k_mortar,        weapon::WeaponType::k_boom_blaster,
+        weapon::WeaponType::k_pistol,        weapon::WeaponType::k_revolver,
+        weapon::WeaponType::k_none,          weapon::WeaponType::k_impaler_xs,
+        weapon::WeaponType::k_imploder_xs,
     };
     for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
         auto const t = static_cast<weapon::WeaponType>(i);
@@ -319,21 +313,21 @@ TEST(NominalShotImpulseTest, ImpulseArmRowIsTwiceTheExplosiveRowOfTheSameChassis
     EXPECT_GT(pairs, 0);
 }
 
-TEST(WristCrossbowRatingTest, BothAreExemptFromTheRating) {
-    EXPECT_FALSE(ratingApplies(weapon::WeaponType::k_wrist_crossbow));
-    EXPECT_FALSE(ratingApplies(weapon::WeaponType::k_wrist_crossbow_ex));
+TEST(ImpalerXsRatingTest, BothAreExemptFromTheRating) {
+    EXPECT_FALSE(ratingApplies(weapon::WeaponType::k_impaler_xs));
+    EXPECT_FALSE(ratingApplies(weapon::WeaponType::k_imploder_xs));
 }
 
-TEST(WristCrossbowRatingTest, ThePlainBoltTheRateOfFireAndTheBlastFollowTheSmallImpaler) {
+TEST(ImpalerXsRatingTest, ThePlainBoltTheRateOfFireAndTheBlastFollowTheSmallImpaler) {
     weapon::WeaponType const small = weapon::WeaponType::k_impaler_s;
-    EXPECT_LE(nominalShotDamage(weapon::WeaponType::k_wrist_crossbow), nominalShotDamage(small));
+    EXPECT_LE(nominalShotDamage(weapon::WeaponType::k_impaler_xs), nominalShotDamage(small));
     for (weapon::WeaponType const w :
-         {weapon::WeaponType::k_wrist_crossbow, weapon::WeaponType::k_wrist_crossbow_ex}) {
+         {weapon::WeaponType::k_impaler_xs, weapon::WeaponType::k_imploder_xs}) {
         EXPECT_GT(2 * magazineReload(w), weapon::describe(small).cooldown + magazineReload(small))
             << weapon::name(w);
     }
-    EXPECT_EQ(extension<weapon::Explosion>(weapon::WeaponType::k_wrist_crossbow_ex)->radius,
-              extension<weapon::Explosion>(weapon::WeaponType::k_impaler_ex_s)->radius);
+    EXPECT_EQ(extension<weapon::Explosion>(weapon::WeaponType::k_imploder_xs)->radius,
+              extension<weapon::Explosion>(weapon::WeaponType::k_imploder_s)->radius);
 }
 
 // --- The pistol: an automatic side arm on the light chaingun's bullet and rate. ---

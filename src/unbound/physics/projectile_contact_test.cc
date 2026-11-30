@@ -140,7 +140,7 @@ TEST(ContactRuleTest, BouncyRoundWithoutAFuseBouncesAtAnyAgeWithoutProximity) {
 }
 
 TEST(ContactRuleTest, StickyWeaponsStickAndNeverBounce) {
-    for (WeaponType w : {WeaponType::k_grenade_sticky_explosive, WeaponType::k_impaler_ex_s}) {
+    for (WeaponType w : {WeaponType::k_grenade_sticky_explosive, WeaponType::k_imploder_s}) {
         ASSERT_EQ(weapon::behavior(w), weapon::ImpactBehavior::k_sticky);
         ContactRule const r = contactRule(freeRound(w), at(0));
         EXPECT_TRUE(r.sticks) << static_cast<int>(w);
@@ -218,7 +218,7 @@ TEST(StepProjectileBehaviorTest, BouncyRoundPastItsWindowDespawnsOnContact) {
 
 TEST(StepProjectileBehaviorTest, StickyRoundSticksHoldsStillAndDespawnsOneFuseLater) {
     GameMap const map = flatFloor();
-    WeaponType const w = WeaponType::k_impaler_ex_s;
+    WeaponType const w = WeaponType::k_imploder_s;
     std::int64_t const fuse = nanos(fuseOf(w).fuse_after_impact);
     ASSERT_GT(fuse, 0);
 
@@ -244,7 +244,7 @@ TEST(StepProjectileBehaviorTest, StickyRoundSticksHoldsStillAndDespawnsOneFuseLa
 
 TEST(StepProjectileBehaviorTest, AttachedRoundKeepsItsAttachmentAndCountsDown) {
     GameMap const map = flatFloor();
-    ProjectileState p = freeRound(WeaponType::k_impaler_ex_s);
+    ProjectileState p = freeRound(WeaponType::k_imploder_s);
     p.live.motion = ProjectileMotion::k_attached;
     p.live.attached_agent = 5;
     p.live.attach_offset = Vec3<ExactLength>{100 * mm, 0 * mm, 900 * mm};
@@ -284,7 +284,7 @@ TEST(ResolveProjectileCollisionsBehaviorTest, StickyRoundHitsThenAttachesToTheAg
     PlayerState agent = standingAgent(2);
     agent.live.body.velocity = Vec3<ExactSpeed>{2000 * mm / s, 0 * mm / s, 0 * mm / s};
     std::vector<PlayerState> agents = {agent};
-    WeaponType const w = WeaponType::k_impaler_ex_s;
+    WeaponType const w = WeaponType::k_imploder_s;
     std::vector<ProjectileState> rounds = {roundSweepingIntoAgent(w)};
     std::vector<DamageEvent> damage;
     std::vector<AttachEvent> attaches;
@@ -350,7 +350,7 @@ TEST(ResolveProjectileCollisionsBehaviorTest, StuckRoundInsideACapsuleNeitherHit
 
 TEST(ResolveProjectileCollisionsBehaviorTest, LooseStickyRoundWithARunningCountdownPassesThrough) {
     std::vector<PlayerState> agents = {standingAgent(2)};
-    ProjectileState loose = roundSweepingIntoAgent(WeaponType::k_impaler_ex_s);
+    ProjectileState loose = roundSweepingIntoAgent(WeaponType::k_imploder_s);
     loose.live.armed_remaining_ns = fuseOf(loose.spawn.weapon).fuse_after_impact;
     std::vector<ProjectileState> rounds = {loose};
     std::vector<DamageEvent> damage;
@@ -412,7 +412,7 @@ TEST(ResolveProjectileCollisionsBehaviorTest, LargeRoundCrossingAStuckRoundLeave
 namespace {
 
 ProjectileState attachedTo(std::uint64_t agent_id) {
-    ProjectileState p = freeRound(WeaponType::k_impaler_ex_s);
+    ProjectileState p = freeRound(WeaponType::k_imploder_s);
     p.live.motion = ProjectileMotion::k_attached;
     p.live.attached_agent = agent_id;
     p.live.attach_offset = Vec3<ExactLength>{150 * mm, -20 * mm, 900 * mm};
@@ -541,7 +541,7 @@ TEST(IsProjectileExpiredTest, InfiniteLifetimeNeverExpires) {
     EXPECT_FALSE(isProjectileExpired(freeRound(w), at(1'000'000'000'000LL)));
 }
 
-// --- stepWorld smoke: an ex-tip impaler fired at a standing agent ---
+// --- stepWorld smoke: an imploder fired at a standing agent ---
 
 namespace {
 
@@ -562,9 +562,9 @@ WorldState impalerDuel() {
     PlayerState shooter = standingAgent(k_shooter);
     shooter.live.vitals.armor = 1000;
     auto const slot = static_cast<std::size_t>(InventorySlot::k_weapon_1);
-    shooter.spawn.loadout.weapons[slot] = WeaponType::k_impaler_ex_s;
+    shooter.spawn.loadout.weapons[slot] = WeaponType::k_imploder_s;
     shooter.live.slots.current = static_cast<std::uint8_t>(slot);
-    shooter.live.slots.magazine_rounds[slot] = magazineRounds(WeaponType::k_impaler_ex_s);
+    shooter.live.slots.magazine_rounds[slot] = magazineRounds(WeaponType::k_imploder_s);
     PlayerState target = standingAgent(k_target);
     target.live.vitals.armor = 1'000'000;
     target.live.body.position = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 0 * mm};
@@ -605,7 +605,7 @@ double distanceMm(Vec3Point<ExactLength> const& a, Vec3Point<ExactLength> const&
     return std::sqrt(dx * dx + dy * dy + dz * dz);
 }
 
-// Fires one ex-tip round at the target and steps until it attaches. Returns the attach event.
+// Fires one imploder round at the target and steps until it attaches. Returns the attach event.
 std::optional<AttachEvent> fireUntilAttached(WorldState* world, GameMap const& map,
                                              bool* target_hit, Millimeters aim_height = 900) {
     for (int t = 0; t < 200; ++t) {
@@ -627,18 +627,18 @@ std::optional<AttachEvent> fireUntilAttached(WorldState* world, GameMap const& m
 
 }  // namespace
 
-TEST(ImpalerExSmokeTest, RoundRidesTheWalkingTargetAndExplodesOnceAFuseLaterAtItsPosition) {
+TEST(ImploderSmokeTest, RoundRidesTheWalkingTargetAndExplodesOnceAFuseLaterAtItsPosition) {
     GameMap const map = smokeMap();
     WorldState world = impalerDuel();
     bool hit = false;
     std::optional<AttachEvent> const attach = fireUntilAttached(&world, map, &hit);
-    ASSERT_TRUE(attach.has_value()) << "the ex-tip round must attach to the target";
+    ASSERT_TRUE(attach.has_value()) << "the imploder round must attach to the target";
     EXPECT_TRUE(hit) << "the attach follows a direct hit";
     EXPECT_EQ(attach->agent_id, k_target);
     EXPECT_EQ(attach->owner, k_shooter);
     TickPoint const attach_tick = attach->tick;
     std::int64_t const fuse_ticks =
-        nanos(fuseOf(WeaponType::k_impaler_ex_s).fuse_after_impact) / k_tick;
+        nanos(fuseOf(WeaponType::k_imploder_s).fuse_after_impact) / k_tick;
 
     double const start_x =
         static_cast<double>(toMillimeters(agentById(world, k_target)->live.body.position.x));
@@ -689,7 +689,7 @@ TEST(ImpalerExSmokeTest, RoundRidesTheWalkingTargetAndExplodesOnceAFuseLaterAtIt
 // The kill path: the target, on 1 armor, is killed by a second shot while the first round
 // rides on it. stepWorld: killed in T by a projectile -> carried in T, pruned at the end of T;
 // in T+1 held and then detached at T's position; flies from T+2.
-TEST(ImpalerExSmokeTest, RoundFallsFreeWhenItsTargetDiesAndStillExplodesOneFuseAfterAttaching) {
+TEST(ImploderSmokeTest, RoundFallsFreeWhenItsTargetDiesAndStillExplodesOneFuseAfterAttaching) {
     GameMap const map = smokeMap();
     WorldState world = impalerDuel();
     bool hit = false;
@@ -698,7 +698,7 @@ TEST(ImpalerExSmokeTest, RoundFallsFreeWhenItsTargetDiesAndStillExplodesOneFuseA
     ASSERT_TRUE(attach.has_value());
     std::uint64_t const round_id = attach->projectile_id;
     std::int64_t const fuse_ticks =
-        nanos(fuseOf(WeaponType::k_impaler_ex_s).fuse_after_impact) / k_tick;
+        nanos(fuseOf(WeaponType::k_imploder_s).fuse_after_impact) / k_tick;
 
     for (PlayerState& a : world.agents) {
         if (a.spawn.agent_id == k_target) {
@@ -836,9 +836,9 @@ void expectCrossingRoundAttaches(WeaponType w) {
 // Regression for the frozen pair: several rounds attached at the same point come loose together
 // when their carrier is killed by a projectile; each falls (never rises), sticks on the floor and
 // explodes one fuse after its attach.
-TEST(ImpalerExSmokeTest, StackedRoundsAllFallStickAndExplodeWhenTheirCarrierDies) {
+TEST(ImploderSmokeTest, StackedRoundsAllFallStickAndExplodeWhenTheirCarrierDies) {
     GameMap const map = smokeMap();
-    WeaponType const w = WeaponType::k_impaler_ex_s;
+    WeaponType const w = WeaponType::k_imploder_s;
     std::int64_t const fuse_ticks = nanos(fuseOf(w).fuse_after_impact) / k_tick;
     Millimeters const mid = static_cast<Millimeters>(
         toMillimetersF64(suit::describe(suit::SuitType::k_light).height) / 2);
@@ -914,7 +914,7 @@ TEST(ImpalerExSmokeTest, StackedRoundsAllFallStickAndExplodeWhenTheirCarrierDies
 }
 
 TEST(StickyCrossingTest, ExTipCrossingAnAgentIntoAWallAttachesToTheAgent) {
-    expectCrossingRoundAttaches(WeaponType::k_impaler_ex_s);
+    expectCrossingRoundAttaches(WeaponType::k_imploder_s);
 }
 
 TEST(StickyCrossingTest, StickyGrenadeCrossingAnAgentIntoAWallAttachesToTheAgent) {
@@ -950,7 +950,7 @@ TEST(ResolveProjectileCollisionsBehaviorTest, TeammateStillCarriesTheRoundWithFr
     firer.live.body.position = Vec3Point<ExactLength>{-20'000 * mm, 0 * mm, 0 * mm};
     firer.live.body.prev_position = firer.live.body.position;
     std::vector<PlayerState> agents = {agent, firer};
-    ProjectileState round = roundSweepingIntoAgent(WeaponType::k_impaler_ex_s);
+    ProjectileState round = roundSweepingIntoAgent(WeaponType::k_imploder_s);
     round.spawn.owner_team = 1;
     std::vector<ProjectileState> rounds = {round};
     std::vector<DamageEvent> damage;
@@ -994,11 +994,11 @@ TEST(ExplosionNonFreeRoundsTest, BlastDoesNotPushALooseRoundWithARunningCountdow
     Explosion blast;
     blast.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     blast.source_weapon = WeaponType::k_disc_launcher_s;
-    ProjectileState loose = freeRound(WeaponType::k_impaler_ex_s);
+    ProjectileState loose = freeRound(WeaponType::k_imploder_s);
     loose.live.armed_remaining_ns = fuseOf(loose.spawn.weapon).fuse_after_impact;
     loose.live.position = Vec3Point<ExactLength>{500 * mm, 0 * mm, 500 * mm};
     loose.live.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -300 * mm / s};
-    ProjectileState control = freeRound(WeaponType::k_impaler_ex_s);
+    ProjectileState control = freeRound(WeaponType::k_imploder_s);
     control.live.position = loose.live.position;
     control.live.velocity = loose.live.velocity;
     std::vector<ProjectileState> rounds = {loose, control};
@@ -1318,7 +1318,7 @@ TEST(StepProjectileRestNormalTest, FlagRoundHeldByTheContainmentBackstopRestsWit
 TEST(StepProjectileRestNormalTest, StickyRoundStickingToTheGroundHasNoRestNormal) {
     GameMap const map = flatFloor();
     ProjectileState const next =
-        stepProjectile(fallingOntoFloor(WeaponType::k_impaler_ex_s), map, at(0));
+        stepProjectile(fallingOntoFloor(WeaponType::k_imploder_s), map, at(0));
     ASSERT_EQ(next.live.motion, ProjectileMotion::k_stuck);
     expectZeroNormal(next.scratch.rest_normal);
 }
@@ -1710,9 +1710,9 @@ TEST(MortarArmingSmokeTest, ShellFiredAtTheFloorNeverBlastsBeforeItsArmDelayAndB
         << "the blast is at the floor: the first ground contact past the bounce window";
 }
 
-TEST(ContactRuleTest, TheExTipWristCrossbowSticksAndThePlainOneDoesNot) {
-    EXPECT_TRUE(contactRule(freeRound(WeaponType::k_wrist_crossbow_ex), at(0)).sticks);
-    EXPECT_FALSE(contactRule(freeRound(WeaponType::k_wrist_crossbow), at(0)).sticks);
+TEST(ContactRuleTest, TheExTipImpalerXsSticksAndThePlainOneDoesNot) {
+    EXPECT_TRUE(contactRule(freeRound(WeaponType::k_imploder_xs), at(0)).sticks);
+    EXPECT_FALSE(contactRule(freeRound(WeaponType::k_impaler_xs), at(0)).sticks);
 }
 
 }  // namespace unbound

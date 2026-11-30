@@ -28,10 +28,10 @@ inline constexpr std::array k_magazine_extensions =
              .key = WeaponType::k_revolver,
              .value = {.rounds = 6, .reload = 500'000'000 * ns}},
             {//
-             .key = WeaponType::k_wrist_crossbow,
+             .key = WeaponType::k_impaler_xs,
              .value = {.rounds = 1, .reload = 1'000'000'000 * ns}},
             {//
-             .key = WeaponType::k_wrist_crossbow_ex,
+             .key = WeaponType::k_imploder_xs,
              .value = {.rounds = 1, .reload = 1'000'000'000 * ns}},
             {//
              .key = WeaponType::k_impaler_s,
@@ -43,13 +43,13 @@ inline constexpr std::array k_magazine_extensions =
              .key = WeaponType::k_impaler_l,
              .value = {.rounds = 6, .reload = 850'000'000 * ns}},
             {//
-             .key = WeaponType::k_impaler_ex_s,
+             .key = WeaponType::k_imploder_s,
              .value = {.rounds = 2, .reload = 650'000'000 * ns}},
             {//
-             .key = WeaponType::k_impaler_ex_m,
+             .key = WeaponType::k_imploder_m,
              .value = {.rounds = 4, .reload = 750'000'000 * ns}},
             {//
-             .key = WeaponType::k_impaler_ex_l,
+             .key = WeaponType::k_imploder_l,
              .value = {.rounds = 6, .reload = 850'000'000 * ns}},
         });
 

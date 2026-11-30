@@ -1801,9 +1801,9 @@ TEST(IdleWeaponPoseTest, TheRestedSidearmMovesWithTheForearmWhenATwoHandedWeapon
 // --- folding weapons ---
 
 constexpr std::array<weapon::WeaponType, 6> k_impalers = {
-    weapon::WeaponType::k_impaler_s,    weapon::WeaponType::k_impaler_m,
-    weapon::WeaponType::k_impaler_l,    weapon::WeaponType::k_impaler_ex_s,
-    weapon::WeaponType::k_impaler_ex_m, weapon::WeaponType::k_impaler_ex_l};
+    weapon::WeaponType::k_impaler_s,  weapon::WeaponType::k_impaler_m,
+    weapon::WeaponType::k_impaler_l,  weapon::WeaponType::k_imploder_s,
+    weapon::WeaponType::k_imploder_m, weapon::WeaponType::k_imploder_l};
 
 void expectPoseNear(WeaponBoxPose const& expected, WeaponBoxPose const& actual) {
     expectNear(expected.center, actual.center);
@@ -2664,7 +2664,7 @@ TEST(TriggerGripPointTest, MovesWithTheBoxUnderTranslation) {
 TEST(TriggerGripPointTest, KeepsItsOffsetInTheBoxFrameUnderRotation) {
     for (weapon::WeaponType const type :
          {weapon::WeaponType::k_shotgun, weapon::WeaponType::k_grenade_launcher_m,
-          weapon::WeaponType::k_impaler_ex_s}) {
+          weapon::WeaponType::k_imploder_s}) {
         WeaponBoxPose const tilted = tiltedEnvelope(type);
         WeaponBoxPose const level =
             makeAxisAlignedPose(tilted.center, Vec3<double>{0.0, 1.0, 0.0},
@@ -3289,15 +3289,15 @@ TEST(SideArmSmokeTest, DrawAndPutAwaySampledEvery2MsStayFiniteAndRideTheLink) {
     EXPECT_GT(checked, 0);
 }
 
-// --- The wrist crossbows: a bar that never turns and folds around the reload. ---
+// --- The impaler XS: a bar that never turns and folds around the reload. ---
 
-constexpr std::array<weapon::WeaponType, 2> k_wrist_crossbows = {
-    weapon::WeaponType::k_wrist_crossbow, weapon::WeaponType::k_wrist_crossbow_ex};
+constexpr std::array<weapon::WeaponType, 2> k_impaler_xss = {weapon::WeaponType::k_impaler_xs,
+                                                             weapon::WeaponType::k_imploder_xs};
 
-TEST(WristCrossbowMotionTest, SpinAngleIsZeroAtEveryStateOfAShotAndReloadCycle) {
+TEST(ImpalerXsMotionTest, SpinAngleIsZeroAtEveryStateOfAShotAndReloadCycle) {
     InventorySlot const slot = InventorySlot::k_weapon_1;
     std::size_t const i = static_cast<std::size_t>(slot);
-    for (weapon::WeaponType const gun : k_wrist_crossbows) {
+    for (weapon::WeaponType const gun : k_impaler_xss) {
         NanosecondI64 const reload = magazineReload(gun);
         PlayerState state = makeState(suit::SuitType::k_light);
         state.spawn.loadout.weapons[i] = gun;
@@ -3319,10 +3319,10 @@ TEST(WristCrossbowMotionTest, SpinAngleIsZeroAtEveryStateOfAShotAndReloadCycle) 
     }
 }
 
-TEST(WristCrossbowMotionTest, SpinAngleIsZeroForASpentMagazineWithNoReloadRunning) {
+TEST(ImpalerXsMotionTest, SpinAngleIsZeroForASpentMagazineWithNoReloadRunning) {
     InventorySlot const slot = InventorySlot::k_weapon_1;
     std::size_t const i = static_cast<std::size_t>(slot);
-    for (weapon::WeaponType const gun : k_wrist_crossbows) {
+    for (weapon::WeaponType const gun : k_impaler_xss) {
         PlayerState state = makeState(suit::SuitType::k_light);
         state.spawn.loadout.weapons[i] = gun;
         state.live.slots.magazine_rounds[i] = 0;
@@ -3331,11 +3331,11 @@ TEST(WristCrossbowMotionTest, SpinAngleIsZeroForASpentMagazineWithNoReloadRunnin
     }
 }
 
-TEST(WristCrossbowMotionTest, BarIsFoldedAtRestOpenHeldAndFoldsAtEachEndOfTheReload) {
+TEST(ImpalerXsMotionTest, BarIsFoldedAtRestOpenHeldAndFoldsAtEachEndOfTheReload) {
     AgentPresentation const presentation;
     InventorySlot const slot = InventorySlot::k_weapon_1;
     std::size_t const i = static_cast<std::size_t>(slot);
-    for (weapon::WeaponType const gun : k_wrist_crossbows) {
+    for (weapon::WeaponType const gun : k_impaler_xss) {
         NanosecondI64 const reload = magazineReload(gun);
         PlayerState state = makeState(suit::SuitType::k_light);
         state.spawn.loadout.weapons[i] = gun;

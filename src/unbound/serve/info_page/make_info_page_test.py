@@ -540,7 +540,7 @@ class FamilyTitleTest(unittest.TestCase):
 
 class CardSlugTest(unittest.TestCase):
     def crossbow(self):
-        return sidearm('wrist_crossbow', 'impaler')
+        return sidearm('impaler_xs', 'impaler')
 
     def test_a_sidearm_with_a_sized_family_has_its_own_slug(self):
         self.assertNotEqual(m.card_slug(self.crossbow()), m.card_slug(family('impaler')[0]))
@@ -554,11 +554,11 @@ class CardSlugTest(unittest.TestCase):
         with patched():
             rows = m.graph_rows(family('impaler') + [self.crossbow()])
         self.assertEqual(len(rows), 1)
-        self.assertEqual(names(rows[0])['SA'], 'wrist_crossbow')
+        self.assertEqual(names(rows[0])['SA'], 'impaler_xs')
 
     def test_the_rendered_groups_hold_no_duplicate_id(self):
-        weapons = (family('impaler') + family('impaler_ex') + [self.crossbow()]
-                   + [sidearm('wrist_crossbow_ex', 'impaler_ex'), sidearm('pistol')])
+        weapons = (family('impaler') + family('imploder') + [self.crossbow()]
+                   + [sidearm('imploder_xs', 'imploder'), sidearm('pistol')])
         rendered = ''.join(m.render_weapon_group(weapons, g) for g in ('sidearm', 'sized'))
         ids = re.findall(r'\bid="([^"]+)"', rendered)
         self.assertIn(f'equipment-weapon-{m.slug("impaler")}', ids)

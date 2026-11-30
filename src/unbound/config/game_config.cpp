@@ -719,7 +719,7 @@ std::string_view defaultCrosshairFileText() {
         "color=#EBEBEBDC from=12,7 to=12,2 thickness=1.5\n"
         "type=line name=shuriken_dot group=family:shuriken_launcher anchor=center offset=0,0 "
         "color=#EBEBEBDC from=-1.5,-0.5 to=0.5,-0.5 thickness=2\n"
-        "# bolts (impaler EX): the four corners of a vertical box\n"
+        "# bolts (imploder): the four corners of a vertical box\n"
         "type=line name=bolt_top_left_h group=kind:bolt anchor=center offset=0,0 "
         "color=#EBEBEBDC from=-7,-12 to=-2,-12 thickness=1.5\n"
         "type=line name=bolt_top_left_v group=kind:bolt anchor=center offset=0,0 "

@@ -63,15 +63,15 @@ int fireFamily(WeaponType w) {
         case WeaponType::k_shuriken_launcher_m:
         case WeaponType::k_shuriken_launcher_l:
             return 7;
-        case WeaponType::k_wrist_crossbow:
+        case WeaponType::k_impaler_xs:
         case WeaponType::k_impaler_s:
         case WeaponType::k_impaler_m:
         case WeaponType::k_impaler_l:
             return 8;
-        case WeaponType::k_wrist_crossbow_ex:
-        case WeaponType::k_impaler_ex_s:
-        case WeaponType::k_impaler_ex_m:
-        case WeaponType::k_impaler_ex_l:
+        case WeaponType::k_imploder_xs:
+        case WeaponType::k_imploder_s:
+        case WeaponType::k_imploder_m:
+        case WeaponType::k_imploder_l:
             return 9;
         case WeaponType::k_grenade_launcher_s:
         case WeaponType::k_grenade_launcher_m:
@@ -137,7 +137,7 @@ TEST(CueRecipeTest, SizedFamiliesFallInPitchFromSmallToLarge) {
         {WeaponType::k_shuriken_launcher_s, WeaponType::k_shuriken_launcher_m,
          WeaponType::k_shuriken_launcher_l},
         {WeaponType::k_impaler_s, WeaponType::k_impaler_m, WeaponType::k_impaler_l},
-        {WeaponType::k_impaler_ex_s, WeaponType::k_impaler_ex_m, WeaponType::k_impaler_ex_l},
+        {WeaponType::k_imploder_s, WeaponType::k_imploder_m, WeaponType::k_imploder_l},
         {WeaponType::k_grenade_launcher_s, WeaponType::k_grenade_launcher_m,
          WeaponType::k_grenade_launcher_l},
     }};
@@ -650,10 +650,10 @@ TEST(SoundCuesVoiceLineTest, AVoiceLineIsAnAnnouncer) {
     EXPECT_EQ(voiceClass(SoundKind::k_voice_line), VoiceClass::k_announcer);
 }
 
-TEST(CueRecipeTest, WristCrossbowsAreTheirFamilysSmallRecipeScaledByOneCommonFactor) {
+TEST(CueRecipeTest, ImpalerXssAreTheirFamilysSmallRecipeScaledByOneCommonFactor) {
     for (auto const& [gun, small] :
-         {std::pair{WeaponType::k_wrist_crossbow, WeaponType::k_impaler_s},
-          std::pair{WeaponType::k_wrist_crossbow_ex, WeaponType::k_impaler_ex_s}}) {
+         {std::pair{WeaponType::k_impaler_xs, WeaponType::k_impaler_s},
+          std::pair{WeaponType::k_imploder_xs, WeaponType::k_imploder_s}}) {
         SynthRecipe const g = cueRecipe(cue(SoundKind::k_fire, gun));
         SynthRecipe const s = cueRecipe(cue(SoundKind::k_fire, small));
         double const factor = g.nominal_hz / s.nominal_hz;
@@ -669,11 +669,11 @@ TEST(CueRecipeTest, WristCrossbowsAreTheirFamilysSmallRecipeScaledByOneCommonFac
     }
 }
 
-TEST(CueRecipeTest, WristCrossbowsSoundAboveTheirFamilysSmallImpaler) {
-    double const plain = cueRecipe(cue(SoundKind::k_fire, WeaponType::k_wrist_crossbow)).nominal_hz;
-    double const ex = cueRecipe(cue(SoundKind::k_fire, WeaponType::k_wrist_crossbow_ex)).nominal_hz;
+TEST(CueRecipeTest, ImpalerXssSoundAboveTheirFamilysSmallImpaler) {
+    double const plain = cueRecipe(cue(SoundKind::k_fire, WeaponType::k_impaler_xs)).nominal_hz;
+    double const ex = cueRecipe(cue(SoundKind::k_fire, WeaponType::k_imploder_xs)).nominal_hz;
     EXPECT_GT(plain, cueRecipe(cue(SoundKind::k_fire, WeaponType::k_impaler_s)).nominal_hz);
-    EXPECT_GT(ex, cueRecipe(cue(SoundKind::k_fire, WeaponType::k_impaler_ex_s)).nominal_hz);
+    EXPECT_GT(ex, cueRecipe(cue(SoundKind::k_fire, WeaponType::k_imploder_s)).nominal_hz);
 }
 
 }  // namespace

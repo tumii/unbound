@@ -72,7 +72,7 @@ TEST(BoltPoseTest, RadiusAndHalfLengthMatchTheDocumentedSize) {
 }
 
 // boltPose's own kind is never checked -- the caller only ever asks for isBoltProjectile kinds --
-// so a the ex-tip bolt projectile is posed identically to a k_bolt one at the same velocity.
+// so a the imploder bolt projectile is posed identically to a k_bolt one at the same velocity.
 TEST(BoltPoseTest, BoltExUsesTheSamePoseShapeAsBolt) {
     unbound::Vec3<unbound::ExactSpeed> const velocity{2000 * (mm / s), 0 * (mm / s),
                                                       -1000 * (mm / s)};

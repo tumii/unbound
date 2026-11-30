@@ -758,9 +758,9 @@ TEST(WeaponTtk, ImpalerLFullMagazineLeavesAFreshHeavyAlive) {
 // Neither crossbow out-damages one plain bolt per reload, and both sit below the rating band.
 TEST(WeaponTtk, CrossbowSustainedDpsStaysAtTheBoltPerReloadCeilingBelowTheRatingBand) {
     double const reload_s =
-        static_cast<double>(nanos(magazineReload(WeaponType::k_wrist_crossbow))) * 1e-9;
-    double const ceiling = shotHitpoints(WeaponType::k_wrist_crossbow) / reload_s;
-    for (WeaponType const t : {WeaponType::k_wrist_crossbow, WeaponType::k_wrist_crossbow_ex}) {
+        static_cast<double>(nanos(magazineReload(WeaponType::k_impaler_xs))) * 1e-9;
+    double const ceiling = shotHitpoints(WeaponType::k_impaler_xs) / reload_s;
+    for (WeaponType const t : {WeaponType::k_impaler_xs, WeaponType::k_imploder_xs}) {
         weapon::WeaponDescription const& w = weapon::describe(t);
         EXPECT_GT(sustainedDps(t), 0.0) << w.name;
         EXPECT_LE(sustainedDps(t), ceiling) << w.name;

@@ -5891,11 +5891,11 @@ TEST(GameServerMapTest, AMapEndingByTheClockSummarisesOnlyTheMap) {
 }
 
 // Smoke: the side arm of a parsed loadout through the server's own tick.
-TEST(GameServerTest, ALightWithAnExTipWristCrossbowSwitchesFiresOnceAndReloads) {
+TEST(GameServerTest, ALightWithAnExTipImpalerXsSwitchesFiresOnceAndReloads) {
     constexpr std::size_t k_slot = static_cast<std::size_t>(InventorySlot::k_weapon_1);
     GameServer server(makeFlatMap(), Slice{}, 512);
     Loadout loadout{suit::SuitType::k_light, {}};
-    std::array<char const*, 3> const tokens = {"sword", "wrist_crossbow_ex", "disc_launcher_s"};
+    std::array<char const*, 3> const tokens = {"sword", "imploder_xs", "disc_launcher_s"};
     for (std::size_t i = 0; i < tokens.size(); ++i) {
         std::optional<weapon::WeaponType> const parsed = weapon::weaponFromName(tokens[i]);
         ASSERT_TRUE(parsed.has_value()) << tokens[i];
@@ -5905,7 +5905,7 @@ TEST(GameServerTest, ALightWithAnExTipWristCrossbowSwitchesFiresOnceAndReloads) 
     ASSERT_EQ(agent.live.slots.magazine_rounds[k_slot], 1);
     std::uint64_t const id = server.addAgent(agent);
 
-    weapon::WeaponType const gun = weapon::WeaponType::k_wrist_crossbow_ex;
+    weapon::WeaponType const gun = weapon::WeaponType::k_imploder_xs;
     int const ready =
         2 + static_cast<int>(toNanos(suit::describe(suit::SuitType::k_light).slot_switch_duration) /
                              k_tick_ns);
@@ -6849,7 +6849,7 @@ TEST(GameServerDistanceTest, AnOwnBlastSelfKillReadsEnvironment) {
     PlayerState self = makeDuelist(0.0);
     self.spawn = agentById(server, id)->spawn;
     self.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
-        weapon::WeaponType::k_impaler_ex_m;
+        weapon::WeaponType::k_imploder_m;
     ASSERT_TRUE(server.resetAgent(id, self));
 
     PlayerInputState in;

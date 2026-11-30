@@ -525,7 +525,7 @@ ArmViolation entry(I32 side, WeaponType w, I32 pitch, ArmViolationKind kind) {
 // The light's helmet residual: impaler S and EX S side +1 `k_gun_head` outside the band only.
 TEST(ArmReadyViolationAssertedTest, TheLightsImpalerHeadResidualIsExemptOnlyOutsideTheBand) {
     suit::SuitType const light = suit::SuitType::k_light;
-    for (WeaponType const w : {WeaponType::k_impaler_s, WeaponType::k_impaler_ex_s}) {
+    for (WeaponType const w : {WeaponType::k_impaler_s, WeaponType::k_imploder_s}) {
         EXPECT_TRUE(armReadyViolationAsserted(light, entry(1, w, 0, ArmViolationKind::k_gun_head)));
         EXPECT_TRUE(
             armReadyViolationAsserted(light, entry(1, w, 60, ArmViolationKind::k_gun_head)));
@@ -550,7 +550,7 @@ TEST(ArmReadyViolationAssertedTest, TheLightsImpalerHeadResidualIsExemptOnlyOuts
 TEST(ArmReadyViolationAssertedTest, TheHeavysLargeImpalerArmGunResidualIsExemptOnSideMinusOneOnly) {
     suit::SuitType const heavy = suit::SuitType::k_heavy;
     for (WeaponType const w : {WeaponType::k_impaler_m, WeaponType::k_impaler_l,
-                               WeaponType::k_impaler_ex_m, WeaponType::k_impaler_ex_l}) {
+                               WeaponType::k_imploder_m, WeaponType::k_imploder_l}) {
         for (I32 const p : {-89, 0, 60, 89}) {
             EXPECT_FALSE(
                 armReadyViolationAsserted(heavy, entry(-1, w, p, ArmViolationKind::k_arm_gun)))

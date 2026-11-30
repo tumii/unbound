@@ -28,7 +28,7 @@ struct Explosion {
 ///          rows and the grenade launcher S push alike, the launcher M and L push 1.24 and 1.5
 ///          times the S, the thumper as the L. The disc rows push in proportion to their centre
 ///          damage and split it half push, half yield. The arm shock rows push half the arm
-///          explosive rows of the same chassis, and the arm explosive rows keep the ex-tip
+///          explosive rows of the same chassis, and the arm explosive rows keep the imploder
 ///          rows' centre damage. Mines explode like grenades. The rubber rows neither push nor
 ///          damage; their radius is the rubber patch's.
 inline constexpr std::array k_explosion_extensions =
@@ -53,22 +53,22 @@ inline constexpr std::array k_explosion_extensions =
                        .peak_impulse = 6'000'000.0 * kg * mm / s,
                        .blast_yield = 375.0}},
             {//
-             .key = WeaponType::k_wrist_crossbow_ex,
+             .key = WeaponType::k_imploder_xs,
              .value = {.radius = 3'000.0 * mm,
                        .peak_impulse = 500'000.0 * kg * mm / s,
                        .blast_yield = 268.75}},
             {//
-             .key = WeaponType::k_impaler_ex_s,
+             .key = WeaponType::k_imploder_s,
              .value = {.radius = 3'000.0 * mm,
                        .peak_impulse = 500'000.0 * kg * mm / s,
                        .blast_yield = 268.75}},
             {//
-             .key = WeaponType::k_impaler_ex_m,
+             .key = WeaponType::k_imploder_m,
              .value = {.radius = 3'000.0 * mm,
                        .peak_impulse = 500'000.0 * kg * mm / s,
                        .blast_yield = 268.75}},
             {//
-             .key = WeaponType::k_impaler_ex_l,
+             .key = WeaponType::k_imploder_l,
              .value = {.radius = 3'000.0 * mm,
                        .peak_impulse = 500'000.0 * kg * mm / s,
                        .blast_yield = 268.75}},
@@ -226,22 +226,21 @@ static_assert(detail::onlyExplosivePayloadsCarryBlastYield(),
 
 namespace detail {
 /// \brief True when, among the rows that have an Explosion, `firing.hit_yield > 0` exactly on the
-///   ex-tip crossbows (`k_wrist_crossbow_ex`, `k_impaler_ex_s/m/l`) and `hit_yield == 0` on every
+///   imploders (`k_imploder_xs`, `k_imploder_s/m/l`) and `hit_yield == 0` on every
 ///   other exploding row.
 consteval bool onlyTheExTipCrossbowsExplodeAndHitDirectly() {
     for (auto const& e : k_explosion_extensions) {
-        bool const ex_tip =
-            e.key == WeaponType::k_wrist_crossbow_ex || e.key == WeaponType::k_impaler_ex_s ||
-            e.key == WeaponType::k_impaler_ex_m || e.key == WeaponType::k_impaler_ex_l;
+        bool const ex_tip = e.key == WeaponType::k_imploder_xs ||
+                            e.key == WeaponType::k_imploder_s ||
+                            e.key == WeaponType::k_imploder_m || e.key == WeaponType::k_imploder_l;
         if (ex_tip != (describe(e.key).firing.hit_yield > 0.0)) return false;
     }
     return true;
 }
 }  // namespace detail
-static_assert(
-    detail::onlyTheExTipCrossbowsExplodeAndHitDirectly(),
-    "among exploding rows, hit_yield > 0 exactly on the ex-tip crossbows and hit_yield == 0 on "
-    "every other exploding row");
+static_assert(detail::onlyTheExTipCrossbowsExplodeAndHitDirectly(),
+              "among exploding rows, hit_yield > 0 exactly on the imploders and hit_yield == 0 on "
+              "every other exploding row");
 
 }  // namespace weapon
 }  // namespace common

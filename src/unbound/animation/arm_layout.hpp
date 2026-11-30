@@ -473,10 +473,10 @@ struct ArmLayoutHang {
 
 /// \brief Whether ready violation `v` of `armReadyViolations(·, suit)` is asserted:
 ///   `armViolationAsserted(v)`, except two measured residuals, which are never asserted:
-///   - on the light, side +1 `k_gun_head` of `k_impaler_s` and `k_impaler_ex_s` at `|pitch| >
+///   - on the light, side +1 `k_gun_head` of `k_impaler_s` and `k_imploder_s` at `|pitch| >
 ///     k_arm_fire_band_deg` (the gun passes the helmet while readying at the steepest looks);
-///   - on the heavy, side -1 `k_arm_gun` of `k_impaler_m`, `k_impaler_l`, `k_impaler_ex_m` and
-///     `k_impaler_ex_l` at every pitch (the opening limbs reach the large arm while readying).
+///   - on the heavy, side -1 `k_arm_gun` of `k_impaler_m`, `k_impaler_l`, `k_imploder_m` and
+///     `k_imploder_l` at every pitch (the opening limbs reach the large arm while readying).
 ///   Every other entry, of these guns or any other, follows `armViolationAsserted`. Pure.
 /// \pre `suit` valid.
 [[nodiscard]] bool armReadyViolationAsserted(suit::SuitType suit, ArmViolation const& v);

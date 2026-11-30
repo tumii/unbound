@@ -94,8 +94,8 @@ class WeaponsTest(unittest.TestCase):
             else:
                 self.assertEqual(row['shot_ticks'], [], row['name'])
 
-    def test_the_wrist_crossbow_is_a_graphed_one_round_magazine(self):
-        row = next(row for row, _ in self.rows() if row['name'] == 'wrist_crossbow')
+    def test_the_impaler_xs_is_a_graphed_one_round_magazine(self):
+        row = next(row for row, _ in self.rows() if row['name'] == 'impaler_xs')
         self.assertEqual(row['magazine'], 1)
         self.assertTrue(row['graphed'])
 
