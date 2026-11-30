@@ -3631,6 +3631,22 @@ cc_library(
     ],
 )
 
+# skinFaceOf's classes and boundaries, planeSkinVertex's plane coordinates, planeMapSkin's
+# documented consequences on synthetic boxes and triangles.
+cc_test(
+    name = "skin_plane_test",
+    srcs = ["skin_plane_test.cc"],
+    deps = [
+        ":entity_vertex",
+        ":mail_pattern",
+        ":skin_plane",
+        "//unbound/common:units",
+        "//unbound/modelling:frame_offset",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # mailTone, paletteToneOf, mailAxisOf, meshAxisVector: round trips and the six axes.
 cc_test(
     name = "entity_vertex_test",
