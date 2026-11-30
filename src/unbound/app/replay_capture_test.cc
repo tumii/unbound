@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -414,6 +415,68 @@ TEST(LoadCaptureTrackTest, AValidFileGivesTheParsedTrack) {
     EXPECT_EQ(l.track->keys[0].rig, shell::TrackRig::k_pose);
     EXPECT_EQ(l.track->keys[0].fov_deg, std::optional<double>{60.0});
     EXPECT_EQ(l.track->keys[1].rig, shell::TrackRig::k_pov);
+}
+
+TEST(LoadTrackFileTest, AnUnreadablePathIsPrefixedWithTheGivenFlag) {
+    fs::path const dir = freshDir("load_track_missing");
+    std::string const path = (dir / "nope.track").string();
+    CaptureTrackLoad const l = loadTrackFile(path, "--camera-track");
+    EXPECT_EQ(l.track, nullptr);
+    EXPECT_EQ(l.error, "--camera-track: cannot read " + path);
+}
+
+TEST(LoadTrackFileTest, ADirectoryIsPrefixedWithTheGivenFlag) {
+    fs::path const dir = freshDir("load_track_dir");
+    fs::create_directories(dir);
+    CaptureTrackLoad const l = loadTrackFile(dir.string(), "--x");
+    EXPECT_EQ(l.track, nullptr);
+    EXPECT_EQ(l.error, "--x: cannot read " + dir.string());
+}
+
+TEST(LoadTrackFileTest, ALineErrorIsPrefixedWithTheGivenFlag) {
+    fs::path const dir = freshDir("load_track_line_error");
+    fs::create_directories(dir);
+    fs::path const file = dir / "bad.track";
+    std::string const text = "pose @0 eye 0,0,0 at 1,0,0\nspeed @100 33\n";
+    writeText(file, text);
+    shell::CameraTrackParse const parsed = shell::parseCameraTrack(text);
+    ASSERT_GT(parsed.line, 0);
+    CaptureTrackLoad const l = loadTrackFile(file.string(), "--camera-track");
+    EXPECT_EQ(l.track, nullptr);
+    EXPECT_EQ(l.error, "--camera-track: " + file.string() + ":" + std::to_string(parsed.line) +
+                           ": " + parsed.error);
+}
+
+TEST(LoadTrackFileTest, AWholeFileErrorIsPrefixedWithTheGivenFlag) {
+    fs::path const dir = freshDir("load_track_file_error");
+    fs::create_directories(dir);
+    fs::path const file = dir / "speed_only.track";
+    std::string const text = "speed @0 50\n";
+    writeText(file, text);
+    shell::CameraTrackParse const parsed = shell::parseCameraTrack(text);
+    ASSERT_EQ(parsed.line, 0);
+    CaptureTrackLoad const l = loadTrackFile(file.string(), "--camera-track");
+    EXPECT_EQ(l.track, nullptr);
+    EXPECT_EQ(l.error, "--camera-track: " + file.string() + ": " + parsed.error);
+}
+
+TEST(LoadTrackFileTest, AValidFileGivesTheSameTrackAsLoadCaptureTrack) {
+    fs::path const dir = freshDir("load_track_ok");
+    fs::create_directories(dir);
+    fs::path const file = dir / "ok.track";
+    writeText(file, "pose @0 eye 0,0,0 at 1000,0,0 fov 60\nspeed @200 25 ramp 100\npov @500\n");
+    CaptureTrackLoad const l = loadTrackFile(file.string(), "--camera-track");
+    CaptureTrackLoad const c = loadCaptureTrack(file.string());
+    EXPECT_TRUE(l.error.empty()) << l.error;
+    ASSERT_NE(l.track, nullptr);
+    ASSERT_NE(c.track, nullptr);
+    ASSERT_EQ(l.track->keys.size(), c.track->keys.size());
+    for (std::size_t i = 0; i < l.track->keys.size(); ++i) {
+        EXPECT_EQ(l.track->keys[i].rig, c.track->keys[i].rig) << i;
+        EXPECT_EQ(l.track->keys[i].at_ns, c.track->keys[i].at_ns) << i;
+    }
+    ASSERT_EQ(l.track->speed_keys.size(), 1U);
+    EXPECT_EQ(c.track->speed_keys.size(), 1U);
 }
 
 }  // namespace

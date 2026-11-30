@@ -645,5 +645,53 @@ TEST(ParseCameraTrackTest, ACameraBlendLongerThanTheSpeedRampBoundIsAccepted) {
     }
 }
 
+// trackSpeedPercent
+
+CameraTrack speedTrack(std::string const& speed_lines) {
+    CameraTrackParse const p = parseCameraTrack("pose @0 eye 0,0,0 at 1000,0,0\n" + speed_lines);
+    EXPECT_TRUE(p.track.has_value()) << p.error;
+    return p.track.value_or(CameraTrack{});
+}
+
+TEST(TrackSpeedPercentTest, ATrackWithoutSpeedKeysAsksForNoSpeed) {
+    CameraTrack const t = speedTrack("");
+    for (std::int64_t const ms : {0, 500, 5000}) {
+        EXPECT_EQ(trackSpeedPercent(t, ms * 1'000'000), std::nullopt) << ms;
+    }
+}
+
+TEST(TrackSpeedPercentTest, BeforeTheFirstSpeedKeyTheSpeedIsAHundred) {
+    CameraTrack const t = speedTrack("speed @1000 25\n");
+    EXPECT_EQ(trackSpeedPercent(t, 0), std::optional<int>{100});
+    EXPECT_EQ(trackSpeedPercent(t, 999'000'000), std::optional<int>{100});
+}
+
+TEST(TrackSpeedPercentTest, AConstantStretchIsExactlyTheKeysPercent) {
+    CameraTrack const t = speedTrack("speed @1000 25\nspeed @3000 150\n");
+    EXPECT_EQ(trackSpeedPercent(t, 1'000'000'000), std::optional<int>{25});
+    EXPECT_EQ(trackSpeedPercent(t, 2'500'000'000), std::optional<int>{25});
+    EXPECT_EQ(trackSpeedPercent(t, 3'000'000'000), std::optional<int>{150});
+    EXPECT_EQ(trackSpeedPercent(t, 60'000'000'000), std::optional<int>{150});
+}
+
+TEST(TrackSpeedPercentTest, InsideARampTheSpeedIsAPlaybackStepBetweenItsEnds) {
+    // 100 (the default) down to 25 over [1000, 1400] ms, then 25 up to 200 over [2000, 2500] ms.
+    CameraTrack const t = speedTrack("speed @1000 25 ramp 400\nspeed @2000 200 ramp 500\n");
+    struct Ramp {
+        std::int64_t from_ms, to_ms;
+        int lo, hi;
+    };
+    for (Ramp const r : {Ramp{1000, 1400, 25, 100}, Ramp{2000, 2500, 25, 200}}) {
+        for (std::int64_t ms = r.from_ms + 10; ms < r.to_ms; ms += 10) {
+            std::optional<int> const w = trackSpeedPercent(t, ms * 1'000'000);
+            ASSERT_TRUE(w.has_value()) << ms;
+            EXPECT_GE(*w, r.lo) << ms;
+            EXPECT_LE(*w, r.hi) << ms;
+            EXPECT_EQ(*w % k_playback_speed_step_percent, 0) << ms;
+        }
+    }
+    EXPECT_EQ(trackSpeedPercent(t, 1'700'000'000), std::optional<int>{25});
+}
+
 }  // namespace
 }  // namespace unbound::shell
