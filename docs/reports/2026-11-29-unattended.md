@@ -105,4 +105,9 @@ Speed keys (`speed @<ms> <percent> [ramp <ms>]`) parse into camera tracks and `r
 MERGED ed212ae, 888 unit + 16 smoke.
 Checklist: STATUS unchanged; network touched: speed lines in the capture bullet; issues unchanged; PLAYTEST unchanged (nothing visible); KEYS unchanged; MAP touched: replay time_remap; plan deleted; worktree removed; no journals.
 
+### renderer-map-swap
+A map change keeps the renderer (device, vsync, ImGui backend, suit meshes) and runs its named map stages instead of rebuilding it; a failing stage recreates the renderer; closes ISSUE 26-10-21-13. The GPU test skips in the sandbox: I ran it on the display (`--test_env=DISPLAY ...`); its frame-0 mismatch was ImGui's first-frame auto-resize in the test harness, fixed with a warm-up frame in the test, not the renderer. One fix round (a struct that took Renderer's Doxygen block, two Doxygen riders). The test's missing per-session state became nit 26-11-30-11.
+MERGED e8ad78c, 889 unit + 16 smoke (+ 6 GPU tests passed on the display).
+Checklist: STATUS unchanged; presentation touched: map change bullet; issues touched: 26-10-21-13 closed by the coder, 26-11-30-11 filed with its code link; PLAYTEST touched: P-REN-137; KEYS unchanged; MAP unchanged (no new header); plan deleted; worktree removed; no journals.
+
 ## Points of attention
