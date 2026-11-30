@@ -362,6 +362,22 @@ TEST_F(KatabaticT2Test, TowerTopDeckCarriesTwoHalfDiscBalconies) {
     }
 }
 
+TEST_F(KatabaticT2Test, BalconiesAreClearAboveAndTheRoomWallStandsAtTheDeckEdge) {
+    for (double s : {1.0, -1.0}) {
+        for (double z : {54.5, 55.0, 56.0}) {
+            EXPECT_TOWER(false, s * 8.5, 0.0, z);
+            for (double v : {5.0, -5.0}) {
+                EXPECT_TOWER(false, s * 9.5, v, z);
+            }
+            // The room wall beside the balcony opening stands inside u = +-7 and ends there.
+            for (double v : {8.0, -8.0}) {
+                EXPECT_TOWER(true, s * 6.5, v, z);
+                EXPECT_TOWER(false, s * 7.5, v, z);
+            }
+        }
+    }
+}
+
 TEST_F(KatabaticT2Test, OldBasementPorchPostPadStepsAndRailingStubAreGone) {
     for (P2 const local : {P2{-24.0, 0.0}, P2{4.0, -53.0}}) {
         double const x = local.x - 3.016;
