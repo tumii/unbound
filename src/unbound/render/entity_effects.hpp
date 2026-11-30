@@ -506,7 +506,7 @@ struct ThrusterPodPoses {
 ///       `k_glow_peak_tentacle_stripe`, `P = sampleTube({thrusterLeadIn(root_mm, root_tangent,
 ///       d), T.curve}, k_thruster_stalk_samples, T.radius_mm, T.radius_mm)`, `d =
 ///       -root_tangent` on a shoulder pod (the lead-in continues the trunk's own line into the
-///       ridge's top corner), else `d = thrusterLeadDirection(root_tangent, G.up, G.forward)`,
+///       spine ridge), else `d = thrusterLeadDirection(root_tangent, G.up, G.forward)`,
 ///       `G = torso.bones[R.bone]` the root's bone frame (`R` its `thrusterRoots` entry): `Q`
 ///       led in from `s = root_mm + k_thruster_lead_in_mm d`, on every pod but a shoulder level
 ///       with the root along `G.up` (`(s - root_mm) · G.up == 0` within 1e-9), the socket sphere on
