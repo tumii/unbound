@@ -377,6 +377,23 @@ TEST_F(KatabaticT2Test, OldBasementPorchPostPadStepsAndRailingStubAreGone) {
     EXPECT_TOWER(false, -13.75, 3.0, 54.5);
 }
 
+TEST_F(KatabaticT2Test, ClassicBoxesOnTheBaseFenceEdgeAndTheYawedStubAreGone) {
+    for (P2 const p : {P2{0.48, -47.33}, P2{-16.02, -46.83}, P2{3.98, -46.83}, P2{15.98, -46.83},
+                       P2{-24.69, -42.51}}) {
+        for (Team const& t : k_teams) {
+            EXPECT_FALSE(solid(t.base, p.x, p.y, 0.5))
+                << t.name << " B (" << p.x << ", " << p.y << ")";
+        }
+    }
+}
+
+TEST_F(KatabaticT2Test, ClassicBoxesAboveThePadBackWallAreGone) {
+    for (double s : {1.0, -1.0}) {
+        EXPECT_PAD(false, s * 8.0, -40.25, 6.25);
+    }
+    EXPECT_PAD(false, 6.0, -40.0, 4.5);
+}
+
 TEST_F(KatabaticT2Test, ClassicTerrainHolesAreGone) {
     GameMap const classic = loadMap("maps/t2_katabatic.ubdmap");
     ASSERT_FALSE(classic.regions.empty());
