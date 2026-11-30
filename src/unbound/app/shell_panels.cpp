@@ -47,7 +47,8 @@ void drawConnectingBox(std::string const& host, std::uint16_t port, int window_w
     ImGui::End();
 }
 
-void drawMapLoadBox(std::string const& text, int window_width, int window_height) {
+void drawMapLoadBox(std::string const& title, std::vector<std::string> const& lines, float fraction,
+                    int window_width, int window_height) {
     ImGui::SetNextWindowPos(
         ImVec2(static_cast<float>(window_width) * 0.5f, static_cast<float>(window_height) * 0.5f),
         ImGuiCond_Always, ImVec2(0.5f, 0.5f));
@@ -55,7 +56,11 @@ void drawMapLoadBox(std::string const& text, int window_width, int window_height
                  ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar |
                      ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
                      ImGuiWindowFlags_NoInputs);
-    ImGui::TextUnformatted(text.c_str());
+    ImGui::TextUnformatted(title.c_str());
+    ImGui::ProgressBar(fraction, ImVec2(k_map_load_bar_width, 0.0f), "");
+    for (std::string const& line : lines) {
+        ImGui::TextUnformatted(line.c_str());
+    }
     ImGui::End();
 }
 
