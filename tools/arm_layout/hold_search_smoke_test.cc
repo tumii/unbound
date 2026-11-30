@@ -1,5 +1,6 @@
-// The hold search's capped refinement, run once from the shipped light side-arm row. The hold
-// rules themselves are hold_search_test's.
+// The hold search's capped refinement: from the shipped rows of every suit and class, from a
+// failing medium side-arm seed, and repeated on medium medium. The hold rules themselves are
+// hold_search_test's.
 
 #include <gtest/gtest.h>
 
