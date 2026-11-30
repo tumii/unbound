@@ -55,8 +55,10 @@ Contract (what the map test may pin):
 - Spawn zones: three per team with z span [270 m, 285 m], every zone inside its own half.
 
 Construction (S(t) = 3 t^2 - 2 t^3 with t clamped to [0, 1]; heights quantised to 10 mm steps):
-- Floor, in order: III bowls (Worley-style ridges on the borders of a jittered 90 m seed lattice,
-  25 m base, ridges to 65 m, plus point-symmetric value noise up to 3.5 m); the plateau (105 m
+- Floor, in order: III bowls (on a jittered 90 m seed lattice, with d1, d2 the distances to the
+  nearest and second-nearest seed and s = (d1 + d2) / 2: 25 + BOWL_C f d1^2 / s, BOWL_C =
+  tan(50 deg) / 2, f = 1 + 0.15 (V(x/40, y/40) + V(-x/40, -y/40) - 1) a point-symmetric value-noise
+  factor in [0.85, 1.15]; concave bowls 25 m deep at each seed, meeting in sharp ridges); the plateau (105 m
   inside R(theta) = 125 + 4 cos(2 theta + 0.5) + 2.5 cos(4 theta + 1.1), a smoothstep cliff 85 m
   down over 30 m outside it); the pool (a 3 m deep cosine dish of radius 30 m, overriding); the
   paths (a top band within w of the centreline at its nearest point's height plus bank, and flanks
@@ -82,8 +84,11 @@ Construction (S(t) = 3 t^2 - 2 t^3 with t clamped to [0, 1]; heights quantised t
   horizontal ray march, centres 0.3 x radius out from the rock.
 
 The generator exits 1 without writing when a guard fails: the layer order (floor above ceiling at
-a sample, or ceiling above roof), a height outside the 16-bit range, a ramp step steeper than 16 degrees, or a crystal
-block whose host surface is not found within 60 m of its start. It prints one summary line:
+a sample, or ceiling above roof), a height outside the 16-bit range, a ramp step steeper than 16 degrees, a crystal
+block whose host surface is not found within 60 m of its start, or the bowl guard (on every second
+sample inside the outline where the floor is the bowl field and not within 4 m of a crease,
+d2 - d1 > 4 m: slope at most 60 degrees, and the field 1 m toward the nearest seed never more than
+0.05 m higher). It prints one summary line:
 stalactite: minors N, crystals 66, min_clearance_path_m X.
 
 Outputs (next to this script): ubd_stalactite.json, ubd_stalactite_layer0.png (floor),
@@ -418,7 +423,11 @@ def bowl_seeds():
     return seeds
 
 
-def floor_bowls(floor):
+BOWL_C = math.tan(math.radians(50.0)) / 2.0
+
+
+def bowl_candidates():
+    """Per 90 m lattice cell (ci, cj), the seeds of the 5 x 5 cells around it."""
     cells = {}
     for i, j, x, y in bowl_seeds():
         cells[(i, j)] = (x, y)
@@ -427,26 +436,70 @@ def floor_bowls(floor):
         for cj in range(10):
             cand[(ci, cj)] = [cells[(a, b)] for a in range(ci - 2, ci + 3) for b in range(cj - 2, cj + 3)
                               if (a, b) in cells]
-    n1a, n1b = Noise(1, 21), Noise(2, 52)
+    return cand
+
+
+BOWL_CAND = bowl_candidates()
+BOWL_NOISE = Noise(1, 21)
+
+
+def bowl_eval(x, y):
+    """The level-III bowl field at (x, y) as (z, d1, d2, nearest seed (sx, sy)).
+    With d1, d2 the distances to the nearest and second-nearest seed and s = (d1 + d2) / 2,
+    z = 25 + BOWL_C f d1^2 / s, where f = 1 + 0.15 (V(x/40, y/40) + V(-x/40, -y/40) - 1) is a
+    point-symmetric factor in [0.85, 1.15]: a concave paraboloid per seed, 25 m at the seed, meeting
+    its neighbour in a sharp ridge at 25 + BOWL_C f s, about tan(50 deg) f steep at the rim."""
+    ci = min(9, max(0, int((x + 450.0) // 90.0)))
+    cj = min(9, max(0, int((y + 450.0) // 90.0)))
+    d1 = d2 = 1e18
+    near = None
+    for sx, sy in BOWL_CAND[(ci, cj)]:
+        ex = x - sx
+        ey = y - sy
+        d = ex * ex + ey * ey
+        if d < d1:
+            d2 = d1
+            d1 = d
+            near = (sx, sy)
+        elif d < d2:
+            d2 = d
+    d1 = math.sqrt(d1)
+    d2 = math.sqrt(d2)
+    s = 0.5 * (d1 + d2)
+    f = 1.0 + 0.15 * (BOWL_NOISE(x / 40.0, y / 40.0) + BOWL_NOISE(-x / 40.0, -y / 40.0) - 1.0)
+    return 25.0 + BOWL_C * f * d1 * d1 / s, d1, d2, near
+
+
+def floor_bowls(floor):
+    """Writes the bowl field over the computed half."""
     for iy, y in half_rows(-HALF, 0):
         row = floor[iy]
-        cj = min(9, int((y + 450.0) // 90.0))
         for ix in range(0, (MID if iy == MID else N - 1) + 1):
+            row[ix] = bowl_eval(ix - HALF, y)[0]
+
+
+def bowl_guard(floor):
+    """(steepest non-crease bowl slope in degrees, counter-slope samples) over every second sample
+    inside the outline where the floor is the bowl field and d2 - d1 > 4 m.
+    Slope by central differences over +-0.5 m; a counter-slope sample is one where the
+    field 1 m toward the nearest seed is more than 0.05 m higher."""
+    worst = 0.0
+    counter = 0
+    for iy in range(0, N, 2):
+        y = iy - HALF
+        for ix in range(0, N, 2):
             x = ix - HALF
-            ci = min(9, int((x + 450.0) // 90.0))
-            d1 = d2 = 1e18
-            for sx, sy in cand[(ci, cj)]:
-                ex = x - sx
-                ey = y - sy
-                d = ex * ex + ey * ey
-                if d < d1:
-                    d2 = d1
-                    d1 = d
-                elif d < d2:
-                    d2 = d
-            r = (2.5 * n1a(x / 23.0, y / 23.0) + n1b(x / 9.0, y / 9.0)
-                 + 2.5 * n1a(-x / 23.0, -y / 23.0) + n1b(-x / 9.0, -y / 9.0)) / 2.0
-            row[ix] = 25.0 + 40.0 * (1.0 - ss((math.sqrt(d2) - math.sqrt(d1)) / 30.0)) + r
+            if not inside_outline(x, y):
+                continue
+            z, d1, d2, (sx, sy) = bowl_eval(x, y)
+            if abs(floor[iy][ix] - z) > 1e-9 or d2 - d1 <= 4.0:
+                continue
+            gx = bowl_eval(x + 0.5, y)[0] - bowl_eval(x - 0.5, y)[0]
+            gy = bowl_eval(x, y + 0.5)[0] - bowl_eval(x, y - 0.5)[0]
+            worst = max(worst, math.degrees(math.atan(math.hypot(gx, gy))))
+            if d1 > 1.0 and bowl_eval(x + (sx - x) / d1, y + (sy - y) / d1)[0] > z + 0.05:
+                counter += 1
+    return worst, counter
 
 
 def floor_plateau_and_pool(floor):
@@ -888,6 +941,7 @@ def ramp_steepest():
 
 def build():
     floor, way, _ = floor_pre()
+    bowl_slope, bowl_counter = bowl_guard(floor)
     ceil, stal = ceiling(floor, way)
     for iy in range(N):
         y = iy - HALF
@@ -912,7 +966,8 @@ def build():
                 min_path = min(min_path, (crow[ix] - frow[ix]) / 100.0)
     features, misses = crystals(fq, cq, stal)
     stats = {"order": order, "clamps": clamps, "min_path": min_path, "misses": misses,
-             "minors": 2 * len(stal[3]), "crystals": len(features), "ramp": ramp_steepest()}
+             "minors": 2 * len(stal[3]), "crystals": len(features), "ramp": ramp_steepest(),
+             "bowl_slope": bowl_slope, "bowl_counter": bowl_counter}
     outputs = {NAME + ".json": (json.dumps(manifest(features), indent=2) + "\n").encode(),
                NAME + "_layer0.png": png16_bytes(fq), NAME + "_layer1.png": png16_bytes(cq),
                NAME + "_layer2.png": png16_bytes(tq)}
@@ -937,6 +992,10 @@ def main():
     if stats["misses"] > 0:
         print("stalactite: refusing to write: crystal guard failed ({} blocks without a host within 60 m)".format(
             stats["misses"]))
+        return 1
+    if stats["bowl_slope"] > 60.0 or stats["bowl_counter"] > 0:
+        print("stalactite: refusing to write: bowl guard failed (max slope {:.1f} deg, counter-slope samples {})".format(
+            stats["bowl_slope"], stats["bowl_counter"]))
         return 1
     if "--check" in sys.argv[1:]:
         for name, data in outputs.items():
