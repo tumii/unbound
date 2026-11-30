@@ -1339,6 +1339,51 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "cutaway_test",
+    srcs = ["cutaway_test.cc"],
+    data = [
+        "//maps:ubd_cave_ubdmap",
+        "//maps:ubd_rabbit_hole_ubdmap",
+        "//maps:ubd_skatepark_ubdmap",
+        "//maps:ubd_stalactite_ubdmap",
+        "//maps:ubd_tutorial_ubdmap",
+        "//maps:ubdev_cave_stress_ubdmap",
+        "//maps:ubdev_testbed_ubdmap",
+    ],
+    deps = [
+        ":cutaway",
+        ":terrain_mesh",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:map_feature",
+        "//src/unbound/world:structure_bounds",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The cutaway on the baked ubd_stalactite: cut floor, hidden runs, flag-stand supports kept.
+cc_test(
+    name = "cutaway_smoke_test",
+    timeout = "long",
+    srcs = ["cutaway_smoke_test.cc"],
+    data = ["//maps:ubd_stalactite_ubdmap"],
+    tags = [
+        "manual",
+        "smoke",
+    ],
+    deps = [
+        ":cutaway",
+        ":terrain_mesh",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:structure_bounds",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "spawn_zone_mesh",
     srcs = ["spawn_zone_mesh.cpp"],
