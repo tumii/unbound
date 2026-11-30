@@ -37,7 +37,9 @@ struct SpeedKey {
 ///   - a stretch where s is constant: V(t) = V(b) + floor((t - b) * 100 / s), b its start;
 ///   - a ramp stretch: the midpoint rule on 1 ms steps from b (the last step shorter when the
 ///     stretch is not a whole number of ms), linear between steps, plus V(b), floored;
-///   - t < from_ns: floor((t - from_ns) * 100 / s(from_ns)), rounded toward negative infinity.
+///   - t < from_ns: floor((t - from_ns) * 100 / s(from_ns)), rounded toward negative infinity;
+///     exact integer floor division when no ramp runs at from_ns; when from_ns lies inside a
+///     ramp, s(from_ns) is fractional and the division and floor are done in double.
 ///   V(b) of each stretch is the previous stretch's V at b, an integer (V(from_ns) = 0).
 ///   Recording time R(v) for v >= 0 inverts V stretch by stretch (in the last stretch whose
 ///   V(b) <= v): in a constant stretch b + floor((v - V(b)) * s / 100); in a ramp stretch the
