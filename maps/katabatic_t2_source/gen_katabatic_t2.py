@@ -13,11 +13,16 @@ piece's yaw_deg is the frame yaw plus the piece yaw):
 - pad frame: the svpad interior instance, z relative to its z. Tower frame: the stowr6 instance.
 
 Removed (by centre in the named frame):
-- base: in base frame B, |x| <= 40 m, |y| <= 56 m (the plate outline and its 6 m bevel with 3 m
-  to spare), z in [-23, 117] m; 289 per team;
+- base: in base frame B, |x| <= 40 m, |y| <= 56 m (the plate outline and its 6 m bevel with 9 m
+  to spare in x and 2 m in y), z in [-23, 117] m; 289 per team;
 - pad: in the svpad frame, |u|, |v| <= 42 m, z in [-20, 120] m; 47 per team;
 - tower: |u|, |v| <= 40 m, z in [51.4, 54.6] m; 17 (team 1), at least 10 (team 2);
 - all 30 regions (the terrain holes under the two bases).
+
+Clipped: every kept box in the stowr6 frame with |u|, |v| <= 40 m whose bottom lies in
+[53.95, 61.95) m (the room walls standing on the top deck) is cut back to the deck's footprint,
+u -7..7 and, unless it carries top insets, v -11..10.5, so nothing of the room overhangs the
+balconies (a box already inside to 1 mm is left as it is); 15 per team.
 
 Authored, appended after the kept structures in the order team 1 base, team 2 base, team 1 pad,
 team 2 pad, team 1 tower, team 2 tower; every piece "ground_relative": false:
@@ -39,7 +44,8 @@ team 2 pad, team 1 tower, team 2 tower; every piece "ground_relative": false:
   x -4..15, y 12.11..35.89 (45 deg on -x, vertical on +x, symmetric in y), as two stacked
   tapered boxes split at z 12 so that no cut plane crosses a sloped side (the upper one x -9..15,
   y 9.805..38.195, z 12..17, uncut); the lower one, z 7..12, is cut by the upper room
-  x -8..13.5, y 11..37, z 7..12, the entry x -17..-7, y 22..26, z 7..10.5 (through the 45 deg face) and the window x 12..17, y 20..28, z 8.25..9.42; ramp wedge x -2..2, y 20..28,
+  x -8..13.5, y 11..37, z 7..12, the entry x -17..-7, y 22..26, z 7..10.5 (through the 45 deg face)
+  and the window x 12..17, y 20..28, z 8.25..9.42; ramp wedge x -2..2, y 20..28,
   z -4.5..0 rising toward +y; porch roof x 15..23, y 14..34, z 7..8 on posts x 22..23, y 14..15
   and y 33..34, z 0..7.
 - vehicle pad (pad frame u, v): deck box u -21.15..21.15, v -41..25, z -2..2, top insets 0.4 m on
@@ -52,8 +58,9 @@ team 2 pad, team 1 tower, team 2 tower; every piece "ground_relative": false:
   flush with the deck top.
 
 The generator exits 1 without writing when a removal count differs from the numbers above or a
-region lies more than 70 m from both base origins. It prints one summary line:
-katabatic_t2: removed base B1/B2, pad P1/P2, tower W1/W2, regions R; added N.
+region lies more than 70 m from both base origins, or the clipped count differs. It prints one
+summary line: katabatic_t2: removed base B1/B2, pad P1/P2, tower W1/W2, regions R; clipped
+C1/C2; added N.
 
 Outputs (next to this script): katabatic_t2.json, katabatic_t2_layer0.png and
 skybox/katabatic_sky.png. Run from anywhere: python3 maps/katabatic_t2_source/gen_katabatic_t2.py
@@ -77,6 +84,9 @@ BASE_REMOVED = [289, 289]
 PAD_REMOVED = [47, 47]
 TOWER_REMOVED_T1 = 17
 TOWER_REMOVED_T2_MIN = 10
+TOWER_CLIPPED = [15, 15]
+DECK_U = (-7.0, 7.0)
+DECK_V = (-11.0, 10.5)
 REGIONS_REMOVED = 30
 
 
@@ -115,6 +125,33 @@ def in_pad(frame, st):
 def in_tower(frame, st):
     u, v, z = to_local(frame, st["center_mm"])
     return abs(u) <= 40.0 and abs(v) <= 40.0 and 51.4 <= z <= 54.6
+
+
+def clip_to_deck(frame, st):
+    """The kept stowr6 room box `st` cut back to the deck footprint, as a new dict. None when
+    `st` is not a box of that frame within 40 m with its bottom in [53.95, 61.95) m, or already
+    lies inside to 1 mm."""
+    if st["kind"] != "box":
+        return None
+    u, v, z = to_local(frame, st["center_mm"])
+    hu, hv, hz = (h / 1000.0 for h in st["half_mm"])
+    if abs(u) > 40.0 or abs(v) > 40.0 or not 53.95 <= z - hz < 61.95:
+        return None
+    if abs(wrap_deg(st.get("yaw_deg", 0.0) - frame[2])) > 0.01:
+        raise GenError("tower room box at ({:.2f}, {:.2f}) is not axis-aligned".format(u, v))
+    u0, u1 = max(u - hu, DECK_U[0]), min(u + hu, DECK_U[1])
+    v0, v1 = v - hv, v + hv
+    if "top_inset_mm" not in st:
+        v0, v1 = max(v0, DECK_V[0]), min(v1, DECK_V[1])
+    if max(abs(u0 - (u - hu)), abs(u1 - (u + hu)), abs(v0 - (v - hv)), abs(v1 - (v + hv))) < 0.001:
+        return None
+    if u0 >= u1 or v0 >= v1:
+        raise GenError("tower room box at ({:.2f}, {:.2f}) lies off the deck".format(u, v))
+    out = dict(st)
+    f = Frame(frame[0], frame[1], frame[2])
+    out["center_mm"] = f.point((u0 + u1) / 2.0, (v0 + v1) / 2.0, z)
+    out["half_mm"] = [round((u1 - u0) * 500.0, 3), round((v1 - v0) * 500.0, 3), st["half_mm"][2]]
+    return out
 
 
 class Frame:
@@ -281,7 +318,7 @@ def tower_pieces():
 
 def build_manifest(src):
     structures = src["structures"]
-    removed = {"base": [0, 0], "pad": [0, 0], "tower": [0, 0]}
+    removed = {"base": [0, 0], "pad": [0, 0], "tower": [0, 0], "clipped": [0, 0]}
     kept = []
     for st in structures:
         hit = False
@@ -298,6 +335,12 @@ def build_manifest(src):
             if hit:
                 break
         if not hit:
+            for team in range(2):
+                clipped = clip_to_deck(STOWR6[team], st)
+                if clipped is not None:
+                    st = clipped
+                    removed["clipped"][team] += 1
+                    break
             kept.append(st)
     regions = src.get("regions", [])
     for r in regions:
@@ -316,10 +359,13 @@ def build_manifest(src):
         (o, z, yaw) = STOWR6[team]
         f = Frame(o, z, yaw)
         added += [f.place(p) for p in tower_pieces()]
-    summary = "katabatic_t2: removed base {}/{}, pad {}/{}, tower {}/{}, regions {}; added {}".format(
-        removed["base"][0], removed["base"][1], removed["pad"][0], removed["pad"][1], removed["tower"][0],
-        removed["tower"][1], len(regions), len(added))
+    summary = ("katabatic_t2: removed base {}/{}, pad {}/{}, tower {}/{}, regions {}; clipped {}/{}; "
+               "added {}").format(removed["base"][0], removed["base"][1], removed["pad"][0], removed["pad"][1],
+                                  removed["tower"][0], removed["tower"][1], len(regions), removed["clipped"][0],
+                                  removed["clipped"][1], len(added))
     print(summary)
+    if removed["clipped"] != TOWER_CLIPPED:
+        raise GenError("clipped count differs from {}".format(TOWER_CLIPPED))
     if removed["base"] != BASE_REMOVED:
         raise GenError("base removal count differs from {}".format(BASE_REMOVED))
     if removed["pad"] != PAD_REMOVED:

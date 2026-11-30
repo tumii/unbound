@@ -100,8 +100,8 @@ keeps the smoothed postfix maps, each baked from a source folder of its own
 `dangerous_crossing_t2` and `raindance_t2` have hand-edited sources carrying
 `"refine": 8` (1 m cells); `katabatic_t2` has one generated from `t2_katabatic`,
 also `"refine": 8`; `katabatic_ta`, `raindance_ta`, `dangerous_crossing_ta` and
-`arx_novena_ta` have hand-edited sources baked at 2.56 m cells. `t2_riverdance`, `t2_scarabrae` and `ta_drydock` have no
-default variant. `:all` is the default set plus the three packs.
+`arx_novena_ta` have hand-edited sources baked at 2.56 m cells. `t2_riverdance`,
+`t2_scarabrae` and `ta_drydock` have no default variant. `:all` is the default set plus the three packs.
 Every classic and default source sets `structure_outline_color` to opaque black (the three converters write it), so every structure's crease edges draw as black lines.
 
 Behaviour worth knowing:
