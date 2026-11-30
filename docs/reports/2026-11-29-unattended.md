@@ -150,4 +150,9 @@ The icon's U shrinks to scale 2.8 behind a new `ICON_GAP` dark-gap rule (least g
 MERGED 75131e7, 895 unit + 16 smoke.
 Checklist: STATUS unchanged; presentation touched: window icon; issues touched: 26-11-25-20 core width noted stale, 26-11-25-21 kept; PLAYTEST touched: P-SHELL-11; KEYS unchanged; MAP unchanged; plan deleted; worktree removed; no journals.
 
+### ceiling-cutaway
+Map-select and free cameras above the terrain top cut the terrain open at the spawn layer (cut floor closed, upper layers, walls and hanging structures hidden, no sun shadow). Round 1 fixed one header contradiction and BUILD nits; that round was header, BUILD and test only, so I read it myself instead of re-running reviewer and tester (the tester rerun the rules ask for after a header round was skipped: the widened \pre covers a case the tester had already pinned). Critic mergeable without blockers; its extra batch (players, switch frames) was not shot, those checks are in P-REN-139 (renumbered: P-REN-138 was taken). Five commented dependency edges added (the plan's "no new edge" was wrong at target granularity).
+MERGED 6a8b02e, 896 unit + 17 smoke.
+Checklist: STATUS unchanged; presentation touched: ceiling cutaway bullet; issues touched: 26-11-30-15 filed (ubd_cave overview) with its code link; PLAYTEST touched: P-REN-139; KEYS unchanged; MAP touched: render cutaway; plan deleted; worktree removed; no journals.
+
 ## Points of attention

@@ -29,6 +29,7 @@ import zlib
 MOON_AZIMUTH_DEG = 51
 MOON_ELEVATION_DEG = 50
 MOON_DIAMETER_DEG = 0
+# ISSUE 26-11-30-15 ubd_cave: map-select overview is a flat dark square
 MOON_COLOR = [0.80, 0.86, 1.0]
 MOON_INTENSITY = 0.6
 MOON_AMBIENT = 0.65
