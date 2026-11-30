@@ -491,6 +491,160 @@ TEST(StalactiteMapTest, CeilingAboveEachFlagIs29Point5To31MetresUp) {
     }
 }
 
+TEST(StalactiteMapTest, CeilingWithin150MetresOfTheCentreIsLowerThanAboveEitherBaseFlag) {
+    double highest = -std::numeric_limits<double>::infinity();
+    for (int ix = -150; ix <= 150; ++ix) {
+        for (int iy = -150; iy <= 150; ++iy) {
+            if (std::hypot(ix, iy) > 150.0) continue;
+            highest = std::max(highest, ceilingAt(ix, iy));
+        }
+    }
+    EXPECT_LT(highest, ceilingAt(0.0, -356.0));
+    EXPECT_LT(highest, ceilingAt(0.0, 356.0));
+}
+
+TEST(StalactiteMapTest, PlateauHeadroomIsAtLeast25MetresBetween30And118MetresFromTheCentre) {
+    int failures = 0;
+    int checked = 0;
+    forEveryGridSample([&](double x, double y) {
+        double const r = std::hypot(x, y);
+        if (r <= 30.0 || r > 118.0) return;
+        ++checked;
+        double const gap = ceilingAt(x, y) - floorAt(x, y);
+        if (gap < 25.0 * k_m - k_quant && ++failures <= 10)
+            ADD_FAILURE() << x << "," << y << " headroom " << gap;
+    });
+    EXPECT_GT(checked, 0);
+    EXPECT_EQ(failures, 0);
+}
+
+// --- Contract: sight lines (metres throughout) ---
+
+struct P3 {
+    double x;
+    double y;
+    double z;
+};
+
+bool inBoxRect(double x, double y) {
+    return std::abs(x) <= 31.0 && std::abs(y) >= 352.0 && std::abs(y) <= 370.0;
+}
+
+// Ground: the floor, at least 280 m inside a box rectangle.
+double sightGround(double x, double y) {
+    double const f = floorAt(x, y) / k_m;
+    return inBoxRect(x, y) ? std::max(f, 280.0) : f;
+}
+
+bool segmentClear(P3 a, P3 b) {
+    int const n = static_cast<int>(std::floor(std::hypot(b.x - a.x, b.y - a.y, b.z - a.z)));
+    for (int k = 1; k < n; ++k) {
+        double const t = static_cast<double>(k) / n;
+        double const x = a.x + (b.x - a.x) * t;
+        double const y = a.y + (b.y - a.y) * t;
+        double const z = a.z + (b.z - a.z) * t;
+        if (z >= ceilingAt(x, y) / k_m || z <= floorAt(x, y) / k_m) return false;
+        if (inBoxRect(x, y) && z >= 268.0 && z <= 280.0) return false;
+    }
+    return true;
+}
+
+void appendLattice(std::vector<P2>& out, double x0, double x1, double y0, double y1) {
+    int const nx = std::max(1, static_cast<int>(std::floor((x1 - x0) / 12.0)));
+    int const ny = std::max(1, static_cast<int>(std::floor((y1 - y0) / 12.0)));
+    for (int i = 0; i < nx; ++i) {
+        for (int j = 0; j < ny; ++j) {
+            out.push_back({x0 + (i + 0.5) * (x1 - x0) / nx, y0 + (j + 0.5) * (y1 - y0) / ny});
+        }
+    }
+}
+
+std::vector<P2> spawnPoints(std::uint8_t team) {
+    std::vector<P2> out;
+    GameMap const& map = stalactiteMap();
+    for (SpawnZone const& z : map.spawn_zones) {
+        if (z.team_id != team) continue;
+        RegionAabbMm const b = planShapeAabbMm(z.footprint, map.region_points);
+        appendLattice(out, b.min_x_mm / k_m, b.max_x_mm / k_m, b.min_y_mm / k_m, b.max_y_mm / k_m);
+    }
+    return out;
+}
+
+std::vector<P2> bastionPoints(std::uint8_t team) {
+    std::vector<P2> out;
+    appendLattice(out, -56.0, 40.0, -430.0, -365.0);
+    if (team == 2) {
+        for (P2& p : out) p = {-p.x, -p.y};
+    }
+    return out;
+}
+
+struct SightPoint {
+    P2 at;
+    bool flag;
+};
+
+P3 eyeOf(SightPoint const& p) { return {p.at.x, p.at.y, sightGround(p.at.x, p.at.y) + 2.0}; }
+
+std::vector<P3> bodyOf(SightPoint const& p) {
+    if (p.flag) return {{p.at.x, p.at.y, 280.5}, {p.at.x, p.at.y, 281.5}, {p.at.x, p.at.y, 283.0}};
+    double const g = sightGround(p.at.x, p.at.y);
+    return {{p.at.x, p.at.y, g + 1.0}, {p.at.x, p.at.y, g + 2.0}};
+}
+
+struct SightTally {
+    int pairs = 0;
+    int visible = 0;
+};
+
+SightTally countVisible(std::vector<SightPoint> const& from, std::vector<SightPoint> const& to) {
+    SightTally t;
+    for (SightPoint const& a : from) {
+        P3 const eye = eyeOf(a);
+        for (SightPoint const& b : to) {
+            ++t.pairs;
+            std::vector<P3> const body = bodyOf(b);
+            if (std::ranges::any_of(body, [&](P3 const& q) { return segmentClear(eye, q); })) {
+                ++t.visible;
+            }
+        }
+    }
+    return t;
+}
+
+std::vector<SightPoint> asPoints(std::vector<P2> const& pts) {
+    std::vector<SightPoint> out;
+    for (P2 const& p : pts) out.push_back({p, false});
+    return out;
+}
+
+TEST(StalactiteMapTest, AtMostOnePercentOfSpawnBastionAndFlagToBastionAndFlagPairsAreVisible) {
+    for (std::uint8_t const team : {std::uint8_t{1}, std::uint8_t{2}}) {
+        std::uint8_t const other = imageTeam(team);
+        double const sign = team == 1 ? -1.0 : 1.0;
+        std::vector<SightPoint> from = asPoints(spawnPoints(team));
+        ASSERT_EQ(from.size(), 72u) << int{team};
+        std::vector<SightPoint> const bastion = asPoints(bastionPoints(team));
+        ASSERT_EQ(bastion.size(), 40u);
+        from.insert(from.end(), bastion.begin(), bastion.end());
+        from.push_back({{0.0, sign * 356.0}, true});
+        std::vector<SightPoint> to = asPoints(bastionPoints(other));
+        to.push_back({{0.0, -sign * 356.0}, true});
+        SightTally const t = countVisible(from, to);
+        EXPECT_EQ(t.pairs, 4633);
+        EXPECT_LE(t.visible, 46) << "team " << int{team} << " sees " << t.visible;
+    }
+}
+
+TEST(StalactiteMapTest, AtMostAQuarterOfSpawnToSpawnPairsAreVisible) {
+    for (std::uint8_t const team : {std::uint8_t{1}, std::uint8_t{2}}) {
+        SightTally const t =
+            countVisible(asPoints(spawnPoints(team)), asPoints(spawnPoints(imageTeam(team))));
+        EXPECT_EQ(t.pairs, 5184);
+        EXPECT_LE(t.visible, 1296) << "team " << int{team} << " sees " << t.visible;
+    }
+}
+
 TEST(StalactiteMapTest, TeamZeroFlagStandsAtTheCentreOnThePoolFloorAt102Metres) {
     MapObjective const* f = flagOf(0);
     ASSERT_NE(f, nullptr);
