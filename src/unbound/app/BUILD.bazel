@@ -2683,3 +2683,20 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# Needs a GPU and a display: every case skips when the offscreen boot fails.
+cc_test(
+    name = "staged_load_test",
+    srcs = ["staged_load_test.cc"],
+    data = ["//maps:ubdev_rolling_hills_ubdmap"],
+    deps = [
+        ":offscreen_renderer",
+        ":staged_load",
+        "//src/unbound/shell:load_progress",
+        "//src/unbound/world:map_data",
+        "//third_party/sdl3",
+        "@bazel_tools//tools/cpp/runfiles",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
