@@ -461,7 +461,11 @@ def grenade_note(weapons):
 
 
 SIDEARM_ROWS = {'thumper': 'grenade_launcher', 'pistol': 'chaingun'}
-LEAD_FAMILIES = ('disc_launcher', 'chaingun', 'grenade_launcher')
+# The stats tab's family order: graph_rows lists these families' rows first, in this order (the
+# viewer matrix and the weapon table's graphed part); a graphed family not named here follows in
+# first-appearance order.
+LEAD_FAMILIES = ('disc_launcher', 'chaingun', 'grenade_launcher', 'imploder', 'shuriken_launcher',
+                 'impaler', 'mortar', 'revolver', 'shotgun')
 GRAPH_COLUMNS = ('SA', 'S', 'M', 'L')
 
 
