@@ -14,7 +14,10 @@
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/input/bindings.hpp"
 #include "src/unbound/overview/overview_structures.hpp"
+#include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/renderer_api.hpp"
+#include "src/unbound/render/spectator_hud_geometry.hpp"
+#include "src/unbound/render/spectator_row.hpp"
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/shell/camera_track.hpp"
 #include "src/unbound/shell/color_settings.hpp"
@@ -22,6 +25,7 @@
 #include "src/unbound/shell/frame_inputs.hpp"
 #include "src/unbound/shell/frame_scene.hpp"
 #include "src/unbound/shell/keys.hpp"
+#include "src/unbound/shell/playback_command.hpp"
 #include "src/unbound/shell/routing.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/shell/time_scale.hpp"
@@ -1025,6 +1029,218 @@ TEST_F(ReplayCameraTrackTest, ATimeWithoutAShotDrawsTheTracklessFrame) {
         expectSameCamera(plain, tracked);
         expectSameListener(plain, tracked);
     }
+}
+
+// The interactive preview: the track's speed keys as k_set_speed commands, and the hand-back.
+
+class TrackPreviewTest : public ReplayCameraTrackTest {
+   protected:
+    static constexpr KeyCode k_spec_next_key = 10;
+    static constexpr KeyCode k_toggle_view_key = 11;
+    static constexpr KeyCode k_view_first_key = 12;
+    static constexpr KeyCode k_slower_key = 13;
+    static constexpr KeyCode k_reset_key = 17;
+    static constexpr KeyCode k_pause_key = 18;
+    static constexpr KeyCode k_back_key = 19;
+    static constexpr std::uint64_t k_row_agent = 3;
+
+    // A speed key of 25 % at 1 s; the view sits at 2 s, displayed exactly there (fraction 1).
+    TrackPreviewTest() {
+        m_bindings.spec_next.keys[0] = k_spec_next_key;
+        m_bindings.toggle_view.keys[0] = k_toggle_view_key;
+        m_bindings.view_first.keys[0] = k_view_first_key;
+        m_bindings.time_slower.keys[0] = k_slower_key;
+        m_bindings.time_reset.keys[0] = k_reset_key;
+        m_bindings.time_pause.keys[0] = k_pause_key;
+        m_bindings.replay_back.keys[0] = k_back_key;
+        m_track = parsed("pose @0 eye 1000,-2000,3000 at 5000,4000,500 fov 60\nspeed @1000 25\n");
+        reset();
+    }
+
+    void reset() {
+        m_tracked = m_session;
+        m_tracked.camera_track = m_track;
+        m_state = makeShellState(m_tracked, m_config);
+        m_plain = makeShellState(m_session, m_config);
+    }
+
+    FrameInputs previewInputs(std::vector<ShellEvent> events) {
+        auto v = trackView();
+        v->replay_playback.percent = m_percent;
+        v->replay_playback.paused = m_paused;
+        FrameInputs in = inputs(v, std::move(events));
+        in.backend_3d = true;
+        in.supports_mouselook = true;
+        in.sub_tick_override = 1.0;
+        return in;
+    }
+
+    // One frame of the tracked session.
+    ShellOutputs tracked(std::vector<ShellEvent> events = {}) {
+        FrameInputs in = previewInputs(std::move(events));
+        in.session = &m_tracked;
+        return step(in);
+    }
+
+    // The same frame for the tracked session and a trackless twin; returns {plain, tracked}.
+    std::pair<ShellOutputs, ShellOutputs> twin(std::vector<ShellEvent> events = {}) {
+        FrameInputs in = previewInputs(std::move(events));
+        FrameInputs with = in;
+        with.session = &m_tracked;
+        std::pair<ShellOutputs, ShellOutputs> out;
+        out.first = stepShell(m_plain, in);
+        out.second = step(with);
+        return out;
+    }
+
+    static bool isSetSpeed(ShellOutputs const& out) {
+        return out.requests.playback &&
+               out.requests.playback->kind == PlaybackCommandKind::k_set_speed;
+    }
+
+    // A player-list layout over one row of agent k_row_agent in both states; returns the press
+    // and release on that row.
+    std::vector<ShellEvent> rowClick() {
+        render::HudElement element;
+        auto const parsed_element = render::parseHudElement(
+            "type=player_list anchor=left pivot=left offset=12,0 size=380,300 team=0", 0);
+        EXPECT_TRUE(std::holds_alternative<render::HudElement>(parsed_element));
+        if (std::holds_alternative<render::HudElement>(parsed_element)) {
+            element = std::get<render::HudElement>(parsed_element);
+        }
+        render::SpectatorRow row;
+        row.agent_id = k_row_agent;
+        row.name = "p3";
+        for (ShellState* s : {&m_state, &m_plain}) {
+            s->reload.spectator_hud_layout.elements = {element};
+            s->assembly.spectator_rows = {row};
+        }
+        render::HudRect const rect = render::resolveHudRect(element, 1280, 720, 0.0F, 0.0F);
+        auto const laid = render::playerListRows(rect, element.font_px, 1);
+        EXPECT_EQ(laid.size(), 1U);
+        if (laid.empty()) return {};
+        float const x = laid[0].row.x + laid[0].row.w / 2.0F;
+        float const y = laid[0].row.y + laid[0].row.h / 2.0F;
+        return {MouseButtonEvent{k_button_left, true, x, y, 1, std::nullopt, std::nullopt},
+                MouseButtonEvent{k_button_left, false, x, y, 1, std::nullopt, std::nullopt}};
+    }
+
+    std::shared_ptr<CameraTrack const> m_track;
+    ShellSession m_tracked;
+    ShellState m_plain;
+    int m_percent = 100;
+    bool m_paused = false;
+};
+
+TEST_F(TrackPreviewTest, TheTracksSpeedIsIssuedOnceWhileTheViewStaysAtAHundred) {
+    int issued = 0;
+    for (int i = 0; i < 6; ++i) {
+        ShellOutputs const out = tracked();
+        if (out.requests.playback) {
+            ASSERT_EQ(out.requests.playback->kind, PlaybackCommandKind::k_set_speed) << i;
+            EXPECT_EQ(out.requests.playback->percent, 25) << i;
+            ++issued;
+        }
+    }
+    EXPECT_EQ(issued, 1);
+    EXPECT_FALSE(m_state.camera_track.released);
+}
+
+TEST_F(TrackPreviewTest, NoSpeedIsIssuedOnceTheViewReadsTheTracksSpeed) {
+    m_percent = 25;
+    for (int i = 0; i < 4; ++i) EXPECT_FALSE(tracked().requests.playback.has_value()) << i;
+    reset();
+    m_percent = 100;
+    EXPECT_TRUE(isSetSpeed(tracked()));
+    m_percent = 25;
+    for (int i = 0; i < 4; ++i) EXPECT_FALSE(tracked().requests.playback.has_value()) << i;
+}
+
+TEST_F(TrackPreviewTest, AViewThatDriftsAwayAfterApplyingIsCorrectedAgain) {
+    EXPECT_TRUE(isSetSpeed(tracked()));
+    m_percent = 25;
+    EXPECT_FALSE(tracked().requests.playback.has_value());
+    m_percent = 100;
+    ShellOutputs const again = tracked();
+    ASSERT_TRUE(isSetSpeed(again));
+    EXPECT_EQ(again.requests.playback->percent, 25);
+}
+
+TEST_F(TrackPreviewTest, NoSpeedIsIssuedWhilePaused) {
+    m_paused = true;
+    for (int i = 0; i < 4; ++i) EXPECT_FALSE(isSetSpeed(tracked())) << i;
+    EXPECT_FALSE(m_state.camera_track.released);
+}
+
+TEST_F(TrackPreviewTest, AJumpKeysFrameCarriesTheJumpAndDoesNotRelease) {
+    ShellOutputs const jump = tracked({keyDown(k_back_key)});
+    ASSERT_TRUE(jump.requests.playback.has_value());
+    EXPECT_EQ(jump.requests.playback->kind, PlaybackCommandKind::k_jump_by);
+    EXPECT_FALSE(m_state.camera_track.released);
+    EXPECT_TRUE(jump.frame.scene.camera_override.has_value());
+    ShellOutputs const next = tracked();
+    ASSERT_TRUE(isSetSpeed(next));
+    EXPECT_EQ(next.requests.playback->percent, 25);
+    EXPECT_TRUE(next.frame.scene.camera_override.has_value());
+}
+
+TEST_F(TrackPreviewTest, APauseKeyDoesNotRelease) {
+    ShellOutputs const pause = tracked({keyDown(k_pause_key)});
+    ASSERT_TRUE(pause.requests.playback.has_value());
+    EXPECT_EQ(pause.requests.playback->kind, PlaybackCommandKind::k_toggle_pause);
+    EXPECT_FALSE(m_state.camera_track.released);
+    EXPECT_TRUE(pause.frame.scene.camera_override.has_value());
+    EXPECT_TRUE(isSetSpeed(tracked()));
+}
+
+TEST_F(TrackPreviewTest, CameraAndSpeedKeysReleaseTheTrackForTheRestOfTheSession) {
+    struct Trigger {
+        char const* name;
+        KeyCode key;
+    };
+    for (Trigger const t :
+         {Trigger{"spectator key", k_spec_next_key}, Trigger{"toggle view", k_toggle_view_key},
+          Trigger{"select view", k_view_first_key}, Trigger{"faster", k_faster_key},
+          Trigger{"slower", k_slower_key}, Trigger{"reset", k_reset_key}}) {
+        reset();
+        (void)twin();
+        ASSERT_FALSE(m_state.camera_track.released) << t.name;
+        auto const [plain, released] = twin({keyDown(t.key)});
+        EXPECT_TRUE(m_state.camera_track.released) << t.name;
+        expectSameCamera(plain, released);
+        EXPECT_FALSE(isSetSpeed(released)) << t.name;
+        for (int i = 0; i < 3; ++i) {
+            auto const [p, r] = twin();
+            expectSameCamera(p, r);
+            EXPECT_FALSE(r.requests.playback.has_value()) << t.name << " " << i;
+        }
+        EXPECT_TRUE(m_state.camera_track.released) << t.name;
+    }
+}
+
+TEST_F(TrackPreviewTest, AHudPlayerRowFollowReleasesTheTrack) {
+    (void)twin();
+    ASSERT_FALSE(m_state.camera_track.released);
+    std::vector<ShellEvent> const click = rowClick();
+    auto const [plain, released] = twin(click);
+    EXPECT_EQ(m_state.cameras.spectator_camera.target(), std::optional<std::uint64_t>{k_row_agent});
+    EXPECT_TRUE(m_state.camera_track.released);
+    expectSameCamera(plain, released);
+    EXPECT_FALSE(isSetSpeed(released));
+    auto const [p, r] = twin();
+    expectSameCamera(p, r);
+    EXPECT_FALSE(r.requests.playback.has_value());
+}
+
+TEST_F(TrackPreviewTest, OutsideAReplayNothingReleasesAndNoSpeedIsIssued) {
+    m_session.replay_mode = false;
+    reset();
+    for (KeyCode const key : {k_spec_next_key, k_toggle_view_key, k_faster_key, k_reset_key}) {
+        EXPECT_FALSE(isSetSpeed(tracked({keyDown(key)})));
+        EXPECT_FALSE(m_state.camera_track.released);
+    }
+    for (int i = 0; i < 3; ++i) EXPECT_FALSE(isSetSpeed(tracked())) << i;
+    EXPECT_FALSE(m_state.camera_track.released);
 }
 
 }  // namespace
