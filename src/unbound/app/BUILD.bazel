@@ -890,6 +890,7 @@ cc_library(
         "//src/unbound/audio:sound_types",
         "//src/unbound/render:api",
         "//src/unbound/replay:playback",
+        "//src/unbound/replay:time_remap",
         "//src/unbound/session:replay_capture_feed",
         "//src/unbound/session:session_view",
         "//src/unbound/sync",
@@ -958,6 +959,32 @@ cc_test(
     ],
 )
 
+# The shipped slow-motion example track: its keys, and a whole capture driven by its speed keys.
+cc_test(
+    name = "capture_run_slowmo_smoke_test",
+    srcs = ["capture_run_slowmo_smoke_test.cc"],
+    data = ["//tools/capture:examples/demo_b_slowmo.track"],
+    deps = [
+        ":capture_run",
+        ":replay_capture",
+        "//src/unbound/audio:sound_queue",
+        "//src/unbound/audio:sound_types",
+        "//src/unbound/render:api",
+        "//src/unbound/replay:codec",
+        "//src/unbound/replay:format",
+        "//src/unbound/replay:playback",
+        "//src/unbound/replay:time_remap",
+        "//src/unbound/session:session_view",
+        "//src/unbound/shell:camera_track",
+        "//src/unbound/sync",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The shipped capture HUD presets load and hold their spectator element types.
 cc_test(
     name = "capture_hud_presets_test",
@@ -987,6 +1014,7 @@ cc_test(
         "//src/unbound/replay:codec",
         "//src/unbound/replay:format",
         "//src/unbound/replay:playback",
+        "//src/unbound/replay:time_remap",
         "//src/unbound/session:session_view",
         "//src/unbound/sync",
         "//src/unbound/sync:serialization",
@@ -1074,6 +1102,8 @@ cc_binary(
         ":overlays_worker",
         ":world_overlays",
         ":local_knowledge",
+        "//src/unbound/replay:time_remap",
+        "//src/unbound/shell:camera_track",
         "//src/unbound/shell:cameras",
         "//src/unbound/shell:funnel",
         "//src/unbound/shell:funnel_state",
