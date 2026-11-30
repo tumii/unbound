@@ -179,6 +179,11 @@ TEST(TutorialPopupOffersQuitTest, OnlyTheCompletePopupOffersQuit) {
     }
 }
 
+TEST(TutorialPopupKindTest, TheCountMatchesTheEnumeratorsEndingAtComplete) {
+    EXPECT_EQ(static_cast<TutorialPopupKind>(k_tutorial_popup_kind_count - 1),
+              TutorialPopupKind::k_complete);
+}
+
 TEST(SubstituteKeyNamesTest, LaserPlaceholderTakesTheMarkerLaserName) {
     TutorialKeyNames names = sampleNames();
     names.marker_laser = "Mouse Middle";

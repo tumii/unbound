@@ -98,13 +98,19 @@ enum class TutorialPopupKind : std::uint8_t {
     /// The first applied large-weapon booth's popup, titled "TARGETING LASER"; its body names the
     /// laser key through `{laser}` (TutorialKeyNames::marker_laser).
     k_laser_aim,
+    /// The map lesson's popup, raised on entering tutorial::Phase::k_map; titled "MAP SCREEN";
+    /// its body is that row's message with key names substituted.
+    k_map_screen,
+    /// The loadout lesson's popup, raised on entering tutorial::Phase::k_loadout; titled
+    /// "LOADOUT SCREEN"; its body is that row's message with key names substituted.
+    k_loadout_screen,
     /// The course's end, raised on entering tutorial::Phase::k_done; titled "TUTORIAL COMPLETE";
     /// offers "Roam on" and "Quit" (tutorialPopupOffersQuit).
     k_complete
 };
 
 /// \brief Number of TutorialPopupKind values.
-inline constexpr std::size_t k_tutorial_popup_kind_count = 10;
+inline constexpr std::size_t k_tutorial_popup_kind_count = 12;
 
 /// \brief Whether the popup of `kind` offers a Quit answer beside its dismiss: true for
 ///   k_complete only. Pure.
