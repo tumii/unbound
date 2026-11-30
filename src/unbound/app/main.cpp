@@ -1458,6 +1458,8 @@ int main(int argc, char** argv) {
                         load_progress.reset();
                         failed = true;
                     } else {
+                        // ISSUE 26-11-30-13 Map load: a failed renderer stage leaves the checklist
+                        // running during the hold
                         std::printf("[session] renderer rebuild on '%s' failed: %s -- recreating\n",
                                     announced.map_name.c_str(), e.what());
                         renderer.reset();
