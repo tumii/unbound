@@ -568,8 +568,8 @@ testing -> net
 # //src/unbound/shell: the app shell's SDL- and ImGui-free frame logic (state datums and their
 # update functions). It reads the world through //unbound/state datums and the session view, never
 # the session stack: scripts/check_structural_deps.sh assertion 14 keeps SDL, ImGui, app, physics,
-# server, client, net, sync and platform out of its deps, and every replay target but :status and
-# :format.
+# server, client, net, sync and platform out of its deps, and every replay target but :status,
+# :format and :time_remap.
 # shell:frame_scene advances the drawn agents' animation timers with animation:sub_tick. animation
 # never reaches app or render.
 # SessionView and HudStateInput carry the session thread's live profile (//unbound/profile:data).
