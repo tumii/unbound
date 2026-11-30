@@ -41,6 +41,7 @@ cc_library(
         "//unbound/game:voice_line",
         "//unbound/game:voice_rate",
         "//unbound/kinematics:deployable",
+        "//unbound/kinematics:flag",
         "//unbound/kinematics:presentation_fold",
         "//unbound/kinematics:tuning",
         "//unbound/state:agent",
