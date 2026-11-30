@@ -304,7 +304,9 @@ inline constexpr std::array<Step, k_phase_count> k_steps = {{
      .spawn_slot = 0},
     {.phase = Phase::k_move_right,
      .task = "Move right",
-     .message = "Now walk right with {right} into the marked zone.",
+     .message =
+         "Now walk right with {right} into the marked zone. The mouse wheel zooms the view in and "
+         "out.",
      .target_zone = "move_right",
      .rule = CompletionRule::k_in_zone,
      .task_group = 0,
@@ -336,8 +338,8 @@ inline constexpr std::array<Step, k_phase_count> k_steps = {{
      .spawn_slot = 0},
     {.phase = Phase::k_bowl_exit,
      .task = "Move on to the right",
-     .message = "Play around as long as you like, then keep going right. The mouse wheel zooms "
-                "the view in and out. Curious what pushes you around? F3 shows the force arrows.",
+     .message = "Play around as long as you like, then keep going right. Curious what pushes "
+                "you around? F3 shows the force arrows.",
      .target_zone = "bowl_exit",
      .rule = CompletionRule::k_in_zone,
      .task_group = 1,
@@ -559,6 +561,7 @@ inline constexpr std::array<Step, k_phase_count> k_steps = {{
      .opens = unlockBit(Unlock::k_map_screen),
      .weapons = steps_detail::k_w4,
      .spawn_slot = 2,
+     .popup = ui::TutorialPopupKind::k_map_screen,
      .face_zone = "pipe_mouth"},
     {.phase = Phase::k_pipe,
      .task = "Find the pipe",
@@ -619,6 +622,7 @@ inline constexpr std::array<Step, k_phase_count> k_steps = {{
      .opens = unlockBit(Unlock::k_loadout_screen),
      .weapons = steps_detail::k_w4,
      .spawn_slot = 2,
+     .popup = ui::TutorialPopupKind::k_loadout_screen,
      .face_zone = "tunnel_entrance"},
     {.phase = Phase::k_tunnel,
      .task = "Find the tunnel",
