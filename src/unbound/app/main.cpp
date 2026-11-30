@@ -408,6 +408,15 @@ int main(int argc, char** argv) {
         std::printf("--capture needs --replay FILE\n");
         return 2;
     }
+    // --camera-track outside a plain replay exits before any window, like --capture.
+    if (early_net.camera_track_path && early_net.mode != NetMode::k_replay) {
+        std::printf("--camera-track needs --replay FILE\n");
+        return 2;
+    }
+    if (early_net.camera_track_path && !early_net.capture_args.empty()) {
+        std::printf("--camera-track cannot be combined with --capture (use --capture-track)\n");
+        return 2;
+    }
     // Config dir resolution: --config-dir > UNBOUND_CONFIG_DIR > "configs".
     std::string config_dir = early_net.config_dir;
     if (config_dir.empty()) {
@@ -671,6 +680,20 @@ int main(int argc, char** argv) {
             return 1;
         }
         capture_options = std::move(parsed.options);
+    }
+    std::shared_ptr<unbound::shell::CameraTrack const> preview_track;
+    if (net.camera_track_path) {
+        if (net.camera_track_path->empty()) {
+            std::printf("--camera-track needs a value\n");
+            return 2;
+        }
+        unbound::app::CaptureTrackLoad loaded =
+            unbound::app::loadTrackFile(*net.camera_track_path, "--camera-track");
+        if (!loaded.track) {
+            std::printf("%s\n", loaded.error.c_str());
+            return 2;
+        }
+        preview_track = std::move(loaded.track);
     }
     bool const capture_mode = capture_options.has_value();
     std::string const replay_map_name =
@@ -1172,7 +1195,7 @@ int main(int argc, char** argv) {
     shell_session.joined_client = net.mode == NetMode::k_client;
     shell_session.replay_mode = replay_mode;
     shell_session.replay_follow_third = capture_mode && capture_options->third_person;
-    shell_session.camera_track = capture_track;
+    shell_session.camera_track = capture_track ? capture_track : preview_track;
     shell_session.tutorial_active = tutorial_active;
     shell_session.killcam_possible = killcam_possible;
     shell_session.host_session_unclamped = !server_constraint.clamped();

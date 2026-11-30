@@ -194,8 +194,8 @@ std::optional<std::string> applyCaptureHud(std::string const& config_dir, std::s
     return std::nullopt;
 }
 
-CaptureTrackLoad loadCaptureTrack(std::string const& path) {
-    std::string const unreadable = "--capture-track: cannot read " + path;
+CaptureTrackLoad loadTrackFile(std::string const& path, std::string const& flag) {
+    std::string const unreadable = flag + ": cannot read " + path;
     std::error_code ec;
     if (!std::filesystem::is_regular_file(path, ec)) return {nullptr, unreadable};
     std::ifstream file(path, std::ios::binary);
@@ -207,9 +207,13 @@ CaptureTrackLoad loadCaptureTrack(std::string const& path) {
     if (!parsed.error.empty()) {
         std::string const where =
             parsed.line == 0 ? path : path + ":" + std::to_string(parsed.line);
-        return {nullptr, "--capture-track: " + where + ": " + parsed.error};
+        return {nullptr, flag + ": " + where + ": " + parsed.error};
     }
     return {std::make_shared<shell::CameraTrack const>(std::move(*parsed.track)), ""};
+}
+
+CaptureTrackLoad loadCaptureTrack(std::string const& path) {
+    return loadTrackFile(path, "--capture-track");
 }
 
 }  // namespace unbound::app

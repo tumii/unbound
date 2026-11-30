@@ -513,6 +513,15 @@ class Frame {
                     perform(command, event);
                     route.commands.push_back(command);
                 }
+                if (m_session.replay_mode && m_session.camera_track) {
+                    for (ShellCommand const& command : step.commands) {
+                        if (std::holds_alternative<SpectatorKey>(command) ||
+                            std::holds_alternative<ToggleView>(command) ||
+                            std::holds_alternative<SelectView>(command)) {
+                            m_s.camera_track.released = true;
+                        }
+                    }
+                }
                 CameraCommandOutput const camera_step =
                     applyCameraCommands(m_s.cameras, m_frame_in, step.commands, cameraContext(),
                                         m_s.request_ids, m_out.requests);
@@ -575,6 +584,9 @@ class Frame {
         if (pointer_out.hit) m_spectator_click = false;
         if (pointer_out.follow_agent.has_value()) {
             followFromHud(m_s.cameras, *pointer_out.follow_agent);
+            if (m_session.replay_mode && m_session.camera_track) {
+                m_s.camera_track.released = true;
+            }
         }
 
         syncFunnelFromView(m_s.funnel, m_view);
@@ -747,11 +759,20 @@ class Frame {
         context.ego_lock_face = m_in.ego_lock_face;
         m_out.frame = assembleFrame(m_s.assembly, m_frame_in, context, m_s.screen, m_s.cameras,
                                     m_s.death, m_s.funnel, m_s.reload);
-        if (m_session.replay_mode && m_session.camera_track && m_view.replay_playback.active) {
+        if (m_session.replay_mode && m_session.camera_track && m_out.requests.playback) {
+            PlaybackCommandKind const kind = m_out.requests.playback->kind;
+            if (kind == PlaybackCommandKind::k_faster || kind == PlaybackCommandKind::k_slower ||
+                kind == PlaybackCommandKind::k_reset || kind == PlaybackCommandKind::k_set_speed) {
+                m_s.camera_track.released = true;
+            }
+        }
+        if (m_session.replay_mode && m_session.camera_track && !m_s.camera_track.released &&
+            m_view.replay_playback.active) {
+            std::int64_t const track_ns =
+                displayedRecordingNs(m_view.replay_playback, sub_tick_frac);
             std::optional<CameraTrackShot> const shot =
-                cameraTrackShot(*m_session.camera_track,
-                                displayedRecordingNs(m_view.replay_playback, sub_tick_frac),
-                                *m_view.others, sub_tick_frac, m_out.controls.fov_target_deg);
+                cameraTrackShot(*m_session.camera_track, track_ns, *m_view.others, sub_tick_frac,
+                                m_out.controls.fov_target_deg);
             if (shot) {
                 m_out.frame.scene.camera_override = shot->pose;
                 m_out.frame.scene.fly_active = true;
@@ -760,6 +781,17 @@ class Frame {
                 m_out.frame.scene.look_view_pitch = shot->pose.pitch_rad;
                 m_out.frame.scene.fov_target_deg = shot->fov_deg;
                 m_out.frame.scene.fov_transition_ms = 0.0;
+            }
+            std::optional<int> const track_percent =
+                trackSpeedPercent(*m_session.camera_track, track_ns);
+            if (track_percent && *track_percent == m_view.replay_playback.percent) {
+                m_s.camera_track.last_speed_sent.reset();
+            } else if (track_percent && !m_view.replay_playback.paused &&
+                       !m_out.requests.playback &&
+                       m_s.camera_track.last_speed_sent != track_percent) {
+                issue(m_s.request_ids, m_out.requests,
+                      PlaybackCommand{0, PlaybackCommandKind::k_set_speed, 0, *track_percent});
+                m_s.camera_track.last_speed_sent = track_percent;
             }
         }
 

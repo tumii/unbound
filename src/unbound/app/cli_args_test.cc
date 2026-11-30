@@ -9,6 +9,7 @@
 #include <functional>
 #include <iostream>
 #include <iterator>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -394,6 +395,32 @@ TEST(CliArgsTest, CaptureFlagsLeaveTheOtherFlagsParsingAsBefore) {
     EXPECT_EQ(config.capture_args,
               (std::vector<std::string>{"--capture-speed", "25", "--capture-unknown", "x"}));
     EXPECT_TRUE(parse({"--host"}).capture_args.empty());
+}
+
+TEST(CliArgsTest, CameraTrackTakesTheFollowingEntry) {
+    EXPECT_EQ(parse({"--replay", "r.ubreplay", "--camera-track", "a.track"}).camera_track_path,
+              std::optional<std::string>{"a.track"});
+}
+
+TEST(CliArgsTest, ATrailingCameraTrackStoresAnEmptyPath) {
+    EXPECT_EQ(parse({"--camera-track"}).camera_track_path, std::optional<std::string>{""});
+}
+
+TEST(CliArgsTest, AnAbsentCameraTrackIsNullopt) {
+    EXPECT_FALSE(parse({}).camera_track_path.has_value());
+    EXPECT_FALSE(parse({"--replay", "r.ubreplay"}).camera_track_path.has_value());
+}
+
+TEST(CliArgsTest, CameraTrackLeavesTheModeAndExplicitModeAlone) {
+    unbound::app::NetConfig const alone = parse({"--camera-track", "a.track"});
+    unbound::app::NetConfig const none = parse({});
+    EXPECT_EQ(alone.mode, none.mode);
+    EXPECT_EQ(alone.explicit_mode, none.explicit_mode);
+    EXPECT_TRUE(alone.capture_args.empty());
+    unbound::app::NetConfig const replay = parse({"--replay", "r.ubreplay", "--camera-track", "a"});
+    EXPECT_EQ(replay.mode, unbound::app::NetMode::k_replay);
+    EXPECT_EQ(replay.replay_path, "r.ubreplay");
+    EXPECT_TRUE(replay.explicit_mode);
 }
 
 }  // namespace

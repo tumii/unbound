@@ -54,6 +54,8 @@ NetConfig parseNetConfig(int argc, char** argv, std::uint16_t default_port) {
             config.mode = NetMode::k_replay;
             if (i + 1 < argc) config.replay_path = argv[++i];
             config.explicit_mode = true;
+        } else if (arg == "--camera-track") {
+            config.camera_track_path = i + 1 < argc ? std::string(argv[++i]) : std::string();
         } else if (arg == "--model-shot") {
             config.mode = NetMode::k_model_shot;
             config.explicit_mode = true;
