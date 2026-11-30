@@ -936,6 +936,21 @@ cc_test(
     ],
 )
 
+# The shipped capture HUD presets load and hold their spectator element types.
+cc_test(
+    name = "capture_hud_presets_test",
+    srcs = ["capture_hud_presets_test.cc"],
+    data = ["//configs:capture_hud_cfgs"],
+    deps = [
+        ":replay_capture",
+        "//src/unbound/config",
+        "//src/unbound/render:hud_layout",
+        "//src/unbound/shell:hud_state",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # One offline capture end to end over a recorded replay with fake screenshots.
 cc_test(
     name = "capture_run_test",
