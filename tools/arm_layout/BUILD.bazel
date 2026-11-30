@@ -44,9 +44,9 @@ cc_library(
 )
 
 # The hold search: measures a suit's hold curves against the hold rules (reach, joint limits, no
-# clip, view cover and visibility, aim error) and refines them locally within a time budget.
+# clip, view cover and visibility, aim error) and refines them locally within an evaluation cap
+# per key.
 # Tool only; nothing in the game links it.
-# ISSUE 26-11-17-15 Hold search ends with hard failures on main's medium medium
 cc_library(
     name = "hold_search",
     srcs = ["hold_search.cpp"],
@@ -264,10 +264,11 @@ cc_test(
     ],
 )
 
-# Smoke: one bounded hold refinement finishes within its budget and reports its own result.
+# Test contract of the capped hold refinement (cap of one, cap bound, self-reported counts,
+# never worse, determinism) with small caps, and the medium/medium smoke.
 cc_test(
     name = "hold_search_smoke_test",
-    size = "small",
+    size = "large",
     srcs = ["hold_search_smoke_test.cc"],
     data = ["//src/unbound/animation:joint_limit_tables"],
     tags = ["exclusive"],
@@ -275,7 +276,7 @@ cc_test(
         ":hold_search",
         "//src/unbound/animation:joint_limits",
         "//unbound/common:suit",
-        "//unbound/common:weapon",
+        "//unbound/common:units",
         "//unbound/modelling:hold_table",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
