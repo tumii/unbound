@@ -110,4 +110,9 @@ A map change keeps the renderer (device, vsync, ImGui backend, suit meshes) and 
 MERGED e8ad78c, 889 unit + 16 smoke (+ 6 GPU tests passed on the display).
 Checklist: STATUS unchanged; presentation touched: map change bullet; issues touched: 26-10-21-13 closed by the coder, 26-11-30-11 filed with its code link; PLAYTEST touched: P-REN-137; KEYS unchanged; MAP unchanged (no new header); plan deleted; worktree removed; no journals.
 
+### grapple-aim-legibility
+The grapple aim line starts at the launcher front; it is opaque to an orb only when the hook would attach, otherwise half-translucent with a red X; the rope's first leg no longer jumps ahead of the camera. Clean round 1 (reviewer nits only); main merged into the branch twice (red-main fix, then renderer-map-swap) and the suit stayed green. Art critic mergeable: the mid-air start is gone, but in first person the launcher sits at the top right, so the line comes down from there, and the X's red is fixed; both in 26-11-30-12. Issue 26-09-28-04 lost its grey-orb sentence.
+MERGED 449f1f9, 890 unit + 16 smoke.
+Checklist: STATUS unchanged; presentation touched: grapple aim sentence; issues touched: 26-09-13-01 (b) closed by the coder, 26-09-28-04 rewritten (and its code link title), 26-11-30-12 filed with its code link; PLAYTEST touched: P-WPN-93, P-WPN-57 lines updated; KEYS unchanged; MAP unchanged (new leaf grapple_aim_mark covered by the render line); plan deleted; worktree removed; no journals.
+
 ## Points of attention

@@ -1240,7 +1240,7 @@ void addTrajectoryTube(unbound::render3d::EntityRenderer& entity_renderer,
 ///     drawGrappleNoAttachMark3d (hud_overlays_3d.hpp), not here.
 ///   Fewer than two path points: nothing. A zero-length pair is skipped, the rest still drawn.
 /// \pre `viewport_px_per_radian > 0`.
-/// \todo ISSUE 26-09-28-04 Aim aids art: grey orb, 1 px beam, owner's body blocks beam
+/// \todo ISSUE 26-09-28-04 Aim aids art: 1 px beam, owner's body blocks beam
 void addGrappleAim(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::GrappleAimOverlay const& aim, unbound::render3d::Vec3 const& start_mm,
                    unbound::render3d::Vec3 const& camera_pos_mm, double viewport_px_per_radian);
