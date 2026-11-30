@@ -996,6 +996,23 @@ Settings: local `./play`, default `hud` config (delete the personal hud file so 
   - Wrong: a crash or black world after the change, an old trail or debris piece, a shadow on rolling_hills, a frozen ImGui (clicks dead).
   - Repeat once with the 2D backend (`render_mode = 2d`): same, minus shadows.
   - Also watch stdout: no `renderer rebuild ... failed` line.
+- P-REN-138 Shoulder flames when jetting straight back. Stills: `generated/sv/shoulder-pass-slide/` (`tools/scene_viewer/scenes/thruster_shoulder_pass_a_jet_back.sh`; the light runs dry near 1 s, so only its 700 ms shot shows flames). `./play`, graphics `self_view = high`, `suit_model = mesh`, flat map, each suit (light, medium, heavy), each faction.
+  1. First person, look level, hold jet and back (no up/down) until moving back fast.
+     - Correct: two flames enter the view from the left and right edges, pointing forward past the shoulders.
+     - Wrong: no flame at all.
+     - Over-corrected: a flame crossing the screen centre or the crosshair.
+  2. Same, looking 20° up and 40° down.
+     - Correct: flames in every case.
+  3. Third person (chase camera), level look, same input.
+     - Correct: both shoulder orbs lit, flames forward along the arms' outside, clear of the shoulder balls.
+     - Wrong: a flame through a shoulder ball.
+     - Over-corrected: the orb visibly far from the shoulder, its trunk stretched.
+  4. From the side at 3 m, release back, then press it again.
+     - Correct: the shoulder orbs move out a few centimetres as they turn forward, and back as they turn up or down.
+     - Wrong: an orb jumping.
+  5. Look at the pack's upper corners above the shoulders.
+     - Wrong: a new notch or hole that was not there before.
+  - Judge: at `self_view high` the backpedal flames run from the lower corners to near the crosshair (four on the heavy); say whether that clutters play.
 - P-HUD-01 Minimap (`ubdev_rolling_hills`, HUD tab line 15; sizes and ranges are in `tools/scene_viewer/scenes/hud_a_minimap.sh`):
   - `range=200`: scrolls to map edge, outside is background, no jump.
   - F8 alive: minimap stays, white ring vanishes; following a bot gives it the ring and centres on it when `range>0` (Wrong: minimap gone without a body).
