@@ -128,6 +128,7 @@ def in_tower(frame, st):
     return abs(u) <= 40.0 and abs(v) <= 40.0 and 51.4 <= z <= 54.6
 
 
+# ISSUE 26-11-30-17 katabatic_t2: the side tower's kept room still shows voxel stair-steps at its wall feet
 def clip_to_deck(frame, st):
     """The kept stowr6 room box `st` cut back to the deck footprint, as a new dict. None when
     `st` is not a box of that frame within 40 m with its bottom in [53.95, 61.95) m, or already
