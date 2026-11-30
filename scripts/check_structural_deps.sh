@@ -195,8 +195,8 @@ fi
 # 14. //src/unbound/shell holds the app shell's frame logic, SDL- and ImGui-free and off the session
 # stack: no target under it, tests included, depends on SDL3 or ImGui (//third_party/sdl3,
 # @sdl3_src, @sdl3_windows, @imgui) or on anything in //src/unbound/{app,physics,server,client,net,
-# sync,platform,session}, and of //src/unbound/replay only :status and :format. Fails (never passes
-# vacuously) when the query errors or //src/unbound/shell/... matches no target.
+# sync,platform,session}, and of //src/unbound/replay only :status, :format and :time_remap.
+# Fails (never passes vacuously) when the query errors or //src/unbound/shell/... matches no target.
 if ! targets=$(bazel query '//src/unbound/shell/...' 2>&1); then
     fail "bazel query //src/unbound/shell/... succeeds" "$targets"
 fi
@@ -206,9 +206,9 @@ fi
 if ! shell_deps=$(bazel query 'deps(//src/unbound/shell/...)' 2>/dev/null); then
     fail "bazel query 'deps(//src/unbound/shell/...)' succeeds" "$shell_deps"
 fi
-out=$(printf '%s\n' "$shell_deps" | grep -E '^(//third_party/sdl3|//third_party/imgui|@+[^/]*(sdl3|imgui)[^/]*//)|^//src/unbound/(app|physics|server|client|net|sync|platform|session)[:/]|^//src/unbound/replay[:/]' | grep -vE '^//src/unbound/replay:(status|format|status\.hpp|replay_format\.(hpp|cpp))$' || true)
+out=$(printf '%s\n' "$shell_deps" | grep -E '^(//third_party/sdl3|//third_party/imgui|@+[^/]*(sdl3|imgui)[^/]*//)|^//src/unbound/(app|physics|server|client|net|sync|platform|session)[:/]|^//src/unbound/replay[:/]' | grep -vE '^//src/unbound/replay:(status|format|time_remap|status\.hpp|replay_format\.(hpp|cpp)|time_remap\.(hpp|cpp))$' || true)
 if [ -n "$out" ]; then
-    fail "deps(//src/unbound/shell/...) has no SDL3, ImGui, app, physics, server, client, net, sync, platform or session label, and of replay only :status and :format" "$out"
+    fail "deps(//src/unbound/shell/...) has no SDL3, ImGui, app, physics, server, client, net, sync, platform or session label, and of replay only :status, :format and :time_remap" "$out"
 fi
 
 # 15. the simulation never times itself through the recorder: no library or binary in the sim-side
