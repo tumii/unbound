@@ -458,6 +458,7 @@ TEST(CompactPodsRowsTest, TheChecksFiringIsTheDrawnFiring) {
                     thrusterCheckFiring(suit, clearanceOf(suit), scene, e, k_flame);
                 PlayerState jetting = scene.state;
                 jetting.live.body.jet_thrust_dir = exhaust * -1.0;
+                jetting.live.look.held.thrust_z = 1;
                 render::ThrusterPodPoses const p = render::thrusterPodPoses(
                     jetting, AgentPresentation{}, scene.aim, scene.motion, clearanceOf(suit));
                 ASSERT_EQ(f.count, p.count);

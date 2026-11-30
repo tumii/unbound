@@ -430,6 +430,7 @@ Vec3<double> const k_level_board{0.0, 0.0, 1.0};
 TEST(ThrusterDemandTest, JettingWithThrustExhaustsAgainstIt) {
     PlayerState state;
     state.live.body.jetting = true;
+    state.live.look.held.thrust_z = 1;
     state.live.body.jet_thrust_dir = Vec3<double>{0.6, 0.0, 0.8};
     ThrusterDemand const d = thrusterDemand(state, AgentPresentation{}, k_level_board);
     EXPECT_TRUE(d.lit);
@@ -445,6 +446,7 @@ TEST(ThrusterDemandTest, JettingExhaustsAgainstEveryStoredDirection) {
           Vec3<double>{-0.5774, 0.5774, 0.5774}}) {
         PlayerState state;
         state.live.body.jetting = true;
+        state.live.look.held.thrust_z = 1;
         state.live.body.jet_thrust_dir = dir;
         ThrusterDemand const d = thrusterDemand(state, AgentPresentation{}, k_level_board);
         EXPECT_TRUE(d.lit);
@@ -458,6 +460,7 @@ TEST(ThrusterDemandTest, JettingExhaustsAgainstEveryStoredDirection) {
 TEST(ThrusterDemandTest, JettingWithZeroThrustDirectionExhaustsStraightDown) {
     PlayerState state;
     state.live.body.jetting = true;
+    state.live.look.held.thrust_z = 1;
     ThrusterDemand const d = thrusterDemand(state, AgentPresentation{}, k_level_board);
     EXPECT_TRUE(d.lit);
     expectDirNear(d.exhaust, Vec3<double>{0.0, 0.0, -1.0});
@@ -494,6 +497,7 @@ TEST(ThrusterDemandTest, JettingTakesPrecedenceOverTheAssist) {
     double const s2 = std::sqrt(0.5);
     PlayerState state;
     state.live.body.jetting = true;
+    state.live.look.held.thrust_z = 1;
     AgentPresentation presentation;
     presentation.ski_lock_assisting = true;
     state.live.body.jet_thrust_dir = Vec3<double>{0.0, 0.0, 1.0};
@@ -556,6 +560,7 @@ std::vector<PodDemand> podDemands(suit::SuitType suit) {
     PlayerState const idle = podState(suit);
     PlayerState jetting = idle;
     jetting.live.body.jetting = true;
+    jetting.live.look.held.thrust_z = 1;
     Vec3<double> const up_forward = normalized(Vec3<double>{0.0, 2000.0, 9000.0});
     auto grid = [](double v) { return std::round(v * 10000.0) / 10000.0; };
     jetting.live.body.jet_thrust_dir =
@@ -748,6 +753,7 @@ void expectPodVecNear(Vec3<double> const& got, Vec3<double> const& want) {
 PlayerState jettingUpState(suit::SuitType suit) {
     PlayerState state = podState(suit);
     state.live.body.jetting = true;
+    state.live.look.held.thrust_z = 1;
     state.live.body.jet_thrust_dir = Vec3<double>{0.0, 0.0, 1.0};
     return state;
 }
@@ -1003,6 +1009,7 @@ PlayerState slewJetState(suit::SuitType suit, Vec3<double> const& thrust) {
     PlayerState state = podState(suit);
     state.spawn.agent_id = 7;
     state.live.body.jetting = true;
+    state.live.look.held.thrust_z = 1;
     Vec3<double> const d = normalized(thrust);
     auto grid = [](double v) { return std::round(v * 10000.0) / 10000.0; };
     state.live.body.jet_thrust_dir = Vec3<double>{grid(d.x), grid(d.y), grid(d.z)};
@@ -1235,7 +1242,7 @@ TEST(SlewedThrusterPodPosesSmoke, TheMediumsShouldersSlideOutOnTheirForwardDownJ
     }
 }
 
-TEST(SlewedThrusterPodPosesTest, AFiringPodsCentreIsSlidForItsTargetAxis) {
+TEST(SlewedThrusterPodPosesTest, AFiringPodOnItsTargetHasItsCentreSlidForItsTargetAxis) {
     for (suit::SuitType const suit : k_pod_suits) {
         SCOPED_TRACE(suit::name(suit));
         int firing = 0;
@@ -1244,6 +1251,7 @@ TEST(SlewedThrusterPodPosesTest, AFiringPodsCentreIsSlidForItsTargetAxis) {
             SlewFrame const& fr = frames[n];
             for (std::size_t i = 0; i < fr.in.count; ++i) {
                 if (!fr.out.pods[i].firing) continue;
+                if (magnitude(fr.out.pods[i].axis - fr.in.pods[i].axis) != 0.0) continue;
                 ++firing;
                 SCOPED_TRACE(::testing::Message() << "frame " << n << " pod " << i);
                 Vec3<double> const t = inPodBone(fr.in, suit, i, fr.in.pods[i].axis);
@@ -1285,7 +1293,7 @@ TEST(SlewedThrusterPodPosesTest, MidSlewTheCentreFollowsTheDrawnAxisNotTheTarget
             Vec3<double> const to =
                 podSlideWorld(in, suit, i, inPodBone(in, suit, i, in.pods[i].axis));
             if (magnitude(to - from) <= 1.0) continue;
-            EXPECT_FALSE(out.pods[i].firing);
+            EXPECT_EQ(out.pods[i].firing, in.pods[i].firing && settled.pods[i].firing);
             Vec3<double> const slide = out.pods[i].center_mm - in.pods[i].center_mm;
             bool const differs = magnitude(slide - from) > 1e-6 && magnitude(slide - to) > 1e-6;
             between += differs ? 1 : 0;
@@ -1478,6 +1486,7 @@ void forEveryDarkPod(Check const& check) {
                                      << yaw << " " << pitch);
                         PlayerState state = podState(suit);
                         state.live.body.jetting = true;
+                        state.live.look.held.thrust_z = 1;
                         state.live.body.jet_thrust_dir = Vec3<double>{
                             std::cos(pitch * k) * std::cos(yaw * k),
                             std::cos(pitch * k) * std::sin(yaw * k), std::sin(pitch * k)};

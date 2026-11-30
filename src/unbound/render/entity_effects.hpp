@@ -44,6 +44,7 @@
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/deployable.hpp"
 #include "unbound/state/flag.hpp"
+#include "unbound/state/rules.hpp"
 
 namespace unbound {
 struct GameMap;
@@ -345,32 +346,47 @@ void addSkiDish(unbound::render3d::EntityRenderer& entity_renderer,
                 std::optional<SkiDishDraw> const& draw, unbound::GameMap const& map,
                 SDL_FColor effect_color, std::optional<SkiDiscLean> const& lean);
 
-/// \brief What a suit's thrusters want this frame: the world exhaust direction and whether they
-///   are lit.
+/// \brief What a suit's thrusters want this frame: the world exhaust direction, whether they are
+///   lit, whether the pods aim along `exhaust` at all (lit, or pre-aimed while dark), and whether
+///   they show the hover fan instead.
 struct ThrusterDemand {
     unbound::Vec3<double> exhaust;  ///< unit, world
     bool lit = false;
+    bool aimed = false;
+    bool hover_fan = false;
 };
 
-/// \brief The thruster demand of `state`, whose drawn board (feet) faces `board_up`.
+/// \brief The thruster demand of `state`, whose drawn board (feet) faces `board_up`, steered
+///   under `constraint`.
 /// \pre `board_up` unit.
-/// \detail By case, first match:
-///   - `state.live.body.jetting`: lit; exhaust `-normalized(state.live.body.jet_thrust_dir)` when
-///     its squared length exceeds 0.25 (a stored unit direction, renormalized so the exhaust is
-///     unit despite the storage grid), else `(0, 0, -1)`.
-///   - `presentation.ski_lock_assisting` (the steadying jets of a ski lock): lit; exhaust
-///   `(board_up.x, board_up.y, -board_up.z)` -- down and away from the face (the
-///     board's sole faces the wall, so its up points away from it), so the reaction pushes the
-///     suit up and onto the face. With a level `board_up` of (0, 0, 1) the exhaust is (0, 0, -1).
-///   - otherwise: not lit; exhaust `(0, 0, -1)`.
-///   With `FrameScene::body_motion` off the
+/// \detail With `h = state.live.look.held`, `A = steerAxes(h)`, `w =
+///   steerWalkDirection(constraint, steerViewForward(state.live.look.view_yaw), A.x, A.f)`
+///   (kinematics/steer.hpp, the sim's own composition), `t = state.live.body.jet_thrust_dir`,
+///   `has_thrust = |t|² > 0.25`, `slow = |state.live.body.velocity| <
+///   k_thruster_hover_fan_speed_mm_s` (mm/s; animation/thruster_hover_fan.hpp). By case, first
+///   match:
+///   - `state.live.body.jetting` and `jetHovers(w, A.z)` (a hover): `hover_fan = slow`,
+///     `aimed = true`, `lit = has_thrust`, exhaust `-normalized(t)` when `has_thrust`, else
+///     `(0, 0, -1)`. So a hover with zero thrust (a climb braked by gravity alone) is dark.
+///   - `state.live.body.jetting`: lit, aimed; exhaust `-normalized(t)` when `has_thrust` (a stored
+///     unit direction, renormalized so the exhaust is unit despite the storage grid), else
+///     `(0, 0, -1)`.
+///   - `presentation.ski_lock_assisting` (the steadying jets of a ski lock): lit, aimed; exhaust
+///     `(board_up.x, board_up.y, -board_up.z)` -- down and away from the face (the board's sole
+///     faces the wall, so its up points away from it), so the reaction pushes the suit up and onto
+///     the face. With a level `board_up` of (0, 0, 1) the exhaust is (0, 0, -1).
+///   - `d = (w.x, w.y, h.jet_held ? A.z : 0)` with `|d|² > 1e-9` (pre-aim: the exhaust a jet would
+///     burn along if pressed now): not lit, aimed, exhaust `-normalized(d)`.
+///   - otherwise: not lit, not aimed, exhaust `(0, 0, -1)`.
+///   `hover_fan` implies `aimed`; `lit` implies `aimed`. With `FrameScene::body_motion` off the
 ///   renderer poses the feet unrolled, so the `board_up` it passes is world up and the steadying
 ///   exhaust is straight down. Pure.
 /// \detail `presentation` is the agent's (kinematics/presentation_fold.hpp), passed to every pose
 ///   call that reads it.
-[[nodiscard]] ThrusterDemand thrusterDemand(unbound::PlayerState const& state,
-                                            unbound::AgentPresentation const& presentation,
-                                            unbound::Vec3<double> const& board_up);
+[[nodiscard]] ThrusterDemand thrusterDemand(
+    unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
+    unbound::Vec3<double> const& board_up,
+    unbound::MovementConstraint const& constraint = unbound::freeHeading());
 
 /// \brief One pod as drawn: centre (mm, world), unit exhaust axis (world), whether it fires, its
 ///   unit rest exhaust direction (world), and where it grows from the body: its root (mm, world)
@@ -406,47 +422,61 @@ struct ThrusterPodPoses {
 ///   `torsoSkeletonPose`. `count = suitThrusters(state.spawn.suit_type).size()`; orb `i` (`spec`,
 ///   bone `B = thrusterBone(spec)`, frame `F = torso.bones[B]`) has `center_mm = restPointOn(
 ///   state.spawn.suit_type, torso, B, spec.center)` in mm and input axes `F.right, F.forward,
-///   F.up`; with `D = thrusterDemand(state, presentation, torso.bones[k_right_foot].up)` (the
-///   foot's up is the board's) and `fires = thrusterFiring(state.spawn.suit_type, clearance,
-///   inputs, detail::headingBasis(aim.frame).horizontal, D.exhaust, D.lit,
-///   k_thruster_flame_length_mm)`, `pods[i] = {center_mm, A, fires[i].firing, idle_axis}`,
-///   `A = fires[i].axis` unless `D` is lit and the pod is dark, `idle_axis = F.right a.x +
-///   F.forward a.y + F.up a.z` with `a = k_thruster_idle_axis` (animation/thruster_firing.hpp),
-///   unit; when `D` is not lit, `axis == idle_axis`. With `R` the pod's `thrusterRoots` entry and
+///   F.up`; `pods[i] = {center_mm, axis, firing, idle_axis}` with `idle_axis = F.right a.x +
+///   F.forward a.y + F.up a.z`, `a = k_thruster_idle_axis` (animation/thruster_firing.hpp), unit,
+///   and with `D = thrusterDemand(state, presentation, torso.bones[k_right_foot].up, constraint)`
+///   (the foot's up is the board's):
+///   - `D.hover_fan`: pod `i` with `v_i = F_i(thrusterHoverFanAxis(role_i, side_i))` (its bone's
+///     axes to world): `firing = D.lit && thrusterPodAllows(state.spawn.suit_type, clearance,
+///     inputs, i, v_i, k_thruster_flame_length_mm)`; `axis = v_i` when firing, else the calm pose
+///     below with `v_i` in place of `D.exhaust`.
+///   - otherwise: `fires = thrusterFiring(state.spawn.suit_type, clearance, inputs,
+///     detail::headingBasis(aim.frame).horizontal, D.exhaust, D.aimed,
+///     k_thruster_flame_length_mm)`; `firing = fires[i].firing && D.lit`; `axis = fires[i].axis`
+///     unless `D.aimed` and `!fires[i].firing`, when it is the calm pose. So a pre-aimed pod
+///     (`D.aimed`, not lit) points where it would fire and fires nothing; when `D` is not aimed,
+///     `axis == idle_axis` and nothing fires.
+///   With `R` the pod's `thrusterRoots` entry and
 ///   `G = torso.bones[R.bone]`: `root_mm = restPointOn(state.spawn.suit_type, torso, R.bone,
 ///   R.point)` in mm, `root_tangent = G.right t.x
 ///   + G.forward t.y + G.up t.z`, `t = R.tangent`, unit; `arrival_reach_mm = R.arrival_reach_mm`,
 ///   `arrival_reach_long_mm = R.arrival_reach_long_mm`.
-///   So a root rides the root's bone, which need not be the pod's. A dark pod under a lit `D` holds
-///   a calm pose instead of `fires[i].axis`: with `u = unit(center_mm - root_mm)`, `A = D.exhaust`
-///   when its bone-frame direction is not `thrusterForbidden` and `D.exhaust · u >= 0` (a pod dark
-///   only for clearance stays on the exhaust, so it does not move when it lights); otherwise `A` is
-///   the jet direction allowed by `thrusterForbiddenMask`, in the pod's bone axes, nearest
-///   `D.exhaust` among those with `direction · u >= 0`, or `idle_axis` when there is none. Ties for
-///   nearest go to the lowest `k`. So under a lit `D` a dark pod's outlet does not face its own
-///   root (`A · u >= 0`), unless no allowed direction qualifies and it falls back on `idle_axis`,
-///   which carries no such bound: `idle_axis` itself may face the root (the heavy's waist pods),
-///   and without a lit `D` every pod rests on it. Consequence: each chest orb's centre, expressed
-///   in the posed `k_backpack` part's frame (`frame_origin`, `frame_right`, `frame_forward`,
-///   `frame_up` of `posedBodyPartPoses`), does not depend on `aim` or `motion` (within 1e-6 mm);
-///   each heel orb's likewise in its `k_foot` part's frame. Pure.
+///   So a root rides the root's bone, which need not be the pod's. The calm pose of a dark pod
+///   under an aimed `D`, for the direction it is given (`D.exhaust`, or `v_i` in the fan): with `u
+///   = unit(center_mm - root_mm)`, `A = D.exhaust` when its bone-frame direction is not
+///   `thrusterForbidden` and `D.exhaust · u >= 0` (a pod dark only for clearance stays on the
+///   exhaust, so it does not move when it lights); otherwise `A` is the jet direction allowed by
+///   `thrusterForbiddenMask`, in the pod's bone axes, nearest `D.exhaust` among those with
+///   `direction · u >= 0`, or `idle_axis` when there is none. Ties for nearest go to the lowest
+///   `k`. So under an aimed `D` a dark pod's outlet does not face its own root (`A · u >= 0`),
+///   unless no allowed direction qualifies and it falls back on `idle_axis`, which carries no such
+///   bound: `idle_axis` itself may face the root (the heavy's waist pods), and without an aimed `D`
+///   every pod rests on it. Consequence: each chest orb's centre, expressed in the posed
+///   `k_backpack` part's frame (`frame_origin`, `frame_right`, `frame_forward`, `frame_up` of
+///   `posedBodyPartPoses`), does not depend on `aim` or `motion` (within 1e-6 mm); each heel orb's
+///   likewise in its `k_foot` part's frame. Pure.
 /// \detail `presentation` is the agent's (kinematics/presentation_fold.hpp), passed to every pose
 ///   call that reads it.
-[[nodiscard]] ThrusterPodPoses thrusterPodPoses(unbound::PlayerState const& state,
-                                                unbound::AgentPresentation const& presentation,
-                                                unbound::WeaponAim const& aim,
-                                                unbound::BodyMotion const& motion,
-                                                unbound::ThrusterClearance const& clearance);
+[[nodiscard]] ThrusterPodPoses thrusterPodPoses(
+    unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
+    unbound::WeaponAim const& aim, unbound::BodyMotion const& motion,
+    unbound::ThrusterClearance const& clearance,
+    unbound::MovementConstraint const& constraint = unbound::freeHeading());
 
 /// \brief `poses` with every pod's axis slewed through `hold`, its centre slid with that axis,
-///   and `firing` kept only on pods that have reached their axis.
+///   and `firing` kept on pods that have reached their axis or were drawn firing the frame before.
 /// \pre `poses` is `thrusterPodPoses(state, ...)` of this frame.
 /// \detail For pod `i < poses.count`, with `F = poses.torso.bones[thrusterBone(suitThrusters(
 ///   state.spawn.suit_type)[i])]` and `t_i = (dot(F.right, A), dot(F.forward, A), dot(F.up, A))`,
 ///   `A = poses.pods[i].axis`: `aims = resolveThrusterAims(hold, state.spawn.agent_id, {t_i},
 ///   pose_ns)`. The result's pod `i` has `axis = poses.pods[i].axis` when `aims[i].on_target`,
 ///   else `F.right * a.x + F.forward * a.y + F.up * a.z` with `a = aims[i].axis_in_bone`;
-///   `firing = poses.pods[i].firing && aims[i].on_target`; `center_mm = poses.pods[i].center_mm
+///   `firing = poses.pods[i].firing && (aims[i].on_target || L_i)`, `L_i` the entry's `lit[i]`
+///   (animation/thruster_slew.hpp) as it stood before this call (false for a new entry); then the
+///   entry's `lit[i] = firing` for `i < poses.count`. So a pod that was firing keeps its flame
+///   along its turning axis until its target stops firing, and a pod lighting from dark waits until
+///   it arrives. A second call with the same `pose_ns` and the same poses returns the same result.
+///   `center_mm = poses.pods[i].center_mm
 ///   + F.right s.x + F.forward s.y + F.up s.z` with `s = thrusterSlideMm(suit, role_i, side_i,
 ///   aims[i].axis_in_bone)` (modelling/suit/thruster_slide.hpp): the orb slides with its drawn
 ///   axis, by zero for a role without a row (heel, waist), for a shoulder when
@@ -456,7 +486,9 @@ struct ThrusterPodPoses {
 ///   `poses.pods[i]`
 ///   (`arrival_reach_mm`, `arrival_reach_long_mm`), so the trunk's arrival follows its drawn axis.
 ///   `torso`, `count` and every other pod field but `arrival_reach_mm` are those of `poses`. So a
-///   firing pod's axis is exactly the one `thrusterPodPoses` gave it, and its centre is the slid
+///   pod that lights from dark does so on exactly the axis `thrusterPodPoses` gave it; a pod kept
+///   lit through a turn fires along its drawn axis, which `thrusterPodAllows` did not check. A
+///   firing pod's centre is the slid
 ///   centre `thrusterPodAllows` checked its flame from.
 [[nodiscard]] ThrusterPodPoses slewedThrusterPodPoses(unbound::ThrusterAimHold& hold,
                                                       unbound::PlayerState const& state,
@@ -465,7 +497,8 @@ struct ThrusterPodPoses {
 
 /// \brief The pods `addThrusters` draws for `state` this frame, without drawing them:
 ///   `slewedThrusterPodPoses(aim_hold, state, thrusterPodPoses(state, presentation, aim, motion,
-///   meshes.clearance[s][n]), pose_ns)` with `s = state.spawn.suit_type` as an index and `n =
+///   meshes.clearance[s][n], constraint), pose_ns)` with `s = state.spawn.suit_type` as an index
+///   and `n =
 ///   thrusterTuckStep(flightTuckOf(state.spawn.suit_type, motion))`. Steps `aim_hold` exactly as
 ///   that call does.
 /// \pre `aim.frame` unit; every field of `motion` finite; `meshes.clearance` filled (as for
@@ -473,20 +506,23 @@ struct ThrusterPodPoses {
 [[nodiscard]] ThrusterPodPoses drawnThrusterPodPoses(
     unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
     unbound::WeaponAim const& aim, unbound::BodyMotion const& motion, SuitMeshTable const& meshes,
-    unbound::ThrusterAimHold& aim_hold, std::int64_t pose_ns);
+    unbound::ThrusterAimHold& aim_hold, std::int64_t pose_ns,
+    unbound::MovementConstraint const& constraint = unbound::freeHeading());
 
 /// \brief The thrusters (`suitThrusters`, //unbound/modelling:suit; `thrusterFiring`,
 ///   animation/thruster_firing.hpp), drawn from `P = slewedThrusterPodPoses(aim_hold, state,
-///   thrusterPodPoses(state, presentation, aim, motion, meshes.clearance[suit][n]), pose_ns)` with
+///   thrusterPodPoses(state, presentation, aim, motion, meshes.clearance[suit][n], constraint),
+///   pose_ns)` with
 ///   `n = thrusterTuckStep(flightTuckOf(suit, motion))`, one pod body plus, when firing, its flame
-///   and backfire. A pod still turning toward its axis is drawn dark: no flame, no backfire, the
-///   idle dish. The dish colour of a pod is `scaledRgb(effect_color, k_thruster_dish_idle_scale)`
-///   while dark and `lerpToWhite(effect_color, k_thruster_outlet_firing_whiten)` while firing; its
-///   dish glow is `k_glow_peak_thruster_dish_idle` while dark (below the bloom threshold) or
-///   `glowForAlpha( k_glow_thruster_outlet_firing, 1)` while firing. The pod body follows the style
-///   `S`: `factionStyle(meshes.faction).thrusters` in `k_mesh`, `k_orb` in `k_body` and
-///   `k_capsule`. A heel pod (`isHeelThruster(spec.role)`) draws, whatever `S` and `model`, only
-///   the `k_orb` orb mesh below: no stilt, stalk, bell, nozzle disc or antenna.
+///   and backfire. A pod turning toward its axis is drawn dark unless it was drawn firing the
+///   frame before (`slewedThrusterPodPoses`): no flame, no backfire, the idle dish. The dish colour
+///   of a pod is `scaledRgb(effect_color, k_thruster_dish_idle_scale)` while dark and
+///   `lerpToWhite(effect_color, k_thruster_outlet_firing_whiten)` while firing; its dish glow is
+///   `k_glow_peak_thruster_dish_idle` while dark (below the bloom threshold) or `glowForAlpha(
+///   k_glow_thruster_outlet_firing, 1)` while firing. The pod body follows the style `S`:
+///   `factionStyle(meshes.faction).thrusters` in `k_mesh`, `k_orb` in `k_body` and `k_capsule`. A
+///   heel pod (`isHeelThruster(spec.role)`) draws, whatever `S` and `model`, only the `k_orb` orb
+///   mesh below: no stilt, stalk, bell, nozzle disc or antenna.
 ///   - `k_orb`: one `addRigidMesh(meshes.pod_mesh[suit], center_mm, ...)` (the `buildThrusterOrb`
 ///     of the suit's orb radius) with forward `axis`, in the model's palette (`k_body`,
 ///     `k_capsule`: `mannequinPalette(armor_color, body_color)`; `k_mesh`:
@@ -540,7 +576,8 @@ struct ThrusterPodPoses {
 ///   `kinematics/jet_ground_effect.hpp`'s own cast. Lighting: `setLighting` is never called; every
 ///   draw keeps the lighting current at the call. The caller passes the same `aim` and `motion`
 ///   it passes to `addSuitBody` for that agent, so the pods ride the drawn torso. Returns the
-///   poses it drew from, `drawnThrusterPodPoses` of its arguments (it calls that function once):
+///   poses it drew from, `drawnThrusterPodPoses` of its arguments, `constraint` included (it calls
+///   that function once):
 ///   pod `i`'s flame is drawn exactly when `pods[i].firing`.
 /// \pre `aim.frame` unit; every field of `motion` finite. `meshes` filled for the `EntityRenderer`
 /// drawn into.
@@ -553,14 +590,13 @@ struct ThrusterPodPoses {
 /// \todo ISSUE 26-11-16-06 DEEP feet shots: leftovers seen around the boots
 /// \todo ISSUE 26-11-16-03 addThrusters piece counts are untestable
 /// \todo ISSUE 26-11-16-04 Thruster roots float when the camera is inside a suit
-ThrusterPodPoses addThrusters(unbound::render3d::EntityRenderer& entity_renderer,
-                              unbound::GameMap const& map, unbound::PlayerState const& state,
-                              unbound::AgentPresentation const& presentation,
-                              unbound::TickPoint now, unbound::WeaponAim const& aim,
-                              SDL_FColor body_color, SDL_FColor armor_color,
-                              SDL_FColor effect_color, unbound::BodyMotion const& motion,
-                              SuitModel model, SuitMeshTable const& meshes,
-                              unbound::ThrusterAimHold& aim_hold, std::int64_t pose_ns);
+ThrusterPodPoses addThrusters(
+    unbound::render3d::EntityRenderer& entity_renderer, unbound::GameMap const& map,
+    unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
+    unbound::TickPoint now, unbound::WeaponAim const& aim, SDL_FColor body_color,
+    SDL_FColor armor_color, SDL_FColor effect_color, unbound::BodyMotion const& motion,
+    SuitModel model, SuitMeshTable const& meshes, unbound::ThrusterAimHold& aim_hold,
+    std::int64_t pose_ns, unbound::MovementConstraint const& constraint = unbound::freeHeading());
 
 /// \brief The melee swing trail: `render/melee_trail.hpp`'s `buildMeleeTrail`'s slabs as
 ///   translucent boxes at each slab's own alpha, in `effect_color` -- EXCEPT while the melee slot
