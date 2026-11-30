@@ -7599,7 +7599,7 @@
     },
     {
       "kind": "course",
-      "name": "booth_wrist_crossbow",
+      "name": "booth_impaler_xs",
       "z_span_mm": [
         29000,
         32000
@@ -7626,7 +7626,7 @@
     },
     {
       "kind": "course",
-      "name": "booth_wrist_crossbow_ex",
+      "name": "booth_imploder_xs",
       "z_span_mm": [
         29000,
         32000
@@ -7788,7 +7788,7 @@
     },
     {
       "kind": "course",
-      "name": "booth_impaler_ex_s",
+      "name": "booth_imploder_s",
       "z_span_mm": [
         22000,
         25000
@@ -7977,7 +7977,7 @@
     },
     {
       "kind": "course",
-      "name": "booth_impaler_ex_m",
+      "name": "booth_imploder_m",
       "z_span_mm": [
         15000,
         18000
@@ -8166,7 +8166,7 @@
     },
     {
       "kind": "course",
-      "name": "booth_impaler_ex_l",
+      "name": "booth_imploder_l",
       "z_span_mm": [
         8000,
         11000
@@ -9138,7 +9138,7 @@
     },
     {
       "kind": "course",
-      "name": "booth_arm_impaler_ex_s",
+      "name": "booth_arm_imploder_s",
       "z_span_mm": [
         1000,
         4000
@@ -9919,7 +9919,7 @@
       "max_distance_mm": 6000
     },
     {
-      "weapon": "wrist_crossbow",
+      "weapon": "impaler_xs",
       "show": "name",
       "position_mm": [
         -42000,
@@ -9937,7 +9937,7 @@
       "max_distance_mm": 60000
     },
     {
-      "weapon": "wrist_crossbow",
+      "weapon": "impaler_xs",
       "show": "stats",
       "position_mm": [
         -42000,
@@ -9955,7 +9955,7 @@
       "max_distance_mm": 6000
     },
     {
-      "weapon": "wrist_crossbow_ex",
+      "weapon": "imploder_xs",
       "show": "name",
       "position_mm": [
         -48000,
@@ -9973,7 +9973,7 @@
       "max_distance_mm": 60000
     },
     {
-      "weapon": "wrist_crossbow_ex",
+      "weapon": "imploder_xs",
       "show": "stats",
       "position_mm": [
         -48000,
@@ -10171,7 +10171,7 @@
       "max_distance_mm": 6000
     },
     {
-      "weapon": "impaler_ex_s",
+      "weapon": "imploder_s",
       "show": "name",
       "position_mm": [
         -114000,
@@ -10189,7 +10189,7 @@
       "max_distance_mm": 60000
     },
     {
-      "weapon": "impaler_ex_s",
+      "weapon": "imploder_s",
       "show": "stats",
       "position_mm": [
         -114000,
@@ -10423,7 +10423,7 @@
       "max_distance_mm": 6000
     },
     {
-      "weapon": "impaler_ex_m",
+      "weapon": "imploder_m",
       "show": "name",
       "position_mm": [
         -180000,
@@ -10441,7 +10441,7 @@
       "max_distance_mm": 60000
     },
     {
-      "weapon": "impaler_ex_m",
+      "weapon": "imploder_m",
       "show": "stats",
       "position_mm": [
         -180000,
@@ -10675,7 +10675,7 @@
       "max_distance_mm": 6000
     },
     {
-      "weapon": "impaler_ex_l",
+      "weapon": "imploder_l",
       "show": "name",
       "position_mm": [
         -246000,
@@ -10693,7 +10693,7 @@
       "max_distance_mm": 60000
     },
     {
-      "weapon": "impaler_ex_l",
+      "weapon": "imploder_l",
       "show": "stats",
       "position_mm": [
         -246000,
@@ -11975,7 +11975,7 @@
       "max_distance_mm": 6000
     },
     {
-      "weapon": "impaler_ex_s",
+      "weapon": "imploder_s",
       "show": "name",
       "prefix": "UTILITY ARM:",
       "position_mm": [
@@ -11994,7 +11994,7 @@
       "max_distance_mm": 60000
     },
     {
-      "weapon": "impaler_ex_s",
+      "weapon": "imploder_s",
       "show": "stats",
       "position_mm": [
         -266320,

@@ -161,14 +161,14 @@ constexpr WeaponType k_yield_rows[] = {
     WeaponType::k_chaingun_s,
     WeaponType::k_chaingun_m,
     WeaponType::k_chaingun_l,
-    WeaponType::k_wrist_crossbow,
-    WeaponType::k_wrist_crossbow_ex,
+    WeaponType::k_impaler_xs,
+    WeaponType::k_imploder_xs,
     WeaponType::k_impaler_s,
     WeaponType::k_impaler_m,
     WeaponType::k_impaler_l,
-    WeaponType::k_impaler_ex_s,
-    WeaponType::k_impaler_ex_m,
-    WeaponType::k_impaler_ex_l,
+    WeaponType::k_imploder_s,
+    WeaponType::k_imploder_m,
+    WeaponType::k_imploder_l,
     WeaponType::k_shuriken_launcher_s,
     WeaponType::k_shuriken_launcher_m,
     WeaponType::k_shuriken_launcher_l,
@@ -200,14 +200,14 @@ TEST(HitYieldTest, BulletRowsShareAYield) {
 }
 
 TEST(HitYieldTest, BoltRowsShareAYieldPerTipAndTheExTipIsLower) {
-    double const plain = yieldOf(WeaponType::k_wrist_crossbow);
+    double const plain = yieldOf(WeaponType::k_impaler_xs);
     EXPECT_EQ(yieldOf(WeaponType::k_impaler_s), plain);
     EXPECT_EQ(yieldOf(WeaponType::k_impaler_m), plain);
     EXPECT_EQ(yieldOf(WeaponType::k_impaler_l), plain);
-    double const ex = yieldOf(WeaponType::k_wrist_crossbow_ex);
-    EXPECT_EQ(yieldOf(WeaponType::k_impaler_ex_s), ex);
-    EXPECT_EQ(yieldOf(WeaponType::k_impaler_ex_m), ex);
-    EXPECT_EQ(yieldOf(WeaponType::k_impaler_ex_l), ex);
+    double const ex = yieldOf(WeaponType::k_imploder_xs);
+    EXPECT_EQ(yieldOf(WeaponType::k_imploder_s), ex);
+    EXPECT_EQ(yieldOf(WeaponType::k_imploder_m), ex);
+    EXPECT_EQ(yieldOf(WeaponType::k_imploder_l), ex);
     EXPECT_LT(ex, plain);
 }
 

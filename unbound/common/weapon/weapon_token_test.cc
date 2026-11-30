@@ -50,9 +50,9 @@ TEST(WeaponFamilyTokenTest, SizedFamiliesShareOneToken) {
     EXPECT_EQ(weapon::describe(weapon::WeaponType::k_impaler_s).family, "impaler");
     EXPECT_EQ(weapon::describe(weapon::WeaponType::k_impaler_m).family, "impaler");
     EXPECT_EQ(weapon::describe(weapon::WeaponType::k_impaler_l).family, "impaler");
-    EXPECT_EQ(weapon::describe(weapon::WeaponType::k_impaler_ex_s).family, "impaler_ex");
-    EXPECT_EQ(weapon::describe(weapon::WeaponType::k_impaler_ex_m).family, "impaler_ex");
-    EXPECT_EQ(weapon::describe(weapon::WeaponType::k_impaler_ex_l).family, "impaler_ex");
+    EXPECT_EQ(weapon::describe(weapon::WeaponType::k_imploder_s).family, "imploder");
+    EXPECT_EQ(weapon::describe(weapon::WeaponType::k_imploder_m).family, "imploder");
+    EXPECT_EQ(weapon::describe(weapon::WeaponType::k_imploder_l).family, "imploder");
 }
 
 TEST(WeaponFamilyTokenTest, UnsizedWeaponsAreTheirOwnFamily) {
@@ -63,18 +63,17 @@ TEST(WeaponFamilyTokenTest, UnsizedWeaponsAreTheirOwnFamily) {
     EXPECT_EQ(weapon::describe(weapon::WeaponType::k_shock_baton).family, "shock_baton");
 }
 
-TEST(WristCrossbowRowTest, TokensRoundTripAndTheRowsMatchTheirImpalers) {
+TEST(ImpalerXsRowTest, TokensRoundTripAndTheRowsMatchTheirImpalers) {
     struct Row {
         weapon::WeaponType gun;
         weapon::WeaponType impaler;
         char const* token;
         char const* family;
     };
-    for (Row const& r :
-         {Row{weapon::WeaponType::k_wrist_crossbow, weapon::WeaponType::k_impaler_s,
-              "wrist_crossbow", "impaler"},
-          Row{weapon::WeaponType::k_wrist_crossbow_ex, weapon::WeaponType::k_impaler_ex_s,
-              "wrist_crossbow_ex", "impaler_ex"}}) {
+    for (Row const& r : {Row{weapon::WeaponType::k_impaler_xs, weapon::WeaponType::k_impaler_s,
+                             "impaler_xs", "impaler"},
+                         Row{weapon::WeaponType::k_imploder_xs, weapon::WeaponType::k_imploder_s,
+                             "imploder_xs", "imploder"}}) {
         EXPECT_EQ(weapon::name(r.gun), r.token);
         EXPECT_EQ(weapon::weaponFromName(r.token), r.gun);
         weapon::WeaponDescription const& spec = weapon::describe(r.gun);
@@ -88,6 +87,44 @@ TEST(WristCrossbowRowTest, TokensRoundTripAndTheRowsMatchTheirImpalers) {
         EXPECT_GT(magazineReload(r.gun), 0 * ns) << r.token;
         EXPECT_TRUE(weapon::countsMidair(r.gun)) << r.token;
     }
+}
+
+TEST(ImploderRenameTest, EachNewTokenNamesItsWeaponAndRoundTrips) {
+    struct Row {
+        weapon::WeaponType type;
+        std::string_view token;
+    };
+    for (Row const& r : {Row{weapon::WeaponType::k_impaler_xs, "impaler_xs"},
+                         Row{weapon::WeaponType::k_imploder_xs, "imploder_xs"},
+                         Row{weapon::WeaponType::k_imploder_s, "imploder_s"},
+                         Row{weapon::WeaponType::k_imploder_m, "imploder_m"},
+                         Row{weapon::WeaponType::k_imploder_l, "imploder_l"}}) {
+        EXPECT_EQ(weapon::weaponFromName(r.token), r.type) << r.token;
+        EXPECT_EQ(weapon::name(r.type), r.token);
+        EXPECT_EQ(weapon::weaponFromName(weapon::name(r.type)), r.type) << r.token;
+    }
+}
+
+TEST(ImploderRenameTest, FormerTokensNameNothing) {
+    for (std::string_view const old :
+         {"wrist_crossbow", "wrist_crossbow_ex", "impaler_ex_s", "impaler_ex_m", "impaler_ex_l"}) {
+        EXPECT_EQ(weapon::weaponFromName(old), std::nullopt) << old;
+    }
+}
+
+TEST(ImploderRenameTest, XsSideArmsShareTheFamilyOfTheirSizedRows) {
+    EXPECT_EQ(weapon::describe(weapon::WeaponType::k_imploder_xs).family,
+              weapon::describe(weapon::WeaponType::k_imploder_s).family);
+    EXPECT_EQ(weapon::describe(weapon::WeaponType::k_impaler_xs).family,
+              weapon::describe(weapon::WeaponType::k_impaler_s).family);
+}
+
+TEST(ImploderRenameTest, DisplayNamesAreTheRenamedOnes) {
+    EXPECT_EQ(weapon::describe(weapon::WeaponType::k_impaler_xs).display_name, "Impaler XS");
+    EXPECT_EQ(weapon::describe(weapon::WeaponType::k_imploder_xs).display_name, "Imploder XS");
+    EXPECT_EQ(weapon::describe(weapon::WeaponType::k_imploder_s).display_name, "Imploder S");
+    EXPECT_EQ(weapon::describe(weapon::WeaponType::k_imploder_m).display_name, "Imploder M");
+    EXPECT_EQ(weapon::describe(weapon::WeaponType::k_imploder_l).display_name, "Imploder L");
 }
 
 TEST(SpeedLanceRowTest, TokenRoundTripsAndTheRowIsMeleeCategory) {

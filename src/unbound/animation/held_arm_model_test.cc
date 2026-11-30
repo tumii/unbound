@@ -177,7 +177,7 @@ DrivenMotion recordedState(int dir) {
 
 TEST(HeldArmRecordedDeviationTest, NamesTheMediumSideArmsTwoAirborneStatesForBothGuns) {
     for (weapon::WeaponType const w :
-         {weapon::WeaponType::k_pistol, weapon::WeaponType::k_wrist_crossbow}) {
+         {weapon::WeaponType::k_pistol, weapon::WeaponType::k_impaler_xs}) {
         for (int const dir : {135, 225}) {
             for (bool const laser : {false, true}) {
                 DrivenMotion d = recordedState(dir);

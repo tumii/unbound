@@ -159,8 +159,8 @@ bool demotedGun(weapon::WeaponType w) {
     switch (w) {
         case weapon::WeaponType::k_impaler_s:
         case weapon::WeaponType::k_impaler_m:
-        case weapon::WeaponType::k_impaler_ex_s:
-        case weapon::WeaponType::k_impaler_ex_m:
+        case weapon::WeaponType::k_imploder_s:
+        case weapon::WeaponType::k_imploder_m:
             return true;
         default:
             return false;

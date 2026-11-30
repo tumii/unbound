@@ -402,10 +402,10 @@ class GenTutorialArmoryTest(unittest.TestCase):
         self.assertNotIn(g.NICHE_BOOTH, [n for n, _, _, top, _ in booths
                                          if top == g.FLOOR_TOPS[3]])
 
-    def test_the_wrist_crossbow_booths_stand_west_of_the_thumper(self):
+    def test_the_impaler_xs_booths_stand_west_of_the_thumper(self):
         x_of = {b[0]: b[1] for b in gen_tutorial.booths()}
-        self.assertLess(x_of["wrist_crossbow"], x_of["thumper"])
-        self.assertLess(x_of["wrist_crossbow_ex"], x_of["thumper"])
+        self.assertLess(x_of["impaler_xs"], x_of["thumper"])
+        self.assertLess(x_of["imploder_xs"], x_of["thumper"])
 
     def test_booth_stands_stand_behind_each_facing_booth_and_leave_the_zone_clear(self):
         g = gen_tutorial

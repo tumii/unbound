@@ -1448,13 +1448,13 @@ bool armReadyViolationAsserted(suit::SuitType suit, ArmViolation const& v) {
     // ISSUE 26-10-06-05 Arm firing/ready pose clip violations and clearance promise
     bool const light_head =
         suit == suit::SuitType::k_light && v.side == 1 && v.kind == ArmViolationKind::k_gun_head &&
-        (v.weapon == WeaponType::k_impaler_s || v.weapon == WeaponType::k_impaler_ex_s) &&
+        (v.weapon == WeaponType::k_impaler_s || v.weapon == WeaponType::k_imploder_s) &&
         (v.pitch_deg > k_arm_fire_band_deg || v.pitch_deg < -k_arm_fire_band_deg);
     // ISSUE 26-10-06-05 Arm firing/ready pose clip violations and clearance promise
     bool const heavy_limbs =
         suit == suit::SuitType::k_heavy && v.side == -1 && v.kind == ArmViolationKind::k_arm_gun &&
         (v.weapon == WeaponType::k_impaler_m || v.weapon == WeaponType::k_impaler_l ||
-         v.weapon == WeaponType::k_impaler_ex_m || v.weapon == WeaponType::k_impaler_ex_l);
+         v.weapon == WeaponType::k_imploder_m || v.weapon == WeaponType::k_imploder_l);
     return armViolationAsserted(v) && !light_head && !heavy_limbs;
 }
 

@@ -886,7 +886,7 @@ TEST(MuzzlePointTest, SingleMuzzleSideArmLeavesFromTheSlotsFiringPointOnEverySui
         for (weapon::WeaponType const w :
              {weapon::WeaponType::k_pistol, weapon::WeaponType::k_shotgun,
               weapon::WeaponType::k_thumper, weapon::WeaponType::k_ball_launcher,
-              weapon::WeaponType::k_wrist_crossbow, weapon::WeaponType::k_wrist_crossbow_ex}) {
+              weapon::WeaponType::k_impaler_xs, weapon::WeaponType::k_imploder_xs}) {
             if (weaponMuzzles(w).size() != 1) continue;
             PlayerState state = makeState(suit);
             state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = w;

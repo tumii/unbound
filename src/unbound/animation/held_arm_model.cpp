@@ -597,8 +597,7 @@ std::vector<HeldArmPoseFinding> heldArmPoseViolations(
 bool heldArmRecordedDeviation(suit::SuitType suit, weapon::WeaponType weapon,
                               weapon::WeaponCategoryType carrier, DrivenMotion const& driven) {
     return suit == suit::SuitType::k_medium && carrier == weapon::WeaponCategoryType::k_side_arm &&
-           (weapon == weapon::WeaponType::k_pistol ||
-            weapon == weapon::WeaponType::k_wrist_crossbow) &&
+           (weapon == weapon::WeaponType::k_pistol || weapon == weapon::WeaponType::k_impaler_xs) &&
            driven.family == HeldMotionFamily::k_airborne && driven.pitch_deg == -45.0 &&
            (driven.label == "airborne pitch -45 speed 40000 mm/s dir 135" ||
             driven.label == "airborne pitch -45 speed 40000 mm/s dir 225");

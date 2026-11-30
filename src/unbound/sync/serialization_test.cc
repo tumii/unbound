@@ -1287,7 +1287,7 @@ TEST(SerializationTest, AttachedProjectileRoundTrips) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.projectiles.empty());
     ProjectileState& p = world.projectiles[0];
-    p.spawn.weapon = weapon::WeaponType::k_impaler_ex_s;
+    p.spawn.weapon = weapon::WeaponType::k_imploder_s;
     p.live.motion = ProjectileMotion::k_attached;
     p.live.attached_agent = 9;
     p.live.attach_offset = Vec3<ExactLength>{-120 * mm, 35 * mm, 880 * mm};
@@ -2929,7 +2929,7 @@ TEST(SerializationTest, NegativePivotWrappedAngleThrows) {
 
 // ---------------------------------------------------------------------------
 // AgentLive::slots.magazine_rounds/magazine_reload_remaining, PlayerInputState::
-// reload_pressed, the weapon::ProjectileType values (k_bolt/the ex-tip bolt), and the
+// reload_pressed, the weapon::ProjectileType values (k_bolt/the imploder bolt), and the
 // impaler weapon::WeaponType rows.
 // ---------------------------------------------------------------------------
 
@@ -2957,17 +2957,17 @@ TEST(SerializationTest, PlayerInputReloadPressedRoundTrips) {
     EXPECT_FALSE(deserializePlayerInput(serializePlayerInput(released)).intents.reload_pressed);
 }
 
-// A the ex-tip bolt projectile fired from a k_impaler_ex_l round-trips its weapon, and with it
+// A the imploder bolt projectile fired from a k_imploder_l round-trips its weapon, and with it
 // its body.
 TEST(SerializationTest, BoltExProjectileWeaponRoundTrips) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.projectiles.empty());
-    world.projectiles[0].spawn.weapon = weapon::WeaponType::k_impaler_ex_l;
+    world.projectiles[0].spawn.weapon = weapon::WeaponType::k_imploder_l;
 
     WorldState const restored = deserializeWorldState(serializeWorldState(world));
     ASSERT_FALSE(restored.projectiles.empty());
     EXPECT_EQ(projectileBody(restored.projectiles[0]), weapon::ProjectileType::k_bolt);
-    EXPECT_EQ(restored.projectiles[0].spawn.weapon, weapon::WeaponType::k_impaler_ex_l);
+    EXPECT_EQ(restored.projectiles[0].spawn.weapon, weapon::WeaponType::k_imploder_l);
 }
 
 // A loadout carrying a k_impaler_l in the large slot round-trips

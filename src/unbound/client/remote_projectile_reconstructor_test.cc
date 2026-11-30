@@ -618,7 +618,7 @@ TEST(RemoteProjectileReconstructor, AttachEventMakesAStickyRoundFollowTheSupplie
     MovementConstraint const constraint = freeHeading();
     TickPoint const fire_tick = tickFromNanos(10 * k_physics_tick_ns);
     NetGameEvent fire = makeFireEvent(fire_tick, k_remote_id, 77);
-    fire.weapon = weapon::WeaponType::k_impaler_ex_s;
+    fire.weapon = weapon::WeaponType::k_imploder_s;
     ASSERT_EQ(weapon::behavior(fire.weapon), weapon::ImpactBehavior::k_sticky);
 
     RemoteProjectileReconstructor reconstructor(k_local_id);
@@ -662,7 +662,7 @@ TEST(RemoteProjectileReconstructor, FireAndAttachInOneBatchCarryTheRoundOntoTheA
     MovementConstraint const constraint = freeHeading();
     TickPoint const fire_tick = tickFromNanos(10 * k_physics_tick_ns);
     NetGameEvent fire = makeFireEvent(fire_tick, k_remote_id, 80);
-    fire.weapon = weapon::WeaponType::k_impaler_ex_s;
+    fire.weapon = weapon::WeaponType::k_imploder_s;
     Vec3<ExactLength> const offset{0 * mm, 50 * mm, 700 * mm};
     Vec3Point<ExactLength> const where{20'000 * mm, 0 * mm, 0 * mm};
 
@@ -684,7 +684,7 @@ TEST(RemoteProjectileReconstructor, LateAttachSeedsTheFullFuseWithoutRewinding) 
     MovementConstraint const constraint = freeHeading();
     TickPoint const fire_tick = tickFromNanos(10 * k_physics_tick_ns);
     NetGameEvent fire = makeFireEvent(fire_tick, k_remote_id, 81);
-    fire.weapon = weapon::WeaponType::k_impaler_ex_s;
+    fire.weapon = weapon::WeaponType::k_imploder_s;
     NanosecondI64 const fuse = extension<weapon::Fuse>(fire.weapon)->fuse_after_impact;
 
     RemoteProjectileReconstructor reconstructor(k_local_id);

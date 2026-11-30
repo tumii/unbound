@@ -171,7 +171,7 @@ struct HeldArmReport {
 
 /// \brief Whether the settled hold of `weapon` on `carrier` in the driven state `driven` of `suit`
 ///   is a recorded deviation from the A4/A7 promise (`heldArmReport`): true exactly for
-///   `suit == k_medium`, `carrier == k_side_arm`, `weapon` `k_pistol` or `k_wrist_crossbow`,
+///   `suit == k_medium`, `carrier == k_side_arm`, `weapon` `k_pistol` or `k_impaler_xs`,
 ///   `driven.family == k_airborne`, `driven.pitch_deg == -45` and `driven.label` equal to
 ///   `"airborne pitch -45 speed 40000 mm/s dir 135"` or `"airborne pitch -45 speed 40000 mm/s dir
 ///   225"` (with the laser shown or not); false for every other input. There the medium's centred

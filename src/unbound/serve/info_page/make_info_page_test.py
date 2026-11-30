@@ -540,7 +540,7 @@ class FamilyTitleTest(unittest.TestCase):
 
 class CardSlugTest(unittest.TestCase):
     def crossbow(self):
-        return sidearm('wrist_crossbow', 'impaler')
+        return sidearm('impaler_xs', 'impaler')
 
     def test_a_sidearm_with_a_sized_family_has_its_own_slug(self):
         self.assertNotEqual(m.card_slug(self.crossbow()), m.card_slug(family('impaler')[0]))
@@ -554,15 +554,30 @@ class CardSlugTest(unittest.TestCase):
         with patched():
             rows = m.graph_rows(family('impaler') + [self.crossbow()])
         self.assertEqual(len(rows), 1)
-        self.assertEqual(names(rows[0])['SA'], 'wrist_crossbow')
+        self.assertEqual(names(rows[0])['SA'], 'impaler_xs')
 
     def test_the_rendered_groups_hold_no_duplicate_id(self):
-        weapons = (family('impaler') + family('impaler_ex') + [self.crossbow()]
-                   + [sidearm('wrist_crossbow_ex', 'impaler_ex'), sidearm('pistol')])
+        weapons = (family('impaler') + family('imploder') + [self.crossbow()]
+                   + [sidearm('imploder_xs', 'imploder'), sidearm('pistol')])
         rendered = ''.join(m.render_weapon_group(weapons, g) for g in ('sidearm', 'sized'))
         ids = re.findall(r'\bid="([^"]+)"', rendered)
         self.assertIn(f'equipment-weapon-{m.slug("impaler")}', ids)
         self.assertEqual(len(ids), len(set(ids)))
+
+
+class ImploderNamesTest(unittest.TestCase):
+    """The renamed display names as the game prints them, through the page's title and card."""
+
+    def imploders(self):
+        return [weapon(f'imploder_{c.lower()}', 'imploder', SIZES[c], display_name=f'Imploder {c}')
+                for c in 'SML']
+
+    def test_the_imploder_familys_graph_row_is_titled_imploder(self):
+        self.assertEqual(m.family_title(self.imploders()), 'Imploder')
+
+    def test_the_impaler_xs_sidearm_card_reads_its_display_name(self):
+        card = m.weapon_card([sidearm('impaler_xs', 'impaler', display_name='Impaler XS')])
+        self.assertIn('Impaler XS', card)
 
 
 class WeaponCardTest(unittest.TestCase):

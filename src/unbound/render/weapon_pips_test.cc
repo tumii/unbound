@@ -333,10 +333,10 @@ TEST(WeaponRowPipsAndReloadOverlayTest, ReloadInProgressThenCompleteMatchesPipsA
     EXPECT_FALSE(weaponRowReloadOverlay(state, InventorySlot::k_weapon_1).has_value());
 }
 
-TEST(WeaponRowPipFillsTest, WristCrossbowDrawsOnePipAndItsReloadOverlay) {
+TEST(WeaponRowPipFillsTest, ImpalerXsDrawsOnePipAndItsReloadOverlay) {
     PlayerState state;
     std::size_t const i = static_cast<std::size_t>(InventorySlot::k_weapon_1);
-    weapon::WeaponType const gun = weapon::WeaponType::k_wrist_crossbow;
+    weapon::WeaponType const gun = weapon::WeaponType::k_impaler_xs;
     state.spawn.loadout.weapons[i] = gun;
     state.live.slots.magazine_rounds[i] = 1;
     std::vector<float> const loaded = weaponRowPipFills(state, InventorySlot::k_weapon_1);
