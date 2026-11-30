@@ -4,7 +4,9 @@ crater is a shaft down to the lowland, the 2D gap's valley widened into the bowl
 B and C, the East building, pillars A-D, the closed SW building with its booth floors, entered
 only through a leaky pipe from the East roof, and the tunnel from the SW building's ground floor
 north into the crater's bottom. The SW building carves its site: the ground keeps its height up
-to the north and east walls.
+to the north and east walls. Leg A's wall runs from the East roof onto pillar A's open rim,
+pillar B carries a catch tube from 6 to 12 o'clock above its stopper, the rubber pads are plain
+grey and leg E has one grapple orb between pillar D and the roof.
 
 Layers (layer_m): layer 0 is the ground everywhere and the tunnel's floor, layer 1 the tunnel's
 ceiling and layer 2 the hill over the tunnel. Layers 1 and 2 are a bounded pair that exists only
@@ -134,8 +136,6 @@ PAD_HALF_Y = 2.0
 PAD_H = 1.0
 PAD_DEPTH = 1.0
 PAD_LIFT = 0.15
-PAD_STYLE = {"fill_color": [0.15, 0.55, 0.95, 1.0], "grid_color": [0.9, 0.95, 1.0, 0.7],
-             "outline_color": [1.0, 1.0, 1.0, 1.0]}
 SW_SITE_X_MAX = -4.0
 SW_SITE_Y_MAX = -18.0
 EAST_SITE_X = (60.0, 166.0)
@@ -261,9 +261,9 @@ STOPPER_SWEEP_DEG = 180.0
 STOPPER_OVERLAP = 0.15
 PILLARS = [
     {"name": "pillar_a", "center": (X_A, Y_N), "cap": False, "from_clock": 10, "to_clock": 4,
-     "stopper_h": 5.0},
+     "stopper_h": 5.0, "open_deg": (0.0, 15.0)},
     {"name": "pillar_b", "center": (X_B, Y_N), "cap": True, "from_clock": 7, "to_clock": 1,
-     "stopper_h": 10.0},
+     "stopper_h": 10.0, "tube_from_clock": 6},
     {"name": "pillar_c", "center": (X_B, -Y_N), "cap": True, "from_clock": 4, "to_clock": 10,
      "stopper_h": 10.0},
     {"name": "pillar_d", "center": (X_A, -Y_N), "cap": False, "from_clock": 1, "to_clock": 7,
@@ -299,12 +299,24 @@ BALCONY_NORTH_Y = (15.0, 18.0)
 ROOF_EDGE_X = (128.0, 136.0)
 ROOF_EDGE_Y = (12.0, 19.0)
 SPAWN_RADIUS = 2.0
-WALLS = [{"x": (168.0, 168.5), "y": (36.5, 68.0)}]
-WALL_Z = (TOP_Z + 3.0, TOP_Z + 13.0)
-ORB_LARGE = (146.0, -46.0, TOP_Z + 18.0)
-ORB_LARGE_R = 2.5
-ORBS_SMALL = [(161.0, -55.0, TOP_Z + 14.0), (159.0, -36.0, TOP_Z + 11.0)]
-ORB_SMALL_R = 1.0
+WALLS = [{"x": (X_A + R_A, X_A + R_A + 0.5), "y": (ROOF_HALF_Y, Y_N)}]
+WALL_Z = (TOP_Z + PILLARS[0]["stopper_h"], TOP_Z + PILLARS[0]["stopper_h"] + 10.0)
+# course_dims' light disc_jump_apex_mm / 1000 (tools/course_dims, probeMap); the map test
+# checks TUBE_TOP against the live measure.
+LIGHT_DISC_APEX = 13.036
+# unbound/common/suit/suits.hpp light height.
+LIGHT_H = 1.8
+TUBE_MARGIN = 1.0
+TUBE_TOP = TOP_Z + math.ceil(LIGHT_DISC_APEX) + math.ceil(LIGHT_H) + TUBE_MARGIN
+ORB_R = 2.5
+# The orb's surface distance from a point ORB_HAND_H above D's top centre. The hook's own
+# radius and the muzzle ahead of the hand reach about 1 m past the 40 m rope range, so at this
+# distance every suit hooks from D's centre and none from 2 m south of it.
+ORB_REACH = 40.25
+ORB_HAND_H = 1.5
+ORB_XY = (X_A - 4.0, (-Y_N - ROOF_HALF_Y) / 2)
+ORB_Z = TOP_Z + ORB_HAND_H + math.sqrt((ORB_REACH + ORB_R) ** 2
+                                       - (ORB_XY[0] - X_A) ** 2 - (ORB_XY[1] + Y_N) ** 2)
 BOWL_ZONE = {"x": (24.0, 56.0), "y": (-56.0, 56.0), "z": (-52.0, 30.0)}
 ROOF_EDGE_SPAWN = (143.0, 11.0)
 SPAWN_HALF_SPAN = 1.0
@@ -899,31 +911,31 @@ def sphere(cx, cy, cz, r):
 
 
 def leg_a_walls():
-    """One box per WALLS entry over its x and y span, from WALL_Z[0] to WALL_Z[1]: the lower edge
-    above the tallest suit standing at TOP_Z, the top WALL_Z[1] - WALL_Z[0] above it; east of
-    pillar A, ridden on its west face."""
+    """One box per WALLS entry over its x and y span, from WALL_Z[0] to WALL_Z[1]. The wall runs
+    north from the roof's north edge (ROOF_HALF_Y) to pillar A's centre latitude (Y_N), its west
+    (ride) face on A's east rim (X_A + R_A); its lower edge is A's stopper top (above the tallest
+    suit standing on the roof), its top 10 m above that. A's stopper is open where the wall ends."""
     return [box(w["x"][0], w["x"][1], w["y"][0], w["y"][1], WALL_Z[0], WALL_Z[1]) for w in WALLS]
 
 
 def rubber_pads():
     """One box per PAD_XS entry: PAD_HALF_X by PAD_HALF_Y about (x, -Y_N), from LOWLAND_Z -
     BAND_RIPPLE - PAD_DEPTH up to PAD_LIFT above the terrain pad's top (LOWLAND_Z + PAD_H +
-    PAD_LIFT), styled PAD_STYLE, so each pad reads as a flat block with sharp edges and its top
-    lies above the terrain mesh everywhere under its footprint."""
+    PAD_LIFT), unstyled so it draws in the default structure grey; its top lies above the
+    terrain mesh everywhere under its footprint."""
     out = []
     for px in PAD_XS:
         record = box(px - PAD_HALF_X, px + PAD_HALF_X, -Y_N - PAD_HALF_Y, -Y_N + PAD_HALF_Y,
                      LOWLAND_Z - BAND_RIPPLE - PAD_DEPTH, LOWLAND_Z + PAD_H + PAD_LIFT)
-        record.update(PAD_STYLE)
         out.append(record)
     return out
 
 
 def leg_e_orbs():
-    """The large orb (ORB_LARGE, ORB_LARGE_R), then the small orbs in path order (ORBS_SMALL,
-    ORB_SMALL_R)."""
-    return ([sphere(*ORB_LARGE, ORB_LARGE_R)]
-            + [sphere(cx, cy, cz, ORB_SMALL_R) for cx, cy, cz in ORBS_SMALL])
+    """The single grapple orb: radius ORB_R at ORB_XY (4 m west of pillar D's centre, midway
+    between D's centre and the roof's south edge), at ORB_Z, where its surface lies ORB_REACH from
+    a point ORB_HAND_H above D's top centre."""
+    return [sphere(ORB_XY[0], ORB_XY[1], ORB_Z, ORB_R)]
 
 
 def old_box(spec):
@@ -1352,8 +1364,9 @@ def tag_y(cy):
 
 
 def signs():
-    """The map's signs: the course letters A-D over their pillars above the stoppers (A's bottom at
-    LETTER_A_BOTTOM, clear of leg A's walls on the sight line from the roof spawn), E over the
+    """The map's signs: the course letters A-D over their pillars above the stoppers (B's above
+    its tube at TUBE_TOP + LETTER_H, A's bottom at LETTER_A_BOTTOM, clear of leg A's wall on the
+    sight line from the roof spawn), E over the
     roof's south-east part, F over the leaky pipe's middle (LETTER_H, turning to the camera); per
     booth with a facing a name tag TAG_Z above its floor TAG_BACK behind its zone and a stats block
     STATS_FACE_GAP off its stand's face toward the booth, both facing the booth's way (south: yaw
@@ -1362,6 +1375,8 @@ def signs():
     for letter, p in zip("ABCD", PILLARS):
         cx, cy = p["center"]
         z = TOP_Z + p["stopper_h"] + LETTER_H
+        if "tube_from_clock" in p:
+            z = TUBE_TOP + LETTER_H
         if letter == "A":
             z = LETTER_A_BOTTOM + LETTER_H / 2
         out.append(sign({"text": letter}, cx, cy, z, LETTER_H, LETTER_COLOR))
@@ -1405,7 +1420,11 @@ def pillar_ground(cx, cy):
 
 def pillars():
     """Per PILLARS entry the column, then the stopper: STOPPER_SEGMENTS boxes sweeping
-    STOPPER_SWEEP_DEG clockwise from `from_clock` on the top's rim, stopper_h tall."""
+    STOPPER_SWEEP_DEG clockwise from `from_clock` on the top's rim, stopper_h tall, minus the
+    segments whose centre angle lies strictly within `open_deg`'s half-width of its centre angle;
+    then, for a pillar with `tube_from_clock`, the tube: STOPPER_SEGMENTS more boxes on the same
+    ring sweeping STOPPER_SWEEP_DEG clockwise from that clock, from the stopper's top to
+    TUBE_TOP."""
     out = []
     for p in PILLARS:
         cx, cy = p["center"]
@@ -1421,17 +1440,28 @@ def pillars():
         half_len = radius * math.tan(math.radians(abs(step) / 2)) + STOPPER_OVERLAP
         for i in range(STOPPER_SEGMENTS):
             theta = start + (i + 0.5) * step
+            if "open_deg" in p and abs((theta - p["open_deg"][0] + 180.0) % 360.0 - 180.0) < p["open_deg"][1]:
+                continue
             px = cx + radius * math.cos(math.radians(theta))
             py = cy + radius * math.sin(math.radians(theta))
             record = box(px - half_len, px + half_len, py - STOPPER_T / 2, py + STOPPER_T / 2,
                          TOP_Z, TOP_Z + p["stopper_h"], yaw_deg=round(theta + 90.0, 6))
             out.append(record)
+        if "tube_from_clock" in p:
+            tube_start = clock_deg(p["tube_from_clock"])
+            for i in range(STOPPER_SEGMENTS):
+                theta = tube_start + (i + 0.5) * step
+                px = cx + radius * math.cos(math.radians(theta))
+                py = cy + radius * math.sin(math.radians(theta))
+                out.append(box(px - half_len, px + half_len, py - STOPPER_T / 2,
+                               py + STOPPER_T / 2, TOP_Z + p["stopper_h"], TUBE_TOP,
+                               yaw_deg=round(theta + 90.0, 6)))
     return out
 
 
 def structures():
     """Every structure record: the old step and house, the East building, pillars A-D with their
-    stoppers, leg A's walls, leg E's orbs, the rubber pads, the SW building, the niche, the leaky
+    stoppers (and pillar B's tube), leg A's wall, leg E's orb, the rubber pads, the SW building, the niche, the leaky
     pipe, its catch ramp and its extension, the booth stands, the tunnel's side walls, the
     half pipe, its lane-end ramps and its walkways."""
     return ([old_box(OLD_STEP), old_box(OLD_HOUSE)] + east_building() + pillars() +

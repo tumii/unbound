@@ -108,7 +108,6 @@ cc_test(
         "//src/unbound/world:volume_sample",
         "//tools/course_dims:maneuvers",
         "//unbound/common:angle",
-        "//unbound/common:extension",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:vec3",

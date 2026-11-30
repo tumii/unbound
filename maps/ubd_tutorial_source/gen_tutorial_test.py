@@ -799,11 +799,13 @@ def clockwise_from(start_deg, deg):
 
 
 class GenTutorialStopperTest(unittest.TestCase):
-    """Each pillar's stopper segments sweep clockwise from its from clock to its to clock and leave
-    the bearing toward the next leg open."""
+    """pillars() against its docstring: each pillar's stopper segments sweep clockwise from its
+    from clock, pillar A's open_deg drops the segments about its centre angle, pillar B alone
+    carries a tube above its stopper, and the bearing toward the next leg lies outside the sweep."""
     g = gen_tutorial
 
-    def stopper_angles(self, pillar):
+    def ring_boxes(self, pillar, bottom_z):
+        """The boxes on `pillar`'s top whose bottom lies at `bottom_z` (1 mm)."""
         cx, cy = pillar["center"]
         r = self.g.top_radius(pillar)
         out = []
@@ -811,32 +813,98 @@ class GenTutorialStopperTest(unittest.TestCase):
             if rec["kind"] != "box":
                 continue
             px, py = rec["center_mm"][0] / 1000.0, rec["center_mm"][1] / 1000.0
-            if math.hypot(px - cx, py - cy) <= r:
-                out.append(bearing_deg((cx, cy), (px, py)))
+            if math.hypot(px - cx, py - cy) > r:
+                continue
+            if abs(rec["center_mm"][2] - rec["half_mm"][2] - self.g.mm(bottom_z)) <= 1:
+                out.append(rec)
         return out
 
-    def test_segments_cover_the_sweep_from_the_from_clock_one_per_step(self):
+    def bearing_of(self, pillar, rec):
+        return bearing_deg(pillar["center"],
+                           (rec["center_mm"][0] / 1000.0, rec["center_mm"][1] / 1000.0))
+
+    def offsets(self, pillar, bottom_z, start):
+        return sorted(clockwise_from(start, self.bearing_of(pillar, r))
+                      for r in self.ring_boxes(pillar, bottom_z))
+
+    def stopper_offsets(self, pillar):
+        return self.offsets(pillar, self.g.TOP_Z, self.g.clock_deg(pillar["from_clock"]))
+
+    def test_segments_step_through_the_sweep_from_the_from_clock_minus_the_open_ones(self):
         g = self.g
         step = g.STOPPER_SWEEP_DEG / g.STOPPER_SEGMENTS
         for p in g.PILLARS:
             start = g.clock_deg(p["from_clock"])
             sweep = clockwise_from(start, g.clock_deg(p["to_clock"]))
             self.assertAlmostEqual(sweep, g.STOPPER_SWEEP_DEG, msg=p["name"])
-            offsets = sorted(clockwise_from(start, a) for a in self.stopper_angles(p))
-            self.assertEqual(len(offsets), g.STOPPER_SEGMENTS, p["name"])
-            for i, off in enumerate(offsets):
+            expected = []
+            for i in range(g.STOPPER_SEGMENTS):
+                off = (i + 0.5) * step
+                if "open_deg" in p:
+                    gap = abs((start - off - p["open_deg"][0] + 180.0) % 360.0 - 180.0)
+                    if gap < p["open_deg"][1]:
+                        continue
+                expected.append(off)
+            offsets = self.stopper_offsets(p)
+            self.assertEqual(len(offsets), len(expected), p["name"])
+            for off, want in zip(offsets, expected):
                 # Centres are whole millimetres: a few millidegrees of rounding.
-                self.assertAlmostEqual(off, (i + 0.5) * step, delta=0.05, msg=p["name"])
+                self.assertAlmostEqual(off, want, delta=0.05, msg=p["name"])
+
+    def test_pillar_a_lacks_exactly_two_segments_and_the_others_have_all(self):
+        g = self.g
+        for p in g.PILLARS:
+            want = g.STOPPER_SEGMENTS - (2 if p["name"] == "pillar_a" else 0)
+            self.assertEqual(len(self.stopper_offsets(p)), want, p["name"])
+        a = next(p for p in g.PILLARS if p["name"] == "pillar_a")
+        for rec in self.ring_boxes(a, g.TOP_Z):
+            gap = abs((self.bearing_of(a, rec) - a["open_deg"][0] + 180.0) % 360.0 - 180.0)
+            self.assertGreaterEqual(gap, a["open_deg"][1] - 0.05)
+
+    def test_a_segment_centred_exactly_on_the_open_half_width_is_kept(self):
+        g = self.g
+        a = dict(g.PILLARS[0])
+        start = g.clock_deg(a["from_clock"])
+        step = g.STOPPER_SWEEP_DEG / g.STOPPER_SEGMENTS
+        # Open about segment 1's centre, half-width one step: segments 0 and 2 sit exactly on
+        # the boundary and are kept.
+        a["open_deg"] = (start - 1.5 * step, step)
+        with mock.patch.object(g, "PILLARS", [a] + list(g.PILLARS[1:])):
+            offsets = self.stopper_offsets(a)
+        self.assertEqual(len(offsets), g.STOPPER_SEGMENTS - 1)
+        self.assertTrue(all(abs(o - 1.5 * step) > 1.0 for o in offsets))
+
+    def test_stopper_boxes_rise_stopper_h_from_the_top(self):
+        g = self.g
+        for p in g.PILLARS:
+            for rec in self.ring_boxes(p, g.TOP_Z):
+                top = rec["center_mm"][2] + rec["half_mm"][2]
+                self.assertAlmostEqual(top, g.mm(g.TOP_Z + p["stopper_h"]), delta=1, msg=p["name"])
+
+    def test_only_pillar_b_has_a_tube_stepping_from_its_tube_clock_up_to_tube_top(self):
+        g = self.g
+        step = g.STOPPER_SWEEP_DEG / g.STOPPER_SEGMENTS
+        for p in g.PILLARS:
+            tube = self.ring_boxes(p, g.TOP_Z + p["stopper_h"])
+            if p["name"] != "pillar_b":
+                self.assertEqual(tube, [], p["name"])
+                continue
+            self.assertEqual(p.get("tube_from_clock"), 6)
+            self.assertEqual(len(tube), g.STOPPER_SEGMENTS)
+            for rec in tube:
+                top = rec["center_mm"][2] + rec["half_mm"][2]
+                self.assertAlmostEqual(top, g.mm(g.TUBE_TOP), delta=1)
+            offs = self.offsets(p, g.TOP_Z + p["stopper_h"], g.clock_deg(p["tube_from_clock"]))
+            for i, off in enumerate(offs):
+                self.assertAlmostEqual(off, (i + 0.5) * step, delta=0.05)
 
     def test_the_bearing_toward_the_next_leg_lies_outside_the_sweep(self):
         g = self.g
         by_name = {p["name"]: p for p in g.PILLARS}
-        d = by_name["pillar_d"]["center"]
         pairs = [("pillar_a", by_name["pillar_b"]["center"]),
                  ("pillar_b", by_name["pillar_c"]["center"]),
-                 ("pillar_c", d),
-                 ("pillar_d", g.ORB_LARGE[:2]),
-                 ("pillar_d", g.ORBS_SMALL[0][:2])]
+                 ("pillar_c", by_name["pillar_d"]["center"]),
+                 ("pillar_d", g.ORB_XY)]
         for name, target in pairs:
             p = by_name[name]
             start = g.clock_deg(p["from_clock"])
@@ -844,11 +912,105 @@ class GenTutorialStopperTest(unittest.TestCase):
             self.assertGreater(off, g.STOPPER_SWEEP_DEG, (name, target))
 
 
+class GenTutorialLegATest(unittest.TestCase):
+    """leg_a_walls() against its docstring."""
+    g = gen_tutorial
+
+    def test_one_wall_per_entry_from_the_roof_edge_to_as_centre_latitude_on_as_east_rim(self):
+        g = self.g
+        walls = g.leg_a_walls()
+        self.assertEqual(len(walls), len(g.WALLS))
+        self.assertEqual(len(walls), 1)
+        rec, spec = walls[0], g.WALLS[0]
+        self.assertEqual(rec["kind"], "box")
+        (cx, cy, cz), (hx, hy, hz) = rec["center_mm"], rec["half_mm"]
+        self.assertAlmostEqual(cx - hx, g.mm(g.X_A + g.R_A), delta=1)
+        self.assertAlmostEqual(cx - hx, g.mm(spec["x"][0]), delta=1)
+        self.assertAlmostEqual(cx + hx, g.mm(spec["x"][1]), delta=1)
+        self.assertGreater(hx, 0)
+        self.assertAlmostEqual(cy - hy, g.mm(g.ROOF_HALF_Y), delta=1)
+        self.assertAlmostEqual(cy + hy, g.mm(g.Y_N), delta=1)
+        self.assertAlmostEqual(cz - hz, g.mm(g.WALL_Z[0]), delta=1)
+        self.assertAlmostEqual(cz + hz, g.mm(g.WALL_Z[1]), delta=1)
+        self.assertIn(rec, g.structures())
+
+    def test_the_lower_edge_is_as_stopper_top_and_the_top_ten_metres_above(self):
+        g = self.g
+        a = next(p for p in g.PILLARS if p["name"] == "pillar_a")
+        self.assertAlmostEqual(g.WALL_Z[0], g.TOP_Z + a["stopper_h"])
+        self.assertAlmostEqual(g.WALL_Z[1] - g.WALL_Z[0], 10.0)
+
+
+class GenTutorialLegETest(unittest.TestCase):
+    """leg_e_orbs() against its docstring."""
+    g = gen_tutorial
+
+    def orb(self):
+        orbs = self.g.leg_e_orbs()
+        self.assertEqual(len(orbs), 1)
+        return orbs[0]
+
+    def d_centre(self):
+        return next(p for p in self.g.PILLARS if p["name"] == "pillar_d")["center"]
+
+    def test_one_sphere_of_orb_r_at_orb_xy_and_orb_z(self):
+        g = self.g
+        o = self.orb()
+        self.assertEqual(o["kind"], "sphere")
+        self.assertAlmostEqual(o["radius_mm"], g.mm(g.ORB_R), delta=1)
+        for got, want in zip(o["center_mm"], (g.ORB_XY[0], g.ORB_XY[1], g.ORB_Z)):
+            self.assertAlmostEqual(got, g.mm(want), delta=1)
+        self.assertIn(o, g.structures())
+
+    def test_the_orb_lies_four_metres_west_of_d_midway_to_the_roofs_south_edge(self):
+        g = self.g
+        dx, dy = self.d_centre()
+        cx, cy, _ = self.orb()["center_mm"]
+        self.assertAlmostEqual(cx, g.mm(dx - 4.0), delta=1)
+        self.assertAlmostEqual(cy, g.mm((dy - g.ROOF_HALF_Y) / 2.0), delta=1)
+
+    def test_the_orbs_surface_lies_orb_reach_from_the_hand_over_ds_centre(self):
+        g = self.g
+        dx, dy = self.d_centre()
+        o = self.orb()
+        hand = (g.mm(dx), g.mm(dy), g.mm(g.TOP_Z + g.ORB_HAND_H))
+        self.assertAlmostEqual(math.dist(hand, o["center_mm"]) - o["radius_mm"],
+                               g.mm(g.ORB_REACH), delta=1)
+        self.assertGreater(o["center_mm"][2], g.mm(g.TOP_Z))
+
+
+class GenTutorialSignTest(unittest.TestCase):
+    """signs()' course letters against its docstring."""
+    g = gen_tutorial
+
+    def letter(self, text):
+        found = [s for s in self.g.signs() if s.get("text") == text]
+        self.assertEqual(len(found), 1, text)
+        return found[0]
+
+    def bottom(self, s):
+        return s["position_mm"][2] - s["height_mm"] / 2
+
+    def test_bs_letter_stands_above_its_tube(self):
+        self.assertGreater(self.bottom(self.letter("B")), self.g.mm(self.g.TUBE_TOP))
+
+    def test_as_letter_bottom_is_letter_a_bottom(self):
+        self.assertAlmostEqual(self.bottom(self.letter("A")), self.g.mm(self.g.LETTER_A_BOTTOM),
+                               delta=1)
+
+    def test_c_and_d_letters_stand_above_their_stoppers(self):
+        g = self.g
+        by_name = {p["name"]: p for p in g.PILLARS}
+        for text, name in (("C", "pillar_c"), ("D", "pillar_d")):
+            self.assertGreater(self.bottom(self.letter(text)),
+                               g.mm(g.TOP_Z + by_name[name]["stopper_h"]), text)
+
+
 class GenTutorialPadTest(unittest.TestCase):
     """rubber_pads() against its docstring."""
     g = gen_tutorial
 
-    def test_one_styled_box_per_pad_topped_pad_lift_above_the_terrain_pad(self):
+    def test_one_box_per_pad_topped_pad_lift_above_the_terrain_pad(self):
         g = self.g
         pads = g.rubber_pads()
         self.assertEqual(len(pads), len(g.PAD_XS))
@@ -863,8 +1025,6 @@ class GenTutorialPadTest(unittest.TestCase):
             self.assertAlmostEqual(hy, g.mm(g.PAD_HALF_Y), delta=1)
             self.assertAlmostEqual(cz + hz, top_mm, delta=1)
             self.assertLess(cz - hz, g.mm(g.LOWLAND_Z - g.BAND_RIPPLE))
-            self.assertEqual(rec["fill_color"], g.PAD_STYLE["fill_color"])
-            self.assertEqual(rec["grid_color"], g.PAD_STYLE["grid_color"])
             self.assertIn(rec, g.structures())
             steps = 12
             for i in range(steps + 1):
@@ -878,8 +1038,10 @@ class GenTutorialPadTest(unittest.TestCase):
         for px in g.PAD_XS:
             self.assertAlmostEqual(g.terrain_m(px, -g.Y_N), g.LOWLAND_Z + g.PAD_H)
 
-    def test_the_pad_style_differs_from_the_tunnel_style(self):
-        self.assertNotEqual(self.g.PAD_STYLE["fill_color"], self.g.TUNNEL_STYLE["fill_color"])
+    def test_pads_carry_no_style_and_draw_in_the_default_grey(self):
+        for rec in self.g.rubber_pads():
+            for key in ("fill_color", "grid_color", "outline_color"):
+                self.assertNotIn(key, rec)
 
 
 class GenTutorialSpawnOrderTest(unittest.TestCase):
