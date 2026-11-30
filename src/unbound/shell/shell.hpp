@@ -11,6 +11,7 @@
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/view_state.hpp"
+#include "src/unbound/shell/camera_track.hpp"
 #include "src/unbound/shell/cameras.hpp"
 #include "src/unbound/shell/controls.hpp"
 #include "src/unbound/shell/death.hpp"
@@ -48,6 +49,7 @@ struct ShellState {
     RequestState request_ids;
     MatchSummaryScreenState match_summary;
     Slice active_slice{};
+    CameraTrackState camera_track;  ///< the replay track's release and speed state
     /// The resolved colours for the local viewer: built by makeShellState, refreshed by stepShell
     /// (refreshColorPalette, rebuilt only when the config's colour settings or the viewer change).
     /// Only stepShell writes it; consumers get it as `ColorPalette const&`.
@@ -245,19 +247,30 @@ struct ShellOutputs {
 ///   agent, tick} with the panel actions; LeaveHighlight issues KillCamRequest{0, k_skip};
 ///   highlightCameraRequest runs every frame and feeds updateWatching when killcamCameraRequest
 ///   gives k_none.
+///   Release: in a replay (`session.replay_mode`) with `session.camera_track` set, a routed
+///   SpectatorKey, ToggleView or SelectView among a routing step's commands, a HUD player-row
+///   follow, or an issued playback command of kind k_faster, k_slower, k_reset or k_set_speed
+///   (`requests.playback` as steps 1-4 leave it, before step 5's track) sets
+///   `state.camera_track.released` for the rest of the session, taking effect in the same frame
+///   (no shot, no speed command). k_toggle_pause, k_jump_by and k_jump_to do not release.
 ///   5. updateHotReload (a changed spectator layout ends the HUD drags); advanceSubTick at the
 ///      frame's time scale (or `in.sub_tick_override` clamped to [0, 1] when set, without
 ///      reading or updating the remembered sub-tick fraction, so a later unset frame continues
 ///      from the last unset frame's); stepSpectatorCamera toward the follow camera on its target
 ///      (followCameraPose); the announce and event-log feeds; assembleFrame (context.match null:
 ///      the app fills the match HUD view in), then, in a replay with active playback
-///      (`view.replay_playback.active`) and `session.camera_track` set, a track shot
+///      (`view.replay_playback.active`) and `session.camera_track` set and not released
+///      (`state.camera_track.released`), a track shot
 ///      (`cameraTrackShot` at `displayedRecordingNs(view.replay_playback, sub_tick_frac)`, default
 ///      FOV the controls' `fov_target_deg`) sets the scene's `camera_override`, `fly_active =
 ///      true`, `follow_first_person = false`, look yaw and pitch from the pose, `fov_target_deg`
-///      and `fov_transition_ms = 0`; the death prompt; the labels (voice_menu: the menu as the
-///      frame ends it, its rows by the poll's availability; poll_panel while it is closed). The hit
-///      marker is the app's (its duration lives in the ImGui-bound render:hud_overlay_tuning).
+///      and `fov_transition_ms = 0`; and, unless the playback is paused or a playback command was
+///      already issued this frame, a PlaybackCommand{0, k_set_speed, 0, w} with w =
+///      `trackSpeedPercent` at the shot's time when w differs from both the view's percent and
+///      `state.camera_track.last_speed_sent` (which then becomes w; it resets to nullopt in a
+///      frame whose view percent equals w); the death prompt; the labels (voice_menu: the menu as
+///      the frame ends it, its rows by the poll's availability; poll_panel while it is closed). The
+///      hit marker is the app's (its duration lives in the ImGui-bound render:hud_overlay_tuning).
 ///   Every spawn the funnel or death publishes re-points the slice (local play), clears the
 ///   trails and re-seeds the look; an opened spawn screen resets the map view: each as a
 ///   RendererOp in the order it happened. Requests of every step go into `requests` (a
