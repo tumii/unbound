@@ -8,7 +8,7 @@ filegroup(
     ],
 )
 
-# The capture HUD presets `--capture-hud` loads.
+# The capture HUD presets as test data; the binary reads them from the config directory.
 filegroup(
     name = "capture_hud_cfgs",
     srcs = [
