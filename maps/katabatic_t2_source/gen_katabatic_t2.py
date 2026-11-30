@@ -1,0 +1,275 @@
+#!/usr/bin/env python3
+"""Generates the katabatic_t2 source from the classic t2_katabatic source.
+
+The manifest is the classic one with "name": "katabatic_t2" and "refine": 8 as its first two keys,
+its own layer-0 PNG, no regions, and the structures edited as follows; every other key and value
+is carried unchanged, in its order. The layer-0 PNG and the skybox are copied byte for byte.
+
+Frames (manifest mm; a frame point (x, y, z) m maps to F + Rz(yaw) (x, y) and z0 + z, and a
+piece's yaw_deg is the frame yaw plus the piece yaw):
+- base frame B per team: origin at the team's flag stand, z0 the flag z (the plate top), axes the
+  sbunk2 interior's. The base is point-symmetric under P(x, y) = (-x, -y), piece yaw + 180 deg;
+  every base piece below is listed for the north half (y > 0) and emitted followed by its P image.
+- pad frame: the svpad interior instance, z relative to its z. Tower frame: the stowr6 instance.
+
+Removed (by centre in the named interior frame; local yaw = piece yaw - frame yaw):
+- base: |u|, |v| <= 70 m, z in [-20, 120] m, local yaw within 0.01 deg of 0; 284 per team;
+- pad: |u|, |v| <= 40 m, z in [-20, 120] m; 45 (team 1) and 44 (team 2);
+- tower: |u|, |v| <= 40 m, z in [51.4, 54.6] m; 17 (team 1), at least 10 (team 2);
+- all 30 regions (the terrain holes under the two bases).
+
+Authored, appended after the kept structures in the order team 1 base, team 2 base, team 1 pad,
+team 2 pad, team 1 tower, team 2 tower; every piece "ground_relative": false:
+- base plate core: C0 box x -21..21, y -48..48, z -14..0, carving the terrain (carve bottom 0).
+
+The generator exits 1 without writing when a removal count differs from the numbers above or a
+region lies more than 70 m from both base origins. It prints one summary line:
+katabatic_t2: removed base B1/B2, pad P1/P2, tower W1/W2, regions R; added N.
+
+Outputs (next to this script): katabatic_t2.json, katabatic_t2_layer0.png and
+skybox/katabatic_sky.png. Run from anywhere: python3 maps/katabatic_t2_source/gen_katabatic_t2.py
+[--check]. --check regenerates into memory and exits 1 naming the first output that differs from
+the file on disk.
+"""
+import json
+import math
+import os
+import sys
+
+NAME = "katabatic_t2"
+REFINE = 8
+
+SBUNK2 = [((487539.0, -174518.0), 93036.0, -89.9544), ((-435345.0, 356355.0), 86545.5, -179.909)]
+SVPAD = [((391987.0, -246184.0), 78101.3, 30.3667), ((-465436.0, 534968.0), 77354.0, -115.92)]
+STOWR6 = [((296976.0, -274011.0), 97879.3, -68.7549), ((-354498.0, 581022.0), 106448.0, -33.2315)]
+FLAGS = [((463373.0, -177553.0), 96036.0), ((-438399.1476877343, 380518.58754203335), 89545.5)]
+
+BASE_REMOVED = [284, 284]
+PAD_REMOVED = [45, 44]
+TOWER_REMOVED_T1 = 17
+TOWER_REMOVED_T2_MIN = 10
+REGIONS_REMOVED = 30
+
+
+class GenError(Exception):
+    """A guard failed; the message says which."""
+
+
+def wrap_deg(a):
+    a = math.fmod(a, 360.0)
+    if a <= -180.0:
+        a += 360.0
+    elif a > 180.0:
+        a -= 360.0
+    return a
+
+
+def to_local(frame, center_mm):
+    (fx, fy), fz, yaw = frame
+    c = math.cos(math.radians(yaw))
+    s = math.sin(math.radians(yaw))
+    dx = center_mm[0] - fx
+    dy = center_mm[1] - fy
+    return (c * dx + s * dy) / 1000.0, (-s * dx + c * dy) / 1000.0, (center_mm[2] - fz) / 1000.0
+
+
+def in_base(frame, st):
+    u, v, z = to_local(frame, st["center_mm"])
+    yaw = wrap_deg(st.get("yaw_deg", 0.0) - frame[2])
+    return abs(u) <= 70.0 and abs(v) <= 70.0 and -20.0 <= z <= 120.0 and abs(yaw) <= 0.01
+
+
+def in_pad(frame, st):
+    u, v, z = to_local(frame, st["center_mm"])
+    return abs(u) <= 40.0 and abs(v) <= 40.0 and -20.0 <= z <= 120.0
+
+
+def in_tower(frame, st):
+    u, v, z = to_local(frame, st["center_mm"])
+    return abs(u) <= 40.0 and abs(v) <= 40.0 and 51.4 <= z <= 54.6
+
+
+class Frame:
+    """Places frame-local pieces (metres, piece yaw in degrees) into manifest mm."""
+
+    def __init__(self, origin_mm, z0_mm, yaw_deg):
+        self.ox, self.oy = origin_mm
+        self.z0 = z0_mm
+        self.yaw = yaw_deg
+        self.c = math.cos(math.radians(yaw_deg))
+        self.s = math.sin(math.radians(yaw_deg))
+
+    def point(self, x, y, z):
+        return [round(self.ox + 1000.0 * (self.c * x - self.s * y), 3),
+                round(self.oy + 1000.0 * (self.s * x + self.c * y), 3), round(self.z0 + 1000.0 * z, 3)]
+
+    def place(self, piece):
+        out = {"kind": piece["kind"], "center_mm": self.point(*piece["center"])}
+        if piece["kind"] == "frustum":
+            out["bottom_radius_mm"] = round(piece["bottom_radius"] * 1000.0, 3)
+            out["top_radius_mm"] = round(piece["top_radius"] * 1000.0, 3)
+            out["half_height_mm"] = round(piece["half_height"] * 1000.0, 3)
+            out["ground_relative"] = False
+        else:
+            out["half_mm"] = [round(h * 1000.0, 3) for h in piece["half"]]
+            out["ground_relative"] = False
+            out["yaw_deg"] = round(wrap_deg(self.yaw + piece.get("yaw", 0.0)), 6)
+        if "top_inset" in piece:
+            out["top_inset_mm"] = [round(i * 1000.0, 3) for i in piece["top_inset"]]
+        if "cuts" in piece:
+            out["cuts"] = [{"center_mm": [round(v * 1000.0, 3) for v in c],
+                            "half_mm": [round(v * 1000.0, 3) for v in h]} for c, h in piece["cuts"]]
+        if piece.get("carve"):
+            out["carve_terrain"] = True
+            out["carve_bottom_mm"] = 0
+        return out
+
+
+def box(x0, x1, y0, y1, z0, z1, **extra):
+    """An axis-aligned frame box over the given ranges (m); extra keys pass through."""
+    piece = {"kind": "box", "center": ((x0 + x1) / 2.0, (y0 + y1) / 2.0, (z0 + z1) / 2.0),
+             "half": ((x1 - x0) / 2.0, (y1 - y0) / 2.0, (z1 - z0) / 2.0)}
+    piece.update(extra)
+    return piece
+
+
+def image(piece):
+    """The point image P of a frame piece: centre (-x, -y), piece yaw + 180 deg."""
+    out = dict(piece)
+    x, y, z = piece["center"]
+    out["center"] = (-x, -y, z)
+    if piece["kind"] != "frustum":
+        out["yaw"] = piece.get("yaw", 0.0) + 180.0
+    return out
+
+
+def base_core():
+    """The plate core C0, its own P image, emitted once."""
+    return [box(-21, 21, -48, 48, -14, 0, carve=True)]
+
+
+def base_north():
+    """Every north-half base piece; each is emitted followed by its P image."""
+    return []
+
+
+def base_pieces():
+    pieces = base_core()
+    for p in base_north():
+        pieces.append(p)
+        pieces.append(image(p))
+    return pieces
+
+
+def pad_pieces():
+    return []
+
+
+def tower_pieces():
+    return []
+
+
+def build_manifest(src):
+    structures = src["structures"]
+    removed = {"base": [0, 0], "pad": [0, 0], "tower": [0, 0]}
+    kept = []
+    for st in structures:
+        hit = False
+        for team in range(2):
+            if in_base(SBUNK2[team], st):
+                removed["base"][team] += 1
+                hit = True
+            elif in_pad(SVPAD[team], st):
+                removed["pad"][team] += 1
+                hit = True
+            elif in_tower(STOWR6[team], st):
+                removed["tower"][team] += 1
+                hit = True
+            if hit:
+                break
+        if not hit:
+            kept.append(st)
+    regions = src.get("regions", [])
+    for r in regions:
+        px, py = r["points_mm"][0]
+        if min(math.hypot(px - f[0][0], py - f[0][1]) for f in FLAGS) > 70000.0:
+            raise GenError("region at ({}, {}) lies more than 70 m from both bases".format(px, py))
+    added = []
+    for team in range(2):
+        f = Frame(FLAGS[team][0], FLAGS[team][1], SBUNK2[team][2])
+        added += [f.place(p) for p in base_pieces()]
+    for team in range(2):
+        (o, z, yaw) = SVPAD[team]
+        f = Frame(o, z, yaw)
+        added += [f.place(p) for p in pad_pieces()]
+    for team in range(2):
+        (o, z, yaw) = STOWR6[team]
+        f = Frame(o, z, yaw)
+        added += [f.place(p) for p in tower_pieces()]
+    summary = "katabatic_t2: removed base {}/{}, pad {}/{}, tower {}/{}, regions {}; added {}".format(
+        removed["base"][0], removed["base"][1], removed["pad"][0], removed["pad"][1], removed["tower"][0],
+        removed["tower"][1], len(regions), len(added))
+    print(summary)
+    if removed["base"] != BASE_REMOVED:
+        raise GenError("base removal count differs from {}".format(BASE_REMOVED))
+    if removed["pad"] != PAD_REMOVED:
+        raise GenError("pad removal count differs from {}".format(PAD_REMOVED))
+    if removed["tower"][0] != TOWER_REMOVED_T1 or removed["tower"][1] < TOWER_REMOVED_T2_MIN:
+        raise GenError("tower removal count is not {} / at least {}".format(TOWER_REMOVED_T1,
+                                                                            TOWER_REMOVED_T2_MIN))
+    if len(regions) != REGIONS_REMOVED:
+        raise GenError("region count differs from {}".format(REGIONS_REMOVED))
+    out = {"name": NAME, "refine": REFINE}
+    for key, value in src.items():
+        if key == "name":
+            continue
+        if key == "layers":
+            value = [dict(layer) for layer in value]
+            value[0]["heightmap"] = NAME + "_layer0.png"
+        elif key == "regions":
+            value = []
+        elif key == "structures":
+            value = kept + added
+        out[key] = value
+    return out
+
+
+def build(here):
+    src_dir = os.path.join(here, "..", "t2_katabatic_source")
+    with open(os.path.join(src_dir, "t2_katabatic.json")) as f:
+        src = json.load(f)
+    manifest = build_manifest(src)
+    with open(os.path.join(src_dir, "t2_katabatic_layer0.png"), "rb") as f:
+        layer0 = f.read()
+    with open(os.path.join(src_dir, "skybox", "katabatic_sky.png"), "rb") as f:
+        sky = f.read()
+    return {
+        NAME + ".json": (json.dumps(manifest, indent=2) + "\n").encode(),
+        NAME + "_layer0.png": layer0,
+        os.path.join("skybox", "katabatic_sky.png"): sky,
+    }
+
+
+def main():
+    here = os.path.dirname(os.path.abspath(__file__))
+    try:
+        outputs = build(here)
+    except GenError as e:
+        print("katabatic_t2: refusing to write: " + str(e))
+        return 1
+    if "--check" in sys.argv[1:]:
+        for name, data in outputs.items():
+            path = os.path.join(here, name)
+            if not os.path.exists(path) or open(path, "rb").read() != data:
+                print(name + " differs")
+                return 1
+        return 0
+    os.makedirs(os.path.join(here, "skybox"), exist_ok=True)
+    for name, data in outputs.items():
+        with open(os.path.join(here, name), "wb") as f:
+            f.write(data)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
