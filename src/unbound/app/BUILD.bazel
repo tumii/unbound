@@ -2586,3 +2586,23 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# Renderer map swap (releaseMap, mapStages, drawLoadingFrame) on both backends; skips without a
+# display or GPU.
+cc_test(
+    name = "renderer_map_swap_test",
+    srcs = ["renderer_map_swap_test.cc"],
+    data = [
+        "//maps:dangerous_crossing_t2_ubdmap",
+        "//maps:ubdev_rolling_hills_ubdmap",
+    ],
+    deps = [
+        ":offscreen_renderer",
+        "//src/unbound/render:api",
+        "//src/unbound/world:color_palette",
+        "//src/unbound/world:map_data",
+        "@bazel_tools//tools/cpp/runfiles",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
