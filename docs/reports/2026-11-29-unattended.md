@@ -47,4 +47,9 @@ Scene replays now start mid-match (scores, clock, armor, energy, carried flags) 
 MERGED 76fac3c, 877 unit + 15 smoke tests; kernel hash and snapshot version unchanged.
 Checklist: STATUS touched: status/network.md scripted replays and status/maps.md scene viewer bullets; issues touched: 26-11-30-03 filed with code link; PLAYTEST touched: P-REP-20; KEYS unchanged; MAP touched: tools/scene_replay args and scenes; plan deleted; worktree removed; no journals.
 
+### backside-finish-shoulder
+Shoulder trunk roots start 20 mm below the ridge's top corner, so trunk and lead-in clear every arm pad; closes ISSUE 26-11-25-14. One round, reviewer_low nits only (a measured 0.65 mm figure in the stow Doxygen), art critic mergeable after one close batch; taste: the heavy's pod still reads as touching the pad from the rear-right quarter (P-REN-135 judge line), a small trim-end blob on the heavy trunk.
+MERGED 18ef6ca, 877 unit + 15 smoke.
+Checklist: STATUS unchanged (summary holds), presentation root and lead-in sentences touched; issues touched: 26-11-25-14 deleted, no dangling link in src; PLAYTEST touched: P-REN-135 added, P-REN-128 Also line and P-REN-92 Known line dropped; KEYS unchanged; MAP unchanged (no header added or moved); plan deleted; worktree removed; no journals.
+
 ## Points of attention
