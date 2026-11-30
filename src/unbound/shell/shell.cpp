@@ -825,7 +825,9 @@ class Frame {
                 static_cast<double>(m_in.now_ns - m_s.funnel.loadout_notice->shown_at_ns) / 1e9);
             float const alpha = app::loadoutNoticeAlpha(age_s);
             if (alpha > 0.0F) {
-                labels.loadout_notice = LoadoutNoticeView{m_s.funnel.loadout_notice->text, alpha};
+                labels.loadout_notice = LoadoutNoticeView{m_s.funnel.loadout_notice->text, alpha,
+                                                          m_s.funnel.loadout_notice->reason,
+                                                          m_s.funnel.loadout_notice->refused};
             } else {
                 m_s.funnel.loadout_notice.reset();
             }

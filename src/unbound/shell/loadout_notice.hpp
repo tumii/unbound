@@ -1,6 +1,8 @@
 #pragma once
 
 #include <algorithm>
+#include <cstddef>
+#include <cstdint>
 #include <string>
 #include <string_view>
 
@@ -23,6 +25,42 @@ inline constexpr double k_loadout_notice_fade_s = 1.0;
     std::string text = "Loadout ";
     text.append(name);
     text.append(" selected");
+    return text;
+}
+
+/// \brief The notice text for a refused pick of the loadout named `name`: exactly
+///   `"Loadout " + name + " not selectable"` (no quotes, no trailing punctuation; `name` verbatim,
+///   empty allowed and giving `"Loadout  not selectable"`).
+[[nodiscard]] inline std::string loadoutRefusedText(std::string_view name) {
+    std::string text = "Loadout ";
+    text.append(name);
+    text.append(" not selectable");
+    return text;
+}
+
+/// \brief Why the suit cap refuses `suit`: the second line of a refused pick's notice.
+/// \detail With D = suit::displayName(suit):
+///   - `thirds == 0`: exactly D + " suits are disabled".
+///   - `thirds == 1` or `thirds == 2`: exactly D + " is limited to " + thirds + "/3 of your team ("
+///     + taken + " of " + cap + " taken)", numbers in decimal without padding.
+///   - `thirds >= 3` (k_suit_cap_unlimited: no cap applies): the empty string.
+///   `cap` and `taken` are printed as given and not checked against each other. Pure.
+/// \pre `suit` is a valid SuitType.
+[[nodiscard]] inline std::string suitCapReasonText(suit::SuitType suit, std::uint8_t thirds,
+                                                   std::size_t cap, std::size_t taken) {
+    if (thirds >= 3) return {};
+    std::string text(suit::displayName(suit));
+    if (thirds == 0) {
+        text.append(" suits are disabled");
+        return text;
+    }
+    text.append(" is limited to ");
+    text.append(std::to_string(static_cast<unsigned>(thirds)));
+    text.append("/3 of your team (");
+    text.append(std::to_string(taken));
+    text.append(" of ");
+    text.append(std::to_string(cap));
+    text.append(" taken)");
     return text;
 }
 
