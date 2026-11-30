@@ -398,6 +398,11 @@ int main(int argc, char** argv) {
         return applyPortableDefaults(std::move(config), portable_launch);
     };
     early_net = apply_portable(early_net);
+    // --capture without --replay exits before the first-start guard can open any window.
+    if (!early_net.capture_args.empty() && early_net.mode != NetMode::k_replay) {
+        std::printf("--capture needs --replay FILE\n");
+        return 2;
+    }
     // Config dir resolution: --config-dir > UNBOUND_CONFIG_DIR > "configs".
     std::string config_dir = early_net.config_dir;
     if (config_dir.empty()) {
@@ -625,13 +630,9 @@ int main(int argc, char** argv) {
         replay_reader ? replay_reader->end().numerical_value_in(unbound::ns) : 0;
     std::string const replay_map_stem = replay_reader ? replay_reader->header().map_stem : "";
     // --replay FILE --capture DIR: an offline capture to frame PNGs and audio.wav, its flags and
-    // directory checked before any window opens.
+    // directory checked before any window opens (--capture without --replay exited at the top).
     std::optional<unbound::app::CaptureOptions> capture_options;
     if (!net.capture_args.empty()) {
-        if (!replay_mode) {
-            std::printf("--capture needs --replay FILE\n");
-            return 2;
-        }
         unbound::app::CaptureParse parsed =
             unbound::app::parseCaptureOptions(net.capture_args, replay_start_ns, replay_end_ns);
         if (!parsed.options.has_value()) {

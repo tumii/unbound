@@ -197,7 +197,9 @@ struct FrameInputs {
     std::int64_t now_ns = 0;        ///< steady clock since start
     std::int64_t epoch_now_ns = 0;  ///< the same instant on the steady clock's own epoch
     /// When set, the frame draws at this fraction of a tick (clamped to [0, 1]) instead of the one
-    /// its sub-tick clock derives from `now_ns`; unset keeps the clock's fraction.
+    /// its sub-tick clock derives from `now_ns`; unset keeps the clock's fraction. An override
+    /// frame neither reads nor updates the remembered sub-tick fraction, so a later unset frame
+    /// continues from the last unset frame's fraction.
     std::optional<double> sub_tick_override;
     std::vector<ShellEvent> events;      ///< this frame's events, in the order the window sent them
     ActionLevels levels{};               ///< the held actions at the pump, no wheel notches

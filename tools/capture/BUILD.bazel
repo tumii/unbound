@@ -24,6 +24,10 @@ py_test(
     srcs = ["mux_smoke_test.py"],
     legacy_create_init = False,
     main = "mux_smoke_test.py",
+    tags = [
+        "manual",
+        "smoke",
+    ],
     target_compatible_with = ["@platforms//os:linux"],
     deps = [":mux"],
 )
