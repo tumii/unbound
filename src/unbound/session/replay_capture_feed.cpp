@@ -1,37 +1,31 @@
 #include "src/unbound/session/replay_capture_feed.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 #include "unbound/kinematics/tuning.hpp"
 
 namespace unbound {
 
-namespace {
-
-/// \brief a / b rounded toward negative infinity.
-/// \pre b > 0.
-std::int64_t floorDiv(std::int64_t a, std::int64_t b) {
-    std::int64_t const q = a / b;
-    return (a % b != 0 && a < 0) ? q - 1 : q;
+ReplayCaptureFeed::ReplayCaptureFeed(replay::ReplayReader reader, std::string file_name,
+                                     replay::TimeRemap remap, std::int64_t epoch_base_ns)
+    : m_reader(std::move(reader)),
+      m_file_name(std::move(file_name)),
+      m_remap(std::move(remap)),
+      m_epoch_base_ns(epoch_base_ns),
+      m_clock(m_reader.start(), m_reader.end()) {
+    m_clock.setSpeed(static_cast<int>(std::lround(m_remap.percentAt(m_remap.fromNs()))));
 }
-
-}  // namespace
 
 ReplayCaptureFeed::ReplayCaptureFeed(replay::ReplayReader reader, std::string file_name,
                                      std::int64_t from_ns, int speed_percent,
                                      std::int64_t epoch_base_ns)
-    : m_reader(std::move(reader)),
-      m_file_name(std::move(file_name)),
-      m_from_ns(from_ns),
-      m_speed_percent(speed_percent),
-      m_epoch_base_ns(epoch_base_ns),
-      m_clock(m_reader.start(), m_reader.end()) {
-    m_clock.setSpeed(speed_percent);
-}
+    : ReplayCaptureFeed(std::move(reader), std::move(file_name),
+                        replay::TimeRemap({}, from_ns, speed_percent), epoch_base_ns) {}
 
 std::int64_t ReplayCaptureFeed::stampNs(std::int64_t recording_ns) const {
-    return m_epoch_base_ns + floorDiv((recording_ns - m_from_ns) * 100, m_speed_percent);
+    return m_epoch_base_ns + m_remap.videoNsAt(recording_ns);
 }
 
 std::int64_t ReplayCaptureFeed::gridAtOrBefore(std::int64_t t) const {
@@ -42,6 +36,7 @@ std::int64_t ReplayCaptureFeed::gridAtOrBefore(std::int64_t t) const {
 
 void ReplayCaptureFeed::publishPoint(std::int64_t g, SnapshotBuffer<SessionView>* views,
                                      SoundQueue* sounds, SoundSceneQueue* scenes) {
+    m_clock.setSpeed(static_cast<int>(std::lround(m_remap.percentAt(g))));
     m_clock.jumpTo(g * ns);
     m_publisher.publish(m_reader, m_clock, false, false, false, m_file_name,
                         stampNs(g - k_physics_tick_ns), &m_builder, sounds, scenes);

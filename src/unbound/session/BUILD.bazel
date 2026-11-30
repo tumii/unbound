@@ -1188,6 +1188,7 @@ cc_library(
         ":session_view",
         "//src/unbound/audio:sound_queue",
         "//src/unbound/replay:playback",
+        "//src/unbound/replay:time_remap",
         "//src/unbound/sync",
         "//unbound/kinematics:tuning",
     ],
