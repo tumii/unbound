@@ -1378,3 +1378,21 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_library(
+    name = "camera_track",
+    srcs = ["camera_track.cpp"],
+    hdrs = ["camera_track.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/render:api",
+        "//src/unbound/render:fov",
+        "//unbound/common:angle",
+        "//unbound/common:interp",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+    ],
+)
