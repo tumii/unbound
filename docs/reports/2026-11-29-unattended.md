@@ -74,4 +74,9 @@ Wrist crossbows are now Impaler XS and Imploder XS, ex-tip impalers Imploder S/M
 MERGED 15a2668, 884 unit + 16 smoke.
 Checklist: STATUS unchanged (no old name in it); combat and animation status touched (names); issues touched: names in 11 issue files; PLAYTEST touched: names, P-WPN-91; KEYS unchanged; MAP unchanged (no header moved; one test file renamed); plan deleted; worktree removed; no journals.
 
+### stats-weapon-order
+The info page's stats tab lists the nine weapon families in the developer's order (disc, chaingun, grenade launcher, imploder, shuriken launcher, impaler, mortar, revolver, shotgun). Clean round 1; the tester added an end-to-end order test on the real stats data and the built page.
+MERGED e7b144f, 885 unit + 16 smoke.
+Checklist: STATUS unchanged (no family order recorded there); status files unchanged (none names the order); issues unchanged; PLAYTEST touched: P-WPN-92; KEYS unchanged; MAP unchanged; plan deleted; worktree removed; no journals.
+
 ## Points of attention
