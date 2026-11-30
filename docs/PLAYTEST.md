@@ -961,6 +961,12 @@ Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model
 ## HUD HUD and UI
 Settings: local `./play`, default `hud` config (delete the personal hud file so the default seeds), 720p and 1080p, both backends unless stated.
 
+- P-REN-136 Thrusters pre-aim, stay lit through turns, fan in a still hover (stills `generated/sv/thruster-preaim/`, close running/idle pair `generated/sv/thruster-preaim-extra/heavy/`). `./play`, each suit, third person at 1280x720, flat map.
+  - Run forward without jet. Correct: the pods point back (and down where back is blocked), dark. Wrong: the idle down-back pose while running.
+  - Press jet while running. Correct: flames on the press, with no visible turn. Wrong: a visible 50–100 ms dark turn first.
+  - Strafe right, then left, mid-air with jet held. Correct: the flames sweep across without going out. Wrong: all flames vanish for a moment. Over-corrected: the flames jump instantly to the new side (judge the light and medium shoulders: in the stills they appear at once at their new angle).
+  - Release every key and keep jet held in the air until still. Correct: shoulders up-out, waist (heavy) straight out, mains fanned (light a V, heavy four angles), feet down-out (heavy: inner feet down-in), flames on all. Wrong: one column straight down, or the fan while still moving fast. Judge: the heavy's waist flames run straight out across the screen at hip height; say whether that reads as a beam.
+  - From standing, press jet with no direction. Correct: the mains light after a short turn, and the shoulders last (about 0.13 s).
 - P-HUD-01 Minimap (`ubdev_rolling_hills`, HUD tab line 15; sizes and ranges are in `tools/scene_viewer/scenes/hud_a_minimap.sh`):
   - `range=200`: scrolls to map edge, outside is background, no jump.
   - F8 alive: minimap stays, white ring vanishes; following a bot gives it the ring and centres on it when `range>0` (Wrong: minimap gone without a body).
