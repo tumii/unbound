@@ -130,8 +130,10 @@ class LoadEditErrorsTest(_TmpCase):
                           "titles[0]: fade_ms exceeds half the duration")
 
     def test_unknown_key_top_level(self):
-        msg = self.error({"clips": [_clip()], "bogus": 1})
-        self.assertTrue(msg.endswith("unknown key 'bogus'"), msg)
+        p = self.write({"clips": [_clip()], "bogus": 1})
+        with self.assertRaises(edit.EditError) as cm:
+            edit.load_edit(p)
+        self.assertEqual(str(cm.exception), f"{p}: unknown key 'bogus'")
 
     def test_unknown_key_in_output(self):
         self.assert_error({"output": {"depth": 8}, "clips": [_clip()]},
@@ -159,18 +161,109 @@ class LoadEditErrorsTest(_TmpCase):
         self.assert_error({"clips": [_clip()], "music": {}}, "music: file is required")
 
     def test_clips_required(self):
-        msg = self.error({})
-        self.assertTrue(msg.endswith("clips is required"), msg)
+        p = self.write({})
+        with self.assertRaises(edit.EditError) as cm:
+            edit.load_edit(p)
+        self.assertEqual(str(cm.exception), f"{p}: clips is required")
 
     def test_wrong_types(self):
-        self.assertTrue(self.error({"clips": [_clip(in_ms="0")]})
-                        .startswith("clips[0]: in_ms must be "))
-        self.assertTrue(self.error({"clips": [_clip(out_ms=1.5)]})
-                        .startswith("clips[0]: out_ms must be "))
-        self.assertTrue(self.error({"output": {"fps": "60"}, "clips": [_clip()]})
-                        .startswith("output: fps must be "))
-        self.assertTrue(self.error({"clips": [_clip()], "music": {"file": "m", "gain_db": "x"}})
-                        .startswith("music: gain_db must be "))
+        title = {"text": "a", "start_ms": 0, "duration_ms": 400}
+        cases = [
+            ({"clips": [_clip(in_ms="0")]}, "clips[0]: in_ms must be a non-negative integer"),
+            ({"clips": [_clip(in_ms=-1)]}, "clips[0]: in_ms must be a non-negative integer"),
+            ({"clips": [_clip(), _clip(xfade_ms=-5)]},
+             "clips[1]: xfade_ms must be a non-negative integer"),
+            ({"output": {"fps": "60"}, "clips": [_clip()]}, "output: fps must be a positive integer"),
+            ({"output": {"width": 0}, "clips": [_clip()]},
+             "output: width must be a positive integer"),
+            ({"output": {"height": -1}, "clips": [_clip()]},
+             "output: height must be a positive integer"),
+            ({"output": {"crf": -1}, "clips": [_clip()]},
+             "output: crf must be a non-negative integer"),
+            ({"clips": [_clip(file=5)]}, "clips[0]: file must be a string"),
+            ({"clips": [_clip(audio="yes")]}, "clips[0]: audio must be a boolean"),
+            ({"clips": [_clip()], "titles": [{**title, "start_ms": -1}]},
+             "titles[0]: start_ms must be a non-negative integer"),
+            ({"clips": [_clip()], "titles": [{**title, "duration_ms": 0}]},
+             "titles[0]: duration_ms must be a positive integer"),
+            ({"clips": [_clip()], "titles": [{**title, "size": 0}]},
+             "titles[0]: size must be a positive integer"),
+            ({"clips": [_clip()], "titles": [{**title, "fade_ms": -1}]},
+             "titles[0]: fade_ms must be a non-negative integer"),
+            ({"clips": [_clip()], "titles": [{**title, "text": ""}]},
+             "titles[0]: text must be a non-empty string"),
+            ({"clips": [_clip()], "music": {"file": "m", "gain_db": "x"}},
+             "music: gain_db must be a number"),
+            ({"clips": [_clip()], "music": {"file": "m", "game_gain_db": None}},
+             "music: game_gain_db must be a number"),
+            ({"clips": [_clip()], "music": {"file": "m", "fade_in_ms": -1}},
+             "music: fade_in_ms must be a non-negative integer"),
+            ({"clips": [_clip()], "music": {"file": "m", "fade_out_ms": 1.5}},
+             "music: fade_out_ms must be a non-negative integer"),
+        ]
+        for data, message in cases:
+            with self.subTest(message):
+                self.assert_error(data, message)
+
+    def test_gain_accepts_fractional_number(self):
+        e = self.load({"clips": [_clip()], "music": {"file": "m", "gain_db": -6.5}})
+        self.assertEqual(e["music"]["gain_db"], -6.5)
+
+    def test_top_level_type_messages_use_path(self):
+        cases = [
+            ({"font": 3, "clips": [_clip()]}, "font must be a string"),
+            ({"clips": []}, "clips must be a non-empty list"),
+            ({"clips": {}}, "clips must be a non-empty list"),
+            ({"clips": [_clip()], "titles": {}}, "titles must be a list"),
+        ]
+        for data, tail in cases:
+            with self.subTest(tail):
+                p = self.write(data)
+                with self.assertRaises(edit.EditError) as cm:
+                    edit.load_edit(p)
+                self.assertEqual(str(cm.exception), f"{p}: {tail}")
+
+    def test_block_not_an_object(self):
+        self.assert_error({"output": 3, "clips": [_clip()]}, "output: must be an object")
+        self.assert_error({"clips": [_clip(), 7]}, "clips[1]: must be an object")
+        self.assert_error({"clips": [_clip()], "titles": ["x"]}, "titles[0]: must be an object")
+        self.assert_error({"clips": [_clip()], "music": []}, "music: must be an object")
+        p = self.dir / "list.json"
+        p.write_text("[1]")
+        with self.assertRaises(edit.EditError) as cm:
+            edit.load_edit(p)
+        self.assertEqual(str(cm.exception), f"{p}: must be an object")
+
+    def test_unknown_position(self):
+        self.assert_error({"clips": [_clip()], "titles": [
+            {"text": "a", "start_ms": 0, "duration_ms": 400, "position": "left"}]},
+            "titles[0]: position must be one of center, lower_third, top")
+
+    def test_missing_file_cannot_read(self):
+        p = self.dir / "absent.json"
+        with self.assertRaises(edit.EditError) as cm:
+            edit.load_edit(p)
+        msg = str(cm.exception)
+        self.assertTrue(msg.startswith(f"{p}: cannot read (") and msg.endswith(")"), msg)
+
+    def test_directory_cannot_read(self):
+        with self.assertRaises(edit.EditError) as cm:
+            edit.load_edit(self.dir)
+        self.assertTrue(str(cm.exception).startswith(f"{self.dir}: cannot read ("))
+
+    def test_malformed_json(self):
+        p = self.dir / "bad.json"
+        p.write_text('{"clips": [')
+        with self.assertRaises(edit.EditError) as cm:
+            edit.load_edit(p)
+        self.assertTrue(str(cm.exception).startswith(f"{p}: invalid JSON ("), str(cm.exception))
+
+    def test_undecodable_bytes_are_invalid_json(self):
+        p = self.dir / "bin.json"
+        p.write_bytes(b"\xff\xfe\x00garbage\x80")
+        with self.assertRaises(edit.EditError) as cm:
+            edit.load_edit(p)
+        self.assertTrue(str(cm.exception).startswith(f"{p}: invalid JSON ("), str(cm.exception))
 
     def test_first_violation_in_document_order(self):
         self.assert_error({"output": {"depth": 1}, "clips": [_clip(speed=1)],
@@ -295,6 +388,17 @@ class BuildCommandTest(_TmpCase):
                 "music": {"file": "m.wav"}}
         self.assertEqual(self.cmd(data), self.cmd(data))
 
+    def test_music_fade_out_start_clamped_at_zero(self):
+        g = _filtergraph(self.cmd({"clips": [_clip(out_ms=2000)],
+                                   "music": {"file": "m.wav", "fade_out_ms": 3000}}))
+        self.assertIn("afade=t=out:st=0.000:", g)
+        self.assertNotIn("st=-", g)
+
+    def test_music_fade_out_start_is_total_minus_fade(self):
+        g = _filtergraph(self.cmd({"clips": [_clip(out_ms=2000), _clip(out_ms=2000, xfade_ms=500)],
+                                   "music": {"file": "m.wav", "fade_out_ms": 1500}}))
+        self.assertIn("afade=t=out:st=2.000:", g)
+
     def test_creates_no_file(self):
         self.cmd({"clips": [_clip()], "titles": [{"text": "x", "start_ms": 0, "duration_ms": 400}]})
         self.assertEqual(sorted(os.listdir(self.dir)), ["edit.json"])
@@ -343,15 +447,60 @@ class MainTest(_TmpCase):
     def test_output_path_with_quote_or_colon_refused(self):
         src = self.write({"clips": [_clip()]})
         for name in ("o'x.mp4", "o:x.mp4"):
-            code, _, err = _run_main([str(src), str(self.dir / name), "--dry-run"])
+            out = str(self.dir / name)
+            code, _, err = _run_main([str(src), out, "--dry-run"])
             self.assertEqual(code, 2, name)
-            self.assertIn("edit: ", err)
+            self.assertIn(f"edit: output path must not contain ' or ': {out}", err)
 
     def test_font_path_with_colon_refused(self):
-        src = self.write({"font": "/f/a:b.ttf", "clips": [_clip()]})
-        code, _, err = _run_main([str(src), str(self.dir / "o.mp4"), "--dry-run"])
+        for font in ("/f/a:b.ttf", "/f/a'b.ttf"):
+            src = self.write({"font": font, "clips": [_clip()]})
+            code, _, err = _run_main([str(src), str(self.dir / "o.mp4"), "--dry-run"])
+            self.assertEqual(code, 2, font)
+            self.assertIn(f"edit: font path must not contain ' or ': {font}", err)
+
+    def _real_run_with_fc_match(self, stdout, returncode=0):
+        """A real run whose only permitted subprocess is fc-match, faked to print `stdout`."""
+        (self.dir / "a.mp4").write_bytes(b"")
+        src = self.write({"clips": [_clip("a.mp4")]})
+
+        def run(argv, *a, **kw):
+            if argv[0] != "fc-match":
+                raise AssertionError(f"unexpected subprocess {argv[0]}")
+            if kw.get("check") and returncode != 0:
+                raise subprocess.CalledProcessError(returncode, argv)
+            text = kw.get("text") or kw.get("universal_newlines") or kw.get("encoding")
+            out = stdout if text else stdout.encode()
+            return subprocess.CompletedProcess(argv, returncode, out, out[:0])
+
+        def check_output(argv, *a, **kw):
+            if returncode != 0:
+                raise subprocess.CalledProcessError(returncode, argv)
+            return run(argv, *a, **kw).stdout
+
+        with mock.patch.object(subprocess, "run", side_effect=run), \
+                mock.patch.object(subprocess, "check_output", side_effect=check_output), \
+                mock.patch.object(subprocess, "Popen",
+                                  side_effect=AssertionError("unexpected Popen")):
+            return _run_main([str(src), str(self.dir / "o.mp4")])
+
+    def test_fc_match_font_with_colon_refused(self):
+        code, _, err = self._real_run_with_fc_match("/fonts/a:b.ttf")
         self.assertEqual(code, 2)
-        self.assertIn("edit: ", err)
+        self.assertIn("edit: font path must not contain ' or ': /fonts/a:b.ttf", err)
+        self.assertFalse((self.dir / "o.mp4").exists())
+
+    def test_fc_match_failure_no_font(self):
+        code, _, err = self._real_run_with_fc_match("", returncode=1)
+        self.assertEqual(code, 2)
+        self.assertIn('edit: no font found; set "font"', err)
+        self.assertFalse((self.dir / "o.mp4").exists())
+
+    def test_unreadable_edit_list_exits_2(self):
+        p = self.dir / "absent.json"
+        code, _, err = _run_main([str(p), str(self.dir / "o.mp4"), "--dry-run"])
+        self.assertEqual(code, 2)
+        self.assertIn(f"edit: {p}: cannot read (", err)
 
     def test_real_run_missing_input(self):
         src = self.write({"clips": [_clip("missing.mp4")]})
@@ -359,7 +508,7 @@ class MainTest(_TmpCase):
         with mock.patch.object(subprocess, "run", boom):
             code, _, err = _run_main([str(src), str(self.dir / "o.mp4")])
         self.assertEqual(code, 2)
-        self.assertIn("edit: missing file '", err)
+        self.assertIn(f"edit: missing file '{self.dir / 'missing.mp4'}'", err)
 
     def test_example_dry_run_total(self):
         e = edit.load_edit(EXAMPLE)
