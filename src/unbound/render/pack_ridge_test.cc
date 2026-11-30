@@ -132,6 +132,17 @@ void expectSameGeometry(EntityMeshData const& got, EntityMeshData const& want) {
     }
 }
 
+// The same triangles, whatever the vertex numbering: corner by corner the same place and normal.
+void expectSameCorners(EntityMeshData const& got, EntityMeshData const& want) {
+    ASSERT_EQ(got.indices.size(), want.indices.size());
+    for (std::size_t k = 0; k < want.indices.size(); ++k) {
+        ASSERT_LT(got.indices[k], got.vertices.size()) << k;
+        ASSERT_EQ(got.vertices[got.indices[k]].position, want.vertices[want.indices[k]].position)
+            << k;
+        ASSERT_EQ(got.vertices[got.indices[k]].normal, want.vertices[want.indices[k]].normal) << k;
+    }
+}
+
 // Every stow solid and its mirror image.
 std::vector<WeaponBoxPose> stowSolids(suit::SuitType suit) {
     std::vector<WeaponBoxPose> solids;
@@ -1505,7 +1516,12 @@ TEST_P(DrawnPackTest, ThePackSlotHoldsItsStylesRidgeThenTheSocketsAndNothingBelo
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         if (body[i].kind != BodyPartKind::k_backpack) continue;
         ++packs;
-        expectSameGeometry(layers[i].base, expected);
+        if (style().armour == render::ArmourStyle::k_scale_plates) {
+            // The ridge's flat skin copies sit between its vertices and the pads'.
+            expectSameCorners(layers[i].base, expected);
+        } else {
+            expectSameGeometry(layers[i].base, expected);
+        }
         EXPECT_EQ(
             layers[i].armor.vertices.empty(),
             style().armour != render::ArmourStyle::k_scale_plates || layout.abdomen_chevrons == 0);

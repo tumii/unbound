@@ -41,6 +41,7 @@
 #include "src/unbound/render/pack_ridge.hpp"
 #include "src/unbound/render/rigid_plate.hpp"
 #include "src/unbound/render/seat_form.hpp"
+#include "src/unbound/render/skin_plane.hpp"
 #include "src/unbound/render/spine_foot.hpp"
 #include "src/unbound/render/surface_hit.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -924,15 +925,76 @@ double spineInset(suit::SuitType suit) {
                                        : 0.0;
 }
 
-// The k_backpack base: the mailed, ringed drawn spine ridge, then the arm pads with their own
-// tones, all in the chest bone's frame.
+// A vertex `planeMapSkin` mapped flat carries the plane girth.
+bool isFlatSkin(EntityVertex const& v) { return v.skin_girth_mm == k_skin_plane_girth_mm; }
+
+// The torso kinds whose mail maps its up-facing faces flat.
+bool isTorsoMailKind(BodyPartKind k) {
+    return k == BodyPartKind::k_neck || k == BodyPartKind::k_yoke || k == BodyPartKind::k_chest ||
+           k == BodyPartKind::k_abdomen || k == BodyPartKind::k_pelvis;
+}
+
+// The documented anvil box of `suit`: the anvil from the pack's top up, grown by two shells in
+// |right|, to the rear and up and by one in front; nullopt without an anvil.
+std::optional<SkinBox> anvilBox(suit::SuitType suit) {
+    std::optional<SpineAnvil> const anvil = spineAnvil(suit);
+    if (!anvil.has_value()) return std::nullopt;
+    BodyLandmarks const land = bodyLandmarks(suitGeometry(suit).body_proportions);
+    double const t = k_pack_shell_mm;
+    double const x = anvil->half_width + (2.0 * t);
+    return SkinBox{.low = {-x, mmOf(land.backpack_rear) - (2.0 * t), mmOf(land.backpack_top)},
+                   .high = {x, anvil->front + t, anvil->top + (2.0 * t)}};
+}
+
+// The same triangles, whatever the vertex numbering: corner by corner the same place and normal.
+void expectSameCorners(EntityMeshData const& got, EntityMeshData const& want) {
+    ASSERT_EQ(got.indices.size(), want.indices.size());
+    for (std::size_t k = 0; k < want.indices.size(); ++k) {
+        ASSERT_LT(got.indices[k], got.vertices.size()) << k;
+        ASSERT_EQ(got.vertices[got.indices[k]].position, want.vertices[want.indices[k]].position)
+            << k;
+        ASSERT_EQ(got.vertices[got.indices[k]].normal, want.vertices[want.indices[k]].normal) << k;
+    }
+}
+
+// From `first` on `mesh` holds its flat copies (when `copies`): a run of mail vertices in the
+// undersuit palette with the plane girth, rows along `k_neg_y` or `k_neg_z`; then no mail vertex.
+void expectFlatCopiesThenNoMail(EntityMeshData const& mesh, std::size_t first, bool copies) {
+    bool in_copies = copies;
+    for (std::size_t v = first; v < mesh.vertices.size(); ++v) {
+        std::optional<MeshAxis> const axis = mailAxisOf(mesh.vertices[v].tone);
+        in_copies = in_copies && axis.has_value();
+        if (!in_copies) {
+            EXPECT_FALSE(axis.has_value()) << v;
+            continue;
+        }
+        EXPECT_TRUE(isFlatSkin(mesh.vertices[v])) << v;
+        EXPECT_EQ(paletteToneOf(mesh.vertices[v].tone), MeshTone::k_undersuit) << v;
+        EXPECT_TRUE(*axis == MeshAxis::k_neg_y || *axis == MeshAxis::k_neg_z) << v;
+    }
+}
+
+// The k_backpack base: the mailed, ringed drawn spine ridge (on a suit with an anvil the ring's
+// outline from the vertices below the pack's top), its up-facing and anvil faces mapped flat, then
+// the arm pads with their own tones, all in the chest bone's frame.
 TEST_P(BuildSuitMeshesTest, ThePackBaseIsTheRidgeThenTheSockets) {
     suit::SuitType const suit = GetParam();
     FrameOffsetMm const chest = suitSkeleton(suit).joint[static_cast<std::size_t>(Bone::k_chest)];
     EntityMeshData expected = buildDrawnSpineRidgeMesh(suit, chest, spineInset(suit));
     for (EntityVertex& v : expected.vertices)
         v.tone = mailTone(MeshTone::k_undersuit, MeshAxis::k_neg_y);
-    bakeSkinRing(expected, MeshAxis::k_neg_y);
+    std::optional<SkinBox> const box = anvilBox(suit);
+    if (box.has_value()) {
+        double const top = mmOf(bodyLandmarks(suitGeometry(suit).body_proportions).backpack_top);
+        std::vector<EntityVertex> below;
+        for (EntityVertex const& v : expected.vertices) {
+            if (static_cast<double>(v.position[1]) + mmOf(chest.up) < top) below.push_back(v);
+        }
+        bakeSkinRingFrom(expected, MeshAxis::k_neg_y, below);
+    } else {
+        bakeSkinRing(expected, MeshAxis::k_neg_y);
+    }
+    planeMapSkin(expected, chest, box);
     for (ArmSocket const& s : armSockets(suit)) {
         appendMesh(expected, buildArmPadMesh(s, chest, render::MeshQuality::k_high,
                                              ArmPadShading::k_faceted));
@@ -2913,8 +2975,14 @@ TEST_P(BuildSuitMeshesTest, AnAnatomyPartsBaseIsItsUndersuitMesh) {
                                    m_layers[i].base.indices.begin()));
             continue;
         }
-        ASSERT_EQ(m_layers[i].base.vertices.size(), undersuit.vertices.size());
-        EXPECT_EQ(m_layers[i].base.indices, undersuit.indices);
+        if (isTorsoMailKind(body()[i].kind)) {
+            // Its flat copies follow the undersuit's vertices; the triangles stay where they are.
+            ASSERT_GE(m_layers[i].base.vertices.size(), undersuit.vertices.size());
+            expectSameCorners(m_layers[i].base, undersuit);
+        } else {
+            ASSERT_EQ(m_layers[i].base.vertices.size(), undersuit.vertices.size());
+            EXPECT_EQ(m_layers[i].base.indices, undersuit.indices);
+        }
         for (std::size_t v = 0; v < undersuit.vertices.size(); ++v) {
             EXPECT_EQ(m_layers[i].base.vertices[v].position, undersuit.vertices[v].position) << v;
             EXPECT_EQ(paletteToneOf(m_layers[i].base.vertices[v].tone),
@@ -2961,9 +3029,9 @@ INSTANTIATE_TEST_SUITE_P(EverySuitAndSkin, SuitSkinTest,
                                                               render::SkinStyle::k_hex_lattice,
                                                               render::SkinStyle::k_rough_skin)));
 
-// Every anatomy-undersuit vertex of a covered part carries `mailTone(k_undersuit, axis)`; no other
-// vertex (the shin's stalks, any armour, any part of a suit the skin is not on) has the mail bit.
-// The pack slot's ridge wears its own, on every suit.
+// Every anatomy-undersuit vertex of a covered part carries `mailTone(k_undersuit, axis)`; the flat
+// copies of a torso part follow them; no other vertex (the shin's stalks, any armour, any part of
+// a suit the skin is not on) has the mail bit. The pack slot's ridge wears its own, on every suit.
 TEST_P(SuitSkinTest, CoveredPartsCarryTheMailToneOnExactlyTheirUndersuit) {
     suit::SuitType const type = suitType();
     std::span<BodyPart const> const body = suitCoreBody(type);
@@ -2982,14 +3050,12 @@ TEST_P(SuitSkinTest, CoveredPartsCarryTheMailToneOnExactlyTheirUndersuit) {
             std::size_t const ridge =
                 buildDrawnSpineRidgeMesh(type, chest, spineInset(type)).vertices.size();
             ASSERT_LT(ridge, layers[i].base.vertices.size());
-            for (std::size_t v = 0; v < layers[i].base.vertices.size(); ++v) {
-                std::uint32_t const tone = layers[i].base.vertices[v].tone;
-                if (v < ridge) {
-                    EXPECT_EQ(tone, mailTone(MeshTone::k_undersuit, MeshAxis::k_neg_y)) << v;
-                } else {
-                    EXPECT_FALSE(mailAxisOf(tone).has_value()) << v;
-                }
+            for (std::size_t v = 0; v < ridge; ++v) {
+                EXPECT_EQ(layers[i].base.vertices[v].tone,
+                          mailTone(MeshTone::k_undersuit, MeshAxis::k_neg_y))
+                    << v;
             }
+            expectFlatCopiesThenNoMail(layers[i].base, ridge, true);
             continue;
         }
         bool const mail = on_suit && scaleMailCovers(part.kind);
@@ -3008,14 +3074,10 @@ TEST_P(SuitSkinTest, CoveredPartsCarryTheMailToneOnExactlyTheirUndersuit) {
             expected = mailTone(MeshTone::k_undersuit, documentedMailAxis(body[twin]));
             if (twin != i) expected = mirroredTone(expected);
         }
-        for (std::size_t v = 0; v < layers[i].base.vertices.size(); ++v) {
-            std::uint32_t const tone = layers[i].base.vertices[v].tone;
-            if (v < undersuit) {
-                EXPECT_EQ(tone, expected) << v;
-            } else {
-                EXPECT_FALSE(mailAxisOf(tone).has_value()) << v;
-            }
+        for (std::size_t v = 0; v < undersuit; ++v) {
+            EXPECT_EQ(layers[i].base.vertices[v].tone, expected) << v;
         }
+        expectFlatCopiesThenNoMail(layers[i].base, undersuit, mail && isTorsoMailKind(part.kind));
         if (mail) {
             ++mailed;
         }
@@ -6343,10 +6405,11 @@ TEST_P(BuildSuitMeshesTest, OnlyTheScalePlateRidgeOfThePackSlotWearsMail) {
         SuitPartMeshes const layers = buildSuitMeshes(suit, style)[pack];
         bool const scale = style.armour == render::ArmourStyle::k_scale_plates;
         EXPECT_EQ(scale, faction == render::Faction::k_deep);
-        for (std::size_t v = 0; v < layers.base.vertices.size(); ++v) {
-            EXPECT_EQ(mailAxisOf(layers.base.vertices[v].tone).has_value(), scale && v < ridge)
-                << v;
+        for (std::size_t v = 0; v < std::min(ridge, layers.base.vertices.size()); ++v) {
+            EXPECT_EQ(mailAxisOf(layers.base.vertices[v].tone).has_value(), scale) << v;
         }
+        expectFlatCopiesThenNoMail(layers.base, std::min(ridge, layers.base.vertices.size()),
+                                   scale);
     }
 }
 
@@ -6426,8 +6489,14 @@ TEST_P(GrownMuscleTest, AnAnatomyBaseIsTheCoreSkin) {
         SCOPED_TRACE(i);
         EntityMeshData const skin = buildCoreSkinPartMesh(GetParam(), i);
         EntityMeshData const& base = layers()[i].base;
-        ASSERT_EQ(base.vertices.size(), skin.vertices.size());
-        EXPECT_TRUE(std::equal(skin.indices.begin(), skin.indices.end(), base.indices.begin()));
+        if (isTorsoMailKind(body()[i].kind)) {
+            // Its flat copies follow the skin's vertices; the triangles stay where they are.
+            ASSERT_GE(base.vertices.size(), skin.vertices.size());
+            expectSameCorners(base, skin);
+        } else {
+            ASSERT_EQ(base.vertices.size(), skin.vertices.size());
+            EXPECT_TRUE(std::equal(skin.indices.begin(), skin.indices.end(), base.indices.begin()));
+        }
         for (std::size_t v = 0; v < skin.vertices.size(); ++v) {
             EXPECT_EQ(base.vertices[v].position, skin.vertices[v].position) << v;
             EXPECT_EQ(paletteToneOf(base.vertices[v].tone), paletteToneOf(skin.vertices[v].tone))
@@ -6611,6 +6680,12 @@ TEST_P(GrownMuscleTest, ACoveredPartsSkinCarriesTheMailToneAndNothingElseDoes) {
             if (past > band) {
                 ++wrist_end;
                 EXPECT_EQ(base.vertices[v].tone, static_cast<std::uint32_t>(MeshTone::k_undersuit))
+                    << v;
+            } else if (isTorsoMailKind(body()[i].kind) && isFlatSkin(base.vertices[v])) {
+                std::optional<MeshAxis> const flat_axis = mailAxisOf(base.vertices[v].tone);
+                ASSERT_TRUE(flat_axis.has_value()) << v;
+                EXPECT_EQ(paletteToneOf(base.vertices[v].tone), MeshTone::k_undersuit) << v;
+                EXPECT_TRUE(*flat_axis == MeshAxis::k_neg_y || *flat_axis == MeshAxis::k_neg_z)
                     << v;
             } else if (past < -band) {
                 EXPECT_EQ(base.vertices[v].tone, expected) << v;

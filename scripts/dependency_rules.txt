@@ -878,6 +878,7 @@ render:suit_mesh -> render:mail_pattern
 render:skin_plane -> render:entity_vertex
 render:skin_plane -> render:mail_pattern
 render:skin_plane -> modelling
+render:suit_mesh -> render:skin_plane
 render:mannequin_mesh -> render:surface_nets
 render:backend_3d -> render:mannequin_mesh
 render:suit_mesh -> render:mannequin_mesh
