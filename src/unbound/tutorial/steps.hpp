@@ -484,9 +484,9 @@ inline constexpr std::array<Step, k_phase_count> k_steps = {{
      .spawn_slot = 1},
     {.phase = Phase::k_leg_a,
      .task = "Ride the wall to pillar A",
-     .message = "A wall floats north of the roof, on the way to pillar A. Climb above its lower "
-                "edge first, then ride it: hold {down} and {forward} along the wall. "
-                "Land on pillar A.",
+     .message = "A wall runs north from the roof's east end to pillar A. Climb above its lower "
+                "edge, then ride it low, well below its top: hold {down} and {forward} along "
+                "the wall. Where it ends, let go of the keys and drop onto pillar A.",
      .target_zone = "pillar_a",
      .rule = CompletionRule::k_in_zone_after_wall_ride,
      .task_group = 7,
@@ -538,9 +538,10 @@ inline constexpr std::array<Step, k_phase_count> k_steps = {{
      .sign = "D"},
     {.phase = Phase::k_leg_e,
      .task = "Swing back to the roof",
-     .message = "Your arm now holds a grappling hook. Two ways lead back to the roof: one big orb "
-                "to the west, or two small ones to the east. Aim at an orb, hold {throw} and "
-                "release to cast, swing, and press {throw} again to let go over the roof.",
+     .message = "Your arm now holds a grappling hook. Stand in the middle of pillar D: from there "
+                "the orb to the north is just in reach. Aim at it, hold {throw} and release to "
+                "cast, swing north without jetting, and press {throw} again to let go over the "
+                "roof.",
      .target_zone = "roof",
      .rule = CompletionRule::k_in_zone_after_grapple,
      .entry = EntryEffect::k_grant_weapons,
