@@ -1,11 +1,12 @@
 # Unattended run 2026-11-30
 
-Next: D3, O1
+Next: D4, O1
 
 ## Decisions
 - D1: PLAN-tutorial-prompts runs before PLAN-tutorial-legs (both edit `src/unbound/tutorial/steps.hpp`; sequential avoids a conflict resolution the orchestrator may not write).
 
 - D2: tutorial-prompts merged without art critic: the scene viewer cannot show a tutorial phase; popups go to P-MOD-87.
+- D3: tutorial-legs and backside-leftovers-skin run in parallel (disjoint files); backside-leftovers-deep waits for skin (shared `suit_mesh.cpp`).
 
 ## Open points
 
