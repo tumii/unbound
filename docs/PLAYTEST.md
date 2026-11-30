@@ -1618,6 +1618,33 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   3. **Clean third person:** add `--capture-hud no --capture-view third` to step 1's command, with a new directory.
      - Correct: a third-person follow of Alpha with no HUD element at all.
      - Wrong: any HUD element, or a first-person view.
+- P-REP-23 Camera track in a capture (unphotographed: the scene viewer cannot show a capture). Run it outside the sandbox (GPU):
+
+  ```sh
+  bazel build //src/unbound/app:main //tools/scene_replay:scene_replay
+  tools/scene_replay/scenes/demo_b_clutch_capture.sh
+  ```
+  1. Run:
+     ```sh
+     ./play --replay generated/scene_replay/demo_b_clutch_capture.ubreplay --capture generated/capture/demo_b_track --capture-track tools/capture/examples/demo_b.track
+     python3 tools/capture/mux.py generated/capture/demo_b_track generated/capture/demo_b_track.mp4
+     ```
+     - Correct:
+       - the terminal ends with `capture: 241 frames at 60 fps (4016 ms of video) ...`;
+       - 0-1 s: a chase view from behind and above Alpha as Alpha walks in and captures, with the score turning 5:4 and the banner showing within the first half second;
+       - 1-1.5 s: a smooth swing out into an orbit;
+       - 1.5-2.5 s: the orbit circles Alpha at the stand;
+       - at 2.5 s: a hard cut to a high wide shot looking down at Alpha with a narrower FOV;
+       - at 3.5 s: a hard cut to Alpha's first-person view;
+       - the score and kill feed show throughout, and the sound does not jump at the cuts.
+     - Wrong:
+       - the first-person view from frame 0 (the track is ignored);
+       - Alpha's body missing during the chase and orbit shots;
+       - a FOV that glides into the wide shot instead of cutting;
+       - a pop at 1.0 s instead of a smooth swing;
+       - a camera inside terrain in the wide shot (fix the example's eye and note it in the result).
+  2. Add `--capture-track generated/capture/nope.track` to step 1's command, with a new directory.
+     - Correct: it exits at once with `--capture-track: cannot read generated/capture/nope.track`, and no window or directory is created.
 
 ## FUNNEL Spawn screen column
 
