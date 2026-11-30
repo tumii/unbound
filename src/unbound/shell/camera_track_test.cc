@@ -618,5 +618,19 @@ TEST(CameraTrackSpeedTest, ARampWhoseEndOverflowsIsAnInvalidRampDuration) {
     expectError("pov @0\nspeed @9223372036000 50 ramp 1000\n", 2, "invalid ramp duration '1000'");
 }
 
+TEST(CameraTrackSpeedTest, ARampAtTheMaximumIsAcceptedAndOneStepLongerIsRejected) {
+    std::int64_t const max_ms = k_max_speed_ramp_ns / k_ms;
+    std::string const at_max = std::to_string(max_ms);
+    EXPECT_EQ(track("pov @0\nspeed @0 50 ramp " + at_max + "\n").speed_keys.at(0).ramp_ns,
+              k_max_speed_ramp_ns);
+    // The smallest longer ramp the grammar can write is 10 ms over (durations are multiples of 10).
+    std::string const over = std::to_string(max_ms + 10);
+    expectError("pov @0\nspeed @0 50 ramp " + over + "\n", 2,
+                "invalid ramp duration '" + over + "'");
+    std::string const one_ms_over = std::to_string(max_ms + 1);
+    expectError("pov @0\nspeed @0 50 ramp " + one_ms_over + "\n", 2,
+                "invalid ramp duration '" + one_ms_over + "'");
+}
+
 }  // namespace
 }  // namespace unbound::shell
