@@ -91,6 +91,7 @@
 #include "src/unbound/replay/recording_session.hpp"
 #include "src/unbound/replay/replay_codec.hpp"
 #include "src/unbound/replay/replay_format.hpp"
+#include "src/unbound/replay/time_remap.hpp"
 #include "src/unbound/rules/slice_wars.hpp"
 #include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/serve/config_server.hpp"
