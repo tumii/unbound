@@ -2730,6 +2730,18 @@ cc_test(
 )
 
 cc_test(
+    name = "thruster_hover_fan_test",
+    srcs = ["thruster_hover_fan_test.cc"],
+    deps = [
+        ":thruster_hover_fan",
+        "//unbound/common:vec3",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "thruster_slew_test",
     srcs = ["thruster_slew_test.cc"],
     deps = [
