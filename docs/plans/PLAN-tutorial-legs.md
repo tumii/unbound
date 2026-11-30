@@ -190,9 +190,9 @@ No header the whole tree includes. Expected size: 3 coder files (generator, rege
    - its south end is at the roof zone's max y (±1 mm);
    - its north end is at A's centre y (±1 mm);
    - its lower edge is at A's stopper top (±1 mm), more than the tallest suit above the roof;
-   - its height equals the lower edge's clearance over the roof's stopper-free top plus the 10 m rule (top − lower = 10 m ± 1 mm).
+   - top − lower edge = 10 m ± 1 mm.
 3. Pillar A: no solid within its rim band (r = top_r − 0.25) at bearings 0° ±10° at z TOP_Z + 1 m. Solid at the bearings 30° to 150° of its sweep, as before.
-4. Pillar B: solid on the rim band at bearings 270°, 225°, 180°, 135° and 90° (6 to 12 o'clock) for z from the stopper top + 0.5 m to TUBE_TOP − 0.5 m. Open at bearings 300° (5 o'clock) and 0° above the stopper top. The south bearing (270°) stays open below the stopper top (z = TOP_Z + 1 m).
+4. Pillar B: solid on the rim band at bearings 255°, 225°, 180°, 135° and 105° (inside the 6-to-12 o'clock sweep; the end segments reach only about 1° past 270° and 90°) for z from the stopper top + 0.5 m to TUBE_TOP − 0.5 m. Open at bearings 300° (5 o'clock) and 0° above the stopper top. The south bearing (270°) stays open below the stopper top (z = TOP_Z + 1 m).
 5. TUBE_TOP − TOP_Z ≥ `measureSuit(probeMap(), light).disc_jump.apex_gain_mm` + light height (`suit::describe(k_light).height`).
 6. Every rubber pad record has no `fill_color`, `grid_color` or `outline_color` key.
 7. The map holds exactly one sphere above TOP_Z (the leg E orb):
