@@ -182,12 +182,14 @@ TEST(StepsTest, NoRowOpensSideViewOrTeamsAndOnlyLegAOpensAttach) {
     }
 }
 
-TEST(StepsTest, PopupsSitOnlyOnDiscGrenadesAndDone) {
+TEST(StepsTest, PopupsSitOnlyOnTheTeachingRows) {
     for (std::size_t i = 0; i < k_phase_count; ++i) {
         Phase const p = phaseAt(i);
         std::optional<ui::TutorialPopupKind> expected;
         if (p == Phase::k_disc) expected = ui::TutorialPopupKind::k_shield;
         if (p == Phase::k_grenades) expected = ui::TutorialPopupKind::k_grenades;
+        if (p == Phase::k_map) expected = ui::TutorialPopupKind::k_map_screen;
+        if (p == Phase::k_loadout) expected = ui::TutorialPopupKind::k_loadout_screen;
         if (p == Phase::k_done) expected = ui::TutorialPopupKind::k_complete;
         EXPECT_EQ(step(p).popup, expected) << i;
     }

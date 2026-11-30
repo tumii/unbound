@@ -686,15 +686,12 @@ TEST(TutorialDirectorTest, PhaseNeverLeavesKNameWithoutAnAnsweredName) {
     EXPECT_EQ(h.director.phase(), tutorial::Phase::k_name);
 }
 
-TEST(TutorialDirectorTest, TheNameLineIsQueuedOnTheFirstTickAndDrainsOnce) {
+TEST(TutorialDirectorTest, TheNameStepPostsNoChatLine) {
     Harness h;
     h.tick();
-    std::vector<std::string> const lines = h.director.takeTutorLines();
-    ASSERT_EQ(lines.size(), 1u);
-    EXPECT_EQ(lines[0].find('{'), std::string::npos);
     EXPECT_TRUE(h.director.takeTutorLines().empty());
     h.tick();
-    EXPECT_TRUE(h.director.takeTutorLines().empty()) << "queued once, never again";
+    EXPECT_TRUE(h.director.takeTutorLines().empty());
 }
 
 TEST(TutorialDirectorTest, AnsweringTheNameAdvancesToKMoveLeftAndQueuesTheGreeting) {
@@ -3221,12 +3218,15 @@ void dismissPopup(Harness& h, PK kind) {
     h.tick();
 }
 
-// advanceTo(target), then dismisses the phase popups raised on the way (shield, grenades).
+// advanceTo(target), then dismisses the phase popups raised on the way (shield, grenades, map,
+// loadout).
 void advanceToWithPhasePopupsDismissed(Harness& h, tutorial::Phase target) {
     advanceTo(h, target);
     if (::testing::Test::HasFatalFailure()) return;
     dismissedFlag(h, PK::k_shield) = true;
     dismissedFlag(h, PK::k_grenades) = true;
+    dismissedFlag(h, PK::k_map_screen) = true;
+    dismissedFlag(h, PK::k_loadout_screen) = true;
     h.tick();
     ASSERT_EQ(popupKind(h), std::nullopt) << "test premise: no other popup pending";
 }
@@ -3273,6 +3273,7 @@ TEST(TutorialDirectorPopupTest, ADismissedPhasePopupNeverReturns) {
     if (HasFatalFailure()) return;
     dismissPopup(h, PK::k_shield);
     dismissPopup(h, PK::k_grenades);
+    dismissPopup(h, PK::k_map_screen);
     for (int t = 0; t < 5; ++t) {
         h.tick();
         EXPECT_EQ(popupKind(h), std::nullopt) << t;

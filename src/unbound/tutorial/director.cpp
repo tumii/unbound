@@ -512,6 +512,7 @@ void TutorialDirector::queueEntryLines(Phase phase) {
             m_last_app_state.player_name.empty() ? "friend" : m_last_app_state.player_name;
         m_tutor_lines.push_back("Nice to meet you, " + name + "!");
     }
+    if (step(phase).rule == CompletionRule::k_name_answered) return;
     m_tutor_lines.push_back(
         ui::substituteKeyNames(step(phase).message, m_last_app_state.key_names));
 }
