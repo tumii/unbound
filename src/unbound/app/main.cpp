@@ -802,6 +802,20 @@ int main(int argc, char** argv) {
         if (!net.profile_out.empty() || net.profile_seconds.has_value()) {
             std::printf("[profile] --profile-out is ignored for --serve\n");
         }
+        try {
+            map = unbound::loadMap(map_path);
+        } catch (std::exception const& e) {
+            std::printf("Failed to load map '%s': %s\n", map_path.c_str(), e.what());
+            std::printf(
+                "Run `bazel build //...` (the maps are baked into the binary's runfiles) and "
+                "check `map_path` in the config.\n");
+            return 1;
+        }
+        if (auto const refusal =
+                hostedMapRefusal(mode_rules, config.game_mode, config.map_path, map)) {
+            std::printf("%s\n", refusal->c_str());
+            return 1;
+        }
         unbound::runDedicatedServer(
             &map,
             unbound::ServeSettings{config.server_name, config.map_path, config.max_players,
