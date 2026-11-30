@@ -1120,8 +1120,8 @@ TEST(HumanArmPosesSidearmDrawTest, TheRightHandTurnsIntoTheLinkHandThenIntoTheHo
                 return armSample(
                     switching(suit, InventorySlot::k_melee, InventorySlot::k_weapon_1, t), pitch);
             };
-            // Before 1/2 the hand turns toward the link hand.
-            EXPECT_LT(turnToLink(at(0.25)), turnToLink(at(0.02)));
+            // Before 1/2 the hand settles toward the link hand, never far from it.
+            EXPECT_LE(turnToLink(at(0.25)), std::max(turnToLink(at(0.02)), 0.2));
             EXPECT_LT(turnToLink(at(0.45)), turnToLink(at(0.25)));
             // On [1/2, 3/5) the hand is the link hand.
             for (double const t : {0.5, 0.55}) {

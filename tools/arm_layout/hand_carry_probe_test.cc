@@ -36,11 +36,13 @@ using Category = weapon::WeaponCategoryType;
 constexpr std::array<suit::SuitType, 3> k_suits = {
     suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
 
-constexpr CarryCandidate k_shipped{.drop_mm = k_hand_carry_drop_mm,
-                                   .back_mm = k_hand_carry_back_mm,
-                                   .tilt_deg = k_hand_carry_tilt_deg,
-                                   .lateral_mm = k_hand_carry_lateral_mm,
-                                   .follow = 0.0};
+constexpr CarryCandidate shippedFor(Category carrier) {
+    return CarryCandidate{.drop_mm = handCarryDropMm(*holdClass(carrier)),
+                          .back_mm = k_hand_carry_back_mm,
+                          .tilt_deg = k_hand_carry_tilt_deg,
+                          .lateral_mm = k_hand_carry_lateral_mm,
+                          .follow = 0.0};
+}
 
 std::vector<Category> handCarriers(suit::SuitType suit) {
     auto const& cap = suit::describe(suit).capacity;
@@ -64,7 +66,7 @@ std::vector<weapon::WeaponType> carrierGuns(Category carrier) {
     return out;
 }
 
-TEST(HandCarryProbeTest, HandCarryPoseIsTheProbesCarryBoxOfTheFourConstantsEverywhere) {
+TEST(HandCarryProbeTest, HandCarryPoseIsTheProbesCarryBoxOfItsClassDropEverywhere) {
     int checked = 0;
     for (suit::SuitType const suit : k_suits) {
         for (Category const carrier : handCarriers(suit)) {
@@ -80,7 +82,7 @@ TEST(HandCarryProbeTest, HandCarryPoseIsTheProbesCarryBoxOfTheFourConstantsEvery
                     state.live.slots.current = static_cast<std::uint8_t>(slot);
                     WeaponBoxPose const got =
                         handCarryPose(state, armLayoutAim(suit, p), slot, armLayoutMotion(p));
-                    WeaponBoxPose const want = carryBox(suit, w, carrier, k_shipped, p);
+                    WeaponBoxPose const want = carryBox(suit, w, carrier, shippedFor(carrier), p);
                     EXPECT_QUANTITY_NEAR(want.center.x, got.center.x, 1e-6 * mm);
                     EXPECT_QUANTITY_NEAR(want.center.y, got.center.y, 1e-6 * mm);
                     EXPECT_QUANTITY_NEAR(want.center.z, got.center.z, 1e-6 * mm);
@@ -106,7 +108,7 @@ TEST(HandCarryProbeTest, TheShippedCarryClearsEveryHardGapInTheFireBand) {
     }
     for (suit::SuitType const suit : k_suits) {
         for (Category const carrier : handCarriers(suit)) {
-            CarryGaps const gaps = carryGaps(suit, carrier, k_shipped, in_band, true);
+            CarryGaps const gaps = carryGaps(suit, carrier, shippedFor(carrier), in_band, true);
             EXPECT_TRUE(gaps.passes())
                 << suit::name(suit) << " carrier " << static_cast<int>(carrier) << ": "
                 << gaps.failing_guns << " failing guns, worst " << gaps.minHardMm() << " mm";

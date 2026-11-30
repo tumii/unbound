@@ -78,6 +78,10 @@ inline constexpr double k_hold_support_band_deg = 30.0;
 ///   support's reach weight is 1 (`hold_search.cpp` static_asserts the two equal).
 inline constexpr double k_hold_support_margin_min_mm = 50.0;
 
+/// \brief The side-arm elbow rule's minimum: on a side-arm sample with |pitch| <= 60 degrees the
+///   right elbow lies at least this far (mm) outward of the shoulder-wrist line. Engineering.
+inline constexpr double k_hold_elbow_out_min_mm = 20.0;
+
 /// \brief The least `grip.right` of a side-arm key the search accepts: the gun never left of the
 ///   body axis. Developer decision.
 inline constexpr MilliMeterI32 k_hold_side_arm_grip_right_min = 0 * mm;
@@ -197,8 +201,8 @@ struct WristAngles {
 ///   `heldArmPoseViolations`), and for the robot arms plus the `armFiringViolationsAt` entries
 ///   of kinds `k_hint_chord`, `k_arm_body`, `k_arm_head`, `k_arm_gun`, `k_gun_body`,
 ///   `k_gun_head` and `k_view`; `gun_clip` the gun's own samples of that count, `holder_clip` the
-///   rest, so `clip == gun_clip + holder_clip` always. `barrel_up`: `|barrel.up|`. `wrist` and
-///   `support_margin_mm`: below.
+///   rest, so `clip == gun_clip + holder_clip` always. `barrel_up`: `|barrel.up|`. `wrist`,
+///   `support_margin_mm` and `elbow_lateral_mm`: below.
 struct HoldMeasure {
     double aim_error_deg = 0.0;
     ViewCover cover;
@@ -215,11 +219,17 @@ struct HoldMeasure {
     /// shoulder)` (mm) over the zero and the look-posed motion, the grip box the held box with
     /// `weaponGripHalfExtents`; empty otherwise.
     std::optional<double> support_margin_mm;
+    /// For a `k_side_arm` sample (every suit): the look-posed right elbow's offset (mm) from the
+    /// shoulder-wrist line along the hold frame's right, positive outward (toward the body's
+    /// right): with `S` the shoulder, `u = unit(wrist - S)`, `e = elbow - S`, `dot(e - u * dot(e,
+    /// u), right)`; empty for every other class.
+    std::optional<double> elbow_lateral_mm;
 };
 
 /// \brief The measure of `c` held by `curve` (the held-arm model's exact holder rule with
 ///   `exact`, the search's faster one without), `wrist` engaged for a `k_side_arm` sample of a
-///   `holdWristRuled` suit and `support_margin_mm` for every `k_side_arm` sample (`HoldMeasure`).
+///   `holdWristRuled` suit, `support_margin_mm` and `elbow_lateral_mm` for every `k_side_arm`
+///   sample (`HoldMeasure`).
 ///   Pure, deterministic.
 /// \pre `table.suit == c.state.spawn.suit_type`, well formed; `c` from `holdCase`.
 [[nodiscard]] HoldMeasure measureHold(JointLimitTable const& table, HoldCase const& c,
@@ -237,12 +247,18 @@ struct HoldMeasure {
 ///   *m.support_margin_mm)`. Pure.
 [[nodiscard]] double holdSupportDeficitMm(HoldClass cls, double pitch_deg, HoldMeasure const& m);
 
+/// \brief How far (mm) the elbow of `m` falls short of the outward minimum: 0 unless `cls ==
+///   HoldClass::k_side_arm`, `|pitch_deg| <= k_hold_wrist_band_deg` (60) and
+///   `m.elbow_lateral_mm` is engaged; otherwise `max(0, k_hold_elbow_out_min_mm -
+///   *m.elbow_lateral_mm)`. Pure.
+[[nodiscard]] double holdElbowDeficitMm(HoldClass cls, double pitch_deg, HoldMeasure const& m);
+
 /// \brief Whether `m` of a sample of `cls` at `pitch_deg` breaks a hard rule: the reach margin
 ///   below 0, the joint limits, a clip, `|barrel.up| > sin 89 degrees`, the cover above
 ///   `holdCoverLimit` inside `holdCoverStrict`, the gun share below `holdGunMin(cls)` inside
 ///   `holdCoverStrict` and `holdGunBand`, the aim error above `k_hold_aim_error_max_deg` (at
-///   every pitch), `holdWristExcessDeg(cls, pitch_deg, m) > 0`, or `holdSupportDeficitMm(cls,
-///   pitch_deg, m) > 0`. Pure.
+///   every pitch), `holdWristExcessDeg(cls, pitch_deg, m) > 0`, `holdSupportDeficitMm(cls,
+///   pitch_deg, m) > 0`, or `holdElbowDeficitMm(cls, pitch_deg, m) > 0`. Pure.
 [[nodiscard]] bool holdHardFailure(HoldClass cls, double pitch_deg, HoldMeasure const& m);
 
 /// \brief How far `m` breaks the hard rules of `holdHardFailure` (0 when it keeps them): the clip
@@ -250,9 +266,9 @@ struct HoldMeasure {
 ///   barrel's excess over `sin 89 degrees`, plus 1000 times the cover's excess over
 ///   `holdCoverLimit` and the gun share's shortfall below `holdGunMin(cls)` where those are hard,
 ///   plus the aim error's excess over `k_hold_aim_error_max_deg` (degrees) at every pitch, plus
-///   `holdSupportDeficitMm` (mm). The wrist excess is not part of the depth: the search ranks it
-///   in a tier of its own (`searchHold`). The search's tie-breaker among equal failure counts.
-///   Pure.
+///   `holdSupportDeficitMm` (mm), plus `holdElbowDeficitMm` (mm). The wrist excess is not part of
+///   the depth: the search ranks it in a tier of its own (`searchHold`). The search's tie-breaker
+///   among equal failure counts. Pure.
 [[nodiscard]] double holdFailureDepth(HoldClass cls, double pitch_deg, HoldMeasure const& m);
 
 /// \brief The rules `m` breaks that a robot-arm class may break, in `HoldYieldKind` order, each

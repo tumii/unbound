@@ -71,9 +71,12 @@ WeaponBoxPose handCarryPose(PlayerState const& state, WeaponAim const& aim, Inve
     double const c = std::cos(tilt_rad);
     double const s = std::sin(tilt_rad);
     Vec3<double> const& axis = rest_chest.right;
-    Vec3<Length> const offset = (rest_chest.right * (k_hand_carry_lateral_mm * mm)) -
-                                (rest_chest.forward * (k_hand_carry_back_mm * mm)) -
-                                (rest_chest.up * (k_hand_carry_drop_mm * mm));
+    Vec3<Length> const offset =
+        (rest_chest.right * (k_hand_carry_lateral_mm * mm)) -
+        (rest_chest.forward * (k_hand_carry_back_mm * mm)) -
+        (rest_chest.up * (handCarryDropMm(holdClassForSlot(state.spawn.suit_type, slot,
+                                                           state.spawn.loadout.weapons)) *
+                          mm));
     Vec3<Length> const rest_center = grip + turnedAbout(held.center - grip, axis, c, s) + offset;
     return WeaponBoxPose{
         chest.origin + carriedDirection(rest_chest, chest, rest_center - rest_chest.origin),
