@@ -983,6 +983,12 @@ Settings: local `./play`, default `hud` config (delete the personal hud file so 
   - Strafe right, then left, mid-air with jet held. Correct: the flames sweep across without going out. Wrong: all flames vanish for a moment. Over-corrected: the flames jump instantly to the new side (judge the light and medium shoulders: in the stills they appear at once at their new angle).
   - Release every key and keep jet held in the air until still. Correct: shoulders up-out, waist (heavy) straight out, mains fanned (light a V, heavy four angles), feet down-out (heavy: inner feet down-in), flames on all. Wrong: one column straight down, or the fan while still moving fast. Judge: the heavy's waist flames run straight out across the screen at hip height; say whether that reads as a beam.
   - From standing, press jet with no direction. Correct: the mains light after a short turn, and the shoulders last (about 0.13 s).
+- P-REN-137 Map change keeps the picture, 3D at 1280x720.
+  - Setup: `./play` (PLAY LOCAL) on `drop`, play a short while, fire a few rounds so trails and debris exist, then `/force map dangerous_crossing_t2`.
+  - Correct: the load box behaves as P-SHELL-07 (c); the spawn screen of dangerous_crossing_t2 shows its sun shadow in play; no trail, debris or camera distance from `drop` survives; `/force map ubdev_rolling_hills` afterwards shows no shadow.
+  - Wrong: a crash or black world after the change, an old trail or debris piece, a shadow on rolling_hills, a frozen ImGui (clicks dead).
+  - Repeat once with the 2D backend (`render_mode = 2d`): same, minus shadows.
+  - Also watch stdout: no `renderer rebuild ... failed` line.
 - P-HUD-01 Minimap (`ubdev_rolling_hills`, HUD tab line 15; sizes and ranges are in `tools/scene_viewer/scenes/hud_a_minimap.sh`):
   - `range=200`: scrolls to map edge, outside is background, no jump.
   - F8 alive: minimap stays, white ring vanishes; following a bot gives it the ring and centres on it when `range>0` (Wrong: minimap gone without a body).

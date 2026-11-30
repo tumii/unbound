@@ -12,6 +12,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <string_view>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -321,37 +322,12 @@ PlayerState const* findHolder(FrameScene const& s, std::uint64_t agent_id) {
 
 class Renderer3d final : public Renderer {
    public:
-    Renderer3d(SDL_Window* window, GameMap const& map, int width, int height, int ui_scale_percent,
+    Renderer3d(SDL_Window* window, int width, int height, int ui_scale_percent,
                render::MeshQuality mesh_quality)
-        : m_map(&map),
-          m_width(width),
+        : m_width(width),
           m_height(height),
-          m_ui(render::uiViewport(width, height, ui_scale_percent)),
-          m_map_camera_fit(render::makeMapSelectCamera(map, height, m_ui.scale, width)),
-          m_map_camera(m_map_camera_fit) {
+          m_ui(render::uiViewport(width, height, ui_scale_percent)) {
         m_gpu.emplace(window);
-        m_terrain.emplace(m_gpu->device(), render3d::k_scene_color_format, render3d::k_depth_format,
-                          map);
-        m_structure.emplace(m_gpu->device(), render3d::k_scene_color_format,
-                            render3d::k_depth_format, map);
-        m_feature_lights = render3d::featureLights(map);
-        m_shadow.emplace(m_gpu->device());
-        // The sun shadow map is drawn once, here: only for a map whose light casts a shadow and
-        // with the environment switch off, and not for a map without terrain or structure
-        // geometry.
-        render::ShadowBounds const shadow_bounds =
-            render::unionBounds(m_terrain->boundsMm(), m_structure->boundsMm());
-        if (render::castsSunShadow(map, false) &&
-            !render::sunShadowsDisabled(std::getenv(render::k_no_sun_shadows_env)) &&
-            shadow_bounds.min[0] <= shadow_bounds.max[0]) {
-            render::ShadowFit const fit =
-                render::shadowFit(shadow_bounds, render::sunDirection(*map.skybox.sun));
-            m_shadow->render(fit.size, [&](SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) {
-                m_terrain->renderDepth(cmd, pass, fit.matrix.data());
-                m_structure->renderDepth(cmd, pass, fit.matrix.data());
-            });
-            m_shadow_uniforms = render::packShadow(fit);
-        }
         SuitMeshUpload suit_meshes = buildSuitMeshUpload(mesh_quality);
         m_suit_meshes = suit_meshes.tables;
         m_flag_meshes = suit_meshes.flag_mesh;
@@ -363,41 +339,13 @@ class Renderer3d final : public Renderer {
                              render::capsuleDimsForSuit(suit::SuitType::k_heavy)},
                          suit_meshes.meshes);
         m_star.emplace(m_gpu->device(), render3d::k_scene_color_format, render3d::k_depth_format);
-        if (map.skybox.face_size > 0) {
-            m_skybox.emplace(m_gpu->device(), render3d::k_scene_color_format,
-                             render3d::k_depth_format, map.skybox);
-        }
-        // Zones are static map data: tessellated + uploaded once, here.
-        m_spawn_zones.emplace(m_gpu->device(), render3d::k_scene_color_format,
-                              render3d::k_depth_format, map);
-        // The play-area boundary is static map data too: built + uploaded once, here.
-        m_bounds_grid.emplace(
-            m_gpu->device(), render3d::k_scene_color_format, render3d::k_depth_format, map,
-            render::overviewRingWidthMm(m_map_camera_fit.ortho_half_height_mm, height));
-        m_sign_strokes.reserve(map.signs.size());
-        for (MapSign const& sign : map.signs) {
-            std::vector<std::string> const lines = signLines(sign.content);
-            m_sign_strokes.push_back(render::signStrokes(lines, sign.height_mm));
-        }
-
         m_override.far_mm = render::k_free_camera_far_mm;
-
-        // Seed the gameplay cameras + held aim at the map-center ground, so the
-        // first frame's aim is sane before the shell's first drawFrame.
-        double const seed_ground_mm =
-            toMillimetersF64(sampleGround(map, milliMetersF64(0.0), milliMetersF64(0.0)).height_mm);
-        Vec3 const seed_pos{0.0, 0.0, seed_ground_mm};
-        render::updateChaseCamera(&m_chase, seed_pos, Slice{}, m_chase_distance, map);
-        render::updateThirdPersonCamera(&m_third, seed_pos, 0.0, 0.0, m_third_distance,
-                                        render::k_third_height_mm, 0.0, map);
-        render::updateFirstPersonCamera(&m_first, seed_pos, suit::SuitType::k_light, 0.0, 0.0, map);
-        m_last_aim = Vec3d{seed_pos.x, seed_pos.y, seed_pos.z};
-        m_active = m_chase;
     }
 
     ~Renderer3d() override {
         // GpuContext's dtor waits for GPU idle and shuts down the ImGui SDLGPU3
         // + platform backends; reset the passes first (order mirrors teardown).
+        m_debris_worker.reset();
         m_skybox.reset();
         m_star.reset();
         m_bounds_grid.reset();
@@ -411,6 +359,44 @@ class Renderer3d final : public Renderer {
 
     Renderer3d(Renderer3d const&) = delete;
     Renderer3d& operator=(Renderer3d const&) = delete;
+
+    /// \brief Joins the debris worker, drops the map's sub-renderers, forgets the map, then
+    ///   resets every per-session member (resetMapState).
+    void releaseMap() override {
+        m_debris_worker.reset();
+        m_bounds_grid.reset();
+        m_spawn_zones.reset();
+        m_skybox.reset();
+        m_shadow.reset();
+        m_structure.reset();
+        m_terrain.reset();
+        m_map = nullptr;
+        resetMapState();
+    }
+
+    /// \brief The 3D stage names: terrain mesh, structure mesh, sun shadow, sky zones and signs.
+    [[nodiscard]] std::vector<std::string_view> mapStageNames() const override {
+        return {k_stage_terrain, k_stage_structure, k_stage_shadow, k_stage_sky};
+    }
+
+    /// \brief The four 3D stages onto `map`, in mapStageNames() order.
+    /// \detail The shadow stage builds a new ShadowMap every run, so a map without a sun shadow
+    ///   never shows an earlier map's texture. The last stage seeds the gameplay cameras and held
+    ///   aim at the map-centre ground and only then sets the map.
+    [[nodiscard]] std::vector<RendererMapStage> mapStages(GameMap const& map) override {
+        return {
+            {k_stage_terrain, [this, &map] { buildTerrainStage(map); }},
+            {k_stage_structure, [this, &map] { buildStructureStage(map); }},
+            {k_stage_shadow, [this, &map] { buildShadowStage(map); }},
+            {k_stage_sky, [this, &map] { buildSkyStage(map); }},
+        };
+    }
+
+    /// \brief Renders the ImGui draw data over black, with no scene and no bloom.
+    void drawLoadingFrame() override {
+        ImGui::Render();
+        m_gpu->renderFrame(SDL_FColor{0.0f, 0.0f, 0.0f, 1.0f}, 0.0f);
+    }
 
     [[nodiscard]] bool supportsMouselook() const override { return true; }
 
@@ -2572,6 +2558,116 @@ class Renderer3d final : public Renderer {
         }
     }
 
+    static constexpr std::string_view k_stage_terrain = "terrain mesh";
+    static constexpr std::string_view k_stage_structure = "structure mesh";
+    static constexpr std::string_view k_stage_shadow = "sun shadow";
+    static constexpr std::string_view k_stage_sky = "sky, zones and signs";
+
+    /// \brief Builds the terrain mesh of `map`.
+    void buildTerrainStage(GameMap const& map) {
+        m_terrain.emplace(m_gpu->device(), render3d::k_scene_color_format, render3d::k_depth_format,
+                          map);
+    }
+
+    /// \brief Builds the structure mesh of `map`.
+    void buildStructureStage(GameMap const& map) {
+        m_structure.emplace(m_gpu->device(), render3d::k_scene_color_format,
+                            render3d::k_depth_format, map);
+    }
+
+    /// \brief Creates a new sun shadow map and draws it once from the terrain and structure depth.
+    /// \pre The terrain and structure stages ran.
+    /// \detail Drawn only for a map whose light casts a shadow, with the environment switch off,
+    ///   and not for a map without terrain or structure geometry; otherwise the uniforms stay
+    ///   noShadow().
+    void buildShadowStage(GameMap const& map) {
+        m_shadow.emplace(m_gpu->device());
+        render::ShadowBounds const shadow_bounds =
+            render::unionBounds(m_terrain->boundsMm(), m_structure->boundsMm());
+        if (render::castsSunShadow(map, false) &&
+            !render::sunShadowsDisabled(std::getenv(render::k_no_sun_shadows_env)) &&
+            shadow_bounds.min[0] <= shadow_bounds.max[0]) {
+            render::ShadowFit const fit =
+                render::shadowFit(shadow_bounds, render::sunDirection(*map.skybox.sun));
+            m_shadow->render(fit.size, [&](SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) {
+                m_terrain->renderDepth(cmd, pass, fit.matrix.data());
+                m_structure->renderDepth(cmd, pass, fit.matrix.data());
+            });
+            m_shadow_uniforms = render::packShadow(fit);
+        }
+    }
+
+    /// \brief Builds the feature lights, skybox, map camera fit, spawn zones, bounds grid and sign
+    ///   strokes of `map`, seeds the gameplay cameras and held aim at the map-centre ground, then
+    ///   sets `map` as this renderer's map.
+    void buildSkyStage(GameMap const& map) {
+        m_feature_lights = render3d::featureLights(map);
+        if (map.skybox.face_size > 0) {
+            m_skybox.emplace(m_gpu->device(), render3d::k_scene_color_format,
+                             render3d::k_depth_format, map.skybox);
+        }
+        m_map_camera_fit = render::makeMapSelectCamera(map, m_height, m_ui.scale, m_width);
+        m_map_camera = m_map_camera_fit;
+        m_spawn_zones.emplace(m_gpu->device(), render3d::k_scene_color_format,
+                              render3d::k_depth_format, map);
+        m_bounds_grid.emplace(
+            m_gpu->device(), render3d::k_scene_color_format, render3d::k_depth_format, map,
+            render::overviewRingWidthMm(m_map_camera_fit.ortho_half_height_mm, m_height));
+        m_sign_strokes.reserve(map.signs.size());
+        for (MapSign const& sign : map.signs) {
+            std::vector<std::string> const lines = signLines(sign.content);
+            m_sign_strokes.push_back(render::signStrokes(lines, sign.height_mm));
+        }
+        double const seed_ground_mm =
+            toMillimetersF64(sampleGround(map, milliMetersF64(0.0), milliMetersF64(0.0)).height_mm);
+        Vec3 const seed_pos{0.0, 0.0, seed_ground_mm};
+        render::updateChaseCamera(&m_chase, seed_pos, Slice{}, m_chase_distance, map);
+        render::updateThirdPersonCamera(&m_third, seed_pos, 0.0, 0.0, m_third_distance,
+                                        render::k_third_height_mm, 0.0, map);
+        render::updateFirstPersonCamera(&m_first, seed_pos, suit::SuitType::k_light, 0.0, 0.0, map);
+        m_last_aim = Vec3d{seed_pos.x, seed_pos.y, seed_pos.z};
+        m_active = m_chase;
+        m_map = &map;
+    }
+
+    /// \brief Returns every member outside the kept set (device, size, UI viewport, suit and flag
+    ///   meshes, entity and star renderers, test light count) and outside the map's sub-renderers
+    ///   to the value a freshly constructed renderer gives it.
+    void resetMapState() {
+        m_ski_dish_hold = {};
+        m_ski_dish_draws.clear();
+        m_step_dips.clear();
+        m_body_motion_hold = {};
+        m_arm_follow_hold = {};
+        m_hand_follow_hold = {};
+        m_thruster_aim_hold = {};
+        m_jet_trails = {};
+        m_debris = {};
+        m_shadow_uniforms = render::noShadow();
+        m_sign_strokes.clear();
+        m_chase = Camera3D{};
+        m_third = Camera3D{};
+        m_first = Camera3D{};
+        m_override = Camera3D{};
+        m_active = Camera3D{};
+        m_map_camera_fit = Camera3D{};
+        m_map_camera = Camera3D{};
+        m_map_view = {};
+        m_fov = {};
+        m_chase_distance = render::k_chase_distance_default_mm;
+        m_third_distance = render::k_third_distance_default_mm;
+        m_third_dolly_scale = 1.0;
+        m_local_lights.clear();
+        m_feature_lights.clear();
+        m_last_aim = Vec3d{};
+        m_ego_look_aim = Vec3d{};
+        m_projectile_trails.clear();
+        m_last_projectile_trail_tick_ns = -1;
+        m_beam_trails.clear();
+        m_round_epoch = 0;
+        m_override.far_mm = render::k_free_camera_far_mm;
+    }
+
     GameMap const* m_map = nullptr;
     render::SkiDishHold m_ski_dish_hold;
     std::unordered_map<std::uint64_t, std::optional<render::SkiDishDraw>> m_ski_dish_draws;
@@ -2602,7 +2698,7 @@ class Renderer3d final : public Renderer {
     std::optional<render3d::SkyboxRenderer> m_skybox;
     std::optional<render3d::SpawnZoneRenderer> m_spawn_zones;
     std::optional<render3d::BoundsGridRenderer> m_bounds_grid;
-    /// \brief Per map sign, its stroke layout, worded and laid out once at construction.
+    /// \brief Per map sign, its stroke layout, worded and laid out once per map.
     std::vector<std::vector<render::SignStroke>> m_sign_strokes;
 
     Camera3D m_chase;
@@ -2610,8 +2706,8 @@ class Renderer3d final : public Renderer {
     Camera3D m_first;
     Camera3D m_override;
     Camera3D m_active;
-    Camera3D const m_map_camera_fit;  // the whole-map fit, built once at construction
-    Camera3D m_map_camera;  // applyMapView(m_map_camera_fit, m_map_view), refreshed per frame
+    Camera3D m_map_camera_fit;  // the whole-map fit, built once per map by its last stage
+    Camera3D m_map_camera;      // applyMapView(m_map_camera_fit, m_map_view), refreshed per frame
     render::MapViewState m_map_view;
     render::FovTransition m_fov;
     double m_chase_distance = render::k_chase_distance_default_mm;
@@ -2622,7 +2718,7 @@ class Renderer3d final : public Renderer {
     ///   added every frame; cleared at the start of every `drawWorld`.
     std::vector<render::LocalLight> m_local_lights;
     /// \brief The static lights of the map's crystals (render/feature_mesh.hpp featureLights),
-    ///   built once at construction.
+    ///   built once per map.
     std::vector<render::LocalLight> m_feature_lights;
     /// \brief How many test lights `k_test_lights_env` asks for, read once at construction.
     int m_test_light_count = render::testLightCount(std::getenv(render::k_test_lights_env));
@@ -2637,10 +2733,18 @@ class Renderer3d final : public Renderer {
 
 }  // namespace
 
+std::unique_ptr<Renderer> create3dRenderer(void* window, int width, int height,
+                                           int ui_scale_percent, render::MeshQuality mesh_quality) {
+    return std::make_unique<Renderer3d>(static_cast<SDL_Window*>(window), width, height,
+                                        ui_scale_percent, mesh_quality);
+}
+
 std::unique_ptr<Renderer> create3dRenderer(void* window, GameMap const& map, int width, int height,
                                            int ui_scale_percent, render::MeshQuality mesh_quality) {
-    return std::make_unique<Renderer3d>(static_cast<SDL_Window*>(window), map, width, height,
-                                        ui_scale_percent, mesh_quality);
+    std::unique_ptr<Renderer> renderer =
+        create3dRenderer(window, width, height, ui_scale_percent, mesh_quality);
+    for (RendererMapStage const& stage : renderer->mapStages(map)) stage.run();
+    return renderer;
 }
 
 }  // namespace unbound
