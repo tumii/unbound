@@ -862,6 +862,105 @@ cc_library(
     ],
 )
 
+# Offline replay capture's sound: the sound thread's mixing on a virtual clock, kept in memory and
+# written as a 16-bit PCM WAV file.
+cc_library(
+    name = "capture_audio",
+    srcs = ["capture_audio.cpp"],
+    hdrs = ["capture_audio.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/audio:sound",
+        "//src/unbound/audio:sound_queue",
+        "//src/unbound/audio:sound_types",
+    ],
+)
+
+# One offline replay capture, driven by the frame loop: the lockstep feed, the frame PNGs and
+# audio.wav.
+cc_library(
+    name = "capture_run",
+    srcs = ["capture_run.cpp"],
+    hdrs = ["capture_run.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":capture_audio",
+        ":replay_capture",
+        ":screenshot_writer",
+        "//src/unbound/audio:sound_queue",
+        "//src/unbound/audio:sound_types",
+        "//src/unbound/render:api",
+        "//src/unbound/replay:playback",
+        "//src/unbound/session:replay_capture_feed",
+        "//src/unbound/session:session_view",
+        "//src/unbound/sync",
+    ],
+)
+
+# Offline replay capture's flags, frame and sample arithmetic, output directory check and the
+# capture HUD set loaded over the config.
+cc_library(
+    name = "replay_capture",
+    srcs = ["replay_capture.cpp"],
+    hdrs = ["replay_capture.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/config",
+        "//src/unbound/shell:hot_reload",
+        "//unbound/common:playback_speed",
+    ],
+)
+
+cc_test(
+    name = "capture_audio_test",
+    srcs = ["capture_audio_test.cc"],
+    deps = [
+        ":capture_audio",
+        "//src/unbound/audio:sound_queue",
+        "//src/unbound/audio:sound_types",
+        "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "replay_capture_test",
+    srcs = ["replay_capture_test.cc"],
+    deps = [
+        ":replay_capture",
+        "//src/unbound/config",
+        "//unbound/common:playback_speed",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# One offline capture end to end over a recorded replay with fake screenshots.
+cc_test(
+    name = "capture_run_test",
+    srcs = ["capture_run_test.cc"],
+    deps = [
+        ":capture_run",
+        ":replay_capture",
+        "//src/unbound/audio:sound_queue",
+        "//src/unbound/audio:sound_types",
+        "//src/unbound/net:game_events",
+        "//src/unbound/render:api",
+        "//src/unbound/replay:codec",
+        "//src/unbound/replay:format",
+        "//src/unbound/replay:playback",
+        "//src/unbound/session:session_view",
+        "//src/unbound/sync",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/common:weapon",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "screenshot_writer",
     srcs = ["screenshot_writer.cpp"],
