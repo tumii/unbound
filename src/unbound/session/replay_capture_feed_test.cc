@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "src/unbound/audio/sound_queue.hpp"
+#include "src/unbound/audio/sound_types.hpp"
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/replay/reader.hpp"
 #include "src/unbound/replay/replay_codec.hpp"
@@ -360,6 +361,29 @@ TEST(ReplayCaptureFeedRemapTest, AShotInsideARampIsHeardAtTheRemappedVideoTime) 
     }
     ASSERT_EQ(fires.size(), 1u);
     EXPECT_LE(std::llabs(fires[0].play_at_ns - (k_base + remap.videoNsAt(shot_ns))), 1000);
+}
+
+TEST(ReplayCaptureFeedRemapTest, TheTapeEpochHoldsAcrossARampAndItsRateFollowsThePercent) {
+    replay::DecodedReplay const f = file(2, false);
+    replay::ReplayReader reader(f);
+    std::int64_t const start = toNanos(reader.start());
+    replay::TimeRemap const remap = slowDown(start);
+    ReplayCaptureFeed feed(replay::ReplayReader(f), "cap.ubreplay", remap, k_base);
+    Outputs out;
+    (void)feed.showAt(start, &out.views, &out.sounds, &out.scenes);
+    std::int64_t const epoch = out.scenes.read().tape.epoch_ns;
+    bool saw_ramp = false;
+    for (std::int64_t frame = 1;; ++frame) {
+        std::int64_t const r = remapFrameNs(remap, frame);
+        if (r > start + k_s) break;
+        (void)feed.showAt(r, &out.views, &out.sounds, &out.scenes);
+        SoundScene const scene = out.scenes.read();
+        int const percent = out.playback().percent;
+        saw_ramp = saw_ramp || (percent > 25 && percent < 100);
+        EXPECT_EQ(scene.tape.epoch_ns, epoch) << "frame " << frame;
+        EXPECT_DOUBLE_EQ(scene.tape.rate, percent / 100.0) << "frame " << frame;
+    }
+    EXPECT_TRUE(saw_ramp);
 }
 
 }  // namespace
