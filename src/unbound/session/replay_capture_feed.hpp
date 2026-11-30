@@ -52,15 +52,17 @@ class ReplayCaptureFeed {
     ///   Publishing g: the clock at position g, its speed set to lround(remap.percentAt(g))
     ///   (snapped to the step by PlaybackClock::setSpeed), not paused, then
     ///   SpoolPublisher::publish(reader, clock, jumped = false, live = false, at_live = false,
-    ///   file_name, stampNs(g - tick), builder, sounds, scenes), then the builder's view published
-    ///   to `views`. So after the call views->read()->replay_playback has position_ns == G(q),
-    ///   percent == snappedPlaybackPercent(lround(remap.percentAt(G(q)))) (speed_percent for the
-    ///   constant-speed feed), paused == false, active == true; every round and agent of a
-    ///   publish after the first has prev_position from the publish before it; and a sound pushed
-    ///   by the publish of g comes from a one-shot recorded at t in (previous point, g] with
-    ///   play_at_ns within 1 us of stampNs(t). The first publish pushes no sounds.
-    ///   Returns clamp((q - last) / tick, 0.0, 1.0) with last the latest published point after the
-    ///   call (1.0 once q passes reader.end()'s grid point by a tick or more).
+    ///   file_name, stampNs(g - tick), builder, a staging queue, scenes); each staged sound,
+    ///   its play_at_ns re-derived as stampNs(t) from the recording time t its publish timed it at
+    ///   (so the snapped clock speed does not shift it inside a ramp), is pushed to `sounds`; then
+    ///   the builder's view published to `views`. So after the call views->read()->replay_playback
+    ///   has position_ns == G(q), percent == snappedPlaybackPercent(lround(remap.percentAt(G(q))))
+    ///   (speed_percent for the constant-speed feed), paused == false, active == true; every round
+    ///   and agent of a publish after the first has prev_position from the publish before it; and a
+    ///   sound pushed by the publish of g comes from a one-shot recorded at t in (previous point,
+    ///   g] with play_at_ns within 1 us of stampNs(t). The first publish pushes no sounds. Returns
+    ///   clamp((q - last) / tick, 0.0, 1.0) with last the latest published point after the call
+    ///   (1.0 once q passes reader.end()'s grid point by a tick or more).
     /// \pre recording_ns >= from_ns on the first call and >= the previous call's recording_ns
     ///   after it; the pointers are non-null.
     double showAt(std::int64_t recording_ns, SnapshotBuffer<SessionView>* views, SoundQueue* sounds,

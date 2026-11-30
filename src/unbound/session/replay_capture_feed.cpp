@@ -38,8 +38,18 @@ void ReplayCaptureFeed::publishPoint(std::int64_t g, SnapshotBuffer<SessionView>
                                      SoundQueue* sounds, SoundSceneQueue* scenes) {
     m_clock.setSpeed(static_cast<int>(std::lround(m_remap.percentAt(g))));
     m_clock.jumpTo(g * ns);
-    m_publisher.publish(m_reader, m_clock, false, false, false, m_file_name,
-                        stampNs(g - k_physics_tick_ns), &m_builder, sounds, scenes);
+    std::int64_t const previous = g - k_physics_tick_ns;
+    std::int64_t const now_ns = stampNs(previous);
+    SoundQueue staged;
+    m_publisher.publish(m_reader, m_clock, false, false, false, m_file_name, now_ns, &m_builder,
+                        &staged, scenes);
+    double const rate = static_cast<double>(m_clock.percent()) / 100.0;
+    for (SoundEvent event : staged.drain()) {
+        std::int64_t const recorded =
+            previous + std::llround(static_cast<double>(event.play_at_ns - now_ns) * rate);
+        event.play_at_ns = stampNs(recorded);
+        sounds->push(event);
+    }
     m_builder.publish(views);
     m_last_ns = g;
     m_published_any = true;
