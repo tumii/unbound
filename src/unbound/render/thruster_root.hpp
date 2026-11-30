@@ -21,6 +21,11 @@ namespace unbound::render {
 ///   (engineering).
 inline constexpr double k_root_sink_mm = 10.0;
 
+/// \brief How far below the spine ridge's top corner (`spineShoulderArm(suit).corner`, mm) a
+///   shoulder root's walk starts, so the shoulder trunk and its CORE lead-in clear the arm pads
+///   (measured).
+inline constexpr double k_shoulder_root_drop_mm = 20.0;
+
 /// \brief The `|right|` (mm) of an inner main root: two trunks of `k_thruster_stalk_radius_mm`
 ///   (render/thruster_stalk.hpp) side by side across the mirror plane with a 4 mm gap
 ///   (engineering).
@@ -128,11 +133,13 @@ using unbound::isMainThruster;
 ///     front of the orb's centre;
 ///   - `k_shoulder`: `bone == k_chest`, `arrival_reach_mm` and
 ///     `arrival_reach_long_mm` `+inf`. Built on the right, mirrored
-///     to the pod's side. With `A = spineShoulderArm(suit)` (render/pack_ridge.hpp) and `a =
-///     unit(c - A.corner)` (right twin): `point = round(X - k_root_sink_mm a)` (whole mm), `X`
-///     the first point `A.corner + s a`, `s = 0, 0.25, 0.5, …` mm, with `spineRidgeOutsideMm(suit,
-///     X, 0) >= 0`; `tangent = a`. So the trunk leaves the ridge's top corner (the arm's tip on
-///     the light and medium, the anvil's rear corner on the heavy) straight toward its orb;
+///     to the pod's side. With `A = spineShoulderArm(suit)` (render/pack_ridge.hpp), the walk's
+///     start `S = A.corner - (0, 0, k_shoulder_root_drop_mm)` and `a = unit(c - S)` (right twin):
+///     `point = round(X - k_root_sink_mm a)` (whole mm), `X` the first point `S + s a`, `s = 0,
+///     0.25, 0.5, …` mm, with `spineRidgeOutsideMm(suit, X, 0) >= 0`; `tangent = a`. `S` lies
+///     inside the spine ridge (`spineRidgeOutsideMm(suit, S, 0) < 0`) on every shipped suit. So
+///     the trunk leaves the ridge a little below its top corner (by the arm's tip on the light
+///     and medium, under the anvil's rear corner on the heavy) straight toward its orb;
 ///   - heel pods (`isHeelThruster(role)`): `bone = thrusterBone(pod)` (the pod's foot),
 ///     `point` the core foot box's centre on the pod's side `(σ hip_half_width, foot_forward,
 ///     inflation + foot_half.up)` from the suit row's `body_proportions`, `tangent = unit(c -
@@ -156,12 +163,17 @@ using unbound::isMainThruster;
 ///     (render/neck_form.hpp);
 ///   - every sample's surface clears every arm socket's pad cone and root ball (`armSockets`, the
 ///     pad profile of `buildArmPadMesh`, render/mount_mesh.hpp, and the ball of
-///     `joint_radius_mm` about `root`);
+///     `joint_radius_mm` about `root`); on a shoulder pod, at `k_thruster_idle_axis` to `c`, the
+///     same holds for every sample of CORE's drawn path `sampleTube({thrusterLeadIn(point,
+///     tangent, -tangent), T.curve}, k_thruster_stalk_samples, k_thruster_stalk_radius_mm,
+///     k_thruster_stalk_radius_mm)` (render/thruster_stalk.hpp; `T` the trunk's
+///     `thrusterStalk`), its lead-in included;
 ///   - on a ridge pod's or a shoulder's trunk every sample's surface clears every resting tube
 ///     arm (`tubeArm`, segment `base`–`rest_end`, radius `radius`);
 ///   - on a ridge pod's or a shoulder's trunk no sample's surface (centre less radius) lies inside
 ///     a stow solid of `armLayoutStowsAt(suit, F)` (animation/arm_layout.hpp), small or medium
-///     slot;
+///     slot, except a shoulder trunk's first sample (the root, arc 0), whose surface may lie up
+///     to 1 mm inside one (as found: 0.65 mm, the medium's medium-slot stows);
 ///   - on a main pod's trunk every sample's centre lies at least `k_thruster_stalk_radius_mm` plus
 ///     the other pod's radius from every other pod's slid centre `c_j + thrusterSlideMm(suit,
 ///     role_j, side_j, e)` (`c_j` at `k_thruster_idle_axis`) (no trunk through another orb),
@@ -191,7 +203,7 @@ using unbound::isMainThruster;
 ///   - its surface clears every other pod's orb: `|S(s) - c_j| >= R_j + q(s)`;
 ///   - its surface clears the helmet's sweep: `helmetSweepOutsideMm(suit, S(s)) >= q(s)`.
 ///   The rest pose only; trunks on a posed body are not covered. The shoulder and waist walks
-///   are unbounded: they end on every shipped suit (the shoulder's corner lies inside the ridge
+///   are unbounded: they end on every shipped suit (the shoulder's start `S` lies inside the ridge
 ///   and its orb's centre outside; the waist's line starts outside at the orb and meets the
 ///   ridge's flank); a suit where they do not is a programming error and the first call does not
 ///   return. Thread safe, deterministic.
