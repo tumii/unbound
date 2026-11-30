@@ -1029,6 +1029,8 @@ cc_binary(
         "//src/unbound/world:color_palette",
         ":ballistic_tilt",
         ":binding_resolve",
+        ":capture_run",
+        ":replay_capture",
         ":cli_args",
         ":config_menu",
         ":knowledge_worker",

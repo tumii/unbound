@@ -37,6 +37,7 @@
 #include "src/unbound/app/binding_resolve.hpp"
 #include "src/unbound/app/build_stamp.hpp"
 #include "src/unbound/app/build_stamp_text.hpp"
+#include "src/unbound/app/capture_run.hpp"
 #include "src/unbound/app/cli_args.hpp"
 #include "src/unbound/app/config_menu.hpp"
 #include "src/unbound/app/frame_pump.hpp"
@@ -49,6 +50,7 @@
 #include "src/unbound/app/model_shot.hpp"
 #include "src/unbound/app/overlays_worker.hpp"
 #include "src/unbound/app/preview_overlays.hpp"
+#include "src/unbound/app/replay_capture.hpp"
 #include "src/unbound/app/screenshot_writer.hpp"
 #include "src/unbound/app/shell_panels.hpp"
 #include "src/unbound/app/tutorial_front.hpp"
@@ -622,6 +624,39 @@ int main(int argc, char** argv) {
     std::int64_t const replay_end_ns =
         replay_reader ? replay_reader->end().numerical_value_in(unbound::ns) : 0;
     std::string const replay_map_stem = replay_reader ? replay_reader->header().map_stem : "";
+    // --replay FILE --capture DIR: an offline capture to frame PNGs and audio.wav, its flags and
+    // directory checked before any window opens.
+    std::optional<unbound::app::CaptureOptions> capture_options;
+    if (!net.capture_args.empty()) {
+        if (!replay_mode) {
+            std::printf("--capture needs --replay FILE\n");
+            return 2;
+        }
+        unbound::app::CaptureParse parsed =
+            unbound::app::parseCaptureOptions(net.capture_args, replay_start_ns, replay_end_ns);
+        if (!parsed.options.has_value()) {
+            std::printf("%s\n", parsed.error.c_str());
+            return 2;
+        }
+        if (std::optional<std::string> const dir_error =
+                unbound::app::captureDirError(parsed.options->dir)) {
+            std::printf("%s\n", dir_error->c_str());
+            return 2;
+        }
+        if (std::optional<std::string> const hud_error =
+                unbound::app::applyCaptureHud(config_dir, parsed.options->hud_set, &config)) {
+            std::printf("%s\n", hud_error->c_str());
+            return 2;
+        }
+        std::error_code dir_code;
+        std::filesystem::create_directories(parsed.options->dir, dir_code);
+        if (dir_code) {
+            std::printf("capture: cannot create %s\n", parsed.options->dir.c_str());
+            return 1;
+        }
+        capture_options = std::move(parsed.options);
+    }
+    bool const capture_mode = capture_options.has_value();
     std::string const replay_map_name =
         replay_mode ? unbound::mapPathForStem(replay_map_stem) : std::string{};
     std::string const map_path =
@@ -761,7 +796,15 @@ int main(int argc, char** argv) {
     // One plain window for the whole run; each backend attaches its own
     // SDL_Renderer / SDL_GPU device to it (and cycles the ImGui backend), so a
     // runtime 2D<->3D swap never re-creates the window.
-    SDL_Window* window = SDL_CreateWindow("unbound poc", window_width, window_height, 0);
+    // A capture renders into a hidden window of exactly the capture size.
+    if (capture_mode) {
+        window_width = capture_options->width;
+        window_height = capture_options->height;
+    }
+    SDL_Window* window =
+        capture_mode
+            ? SDL_CreateWindow("unbound capture", window_width, window_height, SDL_WINDOW_HIDDEN)
+            : SDL_CreateWindow("unbound poc", window_width, window_height, 0);
     if (window == nullptr) {
         std::printf("SDL_CreateWindow failed: %s\n", SDL_GetError());
         SDL_Quit();
@@ -775,7 +818,7 @@ int main(int argc, char** argv) {
     // to k_borderless, the schema's own "unknown value -> default" contract; applyWindowMode's own
     // fallback (an SDL failure lands in k_windowed) is folded back into config.window_mode so the
     // active graphics config never claims a mode that isn't what's actually on screen.
-    {
+    if (!capture_mode) {
         unbound::WindowMode const requested_mode = unbound::windowModeFromToken(config.window_mode)
                                                        .value_or(unbound::WindowMode::k_borderless);
         unbound::WindowMode applied_mode = requested_mode;
@@ -818,7 +861,8 @@ int main(int argc, char** argv) {
     // is actually linked (the other #if is compiled out, so its symbol is never
     // referenced in a single-backend build). Each backend owns its SDL device +
     // ImGui backend lifecycle in its ctor/dtor. Every new backend starts with applied_vsync
-    // empty, so the frame top applies config.vsync to it before its first beginFrame.
+    // empty, so the frame top applies config.vsync to it before its first beginFrame (outside a
+    // capture, which turns vsync off once).
     std::optional<bool> applied_vsync;
     auto const make_renderer = [&](bool want_3d) -> std::unique_ptr<unbound::Renderer> {
         applied_vsync.reset();
@@ -845,6 +889,7 @@ int main(int argc, char** argv) {
         SDL_Quit();
         return 1;
     }
+    if (capture_mode) renderer->setVsync(false);
 
     // The sessions start on the default slice: origin (0,0), direction +x.
     unbound::Slice const initial_slice;
@@ -923,8 +968,13 @@ int main(int argc, char** argv) {
     kind_volumes_buffer.publish(kind_volumes_of(config));
     unbound::VoiceSampleBank const voice_samples =
         unbound::app::loadVoiceSamples(unbound::platform::resolveRuntimePath("sounds"));
-    std::jthread sound_thread(unbound::runSoundThread, &sound_queue, &listener_buffer, &scene_queue,
-                              &master_volume_buffer, &kind_volumes_buffer, &voice_samples);
+    // A capture mixes its own audio offline (CaptureRun), so it starts no sound thread.
+    std::jthread sound_thread;
+    if (!capture_mode) {
+        sound_thread =
+            std::jthread(unbound::runSoundThread, &sound_queue, &listener_buffer, &scene_queue,
+                         &master_volume_buffer, &kind_volumes_buffer, &voice_samples);
+    }
     // Mutable: tracks the last volume PUBLISHED to the sound thread (see
     // master_volume_buffer above), so the render loop can detect a config-menu
     // edit the same way it detects an identity edit below.
@@ -968,6 +1018,8 @@ int main(int argc, char** argv) {
     unbound::profile::ThreadProfile session_profile(unbound::profile::ThreadProfileSettings{
         "session", profile_retain_ns, profile_warmup_ns, unbound::k_physics_tick_ns});
     std::jthread physics_thread;
+    // The offline capture that replaces the replay thread in capture mode.
+    std::optional<unbound::app::CaptureRun> capture_run;
     switch (net.mode) {
         case NetMode::k_local:
             physics_thread = std::jthread(
@@ -1011,6 +1063,13 @@ int main(int argc, char** argv) {
         case NetMode::k_model_shot:
             break;  // handled above (headless path never reaches here)
         case NetMode::k_replay:
+            if (capture_mode) {
+                capture_run.emplace(*capture_options, std::move(*replay_reader),
+                                    std::filesystem::path(net.replay_path).filename().string(),
+                                    voice_samples, kind_volumes_of(config),
+                                    volume_gain(config.master_volume_percent));
+                break;
+            }
             physics_thread = std::jthread(
                 unbound::runReplayThread, std::move(*replay_reader),
                 std::filesystem::path(net.replay_path).filename().string(), &session_view_buffer,
@@ -1093,6 +1152,7 @@ int main(int argc, char** argv) {
     shell_session.listen_host = net.mode == NetMode::k_host;
     shell_session.joined_client = net.mode == NetMode::k_client;
     shell_session.replay_mode = replay_mode;
+    shell_session.replay_follow_third = capture_mode && capture_options->third_person;
     shell_session.tutorial_active = tutorial_active;
     shell_session.killcam_possible = killcam_possible;
     shell_session.host_session_unclamped = !server_constraint.clamped();
@@ -1157,6 +1217,8 @@ int main(int argc, char** argv) {
     unbound::app::ProfileInstall const main_profile_install(&main_profile);
     unbound::app::LiveProfilePublisher main_profile_publisher;
     bool running = true;
+    // 0 unless a capture failed to write a frame or its audio.
+    int exit_code = 0;
     while (running) {
         unbound::profile::FrameScope const main_frame;
         std::optional<unbound::profile::Scope> phase;
@@ -1167,8 +1229,17 @@ int main(int argc, char** argv) {
             running = false;
             continue;
         }
+        // A capture frame publishes its recording time's views and takes its virtual clock.
+        std::optional<unbound::app::CaptureFrame> capture_frame;
+        if (capture_run.has_value()) {
+            capture_frame = capture_run->beginFrame(&session_view_buffer, &sound_queue,
+                                                    &scene_queue, listener_buffer.read());
+        }
         std::int64_t const now_ns =
-            std::chrono::duration_cast<std::chrono::nanoseconds>(frame_start - start_time).count();
+            capture_frame.has_value()
+                ? capture_frame->now_ns
+                : std::chrono::duration_cast<std::chrono::nanoseconds>(frame_start - start_time)
+                      .count();
 
         // The one published game-state value everything below reads from -- read once, at the
         // very top, so every read this frame agrees.
@@ -1208,7 +1279,8 @@ int main(int argc, char** argv) {
         // config.window_mode, so a diff against local_window_mode_token catches either one here,
         // alongside pending_window_mode_apply (an out-of-band drawable-size resync). Runs HERE for
         // the same reason the backend swap above does.
-        if (pending_window_mode_apply || config.window_mode != local_window_mode_token) {
+        if (!capture_mode &&
+            (pending_window_mode_apply || config.window_mode != local_window_mode_token)) {
             pending_window_mode_apply = false;
             unbound::WindowMode const requested_mode =
                 unbound::windowModeFromToken(config.window_mode)
@@ -1356,9 +1428,12 @@ int main(int argc, char** argv) {
             unbound::app::pumpFrame(now_ns, pump_panels, render3d, renderer->supportsMouselook(),
                                     ui_scale_percent, pick_world, cursor_ray, window);
         unbound::shell::FrameInputs& frame = frame_pump.inputs;
-        frame.epoch_now_ns =
-            std::chrono::duration_cast<std::chrono::nanoseconds>(frame_start.time_since_epoch())
-                .count();
+        frame.epoch_now_ns = capture_frame.has_value()
+                                 ? capture_frame->epoch_now_ns
+                                 : std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                       frame_start.time_since_epoch())
+                                       .count();
+        if (capture_frame.has_value()) frame.sub_tick_override = capture_frame->sub_tick;
         frame.levels = unbound::sampleActions(bindings, unbound::WheelNotches{});
         frame.aim_world = renderer->aimWorldPosition(
             shell.cameras.view_mode,
@@ -1468,7 +1543,7 @@ int main(int argc, char** argv) {
                 std::string(unbound::windowModeToken(unbound::nextWindowMode(current_mode)));
         }
         if (out.window.reapply_window_mode) pending_window_mode_apply = true;
-        if (applied_relative_mouse != out.window.relative_mouse) {
+        if (!capture_mode && applied_relative_mouse != out.window.relative_mouse) {
             SDL_SetWindowRelativeMouseMode(window, out.window.relative_mouse);
             SDL_GetRelativeMouseState(nullptr, nullptr);
             applied_relative_mouse = out.window.relative_mouse;
@@ -1518,7 +1593,7 @@ int main(int argc, char** argv) {
         // (settings menu / loadout / chat / funnel / tutorial), then drawFrame draws the HUD +
         // world and runs ImGui::Render internally.
         phase.emplace("main.panels");
-        if (applied_vsync != config.vsync) {
+        if (!capture_mode && applied_vsync != config.vsync) {
             renderer->setVsync(config.vsync);
             applied_vsync = config.vsync;
         }
@@ -1908,12 +1983,17 @@ int main(int argc, char** argv) {
             unbound::app::buildHudState(unbound::app::hudStateInputFrom(*view, out.frame.hud));
         hud_state.main_profile =
             main_profile_publisher.refresh(&main_profile, unbound::profile::nowNs());
-        hud_state.build_stamp =
-            unbound::app::buildStampLine(unbound::app::buildCommit(), unbound::app::buildOsTag());
-        hud_state.build_map = unbound::app::buildStampMapLine(
-            current_map_name,
-            view->match.mode_announced ? unbound::modeName(view->match.mode) : std::string_view{});
-        hud_state.build_note = std::string(unbound::app::buildNote());
+        // A capture draws no build stamp and no follow announcement.
+        if (capture_mode) {
+            hud_state.follow_announcement.reset();
+        } else {
+            hud_state.build_stamp = unbound::app::buildStampLine(unbound::app::buildCommit(),
+                                                                 unbound::app::buildOsTag());
+            hud_state.build_map = unbound::app::buildStampMapLine(
+                current_map_name, view->match.mode_announced ? unbound::modeName(view->match.mode)
+                                                             : std::string_view{});
+            hud_state.build_note = std::string(unbound::app::buildNote());
+        }
         if (std::shared_ptr<unbound::profile::LiveProfile const> knowledge_profile =
                 knowledge_worker.liveProfile()) {
             hud_state.worker_profiles.push_back(std::move(knowledge_profile));
@@ -1993,40 +2073,57 @@ int main(int argc, char** argv) {
                                 frame.epoch_now_ns - view->hit.hit_at_ns < k_hitmarker_duration_ns;
         scene.hit_marker_blocked = view->hit.blocked;
 
-        if (replay_mode || (view->replay_playback.active && view->replay_playback.live)) {
-            // ISSUE 26-09-29-05 Fix time-scale label z-order and numpad notice position
-            drawTimeScaleLabel(unbound::app::playbackLabel(view->replay_playback));
-        } else if (std::string const time_label = unbound::app::timeScaleLabel(time_scale);
-                   !time_label.empty()) {
-            drawTimeScaleLabel(time_label);
-        }
-        if (labels.replay_label.has_value()) {
-            drawReplayLabel(*labels.replay_label, labels.replay_label_saved
-                                                      ? k_time_scale_label_color
-                                                      : k_replay_rec_label_color);
-        }
-        if (labels.loadout_notice.has_value()) {
-            drawLoadoutNotice(labels.loadout_notice->text, labels.loadout_notice->alpha);
-        }
-        // The way back to the summary while a highlight replays.
-        if (labels.highlight_hint) {
-            unbound::app::drawHighlightHint(
-                unbound::app::bindingKeyLabel(config.bind_match_summary), ui_w, ui_h);
-        }
-        // The KILLCAM label while one runs, and the SPAWN NOW button (or its countdown) on the
-        // spawn screen while the body waits for it, in the local team's hue.
-        if (!config_menu.open && !loadout_screen.open) {
-            if (labels.killcam_label.has_value()) drawKillCamLabel(*labels.killcam_label);
-            if (labels.spawn_button.has_value()) {
-                unbound::shell::SpawnButtonView const& button = *labels.spawn_button;
-                ImU32 const hue = IM_COL32(button.hue.r, button.hue.g, button.hue.b, 255);
-                drawSpawnButton(button.rect, button.text, button.ready, hue, button.key_hint);
+        // The app's own labels; a capture draws none of them.
+        if (!capture_mode) {
+            if (replay_mode || (view->replay_playback.active && view->replay_playback.live)) {
+                // ISSUE 26-09-29-05 Fix time-scale label z-order and numpad notice position
+                drawTimeScaleLabel(unbound::app::playbackLabel(view->replay_playback));
+            } else if (std::string const time_label = unbound::app::timeScaleLabel(time_scale);
+                       !time_label.empty()) {
+                drawTimeScaleLabel(time_label);
+            }
+            if (labels.replay_label.has_value()) {
+                drawReplayLabel(*labels.replay_label, labels.replay_label_saved
+                                                          ? k_time_scale_label_color
+                                                          : k_replay_rec_label_color);
+            }
+            if (labels.loadout_notice.has_value()) {
+                drawLoadoutNotice(labels.loadout_notice->text, labels.loadout_notice->alpha);
+            }
+            // The way back to the summary while a highlight replays.
+            if (labels.highlight_hint) {
+                unbound::app::drawHighlightHint(
+                    unbound::app::bindingKeyLabel(config.bind_match_summary), ui_w, ui_h);
+            }
+            // The KILLCAM label while one runs, and the SPAWN NOW button (or its countdown) on the
+            // spawn screen while the body waits for it, in the local team's hue.
+            if (!config_menu.open && !loadout_screen.open) {
+                if (labels.killcam_label.has_value()) drawKillCamLabel(*labels.killcam_label);
+                if (labels.spawn_button.has_value()) {
+                    unbound::shell::SpawnButtonView const& button = *labels.spawn_button;
+                    ImU32 const hue = IM_COL32(button.hue.r, button.hue.g, button.hue.b, 255);
+                    drawSpawnButton(button.rect, button.text, button.ready, hue, button.key_hint);
+                }
             }
         }
+        if (capture_mode) renderer->requestScreenshot();
         phase.emplace("main.draw");
         renderer->drawFrame(scene, hud_state, shell.palette);
 
         phase.emplace("main.screenshot");
+        if (capture_run.has_value()) {
+            unbound::ScreenshotPtr const shot = renderer->takeScreenshot();
+            if (!capture_run->endFrame(shot.get(), &session_view_buffer, &sound_queue, &scene_queue,
+                                       listener_buffer.read())) {
+                std::printf("%s\n", capture_run->error().c_str());
+                exit_code = 1;
+                running = false;
+            } else if (capture_run->done()) {
+                std::printf("%s\n", capture_run->summary().c_str());
+                running = false;
+            }
+            continue;
+        }
         if (auto shot = renderer->takeScreenshot()) {
             unbound::app::saveScreenshot(*shot, config.screenshot_dir);
         }
@@ -2041,8 +2138,10 @@ int main(int argc, char** argv) {
         }
     }
 
-    physics_thread.request_stop();
-    physics_thread.join();
+    if (physics_thread.joinable()) {
+        physics_thread.request_stop();
+        physics_thread.join();
+    }
     if (profile_capture) {
         std::string profile_source = "play";
         for (int i = 1; i < argc; ++i) profile_source += std::string(" ") + argv[i];
@@ -2057,8 +2156,10 @@ int main(int argc, char** argv) {
                         net.profile_out.c_str(), net.profile_out.c_str());
         }
     }
-    sound_thread.request_stop();
-    sound_thread.join();
+    if (sound_thread.joinable()) {
+        sound_thread.request_stop();
+        sound_thread.join();
+    }
 
     // The backend releases its SDL device + ImGui backend in its destructor;
     // the shared ImGui context is destroyed last, after it is gone.
@@ -2066,5 +2167,5 @@ int main(int argc, char** argv) {
     ImGui::DestroyContext();
     SDL_DestroyWindow(window);
     SDL_Quit();
-    return 0;
+    return exit_code;
 }
