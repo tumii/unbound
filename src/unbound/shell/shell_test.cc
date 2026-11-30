@@ -18,11 +18,14 @@
 #include "src/unbound/shell/color_settings.hpp"
 #include "src/unbound/shell/frame_assembly.hpp"
 #include "src/unbound/shell/frame_inputs.hpp"
+#include "src/unbound/shell/frame_scene.hpp"
 #include "src/unbound/shell/keys.hpp"
 #include "src/unbound/shell/routing.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/shell/time_scale.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/ui/bodiless_kind.hpp"
+#include "src/unbound/ui/spectator_camera.hpp"
 #include "src/unbound/world/chat_rate.hpp"
 #include "src/unbound/world/color_palette.hpp"
 #include "src/unbound/world/color_scheme.hpp"
@@ -746,6 +749,121 @@ TEST_F(StepShellTest, NoSpawnButtonWithoutAHeldBody) {
 TEST_F(StepShellTest, NoSpawnButtonOutsideTheSpawnScreen) {
     m_state.screen.app_mode = AppMode::k_playing;
     EXPECT_FALSE(frame(heldView()).labels.spawn_button.has_value());
+}
+
+// The sub-tick override: a set fraction, clamped to [0, 1], is the frame's draw fraction.
+
+TEST_F(StepShellTest, SubTickOverrideIsTheFramesDrawFractionClampedToTheUnitRange) {
+    struct Case {
+        double set;
+        double drawn;
+    };
+    for (Case const c :
+         {Case{0.0, 0.0}, Case{0.37, 0.37}, Case{1.0, 1.0}, Case{-0.5, 0.0}, Case{1.5, 1.0}}) {
+        FrameInputs in = inputs(view(true));
+        in.sub_tick_override = c.set;
+        ShellOutputs const out = step(in);
+        EXPECT_DOUBLE_EQ(out.frame.scene.agent_frac, c.drawn) << "override " << c.set;
+        EXPECT_DOUBLE_EQ(out.frame.scene.pose_frac, c.drawn) << "override " << c.set;
+    }
+}
+
+TEST_F(StepShellTest, SubTickOverrideMovesTheAssembledScenesPoseTimeWithTheClampedFraction) {
+    auto pose_ns_at = [this](double set) {
+        FrameInputs in = inputs(view(true));
+        in.sub_tick_override = set;
+        ShellOutputs const out = step(in);
+        return buildAssembledScene(out.frame, m_state.palette).pose_ns;
+    };
+    auto const at_zero = pose_ns_at(0.0);
+    auto const at_mid = pose_ns_at(0.37);
+    auto const at_one = pose_ns_at(1.0);
+    EXPECT_LT(at_zero, at_mid);
+    EXPECT_LT(at_mid, at_one);
+    EXPECT_EQ(pose_ns_at(-0.5), at_zero);
+    EXPECT_EQ(pose_ns_at(1.5), at_one);
+}
+
+TEST_F(StepShellTest, AnUnsetSubTickOverrideDrawsTheSameFractionsAsAFrameWithoutIt) {
+    // A twin shell steps the same frames, each naming the field unset explicitly.
+    ShellState twin = makeShellState(m_session, m_config);
+    for (int i = 0; i < 4; ++i) {
+        FrameInputs const plain = inputs(view(true));
+        FrameInputs unset = plain;
+        unset.sub_tick_override = std::nullopt;
+        ShellOutputs const a = step(plain);
+        ShellOutputs const b = stepShell(twin, unset);
+        EXPECT_DOUBLE_EQ(a.frame.scene.agent_frac, b.frame.scene.agent_frac);
+        EXPECT_DOUBLE_EQ(a.frame.scene.pose_frac, b.frame.scene.pose_frac);
+    }
+}
+
+// A replay's start camera: the first frame follows the recorded viewer, first person by default
+// and third person with replay_follow_third.
+
+class ReplayStartCameraTest : public StepShellTest {
+   protected:
+    static constexpr std::uint64_t k_viewer = 7;
+
+    ReplayStartCameraTest() {
+        m_session.local_play = false;
+        m_session.replay_mode = true;
+    }
+
+    static std::shared_ptr<SessionView> replayView(bool viewer_present) {
+        auto v = std::make_shared<SessionView>();
+        v->team_count = 2;
+        v->local.has_body = false;
+        v->local.bodiless_kind = ui::BodilessKind::k_watching;
+        v->replay_playback.active = true;
+        v->replay_playback.viewer = k_viewer;
+        std::vector<PlayerState> others;
+        for (std::uint64_t const id : {std::uint64_t{3}, k_viewer}) {
+            if (id == k_viewer && !viewer_present) continue;
+            PlayerState agent;
+            agent.spawn.agent_id = id;
+            agent.spawn.team_id = 1;
+            agent.live.vitals.armor = 500;
+            others.push_back(agent);
+        }
+        v->others = std::make_shared<std::vector<PlayerState> const>(std::move(others));
+        return v;
+    }
+
+    void firstFrame(bool viewer_present) {
+        m_state = makeShellState(m_session, m_config);
+        FrameInputs in = inputs(replayView(viewer_present));
+        in.backend_3d = true;
+        in.supports_mouselook = true;
+        step(in);
+    }
+};
+
+TEST_F(ReplayStartCameraTest, TheFirstFrameFollowsTheRecordedViewerInFirstPersonByDefault) {
+    firstFrame(true);
+    ui::SpectatorCamera const& camera = m_state.cameras.spectator_camera;
+    EXPECT_EQ(camera.mode(), ui::SpectatorMode::k_follow);
+    EXPECT_EQ(camera.target(), std::optional<std::uint64_t>{k_viewer});
+    EXPECT_EQ(camera.followView(), ui::FollowView::k_first);
+}
+
+TEST_F(ReplayStartCameraTest, ReplayFollowThirdStartsTheFollowInThirdPerson) {
+    m_session.replay_follow_third = true;
+    firstFrame(true);
+    ui::SpectatorCamera const& camera = m_state.cameras.spectator_camera;
+    EXPECT_EQ(camera.mode(), ui::SpectatorMode::k_follow);
+    EXPECT_EQ(camera.target(), std::optional<std::uint64_t>{k_viewer});
+    EXPECT_EQ(camera.followView(), ui::FollowView::k_third);
+}
+
+TEST_F(ReplayStartCameraTest, AViewerAbsentFromTheViewStartsNoFollow) {
+    for (bool const third : {false, true}) {
+        m_session.replay_follow_third = third;
+        firstFrame(false);
+        ui::SpectatorCamera const& camera = m_state.cameras.spectator_camera;
+        EXPECT_NE(camera.mode(), ui::SpectatorMode::k_follow) << "third " << third;
+        EXPECT_NE(camera.target(), std::optional<std::uint64_t>{k_viewer}) << "third " << third;
+    }
 }
 
 }  // namespace
