@@ -565,6 +565,21 @@ class CardSlugTest(unittest.TestCase):
         self.assertEqual(len(ids), len(set(ids)))
 
 
+class ImploderNamesTest(unittest.TestCase):
+    """The renamed display names as the game prints them, through the page's title and card."""
+
+    def imploders(self):
+        return [weapon(f'imploder_{c.lower()}', 'imploder', SIZES[c], display_name=f'Imploder {c}')
+                for c in 'SML']
+
+    def test_the_imploder_familys_graph_row_is_titled_imploder(self):
+        self.assertEqual(m.family_title(self.imploders()), 'Imploder')
+
+    def test_the_impaler_xs_sidearm_card_reads_its_display_name(self):
+        card = m.weapon_card([sidearm('impaler_xs', 'impaler', display_name='Impaler XS')])
+        self.assertIn('Impaler XS', card)
+
+
 class WeaponCardTest(unittest.TestCase):
     def test_a_card_has_its_title_and_no_table(self):
         card = m.weapon_card(family('blaster'))
