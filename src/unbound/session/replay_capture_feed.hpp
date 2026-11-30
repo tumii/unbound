@@ -60,10 +60,14 @@ class ReplayCaptureFeed {
     ///   (speed_percent for the constant-speed feed), paused == false, active == true; every round
     ///   and agent of a publish after the first has prev_position from the publish before it; and a
     ///   sound pushed by the publish of g comes from a one-shot recorded at t in (previous point,
-    ///   g] with play_at_ns within 1 us of stampNs(t). The first publish pushes no sounds. Returns
+    ///   g] with play_at_ns within 1 us of stampNs(t). The first publish pushes no sounds.
+    ///   Each publish pushes its SoundScene with tape.rate == the published percent / 100 and a
+    ///   tape epoch fixed by the first publish: the feed never jumps or reverses, so the epoch does
+    ///   not change across a ramp. Returns
     ///   clamp((q - last) / tick, 0.0, 1.0) with last the latest published point after the call
     ///   (1.0 once q passes reader.end()'s grid point by a tick or more).
-    /// \pre recording_ns >= from_ns on the first call and >= the previous call's recording_ns
+    /// \pre recording_ns >= the remap's fromNs() on the first call and >= the previous call's
+    /// recording_ns
     ///   after it; the pointers are non-null.
     double showAt(std::int64_t recording_ns, SnapshotBuffer<SessionView>* views, SoundQueue* sounds,
                   SoundSceneQueue* scenes);
