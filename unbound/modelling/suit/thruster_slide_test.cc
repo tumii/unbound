@@ -416,6 +416,11 @@ TEST(ThrusterSlideMm, NeverLongerThanTheRolesLongestJetSlide) {
         for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
             longest = std::max(longest, norm(thrusterJetSlideMm(suit, role, side, k)));
         }
+        if (role == ThrusterRole::k_shoulder) {
+            for (ShoulderPassSlide const& row : k_shoulder_pass_slides) {
+                if (row.suit == suit) longest = std::max(longest, static_cast<double>(row.peak_mm));
+            }
+        }
         for (V const& e : k_samples) {
             EXPECT_LE(norm(thrusterSlideMm(suit, role, side, e)), longest + k_eps);
         }
