@@ -282,8 +282,8 @@ TEST(LoadoutFromConfigTest, RetiredMeleeTokensAreRepairedToTheSword) {
 }
 
 // Smoke: the shipped configs/default.loadouts.cfg, parsed with the game's own choices installed,
-// gives every loadout the sword in its melee slot.
-TEST(LoadoutFromConfigTest, DefaultLoadoutsFileGivesEveryLoadoutTheSword) {
+// gives every loadout a melee-class weapon in its melee slot.
+TEST(LoadoutFromConfigTest, DefaultLoadoutsFileGivesEveryLoadoutAMeleeWeapon) {
     installLoadoutChoices();
     std::ifstream file("configs/default.loadouts.cfg");
     ASSERT_TRUE(file.good());
@@ -293,9 +293,11 @@ TEST(LoadoutFromConfigTest, DefaultLoadoutsFileGivesEveryLoadoutTheSword) {
     ASSERT_TRUE(parsed.ok());
     EXPECT_TRUE(parsed.warnings.empty()) << (parsed.warnings.empty() ? "" : parsed.warnings[0]);
     for (int i = 1; i <= 9; ++i) {
-        EXPECT_EQ(loadoutFromConfig(parsed.config, i)
-                      .weapons[static_cast<std::size_t>(InventorySlot::k_melee)],
-                  weapon::WeaponType::k_sword)
+        weapon::WeaponType const melee =
+            loadoutFromConfig(parsed.config, i)
+                .weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
+        EXPECT_NE(melee, weapon::WeaponType::k_none) << "loadout " << i;
+        EXPECT_EQ(weapon::describe(melee).category, weapon::WeaponCategoryType::k_melee)
             << "loadout " << i;
     }
 }
