@@ -9,6 +9,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <numbers>
 #include <optional>
 #include <span>
 #include <tuple>
@@ -416,10 +417,285 @@ TEST(ThrusterSlideMm, NeverLongerThanTheRolesLongestJetSlide) {
         for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
             longest = std::max(longest, norm(thrusterJetSlideMm(suit, role, side, k)));
         }
+        if (role == ThrusterRole::k_shoulder) {
+            for (ShoulderPassSlide const& row : k_shoulder_pass_slides) {
+                if (row.suit == suit) longest = std::max(longest, static_cast<double>(row.peak_mm));
+            }
+        }
         for (V const& e : k_samples) {
             EXPECT_LE(norm(thrusterSlideMm(suit, role, side, e)), longest + k_eps);
         }
     });
+}
+
+// --- shoulderPassSlideMm ---
+
+ShoulderPassSlide passRow(suit::SuitType suit) {
+    for (ShoulderPassSlide const& row : k_shoulder_pass_slides) {
+        if (row.suit == suit) return row;
+    }
+    ADD_FAILURE() << "no pass row for " << suit::name(suit);
+    return {};
+}
+
+/// \brief The suit's shoulder forward-down row distance, 0 without a row.
+double shoulderRowMm(suit::SuitType suit) {
+    auto const d = rowDistance(suit, ThrusterRole::k_shoulder, {0, 1, -1});
+    return d ? static_cast<double>(*d) : 0.0;
+}
+
+/// \brief The unit direction `t_deg` below forward with outward share `u` (right-twin frame).
+V passDir(double t_deg, double u) {
+    double const t = t_deg * std::numbers::pi / 180.0;
+    double const c = std::sqrt(1.0 - (u * u));
+    return {u, c * std::cos(t), -c * std::sin(t)};
+}
+
+double pass(suit::SuitType suit, V const& e) { return shoulderPassSlideMm(suit, e); }
+
+TEST(ShoulderPassSlideMm, TableHasOneRowPerSuitInOrderWithAPositivePeakAfterARise) {
+    for (std::size_t i = 0; i < k_suits.size(); ++i) {
+        ShoulderPassSlide const& row = k_shoulder_pass_slides[i];
+        EXPECT_EQ(row.suit, k_suits[i]);
+        EXPECT_GT(row.full_from_deg, row.rise_from_deg);
+        EXPECT_GT(row.peak_mm, 0);
+    }
+}
+
+TEST(ShoulderPassSlideMm, ZeroWhenNotForwardOrNotDown) {
+    std::array<V, 6> const outside = {{{0.0, 0.0, -1.0},
+                                       {0.0, -1.0, -0.2},
+                                       {0.0, 1.0, 0.0},
+                                       {0.0, 1.0, 0.3},
+                                       {0.1, -0.5, -1.0},
+                                       {0.0, -1.0, 0.0}}};
+    for (suit::SuitType const suit : k_suits) {
+        for (V const& e : outside) EXPECT_EQ(pass(suit, e), 0.0) << suit::name(suit);
+    }
+}
+
+TEST(ShoulderPassSlideMm, ZeroAtOrBeyondTheFadeToShare) {
+    for (suit::SuitType const suit : k_suits) {
+        for (double const u : {k_shoulder_pass_fade_to_share, k_shoulder_pass_fade_to_share + 1e-6,
+                               0.35, 0.7, 0.99}) {
+            for (double const t : {20.0, 30.0, 45.0, 60.0}) {
+                EXPECT_EQ(pass(suit, passDir(t, u)), 0.0) << suit::name(suit) << " u " << u;
+            }
+        }
+    }
+}
+
+TEST(ShoulderPassSlideMm, ZeroUpToTheRiseTilt) {
+    for (suit::SuitType const suit : k_suits) {
+        double const a = passRow(suit).rise_from_deg;
+        for (double const t : {0.5, a - 1.0, a - 1e-3}) {
+            EXPECT_EQ(pass(suit, passDir(t, 0.0)), 0.0) << suit::name(suit) << " t " << t;
+        }
+        EXPECT_NEAR(pass(suit, passDir(a, 0.0)), 0.0, 1e-6);
+    }
+}
+
+TEST(ShoulderPassSlideMm, PeakOnThePlateauWithoutFade) {
+    for (suit::SuitType const suit : k_suits) {
+        ShoulderPassSlide const row = passRow(suit);
+        double const peak = static_cast<double>(row.peak_mm);
+        double const f = k_shoulder_pass_fall_from_deg;
+        for (double const t : {row.full_from_deg, (row.full_from_deg + f) / 2.0, f}) {
+            for (double const u :
+                 {0.0, k_shoulder_pass_fade_from_share / 2.0, k_shoulder_pass_fade_from_share}) {
+                EXPECT_NEAR(pass(suit, passDir(t, u)), peak, 1e-9)
+                    << suit::name(suit) << " t " << t << " u " << u;
+            }
+        }
+    }
+}
+
+TEST(ShoulderPassSlideMm, AtFortyFiveDegreesEqualsTheForwardDownRow) {
+    for (suit::SuitType const suit : k_suits) {
+        EXPECT_NEAR(pass(suit, V{0.0, 1.0, -1.0}), shoulderRowMm(suit), 1e-9) << suit::name(suit);
+        EXPECT_NEAR(pass(suit, passDir(45.0, k_shoulder_pass_fade_from_share)), shoulderRowMm(suit),
+                    1e-6)
+            << suit::name(suit);
+    }
+}
+
+TEST(ShoulderPassSlideMm, FadeStartsJustPastTheFadeFromShare) {
+    for (suit::SuitType const suit : k_suits) {
+        double const peak = static_cast<double>(passRow(suit).peak_mm);
+        EXPECT_NEAR(pass(suit, passDir(25.0, k_shoulder_pass_fade_from_share - 1e-6)), peak, 1e-9);
+        double const faded = pass(suit, passDir(25.0, k_shoulder_pass_fade_from_share + 1e-3));
+        EXPECT_LT(faded, peak) << suit::name(suit);
+        EXPECT_GT(faded, 0.0) << suit::name(suit);
+    }
+}
+
+TEST(ShoulderPassSlideMm, FadeEndsAtTheFadeToShare) {
+    for (suit::SuitType const suit : k_suits) {
+        EXPECT_GT(pass(suit, passDir(25.0, k_shoulder_pass_fade_to_share - 1e-3)), 0.0)
+            << suit::name(suit);
+        EXPECT_EQ(pass(suit, passDir(25.0, k_shoulder_pass_fade_to_share + 1e-6)), 0.0)
+            << suit::name(suit);
+    }
+}
+
+TEST(ShoulderPassSlideMm, ContinuousAcrossFortyFiveDegrees) {
+    for (suit::SuitType const suit : k_suits) {
+        for (double const u : {0.0, 0.1}) {
+            EXPECT_NEAR(pass(suit, passDir(45.0 - 1e-6, u)), pass(suit, passDir(45.0 + 1e-6, u)),
+                        1e-3)
+                << suit::name(suit) << " u " << u;
+        }
+    }
+}
+
+TEST(ShoulderPassSlideMm, TendsToZeroTowardStraightDown) {
+    for (suit::SuitType const suit : k_suits) {
+        EXPECT_LT(pass(suit, passDir(90.0 - 1e-6, 0.0)), 1e-3) << suit::name(suit);
+    }
+}
+
+TEST(ShoulderPassSlideMm, EvenInTheOutComponent) {
+    for (suit::SuitType const suit : k_suits) {
+        for (double t = 0.0; t <= 80.0; t += 2.5) {
+            for (double const u : {0.0, 0.01, 0.05, 0.15, 0.29}) {
+                V const e = passDir(t, u);
+                EXPECT_EQ(pass(suit, e), pass(suit, V{-e.x, e.y, e.z})) << t << " " << u;
+            }
+        }
+    }
+}
+
+TEST(ShoulderPassSlideMm, ScaleInvariant) {
+    for (suit::SuitType const suit : k_suits) {
+        for (double t = 0.0; t <= 80.0; t += 2.5) {
+            for (double const u : {0.0, 0.05, 0.15, 0.29}) {
+                V const e = passDir(t, u);
+                EXPECT_NEAR(pass(suit, scale(e, 3.7)), pass(suit, e), 1e-9) << t << " " << u;
+            }
+        }
+    }
+}
+
+TEST(ShoulderPassSlideMm, NonDecreasingInTiltOverTheRise) {
+    for (suit::SuitType const suit : k_suits) {
+        ShoulderPassSlide const row = passRow(suit);
+        double prev = pass(suit, passDir(row.rise_from_deg, 0.0));
+        for (double t = row.rise_from_deg + 0.05; t <= row.full_from_deg; t += 0.05) {
+            double const cur = pass(suit, passDir(t, 0.0));
+            EXPECT_GE(cur, prev) << suit::name(suit) << " t " << t;
+            prev = cur;
+        }
+        EXPECT_GT(prev, 0.0);
+    }
+}
+
+TEST(ShoulderPassSlideMm, NonIncreasingInOutwardShare) {
+    for (suit::SuitType const suit : k_suits) {
+        double prev = pass(suit, passDir(25.0, 0.0));
+        for (double u = 0.005; u <= 0.4; u += 0.005) {
+            double const cur = pass(suit, passDir(25.0, u));
+            EXPECT_LE(cur, prev) << suit::name(suit) << " u " << u;
+            prev = cur;
+        }
+    }
+}
+
+// thrusterSlideMm bounds the shoulder's slide by max(row, peak), and its slide is at least the
+// pass, so the pass is bounded by it too.
+TEST(ShoulderPassSlideMm, NeverAboveThePeakOrTheForwardDownRow) {
+    for (suit::SuitType const suit : k_suits) {
+        double const bound =
+            std::max(static_cast<double>(passRow(suit).peak_mm), shoulderRowMm(suit));
+        for (double t = 0.0; t < 90.0; t += 0.5) {
+            for (double u = 0.0; u <= 0.4; u += 0.01) {
+                double const s = pass(suit, passDir(t, u));
+                EXPECT_GE(s, 0.0);
+                EXPECT_LE(s, bound + 1e-9) << suit::name(suit) << " t " << t << " u " << u;
+            }
+        }
+    }
+}
+
+// --- thrusterSlideMm with the shoulder pass ---
+
+TEST(ThrusterSlideMm, ShoulderIsStraightOutAndAtLeastThePass) {
+    for (suit::SuitType const suit : k_suits) {
+        if (!hasRole(suit, ThrusterRole::k_shoulder)) continue;
+        for (ThrusterSide const side : k_sides) {
+            double const sigma = sigmaOf(side);
+            for (double t = 0.0; t <= 80.0; t += 1.0) {
+                for (double const u : {0.0, 0.02, 0.1, 0.25, 0.35}) {
+                    V const r = passDir(t, u);
+                    V const e{sigma * r.x, r.y, r.z};  // outward for this twin
+                    V const s = thrusterSlideMm(suit, ThrusterRole::k_shoulder, side, e);
+                    EXPECT_EQ(s.y, 0.0);
+                    EXPECT_EQ(s.z, 0.0);
+                    EXPECT_GE(sigma * s.x, 0.0);
+                    EXPECT_GE(sigma * s.x, pass(suit, r) - k_eps)
+                        << suit::name(suit) << " t " << t << " u " << u;
+                }
+            }
+        }
+    }
+}
+
+// At 20 degrees below forward the header's lattice weights give tan(20) of the forward-down row,
+// below every suit's pass there, so the slide is the pass.
+TEST(ThrusterSlideMm, ShoulderEqualsThePassWhereItExceedsTheLattice) {
+    double const t = 20.0 * std::numbers::pi / 180.0;
+    V const e{0.0, std::cos(t), -std::sin(t)};
+    for (suit::SuitType const suit : k_suits) {
+        if (!hasRole(suit, ThrusterRole::k_shoulder)) continue;
+        double const lattice = std::tan(t) * shoulderRowMm(suit);
+        double const p = pass(suit, e);
+        ASSERT_GT(p, lattice) << suit::name(suit);
+        for (ThrusterSide const side : k_sides) {
+            expectNear(thrusterSlideMm(suit, ThrusterRole::k_shoulder, side, e),
+                       V{sigmaOf(side) * p, 0.0, 0.0}, k_eps);
+        }
+    }
+}
+
+TEST(ThrusterSlideMm, ShoulderMirrorAndContinuityHoldThroughThePass) {
+    for (suit::SuitType const suit : k_suits) {
+        if (!hasRole(suit, ThrusterRole::k_shoulder)) continue;
+        for (double t = 3.0; t <= 70.0; t += 3.7) {
+            for (double const u : {0.0, 0.013, 0.08, 0.21, 0.31}) {
+                for (double const sx : {1.0, -1.0}) {
+                    V r = passDir(t, u);
+                    r.x *= sx;
+                    V const right =
+                        thrusterSlideMm(suit, ThrusterRole::k_shoulder, ThrusterSide::k_right, r);
+                    V const left = thrusterSlideMm(suit, ThrusterRole::k_shoulder,
+                                                   ThrusterSide::k_left, V{-r.x, r.y, r.z});
+                    expectNear(left, V{-right.x, right.y, right.z}, k_eps);
+                    for (V const& nudge :
+                         {V{1e-6, 0.0, 0.0}, V{0.0, 1e-6, 0.0}, V{0.0, 0.0, 1e-6}}) {
+                        V const moved = thrusterSlideMm(suit, ThrusterRole::k_shoulder,
+                                                        ThrusterSide::k_right, add(r, nudge));
+                        EXPECT_LT(norm(sub(moved, right)), 1e-3) << t << " " << u;
+                    }
+                }
+            }
+        }
+    }
+}
+
+TEST(ThrusterSlideMm, ShoulderNeverLongerThanTheRowOrThePeakThroughThePass) {
+    for (suit::SuitType const suit : k_suits) {
+        if (!hasRole(suit, ThrusterRole::k_shoulder)) continue;
+        double const bound =
+            std::max(static_cast<double>(passRow(suit).peak_mm), shoulderRowMm(suit));
+        for (ThrusterSide const side : k_sides) {
+            for (double t = 0.0; t < 90.0; t += 1.5) {
+                for (double const u : {0.0, 0.1, 0.4}) {
+                    V const s =
+                        thrusterSlideMm(suit, ThrusterRole::k_shoulder, side, passDir(t, u));
+                    EXPECT_LE(norm(s), bound + k_eps);
+                }
+            }
+        }
+    }
 }
 
 // The plan's smoke scenario (no app entry point yet): every main twin, along every row's jet.

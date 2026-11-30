@@ -115,4 +115,9 @@ The grapple aim line starts at the launcher front; it is opaque to an orb only w
 MERGED 449f1f9, 890 unit + 16 smoke.
 Checklist: STATUS unchanged; presentation touched: grapple aim sentence; issues touched: 26-09-13-01 (b) closed by the coder, 26-09-28-04 rewritten (and its code link title), 26-11-30-12 filed with its code link; PLAYTEST touched: P-WPN-93, P-WPN-57 lines updated; KEYS unchanged; MAP unchanged (new leaf grapple_aim_mark covered by the render line); plan deleted; worktree removed; no journals.
 
+### shoulder-pass-slide
+Between level forward and forward-down jets the shoulder orbs slide straight out by a per-suit pass slide, so jetting straight back lights both shoulders; presentation only, kernel hash untouched. Clean round 1 (reviewer_low nits: the plan's ±o sweep sign and a zero-class example are wording slips for the planner); the tester's 7421-direction clearance sweep per orb backs the art critic's open root-clearance point. Art critic mergeable; taste: at self_view high the backpedal flames fill the lower view.
+MERGED dc13c57, 891 unit + 16 smoke.
+Checklist: STATUS unchanged; presentation touched: shoulder pass slide; issues unchanged; PLAYTEST touched: P-REN-138 (the plan's P-REN-137 was taken by renderer-map-swap); KEYS unchanged; MAP unchanged; plan deleted; worktree removed; no journals.
+
 ## Points of attention

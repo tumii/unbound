@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <numbers>
 
 #include "unbound/common/fundamental_types.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -136,6 +137,86 @@ inline constexpr std::array<TrunkSlideAnchor, 7> k_trunk_slide_anchors{{
     return {dist * dx / len, dist * dy / len, dist * dz / len};
 }
 
+/// \brief A shoulder orb's outward pass slide between level forward and its forward-down jet, by
+///   suit (`shoulderPassSlideMm`): the least slide at which its exhaust column clears its own
+///   shoulder joint, the pack and the other orbs at rest, rounded up to a profile.
+struct ShoulderPassSlide {
+    suit::SuitType suit;
+    double rise_from_deg;  ///< tilt below forward (degrees) up to which the pass is 0
+    double full_from_deg;  ///< tilt from which the pass is `peak_mm`; > rise_from_deg
+    I32 peak_mm;           ///< the pass on the plateau, mm, > 0
+};
+
+/// \brief One row per suit, light, medium, heavy.
+inline constexpr std::array<ShoulderPassSlide, 3> k_shoulder_pass_slides{{
+    {suit::SuitType::k_light, 10.0, 16.0, 24},
+    {suit::SuitType::k_medium, 5.0, 12.0, 56},
+    {suit::SuitType::k_heavy, 10.0, 16.0, 37},
+}};
+
+/// \brief Tilt (degrees) up to which the pass holds `peak_mm`; from here it falls linearly to the
+///   suit's forward-down row distance at 45 degrees.
+inline constexpr double k_shoulder_pass_fall_from_deg = 41.0;
+
+/// \brief Outward share `|e.x| / |e|` up to which the pass is not faded.
+inline constexpr double k_shoulder_pass_fade_from_share = 0.02;
+
+/// \brief Outward share `|e.x| / |e|` from which the pass is 0.
+inline constexpr double k_shoulder_pass_fade_to_share = 0.3;
+
+/// \brief The outward pass slide (mm, >= 0) of a shoulder orb of `suit` firing along `e`, in the
+///   right twin's bone axes `(right, forward, up)`, any length.
+/// \pre `suit` valid; `e` finite and non-zero (zero `e` is undefined).
+/// \detail With `t = atan2(-e.z, e.y)` in degrees, `u = |e.x| / |e|`, the suit's row of
+///   `k_shoulder_pass_slides` (`a = rise_from_deg`, `b = full_from_deg`, `p = peak_mm`), `R` the
+///   `distance_mm` of the suit's `k_jet_slides` row for `k_shoulder` at jet `(0, 1, -1)` and
+///   `f = k_shoulder_pass_fall_from_deg`:
+///   - 0 when `e.y <= 0` or `e.z >= 0`;
+///   - otherwise `F(u) * P(t)` with
+///     `F(u) = clamp((k_shoulder_pass_fade_to_share - u) /
+///             (k_shoulder_pass_fade_to_share - k_shoulder_pass_fade_from_share), 0, 1)` and
+///     `P(t) = p * clamp((t - a) / (b - a), 0, 1)` for `t <= f`,
+///     `p + (R - p) * (t - f) / (45 - f)` for `f < t <= 45`,
+///     `R * e.y / (-e.z)` for `t > 45`.
+///   Consequences: 0 for `t <= a`; `p` for `b <= t <= f` and `u <= 0.02`; `R` at `t == 45`,
+///   `u <= 0.02`; 0 for `u >= 0.3`; even in `e.x`; scale-invariant; continuous in `e` (at
+///   `t == 45` both pieces give `F(u) * R`; toward straight down and toward forward it tends to 0);
+///   non-decreasing in `t` on `[a, b]` and non-increasing in `u` at fixed `t`. Pure.
+[[nodiscard]] inline double shoulderPassSlideMm(suit::SuitType suit, Vec3<double> const& e) {
+    if (e.y <= 0.0 || e.z >= 0.0) return 0.0;
+    ShoulderPassSlide row{};
+    for (ShoulderPassSlide const& r : k_shoulder_pass_slides) {
+        if (r.suit == suit) row = r;
+    }
+    double row_dist = 0.0;
+    for (JetSlide const& jet : k_jet_slides) {
+        if (jet.suit == suit && jet.role == ThrusterRole::k_shoulder &&
+            jet.jet == JetDirection{0, 1, -1}) {
+            row_dist = static_cast<double>(jet.distance_mm);
+        }
+    }
+    double const len = std::sqrt((e.x * e.x) + (e.y * e.y) + (e.z * e.z));
+    double const u = std::abs(e.x) / len;
+    double const fade =
+        std::clamp((k_shoulder_pass_fade_to_share - u) /
+                       (k_shoulder_pass_fade_to_share - k_shoulder_pass_fade_from_share),
+                   0.0, 1.0);
+    double const t = std::atan2(-e.z, e.y) * 180.0 / std::numbers::pi;
+    double const peak = static_cast<double>(row.peak_mm);
+    double profile = 0.0;
+    if (t <= k_shoulder_pass_fall_from_deg) {
+        profile =
+            peak *
+            std::clamp((t - row.rise_from_deg) / (row.full_from_deg - row.rise_from_deg), 0.0, 1.0);
+    } else if (t <= 45.0) {
+        profile = peak + ((row_dist - peak) * (t - k_shoulder_pass_fall_from_deg) /
+                          (45.0 - k_shoulder_pass_fall_from_deg));
+    } else {
+        profile = row_dist * e.y / (-e.z);
+    }
+    return fade * profile;
+}
+
 /// \brief The slide (mm, bone axes) of an orb of `role` on `side` of `suit` firing along `e`
 ///   (bone axes, any length).
 /// \pre `suit` valid; `e` non-zero (a zero `e` is undefined).
@@ -152,9 +233,15 @@ inline constexpr std::array<TrunkSlideAnchor, 7> k_trunk_slide_anchors{{
 ///   - the weights are non-negative and sum to 1, so the result is a convex combination of at
 ///     most four jet slides of one cube face; midway between two jets on a face edge (`q` with
 ///     one coordinate `±1/2` between them) it is their mean;
-///   - zero for every role without a row; a shoulder's only row is jet `(0, 1, -1)`, so its slide
-///     is zero when `e.y <= 0 || e.z >= 0 || |e.x| >= max(|e.y|, |e.z|)` and non-zero exactly
-///     when `e.y > 0 && e.z < 0 && |e.x| < max(|e.y|, |e.z|)`.
+///   - zero for every role without a row.
+///   For `role == k_shoulder`, `R.x` (right-twin frame, before the `σ` multiplication) is then
+///   replaced by `max(R.x, shoulderPassSlideMm(suit, (σ e.x, e.y, e.z)))`. Consequences for it:
+///   - the result is `(σ s, 0, 0)` with `s >= 0`, and `s >=` both the lattice value and the pass;
+///     its length never exceeds `max(longest jet slide of the role, peak_mm of the suit)`;
+///   - for every other role the result is the lattice value, so it never exceeds that role's
+///     longest jet slide;
+///   - a shoulder's slide is non-zero exactly when
+///     `e.y > 0 && e.z < 0 && |e.x| < max(|e.y|, |e.z|)`.
 ///   Pure.
 [[nodiscard]] inline Vec3<double> thrusterSlideMm(suit::SuitType suit, ThrusterRole role,
                                                   ThrusterSide side, Vec3<double> const& e) {
@@ -176,6 +263,9 @@ inline constexpr std::array<TrunkSlideAnchor, 7> k_trunk_slide_anchors{{
         result.x += w * s.x;
         result.y += w * s.y;
         result.z += w * s.z;
+    }
+    if (role == ThrusterRole::k_shoulder) {
+        result.x = std::max(result.x, shoulderPassSlideMm(suit, {ex, e.y, e.z}));
     }
     result.x *= sigma;
     return result;
