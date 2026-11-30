@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include "src/unbound/animation/arm_pose.hpp"
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/body_motion_drive.hpp"
 #include "src/unbound/animation/body_pose.hpp"
@@ -311,6 +312,74 @@ TEST(MarkerBeamStartOffsetTest, TheEgosWristBeamInFirstPersonStartsAtItsWristPoi
                                 eye.z.numerical_value_in(mm)};
     EXPECT_EQ(0.0, markerBeamStartOffsetMm(out, camera));
     expectStartAt(wristLaserPoint(scene.ego, aim, tickFromNanos(k_pose_ns)), out);
+}
+
+// --- grappleLauncherFront ---
+
+PlayerState grappler(suit::SuitType suit) {
+    PlayerState state;
+    state.spawn.agent_id = 1;
+    state.spawn.suit_type = suit;
+    state.spawn.arm_weapon = weapon::WeaponType::k_grapple;
+    state.live.arm.item = ArmItem::k_grapple;
+    return state;
+}
+
+// Mid-charge: the launcher is between its hang and its held pose.
+PlayerState chargingGrappler(suit::SuitType suit) {
+    PlayerState state = grappler(suit);
+    state.live.arm.charge_ns = 50'000'000 * ns;
+    return state;
+}
+
+// The hook in flight: ready weight 1, the launcher in its held pose.
+PlayerState flyingHookGrappler(suit::SuitType suit) {
+    PlayerState state = grappler(suit);
+    state.live.grapple.phase = GrapplePhase::k_flying;
+    return state;
+}
+
+constexpr std::array<suit::SuitType, 3> k_grapple_suits{
+    suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
+
+void expectIsTheBoxFront(PlayerState const& state, WeaponAim const& aim, TickPoint now) {
+    WeaponBoxPose const pose = armWeaponBoxPose(state, aim, now, BodyMotion{}, AgentPresentation{});
+    Vec3<Length> const front = pose.center + pose.forward * pose.half_extents.z;
+    render3d::Vec3 const got =
+        grappleLauncherFront(state, AgentPresentation{}, aim, now, BodyMotion{});
+    EXPECT_NEAR(got.x, front.x.numerical_value_in(mm), k_tol_mm);
+    EXPECT_NEAR(got.y, front.y.numerical_value_in(mm), k_tol_mm);
+    EXPECT_NEAR(got.z, front.z.numerical_value_in(mm), k_tol_mm);
+}
+
+TEST(GrappleLauncherFrontTest, IsTheDrawnBoxsFrontFaceCentreWhileCharging) {
+    for (suit::SuitType const suit : k_grapple_suits) {
+        SCOPED_TRACE(static_cast<int>(suit));
+        PlayerState const state = chargingGrappler(suit);
+        expectIsTheBoxFront(state, egoAim(state), tickFromNanos(k_pose_ns));
+    }
+}
+
+TEST(GrappleLauncherFrontTest, IsTheDrawnBoxsFrontFaceCentreWhileTheHookFlies) {
+    for (suit::SuitType const suit : k_grapple_suits) {
+        SCOPED_TRACE(static_cast<int>(suit));
+        PlayerState const state = flyingHookGrappler(suit);
+        expectIsTheBoxFront(state, egoAim(state), tickFromNanos(k_pose_ns));
+    }
+}
+
+TEST(GrappleLauncherFrontTest, LiesOnTheMuzzlePointWhileTheHookFlies) {
+    for (suit::SuitType const suit : k_grapple_suits) {
+        SCOPED_TRACE(static_cast<int>(suit));
+        PlayerState const state = flyingHookGrappler(suit);
+        WeaponAim const aim = egoAim(state);
+        render3d::Vec3 const got = grappleLauncherFront(state, AgentPresentation{}, aim,
+                                                        tickFromNanos(k_pose_ns), BodyMotion{});
+        Vec3<Length> const muzzle = grappleMuzzlePoint(state, aim.frame);
+        EXPECT_NEAR(got.x, muzzle.x.numerical_value_in(mm), 1.0);
+        EXPECT_NEAR(got.y, muzzle.y.numerical_value_in(mm), 1.0);
+        EXPECT_NEAR(got.z, muzzle.z.numerical_value_in(mm), 1.0);
+    }
 }
 
 // --- deployableShieldShellBox ---

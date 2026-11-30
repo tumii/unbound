@@ -736,6 +736,38 @@ TEST(BuildPreviewOverlaysGrappleTest, AbsentWhenNotChargingOrWithoutABody) {
         << "independent of show_path and laser_on, both off here";
 }
 
+// The cache's own entry follows the same orb rule as buildPreviewOverlays: an orb iff the cast
+// attaches, the preview's path for every outcome.
+TEST(PreviewOverlayCacheTest, TheGrappleAimHasAnOrbOnlyForAnAttachingCastAndAlwaysThePath) {
+    struct Case {
+        Vec3Point<ExactLength> aim;
+        GrappleCastOutcome outcome;
+    };
+    std::array<Case, 3> const cases{{
+        {Vec3Point<ExactLength>{5000 * mm, 0 * mm, 900 * mm}, GrappleCastOutcome::k_attached},
+        {Vec3Point<ExactLength>{2000 * mm, 2000 * mm, 0 * mm}, GrappleCastOutcome::k_ground},
+        {Vec3Point<ExactLength>{0 * mm, 1000 * mm, 100'000 * mm}, GrappleCastOutcome::k_miss},
+    }};
+    CacheScene const scene;
+    for (Case const& c : cases) {
+        SCOPED_TRACE(static_cast<int>(c.outcome));
+        PreviewFrame f = scene.frame();
+        f.ego = chargingGrappler(f.ego);
+        f.held.aim_target = c.aim;
+        WorldState const world = previewWorld(f);
+        std::optional<GrappleAimPreview> const expected =
+            previewGrappleAim(world, *f.map, f.ego, f.held.aim_target);
+        ASSERT_TRUE(expected.has_value());
+        ASSERT_EQ(expected->hit.outcome, c.outcome);
+
+        PreviewOverlayCache cache;
+        PreviewOverlays const out = cache.update(f, egoColorScene(), k_palette);
+        ASSERT_TRUE(out.grapple_aim.has_value());
+        expectPathIsThePreviews(*out.grapple_aim, *expected);
+        EXPECT_EQ(out.grapple_aim->orb.has_value(), c.outcome == GrappleCastOutcome::k_attached);
+    }
+}
+
 // --- markerBeamColor ---
 
 DeployableState markerTurret(std::uint64_t id, std::uint8_t team, std::uint64_t owner,
