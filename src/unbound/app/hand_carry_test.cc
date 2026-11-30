@@ -351,6 +351,14 @@ TEST(DrawnFromCarryTest, IsFalseForOtherSwitchesTheMeleeSlotTheDefaultAndTheLanc
 
 // --- handCarryPose ---
 
+TEST(HandCarryDropMmTest, ASideArmHasItsOwnDropAndEveryOtherClassTheCommonOne) {
+    static_assert(handCarryDropMm(HoldClass::k_side_arm) == k_hand_carry_side_arm_drop_mm);
+    EXPECT_EQ(handCarryDropMm(HoldClass::k_side_arm), k_hand_carry_side_arm_drop_mm);
+    for (HoldClass const cls : {HoldClass::k_small, HoldClass::k_medium, HoldClass::k_large}) {
+        EXPECT_EQ(handCarryDropMm(cls), k_hand_carry_drop_mm) << static_cast<int>(cls);
+    }
+}
+
 TEST(HandCarryPoseTest, WithTheZeroMotionIsTheSameForEveryPitchOfOneHeading) {
     for (suit::SuitType const suit : k_suits) {
         SlotWeapons const weapons = loadoutOf(suit);

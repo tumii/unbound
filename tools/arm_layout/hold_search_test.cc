@@ -825,6 +825,96 @@ TEST(MeasureHoldTest, OtherClassesMeasureNeitherWristNorSupport) {
     }
 }
 
+HoldMeasure withElbow(HoldMeasure m, double lateral_mm) {
+    m.elbow_lateral_mm = lateral_mm;
+    return m;
+}
+
+TEST(HoldElbowDeficitMmTest, ZeroOutsideTheSideArmTheBandOrWithoutALateral) {
+    HoldMeasure const tucked = withElbow(keepsEveryOtherRule(0.0), -10.0);
+    for (HoldClass const cls :
+         {HoldClass::k_small, HoldClass::k_medium, HoldClass::k_large, HoldClass::k_arm}) {
+        EXPECT_EQ(holdElbowDeficitMm(cls, 0.0, tucked), 0.0) << static_cast<int>(cls);
+    }
+    EXPECT_EQ(holdElbowDeficitMm(HoldClass::k_side_arm, 0.0, keepsEveryOtherRule(0.0)), 0.0);
+    EXPECT_GT(holdElbowDeficitMm(HoldClass::k_side_arm, 60.0, tucked), 0.0);
+    EXPECT_GT(holdElbowDeficitMm(HoldClass::k_side_arm, -60.0, tucked), 0.0);
+    EXPECT_EQ(holdElbowDeficitMm(HoldClass::k_side_arm, 61.0, tucked), 0.0);
+    EXPECT_EQ(holdElbowDeficitMm(HoldClass::k_side_arm, -61.0, tucked), 0.0);
+}
+
+TEST(HoldElbowDeficitMmTest, ZeroAtOrBeyondTheMinimumAndOneMmPerMmShort) {
+    HoldMeasure const ok = keepsEveryOtherRule(0.0);
+    HoldClass const s = HoldClass::k_side_arm;
+    double const min = k_hold_elbow_out_min_mm;
+    for (double const p : {-60.0, -30.0, 0.0, 30.0, 60.0}) {
+        SCOPED_TRACE(p);
+        EXPECT_NEAR(holdElbowDeficitMm(s, p, withElbow(ok, min + 1.0)), 0.0, 1e-9);
+        EXPECT_NEAR(holdElbowDeficitMm(s, p, withElbow(ok, min)), 0.0, 1e-9);
+        EXPECT_NEAR(holdElbowDeficitMm(s, p, withElbow(ok, min - 1.0)), 1.0, 1e-9);
+        EXPECT_NEAR(holdElbowDeficitMm(s, p, withElbow(ok, -10.0)), min + 10.0, 1e-9);
+    }
+}
+
+TEST(HoldHardFailureTest, ASideArmFailsExactlyOnAnElbowDeficitWhenTheRestKeeps) {
+    HoldClass const s = HoldClass::k_side_arm;
+    double const min = k_hold_elbow_out_min_mm;
+    for (double const p : {-75.0, -60.0, 0.0, 45.0, 60.0, 61.0}) {
+        for (double const lateral : {min + 5.0, min + 1.0, min, min - 1.0, -10.0}) {
+            HoldMeasure const m = withElbow(keepsEveryOtherRule(0.0), lateral);
+            EXPECT_EQ(holdHardFailure(s, p, m), holdElbowDeficitMm(s, p, m) > 0.0)
+                << p << " " << lateral;
+        }
+    }
+}
+
+TEST(HoldFailureDepthTest, GrowsByTheElbowDeficit) {
+    HoldClass const s = HoldClass::k_side_arm;
+    for (double const p : {-60.0, 0.0, 30.0}) {
+        SCOPED_TRACE(p);
+        HoldMeasure const base = keepsEveryOtherRule(k_hold_aim_error_max_deg + 1.0);
+        double const d0 = holdFailureDepth(s, p, base);
+        for (double const lateral : {k_hold_elbow_out_min_mm - 1.0, -10.0}) {
+            HoldMeasure const m = withElbow(base, lateral);
+            EXPECT_GT(holdElbowDeficitMm(s, p, m), 0.0);
+            EXPECT_NEAR(holdFailureDepth(s, p, m), d0 + holdElbowDeficitMm(s, p, m), 1e-9);
+        }
+        EXPECT_NEAR(holdFailureDepth(s, p, withElbow(base, k_hold_elbow_out_min_mm + 3.0)), d0,
+                    1e-9);
+    }
+}
+
+TEST(MeasureHoldTest, EverySideArmSampleMeasuresTheElbowAndKeepsItOutInTheBand) {
+    HoldClass const cls = HoldClass::k_side_arm;
+    for (suit::SuitType const suit : k_suits) {
+        if (holdGunSet(suit, cls).empty()) continue;
+        for (HoldSampleReport const& s :
+             holdReport(bakedTable(suit), suit, cls, holdCurve(suit, cls))) {
+            SCOPED_TRACE(label(suit, cls, s.weapon, s.pitch_deg));
+            ASSERT_TRUE(s.measure.elbow_lateral_mm.has_value());
+            if (std::abs(s.pitch_deg) <= k_hold_wrist_band_deg) {
+                EXPECT_GE(*s.measure.elbow_lateral_mm, k_hold_elbow_out_min_mm);
+            }
+        }
+    }
+}
+
+TEST(MeasureHoldTest, OtherClassesNeverMeasureTheElbow) {
+    for (suit::SuitType const suit : k_suits) {
+        for (HoldClass const cls :
+             {HoldClass::k_small, HoldClass::k_medium, HoldClass::k_large, HoldClass::k_arm}) {
+            for (weapon::WeaponType const w : holdGunSet(suit, cls)) {
+                for (double const p : {-60.0, 0.0, 60.0}) {
+                    SCOPED_TRACE(label(suit, cls, w, p));
+                    HoldMeasure const m = measureHold(bakedTable(suit), holdCase(suit, cls, w, p),
+                                                      holdCurve(suit, cls));
+                    EXPECT_FALSE(m.elbow_lateral_mm.has_value());
+                }
+            }
+        }
+    }
+}
+
 // hold_table.hpp: every side-arm key of a wrist-ruled suit keeps the gun at or right of the body
 // axis.
 TEST(HoldTableTest, EveryWristRuledSideArmKeyIsAtOrRightOfTheBodyAxis) {
