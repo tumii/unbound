@@ -20,6 +20,14 @@ namespace unbound {
 /// \brief How far (mm) the carry of every hand gun but a side arm lies below the level held box,
 ///   along the rest chest's up.
 inline constexpr double k_hand_carry_drop_mm = 350.0;
+/// \brief How far (mm) the carry lies behind the level held box, along the rest chest's forward.
+inline constexpr double k_hand_carry_back_mm = 150.0;
+/// \brief How far (degrees) the carry turns muzzle down about the rest chest's right, through the
+///   right hand's grip.
+inline constexpr double k_hand_carry_tilt_deg = 60.0;
+/// \brief How far (mm) the carry lies to the right of the level held box, along the rest chest's
+///   right (negative: toward the body's middle).
+inline constexpr double k_hand_carry_lateral_mm = -100.0;
 /// \brief How far (mm) a side arm's carry lies below its level held box, along the rest chest's
 ///   up; every other hand gun's carry lies `k_hand_carry_drop_mm` below.
 inline constexpr double k_hand_carry_side_arm_drop_mm = 300.0;
@@ -29,14 +37,6 @@ inline constexpr double k_hand_carry_side_arm_drop_mm = 300.0;
 [[nodiscard]] constexpr double handCarryDropMm(HoldClass cls) {
     return cls == HoldClass::k_side_arm ? k_hand_carry_side_arm_drop_mm : k_hand_carry_drop_mm;
 }
-/// \brief How far (mm) the carry lies behind the level held box, along the rest chest's forward.
-inline constexpr double k_hand_carry_back_mm = 150.0;
-/// \brief How far (degrees) the carry turns muzzle down about the rest chest's right, through the
-///   right hand's grip.
-inline constexpr double k_hand_carry_tilt_deg = 60.0;
-/// \brief How far (mm) the carry lies to the right of the level held box, along the rest chest's
-///   right (negative: toward the body's middle).
-inline constexpr double k_hand_carry_lateral_mm = -100.0;
 
 /// \brief The hand-held put-away's progress at `now`: 1 when `state.live.slots.switched_at` is
 ///   empty, else `clamp((now - switched_at) / suit::describe(suit).slot_switch_duration, 0, 1)`.
@@ -73,8 +73,8 @@ inline constexpr double k_hand_carry_lateral_mm = -100.0;
 ///   carrier)` places it (that slot), `aim = armLayoutAim(suit, p)` and `motion =
 ///   armLayoutMotion(p)`, the result equals `tools/arm_layout` `carryBox(suit, w, carrier, {drop,
 ///   back, tilt, lateral, follow 0}, p)` with that `drop` and the other three constants (centres
-///   within 1e-6 mm, axes within 1e-9). Clearance, asserted on the shipped tables: at every pitch
-///   of `k_arm_layout_pitches` with
+///   within 1e-6 mm, axes within 1e-9).
+///   Clearance, asserted on the shipped tables: at every pitch of `k_arm_layout_pitches` with
 ///   `|p| <= k_arm_fire_band_deg`, for every suit, every hand-held carrier it has and every gun
 ///   that carrier takes, `carryGaps` of that candidate on the full samples passes (no hard gap
 ///   below 0: the drawn body, the thruster orbs, the selected robot gun on its ready path and its

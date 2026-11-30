@@ -132,8 +132,7 @@ using SuitHoldCurves = std::array<HoldCurve, k_hold_class_count>;
 ///   -45, held_arm_model.hpp's A4 and body_no_clip's A7); the medium's and heavy's `k_small` and
 ///   `k_medium` keys +30 and +60 (grip `forward` +20 mm; the chaingun M clear of the helmet and the
 ///   arm inside its limits airborne at +45, body_motion_drive.hpp's promise C and A4); the light's
-///   and the medium's `k_side_arm` keys -60..60 have their barrels within 2 degrees of their key's
-///   aim; the light's `k_side_arm` key 0 is set by hand (grip (4, 525, -110) mm, pole (250, 266,
+///   `k_side_arm` key 0 is set by hand (grip (4, 525, -110) mm, pole (250, 266,
 ///   -1108) mm), so that the right arm stays clear of the abdomen and inside its limits airborne at
 ///   pitch 0 (A4, A7); the light's and the medium's `k_side_arm` +-89 barrels are kept from the
 ///   earlier rows the search started from (the vertical fallback heading); the light's key
