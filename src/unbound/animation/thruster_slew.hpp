@@ -67,6 +67,10 @@ struct ThrusterAimHoldEntry {
     std::size_t count = 0;
     std::int64_t last_ns = 0;
     bool seen = false;
+    /// Whether each pod was drawn firing when the entry was last resolved: written by the renderer
+    /// after `resolveThrusterAims` (render/entity_effects.hpp `slewedThrusterPodPoses`); neither
+    /// read nor written by `resolveThrusterAims`. All false in a new entry.
+    std::array<bool, k_max_thrusters> lit{};
 };
 
 /// \brief The presentation-only pod memory of every drawn agent, keyed by `agent_id`. Lives in a
