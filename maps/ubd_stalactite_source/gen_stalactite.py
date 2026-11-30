@@ -24,12 +24,27 @@ Contract (what the map test may pin):
   2 m above the floor.
 - Flag stands: team 1 (0, -356 m, 280 m), team 2 (0, 356 m, 280 m), each on an overhang box whose
   top is at 280 m and reaches 4 m past the flag toward the centre; the floor directly below the
-  box's lip is more than 100 m lower. The ceiling above each flag is 29.5 to 31 m above it.
+  box's lip is more than 100 m lower.
   Team 0 (one_flag): (0, 0, 102 m), on the pool floor under the giant stalactite's tip; the
   ceiling above it is 6 m +- 0.1 m higher (3 m over the 3 m flag pole's top).
 - Gangway (level I) floor 275 m: along the gangway centrelines (west y = -425 m from x = -56 to
   -380 m; east y = -425 m from x = 150 to 380 m, x = 425 m from y = -380 to -45 m, y = 0 from
   x = 380 to 289 m; and images) the floor is 275 m +- 0.05 m at every metre.
+- Ceiling: every grid sample within 150 m of (0, 0) is lower than the ceiling above each base flag
+  (the ceiling bulges down toward the middle); the ceiling above each flag is 29.5 to 31 m above it.
+- Plateau headroom: at every grid sample with 30 m < r <= 118 m the ceiling is at least 25 m above
+  the floor.
+- Sight lines (terrain only: floor, ceiling and the overhang boxes taken as the rectangles |x| <= 31 m,
+  352 m <= |y| <= 370 m, z in [268, 280] m). Ground g = the floor by the two-triangle rule, at least
+  280 m inside a box rectangle. A segment a -> b is clear when none of its points k/n, k = 1..n-1,
+  n = floor(|b - a| in m), has z >= ceiling, z <= floor, or lies inside a box. Lattice of a rectangle:
+  nx = max(1, floor(width / 12 m)) columns at x0 + (i + 0.5) width / nx, the same in y. Team-1 spawn
+  points: the lattices of its three spawn zones (72); bastion points: the lattice of
+  [-56, 40] x [-430, -365] m (40); flag point (0, -356 m); team 2's are the images. Eye: g + 2 m;
+  a target point's body: g + 1 m and g + 2 m; the flag: 280.5, 281.5 and 283 m. A pair is visible
+  when the eye sees any one of the target's points. Of the 4633 pairs (team-1 spawn, bastion and
+  flag points) x (team-2 bastion points and flag) at most 1 % are visible; of the 5184 pairs
+  (team-1 spawn points) x (team-2 spawn points) at most 25 % are visible.
 - Level III: the lowest floor sample inside the outline lies in [25, 28.5] m (gangway minus it is
   about 250 m). Plateau (level II): floor 105 m +- 0.05 m at every sample with 30 m < r <= 118 m.
   Pool: the floor at (0, 0) is 102 m +- 0.05 m and rises monotonically to 105 m at r = 30 m.
@@ -104,8 +119,10 @@ a sample, or ceiling above roof), a height outside the 16-bit range, a ramp step
 block whose host surface is not found within 60 m of its start, or the bowl guard (on every second
 sample inside the outline where the floor is the bowl field and not within 4 m of a crease,
 d2 - d1 > 4 m: slope at most 60 degrees, and the field 1 m toward the nearest seed never more than
-0.05 m higher). It prints one summary line:
-stalactite: minors N, mediums M, crystals 66, min_clearance_path_m X.
+0.05 m higher), or the sight-line guard (the Contract's sight-line bounds: at most 1 % of the
+bastion pairs and 25 % of the spawn pairs visible). It prints one summary line:
+stalactite: minors N, mediums M, crystals 66, min_clearance_path_m X, los_bastion_pct A,
+los_spawn_pct B, bowl_slope_max_deg S.
 
 Outputs (next to this script): ubd_stalactite.json, ubd_stalactite_layer0.png (floor),
 ubd_stalactite_layer1.png (ceiling) and ubd_stalactite_layer2.png (roof). Run from anywhere:
@@ -1071,6 +1088,81 @@ def png16_bytes(q):
             + chunk(b"IEND", b""))
 
 
+# ---- Sight lines -------------------------------------------------------------------------------
+
+SPAWN_RECTS = [(-370.0, -56.0, -428.0, -422.0), (-54.0, 38.0, -428.0, -376.0), (152.0, 370.0, -428.0, -422.0)]
+
+
+def lattice(x0, x1, y0, y1, step=12.0):
+    """nx = max(1, floor(width / step)) columns at x0 + (i + 0.5) width / nx, the same in y."""
+    nx = max(1, int((x1 - x0) // step))
+    ny = max(1, int((y1 - y0) // step))
+    return [(x0 + (i + 0.5) * (x1 - x0) / nx, y0 + (j + 0.5) * (y1 - y0) / ny) for i in range(nx) for j in range(ny)]
+
+
+def in_box_plan(x, y):
+    """Whether (x, y) lies in an overhang box rectangle |x| <= 31 m, 352 m <= |y| <= 370 m."""
+    return abs(x) <= 31.0 and 352.0 <= abs(y) <= 370.0
+
+
+def ground(fq, x, y):
+    """The floor by the two-triangle rule, at least 280 m inside a box rectangle."""
+    z = surface_at(fq, x, y)
+    if in_box_plan(x, y):
+        z = max(z, 280.0)
+    return z
+
+
+def clear(fq, cq, a, b):
+    """Whether none of the points k / n of segment a -> b, k = 1..n-1, n = floor(|b - a|), has
+    z >= ceiling, z <= floor or lies inside a box (z in [268, 280] m over a box rectangle)."""
+    ax, ay, az = a
+    bx, by, bz = b
+    n = int(math.sqrt((bx - ax) ** 2 + (by - ay) ** 2 + (bz - az) ** 2))
+    for k in range(1, n):
+        t = k / n
+        x = ax + (bx - ax) * t
+        y = ay + (by - ay) * t
+        z = az + (bz - az) * t
+        if z >= surface_at(cq, x, y) or z <= surface_at(fq, x, y):
+            return False
+        if 268.0 <= z <= 280.0 and in_box_plan(x, y):
+            return False
+    return True
+
+
+def sight_lines(fq, cq):
+    """(bastion pct, spawn pct): the visible share of the pairs (team-1 spawn, bastion and flag
+    points) x (team-2 bastion points and flag), and of (team-1 spawn points) x (team-2 spawn
+    points). An observer's eye is ground + 2 m; a team-2 point's body is ground + 1 m and + 2 m; the
+    team-2 flag is (0, 356 m) at 280.5, 281.5 and 283 m. A pair is visible when a segment from the
+    eye to any target point is clear. Team 2 -> team 1 is the same by point symmetry."""
+    spawn = [p for r in SPAWN_RECTS for p in lattice(*r)]
+    bastion = lattice(*B1)
+
+    def eye(p):
+        return (p[0], p[1], ground(fq, p[0], p[1]) + 2.0)
+
+    def body(p):
+        x, y = -p[0], -p[1]
+        z = ground(fq, x, y)
+        return [(x, y, z + 1.0), (x, y, z + 2.0)]
+
+    flag_t = [(0.0, FLAG_Y, 280.5), (0.0, FLAG_Y, 281.5), (0.0, FLAG_Y, 283.0)]
+
+    def share(observers, targets):
+        vis = 0
+        for p in observers:
+            e = eye(p)
+            for tgt in targets:
+                if any(clear(fq, cq, e, q) for q in tgt):
+                    vis += 1
+        return 100.0 * vis / (len(observers) * len(targets))
+
+    return (share(spawn + bastion + [(0.0, -FLAG_Y)], [body(p) for p in bastion] + [flag_t]),
+            share(spawn, [body(p) for p in spawn]))
+
+
 # ---- Guards and build --------------------------------------------------------------------------
 
 def ramp_steepest():
@@ -1108,9 +1200,11 @@ def build():
             if wrow[ix] and inside_outline(ix - HALF, y):
                 min_path = min(min_path, (crow[ix] - frow[ix]) / 100.0)
     features, misses = crystals(fq, cq, stal, cb)
+    los_bastion, los_spawn = sight_lines(fq, cq)
     stats = {"order": order, "clamps": clamps, "min_path": min_path, "misses": misses,
              "minors": 2 * len(stal[4]), "mediums": 2 * len(stal[3]), "crystals": len(features), "ramp": ramp_steepest(),
-             "bowl_slope": bowl_slope, "bowl_counter": bowl_counter}
+             "bowl_slope": bowl_slope, "bowl_counter": bowl_counter,
+             "los_bastion": los_bastion, "los_spawn": los_spawn}
     outputs = {NAME + ".json": (json.dumps(manifest(features), indent=2) + "\n").encode(),
                NAME + "_layer0.png": png16_bytes(fq), NAME + "_layer1.png": png16_bytes(cq),
                NAME + "_layer2.png": png16_bytes(tq)}
@@ -1120,8 +1214,10 @@ def build():
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
     outputs, stats = build()
-    print("stalactite: minors {}, mediums {}, crystals {}, min_clearance_path_m {:.2f}".format(
-        stats["minors"], stats["mediums"], stats["crystals"], stats["min_path"]))
+    print("stalactite: minors {}, mediums {}, crystals {}, min_clearance_path_m {:.2f}, los_bastion_pct {:.2f}, "
+          "los_spawn_pct {:.2f}, bowl_slope_max_deg {:.1f}".format(
+              stats["minors"], stats["mediums"], stats["crystals"], stats["min_path"], stats["los_bastion"],
+              stats["los_spawn"], stats["bowl_slope"]))
     if stats["order"] > 0:
         print("stalactite: refusing to write: layer order guard failed ({} samples)".format(stats["order"]))
         return 1
@@ -1139,6 +1235,10 @@ def main():
     if stats["bowl_slope"] > 60.0 or stats["bowl_counter"] > 0:
         print("stalactite: refusing to write: bowl guard failed (max slope {:.1f} deg, counter-slope samples {})".format(
             stats["bowl_slope"], stats["bowl_counter"]))
+        return 1
+    if stats["los_bastion"] > 1.0 or stats["los_spawn"] > 25.0:
+        print("stalactite: refusing to write: sight-line guard failed (bastion {:.2f} %, spawn {:.2f} %)".format(
+            stats["los_bastion"], stats["los_spawn"]))
         return 1
     if "--check" in sys.argv[1:]:
         for name, data in outputs.items():
