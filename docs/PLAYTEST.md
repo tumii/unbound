@@ -915,6 +915,14 @@ Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model
 - P-ARM-60 Held guns at a steep look down (same settings as P-MOV-29; each suit with a side arm, each tube gun size it carries, and a gun on the utility arm; first person, view between 60 degrees down and straight down).
   - Correct: the gun stays in the hands, aims where the crosshair is, and leaves most of the view free.
   - Wrong: the gun or the forearm covering the middle of the view (accepted cover residuals: 15 samples on the light and 19 on the arm slots), a hand off the grip, the left hand leaving and returning within a few degrees. Known: straight down the support hand lets go (ISSUE 26-11-18-05 (a)); say whether it shows.
+- P-ARM-80 (stills `generated/sv/sidearm-elbow-out/`; carry hand-over (3) and reload (4) unphotographed) Side-arm elbow out: `./play --host` on `drop`, light then medium suit, loadout with the pistol and the thumper, 720p.
+  - (1) First person, look from 45 degrees up to 45 degrees down slowly: the right forearm comes up from the lower right edge toward the centred gun, and the elbow (when visible) is below and to the right of the line from shoulder to hand.
+  - (2) Third person or a bot holding each, side and front at 3 m, pitches -30, 0 and +30: the elbow points out and down.
+  - (3) Switch from a robot-carried gun and back: the lowered side arm in the carry sits a little higher than before and the hand still holds it.
+  - (4) Reload the pistol at level aim on the light: the magazine drops onto the open left palm with no overlap.
+  - Wrong: the elbow tucked in front of the chest (the screenshots).
+  - Judge: in the stills the medium's wrist is visibly bent at side -30 (the forearm level, the gun 25-30 degrees down), the light's a little less; and at -30 from the front the upper arms hang straight down with the gun at belly height. Say whether either reads wrong in play.
+  - Over-corrected: a chicken-wing elbow far out to the side, or the wrist visibly bent back at -30..-40 on the medium (the wrist sits at its 45-degree bound there).
 - P-REN-102 Tube arms as skins (target machine, 1920x1080, `suit_model = mesh`; chat `/force bot spawn 0 4 h` and `/force bot spawn 1 4 h`, MERC and CORE heavies):
   - Look at the tube arms from 2 m, 5 m and 20 m, at rest and through a weapon switch.
   - Correct: smooth tubes with three thin glowing bands in the player's body colour; the root sits closed on the pack; the tip is round; the bands stay visible at 20 m in the bloom.
