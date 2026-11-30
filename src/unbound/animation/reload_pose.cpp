@@ -24,7 +24,7 @@ namespace {
 
 ReloadPitchBand reloadPitchBand(suit::SuitType suit, weapon::WeaponType weapon) {
     static constexpr std::array<ReloadPitchBand, 3> k_pistol_bands{
-        {{-31.0, 31.0}, {-39.0, 29.0}, {-7.0, 82.0}}};
+        {{-31.0, 31.0}, {-36.0, 29.0}, {-7.0, 82.0}}};
     static constexpr std::array<ReloadPitchBand, 3> k_revolver_bands{
         {{-43.0, 54.0}, {-32.0, 77.0}, {-64.0, 67.0}}};
     std::size_t const index = static_cast<std::size_t>(suit);

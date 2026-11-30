@@ -7,6 +7,7 @@
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/hand_carry_slot.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/modelling/suit/hold_table.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
 
@@ -16,8 +17,18 @@
 // it. Pure functions of state, the presentation record and a caller-supplied aim and time.
 namespace unbound {
 
-/// \brief How far (mm) the carry lies below the level held box, along the rest chest's up.
+/// \brief How far (mm) the carry of every hand gun but a side arm lies below the level held box,
+///   along the rest chest's up.
 inline constexpr double k_hand_carry_drop_mm = 350.0;
+/// \brief How far (mm) a side arm's carry lies below its level held box, along the rest chest's
+///   up; every other hand gun's carry lies `k_hand_carry_drop_mm` below.
+inline constexpr double k_hand_carry_side_arm_drop_mm = 300.0;
+
+/// \brief The carry drop (mm) of a hand gun of hold class `cls`: `k_hand_carry_side_arm_drop_mm`
+///   for `HoldClass::k_side_arm`, `k_hand_carry_drop_mm` for every other class. Pure.
+[[nodiscard]] constexpr double handCarryDropMm(HoldClass cls) {
+    return cls == HoldClass::k_side_arm ? k_hand_carry_side_arm_drop_mm : k_hand_carry_drop_mm;
+}
 /// \brief How far (mm) the carry lies behind the level held box, along the rest chest's forward.
 inline constexpr double k_hand_carry_back_mm = 150.0;
 /// \brief How far (degrees) the carry turns muzzle down about the rest chest's right, through the
@@ -45,8 +56,9 @@ inline constexpr double k_hand_carry_lateral_mm = -100.0;
 ///     level look of the same heading; `G0 = gripPalmPoint(H0, w, suit, k_right)`;
 ///   - the rest carry `K0`: `H0`'s centre and axes turned about the axis through `G0` along
 ///     `C0.right` by `-k_hand_carry_tilt_deg` (right-handed: the muzzle goes down), then moved by
-///     `C0.right * k_hand_carry_lateral_mm - C0.forward * k_hand_carry_back_mm - C0.up *
-///     k_hand_carry_drop_mm`;
+///     `C0.right * k_hand_carry_lateral_mm - C0.forward * k_hand_carry_back_mm - C0.up * drop`
+///     with `drop = handCarryDropMm(holdClassForSlot(suit, slot, loadout weapons))`, the slot's
+///     hold class;
 ///   - the result is `K0` carried rigidly from `C0` onto `C`: centre `C.origin + M(K0.center -
 ///     C0.origin)` and axes `M(.)`, with `M(v) = C.right * dot(v, C0.right) + C.forward * dot(v,
 ///     C0.forward) + C.up * dot(v, C0.up)`; `half_extents` are `H0`'s.
@@ -60,9 +72,9 @@ inline constexpr double k_hand_carry_lateral_mm = -100.0;
 ///   Probe identity: with `state = armLayoutState(suit, p)` holding `w` as `placedOn(suit, w,
 ///   carrier)` places it (that slot), `aim = armLayoutAim(suit, p)` and `motion =
 ///   armLayoutMotion(p)`, the result equals `tools/arm_layout` `carryBox(suit, w, carrier, {drop,
-///   back, tilt, lateral, follow 0}, p)` of the four constants (centres within 1e-6 mm, axes within
-///   1e-9).
-///   Clearance, asserted on the shipped tables: at every pitch of `k_arm_layout_pitches` with
+///   back, tilt, lateral, follow 0}, p)` with that `drop` and the other three constants (centres
+///   within 1e-6 mm, axes within 1e-9). Clearance, asserted on the shipped tables: at every pitch
+///   of `k_arm_layout_pitches` with
 ///   `|p| <= k_arm_fire_band_deg`, for every suit, every hand-held carrier it has and every gun
 ///   that carrier takes, `carryGaps` of that candidate on the full samples passes (no hard gap
 ///   below 0: the drawn body, the thruster orbs, the selected robot gun on its ready path and its
