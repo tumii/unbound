@@ -11,6 +11,7 @@
 
 #include "src/unbound/config/config_section.hpp"
 #include "src/unbound/config/game_config.hpp"
+#include "src/unbound/shell/camera_track.hpp"
 #include "unbound/common/playback_speed.hpp"
 
 namespace unbound::app {
@@ -333,6 +334,86 @@ TEST(ApplyCaptureHudTest, AnotherDomainsKeyIsAParseErrorAndChangesNothing) {
     EXPECT_EQ(error->substr(0, prefix.size()), prefix);
     EXPECT_GT(error->size(), prefix.size());
     EXPECT_EQ(serializeGameConfig(config), before);
+}
+
+// --capture-track and loadCaptureTrack.
+
+TEST(ParseCaptureOptionsTest, CaptureTrackIsReadIntoTrackPathAndEmptyByDefault) {
+    CaptureParse const none = parse({});
+    ASSERT_TRUE(none.options.has_value()) << none.error;
+    EXPECT_TRUE(none.options->track_path.empty());
+    CaptureParse const p = parse({"--capture-track", "shots/a.track"});
+    ASSERT_TRUE(p.options.has_value()) << p.error;
+    EXPECT_EQ(p.options->track_path, "shots/a.track");
+}
+
+TEST(ParseCaptureOptionsTest, CaptureTrackRejectsAnEmptyValueAndNeedsOne) {
+    expectInvalid("--capture-track", "");
+    CaptureParse const p = parse({"--capture-track"});
+    EXPECT_FALSE(p.options.has_value());
+    EXPECT_EQ(p.error, "--capture-track needs a value");
+}
+
+TEST(ParseCaptureOptionsTest, ALaterCaptureTrackWins) {
+    CaptureParse const p = parse({"--capture-track", "a", "--capture-track", "b"});
+    ASSERT_TRUE(p.options.has_value()) << p.error;
+    EXPECT_EQ(p.options->track_path, "b");
+}
+
+TEST(LoadCaptureTrackTest, AMissingFileCannotBeRead) {
+    fs::path const dir = freshDir("track_missing");
+    std::string const path = (dir / "nope.track").string();
+    CaptureTrackLoad const l = loadCaptureTrack(path);
+    EXPECT_EQ(l.track, nullptr);
+    EXPECT_EQ(l.error, "--capture-track: cannot read " + path);
+}
+
+TEST(LoadCaptureTrackTest, ADirectoryCannotBeRead) {
+    fs::path const dir = freshDir("track_dir");
+    fs::create_directories(dir);
+    CaptureTrackLoad const l = loadCaptureTrack(dir.string());
+    EXPECT_EQ(l.track, nullptr);
+    EXPECT_EQ(l.error, "--capture-track: cannot read " + dir.string());
+}
+
+TEST(LoadCaptureTrackTest, ALineErrorNamesPathLineAndTheParsersMessage) {
+    fs::path const dir = freshDir("track_line_error");
+    fs::create_directories(dir);
+    fs::path const file = dir / "bad.track";
+    std::string const text = "# shot\npose @0 eye 0,0,0 at 1,0,0\ncamera @100\n";
+    writeText(file, text);
+    shell::CameraTrackParse const parsed = shell::parseCameraTrack(text);
+    ASSERT_GT(parsed.line, 0);
+    CaptureTrackLoad const l = loadCaptureTrack(file.string());
+    EXPECT_EQ(l.track, nullptr);
+    EXPECT_EQ(l.error, "--capture-track: " + file.string() + ":" + std::to_string(parsed.line) +
+                           ": " + parsed.error);
+}
+
+TEST(LoadCaptureTrackTest, AWholeFileErrorNamesPathAndTheParsersMessage) {
+    fs::path const dir = freshDir("track_file_error");
+    fs::create_directories(dir);
+    fs::path const file = dir / "empty.track";
+    writeText(file, "# nothing yet\n");
+    shell::CameraTrackParse const parsed = shell::parseCameraTrack("# nothing yet\n");
+    ASSERT_EQ(parsed.line, 0);
+    CaptureTrackLoad const l = loadCaptureTrack(file.string());
+    EXPECT_EQ(l.track, nullptr);
+    EXPECT_EQ(l.error, "--capture-track: " + file.string() + ": " + parsed.error);
+}
+
+TEST(LoadCaptureTrackTest, AValidFileGivesTheParsedTrack) {
+    fs::path const dir = freshDir("track_ok");
+    fs::create_directories(dir);
+    fs::path const file = dir / "ok.track";
+    writeText(file, "pose @0 eye 0,0,0 at 1000,0,0 fov 60\npov @500\n");
+    CaptureTrackLoad const l = loadCaptureTrack(file.string());
+    EXPECT_TRUE(l.error.empty()) << l.error;
+    ASSERT_NE(l.track, nullptr);
+    ASSERT_EQ(l.track->keys.size(), 2U);
+    EXPECT_EQ(l.track->keys[0].rig, shell::TrackRig::k_pose);
+    EXPECT_EQ(l.track->keys[0].fov_deg, std::optional<double>{60.0});
+    EXPECT_EQ(l.track->keys[1].rig, shell::TrackRig::k_pov);
 }
 
 }  // namespace
