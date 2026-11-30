@@ -85,6 +85,16 @@ void drawKnowledgeMarker3d(unbound::render3d::Camera3D const& camera, int viewpo
                            int viewport_h, unbound::render3d::Vec3 const& base_mm,
                            unbound::render3d::Vec3 const& top_mm, SDL_FColor color, int quarters);
 
+/// \brief Draws the red X that marks where a non-attaching grapple cast ends: the two
+///   grappleNoAttachMarkLines (grapple_aim_mark.hpp) around worldToScreen(end_mm), each first in
+///   opaque black at k_grapple_no_attach_mark_thickness_px + 2 * k_grapple_no_attach_mark_halo_px,
+///   then in k_grapple_no_attach_mark_color at k_grapple_no_attach_mark_thickness_px, into the
+///   ImGui background draw list (under the HUD layout). Nothing when `end_mm` projects behind
+///   the camera. A centre outside the viewport is drawn as is (clipped by ImGui).
+///   `viewport_w` x `viewport_h` is the logical UI viewport (render/ui_scale.hpp).
+void drawGrappleNoAttachMark3d(unbound::render3d::Camera3D const& camera, int viewport_w,
+                               int viewport_h, unbound::render3d::Vec3 const& end_mm);
+
 }  // namespace unbound::render
 
 #endif  // UNBOUND_APP_HUD_OVERLAYS_HPP

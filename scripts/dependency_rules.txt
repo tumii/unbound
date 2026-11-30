@@ -219,6 +219,8 @@ render:disc_pose -> state
 # addTrajectoryTube/addMarkerBeam draw render:api's TrajectoryTube and MarkerBeam (render:api is
 # below every 3D member; it depends on none of them).
 render:entity_effects -> render:api
+# The no-attach grapple aim line alpha (a pure leaf, no deps).
+render:entity_effects -> render:grapple_aim_mark
 render:entity_effects -> kinematics
 render:entity_effects -> state
 render:entity_effects -> render:camera3d
@@ -378,6 +380,8 @@ render:hud_overlays_3d -> render:hud_layout
 render:hud_overlays_3d -> render:hud_overlay_tuning
 # The flag and knowledge markers' box geometry (a pure leaf, no deps).
 render:hud_overlays_3d -> render:knowledge_marker
+# The no-attach grapple X: its constants and screen geometry (a pure leaf, no deps).
+render:hud_overlays_3d -> render:grapple_aim_mark
 render:hud_overlays_3d -> render:suit_render
 render:hud_overlays_3d -> render:visuals
 render:hud_overlays_3d -> ui

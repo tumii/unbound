@@ -335,7 +335,6 @@ cc_test(
         "//src/unbound/physics:sim",
         "//src/unbound/preview",
         "//src/unbound/render:api",
-        "//src/unbound/render:entity_visual_tuning",
         "//src/unbound/render:visuals",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/world:map_data",
