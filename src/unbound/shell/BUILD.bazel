@@ -1207,6 +1207,7 @@ cc_library(
     hdrs = ["shell.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":camera_track",
         ":color_settings",
         "//src/unbound/world:chat_rate",
         "//src/unbound/world:color_palette",
