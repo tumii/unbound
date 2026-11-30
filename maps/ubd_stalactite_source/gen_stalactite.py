@@ -81,11 +81,16 @@ Construction (S(t) = 3 t^2 - 2 t^3 with t clamped to [0, 1]; heights quantised t
   plateau, 15 m elsewhere.
 - Ceiling: cb less the deepest stalactite at each sample; a stalactite of radius R, exponent p and
   length L is L (1 - (d / R)^(1 / p)) deep at distance d from its axis. The giant (R 95 m, p 1.6,
-  L = cb(0, 0) - 108, unclamped), six spiral-arm stalactites, five corner-cluster stalactites and a
-  minor stalactite per 22 m cell for the south half, plus images. A minor is skipped when its axis
-  lies outside the outline shrunk by 15 m, within 20 m of a flag stand, or within R_big + R_minor +
-  4 m of a big (giant, arm or cluster) stalactite's axis, so its footprint stays 4 m clear of every
-  big one's, and the giant's ceiling rises monotonically out to its radius (cb is flat there).
+  L = cb(0, 0) - 108, unclamped), six spiral-arm stalactites, five corner-cluster stalactites,
+  medium stalactites and a minor stalactite per 22 m cell for the south half, plus images.
+  Mediums: one candidate per 60 m cell (radius 8 to 24 m, p 1.3, length 0.45 to 1 of the room
+  cb - floor - clearance at its axis), skipped when its footprint reaches within 2 m of y = 0, its
+  axis lies outside the outline shrunk by its radius, within 30 m + R of a flag stand, or within
+  R_other + R + 4 m of the axis of a big (giant, arm or cluster) stalactite or an earlier medium
+  (or their images). A minor is skipped when its axis lies outside the outline shrunk by 15 m,
+  within 20 m of a flag stand, or within R_big + R_minor + 4 m of a big or medium stalactite's
+  axis. So every medium and minor footprint stays 4 m clear of every bigger one's, and the giant's
+  ceiling rises monotonically out to its radius (cb is flat there).
   Every other length is clamped against cb so the ceiling keeps the clearance.
 - Roof: layer 2 is flat at 400 m (above the highest ceiling), closing the cave; the
   ceiling-to-roof slab is solid rock.
@@ -100,7 +105,7 @@ block whose host surface is not found within 60 m of its start, or the bowl guar
 sample inside the outline where the floor is the bowl field and not within 4 m of a crease,
 d2 - d1 > 4 m: slope at most 60 degrees, and the field 1 m toward the nearest seed never more than
 0.05 m higher). It prints one summary line:
-stalactite: minors N, crystals 66, min_clearance_path_m X.
+stalactite: minors N, mediums M, crystals 66, min_clearance_path_m X.
 
 Outputs (next to this script): ubd_stalactite.json, ubd_stalactite_layer0.png (floor),
 ubd_stalactite_layer1.png (ceiling) and ubd_stalactite_layer2.png (roof). Run from anywhere:
@@ -651,6 +656,45 @@ def clusters():
     return [(x, y, r, 1.3, 320.0) for (x, y), r in CLUSTER]
 
 
+def mediums(big, floor, way, cb):
+    """The south medium stalactites (radius 8 to 24 m, p 1.3), one candidate per 60 m cell in
+    order i 0..14, j 0..7, clamped against cb.
+    A candidate is skipped when its footprint reaches within 2 m of y = 0, its axis lies outside
+    the outline shrunk by its radius (corner radius 35 m - R), within 30 m + R of a flag, or within
+    R_other + R + 4 m of an already placed axis (big holds the giant, arms, clusters and images;
+    each placed medium and its image join it). Its length is (0.45 + 0.55 h) of the room
+    cb - floor - clearance at the rounded axis sample."""
+    flags = [(0.0, -FLAG_Y), (0.0, FLAG_Y)]
+    placed = [(x, y, r) for x, y, r, _, _ in big]
+    out = []
+    for i in range(15):
+        for j in range(8):
+            x = -450.0 + 60.0 * i + (0.15 + 0.7 * h(i, j, 21)) * 60.0
+            y = -450.0 + 60.0 * j + (0.15 + 0.7 * h(i, j, 22)) * 60.0
+            rad = 8.0 + 16.0 * h(i, j, 23) ** 1.5
+            if y > -(rad + 2.0):
+                continue
+            if not inside_outline(x, y, 415.0 - rad, 35.0 - rad):
+                continue
+            if any(math.hypot(x - fx, y - fy) <= 30.0 + rad for fx, fy in flags):
+                continue
+            if any(math.hypot(x - px, y - py) <= pr + rad + 4.0 for px, py, pr in placed):
+                continue
+            ix, iy = int(round(x)) + HALF, int(round(y)) + HALF
+            room = cb[iy][ix] - floor[iy][ix] - clearance(x, y, way)
+            length = (0.45 + 0.55 * h(i, j, 24)) * room
+            if length <= 0.0:
+                continue
+            out.append(clamp_length((x, y, rad, 1.3, length), floor, way, cb))
+            placed.append((x, y, rad))
+            placed.append((-x, -y, rad))
+    return out
+
+
+def images(sts):
+    return [(-x, -y, r, p, l) for x, y, r, p, l in sts]
+
+
 def minors(big):
     out = []
     flags = [(0.0, -FLAG_Y), (0.0, FLAG_Y)]
@@ -777,16 +821,15 @@ def clamp_length(st, floor, way, cb):
 
 def ceiling(floor, way, cb):
     """The ceiling (cb less the deepest stalactite; computed half, then mirrored), and the south
-    stalactites with clamped lengths as (giant, arms, clusters, minors). The giant's length is
-    cb(0, 0) - GIANT_TIP_M, unclamped."""
+    stalactites with clamped lengths as (giant, arms, clusters, mediums, minors). The giant's
+    length is cb(0, 0) - GIANT_TIP_M, unclamped."""
     giant = (0.0, 0.0, GIANT_R, GIANT_P, cb[MID][MID] - GIANT_TIP_M)
-    big_south = arms() + clusters()
-    big_all = [giant] + big_south + [(-x, -y, r, p, l) for x, y, r, p, l in big_south]
-    mins = minors(big_all)
     arm_l = [clamp_length(s, floor, way, cb) for s in arms()]
     clu_l = [clamp_length(s, floor, way, cb) for s in clusters()]
-    min_l = [clamp_length(s, floor, way, cb) for s in mins]
-    south = arm_l + clu_l + min_l
+    big = [giant] + arm_l + clu_l + images(arm_l + clu_l)
+    med_l = mediums(big, floor, way, cb)
+    min_l = [clamp_length(s, floor, way, cb) for s in minors(big + med_l + images(med_l))]
+    south = arm_l + clu_l + med_l + min_l
     every = [giant] + south + [(-x, -y, r, p, l) for x, y, r, p, l in south]
     depth = new_grid()
     for x0, y0, rad, p, length in every:
@@ -810,7 +853,7 @@ def ceiling(floor, way, cb):
         for ix in range(N):
             row[ix] = brow[ix] - drow[ix]
     mirror(ceil)
-    return ceil, (giant, arm_l, clu_l, min_l)
+    return ceil, (giant, arm_l, clu_l, med_l, min_l)
 
 
 # ---- Quantisation and surface sampling ---------------------------------------------------------
@@ -870,7 +913,7 @@ def crystal_specs(stal, cb):
     """The 33 south crystal features as (colour, kind, start or axis (x, y), n azimuth deg, z_a),
     kind 'floor' (march along -n from the start on the floor) or 'flank' (march along n from the
     axis on the ceiling)."""
-    giant, arm_l, clu_l, _ = stal
+    giant, arm_l, clu_l, _, _ = stal
     out = []
     for x in (-360.0, -290.0, -220.0, -150.0, -80.0, 160.0, 230.0, 300.0, 370.0):
         out.append((CORE, "floor", (x, -420.0), 90.0, 298.0))
@@ -1066,7 +1109,7 @@ def build():
                 min_path = min(min_path, (crow[ix] - frow[ix]) / 100.0)
     features, misses = crystals(fq, cq, stal, cb)
     stats = {"order": order, "clamps": clamps, "min_path": min_path, "misses": misses,
-             "minors": 2 * len(stal[3]), "crystals": len(features), "ramp": ramp_steepest(),
+             "minors": 2 * len(stal[4]), "mediums": 2 * len(stal[3]), "crystals": len(features), "ramp": ramp_steepest(),
              "bowl_slope": bowl_slope, "bowl_counter": bowl_counter}
     outputs = {NAME + ".json": (json.dumps(manifest(features), indent=2) + "\n").encode(),
                NAME + "_layer0.png": png16_bytes(fq), NAME + "_layer1.png": png16_bytes(cq),
@@ -1077,8 +1120,8 @@ def build():
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
     outputs, stats = build()
-    print("stalactite: minors {}, crystals {}, min_clearance_path_m {:.2f}".format(
-        stats["minors"], stats["crystals"], stats["min_path"]))
+    print("stalactite: minors {}, mediums {}, crystals {}, min_clearance_path_m {:.2f}".format(
+        stats["minors"], stats["mediums"], stats["crystals"], stats["min_path"]))
     if stats["order"] > 0:
         print("stalactite: refusing to write: layer order guard failed ({} samples)".format(stats["order"]))
         return 1
