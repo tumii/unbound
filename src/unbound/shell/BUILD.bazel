@@ -67,6 +67,16 @@ cc_library(
 )
 
 cc_test(
+    name = "load_progress_test",
+    srcs = ["load_progress_test.cc"],
+    deps = [
+        ":load_progress",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "map_load_notice_test",
     srcs = ["map_load_notice_test.cc"],
     deps = [
