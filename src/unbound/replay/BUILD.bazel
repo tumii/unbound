@@ -294,3 +294,22 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# The video-to-recording time remap of a capture over speed keys. A pure leaf.
+cc_library(
+    name = "time_remap",
+    srcs = ["time_remap.cpp"],
+    hdrs = ["time_remap.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//unbound/common:playback_speed"],
+)
+
+cc_test(
+    name = "time_remap_test",
+    srcs = ["time_remap_test.cc"],
+    deps = [
+        ":time_remap",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
