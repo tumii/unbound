@@ -37,6 +37,7 @@
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/glow.hpp"
 #include "src/unbound/render/glow_tuning.hpp"
+#include "src/unbound/render/grapple_aim_mark.hpp"
 #include "src/unbound/render/hemisphere_mesh.hpp"
 #include "src/unbound/render/melee_trail.hpp"
 #include "src/unbound/render/ski_dish.hpp"
@@ -1626,6 +1627,19 @@ void addArmWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,
     }
 }
 
+unbound::render3d::Vec3 grappleLauncherFront(unbound::PlayerState const& state,
+                                             unbound::AgentPresentation const& presentation,
+                                             unbound::WeaponAim const& aim, unbound::TickPoint now,
+                                             unbound::BodyMotion const& motion) {
+    unbound::WeaponBoxPose const launcher =
+        unbound::armWeaponBoxPose(state, aim, now, motion, presentation);
+    unbound::Vec3<unbound::Length> const front =
+        launcher.center + launcher.forward * launcher.half_extents.z;
+    return unbound::render3d::Vec3{front.x.numerical_value_in(unbound::mm),
+                                   front.y.numerical_value_in(unbound::mm),
+                                   front.z.numerical_value_in(unbound::mm)};
+}
+
 void addGrappleLine(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state, unbound::GameMap const& map,
                     unbound::AgentPresentation const& presentation, unbound::WeaponAim const& aim,
@@ -1636,13 +1650,9 @@ void addGrappleLine(unbound::render3d::EntityRenderer& entity_renderer,
     unbound::Vec3<double> const owner_end_mm{muzzle.x.numerical_value_in(unbound::mm),
                                              muzzle.y.numerical_value_in(unbound::mm),
                                              muzzle.z.numerical_value_in(unbound::mm)};
-    unbound::WeaponBoxPose const launcher =
-        unbound::armWeaponBoxPose(state, aim, now, motion, presentation);
-    unbound::Vec3<unbound::Length> const launcher_front =
-        launcher.center + launcher.forward * launcher.half_extents.z;
-    unbound::Vec3<double> const hand_mm{launcher_front.x.numerical_value_in(unbound::mm),
-                                        launcher_front.y.numerical_value_in(unbound::mm),
-                                        launcher_front.z.numerical_value_in(unbound::mm)};
+    unbound::render3d::Vec3 const launcher_front =
+        grappleLauncherFront(state, presentation, aim, now, motion);
+    unbound::Vec3<double> const hand_mm{launcher_front.x, launcher_front.y, launcher_front.z};
     unbound::Vec3<double> const anchor_mm{
         static_cast<double>(state.live.grapple.anchor.x.numerical_value_in(unbound::mm)),
         static_cast<double>(state.live.grapple.anchor.y.numerical_value_in(unbound::mm)),
@@ -1663,6 +1673,9 @@ void addGrappleLine(unbound::render3d::EntityRenderer& entity_renderer,
     // the polyline in turn: a first-person view's eye sits right next to the rope's own near end,
     // so drawing a segment from there shows the cylinder end-on -- an opaque wedge filling much of
     // the frame regardless of radius.
+    unbound::GrapplePhase const phase = state.live.grapple.phase;
+    bool const launcher_leg_unpushed =
+        phase == unbound::GrapplePhase::k_flying || phase == unbound::GrapplePhase::k_attached;
     for (std::size_t i = 0; i + 1 < rope.points_mm.size(); ++i) {
         unbound::render3d::Vec3 near_point = toRenderVec3(rope.points_mm[i]);
         unbound::render3d::Vec3 const far_point = toRenderVec3(rope.points_mm[i + 1]);
@@ -1677,7 +1690,8 @@ void addGrappleLine(unbound::render3d::EntityRenderer& entity_renderer,
         // k_grapple_line_min_camera_distance_mm from the camera (a no-op once it already is, e.g.
         // every remote agent's own cord), never past the segment's own midpoint.
         double travelled = 0.0;
-        if (camera_distance(near_point) < k_grapple_line_min_camera_distance_mm) {
+        bool const pushable = !(i == 0 && launcher_leg_unpushed);
+        if (pushable && camera_distance(near_point) < k_grapple_line_min_camera_distance_mm) {
             travelled = std::min(k_grapple_line_min_camera_distance_mm, full_length * 0.5);
         }
 
@@ -1711,10 +1725,7 @@ void addGrappleLine(unbound::render3d::EntityRenderer& entity_renderer,
         }
     }
 
-    unbound::GrapplePhase const phase = state.live.grapple.phase;
-    if (phase != unbound::GrapplePhase::k_flying && phase != unbound::GrapplePhase::k_attached) {
-        return;
-    }
+    if (!launcher_leg_unpushed) return;
     unbound::render3d::Vec3 const hook = toRenderVec3(rope.points_mm.back());
     double const hook_camera_distance_mm = camera_distance(hook);
     double const hook_body_radius_mm =
@@ -1750,16 +1761,79 @@ void addTrajectoryTube(unbound::render3d::EntityRenderer& entity_renderer,
     entity_renderer.addTranslucentSphere(at(tube.centers_mm.size() - 1), tube.radius_mm, color);
 }
 
-void addGrappleAim(unbound::render3d::EntityRenderer& entity_renderer,
-                   unbound::GrappleAimOverlay const& aim,
-                   unbound::render3d::Vec3 const& camera_pos_mm, double viewport_px_per_radian) {
-    for (std::size_t i = 0; i + 1 < aim.path_mm.size(); ++i) {
-        addMarkerBeam(entity_renderer,
-                      unbound::MarkerBeam{aim.path_mm[i], aim.path_mm[i + 1], aim.path_color,
-                                          std::nullopt, false},
-                      camera_pos_mm, viewport_px_per_radian);
+namespace {
+
+/// \brief Draws the beam from `start` to `end` in addMarkerBeam's pieces, starting `pushed_mm`
+///   along it: each piece at most max(600 mm, k_marker_beam_segment_distance_fraction * its start's
+///   camera distance) long (at most k_marker_beam_max_segments pieces, the last running to the
+///   end), radius max(k_grapple_line_min_radius_mm, farthest camera distance *
+///   k_marker_beam_target_px / 2 / viewport_px_per_radian). `opaque`: glowing cylinders
+///   (k_glow_peak_marker_beam) in fullValueColor(color); else uncapped translucent tubes in its RGB
+///   at alpha k_grapple_aim_no_attach_alpha, glow 0. Nothing for a zero-length beam.
+void addBeamPieces(unbound::render3d::EntityRenderer& entity_renderer, unbound::Vec3d const& start,
+                   unbound::Vec3d const& end, unbound::RenderColor beam_color, double pushed_mm,
+                   bool opaque, unbound::render3d::Vec3 const& camera_pos_mm,
+                   double viewport_px_per_radian) {
+    using unbound::render3d::Vec3;
+    Vec3 const full_delta{end.x - start.x, end.y - start.y, end.z - start.z};
+    double const full_length = unbound::render3d::length(full_delta);
+    if (full_length < 1e-6) return;
+    Vec3 const dir{full_delta.x / full_length, full_delta.y / full_length,
+                   full_delta.z / full_length};
+    auto const camera_distance = [&camera_pos_mm](Vec3 const& p) {
+        return unbound::render3d::length(
+            Vec3{camera_pos_mm.x - p.x, camera_pos_mm.y - p.y, camera_pos_mm.z - p.z});
+    };
+    double const half_angle_rad = (k_marker_beam_target_px * 0.5) / viewport_px_per_radian;
+    SDL_FColor color = fullValueColor(beam_color);
+    if (!opaque) color.a = k_grapple_aim_no_attach_alpha;
+    auto const point_at = [&](double t) {
+        return Vec3{start.x + dir.x * t, start.y + dir.y * t, start.z + dir.z * t};
+    };
+    double t0 = pushed_mm;
+    for (int segment = 0; segment < k_marker_beam_max_segments && t0 < full_length; ++segment) {
+        Vec3 const a = point_at(t0);
+        double const step_mm =
+            std::max(k_grapple_line_min_camera_distance_mm,
+                     k_marker_beam_segment_distance_fraction *
+                         std::max(camera_distance(a), k_grapple_line_min_camera_distance_mm));
+        double const t1 = segment + 1 == k_marker_beam_max_segments
+                              ? full_length
+                              : std::min(full_length, t0 + step_mm);
+        Vec3 const b = point_at(t1);
+        double const farthest_mm = std::max(
+            {camera_distance(a), camera_distance(b), k_grapple_line_min_camera_distance_mm});
+        double const radius_mm =
+            std::max(k_grapple_line_min_radius_mm, farthest_mm * half_angle_rad);
+        double const length = t1 - t0;
+        if (length > 1e-6) {
+            Vec3 const midpoint{(a.x + b.x) * 0.5, (a.y + b.y) * 0.5, (a.z + b.z) * 0.5};
+            if (opaque) {
+                entity_renderer.addOrientedCylinder(midpoint, dir, radius_mm, length * 0.5, color,
+                                                    k_glow_peak_marker_beam);
+            } else {
+                entity_renderer.addTranslucentOrientedTube(midpoint, dir, radius_mm, length * 0.5,
+                                                           color);
+            }
+        }
+        t0 = t1;
     }
-    if (!aim.orb.has_value()) return;
+}
+
+}  // namespace
+
+void addGrappleAim(unbound::render3d::EntityRenderer& entity_renderer,
+                   unbound::GrappleAimOverlay const& aim, unbound::render3d::Vec3 const& start_mm,
+                   unbound::render3d::Vec3 const& camera_pos_mm, double viewport_px_per_radian) {
+    if (aim.path_mm.size() < 2) return;
+    bool const attaches = aim.orb.has_value();
+    unbound::Vec3d previous{start_mm.x, start_mm.y, start_mm.z};
+    for (std::size_t i = 1; i < aim.path_mm.size(); ++i) {
+        addBeamPieces(entity_renderer, previous, aim.path_mm[i], aim.path_color, 0.0, attaches,
+                      camera_pos_mm, viewport_px_per_radian);
+        previous = aim.path_mm[i];
+    }
+    if (!attaches) return;
     unbound::render3d::Vec3 const center{aim.orb->center_mm.x, aim.orb->center_mm.y,
                                          aim.orb->center_mm.z};
     SDL_FColor const color{aim.orb->color.r, aim.orb->color.g, aim.orb->color.b, aim.orb->color.a};
@@ -1794,50 +1868,9 @@ SDL_FColor fullValueColor(unbound::RenderColor color) {
 void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::MarkerBeam const& beam, unbound::render3d::Vec3 const& camera_pos_mm,
                    double viewport_px_per_radian) {
-    using unbound::render3d::Vec3;
-    Vec3 const near_point{beam.start_mm.x, beam.start_mm.y, beam.start_mm.z};
-    Vec3 const far_point{beam.end_mm.x, beam.end_mm.y, beam.end_mm.z};
-    Vec3 const full_delta{far_point.x - near_point.x, far_point.y - near_point.y,
-                          far_point.z - near_point.z};
-    double const full_length = unbound::render3d::length(full_delta);
-    if (full_length < 1e-6) return;
-    Vec3 const dir{full_delta.x / full_length, full_delta.y / full_length,
-                   full_delta.z / full_length};
-    auto const camera_distance = [&camera_pos_mm](Vec3 const& p) {
-        return unbound::render3d::length(
-            Vec3{camera_pos_mm.x - p.x, camera_pos_mm.y - p.y, camera_pos_mm.z - p.z});
-    };
-    double const pushed_mm = markerBeamStartOffsetMm(beam, camera_pos_mm);
-    float const glow = k_glow_peak_marker_beam;
-    double const half_angle_rad = (k_marker_beam_target_px * 0.5) / viewport_px_per_radian;
-    SDL_FColor const color = fullValueColor(beam.color);
-    auto const point_at = [&](double t) {
-        return Vec3{beam.start_mm.x + dir.x * t, beam.start_mm.y + dir.y * t,
-                    beam.start_mm.z + dir.z * t};
-    };
-    double t0 = pushed_mm;
-    for (int segment = 0; segment < k_marker_beam_max_segments && t0 < full_length; ++segment) {
-        Vec3 const a = point_at(t0);
-        double const step_mm =
-            std::max(k_grapple_line_min_camera_distance_mm,
-                     k_marker_beam_segment_distance_fraction *
-                         std::max(camera_distance(a), k_grapple_line_min_camera_distance_mm));
-        double const t1 = segment + 1 == k_marker_beam_max_segments
-                              ? full_length
-                              : std::min(full_length, t0 + step_mm);
-        Vec3 const b = point_at(t1);
-        double const farthest_mm = std::max(
-            {camera_distance(a), camera_distance(b), k_grapple_line_min_camera_distance_mm});
-        double const radius_mm =
-            std::max(k_grapple_line_min_radius_mm, farthest_mm * half_angle_rad);
-        double const length = t1 - t0;
-        if (length > 1e-6) {
-            Vec3 const midpoint{(a.x + b.x) * 0.5, (a.y + b.y) * 0.5, (a.z + b.z) * 0.5};
-            entity_renderer.addOrientedCylinder(midpoint, dir, radius_mm, length * 0.5, color,
-                                                glow);
-        }
-        t0 = t1;
-    }
+    addBeamPieces(entity_renderer, beam.start_mm, beam.end_mm, beam.color,
+                  markerBeamStartOffsetMm(beam, camera_pos_mm), true, camera_pos_mm,
+                  viewport_px_per_radian);
 }
 
 void addLaserHitDot(unbound::render3d::EntityRenderer& entity_renderer,
