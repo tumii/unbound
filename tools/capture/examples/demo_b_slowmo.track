@@ -1,0 +1,6 @@
+# demo_b clutch capture in slow motion: behind Alpha, easing into 25 % for the capture and back out.
+follow  @0                 0 eye 0,-3500,1800 at 0,3000,1000
+speed   @200  25 ramp 200
+speed   @1000 100 ramp 300
+orbit   @1500 smooth 500   0 radius 4000 height 1000 rate 45 phase 180
+pov     @3000

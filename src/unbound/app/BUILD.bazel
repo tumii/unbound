@@ -1076,6 +1076,8 @@ cc_binary(
         ":overlays_worker",
         ":world_overlays",
         ":local_knowledge",
+        "//src/unbound/replay:time_remap",
+        "//src/unbound/shell:camera_track",
         "//src/unbound/shell:cameras",
         "//src/unbound/shell:funnel",
         "//src/unbound/shell:funnel_state",

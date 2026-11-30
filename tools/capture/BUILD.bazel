@@ -32,5 +32,9 @@ py_test(
     deps = [":mux"],
 )
 
-# The staged clutch-capture scene example camera track, read by the track parse tests.
-exports_files(["examples/demo_b.track"])
+# The staged clutch-capture scene example camera tracks (the second in slow motion), read by the
+# track parse tests.
+exports_files([
+    "examples/demo_b.track",
+    "examples/demo_b_slowmo.track",
+])
