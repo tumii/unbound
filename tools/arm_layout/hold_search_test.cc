@@ -825,6 +825,19 @@ TEST(MeasureHoldTest, OtherClassesMeasureNeitherWristNorSupport) {
     }
 }
 
+// A hand-held measure counts at most one limb and one arm-gun finding on top of the gun's own
+// clip samples (`HoldMeasure`).
+TEST(MeasureHoldTest, AHandHeldHolderClipIsAtMostTwoOverTheShippedMediumMediumGrid) {
+    suit::SuitType const suit = suit::SuitType::k_medium;
+    HoldClass const cls = HoldClass::k_medium;
+    for (HoldSampleReport const& s :
+         holdReport(bakedTable(suit), suit, cls, holdCurve(suit, cls))) {
+        SCOPED_TRACE(label(suit, cls, s.weapon, s.pitch_deg));
+        EXPECT_LE(s.measure.holder_clip, 2U);
+        EXPECT_EQ(s.measure.clip, s.measure.gun_clip + s.measure.holder_clip);
+    }
+}
+
 HoldMeasure withElbow(HoldMeasure m, double lateral_mm) {
     m.elbow_lateral_mm = lateral_mm;
     return m;
