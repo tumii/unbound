@@ -1,0 +1,379 @@
+"""Renders a JSON edit list to a finished mp4 with ffmpeg.
+
+Usage: python3 tools/clip_edit/edit.py EDIT.json OUT.mp4 [--dry-run]
+
+The edit list names video clips to trim and join (hard cut or crossfade), titles drawn over the
+joined video and an optional music bed mixed under the game audio. The tool validates the list,
+builds one ffmpeg command and runs it without a shell. Exit codes: 0 done, 1 ffmpeg failed,
+2 bad input.
+"""
+
+import json
+import pathlib
+import shlex
+import shutil
+import subprocess
+import sys
+
+USAGE = "usage: edit.py EDIT.json OUT.mp4 [--dry-run]"
+FONT_PLACEHOLDER = "<fc-match>"
+POSITIONS = ("center", "lower_third", "top")
+POSITION_Y = {"center": "(h-text_h)/2", "lower_third": "h*0.72", "top": "h*0.08"}
+
+
+class EditError(Exception):
+    """A bad edit list; str() is the message printed after "edit: "."""
+
+
+def _seconds(ms):
+    """Formats a millisecond count as seconds with three decimals."""
+    return f"{ms / 1000:.3f}"
+
+
+def _is_int(value):
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _check_keys(obj, path, allowed):
+    for key in obj:
+        if key not in allowed:
+            raise EditError(f"{path}: unknown key '{key}'")
+
+
+def _object(value, path):
+    if not isinstance(value, dict):
+        raise EditError(f"{path}: must be an object")
+    return value
+
+
+def _int_field(obj, path, key, default, minimum, what):
+    if key not in obj:
+        if default is None:
+            raise EditError(f"{path}: {key} is required")
+        return default
+    value = obj[key]
+    if not _is_int(value) or value < minimum:
+        raise EditError(f"{path}: {key} must be {what}")
+    return value
+
+
+def _number_field(obj, path, key, default):
+    if key not in obj:
+        return default
+    value = obj[key]
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise EditError(f"{path}: {key} must be a number")
+    return value
+
+
+def _file_field(obj, path, key, base):
+    if key not in obj:
+        raise EditError(f"{path}: {key} is required")
+    value = obj[key]
+    if not isinstance(value, str) or not value:
+        raise EditError(f"{path}: {key} must be a string")
+    return str(base / value)
+
+
+def load_edit(path: pathlib.Path) -> dict:
+    """Reads and validates an edit list; returns it with every default filled in and every path
+    made absolute against the list's directory.
+
+    \\detail The result has the keys "output" (width, height, fps, crf), "font" (an absolute path
+    string, or None when the list sets none), "clips" (file, in_ms, out_ms, xfade_ms, audio),
+    "titles" (text, start_ms, duration_ms, position, size, fade_ms) and "music" (file, gain_db,
+    fade_in_ms, fade_out_ms, game_gain_db; None when absent). A title must end at or before the
+    timeline total; a crossfade must be below both neighbouring clip lengths.
+
+    Raises EditError(message) with the messages of the plan's Design on the first violation, in
+    document order (output, font, clips in order, titles in order, music). Does not touch any file
+    but `path`.
+    """
+    path = pathlib.Path(path)
+    base = path.resolve().parent
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as err:
+        raise EditError(f"{path}: invalid JSON ({err})") from err
+    root = _object(raw, str(path))
+    _check_keys(root, str(path), ("output", "font", "clips", "titles", "music"))
+
+    out_raw = _object(root.get("output", {}), "output")
+    _check_keys(out_raw, "output", ("width", "height", "fps", "crf"))
+    output = {
+        "width": _int_field(out_raw, "output", "width", 1920, 1, "a positive integer"),
+        "height": _int_field(out_raw, "output", "height", 1080, 1, "a positive integer"),
+        "fps": _int_field(out_raw, "output", "fps", 60, 1, "a positive integer"),
+        "crf": _int_field(out_raw, "output", "crf", 18, 0, "a non-negative integer"),
+    }
+
+    font = None
+    if "font" in root:
+        if not isinstance(root["font"], str) or not root["font"]:
+            raise EditError(f"{path}: font must be a string")
+        font = str(base / root["font"])
+
+    if "clips" not in root:
+        raise EditError(f"{path}: clips is required")
+    if not isinstance(root["clips"], list) or not root["clips"]:
+        raise EditError(f"{path}: clips must be a non-empty list")
+    clips = []
+    for k, clip_raw in enumerate(root["clips"]):
+        where = f"clips[{k}]"
+        _object(clip_raw, where)
+        _check_keys(clip_raw, where, ("file", "in_ms", "out_ms", "xfade_ms", "audio"))
+        clip = {
+            "file": _file_field(clip_raw, where, "file", base),
+            "in_ms": _int_field(clip_raw, where, "in_ms", None, 0, "a non-negative integer"),
+            "out_ms": _int_field(clip_raw, where, "out_ms", None, 0, "a non-negative integer"),
+            "xfade_ms": _int_field(clip_raw, where, "xfade_ms", 0, 0, "a non-negative integer"),
+            "audio": clip_raw.get("audio", True),
+        }
+        if not isinstance(clip["audio"], bool):
+            raise EditError(f"{where}: audio must be a boolean")
+        if clip["out_ms"] <= clip["in_ms"]:
+            raise EditError(f"{where}: out_ms must exceed in_ms")
+        if k == 0 and clip["xfade_ms"] != 0:
+            raise EditError(f"{where}: xfade_ms must be 0")
+        if k > 0:
+            previous = clips[k - 1]["out_ms"] - clips[k - 1]["in_ms"]
+            length = clip["out_ms"] - clip["in_ms"]
+            if clip["xfade_ms"] >= previous or clip["xfade_ms"] >= length:
+                raise EditError(f"{where}: xfade_ms must be below both clip lengths")
+        clips.append(clip)
+    total = sum(c["out_ms"] - c["in_ms"] for c in clips) - sum(c["xfade_ms"] for c in clips)
+
+    titles_raw = root.get("titles", [])
+    if not isinstance(titles_raw, list):
+        raise EditError(f"{path}: titles must be a list")
+    titles = []
+    for k, title_raw in enumerate(titles_raw):
+        where = f"titles[{k}]"
+        _object(title_raw, where)
+        _check_keys(
+            title_raw, where, ("text", "start_ms", "duration_ms", "position", "size", "fade_ms")
+        )
+        if "text" not in title_raw:
+            raise EditError(f"{where}: text is required")
+        if not isinstance(title_raw["text"], str) or not title_raw["text"]:
+            raise EditError(f"{where}: text must be a non-empty string")
+        title = {
+            "text": title_raw["text"],
+            "start_ms": _int_field(title_raw, where, "start_ms", None, 0, "a non-negative integer"),
+            "duration_ms": _int_field(title_raw, where, "duration_ms", None, 1, "a positive integer"),
+            "position": title_raw.get("position", "lower_third"),
+            "size": _int_field(title_raw, where, "size", 64, 1, "a positive integer"),
+            "fade_ms": _int_field(title_raw, where, "fade_ms", 200, 0, "a non-negative integer"),
+        }
+        if title["position"] not in POSITIONS:
+            raise EditError(f"{where}: position must be one of {', '.join(POSITIONS)}")
+        end = title["start_ms"] + title["duration_ms"]
+        if end > total:
+            raise EditError(f"{where}: ends after the clip ({end} > {total})")
+        if title["fade_ms"] * 2 > title["duration_ms"]:
+            raise EditError(f"{where}: fade_ms exceeds half the duration")
+        titles.append(title)
+
+    music = None
+    if "music" in root:
+        music_raw = _object(root["music"], "music")
+        _check_keys(
+            music_raw, "music", ("file", "gain_db", "fade_in_ms", "fade_out_ms", "game_gain_db")
+        )
+        music = {
+            "file": _file_field(music_raw, "music", "file", base),
+            "gain_db": _number_field(music_raw, "music", "gain_db", -8),
+            "fade_in_ms": _int_field(
+                music_raw, "music", "fade_in_ms", 500, 0, "a non-negative integer"
+            ),
+            "fade_out_ms": _int_field(
+                music_raw, "music", "fade_out_ms", 1500, 0, "a non-negative integer"
+            ),
+            "game_gain_db": _number_field(music_raw, "music", "game_gain_db", 0),
+        }
+
+    return {"output": output, "font": font, "clips": clips, "titles": titles, "music": music}
+
+
+def total_ms(edit: dict) -> int:
+    """sum(out_ms - in_ms) - sum(xfade_ms) over the clips of a validated edit."""
+    clips = edit["clips"]
+    return sum(c["out_ms"] - c["in_ms"] for c in clips) - sum(c["xfade_ms"] for c in clips)
+
+
+def _title_filter(title, k, text_dir, font):
+    start = title["start_ms"]
+    end = start + title["duration_ms"]
+    fade = title["fade_ms"]
+    parts = [
+        f"drawtext=fontfile='{font}'",
+        f"textfile='{text_dir}/title_{k}.txt'",
+        f"fontsize={title['size']}",
+        "fontcolor=white",
+        "borderw=3",
+        "bordercolor=black@0.8",
+        "x=(w-text_w)/2",
+        f"y={POSITION_Y[title['position']]}",
+        f"enable='between(t,{_seconds(start)},{_seconds(end)})'",
+    ]
+    if fade > 0:
+        s, e, f = _seconds(start), _seconds(end), _seconds(fade)
+        s_f, e_f = _seconds(start + fade), _seconds(end - fade)
+        parts.append(f"alpha='if(lt(t,{s_f}),(t-{s})/{f},if(gt(t,{e_f}),({e}-t)/{f},1))'")
+    return ":".join(parts)
+
+
+def build_command(edit: dict, out_path: pathlib.Path, font: str) -> list[str]:
+    """The full ffmpeg argv (starting with "ffmpeg") for a validated edit, per the plan's Design
+    (inputs, -filter_complex graph, maps, encoder flags, -y out_path). Pure: equal inputs give
+    equal argv; title text files are referenced as <out_path>.edit/title_<k>.txt, k from 0.
+
+    \\detail Inputs are one -i per clip in order, then the music file when present. Clips are
+    joined left to right: xfade (video) and acrossfade (audio) for a clip with xfade_ms > 0,
+    concat otherwise. One drawtext per title follows in list order; a title with fade_ms 0 has no
+    alpha expression. amix appears only with music. The final labels are [vout] and [aout].
+    """
+    output = edit["output"]
+    clips = edit["clips"]
+    width, height, fps = output["width"], output["height"], output["fps"]
+    text_dir = f"{out_path}.edit"
+    argv = ["ffmpeg"]
+    for clip in clips:
+        argv += ["-i", clip["file"]]
+    music = edit["music"]
+    if music is not None:
+        argv += ["-i", music["file"]]
+
+    chains = []
+    for k, clip in enumerate(clips):
+        start, end = _seconds(clip["in_ms"]), _seconds(clip["out_ms"])
+        chains.append(
+            f"[{k}:v]trim=start={start}:end={end},setpts=PTS-STARTPTS,"
+            f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
+            f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,fps={fps},format=yuv420p[v{k}]"
+        )
+        if clip["audio"]:
+            chains.append(
+                f"[{k}:a]atrim=start={start}:end={end},asetpts=PTS-STARTPTS,aresample=48000[a{k}]"
+            )
+        else:
+            length = _seconds(clip["out_ms"] - clip["in_ms"])
+            chains.append(f"anullsrc=r=48000:cl=stereo,atrim=duration={length}[a{k}]")
+
+    video, audio = "v0", "a0"
+    so_far = clips[0]["out_ms"] - clips[0]["in_ms"]
+    for k in range(1, len(clips)):
+        clip = clips[k]
+        fade = clip["xfade_ms"]
+        if fade > 0:
+            d = _seconds(fade)
+            chains.append(
+                f"[{video}][v{k}]xfade=transition=fade:duration={d}:"
+                f"offset={_seconds(so_far - fade)}[vj{k}]"
+            )
+            chains.append(f"[{audio}][a{k}]acrossfade=d={d}[aj{k}]")
+        else:
+            chains.append(f"[{video}][v{k}]concat=n=2:v=1:a=0[vj{k}]")
+            chains.append(f"[{audio}][a{k}]concat=n=2:v=0:a=1[aj{k}]")
+        video, audio = f"vj{k}", f"aj{k}"
+        so_far += clip["out_ms"] - clip["in_ms"] - fade
+
+    titles = edit["titles"]
+    if titles:
+        for k, title in enumerate(titles):
+            label = "vout" if k == len(titles) - 1 else f"vt{k}"
+            chains.append(f"[{video}]{_title_filter(title, k, text_dir, font)}[{label}]")
+            video = label
+    else:
+        chains.append(f"[{video}]null[vout]")
+
+    if music is None:
+        chains.append(f"[{audio}]anull[aout]")
+    else:
+        index = len(clips)
+        fade_in, fade_out = _seconds(music["fade_in_ms"]), _seconds(music["fade_out_ms"])
+        fade_out_start = _seconds(max(0, so_far - music["fade_out_ms"]))
+        chains.append(f"[{audio}]volume={music['game_gain_db']}dB[ag]")
+        chains.append(
+            f"[{index}:a]atrim=start=0:end={_seconds(so_far)},asetpts=PTS-STARTPTS,"
+            f"afade=t=in:d={fade_in},afade=t=out:st={fade_out_start}:d={fade_out},"
+            f"volume={music['gain_db']}dB[am]"
+        )
+        chains.append("[ag][am]amix=inputs=2:duration=first:normalize=0[aout]")
+
+    argv += ["-filter_complex", ";".join(chains), "-map", "[vout]", "-map", "[aout]"]
+    argv += ["-c:v", "libx264", "-preset", "slow", "-crf", str(output["crf"])]
+    argv += ["-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"]
+    argv += ["-y", str(out_path)]
+    return argv
+
+
+def _resolve_font(font):
+    """Returns the font path: `font` when set, else the fc-match bold DejaVu Sans file."""
+    if font is not None:
+        return font
+    if shutil.which("fc-match") is not None:
+        result = subprocess.run(
+            ["fc-match", "-f", "%{file}", "DejaVu Sans:bold"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if result.returncode == 0 and result.stdout.strip():
+            return result.stdout.strip()
+    raise EditError('no font found; set "font"')
+
+
+def _run(argv):
+    args = [a for a in argv if a != "--dry-run"]
+    dry_run = len(args) != len(argv)
+    if len(args) != 2:
+        print(USAGE, file=sys.stderr)
+        return 2
+    out_path = pathlib.Path(args[1])
+    edit = load_edit(pathlib.Path(args[0]))
+    for label, value in (("output", str(out_path)), ("font", edit["font"] or "")):
+        if "'" in value or ":" in value:
+            raise EditError(f"{label} path must not contain ' or ': {value}")
+
+    if dry_run:
+        font = edit["font"] if edit["font"] is not None else FONT_PLACEHOLDER
+        print(f"# total_ms {total_ms(edit)}")
+        for arg in build_command(edit, out_path, font):
+            print(shlex.quote(arg))
+        return 0
+
+    inputs = [c["file"] for c in edit["clips"]]
+    if edit["music"] is not None:
+        inputs.append(edit["music"]["file"])
+    for file in inputs:
+        if not pathlib.Path(file).is_file():
+            raise EditError(f"missing file '{file}'")
+    font = _resolve_font(edit["font"])
+    text_dir = pathlib.Path(f"{out_path}.edit")
+    text_dir.mkdir(parents=True, exist_ok=True)
+    for k, title in enumerate(edit["titles"]):
+        (text_dir / f"title_{k}.txt").write_text(title["text"], encoding="utf-8")
+    result = subprocess.run(build_command(edit, out_path, font), check=False)
+    return 0 if result.returncode == 0 else 1
+
+
+def main(argv: list[str]) -> int:
+    """CLI: EDIT.json OUT.mp4 [--dry-run]; returns the exit code (0, 1 ffmpeg failed, 2 bad
+    input). Wrong argument count prints usage to stderr and returns 2.
+
+    \\detail A bad edit list, a missing input file, an unresolvable font or an output or font path
+    containing ' or : prints "edit: <message>" to stderr and returns 2. --dry-run prints
+    "# total_ms <T>" and then the ffmpeg argv, one shlex-quoted argument per line (the font
+    prints as <fc-match> when unset); it creates no file, runs no subprocess and checks no input
+    file. A real run writes the title text files to <OUT>.edit/ and passes ffmpeg's stderr through.
+    """
+    try:
+        return _run(argv)
+    except EditError as err:
+        print(f"edit: {err}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

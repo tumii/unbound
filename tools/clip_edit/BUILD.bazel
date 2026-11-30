@@ -1,0 +1,9 @@
+load("@rules_python//python:defs.bzl", "py_library")
+
+# Renders a JSON edit list (cuts, crossfades, titles, music bed) to an mp4 with ffmpeg.
+py_library(
+    name = "edit",
+    srcs = ["edit.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+)
