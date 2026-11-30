@@ -377,5 +377,132 @@ TEST(ThrusterSlewStepWorldTest, ADivingHeavysFiringMainsStandSlidAndReturnToRest
     EXPECT_GT(stood_off, 0) << "no firing main stood more than 1 mm off its rest centre";
 }
 
+/// \brief One frame of a stepped run: the state, `thrusterPodPoses` and the slewed poses.
+struct SteeredFrame {
+    PlayerState state;
+    render::ThrusterPodPoses in;
+    render::ThrusterPodPoses out;
+};
+
+/// \brief One agent of `suit` on a flat floor, stepped `frames` 10 ms frames by `stepWorld` with
+///   the controls `controls(frame)` gives, one hold carried through.
+template <typename ControlsAt>
+std::vector<SteeredFrame> steeredRun(suit::SuitType suit, int frames, ControlsAt const& controls) {
+    GameMap const map = flatFloor();
+    WorldState world;
+    world.rules.constraint = freeHeading();
+    PlayerState agent;
+    agent.spawn.agent_id = 1;
+    agent.spawn.suit_type = suit;
+    agent.live.vitals.energy = suit::describe(suit).energy;
+    agent.live.vitals.armor = suit::describe(suit).armor;
+    agent.live.body.grounded = true;
+    world.agents.push_back(agent);
+    WorldPresentation folded;
+    ThrusterAimHold hold;
+    std::vector<SteeredFrame> run;
+    for (int frame = 0; frame < frames; ++frame) {
+        WorldInput input;
+        PlayerInputState in;
+        in.controls = controls(frame);
+        input.agent_inputs.push_back(in);
+        WorldState const before = world;
+        WorldStepEvents events;
+        world = stepWorld(world, input, map, nullptr, &events, nullptr);
+        folded = foldWorldPresentation(folded, before, world, events);
+        PlayerState const& s = world.agents.front();
+        WeaponAim const aim = aimOf(s, aimDirFromViewAngles(s));
+        render::ThrusterPodPoses const poses =
+            render::thrusterPodPoses(s, presentationOf(folded, s.spawn.agent_id), aim,
+                                     bodyMotionTarget(s, aim), clearanceOf(suit));
+        run.push_back(
+            {s, poses, render::slewedThrusterPodPoses(hold, s, poses, (frame + 1) * k_frame_ns)});
+        pruneThrusterAimHold(hold);
+    }
+    return run;
+}
+
+/// \brief ISSUE 26-11-14-17 (a) and (h): jetting up with a strafe held, then releasing it in
+///   flight. A pod firing on the frame before the release and once its turn is complete fires on
+///   every frame between.
+TEST(ThrusterSlewStepWorldTest, APodLitThroughAStrafeReleaseStaysLitThroughItsTurn) {
+    constexpr int k_release = k_stand_frames + 50;
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        std::vector<SteeredFrame> const run = steeredRun(suit, k_release + 60, [](int frame) {
+            PlayerControls c;
+            c.jet_held = frame >= k_stand_frames;
+            c.thrust_z = 1;
+            c.move_right = frame >= k_stand_frames && frame < k_release;
+            return c;
+        });
+        ASSERT_TRUE(run[k_release - 1].state.live.body.jetting);
+        int checked = 0;
+        for (std::size_t i = 0; i < run[k_release - 1].out.count; ++i) {
+            if (!run[k_release - 1].out.pods[i].firing) continue;
+            std::size_t done = k_release;
+            while (done < run.size() &&
+                   !same(run[done].out.pods[i].axis, run[done].in.pods[i].axis)) {
+                ++done;
+            }
+            if (done == run.size() || !run[done].out.pods[i].firing) continue;
+            ++checked;
+            for (std::size_t f = k_release; f <= done; ++f) {
+                EXPECT_TRUE(run[f].out.pods[i].firing) << "frame " << f << " pod " << i;
+            }
+        }
+        EXPECT_GT(checked, 0) << "no pod fired both before the release and after its turn";
+    }
+}
+
+/// \brief Smoke: jetting up with `move_right`, then `move_left` mid-burn: some pod fires on every
+///   frame from the flip on.
+TEST(ThrusterSlewStepWorldTest, AStrafeFlipMidBurnKeepsSomePodFiringOnEveryFrame) {
+    constexpr int k_flip = k_stand_frames + 40;
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        std::vector<SteeredFrame> const run = steeredRun(suit, k_flip + 60, [](int frame) {
+            PlayerControls c;
+            c.jet_held = frame >= k_stand_frames;
+            c.thrust_z = 1;
+            c.move_right = frame >= k_stand_frames && frame < k_flip;
+            c.move_left = frame >= k_flip;
+            return c;
+        });
+        for (std::size_t f = k_flip - 1; f < run.size(); ++f) {
+            ASSERT_TRUE(run[f].state.live.body.jetting) << "frame " << f;
+            bool any = false;
+            for (std::size_t i = 0; i < run[f].out.count; ++i)
+                any = any || run[f].out.pods[i].firing;
+            EXPECT_TRUE(any) << "frame " << f;
+        }
+    }
+}
+
+/// \brief Smoke: running forward, then pressing jet: the pods, pre-aimed while running, fire on
+///   the first jetting frame.
+TEST(ThrusterSlewStepWorldTest, PressingJetWhileRunningLightsThePreAimedPodsOnThePressFrame) {
+    constexpr int k_press = 40;
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        std::vector<SteeredFrame> const run = steeredRun(suit, k_press + 20, [](int frame) {
+            PlayerControls c;
+            c.move_forward = true;
+            c.jet_held = frame >= k_press;
+            return c;
+        });
+        std::size_t first = 0;
+        while (first < run.size() && !run[first].state.live.body.jetting) ++first;
+        ASSERT_LT(first, run.size()) << "never jetted";
+        ASSERT_GT(first, 0u);
+        bool any = false;
+        for (std::size_t i = 0; i < run[first].out.count; ++i) {
+            EXPECT_FALSE(run[first - 1].out.pods[i].firing) << "pod " << i;
+            any = any || run[first].out.pods[i].firing;
+        }
+        EXPECT_TRUE(any) << "no pod fired on the press frame " << first;
+    }
+}
+
 }  // namespace
 }  // namespace unbound
