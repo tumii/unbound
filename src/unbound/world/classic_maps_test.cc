@@ -325,8 +325,9 @@ INSTANTIATE_TEST_SUITE_P(
 // by the pair's factor (the pack table). Extents, objectives' plan positions, structures' plan
 // geometry and spawn zones are the same; the default's grid is the classic grid refined, and
 // every classic sample keeps its height at its place. `raindance_t1`, `dangerous_crossing_t1`,
-// `raindance_t2`, `dangerous_crossing_t2`, `katabatic_ta`, `raindance_ta`, `dangerous_crossing_ta`
-// and `arx_novena_ta` have their own hand-edited sources, so only their structures differ
+// `katabatic_t2`, `raindance_t2`, `dangerous_crossing_t2`, `katabatic_ta`, `raindance_ta`,
+// `dangerous_crossing_ta` and `arx_novena_ta` have their own hand-edited sources, so only their
+// structures differ
 // (`same_structures` is false).
 struct ClassicPair {
     char const* default_stem;
@@ -425,7 +426,7 @@ INSTANTIATE_TEST_SUITE_P(
     ClassicPairs, ClassicPairTest,
     ::testing::Values(ClassicPair{"raindance_t1", "t1_raindance", 8, false},
                       ClassicPair{"dangerous_crossing_t1", "t1_dangerous_crossing", 8, false},
-                      ClassicPair{"katabatic_t2", "t2_katabatic", 8},
+                      ClassicPair{"katabatic_t2", "t2_katabatic", 8, false},
                       ClassicPair{"dangerous_crossing_t2", "t2_dangerous_crossing", 8, false},
                       ClassicPair{"raindance_t2", "t2_raindance", 8, false},
                       ClassicPair{"katabatic_ta", "ta_katabatic", 2, false},
