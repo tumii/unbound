@@ -493,7 +493,9 @@ WatchOutput updateWatching(CameraState& state, FrameInputs const& in, CameraRequ
         ui::SpectateState const on_viewer{true, view.replay_playback.viewer};
         if (ui::followedAgent(bots, on_viewer) != nullptr) {
             state.spectator_camera.followInstant(*view.replay_playback.viewer,
-                                                 ui::FollowView::k_first);
+                                                 in.session->replay_follow_third
+                                                     ? ui::FollowView::k_third
+                                                     : ui::FollowView::k_first);
             state.replay_follow_started = true;
         }
     }

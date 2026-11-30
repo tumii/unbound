@@ -246,7 +246,9 @@ struct ShellOutputs {
 ///   highlightCameraRequest runs every frame and feeds updateWatching when killcamCameraRequest
 ///   gives k_none.
 ///   5. updateHotReload (a changed spectator layout ends the HUD drags); advanceSubTick at the
-///      frame's time scale; stepSpectatorCamera toward the follow camera on its target
+///      frame's time scale (or `in.sub_tick_override` clamped to [0, 1] when set, without
+///      reading or updating the remembered sub-tick fraction, so a later unset frame continues
+///      from the last unset frame's); stepSpectatorCamera toward the follow camera on its target
 ///      (followCameraPose); the announce and event-log feeds; assembleFrame (context.match null:
 ///      the app fills the match HUD view in); the death prompt; the labels (voice_menu: the menu
 ///      as the frame ends it, its rows by the poll's availability; poll_panel while it is

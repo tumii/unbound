@@ -1,0 +1,33 @@
+load("@rules_python//python:defs.bzl", "py_library", "py_test")
+
+# Muxes a replay capture directory (frame PNGs and audio.wav) into an mp4 with ffmpeg.
+py_library(
+    name = "mux",
+    srcs = ["mux.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+)
+
+# build_command's argv and main's documented exit codes, the tool run as a subprocess.
+py_test(
+    name = "mux_test",
+    srcs = ["mux_test.py"],
+    legacy_create_init = False,
+    main = "mux_test.py",
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [":mux"],
+)
+
+# A generated six-frame capture muxed by the real ffmpeg, checked with ffprobe; skips without them.
+py_test(
+    name = "mux_smoke_test",
+    srcs = ["mux_smoke_test.py"],
+    legacy_create_init = False,
+    main = "mux_smoke_test.py",
+    tags = [
+        "manual",
+        "smoke",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [":mux"],
+)
