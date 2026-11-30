@@ -25,11 +25,16 @@
 // (shell/funnel.hpp) and the death module (shell/death.hpp) both drive it.
 namespace unbound::shell {
 
-/// \brief The amber "Loadout <name> selected" notice of the last accepted saved-row pick: its text
-///   and the frame time (FrameInputs::now_ns) it was shown at.
+/// \brief The loadout notice on screen: its first line, the frame time (FrameInputs::now_ns) it was
+///   shown at, its second line and whether it reports a refusal.
+/// \detail An accepted saved-row pick: text loadoutSelectedText, reason empty, refused false. A
+///   refused saved-row pick: text loadoutRefusedText, reason suitCapReasonText, refused true. A
+///   capped spawn (confirmRespawn): text suitFullText, reason suitCapReasonText, refused true.
 struct LoadoutNotice {
     std::string text;
     std::int64_t shown_at_ns = 0;
+    std::string reason;    ///< second line; empty: none
+    bool refused = false;  ///< drawn red, else amber
 };
 
 /// \brief The app-owned facts a spawn is published against, read when it is published.
