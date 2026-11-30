@@ -38,6 +38,11 @@ struct CameraKey {
     int line = 0;                   ///< 1-based source line
 };
 
+/// \brief The longest speed ramp a track may ask for: 10 minutes. replay::TimeRemap tabulates a
+///   ramp in 1 ms steps, so this bounds that table (600'000 points); a longer ramp is a parse
+///   error.
+inline constexpr std::int64_t k_max_speed_ramp_ns = 600'000'000'000;
+
 /// \brief A parsed .track file: camera keys and speed keys, each in their own time order.
 struct CameraTrack {
     std::vector<CameraKey> keys;               ///< camera keys, strictly increasing at_ns, >= 1
@@ -72,7 +77,8 @@ struct CameraTrackParse {
 ///   duration in ns exceeds INT64_MAX is an invalid duration. A speed line's <percent> is a
 ///   decimal integer (from_chars over the whole token, no sign) in
 ///   [k_playback_speed_step_percent, k_playback_speed_max_percent] and a multiple of
-///   k_playback_speed_step_percent; its ramp is a duration under the blend duration's rules. Speed
+///   k_playback_speed_step_percent; its ramp is a duration under the blend duration's rules and
+///   at most k_max_speed_ramp_ns (a longer one is an invalid ramp duration). Speed
 ///   lines fill `speed_keys` in file order and may stand between camera keys; the speed before
 ///   the first speed key is the caller's.
 ///   The first failure, reading lines top to bottom and tokens left to right, is the error, with

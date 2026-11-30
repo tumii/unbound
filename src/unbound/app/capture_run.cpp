@@ -6,13 +6,29 @@
 
 namespace unbound::app {
 
+namespace {
+
+constexpr std::int64_t k_ns_per_s = 1'000'000'000;
+
+}  // namespace
+
 CaptureRun::CaptureRun(CaptureOptions options, replay::ReplayReader reader, std::string file_name,
-                       VoiceSampleBank const& samples, SoundKindVolumes volumes, float master_gain)
+                       VoiceSampleBank const& samples, SoundKindVolumes volumes, float master_gain,
+                       std::vector<replay::SpeedKey> speed_keys)
     : m_options(std::move(options)),
-      m_feed(std::move(reader), std::move(file_name), m_options.from_ns, m_options.speed_percent,
-             k_capture_epoch_base_ns),
+      m_remap(std::move(speed_keys), m_options.from_ns, m_options.speed_percent),
+      m_feed(std::move(reader), std::move(file_name), m_remap, k_capture_epoch_base_ns),
       m_audio(k_capture_sample_rate, samples, volumes, master_gain),
-      m_frame_count(captureFrameCount(m_options)) {}
+      m_frame_count(0) {
+    std::int64_t last = m_remap.videoNsAt(m_options.to_ns) * m_options.fps / k_ns_per_s;
+    while (last > 0 && recordingNs(last) > m_options.to_ns) --last;
+    while (recordingNs(last + 1) <= m_options.to_ns) ++last;
+    m_frame_count = last + 1;
+}
+
+std::int64_t CaptureRun::recordingNs(std::int64_t frame) const {
+    return m_remap.recordingNsAt(captureVideoNs(frame, m_options.fps));
+}
 
 std::int64_t CaptureRun::frameCount() const { return m_frame_count; }
 
@@ -29,8 +45,7 @@ void CaptureRun::renderFrameAudio(std::int64_t frame, SoundQueue* sounds, SoundS
 
 CaptureFrame CaptureRun::beginFrame(SnapshotBuffer<SessionView>* views, SoundQueue* sounds,
                                     SoundSceneQueue* scenes, ListenerPose const& listener) {
-    double const sub_tick =
-        m_feed.showAt(captureRecordingNs(m_options, m_frame), views, sounds, scenes);
+    double const sub_tick = m_feed.showAt(recordingNs(m_frame), views, sounds, scenes);
     if (m_frame > 0) renderFrameAudio(m_frame - 1, sounds, scenes, listener);
     std::int64_t const now_ns = captureVideoNs(m_frame, m_options.fps);
     return {m_frame, now_ns, k_capture_epoch_base_ns + now_ns, sub_tick};
@@ -57,7 +72,7 @@ bool CaptureRun::endFrame(ScreenshotPixels const* shot, SnapshotBuffer<SessionVi
     if (!saveScreenshotTo(*shot, path)) return fail("capture: cannot write " + path);
     ++m_frame;
     if (m_frame < m_frame_count) return true;
-    static_cast<void>(m_feed.showAt(captureRecordingNs(m_options, m_frame), views, sounds, scenes));
+    static_cast<void>(m_feed.showAt(recordingNs(m_frame), views, sounds, scenes));
     renderFrameAudio(frame, sounds, scenes, listener);
     std::string const wav = m_options.dir + "/audio.wav";
     if (!writeWavFile(wav, m_audio.interleaved(), k_capture_sample_rate)) {

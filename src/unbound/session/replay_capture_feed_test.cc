@@ -10,14 +10,17 @@
 #include <vector>
 
 #include "src/unbound/audio/sound_queue.hpp"
+#include "src/unbound/audio/sound_types.hpp"
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/replay/reader.hpp"
 #include "src/unbound/replay/replay_codec.hpp"
 #include "src/unbound/replay/replay_format.hpp"
+#include "src/unbound/replay/time_remap.hpp"
 #include "src/unbound/session/session_view.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
+#include "unbound/common/playback_speed.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/world.hpp"
@@ -237,6 +240,150 @@ TEST(ReplayCaptureFeedTest, StampMapsRecordingTimeOntoTheVirtualClock) {
     EXPECT_EQ(half.stampNs(from + k_tick) - half.stampNs(from), 2 * k_tick);
     ReplayCaptureFeed quad(replay::ReplayReader(f), "cap.ubreplay", from, 400, k_base);
     EXPECT_EQ(quad.stampNs(from + (4 * k_tick)) - quad.stampNs(from), k_tick);
+}
+
+// A 100 -> 25 ramp over [start + 200 ms, start + 700 ms]: dozens of grid points inside it.
+replay::TimeRemap slowDown(std::int64_t start) {
+    return replay::TimeRemap({replay::SpeedKey{start + (k_s / 5), 25, k_s / 2}}, start, 100);
+}
+
+// The recording time a 60 fps capture shows at frame f under `remap`.
+std::int64_t remapFrameNs(replay::TimeRemap const& remap, std::int64_t f) {
+    return remap.recordingNsAt(f * k_s / 60);
+}
+
+TEST(ReplayCaptureFeedRemapTest, StampIsTheBasePlusTheRemapsVideoTime) {
+    replay::DecodedReplay const f = file(2, false);
+    replay::ReplayReader reader(f);
+    std::int64_t const start = toNanos(reader.start());
+    replay::TimeRemap const remap = slowDown(start);
+    ReplayCaptureFeed feed(replay::ReplayReader(f), "cap.ubreplay", remap, k_base);
+    for (std::int64_t const t : {start, start + k_tick, start + (k_s / 5), start + (k_s * 3 / 10),
+                                 start + (k_s / 2) + 17, start + k_s, start + (2 * k_s)}) {
+        EXPECT_EQ(feed.stampNs(t), k_base + remap.videoNsAt(t)) << t - start;
+    }
+}
+
+TEST(ReplayCaptureFeedRemapTest, ConstantSpeedConstructorEqualsTheRemapWithoutKeys) {
+    replay::DecodedReplay const f = file(2, false);
+    replay::ReplayReader reader(f);
+    std::int64_t const start = toNanos(reader.start());
+    std::int64_t const from = start + (k_s / 2);
+    for (int const speed : {25, 100, 400}) {
+        ReplayCaptureFeed constant(replay::ReplayReader(f), "cap.ubreplay", from, speed, k_base);
+        ReplayCaptureFeed remapped(replay::ReplayReader(f), "cap.ubreplay",
+                                   replay::TimeRemap({}, from, speed), k_base);
+        for (std::int64_t const t : {start, from - 1, from, from + k_tick + 3, start + (2 * k_s)}) {
+            EXPECT_EQ(constant.stampNs(t), remapped.stampNs(t)) << speed << " % at " << t;
+        }
+        Outputs a;
+        Outputs b;
+        for (std::int64_t frame = 0; frame < 40; ++frame) {
+            std::int64_t const r = frameNs(from, speed, frame);
+            EXPECT_DOUBLE_EQ(constant.showAt(r, &a.views, &a.sounds, &a.scenes),
+                             remapped.showAt(r, &b.views, &b.sounds, &b.scenes));
+            EXPECT_EQ(a.playback().position_ns, b.playback().position_ns);
+            EXPECT_EQ(a.playback().percent, b.playback().percent);
+        }
+    }
+}
+
+TEST(ReplayCaptureFeedRemapTest, PublishedPercentFollowsTheRemapAtTheGridPoint) {
+    replay::DecodedReplay const f = file(2, false);
+    replay::ReplayReader reader(f);
+    std::int64_t const start = toNanos(reader.start());
+    std::int64_t const end = toNanos(reader.end());
+    replay::TimeRemap const remap = slowDown(start);
+    ReplayCaptureFeed feed(replay::ReplayReader(f), "cap.ubreplay", remap, k_base);
+    Outputs out;
+    for (std::int64_t frame = 0;; ++frame) {
+        std::int64_t const r = remapFrameNs(remap, frame);
+        if (r > start + k_s) break;
+        (void)feed.showAt(r, &out.views, &out.sounds, &out.scenes);
+        PlaybackView const p = out.playback();
+        std::int64_t const g = grid(start, end, r + k_tick);
+        ASSERT_EQ(p.position_ns, g) << "frame " << frame;
+        EXPECT_EQ(p.percent,
+                  snappedPlaybackPercent(static_cast<int>(std::lround(remap.percentAt(g)))))
+            << "frame " << frame;
+        EXPECT_FALSE(p.paused);
+        EXPECT_TRUE(p.active);
+    }
+}
+
+TEST(ReplayCaptureFeedRemapTest, ASlowDownRampPublishesNonIncreasingPercentEndingAtTheTarget) {
+    replay::DecodedReplay const f = file(2, false);
+    replay::ReplayReader reader(f);
+    std::int64_t const start = toNanos(reader.start());
+    replay::TimeRemap const remap = slowDown(start);
+    ReplayCaptureFeed feed(replay::ReplayReader(f), "cap.ubreplay", remap, k_base);
+    Outputs out;
+    std::vector<int> seen;
+    for (std::int64_t frame = 0;; ++frame) {
+        std::int64_t const r = remapFrameNs(remap, frame);
+        if (r > start + k_s) break;
+        (void)feed.showAt(r, &out.views, &out.sounds, &out.scenes);
+        seen.push_back(out.playback().percent);
+    }
+    ASSERT_GT(seen.size(), 2u);
+    EXPECT_EQ(seen.front(), 100);
+    for (std::size_t i = 1; i < seen.size(); ++i) EXPECT_LE(seen[i], seen[i - 1]) << i;
+    EXPECT_EQ(seen.back(), 25);
+    // The ramp passes through intermediate speeds, not a single jump.
+    EXPECT_TRUE(std::any_of(seen.begin(), seen.end(), [](int p) { return p > 25 && p < 100; }));
+}
+
+TEST(ReplayCaptureFeedRemapTest, AShotInsideARampIsHeardAtTheRemappedVideoTime) {
+    replay::DecodedReplay const f = file(2, true);
+    replay::ReplayReader reader(f);
+    std::int64_t const start = toNanos(reader.start());
+    std::int64_t const end = toNanos(reader.end());
+    std::vector<replay::TimedMessage> const shots =
+        reader.oneShotsBetween(NanosecondI64{(start - 1) * ns}, reader.end());
+    ASSERT_EQ(shots.size(), 1u);
+    std::int64_t const shot_ns = toNanos(shots[0].time);
+    // A 100 -> 25 ramp over [start + 1 s, start + 2 s] holds the shot.
+    replay::SpeedKey const key{start + k_s, 25, k_s};
+    ASSERT_GT(shot_ns, key.at_ns);
+    ASSERT_LT(shot_ns, key.at_ns + key.ramp_ns);
+    replay::TimeRemap const remap({key}, start, 100);
+    ReplayCaptureFeed feed(replay::ReplayReader(f), "cap.ubreplay", remap, k_base);
+    Outputs out;
+    (void)feed.showAt(start, &out.views, &out.sounds, &out.scenes);
+    std::vector<SoundEvent> fires;
+    for (std::int64_t frame = 1;; ++frame) {
+        std::int64_t const r = remapFrameNs(remap, frame);
+        if (r > end) break;
+        (void)feed.showAt(r, &out.views, &out.sounds, &out.scenes);
+        for (SoundEvent const& e : out.sounds.drain()) {
+            if (e.kind == SoundKind::k_fire) fires.push_back(e);
+        }
+    }
+    ASSERT_EQ(fires.size(), 1u);
+    EXPECT_LE(std::llabs(fires[0].play_at_ns - (k_base + remap.videoNsAt(shot_ns))), 1000);
+}
+
+TEST(ReplayCaptureFeedRemapTest, TheTapeEpochHoldsAcrossARampAndItsRateFollowsThePercent) {
+    replay::DecodedReplay const f = file(2, false);
+    replay::ReplayReader reader(f);
+    std::int64_t const start = toNanos(reader.start());
+    replay::TimeRemap const remap = slowDown(start);
+    ReplayCaptureFeed feed(replay::ReplayReader(f), "cap.ubreplay", remap, k_base);
+    Outputs out;
+    (void)feed.showAt(start, &out.views, &out.sounds, &out.scenes);
+    std::int64_t const epoch = out.scenes.read().tape.epoch_ns;
+    bool saw_ramp = false;
+    for (std::int64_t frame = 1;; ++frame) {
+        std::int64_t const r = remapFrameNs(remap, frame);
+        if (r > start + k_s) break;
+        (void)feed.showAt(r, &out.views, &out.sounds, &out.scenes);
+        SoundScene const scene = out.scenes.read();
+        int const percent = out.playback().percent;
+        saw_ramp = saw_ramp || (percent > 25 && percent < 100);
+        EXPECT_EQ(scene.tape.epoch_ns, epoch) << "frame " << frame;
+        EXPECT_DOUBLE_EQ(scene.tape.rate, percent / 100.0) << "frame " << frame;
+    }
+    EXPECT_TRUE(saw_ramp);
 }
 
 }  // namespace
