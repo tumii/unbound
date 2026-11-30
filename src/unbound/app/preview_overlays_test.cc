@@ -15,7 +15,6 @@
 #include "src/unbound/preview/grapple_aim.hpp"
 #include "src/unbound/preview/marker_laser.hpp"
 #include "src/unbound/preview/trajectory.hpp"
-#include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/color_palette.hpp"
@@ -652,7 +651,7 @@ TEST(BuildPreviewOverlaysGrappleTest, AnAttachingCastGivesAnOpaqueGrappleColoure
     EXPECT_TRUE(orb.opaque);
 }
 
-TEST(BuildPreviewOverlaysGrappleTest, AGroundCastGivesATranslucentGroundColouredOrb) {
+TEST(BuildPreviewOverlaysGrappleTest, AGroundCastGivesThePathWithoutAnOrb) {
     Scene scene;
     scene.world.agents[0] = chargingGrappler(scene.world.agents[0]);
     PreviewOverlayInputs in = scene.inputs();
@@ -664,10 +663,7 @@ TEST(BuildPreviewOverlaysGrappleTest, AGroundCastGivesATranslucentGroundColoured
     PreviewOverlays const out = buildPreviewOverlays(in, egoColorScene(), k_palette);
     ASSERT_TRUE(out.grapple_aim.has_value());
     expectPathIsThePreviews(*out.grapple_aim, *expected);
-    ASSERT_TRUE(out.grapple_aim->orb.has_value());
-    expectRgb(render::k_grapple_aim_ground_color.r, render::k_grapple_aim_ground_color.g,
-              render::k_grapple_aim_ground_color.b, out.grapple_aim->orb->color);
-    EXPECT_FALSE(out.grapple_aim->orb->opaque);
+    EXPECT_FALSE(out.grapple_aim->orb.has_value());
 }
 
 TEST(BuildPreviewOverlaysGrappleTest, AMissGivesThePathWithoutAnOrb) {
