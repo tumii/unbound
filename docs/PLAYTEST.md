@@ -2175,18 +2175,25 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Decide: on T1 pagoda 2 and T2 pagoda B the downhill side is a 2.5-3 m wall (bevel plus skirt), so you must jet onto the floor from below; say whether that is fine or the base should follow the slope.
 - P-MAP-108 Arx base and plaza:
   - Setup: `bazel build //...`, then `cp -f bazel-bin/maps/*.ubdmap maps/`, then `./play --host`, then `/force map arx_novena_ta`.
-  - Fly over team 1's base and compare with `screenshots/ArxBase.webp`: the flag deck has a bevelled rim all round, and the front is an apron in front of the passage with open ground at the front corners.
+  - Fly over team 1's base and compare with `screenshots/ArxBase.webp`: the flag deck is bevelled down to the walls, with a notch at the front between the inner buildings (see P-MAP-111), and the front is an apron in front of the passage with open ground at the front corners.
   - Walk the plaza (093456 and 093449 spots): one flat deck from the base side to the aqueduct; a round plate inside the bend, with no gaps or brown terrain between deck and pipe; a house where the second pagoda was; the pagoda by the pad unchanged.
   - Walk round the corner house by the bend (093344): plain walls. Repeat at team 2.
   - Wrong: holes at the bend, a step inside the plaza, a pagoda left, protrusions left, terrain patches poking through the plaza deck (note where).
   - Over-corrected: an apron so small that leaving the passage drops you off the plate, or a bevel so wide that a turret overhangs it.
+- P-MAP-111 Arx bridges, deck notch, plaza ledge, aqueduct ends, puddles:
+  - Setup: `bazel build //...`, `cp -f bazel-bin/maps/*.ubdmap maps/`, `./play --host`, `/force map arx_novena_ta`, `bots 0`, 3D at 1280x720.
+  - Mini bridge (133020 spot, and its twin): the deck runs from bank to bank with both ends sunk in the hill; the arch's crown merges with the deck and its ends run into the ground; the ruin wall stands on the bank beside the deck end (it leaves a 0.46 m slot beside the deck: note whether it reads as a mistake or snags a suit). Walk across and ski under. Wrong: a floating end, a step onto the deck, a gap between arch and deck. Over-corrected: an arch so flat you cannot ski under it.
+  - Base (133310 spot, both teams; compare `screenshots/ArxBase.webp`): fly over. The flat top ends at the turrets, broad bevels to the walls, a notch in front between the inner buildings down to the plate with bevelled sides. Try to walk on the deck from left to right in front of the buildings: you cannot. Wrong: a turret overhanging the bevel, a back tower with a gap under it, the passage blocked. Over-corrected: a notch reaching past the buildings' fronts.
+  - Plaza (133157 spot, both teams): looking along the ledge toward the bend, the deck continues flat over the ledge with no gap underneath; its end face meets the ledge (a step of about 1.3 m from ledge top to deck remains by design: note whether it should become a ramp).
+  - Aqueduct ends (133355 spot, N and S): the hill shows no cut past the end block; the block stands about 2.3 m over the ledges. Wrong: a vertical brown cut face above the block.
+  - Puddles (133404 spot and the field between base and centre strip): no grey voxel blobs left.
 - P-MAP-107 Arx aqueduct ends, flanks and jumps:
   - Setup: `bazel build //...`, then `cp -f bazel-bin/maps/*.ubdmap maps/`, then `./play --host`, then `/force map arx_novena_ta`.
-  - Walk to the N line's open end (team 1's side, screenshot 093208 spot) and look down the pipe: it ends in a flat block wall, flush with the ledges, with no terrain inside the pipe. The same at the S end. (The hill notch just past each block is ISSUE 26-11-28-18.)
+  - Walk to the N line's open end (team 1's side, screenshot 093208 spot) and look down the pipe: it ends in a flat block wall about 2.3 m over the ledges, with no terrain inside the pipe. The same at the S end.
   - Fly along the N, S, W and E outer faces (093221 spot): smooth walls with arches below, no horizontal bars sticking out. The S and W faces and the lower E face are unphotographed.
   - Ski down each of the three jumps from both sides (both bases, centre): the ramp starts on the trough floor with no lip, and nothing is open under it.
   - Wrong: a step or gap at a ramp's foot; a hole under a jump; terrain in the pipe end; strips left on a face.
-  - Over-corrected: an end block standing proud of the ledge, or a ramp that throws you noticeably higher than before (the top height is unchanged).
+  - Over-corrected: a ramp that throws you noticeably higher than before (the top height is unchanged).
 - P-MAP-109 No see-through at the aqueduct:
   - Setup: `bazel build //...`, then `cp -f bazel-bin/maps/*.ubdmap maps/`, then `./play --host`, then `/force map arx_novena_ta`.
   - Ride or jet along the outer ledge of each of the four bends (both plaza corners, both ends of the centre line), looking down over the outer edge and the inner edge. Then walk along the W and E gates' outer walls where the ground meets them (unphotographed).

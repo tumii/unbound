@@ -430,6 +430,7 @@ TEST_F(ArxNovenaTaTest, BackTowersAndTurretsStandOnTheDeck) {
     }
 }
 
+// ISSUE 26-11-30-16 arx_novena_ta: the plaza pagoda roof floats with no visible support
 TEST_F(ArxNovenaTaTest, PlazaHouseIsABoxWithAFrustumRoofAndNoPagodaLeft) {
     constexpr double k_cx = -231.68;
     constexpr double k_cy = 383.36;
