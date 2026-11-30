@@ -42,21 +42,22 @@ long long degOf(DegreeI32 v) { return v.numerical_value_in(deg); }
 
 /// \brief Prints the usage line and returns the error exit code.
 int usage() {
-    std::fprintf(stderr,
-                 "usage: search --suit light|medium|heavy [--l <mm> | --steady] [--verbose]\n"
-                 "       search --hold [--suit light|medium|heavy] [--class side|small|medium|"
-                 "large|arm] [--report] [--rows FILE]\n"
-                 "       search --tubes [--suit light|medium|heavy] [--report]\n"
-                 "       search --carry [--suit light|medium|heavy]\n"
-                 "Prints the searched arm fields of the row as C++ to paste\n"
-                 "(the shortest arm that passes; with --l the stages at that segment length;\n"
-                 "with --steady the left hand's steady intervals on the row's holds, read from\n"
-                 "the suit's baked joint-limit table in the runfiles; with --hold the hold\n"
-                 "curves refined from the table's rows (or the rows of FILE) within their budget,\n"
-                 "with --report only their report; with --tubes the tube switch keys' report\n"
-                 "(--report changes nothing there);\n"
-                 "with --verbose every violation of the result; with --carry the lowered\n"
-                 "hand-gun carry candidates ranked against body, robot guns, reach and view).\n");
+    std::fprintf(
+        stderr,
+        "usage: search --suit light|medium|heavy [--l <mm> | --steady] [--verbose]\n"
+        "       search --hold [--suit light|medium|heavy] [--class side|small|medium|"
+        "large|arm] [--report] [--rows FILE]\n"
+        "       search --tubes [--suit light|medium|heavy] [--report]\n"
+        "       search --carry [--suit light|medium|heavy]\n"
+        "Prints the searched arm fields of the row as C++ to paste\n"
+        "(the shortest arm that passes; with --l the stages at that segment length;\n"
+        "with --steady the left hand's steady intervals on the row's holds, read from\n"
+        "the suit's baked joint-limit table in the runfiles; with --hold the hold\n"
+        "curves refined from the table's rows (or the rows of FILE) within their evaluation cap,\n"
+        "with --report only their report; with --tubes the tube switch keys' report\n"
+        "(--report changes nothing there);\n"
+        "with --verbose every violation of the result; with --carry the lowered\n"
+        "hand-gun carry candidates ranked against body, robot guns, reach and view).\n");
     return 2;
 }
 
@@ -468,10 +469,11 @@ HoldReportLines printHoldReport(JointLimitTable const& table, suit::SuitType typ
 
 /// \brief The hold stage: for every suit (or `only_suit`) and every class it has a carrier of (or
 ///   `only_class`), `searchHold` from the table's row (or the row of `rows`) within
-///   `k_hold_budget_s` unless `report_only`, then its report; prints every curve as `row` lines,
-///   the whole table as C++ (a class the suit has no carrier of takes the curve of the next smaller
-///   class it has), the residual list and the yield list. Returns the exit code (2 for an
-///   unreadable rows file, 3 when a joint-limit table cannot be read).
+///   their evaluation cap (`k_hold_key_evaluations` per key) unless `report_only`, then its report;
+///   prints every curve as `row` lines, the whole table as C++ (a class the suit has no carrier of
+///   takes the curve of the next smaller class it has), the residual list and the yield list.
+///   Returns the exit code (2 for an unreadable rows file, 3 when a joint-limit table cannot be
+///   read).
 int runHold(std::optional<suit::SuitType> only_suit, std::optional<HoldClass> only_class,
             bool report_only, std::optional<std::string> const& rows) {
     std::array<SuitHoldCurves, 3> curves = k_hold_curves;
@@ -501,7 +503,7 @@ int runHold(std::optional<suit::SuitType> only_suit, std::optional<HoldClass> on
             SuitHoldCurves& suit_curves = curves[static_cast<std::size_t>(type)];
             if (!report_only) {
                 tools::HoldSearchResult const result = tools::searchHold(
-                    *table, type, cls, suit_curves[c], suit_curves, tools::k_hold_budget_s);
+                    *table, type, cls, suit_curves[c], suit_curves, tools::k_hold_key_evaluations);
                 suit_curves[c] = result.curve;
                 std::printf("searched %s %s in %.1f s, %zu hard failures, %zu yields\n",
                             std::string(suit::name(type)).c_str(), holdClassName(cls),
