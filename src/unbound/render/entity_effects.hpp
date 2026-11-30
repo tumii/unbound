@@ -488,8 +488,8 @@ struct ThrusterPodPoses {
 ///   `torso`, `count` and every other pod field but `arrival_reach_mm` are those of `poses`. So a
 ///   pod that lights from dark does so on exactly the axis `thrusterPodPoses` gave it; a pod kept
 ///   lit through a turn fires along its drawn axis, which `thrusterPodAllows` did not check. A
-///   firing pod's centre is the slid
-///   centre `thrusterPodAllows` checked its flame from.
+///   firing pod on its target has the slid centre `thrusterPodAllows` checked its flame from; a pod
+///   kept lit mid-turn has its centre slid for its drawn axis, which nothing checked.
 [[nodiscard]] ThrusterPodPoses slewedThrusterPodPoses(unbound::ThrusterAimHold& hold,
                                                       unbound::PlayerState const& state,
                                                       ThrusterPodPoses const& poses,

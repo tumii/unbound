@@ -438,6 +438,7 @@ TEST(ThrusterSlewStepWorldTest, APodLitThroughAStrafeReleaseStaysLitThroughItsTu
         });
         ASSERT_TRUE(run[k_release - 1].state.live.body.jetting);
         int checked = 0;
+        int lit_mid_turn = 0;
         for (std::size_t i = 0; i < run[k_release - 1].out.count; ++i) {
             if (!run[k_release - 1].out.pods[i].firing) continue;
             std::size_t done = k_release;
@@ -447,11 +448,13 @@ TEST(ThrusterSlewStepWorldTest, APodLitThroughAStrafeReleaseStaysLitThroughItsTu
             }
             if (done == run.size() || !run[done].out.pods[i].firing) continue;
             ++checked;
+            if (done > k_release) ++lit_mid_turn;
             for (std::size_t f = k_release; f <= done; ++f) {
                 EXPECT_TRUE(run[f].out.pods[i].firing) << "frame " << f << " pod " << i;
             }
         }
         EXPECT_GT(checked, 0) << "no pod fired both before the release and after its turn";
+        EXPECT_GT(lit_mid_turn, 0) << "no counted pod was still turning after the release";
     }
 }
 
