@@ -335,7 +335,6 @@ cc_test(
         "//src/unbound/physics:sim",
         "//src/unbound/preview",
         "//src/unbound/render:api",
-        "//src/unbound/render:entity_visual_tuning",
         "//src/unbound/render:visuals",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/world:map_data",
@@ -2582,6 +2581,26 @@ cc_test(
         "//unbound/state:rules",
         "//unbound/state:world",
         "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Renderer map swap (releaseMap, mapStages, drawLoadingFrame) on both backends; skips without a
+# display or GPU.
+cc_test(
+    name = "renderer_map_swap_test",
+    srcs = ["renderer_map_swap_test.cc"],
+    data = [
+        "//maps:dangerous_crossing_t2_ubdmap",
+        "//maps:ubdev_rolling_hills_ubdmap",
+    ],
+    deps = [
+        ":offscreen_renderer",
+        "//src/unbound/render:api",
+        "//src/unbound/world:color_palette",
+        "//src/unbound/world:map_data",
+        "@bazel_tools//tools/cpp/runfiles",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
