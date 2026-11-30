@@ -3141,6 +3141,7 @@ cc_library(
         "//unbound/state:agent",
         "//unbound/state:deployable",
         "//unbound/state:projectile",
+        "//unbound/state:rules",
         "@imgui",
         "@imgui//:imgui_sdl3",
     ],
