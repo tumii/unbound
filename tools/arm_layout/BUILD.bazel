@@ -263,10 +263,11 @@ cc_test(
     ],
 )
 
-# Smoke: one capped hold refinement stays within its cap and reports its own result.
+# Test contract of the capped hold refinement (cap of one, cap bound, self-reported counts,
+# never worse, determinism) with small caps, and the medium/medium smoke.
 cc_test(
     name = "hold_search_smoke_test",
-    size = "small",
+    size = "large",
     srcs = ["hold_search_smoke_test.cc"],
     data = ["//src/unbound/animation:joint_limit_tables"],
     tags = ["exclusive"],
@@ -274,6 +275,7 @@ cc_test(
         ":hold_search",
         "//src/unbound/animation:joint_limits",
         "//unbound/common:suit",
+        "//unbound/common:units",
         "//unbound/modelling:hold_table",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
