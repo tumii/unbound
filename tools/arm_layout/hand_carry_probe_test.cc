@@ -66,7 +66,7 @@ std::vector<weapon::WeaponType> carrierGuns(Category carrier) {
     return out;
 }
 
-TEST(HandCarryProbeTest, HandCarryPoseIsTheProbesCarryBoxOfTheFourConstantsEverywhere) {
+TEST(HandCarryProbeTest, HandCarryPoseIsTheProbesCarryBoxOfItsClassDropEverywhere) {
     int checked = 0;
     for (suit::SuitType const suit : k_suits) {
         for (Category const carrier : handCarriers(suit)) {
