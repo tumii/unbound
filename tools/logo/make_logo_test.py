@@ -396,7 +396,32 @@ class IconTest(unittest.TestCase):
         self.assertIn("baseline_y", lay)
         self.assertLessEqual(abs(lay["top_clear"] - lay["bottom_clear"]), 0.2)
         for k in ("top_clear", "bottom_clear", "side_clear"):
-            self.assertGreaterEqual(lay[k], 2 * m.ICON_OUTLINE, k)
+            self.assertGreaterEqual(lay[k], m.ICON_OUTLINE + m.ICON_GAP, k)
+
+    def _icon_layout_with_gap(self, gap):
+        # A fresh interpreter: the module caches derived geometry.
+        code = ("import make_logo as m\n"
+                "m.ICON_GAP = %r\n"
+                "m.icon_layout()\n" % gap)
+        here = os.path.dirname(os.path.abspath(__file__))
+        env = dict(os.environ, PYTHONPATH=here)
+        return subprocess.run([sys.executable, "-c", code], cwd=here, env=env,
+                              capture_output=True, text=True)
+
+    def test_icon_layout_exits_naming_icon_gap_when_no_placement_fits(self):
+        res = self._icon_layout_with_gap(100.0)
+        self.assertNotEqual(res.returncode, 0)
+        self.assertNotIn("Traceback", res.stderr)
+        self.assertIn("ICON_GAP", res.stdout + res.stderr)
+
+    def test_icon_layout_gap_boundary_is_the_least_clearance_minus_outline(self):
+        lay = m.icon_layout()
+        least = min(lay["top_clear"], lay["bottom_clear"], lay["side_clear"]) - m.ICON_OUTLINE
+        above = self._icon_layout_with_gap(least + 0.01)
+        self.assertNotEqual(above.returncode, 0)
+        self.assertIn("ICON_GAP", above.stdout + above.stderr)
+        below = self._icon_layout_with_gap(least - 0.01)
+        self.assertEqual(below.returncode, 0, below.stderr)
 
     def test_icon_layout_exits_when_the_stroke_is_too_thin_for_the_outline(self):
         # A fresh interpreter: the module caches derived geometry.
