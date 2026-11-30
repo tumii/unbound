@@ -1,0 +1,9 @@
+load("@rules_python//python:defs.bzl", "py_library")
+
+# Muxes a replay capture directory (frame PNGs and audio.wav) into an mp4 with ffmpeg.
+py_library(
+    name = "mux",
+    srcs = ["mux.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+)
