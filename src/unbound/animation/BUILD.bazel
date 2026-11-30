@@ -601,6 +601,7 @@ cc_library(
         "//unbound/game:loadout",
         "//unbound/kinematics:hand_carry_slot",
         "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:hold_table",
         "//unbound/modelling:suit",
         "//unbound/state:agent",
         "//unbound/state:agent_presentation",

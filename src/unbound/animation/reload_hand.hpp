@@ -33,7 +33,7 @@ inline constexpr double k_pistol_magazine_seated_from = k_reload_hand_out;
 
 /// \brief How far below the right fist the pistol's magazine slides before it turns back: its top
 ///   face this far below the fist's lowest point. Engineering.
-inline constexpr MilliMeterF64 k_pistol_magazine_clearance = 10.0 * mm;
+inline constexpr MilliMeterF64 k_pistol_magazine_clearance = 7.0 * mm;
 
 /// \brief The reload progress at which the pistol's magazine is fully out and turns back in.
 inline constexpr double k_pistol_magazine_turn = 0.4;
