@@ -632,6 +632,7 @@ int main(int argc, char** argv) {
     // --replay FILE --capture DIR: an offline capture to frame PNGs and audio.wav, its flags and
     // directory checked before any window opens (--capture without --replay exited at the top).
     std::optional<unbound::app::CaptureOptions> capture_options;
+    std::shared_ptr<unbound::shell::CameraTrack const> capture_track;
     if (!net.capture_args.empty()) {
         unbound::app::CaptureParse parsed =
             unbound::app::parseCaptureOptions(net.capture_args, replay_start_ns, replay_end_ns);
@@ -648,6 +649,15 @@ int main(int argc, char** argv) {
                 unbound::app::applyCaptureHud(config_dir, parsed.options->hud_set, &config)) {
             std::printf("%s\n", hud_error->c_str());
             return 2;
+        }
+        if (!parsed.options->track_path.empty()) {
+            unbound::app::CaptureTrackLoad loaded =
+                unbound::app::loadCaptureTrack(parsed.options->track_path);
+            if (!loaded.track) {
+                std::printf("%s\n", loaded.error.c_str());
+                return 2;
+            }
+            capture_track = std::move(loaded.track);
         }
         std::error_code dir_code;
         std::filesystem::create_directories(parsed.options->dir, dir_code);
@@ -1154,6 +1164,7 @@ int main(int argc, char** argv) {
     shell_session.joined_client = net.mode == NetMode::k_client;
     shell_session.replay_mode = replay_mode;
     shell_session.replay_follow_third = capture_mode && capture_options->third_person;
+    shell_session.camera_track = capture_track;
     shell_session.tutorial_active = tutorial_active;
     shell_session.killcam_possible = killcam_possible;
     shell_session.host_session_unclamped = !server_constraint.clamped();
