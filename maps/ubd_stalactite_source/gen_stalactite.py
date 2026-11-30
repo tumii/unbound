@@ -24,12 +24,27 @@ Contract (what the map test may pin):
   2 m above the floor.
 - Flag stands: team 1 (0, -356 m, 280 m), team 2 (0, 356 m, 280 m), each on an overhang box whose
   top is at 280 m and reaches 4 m past the flag toward the centre; the floor directly below the
-  box's lip is more than 100 m lower. The ceiling above each flag is 29.5 to 31 m above it.
+  box's lip is more than 100 m lower.
   Team 0 (one_flag): (0, 0, 102 m), on the pool floor under the giant stalactite's tip; the
   ceiling above it is 6 m +- 0.1 m higher (3 m over the 3 m flag pole's top).
 - Gangway (level I) floor 275 m: along the gangway centrelines (west y = -425 m from x = -56 to
   -380 m; east y = -425 m from x = 150 to 380 m, x = 425 m from y = -380 to -45 m, y = 0 from
   x = 380 to 289 m; and images) the floor is 275 m +- 0.05 m at every metre.
+- Ceiling: every grid sample within 150 m of (0, 0) is lower than the ceiling above each base flag
+  (the ceiling bulges down toward the middle); the ceiling above each flag is 29.5 to 31 m above it.
+- Plateau headroom: at every grid sample with 30 m < r <= 118 m the ceiling is at least 25 m above
+  the floor.
+- Sight lines (terrain only: floor, ceiling and the overhang boxes taken as the rectangles |x| <= 31 m,
+  352 m <= |y| <= 370 m, z in [268, 280] m). Ground g = the floor by the two-triangle rule, at least
+  280 m inside a box rectangle. A segment a -> b is clear when none of its points k/n, k = 1..n-1,
+  n = floor(|b - a| in m), has z >= ceiling, z <= floor, or lies inside a box. Lattice of a rectangle:
+  nx = max(1, floor(width / 12 m)) columns at x0 + (i + 0.5) width / nx, the same in y. Team-1 spawn
+  points: the lattices of its three spawn zones (72); bastion points: the lattice of
+  [-56, 40] x [-430, -365] m (40); flag point (0, -356 m); team 2's are the images. Eye: g + 2 m;
+  a target point's body: g + 1 m and g + 2 m; the flag: 280.5, 281.5 and 283 m. A pair is visible
+  when the eye sees any one of the target's points. Of the 4633 pairs (team-1 spawn, bastion and
+  flag points) x (team-2 bastion points and flag) at most 1 % are visible; of the 5184 pairs
+  (team-1 spawn points) x (team-2 spawn points) at most 25 % are visible.
 - Level III: the lowest floor sample inside the outline lies in [25, 28.5] m (gangway minus it is
   about 250 m). Plateau (level II): floor 105 m +- 0.05 m at every sample with 30 m < r <= 118 m.
   Pool: the floor at (0, 0) is 102 m +- 0.05 m and rises monotonically to 105 m at r = 30 m.
@@ -55,8 +70,10 @@ Contract (what the map test may pin):
 - Spawn zones: three per team with z span [270 m, 285 m], every zone inside its own half.
 
 Construction (S(t) = 3 t^2 - 2 t^3 with t clamped to [0, 1]; heights quantised to 10 mm steps):
-- Floor, in order: III bowls (Worley-style ridges on the borders of a jittered 90 m seed lattice,
-  25 m base, ridges to 65 m, plus point-symmetric value noise up to 3.5 m); the plateau (105 m
+- Floor, in order: III bowls (on a jittered 90 m seed lattice, with d1, d2 the distances to the
+  nearest and second-nearest seed and s = (d1 + d2) / 2: 25 + BOWL_C f d1^2 / s, BOWL_C =
+  tan(50 deg) / 2, f = 1 + 0.15 (V(x/40, y/40) + V(-x/40, -y/40) - 1) a point-symmetric value-noise
+  factor in [0.85, 1.15]; concave bowls 25 m deep at each seed, meeting in sharp ridges); the plateau (105 m
   inside R(theta) = 125 + 4 cos(2 theta + 0.5) + 2.5 cos(4 theta + 1.1), a smoothstep cliff 85 m
   down over 30 m outside it); the pool (a 3 m deep cosine dish of radius 30 m, overriding); the
   paths (a top band within w of the centreline at its nearest point's height plus bank, and flanks
@@ -68,23 +85,44 @@ Construction (S(t) = 3 t^2 - 2 t^3 with t clamped to [0, 1]; heights quantised t
   Outside the cave outline the floor takes the ceiling's pixel. The chute starts flat and unbanked
   at 275 m from x = 289 to 284 m where the east gangway ends, its bank coming in from x = 270 to
   250 m.
-- Ceiling: C_base(rho) = 310 + 60 S(1 - rho / 375) less the deepest stalactite at each sample;
-  a stalactite of radius R, exponent p and length L is L (1 - (d / R)^(1 / p)) deep at distance d
-  from its axis. The giant, six spiral-arm stalactites, five corner-cluster stalactites and a minor
-  stalactite per 22 m cell for the south half, plus images. A minor is skipped when its axis lies
-  outside the outline shrunk by 15 m, within 20 m of a flag stand, or within R_big + R_minor + 4 m
-  of a big (giant, arm or cluster) stalactite's axis, so its footprint stays 4 m clear of every big
-  one's and the giant's ceiling rises monotonically out to its radius. Each length is clamped so the ceiling keeps 5 m over the pool, 25 m over
-  the ways, the bastion, the serpentine block and the plateau, and 15 m elsewhere.
-- Roof: layer 2 is flat at 400 m (above the highest ceiling, 370 m), closing the cave; the
+- Ceiling base cb = max(shape, vault), mirrored to exact point symmetry. shape = 310 - 60 S((340 -
+  rho_e) / 190) + weight noise, rho_e = hypot(0.8 x, y): 310 m out from rho_e = 340 m, bulging 60 m
+  down toward the middle (widened along x). noise = 6 cos(2 pi x / 130) cos(2 pi y / 110) + 3 cos(2 pi
+  x / 42) cos(2 pi y / 50); weight = S((d_flag - 25) / 30) S((r - 95) / 30), so the noise fades out
+  near the base flags and under the giant. vault = max over the samples s inside the outline of
+  floor(s) + clearance(s) - tan(60 deg) dist(x, s), a two-pass 8-neighbour chamfer dilation, so
+  the ceiling lifts into vaults over the ways and cb keeps every clearance below.
+  Clearance: 5 m over the pool, 25 m over the ways, the bastion, the serpentine block and the
+  plateau, 15 m elsewhere.
+- Ceiling: cb less the deepest stalactite at each sample; a stalactite of radius R, exponent p and
+  length L is L (1 - (d / R)^(1 / p)) deep at distance d from its axis. The giant (R 95 m, p 1.6,
+  L = cb(0, 0) - 108, unclamped), six spiral-arm stalactites, five corner-cluster stalactites,
+  medium stalactites and a minor stalactite per 22 m cell for the south half, plus images.
+  Mediums: one candidate per 60 m cell (radius 8 to 24 m, p 1.3, length 0.45 to 1 of the room
+  cb - floor - clearance at its axis), skipped when its footprint reaches within 2 m of y = 0, its
+  axis lies outside the outline shrunk by its radius, within 30 m + R of a flag stand, or within
+  R_other + R + 4 m of the axis of a big (giant, arm or cluster) stalactite or an earlier medium
+  (or their images). A minor is skipped when its axis lies outside the outline shrunk by 15 m,
+  within 20 m of a flag stand, or within R_big + R_minor + 4 m of a big or medium stalactite's
+  axis. So every medium and minor footprint stays 4 m clear of every bigger one's, and the giant's
+  ceiling rises monotonically out to its radius (cb is flat there).
+  Every other length is clamped against cb so the ceiling keeps the clearance.
+- Roof: layer 2 is flat at 400 m (above the highest ceiling), closing the cave; the
   ceiling-to-roof slab is solid rock.
 - Crystals: veins of 4 capsules placed on the quantised, triangle-interpolated surface by a
-  horizontal ray march, centres 0.3 x radius out from the rock.
+  horizontal ray march, centres 0.3 x radius out from the rock. The giant's three flank crystals
+  start at 108 + {0.733, 0.469, 0.218} L; arm and cluster crystals start 0.45 L above the tip
+  cb - L at the axis.
 
 The generator exits 1 without writing when a guard fails: the layer order (floor above ceiling at
-a sample, or ceiling above roof), a height outside the 16-bit range, a ramp step steeper than 16 degrees, or a crystal
-block whose host surface is not found within 60 m of its start. It prints one summary line:
-stalactite: minors N, crystals 66, min_clearance_path_m X.
+a sample, or ceiling above roof), a height outside the 16-bit range, a ramp step steeper than 16 degrees, a crystal
+block whose host surface is not found within 60 m of its start, or the bowl guard (on every second
+sample inside the outline where the floor is the bowl field and not within 4 m of a crease,
+d2 - d1 > 4 m: slope at most 60 degrees, and the field 1 m toward the nearest seed never more than
+0.05 m higher), or the sight-line guard (the Contract's sight-line bounds: at most 1 % of the
+bastion pairs and 25 % of the spawn pairs visible). It prints one summary line:
+stalactite: minors N, mediums M, crystals 66, min_clearance_path_m X, los_bastion_pct A,
+los_spawn_pct B, bowl_slope_max_deg S.
 
 Outputs (next to this script): ubd_stalactite.json, ubd_stalactite_layer0.png (floor),
 ubd_stalactite_layer1.png (ceiling) and ubd_stalactite_layer2.png (roof). Run from anywhere:
@@ -170,10 +208,6 @@ def inside_outline(x, y, half=OUTLINE_HALF, radius=OUTLINE_CORNER_R):
 
 def plateau_r(theta):
     return 125.0 + 4.0 * math.cos(2.0 * theta + 0.5) + 2.5 * math.cos(4.0 * theta + 1.1)
-
-
-def c_base(x, y):
-    return 310.0 + 60.0 * ss(1.0 - math.hypot(x, y) / 375.0)
 
 
 def new_grid(value=0.0):
@@ -418,7 +452,11 @@ def bowl_seeds():
     return seeds
 
 
-def floor_bowls(floor):
+BOWL_C = math.tan(math.radians(50.0)) / 2.0
+
+
+def bowl_candidates():
+    """Per 90 m lattice cell (ci, cj), the seeds of the 5 x 5 cells around it."""
     cells = {}
     for i, j, x, y in bowl_seeds():
         cells[(i, j)] = (x, y)
@@ -427,26 +465,70 @@ def floor_bowls(floor):
         for cj in range(10):
             cand[(ci, cj)] = [cells[(a, b)] for a in range(ci - 2, ci + 3) for b in range(cj - 2, cj + 3)
                               if (a, b) in cells]
-    n1a, n1b = Noise(1, 21), Noise(2, 52)
+    return cand
+
+
+BOWL_CAND = bowl_candidates()
+BOWL_NOISE = Noise(1, 21)
+
+
+def bowl_eval(x, y):
+    """The level-III bowl field at (x, y) as (z, d1, d2, nearest seed (sx, sy)).
+    With d1, d2 the distances to the nearest and second-nearest seed and s = (d1 + d2) / 2,
+    z = 25 + BOWL_C f d1^2 / s, where f = 1 + 0.15 (V(x/40, y/40) + V(-x/40, -y/40) - 1) is a
+    point-symmetric factor in [0.85, 1.15]: a concave paraboloid per seed, 25 m at the seed, meeting
+    its neighbour in a sharp ridge at 25 + BOWL_C f s, about tan(50 deg) f steep at the rim."""
+    ci = min(9, max(0, int((x + 450.0) // 90.0)))
+    cj = min(9, max(0, int((y + 450.0) // 90.0)))
+    d1 = d2 = 1e18
+    near = None
+    for sx, sy in BOWL_CAND[(ci, cj)]:
+        ex = x - sx
+        ey = y - sy
+        d = ex * ex + ey * ey
+        if d < d1:
+            d2 = d1
+            d1 = d
+            near = (sx, sy)
+        elif d < d2:
+            d2 = d
+    d1 = math.sqrt(d1)
+    d2 = math.sqrt(d2)
+    s = 0.5 * (d1 + d2)
+    f = 1.0 + 0.15 * (BOWL_NOISE(x / 40.0, y / 40.0) + BOWL_NOISE(-x / 40.0, -y / 40.0) - 1.0)
+    return 25.0 + BOWL_C * f * d1 * d1 / s, d1, d2, near
+
+
+def floor_bowls(floor):
+    """Writes the bowl field over the computed half."""
     for iy, y in half_rows(-HALF, 0):
         row = floor[iy]
-        cj = min(9, int((y + 450.0) // 90.0))
         for ix in range(0, (MID if iy == MID else N - 1) + 1):
+            row[ix] = bowl_eval(ix - HALF, y)[0]
+
+
+def bowl_guard(floor):
+    """(steepest non-crease bowl slope in degrees, counter-slope samples) over every second sample
+    inside the outline where the floor is the bowl field and d2 - d1 > 4 m.
+    Slope by central differences over +-0.5 m; a counter-slope sample is one where the
+    field 1 m toward the nearest seed is more than 0.05 m higher."""
+    worst = 0.0
+    counter = 0
+    for iy in range(0, N, 2):
+        y = iy - HALF
+        for ix in range(0, N, 2):
             x = ix - HALF
-            ci = min(9, int((x + 450.0) // 90.0))
-            d1 = d2 = 1e18
-            for sx, sy in cand[(ci, cj)]:
-                ex = x - sx
-                ey = y - sy
-                d = ex * ex + ey * ey
-                if d < d1:
-                    d2 = d1
-                    d1 = d
-                elif d < d2:
-                    d2 = d
-            r = (2.5 * n1a(x / 23.0, y / 23.0) + n1b(x / 9.0, y / 9.0)
-                 + 2.5 * n1a(-x / 23.0, -y / 23.0) + n1b(-x / 9.0, -y / 9.0)) / 2.0
-            row[ix] = 25.0 + 40.0 * (1.0 - ss((math.sqrt(d2) - math.sqrt(d1)) / 30.0)) + r
+            if not inside_outline(x, y):
+                continue
+            z, d1, d2, (sx, sy) = bowl_eval(x, y)
+            if abs(floor[iy][ix] - z) > 1e-9 or d2 - d1 <= 4.0:
+                continue
+            gx = bowl_eval(x + 0.5, y)[0] - bowl_eval(x - 0.5, y)[0]
+            gy = bowl_eval(x, y + 0.5)[0] - bowl_eval(x, y - 0.5)[0]
+            worst = max(worst, math.degrees(math.atan(math.hypot(gx, gy))))
+            if d1 > 1.0 and bowl_eval(x + (sx - x) / d1, y + (sy - y) / d1)[0] > z + 0.05:
+                counter += 1
+    return worst, counter
 
 
 def floor_plateau_and_pool(floor):
@@ -570,7 +652,10 @@ def clearance(x, y, way):
     return 15.0
 
 
-GIANT = (0.0, 0.0, 95.0, 1.6, 262.0)
+GIANT_TIP_M = 108.0
+GIANT_R = 95.0
+GIANT_P = 1.6
+TAN60 = math.tan(math.radians(60.0))
 CLUSTER = [((-320.0, -320.0), 24.0), ((-282.0, -300.0), 16.0), ((-300.0, -272.0), 18.0),
            ((-348.0, -286.0), 15.0), ((-290.0, -345.0), 14.0)]
 
@@ -586,6 +671,45 @@ def arms():
 
 def clusters():
     return [(x, y, r, 1.3, 320.0) for (x, y), r in CLUSTER]
+
+
+def mediums(big, floor, way, cb):
+    """The south medium stalactites (radius 8 to 24 m, p 1.3), one candidate per 60 m cell in
+    order i 0..14, j 0..7, clamped against cb.
+    A candidate is skipped when its footprint reaches within 2 m of y = 0, its axis lies outside
+    the outline shrunk by its radius (corner radius 35 m - R), within 30 m + R of a flag, or within
+    R_other + R + 4 m of an already placed axis (big holds the giant, arms, clusters and images;
+    each placed medium and its image join it). Its length is (0.45 + 0.55 h) of the room
+    cb - floor - clearance at the rounded axis sample."""
+    flags = [(0.0, -FLAG_Y), (0.0, FLAG_Y)]
+    placed = [(x, y, r) for x, y, r, _, _ in big]
+    out = []
+    for i in range(15):
+        for j in range(8):
+            x = -450.0 + 60.0 * i + (0.15 + 0.7 * h(i, j, 21)) * 60.0
+            y = -450.0 + 60.0 * j + (0.15 + 0.7 * h(i, j, 22)) * 60.0
+            rad = 8.0 + 16.0 * h(i, j, 23) ** 1.5
+            if y > -(rad + 2.0):
+                continue
+            if not inside_outline(x, y, 415.0 - rad, 35.0 - rad):
+                continue
+            if any(math.hypot(x - fx, y - fy) <= 30.0 + rad for fx, fy in flags):
+                continue
+            if any(math.hypot(x - px, y - py) <= pr + rad + 4.0 for px, py, pr in placed):
+                continue
+            ix, iy = int(round(x)) + HALF, int(round(y)) + HALF
+            room = cb[iy][ix] - floor[iy][ix] - clearance(x, y, way)
+            length = (0.45 + 0.55 * h(i, j, 24)) * room
+            if length <= 0.0:
+                continue
+            out.append(clamp_length((x, y, rad, 1.3, length), floor, way, cb))
+            placed.append((x, y, rad))
+            placed.append((-x, -y, rad))
+    return out
+
+
+def images(sts):
+    return [(-x, -y, r, p, l) for x, y, r, p, l in sts]
 
 
 def minors(big):
@@ -606,7 +730,94 @@ def minors(big):
     return out
 
 
-def clamp_length(st, floor, way):
+def ceiling_noise(x, y):
+    """The ceiling oscillation: 6 cos(2 pi x / 130) cos(2 pi y / 110) + 3 cos(2 pi x / 42) cos(2 pi y / 50),
+    even in x and in y."""
+    tau = 2.0 * math.pi
+    return (6.0 * math.cos(tau * x / 130.0) * math.cos(tau * y / 110.0)
+            + 3.0 * math.cos(tau * x / 42.0) * math.cos(tau * y / 50.0))
+
+
+def noise_weight(x, y):
+    """S((d_flag - 25) / 30) S((r - 95) / 30): 0 within 25 m of a flag and within 95 m of the centre."""
+    df = min(math.hypot(x, y - FLAG_Y), math.hypot(x, y + FLAG_Y))
+    return ss((df - 25.0) / 30.0) * ss((math.hypot(x, y) - 95.0) / 30.0)
+
+
+def ceiling_shape(x, y):
+    """310 - 60 S((340 - rho_e) / 190) with rho_e = hypot(0.8 x, y), plus the weighted noise: 310 m
+    out from rho_e = 340 m, bulging down to 250 m inside rho_e = 150 m."""
+    rho = math.hypot(0.8 * x, y)
+    return 310.0 - 60.0 * ss((340.0 - rho) / 190.0) + noise_weight(x, y) * ceiling_noise(x, y)
+
+
+def cone_dilate(src, k):
+    """The 8-neighbour chamfer dilation max over s of src(s) - k dist(s), by a forward pass (top-left
+    to bottom-right) and a backward pass, with steps 1 and sqrt 2."""
+    v = [row[:] for row in src]
+    kd = k * math.sqrt(2.0)
+    for iy in range(N):
+        row = v[iy]
+        prev = v[iy - 1] if iy > 0 else None
+        for ix in range(N):
+            best = row[ix]
+            if ix > 0:
+                best = max(best, row[ix - 1] - k)
+            if prev is not None:
+                best = max(best, prev[ix] - k)
+                if ix > 0:
+                    best = max(best, prev[ix - 1] - kd)
+                if ix < N - 1:
+                    best = max(best, prev[ix + 1] - kd)
+            row[ix] = best
+    for iy in range(N - 1, -1, -1):
+        row = v[iy]
+        nxt = v[iy + 1] if iy < N - 1 else None
+        for ix in range(N - 1, -1, -1):
+            best = row[ix]
+            if ix < N - 1:
+                best = max(best, row[ix + 1] - k)
+            if nxt is not None:
+                best = max(best, nxt[ix] - k)
+                if ix < N - 1:
+                    best = max(best, nxt[ix + 1] - kd)
+                if ix > 0:
+                    best = max(best, nxt[ix - 1] - kd)
+            row[ix] = best
+    return v
+
+
+def ceiling_base(floor, way):
+    """The ceiling base cb over the full grid: max(shape, vault), mirrored to exact point symmetry.
+    The vault is the tan(60 deg) cone dilation of floor + clearance over the samples inside the
+    outline, so cb >= floor + clearance there."""
+    req = new_grid(-1e18)
+    for iy in range(N):
+        y = iy - HALF
+        row = req[iy]
+        frow = floor[iy]
+        for ix in range(N):
+            x = ix - HALF
+            if inside_outline(x, y):
+                row[ix] = frow[ix] + clearance(x, y, way)
+    vault = cone_dilate(req, TAN60)
+    cb = new_grid()
+    for iy in range(N):
+        y = iy - HALF
+        row = cb[iy]
+        vrow = vault[iy]
+        for ix in range(N):
+            row[ix] = max(ceiling_shape(ix - HALF, y), vrow[ix])
+    mirror(cb)
+    return cb
+
+
+def cb_at(cb, x, y):
+    """cb at the grid sample nearest (x, y)."""
+    return cb[int(round(y)) + HALF][int(round(x)) + HALF]
+
+
+def clamp_length(st, floor, way, cb):
     x0, y0, rad, p, length = st
     inv = 1.0 / p
     lo_x, hi_x = col_range(x0 - rad, x0 + rad)
@@ -618,24 +829,24 @@ def clamp_length(st, floor, way):
             d = math.hypot(x - x0, y - y0)
             if d >= rad:
                 continue
-            room = c_base(x, y) - floor[iy][ix] - clearance(x, y, way)
+            room = cb[iy][ix] - floor[iy][ix] - clearance(x, y, way)
             cap = room / (1.0 - (d / rad) ** inv)
             if cap < length:
                 length = cap
     return (x0, y0, rad, p, length)
 
 
-def ceiling(floor, way):
-    """The ceiling (computed half, then mirrored), and the south stalactites with clamped lengths
-    as (giant, arms, clusters, minors)."""
-    big_south = arms() + clusters()
-    big_all = [GIANT] + big_south + [(-x, -y, r, p, l) for x, y, r, p, l in big_south]
-    mins = minors(big_all)
-    giant = clamp_length(GIANT, floor, way)
-    arm_l = [clamp_length(s, floor, way) for s in arms()]
-    clu_l = [clamp_length(s, floor, way) for s in clusters()]
-    min_l = [clamp_length(s, floor, way) for s in mins]
-    south = arm_l + clu_l + min_l
+def ceiling(floor, way, cb):
+    """The ceiling (cb less the deepest stalactite; computed half, then mirrored), and the south
+    stalactites with clamped lengths as (giant, arms, clusters, mediums, minors). The giant's
+    length is cb(0, 0) - GIANT_TIP_M, unclamped."""
+    giant = (0.0, 0.0, GIANT_R, GIANT_P, cb[MID][MID] - GIANT_TIP_M)
+    arm_l = [clamp_length(s, floor, way, cb) for s in arms()]
+    clu_l = [clamp_length(s, floor, way, cb) for s in clusters()]
+    big = [giant] + arm_l + clu_l + images(arm_l + clu_l)
+    med_l = mediums(big, floor, way, cb)
+    min_l = [clamp_length(s, floor, way, cb) for s in minors(big + med_l + images(med_l))]
+    south = arm_l + clu_l + med_l + min_l
     every = [giant] + south + [(-x, -y, r, p, l) for x, y, r, p, l in south]
     depth = new_grid()
     for x0, y0, rad, p, length in every:
@@ -655,10 +866,11 @@ def ceiling(floor, way):
     for iy, y in half_rows(-HALF, 0):
         row = ceil[iy]
         drow = depth[iy]
+        brow = cb[iy]
         for ix in range(N):
-            row[ix] = c_base(ix - HALF, y) - drow[ix]
+            row[ix] = brow[ix] - drow[ix]
     mirror(ceil)
-    return ceil, (giant, arm_l, clu_l, min_l)
+    return ceil, (giant, arm_l, clu_l, med_l, min_l)
 
 
 # ---- Quantisation and surface sampling ---------------------------------------------------------
@@ -714,11 +926,11 @@ def march(q, sx, sy, dx, dy, z):
 
 # ---- Crystals ----------------------------------------------------------------------------------
 
-def crystal_specs(stal):
+def crystal_specs(stal, cb):
     """The 33 south crystal features as (colour, kind, start or axis (x, y), n azimuth deg, z_a),
     kind 'floor' (march along -n from the start on the floor) or 'flank' (march along n from the
     axis on the ceiling)."""
-    giant, arm_l, clu_l, _ = stal
+    giant, arm_l, clu_l, _, _ = stal
     out = []
     for x in (-360.0, -290.0, -220.0, -150.0, -80.0, 160.0, 230.0, 300.0, 370.0):
         out.append((CORE, "floor", (x, -420.0), 90.0, 298.0))
@@ -727,12 +939,12 @@ def crystal_specs(stal):
     for x, z in ((-40.0, 245.0), (-12.0, 205.0), (22.0, 170.0)):
         out.append((CORE, "floor", (x, -340.0), 90.0, z))
     for m, (x, y, _, _, length) in enumerate(clu_l):
-        tip = c_base(x, y) - length
+        tip = cb_at(cb, x, y) - length
         out.append((CORE, "flank", (x, y), 45.0 + 72.0 * m, tip + 0.45 * length))
-    for az, z in ((-30.0, 300.0), (-90.0, 230.0), (-150.0, 165.0)):
-        out.append((MERC, "flank", (giant[0], giant[1]), az, z))
+    for az, frac in ((-30.0, 0.733), (-90.0, 0.469), (-150.0, 0.218)):
+        out.append((MERC, "flank", (giant[0], giant[1]), az, GIANT_TIP_M + frac * giant[4]))
     for k, (x, y, _, _, length) in enumerate(arm_l):
-        tip = c_base(x, y) - length
+        tip = cb_at(cb, x, y) - length
         out.append((MERC, "flank", (x, y), -10.0 - 9.0 * k + 180.0, tip + 0.45 * length))
     for phi in (-45.0, 202.5, 247.5):
         pr = math.radians(phi)
@@ -748,12 +960,12 @@ def norm_deg(a):
     return a - 180.0
 
 
-def crystals(fq, cq, stal):
+def crystals(fq, cq, stal, cb):
     """The 66 crystal features (south then images) and the number of blocks whose host was not
     found."""
     south = []
     misses = 0
-    for seed, (colour, kind, (sx, sy), az, za) in enumerate(crystal_specs(stal)):
+    for seed, (colour, kind, (sx, sy), az, za) in enumerate(crystal_specs(stal, cb)):
         ar = math.radians(az)
         nx, ny = math.cos(ar), math.sin(ar)
         tx, ty = -ny, nx
@@ -876,6 +1088,81 @@ def png16_bytes(q):
             + chunk(b"IEND", b""))
 
 
+# ---- Sight lines -------------------------------------------------------------------------------
+
+SPAWN_RECTS = [(-370.0, -56.0, -428.0, -422.0), (-54.0, 38.0, -428.0, -376.0), (152.0, 370.0, -428.0, -422.0)]
+
+
+def lattice(x0, x1, y0, y1, step=12.0):
+    """nx = max(1, floor(width / step)) columns at x0 + (i + 0.5) width / nx, the same in y."""
+    nx = max(1, int((x1 - x0) // step))
+    ny = max(1, int((y1 - y0) // step))
+    return [(x0 + (i + 0.5) * (x1 - x0) / nx, y0 + (j + 0.5) * (y1 - y0) / ny) for i in range(nx) for j in range(ny)]
+
+
+def in_box_plan(x, y):
+    """Whether (x, y) lies in an overhang box rectangle |x| <= 31 m, 352 m <= |y| <= 370 m."""
+    return abs(x) <= 31.0 and 352.0 <= abs(y) <= 370.0
+
+
+def ground(fq, x, y):
+    """The floor by the two-triangle rule, at least 280 m inside a box rectangle."""
+    z = surface_at(fq, x, y)
+    if in_box_plan(x, y):
+        z = max(z, 280.0)
+    return z
+
+
+def clear(fq, cq, a, b):
+    """Whether none of the points k / n of segment a -> b, k = 1..n-1, n = floor(|b - a|), has
+    z >= ceiling, z <= floor or lies inside a box (z in [268, 280] m over a box rectangle)."""
+    ax, ay, az = a
+    bx, by, bz = b
+    n = int(math.sqrt((bx - ax) ** 2 + (by - ay) ** 2 + (bz - az) ** 2))
+    for k in range(1, n):
+        t = k / n
+        x = ax + (bx - ax) * t
+        y = ay + (by - ay) * t
+        z = az + (bz - az) * t
+        if z >= surface_at(cq, x, y) or z <= surface_at(fq, x, y):
+            return False
+        if 268.0 <= z <= 280.0 and in_box_plan(x, y):
+            return False
+    return True
+
+
+def sight_lines(fq, cq):
+    """(bastion pct, spawn pct): the visible share of the pairs (team-1 spawn, bastion and flag
+    points) x (team-2 bastion points and flag), and of (team-1 spawn points) x (team-2 spawn
+    points). An observer's eye is ground + 2 m; a team-2 point's body is ground + 1 m and + 2 m; the
+    team-2 flag is (0, 356 m) at 280.5, 281.5 and 283 m. A pair is visible when a segment from the
+    eye to any target point is clear. Team 2 -> team 1 is the same by point symmetry."""
+    spawn = [p for r in SPAWN_RECTS for p in lattice(*r)]
+    bastion = lattice(*B1)
+
+    def eye(p):
+        return (p[0], p[1], ground(fq, p[0], p[1]) + 2.0)
+
+    def body(p):
+        x, y = -p[0], -p[1]
+        z = ground(fq, x, y)
+        return [(x, y, z + 1.0), (x, y, z + 2.0)]
+
+    flag_t = [(0.0, FLAG_Y, 280.5), (0.0, FLAG_Y, 281.5), (0.0, FLAG_Y, 283.0)]
+
+    def share(observers, targets):
+        vis = 0
+        for p in observers:
+            e = eye(p)
+            for tgt in targets:
+                if any(clear(fq, cq, e, q) for q in tgt):
+                    vis += 1
+        return 100.0 * vis / (len(observers) * len(targets))
+
+    return (share(spawn + bastion + [(0.0, -FLAG_Y)], [body(p) for p in bastion] + [flag_t]),
+            share(spawn, [body(p) for p in spawn]))
+
+
 # ---- Guards and build --------------------------------------------------------------------------
 
 def ramp_steepest():
@@ -888,7 +1175,9 @@ def ramp_steepest():
 
 def build():
     floor, way, _ = floor_pre()
-    ceil, stal = ceiling(floor, way)
+    bowl_slope, bowl_counter = bowl_guard(floor)
+    cb = ceiling_base(floor, way)
+    ceil, stal = ceiling(floor, way, cb)
     for iy in range(N):
         y = iy - HALF
         for ix in range(N):
@@ -910,9 +1199,12 @@ def build():
                 clamps += 1
             if wrow[ix] and inside_outline(ix - HALF, y):
                 min_path = min(min_path, (crow[ix] - frow[ix]) / 100.0)
-    features, misses = crystals(fq, cq, stal)
+    features, misses = crystals(fq, cq, stal, cb)
+    los_bastion, los_spawn = sight_lines(fq, cq)
     stats = {"order": order, "clamps": clamps, "min_path": min_path, "misses": misses,
-             "minors": 2 * len(stal[3]), "crystals": len(features), "ramp": ramp_steepest()}
+             "minors": 2 * len(stal[4]), "mediums": 2 * len(stal[3]), "crystals": len(features), "ramp": ramp_steepest(),
+             "bowl_slope": bowl_slope, "bowl_counter": bowl_counter,
+             "los_bastion": los_bastion, "los_spawn": los_spawn}
     outputs = {NAME + ".json": (json.dumps(manifest(features), indent=2) + "\n").encode(),
                NAME + "_layer0.png": png16_bytes(fq), NAME + "_layer1.png": png16_bytes(cq),
                NAME + "_layer2.png": png16_bytes(tq)}
@@ -922,8 +1214,10 @@ def build():
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
     outputs, stats = build()
-    print("stalactite: minors {}, crystals {}, min_clearance_path_m {:.2f}".format(
-        stats["minors"], stats["crystals"], stats["min_path"]))
+    print("stalactite: minors {}, mediums {}, crystals {}, min_clearance_path_m {:.2f}, los_bastion_pct {:.2f}, "
+          "los_spawn_pct {:.2f}, bowl_slope_max_deg {:.1f}".format(
+              stats["minors"], stats["mediums"], stats["crystals"], stats["min_path"], stats["los_bastion"],
+              stats["los_spawn"], stats["bowl_slope"]))
     if stats["order"] > 0:
         print("stalactite: refusing to write: layer order guard failed ({} samples)".format(stats["order"]))
         return 1
@@ -937,6 +1231,14 @@ def main():
     if stats["misses"] > 0:
         print("stalactite: refusing to write: crystal guard failed ({} blocks without a host within 60 m)".format(
             stats["misses"]))
+        return 1
+    if stats["bowl_slope"] > 60.0 or stats["bowl_counter"] > 0:
+        print("stalactite: refusing to write: bowl guard failed (max slope {:.1f} deg, counter-slope samples {})".format(
+            stats["bowl_slope"], stats["bowl_counter"]))
+        return 1
+    if stats["los_bastion"] > 1.0 or stats["los_spawn"] > 25.0:
+        print("stalactite: refusing to write: sight-line guard failed (bastion {:.2f} %, spawn {:.2f} %)".format(
+            stats["los_bastion"], stats["los_spawn"]))
         return 1
     if "--check" in sys.argv[1:]:
         for name, data in outputs.items():
