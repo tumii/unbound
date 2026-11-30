@@ -472,6 +472,7 @@ BOWL_CAND = bowl_candidates()
 BOWL_NOISE = Noise(1, 21)
 
 
+# ISSUE 26-11-30-18 ubd_stalactite: bowl crests diagonal to the grid show a stair-step outline
 def bowl_eval(x, y):
     """The level-III bowl field at (x, y) as (z, d1, d2, nearest seed (sx, sy)).
     With d1, d2 the distances to the nearest and second-nearest seed and s = (d1 + d2) / 2,
