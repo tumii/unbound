@@ -310,10 +310,10 @@ inline constexpr MilliMeterI32 k_impaler_xs_limb_half_thickness = 5 * mm;
 /// \brief How far the impaler XS's hinge sits outside the spine's top face.
 inline constexpr MilliMeterI32 k_impaler_xs_hinge_standoff = 4 * mm;
 
-/// \brief A impaler XS half-limb's half span: each half-limb spans 88 mm from hinge to tip
+/// \brief An impaler XS half-limb's half span: each half-limb spans 132 mm from hinge to tip
 ///   (developer).
 /// \todo ISSUE 26-11-04-04 Side-arm look leftovers after the 23 cm side arms
-inline constexpr MilliMeterI32 k_impaler_xs_limb_half_span = 44 * mm;
+inline constexpr MilliMeterI32 k_impaler_xs_limb_half_span = 66 * mm;
 
 /// \brief A crossbow half-limb's half span: `k_impaler_xs_limb_half_span` for one bar,
 ///   s/m/l 90/110/130 mm; 0 for a non-crossbow.
