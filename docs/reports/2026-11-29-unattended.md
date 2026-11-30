@@ -52,4 +52,9 @@ Shoulder trunk roots start 20 mm below the ridge's top corner, so trunk and lead
 MERGED 18ef6ca, 877 unit + 15 smoke.
 Checklist: STATUS unchanged (summary holds), presentation root and lead-in sentences touched; issues touched: 26-11-25-14 deleted, no dangling link in src; PLAYTEST touched: P-REN-135 added, P-REN-128 Also line and P-REN-92 Known line dropped; KEYS unchanged; MAP unchanged (no header added or moved); plan deleted; worktree removed; no journals.
 
+### replay-capture-core
+Headless replay capture core: `--capture*` options, a lockstep replay feed on the recording-time grid, virtual-clock audio to a 48 kHz WAV and `CaptureRun` writing frame PNGs; not yet wired into `main.cpp` (that is replay-capture). One round, reviewer mergeable; its low findings filed as 26-11-30-04 (span overflow), -05 (hud path a directory), -06 (POSIX-only stdout capture in a test) and nit -07 (test and doc gaps).
+MERGED c4512a6, 881 unit + 15 smoke.
+Checklist: STATUS unchanged (summary holds), network touched: offline replay capture bullet; issues touched: four filed with code links; PLAYTEST unchanged (nothing visible yet); KEYS unchanged; MAP touched: session replay_capture_feed, app replay capture line; plan deleted; worktree removed; no journals.
+
 ## Points of attention

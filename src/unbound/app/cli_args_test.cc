@@ -343,6 +343,7 @@ TEST(CliArgsTest, ProfileFlagsCombineWithReplayInEitherOrder) {
 }
 
 // Everything written to file descriptor 1 while `body` runs.
+// ISSUE 26-11-30-06 stdout capture is POSIX-only and ignores its errors
 std::string stdoutOf(std::function<void()> const& body) {
     std::string const path = ::testing::TempDir() + "/cli_args_test_stdout.txt";
     std::cout.flush();
