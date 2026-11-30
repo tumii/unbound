@@ -91,8 +91,10 @@ void followSessionMap(FunnelState& state, ScreenState& screen, SessionView const
 ///   the funnel's team, 0 when none is picked). With a view, when
 ///   ui::suitAllowedForTeam(view.match, ui::localBodyTeam of view.local, the funnel's team (0 when
 ///   none), pending_loadout.suit, ui::bodiesInSuit(*view.others, that team, that suit)) is false,
-///   nothing is published: loadout_notice becomes app::suitFullText(that suit) shown at in.now_ns
-///   and the funnel is back at its loadout step (join_funnel.loadout_confirmed false).
+///   nothing is published: loadout_notice becomes LoadoutNotice{app::suitFullText(that suit),
+///   in.now_ns, app::suitCapReasonText(that suit, its thirds, its cap, its taken count, computed as
+///   for chooseSavedLoadout), true} and the funnel is back at its loadout step
+///   (join_funnel.loadout_confirmed false).
 /// \pre As publishRespawn.
 void confirmRespawn(FunnelState& state, ScreenState& screen, DeathState& death,
                     FrameInputs const& in, FunnelContext const& context, Vec3d const& point,
@@ -110,9 +112,14 @@ void confirmRespawn(FunnelState& state, ScreenState& screen, DeathState& death,
 bool chooseLoadout(FunnelState& state, DeathState& death, SessionView const& view,
                    std::optional<int> index, Loadout const& loadout);
 
-/// \brief Takes saved loadout row `index` (`loadout`, named `name`) as chooseLoadout does; when it
-///   was taken with a team picked and not watching, loadout_notice becomes
-///   app::loadoutSelectedText(name) shown at `now_ns`. Then, when it was taken, app_mode is
+/// \brief Takes saved loadout row `index` (`loadout`, named `name`) as chooseLoadout does. Only
+///   while a team is picked and not watching, a notice is set at `now_ns`: when it was taken,
+///   LoadoutNotice{app::loadoutSelectedText(name), now_ns, "", false}; when chooseLoadout refused
+///   it, LoadoutNotice{app::loadoutRefusedText(name), now_ns, app::suitCapReasonText(suit,
+///   view.match.suit_cap_thirds[suit], suitCap(thirds, ui::suitCapTeamSize(view.match,
+///   ui::localBodyTeam of view.local, team)), ui::bodiesInSuit(*view.others, team, suit)), true}
+///   with suit = loadout.suit and team the funnel's team. A refused pick changes nothing else (no
+///   pending loadout, pick count or screen change). Then, when it was taken, app_mode is
 ///   k_birds_eye_select_spawn and ui::spawnScreenClosesOnPick(k_loadout, state.reopen_with_spot,
 ///   `auto_close`, `tutorial`): the exit nag ends (spawn_exit_refused_at_ns resets),
 ///   leaveSpawnPicks, app_mode becomes k_playing. Nothing else is recorded: updateDeath re-spawns a

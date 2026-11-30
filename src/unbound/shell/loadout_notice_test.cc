@@ -2,8 +2,11 @@
 
 #include <gtest/gtest.h>
 
+#include <cstddef>
+#include <cstdint>
 #include <string>
 
+#include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/suit/suits.hpp"
 
 // The saved-loadout pick notice's text and its opacity over
@@ -17,6 +20,50 @@ constexpr double k_fade = k_loadout_notice_fade_s;
 TEST(LoadoutSelectedTextTest, WrapsTheNameVerbatim) {
     for (std::string const name : {"Sniper", "Heavy Disc Rush", ""}) {
         EXPECT_EQ(loadoutSelectedText(name), "Loadout " + name + " selected") << name;
+    }
+}
+
+TEST(LoadoutRefusedTextTest, WrapsTheNameVerbatim) {
+    for (std::string const name : {"Sniper", "Heavy Disc Rush", "Row 12", ""}) {
+        EXPECT_EQ(loadoutRefusedText(name), "Loadout " + name + " not selectable") << name;
+    }
+    EXPECT_EQ(loadoutRefusedText(""), "Loadout  not selectable");
+}
+
+constexpr suit::SuitType k_every_suit[] = {suit::SuitType::k_light, suit::SuitType::k_medium,
+                                           suit::SuitType::k_heavy};
+
+TEST(SuitCapReasonTextTest, AClosedSuitIsDisabledByItsDisplayName) {
+    for (suit::SuitType const s : k_every_suit) {
+        std::string const d(suit::displayName(s));
+        EXPECT_EQ(suitCapReasonText(s, 0, 0, 0), d + " suits are disabled") << d;
+        EXPECT_EQ(suitCapReasonText(s, 0, 5, 7), d + " suits are disabled") << "counts ignored";
+    }
+}
+
+TEST(SuitCapReasonTextTest, ACappedSuitNamesItsShareAndTheCountsAsGiven) {
+    struct Case {
+        std::size_t cap;
+        std::size_t taken;
+    };
+    for (suit::SuitType const s : k_every_suit) {
+        std::string const d(suit::displayName(s));
+        for (std::uint8_t const thirds : {std::uint8_t{1}, std::uint8_t{2}}) {
+            std::string const share = std::to_string(thirds) + "/3";
+            for (Case const c : {Case{2, 2}, Case{0, 0}, Case{12, 105}, Case{1, 0}}) {
+                EXPECT_EQ(suitCapReasonText(s, thirds, c.cap, c.taken),
+                          d + " is limited to " + share + " of your team (" +
+                              std::to_string(c.taken) + " of " + std::to_string(c.cap) + " taken)")
+                    << d << " " << share;
+            }
+        }
+    }
+}
+
+TEST(SuitCapReasonTextTest, AnUncappedSuitHasNoReason) {
+    for (suit::SuitType const s : k_every_suit) {
+        EXPECT_TRUE(suitCapReasonText(s, 3, 2, 2).empty());
+        EXPECT_TRUE(suitCapReasonText(s, 4, 0, 0).empty());
     }
 }
 

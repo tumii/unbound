@@ -16,9 +16,21 @@
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/mode_change.hpp"
 #include "unbound/game/player_role.hpp"
+#include "unbound/game/suit_cap.hpp"
 
 namespace unbound::shell {
 namespace {
+
+/// \brief The cap reason line for a refusal of `suit` for `team`: app::suitCapReasonText of the
+///   suit's thirds in view.match, the cap measured as ui::suitAllowedForTeam does
+///   (ui::suitCapTeamSize) and the count of other bodies already in the suit on `team`.
+std::string capReason(SessionView const& view, std::uint8_t team, suit::SuitType suit) {
+    std::uint8_t const thirds = view.match.suit_cap_thirds[static_cast<std::size_t>(suit)];
+    std::size_t const team_size = ui::suitCapTeamSize(
+        view.match, ui::localBodyTeam(view.local.has_body, view.local.state), team);
+    return app::suitCapReasonText(suit, thirds, suitCap(thirds, team_size),
+                                  ui::bodiesInSuit(*view.others, team, suit));
+}
 
 /// \brief Forgets the spot (remembered_spawn, reopen_with_spot) when the funnel's team is no
 ///   longer `team_before`.
@@ -157,7 +169,8 @@ void confirmRespawn(FunnelState& state, ScreenState& screen, DeathState& death,
         if (!ui::suitAllowedForTeam(
                 in.view->match, ui::localBodyTeam(in.view->local.has_body, in.view->local.state),
                 team, suit, ui::bodiesInSuit(*in.view->others, team, suit))) {
-            state.loadout_notice = LoadoutNotice{app::suitFullText(suit), in.now_ns};
+            state.loadout_notice = LoadoutNotice{app::suitFullText(suit), in.now_ns,
+                                                 capReason(*in.view, team, suit), true};
             state.join_funnel.loadout_confirmed = false;
             return;
         }
@@ -189,9 +202,17 @@ void chooseSavedLoadout(FunnelState& state, ScreenState& screen, DeathState& dea
                         SessionView const& view, int index, Loadout const& loadout,
                         std::string_view name, std::int64_t now_ns, bool auto_close,
                         bool tutorial) {
-    if (!chooseLoadout(state, death, view, index, loadout)) return;
-    if (state.join_funnel.team.has_value() && !state.join_funnel.watching) {
-        state.loadout_notice = LoadoutNotice{app::loadoutSelectedText(name), now_ns};
+    bool const noticed = state.join_funnel.team.has_value() && !state.join_funnel.watching;
+    if (!chooseLoadout(state, death, view, index, loadout)) {
+        if (noticed) {
+            state.loadout_notice =
+                LoadoutNotice{app::loadoutRefusedText(name), now_ns,
+                              capReason(view, *state.join_funnel.team, loadout.suit), true};
+        }
+        return;
+    }
+    if (noticed) {
+        state.loadout_notice = LoadoutNotice{app::loadoutSelectedText(name), now_ns, {}, false};
     }
     if (screen.app_mode == AppMode::k_birds_eye_select_spawn &&
         ui::spawnScreenClosesOnPick(ui::FunnelPick::k_loadout, state.reopen_with_spot, auto_close,
