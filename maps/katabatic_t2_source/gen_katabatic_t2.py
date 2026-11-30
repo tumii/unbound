@@ -13,7 +13,7 @@ piece's yaw_deg is the frame yaw plus the piece yaw):
 - pad frame: the svpad interior instance, z relative to its z. Tower frame: the stowr6 instance.
 
 Removed (by centre in the named frame):
-- base: in base frame B, |x| <= 40 m, |y| <= 56 m (the plate outline and its 6 m bevel with 9 m
+- base: in base frame B, |x| <= 40 m, |y| <= 56 m (the plate outline and its 6 m bevel with 3 m
   to spare in x and 2 m in y), z in [-23, 117] m; 289 per team;
 - pad: in the svpad frame, |u|, |v| <= 42 m, z in [-20, 120] m; 47 per team;
 - tower: |u|, |v| <= 40 m, z in [51.4, 54.6] m; 17 (team 1), at least 10 (team 2);
@@ -21,8 +21,9 @@ Removed (by centre in the named frame):
 
 Clipped: every kept box in the stowr6 frame with |u|, |v| <= 40 m whose bottom lies in
 [53.95, 61.95) m (the room walls standing on the top deck) is cut back to the deck's footprint,
-u -7..7 and, unless it carries top insets, v -11..10.5, so nothing of the room overhangs the
-balconies (a box already inside to 1 mm is left as it is); 15 per team.
+u -7..7 and, unless it carries top insets, v -11..10.5, so nothing of the room walls overhangs the
+balconies (a box already inside to 1 mm is left as it is; the roof above, from 62 m, keeps its
++u eave over the balcony); 15 per team.
 
 Authored, appended after the kept structures in the order team 1 base, team 2 base, team 1 pad,
 team 2 pad, team 1 tower, team 2 tower; every piece "ground_relative": false:
