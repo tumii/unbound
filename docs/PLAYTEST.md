@@ -1683,6 +1683,25 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
        - a camera inside terrain in the wide shot (fix the example's eye and note it in the result).
   2. Add `--capture-track generated/capture/nope.track` to step 1's command, with a new directory.
      - Correct: it exits at once with `--capture-track: cannot read generated/capture/nope.track`, and no window or directory is created.
+- P-REP-24 Slow-motion capture (unphotographed: the scene viewer cannot show a capture). Run it outside the sandbox (GPU):
+  ```sh
+  bazel build //src/unbound/app:main //tools/scene_replay:scene_replay
+  tools/scene_replay/scenes/demo_b_clutch_capture.sh
+  ./play --replay generated/scene_replay/demo_b_clutch_capture.ubreplay --capture generated/capture/demo_b_slowmo --capture-track tools/capture/examples/demo_b_slowmo.track
+  python3 tools/capture/mux.py generated/capture/demo_b_slowmo generated/capture/demo_b_slowmo.mp4
+  ```
+  - Correct:
+    - the summary reports about 378 frames (about 6.3 s);
+    - Alpha walks in at normal speed and eases into slow motion from 0.2 s of recording time. The capture and banner fall in or just before the slow stretch (the scene only promises a capture within 0.5 s); then the replay eases back to normal speed;
+    - the motion never stutters through the ramps;
+    - the footsteps and the capture sound slow down and drop in pitch with the picture, and recover;
+    - the orbit and the final cut to Alpha's view come at normal speed.
+  - Wrong:
+    - 241 frames (speed keys ignored);
+    - a hard jump into slow motion;
+    - sound at normal pitch during slow motion, or sound drifting off the picture after the ramp;
+    - judder during the ramp.
+  - Over-corrected: audible pitch "stairs" during the ramps. The pitch moves in 5 % steps by design, so note how audible they are; a finer pitch is a follow-up.
 
 ## FUNNEL Spawn screen column
 
@@ -1726,10 +1745,21 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
 - P-SHELL-03 2D backend: `./play` with the 2D renderer. C swaps to 3D on the way into mouselook; the map screen pick works; the HUD layout file edited on disk reloads within a second (Wrong: a pick landing off the cursor, no reload).
 - P-SHELL-04 Replay: `./play --replay FILE`. The viewer is followed in first person; the time-scale and seek keys work; the spectator keys cut cameras (Wrong: a key ignored or acting twice).
 - P-SHELL-05 One-frame shifts: change FOV, HUD layout and sensitivity in the settings menu while moving: each applies on the next frame (Wrong: a change that does not apply, or flickers back). Type a chat line and press Enter: the field closes and the line is sent (Wrong: the field stays open, the line is sent twice, Enter leaks into play). Hold fire while pressing C, a bound `bind_toggle_slice_view` and F5: the frame of the switch may aim from the old view for one frame, never more (Wrong: a shot or the trajectory tube visibly off for longer than a flicker). In spectator follow, turn the wheel: the follow distance changes smoothly.
-- P-SHELL-06 Map load box, at 1280x720 and 1920x1080 (unphotographed: the scene viewer cannot stage it). (a) Local play on `drop`: `/force map ubd_skatepark`. Correct: after the 3 s countdown "loading skatepark (<mode>)" appears centred, the picture freezes for the load with the box visible, the spawn screen of skatepark appears with the box still up for about a second, then the box goes. Wrong: no box, a box only after the freeze, a box that stays. (b) Join a host that runs another map than your config's. Correct: "loading <host's map>" instead of only "Connecting" (no mode, or the host's real mode; never "(roam)" on a non-roam host). (c) Hosted map vote that also changes the mode: countdown, then the box, without a mode or with the new one, never the old one.
-- P-SHELL-07 Host map-load box (1280x720 and 1920x1080). (a) `./play --host` on `drop`, `/force map ubd_rabbit_hole`. Correct: the 3 s countdown, then "loading rabbit_hole (<mode>)" centred during the whole freeze, then the spawn screen with the box for about a second more. Wrong: a freeze with no box, the box only after the freeze. (b) Same with a passed `/vote skatepark ctf` and one joiner: both screens show the box during their freeze, the host's naming "(ctf)". (c) Local play (`./play`, PLAY LOCAL), `/force map ubd_skatepark`: the box during the freeze (no countdown in local play). Over-corrected: a box on `/force restart` or `/force mode`; a box that stays up. Unphotographed: the scene viewer cannot stage a host map change.
+- P-SHELL-06 Map load box, at 1280x720 and 1920x1080 (unphotographed: the scene viewer cannot stage it). (a) Local play on `drop`: `/force map ubd_skatepark`. Correct: after the 3 s countdown "loading skatepark (<mode>)" appears centred, the box shows the load's steps as P-SHELL-09 describes (the world stays drawn during the server step, then black around the box), the spawn screen of skatepark appears with the box still up for about a second, then the box goes. Wrong: no box, a box only after the load, a box that stays. (b) Join a host that runs another map than your config's. Correct: "loading <host's map>" instead of only "Connecting" (no mode, or the host's real mode; never "(roam)" on a non-roam host). (c) Hosted map vote that also changes the mode: countdown, then the box, without a mode or with the new one, never the old one.
+- P-SHELL-07 Host map-load box (1280x720 and 1920x1080). (a) `./play --host` on `drop`, `/force map ubd_rabbit_hole`. Correct: the 3 s countdown, then "loading rabbit_hole (<mode>)" centred during the whole load (its steps as P-SHELL-09), then the spawn screen with the box for about a second more. Wrong: a load with no box, the box only after the load. (b) Same with a passed `/vote skatepark ctf` and one joiner: both screens show the box during their load, the host's naming "(ctf)". (c) Local play (`./play`, PLAY LOCAL), `/force map ubd_skatepark`: the box during the load (no countdown in local play). Over-corrected: a box on `/force restart` or `/force mode`; a box that stays up. Unphotographed: the scene viewer cannot stage a host map change.
 - P-SHELL-08 Window icon (Linux, KDE Plasma Wayland; previews: `bazel run -c opt //src/unbound/app:app_icon_preview -- $PWD/generated/app_icon`): `./play`, windowed and borderless. Correct: the taskbar entry, Alt+Tab and the title bar show the black shield with a green glowing rim and the glowing U (spike on the right leg's top, a smaller spike inside the left leg); transparent round the shield with a soft green halo; sharp at 2x display scale. Wrong: a generic or Wayland icon (look for `[icon] window icon not set:` on stdout and report the message); a black or white square behind the shield; the U's outline vanished. Known: the U's core glows rather than reading hollow (ISSUE 26-11-25-20). Over-corrected: a halo so strong the shield edge blurs into the taskbar colour.
 
+- P-SHELL-09 Map-change progress box (unphotographed: the scene viewer cannot stage a map change), at 1280x720 and 1920x1080, 3D.
+  - (a) `./play --host` on `drop`, `/force map dangerous_crossing_t2`.
+    - Correct: after the countdown the box shows "loading dangerous_crossing_t2 (<mode>)", a bar and 7 lines, the first "[>] server loads map" with a growing time over the still-drawn world. Then the screen turns black around the box while the lines tick to "[x]" one by one and the bar fills. Then the spawn screen with all lines "[x]" and a "total" line for about a second.
+    - stdout has 7 `[load]` lines and a total.
+  - (b) Local play (`./play`, PLAY LOCAL), `/force map ubd_skatepark`: as (a).
+  - (c) A joiner on (a)'s host: 6 lines, no server step.
+  - (d) Repeat (a) with `render_mode = 2d`: 4 lines.
+  - (e) Close the window during the black phase: the game exits without a crash.
+  - Wrong: lines out of order, a bar that goes backwards, a step stuck at "[>]", a box cut at the screen edge, no hold.
+  - Over-corrected: a box on `/force restart` or `/force mode`.
+  - Known: if a renderer stage fails and the renderer is recreated, the box holds with that step stuck at "[>]" (ISSUE 26-11-30-13).
 ## CFG Config and front end
 - P-CFG-01 In-game menu (Escape): live rebinds, sensitivity, identity apply and feel right.
 - P-CFG-02 Advanced options: Esc hides glow %, third-person distance/height/side, FOV step/transition, spectator speeds, `tutorial_completed`, raw hud/loadout lines; hud section keeps "Edit in browser", loadouts "Open loadout screen"; a section with only advanced fields says "(advanced fields hidden)".

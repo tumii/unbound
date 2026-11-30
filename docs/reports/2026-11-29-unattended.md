@@ -120,4 +120,14 @@ Between level forward and forward-down jets the shoulder orbs slide straight out
 MERGED dc13c57, 891 unit + 16 smoke.
 Checklist: STATUS unchanged; presentation touched: shoulder pass slide; issues unchanged; PLAYTEST touched: P-REN-138 (the plan's P-REN-137 was taken by renderer-map-swap); KEYS unchanged; MAP unchanged; plan deleted; worktree removed; no journals.
 
+### replay-speed-capture
+Captures follow a track's speed keys: frames at the remap's recording time, published speed per grid point (pitch in 5 % steps), one-shots stamped at the remapped video time; speed ramps capped at 10 minutes (my addendum, from the speed-remap review). Two fix rounds: (1) the tester found one-shots inside a ramp 187 µs off (timed with the snapped clock rate across a grid step; now re-stamped from their recording time); (2) my ramp cap had leaked into camera blends, plus the tape-epoch promise and a stale precondition. I read round 2's one-condition code diff myself instead of a reviewer rerun. Merged without art-critic pictures (a capture cannot be shot): P-REP-24.
+MERGED d8781f9, 892 unit + 16 smoke.
+Checklist: STATUS unchanged; network touched: capture follows speed keys; issues unchanged; PLAYTEST touched: P-REP-24; KEYS unchanged; MAP unchanged; plan deleted; worktree removed; no journals.
+
+### map-load-progress
+A map change on the main thread runs as a staged load: a progress box with a checklist, bar and per-step times over black loading frames, and one stdout line per step. Clean round 1 (reviewer nits); its 5 GPU tests skip in the sandbox and passed on the display. The failure path's stuck checklist became 26-11-30-13. Merged without pictures (the viewer cannot stage a map change): P-SHELL-09; P-SHELL-06/07 lost their "freeze" wording.
+MERGED 7be43b4, 894 unit + 16 smoke (+ 5 GPU tests on the display).
+Checklist: STATUS unchanged; presentation touched: session map loads; issues touched: 26-11-30-13 filed with its code link; PLAYTEST touched: P-SHELL-09, P-SHELL-06/07 rewritten; KEYS unchanged; MAP unchanged (new shell leaf and app target covered by their module lines); plan deleted; worktree removed; no journals.
+
 ## Points of attention
