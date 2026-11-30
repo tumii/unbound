@@ -84,6 +84,7 @@ inline constexpr std::array<SteadyPitchEntry, 51> k_steady_pitch_intervals{{
     {suit::SuitType::k_medium,
      weapon::WeaponType::k_grenade_launcher_m,
      {.min_deg = -89, .max_deg = 50}},
+    // ISSUE 26-11-30-10 Medium side-arm support rows below -40 have no effect
     {suit::SuitType::k_medium, weapon::WeaponType::k_pistol, {.min_deg = -89, .max_deg = 50}},
     {suit::SuitType::k_medium, weapon::WeaponType::k_revolver, {.min_deg = -89, .max_deg = 50}},
     {suit::SuitType::k_medium, weapon::WeaponType::k_shotgun, {.min_deg = -89, .max_deg = 50}},
