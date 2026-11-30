@@ -1595,5 +1595,52 @@ TEST_P(PackRidgeTest, MercSuitMeshesDrawTheFallAndRootEveryMainStiltInIt) {
     EXPECT_GT(mains, 0);
 }
 
+// --- the anvil ---
+
+// Only the heavy's ridge carries an anvil (its arm sockets sit off the ridge's top).
+TEST(SpineAnvilTest, OnlyTheHeavyHasAnAnvil) {
+    EXPECT_FALSE(spineAnvil(suit::SuitType::k_light).has_value());
+    EXPECT_FALSE(spineAnvil(suit::SuitType::k_medium).has_value());
+    EXPECT_TRUE(spineAnvil(suit::SuitType::k_heavy).has_value());
+}
+
+// The anvil overhangs the ridge's top, stands above the pack's top and reaches forward past the
+// pack's rear.
+TEST(SpineAnvilTest, TheAnvilIsWiderThanTheRidgeTopAboveThePackTopAndForeOfTheRear) {
+    suit::SuitType const suit = suit::SuitType::k_heavy;
+    std::optional<SpineAnvil> const anvil = spineAnvil(suit);
+    ASSERT_TRUE(anvil.has_value());
+    double const top = topOf(suit);
+    EXPECT_GT(anvil->half_width, spineRidgeHalfWidthMm(suit, top));
+    EXPECT_GT(anvil->top, top);
+    EXPECT_GT(anvil->front, rearPlane(suit));
+}
+
+// The anvil's middle and its outer top corner region are ridge (neither is carved on the heavy at
+// rest: no firable column or helmet sweep reaches them).
+TEST(SpineAnvilTest, TheAnvilsMiddleAndUpperFlankAreInsideTheRidge) {
+    suit::SuitType const suit = suit::SuitType::k_heavy;
+    std::optional<SpineAnvil> const anvil = spineAnvil(suit);
+    ASSERT_TRUE(anvil.has_value());
+    double const t = k_pack_shell_mm;
+    double const f = (rearPlane(suit) + anvil->front) / 2.0;
+    EXPECT_LE(spineRidgeOutsideMm(suit, 0.0, f, (topOf(suit) + anvil->top) / 2.0), 0.0);
+    EXPECT_LE(spineRidgeOutsideMm(suit, anvil->half_width - (2.0 * t), f, anvil->top - (2.0 * t)),
+              0.0);
+}
+
+// The ridge's bounds cover the anvil grown by the shell.
+TEST(SpineAnvilTest, TheRidgeBoundsCoverTheAnvil) {
+    suit::SuitType const suit = suit::SuitType::k_heavy;
+    std::optional<SpineAnvil> const anvil = spineAnvil(suit);
+    ASSERT_TRUE(anvil.has_value());
+    double const t = k_pack_shell_mm;
+    PackBounds const box = spineRidgeBounds(suit);
+    EXPECT_GE(box.high[0], anvil->half_width + (2.0 * t));
+    EXPECT_LE(box.low[0], -(anvil->half_width + (2.0 * t)));
+    EXPECT_GE(box.high[1], anvil->front + t);
+    EXPECT_GE(box.high[2], anvil->top + (2.0 * t));
+}
+
 }  // namespace
 }  // namespace unbound::render3d
