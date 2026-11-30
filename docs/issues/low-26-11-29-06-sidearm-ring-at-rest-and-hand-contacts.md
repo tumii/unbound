@@ -8,7 +8,7 @@ The ring is drawn only while the side arm is on its arc. Left open:
 - the held ring crosses the right hand (heavy 15 to 16 mm, medium 2 to 3 mm);
 - the open thumb cuts the shotgun and the thumper at the hand-over (up to 12 mm);
 - after the put-away the leaving palm brushes the resting gun (up to 6 mm, accepted for now), and the settled small-tube hold overlaps the resting side arm by 4 to 6 mm;
-- the wrist crossbows' hand clearance with folded limbs is unmeasured.
+- the impaler XS' hand clearance with folded limbs is unmeasured.
 
 Taste for the developer: on the arc the ring reads as a needle or fork at 720p on the light and medium.
 
