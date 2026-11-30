@@ -3356,6 +3356,7 @@ cc_library(
     hdrs = ["structure_renderer.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":cutaway",
         ":depth_only_frag",
         ":detail_level",
         ":distance_fog",

@@ -2145,7 +2145,7 @@ class Renderer3d final : public Renderer {
                 m_terrain->render(cmd, pass, mvp_f, view_frustum, cam_x, cam_y, cam_z, map_select,
                                   rubber, lights, scene_light, shadow, false);
                 m_structure->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z, map_select, rubber,
-                                    lights, scene_light, shadow);
+                                    lights, scene_light, shadow, false);
                 if (map_select && s.show_spawn_zones) {
                     // ISSUE 26-11-01-01 The veil ends past the map edge, inside the screen.
                     m_spawn_zones->render(cmd, pass);
@@ -2166,7 +2166,7 @@ class Renderer3d final : public Renderer {
                 m_structure->renderOutlineSurfaces(cmd, mvp_f, cam_x, cam_y, cam_z, map_select,
                                                    static_cast<std::uint32_t>(m_width),
                                                    static_cast<std::uint32_t>(m_height),
-                                                   detail_scale);
+                                                   detail_scale, false);
                 m_entity->prepare(cmd);
             });
         if (!screenshot_buf.empty()) {
