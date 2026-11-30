@@ -17,6 +17,7 @@
 #include "src/unbound/render/fov.hpp"
 #include "src/unbound/render/spectator_hud_geometry.hpp"
 #include "src/unbound/render/speed_unit.hpp"
+#include "src/unbound/shell/camera_track.hpp"
 #include "src/unbound/shell/color_settings.hpp"
 #include "src/unbound/shell/follow_camera_pose.hpp"
 #include "src/unbound/shell/funnel.hpp"
@@ -746,6 +747,21 @@ class Frame {
         context.ego_lock_face = m_in.ego_lock_face;
         m_out.frame = assembleFrame(m_s.assembly, m_frame_in, context, m_s.screen, m_s.cameras,
                                     m_s.death, m_s.funnel, m_s.reload);
+        if (m_session.replay_mode && m_session.camera_track && m_view.replay_playback.active) {
+            std::optional<CameraTrackShot> const shot =
+                cameraTrackShot(*m_session.camera_track,
+                                displayedRecordingNs(m_view.replay_playback, sub_tick_frac),
+                                *m_view.others, sub_tick_frac, m_out.controls.fov_target_deg);
+            if (shot) {
+                m_out.frame.scene.camera_override = shot->pose;
+                m_out.frame.scene.fly_active = true;
+                m_out.frame.scene.follow_first_person = false;
+                m_out.frame.scene.look_heading_yaw = shot->pose.yaw_rad;
+                m_out.frame.scene.look_view_pitch = shot->pose.pitch_rad;
+                m_out.frame.scene.fov_target_deg = shot->fov_deg;
+                m_out.frame.scene.fov_transition_ms = 0.0;
+            }
+        }
 
         DeathState const& death = m_s.death;
         if (m_playing && !m_panels.settings_open && !m_panels.loadout_screen_open &&

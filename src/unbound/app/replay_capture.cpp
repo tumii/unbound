@@ -7,7 +7,9 @@
 #include <sstream>
 #include <string_view>
 #include <system_error>
+#include <utility>
 
+#include "src/unbound/shell/camera_track.hpp"
 #include "src/unbound/shell/hot_reload.hpp"
 #include "unbound/common/playback_speed.hpp"
 
@@ -88,16 +90,21 @@ bool applyCaptureFlag(std::string const& flag, std::string const& value, Capture
         options->hud_set = value;
         return true;
     }
+    if (flag == "--capture-track") {
+        if (value.empty()) return false;
+        options->track_path = value;
+        return true;
+    }
     if (value != "first" && value != "third") return false;
     options->third_person = value == "third";
     return true;
 }
 
-/// \brief Whether `flag` is one of the eight capture flags parseCaptureOptions knows.
+/// \brief Whether `flag` is one of the nine capture flags parseCaptureOptions knows.
 bool isCaptureFlag(std::string const& flag) {
     return flag == "--capture" || flag == "--capture-fps" || flag == "--capture-size" ||
            flag == "--capture-from" || flag == "--capture-to" || flag == "--capture-speed" ||
-           flag == "--capture-hud" || flag == "--capture-view";
+           flag == "--capture-hud" || flag == "--capture-view" || flag == "--capture-track";
 }
 
 }  // namespace
@@ -185,6 +192,24 @@ std::optional<std::string> applyCaptureHud(std::string const& config_dir, std::s
     if (!parsed.warnings.empty()) return "--capture-hud: " + path + ": " + parsed.warnings.front();
     shell::copyHudDomainFields(parsed.config, config);
     return std::nullopt;
+}
+
+CaptureTrackLoad loadCaptureTrack(std::string const& path) {
+    std::string const unreadable = "--capture-track: cannot read " + path;
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(path, ec)) return {nullptr, unreadable};
+    std::ifstream file(path, std::ios::binary);
+    if (!file) return {nullptr, unreadable};
+    std::ostringstream text;
+    text << file.rdbuf();
+    if (file.bad()) return {nullptr, unreadable};
+    shell::CameraTrackParse parsed = shell::parseCameraTrack(text.str());
+    if (!parsed.error.empty()) {
+        std::string const where =
+            parsed.line == 0 ? path : path + ":" + std::to_string(parsed.line);
+        return {nullptr, "--capture-track: " + where + ": " + parsed.error};
+    }
+    return {std::make_shared<shell::CameraTrack const>(std::move(*parsed.track)), ""};
 }
 
 }  // namespace unbound::app

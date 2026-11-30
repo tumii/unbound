@@ -1,0 +1,5 @@
+# demo_b clutch capture: behind Alpha through the capture, orbit at the stand, a wide shot, Alpha's own view.
+follow  @0                 0 eye 0,-3500,1800 at 0,3000,1000
+orbit   @1000 smooth 500   0 radius 4000 height 1000 rate 45 phase 180
+look_at @2500              0 eye -184553,-469373,102036 fov 70
+pov     @3500
