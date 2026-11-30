@@ -891,8 +891,11 @@ class ReplayCameraTrackTest : public ReplayStartCameraTest {
    protected:
     static constexpr double k_frac = 0.5;
 
-    static std::shared_ptr<SessionView> trackView() {
+    bool m_inactive = false;
+
+    std::shared_ptr<SessionView> trackView() const {
         auto v = replayView(true);
+        v->replay_playback.active = !m_inactive;
         v->replay_playback.start_ns = 0;
         v->replay_playback.end_ns = 10'000'000'000;
         v->replay_playback.position_ns = 2'000'000'000;
@@ -970,6 +973,41 @@ TEST_F(ReplayCameraTrackTest, ATrackShotReplacesTheDrawnCameraAndFov) {
     EXPECT_DOUBLE_EQ(scene.fov_target_deg, 60.0);
     EXPECT_DOUBLE_EQ(scene.fov_transition_ms, 0.0);
     EXPECT_EQ(scene.follow_active, plain.frame.scene.follow_active);
+    expectSameListener(plain, tracked);
+}
+
+TEST_F(ReplayCameraTrackTest, TheShotIsTakenAtTheDisplayedTimeNotThePlaybackPosition) {
+    // The second key sits at position_ns, after the displayed time of a mid-tick frame.
+    auto const track = parsed(
+        "pose @0 eye 0,0,0 at 1000,0,0 fov 50\n"
+        "pose @2000 eye 0,0,500 at 0,1000,0 fov 70\n");
+    PlaybackView const pb = trackView()->replay_playback;
+    std::int64_t const shown = displayedRecordingNs(pb, k_frac);
+    ASSERT_LT(shown, pb.position_ns);
+    auto const at_shown = cameraTrackShot(*track, shown, {}, k_frac, 90.0);
+    auto const at_position = cameraTrackShot(*track, pb.position_ns, {}, k_frac, 90.0);
+    ASSERT_TRUE(at_shown && at_position);
+    ASSERT_NE(at_shown->fov_deg, at_position->fov_deg);
+    auto const [plain, tracked] = twinFrames(track);
+    auto const& scene = tracked.frame.scene;
+    ASSERT_TRUE(scene.camera_override.has_value());
+    EXPECT_DOUBLE_EQ(scene.camera_override->position_mm.z, at_shown->pose.position_mm.z);
+    EXPECT_DOUBLE_EQ(scene.camera_override->yaw_rad, at_shown->pose.yaw_rad);
+    EXPECT_DOUBLE_EQ(scene.fov_target_deg, at_shown->fov_deg);
+}
+
+TEST_F(ReplayCameraTrackTest, ATrackIsIgnoredOutsideAnActiveReplay) {
+    auto const track = parsed("pose @0 eye 1000,-2000,3000 at 5000,4000,500 fov 60");
+    m_session.replay_mode = false;
+    {
+        auto const [plain, tracked] = twinFrames(track);
+        expectSameCamera(plain, tracked);
+        expectSameListener(plain, tracked);
+    }
+    m_session.replay_mode = true;
+    m_inactive = true;
+    auto const [plain, tracked] = twinFrames(track);
+    expectSameCamera(plain, tracked);
     expectSameListener(plain, tracked);
 }
 

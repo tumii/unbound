@@ -278,12 +278,27 @@ TEST(ParseCameraTrackTest, ErrorMessagesNameTheirLine) {
                 "a blend cannot start from pov");
 }
 
-TEST(ParseCameraTrackTest, ABadTimeNamesItsToken) {
-    CameraTrackParse const p = parseCameraTrack("pov @5");
-    EXPECT_EQ(p.line, 1);
-    // The Doxygen's '<token>' is the time token; either reading of it ends in "5'".
-    EXPECT_EQ(p.error.rfind("invalid time '", 0), 0U) << p.error;
-    EXPECT_EQ(p.error.substr(p.error.size() - 2), "5'") << p.error;
+TEST(ParseCameraTrackTest, ABadTimeNamesItsWholeTokenWithTheAt) {
+    expectError("pov @5", 1, "invalid time '@5'");
+    expectError("pov @-10", 1, "invalid time '@-10'");
+    expectError("pov @", 1, "invalid time '@'");
+}
+
+TEST(ParseCameraTrackTest, ATrailingPhaseOrFovWithoutAValueNeedsIt) {
+    expectError("orbit @0 1 radius 1 height 1 rate 1 phase", 1, "orbit needs 'phase'");
+    expectError("pose @0 eye 0,0,0 at 1,0,0 fov", 1, "pose needs 'fov'");
+}
+
+TEST(ParseCameraTrackTest, TimesAndBlendEndsBeyondTheInt64NsRangeAreInvalid) {
+    // INT64_MAX ns is 9223372036854.775807 ms.
+    expectAccepted("pov @9223372036850");
+    expectError("pov @9223372036860", 1, "invalid time '@9223372036860'");
+    std::string const first = "pose @0 eye 0,0,0 at 1,0,0\n";
+    expectAccepted(first + "pose @9223372036840 linear 10 eye 0,0,0 at 1,0,0");
+    expectError(first + "pose @9223372036850 linear 10 eye 0,0,0 at 1,0,0", 2,
+                "invalid linear duration '10'");
+    expectError(first + "pose @1000 smooth 9223372036850 eye 0,0,0 at 1,0,0", 2,
+                "invalid smooth duration '9223372036850'");
 }
 
 TEST(ParseCameraTrackTest, TheFirstFailureTopToBottomWins) {
