@@ -620,10 +620,11 @@ EntityMeshData seatedCascade(CastFrame const& frame, TorsoBox const& box, double
 /// \brief The `k_spine_chevrons` chevrons down the rear of `suit`'s spine ridge with rear inset
 ///   `inset`, in the frame of the chest bone's rest joint `chest_joint`. The stack is a cascade on
 ///   the ridge's outline as a `TorsoBox`, seated by `spineRidgeRearSeat` at base offset
-///   `k_plate_seat_gap`, lit for `k > 0`. Its top is `spineRidgeWholeSectionTopMm`, clear of the
-///   socket's boss and of the crown, and at most `k_spine_chevron_socket_gap_mm` below the lowest
-///   box of `tubeRootSockets(suit, inset)`, so the stack hangs under the tube-root socket. Columns
-///   run from `+x`, so the plate faces `-z`.
+///   `k_plate_seat_gap`, lit for `k > 0`. Its top is the lower of two heights:
+///   `spineRidgeWholeSectionTopMm`, and `k_spine_chevron_socket_gap_mm` below the bottom
+///   (`low[2]`) of the lowest box of `tubeRootSockets(suit, inset)`. The first keeps it clear of
+///   the socket's boss and of the crown; the second, on a suit with a tube-root socket, hangs the
+///   stack at least that gap under the socket. Columns run from `+x`, so the plate faces `-z`.
 EntityMeshData spineChevrons(suit::SuitType suit, ArmorLayout const& layout,
                              FrameOffsetMm chest_joint, double inset) {
     BodyLandmarks const landmarks = bodyLandmarks(suitGeometry(suit).body_proportions);

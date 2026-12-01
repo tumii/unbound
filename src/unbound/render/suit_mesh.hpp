@@ -454,10 +454,11 @@ void bakeSkinRingFrom(EntityMeshData& mesh, MeshAxis along, std::span<EntityVert
 ///     3 rows x `2K + 1` columns down the ridge's rear, counted from the top, the first unlit, each
 ///     non-empty, no grid cell folded, each cell a closed slab of positive volume, lit as the
 ///     chest's cascade: placed as a cascade on the ridge's outline (half width
-///     `spineRidgeHalfWidthMm`), top the lower of `spineRidgeWholeSectionTopMm`, so the socket's
-///     boss and the crown stay bare, and `k_spine_chevron_socket_gap_mm` below the lowest box of
-///     `tubeRootSockets(suit, I)` (render/spine_foot.hpp), so the stack hangs under the tube-root
-///     socket: no chevron vertex has `up` above that box's `low[2]`, and every chevron vertex has
+///     `spineRidgeHalfWidthMm`), top the lower of `spineRidgeWholeSectionTopMm` and
+///     `k_spine_chevron_socket_gap_mm` below the bottom (`low[2]`) of the lowest box of
+///     `tubeRootSockets(suit, I)` (render/spine_foot.hpp). The first height keeps the socket's
+///     boss and the crown bare; the second hangs the stack under the tube-root socket: no
+///     chevron vertex has `up` above that box's `low[2]`, and every chevron vertex has
 ///     `spineRidgeDrawnOutsideMm(suit, ·, I) > 0` (none inside the drawn ridge or its socket;
 ///     measured: of the vertices less than 40 mm below a socket's box none has a drawn value below
 ///     8.7 mm on the medium, 11.0 mm on the heavy); same count on every such suit;
