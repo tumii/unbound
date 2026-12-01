@@ -101,6 +101,16 @@ SynthRecipe pistolFire() {
                        900.0};
 }
 
+/// \brief The revolver fire cue: the pistol's, every frequency times k_heavy_bullet_pitch, plus a
+///   low thump layer.
+SynthRecipe revolverFire() {
+    SynthRecipe recipe = pistolFire();
+    scaleFrequencies(&recipe, k_heavy_bullet_pitch);
+    recipe.layers.push_back(tone(Waveform::k_sine, 160.0, 80.0, 60.0, 90.0, 0.5));
+    recipe.gain = 0.27;
+    return recipe;
+}
+
 /// \brief The chaingun fire cue of size `w`, 0.6 x its cooldown long at most.
 SynthRecipe chaingunFire(WeaponType w) {
     double const cooldown_ms =
@@ -173,8 +183,9 @@ SynthRecipe fireRecipe(WeaponType w) {
     }
     switch (w) {
         case WeaponType::k_pistol:
-        case WeaponType::k_revolver:
             return pistolFire();
+        case WeaponType::k_revolver:
+            return revolverFire();
         case WeaponType::k_shotgun:
             return SynthRecipe{{noise(FilterKind::k_lowpass, 1500.0, 1500.0, 0.0, 160.0, 1.0),
                                 tone(Waveform::k_sine, 90.0, 50.0, 120.0, 160.0, 0.7)},
