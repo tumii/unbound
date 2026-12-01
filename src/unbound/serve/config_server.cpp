@@ -39,6 +39,7 @@
 #include "src/unbound/serve/config_page_html.hpp"
 #include "src/unbound/serve/first_start.hpp"
 #include "src/unbound/serve/info_page_html.hpp"
+#include "src/unbound/serve/logo_anim_svg.hpp"
 #include "src/unbound/serve/logo_svg.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
@@ -619,7 +620,8 @@ std::string overviewProjectileRgbJs() {
 // ISSUE 26-09-07-15 Config panel page: boolean fields, 404s, advanced selector
 //
 // The served page: k_config_page_html with its `overviewProjectileRgb` marker filled in from the
-// leaf above and the logo (logo_svg.hpp) put in place of its marker.
+// leaf above, and the animated shield mark (logo_anim_svg.hpp), the wordmark and the icons
+// (logo_svg.hpp) put in place of their markers.
 // Computed once (the palette is compile-time data), not per-request.
 std::string const& pageHtml() {
     static std::string const k_page_html = [] {
@@ -632,7 +634,7 @@ std::string const& pageHtml() {
             char const* svg;
         };
         std::array<SvgMarker, 7> const svg_markers = {{
-            {"<!--__LOGO_MARK_SVG__-->", k_logo_mark_svg},
+            {"<!--__LOGO_ANIM_SVG__-->", k_logo_anim_svg},
             {"<!--__LOGO_WORD_SVG__-->", k_logo_word_svg},
             {"<!--__ICON_PLAY_SVG__-->", k_icon_play_svg},
             {"<!--__ICON_RECORD_SVG__-->", k_icon_record_svg},
