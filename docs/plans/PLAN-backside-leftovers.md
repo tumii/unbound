@@ -1,7 +1,7 @@
 # PLAN-backside-leftovers: what is still open from the backside series (umbrella)
 
-Status: draft (umbrella; L1 planned as two ready plans, L2 and L3 not planned yet)
-Pair: per sub-plan (L1 and L2 `art-ultra`, L3 normal)
+Status: ready (umbrella; every sub-plan planned: L1 skin and deep, L2 slivers, L3 paths)
+Pair: per sub-plan (L1 `art-ultra`, L2 and L3 normal)
 Backlog source: docs/backlog/final-backside-redesign.md, "all thruster, utility and aux arm roots shall be embedded into the back ridge, nothing shall float" and "handover animations should not be blocked or clip".
 Concept sources: none beyond the backlog draft (render look and hand-over paths).
 Replaces: `PLAN-backside-finish`, `PLAN-backside-thruster-fields` and `PLAN-backside-handover`, whose landed steps are in git. When this plan is committed the three are deleted.
@@ -31,9 +31,13 @@ This plan holds only what a coder can still pick up. Each sub-plan is planned in
 - Probes `generated/probe/backside-leftovers-deep-{1..4}/`. The prober's sandbox has no GPU: scene-viewer renders fail there, so shots stay with the art coder.
 - Moved to L2: the art-critic note on a small grey blob at the heavy trunk's cyan-trim end. Dropped as camera advice for the art coder (in the deep plan's shot list): the shoulder bases need close above-behind shots.
 
-## L2 `backside-leftovers-shading`: tube slivers and the heavy's blobs (art-ultra)
+## L2: planned (status ready)
 
-Closes ISSUE 26-11-24-19, 26-11-16-18, 26-11-17-02 (b), 26-11-29-02. Item (a) of 26-11-17-02 is L3's.
+- `docs/plans/PLAN-backside-leftovers-slivers.md`: a stripe fades by its own projected width in pixels (screen-space derivatives of the skin angle), per fragment; closes ISSUE 26-11-24-19. P-REN-142. Disjoint from L1's files.
+- Decided in planning: the heavy's "blobs" are the CORE heavy's dome shells (`k_milk_shell` on chest, shoulders, shins, feet; `docs/background/core.md` "Grows translucent shells"; P-REN-46 "a smooth milky body with soft edges"), white in the scene viewer's default palette. Every suit draws with the same `k_suit_lighting`, so there is no shading fault to fix: ISSUE 26-11-29-02, 26-11-16-18 and 26-11-17-02 (b) close as by design, the finding goes to ISSUE 26-11-02-08 as item (m). The developer's "shared lighting change is fine" was not needed.
+- The grey blob at the heavy trunk's cyan-trim end has no shot path; it is a follow-up for the art critic in the slivers plan's shots.
+
+The original L2 notes, kept for reference:
 
 - Slivers: a stripe covers two of a tube skin's 24 sides; the near stripe side seen edge-on within the last 15 to 30 degrees of the outline projects under a pixel and rasterizes as a broken bright line (55 to 100 % cyan, pale grey under an effect colour override, flickering in motion). `tubeStripeEdgeWeight` fades by one view direction per tube piece, not per fragment, and ends at facing 0.17 where a side can still be a pixel wide. Done when no stripe shows along a tube's outline from any camera: fade per fragment, or leave the edge-on sides out of the skin. Shots `generated/sv/backside-foot-art/{o_medium_rest_back,o_heavy_rest_back,e1_medium_quarter,s_medium_-800_-1400}`.
 - Blobs: the heavy's chest dome as a soft white blob in front_left frames, a bright blob on the gun at the hand-over (`tools/scene_viewer/scenes/tubes_b_hand_back.sh`, `generated/sv/tube-handover-low/after/heavy/`), and large white specular patches on chest, shoulder and knees (`generated/sv/sidearm-reload-pose/heavy/pistol/p-70/frontleft/430.png`). Light and medium do not show them. Probably one cause (`entity_lighting.hpp` `tone_specular`, the heavy mesh material); the planner decides by probe whether it is one step. Done when the heavy's highlights are no larger or brighter than the light's and medium's under the same light.
@@ -42,9 +46,20 @@ Closes ISSUE 26-11-24-19, 26-11-16-18, 26-11-17-02 (b), 26-11-29-02. Item (a) of
 - Where: `render/shaders/entity.frag` (`k_tube_stripe` branch), `render/tube_skin.hpp`, `render/entity_renderer.cpp` (`addSkinnedTube`), `render/entity_lighting.hpp`.
 - Blast radius: `entity.frag` and `suit_mesh.cpp` are shared by every suit. The sliver fix and the blob fix are separate steps.
 
-## L3 `backside-leftovers-paths`: tube switch paths against guns and arms (normal)
+## L3: planned (status ready)
 
-Needs the developer's direction before it is planned (see Open questions).
+- `docs/plans/PLAN-backside-leftovers-paths.md` (after the slivers plan):
+  - the medium's arm hangs straight back (90/90);
+  - the light keeps 90/180 with its impaler residual -10.0 asserted;
+  - a new part-level measure `measureSwitchParts` bounds every single-switch clip to at most 50 ms and records the overlap and interrupted ones;
+  - closes ISSUE 26-11-28-01, 26-11-17-12, 26-11-26-02 and 26-11-17-02 (a);
+  - P-ARM-81.
+- Decided in planning:
+  - the light keeps 90/180 because at 90/90 its railgun's top stands 185 mm above the helmet (probe -1, decision rule fixed before the run);
+  - no switch-path geometry change: on single switches every clip is a moving one of at most 16 ms, so the residual rule accepts it, and (b) and (c) as recorded occur only in overlapping switches (probe -2).
+- Probes `generated/probe/backside-leftovers-paths-{1,2}/` (BASE e51d346).
+
+The original L3 notes, kept for reference:
 
 - ISSUE 26-11-28-01: the light's and medium's utility-arm gun hangs straight back, then straight down (`arm_hang` 90/180), and the switching tube gun meets it (`measureTubeArmGun`, measured not promised):
   - medium, medium slot: -79.0 mm for every arm gun; impaler S and EX S -88.4;
@@ -62,9 +77,13 @@ Needs the developer's direction before it is planned (see Open questions).
 - `docs/backlog/ZZZ-housekeeping.md` line 4 ("finish backside leftovers") points here.
 - Rename leftovers in thruster code are done (slide rows); nothing remains from that list.
 
+## Decided with the developer (L2, L3)
+
+- L3, ISSUE 26-11-28-01: try the heavy's straight-back hang (90/90) on the light and medium; take it per suit where it clears without new clips, else record and assert the depth in `measureTubeArmGun`'s Doxygen.
+- L3, ISSUE 26-11-17-12: measure all four after the pivot; fix (b) and (c) (single switches) with path geometry; accept (a) and (d) (overlapping switches) with depth and duration recorded.
+- Residual policy (L3, also ISSUE 26-11-26-02 and 26-11-17-02 (a)): a residual the chosen fix cannot clear is accepted and asserted when at most 10 mm deep, or at most 50 ms for a moving clip; anything larger becomes a follow-up plan with the measurement attached.
+- L2 blobs: a shared lighting change is allowed; the light and medium may shade differently afterwards.
+
 ## Open questions
 
-- L3: does the developer want the utility arm to change its hang on the light and medium (as on the heavy), or accept the -5 to -88 mm figures as recorded deviations?
-- L3: for ISSUE 26-11-17-12, do gun-against-gun clips on overlapping switches get new path geometry, or is a rule that a second switch waits for the first's stow acceptable?
-- L2: P-REN step number (P-REN-140 and -141 are taken by L1's plans).
-- L2: whether the heavy's three blobs are one cause (planner's probe).
+None.
