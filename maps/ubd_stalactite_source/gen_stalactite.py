@@ -44,7 +44,7 @@ Contract (what the map test may pin):
   points) the floor is at least 204.5 m, so no slot lies behind it; along its front face the floor
   is at least 170 m, so it does not float. Its colour is the floor's faded tone at 197.5 m.
 - Ring: lying capsule stones (rock features of one capsule tilted 90 degrees), axes horizontal at
-  105.7 m, radius 0.75 to 1.05 m, axis midpoints within [R(theta) - 3.5, R(theta) - 2.5] m of the
+  105.7 m, radius 0.75 to 1.05 m, axis midpoints within [R(theta) - 3.5, R(theta) - 2.0] m of the
   centre (R the plateau radius of Construction). Consecutive stones on an arc are 0.05 to 0.5 m
   apart in plan (the distance of their axes less both radii). No stone axis midpoint lies within
   O / 2 + 4 m of a gate's axis line on the gate's side of the centre (O the gate's opening). The
@@ -52,10 +52,12 @@ Contract (what the map test may pin):
   0.7 m over the 105 m plateau, at or above the lower hemisphere centre of every suit standing on
   it (light 0.3, medium 0.5, heavy 0.7 m), so no stone surface a walking suit meets faces upward;
   every stone's underside is 0.05 to 0.35 m under the plateau and its top 1.45 to 1.75 m over it;
-  and the first and the last stone of an arc lie 0.05 to 0.4 m in plan from the upright of the
-  gate they end at (the distance of the stone's axis to the upright's box less its radius),
-  narrower than any suit and never overlapping the upright.
-- Gates: 6 rock features of 3 boxes (two uprights, then a lintel) at theta -135 (ramp), -90
+  and the first and the last stone of an arc lie 0.05 to 0.4 m in plan from the rounded footprint
+  of the gate upright they end at (the distance of the stone's axis to that footprint less its
+  radius), narrower than any suit and never overlapping the upright.
+- Gates: 6 rock features of 18 blocks: per upright two crossed boxes and four corner frustums (a
+  4 x 3.5 m footprint with corners rounded at 0.58 m), then the lintel as two crossed boxes and
+  four edge capsules (3 m tall, long edges rounded at 0.5 m); at theta -135 (ramp), -90
   (spur), 0 degrees (chute) and images. The opening between the uprights' inner faces is 29 / 20 /
   19 m. Each upright's top and the lintel's bottom are at 119 m, 14 m clear above the 105 m
   plateau; the lintel top is at 122 m and the ceiling is at least 5 m above every gate block's
@@ -114,7 +116,7 @@ Construction (S(t) = 3 t^2 - 2 t^3 with t clamped to [0, 1]; heights quantised t
   falling at angle alpha from the whole path: the maximum over every segment's band rectangle and
   the two round ends, so flanks stay continuous where a path bends back on itself; inside the band
   only sources more than 50 m of arclength away count; the larger of band and flank wins; chute
-  w 7.5, 60 deg; ramp w 12.5, 50 deg; spur w 8, 55 deg; gangways 275 m with the shape below);
+  w 7.5, 80 deg; ramp w 12.5, 75 deg; spur w 8, 55 deg; gangways 275 m with the shape below);
   the serpentine block (strip heights, sides falling at 80 deg); the bastion (the flag terrace,
   275 m at the gangway rising to 280 m, sides at 85 deg) with a 279 m patch under the overhang box.
   Outside the cave outline the floor takes the ceiling's pixel. The chute starts flat and unbanked
@@ -152,8 +154,8 @@ Construction (S(t) = 3 t^2 - 2 t^3 with t clamped to [0, 1]; heights quantised t
   opening O_j = 2 w_way + 4 (ramp 29, spur 20, chute 19 m) has an upright either side; the ring's
   edge at an upright is the angle where |C . t_j| = O_j / 2 + 4 + 1.15 m, 1.15 m outside the
   upright's outer face, and its end point E there is C with its offset from G along the gate's
-  axis (cos theta_j, sin theta_j) clamped to +- 1.75 m, the upright's depth, so E faces the
-  upright's outer face also where the curve bends past the upright's inner face. The south half
+  axis (cos theta_j, sin theta_j) clamped to +- (1.75 - 0.58) m, the flat part of the upright's
+  depth, so E faces the upright's flat outer face, never a rounded corner, also where the curve bends past the upright's inner face. The south half
   fills the three arcs between edges, in increasing theta: chute image (-180 deg) -> ramp, ramp ->
   spur, spur -> chute. Stone i (from 0) of arc a: radius r_i = 0.75 + 0.30 h(i, a, 91), nominal
   axis length L_i = 2 + 3 h(i, a, 93), gap after it g_i = 0.10 + 0.30 h(i, a, 94). An arc of ring
@@ -165,10 +167,14 @@ Construction (S(t) = 3 t^2 - 2 t^3 with t clamped to [0, 1]; heights quantised t
   half_length half the chord, tilt 90 degrees toward the chord's heading. So the stones are sunk
   0.05 to 0.35 m into the plateau and stand 1.45 to 1.75 m above it, and an end stone's cap is
   1.15 m less its radius (0.1 to 0.4 m) from its upright's outer face.
-- Gates: centre G = C(theta_j), yaw theta_j + 90 degrees. Uprights: boxes at G +- (O_j / 2 + 2) t_j,
-  z 111.5 m, half extents (2, 1.75, 7.5) m (4 m along t_j, 3.5 m deep, 104 to 119 m, 1 m sunk).
-  Lintel: a box at G, z 120.5 m, half extents (O_j / 2 + 4, 1.75, 1.5) m (119 to 122 m, out to both
-  uprights' outer faces). Images: centres (-x, -y), yaw + 180 degrees.
+- Gates: centre G = C(theta_j), yaw theta_j + 90 degrees. Uprights at G +- (O_j / 2 + 2) t_j,
+  z 111.5 m, extents (2, 1.75, 7.5) m (4 m along t_j, 3.5 m deep, 104 to 119 m, 1 m sunk), each
+  box A (half 2, 1.17, 7.5), box B (half 1.42, 1.75, 7.5) and four frustums of radius 0.58 m (the
+  mortar rule min(2, 1.75) / 3, rounded down to 5 mm), half height 7.5 m, at local (+-1.42, +-1.17).
+  Lintel at G, z 120.5 m, extents (O_j / 2 + 4, 1.75, 1.5) m (119 to 122 m, out to both uprights'
+  outer faces): box A (half L, 1.75, 1.0), box B (half L, 1.25, 1.5) and four capsules of radius
+  0.5 m (min(1.75, 1.5) / 3) and half length L - 0.5 lying along the yaw at local y +-1.25,
+  z 120.5 +- 1.0. Images: centres (-x, -y), yaw and tilt heading + 180 degrees.
 - Ceiling base cb = max(shape, vault), mirrored to exact point symmetry. shape = 310 - 60 S((340 -
   rho_e) / 190) + weight noise, rho_e = hypot(0.8 x, y): 310 m out from rho_e = 340 m, bulging 60 m
   down toward the middle (widened along x). noise = 6 cos(2 pi x / 130) cos(2 pi y / 110) + 3 cos(2 pi
@@ -182,7 +188,7 @@ Construction (S(t) = 3 t^2 - 2 t^3 with t clamped to [0, 1]; heights quantised t
   length L is L (1 - (d / R)^(1 / p)) deep at distance d from its axis. The giant (R 95 m, p 1.6,
   L = cb(0, 0) - 108, unclamped), six spiral-arm stalactites, five corner-cluster stalactites,
   medium stalactites and a minor stalactite per 22 m cell for the south half, plus images.
-  Mediums: one candidate per 60 m cell (radius 8 to 24 m, p 1.3, length 0.45 to 1 of the room
+  Mediums: one candidate per 60 m cell (radius 4 to 12 m, p 1.3, length 0.225 to 0.5 of the room
   cb - floor - clearance at its axis), skipped when its footprint reaches within 2 m of y = 0, its
   axis lies outside the outline shrunk by its radius, within 30 m + R of a flag stand, or within
   R_other + R + 4 m of the axis of a big (giant, arm or cluster) stalactite or an earlier medium
@@ -515,13 +521,13 @@ def paths():
         return 3.0 * (x - 130.0) / 20.0
 
     chute = [(x, 0.0, chute_z(x), chute_b(x)) for x in (289.0, 284.0, 270.0, 250.0, 150.0, 130.0, 115.0)]
-    out.append(("chute", chute, 7.5, math.tan(math.radians(60.0)), None))
+    out.append(("chute", chute, 7.5, math.tan(math.radians(80.0)), None))
 
     ramp, a7 = ramp_polyline()
     s = arclengths(ramp)
     s7 = s[a7]
     out.append(("ramp", [(x, y, 275.0 - 170.0 * min(1.0, s[k] / s7), 0.0) for k, (x, y) in enumerate(ramp)], 12.5,
-                math.tan(math.radians(50.0)), None))
+                math.tan(math.radians(75.0)), None))
 
     spur = [(45.0, -313.0, 125.0, 0.0), (0.0, -135.0, 105.0, 0.0), (0.0, -110.0, 105.0, 0.0)]
     out.append(("spur", spur, 8.0, math.tan(math.radians(55.0)), None))
@@ -911,12 +917,12 @@ def clusters():
 
 
 def mediums(big, floor, way, cb):
-    """The south medium stalactites (radius 8 to 24 m, p 1.3), one candidate per 60 m cell in
+    """The south medium stalactites (radius 4 to 12 m, p 1.3), one candidate per 60 m cell in
     order i 0..14, j 0..7, clamped against cb.
     A candidate is skipped when its footprint reaches within 2 m of y = 0, its axis lies outside
     the outline shrunk by its radius (corner radius 35 m - R), within 30 m + R of a flag, or within
     R_other + R + 4 m of an already placed axis (big holds the giant, arms, clusters and images;
-    each placed medium and its image join it). Its length is (0.45 + 0.55 h) of the room
+    each placed medium and its image join it). Its length is (0.225 + 0.275 h) of the room
     cb - floor - clearance at the rounded axis sample."""
     flags = [(0.0, -FLAG_Y), (0.0, FLAG_Y)]
     placed = [(x, y, r) for x, y, r, _, _ in big]
@@ -925,7 +931,7 @@ def mediums(big, floor, way, cb):
         for j in range(8):
             x = -450.0 + 60.0 * i + (0.15 + 0.7 * h(i, j, 21)) * 60.0
             y = -450.0 + 60.0 * j + (0.15 + 0.7 * h(i, j, 22)) * 60.0
-            rad = 8.0 + 16.0 * h(i, j, 23) ** 1.5
+            rad = 4.0 + 8.0 * h(i, j, 23) ** 1.5
             if y > -(rad + 2.0):
                 continue
             if not inside_outline(x, y, 415.0 - rad, 35.0 - rad):
@@ -936,7 +942,7 @@ def mediums(big, floor, way, cb):
                 continue
             ix, iy = int(round(x)) + HALF, int(round(y)) + HALF
             room = cb[iy][ix] - floor[iy][ix] - clearance(x, y, way)
-            length = (0.45 + 0.55 * h(i, j, 24)) * room
+            length = (0.225 + 0.275 * h(i, j, 24)) * room
             if length <= 0.0:
                 continue
             out.append(clamp_length((x, y, rad, 1.3, length), floor, way, cb))
@@ -1254,6 +1260,8 @@ PLATEAU_Z_M = 105.0
 SUIT_RADIUS_MAX_M = 0.7
 RING_POST_M = 1.15
 UPRIGHT_HALF_M = (2.0, 1.75)
+UPRIGHT_R_M = 0.58
+LINTEL_R_M = 0.5
 RING_STEP_DEG = 0.05
 GATES = [(-135.0, 12.5), (-90.0, 8.0), (0.0, 7.5)]
 
@@ -1309,8 +1317,9 @@ def gate_post(theta_deg, w_way, sign):
     the gate's centre on the ring curve, the edge is the angle (bisected to 1e-9 degrees within 30
     degrees of the gate) where the ring curve is lat = opening / 2 + 4 m + RING_POST_M from the
     gate's axis line, measured along t: RING_POST_M outside the upright's outer face. E is the ring
-    curve's point there with its offset along u from G clamped to the upright's depth
-    (+- UPRIGHT_HALF_M[1]), so E always faces the upright's outer face squarely, also where the
+    curve's point there with its offset along u from G clamped to the flat part of the
+    upright's depth (+- (UPRIGHT_HALF_M[1] - UPRIGHT_R_M)), so E always faces the upright's flat
+    outer face squarely, never a rounded corner, also where the
     curve bends past the upright's inner face. U = G + sign (opening / 2 + 2) t."""
     half = gate_opening(w_way) / 2.0
     lat = half + 4.0 + RING_POST_M
@@ -1328,15 +1337,15 @@ def gate_post(theta_deg, w_way, sign):
             hi = mid
     edge = theta_deg + sign * hi
     cx, cy = ring_point(math.radians(edge))
-    rho = min(UPRIGHT_HALF_M[1], max(-UPRIGHT_HALF_M[1], (cx - gx) * ux + (cy - gy) * uy))
+    rho = min(UPRIGHT_HALF_M[1] - UPRIGHT_R_M, max(UPRIGHT_R_M - UPRIGHT_HALF_M[1], (cx - gx) * ux + (cy - gy) * uy))
     return (edge, (gx + sign * lat * tx + rho * ux, gy + sign * lat * ty + rho * uy),
             (gx + sign * (half + 2.0) * tx, gy + sign * (half + 2.0) * ty))
 
 
 def post_gap(seg, radius, theta_deg, upright):
-    """Plan distance from a stone (axis seg, radius) to the upright box centred at upright of the
-    gate at theta_deg: the least distance of 33 evenly spaced axis points to the box's rectangle,
-    less the radius. Negative when the stone overlaps the upright."""
+    """Plan distance from a stone (axis seg, radius) to the rounded upright centred at upright of
+    the gate at theta_deg: the least distance of 33 evenly spaced axis points to the upright's
+    footprint (a 2 UPRIGHT_HALF_M rectangle with corners rounded at UPRIGHT_R_M), less the radius. Negative when the stone overlaps the upright."""
     tr = math.radians(theta_deg)
     tx, ty = -math.sin(tr), math.cos(tr)
     (ax, ay), (bx, by) = seg
@@ -1344,8 +1353,9 @@ def post_gap(seg, radius, theta_deg, upright):
     for k in range(33):
         px = ax + (bx - ax) * k / 32.0 - upright[0]
         py = ay + (by - ay) * k / 32.0 - upright[1]
-        best = min(best, math.hypot(max(0.0, abs(px * tx + py * ty) - UPRIGHT_HALF_M[0]),
-                                    max(0.0, abs(px * ty - py * tx) - UPRIGHT_HALF_M[1])))
+        best = min(best, math.hypot(max(0.0, abs(px * tx + py * ty) - (UPRIGHT_HALF_M[0] - UPRIGHT_R_M)),
+                                    max(0.0, abs(px * ty - py * tx) - (UPRIGHT_HALF_M[1] - UPRIGHT_R_M)))
+                   - UPRIGHT_R_M)
     return best - radius
 
 
@@ -1434,11 +1444,56 @@ def ring_stones():
     return features, (n_min, f_min, gap_min, gap_max, post_min, post_max, sink_min)
 
 
+def _local(cx, cy, yaw_deg, lx, ly):
+    """The plan point at local (lx, ly) in the frame centred at (cx, cy) and turned by yaw_deg."""
+    a = math.radians(yaw_deg)
+    return cx + lx * math.cos(a) - ly * math.sin(a), cy + lx * math.sin(a) + ly * math.cos(a)
+
+
+def rounded_upright(cx, cy, yaw):
+    """The six blocks of a gate upright centred at (cx, cy), 104 to 119 m, yawed by yaw: box A
+    (half UPRIGHT_HALF_M[0] x UPRIGHT_HALF_M[1] - r x 7.5 m), box B (half UPRIGHT_HALF_M[0] - r x
+    UPRIGHT_HALF_M[1] x 7.5 m), then four upright frustums of radius r = UPRIGHT_R_M at local
+    (+-(hx - r), +-(hy - r)) in the order (-,-), (-,+), (+,-), (+,+): a 4 x 3.5 m footprint with
+    corners rounded at r."""
+    hx, hy, r = UPRIGHT_HALF_M[0], UPRIGHT_HALF_M[1], UPRIGHT_R_M
+    c = [round(cx * 1000.0, 1), round(cy * 1000.0, 1), 111500]
+    out = [{"kind": "box", "center_mm": c, "half_mm": [mm(hx), mm(hy - r), 7500], "yaw_deg": yaw},
+           {"kind": "box", "center_mm": list(c), "half_mm": [mm(hx - r), mm(hy), 7500], "yaw_deg": yaw}]
+    for sx in (-1.0, 1.0):
+        for sy in (-1.0, 1.0):
+            px, py = _local(cx, cy, yaw, sx * (hx - r), sy * (hy - r))
+            out.append({"kind": "frustum", "center_mm": [round(px * 1000.0, 1), round(py * 1000.0, 1), 111500],
+                        "bottom_radius_mm": mm(r), "top_radius_mm": mm(r), "half_height_mm": 7500})
+    return out
+
+
+def rounded_lintel(cx, cy, yaw, half_len):
+    """The six blocks of a gate lintel centred at (cx, cy, 120.5 m), yawed by yaw, half_len along
+    the yaw: box A (half half_len x 1.75 x 1.5 - r m), box B (half half_len x 1.75 - r x 1.5 m),
+    then four lying capsules of radius r = LINTEL_R_M and half length half_len - r along the yaw at
+    local y +-(1.75 - r) and z 120.5 +- (1.5 - r) in the order (y-, z-), (y-, z+), (y+, z-),
+    (y+, z+): a 3 m tall beam with its four long edges rounded at r."""
+    hy, hz, r = UPRIGHT_HALF_M[1], 1.5, LINTEL_R_M
+    c = [round(cx * 1000.0, 1), round(cy * 1000.0, 1), 120500]
+    out = [{"kind": "box", "center_mm": c, "half_mm": [mm(half_len), mm(hy), mm(hz - r)], "yaw_deg": yaw},
+           {"kind": "box", "center_mm": list(c), "half_mm": [mm(half_len), mm(hy - r), mm(hz)], "yaw_deg": yaw}]
+    for sy in (-1.0, 1.0):
+        for sz in (-1.0, 1.0):
+            px, py = _local(cx, cy, yaw, 0.0, sy * (hy - r))
+            out.append({"kind": "capsule",
+                        "center_mm": [round(px * 1000.0, 1), round(py * 1000.0, 1), mm(120.5 + sz * (hz - r))],
+                        "radius_mm": mm(r), "half_length_mm": mm(half_len - r), "tilt_deg": 90,
+                        "tilt_toward_deg": yaw})
+    return out
+
+
 def gates():
-    """The south gates (ramp, spur, chute) as rock features of three boxes: two uprights 4 m
-    along the tangent, 3.5 m deep and 104 to 119 m high, their inner faces the opening apart, then
-    a lintel from 119 to 122 m spanning both uprights' outer faces; centred on the ring curve at
-    the gate's angle and yawed along its tangent."""
+    """The south gates (ramp, spur, chute) as rock features of 18 blocks: two rounded uprights 4 m
+    along the tangent, 3.5 m deep and 104 to 119 m high, their inner faces the opening apart (blocks
+    0..5 and 6..11, see rounded_upright), then a rounded lintel from 119 to 122 m spanning both
+    uprights' outer faces (blocks 12..17, see rounded_lintel); centred on the ring curve at the
+    gate's angle and yawed along its tangent."""
     out = []
     for theta, w_way in GATES:
         tr = math.radians(theta)
@@ -1446,12 +1501,10 @@ def gates():
         tx, ty = -math.sin(tr), math.cos(tr)
         half = gate_opening(w_way) / 2.0
         yaw = round(norm_deg(theta + 90.0), 3)
-        blocks = [{"kind": "box",
-                   "center_mm": [round((gx + side * (half + 2.0) * tx) * 1000.0, 1),
-                                 round((gy + side * (half + 2.0) * ty) * 1000.0, 1), 111500],
-                   "half_mm": [2000, 1750, 7500], "yaw_deg": yaw} for side in (-1.0, 1.0)]
-        blocks.append({"kind": "box", "center_mm": [round(gx * 1000.0, 1), round(gy * 1000.0, 1), 120500],
-                       "half_mm": [mm(half + 4.0), 1750, 1500], "yaw_deg": yaw})
+        blocks = []
+        for side in (-1.0, 1.0):
+            blocks += rounded_upright(gx + side * (half + 2.0) * tx, gy + side * (half + 2.0) * ty, yaw)
+        blocks += rounded_lintel(gx, gy, yaw, half + 4.0)
         out.append({"look": "rock", "fill_color": ROCK_GREY, "blocks": blocks})
     return out
 
@@ -1542,15 +1595,23 @@ def cliffs(fq, ps):
 
 def image_feature(f):
     """The point image of a rock or cliff feature: centres and points at (-x, -y), a capsule's
-    tilt heading and a box's yaw turned by 180 degrees."""
+    tilt heading and a box's yaw turned by 180 degrees; in a block list each block's yaw and tilt
+    heading are turned where present, so a frustum block only moves its centre."""
     out = dict(f)
     if "center_mm" in f:
         c = f["center_mm"]
         out["center_mm"] = [0.0 - c[0], 0.0 - c[1], c[2]]
         out["tilt_toward_deg"] = round(norm_deg(f["tilt_toward_deg"] + 180.0), 3)
     if "blocks" in f:
-        out["blocks"] = [dict(b, center_mm=[0.0 - b["center_mm"][0], 0.0 - b["center_mm"][1], b["center_mm"][2]],
-                              yaw_deg=round(norm_deg(b["yaw_deg"] + 180.0), 3)) for b in f["blocks"]]
+        def image_block(b):
+            q = dict(b, center_mm=[0.0 - b["center_mm"][0], 0.0 - b["center_mm"][1], b["center_mm"][2]])
+            if "yaw_deg" in b:
+                q["yaw_deg"] = round(norm_deg(b["yaw_deg"] + 180.0), 3)
+            if "tilt_toward_deg" in b:
+                q["tilt_toward_deg"] = round(norm_deg(b["tilt_toward_deg"] + 180.0), 3)
+            return q
+
+        out["blocks"] = [image_block(b) for b in f["blocks"]]
     if "points_mm" in f:
         out["points_mm"] = image_points(f["points_mm"])
     return out

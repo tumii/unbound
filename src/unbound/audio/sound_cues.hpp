@@ -14,9 +14,15 @@ namespace unbound {
 ///   window reaches this far back.
 inline constexpr std::int64_t k_max_cue_duration_ns = 2'000'000'000;
 
+/// \brief How much deeper the heavy bullet's sounds are than the light bullet's: the revolver's
+///   fire cue and a k_bullet_heavy round's fly-by take the light pistol's frequencies times this
+///   factor (0 < factor < 1).
+inline constexpr double k_heavy_bullet_pitch = 0.7;
+
 /// \brief The recipe of `event`.
 /// \detail By kind:
-///   - k_fire: by weapon family. Families: pistol; shotgun; thumper; ball launcher; chaingun
+///   - k_fire: by weapon family. Families: pistol (k_pistol); heavy pistol (k_revolver); shotgun;
+///   thumper; ball launcher; chaingun
 ///     (s, m, l); disc launcher (s, m, l); shuriken launcher (s, m, l); impaler (wrist
 ///     crossbow, s, m, l); imploder (imploder XS, s, m, l); grenade launcher (s, m, l);
 ///     mortar; boom blaster (the loudest fire cue, played once per shot whatever its pellet count);
@@ -26,7 +32,10 @@ inline constexpr std::int64_t k_max_cue_duration_ns = 2'000'000'000;
 ///     families differ; within a sized family nominal_hz strictly falls s > m > l. In the two
 ///     impaler families it strictly falls from the impaler XS through s, m, l; the wrist
 ///     crossbow is the family's s recipe with each layer's start_hz, end_hz and filter_hz, and
-///     nominal_hz, scaled by one common factor above 1. A chaingun's
+///     nominal_hz, scaled by one common factor above 1. The heavy pistol's recipe is the
+///     pistol's with every layer's start_hz, end_hz and filter_hz, and nominal_hz, times
+///     k_heavy_bullet_pitch, plus at least one further layer: its nominal_hz is strictly below the
+///     pistol's for either origin, and it differs from every other weapon's recipe. A chaingun's
 ///     recipeDurationNs <= 0.6 x weapon::describe(w).cooldown. The chaingun family's first layer is
 ///     a k_sine whose end_hz < start_hz (a falling thump), and every chaingun's nominal_hz is below
 ///     the pistol's (local origin).
