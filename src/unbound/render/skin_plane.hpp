@@ -16,8 +16,11 @@ namespace unbound::render3d {
 ///   shader's arc and row coordinates equal the plane's millimetres.
 inline constexpr float k_skin_plane_girth_mm = 1200.0f;
 
-/// \brief The least `up` component of a face normal that maps flat from above: cos 45°.
-inline constexpr double k_skin_top_min_up = 0.70710678118654752;
+/// \brief The least `up` component of a face normal that maps flat from above: cos 50°
+///   (engineering, measured: the limit lies clear of the sloped walls beside the neck recess of the
+///   heavy's anvil, which stand 43° to 46° from upright, so each maps whole from above; of the
+///   limits from 44° to 59° it leaves the least mailed torso area within 1.5° of itself there).
+inline constexpr double k_skin_top_min_up = 0.64278760968653933;
 
 /// \brief How a mail triangle maps its skin.
 enum class SkinFace : std::uint8_t { k_ring, k_top, k_rear, k_side };
