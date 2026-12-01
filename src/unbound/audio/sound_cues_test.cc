@@ -43,8 +43,9 @@ SoundEvent cue(SoundKind kind, WeaponType w = WeaponType::k_none,
 int fireFamily(WeaponType w) {
     switch (w) {
         case WeaponType::k_pistol:
-        case WeaponType::k_revolver:
             return 1;
+        case WeaponType::k_revolver:
+            return 18;
         case WeaponType::k_shotgun:
             return 2;
         case WeaponType::k_thumper:
