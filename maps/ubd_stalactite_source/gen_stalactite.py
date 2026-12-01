@@ -1150,6 +1150,198 @@ def crystals(fq, cq, stal, cb):
     return features, misses
 
 
+# ---- Plateau ring and gates --------------------------------------------------------------------
+
+ROCK_GREY = [0.47, 0.46, 0.44, 1.0]
+RING_INSET_M = 3.0
+RING_AXIS_Z_M = 105.3
+RING_END_M = 0.3
+RING_STEP_DEG = 0.05
+GATES = [(-135.0, 12.5), (-90.0, 8.0), (0.0, 7.5)]
+
+
+def ring_point(theta):
+    """The ring curve C(theta) = (plateau_r(theta) - 3) (cos theta, sin theta), theta in radians."""
+    r = plateau_r(theta) - RING_INSET_M
+    return r * math.cos(theta), r * math.sin(theta)
+
+
+def ring_table():
+    """The ring curve's arclength sigma at theta = -180 + 0.05 k degrees, k = 0..7200, as the sum
+    of the chords between consecutive steps."""
+    out = [0.0]
+    px, py = ring_point(-math.pi)
+    for k in range(1, int(round(360.0 / RING_STEP_DEG)) + 1):
+        x, y = ring_point(math.radians(-180.0 + RING_STEP_DEG * k))
+        out.append(out[-1] + math.hypot(x - px, y - py))
+        px, py = x, y
+    return out
+
+
+def ring_sigma(table, theta_deg):
+    """sigma at theta_deg in [-180, 180], linear between the table's steps."""
+    u = (theta_deg + 180.0) / RING_STEP_DEG
+    k = min(len(table) - 2, int(u))
+    return table[k] + (table[k + 1] - table[k]) * (u - k)
+
+
+def ring_at(table, sigma):
+    """The ring curve's point at arclength sigma: theta linear between the two table steps that
+    bracket sigma, then C(theta)."""
+    lo, hi = 0, len(table) - 1
+    while hi - lo > 1:
+        mid = (lo + hi) // 2
+        if table[mid] <= sigma:
+            lo = mid
+        else:
+            hi = mid
+    t = (sigma - table[lo]) / (table[lo + 1] - table[lo])
+    return ring_point(math.radians(-180.0 + RING_STEP_DEG * (lo + t)))
+
+
+def gate_opening(w_way):
+    """A gate's opening between its uprights' inner faces: the way's band 2 w plus 4 m."""
+    return 2.0 * w_way + 4.0
+
+
+def gate_edges(theta_deg, w_way):
+    """The angles (lo, hi) in degrees either side of a gate at theta_deg where the ring curve is
+    opening / 2 + 4 m + RING_END_M from the gate's axis line (measured along the gate's tangent
+    t = (-sin theta, cos theta)), bisected to 1e-9 degrees within 30 degrees of the gate."""
+    limit = gate_opening(w_way) / 2.0 + 4.0 + RING_END_M
+    tr = math.radians(theta_deg)
+    tx, ty = -math.sin(tr), math.cos(tr)
+
+    def off(a):
+        x, y = ring_point(math.radians(a))
+        return abs(x * tx + y * ty)
+
+    out = []
+    for sign in (-1.0, 1.0):
+        lo, hi = 0.0, 30.0
+        while hi - lo > 1e-9:
+            mid = (lo + hi) / 2.0
+            if off(theta_deg + sign * mid) < limit:
+                lo = mid
+            else:
+                hi = mid
+        out.append(theta_deg + sign * hi)
+    return out[0], out[1]
+
+
+def segment_gap(a, b):
+    """Plan distance between two segments ((x0, y0), (x1, y1)) that do not cross: the least
+    distance from an end of one to the other."""
+    def point_seg(px, py, seg):
+        (ax, ay), (bx, by) = seg
+        dx, dy = bx - ax, by - ay
+        l2 = dx * dx + dy * dy
+        t = 0.0 if l2 == 0.0 else min(1.0, max(0.0, ((px - ax) * dx + (py - ay) * dy) / l2))
+        return math.hypot(px - ax - t * dx, py - ay - t * dy)
+
+    return min(point_seg(a[0][0], a[0][1], b), point_seg(a[1][0], a[1][1], b),
+               point_seg(b[0][0], b[0][1], a), point_seg(b[1][0], b[1][1], a))
+
+
+def ring_stones():
+    """The south ring stones as rock features in the capsule form, and the guard figures
+    (least stone count of an arc, least length scale f, least and largest gap in m).
+    The three arcs run between gate edges in increasing theta: chute image (-180 deg) -> ramp,
+    ramp -> spur, spur -> chute. Stone i of arc a has radius 0.75 + 0.30 h(i, a, 91), nominal axis
+    length 2 + 3 h(i, a, 93) and the gap 0.10 + 0.30 h(i, a, 94) after it; an arc starts and ends
+    RING_END_M from its gate edges. An arc of length A takes the largest count n whose nominal
+    total fits, then scales every axis length by f >= 1 so the stones fill A exactly. A stone's
+    axis runs along the chord between the ring curve's points at its two cap centres, at
+    RING_AXIS_Z_M; a gap is the plan distance of two consecutive axes less both radii."""
+    table = ring_table()
+    edges = [gate_edges(theta, w) for theta, w in GATES]
+    arcs = [(edges[2][1] - 180.0, edges[0][0]), (edges[0][1], edges[1][0]), (edges[1][1], edges[2][0])]
+    features = []
+    n_min, f_min, gap_min, gap_max = 10 ** 9, 1e18, 1e18, -1e18
+    for a, (th0, th1) in enumerate(arcs):
+        sig0 = ring_sigma(table, th0)
+        length = ring_sigma(table, th1) - sig0
+        spec = []
+        while True:
+            i = len(spec)
+            more = spec + [(0.75 + 0.30 * h(i, a, 91), 2.0 + 3.0 * h(i, a, 93), 0.10 + 0.30 * h(i, a, 94))]
+            if (2.0 * RING_END_M + sum(2.0 * r + l for r, l, _ in more) + sum(g for _, _, g in more[:-1])
+                    > length):
+                break
+            spec = more
+        n_min = min(n_min, len(spec))
+        if not spec:
+            continue
+        f = ((length - 2.0 * RING_END_M - sum(2.0 * r for r, _, _ in spec) - sum(g for _, _, g in spec[:-1]))
+             / sum(l for _, l, _ in spec))
+        f_min = min(f_min, f)
+        sigma = sig0 + RING_END_M
+        prev = None
+        for r, l, g in spec:
+            p0 = ring_at(table, sigma + r)
+            p1 = ring_at(table, sigma + r + f * l)
+            if prev is not None:
+                gap = segment_gap(prev[0], (p0, p1)) - prev[1] - r
+                gap_min = min(gap_min, gap)
+                gap_max = max(gap_max, gap)
+            prev = ((p0, p1), r)
+            features.append({"look": "rock", "fill_color": ROCK_GREY,
+                             "center_mm": [round((p0[0] + p1[0]) * 500.0, 1), round((p0[1] + p1[1]) * 500.0, 1),
+                                           mm(RING_AXIS_Z_M)],
+                             "radius_mm": mm(r), "half_length_mm": mm(math.hypot(p1[0] - p0[0], p1[1] - p0[1]) / 2.0),
+                             "tilt_deg": 90,
+                             "tilt_toward_deg": round(math.degrees(math.atan2(p1[1] - p0[1], p1[0] - p0[0])), 3)})
+            sigma += 2.0 * r + f * l + g
+    return features, (n_min, f_min, gap_min, gap_max)
+
+
+def gates():
+    """The south gates (ramp, spur, chute) as rock features of three boxes: two uprights 4 m
+    along the tangent, 3.5 m deep and 104 to 119 m high, their inner faces the opening apart, then
+    a lintel from 119 to 122 m spanning both uprights' outer faces; centred on the ring curve at
+    the gate's angle and yawed along its tangent."""
+    out = []
+    for theta, w_way in GATES:
+        tr = math.radians(theta)
+        gx, gy = ring_point(tr)
+        tx, ty = -math.sin(tr), math.cos(tr)
+        half = gate_opening(w_way) / 2.0
+        yaw = round(norm_deg(theta + 90.0), 3)
+        blocks = [{"kind": "box",
+                   "center_mm": [round((gx + side * (half + 2.0) * tx) * 1000.0, 1),
+                                 round((gy + side * (half + 2.0) * ty) * 1000.0, 1), 111500],
+                   "half_mm": [2000, 1750, 7500], "yaw_deg": yaw} for side in (-1.0, 1.0)]
+        blocks.append({"kind": "box", "center_mm": [round(gx * 1000.0, 1), round(gy * 1000.0, 1), 120500],
+                       "half_mm": [mm(half + 4.0), 1750, 1500], "yaw_deg": yaw})
+        out.append({"look": "rock", "fill_color": ROCK_GREY, "blocks": blocks})
+    return out
+
+
+def image_feature(f):
+    """The point image of a rock or cliff feature: centres and points at (-x, -y), a capsule's
+    tilt heading and a box's yaw turned by 180 degrees."""
+    out = dict(f)
+    if "center_mm" in f:
+        c = f["center_mm"]
+        out["center_mm"] = [-c[0], -c[1], c[2]]
+        out["tilt_toward_deg"] = round(norm_deg(f["tilt_toward_deg"] + 180.0), 3)
+    if "blocks" in f:
+        out["blocks"] = [dict(b, center_mm=[-b["center_mm"][0], -b["center_mm"][1], b["center_mm"][2]],
+                              yaw_deg=round(norm_deg(b["yaw_deg"] + 180.0), 3)) for b in f["blocks"]]
+    if "points_mm" in f:
+        out["points_mm"] = image_points(f["points_mm"])
+    return out
+
+
+def with_images(crystal_features, south):
+    """The manifest's feature list: the crystals, the south rock and cliff features, then their
+    images in the same order, every added feature seeded with its index in the list."""
+    out = list(crystal_features)
+    for f in south + [image_feature(f) for f in south]:
+        out.append(dict(f, seed=len(out)))
+    return out
+
+
 # ---- Manifest ----------------------------------------------------------------------------------
 
 def mm(v):
@@ -1372,13 +1564,16 @@ def build():
             if wrow[ix] and inside_outline(ix - HALF, y):
                 min_path = min(min_path, (crow[ix] - frow[ix]) / 100.0)
     features, misses = crystals(fq, cq, stal, cb)
+    stones, ring = ring_stones()
+    south = stones + gates()
     los_bastion, los_spawn = sight_lines(fq, cq)
     stats = {"order": order, "clamps": clamps, "min_path": min_path, "misses": misses,
-             "minors": 2 * len(stal[4]), "mediums": 2 * len(stal[3]), "crystals": len(features), "ramp": ramp_steepest(ps),
+             "minors": 2 * len(stal[4]), "mediums": 2 * len(stal[3]), "crystals": len(features), "ring": ring,
+             "ring_stones": 2 * len(stones), "ramp": ramp_steepest(ps),
              "bowl_slope": bowl_slope, "bowl_counter": bowl_counter,
              "los_bastion": los_bastion, "los_spawn": los_spawn, "walked": walked,
              "lip_tau": sum(tau_all) / len(tau_all)}
-    outputs = {NAME + ".json": (json.dumps(manifest(features), indent=2) + "\n").encode(),
+    outputs = {NAME + ".json": (json.dumps(manifest(with_images(features, south)), indent=2) + "\n").encode(),
                NAME + "_layer0.png": png16_bytes(fq), NAME + "_layer1.png": png16_bytes(cq),
                NAME + "_layer2.png": png16_bytes(tq)}
     return outputs, stats
@@ -1388,9 +1583,14 @@ def main():
     here = os.path.dirname(os.path.abspath(__file__))
     outputs, stats = build()
     print("stalactite: minors {}, mediums {}, crystals {}, min_clearance_path_m {:.2f}, los_bastion_pct {:.2f}, "
-          "los_spawn_pct {:.2f}, bowl_slope_max_deg {:.1f}, lip_tau_mean {:.3f}".format(
+          "los_spawn_pct {:.2f}, bowl_slope_max_deg {:.1f}, ring_stones {}, lip_tau_mean {:.3f}".format(
               stats["minors"], stats["mediums"], stats["crystals"], stats["min_path"], stats["los_bastion"],
-              stats["los_spawn"], stats["bowl_slope"], stats["lip_tau"]))
+              stats["los_spawn"], stats["bowl_slope"], stats["ring_stones"], stats["lip_tau"]))
+    n_min, f_min, gap_min, gap_max = stats["ring"]
+    if n_min < 1 or f_min < 1.0 or gap_min < 0.05 or gap_max > 0.5:
+        print("stalactite: refusing to write: ring guard failed (least arc count {}, least scale {:.3f}, "
+              "gaps {:.3f} to {:.3f} m)".format(n_min, f_min, gap_min, gap_max))
+        return 1
     if stats["walked"] > 0:
         print("stalactite: refusing to write: walked-line guard failed ({} samples)".format(stats["walked"]))
         return 1
