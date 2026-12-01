@@ -6,6 +6,7 @@
 
 #include "src/unbound/animation/grip_point.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/modelling/weapon/drawn_weapon_parts.hpp"
 
 namespace unbound {
 
