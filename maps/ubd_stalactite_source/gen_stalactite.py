@@ -197,6 +197,19 @@ class Noise:
         return lo + (hi - lo) * sv
 
 
+class Noise1:
+    """1D value noise N1(u, salt) in [0, 1] for 0 <= u <= lim: with i = floor(u),
+    h(i, 0, salt) + (h(i + 1, 0, salt) - h(i, 0, salt)) S(u - i), over a precomputed lattice table."""
+
+    def __init__(self, salt, lim):
+        self.table = [h(i, 0, salt) for i in range(lim + 2)]
+
+    def __call__(self, u):
+        i = int(u)
+        a = self.table[i]
+        return a + (self.table[i + 1] - a) * ss(u - i)
+
+
 def inside_outline(x, y, half=OUTLINE_HALF, radius=OUTLINE_CORNER_R):
     ax, ay = abs(x), abs(y)
     if ax > half or ay > half:
@@ -283,17 +296,110 @@ def arclengths(points):
     return s
 
 
-def paths():
-    """The south half's paths as (name, vertices [(x, y, z, bank)], w, tan alpha)."""
+def polyline_samples(verts, step=1.0):
+    """The points of a polyline [(x, y, z, ...)] at arclengths 0, step, 2 step, ... and at its end,
+    as (x, y, z) with z interpolated linearly between vertices."""
+    s_at = arclengths([(v[0], v[1]) for v in verts])
     out = []
-    out.append(("west_gangway", [(-56.0, -425.0, 275.0, 0.0), (-380.0, -425.0, 275.0, 0.0)], 5.0,
-                math.tan(math.radians(72.0))))
+    k = 0
+    count = int(math.floor(s_at[-1] / step))
+    for i in range(count + 1):
+        s = i * step
+        while k < len(verts) - 2 and s_at[k + 1] < s:
+            k += 1
+        t = (s - s_at[k]) / (s_at[k + 1] - s_at[k])
+        a, b = verts[k], verts[k + 1]
+        out.append((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t))
+    if count * step < s_at[-1]:
+        out.append((verts[-1][0], verts[-1][1], verts[-1][2]))
+    return out
+
+
+def walked_lines(ways):
+    """The south walked-line samples (x, y, z, w) of the ways to the plateau, 1 m apart: the
+    centrelines of the paths in ways (ramp, chute, spur) at their profile heights with their
+    half-widths, and the eight serpentine strip centres y = -369 + 8 i over x in [40, 150] at
+    serp_z with half-width 4 m."""
+    out = []
+    for _, verts, w, _, _ in ways:
+        out += [(x, y, z, w) for x, y, z in polyline_samples(verts)]
+    for i in range(8):
+        y = -369.0 + 8.0 * i
+        out += [(float(x), y, serp_z(float(x), y), 4.0) for x in range(40, 151)]
+    return out
+
+
+LIP_E_M = 10.0
+LIP_CLEAR_M = 5.0
+LIP_FADE_M = 30.0
+WALL_MIN_DEG = 66.0
+WALL_MAX_DEG = 72.0
+SPUR_M = 20.0
+TAN_WALL_MIN = math.tan(math.radians(WALL_MIN_DEG))
+
+
+class GangwayShape:
+    """The rugged lip and spurred wall of gangway k (0 west, 1 east) as functions of the
+    arclength s from the centreline's first vertex and the distance rd outside the lip.
+    tau(s) in [0, 1] is the clearance taper: with K the walked-line samples P (height z_P,
+    half-width w_P) of the other ways, south and images, cap(s) = min over K of
+    |q(s) - P| - w_P - (275.5 - z_P) / tan(66 deg), less 5 m, and tau = clamp(cap / 30, 0, 1),
+    computed at every metre of s and interpolated linearly between.
+    w(s) = 5 + tau e, e = 10 (0.5 N1(s / 60, 41 + k) + 0.3 N1(s / 22, 51 + k) + 0.2 N1(s / 8, 61 + k)):
+    the lip half-width, 5 to 15 m.
+    tan_a(s) = tan(72 - 6 tau N1(s / 236, 71 + k) deg): the wall's fall, 66 to 72 degrees.
+    warp(s, rd) = 20 tau V(s / 118, rd / 90) S(rd / 80) with V the 2D value noise of salt 81 + k:
+    the spur offset, 0 to 20 m and 0 at the lip. rd - warp grows with rd at every s, so a wall
+    never has a ledge or a counter-slope.
+    others holds K as (x, y, w_P + (275.5 - z_P) / tan(66 deg))."""
+
+    W_MAX = 5.0 + LIP_E_M
+    REACH = 5.0 + LIP_E_M + SPUR_M + 255.0 / TAN_WALL_MIN
+
+    def __init__(self, k, verts, others):
+        length = arclengths([(v[0], v[1]) for v in verts])[-1]
+        lim = int(length / 8.0) + 2
+        self.n_a = Noise1(41 + k, lim)
+        self.n_b = Noise1(51 + k, lim)
+        self.n_c = Noise1(61 + k, lim)
+        self.n_alpha = Noise1(71 + k, lim)
+        self.spur = Noise(81 + k, 12)
+        self.taus = []
+        for qx, qy, _ in polyline_samples(verts):
+            cap = min(math.hypot(qx - px, qy - py) - m for px, py, m in others) - LIP_CLEAR_M
+            self.taus.append(min(1.0, max(0.0, cap / LIP_FADE_M)))
+        self.metres = int(math.floor(length)) + 1
+        self.taus.append(self.taus[-1])
+
+    def tau(self, s):
+        i = int(s)
+        a = self.taus[i]
+        return a + (self.taus[i + 1] - a) * (s - i)
+
+    def w(self, s):
+        e = 0.5 * self.n_a(s / 60.0) + 0.3 * self.n_b(s / 22.0) + 0.2 * self.n_c(s / 8.0)
+        return 5.0 + self.tau(s) * LIP_E_M * e
+
+    def tan_a(self, s):
+        fall = (WALL_MAX_DEG - WALL_MIN_DEG) * self.tau(s) * self.n_alpha(s / 236.0)
+        return math.tan(math.radians(WALL_MAX_DEG - fall))
+
+    def warp(self, s, rd):
+        return SPUR_M * self.tau(s) * self.spur(s / 118.0, rd / 90.0) * ss(rd / 80.0)
+
+
+def paths():
+    """The south half's paths as (name, vertices [(x, y, z, bank)], w, tan alpha, shape): shape is
+    the GangwayShape of the two gangways and None for the other ways, which keep the constant
+    w and alpha."""
+    out = []
+    west = [(-56.0, -425.0, 275.0, 0.0), (-380.0, -425.0, 275.0, 0.0)]
     east = [(150.0, -425.0), (380.0, -425.0)]
     east += arc(380.0, -380.0, 45.0, -math.pi / 2.0, 0.0, 36)[1:]
     east += [(425.0, -45.0)]
     east += arc(380.0, -45.0, 45.0, 0.0, math.pi / 2.0, 36)[1:]
     east += [(289.0, 0.0)]
-    out.append(("east_gangway", [(x, y, 275.0, 0.0) for x, y in east], 5.0, math.tan(math.radians(72.0))))
+    east = [(x, y, 275.0, 0.0) for x, y in east]
 
     def chute_z(x):
         if x >= 284.0:
@@ -314,22 +420,28 @@ def paths():
         return 3.0 * (x - 130.0) / 20.0
 
     chute = [(x, 0.0, chute_z(x), chute_b(x)) for x in (289.0, 284.0, 270.0, 250.0, 150.0, 130.0, 115.0)]
-    out.append(("chute", chute, 7.5, math.tan(math.radians(60.0))))
+    out.append(("chute", chute, 7.5, math.tan(math.radians(60.0)), None))
 
     ramp, a7 = ramp_polyline()
     s = arclengths(ramp)
     s7 = s[a7]
     out.append(("ramp", [(x, y, 275.0 - 170.0 * min(1.0, s[k] / s7), 0.0) for k, (x, y) in enumerate(ramp)], 12.5,
-                math.tan(math.radians(50.0))))
+                math.tan(math.radians(50.0)), None))
 
     spur = [(45.0, -313.0, 125.0, 0.0), (0.0, -135.0, 105.0, 0.0), (0.0, -110.0, 105.0, 0.0)]
-    out.append(("spur", spur, 8.0, math.tan(math.radians(55.0))))
-    return out
+    out.append(("spur", spur, 8.0, math.tan(math.radians(55.0)), None))
+    others = [(x, y, w + (275.5 - z) / TAN_WALL_MIN) for x, y, z, w in walked_lines(out)]
+    others += [(-x, -y, m) for x, y, m in others]
+    tan72 = math.tan(math.radians(WALL_MAX_DEG))
+    return [("west_gangway", west, 5.0, tan72, GangwayShape(0, west, others)),
+            ("east_gangway", east, 5.0, tan72, GangwayShape(1, east, others))] + out
 
 
 def image_path(path):
-    name, verts, w, tan_a = path
-    return (name + "_image", [(-x, -y, z, b) for x, y, z, b in verts], w, tan_a)
+    """The point image of a path: vertices (-x, -y) in the same order, so the arclength s and the
+    shape carry over unchanged."""
+    name, verts, w, tan_a, shape = path
+    return (name + "_image", [(-x, -y, z, b) for x, y, z, b in verts], w, tan_a, shape)
 
 
 PATH_FAR_M = 50.0
@@ -345,9 +457,13 @@ def raster_path(path, floor, way_mask):
     radius w at the end heights) falling the same way. A source counts only for a sample outside
     it; inside the top band only sources more than PATH_FAR_M of arclength from the nearest point
     count, so a path that bends back on itself shades its lower leg continuously while nearby
-    sources never lift the band. The path's height is the larger of top and flank."""
-    _, verts, w, tan_a = path
-    mark = w + 2.0
+    sources never lift the band. The path's height is the larger of top and flank.
+    A path with a shape (a gangway) takes its half-width, fall and spur offset from it: the top band
+    is every sample within shape.w(s) of its nearest centreline point at arclength s; a segment's
+    band rectangle is shape.w wide at the sample's foot on the segment and an end disc shape.w at
+    that end; a source at (s, rd) offers its height less shape.tan_a(s) max(0, rd - shape.warp(s, rd));
+    way_mask is marked within shape.w(s) + 2 m."""
+    _, verts, w, tan_a, shape = path
     n = len(verts)
     s_at = [0.0]
     for k in range(n - 1):
@@ -357,7 +473,7 @@ def raster_path(path, floor, way_mask):
         ax, ay, za, ba = verts[k]
         bx, by, zb, bb = verts[k + 1]
         top = max(za, zb) + max(ba, bb)
-        reach = w + max(0.0, (top - 20.0) / tan_a)
+        reach = w + max(0.0, (top - 20.0) / tan_a) if shape is None else shape.REACH
         x_lo, x_hi = col_range(min(ax, bx) - reach, max(ax, bx) + reach)
         segs.append((k, ax, ay, za, ba, bx - ax, by - ay, zb - za, bb - ba, reach, x_lo, x_hi,
                      half_rows(min(ay, by) - reach, max(ay, by) + reach)))
@@ -382,13 +498,17 @@ def raster_path(path, floor, way_mask):
                 v = za + dz * tc + (ba + db * tc) * (d / w) ** 2
                 if old is None or d < old[0] or (d == old[0] and v > old[1]):
                     best[key] = (d, v, s_at[k] + tc * (s_at[k + 1] - s_at[k]))
+    if shape is None:
+        band = dict.fromkeys(best, w)
+    else:
+        band = {key: shape.w(b[2]) for key, b in best.items()}
     flank = {}
 
     def offer(key, v, s_src):
         b = best.get(key)
         if b is None:
             return
-        if b[0] <= w and abs(s_src - b[2]) <= PATH_FAR_M:
+        if b[0] <= band[key] and abs(s_src - b[2]) <= PATH_FAR_M:
             return
         if v > flank.get(key, -1e18):
             flank[key] = v
@@ -410,32 +530,53 @@ def raster_path(path, floor, way_mask):
                     beyond, tc = along - length, 1.0
                 else:
                     beyond, tc = 0.0, along / length
-                out = lateral - w
+                s_src = s_at[k] + tc * (s_at[k + 1] - s_at[k])
+                if shape is None:
+                    out = lateral - w
+                    if out <= 0.0 and beyond == 0.0:
+                        continue
+                    rd = math.sqrt(beyond * beyond + (out * out if out > 0.0 else 0.0))
+                    if rd > reach:
+                        continue
+                    offer(base + ix, za + dz * tc + ba + db * tc - rd * tan_a, s_src)
+                    continue
+                if beyond > reach or lateral - shape.W_MAX > reach:
+                    continue
+                out = lateral - shape.w(s_src)
                 if out <= 0.0 and beyond == 0.0:
                     continue
                 rd = math.sqrt(beyond * beyond + (out * out if out > 0.0 else 0.0))
                 if rd > reach:
                     continue
-                offer(base + ix, za + dz * tc + ba + db * tc - rd * tan_a, s_at[k] + tc * (s_at[k + 1] - s_at[k]))
+                offer(base + ix, za + dz * tc + ba + db * tc
+                      - shape.tan_a(s_src) * max(0.0, rd - shape.warp(s_src, rd)), s_src)
     for k in (0, n - 1):
         x0, y0, z0, b0 = verts[k]
-        reach = w + max(0.0, (z0 + b0 - 20.0) / tan_a)
+        w_end = w if shape is None else shape.w(s_at[k])
+        reach = w + max(0.0, (z0 + b0 - 20.0) / tan_a) if shape is None else shape.REACH
         x_lo, x_hi = col_range(x0 - reach, x0 + reach)
         for iy, y in half_rows(y0 - reach, y0 + reach):
             hi = min(x_hi, MID) if iy == MID else x_hi
             for ix in range(x_lo, hi + 1):
                 d = math.hypot(ix - HALF - x0, y - y0)
-                if w < d <= reach:
+                if not w_end < d <= reach:
+                    continue
+                if shape is None:
                     offer(iy * N + ix, z0 + b0 - (d - w) * tan_a, s_at[k])
+                else:
+                    rd = d - w_end
+                    offer(iy * N + ix, z0 + b0 - shape.tan_a(s_at[k]) * max(0.0, rd - shape.warp(s_at[k], rd)),
+                          s_at[k])
     for key, (d, top, _) in best.items():
         iy, ix = divmod(key, N)
-        v = top if d <= w else -1e18
+        wide = band[key]
+        v = top if d <= wide else -1e18
         f = flank.get(key)
         if f is not None and f > v:
             v = f
         if v > floor[iy][ix]:
             floor[iy][ix] = v
-        if d <= mark:
+        if d <= wide + 2.0:
             way_mask[iy][ix] = 1
 
 
@@ -1166,16 +1307,46 @@ def sight_lines(fq, cq):
 
 # ---- Guards and build --------------------------------------------------------------------------
 
-def ramp_steepest():
-    ramp = [p for p in paths() if p[0] == "ramp"][0][1]
+def ramp_steepest(ps):
+    ramp = [p for p in ps if p[0] == "ramp"][0][1]
     worst = 0.0
     for (ax, ay, za, _), (bx, by, zb, _) in zip(ramp, ramp[1:]):
         worst = max(worst, abs(za - zb) / math.hypot(bx - ax, by - ay))
     return worst
 
 
+def interp(grid, x, y):
+    """A float grid at (x, y) by bilinear interpolation of its four surrounding samples."""
+    fx = x + HALF
+    fy = y + HALF
+    i = min(N - 2, max(0, int(math.floor(fx))))
+    j = min(N - 2, max(0, int(math.floor(fy))))
+    xp = fx - i
+    yp = fy - j
+    lo = grid[j][i] + (grid[j][i + 1] - grid[j][i]) * xp
+    hi = grid[j + 1][i] + (grid[j + 1][i + 1] - grid[j + 1][i]) * xp
+    return lo + (hi - lo) * yp
+
+
+def walked_line_misses(floor, ps):
+    """The number of south walked-line samples of ramp, chute, spur and the serpentine strips where
+    the float floor (bilinear between samples) is more than 0.05 m off the way's profile height.
+    A path sample within 1 m of the serpentine block is left out: the block is written over the
+    paths, so the spur's first metres carry strip 7's landing height, and the strips are sampled
+    on their own."""
+    misses = 0
+    for x, y, z, w in walked_lines([p for p in ps if p[4] is None]):
+        if w != 4.0 and in_rect(x, y, SERP_X[0] - 1.0, SERP_X[1] + 1.0, SERP_Y[0] - 1.0, SERP_Y[1] + 1.0):
+            continue
+        if abs(interp(floor, x, y) - z) > 0.05:
+            misses += 1
+    return misses
+
+
 def build():
-    floor, way, _ = floor_pre()
+    floor, way, ps = floor_pre()
+    walked = walked_line_misses(floor, ps)
+    tau_all = [t for p in ps if p[4] is not None for t in p[4].taus[:p[4].metres]]
     bowl_slope, bowl_counter = bowl_guard(floor)
     cb = ceiling_base(floor, way)
     ceil, stal = ceiling(floor, way, cb)
@@ -1203,9 +1374,10 @@ def build():
     features, misses = crystals(fq, cq, stal, cb)
     los_bastion, los_spawn = sight_lines(fq, cq)
     stats = {"order": order, "clamps": clamps, "min_path": min_path, "misses": misses,
-             "minors": 2 * len(stal[4]), "mediums": 2 * len(stal[3]), "crystals": len(features), "ramp": ramp_steepest(),
+             "minors": 2 * len(stal[4]), "mediums": 2 * len(stal[3]), "crystals": len(features), "ramp": ramp_steepest(ps),
              "bowl_slope": bowl_slope, "bowl_counter": bowl_counter,
-             "los_bastion": los_bastion, "los_spawn": los_spawn}
+             "los_bastion": los_bastion, "los_spawn": los_spawn, "walked": walked,
+             "lip_tau": sum(tau_all) / len(tau_all)}
     outputs = {NAME + ".json": (json.dumps(manifest(features), indent=2) + "\n").encode(),
                NAME + "_layer0.png": png16_bytes(fq), NAME + "_layer1.png": png16_bytes(cq),
                NAME + "_layer2.png": png16_bytes(tq)}
@@ -1216,9 +1388,12 @@ def main():
     here = os.path.dirname(os.path.abspath(__file__))
     outputs, stats = build()
     print("stalactite: minors {}, mediums {}, crystals {}, min_clearance_path_m {:.2f}, los_bastion_pct {:.2f}, "
-          "los_spawn_pct {:.2f}, bowl_slope_max_deg {:.1f}".format(
+          "los_spawn_pct {:.2f}, bowl_slope_max_deg {:.1f}, lip_tau_mean {:.3f}".format(
               stats["minors"], stats["mediums"], stats["crystals"], stats["min_path"], stats["los_bastion"],
-              stats["los_spawn"], stats["bowl_slope"]))
+              stats["los_spawn"], stats["bowl_slope"], stats["lip_tau"]))
+    if stats["walked"] > 0:
+        print("stalactite: refusing to write: walked-line guard failed ({} samples)".format(stats["walked"]))
+        return 1
     if stats["order"] > 0:
         print("stalactite: refusing to write: layer order guard failed ({} samples)".format(stats["order"]))
         return 1
