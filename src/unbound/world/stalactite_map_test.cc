@@ -1291,6 +1291,52 @@ TEST(StalactiteMapTest, CliffsLieBetween170And205MetresOverFloorInThatBand) {
     EXPECT_EQ(n, 4);
 }
 
+// Each cliff's line through its points (its block centres, in order) offset 4.5 m to both sides,
+// sampled every 0.25 m: the back face is the side toward the gangway (the higher floor).
+TEST(StalactiteMapTest, CliffBackFacesDieIntoTheWallAndFrontFacesStandOnTheFloor) {
+    constexpr double k_half_width = 4.5;
+    int n = 0;
+    for (MapFeature const& f : stalactiteMap().features) {
+        if (!isCliff(f)) continue;
+        ++n;
+        std::vector<P2> pts;
+        for (std::uint32_t i = 0; i < f.structure_count; ++i)
+            pts.push_back({blockOf(f, i).center_x_mm / k_m, blockOf(f, i).center_y_mm / k_m});
+        ASSERT_GE(pts.size(), 2u);
+        // The back side: the one whose offset floor is higher at the band's middle segment.
+        std::size_t const mid = (pts.size() - 1) / 2;
+        auto normal_of = [&](std::size_t i) {
+            double const dx = pts[i + 1].x - pts[i].x;
+            double const dy = pts[i + 1].y - pts[i].y;
+            double const len = std::hypot(dx, dy);
+            return P2{-dy / len, dx / len};
+        };
+        P2 const nm = normal_of(mid);
+        P2 const cm{(pts[mid].x + pts[mid + 1].x) / 2.0, (pts[mid].y + pts[mid + 1].y) / 2.0};
+        double const side = floorAt(cm.x + k_half_width * nm.x, cm.y + k_half_width * nm.y) >
+                                    floorAt(cm.x - k_half_width * nm.x, cm.y - k_half_width * nm.y)
+                                ? 1.0
+                                : -1.0;
+        for (std::size_t i = 0; i + 1 < pts.size(); ++i) {
+            P2 const nn = normal_of(i);
+            double const len = std::hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
+            int const steps = static_cast<int>(std::ceil(len / 0.25));
+            for (int k = 0; k <= steps; ++k) {
+                double const t = static_cast<double>(k) / steps;
+                P2 const p{pts[i].x + t * (pts[i + 1].x - pts[i].x),
+                           pts[i].y + t * (pts[i + 1].y - pts[i].y)};
+                double const back =
+                    floorAt(p.x + side * k_half_width * nn.x, p.y + side * k_half_width * nn.y);
+                double const front =
+                    floorAt(p.x - side * k_half_width * nn.x, p.y - side * k_half_width * nn.y);
+                EXPECT_GE(back, 204.5 * k_m - 1.0) << "back face at " << p.x << "," << p.y;
+                EXPECT_GE(front, 170.0 * k_m - 1.0) << "front face at " << p.x << "," << p.y;
+            }
+        }
+    }
+    EXPECT_EQ(n, 4);
+}
+
 // A 600-tick forward walk by suit t from feet at r = 100 m on theta, heading theta.
 std::vector<course_dims::Sample> walkOutward(suit::SuitType t, double theta) {
     course_dims::Maneuver m;
