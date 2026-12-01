@@ -536,6 +536,78 @@ def _play_d(t, b):
 
 _BEAT_ACTORS["d"] = _play_d
 
+PATCH_BELOW = 51.0
+BOWL_HALF = m.R + m.STROKE / 2
+
+
+def _b_circle_share():
+    r"""\brief The share of b's centre line that is its circle: the draw fraction at which only
+    the bowl shows."""
+    lengths = [_piece_length(p) for p in _draw_pieces("b")]
+    return lengths[0] / sum(lengths)
+
+
+def _patch_centre():
+    r"""\brief The centre of the rubber patch: PATCH_BELOW under b's settled body centre."""
+    cx, cy = _body_centre("b")
+    return cx, cy + PATCH_BELOW
+
+
+def _play_b(t, b):
+    r"""\brief The "b" beat: a grenade lobbed from the left lands under b's place at 0.3 of the
+    beat and leaves a rubber patch; b's bowl (stem undrawn) falls from above the view box, lands
+    on the patch at 0.56, squashes until 0.7 and bounces up into place, turning to its final
+    angle on the way."""
+    d = b.end - b.start
+    land, drop = b.start + 0.3 * d - 1e-9, b.start + 0.26 * d
+    touch, launch = b.start + 0.56 * d, b.start + 0.7 * d
+    cx, cy = _body_centre("b")
+    px, py = _patch_centre()
+    x0, y0, _, _ = view_box()
+    out = {}
+    press = 0.0
+    if touch <= t < launch:
+        press = math.sin(math.pi * (t - touch) / (launch - touch))
+    if t < land:
+        lob = ((x0 - 16.0, py - 110.0), (px - 150.0, py - 200.0), (px, py))
+        x, y, _ = _along(lob, _ease((t - b.start) / (land - b.start), 1.1, 0.9))
+        out["grenade"] = Actor("grenade", Pose(x, y), 1.0, 1.0)
+    else:
+        size = 0.3 + 0.7 * _ease((t - land) / 0.14, 2.4, 0.0)
+        out["patch"] = Actor("patch", Pose(px, py + 2.0 * press, 0.0, size,
+                                           size * PATCH_FLAT * (1 - 0.4 * press)), 1.0, 1.0)
+    if t < drop:
+        return out
+    rest = py - BOWL_HALF
+    if t < touch:
+        top = y0 - BOWL_HALF - 9.0
+        pose = _centred(cx, top + (rest - top) * ((t - drop) / (touch - drop)) ** 2)
+    elif t < launch:
+        sy = 1 - 0.38 * press
+        pose = _centred(cx, py + 2.0 * press - BOWL_HALF * sy, 0.0, 1 + 0.3 * press, sy)
+    else:
+        v = (t - launch) / (b.end - launch)
+        swing = math.exp(-3.0 * v) * math.cos(1.5 * math.pi * v)
+        pose = _centred(cx, cy + (rest - cy) * swing, final_pose("b").deg * _ease(v))
+    out["letter-b"] = Actor("letter-b", pose, 1.0, _b_circle_share())
+    return out
+
+
+_BEAT_ACTORS["b"] = _play_b
+
+
+def _play_reach(t, b):
+    r"""\brief The "reach" beat: b's stem grows out of its bowl towards d's stem while the
+    rubber patch fades."""
+    u = (t - b.start) / (b.end - b.start)
+    share = _b_circle_share()
+    px, py = _patch_centre()
+    return {"letter-b": Actor("letter-b", final_pose("b"), 1.0, share + (1 - share) * _ease(u)),
+            "patch": Actor("patch", Pose(px, py, 0.0, 1.0, PATCH_FLAT), 1.0 - u, 1.0)}
+
+
+_BEAT_ACTORS["reach"] = _play_reach
+
 
 def scene(t):
     r"""\brief Every actor at time t, in ACTOR_IDS order (back to front).
