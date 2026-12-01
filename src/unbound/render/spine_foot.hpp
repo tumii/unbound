@@ -95,8 +95,12 @@ struct TubeRootSocket {
 ///   - every point of each socketed row's inner end disc rim, `(±base.right, base.forward +
 ///     radius cos a, base.up + radius sin a)`, has a value of at most 2 mm (measured: medium
 ///     1.06, heavy 1.85; the columns' carve lifts it from 0), and its centre is inside;
-///   - no point behind `P` (`f < P`) is inside; no point with `exhaustCarveMm > -k_pack_cell_mm`
-///     is inside; `spineRidgeDrawnBounds` still holds every inside point;
+///   - on every shipped suit at its DEEP inset no point behind `P` (`f < P`) is inside and no
+///     point with `exhaustCarveMm > -k_pack_cell_mm` is inside. Neither holds by construction:
+///     `smin_{2t}` can lie up to `2t / 4` below the smaller of its two values, so a socket whose
+///     surface met the ridge's near `P` or near a column could dip inside there; the shipped
+///     sockets do not (measured up to 3 mm behind `P` around each socket: least value 0.54 on
+///     the medium, 0.10 on the heavy). `spineRidgeDrawnBounds` still holds every inside point;
 ///   - `C` is at least the least neck's distance less `k`: `smin_k` is at least the smaller of
 ///     its two values less `k / 4`, a pair's union is one such step and the fold adds one per
 ///     further pair, and a suit has at most four main pods a side. So at every point farther

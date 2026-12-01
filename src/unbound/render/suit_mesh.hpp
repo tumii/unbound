@@ -44,8 +44,14 @@ inline constexpr double k_tasset_column_overlap_mm = 8.0;
 /// \brief The share of the pauldron's half arc (`0.4 π`, `buildSuitMeshes`' `k_shoulder_joint`
 ///   clause) the shoulder chevrons' backward wing reaches, per suit (light, medium, heavy): the
 ///   heavy's 0.9 keeps the wing ends clear of its anvil at rest (engineering, measured at
-///   0.9: the chevrons at least 11.4 mm outside the ridge); 1 where nothing is near.
+///   0.9: every chevron vertex has `spineRidgeOutsideMm` (render/pack_ridge.hpp) at the DEEP
+///   inset of at least 11.4 mm); 1 where nothing is near.
 inline constexpr std::array<double, 3> k_pauldron_rear_arc_share{1.0, 1.0, 0.9};
+
+/// \brief How far (mm) below a tube-root socket's box (`tubeRootSockets`, render/spine_foot.hpp)
+///   the spine chevrons' stack starts (art: the socket is the ridge's top block and the stack
+///   hangs under it with a seam of air, so no plate runs into the block's faces or corners).
+inline constexpr double k_spine_chevron_socket_gap_mm = 4.0;
 
 /// \brief One chevron on the front (`+z`) of a virtual box centred on the origin with half
 ///   extents `half` (x right, y up, z forward): its point on the centre line at height `top_y -
@@ -448,8 +454,13 @@ void bakeSkinRingFrom(EntityMeshData& mesh, MeshAxis along, std::span<EntityVert
 ///     3 rows x `2K + 1` columns down the ridge's rear, counted from the top, the first unlit, each
 ///     non-empty, no grid cell folded, each cell a closed slab of positive volume, lit as the
 ///     chest's cascade: placed as a cascade on the ridge's outline (half width
-///     `spineRidgeHalfWidthMm`), top `spineRidgeWholeSectionTopMm`, so the socket's boss and the
-///     crown stay bare, same count on every such suit;
+///     `spineRidgeHalfWidthMm`), top the lower of `spineRidgeWholeSectionTopMm`, so the socket's
+///     boss and the crown stay bare, and `k_spine_chevron_socket_gap_mm` below the lowest box of
+///     `tubeRootSockets(suit, I)` (render/spine_foot.hpp), so the stack hangs under the tube-root
+///     socket: no chevron vertex has `up` above that box's `low[2]`, and every chevron vertex has
+///     `spineRidgeDrawnOutsideMm(suit, ·, I) > 0` (none inside the drawn ridge or its socket;
+///     measured: of the vertices less than 40 mm below a socket's box none has a drawn value below
+///     8.7 mm on the medium, 11.0 mm on the heavy); same count on every such suit;
 ///     lowest point `3/4 (T - F)` below `T`; span 4/5 of the half width; overlap
 ///     `A.chevron_overlap_percent / 100`, every grid point on `spineRidgeRearSeat(suit, x, y, I)`
 ///     moved along its normal, base offset `g_s`, in the chest bone's frame. At rest every such
