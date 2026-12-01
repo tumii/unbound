@@ -201,6 +201,7 @@ struct SidearmSnapPose {
 ///     `forearm_radius`) or its elbow ball (`elbow_joint_radius`).
 ///   Pure, deterministic.
 /// \todo ISSUE 26-10-26-08 Side-arm and melee snap clearance unmeasured
+/// \todo ISSUE 26-12-01-09 Snap pose bar direction meets the armour-exit precondition unproven
 [[nodiscard]] SidearmSnapPose sidearmSnapPose(suit::SuitType suit, weapon::WeaponType w,
                                               BoneFrame const& right_forearm,
                                               HumanArmPose const& right_arm, double hand_share);
