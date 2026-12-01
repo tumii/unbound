@@ -11,6 +11,8 @@
 #include <cstdint>
 #include <cstdlib>
 #include <fstream>
+#include <limits>
+#include <numbers>
 #include <set>
 #include <span>
 #include <sstream>
@@ -303,42 +305,70 @@ TEST(TubeSkinSmoke, StalkPathFormsAnOutwardSurfaceHuggingItsAxis) {
     expectOutward(mesh, rings);
 }
 
-TEST(TubeStripeEdgeWeightTest, TheFadeLiesInsideTheRangeOfACosine) {
-    EXPECT_GT(k_tube_stripe_edge_fade_start, 0.0);
-    EXPECT_LT(k_tube_stripe_edge_fade_start, k_tube_stripe_edge_fade_end);
-    EXPECT_LE(k_tube_stripe_edge_fade_end, 1.0);
+TEST(TubeStripeEdgeWeightTest, TheStripeWidthIsTheGridsStripeArc) {
+    EXPECT_DOUBLE_EQ(k_tube_stripe_width_rad, 2.0 * std::numbers::pi *
+                                                  static_cast<double>(k_tube_skin_stripe_sides) /
+                                                  static_cast<double>(k_tube_skin_sides));
+}
+
+TEST(TubeStripeEdgeWeightTest, TheWidthIsTheStripeArcOverTheFootprint) {
+    for (double const footprint : {0.01, 0.1, 1.0}) {
+        EXPECT_DOUBLE_EQ(tubeStripeWidthPx(footprint), k_tube_stripe_width_rad / footprint)
+            << footprint;
+    }
+    EXPECT_GT(tubeStripeWidthPx(0.01), tubeStripeWidthPx(0.1));
+    EXPECT_GT(tubeStripeWidthPx(0.1), tubeStripeWidthPx(1.0));
+    EXPECT_DOUBLE_EQ(tubeStripeWidthPx(k_tube_stripe_width_rad), 1.0);
+}
+
+TEST(TubeStripeEdgeWeightTest, NoMeasuredChangeIsAnInfiniteWidth) {
+    EXPECT_EQ(tubeStripeWidthPx(0.0), std::numeric_limits<double>::infinity());
+    EXPECT_EQ(tubeStripeWidthPx(-1.0), std::numeric_limits<double>::infinity());
+}
+
+TEST(TubeStripeEdgeWeightTest, TheFadeEndsAreOrdered) {
+    EXPECT_GT(k_tube_stripe_fade_start_px, 0.0);
+    EXPECT_LT(k_tube_stripe_fade_start_px, k_tube_stripe_fade_end_px);
 }
 
 TEST(TubeStripeEdgeWeightTest, AtAndBelowTheFadeStartNoStripeShows) {
     static_assert(tubeStripeEdgeWeight(0.0) == 0.0);
-    for (double const facing :
-         {0.0, 0.5 * k_tube_stripe_edge_fade_start, k_tube_stripe_edge_fade_start}) {
-        EXPECT_EQ(tubeStripeEdgeWeight(facing), 0.0) << facing;
+    for (double const px : {0.0, 0.5 * k_tube_stripe_fade_start_px, k_tube_stripe_fade_start_px}) {
+        EXPECT_EQ(tubeStripeEdgeWeight(px), 0.0) << px;
     }
 }
 
 TEST(TubeStripeEdgeWeightTest, AtAndAboveTheFadeEndTheStripeShowsInFull) {
-    for (double const facing :
-         {k_tube_stripe_edge_fade_end, 0.5 * (k_tube_stripe_edge_fade_end + 1.0), 1.0}) {
-        EXPECT_EQ(tubeStripeEdgeWeight(facing), 1.0) << facing;
+    for (double const px : {k_tube_stripe_fade_end_px, 2.0 * k_tube_stripe_fade_end_px,
+                            std::numeric_limits<double>::infinity()}) {
+        EXPECT_EQ(tubeStripeEdgeWeight(px), 1.0) << px;
     }
+}
+
+TEST(TubeStripeEdgeWeightTest, JustInsideEachEndTheWeightIsStrictlyBetween) {
+    double const inner_start = std::nextafter(k_tube_stripe_fade_start_px, 1e9);
+    double const inner_end = k_tube_stripe_fade_end_px * (1.0 - 1e-6);
+    EXPECT_GT(tubeStripeEdgeWeight(inner_start), 0.0);
+    EXPECT_LT(tubeStripeEdgeWeight(inner_start), 1.0);
+    EXPECT_GT(tubeStripeEdgeWeight(inner_end), 0.0);
+    EXPECT_LT(tubeStripeEdgeWeight(inner_end), 1.0);
 }
 
 TEST(TubeStripeEdgeWeightTest, BetweenItIsTheSmoothstepOfTheLinearShare) {
     for (double const share : {0.1, 0.25, 0.5, 0.75, 0.9}) {
-        double const facing =
-            k_tube_stripe_edge_fade_start +
-            (share * (k_tube_stripe_edge_fade_end - k_tube_stripe_edge_fade_start));
-        EXPECT_NEAR(tubeStripeEdgeWeight(facing), share * share * (3.0 - (2.0 * share)), 1e-12)
+        double const px = k_tube_stripe_fade_start_px +
+                          (share * (k_tube_stripe_fade_end_px - k_tube_stripe_fade_start_px));
+        EXPECT_NEAR(tubeStripeEdgeWeight(px), share * share * (3.0 - (2.0 * share)), 1e-12)
             << share;
     }
 }
 
-TEST(TubeStripeEdgeWeightTest, IsMonotoneOverTheWholeFacingRange) {
+TEST(TubeStripeEdgeWeightTest, IsMonotoneOverASweepToTwiceTheEnd) {
     constexpr int k_steps = 400;
     double previous = tubeStripeEdgeWeight(0.0);
     for (int i = 1; i <= k_steps; ++i) {
-        double const w = tubeStripeEdgeWeight(static_cast<double>(i) / k_steps);
+        double const w = tubeStripeEdgeWeight(2.0 * k_tube_stripe_fade_end_px *
+                                              static_cast<double>(i) / k_steps);
         EXPECT_GE(w, previous) << i;
         EXPECT_GE(w, 0.0);
         EXPECT_LE(w, 1.0);
@@ -346,8 +376,16 @@ TEST(TubeStripeEdgeWeightTest, IsMonotoneOverTheWholeFacingRange) {
     }
 }
 
-// The shader's `k_tube_stripe` branch reads its own copy of the fade's ends.
-TEST(TubeStripeEdgeWeightTest, TheShaderMirrorsTheFadeEnds) {
+TEST(TubeStripeEdgeWeightTest, FaceOnNearShowsAndEdgeOnOrFarFades) {
+    EXPECT_EQ(tubeStripeEdgeWeight(tubeStripeWidthPx(0.0)), 1.0);
+    EXPECT_EQ(tubeStripeEdgeWeight(tubeStripeWidthPx(1e-6)), 1.0);
+    double const fade_footprint = k_tube_stripe_width_rad / k_tube_stripe_fade_start_px;
+    EXPECT_EQ(tubeStripeEdgeWeight(tubeStripeWidthPx(1.01 * fade_footprint)), 0.0);
+    EXPECT_EQ(tubeStripeEdgeWeight(tubeStripeWidthPx(10.0 * fade_footprint)), 0.0);
+}
+
+// The shader's `k_tube_stripe` branch reads its own copy of the stripe arc and the fade's ends.
+TEST(TubeStripeEdgeWeightTest, TheShaderMirrorsTheFadeConstants) {
     char const* const root = std::getenv("TEST_SRCDIR");
     ASSERT_NE(root, nullptr);
     std::ifstream file(std::string(root) + "/_main/src/unbound/render/shaders/entity.frag");
@@ -362,10 +400,13 @@ TEST(TubeStripeEdgeWeightTest, TheShaderMirrorsTheFadeEnds) {
         if (at == std::string::npos) return -1.0f;
         return std::strtof(text.c_str() + at + declaration.size(), nullptr);
     };
-    EXPECT_FLOAT_EQ(mirrored("k_tube_stripe_edge_fade_start"),
-                    static_cast<float>(k_tube_stripe_edge_fade_start));
-    EXPECT_FLOAT_EQ(mirrored("k_tube_stripe_edge_fade_end"),
-                    static_cast<float>(k_tube_stripe_edge_fade_end));
+    EXPECT_FLOAT_EQ(mirrored("k_tube_stripe_width_rad"),
+                    static_cast<float>(k_tube_stripe_width_rad));
+    EXPECT_FLOAT_EQ(mirrored("k_tube_stripe_fade_start_px"),
+                    static_cast<float>(k_tube_stripe_fade_start_px));
+    EXPECT_FLOAT_EQ(mirrored("k_tube_stripe_fade_end_px"),
+                    static_cast<float>(k_tube_stripe_fade_end_px));
+    EXPECT_EQ(text.find("k_tube_stripe_edge_fade_"), std::string::npos);
 }
 
 }  // namespace
