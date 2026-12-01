@@ -1375,11 +1375,11 @@ TEST(SuitProportionsTest, EveryTorsoRoundingIsBelowItsBottomHalfDepth) {
 
 // --- The simple pass: arm hang, thruster drop, stow seat ---
 
-TEST(UtilityArmGeometryTest, LightAndMediumHangStraightBackThenDownAndTheHeavyStraightBack) {
+TEST(UtilityArmGeometryTest, TheLightHangsStraightBackThenDownAndTheMediumAndHeavyStraightBack) {
     for (suit::SuitType const t : k_suits) {
         ArmHang const& hang = suitGeometry(t).arm.hang;
         EXPECT_EQ(hang.segment1_back, 90 * deg) << suit::name(t);
-        DegreeI32 const expected_segment2 = t == suit::SuitType::k_heavy ? 90 * deg : 180 * deg;
+        DegreeI32 const expected_segment2 = t == suit::SuitType::k_light ? 180 * deg : 90 * deg;
         EXPECT_EQ(hang.segment2_back, expected_segment2) << suit::name(t);
     }
 }

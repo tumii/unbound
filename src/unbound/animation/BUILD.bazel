@@ -771,6 +771,8 @@ cc_library(
         "//unbound/common:vec3",
         "//unbound/common:weapon",
         "//unbound/game:loadout",
+        "//unbound/kinematics:presentation_fold",
+        "//unbound/kinematics:slot_path",
         "//unbound/kinematics:weapon_pose",
         "//unbound/modelling:body_solid",
         "//unbound/modelling:suit",
@@ -2438,6 +2440,26 @@ cc_test(
         "//unbound/modelling:thruster_layout",
         "//unbound/modelling:tube_arms",
         "//unbound/modelling:weapon",
+        "//unbound/state:agent",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# tube_layout.hpp's measureSwitchParts: its result's relations, the no-pair and far-apart loadouts,
+# and the promise over the shipped rows' switch matrix (one medium gun per small gun).
+cc_test(
+    name = "switch_parts_test",
+    size = "large",
+    srcs = ["switch_parts_test.cc"],
+    deps = [
+        ":tube_layout",
+        ":tube_switch",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:slot_path",
         "//unbound/state:agent",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
