@@ -59,6 +59,7 @@
 #include "unbound/modelling/suit/suit_thrusters.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
 #include "unbound/modelling/suit/thruster_placement.hpp"
+#include "unbound/modelling/suit/tube_arms.hpp"
 
 // buildLoft, buildCappedLoft, buildFacetedSolid and buildSuitMeshes against suit_mesh.hpp's and
 // loft_mesh.hpp's documented relations (closed, outward, unit normals, the envelope of each part's
@@ -8260,6 +8261,52 @@ std::size_t packIndex(suit::SuitType suit) {
         if (body[i].kind == BodyPartKind::k_backpack) return i;
     }
     return body.size();
+}
+
+// --- DEEP: the heavy's shoulder plates clear of the anvil, the medium slot's socket drawn ---
+
+// buildSuitMeshes' k_shoulder_joint clause: on a suit with an anvil the right shoulder armour
+// at rest stays `k_stow_gap - 1` mm outside the ridge at the DEEP inset.
+TEST(DeepShoulderTest, TheHeavysRightShoulderArmourStaysOffTheRidgeAtTheDeepInset) {
+    suit::SuitType const suit = suit::SuitType::k_heavy;
+    ASSERT_TRUE(spineAnvil(suit).has_value());
+    ArmorLayout const layout = armorLayout(suit);
+    double const inset = mmOf(k_plate_seat_gap + (3 * layout.plate_thickness));
+    std::span<BodyPart const> const body = suitCoreBody(suit);
+    std::size_t const i = rightIndex(body, BodyPartKind::k_shoulder_joint);
+    ASSERT_LT(i, body.size());
+    FrameOffsetMm const joint = boneJoint(suit, body[i]);
+    EntityMeshData const& armour = factionLayers(suit, render::Faction::k_deep)[i].armor;
+    ASSERT_FALSE(armour.vertices.empty());
+    double const least = mmOf(k_stow_gap) - 1.0;
+    for (EntityVertex const& v : armour.vertices) {
+        V3 const p = bodyOfLocal({v.position[0], v.position[1], v.position[2]}, joint);
+        EXPECT_GE(spineRidgeOutsideMm(suit, p[0], p[1], p[2], inset), least)
+            << p[0] << " " << p[1] << " " << p[2];
+    }
+}
+
+// Smoke: the DEEP medium's pack base draws the medium slot's socket, its rear centre on the
+// pack's rear plane at the slot row's root height.
+TEST(DeepSocketSmokeTest, TheDeepMediumsPackDrawsTheMediumSlotSocketsRearCentre) {
+    suit::SuitType const suit = suit::SuitType::k_medium;
+    std::array<SuitPartMeshes, k_body_part_max> const meshes =
+        buildSuitMeshes(suit, render::factionStyle(render::Faction::k_deep).mesh);
+    std::size_t const pack = packIndex(suit);
+    ASSERT_LT(pack, suitCoreBody(suit).size());
+    FrameOffsetMm const joint = boneJoint(suit, suitCoreBody(suit)[pack]);
+    std::optional<TubeSlotRow> const& row =
+        k_tube_rows[static_cast<std::size_t>(suit)]
+            .slots[static_cast<std::size_t>(StowSlot::k_medium)];
+    ASSERT_TRUE(row.has_value());
+    V3 const centre{0.0, mmOf(bodyLandmarks(suitGeometry(suit).body_proportions).backpack_rear),
+                    mmOf(row->right_tube.base.up)};
+    double nearest = std::numeric_limits<double>::infinity();
+    for (EntityVertex const& v : meshes[pack].base.vertices) {
+        V3 const p = bodyOfLocal({v.position[0], v.position[1], v.position[2]}, joint);
+        nearest = std::min(nearest, dist(p, centre));
+    }
+    EXPECT_LE(nearest, k_pack_cell_mm);
 }
 
 // The triangle's face normal `cross(p1 - p0, p2 - p0)` (mesh axes, twice its area).
