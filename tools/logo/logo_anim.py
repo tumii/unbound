@@ -314,6 +314,135 @@ def _resting(t):
 # Each beat's actors while it runs: beat name -> function (t, beat) -> {id: Actor}.
 _BEAT_ACTORS = {}
 
+DISC_FADE_S = 0.04
+
+
+def _ease(u, v0=0.0, v1=0.0):
+    r"""\brief Cubic Hermite progress from 0 at u = 0 to 1 at u = 1 with end slopes v0 and v1
+    (1 is the mean speed); u is clamped to [0, 1]."""
+    u = min(max(u, 0.0), 1.0)
+    return (u ** 3 - 2 * u * u + u) * v0 + (3 * u * u - 2 * u ** 3) + (u ** 3 - u * u) * v1
+
+
+def _body_centre(name):
+    r"""\brief The settled body centre of a lowercase letter: letter-space (R, -R) under
+    final_pose(name)."""
+    return _apply(final_pose(name), (m.R, -m.R))
+
+
+def _centred(cx, cy, deg=0.0, sx=1.0, sy=1.0):
+    r"""\brief The pose that puts a lowercase letter's body centre (letter-space (R, -R)) at
+    (cx, cy), turned by deg and scaled by (sx, sy)."""
+    rx, ry = m.rot(m.R * sx, -m.R * sy, deg)
+    return Pose(cx - rx, cy - ry, deg, sx, sy)
+
+
+@functools.lru_cache(maxsize=None)
+def _curve(controls):
+    r"""\brief A Bezier curve (three or four control points) as 201 samples and their cumulative
+    lengths."""
+    fn = m.quad if len(controls) == 3 else m.cubic
+    points = tuple(fn(*controls, i / 200) for i in range(201))
+    lengths = [0.0]
+    for a, b in zip(points, points[1:]):
+        lengths.append(lengths[-1] + math.dist(a, b))
+    return points, tuple(lengths)
+
+
+def _along(controls, share):
+    r"""\brief (x, y, heading in degrees) at `share` (clamped to [0, 1]) of the arc length of the
+    Bezier curve through `controls`."""
+    points, lengths = _curve(controls)
+    target = min(max(share, 0.0), 1.0) * lengths[-1]
+    i = 1
+    while i < len(points) - 1 and lengths[i] < target:
+        i += 1
+    (x0, y0), (x1, y1) = points[i - 1], points[i]
+    part = (target - lengths[i - 1]) / (lengths[i] - lengths[i - 1])
+    return (x0 + (x1 - x0) * part, y0 + (y1 - y0) * part,
+            math.degrees(math.atan2(y1 - y0, x1 - x0)))
+
+
+def _disc(actor_id, controls, t, start, hit):
+    r"""\brief A flying disc: along `controls` from time start to time hit, tilted along its
+    flight with a wobble, then held at the end of the curve while it fades over DISC_FADE_S."""
+    x, y, heading = _along(controls, _ease((t - start) / (hit - start), 0.8, 1.2))
+    wobble = 14.0 * math.sin(2 * math.pi * 6.0 * (t - start))
+    opacity = 1.0 if t <= hit else max(0.0, 1.0 - (t - hit) / DISC_FADE_S)
+    return Actor(actor_id, Pose(x, y, heading + wobble, 1.0, DISC_FLAT), opacity, 1.0)
+
+
+def _play_o(t, b):
+    r"""\brief The "o" beat: a disc flies in from the left and hits o's centre at 0.4 of the beat;
+    a flash ring expands from the hit and fades, and the o grows out of it past full size and
+    settles."""
+    hit = b.start + 0.4 * (b.end - b.start)
+    cx, cy = _body_centre("o")
+    x0 = view_box()[0]
+    flight = ((x0 - 20.0, cy - 95.0), (cx - 170.0, cy - 90.0), (cx, cy))
+    out = {"disc-o": _disc("disc-o", flight, t, b.start, hit)}
+    if t > hit:
+        u = (t - hit) / (b.end - hit)
+        if u < 0.28:
+            size = 1.4 * _ease(u / 0.28, 2.6, 0.0)
+        else:
+            v = (u - 0.28) / 0.72
+            size = 1.0 + 0.4 * (1 - v) ** 2 * math.cos(1.5 * math.pi * v)
+        if size > 0.03:
+            out["letter-o"] = Actor("letter-o", _centred(cx, cy, 0.0, size, size), 1.0, 1.0)
+        if u < 0.55:
+            ring = 0.5 + 2.9 * _ease(u / 0.55, 2.2, 0.0)
+            out["flash-o"] = Actor("flash-o", Pose(cx, cy, 0.0, ring, ring),
+                                   (1 - u / 0.55) ** 1.5, 1.0)
+    return out
+
+
+_BEAT_ACTORS["o"] = _play_o
+
+
+def _trail_heading(name, fraction, pose=None):
+    r"""\brief The direction of travel, in degrees, at `fraction` of the letter's trail under
+    pose (default final_pose(name))."""
+    x0, y0 = trail_point(name, fraction - 0.01, pose)
+    x1, y1 = trail_point(name, fraction + 0.01, pose)
+    return math.degrees(math.atan2(y1 - y0, x1 - x0))
+
+
+def _on_trail(name, fraction, pose=None):
+    r"""\brief The capsule riding the head of the letter's trail at `fraction`, heading along
+    it."""
+    x, y = trail_point(name, fraction, pose)
+    return Actor("capsule", Pose(x, y, _trail_heading(name, fraction, pose)), 1.0, 1.0)
+
+
+def _step(point, heading, distance):
+    r"""\brief The point `distance` from `point` in the direction heading (degrees)."""
+    a = math.radians(heading)
+    return point[0] + distance * math.cos(a), point[1] + distance * math.sin(a)
+
+
+def _u_approach():
+    r"""\brief The capsule's drop from above the view box onto u's left tip, arriving along the
+    trail's first direction."""
+    tip = trail_point("u", 0.0)
+    y0 = view_box()[1]
+    return ((tip[0] - 300.0, y0 - 20.0), _step(tip, _trail_heading("u", 0.0), -120.0), tip)
+
+
+def _play_u(t, b):
+    r"""\brief The "u" beat: the capsule drops in from above-left, lands on u's left tip at 0.45
+    of the beat and skis the bowl to the top tip; the u is drawn as its trail."""
+    land = b.start + 0.45 * (b.end - b.start)
+    if t < land:
+        x, y, heading = _along(_u_approach(), _ease((t - b.start) / (land - b.start), 1.85, 0.13))
+        return {"capsule": Actor("capsule", Pose(x, y, heading), 1.0, 1.0)}
+    draw = _ease((t - land) / (b.end - land), 0.8, 0.93)
+    return {"capsule": _on_trail("u", draw),
+            "letter-u": Actor("letter-u", final_pose("u"), 1.0 if draw > 0.0 else 0.0, draw)}
+
+
+_BEAT_ACTORS["u"] = _play_u
+
 
 def scene(t):
     r"""\brief Every actor at time t, in ACTOR_IDS order (back to front).
