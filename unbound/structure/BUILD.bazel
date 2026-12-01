@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 load("@rules_cc//cc:defs.bzl", "cc_library")
 
 # The structure primitives a map is built from and their render styles, as pure data. Depends on

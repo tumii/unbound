@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // buckler.hpp: bucklerUp (the melee slot's weapon and `deployed` together, nothing else),
 // bucklerBlocking's setup boundary, bucklerCentreMm and bucklerCovers' half space.
 #include "unbound/kinematics/buckler.hpp"

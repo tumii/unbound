@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // modelling/suit/tube_arms.hpp: which suits have which tubes, the shared and mirrored switch keys,
 // the documented key directions and the relations between the keys, and the attach points.
 #include "unbound/modelling/suit/tube_arms.hpp"

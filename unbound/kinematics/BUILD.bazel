@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
 # The shared pure geometry and game tuning the sim and presentation both read: pure functions of

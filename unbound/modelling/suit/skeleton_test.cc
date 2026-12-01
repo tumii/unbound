@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The bone tree (boneParent, mirroredBone), the rest joints
 // (buildSkeleton, suitSkeleton) and the bones that carry each body part (bodyPartBones).
 // Relations only: no joint coordinate appears as a literal.

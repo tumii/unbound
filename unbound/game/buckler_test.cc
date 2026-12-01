@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // buckler.hpp's bucklerBlock and bucklerDrainSince, over the classes their \detail names, and the
 // buckler row's melee numbers (damage.hpp's meleeHitArmorDamage). Every expectation is written in
 // k_buckler_energy_per_hitpoint / k_buckler_drain_per_second, never their values.
