@@ -536,9 +536,10 @@ TEST(TubeArmGunTest, OnTheHeavyEveryTubeGunClearsEveryHangingArmGunButTheRecorde
     EXPECT_GT(checked, 0);
 }
 
-// The light and the medium: measured, not promised; every tube gun and arm gun checked for finite
-// figures within the switch and logged.
-TEST(TubeArmGunTest, LightAndMediumFiguresAreFiniteWithinTheSwitchAndLogged) {
+// The light's and the medium's promise: the medium clears every hanging arm gun on both slots;
+// the light clears every one but the two impalers, a recorded deviation of at most 10 mm (0.5 mm
+// slack). Every result is a finite distance at a time within the switch, and logged.
+TEST(TubeArmGunTest, TheMediumClearsEveryArmGunAndTheLightAllButTheImpalersWithinTenMm) {
     int checked = 0;
     for (Case const& c : cases()) {
         if (c.suit == suit::SuitType::k_heavy) continue;
@@ -550,6 +551,8 @@ TEST(TubeArmGunTest, LightAndMediumFiguresAreFiniteWithinTheSwitchAndLogged) {
             EXPECT_TRUE(std::isfinite(r.gun_mm)) << r.gun_mm;
             EXPECT_GE(r.gun_ms, 0.0);
             EXPECT_LE(r.gun_ms, d_ms);
+            double const floor = c.suit == suit::SuitType::k_light && isImpaler(arm) ? -10.5 : 0.0;
+            EXPECT_GE(r.gun_mm, floor);
             ++checked;
         }
     }
