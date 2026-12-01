@@ -936,8 +936,7 @@ TEST_F(ArxNovenaTaTest, MapHasFourBendsOfOneWidth) {
     }
 }
 
-// ISSUE 26-11-28-19 Arx Novena TA: terrain holes beside the aqueduct bends at the bend-carve
-// overlaps
+// ISSUE 26-11-28-19 Arx Novena TA: sky spot on a bend's far rim
 TEST_F(ArxNovenaTaTest, BendCarvesStayTwoCentimetresInsideTheFootprint) {
     for (StructurePrimitive const& b : bendsOf(*map)) {
         SCOPED_TRACE(std::to_string(b.center_x_mm) + " " + std::to_string(b.center_y_mm));
@@ -1721,6 +1720,7 @@ TEST_F(ArxNovenaTaTest, MinusXTownIsThePointImageOfThePlusXTown) {
 /// Floor of the town alley ramp at manifest y (metres): rises from the plaza edge to the deck.
 double alleyRampFloor(double y) { return 58.0 + (y - 9.0) * 0.625; }
 
+// ISSUE 26-12-01-10 Arx town alley lintel stops 1 m short of the east wall
 TEST_F(ArxNovenaTaTest, TownAlleyRampFillsTheAlleyFromWallToWall) {
     struct Column {
         double x;

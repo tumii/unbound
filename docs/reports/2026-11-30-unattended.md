@@ -1,6 +1,6 @@
 # Unattended run 2026-11-30
 
-Next: D17, O6
+Next: D18, O6
 
 ## Decisions
 - D1: PLAN-tutorial-prompts runs before PLAN-tutorial-legs (both edit `src/unbound/tutorial/steps.hpp`; sequential avoids a conflict resolution the orchestrator may not write).
@@ -20,6 +20,7 @@ Next: D17, O6
 - D14: the planner writes plans and the orchestrator commits them, so the watcher now watches the working tree. Nine ready plans committed together; mapfixes-stalactite-gates-floor (map) and sidearm-fork-link (forearm render) run as the two lanes, disjoint. Queue: heavy-bullet-sound, slivers (kept branch), caps, weapon-drawn-parts-split, arx-alley-facade-carves, tutorial-pillars.
 - D15: after heavy-bullet-sound, mapfixes-arx-alley-facade-carves (map) takes the free lane beside sidearm-fork-link; PLAN-logo-animation (new, art-ultra) committed and queued.
 - D16: sidearm-fork-link merged with the tester's second contract gap (the snap pose's bar direction meeting `sidearmArmourExit`'s new direction precondition) filed as ISSUE 26-12-01-09 instead of a header promise, since the coder showed it holds only on sampled poses, not by construction.
+- D17: arx-alley-facade-carves used both fix rounds: round 1 cleared the old ledge stack off the ramp foot (critic should-fix, the plan's "wall to wall"), round 2 trimmed a floor box the tester's new y 10 samples exposed; the orchestrator judged the reshot foot itself instead of a second critic run. The lintel notch the reviewer found afterwards is filed (26-12-01-10), not a third round.
 
 ## Open points
 - O1: P-REN-140 step 2 named "shoulder tops"; the shoulder balls are limb skin and stay plain. The step now says yoke tops; a follow-up for the caps is yours to decide (backlog).
@@ -91,3 +92,8 @@ Checklist: STATUS unchanged (summary holds); status/combat touched (revolver sou
 The side-arm link is a knee fork whose legs leave the forearm armour on both sides; it is drawn at rest and on the arc and hidden in the hand, and clears gun, hands, body and armour at rest within 1 mm. One header-only round closing a reviewer contract gap (`sidearmArmourExit` direction precondition), outside the budget; tester reran green. Reviewer mergeable; critic mergeable after a 39-shot close-up batch (should-fix: outline look, shimmer, bar entering armour without a collar; filed). First person unphotographed.
 MERGED 54635dc, 902 unit + 17 smoke.
 Checklist: STATUS unchanged (summary holds); status/animation touched (side-arm link); issues touched (26-11-29-06 trimmed and retitled, 26-12-01-08 and -09 filed with links); PLAYTEST touched (P-ARM-82); KEYS unchanged; MAP unchanged (new test target only); plan deleted; worktree removed; no journals.
+
+### PLAN-mapfixes-arx-alley-facade-carves
+The arx side-town alley ramp fills the alley from wall to wall, the town front to the plaza is one block, and each aqueduct bend has one carve polygon instead of eight overlapping sectors, so the hill face beside the bends is unbroken. Two fix rounds (ramp foot ledge stack, a floor box reaching into the ramp); reviewer mergeable twice; critic confirmed bends and front, the foot judged by the orchestrator from a reshoot.
+MERGED e23b924, 902 unit + 17 smoke.
+Checklist: STATUS unchanged (summary holds); status/maps touched (arx alley, front, bend carves); issues touched (26-11-28-19 trimmed to (b), 26-12-01-10 and -11 filed with links); PLAYTEST touched (P-MAP-120); KEYS unchanged; MAP unchanged (no header or BUILD change); plan deleted; worktree removed; no journals.
