@@ -4,8 +4,10 @@ crater is a shaft down to the lowland, the 2D gap's valley widened into the bowl
 B and C, the East building, pillars A-D, the closed SW building with its booth floors, entered
 only through a leaky pipe from the East roof, and the tunnel from the SW building's ground floor
 north into the crater's bottom. The SW building carves its site: the ground keeps its height up
-to the north and east walls. Leg A's wall runs from the East roof onto pillar A's open rim,
-pillar B carries a catch tube from 6 to 12 o'clock above its stopper, the rubber pads are plain
+to the north and east walls. Leg A's wall runs from the East roof's north edge along pillar A's
+east rim, standing on the pillar top and joined to the ring's east end; A's ring is open from
+there round the south. Pillar B's stopper is as tall as a light disc jump's apex (rounded up) and
+carries a catch tube from 6 to 12 o'clock above it, the rubber pads are plain
 grey and leg E has one grapple orb between pillar D and the roof.
 
 Layers (layer_m): layer 0 is the ground everywhere and the tunnel's floor, layer 1 the tunnel's
@@ -259,11 +261,16 @@ STOPPER_T = 0.5
 STOPPER_SEGMENTS = 12
 STOPPER_SWEEP_DEG = 180.0
 STOPPER_OVERLAP = 0.15
+# course_dims' light disc_jump_apex_mm / 1000 (tools/course_dims, probeMap); the map test
+# checks TUBE_TOP against the live measure.
+LIGHT_DISC_APEX = 13.036
+# unbound/common/suit/suits.hpp light height.
+LIGHT_H = 1.8
 PILLARS = [
     {"name": "pillar_a", "center": (X_A, Y_N), "cap": False, "from_clock": 10, "to_clock": 4,
-     "stopper_h": 5.0, "open_deg": (0.0, 15.0)},
+     "stopper_h": 10.0, "open_deg": (-7.5, 22.5)},
     {"name": "pillar_b", "center": (X_B, Y_N), "cap": True, "from_clock": 7, "to_clock": 1,
-     "stopper_h": 10.0, "tube_from_clock": 6},
+     "stopper_h": float(math.ceil(LIGHT_DISC_APEX)), "tube_from_clock": 6},
     {"name": "pillar_c", "center": (X_B, -Y_N), "cap": True, "from_clock": 4, "to_clock": 10,
      "stopper_h": 10.0},
     {"name": "pillar_d", "center": (X_A, -Y_N), "cap": False, "from_clock": 1, "to_clock": 7,
@@ -299,13 +306,9 @@ BALCONY_NORTH_Y = (15.0, 18.0)
 ROOF_EDGE_X = (128.0, 136.0)
 ROOF_EDGE_Y = (12.0, 19.0)
 SPAWN_RADIUS = 2.0
-WALLS = [{"x": (X_A + R_A, X_A + R_A + 0.5), "y": (ROOF_HALF_Y, Y_N)}]
-WALL_Z = (TOP_Z + PILLARS[0]["stopper_h"], TOP_Z + PILLARS[0]["stopper_h"] + 10.0)
-# course_dims' light disc_jump_apex_mm / 1000 (tools/course_dims, probeMap); the map test
-# checks TUBE_TOP against the live measure.
-LIGHT_DISC_APEX = 13.036
-# unbound/common/suit/suits.hpp light height.
-LIGHT_H = 1.8
+WALLS = [{"x": (X_A + R_A - STOPPER_T / 2, X_A + R_A + STOPPER_T / 2),
+          "y": (ROOF_HALF_Y, Y_N + R_A * math.sin(math.radians(15.0)) + STOPPER_OVERLAP)}]
+WALL_Z = (TOP_Z, TOP_Z + PILLARS[0]["stopper_h"])
 TUBE_MARGIN = 1.0
 TUBE_TOP = TOP_Z + math.ceil(LIGHT_DISC_APEX) + math.ceil(LIGHT_H) + TUBE_MARGIN
 ORB_R = 2.5
@@ -911,10 +914,11 @@ def sphere(cx, cy, cz, r):
 
 
 def leg_a_walls():
-    """One box per WALLS entry over its x and y span, from WALL_Z[0] to WALL_Z[1]. The wall runs
-    north from the roof's north edge (ROOF_HALF_Y) to pillar A's centre latitude (Y_N), its west
-    (ride) face on A's east rim (X_A + R_A); its lower edge is A's stopper top (above the tallest
-    suit standing on the roof), its top 10 m above that. A's stopper is open where the wall ends."""
+    """One box per WALLS entry over its x and y span, from WALL_Z[0] to WALL_Z[1]. The wall stands
+    on A's rim band from the pillar top (TOP_Z) to the ring's top (A's stopper_h above it), its
+    west (ride) face at the stopper's mid radius east of A's centre. It runs north from the roof's
+    north edge (ROOF_HALF_Y), stands east of the roof, and ends past the south end of the ring's
+    east segment, overlapping it with no slit; A's ring is open from there round the south."""
     return [box(w["x"][0], w["x"][1], w["y"][0], w["y"][1], WALL_Z[0], WALL_Z[1]) for w in WALLS]
 
 

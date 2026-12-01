@@ -419,23 +419,23 @@ RegionAabbMm zoneBox(std::string_view name) {
     return planShapeAabbMm(zone.footprint, map.region_points);
 }
 
-/// \brief The tutorial's leg-A walls (boxes whose lower edge is more than the tallest suit above
-///   the 36 m top floor, centred between the roof's north edge and pillar A's south edge), south to
-///   north.
+/// \brief The tutorial's leg-A walls (boxes whose lower edge is at pillar A's 36 m top, 1 mm,
+///   whose x span touches A's rim band, the outer 0.5 m of A's footprint, east of A's centre, and
+///   which run from south of A's footprint into it), south to north.
 std::vector<StructurePrimitive> legAWalls() {
     constexpr double k_top_z_mm = 36'000.0;
-    double const roof_north = zoneBox("roof").max_y_mm;
-    double const a_south = zoneBox("pillar_a").min_y_mm;
+    RegionAabbMm const a = zoneBox("pillar_a");
+    double const a_cx = 0.5 * (a.min_x_mm + a.max_x_mm);
     std::vector<StructurePrimitive> walls;
     for (StructurePrimitive const& st : tutorialMap().structures) {
         if (st.kind != StructureKind::k_box) continue;
-        double tallest = 0.0;
-        for (suit::SuitType const t : k_suits) {
-            tallest = std::max(
-                tallest, static_cast<double>(suit::describe(t).height.numerical_value_in(mm)));
+        if (std::abs(st.center_z_mm - st.half_z_mm - k_top_z_mm) > 1.0) continue;
+        if (st.center_x_mm <= a_cx || st.center_x_mm - st.half_x_mm > a.max_x_mm ||
+            st.center_x_mm + st.half_x_mm < a.max_x_mm - 500.0) {
+            continue;
         }
-        if (st.center_z_mm - st.half_z_mm <= k_top_z_mm + tallest) continue;
-        if (st.center_y_mm <= roof_north || st.center_y_mm >= a_south) continue;
+        if (st.center_y_mm - st.half_y_mm >= a.min_y_mm) continue;
+        if (st.center_y_mm + st.half_y_mm <= a.min_y_mm) continue;
         walls.push_back(st);
     }
     std::sort(walls.begin(), walls.end(),

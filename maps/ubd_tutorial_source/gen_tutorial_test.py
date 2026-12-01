@@ -851,10 +851,10 @@ class GenTutorialStopperTest(unittest.TestCase):
                 # Centres are whole millimetres: a few millidegrees of rounding.
                 self.assertAlmostEqual(off, want, delta=0.05, msg=p["name"])
 
-    def test_pillar_a_lacks_exactly_two_segments_and_the_others_have_all(self):
+    def test_pillar_a_lacks_exactly_three_segments_and_the_others_have_all(self):
         g = self.g
         for p in g.PILLARS:
-            want = g.STOPPER_SEGMENTS - (2 if p["name"] == "pillar_a" else 0)
+            want = g.STOPPER_SEGMENTS - (3 if p["name"] == "pillar_a" else 0)
             self.assertEqual(len(self.stopper_offsets(p)), want, p["name"])
         a = next(p for p in g.PILLARS if p["name"] == "pillar_a")
         for rec in self.ring_boxes(a, g.TOP_Z):
@@ -916,7 +916,7 @@ class GenTutorialLegATest(unittest.TestCase):
     """leg_a_walls() against its docstring."""
     g = gen_tutorial
 
-    def test_one_wall_per_entry_from_the_roof_edge_to_as_centre_latitude_on_as_east_rim(self):
+    def test_one_wall_from_the_roof_edge_past_as_east_segment_on_as_rim_band(self):
         g = self.g
         walls = g.leg_a_walls()
         self.assertEqual(len(walls), len(g.WALLS))
@@ -924,21 +924,22 @@ class GenTutorialLegATest(unittest.TestCase):
         rec, spec = walls[0], g.WALLS[0]
         self.assertEqual(rec["kind"], "box")
         (cx, cy, cz), (hx, hy, hz) = rec["center_mm"], rec["half_mm"]
-        self.assertAlmostEqual(cx - hx, g.mm(g.X_A + g.R_A), delta=1)
+        self.assertAlmostEqual(cx - hx, g.mm(g.X_A + g.R_A - g.STOPPER_T / 2), delta=1)
+        self.assertAlmostEqual(cx + hx, g.mm(g.X_A + g.R_A + g.STOPPER_T / 2), delta=1)
         self.assertAlmostEqual(cx - hx, g.mm(spec["x"][0]), delta=1)
         self.assertAlmostEqual(cx + hx, g.mm(spec["x"][1]), delta=1)
-        self.assertGreater(hx, 0)
         self.assertAlmostEqual(cy - hy, g.mm(g.ROOF_HALF_Y), delta=1)
-        self.assertAlmostEqual(cy + hy, g.mm(g.Y_N), delta=1)
+        north = g.Y_N + g.R_A * math.sin(math.radians(15.0)) + g.STOPPER_OVERLAP
+        self.assertAlmostEqual(cy + hy, g.mm(north), delta=1)
         self.assertAlmostEqual(cz - hz, g.mm(g.WALL_Z[0]), delta=1)
         self.assertAlmostEqual(cz + hz, g.mm(g.WALL_Z[1]), delta=1)
         self.assertIn(rec, g.structures())
 
-    def test_the_lower_edge_is_as_stopper_top_and_the_top_ten_metres_above(self):
+    def test_the_wall_stands_on_as_top_and_reaches_as_stopper_top(self):
         g = self.g
         a = next(p for p in g.PILLARS if p["name"] == "pillar_a")
-        self.assertAlmostEqual(g.WALL_Z[0], g.TOP_Z + a["stopper_h"])
-        self.assertAlmostEqual(g.WALL_Z[1] - g.WALL_Z[0], 10.0)
+        self.assertAlmostEqual(g.WALL_Z[0], g.TOP_Z)
+        self.assertAlmostEqual(g.WALL_Z[1], g.TOP_Z + a["stopper_h"])
 
 
 class GenTutorialLegETest(unittest.TestCase):
