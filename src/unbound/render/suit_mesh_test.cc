@@ -4261,7 +4261,10 @@ TEST_P(BuildSuitMeshesTest, ThePauldronChevronsLapByTheOverlapShareOfTheirPitchT
     };
     auto const column = [&](V3 const& q) {
         V3 const d = hit(q);
-        return nearestColumn(std::atan2(dot(d, e_x), dot(d, n_c)), 0.4 * std::numbers::pi);
+        double const angle = std::atan2(dot(d, e_x), dot(d, n_c));
+        double const share =
+            angle > 0.0 ? k_pauldron_rear_arc_share[static_cast<std::size_t>(GetParam())] : 1.0;
+        return nearestColumn(angle, share * 0.4 * std::numbers::pi);
     };
     auto const down = [&](V3 const& q) { return -dot(hit(q), e_y); };
     EntityMeshData const& m = m_layers[i].armor;

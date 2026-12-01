@@ -399,7 +399,6 @@ double segmentDistanceMm(std::array<double, 3> const& p, std::array<double, 3> c
 ///   `2t`); an arm: the capsule of radius `k_spine_arm_radius_mm` about the segment from the
 ///   corner to the arm's end at `|r|`. Either is carved near its surface by every firable column
 ///   plus one `k_pack_cell_mm` and by the helmet's sweep with the neck fillets' gap and rounding.
-/// \todo ISSUE 26-11-25-06 DEEP's shoulder plate runs into the heavy's anvil
 double topExtensionOutsideMm(SpineModel const& model, suit::SuitType suit, double r, double f,
                              double u) {
     double const t = k_pack_shell_mm;
