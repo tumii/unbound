@@ -1344,7 +1344,7 @@ TEST(StalactiteMapTest, SmokeEverySuitWalksOutThroughTheRampGate) {
     }
 }
 
-TEST(StalactiteMapTest, RingStoneUndersidesSink5To35CentimetresAndTopsRise145To175Metres) {
+TEST(StalactiteMapTest, RingStoneUndersidesSink5To35CentimetresAndTopsRise145To175Centimetres) {
     for (MapFeature const& f : stalactiteMap().features) {
         if (!isStone(f)) continue;
         StructurePrimitive const& s = blockOf(f, 0);
@@ -1429,10 +1429,14 @@ TEST(StalactiteMapTest, SmokeEverySuitWalkingAtAnEndStoneNotchOfEachGateTypeIsHe
             stoneBoxGap(*before, u0) <= stoneBoxGap(*before, u1) ? u0 : u1;
         P2 const upright{up.center_x_mm / k_m, up.center_y_mm / k_m};
         P2 const end = nearerEnd(*before, upright);
-        // Aim between the stone's end and the upright's near face: the notch.
-        // (a twentieth of the way from the end's angle toward the upright centre's).
-        double const toward = std::remainder(angleOf(upright) - angleOf(end), 2.0 * k_pi);
-        double const theta = angleOf(end) + toward / 20.0;
+        // Aim at the notch centre: (radius + 1.15) / 2 m past the axis end along the ring tangent
+        // toward the upright (the arc edge sits 1.15 m outside the upright's outer face).
+        double const re = std::hypot(end.x, end.y);
+        P2 tangent{-end.y / re, end.x / re};
+        if (tangent.x * (upright.x - end.x) + tangent.y * (upright.y - end.y) < 0.0)
+            tangent = {-tangent.x, -tangent.y};
+        double const d = (before->radius_m + 1.15) / 2.0;
+        double const theta = angleOf({end.x + d * tangent.x, end.y + d * tangent.y});
         ++checked;
         for (suit::SuitType const t :
              {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
