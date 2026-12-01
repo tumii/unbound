@@ -529,6 +529,12 @@ PackBounds spineRidgeBounds(suit::SuitType suit) {
     return bounds;
 }
 
+std::optional<SpineAnvil> spineAnvil(suit::SuitType suit) {
+    AnvilBox const* const anvil = std::get_if<AnvilBox>(&cachedSpineModel(suit).top.shape);
+    if (anvil == nullptr) return std::nullopt;
+    return SpineAnvil{.half_width = anvil->half_width, .front = anvil->front, .top = anvil->top};
+}
+
 SpineShoulderArm spineShoulderArm(suit::SuitType suit) {
     TopExtension const& top = cachedSpineModel(suit).top;
     ArmBar const* const arm = std::get_if<ArmBar>(&top.shape);

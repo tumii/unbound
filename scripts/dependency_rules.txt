@@ -873,6 +873,12 @@ render:mail_pattern -> render:faction_style
 render:entity_renderer -> render:mail_pattern
 render:entity_effects -> render:mail_pattern
 render:suit_mesh -> render:mail_pattern
+# The flat skin mapping of up-facing mail faces and the heavy's anvil (render/skin_plane.hpp): it
+# rewrites built vertices, checks its girth against the pattern cells and reads a part's rest joint.
+render:skin_plane -> render:entity_vertex
+render:skin_plane -> render:mail_pattern
+render:skin_plane -> modelling
+render:suit_mesh -> render:skin_plane
 render:mannequin_mesh -> render:surface_nets
 render:backend_3d -> render:mannequin_mesh
 render:suit_mesh -> render:mannequin_mesh
