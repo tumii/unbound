@@ -109,9 +109,14 @@ struct ModelRenderResult {
 //                                 recording, game, graphics, sound, hud, input, loadouts,
 //                                 model, info, each carrying class `page`; sub-tab buttons carry
 //                                 `data-page="<name>"` for every page but home and info. The page
-//                                 opens on connect. `page-home` holds the logo's shield mark (an
-//                                 <svg> with aria-label="unbound"), the page's only <svg> with that
-//                                 label; the full logo (shield and word) is not on the page.
+//                                 opens on connect. `page-home` holds the logo's animated shield
+//                                 mark (an <svg> with aria-label="unbound", `data-duration-s` and
+//                                 SMIL <animate> elements, frozen on the settled mark at its end),
+//                                 the page's only <svg> with that label; the full logo (shield and
+//                                 word) is not on the page. The page's script plays the animation
+//                                 from its start whenever home is shown, pauses it on every other
+//                                 page, jumps to its end on a click on it, and shows the end at
+//                                 once under `prefers-reduced-motion: reduce`.
 //                                 `page-info` holds the iframe `info-frame`, whose src becomes
 //                                 "/info?embedded#blog" when the info page is first opened; the
 //                                 page carries that literal text. Player and effect colours have no

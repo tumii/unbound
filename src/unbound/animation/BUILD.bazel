@@ -644,6 +644,7 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/modelling:drawn_weapon_parts",
         ":human_arm_types",
         ":reload_pose",
         ":speed_lance_pose",
@@ -684,6 +685,7 @@ cc_library(
     hdrs = ["weapon_motion.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/modelling:drawn_weapon_parts",
         ":arm_ready",
         ":body_motion",
         ":forearm_mount",
@@ -771,6 +773,8 @@ cc_library(
         "//unbound/common:vec3",
         "//unbound/common:weapon",
         "//unbound/game:loadout",
+        "//unbound/kinematics:presentation_fold",
+        "//unbound/kinematics:slot_path",
         "//unbound/kinematics:weapon_pose",
         "//unbound/modelling:body_solid",
         "//unbound/modelling:suit",
@@ -839,6 +843,7 @@ cc_library(
     hdrs = ["arm_layout.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/modelling:drawn_weapon_parts",
         ":arm_ready",
         ":arm_rig",
         ":body",
@@ -1721,6 +1726,7 @@ cc_test(
     name = "weapon_motion_test",
     srcs = ["weapon_motion_test.cc"],
     deps = [
+        "//unbound/modelling:drawn_weapon_parts",
         ":arm_ready",
         ":arm_rig",
         ":baton_parts",
@@ -1876,6 +1882,7 @@ cc_test(
     name = "reload_motion_test",
     srcs = ["reload_motion_test.cc"],
     deps = [
+        "//unbound/modelling:drawn_weapon_parts",
         ":body_motion",
         ":human_arm",
         ":reload_pose",
@@ -1931,6 +1938,7 @@ cc_test(
     name = "sidearm_reload_test",
     srcs = ["sidearm_reload_test.cc"],
     deps = [
+        "//unbound/modelling:drawn_weapon_parts",
         ":grip_point",
         ":hand",
         ":human_arm",
@@ -2444,6 +2452,26 @@ cc_test(
     ],
 )
 
+# tube_layout.hpp's measureSwitchParts: its result's relations, the no-pair and far-apart loadouts,
+# and the promise over the shipped rows' switch matrix (one medium gun per small gun).
+cc_test(
+    name = "switch_parts_test",
+    size = "large",
+    srcs = ["switch_parts_test.cc"],
+    deps = [
+        ":tube_layout",
+        ":tube_switch",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:slot_path",
+        "//unbound/state:agent",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # forearm_mount.hpp: the carried point, the ridge box's face relations, the rested side arm, melee
 # grip and rail, the grab hand's axes, on the rest bone and on rigid motions of it.
 cc_test(
@@ -2474,6 +2502,7 @@ cc_test(
     name = "sidearm_snap_test",
     srcs = ["sidearm_snap_test.cc"],
     deps = [
+        "//unbound/modelling:drawn_weapon_parts",
         ":body",
         ":body_motion",
         ":forearm_mount",
@@ -2491,6 +2520,39 @@ cc_test(
         "//unbound/common:weapon",
         "//unbound/game:loadout",
         "//unbound/kinematics:slot_path",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:forearm_hull",
+        "//unbound/modelling:forearm_mounts",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The side arm's fork link: the armour exit, the fork widths, the ring's mirror symmetry, the snap
+# pose's ring and the link's clearance at rest on every suit and side arm.
+cc_test(
+    name = "sidearm_fork_test",
+    srcs = ["sidearm_fork_test.cc"],
+    deps = [
+        ":body",
+        ":forearm_mount",
+        ":hand",
+        ":human_arm",
+        ":human_arm_types",
+        ":skeleton",
+        ":skeleton_frame",
+        ":weapon",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
         "//unbound/kinematics:weapon_pose",
         "//unbound/modelling:forearm_hull",
         "//unbound/modelling:forearm_mounts",

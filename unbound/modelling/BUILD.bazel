@@ -39,6 +39,18 @@ cc_test(
 )
 
 cc_library(
+    name = "drawn_weapon_parts",
+    hdrs = ["weapon/drawn_weapon_parts.hpp"],
+    deps = [
+        ":frame_offset",
+        ":weapon",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+    ],
+)
+
+cc_library(
     name = "weapon",
     hdrs = [
         "weapon/round_size.hpp",
@@ -209,6 +221,7 @@ cc_test(
     name = "weapon_geometry_test",
     srcs = ["weapon/weapon_geometry_test.cc"],
     deps = [
+        ":drawn_weapon_parts",
         ":frame_offset",
         ":suit",
         ":weapon",

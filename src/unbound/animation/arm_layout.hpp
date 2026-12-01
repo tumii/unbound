@@ -410,8 +410,8 @@ struct ArmLayoutHang {
 ///     L.head_reach` (the drawn helmet's top, `L = bodyLandmarks(row's body_proportions)`).
 ///   The arm-only kinds (`k_arm_body`, `k_arm_head`, `k_arm_orb`, `k_arm_stow`, `k_arm_other`,
 ///   arm `k_view`, `k_silhouette`) are recorded on every gun of the side's set.
-///   On the heavy's row the list is empty (asserted in arm_layout_test); the light's and medium's
-///   entries are measured and logged.
+///   On the medium's and the heavy's rows the list is empty (asserted in arm_layout_test); the
+///   light's entries are measured and logged.
 [[nodiscard]] std::vector<ArmViolation> armHangViolations(ArmLayout const& layout,
                                                           suit::SuitType suit);
 

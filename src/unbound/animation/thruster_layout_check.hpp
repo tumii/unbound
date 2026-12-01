@@ -111,10 +111,9 @@ struct ThrusterCheckFiring {
 ///   is disjoint), and the pair's depth is `max(0, -low)`, 0 when the interval is empty (the boxes
 ///   never meet moving along `up`, e.g. they lie side by side). So it is 0 exactly when every small
 ///   stow solid lies below or beside every medium stow solid, and positive when a small solid
-///   enters a medium one or lies above it. Pure.
+///   enters a medium one or lies above it. Pure. It measures the stow solids, not the drawn parts;
+///   the drawn parts at rest are `measureSwitchParts`' (`tube_layout.hpp`).
 /// \pre `suit` valid.
-/// \todo ISSUE 26-11-26-02 Stowed disc launcher S sight block reaches into the stowed disc launcher
-/// M
 [[nodiscard]] I64 stowFitDepthMm(suit::SuitType suit);
 
 /// \brief Every exhaust of `suit` at rest that meets a stowed gun: for every orb `i` of

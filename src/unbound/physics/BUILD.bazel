@@ -1413,6 +1413,7 @@ cc_test(
         "//src/unbound/sync:serialization",
         "//src/unbound/testing:net_test_util",
         "//src/unbound/world:map_data",
+        "//src/unbound/world:structure_contains",
         "//src/unbound/world:structure_grid",
         "//unbound/common:suit",
         "//unbound/common:types",

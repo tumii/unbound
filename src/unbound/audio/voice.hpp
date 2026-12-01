@@ -73,8 +73,10 @@ class OneShotVoice {
 ///   rotor's level below 1e-4; for every other kind, releasing() and the envelope at 0.
 ///   spinLevel(i) is 0 for every other kind and for i >= spinRotorCount(weapon). `weapon` names the
 ///   chaingun (k_spin) or the round (k_flyby, its timbre by weapon::projectile; k_launcher_grenade
-///   has k_grenade's timbre) and is ignored otherwise. attack() revives a releasing voice without
-///   resetting its phase.
+///   has k_grenade's timbre; k_bullet_heavy has k_bullet_light's timbre with its band centre times
+///   k_heavy_bullet_pitch, so at equal placement and pitch factor its output changes sign less
+///   often than the light bullet's) and is ignored otherwise. attack() revives a releasing voice
+///   without resetting its phase.
 /// \todo ISSUE 26-09-30-24 Replay playback and recording API/doc nits
 class LoopVoice {
    public:

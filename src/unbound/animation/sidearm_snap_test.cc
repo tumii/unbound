@@ -38,6 +38,7 @@
 #include "unbound/modelling/suit/forearm_mounts.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/modelling/weapon/drawn_weapon_parts.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_part.hpp"
 #include "unbound/state/agent.hpp"
@@ -531,16 +532,18 @@ TEST(SidearmSnapPoseTest, TheAttachPointMovesInOnePlaneThroughThePinAtALinearDis
     }
 }
 
-// The ring runs from the pin to the attach point: its back bar is centred on `P` and its round
+// The link runs from the pin to the attach point: its back bar passes through `P` and its round
 // front end passes through the gun's attach point.
 TEST(SidearmSnapPoseTest, TheRingJoinsThePinToTheAttachPoint) {
     for (SnapCase const& c : snapCases()) {
         SCOPED_TRACE(c.what);
         for (double const s : {0.0, 0.3, 0.6, 1.0}) {
             SidearmSnapPose const p = sidearmSnapPose(c.suit, c.w, c.forearm, c.arm, s);
-            expectNear(p.pivot, p.ring.points[0] + (p.ring.points[1] - p.ring.points[0]) * 0.5);
+            EXPECT_QUANTITY_NEAR(
+                magnitude(p.ring.points[0] - p.pivot) + magnitude(p.ring.points[1] - p.pivot),
+                magnitude(p.ring.points[1] - p.ring.points[0]), k_tol);
             expectNear(sidearmAttachPoint(p.gun, c.w),
-                       p.ring.points[2 + (k_sidearm_ring_arc_segments / 2)]);
+                       p.ring.points[3 + (k_sidearm_ring_arc_segments / 2)]);
         }
     }
 }
@@ -695,39 +698,19 @@ std::pair<Length, double> segmentDistance(Vec3<Length> const& p, Vec3<Length> co
     return {magnitude(p - (a + ab * t)), t};
 }
 
-Vec3<Length> bodyPoint(FrameOffsetMm const& o) {
-    return Vec3<Length>{MilliMeterF64{o.right}, MilliMeterF64{o.forward}, MilliMeterF64{o.up}};
-}
-
-TEST(SidearmPivotTest, TheRestBackBarEndsLieInsideTheCoreRightForearm) {
+TEST(SidearmPivotTest, ThePinLiesStrictlyInsideTheRightForearmArmourCone) {
     for (suit::SuitType const suit : k_suits) {
         ForearmHull const hull = forearmHull(suit, BodySide::k_right);
         BoneFrame const rest = restBone(hull);
-        std::optional<BodyPart> forearm;
-        for (BodyPart const& part : suitCoreBody(suit)) {
-            if (part.kind == BodyPartKind::k_forearm && part.side == BodySide::k_right) {
-                forearm = part;
-            }
-        }
-        ASSERT_TRUE(forearm.has_value());
-        Vec3<Length> const a = bodyPoint(forearm->a);
-        Vec3<Length> const b = bodyPoint(forearm->b);
         for (weapon::WeaponType const w : k_side_arms) {
             SCOPED_TRACE(std::string(suit::name(suit)) + " " + std::string(weapon::name(w)));
             Vec3<Length> const pin = sidearmPivot(suit, w, rest);
-            Vec3<Length> const a_r = sidearmAttachPoint(sidearmRestBox(suit, w, rest), w);
-            Vec3<Length> const a_h =
-                sidearmAttachPoint(sidearmInHandBox(suit, w, referenceArm(suit, hull)), w);
-            Vec3<double> const k0 = normalized(cross(a_r - pin, a_h - pin));
-            for (double const sign : {-1.0, 1.0}) {
-                Vec3<Length> const end =
-                    pin + k0 * (MilliMeterF64{k_sidearm_ring_width} * (sign * 0.5));
-                auto const [d, t] = segmentDistance(end, a, b);
-                Length const r =
-                    MilliMeterF64{forearm->radius} +
-                    (MilliMeterF64{forearm->end_radius} - MilliMeterF64{forearm->radius}) * t;
-                EXPECT_LT(d, r) << sign;
-            }
+            Length const t = dot(pin - hull.elbow, hull.axis);
+            Length const radial = magnitude(pin - hull.elbow - hull.axis * t);
+            Length const r = hull.elbow_outer_radius +
+                             (hull.front_outer_radius - hull.elbow_outer_radius) *
+                                 (t / hull.front_along).numerical_value_in(mp_units::one);
+            EXPECT_LT(radial, r);
         }
     }
 }
@@ -757,27 +740,33 @@ TEST(SidearmLinkHandAxesTest, AreUnitOrthogonalTheReferenceHandAtRestAndRigidWit
 // --- sidearmRing ---
 
 void expectRingRelations(Vec3<Length> const& pivot, Vec3<Length> const& attach,
-                         Vec3<double> const& axle) {
-    SidearmRing const ring = sidearmRing(pivot, attach, axle);
+                         Vec3<double> const& axle,
+                         SidearmForkWidths const& widths = {.plus = 60.0 * mm,
+                                                            .minus = 30.0 * mm}) {
+    SidearmRing const ring = sidearmRing(pivot, attach, axle, widths);
     constexpr std::size_t k_n = k_sidearm_ring_arc_segments;
-    Length const width = MilliMeterF64{k_sidearm_ring_width};
-    Length const h = width * 0.5;
+    ASSERT_EQ(ring.points.size(), k_sidearm_ring_point_count);
+    Length const h = MilliMeterF64{k_sidearm_ring_width} * 0.5;
     Vec3<double> const u = normalized(attach - pivot);
     Vec3<double> const q = normalized(axle - u * dot(axle, u));
     Vec3<double> const normal = normalized(cross(q, u));
-    // The back bar: centred on the pin, along q, the ring width long.
-    expectNear(pivot, ring.points[0] + (ring.points[1] - ring.points[0]) * 0.5);
-    EXPECT_QUANTITY_NEAR(magnitude(ring.points[1] - ring.points[0]), width, k_tol);
-    EXPECT_NEAR(dot(normalized(ring.points[1] - ring.points[0]), q), 1.0, 1e-9);
-    // The front end passes through the attach point, its ends at C +- q h.
-    expectNear(attach, ring.points[2 + (k_n / 2)]);
+    // The back bar: its joints at the widths along +-q.
+    expectNear(pivot + q * widths.plus, ring.points[1]);
+    expectNear(pivot - q * widths.minus, ring.points[0]);
+    // The legs: parallel to u, the link length less the knee long.
+    Length const r =
+        std::max(Length{magnitude(attach - pivot) - MilliMeterF64{k_sidearm_fork_knee}}, Length{});
+    expectNear(ring.points[1] + u * r, ring.points[2]);
+    expectNear(ring.points[0] + u * r, ring.points[4 + k_n]);
+    // The front end passes through the attach point, its points h from C.
+    expectNear(attach, ring.points[3 + (k_n / 2)]);
     Vec3<Length> const c = attach - u * h;
-    expectNear(c + q * h, ring.points[2]);
-    expectNear(c - q * h, ring.points[2 + k_n]);
+    expectNear(c + q * h, ring.points[3]);
+    expectNear(c - q * h, ring.points[3 + k_n]);
     Length const chord = h * (2.0 * std::sin(std::numbers::pi / (2.0 * k_n)));
     for (std::size_t j = 0; j < k_n; ++j) {
-        EXPECT_QUANTITY_NEAR(magnitude(ring.points[3 + j] - ring.points[2 + j]), chord, k_tol) << j;
-        EXPECT_QUANTITY_NEAR(magnitude(ring.points[2 + j] - c), h, k_tol) << j;
+        EXPECT_QUANTITY_NEAR(magnitude(ring.points[4 + j] - ring.points[3 + j]), chord, k_tol) << j;
+        EXPECT_QUANTITY_NEAR(magnitude(ring.points[3 + j] - c), h, k_tol) << j;
     }
     for (Vec3<Length> const& p : ring.points) {
         EXPECT_QUANTITY_NEAR(dot(p - pivot, normal), 0.0 * mm, k_tol);
@@ -799,16 +788,18 @@ TEST(SidearmRingTest, ProjectsAnObliqueAxleOffTheLink) {
     Vec3<Length> const attach = pivot + u * (45.0 * mm);
     expectRingRelations(pivot, attach, axle);
     // The q projection: the same ring as with the axle's orthogonal part.
-    SidearmRing const a = sidearmRing(pivot, attach, axle);
-    SidearmRing const b = sidearmRing(pivot, attach, ortho);
+    SidearmForkWidths const widths{.plus = 55.0 * mm, .minus = 70.0 * mm};
+    SidearmRing const a = sidearmRing(pivot, attach, axle, widths);
+    SidearmRing const b = sidearmRing(pivot, attach, ortho, widths);
     for (std::size_t i = 0; i < a.points.size(); ++i) expectNear(b.points[i], a.points[i]);
 }
 
-TEST(SidearmRingTest, HoldsItsRelationsJustAboveTheRingWidth) {
+TEST(SidearmRingTest, HoldsItsRelationsJustAboveTheKneeAndTheRingWidth) {
     Vec3<Length> const pivot{0.0 * mm, 0.0 * mm, 1000.0 * mm};
     Vec3<double> const u = normalized(Vec3<double>{0.0, 1.0, 0.1});
     Vec3<double> const axle = normalized(cross(u, Vec3<double>{0.0, 0.0, 1.0}));
-    Length const d = MilliMeterF64{k_sidearm_ring_width} + 1e-3 * mm;
+    Length const d =
+        MilliMeterF64{k_sidearm_fork_knee} + MilliMeterF64{k_sidearm_ring_width} + 1e-3 * mm;
     expectRingRelations(pivot, pivot + u * d, axle);
 }
 
@@ -867,7 +858,11 @@ TEST(SidearmSnapPoseTest, ItsRingIsTheRingFromThePinToTheGunsAttachPointAboutThe
         Vec3<double> const k = normalized(cross(r0, r1));
         for (double const s : {0.0, 0.4, 0.8, 1.0}) {
             SidearmSnapPose const p = sidearmSnapPose(c.suit, c.w, c.forearm, c.arm, s);
-            SidearmRing const want = sidearmRing(pin, sidearmAttachPoint(p.gun, c.w), k);
+            Vec3<Length> const attach = sidearmAttachPoint(p.gun, c.w);
+            Vec3<double> const u = normalized(attach - pin);
+            Vec3<double> const q = normalized(k - u * dot(k, u));
+            SidearmRing const want =
+                sidearmRing(pin, attach, k, sidearmForkWidths(c.suit, c.forearm, pin, q));
             for (std::size_t i = 0; i < want.points.size(); ++i) {
                 expectNear(want.points[i], p.ring.points[i]);
             }

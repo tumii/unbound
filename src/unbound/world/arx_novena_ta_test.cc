@@ -936,8 +936,7 @@ TEST_F(ArxNovenaTaTest, MapHasFourBendsOfOneWidth) {
     }
 }
 
-// ISSUE 26-11-28-19 Arx Novena TA: terrain holes beside the aqueduct bends at the bend-carve
-// overlaps
+// ISSUE 26-11-28-19 Arx Novena TA: sky spot on a bend's far rim
 TEST_F(ArxNovenaTaTest, BendCarvesStayTwoCentimetresInsideTheFootprint) {
     for (StructurePrimitive const& b : bendsOf(*map)) {
         SCOPED_TRACE(std::to_string(b.center_x_mm) + " " + std::to_string(b.center_y_mm));
@@ -1637,6 +1636,166 @@ TEST_F(ArxNovenaTaTest, PuddleVoxelRimsAreGone) {
 TEST_F(ArxNovenaTaTest, PuddlePatchesAreGone) {
     for (auto const& p : k_puddle_tops) {
         EXPECT_FALSE(solidLocal(p[0], p[1], 0, 0, 0, p[2])) << p[0] << " " << p[1] << " " << p[2];
+    }
+}
+
+// --- Side towns: the +x town (manifest x 337..400) and the -x town, its point image. ---
+
+/// The alley ramp surface (manifest metres): 58.0 at y 9 rising 30 m over 48 m to 88.0 at y 57.
+double rampSurface(double y) { return 58.0 + (y - 9.0) * 0.625; }
+
+TEST_F(ArxNovenaTaTest, TownCrawlSpaceIsOneSolidBlock) {
+    for (double sg : {1.0, -1.0}) {
+        for (double x : {342.3, 350.0, 358.5, 366.0, 374.7}) {
+            for (double y : {-42.7, -30.0, -19.0, -5.0, 4.7}) {
+                SCOPED_TRACE(::testing::Message() << sg << " x " << x << " y " << y);
+                double const ground =
+                    groundManifest(sg * x, sg * y).numerical_value_in(mm) / 1000.0;
+                for (double z = ground + 0.1; z <= 57.9 + 1e-9; z += 0.25) {
+                    EXPECT_TRUE(solidManifest(sg * x, sg * y, z)) << "z " << z;
+                }
+                EXPECT_TRUE(solidManifest(sg * x, sg * y, 57.9));
+            }
+        }
+        for (auto const& [x, y] :
+             {std::pair{350.0, -10.0}, std::pair{366.0, -10.0}, std::pair{358.5, 0.0}}) {
+            SCOPED_TRACE(::testing::Message() << sg << " x " << x << " y " << y);
+            EXPECT_TRUE(solidManifest(sg * x, sg * y, 57.9));
+            EXPECT_FALSE(solidManifest(sg * x, sg * y, 58.1));
+        }
+    }
+}
+
+TEST_F(ArxNovenaTaTest, TownAlleyIsOneRampFromThePlazaToTheDeck) {
+    for (double sg : {1.0, -1.0}) {
+        for (double x : {369.5, 370.5, 371.5}) {
+            for (double y : {12.0, 20.0, 33.0, 45.0, 56.0}) {
+                SCOPED_TRACE(::testing::Message() << sg << " x " << x << " y " << y);
+                double const s = rampSurface(y);
+                EXPECT_TRUE(solidManifest(sg * x, sg * y, s - 0.05));
+                EXPECT_FALSE(solidManifest(sg * x, sg * y, s + 0.05));
+                EXPECT_FALSE(solidManifest(sg * x, sg * y, s + 2.0)) << "headroom";
+            }
+        }
+        for (double y : {12.0, 33.0, 56.0}) {
+            SCOPED_TRACE(::testing::Message() << sg << " body y " << y);
+            for (double z = 57.1; z <= rampSurface(y) - 0.05 + 1e-9; z += 0.5) {
+                EXPECT_TRUE(solidManifest(sg * 370.5, sg * y, z)) << "z " << z;
+            }
+        }
+        SCOPED_TRACE(::testing::Message() << sg << " ends");
+        EXPECT_TRUE(solidManifest(sg * 370.5, sg * 8.0, 57.95)) << "plaza";
+        EXPECT_FALSE(solidManifest(sg * 370.5, sg * 8.0, 58.05)) << "plaza";
+        EXPECT_TRUE(solidManifest(sg * 370.5, sg * 58.0, 87.95)) << "deck";
+        EXPECT_FALSE(solidManifest(sg * 370.5, sg * 58.0, 88.05)) << "deck";
+    }
+}
+
+TEST_F(ArxNovenaTaTest, TownPocketsBesideTheAlleyAreFilled) {
+    for (double sg : {1.0, -1.0}) {
+        EXPECT_TRUE(solidManifest(sg * 376.75, sg * 13.75, 58.0)) << sg;
+        EXPECT_TRUE(solidManifest(sg * 377.0, sg * 39.0, 72.875)) << sg;
+    }
+}
+
+TEST_F(ArxNovenaTaTest, MinusXTownIsThePointImageOfThePlusXTown) {
+    int differences = 0;
+    std::string shown;
+    for (double x = 340.37; x <= 398.0; x += 2.0) {
+        for (double y = -57.63; y <= 88.0; y += 2.0) {
+            for (double z = 55.29; z <= 115.0; z += 1.0) {
+                bool const east = solidManifest(x, y, z);
+                if (east != solidManifest(-x, -y, z)) {
+                    if (++differences <= 20) {
+                        shown += " (" + std::to_string(x) + ", " + std::to_string(y) + ", " +
+                                 std::to_string(z) + (east ? ") +x only" : ") -x only");
+                    }
+                }
+            }
+        }
+    }
+    EXPECT_EQ(differences, 0) << shown;
+}
+
+/// Floor of the town alley ramp at manifest y (metres): rises from the plaza edge to the deck.
+double alleyRampFloor(double y) { return 58.0 + (y - 9.0) * 0.625; }
+
+// ISSUE 26-12-01-10 Arx town alley lintel stops 1 m short of the east wall
+TEST_F(ArxNovenaTaTest, TownAlleyRampFillsTheAlleyFromWallToWall) {
+    struct Column {
+        double x;
+        std::vector<double> ys;
+    };
+    std::vector<Column> const columns = {
+        {367.25, {10, 14, 18, 22, 26, 30}},
+        {374.5, {10, 12, 14, 18, 20, 22, 24}},
+        {374.9, {10, 12, 14, 18, 20, 22, 24}},
+    };
+    for (double sg : {1.0, -1.0}) {
+        for (Column const& c : columns) {
+            for (double y : c.ys) {
+                SCOPED_TRACE(::testing::Message() << sg << " x " << c.x << " y " << y);
+                double const s = alleyRampFloor(y);
+                EXPECT_TRUE(solidManifest(sg * c.x, sg * y, s - 0.05)) << "under the ramp";
+                EXPECT_FALSE(solidManifest(sg * c.x, sg * y, s + 0.05)) << "on the ramp";
+                EXPECT_FALSE(solidManifest(sg * c.x, sg * y, s + 2.0)) << "above the ramp";
+            }
+        }
+    }
+}
+
+TEST_F(ArxNovenaTaTest, TownFrontToThePlazaIsOneBlock) {
+    for (double sg : {1.0, -1.0}) {
+        for (double x : {330.5, 338.0, 349.0, 360.0, 366.5}) {
+            for (double y : {5.5, 10.0, 15.5}) {
+                for (double z : {57.5, 64.0, 66.0, 70.9}) {
+                    EXPECT_TRUE(solidManifest(sg * x, sg * y, z))
+                        << sg << " x " << x << " y " << y << " z " << z;
+                }
+            }
+            for (double z : {60.0, 66.0, 70.5}) {
+                EXPECT_FALSE(solidManifest(sg * x, sg * 4.9, z))
+                    << sg << " x " << x << " in front, z " << z;
+            }
+        }
+    }
+}
+
+TEST_F(ArxNovenaTaTest, EachBendHasOneCarvePolygonCoveringItsTrough) {
+    for (StructurePrimitive const& b : bendsOf(*map)) {
+        SCOPED_TRACE(std::to_string(b.center_x_mm) + " " + std::to_string(b.center_y_mm));
+        double const r_in = bendInner(b);
+        double const r_out = bendOuter(b);
+        std::vector<Region const*> carves;
+        for (Region const& reg : map->regions) {
+            if (!isVoidZSpanPolygon(reg) || reg.point_count == 0) {
+                continue;
+            }
+            bool belongs = true;
+            for (std::uint32_t i = 0; i < reg.point_count && belongs; ++i) {
+                RegionPoint const& p = map->region_points[reg.first_point + i];
+                double const r = std::hypot(p.x_mm - b.center_x_mm, p.y_mm - b.center_y_mm);
+                double const phi = bendPhi(b, p.x_mm, p.y_mm);
+                belongs = r <= r_out + 300 && phi >= -1e-6 && phi <= b.bend_rad + 1e-6;
+            }
+            if (belongs) {
+                carves.push_back(&reg);
+            }
+        }
+        ASSERT_EQ(carves.size(), 1u) << "carve polygons on this bend";
+        Region const& carve = *carves[0];
+        for (std::uint32_t i = 0; i < carve.point_count; ++i) {
+            RegionPoint const& p = map->region_points[carve.first_point + i];
+            double const r = std::hypot(p.x_mm - b.center_x_mm, p.y_mm - b.center_y_mm);
+            EXPECT_GE(r, r_in + 20 - 1) << "vertex " << i;
+            EXPECT_LE(r, r_out - 20 + 1) << "vertex " << i;
+        }
+        for (double phi_deg = 0.5; phi_deg <= 89.5 + 1e-9; phi_deg += 1.0) {
+            double const a = b.yaw_rad + phi_deg * k_deg;
+            EXPECT_TRUE(insidePolygon(*map, carve, b.center_x_mm + b.bend_radius_mm * std::cos(a),
+                                      b.center_y_mm + b.bend_radius_mm * std::sin(a)))
+                << "phi " << phi_deg;
+        }
     }
 }
 

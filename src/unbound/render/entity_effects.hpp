@@ -1078,20 +1078,22 @@ struct SidearmHarnessDraw {
     SDL_FColor color;
 };
 
-/// \brief The side arm's link while the gun is on its arc: when `s = sidearmHandShare(state,
-///   presentation, now)` is engaged with `0 < s < 1` and `sidearmSnapPoseOf(state, aim, now,
-///   motion, presentation)` is engaged (`p`): `{p.ring, k_sidearm_ring_bar_radius,
-///   k_forearm_mount_color}`; nullopt otherwise: no side arm, the gun at rest (`s == 0`, the ring
-///   would run through it) or in the hand (`s == 1`, it would cross the hand). From state alone,
-///   so a joined client draws the same. Pure.
+/// \brief The side arm's link at rest and on its arc: when `s = sidearmHandShare(state,
+///   presentation, now)` is engaged with `s < 1` and `sidearmSnapPoseOf(state, aim, now, motion,
+///   presentation)` is engaged (`p`): `{p.ring, k_sidearm_ring_bar_radius,
+///   k_forearm_mount_color}`; nullopt otherwise: no side arm, or the gun in the hand (`s == 1`,
+///   the round end and legs would cross the hand and wrist). On the arc the legs may cross a wide
+///   side arm's body, and at rest they cross an impaler or imploder XS whose limbs are still
+///   unfolded; both are accepted. From state alone, so a joined client draws the same. Pure.
 /// \pre `aim.frame` unit; as `humanArmPoses`.
-/// \todo ISSUE 26-11-29-06 Side-arm ring hidden at rest and in the hand; hand contacts left
+/// \todo ISSUE 26-11-29-06 Side-arm hand contacts left
+/// \todo ISSUE 26-12-01-08 Side-arm fork reads as an outline box and shimmers
 [[nodiscard]] std::optional<SidearmHarnessDraw> sidearmHarnessDraw(
     unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
     unbound::WeaponAim const& aim, unbound::TickPoint now, unbound::BodyMotion const& motion);
 
 /// \brief Emits `sidearmHarnessDraw(state, presentation, aim, now, motion)` when engaged: for
-///   each `i` of the ring's `n = k_sidearm_ring_arc_segments + 3` points, one `addOrientedCylinder`
+///   each `i` of the link's `n = k_sidearm_ring_point_count` points, one `addOrientedCylinder`
 ///   from `points[i]` to `points[(i + 1) % n]` (centre the midpoint, axis the unit direction,
 ///   radius `bar_radius`, half length half the distance, the colour) and one `addSphere(points[i],
 ///   bar_radius, colour)` (the bends); nothing otherwise. The 2D renderer draws no link.

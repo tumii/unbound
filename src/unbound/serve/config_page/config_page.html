@@ -30,7 +30,7 @@ h1 { font-size:1.3em; color:#8fd6a0; }
 #page-gist li { margin:0.5em 0; line-height:1.4; }
 #page-gist li b { color:#8fd6a0; font-weight:normal; }
 #page-info { padding:0; }
-#home-mark { width:260px; margin:3em auto 0 auto; }
+#home-mark { width:min(92%, 820px); margin:2em auto 0 auto; cursor:pointer; }
 #home-mark svg { display:block; width:100%; height:auto; }
 .row { display:flex; align-items:center; margin:0.3em 0; }
 .row.selected { outline: 1px solid #ffd866; }
@@ -179,7 +179,7 @@ jets down, right mouse jets, Space skis and holds an attach.</p>
 <label id="advanced-label"><input type="checkbox" id="advanced-toggle"> advanced options</label>
 </div>
 
-<div class="page" id="page-home"><div id="home-mark"><!--__LOGO_MARK_SVG__--></div></div>
+<div class="page" id="page-home"><div id="home-mark" title="click to skip"><!--__LOGO_ANIM_SVG__--></div></div>
 <div class="page" id="page-game"><div class="cfgbar" id="cfg-game"></div><div id="form-game"></div></div>
 <div class="page" id="page-graphics"><div class="cfgbar" id="cfg-graphics"></div><div id="form-graphics"></div></div>
 <div class="page" id="page-sound"><div class="cfgbar" id="cfg-sound"></div><div id="form-sound"></div></div>
@@ -2693,8 +2693,37 @@ function sizeInfoFrame() {
                document.getElementById('status').offsetHeight;
   document.getElementById('info-frame').style.height = Math.max(0, window.innerHeight - used) + 'px';
 }
+// The home page's animated logo (an inline SVG animated with SMIL), or null without one.
+function homeLogo() {
+  return document.querySelector('#home-mark svg');
+}
+// Jumps the home logo to its end, the settled mark, and holds it there.
+function settleHomeLogo() {
+  const svg = homeLogo();
+  if (!svg) return;
+  svg.pauseAnimations();
+  svg.setCurrentTime(parseFloat(svg.dataset.durationS));
+}
+// Plays the home logo from its start; with reduced motion asked for, shows the settled mark at once.
+function playHomeLogo() {
+  const svg = homeLogo();
+  if (!svg) return;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    settleHomeLogo();
+    return;
+  }
+  svg.setCurrentTime(0);
+  svg.unpauseAnimations();
+}
+// Stops the home logo's clock while another page is shown.
+function pauseHomeLogo() {
+  const svg = homeLogo();
+  if (!svg) return;
+  svg.pauseAnimations();
+}
 // Shows one page of one section: the section's symbol and sub-tab marked, the sub-tab row and
-// the actions row hidden on home and info, the page's loader run.
+// the actions row hidden on home and info, the page's loader run, the home logo played from its
+// start on home and paused elsewhere.
 function showPage(section, page) {
   currentSection = section;
   lastPage[section] = page;
@@ -2717,7 +2746,9 @@ function showPage(section, page) {
     if (!frame.getAttribute('src')) frame.src = '/info?embedded#blog';
     sizeInfoFrame();
   }
+  if (page === 'home') playHomeLogo(); else pauseHomeLogo();
 }
+document.getElementById('home-mark').onclick = settleHomeLogo;
 for (const button of document.querySelectorAll('#sections button')) {
   button.onclick = () => {
     const section = button.dataset.section;

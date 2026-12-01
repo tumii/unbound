@@ -38,3 +38,46 @@ py_test(
     # incompatible rather than failing `bazel test //...`.
     target_compatible_with = ["@platforms//os:linux"],
 )
+
+# The animated logo's timeline, frames and CLI, tested from their docstrings.
+py_test(
+    name = "logo_anim_test",
+    srcs = [
+        "logo_anim.py",
+        "logo_anim_test.py",
+        "make_logo.py",
+        "make_logo_anim.py",
+    ],
+    data = [
+        "//docs/art/logo:unbound_anim.svg",
+        "//src/unbound/serve:logo_anim_svg.hpp",
+        "//src/unbound/world:team_palette.hpp",
+    ],
+    legacy_create_init = False,
+    main = "logo_anim_test.py",
+    # A Linux-side authoring tool: the Windows box (no Python) skips it as
+    # incompatible rather than failing `bazel test //...`.
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+# The animated logo's generator: the committed animated SVG and logo_anim_svg.hpp are
+# exactly what make_logo_anim.py writes.
+py_test(
+    name = "make_logo_anim_check_test",
+    srcs = [
+        "logo_anim.py",
+        "make_logo.py",
+        "make_logo_anim.py",
+    ],
+    args = ["--check"],
+    data = [
+        "//docs/art/logo:unbound_anim.svg",
+        "//src/unbound/serve:logo_anim_svg.hpp",
+        "//src/unbound/world:team_palette.hpp",
+    ],
+    legacy_create_init = False,
+    main = "make_logo_anim.py",
+    # A Linux-side authoring tool: the Windows box (no Python) skips it as
+    # incompatible rather than failing `bazel test //...`.
+    target_compatible_with = ["@platforms//os:linux"],
+)
