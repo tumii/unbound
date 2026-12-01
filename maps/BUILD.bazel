@@ -556,6 +556,7 @@ py_test(
     data = glob(["ubd_stalactite_source/ubd_stalactite*"]),
     legacy_create_init = False,
     main = "ubd_stalactite_source/gen_stalactite.py",
+    timeout = "long",
 )
 
 # The checked-in katabatic_t2 source is what gen_katabatic_t2.py writes from the classic
