@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // left_hand.hpp (speedLanceOut, slotSwitchInProgress, leftHandReloading, leftHandBusy) and the
 // busy gate of wrist_laser.hpp's laserWanted and nextLaserWarmup. Every duration is read from the
 // tables (slotSwitchDuration, magazineReload, weapon::describe(...).cooldown, k_laser_warmup_ns),

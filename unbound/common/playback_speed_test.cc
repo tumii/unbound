@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include "unbound/common/playback_speed.hpp"
 
 #include <gtest/gtest.h>

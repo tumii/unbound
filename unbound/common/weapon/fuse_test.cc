@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The invariants of weapon::k_fuse_extensions that the Fuse doc states --
 // a round is armed no later than its bounce window ends, and only a k_bouncy weapon delays arming.
 

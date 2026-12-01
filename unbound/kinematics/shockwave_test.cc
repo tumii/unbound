@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // shockwaveDistance, projectileRadius, shockwavePush and shockwaveFade of
 // unbound/kinematics/projectile.hpp against their contracts, and the gap-free formation of a shot's
 // seven parts.

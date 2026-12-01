@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #pragma once
 
 // ISSUE 26-09-04-02 Fix clang-tidy fix-it naming and mp-units include path

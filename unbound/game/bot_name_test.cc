@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include "unbound/game/bot_name.hpp"
 
 #include <gtest/gtest.h>
