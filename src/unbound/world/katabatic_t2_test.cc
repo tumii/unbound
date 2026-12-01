@@ -40,18 +40,25 @@ struct Team {
     Frame base;
     Frame pad;
     Frame tower;
+    Frame village;  // S, the stowr4 instance
 };
 
 Team const k_teams[] = {
     {"team1",
      {463373.0, -177553.0, 96036.0, -89.9544},
      {391987.0, -246184.0, 78101.3, 30.3667},
-     {296976.0, -274011.0, 97879.3, -68.7549}},
+     {296976.0, -274011.0, 97879.3, -68.7549},
+     {-100494.0, -74229.0, 158626.0, -132.536}},
     {"team2",
      {-438399.1476877343, 380518.58754203335, 89545.5, -179.909},
      {-465436.0, 534968.0, 77354.0, -115.92},
-     {-354498.0, 581022.0, 106448.0, -33.2315}},
+     {-354498.0, 581022.0, 106448.0, -33.2315},
+     {186597.2, 300809.0, 169664.0, 44.6907}},
 };
+
+// The village cross centre K in S.
+constexpr double k_cross_u = -1.0;
+constexpr double k_cross_v = -24.0;
 
 Vec3<double> toWorld(Frame const& f, double u, double v, double z) {
     double const yaw = f.yaw_deg * std::numbers::pi / 180.0;
@@ -108,6 +115,14 @@ class KatabaticT2Test : public ::testing::Test {
         return solidAt(toWorld(f, u, v, z));
     }
 
+    // Whether arm frame A_k point (x, y, z) of village frame `s` is solid.
+    static bool armSolid(Frame const& s, int k, double x, double y, double z) {
+        double const a = k * std::numbers::pi / 2.0;
+        double const u = k_cross_u + std::cos(a) * x - std::sin(a) * y;
+        double const v = k_cross_v + std::sin(a) * x + std::cos(a) * y;
+        return solid(s, u, v, z);
+    }
+
     static MilliMeterF64 ground(Frame const& f, double u, double v) {
         Vec3<double> const w = toWorld(f, u, v, 0.0);
         return sampleGround(*map, w.x * mm, w.y * mm).height_mm;
@@ -138,6 +153,15 @@ GameMap const* KatabaticT2Test::map = nullptr;
     for (Team const& t : k_teams) {                                              \
         EXPECT_EQ(solid(t.tower, (u), (v), (z)), (want))                         \
             << t.name << " tower (" << (u) << ", " << (v) << ", " << (z) << ")"; \
+    }
+
+// Expects `want` at arm-frame point (x, y, z) for both teams and every arm k = 0..3.
+#define EXPECT_ARM(want, x, y, z)                                                            \
+    for (Team const& t : k_teams) {                                                          \
+        for (int k = 0; k < 4; ++k) {                                                        \
+            EXPECT_EQ(armSolid(t.village, k, (x), (y), (z)), (want))                         \
+                << t.name << " A_" << k << " (" << (x) << ", " << (y) << ", " << (z) << ")"; \
+        }                                                                                    \
     }
 
 TEST_F(KatabaticT2Test, PlateTopIsFlatOverTheWholeOutline) {
@@ -451,6 +475,141 @@ TEST_F(KatabaticT2Test, FlagStandsAreTheClassics) {
             }
         }
         EXPECT_TRUE(found) << int{c.team_id};
+    }
+}
+
+TEST_F(KatabaticT2Test, VillageDeckTopAndOuterEndAreItsFaces) {
+    EXPECT_ARM(true, 43.0, 0.0, 21.9);
+    EXPECT_ARM(false, 43.0, 0.0, 22.1);
+    EXPECT_ARM(true, 44.9, 12.9, 20.5);
+    EXPECT_ARM(false, 45.1, 0.0, 20.5);
+}
+
+TEST_F(KatabaticT2Test, VillageDeckFilletFillsOnlyItsTriangle) {
+    EXPECT_ARM(true, 14.0, 14.0, 21.0);
+    EXPECT_ARM(false, 17.5, 17.5, 21.0);
+    EXPECT_ARM(false, 20.0, 13.5, 21.0);
+}
+
+TEST_F(KatabaticT2Test, VillageLowerPillarInnerFaceRunsAt45Degrees) {
+    EXPECT_ARM(true, 20.0, 0.0, 1.5);
+    EXPECT_ARM(false, 18.5, 0.0, 1.5);
+    EXPECT_ARM(true, 29.5, 0.0, -8.0);
+    EXPECT_ARM(false, 28.5, 0.0, -8.0);
+}
+
+TEST_F(KatabaticT2Test, VillageLowerPillarIsOnePlaneWithNoSupportBelowTheBeam) {
+    for (double z : {-8.0, -5.0, -2.0, 1.0}) {
+        EXPECT_ARM(false, 20.85 - z, 0.0, z);
+        EXPECT_ARM(true, 21.15 - z, 0.0, z);
+    }
+    EXPECT_ARM(false, 0.0, 0.0, -9.0);
+    EXPECT_ARM(false, 10.0, 0.0, -9.0);
+}
+
+TEST_F(KatabaticT2Test, VillageBeamIsOpenUnderneath) {
+    EXPECT_ARM(true, 25.0, 0.0, 7.0);
+    EXPECT_ARM(false, 0.0, 0.0, 1.0);
+    EXPECT_ARM(false, 10.0, 0.0, 1.0);
+}
+
+TEST_F(KatabaticT2Test, VillageIsOpenBetweenBeamAndDeckBesideColumnAndUpperPillar) {
+    EXPECT_ARM(false, 25.0, 0.0, 15.0);
+    EXPECT_ARM(false, 25.0, 12.0, 15.0);
+    EXPECT_ARM(true, 33.0, 0.0, 15.0);
+    EXPECT_ARM(true, 0.0, 0.0, 15.0);
+}
+
+TEST_F(KatabaticT2Test, VillageBaseBlockCarriesThePillar) {
+    EXPECT_ARM(true, 40.0, 0.0, -9.1);
+    EXPECT_ARM(false, 40.0, 0.0, -8.9);
+    EXPECT_ARM(false, 44.1, 0.0, -12.0);
+    EXPECT_ARM(false, 40.0, 12.1, -12.0);
+}
+
+TEST_F(KatabaticT2Test, VillageBridgeJoinsCentreAndHouseOnTheDeck) {
+    EXPECT_ARM(true, 15.0, 0.0, 27.9);
+    EXPECT_ARM(false, 15.0, 0.0, 28.1);
+    EXPECT_ARM(false, 15.0, 6.0, 25.0);
+}
+
+TEST_F(KatabaticT2Test, VillageHouseEndsAtItsWalls) {
+    EXPECT_ARM(true, 31.0, 0.0, 30.0);
+    EXPECT_ARM(false, 31.0, 10.1, 30.0);
+    EXPECT_ARM(false, 41.1, 0.0, 30.0);
+}
+
+TEST_F(KatabaticT2Test, VillageRoofIsFlatOnTopWithA45DegreeFaceAndAnEave) {
+    EXPECT_ARM(true, 31.0, 0.0, 38.9);
+    EXPECT_ARM(false, 31.0, 0.0, 39.1);
+    EXPECT_ARM(true, 21.5, 0.0, 34.0);
+    EXPECT_ARM(false, 20.5, 0.0, 34.0);
+    EXPECT_ARM(false, 20.5, 0.0, 32.9);
+}
+
+TEST_F(KatabaticT2Test, VillageStacksRiseInThreeStepsAtBothInnerRoofCorners) {
+    for (double s : {1.0, -1.0}) {
+        EXPECT_ARM(true, 23.75, s * 7.75, 40.4);
+        EXPECT_ARM(false, 23.75, s * 7.75, 40.6);
+        EXPECT_ARM(true, 22.2, s * 9.3, 38.4);
+        EXPECT_ARM(true, 21.2, s * 9.8, 35.9);
+        EXPECT_ARM(false, 21.2, s * 9.8, 36.1);
+    }
+}
+
+TEST_F(KatabaticT2Test, VillageCentreBlockCarriesTheCapDisc) {
+    EXPECT_ARM(true, 0.0, 0.0, 32.9);
+    EXPECT_ARM(true, 0.0, 0.0, 33.9);
+    EXPECT_ARM(false, 0.0, 0.0, 34.1);
+    EXPECT_ARM(false, 8.0, 0.0, 33.5);
+}
+
+TEST_F(KatabaticT2Test, ClassicVillagePiecesAreGone) {
+    for (Team const& t : k_teams) {
+        EXPECT_FALSE(solid(t.village, k_cross_u, k_cross_v, 50.0)) << t.name;
+    }
+    EXPECT_ARM(false, 40.0, 10.0, 17.5);
+    EXPECT_ARM(false, 41.0, 0.0, 17.5);
+    EXPECT_ARM(false, 33.0, 10.5, -3.0);
+}
+
+// A vertical column of arm-frame (x, y) from z -20 to 45 in steps of 0.1 m, offset 0.05 m so no
+// sample lies on a face; returns the z where solid and open alternate, after leading open.
+std::vector<double> columnFaces(bool (*solid_at)(Frame const&, int, double, double, double),
+                                Frame const& s, int k, double x, double y) {
+    std::vector<double> faces;
+    bool prev = false;
+    for (int i = 0; i <= 650; ++i) {
+        double const z = -19.95 + 0.1 * i;
+        bool const now = solid_at(s, k, x, y, z);
+        if (now != prev) faces.push_back(z - 0.05);
+        prev = now;
+    }
+    return faces;
+}
+
+TEST_F(KatabaticT2Test, VillageColumnsCrossSolidAndOpenInTheDocumentedOrder) {
+    struct Column {
+        double x;
+        std::vector<double> faces;  // open -> solid -> open ...
+    };
+    // K: beam, column, deck, centre block, cap as one solid 2..34.
+    // (15, 0): beam 2..12, open, deck and bridge 19..28.
+    // (31, 0): base block, pillar, beam, upper pillar, deck, house, roof as one solid -18..39.
+    Column const columns[] = {
+        {0.0, {2.0, 34.0}}, {15.0, {2.0, 12.0, 19.0, 28.0}}, {31.0, {-18.0, 39.0}}};
+    for (Team const& t : k_teams) {
+        for (int k = 0; k < 4; ++k) {
+            for (Column const& c : columns) {
+                std::vector<double> const got = columnFaces(&armSolid, t.village, k, c.x, 0.0);
+                ASSERT_EQ(got.size(), c.faces.size())
+                    << t.name << " A_" << k << " x " << c.x << (got.empty() ? "" : " first face ")
+                    << (got.empty() ? 0.0 : got.front());
+                for (std::size_t i = 0; i < got.size(); ++i) {
+                    EXPECT_NEAR(got[i], c.faces[i], 0.06) << t.name << " A_" << k << " x " << c.x;
+                }
+            }
+        }
     }
 }
 
