@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // End-to-end smoke (bakeMap -> saveMap/loadMap -> buildTerrainChunks + buildRegionWallMesh): a
 // bounded pair with two overlapping footprints and a shaft across a footprint's border, meshed
 // through the entry points the game uses. Lives here rather than under render/ so it can depend on

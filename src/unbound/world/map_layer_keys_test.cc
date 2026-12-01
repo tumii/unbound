@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The map's spawn and overview layer keys: upmostGroundLayer, the .ubdmap presence-flag encoding
 // (saveMap/loadMap), the manifest keys (parseManifest, bakeMap's defaults and checks,
 // serializeManifest, exportMap).

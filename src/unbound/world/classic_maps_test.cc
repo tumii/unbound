@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Test contract for the converted Tribes 2
 // terrain imports: the acceptance geometry every converted map must meet
 // (two flag stands, two spawn zones inside the map and over terrain, flags

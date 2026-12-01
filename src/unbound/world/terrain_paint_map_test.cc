@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Terrain paints through the map pipeline: manifest parse, bake validation, orientation,
 // serializeManifest/exportMap and the .ubdmap round trip.
 

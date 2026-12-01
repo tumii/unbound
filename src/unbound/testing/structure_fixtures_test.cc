@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 /// \file
 /// \brief Tests for the shared structure predicates and searches.
 #include "src/unbound/testing/structure_fixtures.hpp"

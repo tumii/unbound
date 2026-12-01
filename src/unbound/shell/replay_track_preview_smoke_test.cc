@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The shipped slow-motion example track previewed live through stepShell: its speed keys become
 // k_set_speed commands into and out of the slow stretch, and a spectator key hands back.
 #include <gtest/gtest.h>

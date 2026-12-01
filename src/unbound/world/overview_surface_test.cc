@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // overviewSurfaceHeight's contract: the top of the map's overview layer with everything from the
 // ceiling above it cut away, case by case on hand-built maps, and as a relation over every
 // shipped map's overview grid.

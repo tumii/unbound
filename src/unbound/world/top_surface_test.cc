@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // topSurfaceHeight's contract: the upper bound of the highest bounded interval of solidIntervals,
 // case by case as its Doxygen lists them, and as a relation over every shipped map.
 
