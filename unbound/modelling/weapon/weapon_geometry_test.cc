@@ -670,6 +670,44 @@ TEST(WeaponGripHalfExtentsTest, IsTheSpineForImpalersTheLauncherForTheGrappleAnd
     }
 }
 
+TEST(WeaponMuzzlesTest, SmallAndMediumChaingunMuzzleSitsAtTheRingRadius) {
+    for (weapon::WeaponType const type :
+         {weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_chaingun_m}) {
+        std::span<FrameOffsetMm const> const muzzles = weaponMuzzles(type);
+        ASSERT_EQ(muzzles.size(), 1u) << weapon::name(type);
+        EXPECT_EQ(muzzles[0].up, chaingunRingRadius(type)) << weapon::name(type);
+    }
+}
+
+// The stated rule: R >= max(spine.right, spine.up) and R^2 >= (spine.up + standoff + t)^2 + w^2,
+// R the smallest such whole mm.
+TEST(ImpalerFoldedRadiusTest, IsTheSmallestWholeMmMeetingTheStatedRule) {
+    auto const holds = [](weapon::WeaponType type, std::int64_t radius) {
+        FrameOffsetMm const spine = detail::classRuleHalfExtents(type);
+        if (radius < std::max(spine.right, spine.up).numerical_value_in(mm)) return false;
+        std::int64_t const rt =
+            (spine.up + detail::k_impaler_hinge_standoff + detail::k_impaler_limb_half_thickness)
+                .numerical_value_in(mm);
+        std::int64_t const w = detail::k_impaler_limb_half_width.numerical_value_in(mm);
+        return radius * radius >= (rt * rt) + (w * w);
+    };
+    int checked = 0;
+    for (std::size_t i = 0; i < k_type_count; ++i) {
+        weapon::WeaponType const type = typeAt(i);
+        if (crossbowLimbCount(type) <= 1) continue;
+        ++checked;
+        std::int64_t const radius = detail::impalerFoldedRadius(type).numerical_value_in(mm);
+        FrameOffsetMm const spine = detail::classRuleHalfExtents(type);
+        EXPECT_GE(detail::impalerFoldedRadius(type), std::max(spine.right, spine.up))
+            << weapon::name(type);
+        EXPECT_TRUE(holds(type, radius)) << weapon::name(type);
+        EXPECT_FALSE(holds(type, radius - 1)) << weapon::name(type);
+        EXPECT_EQ(weaponFoldedHalfExtents(type).right, detail::impalerFoldedRadius(type))
+            << weapon::name(type);
+    }
+    EXPECT_EQ(checked, 6);
+}
+
 // --- Class targets, bores, chaingun rings, the class rule, the trigger ---
 
 using Category = weapon::WeaponCategoryType;
