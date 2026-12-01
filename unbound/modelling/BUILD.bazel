@@ -41,7 +41,13 @@ cc_test(
 cc_library(
     name = "drawn_weapon_parts",
     hdrs = ["weapon/drawn_weapon_parts.hpp"],
-    deps = [":weapon"],
+    deps = [
+        ":frame_offset",
+        ":weapon",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+    ],
 )
 
 cc_library(
