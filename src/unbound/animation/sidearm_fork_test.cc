@@ -162,6 +162,16 @@ Vec3<Length> restPoint(ForearmHull const& hull, BoneFrame const& bone, Vec3<Leng
     return hull.elbow + Vec3<Length>{dot(d, bone.right), dot(d, bone.forward), dot(d, bone.up)};
 }
 
+// sidearmArmourExit's \pre on `dir`: not within the cone's half-angle of the hull's axis.
+bool exitDirAllowed(ForearmHull const& hull, BoneFrame const& bone, Vec3<double> const& dir) {
+    Vec3<double> const v{dot(dir, bone.right), dot(dir, bone.forward), dot(dir, bone.up)};
+    double const tv = dot(v, hull.axis);
+    double const m = ((hull.front_outer_radius - hull.elbow_outer_radius) / hull.front_along)
+                         .numerical_value_in(mp_units::one);
+    Vec3<double> const radial = v - hull.axis * tv;
+    return dot(radial, radial) > (m * tv) * (m * tv);
+}
+
 struct Cone {
     Length t;
     Length radial;
@@ -261,6 +271,7 @@ TEST(SidearmArmourExitTest, FromThePinAlongTheBarItEndsOnTheConeFromInside) {
             SidearmSnapPose const snap = sidearmSnapPose(c.suit, c.w, c.forearm, c.arm, s);
             Vec3<double> const q = normalized(snap.ring.points[1] - snap.pivot);
             for (Vec3<double> const& dir : {q, q * -1.0}) {
+                ASSERT_TRUE(exitDirAllowed(hull, c.forearm, dir));
                 Length const d = sidearmArmourExit(c.suit, c.forearm, snap.pivot, dir);
                 EXPECT_GT(d, 0.0 * mm);
                 Cone const at = coneCoords(hull, c.forearm, snap.pivot + dir * d);
@@ -273,18 +284,23 @@ TEST(SidearmArmourExitTest, FromThePinAlongTheBarItEndsOnTheConeFromInside) {
 }
 
 TEST(SidearmArmourExitTest, OneRigidMotionOfBoneFromAndDirLeavesItUnchanged) {
+    int checked = 0;
     for (SnapCase const& c : snapCases()) {
         SCOPED_TRACE(c.what);
+        ForearmHull const hull = forearmHull(c.suit, BodySide::k_right);
         Vec3<Length> const pin = sidearmPivot(c.suit, c.w, c.forearm);
         for (Vec3<double> const& dir :
              {Vec3<double>{1.0, 0.0, 0.0}, normalized(Vec3<double>{0.2, -0.6, 0.77}),
               normalized(Vec3<double>{-0.5, 0.5, -0.7})}) {
+            if (!exitDirAllowed(hull, c.forearm, dir)) continue;
+            ++checked;
             EXPECT_QUANTITY_NEAR(sidearmArmourExit(c.suit, c.forearm, pin, dir),
                                  sidearmArmourExit(c.suit, k_rigid.bone(c.forearm),
                                                    k_rigid.point(pin), k_rigid.dir(dir)),
                                  k_tol);
         }
     }
+    EXPECT_GT(checked, 0);
 }
 
 // --- sidearmForkWidths ---
@@ -293,12 +309,17 @@ TEST(SidearmForkWidthsTest, EachIsTheArmourExitPlusBarAndGapButAtLeastTheMinimum
     Length const min_width = MilliMeterF64{k_sidearm_fork_half_width_min};
     Length const clearance =
         MilliMeterF64{k_sidearm_ring_bar_radius} + MilliMeterF64{k_sidearm_fork_joint_gap};
+    int checked = 0;
     for (SnapCase const& c : snapCases()) {
         SCOPED_TRACE(c.what);
+        ForearmHull const hull = forearmHull(c.suit, BodySide::k_right);
         Vec3<Length> const pin = sidearmPivot(c.suit, c.w, c.forearm);
         for (Vec3<double> const& q : {boneDirection(c.forearm, Vec3<double>{0.0, 0.0, 1.0}),
                                       boneDirection(c.forearm, Vec3<double>{1.0, 0.0, 0.0}),
                                       normalized(Vec3<double>{0.3, 0.4, -0.866})}) {
+            // The \pre is even in `q`, so it covers `-q` too.
+            if (!exitDirAllowed(hull, c.forearm, q)) continue;
+            ++checked;
             SidearmForkWidths const widths = sidearmForkWidths(c.suit, c.forearm, pin, q);
             EXPECT_GE(widths.plus, min_width);
             EXPECT_GE(widths.minus, min_width);
@@ -314,6 +335,7 @@ TEST(SidearmForkWidthsTest, EachIsTheArmourExitPlusBarAndGapButAtLeastTheMinimum
                 k_tol);
         }
     }
+    EXPECT_GT(checked, 0);
 }
 
 // --- sidearmRing ---
