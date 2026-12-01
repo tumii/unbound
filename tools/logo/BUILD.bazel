@@ -38,3 +38,20 @@ py_test(
     # incompatible rather than failing `bazel test //...`.
     target_compatible_with = ["@platforms//os:linux"],
 )
+
+# The animated logo's timeline, frames and CLI, tested from their docstrings.
+py_test(
+    name = "logo_anim_test",
+    srcs = [
+        "logo_anim.py",
+        "logo_anim_test.py",
+        "make_logo.py",
+        "make_logo_anim.py",
+    ],
+    data = ["//src/unbound/world:team_palette.hpp"],
+    legacy_create_init = False,
+    main = "logo_anim_test.py",
+    # A Linux-side authoring tool: the Windows box (no Python) skips it as
+    # incompatible rather than failing `bazel test //...`.
+    target_compatible_with = ["@platforms//os:linux"],
+)

@@ -622,6 +622,12 @@ cc_library(
     ],
 )
 
+# The logo tools read the faction effect colours from the header's text.
+exports_files(
+    ["team_palette.hpp"],
+    visibility = ["//tools/logo:__pkg__"],
+)
+
 cc_test(
     name = "team_palette_test",
     srcs = ["team_palette_test.cc"],
