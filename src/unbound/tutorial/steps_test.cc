@@ -378,5 +378,25 @@ TEST(StepsTest, FaceZoneNameIsNulloptForNameAndDone) {
     EXPECT_FALSE(faceZoneName(Phase::k_done).has_value());
 }
 
+// Every name bound to a brace-free text, so a `{` left after substitution is a placeholder
+// ui::TutorialKeyNames does not know.
+TEST(StepsTest, TheLegAAndLegEMessagesUseOnlyKnownPlaceholders) {
+    ui::TutorialKeyNames names;
+    for (std::string* n :
+         {&names.left, &names.right, &names.up, &names.down, &names.jet, &names.fire, &names.slot1,
+          &names.slot2, &names.respawn, &names.side_view, &names.toggle_view, &names.chat,
+          &names.throw_grenade, &names.melee, &names.map, &names.loadout, &names.forward,
+          &names.marker_laser}) {
+        *n = "K";
+    }
+    for (Phase p : {Phase::k_leg_a, Phase::k_leg_e}) {
+        std::string_view const message = step(p).message;
+        ASSERT_FALSE(message.empty()) << static_cast<int>(p);
+        std::string const out = ui::substituteKeyNames(message, names);
+        EXPECT_EQ(out.find('{'), std::string::npos) << out;
+        EXPECT_EQ(out.find('}'), std::string::npos) << out;
+    }
+}
+
 }  // namespace
 }  // namespace unbound::tutorial
