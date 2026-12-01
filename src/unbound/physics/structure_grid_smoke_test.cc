@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -19,6 +20,7 @@
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/testing/structure_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/structure_contains.hpp"
 #include "src/unbound/world/structure_grid.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/types.hpp"
@@ -82,20 +84,6 @@ Loadout scenarioLoadout(suit::SuitType suit) {
 ///   spawn half of it from the centre, so a capsule there keeps a margin to the edge.
 constexpr double k_min_roof_half_mm = 4000.0;
 
-/// \brief The index of the plain box (testing::isPlainBox) of `map.structures` with both
-///   horizontal half extents >= k_min_roof_half_mm and the greatest top, the lowest index on a tie;
-///   `std::nullopt` when the map has none.
-std::optional<std::size_t> highestBroadPlainBox(GameMap const& map) {
-    std::optional<std::size_t> best;
-    for (std::size_t i = 0; i < map.structures.size(); ++i) {
-        StructurePrimitive const& s = map.structures[i];
-        if (!testing::isPlainBox(s)) continue;
-        if (std::min(s.half_x_mm, s.half_y_mm) < k_min_roof_half_mm) continue;
-        if (!best || topOf(s) > topOf(map.structures[*best])) best = i;
-    }
-    return best;
-}
-
 struct Scene {
     std::size_t base = 0;
     double cx = 0.0;
@@ -107,12 +95,11 @@ struct Scene {
     double outer = 0.0;      // a horizontal distance from the centre that clears the base
 };
 
-Scene sceneOf(GameMap const& map) {
+/// \brief The scene laid out around `map.structures[i]`.
+Scene sceneAround(GameMap const& map, std::size_t i) {
     Scene sc;
-    std::optional<std::size_t> const base = highestBroadPlainBox(map);
-    EXPECT_TRUE(base.has_value());
-    sc.base = base.value_or(0);
-    StructurePrimitive const& b = map.structures[sc.base];
+    sc.base = i;
+    StructurePrimitive const& b = map.structures[i];
     sc.cx = b.center_x_mm;
     sc.cy = b.center_y_mm;
     sc.top = topOf(b);
@@ -123,7 +110,55 @@ Scene sceneOf(GameMap const& map) {
     return sc;
 }
 
-constexpr std::array<suit::SuitType, 6> k_suits = {
+constexpr int k_agent_count = 6;
+
+/// \brief Agent `i`'s spawn (x, y) in mm: even agents on the roof, odd ones beside the base.
+std::pair<double, double> spawnXy(Scene const& sc, int i) {
+    double const angle = static_cast<double>(i) * 1.047;
+    double const reach = i % 2 == 0 ? sc.inner : sc.outer;
+    return {sc.cx + reach * std::cos(angle), sc.cy + reach * std::sin(angle)};
+}
+
+/// \brief Whether no structure of `map` contains any point from 0.1 m to 2 m above the roof
+///   top at an agent spawn or at the seeded box and mine, so the agents start on the roof and
+///   beside the base in the open, not inside something built on or next to it.
+bool sceneIsClear(GameMap const& map, Scene const& sc) {
+    std::vector<std::pair<double, double>> xy;
+    for (int i = 0; i < k_agent_count; ++i) xy.push_back(spawnXy(sc, i));
+    xy.emplace_back(sc.cx + sc.inner / 2.0, sc.cy);
+    xy.emplace_back(sc.cx - sc.inner / 2.0, sc.cy);
+    for (auto [x, y] : xy) {
+        for (double dz : {100.0, 1000.0, 2000.0}) {
+            for (StructurePrimitive const& s : map.structures) {
+                if (structureContainsPoint(s, Vec3<double>{x, y, sc.top + dz})) return false;
+            }
+        }
+    }
+    return true;
+}
+
+/// \brief The index of the plain box (testing::isPlainBox) of `map.structures` with both
+///   horizontal half extents >= k_min_roof_half_mm, a clear scene around it (sceneIsClear) and
+///   the greatest top, the lowest index on a tie; `std::nullopt` when the map has none.
+std::optional<std::size_t> highestBroadPlainBox(GameMap const& map) {
+    std::optional<std::size_t> best;
+    for (std::size_t i = 0; i < map.structures.size(); ++i) {
+        StructurePrimitive const& s = map.structures[i];
+        if (!testing::isPlainBox(s)) continue;
+        if (std::min(s.half_x_mm, s.half_y_mm) < k_min_roof_half_mm) continue;
+        if (best && topOf(s) <= topOf(map.structures[*best])) continue;
+        if (sceneIsClear(map, sceneAround(map, i))) best = i;
+    }
+    return best;
+}
+
+Scene sceneOf(GameMap const& map) {
+    std::optional<std::size_t> const base = highestBroadPlainBox(map);
+    EXPECT_TRUE(base.has_value());
+    return sceneAround(map, base.value_or(0));
+}
+
+constexpr std::array<suit::SuitType, k_agent_count> k_suits = {
     suit::SuitType::k_light,  suit::SuitType::k_light, suit::SuitType::k_medium,
     suit::SuitType::k_medium, suit::SuitType::k_heavy, suit::SuitType::k_heavy};
 
@@ -133,10 +168,7 @@ WorldState initialWorld(GameMap const& map, Scene const& sc) {
     w.tick = tickFromNanos(0);
     for (std::size_t i = 0; i < k_suits.size(); ++i) {
         // Even agents on the roof, odd ones beside the base at roof height.
-        double const angle = static_cast<double>(i) * 1.047;
-        double const reach = i % 2 == 0 ? sc.inner : sc.outer;
-        double const x = sc.cx + reach * std::cos(angle);
-        double const y = sc.cy + reach * std::sin(angle);
+        auto const [x, y] = spawnXy(sc, static_cast<int>(i));
         PlayerState p = makeAgent(x, sc.top, static_cast<std::uint64_t>(i), k_suits[i]);
         p.live.body.position = pointMm(x, y, sc.top);
         p.live.body.prev_position = p.live.body.position;

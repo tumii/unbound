@@ -11,13 +11,18 @@ piece's yaw_deg is the frame yaw plus the piece yaw):
   sbunk2 interior's. The base is point-symmetric under P(x, y) = (-x, -y), piece yaw + 180 deg;
   every base piece below is listed for the north half (y > 0) and emitted followed by its P image.
 - pad frame: the svpad interior instance, z relative to its z. Tower frame: the stowr6 instance.
+- village frame S per team: the stowr4 instance, team 1 ((-100494.0, -74229.0) mm, z0 158626.0 mm,
+  yaw -132.536 deg), team 2 ((186597.2, 300809.0) mm, z0 169664.0 mm, yaw 44.6907 deg); the cross
+  centre K is S-local (-1, -24). Arm frame A_k (k = 0..3): origin K, z0 S's, yaw S's + 90k deg; x runs
+  outward along arm k, y across it; arm k + 1 lies along A_k's +y.
 
 Removed (by centre in the named frame):
 - base: in base frame B, |x| <= 40 m, |y| <= 56 m (the plate outline and its 6 m bevel with 3 m
   to spare in x and 2 m in y), z in [-23, 117] m; 289 per team;
 - pad: in the svpad frame, |u|, |v| <= 42 m, z in [-20, 120] m; 47 per team;
 - tower: |u|, |v| <= 40 m, z in [51.4, 54.6] m; 17 (team 1), at least 10 (team 2);
-- all 30 regions (the terrain holes under the two bases).
+- all 30 regions (the terrain holes under the two bases);
+- village: in S, |u + 1| <= 50 m, |v + 24| <= 50 m, z in [-20, 45] m; 280 per team.
 
 Clipped: every kept box in the stowr6 frame with |u|, |v| <= 40 m whose bottom lies in
 [53.95, 61.95) m (the room walls standing on the top deck) is cut back to the deck's footprint,
@@ -26,7 +31,8 @@ balconies (a box already inside to 1 mm is left as it is; the roof above, from 6
 +u eave over the balcony); 15 per team.
 
 Authored, appended after the kept structures in the order team 1 base, team 2 base, team 1 pad,
-team 2 pad, team 1 tower, team 2 tower; every piece "ground_relative": false:
+team 2 pad, team 1 tower, team 2 tower, team 1 village, team 2 village (each its core, then arms
+k = 0..3); every piece "ground_relative": false:
 - base plate: outline (counter-clockwise, flat top at z 0) A (-21, 48), E' (-21, -2),
   D' (-31, -12), C' (-31, -40), B' (-23, -48), A' (21, -48), E (21, 2), D (31, 12), C (31, 40),
   B (23, 48); edges e0 A-E' .. e4 B'-A' and their images e5 .. e9; E and E' reflex.
@@ -57,11 +63,23 @@ team 2 pad, team 1 tower, team 2 tower; every piece "ground_relative": false:
 - side tower (tower frame u, v): top deck box u -7..7, v -11..10.5, z 51..54; two half-disc
   balconies, frustums centred (+-7, -0.25), z 52..54, radius 10.75 m (the deck's half width),
   flush with the deck top.
+- village core (in A_0): deck z 19..22 as a bar x -45..45, y -13..13 and two side bars x -13..13,
+  y 13..45 and y -45..-13; beam z 2..12 as a bar x -37..37, y -9..9 and side bars x -9..9, y 9..37
+  and y -37..-9; centre column a box turned 45 deg with half-diagonal 11 m, z 12..19; centre block
+  x -9..9, y -9..9, z 22..33; cap disc radius 7 m, z 33..34, centred on K.
+- village arm (in each A_k): base block x 27..44, y -12..12, z -18..-9; lower pillar x 30..37,
+  y -9..9, z -9..2, its -x face rising at 45 deg from x 30 at z -9 to x 19 at z 2 (top inset -11 m on
+  -x); upper pillar x 30..37, y -9..9, z 12..19; bridge x 9..21, y -5..5, z 22..28; house x 21..41,
+  y -10..10, z 22..33; roof x 20..42, y -11..11, z 33..39, top inset 5 m on all four sides (top face
+  x 25..37, y -6..6); at both inner roof corners (y > 0 and its mirror) a stack from z 34: low
+  x 21..27, y 5..10 to z 36, middle x 22..25, y 6.5..9.5 to z 38.5, chimney x 23..24.5, y 7..8.5 to
+  z 40.5; deck fillet toward arm k + 1: a box turned 45 deg centred (13, 13), half-diagonal 6 m,
+  z 19.02..21.98, whose part outside the deck cross is the triangle (13, 13), (19, 13), (13, 19).
 
-The generator exits 1 without writing when a removal count differs from the numbers above or a
-region lies more than 70 m from both base origins, or the clipped count differs. It prints one
-summary line: katabatic_t2: removed base B1/B2, pad P1/P2, tower W1/W2, regions R; clipped
-C1/C2; added N.
+The generator exits 1 without writing when a removal count differs from the numbers above (a
+team's village removal count is not 280 included) or a region lies more than 70 m from both base
+origins, or the clipped count differs. It prints one summary line: katabatic_t2: removed base
+B1/B2, pad P1/P2, tower W1/W2, regions R; village V1/V2; clipped C1/C2; added N.
 
 Outputs (next to this script): katabatic_t2.json, katabatic_t2_layer0.png and
 skybox/katabatic_sky.png. Run from anywhere: python3 maps/katabatic_t2_source/gen_katabatic_t2.py
@@ -79,6 +97,9 @@ REFINE = 8
 SBUNK2 = [((487539.0, -174518.0), 93036.0, -89.9544), ((-435345.0, 356355.0), 86545.5, -179.909)]
 SVPAD = [((391987.0, -246184.0), 78101.3, 30.3667), ((-465436.0, 534968.0), 77354.0, -115.92)]
 STOWR6 = [((296976.0, -274011.0), 97879.3, -68.7549), ((-354498.0, 581022.0), 106448.0, -33.2315)]
+STOWR4 = [((-100494.0, -74229.0), 158626.0, -132.536), ((186597.2, 300809.0), 169664.0, 44.6907)]
+VILLAGE_CENTRE = (-1.0, -24.0)
+VILLAGE_REMOVED = [280, 280]
 FLAGS = [((463373.0, -177553.0), 96036.0), ((-438399.1476877343, 380518.58754203335), 89545.5)]
 
 BASE_REMOVED = [289, 289]
@@ -126,6 +147,11 @@ def in_pad(frame, st):
 def in_tower(frame, st):
     u, v, z = to_local(frame, st["center_mm"])
     return abs(u) <= 40.0 and abs(v) <= 40.0 and 51.4 <= z <= 54.6
+
+
+def in_village(frame, st):
+    u, v, z = to_local(frame, st["center_mm"])
+    return abs(u - VILLAGE_CENTRE[0]) <= 50.0 and abs(v - VILLAGE_CENTRE[1]) <= 50.0 and -20.0 <= z <= 45.0
 
 
 # ISSUE 26-11-30-17 katabatic_t2: the side tower's kept room still shows voxel stair-steps at its wall feet
@@ -318,9 +344,37 @@ def tower_pieces():
             frustum(-7.0, -0.25, 52, 54, 10.75, 10.75)]
 
 
+def village_core():
+    """The village pieces about the cross centre: deck and beam crosses (a through bar and two side
+    arms each, no overlap), the 45 deg centre column, the centre block and its cap disc."""
+    return [box(-45, 45, -13, 13, 19, 22), box(-13, 13, 13, 45, 19, 22), box(-13, 13, -45, -13, 19, 22),
+            box(-37, 37, -9, 9, 2, 12), box(-9, 9, 9, 37, 2, 12), box(-9, 9, -37, -9, 2, 12),
+            {"kind": "box", "center": (0.0, 0.0, 15.5), "half": (math.sqrt(60.5), math.sqrt(60.5), 3.5),
+             "yaw": 45.0},
+            box(-9, 9, -9, 9, 22, 33), frustum(0.0, 0.0, 33, 34, 7.0, 7.0)]
+
+
+def village_arm():
+    """One arm in its arm frame (x outward from the cross centre, y across): base block, lower
+    pillar with its 45 deg inner face, upper pillar, bridge, house, roof, the two three-box stacks at
+    the inner roof corners and the deck fillet toward the next arm."""
+    pieces = [box(27, 44, -12, 12, -18, -9),
+              box(30, 37, -9, 9, -9, 2, top_inset=(-11.0, 0.0, 0.0, 0.0)),
+              box(30, 37, -9, 9, 12, 19),
+              box(9, 21, -5, 5, 22, 28),
+              box(21, 41, -10, 10, 22, 33),
+              box(20, 42, -11, 11, 33, 39, top_inset=(5.0, 5.0, 5.0, 5.0))]
+    for s in (1.0, -1.0):
+        for x0, x1, y0, y1, z1 in ((21, 27, 5, 10, 36), (22, 25, 6.5, 9.5, 38.5), (23, 24.5, 7, 8.5, 40.5)):
+            pieces.append(box(x0, x1, min(s * y0, s * y1), max(s * y0, s * y1), 34, z1))
+    pieces.append({"kind": "box", "center": (13.0, 13.0, 20.5),
+                   "half": (math.sqrt(18.0), math.sqrt(18.0), 1.48), "yaw": 45.0})
+    return pieces
+
+
 def build_manifest(src):
     structures = src["structures"]
-    removed = {"base": [0, 0], "pad": [0, 0], "tower": [0, 0], "clipped": [0, 0]}
+    removed = {"base": [0, 0], "pad": [0, 0], "tower": [0, 0], "village": [0, 0], "clipped": [0, 0]}
     kept = []
     for st in structures:
         hit = False
@@ -333,6 +387,9 @@ def build_manifest(src):
                 hit = True
             elif in_tower(STOWR6[team], st):
                 removed["tower"][team] += 1
+                hit = True
+            elif in_village(STOWR4[team], st):
+                removed["village"][team] += 1
                 hit = True
             if hit:
                 break
@@ -361,13 +418,24 @@ def build_manifest(src):
         (o, z, yaw) = STOWR6[team]
         f = Frame(o, z, yaw)
         added += [f.place(p) for p in tower_pieces()]
-    summary = ("katabatic_t2: removed base {}/{}, pad {}/{}, tower {}/{}, regions {}; clipped {}/{}; "
-               "added {}").format(removed["base"][0], removed["base"][1], removed["pad"][0], removed["pad"][1],
-                                  removed["tower"][0], removed["tower"][1], len(regions), removed["clipped"][0],
-                                  removed["clipped"][1], len(added))
+    for team in range(2):
+        (o, z, yaw) = STOWR4[team]
+        c = Frame(o, z, yaw).point(VILLAGE_CENTRE[0], VILLAGE_CENTRE[1], 0.0)
+        core = Frame((c[0], c[1]), z, yaw)
+        added += [core.place(p) for p in village_core()]
+        for k in range(4):
+            arm = Frame((c[0], c[1]), z, yaw + 90.0 * k)
+            added += [arm.place(p) for p in village_arm()]
+    summary = ("katabatic_t2: removed base {}/{}, pad {}/{}, tower {}/{}, regions {}; village {}/{}; "
+               "clipped {}/{}; added {}").format(removed["base"][0], removed["base"][1], removed["pad"][0],
+                                                 removed["pad"][1], removed["tower"][0], removed["tower"][1],
+                                                 len(regions), removed["village"][0], removed["village"][1],
+                                                 removed["clipped"][0], removed["clipped"][1], len(added))
     print(summary)
     if removed["clipped"] != TOWER_CLIPPED:
         raise GenError("clipped count differs from {}".format(TOWER_CLIPPED))
+    if removed["village"] != VILLAGE_REMOVED:
+        raise GenError("village removal count differs from {}".format(VILLAGE_REMOVED))
     if removed["base"] != BASE_REMOVED:
         raise GenError("base removal count differs from {}".format(BASE_REMOVED))
     if removed["pad"] != PAD_REMOVED:
