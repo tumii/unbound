@@ -58,6 +58,7 @@ inline constexpr std::array<MercArmour, 3> k_merc_armour{
 ///   thighs, abdomen and pelvis plates and shoulder plates; heavy adds the four shells. Every flag
 ///   of a lighter suit is set on every heavier suit (static_asserted). Pure.
 /// \pre `suit` valid.
+/// \todo ISSUE 26-12-01-07 MERC heavy: the pack's white bars poke through the back plate
 [[nodiscard]] constexpr MercArmour mercArmour(suit::SuitType suit) {
     return k_merc_armour[static_cast<std::size_t>(suit)];
 }

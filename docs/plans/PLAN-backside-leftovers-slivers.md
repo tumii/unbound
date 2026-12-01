@@ -1,6 +1,6 @@
 # PLAN-backside-leftovers-slivers: no stripe sliver along a tube's outline
 
-Status: ready
+Status: draft (parked by the orchestrator: the art critic found the outline lines unchanged with the per-fragment width rule; the faceted 24-side outline makes an edge-on band measure about 2 px, so the allowed fade range cannot reach criterion 5. Needs a planner revision. The implemented branch `worktree-agent-a2868d2398732e328` is kept unmerged; shots and a diagnostic batch under generated/sv/backside-slivers/)
 Pair: normal (a shader rule plus its CPU statement, fully specified; the art critic still judges the shots after the reviewer)
 Backlog source: docs/backlog/final-backside-redesign.md (the series' art direction); umbrella docs/plans/PLAN-backside-leftovers.md, L2.
 Concept sources: none (render look).

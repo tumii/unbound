@@ -1,6 +1,6 @@
 # Unattended run 2026-11-30
 
-Next: D11, O4
+Next: D13, O5
 
 ## Decisions
 - D1: PLAN-tutorial-prompts runs before PLAN-tutorial-legs (both edit `src/unbound/tutorial/steps.hpp`; sequential avoids a conflict resolution the orchestrator may not write).
@@ -14,11 +14,14 @@ Next: D11, O4
 - D8: stalactite-rugged-walls: the ring stones' axes rise from 105.3 m to 105.7 m (at or above the heavy's hemisphere centre) so no suit can climb a stone joint; stone tops go from knee-to-hip (1.05-1.35 m) to about chest height (1.45-1.75 m). The plan's "closed on foot" could not hold otherwise (lying round solids push walkers upward, ISSUE 26-11-18-15).
 - D9: stalactite-rugged-walls fix round 2 (critic): cliff bands placed from their 205 m top with the back face on the wall's 208 m contour instead of 1 m off the 190 m contour; the west band lost its leg on the ramp flank; cliff colour mixed to the wall's faded tone; cliff guard added.
 - D10: backside-leftovers-deep fix round 1 (critic): the spine chevron stack hangs 4 mm under the tube-root socket instead of sinking into it (seating it on the block would push it 28 mm into the stowed guns); medium chevrons about a quarter shorter, heavy about 6 %.
+- D11: second batch: backside-leftovers-slivers (render) and kata-t2-villages (map script) run as the two lanes, disjoint; paths and mapfixes-arx-towns queue behind them.
+- D12: backside-leftovers-slivers not merged: code and tests clean (reviewer mergeable, tester green), but the art critic found the outline lines unchanged, and its reading is that the allowed fade range cannot reach criterion 5 (an edge-on band on the 24-side tube measures about 2 px). No fix round: the remedy is outside the plan. Plan set back to draft, branch kept for the planner.
 
 ## Open points
 - O1: P-REN-140 step 2 named "shoulder tops"; the shoulder balls are limb skin and stay plain. The step now says yoke tops; a follow-up for the caps is yours to decide (backlog).
 - O2: the stalactite ring stones now stand chest-high instead of knee-to-hip (D8); judge the look in P-MAP-116, or say if you prefer lower stones with a physics change to lying round solids instead.
 - O3: the stalactite cliff bands, now in the wall's tone, are hard to find from the plateau or a bowl (critic); a slightly different tone would make them landmarks again. P-MAP-116 (b) asks.
+- O4: PLAN-backside-leftovers-slivers needs a planner revision: either a rule that also handles bands on the faceted outline, or criterion 5 relaxed to sub-pixel bands only (then the kept branch can merge as is). Evidence: generated/sv/backside-slivers/ (20 shots, diag/ 4 more; the before set in backside-foot-art/ predates pose changes, so a strict before from main is still to shoot). The critic also saw MERC heavy pack bars poking through the back plate (filed, 26-12-01-07); its other note, that --body-color does not reach the CORE body, matches the player colour painting only stripes and shells, so it is not filed.
 
 ## Plans
 
