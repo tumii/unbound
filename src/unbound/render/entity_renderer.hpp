@@ -548,11 +548,12 @@ class EntityRenderer {
     ///   on the body sides, `palette[MeshTone::k_emissive]` on the `k_tube_skin_stripe_count`
     ///   stripes of `k_tube_skin_stripe_sides` sides each (`buildTubeSkinMesh`), which also add the
     ///   emissive term at `emissive_glow`; the other tones are unused. Drawn with
-    ///   `SkinPattern::k_tube_stripe`: with `w = tubeStripeEdgeWeight(|n · v|)` (`n` the
-    ///   fragment's normal, `v` the unit direction from the piece's mean ring centre to the camera;
-    ///   `w = 1` when the camera sits on that centre), a stripe fragment takes the body colour
-    ///   mixed to the stripe colour by `w` and its emissive term times `w`, so no stripe shows as
-    ///   a thin line along the tube's outline. Lit with the lighting
+    ///   `SkinPattern::k_tube_stripe`: a stripe fragment takes the body colour mixed to the
+    ///   stripe colour by `w = tubeStripeEdgeWeight(tubeStripeWidthPx(f))` (render/tube_skin.hpp),
+    ///   `f` the fragment's change of skin angle per pixel (screen-space derivatives), and its
+    ///   emissive term times `w`, so no stripe narrower than a pixel draws along the tube's
+    ///   outline. The record's view direction (the piece's mean ring centre to the camera) lights
+    ///   the highlight only. Lit with the lighting
     ///   current at the call. Fewer than two rings draw nothing. More than `k_tube_skin_max_rings`
     ///   rings are drawn as consecutive pieces that share their boundary ring. A piece whose
     ///   bounding sphere is outside the view volume of `begin()` is not recorded. The ends are
@@ -692,8 +693,8 @@ class EntityRenderer {
 
     /// \brief The record `render` draws tube piece `draw` with: `vert` zero; `frag` its palette,
     ///   glow (zero while `!m_emissive`), tone glow, lighting, view with
-    ///   `skinPatternSwitch(SkinPattern::k_none)` in w, rim and clip zero, then `applyMeshView` of
-    ///   `m_mesh_view`.
+    ///   `skinPatternSwitch(SkinPattern::k_tube_stripe)` in w, rim and clip zero, then
+    ///   `applyMeshView` of `m_mesh_view`.
     [[nodiscard]] EntityInstance tubeRecord(TubeDraw const& draw) const;
 
     /// \brief Sets `draw`'s rim falloff: the unit direction from the camera to `center_mm` times

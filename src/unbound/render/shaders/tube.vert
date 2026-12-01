@@ -14,7 +14,8 @@
 // centre relative to the first ring and the two half axes, xyz each. The
 // normal is the ellipse's outward normal in world space, normalized in the
 // fragment stage; the skin carries no mail, so the mail axis and the arc
-// direction are zero and the skin ring passes through as baked (zero).
+// direction are zero, and the skin ring is the grid vertex's (cos, sin),
+// which entity.frag's stripe fade reads.
 //
 // Slot 1 (binding 1) is the DrawParams block (render/entity_instances.hpp
 // EntityDrawParams), pushed next to it: `first_record.x` is the record of the
@@ -61,7 +62,7 @@ void main() {
     v_model_position = local;
     v_mail_axis = vec3(0.0);
     v_around = vec3(0.0);
-    v_skin_ring = in_skin_ring;
+    v_skin_ring = in_position.xy;
     v_skin_girth_mm = in_skin_girth_mm;
     v_skin_t_mm = in_skin_t_mm;
     v_instance = d.first_record.x;
