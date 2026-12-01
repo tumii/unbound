@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Smoke scenario, through stepWorld as the app runs it, with the body moved by bodyMotionTarget:
 // one agent per suit draws its arm gun (the railgun in the arm slot), looks from -60 to +60
 // degrees over 2 s, stows, then looks to -89 and to +89; the heavy also does this with its large

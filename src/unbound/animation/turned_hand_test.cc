@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // detail::turnedHand of animation/hand_target.hpp: the s classes, the palm and grip, the pure roll
 // with its long-way rule on both sides of k_hand_turn_long_way, the exact half turn, the pure
 // swing, antiparallel forwards and the unit, orthogonal, even-rate invariants over random pairs.

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Smoke test, through the entry points a server start uses: the shipped `rabbit` server preset is
 // loaded as a named set, turned into match rules, handed to a GameServer on the real
 // maps/ubd_rabbit_hole.ubdmap and ticked into the live phase. The running match must be the

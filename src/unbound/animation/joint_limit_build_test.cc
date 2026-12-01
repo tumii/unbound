@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Test contract, the generator library: nodeMovementBoundMm (formula classes and
 // falsification), the envelope field (falsification against the posed moving trunk parts),
 // limbEndRadiusMm, limbLengthSlackMm, the trunk part lists, and buildLimbLimitTree at reduced depth

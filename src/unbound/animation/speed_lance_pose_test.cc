@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The drawn speed lance: speedLanceOut, the melee swing/stow progress for a hold-to-deploy weapon,
 // weaponBoxPoses' melee slot while the lance is out, speedLancePose (axis, taper, rings, lit
 // classes), speedLanceShaftBox, stateWithLook and an end-to-end smoke. Relations only: every

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // animation/tube_shape.hpp: the classes of `tubeShapeBetween`'s rule (straight, U, root further to
 // the side, root on the end's line, root near it), its invariants, its continuity through a side
 // flip, and `tubeShapePoint`'s ends and knee.

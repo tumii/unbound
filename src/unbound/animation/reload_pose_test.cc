@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // reload_pose.hpp: the side arm's reload pitch bands, the reload pose share and reloadHoldAim, and
 // the poses that read the reload hold aim (humanArmPoses' right arm and k_reload target,
 // weaponBoxPoses' side-arm box). Band values are never pinned: every expectation reads the band

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Jetting straight back end to end: an airborne agent of each suit holds jet and back (no up or
 // down) through stepWorld at several view pitches; its body motion is resolved per 10 ms frame as
 // a renderer resolves it. thrusterPodPoses with the table of the drawn tuck's step fires both

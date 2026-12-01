@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The arms around a tube switch: the left hand on the outgoing gun's front attach
 // (`detail::frontAttachTarget`, `humanArmPoses`' outgoing rule) and the utility arm's lift
 // (`armPose`'s idle blend toward `ArmKeyframe::k_switch_lift` by `tubeLiftWeight`, and the phases

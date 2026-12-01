@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The left hand's support on a side arm (animation/steady_hold.hpp's supportHandTarget and
 // supportMargin, human_arm_pose.hpp's eased support of settledHoldArms and humanArmPoses, and the
 // side-arm put-away's left-hand turn), plus the light suit drawing its pistol end to end. No

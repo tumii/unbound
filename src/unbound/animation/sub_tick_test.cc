@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include "src/unbound/animation/sub_tick.hpp"
 
 #include <gtest/gtest.h>

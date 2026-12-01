@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Smoke scenario through stepWorld: a light suit settled on its melee slot draws the pistol, then
 // puts it away again. At every tick of the draw and of the put-away the pistol's box
 // (`weaponBoxPoses`) is the gun of its snap pose (`sidearmSnapPoseOf`), finite and orthonormal;

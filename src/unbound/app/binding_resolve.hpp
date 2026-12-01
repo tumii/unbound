@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #ifndef UNBOUND_APP_BINDING_RESOLVE_HPP
 #define UNBOUND_APP_BINDING_RESOLVE_HPP
 

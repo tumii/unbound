@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Promises on the drawn body (body_motion_drive.hpp promise H, firingWeaponPose's
 // view-ray paragraph, look_rig.hpp): the drawn head carries the sim eye (A3), the view ray from the
 // eye clears the drawn body but the helmet (A4) and the held gun's box (A6), and the trunk posed at

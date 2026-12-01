@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // bodySelfOverlaps (body_overlap.hpp) against its Doxygen. The rest pose
 // of every suit is clip-free in the core layer; a forearm turned into the chest is reported against
 // the chest; the result is sorted, skips the backpack and adjacent pairs, is anchored on the world

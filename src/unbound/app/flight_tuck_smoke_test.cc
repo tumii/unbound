@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The flight tuck end to end: an agent of each suit jets straight up through stepWorld while it
 // moves forward at the flight lean's full speed; its body motion is resolved per 10 ms frame as a
 // renderer resolves it. The drawn motion reaches the full tuck of the largest lean, and

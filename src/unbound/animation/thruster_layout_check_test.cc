@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // thruster_layout_check.hpp: the box distance, the capsule poke, the 9-pose check set and its
 // scenes and the stow fit, from the header's Doxygen.
 
