@@ -1,6 +1,6 @@
 # Unattended run 2026-11-30
 
-Next: D7, O2
+Next: D8, O2
 
 ## Decisions
 - D1: PLAN-tutorial-prompts runs before PLAN-tutorial-legs (both edit `src/unbound/tutorial/steps.hpp`; sequential avoids a conflict resolution the orchestrator may not write).
@@ -10,6 +10,7 @@ Next: D7, O2
 - D4: backside-leftovers-skin: `k_skin_top_min_up` retuned from cos 45° to cos 50° in fix round 1 (the plan's one allowed knob); the saddle tear turned out to be a height step, not the limit; merged with four issue files (26-12-01-01..04) as the critic's verdict allowed.
 - D5: the scene viewer's close-camera body hide is recorded as a shooting pitfall in the maps status, not as an issue (it is the own-suit camera hide working as designed).
 - D6: of six ready plans, backside-leftovers-deep and stalactite-rugged-walls run first as the two lanes (render and map, disjoint); slivers, paths, kata-t2-villages and mapfixes-arx-towns queue behind them.
+- D7: stalactite-rugged-walls: the plan's gate formulas left 0.58-0.81 m slits between each gate upright and the ring (a light suit passes); the coder closes the ring against the upright boxes (gap at most 0.4 m, guarded) before testing, instead of shipping the plan's numbers. The straight 169 m west-lip stretch stays per the plan's taper rule, for the critic.
 
 ## Open points
 - O1: P-REN-140 step 2 named "shoulder tops"; the shoulder balls are limb skin and stay plain. The step now says yoke tops; a follow-up for the caps is yours to decide (backlog).
