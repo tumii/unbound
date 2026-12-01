@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
 # Client-side prediction + reconciliation, headless (no SDL) so it's testable

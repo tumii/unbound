@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Smoke scenario, through stepWorld and foldWorldPresentation as the app runs them: a heavy with
 // sword, chaingun S, impaler M, pistol, mortar and the railgun on the arm selects the medium tube
 // gun, the large slot (the medium gun kept in the carry) and the pistol, all within one switch

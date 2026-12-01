@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The clearance the hold table keeps (modelling/suit/hold_table.hpp) for
 // kinematics/weapon_pose.hpp's firingWeaponPose: no held weapon part enters its own suit's body
 // posed for the look

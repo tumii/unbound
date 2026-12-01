@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // largeArmPose (the heavy's large carrier arm as the two-segment weapon arm): on the hanging
 // gun's rest claw anchor, the ready pose mid-draw, the drawn reach measured, no snap across
 // pitch, determinism.

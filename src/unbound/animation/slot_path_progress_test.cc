@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // slotPathAt (kinematics/slot_path.hpp) with every record k_none agrees with the switch clocks the
 // pose rules read today (weapon_progress.hpp): on every suit and loadout, for every pair of
 // distinct occupied slots and every hands' record, at every 10 ms through the longest switch.

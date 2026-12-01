@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The side arms' reloads: the pistol magazine's path and palm (detail::pistolMagazineTravel,
 // pistolMagazineCenter, pistolMagazineHand), the revolver's drum swap (revolverDrumSeat,
 // revolverOldDrumCenter, revolverNewDrumCenter, revolverDrumHand) in reload_hand.hpp, the loose

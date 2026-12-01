@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // runStagedLoad through the headless OffscreenRenderer boot. Every case needs a GPU and a display
 // and skips when the boot fails, like renderer_map_swap_test. The ordering case is the plan's
 // smoke scenario: the same entry point the client's map change runs.

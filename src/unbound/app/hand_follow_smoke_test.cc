@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The drawn hands through an interrupted switch, end to end (animation/hand_follow.hpp): a medium
 // agent stepped through stepWorld, its presentation folded every step as the app folds it, the
 // hand follower resolved at 60 Hz and its result passed as `motion.hand_follow`.

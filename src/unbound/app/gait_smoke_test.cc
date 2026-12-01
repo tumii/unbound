@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The gait end to end: an agent of each suit strafes left and right through stepWorld on a flat
 // floor, its legs resolved as a renderer resolves them. On every frame the feet keep the gait's
 // invariants; at each sideways turn at running speed the foot on the old travel side is down.

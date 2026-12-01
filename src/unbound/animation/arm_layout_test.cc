@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // arm_layout.hpp: the pitch set, armGunSet, the model state, motion, torso and aim, the model's
 // drawn and hanging poses against the runtime (A8), the root, hang and idle-tilt promises on the
 // table's rows (A1, A4, A5), the hand-mount clearance, the asserted set, the violation kinds on

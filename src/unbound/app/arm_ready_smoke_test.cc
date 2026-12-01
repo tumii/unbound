@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Smoke scenario, through stepWorld as the app runs it: one agent per suit
 // draws its arm gun at view pitch -89, then 0, then +89, stowing to the melee slot in between;
 // the heavy also draws its large slot at each pitch and switches directly large -> arm -> large.

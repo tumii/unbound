@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // thruster_exhaust.hpp: thrusterCellOpen and exhaustClearsSolid from the header's Doxygen.
 #include "src/unbound/animation/thruster_exhaust.hpp"
 

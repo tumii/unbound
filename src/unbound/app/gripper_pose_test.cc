@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // gripper_pose.hpp: gripperCurl's signs and bounds, gripperPose's documented
 // construction (hub, count, orthonormal boxes, hinges, cradle axes, closing order, rigid motion),
 // utilityGripperPose's grip table and axis rule, largeGripperPose's grips and axis rule,

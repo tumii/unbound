@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // animation/tube_switch.hpp and tube_layout.hpp: the switch path of a tube-stowed gun (its ends,
 // holders, keys, timeline, continuity and leg speed), single-gun and interrupted switches, the
 // drawn tubes and the utility arm's lift, and the clearance and reach the tube table promises

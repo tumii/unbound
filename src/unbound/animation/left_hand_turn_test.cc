@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // humanArmPoses' left hand turning onto and off the steady (animation/human_arm_pose.hpp, the
 // `turn` rule): an even turn on the draw's and the put-away's legs, a put-away that starts from the
 // settled hold, the back of the hand passing outward on the draw and inward onto the attach, no
