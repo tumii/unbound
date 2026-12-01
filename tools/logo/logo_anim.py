@@ -613,7 +613,7 @@ _BEAT_ACTORS["reach"] = _play_reach
 WALL_DEPTH = 0.36
 WALL_LENGTH = 2.2
 WALL_LEAN_DEG = -45.0
-WALL_OPACITY = 0.35
+WALL_OPACITY = 0.45
 
 
 def _wall_pose(fold):
@@ -675,7 +675,7 @@ def _play_n1(t, b):
 _BEAT_ACTORS["n1"] = _play_n1
 
 FLAME_COUNT = 5
-FLAME_REACH = 34.0
+FLAME_REACH = 44.0
 
 
 def _play_cap_u(t, b):
@@ -687,9 +687,9 @@ def _play_cap_u(t, b):
     u = (t - b.start) / (b.end - b.start)
     home = final_pose("U")
     top = view_box()[1] - m.STROKE / 2 - 6.0
-    y = top + (home.y - top) * (1 - (1 - u) ** 3)
+    y = top + (home.y - top) * (1 - (1 - u) ** 2)
     out = {"letter-U": Actor("letter-U", Pose(home.x, y), 1.0, 1.0)}
-    burn = (1 - u) ** 1.3
+    burn = (1 - u) ** 0.9
     half = m.CAP_W / 2
     for i in range(FLAME_COUNT):
         k = i - FLAME_COUNT // 2
