@@ -928,7 +928,7 @@ class AnimSvg(unittest.TestCase):
             self.assertEqual(kt[0], "0")
             self.assertEqual(kt[-1], "1")
             nums = [float(k) for k in kt]
-            self.assertTrue(all(c > b for b, c in zip(nums, nums[1:])), e.get("id"))
+            self.assertTrue(all(c >= b for b, c in zip(nums, nums[1:])), e.get("id"))
             self.assertEqual(len(e.get("values").split(";")), len(kt), e.get("id"))
 
     def check_track(self, elem_id, key, fmt=smil_value):

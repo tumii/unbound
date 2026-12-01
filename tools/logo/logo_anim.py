@@ -935,7 +935,7 @@ def frame_svg(t, width, height, background=None):
 
 SMIL_RATE_HZ = 30
 SMIL_MAX_BYTES = 300000
-SMIL_STEP_S = 0.0012
+SMIL_STEP_S = 1e-8
 
 _SMIL_TOLERANCE = {"translate": 0.05, "rotate": 0.1, "skewX": 0.1, "scale": 0.005,
                    "opacity": 0.004, "fill": 0.004, "dash": 0.05, "glow": 1.0}
@@ -955,13 +955,15 @@ def _actor_change(a, b):
 def _jumps_between(lo, hi, before, after, ids):
     r"""\brief The times in (lo, hi] at which one of the actors `ids` jumps: found by halving
     the interval and following each actor into the half that holds at least 0.8 of its change
-    (and at least one unit of _actor_change), until the interval is shorter than 1e-6 s.
+    (and at least one unit of _actor_change), until the interval is shorter than
+    SMIL_STEP_S / 8.
     \detail before and after are the scenes at lo and hi keyed by actor id. A motion that is
     merely fast spreads over both halves and is dropped; a jump stays whole in one half. The
-    time reported is the upper end of the last interval, at which the new state holds."""
+    time reported is the upper end of the last interval, at which the new state holds, so the
+    old state still holds SMIL_STEP_S before it."""
     if not ids:
         return []
-    if hi - lo < 1e-6:
+    if hi - lo < SMIL_STEP_S / 8:
         return [hi]
     mid = (lo + hi) / 2
     middle = {actor.id: actor for actor in scene(mid)}
@@ -983,12 +985,14 @@ def smil_sample_times():
     jump's time and the time SMIL_STEP_S before it; sorted, duplicates within 1e-9 removed.
     \detail Starts at 0 and ends at DURATION_S. A jump is a time at which an actor that is
     visible before or after it (opacity above 0, or the shield) changes at once instead of
-    moving there: a prop placed on stage as it appears, a letter that pops in. The two samples
-    SMIL_STEP_S apart make the linear tracks step there instead of sweeping the actor across
-    the view for a whole sample interval. A jump sample closer than SMIL_STEP_S to another
-    sample is left out (never one of the k / SMIL_RATE_HZ, beat or peak times), so any two
-    samples are at least SMIL_STEP_S apart and jumps that follow each other faster than that
-    share their samples."""
+    moving there: a prop placed on stage as it appears, a letter that pops in, an angle that
+    wraps by a full turn. The earlier sample holds the state before the jump and the later one
+    the state after it; anim_svg() writes the two at one key time, so the linear tracks step
+    there instead of sweeping the actor across the view. A jump sample closer than SMIL_STEP_S
+    to another sample is left out (never one of the k / SMIL_RATE_HZ, beat or peak times), so
+    any two samples are at least SMIL_STEP_S apart. Raises ValueError when two of the
+    k / SMIL_RATE_HZ, beat and peak times lie more than 1e-9 but less than SMIL_STEP_S
+    apart."""
     base = [k / SMIL_RATE_HZ for k in range(int(DURATION_S * SMIL_RATE_HZ + 1e-9) + 1)]
     for b in beats():
         base += [b.start, b.end]
@@ -997,6 +1001,10 @@ def smil_sample_times():
     for t in sorted(base):
         if not kept or t - kept[-1] > 1e-9:
             kept.append(t)
+    for lo, hi in zip(kept, kept[1:]):
+        if hi - lo < SMIL_STEP_S - 1e-9:
+            raise ValueError(f"animated logo: the sample times {lo!r} and {hi!r} (rate grid, "
+                             f"beat or pulse peak) lie less than SMIL_STEP_S apart")
     extra = []
     before = {actor.id: actor for actor in scene(kept[0])}
     for lo, hi in zip(kept, kept[1:]):
@@ -1122,14 +1130,17 @@ def _smil_element(element_id, keys, tag, attributes):
     r"""\brief The animation element of one track, or "" when its keys hold a single distinct
     value.
     \detail tag is "animate" or "animateTransform" and attributes its attributeName (and type)
-    text; the element runs from 0 s for DURATION_S, linear, frozen at its end. Raises ValueError
-    when two key times are equal at four decimals."""
+    text; the element runs from 0 s for DURATION_S, linear, frozen at its end. Key times are
+    written as time / DURATION_S with four decimals, the first as "0" and the last as "1"; a
+    key at most 1.5 * SMIL_STEP_S before the next one (the sample before a jump) takes the next
+    one's key time, so the value steps there at one instant."""
     if len({value for _, value in keys}) < 2:
         return ""
     stamps = [f"{t / DURATION_S:.4f}" for t, _ in keys]
     stamps[0], stamps[-1] = "0", "1"
-    if any(float(a) >= float(b) for a, b in zip(stamps, stamps[1:])):
-        raise ValueError(f"{element_id}: key times do not increase at four decimals")
+    for i in range(len(keys) - 2, -1, -1):
+        if keys[i + 1][0] - keys[i][0] <= 1.5 * SMIL_STEP_S:
+            stamps[i] = stamps[i + 1]
     return (f'<{tag} id="{element_id}" {attributes} begin="0s" dur="{m.f(DURATION_S)}s" '
             f'fill="freeze" calcMode="linear" keyTimes="{";".join(stamps)}" '
             f'values="{";".join(_smil_value(value) for _, value in keys)}"/>')
@@ -1227,8 +1238,11 @@ def anim_svg():
     "anim-<actor>-<attribute>" ("anim-<actor>-glow" per actor for ("*", "glow"); "anim-<actor>-dash<i>o"
     and "...i" for the outer and inner stroke), begin="0s", dur="<f(DURATION_S)>s", fill="freeze",
     calcMode="linear", keyTimes = key time / DURATION_S with four decimals (first "0", last "1",
-    strictly increasing) and values written with make_logo.f() (pairs "a b", colours "#rrggbb"),
-    as many values as keyTimes; a single-valued track has no element. The capital U is drawn as
+    never decreasing) and values written with make_logo.f() (pairs "a b", colours "#rrggbb"),
+    as many values as keyTimes; a single-valued track has no element. The two keys round a jump
+    (see smil_sample_times()) share the later one's keyTime, so at every time, also at the jump,
+    each actor is wholly in its state before or after it; other keys closer than a keyTimes step
+    may share a keyTime too. The capital U is drawn as
     its outline, so its dash tracks have no element; a piece that is not hollow has no inner
     stroke and no "...i" element. A dashed piece carries stroke-dasharray="length 2 * length".
     Static attributes hold the values at DURATION_S, so a viewer without SMIL shows the settled
