@@ -1,4 +1,4 @@
-load("@rules_cc//cc:defs.bzl", "cc_library")
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
 
 # Headless flag-run route search: a closed-loop follower rolled out through the pure stepWorld,
 # seeded from a spawn grid and refined by a deterministic pattern search. Tool and test only;
@@ -76,5 +76,23 @@ cc_library(
         "//third_party/json",
         "//unbound/common:suit",
         "//unbound/common:weapon",
+    ],
+)
+
+# The CLI: searches a route on a baked map (or rolls out a saved one) and writes the route JSON
+# and the per-tick trace.
+cc_binary(
+    name = "route_search",
+    testonly = True,
+    srcs = ["route_search_main.cpp"],
+    data = ["//maps:all_ubdmaps"],
+    deps = [
+        ":route",
+        ":route_io",
+        ":route_run",
+        ":route_search_lib",
+        "//src/unbound/rules:spawn_select",
+        "//src/unbound/world:map_data",
+        "//unbound/common:suit",
     ],
 )
