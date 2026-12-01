@@ -349,6 +349,21 @@ inline constexpr MilliMeterI32 k_impaler_xs_limb_half_span = 66 * mm;
             .up = static_cast<I32>(radius) * mm};
 }
 
+/// \brief The folded radius of impaler or imploder s/m/l `type`: the smallest integer mm
+///   `R >= max(spine.right, spine.up)` with `R^2 >= (spine.up + k_impaler_hinge_standoff +
+///   k_impaler_limb_half_thickness)^2 + k_impaler_limb_half_width^2`, `spine =
+///   classRuleHalfExtents(type)`. Pure, constexpr.
+/// \pre `crossbowLimbCount(type) > 1`.
+[[nodiscard]] constexpr MilliMeterI32 impalerFoldedRadius(weapon::WeaponType type) {
+    FrameOffsetMm const spine = classRuleHalfExtents(type);
+    I64 const w = k_impaler_limb_half_width.numerical_value_in(mm);
+    I64 const rt = (spine.up + k_impaler_hinge_standoff + k_impaler_limb_half_thickness)
+                       .numerical_value_in(mm);
+    I64 const radius = std::max<I64>(ceilSqrt((w * w) + (rt * rt)),
+                                     std::max(spine.right, spine.up).numerical_value_in(mm));
+    return static_cast<I32>(radius) * mm;
+}
+
 }  // namespace detail
 
 inline namespace modelling {
@@ -972,17 +987,19 @@ inline constexpr FrameOffsetMm k_melee_grip_half_extents{
 inline constexpr MilliMeterI32 k_melee_folded_length = 2 * k_melee_grip_half_extents.forward;
 
 /// \brief The envelope of `type` drawn folded (at rest), as half extents in the weapon frame.
-/// \detail Impaler / imploder: `(R, spine.forward, R)` with `spine` the half extents of the
-///   first `weaponParts` entry and `R` the smallest integer mm `>= max(spine.right, spine.up)`
-///   whose square is `>= (r + t)^2 + w^2` for every folding part (`r = |offset.up|`, `t =
-///   half_extents.up`, `w = half_extents.forward`). So every part of the impaler, the spine
-///   included and every half-limb fully folded (`weaponPartPoses` at `fold = 1`) at every roll,
-///   lies inside this envelope. `k_sword`, `k_shock_baton`, `k_speed_lance` and `k_buckler`:
-///   `k_melee_grip_half_extents` (the grip alone; the blade is drawn only in the swing). The wrist
-///   crossbows: `(max(spine.right, w), spine.forward, max(spine.up, r + t))` with `w` the limb's
-///   half width: the folded bar at its one roll; its `right` never exceeds the side-arm class
-///   rule's (`detail::classRuleHalfExtents(k_pistol)`, static_asserted). Every other type:
-///   `weaponBoxHalfExtents(type)`. Never larger than `weaponBoxHalfExtents(type)` on any axis.
+/// \detail Impaler / imploder s/m/l: `(R, spine.forward, R)` with `spine =
+///   detail::classRuleHalfExtents(type)` (the first `weaponParts` entry's half extents) and `R =
+///   detail::impalerFoldedRadius(type)`, so every part of the impaler, the spine included and
+///   every half-limb fully folded (`weaponPartPoses` at `fold = 1`) at every roll, lies inside
+///   this envelope (drawn_weapon_parts.hpp static_asserts the equality with the parts).
+///   `k_sword`, `k_shock_baton`, `k_speed_lance` and `k_buckler`: `k_melee_grip_half_extents`
+///   (the grip alone; the blade is drawn only in the swing). The wrist crossbows (impaler and
+///   imploder XS), with `spine = detail::classRuleHalfExtents(k_pistol)`: `(max(spine.right,
+///   detail::k_impaler_xs_limb_half_width), spine.forward, max(spine.up, spine.up +
+///   detail::k_impaler_xs_hinge_standoff + detail::k_impaler_xs_limb_half_thickness))`, the
+///   folded bar at its one roll; its `right` never exceeds the side-arm class rule's
+///   (static_asserted). Every other type: `weaponBoxHalfExtents(type)`. Never larger than
+///   `weaponBoxHalfExtents(type)` on any axis. Pure, constexpr.
 [[nodiscard]] constexpr FrameOffsetMm weaponFoldedHalfExtents(weapon::WeaponType type) {
     switch (type) {
         case weapon::WeaponType::k_sword:
@@ -992,11 +1009,11 @@ inline constexpr MilliMeterI32 k_melee_folded_length = 2 * k_melee_grip_half_ext
             return k_melee_grip_half_extents;
         case weapon::WeaponType::k_impaler_xs:
         case weapon::WeaponType::k_imploder_xs: {
-            WeaponPart const& spine = detail::k_impaler_xs_spine;
-            WeaponPart const& limb = detail::k_impaler_xs_parts[1];
-            return {.right = std::max(spine.half_extents.right, limb.half_extents.forward),
-                    .forward = spine.half_extents.forward,
-                    .up = std::max(spine.half_extents.up, limb.offset.up + limb.half_extents.up)};
+            FrameOffsetMm const spine = detail::classRuleHalfExtents(weapon::WeaponType::k_pistol);
+            return {.right = std::max(spine.right, detail::k_impaler_xs_limb_half_width),
+                    .forward = spine.forward,
+                    .up = std::max(spine.up, spine.up + detail::k_impaler_xs_hinge_standoff +
+                                                 detail::k_impaler_xs_limb_half_thickness)};
         }
         case weapon::WeaponType::k_impaler_s:
         case weapon::WeaponType::k_imploder_s:
@@ -1004,9 +1021,10 @@ inline constexpr MilliMeterI32 k_melee_folded_length = 2 * k_melee_grip_half_ext
         case weapon::WeaponType::k_imploder_m:
         case weapon::WeaponType::k_impaler_l:
         case weapon::WeaponType::k_imploder_l: {
-            std::span<WeaponPart const> const parts = weaponParts(type);
-            MilliMeterI32 const radius = detail::foldedRadius(parts, parts[0]);
-            return {.right = radius, .forward = parts[0].half_extents.forward, .up = radius};
+            MilliMeterI32 const radius = detail::impalerFoldedRadius(type);
+            return {.right = radius,
+                    .forward = detail::classRuleHalfExtents(type).forward,
+                    .up = radius};
         }
         default:
             return weaponBoxHalfExtents(type);
@@ -1034,10 +1052,16 @@ inline constexpr FrameOffsetMm k_grapple_launcher_half_extents{
 ///   or impaler XS (the first `weaponParts` entry, offset 0); `k_grapple`: the launcher's own
 ///   envelope `k_grapple_launcher_half_extents` (its `weaponBoxHalfExtents` is zero), so the
 ///   launcher's rail follows the same rule as every gun's; `weaponBoxHalfExtents(type)` for every
-///   other type. Pure, constexpr.
+///   other type. The spine's half extents are `detail::classRuleHalfExtents(k_pistol)` for the
+///   impaler and imploder XS and `detail::classRuleHalfExtents(type)` for the impalers and
+///   imploders s/m/l (drawn_weapon_parts.hpp static_asserts the equality with the parts). Pure,
+///   constexpr.
 [[nodiscard]] constexpr FrameOffsetMm weaponGripHalfExtents(weapon::WeaponType type) {
     if (type == weapon::WeaponType::k_grapple) return k_grapple_launcher_half_extents;
-    if (crossbowLimbCount(type) > 0) return weaponParts(type)[0].half_extents;
+    if (crossbowLimbCount(type) == 1) {
+        return detail::classRuleHalfExtents(weapon::WeaponType::k_pistol);
+    }
+    if (crossbowLimbCount(type) > 1) return detail::classRuleHalfExtents(type);
     return weaponBoxHalfExtents(type);
 }
 
@@ -1326,14 +1350,12 @@ struct WeaponMuzzleSet {
     MilliMeterI32 const forward = -weaponMuzzleInset(type);
     switch (type) {
         case weapon::WeaponType::k_chaingun_s:
-            return {.muzzles = {{{.right = 0 * mm,
-                                  .forward = forward,
-                                  .up = topSpinningPartUp(k_chaingun_s_parts)}}},
+            return {.muzzles =
+                        {{{.right = 0 * mm, .forward = forward, .up = chaingunRingRadius(type)}}},
                     .count = 1};
         case weapon::WeaponType::k_chaingun_m:
-            return {.muzzles = {{{.right = 0 * mm,
-                                  .forward = forward,
-                                  .up = topSpinningPartUp(k_chaingun_m_parts)}}},
+            return {.muzzles =
+                        {{{.right = 0 * mm, .forward = forward, .up = chaingunRingRadius(type)}}},
                     .count = 1};
         case weapon::WeaponType::k_chaingun_l:
             return {.muzzles = {{{.right = k_chaingun_l_left_axis.right,
@@ -1344,16 +1366,10 @@ struct WeaponMuzzleSet {
                                   .up = k_chaingun_l_ring_radius}}},
                     .count = 2};
         case weapon::WeaponType::k_shotgun: {
-            WeaponPart const& first = k_shotgun_parts[0];
-            WeaponPart const& second = k_shotgun_parts[1];
-            bool const first_is_left = first.offset.right < second.offset.right;
-            WeaponPart const& left = first_is_left ? first : second;
-            WeaponPart const& right = first_is_left ? second : first;
-            return {
-                .muzzles =
-                    {{{.right = left.offset.right, .forward = forward, .up = left.offset.up},
-                      {.right = right.offset.right, .forward = forward, .up = right.offset.up}}},
-                .count = 2};
+            MilliMeterI32 const half_right = weaponBoxHalfExtents(type).right / 2;
+            return {.muzzles = {{{.right = -half_right, .forward = forward, .up = 0 * mm},
+                                 {.right = half_right, .forward = forward, .up = 0 * mm}}},
+                    .count = 2};
         }
         case weapon::WeaponType::k_revolver:
             return {.muzzles = {{{.right = 0 * mm,
@@ -1421,14 +1437,17 @@ inline namespace modelling {
 /// \detail Size 2 for `k_chaingun_l` ([0] left cluster, [1] right cluster) and `k_shotgun`
 ///   ([0] left barrel, [1] right barrel); size 1 for every other weapon, including `k_none` and
 ///   the zero-envelope arm items (whose single muzzle is all zero). Per entry:
-///   - `k_chaingun_s`/`k_chaingun_m`: `right == 0`, `up` = the largest `offset.up` among the
-///     weapon's `spins` parts (the ring's top barrel).
+///   - `k_chaingun_s`/`k_chaingun_m`: `right == 0`, `up = chaingunRingRadius(type)`, the ring's top
+///     barrel (equal to the largest `offset.up` among the weapon's `spins` parts of `weaponParts`,
+///     static_asserted in drawn_weapon_parts.hpp).
 ///   - `k_chaingun_l`: `right` = its cluster's `spin_axis_offset.right` (entry 0 negative, entry 1
 ///     positive, mirrored: equal `forward` and `up`, opposite `right`); `up` = that cluster's ring
 ///     radius (distance of a barrel's `offset` from its `spin_axis_offset`) rounded to whole mm,
 ///     i.e. `(up - 1)² < ring² <= (up + 1)²` in integer mm for every barrel.
-///   - `k_shotgun`: `right`/`up` = the `offset.right`/`offset.up` of the two `weaponParts` boxes,
-///     ordered by increasing `right`.
+///   - `k_shotgun`: with `E = weaponBoxHalfExtents(k_shotgun)`, entry 0 `(-(E.right / 2), forward,
+///     0)`, entry 1 `(E.right / 2, forward, 0)`: the `offset.right`/`offset.up` of the two
+///     `weaponParts` boxes ordered by increasing `right` (static_asserted in
+///     drawn_weapon_parts.hpp).
 ///   - `k_revolver`: `right == 0`, `up = k_revolver_chamber_ring_radius` (the top chamber's line).
 ///   - every other weapon: `right == up == 0`.
 ///   `forward` is the same for all muzzles of one weapon, `<= 0` (the muzzle sits inside the
@@ -1528,4 +1547,59 @@ inline constexpr MilliMeterI32 k_rail_grip_saddle_half_length = 70 * mm;
 }
 
 }  // namespace modelling
+
+namespace detail {
+
+/// \brief True when the values weapon_geometry.hpp states without reading the part tables equal
+///   the part-derived ones, for every `WeaponType`: the chaingun s/m muzzle `up` is
+///   `topSpinningPartUp(weaponParts(t))`; the shotgun's two muzzles' `(right, up)` are the
+///   `(offset.right, offset.up)` of its two `weaponParts` boxes ordered by increasing `right`; for
+///   every crossbow `weaponGripHalfExtents(t)` is its first part's half extents; for every crossbow
+///   with `crossbowLimbCount(t) > 1`, `weaponFoldedHalfExtents(t) == (r, parts[0].forward, r)` with
+///   `r = foldedRadius(parts, parts[0])`; for every crossbow with `crossbowLimbCount(t) == 1`,
+///   `weaponFoldedHalfExtents(t) == (max(spine.right, limb.forward), spine.forward, max(spine.up,
+///   limb.offset.up + limb.up))` with `spine = k_impaler_xs_spine.half_extents` and `limb =
+///   k_impaler_xs_parts[1]` (half extents unless named `offset`).
+[[nodiscard]] constexpr bool restatedValuesMatchTheParts() {
+    for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
+        auto const type = static_cast<weapon::WeaponType>(i);
+        std::span<WeaponPart const> const parts = weaponParts(type);
+        if (type == weapon::WeaponType::k_chaingun_s || type == weapon::WeaponType::k_chaingun_m) {
+            if (weaponMuzzles(type)[0].up != topSpinningPartUp(parts)) return false;
+        }
+        if (type == weapon::WeaponType::k_shotgun) {
+            bool const first_is_left = parts[0].offset.right < parts[1].offset.right;
+            WeaponPart const& left = first_is_left ? parts[0] : parts[1];
+            WeaponPart const& right = first_is_left ? parts[1] : parts[0];
+            std::span<FrameOffsetMm const> const muzzles = weaponMuzzles(type);
+            if (muzzles[0].right != left.offset.right || muzzles[0].up != left.offset.up ||
+                muzzles[1].right != right.offset.right || muzzles[1].up != right.offset.up) {
+                return false;
+            }
+        }
+        if (crossbowLimbCount(type) > 0 && weaponGripHalfExtents(type) != parts[0].half_extents) {
+            return false;
+        }
+        if (crossbowLimbCount(type) > 1) {
+            MilliMeterI32 const r = foldedRadius(parts, parts[0]);
+            if (weaponFoldedHalfExtents(type) !=
+                FrameOffsetMm{.right = r, .forward = parts[0].half_extents.forward, .up = r}) {
+                return false;
+            }
+        }
+        if (crossbowLimbCount(type) == 1) {
+            FrameOffsetMm const& spine = k_impaler_xs_spine.half_extents;
+            WeaponPart const& limb = k_impaler_xs_parts[1];
+            FrameOffsetMm const expected{
+                .right = std::max(spine.right, limb.half_extents.forward),
+                .forward = spine.forward,
+                .up = std::max(spine.up, limb.offset.up + limb.half_extents.up)};
+            if (weaponFoldedHalfExtents(type) != expected) return false;
+        }
+    }
+    return true;
+}
+static_assert(restatedValuesMatchTheParts());
+
+}  // namespace detail
 }  // namespace unbound
