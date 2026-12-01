@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/animation/tube_layout.hpp"
@@ -98,37 +99,50 @@ std::vector<WeaponType> mediumGuns(suit::SuitType suit) {
 
 std::string gunName(WeaponType w) { return std::string(weapon::name(w)); }
 
-// The matrix of the Doxygen: per suit, every S of tubeSlotGuns(suit, k_small) drawn from melee
-// (and stowed to melee on the light); on the medium and heavy every S paired with one medium gun
-// (cycling through every M, so every S and every M switch both ways) for S to M and M to S. One M
-// per S instead of the full cross product keeps the run inside the large timeout.
+// The (S, M) pairs of the Doxygen's matrix: on the light every S alone; on the medium every S with
+// every M; on the heavy the i-th S with the (i mod count)-th M, so every S and every M runs.
+std::vector<std::pair<WeaponType, std::optional<WeaponType>>> matrixPairs(suit::SuitType suit) {
+    std::vector<WeaponType> const smalls = tubeSlotGuns(suit, StowSlot::k_small);
+    std::vector<std::pair<WeaponType, std::optional<WeaponType>>> out;
+    if (suit == suit::SuitType::k_light) {
+        for (WeaponType const s : smalls) out.emplace_back(s, std::nullopt);
+        return out;
+    }
+    std::vector<WeaponType> const mediums = mediumGuns(suit);
+    if (smalls.empty() || mediums.empty()) return out;
+    if (suit == suit::SuitType::k_medium) {
+        for (WeaponType const s : smalls) {
+            for (WeaponType const m : mediums) out.emplace_back(s, m);
+        }
+        return out;
+    }
+    for (std::size_t i = 0; i < smalls.size(); ++i) {
+        out.emplace_back(smalls[i], mediums[i % mediums.size()]);
+    }
+    return out;
+}
+
+// The matrix of the Doxygen: per suit and (S, M) pair, S drawn from melee (and stowed to melee on
+// the light), and on the medium and heavy S to M and M to S.
 std::vector<Switch> matrix() {
     std::vector<Switch> out;
     for (suit::SuitType const suit : k_suits) {
-        std::vector<WeaponType> const smalls = tubeSlotGuns(suit, StowSlot::k_small);
-        std::vector<WeaponType> const mediums =
-            suit == suit::SuitType::k_light ? std::vector<WeaponType>{} : mediumGuns(suit);
-        std::size_t const n = std::max(smalls.size(), mediums.size());
-        for (std::size_t i = 0; i < n; ++i) {
-            WeaponType const s = smalls[i % smalls.size()];
-            std::optional<WeaponType> const m =
-                mediums.empty() ? std::nullopt : std::optional{mediums[i % mediums.size()]};
+        for (auto const& [s, m] : matrixPairs(suit)) {
             std::optional<PlayerState> const state = matrixLoadout(suit, s, m);
             if (!state.has_value()) continue;
             std::optional<InventorySlot> const ss = slotOf(*state, s);
             std::string const sn(suit::name(suit));
-            std::string const base = sn + " S " + gunName(s);
-            if (i < smalls.size()) {
-                out.push_back({base + " melee to S", sn + " melee to S", *state,
-                               InventorySlot::k_melee, *ss});
-                if (suit == suit::SuitType::k_light) {
-                    out.push_back({base + " S to melee", sn + " S to melee", *state, *ss,
-                                   InventorySlot::k_melee});
-                }
+            std::string const base =
+                sn + " S " + gunName(s) + (m.has_value() ? " M " + gunName(*m) : std::string{});
+            out.push_back(
+                {base + " melee to S", sn + " melee to S", *state, InventorySlot::k_melee, *ss});
+            if (suit == suit::SuitType::k_light) {
+                out.push_back({base + " S to melee", sn + " S to melee", *state, *ss,
+                               InventorySlot::k_melee});
             }
             if (m.has_value()) {
                 std::optional<InventorySlot> const ms = slotOf(*state, *m);
-                std::string const pair = base + " M " + gunName(*m);
+                std::string const& pair = base;
                 out.push_back({pair + " S to M", sn + " S to M", *state, *ss, *ms});
                 out.push_back({pair + " M to S", sn + " M to S", *state, *ms, *ss});
             }

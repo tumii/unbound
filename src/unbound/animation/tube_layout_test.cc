@@ -539,7 +539,7 @@ TEST(TubeArmGunTest, OnTheHeavyEveryTubeGunClearsEveryHangingArmGunButTheRecorde
 // The light's and the medium's promise: the medium clears every hanging arm gun on both slots;
 // the light clears every one but the two impalers, a recorded deviation of at most 10 mm (0.5 mm
 // slack). Every result is a finite distance at a time within the switch, and logged.
-TEST(TubeArmGunTest, LightAndMediumFiguresAreFiniteWithinTheSwitchAndLogged) {
+TEST(TubeArmGunTest, TheMediumClearsEveryArmGunAndTheLightAllButTheImpalersWithinTenMm) {
     int checked = 0;
     for (Case const& c : cases()) {
         if (c.suit == suit::SuitType::k_heavy) continue;
