@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // GameHost::stageLiveMatch and stageFlagCarry, from game_host.hpp's Doxygen: an accepted
 // stageLiveMatch feeds one k_match_state with the staged values at once, a refused one feeds
 // none; and the smoke: a staged 4:4-style score plus a staged carry ends in a capture that wins.

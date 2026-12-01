@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Smoke scenario, through stepWorld as the app runs it: two agents on a flat floor, the shooter
 // of each suit fires one gun of every hold class it has (side arm, small, medium, the heavy's large
 // carrier, the railgun on the arm) aimed 80 degrees down, level and 80 degrees up. The round's

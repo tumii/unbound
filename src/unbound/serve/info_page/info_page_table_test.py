@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Tests the weapon table of the generated info page against the info_stats JSON it was built
 from: the end-to-end form of make_info_page.py's weapon_table docstring."""
 

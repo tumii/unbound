@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The physics readers of weapon::roundMass: the blast push on free rounds (applyExplosionForce),
 // the perfectly inelastic outcome of the pair pass (resolveProjectileCollisions), and a stepWorld
 // smoke of a grenade burst between a disc S and a disc L round. Masses are read from the tables;

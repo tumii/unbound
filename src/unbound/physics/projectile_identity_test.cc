@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // A projectile's, a blast's and the arm's identity is one
 // weapon::WeaponType; every derived property is read off that weapon's row.
 #include <gtest/gtest.h>

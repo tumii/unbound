@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // buckler_dome_hit.hpp's sweptSphereDomeEntry: the first touch of a swept sphere on the front cap
 // of a (possibly moving) dome, by its documented classes: head-on, tangent and near-tangent paths,
 // the rim plane, a start inside the ball, a path from behind, a moving dome, and translation.

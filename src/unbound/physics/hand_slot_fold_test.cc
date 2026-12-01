@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The hand-slot record (AgentPresentation::hand_slot) folded with foldWorldPresentation over states
 // stepWorld produces from `select_slot` intents, on every suit, for every robot-carried slot the
 // suit can hold and every in-hand slot it offers.

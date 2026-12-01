@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // clang-format off
 // <windows.h> must precede <objbase.h>/<shellapi.h>: both rely on the basic
 // Win32 types (HWND, WINAPI, ...) windows.h defines and do not include it

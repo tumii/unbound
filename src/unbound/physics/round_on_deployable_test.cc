@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // stepWorld's "Rounds on deployables" contract (world_state.hpp): one tick of a round reaching a
 // box deployable on a flat floor, for each class of round the contract names.
 #include <gtest/gtest.h>

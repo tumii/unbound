@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // contactRule, the per-motion rules of stepProjectile, sticky
 // attach in resolveProjectileCollisions, carryAttachedProjectiles and isProjectileExpired, each
 // against its header contract. Every fuse boundary is read from the weapon's own weapon::Fuse row

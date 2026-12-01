@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Smoke: the blocked hit marker end to end. Agent A holds a buckler, agent B fires one pistol
 // round at A through stepWorld on the flat floor, and every tick's events go through
 // publishHitConfirmation for B, the way the authoritative session paths publish the marker.

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #pragma once
 
 // An agent's vitals for one tick: the energy pool (dash cost, jet drain, lock drain, regen), the

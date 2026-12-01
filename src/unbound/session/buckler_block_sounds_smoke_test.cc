@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Smoke: the buckler block sounds end to end. Agent A holds a raised buckler, agent B fires one
 // pistol round at A through stepWorld on the flat floor, and the impact tick's events go through
 // the authoritative sound producers the session paths call.

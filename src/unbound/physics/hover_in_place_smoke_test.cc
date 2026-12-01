@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The hover end to end through stepWorld, the app's own entry: an agent of each suit 20 m above a
 // flat floor with a full pool holds the jet with no move key and no vertical thrust. From rest it
 // stays put and pays the gravity share of the drain; moving level it brakes to a standstill without

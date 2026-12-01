@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include "src/unbound/physics/buckler_block.hpp"
 
 #include "src/unbound/physics/physics_world.hpp"

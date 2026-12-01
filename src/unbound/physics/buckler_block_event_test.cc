@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // stepWorld's BucklerBlockEvents and the buckler_blocked presentation sample, on the flat floor the
 // way the app steps the world. Agent A raises a buckler (or holds a sword for the reference run
 // that says which hits land and who they are credited to), agent B fires at it; A never fires, so

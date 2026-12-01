@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // flagScoringOn and seededFlags, from flag_presence.hpp's Doxygen: the predicate over every scoring
 // kind and the flag numbers' boundaries, the presets read through k_mode_presets, and the team-0
 // filter over a map's stands.
