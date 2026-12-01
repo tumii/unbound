@@ -15,9 +15,13 @@ A pose's scale also scales the stroke.
 
 Prop shapes, each in its own local frame: the capsule is the segment (-5, 0)-(5, 0), heading
 along +x; the discs are circles of radius 6 posed flat; the grenade is a circle of radius 3; the
-patch a circle of radius 14 posed flat; the flash ring a circle of radius R; the grapple and
-the flames are the segment (0, 0)-(1, 0) stretched by the pose's sx. A flame's round caps
-stretch with it, so a flame posed with sx = k covers x from -2k to 3k along its axis.
+patch a circle of radius 14 posed flat; the flash ring a circle of radius R; the flames are the
+segment (0, 0)-(1, 0) stretched by the pose's sx. A flame's round caps stretch with it, so a
+flame posed with sx = k covers x from -2k to 3k along its axis. The grapple is the segment
+(0, 0)-(1, 0) with a small anchor ring round its far end (1, 0); its pose scales both axes by
+the line's length, so the line and the anchor keep their proportions. The wall is the outline
+of a square panel WALL_MARGIN round n1's centre line, in n1's letter space, so n1's pose lays
+the letter on the panel.
 
 Usage: imported by make_logo_anim.py, which writes frames, stills and the video.
 """
@@ -46,7 +50,9 @@ STATIC_MARGIN = 10.0
 CAPSULE_HALF = 5.0
 CAPSULE_STROKE = 9.0
 PROP_STROKE = 4.0
-GRAPPLE_STROKE = 1.6
+GRAPPLE_STROKE = 2.0
+GRAPPLE_ANCHOR_R = 1.6
+WALL_MARGIN = 9.0
 DISC_R = 6.0
 DISC_FLAT = 0.45
 GRENADE_R = 3.0
@@ -405,11 +411,13 @@ def _play_o(t, b):
 _BEAT_ACTORS["o"] = _play_o
 
 
-def _trail_heading(name, fraction, pose=None):
+def _trail_heading(name, fraction, pose=None, reach=0.01):
     r"""\brief The direction of travel, in degrees, at `fraction` of the letter's trail under
-    pose (default final_pose(name))."""
-    x0, y0 = trail_point(name, fraction - 0.01, pose)
-    x1, y1 = trail_point(name, fraction + 0.01, pose)
+    pose (default final_pose(name)): the direction of the chord from fraction - reach to
+    fraction + reach, both clamped to the trail. A larger reach turns the heading smoothly
+    through the trail's corners."""
+    x0, y0 = trail_point(name, fraction - reach, pose)
+    x1, y1 = trail_point(name, fraction + reach, pose)
     return math.degrees(math.atan2(y1 - y0, x1 - x0))
 
 
@@ -476,8 +484,8 @@ def _n2_arch_shares():
 
 def _play_n2(t, b):
     r"""\brief The "n2" beat: the capsule flies on from the u over n2 and turns into its upper
-    foot (0.3 of the beat), draws n2 as its trail while a grapple line to the arch centre whips
-    it round the arch (until 0.7), then leaves to the right."""
+    foot (0.3 of the beat), draws n2 as its trail while a grapple line, anchored by a ring on the
+    arch centre, whips it round the arch (until 0.7), then leaves to the right."""
     d = b.end - b.start
     on, off = b.start + 0.3 * d, b.start + 0.7 * d
     if t < on:
@@ -503,7 +511,7 @@ def _play_n2(t, b):
         dx, dy = cx - capsule.pose.x, cy - capsule.pose.y
         out["grapple"] = Actor(
             "grapple", Pose(capsule.pose.x, capsule.pose.y, math.degrees(math.atan2(dy, dx)),
-                            math.hypot(dx, dy)),
+                            math.hypot(dx, dy), math.hypot(dx, dy)),
             1.0, min(1.0, (draw - enter) / 0.05 + 0.2))
     return out
 
@@ -558,8 +566,8 @@ def _patch_centre():
 def _play_b(t, b):
     r"""\brief The "b" beat: a grenade lobbed from the left lands under b's place at 0.3 of the
     beat and leaves a rubber patch; b's bowl (stem undrawn) falls from above the view box, lands
-    on the patch at 0.56, squashes until 0.7 and bounces up into place, turning to its final
-    angle on the way."""
+    on the patch at 0.56, squashes until 0.7 and bounces up into place, swinging past it twice
+    until the beat ends and turning to its final angle on the way."""
     d = b.end - b.start
     land, drop = b.start + 0.3 * d - 1e-9, b.start + 0.26 * d
     touch, launch = b.start + 0.56 * d, b.start + 0.7 * d
@@ -589,7 +597,7 @@ def _play_b(t, b):
         pose = _centred(cx, py + 2.0 * press - BOWL_HALF * sy, 0.0, 1 + 0.3 * press, sy)
     else:
         v = (t - launch) / (b.end - launch)
-        swing = math.exp(-3.0 * v) * math.cos(1.5 * math.pi * v)
+        swing = math.exp(-2.0 * v) * math.cos(2.5 * math.pi * v) * (1 - v)
         pose = _centred(cx, cy + (rest - cy) * swing, final_pose("b").deg * _ease(v))
     out["letter-b"] = Actor("letter-b", pose, 1.0, _b_circle_share())
     return out
@@ -599,33 +607,42 @@ _BEAT_ACTORS["b"] = _play_b
 
 
 def _play_reach(t, b):
-    r"""\brief The "reach" beat: b's stem grows out of its bowl towards d's stem while the
-    rubber patch fades."""
+    r"""\brief The "reach" beat: b's stem grows out of its bowl towards d's stem, fastest as
+    the beat starts and slowing into its full length, while the rubber patch fades."""
     u = (t - b.start) / (b.end - b.start)
     share = _b_circle_share()
     px, py = _patch_centre()
-    return {"letter-b": Actor("letter-b", final_pose("b"), 1.0, share + (1 - share) * _ease(u)),
+    return {"letter-b": Actor("letter-b", final_pose("b"), 1.0, share + (1 - share) * _ease(u, 2.4)),
             "patch": Actor("patch", Pose(px, py, 0.0, 1.0, PATCH_FLAT), 1.0 - u, 1.0)}
 
 
 _BEAT_ACTORS["reach"] = _play_reach
 
-WALL_DEPTH = 0.36
-WALL_LENGTH = 2.2
-WALL_LEAN_DEG = -45.0
-WALL_OPACITY = 0.45
+WALL_LENGTH = 0.75
+WALL_DEPTH = 0.4
+WALL_LEAN_DEG = -35.0
+WALL_OPACITY = 0.5
+WALL_CAPSULE = 0.55
+WALL_HEADING_REACH = 0.18
 
 
 def _wall_pose(fold):
-    r"""\brief n1's pose as a wall: fold 0 is the wall seen at a grazing angle (stretched along
-    its feet line, foreshortened towards it and leaning along it), fold 1 is final_pose("n1");
-    the lower foot stays put."""
+    r"""\brief n1's pose on its wall: fold 0 is the wall seen from afar at a grazing angle
+    (smaller along its feet line, foreshortened towards it and leaning along it), fold 1 is
+    final_pose("n1"); the middle of the feet line stays put."""
     home = final_pose("n1")
     length = WALL_LENGTH + (1 - WALL_LENGTH) * fold
-    lower = _apply(home, (m.W, 0.0))
-    upper = _apply(Pose(lower[0], lower[1], home.deg, length), (-m.W, 0.0))
+    middle = _apply(home, (m.R, 0.0))
+    upper = _apply(Pose(middle[0], middle[1], home.deg, length), (-m.R, 0.0))
     return Pose(upper[0], upper[1], home.deg, length, WALL_DEPTH + (1 - WALL_DEPTH) * fold,
                 WALL_LEAN_DEG * (1 - fold))
+
+
+def _wall_heading(fraction, pose):
+    r"""\brief The capsule's heading at `fraction` of n1's trail on the wall: the trail's
+    direction over WALL_HEADING_REACH to either side, so it turns steadily round the letter
+    instead of snapping at the corners the lean puts between the legs and the arch."""
+    return _trail_heading("n1", fraction, pose, WALL_HEADING_REACH)
 
 
 def _n1_entry():
@@ -634,7 +651,7 @@ def _n1_entry():
     pose = _wall_pose(0.0)
     foot = trail_point("n1", 0.0, pose)
     return ((view_box()[0] - 20.0, foot[1] - 125.0),
-            _step(foot, _trail_heading("n1", 0.0, pose), -110.0), foot)
+            _step(foot, _wall_heading(0.0, pose), -110.0), foot)
 
 
 def _n1_exit():
@@ -642,15 +659,16 @@ def _n1_exit():
     box."""
     pose = _wall_pose(0.0)
     foot = trail_point("n1", 1.0, pose)
-    return (foot, _step(foot, _trail_heading("n1", 1.0, pose), 110.0),
+    return (foot, _step(foot, _wall_heading(1.0, pose), 110.0),
             (view_box()[0] - 20.0, foot[1] - 60.0))
 
 
 def _play_n1(t, b):
-    r"""\brief The "n1" beat: n1 stands as a faint wall seen at a grazing angle; the capsule
-    flies in from the left (until 0.24 of the beat), rides the wall and draws the bright n1 on it
-    (until 0.6), leaves to the left (until 0.8), and the wall then turns flat into the logo plane
-    while its faint copy fades."""
+    r"""\brief The "n1" beat: a faint panel stands where n1 belongs, seen from afar at a grazing
+    angle; the capsule flies in from the left, shrinking with the distance (until 0.24 of the
+    beat), rides the panel and draws the bright n1 on it (until 0.6), leaves to the left,
+    growing again (until 0.8), and the panel then turns flat into the logo plane, bringing the
+    letter to its full size, and fades."""
     d = b.end - b.start
     on, off, gone = b.start + 0.24 * d, b.start + 0.6 * d, b.start + 0.8 * d
     fold = _ease((t - gone) / (b.end - gone))
@@ -658,16 +676,23 @@ def _play_n1(t, b):
     out = {"wall-n1": Actor("wall-n1", pose, WALL_OPACITY * (1 - fold)
                             * min(1.0, 0.3 + (t - b.start) / 0.12), 1.0)}
     if t < on:
-        x, y, heading = _along(_n1_entry(), _ease((t - b.start) / (on - b.start), 1.7, 0.15))
-        out["capsule"] = Actor("capsule", Pose(x, y, heading), 1.0, 1.0)
+        share = _ease((t - b.start) / (on - b.start), 1.7, 0.15)
+        x, y, heading = _along(_n1_entry(), share)
+        size = 1 + (WALL_CAPSULE - 1) * share
+        out["capsule"] = Actor("capsule", Pose(x, y, heading, size, size), 1.0, 1.0)
         return out
     if t < off:
         draw = _ease((t - on) / (off - on), 0.9, 0.9)
-        out["capsule"] = _on_trail("n1", draw, pose)
+        x, y = trail_point("n1", draw, pose)
+        out["capsule"] = Actor("capsule", Pose(x, y, _wall_heading(draw, pose), WALL_CAPSULE,
+                                               WALL_CAPSULE), 1.0, 1.0)
         out["letter-n1"] = Actor("letter-n1", pose, 1.0 if draw > 0.0 else 0.0, draw)
         return out
-    x, y, heading = _along(_n1_exit(), _ease((t - off) / (gone - off), 0.12, 1.5))
-    out["capsule"] = Actor("capsule", Pose(x, y, heading), 1.0 if t < gone else 0.0, 1.0)
+    share = _ease((t - off) / (gone - off), 0.12, 1.5)
+    x, y, heading = _along(_n1_exit(), share)
+    size = WALL_CAPSULE + (1 - WALL_CAPSULE) * share
+    out["capsule"] = Actor("capsule", Pose(x, y, heading, size, size),
+                           1.0 if t < gone else 0.0, 1.0)
     out["letter-n1"] = Actor("letter-n1", pose, 1.0, 1.0)
     return out
 
@@ -676,20 +701,24 @@ _BEAT_ACTORS["n1"] = _play_n1
 
 FLAME_COUNT = 5
 FLAME_REACH = 44.0
+FLAME_SLIM_BELOW = 2.5
 
 
 def _play_cap_u(t, b):
     r"""\brief The "U" beat: the capital U lowers from above the view box straight into place,
-    decelerating, on a fan of five flames under its bowl; the flames flicker, shorten as it slows
-    and are gone when it settles.
+    decelerating, on a fan of five flames under its bowl; the flames grow out of the bowl over
+    the first 0.12 of the beat, flicker, shorten as it slows, and thin and fade away before it
+    settles.
     \detail A flame's pose starts two of its sx behind its nozzle end, so its stretched round
-    cap begins at the bowl's outer edge and the flame is five sx long."""
+    cap begins at the bowl's outer edge and the flame is five sx long. Below an sx of
+    FLAME_SLIM_BELOW the flame's sy shrinks with its sx, so a short flame keeps its slender
+    shape."""
     u = (t - b.start) / (b.end - b.start)
     home = final_pose("U")
     top = view_box()[1] - m.STROKE / 2 - 6.0
     y = top + (home.y - top) * (1 - (1 - u) ** 2)
     out = {"letter-U": Actor("letter-U", Pose(home.x, y), 1.0, 1.0)}
-    burn = (1 - u) ** 0.9
+    burn = _ease(u / 0.12) * (1 - u) ** 0.9
     half = m.CAP_W / 2
     for i in range(FLAME_COUNT):
         k = i - FLAME_COUNT // 2
@@ -700,8 +729,9 @@ def _play_cap_u(t, b):
             continue
         nozzle = _step((home.x + half, y - half), 90.0 + 21.0 * k, half + m.STROKE / 2)
         x, y_flame = _step(nozzle, deg, 2 * sx)
-        out[f"flame-{i}"] = Actor(f"flame-{i}", Pose(x, y_flame, deg, sx),
-                                  min(1.0, (1 - u) / 0.12), 1.0)
+        out[f"flame-{i}"] = Actor(
+            f"flame-{i}", Pose(x, y_flame, deg, sx, min(1.0, sx / FLAME_SLIM_BELOW)),
+            min(1.0, (1 - u) / 0.3), 1.0)
     return out
 
 
@@ -748,13 +778,18 @@ class _Shape(NamedTuple):
 def _shape(actor_id):
     r"""\brief The local shape of the actor called actor_id.
     \pre actor_id is in ACTOR_IDS and is not "shield"; anything else raises KeyError.
-    \detail Letters and the wall are their glyph's centre line at make_logo.STROKE; for the
-    capital U this is the centre line its bounds are measured on, while frames draw
-    make_logo.cap_u_outline()."""
+    \detail Letters are their glyph's centre line at make_logo.STROKE; for the capital U this
+    is the centre line its bounds are measured on, while frames draw make_logo.cap_u_outline().
+    The wall is the square from (-WALL_MARGIN, WALL_MARGIN) to (W + WALL_MARGIN,
+    -W - WALL_MARGIN) in n1's letter space. The grapple's widths are in units of its length:
+    the pose scales it by the capsule's distance from the arch centre, which is R."""
     if actor_id.startswith("letter-"):
         return _Shape(_draw_pieces(actor_id[len("letter-"):]), m.STROKE, True, "round")
     if actor_id == "wall-n1":
-        return _Shape(_draw_pieces("n1"), m.STROKE, True, "round")
+        lo, hi = -WALL_MARGIN, m.W + WALL_MARGIN
+        corners = [(lo, -lo), (hi, -lo), (hi, -hi), (lo, -hi), (lo, -lo)]
+        return _Shape([("line", a, b) for a, b in zip(corners, corners[1:])], PROP_STROKE, True,
+                      "round")
     unit = [("line", (0.0, 0.0), (1.0, 0.0))]
     if actor_id.startswith("flame-"):
         return _Shape(unit, PROP_STROKE, True, "round")
@@ -766,7 +801,8 @@ def _shape(actor_id):
         "grenade": _Shape(m.circle_pieces(0.0, 0.0, GRENADE_R), PROP_STROKE, True, "round"),
         "patch": _Shape(m.circle_pieces(0.0, 0.0, PATCH_R), PROP_STROKE, True, "round"),
         "flash-o": _Shape(m.circle_pieces(0.0, 0.0, m.R), PROP_STROKE, True, "round"),
-        "grapple": _Shape(unit, GRAPPLE_STROKE, False, "butt"),
+        "grapple": _Shape(unit + m.circle_pieces(1.0, 0.0, GRAPPLE_ANCHOR_R / m.R),
+                          GRAPPLE_STROKE / m.R, False, "butt"),
     }
     return shapes[actor_id]
 
@@ -825,16 +861,14 @@ def _actor_svg(actor, colour, box):
     if actor.id == "letter-U":
         clip = "f-letter-U-c"
         defs = f'<clipPath id="{clip}"><path d="{m.cap_u_outline()}"/></clipPath>'
-        strokes = (f'<path d="{m.cap_u_outline()}" fill="none" stroke="#fff" '
-                   f'stroke-width="{m.f(2 * m.OUTLINE)}" stroke-linejoin="miter" '
-                   f'stroke-miterlimit="20" clip-path="url(#{clip})"/>')
+        posed = m.outline_mask_part(pose_transform(actor.pose), clip, m.OUTLINE)
     else:
         shape = _shape(actor.id)
         strokes = _stroke_paths(shape, actor.draw, True)
         if shape.hollow:
             strokes += _stroke_paths(shape, actor.draw, False)
-    defs += (f'<mask id="f-{actor.id}-m" maskUnits="userSpaceOnUse" {box}>'
-             f'<g transform="{pose_transform(actor.pose)}">{strokes}</g></mask>')
+        posed = f'<g transform="{pose_transform(actor.pose)}">{strokes}</g>'
+    defs += f'<mask id="f-{actor.id}-m" maskUnits="userSpaceOnUse" {box}>{posed}</mask>'
     body = (f'<g id="f-{actor.id}" opacity="{m.f(actor.opacity)}"><g filter="url(#f-glow)">'
             f'<rect {box} fill="{colour}" mask="url(#f-{actor.id}-m)"/></g></g>')
     return defs, body
@@ -862,7 +896,8 @@ def frame_svg(t, width, height, background=None):
     r"""\brief A standalone SVG of the scene at time t.
     \detail Root <svg> has width, height and viewBox = view_box() (numbers with make_logo.f()),
     role="img" and aria-label="unbound"; every id starts with "f-". One glow filter "f-glow" with
-    filterUnits="userSpaceOnUse" and the view box as its region. background None draws no
+    filterUnits="userSpaceOnUse" and the view box as its region; its content is
+    make_logo.glow_filter's. background None draws no
     backdrop; a colour adds <rect id="f-bg"> over the whole view box, first in the body.
     Each actor with opacity > 0 has a mask "f-<actor id>-m" holding one
     <g transform="pose_transform(actor.pose)"> with its strokes (dashed by the drawing rule), and a
@@ -870,14 +905,13 @@ def frame_svg(t, width, height, background=None):
     shield is the exception: it is drawn while its draw or its opacity is above 0, its group has
     opacity 1, and its black fill path (make_logo.shield_path()) carries the fill opacity behind
     the edge, whose dash follows the drawing rule with the shield's draw. The capital U's mask
-    holds make_logo.cap_u_outline() clipped by the clip path "f-letter-U-c"."""
+    holds make_logo.outline_mask_part() under its pose, clipped by the clip path
+    "f-letter-U-c"."""
     x0, y0, w, h = view_box()
     box = f'x="{m.f(x0)}" y="{m.f(y0)}" width="{m.f(w)}" height="{m.f(h)}"'
     colour = "#%02x%02x%02x" % glow_rgb(t)
-    defs = [f'<filter id="f-glow" filterUnits="userSpaceOnUse" {box}>'
-            '<feGaussianBlur in="SourceGraphic" stdDeviation="2.2" result="blur"/>'
-            '<feMerge><feMergeNode in="blur"/><feMergeNode in="blur"/>'
-            '<feMergeNode in="SourceGraphic"/></feMerge></filter>']
+    defs = [re.sub(r"<filter[^>]*>", f'<filter id="f-glow" filterUnits="userSpaceOnUse" {box}>',
+                   m.glow_filter("f"), count=1)]
     body = []
     if background is not None:
         body.append(f'<rect id="f-bg" {box} fill="{background}"/>')
