@@ -1138,11 +1138,11 @@ TEST(StalactiteMapTest, EveryRockAndCliffFeatureHasItsPointImage) {
     }
 }
 
-TEST(StalactiteMapTest, RingStonesLieWithHorizontalAxesAt105Point3MetresWithRadius075To105) {
+TEST(StalactiteMapTest, RingStonesLieWithHorizontalAxesAt105Point7MetresWithRadius075To105) {
     for (MapFeature const& f : stalactiteMap().features) {
         if (!isStone(f)) continue;
         StructurePrimitive const& s = blockOf(f, 0);
-        EXPECT_NEAR(s.center_z_mm, 105.3 * k_m, 1.0) << s.center_x_mm << "," << s.center_y_mm;
+        EXPECT_NEAR(s.center_z_mm, 105.7 * k_m, 1.0) << s.center_x_mm << "," << s.center_y_mm;
         EXPECT_GE(s.radius_mm, 0.75 * k_m);
         EXPECT_LE(s.radius_mm, 1.05 * k_m);
     }
@@ -1181,7 +1181,7 @@ TEST(StalactiteMapTest, ConsecutiveRingStonesOnAnArcAre5To50CentimetresApart) {
         << "each gate separates exactly one pair of neighbouring stones";
 }
 
-TEST(StalactiteMapTest, EachArcsEndStonesLieWithin40CentimetresOfTheirGatesUpright) {
+TEST(StalactiteMapTest, EachArcsEndStonesLie5To40CentimetresFromTheirGatesUpright) {
     std::vector<Stone> const ring = stones();
     std::vector<MapFeature> const gs = gates();
     ASSERT_EQ(gs.size(), 6u);
@@ -1199,6 +1199,7 @@ TEST(StalactiteMapTest, EachArcsEndStonesLieWithin40CentimetresOfTheirGatesUprig
             double const gap =
                 std::min(stoneBoxGap(*st, blockOf(g, 0)), stoneBoxGap(*st, blockOf(g, 1)));
             EXPECT_LE(gap, 0.4) << "gate at " << ga << ", stone at " << st->angle;
+            EXPECT_GE(gap, 0.049) << "gate at " << ga << ", stone at " << st->angle;
         }
     }
 }
@@ -1341,6 +1342,107 @@ TEST(StalactiteMapTest, SmokeEverySuitWalksOutThroughTheRampGate) {
         EXPECT_GE(farthestRadiusM(samples), plateauR(theta) + 2.0)
             << "suit " << static_cast<int>(t);
     }
+}
+
+TEST(StalactiteMapTest, RingStoneUndersidesSink5To35CentimetresAndTopsRise145To175Metres) {
+    for (MapFeature const& f : stalactiteMap().features) {
+        if (!isStone(f)) continue;
+        StructurePrimitive const& s = blockOf(f, 0);
+        double const under = s.center_z_mm - s.radius_mm;
+        double const top = s.center_z_mm + s.radius_mm;
+        EXPECT_GE(under, 104.65 * k_m - 1.0) << s.center_x_mm << "," << s.center_y_mm;
+        EXPECT_LE(under, 104.95 * k_m + 1.0) << s.center_x_mm << "," << s.center_y_mm;
+        EXPECT_GE(top, 106.45 * k_m - 1.0) << s.center_x_mm << "," << s.center_y_mm;
+        EXPECT_LE(top, 106.75 * k_m + 1.0) << s.center_x_mm << "," << s.center_y_mm;
+    }
+}
+
+// The plan angle of a point, radians.
+double angleOf(P2 p) { return std::atan2(p.y, p.x); }
+
+// The axis end of `st` nearer to point q.
+P2 nearerEnd(Stone const& st, P2 q) {
+    return std::hypot(st.a.x - q.x, st.a.y - q.y) <= std::hypot(st.b.x - q.x, st.b.y - q.y) ? st.a
+                                                                                            : st.b;
+}
+
+// One joint per arc: the angle of the meeting point of the two neighbouring stones nearest the
+// middle of the arc (arcs are the runs of stones between gates).
+std::vector<double> midArcJointAngles() {
+    std::vector<Stone> const ring = stones();
+    std::vector<MapFeature> const gs = gates();
+    std::vector<std::size_t> starts;  // index of each arc's first stone
+    for (std::size_t k = 0; k < ring.size(); ++k) {
+        Stone const& s0 = ring[k];
+        Stone const& s1 = ring[(k + 1) % ring.size()];
+        double const span = wrapPositive(s1.angle - s0.angle);
+        if (std::ranges::any_of(gs, [&](MapFeature const& g) {
+                return wrapPositive(gateAngle(g) - s0.angle) < span;
+            })) {
+            starts.push_back((k + 1) % ring.size());
+        }
+    }
+    std::ranges::sort(starts);
+    std::vector<double> out;
+    for (std::size_t i = 0; i < starts.size(); ++i) {
+        std::size_t const first = starts[i];
+        std::size_t const next = starts[(i + 1) % starts.size()];
+        std::size_t const len = (next + ring.size() - first) % ring.size();
+        if (len < 2) continue;
+        Stone const& s0 = ring[(first + len / 2 - 1) % ring.size()];
+        Stone const& s1 = ring[(first + len / 2) % ring.size()];
+        P2 const m0 = nearerEnd(s0, {(s1.a.x + s1.b.x) / 2.0, (s1.a.y + s1.b.y) / 2.0});
+        P2 const m1 = nearerEnd(s1, {(s0.a.x + s0.b.x) / 2.0, (s0.a.y + s0.b.y) / 2.0});
+        out.push_back(angleOf({(m0.x + m1.x) / 2.0, (m0.y + m1.y) / 2.0}));
+    }
+    return out;
+}
+
+TEST(StalactiteMapTest, SmokeEverySuitWalkingAtAStoneJointOnEachArcIsHeldByTheRing) {
+    std::vector<double> const joints = midArcJointAngles();
+    ASSERT_EQ(joints.size(), 6u) << "one joint per arc";
+    for (suit::SuitType const t :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        for (double const theta : joints) {
+            std::vector<course_dims::Sample> const samples = walkOutward(t, theta);
+            ASSERT_FALSE(samples.empty());
+            EXPECT_LT(farthestRadiusM(samples), plateauR(theta) - 1.5)
+                << "suit " << static_cast<int>(t) << " at " << theta << " rad";
+        }
+    }
+}
+
+TEST(StalactiteMapTest, SmokeEverySuitWalkingAtAnEndStoneNotchOfEachGateTypeIsHeldByTheRing) {
+    std::vector<Stone> const ring = stones();
+    ASSERT_FALSE(ring.empty());
+    int checked = 0;
+    for (MapFeature const& g : gates()) {
+        double const ga = gateAngle(g);
+        if (ga > 0.01 || ga < -3.0)
+            continue;  // the south gates (ramp, spur, chute) are one of each type
+        Stone const* before = &ring.front();
+        for (Stone const& st : ring)
+            if (wrapPositive(ga - st.angle) < wrapPositive(ga - before->angle)) before = &st;
+        StructurePrimitive const& u0 = blockOf(g, 0);
+        StructurePrimitive const& u1 = blockOf(g, 1);
+        StructurePrimitive const& up =
+            stoneBoxGap(*before, u0) <= stoneBoxGap(*before, u1) ? u0 : u1;
+        P2 const upright{up.center_x_mm / k_m, up.center_y_mm / k_m};
+        P2 const end = nearerEnd(*before, upright);
+        // Aim between the stone's end and the upright's near face: the notch.
+        // (a twentieth of the way from the end's angle toward the upright centre's).
+        double const toward = std::remainder(angleOf(upright) - angleOf(end), 2.0 * k_pi);
+        double const theta = angleOf(end) + toward / 20.0;
+        ++checked;
+        for (suit::SuitType const t :
+             {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+            std::vector<course_dims::Sample> const samples = walkOutward(t, theta);
+            ASSERT_FALSE(samples.empty());
+            EXPECT_LT(farthestRadiusM(samples), plateauR(theta) - 1.5)
+                << "suit " << static_cast<int>(t) << " gate at " << ga;
+        }
+    }
+    EXPECT_EQ(checked, 3);
 }
 
 }  // namespace
