@@ -308,6 +308,9 @@ def _resting(t):
         actors[f"letter-{name}"] = Actor(f"letter-{name}", final_pose(name), done, done)
     done = 1.0 if t >= beat("shield").end else 0.0
     actors["shield"] = Actor("shield", Pose(0.0, 0.0), done, done)
+    if t >= beat("n2").end:
+        x, y, heading = _along(_n2_exit(), 1.0)
+        actors["capsule"] = Actor("capsule", Pose(x, y, heading), 0.0, 1.0)
     return actors
 
 
@@ -442,6 +445,96 @@ def _play_u(t, b):
 
 
 _BEAT_ACTORS["u"] = _play_u
+
+
+def _n2_flight():
+    r"""\brief The capsule's flight from u's top tip to n2's upper foot as two cubic curves: up
+    out of the bowl and over n2 to the right, then a turn left into the foot."""
+    tip = trail_point("u", 1.0)
+    foot = trail_point("n2", 0.0)
+    top = (foot[0] - 13.0, foot[1] - 45.0)
+    rise = (tip, _step(tip, _trail_heading("u", 1.0), 38.0), (top[0] - 32.0, top[1]), top)
+    turn = (top, (top[0] + 32.0, top[1]), (foot[0] + 27.0, foot[1]), foot)
+    return rise, turn
+
+
+def _n2_exit():
+    r"""\brief The capsule's way out from n2's lower foot to beyond the right edge of the view
+    box."""
+    foot = trail_point("n2", 1.0)
+    x0, _, width, _ = view_box()
+    return (foot, (foot[0] + 120.0, foot[1]), (x0 + width + 16.0, foot[1] - 40.0))
+
+
+def _n2_arch_shares():
+    r"""\brief The draw fractions at which n2's trail enters and leaves its arch."""
+    lengths = [_piece_length(p) for p in _draw_pieces("n2")]
+    return lengths[0] / sum(lengths), (lengths[0] + lengths[1]) / sum(lengths)
+
+
+def _play_n2(t, b):
+    r"""\brief The "n2" beat: the capsule flies on from the u over n2 and turns into its upper
+    foot (0.3 of the beat), draws n2 as its trail while a grapple line to the arch centre whips
+    it round the arch (until 0.7), then leaves to the right."""
+    d = b.end - b.start
+    on, off = b.start + 0.3 * d, b.start + 0.7 * d
+    if t < on:
+        rise, turn = _n2_flight()
+        first = _curve(rise)[1][-1]
+        gone = _ease((t - b.start) / (on - b.start), 0.2, 0.25) * (first + _curve(turn)[1][-1])
+        if gone < first:
+            x, y, heading = _along(rise, gone / first)
+        else:
+            x, y, heading = _along(turn, (gone - first) / _curve(turn)[1][-1])
+        return {"capsule": Actor("capsule", Pose(x, y, heading), 1.0, 1.0)}
+    if t >= off:
+        x, y, heading = _along(_n2_exit(), _ease((t - off) / (b.end - off), 0.17, 1.4))
+        return {"capsule": Actor("capsule", Pose(x, y, heading), 1.0, 1.0),
+                "letter-n2": Actor("letter-n2", final_pose("n2"), 1.0, 1.0)}
+    draw = _ease((t - on) / (off - on), 0.8, 0.8)
+    capsule = _on_trail("n2", draw)
+    out = {"capsule": capsule,
+           "letter-n2": Actor("letter-n2", final_pose("n2"), 1.0 if draw > 0.0 else 0.0, draw)}
+    enter, leave = _n2_arch_shares()
+    if enter < draw < leave:
+        cx, cy = _body_centre("n2")
+        dx, dy = cx - capsule.pose.x, cy - capsule.pose.y
+        out["grapple"] = Actor(
+            "grapple", Pose(capsule.pose.x, capsule.pose.y, math.degrees(math.atan2(dy, dx)),
+                            math.hypot(dx, dy)),
+            1.0, min(1.0, (draw - enter) / 0.05 + 0.2))
+    return out
+
+
+_BEAT_ACTORS["n2"] = _play_n2
+
+FLAG_REST_DEG = 180.0
+
+
+def _play_d(t, b):
+    r"""\brief The "d" beat: the d stands right of the shield as a flag (turned upside down, its
+    stem the pole), a disc from the right hits its body centre at 0.3 of the beat, and it tumbles
+    along an arc into place, turning forward by more than a full turn."""
+    hit = b.start + 0.3 * (b.end - b.start)
+    x0, _, width, _ = view_box()
+    rest = (m.shield_geometry()["right"] + 105.0, 205.0)
+    flight = ((x0 + width + 20.0, rest[1] - 60.0), (rest[0] + 90.0, rest[1] - 40.0), rest)
+    out = {"disc-d": _disc("disc-d", flight, t, b.start, hit)}
+    if t <= hit:
+        out["letter-d"] = Actor("letter-d", _centred(rest[0], rest[1], FLAG_REST_DEG),
+                                min(1.0, 0.15 + (t - b.start) / 0.15), 1.0)
+        return out
+    u = (t - hit) / (b.end - hit)
+    home = _body_centre("d")
+    arc = (rest, ((rest[0] + home[0]) / 2 - 10.0, home[1] - 115.0), home)
+    x, y, _ = _along(arc, _ease(u, 2.2, 0.0))
+    turn = final_pose("d").deg + 360.0 - FLAG_REST_DEG
+    out["letter-d"] = Actor(
+        "letter-d", _centred(x, y, FLAG_REST_DEG + turn * _ease(u, 2.0, 0.0)), 1.0, 1.0)
+    return out
+
+
+_BEAT_ACTORS["d"] = _play_d
 
 
 def scene(t):
