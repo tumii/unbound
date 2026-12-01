@@ -1089,6 +1089,7 @@ struct SidearmHarnessDraw {
 ///   unfolded; both are accepted. From state alone, so a joined client draws the same. Pure.
 /// \pre `aim.frame` unit; as `humanArmPoses`.
 /// \todo ISSUE 26-11-29-06 Side-arm hand contacts left
+/// \todo ISSUE 26-12-01-08 Side-arm fork reads as an outline box and shimmers
 [[nodiscard]] std::optional<SidearmHarnessDraw> sidearmHarnessDraw(
     unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
     unbound::WeaponAim const& aim, unbound::TickPoint now, unbound::BodyMotion const& motion);

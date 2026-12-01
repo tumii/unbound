@@ -940,6 +940,19 @@ Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model
   - **Wrong:** a switching gun through the hanging gun; the elbow flipping sides in the first 50 ms of a draw; a visible gap between claws and gun at the draw start (allowed: at most 7 mm).
   - **Over-corrected:** the hanging gun standing off the arm's end, or its top above the helmet.
   - **Known and accepted:** drawing a disc launcher S or shuriken launcher S, its sight block passes the stowed disc launcher M by up to 2 cm for about 16 ms.
+- P-ARM-82 The side arm's fork link (stills `generated/sv/sidearm-fork-link/`, close-ups in `close/`; first person is unphotographed):
+  - Setup: `./play`, `suit_model = mesh`, flat map, third person and first person at 1280x720 and 1920x1080. Each suit with the pistol, then the thumper, then the impaler XS as side arm, sword and small gun in the other slots.
+  - At rest (sword drawn, then the small gun drawn): orbit the right forearm.
+  - Then draw and put away the side arm several times, at level look and at 45 degrees up and down.
+  - Correct: at rest a grey fork straddles the forearm armour, one leg on each side. The legs run parallel past the gun's body and turn in under the grip to a small round end at its back. On the arc the fork swings with the gun about the joints, and it disappears once the gun is in the hand.
+  - Wrong:
+    - a leg through the armour or the gun at rest;
+    - the fork visible in the hand;
+    - the fork jumping in width during the arc.
+  - Over-corrected: legs so far out that they read as a cage around the arm.
+  - Judge the stub of the back bar between the armour and the leg on the outer (narrow) side; it is the hidden joint's axle.
+  - Known and accepted: on the arc the legs pass through the thumper and shotgun for about three frames, and through the impaler XS limbs while they fold after a put-away.
+  - Also judge ISSUE 26-12-01-08: does the fork read as a part or as an outline box, and does it shimmer in motion?
 - P-REN-102 Tube arms as skins (target machine, 1920x1080, `suit_model = mesh`; chat `/force bot spawn 0 4 h` and `/force bot spawn 1 4 h`, MERC and CORE heavies):
   - Look at the tube arms from 2 m, 5 m and 20 m, at rest and through a weapon switch.
   - Correct: smooth tubes with three thin glowing bands in the player's body colour; the root sits closed on the pack; the tip is round; the bands stay visible at 20 m in the bloom.
