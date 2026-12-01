@@ -61,3 +61,14 @@ Arx's two side towns are one layout: the crawl space under the plaza is filled, 
 MERGED ac1536c, 900 unit + 17 smoke.
 Checklist: STATUS unchanged (summary holds); status/maps.md touched: arx_novena_ta towns sentence; issues unchanged; PLAYTEST touched: P-MAP-117 added; KEYS unchanged; MAP unchanged (no header); plan deleted; worktree removed; no journals.
 
+### PLAN-backside-leftovers-paths
+The medium's utility arm now hangs its gun straight back (90/90) like the heavy, and a new `measureSwitchParts` records the drawn guns against each other over one switch; every single-switch clip on the shipped rows moves and lasts at most 16 ms. Normal pair, one round that only closed a contract gap (does not count): the matrix runs every S with every M on the medium and one M per S on the heavy; the outdated test name was fixed. The orchestrator read that Doxygen-only diff instead of rerunning the reviewer. Critic mergeable after an extra batch with `--arm-item weapon` (the plan's scenes drew the grenade, not the hanging railgun). Taste for you: from directly behind, the medium's railgun sits on the spine and hides the head; the empty arm still rests back-then-down. Item (b) of ISSUE 26-11-17-02 stays open (D13).
+MERGED 2eff3e9, 901 unit + 17 smoke.
+Checklist: STATUS unchanged (summary holds); status/animation.md touched: tube arms clearance sentence; issues touched: 26-11-28-01, 26-11-17-12, 26-11-26-02 closed, 26-11-17-02 trimmed to item (b) with its link retitled; PLAYTEST touched: P-ARM-21, P-ARM-58 known note, P-ARM-81 added; KEYS unchanged; MAP unchanged (no header added or moved); plan deleted; worktree removed; no journals.
+
+## Points of attention
+- Two coders never launch the scene viewer (no display in their sandbox); every visible plan's shots are the orchestrator's, so plans should name exact invocations including non-default flags (`--arm-item weapon` was missing here).
+- A slivers-style render rule needs a picture probe before it is planned as ready: the plan's facet-width premise failed only at the critic.
+- Smoke tests near their 300 s timeout fail while another coder builds; run a plan's full suite only when the other lane is idle.
+- Five locked agent worktrees from earlier runs remain (see `git worktree list`); left untouched.
+
