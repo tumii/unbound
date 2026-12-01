@@ -118,3 +118,8 @@ Checklist: STATUS unchanged (offline tool, summary holds); status/presentation t
 The drawn weapon parts moved into `drawn_weapon_parts.hpp`, which no sim target reaches; muzzles, folded extents and the crossbow grip box are restated from envelope constants and static-asserted equal to the parts. The coder also restated `weaponGripHalfExtents`, a part-table read the plan missed. No fix rounds; reviewer mergeable (the tester's `weaponPartPoses` gap rejected: it lives in animation). Nothing visible, no critic.
 MERGED bc0500c, 903 unit + 17 smoke.
 Checklist: STATUS unchanged (no behaviour change); status unchanged (structure only); issues unchanged (26-09-29-03 link moved with the code); PLAYTEST unchanged; KEYS unchanged; MAP touched (modelling/weapon); plan deleted; worktree removed; no journals.
+
+### PLAN-route-search
+`tools/route_search` finds a fast flag route per map, team and suit: deterministic follower, rollouts through `stepWorld`, parallel pattern search, route JSON and trace TSV with exact replay; katabatic_ta light reaches a clean capture (return 25.6 s). No fix rounds; reviewer mergeable; the plan's enclosed-obstacle stall test is missing (filed) and the smoke test adds about 144 s to //:smoke, as the plan prescribed.
+MERGED f19163c, 906 unit + 18 smoke.
+Checklist: STATUS unchanged (tooling); status/maps touched (route search bullet); issues touched (26-12-01-13 and -14 filed with links); PLAYTEST touched (P-MOV-34); KEYS unchanged; MAP touched (tools/route_search); plan deleted; worktree removed; no journals.

@@ -247,6 +247,14 @@ Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
   - Also: flick the view from level to straight down as fast as possible while holding a gun. The drawn hips follow in about 120 ms while the gun's place follows at once; wrong is an arm visibly stretching or a gun detaching for those frames.
   - Also: fly backward at full speed and look straight down (the head then reaches its limit). On the heavy the helmet's chin edge may touch the yoke (measured up to 10 mm at the limit); say whether it shows.
   - CORE only: the beard while looking down. Down to about 60 degrees it hangs free ahead of the chest; straight down it is hidden between chin and chest (ISSUE 26-11-18-05 (c)). Wrong is strands through the chest or the chin, or strands jumping while the view moves.
+- P-MOV-34 Route search plausibility: judge a found route's plausibility.
+  1. `bazel run //tools/route_search:route_search -- --map katabatic_ta --out generated/routes/katabatic_ta.json --trace generated/routes/katabatic_ta.tsv`.
+  2. Read the stdout line and the JSON's spawn, waypoints and stands.
+  3. In `./play --host` on katabatic_ta (mode ctf, team 1, light suit with the disc S), pick the JSON's spawn point and fly the route by hand, using the TSV's leg column and positions every 5 s as a guide.
+  Results:
+  - Correct: the route is a recognisable sweep (out wide, around behind the enemy flag, ski home), the return time is in the 20-30 s range of the gametypes "routes" row, and a skilled human can fly it.
+  - Wrong: the route hugs a wall, needs a turn faster than a human can make, or the "landings" visibly cost armor that the score does not show.
+  - Over-corrected: a route so conservative that the return time is far above the classic route's.
 - P-WPN-53 Laser off while the left hand is busy: `./play --host`, `testbed`, bots on, third person (C) unless stated; laser = middle mouse held.
   - Medium, loadout melee sword, shotgun, chaingun S, chaingun M; shotgun drawn, hold middle mouse, fire. Correct: the beam and the pointing arm vanish at the shot, the left hand works the breech with no beam, about a second later the beam is back by itself while you keep holding. Wrong: a beam leaving the hand at the breech, pointing forward or sweeping; the laser not back until you release and press again. Over: the beam gone while the hand is free (chaingun S firing with the laser held), or flickering with no reload running. First person, same: no beam line from the screen edge during the break.
   - Same suit with a pistol instead of the shotgun: empty the magazine or press R with the laser held. The beam is off during the magazine change and back right after; single shots with a full magazine keep the beam.
