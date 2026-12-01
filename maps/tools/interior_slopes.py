@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Slopes of classic Tribes interiors: the faces of an interior's solid BSP cells, the wedges that
 fit its visible, axis-aligned slopes (facing up at most WEDGE_MAX_SLOPE_DEG steep, facing down at
 most WEDGE_MAX_DOWN_SLOPE_DEG steep), and the shell boxes cut around those wedges, in the

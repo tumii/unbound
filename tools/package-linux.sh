@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Builds the Linux playtest tarballs (client and dedicated server) in the dev image
 # (tools/docker/Dockerfile), so their glibc and libstdc++ floor is that image's and not the
 # host's, copies them to dist-out/, then unpacks them in the stock image the dev image is built

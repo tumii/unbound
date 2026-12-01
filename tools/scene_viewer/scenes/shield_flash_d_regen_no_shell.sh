@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Same hit as shield_flash_a_t0.sh (agent 1's single chaingun_s round lands on the ego around 505ms,
 # chipping the ego's shield below max but not to 0), sampled at 3600ms -- comfortably past
 # k_shield_regen_delay's 3s no-damage gate (opens ~3505ms), so render::shieldRegenerating(ego) is

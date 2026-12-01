@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 /* Editor.views: plan / x-section / y-section canvas drawing for the browser
  * map editor. The only DOM/canvas code besides
  * editor.js; editor.js owns pointer-event wiring, undo and the property

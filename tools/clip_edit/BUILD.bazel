@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 load("@rules_python//python:defs.bzl", "py_library", "py_test")
 
 # Renders a JSON edit list (cuts, crossfades, titles, music bed) to an mp4 with ffmpeg.

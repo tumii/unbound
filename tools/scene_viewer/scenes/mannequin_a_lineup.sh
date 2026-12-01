@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The proportions of the three mannequins side by side -- light (agent 1, 2.5 m to the suits' left),
 # medium (the ego, centre) and heavy (agent 2, 2.5 m to the suits' right), all standing, facing +x,
 # no gun (only the strapped melee weapon, the one slot the scene viewer cannot leave empty), shot

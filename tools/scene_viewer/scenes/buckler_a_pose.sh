@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The raised buckler's pose, per suit and per current gun. The ego carries the buckler in its melee
 # slot and a gun current (`--slot`), and holds the melee key from 100 ms to 700 ms (`melee_hold`).
 # Shots, for side, front, first and third person: 50 ms the buckler down, its grip resting on the

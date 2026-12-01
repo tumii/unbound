@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Steering a ski lock on the straight half-pipe of `--map ubd_skatepark` (see ski_board_d_half_pipe.sh):
 # a medium suit, viewing along +x with the wall at +y, jets onto the wall and locks; the right key
 # then steers away from the wall, down off the lock and across the pipe floor. Checked with

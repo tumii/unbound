@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 r"""The animated unbound logo: a timeline of actors, the glow colour over time and a standalone
 SVG of any frame.
 

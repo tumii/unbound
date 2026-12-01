@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The shuriken L round in flight, from a fixed side profile: what matters is the STRAIGHT, level
 # trajectory (no gravity drop, no bounce), which a side view shows directly (the flat disc-normal body
 # reads edge-on from the side when flying level, see render/disc_pose.hpp's axis rule). `look:0,0@0`

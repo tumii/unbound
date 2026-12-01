@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Entities in the map's sun or moon: a medium suit seen from the side at 4 m on a moon map
 # (skatepark) and on a map without a sun (ubdev_rolling_hills); 1280x720, shot at 300 ms.
 # Correct: on skatepark the suit is lit by the map: dim and bluish like the floor it stands on, its

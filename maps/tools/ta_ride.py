@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """The ride network of a Tribes: Ascend aqueduct: the half pipes and the mirrored pairs of
 waterway half sections grouped into axis lines, each line's sampled floor split into
 constant-slope trough arcs, and level quarter-turn bends where two perpendicular lines end at

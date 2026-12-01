@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The hold search's capped refinement: from the shipped rows of every suit and class, from a
 // failing medium side-arm seed, and repeated on medium medium. The hold rules themselves are
 // hold_search_test's.

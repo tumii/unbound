@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The melee swing tilts with the latched view pitch instead of always arcing at horizontal pitch.
 # The ego looks 45 degrees UP (`look:0,45@0`) before committing a swing (`fire@100`, current_slot 0
 # is the default loadout's melee slot already, so no `switch` needed) --

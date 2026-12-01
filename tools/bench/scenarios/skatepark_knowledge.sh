@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Bench scenario: 16 agents on skatepark, two lines 150 m apart (inside the 250 m vision range,
 # outside the 25 m spheres), every agent on slot 1 and strafing in 2500 ms segments alternating
 # left and right. Exercises the vision rays of stepKnowledge (every 100 ms). The per-step cost is

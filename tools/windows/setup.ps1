@@ -1,4 +1,6 @@
 #Requires -RunAsAdministrator
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 <#
   Installs everything a clean Windows 10 22H2 / 11 x64 box needs to build and
   play unbound: Visual Studio Build Tools (C++ workload), a pinned LLVM 21.x

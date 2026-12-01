@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Package-level dependency graph for src/unbound: one bazel query, a pure
 collapse/check core (unit-tested by depgraph_test.py), and a small CLI.
 

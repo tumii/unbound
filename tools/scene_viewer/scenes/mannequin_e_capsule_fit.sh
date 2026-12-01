@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The drawn body against the simulation's capsule -- mannequin_a_lineup.sh once with `--suit-model
 # capsule` and once with `--suit-model body`, so the two lineups can be compared frame for frame.
 # Output: <out>/capsule/ and <out>/body/, each as mannequin_a_lineup.sh lays it out. Correct: the

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Every faction's helmet -- each suit alone (ego team 0 MERC, 1 CORE, 2 DEEP), standing, no gun (the
 # strapped melee weapon only), with armour, from the front, the side, a quarter view, a rear quarter and the back at
 # close range (1.5 m from the head, body-frame free camera at head height), plus per suit one side

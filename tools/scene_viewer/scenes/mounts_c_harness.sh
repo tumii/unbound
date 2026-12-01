@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The light's H harness: the breast band wraps round both flanks into the pack and the straps run
 # over the shoulders and down the back into the pack top. Light, mesh mode, front, side and back,
 # 1.5 m away, at 1280x720, only the strapped melee weapon. Output: <out>/<camera>/.

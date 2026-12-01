@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The route search end to end on katabatic_ta: seeds only, then the file round trip and the
 // replay rollout the CLI performs, and the follower's turn limit over the found route's trace.
 

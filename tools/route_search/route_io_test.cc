@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Route JSON round trips and errors, the trace TSV layout and the CLI grammar.
 
 #include "tools/route_search/route_io.hpp"

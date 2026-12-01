@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # What must not change: at 1280x720 and 1920x1080, once with `--suit-model mesh` and once with
 # `--suit-model body`.
 # - fight: the heavy ego (team 1, medium disc launcher) and a light suit (agent 1, team 2, small

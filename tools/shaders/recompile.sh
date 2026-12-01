@@ -1,4 +1,6 @@
 #!/bin/sh
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # ISSUE 26-12-01-16 Checked-in SPIR-V can go stale without failing any gate
 # Regenerates the checked-in .spv files under src/unbound/render/shaders
 # from their .vert/.frag sources. Run this after editing any GLSL shader --

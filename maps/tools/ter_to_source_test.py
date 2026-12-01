@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Tests for maps/tools/ter_to_source.py, exercised on synthetic inputs.
 
 No real Tribes 2 files are needed.

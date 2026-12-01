@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The speed lance held out end to end through the scene runner: a light with the lance and a
 // pistol, `--slot 1`, scripted `melee_hold:300@0` and stepped tick by tick like scene_viewer. While
 // the key is held the lance is out, both hands hold it and the pistol rests; after the release the

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Pipe bends on `--map ubdev_pipe_park`, seen from world cameras at 10, 20 and 40 m: the U corner's outer
 # wall and rim (outer rim at (-20000, 46300, 6300) mm, from the south), and the north bowl at
 # y = 30000 on the bowl straight (arc centre (75000, 0, 6300) mm) from above and behind. The suit is

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Bench scenario: 16 agents on skatepark, two lines 264 m apart (outside the 250 m vision range)
 # on the straight course pipes' floor, every agent on slot 1, nobody moving. Exercises the map
 # cost of 16 agents: the sim's volume queries and the knowledge gates without vision rays. Look at the sim frame mean/p99 and its

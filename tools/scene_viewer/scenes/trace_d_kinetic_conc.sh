@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # A kinetic-grenade direct-hit smoke scene built on trace_a_two_agents.sh's own two-agent pattern
 # (scene_trace, not scene_viewer -- no GPU needed). Agent 1 (light, team 2, `flag=1` -- carries a
 # freshly-seeded team-1 flag) stands still at x=4000mm; the ego (light, team 1, `--grenade

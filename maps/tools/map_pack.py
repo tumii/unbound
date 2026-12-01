@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Packs/unpacks/checks the portable map bundle format:
 a `<name>.unbmap` file is a zip of exactly one `maps/<name>_source/` directory,
 entries stored at the archive root (no directory prefix). Pure stdlib

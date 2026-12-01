@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include "tools/course_dims/maneuvers.hpp"
 
 #include <gtest/gtest.h>

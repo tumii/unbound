@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # hands_b_two_handed_front.sh in first person. The ego's own elbows, forearms and hands draw (body
 # suit model): both forearms rise from below the view toward the medium chaingun, the right hand
 # under its rear, the left hand under its left edge further forward. Correct: two forearms and hands

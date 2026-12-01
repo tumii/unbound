@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Widen the team-1 and team-2 spawn zones of two-team map manifests.
 
 The rule, per team t with own flag f and enemy flag e, in the manifest frame:

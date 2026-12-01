@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Deployables keep the always-on-while-holding, blinking-while-regenerating shield shell: the shield
 # flash applies to suits only. --deployables places a protector turret (full shield, never damaged,
 # so shieldRegenerating is false the whole scene) and a mine near the agent; neither is ever stepped

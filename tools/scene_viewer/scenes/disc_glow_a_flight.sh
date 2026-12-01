@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Disc S/M/L and shuriken L rounds in flight, seen side-on (the disc edge-on when flying level) and
 # from above (face-on), at 1280x720 and 1920x1080, glow_percent 100 and 200. Fired at 1000 ms, well
 # after the 0 ms switch has finished; shots at 990 (before the shot), 1010, 1020, 1030, 1040 and

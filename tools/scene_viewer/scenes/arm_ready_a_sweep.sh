@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The ready of the arm guns sampled across its 400 ms duration, mid detail (--suit-model body),
 # 1280x720: every suit looks to pitch <p> at 0 (<p> in -89, -60, 0, 60, 89) and first switches to the
 # hand-held small gun (slot 2 at 0, so no robot-carried gun is drawn; the default loadout's current

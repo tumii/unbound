@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Smoke: `search --carry --suit light` runs the carry probe end to end, exits 0 and opens its
 // report with the `carry probe:` header line.
 

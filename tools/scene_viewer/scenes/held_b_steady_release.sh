@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The heavy's left hand letting go across the upper edge of its steady interval
 # (k_steady_pitch_intervals), mid detail (--suit-model body), 1280x720, from the side: the chaingun
 # M (alone in slot 1, interval -40..25), pitches 17 to 33 in 2-degree steps. Switch at 0, look to

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Death: death_debris_a_blast_kill.sh's scene with `--suit-model mesh`. Agent 1 (light, team 2)
 # stands at x=5000mm; the ego (heavy, team 1, medium disc launcher) fires an aimed disc at it at
 # 600, 2500, 4500 and 6500 ms until one kills it. Front camera at 13 m, at 1280x720 and 1920x1080.

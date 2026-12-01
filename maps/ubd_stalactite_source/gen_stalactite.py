@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Generates the Stalactite map: a one- and two-flag cave under a stalactite ceiling. Each base's flag stands
 high on an overhang over a sheer cliff, gangways run along the wall behind it, and three ways lead
 down to a round central plateau (a broad ramp, a serpentine path down the cliff with a spur, and a

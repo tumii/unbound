@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Terrain and structures under the map's authored sun or moon: one sun map (rabbit_hole, seen from
 # above at 60 m so its slopes fill the frame), one moon map (skatepark: a pale blue-white disc, low
 # levels) and one map without a sun (ubdev_rolling_hills), the latter two with a medium suit

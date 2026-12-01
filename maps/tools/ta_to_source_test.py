@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Tests for maps/tools/ta_to_source.py from its docstrings and the README section
 "ta_to_source.py", end to end on a synthetic level bundle written into a temp dir.
 

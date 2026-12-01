@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Chaingun L rounds alternate between the ring top of the left and of the right barrel cluster, and
 # the box does not move between shots. Seen from above (--camera top) so both clusters and the
 # rounds' paths are in frame. Timing: the heavy spawns already holding chaingun L (switch:4@0 is a

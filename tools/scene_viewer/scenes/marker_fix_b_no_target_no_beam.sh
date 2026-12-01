@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The ego (team 1) places a marker (throw@100) with nobody hostile in the scene, seen from the side.
 # Frames: 90 (before the placement), 300, 1500, 2500, 2510, 2600. A targetless marker draws no beam.
 # Correct: the turret prop with its emitter ball and NO beam from 300 on.

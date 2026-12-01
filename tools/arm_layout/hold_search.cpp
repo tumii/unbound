@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include "tools/arm_layout/hold_search.hpp"
 
 #include <algorithm>

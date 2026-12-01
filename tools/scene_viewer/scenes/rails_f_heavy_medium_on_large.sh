@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The heavy with two medium guns; the disc launcher M in position 3 is the large carrier's
 # (carrierClass), drawn at 300 after the pistol at 0. Correct: the disc launcher M rides the large
 # arm's claws on a rail, with no trigger grip; the chaingun M stays on its tube stow with its

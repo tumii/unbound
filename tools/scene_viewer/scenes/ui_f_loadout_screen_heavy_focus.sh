@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The loadout screen's two-column layout with row 3 (the Heavy default) selected and its own
 # large-slot weapon (the mortar) focused, so the right column's weapon block (dps/rate/speed/splash)
 # is photographed too, not just the suit/capacity blocks ui_c_loadout_screen.sh already covers. Run

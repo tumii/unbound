@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """dist/BUILD.bazel's :classic_layout_test -- the classic map pack zips' layout test.
 
 For each of unbound-classic-t1.zip, -t2.zip and -ta.zip the file entries must be exactly

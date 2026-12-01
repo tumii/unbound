@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Map select and a high free camera without distance fog: katabatic_t2 map select at 1280x720 and
 # 1920x1080, katabatic_ta and drop map select at 1280x720, raindance_t1 map select at 1920x1080,
 # and raindance_t1 from a free camera 400 m up and 200 m south of the centre looking at it, at

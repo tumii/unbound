@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Each suit with a impaler XS, third person at 720p. `held`: drawn at 300 ms, the bar open
 # across the top of the pistol-sized body. `rest`: a small chaingun drawn, the crossbow on the right
 # forearm with the bar folded back along the spine.

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Unstructured terrain on `--map ubdev_rock_garden`, seen from world cameras: the capsule rocks, the
 # half-buried dome, the trilithon ring, the cliff and the crystal in its west face. The suit is
 # spawned out of every frame.

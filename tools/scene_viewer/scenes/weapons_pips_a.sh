@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The weapons HUD row reading as pips on every row that has a discrete round count. A medium suit
 # carries impaler M (weapon_3), impaler S (weapon_2) and pistol (weapon_1) together. Order matters:
 # an off-hand magazine slot short of a full magazine auto-starts a reload with no press at all

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The tube switch end to end through the scene runner: a medium scripted `switch:1@0`,
 // `switch:2@500`, `switch:1@1000`, stepped like scene_viewer with the presentation folded per tick
 // and the tube poses read at every millisecond: the guns' holder sequences and the end poses.

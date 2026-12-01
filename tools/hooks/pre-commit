@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Installed via tools/install_git_hooks.sh. Formats/lints staged C++
 # files automatically so this doesn't need to be done by hand after
 # every edit.

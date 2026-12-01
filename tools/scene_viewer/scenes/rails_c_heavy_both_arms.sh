@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The heavy draws the mortar on the large arm (switch to slot 4 at 300 after the shotgun at 0), then
 # the arm-slot railgun at 1200. Correct: both arms clamp their gun's rail in the claws, the large
 # arm mirrored on the left; the mortar's own path is the one from before; neither elbow flips; the

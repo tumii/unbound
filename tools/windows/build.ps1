@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 <#
   Builds unbound's client binary. Verifies the toolchain from setup.ps1 is on
   PATH/in the environment, optionally pulls the latest checkout, then runs
