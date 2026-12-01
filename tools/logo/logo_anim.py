@@ -332,3 +332,167 @@ def scene(t):
         elif b.start <= t < b.end:
             actors.update(play(t, b))
     return tuple(actors[i] for i in ACTOR_IDS)
+
+
+# --- shapes, bounds and frames -----------------------------------------------
+
+
+class _Shape(NamedTuple):
+    r"""\brief An actor's local geometry: centre-line pieces in draw order, stroke width, whether
+    only the stroke's outline is drawn (hollow) and the line cap."""
+    pieces: list
+    stroke: float
+    hollow: bool
+    cap: str
+
+
+def _shape(actor_id):
+    r"""\brief The local shape of the actor called actor_id.
+    \pre actor_id is in ACTOR_IDS and is not "shield"; anything else raises KeyError.
+    \detail Letters and the wall are their glyph's centre line at make_logo.STROKE; for the
+    capital U this is the centre line its bounds are measured on, while frames draw
+    make_logo.cap_u_outline()."""
+    if actor_id.startswith("letter-"):
+        return _Shape(_draw_pieces(actor_id[len("letter-"):]), m.STROKE, True, "round")
+    if actor_id == "wall-n1":
+        return _Shape(_draw_pieces("n1"), m.STROKE, True, "round")
+    unit = [("line", (0.0, 0.0), (1.0, 0.0))]
+    if actor_id.startswith("flame-"):
+        return _Shape(unit, PROP_STROKE, True, "round")
+    shapes = {
+        "capsule": _Shape([("line", (-CAPSULE_HALF, 0.0), (CAPSULE_HALF, 0.0))], CAPSULE_STROKE,
+                          True, "round"),
+        "disc-o": _Shape(m.circle_pieces(0.0, 0.0, DISC_R), PROP_STROKE, True, "round"),
+        "disc-d": _Shape(m.circle_pieces(0.0, 0.0, DISC_R), PROP_STROKE, True, "round"),
+        "grenade": _Shape(m.circle_pieces(0.0, 0.0, GRENADE_R), PROP_STROKE, True, "round"),
+        "patch": _Shape(m.circle_pieces(0.0, 0.0, PATCH_R), PROP_STROKE, True, "round"),
+        "flash-o": _Shape(m.circle_pieces(0.0, 0.0, m.R), PROP_STROKE, True, "round"),
+        "grapple": _Shape(unit, GRAPPLE_STROKE, False, "butt"),
+    }
+    return shapes[actor_id]
+
+
+def _shield_length():
+    r"""\brief The length of the shield's edge, walked along make_logo.shield_outline_points()."""
+    points = [(x, y) for x, y, _ in m.shield_outline_points()]
+    return sum(math.dist(a, b) for a, b in zip(points, points[1:] + points[:1]))
+
+
+def actor_bounds(actor):
+    r"""\brief (xmin, ymin, xmax, ymax) of the actor's drawn stroke after its pose: the drawn
+    centre-line samples (at most make_logo.SAMPLE_STEP apart in local space), posed, widened by
+    half the stroke width times the pose's largest scale. For an actor with draw 0, the bounds
+    of its undrawn centre line.
+    \detail The capital U is measured on its centre line (make_logo.glyph_pieces("U")). The
+    shield is the extent of its whole outline, whatever its draw."""
+    if actor.id == "shield":
+        g = m.shield_geometry()
+        return g["left"], g["top_left"], g["right"], g["tip"]
+    shape = _shape(actor.id)
+    shares = _piece_shares(shape.pieces, actor.draw if actor.draw > 0.0 else 1.0)
+    points = []
+    for piece, share in zip(shape.pieces, shares):
+        if share > 0.0:
+            points += [_apply(actor.pose, p) for p in m.sample_piece(_piece_part(piece, share))]
+    pad = shape.stroke / 2 * max(abs(actor.pose.sx), abs(actor.pose.sy))
+    xs = [x for x, _ in points]
+    ys = [y for _, y in points]
+    return min(xs) - pad, min(ys) - pad, max(xs) + pad, max(ys) + pad
+
+
+def _stroke_paths(shape, draw, outer):
+    r"""\brief The mask paths of a shape at draw fraction `draw`: the full stroke in white
+    (outer) or the stroke less its outline in black, dashed by the drawing rule when draw < 1."""
+    width = shape.stroke if outer else shape.stroke - 2 * m.OUTLINE
+    colour = "#fff" if outer else "#000"
+    out = []
+    for piece, share in zip(shape.pieces, _piece_shares(shape.pieces, draw)):
+        if share <= 0.0:
+            continue
+        dash = ""
+        if draw < 1.0:
+            length = _piece_length(piece)
+            dash = (f' stroke-dasharray="{m.f(length)} {m.f(length)}" '
+                    f'stroke-dashoffset="{m.f(length * (1 - share))}"')
+        out.append(f'<path d="{m.piece_d(piece)}" fill="none" stroke="{colour}" '
+                   f'stroke-width="{m.f(width)}" stroke-linecap="{shape.cap}"{dash}/>')
+    return "".join(out)
+
+
+def _actor_svg(actor, colour, box):
+    r"""\brief One visible actor other than the shield as (defs, body): its mask "f-<id>-m"
+    holding one posed group of strokes, and its group "f-<id>" holding the masked glowing rect."""
+    defs = ""
+    if actor.id == "letter-U":
+        clip = "f-letter-U-c"
+        defs = f'<clipPath id="{clip}"><path d="{m.cap_u_outline()}"/></clipPath>'
+        strokes = (f'<path d="{m.cap_u_outline()}" fill="none" stroke="#fff" '
+                   f'stroke-width="{m.f(2 * m.OUTLINE)}" stroke-linejoin="miter" '
+                   f'stroke-miterlimit="20" clip-path="url(#{clip})"/>')
+    else:
+        shape = _shape(actor.id)
+        strokes = _stroke_paths(shape, actor.draw, True)
+        if shape.hollow:
+            strokes += _stroke_paths(shape, actor.draw, False)
+    defs += (f'<mask id="f-{actor.id}-m" maskUnits="userSpaceOnUse" {box}>'
+             f'<g transform="{pose_transform(actor.pose)}">{strokes}</g></mask>')
+    body = (f'<g id="f-{actor.id}" opacity="{m.f(actor.opacity)}"><g filter="url(#f-glow)">'
+            f'<rect {box} fill="{colour}" mask="url(#f-{actor.id}-m)"/></g></g>')
+    return defs, body
+
+
+def _shield_svg(actor, colour):
+    r"""\brief The shield as (defs, body): the black fill at the actor's opacity and, in front of
+    it, the glowing edge band dashed to the actor's draw."""
+    path = m.shield_path()
+    defs = f'<clipPath id="f-shield-c"><path d="{path}"/></clipPath>'
+    body = (f'<g id="f-shield" opacity="1"><path d="{path}" fill="{m.SHIELD_FILL}" '
+            f'fill-opacity="{m.f(actor.opacity)}"/>')
+    if actor.draw > 0.0:
+        dash = ""
+        if actor.draw < 1.0:
+            length = _shield_length()
+            dash = (f' stroke-dasharray="{m.f(length)} {m.f(length)}" '
+                    f'stroke-dashoffset="{m.f(length * (1 - actor.draw))}"')
+        body += (f'<g filter="url(#f-glow)"><path d="{path}" fill="none" stroke="{colour}" '
+                 f'stroke-width="{m.f(2 * m.OUTLINE)}" clip-path="url(#f-shield-c)"{dash}/></g>')
+    return defs, body + "</g>"
+
+
+def frame_svg(t, width, height, background=None):
+    r"""\brief A standalone SVG of the scene at time t.
+    \detail Root <svg> has width, height and viewBox = view_box() (numbers with make_logo.f()),
+    role="img" and aria-label="unbound"; every id starts with "f-". One glow filter "f-glow" with
+    filterUnits="userSpaceOnUse" and the view box as its region. background None draws no
+    backdrop; a colour adds <rect id="f-bg"> over the whole view box, first in the body.
+    Each actor with opacity > 0 has a mask "f-<actor id>-m" holding one
+    <g transform="pose_transform(actor.pose)"> with its strokes (dashed by the drawing rule), and a
+    group <g id="f-<actor id>" opacity="f(opacity)"> holding the masked rect in glow_rgb(t). The
+    shield is the exception: it is drawn while its draw or its opacity is above 0, its group has
+    opacity 1, and its black fill path (make_logo.shield_path()) carries the fill opacity behind
+    the edge, whose dash follows the drawing rule with the shield's draw. The capital U's mask
+    holds make_logo.cap_u_outline() clipped by the clip path "f-letter-U-c"."""
+    x0, y0, w, h = view_box()
+    box = f'x="{m.f(x0)}" y="{m.f(y0)}" width="{m.f(w)}" height="{m.f(h)}"'
+    colour = "#%02x%02x%02x" % glow_rgb(t)
+    defs = [f'<filter id="f-glow" filterUnits="userSpaceOnUse" {box}>'
+            '<feGaussianBlur in="SourceGraphic" stdDeviation="2.2" result="blur"/>'
+            '<feMerge><feMergeNode in="blur"/><feMergeNode in="blur"/>'
+            '<feMergeNode in="SourceGraphic"/></feMerge></filter>']
+    body = []
+    if background is not None:
+        body.append(f'<rect id="f-bg" {box} fill="{background}"/>')
+    for actor in scene(t):
+        if actor.id == "shield":
+            if actor.draw <= 0.0 and actor.opacity <= 0.0:
+                continue
+            part = _shield_svg(actor, colour)
+        elif actor.opacity > 0.0:
+            part = _actor_svg(actor, colour, box)
+        else:
+            continue
+        defs.append(part[0])
+        body.append(part[1])
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
+            f'viewBox="{m.f(x0)} {m.f(y0)} {m.f(w)} {m.f(h)}" role="img" aria-label="unbound">'
+            f"<defs>{''.join(defs)}</defs>{''.join(body)}</svg>\n")
