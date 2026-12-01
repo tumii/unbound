@@ -71,6 +71,40 @@ TEST(LoopVoiceTest, LauncherShellFlybyHasTheGrenadesTimbre) {
     }
 }
 
+// The heavy bullet's fly-by has the light bullet's timbre with a lower band centre: at equal
+// placement and pitch factor it renders differently and crosses zero less often.
+TEST(LoopVoiceTest, HeavyBulletFlybyCrossesZeroLessOftenThanTheLight) {
+    ASSERT_EQ(weapon::projectile(weapon::WeaponType::k_revolver),
+              weapon::ProjectileType::k_bullet_heavy);
+    ASSERT_EQ(weapon::projectile(weapon::WeaponType::k_pistol),
+              weapon::ProjectileType::k_bullet_light);
+    constexpr int k_frames = 4410;
+    auto render = [](weapon::WeaponType w) {
+        LoopVoice voice(LoopKind::k_flyby, 44'100, w);
+        voice.setPlacement({1.0F, 1.0F});
+        voice.setPitchFactor(1.0);
+        voice.attack();
+        std::vector<float> out(2u * k_frames, 0.0F);
+        voice.render(&out, k_frames);
+        return out;
+    };
+    auto left_sign_changes = [](std::vector<float> const& out) {
+        int changes = 0;
+        float prev = 0.0F;
+        for (std::size_t i = 0; i < out.size(); i += 2) {
+            float const s = out[i];
+            if (s == 0.0F) continue;
+            if (prev != 0.0F && (s > 0.0F) != (prev > 0.0F)) ++changes;
+            prev = s;
+        }
+        return changes;
+    };
+    std::vector<float> const heavy = render(weapon::WeaponType::k_revolver);
+    std::vector<float> const light = render(weapon::WeaponType::k_pistol);
+    EXPECT_NE(heavy, light);
+    EXPECT_LT(left_sign_changes(heavy), left_sign_changes(light));
+}
+
 // Release fades the voice out to silence, then it reports finished (droppable).
 TEST(LoopVoiceTest, ReleaseFadesToSilence) {
     LoopVoice voice(LoopKind::k_attach, 1000);
