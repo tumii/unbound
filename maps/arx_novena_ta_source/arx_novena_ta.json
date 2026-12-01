@@ -38,90 +38,6 @@
     {
       "kind": "box",
       "center_mm": [
-        -362000.0,
-        -56000.0,
-        75000.0
-      ],
-      "half_mm": [
-        6000.0,
-        4000.0,
-        9000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -379000.0,
-        -55000.0,
-        85000.0
-      ],
-      "half_mm": [
-        5000.0,
-        3000.0,
-        9000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -362000.0,
-        -42000.0,
-        75000.0
-      ],
-      "half_mm": [
-        6000.0,
-        10000.0,
-        9000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -379000.0,
-        -51000.0,
-        85000.0
-      ],
-      "half_mm": [
-        5000.0,
-        1000.0,
-        9000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -349000.0,
-        -28000.0,
-        89000.0
-      ],
-      "half_mm": [
-        11000.0,
-        6000.0,
-        5000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -343000.0,
-        -28000.0,
-        79000.0
-      ],
-      "half_mm": [
-        13000.0,
-        6000.0,
-        5000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
         -334000.0,
         -28000.0,
         87000.0
@@ -130,20 +46,6 @@
         4000.0,
         6000.0,
         3000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -358000.0,
-        -27000.0,
-        79000.0
-      ],
-      "half_mm": [
-        2000.0,
-        5000.0,
-        5000.0
       ],
       "ground_relative": false
     },
@@ -354,76 +256,6 @@
         1000.0,
         1715.026,
         428.008
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -353125.211,
-        -7284.974,
-        57000.0
-      ],
-      "half_mm": [
-        14874.789,
-        715.026,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -353125.211,
-        -4569.947,
-        57000.0
-      ],
-      "half_mm": [
-        14874.789,
-        2000.0,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -353125.211,
-        -569.947,
-        57000.0
-      ],
-      "half_mm": [
-        14874.789,
-        2000.0,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -353125.211,
-        3430.053,
-        57000.0
-      ],
-      "half_mm": [
-        14874.789,
-        2000.0,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -353125.211,
-        6715.026,
-        57000.0
-      ],
-      "half_mm": [
-        14874.789,
-        1284.974,
-        1000.0
       ],
       "ground_relative": false
     },
@@ -654,34 +486,6 @@
     {
       "kind": "box",
       "center_mm": [
-        -353125.211,
-        8715.026,
-        57000.0
-      ],
-      "half_mm": [
-        14874.789,
-        715.026,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -353125.211,
-        10715.026,
-        57000.0
-      ],
-      "half_mm": [
-        14874.789,
-        1284.974,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
         -336250.421,
         8715.026,
         57571.992
@@ -696,76 +500,6 @@
     {
       "kind": "box",
       "center_mm": [
-        -353120.0,
-        16240.004,
-        57000.0
-      ],
-      "half_mm": [
-        14880.0,
-        4240.004,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -353120.0,
-        21240.003,
-        57000.0
-      ],
-      "half_mm": [
-        14880.0,
-        759.996,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -353120.0,
-        33000.0,
-        57000.0
-      ],
-      "half_mm": [
-        14880.0,
-        11000.0,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -341000.0,
-        45000.0,
-        55000.0
-      ],
-      "half_mm": [
-        1000.0,
-        5000.0,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -340120.0,
-        47000.0,
-        57000.0
-      ],
-      "half_mm": [
-        1880.0,
-        3000.0,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
         -339000.211,
         389560.0,
         49000.0
@@ -773,20 +507,6 @@
       "half_mm": [
         999.789,
         440.0,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        340120.0,
-        -46000.0,
-        55000.0
-      ],
-      "half_mm": [
-        1880.0,
-        4000.0,
         1000.0
       ],
       "ground_relative": false
@@ -871,34 +591,6 @@
       "half_mm": [
         999.936,
         364.972,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        339999.936,
-        -6239.981,
-        57000.0
-      ],
-      "half_mm": [
-        2000.064,
-        14239.981,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        355000.0,
-        -18000.0,
-        57000.0
-      ],
-      "half_mm": [
-        13000.0,
-        26000.0,
         1000.0
       ],
       "ground_relative": false
@@ -1396,648 +1088,6 @@
     {
       "kind": "box",
       "center_mm": [
-        345000.0,
-        28000.0,
-        82000.0
-      ],
-      "half_mm": [
-        15000.0,
-        6000.0,
-        8000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        349000.0,
-        28000.0,
-        92000.0
-      ],
-      "half_mm": [
-        11000.0,
-        6000.0,
-        2000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        362000.0,
-        46000.0,
-        70000.0
-      ],
-      "half_mm": [
-        6000.0,
-        14000.0,
-        4000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        364000.0,
-        46000.0,
-        79000.0
-      ],
-      "half_mm": [
-        4000.0,
-        14000.0,
-        5000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        358000.0,
-        47000.0,
-        79000.0
-      ],
-      "half_mm": [
-        2000.0,
-        13000.0,
-        5000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        379000.0,
-        54000.0,
-        85000.0
-      ],
-      "half_mm": [
-        5000.0,
-        4000.0,
-        9000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -370458.487,
-        -72111.548,
-        89378.499
-      ],
-      "half_mm": [
-        281.131,
-        7648.95,
-        378.499
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        0.0,
-        -187.447,
-        0.0,
-        -150.576
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -370959.749,
-        -69580.459,
-        88500.0
-      ],
-      "half_mm": [
-        4840.066,
-        10180.039,
-        500.0
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        200.0,
-        282.051,
-        0.0,
-        -198.912
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -375420.571,
-        -69880.249,
-        87500.0
-      ],
-      "half_mm": [
-        420.571,
-        9880.249,
-        500.0
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        178.004,
-        0.0,
-        0.0,
-        0.0
-      ]
-    },
-    {
-      "kind": "frustum",
-      "center_mm": [
-        -349201.872,
-        -11173.45,
-        69500.0
-      ],
-      "bottom_radius_mm": 6033.939,
-      "top_radius_mm": 5191.315,
-      "half_height_mm": 500.0,
-      "ground_relative": false
-    },
-    {
-      "kind": "frustum",
-      "center_mm": [
-        -341066.223,
-        -23249.935,
-        74500.0
-      ],
-      "bottom_radius_mm": 2078.004,
-      "top_radius_mm": 1399.491,
-      "half_height_mm": 500.0,
-      "ground_relative": false
-    },
-    {
-      "kind": "frustum",
-      "center_mm": [
-        -353685.848,
-        -12383.021,
-        65000.0
-      ],
-      "bottom_radius_mm": 5808.136,
-      "top_radius_mm": 4739.113,
-      "half_height_mm": 1000.0,
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -378639.771,
-        -54350.105,
-        94370.199
-      ],
-      "half_mm": [
-        4757.255,
-        4405.43,
-        1370.199
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        2731.834,
-        2731.834,
-        4101.293,
-        2740.398
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -383603.232,
-        -1760.273,
-        64563.007
-      ],
-      "half_mm": [
-        396.768,
-        239.727,
-        5119.007
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -361562.532,
-        45500.0,
-        56517.251
-      ],
-      "half_mm": [
-        20277.635,
-        2500.0,
-        1231.253
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -373895.35,
-        39479.456,
-        66982.501
-      ],
-      "half_mm": [
-        1104.65,
-        279.614,
-        1797.498
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -358879.334,
-        34855.818,
-        61412.501
-      ],
-      "half_mm": [
-        1614.449,
-        1816.428,
-        412.501
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        -208.215,
-        -206.251,
-        0.0,
-        -165.0
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -358879.334,
-        23519.425,
-        61412.501
-      ],
-      "half_mm": [
-        1614.449,
-        1240.043,
-        412.501
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        -208.215,
-        -206.251,
-        0.0,
-        0.0
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -359019.908,
-        29874.877,
-        59500.0
-      ],
-      "half_mm": [
-        2659.96,
-        8125.123,
-        1500.0
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        0.0,
-        0.0,
-        -2250.0,
-        0.0
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -361179.974,
-        31059.731,
-        57700.001
-      ],
-      "half_mm": [
-        4820.026,
-        9940.269,
-        299.999
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -374500.0,
-        29994.777,
-        65372.596
-      ],
-      "half_mm": [
-        500.0,
-        2754.672,
-        7372.596
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        0.0,
-        0.0,
-        -1.429,
-        0.0
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -370500.0,
-        19500.0,
-        57500.0
-      ],
-      "half_mm": [
-        4500.0,
-        21500.0,
-        500.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -370500.0,
-        19500.0,
-        56611.0
-      ],
-      "half_mm": [
-        500.0,
-        21500.0,
-        389.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -378882.47,
-        34714.126,
-        75380.0
-      ],
-      "half_mm": [
-        4357.578,
-        6554.284,
-        1380.001
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        2760.001,
-        2760.001,
-        0.0,
-        2760.001
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -378500.0,
-        31750.0,
-        73000.0
-      ],
-      "half_mm": [
-        3500.0,
-        8250.0,
-        1000.0
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        0.0,
-        0.0,
-        6000.0,
-        0.0
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -382496.938,
-        40239.688,
-        65000.0
-      ],
-      "half_mm": [
-        256.893,
-        239.688,
-        7000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -378500.0,
-        40500.0,
-        57574.253
-      ],
-      "half_mm": [
-        3500.0,
-        500.0,
-        174.251
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -379000.0,
-        31500.0,
-        64700.001
-      ],
-      "half_mm": [
-        4000.0,
-        8500.0,
-        7299.999
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -379470.084,
-        22639.691,
-        70000.0
-      ],
-      "half_mm": [
-        4029.916,
-        360.309,
-        1000.0
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        2000.0,
-        0.0,
-        0.0,
-        0.0
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -379000.0,
-        22500.0,
-        63200.001
-      ],
-      "half_mm": [
-        4000.0,
-        500.0,
-        5799.999
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -383500.0,
-        27639.691,
-        64500.0
-      ],
-      "half_mm": [
-        500.0,
-        5360.309,
-        5500.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -366677.553,
-        -38444.041,
-        75512.875
-      ],
-      "half_mm": [
-        322.447,
-        121.877,
-        247.874
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        0.0,
-        127.618,
-        -131.599,
-        138.809
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -348462.5,
-        -19500.0,
-        93500.0
-      ],
-      "half_mm": [
-        9537.5,
-        4500.0,
-        2500.0
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        0.0,
-        1214.286,
-        0.0,
-        0.0
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -358379.92,
-        -18500.0,
-        95000.0
-      ],
-      "half_mm": [
-        379.919,
-        4500.0,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -359150.0,
-        -12500.0,
-        82000.0
-      ],
-      "half_mm": [
-        1150.0,
-        500.0,
-        2000.0
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        1600.0,
-        0.0,
-        0.0,
-        0.0
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -359000.0,
-        -18500.0,
-        87000.0
-      ],
-      "half_mm": [
-        1000.0,
-        5500.0,
-        7000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -362080.024,
-        -18000.0,
-        84000.0
-      ],
-      "half_mm": [
-        2080.024,
-        4000.0,
-        1000.0
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        2000.0,
-        0.0,
-        0.0,
-        0.0
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -362000.0,
-        -17583.333,
-        81500.0
-      ],
-      "half_mm": [
-        2000.0,
-        6416.667,
-        1500.0
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        0.0,
-        0.0,
-        0.0,
-        3000.0
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -358500.0,
-        -11505.948,
-        58200.001
-      ],
-      "half_mm": [
-        500.0,
-        4258.132,
-        799.999
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        0.0,
-        0.0,
-        28.333,
-        0.0
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
         -330619.965,
         -29500.0,
         89378.499
@@ -2076,26 +1126,6 @@
         7262.268
       ],
       "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -347675.0,
-        -29098.415,
-        93870.199
-      ],
-      "half_mm": [
-        8325.0,
-        5098.415,
-        1870.199
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        0.0,
-        2618.279,
-        3740.398,
-        0.0
-      ]
     },
     {
       "kind": "box",
@@ -2190,1922 +1220,6 @@
     {
       "kind": "box",
       "center_mm": [
-        -357126.395,
-        -28098.415,
-        94870.199
-      ],
-      "half_mm": [
-        1126.395,
-        4098.415,
-        870.199
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        1734.959,
-        0.0,
-        1740.398,
-        0.0
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -357500.0,
-        -29098.415,
-        93000.0
-      ],
-      "half_mm": [
-        1500.0,
-        5098.415,
-        1000.0
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        0.0,
-        0.0,
-        2000.0,
-        0.0
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -356500.0,
-        -32883.815,
-        90000.0
-      ],
-      "half_mm": [
-        500.0,
-        883.815,
-        2000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -361500.0,
-        -46090.278,
-        85660.0
-      ],
-      "half_mm": [
-        5500.0,
-        12909.721,
-        2340.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -358500.0,
-        -25624.271,
-        71612.499
-      ],
-      "half_mm": [
-        500.0,
-        1624.271,
-        7387.501
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        0.0,
-        0.0,
-        369.375,
-        0.0
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -362000.0,
-        -26000.0,
-        73612.499
-      ],
-      "half_mm": [
-        3000.0,
-        2000.0,
-        9387.501
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -365869.904,
-        -27500.0,
-        81500.0
-      ],
-      "half_mm": [
-        869.904,
-        500.0,
-        500.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -366000.0,
-        -26000.0,
-        72612.499
-      ],
-      "half_mm": [
-        1000.0,
-        2000.0,
-        8387.501
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -363135.072,
-        -29960.271,
-        74365.916
-      ],
-      "half_mm": [
-        3864.928,
-        1960.271,
-        8365.916
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -371000.0,
-        -60500.0,
-        87500.0
-      ],
-      "half_mm": [
-        4000.0,
-        3500.0,
-        500.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -375399.9,
-        -56500.0,
-        85620.0
-      ],
-      "half_mm": [
-        399.901,
-        500.0,
-        380.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -370500.0,
-        -9500.0,
-        68500.0
-      ],
-      "half_mm": [
-        3500.0,
-        500.0,
-        1500.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -367579.919,
-        -33610.283,
-        71516.502
-      ],
-      "half_mm": [
-        420.081,
-        389.717,
-        228.501
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -367365.119,
-        -24500.0,
-        75000.0
-      ],
-      "half_mm": [
-        365.119,
-        2500.0,
-        4000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -371000.0,
-        -29250.0,
-        69000.0
-      ],
-      "half_mm": [
-        3000.0,
-        1750.0,
-        1000.0
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        0.0,
-        0.0,
-        0.0,
-        2000.0
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -371000.0,
-        -26384.401,
-        66500.0
-      ],
-      "half_mm": [
-        3000.0,
-        1384.401,
-        500.0
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        0.0,
-        0.0,
-        174.0,
-        0.0
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -370500.0,
-        -20250.0,
-        63000.0
-      ],
-      "half_mm": [
-        3500.0,
-        1750.0,
-        1000.0
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        0.0,
-        0.0,
-        0.0,
-        2000.0
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -370500.0,
-        -12000.0,
-        58500.0
-      ],
-      "half_mm": [
-        3500.0,
-        3000.0,
-        500.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -370500.0,
-        -7500.0,
-        57500.0
-      ],
-      "half_mm": [
-        3500.0,
-        5500.0,
-        500.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -370500.0,
-        -5500.0,
-        56611.0
-      ],
-      "half_mm": [
-        500.0,
-        3500.0,
-        389.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -379919.893,
-        -34800.63,
-        96374.266
-      ],
-      "half_mm": [
-        978.583,
-        978.583,
-        3374.266
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        119.505,
-        119.505,
-        119.505,
-        119.505
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -378639.893,
-        -44500.0,
-        92378.127
-      ],
-      "half_mm": [
-        1358.0,
-        5500.0,
-        378.127
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -379441.489,
-        -44402.441,
-        89500.0
-      ],
-      "half_mm": [
-        5251.657,
-        5402.441,
-        1500.0
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        3150.0,
-        0.0,
-        -0.291,
-        0.0
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -379500.0,
-        -35738.272,
-        82500.0
-      ],
-      "half_mm": [
-        3500.0,
-        14065.544,
-        5500.0
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        0.0,
-        0.0,
-        -1.066,
-        1200.0
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -383463.46,
-        -42500.0,
-        85500.0
-      ],
-      "half_mm": [
-        463.46,
-        2500.0,
-        500.0
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        -252.381,
-        0.0,
-        0.0,
-        0.0
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -383033.702,
-        -40000.0,
-        81000.0
-      ],
-      "half_mm": [
-        50.0,
-        5000.0,
-        4000.0
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        -1391.702,
-        16.298,
-        0.0,
-        0.0
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -383500.0,
-        -47401.957,
-        83000.0
-      ],
-      "half_mm": [
-        500.0,
-        2401.957,
-        5000.0
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        0.0,
-        0.0,
-        -0.969,
-        0.0
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -378500.0,
-        -12000.0,
-        73500.0
-      ],
-      "half_mm": [
-        2500.0,
-        5000.0,
-        500.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -374500.0,
-        -9005.08,
-        69372.596
-      ],
-      "half_mm": [
-        500.0,
-        2754.92,
-        3372.596
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        0.0,
-        0.0,
-        0.0,
-        -43.364
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -374500.0,
-        -20245.227,
-        63002.0
-      ],
-      "half_mm": [
-        500.0,
-        1754.773,
-        857.002
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        0.0,
-        0.0,
-        0.0,
-        2565.191
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -374594.916,
-        -9021.152,
-        63500.0
-      ],
-      "half_mm": [
-        405.084,
-        2738.848,
-        2500.0
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        0.0,
-        0.0,
-        0.0,
-        -32.144
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -379500.0,
-        -12000.0,
-        63000.0
-      ],
-      "half_mm": [
-        4500.0,
-        10000.0,
-        3000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -378500.0,
-        -24500.0,
-        65000.0
-      ],
-      "half_mm": [
-        3500.0,
-        2500.0,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -378693.233,
-        -9500.0,
-        58700.001
-      ],
-      "half_mm": [
-        3693.233,
-        7500.0,
-        1299.999
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        -1733.332,
-        0.0,
-        0.0,
-        0.0
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -379000.0,
-        -19000.0,
-        68000.0
-      ],
-      "half_mm": [
-        5000.0,
-        17000.0,
-        3000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -379000.0,
-        -21000.0,
-        72000.0
-      ],
-      "half_mm": [
-        5000.0,
-        15000.0,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -382479.946,
-        33500.0,
-        72000.0
-      ],
-      "half_mm": [
-        479.946,
-        7500.0,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -379000.0,
-        -30969.689,
-        74000.0
-      ],
-      "half_mm": [
-        5000.0,
-        14969.689,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -382479.946,
-        37019.695,
-        74000.0
-      ],
-      "half_mm": [
-        479.946,
-        3980.305,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -379000.0,
-        -34000.279,
-        76000.0
-      ],
-      "half_mm": [
-        5000.0,
-        11999.722,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -369000.0,
-        42000.0,
-        57480.0
-      ],
-      "half_mm": [
-        13000.0,
-        2000.0,
-        480.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -380000.0,
-        -37000.0,
-        70495.5
-      ],
-      "half_mm": [
-        2000.0,
-        1000.0,
-        2504.5
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -378520.022,
-        -4035.42,
-        71990.001
-      ],
-      "half_mm": [
-        3479.978,
-        1964.58,
-        990.001
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -379000.0,
-        -9000.0,
-        74974.187
-      ],
-      "half_mm": [
-        3000.0,
-        3000.0,
-        1974.187
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -380000.0,
-        -36000.0,
-        89000.0
-      ],
-      "half_mm": [
-        2000.0,
-        4000.0,
-        2000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -380000.0,
-        -42000.0,
-        92000.0
-      ],
-      "half_mm": [
-        2000.0,
-        8000.0,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -378039.9,
-        -31000.0,
-        87998.596
-      ],
-      "half_mm": [
-        1960.1,
-        1000.0,
-        998.596
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -379498.946,
-        -33440.279,
-        92000.0
-      ],
-      "half_mm": [
-        498.946,
-        559.722,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -377000.0,
-        -45000.249,
-        92000.0
-      ],
-      "half_mm": [
-        1000.0,
-        4999.751,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -375000.0,
-        -9000.0,
-        58040.001
-      ],
-      "half_mm": [
-        1000.0,
-        7000.0,
-        959.999
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -375000.0,
-        -13000.0,
-        60000.0
-      ],
-      "half_mm": [
-        1000.0,
-        7000.0,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -371000.0,
-        -24000.0,
-        64000.0
-      ],
-      "half_mm": [
-        5000.0,
-        2000.0,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -375000.0,
-        -35953.252,
-        79000.0
-      ],
-      "half_mm": [
-        1000.0,
-        13952.696,
-        2000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -375000.0,
-        -38000.0,
-        83000.0
-      ],
-      "half_mm": [
-        1000.0,
-        12000.0,
-        2000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -371000.0,
-        -52000.0,
-        84000.0
-      ],
-      "half_mm": [
-        5000.0,
-        2000.0,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -374974.9,
-        -58000.0,
-        86012.5
-      ],
-      "half_mm": [
-        974.9,
-        4000.0,
-        987.499
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -375000.1,
-        -42480.953,
-        86000.0
-      ],
-      "half_mm": [
-        999.9,
-        7424.995,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -375000.1,
-        -42952.974,
-        88000.0
-      ],
-      "half_mm": [
-        999.9,
-        6952.974,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -375520.022,
-        -48000.0,
-        91480.001
-      ],
-      "half_mm": [
-        479.978,
-        2000.0,
-        480.001
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -366000.0,
-        -16000.0,
-        60000.0
-      ],
-      "half_mm": [
-        8000.0,
-        4000.0,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -370000.0,
-        -25000.0,
-        66000.0
-      ],
-      "half_mm": [
-        4000.0,
-        1000.0,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -372000.0,
-        -32000.0,
-        70000.0
-      ],
-      "half_mm": [
-        2000.0,
-        2000.0,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -371000.0,
-        -34000.0,
-        71990.001
-      ],
-      "half_mm": [
-        3000.0,
-        2000.0,
-        990.001
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -372000.0,
-        -38490.877,
-        74000.0
-      ],
-      "half_mm": [
-        2000.0,
-        1489.664,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -372000.0,
-        -40498.163,
-        76000.0
-      ],
-      "half_mm": [
-        2000.0,
-        2497.477,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -372000.0,
-        -43500.0,
-        78000.0
-      ],
-      "half_mm": [
-        2000.0,
-        2500.0,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -372000.0,
-        -46981.059,
-        80000.0
-      ],
-      "half_mm": [
-        2000.0,
-        1979.518,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -370000.0,
-        -49000.0,
-        82000.0
-      ],
-      "half_mm": [
-        4000.0,
-        1000.0,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -370000.0,
-        -57000.0,
-        86000.0
-      ],
-      "half_mm": [
-        4000.0,
-        3000.0,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -371000.0,
-        42000.0,
-        56021.499
-      ],
-      "half_mm": [
-        1000.0,
-        2000.0,
-        978.501
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -370479.935,
-        -36500.606,
-        72495.746
-      ],
-      "half_mm": [
-        479.935,
-        500.606,
-        504.254
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -371000.0,
-        -50960.289,
-        82520.002
-      ],
-      "half_mm": [
-        1000.0,
-        960.289,
-        479.998
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -369000.0,
-        -55000.0,
-        84000.0
-      ],
-      "half_mm": [
-        3000.0,
-        1000.0,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -368000.0,
-        -30960.271,
-        70000.0
-      ],
-      "half_mm": [
-        2000.0,
-        960.271,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -368504.92,
-        -37500.606,
-        74503.001
-      ],
-      "half_mm": [
-        1495.081,
-        499.394,
-        496.999
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -368000.0,
-        -39500.342,
-        76000.0
-      ],
-      "half_mm": [
-        2000.0,
-        1499.657,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -368504.92,
-        -42438.351,
-        77989.501
-      ],
-      "half_mm": [
-        1495.081,
-        1438.351,
-        989.501
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -368504.92,
-        -46000.77,
-        79980.001
-      ],
-      "half_mm": [
-        1495.081,
-        999.229,
-        980.001
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -367000.0,
-        -10000.0,
-        58040.001
-      ],
-      "half_mm": [
-        1000.0,
-        8000.0,
-        959.999
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -363000.0,
-        -21000.0,
-        70000.0
-      ],
-      "half_mm": [
-        5000.0,
-        1000.0,
-        11000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -348508.004,
-        -9000.0,
-        66000.0
-      ],
-      "half_mm": [
-        19491.996,
-        3000.0,
-        7000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -363000.0,
-        -16000.0,
-        68000.0
-      ],
-      "half_mm": [
-        5000.0,
-        4000.0,
-        7000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -367000.0,
-        -27000.0,
-        68000.0
-      ],
-      "half_mm": [
-        1000.0,
-        1000.0,
-        3000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -363000.0,
-        -23000.0,
-        73000.0
-      ],
-      "half_mm": [
-        5000.0,
-        1000.0,
-        8000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -367000.0,
-        -29960.271,
-        68000.0
-      ],
-      "half_mm": [
-        1000.0,
-        1960.271,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -367000.0,
-        -25000.0,
-        69000.0
-      ],
-      "half_mm": [
-        1000.0,
-        1000.0,
-        2000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -367000.0,
-        -29000.0,
-        70000.0
-      ],
-      "half_mm": [
-        1000.0,
-        1000.0,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -367504.92,
-        -34527.979,
-        72485.747
-      ],
-      "half_mm": [
-        495.081,
-        527.979,
-        494.256
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -348520.196,
-        -17000.0,
-        76000.0
-      ],
-      "half_mm": [
-        18489.643,
-        3000.0,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -367000.0,
-        -61000.0,
-        87998.596
-      ],
-      "half_mm": [
-        1000.0,
-        3000.0,
-        998.596
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -362000.0,
-        -12504.404,
-        58040.001
-      ],
-      "half_mm": [
-        4000.0,
-        5495.596,
-        959.999
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -362000.0,
-        -23000.0,
-        64000.0
-      ],
-      "half_mm": [
-        4000.0,
-        1000.0,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -347515.276,
-        -17000.0,
-        79000.0
-      ],
-      "half_mm": [
-        17484.724,
-        3000.0,
-        2000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -364500.0,
-        -23000.0,
-        82000.0
-      ],
-      "half_mm": [
-        500.0,
-        1000.0,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -347002.712,
-        -13000.0,
-        78000.0
-      ],
-      "half_mm": [
-        16972.159,
-        1000.0,
-        3000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -350000.0,
-        -9008.35,
-        77000.0
-      ],
-      "half_mm": [
-        10000.0,
-        2991.651,
-        4000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -343508.004,
-        -10964.296,
-        58000.0
-      ],
-      "half_mm": [
-        14491.996,
-        4964.296,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -344000.0,
-        -14000.0,
-        67000.0
-      ],
-      "half_mm": [
-        14000.0,
-        2000.0,
-        8000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -344015.276,
-        -20000.0,
-        74000.0
-      ],
-      "half_mm": [
-        13984.724,
-        4000.0,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -344015.276,
-        -22000.0,
-        83000.0
-      ],
-      "half_mm": [
-        13984.724,
-        2000.0,
-        8000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -356000.0,
-        -15000.0,
-        86000.0
-      ],
-      "half_mm": [
-        2000.0,
-        5000.0,
-        5000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -356000.0,
-        -13520.065,
-        95000.0
-      ],
-      "half_mm": [
-        2000.0,
-        2479.936,
-        4000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -350000.0,
-        -19000.0,
-        97000.0
-      ],
-      "half_mm": [
-        8000.0,
-        3000.0,
-        2000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -356000.0,
-        -16007.99,
-        100000.0
-      ],
-      "half_mm": [
-        2000.0,
-        3992.01,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -356000.0,
-        -13503.402,
-        108000.0
-      ],
-      "half_mm": [
-        2000.0,
-        1487.421,
-        7000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -349500.0,
-        -8504.404,
-        82000.0
-      ],
-      "half_mm": [
-        5500.0,
-        1495.596,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -346000.0,
-        -35000.0,
-        86000.0
-      ],
-      "half_mm": [
-        10000.0,
-        3000.0,
-        3000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -348000.0,
-        -33000.0,
-        91000.0
-      ],
-      "half_mm": [
-        8000.0,
-        1000.0,
-        2000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -354000.0,
-        -20440.239,
-        99523.187
-      ],
-      "half_mm": [
-        2000.0,
-        440.239,
-        523.187
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -347000.0,
-        -15000.0,
-        83000.0
-      ],
-      "half_mm": [
-        7000.0,
-        5000.0,
-        2000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -346000.0,
-        -16000.0,
-        88000.0
-      ],
-      "half_mm": [
-        8000.0,
-        4000.0,
-        3000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -353000.0,
-        -14480.278,
-        94971.531
-      ],
-      "half_mm": [
-        1000.0,
-        1519.722,
-        3971.531
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -348059.955,
-        -18000.0,
-        100000.0
-      ],
-      "half_mm": [
-        5940.045,
-        2000.0,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -345559.967,
-        -14000.0,
-        93000.0
-      ],
-      "half_mm": [
-        6440.033,
-        2000.0,
-        2000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -346000.006,
-        -15000.0,
-        96000.0
-      ],
-      "half_mm": [
-        5999.994,
-        1000.0,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -349433.799,
-        -8504.404,
-        83500.0
-      ],
-      "half_mm": [
-        473.393,
-        1495.596,
-        500.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -346513.517,
-        -49000.0,
-        88000.0
-      ],
-      "half_mm": [
-        3393.676,
-        3000.0,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -346519.927,
-        -52500.0,
-        87480.004
-      ],
-      "half_mm": [
-        1480.072,
-        500.0,
-        480.003
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -346519.927,
-        -45500.77,
-        87480.004
-      ],
-      "half_mm": [
-        519.928,
-        499.229,
-        480.003
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -346519.927,
-        -49433.262,
-        91500.0
-      ],
-      "half_mm": [
-        519.928,
-        472.686,
-        2500.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -343519.927,
-        -11520.065,
-        91455.119
-      ],
-      "half_mm": [
-        1519.928,
-        479.935,
-        6455.119
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -343459.928,
-        -13000.0,
-        105000.0
-      ],
-      "half_mm": [
-        2459.928,
-        1000.0,
-        10000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -343959.928,
-        -15000.0,
-        106000.0
-      ],
-      "half_mm": [
-        1959.928,
-        1000.0,
-        9000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -344559.92,
-        -20440.239,
-        99523.187
-      ],
-      "half_mm": [
-        1440.079,
-        440.239,
-        523.187
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -339025.667,
-        -4035.42,
-        58000.0
-      ],
-      "half_mm": [
-        2974.333,
-        1964.58,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -341500.0,
-        -11520.065,
-        88480.001
-      ],
-      "half_mm": [
-        500.0,
-        479.935,
-        3480.001
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -341000.006,
-        -19000.0,
-        96000.0
-      ],
-      "half_mm": [
-        999.994,
-        3000.0,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -341500.0,
-        -16480.132,
-        98000.0
-      ],
-      "half_mm": [
-        500.0,
-        2480.132,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -341500.0,
-        -14495.412,
-        100000.0
-      ],
-      "half_mm": [
-        500.0,
-        495.412,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -337959.986,
-        -5504.65,
-        64497.589
-      ],
-      "half_mm": [
-        1959.985,
-        495.35,
-        5497.589
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
         -335015.276,
         -19490.254,
         70495.5
@@ -4170,20 +1284,6 @@
         4984.724,
         1000.0,
         1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -337000.0,
-        -5035.42,
-        56560.001
-      ],
-      "half_mm": [
-        1000.0,
-        2964.58,
-        439.999
       ],
       "ground_relative": false
     },
@@ -4708,2666 +1808,6 @@
         500.0
       ],
       "ground_relative": false
-    },
-    {
-      "kind": "frustum",
-      "center_mm": [
-        348898.892,
-        11993.793,
-        69500.0
-      ],
-      "bottom_radius_mm": 6137.614,
-      "top_radius_mm": 5294.51,
-      "half_height_mm": 500.0,
-      "ground_relative": false
-    },
-    {
-      "kind": "frustum",
-      "center_mm": [
-        351107.497,
-        12166.325,
-        67500.0
-      ],
-      "bottom_radius_mm": 5876.361,
-      "top_radius_mm": 5371.121,
-      "half_height_mm": 500.0,
-      "ground_relative": false
-    },
-    {
-      "kind": "frustum",
-      "center_mm": [
-        349580.17,
-        7719.176,
-        71500.0
-      ],
-      "bottom_radius_mm": 1827.807,
-      "top_radius_mm": 1370.867,
-      "half_height_mm": 500.0,
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        378639.771,
-        54350.096,
-        94370.2
-      ],
-      "half_mm": [
-        4757.255,
-        4405.465,
-        1370.2
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        2731.836,
-        2731.836,
-        2740.4,
-        4101.295
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        380458.333,
-        45000.0,
-        91500.0
-      ],
-      "half_mm": [
-        3458.333,
-        5000.0,
-        1500.0
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        0.0,
-        4500.0,
-        0.0,
-        0.0
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        380208.333,
-        37500.0,
-        91378.127
-      ],
-      "half_mm": [
-        1208.333,
-        1500.0,
-        1378.127
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        0.0,
-        1378.127,
-        0.0,
-        0.0
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        379919.771,
-        34884.456,
-        94874.266
-      ],
-      "half_mm": [
-        1031.708,
-        1115.544,
-        4874.266
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        172.63,
-        172.63,
-        172.63,
-        0.0
-      ]
-    },
-    {
-      "kind": "wedge",
-      "center_mm": [
-        354888.677,
-        20497.822,
-        99497.822
-      ],
-      "half_mm": [
-        1497.822,
-        1888.678,
-        1497.822
-      ],
-      "ground_relative": false,
-      "yaw_deg": -90.0
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        355529.883,
-        17000.0,
-        99337.725
-      ],
-      "half_mm": [
-        2529.883,
-        2000.0,
-        1337.725
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        0.0,
-        2675.45,
-        0.0,
-        0.0
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        349500.0,
-        18500.0,
-        99000.0
-      ],
-      "half_mm": [
-        3500.0,
-        3000.0,
-        1000.0
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        0.0,
-        0.0,
-        2000.0,
-        2000.0
-      ]
-    },
-    {
-      "kind": "wedge",
-      "center_mm": [
-        344131.159,
-        20497.822,
-        99497.822
-      ],
-      "half_mm": [
-        1497.822,
-        1868.841,
-        1497.822
-      ],
-      "ground_relative": false,
-      "yaw_deg": -90.0
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        343239.841,
-        17000.0,
-        99337.725
-      ],
-      "half_mm": [
-        2760.159,
-        2000.0,
-        1337.725
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        2675.45,
-        0.0,
-        0.0,
-        0.0
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        349500.0,
-        18000.0,
-        97000.0
-      ],
-      "half_mm": [
-        8500.0,
-        3000.0,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        355410.227,
-        13889.715,
-        113888.841
-      ],
-      "half_mm": [
-        1589.773,
-        889.715,
-        888.841
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        1673.112,
-        0.0,
-        0.0,
-        31.48
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        355500.0,
-        14000.0,
-        104500.0
-      ],
-      "half_mm": [
-        1500.0,
-        1000.0,
-        8500.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        353500.0,
-        14000.0,
-        97000.0
-      ],
-      "half_mm": [
-        500.0,
-        1000.0,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        345500.0,
-        14125.333,
-        97000.0
-      ],
-      "half_mm": [
-        500.0,
-        874.667,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        343707.401,
-        13889.715,
-        113888.841
-      ],
-      "half_mm": [
-        1707.401,
-        889.715,
-        888.841
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        0.0,
-        1777.681,
-        0.0,
-        31.48
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        343500.0,
-        14000.0,
-        104500.0
-      ],
-      "half_mm": [
-        1500.0,
-        1000.0,
-        8500.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        349454.984,
-        22723.693,
-        94000.0
-      ],
-      "half_mm": [
-        10287.248,
-        11473.105,
-        2000.0
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        971.429,
-        911.062,
-        0.0,
-        4000.0
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        347750.0,
-        32883.81,
-        91000.0
-      ],
-      "half_mm": [
-        9250.0,
-        883.81,
-        1000.0
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        2000.0,
-        0.0,
-        0.0,
-        0.0
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        349502.608,
-        17625.294,
-        91000.0
-      ],
-      "half_mm": [
-        10502.608,
-        6374.706,
-        1000.0
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        0.0,
-        455.531,
-        0.0,
-        0.0
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        375399.977,
-        56225.354,
-        85455.322
-      ],
-      "half_mm": [
-        399.977,
-        258.41,
-        215.323
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        0.0,
-        0.0,
-        102.535,
-        -76.655
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        371000.0,
-        60398.522,
-        87500.0
-      ],
-      "half_mm": [
-        4000.0,
-        3601.478,
-        500.0
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        0.0,
-        0.0,
-        178.0,
-        0.0
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        383500.0,
-        47401.943,
-        84135.105
-      ],
-      "half_mm": [
-        500.0,
-        2401.943,
-        5864.895
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        0.0,
-        0.0,
-        0.0,
-        -1.137
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        383463.536,
-        42658.141,
-        85500.0
-      ],
-      "half_mm": [
-        463.536,
-        2341.859,
-        500.0
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        0.0,
-        -252.381,
-        0.0,
-        0.0
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        383033.657,
-        40083.485,
-        81000.0
-      ],
-      "half_mm": [
-        50.0,
-        4916.515,
-        4000.0
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        16.343,
-        -1391.657,
-        0.0,
-        0.0
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        378594.87,
-        44402.415,
-        89000.0
-      ],
-      "half_mm": [
-        4405.13,
-        5402.415,
-        1000.0
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        0.0,
-        0.0,
-        0.0,
-        -0.194
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        379000.0,
-        35738.245,
-        82500.0
-      ],
-      "half_mm": [
-        4000.0,
-        14065.518,
-        5500.0
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        0.0,
-        0.0,
-        1200.0,
-        -1.066
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        374500.0,
-        9000.0,
-        69372.596
-      ],
-      "half_mm": [
-        500.0,
-        3000.0,
-        3372.596
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        378693.126,
-        9500.0,
-        58700.001
-      ],
-      "half_mm": [
-        3693.126,
-        7500.0,
-        1299.999
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        0.0,
-        -1733.332,
-        0.0,
-        0.0
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        374500.0,
-        20250.0,
-        63000.0
-      ],
-      "half_mm": [
-        500.0,
-        1750.0,
-        1000.0
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        0.0,
-        0.0,
-        2000.0,
-        0.0
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        374594.87,
-        9000.0,
-        63500.0
-      ],
-      "half_mm": [
-        405.13,
-        3000.0,
-        2500.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        370500.0,
-        9500.0,
-        68500.0
-      ],
-      "half_mm": [
-        3500.0,
-        500.0,
-        1500.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        371000.0,
-        29250.0,
-        69000.0
-      ],
-      "half_mm": [
-        3000.0,
-        1750.0,
-        1000.0
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        0.0,
-        0.0,
-        2000.0,
-        0.0
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        371000.0,
-        26547.442,
-        66623.256
-      ],
-      "half_mm": [
-        3000.0,
-        1452.558,
-        376.744
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        0.0,
-        0.0,
-        250.021,
-        0.0
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        367579.904,
-        33610.272,
-        71644.001
-      ],
-      "half_mm": [
-        420.096,
-        389.728,
-        356.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        367365.119,
-        24475.474,
-        74892.306
-      ],
-      "half_mm": [
-        365.119,
-        2246.963,
-        3892.306
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        370500.0,
-        20245.236,
-        63072.499
-      ],
-      "half_mm": [
-        3500.0,
-        1754.764,
-        927.501
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        0.0,
-        0.0,
-        2776.209,
-        0.0
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        370500.0,
-        12000.0,
-        58500.0
-      ],
-      "half_mm": [
-        3500.0,
-        3000.0,
-        500.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        370500.0,
-        7500.0,
-        57500.0
-      ],
-      "half_mm": [
-        3500.0,
-        5500.0,
-        500.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        370500.0,
-        5500.0,
-        56611.0
-      ],
-      "half_mm": [
-        500.0,
-        3500.0,
-        389.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        366677.537,
-        38444.022,
-        75512.875
-      ],
-      "half_mm": [
-        322.463,
-        121.877,
-        247.874
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        127.618,
-        0.0,
-        138.809,
-        -131.599
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        356388.677,
-        32987.004,
-        89000.0
-      ],
-      "half_mm": [
-        388.678,
-        746.491,
-        1000.0
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        0.0,
-        0.0,
-        0.0,
-        -35.417
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        361500.0,
-        46090.278,
-        85500.0
-      ],
-      "half_mm": [
-        5500.0,
-        12909.721,
-        2500.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        363000.0,
-        27960.256,
-        77865.917
-      ],
-      "half_mm": [
-        4000.0,
-        3960.256,
-        4865.917
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        358696.206,
-        25500.0,
-        76000.0
-      ],
-      "half_mm": [
-        303.794,
-        1500.0,
-        3000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        362500.0,
-        18790.614,
-        69500.0
-      ],
-      "half_mm": [
-        4500.0,
-        13129.899,
-        3500.0
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        0.0,
-        0.0,
-        1250.0,
-        0.0
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        357000.0,
-        11178.286,
-        65200.001
-      ],
-      "half_mm": [
-        1000.0,
-        4821.714,
-        7799.999
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        0.0,
-        0.0,
-        1200.0,
-        0.0
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        349750.0,
-        33000.0,
-        89000.0
-      ],
-      "half_mm": [
-        6250.0,
-        1000.0,
-        1000.0
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        -6000.0,
-        0.0,
-        0.0,
-        0.0
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        346000.0,
-        35590.278,
-        85660.0
-      ],
-      "half_mm": [
-        10000.0,
-        2409.721,
-        2340.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        383500.0,
-        1760.25,
-        64563.007
-      ],
-      "half_mm": [
-        500.0,
-        239.75,
-        5119.007
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        378882.363,
-        -34714.178,
-        75380.0
-      ],
-      "half_mm": [
-        4357.563,
-        6554.317,
-        1380.001
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        2760.001,
-        2760.001,
-        2760.001,
-        0.0
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        378000.0,
-        -31750.0,
-        73000.0
-      ],
-      "half_mm": [
-        3000.0,
-        8250.0,
-        1000.0
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        0.0,
-        0.0,
-        0.0,
-        6000.0
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        383500.0,
-        -27639.695,
-        64500.0
-      ],
-      "half_mm": [
-        500.0,
-        5360.305,
-        5500.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        379470.084,
-        -22639.695,
-        69879.999
-      ],
-      "half_mm": [
-        4029.916,
-        360.305,
-        879.999
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        0.0,
-        1759.998,
-        0.0,
-        0.0
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        379000.0,
-        -22639.695,
-        63200.001
-      ],
-      "half_mm": [
-        4000.0,
-        360.305,
-        5799.999
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        379000.0,
-        -31500.0,
-        64700.001
-      ],
-      "half_mm": [
-        4000.0,
-        8500.0,
-        7299.999
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        382376.87,
-        -40239.701,
-        65180.001
-      ],
-      "half_mm": [
-        376.87,
-        239.701,
-        6820.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        378500.0,
-        -40500.0,
-        57700.001
-      ],
-      "half_mm": [
-        3500.0,
-        500.0,
-        299.999
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        373895.289,
-        -39379.545,
-        67000.0
-      ],
-      "half_mm": [
-        1104.711,
-        379.545,
-        2000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        374500.0,
-        -30000.0,
-        65372.596
-      ],
-      "half_mm": [
-        500.0,
-        3000.0,
-        7372.596
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        370500.0,
-        -19500.0,
-        57500.0
-      ],
-      "half_mm": [
-        4500.0,
-        21500.0,
-        500.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        370500.0,
-        -19500.0,
-        56611.0
-      ],
-      "half_mm": [
-        500.0,
-        21500.0,
-        389.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        358879.274,
-        -23519.442,
-        61412.501
-      ],
-      "half_mm": [
-        1614.418,
-        1240.051,
-        412.501
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        -206.251,
-        -208.215,
-        0.0,
-        0.0
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        358879.274,
-        -34855.852,
-        61412.501
-      ],
-      "half_mm": [
-        1614.418,
-        1816.423,
-        412.501
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        -206.251,
-        -208.215,
-        -165.0,
-        0.0
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        359019.801,
-        -29874.864,
-        59500.0
-      ],
-      "half_mm": [
-        2660.037,
-        8125.136,
-        1500.0
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        0.0,
-        0.0,
-        0.0,
-        -2250.0
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        361179.882,
-        -31000.0,
-        57700.001
-      ],
-      "half_mm": [
-        4820.118,
-        10000.0,
-        299.999
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        361562.44,
-        -45500.0,
-        56517.251
-      ],
-      "half_mm": [
-        20277.727,
-        2500.0,
-        1231.253
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        368979.886,
-        -42000.0,
-        58000.0
-      ],
-      "half_mm": [
-        13979.885,
-        2000.0,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        370000.0,
-        -42000.0,
-        56021.499
-      ],
-      "half_mm": [
-        1000.0,
-        2000.0,
-        978.501
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        381979.886,
-        -36500.0,
-        73000.0
-      ],
-      "half_mm": [
-        979.885,
-        4500.0,
-        2000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        381979.886,
-        -28000.0,
-        71990.001
-      ],
-      "half_mm": [
-        979.885,
-        4000.0,
-        990.001
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        340000.0,
-        8999.685,
-        58040.001
-      ],
-      "half_mm": [
-        3000.0,
-        6928.896,
-        959.999
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        366000.0,
-        10000.0,
-        58040.001
-      ],
-      "half_mm": [
-        1000.0,
-        8000.0,
-        959.999
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        374000.0,
-        9000.0,
-        58040.001
-      ],
-      "half_mm": [
-        1000.0,
-        7000.0,
-        959.999
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        379000.0,
-        12000.0,
-        66000.0
-      ],
-      "half_mm": [
-        4000.0,
-        10000.0,
-        7000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        383500.0,
-        10000.0,
-        65000.0
-      ],
-      "half_mm": [
-        500.0,
-        8000.0,
-        6000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        338000.0,
-        10468.915,
-        61000.0
-      ],
-      "half_mm": [
-        3000.0,
-        5459.666,
-        2000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        338000.0,
-        13994.903,
-        70000.0
-      ],
-      "half_mm": [
-        3000.0,
-        8985.654,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        346000.0,
-        11504.407,
-        72000.0
-      ],
-      "half_mm": [
-        11000.0,
-        4495.593,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        349000.0,
-        15008.356,
-        77000.0
-      ],
-      "half_mm": [
-        10000.0,
-        8991.644,
-        4000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        349000.0,
-        10972.647,
-        65000.0
-      ],
-      "half_mm": [
-        8000.0,
-        4955.934,
-        6000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        354000.0,
-        11008.356,
-        58040.001
-      ],
-      "half_mm": [
-        11000.0,
-        4991.644,
-        959.999
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        349000.0,
-        15504.407,
-        82000.0
-      ],
-      "half_mm": [
-        6000.0,
-        8495.593,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        350000.0,
-        15504.407,
-        84000.0
-      ],
-      "half_mm": [
-        1000.0,
-        8495.593,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        362000.0,
-        11008.356,
-        63000.0
-      ],
-      "half_mm": [
-        5000.0,
-        4991.644,
-        4000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        374000.0,
-        13000.0,
-        60000.0
-      ],
-      "half_mm": [
-        1000.0,
-        7000.0,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        378000.0,
-        9000.0,
-        74974.187
-      ],
-      "half_mm": [
-        3000.0,
-        3000.0,
-        1974.187
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        342000.0,
-        17520.069,
-        86000.0
-      ],
-      "half_mm": [
-        1000.0,
-        6479.931,
-        5000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        343000.0,
-        12520.069,
-        97000.0
-      ],
-      "half_mm": [
-        2000.0,
-        1479.93,
-        2000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        344000.0,
-        17520.069,
-        87000.0
-      ],
-      "half_mm": [
-        1000.0,
-        6479.931,
-        4000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        347000.0,
-        17000.0,
-        84000.0
-      ],
-      "half_mm": [
-        2000.0,
-        7000.0,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        355000.0,
-        17520.069,
-        84000.0
-      ],
-      "half_mm": [
-        4000.0,
-        6479.931,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        356000.0,
-        17520.069,
-        88000.0
-      ],
-      "half_mm": [
-        3000.0,
-        6479.931,
-        3000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        355000.0,
-        12520.069,
-        97000.0
-      ],
-      "half_mm": [
-        2000.0,
-        1479.93,
-        2000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        357000.0,
-        17520.069,
-        82000.0
-      ],
-      "half_mm": [
-        2000.0,
-        6479.931,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        340000.0,
-        18000.0,
-        86000.0
-      ],
-      "half_mm": [
-        1000.0,
-        6000.0,
-        5000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        343000.0,
-        13007.959,
-        107000.0
-      ],
-      "half_mm": [
-        2000.0,
-        992.041,
-        8000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        349000.0,
-        18007.959,
-        88000.0
-      ],
-      "half_mm": [
-        4000.0,
-        5992.041,
-        3000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        356000.0,
-        13007.959,
-        100000.0
-      ],
-      "half_mm": [
-        2000.0,
-        992.041,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        356500.0,
-        13007.959,
-        108000.0
-      ],
-      "half_mm": [
-        1500.0,
-        992.041,
-        7000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        357979.858,
-        14007.959,
-        97000.0
-      ],
-      "half_mm": [
-        979.859,
-        1992.041,
-        2000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        360000.0,
-        18007.959,
-        82000.0
-      ],
-      "half_mm": [
-        1000.0,
-        5992.041,
-        9000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        363000.0,
-        18007.959,
-        78000.0
-      ],
-      "half_mm": [
-        2000.0,
-        5992.041,
-        5000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        366000.0,
-        18007.959,
-        74000.0
-      ],
-      "half_mm": [
-        1000.0,
-        5992.041,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        370000.0,
-        15480.02,
-        59979.998
-      ],
-      "half_mm": [
-        3000.0,
-        3480.02,
-        979.998
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        378000.0,
-        28969.69,
-        74000.0
-      ],
-      "half_mm": [
-        3000.0,
-        16969.69,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        342000.0,
-        15000.0,
-        98000.0
-      ],
-      "half_mm": [
-        1000.0,
-        1000.0,
-        3000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        357500.0,
-        14495.378,
-        101000.0
-      ],
-      "half_mm": [
-        500.0,
-        495.378,
-        2000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        362487.42,
-        17994.895,
-        83989.502
-      ],
-      "half_mm": [
-        1487.42,
-        3994.368,
-        989.502
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        366000.0,
-        19000.264,
-        76000.0
-      ],
-      "half_mm": [
-        1000.0,
-        4999.736,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        338000.0,
-        19490.279,
-        72000.0
-      ],
-      "half_mm": [
-        3000.0,
-        3490.278,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        362019.965,
-        17000.0,
-        62480.0
-      ],
-      "half_mm": [
-        2980.035,
-        1000.0,
-        4520.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        366000.0,
-        19000.0,
-        63000.0
-      ],
-      "half_mm": [
-        1000.0,
-        3000.0,
-        4000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        382000.0,
-        31409.967,
-        74000.0
-      ],
-      "half_mm": [
-        1000.0,
-        14529.413,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        383500.0,
-        19434.908,
-        71990.001
-      ],
-      "half_mm": [
-        500.0,
-        2554.354,
-        990.001
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        362000.0,
-        20000.0,
-        63000.0
-      ],
-      "half_mm": [
-        3000.0,
-        2000.0,
-        4000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        383500.0,
-        19994.631,
-        66002.001
-      ],
-      "half_mm": [
-        500.0,
-        1994.631,
-        4997.999
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        349000.0,
-        21000.0,
-        96000.0
-      ],
-      "half_mm": [
-        8000.0,
-        1000.0,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        345000.0,
-        20994.631,
-        98000.0
-      ],
-      "half_mm": [
-        2000.0,
-        994.631,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        354959.928,
-        20994.631,
-        98000.0
-      ],
-      "half_mm": [
-        1959.928,
-        994.631,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        366000.0,
-        22440.221,
-        78980.001
-      ],
-      "half_mm": [
-        1000.0,
-        1559.779,
-        1980.001
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        362500.0,
-        25000.0,
-        65560.001
-      ],
-      "half_mm": [
-        4500.0,
-        3000.0,
-        1439.999
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        374500.0,
-        24000.0,
-        64560.001
-      ],
-      "half_mm": [
-        7500.0,
-        2000.0,
-        439.999
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        374000.0,
-        35480.527,
-        80000.0
-      ],
-      "half_mm": [
-        1000.0,
-        13480.038,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        379000.0,
-        29000.0,
-        69000.0
-      ],
-      "half_mm": [
-        4000.0,
-        7000.0,
-        4000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        379000.0,
-        34000.245,
-        76000.0
-      ],
-      "half_mm": [
-        4000.0,
-        11999.756,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        368000.0,
-        26000.0,
-        68000.0
-      ],
-      "half_mm": [
-        1000.0,
-        2000.0,
-        3000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        372000.0,
-        25000.0,
-        66000.0
-      ],
-      "half_mm": [
-        3000.0,
-        1000.0,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        374000.0,
-        31000.0,
-        72000.0
-      ],
-      "half_mm": [
-        1000.0,
-        5000.0,
-        7000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        374000.0,
-        38000.0,
-        83000.0
-      ],
-      "half_mm": [
-        1000.0,
-        12000.0,
-        2000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        378519.84,
-        26500.282,
-        64560.001
-      ],
-      "half_mm": [
-        3480.161,
-        500.282,
-        439.999
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        368000.0,
-        29960.256,
-        69495.499
-      ],
-      "half_mm": [
-        1000.0,
-        1960.256,
-        1504.498
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        371000.0,
-        32000.0,
-        70000.0
-      ],
-      "half_mm": [
-        2000.0,
-        2000.0,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        379000.0,
-        35000.0,
-        88000.0
-      ],
-      "half_mm": [
-        2000.0,
-        5000.0,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        370004.904,
-        34000.0,
-        71990.001
-      ],
-      "half_mm": [
-        2995.096,
-        2000.0,
-        990.001
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        380000.0,
-        36440.279,
-        90000.0
-      ],
-      "half_mm": [
-        1000.0,
-        3559.722,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        383500.0,
-        37527.986,
-        75029.646
-      ],
-      "half_mm": [
-        500.0,
-        2472.013,
-        1970.354
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        371000.0,
-        37000.0,
-        74000.0
-      ],
-      "half_mm": [
-        4000.0,
-        1000.0,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        370479.889,
-        36500.614,
-        72495.745
-      ],
-      "half_mm": [
-        479.889,
-        500.614,
-        504.255
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        374000.0,
-        41000.0,
-        77000.0
-      ],
-      "half_mm": [
-        1000.0,
-        5000.0,
-        2000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        380000.0,
-        37000.0,
-        70495.5
-      ],
-      "half_mm": [
-        3000.0,
-        1000.0,
-        2504.5
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        370000.0,
-        40000.331,
-        76000.0
-      ],
-      "half_mm": [
-        3000.0,
-        1999.669,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        372000.0,
-        39000.0,
-        74503.001
-      ],
-      "half_mm": [
-        3000.0,
-        1000.0,
-        496.999
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        374500.039,
-        42000.0,
-        88000.0
-      ],
-      "half_mm": [
-        499.961,
-        4000.0,
-        3000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        377000.0,
-        39000.0,
-        90000.0
-      ],
-      "half_mm": [
-        2000.0,
-        1000.0,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        380000.0,
-        39000.0,
-        92000.0
-      ],
-      "half_mm": [
-        1000.0,
-        1000.0,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        381979.886,
-        39510.954,
-        90000.0
-      ],
-      "half_mm": [
-        979.885,
-        489.046,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        370004.904,
-        42500.0,
-        77989.501
-      ],
-      "half_mm": [
-        2995.096,
-        1500.0,
-        989.501
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        374500.039,
-        42969.69,
-        74503.001
-      ],
-      "half_mm": [
-        499.961,
-        2969.69,
-        496.999
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        376000.0,
-        45000.0,
-        91000.0
-      ],
-      "half_mm": [
-        1000.0,
-        5000.0,
-        2000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        383500.0,
-        42500.767,
-        76000.0
-      ],
-      "half_mm": [
-        500.0,
-        2500.767,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        371500.0,
-        42497.822,
-        76495.501
-      ],
-      "half_mm": [
-        1500.0,
-        497.822,
-        504.498
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        346000.0,
-        49000.767,
-        88000.0
-      ],
-      "half_mm": [
-        1000.0,
-        3999.233,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        370004.904,
-        46500.767,
-        79980.001
-      ],
-      "half_mm": [
-        2995.096,
-        1499.233,
-        980.001
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        371000.0,
-        45000.0,
-        78520.001
-      ],
-      "half_mm": [
-        2000.0,
-        1000.0,
-        479.999
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        344059.845,
-        49500.0,
-        87480.004
-      ],
-      "half_mm": [
-        940.155,
-        2500.0,
-        480.003
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        348000.0,
-        49500.0,
-        87480.004
-      ],
-      "half_mm": [
-        1000.0,
-        3500.0,
-        480.003
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        346439.794,
-        49433.23,
-        91500.0
-      ],
-      "half_mm": [
-        520.0,
-        472.665,
-        2500.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        349453.519,
-        48952.948,
-        87480.004
-      ],
-      "half_mm": [
-        453.519,
-        952.948,
-        480.003
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        370000.0,
-        49480.283,
-        82000.0
-      ],
-      "half_mm": [
-        3000.0,
-        519.718,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        371500.0,
-        48480.283,
-        80512.738
-      ],
-      "half_mm": [
-        1500.0,
-        480.282,
-        487.262
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        371000.0,
-        52000.0,
-        84000.0
-      ],
-      "half_mm": [
-        4000.0,
-        2000.0,
-        1000.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        370000.0,
-        50960.283,
-        82520.002
-      ],
-      "half_mm": [
-        1000.0,
-        960.282,
-        479.998
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        369000.0,
-        55000.0,
-        85500.0
-      ],
-      "half_mm": [
-        2000.0,
-        1000.0,
-        1500.0
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        373000.0,
-        57000.0,
-        86012.5
-      ],
-      "half_mm": [
-        2000.0,
-        3000.0,
-        987.499
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        369000.0,
-        58000.0,
-        86012.5
-      ],
-      "half_mm": [
-        2000.0,
-        2000.0,
-        987.499
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        366000.0,
-        59000.0,
-        86480.004
-      ],
-      "half_mm": [
-        1000.0,
-        1000.0,
-        1480.003
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        375474.977,
-        60000.0,
-        86492.501
-      ],
-      "half_mm": [
-        474.977,
-        2000.0,
-        507.499
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        366500.0,
-        62000.0,
-        87998.596
-      ],
-      "half_mm": [
-        500.0,
-        2000.0,
-        998.596
-      ],
-      "ground_relative": false
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        370458.472,
-        72111.592,
-        89378.499
-      ],
-      "half_mm": [
-        281.207,
-        7648.967,
-        378.499
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        -187.447,
-        0.0,
-        -150.576,
-        0.0
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        370959.795,
-        69580.503,
-        88500.0
-      ],
-      "half_mm": [
-        4840.021,
-        10180.056,
-        500.0
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        282.051,
-        200.0,
-        -198.912,
-        0.0
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        375420.571,
-        69880.28,
-        87500.0
-      ],
-      "half_mm": [
-        420.571,
-        9880.28,
-        500.0
-      ],
-      "ground_relative": false,
-      "top_inset_mm": [
-        0.0,
-        178.004,
-        0.0,
-        0.0
-      ]
     },
     {
       "kind": "box",
@@ -17387,6 +11827,4849 @@
       ],
       "yaw_deg": 0,
       "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        340120.0,
+        -46000.0,
+        55000.0
+      ],
+      "half_mm": [
+        1880.0,
+        4000.0,
+        1000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        339999.936,
+        -6239.981,
+        57000.0
+      ],
+      "half_mm": [
+        2000.064,
+        14239.981,
+        1000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        355000.0,
+        -18000.0,
+        57000.0
+      ],
+      "half_mm": [
+        13000.0,
+        26000.0,
+        1000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        345000.0,
+        28000.0,
+        82000.0
+      ],
+      "half_mm": [
+        15000.0,
+        6000.0,
+        8000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        349000.0,
+        28000.0,
+        92000.0
+      ],
+      "half_mm": [
+        11000.0,
+        6000.0,
+        2000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        362000.0,
+        46000.0,
+        70000.0
+      ],
+      "half_mm": [
+        6000.0,
+        14000.0,
+        4000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        364000.0,
+        46000.0,
+        79000.0
+      ],
+      "half_mm": [
+        4000.0,
+        14000.0,
+        5000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        358000.0,
+        47000.0,
+        79000.0
+      ],
+      "half_mm": [
+        2000.0,
+        13000.0,
+        5000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        379000.0,
+        54000.0,
+        85000.0
+      ],
+      "half_mm": [
+        5000.0,
+        4000.0,
+        9000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "frustum",
+      "center_mm": [
+        348898.892,
+        11993.793,
+        69500.0
+      ],
+      "bottom_radius_mm": 6137.614,
+      "top_radius_mm": 5294.51,
+      "half_height_mm": 500.0,
+      "ground_relative": false
+    },
+    {
+      "kind": "frustum",
+      "center_mm": [
+        351107.497,
+        12166.325,
+        67500.0
+      ],
+      "bottom_radius_mm": 5876.361,
+      "top_radius_mm": 5371.121,
+      "half_height_mm": 500.0,
+      "ground_relative": false
+    },
+    {
+      "kind": "frustum",
+      "center_mm": [
+        349580.17,
+        7719.176,
+        71500.0
+      ],
+      "bottom_radius_mm": 1827.807,
+      "top_radius_mm": 1370.867,
+      "half_height_mm": 500.0,
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        378639.771,
+        54350.096,
+        94370.2
+      ],
+      "half_mm": [
+        4757.255,
+        4405.465,
+        1370.2
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        2731.836,
+        2731.836,
+        2740.4,
+        4101.295
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        380458.333,
+        45000.0,
+        91500.0
+      ],
+      "half_mm": [
+        3458.333,
+        5000.0,
+        1500.0
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        0.0,
+        4500.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        380208.333,
+        37500.0,
+        91378.127
+      ],
+      "half_mm": [
+        1208.333,
+        1500.0,
+        1378.127
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        0.0,
+        1378.127,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        379919.771,
+        34884.456,
+        94874.266
+      ],
+      "half_mm": [
+        1031.708,
+        1115.544,
+        4874.266
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        172.63,
+        172.63,
+        172.63,
+        0.0
+      ]
+    },
+    {
+      "kind": "wedge",
+      "center_mm": [
+        354888.677,
+        20497.822,
+        99497.822
+      ],
+      "half_mm": [
+        1497.822,
+        1888.678,
+        1497.822
+      ],
+      "ground_relative": false,
+      "yaw_deg": -90.0
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        355529.883,
+        17000.0,
+        99337.725
+      ],
+      "half_mm": [
+        2529.883,
+        2000.0,
+        1337.725
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        0.0,
+        2675.45,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        349500.0,
+        18500.0,
+        99000.0
+      ],
+      "half_mm": [
+        3500.0,
+        3000.0,
+        1000.0
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        0.0,
+        0.0,
+        2000.0,
+        2000.0
+      ]
+    },
+    {
+      "kind": "wedge",
+      "center_mm": [
+        344131.159,
+        20497.822,
+        99497.822
+      ],
+      "half_mm": [
+        1497.822,
+        1868.841,
+        1497.822
+      ],
+      "ground_relative": false,
+      "yaw_deg": -90.0
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        343239.841,
+        17000.0,
+        99337.725
+      ],
+      "half_mm": [
+        2760.159,
+        2000.0,
+        1337.725
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        2675.45,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        349500.0,
+        18000.0,
+        97000.0
+      ],
+      "half_mm": [
+        8500.0,
+        3000.0,
+        1000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        355410.227,
+        13889.715,
+        113888.841
+      ],
+      "half_mm": [
+        1589.773,
+        889.715,
+        888.841
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        1673.112,
+        0.0,
+        0.0,
+        31.48
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        355500.0,
+        14000.0,
+        104500.0
+      ],
+      "half_mm": [
+        1500.0,
+        1000.0,
+        8500.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        353500.0,
+        14000.0,
+        97000.0
+      ],
+      "half_mm": [
+        500.0,
+        1000.0,
+        1000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        345500.0,
+        14125.333,
+        97000.0
+      ],
+      "half_mm": [
+        500.0,
+        874.667,
+        1000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        343707.401,
+        13889.715,
+        113888.841
+      ],
+      "half_mm": [
+        1707.401,
+        889.715,
+        888.841
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        0.0,
+        1777.681,
+        0.0,
+        31.48
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        343500.0,
+        14000.0,
+        104500.0
+      ],
+      "half_mm": [
+        1500.0,
+        1000.0,
+        8500.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        349454.984,
+        22723.693,
+        94000.0
+      ],
+      "half_mm": [
+        10287.248,
+        11473.105,
+        2000.0
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        971.429,
+        911.062,
+        0.0,
+        4000.0
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        349502.608,
+        17625.294,
+        91000.0
+      ],
+      "half_mm": [
+        10502.608,
+        6374.706,
+        1000.0
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        0.0,
+        455.531,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        371000.0,
+        60398.522,
+        87500.0
+      ],
+      "half_mm": [
+        4000.0,
+        3601.478,
+        500.0
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        0.0,
+        0.0,
+        178.0,
+        0.0
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        383500.0,
+        47401.943,
+        84135.105
+      ],
+      "half_mm": [
+        500.0,
+        2401.943,
+        5864.895
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        0.0,
+        0.0,
+        0.0,
+        -1.137
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        383463.536,
+        42658.141,
+        85500.0
+      ],
+      "half_mm": [
+        463.536,
+        2341.859,
+        500.0
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        0.0,
+        -252.381,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        383033.657,
+        40083.485,
+        81000.0
+      ],
+      "half_mm": [
+        50.0,
+        4916.515,
+        4000.0
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        16.343,
+        -1391.657,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        378594.87,
+        44402.415,
+        89000.0
+      ],
+      "half_mm": [
+        4405.13,
+        5402.415,
+        1000.0
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        0.0,
+        0.0,
+        0.0,
+        -0.194
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        379000.0,
+        35738.245,
+        82500.0
+      ],
+      "half_mm": [
+        4000.0,
+        14065.518,
+        5500.0
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        0.0,
+        0.0,
+        1200.0,
+        -1.066
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        374500.0,
+        9000.0,
+        69372.596
+      ],
+      "half_mm": [
+        500.0,
+        3000.0,
+        3372.596
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        378693.126,
+        9500.0,
+        58700.001
+      ],
+      "half_mm": [
+        3693.126,
+        7500.0,
+        1299.999
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        0.0,
+        -1733.332,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        374500.0,
+        20250.0,
+        63000.0
+      ],
+      "half_mm": [
+        500.0,
+        1750.0,
+        1000.0
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        0.0,
+        0.0,
+        2000.0,
+        0.0
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        374594.87,
+        9000.0,
+        63500.0
+      ],
+      "half_mm": [
+        405.13,
+        3000.0,
+        2500.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        370500.0,
+        9500.0,
+        68500.0
+      ],
+      "half_mm": [
+        3500.0,
+        500.0,
+        1500.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        367365.119,
+        24475.474,
+        74892.306
+      ],
+      "half_mm": [
+        365.119,
+        2246.963,
+        3892.306
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        370500.0,
+        7500.0,
+        57500.0
+      ],
+      "half_mm": [
+        3500.0,
+        5500.0,
+        500.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        370500.0,
+        5500.0,
+        56611.0
+      ],
+      "half_mm": [
+        500.0,
+        3500.0,
+        389.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        361500.0,
+        46090.278,
+        85500.0
+      ],
+      "half_mm": [
+        5500.0,
+        12909.721,
+        2500.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        363000.0,
+        27960.256,
+        77865.917
+      ],
+      "half_mm": [
+        4000.0,
+        3960.256,
+        4865.917
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        358696.206,
+        25500.0,
+        76000.0
+      ],
+      "half_mm": [
+        303.794,
+        1500.0,
+        3000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        362500.0,
+        18790.614,
+        69500.0
+      ],
+      "half_mm": [
+        4500.0,
+        13129.899,
+        3500.0
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        0.0,
+        0.0,
+        1250.0,
+        0.0
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        357000.0,
+        11178.286,
+        65200.001
+      ],
+      "half_mm": [
+        1000.0,
+        4821.714,
+        7799.999
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        0.0,
+        0.0,
+        1200.0,
+        0.0
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        346000.0,
+        35590.278,
+        85660.0
+      ],
+      "half_mm": [
+        10000.0,
+        2409.721,
+        2340.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        383500.0,
+        1760.25,
+        64563.007
+      ],
+      "half_mm": [
+        500.0,
+        239.75,
+        5119.007
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        378882.363,
+        -34714.178,
+        75380.0
+      ],
+      "half_mm": [
+        4357.563,
+        6554.317,
+        1380.001
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        2760.001,
+        2760.001,
+        2760.001,
+        0.0
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        378000.0,
+        -31750.0,
+        73000.0
+      ],
+      "half_mm": [
+        3000.0,
+        8250.0,
+        1000.0
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        0.0,
+        0.0,
+        0.0,
+        6000.0
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        383500.0,
+        -27639.695,
+        64500.0
+      ],
+      "half_mm": [
+        500.0,
+        5360.305,
+        5500.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        379470.084,
+        -22639.695,
+        69879.999
+      ],
+      "half_mm": [
+        4029.916,
+        360.305,
+        879.999
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        0.0,
+        1759.998,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        379000.0,
+        -22639.695,
+        63200.001
+      ],
+      "half_mm": [
+        4000.0,
+        360.305,
+        5799.999
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        379000.0,
+        -31500.0,
+        64700.001
+      ],
+      "half_mm": [
+        4000.0,
+        8500.0,
+        7299.999
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        382376.87,
+        -40239.701,
+        65180.001
+      ],
+      "half_mm": [
+        376.87,
+        239.701,
+        6820.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        373895.289,
+        -39379.545,
+        67000.0
+      ],
+      "half_mm": [
+        1104.711,
+        379.545,
+        2000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        374500.0,
+        -30000.0,
+        65372.596
+      ],
+      "half_mm": [
+        500.0,
+        3000.0,
+        7372.596
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        358879.274,
+        -23519.442,
+        61412.501
+      ],
+      "half_mm": [
+        1614.418,
+        1240.051,
+        412.501
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        -206.251,
+        -208.215,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        358879.274,
+        -34855.852,
+        61412.501
+      ],
+      "half_mm": [
+        1614.418,
+        1816.423,
+        412.501
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        -206.251,
+        -208.215,
+        -165.0,
+        0.0
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        359019.801,
+        -29874.864,
+        59500.0
+      ],
+      "half_mm": [
+        2660.037,
+        8125.136,
+        1500.0
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        0.0,
+        0.0,
+        0.0,
+        -2250.0
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        361562.44,
+        -45500.0,
+        56517.251
+      ],
+      "half_mm": [
+        20277.727,
+        2500.0,
+        1231.253
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        368979.886,
+        -42000.0,
+        58000.0
+      ],
+      "half_mm": [
+        13979.885,
+        2000.0,
+        1000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        370000.0,
+        -42000.0,
+        56021.499
+      ],
+      "half_mm": [
+        1000.0,
+        2000.0,
+        978.501
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        381979.886,
+        -36500.0,
+        73000.0
+      ],
+      "half_mm": [
+        979.885,
+        4500.0,
+        2000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        381979.886,
+        -28000.0,
+        71990.001
+      ],
+      "half_mm": [
+        979.885,
+        4000.0,
+        990.001
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        340000.0,
+        8999.685,
+        58040.001
+      ],
+      "half_mm": [
+        3000.0,
+        6928.896,
+        959.999
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        366000.0,
+        10000.0,
+        58040.001
+      ],
+      "half_mm": [
+        1000.0,
+        8000.0,
+        959.999
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        374000.0,
+        9000.0,
+        58040.001
+      ],
+      "half_mm": [
+        1000.0,
+        7000.0,
+        959.999
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        379000.0,
+        12000.0,
+        66000.0
+      ],
+      "half_mm": [
+        4000.0,
+        10000.0,
+        7000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        383500.0,
+        10000.0,
+        65000.0
+      ],
+      "half_mm": [
+        500.0,
+        8000.0,
+        6000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        338000.0,
+        10468.915,
+        61000.0
+      ],
+      "half_mm": [
+        3000.0,
+        5459.666,
+        2000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        338000.0,
+        13994.903,
+        70000.0
+      ],
+      "half_mm": [
+        3000.0,
+        8985.654,
+        1000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        346000.0,
+        11504.407,
+        72000.0
+      ],
+      "half_mm": [
+        11000.0,
+        4495.593,
+        1000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        349000.0,
+        15008.356,
+        77000.0
+      ],
+      "half_mm": [
+        10000.0,
+        8991.644,
+        4000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        349000.0,
+        10972.647,
+        65000.0
+      ],
+      "half_mm": [
+        8000.0,
+        4955.934,
+        6000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        354000.0,
+        11008.356,
+        58040.001
+      ],
+      "half_mm": [
+        11000.0,
+        4991.644,
+        959.999
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        349000.0,
+        15504.407,
+        82000.0
+      ],
+      "half_mm": [
+        6000.0,
+        8495.593,
+        1000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        350000.0,
+        15504.407,
+        84000.0
+      ],
+      "half_mm": [
+        1000.0,
+        8495.593,
+        1000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        362000.0,
+        11008.356,
+        63000.0
+      ],
+      "half_mm": [
+        5000.0,
+        4991.644,
+        4000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        374000.0,
+        13000.0,
+        60000.0
+      ],
+      "half_mm": [
+        1000.0,
+        7000.0,
+        1000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        378000.0,
+        9000.0,
+        74974.187
+      ],
+      "half_mm": [
+        3000.0,
+        3000.0,
+        1974.187
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        342000.0,
+        17520.069,
+        86000.0
+      ],
+      "half_mm": [
+        1000.0,
+        6479.931,
+        5000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        343000.0,
+        12520.069,
+        97000.0
+      ],
+      "half_mm": [
+        2000.0,
+        1479.93,
+        2000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        344000.0,
+        17520.069,
+        87000.0
+      ],
+      "half_mm": [
+        1000.0,
+        6479.931,
+        4000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        347000.0,
+        17000.0,
+        84000.0
+      ],
+      "half_mm": [
+        2000.0,
+        7000.0,
+        1000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        355000.0,
+        17520.069,
+        84000.0
+      ],
+      "half_mm": [
+        4000.0,
+        6479.931,
+        1000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        356000.0,
+        17520.069,
+        88000.0
+      ],
+      "half_mm": [
+        3000.0,
+        6479.931,
+        3000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        355000.0,
+        12520.069,
+        97000.0
+      ],
+      "half_mm": [
+        2000.0,
+        1479.93,
+        2000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        357000.0,
+        17520.069,
+        82000.0
+      ],
+      "half_mm": [
+        2000.0,
+        6479.931,
+        1000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        340000.0,
+        18000.0,
+        86000.0
+      ],
+      "half_mm": [
+        1000.0,
+        6000.0,
+        5000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        343000.0,
+        13007.959,
+        107000.0
+      ],
+      "half_mm": [
+        2000.0,
+        992.041,
+        8000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        349000.0,
+        18007.959,
+        88000.0
+      ],
+      "half_mm": [
+        4000.0,
+        5992.041,
+        3000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        356000.0,
+        13007.959,
+        100000.0
+      ],
+      "half_mm": [
+        2000.0,
+        992.041,
+        1000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        356500.0,
+        13007.959,
+        108000.0
+      ],
+      "half_mm": [
+        1500.0,
+        992.041,
+        7000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        357979.858,
+        14007.959,
+        97000.0
+      ],
+      "half_mm": [
+        979.859,
+        1992.041,
+        2000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        360000.0,
+        18007.959,
+        82000.0
+      ],
+      "half_mm": [
+        1000.0,
+        5992.041,
+        9000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        363000.0,
+        18007.959,
+        78000.0
+      ],
+      "half_mm": [
+        2000.0,
+        5992.041,
+        5000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        366000.0,
+        18007.959,
+        74000.0
+      ],
+      "half_mm": [
+        1000.0,
+        5992.041,
+        1000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        378000.0,
+        28969.69,
+        74000.0
+      ],
+      "half_mm": [
+        3000.0,
+        16969.69,
+        1000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        342000.0,
+        15000.0,
+        98000.0
+      ],
+      "half_mm": [
+        1000.0,
+        1000.0,
+        3000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        357500.0,
+        14495.378,
+        101000.0
+      ],
+      "half_mm": [
+        500.0,
+        495.378,
+        2000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        362487.42,
+        17994.895,
+        83989.502
+      ],
+      "half_mm": [
+        1487.42,
+        3994.368,
+        989.502
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        366000.0,
+        19000.264,
+        76000.0
+      ],
+      "half_mm": [
+        1000.0,
+        4999.736,
+        1000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        338000.0,
+        19490.279,
+        72000.0
+      ],
+      "half_mm": [
+        3000.0,
+        3490.278,
+        1000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        362019.965,
+        17000.0,
+        62480.0
+      ],
+      "half_mm": [
+        2980.035,
+        1000.0,
+        4520.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        366000.0,
+        19000.0,
+        63000.0
+      ],
+      "half_mm": [
+        1000.0,
+        3000.0,
+        4000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        382000.0,
+        31409.967,
+        74000.0
+      ],
+      "half_mm": [
+        1000.0,
+        14529.413,
+        1000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        383500.0,
+        19434.908,
+        71990.001
+      ],
+      "half_mm": [
+        500.0,
+        2554.354,
+        990.001
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        362000.0,
+        20000.0,
+        63000.0
+      ],
+      "half_mm": [
+        3000.0,
+        2000.0,
+        4000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        383500.0,
+        19994.631,
+        66002.001
+      ],
+      "half_mm": [
+        500.0,
+        1994.631,
+        4997.999
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        349000.0,
+        21000.0,
+        96000.0
+      ],
+      "half_mm": [
+        8000.0,
+        1000.0,
+        1000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        345000.0,
+        20994.631,
+        98000.0
+      ],
+      "half_mm": [
+        2000.0,
+        994.631,
+        1000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        354959.928,
+        20994.631,
+        98000.0
+      ],
+      "half_mm": [
+        1959.928,
+        994.631,
+        1000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        366000.0,
+        22440.221,
+        78980.001
+      ],
+      "half_mm": [
+        1000.0,
+        1559.779,
+        1980.001
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        362500.0,
+        25000.0,
+        65560.001
+      ],
+      "half_mm": [
+        4500.0,
+        3000.0,
+        1439.999
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        374500.0,
+        24000.0,
+        64560.001
+      ],
+      "half_mm": [
+        7500.0,
+        2000.0,
+        439.999
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        374000.0,
+        35480.527,
+        80000.0
+      ],
+      "half_mm": [
+        1000.0,
+        13480.038,
+        1000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        379000.0,
+        29000.0,
+        69000.0
+      ],
+      "half_mm": [
+        4000.0,
+        7000.0,
+        4000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        379000.0,
+        34000.245,
+        76000.0
+      ],
+      "half_mm": [
+        4000.0,
+        11999.756,
+        1000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        374000.0,
+        31000.0,
+        72000.0
+      ],
+      "half_mm": [
+        1000.0,
+        5000.0,
+        7000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        374000.0,
+        38000.0,
+        83000.0
+      ],
+      "half_mm": [
+        1000.0,
+        12000.0,
+        2000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        378519.84,
+        26500.282,
+        64560.001
+      ],
+      "half_mm": [
+        3480.161,
+        500.282,
+        439.999
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        379000.0,
+        35000.0,
+        88000.0
+      ],
+      "half_mm": [
+        2000.0,
+        5000.0,
+        1000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        380000.0,
+        36440.279,
+        90000.0
+      ],
+      "half_mm": [
+        1000.0,
+        3559.722,
+        1000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        383500.0,
+        37527.986,
+        75029.646
+      ],
+      "half_mm": [
+        500.0,
+        2472.013,
+        1970.354
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        374000.0,
+        41000.0,
+        77000.0
+      ],
+      "half_mm": [
+        1000.0,
+        5000.0,
+        2000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        380000.0,
+        37000.0,
+        70495.5
+      ],
+      "half_mm": [
+        3000.0,
+        1000.0,
+        2504.5
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        374500.039,
+        42000.0,
+        88000.0
+      ],
+      "half_mm": [
+        499.961,
+        4000.0,
+        3000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        377000.0,
+        39000.0,
+        90000.0
+      ],
+      "half_mm": [
+        2000.0,
+        1000.0,
+        1000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        380000.0,
+        39000.0,
+        92000.0
+      ],
+      "half_mm": [
+        1000.0,
+        1000.0,
+        1000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        381979.886,
+        39510.954,
+        90000.0
+      ],
+      "half_mm": [
+        979.885,
+        489.046,
+        1000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        374500.039,
+        42969.69,
+        74503.001
+      ],
+      "half_mm": [
+        499.961,
+        2969.69,
+        496.999
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        376000.0,
+        45000.0,
+        91000.0
+      ],
+      "half_mm": [
+        1000.0,
+        5000.0,
+        2000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        383500.0,
+        42500.767,
+        76000.0
+      ],
+      "half_mm": [
+        500.0,
+        2500.767,
+        1000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        346000.0,
+        49000.767,
+        88000.0
+      ],
+      "half_mm": [
+        1000.0,
+        3999.233,
+        1000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        344059.845,
+        49500.0,
+        87480.004
+      ],
+      "half_mm": [
+        940.155,
+        2500.0,
+        480.003
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        348000.0,
+        49500.0,
+        87480.004
+      ],
+      "half_mm": [
+        1000.0,
+        3500.0,
+        480.003
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        346439.794,
+        49433.23,
+        91500.0
+      ],
+      "half_mm": [
+        520.0,
+        472.665,
+        2500.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        349453.519,
+        48952.948,
+        87480.004
+      ],
+      "half_mm": [
+        453.519,
+        952.948,
+        480.003
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        373000.0,
+        57000.0,
+        86012.5
+      ],
+      "half_mm": [
+        2000.0,
+        3000.0,
+        987.499
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        369000.0,
+        58000.0,
+        86012.5
+      ],
+      "half_mm": [
+        2000.0,
+        2000.0,
+        987.499
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        366000.0,
+        59000.0,
+        86480.004
+      ],
+      "half_mm": [
+        1000.0,
+        1000.0,
+        1480.003
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        375474.977,
+        60000.0,
+        86492.501
+      ],
+      "half_mm": [
+        474.977,
+        2000.0,
+        507.499
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        366500.0,
+        62000.0,
+        87998.596
+      ],
+      "half_mm": [
+        500.0,
+        2000.0,
+        998.596
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        370458.472,
+        72111.592,
+        89378.499
+      ],
+      "half_mm": [
+        281.207,
+        7648.967,
+        378.499
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        -187.447,
+        0.0,
+        -150.576,
+        0.0
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        370959.795,
+        69580.503,
+        88500.0
+      ],
+      "half_mm": [
+        4840.021,
+        10180.056,
+        500.0
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        282.051,
+        200.0,
+        -198.912,
+        0.0
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        375420.571,
+        69880.28,
+        87500.0
+      ],
+      "half_mm": [
+        420.571,
+        9880.28,
+        500.0
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        0.0,
+        178.004,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        358500.0,
+        -19000.0,
+        54700.0
+      ],
+      "half_mm": [
+        16500.0,
+        24000.0,
+        3300.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "wedge",
+      "center_mm": [
+        370500.0,
+        33000.0,
+        73000.0
+      ],
+      "half_mm": [
+        24000.0,
+        3000.0,
+        15000.0
+      ],
+      "yaw_deg": 90.0,
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        370500.0,
+        33000.0,
+        57500.0
+      ],
+      "half_mm": [
+        3000.0,
+        24000.0,
+        500.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        376750.0,
+        13750.0,
+        58000.0
+      ],
+      "half_mm": [
+        3250.0,
+        5750.0,
+        1000.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        377000.0,
+        39000.0,
+        72875.0
+      ],
+      "half_mm": [
+        3500.0,
+        3000.0,
+        2125.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -340120.0,
+        46000.0,
+        55000.0
+      ],
+      "half_mm": [
+        1880.0,
+        4000.0,
+        1000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -339999.936,
+        6239.981,
+        57000.0
+      ],
+      "half_mm": [
+        2000.064,
+        14239.981,
+        1000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -355000.0,
+        18000.0,
+        57000.0
+      ],
+      "half_mm": [
+        13000.0,
+        26000.0,
+        1000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -345000.0,
+        -28000.0,
+        82000.0
+      ],
+      "half_mm": [
+        15000.0,
+        6000.0,
+        8000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -349000.0,
+        -28000.0,
+        92000.0
+      ],
+      "half_mm": [
+        11000.0,
+        6000.0,
+        2000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -362000.0,
+        -46000.0,
+        70000.0
+      ],
+      "half_mm": [
+        6000.0,
+        14000.0,
+        4000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -364000.0,
+        -46000.0,
+        79000.0
+      ],
+      "half_mm": [
+        4000.0,
+        14000.0,
+        5000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -358000.0,
+        -47000.0,
+        79000.0
+      ],
+      "half_mm": [
+        2000.0,
+        13000.0,
+        5000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -379000.0,
+        -54000.0,
+        85000.0
+      ],
+      "half_mm": [
+        5000.0,
+        4000.0,
+        9000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "frustum",
+      "center_mm": [
+        -348898.892,
+        -11993.793,
+        69500.0
+      ],
+      "bottom_radius_mm": 6137.614,
+      "top_radius_mm": 5294.51,
+      "half_height_mm": 500.0,
+      "ground_relative": false
+    },
+    {
+      "kind": "frustum",
+      "center_mm": [
+        -351107.497,
+        -12166.325,
+        67500.0
+      ],
+      "bottom_radius_mm": 5876.361,
+      "top_radius_mm": 5371.121,
+      "half_height_mm": 500.0,
+      "ground_relative": false
+    },
+    {
+      "kind": "frustum",
+      "center_mm": [
+        -349580.17,
+        -7719.176,
+        71500.0
+      ],
+      "bottom_radius_mm": 1827.807,
+      "top_radius_mm": 1370.867,
+      "half_height_mm": 500.0,
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -378639.771,
+        -54350.096,
+        94370.2
+      ],
+      "half_mm": [
+        4757.255,
+        4405.465,
+        1370.2
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        2731.836,
+        2731.836,
+        2740.4,
+        4101.295
+      ],
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -380458.333,
+        -45000.0,
+        91500.0
+      ],
+      "half_mm": [
+        3458.333,
+        5000.0,
+        1500.0
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        0.0,
+        4500.0,
+        0.0,
+        0.0
+      ],
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -380208.333,
+        -37500.0,
+        91378.127
+      ],
+      "half_mm": [
+        1208.333,
+        1500.0,
+        1378.127
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        0.0,
+        1378.127,
+        0.0,
+        0.0
+      ],
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -379919.771,
+        -34884.456,
+        94874.266
+      ],
+      "half_mm": [
+        1031.708,
+        1115.544,
+        4874.266
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        172.63,
+        172.63,
+        172.63,
+        0.0
+      ],
+      "yaw_deg": -180
+    },
+    {
+      "kind": "wedge",
+      "center_mm": [
+        -354888.677,
+        -20497.822,
+        99497.822
+      ],
+      "half_mm": [
+        1497.822,
+        1888.678,
+        1497.822
+      ],
+      "ground_relative": false,
+      "yaw_deg": 90.0
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -355529.883,
+        -17000.0,
+        99337.725
+      ],
+      "half_mm": [
+        2529.883,
+        2000.0,
+        1337.725
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        0.0,
+        2675.45,
+        0.0,
+        0.0
+      ],
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -349500.0,
+        -18500.0,
+        99000.0
+      ],
+      "half_mm": [
+        3500.0,
+        3000.0,
+        1000.0
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        0.0,
+        0.0,
+        2000.0,
+        2000.0
+      ],
+      "yaw_deg": -180
+    },
+    {
+      "kind": "wedge",
+      "center_mm": [
+        -344131.159,
+        -20497.822,
+        99497.822
+      ],
+      "half_mm": [
+        1497.822,
+        1868.841,
+        1497.822
+      ],
+      "ground_relative": false,
+      "yaw_deg": 90.0
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -343239.841,
+        -17000.0,
+        99337.725
+      ],
+      "half_mm": [
+        2760.159,
+        2000.0,
+        1337.725
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        2675.45,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -349500.0,
+        -18000.0,
+        97000.0
+      ],
+      "half_mm": [
+        8500.0,
+        3000.0,
+        1000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -355410.227,
+        -13889.715,
+        113888.841
+      ],
+      "half_mm": [
+        1589.773,
+        889.715,
+        888.841
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        1673.112,
+        0.0,
+        0.0,
+        31.48
+      ],
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -355500.0,
+        -14000.0,
+        104500.0
+      ],
+      "half_mm": [
+        1500.0,
+        1000.0,
+        8500.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -353500.0,
+        -14000.0,
+        97000.0
+      ],
+      "half_mm": [
+        500.0,
+        1000.0,
+        1000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -345500.0,
+        -14125.333,
+        97000.0
+      ],
+      "half_mm": [
+        500.0,
+        874.667,
+        1000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -343707.401,
+        -13889.715,
+        113888.841
+      ],
+      "half_mm": [
+        1707.401,
+        889.715,
+        888.841
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        0.0,
+        1777.681,
+        0.0,
+        31.48
+      ],
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -343500.0,
+        -14000.0,
+        104500.0
+      ],
+      "half_mm": [
+        1500.0,
+        1000.0,
+        8500.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -349454.984,
+        -22723.693,
+        94000.0
+      ],
+      "half_mm": [
+        10287.248,
+        11473.105,
+        2000.0
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        971.429,
+        911.062,
+        0.0,
+        4000.0
+      ],
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -349502.608,
+        -17625.294,
+        91000.0
+      ],
+      "half_mm": [
+        10502.608,
+        6374.706,
+        1000.0
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        0.0,
+        455.531,
+        0.0,
+        0.0
+      ],
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -371000.0,
+        -60398.522,
+        87500.0
+      ],
+      "half_mm": [
+        4000.0,
+        3601.478,
+        500.0
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        0.0,
+        0.0,
+        178.0,
+        0.0
+      ],
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -383500.0,
+        -47401.943,
+        84135.105
+      ],
+      "half_mm": [
+        500.0,
+        2401.943,
+        5864.895
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        0.0,
+        0.0,
+        0.0,
+        -1.137
+      ],
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -383463.536,
+        -42658.141,
+        85500.0
+      ],
+      "half_mm": [
+        463.536,
+        2341.859,
+        500.0
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        0.0,
+        -252.381,
+        0.0,
+        0.0
+      ],
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -383033.657,
+        -40083.485,
+        81000.0
+      ],
+      "half_mm": [
+        50.0,
+        4916.515,
+        4000.0
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        16.343,
+        -1391.657,
+        0.0,
+        0.0
+      ],
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -378594.87,
+        -44402.415,
+        89000.0
+      ],
+      "half_mm": [
+        4405.13,
+        5402.415,
+        1000.0
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        0.0,
+        0.0,
+        0.0,
+        -0.194
+      ],
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -379000.0,
+        -35738.245,
+        82500.0
+      ],
+      "half_mm": [
+        4000.0,
+        14065.518,
+        5500.0
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        0.0,
+        0.0,
+        1200.0,
+        -1.066
+      ],
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -374500.0,
+        -9000.0,
+        69372.596
+      ],
+      "half_mm": [
+        500.0,
+        3000.0,
+        3372.596
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -378693.126,
+        -9500.0,
+        58700.001
+      ],
+      "half_mm": [
+        3693.126,
+        7500.0,
+        1299.999
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        0.0,
+        -1733.332,
+        0.0,
+        0.0
+      ],
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -374500.0,
+        -20250.0,
+        63000.0
+      ],
+      "half_mm": [
+        500.0,
+        1750.0,
+        1000.0
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        0.0,
+        0.0,
+        2000.0,
+        0.0
+      ],
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -374594.87,
+        -9000.0,
+        63500.0
+      ],
+      "half_mm": [
+        405.13,
+        3000.0,
+        2500.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -370500.0,
+        -9500.0,
+        68500.0
+      ],
+      "half_mm": [
+        3500.0,
+        500.0,
+        1500.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -367365.119,
+        -24475.474,
+        74892.306
+      ],
+      "half_mm": [
+        365.119,
+        2246.963,
+        3892.306
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -370500.0,
+        -7500.0,
+        57500.0
+      ],
+      "half_mm": [
+        3500.0,
+        5500.0,
+        500.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -370500.0,
+        -5500.0,
+        56611.0
+      ],
+      "half_mm": [
+        500.0,
+        3500.0,
+        389.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -361500.0,
+        -46090.278,
+        85500.0
+      ],
+      "half_mm": [
+        5500.0,
+        12909.721,
+        2500.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -363000.0,
+        -27960.256,
+        77865.917
+      ],
+      "half_mm": [
+        4000.0,
+        3960.256,
+        4865.917
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -358696.206,
+        -25500.0,
+        76000.0
+      ],
+      "half_mm": [
+        303.794,
+        1500.0,
+        3000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -362500.0,
+        -18790.614,
+        69500.0
+      ],
+      "half_mm": [
+        4500.0,
+        13129.899,
+        3500.0
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        0.0,
+        0.0,
+        1250.0,
+        0.0
+      ],
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -357000.0,
+        -11178.286,
+        65200.001
+      ],
+      "half_mm": [
+        1000.0,
+        4821.714,
+        7799.999
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        0.0,
+        0.0,
+        1200.0,
+        0.0
+      ],
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -346000.0,
+        -35590.278,
+        85660.0
+      ],
+      "half_mm": [
+        10000.0,
+        2409.721,
+        2340.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -383500.0,
+        -1760.25,
+        64563.007
+      ],
+      "half_mm": [
+        500.0,
+        239.75,
+        5119.007
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -378882.363,
+        34714.178,
+        75380.0
+      ],
+      "half_mm": [
+        4357.563,
+        6554.317,
+        1380.001
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        2760.001,
+        2760.001,
+        2760.001,
+        0.0
+      ],
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -378000.0,
+        31750.0,
+        73000.0
+      ],
+      "half_mm": [
+        3000.0,
+        8250.0,
+        1000.0
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        0.0,
+        0.0,
+        0.0,
+        6000.0
+      ],
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -383500.0,
+        27639.695,
+        64500.0
+      ],
+      "half_mm": [
+        500.0,
+        5360.305,
+        5500.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -379470.084,
+        22639.695,
+        69879.999
+      ],
+      "half_mm": [
+        4029.916,
+        360.305,
+        879.999
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        0.0,
+        1759.998,
+        0.0,
+        0.0
+      ],
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -379000.0,
+        22639.695,
+        63200.001
+      ],
+      "half_mm": [
+        4000.0,
+        360.305,
+        5799.999
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -379000.0,
+        31500.0,
+        64700.001
+      ],
+      "half_mm": [
+        4000.0,
+        8500.0,
+        7299.999
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -382376.87,
+        40239.701,
+        65180.001
+      ],
+      "half_mm": [
+        376.87,
+        239.701,
+        6820.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -373895.289,
+        39379.545,
+        67000.0
+      ],
+      "half_mm": [
+        1104.711,
+        379.545,
+        2000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -374500.0,
+        30000.0,
+        65372.596
+      ],
+      "half_mm": [
+        500.0,
+        3000.0,
+        7372.596
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -358879.274,
+        23519.442,
+        61412.501
+      ],
+      "half_mm": [
+        1614.418,
+        1240.051,
+        412.501
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        -206.251,
+        -208.215,
+        0.0,
+        0.0
+      ],
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -358879.274,
+        34855.852,
+        61412.501
+      ],
+      "half_mm": [
+        1614.418,
+        1816.423,
+        412.501
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        -206.251,
+        -208.215,
+        -165.0,
+        0.0
+      ],
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -359019.801,
+        29874.864,
+        59500.0
+      ],
+      "half_mm": [
+        2660.037,
+        8125.136,
+        1500.0
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        0.0,
+        0.0,
+        0.0,
+        -2250.0
+      ],
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -361562.44,
+        45500.0,
+        56517.251
+      ],
+      "half_mm": [
+        20277.727,
+        2500.0,
+        1231.253
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -368979.886,
+        42000.0,
+        58000.0
+      ],
+      "half_mm": [
+        13979.885,
+        2000.0,
+        1000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -370000.0,
+        42000.0,
+        56021.499
+      ],
+      "half_mm": [
+        1000.0,
+        2000.0,
+        978.501
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -381979.886,
+        36500.0,
+        73000.0
+      ],
+      "half_mm": [
+        979.885,
+        4500.0,
+        2000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -381979.886,
+        28000.0,
+        71990.001
+      ],
+      "half_mm": [
+        979.885,
+        4000.0,
+        990.001
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -340000.0,
+        -8999.685,
+        58040.001
+      ],
+      "half_mm": [
+        3000.0,
+        6928.896,
+        959.999
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -366000.0,
+        -10000.0,
+        58040.001
+      ],
+      "half_mm": [
+        1000.0,
+        8000.0,
+        959.999
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -374000.0,
+        -9000.0,
+        58040.001
+      ],
+      "half_mm": [
+        1000.0,
+        7000.0,
+        959.999
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -379000.0,
+        -12000.0,
+        66000.0
+      ],
+      "half_mm": [
+        4000.0,
+        10000.0,
+        7000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -383500.0,
+        -10000.0,
+        65000.0
+      ],
+      "half_mm": [
+        500.0,
+        8000.0,
+        6000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -338000.0,
+        -10468.915,
+        61000.0
+      ],
+      "half_mm": [
+        3000.0,
+        5459.666,
+        2000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -338000.0,
+        -13994.903,
+        70000.0
+      ],
+      "half_mm": [
+        3000.0,
+        8985.654,
+        1000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -346000.0,
+        -11504.407,
+        72000.0
+      ],
+      "half_mm": [
+        11000.0,
+        4495.593,
+        1000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -349000.0,
+        -15008.356,
+        77000.0
+      ],
+      "half_mm": [
+        10000.0,
+        8991.644,
+        4000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -349000.0,
+        -10972.647,
+        65000.0
+      ],
+      "half_mm": [
+        8000.0,
+        4955.934,
+        6000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -354000.0,
+        -11008.356,
+        58040.001
+      ],
+      "half_mm": [
+        11000.0,
+        4991.644,
+        959.999
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -349000.0,
+        -15504.407,
+        82000.0
+      ],
+      "half_mm": [
+        6000.0,
+        8495.593,
+        1000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -350000.0,
+        -15504.407,
+        84000.0
+      ],
+      "half_mm": [
+        1000.0,
+        8495.593,
+        1000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -362000.0,
+        -11008.356,
+        63000.0
+      ],
+      "half_mm": [
+        5000.0,
+        4991.644,
+        4000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -374000.0,
+        -13000.0,
+        60000.0
+      ],
+      "half_mm": [
+        1000.0,
+        7000.0,
+        1000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -378000.0,
+        -9000.0,
+        74974.187
+      ],
+      "half_mm": [
+        3000.0,
+        3000.0,
+        1974.187
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -342000.0,
+        -17520.069,
+        86000.0
+      ],
+      "half_mm": [
+        1000.0,
+        6479.931,
+        5000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -343000.0,
+        -12520.069,
+        97000.0
+      ],
+      "half_mm": [
+        2000.0,
+        1479.93,
+        2000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -344000.0,
+        -17520.069,
+        87000.0
+      ],
+      "half_mm": [
+        1000.0,
+        6479.931,
+        4000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -347000.0,
+        -17000.0,
+        84000.0
+      ],
+      "half_mm": [
+        2000.0,
+        7000.0,
+        1000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -355000.0,
+        -17520.069,
+        84000.0
+      ],
+      "half_mm": [
+        4000.0,
+        6479.931,
+        1000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -356000.0,
+        -17520.069,
+        88000.0
+      ],
+      "half_mm": [
+        3000.0,
+        6479.931,
+        3000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -355000.0,
+        -12520.069,
+        97000.0
+      ],
+      "half_mm": [
+        2000.0,
+        1479.93,
+        2000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -357000.0,
+        -17520.069,
+        82000.0
+      ],
+      "half_mm": [
+        2000.0,
+        6479.931,
+        1000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -340000.0,
+        -18000.0,
+        86000.0
+      ],
+      "half_mm": [
+        1000.0,
+        6000.0,
+        5000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -343000.0,
+        -13007.959,
+        107000.0
+      ],
+      "half_mm": [
+        2000.0,
+        992.041,
+        8000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -349000.0,
+        -18007.959,
+        88000.0
+      ],
+      "half_mm": [
+        4000.0,
+        5992.041,
+        3000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -356000.0,
+        -13007.959,
+        100000.0
+      ],
+      "half_mm": [
+        2000.0,
+        992.041,
+        1000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -356500.0,
+        -13007.959,
+        108000.0
+      ],
+      "half_mm": [
+        1500.0,
+        992.041,
+        7000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -357979.858,
+        -14007.959,
+        97000.0
+      ],
+      "half_mm": [
+        979.859,
+        1992.041,
+        2000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -360000.0,
+        -18007.959,
+        82000.0
+      ],
+      "half_mm": [
+        1000.0,
+        5992.041,
+        9000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -363000.0,
+        -18007.959,
+        78000.0
+      ],
+      "half_mm": [
+        2000.0,
+        5992.041,
+        5000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -366000.0,
+        -18007.959,
+        74000.0
+      ],
+      "half_mm": [
+        1000.0,
+        5992.041,
+        1000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -378000.0,
+        -28969.69,
+        74000.0
+      ],
+      "half_mm": [
+        3000.0,
+        16969.69,
+        1000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -342000.0,
+        -15000.0,
+        98000.0
+      ],
+      "half_mm": [
+        1000.0,
+        1000.0,
+        3000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -357500.0,
+        -14495.378,
+        101000.0
+      ],
+      "half_mm": [
+        500.0,
+        495.378,
+        2000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -362487.42,
+        -17994.895,
+        83989.502
+      ],
+      "half_mm": [
+        1487.42,
+        3994.368,
+        989.502
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -366000.0,
+        -19000.264,
+        76000.0
+      ],
+      "half_mm": [
+        1000.0,
+        4999.736,
+        1000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -338000.0,
+        -19490.279,
+        72000.0
+      ],
+      "half_mm": [
+        3000.0,
+        3490.278,
+        1000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -362019.965,
+        -17000.0,
+        62480.0
+      ],
+      "half_mm": [
+        2980.035,
+        1000.0,
+        4520.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -366000.0,
+        -19000.0,
+        63000.0
+      ],
+      "half_mm": [
+        1000.0,
+        3000.0,
+        4000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -382000.0,
+        -31409.967,
+        74000.0
+      ],
+      "half_mm": [
+        1000.0,
+        14529.413,
+        1000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -383500.0,
+        -19434.908,
+        71990.001
+      ],
+      "half_mm": [
+        500.0,
+        2554.354,
+        990.001
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -362000.0,
+        -20000.0,
+        63000.0
+      ],
+      "half_mm": [
+        3000.0,
+        2000.0,
+        4000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -383500.0,
+        -19994.631,
+        66002.001
+      ],
+      "half_mm": [
+        500.0,
+        1994.631,
+        4997.999
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -349000.0,
+        -21000.0,
+        96000.0
+      ],
+      "half_mm": [
+        8000.0,
+        1000.0,
+        1000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -345000.0,
+        -20994.631,
+        98000.0
+      ],
+      "half_mm": [
+        2000.0,
+        994.631,
+        1000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -354959.928,
+        -20994.631,
+        98000.0
+      ],
+      "half_mm": [
+        1959.928,
+        994.631,
+        1000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -366000.0,
+        -22440.221,
+        78980.001
+      ],
+      "half_mm": [
+        1000.0,
+        1559.779,
+        1980.001
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -362500.0,
+        -25000.0,
+        65560.001
+      ],
+      "half_mm": [
+        4500.0,
+        3000.0,
+        1439.999
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -374500.0,
+        -24000.0,
+        64560.001
+      ],
+      "half_mm": [
+        7500.0,
+        2000.0,
+        439.999
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -374000.0,
+        -35480.527,
+        80000.0
+      ],
+      "half_mm": [
+        1000.0,
+        13480.038,
+        1000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -379000.0,
+        -29000.0,
+        69000.0
+      ],
+      "half_mm": [
+        4000.0,
+        7000.0,
+        4000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -379000.0,
+        -34000.245,
+        76000.0
+      ],
+      "half_mm": [
+        4000.0,
+        11999.756,
+        1000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -374000.0,
+        -31000.0,
+        72000.0
+      ],
+      "half_mm": [
+        1000.0,
+        5000.0,
+        7000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -374000.0,
+        -38000.0,
+        83000.0
+      ],
+      "half_mm": [
+        1000.0,
+        12000.0,
+        2000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -378519.84,
+        -26500.282,
+        64560.001
+      ],
+      "half_mm": [
+        3480.161,
+        500.282,
+        439.999
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -379000.0,
+        -35000.0,
+        88000.0
+      ],
+      "half_mm": [
+        2000.0,
+        5000.0,
+        1000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -380000.0,
+        -36440.279,
+        90000.0
+      ],
+      "half_mm": [
+        1000.0,
+        3559.722,
+        1000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -383500.0,
+        -37527.986,
+        75029.646
+      ],
+      "half_mm": [
+        500.0,
+        2472.013,
+        1970.354
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -374000.0,
+        -41000.0,
+        77000.0
+      ],
+      "half_mm": [
+        1000.0,
+        5000.0,
+        2000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -380000.0,
+        -37000.0,
+        70495.5
+      ],
+      "half_mm": [
+        3000.0,
+        1000.0,
+        2504.5
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -374500.039,
+        -42000.0,
+        88000.0
+      ],
+      "half_mm": [
+        499.961,
+        4000.0,
+        3000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -377000.0,
+        -39000.0,
+        90000.0
+      ],
+      "half_mm": [
+        2000.0,
+        1000.0,
+        1000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -380000.0,
+        -39000.0,
+        92000.0
+      ],
+      "half_mm": [
+        1000.0,
+        1000.0,
+        1000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -381979.886,
+        -39510.954,
+        90000.0
+      ],
+      "half_mm": [
+        979.885,
+        489.046,
+        1000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -374500.039,
+        -42969.69,
+        74503.001
+      ],
+      "half_mm": [
+        499.961,
+        2969.69,
+        496.999
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -376000.0,
+        -45000.0,
+        91000.0
+      ],
+      "half_mm": [
+        1000.0,
+        5000.0,
+        2000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -383500.0,
+        -42500.767,
+        76000.0
+      ],
+      "half_mm": [
+        500.0,
+        2500.767,
+        1000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -346000.0,
+        -49000.767,
+        88000.0
+      ],
+      "half_mm": [
+        1000.0,
+        3999.233,
+        1000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -344059.845,
+        -49500.0,
+        87480.004
+      ],
+      "half_mm": [
+        940.155,
+        2500.0,
+        480.003
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -348000.0,
+        -49500.0,
+        87480.004
+      ],
+      "half_mm": [
+        1000.0,
+        3500.0,
+        480.003
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -346439.794,
+        -49433.23,
+        91500.0
+      ],
+      "half_mm": [
+        520.0,
+        472.665,
+        2500.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -349453.519,
+        -48952.948,
+        87480.004
+      ],
+      "half_mm": [
+        453.519,
+        952.948,
+        480.003
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -373000.0,
+        -57000.0,
+        86012.5
+      ],
+      "half_mm": [
+        2000.0,
+        3000.0,
+        987.499
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -369000.0,
+        -58000.0,
+        86012.5
+      ],
+      "half_mm": [
+        2000.0,
+        2000.0,
+        987.499
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -366000.0,
+        -59000.0,
+        86480.004
+      ],
+      "half_mm": [
+        1000.0,
+        1000.0,
+        1480.003
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -375474.977,
+        -60000.0,
+        86492.501
+      ],
+      "half_mm": [
+        474.977,
+        2000.0,
+        507.499
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -366500.0,
+        -62000.0,
+        87998.596
+      ],
+      "half_mm": [
+        500.0,
+        2000.0,
+        998.596
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -370458.472,
+        -72111.592,
+        89378.499
+      ],
+      "half_mm": [
+        281.207,
+        7648.967,
+        378.499
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        -187.447,
+        0.0,
+        -150.576,
+        0.0
+      ],
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -370959.795,
+        -69580.503,
+        88500.0
+      ],
+      "half_mm": [
+        4840.021,
+        10180.056,
+        500.0
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        282.051,
+        200.0,
+        -198.912,
+        0.0
+      ],
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -375420.571,
+        -69880.28,
+        87500.0
+      ],
+      "half_mm": [
+        420.571,
+        9880.28,
+        500.0
+      ],
+      "ground_relative": false,
+      "top_inset_mm": [
+        0.0,
+        178.004,
+        0.0,
+        0.0
+      ],
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -358500.0,
+        19000.0,
+        54700.0
+      ],
+      "half_mm": [
+        16500.0,
+        24000.0,
+        3300.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "wedge",
+      "center_mm": [
+        -370500.0,
+        -33000.0,
+        73000.0
+      ],
+      "half_mm": [
+        24000.0,
+        3000.0,
+        15000.0
+      ],
+      "yaw_deg": -90.0,
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -370500.0,
+        -33000.0,
+        57500.0
+      ],
+      "half_mm": [
+        3000.0,
+        24000.0,
+        500.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -376750.0,
+        -13750.0,
+        58000.0
+      ],
+      "half_mm": [
+        3250.0,
+        5750.0,
+        1000.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -377000.0,
+        -39000.0,
+        72875.0
+      ],
+      "half_mm": [
+        3500.0,
+        3000.0,
+        2125.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": -180
     }
   ],
   "spawn_zones": [
