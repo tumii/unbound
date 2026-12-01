@@ -1317,16 +1317,53 @@ def gates():
     return out
 
 
+FLOOR_FILL = [0.42, 0.33, 0.24, 1.0]
+CLIFF_SITES = [("west_gangway", 30.0, (0.0, 1.0)),
+               ("east_gangway", 230.0 + 45.0 * math.pi / 2.0 + 160.0, (-1.0, 0.0))]
+
+
+def polyline_at(verts, s):
+    """The plan point of a polyline [(x, y, ...)] at arclength s from its first vertex."""
+    s_at = arclengths([(v[0], v[1]) for v in verts])
+    k = 0
+    while k < len(verts) - 2 and s_at[k + 1] < s:
+        k += 1
+    t = (s - s_at[k]) / (s_at[k + 1] - s_at[k])
+    return verts[k][0] + (verts[k + 1][0] - verts[k][0]) * t, verts[k][1] + (verts[k + 1][1] - verts[k][1]) * t
+
+
+def cliffs(fq, ps):
+    """The south cliff bands (west, east) as cliff features on the gangway walls.
+    Per site (gangway, s0, inward normal n): for s in {s0 - 20, s0, s0 + 20} with q the centreline
+    point at s, u0 is the smallest u >= 5 m in 0.25 m steps where the quantised floor at q + u n is
+    at most 190 m, and the band's point is q + (u0 + 1) n: 1 m into the cave from the wall's 190 m
+    contour. The band is 4.5 m either side of the line through its points, from 170 to 205 m, in
+    the floor's fill colour."""
+    out = []
+    for name, s0, (nx, ny) in CLIFF_SITES:
+        verts = [p for p in ps if p[0] == name][0][1]
+        points = []
+        for s in (s0 - 20.0, s0, s0 + 20.0):
+            qx, qy = polyline_at(verts, s)
+            u = 5.0
+            while surface_at(fq, qx + u * nx, qy + u * ny) > 190.0:
+                u += 0.25
+            points.append([mm(qx + (u + 1.0) * nx), mm(qy + (u + 1.0) * ny)])
+        out.append({"look": "cliff", "fill_color": FLOOR_FILL, "points_mm": points, "half_width_mm": 4500,
+                    "z_mm": [170000, 205000]})
+    return out
+
+
 def image_feature(f):
     """The point image of a rock or cliff feature: centres and points at (-x, -y), a capsule's
     tilt heading and a box's yaw turned by 180 degrees."""
     out = dict(f)
     if "center_mm" in f:
         c = f["center_mm"]
-        out["center_mm"] = [-c[0], -c[1], c[2]]
+        out["center_mm"] = [0.0 - c[0], 0.0 - c[1], c[2]]
         out["tilt_toward_deg"] = round(norm_deg(f["tilt_toward_deg"] + 180.0), 3)
     if "blocks" in f:
-        out["blocks"] = [dict(b, center_mm=[-b["center_mm"][0], -b["center_mm"][1], b["center_mm"][2]],
+        out["blocks"] = [dict(b, center_mm=[0.0 - b["center_mm"][0], 0.0 - b["center_mm"][1], b["center_mm"][2]],
                               yaw_deg=round(norm_deg(b["yaw_deg"] + 180.0), 3)) for b in f["blocks"]]
     if "points_mm" in f:
         out["points_mm"] = image_points(f["points_mm"])
@@ -1372,7 +1409,7 @@ def manifest(features):
         "cell_size_mm": 1000,
         "layers": [
             {"heightmap": NAME + "_layer0.png", "z_zero_mm": 0, "z_step_mm": Z_STEP_MM,
-             "fill_color": [0.42, 0.33, 0.24, 1.0], "grid_color": [0.30, 0.24, 0.17, 0.35],
+             "fill_color": FLOOR_FILL, "grid_color": [0.30, 0.24, 0.17, 0.35],
              "height_line_color": [0.26, 0.20, 0.14, 0.45], "fade_color": [0.50, 0.49, 0.47, 1.0],
              "fade_heights_mm": [80000, 260000]},
             {"heightmap": NAME + "_layer1.png", "z_zero_mm": 0, "z_step_mm": Z_STEP_MM,
@@ -1565,7 +1602,7 @@ def build():
                 min_path = min(min_path, (crow[ix] - frow[ix]) / 100.0)
     features, misses = crystals(fq, cq, stal, cb)
     stones, ring = ring_stones()
-    south = stones + gates()
+    south = stones + gates() + cliffs(fq, ps)
     los_bastion, los_spawn = sight_lines(fq, cq)
     stats = {"order": order, "clamps": clamps, "min_path": min_path, "misses": misses,
              "minors": 2 * len(stal[4]), "mediums": 2 * len(stal[3]), "crystals": len(features), "ring": ring,

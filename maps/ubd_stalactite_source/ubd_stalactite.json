@@ -5257,6 +5257,64 @@
       "seed": 119
     },
     {
+      "look": "cliff",
+      "fill_color": [
+        0.42,
+        0.33,
+        0.24,
+        1.0
+      ],
+      "points_mm": [
+        [
+          -66000,
+          -377500
+        ],
+        [
+          -86000,
+          -371500
+        ],
+        [
+          -106000,
+          -346750
+        ]
+      ],
+      "half_width_mm": 4500,
+      "z_mm": [
+        170000,
+        205000
+      ],
+      "seed": 120
+    },
+    {
+      "look": "cliff",
+      "fill_color": [
+        0.42,
+        0.33,
+        0.24,
+        1.0
+      ],
+      "points_mm": [
+        [
+          381250,
+          -239994
+        ],
+        [
+          381000,
+          -219994
+        ],
+        [
+          381750,
+          -199994
+        ]
+      ],
+      "half_width_mm": 4500,
+      "z_mm": [
+        170000,
+        205000
+      ],
+      "seed": 121
+    },
+    {
       "look": "rock",
       "fill_color": [
         0.47,
@@ -5273,7 +5331,7 @@
       "half_length_mm": 2197,
       "tilt_deg": 90,
       "tilt_toward_deg": 104.955,
-      "seed": 120
+      "seed": 122
     },
     {
       "look": "rock",
@@ -5292,7 +5350,7 @@
       "half_length_mm": 2040,
       "tilt_deg": 90,
       "tilt_toward_deg": 107.901,
-      "seed": 121
+      "seed": 123
     },
     {
       "look": "rock",
@@ -5311,7 +5369,7 @@
       "half_length_mm": 1386,
       "tilt_deg": 90,
       "tilt_toward_deg": 110.379,
-      "seed": 122
+      "seed": 124
     },
     {
       "look": "rock",
@@ -5330,7 +5388,7 @@
       "half_length_mm": 1923,
       "tilt_deg": 90,
       "tilt_toward_deg": 112.687,
-      "seed": 123
+      "seed": 125
     },
     {
       "look": "rock",
@@ -5349,7 +5407,7 @@
       "half_length_mm": 2103,
       "tilt_deg": 90,
       "tilt_toward_deg": 115.157,
-      "seed": 124
+      "seed": 126
     },
     {
       "look": "rock",
@@ -5368,7 +5426,7 @@
       "half_length_mm": 2067,
       "tilt_deg": 90,
       "tilt_toward_deg": 117.545,
-      "seed": 125
+      "seed": 127
     },
     {
       "look": "rock",
@@ -5387,7 +5445,7 @@
       "half_length_mm": 1800,
       "tilt_deg": 90,
       "tilt_toward_deg": 119.647,
-      "seed": 126
+      "seed": 128
     },
     {
       "look": "rock",
@@ -5406,7 +5464,7 @@
       "half_length_mm": 1223,
       "tilt_deg": 90,
       "tilt_toward_deg": 121.307,
-      "seed": 127
+      "seed": 129
     },
     {
       "look": "rock",
@@ -5425,7 +5483,7 @@
       "half_length_mm": 1579,
       "tilt_deg": 90,
       "tilt_toward_deg": 122.894,
-      "seed": 128
+      "seed": 130
     },
     {
       "look": "rock",
@@ -5444,7 +5502,7 @@
       "half_length_mm": 1728,
       "tilt_deg": 90,
       "tilt_toward_deg": 124.569,
-      "seed": 129
+      "seed": 131
     },
     {
       "look": "rock",
@@ -5463,7 +5521,7 @@
       "half_length_mm": 2038,
       "tilt_deg": 90,
       "tilt_toward_deg": 126.45,
-      "seed": 130
+      "seed": 132
     },
     {
       "look": "rock",
@@ -5482,7 +5540,7 @@
       "half_length_mm": 1757,
       "tilt_deg": 90,
       "tilt_toward_deg": 143.349,
-      "seed": 131
+      "seed": 133
     },
     {
       "look": "rock",
@@ -5501,7 +5559,7 @@
       "half_length_mm": 1797,
       "tilt_deg": 90,
       "tilt_toward_deg": 146.211,
-      "seed": 132
+      "seed": 134
     },
     {
       "look": "rock",
@@ -5520,7 +5578,7 @@
       "half_length_mm": 1493,
       "tilt_deg": 90,
       "tilt_toward_deg": 148.888,
-      "seed": 133
+      "seed": 135
     },
     {
       "look": "rock",
@@ -5539,7 +5597,7 @@
       "half_length_mm": 1259,
       "tilt_deg": 90,
       "tilt_toward_deg": 151.302,
-      "seed": 134
+      "seed": 136
     },
     {
       "look": "rock",
@@ -5558,7 +5616,7 @@
       "half_length_mm": 1072,
       "tilt_deg": 90,
       "tilt_toward_deg": 153.621,
-      "seed": 135
+      "seed": 137
     },
     {
       "look": "rock",
@@ -5577,7 +5635,7 @@
       "half_length_mm": 1895,
       "tilt_deg": 90,
       "tilt_toward_deg": 156.408,
-      "seed": 136
+      "seed": 138
     },
     {
       "look": "rock",
@@ -5596,7 +5654,7 @@
       "half_length_mm": 1657,
       "tilt_deg": 90,
       "tilt_toward_deg": 159.516,
-      "seed": 137
+      "seed": 139
     },
     {
       "look": "rock",
@@ -5615,7 +5673,7 @@
       "half_length_mm": 2379,
       "tilt_deg": 90,
       "tilt_toward_deg": 162.926,
-      "seed": 138
+      "seed": 140
     },
     {
       "look": "rock",
@@ -5634,7 +5692,7 @@
       "half_length_mm": 2360,
       "tilt_deg": 90,
       "tilt_toward_deg": 166.723,
-      "seed": 139
+      "seed": 141
     },
     {
       "look": "rock",
@@ -5653,7 +5711,7 @@
       "half_length_mm": 2416,
       "tilt_deg": 90,
       "tilt_toward_deg": 170.723,
-      "seed": 140
+      "seed": 142
     },
     {
       "look": "rock",
@@ -5672,7 +5730,7 @@
       "half_length_mm": 1042,
       "tilt_deg": 90,
       "tilt_toward_deg": 173.806,
-      "seed": 141
+      "seed": 143
     },
     {
       "look": "rock",
@@ -5691,7 +5749,7 @@
       "half_length_mm": 2201,
       "tilt_deg": 90,
       "tilt_toward_deg": -169.426,
-      "seed": 142
+      "seed": 144
     },
     {
       "look": "rock",
@@ -5710,7 +5768,7 @@
       "half_length_mm": 1586,
       "tilt_deg": 90,
       "tilt_toward_deg": -167.027,
-      "seed": 143
+      "seed": 145
     },
     {
       "look": "rock",
@@ -5729,7 +5787,7 @@
       "half_length_mm": 2415,
       "tilt_deg": 90,
       "tilt_toward_deg": -164.758,
-      "seed": 144
+      "seed": 146
     },
     {
       "look": "rock",
@@ -5748,7 +5806,7 @@
       "half_length_mm": 2240,
       "tilt_deg": 90,
       "tilt_toward_deg": -162.369,
-      "seed": 145
+      "seed": 147
     },
     {
       "look": "rock",
@@ -5767,7 +5825,7 @@
       "half_length_mm": 1345,
       "tilt_deg": 90,
       "tilt_toward_deg": -160.501,
-      "seed": 146
+      "seed": 148
     },
     {
       "look": "rock",
@@ -5786,7 +5844,7 @@
       "half_length_mm": 1206,
       "tilt_deg": 90,
       "tilt_toward_deg": -158.975,
-      "seed": 147
+      "seed": 149
     },
     {
       "look": "rock",
@@ -5805,7 +5863,7 @@
       "half_length_mm": 2327,
       "tilt_deg": 90,
       "tilt_toward_deg": -157.162,
-      "seed": 148
+      "seed": 150
     },
     {
       "look": "rock",
@@ -5824,7 +5882,7 @@
       "half_length_mm": 2463,
       "tilt_deg": 90,
       "tilt_toward_deg": -155.025,
-      "seed": 149
+      "seed": 151
     },
     {
       "look": "rock",
@@ -5843,7 +5901,7 @@
       "half_length_mm": 1117,
       "tilt_deg": 90,
       "tilt_toward_deg": -153.248,
-      "seed": 150
+      "seed": 152
     },
     {
       "look": "rock",
@@ -5862,7 +5920,7 @@
       "half_length_mm": 1938,
       "tilt_deg": 90,
       "tilt_toward_deg": -151.639,
-      "seed": 151
+      "seed": 153
     },
     {
       "look": "rock",
@@ -5881,7 +5939,7 @@
       "half_length_mm": 1126,
       "tilt_deg": 90,
       "tilt_toward_deg": -149.824,
-      "seed": 152
+      "seed": 154
     },
     {
       "look": "rock",
@@ -5900,7 +5958,7 @@
       "half_length_mm": 2413,
       "tilt_deg": 90,
       "tilt_toward_deg": -147.72,
-      "seed": 153
+      "seed": 155
     },
     {
       "look": "rock",
@@ -5919,7 +5977,7 @@
       "half_length_mm": 1805,
       "tilt_deg": 90,
       "tilt_toward_deg": -145.325,
-      "seed": 154
+      "seed": 156
     },
     {
       "look": "rock",
@@ -5938,7 +5996,7 @@
       "half_length_mm": 1204,
       "tilt_deg": 90,
       "tilt_toward_deg": -143.375,
-      "seed": 155
+      "seed": 157
     },
     {
       "look": "rock",
@@ -5957,7 +6015,7 @@
       "half_length_mm": 1175,
       "tilt_deg": 90,
       "tilt_toward_deg": -141.534,
-      "seed": 156
+      "seed": 158
     },
     {
       "look": "rock",
@@ -5976,7 +6034,7 @@
       "half_length_mm": 2441,
       "tilt_deg": 90,
       "tilt_toward_deg": -139.02,
-      "seed": 157
+      "seed": 159
     },
     {
       "look": "rock",
@@ -5995,7 +6053,7 @@
       "half_length_mm": 1050,
       "tilt_deg": 90,
       "tilt_toward_deg": -136.465,
-      "seed": 158
+      "seed": 160
     },
     {
       "look": "rock",
@@ -6014,7 +6072,7 @@
       "half_length_mm": 2264,
       "tilt_deg": 90,
       "tilt_toward_deg": -133.668,
-      "seed": 159
+      "seed": 161
     },
     {
       "look": "rock",
@@ -6033,7 +6091,7 @@
       "half_length_mm": 1074,
       "tilt_deg": 90,
       "tilt_toward_deg": -130.837,
-      "seed": 160
+      "seed": 162
     },
     {
       "look": "rock",
@@ -6052,7 +6110,7 @@
       "half_length_mm": 1523,
       "tilt_deg": 90,
       "tilt_toward_deg": -128.36,
-      "seed": 161
+      "seed": 163
     },
     {
       "look": "rock",
@@ -6071,7 +6129,7 @@
       "half_length_mm": 2512,
       "tilt_deg": 90,
       "tilt_toward_deg": -124.774,
-      "seed": 162
+      "seed": 164
     },
     {
       "look": "rock",
@@ -6090,7 +6148,7 @@
       "half_length_mm": 2436,
       "tilt_deg": 90,
       "tilt_toward_deg": -120.622,
-      "seed": 163
+      "seed": 165
     },
     {
       "look": "rock",
@@ -6109,7 +6167,7 @@
       "half_length_mm": 1655,
       "tilt_deg": 90,
       "tilt_toward_deg": -117.095,
-      "seed": 164
+      "seed": 166
     },
     {
       "look": "rock",
@@ -6128,7 +6186,7 @@
       "half_length_mm": 1430,
       "tilt_deg": 90,
       "tilt_toward_deg": -114.047,
-      "seed": 165
+      "seed": 167
     },
     {
       "look": "rock",
@@ -6147,7 +6205,7 @@
       "half_length_mm": 2375,
       "tilt_deg": 90,
       "tilt_toward_deg": -110.462,
-      "seed": 166
+      "seed": 168
     },
     {
       "look": "rock",
@@ -6166,7 +6224,7 @@
       "half_length_mm": 1531,
       "tilt_deg": 90,
       "tilt_toward_deg": -106.556,
-      "seed": 167
+      "seed": 169
     },
     {
       "look": "rock",
@@ -6185,7 +6243,7 @@
       "half_length_mm": 2284,
       "tilt_deg": 90,
       "tilt_toward_deg": -102.773,
-      "seed": 168
+      "seed": 170
     },
     {
       "look": "rock",
@@ -6204,7 +6262,7 @@
       "half_length_mm": 2402,
       "tilt_deg": 90,
       "tilt_toward_deg": -98.562,
-      "seed": 169
+      "seed": 171
     },
     {
       "look": "rock",
@@ -6223,7 +6281,7 @@
       "half_length_mm": 2108,
       "tilt_deg": 90,
       "tilt_toward_deg": -94.491,
-      "seed": 170
+      "seed": 172
     },
     {
       "look": "rock",
@@ -6277,7 +6335,7 @@
           "yaw_deg": 135.0
         }
       ],
-      "seed": 171
+      "seed": 173
     },
     {
       "look": "rock",
@@ -6319,7 +6377,7 @@
         {
           "kind": "box",
           "center_mm": [
-            -0.0,
+            0.0,
             119623.7,
             120500
           ],
@@ -6331,7 +6389,7 @@
           "yaw_deg": -180.0
         }
       ],
-      "seed": 172
+      "seed": 174
     },
     {
       "look": "rock",
@@ -6374,7 +6432,7 @@
           "kind": "box",
           "center_mm": [
             -126644.3,
-            -0.0,
+            0.0,
             120500
           ],
           "half_mm": [
@@ -6385,7 +6443,65 @@
           "yaw_deg": -90.0
         }
       ],
-      "seed": 173
+      "seed": 175
+    },
+    {
+      "look": "cliff",
+      "fill_color": [
+        0.42,
+        0.33,
+        0.24,
+        1.0
+      ],
+      "points_mm": [
+        [
+          66000,
+          377500
+        ],
+        [
+          86000,
+          371500
+        ],
+        [
+          106000,
+          346750
+        ]
+      ],
+      "half_width_mm": 4500,
+      "z_mm": [
+        170000,
+        205000
+      ],
+      "seed": 176
+    },
+    {
+      "look": "cliff",
+      "fill_color": [
+        0.42,
+        0.33,
+        0.24,
+        1.0
+      ],
+      "points_mm": [
+        [
+          -381250,
+          239994
+        ],
+        [
+          -381000,
+          219994
+        ],
+        [
+          -381750,
+          199994
+        ]
+      ],
+      "half_width_mm": 4500,
+      "z_mm": [
+        170000,
+        205000
+      ],
+      "seed": 177
     }
   ],
   "terrain_paints": [
