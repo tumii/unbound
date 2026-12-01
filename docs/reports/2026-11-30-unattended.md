@@ -106,3 +106,8 @@ Checklist: STATUS unchanged (summary holds); status/maps touched (arx alley, fro
 The tutorial's leg A wall stands on A's rim from the pillar top to its 10 m ring top and joins the ring, A's lone segment south of the opening is gone, and B's stopper is as tall as a light disc jump. Low pair, no fix rounds; the tester restated four targets incl. attach_flow_test, which the plan missed; reviewer and critic mergeable (taste: small step at the join, free south end; the playtest-angle view of the join unphotographed).
 MERGED 3669ab8, 902 unit + 17 smoke.
 Checklist: STATUS unchanged (summary holds); status/modes touched (tutorial leg A and B); issues touched (26-12-01-12 filed with link); PLAYTEST touched (P-MAP-118); KEYS unchanged; MAP unchanged; plan deleted; worktree removed; no journals.
+
+### PLAN-logo-animation
+`tools/logo/make_logo_anim.py` renders the logo assembling itself over 12 s (each letter by its game mechanic, then shield and faction pulse, ending on the static mark), deterministic in t, with a 72-test py_test. One fix round (n1 wall-ride illegible, flame pop, glow filter and U mask retyped instead of reused from make_logo, grapple anchor, flame ends, reach lull); critic and reviewer mergeable after it. The prop table drifted from the plan (flames at sx = length/5, grapple scaled on both axes with an anchor ring, n1 wall as an outlined panel), which part 2 must know.
+MERGED c35abd1, 903 unit + 17 smoke.
+Checklist: STATUS unchanged (offline tool, summary holds); status/presentation touched (logo animation); issues unchanged; PLAYTEST touched (P-VIS-11); KEYS unchanged; MAP touched (tools/logo); plan deleted; worktree removed; no journals.

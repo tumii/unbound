@@ -1214,6 +1214,23 @@ Settings: `./play --host`, `game_mode = ctf`, map `katabatic_t2` (any two-stand 
 - P-VIS-09 Path rebuild at 20 Hz (`./play --host` on `skatepark`, 3D, 8 bots, heavy with a marker turret, tracking lasers on, F3 Profile window, 1280x720): tracked enemies' tubes start at their bodies and follow them without visible stepping; note the "overlays" thread's time against main (no bench shows the saving, issue 26-10-28-04) (Wrong: tubes lag a body length behind a fast skier, or start behind it; Over: tubes flicker or vanish between rebuilds).
   - Hold the marker laser on a moving bot: the lasered tube follows it without a jump when the laser switches targets.
 - P-VIS-10 Shared laser tracking: `./play --host` with `game_mode = tdm`, `bots = 3`, `bot_team = 2`, plus one `./play --connect 127.0.0.1` on team 1 beside the host. The host holds the laser on a bot 150 m away (beyond sight's full range): within 100 ms the bot shows full information (name, bar, path tube) on BOTH screens; swap roles (the client lasers): same. Wrong: only the laser owner sees it, or the other screen's tracking flickers while the beam stays on the bot. Then the host on a heavy with the mortar out (laser always on): the bot it rests on is tracked on both screens and the host's frame time (F3) does not visibly change while lasering.
+- P-VIS-11 Logo animation video: Run `python3 tools/logo/make_logo_anim.py --video generated/logo_anim` and play `generated/logo_anim/unbound_logo_anim.mp4` full screen at 1920x1080.
+  | beat | Correct | Wrong |
+  |---|---|---|
+  | o | A spinning disc hits dead centre and the o pops out as a ring with a brief overshoot. | The o appears without the hit. |
+  | u | The capsule visibly skis down into the bowl and up out of it, and the u is its glowing trail. | The trail lags or leads the capsule. |
+  | n (right) | One flight from the u: an arc over the right n, then in from the right. The grapple line snaps to the arch centre exactly while the capsule rounds it, and it leaves to the right. | A cut or teleport between u and n. |
+  | d | The d stands as a flag, the disc punts it, and it tumbles into place. | |
+  | b | The grenade lands, the rubber patch appears, and the b drops, squashes and trampolines into place. Then its stem reaches towards the d. | The stems touch. |
+  | n (left) | A faint wall leaning into the screen, the capsule riding it, then the wall folding flat into the logo. | |
+  | U | The U descends from the top on five flames and settles softly. | It overshoots upward. |
+  | end | The shield edge draws round, the black fills in, and the glow runs crimson → teal → yellow → green. The last second holds the static mark. | |
+  - Throughout, every element is in the logo's outline-and-glow style; nothing is solid-filled except the shield.
+  - Over-corrected:
+    - motion so slow that a beat drags past about one second;
+    - flames or flash so large that they cover other letters.
+  - Judge on sight whether each mechanic reads without explanation. Note the beats that need a second look.
+  - Also judge: the grey moment in the pulse between crimson and teal (O7), and the grapple vanishing in one frame on release.
 
 ## COLOR Colour roles and schemes (team, player, effect)
 Settings: `./play --host`, `game_mode = ctf`, `team_count = 2`, `bots = 3`, your `player_color = #FF00FF`, `effect_color = #00FF00`, `suit_model = mesh`, at 1920x1080 and 1280x720. Join CORE as heavy; C for third person. Palette: CORE plates #303E55, thrusters/shield/flag teal #35B6A4, emissives ice cyan #55CDEB; DEEP #383B40, gold #F2C14E, forge orange #F0783C.
