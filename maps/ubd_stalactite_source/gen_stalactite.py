@@ -2,9 +2,11 @@
 """Generates the Stalactite map: a one- and two-flag cave under a stalactite ceiling. Each base's flag stands
 high on an overhang over a sheer cliff, gangways run along the wall behind it, and three ways lead
 down to a round central plateau (a broad ramp, a serpentine path down the cliff with a spur, and a
-steep chute at the end of the east gangway). A giant stalactite hangs over the plateau's pool; the
-lower floor is a field of rough ridges with bowls between them. Crystals line the base walls in
-team colour and the central spiral of stalactites and the plateau cliff in MERC red.
+steep chute at the end of the east gangway). The gangways' drop-off edge wanders and the wall below
+it falls in spurs and gullies with two rock bands per half. A giant stalactite hangs over the
+plateau's pool; a ring of lying stones closes the plateau's rim between six trilithon gates, one
+per way. The lower floor is a field of rough ridges with bowls between them. Crystals line the base
+walls in team colour and the central spiral of stalactites and the plateau cliff in MERC red.
 
 Frame: x east, y north, metres unless a name ends in _MM, origin at the map centre. Everything is
 described for the south half; the north half is its 180-degree point image P(x, y) = (-x, -y).
@@ -13,9 +15,10 @@ Contract (what the map test may pin):
 - Extent 900 m x 900 m centred on (0, 0), 1 m cells, three layers: 0 floor, 1 ceiling, 2 roof
   (flat 400 m; ceiling to roof is solid rock).
   Team 1 south. The whole map is 180-degree point-symmetric about (0, 0): heights of all layers
-  at (x, y) and (-x, -y) are equal; every structure, objective, spawn zone and crystal feature has
-  its image (team 1 <-> team 2, CORE <-> DEEP crystal colour, MERC unchanged); the team-0 flag
-  stand at (0, 0) is its own image.
+  at (x, y) and (-x, -y) are equal; every structure, objective, spawn zone and feature (crystal,
+  rock or cliff) has its image (team 1 <-> team 2, CORE <-> DEEP crystal colour, MERC unchanged; a
+  rock or cliff feature's image has the same look, block count and block kinds, block centres at
+  (-x, -y, z)); the team-0 flag stand at (0, 0) is its own image.
 - Modes: one_flag and two_flag.
 - Layer keys: spawn layer 0 (the floor) and overview layer 0 (the floor).
 - Rock = the terrain layers and the overhang boxes (crystal blocks excluded).
@@ -30,6 +33,28 @@ Contract (what the map test may pin):
 - Gangway (level I) floor 275 m: along the gangway centrelines (west y = -425 m from x = -56 to
   -380 m; east y = -425 m from x = 150 to 380 m, x = 425 m from y = -380 to -45 m, y = 0 from
   x = 380 to 289 m; and images) the floor is 275 m +- 0.05 m at every metre.
+- Gangway lip: the flat 275 m band reaches 5 + tau e m from the centreline into the cave, with e in
+  [0, 10] m and tau in [0, 1] the clearance taper (Construction), so the band is 5 m wide where
+  another way runs close below and up to 15 m elsewhere.
+- Gangway wall: below the lip the floor falls at alpha in [66, 72] degrees with a spur offset W in
+  [0, 20] m. Against a plain 72 degree face from a 5 m band the floor only rises, never falls.
+- Cliffs: 4 cliff features (2 per half), z_mm [170, 205] m, each point below a gangway, 1 m into
+  the cave from the floor's 190 m contour; the floor at each point is within [170, 205] m.
+- Ring: lying capsule stones (rock features of one capsule tilted 90 degrees), axes horizontal at
+  105.3 m, radius 0.75 to 1.05 m, axis midpoints within [R(theta) - 3.5, R(theta) - 2.5] m of the
+  centre (R the plateau radius of Construction). Consecutive stones on an arc are 0.05 to 0.5 m
+  apart in plan (the distance of their axes less both radii). No stone axis midpoint lies within
+  O / 2 + 4 m of a gate's axis line on the gate's side of the centre (O the gate's opening). The
+  stone count is even.
+- Gates: 6 rock features of 3 boxes (two uprights, then a lintel) at theta -135 (ramp), -90
+  (spur), 0 degrees (chute) and images. The opening between the uprights' inner faces is 29 / 20 /
+  19 m. Each upright's top and the lintel's bottom are at 119 m, 14 m clear above the 105 m
+  plateau; the lintel top is at 122 m and the ceiling is at least 5 m above every gate block's
+  top.
+- Features, in order: the 66 crystal features, then the south ring stones (arc chute image ->
+  ramp, ramp -> spur, spur -> chute, each in increasing theta), the south gates (ramp, spur,
+  chute), the south cliffs (west, east), then their images in the same order; each rock and cliff
+  feature's seed is its index.
 - Ceiling: every grid sample within 150 m of (0, 0) is lower than the ceiling above each base flag
   (the ceiling bulges down toward the middle); the ceiling above each flag is 29.5 to 31 m above it.
 - Plateau headroom: at every grid sample with 30 m < r <= 118 m the ceiling is at least 25 m above
@@ -79,12 +104,52 @@ Construction (S(t) = 3 t^2 - 2 t^3 with t clamped to [0, 1]; heights quantised t
   paths (a top band within w of the centreline at its nearest point's height plus bank, and flanks
   falling at angle alpha from the whole path: the maximum over every segment's band rectangle and
   the two round ends, so flanks stay continuous where a path bends back on itself; inside the band
-  only sources more than 50 m of arclength away count; the larger of band and flank wins; gangways 275 m, w 5, 72 deg; chute w 7.5, 60 deg; ramp w 12.5, 50 deg; spur w 8, 55 deg);
+  only sources more than 50 m of arclength away count; the larger of band and flank wins; chute
+  w 7.5, 60 deg; ramp w 12.5, 50 deg; spur w 8, 55 deg; gangways 275 m with the shape below);
   the serpentine block (strip heights, sides falling at 80 deg); the bastion (the flag terrace,
   275 m at the gangway rising to 280 m, sides at 85 deg) with a 279 m patch under the overhang box.
   Outside the cave outline the floor takes the ceiling's pixel. The chute starts flat and unbanked
   at 275 m from x = 289 to 284 m where the east gangway ends, its bank coming in from x = 270 to
   250 m.
+- Gangway shape, for gangway k (0 west, 1 east; an image uses its source's k and arclength) at
+  arclength s from the centreline's first vertex, q(s) the centreline point, rd a sample's distance
+  outside the lip. N1(u, salt) = h(i, 0, salt) + (h(i + 1, 0, salt) - h(i, 0, salt)) S(u - i),
+  i = floor(u), is 1D value noise in [0, 1]; V_k is the 2D value noise of salt 81 + k.
+  Taper: K = the walked-line samples P, 1 m apart, of ramp, chute, spur and the serpentine strips,
+  south and images, each with its profile height z_P and half-width w_P (12.5, 7.5, 8, 4 m);
+  cap(s) = min over K of [|q(s) - P| - w_P - (275.5 - z_P) / tan(66 deg)] - 5;
+  tau(s) = clamp(cap(s) / 30, 0, 1), computed at every metre of s and linear between.
+  Lip half-width w(s) = 5 + tau(s) e(s), e(s) = 10 (0.5 N1(s / 60, 41 + k) + 0.3 N1(s / 22, 51 + k)
+  + 0.2 N1(s / 8, 61 + k)): the flat top band is every sample within w(s) of its nearest centreline
+  point; in the flank a segment's band rectangle is w wide at the sample's foot on the segment and
+  an end disc w at that end.
+  Wall angle alpha(s) = 72 - 6 tau(s) N1(s / 236, 71 + k) degrees.
+  Spur offset W(s, rd) = 20 tau(s) V_k(s / 118, rd / 90) S(rd / 80).
+  A source at (s, rd) offers 275 - tan(alpha(s)) max(0, rd - W(s, rd)); the maximum over sources and
+  the 50 m rule are the paths'. rd - W grows with rd, so the wall has no ledge or counter-slope of
+  its own. The way mask reaches w(s) + 2 m.
+- Cliffs: on the west gangway at s0 = 30 m (inward normal n = (0, 1)) and on the east gangway at
+  s0 = 230 + 45 pi / 2 + 160 m (the x = 425 leg, n = (-1, 0)), and images. For s in {s0 - 20, s0,
+  s0 + 20}: u0 = the smallest u >= 5 m in 0.25 m steps with the quantised floor at q(s) + u n at
+  most 190 m; the point is q(s) + (u0 + 1) n. The feature is the cliff form over the three points
+  with half_width_mm 4500 and z_mm [170000, 205000], in the floor layer's fill colour.
+- Ring: the curve C(theta) = (R(theta) - 3) (cos theta, sin theta), its arclength sigma summed
+  over 0.05 degree chords. A gate at theta_j with tangent t_j = (-sin theta_j, cos theta_j) and
+  opening O_j = 2 w_way + 4 (ramp 29, spur 20, chute 19 m) occupies the ring where |C . t_j| <=
+  O_j / 2 + 4 + 0.3 m. The south half fills the three arcs between gate edges, in increasing
+  theta: chute image (-180 deg) -> ramp, ramp -> spur, spur -> chute. Stone i (from 0) of arc a:
+  radius r_i = 0.75 + 0.30 h(i, a, 91), nominal axis length L_i = 2 + 3 h(i, a, 93), gap after it
+  g_i = 0.10 + 0.30 h(i, a, 94). An arc of length A takes the largest count n with 0.3 + sum(2 r_i
+  + L_i) + sum of the first n - 1 gaps + 0.3 <= A, then scales every L_i by f >= 1 so that the sum
+  equals A. Stone i spans [sigma_i, sigma_i + 2 r_i + f L_i], the first starting 0.3 m after the
+  gate edge; its axis is the chord from C(sigma_i + r_i) to C(sigma_i + r_i + f L_i) at 105.3 m:
+  a capsule at the chord's midpoint with half_length half the chord, tilt 90 degrees toward the
+  chord's heading. So the stones are sunk 0.45 to 0.75 m into the plateau and stand 1.05 to 1.35 m
+  above it, and a stone's cap ends 0.6 m along the ring from the gate upright's outer face.
+- Gates: centre G = C(theta_j), yaw theta_j + 90 degrees. Uprights: boxes at G +- (O_j / 2 + 2) t_j,
+  z 111.5 m, half extents (2, 1.75, 7.5) m (4 m along t_j, 3.5 m deep, 104 to 119 m, 1 m sunk).
+  Lintel: a box at G, z 120.5 m, half extents (O_j / 2 + 4, 1.75, 1.5) m (119 to 122 m, out to both
+  uprights' outer faces). Images: centres (-x, -y), yaw + 180 degrees.
 - Ceiling base cb = max(shape, vault), mirrored to exact point symmetry. shape = 310 - 60 S((340 -
   rho_e) / 190) + weight noise, rho_e = hypot(0.8 x, y): 310 m out from rho_e = 340 m, bulging 60 m
   down toward the middle (widened along x). noise = 6 cos(2 pi x / 130) cos(2 pi y / 110) + 3 cos(2 pi
@@ -120,9 +185,15 @@ block whose host surface is not found within 60 m of its start, or the bowl guar
 sample inside the outline where the floor is the bowl field and not within 4 m of a crease,
 d2 - d1 > 4 m: slope at most 60 degrees, and the field 1 m toward the nearest seed never more than
 0.05 m higher), or the sight-line guard (the Contract's sight-line bounds: at most 1 % of the
-bastion pairs and 25 % of the spawn pairs visible). It prints one summary line:
+bastion pairs and 25 % of the spawn pairs visible), or the walked-line guard (at every south
+walked-line sample of ramp, chute, spur and the serpentine strips the float floor, bilinear
+between grid samples, is within 0.05 m of the way's profile height; a path sample within 1 m of
+the serpentine block is left out, since the block is written over the paths), or the ring guard
+(every arc holds at least one stone, f >= 1, and every consecutive gap, the plan distance of the
+two axes less both radii, lies in [0.05, 0.5] m). It prints one summary line:
 stalactite: minors N, mediums M, crystals 66, min_clearance_path_m X, los_bastion_pct A,
-los_spawn_pct B, bowl_slope_max_deg S.
+los_spawn_pct B, bowl_slope_max_deg S, ring_stones R, lip_tau_mean T
+(R counts the stones of both halves; T is the mean of tau over both gangways' 1 m samples).
 
 Outputs (next to this script): ubd_stalactite.json, ubd_stalactite_layer0.png (floor),
 ubd_stalactite_layer1.png (ceiling) and ubd_stalactite_layer2.png (roof). Run from anywhere:
