@@ -1640,5 +1640,83 @@ TEST_F(ArxNovenaTaTest, PuddlePatchesAreGone) {
     }
 }
 
+// --- Side towns: the +x town (manifest x 337..400) and the -x town, its point image. ---
+
+/// The alley ramp surface (manifest metres): 58.0 at y 9 rising 30 m over 48 m to 88.0 at y 57.
+double rampSurface(double y) { return 58.0 + (y - 9.0) * 0.625; }
+
+TEST_F(ArxNovenaTaTest, TownCrawlSpaceIsOneSolidBlock) {
+    for (double sg : {1.0, -1.0}) {
+        for (double x : {342.3, 350.0, 358.5, 366.0, 374.7}) {
+            for (double y : {-42.7, -30.0, -19.0, -5.0, 4.7}) {
+                SCOPED_TRACE(::testing::Message() << sg << " x " << x << " y " << y);
+                double const ground =
+                    groundManifest(sg * x, sg * y).numerical_value_in(mm) / 1000.0;
+                for (double z = ground + 0.1; z <= 57.9 + 1e-9; z += 0.25) {
+                    EXPECT_TRUE(solidManifest(sg * x, sg * y, z)) << "z " << z;
+                }
+                EXPECT_TRUE(solidManifest(sg * x, sg * y, 57.9));
+            }
+        }
+        for (auto const& [x, y] :
+             {std::pair{350.0, -10.0}, std::pair{366.0, -10.0}, std::pair{358.5, 0.0}}) {
+            SCOPED_TRACE(::testing::Message() << sg << " x " << x << " y " << y);
+            EXPECT_TRUE(solidManifest(sg * x, sg * y, 57.9));
+            EXPECT_FALSE(solidManifest(sg * x, sg * y, 58.1));
+        }
+    }
+}
+
+TEST_F(ArxNovenaTaTest, TownAlleyIsOneRampFromThePlazaToTheDeck) {
+    for (double sg : {1.0, -1.0}) {
+        for (double x : {369.5, 370.5, 371.5}) {
+            for (double y : {12.0, 20.0, 33.0, 45.0, 56.0}) {
+                SCOPED_TRACE(::testing::Message() << sg << " x " << x << " y " << y);
+                double const s = rampSurface(y);
+                EXPECT_TRUE(solidManifest(sg * x, sg * y, s - 0.05));
+                EXPECT_FALSE(solidManifest(sg * x, sg * y, s + 0.05));
+                EXPECT_FALSE(solidManifest(sg * x, sg * y, s + 2.0)) << "headroom";
+            }
+        }
+        for (double y : {12.0, 33.0, 56.0}) {
+            SCOPED_TRACE(::testing::Message() << sg << " body y " << y);
+            for (double z = 57.1; z <= rampSurface(y) - 0.05 + 1e-9; z += 0.5) {
+                EXPECT_TRUE(solidManifest(sg * 370.5, sg * y, z)) << "z " << z;
+            }
+        }
+        SCOPED_TRACE(::testing::Message() << sg << " ends");
+        EXPECT_TRUE(solidManifest(sg * 370.5, sg * 8.0, 57.95)) << "plaza";
+        EXPECT_FALSE(solidManifest(sg * 370.5, sg * 8.0, 58.05)) << "plaza";
+        EXPECT_TRUE(solidManifest(sg * 370.5, sg * 58.0, 87.95)) << "deck";
+        EXPECT_FALSE(solidManifest(sg * 370.5, sg * 58.0, 88.05)) << "deck";
+    }
+}
+
+TEST_F(ArxNovenaTaTest, TownPocketsBesideTheAlleyAreFilled) {
+    for (double sg : {1.0, -1.0}) {
+        EXPECT_TRUE(solidManifest(sg * 376.75, sg * 13.75, 58.0)) << sg;
+        EXPECT_TRUE(solidManifest(sg * 377.0, sg * 39.0, 72.875)) << sg;
+    }
+}
+
+TEST_F(ArxNovenaTaTest, MinusXTownIsThePointImageOfThePlusXTown) {
+    int differences = 0;
+    std::string shown;
+    for (double x = 340.37; x <= 398.0; x += 2.0) {
+        for (double y = -57.63; y <= 88.0; y += 2.0) {
+            for (double z = 55.29; z <= 115.0; z += 1.0) {
+                bool const east = solidManifest(x, y, z);
+                if (east != solidManifest(-x, -y, z)) {
+                    if (++differences <= 20) {
+                        shown += " (" + std::to_string(x) + ", " + std::to_string(y) + ", " +
+                                 std::to_string(z) + (east ? ") +x only" : ") -x only");
+                    }
+                }
+            }
+        }
+    }
+    EXPECT_EQ(differences, 0) << shown;
+}
+
 }  // namespace
 }  // namespace unbound
