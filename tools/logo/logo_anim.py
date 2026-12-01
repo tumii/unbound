@@ -309,7 +309,7 @@ def _resting(t):
     done = 1.0 if t >= beat("shield").end else 0.0
     actors["shield"] = Actor("shield", Pose(0.0, 0.0), done, done)
     if t >= beat("n2").end:
-        x, y, heading = _along(_n2_exit(), 1.0)
+        x, y, heading = _along(_n1_exit() if t >= beat("n1").end else _n2_exit(), 1.0)
         actors["capsule"] = Actor("capsule", Pose(x, y, heading), 0.0, 1.0)
     return actors
 
@@ -607,6 +607,70 @@ def _play_reach(t, b):
 
 
 _BEAT_ACTORS["reach"] = _play_reach
+
+WALL_DEPTH = 0.36
+WALL_LENGTH = 2.2
+WALL_LEAN_DEG = -45.0
+WALL_OPACITY = 0.35
+
+
+def _wall_pose(fold):
+    r"""\brief n1's pose as a wall: fold 0 is the wall seen at a grazing angle (stretched along
+    its feet line, foreshortened towards it and leaning along it), fold 1 is final_pose("n1");
+    the lower foot stays put."""
+    home = final_pose("n1")
+    length = WALL_LENGTH + (1 - WALL_LENGTH) * fold
+    lower = _apply(home, (m.W, 0.0))
+    upper = _apply(Pose(lower[0], lower[1], home.deg, length), (-m.W, 0.0))
+    return Pose(upper[0], upper[1], home.deg, length, WALL_DEPTH + (1 - WALL_DEPTH) * fold,
+                WALL_LEAN_DEG * (1 - fold))
+
+
+def _n1_entry():
+    r"""\brief The capsule's way from beyond the left edge of the view box onto the wall's upper
+    foot, arriving along the wall."""
+    pose = _wall_pose(0.0)
+    foot = trail_point("n1", 0.0, pose)
+    return ((view_box()[0] - 20.0, foot[1] - 125.0),
+            _step(foot, _trail_heading("n1", 0.0, pose), -110.0), foot)
+
+
+def _n1_exit():
+    r"""\brief The capsule's way off the wall's lower foot to beyond the left edge of the view
+    box."""
+    pose = _wall_pose(0.0)
+    foot = trail_point("n1", 1.0, pose)
+    return (foot, _step(foot, _trail_heading("n1", 1.0, pose), 110.0),
+            (view_box()[0] - 20.0, foot[1] - 60.0))
+
+
+def _play_n1(t, b):
+    r"""\brief The "n1" beat: n1 stands as a faint wall seen at a grazing angle; the capsule
+    flies in from the left (until 0.24 of the beat), rides the wall and draws the bright n1 on it
+    (until 0.6), leaves to the left (until 0.8), and the wall then turns flat into the logo plane
+    while its faint copy fades."""
+    d = b.end - b.start
+    on, off, gone = b.start + 0.24 * d, b.start + 0.6 * d, b.start + 0.8 * d
+    fold = _ease((t - gone) / (b.end - gone))
+    pose = _wall_pose(fold)
+    out = {"wall-n1": Actor("wall-n1", pose, WALL_OPACITY * (1 - fold)
+                            * min(1.0, 0.3 + (t - b.start) / 0.12), 1.0)}
+    if t < on:
+        x, y, heading = _along(_n1_entry(), _ease((t - b.start) / (on - b.start), 1.7, 0.15))
+        out["capsule"] = Actor("capsule", Pose(x, y, heading), 1.0, 1.0)
+        return out
+    if t < off:
+        draw = _ease((t - on) / (off - on), 0.9, 0.9)
+        out["capsule"] = _on_trail("n1", draw, pose)
+        out["letter-n1"] = Actor("letter-n1", pose, 1.0 if draw > 0.0 else 0.0, draw)
+        return out
+    x, y, heading = _along(_n1_exit(), _ease((t - off) / (gone - off), 0.12, 1.5))
+    out["capsule"] = Actor("capsule", Pose(x, y, heading), 1.0 if t < gone else 0.0, 1.0)
+    out["letter-n1"] = Actor("letter-n1", pose, 1.0, 1.0)
+    return out
+
+
+_BEAT_ACTORS["n1"] = _play_n1
 
 
 def scene(t):
