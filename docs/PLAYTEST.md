@@ -1255,6 +1255,10 @@ Settings: headphones, default `master_volume_percent`, 3D view. Nothing in the s
   - Chaingun on a raised buckler: the pings stay a readable rattle and do not swamp the gun.
   - Wrong: silence on a block; the hit pling on a fully blocked hit; two pings for one disc; the ping centred for the shooter. Over-corrected: the ping louder than the disc's explosion.
   - Judge for the developer: does the clack read as "blocked" and not as "hit"?
+- P-AUD-18 Heavy and light pistol by ear: `./play --host`, any map, two bots or a second client with the revolver and one with the light pistol, at 20 to 40 m. Listen to their shots, then stand in their line of fire and listen to the fly-bys.
+  - Correct: the revolver's shot and fly-by sound clearly deeper than the light pistol's, but recognisably the same kind of sound.
+  - Wrong: both sound the same.
+  - Over-corrected: the revolver sounds like a different weapon class (a launcher or a chaingun), or its fly-by is lost under jet noise.
 
 ## NET Netcode
 Settings: two real machines on a LAN where possible, else `--host` + `--connect 127.0.0.1`; local `./play` runs the 60 ms simulated-ping client path. Two instances on one machine need different configs (`UNBOUND_CONFIG_DIR=/tmp/ub2 ./play --connect ...`).

@@ -78,3 +78,8 @@ Checklist: STATUS unchanged (summary holds); status/animation.md touched: tube a
 Gates rebuilt from rounded 18-block stones, mediums at half size, ramp 75° and chute 80° flanks with bowl floor in the ramp bay and beside the chute hill. No fix rounds; reviewer mergeable (nits: plan's block-12 height contradiction, test helper outside the anonymous namespace, long docstring lines); critic mergeable after one replacement batch (taste: rounding barely shows at 70 m). SW whole-quadrant view unphotographed, left to P-MAP-119 (c).
 MERGED c5bb3f4, 901 unit + 17 smoke.
 Checklist: STATUS unchanged (summary still holds); status/maps touched (ubd_stalactite: gates, ramp/chute, mediums); issues unchanged (26-11-30-18 stays); PLAYTEST touched (P-MAP-119); KEYS unchanged (no bindings); MAP unchanged (no header or BUILD change); plan deleted; worktree removed; no journals.
+
+### PLAN-heavy-bullet-sound
+The revolver fires the pistol cue lowered by one shared factor plus a low thump; the heavy round's fly-by band is lowered by the same factor. Low pair, no fix rounds; reviewer nits only (the 100 ms fly-by window comes from the plan, a ragged Doxygen wrap). Nothing visible, no critic.
+MERGED 4f22eb6, 901 unit + 17 smoke.
+Checklist: STATUS unchanged (summary holds); status/combat touched (revolver sound); issues unchanged; PLAYTEST touched (P-AUD-18); KEYS unchanged; MAP unchanged (no new header or BUILD edge); plan deleted; worktree removed; no journals.
