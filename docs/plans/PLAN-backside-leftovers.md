@@ -1,6 +1,6 @@
 # PLAN-backside-leftovers: what is still open from the backside series (umbrella)
 
-Status: ready (umbrella; every sub-plan planned: L1 skin and deep, L2 slivers, L3 paths)
+Status: ready (umbrella; L1 skin and deep and L3 paths landed; L2 slivers parked as a draft for a planner revision, see PLAN-backside-leftovers-slivers)
 Pair: per sub-plan (L1 `art-ultra`, L2 and L3 normal)
 Backlog source: docs/backlog/final-backside-redesign.md, "all thruster, utility and aux arm roots shall be embedded into the back ridge, nothing shall float" and "handover animations should not be blocked or clip".
 Concept sources: none beyond the backlog draft (render look and hand-over paths).
