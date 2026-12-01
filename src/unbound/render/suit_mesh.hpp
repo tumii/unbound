@@ -41,6 +41,12 @@ inline constexpr float k_tasset_overhang_mm = 50.0f;
 ///   waist orbs).
 inline constexpr double k_tasset_column_overlap_mm = 8.0;
 
+/// \brief The share of the pauldron's half arc (`0.4 π`, `buildSuitMeshes`' `k_shoulder_joint`
+///   clause) the shoulder chevrons' backward wing reaches, per suit (light, medium, heavy): the
+///   heavy's 0.9 keeps the wing ends clear of its anvil at rest (engineering, measured at
+///   0.9: the chevrons at least 11.4 mm outside the ridge); 1 where nothing is near.
+inline constexpr std::array<double, 3> k_pauldron_rear_arc_share{1.0, 1.0, 0.9};
+
 /// \brief One chevron on the front (`+z`) of a virtual box centred on the origin with half
 ///   extents `half` (x right, y up, z forward): its point on the centre line at height `top_y -
 ///   drop`, its two ends at `x = +-(span * half.x)` and height `top_y`, `height` tall; `drop < 0`
@@ -384,8 +390,10 @@ void bakeSkinRingFrom(EntityMeshData& mesh, MeshAxis along, std::span<EntityVert
 ///     with `B_y = 3/5 r`, `o = A.chevron_overlap_percent / 100`, `top = B_y - 2 t`, pitch `p =
 ///     (top + B_y) / (n + o + (1 + o) / 2)`, height `h = p (1 + o)`: chevron `k` has its ends at
 ///     `y_e = top - k p` and its point `h / 2` below them (down the cap, away from the neck);
-///     column `j` at the angle `ψ_j = 0.4 π (j - K) / K` about `e_y` (from `n_c` toward `e_x`, so
-///     the plates wrap over the shoulder's front and back), row 0 at `y = y_e - (h / 2)(1 - |j - K|
+///     column `j` at the angle `ψ_j = 0.4 π s_j (j - K) / K` about `e_y` (from `n_c` toward `e_x`,
+///     so the plates wrap over the shoulder's front and back), `s_j =
+///     k_pauldron_rear_arc_share[suit]` for `j > K` (the backward wing), else 1; the rows' heights
+///     use the unscaled `(j - K) / K`: row 0 at `y = y_e - (h / 2)(1 - |j - K|
 ///     / K)`, rows 1 and 2 `b` and `h` below it in `y`; each grid point cast from `J + y e_y + 1000
 ///     d_j` along `-d_j`, `d_j = cos ψ_j n_c + sin ψ_j e_x`; base offset `g_s`; lit for `k > 0`.
 ///     Then with `A.shoulder_shell` the shoulder shell, 4 rows x 5 columns, rows from `0.9 B_y`
@@ -400,7 +408,11 @@ void bakeSkinRingFrom(EntityMeshData& mesh, MeshAxis along, std::span<EntityVert
 ///     that is outermost, otherwise on the upper arm's top, and no pauldron vertex lies more than
 ///     `g_s + 3 t` outside `{D, U}` (nor inside it). Envelope: the pauldron and shell are held to
 ///     `armorReach(A, k_shoulder_joint)` outside `{D, U}` (of the part's side), not outside the
-///     core joint part; this envelope is stated at rest only;
+///     core joint part; this envelope is stated at rest only. On a suit with an anvil
+///     (`spineAnvil(suit)` set, render/pack_ridge.hpp) every vertex of the right `k_shoulder_joint`
+///     armour at rest, in the body frame (vertex plus the upper arm's rest joint), has
+///     `spineRidgeOutsideMm(suit, ·, I) >= k_stow_gap - 1 mm`, `I` the DEEP inset `g_s + 3 t`
+///     (measured on the heavy: chevrons 11.37, shell 5.46);
 ///   - `k_head`: base `buildHelmetStyleMeshes(suit, style.helmet, quality).shell`
 ///     (render/helmet_style_mesh.hpp), its tones as stated there (`k_primary`, the team-colour
 ///     shell); the armour-reach envelope above does not apply. The joint balls, the smooth foot
