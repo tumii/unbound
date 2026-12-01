@@ -1,4 +1,4 @@
-load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
 # Headless flag-run route search: a closed-loop follower rolled out through the pure stepWorld,
 # seeded from a spawn grid and refined by a deterministic pattern search. Tool and test only;
@@ -94,5 +94,75 @@ cc_binary(
         "//src/unbound/rules:spawn_select",
         "//src/unbound/world:map_data",
         "//unbound/common:suit",
+    ],
+)
+
+cc_test(
+    name = "route_test",
+    srcs = ["route_test.cc"],
+    deps = [
+        ":route",
+        ":route_run",
+        "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "route_run_test",
+    srcs = ["route_run_test.cc"],
+    deps = [
+        ":route",
+        ":route_run",
+        ":route_search_lib",
+        "//src/unbound/rules:spawn_select",
+        "//src/unbound/rules:spawn_state",
+        "//src/unbound/world:map_data",
+        "//unbound/common:angle",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/game:loadout",
+        "//unbound/game:shield",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:events",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "route_io_test",
+    srcs = ["route_io_test.cc"],
+    deps = [
+        ":route",
+        ":route_io",
+        ":route_run",
+        "//unbound/common:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Seeds-only and capped searches on katabatic_ta; minutes of rollouts, so smoke only.
+cc_test(
+    name = "route_search_smoke_test",
+    size = "large",
+    srcs = ["route_search_smoke_test.cc"],
+    data = ["//maps:katabatic_ta_ubdmap"],
+    tags = [
+        "manual",
+        "smoke",
+    ],
+    deps = [
+        ":route",
+        ":route_io",
+        ":route_run",
+        ":route_search_lib",
+        "//src/unbound/rules:spawn_select",
+        "//src/unbound/world:map_data",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
