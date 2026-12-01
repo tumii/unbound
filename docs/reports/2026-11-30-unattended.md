@@ -56,3 +56,8 @@ Both katabatic_t2 villages are one authored four-fold village each: a cross deck
 MERGED 1f8b3dc, 900 unit + 17 smoke.
 Checklist: STATUS unchanged (summary holds); status/maps.md touched: katabatic_t2 village sentence; issues unchanged (none filed or closed; lip dashes as a playtest step); PLAYTEST touched: P-MAP-115 added; KEYS unchanged; MAP unchanged (no header); plan deleted; worktree removed; no journals.
 
+### PLAN-mapfixes-arx-towns
+Arx's two side towns are one layout: the crawl space under the plaza is filled, the stepped alley is one walkable wedge ramp, the pockets are filled, contained pieces are gone, and the -x town is the point image of the +x town (1133 to 1076 structures). Normal pair, no fix rounds; reviewer nits only (literal map coordinates in the tests, as the plan's contract asks; one redundant top assert). No art critic: the plan asked for no scene shots; the look is P-MAP-117 (the plan's P-MAP-116 was taken).
+MERGED ac1536c, 900 unit + 17 smoke.
+Checklist: STATUS unchanged (summary holds); status/maps.md touched: arx_novena_ta towns sentence; issues unchanged; PLAYTEST touched: P-MAP-117 added; KEYS unchanged; MAP unchanged (no header); plan deleted; worktree removed; no journals.
+

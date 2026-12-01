@@ -2183,6 +2183,11 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Walk round the corner house by the bend (093344): plain walls. Repeat at team 2.
   - Wrong: holes at the bend, a step inside the plaza, a pagoda left, protrusions left, terrain patches poking through the plaza deck (note where).
   - Over-corrected: an apron so small that leaving the passage drops you off the plate, or a bevel so wide that a turret overhangs it.
+- P-MAP-117 Arx side towns:
+  - Setup: `bazel build //...`, `cp -f bazel-bin/maps/*.ubdmap maps/`, `./play --host`, `/force map arx_novena_ta`, `bots 0`, 3D at 1280x720; light suit, then heavy.
+  - Crawl space (133451 spot, the town west of the map in the world; and the other town): walk along the 58 m plaza's aqueduct side. Correct: no gap under the plaza, nothing to slip into. Wrong: a dark slot under the plaza edge.
+  - Alley (133519 spot, both towns): from the plaza, hold forward up the alley without jetting. Correct: the suit walks up one smooth slope to the deck (about 8 s), both suits. Wrong: a step that stops the suit, a bump at either end, the slope ending short of the deck. Over-corrected: a ramp wider than the alley, sticking out of its walls.
+  - Both towns: they look the same, turned half a turn. Wrong: a building in one town missing or different in the other (the strip right next to the aqueduct may differ).
 - P-MAP-115 Katabatic T2 villages (`bazel build //...`, `cp -f bazel-bin/maps/*.ubdmap maps/`, `./play --host`, `/force map katabatic_t2`, CTF, `bots 0`, 3D, 1280x720; light suit, then heavy; both villages):
   - **From the field (about 100 m, both teams):** a cross deck on four pillars with a house at each arm end, all four arms alike, and both villages alike. Each house is a plain block with one hip roof and a small three-step stack at each corner facing the centre. Wrong: a roof with steps on one house only, a stack on one side only, stray boxes on a house face (screenshot 141146). Over-corrected: the village reads as a bare cross without houses.
   - **On the deck:** walk the cross and the corner fillets. No holes, no 1 m bumps, no step where a fillet meets the deck. Wrong: the artefact holes of screenshot 141009.
