@@ -38,8 +38,11 @@ Contract (what the map test may pin):
   another way runs close below and up to 15 m elsewhere.
 - Gangway wall: below the lip the floor falls at alpha in [66, 72] degrees with a spur offset W in
   [0, 20] m. Against a plain 72 degree face from a 5 m band the floor only rises, never falls.
-- Cliffs: 4 cliff features (2 per half), z_mm [170, 205] m, each point below a gangway, 1 to 1.25 m
-  into the cave from the floor's 190 m contour; the floor at each point is within [170, 205] m.
+- Cliffs: 4 cliff features (2 per half), z_mm [170, 205] m, half_width 4.5 m, each lying in the
+  wall below a gangway; the floor at each point is within [170, 205] m. A band's top dies into
+  the wall: along its back face (the edge 4.5 m toward the gangway from the line through its
+  points) the floor is at least 204.5 m, so no slot lies behind it; along its front face the floor
+  is at least 170 m, so it does not float. Its colour is the floor's faded tone at 197.5 m.
 - Ring: lying capsule stones (rock features of one capsule tilted 90 degrees), axes horizontal at
   105.7 m, radius 0.75 to 1.05 m, axis midpoints within [R(theta) - 3.5, R(theta) - 2.5] m of the
   centre (R the plateau radius of Construction). Consecutive stones on an arc are 0.05 to 0.5 m
@@ -134,11 +137,16 @@ Construction (S(t) = 3 t^2 - 2 t^3 with t clamped to [0, 1]; heights quantised t
   A source at (s, rd) offers 275 - tan(alpha(s)) max(0, rd - W(s, rd)); the maximum over sources and
   the 50 m rule are the paths'. rd - W grows with rd, so the wall has no ledge or counter-slope of
   its own. The way mask reaches w(s) + 2 m.
-- Cliffs: on the west gangway at s0 = 30 m (inward normal n = (0, 1)) and on the east gangway at
-  s0 = 230 + 45 pi / 2 + 160 m (the x = 425 leg, n = (-1, 0)), and images. For s in {s0 - 20, s0,
-  s0 + 20}: u0 = the smallest u >= 5 m in 0.25 m steps with the quantised floor at q(s) + u n at
-  most 190 m; the point is q(s) + (u0 + 1) n. The feature is the cliff form over the three points
-  with half_width_mm 4500 and z_mm [170000, 205000], in the floor layer's fill colour.
+- Cliffs: on the west gangway at s = 10, 17, 24, 31 m (inward normal n = (0, 1); the stretch of
+  wall between the bastion and the ramp head's flank) and on the east gangway at s = s0 - 28,
+  s0 - 20, s0, s0 + 20, s0 + 28 m, s0 = 230 + 45 pi / 2 + 160 (the x = 425 leg, n = (-1, 0)), and
+  images. For each s: u_b = the smallest u >= 5 m in 0.25 m steps with the quantised floor at
+  q(s) + u n at most 208 m (3 m over the band's top); the point is q(s) + (u_b + 4.5) n, the first
+  and the last point 2 m less far so the band's ends turn into the wall. The feature is the cliff
+  form over the points with half_width_mm 4500 and z_mm [170000, 205000]: the back face follows
+  the wall's 208 m contour, the 205 m top is a ledge that meets the wall, and the downhill face
+  stands over the wall below. Fill colour: the floor layer's fill mixed toward its fade colour by
+  (197.5 - 80) / (260 - 80), the wall's tone midway up the shown face.
 - Ring: the curve C(theta) = (R(theta) - 3) (cos theta, sin theta), its arclength sigma summed
   over 0.05 degree chords. A gate at theta_j with tangent t_j = (-sin theta_j, cos theta_j) and
   opening O_j = 2 w_way + 4 (ramp 29, spur 20, chute 19 m) has an upright either side; the ring's
@@ -203,7 +211,10 @@ the serpentine block is left out, since the block is written over the paths), or
 (every arc holds at least one stone, f >= 1, every consecutive gap, the plan distance of the
 two axes less both radii, lies in [0.05, 0.5] m, every arc's end stone is 0.05 to 0.4 m in plan from
 its gate upright, the axis height is at least 105.7 m, and every stone's underside is at least
-0.05 m under the 105 m plateau). It prints one summary line:
+0.05 m under the 105 m plateau), or the cliff guard (the quantised floor sampled every metre
+along each band segment's back edge and on the arc within 45 degrees behind each end point is at
+least 204.5 m, the band's top less 0.5 m, and the same samples on the front side are at least
+170 m, the band's bottom). It prints one summary line:
 stalactite: minors N, mediums M, crystals 66, min_clearance_path_m X, los_bastion_pct A,
 los_spawn_pct B, bowl_slope_max_deg S, ring_stones R, lip_tau_mean T
 (R counts the stones of both halves; T is the mean of tau over both gangways' 1 m samples).
@@ -1446,8 +1457,24 @@ def gates():
 
 
 FLOOR_FILL = [0.42, 0.33, 0.24, 1.0]
-CLIFF_SITES = [("west_gangway", 30.0, (0.0, 1.0)),
-               ("east_gangway", 230.0 + 45.0 * math.pi / 2.0 + 160.0, (-1.0, 0.0))]
+FLOOR_FADE = [0.50, 0.49, 0.47, 1.0]
+FLOOR_FADE_M = (80.0, 260.0)
+CLIFF_Z_M = (170.0, 205.0)
+CLIFF_HALF_M = 4.5
+CLIFF_BACK_M = 3.0
+CLIFF_END_M = 2.0
+CLIFF_TOL_M = 0.5
+EAST_CLIFF_S = 230.0 + 45.0 * math.pi / 2.0 + 160.0
+CLIFF_SITES = [("west_gangway", (10.0, 17.0, 24.0, 31.0), (0.0, 1.0)),
+               ("east_gangway", (EAST_CLIFF_S - 28.0, EAST_CLIFF_S - 20.0, EAST_CLIFF_S, EAST_CLIFF_S + 20.0,
+                                 EAST_CLIFF_S + 28.0), (-1.0, 0.0))]
+
+
+def faded_floor_fill(z):
+    """The floor layer's colour at height z in m: its fill mixed linearly toward its fade colour
+    from the fade's start height to its full height, components rounded to 3 decimals."""
+    t = min(1.0, max(0.0, (z - FLOOR_FADE_M[0]) / (FLOOR_FADE_M[1] - FLOOR_FADE_M[0])))
+    return [round(a + (b - a) * t, 3) for a, b in zip(FLOOR_FILL, FLOOR_FADE)]
 
 
 def polyline_at(verts, s):
@@ -1461,25 +1488,56 @@ def polyline_at(verts, s):
 
 
 def cliffs(fq, ps):
-    """The south cliff bands (west, east) as cliff features on the gangway walls.
-    Per site (gangway, s0, inward normal n): for s in {s0 - 20, s0, s0 + 20} with q the centreline
-    point at s, u0 is the smallest u >= 5 m in 0.25 m steps where the quantised floor at q + u n is
-    at most 190 m, and the band's point is q + (u0 + 1) n: 1 to 1.25 m into the cave from the
-    floor's 190 m contour. The band is 4.5 m either side of the line through its points, from 170 to 205 m, in
-    the floor's fill colour."""
+    """The south cliff bands (west, east) as cliff features lying in the gangway walls, and the
+    guard figures (least floor height along the bands' back faces, least along their front faces).
+    Per site (gangway, arclengths, inward normal n) and arclength s with q the centreline point:
+    u_b is the smallest u >= 5 m in 0.25 m steps where the quantised floor at q + u n is at most
+    CLIFF_BACK_M over the band's top, and the band's point is q + (u_b + CLIFF_HALF_M) n, the
+    first and the last point CLIFF_END_M less far, so the band's ends turn into the wall. The band
+    is CLIFF_HALF_M either side of the line through its points between CLIFF_Z_M: its back face
+    follows the wall's contour CLIFF_BACK_M over its top, so the top dies into the wall with no
+    slot behind it, and only its ledge and downhill face show. Its colour is the floor layer's
+    faded tone midway up the shown face (top less 7.5 m).
+    Back face samples: every metre along each segment's edge on the gangway's side and, at each end
+    point, the arc of radius CLIFF_HALF_M within 45 degrees of -n; front face samples the same on
+    the cave's side."""
+    bottom, top = CLIFF_Z_M
     out = []
-    for name, s0, (nx, ny) in CLIFF_SITES:
+    back_min, front_min = 1e18, 1e18
+    for name, stations, (nx, ny) in CLIFF_SITES:
         verts = [p for p in ps if p[0] == name][0][1]
         points = []
-        for s in (s0 - 20.0, s0, s0 + 20.0):
+        for i, s in enumerate(stations):
             qx, qy = polyline_at(verts, s)
             u = 5.0
-            while surface_at(fq, qx + u * nx, qy + u * ny) > 190.0:
+            while surface_at(fq, qx + u * nx, qy + u * ny) > top + CLIFF_BACK_M:
                 u += 0.25
-            points.append([mm(qx + (u + 1.0) * nx), mm(qy + (u + 1.0) * ny)])
-        out.append({"look": "cliff", "fill_color": FLOOR_FILL, "points_mm": points, "half_width_mm": 4500,
-                    "z_mm": [170000, 205000]})
-    return out
+            u += CLIFF_HALF_M - (CLIFF_END_M if i in (0, len(stations) - 1) else 0.0)
+            points.append([mm(qx + u * nx), mm(qy + u * ny)])
+        for side in (-1.0, 1.0):
+            worst = 1e18
+            for (ax, ay), (bx, by) in zip(points, points[1:]):
+                ax, ay, bx, by = ax / 1000.0, ay / 1000.0, bx / 1000.0, by / 1000.0
+                length = math.hypot(bx - ax, by - ay)
+                ex, ey = (ay - by) / length, (bx - ax) / length
+                if (ex * nx + ey * ny) * side < 0.0:
+                    ex, ey = -ex, -ey
+                for k in range(int(length) + 1):
+                    t = min(1.0, k / length)
+                    worst = min(worst, surface_at(fq, ax + (bx - ax) * t + CLIFF_HALF_M * ex,
+                                                  ay + (by - ay) * t + CLIFF_HALF_M * ey))
+            for px, py in (points[0], points[-1]):
+                for deg in (-45.0, -30.0, -15.0, 0.0, 15.0, 30.0, 45.0):
+                    c, sn = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+                    dx, dy = side * (nx * c - ny * sn), side * (nx * sn + ny * c)
+                    worst = min(worst, surface_at(fq, px / 1000.0 + CLIFF_HALF_M * dx, py / 1000.0 + CLIFF_HALF_M * dy))
+            if side < 0.0:
+                back_min = min(back_min, worst)
+            else:
+                front_min = min(front_min, worst)
+        out.append({"look": "cliff", "fill_color": faded_floor_fill(top - 7.5), "points_mm": points,
+                    "half_width_mm": mm(CLIFF_HALF_M), "z_mm": [mm(bottom), mm(top)]})
+    return out, (back_min, front_min)
 
 
 def image_feature(f):
@@ -1538,8 +1596,8 @@ def manifest(features):
         "layers": [
             {"heightmap": NAME + "_layer0.png", "z_zero_mm": 0, "z_step_mm": Z_STEP_MM,
              "fill_color": FLOOR_FILL, "grid_color": [0.30, 0.24, 0.17, 0.35],
-             "height_line_color": [0.26, 0.20, 0.14, 0.45], "fade_color": [0.50, 0.49, 0.47, 1.0],
-             "fade_heights_mm": [80000, 260000]},
+             "height_line_color": [0.26, 0.20, 0.14, 0.45], "fade_color": FLOOR_FADE,
+             "fade_heights_mm": [mm(FLOOR_FADE_M[0]), mm(FLOOR_FADE_M[1])]},
             {"heightmap": NAME + "_layer1.png", "z_zero_mm": 0, "z_step_mm": Z_STEP_MM,
              "fill_color": [0.36, 0.35, 0.33, 1.0], "grid_color": [0.25, 0.24, 0.22, 0.30],
              "height_line_color": [0.22, 0.21, 0.19, 0.40], "fade_color": [0.30, 0.25, 0.20, 1.0],
@@ -1730,10 +1788,11 @@ def build():
                 min_path = min(min_path, (crow[ix] - frow[ix]) / 100.0)
     features, misses = crystals(fq, cq, stal, cb)
     stones, ring = ring_stones()
-    south = stones + gates() + cliffs(fq, ps)
+    cliff_features, cliff_faces = cliffs(fq, ps)
+    south = stones + gates() + cliff_features
     los_bastion, los_spawn = sight_lines(fq, cq)
     stats = {"order": order, "clamps": clamps, "min_path": min_path, "misses": misses,
-             "minors": 2 * len(stal[4]), "mediums": 2 * len(stal[3]), "crystals": len(features), "ring": ring,
+             "minors": 2 * len(stal[4]), "mediums": 2 * len(stal[3]), "crystals": len(features), "ring": ring, "cliff_faces": cliff_faces,
              "ring_stones": 2 * len(stones), "ramp": ramp_steepest(ps),
              "bowl_slope": bowl_slope, "bowl_counter": bowl_counter,
              "los_bastion": los_bastion, "los_spawn": los_spawn, "walked": walked,
@@ -1782,6 +1841,11 @@ def main():
     if stats["los_bastion"] > 1.0 or stats["los_spawn"] > 25.0:
         print("stalactite: refusing to write: sight-line guard failed (bastion {:.2f} %, spawn {:.2f} %)".format(
             stats["los_bastion"], stats["los_spawn"]))
+        return 1
+    back_min, front_min = stats["cliff_faces"]
+    if back_min < CLIFF_Z_M[1] - CLIFF_TOL_M or front_min < CLIFF_Z_M[0]:
+        print("stalactite: refusing to write: cliff guard failed (least floor at a back face {:.2f} m, "
+              "at a front face {:.2f} m)".format(back_min, front_min))
         return 1
     if "--check" in sys.argv[1:]:
         for name, data in outputs.items():
