@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <optional>
 #include <utility>
@@ -127,6 +128,55 @@ TEST(CueRecipeTest, FireRecipesDifferAcrossFamilies) {
             EXPECT_NE(cueRecipe(cue(SoundKind::k_fire, a)), cueRecipe(cue(SoundKind::k_fire, b)))
                 << static_cast<int>(a) << " vs " << static_cast<int>(b);
         }
+    }
+}
+
+// The heavy pistol's fire cue is a different, strictly lower recipe than the pistol's, for
+// either origin.
+TEST(CueRecipeTest, RevolverFireIsBelowAndUnlikeThePistolForEitherOrigin) {
+    for (SoundOrigin const origin : {SoundOrigin::k_local, SoundOrigin::k_remote}) {
+        SynthRecipe const pistol = cueRecipe(cue(SoundKind::k_fire, WeaponType::k_pistol, origin));
+        SynthRecipe const revolver =
+            cueRecipe(cue(SoundKind::k_fire, WeaponType::k_revolver, origin));
+        EXPECT_NE(revolver, pistol) << static_cast<int>(origin);
+        EXPECT_LT(revolver.nominal_hz, pistol.nominal_hz) << static_cast<int>(origin);
+    }
+}
+
+// The heavy pistol's fire recipe differs from every other weapon's, the protector's included.
+TEST(CueRecipeTest, RevolverFireDiffersFromEveryOtherWeapon) {
+    for (SoundOrigin const origin : {SoundOrigin::k_local, SoundOrigin::k_remote}) {
+        SynthRecipe const revolver =
+            cueRecipe(cue(SoundKind::k_fire, WeaponType::k_revolver, origin));
+        for (WeaponType const w : allWeapons()) {
+            if (w == WeaponType::k_revolver) continue;
+            EXPECT_NE(revolver, cueRecipe(cue(SoundKind::k_fire, w, origin)))
+                << static_cast<int>(w) << " origin " << static_cast<int>(origin);
+        }
+    }
+}
+
+// The heavy pistol's recipe holds every pistol layer with its frequencies times
+// k_heavy_bullet_pitch, plus at least one further layer; nominal_hz scales the same way.
+TEST(CueRecipeTest, RevolverFireIsThePistolLoweredByTheHeavyFactorPlusALayer) {
+    static_assert(k_heavy_bullet_pitch > 0.0 && k_heavy_bullet_pitch < 1.0);
+    SynthRecipe const pistol = cueRecipe(cue(SoundKind::k_fire, WeaponType::k_pistol));
+    SynthRecipe const revolver = cueRecipe(cue(SoundKind::k_fire, WeaponType::k_revolver));
+    EXPECT_GT(revolver.layers.size(), pistol.layers.size());
+    EXPECT_NEAR(revolver.nominal_hz, k_heavy_bullet_pitch * pistol.nominal_hz,
+                1e-9 * pistol.nominal_hz);
+    auto near = [](double a, double b) { return std::abs(a - b) <= 1e-9 * std::abs(b) + 1e-12; };
+    for (SynthLayer const& layer : pistol.layers) {
+        bool const found = std::ranges::any_of(revolver.layers, [&](SynthLayer const& r) {
+            bool const freqs = near(r.start_hz, k_heavy_bullet_pitch * layer.start_hz) &&
+                               near(r.end_hz, k_heavy_bullet_pitch * layer.end_hz) &&
+                               near(r.filter_hz, k_heavy_bullet_pitch * layer.filter_hz);
+            SynthLayer a = r;
+            SynthLayer b = layer;
+            a.start_hz = b.start_hz = a.end_hz = b.end_hz = a.filter_hz = b.filter_hz = 0.0;
+            return freqs && a == b;
+        });
+        EXPECT_TRUE(found) << "pistol layer at " << layer.start_hz << " Hz";
     }
 }
 
