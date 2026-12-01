@@ -286,9 +286,9 @@ def glow_rgb(t):
 
 # --- the scene ---------------------------------------------------------------
 
-# The beat whose start reveals each letter, and the beat whose end settles it.
-_LETTER_BEATS = (("o", "o", "o"), ("u", "u", "u"), ("n2", "n2", "n2"), ("d", "d", "d"),
-                 ("b", "b", "reach"), ("n1", "n1", "n1"), ("U", "U", "U"))
+# Each letter and the beat whose end settles it.
+_LETTER_SETTLES = (("o", "o"), ("u", "u"), ("n2", "n2"), ("d", "d"), ("b", "reach"),
+                   ("n1", "n1"), ("U", "U"))
 
 
 def _offstage():
@@ -301,9 +301,11 @@ def _resting(t):
     r"""\brief Every actor outside its own beats at time t, keyed by id.
     \detail A letter is hidden (final pose, opacity 0, draw 0) before its settle time and final,
     opaque and fully drawn from it; the shield is undrawn before the end of the "shield" beat and
-    complete from it; every prop is hidden outside the view box with draw 1."""
+    complete from it; every prop is hidden outside the view box with draw 1. The hidden capsule
+    waits where its last flight ended: at the end of _n2_exit from the end of "n2", and at the
+    end of _n1_exit from the end of "n1"."""
     actors = {i: Actor(i, _offstage(), 0.0, 1.0) for i in ACTOR_IDS}
-    for name, _, settles in _LETTER_BEATS:
+    for name, settles in _LETTER_SETTLES:
         done = 1.0 if t >= beat(settles).end else 0.0
         actors[f"letter-{name}"] = Actor(f"letter-{name}", final_pose(name), done, done)
     done = 1.0 if t >= beat("shield").end else 0.0
@@ -706,22 +708,28 @@ def _play_cap_u(t, b):
 _BEAT_ACTORS["U"] = _play_cap_u
 
 
+def _play_shield(t, b):
+    r"""\brief The "shield" beat: the edge draws itself round from the top-left corner over the
+    first 0.85 of the beat, and the black fill fades in from 0.35 to the end."""
+    u = (t - b.start) / (b.end - b.start)
+    return {"shield": Actor("shield", Pose(0.0, 0.0), _ease((u - 0.35) / 0.65), _ease(u / 0.85))}
+
+
+_BEAT_ACTORS["shield"] = _play_shield
+
+
 def scene(t):
     r"""\brief Every actor at time t, in ACTOR_IDS order (back to front).
-    \detail t is clamped to [0, DURATION_S]. Pure: equal t gives equal results. A beat that has
-    no entry in _BEAT_ACTORS shows its letter (or the shield) settled from time 0."""
+    \detail t is clamped to [0, DURATION_S]. Pure: equal t gives equal results. Outside its
+    beats every actor rests as _resting describes; the beat running at t (its window is
+    [start, end)) places its own actors through its _BEAT_ACTORS entry. The "pulse" beat moves
+    no actor: it only changes glow_rgb. Settle times, from which a letter is final, opaque and
+    fully drawn: the end of its own beat, and for b the end of "reach"."""
     t = min(max(t, 0.0), DURATION_S)
     actors = _resting(t)
     for b in beats():
-        play = _BEAT_ACTORS.get(b.name)
-        if play is None:
-            for name, _, settles in _LETTER_BEATS:
-                if settles == b.name:
-                    actors[f"letter-{name}"] = Actor(f"letter-{name}", final_pose(name), 1.0, 1.0)
-            if b.name == "shield":
-                actors["shield"] = Actor("shield", Pose(0.0, 0.0), 1.0, 1.0)
-        elif b.start <= t < b.end:
-            actors.update(play(t, b))
+        if b.name in _BEAT_ACTORS and b.start <= t < b.end:
+            actors.update(_BEAT_ACTORS[b.name](t, b))
     return tuple(actors[i] for i in ACTOR_IDS)
 
 
