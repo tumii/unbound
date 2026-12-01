@@ -111,3 +111,8 @@ Checklist: STATUS unchanged (summary holds); status/modes touched (tutorial leg 
 `tools/logo/make_logo_anim.py` renders the logo assembling itself over 12 s (each letter by its game mechanic, then shield and faction pulse, ending on the static mark), deterministic in t, with a 72-test py_test. One fix round (n1 wall-ride illegible, flame pop, glow filter and U mask retyped instead of reused from make_logo, grapple anchor, flame ends, reach lull); critic and reviewer mergeable after it. The prop table drifted from the plan (flames at sx = length/5, grapple scaled on both axes with an anchor ring, n1 wall as an outlined panel), which part 2 must know.
 MERGED c35abd1, 903 unit + 17 smoke.
 Checklist: STATUS unchanged (offline tool, summary holds); status/presentation touched (logo animation); issues unchanged; PLAYTEST touched (P-VIS-11); KEYS unchanged; MAP touched (tools/logo); plan deleted; worktree removed; no journals.
+
+### PLAN-weapon-drawn-parts-split
+The drawn weapon parts moved into `drawn_weapon_parts.hpp`, which no sim target reaches; muzzles, folded extents and the crossbow grip box are restated from envelope constants and static-asserted equal to the parts. The coder also restated `weaponGripHalfExtents`, a part-table read the plan missed. No fix rounds; reviewer mergeable (the tester's `weaponPartPoses` gap rejected: it lives in animation). Nothing visible, no critic.
+MERGED bc0500c, 903 unit + 17 smoke.
+Checklist: STATUS unchanged (no behaviour change); status unchanged (structure only); issues unchanged (26-09-29-03 link moved with the code); PLAYTEST unchanged; KEYS unchanged; MAP touched (modelling/weapon); plan deleted; worktree removed; no journals.
