@@ -2446,6 +2446,26 @@ cc_test(
     ],
 )
 
+# tube_layout.hpp's measureSwitchParts: its result's relations, the no-pair and far-apart loadouts,
+# and the promise over the shipped rows' switch matrix (one medium gun per small gun).
+cc_test(
+    name = "switch_parts_test",
+    size = "large",
+    srcs = ["switch_parts_test.cc"],
+    deps = [
+        ":tube_layout",
+        ":tube_switch",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:slot_path",
+        "//unbound/state:agent",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # forearm_mount.hpp: the carried point, the ridge box's face relations, the rested side arm, melee
 # grip and rail, the grab hand's axes, on the rest bone and on rigid motions of it.
 cc_test(
