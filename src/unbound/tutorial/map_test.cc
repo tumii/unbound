@@ -825,6 +825,7 @@ StructurePrimitive const* aSegmentAt(double deg) {
     return nullptr;
 }
 
+// ISSUE 26-12-01-12 Tutorial pillar ring segments sparkle at their seams
 TEST(TutorialMapLegsTest, OneWallRidesAsRimBandFromTheRoofIntoTheRingsEastSegment) {
     std::vector<StructurePrimitive> const walls = legAWalls();
     ASSERT_EQ(walls.size(), 1U);

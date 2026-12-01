@@ -99,3 +99,8 @@ Checklist: STATUS unchanged (summary holds); status/animation touched (side-arm 
 The arx side-town alley ramp fills the alley from wall to wall, the town front to the plaza is one block, and each aqueduct bend has one carve polygon instead of eight overlapping sectors, so the hill face beside the bends is unbroken. Two fix rounds (ramp foot ledge stack, a floor box reaching into the ramp); reviewer mergeable twice; critic confirmed bends and front, the foot judged by the orchestrator from a reshoot.
 MERGED e23b924, 902 unit + 17 smoke.
 Checklist: STATUS unchanged (summary holds); status/maps touched (arx alley, front, bend carves); issues touched (26-11-28-19 trimmed to (b), 26-12-01-10 and -11 filed with links); PLAYTEST touched (P-MAP-120); KEYS unchanged; MAP unchanged (no header or BUILD change); plan deleted; worktree removed; no journals.
+
+### PLAN-mapfixes-tutorial-pillars
+The tutorial's leg A wall stands on A's rim from the pillar top to its 10 m ring top and joins the ring, A's lone segment south of the opening is gone, and B's stopper is as tall as a light disc jump. Low pair, no fix rounds; the tester restated four targets incl. attach_flow_test, which the plan missed; reviewer and critic mergeable (taste: small step at the join, free south end; the playtest-angle view of the join unphotographed).
+MERGED 3669ab8, 902 unit + 17 smoke.
+Checklist: STATUS unchanged (summary holds); status/modes touched (tutorial leg A and B); issues touched (26-12-01-12 filed with link); PLAYTEST touched (P-MAP-118); KEYS unchanged; MAP unchanged; plan deleted; worktree removed; no journals.
