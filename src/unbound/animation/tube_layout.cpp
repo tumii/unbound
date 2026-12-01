@@ -24,6 +24,8 @@
 #include "unbound/common/weapon/slot.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/presentation_fold.hpp"
+#include "unbound/kinematics/slot_path.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/body_solid.hpp"
@@ -947,6 +949,89 @@ LiftArmClearance measureLiftArmClearance(TubeLayoutState const& layout,
     for (int i = 0; i <= 40; ++i) {
         Vec3<double> const hand = slewedAxis(h1, h0, (i / 40.0) * angle);
         result.return_mm = std::min(result.return_mm, distance(hand, 1.0));
+    }
+    return result;
+}
+
+SwitchPartClearance measureSwitchParts(PlayerState const& state, InventorySlot from,
+                                       InventorySlot to, double sample_mm) {
+    suit::SuitType const suit = state.spawn.suit_type;
+    SlotWeapons const& weapons = state.spawn.loadout.weapons;
+    TickPoint const t0 = tickFromNanos(2'000'000'000);
+    TickPoint const t1 = t0 - 1'000'000'000 * ns;
+    PlayerState s0 = state;
+    s0.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
+    s0.live.slots.switched_at.reset();
+    PlayerState s1 = s0;
+    s1.live.slots.current = static_cast<std::uint8_t>(from);
+    s1.live.slots.switched_at = t1;
+    PlayerState s2 = s1;
+    s2.live.slots.current = static_cast<std::uint8_t>(to);
+    s2.live.slots.switched_at = t0;
+    AgentPresentation const p1 = foldPresentation({}, s0, s1, nullptr, t1);
+    AgentPresentation const p2 = foldPresentation(p1, s1, s2, nullptr, t0);
+
+    std::int64_t duration_ns = toNanos(slotPathDuration(suit, weapons, to, SlotPathKind::k_draw));
+    if (from != InventorySlot::k_melee) {
+        duration_ns = std::max(
+            duration_ns, toNanos(slotPathDuration(suit, weapons, from, SlotPathKind::k_stow)));
+    }
+    std::int64_t const duration_ms = (duration_ns + 999'999) / 1'000'000;
+
+    WeaponAim const aim{.frame = {0.0, 1.0, 0.0}, .target = {}};
+    SwitchPartClearance result{.least_mm = std::numeric_limits<double>::infinity(),
+                               .least_ms = 0.0,
+                               .first = weapon::WeaponType::k_none,
+                               .second = weapon::WeaponType::k_none,
+                               .below_zero_ms = 0};
+    for (std::int64_t k = 0; k <= duration_ms; ++k) {
+        TickPoint const now = t0 + k * 1'000'000 * ns;
+        auto const boxes = weaponBoxPoses(s2, aim, now, {}, p2);
+        TubeSwitchPoses const tube = tubeSwitchPoses(s2, aim, now, {}, p2);
+        std::array<bool, k_inventory_slot_count> on_path{};
+        for (std::optional<SwitchGunPose> const* pose :
+             {&tube.incoming, &tube.outgoing, &tube.outgoing_other}) {
+            if (pose->has_value()) on_path[static_cast<std::size_t>((*pose)->slot)] = true;
+        }
+        for (std::optional<SwitchGunPose> const& pose : tube.returning) {
+            if (pose.has_value()) on_path[static_cast<std::size_t>(pose->slot)] = true;
+        }
+        std::array<std::optional<WeaponPartPoses>, k_inventory_slot_count> parts{};
+        for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+            auto const slot = static_cast<InventorySlot>(i);
+            if (slot == InventorySlot::k_melee || slot == InventorySlot::k_arm) continue;
+            if (!boxes[i].has_value()) continue;
+            double const fold = 1.0 - weaponOpenFraction(s2, p2, now, slot);
+            parts[i] = weaponPartPoses(*boxes[i], weapons[i], 0.0, fold, 0.0,
+                                       carrierClass(suit, weapons, slot));
+        }
+        double least = std::numeric_limits<double>::infinity();
+        std::size_t least_a = 0;
+        std::size_t least_b = 0;
+        for (std::size_t a = 0; a < k_inventory_slot_count; ++a) {
+            if (!parts[a].has_value()) continue;
+            for (std::size_t b = a + 1; b < k_inventory_slot_count; ++b) {
+                if (!parts[b].has_value() || (!on_path[a] && !on_path[b])) continue;
+                for (std::size_t i = 0; i < parts[a]->count; ++i) {
+                    for (std::size_t j = 0; j < parts[b]->count; ++j) {
+                        double const d =
+                            boxBoxMm(parts[a]->parts[i].pose, parts[b]->parts[j].pose, sample_mm);
+                        if (d < least) {
+                            least = d;
+                            least_a = a;
+                            least_b = b;
+                        }
+                    }
+                }
+            }
+        }
+        if (least < 0.0) ++result.below_zero_ms;
+        if (least < result.least_mm) {
+            result.least_mm = least;
+            result.least_ms = static_cast<double>(k);
+            result.first = weapons[least_a];
+            result.second = weapons[least_b];
+        }
     }
     return result;
 }

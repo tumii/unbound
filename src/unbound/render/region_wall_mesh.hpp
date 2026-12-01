@@ -73,6 +73,7 @@ struct RegionWallMesh {
 ///   This holds for a polygon region authored in either orientation. The renderers draw region
 ///   walls and caps with the other side culled, so a triangle wound against its normal is not
 ///   seen. (A cap of a concave polygon may hold such a triangle.)
+/// \todo ISSUE 26-12-01-11 Region walls missing where void z_span loops overlap
 [[nodiscard]] RegionWallMesh buildRegionWallMesh(GameMap const& map, double arc_length_mm = 300.0);
 
 }  // namespace unbound::render3d

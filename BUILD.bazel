@@ -41,5 +41,6 @@ test_suite(
         "//tools/arm_layout:layout_search_test",
         "//tools/capture:mux_smoke_test",
         "//tools/clip_edit:edit_smoke_test",
+        "//tools/route_search:route_search_smoke_test",
     ],
 )

@@ -247,6 +247,14 @@ Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
   - Also: flick the view from level to straight down as fast as possible while holding a gun. The drawn hips follow in about 120 ms while the gun's place follows at once; wrong is an arm visibly stretching or a gun detaching for those frames.
   - Also: fly backward at full speed and look straight down (the head then reaches its limit). On the heavy the helmet's chin edge may touch the yoke (measured up to 10 mm at the limit); say whether it shows.
   - CORE only: the beard while looking down. Down to about 60 degrees it hangs free ahead of the chest; straight down it is hidden between chin and chest (ISSUE 26-11-18-05 (c)). Wrong is strands through the chest or the chin, or strands jumping while the view moves.
+- P-MOV-34 Route search plausibility: judge a found route's plausibility.
+  1. `bazel run //tools/route_search:route_search -- --map katabatic_ta --out generated/routes/katabatic_ta.json --trace generated/routes/katabatic_ta.tsv`.
+  2. Read the stdout line and the JSON's spawn, waypoints and stands.
+  3. In `./play --host` on katabatic_ta (mode ctf, team 1, light suit with the disc S), pick the JSON's spawn point and fly the route by hand, using the TSV's leg column and positions every 5 s as a guide.
+  Results:
+  - Correct: the route is a recognisable sweep (out wide, around behind the enemy flag, ski home), the return time is in the 20-30 s range of the gametypes "routes" row, and a skilled human can fly it.
+  - Wrong: the route hugs a wall, needs a turn faster than a human can make, or the "landings" visibly cost armor that the score does not show.
+  - Over-corrected: a route so conservative that the return time is far above the classic route's.
 - P-WPN-53 Laser off while the left hand is busy: `./play --host`, `testbed`, bots on, third person (C) unless stated; laser = middle mouse held.
   - Medium, loadout melee sword, shotgun, chaingun S, chaingun M; shotgun drawn, hold middle mouse, fire. Correct: the beam and the pointing arm vanish at the shot, the left hand works the breech with no beam, about a second later the beam is back by itself while you keep holding. Wrong: a beam leaving the hand at the breech, pointing forward or sweeping; the laser not back until you release and press again. Over: the beam gone while the hand is free (chaingun S firing with the laser held), or flickering with no reload running. First person, same: no beam line from the screen edge during the break.
   - Same suit with a pistol instead of the shotgun: empty the magazine or press R with the laser held. The beam is off during the magazine change and back right after; single shots with a full magazine keep the beam.
@@ -498,7 +506,7 @@ Settings: local or `--host`, `suit_model = body` or `mesh`, third person (C), si
 
 - P-ARM-21 Plain suit stows, arm and throw (`./play --host`, testbed, `suit_model` mesh, third person, 1280x720; scene viewer: `--suit medium --suit-model mesh --camera side --distance 1500 --weapons melee,pistol,disc_launcher_s,chaingun_m,none,none`):
   - Stows: guns lie close to the back, at most a couple of centimetres off it at the pack's top, never cut by the back (Wrong: a hand-width gap, guns sunk into the back).
-  - Arm, each suit, idle then the railgun at look 0, +45, -45: a compact arm about a human arm's length, the hanging gun straight down behind the back (Wrong: arm segments through the head; the gun not held at its grip).
+  - Arm, each suit, idle then the railgun at look 0, +45, -45: a compact arm about a human arm's length, the hanging gun straight down behind the back on the light, at the end of a level arm on the medium and the heavy (Wrong: arm segments through the head; the gun not held at its grip).
   - Throw a grenade at a level look: it leaves from the arm's tip above the right shoulder, not from inside the body.
 - P-ARM-28 Large guns in first person (offline `./play`, `fov_deg` 90, `self_view` med, heavy; mortar, chaingun L, disc launcher L, grenade launcher L, boom blaster, stand then run forward aiming level): the gun sits left of and above the crosshair, the middle of the screen is free, you can tell which gun you hold. Wrong: it reaches toward the crosshair, or blocks noticeably more of the top left than before. Over: at a level look you cannot see the gun. A medium impaler on the large carrier may be small but must be there at a level look. Scene: `tools/scene_viewer/scenes/framing_a_large_first_person.sh`.
 - P-ARM-29 Large guns in third person, port 1 (the view cycle key): the gun rests on the left shoulder, the large arm still holds it, rounds visibly leave its muzzle.
@@ -916,7 +924,7 @@ Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model
 - P-REN-49 `./play`, team DEEP, heavy; third person, front at 3 m, 10 m, 50 m, in your own colour. Correct: the breast reads as one big chevron, the shins as one chevron each from foot to over the knee, a bold lit outline around each shell, at 10 m a connected outline, the shells outranking the chevrons. Thumbnail test: the heavy reads apart from the medium by the shells alone. Wrong: plates that clip each other. Over-corrected: a shell covering the whole torso. Decide: does the chest read as a chevron or an open book (ISSUE 26-11-02-15 (b))? Do the lines crawl in motion at 10 m?
 - P-REN-50 Same suit, orbit to quarter views and behind at 1.5 m; `glow_percent` 0, 100, 200. Correct: from behind a bright edge band with a dull warm interior, posts dark against it; from the front a line only, no visible light on the plates beside a shell. Wrong: a floodlit panel or a hole in the model. Say whether posts showing only from behind are enough (ISSUE 26-10-21-19 (f)).
 - P-REN-51 Same suit, walk, jet, ski, crouch; hold each gun class. Correct: no shell through a thigh at full knee bend; no shell over the sights in first person with `self_view high`. Wrong: the shin shell's tip through the thigh at every step. Known and open: at toe-off the shin shell runs over the boot and the rims cross (ISSUE 26-11-02-15 (a)): fix or accept. Looking down, bright strips in the screen's lower corners ((d)). Full crouch was never photographed.
-- P-ARM-58 Two guns going home (heavy, loadout with a small-slot gun, a medium-slot gun and a large gun: `sword,chaingun_s,impaler_m,pistol,mortar,railgun`; switch small -> medium -> large -> pistol as fast as the keys allow, third person from behind and from the side): both tube guns travel back to their stows on their tubes. Correct: two guns in motion at once, each ending on its stow; the hands stay with the later one. Wrong: a gun popping onto its stow while the other is still moving; a tube pointing at a gun that is elsewhere; a gun folding in mid-air at once. Over: nothing to overdo; a gun drifting unheld for a moment in this sequence is expected. Known: the two guns overlap for about 20 ms just after the third switch (ISSUE 26-11-17-12).
+- P-ARM-58 Two guns going home (heavy, loadout with a small-slot gun, a medium-slot gun and a large gun: `sword,chaingun_s,impaler_m,pistol,mortar,railgun`; switch small -> medium -> large -> pistol as fast as the keys allow, third person from behind and from the side): both tube guns travel back to their stows on their tubes. Correct: two guns in motion at once, each ending on its stow; the hands stay with the later one. Wrong: a gun popping onto its stow while the other is still moving; a tube pointing at a gun that is elsewhere; a gun folding in mid-air at once. Over: nothing to overdo; a gun drifting unheld for a moment in this sequence is expected. Known: the two guns overlap by up to 66 mm for about 30 ms just after the third switch (recorded in `measureSwitchParts`).
 - P-ARM-59 Hands through fast switching (each suit, third person from the front quarter and first person; switch between two tube guns and the side arm in quick succession, also back and forth before a switch has finished, also while turning the view fast): the hands sweep from the gun they held to the one they take. Correct: a quick, visible reach, done within a few frames; in a plain switch the hands are on the guns exactly as before; turning the view never pulls a hand off its gun. Wrong: a hand popping from one place to another; a hand lagging behind the gun it holds during a plain switch or a fast turn; a hand stuck off its gun after the switches have ended. Over: reaches so slow that a gun travels a long way unheld. Known: right after the side arm interrupts a switch, the hand trails the pistol by up to about 150 mm for one or two frames; the gun's own jump at an interrupted put-away (ISSUE 26-10-19-00) is not followed by the hand, which goes to its next hold.
 
 - P-ARM-60 Held guns at a steep look down (same settings as P-MOV-29; each suit with a side arm, each tube gun size it carries, and a gun on the utility arm; first person, view between 60 degrees down and straight down).
@@ -930,6 +938,29 @@ Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model
   - Wrong: the elbow tucked in front of the chest (the screenshots).
   - Judge: in the stills the medium's wrist is visibly bent at side -30 (the forearm level, the gun 25-30 degrees down), the light's a little less; and at -30 from the front the upper arms hang straight down with the gun at belly height. Say whether either reads wrong in play.
   - Over-corrected: a chicken-wing elbow far out to the side, or the wrist visibly bent back at -30..-40 on the medium (the wrist sits at its 45-degree bound there).
+- P-ARM-81 Medium weapon arm held straight back:
+  - **Scene viewer:** run `tools/scene_viewer/scenes/arm_layout_a_hang.sh` (medium back, side and front at 1400), then `tubes_a_switch.sh <out> --arm-item weapon` (medium, body and mesh, 300 to 950); without `--arm-item weapon` the viewer puts the grenade on the arm and the hang is not drawn (shots: `generated/sv/backside-paths/tubes_a_switch_armgun/`, `medium_hang_close_1080_armgun/`).
+  - **In game:** `./play`, medium with `sword,chaingun_s,disc_launcher_m,pistol,none,railgun`, third person from behind and the side. Switch 1, 2, 1 at full speed and in a replay at 25 %, then draw the railgun (arm slot) and back. Check first that the arm holds the railgun, not a grenade.
+  - **Correct:**
+    - at rest the railgun stands muzzle up at the end of a level two-segment arm reaching straight back from the pack top, its top below the helmet;
+    - every tube gun leaves and enters its stow clear of the hanging gun;
+    - the railgun's draw lifts off the straight arm in one smooth motion.
+  - **Wrong:** a switching gun through the hanging gun; the elbow flipping sides in the first 50 ms of a draw; a visible gap between claws and gun at the draw start (allowed: at most 7 mm).
+  - **Over-corrected:** the hanging gun standing off the arm's end, or its top above the helmet.
+  - **Known and accepted:** drawing a disc launcher S or shuriken launcher S, its sight block passes the stowed disc launcher M by up to 2 cm for about 16 ms.
+- P-ARM-82 The side arm's fork link (stills `generated/sv/sidearm-fork-link/`, close-ups in `close/`; first person is unphotographed):
+  - Setup: `./play`, `suit_model = mesh`, flat map, third person and first person at 1280x720 and 1920x1080. Each suit with the pistol, then the thumper, then the impaler XS as side arm, sword and small gun in the other slots.
+  - At rest (sword drawn, then the small gun drawn): orbit the right forearm.
+  - Then draw and put away the side arm several times, at level look and at 45 degrees up and down.
+  - Correct: at rest a grey fork straddles the forearm armour, one leg on each side. The legs run parallel past the gun's body and turn in under the grip to a small round end at its back. On the arc the fork swings with the gun about the joints, and it disappears once the gun is in the hand.
+  - Wrong:
+    - a leg through the armour or the gun at rest;
+    - the fork visible in the hand;
+    - the fork jumping in width during the arc.
+  - Over-corrected: legs so far out that they read as a cage around the arm.
+  - Judge the stub of the back bar between the armour and the leg on the outer (narrow) side; it is the hidden joint's axle.
+  - Known and accepted: on the arc the legs pass through the thumper and shotgun for about three frames, and through the impaler XS limbs while they fold after a put-away.
+  - Also judge ISSUE 26-12-01-08: does the fork read as a part or as an outline box, and does it shimmer in motion?
 - P-REN-102 Tube arms as skins (target machine, 1920x1080, `suit_model = mesh`; chat `/force bot spawn 0 4 h` and `/force bot spawn 1 4 h`, MERC and CORE heavies):
   - Look at the tube arms from 2 m, 5 m and 20 m, at rest and through a weapon switch.
   - Correct: smooth tubes with three thin glowing bands in the player's body colour; the root sits closed on the pack; the tip is round; the bands stay visible at 20 m in the bloom.
@@ -1191,6 +1222,23 @@ Settings: `./play --host`, `game_mode = ctf`, map `katabatic_t2` (any two-stand 
 - P-VIS-09 Path rebuild at 20 Hz (`./play --host` on `skatepark`, 3D, 8 bots, heavy with a marker turret, tracking lasers on, F3 Profile window, 1280x720): tracked enemies' tubes start at their bodies and follow them without visible stepping; note the "overlays" thread's time against main (no bench shows the saving, issue 26-10-28-04) (Wrong: tubes lag a body length behind a fast skier, or start behind it; Over: tubes flicker or vanish between rebuilds).
   - Hold the marker laser on a moving bot: the lasered tube follows it without a jump when the laser switches targets.
 - P-VIS-10 Shared laser tracking: `./play --host` with `game_mode = tdm`, `bots = 3`, `bot_team = 2`, plus one `./play --connect 127.0.0.1` on team 1 beside the host. The host holds the laser on a bot 150 m away (beyond sight's full range): within 100 ms the bot shows full information (name, bar, path tube) on BOTH screens; swap roles (the client lasers): same. Wrong: only the laser owner sees it, or the other screen's tracking flickers while the beam stays on the bot. Then the host on a heavy with the mortar out (laser always on): the bot it rests on is tracked on both screens and the host's frame time (F3) does not visibly change while lasering.
+- P-VIS-11 Logo animation video: Run `python3 tools/logo/make_logo_anim.py --video generated/logo_anim` and play `generated/logo_anim/unbound_logo_anim.mp4` full screen at 1920x1080.
+  | beat | Correct | Wrong |
+  |---|---|---|
+  | o | A spinning disc hits dead centre and the o pops out as a ring with a brief overshoot. | The o appears without the hit. |
+  | u | The capsule visibly skis down into the bowl and up out of it, and the u is its glowing trail. | The trail lags or leads the capsule. |
+  | n (right) | One flight from the u: an arc over the right n, then in from the right. The grapple line snaps to the arch centre exactly while the capsule rounds it, and it leaves to the right. | A cut or teleport between u and n. |
+  | d | The d stands as a flag, the disc punts it, and it tumbles into place. | |
+  | b | The grenade lands, the rubber patch appears, and the b drops, squashes and trampolines into place. Then its stem reaches towards the d. | The stems touch. |
+  | n (left) | A faint wall leaning into the screen, the capsule riding it, then the wall folding flat into the logo. | |
+  | U | The U descends from the top on five flames and settles softly. | It overshoots upward. |
+  | end | The shield edge draws round, the black fills in, and the glow runs crimson → teal → yellow → green. The last second holds the static mark. | |
+  - Throughout, every element is in the logo's outline-and-glow style; nothing is solid-filled except the shield.
+  - Over-corrected:
+    - motion so slow that a beat drags past about one second;
+    - flames or flash so large that they cover other letters.
+  - Judge on sight whether each mechanic reads without explanation. Note the beats that need a second look.
+  - Also judge: the grey moment in the pulse between crimson and teal (O7), and the grapple vanishing in one frame on release.
 
 ## COLOR Colour roles and schemes (team, player, effect)
 Settings: `./play --host`, `game_mode = ctf`, `team_count = 2`, `bots = 3`, your `player_color = #FF00FF`, `effect_color = #00FF00`, `suit_model = mesh`, at 1920x1080 and 1280x720. Join CORE as heavy; C for third person. Palette: CORE plates #303E55, thrusters/shield/flag teal #35B6A4, emissives ice cyan #55CDEB; DEEP #383B40, gold #F2C14E, forge orange #F0783C.
@@ -1245,6 +1293,10 @@ Settings: headphones, default `master_volume_percent`, 3D view. Nothing in the s
   - Chaingun on a raised buckler: the pings stay a readable rattle and do not swamp the gun.
   - Wrong: silence on a block; the hit pling on a fully blocked hit; two pings for one disc; the ping centred for the shooter. Over-corrected: the ping louder than the disc's explosion.
   - Judge for the developer: does the clack read as "blocked" and not as "hit"?
+- P-AUD-18 Heavy and light pistol by ear: `./play --host`, any map, two bots or a second client with the revolver and one with the light pistol, at 20 to 40 m. Listen to their shots, then stand in their line of fire and listen to the fly-bys.
+  - Correct: the revolver's shot and fly-by sound clearly deeper than the light pistol's, but recognisably the same kind of sound.
+  - Wrong: both sound the same.
+  - Over-corrected: the revolver sounds like a different weapon class (a launcher or a chaingun), or its fly-by is lost under jet noise.
 
 ## NET Netcode
 Settings: two real machines on a LAN where possible, else `--host` + `--connect 127.0.0.1`; local `./play` runs the 60 ms simulated-ping client path. Two instances on one machine need different configs (`UNBOUND_CONFIG_DIR=/tmp/ub2 ./play --connect ...`).
@@ -1941,6 +1993,16 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
 
 - P-CFG-46 HUD dictionary (Linux, `./play --configure`, browser at 1280x720 window, then 1920x1080): settings, hud tab. Click "dictionary". Correct: the file bar, preview, rows, undo button and crosshair panel disappear, the dictionary shows with format, placement, keys table, types table, combinations and examples; the "dictionary" button is disabled, the other three enabled. Click "player HUD": the editor returns with its rows and preview and the dictionary is gone; same for "spectator HUD" and "crosshairs". Copy one example line (e.g. the `minimap` one) into an empty `hud_element_N` row and save: the game shows it without a parse error. Judge: could you write a new element from the dictionary alone? Wrong: dictionary visible together with the editor, a dead button, an example that the HUD tab reports as an error. Over-corrected: a dictionary so long the examples are hard to find (it should scan as tables plus examples).
 - P-CFG-47 Veteran gist (`./play --configure --config-dir $(mktemp -d)`): new player through display and keys, then "I am a veteran, give me the gist". Correct: the wizard closes on play > gist, nine points (movement, blast back, skiing, wall riding, health, suits, weapons, arm slot, information) readable without scrolling sideways; connect and host are unlocked; the player set holds `tutorial_completed = true`; the gist sub-tab stays reachable later. Wrong: play still locked, the wizard reopens on reload, the page opens elsewhere.
+- P-CFG-48 Animated logo on the configure page: `./play --configure`, in Chromium and in Firefox, at window sizes 1280x720 and 1920x1080.
+  - Click the wordmark (top left): the home page plays the logo animation from the start (disc, ski, grapple, flag punt, bounce and reach, wallrun, U on thrusters, shield, crimson-teal-yellow pulse) and ends on the settled green shield, the same as the video (`P-VIS-11`).
+  - Click into another section and back to the wordmark: it plays again from the start.
+  - Click on the animation mid-way: it jumps to the settled shield at once.
+  - Reduced motion (Chromium DevTools → Rendering → "Emulate CSS media feature prefers-reduced-motion: reduce"; Firefox `about:config` `ui.prefersReducedMotion` = 1): clicking the wordmark shows the settled shield without motion.
+  - Correct: the 16:9 box is centred, the settled shield about as tall as the old mark, no scroll bar at 1280x720, props enter from beyond the box's edge (clipped at it), animation smooth at 60 Hz.
+  - Wrong: the old static mark; a frozen first frame (empty box) on opening home; the animation restarting on its own while home stays open; stutter or layout jumps.
+  - Over-corrected: the box so large that the home page scrolls at 1280x720.
+  - Chromium only (Firefox checked headless): the animation runs at all (equal keyTimes accepted); no one-frame ghost at the disc hit 0.48 s, the b drop 4.71 s or the U entry 7.4 s over several playbacks; no dots at undrawn round-capped pieces (b stem root 4.7-5.6 s, ahead of the capsule on u, n and n).
+  - Stutter in either browser goes to ISSUE 26-12-01-15.
 
 ## MAP Maps and tools
 - P-MAP-01 Classic maps (`raindance_t1`, `dangerous_crossing_t1`, `katabatic_ta`, `raindance_ta`, `dangerous_crossing_ta`): original, mirrored or transposed?
@@ -2183,6 +2245,17 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Walk round the corner house by the bend (093344): plain walls. Repeat at team 2.
   - Wrong: holes at the bend, a step inside the plaza, a pagoda left, protrusions left, terrain patches poking through the plaza deck (note where).
   - Over-corrected: an apron so small that leaving the passage drops you off the plate, or a bevel so wide that a turret overhangs it.
+- P-MAP-117 Arx side towns:
+  - Setup: `bazel build //...`, `cp -f bazel-bin/maps/*.ubdmap maps/`, `./play --host`, `/force map arx_novena_ta`, `bots 0`, 3D at 1280x720; light suit, then heavy.
+  - Crawl space (133451 spot, the town west of the map in the world; and the other town): walk along the 58 m plaza's aqueduct side. Correct: no gap under the plaza, nothing to slip into. Wrong: a dark slot under the plaza edge.
+  - Alley (133519 spot, both towns): from the plaza, hold forward up the alley without jetting. Correct: the suit walks up one smooth slope to the deck (about 8 s), both suits. Wrong: a step that stops the suit, a bump at either end, the slope ending short of the deck. Over-corrected: a ramp wider than the alley, sticking out of its walls.
+  - Both towns: they look the same, turned half a turn. Wrong: a building in one town missing or different in the other (the strip right next to the aqueduct may differ).
+- P-MAP-115 Katabatic T2 villages (`bazel build //...`, `cp -f bazel-bin/maps/*.ubdmap maps/`, `./play --host`, `/force map katabatic_t2`, CTF, `bots 0`, 3D, 1280x720; light suit, then heavy; both villages):
+  - **From the field (about 100 m, both teams):** a cross deck on four pillars with a house at each arm end, all four arms alike, and both villages alike. Each house is a plain block with one hip roof and a small three-step stack at each corner facing the centre. Wrong: a roof with steps on one house only, a stack on one side only, stray boxes on a house face (screenshot 141146). Over-corrected: the village reads as a bare cross without houses.
+  - **On the deck:** walk the cross and the corner fillets. No holes, no 1 m bumps, no step where a fillet meets the deck. Wrong: the artefact holes of screenshot 141009.
+  - **From below (land under an arm):** a flat beam cross and a flat deck. Each pillar is a straight post whose inner face is one 45° plane from the beam down to a plain base block. Wrong: an L-shaped step under the wedge (screenshot 141053), or boxes along the beam's sides (screenshot 141100). Judge: where the ridge buries a base block (team 1 arms toward +v and −v, team 2 three arms), say whether the half-buried block reads as built or as an artefact.
+  - **Heavy suit:** jet onto a roof, walk to its edge and drop to the deck. Walk a bridge from the centre block to a house. Wrong: snagging on a stack, falling through a fillet.
+  - **Fillet lip:** each fillet sits 2 cm below the deck top. From a suit's eye it shows as one thin continuous line along both legs. Wrong: short black dashes that float on the deck and crawl as you move (seen from about 110 m in the scene viewer).
 - P-MAP-112 Katabatic T2 base, pad and tower (`bazel build //...`, `cp -f bazel-bin/maps/*.ubdmap maps/`, `./play --host`, `/force map katabatic_t2`, CTF, `bots 0`, 3D, 1280x720; light suit, then heavy):
   - **Base from above**, both teams: a plate with straight and 45° edges, bevelled into the snow, a skirt showing on the downhill south and east sides, a thin even fence all round, two equal buildings with clean roofs. Wrong: a stair-stepped edge, a floating plate edge, fence pieces of different thickness, a roof with chimneys or steps. Over-corrected: a skirt more than about 3 m tall anywhere, or a terrain face behind the north fence that hides the buildings from the field (unphotographed; the carved face behind team 2's north-east fence looked like a jagged cliff with a spike in the scene viewer: say whether it reads as built or as an artefact).
   - **Lower room**: walk in under the porch through the door. The room is empty except the ramp hole in its centre. Walk down the ramp, along the tunnel under the flag, and up into the other building. Wrong: snagging on the ramp, a heavy scraping the tunnel ceiling, light from terrain gaps in the tunnel (ramp and tunnel unphotographed).
@@ -2216,6 +2289,38 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - (c) Flight room. Jet from the plateau edge across to the far plateau edge and over a bowl. Correct: there is room to fly over the bowls and around the medium stalactites. Wrong: a medium stalactite blocks a way's mouth, or you hit the ceiling on a normal jet arc over the plateau (about 136 m of headroom in the middle, at least 43 m anywhere over it).
   - (d) Bowls. Ski down into a level-III bowl from its rim and up the other side without jetting. Correct: a smooth concave run, steepest at the rim, sharp ridge tops between bowls. Wrong: a flat bottom, a bump or dip on the way down, a wall too steep to ski up into the next bowl, or a jolt crossing a ridge crest (crests diagonal to the grid show a fine stair-step outline: ISSUE 26-11-30-18).
   - (e) The base's landmark: P-MAP-110 says the flag is visible from the plateau. In the scene viewer the overhang box is still faintly visible through a gap from the plateau but hidden from the serpentine. Is it enough, and does it matter now?
+- P-MAP-120 Arx town alley ramp, town front and bend carves (stills `generated/sv/arx-alley-facade-carves/`): Bake and copy the maps (`bazel build //maps:all && cp -f bazel-bin/maps/*.ubdmap maps/`). Run `./play --host`, then `/force map arx_novena_ta`, CTF, `bots 0`; 3D, 1280x720; light, then heavy.
+  - (a) In either side town walk from the plaza (world (367, −2), facing N) up the alley ramp.
+    - Correct: the ramp meets both alley walls, with no slot or ledge to fall into on either side.
+    - Wrong: a gap along the left wall or the old 61/63/65 m ledges on the right.
+  - (b) From the gate tower west of the town (world (314, −32), z 72) look NE at the town.
+    - Correct: one plain block from the strip building on the left to the ramp entry on the right, no hole.
+    - Over-corrected: the block hides the ramp entry.
+  - (c) From the same tower look N at the aqueduct bend.
+    - Correct: the cut hill face beside the bend's far ledge is unbroken, and no brown stripes run across the trough.
+    - Repeat at the team-1 plaza bend: `scene_viewer --map arx_novena_ta --spawn-xy 0,0 --camera free --camera-frame world --camera-at 330297,-398687,59000 --look-at 335877,-400998,56000 --at 100 --size 1280x720`.
+  - (d) Walking up the ramp and looking back south: does the lintel stopping 1 m short of the east wall read (ISSUE 26-12-01-10)?
+- P-MAP-118 Tutorial leg A wall, A's ring and B's stopper (stills `generated/sv/tutorial-pillars/`; the join is unphotographed from on A): Run `./play --tutorial` and pick pillar A on the map screen; 3D, 1280x720; light suit, then heavy.
+  - On A, look SSE.
+    - Correct: the wall comes out of A's ring as one continuous 10 m wall standing on the rim, the ring's north half the same height, nothing floating and no lone slab south of the opening.
+    - Wrong: a gap or step between wall and ring, the wall floating, or the small slab still there.
+  - Ride the wall from the roof toward A and release: you land on A.
+  - Disc-jump from A to B a little long: B's raised stopper (as tall as the jump) catches you on B.
+  - Over-corrected: the ring is so tall you cannot see B's letter from A's centre, or leaving B toward C at ground level is blocked.
+  - Taste: the wall stands a few tenths of a metre proud of the ring's curved face at the join, and its south end ends in mid-air short of the roof; say if either needs work.
+- P-MAP-119 Stalactite rounded gates, mediums and SW floor: Bake and copy the maps (`bazel build //maps:all && cp -f bazel-bin/maps/*.ubdmap maps/`). Run `./play --host`, then `/force map ubd_stalactite`, CTF, `bots 0`; 3D, 1280x720 then 1920x1080; light suit, then heavy. Stills in `generated/sv/stalactite-gates-floor/`.
+  - (a) Walk to the ramp gate and the spur gate.
+    - Correct: each gate reads as three rounded stones (corners visibly round, edges soft) and the ring stones still close up to the posts.
+    - Wrong: box corners, a slit a suit fits through beside a post, a stone floating.
+    - Over-corrected: blobs that no longer read as posts and lintel.
+  - (b) From the plateau look up toward the base.
+    - Correct: the un-lit mediums clearly smaller than the lit arm and cluster stalactites and clearly larger than the small ones.
+    - Wrong: mediums as large as the authored ones, or indistinguishable from the small ones.
+  - (c) From team 1's west gangway end look down into the SW quadrant, then from the spawn map.
+    - Correct: the ramp a narrow ridge with steep sides, round bowls on the floor between its legs and beside the chute hill, as in NW/SE; inside the ramp's U a bowl floor, no V crease.
+    - Wrong: the old broad slopes; a V cut in the bay.
+    - Over-corrected: the ramp's sides so sheer that the band looks like a wall-top walkway with nothing to land on.
+  - (d) Walk the ramp and the chute from level I to the plateau with each suit; both are still walkable.
 - P-MAP-116 Stalactite rugged walls, ring and gates (stills `generated/sv/stalactite-rugged-walls/`, scripts beside them; `bazel build //maps:all && cp -f bazel-bin/maps/*.ubdmap maps/`, `./play --host`, `/force map ubd_stalactite`, CTF, `bots 0`, 3D, 1280x720 then 1920x1080, light suit then heavy): (a) Gangways. Walk team 1's east gangway from the bastion to the chute. Correct: the drop-off edge wanders (a slow wobble, band 10 to 20 m wide); straight only where the ramp or chute runs close below (the west gangway's middle 169 m is straight above the ramp: say whether that is acceptable). Wrong: a straight lip all round, or a promontory over a way. (b) Walls. From the plateau and from a bowl, look at the south and east walls. Correct: spurs and gullies down the face (clearest in raking light), and per half two rock bands in the gangway wall below the gangways (a short one beside the bastion, a longer one under the east gangway), each a ledge whose top meets the wall, in the wall's tone. Wrong: a uniform plane, regular corrugation, or a band standing clear of the wall. Over-corrected: rolling hills. Say whether the bands are too hard to find from the plateau. (c) Ring. Walk to the plateau rim between two gates, and at a gate post. Correct: a continuous ring of lying stones about chest height (1.45 to 1.75 m), small dark slits between stones and beside each gate post; no suit walks through or over it, a jump or jet clears it. Wrong: a gap a suit walks through, a heavy stepping onto a stone, or a stone floating or sunk out of sight. Say whether chest height is acceptable (lower stones need a physics change to lying round solids). (d) Gates. Walk the ramp, the spur and the chute onto the plateau. Correct: each way enters through a large trilithon (two uprights, a lintel, 14 m clear) sized to the way. Wrong: a gate that blocks the way's edge or hits the ceiling. (e) Load. Time `/force map ubd_stalactite` from the command to the first drawn frame, against `/force map ubd_drop`. Correct: a few seconds at most. Wrong: a long freeze (a follow-up to file, not a revert).
 - P-MAP-110 Stalactite cave (`bazel build //maps:all && cp -f bazel-bin/maps/*.ubdmap maps/`, `./play --host`, `/force map ubd_stalactite`, CTF, `bots 0`, 3D, 1280x720 and 1920x1080; light suit, then heavy; PrintScreen from each flag looking at the giant, from the plateau looking up and from a bowl):
   - Flag (not photographed: the scene viewer cannot draw a map's own stands): spawn on the gangway, walk up the gentle slope to the flag on its overhang, about 30 m under the stalactite ceiling. Correct: the stand 4 m inside the box's lip, visible from the plateau as the base's landmark; teal (CORE) crystals on the south cliff, amber (DEEP) on the north. Wrong: the lip reads as a separate block, or z-fighting where the box meets the terrace.

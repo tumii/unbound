@@ -1,11 +1,17 @@
 # PLAN-backside-leftovers-slivers: no stripe sliver along a tube's outline
 
-Status: ready
+Status: ready (revised: criterion 5 relaxed by the developer, see "Revision"; the implementation is done on the kept branch `worktree-agent-a2868d2398732e328`, commits e8be061 and ef8dccd; what remains is Sequencing steps 3b to 5)
 Pair: normal (a shader rule plus its CPU statement, fully specified; the art critic still judges the shots after the reviewer)
 Backlog source: docs/backlog/final-backside-redesign.md (the series' art direction); umbrella docs/plans/PLAN-backside-leftovers.md, L2.
 Concept sources: none (render look).
-Closes: ISSUE 26-11-24-19 (cyan slivers on trunk outlines). Closes as by design: ISSUE 26-11-29-02 and 26-11-16-18, and item (b) of 26-11-17-02 (see Current state, "the heavy's blobs").
+Closes: ISSUE 26-11-24-19 (cyan slivers on trunk outlines). Closes as by design: ISSUE 26-11-29-02, 26-11-16-18 and 26-11-17-02 (its item (a) closed with the paths plan; only the chest blob (b) is left) (see Current state, "the heavy's blobs").
 Order: independent of PLAN-backside-leftovers-skin and -deep (disjoint files); never in parallel with another plan that edits `render/shaders/entity.frag`.
+
+## Revision (developer decision)
+
+The first round implemented this plan as written: the reviewer found it mergeable and the tester's suite is green. The art critic still saw lines along the outlines in the close shots and did not pass criterion 5. Why: the outermost front-facing side of the 24-side tube faces the camera by at most `sin(2π/24)` ≈ 0.26. Up close it projects about 2 to 3 px wide (`generated/sv/backside-slivers/diag/d_heavy_trunk`, `d_medium_arm`). A stripe on that side is a continuous, correctly foreshortened band, not a sub-pixel sliver, so no width threshold inside [1.25, 2.5] px removes it. The developer decided to accept such bands. Criterion 5 now only rejects lines narrower than about a pixel, broken lines and flicker. The code on the branch is unchanged and merges as is. The issue's "Done when" ("no stripe shows along a tube's outline from any camera") is closed by this decision, not met literally.
+
+Not chosen: a second per-fragment fade by the side's own facing (from `dFdx`/`dFdy` of `v_model_position`), which would have removed the outer band. It goes to "Out of scope / follow-ups" in case the bands bother in play.
 
 ## Goal
 
@@ -24,6 +30,8 @@ CORE's striped tubes (trunks, tube arms, beard) show thin bright lines along the
   - the per-draw view direction of the highlight (`view.xyz`): unchanged for every draw, tubes included;
   - stripe geometry (`buildTubeSkinMesh`: sides, tones, stripe placement) and the tube detail levels (`render/detail_level.hpp` `k_tube_near_radius_px`, `k_tube_mid_radius_px`; `addStripedTube` still switches stripes off at `k_far`);
   - the small grey blob at the heavy trunk's cyan-trim end that the art critic reported in the shoulder step: no shot path was recorded, so it is a follow-up for the art critic to locate if it is still visible in this plan's shots.
+  - Follow-up, only if the accepted close-range bands bother in play (P-REN-142): a second per-fragment fade by the facing of the tube side itself. It needs no new input: `facing = sqrt(λmin / λmax)` of the Gram matrix of `dFdx(v_model_position)` and `dFdy(v_model_position)`. It would be 0 at `sin(2π/24)` and full at `sin(4π/24)`, so the outermost visible side never shows a stripe. That would be a new backlog draft.
+  - ISSUE 26-12-01-07 (MERC heavy pack bars through the back plate), seen in this plan's shots: a separate defect in `merc_armour_mesh.hpp`.
 
 ## Current state
 
@@ -53,7 +61,7 @@ All in `src/unbound/render`; no new dependency edge; no wire, sim or config chan
    The `k_tube_stripe` branch becomes: `if (skin_pattern == k_skin_tube_stripe && tone == 3u) { stripe_edge = tubeStripeEdgeWeight(tubeStripeWidthPx(stripe_footprint)); color = mix(u.palette[0], color, stripe_edge); }`, with the two GLSL functions written exactly as the C++ ones below. `emissive_scale = ember * stripe_edge` stays. The facing test and its `view.xyz` condition go. Constants: `k_tube_stripe_width_rad = 0.5235988` (π/6), `k_tube_stripe_fade_start_px = 0.75`, `k_tube_stripe_fade_end_px = 1.5`, each commented "source: render/tube_skin.hpp. Keep the two in sync." The old two constants go. The header comment's tube-stripe paragraph (lines 61-66) is rewritten to the new rule.
 3. `tube_skin.hpp`: the API below replaces the two facing constants and the old `tubeStripeEdgeWeight`. The stripe width in radians is derived from the grid constants, not written twice.
 4. Contract text: `addSkinnedTube`'s `\detail` says that a stripe fragment's weight is `tubeStripeEdgeWeight(tubeStripeWidthPx(f))`, `f` the fragment's change of skin angle per pixel (screen-space derivatives), and that `view.xyz` still drives the highlight. `tubeRecord`'s Doxygen says `k_tube_stripe` (the code's value). The `k_tube_stripe` paragraph of `EntityFragUniforms` in `entity_shader_uniforms.hpp` (around line 136) gets the same rule. In `addStripedTube` the sentence "A stripe fades into the body colour ... along the tube's outline" becomes "A stripe fades into the body colour, glow included, where its projected width falls under `k_tube_stripe_fade_end_px` (`EntityRenderer::addSkinnedTube`, `tubeStripeEdgeWeight`), so no stripe narrower than a pixel draws along the tube's outline", and the `\todo ISSUE 26-11-24-19` lines go.
-5. Links of the issues closed as by design: delete the `\todo ISSUE 26-11-29-02` line in `entity_lighting.hpp:21` and the `# ISSUE 26-11-16-18 ...` line in `tools/scene_viewer/scenes/tubes_b_hand_back.sh:2`. In `tools/scene_viewer/scenes/tubes_a_switch.sh:2` the link becomes `# ISSUE 26-11-17-02 Tube switch shots: barrels through the forearm` (item (a) stays open for L3; the orchestrator retitles the issue to match).
+5. Links of the issues closed as by design: delete the `\todo ISSUE 26-11-29-02` line in `entity_lighting.hpp:21` and the `# ISSUE 26-11-16-18 ...` line in `tools/scene_viewer/scenes/tubes_b_hand_back.sh:2`. In `tools/scene_viewer/scenes/tubes_a_switch.sh:2` the branch retitled the link to "barrels through the forearm", but `main` has since closed that item (paths plan) and left the line as `# ISSUE 26-11-17-02 Tube switch shots: heavy chest blob`. The merge therefore conflicts on this one line. Resolve it by deleting the line: both items are closed.
 
 Numbers (engineering, `tube_skin.hpp`):
 - `k_tube_stripe_fade_start_px = 0.75`: a band narrower than this misses most pixel centres and draws as a broken line, so it draws as body.
@@ -138,8 +146,11 @@ None. No mesh, table, hash, snapshot or wire value depends on the fade. Shots un
 1. `tube_skin.hpp` has no `k_tube_stripe_edge_fade_start`, `k_tube_stripe_edge_fade_end` or facing parameter. It declares `k_tube_stripe_width_rad`, `k_tube_stripe_fade_start_px`, `k_tube_stripe_fade_end_px`, `tubeStripeWidthPx` and `tubeStripeEdgeWeight(stripe_px)` with the Doxygen above.
 2. `entity.frag` mirrors the three constants under the same names (a test reads them from the shader text). It computes the footprint outside every tone-dependent branch. Its stripe branch reads neither `u.view` nor `n`.
 3. `tube.vert` writes `v_skin_ring = in_position.xy`.
-4. `grep -rn 'ISSUE 26-11-24-19\|ISSUE 26-11-29-02\|ISSUE 26-11-16-18' src tools` is empty. `tools/scene_viewer/scenes/tubes_a_switch.sh` line 2 reads `# ISSUE 26-11-17-02 Tube switch shots: barrels through the forearm`.
-5. Shots (Playtest steps list them) saved under `generated/sv/backside-slivers/`: no cyan or pale-grey line along any tube outline in `o_*_rest_back`, `o_*_jet_q`, `core_arms_close` or `core_override_back` (art critic). Stripes still show face-on on the trunks and tube arms at the same frames as `generated/sv/backside-foot-art/` (the before set).
+4. After the merge, `grep -rn 'ISSUE 26-11-24-19\|ISSUE 26-11-29-02\|ISSUE 26-11-16-18\|ISSUE 26-11-17-02' src tools` is empty.
+5. Shots (Playtest steps list them) saved under `generated/sv/backside-slivers/`. Checked by the art critic in `o_*_rest_back`, `o_*_jet_q`, `o_heavy_far*`, `core_arms_close` and `core_override_back`, against the before set from `main` in `generated/sv/backside-slivers/before/`:
+   - no cyan or pale-grey line narrower than about a pixel, and no broken or dashed line, along any tube outline;
+   - accepted (developer): a continuous band about 1.5 px or wider hugging a close tube's outline, which is the stripe on the outermost visible side;
+   - stripes still show face-on on the trunks and tube arms at the same frames as the before set.
 6. `bazel build //...`, `tools/run_tests.sh` and the four merge gates of CLAUDE.md pass.
 
 ## Test contract
@@ -166,8 +177,8 @@ None. No mesh, table, hash, snapshot or wire value depends on the fade. Shots un
 ## Playtest steps
 
 P-REN-142 Tube stripes without outline slivers (stills `generated/sv/backside-slivers/`, before `generated/sv/backside-foot-art/`). `./play`, team CORE, each suit (light, medium, heavy), `suit_model = mesh`, flat map, third person at 1280x720 and at 1920x1080. Orbit the suit at rest and while jetting up and back, at 2 m and at 6 m. Then first person with a tube-arm weapon in view, and once with an effect colour override (`--effect-color`-style player override in the colour menu).
-- Correct: stripes run on the tubes' faces, and as a tube turns a stripe narrows and dims into the body before it reaches the outline. No line along any outline, no flicker along a tube's length in motion.
-- Wrong: a cyan or pale line hugging a tube's outline; stripes flickering as broken dashes.
+- Correct: stripes run on the tubes' faces. As a tube turns, a stripe narrows toward the outline and, at 6 m, dims into the body. At 2 m a narrow but solid band may stay along the outline (accepted). No flicker along a tube's length in motion.
+- Wrong: a hair-thin or dashed cyan or pale line hugging a tube's outline; stripes flickering as broken dashes.
 - Over-corrected: the stripes gone from trunks at 2 m, or stripes dimming visibly while still facing the camera at 2 m.
 
 ## Sequencing
@@ -175,12 +186,16 @@ P-REN-142 Tube stripes without outline slivers (stills `generated/sv/backside-sl
 1. `tube_skin.hpp`: the new constants and functions (constexpr, header-only), the old ones removed. `tube_skin_test.cc`'s fade suite is rewritten to the new contract. Builds green on its own: no other C++ uses the removed names (`grep -rn 'k_tube_stripe_edge_fade\|tubeStripeEdgeWeight' src tools` lists only `tube_skin.hpp`, `tube_skin_test.cc` and `entity.frag`).
 2. Shaders (`tube.vert`, `entity.frag`) and the contract text in `entity_renderer.hpp`, `entity_shader_uniforms.hpp` and `entity_effects.hpp`, plus the three link edits of Design 5. One commit; the shader-mirror test passes again here.
 3. Shots: from a worktree build, outside the sandbox, run `generated/sv/backside-foot-art/stripes.sh` with `O=/ai/unbound/generated/sv/backside-slivers` (copy the script; edit only `O`). Times 200 and 400 are 10 ms multiples. Add a 1920x1080 `o_medium_rest_back` (`--size 1920x1080`).
+Steps 1 to 3 are done on branch `worktree-agent-a2868d2398732e328` (e8be061, ef8dccd; shots in `generated/sv/backside-slivers/`). No coder round is needed.
+
+3b. Before set: from a `main` build, outside the sandbox, run the same `generated/sv/backside-slivers/shots.sh` with `O=/ai/unbound/generated/sv/backside-slivers/before` (copy the script and edit only `O`). The orchestrator assigns this to a coder resumed on the kept worktree or does it itself. It replaces the old `backside-foot-art` set, which predates the pose changes.
+3c. Art critic: judges criterion 5 as revised on the existing after set against `before/`. If it passes, merge the branch as is.
 4. Orchestrator, with the merge:
    - delete `docs/issues/nit-26-11-24-19-*`, `low-26-11-29-02-*` and `nit-26-11-16-18-*`;
-   - remove item (b) from `nit-26-11-17-02-*` and retitle it "Tube switch shots: barrels through the forearm";
+   - resolve the `tubes_a_switch.sh` line 2 conflict by deleting the line (Design 5), and delete `nit-26-11-17-02-*`;
    - add to `low-26-11-02-08-*`: "(m) In the scene viewer's default palette the heavy's shells read as white specular blotches to the art critic (three reports); judged at P-REN-46";
-   - update `docs/status/presentation.md`'s "striped tubes fade a stripe into the body colour where the skin turns edge-on (ISSUE 26-11-24-19)" to "striped tubes fade a stripe into the body colour where it projects narrower than about a pixel";
-   - in `docs/PLAYTEST.md`, drop the ISSUE 26-11-24-19 mentions at lines 797 and 975.
+   - update `docs/status/presentation.md`'s "striped tubes fade a stripe into the body colour where the skin turns edge-on (ISSUE 26-11-24-19)" to "striped tubes fade a stripe into the body colour where it projects narrower than about a pixel; up close, the stripe on a tube's outermost visible side stays as a solid band of 1.5 px or more (accepted)";
+   - in `docs/PLAYTEST.md`, drop the two ISSUE 26-11-24-19 mentions (the trunk step's "Wrong" line, around line 797, and P-REN-132 (3), around line 985; `grep -n 26-11-24-19`).
 
 ## Open questions
 

@@ -735,32 +735,23 @@ RegionPoint zoneCentre(std::string_view name) {
 
 constexpr double k_top_z_mm = k_top_z * 1000.0;
 
-/// \brief The tallest suit's standing height, mm.
-double tallestSuitMm() {
-    double tallest = 0.0;
-    for (suit::SuitType const t : k_suits) {
-        tallest =
-            std::max(tallest, static_cast<double>(suit::describe(t).height.numerical_value_in(mm)));
-    }
-    return tallest;
-}
-
-/// \brief The leg A walls: boxes whose lower edge is above TOP_Z by more than the tallest suit
-///   and whose centre lies between the roof's north edge and A's south edge, outside pillar B's
-///   zone (B's catch tube stands there too), south to north.
+/// \brief The leg A walls: boxes whose lower edge is at A's top (1 mm), whose x span touches A's
+///   rim band (the outer 0.5 m of its top) east of A's centre and which run from
+///   south of A's zone (toward the roof; the ring's own segments do not) into it, south to north.
 std::vector<StructurePrimitive> legAWalls() {
-    double const roof_north = zoneBox("roof").max_y_mm;
-    double const a_south = zoneBox("pillar_a").min_y_mm;
-    RegionAabbMm const b = zoneBox("pillar_b");
+    RegionAabbMm const a = zoneBox("pillar_a");
+    double const a_cx = 0.5 * (a.min_x_mm + a.max_x_mm);
     std::vector<StructurePrimitive> walls;
     for (StructurePrimitive const& st : tutorialMap().structures) {
         if (st.kind != StructureKind::k_box) continue;
-        if (st.center_z_mm - st.half_z_mm <= k_top_z_mm + tallestSuitMm()) continue;
-        if (st.center_y_mm <= roof_north || st.center_y_mm >= a_south) continue;
-        if (st.center_x_mm >= b.min_x_mm && st.center_x_mm <= b.max_x_mm &&
-            st.center_y_mm >= b.min_y_mm && st.center_y_mm <= b.max_y_mm) {
+        if (std::abs(st.center_z_mm - st.half_z_mm - k_top_z_mm) > 1.0) continue;
+        if (st.center_x_mm <= a_cx) continue;
+        if (st.center_x_mm - st.half_x_mm > a.max_x_mm ||
+            st.center_x_mm + st.half_x_mm < a.max_x_mm - 500.0) {
             continue;
         }
+        if (st.center_y_mm - st.half_y_mm >= a.min_y_mm) continue;
+        if (st.center_y_mm + st.half_y_mm <= a.min_y_mm) continue;
         walls.push_back(st);
     }
     std::sort(walls.begin(), walls.end(),
@@ -803,31 +794,85 @@ double rimTopAt(Pillar const& p, double deg) {
 /// \brief Pillar A's stopper top, metres: the rim's top at A's north (inside its sweep).
 double aStopperTop() { return rimTopAt(k_pillars[0], 90.0); }
 
-TEST(TutorialMapLegsTest, OneWallRunsFromTheRoofsNorthEdgeToAsCentreOnAsEastRim) {
+/// \brief The plan corners (mm) of box `st`, yawed about its centre.
+std::array<std::pair<double, double>, 4> planCorners(StructurePrimitive const& st) {
+    double const c = std::cos(st.yaw_rad);
+    double const sn = std::sin(st.yaw_rad);
+    std::array<std::pair<double, double>, 4> out;
+    std::size_t i = 0;
+    for (double const sx : {-1.0, 1.0}) {
+        for (double const sy : {-1.0, 1.0}) {
+            double const lx = sx * st.half_x_mm;
+            double const ly = sy * st.half_y_mm;
+            out[i++] = {st.center_x_mm + c * lx - sn * ly, st.center_y_mm + sn * lx + c * ly};
+        }
+    }
+    return out;
+}
+
+/// \brief The box standing on A's top whose centre lies inside A's top at plan bearing `deg`
+///   (2 degrees) from A's centre, one of A's stopper segments; nullptr when there is none.
+StructurePrimitive const* aSegmentAt(double deg) {
+    Pillar const& a = k_pillars[0];
+    for (StructurePrimitive const& st : tutorialMap().structures) {
+        if (st.kind != StructureKind::k_box) continue;
+        if (std::abs(st.center_z_mm - st.half_z_mm - k_top_z_mm) > 1.0) continue;
+        double const dx = st.center_x_mm / 1000.0 - a.x;
+        double const dy = st.center_y_mm / 1000.0 - a.y;
+        if (std::hypot(dx, dy) > a.top_r) continue;
+        if (std::abs(std::atan2(dy, dx) * 180.0 / std::numbers::pi - deg) <= 2.0) return &st;
+    }
+    return nullptr;
+}
+
+// ISSUE 26-12-01-12 Tutorial pillar ring segments sparkle at their seams
+TEST(TutorialMapLegsTest, OneWallRidesAsRimBandFromTheRoofIntoTheRingsEastSegment) {
     std::vector<StructurePrimitive> const walls = legAWalls();
     ASSERT_EQ(walls.size(), 1U);
     StructurePrimitive const& w = walls[0];
-    RegionAabbMm const a = zoneBox("pillar_a");
-    double const lower = w.center_z_mm - w.half_z_mm;
-    double const top = w.center_z_mm + w.half_z_mm;
-    EXPECT_NEAR(w.center_x_mm - w.half_x_mm, a.max_x_mm, 1.0) << "ride face on A's east rim";
+    Pillar const& a = k_pillars[0];
+    double const face = w.center_x_mm - w.half_x_mm;
+    EXPECT_GE(face, (a.x + a.top_r - 0.5) * 1000.0) << "ride face on A's rim band";
+    EXPECT_LE(face, (a.x + a.top_r) * 1000.0) << "ride face on A's rim band";
     EXPECT_NEAR(w.center_y_mm - w.half_y_mm, zoneBox("roof").max_y_mm, 1.0) << "south end";
-    EXPECT_NEAR(w.center_y_mm + w.half_y_mm, zoneCentre("pillar_a").y_mm, 1.0) << "north end";
-    EXPECT_NEAR(lower, aStopperTop() * 1000.0, 1.0) << "lower edge at A's stopper top";
-    EXPECT_GT(lower - k_top_z_mm, tallestSuitMm()) << "nobody on the roof reaches the lower edge";
-    EXPECT_NEAR(top - lower, 10000.0, 1.0);
+    StructurePrimitive const* seg = aSegmentAt(22.5);
+    ASSERT_NE(seg, nullptr) << "A keeps its +22.5 degree segment";
+    bool overlaps = false;
+    for (auto const& [x, y] : planCorners(*seg)) {
+        overlaps =
+            overlaps || (x >= w.center_x_mm - w.half_x_mm && x <= w.center_x_mm + w.half_x_mm &&
+                         y >= w.center_y_mm - w.half_y_mm && y <= w.center_y_mm + w.half_y_mm);
+    }
+    EXPECT_TRUE(overlaps) << "the north end overlaps the ring's east segment";
+    EXPECT_NEAR(w.center_z_mm - w.half_z_mm, k_top_z_mm, 1.0) << "lower edge at A's top";
+    EXPECT_NEAR(w.center_z_mm + w.half_z_mm, aStopperTop() * 1000.0, 1.0)
+        << "top at A's stopper top";
 }
 
-TEST(TutorialMapLegsTest, PillarAsRimIsOpenEastwardAndStoppedThroughItsSweep) {
+TEST(TutorialMapLegsTest, AsEastRimIsClosedByTheWallAndTheLoneSegmentSouthOfTheOpeningIsGone) {
     Pillar const& a = k_pillars[0];
-    for (double deg = -10.0; deg <= 10.0; deg += 2.5) {
-        auto const [x, y] = rimPoint(a, deg);
-        EXPECT_FALSE(solidAt(x, y, k_top_z + 1.0)) << deg;
-    }
     for (double deg = 30.0; deg <= 150.0; deg += 10.0) {
         auto const [x, y] = rimPoint(a, deg);
         EXPECT_TRUE(solidAt(x, y, k_top_z + 1.0)) << deg;
     }
+    for (double deg : {-22.5, -60.0, -90.0, -120.0}) {
+        auto const [x, y] = rimPoint(a, deg);
+        EXPECT_FALSE(solidAt(x, y, k_top_z + 1.0)) << deg;
+    }
+    for (double d : {-1.0, 0.0, 1.0}) {
+        EXPECT_TRUE(solidAt(a.x + a.top_r - 0.1, a.y + d, k_top_z + 1.0))
+            << "inside the wall " << d;
+    }
+}
+
+// B's stopper alone stops a light suit's best disc jump from A: it is at least that jump's apex
+// gain tall.
+TEST(TutorialMapLegsTest, PillarBsStopperIsAtLeastALightDiscJumpApexTall) {
+    double const stopper_top = rimTopAt(k_pillars[1], 75.0);
+    course_dims::SuitDims const light =
+        course_dims::measureSuit(course_dims::probeMap(), suit::SuitType::k_light);
+    EXPECT_GE((stopper_top - k_top_z) * 1000.0,
+              static_cast<double>(light.disc_jump.apex_gain_mm) - 1.0);
 }
 
 TEST(TutorialMapLegsTest, PillarBsTubeClosesItsWestHalfAboveTheStopperAndLeavesTheEastOpen) {

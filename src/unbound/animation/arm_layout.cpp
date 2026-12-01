@@ -37,6 +37,7 @@
 #include "unbound/modelling/suit/suit_thrusters.hpp"
 #include "unbound/modelling/suit/thruster_placement.hpp"
 #include "unbound/modelling/suit/tube_arms.hpp"
+#include "unbound/modelling/weapon/drawn_weapon_parts.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_part.hpp"
 #include "unbound/state/agent.hpp"

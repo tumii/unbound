@@ -1503,7 +1503,7 @@ std::optional<SidearmHarnessDraw> sidearmHarnessDraw(unbound::PlayerState const&
                                                      unbound::TickPoint now,
                                                      unbound::BodyMotion const& motion) {
     std::optional<double> const share = unbound::sidearmHandShare(state, presentation, now);
-    if (!share.has_value() || *share <= 0.0 || *share >= 1.0) return std::nullopt;
+    if (!share.has_value() || *share >= 1.0) return std::nullopt;
     std::optional<unbound::SidearmSnapPose> const pose =
         unbound::sidearmSnapPoseOf(state, aim, now, motion, presentation);
     if (!pose.has_value()) return std::nullopt;

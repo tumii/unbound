@@ -15,6 +15,10 @@ A draft for the next planner session; nothing here is for a coder. The measured 
 - The precision branch is planned in `PLAN-depth-precision` (ready: reversed Z, compare GREATER, clear 0). B's A/B then only weighs depth clip vs clamp and the near plane.
 - Third-person view through walls (`screenshot_20261113_230113.png`, rabbit_hole, AMD and NVIDIA) is a camera placement matter, not depth: planned in `PLAN-third-person-camera-boom` (ready). Part A below concerns first person only.
 
+## Status 2026-11-28
+
+- The 11-25 findings (`docs/backlog/playtest-findings-11-25.md`) report "camera clipping not resolved on nvidia (screenshots incoming)". That is B, still open after the reversed-Z and eye-clear plans landed. No 11-25 NVIDIA screenshot has been named yet; B waits for them.
+
 ## What is left
 
 A. **Walls that still show through after `PLAN-first-person-eye-clear`.** The playtest shots `screenshots/11-11/screenshot_20261111_230253.png` and `_230358.png` (medium suit, speed 0, 50 : 50 in warmup, so the `ftdm` preset or a map voted from it) were not located. If P-REN-74 (c) says that wall still shows through, this part needs the map and the spot.
