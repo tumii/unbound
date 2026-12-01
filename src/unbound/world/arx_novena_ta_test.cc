@@ -1728,8 +1728,8 @@ TEST_F(ArxNovenaTaTest, TownAlleyRampFillsTheAlleyFromWallToWall) {
     };
     std::vector<Column> const columns = {
         {367.25, {10, 14, 18, 22, 26, 30}},
-        {374.5, {14, 18, 20, 22, 24}},
-        {374.9, {14, 18, 20, 22, 24}},
+        {374.5, {10, 12, 14, 18, 20, 22, 24}},
+        {374.9, {10, 12, 14, 18, 20, 22, 24}},
     };
     for (double sg : {1.0, -1.0}) {
         for (Column const& c : columns) {
