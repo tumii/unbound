@@ -206,7 +206,8 @@ struct TubeArmGunClearance {
 ///     `k_imploder_s`, which reach -15.0 (chaingun M, in 15.25);
 ///   - light small: 13.0 (chaingun S, in 15.0); `k_impaler_s`, `k_imploder_s` -10.0 (chaingun S,
 ///     out 135.0);
-///   - medium small: 218.0 (chaingun S, in 18.5);
+///   - medium small: 218.0 (chaingun S, in 18.5) for every arm gun but `k_impaler_s` and
+///     `k_imploder_s`, which reach 215.6 (chaingun S, in 11.5);
 ///   - medium medium: 98.0 (`k_impaler_s`; chaingun M, in 15.25).
 ///   Promised on the medium and the heavy (asserted): `gun_mm >= 0` on both slots for every arm
 ///   gun except `k_impaler_s` and `k_imploder_s` on the heavy's medium slot, a recorded deviation
@@ -425,10 +426,11 @@ struct SwitchPartClearance {
 ///   `sample_mm` grid; no inflation. A sample's least is the least over its counted pairs.
 ///   Pure, deterministic.
 ///   Measured on the shipped rows at `sample_mm` 5 (loadouts light `{sword, S, pistol}`, medium
-///   `{sword, S, M, pistol}`, heavy `{sword, S, M, pistol, mortar}`, every S of
-///   `tubeSlotGuns(suit, k_small)` and every medium-category M of `tubeSlotGuns(suit,
-///   k_medium)`), least with pair, ms and ms below 0, per suit and switch kind (melee to S, S
-///   to melee on the light, S to M, M to S):
+///   `{sword, S, M, pistol}`, heavy `{sword, S, M, pistol, mortar}`; S every gun of
+///   `tubeSlotGuns(suit, k_small)`, M the medium-category guns of `tubeSlotGuns(suit,
+///   k_medium)`: on the medium every S with every M; on the heavy one M per S, the `i`-th S with
+///   the `(i mod count)`-th M, so every S and every M runs), least with pair, ms and ms below 0,
+///   per suit and switch kind (melee to S, S to melee on the light, S to M, M to S):
 ///   - light, melee to S: -13.8 (impaler S vs pistol, 55 ms), 6 ms below 0;
 ///   - light, S to melee: 22.6 (disc launcher S vs pistol, 0 ms), 0 ms below 0;
 ///   - medium, melee to S: -19.9 (disc launcher S vs disc launcher M, 6 ms), at most 16 ms below
