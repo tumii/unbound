@@ -17,3 +17,32 @@ cc_library(
         "//unbound/game:loadout",
     ],
 )
+
+# The follower, the rollout through the pure stepWorld, the score ranking and the flat test course.
+cc_library(
+    name = "route_run",
+    testonly = True,
+    srcs = ["route_run.cpp"],
+    hdrs = ["route_run.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":route",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/rules:spawn_state",
+        "//src/unbound/world:flat_map",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:spawn_surface",
+        "//unbound/common:angle",
+        "//unbound/common:units",
+        "//unbound/game:flag",
+        "//unbound/game:loadout",
+        "//unbound/game:shield",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:events",
+        "//unbound/state:flag",
+        "//unbound/state:rules",
+        "//unbound/state:world",
+    ],
+)
