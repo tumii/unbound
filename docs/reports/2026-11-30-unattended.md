@@ -73,3 +73,8 @@ Checklist: STATUS unchanged (summary holds); status/animation.md touched: tube a
 - Smoke tests near their 300 s timeout fail while another coder builds; run a plan's full suite only when the other lane is idle.
 - Five locked agent worktrees from earlier runs remain (see `git worktree list`); left untouched.
 
+
+### PLAN-mapfixes-stalactite-gates-floor
+Gates rebuilt from rounded 18-block stones, mediums at half size, ramp 75° and chute 80° flanks with bowl floor in the ramp bay and beside the chute hill. No fix rounds; reviewer mergeable (nits: plan's block-12 height contradiction, test helper outside the anonymous namespace, long docstring lines); critic mergeable after one replacement batch (taste: rounding barely shows at 70 m). SW whole-quadrant view unphotographed, left to P-MAP-119 (c).
+MERGED c5bb3f4, 901 unit + 17 smoke.
+Checklist: STATUS unchanged (summary still holds); status/maps touched (ubd_stalactite: gates, ramp/chute, mediums); issues unchanged (26-11-30-18 stays); PLAYTEST touched (P-MAP-119); KEYS unchanged (no bindings); MAP unchanged (no header or BUILD change); plan deleted; worktree removed; no journals.
