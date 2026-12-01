@@ -1,6 +1,6 @@
 # Unattended run 2026-11-30
 
-Next: D9, O3
+Next: D11, O4
 
 ## Decisions
 - D1: PLAN-tutorial-prompts runs before PLAN-tutorial-legs (both edit `src/unbound/tutorial/steps.hpp`; sequential avoids a conflict resolution the orchestrator may not write).
@@ -12,10 +12,13 @@ Next: D9, O3
 - D6: of six ready plans, backside-leftovers-deep and stalactite-rugged-walls run first as the two lanes (render and map, disjoint); slivers, paths, kata-t2-villages and mapfixes-arx-towns queue behind them.
 - D7: stalactite-rugged-walls: the plan's gate formulas left 0.58-0.81 m slits between each gate upright and the ring (a light suit passes); the coder closes the ring against the upright boxes (gap at most 0.4 m, guarded) before testing, instead of shipping the plan's numbers. The straight 169 m west-lip stretch stays per the plan's taper rule, for the critic.
 - D8: stalactite-rugged-walls: the ring stones' axes rise from 105.3 m to 105.7 m (at or above the heavy's hemisphere centre) so no suit can climb a stone joint; stone tops go from knee-to-hip (1.05-1.35 m) to about chest height (1.45-1.75 m). The plan's "closed on foot" could not hold otherwise (lying round solids push walkers upward, ISSUE 26-11-18-15).
+- D9: stalactite-rugged-walls fix round 2 (critic): cliff bands placed from their 205 m top with the back face on the wall's 208 m contour instead of 1 m off the 190 m contour; the west band lost its leg on the ramp flank; cliff colour mixed to the wall's faded tone; cliff guard added.
+- D10: backside-leftovers-deep fix round 1 (critic): the spine chevron stack hangs 4 mm under the tube-root socket instead of sinking into it (seating it on the block would push it 28 mm into the stowed guns); medium chevrons about a quarter shorter, heavy about 6 %.
 
 ## Open points
 - O1: P-REN-140 step 2 named "shoulder tops"; the shoulder balls are limb skin and stay plain. The step now says yoke tops; a follow-up for the caps is yours to decide (backlog).
 - O2: the stalactite ring stones now stand chest-high instead of knee-to-hip (D8); judge the look in P-MAP-116, or say if you prefer lower stones with a physics change to lying round solids instead.
+- O3: the stalactite cliff bands, now in the wall's tone, are hard to find from the plateau or a bowl (critic); a slightly different tone would make them landmarks again. P-MAP-116 (b) asks.
 
 ## Plans
 
@@ -33,3 +36,13 @@ Checklist: STATUS unchanged (summary still holds); status/modes.md touched: tuto
 Up-facing torso mail and the heavy's anvil now take the faction skin flat from above at true scale; DEEP heavy's ridge ring is baked below the pack top, which removed the foot's comb streaks. Art-ultra pair, one fix round (knob to cos 50°, `suit_mesh_test` sharded 4 ways: 611 s to 217 s), critic round 2 mergeable; remaining seams filed as issues.
 MERGED c1e262d, 900 unit + 17 smoke.
 Checklist: STATUS unchanged (summary holds); status/presentation.md touched: skin patterns and DEEP ridge sentences; status/maps.md touched: scene viewer pitfall; issues touched: 26-11-25-07 and 26-11-26-01 closed, 26-12-01-01..04 filed with code links; PLAYTEST touched: P-REN-140 added, P-REN-132 known note removed; KEYS unchanged; MAP touched: `skin_plane` leaf, `spineAnvil`; plan deleted; worktree removed; no journals.
+
+### PLAN-stalactite-rugged-walls
+The gangway lip wanders, the walls carry spurs, two cliff bands per half lie in the gangway wall, and the plateau has a ring of 102 lying stones with six trilithon gates. Art-ultra pair, two fix rounds plus a pre-test plan-gap fix (gate slits, D7): ring stones raised so no suit climbs a joint (D8), cliffs reseated into the wall (D9); critic and reviewer mergeable. Taste for you: lip amplitude mild, west lip straight over the ramp, stones read as pills, gates as one cast frame, the plan's `lip/east_south` camera sits inside a stalactite.
+MERGED acf912d, 900 unit + 17 smoke.
+Checklist: STATUS unchanged (summary holds); status/maps.md touched: ubd_stalactite bullet; issues unchanged; PLAYTEST touched: P-MAP-116 (ring height and cliff wording as built); KEYS unchanged; MAP unchanged (no header); plan deleted; worktree removed; no journals.
+
+### PLAN-backside-leftovers-deep
+DEEP's medium-slot tube roots sit in a rounded socket block on the ridge, the spine chevrons hang under it, and every heavy's rear shoulder wrap is cut to 0.9 so DEEP's plates clear the anvil. Art-ultra pair, one fix round (chevrons cut by the socket, D10) plus a comment-only fix; critic and reviewer mergeable.
+MERGED 0005555, 900 unit + 17 smoke.
+Checklist: STATUS unchanged (summary holds); status/presentation.md touched: DEEP ridge sentence; issues touched: 26-11-24-11 and 26-11-25-06 closed, 26-12-01-05 and -06 filed with code links; PLAYTEST touched: P-REN-141 added, P-ARM-65 and P-REN-126 closed-issue notes removed; KEYS unchanged; MAP touched: `spine_foot` `tubeRootSockets`; plan deleted; worktree removed; no journals.
