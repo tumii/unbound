@@ -2743,6 +2743,7 @@ cc_test(
         "//unbound/modelling:forearm_hull",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
+        "//unbound/modelling:tube_arms",
         "//unbound/modelling:thruster_layout",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
