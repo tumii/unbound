@@ -1,6 +1,6 @@
 # PLAN-backside-leftovers-slivers: no stripe sliver along a tube's outline
 
-Status: ready (revised: criterion 5 relaxed by the developer, see "Revision"; the implementation is done on the kept branch `worktree-agent-a2868d2398732e328`, commits e8be061 and ef8dccd; what remains is Sequencing steps 3b to 5)
+Status: draft (parked again by the orchestrator: the first round's shots and the revision rested on a stale entity.frag.spv/tube.vert.spv, so the branch never reached the screen; with the SPIR-V regenerated (c960b4b) and main merged in (5dff4ba), the close outermost-side bands are 2 to 3 px and clean, but at orbit distance the same rule draws new 1 px lines, some dashed (B1 o_medium_jet_q, B2 core_arms_close), which criterion 5 rejects even as revised. Remedy: the deferred side-facing fade, or an explicit developer word on 1 px lines; needs a planner revision. Branch `worktree-agent-a2868d2398732e328` kept; real shots in generated/sv/backside-slivers/after3/ against before2/)
 Pair: normal (a shader rule plus its CPU statement, fully specified; the art critic still judges the shots after the reviewer)
 Backlog source: docs/backlog/final-backside-redesign.md (the series' art direction); umbrella docs/plans/PLAN-backside-leftovers.md, L2.
 Concept sources: none (render look).

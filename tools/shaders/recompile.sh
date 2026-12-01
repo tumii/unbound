@@ -1,4 +1,5 @@
 #!/bin/sh
+# ISSUE 26-12-01-16 Checked-in SPIR-V can go stale without failing any gate
 # Regenerates the checked-in .spv files under src/unbound/render/shaders
 # from their .vert/.frag sources. Run this after editing any GLSL shader --
 # the Bazel build never compiles GLSL itself; it only embeds the committed
