@@ -672,6 +672,39 @@ def _play_n1(t, b):
 
 _BEAT_ACTORS["n1"] = _play_n1
 
+FLAME_COUNT = 5
+FLAME_REACH = 34.0
+
+
+def _play_cap_u(t, b):
+    r"""\brief The "U" beat: the capital U lowers from above the view box straight into place,
+    decelerating, on a fan of five flames under its bowl; the flames flicker, shorten as it slows
+    and are gone when it settles.
+    \detail A flame's pose starts two of its sx behind its nozzle end, so its stretched round
+    cap begins at the bowl's outer edge and the flame is five sx long."""
+    u = (t - b.start) / (b.end - b.start)
+    home = final_pose("U")
+    top = view_box()[1] - m.STROKE / 2 - 6.0
+    y = top + (home.y - top) * (1 - (1 - u) ** 3)
+    out = {"letter-U": Actor("letter-U", Pose(home.x, y), 1.0, 1.0)}
+    burn = (1 - u) ** 1.3
+    half = m.CAP_W / 2
+    for i in range(FLAME_COUNT):
+        k = i - FLAME_COUNT // 2
+        deg = 90.0 + 15.0 * k + 3.0 * math.sin(2 * math.pi * 7.0 * t + 2.3 * i)
+        flicker = 0.82 + 0.18 * math.sin(2 * math.pi * 11.0 * t + 1.9 * i)
+        sx = (FLAME_REACH - 7.0 * abs(k)) * burn * flicker / 5
+        if sx < 0.05:
+            continue
+        nozzle = _step((home.x + half, y - half), 90.0 + 21.0 * k, half + m.STROKE / 2)
+        x, y_flame = _step(nozzle, deg, 2 * sx)
+        out[f"flame-{i}"] = Actor(f"flame-{i}", Pose(x, y_flame, deg, sx),
+                                  min(1.0, (1 - u) / 0.12), 1.0)
+    return out
+
+
+_BEAT_ACTORS["U"] = _play_cap_u
+
 
 def scene(t):
     r"""\brief Every actor at time t, in ACTOR_IDS order (back to front).
