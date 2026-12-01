@@ -61,6 +61,7 @@ struct TubeRootSocket {
 ///   plate_thickness`) exactly the medium-slot row's; every box is mirror symmetric (`low[0] ==
 ///   -high[0]`), holds the row's inner end disc (`(±x, f + r cos a, u + r sin a)`), and lies inside
 ///   `spineRidgeBounds(suit)`. Pure, deterministic.
+/// \todo ISSUE 26-12-01-05 DEEP: the tube-root socket's rounded top corners tear the scale skin
 [[nodiscard]] std::vector<TubeRootSocket> tubeRootSockets(suit::SuitType suit,
                                                           double rear_inset_mm);
 

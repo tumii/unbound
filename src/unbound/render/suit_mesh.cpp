@@ -2933,9 +2933,10 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
             } else {
                 bakeSkinRing(slot, MeshAxis::k_neg_y);
             }
-            // ISSUE 26-12-01-01 DEEP heavy: the anvil-top block's step edge cuts the flat-mapped
-            // scales ISSUE 26-12-01-03 DEEP heavy: stippled glint on ridge ledges narrower than a
-            // scale
+            // ISSUE 26-12-01-06 DEEP heavy: a gathered fan of skin lines on the stem under the
+            // socket ISSUE 26-12-01-01 DEEP heavy: the anvil-top block's step edge cuts the
+            // flat-mapped scales ISSUE 26-12-01-03 DEEP heavy: stippled glint on ridge ledges
+            // narrower than a scale
             planeMapSkin(slot, chest_joint, anvil_box);
             if (layout.abdomen_chevrons > 0) {
                 plates = spineChevrons(suit, layout, chest_joint, inset);
