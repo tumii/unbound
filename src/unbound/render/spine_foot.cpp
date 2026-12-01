@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <limits>
 #include <optional>
 #include <span>
 #include <vector>
@@ -38,16 +39,52 @@ struct FootNeck {
     Vec3<double> tip{};
 };
 
+/// \brief One tube slot row's root box (`tubeRootSockets`' box, whatever the inset) and its
+///   root height `up` (body frame, mm), which decides whether the row has a socket at an inset.
+struct RootBox {
+    TubeRootSocket box;
+    double up;
+};
+
 /// \brief What the drawn ridge of one suit adds to the ridge: the necks of its main pods in
 ///   the order of `suitThrusters` (left twin, then right twin, pair by pair), its rest exhaust
 ///   columns, the pack's rear plane `rear` (body-frame `forward`, mm), which the stows lie
-///   behind, and the ridge's bottom `bottom` (`spineRidgeBottomMm`).
+///   behind, the ridge's bottom `bottom` (`spineRidgeBottomMm`), and the root boxes of its tube
+///   slot rows in `k_tube_rows` slot order.
 struct FootFillets {
     std::vector<FootNeck> necks;
     std::vector<ExhaustRay> rays;
     double rear;
     double bottom;
+    std::vector<RootBox> root_boxes;
 };
+
+/// \brief The root box of every tube slot row of `suit`, in `k_tube_rows` slot order, with the
+///   pack's rear plane at `rear` (body-frame `forward`, mm).
+std::vector<RootBox> buildRootBoxes(suit::SuitType suit, double rear) {
+    double const margin = 2.0 * k_pack_shell_mm;
+    std::vector<RootBox> boxes;
+    for (std::optional<TubeSlotRow> const& row :
+         k_tube_rows[static_cast<std::size_t>(suit)].slots) {
+        if (!row) continue;
+        TubeArmGeometry const& tube = row->right_tube;
+        double const x = static_cast<double>(tube.base.right.numerical_value_in(mm));
+        double const f = static_cast<double>(tube.base.forward.numerical_value_in(mm));
+        double const u = static_cast<double>(tube.base.up.numerical_value_in(mm));
+        double const reach = static_cast<double>(tube.radius.numerical_value_in(mm)) + margin;
+        boxes.push_back(RootBox{.box = TubeRootSocket{.low = {-(x + reach), rear, u - reach},
+                                                      .high = {x + reach, f + reach, u + reach}},
+                                .up = u});
+    }
+    return boxes;
+}
+
+/// \brief Whether the tube slot row with its root at height `up` has a socket on `suit`'s ridge
+///   at `rear_inset_mm`: the ridge's rear there lies more than 0.5 mm in front of the inset-0
+///   rear.
+bool rootIsInset(suit::SuitType suit, double up, double rear_inset_mm) {
+    return spineRidgeRearMm(suit, up, rear_inset_mm) > spineRidgeRearMm(suit, up, 0.0) + 0.5;
+}
 
 /// \brief `from` moved `distance` along `direction`.
 Vec3<double> movedAlong(Vec3<double> const& from, Vec3<double> const& direction, double distance) {
@@ -62,7 +99,9 @@ FootFillets buildFootFillets(suit::SuitType suit) {
         .rays = suitExhaustRays(suit),
         .rear = static_cast<double>(bodyLandmarks(suitGeometry(suit).body_proportions)
                                         .backpack_rear.numerical_value_in(mm)),
-        .bottom = spineRidgeBottomMm(suit)};
+        .bottom = spineRidgeBottomMm(suit),
+        .root_boxes = {}};
+    fillets.root_boxes = buildRootBoxes(suit, fillets.rear);
     std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
     std::span<render::ThrusterRoot const> const roots = render::thrusterRoots(suit);
     for (std::size_t i = 0; i < pods.size() && i < roots.size(); ++i) {
@@ -155,43 +194,58 @@ double necksOutsideMm(std::span<FootNeck const> necks, Vec3<double> const& p) {
     return united;
 }
 
+/// \brief The exact signed distance (mm) from `p` to `socket`'s box with its edges rounded by
+///   `rho`.
+/// \pre `0 <= rho <= (high[i] - low[i]) / 2` on every axis.
+double roundedBoxOutsideMm(std::array<double, 3> const& p, TubeRootSocket const& socket,
+                           double rho) {
+    double outer = 0.0;
+    double inner = -std::numeric_limits<double>::infinity();
+    for (std::size_t i = 0; i < 3; ++i) {
+        double const centre = (socket.low[i] + socket.high[i]) / 2.0;
+        double const half = (socket.high[i] - socket.low[i]) / 2.0;
+        double const q = std::fabs(p[i] - centre) - (half - rho);
+        outer += std::max(q, 0.0) * std::max(q, 0.0);
+        inner = std::max(inner, q);
+    }
+    return std::sqrt(outer) + std::min(inner, 0.0) - rho;
+}
+
 }  // namespace
 
 std::vector<TubeRootSocket> tubeRootSockets(suit::SuitType suit, double rear_inset_mm) {
-    double const rear = static_cast<double>(
-        bodyLandmarks(suitGeometry(suit).body_proportions).backpack_rear.numerical_value_in(mm));
-    double const margin = 2.0 * k_pack_shell_mm;
     std::vector<TubeRootSocket> sockets;
-    for (std::optional<TubeSlotRow> const& row :
-         k_tube_rows[static_cast<std::size_t>(suit)].slots) {
-        if (!row) continue;
-        TubeArmGeometry const& tube = row->right_tube;
-        double const x = static_cast<double>(tube.base.right.numerical_value_in(mm));
-        double const f = static_cast<double>(tube.base.forward.numerical_value_in(mm));
-        double const u = static_cast<double>(tube.base.up.numerical_value_in(mm));
-        double const reach = static_cast<double>(tube.radius.numerical_value_in(mm)) + margin;
-        if (spineRidgeRearMm(suit, u, rear_inset_mm) <= spineRidgeRearMm(suit, u, 0.0) + 0.5) {
-            continue;
-        }
-        sockets.push_back(TubeRootSocket{.low = {-(x + reach), rear, u - reach},
-                                         .high = {x + reach, f + reach, u + reach}});
+    for (RootBox const& root : cachedFootFillets(suit).root_boxes) {
+        if (rootIsInset(suit, root.up, rear_inset_mm)) sockets.push_back(root.box);
     }
     return sockets;
 }
 
 double spineRidgeDrawnOutsideMm(suit::SuitType suit, double r, double f, double u,
                                 double rear_inset_mm) {
-    double const ridge = spineRidgeOutsideMm(suit, r, f, u, rear_inset_mm);
     FootFillets const& fillets = cachedFootFillets(suit);
+    double const round = 2.0 * k_pack_shell_mm;
+    std::optional<double> carve_at;
+    auto const carve = [&] {
+        if (!carve_at) {
+            carve_at =
+                exhaustCarveMm(fillets.rays, Vec3<double>{std::fabs(r), f, u}) + k_pack_cell_mm;
+        }
+        return *carve_at;
+    };
+    double ridge = spineRidgeOutsideMm(suit, r, f, u, rear_inset_mm);
+    for (RootBox const& root : fillets.root_boxes) {
+        double const box = roundedBoxOutsideMm({r, f, u}, root.box, round);
+        if (box >= ridge + round || !rootIsInset(suit, root.up, rear_inset_mm)) continue;
+        ridge = smoothMin(ridge, smoothMax(box, carve(), round), round);
+    }
     if (fillets.necks.empty()) return ridge;
     double const k = k_spine_foot_fillet_blend_mm;
     double const necks = necksOutsideMm(fillets.necks, Vec3<double>{r, f, u});
     if (necks >= ridge + k) return ridge;
-    double const carve =
-        exhaustCarveMm(fillets.rays, Vec3<double>{std::fabs(r), f, u}) + k_pack_cell_mm;
-    double const carved = smoothMax(necks, carve, 2.0 * k_pack_shell_mm);
+    double const carved = smoothMax(necks, carve(), round);
     return std::max(smoothMin(ridge, carved, k),
-                    std::min(ridge, std::max({carve, fillets.rear - f, fillets.bottom - u})));
+                    std::min(ridge, std::max({carve(), fillets.rear - f, fillets.bottom - u})));
 }
 
 PackBounds spineRidgeDrawnBounds(suit::SuitType suit) {

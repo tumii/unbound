@@ -149,12 +149,23 @@ TEST_P(SpineFootTest, FarFromEveryMainRootTheDrawnZeroSetIsTheRidges) {
     ASSERT_FALSE(roots.empty());
     double const far = k_spine_foot_fillet_reach_mm + (2.0 * k_spine_foot_fillet_blend_mm);
     int checked = 0;
+    double const socket_reach = 2.0 * k_pack_shell_mm;
     for (double const inset : insets(suit)) {
         SCOPED_TRACE(inset);
+        std::vector<TubeRootSocket> const sockets = tubeRootSockets(suit, inset);
         forDrawnGrid(suit, k_step, [&](double r, double f, double u) {
             V3 const p{r, f, u};
             for (auto const& [point, tangent] : roots) {
                 if (distance(p, point) <= far) return;
+            }
+            std::array<double, 3> const at{r, f, u};
+            for (TubeRootSocket const& socket : sockets) {
+                bool near = true;
+                for (std::size_t i = 0; i < 3; ++i) {
+                    near = near && at[i] > socket.low[i] - socket_reach &&
+                           at[i] < socket.high[i] + socket_reach;
+                }
+                if (near) return;
             }
             ++checked;
             double const ridge = spineRidgeOutsideMm(suit, r, f, u, inset);
