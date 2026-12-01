@@ -1051,6 +1051,13 @@ tools/course_dims -> state
 tools/course_dims -> game
 tools/course_dims -> kinematics
 
+# tools/route_search: headless flag-run route search over the pure stepWorld (tool only; nothing in the game links it).
+tools/route_search -> physics
+tools/route_search -> rules
+tools/route_search -> world
+tools/route_search -> state
+tools/route_search -> game
+
 # tools/scene_replay: scene scripts run through a GameHost and recorded as server replays. It reuses
 # the scene runner and drives the server, the loopback link and the replay recorder headless.
 tools/scene_replay -> tools/scene_viewer
