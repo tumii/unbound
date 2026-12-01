@@ -109,7 +109,11 @@ struct SidearmForkWidths {
 /// \brief The distance from `from` along `dir` to the right forearm armour's outer surface, the
 ///   armour carried by `right_forearm`.
 /// \pre `suit` valid; `right_forearm` orthonormal; `dir` unit; `from` strictly inside the armour
-///   cone below (true for `sidearmPivot` on every pose); otherwise undefined.
+///   cone below (true for `sidearmPivot` on every pose); `dir` not within the cone's half-angle of
+///   `H.axis`: with `v` below, `tv = dot(v, H.axis)` and `m = (H.front_outer_radius -
+///   H.elbow_outer_radius) / H.front_along`, `|v - H.axis * tv|^2 > (m * tv)^2` (the quadratic's
+///   leading coefficient positive; true for every `dir` perpendicular to `H.axis` in the rest
+///   frame); otherwise undefined.
 /// \detail In the rest frame of `H = forearmHull(suit, k_right)`: `x0 = H.elbow + (dot(from - O,
 ///   F.right), dot(from - O, F.forward), dot(from - O, F.up))` and `v = (dot(dir, F.right),
 ///   dot(dir, F.forward), dot(dir, F.up))`, `O`/`F` the origin and axes of `right_forearm` (the
