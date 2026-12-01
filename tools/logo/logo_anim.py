@@ -1224,6 +1224,7 @@ def _smil_body(actor_id, box):
 
 
 @functools.lru_cache(maxsize=None)
+# ISSUE 26-12-01-15 Configure page logo animation may stutter from its glow filter
 def anim_svg():
     r"""\brief The animated shield mark as one SVG document (SMIL), DURATION_S long, frozen at its end.
     \detail Root: viewBox = view_box(), role="img", aria-label="unbound", data-duration-s =

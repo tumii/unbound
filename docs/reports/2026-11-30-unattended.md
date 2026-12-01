@@ -123,3 +123,8 @@ Checklist: STATUS unchanged (no behaviour change); status unchanged (structure o
 `tools/route_search` finds a fast flag route per map, team and suit: deterministic follower, rollouts through `stepWorld`, parallel pattern search, route JSON and trace TSV with exact replay; katabatic_ta light reaches a clean capture (return 25.6 s). No fix rounds; reviewer mergeable; the plan's enclosed-obstacle stall test is missing (filed) and the smoke test adds about 144 s to //:smoke, as the plan prescribed.
 MERGED f19163c, 906 unit + 18 smoke.
 Checklist: STATUS unchanged (tooling); status/maps touched (route search bullet); issues touched (26-12-01-13 and -14 filed with links); PLAYTEST touched (P-MOV-34); KEYS unchanged; MAP touched (tools/route_search); plan deleted; worktree removed; no journals.
+
+### PLAN-logo-animation-page
+The configure page's home view plays the logo animation as a self-contained SMIL SVG generated from the part 1 timeline (62 KB, 30 Hz plus jump instants), with play on the wordmark, skip on click and reduced motion. One fix round: one-frame ghosts at every jump (two keys 1 ms apart) fixed by sharing a keyTime, confirmed per millisecond in headless Firefox; reviewer's G1 docstring fixed. Reviewer not re-run after the round (sampling/keyTimes only, verified by critic and tester). Stutter from the per-actor glow filter filed (D20, O8); Chromium unphotographed, in P-CFG-48.
+MERGED 7914ba4, 907 unit + 18 smoke.
+Checklist: STATUS unchanged (summary holds); status/presentation touched (configure page home); issues touched (26-12-01-15 filed with link); PLAYTEST touched (P-CFG-48); KEYS unchanged; MAP touched (tools/logo outputs); plan deleted; worktree removed; no journals.

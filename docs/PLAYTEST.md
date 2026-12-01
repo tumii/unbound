@@ -1993,6 +1993,16 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
 
 - P-CFG-46 HUD dictionary (Linux, `./play --configure`, browser at 1280x720 window, then 1920x1080): settings, hud tab. Click "dictionary". Correct: the file bar, preview, rows, undo button and crosshair panel disappear, the dictionary shows with format, placement, keys table, types table, combinations and examples; the "dictionary" button is disabled, the other three enabled. Click "player HUD": the editor returns with its rows and preview and the dictionary is gone; same for "spectator HUD" and "crosshairs". Copy one example line (e.g. the `minimap` one) into an empty `hud_element_N` row and save: the game shows it without a parse error. Judge: could you write a new element from the dictionary alone? Wrong: dictionary visible together with the editor, a dead button, an example that the HUD tab reports as an error. Over-corrected: a dictionary so long the examples are hard to find (it should scan as tables plus examples).
 - P-CFG-47 Veteran gist (`./play --configure --config-dir $(mktemp -d)`): new player through display and keys, then "I am a veteran, give me the gist". Correct: the wizard closes on play > gist, nine points (movement, blast back, skiing, wall riding, health, suits, weapons, arm slot, information) readable without scrolling sideways; connect and host are unlocked; the player set holds `tutorial_completed = true`; the gist sub-tab stays reachable later. Wrong: play still locked, the wizard reopens on reload, the page opens elsewhere.
+- P-CFG-48 Animated logo on the configure page: `./play --configure`, in Chromium and in Firefox, at window sizes 1280x720 and 1920x1080.
+  - Click the wordmark (top left): the home page plays the logo animation from the start (disc, ski, grapple, flag punt, bounce and reach, wallrun, U on thrusters, shield, crimson-teal-yellow pulse) and ends on the settled green shield, the same as the video (`P-VIS-11`).
+  - Click into another section and back to the wordmark: it plays again from the start.
+  - Click on the animation mid-way: it jumps to the settled shield at once.
+  - Reduced motion (Chromium DevTools → Rendering → "Emulate CSS media feature prefers-reduced-motion: reduce"; Firefox `about:config` `ui.prefersReducedMotion` = 1): clicking the wordmark shows the settled shield without motion.
+  - Correct: the 16:9 box is centred, the settled shield about as tall as the old mark, no scroll bar at 1280x720, props enter from beyond the box's edge (clipped at it), animation smooth at 60 Hz.
+  - Wrong: the old static mark; a frozen first frame (empty box) on opening home; the animation restarting on its own while home stays open; stutter or layout jumps.
+  - Over-corrected: the box so large that the home page scrolls at 1280x720.
+  - Chromium only (Firefox checked headless): the animation runs at all (equal keyTimes accepted); no one-frame ghost at the disc hit 0.48 s, the b drop 4.71 s or the U entry 7.4 s over several playbacks; no dots at undrawn round-capped pieces (b stem root 4.7-5.6 s, ahead of the capsule on u, n and n).
+  - Stutter in either browser goes to ISSUE 26-12-01-15.
 
 ## MAP Maps and tools
 - P-MAP-01 Classic maps (`raindance_t1`, `dangerous_crossing_t1`, `katabatic_ta`, `raindance_ta`, `dangerous_crossing_ta`): original, mirrored or transposed?
