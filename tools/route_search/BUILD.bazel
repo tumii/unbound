@@ -1,0 +1,19 @@
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
+# Headless flag-run route search: a closed-loop follower rolled out through the pure stepWorld,
+# seeded from a spawn grid and refined by a deterministic pattern search. Tool and test only;
+# nothing in the game links it.
+
+# Route data: waypoints, leg policies, human limits, the route, its score and the constants.
+cc_library(
+    name = "route",
+    testonly = True,
+    srcs = ["route.cpp"],
+    hdrs = ["route.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+    ],
+)
