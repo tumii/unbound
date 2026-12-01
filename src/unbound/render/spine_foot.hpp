@@ -1,6 +1,8 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
+#include <vector>
 
 #include "src/unbound/animation/pack_shell.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
@@ -39,6 +41,28 @@ inline constexpr double k_spine_foot_fillet_blend_mm = 16.0;
 inline constexpr double k_spine_foot_fillet_reach_mm =
     std::max(render::k_thruster_lead_in_mm + k_spine_foot_neck_radius_mm,
              k_spine_foot_fillet_length_mm + k_spine_foot_fillet_radius_mm);
+
+/// \brief The box (body frame `(right, forward, up)`, mm) of one tube-root socket before its
+///   edges are rounded: `low`, `high` inclusive.
+struct TubeRootSocket {
+    std::array<double, 3> low{};
+    std::array<double, 3> high{};
+};
+
+/// \brief The tube-root sockets of `suit`'s drawn ridge at `rear_inset_mm`, in `k_tube_rows`
+///   slot order: one per slot row whose root lies where the ridge is inset.
+/// \pre `suit` valid; `rear_inset_mm` as `spineRidgeRearMm` (render/pack_ridge.hpp).
+/// \detail With `t = k_pack_shell_mm`, `P = L.backpack_rear`, and per row its right tube's `x =
+///   base.right`, `f = base.forward`, `u = base.up`, `r = radius` (`tube_arms.hpp`): a row has a
+///   socket exactly when `spineRidgeRearMm(suit, u, rear_inset_mm) > spineRidgeRearMm(suit, u,
+///   0) + 0.5`; its box is `low = (-(x + r + 2t), P, u - r - 2t)`, `high = (x + r + 2t, f + r +
+///   2t, u + r + 2t)`. Consequences: empty at `rear_inset_mm == 0`; on the light empty at every
+///   legal inset; on the medium and the heavy at their DEEP inset (`k_plate_seat_gap + 3
+///   plate_thickness`) exactly the medium-slot row's; every box is mirror symmetric (`low[0] ==
+///   -high[0]`), holds the row's inner end disc (`(±x, f + r cos a, u + r sin a)`), and lies inside
+///   `spineRidgeBounds(suit)`. Pure, deterministic.
+[[nodiscard]] std::vector<TubeRootSocket> tubeRootSockets(suit::SuitType suit,
+                                                          double rear_inset_mm);
 
 /// \brief The spine ridge as drawn (mm, body frame; negative inside): `spineRidgeOutsideMm(suit,
 ///   r, f, u, rear_inset_mm)` united smoothly with one neck per main pod, so every main trunk
