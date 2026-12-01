@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // step()'s buckler phases through stepWorld on the flat floor (physics_world.hpp): the passive
 // drain from the commit on, the retract at an empty pool or a left-hand reload, a disc launcher
 // firing under a raised buckler, and a two-agent smoke. The drain is read from bucklerDrainSince

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // A shockwave part's flight (stepProjectile) and its collision pass (resolveProjectileCollisions),
 // against the k_shockwave contract of physics/projectile.hpp: no gravity, a point bounce off every
 // solid with its speed kept and the normal component reflected, one count per bounce tick, no

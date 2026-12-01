@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #pragma once
 
 // The session threads' per-tick sound and hit feedback: what a tick's world and events sound

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Smoke: the 45-60 degree walkable band end to end, from the classic converter to stance. On the
 // committed t2_dangerous_crossing map, an upright medium-suit capsule standing on the sloped face
 // of the largest untilted wedge steeper than 45 and shallower than 60 degrees is walking support.

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Smoke: a flag carrier respawned in place by GameServer::resetAgent leaves the flag where its old
 // body stood; the new body neither carries it nor catches it back on the same tick.
 #include <gtest/gtest.h>

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include "unbound/kinematics/look_rig.hpp"
 
 #include <gtest/gtest.h>

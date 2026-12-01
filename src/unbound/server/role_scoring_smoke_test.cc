@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Smoke test, through GameServer as the app drives it: in a live CTF match agent A (team 1) picks
 // DEFENSE and enemy B (team 2) picks CAPPER; A kills B with its chaingun far from both flags, B
 // carrying nothing and no stand grab anywhere, so only the capper-kill row applies: A's

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Rounds on a rubber patch: a bouncing round rebounds at full speed (slower off the patch), an
 // impact round still bursts, a sticky round still sticks, a thrown flag falling fast bounces
 // instead of landing and one falling slower than the minimum still lands. Rounds that bounce go

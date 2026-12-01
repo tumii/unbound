@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Smoke scenarios through stepWorld as the app runs it: a light fires the thumper at a wall 10 m
 // away, a heavy fires grenade launcher L, a light fires the ball launcher. Each run is repeated to
 // check that the same inputs give the same events.

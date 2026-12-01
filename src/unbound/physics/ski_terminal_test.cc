@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // skiTerminalSpeed (kinematics/suit.hpp) against step(): on a uniform slope a skier just below the
 // terminal speed speeds up and one just above it slows down, and on the shipped skatepark midline
 // pipe the arrival speed matches the drag-only closed form. Every number comes from

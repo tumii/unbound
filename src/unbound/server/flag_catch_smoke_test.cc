@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Smoke: a carrier throws the enemy flag to a teammate standing in its path, through stepWorld and
 // stepMatch as the server runs them; the teammate catches it in the air.
 #include <gtest/gtest.h>

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Smoke test, through GameServer as the app drives it: in a live CTF match agent A holds its
 // wrist laser on enemy B until stepWorld writes B into A's laser_mark, then B grabs A's team flag;
 // A's rows in both stats tables count one spotted carrier; in a live TDM match the spot is one

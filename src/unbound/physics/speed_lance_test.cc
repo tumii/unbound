@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // resolveSpeedLanceHits (direct calls on hand-built agents), step()'s hold-to-deploy rule, and a
 // stepWorld smoke charge of a light lancer into a standing heavy. Relations only: every target is
 // placed relative to speedLanceAxis(), every damage figure is read off speedLanceHitpoints /

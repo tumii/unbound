@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Tests the generated info page against the "Page shape" paragraph of make_info_page.py's module
 docstring, reading the built info.html with html.parser."""
 

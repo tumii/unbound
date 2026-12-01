@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Builds the unbound info page: one self-contained HTML file (home, gameplay, equipment, stats,
 engine, visuals, story, the original design sheets with their accepted deviations, about, developer
 blog) and a C++ header that embeds it for the config server's GET /info. With a query string containing `embedded`, the

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The flag-mode gate end to end in local play: a session on the one-flag ubd_rabbit_hole under
 // the rabbit preset, its typed lines routed as local play routes them (handleChatOrCommand,
 // localCommandReply, executeLocalCommand). A two-flag mode is refused there, a map change to a

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include <spawn.h>
 #include <sys/wait.h>
 #include <unistd.h>

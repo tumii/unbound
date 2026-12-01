@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Every suit through the rabbit_hole tunnels on the real maps/ubd_rabbit_hole.ubdmap: the main W-E
 // tunnel and both N-S cross tunnels, end to end both ways, holding move_forward along the axis,
 // never buried and ending back on the hill surface; a body dropped down the shaft lands at the

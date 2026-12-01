@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The `katabatic_t2` building window against the suits: every suit's every round-firing weapon
 // (the numbered slots and the arm slot as a weapon) leaves, at level aim, from a muzzle and a
 // launch-check point whose heights above the upper floor lie inside the window with 0.1 m to
