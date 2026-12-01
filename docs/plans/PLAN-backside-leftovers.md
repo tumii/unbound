@@ -1,7 +1,7 @@
 # PLAN-backside-leftovers: what is still open from the backside series (umbrella)
 
-Status: ready (umbrella; L1 skin and deep and L3 paths landed; L2 slivers parked as a draft for a planner revision, see PLAN-backside-leftovers-slivers)
-Pair: per sub-plan (L1 `art-ultra`, L2 and L3 normal)
+Status: ready (umbrella). Landed: L1 skin and deep, L3 paths. Open: L2 slivers (revised, implementation on a kept branch) and L4 caps (new)
+Pair: per sub-plan (L1 and L4 `art-ultra`, L2 and L3 normal)
 Backlog source: docs/backlog/final-backside-redesign.md, "all thruster, utility and aux arm roots shall be embedded into the back ridge, nothing shall float" and "handover animations should not be blocked or clip".
 Concept sources: none beyond the backlog draft (render look and hand-over paths).
 Replaces: `PLAN-backside-finish`, `PLAN-backside-thruster-fields` and `PLAN-backside-handover`, whose landed steps are in git. When this plan is committed the three are deleted.
@@ -31,9 +31,10 @@ This plan holds only what a coder can still pick up. Each sub-plan is planned in
 - Probes `generated/probe/backside-leftovers-deep-{1..4}/`. The prober's sandbox has no GPU: scene-viewer renders fail there, so shots stay with the art coder.
 - Moved to L2: the art-critic note on a small grey blob at the heavy trunk's cyan-trim end. Dropped as camera advice for the art coder (in the deep plan's shot list): the shoulder bases need close above-behind shots.
 
-## L2: planned (status ready)
+## L2: planned, implemented, revised (status ready)
 
 - `docs/plans/PLAN-backside-leftovers-slivers.md`: a stripe fades by its own projected width in pixels (screen-space derivatives of the skin angle), per fragment; closes ISSUE 26-11-24-19. P-REN-142. Disjoint from L1's files.
+- Revised after the first round. The art critic found close-range lines along the outlines still there: the outermost visible side of a 24-side tube projects 2 to 3 px wide, so it is a real band, not a sliver. The developer accepted such bands, and criterion 5 now rejects only sub-pixel, broken or flickering lines. The kept branch `worktree-agent-a2868d2398732e328` merges as is after a before set from `main` and the art critic's re-judgement. Its merge conflicts on one line of `tubes_a_switch.sh` (resolution: delete the line), and it also closes ISSUE 26-11-17-02, whose item (a) the paths plan closed.
 - Decided in planning: the heavy's "blobs" are the CORE heavy's dome shells (`k_milk_shell` on chest, shoulders, shins, feet; `docs/background/core.md` "Grows translucent shells"; P-REN-46 "a smooth milky body with soft edges"), white in the scene viewer's default palette. Every suit draws with the same `k_suit_lighting`, so there is no shading fault to fix: ISSUE 26-11-29-02, 26-11-16-18 and 26-11-17-02 (b) close as by design, the finding goes to ISSUE 26-11-02-08 as item (m). The developer's "shared lighting change is fine" was not needed.
 - The grey blob at the heavy trunk's cyan-trim end has no shot path; it is a follow-up for the art critic in the slivers plan's shots.
 
@@ -71,9 +72,14 @@ The original L3 notes, kept for reference:
 - Where: `animation/tube_layout.hpp`, `animation/tube_switch.hpp`, `animation/thruster_layout_check.hpp`, `unbound/modelling/suit/tube_arms.hpp` (`k_tube_rows`), `unbound/modelling/suit/suit_geometry.hpp`; `bazel run //tools/arm_layout:search -- --tubes --report`.
 - Derived data: any change to `k_tube_rows` or `arm_hang` invalidates the recorded figures in `measureTubePaths`', `measureTubeRightArm`'s and `measureTubeArmGun`'s Doxygen, and ISSUE 26-10-19-02's list.
 
+## L4: planned (status ready)
+
+- `docs/plans/PLAN-backside-leftovers-caps.md` (the developer's decision on O1 of the 2026-11-30 run): the shoulder balls take the faction skin, a ring about the vertical axis plus the flat top mapping shared with the yoke top. Render-only: `skinCovers` in `suit_mesh.hpp`, while `scaleMailCovers` stays. DEEP light stays plain. P-REN-143. `art-ultra`. Disjoint from L2's files.
+
 ## Housekeeping (orchestrator, with this plan)
 
-- Delete the closed issue files and code links as each sub-plan lands; delete ISSUE 26-11-24-07 and 26-11-16-01 now.
+- Delete the closed issue files and code links as each sub-plan lands. Still to do: delete ISSUE 26-11-24-07 and 26-11-16-01 (both accepted and closed above). Both files and the `\todo ISSUE 26-11-16-01` link at `src/unbound/render/thruster_root.hpp:40` still exist, as do its mention in `docs/PLAYTEST.md` (around line 855) and the ISSUE 26-11-16-01 mention in `docs/status/presentation.md`.
+- When L2 and L4 have landed, delete this umbrella.
 - `docs/backlog/ZZZ-housekeeping.md` line 4 ("finish backside leftovers") points here.
 - Rename leftovers in thruster code are done (slide rows); nothing remains from that list.
 
@@ -83,6 +89,8 @@ The original L3 notes, kept for reference:
 - L3, ISSUE 26-11-17-12: measure all four after the pivot; fix (b) and (c) (single switches) with path geometry; accept (a) and (d) (overlapping switches) with depth and duration recorded.
 - Residual policy (L3, also ISSUE 26-11-26-02 and 26-11-17-02 (a)): a residual the chosen fix cannot clear is accepted and asserted when at most 10 mm deep, or at most 50 ms for a moving clip; anything larger becomes a follow-up plan with the measurement attached.
 - L2 blobs: a shared lighting change is allowed; the light and medium may shade differently afterwards.
+- L2 revision: accept the 1.5 px and wider stripe bands on a close tube's outermost visible side, and merge the kept branch as is. Not chosen: a second per-fragment facing fade (recorded as a follow-up in the slivers plan).
+- L4: plan the shoulder caps now (the art run's open point O1).
 
 ## Open questions
 
