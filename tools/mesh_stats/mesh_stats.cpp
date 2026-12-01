@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include "tools/mesh_stats/mesh_stats.hpp"
 
 #include <array>

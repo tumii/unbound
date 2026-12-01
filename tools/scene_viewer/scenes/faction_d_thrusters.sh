@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The thrusters of all three factions, mesh model, 1280x720: per faction (team 0 MERC, 1 CORE, 2
 # DEEP) a heavy from the side at 3 m idle, jetting up, jetting down and dashing, then a medium from
 # the back at 3 m jetting forward.

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # ISSUE 26-09-07-16 Scene pictures: railgun back stack, protector arm, thruster
 # The arm-slot railgun idling while the arm slot is NOT equipped (no --do, the melee slot stays
 # current): it hangs down and back from the two-segment weapon arm (up from the pack top, then

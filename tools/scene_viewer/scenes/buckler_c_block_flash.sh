@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The raised buckler's block flash and break flash, per suit. The ego raises the buckler (`melee_hold`)
 # and agent 1 (light, team 2, 4240 mm ahead) fires chaingun_s at it. A shot at m ms draws the world
 # at tick m + 10 ms. Block run: one burst whose single round lands at world tick 750 ms (the trace's

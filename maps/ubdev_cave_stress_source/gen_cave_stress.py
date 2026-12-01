@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Generates the stress-test variant of the cave map: identical heightmaps and
 regions, but spawn zones enlarged to cover roughly 1/3 of the playable disk
 each (two 120-degree wedges for teams 1 and 2, the remaining third neutral).

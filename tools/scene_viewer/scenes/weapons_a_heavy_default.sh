@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The held shotgun shows two separate blocks (side by side), and the back stack (chaingun_s,
 # disc_launcher_m, mortar -- the heavy's default loadout) sits above the back thruster sphere with
 # visible daylight between. Wrong: a single box for the shotgun; back-stack boxes overlapping the

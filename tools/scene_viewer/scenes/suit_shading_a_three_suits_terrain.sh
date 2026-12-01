@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Standing: the three suits side by side -- light (agent 1, 2.5 m to the suits' left), medium (the
 # ego, centre) and heavy (agent 2, 2.5 m to the suits' right), all standing and facing +x -- on
 # light terrain (the flat snow of katabatic_ta at x = -388 m, y = 0) and on dark terrain (drop's

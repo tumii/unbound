@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Every drawn k_grenade projectile (body, trail, explosion flash) takes its payload's hue instead of
 # a flat orange. The ego (heavy, team 1) fires a launcher round (kinetic, orange; every fired
 # grenade round is kinetic) at 100ms; agent 1 throws an impact/kinetic grenade (orange), agent 2 an

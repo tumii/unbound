@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The chest-borne orbs and their mounts in the bent look-pitch poses. Every suit in mesh mode from
 # the side, 3 m away, at 1280x720: view pitch -89 and +89, each jetting down and back (held 800 ms
 # from 0, shot at 300). Output: <out>/<suit>_<pitch>_<case>/.

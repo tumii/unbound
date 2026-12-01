@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Tests for logo_anim.py and make_logo_anim.py, written from their module and function
 docstrings."""
 

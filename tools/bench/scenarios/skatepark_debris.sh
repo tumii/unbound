@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Bench scenario: the shared skatepark layout (16 agents on two lines 150 m apart, every agent on
 # slot 1 and strafing) with the death-debris mirror on. From 1 s on every agent except the viewer
 # is left out of the debris suits, so by 1 s all 15 of them have fallen apart once (15 x 30 parts)

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The stow and the grapple ready, mid detail (--suit-model body), 1280x720, from the side, every
 # suit. The stow: the arm-slot railgun drawn at 0 (slot 5) and put away at 600 (slot 1), shot at
 # 600, 680, 760, 840, 920 and 1000 ms across its 400 ms; level aim. The grapple: the launcher

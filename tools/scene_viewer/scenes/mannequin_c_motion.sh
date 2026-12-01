@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Clipping under motion -- each suit seen from the side at 1280x720 and 1920x1080, holding its
 # largest hand-held gun (the light's small grenade launcher, switch:2; the medium's and heavy's
 # medium chaingun, switch:3). Output: <out>/<suit>_<size>_<shot>/.

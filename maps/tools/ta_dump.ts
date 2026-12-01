@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Dumps the map data unbound's ta_to_source.py reads from Tribes: Ascend levels, through the Tribes_Ascend_Reborn
 // importer (tools/ta-import, Apache-2.0): place this file in that importer's src folder and run
 //   node --import tsx tools/ta-import/src/ta_dump.ts <TribesGame/CookedPC> <out dir> <level>...

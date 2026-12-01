@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The voice menu open at its Global node ("VG") over the shipped HUD on the flat map, at 1280x720
 # and 1920x1080. Run `bazel build //tools/scene_viewer` first; this only runs the already-built
 # binary (never builds it itself; run it outside the sandbox).

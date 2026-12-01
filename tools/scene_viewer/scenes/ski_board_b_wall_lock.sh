@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The wall lock: each suit stands beside a 2 m box (`--box` ahead along +x, `--box-yaw 90`, its near
 # face about 200 mm beyond the suit's capsule), looks along the face (+y, the face on the right),
 # taps forward for 60 ms, holds ski and attach from 0 ms, jets up off the floor (light 150 ms,

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Both hands on the speed lance, per suit and per current gun. The ego carries the speed lance in
 # its melee slot and a gun current (`--slot`), and holds the melee key from 100 ms to 700 ms
 # (`melee_hold`), so the lance comes out with the gun in hand. Shots, for side, front and first

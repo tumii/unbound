@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The chaingun L's laser mark beyond 500 m (P-WPN-13): the mark is the wrist laser's end. A heavy
 # stands still on a 90 m tall box on `ubdev_rolling_hills` (feet at exact z 90 m, x -200 m) with
 # the laser nearly level at the terrain and fires a 2 s burst. Checked with `scene_trace`: the ego

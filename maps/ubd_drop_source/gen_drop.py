@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Generates the "ubd_drop" map: a water surface frozen just after a drop
 hit it -- a 30 m peak in the middle and concentric ripples around it -- with bone-white towers
 standing in the ripples inside a round 200 m play area.

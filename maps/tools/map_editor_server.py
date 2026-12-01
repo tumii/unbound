@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Serves the browser map editor (maps/tools/editor/) over HTTP so it can list, open,
 save-in-place and bake the maps under maps/*_source/.
 Pure stdlib (argparse, http.server, json, os, re, subprocess, threading,

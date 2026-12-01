@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include "tools/scene_viewer/scene_map.hpp"
 
 #include <string_view>

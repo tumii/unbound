@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # A thrown flag: the ego carries a team-2 flag and throws it at 100 ms on the 400 m floor. It flies,
 # lands and stays dropped: nothing grabs it back. Shots in flight (300 ms) and at rest (2500 ms).
 # Checked with `scene_trace`: flag phase flying then dropped, no `event flag grabbed`.

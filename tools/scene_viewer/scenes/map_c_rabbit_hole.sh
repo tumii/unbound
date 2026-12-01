@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The `--map ubd_rabbit_hole` map from world cameras: the whole 600 m bowl from the south, the long
 # central hill from the north apron, the east trench mouth of the W-E tunnel, the cavern with its
 # flag stand, the brown floor of the W-E tunnel, the NE cross trench, the NE skate bowl sunk in its

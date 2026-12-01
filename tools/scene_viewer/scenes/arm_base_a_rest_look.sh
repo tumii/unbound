@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The resting utility arm with the head pitched, mid detail (--suit-model body), 1280x720: every
 # suit with the arm-slot gun (the railgun) and once with the grapple launcher on the utility arm,
 # switched to the small gun (slot 2) at 0 so no robot-carried gun is drawn, looks to pitch <p> at 0

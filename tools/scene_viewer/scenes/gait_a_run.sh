@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Running: each suit holds a gun it carries at a level look on the flat map, at 1280x720. Output:
 # <out>/<suit>_<shot>/.
 # - run_forward (side view): running forward from 200 ms, sampled every 40 ms from 3000 to 3440 ms,

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Standing: each suit alone, standing, with the default suit model (mesh), shot from the front, the
 # side, the back and three-quarter (the suit turned 45 degrees by a look at 0 ms, shot with the
 # front camera) at 1280x720 and 1920x1080, 3.5 m away.

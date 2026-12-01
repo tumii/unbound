@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # A settled steered lock on a flat wall: `--structure box` gives an 80 m wall 10 m tall on `--map
 # flat`. A medium suit, viewing along +y with the wall on its right, jets along the wall, levels
 # out, then holds the right key, toward the wall, for 1 s. Checked with `scene_trace` (the same

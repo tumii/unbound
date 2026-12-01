@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # A heavy with its default loadout, seen from behind at 200ms. Correct: chaingun S pointing straight
 # back from the lower pack, disc launcher M pointing straight back from the upper pack, both with the
 # grip to the right, each held by two tubes from the pack's sides (the right tube at the gun's rear,

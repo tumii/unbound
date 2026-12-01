@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The same left-side shooter as hurt_ring_a_left_chaingun.sh (agent 2 at world +y, fires a single
 # chaingun_s round at 500ms), but the ego turns to face it (`look:90,0` -- view_yaw 90 degrees,
 # world +y) at tick 0. 510ms: the bright arc is now at the TOP of the ring, not the left -- the only

@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Renders a JSON edit list to a finished mp4 with ffmpeg.
 
 Usage: python3 tools/clip_edit/edit.py EDIT.json OUT.mp4 [--dry-run]

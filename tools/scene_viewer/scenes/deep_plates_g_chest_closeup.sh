@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # A close-up of DEEP's chest and neck, medium and heavy (ego team 2), no gun (the strapped melee
 # weapon only), default suit model (mesh), free camera in the body frame in front of and above the
 # chest on the wearer's left, looking down onto the chest plate's top edge, shot at 400 ms,

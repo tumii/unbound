@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The follower, the rollout and the stand lookup on flatFlagCourse, plus the spawn grid and seed
 // family the search starts from.
 

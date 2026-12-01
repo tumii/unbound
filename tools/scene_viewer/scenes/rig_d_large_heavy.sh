@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # A heavy (which spawns with the mortar drawn) switches to its shotgun at 0 and back to the mortar
 # (position 4) at 800; side views from the suit's right and from its left (the large arm's side).
 # Correct: at 700 the mortar rests muzzle up on the short two-segment arm held straight back from

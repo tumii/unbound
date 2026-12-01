@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Selects a C/C++ compiler for the unbound Bazel build and writes the choice
 # to .bazelrc.local (git-ignored, try-import'd by .bazelrc).
 #

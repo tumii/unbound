@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // End-to-end smoke for //tools/scene_replay:scene_replay: the binary is spawned with the demo
 // scene's arguments (tools/scene_replay/scenes/demo_a_crossfire.sh) and its file and stdout trace
 // are checked against the library run of the same arguments.

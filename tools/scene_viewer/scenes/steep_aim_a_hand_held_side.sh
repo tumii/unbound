@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Each suit holds its side arm (the pistol, switch:1) and then its largest hand-held gun (the
 # light's small grenade launcher, switch:2; the medium's and heavy's medium chaingun, switch:3),
 # seen from the side at 1280x720 and 1920x1080, looking at -89, -60, -30, 0, +30, +60 and +89

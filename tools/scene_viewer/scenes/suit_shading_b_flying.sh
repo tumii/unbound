@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Flying at 3 m: on the flat test floor (z = 0) the medium ego stands at the origin, a light suit
 # (agent 1) starts 3 m up at y = 3 m and a heavy suit (agent 2) 7 m up at y = -3 m -- above the
 # shadow's 6 m range. Both fall from their start height (nothing holds them up), so the shots are

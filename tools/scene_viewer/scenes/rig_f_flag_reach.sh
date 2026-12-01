@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # A medium in front of an enemy flag. The arm starts reaching 5000mm outside the grab radius. At
 # 2000mm segment 1 tilts out beside the helmet on the flag's side and the claw reaches past the
 # helmet toward the flag (dead ahead it passes over the helmet); at 1400mm it grabs on the first

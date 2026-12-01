@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The `look:0,-40` sibling of arm_g_railgun_fire_side_look_up.sh -- same side-orbit
 # shoulder-mount/streak shot, aimed 40 degrees DOWN before firing, so the beam muzzle reconstruction
 # (see that scene's comment) reads correctly in both pitch directions, not just up. Wrong: a beam

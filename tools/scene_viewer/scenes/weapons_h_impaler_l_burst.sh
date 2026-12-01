@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # ISSUE 26-09-16-03 Impaler model reads poorly (limb spin, silhouette)
 # A heavy suit with the impaler L in the large slot (4), holding fire for 1200ms from 100ms: long
 # enough to empty its 6-round magazine at the 150ms burst interval (shots at 100/250/400/550/700/850ms)

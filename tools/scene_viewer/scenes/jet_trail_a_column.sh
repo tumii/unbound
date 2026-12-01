@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Each suit jets straight up for 1.5 s from rest and falls back down its own column; the camera
 # looks at the column side-on from the world frame. The jet trails should read thin and faint at
 # 1500, widest at the bottom by 5000, fainter at 8000 and gone at 11600, with no discs at the

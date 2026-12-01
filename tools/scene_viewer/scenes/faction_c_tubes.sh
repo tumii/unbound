@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The auxiliary tubes of all three factions through a switch, mesh model, 1280x720, 2.5 m from the
 # camera. Per faction (team 0 MERC, 1 CORE, 2 DEEP) a medium and a heavy settle on the melee slot,
 # draw their small gun (slot 1) at 300 and switch to their medium gun (slot 2) at 800, from the back

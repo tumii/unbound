@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The light suit draws the arm-slot railgun (switch to the arm slot at 0, the 500 ms draw), seen
 # from the side. Correct: the railgun swings from the back over the right shoulder on the same path
 # as before and rolls steadily (no half-turn flip in one frame); the claws sit under its flat 80 mm

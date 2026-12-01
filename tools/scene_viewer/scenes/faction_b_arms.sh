@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The robot arms of all three factions, mesh model, 1280x720. Per faction (team 0 MERC, 1 CORE,
 # 2 DEEP) three subjects, each 3 m from the camera: a heavy with its default loadout from the back
 # at 200ms, a medium's throw cycle from the side and a light at idle from the side.

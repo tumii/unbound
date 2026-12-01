@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The arm slot equipped as the railgun (--arm-item weapon, a cyan cylinder in --weapons' sixth/arm
 # slot) drawn above the RIGHT shoulder once selected (switch:5), and an instant cyan streak on fire,
 # full bright for 1.3s then fading out over the next 0.2s (render/visuals.hpp's
