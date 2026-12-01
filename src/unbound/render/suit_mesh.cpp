@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <functional>
 #include <initializer_list>
+#include <iterator>
 #include <limits>
 #include <numbers>
 #include <optional>
@@ -25,6 +26,7 @@
 #include "src/unbound/render/pack_ridge.hpp"
 #include "src/unbound/render/rigid_plate.hpp"
 #include "src/unbound/render/seat_form.hpp"
+#include "src/unbound/render/skin_plane.hpp"
 #include "src/unbound/render/spine_foot.hpp"
 #include "src/unbound/render/surface_nets.hpp"
 #include "unbound/common/enum.hpp"
@@ -1531,6 +1533,20 @@ MeshAxis mailAxis(BodyPart const& part, FrameOffsetMm joint) {
     return nearestMeshAxis(localPoint(part.b, joint) - localPoint(part.a, joint));
 }
 
+/// \brief The box in which the mail of `suit`'s anvil maps flat per face, body frame: the anvil
+///   (`spineAnvil`) from the pack's top up, grown by `2 k_pack_shell_mm` in `|right|`, to the rear
+///   and up and by `k_pack_shell_mm` in front; nullopt on a suit without an anvil.
+std::optional<SkinBox> anvilSkinBox(suit::SuitType suit) {
+    std::optional<SpineAnvil> const anvil = spineAnvil(suit);
+    if (!anvil.has_value()) return std::nullopt;
+    BodyLandmarks const landmarks = bodyLandmarks(suitGeometry(suit).body_proportions);
+    double const t = k_pack_shell_mm;
+    double const x = anvil->half_width + (2.0 * t);
+    return SkinBox{
+        .low = {-x, mmD(landmarks.backpack_rear) - (2.0 * t), mmD(landmarks.backpack_top)},
+        .high = {x, anvil->front + t, anvil->top + (2.0 * t)}};
+}
+
 /// \brief `mesh` mirrored in `x` (`mirroredInX`) with every mail tone's axis mirrored too:
 ///   `k_pos_x` and `k_neg_x` swap.
 EntityMeshData mirroredPart(EntityMeshData const& mesh) {
@@ -2360,6 +2376,10 @@ void joinSkinChain(std::vector<SkinLink> links) {
 
 void bakeSkinRing(EntityMeshData& mesh, MeshAxis along) {
     if (mesh.vertices.empty()) return;
+    bakeSkinRingFrom(mesh, along, mesh.vertices);
+}
+
+void bakeSkinRingFrom(EntityMeshData& mesh, MeshAxis along, std::span<EntityVertex const> outline) {
     constexpr std::size_t k_bins = 72;
     constexpr float k_tau = 6.2831853f;
     float const bin_angle = k_tau / static_cast<float>(k_bins);
@@ -2373,18 +2393,18 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along) {
     };
     float centre1 = 0.0f;
     float centre2 = 0.0f;
-    for (EntityVertex const& vertex : mesh.vertices) {
+    for (EntityVertex const& vertex : outline) {
         centre1 += dot(vertex.position, e1);
         centre2 += dot(vertex.position, e2);
     }
-    centre1 /= static_cast<float>(mesh.vertices.size());
-    centre2 /= static_cast<float>(mesh.vertices.size());
+    centre1 /= static_cast<float>(outline.size());
+    centre2 /= static_cast<float>(outline.size());
     auto const angle_of = [&](EntityVertex const& vertex) {
         return std::atan2(dot(vertex.position, e1) - centre1, dot(vertex.position, e2) - centre2);
     };
     std::array<float, k_bins> radius{};
     std::array<int, k_bins> count{};
-    for (EntityVertex const& vertex : mesh.vertices) {
+    for (EntityVertex const& vertex : outline) {
         float const bin = (angle_of(vertex) + k_tau / 2.0f) / bin_angle;
         std::size_t const i = std::min(static_cast<std::size_t>(bin), k_bins - 1);
         radius[i] +=
@@ -2867,6 +2887,20 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
     join_kinds({BodyPartKind::k_neck, BodyPartKind::k_yoke, BodyPartKind::k_chest,
                 BodyPartKind::k_abdomen, BodyPartKind::k_pelvis});
     if (!grown) join_kinds({BodyPartKind::k_thigh, BodyPartKind::k_shin});
+    std::optional<SkinBox> const anvil_box = anvilSkinBox(suit);
+    for (std::size_t i = 0; i < body.size() && i < meshes.size(); ++i) {
+        BodyPart const& part = body[i];
+        bool const torso = part.kind == BodyPartKind::k_neck || part.kind == BodyPartKind::k_yoke ||
+                           part.kind == BodyPartKind::k_chest ||
+                           part.kind == BodyPartKind::k_abdomen ||
+                           part.kind == BodyPartKind::k_pelvis;
+        if (!torso || part.side == BodySide::k_left) continue;
+        if (!skinOnSuit(style.skin, layout.scale_mail) || !scaleMailCovers(part.kind)) continue;
+        FrameOffsetMm const joint =
+            skeleton.joint[toUnderlying(bodyPartBones(part.kind, part.side).bone)];
+        planeMapSkin(meshes[i].base, joint,
+                     part.kind == BodyPartKind::k_chest ? anvil_box : std::optional<SkinBox>{});
+    }
     FrameOffsetMm const chest_joint = skeleton.joint[toUnderlying(Bone::k_chest)];
     for (std::size_t i = 0; i < body.size() && i < meshes.size(); ++i) {
         if (body[i].kind != BodyPartKind::k_backpack) continue;
@@ -2879,7 +2913,18 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
             slot = buildDrawnSpineRidgeMesh(suit, chest_joint, inset);
             std::uint32_t const tone = mailTone(MeshTone::k_undersuit, MeshAxis::k_neg_y);
             for (EntityVertex& vertex : slot.vertices) vertex.tone = tone;
-            bakeSkinRing(slot, MeshAxis::k_neg_y);
+            if (anvil_box.has_value()) {
+                double const pack_top = anvil_box->low[2] - mmD(chest_joint.up);
+                std::vector<EntityVertex> below;
+                std::ranges::copy_if(slot.vertices, std::back_inserter(below),
+                                     [&](EntityVertex const& vertex) {
+                                         return static_cast<double>(vertex.position[1]) < pack_top;
+                                     });
+                bakeSkinRingFrom(slot, MeshAxis::k_neg_y, below);
+            } else {
+                bakeSkinRing(slot, MeshAxis::k_neg_y);
+            }
+            planeMapSkin(slot, chest_joint, anvil_box);
             if (layout.abdomen_chevrons > 0) {
                 plates = spineChevrons(suit, layout, chest_joint, inset);
             }

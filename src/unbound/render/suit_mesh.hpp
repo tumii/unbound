@@ -219,6 +219,14 @@ struct SuitPartMeshes {
 ///   fields.
 void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 
+/// \brief `bakeSkinRing(mesh, along)` with the centre and the outline taken from `outline`'s
+///   vertex positions instead of `mesh`'s, then every vertex of `mesh` given its ring from that
+///   outline (its angle about that centre).
+/// \pre `outline` holds at least one vertex.
+/// \detail `bakeSkinRingFrom(m, a, m.vertices)` equals `bakeSkinRing(m, a)` bit for bit. An
+///   outline of no extent across `along` leaves `mesh` unchanged. Pure in `mesh`'s other fields.
+void bakeSkinRingFrom(EntityMeshData& mesh, MeshAxis along, std::span<EntityVertex const> outline);
+
 /// \brief The mesh-mode layers of every part of `suitCoreBody(suit)` (the un-inflated
 ///   mannequin), in its order, each in the rest frame of the part's bone (`bodyPartBones(kind,
 ///   side).bone`): local `(x, y, z) = (right, up, forward)` of the body frame, origin on
@@ -258,25 +266,37 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///   `skinOnSuit` is false, except the `k_scale_plates` ridge of `k_backpack`, on every suit, as
 ///   its clause states. Those vertices carry `bakeSkinRing(undersuit, axis)`'s ring, read from the
 ///   undersuit alone (a left part: its right twin's with `sin phi` negated, so the ring still turns
-///   positively about the part's axis). The covered parts of one chain (neck to pelvis; thigh and
-///   shin), split into runs of consecutive parts on one axis, then share one `skin_girth_mm`, their
-///   mean, so one cell count. The arms are not joined: the upper arm and the forearm run along
-///   different axes. Within a run, ordered by the middle of their extents, a part's `skin_t_mm` is
-///   affine in its position along the axis with slope that mean girth over its own. A part's extent
-///   is its bake's range of `skin_t_mm` plus its joint along the axis. The junction of two
-///   neighbours is the plane in the middle of their overlap, half way between the upper part's high
-///   end and the lower part's low end. The first part anchors the run: its low end keeps its
-///   body-frame value. Each later part continues the previous one, so the two `skin_t_mm` agree at
-///   the junction plane to float rounding (0.05 mm) and rows are continuous there, at the rest
-///   pose. That is all that holds: columns line up only approximately, since each part's angle
-///   comes from its own outline, and away from the plane in a telescoping overlap the two parts'
-///   rows are off. A run of one part has `skin_t_mm` equal to its position along the axis plus an
-///   offset. A left part's `skin_t_mm` equals its right twin's. A later mesh takes the faction's
-///   skin the same way: a vertex toned `mailTone(k_undersuit, axis)` with a baked ring, `axis` the
-///   signed mesh axis its rows run along, draws as the faction's pattern (the hex lattice and the
-///   rough skin in the undersuit colour, the plate mail in its shade of the primary), armour draws
-///   carrying the pattern whenever the armour layer is drawn. No base vertex is `k_secondary`; the
-///   only `k_emissive` base vertices are the pans' lips.
+///   positively about the part's axis). Flat faces: after the chain join below, the base of every
+///   mailed torso part (`k_neck`, `k_yoke`, `k_chest`, `k_abdomen`, `k_pelvis`) is
+///   `planeMapSkin(base, joint, box)` (render/skin_plane.hpp), `joint` its bone's rest joint, `box`
+///   the anvil box on `k_chest` and nullopt otherwise. The anvil box, with `spineAnvil(suit)`'s
+///   `X`, `G`, `U`, `t = k_pack_shell_mm` and `L` the body landmarks: `{(-(X + 2t),
+///   L.backpack_rear - 2t, L.backpack_top), (X + 2t, G + t, U + 2t)}`, nullopt on a suit without
+///   an anvil. So every mail triangle of those parts whose face normal has `up >=
+///   k_skin_top_min_up`, and on a suit with an anvil every mail triangle of `k_chest` whose
+///   centroid lies in the box, has three flat vertices (`planeSkinVertex`: girth
+///   `k_skin_plane_girth_mm`, axis `k_neg_z` on an up-facing triangle and `k_neg_y` on the
+///   box's other faces), copies appended after the part's ring vertices; every other triangle
+///   keeps its ring vertices, whose tone, ring, girth and `skin_t_mm` are as this clause states.
+///   The chain statements below are about the ring vertices. The covered parts of one chain (neck
+///   to pelvis; thigh and shin), split into runs of consecutive parts on one axis, then share one
+///   `skin_girth_mm`, their mean, so one cell count. The arms are not joined: the upper arm and the
+///   forearm run along different axes. Within a run, ordered by the middle of their extents, a
+///   part's `skin_t_mm` is affine in its position along the axis with slope that mean girth over
+///   its own. A part's extent is its bake's range of `skin_t_mm` plus its joint along the axis. The
+///   junction of two neighbours is the plane in the middle of their overlap, half way between the
+///   upper part's high end and the lower part's low end. The first part anchors the run: its low
+///   end keeps its body-frame value. Each later part continues the previous one, so the two
+///   `skin_t_mm` agree at the junction plane to float rounding (0.05 mm) and rows are continuous
+///   there, at the rest pose. That is all that holds: columns line up only approximately, since
+///   each part's angle comes from its own outline, and away from the plane in a telescoping overlap
+///   the two parts' rows are off. A run of one part has `skin_t_mm` equal to its position along the
+///   axis plus an offset. A left part's `skin_t_mm` equals its right twin's. A later mesh takes the
+///   faction's skin the same way: a vertex toned `mailTone(k_undersuit, axis)` with a baked ring,
+///   `axis` the signed mesh axis its rows run along, draws as the faction's pattern (the hex
+///   lattice and the rough skin in the undersuit colour, the plate mail in its shade of the
+///   primary), armour draws carrying the pattern whenever the armour layer is drawn. No base vertex
+///   is `k_secondary`; the only `k_emissive` base vertices are the pans' lips.
 /// \pre `suit` valid.
 /// \detail With `A = armorLayout(suit)`, `t = A.plate_thickness`, `g_s = k_plate_seat_gap`, `K =
 ///   k_chevron_facets` (every `buildChevron` below has `facets = K`), for every part ("the mesh" is
@@ -396,10 +416,16 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     k_faceted_plates`; with `k_scale_plates`, `I = g_s + 3 t` with `A.abdomen_chevrons > 0`,
 ///     else 0, `buildDrawnSpineRidgeMesh(suit, chest_joint, I)` (render/spine_foot.hpp: the
 ///     ridge with a neck at every main trunk's root), every vertex `mailTone(k_undersuit,
-///     k_neg_y)` with `bakeSkinRing(·, k_neg_y)`, foot and necks included, so the rows of the
+///     k_neg_y)`, foot and necks included; its ring `bakeSkinRing(·, k_neg_y)` on a suit without
+///     an anvil (`spineAnvil(suit)` nullopt) and `bakeSkinRingFrom(·, k_neg_y, below)` on a suit
+///     with one, `below` the ridge's vertices with body `up < L.backpack_top` in mesh order, so
+///     the anvil's width does not enter the girth; so the rows of the
 ///     ridge's rear run on down the foot's rear band, flanks and necks without a seam (the
 ///     foot's underside faces along the mail axis and draws as an end cap: plain and without a
-///     highlight), on every suit, joining no skin chain; then,
+///     highlight), on every suit, joining no skin chain; then `planeMapSkin(·, chest_joint, box)`
+///     with the Skin clause's anvil box (its up-facing ledges and, on a suit with an anvil, every
+///     triangle with its centroid in the box map flat on appended copies; the ring vertices keep
+///     the bake); then,
 ///     in `armSockets(suit)` order, `buildArmSocketMesh` (render/mount_mesh.hpp, the cup) of every
 ///     entry with `k_faceted_plates` and `buildArmPadMesh(·, chest_joint, quality,
 ///     ArmPadShading::k_faceted)` (the pad, hard-edged) of every entry with `k_scale_plates`,
@@ -710,7 +736,8 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     `bootSkinRing(box, base)` in place of the per-loft-ring layout: each vertex's `phi` is its
 ///     angle about the boot ring at its own place along the boot, sin phi negated on the left,
 ///     and every `skin_girth_mm` the largest profile ring's ellipse perimeter;
-///   - the Skin clause's tones and ring bake read the core skin, not the plain undersuit, and the
+///   - the Skin clause's tones, ring bake and flat faces read the core skin, not the plain
+///     undersuit (so the anvil box maps the anvil the `k_chest` skin carries), and the
 ///     foot wears them too, as its clause above states; the thigh
 ///     and shin are not joined, so each keeps its own girth and its pattern's cells one size; a
 ///     `k_forearm` skin vertex past the host's end `b` along its axis stays plain `k_undersuit`,

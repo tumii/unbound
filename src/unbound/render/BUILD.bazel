@@ -2676,6 +2676,7 @@ cc_library(
         ":rigid_plate",
         ":seat_form",
         ":plate_mesh",
+        ":skin_plane",
         ":spine_foot",
         ":surface_hit",
         ":surface_nets",
@@ -2699,6 +2700,7 @@ cc_library(
 cc_test(
     name = "suit_mesh_test",
     timeout = "long",
+    shard_count = 4,
     srcs = ["suit_mesh_test.cc"],
     tags = [
         "manual",
@@ -2720,6 +2722,7 @@ cc_test(
         ":rigid_plate",
         ":neck_form",
         ":seat_form",
+        ":skin_plane",
         ":spine_foot",
         ":suit_mesh",
         ":surface_hit",
@@ -3611,6 +3614,37 @@ cc_library(
     deps = [
         ":entity_vertex",
         ":faction_style",
+    ],
+)
+
+# Flat skin mapping for mail triangles a ring cannot cover: up-facing faces and the faces of the
+# heavy's anvil (skinFaceOf, planeSkinVertex, planeMapSkin). Pure.
+cc_library(
+    name = "skin_plane",
+    srcs = ["skin_plane.cpp"],
+    hdrs = ["skin_plane.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":entity_vertex",
+        ":mail_pattern",
+        "//unbound/common:units",
+        "//unbound/modelling:frame_offset",
+    ],
+)
+
+# skinFaceOf's classes and boundaries, planeSkinVertex's plane coordinates, planeMapSkin's
+# documented consequences on synthetic boxes and triangles.
+cc_test(
+    name = "skin_plane_test",
+    srcs = ["skin_plane_test.cc"],
+    deps = [
+        ":entity_vertex",
+        ":mail_pattern",
+        ":skin_plane",
+        "//unbound/common:units",
+        "//unbound/modelling:frame_offset",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
