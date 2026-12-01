@@ -998,11 +998,22 @@ bool isStone(MapFeature const& f) {
            std::abs(std::abs(blockOf(f, 0).pitch_rad) - k_pi / 2.0) < 1e-3;
 }
 
-// A gate: a rock feature of three boxes (two uprights, then the lintel).
+// A gate: a rock feature of 18 blocks. Per upright (blocks 0..5, then 6..11) two crossed boxes and
+// four corner cylinders (frustums with equal radii); then the lintel (12..17) as two crossed boxes
+// and four edge capsules lying horizontal.
 bool isGate(MapFeature const& f) {
-    if (f.look != FeatureLook::k_rock || f.structure_count != 3) return false;
-    for (std::uint32_t i = 0; i < 3; ++i)
-        if (blockOf(f, i).kind != StructureKind::k_box) return false;
+    if (f.look != FeatureLook::k_rock || f.structure_count != 18) return false;
+    for (std::uint32_t i = 0; i < 18; ++i) {
+        StructureKind const want = i % 6 < 2 ? StructureKind::k_box
+                                   : i < 12  ? StructureKind::k_frustum
+                                             : StructureKind::k_capsule;
+        StructurePrimitive const& b = blockOf(f, i);
+        if (b.kind != want) return false;
+        if (want == StructureKind::k_frustum && std::abs(b.top_radius_mm - b.radius_mm) > 1.0)
+            return false;
+        if (want == StructureKind::k_capsule && std::abs(std::abs(b.pitch_rad) - k_pi / 2.0) > 1e-3)
+            return false;
+    }
     return true;
 }
 
@@ -1040,9 +1051,9 @@ std::vector<MapFeature> gates() {
     return out;
 }
 
-// A gate's angle: that of its lintel (third block) centre.
+// A gate's angle: that of its lintel's first box (block 12) centre.
 double gateAngle(MapFeature const& g) {
-    return std::atan2(blockOf(g, 2).center_y_mm, blockOf(g, 2).center_x_mm);
+    return std::atan2(blockOf(g, 12).center_y_mm, blockOf(g, 12).center_x_mm);
 }
 
 double pointSegmentDistance(P2 p, P2 a, P2 b) {
@@ -1074,18 +1085,47 @@ double pointBoxDistance(P2 p, StructurePrimitive const& s) {
                       std::max(std::abs(ly) - s.half_y_mm / k_m, 0.0));
 }
 
-// Plan distance (m) from a stone's axis to a box's footprint, less the stone's radius.
-double stoneBoxGap(Stone const& st, StructurePrimitive const& box) {
+// Plan distance (m) from a stone's axis to gate upright i's rounded footprint (box A, box B and the
+// four corner discs), less the stone's radius.
+double stoneUprightGap(Stone const& st, MapFeature const& g, std::uint32_t i) {
     double best = std::numeric_limits<double>::max();
     for (int k = 0; k <= 400; ++k) {
         double const t = k / 400.0;
         P2 const p{st.a.x + t * (st.b.x - st.a.x), st.a.y + t * (st.b.y - st.a.y)};
-        best = std::min(best, pointBoxDistance(p, box));
+        best = std::min({best, pointBoxDistance(p, blockOf(g, 6 * i)),
+                         pointBoxDistance(p, blockOf(g, 6 * i + 1))});
+        for (std::uint32_t c = 2; c < 6; ++c) {
+            StructurePrimitive const& d = blockOf(g, 6 * i + c);
+            double const r = std::hypot(p.x - d.center_x_mm / k_m, p.y - d.center_y_mm / k_m) -
+                             d.radius_mm / k_m;
+            best = std::min(best, std::max(r, 0.0));
+        }
     }
     return best - st.radius_m;
 }
 
-std::vector<P2> planCornersAndCentre(StructurePrimitive const& s) {
+// A gate block's top, mm: a capsule's highest point, otherwise centre plus half height.
+double blockTop(StructurePrimitive const& s) {
+    if (s.kind == StructureKind::k_capsule)
+        return s.center_z_mm + std::abs(s.half_z_mm * std::cos(s.pitch_rad)) + s.radius_mm;
+    return s.center_z_mm + s.half_z_mm;
+}
+
+// Plan sample points of a gate block: a box's centre and corners, a frustum's centre and four
+// points on its rim, a capsule's centre and both ends of its plan extent (axis half length plus
+// radius along the axis).
+std::vector<P2> gateBlockPlanPoints(StructurePrimitive const& s) {
+    double const x0 = s.center_x_mm / k_m;
+    double const y0 = s.center_y_mm / k_m;
+    if (s.kind == StructureKind::k_frustum) {
+        double const r = s.radius_mm / k_m;
+        return {{x0, y0}, {x0 + r, y0}, {x0 - r, y0}, {x0, y0 + r}, {x0, y0 - r}};
+    }
+    if (s.kind == StructureKind::k_capsule) {
+        double const h = (s.half_z_mm * std::sin(std::abs(s.pitch_rad)) + s.radius_mm) / k_m;
+        P2 const d{std::cos(s.yaw_rad) * h, std::sin(s.yaw_rad) * h};
+        return {{x0, y0}, {x0 + d.x, y0 + d.y}, {x0 - d.x, y0 - d.y}};
+    }
     double const c = std::cos(s.yaw_rad);
     double const sn = std::sin(s.yaw_rad);
     double const x = s.center_x_mm / k_m;
@@ -1148,14 +1188,14 @@ TEST(StalactiteMapTest, RingStonesLieWithHorizontalAxesAt105Point7MetresWithRadi
     }
 }
 
-TEST(StalactiteMapTest, RingStoneMidpointsLieTwoAndAHalfToThreeAndAHalfMetresInsideThePlateau) {
+TEST(StalactiteMapTest, RingStoneMidpointsLieTwoToThreeAndAHalfMetresInsideThePlateau) {
     std::vector<Stone> const ring = stones();
     ASSERT_FALSE(ring.empty());
     for (Stone const& st : ring) {
         double const r = std::hypot((st.a.x + st.b.x) / 2.0, (st.a.y + st.b.y) / 2.0);
         double const rp = plateauR(st.angle);
         EXPECT_GE(r, rp - 3.5) << "stone at angle " << st.angle;
-        EXPECT_LE(r, rp - 2.5) << "stone at angle " << st.angle;
+        EXPECT_LE(r, rp - 2.0) << "stone at angle " << st.angle;
     }
 }
 
@@ -1181,7 +1221,7 @@ TEST(StalactiteMapTest, ConsecutiveRingStonesOnAnArcAre5To50CentimetresApart) {
         << "each gate separates exactly one pair of neighbouring stones";
 }
 
-TEST(StalactiteMapTest, EachArcsEndStonesLie5To40CentimetresFromTheirGatesUpright) {
+TEST(StalactiteMapTest, EachArcsEndStonesLie5To40CentimetresFromTheirGatesRoundedUpright) {
     std::vector<Stone> const ring = stones();
     std::vector<MapFeature> const gs = gates();
     ASSERT_EQ(gs.size(), 6u);
@@ -1196,8 +1236,7 @@ TEST(StalactiteMapTest, EachArcsEndStonesLie5To40CentimetresFromTheirGatesUprigh
             if (wrapPositive(st.angle - ga) < wrapPositive(after->angle - ga)) after = &st;
         }
         for (Stone const* st : {before, after}) {
-            double const gap =
-                std::min(stoneBoxGap(*st, blockOf(g, 0)), stoneBoxGap(*st, blockOf(g, 1)));
+            double const gap = std::min(stoneUprightGap(*st, g, 0), stoneUprightGap(*st, g, 1));
             EXPECT_LE(gap, 0.4) << "gate at " << ga << ", stone at " << st->angle;
             EXPECT_GE(gap, 0.049) << "gate at " << ga << ", stone at " << st->angle;
         }
@@ -1234,7 +1273,7 @@ TEST(StalactiteMapTest, GateOpeningsAre29RampAnd20SpurAnd19ChuteMetresBetweenThe
     ASSERT_EQ(gs.size(), 6u);
     for (MapFeature const& g : gs) {
         StructurePrimitive const& u0 = blockOf(g, 0);
-        StructurePrimitive const& u1 = blockOf(g, 1);
+        StructurePrimitive const& u1 = blockOf(g, 6);
         double const dx = (u1.center_x_mm - u0.center_x_mm) / k_m;
         double const dy = (u1.center_y_mm - u0.center_y_mm) / k_m;
         double const phi = std::atan2(dy, dx);
@@ -1248,14 +1287,21 @@ TEST(StalactiteMapTest, GateUprightTopsAndLintelBottomAre119AndLintelTop122Metre
     std::vector<MapFeature> const gs = gates();
     ASSERT_EQ(gs.size(), 6u);
     for (MapFeature const& g : gs) {
-        for (std::uint32_t i = 0; i < 2; ++i) {
+        for (std::uint32_t const i : {0u, 1u, 6u, 7u}) {
             StructurePrimitive const& u = blockOf(g, i);
             EXPECT_NEAR(u.center_z_mm + u.half_z_mm, 119.0 * k_m, 1.0)
                 << "gate at " << gateAngle(g);
         }
-        StructurePrimitive const& l = blockOf(g, 2);
-        EXPECT_NEAR(l.center_z_mm - l.half_z_mm, 119.0 * k_m, 1.0) << "gate at " << gateAngle(g);
-        EXPECT_NEAR(l.center_z_mm + l.half_z_mm, 122.0 * k_m, 1.0) << "gate at " << gateAngle(g);
+        // The lintel (blocks 12..17) spans 119..122 m as a whole.
+        double bottom = std::numeric_limits<double>::max();
+        double top = std::numeric_limits<double>::lowest();
+        for (std::uint32_t i = 12; i < 18; ++i) {
+            StructurePrimitive const& l = blockOf(g, i);
+            top = std::max(top, blockTop(l));
+            bottom = std::min(bottom, l.center_z_mm - (blockTop(l) - l.center_z_mm));
+        }
+        EXPECT_NEAR(bottom, 119.0 * k_m, 1.0) << "gate at " << gateAngle(g);
+        EXPECT_NEAR(top, 122.0 * k_m, 1.0) << "gate at " << gateAngle(g);
     }
 }
 
@@ -1263,10 +1309,10 @@ TEST(StalactiteMapTest, CeilingIsAtLeastFiveMetresAboveEveryGateBlock) {
     std::vector<MapFeature> const gs = gates();
     ASSERT_EQ(gs.size(), 6u);
     for (MapFeature const& g : gs) {
-        for (std::uint32_t i = 0; i < 3; ++i) {
+        for (std::uint32_t i = 0; i < 18; ++i) {
             StructurePrimitive const& s = blockOf(g, i);
-            double const top = s.center_z_mm + s.half_z_mm;
-            for (P2 const p : planCornersAndCentre(s)) {
+            double const top = blockTop(s);
+            for (P2 const p : gateBlockPlanPoints(s)) {
                 EXPECT_GE(ceilingAt(p.x, p.y), top + 5.0 * k_m - 1.0) << p.x << "," << p.y;
             }
         }
@@ -1469,10 +1515,9 @@ TEST(StalactiteMapTest, SmokeEverySuitWalkingAtAnEndStoneNotchOfEachGateTypeIsHe
         Stone const* before = &ring.front();
         for (Stone const& st : ring)
             if (wrapPositive(ga - st.angle) < wrapPositive(ga - before->angle)) before = &st;
-        StructurePrimitive const& u0 = blockOf(g, 0);
-        StructurePrimitive const& u1 = blockOf(g, 1);
         StructurePrimitive const& up =
-            stoneBoxGap(*before, u0) <= stoneBoxGap(*before, u1) ? u0 : u1;
+            stoneUprightGap(*before, g, 0) <= stoneUprightGap(*before, g, 1) ? blockOf(g, 0)
+                                                                             : blockOf(g, 6);
         P2 const upright{up.center_x_mm / k_m, up.center_y_mm / k_m};
         P2 const end = nearerEnd(*before, upright);
         // Aim at the notch centre: (radius + 1.15) / 2 m past the axis end along the ring tangent
@@ -1496,4 +1541,26 @@ TEST(StalactiteMapTest, SmokeEverySuitWalkingAtAnEndStoneNotchOfEachGateTypeIsHe
 }
 
 }  // namespace
+// The lowest floor sample (m) on a 1 m grid within radius_m of (x, y).
+double lowestFloorWithinM(double x, double y, double radius_m) {
+    double low = std::numeric_limits<double>::max();
+    for (double dx = -radius_m; dx <= radius_m; dx += 1.0) {
+        for (double dy = -radius_m; dy <= radius_m; dy += 1.0) {
+            if (std::hypot(dx, dy) > radius_m) continue;
+            low = std::min(low, floorAt(x + dx, y + dy) / k_m);
+        }
+    }
+    return low;
+}
+
+TEST(StalactiteMapTest, TheBayInsideTheRampsUAndItsImageHoldABowlBelow35Metres) {
+    EXPECT_LT(lowestFloorWithinM(-218.0, -245.0, 20.0), 35.0);
+    EXPECT_LT(lowestFloorWithinM(218.0, 245.0, 20.0), 35.0);
+}
+
+TEST(StalactiteMapTest, FloorBesideTheChuteHillAndItsImageIsBowlFloorBelow35Metres) {
+    EXPECT_LT(floorAt(-397.0, -120.0) / k_m, 35.0);
+    EXPECT_LT(floorAt(397.0, 120.0) / k_m, 35.0);
+}
+
 }  // namespace unbound

@@ -1138,9 +1138,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -313395.0,
-            -314502.8,
-            252400.5
+            -313355.3,
+            -314463.1,
+            220785.8
           ],
           "radius_mm": 900,
           "half_length_mm": 1600,
@@ -1150,9 +1150,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -314292.4,
-            -314367.4,
-            250200.5
+            -314106.8,
+            -314181.8,
+            218585.8
           ],
           "radius_mm": 750,
           "half_length_mm": 1300,
@@ -1162,9 +1162,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -315275.6,
-            -314207.9,
-            248000.5
+            -314953.0,
+            -313885.3,
+            216385.8
           ],
           "radius_mm": 600,
           "half_length_mm": 1000,
@@ -1174,9 +1174,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -315450.3,
-            -314804.0,
-            245800.5
+            -315008.3,
+            -314362.1,
+            214185.8
           ],
           "radius_mm": 450,
           "half_length_mm": 700,
@@ -1198,9 +1198,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -284227.2,
-            -294539.7,
-            229002.1
+            -284232.8,
+            -294528.6,
+            175465.3
           ],
           "radius_mm": 900,
           "half_length_mm": 1600,
@@ -1210,9 +1210,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -284930.3,
-            -295292.2,
-            226802.1
+            -284992.8,
+            -295169.7,
+            173265.3
           ],
           "radius_mm": 750,
           "half_length_mm": 1300,
@@ -1222,9 +1222,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -285026.6,
-            -295707.4,
-            224602.1
+            -285134.4,
+            -295495.8,
+            171065.3
           ],
           "radius_mm": 600,
           "half_length_mm": 1000,
@@ -1234,9 +1234,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -284209.0,
-            -295502.7,
-            222402.1
+            -284339.5,
+            -295246.5,
+            168865.3
           ],
           "radius_mm": 450,
           "half_length_mm": 700,
@@ -1258,9 +1258,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -306133.0,
-            -272998.6,
-            222239.6
+            -306281.2,
+            -273022.1,
+            171470.5
           ],
           "radius_mm": 900,
           "half_length_mm": 1600,
@@ -1270,9 +1270,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -305674.9,
-            -273686.1,
-            220039.6
+            -305909.4,
+            -273723.3,
+            169270.5
           ],
           "radius_mm": 750,
           "half_length_mm": 1300,
@@ -1282,9 +1282,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -305506.0,
-            -273266.0,
-            217839.6
+            -305808.5,
+            -273313.9,
+            167070.5
           ],
           "radius_mm": 600,
           "half_length_mm": 1000,
@@ -1294,9 +1294,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -305370.7,
-            -272274.1,
-            215639.6
+            -305747.3,
+            -272333.8,
+            164870.5
           ],
           "radius_mm": 450,
           "half_length_mm": 700,
@@ -1318,9 +1318,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -348363.8,
-            -291721.0,
-            254923.2
+            -348358.9,
+            -291690.2,
+            241429.2
           ],
           "radius_mm": 900,
           "half_length_mm": 1600,
@@ -1330,9 +1330,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -348123.1,
-            -291352.9,
-            252723.2
+            -348128.9,
+            -291389.9,
+            239229.2
           ],
           "radius_mm": 750,
           "half_length_mm": 1300,
@@ -1342,9 +1342,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -348935.7,
-            -290931.8,
-            250523.2
+            -348950.4,
+            -291024.4,
+            237029.2
           ],
           "radius_mm": 600,
           "half_length_mm": 1000,
@@ -1354,9 +1354,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -349503.0,
-            -290391.4,
-            248323.2
+            -349526.5,
+            -290539.6,
+            234829.2
           ],
           "radius_mm": 450,
           "half_length_mm": 700,
@@ -1378,9 +1378,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -284983.6,
-            -346666.6,
-            260100.0
+            -285017.0,
+            -346649.5,
+            222834.5
           ],
           "radius_mm": 900,
           "half_length_mm": 1600,
@@ -1390,9 +1390,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -285490.0,
-            -346941.8,
-            257900.0
+            -285389.7,
+            -346992.8,
+            220634.5
           ],
           "radius_mm": 750,
           "half_length_mm": 1300,
@@ -1402,9 +1402,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -286330.0,
-            -347568.8,
-            255700.0
+            -286079.4,
+            -347696.5,
+            218434.5
           ],
           "radius_mm": 600,
           "half_length_mm": 1000,
@@ -1414,9 +1414,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -286661.1,
-            -347431.3,
-            253500.0
+            -286327.0,
+            -347601.6,
+            216234.5
           ],
           "radius_mm": 450,
           "half_length_mm": 700,
@@ -1618,9 +1618,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            158079.1,
-            -27152.6,
-            176643.1
+            157949.8,
+            -27129.8,
+            143284.3
           ],
           "radius_mm": 900,
           "half_length_mm": 1600,
@@ -1630,9 +1630,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            158550.2,
-            -27403.2,
-            174443.1
+            158285.5,
+            -27356.6,
+            141084.3
           ],
           "radius_mm": 750,
           "half_length_mm": 1300,
@@ -1642,9 +1642,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            158876.5,
-            -28439.1,
-            172243.1
+            158476.5,
+            -28368.6,
+            138884.3
           ],
           "radius_mm": 600,
           "half_length_mm": 1000,
@@ -1654,9 +1654,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            159327.8,
-            -28874.6,
-            170043.1
+            158798.4,
+            -28781.2,
+            136684.3
           ],
           "radius_mm": 450,
           "half_length_mm": 700,
@@ -1678,9 +1678,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            194456.5,
-            -66131.3,
-            176090.3
+            194415.2,
+            -66117.0,
+            161857.4
           ],
           "radius_mm": 900,
           "half_length_mm": 1600,
@@ -1690,9 +1690,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            194600.6,
-            -66964.5,
-            173890.3
+            194500.2,
+            -66929.9,
+            159657.4
           ],
           "radius_mm": 750,
           "half_length_mm": 1300,
@@ -1702,9 +1702,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            194802.6,
-            -67879.0,
-            171690.3
+            194649.0,
+            -67826.1,
+            157457.4
           ],
           "radius_mm": 600,
           "half_length_mm": 1000,
@@ -1714,9 +1714,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            195295.9,
-            -67717.3,
-            169490.3
+            195095.0,
+            -67648.1,
+            155257.4
           ],
           "radius_mm": 450,
           "half_length_mm": 700,
@@ -3118,9 +3118,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            313395.0,
-            314502.8,
-            252400.5
+            313355.3,
+            314463.1,
+            220785.8
           ],
           "radius_mm": 900,
           "half_length_mm": 1600,
@@ -3130,9 +3130,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            314292.4,
-            314367.4,
-            250200.5
+            314106.8,
+            314181.8,
+            218585.8
           ],
           "radius_mm": 750,
           "half_length_mm": 1300,
@@ -3142,9 +3142,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            315275.6,
-            314207.9,
-            248000.5
+            314953.0,
+            313885.3,
+            216385.8
           ],
           "radius_mm": 600,
           "half_length_mm": 1000,
@@ -3154,9 +3154,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            315450.3,
-            314804.0,
-            245800.5
+            315008.3,
+            314362.1,
+            214185.8
           ],
           "radius_mm": 450,
           "half_length_mm": 700,
@@ -3178,9 +3178,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            284227.2,
-            294539.7,
-            229002.1
+            284232.8,
+            294528.6,
+            175465.3
           ],
           "radius_mm": 900,
           "half_length_mm": 1600,
@@ -3190,9 +3190,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            284930.3,
-            295292.2,
-            226802.1
+            284992.8,
+            295169.7,
+            173265.3
           ],
           "radius_mm": 750,
           "half_length_mm": 1300,
@@ -3202,9 +3202,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            285026.6,
-            295707.4,
-            224602.1
+            285134.4,
+            295495.8,
+            171065.3
           ],
           "radius_mm": 600,
           "half_length_mm": 1000,
@@ -3214,9 +3214,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            284209.0,
-            295502.7,
-            222402.1
+            284339.5,
+            295246.5,
+            168865.3
           ],
           "radius_mm": 450,
           "half_length_mm": 700,
@@ -3238,9 +3238,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            306133.0,
-            272998.6,
-            222239.6
+            306281.2,
+            273022.1,
+            171470.5
           ],
           "radius_mm": 900,
           "half_length_mm": 1600,
@@ -3250,9 +3250,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            305674.9,
-            273686.1,
-            220039.6
+            305909.4,
+            273723.3,
+            169270.5
           ],
           "radius_mm": 750,
           "half_length_mm": 1300,
@@ -3262,9 +3262,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            305506.0,
-            273266.0,
-            217839.6
+            305808.5,
+            273313.9,
+            167070.5
           ],
           "radius_mm": 600,
           "half_length_mm": 1000,
@@ -3274,9 +3274,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            305370.7,
-            272274.1,
-            215639.6
+            305747.3,
+            272333.8,
+            164870.5
           ],
           "radius_mm": 450,
           "half_length_mm": 700,
@@ -3298,9 +3298,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            348363.8,
-            291721.0,
-            254923.2
+            348358.9,
+            291690.2,
+            241429.2
           ],
           "radius_mm": 900,
           "half_length_mm": 1600,
@@ -3310,9 +3310,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            348123.1,
-            291352.9,
-            252723.2
+            348128.9,
+            291389.9,
+            239229.2
           ],
           "radius_mm": 750,
           "half_length_mm": 1300,
@@ -3322,9 +3322,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            348935.7,
-            290931.8,
-            250523.2
+            348950.4,
+            291024.4,
+            237029.2
           ],
           "radius_mm": 600,
           "half_length_mm": 1000,
@@ -3334,9 +3334,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            349503.0,
-            290391.4,
-            248323.2
+            349526.5,
+            290539.6,
+            234829.2
           ],
           "radius_mm": 450,
           "half_length_mm": 700,
@@ -3358,9 +3358,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            284983.6,
-            346666.6,
-            260100.0
+            285017.0,
+            346649.5,
+            222834.5
           ],
           "radius_mm": 900,
           "half_length_mm": 1600,
@@ -3370,9 +3370,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            285490.0,
-            346941.8,
-            257900.0
+            285389.7,
+            346992.8,
+            220634.5
           ],
           "radius_mm": 750,
           "half_length_mm": 1300,
@@ -3382,9 +3382,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            286330.0,
-            347568.8,
-            255700.0
+            286079.4,
+            347696.5,
+            218434.5
           ],
           "radius_mm": 600,
           "half_length_mm": 1000,
@@ -3394,9 +3394,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            286661.1,
-            347431.3,
-            253500.0
+            286327.0,
+            347601.6,
+            216234.5
           ],
           "radius_mm": 450,
           "half_length_mm": 700,
@@ -3598,9 +3598,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -158079.1,
-            27152.6,
-            176643.1
+            -157949.8,
+            27129.8,
+            143284.3
           ],
           "radius_mm": 900,
           "half_length_mm": 1600,
@@ -3610,9 +3610,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -158550.2,
-            27403.2,
-            174443.1
+            -158285.5,
+            27356.6,
+            141084.3
           ],
           "radius_mm": 750,
           "half_length_mm": 1300,
@@ -3622,9 +3622,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -158876.5,
-            28439.1,
-            172243.1
+            -158476.5,
+            28368.6,
+            138884.3
           ],
           "radius_mm": 600,
           "half_length_mm": 1000,
@@ -3634,9 +3634,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -159327.8,
-            28874.6,
-            170043.1
+            -158798.4,
+            28781.2,
+            136684.3
           ],
           "radius_mm": 450,
           "half_length_mm": 700,
@@ -3658,9 +3658,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -194456.5,
-            66131.3,
-            176090.3
+            -194415.2,
+            66117.0,
+            161857.4
           ],
           "radius_mm": 900,
           "half_length_mm": 1600,
@@ -3670,9 +3670,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -194600.6,
-            66964.5,
-            173890.3
+            -194500.2,
+            66929.9,
+            159657.4
           ],
           "radius_mm": 750,
           "half_length_mm": 1300,
@@ -3682,9 +3682,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -194802.6,
-            67879.0,
-            171690.3
+            -194649.0,
+            67826.1,
+            157457.4
           ],
           "radius_mm": 600,
           "half_length_mm": 1000,
@@ -3694,9 +3694,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -195295.9,
-            67717.3,
-            169490.3
+            -195095.0,
+            67648.1,
+            155257.4
           ],
           "radius_mm": 450,
           "half_length_mm": 700,
@@ -4134,14 +4134,14 @@
         1.0
       ],
       "center_mm": [
-        -123927.8,
+        -124217.8,
         -16811.1,
         105700
       ],
       "radius_mm": 817,
-      "half_length_mm": 2367,
+      "half_length_mm": 2500,
       "tilt_deg": 90,
-      "tilt_toward_deg": -65.904,
+      "tilt_toward_deg": -59.825,
       "seed": 66
     },
     {
@@ -4324,14 +4324,14 @@
         1.0
       ],
       "center_mm": [
-        -98167.6,
-        -67476.7,
+        -98290.2,
+        -67599.3,
         105700
       ],
       "radius_mm": 1027,
-      "half_length_mm": 2074,
+      "half_length_mm": 2106,
       "tilt_deg": 90,
-      "tilt_toward_deg": -53.41,
+      "tilt_toward_deg": -58.08,
       "seed": 76
     },
     {
@@ -4553,13 +4553,13 @@
       ],
       "center_mm": [
         17330.0,
-        -117618.9,
+        -117835.8,
         105700
       ],
       "radius_mm": 948,
-      "half_length_mm": 2217,
+      "half_length_mm": 2266,
       "tilt_deg": 90,
-      "tilt_toward_deg": 10.419,
+      "tilt_toward_deg": 15.823,
       "seed": 88
     },
     {
@@ -5112,7 +5112,79 @@
           ],
           "half_mm": [
             2000,
+            1170,
+            7500
+          ],
+          "yaw_deg": -45.0
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            -95776.4,
+            -72441.9,
+            111500
+          ],
+          "half_mm": [
+            1420,
             1750,
+            7500
+          ],
+          "yaw_deg": -45.0
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            -97607.8,
+            -72265.1,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            -95953.2,
+            -70610.5,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            -95599.6,
+            -74273.3,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            -93945.0,
+            -72618.7,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            -72441.9,
+            -95776.4,
+            111500
+          ],
+          "half_mm": [
+            2000,
+            1170,
             7500
           ],
           "yaw_deg": -45.0
@@ -5125,9 +5197,67 @@
             111500
           ],
           "half_mm": [
-            2000,
+            1420,
             1750,
             7500
+          ],
+          "yaw_deg": -45.0
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            -74273.3,
+            -95599.6,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            -72618.7,
+            -93945.0,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            -72265.1,
+            -97607.8,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            -70610.5,
+            -95953.2,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            -84109.2,
+            -84109.2,
+            120500
+          ],
+          "half_mm": [
+            18500,
+            1750,
+            1000
           ],
           "yaw_deg": -45.0
         },
@@ -5140,10 +5270,58 @@
           ],
           "half_mm": [
             18500,
-            1750,
+            1250,
             1500
           ],
           "yaw_deg": -45.0
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            -84993.0,
+            -84993.0,
+            119500
+          ],
+          "radius_mm": 500,
+          "half_length_mm": 18000,
+          "tilt_deg": 90,
+          "tilt_toward_deg": -45.0
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            -84993.0,
+            -84993.0,
+            121500
+          ],
+          "radius_mm": 500,
+          "half_length_mm": 18000,
+          "tilt_deg": 90,
+          "tilt_toward_deg": -45.0
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            -83225.3,
+            -83225.3,
+            119500
+          ],
+          "radius_mm": 500,
+          "half_length_mm": 18000,
+          "tilt_deg": 90,
+          "tilt_toward_deg": -45.0
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            -83225.3,
+            -83225.3,
+            121500
+          ],
+          "radius_mm": 500,
+          "half_length_mm": 18000,
+          "tilt_deg": 90,
+          "tilt_toward_deg": -45.0
         }
       ],
       "seed": 117
@@ -5166,7 +5344,79 @@
           ],
           "half_mm": [
             2000,
+            1170,
+            7500
+          ],
+          "yaw_deg": 0.0
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            -12000.0,
+            -119623.7,
+            111500
+          ],
+          "half_mm": [
+            1420,
             1750,
+            7500
+          ],
+          "yaw_deg": 0.0
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            -13420.0,
+            -120793.7,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            -13420.0,
+            -118453.7,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            -10580.0,
+            -120793.7,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            -10580.0,
+            -118453.7,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            12000.0,
+            -119623.7,
+            111500
+          ],
+          "half_mm": [
+            2000,
+            1170,
             7500
           ],
           "yaw_deg": 0.0
@@ -5179,9 +5429,67 @@
             111500
           ],
           "half_mm": [
-            2000,
+            1420,
             1750,
             7500
+          ],
+          "yaw_deg": 0.0
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            10580.0,
+            -120793.7,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            10580.0,
+            -118453.7,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            13420.0,
+            -120793.7,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            13420.0,
+            -118453.7,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            0.0,
+            -119623.7,
+            120500
+          ],
+          "half_mm": [
+            14000,
+            1750,
+            1000
           ],
           "yaw_deg": 0.0
         },
@@ -5194,10 +5502,58 @@
           ],
           "half_mm": [
             14000,
-            1750,
+            1250,
             1500
           ],
           "yaw_deg": 0.0
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            0.0,
+            -120873.7,
+            119500
+          ],
+          "radius_mm": 500,
+          "half_length_mm": 13500,
+          "tilt_deg": 90,
+          "tilt_toward_deg": 0.0
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            0.0,
+            -120873.7,
+            121500
+          ],
+          "radius_mm": 500,
+          "half_length_mm": 13500,
+          "tilt_deg": 90,
+          "tilt_toward_deg": 0.0
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            0.0,
+            -118373.7,
+            119500
+          ],
+          "radius_mm": 500,
+          "half_length_mm": 13500,
+          "tilt_deg": 90,
+          "tilt_toward_deg": 0.0
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            0.0,
+            -118373.7,
+            121500
+          ],
+          "radius_mm": 500,
+          "half_length_mm": 13500,
+          "tilt_deg": 90,
+          "tilt_toward_deg": 0.0
         }
       ],
       "seed": 118
@@ -5220,7 +5576,79 @@
           ],
           "half_mm": [
             2000,
+            1170,
+            7500
+          ],
+          "yaw_deg": 90.0
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            126644.3,
+            -11500.0,
+            111500
+          ],
+          "half_mm": [
+            1420,
             1750,
+            7500
+          ],
+          "yaw_deg": 90.0
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            127814.3,
+            -12920.0,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            125474.3,
+            -12920.0,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            127814.3,
+            -10080.0,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            125474.3,
+            -10080.0,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            126644.3,
+            11500.0,
+            111500
+          ],
+          "half_mm": [
+            2000,
+            1170,
             7500
           ],
           "yaw_deg": 90.0
@@ -5233,9 +5661,67 @@
             111500
           ],
           "half_mm": [
-            2000,
+            1420,
             1750,
             7500
+          ],
+          "yaw_deg": 90.0
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            127814.3,
+            10080.0,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            125474.3,
+            10080.0,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            127814.3,
+            12920.0,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            125474.3,
+            12920.0,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            126644.3,
+            0.0,
+            120500
+          ],
+          "half_mm": [
+            13500,
+            1750,
+            1000
           ],
           "yaw_deg": 90.0
         },
@@ -5248,10 +5734,58 @@
           ],
           "half_mm": [
             13500,
-            1750,
+            1250,
             1500
           ],
           "yaw_deg": 90.0
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            127894.3,
+            -0.0,
+            119500
+          ],
+          "radius_mm": 500,
+          "half_length_mm": 13000,
+          "tilt_deg": 90,
+          "tilt_toward_deg": 90.0
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            127894.3,
+            -0.0,
+            121500
+          ],
+          "radius_mm": 500,
+          "half_length_mm": 13000,
+          "tilt_deg": 90,
+          "tilt_toward_deg": 90.0
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            125394.3,
+            0.0,
+            119500
+          ],
+          "radius_mm": 500,
+          "half_length_mm": 13000,
+          "tilt_deg": 90,
+          "tilt_toward_deg": 90.0
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            125394.3,
+            0.0,
+            121500
+          ],
+          "radius_mm": 500,
+          "half_length_mm": 13000,
+          "tilt_deg": 90,
+          "tilt_toward_deg": 90.0
         }
       ],
       "seed": 119
@@ -5335,14 +5869,14 @@
         1.0
       ],
       "center_mm": [
-        123927.8,
+        124217.8,
         16811.1,
         105700
       ],
       "radius_mm": 817,
-      "half_length_mm": 2367,
+      "half_length_mm": 2500,
       "tilt_deg": 90,
-      "tilt_toward_deg": 114.096,
+      "tilt_toward_deg": 120.175,
       "seed": 122
     },
     {
@@ -5525,14 +6059,14 @@
         1.0
       ],
       "center_mm": [
-        98167.6,
-        67476.7,
+        98290.2,
+        67599.3,
         105700
       ],
       "radius_mm": 1027,
-      "half_length_mm": 2074,
+      "half_length_mm": 2106,
       "tilt_deg": 90,
-      "tilt_toward_deg": 126.59,
+      "tilt_toward_deg": 121.92,
       "seed": 132
     },
     {
@@ -5754,13 +6288,13 @@
       ],
       "center_mm": [
         -17330.0,
-        117618.9,
+        117835.8,
         105700
       ],
       "radius_mm": 948,
-      "half_length_mm": 2217,
+      "half_length_mm": 2266,
       "tilt_deg": 90,
-      "tilt_toward_deg": -169.581,
+      "tilt_toward_deg": -164.177,
       "seed": 144
     },
     {
@@ -6313,7 +6847,79 @@
           ],
           "half_mm": [
             2000,
+            1170,
+            7500
+          ],
+          "yaw_deg": 135.0
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            95776.4,
+            72441.9,
+            111500
+          ],
+          "half_mm": [
+            1420,
             1750,
+            7500
+          ],
+          "yaw_deg": 135.0
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            97607.8,
+            72265.1,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            95953.2,
+            70610.5,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            95599.6,
+            74273.3,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            93945.0,
+            72618.7,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            72441.9,
+            95776.4,
+            111500
+          ],
+          "half_mm": [
+            2000,
+            1170,
             7500
           ],
           "yaw_deg": 135.0
@@ -6326,9 +6932,67 @@
             111500
           ],
           "half_mm": [
-            2000,
+            1420,
             1750,
             7500
+          ],
+          "yaw_deg": 135.0
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            74273.3,
+            95599.6,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            72618.7,
+            93945.0,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            72265.1,
+            97607.8,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            70610.5,
+            95953.2,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            84109.2,
+            84109.2,
+            120500
+          ],
+          "half_mm": [
+            18500,
+            1750,
+            1000
           ],
           "yaw_deg": 135.0
         },
@@ -6341,10 +7005,58 @@
           ],
           "half_mm": [
             18500,
-            1750,
+            1250,
             1500
           ],
           "yaw_deg": 135.0
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            84993.0,
+            84993.0,
+            119500
+          ],
+          "radius_mm": 500,
+          "half_length_mm": 18000,
+          "tilt_deg": 90,
+          "tilt_toward_deg": 135.0
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            84993.0,
+            84993.0,
+            121500
+          ],
+          "radius_mm": 500,
+          "half_length_mm": 18000,
+          "tilt_deg": 90,
+          "tilt_toward_deg": 135.0
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            83225.3,
+            83225.3,
+            119500
+          ],
+          "radius_mm": 500,
+          "half_length_mm": 18000,
+          "tilt_deg": 90,
+          "tilt_toward_deg": 135.0
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            83225.3,
+            83225.3,
+            121500
+          ],
+          "radius_mm": 500,
+          "half_length_mm": 18000,
+          "tilt_deg": 90,
+          "tilt_toward_deg": 135.0
         }
       ],
       "seed": 173
@@ -6367,7 +7079,79 @@
           ],
           "half_mm": [
             2000,
+            1170,
+            7500
+          ],
+          "yaw_deg": -180.0
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            12000.0,
+            119623.7,
+            111500
+          ],
+          "half_mm": [
+            1420,
             1750,
+            7500
+          ],
+          "yaw_deg": -180.0
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            13420.0,
+            120793.7,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            13420.0,
+            118453.7,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            10580.0,
+            120793.7,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            10580.0,
+            118453.7,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            -12000.0,
+            119623.7,
+            111500
+          ],
+          "half_mm": [
+            2000,
+            1170,
             7500
           ],
           "yaw_deg": -180.0
@@ -6380,9 +7164,67 @@
             111500
           ],
           "half_mm": [
-            2000,
+            1420,
             1750,
             7500
+          ],
+          "yaw_deg": -180.0
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            -10580.0,
+            120793.7,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            -10580.0,
+            118453.7,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            -13420.0,
+            120793.7,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            -13420.0,
+            118453.7,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            0.0,
+            119623.7,
+            120500
+          ],
+          "half_mm": [
+            14000,
+            1750,
+            1000
           ],
           "yaw_deg": -180.0
         },
@@ -6395,10 +7237,58 @@
           ],
           "half_mm": [
             14000,
-            1750,
+            1250,
             1500
           ],
           "yaw_deg": -180.0
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            0.0,
+            120873.7,
+            119500
+          ],
+          "radius_mm": 500,
+          "half_length_mm": 13500,
+          "tilt_deg": 90,
+          "tilt_toward_deg": -180.0
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            0.0,
+            120873.7,
+            121500
+          ],
+          "radius_mm": 500,
+          "half_length_mm": 13500,
+          "tilt_deg": 90,
+          "tilt_toward_deg": -180.0
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            0.0,
+            118373.7,
+            119500
+          ],
+          "radius_mm": 500,
+          "half_length_mm": 13500,
+          "tilt_deg": 90,
+          "tilt_toward_deg": -180.0
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            0.0,
+            118373.7,
+            121500
+          ],
+          "radius_mm": 500,
+          "half_length_mm": 13500,
+          "tilt_deg": 90,
+          "tilt_toward_deg": -180.0
         }
       ],
       "seed": 174
@@ -6421,7 +7311,79 @@
           ],
           "half_mm": [
             2000,
+            1170,
+            7500
+          ],
+          "yaw_deg": -90.0
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            -126644.3,
+            11500.0,
+            111500
+          ],
+          "half_mm": [
+            1420,
             1750,
+            7500
+          ],
+          "yaw_deg": -90.0
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            -127814.3,
+            12920.0,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            -125474.3,
+            12920.0,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            -127814.3,
+            10080.0,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            -125474.3,
+            10080.0,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            -126644.3,
+            -11500.0,
+            111500
+          ],
+          "half_mm": [
+            2000,
+            1170,
             7500
           ],
           "yaw_deg": -90.0
@@ -6434,9 +7396,67 @@
             111500
           ],
           "half_mm": [
-            2000,
+            1420,
             1750,
             7500
+          ],
+          "yaw_deg": -90.0
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            -127814.3,
+            -10080.0,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            -125474.3,
+            -10080.0,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            -127814.3,
+            -12920.0,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            -125474.3,
+            -12920.0,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            -126644.3,
+            0.0,
+            120500
+          ],
+          "half_mm": [
+            13500,
+            1750,
+            1000
           ],
           "yaw_deg": -90.0
         },
@@ -6449,10 +7469,58 @@
           ],
           "half_mm": [
             13500,
-            1750,
+            1250,
             1500
           ],
           "yaw_deg": -90.0
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            -127894.3,
+            0.0,
+            119500
+          ],
+          "radius_mm": 500,
+          "half_length_mm": 13000,
+          "tilt_deg": 90,
+          "tilt_toward_deg": -90.0
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            -127894.3,
+            0.0,
+            121500
+          ],
+          "radius_mm": 500,
+          "half_length_mm": 13000,
+          "tilt_deg": 90,
+          "tilt_toward_deg": -90.0
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            -125394.3,
+            0.0,
+            119500
+          ],
+          "radius_mm": 500,
+          "half_length_mm": 13000,
+          "tilt_deg": 90,
+          "tilt_toward_deg": -90.0
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            -125394.3,
+            0.0,
+            121500
+          ],
+          "radius_mm": 500,
+          "half_length_mm": 13000,
+          "tilt_deg": 90,
+          "tilt_toward_deg": -90.0
         }
       ],
       "seed": 175

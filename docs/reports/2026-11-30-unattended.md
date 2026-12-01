@@ -1,6 +1,6 @@
 # Unattended run 2026-11-30
 
-Next: D14, O5
+Next: D16, O5
 
 ## Decisions
 - D1: PLAN-tutorial-prompts runs before PLAN-tutorial-legs (both edit `src/unbound/tutorial/steps.hpp`; sequential avoids a conflict resolution the orchestrator may not write).
@@ -17,6 +17,8 @@ Next: D14, O5
 - D11: second batch: backside-leftovers-slivers (render) and kata-t2-villages (map script) run as the two lanes, disjoint; paths and mapfixes-arx-towns queue behind them.
 - D12: backside-leftovers-slivers not merged: code and tests clean (reviewer mergeable, tester green), but the art critic found the outline lines unchanged, and its reading is that the allowed fade range cannot reach criterion 5 (an edge-on band on the 24-side tube measures about 2 px). No fix round: the remedy is outside the plan. Plan set back to draft, branch kept for the planner.
 - D13: backside-leftovers-paths runs although slivers (its predecessor) is parked: with item (b) of ISSUE 26-11-17-02 still open, paths closes only item (a), keeps the issue file and the link line in `tubes_a_switch.sh`; runs in parallel with mapfixes-arx-towns (disjoint).
+- D14: the planner writes plans and the orchestrator commits them, so the watcher now watches the working tree. Nine ready plans committed together; mapfixes-stalactite-gates-floor (map) and sidearm-fork-link (forearm render) run as the two lanes, disjoint. Queue: heavy-bullet-sound, slivers (kept branch), caps, weapon-drawn-parts-split, arx-alley-facade-carves, tutorial-pillars.
+- D15: after heavy-bullet-sound, mapfixes-arx-alley-facade-carves (map) takes the free lane beside sidearm-fork-link; PLAN-logo-animation (new, art-ultra) committed and queued.
 
 ## Open points
 - O1: P-REN-140 step 2 named "shoulder tops"; the shoulder balls are limb skin and stay plain. The step now says yoke tops; a follow-up for the caps is yours to decide (backlog).
@@ -72,3 +74,13 @@ Checklist: STATUS unchanged (summary holds); status/animation.md touched: tube a
 - Smoke tests near their 300 s timeout fail while another coder builds; run a plan's full suite only when the other lane is idle.
 - Five locked agent worktrees from earlier runs remain (see `git worktree list`); left untouched.
 
+
+### PLAN-mapfixes-stalactite-gates-floor
+Gates rebuilt from rounded 18-block stones, mediums at half size, ramp 75° and chute 80° flanks with bowl floor in the ramp bay and beside the chute hill. No fix rounds; reviewer mergeable (nits: plan's block-12 height contradiction, test helper outside the anonymous namespace, long docstring lines); critic mergeable after one replacement batch (taste: rounding barely shows at 70 m). SW whole-quadrant view unphotographed, left to P-MAP-119 (c).
+MERGED c5bb3f4, 901 unit + 17 smoke.
+Checklist: STATUS unchanged (summary still holds); status/maps touched (ubd_stalactite: gates, ramp/chute, mediums); issues unchanged (26-11-30-18 stays); PLAYTEST touched (P-MAP-119); KEYS unchanged (no bindings); MAP unchanged (no header or BUILD change); plan deleted; worktree removed; no journals.
+
+### PLAN-heavy-bullet-sound
+The revolver fires the pistol cue lowered by one shared factor plus a low thump; the heavy round's fly-by band is lowered by the same factor. Low pair, no fix rounds; reviewer nits only (the 100 ms fly-by window comes from the plan, a ragged Doxygen wrap). Nothing visible, no critic.
+MERGED 4f22eb6, 901 unit + 17 smoke.
+Checklist: STATUS unchanged (summary holds); status/combat touched (revolver sound); issues unchanged; PLAYTEST touched (P-AUD-18); KEYS unchanged; MAP unchanged (no new header or BUILD edge); plan deleted; worktree removed; no journals.
