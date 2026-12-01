@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // mount_mesh.hpp: the tube and arm-socket meshes against the exact solids of
 // animation/thruster_mount.hpp, from the header's Doxygen.
 

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // drawSpawnZonesBirdsEye through a software renderer: the fill multiplies the
 // overview under it by spawnZoneTint, the ground outside is untouched, and the
 // caller's draw blend mode survives the call.

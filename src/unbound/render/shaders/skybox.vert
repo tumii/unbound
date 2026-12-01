@@ -1,4 +1,5 @@
 #version 450
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 // Skybox cube vertex shader. Each vertex is a corner of a unit cube (world
 // space, camera3d.hpp convention: right-handed, z-up); the fragment shader

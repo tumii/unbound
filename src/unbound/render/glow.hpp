@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #pragma once
 
 // Pure glow math: the emissive value each glowing draw passes to EntityRenderer, the bloom strength

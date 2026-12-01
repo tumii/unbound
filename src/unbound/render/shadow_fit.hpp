@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #pragma once
 
 // Where a map's sun shadow map lies and how a fragment reads it: which maps cast a shadow, the

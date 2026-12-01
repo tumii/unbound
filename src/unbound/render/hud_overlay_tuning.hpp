@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #ifndef UNBOUND_APP_HUD_OVERLAY_TUNING_HPP
 #define UNBOUND_APP_HUD_OVERLAY_TUNING_HPP
 

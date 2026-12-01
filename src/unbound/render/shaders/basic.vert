@@ -1,4 +1,5 @@
 #version 450
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 // Trivial passthrough vertex shader for the shader-toolchain proof.
 // Hardcoded triangle, no vertex attributes.

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // render/tube_skin.hpp against its Doxygen: the grid mesh's counts, tones and index ownership per
 // ring prefix, the placement and winding of the skin on sampled tube paths, and the uniform block
 // with its camera-relative clip-space relation.

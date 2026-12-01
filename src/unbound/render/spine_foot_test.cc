@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // spine_foot.hpp against its Doxygen: the fillet constants' documented ranges, the drawn ridge's
 // stated consequences against `spineRidgeOutsideMm`, its bounds and its mesh, on every suit.
 // Relations only: the fillets are re-tuned by hand.

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Region clipping of the terrain mesh (buildTerrainChunks), tested class by class against the
 // relations its Doxygen states: no triangle inside a clip polygon, the drawn area equal to the
 // unclipped area minus the polygon, counter-clockwise triangles above the sliver threshold,
