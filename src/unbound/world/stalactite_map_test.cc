@@ -313,6 +313,19 @@ TEST(StalactiteMapTest, FloorAndCeilingArePointSymmetricAboutTheCentre) {
     EXPECT_EQ(failures, 0);
 }
 
+// Whether structure index i belongs to any feature's run.
+std::vector<bool> const& featureStructureMask() {
+    static std::vector<bool> const k_mask = [] {
+        std::vector<bool> mask(stalactiteMap().structures.size(), false);
+        for (MapFeature const& f : stalactiteMap().features) {
+            for (std::uint32_t i = 0; i < f.structure_count; ++i)
+                mask[f.first_structure + i] = true;
+        }
+        return mask;
+    }();
+    return k_mask;
+}
+
 // The team an objective's point image belongs to: 1 and 2 swap, team 0 is its own image.
 std::uint8_t imageTeam(std::uint8_t team) {
     if (team == 1) return 2;
@@ -330,9 +343,11 @@ TEST(StalactiteMapTest, StructuresObjectivesAndSpawnZonesPairUpAsPointImages) {
         });
         EXPECT_TRUE(found) << "structure at " << s.center_x_mm << "," << s.center_y_mm;
     }
-    // The overhang boxes' solids are images of each other.
-    for (StructurePrimitive const& s : map.structures) {
-        if (s.kind != StructureKind::k_box) continue;
+    // The overhang boxes' solids are images of each other. Feature blocks (gates, stones, cliffs)
+    // are paired by FeaturesOfRockAndCliffHaveTheirPointImage instead.
+    for (std::size_t i = 0; i < map.structures.size(); ++i) {
+        StructurePrimitive const& s = map.structures[i];
+        if (s.kind != StructureKind::k_box || featureStructureMask()[i]) continue;
         for (double dx = -40.0 * k_m; dx <= 40.0 * k_m; dx += 1.3 * k_m) {
             for (double dy = -15.0 * k_m; dy <= 15.0 * k_m; dy += 0.7 * k_m) {
                 for (double dz = -8.0 * k_m; dz <= 8.0 * k_m; dz += 0.9 * k_m) {
@@ -953,6 +968,531 @@ TEST(StalactiteMapTest, SmokeEverySuitWalksUpTheChuteToLevelOneWithin4500Ticks) 
         for (course_dims::Sample const& s : samples) top = std::max(top, s.z_mm);
         EXPECT_GE(top, 274000) << "suit " << static_cast<int>(t);
     }
+}
+
+// --- ring stones, gates and cliffs (rock and cliff features) ---
+
+constexpr double k_pi = std::numbers::pi;
+
+// The plateau radius R(theta) of the generator's Construction, m.
+double plateauR(double theta) {
+    return 125.0 + 4.0 * std::cos(2.0 * theta + 0.5) + 2.5 * std::cos(4.0 * theta + 1.1);
+}
+
+double degToRad(double deg) { return deg * k_pi / 180.0; }
+
+// theta wrapped into [0, 2 pi).
+double wrapPositive(double theta) {
+    double const w = std::fmod(theta, 2.0 * k_pi);
+    return w < 0.0 ? w + 2.0 * k_pi : w;
+}
+
+StructurePrimitive const& blockOf(MapFeature const& f, std::uint32_t i) {
+    return stalactiteMap().structures[f.first_structure + i];
+}
+
+// A ring stone: a rock feature of one capsule tilted 90 degrees.
+bool isStone(MapFeature const& f) {
+    return f.look == FeatureLook::k_rock && f.structure_count == 1 &&
+           blockOf(f, 0).kind == StructureKind::k_capsule &&
+           std::abs(std::abs(blockOf(f, 0).pitch_rad) - k_pi / 2.0) < 1e-3;
+}
+
+// A gate: a rock feature of three boxes (two uprights, then the lintel).
+bool isGate(MapFeature const& f) {
+    if (f.look != FeatureLook::k_rock || f.structure_count != 3) return false;
+    for (std::uint32_t i = 0; i < 3; ++i)
+        if (blockOf(f, i).kind != StructureKind::k_box) return false;
+    return true;
+}
+
+bool isCliff(MapFeature const& f) { return f.look == FeatureLook::k_cliff; }
+
+struct Stone {
+    P2 a;  // axis ends, m
+    P2 b;
+    double radius_m;
+    double angle;  // of the axis midpoint, radians
+};
+
+Stone stoneOf(MapFeature const& f) {
+    StructurePrimitive const& s = blockOf(f, 0);
+    // The axis lies along the yaw direction, half_z_mm * sin(pitch) out each way in plan.
+    double const h = s.half_z_mm * std::sin(std::abs(s.pitch_rad)) / k_m;
+    double const cx = s.center_x_mm / k_m;
+    double const cy = s.center_y_mm / k_m;
+    P2 const d{std::cos(s.yaw_rad) * h, std::sin(s.yaw_rad) * h};
+    return {{cx - d.x, cy - d.y}, {cx + d.x, cy + d.y}, s.radius_mm / k_m, std::atan2(cy, cx)};
+}
+
+std::vector<Stone> stones() {
+    std::vector<Stone> out;
+    for (MapFeature const& f : stalactiteMap().features)
+        if (isStone(f)) out.push_back(stoneOf(f));
+    std::ranges::sort(out, {}, &Stone::angle);
+    return out;
+}
+
+std::vector<MapFeature> gates() {
+    std::vector<MapFeature> out;
+    for (MapFeature const& f : stalactiteMap().features)
+        if (isGate(f)) out.push_back(f);
+    return out;
+}
+
+// A gate's angle: that of its lintel (third block) centre.
+double gateAngle(MapFeature const& g) {
+    return std::atan2(blockOf(g, 2).center_y_mm, blockOf(g, 2).center_x_mm);
+}
+
+double pointSegmentDistance(P2 p, P2 a, P2 b) {
+    double const dx = b.x - a.x;
+    double const dy = b.y - a.y;
+    double const len2 = dx * dx + dy * dy;
+    double t = len2 > 0.0 ? ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2 : 0.0;
+    t = std::clamp(t, 0.0, 1.0);
+    return std::hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+
+double cross(P2 o, P2 a, P2 b) { return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x); }
+
+double segmentSegmentDistance(P2 a, P2 b, P2 c, P2 d) {
+    if (cross(a, b, c) * cross(a, b, d) < 0.0 && cross(c, d, a) * cross(c, d, b) < 0.0) return 0.0;
+    return std::min({pointSegmentDistance(a, c, d), pointSegmentDistance(b, c, d),
+                     pointSegmentDistance(c, a, b), pointSegmentDistance(d, a, b)});
+}
+
+// Plan distance (m) from p to a yawed box's footprint.
+double pointBoxDistance(P2 p, StructurePrimitive const& s) {
+    double const dx = p.x - s.center_x_mm / k_m;
+    double const dy = p.y - s.center_y_mm / k_m;
+    double const c = std::cos(s.yaw_rad);
+    double const sn = std::sin(s.yaw_rad);
+    double const lx = c * dx + sn * dy;
+    double const ly = -sn * dx + c * dy;
+    return std::hypot(std::max(std::abs(lx) - s.half_x_mm / k_m, 0.0),
+                      std::max(std::abs(ly) - s.half_y_mm / k_m, 0.0));
+}
+
+// Plan distance (m) from a stone's axis to a box's footprint, less the stone's radius.
+double stoneBoxGap(Stone const& st, StructurePrimitive const& box) {
+    double best = std::numeric_limits<double>::max();
+    for (int k = 0; k <= 400; ++k) {
+        double const t = k / 400.0;
+        P2 const p{st.a.x + t * (st.b.x - st.a.x), st.a.y + t * (st.b.y - st.a.y)};
+        best = std::min(best, pointBoxDistance(p, box));
+    }
+    return best - st.radius_m;
+}
+
+std::vector<P2> planCornersAndCentre(StructurePrimitive const& s) {
+    double const c = std::cos(s.yaw_rad);
+    double const sn = std::sin(s.yaw_rad);
+    double const x = s.center_x_mm / k_m;
+    double const y = s.center_y_mm / k_m;
+    std::vector<P2> out{{x, y}};
+    for (double const sx : {-1.0, 1.0}) {
+        for (double const sy : {-1.0, 1.0}) {
+            double const lx = sx * s.half_x_mm / k_m;
+            double const ly = sy * s.half_y_mm / k_m;
+            out.push_back({x + c * lx - sn * ly, y + sn * lx + c * ly});
+        }
+    }
+    return out;
+}
+
+TEST(StalactiteMapTest, ThereAreSixGatesFourCliffsAndAnEvenRingOfAtLeastSixtyStones) {
+    int n_stones = 0;
+    int n_gates = 0;
+    int n_cliffs = 0;
+    for (MapFeature const& f : stalactiteMap().features) {
+        n_stones += isStone(f) ? 1 : 0;
+        n_gates += isGate(f) ? 1 : 0;
+        n_cliffs += isCliff(f) ? 1 : 0;
+    }
+    EXPECT_EQ(n_gates, 6);
+    EXPECT_EQ(n_cliffs, 4);
+    EXPECT_GE(n_stones, 60);
+    EXPECT_EQ(n_stones % 2, 0) << n_stones;
+}
+
+TEST(StalactiteMapTest, EveryRockAndCliffFeatureHasItsPointImage) {
+    std::vector<MapFeature> const& fs = stalactiteMap().features;
+    for (std::size_t i = 0; i < fs.size(); ++i) {
+        MapFeature const& f = fs[i];
+        if (f.look == FeatureLook::k_crystal) continue;
+        bool const found = std::ranges::any_of(fs, [&](MapFeature const& g) {
+            if (g.look != f.look || g.structure_count != f.structure_count) return false;
+            for (std::uint32_t k = 0; k < f.structure_count; ++k) {
+                StructurePrimitive const& a = blockOf(f, k);
+                StructurePrimitive const& b = blockOf(g, k);
+                if (a.kind != b.kind || std::abs(a.center_x_mm + b.center_x_mm) > 1.0 ||
+                    std::abs(a.center_y_mm + b.center_y_mm) > 1.0 ||
+                    std::abs(a.center_z_mm - b.center_z_mm) > 1.0) {
+                    return false;
+                }
+            }
+            return true;
+        });
+        EXPECT_TRUE(found) << "feature " << i;
+    }
+}
+
+TEST(StalactiteMapTest, RingStonesLieWithHorizontalAxesAt105Point7MetresWithRadius075To105) {
+    for (MapFeature const& f : stalactiteMap().features) {
+        if (!isStone(f)) continue;
+        StructurePrimitive const& s = blockOf(f, 0);
+        EXPECT_NEAR(s.center_z_mm, 105.7 * k_m, 1.0) << s.center_x_mm << "," << s.center_y_mm;
+        EXPECT_GE(s.radius_mm, 0.75 * k_m);
+        EXPECT_LE(s.radius_mm, 1.05 * k_m);
+    }
+}
+
+TEST(StalactiteMapTest, RingStoneMidpointsLieTwoAndAHalfToThreeAndAHalfMetresInsideThePlateau) {
+    std::vector<Stone> const ring = stones();
+    ASSERT_FALSE(ring.empty());
+    for (Stone const& st : ring) {
+        double const r = std::hypot((st.a.x + st.b.x) / 2.0, (st.a.y + st.b.y) / 2.0);
+        double const rp = plateauR(st.angle);
+        EXPECT_GE(r, rp - 3.5) << "stone at angle " << st.angle;
+        EXPECT_LE(r, rp - 2.5) << "stone at angle " << st.angle;
+    }
+}
+
+TEST(StalactiteMapTest, ConsecutiveRingStonesOnAnArcAre5To50CentimetresApart) {
+    std::vector<Stone> const ring = stones();
+    std::vector<MapFeature> const gs = gates();
+    ASSERT_GE(ring.size(), 2u);
+    int pairs = 0;
+    for (std::size_t k = 0; k < ring.size(); ++k) {
+        Stone const& s0 = ring[k];
+        Stone const& s1 = ring[(k + 1) % ring.size()];
+        double const span = wrapPositive(s1.angle - s0.angle);
+        bool const gated = std::ranges::any_of(
+            gs, [&](MapFeature const& g) { return wrapPositive(gateAngle(g) - s0.angle) < span; });
+        if (gated) continue;
+        ++pairs;
+        double const gap =
+            segmentSegmentDistance(s0.a, s0.b, s1.a, s1.b) - s0.radius_m - s1.radius_m;
+        EXPECT_GE(gap, 0.049) << "stones at " << s0.angle << " and " << s1.angle;
+        EXPECT_LE(gap, 0.501) << "stones at " << s0.angle << " and " << s1.angle;
+    }
+    EXPECT_EQ(pairs + static_cast<int>(gs.size()), static_cast<int>(ring.size()))
+        << "each gate separates exactly one pair of neighbouring stones";
+}
+
+TEST(StalactiteMapTest, EachArcsEndStonesLie5To40CentimetresFromTheirGatesUpright) {
+    std::vector<Stone> const ring = stones();
+    std::vector<MapFeature> const gs = gates();
+    ASSERT_EQ(gs.size(), 6u);
+    ASSERT_FALSE(ring.empty());
+    for (MapFeature const& g : gs) {
+        double const ga = gateAngle(g);
+        // The last stone before the gate and the first after it, by angle.
+        Stone const* before = &ring.front();
+        Stone const* after = &ring.front();
+        for (Stone const& st : ring) {
+            if (wrapPositive(ga - st.angle) < wrapPositive(ga - before->angle)) before = &st;
+            if (wrapPositive(st.angle - ga) < wrapPositive(after->angle - ga)) after = &st;
+        }
+        for (Stone const* st : {before, after}) {
+            double const gap =
+                std::min(stoneBoxGap(*st, blockOf(g, 0)), stoneBoxGap(*st, blockOf(g, 1)));
+            EXPECT_LE(gap, 0.4) << "gate at " << ga << ", stone at " << st->angle;
+            EXPECT_GE(gap, 0.049) << "gate at " << ga << ", stone at " << st->angle;
+        }
+    }
+}
+
+// The documented opening of the gate at angle a: 29 m ramp, 20 m spur, 19 m chute (and images).
+double expectedOpening(double a) {
+    struct Entry {
+        double deg;
+        double opening_m;
+    };
+    constexpr std::array<Entry, 6> k_entries{
+        {{-135.0, 29.0}, {-90.0, 20.0}, {0.0, 19.0}, {45.0, 29.0}, {90.0, 20.0}, {180.0, 19.0}}};
+    auto off = [&](Entry const& e) {
+        return std::abs(std::remainder(a - degToRad(e.deg), 2.0 * k_pi));
+    };
+    Entry best = k_entries[0];
+    for (Entry const& e : k_entries)
+        if (off(e) < off(best)) best = e;
+    EXPECT_LT(off(best), degToRad(5.0)) << "gate at " << a << " is near none of the six entries";
+    return best.opening_m;
+}
+
+// Half the extent of a yawed box's footprint along plan direction phi, m.
+double halfExtentAlong(StructurePrimitive const& s, double phi) {
+    return (std::abs(s.half_x_mm * std::cos(s.yaw_rad - phi)) +
+            std::abs(s.half_y_mm * std::sin(s.yaw_rad - phi))) /
+           k_m;
+}
+
+TEST(StalactiteMapTest, GateOpeningsAre29RampAnd20SpurAnd19ChuteMetresBetweenTheUprights) {
+    std::vector<MapFeature> const gs = gates();
+    ASSERT_EQ(gs.size(), 6u);
+    for (MapFeature const& g : gs) {
+        StructurePrimitive const& u0 = blockOf(g, 0);
+        StructurePrimitive const& u1 = blockOf(g, 1);
+        double const dx = (u1.center_x_mm - u0.center_x_mm) / k_m;
+        double const dy = (u1.center_y_mm - u0.center_y_mm) / k_m;
+        double const phi = std::atan2(dy, dx);
+        double const opening =
+            std::hypot(dx, dy) - halfExtentAlong(u0, phi) - halfExtentAlong(u1, phi);
+        EXPECT_NEAR(opening, expectedOpening(gateAngle(g)), 0.01) << "gate at " << gateAngle(g);
+    }
+}
+
+TEST(StalactiteMapTest, GateUprightTopsAndLintelBottomAre119AndLintelTop122Metres) {
+    std::vector<MapFeature> const gs = gates();
+    ASSERT_EQ(gs.size(), 6u);
+    for (MapFeature const& g : gs) {
+        for (std::uint32_t i = 0; i < 2; ++i) {
+            StructurePrimitive const& u = blockOf(g, i);
+            EXPECT_NEAR(u.center_z_mm + u.half_z_mm, 119.0 * k_m, 1.0)
+                << "gate at " << gateAngle(g);
+        }
+        StructurePrimitive const& l = blockOf(g, 2);
+        EXPECT_NEAR(l.center_z_mm - l.half_z_mm, 119.0 * k_m, 1.0) << "gate at " << gateAngle(g);
+        EXPECT_NEAR(l.center_z_mm + l.half_z_mm, 122.0 * k_m, 1.0) << "gate at " << gateAngle(g);
+    }
+}
+
+TEST(StalactiteMapTest, CeilingIsAtLeastFiveMetresAboveEveryGateBlock) {
+    std::vector<MapFeature> const gs = gates();
+    ASSERT_EQ(gs.size(), 6u);
+    for (MapFeature const& g : gs) {
+        for (std::uint32_t i = 0; i < 3; ++i) {
+            StructurePrimitive const& s = blockOf(g, i);
+            double const top = s.center_z_mm + s.half_z_mm;
+            for (P2 const p : planCornersAndCentre(s)) {
+                EXPECT_GE(ceilingAt(p.x, p.y), top + 5.0 * k_m - 1.0) << p.x << "," << p.y;
+            }
+        }
+    }
+}
+
+TEST(StalactiteMapTest, CliffsLieBetween170And205MetresOverFloorInThatBand) {
+    int n = 0;
+    for (MapFeature const& f : stalactiteMap().features) {
+        if (!isCliff(f)) continue;
+        ++n;
+        for (std::uint32_t i = 0; i < f.structure_count; ++i) {
+            StructurePrimitive const& s = blockOf(f, i);
+            EXPECT_GE(s.center_z_mm - s.half_z_mm, 170.0 * k_m - 1.0);
+            EXPECT_LE(s.center_z_mm + s.half_z_mm, 205.0 * k_m + 1.0);
+            if (s.kind != StructureKind::k_frustum) continue;
+            double const fl = floorAt(s.center_x_mm / k_m, s.center_y_mm / k_m);
+            EXPECT_GE(fl, 170.0 * k_m) << s.center_x_mm << "," << s.center_y_mm;
+            EXPECT_LE(fl, 205.0 * k_m) << s.center_x_mm << "," << s.center_y_mm;
+        }
+    }
+    EXPECT_EQ(n, 4);
+}
+
+// Each cliff's line through its points (its block centres, in order) offset 4.5 m to both sides,
+// sampled every 0.25 m: the back face is the side toward the gangway (the higher floor).
+TEST(StalactiteMapTest, CliffBackFacesDieIntoTheWallAndFrontFacesStandOnTheFloor) {
+    constexpr double k_half_width = 4.5;
+    int n = 0;
+    for (MapFeature const& f : stalactiteMap().features) {
+        if (!isCliff(f)) continue;
+        ++n;
+        std::vector<P2> pts;
+        for (std::uint32_t i = 0; i < f.structure_count; ++i)
+            pts.push_back({blockOf(f, i).center_x_mm / k_m, blockOf(f, i).center_y_mm / k_m});
+        ASSERT_GE(pts.size(), 2u);
+        // The back side: the one whose offset floor is higher at the band's middle segment.
+        std::size_t const mid = (pts.size() - 1) / 2;
+        auto normal_of = [&](std::size_t i) {
+            double const dx = pts[i + 1].x - pts[i].x;
+            double const dy = pts[i + 1].y - pts[i].y;
+            double const len = std::hypot(dx, dy);
+            return P2{-dy / len, dx / len};
+        };
+        P2 const nm = normal_of(mid);
+        P2 const cm{(pts[mid].x + pts[mid + 1].x) / 2.0, (pts[mid].y + pts[mid + 1].y) / 2.0};
+        double const side = floorAt(cm.x + k_half_width * nm.x, cm.y + k_half_width * nm.y) >
+                                    floorAt(cm.x - k_half_width * nm.x, cm.y - k_half_width * nm.y)
+                                ? 1.0
+                                : -1.0;
+        for (std::size_t i = 0; i + 1 < pts.size(); ++i) {
+            P2 const nn = normal_of(i);
+            double const len = std::hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
+            int const steps = static_cast<int>(std::ceil(len / 0.25));
+            for (int k = 0; k <= steps; ++k) {
+                double const t = static_cast<double>(k) / steps;
+                P2 const p{pts[i].x + t * (pts[i + 1].x - pts[i].x),
+                           pts[i].y + t * (pts[i + 1].y - pts[i].y)};
+                double const back =
+                    floorAt(p.x + side * k_half_width * nn.x, p.y + side * k_half_width * nn.y);
+                double const front =
+                    floorAt(p.x - side * k_half_width * nn.x, p.y - side * k_half_width * nn.y);
+                EXPECT_GE(back, 204.5 * k_m - 1.0) << "back face at " << p.x << "," << p.y;
+                EXPECT_GE(front, 170.0 * k_m - 1.0) << "front face at " << p.x << "," << p.y;
+            }
+        }
+    }
+    EXPECT_EQ(n, 4);
+}
+
+// A 600-tick forward walk by suit t from feet at r = 100 m on theta, heading theta.
+std::vector<course_dims::Sample> walkOutward(suit::SuitType t, double theta) {
+    course_dims::Maneuver m;
+    m.suit = t;
+    double const x = 100.0 * std::cos(theta);
+    double const y = 100.0 * std::sin(theta);
+    m.feet_x_mm = std::llround(x * k_m);
+    m.feet_y_mm = std::llround(y * k_m);
+    m.feet_z_mm = std::llround(floorAt(x, y) + 0.5 * k_m);
+    long long const yaw = std::llround(theta / (2.0 * k_pi) * 65536.0);
+    m.yaw = static_cast<std::uint16_t>(((yaw % 65536) + 65536) % 65536);
+    m.max_ticks = 600;
+    return course_dims::runScripted(stalactiteMap(), m,
+                                    [&](std::int32_t, course_dims::Sample const&) {
+                                        PlayerInputState in;
+                                        in.controls.view_yaw = m.yaw;
+                                        in.controls.move_forward = true;
+                                        return in;
+                                    });
+}
+
+double farthestRadiusM(std::vector<course_dims::Sample> const& samples) {
+    double r = 0.0;
+    for (course_dims::Sample const& s : samples) {
+        r = std::max(r, std::hypot(static_cast<double>(s.x_mm), static_cast<double>(s.y_mm)) / k_m);
+    }
+    return r;
+}
+
+TEST(StalactiteMapTest, SmokeEverySuitWalkingOutMidArcIsHeldByTheRing) {
+    for (suit::SuitType const t :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        for (double const deg : {-157.5, -112.5, -45.0}) {
+            double const theta = degToRad(deg);
+            std::vector<course_dims::Sample> const samples = walkOutward(t, theta);
+            ASSERT_FALSE(samples.empty());
+            EXPECT_LT(farthestRadiusM(samples), plateauR(theta) - 1.5)
+                << "suit " << static_cast<int>(t) << " at " << deg << " deg";
+        }
+    }
+}
+
+TEST(StalactiteMapTest, SmokeEverySuitWalksOutThroughTheRampGate) {
+    double const theta = degToRad(-135.0);
+    for (suit::SuitType const t :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        std::vector<course_dims::Sample> const samples = walkOutward(t, theta);
+        ASSERT_FALSE(samples.empty());
+        EXPECT_GE(farthestRadiusM(samples), plateauR(theta) + 2.0)
+            << "suit " << static_cast<int>(t);
+    }
+}
+
+TEST(StalactiteMapTest, RingStoneUndersidesSink5To35CentimetresAndTopsRise145To175Centimetres) {
+    for (MapFeature const& f : stalactiteMap().features) {
+        if (!isStone(f)) continue;
+        StructurePrimitive const& s = blockOf(f, 0);
+        double const under = s.center_z_mm - s.radius_mm;
+        double const top = s.center_z_mm + s.radius_mm;
+        EXPECT_GE(under, 104.65 * k_m - 1.0) << s.center_x_mm << "," << s.center_y_mm;
+        EXPECT_LE(under, 104.95 * k_m + 1.0) << s.center_x_mm << "," << s.center_y_mm;
+        EXPECT_GE(top, 106.45 * k_m - 1.0) << s.center_x_mm << "," << s.center_y_mm;
+        EXPECT_LE(top, 106.75 * k_m + 1.0) << s.center_x_mm << "," << s.center_y_mm;
+    }
+}
+
+// The plan angle of a point, radians.
+double angleOf(P2 p) { return std::atan2(p.y, p.x); }
+
+// The axis end of `st` nearer to point q.
+P2 nearerEnd(Stone const& st, P2 q) {
+    return std::hypot(st.a.x - q.x, st.a.y - q.y) <= std::hypot(st.b.x - q.x, st.b.y - q.y) ? st.a
+                                                                                            : st.b;
+}
+
+// One joint per arc: the angle of the meeting point of the two neighbouring stones nearest the
+// middle of the arc (arcs are the runs of stones between gates).
+std::vector<double> midArcJointAngles() {
+    std::vector<Stone> const ring = stones();
+    std::vector<MapFeature> const gs = gates();
+    std::vector<std::size_t> starts;  // index of each arc's first stone
+    for (std::size_t k = 0; k < ring.size(); ++k) {
+        Stone const& s0 = ring[k];
+        Stone const& s1 = ring[(k + 1) % ring.size()];
+        double const span = wrapPositive(s1.angle - s0.angle);
+        if (std::ranges::any_of(gs, [&](MapFeature const& g) {
+                return wrapPositive(gateAngle(g) - s0.angle) < span;
+            })) {
+            starts.push_back((k + 1) % ring.size());
+        }
+    }
+    std::ranges::sort(starts);
+    std::vector<double> out;
+    for (std::size_t i = 0; i < starts.size(); ++i) {
+        std::size_t const first = starts[i];
+        std::size_t const next = starts[(i + 1) % starts.size()];
+        std::size_t const len = (next + ring.size() - first) % ring.size();
+        if (len < 2) continue;
+        Stone const& s0 = ring[(first + len / 2 - 1) % ring.size()];
+        Stone const& s1 = ring[(first + len / 2) % ring.size()];
+        P2 const m0 = nearerEnd(s0, {(s1.a.x + s1.b.x) / 2.0, (s1.a.y + s1.b.y) / 2.0});
+        P2 const m1 = nearerEnd(s1, {(s0.a.x + s0.b.x) / 2.0, (s0.a.y + s0.b.y) / 2.0});
+        out.push_back(angleOf({(m0.x + m1.x) / 2.0, (m0.y + m1.y) / 2.0}));
+    }
+    return out;
+}
+
+TEST(StalactiteMapTest, SmokeEverySuitWalkingAtAStoneJointOnEachArcIsHeldByTheRing) {
+    std::vector<double> const joints = midArcJointAngles();
+    ASSERT_EQ(joints.size(), 6u) << "one joint per arc";
+    for (suit::SuitType const t :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        for (double const theta : joints) {
+            std::vector<course_dims::Sample> const samples = walkOutward(t, theta);
+            ASSERT_FALSE(samples.empty());
+            EXPECT_LT(farthestRadiusM(samples), plateauR(theta) - 1.5)
+                << "suit " << static_cast<int>(t) << " at " << theta << " rad";
+        }
+    }
+}
+
+TEST(StalactiteMapTest, SmokeEverySuitWalkingAtAnEndStoneNotchOfEachGateTypeIsHeldByTheRing) {
+    std::vector<Stone> const ring = stones();
+    ASSERT_FALSE(ring.empty());
+    int checked = 0;
+    for (MapFeature const& g : gates()) {
+        double const ga = gateAngle(g);
+        if (ga > 0.01 || ga < -3.0)
+            continue;  // the south gates (ramp, spur, chute) are one of each type
+        Stone const* before = &ring.front();
+        for (Stone const& st : ring)
+            if (wrapPositive(ga - st.angle) < wrapPositive(ga - before->angle)) before = &st;
+        StructurePrimitive const& u0 = blockOf(g, 0);
+        StructurePrimitive const& u1 = blockOf(g, 1);
+        StructurePrimitive const& up =
+            stoneBoxGap(*before, u0) <= stoneBoxGap(*before, u1) ? u0 : u1;
+        P2 const upright{up.center_x_mm / k_m, up.center_y_mm / k_m};
+        P2 const end = nearerEnd(*before, upright);
+        // Aim at the notch centre: (radius + 1.15) / 2 m past the axis end along the ring tangent
+        // toward the upright (the arc edge sits 1.15 m outside the upright's outer face).
+        double const re = std::hypot(end.x, end.y);
+        P2 tangent{-end.y / re, end.x / re};
+        if (tangent.x * (upright.x - end.x) + tangent.y * (upright.y - end.y) < 0.0)
+            tangent = {-tangent.x, -tangent.y};
+        double const d = (before->radius_m + 1.15) / 2.0;
+        double const theta = angleOf({end.x + d * tangent.x, end.y + d * tangent.y});
+        ++checked;
+        for (suit::SuitType const t :
+             {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+            std::vector<course_dims::Sample> const samples = walkOutward(t, theta);
+            ASSERT_FALSE(samples.empty());
+            EXPECT_LT(farthestRadiusM(samples), plateauR(theta) - 1.5)
+                << "suit " << static_cast<int>(t) << " gate at " << ga;
+        }
+    }
+    EXPECT_EQ(checked, 3);
 }
 
 }  // namespace

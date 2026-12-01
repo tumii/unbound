@@ -4124,6 +4124,2408 @@
           "tilt_toward_deg": 67.5
         }
       ]
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -123927.8,
+        -16811.1,
+        105700
+      ],
+      "radius_mm": 817,
+      "half_length_mm": 2367,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -65.904,
+      "seed": 66
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -121784.0,
+        -22786.0,
+        105700
+      ],
+      "radius_mm": 869,
+      "half_length_mm": 2076,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -72.159,
+      "seed": 67
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -119977.6,
+        -28030.0,
+        105700
+      ],
+      "radius_mm": 914,
+      "half_length_mm": 1410,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -69.651,
+      "seed": 68
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -117960.3,
+        -33126.6,
+        105700
+      ],
+      "radius_mm": 952,
+      "half_length_mm": 1958,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -67.317,
+      "seed": 69
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -115423.5,
+        -38834.0,
+        105700
+      ],
+      "radius_mm": 929,
+      "half_length_mm": 2140,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -64.819,
+      "seed": 70
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -112558.0,
+        -44608.8,
+        105700
+      ],
+      "radius_mm": 946,
+      "half_length_mm": 2104,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -62.405,
+      "seed": 71
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -109675.8,
+        -49888.6,
+        105700
+      ],
+      "radius_mm": 751,
+      "half_length_mm": 1832,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -60.283,
+      "seed": 72
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -107158.0,
+        -54163.7,
+        105700
+      ],
+      "radius_mm": 881,
+      "half_length_mm": 1244,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -58.607,
+      "seed": 73
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -104552.5,
+        -58296.3,
+        105700
+      ],
+      "radius_mm": 885,
+      "half_length_mm": 1607,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -57.006,
+      "seed": 74
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -101625.1,
+        -62659.8,
+        105700
+      ],
+      "radius_mm": 788,
+      "half_length_mm": 1759,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -55.314,
+      "seed": 75
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -98167.6,
+        -67476.7,
+        105700
+      ],
+      "radius_mm": 1027,
+      "half_length_mm": 2074,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -53.41,
+      "seed": 76
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -68039.2,
+        -98327.3,
+        105700
+      ],
+      "radius_mm": 947,
+      "half_length_mm": 1785,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -36.821,
+      "seed": 77
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -63178.9,
+        -101779.1,
+        105700
+      ],
+      "radius_mm": 1016,
+      "half_length_mm": 1825,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -33.941,
+      "seed": 78
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -58688.6,
+        -104656.0,
+        105700
+      ],
+      "radius_mm": 760,
+      "half_length_mm": 1516,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -31.244,
+      "seed": 79
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -54668.0,
+        -106983.6,
+        105700
+      ],
+      "radius_mm": 881,
+      "half_length_mm": 1279,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -28.81,
+      "seed": 80
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -50821.2,
+        -109000.9,
+        105700
+      ],
+      "radius_mm": 855,
+      "half_length_mm": 1089,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -26.474,
+      "seed": 81
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -46191.3,
+        -111153.5,
+        105700
+      ],
+      "radius_mm": 887,
+      "half_length_mm": 1925,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -23.663,
+      "seed": 82
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -41007.9,
+        -113262.5,
+        105700
+      ],
+      "radius_mm": 867,
+      "half_length_mm": 1684,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -20.524,
+      "seed": 83
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -35260.2,
+        -115203.7,
+        105700
+      ],
+      "radius_mm": 831,
+      "half_length_mm": 2416,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -17.078,
+      "seed": 84
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -28759.1,
+        -116965.4,
+        105700
+      ],
+      "radius_mm": 983,
+      "half_length_mm": 2397,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -13.239,
+      "seed": 85
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -21746.7,
+        -118354.4,
+        105700
+      ],
+      "radius_mm": 969,
+      "half_length_mm": 2454,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -9.196,
+      "seed": 86
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -16202.2,
+        -119121.9,
+        105700
+      ],
+      "radius_mm": 768,
+      "half_length_mm": 1058,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -6.086,
+      "seed": 87
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        17330.0,
+        -117618.9,
+        105700
+      ],
+      "radius_mm": 948,
+      "half_length_mm": 2217,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 10.419,
+      "seed": 88
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        23180.3,
+        -116422.6,
+        105700
+      ],
+      "radius_mm": 885,
+      "half_length_mm": 1597,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 12.839,
+      "seed": 89
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        29036.7,
+        -114952.1,
+        105700
+      ],
+      "radius_mm": 958,
+      "half_length_mm": 2433,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 15.126,
+      "seed": 90
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        35547.7,
+        -113046.2,
+        105700
+      ],
+      "radius_mm": 897,
+      "half_length_mm": 2257,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 17.535,
+      "seed": 91
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        40858.8,
+        -111281.4,
+        105700
+      ],
+      "radius_mm": 769,
+      "half_length_mm": 1355,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 19.415,
+      "seed": 92
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        45303.3,
+        -109648.5,
+        105700
+      ],
+      "radius_mm": 1002,
+      "half_length_mm": 1214,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 20.95,
+      "seed": 93
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        50633.9,
+        -107497.8,
+        105700
+      ],
+      "radius_mm": 1011,
+      "half_length_mm": 2343,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 22.771,
+      "seed": 94
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        56864.3,
+        -104742.1,
+        105700
+      ],
+      "radius_mm": 808,
+      "half_length_mm": 2481,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 24.919,
+      "seed": 95
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        61892.4,
+        -102325.6,
+        105700
+      ],
+      "radius_mm": 765,
+      "half_length_mm": 1125,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 26.703,
+      "seed": 96
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        66231.1,
+        -100058.0,
+        105700
+      ],
+      "radius_mm": 837,
+      "half_length_mm": 1952,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 28.318,
+      "seed": 97
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        70870.2,
+        -97471.5,
+        105700
+      ],
+      "radius_mm": 1048,
+      "half_length_mm": 1134,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 30.138,
+      "seed": 98
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        75851.4,
+        -94439.1,
+        105700
+      ],
+      "radius_mm": 889,
+      "half_length_mm": 2431,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 32.25,
+      "seed": 99
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        81064.6,
+        -91006.3,
+        105700
+      ],
+      "radius_mm": 835,
+      "half_length_mm": 1818,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 34.655,
+      "seed": 100
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        84956.9,
+        -88224.7,
+        105700
+      ],
+      "radius_mm": 777,
+      "half_length_mm": 1213,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 36.613,
+      "seed": 101
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        88359.1,
+        -85611.5,
+        105700
+      ],
+      "radius_mm": 835,
+      "half_length_mm": 1183,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 38.461,
+      "seed": 102
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        92617.1,
+        -82050.3,
+        105700
+      ],
+      "radius_mm": 830,
+      "half_length_mm": 2458,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 40.987,
+      "seed": 103
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        96591.4,
+        -78466.2,
+        105700
+      ],
+      "radius_mm": 860,
+      "half_length_mm": 1058,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 43.555,
+      "seed": 104
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        100503.6,
+        -74534.9,
+        105700
+      ],
+      "radius_mm": 968,
+      "half_length_mm": 2281,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 46.365,
+      "seed": 105
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        104121.4,
+        -70575.4,
+        105700
+      ],
+      "radius_mm": 800,
+      "half_length_mm": 1082,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 49.21,
+      "seed": 106
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        106987.9,
+        -67095.3,
+        105700
+      ],
+      "radius_mm": 993,
+      "half_length_mm": 1534,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 51.7,
+      "seed": 107
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        110710.8,
+        -62030.9,
+        105700
+      ],
+      "radius_mm": 1012,
+      "half_length_mm": 2530,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 55.305,
+      "seed": 108
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        114488.7,
+        -56130.3,
+        105700
+      ],
+      "radius_mm": 766,
+      "half_length_mm": 2454,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 59.481,
+      "seed": 109
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        117284.3,
+        -51070.2,
+        105700
+      ],
+      "radius_mm": 793,
+      "half_length_mm": 1667,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 63.03,
+      "seed": 110
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        119391.3,
+        -46649.8,
+        105700
+      ],
+      "radius_mm": 848,
+      "half_length_mm": 1440,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 66.094,
+      "seed": 111
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        121511.2,
+        -41377.3,
+        105700
+      ],
+      "radius_mm": 901,
+      "half_length_mm": 2392,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 69.697,
+      "seed": 112
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        123461.4,
+        -35553.7,
+        105700
+      ],
+      "radius_mm": 931,
+      "half_length_mm": 1542,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 73.622,
+      "seed": 113
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        124930.2,
+        -29800.0,
+        105700
+      ],
+      "radius_mm": 854,
+      "half_length_mm": 2300,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 77.422,
+      "seed": 114
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        126135.6,
+        -23254.3,
+        105700
+      ],
+      "radius_mm": 920,
+      "half_length_mm": 2420,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 81.653,
+      "seed": 115
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        126859.2,
+        -16767.2,
+        105700
+      ],
+      "radius_mm": 938,
+      "half_length_mm": 2123,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 85.74,
+      "seed": 116
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "blocks": [
+        {
+          "kind": "box",
+          "center_mm": [
+            -95776.4,
+            -72441.9,
+            111500
+          ],
+          "half_mm": [
+            2000,
+            1750,
+            7500
+          ],
+          "yaw_deg": -45.0
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            -72441.9,
+            -95776.4,
+            111500
+          ],
+          "half_mm": [
+            2000,
+            1750,
+            7500
+          ],
+          "yaw_deg": -45.0
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            -84109.2,
+            -84109.2,
+            120500
+          ],
+          "half_mm": [
+            18500,
+            1750,
+            1500
+          ],
+          "yaw_deg": -45.0
+        }
+      ],
+      "seed": 117
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "blocks": [
+        {
+          "kind": "box",
+          "center_mm": [
+            -12000.0,
+            -119623.7,
+            111500
+          ],
+          "half_mm": [
+            2000,
+            1750,
+            7500
+          ],
+          "yaw_deg": 0.0
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            12000.0,
+            -119623.7,
+            111500
+          ],
+          "half_mm": [
+            2000,
+            1750,
+            7500
+          ],
+          "yaw_deg": 0.0
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            0.0,
+            -119623.7,
+            120500
+          ],
+          "half_mm": [
+            14000,
+            1750,
+            1500
+          ],
+          "yaw_deg": 0.0
+        }
+      ],
+      "seed": 118
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "blocks": [
+        {
+          "kind": "box",
+          "center_mm": [
+            126644.3,
+            -11500.0,
+            111500
+          ],
+          "half_mm": [
+            2000,
+            1750,
+            7500
+          ],
+          "yaw_deg": 90.0
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            126644.3,
+            11500.0,
+            111500
+          ],
+          "half_mm": [
+            2000,
+            1750,
+            7500
+          ],
+          "yaw_deg": 90.0
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            126644.3,
+            0.0,
+            120500
+          ],
+          "half_mm": [
+            13500,
+            1750,
+            1500
+          ],
+          "yaw_deg": 90.0
+        }
+      ],
+      "seed": 119
+    },
+    {
+      "look": "cliff",
+      "fill_color": [
+        0.472,
+        0.434,
+        0.39,
+        1.0
+      ],
+      "points_mm": [
+        [
+          -66000,
+          -385250
+        ],
+        [
+          -73000,
+          -383000
+        ],
+        [
+          -80000,
+          -382500
+        ],
+        [
+          -87000,
+          -383250
+        ]
+      ],
+      "half_width_mm": 4500,
+      "z_mm": [
+        170000,
+        205000
+      ],
+      "seed": 120
+    },
+    {
+      "look": "cliff",
+      "fill_color": [
+        0.472,
+        0.434,
+        0.39,
+        1.0
+      ],
+      "points_mm": [
+        [
+          387000,
+          -247994
+        ],
+        [
+          385250,
+          -239994
+        ],
+        [
+          384750,
+          -219994
+        ],
+        [
+          385500,
+          -199994
+        ],
+        [
+          387750,
+          -191994
+        ]
+      ],
+      "half_width_mm": 4500,
+      "z_mm": [
+        170000,
+        205000
+      ],
+      "seed": 121
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        123927.8,
+        16811.1,
+        105700
+      ],
+      "radius_mm": 817,
+      "half_length_mm": 2367,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 114.096,
+      "seed": 122
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        121784.0,
+        22786.0,
+        105700
+      ],
+      "radius_mm": 869,
+      "half_length_mm": 2076,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 107.841,
+      "seed": 123
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        119977.6,
+        28030.0,
+        105700
+      ],
+      "radius_mm": 914,
+      "half_length_mm": 1410,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 110.349,
+      "seed": 124
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        117960.3,
+        33126.6,
+        105700
+      ],
+      "radius_mm": 952,
+      "half_length_mm": 1958,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 112.683,
+      "seed": 125
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        115423.5,
+        38834.0,
+        105700
+      ],
+      "radius_mm": 929,
+      "half_length_mm": 2140,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 115.181,
+      "seed": 126
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        112558.0,
+        44608.8,
+        105700
+      ],
+      "radius_mm": 946,
+      "half_length_mm": 2104,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 117.595,
+      "seed": 127
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        109675.8,
+        49888.6,
+        105700
+      ],
+      "radius_mm": 751,
+      "half_length_mm": 1832,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 119.717,
+      "seed": 128
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        107158.0,
+        54163.7,
+        105700
+      ],
+      "radius_mm": 881,
+      "half_length_mm": 1244,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 121.393,
+      "seed": 129
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        104552.5,
+        58296.3,
+        105700
+      ],
+      "radius_mm": 885,
+      "half_length_mm": 1607,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 122.994,
+      "seed": 130
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        101625.1,
+        62659.8,
+        105700
+      ],
+      "radius_mm": 788,
+      "half_length_mm": 1759,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 124.686,
+      "seed": 131
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        98167.6,
+        67476.7,
+        105700
+      ],
+      "radius_mm": 1027,
+      "half_length_mm": 2074,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 126.59,
+      "seed": 132
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        68039.2,
+        98327.3,
+        105700
+      ],
+      "radius_mm": 947,
+      "half_length_mm": 1785,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 143.179,
+      "seed": 133
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        63178.9,
+        101779.1,
+        105700
+      ],
+      "radius_mm": 1016,
+      "half_length_mm": 1825,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 146.059,
+      "seed": 134
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        58688.6,
+        104656.0,
+        105700
+      ],
+      "radius_mm": 760,
+      "half_length_mm": 1516,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 148.756,
+      "seed": 135
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        54668.0,
+        106983.6,
+        105700
+      ],
+      "radius_mm": 881,
+      "half_length_mm": 1279,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 151.19,
+      "seed": 136
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        50821.2,
+        109000.9,
+        105700
+      ],
+      "radius_mm": 855,
+      "half_length_mm": 1089,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 153.526,
+      "seed": 137
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        46191.3,
+        111153.5,
+        105700
+      ],
+      "radius_mm": 887,
+      "half_length_mm": 1925,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 156.337,
+      "seed": 138
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        41007.9,
+        113262.5,
+        105700
+      ],
+      "radius_mm": 867,
+      "half_length_mm": 1684,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 159.476,
+      "seed": 139
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        35260.2,
+        115203.7,
+        105700
+      ],
+      "radius_mm": 831,
+      "half_length_mm": 2416,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 162.922,
+      "seed": 140
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        28759.1,
+        116965.4,
+        105700
+      ],
+      "radius_mm": 983,
+      "half_length_mm": 2397,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 166.761,
+      "seed": 141
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        21746.7,
+        118354.4,
+        105700
+      ],
+      "radius_mm": 969,
+      "half_length_mm": 2454,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 170.804,
+      "seed": 142
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        16202.2,
+        119121.9,
+        105700
+      ],
+      "radius_mm": 768,
+      "half_length_mm": 1058,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 173.914,
+      "seed": 143
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -17330.0,
+        117618.9,
+        105700
+      ],
+      "radius_mm": 948,
+      "half_length_mm": 2217,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -169.581,
+      "seed": 144
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -23180.3,
+        116422.6,
+        105700
+      ],
+      "radius_mm": 885,
+      "half_length_mm": 1597,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -167.161,
+      "seed": 145
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -29036.7,
+        114952.1,
+        105700
+      ],
+      "radius_mm": 958,
+      "half_length_mm": 2433,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -164.874,
+      "seed": 146
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -35547.7,
+        113046.2,
+        105700
+      ],
+      "radius_mm": 897,
+      "half_length_mm": 2257,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -162.465,
+      "seed": 147
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -40858.8,
+        111281.4,
+        105700
+      ],
+      "radius_mm": 769,
+      "half_length_mm": 1355,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -160.585,
+      "seed": 148
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -45303.3,
+        109648.5,
+        105700
+      ],
+      "radius_mm": 1002,
+      "half_length_mm": 1214,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -159.05,
+      "seed": 149
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -50633.9,
+        107497.8,
+        105700
+      ],
+      "radius_mm": 1011,
+      "half_length_mm": 2343,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -157.229,
+      "seed": 150
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -56864.3,
+        104742.1,
+        105700
+      ],
+      "radius_mm": 808,
+      "half_length_mm": 2481,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -155.081,
+      "seed": 151
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -61892.4,
+        102325.6,
+        105700
+      ],
+      "radius_mm": 765,
+      "half_length_mm": 1125,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -153.297,
+      "seed": 152
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -66231.1,
+        100058.0,
+        105700
+      ],
+      "radius_mm": 837,
+      "half_length_mm": 1952,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -151.682,
+      "seed": 153
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -70870.2,
+        97471.5,
+        105700
+      ],
+      "radius_mm": 1048,
+      "half_length_mm": 1134,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -149.862,
+      "seed": 154
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -75851.4,
+        94439.1,
+        105700
+      ],
+      "radius_mm": 889,
+      "half_length_mm": 2431,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -147.75,
+      "seed": 155
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -81064.6,
+        91006.3,
+        105700
+      ],
+      "radius_mm": 835,
+      "half_length_mm": 1818,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -145.345,
+      "seed": 156
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -84956.9,
+        88224.7,
+        105700
+      ],
+      "radius_mm": 777,
+      "half_length_mm": 1213,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -143.387,
+      "seed": 157
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -88359.1,
+        85611.5,
+        105700
+      ],
+      "radius_mm": 835,
+      "half_length_mm": 1183,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -141.539,
+      "seed": 158
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -92617.1,
+        82050.3,
+        105700
+      ],
+      "radius_mm": 830,
+      "half_length_mm": 2458,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -139.013,
+      "seed": 159
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -96591.4,
+        78466.2,
+        105700
+      ],
+      "radius_mm": 860,
+      "half_length_mm": 1058,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -136.445,
+      "seed": 160
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -100503.6,
+        74534.9,
+        105700
+      ],
+      "radius_mm": 968,
+      "half_length_mm": 2281,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -133.635,
+      "seed": 161
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -104121.4,
+        70575.4,
+        105700
+      ],
+      "radius_mm": 800,
+      "half_length_mm": 1082,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -130.79,
+      "seed": 162
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -106987.9,
+        67095.3,
+        105700
+      ],
+      "radius_mm": 993,
+      "half_length_mm": 1534,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -128.3,
+      "seed": 163
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -110710.8,
+        62030.9,
+        105700
+      ],
+      "radius_mm": 1012,
+      "half_length_mm": 2530,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -124.695,
+      "seed": 164
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -114488.7,
+        56130.3,
+        105700
+      ],
+      "radius_mm": 766,
+      "half_length_mm": 2454,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -120.519,
+      "seed": 165
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -117284.3,
+        51070.2,
+        105700
+      ],
+      "radius_mm": 793,
+      "half_length_mm": 1667,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -116.97,
+      "seed": 166
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -119391.3,
+        46649.8,
+        105700
+      ],
+      "radius_mm": 848,
+      "half_length_mm": 1440,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -113.906,
+      "seed": 167
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -121511.2,
+        41377.3,
+        105700
+      ],
+      "radius_mm": 901,
+      "half_length_mm": 2392,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -110.303,
+      "seed": 168
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -123461.4,
+        35553.7,
+        105700
+      ],
+      "radius_mm": 931,
+      "half_length_mm": 1542,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -106.378,
+      "seed": 169
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -124930.2,
+        29800.0,
+        105700
+      ],
+      "radius_mm": 854,
+      "half_length_mm": 2300,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -102.578,
+      "seed": 170
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -126135.6,
+        23254.3,
+        105700
+      ],
+      "radius_mm": 920,
+      "half_length_mm": 2420,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -98.347,
+      "seed": 171
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        -126859.2,
+        16767.2,
+        105700
+      ],
+      "radius_mm": 938,
+      "half_length_mm": 2123,
+      "tilt_deg": 90,
+      "tilt_toward_deg": -94.26,
+      "seed": 172
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "blocks": [
+        {
+          "kind": "box",
+          "center_mm": [
+            95776.4,
+            72441.9,
+            111500
+          ],
+          "half_mm": [
+            2000,
+            1750,
+            7500
+          ],
+          "yaw_deg": 135.0
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            72441.9,
+            95776.4,
+            111500
+          ],
+          "half_mm": [
+            2000,
+            1750,
+            7500
+          ],
+          "yaw_deg": 135.0
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            84109.2,
+            84109.2,
+            120500
+          ],
+          "half_mm": [
+            18500,
+            1750,
+            1500
+          ],
+          "yaw_deg": 135.0
+        }
+      ],
+      "seed": 173
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "blocks": [
+        {
+          "kind": "box",
+          "center_mm": [
+            12000.0,
+            119623.7,
+            111500
+          ],
+          "half_mm": [
+            2000,
+            1750,
+            7500
+          ],
+          "yaw_deg": -180.0
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            -12000.0,
+            119623.7,
+            111500
+          ],
+          "half_mm": [
+            2000,
+            1750,
+            7500
+          ],
+          "yaw_deg": -180.0
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            0.0,
+            119623.7,
+            120500
+          ],
+          "half_mm": [
+            14000,
+            1750,
+            1500
+          ],
+          "yaw_deg": -180.0
+        }
+      ],
+      "seed": 174
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "blocks": [
+        {
+          "kind": "box",
+          "center_mm": [
+            -126644.3,
+            11500.0,
+            111500
+          ],
+          "half_mm": [
+            2000,
+            1750,
+            7500
+          ],
+          "yaw_deg": -90.0
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            -126644.3,
+            -11500.0,
+            111500
+          ],
+          "half_mm": [
+            2000,
+            1750,
+            7500
+          ],
+          "yaw_deg": -90.0
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            -126644.3,
+            0.0,
+            120500
+          ],
+          "half_mm": [
+            13500,
+            1750,
+            1500
+          ],
+          "yaw_deg": -90.0
+        }
+      ],
+      "seed": 175
+    },
+    {
+      "look": "cliff",
+      "fill_color": [
+        0.472,
+        0.434,
+        0.39,
+        1.0
+      ],
+      "points_mm": [
+        [
+          66000,
+          385250
+        ],
+        [
+          73000,
+          383000
+        ],
+        [
+          80000,
+          382500
+        ],
+        [
+          87000,
+          383250
+        ]
+      ],
+      "half_width_mm": 4500,
+      "z_mm": [
+        170000,
+        205000
+      ],
+      "seed": 176
+    },
+    {
+      "look": "cliff",
+      "fill_color": [
+        0.472,
+        0.434,
+        0.39,
+        1.0
+      ],
+      "points_mm": [
+        [
+          -387000,
+          247994
+        ],
+        [
+          -385250,
+          239994
+        ],
+        [
+          -384750,
+          219994
+        ],
+        [
+          -385500,
+          199994
+        ],
+        [
+          -387750,
+          191994
+        ]
+      ],
+      "half_width_mm": 4500,
+      "z_mm": [
+        170000,
+        205000
+      ],
+      "seed": 177
     }
   ],
   "terrain_paints": [
