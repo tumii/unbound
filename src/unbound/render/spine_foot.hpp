@@ -66,7 +66,9 @@ struct TubeRootSocket {
 
 /// \brief The spine ridge as drawn (mm, body frame; negative inside): `spineRidgeOutsideMm(suit,
 ///   r, f, u, rear_inset_mm)` united smoothly with one neck per main pod, so every main trunk
-///   leaves the foot through a neck wider than itself that tapers into it.
+///   leaves the foot through a neck wider than itself that tapers into it, and with one socket
+///   per tube slot row whose root lies where the ridge is inset (`tubeRootSockets`), so the
+///   resting tubes leave a block of the ridge rather than stand off it.
 /// \pre `suit` valid; `rear_inset_mm` as `spineRidgeRearMm` (render/pack_ridge.hpp).
 /// \detail With `S = spineRidgeOutsideMm(suit, r, f, u, rear_inset_mm)`, `k =
 ///   k_spine_foot_fillet_blend_mm`, `t = k_pack_shell_mm`, `smin_k` and `smax_k` as
@@ -79,20 +81,31 @@ struct TubeRootSocket {
 ///   round cone from the sphere of that radius on `point` to the sphere of
 ///   `k_spine_foot_fillet_radius_mm` on `tip = point + k_spine_foot_fillet_length_mm * tangent`
 ///   (the hull of the two spheres). `C` is the necks' union: each mirror pair by `smin_k`, the
-///   pairs then folded by `smin_k` in the order of `suitThrusters`. The value is `max(smin_k(S,
-///   smax_{2 t}(C, c)), min(S, max(c, P - f, B - u)))`, `P = L.backpack_rear` the pack's rear
-///   plane (`L` as render/pack_ridge.hpp), `B = spineRidgeBottomMm(suit)`. Consequences:
-///   - at most `S` everywhere;
-///   - exactly `S` wherever `C >= S + k`;
+///   pairs then folded by `smin_k` in the order of `suitThrusters`.
+///   With the sockets of `tubeRootSockets(suit, rear_inset_mm)`, `S` is replaced everywhere below
+///   by `S' = smin_{2t}(S, smax_{2t}(rbox_1, c), smax_{2t}(rbox_2, c), ...)` (folded left to
+///   right; `rbox_i` the exact distance to socket `i`'s box with its edges rounded by `2t`,
+///   `t = k_pack_shell_mm`); without sockets `S' = S`, and the value is the one below unchanged.
+///   The value is `max(smin_k(S', smax_{2 t}(C, c)), min(S', max(c, P - f, B - u)))`, `P =
+///   L.backpack_rear` the pack's rear plane (`L` as render/pack_ridge.hpp), `B =
+///   spineRidgeBottomMm(suit)`; `S'` on a suit without necks. Consequences:
+///   - at most `S'` everywhere;
+///   - exactly `S'` wherever `C >= S' + k`;
+///   - at `rear_inset_mm == 0` (and on the light at every inset) the value is the socketless one;
+///   - every point of each socketed row's inner end disc rim, `(±base.right, base.forward +
+///     radius cos a, base.up + radius sin a)`, has a value of at most 2 mm (measured: medium
+///     1.06, heavy 1.85; the columns' carve lifts it from 0), and its centre is inside;
+///   - no point behind `P` (`f < P`) is inside; no point with `exhaustCarveMm > -k_pack_cell_mm`
+///     is inside; `spineRidgeDrawnBounds` still holds every inside point;
 ///   - `C` is at least the least neck's distance less `k`: `smin_k` is at least the smaller of
 ///     its two values less `k / 4`, a pair's union is one such step and the fold adds one per
 ///     further pair, and a suit has at most four main pods a side. So at every point farther
 ///     than `k_spine_foot_fillet_reach_mm + 2 k` from every main root's `point`, `C >= k`, and
-///     there the value is `S` where `S <= 0` and positive where `S > 0`: the drawn zero set is
-///     the ridge's;
-///   - not negative where `c > 0` and `S >= 0`, so, as the ridge itself, at no point with
+///     there the value is `S'` where `S' <= 0` and positive where `S' > 0`: the drawn zero set
+///     is the socketed ridge's;
+///   - not negative where `c > 0` and `S' >= 0`, so, as the ridge itself, at no point with
 ///     `exhaustCarveMm > -k_pack_cell_mm` (no neck inside a firable column);
-///   - not negative where `f < P` and `S >= 0`: the necks add nothing behind the rear plane,
+///   - not negative where `f < P` and `S' >= 0`: the necks add nothing behind the rear plane,
 ///     where the stows lie;
 ///   - every point below `B` is outside, as the ridge's;
 ///   - negative at `point + (k_spine_foot_fillet_length_mm / 2) * tangent` of every main root
