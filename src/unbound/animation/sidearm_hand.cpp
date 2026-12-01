@@ -67,20 +67,61 @@ HandAxes sidearmLinkHandAxes(suit::SuitType suit, BoneFrame const& right_forearm
                     .up = boneDirection(right_forearm, detail::levelUp(hull.axis, hull.side))};
 }
 
+Length sidearmArmourExit(suit::SuitType suit, BoneFrame const& right_forearm,
+                         Vec3<Length> const& from, Vec3<double> const& dir) {
+    ForearmHull const hull = forearmHull(suit, BodySide::k_right);
+    Vec3<Length> const rel = from - right_forearm.origin;
+    Vec3<double> const x0{dot(rel, right_forearm.right).numerical_value_in(mm),
+                          dot(rel, right_forearm.forward).numerical_value_in(mm),
+                          dot(rel, right_forearm.up).numerical_value_in(mm)};
+    Vec3<double> const v{dot(dir, right_forearm.right), dot(dir, right_forearm.forward),
+                         dot(dir, right_forearm.up)};
+    double const r0 = hull.elbow_outer_radius.numerical_value_in(mm);
+    double const slope =
+        (hull.front_outer_radius - hull.elbow_outer_radius).numerical_value_in(mm) /
+        hull.front_along.numerical_value_in(mm);
+    double const t0 = dot(x0, hull.axis);
+    double const tv = dot(v, hull.axis);
+    Vec3<double> const p0 = x0 - hull.axis * t0;
+    Vec3<double> const pv = v - hull.axis * tv;
+    double const c0 = r0 + slope * t0;
+    double const cv = slope * tv;
+    double const a = dot(pv, pv) - cv * cv;
+    double const b = 2.0 * (dot(p0, pv) - c0 * cv);
+    double const c = dot(p0, p0) - c0 * c0;
+    double const disc = std::sqrt(std::max(0.0, b * b - 4.0 * a * c));
+    double const d = std::max((-b + disc) / (2.0 * a), (-b - disc) / (2.0 * a));
+    return d * mm;
+}
+
+SidearmForkWidths sidearmForkWidths(suit::SuitType suit, BoneFrame const& right_forearm,
+                                    Vec3<Length> const& pivot, Vec3<double> const& q) {
+    Length const extra =
+        MilliMeterF64{k_sidearm_ring_bar_radius} + MilliMeterF64{k_sidearm_fork_joint_gap};
+    Length const least = MilliMeterF64{k_sidearm_fork_half_width_min};
+    return SidearmForkWidths{
+        .plus = std::max(sidearmArmourExit(suit, right_forearm, pivot, q) + extra, least),
+        .minus = std::max(sidearmArmourExit(suit, right_forearm, pivot, q * -1.0) + extra, least)};
+}
+
 SidearmRing sidearmRing(Vec3<Length> const& pivot, Vec3<Length> const& attach,
-                        Vec3<double> const& axle) {
+                        Vec3<double> const& axle, SidearmForkWidths const& widths) {
     Vec3<double> const u = normalized(attach - pivot);
     Vec3<double> const q = normalized(axle - u * dot(axle, u));
     Length const h = MilliMeterF64{k_sidearm_ring_width} * 0.5;
+    Length const r =
+        std::max(Length{magnitude(attach - pivot) - MilliMeterF64{k_sidearm_fork_knee}}, Length{});
     Vec3<Length> const front_centre = attach - u * h;
+    constexpr std::size_t k_n = k_sidearm_ring_arc_segments;
     SidearmRing ring{};
-    ring.points[0] = pivot - q * h;
-    ring.points[1] = pivot + q * h;
-    for (std::size_t j = 0; j <= k_sidearm_ring_arc_segments; ++j) {
-        double const a = std::numbers::pi * static_cast<double>(j) /
-                         static_cast<double>(k_sidearm_ring_arc_segments);
-        ring.points[2 + j] = front_centre + (q * std::cos(a) + u * std::sin(a)) * h;
+    ring.points[0] = pivot - q * widths.minus;
+    ring.points[1] = pivot + q * widths.plus;
+    ring.points[2] = ring.points[1] + u * r;
+    for (std::size_t j = 0; j <= k_n; ++j) {
+        double const a = std::numbers::pi * static_cast<double>(j) / static_cast<double>(k_n);
+        ring.points[3 + j] = front_centre + (q * std::cos(a) + u * std::sin(a)) * h;
     }
+    ring.points[4 + k_n] = ring.points[0] + u * r;
     return ring;
 }
 
@@ -125,8 +166,13 @@ SidearmSnapPose sidearmSnapPose(suit::SuitType suit, weapon::WeaponType w,
         gun.half_extents = rest.half_extents;
         gun.center = gun.center + (attach - sidearmAttachPoint(gun, w));
     }
+    Vec3<Length> const attach = sidearmAttachPoint(gun, w);
+    Vec3<double> const u = normalized(attach - pivot);
+    Vec3<double> const q = normalized(k - u * dot(k, u));
     return SidearmSnapPose{
-        .gun = gun, .ring = sidearmRing(pivot, sidearmAttachPoint(gun, w), k), .pivot = pivot};
+        .gun = gun,
+        .ring = sidearmRing(pivot, attach, k, sidearmForkWidths(suit, right_forearm, pivot, q)),
+        .pivot = pivot};
 }
 
 double sidearmDrawHandShare(double t) {

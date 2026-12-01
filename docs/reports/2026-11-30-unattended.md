@@ -1,6 +1,6 @@
 # Unattended run 2026-11-30
 
-Next: D16, O5
+Next: D17, O6
 
 ## Decisions
 - D1: PLAN-tutorial-prompts runs before PLAN-tutorial-legs (both edit `src/unbound/tutorial/steps.hpp`; sequential avoids a conflict resolution the orchestrator may not write).
@@ -19,12 +19,14 @@ Next: D16, O5
 - D13: backside-leftovers-paths runs although slivers (its predecessor) is parked: with item (b) of ISSUE 26-11-17-02 still open, paths closes only item (a), keeps the issue file and the link line in `tubes_a_switch.sh`; runs in parallel with mapfixes-arx-towns (disjoint).
 - D14: the planner writes plans and the orchestrator commits them, so the watcher now watches the working tree. Nine ready plans committed together; mapfixes-stalactite-gates-floor (map) and sidearm-fork-link (forearm render) run as the two lanes, disjoint. Queue: heavy-bullet-sound, slivers (kept branch), caps, weapon-drawn-parts-split, arx-alley-facade-carves, tutorial-pillars.
 - D15: after heavy-bullet-sound, mapfixes-arx-alley-facade-carves (map) takes the free lane beside sidearm-fork-link; PLAN-logo-animation (new, art-ultra) committed and queued.
+- D16: sidearm-fork-link merged with the tester's second contract gap (the snap pose's bar direction meeting `sidearmArmourExit`'s new direction precondition) filed as ISSUE 26-12-01-09 instead of a header promise, since the coder showed it holds only on sampled poses, not by construction.
 
 ## Open points
 - O1: P-REN-140 step 2 named "shoulder tops"; the shoulder balls are limb skin and stay plain. The step now says yoke tops; a follow-up for the caps is yours to decide (backlog).
 - O2: the stalactite ring stones now stand chest-high instead of knee-to-hip (D8); judge the look in P-MAP-116, or say if you prefer lower stones with a physics change to lying round solids instead.
 - O3: the stalactite cliff bands, now in the wall's tone, are hard to find from the plateau or a bowl (critic); a slightly different tone would make them landmarks again. P-MAP-116 (b) asks.
 - O4: PLAN-backside-leftovers-slivers needs a planner revision: either a rule that also handles bands on the faceted outline, or criterion 5 relaxed to sub-pixel bands only (then the kept branch can merge as is). Evidence: generated/sv/backside-slivers/ (20 shots, diag/ 4 more; the before set in backside-foot-art/ predates pose changes, so a strict before from main is still to shoot). The critic also saw MERC heavy pack bars poking through the back plate (filed, 26-12-01-07); its other note, that --body-color does not reach the CORE body, matches the player colour painting only stripes and shells, so it is not filed.
+- O5: the side-arm fork, now drawn at rest, reads as a grey outline box around the gun from front and chase cameras and its 1 px legs shimmer at 720p (critic should-fix, outside the plan; ISSUE 26-12-01-08). Judge it in P-ARM-82 and say whether it needs a presentation plan.
 
 ## Plans
 
@@ -84,3 +86,8 @@ Checklist: STATUS unchanged (summary still holds); status/maps touched (ubd_stal
 The revolver fires the pistol cue lowered by one shared factor plus a low thump; the heavy round's fly-by band is lowered by the same factor. Low pair, no fix rounds; reviewer nits only (the 100 ms fly-by window comes from the plan, a ragged Doxygen wrap). Nothing visible, no critic.
 MERGED 4f22eb6, 901 unit + 17 smoke.
 Checklist: STATUS unchanged (summary holds); status/combat touched (revolver sound); issues unchanged; PLAYTEST touched (P-AUD-18); KEYS unchanged; MAP unchanged (no new header or BUILD edge); plan deleted; worktree removed; no journals.
+
+### PLAN-sidearm-fork-link
+The side-arm link is a knee fork whose legs leave the forearm armour on both sides; it is drawn at rest and on the arc and hidden in the hand, and clears gun, hands, body and armour at rest within 1 mm. One header-only round closing a reviewer contract gap (`sidearmArmourExit` direction precondition), outside the budget; tester reran green. Reviewer mergeable; critic mergeable after a 39-shot close-up batch (should-fix: outline look, shimmer, bar entering armour without a collar; filed). First person unphotographed.
+MERGED 54635dc, 902 unit + 17 smoke.
+Checklist: STATUS unchanged (summary holds); status/animation touched (side-arm link); issues touched (26-11-29-06 trimmed and retitled, 26-12-01-08 and -09 filed with links); PLAYTEST touched (P-ARM-82); KEYS unchanged; MAP unchanged (new test target only); plan deleted; worktree removed; no journals.

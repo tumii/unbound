@@ -291,7 +291,9 @@ def frame_svg(t: float, width: int, height: int, background: str | None = None) 
     Each actor with opacity > 0 has a mask "f-<actor id>-m" holding one
     <g transform="pose_transform(actor.pose)"> with its strokes (dashed by the drawing rule), and a
     group <g id="f-<actor id>" opacity="f(opacity)"> holding the masked rect in glow_rgb(t). The
-    shield adds its fill path at the fill opacity behind its edge."""
+    shield is the exception: it is drawn while its draw or its opacity is above 0, its group has
+    opacity 1, and its black fill path (make_logo.shield_path()) carries the fill opacity behind
+    the edge, whose dash follows the drawing rule with the shield's draw."""
 ```
 
 `tools/logo/make_logo_anim.py`:
@@ -337,7 +339,7 @@ None.
 ## Acceptance criteria
 
 - `python3 tools/logo/make_logo_anim.py --stills generated/logo_anim/stills` writes one PNG per `still_times()` entry, 1280x720 each.
-- `python3 tools/logo/make_logo_anim.py --video generated/logo_anim` writes 721 PNG frames (11 s plus a 1000 ms hold at 60 fps) and `unbound_logo_anim.mp4`, 1920x1080 at 60 fps, 12 s long (`ffprobe` reads it).
+- `python3 tools/logo/make_logo_anim.py --video generated/logo_anim` writes 721 PNG frames (11 s plus a 1000 ms hold at 60 fps) and `unbound_logo_anim.mp4`, 1920x1080 at 60 fps, 721 frames, about 12.02 s long (`ffprobe` reads it).
 - `scene(DURATION_S)`: every letter at `final_pose`, opacity 1, draw 1; the shield's draw and opacity 1; every prop at opacity 0; `glow_rgb` equals `GLOW`.
 - `frame_svg(DURATION_S, …)` carries, for each letter, the transform `pose_transform(final_pose(name))`, and `#8fd6a0` as the fill of every glowing rect.
 - The faction colours come from `team_palette.hpp` through `faction_effect_rgb`. No hex literal of a faction colour appears in `tools/logo/`.
