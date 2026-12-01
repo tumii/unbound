@@ -644,6 +644,7 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/modelling:drawn_weapon_parts",
         ":human_arm_types",
         ":reload_pose",
         ":speed_lance_pose",
@@ -684,6 +685,7 @@ cc_library(
     hdrs = ["weapon_motion.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/modelling:drawn_weapon_parts",
         ":arm_ready",
         ":body_motion",
         ":forearm_mount",
@@ -841,6 +843,7 @@ cc_library(
     hdrs = ["arm_layout.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/modelling:drawn_weapon_parts",
         ":arm_ready",
         ":arm_rig",
         ":body",
@@ -1723,6 +1726,7 @@ cc_test(
     name = "weapon_motion_test",
     srcs = ["weapon_motion_test.cc"],
     deps = [
+        "//unbound/modelling:drawn_weapon_parts",
         ":arm_ready",
         ":arm_rig",
         ":baton_parts",
@@ -1878,6 +1882,7 @@ cc_test(
     name = "reload_motion_test",
     srcs = ["reload_motion_test.cc"],
     deps = [
+        "//unbound/modelling:drawn_weapon_parts",
         ":body_motion",
         ":human_arm",
         ":reload_pose",
@@ -1933,6 +1938,7 @@ cc_test(
     name = "sidearm_reload_test",
     srcs = ["sidearm_reload_test.cc"],
     deps = [
+        "//unbound/modelling:drawn_weapon_parts",
         ":grip_point",
         ":hand",
         ":human_arm",
@@ -2496,6 +2502,7 @@ cc_test(
     name = "sidearm_snap_test",
     srcs = ["sidearm_snap_test.cc"],
     deps = [
+        "//unbound/modelling:drawn_weapon_parts",
         ":body",
         ":body_motion",
         ":forearm_mount",
