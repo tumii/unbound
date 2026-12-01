@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The baked maps/ubd_tutorial.ubdmap against the layout's relations: the extruded 2D strip and
 // its profile bands, the valley under the 2D gap that is the bowl between B and C, the volcano's
 // one mountain with a round crater pit and no groove at the valley, the C-D band,

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The baked maps/ubd_skatepark.ubdmap, checked as relations against its documented layout: the
 // extent, the flag positions and the tunnel/pipe heights are the map's contract; everything else is
 // a relation (symmetry, slab thickness, clearances, joins). Solidity at a point is any structure

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include "src/unbound/ui/match_summary_layout.hpp"
 
 #include <gtest/gtest.h>

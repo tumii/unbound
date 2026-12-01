@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The cave's own baked integration fixture, on the testbed_map_test.cc
 // pattern: an in-test builder of the SAME geometry maps/ubd_cave_source/gen_cave.py
 // authors, checked against the actual compiled maps/ubd_cave.ubdmap -- compiler

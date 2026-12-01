@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Callouts through the map pipeline: manifest parse, bake validation, orientation,
 // serializeManifest/exportMap, the .ubdmap round trip and a bake-save-load-lookup smoke.
 

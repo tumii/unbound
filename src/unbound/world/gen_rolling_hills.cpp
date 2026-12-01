@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // DEPRECATED, out of the map pipeline. The shipped map is now compiled from
 // authorable source (maps/ubdev_rolling_hills_source/ubdev_rolling_hills.json + its PNG)
 // by world/map_compile; regenerate with that tool, not this one. Kept only as

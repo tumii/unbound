@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The hand-edited default `raindance_ta`, probed through loadMap and structureContainsPoint: each
 // base is one closed block running into a round back, with two side ramps up to the roof, a flatter
 // front ramp up to the closed front and six one-piece antennas; each flag tower is one tapered box

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include "src/unbound/ui/event_log.hpp"
 
 #include <gtest/gtest.h>

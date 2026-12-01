@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The baked maps/ubd_drop.ubdmap (acceptance criteria 17 to 21), checked as relations:
 // the play circle and the structure census use the documented numbers; tower heights are
 // read from one rest level (corner top - 10 m); footprints are sampled on a 0.25 m grid. No tower
