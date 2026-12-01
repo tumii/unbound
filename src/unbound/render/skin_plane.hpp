@@ -20,6 +20,7 @@ inline constexpr float k_skin_plane_girth_mm = 1200.0f;
 ///   (engineering, measured: the limit lies clear of the sloped walls beside the neck recess of the
 ///   heavy's anvil, which stand 43° to 46° from upright, so each maps whole from above; of the
 ///   limits from 44° to 59° it leaves the least mailed torso area within 1.5° of itself there).
+// ISSUE 26-12-01-02 Ragged ring/top seam fragments at the neck root and the pelvis top
 inline constexpr double k_skin_top_min_up = 0.64278760968653933;
 
 /// \brief How a mail triangle maps its skin.

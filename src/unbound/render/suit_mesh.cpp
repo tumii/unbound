@@ -2898,6 +2898,7 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
         if (!skinOnSuit(style.skin, layout.scale_mail) || !scaleMailCovers(part.kind)) continue;
         FrameOffsetMm const joint =
             skeleton.joint[toUnderlying(bodyPartBones(part.kind, part.side).bone)];
+        // ISSUE 26-12-01-04 DEEP light: the torso draws no scale pattern
         planeMapSkin(meshes[i].base, joint,
                      part.kind == BodyPartKind::k_chest ? anvil_box : std::optional<SkinBox>{});
     }
@@ -2924,6 +2925,9 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
             } else {
                 bakeSkinRing(slot, MeshAxis::k_neg_y);
             }
+            // ISSUE 26-12-01-01 DEEP heavy: the anvil-top block's step edge cuts the flat-mapped
+            // scales ISSUE 26-12-01-03 DEEP heavy: stippled glint on ridge ledges narrower than a
+            // scale
             planeMapSkin(slot, chest_joint, anvil_box);
             if (layout.abdomen_chevrons > 0) {
                 plates = spineChevrons(suit, layout, chest_joint, inset);
