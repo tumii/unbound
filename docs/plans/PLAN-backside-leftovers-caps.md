@@ -1,6 +1,6 @@
 # PLAN-backside-leftovers-caps: the faction skin on the shoulder balls
 
-Status: ready
+Status: draft (parked by the orchestrator: the art critic found all 45 before/after stills pixel-identical; the shoulder ball (0.6 of the core joint radius) sits 16 to 27 mm inside the upper arm's cap on every suit, so it is never visible on a living suit, and the bald cap is the upper arm's own shoulder end where its pattern runs to its pole. Needs a planner revision aimed at the arm cap. The implemented branch `worktree-agent-a8ba53d67a9d735dd` is kept unmerged (reviewer mergeable for the code); stills under generated/sv/backside-leftovers-caps/ with before/)
 Pair: art-ultra (judged by how the shoulders look; the code is one render loop and its contract text)
 Backlog source: the developer's decision on open point O1 of `docs/reports/2026-11-30-unattended.md` ("P-REN-140 step 2 named shoulder tops; the shoulder balls are limb skin and stay plain … a follow-up for the caps is yours to decide"): planned now, under the umbrella `docs/plans/PLAN-backside-leftovers.md`.
 Concept sources: none (render look). `docs/background/` is unaffected: each faction keeps its own pattern.
