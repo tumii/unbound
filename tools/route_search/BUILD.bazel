@@ -46,3 +46,19 @@ cc_library(
         "//unbound/state:world",
     ],
 )
+
+# The spawn grid, the seed family and the parallel coarse-to-fine pattern search.
+cc_library(
+    name = "route_search_lib",
+    testonly = True,
+    srcs = ["route_search.cpp"],
+    hdrs = ["route_search.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":route",
+        ":route_run",
+        "//src/unbound/rules:spawn_select",
+        "//src/unbound/world:map_data",
+        "//unbound/common:suit",
+    ],
+)
