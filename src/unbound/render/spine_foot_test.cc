@@ -28,6 +28,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/suit/armor.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/body_proportions.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
@@ -35,6 +36,7 @@
 #include "unbound/modelling/suit/suit_thrusters.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
 #include "unbound/modelling/suit/thruster_placement.hpp"
+#include "unbound/modelling/suit/tube_arms.hpp"
 
 namespace unbound::render3d {
 namespace {
@@ -149,12 +151,23 @@ TEST_P(SpineFootTest, FarFromEveryMainRootTheDrawnZeroSetIsTheRidges) {
     ASSERT_FALSE(roots.empty());
     double const far = k_spine_foot_fillet_reach_mm + (2.0 * k_spine_foot_fillet_blend_mm);
     int checked = 0;
+    double const socket_reach = 2.0 * k_pack_shell_mm;
     for (double const inset : insets(suit)) {
         SCOPED_TRACE(inset);
+        std::vector<TubeRootSocket> const sockets = tubeRootSockets(suit, inset);
         forDrawnGrid(suit, k_step, [&](double r, double f, double u) {
             V3 const p{r, f, u};
             for (auto const& [point, tangent] : roots) {
                 if (distance(p, point) <= far) return;
+            }
+            std::array<double, 3> const at{r, f, u};
+            for (TubeRootSocket const& socket : sockets) {
+                bool near = true;
+                for (std::size_t i = 0; i < 3; ++i) {
+                    near = near && at[i] > socket.low[i] - socket_reach &&
+                           at[i] < socket.high[i] + socket_reach;
+                }
+                if (near) return;
             }
             ++checked;
             double const ridge = spineRidgeOutsideMm(suit, r, f, u, inset);
@@ -402,6 +415,195 @@ TEST_P(SpineFootTest, TheMeshDrawsTheFlareBelowTheFloor) {
         V3 const p = bodyPoint(v, chest);
         return p[2] < floor && std::fabs(p[0]) > foot;
     }));
+}
+
+// --- tubeRootSockets ---
+
+// The DEEP inset `k_plate_seat_gap + 3 plate_thickness` of `suit`.
+double deepInset(suit::SuitType suit) {
+    return whole(k_plate_seat_gap) + (3.0 * whole(armorLayout(suit).plate_thickness));
+}
+
+// The room `spineRidgeRearMm`'s precondition leaves `suit`'s inset.
+double insetRoom(suit::SuitType suit) {
+    return std::min(coreBack(suit, topOf(suit)), coreBack(suit, floorOf(suit))) +
+           k_spine_ridge_sink_mm - rearPlane(suit);
+}
+
+// The right tube of `suit`'s `slot` row.
+TubeArmGeometry const& rowTube(suit::SuitType suit, StowSlot slot) {
+    return k_tube_rows[static_cast<std::size_t>(suit)]
+        .slots[static_cast<std::size_t>(slot)]
+        ->right_tube;
+}
+
+// The 72 rim points of the row's inner end disc on side `sign` (+1 right, -1 left).
+std::vector<V3> discRim(TubeArmGeometry const& tube, double sign) {
+    std::vector<V3> rim;
+    double const radius = whole(tube.radius);
+    for (int k = 0; k < 72; ++k) {
+        double const a = 2.0 * std::numbers::pi * k / 72.0;
+        rim.push_back({sign * whole(tube.base.right),
+                       whole(tube.base.forward) + (radius * std::cos(a)),
+                       whole(tube.base.up) + (radius * std::sin(a))});
+    }
+    return rim;
+}
+
+V3 discCentre(TubeArmGeometry const& tube, double sign) {
+    return {sign * whole(tube.base.right), whole(tube.base.forward), whole(tube.base.up)};
+}
+
+bool holds(TubeRootSocket const& box, V3 const& p) {
+    for (std::size_t i = 0; i < 3; ++i) {
+        if (p[i] < box.low[i] || p[i] > box.high[i]) return false;
+    }
+    return true;
+}
+
+constexpr std::array<suit::SuitType, 2> k_socketed = {suit::SuitType::k_medium,
+                                                      suit::SuitType::k_heavy};
+
+TEST_P(SpineFootTest, NoSocketAtInsetZero) {
+    EXPECT_TRUE(tubeRootSockets(GetParam(), 0.0).empty());
+}
+
+TEST(TubeRootSocketsTest, TheLightHasNoSocketAtAnyLegalInset) {
+    suit::SuitType const suit = suit::SuitType::k_light;
+    double const room = insetRoom(suit);
+    std::vector<double> legal{room / 2.0};
+    if (deepInset(suit) < room) legal.push_back(deepInset(suit));
+    for (double const inset : legal) {
+        SCOPED_TRACE(inset);
+        EXPECT_TRUE(tubeRootSockets(suit, inset).empty());
+    }
+}
+
+TEST(TubeRootSocketsTest, AtTheDeepInsetTheMediumAndHeavyHaveTheMediumSlotRowsSocketOnly) {
+    for (suit::SuitType const suit : k_socketed) {
+        SCOPED_TRACE(static_cast<int>(suit));
+        std::vector<TubeRootSocket> const sockets = tubeRootSockets(suit, deepInset(suit));
+        ASSERT_EQ(sockets.size(), 1u);
+        TubeRootSocket const& box = sockets[0];
+        for (double const sign : {1.0, -1.0}) {
+            for (V3 const& p : discRim(rowTube(suit, StowSlot::k_medium), sign)) {
+                EXPECT_TRUE(holds(box, p)) << p[0] << " " << p[1] << " " << p[2];
+            }
+            EXPECT_FALSE(holds(box, discCentre(rowTube(suit, StowSlot::k_small), sign)));
+        }
+    }
+}
+
+TEST(TubeRootSocketsTest, EverySocketIsMirrorSymmetricRearOnThePackPlaneAndInsideTheRidgeBounds) {
+    for (suit::SuitType const suit : k_socketed) {
+        SCOPED_TRACE(static_cast<int>(suit));
+        PackBounds const bounds = spineRidgeBounds(suit);
+        std::vector<TubeRootSocket> const sockets = tubeRootSockets(suit, deepInset(suit));
+        ASSERT_FALSE(sockets.empty());
+        for (TubeRootSocket const& box : sockets) {
+            EXPECT_EQ(box.low[0], -box.high[0]);
+            EXPECT_DOUBLE_EQ(box.low[1], rearPlane(suit));
+            for (std::size_t i = 0; i < 3; ++i) {
+                EXPECT_LT(box.low[i], box.high[i]);
+                EXPECT_GE(box.low[i], bounds.low[i]) << i;
+                EXPECT_LE(box.high[i], bounds.high[i]) << i;
+            }
+        }
+    }
+}
+
+TEST(TubeRootSocketsTest, IsDeterministic) {
+    for (suit::SuitType const suit : k_socketed) {
+        std::vector<TubeRootSocket> const a = tubeRootSockets(suit, deepInset(suit));
+        std::vector<TubeRootSocket> const b = tubeRootSockets(suit, deepInset(suit));
+        ASSERT_EQ(a.size(), b.size());
+        for (std::size_t i = 0; i < a.size(); ++i) {
+            EXPECT_EQ(a[i].low, b[i].low);
+            EXPECT_EQ(a[i].high, b[i].high);
+        }
+    }
+}
+
+// --- spineRidgeDrawnOutsideMm with sockets ---
+
+TEST(SocketedRidgeTest, TheMediumSlotRootDiscsSitInTheDrawnRidge) {
+    for (suit::SuitType const suit : k_socketed) {
+        SCOPED_TRACE(static_cast<int>(suit));
+        double const inset = deepInset(suit);
+        TubeArmGeometry const& tube = rowTube(suit, StowSlot::k_medium);
+        for (double const sign : {1.0, -1.0}) {
+            for (V3 const& p : discRim(tube, sign)) {
+                EXPECT_LE(spineRidgeDrawnOutsideMm(suit, p[0], p[1], p[2], inset), 2.0)
+                    << p[0] << " " << p[1] << " " << p[2];
+            }
+            V3 const c = discCentre(tube, sign);
+            EXPECT_LT(spineRidgeDrawnOutsideMm(suit, c[0], c[1], c[2], inset), 0.0);
+        }
+    }
+}
+
+// Samples `check(r, f, u)` over each socket box of `suit` at its DEEP inset grown by `grow`.
+template <typename Check>
+void forSocketGrid(suit::SuitType suit, double grow, double step, Check const& check) {
+    for (TubeRootSocket const& box : tubeRootSockets(suit, deepInset(suit))) {
+        for (double r = box.low[0] - grow; r <= box.high[0] + grow; r += step) {
+            for (double f = box.low[1] - grow; f <= box.high[1] + grow; f += step) {
+                for (double u = box.low[2] - grow; u <= box.high[2] + grow; u += step) {
+                    check(r, f, u);
+                }
+            }
+        }
+    }
+}
+
+TEST(SocketedRidgeTest, NothingBehindTheRearPlaneIsInside) {
+    for (suit::SuitType const suit : k_socketed) {
+        SCOPED_TRACE(static_cast<int>(suit));
+        double const inset = deepInset(suit);
+        double const behind = rearPlane(suit) - 1.0;
+        std::vector<TubeRootSocket> const sockets = tubeRootSockets(suit, inset);
+        ASSERT_FALSE(sockets.empty());
+        for (TubeRootSocket const& box : sockets) {
+            for (double r = box.low[0]; r <= box.high[0]; r += 2.0) {
+                for (double u = box.low[2]; u <= box.high[2]; u += 2.0) {
+                    ASSERT_GE(spineRidgeDrawnOutsideMm(suit, r, behind, u, inset), 0.0)
+                        << r << " " << u;
+                }
+            }
+        }
+        int checked = 0;
+        forSocketGrid(suit, 2.0 * k_pack_shell_mm, 3.0, [&](double r, double f, double u) {
+            if (f >= rearPlane(suit)) return;
+            ++checked;
+            ASSERT_GE(spineRidgeDrawnOutsideMm(suit, r, f, u, inset), 0.0)
+                << r << " " << f << " " << u;
+        });
+        EXPECT_GT(checked, 0);
+    }
+}
+
+TEST(SocketedRidgeTest, NoSocketReachesIntoAFirableColumn) {
+    for (suit::SuitType const suit : k_socketed) {
+        SCOPED_TRACE(static_cast<int>(suit));
+        double const inset = deepInset(suit);
+        std::vector<ExhaustRay> const rays = suitExhaustRays(suit);
+        forSocketGrid(suit, 2.0 * k_pack_shell_mm, 3.0, [&](double r, double f, double u) {
+            if (exhaustCarveMm(rays, Vec3<double>{std::fabs(r), f, u}) <= -k_pack_cell_mm) return;
+            ASSERT_GE(spineRidgeDrawnOutsideMm(suit, r, f, u, inset), 0.0)
+                << r << " " << f << " " << u;
+        });
+    }
+}
+
+TEST(SocketedRidgeTest, TheSocketedRidgeMirrorsExactly) {
+    for (suit::SuitType const suit : k_socketed) {
+        double const inset = deepInset(suit);
+        forSocketGrid(suit, 2.0 * k_pack_shell_mm, 3.0, [&](double r, double f, double u) {
+            ASSERT_EQ(spineRidgeDrawnOutsideMm(suit, r, f, u, inset),
+                      spineRidgeDrawnOutsideMm(suit, -r, f, u, inset))
+                << r << " " << f << " " << u;
+        });
+    }
 }
 
 }  // namespace
