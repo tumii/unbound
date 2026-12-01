@@ -8313,6 +8313,31 @@ TEST(DeepSocketSmokeTest, TheDeepMediumsPackDrawsTheMediumSlotSocketsRearCentre)
     EXPECT_LE(nearest, k_pack_cell_mm);
 }
 
+// buildSuitMeshes' k_backpack armour clause on a socketed suit: the spine chevrons hang under
+// the lowest tube-root socket's box and lie outside the drawn ridge, at the DEEP inset.
+TEST(DeepSpineChevronTest, TheSpineChevronsHangUnderTheSocketOutsideTheDrawnRidge) {
+    for (suit::SuitType const suit : {suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        SCOPED_TRACE(static_cast<int>(suit));
+        double const inset = mmOf(k_plate_seat_gap + (3 * armorLayout(suit).plate_thickness));
+        std::vector<TubeRootSocket> const sockets = tubeRootSockets(suit, inset);
+        ASSERT_FALSE(sockets.empty());
+        double bottom = std::numeric_limits<double>::infinity();
+        for (TubeRootSocket const& socket : sockets) bottom = std::min(bottom, socket.low[2]);
+        std::size_t const pack = packIndex(suit);
+        ASSERT_LT(pack, suitCoreBody(suit).size());
+        EntityMeshData const& armour = factionLayers(suit, render::Faction::k_deep)[pack].armor;
+        ASSERT_FALSE(armour.vertices.empty());
+        FrameOffsetMm const chest =
+            suitSkeleton(suit).joint[static_cast<std::size_t>(Bone::k_chest)];
+        for (EntityVertex const& v : armour.vertices) {
+            V3 const p = bodyFramePoint(v, chest);
+            ASSERT_LE(p[2], bottom) << p[0] << " " << p[1] << " " << p[2];
+            ASSERT_GT(spineRidgeDrawnOutsideMm(suit, p[0], p[1], p[2], inset), 0.0)
+                << p[0] << " " << p[1] << " " << p[2];
+        }
+    }
+}
+
 // The triangle's face normal `cross(p1 - p0, p2 - p0)` (mesh axes, twice its area).
 V3 faceCross(EntityMeshData const& m, std::size_t tri) {
     V3 const p0 = pos(m, m.indices[3 * tri]);
