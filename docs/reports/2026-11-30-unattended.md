@@ -1,14 +1,17 @@
 # Unattended run 2026-11-30
 
-Next: D4, O1
+Next: D6, O2
 
 ## Decisions
 - D1: PLAN-tutorial-prompts runs before PLAN-tutorial-legs (both edit `src/unbound/tutorial/steps.hpp`; sequential avoids a conflict resolution the orchestrator may not write).
 
 - D2: tutorial-prompts merged without art critic: the scene viewer cannot show a tutorial phase; popups go to P-MOD-87.
 - D3: tutorial-legs and backside-leftovers-skin run in parallel (disjoint files); backside-leftovers-deep waits for skin (shared `suit_mesh.cpp`).
+- D4: backside-leftovers-skin: `k_skin_top_min_up` retuned from cos 45° to cos 50° in fix round 1 (the plan's one allowed knob); the saddle tear turned out to be a height step, not the limit; merged with four issue files (26-12-01-01..04) as the critic's verdict allowed.
+- D5: the scene viewer's close-camera body hide is recorded as a shooting pitfall in the maps status, not as an issue (it is the own-suit camera hide working as designed).
 
 ## Open points
+- O1: P-REN-140 step 2 named "shoulder tops"; the shoulder balls are limb skin and stay plain. The step now says yoke tops; a follow-up for the caps is yours to decide (backlog).
 
 ## Plans
 
@@ -21,3 +24,8 @@ Checklist: STATUS unchanged (summary still holds); status/modes.md touched: tuto
 Leg A's wall now runs from the roof onto pillar A's opened rim, B has a disc-jump catch tube, the rubber pads are grey and leg E has one orb hookable from D's centre. Normal pair, no fix rounds; reviewer nits only (two Python lines over 100 chars, a docstring wrap in `signs()`, a stale "east face" comment in `director_test.cc` `rideFirstWall`, criterion 5's 1 mm tolerance). No art critic: the plan asked for no scene shots.
 MERGED 6290587, 899 unit + 17 smoke.
 Checklist: STATUS unchanged (summary still holds); status/modes.md touched: tutorial bullet; issues unchanged; PLAYTEST touched: P-MAP-114; KEYS unchanged; MAP unchanged (no header); plan deleted; worktree removed; no journals.
+
+### PLAN-backside-leftovers-skin
+Up-facing torso mail and the heavy's anvil now take the faction skin flat from above at true scale; DEEP heavy's ridge ring is baked below the pack top, which removed the foot's comb streaks. Art-ultra pair, one fix round (knob to cos 50°, `suit_mesh_test` sharded 4 ways: 611 s to 217 s), critic round 2 mergeable; remaining seams filed as issues.
+MERGED c1e262d, 900 unit + 17 smoke.
+Checklist: STATUS unchanged (summary holds); status/presentation.md touched: skin patterns and DEEP ridge sentences; status/maps.md touched: scene viewer pitfall; issues touched: 26-11-25-07 and 26-11-26-01 closed, 26-12-01-01..04 filed with code links; PLAYTEST touched: P-REN-140 added, P-REN-132 known note removed; KEYS unchanged; MAP touched: `skin_plane` leaf, `spineAnvil`; plan deleted; worktree removed; no journals.
