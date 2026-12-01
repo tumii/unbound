@@ -2700,6 +2700,7 @@ cc_library(
 cc_test(
     name = "suit_mesh_test",
     timeout = "long",
+    shard_count = 4,
     srcs = ["suit_mesh_test.cc"],
     tags = [
         "manual",
