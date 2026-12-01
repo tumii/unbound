@@ -2552,8 +2552,8 @@ void expectSameBox(WeaponBoxPose const& want, WeaponBoxPose const& got) {
     }
 }
 
-// Engaged only while the gun is on its arc (hand share strictly between 0 and 1), then the link
-// of the snap pose; nullopt with the gun at rest or settled in the hand.
+// Engaged at rest and on the arc (hand share below 1), then the link of the snap pose; nullopt
+// with the gun settled in the hand.
 TEST(SidearmHarnessDrawTest, IsTheLinkOfTheSnapPoseOnTheDrawnRightArm) {
     TickPoint const now = tickFromNanos(k_pose_ns);
     int checked = 0;
@@ -2576,7 +2576,7 @@ TEST(SidearmHarnessDrawTest, IsTheLinkOfTheSnapPoseOnTheDrawnRightArm) {
                     sidearmHarnessDraw(state, presentation, aim, now, motion);
                 std::optional<double> const share = sidearmHandShare(state, presentation, now);
                 ASSERT_TRUE(share.has_value());
-                if (*share <= 0.0 || *share >= 1.0) {
+                if (*share >= 1.0) {
                     EXPECT_FALSE(draw.has_value());
                     ++checked;
                     continue;
@@ -2619,9 +2619,9 @@ TEST(SidearmHarnessDrawTest, IsNulloptWithoutASideArm) {
 }
 
 // Mid-draw (t = 0.45) and mid-put-away (t_s = 0.2) the gun is on its arc: the link is drawn, the
-// ring of the snap pose with the ring's bar radius and the mount colour. Settled on the side arm or
-// on another slot it is not drawn.
-TEST(SidearmHarnessDrawTest, IsDrawnOnlyWhileTheGunIsOnItsArc) {
+// ring of the snap pose with the ring's bar radius and the mount colour. Settled on another slot
+// it is drawn too; settled on the side arm (in the hand) it is not.
+TEST(SidearmHarnessDrawTest, IsDrawnAtRestAndOnTheArcAndHiddenInTheHand) {
     TickPoint const now = tickFromNanos(k_pose_ns);
     int engaged = 0;
     for (suit::SuitType const suit : k_mesh_suits) {
@@ -2636,7 +2636,7 @@ TEST(SidearmHarnessDrawTest, IsDrawnOnlyWhileTheGunIsOnItsArc) {
             return sidearmHarnessDraw(state, presentation, egoAim(state), now, BodyMotion{});
         };
         EXPECT_FALSE(settled(*side).has_value()) << suit::name(suit);
-        EXPECT_FALSE(settled(InventorySlot::k_melee).has_value()) << suit::name(suit);
+        EXPECT_TRUE(settled(InventorySlot::k_melee).has_value()) << suit::name(suit);
         for (bool const put_away : {false, true}) {
             SCOPED_TRACE(std::string(suit::name(suit)) + (put_away ? " put-away" : " draw"));
             PlayerState state = base;
@@ -2807,13 +2807,13 @@ TEST(ForearmMountsSmokeTest, MediumPistolDrawAndMeleeSwingRideTheForearms) {
             sidearmHarnessDraw(state, presentation, aim, now, motion);
         std::optional<double> const share = sidearmHandShare(state, presentation, now);
         ASSERT_TRUE(share.has_value());
-        if (*share <= 0.0 || *share >= 1.0) {
+        if (*share >= 1.0) {
             EXPECT_FALSE(link.has_value());
             continue;
         }
         ASSERT_TRUE(link.has_value());
         expectNearMm(sidearmAttachPoint(*box, weapon::WeaponType::k_pistol),
-                     link->ring.points[2 + (k_sidearm_ring_arc_segments / 2)], 1e-4);
+                     link->ring.points[3 + (k_sidearm_ring_arc_segments / 2)], 1e-4);
         ++samples;
     }
     EXPECT_GE(samples, 2);

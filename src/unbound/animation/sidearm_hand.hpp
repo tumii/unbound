@@ -13,7 +13,7 @@
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/suit/body.hpp"
 
-// The side arm in the right hand: its box in the closed hand, the ring link and the snap off the
+// The side arm in the right hand: its box in the closed hand, the fork link and the snap off the
 // forearm rest into the link hand, and the draw and put-away shares. Presentation only; pure.
 namespace unbound {
 
@@ -70,15 +70,13 @@ inline constexpr double k_sidearm_pin_depth_share = 0.5;
 ///   - `P0 - E` is parallel to `H.axis`;
 ///   - `dot(H.axis, d) > 0`;
 ///   - `0 < dot(P0 - H.elbow, H.axis) < H.front_along`;
-///   - with `k0 = unit(cross(A_r - P0, A_h - P0))`, both back-bar ends `P0 +- k0 *
-///     k_sidearm_ring_width / 2` lie inside the core right forearm capsule (the `k_forearm` part of
-///     `suitCoreBody(suit)`, right side): their distance from its axis segment is below the
-///     capsule's radius there.
+///   - `P0` lies strictly inside the armour cone of `sidearmArmourExit`: its distance from the
+///     line through `H.elbow` along `H.axis` is below `R(t)` at `t = dot(P0 - H.elbow, H.axis)`.
 ///   Pure.
 [[nodiscard]] Vec3<Length> sidearmPivot(suit::SuitType suit, weapon::WeaponType w,
                                         BoneFrame const& right_forearm);
 
-/// \brief The axes of the link hand, the open right hand the ring hands the side arm to: the
+/// \brief The axes of the link hand, the open right hand the link hands the side arm to: the
 ///   reference hand of `sidearmPivot` carried by `right_forearm`: `forward =
 ///   boneDirection(right_forearm, H.axis)`, `up = boneDirection(right_forearm,
 ///   detail::levelUp(H.axis, H.side))`, `H = forearmHull(suit, k_right)`. Unit, orthogonal; turn
@@ -86,32 +84,75 @@ inline constexpr double k_sidearm_pin_depth_share = 0.5;
 /// \pre `suit` valid; `right_forearm` orthonormal.
 [[nodiscard]] HandAxes sidearmLinkHandAxes(suit::SuitType suit, BoneFrame const& right_forearm);
 
-/// \brief Segments of the ring's round front end: 6.
+/// \brief Segments of the link's round front end: 6.
 inline constexpr std::size_t k_sidearm_ring_arc_segments = 6;
 
-/// \brief The ring's centreline as a closed loop of points: the back bar `points[0] ->
-///   points[1]`, the right side `points[1] -> points[2]`, the round front end `points[2] ..
-///   points[2
-///   + k_sidearm_ring_arc_segments]`, the left side back to `points[0]`.
+/// \brief Points of the link's centreline loop: back bar, two legs, two turn-ins and the round
+///   end's `k_sidearm_ring_arc_segments + 1` points: `k_sidearm_ring_arc_segments + 5`.
+inline constexpr std::size_t k_sidearm_ring_point_count = k_sidearm_ring_arc_segments + 5;
+
+/// \brief The link's centreline as a closed loop: `points[0]` the joint J-, `points[1]` the joint
+///   J+ (`points[0] -> points[1]` the back bar), `points[1] -> points[2]` the leg to the knee K+,
+///   `points[2] -> points[3]` the turn-in, `points[3] .. points[3 + N]` the round end (`N =
+///   k_sidearm_ring_arc_segments`), `points[3 + N] -> points[4 + N]` the turn-in to the knee K-,
+///   `points[4 + N] -> points[0]` the leg back to J-.
 struct SidearmRing {
-    std::array<Vec3<Length>, k_sidearm_ring_arc_segments + 3> points;
+    std::array<Vec3<Length>, k_sidearm_ring_point_count> points;
 };
 
-/// \brief The ring from the pin `pivot` to the attach point `attach`, its back bar along `axle`.
-/// \pre `|attach - pivot| > k_sidearm_ring_width`; `axle` unit and `|cross(axle, unit(attach -
-///   pivot))| >= 1e-3` (otherwise undefined).
-/// \detail `u = unit(attach - pivot)`; `q` = `axle` minus its `u` component, normalised; `h =
-///   k_sidearm_ring_width / 2`; `C = attach - u * h`. `points[0] = pivot - q * h`, `points[1] =
-///   pivot + q * h`, `points[2 + j] = C + (q * cos(pi * j / N) + u * sin(pi * j / N)) * h` for `j =
-///   0 .. N`, `N = k_sidearm_ring_arc_segments`. So `points[2 + N / 2] == attach` (the front end
-///   passes through the grip at the attach point), `points[2] = C + q * h`, `points[2 + N] = C - q
-///   * h`. Every point lies in the plane through `pivot` spanned by `q` and `u`; the back bar is
-///   centred on `pivot` and `k_sidearm_ring_width` long; consecutive points of the front end are
-///   `h * 2 sin(pi / (2 N))` apart. Pure.
-[[nodiscard]] SidearmRing sidearmRing(Vec3<Length> const& pivot, Vec3<Length> const& attach,
-                                      Vec3<double> const& axle);
+/// \brief How far each joint of the link sits from the pin along the back bar.
+struct SidearmForkWidths {
+    Length plus;
+    Length minus;
+};
 
-/// \brief The side arm on its link: the gun's box, the ring and the pin.
+/// \brief The distance from `from` along `dir` to the right forearm armour's outer surface, the
+///   armour carried by `right_forearm`.
+/// \pre `suit` valid; `right_forearm` orthonormal; `dir` unit; `from` strictly inside the armour
+///   cone below (true for `sidearmPivot` on every pose); `dir` not within the cone's half-angle of
+///   `H.axis`: with `v` below, `tv = dot(v, H.axis)` and `m = (H.front_outer_radius -
+///   H.elbow_outer_radius) / H.front_along`, `|v - H.axis * tv|^2 > (m * tv)^2` (the quadratic's
+///   leading coefficient positive; true for every `dir` perpendicular to `H.axis` in the rest
+///   frame); otherwise undefined.
+/// \detail In the rest frame of `H = forearmHull(suit, k_right)`: `x0 = H.elbow + (dot(from - O,
+///   F.right), dot(from - O, F.forward), dot(from - O, F.up))` and `v = (dot(dir, F.right),
+///   dot(dir, F.forward), dot(dir, F.up))`, `O`/`F` the origin and axes of `right_forearm` (the
+///   inverse of `forearmMountPoint`). The armour is the cone about `H.axis` through `H.elbow`
+///   with radius `R(t) = H.elbow_outer_radius + (H.front_outer_radius - H.elbow_outer_radius) *
+///   t / H.front_along` at axial distance `t = dot(x - H.elbow, H.axis)` (unclamped). Returns the
+///   larger root `d` of `|x(d) - H.elbow - H.axis * t(d)|^2 = R(t(d))^2`, `x(d) = x0 + v * d`:
+///   the point `from + dir * d` lies on the cone, every point between `from` and it inside. Moving
+///   `right_forearm`, `from` and `dir` by one rigid motion leaves the result unchanged. Pure.
+[[nodiscard]] Length sidearmArmourExit(suit::SuitType suit, BoneFrame const& right_forearm,
+                                       Vec3<Length> const& from, Vec3<double> const& dir);
+
+/// \brief The joints of the link from the pin `pivot` along `q` (plus) and `-q` (minus):
+///   `plus = max(sidearmArmourExit(suit, right_forearm, pivot, q) + k_sidearm_ring_bar_radius +
+///   k_sidearm_fork_joint_gap, k_sidearm_fork_half_width_min)`, `minus` the same with `-q`. So
+///   each joint's bar clears the armour by at least `k_sidearm_fork_joint_gap`, and each leg lies
+///   at least `k_sidearm_fork_half_width_min` from the centre line. Pure.
+/// \pre as `sidearmArmourExit` with `from = pivot`, for `q` and `-q`.
+[[nodiscard]] SidearmForkWidths sidearmForkWidths(suit::SuitType suit,
+                                                  BoneFrame const& right_forearm,
+                                                  Vec3<Length> const& pivot, Vec3<double> const& q);
+
+/// \brief The link from the pin `pivot` to the attach point `attach`, its back bar along `axle`,
+///   its joints at `widths`.
+/// \pre `|attach - pivot| > k_sidearm_fork_knee + k_sidearm_ring_width`; `axle` unit and
+///   `|cross(axle, unit(attach - pivot))| >= 1e-3`; `widths.plus` and `widths.minus` positive
+///   (otherwise undefined).
+/// \detail `u = unit(attach - pivot)`; `q` = `axle` minus its `u` component, normalised; `h =
+///   k_sidearm_ring_width / 2`; `C = attach - u * h`; `r = max(0, |attach - pivot| -
+///   k_sidearm_fork_knee)`. `points[0] = pivot - q * widths.minus`, `points[1] = pivot + q *
+///   widths.plus`, `points[2] = points[1] + u * r`, `points[3 + j] = C + (q * cos(pi * j / N) + u *
+///   sin(pi * j / N)) * h` for `j = 0 .. N` (`N = k_sidearm_ring_arc_segments`), `points[4 + N] =
+///   points[0] + u * r`. So `points[3 + N / 2] == attach`; both legs are parallel to `u` and `r`
+///   long; every point lies in the plane through `pivot` spanned by `q` and `u`; the back bar is
+///   `widths.plus + widths.minus` long. Pure.
+[[nodiscard]] SidearmRing sidearmRing(Vec3<Length> const& pivot, Vec3<Length> const& attach,
+                                      Vec3<double> const& axle, SidearmForkWidths const& widths);
+
+/// \brief The side arm on its link: the gun's box, the link and the pin.
 struct SidearmSnapPose {
     WeaponBoxPose gun;
     SidearmRing ring;
@@ -138,7 +179,9 @@ struct SidearmSnapPose {
 ///     `sidearmAttachPoint(gun, w) == A`.
 ///   - `s == 1`: `gun = sidearmInHandBox(suit, w, right_arm)` (the gun in the hand as it is: the
 ///     link hand while the gun arrives, the settling or held hand after).
-///   - `ring = sidearmRing(P, sidearmAttachPoint(gun, w), k)`; `pivot = P`.
+///   - `ring = sidearmRing(P, A', k, sidearmForkWidths(suit, right_forearm, P, q))` with `A' =
+///     sidearmAttachPoint(gun, w)` and `q` = `k` minus its `unit(A' - P)` component, normalised;
+///     `pivot = P`.
 ///   Consequences:
 ///   - `s = 0` gives `gun == R`; `s -> 1` gives `B_L` (centres 1e-6 mm, axes 1e-9), equal to the
 ///     `s == 1` gun whenever `right_arm`'s hand axes are `X`;
@@ -149,7 +192,7 @@ struct SidearmSnapPose {
 ///   On the game's arms (`right_arm` the right arm of `humanArmPoses` on a settled side-arm hold,
 ///   zero motion, pitch in [-60, 60], `right_forearm = forearmBone(T, right_arm, k_right)`), for
 ///   every side arm, suit and `s` in [0, 1]:
-///   - `||A - P| - |A_r - P|| <= 2 mm` for `s < 1` (the ring keeps its length along the arc);
+///   - `||A - P| - |A_r - P|| <= 2 mm` for `s < 1` (the link keeps its length along the arc);
 ///   - no sample of the gun's parts (`weaponPartPoses(gun, w, 0, 1, 0, k_side_arm)`, the trigger
 ///     box excepted, a round part as its box with both radial half extents the larger) lies more
 ///     than 1 mm inside a core body part of `torsoSkeletonPose(state, aim.frame, {})` other than
