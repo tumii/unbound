@@ -1,6 +1,6 @@
 # Unattended run 2026-11-30
 
-Next: D8, O2
+Next: D9, O3
 
 ## Decisions
 - D1: PLAN-tutorial-prompts runs before PLAN-tutorial-legs (both edit `src/unbound/tutorial/steps.hpp`; sequential avoids a conflict resolution the orchestrator may not write).
@@ -11,9 +11,11 @@ Next: D8, O2
 - D5: the scene viewer's close-camera body hide is recorded as a shooting pitfall in the maps status, not as an issue (it is the own-suit camera hide working as designed).
 - D6: of six ready plans, backside-leftovers-deep and stalactite-rugged-walls run first as the two lanes (render and map, disjoint); slivers, paths, kata-t2-villages and mapfixes-arx-towns queue behind them.
 - D7: stalactite-rugged-walls: the plan's gate formulas left 0.58-0.81 m slits between each gate upright and the ring (a light suit passes); the coder closes the ring against the upright boxes (gap at most 0.4 m, guarded) before testing, instead of shipping the plan's numbers. The straight 169 m west-lip stretch stays per the plan's taper rule, for the critic.
+- D8: stalactite-rugged-walls: the ring stones' axes rise from 105.3 m to 105.7 m (at or above the heavy's hemisphere centre) so no suit can climb a stone joint; stone tops go from knee-to-hip (1.05-1.35 m) to about chest height (1.45-1.75 m). The plan's "closed on foot" could not hold otherwise (lying round solids push walkers upward, ISSUE 26-11-18-15).
 
 ## Open points
 - O1: P-REN-140 step 2 named "shoulder tops"; the shoulder balls are limb skin and stay plain. The step now says yoke tops; a follow-up for the caps is yours to decide (backlog).
+- O2: the stalactite ring stones now stand chest-high instead of knee-to-hip (D8); judge the look in P-MAP-116, or say if you prefer lower stones with a physics change to lying round solids instead.
 
 ## Plans
 
