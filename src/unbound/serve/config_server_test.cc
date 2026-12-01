@@ -565,6 +565,31 @@ TEST(ConfigServerTest, PageHasExactlyOneLogoMarkInsideTheHomePage) {
     });
 }
 
+// The home page's mark is the animated one: data-duration-s on its root and SMIL <animate>
+// elements inside it; no build-time placeholder is left in the page.
+TEST(ConfigServerTest, HomeLogoMarkIsTheAnimatedSvg) {
+    std::string const config_dir = tempConfigDir("config_server_test_logo_anim");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const page = httpRequest(port, "GET", "/");
+        ASSERT_TRUE(page.has_value());
+        EXPECT_EQ(page->find("<!--__LOGO_MARK_SVG__-->"), std::string::npos);
+        EXPECT_EQ(page->find("<!--__LOGO_ANIM_SVG__-->"), std::string::npos);
+        std::size_t const home = page->find("id=\"page-home\"");
+        ASSERT_NE(home, std::string::npos);
+        std::size_t const next_page = page->find("class=\"page", home + 1);
+        std::size_t const label = page->find("aria-label=\"unbound\"", home);
+        ASSERT_NE(label, std::string::npos);
+        ASSERT_LT(label, next_page);
+        std::size_t const open = page->rfind("<svg", label);
+        ASSERT_NE(open, std::string::npos);
+        std::size_t const open_end = page->find('>', open);
+        EXPECT_NE(page->substr(open, open_end - open).find("data-duration-s="), std::string::npos);
+        std::size_t const close = page->find("</svg>", open_end);
+        ASSERT_NE(close, std::string::npos);
+        EXPECT_NE(page->substr(open_end, close - open_end).find("<animate"), std::string::npos);
+    });
+}
+
 namespace {
 // Checks that `content` holds exactly one inline <svg ...>...</svg> with aria-hidden="true"
 // and no aria-label="unbound", and nothing else but whitespace, no character reference.
