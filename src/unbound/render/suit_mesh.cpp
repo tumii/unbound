@@ -620,8 +620,11 @@ EntityMeshData seatedCascade(CastFrame const& frame, TorsoBox const& box, double
 /// \brief The `k_spine_chevrons` chevrons down the rear of `suit`'s spine ridge with rear inset
 ///   `inset`, in the frame of the chest bone's rest joint `chest_joint`. The stack is a cascade on
 ///   the ridge's outline as a `TorsoBox`, seated by `spineRidgeRearSeat` at base offset
-///   `k_plate_seat_gap`, lit for `k > 0`. Its top is `spineRidgeWholeSectionTopMm`, clear of the
-///   socket's boss and of the crown. Columns run from `+x`, so the plate faces `-z`.
+///   `k_plate_seat_gap`, lit for `k > 0`. Its top is the lower of two heights:
+///   `spineRidgeWholeSectionTopMm`, and `k_spine_chevron_socket_gap_mm` below the bottom
+///   (`low[2]`) of the lowest box of `tubeRootSockets(suit, inset)`. The first keeps it clear of
+///   the socket's boss and of the crown; the second, on a suit with a tube-root socket, hangs the
+///   stack at least that gap under the socket. Columns run from `+x`, so the plate faces `-z`.
 EntityMeshData spineChevrons(suit::SuitType suit, ArmorLayout const& layout,
                              FrameOffsetMm chest_joint, double inset) {
     BodyLandmarks const landmarks = bodyLandmarks(suitGeometry(suit).body_proportions);
@@ -635,7 +638,10 @@ EntityMeshData spineChevrons(suit::SuitType suit, ArmorLayout const& layout,
                        .half = P3{top_half_x, half_height, 0.0},
                        .bottom_half_x = top_half_x / 2.0,
                        .rounding = 0.0};
-    double const top = spineRidgeWholeSectionTopMm(suit) - center_up;
+    double top = spineRidgeWholeSectionTopMm(suit) - center_up;
+    for (TubeRootSocket const& socket : tubeRootSockets(suit, inset)) {
+        top = std::min(top, socket.low[2] - k_spine_chevron_socket_gap_mm - center_up);
+    }
     double const bottom = half_height - (k_spine_ridge_inset_share * 2.0 * half_height);
     double const overlap = layout.chevron_overlap_percent / 100.0;
     auto const span_of = [](int) { return k_spine_chevron_span; };
@@ -1113,15 +1119,16 @@ std::optional<SeatedPoint> capSeat(CastFrame const& frame, CapFrame const& cap, 
 ///   `top = B_y - k_pauldron_top_inset_share t` down to `-B_y`, pitch `(top + B_y) / (n + o +
 ///   k_pauldron_drop_height_share (1 + o))` (`o` the overlap share), height `pitch (1 + o)`, the
 ///   point `k_pauldron_drop_height_share` heights below the ends, each a `seatedChevron` of cap
-///   casts at the angle `k_pauldron_half_arc (j - K) / K`, base offset `k_plate_seat_gap`, lit for
-///   `k > 0`; then with `shoulder_shell` the shoulder shell: a `k_shell_rows` x `k_shell_cols` grid
-///   of cap casts, rows from `k_shoulder_shell_top_share B_y` down to
-///   `k_shoulder_shell_bottom_share B_y`, glowing, columns at the angle `(-1 + j / 2)
+///   casts at the angle `k_pauldron_half_arc s_j (j - K) / K`, `s_j = rear_arc_share` for `j > K`
+///   (the backward wing), else 1, the rows' heights from the unscaled `(j - K) / K`, base offset
+///   `k_plate_seat_gap`, lit for `k > 0`; then with `shoulder_shell` the shoulder shell: a
+///   `k_shell_rows` x `k_shell_cols` grid of cap casts, rows from `k_shoulder_shell_top_share B_y`
+///   down to `k_shoulder_shell_bottom_share B_y`, glowing, columns at the angle `(-1 + j / 2)
 ///   k_shoulder_shell_span k_pauldron_half_arc`, offset `k_plate_seat_gap + 3 t + k_shell_gap`, its
 ///   standoffs `2 t + k_shell_gap` down to the lower rows' outer face. A plate whose cast misses is
 ///   left out.
 EntityMeshData shoulderArmour(CastFrame const& frame, P3 const& center, double radius,
-                              ArmorLayout const& layout) {
+                              ArmorLayout const& layout, double rear_arc_share) {
     EntityMeshData mesh;
     int const count = layout.shoulder_chevrons;
     if (count == 0) return mesh;
@@ -1142,8 +1149,8 @@ EntityMeshData shoulderArmour(CastFrame const& frame, P3 const& center, double r
         auto const seat_at = [&](int j, double row_drop, double offset) {
             double const share = static_cast<double>(j - k_chevron_facets) / k_chevron_facets;
             double const edge_y = ends_y - (drop * (1.0 - std::fabs(share)));
-            return capSeat(frame, cap, center, k_pauldron_half_arc * share, edge_y - row_drop,
-                           offset);
+            double const arc = k_pauldron_half_arc * (share > 0.0 ? rear_arc_share : 1.0);
+            return capSeat(frame, cap, center, arc * share, edge_y - row_drop, offset);
         };
         appendMesh(mesh, seatedChevron(seat_at, height, thickness, gap, k > 0));
     }
@@ -1479,8 +1486,9 @@ SuitPartMeshes partMesh(BodyPart const& part, FrameOffsetMm joint, PartContext c
             ball.radius = static_cast<int>(std::floor(radius * k_joint_draw_share)) * mm;
             std::array<BodyPart, 2> const parts{ball, context.upper_arm};
             return {.base = sphereMesh(a, radius * k_joint_draw_share, context.quality),
-                    .armor = shoulderArmour(CastFrame{.parts = parts, .joint = joint}, a, radius,
-                                            layout)};
+                    .armor = shoulderArmour(
+                        CastFrame{.parts = parts, .joint = joint}, a, radius, layout,
+                        k_pauldron_rear_arc_share[static_cast<std::size_t>(context.suit)])};
         }
         case BodyPartKind::k_elbow_joint:
         case BodyPartKind::k_knee_joint:
