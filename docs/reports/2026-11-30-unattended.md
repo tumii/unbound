@@ -1,6 +1,6 @@
 # Unattended run 2026-11-30
 
-Next: D15, O5
+Next: D16, O5
 
 ## Decisions
 - D1: PLAN-tutorial-prompts runs before PLAN-tutorial-legs (both edit `src/unbound/tutorial/steps.hpp`; sequential avoids a conflict resolution the orchestrator may not write).
@@ -18,6 +18,7 @@ Next: D15, O5
 - D12: backside-leftovers-slivers not merged: code and tests clean (reviewer mergeable, tester green), but the art critic found the outline lines unchanged, and its reading is that the allowed fade range cannot reach criterion 5 (an edge-on band on the 24-side tube measures about 2 px). No fix round: the remedy is outside the plan. Plan set back to draft, branch kept for the planner.
 - D13: backside-leftovers-paths runs although slivers (its predecessor) is parked: with item (b) of ISSUE 26-11-17-02 still open, paths closes only item (a), keeps the issue file and the link line in `tubes_a_switch.sh`; runs in parallel with mapfixes-arx-towns (disjoint).
 - D14: the planner writes plans and the orchestrator commits them, so the watcher now watches the working tree. Nine ready plans committed together; mapfixes-stalactite-gates-floor (map) and sidearm-fork-link (forearm render) run as the two lanes, disjoint. Queue: heavy-bullet-sound, slivers (kept branch), caps, weapon-drawn-parts-split, arx-alley-facade-carves, tutorial-pillars.
+- D15: after heavy-bullet-sound, mapfixes-arx-alley-facade-carves (map) takes the free lane beside sidearm-fork-link; PLAN-logo-animation (new, art-ultra) committed and queued.
 
 ## Open points
 - O1: P-REN-140 step 2 named "shoulder tops"; the shoulder balls are limb skin and stay plain. The step now says yoke tops; a follow-up for the caps is yours to decide (backlog).
