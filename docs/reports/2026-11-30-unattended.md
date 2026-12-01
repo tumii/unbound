@@ -1,6 +1,6 @@
 # Unattended run 2026-11-30
 
-Next: D19, O7
+Next: D20, O8
 
 ## Decisions
 - D1: PLAN-tutorial-prompts runs before PLAN-tutorial-legs (both edit `src/unbound/tutorial/steps.hpp`; sequential avoids a conflict resolution the orchestrator may not write).
@@ -22,6 +22,7 @@ Next: D19, O7
 - D16: sidearm-fork-link merged with the tester's second contract gap (the snap pose's bar direction meeting `sidearmArmourExit`'s new direction precondition) filed as ISSUE 26-12-01-09 instead of a header promise, since the coder showed it holds only on sampled poses, not by construction.
 - D17: arx-alley-facade-carves used both fix rounds: round 1 cleared the old ledge stack off the ramp foot (critic should-fix, the plan's "wall to wall"), round 2 trimmed a floor box the tester's new y 10 samples exposed; the orchestrator judged the reshot foot itself instead of a second critic run. The lintel notch the reviewer found afterwards is filed (26-12-01-10), not a third round.
 - D18: backside-leftovers-caps not merged: code and tests clean (reviewer mergeable, tester green), but the critic found no pixel changed in 45 before/after pairs; the skinned shoulder ball lies inside the upper arm's cap and is never on screen, and the bald cap is the arm's shoulder end. No fix round (remedy outside the plan); plan set back to draft, branch kept.
+- D19: queue order on the developer's word: logo-animation-page right after logo-animation merges, then slivers and route-search; copyright-license only when no other ready plan waits.
 
 ## Open points
 - O1: P-REN-140 step 2 named "shoulder tops"; the shoulder balls are limb skin and stay plain. The step now says yoke tops; a follow-up for the caps is yours to decide (backlog).
@@ -30,6 +31,7 @@ Next: D19, O7
 - O4: PLAN-backside-leftovers-slivers needs a planner revision: either a rule that also handles bands on the faceted outline, or criterion 5 relaxed to sub-pixel bands only (then the kept branch can merge as is). Evidence: generated/sv/backside-slivers/ (20 shots, diag/ 4 more; the before set in backside-foot-art/ predates pose changes, so a strict before from main is still to shoot). The critic also saw MERC heavy pack bars poking through the back plate (filed, 26-12-01-07); its other note, that --body-color does not reach the CORE body, matches the player colour painting only stripes and shells, so it is not filed.
 - O5: the side-arm fork, now drawn at rest, reads as a grey outline box around the gun from front and chase cameras and its 1 px legs shimmer at 720p (critic should-fix, outside the plan; ISSUE 26-12-01-08). Judge it in P-ARM-82 and say whether it needs a presentation plan.
 - O6: PLAN-backside-leftovers-caps needs a planner revision: the plain shoulder cap is the upper arm's own shoulder end (its pattern runs to the pole and pinches), not the shoulder ball, which sits inside it. Also yours: keep the ball skin for death debris (the only place a ball shows alone) or drop the branch. Critic also noted the sharded suit_mesh_test failing the shard-status check under //:smoke in the tester's run (not reproduced by the reviewer). Evidence: generated/sv/backside-leftovers-caps/ (after and before/), critic camera batch for a re-plan in its report.
+- O7: logo animation pulse: the glow passes a neutral grey (118,108,107) for ~0.15 s between the MERC and CORE peaks because `glow_rgb` interpolates linearly per channel, as the plan specifies; the critic suggests a path that never desaturates. Yours to decide.
 
 ## Plans
 
