@@ -949,6 +949,22 @@ class AnimSvg(unittest.TestCase):
         self.check_track("anim-letter-o-glow", ("*", "glow"),
                          lambda v: "#%02x%02x%02x" % tuple(int(c) for c in v))
 
+    def test_jump_keys_share_the_later_keytime(self):
+        found = 0
+        for (actor_id, attr), keys in self.tracks.items():
+            if actor_id == "*" or attr not in ("opacity", "translate"):
+                continue
+            e = self.by_id.get(f"anim-{actor_id}-{attr}")
+            if e is None:
+                continue
+            kt = [float(k) for k in e.get("keyTimes").split(";")]
+            for i, ((t0, v0), (t1, v1)) in enumerate(zip(keys, keys[1:])):
+                if t1 - t0 <= 2 * a.SMIL_STEP_S and v0 != v1:
+                    found += 1
+                    self.assertEqual(kt[i], kt[i + 1], (actor_id, attr, t1))
+                    self.assertAlmostEqual(kt[i + 1], t1 / a.DURATION_S, delta=0.5e-4 + 1e-9)
+        self.assertGreater(found, 0, "the timeline has at least one jump")
+
     def test_single_valued_track_has_no_element(self):
         self.assertEqual(len({v for _, v in self.tracks[("letter-o", "skewX")]}), 1)
         for key, keys in self.tracks.items():
