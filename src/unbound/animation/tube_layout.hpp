@@ -206,15 +206,15 @@ struct TubeArmGunClearance {
 ///     `k_imploder_s`, which reach -15.0 (chaingun M, in 15.25);
 ///   - light small: 13.0 (chaingun S, in 15.0); `k_impaler_s`, `k_imploder_s` -10.0 (chaingun S,
 ///     out 135.0);
-///   - medium small: 18.0 (chaingun S, in 15.0); `k_impaler_s`, `k_imploder_s` -5.0 (out 135.0);
-///   - medium medium: -79.0 (chaingun M, in 15.25); `k_impaler_s`, `k_imploder_s` -88.4
-///     (chaingun M, in 13.5).
-///   Promised on the heavy (asserted): `gun_mm >= 0` on both slots for every arm gun except
-///   `k_impaler_s` and `k_imploder_s` on the medium slot, a recorded deviation of at most 15 mm.
-///   The light and medium figures are measured, not promised. Pure, deterministic.
+///   - medium small: 218.0 (chaingun S, in 18.5);
+///   - medium medium: 98.0 (`k_impaler_s`; chaingun M, in 15.25).
+///   Promised on the medium and the heavy (asserted): `gun_mm >= 0` on both slots for every arm
+///   gun except `k_impaler_s` and `k_imploder_s` on the heavy's medium slot, a recorded deviation
+///   of at most 15 mm. On the light (asserted): `gun_mm >= 0` for every arm gun except
+///   `k_impaler_s` and `k_imploder_s`, a recorded deviation of at most 10 mm. Pure,
+///   deterministic.
 /// \pre as `measureTubePaths` (`sample_mm > 0`, `keys`' directions unit within 1/1000);
 ///   `weaponRail(arm_gun, k_arm)` engaged (as `hangingWeaponPose` side +1).
-/// \todo ISSUE 26-11-28-01 Light and medium arm-slot guns clash with the tube switch paths
 [[nodiscard]] TubeArmGunClearance measureTubeArmGun(TubeLayoutState const& layout,
                                                     TubeSwitchKeys const& keys, double sample_mm,
                                                     weapon::WeaponType arm_gun);
@@ -387,5 +387,65 @@ struct TubeRightArmClearance {
 ///   Reads the table's keys. Pure.
 /// \pre `layout` from `tubeLayoutState`.
 [[nodiscard]] double tubeMaxStretch(TubeLayoutState const& layout);
+
+/// \brief The least clearance between the drawn parts of two guns over one switch, and how long
+///   it is negative.
+/// \detail `least_mm` (mm, negative: the parts interpenetrate by that much); `least_ms` (ms
+///   after the switch stamp) of the first sample reaching it; `first`, `second` the weapons of
+///   that pair, the lower slot first; `below_zero_ms` the number of 1 ms samples whose least is
+///   below 0. With no pair measured: `+inf`, 0, `k_none`, `k_none`, 0.
+struct SwitchPartClearance {
+    double least_mm;
+    double least_ms;
+    weapon::WeaponType first;
+    weapon::WeaponType second;
+    int below_zero_ms;
+};
+
+/// \brief The drawn guns of `state`'s loadout against each other over a single switch from
+///   `from` to `to` (no switch in progress when it starts).
+/// \pre `state.spawn.suit_type` valid; `from != to`; `from` and `to` are `k_melee` or a numbered
+///   slot (`k_weapon_1..4`) holding a weapon; `sample_mm > 0`. Anything else is undefined.
+/// \detail With `t0 = tickFromNanos(2'000'000'000)`: `S0` is `state` with current slot `k_melee`
+///   and no switch stamp; `S1` is `S0` with current `from` and `switched_at = t0 - 1 s`; `S2` is
+///   `S1` with current `to` and `switched_at = t0`; `P1 = foldPresentation({}, S0, S1, nullptr,
+///   t0 - 1 s)`, `P2 = foldPresentation(P1, S1, S2, nullptr, t0)` (kinematics/
+///   presentation_fold.hpp), so the switch to `from` has ended and no slot path is recorded. At
+///   every whole millisecond `k = 0 .. D` (`D` the longer of `slotPathDuration(suit, weapons,
+///   to, k_draw)` and, when `from` is a numbered slot, `slotPathDuration(suit, weapons, from,
+///   k_stow)`, in whole ms rounded up), `now = t0 + k ms`, `aim` the `WeaponAim` of frame
+///   `{0, 1, 0}` and target `{}`, zero motion: every numbered slot's box of
+///   `weaponBoxPoses(S2, aim, now, {}, P2)` (the melee and arm slots are not measured) gives its
+///   parts `weaponPartPoses(box, weapon, 0, 1 - weaponOpenFraction(S2, P2, now, slot), 0,
+///   carrierClass(suit, weapons, slot))`; a pair of slots counts at `now` when at least one of
+///   the two is on a tube path (a slot of `tubeSwitchPoses(S2, aim, now, {}, P2)`'s `incoming`,
+///   `outgoing`, `outgoing_other` or `returning`); its distance is the least, over every part of
+///   one and every part of the other, of the signed distance between the two parts' oriented
+///   boxes (`WeaponPartPose::pose`; a cylinder as its box) over both boxes' surface points on a
+///   `sample_mm` grid; no inflation. A sample's least is the least over its counted pairs.
+///   Pure, deterministic.
+///   Measured on the shipped rows at `sample_mm` 5 (loadouts light `{sword, S, pistol}`, medium
+///   `{sword, S, M, pistol}`, heavy `{sword, S, M, pistol, mortar}`, every S of
+///   `tubeSlotGuns(suit, k_small)` and every medium-category M of `tubeSlotGuns(suit,
+///   k_medium)`), least with pair, ms and ms below 0, per suit and switch kind (melee to S, S
+///   to melee on the light, S to M, M to S):
+///   - light, melee to S: -13.8 (impaler S vs pistol, 55 ms), 6 ms below 0;
+///   - light, S to melee: 22.6 (disc launcher S vs pistol, 0 ms), 0 ms below 0;
+///   - medium, melee to S: -19.9 (disc launcher S vs disc launcher M, 6 ms), at most 16 ms below
+///     0 (shuriken launcher S with disc launcher M);
+///   - medium, S to M: -12.5 (impaler M vs pistol, 60 ms), at most 2 ms below 0;
+///   - medium, M to S: 3.4 (disc launcher M vs pistol, 15 ms), 0 ms below 0;
+///   - heavy, melee to S: 10.0 (impaler S vs pistol, 56 ms), 0 ms below 0;
+///   - heavy, S to M: 4.0 (chaingun M vs mortar, 16 ms), 0 ms below 0;
+///   - heavy, M to S: -0.3 (chaingun M vs mortar, 125 ms), 1 ms below 0.
+///   At rest (all stowed; measured by probe, not by this function): light 135.3, medium 5.5
+///   (disc launcher S vs disc launcher M), heavy 20.8.
+///   Promised (asserted): `below_zero_ms <= 50` for every switch of that matrix.
+///   Not measured here, recorded: overlapping or interrupted switches clip longer, e.g. on the
+///   heavy a small gun into the medium gun by 66 mm for 30 ms (switches at 1000, 1020, 1040 ms),
+///   and the medium gun on the right tube into the right upper arm by 56 mm (medium) and 23 mm
+///   (heavy) for up to 8 ms when a switch back interrupts a draw 60 ms in.
+[[nodiscard]] SwitchPartClearance measureSwitchParts(PlayerState const& state, InventorySlot from,
+                                                     InventorySlot to, double sample_mm);
 
 }  // namespace unbound
