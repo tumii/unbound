@@ -218,22 +218,24 @@ MeleeSwingEvent swingReachingFirstBlock(Harness const& h, std::size_t group) {
     return swing;
 }
 
-// The leg A wall nearest the roof: the box structure whose lower face lies more than the tallest
-// suit above the roof's zone floor, south-most of those north of the roof.
+// The leg A wall nearest the roof: the box structure whose lower face lies at pillar A's top
+// (A's zone floor, 1 mm), whose x span touches A's rim band (the outer 0.5 m of A's footprint)
+// east of A's centre and which runs from south of A's footprint into it, south-most of those.
 StructurePrimitive const& firstLegWall() {
-    double const roof_mm = targetZone(tutorial::Phase::k_leg_e).z_span->min_mm;
-    double tallest = 0.0;
-    for (suit::SuitType const t :
-         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
-        tallest =
-            std::max(tallest, static_cast<double>(suit::describe(t).height.numerical_value_in(mm)));
-    }
+    MapZone const& a_zone = targetZone(tutorial::Phase::k_leg_a);
+    double const a_top_mm = a_zone.z_span->min_mm;
+    RegionAabbMm const a = planShapeAabbMm(a_zone.footprint, tutorialMap().region_points);
+    double const a_cx = 0.5 * (a.min_x_mm + a.max_x_mm);
     StructurePrimitive const* best = nullptr;
     for (StructurePrimitive const& st : tutorialMap().structures) {
-        if (st.kind != StructureKind::k_box || st.center_z_mm - st.half_z_mm <= roof_mm + tallest) {
+        if (st.kind != StructureKind::k_box) continue;
+        if (std::abs(st.center_z_mm - st.half_z_mm - a_top_mm) > 1.0) continue;
+        if (st.center_x_mm <= a_cx || st.center_x_mm - st.half_x_mm > a.max_x_mm ||
+            st.center_x_mm + st.half_x_mm < a.max_x_mm - 500.0) {
             continue;
         }
-        if (st.center_y_mm <= 0.0) continue;
+        if (st.center_y_mm - st.half_y_mm >= a.min_y_mm) continue;
+        if (st.center_y_mm + st.half_y_mm <= a.min_y_mm) continue;
         if (best == nullptr || st.center_y_mm < best->center_y_mm) best = &st;
     }
     return *best;
