@@ -22,7 +22,8 @@ namespace unbound::render3d {
 ///   palette[3].a)` (degrees, alpha), held beyond 60 (`EntityFragUniforms`). `k_tube_stripe`: the
 ///   draw is a striped tube skin (`EntityRenderer::addSkinnedTube`); a fragment of tone
 ///   `MeshTone::k_emissive` fades to `palette[MeshTone::k_primary]` and loses its emissive term
-///   where the skin turns edge-on to the view (`tubeStripeEdgeWeight`, render/tube_skin.hpp).
+///   where the stripe projects narrower than about a pixel (`tubeStripeWidthPx`,
+///   `tubeStripeEdgeWeight`, render/tube_skin.hpp).
 enum class SkinPattern : std::uint8_t {
     k_none = 0,
     k_plate_mail = 1,
