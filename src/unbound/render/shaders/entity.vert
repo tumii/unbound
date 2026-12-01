@@ -1,4 +1,5 @@
 #version 450
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 // Entity vertex shader. Transforms a model-space vertex by the per-draw MVP
 // and rotates its normal into world space for the fragment stage's lambert

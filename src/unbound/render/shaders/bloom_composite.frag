@@ -1,4 +1,5 @@
 #version 450
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 // Bloom composite: writes clamp(scene + bloom * gain, 0, 1) with alpha 1 into the output target
 // (swapchain or screenshot texture). The scene is read texel-exact at this pixel (gl_FragCoord,

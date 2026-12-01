@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #pragma once
 
 // The map/spawn screen's zoom and pan state relative to its whole-map fit -- a dependency-free

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Smoke on the baked maps/ubd_stalactite.ubdmap, through the entry points the renderers build
 // their cutaway from: the map cuts to its ground, the cut floor closes at least what the full
 // terrain draws of that layer, hanging structures and features vanish, and no flag stand loses the

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The ceiling cutaway of the top views (cutaway.hpp) and its cut floor (buildCutawayChunks): which
 // ground layer a map is cut down to, when a frame cuts, which structures, features and region
 // walls the cut hides, and that the cut floor closes where the ceiling met the ground. Synthetic

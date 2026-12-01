@@ -1,4 +1,5 @@
 #version 450
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 // ISSUE 26-11-25-23 Openings in a wall in shadow do not read as holes
 // Structure fragment shader. Height-palette + slope key light + distance fog

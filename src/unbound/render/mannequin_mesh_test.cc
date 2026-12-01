@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The mid-detail mannequin meshes (mannequin_mesh.hpp) against their Doxygen. mannequinTone per
 // kind; buildMannequinPartMesh for one part of each shape: closed, outward-wound, every vertex
 // within one cell of the solid's surface with its normal outward, the documented tone,

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // render/debris_worker.hpp against its Doxygen. The worker thread is synchronised through
 // waitIdle() only; no wall-clock time, no sleeps. Expected pieces are rebuilt from spawnDebris,
 // stepDebris and debrisAt as the class detail says the worker uses them.

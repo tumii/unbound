@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // render/thruster_root.hpp against its Doxygen, on every suit, through the public body data: which
 // bone each role rides, the main, shoulder and waist rules recomputed from the public ridge, the
 // mirror, the trunk clauses and the MERC stilt clauses. Relations only: the suits are re-tuned by
