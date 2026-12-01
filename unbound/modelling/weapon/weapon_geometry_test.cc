@@ -21,6 +21,7 @@
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/modelling/weapon/drawn_weapon_parts.hpp"
 #include "unbound/modelling/weapon/round_size.hpp"
 #include "unbound/modelling/weapon/weapon_part.hpp"
 

@@ -2170,6 +2170,7 @@ cc_test(
         "//unbound/game:loadout",
         "//unbound/kinematics:presentation_fold",
         "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:drawn_weapon_parts",
         "//unbound/modelling:weapon",
         "//unbound/state:agent",
         "//unbound/state:agent_presentation",

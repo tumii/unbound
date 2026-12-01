@@ -8,6 +8,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/modelling/weapon/drawn_weapon_parts.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 
 // The left hand's reload props: the pistol magazine's path, the revolver's drum swap and the
