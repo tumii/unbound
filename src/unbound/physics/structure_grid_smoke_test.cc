@@ -82,16 +82,33 @@ Loadout scenarioLoadout(suit::SuitType suit) {
 ///   spawn half of it from the centre, so a capsule there keeps a margin to the edge.
 constexpr double k_min_roof_half_mm = 4000.0;
 
+/// \brief Whether another structure of `map` stands on the top of `map.structures[i]`: its
+///   bottom (`center_z_mm - half_z_mm`) lies within 1 mm of that top and its centre lies closer to
+///   the box's centre, horizontally, than the box's smaller horizontal half extent.
+bool topIsBuiltOn(GameMap const& map, std::size_t i) {
+    StructurePrimitive const& s = map.structures[i];
+    double const reach = std::min(s.half_x_mm, s.half_y_mm);
+    for (std::size_t j = 0; j < map.structures.size(); ++j) {
+        StructurePrimitive const& o = map.structures[j];
+        if (j == i || std::abs(o.center_z_mm - o.half_z_mm - topOf(s)) > 1.0) continue;
+        if (std::hypot(o.center_x_mm - s.center_x_mm, o.center_y_mm - s.center_y_mm) < reach) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /// \brief The index of the plain box (testing::isPlainBox) of `map.structures` with both
-///   horizontal half extents >= k_min_roof_half_mm and the greatest top, the lowest index on a tie;
-///   `std::nullopt` when the map has none.
+///   horizontal half extents >= k_min_roof_half_mm, nothing standing on its top (topIsBuiltOn)
+///   and the greatest top, the lowest index on a tie; `std::nullopt` when the map has none.
 std::optional<std::size_t> highestBroadPlainBox(GameMap const& map) {
     std::optional<std::size_t> best;
     for (std::size_t i = 0; i < map.structures.size(); ++i) {
         StructurePrimitive const& s = map.structures[i];
         if (!testing::isPlainBox(s)) continue;
         if (std::min(s.half_x_mm, s.half_y_mm) < k_min_roof_half_mm) continue;
-        if (!best || topOf(s) > topOf(map.structures[*best])) best = i;
+        if (best && topOf(s) <= topOf(map.structures[*best])) continue;
+        if (!topIsBuiltOn(map, i)) best = i;
     }
     return best;
 }
