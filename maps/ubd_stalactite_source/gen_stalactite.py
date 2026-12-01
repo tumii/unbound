@@ -45,7 +45,9 @@ Contract (what the map test may pin):
   centre (R the plateau radius of Construction). Consecutive stones on an arc are 0.05 to 0.5 m
   apart in plan (the distance of their axes less both radii). No stone axis midpoint lies within
   O / 2 + 4 m of a gate's axis line on the gate's side of the centre (O the gate's opening). The
-  stone count is even.
+  stone count is even. The ring is closed on foot up to the gates: the first and the last stone of
+  an arc lie at most 0.4 m in plan from the upright of the gate they end at (the distance of the
+  stone's axis to the upright's box less its radius), narrower than any suit.
 - Gates: 6 rock features of 3 boxes (two uprights, then a lintel) at theta -135 (ramp), -90
   (spur), 0 degrees (chute) and images. The opening between the uprights' inner faces is 29 / 20 /
   19 m. Each upright's top and the lintel's bottom are at 119 m, 14 m clear above the 105 m
@@ -135,17 +137,22 @@ Construction (S(t) = 3 t^2 - 2 t^3 with t clamped to [0, 1]; heights quantised t
   with half_width_mm 4500 and z_mm [170000, 205000], in the floor layer's fill colour.
 - Ring: the curve C(theta) = (R(theta) - 3) (cos theta, sin theta), its arclength sigma summed
   over 0.05 degree chords. A gate at theta_j with tangent t_j = (-sin theta_j, cos theta_j) and
-  opening O_j = 2 w_way + 4 (ramp 29, spur 20, chute 19 m) occupies the ring where |C . t_j| <=
-  O_j / 2 + 4 + 0.3 m. The south half fills the three arcs between gate edges, in increasing
-  theta: chute image (-180 deg) -> ramp, ramp -> spur, spur -> chute. Stone i (from 0) of arc a:
-  radius r_i = 0.75 + 0.30 h(i, a, 91), nominal axis length L_i = 2 + 3 h(i, a, 93), gap after it
-  g_i = 0.10 + 0.30 h(i, a, 94). An arc of length A takes the largest count n with 0.3 + sum(2 r_i
-  + L_i) + sum of the first n - 1 gaps + 0.3 <= A, then scales every L_i by f >= 1 so that the sum
-  equals A. Stone i spans [sigma_i, sigma_i + 2 r_i + f L_i], the first starting 0.3 m after the
-  gate edge; its axis is the chord from C(sigma_i + r_i) to C(sigma_i + r_i + f L_i) at 105.3 m:
-  a capsule at the chord's midpoint with half_length half the chord, tilt 90 degrees toward the
-  chord's heading. So the stones are sunk 0.45 to 0.75 m into the plateau and stand 1.05 to 1.35 m
-  above it, and a stone's cap ends 0.6 m along the ring from the gate upright's outer face.
+  opening O_j = 2 w_way + 4 (ramp 29, spur 20, chute 19 m) has an upright either side; the ring's
+  edge at an upright is the angle where |C . t_j| = O_j / 2 + 4 + 1.15 m, 1.15 m outside the
+  upright's outer face, and its end point E there is C with its offset from G along the gate's
+  axis (cos theta_j, sin theta_j) clamped to +- 1.75 m, the upright's depth, so E faces the
+  upright's outer face also where the curve bends past the upright's inner face. The south half
+  fills the three arcs between edges, in increasing theta: chute image (-180 deg) -> ramp, ramp ->
+  spur, spur -> chute. Stone i (from 0) of arc a: radius r_i = 0.75 + 0.30 h(i, a, 91), nominal
+  axis length L_i = 2 + 3 h(i, a, 93), gap after it g_i = 0.10 + 0.30 h(i, a, 94). An arc of ring
+  length A takes the largest count n with sum(L_i) + sum over the first n - 1 stones of (r_i + g_i
+  + r_(i+1)) <= A, then scales every L_i by f >= 1 so that the sum equals A. Stone i's axis starts
+  at sigma_i (sigma_0 the arc's first edge, sigma_(i+1) = sigma_i + f L_i + r_i + g_i + r_(i+1))
+  and is the chord from C(sigma_i) to C(sigma_i + f L_i) at 105.3 m, except that the first stone
+  starts at its edge's E and the last ends at its edge's E: a capsule at the chord's midpoint with
+  half_length half the chord, tilt 90 degrees toward the chord's heading. So the stones are sunk
+  0.45 to 0.75 m into the plateau and stand 1.05 to 1.35 m above it, and an end stone's cap is
+  1.15 m less its radius (0.1 to 0.4 m) from its upright's outer face.
 - Gates: centre G = C(theta_j), yaw theta_j + 90 degrees. Uprights: boxes at G +- (O_j / 2 + 2) t_j,
   z 111.5 m, half extents (2, 1.75, 7.5) m (4 m along t_j, 3.5 m deep, 104 to 119 m, 1 m sunk).
   Lintel: a box at G, z 120.5 m, half extents (O_j / 2 + 4, 1.75, 1.5) m (119 to 122 m, out to both
@@ -189,8 +196,9 @@ bastion pairs and 25 % of the spawn pairs visible), or the walked-line guard (at
 walked-line sample of ramp, chute, spur and the serpentine strips the float floor, bilinear
 between grid samples, is within 0.05 m of the way's profile height; a path sample within 1 m of
 the serpentine block is left out, since the block is written over the paths), or the ring guard
-(every arc holds at least one stone, f >= 1, and every consecutive gap, the plan distance of the
-two axes less both radii, lies in [0.05, 0.5] m). It prints one summary line:
+(every arc holds at least one stone, f >= 1, every consecutive gap, the plan distance of the
+two axes less both radii, lies in [0.05, 0.5] m, and no arc's end stone is more than 0.4 m in plan
+from its gate upright). It prints one summary line:
 stalactite: minors N, mediums M, crystals 66, min_clearance_path_m X, los_bastion_pct A,
 los_spawn_pct B, bowl_slope_max_deg S, ring_stones R, lip_tau_mean T
 (R counts the stones of both halves; T is the mean of tau over both gangways' 1 m samples).
@@ -1226,7 +1234,8 @@ def crystals(fq, cq, stal, cb):
 ROCK_GREY = [0.47, 0.46, 0.44, 1.0]
 RING_INSET_M = 3.0
 RING_AXIS_Z_M = 105.3
-RING_END_M = 0.3
+RING_POST_M = 1.15
+UPRIGHT_HALF_M = (2.0, 1.75)
 RING_STEP_DEG = 0.05
 GATES = [(-135.0, 12.5), (-90.0, 8.0), (0.0, 7.5)]
 
@@ -1275,29 +1284,51 @@ def gate_opening(w_way):
     return 2.0 * w_way + 4.0
 
 
-def gate_edges(theta_deg, w_way):
-    """The angles (lo, hi) in degrees either side of a gate at theta_deg where the ring curve is
-    opening / 2 + 4 m + RING_END_M from the gate's axis line (measured along the gate's tangent
-    t = (-sin theta, cos theta)), bisected to 1e-9 degrees within 30 degrees of the gate."""
-    limit = gate_opening(w_way) / 2.0 + 4.0 + RING_END_M
+def gate_post(theta_deg, w_way, sign):
+    """Where the ring meets the upright of a gate at theta_deg on the side sign (-1 lower theta,
+    +1 higher), as (edge angle in degrees, end point E, upright centre U).
+    With t = (-sin theta, cos theta) the gate's tangent, u = (cos theta, sin theta) its axis and G
+    the gate's centre on the ring curve, the edge is the angle (bisected to 1e-9 degrees within 30
+    degrees of the gate) where the ring curve is lat = opening / 2 + 4 m + RING_POST_M from the
+    gate's axis line, measured along t: RING_POST_M outside the upright's outer face. E is the ring
+    curve's point there with its offset along u from G clamped to the upright's depth
+    (+- UPRIGHT_HALF_M[1]), so E always faces the upright's outer face squarely, also where the
+    curve bends past the upright's inner face. U = G + sign (opening / 2 + 2) t."""
+    half = gate_opening(w_way) / 2.0
+    lat = half + 4.0 + RING_POST_M
     tr = math.radians(theta_deg)
     tx, ty = -math.sin(tr), math.cos(tr)
+    ux, uy = math.cos(tr), math.sin(tr)
+    gx, gy = ring_point(tr)
+    lo, hi = 0.0, 30.0
+    while hi - lo > 1e-9:
+        mid = (lo + hi) / 2.0
+        x, y = ring_point(math.radians(theta_deg + sign * mid))
+        if abs(x * tx + y * ty) < lat:
+            lo = mid
+        else:
+            hi = mid
+    edge = theta_deg + sign * hi
+    cx, cy = ring_point(math.radians(edge))
+    rho = min(UPRIGHT_HALF_M[1], max(-UPRIGHT_HALF_M[1], (cx - gx) * ux + (cy - gy) * uy))
+    return (edge, (gx + sign * lat * tx + rho * ux, gy + sign * lat * ty + rho * uy),
+            (gx + sign * (half + 2.0) * tx, gy + sign * (half + 2.0) * ty))
 
-    def off(a):
-        x, y = ring_point(math.radians(a))
-        return abs(x * tx + y * ty)
 
-    out = []
-    for sign in (-1.0, 1.0):
-        lo, hi = 0.0, 30.0
-        while hi - lo > 1e-9:
-            mid = (lo + hi) / 2.0
-            if off(theta_deg + sign * mid) < limit:
-                lo = mid
-            else:
-                hi = mid
-        out.append(theta_deg + sign * hi)
-    return out[0], out[1]
+def post_gap(seg, radius, theta_deg, upright):
+    """Plan distance from a stone (axis seg, radius) to the upright box centred at upright of the
+    gate at theta_deg: the least distance of 33 evenly spaced axis points to the box's rectangle,
+    less the radius. Negative when the stone overlaps the upright."""
+    tr = math.radians(theta_deg)
+    tx, ty = -math.sin(tr), math.cos(tr)
+    (ax, ay), (bx, by) = seg
+    best = 1e18
+    for k in range(33):
+        px = ax + (bx - ax) * k / 32.0 - upright[0]
+        py = ay + (by - ay) * k / 32.0 - upright[1]
+        best = min(best, math.hypot(max(0.0, abs(px * tx + py * ty) - UPRIGHT_HALF_M[0]),
+                                    max(0.0, abs(px * ty - py * tx) - UPRIGHT_HALF_M[1])))
+    return best - radius
 
 
 def segment_gap(a, b):
@@ -1316,54 +1347,68 @@ def segment_gap(a, b):
 
 def ring_stones():
     """The south ring stones as rock features in the capsule form, and the guard figures
-    (least stone count of an arc, least length scale f, least and largest gap in m).
-    The three arcs run between gate edges in increasing theta: chute image (-180 deg) -> ramp,
-    ramp -> spur, spur -> chute. Stone i of arc a has radius 0.75 + 0.30 h(i, a, 91), nominal axis
-    length 2 + 3 h(i, a, 93) and the gap 0.10 + 0.30 h(i, a, 94) after it; an arc starts and ends
-    RING_END_M from its gate edges. An arc of length A takes the largest count n whose nominal
-    total fits, then scales every axis length by f >= 1 so the stones fill A exactly. A stone's
-    axis runs along the chord between the ring curve's points at its two cap centres, at
-    RING_AXIS_Z_M; a gap is the plan distance of two consecutive axes less both radii."""
+    (least stone count of an arc, least length scale f, least and largest gap between consecutive
+    stones in m, largest gap between an arc's end stone and its gate upright in m).
+    The three arcs run between gate posts (gate_post) in increasing theta: chute image (-180 deg)
+    -> ramp, ramp -> spur, spur -> chute. Stone i of arc a has radius 0.75 + 0.30 h(i, a, 91),
+    nominal axis length 2 + 3 h(i, a, 93) and the gap 0.10 + 0.30 h(i, a, 94) after it. An arc of
+    ring length A between its two edges takes the largest count n whose nominal axis lengths, radii
+    and gaps fit (sum L_i + sum over the first n - 1 stones of r_i + g_i + r_(i+1) <= A), then
+    scales every axis length by f >= 1 so they fill A exactly: the first axis starts at the arc's
+    first edge and the last ends at its second. A stone's axis runs along the chord between the
+    ring curve's points at its two ends, at RING_AXIS_Z_M, except that the first stone's start and
+    the last stone's end are the posts' end points E, which turns an end stone toward its upright
+    where the curve bends past it. A gap is the plan distance of two consecutive axes less both
+    radii. An end stone's cap is RING_POST_M less its radius from the upright's outer face."""
     table = ring_table()
-    edges = [gate_edges(theta, w) for theta, w in GATES]
-    arcs = [(edges[2][1] - 180.0, edges[0][0]), (edges[0][1], edges[1][0]), (edges[1][1], edges[2][0])]
+    posts = [(gate_post(theta, w, -1.0), gate_post(theta, w, 1.0)) for theta, w in GATES]
+    chute_image = posts[2][1]
+    arcs = [((chute_image[0] - 180.0, (-chute_image[1][0], -chute_image[1][1]),
+              (-chute_image[2][0], -chute_image[2][1])), GATES[2][0] - 180.0, posts[0][0], GATES[0][0]),
+            (posts[0][1], GATES[0][0], posts[1][0], GATES[1][0]),
+            (posts[1][1], GATES[1][0], posts[2][0], GATES[2][0])]
     features = []
-    n_min, f_min, gap_min, gap_max = 10 ** 9, 1e18, 1e18, -1e18
-    for a, (th0, th1) in enumerate(arcs):
-        sig0 = ring_sigma(table, th0)
-        length = ring_sigma(table, th1) - sig0
+    n_min, f_min, gap_min, gap_max, post_max = 10 ** 9, 1e18, 1e18, -1e18, -1e18
+    for a, (first, first_theta, last, last_theta) in enumerate(arcs):
+        sig0 = ring_sigma(table, first[0])
+        length = ring_sigma(table, last[0]) - sig0
         spec = []
         while True:
             i = len(spec)
             more = spec + [(0.75 + 0.30 * h(i, a, 91), 2.0 + 3.0 * h(i, a, 93), 0.10 + 0.30 * h(i, a, 94))]
-            if (2.0 * RING_END_M + sum(2.0 * r + l for r, l, _ in more) + sum(g for _, _, g in more[:-1])
-                    > length):
+            joints = sum(r0 + g + r1 for (r0, _, g), (r1, _, _) in zip(more, more[1:]))
+            if sum(l for _, l, _ in more) + joints > length:
                 break
             spec = more
         n_min = min(n_min, len(spec))
         if not spec:
             continue
-        f = ((length - 2.0 * RING_END_M - sum(2.0 * r for r, _, _ in spec) - sum(g for _, _, g in spec[:-1]))
-             / sum(l for _, l, _ in spec))
+        joints = sum(r0 + g + r1 for (r0, _, g), (r1, _, _) in zip(spec, spec[1:]))
+        f = (length - joints) / sum(l for _, l, _ in spec)
         f_min = min(f_min, f)
-        sigma = sig0 + RING_END_M
+        sigma = sig0
         prev = None
-        for r, l, g in spec:
-            p0 = ring_at(table, sigma + r)
-            p1 = ring_at(table, sigma + r + f * l)
+        for i, (r, l, g) in enumerate(spec):
+            p0 = first[1] if i == 0 else ring_at(table, sigma)
+            p1 = last[1] if i == len(spec) - 1 else ring_at(table, sigma + f * l)
             if prev is not None:
                 gap = segment_gap(prev[0], (p0, p1)) - prev[1] - r
                 gap_min = min(gap_min, gap)
                 gap_max = max(gap_max, gap)
             prev = ((p0, p1), r)
+            if i == 0:
+                post_max = max(post_max, post_gap((p0, p1), r, first_theta, first[2]))
+            if i == len(spec) - 1:
+                post_max = max(post_max, post_gap((p0, p1), r, last_theta, last[2]))
             features.append({"look": "rock", "fill_color": ROCK_GREY,
                              "center_mm": [round((p0[0] + p1[0]) * 500.0, 1), round((p0[1] + p1[1]) * 500.0, 1),
                                            mm(RING_AXIS_Z_M)],
                              "radius_mm": mm(r), "half_length_mm": mm(math.hypot(p1[0] - p0[0], p1[1] - p0[1]) / 2.0),
                              "tilt_deg": 90,
                              "tilt_toward_deg": round(math.degrees(math.atan2(p1[1] - p0[1], p1[0] - p0[0])), 3)})
-            sigma += 2.0 * r + f * l + g
-    return features, (n_min, f_min, gap_min, gap_max)
+            if i + 1 < len(spec):
+                sigma += f * l + r + g + spec[i + 1][0]
+    return features, (n_min, f_min, gap_min, gap_max, post_max)
 
 
 def gates():
@@ -1694,10 +1739,10 @@ def main():
           "los_spawn_pct {:.2f}, bowl_slope_max_deg {:.1f}, ring_stones {}, lip_tau_mean {:.3f}".format(
               stats["minors"], stats["mediums"], stats["crystals"], stats["min_path"], stats["los_bastion"],
               stats["los_spawn"], stats["bowl_slope"], stats["ring_stones"], stats["lip_tau"]))
-    n_min, f_min, gap_min, gap_max = stats["ring"]
-    if n_min < 1 or f_min < 1.0 or gap_min < 0.05 or gap_max > 0.5:
+    n_min, f_min, gap_min, gap_max, post_max = stats["ring"]
+    if n_min < 1 or f_min < 1.0 or gap_min < 0.05 or gap_max > 0.5 or post_max > 0.4:
         print("stalactite: refusing to write: ring guard failed (least arc count {}, least scale {:.3f}, "
-              "gaps {:.3f} to {:.3f} m)".format(n_min, f_min, gap_min, gap_max))
+              "gaps {:.3f} to {:.3f} m, largest post gap {:.3f} m)".format(n_min, f_min, gap_min, gap_max, post_max))
         return 1
     if stats["walked"] > 0:
         print("stalactite: refusing to write: walked-line guard failed ({} samples)".format(stats["walked"]))
