@@ -1,6 +1,6 @@
 # Unattended run 2026-11-30
 
-Next: D20, O8
+Next: D21, O9
 
 ## Decisions
 - D1: PLAN-tutorial-prompts runs before PLAN-tutorial-legs (both edit `src/unbound/tutorial/steps.hpp`; sequential avoids a conflict resolution the orchestrator may not write).
@@ -23,6 +23,7 @@ Next: D20, O8
 - D17: arx-alley-facade-carves used both fix rounds: round 1 cleared the old ledge stack off the ramp foot (critic should-fix, the plan's "wall to wall"), round 2 trimmed a floor box the tester's new y 10 samples exposed; the orchestrator judged the reshot foot itself instead of a second critic run. The lintel notch the reviewer found afterwards is filed (26-12-01-10), not a third round.
 - D18: backside-leftovers-caps not merged: code and tests clean (reviewer mergeable, tester green), but the critic found no pixel changed in 45 before/after pairs; the skinned shoulder ball lies inside the upper arm's cap and is never on screen, and the bald cap is the arm's shoulder end. No fix round (remedy outside the plan); plan set back to draft, branch kept.
 - D19: queue order on the developer's word: logo-animation-page right after logo-animation merges, then slivers and route-search; copyright-license only when no other ready plan waits.
+- D20: logo-animation-page: the critic's ghost-frame blocker goes to fix round 1; its stutter blocker (per-actor full-view glow filter, measured 2-13 fps in headless Firefox without GPU, structure prescribed by the plan) does not hold the merge: filed and put to the developer for a real-display check in P-CFG-48, since the configure page is cheap to revert.
 
 ## Open points
 - O1: P-REN-140 step 2 named "shoulder tops"; the shoulder balls are limb skin and stay plain. The step now says yoke tops; a follow-up for the caps is yours to decide (backlog).
@@ -32,6 +33,7 @@ Next: D20, O8
 - O5: the side-arm fork, now drawn at rest, reads as a grey outline box around the gun from front and chase cameras and its 1 px legs shimmer at 720p (critic should-fix, outside the plan; ISSUE 26-12-01-08). Judge it in P-ARM-82 and say whether it needs a presentation plan.
 - O6: PLAN-backside-leftovers-caps needs a planner revision: the plain shoulder cap is the upper arm's own shoulder end (its pattern runs to the pole and pinches), not the shoulder ball, which sits inside it. Also yours: keep the ball skin for death debris (the only place a ball shows alone) or drop the branch. Critic also noted the sharded suit_mesh_test failing the shard-status check under //:smoke in the tester's run (not reproduced by the reviewer). Evidence: generated/sv/backside-leftovers-caps/ (after and before/), critic camera batch for a re-plan in its report.
 - O7: logo animation pulse: the glow passes a neutral grey (118,108,107) for ~0.15 s between the MERC and CORE peaks because `glow_rgb` interpolates linearly per channel, as the plan specifies; the critic suggests a path that never desaturates. Yours to decide.
+- O8: the animated home logo on the configure page may stutter: each of the 21 actor groups runs the glow filter over the whole view box every frame; headless Firefox (software rendering) played 65-82 frames in 11 s, and steady 60 Hz with the glow references removed. Check P-CFG-48's "smooth at 60 Hz" in Firefox and Chromium on your display; if it stutters, the glow needs a different realisation (planner).
 
 ## Plans
 
