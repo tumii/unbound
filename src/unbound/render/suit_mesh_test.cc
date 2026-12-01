@@ -6366,8 +6366,12 @@ TEST_P(BuildSuitMeshesTest, TheSpineChevronsStartAtTheWholeSectionsTopAndLieOnTh
         for (V3 const& seat : seats) nearest = std::min(nearest, dist(p, seat));
         EXPECT_LE(nearest, reach + (2.0 * k_seat_step)) << "on the ridge";
     }
-    EXPECT_LE(seen_high, top + (reach * lean)) << "the boss and the crown stay bare";
-    EXPECT_GE(seen_high, top - reach) << "the stack starts at the top";
+    double start = top;
+    for (TubeRootSocket const& socket : tubeRootSockets(suit, reach)) {
+        start = std::min(start, socket.low[2] - k_spine_chevron_socket_gap_mm);
+    }
+    EXPECT_LE(seen_high, start + (reach * lean)) << "the boss and the crown stay bare";
+    EXPECT_GE(seen_high, start - reach) << "the stack starts at the top";
     EXPECT_GT(seen_low, floor);
     EXPECT_LT(seen_low, top);
 }
