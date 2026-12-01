@@ -929,3 +929,336 @@ def frame_svg(t, width, height, background=None):
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
             f'viewBox="{m.f(x0)} {m.f(y0)} {m.f(w)} {m.f(h)}" role="img" aria-label="unbound">'
             f"<defs>{''.join(defs)}</defs>{''.join(body)}</svg>\n")
+
+
+# --- the animated SVG ----------------------------------------------------------
+
+SMIL_RATE_HZ = 30
+SMIL_MAX_BYTES = 300000
+SMIL_STEP_S = 1e-8
+
+_SMIL_TOLERANCE = {"translate": 0.05, "rotate": 0.1, "skewX": 0.1, "scale": 0.005,
+                   "opacity": 0.004, "fill": 0.004, "dash": 0.05, "glow": 1.0}
+_SMIL_TRANSFORMS = ("translate", "rotate", "skewX", "scale")
+
+
+def _actor_change(a, b):
+    r"""\brief How far one actor differs between two scenes, in units of a just visible change:
+    the largest of its position difference / 2, angle and skew difference / 5, scale and
+    opacity difference / 0.1 and draw difference / 0.05."""
+    return max(abs(a.pose.x - b.pose.x) / 2, abs(a.pose.y - b.pose.y) / 2,
+               abs(a.pose.deg - b.pose.deg) / 5, abs(a.pose.skew - b.pose.skew) / 5,
+               abs(a.pose.sx - b.pose.sx) / 0.1, abs(a.pose.sy - b.pose.sy) / 0.1,
+               abs(a.opacity - b.opacity) / 0.1, abs(a.draw - b.draw) / 0.05)
+
+
+def _jumps_between(lo, hi, before, after, ids):
+    r"""\brief The times in (lo, hi] at which one of the actors `ids` jumps: found by halving
+    the interval and following each actor into the half that holds at least 0.8 of its change
+    (and at least one unit of _actor_change), until the interval is shorter than
+    SMIL_STEP_S / 8.
+    \detail before and after are the scenes at lo and hi keyed by actor id. A motion that is
+    merely fast spreads over both halves and is dropped; a jump stays whole in one half. The
+    time reported is the upper end of the last interval, at which the new state holds, so the
+    old state still holds SMIL_STEP_S before it."""
+    if not ids:
+        return []
+    if hi - lo < SMIL_STEP_S / 8:
+        return [hi]
+    mid = (lo + hi) / 2
+    middle = {actor.id: actor for actor in scene(mid)}
+    left, right = [], []
+    for i in ids:
+        least = max(1.0, 0.8 * _actor_change(before[i], after[i]))
+        if _actor_change(before[i], middle[i]) >= least:
+            left.append(i)
+        if _actor_change(middle[i], after[i]) >= least:
+            right.append(i)
+    return (_jumps_between(lo, mid, before, middle, left)
+            + _jumps_between(mid, hi, middle, after, right))
+
+
+@functools.lru_cache(maxsize=None)
+def smil_sample_times():
+    r"""\brief The times the animated SVG samples scene(): k / SMIL_RATE_HZ up to DURATION_S, every
+    beat start and end and every pulse_peaks() time, and round every jump of a visible actor the
+    jump's time and the time SMIL_STEP_S before it; sorted, duplicates within 1e-9 removed.
+    \detail Starts at 0 and ends at DURATION_S. A jump is a time at which an actor that is
+    visible before or after it (opacity above 0, or the shield) changes at once instead of
+    moving there: a prop placed on stage as it appears, a letter that pops in, an angle that
+    wraps by a full turn. The earlier sample holds the state before the jump and the later one
+    the state after it; anim_svg() writes the two at one key time, so the linear tracks step
+    there instead of sweeping the actor across the view. A jump sample closer than SMIL_STEP_S
+    to another sample is left out (never one of the k / SMIL_RATE_HZ, beat or peak times), so
+    any two samples are at least SMIL_STEP_S apart. Raises ValueError when two of the
+    k / SMIL_RATE_HZ, beat and peak times lie more than 1e-9 but less than SMIL_STEP_S
+    apart."""
+    base = [k / SMIL_RATE_HZ for k in range(int(DURATION_S * SMIL_RATE_HZ + 1e-9) + 1)]
+    for b in beats():
+        base += [b.start, b.end]
+    base += [at for _, at in pulse_peaks()]
+    kept = []
+    for t in sorted(base):
+        if not kept or t - kept[-1] > 1e-9:
+            kept.append(t)
+    for lo, hi in zip(kept, kept[1:]):
+        if hi - lo < SMIL_STEP_S - 1e-9:
+            raise ValueError(f"animated logo: the sample times {lo!r} and {hi!r} (rate grid, "
+                             f"beat or pulse peak) lie less than SMIL_STEP_S apart")
+    extra = []
+    before = {actor.id: actor for actor in scene(kept[0])}
+    for lo, hi in zip(kept, kept[1:]):
+        after = {actor.id: actor for actor in scene(hi)}
+        ids = [i for i in ACTOR_IDS
+               if (i == "shield" or before[i].opacity > 0.0 or after[i].opacity > 0.0)
+               and _actor_change(before[i], after[i]) >= 1.0]
+        for jump in _jumps_between(lo, hi, before, after, ids):
+            extra += [jump - SMIL_STEP_S, jump]
+        before = after
+    times = []
+    spacing = SMIL_STEP_S - 1e-9
+    for t, sampled in sorted([(t, True) for t in kept] + [(t, False) for t in extra]):
+        if sampled:
+            while times and not times[-1][1] and t - times[-1][0] < spacing:
+                times.pop()
+            times.append((t, True))
+        elif t - times[-1][0] >= spacing:
+            times.append((t, False))
+    return tuple(t for t, _ in times)
+
+
+def _dash_pieces(actor_id):
+    r"""\brief The actor's pieces in its draw order; for "shield" a single line as long as its
+    edge, so that the edge is dashed as one piece."""
+    if actor_id == "shield":
+        return [("line", (0.0, 0.0), (_shield_length(), 0.0))]
+    return _shape(actor_id).pieces
+
+
+def _smil_samples():
+    r"""\brief Every track's value at every smil_sample_times() time: (actor id or "*",
+    attribute) to a list of values, scalars as 1-tuples."""
+    pieces = {actor_id: _dash_pieces(actor_id) for actor_id in ACTOR_IDS}
+    samples = {}
+    for actor_id in ACTOR_IDS:
+        for attribute in ("opacity",) + _SMIL_TRANSFORMS:
+            samples[(actor_id, attribute)] = []
+        for i in range(len(pieces[actor_id])):
+            samples[(actor_id, f"dash{i}")] = []
+    samples[("shield", "fill")] = []
+    samples[("*", "glow")] = []
+    for t in smil_sample_times():
+        for actor in scene(t):
+            shield = actor.id == "shield"
+            pose = actor.pose
+            samples[(actor.id, "opacity")].append((1.0 if shield else actor.opacity,))
+            samples[(actor.id, "translate")].append((pose.x, pose.y))
+            samples[(actor.id, "rotate")].append((pose.deg,))
+            samples[(actor.id, "skewX")].append((pose.skew,))
+            samples[(actor.id, "scale")].append((pose.sx, pose.sy))
+            shares = _piece_shares(pieces[actor.id], actor.draw)
+            for i, (piece, share) in enumerate(zip(pieces[actor.id], shares)):
+                samples[(actor.id, f"dash{i}")].append((_piece_length(piece) * (1 - share),))
+            if shield:
+                samples[("shield", "fill")].append((actor.opacity,))
+        samples[("*", "glow")].append(tuple(float(c) for c in glow_rgb(t)))
+    return samples
+
+
+def _reduced(times, values, tolerance):
+    r"""\brief The indices of the samples kept as keys: the first, the last, and greedily from
+    each kept sample the farthest one up to which linear interpolation between the two stays
+    within tolerance of every skipped sample (per component); the search from a kept sample
+    stops at the first candidate that fails."""
+    kept = [0]
+    last = len(times) - 1
+    while kept[-1] < last:
+        i = kept[-1]
+        j = i + 1
+        while j < last:
+            span = times[j + 1] - times[i]
+            fits = all(
+                abs(a + (b - a) * (times[k] - times[i]) / span - v) <= tolerance
+                for k in range(i + 1, j + 1)
+                for a, b, v in zip(values[i], values[j + 1], values[k]))
+            if not fits:
+                break
+            j += 1
+        kept.append(j)
+    return kept
+
+
+@functools.lru_cache(maxsize=None)
+def smil_tracks():
+    r"""\brief The animated SVG's keyframes: (actor id or "*", attribute) to (time, value) keys.
+    \detail Attributes per actor: "opacity", "translate" (x, y), "rotate", "skewX", "scale" (sx, sy),
+    "dash<i>" per piece of its draw order, and for "shield" also "fill"; ("*", "glow") holds (r, g, b).
+    Scalar values are floats, the others tuples. A dash value is the piece's dash offset by the
+    drawing rule, length * (1 - drawn share), so an undrawn piece holds its length. The shield's
+    "opacity" is 1 throughout, its "fill" the shield actor's opacity and its "dash0" the offset of
+    its edge, one piece of the edge's length. Keys are a subset of smil_sample_times() containing
+    its first and last time; for every sample time, linear interpolation of the keys equals
+    scene() (or glow_rgb()) within the attribute's tolerance: positions 0.05, angles 0.1, scale
+    0.005, opacity 0.004, dashoffset 0.05, glow 1 per channel."""
+    times = smil_sample_times()
+    tracks = {}
+    for key, values in _smil_samples().items():
+        kind = "dash" if key[1].startswith("dash") else key[1]
+        keys = []
+        for i in _reduced(times, values, _SMIL_TOLERANCE[kind]):
+            value = values[i]
+            if key[1] == "glow":
+                value = tuple(round(c) for c in value)
+            elif len(value) == 1:
+                value = value[0]
+            keys.append((times[i], value))
+        tracks[key] = tuple(keys)
+    return tracks
+
+
+def _smil_value(value):
+    r"""\brief One key value as SMIL text: a number with make_logo.f(), a pair as "a b", a
+    colour (three integers) as "#rrggbb"."""
+    if not isinstance(value, tuple):
+        return m.f(value)
+    if len(value) == 3:
+        return "#%02x%02x%02x" % value
+    return " ".join(m.f(v) for v in value)
+
+
+def _smil_element(element_id, keys, tag, attributes):
+    r"""\brief The animation element of one track, or "" when its keys hold a single distinct
+    value.
+    \detail tag is "animate" or "animateTransform" and attributes its attributeName (and type)
+    text; the element runs from 0 s for DURATION_S, linear, frozen at its end. Key times are
+    written as time / DURATION_S with four decimals, the first as "0" and the last as "1"; a
+    key at most 1.5 * SMIL_STEP_S before the next one (the sample before a jump) takes the next
+    one's key time, so the value steps there at one instant."""
+    if len({value for _, value in keys}) < 2:
+        return ""
+    stamps = [f"{t / DURATION_S:.4f}" for t, _ in keys]
+    stamps[0], stamps[-1] = "0", "1"
+    for i in range(len(keys) - 2, -1, -1):
+        if keys[i + 1][0] - keys[i][0] <= 1.5 * SMIL_STEP_S:
+            stamps[i] = stamps[i + 1]
+    return (f'<{tag} id="{element_id}" {attributes} begin="0s" dur="{m.f(DURATION_S)}s" '
+            f'fill="freeze" calcMode="linear" keyTimes="{";".join(stamps)}" '
+            f'values="{";".join(_smil_value(value) for _, value in keys)}"/>')
+
+
+def _smil_dashed(actor_id, index, length, suffix, path_open):
+    r"""\brief One mask path of a piece with its dash and dash animation: path_open is the
+    path's tag without its end, suffix "o" or "i" for the outer or inner stroke.
+    \detail A piece that is fully drawn throughout carries no dash. Otherwise it is dashed
+    "length 2 * length": the gap is longer than the piece, so the rounding of the written
+    numbers never lets a second dash in at the piece's end."""
+    keys = smil_tracks()[(actor_id, f"dash{index}")]
+    if all(value == 0.0 for _, value in keys):
+        return path_open + "/>"
+    animate = _smil_element(f"anim-{actor_id}-dash{index}{suffix}", keys, "animate",
+                            'attributeName="stroke-dashoffset"')
+    return (f'{path_open} stroke-dasharray="{m.f(length)} {m.f(2 * length)}" '
+            f'stroke-dashoffset="{m.f(keys[-1][1])}">{animate}</path>')
+
+
+def _smil_strokes(actor_id):
+    r"""\brief The mask content of one actor in its local frame: for the capital U the inner
+    band of its outline, for the shield the inner band of its edge (dashed), otherwise every
+    piece's outer stroke in white and, for a hollow shape, its inner stroke in black."""
+    if actor_id == "letter-U":
+        return (f'<path d="{m.cap_u_outline()}" fill="none" stroke="#fff" '
+                f'stroke-width="{m.f(2 * m.OUTLINE)}" stroke-linejoin="miter" '
+                f'stroke-miterlimit="20" clip-path="url(#anim-letter-U-c)"/>')
+    if actor_id == "shield":
+        return _smil_dashed(
+            "shield", 0, _shield_length(), "o",
+            f'<path d="{m.shield_path()}" fill="none" stroke="#fff" '
+            f'stroke-width="{m.f(2 * m.OUTLINE)}" clip-path="url(#anim-shield-c)"')
+    shape = _shape(actor_id)
+    out = []
+    for outer in (True, False) if shape.hollow else (True,):
+        width = shape.stroke if outer else shape.stroke - 2 * m.OUTLINE
+        for i, piece in enumerate(shape.pieces):
+            out.append(_smil_dashed(
+                actor_id, i, _piece_length(piece), "o" if outer else "i",
+                f'<path d="{m.piece_d(piece)}" fill="none" stroke="{"#fff" if outer else "#000"}" '
+                f'stroke-width="{m.f(width)}" stroke-linecap="{shape.cap}"'))
+    return "".join(out)
+
+
+def _smil_mask(actor_id, box):
+    r"""\brief The actor's mask "anim-<actor>-m": its strokes inside four nested groups,
+    outermost first translate, rotate, skewX and scale, each holding its final transform and
+    its track's animation."""
+    tracks = smil_tracks()
+    content = _smil_strokes(actor_id)
+    for kind in reversed(_SMIL_TRANSFORMS):
+        keys = tracks[(actor_id, kind)]
+        animate = _smil_element(f"anim-{actor_id}-{kind}", keys, "animateTransform",
+                                f'attributeName="transform" type="{kind}"')
+        content = f'<g transform="{kind}({_smil_value(keys[-1][1])})">{animate}{content}</g>'
+    return f'<mask id="anim-{actor_id}-m" maskUnits="userSpaceOnUse" {box}>{content}</mask>'
+
+
+def _smil_body(actor_id, box):
+    r"""\brief The actor's group "anim-<actor>": the glowing view-box rect masked by its mask,
+    with the opacity and glow animations; the shield's also holds its black fill behind it."""
+    tracks = smil_tracks()
+    glow = tracks[("*", "glow")]
+    opacity = tracks[(actor_id, "opacity")]
+    fill = ""
+    if actor_id == "shield":
+        keys = tracks[("shield", "fill")]
+        fill = (f'<path d="{m.shield_path()}" fill="{m.SHIELD_FILL}" '
+                f'opacity="{m.f(keys[-1][1])}">'
+                + _smil_element("anim-shield-fill", keys, "animate", 'attributeName="opacity"')
+                + "</path>")
+    return (f'<g id="anim-{actor_id}" opacity="{m.f(opacity[-1][1])}">'
+            + _smil_element(f"anim-{actor_id}-opacity", opacity, "animate",
+                            'attributeName="opacity"')
+            + fill
+            + f'<g filter="url(#anim-glow)"><rect {box} fill="{_smil_value(glow[-1][1])}" '
+            f'mask="url(#anim-{actor_id}-m)">'
+            + _smil_element(f"anim-{actor_id}-glow", glow, "animate", 'attributeName="fill"')
+            + "</rect></g></g>")
+
+
+@functools.lru_cache(maxsize=None)
+def anim_svg():
+    r"""\brief The animated shield mark as one SVG document (SMIL), DURATION_S long, frozen at its end.
+    \detail Root: viewBox = view_box(), role="img", aria-label="unbound", data-duration-s =
+    f(DURATION_S); every id starts with "anim-"; every <filter> has filterUnits="userSpaceOnUse".
+    <defs> holds the glow filter "anim-glow" (make_logo.glow_filter's content over the view box),
+    the clip paths "anim-letter-U-c" and "anim-shield-c", and per actor a mask "anim-<actor>-m"
+    holding four nested groups, outermost first translate, rotate, skewX and scale, round the
+    actor's strokes; the body holds per actor in ACTOR_IDS order <g id="anim-<actor>"> with the
+    view-box rect in the glow colour, filtered and masked. The shield's mask holds its edge, and
+    its group its black fill path, whose opacity follows the "fill" track, behind the edge.
+    A track of smil_tracks() with more than one distinct value is one element with id
+    "anim-<actor>-<attribute>" ("anim-<actor>-glow" per actor for ("*", "glow"); "anim-<actor>-dash<i>o"
+    and "...i" for the outer and inner stroke), begin="0s", dur="<f(DURATION_S)>s", fill="freeze",
+    calcMode="linear", keyTimes = key time / DURATION_S with four decimals (first "0", last "1",
+    never decreasing) and values written with make_logo.f() (pairs "a b", colours "#rrggbb"),
+    as many values as keyTimes; a single-valued track has no element. The two keys round a jump
+    (see smil_sample_times()) share the later one's keyTime, so at every time, also at the jump,
+    each actor is wholly in its state before or after it; other keys closer than a keyTimes step
+    may share a keyTime too. The capital U is drawn as
+    its outline, so its dash tracks have no element; a piece that is not hollow has no inner
+    stroke and no "...i" element. A dashed piece carries stroke-dasharray="length 2 * length".
+    Static attributes hold the values at DURATION_S, so a viewer without SMIL shows the settled
+    mark. At most SMIL_MAX_BYTES (300000) bytes; a longer document raises ValueError."""
+    x0, y0, w, h = view_box()
+    box = f'x="{m.f(x0)}" y="{m.f(y0)}" width="{m.f(w)}" height="{m.f(h)}"'
+    defs = [re.sub(r"<filter[^>]*>",
+                   f'<filter id="anim-glow" filterUnits="userSpaceOnUse" {box}>',
+                   m.glow_filter("anim"), count=1),
+            f'<clipPath id="anim-letter-U-c"><path d="{m.cap_u_outline()}"/></clipPath>',
+            f'<clipPath id="anim-shield-c"><path d="{m.shield_path()}"/></clipPath>']
+    defs += [_smil_mask(actor_id, box) for actor_id in ACTOR_IDS]
+    body = [_smil_body(actor_id, box) for actor_id in ACTOR_IDS]
+    text = (f'<svg xmlns="http://www.w3.org/2000/svg" '
+            f'viewBox="{m.f(x0)} {m.f(y0)} {m.f(w)} {m.f(h)}" role="img" aria-label="unbound" '
+            f'data-duration-s="{m.f(DURATION_S)}"><defs>{"".join(defs)}</defs>{"".join(body)}</svg>')
+    if len(text.encode()) > SMIL_MAX_BYTES:
+        raise ValueError(f"animated logo: {len(text.encode())} bytes exceed {SMIL_MAX_BYTES}")
+    return text

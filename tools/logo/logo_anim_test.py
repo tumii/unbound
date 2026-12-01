@@ -763,5 +763,266 @@ class Cli(unittest.TestCase):
             self.assertGreater(mp4.stat().st_size, 0)
 
 
+def near(times, want, tol=1e-9):
+    return any(abs(t - want) <= tol for t in times)
+
+
+def lerp_at(keys, t):
+    """Linear interpolation of (time, value) keys at t; values float or tuple."""
+    for (t0, v0), (t1, v1) in zip(keys, keys[1:]):
+        if t0 - 1e-12 <= t <= t1 + 1e-12:
+            u = 0.0 if t1 == t0 else (t - t0) / (t1 - t0)
+            if isinstance(v0, tuple):
+                return tuple(a0 + (a1 - a0) * u for a0, a1 in zip(v0, v1))
+            return v0 + (v1 - v0) * u
+    return keys[-1][1]
+
+
+def expected(actor, attr):
+    """The scene value smil_tracks() documents for an actor attribute."""
+    p = actor.pose
+    if attr == "opacity":
+        return 1.0 if actor.id == "shield" else actor.opacity
+    return {"translate": (p.x, p.y), "rotate": p.deg, "skewX": p.skew,
+            "scale": (p.sx, p.sy), "fill": actor.opacity}[attr]
+
+
+# The tolerances smil_tracks() documents per attribute.
+TOL = {"translate": 0.05, "rotate": 0.1, "skewX": 0.1, "scale": 0.005, "opacity": 0.004,
+       "fill": 0.004, "glow": 1.0, "dash": 0.05}
+
+
+def max_diff(got, want):
+    if isinstance(want, tuple):
+        return max(abs(g - w) for g, w in zip(got, want))
+    return abs(got - want)
+
+
+def smil_value(v):
+    if isinstance(v, tuple):
+        return " ".join(m.f(c) for c in v)
+    return m.f(v)
+
+
+class SmilSampleTimes(unittest.TestCase):
+    def setUp(self):
+        self.ts = a.smil_sample_times()
+
+    def test_strictly_increasing_from_zero_to_duration(self):
+        self.assertEqual(self.ts[0], 0)
+        self.assertAlmostEqual(self.ts[-1], a.DURATION_S, places=9)
+        self.assertTrue(all(t1 > t0 for t0, t1 in zip(self.ts, self.ts[1:])))
+
+    def test_samples_at_least_step_apart(self):
+        self.assertTrue(all(t1 - t0 >= a.SMIL_STEP_S - 1e-9
+                            for t0, t1 in zip(self.ts, self.ts[1:])))
+
+    def test_contains_beat_edges_and_pulse_peaks(self):
+        for b in a.beats():
+            self.assertTrue(near(self.ts, b.start), b.name)
+            self.assertTrue(near(self.ts, b.end), b.name)
+        for _, at in a.pulse_peaks():
+            self.assertTrue(near(self.ts, at), at)
+
+    def test_contains_rate_grid(self):
+        k_max = int(a.DURATION_S * a.SMIL_RATE_HZ + 1e-9)
+        for k in (0, 1, k_max // 2, k_max):
+            self.assertTrue(near(self.ts, k / a.SMIL_RATE_HZ), k)
+
+
+class SmilTracks(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.ts = a.smil_sample_times()
+        cls.tracks = a.smil_tracks()
+
+    def test_keys_exist(self):
+        for actor_id in a.ACTOR_IDS:
+            for attr in ("opacity", "translate", "rotate", "skewX", "scale"):
+                self.assertIn((actor_id, attr), self.tracks)
+        self.assertIn(("shield", "fill"), self.tracks)
+        self.assertIn(("*", "glow"), self.tracks)
+
+    def test_key_times_are_samples_with_first_and_last(self):
+        samples = set(self.ts)
+        for key, keys in self.tracks.items():
+            times = [t for t, _ in keys]
+            self.assertEqual(times[0], self.ts[0], key)
+            self.assertEqual(times[-1], self.ts[-1], key)
+            self.assertTrue(all(t1 > t0 for t0, t1 in zip(times, times[1:])), key)
+            self.assertTrue(set(times) <= samples, key)
+
+    def test_interpolation_matches_scene_at_every_sample(self):
+        for t in self.ts:
+            actors = {x.id: x for x in a.scene(t)}
+            for (actor_id, attr), keys in self.tracks.items():
+                if attr.startswith("dash"):
+                    continue
+                want = a.glow_rgb(t) if attr == "glow" else expected(actors[actor_id], attr)
+                got = lerp_at(keys, t)
+                self.assertLessEqual(max_diff(got, want), TOL[attr] + 1e-6,
+                                     (actor_id, attr, t, got, want))
+
+    def test_shield_opacity_is_one(self):
+        self.assertTrue(all(v == 1 for _, v in self.tracks[("shield", "opacity")]))
+
+    def test_end_values_equal_scene_and_final_pose(self):
+        for actor in a.scene(a.DURATION_S):
+            for attr in ("translate", "rotate", "opacity"):
+                got = self.tracks[(actor.id, attr)][-1][1]
+                self.assertLessEqual(max_diff(got, expected(actor, attr)), TOL[attr] + 1e-6,
+                                     (actor.id, attr))
+        for name in ("U", "n1", "b", "o", "u", "n2", "d"):
+            pose = a.final_pose(name)
+            got_xy = self.tracks[(f"letter-{name}", "translate")][-1][1]
+            self.assertLessEqual(max_diff(got_xy, (pose.x, pose.y)), TOL["translate"] + 1e-6,
+                                 name)
+            got_deg = self.tracks[(f"letter-{name}", "rotate")][-1][1]
+            self.assertLessEqual(abs(got_deg - pose.deg), TOL["rotate"] + 1e-6, name)
+
+    def test_settled_letter_dash_offsets_end_at_zero(self):
+        # A dash value is length * (1 - drawn share); every letter is fully drawn at the end.
+        dashes = [(k, v) for k, v in self.tracks.items()
+                  if k[1].startswith("dash") and k[0].startswith("letter-")]
+        self.assertTrue(dashes)
+        for key, keys in dashes:
+            self.assertLessEqual(abs(keys[-1][1]), TOL["dash"] + 1e-6, key)
+            self.assertTrue(all(v >= -TOL["dash"] - 1e-6 for _, v in keys), key)
+
+
+class AnimSvg(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.text = a.anim_svg()
+        cls.root = ET.fromstring(cls.text)
+        cls.tracks = a.smil_tracks()
+        cls.by_id = {e.get("id"): e for e in cls.root.iter() if e.get("id")}
+
+    def test_root(self):
+        x0, y0, w, h = a.view_box()
+        self.assertEqual(self.root.tag, SVG + "svg")
+        self.assertEqual(self.root.get("viewBox"), " ".join(m.f(v) for v in (x0, y0, w, h)))
+        self.assertEqual(self.root.get("role"), "img")
+        self.assertEqual(self.root.get("aria-label"), "unbound")
+        self.assertEqual(self.root.get("data-duration-s"), m.f(a.DURATION_S))
+
+    def test_ids_and_filters(self):
+        self.assertTrue(self.by_id)
+        for i in self.by_id:
+            self.assertTrue(i.startswith("anim-"), i)
+        filters = list(self.root.iter(SVG + "filter"))
+        self.assertTrue(filters)
+        for flt in filters:
+            self.assertEqual(flt.get("filterUnits"), "userSpaceOnUse")
+
+    def test_animation_elements_shape(self):
+        elems = [e for e in self.root.iter()
+                 if e.tag in (SVG + "animate", SVG + "animateTransform")]
+        self.assertTrue(elems)
+        for e in elems:
+            self.assertEqual(e.get("begin"), "0s")
+            self.assertEqual(e.get("dur"), m.f(a.DURATION_S) + "s")
+            self.assertEqual(e.get("fill"), "freeze")
+            self.assertEqual(e.get("calcMode"), "linear")
+            kt = e.get("keyTimes").split(";")
+            self.assertEqual(kt[0], "0")
+            self.assertEqual(kt[-1], "1")
+            nums = [float(k) for k in kt]
+            self.assertTrue(all(c >= b for b, c in zip(nums, nums[1:])), e.get("id"))
+            self.assertEqual(len(e.get("values").split(";")), len(kt), e.get("id"))
+
+    def check_track(self, elem_id, key, fmt=smil_value):
+        self.assertIn(elem_id, self.by_id)
+        e = self.by_id[elem_id]
+        keys = self.tracks[key]
+        got_t = [float(k) for k in e.get("keyTimes").split(";")]
+        self.assertEqual(len(got_t), len(keys), elem_id)
+        for g, (t, _) in zip(got_t, keys):
+            self.assertAlmostEqual(g, t / a.DURATION_S, delta=0.5e-4 + 1e-9)
+        self.assertEqual(e.get("values").split(";"), [fmt(v) for _, v in keys], elem_id)
+
+    def test_sampled_tracks_carry_their_keys(self):
+        self.check_track("anim-letter-u-dash0o", ("letter-u", "dash0"))
+        self.check_track("anim-capsule-translate", ("capsule", "translate"))
+        self.check_track("anim-letter-U-translate", ("letter-U", "translate"))
+        self.check_track("anim-shield-fill", ("shield", "fill"))
+        self.check_track("anim-letter-o-glow", ("*", "glow"),
+                         lambda v: "#%02x%02x%02x" % tuple(int(c) for c in v))
+
+    def test_jump_keys_share_the_later_keytime(self):
+        found = 0
+        for (actor_id, attr), keys in self.tracks.items():
+            if actor_id == "*" or attr not in ("opacity", "translate"):
+                continue
+            e = self.by_id.get(f"anim-{actor_id}-{attr}")
+            if e is None:
+                continue
+            kt = [float(k) for k in e.get("keyTimes").split(";")]
+            for i, ((t0, v0), (t1, v1)) in enumerate(zip(keys, keys[1:])):
+                if t1 - t0 <= 2 * a.SMIL_STEP_S and v0 != v1:
+                    found += 1
+                    self.assertEqual(kt[i], kt[i + 1], (actor_id, attr, t1))
+                    self.assertAlmostEqual(kt[i + 1], t1 / a.DURATION_S, delta=0.5e-4 + 1e-9)
+        self.assertGreater(found, 0, "the timeline has at least one jump")
+
+    def test_single_valued_track_has_no_element(self):
+        self.assertEqual(len({v for _, v in self.tracks[("letter-o", "skewX")]}), 1)
+        for key, keys in self.tracks.items():
+            if key[0] != "*" and len({v for _, v in keys}) == 1:
+                for suffix in ("", "o", "i"):
+                    self.assertNotIn(f"anim-{key[0]}-{key[1]}{suffix}", self.by_id, key)
+
+    def test_capital_u_dash_tracks_have_no_element(self):
+        self.assertEqual([i for i in self.by_id if i.startswith("anim-letter-U-dash")], [])
+
+    def test_within_size_limit(self):
+        self.assertLessEqual(len(self.text.encode()), a.SMIL_MAX_BYTES)
+        self.assertLessEqual(a.SMIL_MAX_BYTES, 300000)
+
+
+class MakeLogoAnimOutputs(unittest.TestCase):
+    def test_two_outputs_and_header_holds_the_document(self):
+        out = cli.outputs()
+        self.assertEqual(len(out), 2)
+        svg = [t for p, t in out.items() if str(p).endswith("docs/art/logo/unbound_anim.svg")]
+        hpp = [t for p, t in out.items()
+               if str(p).endswith("src/unbound/serve/logo_anim_svg.hpp")]
+        self.assertEqual(len(svg), 1)
+        self.assertEqual(len(hpp), 1)
+        self.assertEqual(svg[0], a.anim_svg() + "\n")
+        self.assertIn("#pragma once", hpp[0])
+        self.assertIn("k_logo_anim_svg", hpp[0])
+        self.assertIn("Generated by tools/logo/make_logo_anim.py", hpp[0])
+        raw = re.search(r'R"SVG\((.*)\)SVG"', hpp[0], re.S).group(1)
+        self.assertEqual(raw, a.anim_svg().rstrip("\n"))
+
+    def test_check_on_committed_tree(self):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            self.assertEqual(cli.main(["make_logo_anim.py", "--check"]), 0, buf.getvalue())
+
+    def test_write_then_check_round_trip_and_stale(self):
+        real_root = m.ROOT
+        with tempfile.TemporaryDirectory() as tmp:
+            try:
+                m.ROOT = pathlib.Path(tmp)
+                stale = m.ROOT / "docs/art/logo/unbound_anim.svg"
+                stale.parent.mkdir(parents=True)
+                stale.write_text("other text\n")
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    self.assertEqual(cli.main(["make_logo_anim.py", "--check"]), 1)
+                self.assertIn("stale:", buf.getvalue())
+                self.assertEqual(stale.read_text(), "other text\n", "--check writes nothing")
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(cli.main(["make_logo_anim.py"]), 0)
+                for path, text in cli.outputs().items():
+                    self.assertEqual(path.read_text(), text, path)
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(cli.main(["make_logo_anim.py", "--check"]), 0)
+            finally:
+                m.ROOT = real_root
+
+
 if __name__ == "__main__":
     unittest.main()
