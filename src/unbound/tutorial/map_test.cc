@@ -29,12 +29,10 @@
 #include "src/unbound/world/volume_sample.hpp"
 #include "tools/course_dims/maneuvers.hpp"
 #include "unbound/common/angle.hpp"
-#include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
-#include "unbound/common/weapon/grapple.hpp"
 #include "unbound/common/weapon/weapon_category_type.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/common/weapon/weapons.hpp"
@@ -748,15 +746,21 @@ double tallestSuitMm() {
 }
 
 /// \brief The leg A walls: boxes whose lower edge is above TOP_Z by more than the tallest suit
-///   and whose centre lies between the roof's north edge and A's south edge, south to north.
+///   and whose centre lies between the roof's north edge and A's south edge, outside pillar B's
+///   zone (B's catch tube stands there too), south to north.
 std::vector<StructurePrimitive> legAWalls() {
     double const roof_north = zoneBox("roof").max_y_mm;
     double const a_south = zoneBox("pillar_a").min_y_mm;
+    RegionAabbMm const b = zoneBox("pillar_b");
     std::vector<StructurePrimitive> walls;
     for (StructurePrimitive const& st : tutorialMap().structures) {
         if (st.kind != StructureKind::k_box) continue;
         if (st.center_z_mm - st.half_z_mm <= k_top_z_mm + tallestSuitMm()) continue;
         if (st.center_y_mm <= roof_north || st.center_y_mm >= a_south) continue;
+        if (st.center_x_mm >= b.min_x_mm && st.center_x_mm <= b.max_x_mm &&
+            st.center_y_mm >= b.min_y_mm && st.center_y_mm <= b.max_y_mm) {
+            continue;
+        }
         walls.push_back(st);
     }
     std::sort(walls.begin(), walls.end(),
@@ -783,17 +787,82 @@ RideFace rideFace(StructurePrimitive const& w) {
                      : RideFace{w.center_x_mm + w.half_x_mm, 1.0};
 }
 
-TEST(TutorialMapLegsTest, OneFlyingWallEastOfPillarAReachingAlongsideIt) {
+/// \brief A point on pillar `p`'s rim band (top radius - 0.25 m) at plan bearing `deg`, metres.
+std::pair<double, double> rimPoint(Pillar const& p, double deg) {
+    double const a = deg * std::numbers::pi / 180.0;
+    double const r = p.top_r - 0.25;
+    return {p.x + r * std::cos(a), p.y + r * std::sin(a)};
+}
+
+/// \brief The top (metres) of the solid on pillar `p`'s rim band at bearing `deg`.
+double rimTopAt(Pillar const& p, double deg) {
+    auto const [x, y] = rimPoint(p, deg);
+    return surface(x, y, k_top_z + 60.0);
+}
+
+/// \brief Pillar A's stopper top, metres: the rim's top at A's north (inside its sweep).
+double aStopperTop() { return rimTopAt(k_pillars[0], 90.0); }
+
+TEST(TutorialMapLegsTest, OneWallRunsFromTheRoofsNorthEdgeToAsCentreOnAsEastRim) {
     std::vector<StructurePrimitive> const walls = legAWalls();
     ASSERT_EQ(walls.size(), 1U);
     StructurePrimitive const& w = walls[0];
     RegionAabbMm const a = zoneBox("pillar_a");
     double const lower = w.center_z_mm - w.half_z_mm;
     double const top = w.center_z_mm + w.half_z_mm;
+    EXPECT_NEAR(w.center_x_mm - w.half_x_mm, a.max_x_mm, 1.0) << "ride face on A's east rim";
+    EXPECT_NEAR(w.center_y_mm - w.half_y_mm, zoneBox("roof").max_y_mm, 1.0) << "south end";
+    EXPECT_NEAR(w.center_y_mm + w.half_y_mm, zoneCentre("pillar_a").y_mm, 1.0) << "north end";
+    EXPECT_NEAR(lower, aStopperTop() * 1000.0, 1.0) << "lower edge at A's stopper top";
     EXPECT_GT(lower - k_top_z_mm, tallestSuitMm()) << "nobody on the roof reaches the lower edge";
-    EXPECT_GT(top - lower, lower - k_top_z_mm) << "taller than its clearance over the roof";
-    EXPECT_GT(w.center_x_mm - w.half_x_mm, a.max_x_mm) << "west face east of pillar A";
-    EXPECT_GT(w.center_y_mm + w.half_y_mm, a.min_y_mm - 5000.0) << "reaches alongside pillar A";
+    EXPECT_NEAR(top - lower, 10000.0, 1.0);
+}
+
+TEST(TutorialMapLegsTest, PillarAsRimIsOpenEastwardAndStoppedThroughItsSweep) {
+    Pillar const& a = k_pillars[0];
+    for (double deg = -10.0; deg <= 10.0; deg += 2.5) {
+        auto const [x, y] = rimPoint(a, deg);
+        EXPECT_FALSE(solidAt(x, y, k_top_z + 1.0)) << deg;
+    }
+    for (double deg = 30.0; deg <= 150.0; deg += 10.0) {
+        auto const [x, y] = rimPoint(a, deg);
+        EXPECT_TRUE(solidAt(x, y, k_top_z + 1.0)) << deg;
+    }
+}
+
+TEST(TutorialMapLegsTest, PillarBsTubeClosesItsWestHalfAboveTheStopperAndLeavesTheEastOpen) {
+    Pillar const& b = k_pillars[1];
+    // 75 degrees lies in the stopper's sweep and outside the tube's; 180 inside the tube's.
+    double const stopper_top = rimTopAt(b, 75.0);
+    double const tube_top = rimTopAt(b, 180.0);
+    ASSERT_GT(stopper_top, k_top_z + 1.0);
+    ASSERT_GT(tube_top, stopper_top + 1.0);
+    for (double deg : {255.0, 225.0, 180.0, 135.0, 105.0}) {
+        auto const [x, y] = rimPoint(b, deg);
+        for (double z = stopper_top + 0.5; z <= tube_top - 0.5; z += 0.5) {
+            EXPECT_TRUE(solidAt(x, y, z)) << deg << " z=" << z;
+        }
+    }
+    for (double deg : {300.0, 0.0}) {
+        auto const [x, y] = rimPoint(b, deg);
+        for (double z = stopper_top + 0.5; z <= tube_top + 1.0; z += 0.5) {
+            EXPECT_FALSE(solidAt(x, y, z)) << deg << " z=" << z;
+        }
+    }
+    auto const [sx, sy] = rimPoint(b, 270.0);
+    EXPECT_FALSE(solidAt(sx, sy, k_top_z + 1.0)) << "south stays open below the stopper top";
+}
+
+// The tube catches a light suit's best disc jump from A: it stands taller than that jump's apex
+// gain plus the suit's height.
+TEST(TutorialMapLegsTest, PillarBsTubeIsTallerThanALightDiscJumpApexPlusTheSuit) {
+    double const tube_top = rimTopAt(k_pillars[1], 180.0);
+    course_dims::SuitDims const light =
+        course_dims::measureSuit(course_dims::probeMap(), suit::SuitType::k_light);
+    double const light_h =
+        static_cast<double>(suit::describe(suit::SuitType::k_light).height.numerical_value_in(mm));
+    EXPECT_GE((tube_top - k_top_z) * 1000.0,
+              static_cast<double>(light.disc_jump.apex_gain_mm) + light_h - 1.0);
 }
 
 TEST(TutorialMapLegsTest, NothingButPillarAStandsWithinOneAndAHalfMetresOfTheRideFace) {
@@ -827,64 +896,12 @@ std::vector<StructurePrimitive> legEOrbs() {
     return orbs;
 }
 
-/// \brief The leg E swing paths from D, orbs in path order: the large orb (greatest radius)
-///   alone, then the small orbs ordered by plan distance from D's centre.
-std::array<std::vector<StructurePrimitive>, 2> legEPaths() {
-    std::vector<StructurePrimitive> orbs = legEOrbs();
-    auto const large = std::max_element(
-        orbs.begin(), orbs.end(), [](StructurePrimitive const& a, StructurePrimitive const& b) {
-            return a.radius_mm < b.radius_mm;
-        });
-    std::vector<StructurePrimitive> one{*large};
-    orbs.erase(large);
+TEST(TutorialMapLegsTest, OneOrbFourMetresWestOfDMidwayToTheRoofsSouthEdge) {
+    std::vector<StructurePrimitive> const orbs = legEOrbs();
+    ASSERT_EQ(orbs.size(), 1U);
     RegionPoint const d = zoneCentre("pillar_d");
-    std::sort(orbs.begin(), orbs.end(),
-              [&](StructurePrimitive const& a, StructurePrimitive const& b) {
-                  return std::hypot(a.center_x_mm - d.x_mm, a.center_y_mm - d.y_mm) <
-                         std::hypot(b.center_x_mm - d.x_mm, b.center_y_mm - d.y_mm);
-              });
-    return {one, orbs};
-}
-
-double distanceMm(double ax, double ay, double az, StructurePrimitive const& b) {
-    return std::sqrt((b.center_x_mm - ax) * (b.center_x_mm - ax) +
-                     (b.center_y_mm - ay) * (b.center_y_mm - ay) +
-                     (b.center_z_mm - az) * (b.center_z_mm - az));
-}
-
-double grappleRangeMm() {
-    return extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->range.numerical_value_in(mm);
-}
-
-TEST(TutorialMapLegsTest, OneLargeOrbWestAndTwoSmallOrbsEastLeadFromDToTheRoof) {
-    ASSERT_EQ(legEOrbs().size(), 3U);
-    std::array<std::vector<StructurePrimitive>, 2> const paths = legEPaths();
-    ASSERT_EQ(paths[1].size(), 2U);
-    RegionPoint const d = zoneCentre("pillar_d");
-    EXPECT_LT(paths[0][0].center_x_mm, d.x_mm);
-    for (StructurePrimitive const& o : paths[1]) {
-        EXPECT_LT(o.radius_mm, paths[0][0].radius_mm);
-        EXPECT_GE(o.center_x_mm, d.x_mm - 1000.0);
-    }
-    RegionAabbMm const roof = zoneBox("roof");
-    for (std::size_t p = 0; p < paths.size(); ++p) {
-        std::vector<StructurePrimitive> const& orbs = paths[p];
-        EXPECT_LT(distanceMm(d.x_mm, d.y_mm, k_top_z_mm, orbs[0]), grappleRangeMm()) << p;
-        for (std::size_t i = 0; i < orbs.size(); ++i) {
-            EXPECT_GT(orbs[i].center_z_mm, k_top_z_mm) << p << " " << i;
-            if (i > 0) {
-                EXPECT_LE(orbs[i].center_z_mm, orbs[i - 1].center_z_mm) << p << " " << i;
-                EXPECT_LT(distanceMm(orbs[i - 1].center_x_mm, orbs[i - 1].center_y_mm,
-                                     orbs[i - 1].center_z_mm, orbs[i]),
-                          grappleRangeMm())
-                    << p << " " << i;
-            }
-        }
-        StructurePrimitive const& last = orbs.back();
-        double const ex = std::clamp(last.center_x_mm, roof.min_x_mm, roof.max_x_mm);
-        double const ey = std::clamp(last.center_y_mm, roof.min_y_mm, roof.max_y_mm);
-        EXPECT_LT(distanceMm(ex, ey, k_top_z_mm, last), grappleRangeMm()) << p;
-    }
+    EXPECT_NEAR(orbs[0].center_x_mm, d.x_mm - 4000.0, 1.0);
+    EXPECT_NEAR(orbs[0].center_y_mm, 0.5 * (d.y_mm + zoneBox("roof").min_y_mm), 1.0);
 }
 
 TEST(TutorialMapLegsTest, TheBowlZoneLiesBelowThePillarTops) {
@@ -1054,45 +1071,150 @@ TEST(TutorialMapPhysicsTest, TheLegAWallLocksARiderOfEverySuitWithItsFeetJustBel
     }
 }
 
-TEST(TutorialMapPhysicsTest, TheGrappleFromDsTopHooksTheFirstOrbOfEitherPathInEverySuit) {
-    std::array<std::vector<StructurePrimitive>, 2> const paths = legEPaths();
-    ASSERT_FALSE(paths[1].empty());
+/// \brief Whether sample `s` is grounded inside course zone `name` (footprint and z span).
+bool groundedIn(course_dims::Sample const& s, std::string_view name) {
+    MapZone const& zone = zoneNamed(name);
+    if (!s.grounded) return false;
+    if (!pointInOrOnPlanShape(tutorialMap(), zone.footprint, static_cast<double>(s.x_mm),
+                              static_cast<double>(s.y_mm))) {
+        return false;
+    }
+    auto const z = static_cast<double>(s.z_mm);
+    return !zone.z_span.has_value() || (z >= zone.z_span->min_mm && z <= zone.z_span->max_mm);
+}
+
+// Leg A as taught: ride the wall low, then let go of everything but back where it ends, and drop
+// onto A. The rider starts west of the ride face just above the lower edge, near the wall's south
+// end, flying north and drifting into the face.
+TEST(TutorialMapPhysicsTest, EverySuitRidingLegAsWallLowThenHoldingBackLandsOnA) {
+    std::vector<StructurePrimitive> const walls = legAWalls();
+    ASSERT_EQ(walls.size(), 1U);
+    StructurePrimitive const& w = walls[0];
+    RideFace const f = rideFace(w);
+    double const release_y_mm = zoneCentre("pillar_a").y_mm - 10000.0;
+    for (suit::SuitType const suit : k_suits) {
+        course_dims::Maneuver m;
+        m.suit = suit;
+        m.airborne = true;
+        m.feet_x_mm = std::llround(f.x_mm + f.out * 1000.0);
+        m.feet_y_mm = std::llround(w.center_y_mm - w.half_y_mm + 1000.0);
+        m.feet_z_mm = std::llround(w.center_z_mm - w.half_z_mm + 500.0);
+        m.start_vy_mm_s = 15000;
+        m.start_vx_mm_s = std::llround(-f.out * 2000.0);
+        m.yaw = yawToQuantum(std::numbers::pi / 2);
+        m.max_ticks = 1500;
+        bool locked = false;
+        bool letting_go = false;
+        std::vector<course_dims::Sample> const samples = course_dims::runScripted(
+            tutorialMap(), m, [&](std::int32_t, course_dims::Sample const& last) {
+                locked = locked || last.ski_locked;
+                if (locked && !last.ski_locked && static_cast<double>(last.y_mm) > release_y_mm) {
+                    letting_go = true;
+                }
+                PlayerInputState in;
+                in.controls.view_yaw = m.yaw;
+                if (letting_go) {
+                    in.controls.move_back = true;
+                } else {
+                    in.controls.move_forward = true;
+                    in.controls.ski_held = true;
+                    in.controls.attach_held = true;
+                    in.controls.move_left = f.out > 0.0;
+                    in.controls.move_right = f.out < 0.0;
+                }
+                return in;
+            });
+        EXPECT_TRUE(letting_go) << "suit " << static_cast<int>(suit);
+        EXPECT_TRUE(
+            std::any_of(samples.begin(), samples.end(),
+                        [](course_dims::Sample const& s) { return groundedIn(s, "pillar_a"); }))
+            << "suit " << static_cast<int>(suit);
+    }
+}
+
+/// \brief The leg E orb. \pre The map has one.
+StructurePrimitive const& legEOrb() {
+    static StructurePrimitive const k_orb = legEOrbs().front();
+    return k_orb;
+}
+
+/// \brief A `suit` grapple rider settled on D's top at (D's centre + (0, dy_mm)) casting at the
+///   orb: throw held for 60 ticks then released, looking at the orb; once attached it holds
+///   forward without jet until its feet reach `release_y_mm`, presses throw once there to let go,
+///   then holds no keys. `release_y_mm` empty: never lets go.
+std::vector<course_dims::Sample> swingFromD(suit::SuitType suit, double dy_mm,
+                                            std::optional<double> release_y_mm,
+                                            std::int32_t ticks) {
+    StructurePrimitive const& orb = legEOrb();
     RegionPoint const d = zoneCentre("pillar_d");
-    for (std::size_t p = 0; p < paths.size(); ++p) {
-        StructurePrimitive const& orb = paths[p][0];
-        for (suit::SuitType const suit : k_suits) {
-            course_dims::Maneuver m;
-            m.suit = suit;
-            m.weapons = course_dims::k_probe_weapons;
-            m.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
-                weapon::WeaponType::k_grapple;
-            m.feet_x_mm = std::llround(d.x_mm);
-            m.feet_y_mm = std::llround(d.y_mm);
-            m.feet_z_mm = toMm(k_top_z + 0.5);
-            m.max_ticks = 301;
-            std::optional<course_dims::Sample> start;
-            std::vector<course_dims::Sample> const samples = course_dims::runScripted(
-                tutorialMap(), m, [&](std::int32_t t, course_dims::Sample const& last) {
-                    if (!start.has_value()) start = last;
-                    double const dx = orb.center_x_mm - static_cast<double>(start->x_mm);
-                    double const dy = orb.center_y_mm - static_cast<double>(start->y_mm);
-                    double const dz = orb.center_z_mm - (static_cast<double>(start->z_mm) + 1500.0);
-                    PlayerInputState in;
-                    in.controls.view_yaw = yawToQuantum(std::atan2(dy, dx));
-                    in.controls.view_pitch = pitchToQuantum(std::atan2(dz, std::hypot(dx, dy)));
-                    in.controls.aim_target =
-                        Vec3Point<ExactLength>{exactLengthFromMm(std::llround(orb.center_x_mm)),
-                                               exactLengthFromMm(std::llround(orb.center_y_mm)),
-                                               exactLengthFromMm(std::llround(orb.center_z_mm))};
-                    in.intents.throw_held = t < 60;
-                    return in;
-                });
-            ASSERT_GT(samples.size(), 61U);
-            EXPECT_TRUE(
-                std::any_of(samples.begin() + 61, samples.end(),
-                            [](course_dims::Sample const& s) { return s.grapple_attached; }))
-                << "path " << p << " suit " << static_cast<int>(suit);
-        }
+    course_dims::Maneuver m;
+    m.suit = suit;
+    m.weapons = course_dims::k_probe_weapons;
+    m.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_grapple;
+    m.feet_x_mm = std::llround(d.x_mm);
+    m.feet_y_mm = std::llround(d.y_mm + dy_mm);
+    m.feet_z_mm = toMm(k_top_z + 0.5);
+    m.max_ticks = ticks;
+    std::optional<course_dims::Sample> start;
+    bool attached = false;
+    bool released = false;
+    return course_dims::runScripted(
+        tutorialMap(), m, [&](std::int32_t t, course_dims::Sample const& last) {
+            if (!start.has_value()) start = last;
+            double const dx = orb.center_x_mm - static_cast<double>(start->x_mm);
+            double const dy = orb.center_y_mm - static_cast<double>(start->y_mm);
+            double const dz = orb.center_z_mm - (static_cast<double>(start->z_mm) + 1500.0);
+            PlayerInputState in;
+            in.controls.view_yaw = yawToQuantum(std::atan2(dy, dx));
+            in.controls.view_pitch = pitchToQuantum(std::atan2(dz, std::hypot(dx, dy)));
+            in.controls.aim_target =
+                Vec3Point<ExactLength>{exactLengthFromMm(std::llround(orb.center_x_mm)),
+                                       exactLengthFromMm(std::llround(orb.center_y_mm)),
+                                       exactLengthFromMm(std::llround(orb.center_z_mm))};
+            in.intents.throw_held = t < 60;
+            attached = attached || last.grapple_attached;
+            if (attached && !released && last.grapple_attached) {
+                if (release_y_mm.has_value() && static_cast<double>(last.y_mm) >= *release_y_mm) {
+                    in.intents.throw_held = true;
+                    released = true;
+                } else {
+                    in.controls.move_forward = true;
+                }
+            }
+            return in;
+        });
+}
+
+bool hooks(std::vector<course_dims::Sample> const& samples) {
+    return samples.size() > 61 &&
+           std::any_of(samples.begin() + 61, samples.end(),
+                       [](course_dims::Sample const& s) { return s.grapple_attached; });
+}
+
+TEST(TutorialMapPhysicsTest, TheGrappleFromDsTopCentreHooksTheOrbInEverySuit) {
+    for (suit::SuitType const suit : k_suits) {
+        EXPECT_TRUE(hooks(swingFromD(suit, 0.0, std::nullopt, 301)))
+            << "suit " << static_cast<int>(suit);
+    }
+}
+
+TEST(TutorialMapPhysicsTest, TheGrappleFromTwoMetresSouthOfDsCentreMissesTheOrbInEverySuit) {
+    for (suit::SuitType const suit : k_suits) {
+        EXPECT_FALSE(hooks(swingFromD(suit, -2000.0, std::nullopt, 301)))
+            << "suit " << static_cast<int>(suit);
+    }
+}
+
+// Leg E as taught: hook the orb from D's centre, swing north without jetting and let go over the
+// roof's south part.
+TEST(TutorialMapPhysicsTest, EverySuitSwingingFromDAndLettingGoNearTheRoofLandsOnIt) {
+    double const release_y_mm = zoneBox("roof").min_y_mm - 10000.0;
+    for (suit::SuitType const suit : k_suits) {
+        std::vector<course_dims::Sample> const samples = swingFromD(suit, 0.0, release_y_mm, 1500);
+        EXPECT_TRUE(hooks(samples)) << "suit " << static_cast<int>(suit);
+        EXPECT_TRUE(std::any_of(samples.begin(), samples.end(),
+                                [](course_dims::Sample const& s) { return groundedIn(s, "roof"); }))
+            << "suit " << static_cast<int>(suit);
     }
 }
 
