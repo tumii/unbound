@@ -38,16 +38,20 @@ Contract (what the map test may pin):
   another way runs close below and up to 15 m elsewhere.
 - Gangway wall: below the lip the floor falls at alpha in [66, 72] degrees with a spur offset W in
   [0, 20] m. Against a plain 72 degree face from a 5 m band the floor only rises, never falls.
-- Cliffs: 4 cliff features (2 per half), z_mm [170, 205] m, each point below a gangway, 1 m into
-  the cave from the floor's 190 m contour; the floor at each point is within [170, 205] m.
+- Cliffs: 4 cliff features (2 per half), z_mm [170, 205] m, each point below a gangway, 1 to 1.25 m
+  into the cave from the floor's 190 m contour; the floor at each point is within [170, 205] m.
 - Ring: lying capsule stones (rock features of one capsule tilted 90 degrees), axes horizontal at
-  105.3 m, radius 0.75 to 1.05 m, axis midpoints within [R(theta) - 3.5, R(theta) - 2.5] m of the
+  105.7 m, radius 0.75 to 1.05 m, axis midpoints within [R(theta) - 3.5, R(theta) - 2.5] m of the
   centre (R the plateau radius of Construction). Consecutive stones on an arc are 0.05 to 0.5 m
   apart in plan (the distance of their axes less both radii). No stone axis midpoint lies within
   O / 2 + 4 m of a gate's axis line on the gate's side of the centre (O the gate's opening). The
-  stone count is even. The ring is closed on foot up to the gates: the first and the last stone of
-  an arc lie at most 0.4 m in plan from the upright of the gate they end at (the distance of the
-  stone's axis to the upright's box less its radius), narrower than any suit.
+  stone count is even. The ring is closed on foot for every suit, up to the gates: the axes are
+  0.7 m over the 105 m plateau, at or above the lower hemisphere centre of every suit standing on
+  it (light 0.3, medium 0.5, heavy 0.7 m), so no stone surface a walking suit meets faces upward;
+  every stone's underside is 0.05 to 0.35 m under the plateau and its top 1.45 to 1.75 m over it;
+  and the first and the last stone of an arc lie 0.05 to 0.4 m in plan from the upright of the
+  gate they end at (the distance of the stone's axis to the upright's box less its radius),
+  narrower than any suit and never overlapping the upright.
 - Gates: 6 rock features of 3 boxes (two uprights, then a lintel) at theta -135 (ramp), -90
   (spur), 0 degrees (chute) and images. The opening between the uprights' inner faces is 29 / 20 /
   19 m. Each upright's top and the lintel's bottom are at 119 m, 14 m clear above the 105 m
@@ -148,10 +152,10 @@ Construction (S(t) = 3 t^2 - 2 t^3 with t clamped to [0, 1]; heights quantised t
   length A takes the largest count n with sum(L_i) + sum over the first n - 1 stones of (r_i + g_i
   + r_(i+1)) <= A, then scales every L_i by f >= 1 so that the sum equals A. Stone i's axis starts
   at sigma_i (sigma_0 the arc's first edge, sigma_(i+1) = sigma_i + f L_i + r_i + g_i + r_(i+1))
-  and is the chord from C(sigma_i) to C(sigma_i + f L_i) at 105.3 m, except that the first stone
+  and is the chord from C(sigma_i) to C(sigma_i + f L_i) at 105.7 m, except that the first stone
   starts at its edge's E and the last ends at its edge's E: a capsule at the chord's midpoint with
   half_length half the chord, tilt 90 degrees toward the chord's heading. So the stones are sunk
-  0.45 to 0.75 m into the plateau and stand 1.05 to 1.35 m above it, and an end stone's cap is
+  0.05 to 0.35 m into the plateau and stand 1.45 to 1.75 m above it, and an end stone's cap is
   1.15 m less its radius (0.1 to 0.4 m) from its upright's outer face.
 - Gates: centre G = C(theta_j), yaw theta_j + 90 degrees. Uprights: boxes at G +- (O_j / 2 + 2) t_j,
   z 111.5 m, half extents (2, 1.75, 7.5) m (4 m along t_j, 3.5 m deep, 104 to 119 m, 1 m sunk).
@@ -197,8 +201,9 @@ walked-line sample of ramp, chute, spur and the serpentine strips the float floo
 between grid samples, is within 0.05 m of the way's profile height; a path sample within 1 m of
 the serpentine block is left out, since the block is written over the paths), or the ring guard
 (every arc holds at least one stone, f >= 1, every consecutive gap, the plan distance of the
-two axes less both radii, lies in [0.05, 0.5] m, and no arc's end stone is more than 0.4 m in plan
-from its gate upright). It prints one summary line:
+two axes less both radii, lies in [0.05, 0.5] m, every arc's end stone is 0.05 to 0.4 m in plan from
+its gate upright, the axis height is at least 105.7 m, and every stone's underside is at least
+0.05 m under the 105 m plateau). It prints one summary line:
 stalactite: minors N, mediums M, crystals 66, min_clearance_path_m X, los_bastion_pct A,
 los_spawn_pct B, bowl_slope_max_deg S, ring_stones R, lip_tau_mean T
 (R counts the stones of both halves; T is the mean of tau over both gangways' 1 m samples).
@@ -1233,7 +1238,9 @@ def crystals(fq, cq, stal, cb):
 
 ROCK_GREY = [0.47, 0.46, 0.44, 1.0]
 RING_INSET_M = 3.0
-RING_AXIS_Z_M = 105.3
+RING_AXIS_Z_M = 105.7
+PLATEAU_Z_M = 105.0
+SUIT_RADIUS_MAX_M = 0.7
 RING_POST_M = 1.15
 UPRIGHT_HALF_M = (2.0, 1.75)
 RING_STEP_DEG = 0.05
@@ -1348,7 +1355,8 @@ def segment_gap(a, b):
 def ring_stones():
     """The south ring stones as rock features in the capsule form, and the guard figures
     (least stone count of an arc, least length scale f, least and largest gap between consecutive
-    stones in m, largest gap between an arc's end stone and its gate upright in m).
+    stones in m, least and largest gap between an arc's end stone and its gate upright in m,
+    least depth of a stone's underside under the plateau in m).
     The three arcs run between gate posts (gate_post) in increasing theta: chute image (-180 deg)
     -> ramp, ramp -> spur, spur -> chute. Stone i of arc a has radius 0.75 + 0.30 h(i, a, 91),
     nominal axis length 2 + 3 h(i, a, 93) and the gap 0.10 + 0.30 h(i, a, 94) after it. An arc of
@@ -1368,7 +1376,7 @@ def ring_stones():
             (posts[0][1], GATES[0][0], posts[1][0], GATES[1][0]),
             (posts[1][1], GATES[1][0], posts[2][0], GATES[2][0])]
     features = []
-    n_min, f_min, gap_min, gap_max, post_max = 10 ** 9, 1e18, 1e18, -1e18, -1e18
+    n_min, f_min, gap_min, gap_max, post_min, post_max, sink_min = 10 ** 9, 1e18, 1e18, -1e18, 1e18, -1e18, 1e18
     for a, (first, first_theta, last, last_theta) in enumerate(arcs):
         sig0 = ring_sigma(table, first[0])
         length = ring_sigma(table, last[0]) - sig0
@@ -1396,10 +1404,14 @@ def ring_stones():
                 gap_min = min(gap_min, gap)
                 gap_max = max(gap_max, gap)
             prev = ((p0, p1), r)
+            ends = []
             if i == 0:
-                post_max = max(post_max, post_gap((p0, p1), r, first_theta, first[2]))
+                ends.append(post_gap((p0, p1), r, first_theta, first[2]))
             if i == len(spec) - 1:
-                post_max = max(post_max, post_gap((p0, p1), r, last_theta, last[2]))
+                ends.append(post_gap((p0, p1), r, last_theta, last[2]))
+            post_min = min([post_min] + ends)
+            post_max = max([post_max] + ends)
+            sink_min = min(sink_min, PLATEAU_Z_M - (RING_AXIS_Z_M - r))
             features.append({"look": "rock", "fill_color": ROCK_GREY,
                              "center_mm": [round((p0[0] + p1[0]) * 500.0, 1), round((p0[1] + p1[1]) * 500.0, 1),
                                            mm(RING_AXIS_Z_M)],
@@ -1408,7 +1420,7 @@ def ring_stones():
                              "tilt_toward_deg": round(math.degrees(math.atan2(p1[1] - p0[1], p1[0] - p0[0])), 3)})
             if i + 1 < len(spec):
                 sigma += f * l + r + g + spec[i + 1][0]
-    return features, (n_min, f_min, gap_min, gap_max, post_max)
+    return features, (n_min, f_min, gap_min, gap_max, post_min, post_max, sink_min)
 
 
 def gates():
@@ -1452,8 +1464,8 @@ def cliffs(fq, ps):
     """The south cliff bands (west, east) as cliff features on the gangway walls.
     Per site (gangway, s0, inward normal n): for s in {s0 - 20, s0, s0 + 20} with q the centreline
     point at s, u0 is the smallest u >= 5 m in 0.25 m steps where the quantised floor at q + u n is
-    at most 190 m, and the band's point is q + (u0 + 1) n: 1 m into the cave from the wall's 190 m
-    contour. The band is 4.5 m either side of the line through its points, from 170 to 205 m, in
+    at most 190 m, and the band's point is q + (u0 + 1) n: 1 to 1.25 m into the cave from the
+    floor's 190 m contour. The band is 4.5 m either side of the line through its points, from 170 to 205 m, in
     the floor's fill colour."""
     out = []
     for name, s0, (nx, ny) in CLIFF_SITES:
@@ -1739,10 +1751,12 @@ def main():
           "los_spawn_pct {:.2f}, bowl_slope_max_deg {:.1f}, ring_stones {}, lip_tau_mean {:.3f}".format(
               stats["minors"], stats["mediums"], stats["crystals"], stats["min_path"], stats["los_bastion"],
               stats["los_spawn"], stats["bowl_slope"], stats["ring_stones"], stats["lip_tau"]))
-    n_min, f_min, gap_min, gap_max, post_max = stats["ring"]
-    if n_min < 1 or f_min < 1.0 or gap_min < 0.05 or gap_max > 0.5 or post_max > 0.4:
+    n_min, f_min, gap_min, gap_max, post_min, post_max, sink_min = stats["ring"]
+    if (n_min < 1 or f_min < 1.0 or gap_min < 0.05 or gap_max > 0.5 or post_min < 0.05 or post_max > 0.4
+            or RING_AXIS_Z_M < PLATEAU_Z_M + SUIT_RADIUS_MAX_M or sink_min < 0.05 - 1e-9):
         print("stalactite: refusing to write: ring guard failed (least arc count {}, least scale {:.3f}, "
-              "gaps {:.3f} to {:.3f} m, largest post gap {:.3f} m)".format(n_min, f_min, gap_min, gap_max, post_max))
+              "gaps {:.3f} to {:.3f} m, post gaps {:.3f} to {:.3f} m, axis {:.2f} m, least sink {:.3f} m)".format(
+                  n_min, f_min, gap_min, gap_max, post_min, post_max, RING_AXIS_Z_M, sink_min))
         return 1
     if stats["walked"] > 0:
         print("stalactite: refusing to write: walked-line guard failed ({} samples)".format(stats["walked"]))
