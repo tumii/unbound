@@ -1718,5 +1718,86 @@ TEST_F(ArxNovenaTaTest, MinusXTownIsThePointImageOfThePlusXTown) {
     EXPECT_EQ(differences, 0) << shown;
 }
 
+/// Floor of the town alley ramp at manifest y (metres): rises from the plaza edge to the deck.
+double alleyRampFloor(double y) { return 58.0 + (y - 9.0) * 0.625; }
+
+TEST_F(ArxNovenaTaTest, TownAlleyRampFillsTheAlleyFromWallToWall) {
+    struct Column {
+        double x;
+        std::vector<double> ys;
+    };
+    std::vector<Column> const columns = {
+        {367.25, {10, 14, 18, 22, 26, 30}},
+        {374.5, {14, 18, 20, 22, 24}},
+        {374.9, {14, 18, 20, 22, 24}},
+    };
+    for (double sg : {1.0, -1.0}) {
+        for (Column const& c : columns) {
+            for (double y : c.ys) {
+                SCOPED_TRACE(::testing::Message() << sg << " x " << c.x << " y " << y);
+                double const s = alleyRampFloor(y);
+                EXPECT_TRUE(solidManifest(sg * c.x, sg * y, s - 0.05)) << "under the ramp";
+                EXPECT_FALSE(solidManifest(sg * c.x, sg * y, s + 0.05)) << "on the ramp";
+                EXPECT_FALSE(solidManifest(sg * c.x, sg * y, s + 2.0)) << "above the ramp";
+            }
+        }
+    }
+}
+
+TEST_F(ArxNovenaTaTest, TownFrontToThePlazaIsOneBlock) {
+    for (double sg : {1.0, -1.0}) {
+        for (double x : {330.5, 338.0, 349.0, 360.0, 366.5}) {
+            for (double y : {5.5, 10.0, 15.5}) {
+                for (double z : {57.5, 64.0, 66.0, 70.9}) {
+                    EXPECT_TRUE(solidManifest(sg * x, sg * y, z))
+                        << sg << " x " << x << " y " << y << " z " << z;
+                }
+            }
+            for (double z : {60.0, 66.0, 70.5}) {
+                EXPECT_FALSE(solidManifest(sg * x, sg * 4.9, z))
+                    << sg << " x " << x << " in front, z " << z;
+            }
+        }
+    }
+}
+
+TEST_F(ArxNovenaTaTest, EachBendHasOneCarvePolygonCoveringItsTrough) {
+    for (StructurePrimitive const& b : bendsOf(*map)) {
+        SCOPED_TRACE(std::to_string(b.center_x_mm) + " " + std::to_string(b.center_y_mm));
+        double const r_in = bendInner(b);
+        double const r_out = bendOuter(b);
+        std::vector<Region const*> carves;
+        for (Region const& reg : map->regions) {
+            if (!isVoidZSpanPolygon(reg) || reg.point_count == 0) {
+                continue;
+            }
+            bool belongs = true;
+            for (std::uint32_t i = 0; i < reg.point_count && belongs; ++i) {
+                RegionPoint const& p = map->region_points[reg.first_point + i];
+                double const r = std::hypot(p.x_mm - b.center_x_mm, p.y_mm - b.center_y_mm);
+                double const phi = bendPhi(b, p.x_mm, p.y_mm);
+                belongs = r <= r_out + 300 && phi >= -1e-6 && phi <= b.bend_rad + 1e-6;
+            }
+            if (belongs) {
+                carves.push_back(&reg);
+            }
+        }
+        ASSERT_EQ(carves.size(), 1u) << "carve polygons on this bend";
+        Region const& carve = *carves[0];
+        for (std::uint32_t i = 0; i < carve.point_count; ++i) {
+            RegionPoint const& p = map->region_points[carve.first_point + i];
+            double const r = std::hypot(p.x_mm - b.center_x_mm, p.y_mm - b.center_y_mm);
+            EXPECT_GE(r, r_in + 20 - 1) << "vertex " << i;
+            EXPECT_LE(r, r_out - 20 + 1) << "vertex " << i;
+        }
+        for (double phi_deg = 0.5; phi_deg <= 89.5 + 1e-9; phi_deg += 1.0) {
+            double const a = b.yaw_rad + phi_deg * k_deg;
+            EXPECT_TRUE(insidePolygon(*map, carve, b.center_x_mm + b.bend_radius_mm * std::cos(a),
+                                      b.center_y_mm + b.bend_radius_mm * std::sin(a)))
+                << "phi " << phi_deg;
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound
