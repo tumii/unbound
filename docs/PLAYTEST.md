@@ -2254,6 +2254,17 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - (c) Flight room. Jet from the plateau edge across to the far plateau edge and over a bowl. Correct: there is room to fly over the bowls and around the medium stalactites. Wrong: a medium stalactite blocks a way's mouth, or you hit the ceiling on a normal jet arc over the plateau (about 136 m of headroom in the middle, at least 43 m anywhere over it).
   - (d) Bowls. Ski down into a level-III bowl from its rim and up the other side without jetting. Correct: a smooth concave run, steepest at the rim, sharp ridge tops between bowls. Wrong: a flat bottom, a bump or dip on the way down, a wall too steep to ski up into the next bowl, or a jolt crossing a ridge crest (crests diagonal to the grid show a fine stair-step outline: ISSUE 26-11-30-18).
   - (e) The base's landmark: P-MAP-110 says the flag is visible from the plateau. In the scene viewer the overhang box is still faintly visible through a gap from the plateau but hidden from the serpentine. Is it enough, and does it matter now?
+- P-MAP-120 Arx town alley ramp, town front and bend carves (stills `generated/sv/arx-alley-facade-carves/`): Bake and copy the maps (`bazel build //maps:all && cp -f bazel-bin/maps/*.ubdmap maps/`). Run `./play --host`, then `/force map arx_novena_ta`, CTF, `bots 0`; 3D, 1280x720; light, then heavy.
+  - (a) In either side town walk from the plaza (world (367, −2), facing N) up the alley ramp.
+    - Correct: the ramp meets both alley walls, with no slot or ledge to fall into on either side.
+    - Wrong: a gap along the left wall or the old 61/63/65 m ledges on the right.
+  - (b) From the gate tower west of the town (world (314, −32), z 72) look NE at the town.
+    - Correct: one plain block from the strip building on the left to the ramp entry on the right, no hole.
+    - Over-corrected: the block hides the ramp entry.
+  - (c) From the same tower look N at the aqueduct bend.
+    - Correct: the cut hill face beside the bend's far ledge is unbroken, and no brown stripes run across the trough.
+    - Repeat at the team-1 plaza bend: `scene_viewer --map arx_novena_ta --spawn-xy 0,0 --camera free --camera-frame world --camera-at 330297,-398687,59000 --look-at 335877,-400998,56000 --at 100 --size 1280x720`.
+  - (d) Walking up the ramp and looking back south: does the lintel stopping 1 m short of the east wall read (ISSUE 26-12-01-10)?
 - P-MAP-119 Stalactite rounded gates, mediums and SW floor: Bake and copy the maps (`bazel build //maps:all && cp -f bazel-bin/maps/*.ubdmap maps/`). Run `./play --host`, then `/force map ubd_stalactite`, CTF, `bots 0`; 3D, 1280x720 then 1920x1080; light suit, then heavy. Stills in `generated/sv/stalactite-gates-floor/`.
   - (a) Walk to the ramp gate and the spur gate.
     - Correct: each gate reads as three rounded stones (corners visibly round, edges soft) and the ring stones still close up to the posts.
