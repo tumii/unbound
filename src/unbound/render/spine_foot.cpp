@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -20,6 +21,7 @@
 #include "unbound/modelling/suit/suit_thrusters.hpp"
 #include "unbound/modelling/suit/thruster_mount.hpp"
 #include "unbound/modelling/suit/thruster_placement.hpp"
+#include "unbound/modelling/suit/tube_arms.hpp"
 
 namespace unbound::render3d {
 
@@ -154,6 +156,28 @@ double necksOutsideMm(std::span<FootNeck const> necks, Vec3<double> const& p) {
 }
 
 }  // namespace
+
+std::vector<TubeRootSocket> tubeRootSockets(suit::SuitType suit, double rear_inset_mm) {
+    double const rear = static_cast<double>(
+        bodyLandmarks(suitGeometry(suit).body_proportions).backpack_rear.numerical_value_in(mm));
+    double const margin = 2.0 * k_pack_shell_mm;
+    std::vector<TubeRootSocket> sockets;
+    for (std::optional<TubeSlotRow> const& row :
+         k_tube_rows[static_cast<std::size_t>(suit)].slots) {
+        if (!row) continue;
+        TubeArmGeometry const& tube = row->right_tube;
+        double const x = static_cast<double>(tube.base.right.numerical_value_in(mm));
+        double const f = static_cast<double>(tube.base.forward.numerical_value_in(mm));
+        double const u = static_cast<double>(tube.base.up.numerical_value_in(mm));
+        double const reach = static_cast<double>(tube.radius.numerical_value_in(mm)) + margin;
+        if (spineRidgeRearMm(suit, u, rear_inset_mm) <= spineRidgeRearMm(suit, u, 0.0) + 0.5) {
+            continue;
+        }
+        sockets.push_back(TubeRootSocket{.low = {-(x + reach), rear, u - reach},
+                                         .high = {x + reach, f + reach, u + reach}});
+    }
+    return sockets;
+}
 
 double spineRidgeDrawnOutsideMm(suit::SuitType suit, double r, double f, double u,
                                 double rear_inset_mm) {

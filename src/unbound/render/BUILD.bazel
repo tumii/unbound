@@ -2466,6 +2466,7 @@ cc_library(
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "//unbound/modelling:thruster_layout",
+        "//unbound/modelling:tube_arms",
     ],
 )
 
