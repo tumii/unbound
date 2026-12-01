@@ -2552,8 +2552,8 @@ void expectSameBox(WeaponBoxPose const& want, WeaponBoxPose const& got) {
     }
 }
 
-// Engaged only while the gun is on its arc (hand share strictly between 0 and 1), then the link
-// of the snap pose; nullopt with the gun at rest or settled in the hand.
+// Engaged at rest and on the arc (hand share below 1), then the link of the snap pose; nullopt
+// with the gun settled in the hand.
 TEST(SidearmHarnessDrawTest, IsTheLinkOfTheSnapPoseOnTheDrawnRightArm) {
     TickPoint const now = tickFromNanos(k_pose_ns);
     int checked = 0;
