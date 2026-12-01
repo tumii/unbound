@@ -78,6 +78,7 @@ struct SearchResult {
 ///   (rollouts run on options.jobs threads, every choice is made afterwards by index).
 ///   !betterScore(result.best_seed_score, result.score) always holds. rollouts = seeds + every
 ///   evaluated neighbour.
+/// \todo ISSUE 26-12-01-14 Route search: seed waypoints are not checked against the play bounds
 [[nodiscard]] SearchResult searchRoute(GameMap const& map, std::string_view map_name,
                                        SearchOptions const& options);
 
