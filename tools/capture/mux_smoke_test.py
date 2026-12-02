@@ -53,6 +53,32 @@ class MuxSmokeTest(unittest.TestCase):
             self.assertEqual(video[0]["r_frame_rate"], "60/1")
             self.assertEqual(audio[0]["codec_name"], "aac")
 
+    def test_six_frames_without_audio_give_one_h264_stream_and_a_warning(self):
+        with tempfile.TemporaryDirectory() as d:
+            subprocess.run(
+                ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi",
+                 "-i", "testsrc=size=64x36:rate=60", "-frames:v", "6",
+                 "-start_number", "0", os.path.join(d, "frame_%06d.png")],
+                check=True,
+            )  # fmt: skip
+            out = os.path.join(d, "out.mp4")
+            result = subprocess.run(
+                [sys.executable, MUX, d, out, "--fps", "60"], capture_output=True, text=True
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn(f"mux: warning: {d} has no audio.wav; writing video only", result.stderr)
+
+            probe = subprocess.run(
+                ["ffprobe", "-v", "error", "-show_streams", "-of", "json", out],
+                capture_output=True, text=True, check=True,
+            )  # fmt: skip
+            streams = json.loads(probe.stdout)["streams"]
+            video = [s for s in streams if s["codec_type"] == "video"]
+            audio = [s for s in streams if s["codec_type"] == "audio"]
+            self.assertEqual(len(video), 1)
+            self.assertEqual(video[0]["codec_name"], "h264")
+            self.assertEqual(audio, [])
+
 
 if __name__ == "__main__":
     unittest.main()
