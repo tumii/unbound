@@ -1067,6 +1067,14 @@ tools/route_search -> state
 tools/route_search -> game
 tools/route_search -> route
 
+# tools/route_replay: a route file run through the route stepper and recorded as a server replay; knows routes and replays, not the search.
+tools/route_replay -> route
+tools/route_replay -> replay
+tools/route_replay -> kinematics
+tools/route_replay -> world
+tools/route_replay -> rules
+tools/route_replay -> state
+
 # tools/scene_replay: scene scripts run through a GameHost and recorded as server replays. It reuses
 # the scene runner and drives the server, the loopback link and the replay recorder headless.
 tools/scene_replay -> tools/scene_viewer
