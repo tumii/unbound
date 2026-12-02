@@ -20,16 +20,30 @@ Today's objective is pure min-max of the quickest return (grab to capture). Hidd
 
 ## State
 
-- **Part 1, route search: merged** (`f19163c`, docs `9242b73`). Testonly package `tools/route_search/` (`route.hpp`, `route_run.hpp`, `route_search.hpp`, `route_io.hpp`, CLI `route_search`).
+- **Part 1, route search: merged** (`f19163c`, docs `9242b73`). Testonly package `tools/route_search/` (`route_run.hpp`, `route_search.hpp`, `route_io.hpp`, CLI `route_search`); the route data moved to `src/unbound/route/` with RR-1.
   - katabatic_ta, team 1 light: full capture, return 25.6 s, armor 500 -> 277, peak 60.1 m/s (216 km/h), 1625 rollouts in about 25 s with 16 jobs (`docs/status/maps.md`).
   - CLI: `--map <stem> [--team 1|2] [--suit light|medium|heavy] [--jobs N] [--starts N] [--max-rollouts-per-start N] [--armor-budget-pct 0..100] [--route FILE] [--out FILE] [--trace FILE]`.
   - Open: ISSUE 26-12-01-13 (stall end untested), ISSUE 26-12-01-14 (seed waypoints not bounds-checked).
   - P-MOV-34 (plausibility) is in PLAYTEST.md, no verdict yet.
 - Orchestrator hand-off done (status line, P-MOV-34).
-- **RR-1 is planned as two plans (2026-12-02):**
-  - `PLAN-route-library.md` (ready): route data, follower, route JSON and a one-tick run stepper move to a new `src/unbound/route/`; `rollRoute` is rebuilt on the stepper.
-  - `PLAN-route-replay.md` (ready, after the library merges): `tools/route_replay` writes a `.ubreplay` from a route file. Playtest P-MOV-35.
-  - Probe route-library-1: on `flatFlagCourse`, 892 of 896 seeds per team are tier 5 (the test route).
+- **RR-1, video: merged.** Library `dfac64b`, replay `4f6e46e`, docs `868a7e4`.
+  - `src/unbound/route/` (`:route`, `:follow` with `stepRouteRun`, `:file`) is not testonly, and nothing in the game links it yet.
+  - `tools/route_replay` records a route file as a `.ubreplay`. On katabatic_ta its grab, capture and return times equal the search's (return 25.6 s).
+  - P-MOV-35 (route video) and P-MOV-34 are open.
+  - Nits filed: ISSUE 26-12-02-01 (stepRouteRun "equal" undefined), ISSUE 26-12-02-02 (trace row position point). Also, a capture within the tail of the 12000-tick cap is labelled timeout (documented in maps status).
+- **Spawn-height heuristic and map runs:** probe route-spawn-height-1 (BASE `868a7e4`, sanity passed), full default search, team 1, light:
+
+  | Map | Old 4x2 grid | High grid (top 20 % of 8x8) |
+  |---|---|---|
+  | katabatic_ta | tier 5, return 25.6 s, armor 500->277 | tier 5, return 23.6 s, armor 500->393 |
+  | raindance_t1 | tier 5, return 21.7 s | tier 3 (the winning start is low) |
+  | dangerous_crossing_t2 | tier 3 | tier 3 |
+  | arx_novena_ta | tier 5, return 33.6 s | tier 5, return 30.05 s |
+
+  - Searches take 24-51 s with 16 jobs. The route JSONs are in `generated/probe/route-spawn-height-1/`.
+  - Round 2 (`generated/probe/route-spawn-height-2/`): a union of old and high points was worse than either grid alone (katabatic 26.7 s, raindance tier 3, arx 33.6 s). Seed rank predicts the final result poorly.
+  - Decision (developer): **`PLAN-route-spawn-grid.md` (ready, pair low).** It adds `--spawn-grid even|high|both`, default `both`: one search per grid, keep the better. Measured result: katabatic 23.6 s, raindance 21.7 s, arx 30.05 s, dangerous_crossing tier 3.
+  - dangerous_crossing_t2 is the only map without a capture, so it is the RR-4 candidate.
 - **Next after RR-1, developer order:** `PLAN-route-spawn-height` (to write, see RR-4), then the map runs, then the developer evaluates and steers.
 
 ## Decisions that still bind (developer, 2026-12-01)
@@ -69,7 +83,7 @@ Each piece names its trigger (when the orchestrator should offer it), what to re
 
 See State. The scene_viewer / scene_replay route was dropped: it re-simulates in a different world (a GameHost with a spawn hold) and would need an equality proof. The stepper design makes the replay equal to the scored run by construction.
 
-### RR-4a Spawn-height heuristic (next to plan)
+### RR-4a Spawn-height heuristic: planned as `PLAN-route-spawn-grid.md`. The text below is the original note.
 
 - **Trigger:** `PLAN-route-library` merged (it touches `tools/route_search/route_search.*` only after that). It can run beside `PLAN-route-replay`.
 - **What it is:** `legalSpawnGrid` becomes a dense per-zone grid ranked by `spawnSurfaceHeight`, keeping the top 20 % per zone (decision above). `seedRoutes`' size relation changes with it.
