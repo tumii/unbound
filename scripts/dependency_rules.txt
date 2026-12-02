@@ -1053,6 +1053,7 @@ tools/course_dims -> kinematics
 
 # route: flag-run routes, the data, the closed-loop follower and its one-tick run over the pure stepWorld, and the route JSON.
 route -> physics
+route -> rules
 route -> world
 route -> state
 route -> game
