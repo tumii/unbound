@@ -23,6 +23,7 @@
 #include "src/unbound/world/spawn_zone.hpp"
 
 namespace unbound::route_search {
+using namespace unbound::route;
 namespace {
 
 /// \brief The highest pattern-search level.

@@ -7,8 +7,8 @@
 #include <string_view>
 #include <vector>
 
+#include "src/unbound/route/route.hpp"
 #include "src/unbound/world/map_data.hpp"
-#include "tools/route_search/route.hpp"
 #include "tools/route_search/route_run.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 
@@ -23,7 +23,8 @@ namespace unbound::route_search {
 ///   nothing), y-fraction outer, x-fraction inner, rounded to whole mm and kept only where
 ///   spawnPickAllowed(map, team, {}, x, y, {}, 0.0) accepts the rounded point. Pure. Empty when no
 ///   zone serves the team.
-[[nodiscard]] std::vector<RouteWaypoint> legalSpawnGrid(GameMap const& map, std::uint8_t team);
+[[nodiscard]] std::vector<route::RouteWaypoint> legalSpawnGrid(GameMap const& map,
+                                                               std::uint8_t team);
 
 /// \brief The seed routes, in this order (outermost first): spawn (legalSpawnGrid order), lateral
 ///   {-0.45, -0.30, -0.15, 0, 0.15, 0.30, 0.45}, behind {0, 100000} mm, jet {80/30, 60/20}, disc
@@ -34,8 +35,8 @@ namespace unbound::route_search {
 ///   mm); ret empty; every policy {jet on, jet off, disc}; both arrive_dz = arrive; suit `suit`,
 ///   k_route_weapons, team `team`, map_name `map_name`, default HumanLimits. Every seed is
 ///   routeShapeValid. Size = legalSpawnGrid(map, team).size() * 112.
-[[nodiscard]] std::vector<Route> seedRoutes(GameMap const& map, std::string_view map_name,
-                                            std::uint8_t team, suit::SuitType suit);
+[[nodiscard]] std::vector<route::Route> seedRoutes(GameMap const& map, std::string_view map_name,
+                                                   std::uint8_t team, suit::SuitType suit);
 
 /// \brief Search settings; jobs >= 1, starts >= 1, max_rollouts_per_start >= 0 (0: seeds only).
 struct SearchOptions {
@@ -50,9 +51,9 @@ struct SearchOptions {
 /// \brief The search's answer: the best route and its score, the best seed's score, how many
 ///   rollouts ran, and how many seeds reached each tier (index = tier).
 struct SearchResult {
-    Route route;
-    RouteScore score;
-    RouteScore best_seed_score;
+    route::Route route;
+    route::RouteScore score;
+    route::RouteScore best_seed_score;
     std::int64_t rollouts = 0;
     std::array<std::int32_t, 6> seed_tiers{};
     friend bool operator==(SearchResult const&, SearchResult const&) = default;

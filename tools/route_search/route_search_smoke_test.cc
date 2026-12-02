@@ -9,15 +9,17 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/route/route.hpp"
+#include "src/unbound/route/route_file.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/play_bounds.hpp"
-#include "tools/route_search/route.hpp"
 #include "tools/route_search/route_io.hpp"
 #include "tools/route_search/route_run.hpp"
 #include "tools/route_search/route_search.hpp"
 
 namespace unbound::route_search {
+using namespace unbound::route;
 namespace {
 
 GameMap const& katabatic() {

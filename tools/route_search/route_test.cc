@@ -2,7 +2,7 @@
 
 // routeShapeValid's map-free validity rules and betterScore's strict ranking.
 
-#include "tools/route_search/route.hpp"
+#include "src/unbound/route/route.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -13,6 +13,7 @@
 #include "unbound/common/weapon/weapon_type.hpp"
 
 namespace unbound::route_search {
+using namespace unbound::route;
 namespace {
 
 Route validRoute() {
