@@ -48,6 +48,29 @@ class BuildCommandTest(unittest.TestCase):
         self.assertIn("a/b/audio.wav", argv)
         self.assertEqual(argv[-1], "c.mp4")
 
+    def test_without_audio_returns_the_documented_video_only_argv(self):
+        self.assertEqual(
+            mux.build_command("cap", "out.mp4", 30, audio=False),
+            [
+                "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+                "-framerate", "30", "-i", "cap/frame_%06d.png",
+                "-c:v", "libx264", "-crf", "16", "-pix_fmt", "yuv420p",
+                "-movflags", "+faststart", "out.mp4",
+            ],
+        )  # fmt: skip
+
+    def test_without_audio_no_element_names_audio_or_aac(self):
+        argv = mux.build_command("cap", "out.mp4", 60, audio=False)
+        self.assertFalse(any("audio.wav" in a for a in argv))
+        self.assertNotIn("-c:a", argv)
+        self.assertNotIn("-b:a", argv)
+
+    def test_without_audio_the_fps_and_paths_follow_the_arguments(self):
+        argv = mux.build_command("a/b", "c.mp4", 240, audio=False)
+        self.assertEqual(argv[argv.index("-framerate") + 1], "240")
+        self.assertIn("a/b/frame_%06d.png", argv)
+        self.assertEqual(argv[-1], "c.mp4")
+
 
 class MainExitTest(unittest.TestCase):
     def setUp(self):
@@ -58,13 +81,13 @@ class MainExitTest(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_a_missing_file_alone_exits_2_with_the_no_capture_message(self):
-        for frame, audio in ((False, True), (True, False), (False, False)):
+        for frame, audio in ((False, True), (False, False)):
             with self.subTest(frame=frame, audio=audio), tempfile.TemporaryDirectory() as d:
                 make_capture(d, frame=frame, audio=audio)
                 result = run_mux([d, os.path.join(self.dir, "o.mp4")])
                 self.assertEqual(result.returncode, 2)
                 self.assertIn(
-                    f"mux: {d} holds no capture (frame_000000.png and audio.wav)", result.stderr
+                    f"mux: {d} holds no capture (frame_000000.png)", result.stderr
                 )
 
     def test_a_bad_fps_exits_2_with_the_fps_message(self):
@@ -93,6 +116,50 @@ class MainExitTest(unittest.TestCase):
             result = run_mux([self.dir, os.path.join(self.dir, "o.mp4")], env=env)
         self.assertEqual(result.returncode, 3)
         self.assertIn("mux: ffmpeg not found", result.stderr)
+
+    def _stub_ffmpeg(self, bindir, exit_code):
+        """An ffmpeg on PATH that records its argv, one per line, and exits with exit_code."""
+        log = os.path.join(bindir, "argv.txt")
+        stub = os.path.join(bindir, "ffmpeg")
+        with open(stub, "w") as f:
+            f.write(f"#!/bin/sh\nprintf '%s\\n' ffmpeg \"$@\" > '{log}'\nexit {exit_code}\n")
+        os.chmod(stub, 0o755)
+        return log
+
+    def test_frames_without_audio_warn_and_run_the_video_only_command(self):
+        make_capture(self.dir, audio=False)
+        out = os.path.join(self.dir, "o.mp4")
+        with tempfile.TemporaryDirectory() as bindir:
+            log = self._stub_ffmpeg(bindir, 7)
+            result = run_mux([self.dir, out, "--fps", "30"], env=dict(os.environ, PATH=bindir))
+            with open(log) as f:
+                received = f.read().splitlines()
+        self.assertIn(
+            f"mux: warning: {self.dir} has no audio.wav; writing video only", result.stderr
+        )
+        self.assertEqual(result.returncode, 7)
+        self.assertEqual(received, mux.build_command(self.dir, out, 30, audio=False))
+
+    def test_frames_with_audio_print_no_warning(self):
+        make_capture(self.dir)
+        out = os.path.join(self.dir, "o.mp4")
+        with tempfile.TemporaryDirectory() as bindir:
+            log = self._stub_ffmpeg(bindir, 0)
+            result = run_mux([self.dir, out], env=dict(os.environ, PATH=bindir))
+            with open(log) as f:
+                received = f.read().splitlines()
+        self.assertEqual(result.returncode, 0)
+        self.assertNotIn("warning", result.stderr)
+        self.assertEqual(received, mux.build_command(self.dir, out, 60))
+
+    def test_frames_without_audio_and_no_ffmpeg_exit_3_without_the_warning(self):
+        make_capture(self.dir, audio=False)
+        with tempfile.TemporaryDirectory() as empty:
+            env = dict(os.environ, PATH=empty)
+            result = run_mux([self.dir, os.path.join(self.dir, "o.mp4")], env=env)
+        self.assertEqual(result.returncode, 3)
+        self.assertIn("mux: ffmpeg not found", result.stderr)
+        self.assertNotIn("warning", result.stderr)
 
     def test_main_returns_the_same_codes_in_process(self):
         self.assertEqual(mux.main([self.dir, "o.mp4", "--fps", "0"]), 2)
