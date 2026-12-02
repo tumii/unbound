@@ -44,7 +44,7 @@ Today's objective is pure min-max of the quickest return (grab to capture). Hidd
   - Round 2 (`generated/probe/route-spawn-height-2/`): a union of old and high points was worse than either grid alone (katabatic 26.7 s, raindance tier 3, arx 33.6 s). Seed rank predicts the final result poorly.
   - Decision (developer): **`PLAN-route-spawn-grid.md` (ready, pair low).** It adds `--spawn-grid even|high|both`, default `both`: one search per grid, keep the better. Measured result: katabatic 23.6 s, raindance 21.7 s, arx 30.05 s, dangerous_crossing tier 3.
   - dangerous_crossing_t2 is the only map without a capture, so it is the RR-4 candidate.
-- **Next (developer, 2026-12-02): RR-10, the terrain-aware leg controller, before RR-2.** Bots and videos run the same controller, so a bot built on today's controller would fly the same way.
+- **Next: RR-2 (bots).** RR-10, the terrain-aware leg controller, is merged; P-MOV-36 judges it.
 
 ## Decisions that still bind (developer, 2026-12-01)
 
@@ -90,59 +90,10 @@ See State. The scene_viewer / scene_replay route was dropped: it re-simulates in
 - **Probe first:** on katabatic_ta, a seeds-only search with the new grid must still capture (today's seeds-only smoke test pins tier 5). Also measure the seed count and the wall time with 16 jobs.
 - **Pair:** low once the probe is in.
 
-### RR-10 Terrain-aware leg controller (next)
+### RR-10 Terrain-aware leg controller (merged)
 
-- **Trigger:** now (developer, 2026-12-02). It comes before RR-2.
-- **Why:** P-MOV-34 (see State). Today's `followRoute` always holds ski and forward with pitch 0. It jets only by energy hysteresis, with thrust (0, 1, 1), whatever the slope or height. Its disc is a `bool` per leg, fired at the leg start whenever the feet are within 3 m of the ground. The search only tunes those numbers, so terrain use cannot emerge from it.
-- **Design (developer, 2026-12-02):**
-  - A leg is the stretch from the previous leg's end (or the spawn) to the leg's target (a waypoint or a stand). `LegPolicy` gets two enums in place of `disc`:
-    - `LegJump`: what happens at the leg start. Values: `k_none` and `k_disc_45_behind`: jump, flick to look behind (pitched 45° down along -yaw), fire the disc, flick back. Values added later: flat behind the ego, grenade jumps (RR-3). The flick is exempt from `HumanLimits::max_yaw_step`, because a human does the flick in under 300 ms (developer). The view yaw the follower carries does not change; only `aim_target` does.
-    - `LegMode`: `k_low` or `k_high`.
-  - **Low:** ski, and jet forward (thrust (0, 1, 0)) only while energy is above the reserve the next leg needs. When the next leg is high, the low leg tries to end with more than 80 % of maximum energy. Otherwise no reserve.
-  - **High:** gain as much height as possible. Jet forward and up (thrust (0, 1, 1)). When the leg is short in plan, drop the forward key (thrust (0, 0, 1)) so that the descent lands on the leg's target. Premise: the end of a leg is on the ground, and the runner hits that ground and does not overshoot it.
-  - Thrust direction premise, read from the code: `jetThrust` (`src/unbound/physics/agent_drive.cpp`) accelerates along normalized (move_x, move_f, thrust_z). With no move key and `thrust_z == 0` it hovers (`jetHovers`). Jetting sets the gravity bearing to 0 (`gravityBearing`).
-  - The search's neighbours flip mode and step jump through the enum, in place of today's disc flip. Seeds cover both modes.
-- **Questions for the probe (settle before the plan):**
-  - The low leg's reserve rule: what energy at leg end is predicted from remaining plan distance, current speed and the suit's `energy_regen_per_s`? How far off is the prediction on katabatic_ta?
-  - The high leg's switch to (0, 0, 1): is a ballistic landing estimate (gravity only) close enough to where the runner actually lands, or does it overshoot?
-  - Jump order: jump then fire, or fire then jump (today it fires, then jumps 2 ticks later), and the aim point that `k_disc_45_behind` means on flat ground.
-  - Leg advance: today a leg advances within 30 m (plan) of its waypoint (`k_leg_radius_mm`). A high leg that should land at its target may need a smaller radius or a "grounded" condition.
-  - Does a slope rule in low mode (cut the jet on downslopes, let the ski carry) beat the plain reserve rule? This is a variant to measure. The developer did not ask for it.
-  - Acceptance yardstick: kata_high's return 23.6 s and peak 53.6 m/s (193 km/h, `high_katabatic_ta.json`). The concept row wants >300 km/h.
-- **Probe route-leg-modes-1** (`generated/probe/route-leg-modes-1/`, BASE `625a734`, both sanity lines passed). Default search, team 1, light. The modes run used mode seeds only, no legacy seeds:
-
-  | Map | Legacy | Modes | Winning modes per leg |
-  |---|---|---|---|
-  | katabatic_ta | t5, return 23.62 s | t5, 24.89 s | high on all 4 legs (z peaks at 162 m on leg 1) |
-  | raindance_t1 | t5, 21.72 s | t5, 20.87 s | low, low, legacy |
-  | arx_novena_ta | t5, 30.05 s | **t4**, 34.12 s | high, low, legacy |
-  | dangerous_crossing_t2 | t3 | **t4, first capture**, 30.61 s | high, low, low |
-
-  - The decision rule passes only on dangerous_crossing's capture. The return-time criterion fails, and arx got worse.
-  - Cause: the mode seeds replaced the legacy seeds, so the local search started from other basins.
-  - Peak speed did not rise on any map (best 56.5 m/s).
-  - Disc: today's disc (fire at the ground 1 m behind the feet, jump 2 ticks later) gives +17 m/s horizontal and +22 m/s vertical, at shield 500 -> 94. On kata_high's leg 0 it breaks the route (timeout).
-  - The flick variant is inconclusive: no hit, and the shield stayed at 500. Its gate fired while the runner was still falling after the spawn settle (vz -8.7 m/s), so the jump did nothing and the 45° disc landed outside its splash. Round 2 gates the flick on grounded.
-  - No winning route kept a disc.
-- **Probe route-leg-modes-2** (`generated/probe/route-leg-modes-2/`, BASE `625a734` plus round 1, both sanity lines passed). One search with legacy and mode seeds together ("union"):
-  - kata t5, 24.89 s (legacy 23.62 s). raindance t4, 31.02 s (legacy t5, 21.72 s). arx t5, 33.60 s with mode 0 on every leg (legacy 30.05 s). dangerous_crossing t4, 28.62 s, its winner uses low legs and disc+flick on both end legs.
-  - The pre-set rule fails: the union lost on 3 maps, although it contains every legacy seed. The cause is the search, not the controller. It refines only the best-ranked seeds within a rollout cap, and mode seeds outrank the legacy seeds that refine best (the runway already notes that seed rank predicts the final result poorly).
-  - Keeping the better of two separate searches (legacy seeds, mode seeds; the same pattern as `searchRouteGrids`) cannot lose by construction. From rounds 1 and 2 that gives: kata 23.62 s, raindance 20.87 s, arx 30.05 s, dangerous_crossing t4 at 28.62 s (first capture).
-  - **Flick disc, grounded gate** (kata_high, leg 0, fired at tick 60). Horizontal speed gain at +100 ticks: 45° +37.9 m/s, 60° +37.4, 75° +33.4, against today's disc +17.3. Peak horizontal speed about 51 m/s within 20 ticks. Every pitch takes the shield from 500 to 0. The flick is one tick (10 ms) long in the probe.
-- **Developer decisions after round 2 (2026-12-02):**
-  - Two searches (plain seeds, mode seeds), keep the better.
-  - LegMode keeps today's behaviour as `k_default`, beside `k_low` and `k_high`.
-  - The old fire-then-jump disc is dropped.
-  - The flick takes 5 ticks: yaw offsets 90/180/180/90/0°, pitch -22.5/-45/-45/-22.5/0°, fire on the third tick.
-- **Probe route-leg-modes-3** (`generated/probe/route-leg-modes-3/`, both sanity lines passed). The 5-tick flick keeps the gain:
-  - Move keys and jet held during the flick: +37.4 m/s. Released: **+39.3 m/s**. Both empty the shield.
-  - The plan releases them.
-  - dangerous_crossing's union search moved to t4, 32.18 s (from 28.62 s), with no flick in the winner. The search is sensitive to small controller changes.
-- **Probe route-leg-modes-4** (planned design): kept results are kata 23.58 s (flick on 3 legs, peak 68.7 m/s), raindance 20.74 s, arx 33.60 s (developer accepted the 3.55 s loss), dangerous_crossing t5 at 24.60 s.
-- **Planned as `PLAN-route-leg-modes.md` (ready, pair normal).** The notes below are the original ones.
-- **Derived data:** the route JSON format (policy keys `mode` and `jump` replace `disc`). Route files exist only in `generated/` and in test fixtures, so the plan decides whether `parseRouteJson` still reads `disc` or rejects it. Old probe routes will not replay unchanged.
-- **Scope:** `src/unbound/route/` (`route.hpp`, `route_follow.*`, `route_file.*`), plus `tools/route_search/route_search.cpp` (neighbours, seeds). Count `rdeps` of `//src/unbound/route:route` and `:follow` when planning. If the controller and the search together exceed the size rule, split them.
-- **Pair:** normal.
+- Per-leg `LegMode` (default, low, high) and `LegJump` (none, 5-tick flick disc jump); search over plain and mode seed families, keep the better. Results: kata 23.58 s, raindance 20.74 s, arx 33.60 s, dangerous_crossing t5 at 24.60 s (first capture; modes family). Judged by P-MOV-36.
+- Follow-ups left out of it: a jump at the grab (first return leg), a slope rule in low mode, more jump kinds (RR-3).
 
 ### RR-2 Bot route follower
 
@@ -227,8 +178,7 @@ When `PLAN-route-search` merges:
 4. Wake the planner when the developer picks one.
 
 Now:
-- Record P-MOV-34's verdict in PLAYTEST.md (see State: plausible, no disc jumps, bowls unused; follow-up RR-10).
-- RR-10 is planned: `PLAN-route-leg-modes.md` (ready). After it merges, update the maps status from its commit message and copy P-MOV-36 into PLAYTEST.md. RR-2 (bots) is next.
+- RR-10 merged; P-MOV-36 is in PLAYTEST.md. RR-2 (bots) is next: wake the planner when the developer picks it.
 
 Later:
 - Offer RR-5 only if the developer complains about search time.

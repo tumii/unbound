@@ -128,6 +128,7 @@ struct SearchResult {
 ///   `best_seed_score` is the best of their best_seed_scores by betterScore (ties to the
 ///   earlier). So !betterScore(result.best_seed_score, result.score) holds; with one family and
 ///   one grid the result equals searchRoute's. Independent of options.jobs.
+/// \todo ISSUE 26-12-02-04 Route modes: flick restart and empty-grid skip unpinned
 [[nodiscard]] SearchResult searchRouteVariants(GameMap const& map, std::string_view map_name,
                                                SearchOptions const& options,
                                                std::span<SeedFamily const> families,

@@ -247,14 +247,6 @@ Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
   - Also: flick the view from level to straight down as fast as possible while holding a gun. The drawn hips follow in about 120 ms while the gun's place follows at once; wrong is an arm visibly stretching or a gun detaching for those frames.
   - Also: fly backward at full speed and look straight down (the head then reaches its limit). On the heavy the helmet's chin edge may touch the yoke (measured up to 10 mm at the limit); say whether it shows.
   - CORE only: the beard while looking down. Down to about 60 degrees it hangs free ahead of the chest; straight down it is hidden between chin and chest (ISSUE 26-11-18-05 (c)). Wrong is strands through the chest or the chin, or strands jumping while the view moves.
-- P-MOV-34 Route search plausibility: judge a found route's plausibility.
-  1. `bazel run //tools/route_search:route_search -- --map katabatic_ta --out generated/routes/katabatic_ta.json --trace generated/routes/katabatic_ta.tsv`.
-  2. Read the stdout line and the JSON's spawn, waypoints and stands.
-  3. In `./play --host` on katabatic_ta (mode ctf, team 1, light suit with the disc S), pick the JSON's spawn point and fly the route by hand, using the TSV's leg column and positions every 5 s as a guide.
-  Results:
-  - Correct: the route is a recognisable sweep (out wide, around behind the enemy flag, ski home), the return time is in the 20-30 s range of the gametypes "routes" row, and a skilled human can fly it.
-  - Wrong: the route hugs a wall, needs a turn faster than a human can make, or the "landings" visibly cost armor that the score does not show.
-  - Over-corrected: a route so conservative that the return time is far above the classic route's.
 - P-MOV-35 Route replay video: judge a found route as a video.
   1. `bazel run //tools/route_search:route_search -- --map katabatic_ta --out generated/routes/katabatic_ta.json`
   2. `bazel run //tools/route_replay:route_replay -- --route generated/routes/katabatic_ta.json --out generated/routes/katabatic_ta.ubreplay`; its `return_ms` equals step 1's.
@@ -263,7 +255,14 @@ Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
   Results:
   - Correct: opens on katabatic_ta with the runner followed from the start; a brief fall onto the spawn (the settle), then ski and jet along the route, enemy flag taken, carried home, capped; length about grab + return + 2 s; jet flame and ski pose show.
   - Wrong: does not open, wrong map, or a free camera with no runner followed; teleports or stutter (a recording gap); flag not taken or not carried although step 1 reports a capture; no jet or ski presentation (missing fold).
-  - Also note for P-MOV-34: whether the route looks humanly flyable (turns, landings) and whether the armor loss is visible.
+  - Also note: whether the route looks humanly flyable (turns, landings) and whether the armor loss is visible.
+- P-MOV-36 Route video with leg modes and the flick disc jump: judge how a route uses height and the flick.
+  1. `bazel run //tools/route_search:route_search -- --map dangerous_crossing_t2 --out generated/routes/dc.json` and `bazel run //tools/route_search:route_search -- --map katabatic_ta --out generated/routes/kata.json`. The stderr line names the winning seed family (plain or modes). dangerous_crossing_t2's winner uses the modes family. Note each leg's `"mode"` and `"jump"` in the JSON.
+  2. For each file: `bazel run //tools/route_replay:route_replay -- --route generated/routes/<f>.json --out generated/routes/<f>.ubreplay`, then `./play --replay generated/routes/<f>.ubreplay` (100 %, then 25 % around high legs and flicks).
+  Results:
+  - Correct: high legs climb, then come down near the next waypoint and keep skiing. Low legs stay near the ground with short forward jet bursts. A flick, where the route has one, reads as a quick look back with a strong forward push.
+  - Wrong: the runner hovers or stalls mid-air at a high leg's end, or lands far past the waypoint and turns back. A flick that fires without a push.
+  - Over-corrected: high legs that never use their height (coasting before the climb).
 - P-WPN-53 Laser off while the left hand is busy: `./play --host`, `testbed`, bots on, third person (C) unless stated; laser = middle mouse held.
   - Medium, loadout melee sword, shotgun, chaingun S, chaingun M; shotgun drawn, hold middle mouse, fire. Correct: the beam and the pointing arm vanish at the shot, the left hand works the breech with no beam, about a second later the beam is back by itself while you keep holding. Wrong: a beam leaving the hand at the breech, pointing forward or sweeping; the laser not back until you release and press again. Over: the beam gone while the hand is free (chaingun S firing with the laser held), or flickering with no reload running. First person, same: no beam line from the screen edge during the break.
   - Same suit with a pistol instead of the shotgun: empty the magazine or press R with the laser held. The beam is off during the magazine change and back right after; single shots with a full magazine keep the beam.

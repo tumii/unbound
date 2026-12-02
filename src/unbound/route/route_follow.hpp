@@ -30,6 +30,7 @@ namespace unbound::route {
 ///   hysteresis, pending jump, flick tick, current yaw (unset until the first call).
 /// \detail `flick_tick`: the flick tick the next call emits, 0..k_flick_ticks-1, or -1 when no
 ///   flick runs.
+/// \todo ISSUE 26-12-02-04 Route modes: flick restart and empty-grid skip unpinned
 struct FollowerState {
     std::size_t leg = 0;
     std::int32_t leg_ticks = 0;
