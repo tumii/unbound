@@ -651,7 +651,10 @@ TEST(NoteFlagEvents, OtherAgentsGrabAndCapturesChangeNothing) {
     EXPECT_EQ(f, before);
 }
 
-// searchRouteGrids (seeds only)
+// searchRouteVariants (seeds only)
+
+/// The plain seed family alone, for the grid-only variant searches.
+constexpr std::array<SeedFamily, 1> k_plain_only = {SeedFamily::k_plain};
 
 SearchOptions seedsOnly(std::int32_t jobs) {
     SearchOptions o;
@@ -677,7 +680,8 @@ SearchResult const& singleGrid(SpawnGrid g) {
 SearchResult const& bothGrids() {
     static SearchResult const* const k_r = [] {
         std::array<SpawnGrid, 2> const grids = {SpawnGrid::k_even, SpawnGrid::k_high};
-        return new SearchResult(searchRouteGrids(course(), "flat", seedsOnly(8), grids));
+        return new SearchResult(
+            searchRouteVariants(course(), "flat", seedsOnly(8), k_plain_only, grids));
     }();
     return *k_r;
 }
@@ -687,14 +691,15 @@ TEST(SearchRoute, ResultNamesItsGrid) {
     EXPECT_EQ(singleGrid(SpawnGrid::k_high).grid, SpawnGrid::k_high);
 }
 
-TEST(SearchRouteGrids, OneEntryEqualsSearchRouteWithThatGrid) {
+TEST(SearchRouteVariants, OneEntryEqualsSearchRouteWithThatGrid) {
     for (SpawnGrid g : {SpawnGrid::k_even, SpawnGrid::k_high}) {
         std::array<SpawnGrid, 1> const grids = {g};
-        EXPECT_EQ(searchRouteGrids(course(), "flat", seedsOnly(8), grids), singleGrid(g));
+        EXPECT_EQ(searchRouteVariants(course(), "flat", seedsOnly(8), k_plain_only, grids),
+                  singleGrid(g));
     }
 }
 
-TEST(SearchRouteGrids, RolloutsAndSeedTiersAreSumsOverTheGrids) {
+TEST(SearchRouteVariants, RolloutsAndSeedTiersAreSumsOverTheGrids) {
     SearchResult const& even = singleGrid(SpawnGrid::k_even);
     SearchResult const& high = singleGrid(SpawnGrid::k_high);
     EXPECT_EQ(bothGrids().rollouts, even.rollouts + high.rollouts);
@@ -704,7 +709,7 @@ TEST(SearchRouteGrids, RolloutsAndSeedTiersAreSumsOverTheGrids) {
     }
 }
 
-TEST(SearchRouteGrids, KeepsTheBetterSearchWithTiesToTheEarlierEntry) {
+TEST(SearchRouteVariants, KeepsTheBetterSearchWithTiesToTheEarlierEntry) {
     SearchResult const& even = singleGrid(SpawnGrid::k_even);
     SearchResult const& high = singleGrid(SpawnGrid::k_high);
     SearchResult const& kept = betterScore(high.score, even.score) ? high : even;
@@ -718,19 +723,20 @@ TEST(SearchRouteGrids, KeepsTheBetterSearchWithTiesToTheEarlierEntry) {
     EXPECT_FALSE(betterScore(bothGrids().best_seed_score, bothGrids().score));
 }
 
-TEST(SearchRouteGrids, OrderMattersOnlyOnTies) {
+TEST(SearchRouteVariants, OrderMattersOnlyOnTies) {
     std::array<SpawnGrid, 2> const reversed = {SpawnGrid::k_high, SpawnGrid::k_even};
-    SearchResult const flipped = searchRouteGrids(course(), "flat", seedsOnly(8), reversed);
+    SearchResult const flipped =
+        searchRouteVariants(course(), "flat", seedsOnly(8), k_plain_only, reversed);
     EXPECT_FALSE(betterScore(flipped.score, bothGrids().score));
     EXPECT_FALSE(betterScore(bothGrids().score, flipped.score));
     EXPECT_EQ(flipped.rollouts, bothGrids().rollouts);
     EXPECT_EQ(flipped.seed_tiers, bothGrids().seed_tiers);
 }
 
-TEST(SearchRouteGrids, IndependentOfJobs) {
+TEST(SearchRouteVariants, IndependentOfJobs) {
     std::array<SpawnGrid, 2> const grids = {SpawnGrid::k_even, SpawnGrid::k_high};
-    EXPECT_EQ(searchRouteGrids(course(), "flat", seedsOnly(1), grids),
-              searchRouteGrids(course(), "flat", seedsOnly(4), grids));
+    EXPECT_EQ(searchRouteVariants(course(), "flat", seedsOnly(1), k_plain_only, grids),
+              searchRouteVariants(course(), "flat", seedsOnly(4), k_plain_only, grids));
 }
 
 // rollRoute

@@ -28,6 +28,9 @@ namespace unbound::route_search {
 using namespace unbound::route;
 namespace {
 
+/// \brief How many LegMode values the mode neighbours cycle through.
+constexpr int k_mode_count = 3;
+
 /// \brief The highest pattern-search level.
 constexpr std::int32_t k_max_level = 4;
 /// \brief The arrive-height range a neighbour must stay inside, mm.
@@ -137,8 +140,32 @@ std::vector<Route> neighbours(GameMap const& map, Route const& route, std::int32
         n.policies[leg].jump =
             n.policies[leg].jump == LegJump::k_none ? LegJump::k_disc_45_behind : LegJump::k_none;
         out.push_back(std::move(n));
+        for (int step = 1; step <= 2; ++step) {
+            Route m = route;
+            m.policies[leg].mode = static_cast<LegMode>(
+                (static_cast<int>(m.policies[leg].mode) + step) % k_mode_count);
+            out.push_back(std::move(m));
+        }
     }
     return out;
+}
+
+/// \brief Sets the modes and jumps of seed pattern `pattern` of `family` on `*policies` (see
+///   seedRoutes); the percentages stay.
+/// \pre pattern < 2 for k_plain, < 4 for k_modes; policies not empty.
+void applyPattern(SeedFamily family, std::size_t pattern, std::vector<LegPolicy>* policies) {
+    std::size_t const last = policies->size() - 1;
+    for (std::size_t i = 0; i < policies->size(); ++i) {
+        LegPolicy& p = (*policies)[i];
+        bool const ends = i == 0 || i == last;
+        if (family == SeedFamily::k_plain) {
+            p.mode = LegMode::k_default;
+            p.jump = pattern == 1 ? LegJump::k_disc_45_behind : LegJump::k_none;
+            continue;
+        }
+        p.mode = (pattern == 1 || (pattern == 2 && ends)) ? LegMode::k_high : LegMode::k_low;
+        p.jump = pattern == 3 && ends ? LegJump::k_disc_45_behind : LegJump::k_none;
+    }
 }
 
 }  // namespace
@@ -207,11 +234,11 @@ std::vector<RouteWaypoint> legalSpawnGrid(GameMap const& map, std::uint8_t team,
 }
 
 std::vector<Route> seedRoutes(GameMap const& map, std::string_view map_name, std::uint8_t team,
-                              suit::SuitType suit, SpawnGrid grid) {
+                              suit::SuitType suit, SpawnGrid grid, SeedFamily family) {
     constexpr std::array<double, 7> k_lateral = {-0.45, -0.30, -0.15, 0.0, 0.15, 0.30, 0.45};
     constexpr std::array<std::int64_t, 2> k_behind = {0, 100000};
     constexpr std::array<std::array<std::int32_t, 2>, 2> k_jets = {{{80, 30}, {60, 20}}};
-    constexpr std::array<bool, 2> k_disc = {false, true};
+    std::size_t const k_patterns = family == SeedFamily::k_plain ? 2 : 4;
     constexpr std::array<std::int32_t, 2> k_arrive = {0, 1500};
 
     RouteStands const stands = *routeStands(map, team);
@@ -232,7 +259,7 @@ std::vector<Route> seedRoutes(GameMap const& map, std::string_view map_name, std
         for (double lateral : k_lateral) {
             for (std::int64_t behind : k_behind) {
                 for (auto const& jet : k_jets) {
-                    for (bool disc : k_disc) {
+                    for (std::size_t pattern = 0; pattern < k_patterns; ++pattern) {
                         for (std::int32_t arrive : k_arrive) {
                             Route r;
                             r.map_name = std::string{map_name};
@@ -249,10 +276,8 @@ std::vector<Route> seedRoutes(GameMap const& map, std::string_view map_name, std
                                 r.approach.push_back(RouteWaypoint{std::llround(ex + ux * b),
                                                                    std::llround(ey + uy * b)});
                             }
-                            r.policies.assign(
-                                r.approach.size() + 2,
-                                LegPolicy{jet[0], jet[1], LegMode::k_default,
-                                          disc ? LegJump::k_disc_45_behind : LegJump::k_none});
+                            r.policies.assign(r.approach.size() + 2, LegPolicy{jet[0], jet[1]});
+                            applyPattern(family, pattern, &r.policies);
                             r.enemy_arrive_dz_mm = arrive;
                             r.home_arrive_dz_mm = arrive;
                             seeds.push_back(std::move(r));
@@ -269,8 +294,9 @@ SearchResult searchRoute(GameMap const& map, std::string_view map_name,
                          SearchOptions const& options) {
     SearchResult result;
     result.grid = options.grid;
+    result.family = options.family;
     std::vector<Route> const seeds =
-        seedRoutes(map, map_name, options.team, options.suit, options.grid);
+        seedRoutes(map, map_name, options.team, options.suit, options.grid, options.family);
     std::vector<RouteScore> const seed_scores =
         evaluateAll(map, seeds, options.rollout, options.jobs);
     result.rollouts = static_cast<std::int64_t>(seeds.size());
@@ -323,29 +349,34 @@ SearchResult searchRoute(GameMap const& map, std::string_view map_name,
     return result;
 }
 
-SearchResult searchRouteGrids(GameMap const& map, std::string_view map_name,
-                              SearchOptions const& options, std::span<SpawnGrid const> grids) {
+SearchResult searchRouteVariants(GameMap const& map, std::string_view map_name,
+                                 SearchOptions const& options, std::span<SeedFamily const> families,
+                                 std::span<SpawnGrid const> grids) {
     SearchResult result;
     bool first = true;
-    for (SpawnGrid const g : grids) {
-        if (legalSpawnGrid(map, options.team, g).empty()) continue;
-        SearchOptions per_grid = options;
-        per_grid.grid = g;
-        SearchResult const run = searchRoute(map, map_name, per_grid);
-        if (first) {
-            result = run;
-            first = false;
-            continue;
-        }
-        result.rollouts += run.rollouts;
-        for (std::size_t t = 0; t < result.seed_tiers.size(); ++t)
-            result.seed_tiers[t] += run.seed_tiers[t];
-        if (betterScore(run.best_seed_score, result.best_seed_score))
-            result.best_seed_score = run.best_seed_score;
-        if (betterScore(run.score, result.score)) {
-            result.route = run.route;
-            result.score = run.score;
-            result.grid = run.grid;
+    for (SeedFamily const f : families) {
+        for (SpawnGrid const g : grids) {
+            if (legalSpawnGrid(map, options.team, g).empty()) continue;
+            SearchOptions per_pair = options;
+            per_pair.family = f;
+            per_pair.grid = g;
+            SearchResult const run = searchRoute(map, map_name, per_pair);
+            if (first) {
+                result = run;
+                first = false;
+                continue;
+            }
+            result.rollouts += run.rollouts;
+            for (std::size_t t = 0; t < result.seed_tiers.size(); ++t)
+                result.seed_tiers[t] += run.seed_tiers[t];
+            if (betterScore(run.best_seed_score, result.best_seed_score))
+                result.best_seed_score = run.best_seed_score;
+            if (betterScore(run.score, result.score)) {
+                result.route = run.route;
+                result.score = run.score;
+                result.grid = run.grid;
+                result.family = run.family;
+            }
         }
     }
     return result;

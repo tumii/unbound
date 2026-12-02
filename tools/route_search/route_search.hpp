@@ -40,22 +40,30 @@ enum class SpawnGrid : std::uint8_t { k_even, k_high };
                                                                std::uint8_t team,
                                                                SpawnGrid grid = SpawnGrid::k_even);
 
+/// \brief Which seed family a search starts from (see seedRoutes).
+enum class SeedFamily : std::uint8_t { k_plain, k_modes };
+
 /// \brief The seed routes, in this order (outermost first): spawn (legalSpawnGrid(map, team, grid)
-///   order), lateral
-///   {-0.45, -0.30, -0.15, 0, 0.15, 0.30, 0.45}, behind {0, 100000} mm, jet {80/30, 60/20}, disc
-///   {false, true}, arrive {0, 1500} mm.
+///   order), lateral {-0.45, -0.30, -0.15, 0, 0.15, 0.30, 0.45}, behind {0, 100000} mm, jet
+///   {80/30, 60/20}, then the family's policy pattern, then arrive {0, 1500} mm.
+///   k_plain patterns: {every leg k_default/k_none, every leg k_default/k_disc_45_behind}.
+///   k_modes patterns: {every leg k_low; every leg k_high; legs 0 and last k_high, the others
+///   k_low; every leg k_low with k_disc_45_behind on legs 0 and last}, jump k_none where not
+///   named. "last" is leg approach.size() + 1 (seeds have no return waypoints).
 /// \pre routeStands(map, team) has a value.
 /// \detail With u the plan unit vector own->enemy stand, p = (-u.y, u.x) and d the plan distance:
 ///   approach = [midpoint + p * lateral * d] plus [enemy + u * behind] when behind > 0 (rounded to
-///   mm); ret empty; every policy {jet on, jet off, disc}; both arrive_dz = arrive; suit `suit`,
+///   mm); ret empty; jet percentages from the jet entry; both arrive_dz = arrive; suit `suit`,
 ///   k_route_weapons, team `team`, map_name `map_name`, default HumanLimits. Every seed is
-///   routeShapeValid. Size = legalSpawnGrid(map, team, grid).size() * 112.
+///   routeShapeValid. Size = legalSpawnGrid(map, team, grid).size() * 112 for k_plain and * 224
+///   for k_modes.
 [[nodiscard]] std::vector<route::Route> seedRoutes(GameMap const& map, std::string_view map_name,
                                                    std::uint8_t team, suit::SuitType suit,
-                                                   SpawnGrid grid = SpawnGrid::k_even);
+                                                   SpawnGrid grid = SpawnGrid::k_even,
+                                                   SeedFamily family = SeedFamily::k_plain);
 
 /// \brief Search settings; jobs >= 1, starts >= 1, max_rollouts_per_start >= 0 (0: seeds only);
-///   `grid`: the spawn grid the seeds start from.
+///   `grid`: the spawn grid and `family` the seed family the seeds start from.
 struct SearchOptions {
     std::uint8_t team = 1;
     suit::SuitType suit = suit::SuitType::k_light;
@@ -64,11 +72,12 @@ struct SearchOptions {
     std::int32_t max_rollouts_per_start = 1000;
     RolloutOptions rollout;
     SpawnGrid grid = SpawnGrid::k_even;
+    SeedFamily family = SeedFamily::k_plain;
 };
 
 /// \brief The search's answer: the best route and its score, the best seed's score, how many
-///   rollouts ran, how many seeds reached each tier (index = tier), and the spawn grid the result
-///   came from.
+///   rollouts ran, how many seeds reached each tier (index = tier), and the spawn grid and seed
+///   family the result came from.
 struct SearchResult {
     route::Route route;
     route::RouteScore score;
@@ -76,48 +85,52 @@ struct SearchResult {
     std::int64_t rollouts = 0;
     std::array<std::int32_t, 6> seed_tiers{};
     SpawnGrid grid = SpawnGrid::k_even;
+    SeedFamily family = SeedFamily::k_plain;
     friend bool operator==(SearchResult const&, SearchResult const&) = default;
 };
 
 /// \brief Seeds, then a coarse-to-fine pattern search from the best `starts` seeds.
 /// \pre routeStands(map, options.team) has a value and legalSpawnGrid(map, options.team,
 ///   options.grid) is not empty.
-/// \detail Every seedRoutes(map, map_name, options.team, options.suit, options.grid) seed is rolled
-/// out
-///   (rollRoute with options.rollout, keep_trace off). The `starts` best seeds by betterScore
-///   (ties to the lower seed index; fewer when there are fewer seeds) each start a pattern search
-///   over the coordinates, in order: spawn x, spawn y; each approach waypoint x, y; each return
-///   waypoint x, y; enemy_arrive_dz_mm, home_arrive_dz_mm; per leg jet_on_pct, jet_off_pct, disc.
-///   At level L (0..4) a numeric coordinate steps by 32000 >> L mm (positions), max(1, 10 >> L)
-///   (percentages) or 1000 >> L mm (arrive heights); the neighbours are +step then -step of each
-///   numeric coordinate in that order, with each leg's disc flipped after its percentages. A
-///   neighbour is skipped unevaluated when its moved spawn fails spawnPickAllowed, its moved
-///   waypoint leaves effectivePlayBounds(map), its leg's percentages break 0 <= off < on <= 100,
-///   or its moved arrive height leaves [-5000, 10000]. One pass rolls out every valid neighbour
-///   and takes the best by betterScore (ties to the lower neighbour index); when it beats the
-///   incumbent the search moves there and repeats the level, otherwise it goes to the next level.
-///   A start stops after level 4, or before a pass that would take its evaluated neighbours past
+/// \detail Every seedRoutes(map, map_name, options.team, options.suit, options.grid,
+///   options.family) seed is rolled out (rollRoute with options.rollout, keep_trace off). The
+///   `starts` best seeds by betterScore (ties to the lower seed index; fewer when there are fewer
+///   seeds) each start a pattern search over the coordinates, in order: spawn x, spawn y; each
+///   approach waypoint x, y; each return waypoint x, y; enemy_arrive_dz_mm, home_arrive_dz_mm; per
+///   leg jet_on_pct, jet_off_pct, jump, mode. At level L (0..4) a numeric coordinate steps by 32000
+///   >> L mm (positions), max(1, 10 >> L) (percentages) or 1000 >> L mm (arrive heights); the
+///   neighbours are +step then -step of each numeric coordinate in that order; after each leg's
+///   percentages come that leg's jump toggled (k_none <-> k_disc_45_behind), then its mode advanced
+///   by 1, then by 2, cyclically in the order k_default, k_low, k_high. A neighbour is skipped
+///   unevaluated when its moved spawn fails spawnPickAllowed, its moved waypoint leaves
+///   effectivePlayBounds(map), its leg's percentages break 0 <= off < on <= 100, or its moved
+///   arrive height leaves [-5000, 10000]. One pass rolls out every valid neighbour and takes the
+///   best by betterScore (ties to the lower neighbour index); when it beats the incumbent the
+///   search moves there and repeats the level, otherwise it goes to the next level. A start stops
+///   after level 4, or before a pass that would take its evaluated neighbours past
 ///   max_rollouts_per_start. The result is the best seed, replaced by each start's final route in
 ///   start order when betterScore ranks that above it. The result is independent of options.jobs
 ///   (rollouts run on options.jobs threads, every choice is made afterwards by index).
 ///   !betterScore(result.best_seed_score, result.score) always holds. rollouts = seeds + every
-///   evaluated neighbour. result.grid = options.grid.
+///   evaluated neighbour. result.grid = options.grid, result.family = options.family.
 /// \todo ISSUE 26-12-01-14 Route search: seed waypoints are not checked against the play bounds
 [[nodiscard]] SearchResult searchRoute(GameMap const& map, std::string_view map_name,
                                        SearchOptions const& options);
 
-/// \brief searchRoute once per entry of `grids`, keeping the best.
-/// \pre routeStands(map, options.team) has a value; `grids` is not empty; at least one entry g has
-///   legalSpawnGrid(map, options.team, g) not empty.
-/// \detail Entries whose legalSpawnGrid is empty are skipped. For the others, in order,
-///   searchRoute(map, map_name, options with grid = g). The result is the first such search's,
-///   replaced by a later one's when betterScore(later.score, current.score) (ties keep the
-///   earlier); `grid` is the kept search's grid. `rollouts` and `seed_tiers` are the sums over the
-///   searches run; `best_seed_score` is the best of their best_seed_scores by betterScore (ties to
-///   the earlier). So !betterScore(result.best_seed_score, result.score) holds, and with one
-///   entry the result equals searchRoute's. Independent of options.jobs.
-[[nodiscard]] SearchResult searchRouteGrids(GameMap const& map, std::string_view map_name,
-                                            SearchOptions const& options,
-                                            std::span<SpawnGrid const> grids);
+/// \brief searchRoute once per (family, grid) pair, keeping the best.
+/// \pre routeStands(map, options.team) has a value; `families` and `grids` are not empty; at
+///   least one grid g has legalSpawnGrid(map, options.team, g) not empty.
+/// \detail Pairs in order: families outer, grids inner. Pairs whose grid has an empty
+///   legalSpawnGrid are skipped. For the others, searchRoute(map, map_name, options with family =
+///   f and grid = g). The result is the first such search's, replaced by a later one's when
+///   betterScore(later.score, current.score) (ties keep the earlier); `family` and `grid` are the
+///   kept search's. `rollouts` and `seed_tiers` are the sums over the searches run;
+///   `best_seed_score` is the best of their best_seed_scores by betterScore (ties to the
+///   earlier). So !betterScore(result.best_seed_score, result.score) holds; with one family and
+///   one grid the result equals searchRoute's. Independent of options.jobs.
+[[nodiscard]] SearchResult searchRouteVariants(GameMap const& map, std::string_view map_name,
+                                               SearchOptions const& options,
+                                               std::span<SeedFamily const> families,
+                                               std::span<SpawnGrid const> grids);
 
 }  // namespace unbound::route_search
