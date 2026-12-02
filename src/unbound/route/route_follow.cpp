@@ -1,0 +1,188 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
+#include "src/unbound/route/route_follow.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <utility>
+
+#include "src/unbound/physics/flag.hpp"
+#include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/spawn_surface.hpp"
+#include "unbound/common/angle.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/game/shield.hpp"
+#include "unbound/state/controls.hpp"
+#include "unbound/state/events.hpp"
+#include "unbound/state/flag.hpp"
+
+namespace unbound::route {
+namespace {
+
+/// \brief A feet position in world mm, as doubles for the follower's geometry.
+struct Feet {
+    double x = 0.0;
+    double y = 0.0;
+    double z = 0.0;
+};
+
+/// \brief The feet of `agent`, world mm.
+Feet feetOf(PlayerState const& agent) {
+    return Feet{static_cast<double>(toMillimeters(agent.live.body.position.x)),
+                static_cast<double>(toMillimeters(agent.live.body.position.y)),
+                static_cast<double>(toMillimeters(agent.live.body.position.z))};
+}
+
+/// \brief The surface height under (x, y), mm (spawnSurfaceHeight).
+double surfaceZ(GameMap const& map, double x, double y) {
+    return toMillimetersF64(spawnSurfaceHeight(map, x * mm, y * mm));
+}
+
+/// \brief The horizontal velocity of `agent`, mm/s.
+std::pair<double, double> planVelocity(PlayerState const& agent) {
+    return {static_cast<double>(agent.live.body.velocity.x.numerical_value_in(mm / s)),
+            static_cast<double>(agent.live.body.velocity.y.numerical_value_in(mm / s))};
+}
+
+/// \brief The yaw quantum from `f` toward `t` in plan.
+std::uint16_t yawToward(Feet const& f, StandPoint const& t) {
+    return yawToQuantum(
+        std::atan2(static_cast<double>(t.y_mm) - f.y, static_cast<double>(t.x_mm) - f.x));
+}
+
+}  // namespace
+
+bool isFinalLeg(Route const& route, std::size_t leg) {
+    std::size_t const a = route.approach.size();
+    return leg == a || leg == a + route.ret.size() + 1;
+}
+
+StandPoint legTarget(Route const& route, RouteStands const& stands, std::size_t leg) {
+    std::size_t const a = route.approach.size();
+    if (leg < a) return StandPoint{route.approach[leg].x_mm, route.approach[leg].y_mm, 0};
+    if (leg == a) return stands.enemy;
+    if (leg <= a + route.ret.size()) {
+        RouteWaypoint const& w = route.ret[leg - a - 1];
+        return StandPoint{w.x_mm, w.y_mm, 0};
+    }
+    return stands.own;
+}
+
+std::optional<RouteStands> routeStands(GameMap const& map, std::uint8_t team) {
+    std::optional<StandPoint> own;
+    std::optional<StandPoint> enemy;
+    auto const other = static_cast<std::uint8_t>(3 - team);
+    for (FlagState const& flag : initialFlags(map)) {
+        StandPoint const p{toMillimeters(flag.spawn.stand.x), toMillimeters(flag.spawn.stand.y),
+                           toMillimeters(flag.spawn.stand.z)};
+        if (flag.spawn.team_id == team && !own) own = p;
+        if (flag.spawn.team_id == other && !enemy) enemy = p;
+    }
+    if (!own || !enemy) return std::nullopt;
+    return RouteStands{*own, *enemy};
+}
+
+FollowerState startFollower(Route const& route) {
+    FollowerState state;
+    state.disc_pending = route.policies[0].disc;
+    return state;
+}
+
+PlayerInputState followRoute(Route const& route, RouteStands const& stands, GameMap const& map,
+                             PlayerState const& agent, std::int32_t max_energy,
+                             FollowerState* state) {
+    Feet const f = feetOf(agent);
+    if (!isFinalLeg(route, state->leg) && state->leg_ticks >= route.limits.min_leg_ticks) {
+        StandPoint const w = legTarget(route, stands, state->leg);
+        double const plan =
+            std::hypot(static_cast<double>(w.x_mm) - f.x, static_cast<double>(w.y_mm) - f.y);
+        if (plan < static_cast<double>(k_leg_radius_mm)) {
+            ++state->leg;
+            state->leg_ticks = 0;
+            if (route.policies[state->leg].disc) state->disc_pending = true;
+        }
+    }
+    StandPoint const t = legTarget(route, stands, state->leg);
+    LegPolicy const& policy = route.policies[state->leg];
+    double const dx_t = static_cast<double>(t.x_mm) - f.x;
+    double const dy_t = static_cast<double>(t.y_mm) - f.y;
+    double const plan = std::hypot(dx_t, dy_t);
+
+    std::uint16_t const want = yawToward(f, t);
+    if (!state->yaw_set) {
+        state->yaw = want;
+        state->yaw_set = true;
+    }
+    int diff = static_cast<std::int16_t>(static_cast<std::uint16_t>(want - state->yaw));
+    diff = std::clamp(diff, -route.limits.max_yaw_step, route.limits.max_yaw_step);
+    state->yaw = static_cast<std::uint16_t>(state->yaw + diff);
+
+    PlayerInputState in;
+    in.controls.view_yaw = state->yaw;
+    in.controls.view_pitch = 0;
+    in.controls.move_forward = true;
+    in.controls.ski_held = true;
+
+    std::int64_t const energy = agent.live.vitals.energy;
+    std::int64_t const max_e = max_energy;
+    if (!state->jetting && energy * 100 > max_e * policy.jet_on_pct) state->jetting = true;
+    if (state->jetting && energy * 100 < max_e * policy.jet_off_pct) state->jetting = false;
+    bool jet = state->jetting;
+
+    if (isFinalLeg(route, state->leg) && plan < static_cast<double>(k_final_zone_mm)) {
+        std::int32_t const arrive_dz = state->leg == route.approach.size()
+                                           ? route.enemy_arrive_dz_mm
+                                           : route.home_arrive_dz_mm;
+        double const tz = static_cast<double>(t.z_mm) + arrive_dz;
+        if (f.z < tz && energy > 0) jet = true;
+        if (f.z > tz + static_cast<double>(k_arrive_band_mm)) jet = false;
+        if (plan > 0.0) {
+            double const ux = dx_t / plan;
+            double const uy = dy_t / plan;
+            auto const [vx, vy] = planVelocity(agent);
+            double const cross_left = vx * -uy + vy * ux;
+            if (cross_left > static_cast<double>(k_drift_threshold_mm_s))
+                in.controls.move_right = true;
+            if (cross_left < -static_cast<double>(k_drift_threshold_mm_s))
+                in.controls.move_left = true;
+        }
+    }
+    in.controls.jet_held = jet;
+    in.controls.thrust_z = jet ? 1 : 0;
+
+    if (state->jump_in == 0) in.intents.jump_pressed = true;
+    if (state->jump_in >= 0) --state->jump_in;
+
+    if (state->disc_pending &&
+        f.z - surfaceZ(map, f.x, f.y) < static_cast<double>(k_disc_surface_mm) &&
+        static_cast<std::int64_t>(agent.live.vitals.shield) * 100 >=
+            static_cast<std::int64_t>(k_shield_max_hitpoints) * k_disc_min_shield_pct) {
+        double const h = yawFromQuantum(state->yaw);
+        double const ax = f.x - std::cos(h) * static_cast<double>(k_disc_aim_behind_mm);
+        double const ay = f.y - std::sin(h) * static_cast<double>(k_disc_aim_behind_mm);
+        in.intents.fire_pressed = true;
+        in.controls.fire_held = true;
+        in.controls.aim_target = Vec3Point<ExactLength>{
+            exactLengthFromMm(std::llround(ax)), exactLengthFromMm(std::llround(ay)),
+            exactLengthFromMm(std::llround(surfaceZ(map, ax, ay)))};
+        state->disc_pending = false;
+        state->jump_in = k_disc_jump_delay_ticks - 1;
+    }
+    ++state->leg_ticks;
+    return in;
+}
+
+void noteFlagEvents(Route const& route, std::span<FlagEvent const> events, std::uint64_t agent_id,
+                    FollowerState* state) {
+    for (FlagEvent const& event : events) {
+        if (event.agent != agent_id || event.kind != FlagEventKind::k_grabbed) continue;
+        state->carrying = true;
+        state->leg = route.approach.size() + 1;
+        state->leg_ticks = 0;
+    }
+}
+
+}  // namespace unbound::route
