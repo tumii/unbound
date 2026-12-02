@@ -45,6 +45,45 @@ std::optional<RouteEnd> endFromName(std::string_view name) {
     return std::nullopt;
 }
 
+/// \brief The file token of `mode`.
+std::string_view modeName(LegMode mode) {
+    switch (mode) {
+        case LegMode::k_default:
+            return "default";
+        case LegMode::k_low:
+            return "low";
+        case LegMode::k_high:
+            return "high";
+    }
+    return "default";
+}
+
+/// \brief The LegMode a file token names, or nullopt.
+std::optional<LegMode> modeFromName(std::string_view name) {
+    if (name == "default") return LegMode::k_default;
+    if (name == "low") return LegMode::k_low;
+    if (name == "high") return LegMode::k_high;
+    return std::nullopt;
+}
+
+/// \brief The file token of `jump`.
+std::string_view jumpName(LegJump jump) {
+    switch (jump) {
+        case LegJump::k_none:
+            return "none";
+        case LegJump::k_disc_45_behind:
+            return "disc_45_behind";
+    }
+    return "none";
+}
+
+/// \brief The LegJump a file token names, or nullopt.
+std::optional<LegJump> jumpFromName(std::string_view name) {
+    if (name == "none") return LegJump::k_none;
+    if (name == "disc_45_behind") return LegJump::k_disc_45_behind;
+    return std::nullopt;
+}
+
 /// \brief Reads the integer `key` of object `obj` into `*out` when present and within [lo, hi];
 ///   otherwise sets `*error` (missing key or wrong type) and returns false.
 template <typename T>
@@ -196,8 +235,10 @@ std::string routeToJson(Route const& route, RouteStands const& stands,
     j["return_mm"] = ret;
     json policies = json::array();
     for (LegPolicy const& p : route.policies) {
-        policies.push_back(
-            json{{"jet_on_pct", p.jet_on_pct}, {"jet_off_pct", p.jet_off_pct}, {"disc", p.disc}});
+        policies.push_back(json{{"jet_on_pct", p.jet_on_pct},
+                                {"jet_off_pct", p.jet_off_pct},
+                                {"mode", std::string{modeName(p.mode)}},
+                                {"jump", std::string{jumpName(p.jump)}}});
     }
     j["policies"] = policies;
     j["enemy_arrive_dz_mm"] = route.enemy_arrive_dz_mm;
@@ -281,9 +322,22 @@ RouteParse parseRouteJson(std::string_view text) {
             !readInt(p, "jet_off_pct", &policy.jet_off_pct, &error)) {
             return out;
         }
-        json const* disc = member(p, "disc", &json::is_boolean, &error);
-        if (disc == nullptr) return out;
-        policy.disc = disc->get<bool>();
+        json const* mode = member(p, "mode", &json::is_string, &error);
+        if (mode == nullptr) return out;
+        std::optional<LegMode> const mode_value = modeFromName(mode->get<std::string>());
+        if (!mode_value) {
+            error = "unknown mode \"" + mode->get<std::string>() + "\"";
+            return out;
+        }
+        policy.mode = *mode_value;
+        json const* jump = member(p, "jump", &json::is_string, &error);
+        if (jump == nullptr) return out;
+        std::optional<LegJump> const jump_value = jumpFromName(jump->get<std::string>());
+        if (!jump_value) {
+            error = "unknown jump \"" + jump->get<std::string>() + "\"";
+            return out;
+        }
+        policy.jump = *jump_value;
         r.policies.push_back(policy);
     }
     if (!readInt(j, "enemy_arrive_dz_mm", &r.enemy_arrive_dz_mm, &error) ||

@@ -299,16 +299,16 @@ TEST(SeedRoutes, OrderFollowsTheDocumentedNesting) {
     EXPECT_LE(std::llabs(first.approach[0].x_mm - (s.own.x_mm + s.enemy.x_mm) / 2), 1);
     EXPECT_LE(std::llabs(first.approach[0].y_mm - (-360000)), 1);
     for (LegPolicy const& p : first.policies) {
-        EXPECT_EQ(p, (LegPolicy{80, 30, false}));
+        EXPECT_EQ(p, (LegPolicy{80, 30}));
     }
     EXPECT_EQ(first.enemy_arrive_dz_mm, 0);
     EXPECT_EQ(first.home_arrive_dz_mm, 0);
 
-    // Innermost: arrive, then disc, then jet, then behind.
+    // Innermost: arrive, then jump, then jet, then behind.
     EXPECT_EQ(seeds[1].enemy_arrive_dz_mm, 1500);
     EXPECT_EQ(seeds[1].home_arrive_dz_mm, 1500);
-    EXPECT_TRUE(seeds[2].policies[0].disc);
-    EXPECT_EQ(seeds[4].policies[0], (LegPolicy{60, 20, false}));
+    EXPECT_EQ(seeds[2].policies[0].jump, LegJump::k_disc_45_behind);
+    EXPECT_EQ(seeds[4].policies[0], (LegPolicy{60, 20}));
     EXPECT_EQ(seeds[8].approach.size(), 2U);
     EXPECT_EQ(seeds[16].approach[0].y_mm, seeds[0].approach[0].y_mm + 120000);
 }
@@ -335,19 +335,19 @@ TEST(SeedRoutes, LateralZeroWaypointIsTheStandsMidpoint) {
 
 // startFollower
 
-TEST(StartFollower, StartsOnLegZeroWithTheFirstPolicysDisc) {
+TEST(StartFollower, StartsOnLegZeroWithTheFirstPolicysJump) {
     Route r = makeRoute({{0, 0}});
-    r.policies[0].disc = true;
+    r.policies[0].jump = LegJump::k_disc_45_behind;
     FollowerState const f = startFollower(r);
     EXPECT_EQ(f.leg, 0U);
     EXPECT_EQ(f.leg_ticks, 0);
     EXPECT_FALSE(f.carrying);
     EXPECT_FALSE(f.jetting);
-    EXPECT_TRUE(f.disc_pending);
-    EXPECT_EQ(f.jump_in, -1);
+    EXPECT_TRUE(f.jump_pending);
+    EXPECT_EQ(f.flick_tick, -1);
     EXPECT_FALSE(f.yaw_set);
-    r.policies[0].disc = false;
-    EXPECT_FALSE(startFollower(r).disc_pending);
+    r.policies[0].jump = LegJump::k_none;
+    EXPECT_FALSE(startFollower(r).jump_pending);
 }
 
 // followRoute
@@ -401,8 +401,7 @@ TEST(FollowRoute, TurnsByAtMostMaxYawStepThenLandsOnTarget) {
 }
 
 TEST(FollowRoute, AlwaysMovesForwardAndSkis) {
-    Route r = makeRoute({{0, 0}});
-    r.policies[0].disc = true;
+    Route const r = makeRoute({{0, 0}});
     FollowerState f = startFollower(r);
     for (int i = 0; i < 20; ++i) {
         PlayerState const a = agentAt(r, -500000 + i * 5000, 0, i % 2 == 0 ? 1000 : 10000);
@@ -456,17 +455,17 @@ TEST(FollowRoute, WaypointDoesNotAdvanceJustOutsideRadius) {
     EXPECT_EQ(f.leg, 0U);
 }
 
-TEST(FollowRoute, AdvancingSetsTheNewLegsDisc) {
+TEST(FollowRoute, AdvancingSetsTheNewLegsJump) {
     Route r = makeRoute({{0, 0}});
-    r.policies[1].disc = true;
+    r.policies[1].jump = LegJump::k_disc_45_behind;
     FollowerState f = startFollower(r);
-    EXPECT_FALSE(f.disc_pending);
-    PlayerState const inside = agentAt(r, -1000, 0, 10000);  // 10 m up: the disc cannot fire yet
+    EXPECT_FALSE(f.jump_pending);
+    PlayerState const inside = agentAt(r, -1000, 0, 10000);  // 10 m up: the jump cannot start yet
     for (int i = 0; i <= r.limits.min_leg_ticks; ++i) {
         (void)followRoute(r, stands(), course(), inside, k_max_energy, &f);
     }
     EXPECT_EQ(f.leg, 1U);
-    EXPECT_TRUE(f.disc_pending);
+    EXPECT_TRUE(f.jump_pending);
 }
 
 TEST(FollowRoute, FinalLegNeverAdvancesAtTheStand) {
@@ -479,62 +478,78 @@ TEST(FollowRoute, FinalLegNeverAdvancesAtTheStand) {
     EXPECT_EQ(f.leg, 0U);
 }
 
-TEST(FollowRoute, DiscFiresOnceBehindTheFeetThenJumpsAfterTheDelay) {
+/// A grounded agent on the flat course, 1 m above the surface.
+PlayerState groundedAt(Route const& r, std::int64_t x, std::int64_t y) {
+    PlayerState a = agentAt(r, x, y, 1000);
+    a.live.body.grounded = true;
+    return a;
+}
+
+TEST(FollowRoute, DiscJumpRunsTheFlickOnceThenResumes) {
     Route r = makeRoute({{0, 300000}});
-    r.policies[0].disc = true;
+    r.policies[0].jump = LegJump::k_disc_45_behind;
     FollowerState f = startFollower(r);
-    PlayerState const a = agentAt(r, -500000, 0, 1000);
+    PlayerState const a = groundedAt(r, -500000, 0);
     ASSERT_EQ(a.live.vitals.shield, k_shield_max_hitpoints);
 
-    PlayerInputState const fire = followRoute(r, stands(), course(), a, k_max_energy, &f);
-    EXPECT_TRUE(fire.intents.fire_pressed);
-    EXPECT_TRUE(fire.controls.fire_held);
-    EXPECT_FALSE(fire.intents.jump_pressed);
-    EXPECT_FALSE(f.disc_pending);
-    ASSERT_TRUE(fire.controls.aim_target.has_value());
-    // Behind the feet relative to the yaw (the yaw faces the waypoint), on the flat surface.
-    double const fx = std::cos(yawFromQuantum(fire.controls.view_yaw));
-    double const fy = std::sin(yawFromQuantum(fire.controls.view_yaw));
-    double const ax = static_cast<double>(toMillimeters(fire.controls.aim_target->x)) + 500000.0;
-    double const ay = static_cast<double>(toMillimeters(fire.controls.aim_target->y));
-    EXPECT_LT(ax * fx + ay * fy, 0.0);
-    EXPECT_EQ(toMillimeters(fire.controls.aim_target->z), 0);
-
-    for (int i = 1; i <= 30; ++i) {
+    for (int k = 0; k < k_flick_ticks; ++k) {
         PlayerInputState const in = followRoute(r, stands(), course(), a, k_max_energy, &f);
-        EXPECT_EQ(in.intents.jump_pressed, i == k_disc_jump_delay_ticks) << "call " << i;
+        EXPECT_EQ(in.intents.jump_pressed, k == 0) << "tick " << k;
+        EXPECT_EQ(static_cast<std::uint16_t>(in.controls.view_yaw - f.yaw),
+                  k_flick_yaw_offsets[static_cast<std::size_t>(k)])
+            << "tick " << k;
+        EXPECT_EQ(in.controls.view_pitch, k_flick_pitches[static_cast<std::size_t>(k)])
+            << "tick " << k;
+        EXPECT_FALSE(in.controls.move_forward);
+        EXPECT_FALSE(in.controls.move_left);
+        EXPECT_FALSE(in.controls.move_right);
+        EXPECT_FALSE(in.controls.jet_held);
+        EXPECT_EQ(in.controls.thrust_z, 0);
+        EXPECT_EQ(in.intents.fire_pressed, k == k_flick_fire_tick) << "tick " << k;
+        EXPECT_EQ(in.controls.fire_held, k == k_flick_fire_tick) << "tick " << k;
+        EXPECT_FALSE(in.controls.aim_target.has_value());
+        EXPECT_FALSE(f.jump_pending);
+    }
+    EXPECT_EQ(f.flick_tick, -1);
+    for (int i = 0; i < 30; ++i) {
+        PlayerInputState const in = followRoute(r, stands(), course(), a, k_max_energy, &f);
+        EXPECT_FALSE(in.intents.jump_pressed) << "call " << i;
         EXPECT_FALSE(in.intents.fire_pressed) << "call " << i;
-        EXPECT_FALSE(in.controls.aim_target.has_value()) << "call " << i;
+        EXPECT_TRUE(in.controls.move_forward) << "call " << i;
+        EXPECT_EQ(in.controls.view_yaw, f.yaw) << "call " << i;
+        EXPECT_EQ(in.controls.view_pitch, 0) << "call " << i;
     }
 }
 
-TEST(FollowRoute, DiscWaitsForTheShieldThreshold) {
+TEST(FollowRoute, DiscJumpWaitsForTheShieldThreshold) {
     Route r = makeRoute({{0, 300000}});
-    r.policies[0].disc = true;
+    r.policies[0].jump = LegJump::k_disc_45_behind;
     FollowerState f = startFollower(r);
-    PlayerState a = agentAt(r, -500000, 0, 1000);
+    PlayerState a = groundedAt(r, -500000, 0);
     std::int32_t const threshold = k_shield_max_hitpoints * k_disc_min_shield_pct / 100;
     a.live.vitals.shield = threshold - 1;
     for (int i = 0; i < 5; ++i) {
-        EXPECT_FALSE(followRoute(r, stands(), course(), a, k_max_energy, &f).intents.fire_pressed);
+        EXPECT_FALSE(followRoute(r, stands(), course(), a, k_max_energy, &f).intents.jump_pressed);
     }
-    EXPECT_TRUE(f.disc_pending);
+    EXPECT_TRUE(f.jump_pending);
     a.live.vitals.shield = threshold;
-    EXPECT_TRUE(followRoute(r, stands(), course(), a, k_max_energy, &f).intents.fire_pressed);
+    EXPECT_TRUE(followRoute(r, stands(), course(), a, k_max_energy, &f).intents.jump_pressed);
 }
 
-TEST(FollowRoute, DiscWaitsWhileTheFeetAreHigh) {
+TEST(FollowRoute, DiscJumpWaitsWhileAirborne) {
     Route r = makeRoute({{0, 300000}});
-    r.policies[0].disc = true;
+    r.policies[0].jump = LegJump::k_disc_45_behind;
     FollowerState f = startFollower(r);
-    PlayerState const high = agentAt(r, -500000, 0, k_disc_surface_mm + 1000);
+    PlayerState high = agentAt(r, -500000, 0, k_disc_surface_mm + 1000);
+    high.live.body.grounded = false;
     for (int i = 0; i < 5; ++i) {
-        EXPECT_FALSE(
-            followRoute(r, stands(), course(), high, k_max_energy, &f).intents.fire_pressed);
+        PlayerInputState const in = followRoute(r, stands(), course(), high, k_max_energy, &f);
+        EXPECT_FALSE(in.intents.jump_pressed);
+        EXPECT_FALSE(in.intents.fire_pressed);
     }
-    EXPECT_TRUE(f.disc_pending);
-    PlayerState const low = agentAt(r, -500000, 0, k_disc_surface_mm - 1000);
-    EXPECT_TRUE(followRoute(r, stands(), course(), low, k_max_energy, &f).intents.fire_pressed);
+    EXPECT_TRUE(f.jump_pending);
+    EXPECT_TRUE(followRoute(r, stands(), course(), groundedAt(r, -500000, 0), k_max_energy, &f)
+                    .intents.jump_pressed);
 }
 
 /// The input for one call with the agent in the enemy stand's final zone, moving with `vy` sideways
@@ -596,29 +611,30 @@ TEST(FollowRoute, FinalZoneForcesJetBelowArriveHeightAndCutsItAboveTheBand) {
 
 TEST(NoteFlagEvents, OwnGrabMovesToFirstReturnLegAndCarries) {
     Route r = makeRoute({{0, 0}}, {{0, 1000}, {0, 2000}});
-    r.policies[2].disc = true;
+    r.policies[2].jump = LegJump::k_disc_45_behind;
     FollowerState f = startFollower(r);
     f.leg = 1;
     f.leg_ticks = 37;
-    f.disc_pending = false;
+    f.jump_pending = false;
     FlagEvent const grab{.kind = FlagEventKind::k_grabbed, .agent = 7, .flag_team = 2};
     noteFlagEvents(r, std::span<FlagEvent const>(&grab, 1), 7, &f);
     EXPECT_EQ(f.leg, 2U);
     EXPECT_TRUE(f.carrying);
     EXPECT_EQ(f.leg_ticks, 0);
-    EXPECT_FALSE(f.disc_pending);
+    EXPECT_FALSE(f.jump_pending);
+    EXPECT_EQ(f.flick_tick, -1);
 }
 
 TEST(NoteFlagEvents, OwnGrabWithoutReturnWaypointsGoesToTheOwnStandLeg) {
     Route const r = makeRoute({{0, 0}});
     FollowerState f = startFollower(r);
     f.leg = 1;
-    f.disc_pending = true;
+    f.jump_pending = true;
     FlagEvent const grab{.kind = FlagEventKind::k_grabbed, .agent = 0, .flag_team = 2};
     noteFlagEvents(r, std::span<FlagEvent const>(&grab, 1), 0, &f);
     EXPECT_EQ(f.leg, 2U);
     EXPECT_TRUE(f.carrying);
-    EXPECT_TRUE(f.disc_pending);
+    EXPECT_TRUE(f.jump_pending);
 }
 
 TEST(NoteFlagEvents, OtherAgentsGrabAndCapturesChangeNothing) {
@@ -744,7 +760,7 @@ TEST(RollRoute, IsDeterministic) {
     EXPECT_EQ(rollRoute(course(), r, opts), rollRoute(course(), r, opts));
 }
 
-TEST(RollRoute, TraceCoversEveryTickAndObeysTheYawLimit) {
+TEST(RollRoute, TraceCoversEveryTickAndObeysTheYawLimitOutsideFlicks) {
     RolloutOptions opts;
     opts.keep_trace = true;
     for (Route const& r : sampleRoutes()) {
@@ -759,7 +775,10 @@ TEST(RollRoute, TraceCoversEveryTickAndObeysTheYawLimit) {
         for (std::size_t k = 0; k < res.trace.size(); ++k) {
             EXPECT_EQ(res.trace[k].tick, static_cast<std::int32_t>(k));
         }
+        std::size_t flick_end = 0;
         for (std::size_t k = 1; k + 1 < res.trace.size(); ++k) {
+            if (res.trace[k].jump_pressed) flick_end = k + static_cast<std::size_t>(k_flick_ticks);
+            if (k < flick_end) continue;  // the flick is exempt from the yaw limit
             EXPECT_LE(std::abs(yawDelta(res.trace[k - 1].view_yaw, res.trace[k].view_yaw)),
                       r.limits.max_yaw_step)
                 << "row " << k;

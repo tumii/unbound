@@ -2,6 +2,8 @@
 
 #include "src/unbound/route/route.hpp"
 
+#include <cstdint>
+
 #include "unbound/game/loadout.hpp"
 
 namespace unbound::route {
@@ -13,6 +15,10 @@ bool routeShapeValid(Route const& route) {
     if (!validateLoadout(Loadout{route.suit, route.weapons})) return false;
     for (LegPolicy const& p : route.policies) {
         if (p.jet_off_pct < 0 || p.jet_off_pct >= p.jet_on_pct || p.jet_on_pct > 100) return false;
+        if (static_cast<std::uint8_t>(p.mode) > static_cast<std::uint8_t>(LegMode::k_high) ||
+            static_cast<std::uint8_t>(p.jump) >
+                static_cast<std::uint8_t>(LegJump::k_disc_45_behind))
+            return false;
     }
     return true;
 }
