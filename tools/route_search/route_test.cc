@@ -89,6 +89,26 @@ TEST(RouteShapeValid, LoadoutThatValidateLoadoutRefusesIsInvalid) {
     EXPECT_FALSE(routeShapeValid(r));
 }
 
+TEST(RouteShapeValid, EveryNamedModeAndJumpIsValid) {
+    for (LegMode m : {LegMode::k_default, LegMode::k_low, LegMode::k_high}) {
+        for (LegJump j : {LegJump::k_none, LegJump::k_disc_45_behind}) {
+            Route r = validRoute();
+            r.policies[0].mode = m;
+            r.policies[1].jump = j;
+            EXPECT_TRUE(routeShapeValid(r));
+        }
+    }
+}
+
+TEST(RouteShapeValid, ModeOrJumpPastTheLastEnumeratorIsInvalid) {
+    Route r = validRoute();
+    r.policies[1].mode = static_cast<LegMode>(3);
+    EXPECT_FALSE(routeShapeValid(r));
+    r = validRoute();
+    r.policies[0].jump = static_cast<LegJump>(2);
+    EXPECT_FALSE(routeShapeValid(r));
+}
+
 RouteScore score(std::int32_t tier) {
     RouteScore s;
     s.tier = tier;

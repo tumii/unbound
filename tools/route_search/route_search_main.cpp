@@ -156,9 +156,11 @@ int run(int argc, char** argv) {
         options.starts = args.starts;
         options.max_rollouts_per_start = args.max_rollouts_per_start;
         options.rollout = rollout;
-        SearchResult const result = searchRouteGrids(map, args.map, options, args.spawn_grids);
-        std::cerr << "route_search: grid " << (result.grid == SpawnGrid::k_high ? "high" : "even")
-                  << " won; seed tiers";
+        SearchResult const result =
+            searchRouteVariants(map, args.map, options, args.seed_families, args.spawn_grids);
+        std::cerr << "route_search: seeds "
+                  << (result.family == SeedFamily::k_modes ? "modes" : "plain") << " grid "
+                  << (result.grid == SpawnGrid::k_high ? "high" : "even") << " won; seed tiers";
         for (std::size_t t = 0; t < result.seed_tiers.size(); ++t)
             std::cerr << " t" << t << "=" << result.seed_tiers[t];
         std::cerr << "; best seed tier " << result.best_seed_score.tier << " return_ticks "

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -15,9 +16,11 @@
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/spawn_surface.hpp"
 #include "unbound/common/angle.hpp"
+#include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/shield.hpp"
+#include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/events.hpp"
 #include "unbound/state/flag.hpp"
@@ -92,7 +95,7 @@ std::optional<RouteStands> routeStands(GameMap const& map, std::uint8_t team) {
 
 FollowerState startFollower(Route const& route) {
     FollowerState state;
-    state.disc_pending = route.policies[0].disc;
+    state.jump_pending = route.policies[0].jump != LegJump::k_none;
     return state;
 }
 
@@ -104,10 +107,13 @@ PlayerInputState followRoute(Route const& route, RouteStands const& stands, Game
         StandPoint const w = legTarget(route, stands, state->leg);
         double const plan =
             std::hypot(static_cast<double>(w.x_mm) - f.x, static_cast<double>(w.y_mm) - f.y);
-        if (plan < static_cast<double>(k_leg_radius_mm)) {
+        bool const may_advance = route.policies[state->leg].mode != LegMode::k_high ||
+                                 agent.live.body.grounded ||
+                                 plan < static_cast<double>(k_high_advance_radius_mm);
+        if (plan < static_cast<double>(k_leg_radius_mm) && may_advance) {
             ++state->leg;
             state->leg_ticks = 0;
-            if (route.policies[state->leg].disc) state->disc_pending = true;
+            if (route.policies[state->leg].jump != LegJump::k_none) state->jump_pending = true;
         }
     }
     StandPoint const t = legTarget(route, stands, state->leg);
@@ -134,10 +140,52 @@ PlayerInputState followRoute(Route const& route, RouteStands const& stands, Game
     std::int64_t const energy = agent.live.vitals.energy;
     std::int64_t const max_e = max_energy;
     if (!state->jetting && energy * 100 > max_e * policy.jet_on_pct) state->jetting = true;
-    if (state->jetting && energy * 100 < max_e * policy.jet_off_pct) state->jetting = false;
+    if (state->jetting &&
+        (policy.mode == LegMode::k_high ? energy <= 0 : energy * 100 < max_e * policy.jet_off_pct))
+        state->jetting = false;
     bool jet = state->jetting;
+    std::int8_t thrust_z = 1;
 
-    if (isFinalLeg(route, state->leg) && plan < static_cast<double>(k_final_zone_mm)) {
+    bool const final_zone =
+        isFinalLeg(route, state->leg) && plan < static_cast<double>(k_final_zone_mm);
+    if (!final_zone && policy.mode == LegMode::k_low) {
+        thrust_z = 0;
+        std::size_t const last = route.approach.size() + route.ret.size() + 1;
+        if (state->leg < last && route.policies[state->leg + 1].mode == LegMode::k_high) {
+            auto const [vx, vy] = planVelocity(agent);
+            double const hspeed =
+                std::max(std::hypot(vx, vy), static_cast<double>(k_reserve_min_hspeed_mm_s));
+            double const regen =
+                static_cast<double>(suit::describe(agent.spawn.suit_type).energy_regen_per_second);
+            double const reserve =
+                std::max(0.0, static_cast<double>(max_e) * k_high_leg_reserve_pct / 100.0 -
+                                  regen * plan / hspeed);
+            if (static_cast<double>(energy) <= reserve) jet = false;
+        }
+    }
+    if (!final_zone && policy.mode == LegMode::k_high) {
+        double const ground =
+            isFinalLeg(route, state->leg)
+                ? static_cast<double>(t.z_mm)
+                : surfaceZ(map, static_cast<double>(t.x_mm), static_cast<double>(t.y_mm));
+        auto const [vx, vy] = planVelocity(agent);
+        double const hspeed = std::hypot(vx, vy);
+        double const vz =
+            static_cast<double>(agent.live.body.velocity.z.numerical_value_in(mm / s));
+        double const h = f.z - ground;
+        double const g = static_cast<double>(k_gravity.numerical_value_in(mm / (s * s)));
+        double const d2 = vz * vz + 2.0 * g * h;
+        double const t_fall = d2 > 0.0 ? std::max(0.0, (vz + std::sqrt(d2)) / g) : 0.0;
+        double const land = hspeed * t_fall;
+        if (land >= plan) {
+            jet = false;
+            in.controls.move_forward = false;
+        } else if (land >= plan * k_high_coast_share_pct / 100.0) {
+            in.controls.move_forward = false;
+        }
+    }
+
+    if (final_zone) {
         std::int32_t const arrive_dz = state->leg == route.approach.size()
                                            ? route.enemy_arrive_dz_mm
                                            : route.home_arrive_dz_mm;
@@ -156,25 +204,30 @@ PlayerInputState followRoute(Route const& route, RouteStands const& stands, Game
         }
     }
     in.controls.jet_held = jet;
-    in.controls.thrust_z = jet ? 1 : 0;
+    in.controls.thrust_z = jet ? thrust_z : 0;
 
-    if (state->jump_in == 0) in.intents.jump_pressed = true;
-    if (state->jump_in >= 0) --state->jump_in;
-
-    if (state->disc_pending &&
+    if (state->jump_pending && agent.live.body.grounded &&
         f.z - surfaceZ(map, f.x, f.y) < static_cast<double>(k_disc_surface_mm) &&
         static_cast<std::int64_t>(agent.live.vitals.shield) * 100 >=
             static_cast<std::int64_t>(k_shield_max_hitpoints) * k_disc_min_shield_pct) {
-        double const h = yawFromQuantum(state->yaw);
-        double const ax = f.x - std::cos(h) * static_cast<double>(k_disc_aim_behind_mm);
-        double const ay = f.y - std::sin(h) * static_cast<double>(k_disc_aim_behind_mm);
-        in.intents.fire_pressed = true;
-        in.controls.fire_held = true;
-        in.controls.aim_target = Vec3Point<ExactLength>{
-            exactLengthFromMm(std::llround(ax)), exactLengthFromMm(std::llround(ay)),
-            exactLengthFromMm(std::llround(surfaceZ(map, ax, ay)))};
-        state->disc_pending = false;
-        state->jump_in = k_disc_jump_delay_ticks - 1;
+        in.intents.jump_pressed = true;
+        state->flick_tick = 0;
+        state->jump_pending = false;
+    }
+    if (state->flick_tick >= 0) {
+        auto const k = static_cast<std::size_t>(state->flick_tick);
+        in.controls.view_yaw = static_cast<std::uint16_t>(state->yaw + k_flick_yaw_offsets[k]);
+        in.controls.view_pitch = k_flick_pitches[k];
+        in.controls.move_forward = false;
+        in.controls.move_left = false;
+        in.controls.move_right = false;
+        in.controls.jet_held = false;
+        in.controls.thrust_z = 0;
+        if (state->flick_tick == k_flick_fire_tick) {
+            in.intents.fire_pressed = true;
+            in.controls.fire_held = true;
+        }
+        state->flick_tick = state->flick_tick + 1 < k_flick_ticks ? state->flick_tick + 1 : -1;
     }
     ++state->leg_ticks;
     return in;

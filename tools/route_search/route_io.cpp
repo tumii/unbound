@@ -75,7 +75,7 @@ std::variant<RouteArgs, std::string> parseRouteArgs(std::span<std::string_view c
                            flag == "--jobs" || flag == "--starts" ||
                            flag == "--max-rollouts-per-start" || flag == "--armor-budget-pct" ||
                            flag == "--route" || flag == "--out" || flag == "--trace" ||
-                           flag == "--spawn-grid";
+                           flag == "--spawn-grid" || flag == "--seeds";
         if (!known) return "unknown flag '" + std::string{flag} + "'";
         if (i + 1 >= args.size()) return "missing value for " + std::string{flag};
         std::string_view const value = args[++i];
@@ -93,6 +93,16 @@ std::variant<RouteArgs, std::string> parseRouteArgs(std::span<std::string_view c
                 out.spawn_grids = {SpawnGrid::k_high};
             } else if (value == "both") {
                 out.spawn_grids = {SpawnGrid::k_even, SpawnGrid::k_high};
+            } else {
+                return invalidValue(flag, value);
+            }
+        } else if (flag == "--seeds") {
+            if (value == "plain") {
+                out.seed_families = {SeedFamily::k_plain};
+            } else if (value == "modes") {
+                out.seed_families = {SeedFamily::k_modes};
+            } else if (value == "both") {
+                out.seed_families = {SeedFamily::k_plain, SeedFamily::k_modes};
             } else {
                 return invalidValue(flag, value);
             }
