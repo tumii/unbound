@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -50,8 +52,13 @@ using Key = std::array<float, 7>;
 using Tri = std::array<Key, 3>;
 
 Key keyOf(EntityVertex const& v) {
-    return {v.position[0], v.position[1], v.position[2], v.normal[0],
-            v.normal[1],   v.normal[2],   static_cast<float>(v.tone)};
+    return {v.position[0],
+            v.position[1],
+            v.position[2],
+            v.normal[0],
+            v.normal[1],
+            v.normal[2],
+            static_cast<float>(v.tone)};
 }
 
 // The mesh's triangles, each rotated so its smallest vertex leads (winding kept), sorted.
@@ -120,7 +127,13 @@ TEST(BuildSurfaceNetsBandTest, AFieldWithNoZeroSetGivesAnEmptyMesh) {
 TEST(BuildSurfaceNetsBandTest, GridSizesWithShortLastBricksMatchTheDenseMesh) {
     // Each axis length in {1, 7, 8, 9, 17} cells, mixed across axes.
     std::array<std::array<int, 3>, 7> const sizes{{
-        {1, 1, 1}, {7, 7, 7}, {8, 8, 8}, {9, 9, 9}, {17, 17, 17}, {1, 9, 17}, {17, 7, 8},
+        {1, 1, 1},
+        {7, 7, 7},
+        {8, 8, 8},
+        {9, 9, 9},
+        {17, 17, 17},
+        {1, 9, 17},
+        {17, 7, 8},
     }};
     for (auto const& cells : sizes) {
         SCOPED_TRACE(testing::Message() << cells[0] << "x" << cells[1] << "x" << cells[2]);
@@ -184,8 +197,7 @@ Sdf cylinder(double x, double y, double r, double z0, double z1) {
 }
 
 // A box of half width `r` along the segment a-b (yawed to it), spanning z in [z0, z1].
-Sdf segmentBox(std::array<double, 2> a, std::array<double, 2> b, double r, double z0,
-               double z1) {
+Sdf segmentBox(std::array<double, 2> a, std::array<double, 2> b, double r, double z0, double z1) {
     double const dx = b[0] - a[0];
     double const dy = b[1] - a[1];
     double const l = std::hypot(dx, dy);
@@ -207,8 +219,8 @@ TEST(BuildSurfaceNetsBandTest, AStadiumWallMatchesTheDenseMeshWithFewerSamples) 
     double const r = 2500.0;
     double const z0 = -1000.0;
     double const z1 = 12000.0;
-    std::array<std::array<double, 2>, 4> const pts{{
-        {0.0, 0.0}, {20000.0, 3000.0}, {38000.0, 1000.0}, {55000.0, 5000.0}}};
+    std::array<std::array<double, 2>, 4> const pts{
+        {{0.0, 0.0}, {20000.0, 3000.0}, {38000.0, 1000.0}, {55000.0, 5000.0}}};
     Sdf wall = cylinder(pts[0][0], pts[0][1], r, z0, z1);
     for (std::size_t i = 1; i < pts.size(); ++i) {
         wall = unite(wall, cylinder(pts[i][0], pts[i][1], r, z0, z1));
@@ -224,8 +236,7 @@ TEST(BuildSurfaceNetsBandTest, AStadiumWallMatchesTheDenseMeshWithFewerSamples) 
     auto dense_calls = std::make_shared<std::size_t>(0);
     auto band_calls = std::make_shared<std::size_t>(0);
     auto const dense = buildSurfaceNets(counted(wall, dense_calls), g, MeshTone::k_primary);
-    auto const band =
-        buildSurfaceNetsBand(counted(wall, band_calls), g, 1.0, MeshTone::k_primary);
+    auto const band = buildSurfaceNetsBand(counted(wall, band_calls), g, 1.0, MeshTone::k_primary);
     ASSERT_FALSE(dense.indices.empty());
     EXPECT_EQ(canonical(band), canonical(dense));
     EXPECT_LT(*band_calls, *dense_calls);
