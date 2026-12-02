@@ -74,7 +74,8 @@ std::variant<RouteArgs, std::string> parseRouteArgs(std::span<std::string_view c
         bool const known = flag == "--map" || flag == "--team" || flag == "--suit" ||
                            flag == "--jobs" || flag == "--starts" ||
                            flag == "--max-rollouts-per-start" || flag == "--armor-budget-pct" ||
-                           flag == "--route" || flag == "--out" || flag == "--trace";
+                           flag == "--route" || flag == "--out" || flag == "--trace" ||
+                           flag == "--spawn-grid";
         if (!known) return "unknown flag '" + std::string{flag} + "'";
         if (i + 1 >= args.size()) return "missing value for " + std::string{flag};
         std::string_view const value = args[++i];
@@ -85,6 +86,16 @@ std::variant<RouteArgs, std::string> parseRouteArgs(std::span<std::string_view c
             std::optional<suit::SuitType> const s = suit::suitFromName(value);
             if (!s) return invalidValue(flag, value);
             out.suit = *s;
+        } else if (flag == "--spawn-grid") {
+            if (value == "even") {
+                out.spawn_grids = {SpawnGrid::k_even};
+            } else if (value == "high") {
+                out.spawn_grids = {SpawnGrid::k_high};
+            } else if (value == "both") {
+                out.spawn_grids = {SpawnGrid::k_even, SpawnGrid::k_high};
+            } else {
+                return invalidValue(flag, value);
+            }
         } else if (flag == "--route") {
             out.route_file = std::string{value};
         } else if (flag == "--out") {
