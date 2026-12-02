@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // packRidgeOutsideMm's fall below the stow floor, against its Doxygen, on every suit. Relations
 // only: the fall's width is read from packSpinePart, never pinned.
 #include <gtest/gtest.h>

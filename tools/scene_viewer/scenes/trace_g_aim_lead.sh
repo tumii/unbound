@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Lead aim on a strafing target, judged from the outcome digest. Agent 0 (Alpha, medium, team 1,
 # impaler M in slot 2) leads agent 1 (Bravo, medium, team 2) from tick 0 with `aim_lead:1` and
 # holds fire from 500 ms for 6 s; Bravo stands 50 m out along +x, faces Alpha and strafes left for

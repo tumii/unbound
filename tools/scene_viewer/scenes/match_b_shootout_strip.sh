@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Shot B: a shootout intermission: the match strip's "next round" lines of both teams and the
 # "round won" banner, six players with 32-byte names on two teams, at 1280x720 and 1920x1080. Run
 # `bazel build //tools/scene_viewer` first; this only runs the already-built binary (never builds

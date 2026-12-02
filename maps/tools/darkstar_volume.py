@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # MIT License
 #
 # Copyright (c) 2025-2026 shadoh420

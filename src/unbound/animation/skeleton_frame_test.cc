@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // animation/skeleton_frame.hpp's bonePoint, boneDirection and restPointOn.
 // restSkeletonPose itself is covered by skeleton_pose_test.
 #include "src/unbound/animation/skeleton_frame.hpp"

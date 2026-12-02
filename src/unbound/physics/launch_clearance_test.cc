@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // launch_clearance.hpp: the safe point on the shooter's capsule axis and clearLaunchStart's
 // clear/blocked decision for each class of obstacle and weapon flight, plus the stepWorld smoke of
 // a disc fired into the skatepark entrance wall.

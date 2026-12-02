@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // floorUnder's contract (world/floor_under.hpp): of the column's solid runs that begin at or below
 // the query height, the top of the highest bounded one; case by case as its Doxygen lists them.
 

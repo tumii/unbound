@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // routeShapeValid's map-free validity rules and betterScore's strict ranking.
 
 #include "tools/route_search/route.hpp"

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The listen host's thread main end to end: the join-funnel-bypass regressions on the host's own
 // ego.
 #include "src/unbound/session/host_session.hpp"

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // animation/gait.hpp against its Doxygen: the steady gait's functions, the gait memory's lags, gate
 // and invariants, and the plant through a reversal. Relations only; no tuning value is asserted.
 #include "src/unbound/animation/gait.hpp"

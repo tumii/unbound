@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #pragma once
 
 // What both server-command executors (local play, GameHost sessions) share: the /mode rules

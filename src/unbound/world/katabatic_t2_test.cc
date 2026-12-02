@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The hand-edited default `katabatic_t2`, probed through loadMap, structureContainsPoint and
 // sampleGround: each main base is a diagonal-cut plate bevelled 45 degrees on a straight skirt
 // with a uniform fence, two point-symmetric buildings (lower room, door, ramp and tunnel under the

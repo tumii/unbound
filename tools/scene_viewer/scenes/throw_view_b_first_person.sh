@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The throw ending on a release point the thrower sees, every suit, aim level, 45 degrees up and 45
 # degrees down. Two views per case: the game's first-person camera (`first`), and a free camera
 # behind the head (`behind`: 1000mm behind and 250mm above the eye, looking at a point 1500mm ahead

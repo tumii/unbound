@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # A reversal: each suit runs left from 200 ms, then right from 900 ms, on the flat map at 1280x720.
 # Output: <out>/<suit>_front/ and <out>/<suit>_side/ (close around the plant). Correct: the left
 # foot lands out left and stays down, heel rising, until the body is well past its turning point

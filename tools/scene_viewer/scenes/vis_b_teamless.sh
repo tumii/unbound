@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # P-VIS-05 Teamless: a team-0 ego among team-0 agents at 5 m, 18 m and 40 m. Agents within 10/25 m show
 # corners and bars, the one at 40 m (not looked at) nothing; the camera looks along +x, the 40 m agent
 # off to the side.

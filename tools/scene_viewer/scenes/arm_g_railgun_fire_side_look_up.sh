@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The viewer's `look` action takes DEGREES, not radians or a normalized fraction. The same
 # side-orbit shoulder-mount/streak shot as arm_c_railgun_fire_side.sh, but aimed a full 40 degrees
 # UP (`look:0,40`) before firing, so the beam's own pitch is unambiguous in the screenshot (a beam a

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // animation/held_arm_model.hpp's sets and report, from the header's contract: the driven set's
 // size, order and labels; heldCases' counts and settled cases; heldArmReport's determinism and
 // sort order; the report on hand-made hold curves (a grip far out of reach is reported as reach,

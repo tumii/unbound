@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // GameServer::scoreboardScore, matchStats and matchSummaries with role points, from
 // game_server.hpp: a defense-role agent A (team 1) kills a capper-role enemy B (team 2) through
 // the server, far from both flags, in CTF; the same kill in TDM. Positions are setup only.

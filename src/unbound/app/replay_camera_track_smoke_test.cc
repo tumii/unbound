@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The shipped demo_b example track through the app's loader and the shell's shot evaluator.
 #include <gtest/gtest.h>
 

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The mesh-mode pack ridge, each suit standing, 1280x720, mesh mode. Output:
 # <out>/<suit>/<loadout>/<view>/ with loadout "bare" (`--weapons sword,none,none,none,none,none`,
 # nothing stowed) and "default" (the suit's default loadout), views "back" (body-frame camera

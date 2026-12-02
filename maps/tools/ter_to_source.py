@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Converts a freeware Tribes 2 mission (.mis TorqueScript + .ter heightfield)
 into this engine's authorable map source: a 16-bit grayscale PNG heightmap
 layer plus a JSON manifest (flag-stand objectives, pedestal/base-block

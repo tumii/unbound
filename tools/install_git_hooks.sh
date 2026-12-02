@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # One-time setup: symlinks tools/hooks/* into .git/hooks/, since
 # .git/hooks isn't itself version-controlled. Re-run after adding a new
 # hook file.

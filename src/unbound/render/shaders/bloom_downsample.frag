@@ -1,4 +1,5 @@
 #version 450
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 // Bloom downsample: the 13-tap filter of Jimenez 2014 ("Next generation post processing in Call of
 // Duty: Advanced Warfare"), reading a source twice this target's size. Taps sit at {0, +-1, +-2}

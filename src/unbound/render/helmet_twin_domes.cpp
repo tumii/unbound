@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include "src/unbound/render/helmet_twin_domes.hpp"
 
 #include <algorithm>

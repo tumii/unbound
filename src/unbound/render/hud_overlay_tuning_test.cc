@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include "src/unbound/render/hud_overlay_tuning.hpp"
 
 #include <gtest/gtest.h>

@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 <#
   Runs the full test suite and writes a report every time, pass or fail.
 

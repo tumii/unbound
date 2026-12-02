@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The hold rules (the plan's acceptance criteria 1-7) over the shipped hold table: every suit,
 // every gun of each hold class and every check pitch, measured by the same report the hold search
 // prints. No sample fails a hard rule; a residual is listed in `k_hold_cover_residuals` exactly

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # A light (default loadout, back and side views at 100ms).
 # Correct: the utility arm rises from the pack top, runs back and hangs its long segment down and
 # back behind the gun; the light's one stowed gun points straight back from the lower pack, held by

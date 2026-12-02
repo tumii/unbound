@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Unused first-party dependency check: one bazel query, a pure core (unit-tested by
 unused_deps_test.py), and a small CLI.
 

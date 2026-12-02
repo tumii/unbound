@@ -1,4 +1,5 @@
 #version 450
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 // Tube skin vertex shader. Places one vertex of the static grid mesh
 // (render/tube_skin.hpp buildTubeSkinMesh: position = (cos, sin, ring)) on

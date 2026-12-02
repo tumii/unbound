@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Tests for maps/tools/ta_ride.py from its docstrings: section pairing, floor profile runs,
 corner bends, the ride network of a synthetic L (a half pipe meeting a line of mirrored half
 sections at a corner) and the manifest structures and carves of its arcs and bend.

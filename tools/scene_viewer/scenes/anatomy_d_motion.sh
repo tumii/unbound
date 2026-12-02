@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The undersuit in motion -- each suit seen from the side at 1280x720 holding its largest hand-held
 # gun, armour on and off (`--mesh-armor`). Output: <out>/<suit>_<armor>_<shot>/.
 # - stride: walking forward from 200 ms, at 150 ms (standing) and 400, 550, 700, 850 ms.

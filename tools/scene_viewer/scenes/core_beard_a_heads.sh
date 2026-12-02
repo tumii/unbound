@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The CORE chin beard -- each CORE suit alone (ego team 1), standing, mesh model with armour, no gun
 # (the strapped melee weapon only), looking level, 30 degrees up, 30 degrees down, fully up and
 # fully down, from the front, the side and a quarter view at 1.2 m from the beard (body-frame free

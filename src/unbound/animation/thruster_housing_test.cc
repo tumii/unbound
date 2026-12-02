@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // thruster_housing.hpp and suitExhaustRays (thruster_firing.hpp): the rest exhaust columns, their
 // carve and the orb housings, from the headers' Doxygen.
 

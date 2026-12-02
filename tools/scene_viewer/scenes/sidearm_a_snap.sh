@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The side arm on its forearm mount, 1280x720, mid detail (--suit-model body) and mesh mode, every
 # suit, from the side and the front (and first person for draw_small and rest_small), the 20 ms
 # draw at sub-tick 2 ms steps:

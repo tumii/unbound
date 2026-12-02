@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # A medium (default loadout, back and side views at 100ms).
 # Correct: the utility arm rises from the pack top, runs back and hangs its long segment down and
 # back behind the guns; the two guns point straight back from the pack, the small one low, the

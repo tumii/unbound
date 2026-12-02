@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Region walls on a bounded pair (emitRegionFaces with `pair_clips`, buildRegionWallMesh,
 // buildStyledRegionWallMesh): a wall segment is drawn where the pair's slab ends at it, not where
 // the slab is absent on both sides or present on both. Segments within 10 mm of another loop of
@@ -432,8 +434,8 @@ GameMap hornMap() {
     GameMap map;
     map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell_mm);
     for (double const h : {0.0, 3000.0, 4500.0}) {
-        map.layers.push_back(
-            map_fixtures_detail::buildLayer(k_n, k_n, k_cell_mm, [h](double, double) { return h; }));
+        map.layers.push_back(map_fixtures_detail::buildLayer(k_n, k_n, k_cell_mm,
+                                                             [h](double, double) { return h; }));
     }
     map.layers[1].pair_bounded = true;
     addRect(&map, -24'000.0, -6000.0, -12'000.0, 6000.0, RegionSign::k_solid);

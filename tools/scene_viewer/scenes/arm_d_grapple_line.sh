@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # A single F tap (throw@200, a one-tick press then release) at a 2m-cube box 5m straight ahead
 # (--box 5000, the agent's default view_yaw-0 facing). The press commits the grapple's charge and
 # the tap launches the hook once the charge reaches the 500 ms spin-up, about 700ms; the hook then

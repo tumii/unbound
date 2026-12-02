@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The boom blaster's tables as weapon/shockwave.hpp and weapon_table.hpp state them: the Shockwave
 // rows, the shockwave and shotgun pellet patterns, fireEnergyCost and pelletMix.
 

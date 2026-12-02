@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // layout_search.hpp's support search on every suit and its baked joint-limit table: the entries
 // searchSteadyIntervals gives for the guns of the side-arm carrier are the rows
 // k_steady_pitch_intervals holds for them (no row, k_no_steady_pitch, when the search finds no

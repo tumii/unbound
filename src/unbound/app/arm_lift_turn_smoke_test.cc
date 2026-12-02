@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Smoke scenario, through stepWorld and foldWorldPresentation as the app runs them, with the arm
 // follower resolved at 60 Hz as the renderer draws: a heavy draws a tube gun. The drawn utility arm
 // (`armPose` with `motion.utility_arm = heldArmFollow(...)`) never turns its hand segment further

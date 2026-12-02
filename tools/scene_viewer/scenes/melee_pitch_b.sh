@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Companion to melee_pitch_a.sh, looking DOWN instead of up -- the ego looks 30 degrees down
 # (`look:0,-30@0`) before committing a swing (`fire@100`); the swing should read as tilted below
 # level from the same fixed side orbit (see melee_pitch_a.sh's own comment for why a side camera at

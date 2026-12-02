@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # A medium suit holds the medium chaingun (switch:3, the medium carrier) two-handed, seen from the
 # front at 300ms (after the 150ms switch). Correct: the right hand under the rear third of the gun,
 # the left hand further forward under the gun's left edge, both elbows bent outward and down. Wrong:

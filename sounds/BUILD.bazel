@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Recorded sound assets, found at run time under platform::resolveRuntimePath("sounds")
 # (the binaries' runfiles carry them as data, the dist zip as unbound/sounds/).
 filegroup(

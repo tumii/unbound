@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # A light suit with the grapple faces a 300 mm pole 8 m straight ahead (--pole 8000), holds F for
 # 600 ms from 200 ms and releases aiming level at the pole, so the hook flies a short arc and holds
 # on the pole's side. From 950 ms it skis (ski held) and strafes right while its view is steered

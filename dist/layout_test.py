@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """dist/BUILD.bazel's :layout_test -- the portable zip's layout test.
 
 Opens the Linux-buildable :data_zip and checks its entry list is exactly:

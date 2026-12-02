@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Generates the Rabbit Hole map: a 700 m square play field whose 600 m bowl of rolling hills lies around a long, flat
 central hill, under which a W-E tunnel runs through a round cavern holding a MERC flag stand, with a
 3 m shaft from the hilltop down into the cavern and two N-S cross tunnels at x = +-50 m. Every

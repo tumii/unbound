@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # As rails_d_heavy_down.sh while looking 30 degrees up.
 # Correct: the drawn railgun's rail is in the claws (reached at +30 on the heavy); the elbow stays
 # below and outward of the root through the draw.

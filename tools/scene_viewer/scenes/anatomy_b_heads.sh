@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # ISSUE 26-11-01-09 The orbit camera frames the pelvis at 1.5 m.
 # The high-detail helmet -- each suit alone, standing, no gun (the strapped melee weapon only), with
 # armour, shot from the front and the side at close range (1.5 m), at 1280x720. Output:

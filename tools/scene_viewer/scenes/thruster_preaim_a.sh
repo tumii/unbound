@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Thruster pre-aim, lit sweep and hover fan, mesh model, 1280x720, flat map: a CORE (team 1) agent
 # of each suit (light, medium, heavy) in three runs.
 # (a) side camera at 3 m: running forward from 0 ms, jet pressed at 600 ms; shots at 500, 590,

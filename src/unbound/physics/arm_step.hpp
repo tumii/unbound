@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #pragma once
 
 // The arm for one tick: the pouch refill, the charge and launch through stepArm, the grapple's

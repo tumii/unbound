@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # A light suit with the grapple holds the arm key for 600ms from 300ms, seen from the side with the
 # default HUD. Correct: at 300ms (the hold's first tick) the launcher hangs at rest and the arm row
 # is clear or wholly grey; at 550ms the launcher is half way up and the right half of the arm row

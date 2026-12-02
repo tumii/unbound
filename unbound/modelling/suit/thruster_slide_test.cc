@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // thruster_slide.hpp against its Doxygen: the slide and anchor tables' shape, the per-jet slide
 // rule and the interpolated slide between jets. Distances are compared with the table rows, never
 // as literals: the table is re-measured by hand.

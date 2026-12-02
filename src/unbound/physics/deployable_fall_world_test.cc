@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Falling placed deployables through stepWorld: a placement in flight starts falling with the
 // placer's velocity, falling turrets are inert, landings damage, and the end-to-end smoke of a mine
 // placed in flight.

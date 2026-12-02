@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 load("@rules_python//python:defs.bzl", "py_test")
 
 # Map assets are BUILD PRODUCTS, not checked-in binaries: `<name>_source/` (a

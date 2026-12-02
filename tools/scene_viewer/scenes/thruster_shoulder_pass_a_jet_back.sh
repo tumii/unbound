@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Shoulder thruster flames while jetting straight back, mesh model, self view high, 1280x720: per
 # suit (light, medium, heavy), team 0, once in first person and once in third person, jet and back
 # held with no up/down, shot at 700, 1000 and 1300 ms.

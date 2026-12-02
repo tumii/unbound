@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # A team-2 flag at home on its stand, seen from behind the agent in third person -- the grey 3m disc
 # + smaller socket cylinder on the ground, a pole with a T-bar and a 1m square team-coloured patch
 # standing in the socket, about 3 m tall (one and a half medium capsules).

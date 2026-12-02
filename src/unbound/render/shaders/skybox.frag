@@ -1,4 +1,5 @@
 #version 450
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 // Skybox fragment shader: one samplerCube lookup along the interpolated cube
 // direction, then the map's sun blended over it as a round disc where that

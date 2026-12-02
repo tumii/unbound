@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The hand-edited default `katabatic_ta`, probed through loadMap and structureContainsPoint: each
 // base is one plate bevelled into the ground under a solid flag building with four quarter-pyramid
 // corner pylons; the side tower is one tapered box whose top band is cut into four corner columns

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include "src/unbound/render/spectator_hud_geometry.hpp"
 
 #include <gtest/gtest.h>

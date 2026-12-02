@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Generates the "ubd_skatepark" CTF map: a two-floor neon skatepark, 536 m (x, west-east) by
 664 m (y, south-north) on 4 m cells, team 1 south. The play bounds are the extent.
 

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The remote projectile reconstructor on katabatic_t2 with two deployables on its highest base
 // roof: the same fire events stepped against the map and against a copy whose structure grid is
 // cleared publish the same rounds, bounces, detonations and unseen ends on every step.

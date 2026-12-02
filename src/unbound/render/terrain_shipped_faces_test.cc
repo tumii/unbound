@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The hidden-face rule of buildTerrainChunks on the baked maps, as relations: no layer draws a
 // cell where it has met the layer directly below; every cell the directly-below rule would draw
 // whole and a layer now leaves undrawn is hidden in the sim's solid or covered at the same height

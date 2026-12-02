@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include "unbound/modelling/suit/hand.hpp"
 
 #include <gtest/gtest.h>

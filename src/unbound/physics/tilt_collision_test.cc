@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // capsuleBoxOverlap and capsuleWedgeOverlap against a tilted box, tapered box and wedge: the
 // tilted solid is the untilted twin rigidly turned (sphere rigidity), an upright capsule on a
 // tilted top, an axis crossing the solid, an overhang, hit flags following the tilted shape, the

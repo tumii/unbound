@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Top-down primitive fit of classic Tribes interiors: the outer shell of an interior (with the
 empty space around its flags kept open) as a few big pieces (axis or yawed boxes, tapered boxes
 for pyramids and inverted pyramids, frustums for round shapes, wedges) in the interior's

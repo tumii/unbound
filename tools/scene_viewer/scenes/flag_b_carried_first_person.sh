@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The flag carried in first person -- the utility arm holds it up behind the head (segments 1-2
 # straight up, the forearm straight back), upright, gripped 100 mm below the cloth, so nothing of
 # the flag shows in the view; the arm row reads "Flag" with one full pip.

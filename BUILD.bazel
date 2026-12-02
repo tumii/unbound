@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Execution platform Bazel selects on Windows via .bazelrc's
 # `build:windows --extra_execution_platforms=//:x64_windows_clang`: it
 # carries the clang-cl constraint so `--extra_toolchains`'s

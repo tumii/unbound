@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include "src/unbound/animation/body_pose.hpp"
 
 #include <gtest/gtest.h>

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # First person at 1280x720 and 1920x1080, a medium suit holding its small gun (switch:2) at 400 ms,
 # then the same with the wrist laser on (held from 300 ms) at 800 ms. Correct: both forearms end in
 # a wrist ball and a hand; the right hand closed on the grip under the gun, thumb on top; the left

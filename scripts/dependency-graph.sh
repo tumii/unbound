@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # ISSUE 26-09-21-09 dependency-graph.sh cannot see third-party edges
 # Thin wrapper: the graph logic lives in scripts/depgraph.py (unit-tested by
 # scripts/depgraph_test.py). See depgraph.py's module docstring for usage.

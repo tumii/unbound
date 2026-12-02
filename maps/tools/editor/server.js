@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 /* Editor.server: the HTTP client for map_editor_server.py,
  * DOM-free. Every function but available() talks to the server started by
  * ./run_map_editor and must only be called when available() is true -- under

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The host's snapshot delta rule (GameHost::k_full_snapshot_period) seen from joiners over a
 // LoopbackLink, each receiving the snapshot parts through its own SnapshotIntake.
 #include <cstddef>

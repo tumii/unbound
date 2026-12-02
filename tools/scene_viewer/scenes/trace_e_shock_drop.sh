@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The shock-grenade counterpart to trace_d_kinetic_conc.sh -- same two-agent setup and timing (agent
 # 1 light/team 2/`flag=1` at x=4000mm; the ego throws its arm's grenade, `impact:shock` instead of
 # `impact:kinetic`, released at 600ms), so the direct hit lands on agent 1 at the same tick 76

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Agent 2 stands to the ego's left (world +y, the ego's default view_yaw 0 facing +x) and fires a
 # single chaingun_s round at 500ms. 510ms: a soft red halo well outside the crosshair with a clearly
 # brighter, thicker arc on the LEFT of the ring. 700ms: the same arc, clearly fainter (age 190ms of

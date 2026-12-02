@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # A light suit draws its pistol (switch:1, the sidearm carrier) and looks fully down, then fully up,
 # seen from the side. The pistol sits in the right hand, the right arm nearly straight forward, and
 # the arm and pistol swing together about the shoulder line; the left arm stays in the ready pose

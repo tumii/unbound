@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The orb and its dish up close: every suit from behind, 1.2 m away, mid detail (--suit-model body),
 # at 1280x720 (720p only): idle (shot at 100) and up (jet held 800 ms from 0, shot at 300). Output:
 # <out>/<suit>_<size>_<case>/back/.

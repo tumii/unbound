@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // animation/body_motion_drive.hpp against its Doxygen: crouchDrop's bounds, the
 // target motion's input classes, the smoothing and the per-agent hold. Relations only; no angle,
 // time or drop value of today's tables is asserted.

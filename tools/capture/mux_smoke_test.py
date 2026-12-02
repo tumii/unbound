@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Muxes a generated six-frame capture with the real ffmpeg and checks the mp4 with ffprobe.
 
 Skips when ffmpeg or ffprobe is not on the PATH.

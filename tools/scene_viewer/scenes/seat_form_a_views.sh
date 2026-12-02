@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The glutes behind the hips and what lies on them, all three factions (team 0 MERC, 1 CORE,
 # 2 DEEP) and all three suits, suit model mesh, standing, 1280x720, at 400 ms. Free camera in the
 # body frame, every camera 1.5 m from the pelvis, outside the radius within which the viewer hides

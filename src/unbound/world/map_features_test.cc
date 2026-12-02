@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // GameMap::features: the agreement rules of mapFeaturesError, the .ubdmap round trip of capsules,
 // surfaces and features, loadMap's rejections, and the load path a capsule feature takes into the
 // structure grid and containment.

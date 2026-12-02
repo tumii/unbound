@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The shotgun's two side-by-side blocks, held, in first person. Companion to
 # weapons_a_heavy_default.sh's third-person back-stack view. Run `bazel build //tools/scene_viewer`
 # first; this only runs the already-built binary.

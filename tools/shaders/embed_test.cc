@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Golden-output and CLI-contract tests for //tools/shaders:embed, driven
 // entirely through the process boundary the tool documents at the top of
 // embed.cc: `embed <input> <output_header> <symbol_stem>`, exit 1 on the

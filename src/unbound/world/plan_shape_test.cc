@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include "src/unbound/world/plan_shape.hpp"
 
 #include <gtest/gtest.h>

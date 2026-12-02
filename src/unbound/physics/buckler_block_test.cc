@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // buckler_block.hpp's applyFrontalDamage, branch by branch against applyDamage on a copy, and
 // two of its call sites (applyExplosionForce's splash, applyShockwavePushes' part) with the
 // buckler facing the source, turned away and absent. The factor and the setup are read from

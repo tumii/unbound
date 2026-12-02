@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The hand-edited default `dangerous_crossing_t1`, probed through loadMap and
 // structureContainsPoint: each base is one frustum with a flag tunnel, two niches, a shaft and a
 // roof tunnel; the pagoda roofs float over an open 45-degree bevelled base; the bridge decks run

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Keeps the code free of history and its issue links valid.
 
 Checks every git-tracked source file (code, BUILD files, scripts, configs):

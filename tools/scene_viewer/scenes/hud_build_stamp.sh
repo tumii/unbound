@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # P-HUD-52 The HUD build stamp on the shipped player HUD and the spectator HUD, `tutorial` tdm
 # match, first person, each at 1280x720 and 1920x1080.
 # Correct: top of screen, right of the score panel, small white text with a black outline,

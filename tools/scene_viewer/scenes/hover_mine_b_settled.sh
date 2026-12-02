@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # A thrown hover mine in flight and the settled mine one second later show the same two-disc figure;
 # only position differs. Same throw as hover_mine_a_flight.sh (`--grenade mine:explosive`,
 # `throw_hold:600@0`); scene_trace against this exact setup shows the grenade still flying at 900ms

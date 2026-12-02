@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The wrist laser goes off while the left hand is busy and comes back on its own, seen from the
 # side and in first person at 1280x720. Each case has three shots: beam on, hand busy, beam back.
 #   shotgun/  medium, laser held, the shotgun (switch:1) fired at 300 ms; at 290 ms the beam leaves

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The rail slug is a bright mint blue-green (Color{90, 255, 190}), clearly apart from the mortar
 # shell's own darker, purer green: the two must read apart at a glance. A heavy fires the mortar
 # (switch:4, 100ms) then the arm-slot railgun (switch:5 at 110ms, fire at 710ms, 600ms after the

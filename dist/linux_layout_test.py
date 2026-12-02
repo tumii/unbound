@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """dist/BUILD.bazel's :linux_layout_test -- the Linux tarball's layout test.
 
 Opens :unbound_linux_tar and checks, against the contract in the target's comment:

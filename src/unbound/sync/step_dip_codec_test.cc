@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // AgentPresentation::step_dip and step_dip_at in the replay presentation codec (serialization.hpp,
 // the k_presentation section): round trips and the documented rejects.
 

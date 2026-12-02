@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The raised buckler's projector bubble and dome, per suit. The ego carries the buckler in its
 # melee slot and holds the melee key from 100 ms to 700 ms (`melee_hold`). Shots at 50, 200, 400
 # and 800 ms in first person, first person at `--self-view none`, third person, front, side and

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Shot E: dash forward while jetting -- flames brighter and fatter for k_dash_flash_ticks (150 ms)
 # after the dash tick. Run `bazel build //tools/scene_viewer` first.
 set -euo pipefail

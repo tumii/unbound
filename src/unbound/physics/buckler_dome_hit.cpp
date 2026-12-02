@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include "src/unbound/physics/buckler_dome_hit.hpp"
 
 #include <cmath>

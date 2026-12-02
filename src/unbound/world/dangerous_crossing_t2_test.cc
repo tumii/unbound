@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The hand-edited default `dangerous_crossing_t2`, probed through loadMap and
 // structureContainsPoint: each base roof carries an open tunnel with a drop to the flag; the
 // pagoda roofs float over an open 45-degree bevelled base; the bridge decks run straight, open and

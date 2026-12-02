@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include "src/unbound/render/merc_armour_mesh.hpp"
 
 #include <gtest/gtest.h>

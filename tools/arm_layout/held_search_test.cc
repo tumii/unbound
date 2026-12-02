@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // layout_search.hpp's steady search on the light suit and its baked joint-limit table:
 // searchSteadyIntervals gives one interval per steadied gun that holds level aim fully and clears
 // the left arm, the intervals pasted in k_steady_pitch_intervals. Never pins a searched value.

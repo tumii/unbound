@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #pragma once
 
 // The ski field's per-tick rules, in the order `step()` calls them: the tick-start decision

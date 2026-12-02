@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // layout_search.hpp: firingScore, hangScore and readyScore against their documented formulas on
 // hand-made layouts, the root start (admissible, highest then foremost on its grid), and the light
 // search and ready runs: deterministic, their counts the recounts of the predicates on their

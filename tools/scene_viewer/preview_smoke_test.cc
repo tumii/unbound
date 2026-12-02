@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Smoke test: the scene runner steps a scripted world, the laser picks a jetting agent, and that
 // agent's real path over the next second stays inside its tube.
 

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Runs a command in the portable Linux dev image (tools/docker/Dockerfile), building the image
 # first when it is missing or the Dockerfile changed. With no command it opens a shell.
 #

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Generates every classic map's small procedural sky equirectangular:
 Raindance/Riverdance get a uniform rainy grey with a slightly darker
 zenith, Katabatic a cold blue-black icy winter night sky (near-black zenith, a deep blue horizon

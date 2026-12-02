@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The shipped slow-motion example track: its keys, and a whole capture driven by its speed keys
 // over a replay that spans both of its ramps.
 #include <gtest/gtest.h>

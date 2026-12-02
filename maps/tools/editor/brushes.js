@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 /* Editor.brushes: heightmap raise/lower/smooth brushes plus resample/cropPad.
  * Pure over Uint16Array -- callers
  * (editor.js) own the undo stack and swap the returned array in. Classic

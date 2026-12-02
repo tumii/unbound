@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The presentation a world step reports (WorldStepEvents::presentation), folded with
 // foldWorldPresentation (kinematics/presentation_fold.hpp) over a two-agent scenario: a dash, a
 // shield block, a slot switch and a chaingun spin.

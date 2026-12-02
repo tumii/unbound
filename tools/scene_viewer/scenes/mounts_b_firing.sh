@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The yokes turning with firing and dark orbs. Every suit in mesh mode from the back and the side, 3
 # m away, at 1280x720; each jet case held 800 ms from 0 and shot at 300 (idle at 100): up, down,
 # forward, back, left, right (as thruster_orbs_a_fields.sh).

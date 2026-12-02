@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Tests for maps/tools/darkstar_volume.py on synthetic in-memory files, from its docstrings.
 
 No Tribes data is needed.

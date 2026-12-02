@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // pinchDepth's over-the-slab zero case: a body whose lowest point is on the upper half of the slab
 // that closes the void passes over it, below the middle the positive depth stands; the other zero
 // cases are unchanged. Then the tunnel shape through stepWorld: a bounded pair whose floor layer

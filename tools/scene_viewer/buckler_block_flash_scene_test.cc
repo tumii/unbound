@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The buckler block flash end to end through the scene runner: the light runs of the block flash
 // scene (scenes/buckler_c_block_flash.sh), parsed with the scene_script parser, stepped with
 // stepScene, folded with foldWorldPresentation and traced with appendTrace, as scene_viewer and
