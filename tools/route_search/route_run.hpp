@@ -35,6 +35,7 @@ struct RolloutOptions {
 };
 
 /// \brief One traced tick: the sample before the tick and the input applied in it.
+/// \todo ISSUE 26-12-02-02 RouteTraceRow does not say which point x/y/z are
 /// \detail Row 0 is the settled state (tick 0, before the first run tick). Row k is the sample
 ///   before run tick k (tick = k), the follower's leg and carrying after its call for that tick,
 ///   and the input applied in it; a run with `ticks` = n has rows 0..n (row n: the final sample
