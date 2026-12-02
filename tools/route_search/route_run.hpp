@@ -76,20 +76,17 @@ struct RolloutResult {
 /// \pre routeShapeValid(route); spawnPickAllowed(map, route.team, {}, spawn) holds;
 /// routeStands(map,
 ///   route.team) has a value.
-/// \detail World: one agent (makeSpawnState at the spawn, agent k_ego_agent_id, team
-///   route.team, the route's loadout), flags = initialFlags(map), rules.constraint freeHeading().
-///   Settle up to k_settle_ticks idle ticks (yaw toward leg 0's target) until grounded; a lost body
-///   there gives tier 0, k_lost_body, ticks 0, armor 0 -> 0, min_gap_enemy_mm the spawned body's
-///   gap. Then up to k_max_rollout_ticks run ticks of followRoute (max_energy = the spawned
-///   body's energy) + stepWorld + noteFlagEvents. Before each run tick the sample is scored; the
-///   stall check then runs. Ends: k_captured on the agent's k_captured event; k_lost_body when the
-///   agent is gone after a step; k_stalled when, outside a final leg's k_final_zone_mm, the feet
-///   moved less than k_stall_min_motion_mm in plan over the last k_stall_window_ticks ticks
-///   (checked from tick k_stall_window_ticks on, before stepping); else k_timeout. Score per
-///   RouteScore, where the enemy gap covers the samples up to the one before the grab's tick and
-///   the home gap the samples from that one on. Tier 5 when captured and (start_armor -
-///   end_armor) * 100 <= start_armor * armor_budget_pct, else 4. Deterministic: equal inputs give
-///   equal results.
+/// \detail The run is startRouteRun(map, route), settled with stepRouteRun while routeSettling;
+///   a lost body there gives tier 0, k_lost_body, ticks 0, armor 0 -> 0, min_gap_enemy_mm the
+///   spawned body's gap. Then up to k_max_rollout_ticks run ticks of stepRouteRun. Before each run
+///   tick the sample is scored; the stall check then runs. Ends: k_captured on the agent's
+///   k_captured event; k_lost_body when the agent is gone after a step; k_stalled when, outside a
+///   final leg's k_final_zone_mm, the feet moved less than k_stall_min_motion_mm in plan over the
+///   last k_stall_window_ticks ticks (checked from tick k_stall_window_ticks on, before stepping);
+///   else k_timeout. Score per RouteScore, where the enemy gap covers the samples up to the one
+///   before the grab's tick and the home gap the samples from that one on. Tier 5 when captured and
+///   (start_armor - end_armor) * 100 <= start_armor * armor_budget_pct, else 4. Deterministic:
+///   equal inputs give equal results.
 /// \todo ISSUE 26-12-01-13 Route search: stall end untested
 [[nodiscard]] RolloutResult rollRoute(GameMap const& map, route::Route const& route,
                                       RolloutOptions const& options);

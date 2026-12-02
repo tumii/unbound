@@ -10,14 +10,19 @@
 #include <utility>
 
 #include "src/unbound/physics/flag.hpp"
+#include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/spawn_surface.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/game/loadout.hpp"
 #include "unbound/game/shield.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/events.hpp"
 #include "unbound/state/flag.hpp"
+#include "unbound/state/rules.hpp"
+#include "unbound/state/world.hpp"
 
 namespace unbound::route {
 namespace {
@@ -183,6 +188,62 @@ void noteFlagEvents(Route const& route, std::span<FlagEvent const> events, std::
         state->leg = route.approach.size() + 1;
         state->leg_ticks = 0;
     }
+}
+
+RouteRun startRouteRun(GameMap const& map, Route const& route) {
+    RouteRun run;
+    run.stands = *routeStands(map, route.team);
+    PlayerState body = makeSpawnState(map, static_cast<double>(route.spawn_x_mm),
+                                      static_cast<double>(route.spawn_y_mm),
+                                      Loadout{route.suit, route.weapons}, 0 * ns);
+    body.spawn.agent_id = k_ego_agent_id;
+    body.spawn.team_id = route.team;
+    run.max_energy = body.live.vitals.energy;
+    run.settle_yaw = yawToward(feetOf(body), legTarget(route, run.stands, 0));
+    run.world.rules.constraint = freeHeading();
+    run.world.agents.push_back(body);
+    run.world.flags = initialFlags(map);
+    run.follower = startFollower(route);
+    return run;
+}
+
+PlayerState const* routeRunner(RouteRun const& run) {
+    for (PlayerState const& a : run.world.agents) {
+        if (a.spawn.agent_id == k_ego_agent_id) return &a;
+    }
+    return nullptr;
+}
+
+bool routeSettling(RouteRun const& run) {
+    if (run.run_ticks != 0) return false;
+    if (run.settle_ticks == 0) return true;
+    if (run.settle_ticks >= k_settle_ticks) return false;
+    PlayerState const* a = routeRunner(run);
+    return a != nullptr && !a->live.body.grounded;
+}
+
+RouteStepResult stepRouteRun(GameMap const& map, Route const& route, RouteRun* run) {
+    RouteStepResult result;
+    WorldInput input;
+    if (routeSettling(*run)) {
+        result.settle = true;
+        result.input.controls.view_yaw = run->settle_yaw;
+        result.leg = run->follower.leg;
+        result.carrying = run->follower.carrying;
+        input.agent_inputs.emplace_back(result.input);
+        run->world = stepWorld(run->world, input, map, nullptr, &result.events);
+        ++run->settle_ticks;
+        return result;
+    }
+    result.input =
+        followRoute(route, run->stands, map, *routeRunner(*run), run->max_energy, &run->follower);
+    result.leg = run->follower.leg;
+    result.carrying = run->follower.carrying;
+    input.agent_inputs.emplace_back(result.input);
+    run->world = stepWorld(run->world, input, map, nullptr, &result.events);
+    noteFlagEvents(route, result.events.flags, k_ego_agent_id, &run->follower);
+    ++run->run_ticks;
+    return result;
 }
 
 }  // namespace unbound::route

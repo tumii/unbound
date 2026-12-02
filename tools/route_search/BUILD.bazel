@@ -6,7 +6,7 @@ load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 # seeded from a spawn grid and refined by a deterministic pattern search. Tool and test only;
 # nothing in the game links it.
 
-# The follower, the rollout through the pure stepWorld, the score ranking and the flat test course.
+# The rollout over the route run stepper, the score ranking and the flat test course.
 cc_library(
     name = "route_run",
     testonly = True,
@@ -16,22 +16,15 @@ cc_library(
     deps = [
         "//src/unbound/route",
         "//src/unbound/route:follow",
-        "//src/unbound/physics:sim",
         "//src/unbound/physics:types",
-        "//src/unbound/rules:spawn_state",
         "//src/unbound/world:flat_map",
         "//src/unbound/world:map_data",
-        "//src/unbound/world:spawn_surface",
-        "//unbound/common:angle",
         "//unbound/common:units",
         "//unbound/game:flag",
-        "//unbound/game:loadout",
-        "//unbound/game:shield",
         "//unbound/state:agent",
         "//unbound/state:controls",
         "//unbound/state:events",
         "//unbound/state:flag",
-        "//unbound/state:rules",
         "//unbound/state:world",
     ],
 )

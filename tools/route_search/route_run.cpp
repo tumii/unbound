@@ -12,22 +12,15 @@
 #include <vector>
 
 #include "src/unbound/physics/flag.hpp"
-#include "src/unbound/physics/world_state.hpp"
-#include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/world/flat_map.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/region.hpp"
-#include "src/unbound/world/spawn_surface.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
-#include "unbound/common/angle.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/game/flag.hpp"
-#include "unbound/game/loadout.hpp"
-#include "unbound/game/shield.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/events.hpp"
 #include "unbound/state/flag.hpp"
-#include "unbound/state/rules.hpp"
 #include "unbound/state/world.hpp"
 
 namespace unbound::route_search {
@@ -54,12 +47,6 @@ std::pair<double, double> planVelocity(PlayerState const& agent) {
             static_cast<double>(agent.live.body.velocity.y.numerical_value_in(mm / s))};
 }
 
-/// \brief The yaw quantum from `f` toward `t` in plan.
-std::uint16_t yawToward(Feet const& f, StandPoint const& t) {
-    return yawToQuantum(
-        std::atan2(static_cast<double>(t.y_mm) - f.y, static_cast<double>(t.x_mm) - f.x));
-}
-
 /// \brief The gap from `f` to the touch cylinder of the stand `s`, whole mm (RouteScore).
 std::int64_t standGap(Feet const& f, StandPoint const& s) {
     double const horizontal =
@@ -70,16 +57,10 @@ std::int64_t standGap(Feet const& f, StandPoint const& s) {
     return std::llround(std::hypot(h, v));
 }
 
-/// \brief The ego agent of `world`, or nullptr when its body is gone.
-PlayerState const* egoOf(WorldState const& world) {
-    for (PlayerState const& a : world.agents) {
-        if (a.spawn.agent_id == k_ego_agent_id) return &a;
-    }
-    return nullptr;
-}
-
-/// \brief A trace row holding `agent`'s sample at `tick`, input fields false/0.
-RouteTraceRow sampleRow(std::int32_t tick, PlayerState const& agent, FollowerState const& state) {
+/// \brief A trace row holding `agent`'s sample at `tick` with the follower's `leg` and
+///   `carrying`, input fields false/0.
+RouteTraceRow sampleRow(std::int32_t tick, PlayerState const& agent, std::size_t leg,
+                        bool carrying) {
     RouteTraceRow row;
     row.tick = tick;
     row.x_mm = toMillimeters(agent.live.body.position.x);
@@ -92,8 +73,8 @@ RouteTraceRow sampleRow(std::int32_t tick, PlayerState const& agent, FollowerSta
     row.shield = agent.live.vitals.shield;
     row.armor = agent.live.vitals.armor;
     row.grounded = agent.live.body.grounded;
-    row.leg = static_cast<std::int32_t>(state.leg);
-    row.carrying = state.carrying;
+    row.leg = static_cast<std::int32_t>(leg);
+    row.carrying = carrying;
     return row;
 }
 
@@ -116,40 +97,21 @@ std::int32_t tierOf(RouteScore const& score, std::int32_t armor_budget_pct) {
 RolloutResult rollRoute(GameMap const& map, Route const& route, RolloutOptions const& options) {
     RolloutResult result;
     RouteScore& score = result.score;
-    RouteStands const stands = *routeStands(map, route.team);
+    RouteRun run = startRouteRun(map, route);
+    RouteStands const stands = run.stands;
+    PlayerState const spawned = *routeRunner(run);
 
-    PlayerState body = makeSpawnState(map, static_cast<double>(route.spawn_x_mm),
-                                      static_cast<double>(route.spawn_y_mm),
-                                      Loadout{route.suit, route.weapons}, 0 * ns);
-    body.spawn.agent_id = k_ego_agent_id;
-    body.spawn.team_id = route.team;
-    std::int32_t const max_energy = body.live.vitals.energy;
-
-    WorldState world;
-    world.rules.constraint = freeHeading();
-    world.agents.push_back(body);
-    world.flags = initialFlags(map);
-
-    PlayerInputState idle;
-    idle.controls.view_yaw = yawToward(feetOf(body), legTarget(route, stands, 0));
-    for (std::int32_t i = 0; i < k_settle_ticks; ++i) {
-        WorldInput input;
-        input.agent_inputs.emplace_back(idle);
-        world = stepWorld(world, input, map);
-        PlayerState const* a = egoOf(world);
-        if (a == nullptr || a->live.body.grounded) break;
-    }
-    if (egoOf(world) == nullptr) {
+    while (routeSettling(run)) (void)stepRouteRun(map, route, &run);
+    if (routeRunner(run) == nullptr) {
         score.tier = 0;
         score.end = RouteEnd::k_lost_body;
-        score.min_gap_enemy_mm = standGap(feetOf(body), stands.enemy);
+        score.min_gap_enemy_mm = standGap(feetOf(spawned), stands.enemy);
         return result;
     }
 
-    score.start_armor = egoOf(world)->live.vitals.armor;
+    score.start_armor = routeRunner(run)->live.vitals.armor;
     score.end_armor = score.start_armor;
     score.min_gap_enemy_mm = std::numeric_limits<std::int64_t>::max();
-    FollowerState follower = startFollower(route);
     std::vector<std::pair<std::int64_t, std::int64_t>> history;
     history.reserve(static_cast<std::size_t>(k_max_rollout_ticks) + 1);
     bool lost = false;
@@ -171,16 +133,16 @@ RolloutResult rollRoute(GameMap const& map, Route const& route, RolloutOptions c
     };
 
     for (std::int32_t t = 0; t < k_max_rollout_ticks; ++t) {
-        PlayerState const& a = *egoOf(world);
+        PlayerState const a = *routeRunner(run);
         score_sample(a);
         history.emplace_back(toMillimeters(a.live.body.position.x),
                              toMillimeters(a.live.body.position.y));
-        StandPoint const target = legTarget(route, stands, follower.leg);
+        StandPoint const target = legTarget(route, stands, run.follower.leg);
         Feet const f = feetOf(a);
-        bool const near_stand =
-            isFinalLeg(route, follower.leg) && std::hypot(static_cast<double>(target.x_mm) - f.x,
-                                                          static_cast<double>(target.y_mm) - f.y) <
-                                                   static_cast<double>(k_final_zone_mm);
+        bool const near_stand = isFinalLeg(route, run.follower.leg) &&
+                                std::hypot(static_cast<double>(target.x_mm) - f.x,
+                                           static_cast<double>(target.y_mm) - f.y) <
+                                    static_cast<double>(k_final_zone_mm);
         if (!near_stand && t >= k_stall_window_ticks) {
             auto const& back = history[static_cast<std::size_t>(t - k_stall_window_ticks)];
             double const moved =
@@ -191,9 +153,10 @@ RolloutResult rollRoute(GameMap const& map, Route const& route, RolloutOptions c
                 break;
             }
         }
-        PlayerInputState const in = followRoute(route, stands, map, a, max_energy, &follower);
+        RouteStepResult const step = stepRouteRun(map, route, &run);
         if (options.keep_trace) {
-            RouteTraceRow row = sampleRow(t, a, follower);
+            RouteTraceRow row = sampleRow(t, a, step.leg, step.carrying);
+            PlayerInputState const& in = step.input;
             row.view_yaw = in.controls.view_yaw;
             row.jet_held = in.controls.jet_held;
             row.ski_held = in.controls.ski_held;
@@ -203,12 +166,8 @@ RolloutResult rollRoute(GameMap const& map, Route const& route, RolloutOptions c
             row.move_right = in.controls.move_right;
             result.trace.push_back(row);
         }
-        WorldInput input;
-        input.agent_inputs.emplace_back(in);
-        WorldStepEvents events;
-        world = stepWorld(world, input, map, nullptr, &events);
         score.ticks = t + 1;
-        for (FlagEvent const& event : events.flags) {
+        for (FlagEvent const& event : step.events.flags) {
             if (event.agent != k_ego_agent_id) continue;
             if (event.kind == FlagEventKind::k_grabbed && score.grab_tick < 0) {
                 score.grab_tick = t;
@@ -217,8 +176,7 @@ RolloutResult rollRoute(GameMap const& map, Route const& route, RolloutOptions c
             if (event.kind == FlagEventKind::k_captured && score.capture_tick < 0)
                 score.capture_tick = t;
         }
-        noteFlagEvents(route, events.flags, k_ego_agent_id, &follower);
-        if (egoOf(world) == nullptr) {
+        if (routeRunner(run) == nullptr) {
             lost = true;
             break;
         }
@@ -229,9 +187,11 @@ RolloutResult rollRoute(GameMap const& map, Route const& route, RolloutOptions c
         score.end = RouteEnd::k_lost_body;
         score.end_armor = 0;
     } else {
-        PlayerState const& a = *egoOf(world);
+        PlayerState const& a = *routeRunner(run);
         if (!stalled) score_sample(a);
-        if (options.keep_trace) result.trace.push_back(sampleRow(score.ticks, a, follower));
+        if (options.keep_trace)
+            result.trace.push_back(
+                sampleRow(score.ticks, a, run.follower.leg, run.follower.carrying));
         if (score.capture_tick >= 0) {
             score.end = RouteEnd::k_captured;
         } else if (stalled) {

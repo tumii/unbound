@@ -12,9 +12,11 @@
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/events.hpp"
+#include "unbound/state/world.hpp"
 
 // Following one route: the closed-loop follower that turns an agent's state into this tick's input,
-// and the leg rules it steers by.
+// the leg rules it steers by, and the run stepper that produces a route's ticks one at a time
+// through the pure stepWorld.
 
 namespace unbound::route {
 
@@ -94,5 +96,65 @@ void noteFlagEvents(Route const& route, std::span<FlagEvent const> events, std::
 ///   A < leg <= A+R, stands.own for leg A+R+1; waypoints at z 0, world mm. Pure.
 /// \pre routeShapeValid(route); leg <= A + R + 1.
 [[nodiscard]] StandPoint legTarget(Route const& route, RouteStands const& stands, std::size_t leg);
+
+/// \brief A route run in progress: its world, follower, stands, the energy that scales the jet
+///   hysteresis, and how many settle and run ticks it has stepped.
+/// \detail `settle_yaw`: the view yaw of every settle tick. Fields change only through
+///   stepRouteRun.
+struct RouteRun {
+    WorldState world;
+    FollowerState follower;
+    RouteStands stands;
+    std::int32_t max_energy = 0;
+    std::uint16_t settle_yaw = 0;
+    std::int32_t settle_ticks = 0;
+    std::int32_t run_ticks = 0;
+};
+
+/// \brief The run of `route` on `map` before its first tick.
+/// \pre routeShapeValid(route); routeStands(map, route.team) has a value.
+/// \detail `world`: rules.constraint = freeHeading(), flags = initialFlags(map), and one agent:
+///   makeSpawnState(map, spawn_x_mm, spawn_y_mm, Loadout{route.suit, route.weapons}, 0 ns) with
+///   agent_id k_ego_agent_id and team_id route.team; every other field default. `follower` =
+///   startFollower(route); `stands` = *routeStands(map, route.team); `max_energy` = that agent's
+///   energy; `settle_yaw` = the yaw quantum of the plan direction from that agent's feet to
+///   legTarget(route, stands, 0) (the rule of followRoute's first call); settle_ticks = run_ticks
+///   = 0. Spawn legality is not checked here (callers check spawnPickAllowed). Pure.
+[[nodiscard]] RouteRun startRouteRun(GameMap const& map, Route const& route);
+
+/// \brief The runner (the agent with agent_id k_ego_agent_id) in `run.world`, or nullptr when its
+///   body is gone. Pure.
+[[nodiscard]] PlayerState const* routeRunner(RouteRun const& run);
+
+/// \brief Whether the next stepRouteRun is a settle tick.
+/// \detail True when run_ticks == 0 and either settle_ticks == 0, or settle_ticks < k_settle_ticks
+///   and the runner is present and not grounded. So a run settles for at least one and at most
+///   k_settle_ticks ticks, and the first tick that leaves the runner grounded or gone ends the
+///   settle. False once a run tick was stepped. Pure.
+[[nodiscard]] bool routeSettling(RouteRun const& run);
+
+/// \brief What one stepRouteRun applied and emitted.
+/// \detail `input`: the runner's input of the tick. `events`: the tick's stepWorld events.
+///   `settle`: whether it was a settle tick. `leg`, `carrying`: the follower's leg and carrying
+///   after followRoute and before noteFlagEvents (a settle tick: the follower's, unchanged).
+struct RouteStepResult {
+    PlayerInputState input;
+    WorldStepEvents events;
+    bool settle = false;
+    std::size_t leg = 0;
+    bool carrying = false;
+};
+
+/// \brief Steps `run` by one tick.
+/// \pre routeShapeValid(route); `run` came from startRouteRun(map, route) and changed only through
+///   stepRouteRun with the same map and route; routeRunner(*run) != nullptr.
+/// \detail A settle tick (routeSettling(*run)): input = a default PlayerInputState with
+///   controls.view_yaw = settle_yaw; world = stepWorld(world, {input}, map) with its events;
+///   settle_ticks + 1. A run tick: input = followRoute(route, stands, map, *routeRunner(*run),
+///   max_energy, &follower); leg and carrying read; world = stepWorld(world, {input}, map,
+///   nullptr, &events); noteFlagEvents(route, events.flags, k_ego_agent_id, &follower);
+///   run_ticks + 1. The world has the runner as its only agent, so the WorldInput has one entry.
+///   Deterministic: equal runs, routes and maps give equal results and equal next runs.
+[[nodiscard]] RouteStepResult stepRouteRun(GameMap const& map, Route const& route, RouteRun* run);
 
 }  // namespace unbound::route
