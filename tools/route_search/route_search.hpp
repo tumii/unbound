@@ -19,6 +19,7 @@
 namespace unbound::route_search {
 
 /// \brief Which spawn points a search starts from.
+/// \todo ISSUE 26-12-02-03 Route search: spawn-grid stderr and Doxygen nits
 /// \detail k_even: the 4x2 grid per zone. k_high: the highest 20 % of an 8x8 grid per zone (see
 ///   legalSpawnGrid).
 enum class SpawnGrid : std::uint8_t { k_even, k_high };
