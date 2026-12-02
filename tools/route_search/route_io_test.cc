@@ -34,7 +34,11 @@ Route sampleRoute() {
     r.spawn_y_mm = 7890;
     r.approach = {{1000, -2000}, {300000, 45000}};
     r.ret = {{-5, 6}};
-    r.policies = {{90, 10, true}, {70, 0, false}, {100, 99, true}, {80, 30, false}, {55, 54, true}};
+    r.policies = {{90, 10, LegMode::k_high, LegJump::k_disc_45_behind},
+                  {70, 0, LegMode::k_low, LegJump::k_none},
+                  {100, 99, LegMode::k_default, LegJump::k_disc_45_behind},
+                  {80, 30},
+                  {55, 54, LegMode::k_high, LegJump::k_none}};
     r.enemy_arrive_dz_mm = -2500;
     r.home_arrive_dz_mm = 1500;
     r.limits = HumanLimits{400, 25};
@@ -137,7 +141,7 @@ TEST(RouteJson, WrongTypeIsAnError) {
     expectError(patched("\"team\": 2", "\"team\": \"2\""));
     expectError(patched("\"team\": 2", "\"team\": 99999"));
     expectError(patched("\"map\": \"katabatic_ta\"", "\"map\": 3"));
-    expectError(patched("\"disc\": true", "\"disc\": 1"));
+    expectError(patched("\"jump\": \"disc_45_behind\"", "\"jump\": 1"));
     expectError(patched("\"end\": \"captured\"", "\"end\": \"won\""));
     expectError(patched("\"tier\": 4", "\"tier\": 4.5"));
 }

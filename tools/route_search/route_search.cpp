@@ -134,7 +134,8 @@ std::vector<Route> neighbours(GameMap const& map, Route const& route, std::int32
             }
         }
         Route n = route;
-        n.policies[leg].disc = !n.policies[leg].disc;
+        n.policies[leg].jump =
+            n.policies[leg].jump == LegJump::k_none ? LegJump::k_disc_45_behind : LegJump::k_none;
         out.push_back(std::move(n));
     }
     return out;
@@ -248,8 +249,10 @@ std::vector<Route> seedRoutes(GameMap const& map, std::string_view map_name, std
                                 r.approach.push_back(RouteWaypoint{std::llround(ex + ux * b),
                                                                    std::llround(ey + uy * b)});
                             }
-                            r.policies.assign(r.approach.size() + 2,
-                                              LegPolicy{jet[0], jet[1], disc});
+                            r.policies.assign(
+                                r.approach.size() + 2,
+                                LegPolicy{jet[0], jet[1], LegMode::k_default,
+                                          disc ? LegJump::k_disc_45_behind : LegJump::k_none});
                             r.enemy_arrive_dz_mm = arrive;
                             r.home_arrive_dz_mm = arrive;
                             seeds.push_back(std::move(r));
