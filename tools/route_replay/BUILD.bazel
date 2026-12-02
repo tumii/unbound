@@ -1,0 +1,42 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
+
+# A route file run through the route stepper and recorded as a server replay that
+# `./play --replay` plays. Tool and test only; nothing in the game links it.
+
+cc_library(
+    name = "route_replay_lib",
+    testonly = True,
+    srcs = ["route_replay.cpp"],
+    hdrs = ["route_replay.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/replay:format",
+        "//src/unbound/replay:recording_session",
+        "//src/unbound/route",
+        "//src/unbound/route:follow",
+        "//src/unbound/world:map_data",
+        "//unbound/common:suit",
+        "//unbound/kinematics:presentation_fold",
+        "//unbound/state:agent_presentation",
+        "//unbound/state:controls",
+        "//unbound/state:events",
+        "//unbound/state:world",
+    ],
+)
+
+cc_binary(
+    name = "route_replay",
+    testonly = True,
+    srcs = ["route_replay_main.cpp"],
+    data = ["//maps:all_ubdmaps"],
+    deps = [
+        ":route_replay_lib",
+        "//src/unbound/route",
+        "//src/unbound/route:file",
+        "//src/unbound/route:follow",
+        "//src/unbound/rules:spawn_select",
+        "//src/unbound/world:map_data",
+    ],
+)
