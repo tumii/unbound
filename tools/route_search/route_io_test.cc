@@ -14,6 +14,7 @@
 
 #include "gtest/gtest.h"
 #include "src/unbound/route/route.hpp"
+#include "src/unbound/route/route_file.hpp"
 #include "tools/route_search/route_run.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 

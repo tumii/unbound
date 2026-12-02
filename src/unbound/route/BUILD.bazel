@@ -44,3 +44,17 @@ cc_library(
         "//unbound/state:world",
     ],
 )
+
+# The route JSON file.
+cc_library(
+    name = "file",
+    srcs = ["route_file.cpp"],
+    hdrs = ["route_file.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":route",
+        "//third_party/json",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+    ],
+)
