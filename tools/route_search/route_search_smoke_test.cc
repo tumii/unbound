@@ -3,9 +3,13 @@
 // The route search end to end on katabatic_ta: seeds only, then the file round trip and the
 // replay rollout the CLI performs, and the follower's turn limit over the found route's trace.
 
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <numeric>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -14,9 +18,13 @@
 #include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/play_bounds.hpp"
+#include "src/unbound/world/region.hpp"
+#include "src/unbound/world/spawn_surface.hpp"
+#include "src/unbound/world/spawn_zone.hpp"
 #include "tools/route_search/route_io.hpp"
 #include "tools/route_search/route_run.hpp"
 #include "tools/route_search/route_search.hpp"
+#include "unbound/common/units.hpp"
 
 namespace unbound::route_search {
 using namespace unbound::route;
@@ -33,6 +41,107 @@ TEST(RouteSearchSmoke, KatabaticSpawnGridIsLegalAndNonEmpty) {
     for (RouteWaypoint const& p : grid) {
         EXPECT_TRUE(spawnPickAllowed(katabatic(), 1, {}, static_cast<double>(p.x_mm),
                                      static_cast<double>(p.y_mm), {}, 0.0));
+    }
+}
+
+MilliMeterF64 heightAt(RouteWaypoint const& p) {
+    return spawnSurfaceHeight(katabatic(), milliMetersF64(static_cast<double>(p.x_mm)),
+                              milliMetersF64(static_cast<double>(p.y_mm)));
+}
+
+// legalSpawnGrid's documented 8x8 candidates, one list per serving zone in map order: fractions
+// (2i+1)/16 of the zone's bounding box (y outer, x inner), rounded to whole mm, kept where
+// spawnPickAllowed accepts them.
+std::vector<std::vector<RouteWaypoint>> legalFineGrid(GameMap const& map, std::uint8_t team) {
+    std::vector<std::vector<RouteWaypoint>> zones;
+    for (SpawnZone const& z : map.spawn_zones) {
+        if (z.team_id != team && z.team_id != 0) continue;
+        double x0 = 0.0;
+        double x1 = 0.0;
+        double y0 = 0.0;
+        double y1 = 0.0;
+        if (z.footprint.shape == RegionShape::k_circle) {
+            x0 = z.footprint.center_x_mm - z.footprint.radius_mm;
+            x1 = z.footprint.center_x_mm + z.footprint.radius_mm;
+            y0 = z.footprint.center_y_mm - z.footprint.radius_mm;
+            y1 = z.footprint.center_y_mm + z.footprint.radius_mm;
+        } else if (z.footprint.shape == RegionShape::k_polygon && z.footprint.point_count > 0) {
+            RegionPoint const& p0 = map.region_points[z.footprint.first_point];
+            x0 = x1 = p0.x_mm;
+            y0 = y1 = p0.y_mm;
+            for (std::uint32_t k = 0; k < z.footprint.point_count; ++k) {
+                RegionPoint const& p = map.region_points[z.footprint.first_point + k];
+                x0 = std::min(x0, p.x_mm);
+                x1 = std::max(x1, p.x_mm);
+                y0 = std::min(y0, p.y_mm);
+                y1 = std::max(y1, p.y_mm);
+            }
+        } else {
+            continue;
+        }
+        std::vector<RouteWaypoint> legal;
+        for (int j = 0; j < 8; ++j) {
+            for (int i = 0; i < 8; ++i) {
+                RouteWaypoint const w{std::llround(x0 + (x1 - x0) * (2 * i + 1) / 16.0),
+                                      std::llround(y0 + (y1 - y0) * (2 * j + 1) / 16.0)};
+                if (spawnPickAllowed(map, team, {}, static_cast<double>(w.x_mm),
+                                     static_cast<double>(w.y_mm), {}, 0.0)) {
+                    legal.push_back(w);
+                }
+            }
+        }
+        zones.push_back(std::move(legal));
+    }
+    return zones;
+}
+
+// Each zone's k_high block of legalSpawnGrid with its legal 8x8 points; the blocks follow zone
+// order and hold (n * 20 + 99) / 100 points each.
+struct ZoneBlock {
+    std::vector<RouteWaypoint> kept;
+    std::vector<RouteWaypoint> legal;
+};
+
+std::vector<ZoneBlock> highBlocks(GameMap const& map, std::uint8_t team) {
+    std::vector<RouteWaypoint> const grid = legalSpawnGrid(map, team, SpawnGrid::k_high);
+    std::vector<ZoneBlock> blocks;
+    std::size_t at = 0;
+    for (std::vector<RouteWaypoint>& legal : legalFineGrid(map, team)) {
+        std::size_t const n = std::min((legal.size() * 20 + 99) / 100, grid.size() - at);
+        ZoneBlock b;
+        b.kept.assign(grid.begin() + static_cast<std::ptrdiff_t>(at),
+                      grid.begin() + static_cast<std::ptrdiff_t>(at + n));
+        b.legal = std::move(legal);
+        at += n;
+        blocks.push_back(std::move(b));
+    }
+    EXPECT_EQ(at, grid.size());
+    return blocks;
+}
+
+TEST(RouteSearchSmoke, KatabaticHighGridIsLegalAndHighestFirstPerZone) {
+    std::vector<RouteWaypoint> const grid = legalSpawnGrid(katabatic(), 1, SpawnGrid::k_high);
+    ASSERT_FALSE(grid.empty());
+    for (RouteWaypoint const& p : grid) {
+        EXPECT_TRUE(spawnPickAllowed(katabatic(), 1, {}, static_cast<double>(p.x_mm),
+                                     static_cast<double>(p.y_mm), {}, 0.0));
+    }
+    for (ZoneBlock const& b : highBlocks(katabatic(), 1)) {
+        for (std::size_t k = 1; k < b.kept.size(); ++k) {
+            EXPECT_LE(heightAt(b.kept[k]), heightAt(b.kept[k - 1])) << "point " << k;
+        }
+    }
+}
+
+TEST(RouteSearchSmoke, KatabaticHighGridLeavesOutNothingHigherThanItsLowestPoint) {
+    for (ZoneBlock const& b : highBlocks(katabatic(), 1)) {
+        if (b.kept.empty()) continue;
+        MilliMeterF64 lowest = heightAt(b.kept.front());
+        for (RouteWaypoint const& p : b.kept) lowest = std::min(lowest, heightAt(p));
+        for (RouteWaypoint const& p : b.legal) {
+            if (std::find(b.kept.begin(), b.kept.end(), p) != b.kept.end()) continue;
+            EXPECT_LE(heightAt(p), lowest) << "(" << p.x_mm << ", " << p.y_mm << ")";
+        }
     }
 }
 
