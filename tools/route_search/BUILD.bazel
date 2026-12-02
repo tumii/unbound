@@ -41,7 +41,9 @@ cc_library(
         ":route_run",
         "//src/unbound/rules:spawn_select",
         "//src/unbound/world:map_data",
+        "//src/unbound/world:spawn_surface",
         "//unbound/common:suit",
+        "//unbound/common:units",
     ],
 )
 
@@ -55,6 +57,7 @@ cc_library(
     deps = [
         "//src/unbound/route",
         ":route_run",
+        ":route_search_lib",
         "//unbound/common:suit",
     ],
 )
@@ -143,6 +146,7 @@ cc_test(
         "//src/unbound/route:file",
         ":route_io",
         ":route_run",
+        ":route_search_lib",
         "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -167,6 +171,8 @@ cc_test(
         ":route_search_lib",
         "//src/unbound/rules:spawn_select",
         "//src/unbound/world:map_data",
+        "//src/unbound/world:spawn_surface",
+        "//unbound/common:units",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
