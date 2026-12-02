@@ -18,3 +18,24 @@ cc_library(
         "//unbound/game:loadout",
     ],
 )
+
+# The stands of a route, the closed-loop follower and its leg rules.
+cc_library(
+    name = "follow",
+    srcs = ["route_follow.cpp"],
+    hdrs = ["route_follow.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":route",
+        "//src/unbound/physics:types",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:spawn_surface",
+        "//unbound/common:angle",
+        "//unbound/common:units",
+        "//unbound/game:shield",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:events",
+        "//unbound/state:flag",
+    ],
+)
