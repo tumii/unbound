@@ -3,14 +3,14 @@ load("@rules_cc//cc:defs.bzl", "cc_library")
 # nlohmann/json v3.11.3 (single-header, MIT), vendored from the release
 # artifact https://github.com/nlohmann/json/releases/download/v3.11.3/json.hpp
 #
-# TOOL-SCOPED: map_compile parses map manifests and route_search reads and writes route files.
-# The visibility list keeps it out of the game and server dependency graph.
+# map_compile parses map manifests; the route library reads and writes route files (:file only; no
+# game or server target links it yet). The visibility list keeps it to those two packages.
 cc_library(
     name = "json",
     hdrs = ["json.hpp"],
     includes = ["."],
     visibility = [
         "//src/unbound/world:__pkg__",
-        "//tools/route_search:__pkg__",
+        "//src/unbound/route:__pkg__",
     ],
 )

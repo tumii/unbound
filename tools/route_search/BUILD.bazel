@@ -45,7 +45,7 @@ cc_library(
     ],
 )
 
-# Route JSON, trace TSV and the CLI grammar.
+# Trace TSV and the CLI grammar.
 cc_library(
     name = "route_io",
     testonly = True,
@@ -55,9 +55,7 @@ cc_library(
     deps = [
         "//src/unbound/route",
         ":route_run",
-        "//third_party/json",
         "//unbound/common:suit",
-        "//unbound/common:weapon",
     ],
 )
 
@@ -70,6 +68,7 @@ cc_binary(
     data = ["//maps:all_ubdmaps"],
     deps = [
         "//src/unbound/route",
+        "//src/unbound/route:file",
         ":route_io",
         ":route_run",
         ":route_search_lib",
@@ -119,6 +118,7 @@ cc_test(
     srcs = ["route_io_test.cc"],
     deps = [
         "//src/unbound/route",
+        "//src/unbound/route:file",
         ":route_io",
         ":route_run",
         "//unbound/common:suit",
@@ -139,6 +139,7 @@ cc_test(
     ],
     deps = [
         "//src/unbound/route",
+        "//src/unbound/route:file",
         ":route_io",
         ":route_run",
         ":route_search_lib",

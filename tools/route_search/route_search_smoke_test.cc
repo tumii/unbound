@@ -10,6 +10,7 @@
 
 #include "gtest/gtest.h"
 #include "src/unbound/route/route.hpp"
+#include "src/unbound/route/route_file.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/play_bounds.hpp"
