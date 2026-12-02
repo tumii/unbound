@@ -1,6 +1,6 @@
 # Unattended run 2026-11-30
 
-Next: D22, O10
+Next: D23, O10
 
 ## Decisions
 - D1: PLAN-tutorial-prompts runs before PLAN-tutorial-legs (both edit `src/unbound/tutorial/steps.hpp`; sequential avoids a conflict resolution the orchestrator may not write).
@@ -25,6 +25,7 @@ Next: D22, O10
 - D19: queue order on the developer's word: logo-animation-page right after logo-animation merges, then slivers and route-search; copyright-license only when no other ready plan waits.
 - D20: logo-animation-page: the critic's ghost-frame blocker goes to fix round 1; its stutter blocker (per-actor full-view glow filter, measured 2-13 fps in headless Firefox without GPU, structure prescribed by the plan) does not hold the merge: filed and put to the developer for a real-display check in P-CFG-48, since the configure page is cheap to revert.
 - D21: backside-leftovers-slivers parked again: its GLSL never reached the screen (stale checked-in SPIR-V, now regenerated on the branch); on the real output the close bands are clean but new 1 px and dashed lines appear at orbit distance, which criterion 5 rejects as revised. No fix round (remedy is the deferred side-facing fade). The SPIR-V gate gap is filed (26-12-01-16). With slivers parked, copyright-license starts as the only ready plan.
+- D22: copyright-license: the plan's one permitted `--no-verify` commit was refused by the auto-mode classifier; on the developer's word the pre-commit hook's reflow was accepted for the five affected files (the plan's "0 deletions" relaxed for them only).
 
 ## Open points
 - O1: P-REN-140 step 2 named "shoulder tops"; the shoulder balls are limb skin and stay plain. The step now says yoke tops; a follow-up for the caps is yours to decide (backlog).
@@ -130,3 +131,17 @@ Checklist: STATUS unchanged (tooling); status/maps touched (route search bullet)
 The configure page's home view plays the logo animation as a self-contained SMIL SVG generated from the part 1 timeline (62 KB, 30 Hz plus jump instants), with play on the wordmark, skip on click and reduced motion. One fix round: one-frame ghosts at every jump (two keys 1 ms apart) fixed by sharing a keyTime, confirmed per millisecond in headless Firefox; reviewer's G1 docstring fixed. Reviewer not re-run after the round (sampling/keyTimes only, verified by critic and tester). Stutter from the per-actor glow filter filed (D20, O8); Chromium unphotographed, in P-CFG-48.
 MERGED 7914ba4, 907 unit + 18 smoke.
 Checklist: STATUS unchanged (summary holds); status/presentation touched (configure page home); issues touched (26-12-01-15 filed with link); PLAYTEST touched (P-CFG-48); KEYS unchanged; MAP touched (tools/logo outputs); plan deleted; worktree removed; no journals.
+
+### PLAN-copyright-license
+LICENSE.md, a README license section and the copyright line on every in-scope source file (2484 files); the logo generators emit the line in their tracked headers (unplanned, needed by the staleness tests). Low pair, no fix rounds; reviewer mergeable; five files carry the hook's reflow (D22).
+MERGED 71a3ae0, 907 unit + 18 smoke.
+Checklist: STATUS unchanged; status unchanged; issues unchanged; PLAYTEST unchanged; KEYS unchanged; MAP unchanged; plan deleted; worktree removed; no journals.
+
+## Points of attention
+
+- Checked-in build artefacts can make a branch inert: the slivers shader edit never reached the screen because the committed SPIR-V was stale, and every gate stayed green (ISSUE 26-12-01-16). Critics should diff after-shots against a before set from main as a first step; that is how both parked plans (caps, slivers) were caught.
+- Two plans rested on a wrong premise about what is visible (caps: the shoulder ball sits inside the arm cap; slivers: a revision judged on stale-binary shots). Plans that change a surface should name the before/after pixel difference they expect, so a zero diff fails fast.
+- A coder spawned without `isolation` still got its own worktree (agent file default) and its worktree vanished mid-run; a continuation on an existing branch needs a coder variant without `isolation: worktree`, or the orchestrator runs mechanical steps itself.
+- The auto-mode classifier refuses `--no-verify` even where a plan permits it; plans should not rely on it.
+- Running Bazel in a worktree while an agent tests there restarts its server ("Socket closed"); the orchestrator caused one such failure.
+- Smoke grew by about 144 s (route_search_smoke_test, as its plan prescribed); worth a planner look if the gate gets slow.
