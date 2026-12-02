@@ -141,7 +141,10 @@ int run(int argc, char** argv) {
             return 1;
         }
     } else {
-        if (legalSpawnGrid(map, args.team).empty()) {
+        bool const any_grid = std::ranges::any_of(args.spawn_grids, [&](SpawnGrid g) {
+            return !legalSpawnGrid(map, args.team, g).empty();
+        });
+        if (!any_grid) {
             std::cerr << "route_search: no legal spawn point for team " << int{args.team} << "\n";
             return 1;
         }
@@ -153,8 +156,9 @@ int run(int argc, char** argv) {
         options.starts = args.starts;
         options.max_rollouts_per_start = args.max_rollouts_per_start;
         options.rollout = rollout;
-        SearchResult const result = searchRoute(map, args.map, options);
-        std::cerr << "route_search: seed tiers";
+        SearchResult const result = searchRouteGrids(map, args.map, options, args.spawn_grids);
+        std::cerr << "route_search: grid " << (result.grid == SpawnGrid::k_high ? "high" : "even")
+                  << " won; seed tiers";
         for (std::size_t t = 0; t < result.seed_tiers.size(); ++t)
             std::cerr << " t" << t << "=" << result.seed_tiers[t];
         std::cerr << "; best seed tier " << result.best_seed_score.tier << " return_ticks "

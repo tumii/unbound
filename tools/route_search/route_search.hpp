@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cstdint>
+#include <span>
 #include <string_view>
 #include <vector>
 
@@ -17,16 +18,29 @@
 
 namespace unbound::route_search {
 
-/// \brief The legal spawn grid for `team`: for each spawn zone with team_id == team or 0, in map
-///   order, the points at x-fractions {1/8, 3/8, 5/8, 7/8} and y-fractions {1/4, 3/4} of the zone's
-///   bounding box (polygon: vertex min/max; circle: centre +- radius; other shapes contribute
-///   nothing), y-fraction outer, x-fraction inner, rounded to whole mm and kept only where
-///   spawnPickAllowed(map, team, {}, x, y, {}, 0.0) accepts the rounded point. Pure. Empty when no
-///   zone serves the team.
-[[nodiscard]] std::vector<route::RouteWaypoint> legalSpawnGrid(GameMap const& map,
-                                                               std::uint8_t team);
+/// \brief Which spawn points a search starts from.
+/// \detail k_even: the 4x2 grid per zone. k_high: the highest 20 % of an 8x8 grid per zone (see
+///   legalSpawnGrid).
+enum class SpawnGrid : std::uint8_t { k_even, k_high };
 
-/// \brief The seed routes, in this order (outermost first): spawn (legalSpawnGrid order), lateral
+/// \brief The legal spawn points of `grid` for `team`.
+/// \detail Zones with team_id == team or 0, in map order; per zone its bounding box (polygon:
+///   vertex min/max; circle: centre +- radius; other shapes contribute nothing). Points are rounded
+///   to whole mm and kept only where spawnPickAllowed(map, team, {}, x, y, {}, 0.0) accepts the
+///   rounded point.
+///   k_even: x-fractions {1/8, 3/8, 5/8, 7/8} (inner) and y-fractions {1/4, 3/4} (outer) of the
+///   box, in that order.
+///   k_high: the fractions (2i+1)/16, i = 0..7, on both axes (y outer, x inner); of a zone's n
+///   legal points, the (n * 20 + 99) / 100 with the highest spawnSurfaceHeight at the rounded
+///   point, highest first, equal heights in grid order. So every zone with a legal point keeps at
+///   least one, and every k_high point is one of the zone's legal 8x8 points.
+///   Empty when no zone serves the team. Pure.
+[[nodiscard]] std::vector<route::RouteWaypoint> legalSpawnGrid(GameMap const& map,
+                                                               std::uint8_t team,
+                                                               SpawnGrid grid = SpawnGrid::k_even);
+
+/// \brief The seed routes, in this order (outermost first): spawn (legalSpawnGrid(map, team, grid)
+///   order), lateral
 ///   {-0.45, -0.30, -0.15, 0, 0.15, 0.30, 0.45}, behind {0, 100000} mm, jet {80/30, 60/20}, disc
 ///   {false, true}, arrive {0, 1500} mm.
 /// \pre routeStands(map, team) has a value.
@@ -34,11 +48,13 @@ namespace unbound::route_search {
 ///   approach = [midpoint + p * lateral * d] plus [enemy + u * behind] when behind > 0 (rounded to
 ///   mm); ret empty; every policy {jet on, jet off, disc}; both arrive_dz = arrive; suit `suit`,
 ///   k_route_weapons, team `team`, map_name `map_name`, default HumanLimits. Every seed is
-///   routeShapeValid. Size = legalSpawnGrid(map, team).size() * 112.
+///   routeShapeValid. Size = legalSpawnGrid(map, team, grid).size() * 112.
 [[nodiscard]] std::vector<route::Route> seedRoutes(GameMap const& map, std::string_view map_name,
-                                                   std::uint8_t team, suit::SuitType suit);
+                                                   std::uint8_t team, suit::SuitType suit,
+                                                   SpawnGrid grid = SpawnGrid::k_even);
 
-/// \brief Search settings; jobs >= 1, starts >= 1, max_rollouts_per_start >= 0 (0: seeds only).
+/// \brief Search settings; jobs >= 1, starts >= 1, max_rollouts_per_start >= 0 (0: seeds only);
+///   `grid`: the spawn grid the seeds start from.
 struct SearchOptions {
     std::uint8_t team = 1;
     suit::SuitType suit = suit::SuitType::k_light;
@@ -46,23 +62,27 @@ struct SearchOptions {
     std::int32_t starts = 3;
     std::int32_t max_rollouts_per_start = 1000;
     RolloutOptions rollout;
+    SpawnGrid grid = SpawnGrid::k_even;
 };
 
 /// \brief The search's answer: the best route and its score, the best seed's score, how many
-///   rollouts ran, and how many seeds reached each tier (index = tier).
+///   rollouts ran, how many seeds reached each tier (index = tier), and the spawn grid the result
+///   came from.
 struct SearchResult {
     route::Route route;
     route::RouteScore score;
     route::RouteScore best_seed_score;
     std::int64_t rollouts = 0;
     std::array<std::int32_t, 6> seed_tiers{};
+    SpawnGrid grid = SpawnGrid::k_even;
     friend bool operator==(SearchResult const&, SearchResult const&) = default;
 };
 
 /// \brief Seeds, then a coarse-to-fine pattern search from the best `starts` seeds.
-/// \pre routeStands(map, options.team) has a value and legalSpawnGrid(map, options.team) is not
-///   empty.
-/// \detail Every seedRoutes(map, map_name, options.team, options.suit) seed is rolled out
+/// \pre routeStands(map, options.team) has a value and legalSpawnGrid(map, options.team,
+///   options.grid) is not empty.
+/// \detail Every seedRoutes(map, map_name, options.team, options.suit, options.grid) seed is rolled
+/// out
 ///   (rollRoute with options.rollout, keep_trace off). The `starts` best seeds by betterScore
 ///   (ties to the lower seed index; fewer when there are fewer seeds) each start a pattern search
 ///   over the coordinates, in order: spawn x, spawn y; each approach waypoint x, y; each return
@@ -80,9 +100,23 @@ struct SearchResult {
 ///   start order when betterScore ranks that above it. The result is independent of options.jobs
 ///   (rollouts run on options.jobs threads, every choice is made afterwards by index).
 ///   !betterScore(result.best_seed_score, result.score) always holds. rollouts = seeds + every
-///   evaluated neighbour.
+///   evaluated neighbour. result.grid = options.grid.
 /// \todo ISSUE 26-12-01-14 Route search: seed waypoints are not checked against the play bounds
 [[nodiscard]] SearchResult searchRoute(GameMap const& map, std::string_view map_name,
                                        SearchOptions const& options);
+
+/// \brief searchRoute once per entry of `grids`, keeping the best.
+/// \pre routeStands(map, options.team) has a value; `grids` is not empty; at least one entry g has
+///   legalSpawnGrid(map, options.team, g) not empty.
+/// \detail Entries whose legalSpawnGrid is empty are skipped. For the others, in order,
+///   searchRoute(map, map_name, options with grid = g). The result is the first such search's,
+///   replaced by a later one's when betterScore(later.score, current.score) (ties keep the
+///   earlier); `grid` is the kept search's grid. `rollouts` and `seed_tiers` are the sums over the
+///   searches run; `best_seed_score` is the best of their best_seed_scores by betterScore (ties to
+///   the earlier). So !betterScore(result.best_seed_score, result.score) holds, and with one
+///   entry the result equals searchRoute's. Independent of options.jobs.
+[[nodiscard]] SearchResult searchRouteGrids(GameMap const& map, std::string_view map_name,
+                                            SearchOptions const& options,
+                                            std::span<SpawnGrid const> grids);
 
 }  // namespace unbound::route_search

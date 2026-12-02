@@ -41,7 +41,9 @@ cc_library(
         ":route_run",
         "//src/unbound/rules:spawn_select",
         "//src/unbound/world:map_data",
+        "//src/unbound/world:spawn_surface",
         "//unbound/common:suit",
+        "//unbound/common:units",
     ],
 )
 
@@ -55,6 +57,7 @@ cc_library(
     deps = [
         "//src/unbound/route",
         ":route_run",
+        ":route_search_lib",
         "//unbound/common:suit",
     ],
 )
