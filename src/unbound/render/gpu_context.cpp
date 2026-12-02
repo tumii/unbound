@@ -71,6 +71,7 @@ GpuContext::~GpuContext() {
     if (m_scene_color_texture != nullptr) SDL_ReleaseGPUTexture(m_device, m_scene_color_texture);
     if (m_depth_texture != nullptr) SDL_ReleaseGPUTexture(m_device, m_depth_texture);
     if (m_screenshot_texture != nullptr) SDL_ReleaseGPUTexture(m_device, m_screenshot_texture);
+    if (m_download_buffer != nullptr) SDL_ReleaseGPUTransferBuffer(m_device, m_download_buffer);
     ImGui_ImplSDLGPU3_Shutdown();
     ImGui_ImplSDL3_Shutdown();
     SDL_ReleaseWindowFromGPUDevice(m_device, m_window);
@@ -128,6 +129,22 @@ bool GpuContext::ensureDepthTexture(std::uint32_t width, std::uint32_t height) {
     if (m_depth_texture == nullptr) return false;
     m_depth_width = width;
     m_depth_height = height;
+    return true;
+}
+
+bool GpuContext::ensureDownloadBuffer(std::uint32_t byte_count) {
+    if (m_download_buffer != nullptr && m_download_bytes == byte_count) return true;
+    if (m_download_buffer != nullptr) {
+        SDL_ReleaseGPUTransferBuffer(m_device, m_download_buffer);
+        m_download_buffer = nullptr;
+        m_download_bytes = 0;
+    }
+    SDL_GPUTransferBufferCreateInfo tb_info = {};
+    tb_info.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD;
+    tb_info.size = byte_count;
+    m_download_buffer = SDL_CreateGPUTransferBuffer(m_device, &tb_info);
+    if (m_download_buffer == nullptr) return false;
+    m_download_bytes = byte_count;
     return true;
 }
 
@@ -297,11 +314,7 @@ void GpuContext::renderFrame(SDL_FColor clear_color, float glow_strength,
         }
 
         std::uint32_t const byte_count = target_w * target_h * 4;
-        SDL_GPUTransferBufferCreateInfo tb_info = {};
-        tb_info.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD;
-        tb_info.size = byte_count;
-        SDL_GPUTransferBuffer* transfer = SDL_CreateGPUTransferBuffer(m_device, &tb_info);
-        if (transfer != nullptr) {
+        if (ensureDownloadBuffer(byte_count)) {
             SDL_GPUCopyPass* copy_pass = SDL_BeginGPUCopyPass(command_buffer);
             SDL_GPUTextureRegion src_region = {};
             src_region.texture = m_screenshot_texture;
@@ -309,7 +322,7 @@ void GpuContext::renderFrame(SDL_FColor clear_color, float glow_strength,
             src_region.h = target_h;
             src_region.d = 1;
             SDL_GPUTextureTransferInfo dst_transfer = {};
-            dst_transfer.transfer_buffer = transfer;
+            dst_transfer.transfer_buffer = m_download_buffer;
             dst_transfer.pixels_per_row = target_w;
             dst_transfer.rows_per_layer = target_h;
             SDL_DownloadFromGPUTexture(copy_pass, &src_region, &dst_transfer);
@@ -318,7 +331,7 @@ void GpuContext::renderFrame(SDL_FColor clear_color, float glow_strength,
             SDL_GPUFence* fence = SDL_SubmitGPUCommandBufferAndAcquireFence(command_buffer);
             SDL_WaitForGPUFences(m_device, true, &fence, 1);
 
-            void* data = SDL_MapGPUTransferBuffer(m_device, transfer, false);
+            void* data = SDL_MapGPUTransferBuffer(m_device, m_download_buffer, false);
             if (data != nullptr) {
                 bool const bgra = colorTargetFormat() == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM;
                 auto* src = static_cast<std::uint8_t const*>(data);
@@ -336,10 +349,9 @@ void GpuContext::renderFrame(SDL_FColor clear_color, float glow_strength,
                     }
                     dst[i + 3] = 255;
                 }
-                SDL_UnmapGPUTransferBuffer(m_device, transfer);
+                SDL_UnmapGPUTransferBuffer(m_device, m_download_buffer);
             }
             SDL_ReleaseGPUFence(m_device, fence);
-            SDL_ReleaseGPUTransferBuffer(m_device, transfer);
         } else {
             SDL_SubmitGPUCommandBuffer(command_buffer);
         }
