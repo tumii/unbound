@@ -20,16 +20,17 @@ Today's objective is pure min-max of the quickest return (grab to capture). Hidd
 
 ## State
 
-- **Part 1, `PLAN-route-search.md` (ready, not started).** A testonly package `tools/route_search/`:
-  - route data (`Route`, `LegPolicy`, `HumanLimits`, `RouteScore`);
-  - the closed-loop follower `followRoute`;
-  - `rollRoute` through pure `stepWorld`, with milestone tiers;
-  - a spawn-zone grid with a seed family, then a coarse-to-fine pattern search (`--jobs`, deterministic);
-  - route JSON and a per-tick TSV trace;
-  - CLI `route_search`.
-  
-  Acceptance is a tier-5 route on katabatic_ta, captured within the 50 % armor budget. Playtest P-MOV-34.
-- Nothing else in the series is planned.
+- **Part 1, route search: merged** (`f19163c`, docs `9242b73`). Testonly package `tools/route_search/` (`route.hpp`, `route_run.hpp`, `route_search.hpp`, `route_io.hpp`, CLI `route_search`).
+  - katabatic_ta, team 1 light: full capture, return 25.6 s, armor 500 -> 277, peak 60.1 m/s (216 km/h), 1625 rollouts in about 25 s with 16 jobs (`docs/status/maps.md`).
+  - CLI: `--map <stem> [--team 1|2] [--suit light|medium|heavy] [--jobs N] [--starts N] [--max-rollouts-per-start N] [--armor-budget-pct 0..100] [--route FILE] [--out FILE] [--trace FILE]`.
+  - Open: ISSUE 26-12-01-13 (stall end untested), ISSUE 26-12-01-14 (seed waypoints not bounds-checked).
+  - P-MOV-34 (plausibility) is in PLAYTEST.md, no verdict yet.
+- Orchestrator hand-off done (status line, P-MOV-34).
+- **RR-1 is planned as two plans (2026-12-02):**
+  - `PLAN-route-library.md` (ready): route data, follower, route JSON and a one-tick run stepper move to a new `src/unbound/route/`; `rollRoute` is rebuilt on the stepper.
+  - `PLAN-route-replay.md` (ready, after the library merges): `tools/route_replay` writes a `.ubreplay` from a route file. Playtest P-MOV-35.
+  - Probe route-library-1: on `flatFlagCourse`, 892 of 896 seeds per team are tier 5 (the test route).
+- **Next after RR-1, developer order:** `PLAN-route-spawn-height` (to write, see RR-4), then the map runs, then the developer evaluates and steers.
 
 ## Decisions that still bind (developer, 2026-12-01)
 
@@ -39,6 +40,9 @@ Today's objective is pure min-max of the quickest return (grab to capture). Hidd
 - **Human limits:** a turn-rate cap (360 deg/s) and a minimum leg duration (0.5 s). There is no robustness or perturbation check in part 1.
 - **Map order:** katabatic_ta and raindance_t1 (the refined postfix variants), then dangerous_crossing_t2 and arx_novena_ta.
 - **Plan order after part 1:** video playback, then the bot follower, then more propulsion.
+- **Route format is game-side (2026-12-02):** "the route search does not need to know about replay format, but the game knows the route format and a small tool makes a replay out of it". The package is `src/unbound/route/` (`:route`, `:follow`, `:file`). It keeps JSON (nlohmann), so a game target that links `:file` later brings json into the binary; the developer approved that.
+- **Map runs come after video (2026-12-02):** the developer wants to see results first, then run maps, then steer.
+- **Spawn heuristic for the map runs (2026-12-02):** start only from the highest 20 % of spawn points by elevation ("starting higher means more kinetic energy"). Sample each zone on a denser grid (about 8 x 8 legal points), rank by surface height, and keep the top 20 % per zone (rounded up, at least 1).
 - **Spawns must be legal:** `spawnPickAllowed` (`rules/spawn_select.hpp`) is the only legality rule. The search never invents a spawn outside the team's zone.
 
 ## What the probes established
@@ -61,23 +65,22 @@ Patches and outputs are in `generated/probe/route-search-<n>/`. Each round's pat
 
 Each piece names its trigger (when the orchestrator should offer it), what to read first, and the premises already known.
 
-### RR-1 Route video playback
+### RR-1 Route video playback: planned
 
-- **Trigger:** `PLAN-route-search` merged.
-- **What it is:** `tools/scene_viewer` and `tools/scene_replay` take `--route FILE`. The ego (or a scripted bot) is driven by `followRoute` against the scene's live state, and the run is recorded as screenshots or a `.ubreplay`. The route JSON's `spawn_mm`, legs and loadout set up the scene. Camera choices come from the existing scene grammar.
-- **Read first:** `tools/scene_viewer/scene_script.hpp` (grammar, agent specs, `k_scene_tick_ms`, the 10 ms shot rule), `scene_runner.hpp`, `tools/scene_replay/scene_replay_run.hpp` (`setBotInput`, `placeAgent`), the merged `tools/route_search/route_run.hpp`.
-- **Premises to verify or probe:**
-  - The scene runner's world equals `rollRoute`'s world for the same route (team, flags, constraint, spawn hold), so the video shows the scored run. Check with a `scene_trace` digest against the route's TSV.
-  - `scene_replay` runs a `GameHost` with match rules, a warm-up 0 and a spawn orb: the spawn hold must not delay the route.
-- **Edges:** `tools/scene_viewer -> tools/route_search` and/or `tools/scene_replay -> tools/route_search`, new in `scripts/dependency_rules.txt`.
-- **Pair:** normal; the art critic only if camera framing is in scope.
-- **Cost:** a scene_viewer run is outside the sandbox and a lone command.
+See State. The scene_viewer / scene_replay route was dropped: it re-simulates in a different world (a GameHost with a spawn hold) and would need an equality proof. The stepper design makes the replay equal to the scored run by construction.
+
+### RR-4a Spawn-height heuristic (next to plan)
+
+- **Trigger:** `PLAN-route-library` merged (it touches `tools/route_search/route_search.*` only after that). It can run beside `PLAN-route-replay`.
+- **What it is:** `legalSpawnGrid` becomes a dense per-zone grid ranked by `spawnSurfaceHeight`, keeping the top 20 % per zone (decision above). `seedRoutes`' size relation changes with it.
+- **Probe first:** on katabatic_ta, a seeds-only search with the new grid must still capture (today's seeds-only smoke test pins tier 5). Also measure the seed count and the wall time with 16 jobs.
+- **Pair:** low once the probe is in.
 
 ### RR-2 Bot route follower
 
 - **Trigger:** RR-1 merged, or the developer asks for bots first.
 - **What it is:** session bots (`server/bot_roster.hpp`, per-tick bot input) run a route file on a CTF map, for training and practice.
-- **First step:** move `Route` / `LegPolicy` / `HumanLimits` (data) and `followRoute` out of the testonly tool into a library a `src/` package may depend on (e.g. a new `src/unbound/route/`, deps state/kinematics/world only). That is an architecture decision for the developer; name it in the plan.
+- **First step: done by `PLAN-route-library`.** The follower and the stepper are in `src/unbound/route/:follow`. RR-2 decides which session target links it, and whether bots step through `stepRouteRun` or call `followRoute` per tick against the server's world (the latter, since the server owns the world).
 - **Premises:**
   - A bot runs under the server's spawn rules, the spawn hold and other agents.
   - The follower is closed-loop, so it tolerates perturbation, but unmeasured. Robustness (RR-6) may become a prerequisite.
@@ -130,7 +133,6 @@ Each piece names its trigger (when the orchestrator should offer it), what to re
 
 ## Open decisions for the developer
 
-- RR-2: where the follower lives once a `src/` package needs it (a new `src/unbound/route/` or an existing package).
 - Whether the armor budget (50 %) stays the default after P-MOV-34.
 - Whether "hidden or short-setup" routes (the competitive preference the developer described) become a scored objective later, and how they would be measured (visibility from the enemy base, setup time).
 
