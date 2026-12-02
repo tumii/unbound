@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
 # A route file run through the route stepper and recorded as a server replay that
 # `./play --replay` plays. Tool and test only; nothing in the game links it.
@@ -38,5 +38,31 @@ cc_binary(
         "//src/unbound/route:follow",
         "//src/unbound/rules:spawn_select",
         "//src/unbound/world:map_data",
+    ],
+)
+
+# The CLI grammar, the recording against a hand-stepped run and rollRoute, the tail, determinism
+# and the stdout line, on the flat course.
+cc_test(
+    name = "route_replay_test",
+    srcs = ["route_replay_test.cc"],
+    deps = [
+        ":route_replay_lib",
+        "//src/unbound/replay:codec",
+        "//src/unbound/replay:format",
+        "//src/unbound/replay:playback",
+        "//src/unbound/route",
+        "//src/unbound/route:follow",
+        "//src/unbound/world:map_data",
+        "//tools/route_search:route_run",
+        "//tools/route_search:route_search_lib",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:world",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
