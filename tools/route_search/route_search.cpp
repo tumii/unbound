@@ -20,7 +20,9 @@
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/play_bounds.hpp"
 #include "src/unbound/world/region.hpp"
+#include "src/unbound/world/spawn_surface.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
+#include "unbound/common/units.hpp"
 
 namespace unbound::route_search {
 using namespace unbound::route;
@@ -31,6 +33,10 @@ constexpr std::int32_t k_max_level = 4;
 /// \brief The arrive-height range a neighbour must stay inside, mm.
 constexpr std::int32_t k_min_arrive_dz_mm = -5000;
 constexpr std::int32_t k_max_arrive_dz_mm = 10000;
+/// \brief Cells per axis of the grid k_high ranks.
+constexpr std::int32_t k_high_grid_cells = 8;
+/// \brief The percentage of a zone's legal k_high points kept, rounded up.
+constexpr std::int32_t k_high_keep_pct = 20;
 
 /// \brief Whether (x, y) is a legal spawn for `team` (spawnPickAllowed with no zone owners,
 ///   reservations or separation).
@@ -136,9 +142,15 @@ std::vector<Route> neighbours(GameMap const& map, Route const& route, std::int32
 
 }  // namespace
 
-std::vector<RouteWaypoint> legalSpawnGrid(GameMap const& map, std::uint8_t team) {
-    constexpr std::array<double, 4> k_fx = {0.125, 0.375, 0.625, 0.875};
-    constexpr std::array<double, 2> k_fy = {0.25, 0.75};
+std::vector<RouteWaypoint> legalSpawnGrid(GameMap const& map, std::uint8_t team, SpawnGrid grid) {
+    std::vector<double> fx = {0.125, 0.375, 0.625, 0.875};
+    std::vector<double> fy = {0.25, 0.75};
+    if (grid == SpawnGrid::k_high) {
+        fx.clear();
+        for (std::int32_t i = 0; i < k_high_grid_cells; ++i)
+            fx.push_back(static_cast<double>(2 * i + 1) / (2.0 * k_high_grid_cells));
+        fy = fx;
+    }
     std::vector<RouteWaypoint> out;
     for (SpawnZone const& zone : map.spawn_zones) {
         if (zone.team_id != team && zone.team_id != 0) continue;
@@ -165,19 +177,36 @@ std::vector<RouteWaypoint> legalSpawnGrid(GameMap const& map, std::uint8_t team)
         } else {
             continue;
         }
-        for (double fy : k_fy) {
-            for (double fx : k_fx) {
-                RouteWaypoint const p{std::llround(x0 + (x1 - x0) * fx),
-                                      std::llround(y0 + (y1 - y0) * fy)};
-                if (spawnLegal(map, team, p.x_mm, p.y_mm)) out.push_back(p);
+        std::vector<RouteWaypoint> zone_points;
+        for (double ty : fy) {
+            for (double tx : fx) {
+                RouteWaypoint const p{std::llround(x0 + (x1 - x0) * tx),
+                                      std::llround(y0 + (y1 - y0) * ty)};
+                if (spawnLegal(map, team, p.x_mm, p.y_mm)) zone_points.push_back(p);
             }
+        }
+        if (grid == SpawnGrid::k_high) {
+            std::vector<double> heights;
+            heights.reserve(zone_points.size());
+            for (RouteWaypoint const& p : zone_points) {
+                heights.push_back(toMillimetersF64(spawnSurfaceHeight(
+                    map, static_cast<double>(p.x_mm) * mm, static_cast<double>(p.y_mm) * mm)));
+            }
+            std::vector<std::size_t> rank(zone_points.size());
+            std::iota(rank.begin(), rank.end(), std::size_t{0});
+            std::stable_sort(rank.begin(), rank.end(),
+                             [&](std::size_t a, std::size_t b) { return heights[a] > heights[b]; });
+            std::size_t const keep = (zone_points.size() * k_high_keep_pct + 99) / 100;
+            for (std::size_t k = 0; k < keep; ++k) out.push_back(zone_points[rank[k]]);
+        } else {
+            out.insert(out.end(), zone_points.begin(), zone_points.end());
         }
     }
     return out;
 }
 
 std::vector<Route> seedRoutes(GameMap const& map, std::string_view map_name, std::uint8_t team,
-                              suit::SuitType suit) {
+                              suit::SuitType suit, SpawnGrid grid) {
     constexpr std::array<double, 7> k_lateral = {-0.45, -0.30, -0.15, 0.0, 0.15, 0.30, 0.45};
     constexpr std::array<std::int64_t, 2> k_behind = {0, 100000};
     constexpr std::array<std::array<std::int32_t, 2>, 2> k_jets = {{{80, 30}, {60, 20}}};
@@ -198,7 +227,7 @@ std::vector<Route> seedRoutes(GameMap const& map, std::string_view map_name, std
     double const my = (oy + ey) / 2.0;
 
     std::vector<Route> seeds;
-    for (RouteWaypoint const& spawn : legalSpawnGrid(map, team)) {
+    for (RouteWaypoint const& spawn : legalSpawnGrid(map, team, grid)) {
         for (double lateral : k_lateral) {
             for (std::int64_t behind : k_behind) {
                 for (auto const& jet : k_jets) {
@@ -236,7 +265,9 @@ std::vector<Route> seedRoutes(GameMap const& map, std::string_view map_name, std
 SearchResult searchRoute(GameMap const& map, std::string_view map_name,
                          SearchOptions const& options) {
     SearchResult result;
-    std::vector<Route> const seeds = seedRoutes(map, map_name, options.team, options.suit);
+    result.grid = options.grid;
+    std::vector<Route> const seeds =
+        seedRoutes(map, map_name, options.team, options.suit, options.grid);
     std::vector<RouteScore> const seed_scores =
         evaluateAll(map, seeds, options.rollout, options.jobs);
     result.rollouts = static_cast<std::int64_t>(seeds.size());
@@ -284,6 +315,34 @@ SearchResult searchRoute(GameMap const& map, std::string_view map_name,
         if (betterScore(incumbent_score, result.score)) {
             result.route = std::move(incumbent);
             result.score = incumbent_score;
+        }
+    }
+    return result;
+}
+
+SearchResult searchRouteGrids(GameMap const& map, std::string_view map_name,
+                              SearchOptions const& options, std::span<SpawnGrid const> grids) {
+    SearchResult result;
+    bool first = true;
+    for (SpawnGrid const g : grids) {
+        if (legalSpawnGrid(map, options.team, g).empty()) continue;
+        SearchOptions per_grid = options;
+        per_grid.grid = g;
+        SearchResult const run = searchRoute(map, map_name, per_grid);
+        if (first) {
+            result = run;
+            first = false;
+            continue;
+        }
+        result.rollouts += run.rollouts;
+        for (std::size_t t = 0; t < result.seed_tiers.size(); ++t)
+            result.seed_tiers[t] += run.seed_tiers[t];
+        if (betterScore(run.best_seed_score, result.best_seed_score))
+            result.best_seed_score = run.best_seed_score;
+        if (betterScore(run.score, result.score)) {
+            result.route = run.route;
+            result.score = run.score;
+            result.grid = run.grid;
         }
     }
     return result;
