@@ -78,11 +78,12 @@ struct RouteReplayResult {
                                                   std::filesystem::path const& work_dir);
 
 /// \brief The binary's stdout line, without a trailing newline:
-///   "route_replay map=<stem> team=<t> suit=<suit name> end=<captured|lost_body|timeout>
+///   "route_replay map=<stem> team=<t> suit=<s> end=<captured|lost_body|timeout>
 ///   settle_ticks=<n> run_ticks=<n> grab_ms=<g> capture_ms=<c> return_ms=<r> out=<out>", one
-///   space between fields, where g = grab_tick * 10, c = capture_tick * 10 (each -1 when its
-///   tick is -1) and r = (capture_tick - grab_tick) * 10 when both are >= 0, else -1. return_ms
-///   is the same quantity as route_search's stdout `return_ms`. Pure.
+///   space between fields, where s = suit::name(route.suit) (light, medium or heavy), g = grab_tick
+///   * 10, c = capture_tick * 10 (each -1 when its tick is -1) and r = (capture_tick - grab_tick) *
+///   10 when both are >= 0, else -1. return_ms is the same quantity as route_search's stdout
+///   `return_ms`. Pure.
 [[nodiscard]] std::string routeReplayLine(route::Route const& route,
                                           RouteReplayResult const& result, std::string_view out);
 
