@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Generates the "ubdev_carve_slope" internal test map: a plane sloping up toward +x with four
 structures that carve their own sites ("carve_terrain": true), so no terrain stands inside them.
 

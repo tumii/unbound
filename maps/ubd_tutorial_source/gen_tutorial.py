@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Generates the tutorial map: terrain around a 2D course strip, a volcano in the NW corner whose
 crater is a shaft down to the lowland, the 2D gap's valley widened into the bowl between pillars
 B and C, the East building, pillars A-D, the closed SW building with its booth floors, entered

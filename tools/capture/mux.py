@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Muxes a replay capture directory (frame PNGs and audio.wav) into an mp4 with ffmpeg.
 
 Usage: python3 tools/capture/mux.py DIR OUT.mp4 [--fps N]

@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // ISSUE 26-11-14-18 Terrain refinement leftovers: rescale/resize does not keep cell_size_mm a multiple of refine.
 /* Editor.model: bundle <-> in-memory model, the manifest grammar
  * (map_compile_lib.cpp's parseManifest/serializeManifest), world<->grid

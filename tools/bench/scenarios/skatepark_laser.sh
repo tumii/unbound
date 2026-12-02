@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Bench scenario: the knowledge layout (150 m apart, strafing) plus lasers: the ego holds its wrist
 # laser (--laser); agents 1, 2, 3, 9, 10, 11 aim at their opposite and hold the laser for the
 # whole run; the heavies 6, 7, 14, 15 switch to the mortar on the large carrier (laser always on,

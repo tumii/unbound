@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // weapon::countsMidair, isAirborne and isMidairHit (physics/midair.hpp), the
 // struck_agent marking of resolveProjectileCollisions (projectile.hpp) and the DamageEvent /
 // DeathEvent midair flags through stepWorld (events.hpp). Relations only: no blast radius, speed or

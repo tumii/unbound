@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The rest thruster trunks as measurement data: one trunk per non-heel pod, composed from the
 // public trunk pieces, and their samples as sphere obstacles.
 

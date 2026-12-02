@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """The rule that generates build_stamp.cpp from Bazel's stable status and the build note."""
 
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Smoke scenario through stepWorld: a light suit with the pistol drawn and the view pitched to -70
 // degrees fires its magazine dry; the automatic reload starts. At the first tick at reload progress
 // 0.5 the drawn pistol box (`weaponBoxPoses`) is the held pistol at the lower edge of its reload

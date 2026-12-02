@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The throw ending on the release point, every suit, aim level, 45 degrees up and 45 degrees down,
 # seen from the side and from the front in third person (orbit cameras 3500mm out, outside every
 # suit's camera hide volume). A grenade tap at 100ms commits the windup, which ends at about 590ms;

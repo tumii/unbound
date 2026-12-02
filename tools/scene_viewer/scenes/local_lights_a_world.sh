@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Local lights on terrain and structures, at 1280x720, on the default map and on `flat`.
 # disc_side: a disc L round fired at 1000 ms, seen side-on; shots at 990 (before the shot), 1010,
 # 1030 and 1060 (the round 10-60 ms out), all on the viewer's 10 ms tick.

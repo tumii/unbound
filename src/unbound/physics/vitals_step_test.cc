@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include "src/unbound/physics/vitals_step.hpp"
 
 #include <gtest/gtest.h>

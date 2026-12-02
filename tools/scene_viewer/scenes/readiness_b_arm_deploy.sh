@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # A medium suit draws chaingun S (switch:2), then switches to the railgun in the arm slot (switch:5)
 # at 300ms, seen from the side with the default HUD. Correct: the chaingun is on the back by 450ms
 # (the 150ms stow, handed back as before); the utility arm swings the railgun from its hang to the

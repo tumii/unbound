@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // GameServer::stageLiveMatch and stageFlagCarry, from game_server.hpp's Doxygen: the refusals
 // change nothing, an accepted call writes exactly the documented fields, and staging emits no
 // match event, chat line or flag event.

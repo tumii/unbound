@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Both hands on the held-out speed lance: speedLanceHands (axes, palm offsets, grip spacing,
 // shoulder and body covariance, near vertical), humanArmPoses' lance rule, the reload, gun,
 // side-arm, large-arm and utility-arm rests while it is out. Relations only: every distance is read

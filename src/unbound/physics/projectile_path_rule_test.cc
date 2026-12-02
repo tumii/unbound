@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // stepProjectile's path rule on the real maps: a round's map contact lies within its radius plus
 // k_impact_off_path_mm of the segment it flew this tick, outside solid. The rabbit_hole tunnel
 // cases are rounds entering the tunnel's side where the floor and ceiling layers close; the

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # A heavy suit switches to the mortar (switch:4, the large carrier, fired from the left shoulder)
 # and looks 30 degrees up, seen from the side. Correct: the mortar on the left shoulder; the left
 # arm stretched along the aim (the wrist laser) at both samples, rising with the look; the right arm

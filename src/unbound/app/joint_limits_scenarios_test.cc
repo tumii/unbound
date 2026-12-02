@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // A1, A5, A6, A7 and the smoke test, on the baked tables
 // ("src/unbound/animation/joint_limits_<suit>.jlt", :joint_limit_tables).
 //   A1: rebuilding a suit's table gives the baked bytes.

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // regionBoundaryLoop of a k_void k_z_span region (resampled per followed layer, with vertices
 // where a layer crosses zlo or zhi) and solidIntervalsWithout.
 

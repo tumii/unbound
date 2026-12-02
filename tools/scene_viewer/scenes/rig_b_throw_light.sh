@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # A light throws a grenade held 600ms. Correct: while charging it pulls back up-and-behind the right
 # shoulder (fling-ready at 500-600); released at 600, the arm swings over 60ms until at 660 it
 # stands straight up-right with the forearm pointing ahead above the head, and the grenade appears

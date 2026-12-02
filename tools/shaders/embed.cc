@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Embeds a binary file (e.g. compiled SPIR-V) as a C++ byte-array header.
 //
 // Usage: embed <input> <output_header> <symbol_stem>

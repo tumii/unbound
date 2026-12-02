@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // AgentMelee::deployed_at on the snapshot wire (serialization.hpp): exact round trips in every
 // form, agentRecordLayout over the records that carry it, and a stepped lance deploy end to end.
 #include <cstddef>

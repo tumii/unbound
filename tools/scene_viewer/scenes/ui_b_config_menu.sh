@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Shot B: the settings menu's graphics tab on its dim backdrop, at 1280x720 and 1920x1080. UNBOUND_CONFIG_DIR points at a fresh scratch
 # directory so the menu's per-domain load/save-as combos are identical across machines
 # (openConfigMenu lists that directory's files). Run `bazel build

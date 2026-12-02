@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Tests mux.py from its documented contract: build_command's argv and main's exit codes."""
 
 import os

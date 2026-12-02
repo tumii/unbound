@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # A medium draws the arm-slot railgun, level, looking down 45 and up 45 degrees. Correct: at 50 the
 # railgun hangs down-back from a two-segment arm; it swings up over the right shoulder with the arm
 # always gripping it; at 250+ the arm grips it along its underside (on the medium the held railgun

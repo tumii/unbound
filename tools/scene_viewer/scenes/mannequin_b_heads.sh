@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The helmet shape, the eye orbs and the neck length -- each suit alone, standing, no gun (the
 # strapped melee weapon only), shot from the front and the side at close range (1.5 m), at 1280x720
 # and 1920x1080. Output: <out>/<suit>_<camera>_<size>/. Correct: a helmet (an ovoid with a jaw guard

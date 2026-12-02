@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The gripper arm in high detail (--suit-model mesh), 1280x720. <out>/idle_throw: the heavy from
 # behind, 3.5 m, throwing at 100, shot at 100 (idle), 350, 600 (windup), 660, 800, 1100 (as
 # arm_a_throw.sh). <out>/flag: the medium carrying a flag, from behind, 3 m, at 300 (as

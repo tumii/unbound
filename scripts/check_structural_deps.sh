@@ -1,4 +1,6 @@
 #!/bin/sh
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Structural dependency assertions that a package-level rules file (scripts/dependency_rules.txt)
 # can't express: label existence, intra-target reachability, and specific deps()/rdeps() membership.
 # Run by scripts/dependency-graph.sh --check (chained after depgraph.py's own --check), or by hand.

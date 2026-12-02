@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The chaingun spin-up (AgentSlots::spin_ns, the folded AgentPresentation::spin_rising,
 // FireGateInputs:: spun_up) and the wrist-laser warm-up (kinematics/wrist_laser.hpp,
 // AgentLook::laser_warmup_ns), from the pure helpers up to step(). Every expectation is a relation

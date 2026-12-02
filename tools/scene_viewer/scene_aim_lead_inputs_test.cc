@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // sceneInputsForTick's `aim_lead` resolution (lead aim, melee facing, a pruned target, the
 // dumb-fire laser tap) and the end-to-end smoke: a medium leading a strafing medium at 50 m.
 

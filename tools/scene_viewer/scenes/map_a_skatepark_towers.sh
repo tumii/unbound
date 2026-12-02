@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # ISSUE 26-10-30-01 Suit's legs sink into the flag stand
 # P-MAP-22 Skatepark towers, team 2's tower at y = 298 m (flag at z = 150 m in the tunnel, roof at z
 # = 166 m, an 8 m square shaft from the roof to the flag). up/: free camera at the flag looking up:

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // hand_target.hpp's liftElbowHint and human_arm_pose.hpp's incoming tube elbow rule ("Elbow:"):
 // while a tube brings the gun to the right hip the right elbow bends out, then turns straight back
 // for the hand-over, continuously; over every suit, slot and gun of `tubeSlotGuns`.

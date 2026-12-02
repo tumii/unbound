@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // socket_os.hpp first: it sets NOMINMAX and WIN32_LEAN_AND_MEAN before any
 // Windows header, and WIN32_LEAN_AND_MEAN keeps <windows.h> from pulling in the
 // legacy <winsock.h> that would clash with <winsock2.h>.

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The tube measure's adaptive switch shares, its sphere obstacles and other stowed guns, and the
 // right arm against the switching gun, on every suit, slot and gun of `tubeSlotGuns`.
 

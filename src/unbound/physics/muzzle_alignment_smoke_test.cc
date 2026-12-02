@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Smoke scenario, through stepWorld and the wire the app uses: a
 // heavy agent holding the large chaingun fires at an aim point 20 m ahead and 3 m to the left.
 // Every round leaves the drawn barrel the header names, consecutive rounds alternate sides, every

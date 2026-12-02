@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The side-orbit companion to arm_b_railgun_fire_third_person.sh, timed to walk through the whole
 # hold-then-fade curve (render/visuals.hpp's k_beam_hold_ns/k_beam_fade_ns: 1.3s full bright, then a
 # 0.2s linear fade) from a shot fired at 600ms, once the arm is ready; every --at value minus 600 is

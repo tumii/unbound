@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // render/debris.hpp against its Doxygen. Relations only: no tuning constant is asserted as a
 // literal; every expectation is derived from the named constants or from the posing functions the
 // header says the pieces come from.

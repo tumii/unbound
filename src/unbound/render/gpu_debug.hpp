@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #pragma once
 
 // The opt-in switch for GPU debug mode of the 3D render path: SDL's call checks and, when the

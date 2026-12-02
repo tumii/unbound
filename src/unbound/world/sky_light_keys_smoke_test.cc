@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // End to end: a manifest sun with every key set and a star level between 0 and 1 survive
 // parse, bake, save and load, and the 3D sky reads them back through sunDisc and drawsStars.
 #include <gtest/gtest.h>

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The hand gun in its low carry while the arm slot's (or the heavy's large carrier's) gun is
 # selected, mesh model, 1280x720, side camera 2.5 m out and first person. Per suit (light, medium,
 # heavy) two passes:

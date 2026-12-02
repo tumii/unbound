@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The drawn utility arm turning from where it is when its animation changes, on every suit, seen
 # from the side in third person with an enemy flag standing 2000mm ahead (inside the reach lead,
 # outside the grab radius, so the idle arm reaches over the helmet toward it and nothing is

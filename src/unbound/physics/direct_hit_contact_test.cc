@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // resolveProjectileCollisions' direct-hit and bouncing-contact rules (projectile.hpp) against
 // direct_hit.hpp, and one stepWorld smoke of a shuriken hitting a standing light. Every figure is
 // read from direct_hit.hpp, the suit table or the weapon table, never written as a literal.

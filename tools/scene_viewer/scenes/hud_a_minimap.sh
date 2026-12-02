@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # P-HUD-01 Minimap on `ubdev_rolling_hills`: `size=360,360` symbols about double and the map
 # fills the box; `size=90,90` symbols shrink to their floor and stay legible; `range=200` 200 m
 # across centred on the ego; `range=0` the whole map. Each through a `--hud` file written under the

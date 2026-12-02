@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The capsule kind through every world-side shape query: its axes, bounding sphere, footprint,
 // z bounds, containment and mirroring, as their headers document them.
 #include <gtest/gtest.h>

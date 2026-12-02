@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Smoke scenario, through stepWorld as the app runs it: a heavy shooter holds the trigger of one
 // slot weapon at a resting target of each suit on a flat floor, both agents anchored in place, aim
 // point and view both on the target's capsule centre, the trigger pressed every tick

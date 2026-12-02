@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The spine ridge's shoulder arms and top extension (pack_ridge.hpp) against their Doxygen:
 // `spineShoulderArm`, the arm's rear cut in `spineRidgeOutsideMm` and `packRidgeOutsideMm`, the
 // helmet clause and the chest orbs' cavities over the extension, on every suit. Extents are read

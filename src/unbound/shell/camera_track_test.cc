@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include "src/unbound/shell/camera_track.hpp"
 
 #include <gtest/gtest.h>

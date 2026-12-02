@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // GameServer::spotLines() / spots() from game_server.hpp: agent A (team 1) holds its wrist laser
 // on enemy B (team 2) until stepWorld writes B into A's laser_mark, per mode. Positions are setup
 // only. Spot points: the spotter's scoreboardScore and k_map summary score grow by the spot's

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include "unbound/kinematics/deployable.hpp"
 
 #include <gtest/gtest.h>

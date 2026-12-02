@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // GameServer's flag seeding through seededFlags, from game_server.hpp's Doxygen: no MERC flag at
 // construction, only it at home once setModeRules turns flag scoring on, untouched by a same-rule
 // call, gone (and its carrier released) when ctf replaces it with the team flags, re-seeded by

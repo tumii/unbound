@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // animation/hand_carry.hpp (carriedHandSlot, drawnFromCarry, carryPutAwaySlot, handPutAwayProgress,
 // handCarryPose, handCarryBox), tubeOutgoingPoseOn's start, and the
 // hand carry as weaponBoxPoses, tubeSwitchPoses, tubeCurves, tubeLiftWeight, humanArmPoses,

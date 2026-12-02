@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Tests the stats tab's family order end to end: graph_rows on the real info_stats JSON lists
 the LEAD_FAMILIES rows first, in that order, and the generated page's weapon table follows it."""
 

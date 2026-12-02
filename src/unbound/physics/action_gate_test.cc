@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // action_gate.hpp's bucklerDeployGate, meleeGate and fireGate, from the header: every energy cost,
 // cooldown and reload is read from the weapon tables, never written as a literal.
 #include "src/unbound/physics/action_gate.hpp"

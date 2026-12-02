@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The arms holding guns (measured, not promised) -- each suit with the weapon lists of
 # body_motion_a_standing_pitch.sh, holding its largest hand-held gun (the light's small grenade
 # launcher, switch:2; the medium's and heavy's medium chaingun, switch:3) and then the pistol

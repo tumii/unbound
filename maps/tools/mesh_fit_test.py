@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Tests for maps/tools/mesh_fit.py, from its docstrings, on synthetic triangle meshes."""
 import math
 import sys

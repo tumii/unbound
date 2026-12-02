@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The settled arm-gun firing poses across the pitch range, mid detail (--suit-model body), 1280x720:
 # every suit draws the arm-slot railgun (switch to slot 5 at 0), looks to pitch <p> at 600 and is
 # shot at 1400, for <p> in -89, -60, -30, 0, 30, 60, 89, from the side and the front; the heavy also draws

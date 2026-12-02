@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The testbed map from a world camera that stands under the testbed's slab and looks up along its
 # ceiling. Correct: the ceiling fills the upper part of the frame, in its own colours, with the blue
 # terrain paint circle (r 3 m about (6000, 10000)) on it. Wrong: sky or

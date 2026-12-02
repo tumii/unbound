@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The step dip (kinematics/step_dip.hpp) and its fold into presentation
 // (kinematics/presentation_fold.hpp).
 

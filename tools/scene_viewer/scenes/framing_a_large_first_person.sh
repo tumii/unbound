@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # A heavy holds each large gun in first person on open ground: level at 500ms, 30 degrees up at
 # 800ms. Correct: the gun sits left of and above the crosshair, the middle of the screen is free,
 # and the gun can still be told apart. Wrong: it reaches toward the crosshair, or no gun is visible

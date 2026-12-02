@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # A direct-hit smoke scene built on trace_a_two_agents.sh's own two-agent pattern (scene_trace, not
 # scene_viewer -- no GPU needed). Agent 0 (heavy, team 1, shuriken launcher L in the large slot)
 # aims at agent 1 (light, team 2, standing still 15m out on +x) from tick 0, switches to the large

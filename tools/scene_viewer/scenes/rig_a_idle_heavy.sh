@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # A heavy (default loadout; it spawns with the mortar drawn, so the shotgun is drawn at 0; back and
 # side views at 600ms, once the hang has settled). Correct: the utility arm rises from the pack
 # top, runs back and hangs its long segment down and back behind the guns; the two guns point straight back from the pack, the

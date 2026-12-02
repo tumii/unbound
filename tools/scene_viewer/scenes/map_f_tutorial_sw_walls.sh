@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The tutorial map's SW building, whose roof box carves the site so the ground keeps its height up
 # to the north and east walls, from four world cameras at the walls' highest border samples
 # (x = -98 m on the north wall, y = -154 m on the east wall). north_outside and east_outside:

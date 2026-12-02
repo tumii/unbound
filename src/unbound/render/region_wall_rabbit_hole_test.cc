@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Smoke on the baked maps/ubd_rabbit_hole.ubdmap: its trenches are void k_layer_gap polygons whose
 // two layers meet at the trench mouths, so their boundary loops carry zero-span vertices. Every
 // region still resolves a loop, every styled region a drawn wall, and the terrain over a void

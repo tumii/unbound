@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The half-pipe: a medium suit skis along the straight course pipe at y = 132 m on `--map ubd_skatepark`
 # (pipe from x = -52 m to 52 m, radius 6 m, axis at z = 20 m, so its bottom is at z = 14 m), seen
 # from a world camera above the rim, looking down the pipe. Checked with `scene_trace`: the suit

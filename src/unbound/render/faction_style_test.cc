@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // render/faction_style.hpp against its Doxygen: the team to faction map, the array index and the
 // style rows.
 #include "src/unbound/render/faction_style.hpp"

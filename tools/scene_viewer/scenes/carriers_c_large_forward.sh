@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # A heavy switches to the mortar (switch:4, the large arm), seen from the front at 50 and 300ms.
 # Correct: the short two-segment arm on the pack's top left swings the mortar up from hanging
 # down-back to the left-shoulder firing position, the arm staying on the mortar's underside (it may

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // animation/body_motion.hpp's torsoSkeletonPose, against its documented
 // exactness, directions, rigidity and covariance. A non-finite field is undefined and not tested.
 #include "src/unbound/animation/body_motion.hpp"

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Shot F: jet up near the ground -- a backfire sphere near the feet while the agent is close to a
 # surface (~1 m up gives ~1.3 m radius, quadratic falloff to 3 m).
 # `--spawn ground` starts the agent standing on the slab, so jetting starts at t = 0 directly (with

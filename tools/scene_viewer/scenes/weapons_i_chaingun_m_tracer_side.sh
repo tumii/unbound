@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Smoke check: chaingun M firing continuously, level, side camera at 4 m and 1080p so the tapered
 # cone tracer (ui::buildTracerCones) resolves as a continuous line of fire rather than dots with
 # gaps, on the 400 m floor so the rounds fly out as a stream. The first round leaves at 600ms, then

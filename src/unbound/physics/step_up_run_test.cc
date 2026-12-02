@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The step-up rule end to end through step(): every suit running onto a low box rises onto it with
 // no hop and keeps its speed; a taller box stops it like a wall; a skier is not launched by either;
 // an airborne body a little short of a ledge ends on it, one far short does not; a region pad is

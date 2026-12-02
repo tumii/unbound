@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #pragma once
 
 // Torque's TerrainBlock::getHeight rule: a heightfield square is two triangles, not a flat

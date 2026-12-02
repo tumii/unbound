@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // render/thruster_stalk.hpp against its Doxygen: the stalk's root, bell and curve for every
 // relation of the exhaust axis to the root's tangent, and the DEEP
 // antenna's capped rings.

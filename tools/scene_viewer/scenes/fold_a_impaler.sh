@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # A medium suit with a small and a medium impaler. The medium impaler is drawn at spawn (the default
 # spawn slot), so at 50 ms only the small one rests with its limbs folded back along its spine while
 # the medium one is held open. The small impaler is switched in at 100 ms (slot 2) and unfolds while

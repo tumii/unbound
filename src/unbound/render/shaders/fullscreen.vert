@@ -1,4 +1,5 @@
 #version 450
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 // Fullscreen triangle: no vertex buffer, three vertices derived from gl_VertexIndex at NDC (-1,-1),
 // (3,-1), (-1,3), which cover the whole viewport. NDC is y-up on every SDL_GPU backend

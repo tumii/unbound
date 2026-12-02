@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Smoke: the tube report of every shipped suit's row names, per gun, the gun against the rest
 // trunks and the other stowed guns, its share count, the tubes against the trunks and the right
 // arm (field names from `tubeReport`'s brief; the layout is not checked).

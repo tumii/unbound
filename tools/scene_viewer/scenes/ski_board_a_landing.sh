@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The lens and the landing crouch: each suit falls from the air spawn over the open drop map (`--map
 # drop --spawn air --spawn-xy 60000,0`, about 10 m above the floor there) with the ski key held from
 # 0 ms, at 1280x720 and 1920x1080, from the side and from the top.

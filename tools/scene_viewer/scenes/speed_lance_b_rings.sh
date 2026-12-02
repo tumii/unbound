@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The speed lance's rings lighting with the wielder's own speed along the lance. Agent 1 (light,
 # body #33ccff, drawn through the remote path) falls from 400 m looking straight down with the lance
 # held out the whole scene (`1:fire_hold:9500@0`), so its speed along the lance rises through the

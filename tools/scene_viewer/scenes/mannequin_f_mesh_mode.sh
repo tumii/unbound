@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # High detail on the mannequin skeleton (artifacts expected) -- mannequin_a_lineup.sh with
 # `--suit-model mesh`. Output: as mannequin_a_lineup.sh. Correct: the plate armour, helmet and pack
 # of the mesh model on the slimmer mannequin frame; the jaw, yoke, pelvis, hands and ankles as plain

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The red arm flash and 4Hz alert blink are visible on the horizontal disc of a settled, ARMED hover
 # mine -- the two-disc model must keep showing mineDisplayColor's own existing arm/alert cues on the
 # horizontal disc, not just a static figure. Payload kinetic, not explosive (`mine:explosive`'s own

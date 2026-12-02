@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
 # The tutorial: the course's step table, its map side, the director that runs it between ticks on

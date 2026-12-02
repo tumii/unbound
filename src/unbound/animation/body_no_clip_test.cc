@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The no-clip check of the posed core mannequin over the driven
 // set of states the body-motion promises A to E use (body_motion_drive.hpp's file comment), built
 // by `drivenMotionSet` (animation/held_arm_model.hpp).

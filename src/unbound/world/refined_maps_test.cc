@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // ISSUE 26-11-14-18 Terrain refinement leftovers: authored samples of the shipped maps are not
 // checked against their 16-bit source.
 #include <gtest/gtest.h>

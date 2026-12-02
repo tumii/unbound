@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The high-detail anatomy undersuit without armour (`--mesh-armor off`) -- light (agent 1, 2.5 m to
 # the suits' left), medium (the ego, centre) and heavy (agent 2, 2.5 m to the suits' right),
 # standing, facing +x, no gun (the strapped melee weapon only), shot from the front, the side and

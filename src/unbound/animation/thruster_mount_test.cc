@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // thruster_mount.hpp: the arm sockets, the integrated pack and the chest
 // base, from the header's Doxygen.
 

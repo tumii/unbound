@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Shot C: the map-select column at its team stage in a live shootout, with the compact scoreboard
 # over its lower panels, six players with 32-byte names on two teams, at 1280x720 and 1920x1080.
 # Run `bazel build //tools/scene_viewer //maps:all` first; this only runs the already-built binary

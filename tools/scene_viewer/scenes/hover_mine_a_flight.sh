@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # A thrown hover mine (chassis "mine", the hovering one -- not "ground_mine") reads as the SAME
 # spinning two-disc object at two different moments while still in flight, before it ever settles.
 # The ego (heavy, team 1) throws its arm's hover mine at tick 0 (`--grenade mine:explosive`,

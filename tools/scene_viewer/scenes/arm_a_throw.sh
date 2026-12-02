@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The utility arm's throw cycle: 100ms: idle, segment 1 up from the pack top, segment 2 straight
 # back, the long forearm hanging down and back; then a short charge toward fling-ready (both outer
 # segments back and to the right); at the release the arm stands up-right with the forearm pointing

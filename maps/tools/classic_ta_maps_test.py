@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Checks over the committed Tribes: Ascend manifests (//maps:classic_ta_manifests): Arx Novena's
 aqueduct ride is one chain of concave troughs and quarter-turn bends, level or gently sloped at
 the bends with one shell thickness there, clear of building boxes inside the trough, and point

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // A void z-span region cut into the terrain: its layer clips, the terrain's span cut, the rock
 // walls and caps it opens, and the seam between floor, walls and terrain.
 

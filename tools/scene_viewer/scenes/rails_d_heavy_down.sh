@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The heavy draws the arm-slot railgun while looking 30 degrees down. Correct: the railgun swings
 # and rolls steadily; the claws hold the rail while the arm reaches it; the elbow does not flip.
 # Known (Doxygen of armPose): the heavy's drawn railgun is reached from -15 degrees up, so at -30

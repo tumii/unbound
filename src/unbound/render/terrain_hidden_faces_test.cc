@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Hidden faces of the terrain mesh (buildTerrainChunks): of layers that have met in a cell, one
 // face is drawn where they bound the solid from one side and none where the solid continues
 // through them or they enclose a slab of no thickness; an absent bounded pair is looked through,

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // applyShockwavePushes and shockwavePushDirection (physics/shockwave.hpp) against their contract:
 // who a part pushes, how hard, in which direction, at most once per part, and the damage
 // each push deals.

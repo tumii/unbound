@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // weaponSpinup's documented table invariants -- only the three chainguns spin
 // up, S < M < L, each a whole number of physics ticks. The numbers themselves are not pinned.
 

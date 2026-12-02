@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Same hit as shield_flash_a_t0.sh (agent 1's single chaingun_s round lands on the ego around
 # 505ms), sampled at 1200ms -- age ~695ms, past the 600ms flash duration. No shield graphics at all
 # should remain on the ego's own suit: the flash has fully expired and the shield is not yet

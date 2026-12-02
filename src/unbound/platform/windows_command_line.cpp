@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include "src/unbound/platform/windows_command_line.hpp"
 
 namespace unbound::platform {

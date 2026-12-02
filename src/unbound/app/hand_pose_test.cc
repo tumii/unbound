@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // animation/hand_pose.hpp (digitCurl, handPose, humanHandPoses) and the hand
 // relations of human_arm_pose.hpp (palmCenter, gripPalmPoint, the k_grip hand under the gun, the
 // wrist laser's beam against the seven boxes), weapon_motion.hpp's pistol magazine against the

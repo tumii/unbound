@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Tests the JSON printed by info_stats, run as a subprocess, against the game's own values as
 printed by info_stats_reference."""
 

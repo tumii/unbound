@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // pack_ridge.hpp against its Doxygen and the k_backpack and k_shin clauses of buildSuitMeshes, on
 // every suit and faction. Relations only: the suits are re-tuned by hand.
 #include "src/unbound/render/pack_ridge.hpp"

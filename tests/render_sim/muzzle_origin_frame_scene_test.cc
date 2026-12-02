@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Smoke, end to end: a medium suit strafing at 30 m/s fires its small-carrier gun and throws its
 // arm grenade through stepWorld; the produced agent drawn as the ego by buildFrameScene at the
 // tick's start (agent_frac 0, pose_frac 0) holds the drawn muzzle and throw origin on the new

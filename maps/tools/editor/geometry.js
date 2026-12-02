@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 /* Editor.geometry: bounding boxes, section profiles, hit tests and clipping
  * judgement for the browser map editor. Pure --
  * every terrain height comes in through a caller-supplied function, so this

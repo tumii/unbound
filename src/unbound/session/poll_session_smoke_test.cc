@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The poll end to end through the app's own thread mains: a listen host (runHostThread) and one
 // joiner (runClientThread) over loopback UDP. The host calls a vote through its chat, the joiner
 // votes yes through its poll request, and both published views end with no vote.

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // animation/tube_switch.hpp: the tube legs' pivot rule. `tubePivotOffset` and `tubePivotPoint` as
 // their briefs state them; the phase relations of `tubeSwitchPosesAt`'s \detail (pull straight
 // back in the stow frame, the pivot waiting, the hand key's frame from `k_tube_turn_end`) on both
