@@ -104,6 +104,7 @@ cc_test(
         "//src/unbound/rules:spawn_state",
         "//src/unbound/world:map_data",
         "//unbound/common:angle",
+        "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/game:loadout",
