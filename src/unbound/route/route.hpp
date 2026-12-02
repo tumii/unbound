@@ -32,14 +32,29 @@ inline constexpr std::int64_t k_arrive_band_mm = 1500;
 /// \brief Sideways speed off the feet-to-target line above which a final leg strafes against it,
 ///   mm/s.
 inline constexpr std::int64_t k_drift_threshold_mm_s = 800;
-/// \brief A pending disc fires only while the feet are less than this above the surface, mm.
+/// \brief A pending jump starts only while the feet are less than this above the surface, mm.
 inline constexpr std::int64_t k_disc_surface_mm = 3000;
-/// \brief A pending disc fires only at a shield of at least this percentage of the maximum.
+/// \brief A pending jump starts only at a shield of at least this percentage of the maximum.
 inline constexpr std::int32_t k_disc_min_shield_pct = 60;
-/// \brief How far behind the feet, along the yaw, a disc is aimed, mm.
-inline constexpr std::int64_t k_disc_aim_behind_mm = 1000;
-/// \brief Ticks from a disc's fire to its jump.
-inline constexpr std::int32_t k_disc_jump_delay_ticks = 2;
+/// \brief Share of max energy a low leg keeps for a following high leg, percent.
+inline constexpr std::int32_t k_high_leg_reserve_pct = 80;
+/// \brief Smallest horizontal speed the low-leg reserve's time-to-go uses, mm/s.
+inline constexpr std::int64_t k_reserve_min_hspeed_mm_s = 5000;
+/// \brief Share of the plan distance to go at which a high leg's landing estimate releases
+///   forward, percent.
+inline constexpr std::int32_t k_high_coast_share_pct = 50;
+/// \brief Plan distance to its waypoint within which an airborne high leg still advances, mm.
+inline constexpr std::int64_t k_high_advance_radius_mm = 10000;
+/// \brief Ticks of the flick disc jump, from its jump tick on.
+inline constexpr std::int32_t k_flick_ticks = 5;
+/// \brief The flick tick on which the disc fires (0 = the jump tick).
+inline constexpr std::int32_t k_flick_fire_tick = 2;
+/// \brief View yaw offset from the follower's yaw on each flick tick, yaw quanta (16384 = 90 deg).
+inline constexpr std::array<std::uint16_t, k_flick_ticks> k_flick_yaw_offsets = {16384, 32768,
+                                                                                 32768, 16384, 0};
+/// \brief View pitch on each flick tick, pitch quanta (16384 = 90 deg, negative = down).
+inline constexpr std::array<std::int16_t, k_flick_ticks> k_flick_pitches = {-4096, -8192, -8192,
+                                                                            -4096, 0};
 /// \brief Waypoints per phase (approach or return), at most.
 inline constexpr std::size_t k_max_waypoints = 4;
 /// \brief The route inventory: melee and the small disc launcher in position 1 (valid for every
@@ -56,15 +71,28 @@ struct RouteWaypoint {
     friend bool operator==(RouteWaypoint const&, RouteWaypoint const&) = default;
 };
 
-/// \brief One leg's jet and disc policy.
-/// \detail The jet turns on when energy rises above `jet_on_pct` % of the settled body's energy
-///   and off when it falls below `jet_off_pct` % (hysteresis, carried across legs). `disc`: the leg
-///   starts with a pending disc jump (see followRoute). Valid: 0 <= jet_off_pct < jet_on_pct <=
-///   100.
+/// \brief How a leg uses its jet outside the final zone (see followRoute).
+/// \detail k_default: jet forward and up by the energy hysteresis. k_low: jet forward only, and
+///   keep a reserve when the next leg is k_high. k_high: jet forward and up until empty, then
+///   release forward and cut the jet by the landing estimate so the runner comes down on the leg
+///   target.
+enum class LegMode : std::uint8_t { k_default, k_low, k_high };
+
+/// \brief The jump a leg starts with (see followRoute).
+/// \detail k_none: no jump. k_disc_45_behind: on the ground, jump and run the flick (fire the
+///   disc looking back and 45 deg down, see k_flick_*).
+enum class LegJump : std::uint8_t { k_none, k_disc_45_behind };
+
+/// \brief One leg's jet hysteresis, mode and jump.
+/// \detail Hysteresis: the jet turns on when energy rises above `jet_on_pct` % of the settled
+///   body's energy and off when it falls below `jet_off_pct` % (k_high: off only at energy 0);
+///   the state carries across legs. Valid: 0 <= jet_off_pct < jet_on_pct <= 100, mode and jump
+///   named enumerators.
 struct LegPolicy {
     std::int32_t jet_on_pct = 80;
     std::int32_t jet_off_pct = 30;
-    bool disc = false;
+    LegMode mode = LegMode::k_default;
+    LegJump jump = LegJump::k_none;
     friend bool operator==(LegPolicy const&, LegPolicy const&) = default;
 };
 
@@ -117,8 +145,8 @@ struct RouteStands {
 
 /// \brief Whether `route` meets Route's validity rules that need no map: policies.size() ==
 ///   approach.size() + ret.size() + 2, approach and ret each at most k_max_waypoints long, team 1
-///   or 2, validateLoadout(Loadout{suit, weapons}), and 0 <= jet_off_pct < jet_on_pct <= 100 for
-///   every policy. Pure.
+///   or 2, validateLoadout(Loadout{suit, weapons}), and for every policy 0 <= jet_off_pct <
+///   jet_on_pct <= 100, mode <= k_high and jump <= k_disc_45_behind (as integers). Pure.
 [[nodiscard]] bool routeShapeValid(Route const& route);
 
 /// \brief How a rollout ended: captured, ran out of ticks, stalled (see rollRoute) or lost its

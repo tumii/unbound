@@ -34,7 +34,11 @@ Route sampleRoute() {
     r.spawn_y_mm = 7890;
     r.approach = {{1000, -2000}, {300000, 45000}};
     r.ret = {{-5, 6}};
-    r.policies = {{90, 10, true}, {70, 0, false}, {100, 99, true}, {80, 30, false}, {55, 54, true}};
+    r.policies = {{90, 10, LegMode::k_high, LegJump::k_disc_45_behind},
+                  {70, 0, LegMode::k_low, LegJump::k_none},
+                  {100, 99, LegMode::k_default, LegJump::k_disc_45_behind},
+                  {80, 30},
+                  {55, 54, LegMode::k_high, LegJump::k_none}};
     r.enemy_arrive_dz_mm = -2500;
     r.home_arrive_dz_mm = 1500;
     r.limits = HumanLimits{400, 25};
@@ -137,7 +141,7 @@ TEST(RouteJson, WrongTypeIsAnError) {
     expectError(patched("\"team\": 2", "\"team\": \"2\""));
     expectError(patched("\"team\": 2", "\"team\": 99999"));
     expectError(patched("\"map\": \"katabatic_ta\"", "\"map\": 3"));
-    expectError(patched("\"disc\": true", "\"disc\": 1"));
+    expectError(patched("\"jump\": \"disc_45_behind\"", "\"jump\": 1"));
     expectError(patched("\"end\": \"captured\"", "\"end\": \"won\""));
     expectError(patched("\"tier\": 4", "\"tier\": 4.5"));
 }
@@ -166,6 +170,41 @@ TEST(RouteJson, CoordinatePairNotOfTwoIsAnError) { expectError(patched("-123456"
 TEST(RouteJson, ShapeInvalidResultIsAnError) {
     expectError(patched("\"team\": 2", "\"team\": 3"));
     expectError(patched("\"jet_on_pct\": 90", "\"jet_on_pct\": 5"));
+}
+
+TEST(RouteJson, RoundTripsEveryModeAndJump) {
+    for (LegMode m : {LegMode::k_default, LegMode::k_low, LegMode::k_high}) {
+        for (LegJump j : {LegJump::k_none, LegJump::k_disc_45_behind}) {
+            Route r = sampleRoute();
+            for (LegPolicy& p : r.policies) {
+                p.mode = m;
+                p.jump = j;
+            }
+            RouteParse const p = parseRouteJson(routeToJson(r, someStands(), std::nullopt));
+            ASSERT_TRUE(p.route.has_value()) << p.error;
+            EXPECT_EQ(*p.route, r);
+        }
+    }
+}
+
+TEST(RouteJson, MissingModeOrJumpIsAnError) {
+    expectError(patched("\"mode\": \"high\"", "\"mode_x\": \"high\""));
+    expectError(patched("\"jump\": \"none\"", "\"jump_x\": \"none\""));
+}
+
+TEST(RouteJson, UnknownModeOrJumpNameIsAnError) {
+    expectError(patched("\"mode\": \"high\"", "\"mode\": \"medium\""));
+    expectError(patched("\"mode\": \"low\"", "\"mode\": \"Low\""));
+    expectError(patched("\"jump\": \"disc_45_behind\"", "\"jump\": \"disc\""));
+}
+
+TEST(RouteJson, NonStringModeOrJumpIsAnError) {
+    expectError(patched("\"mode\": \"high\"", "\"mode\": 2"));
+    expectError(patched("\"jump\": \"none\"", "\"jump\": false"));
+}
+
+TEST(RouteJson, DiscKeyWithoutModeIsAnError) {
+    expectError(patched("\"mode\": \"high\"", "\"disc\": true"));
 }
 
 TEST(RouteTraceTsv, HeaderAndOneLineOfTwentyFieldsPerRow) {
@@ -318,6 +357,27 @@ TEST(ParseRouteArgs, SpawnGridErrors) {
     EXPECT_EQ(parseErr({"--map", "m", "--spawn-grid", "Both"}),
               "invalid value for --spawn-grid: 'Both'");
     EXPECT_EQ(parseErr({"--map", "m", "--spawn-grid"}), "missing value for --spawn-grid");
+}
+
+TEST(ParseRouteArgs, SeedsValues) {
+    using V = std::vector<SeedFamily>;
+    EXPECT_EQ(parseOk({"--map", "m", "--seeds", "plain"}).seed_families, V{SeedFamily::k_plain});
+    EXPECT_EQ(parseOk({"--map", "m", "--seeds", "modes"}).seed_families, V{SeedFamily::k_modes});
+    EXPECT_EQ(parseOk({"--map", "m", "--seeds", "both"}).seed_families,
+              (V{SeedFamily::k_plain, SeedFamily::k_modes}));
+    EXPECT_EQ(parseOk({"--map", "m"}).seed_families, (V{SeedFamily::k_plain, SeedFamily::k_modes}));
+    EXPECT_EQ(parseOk({"--map", "m", "--seeds", "modes", "--seeds", "plain"}).seed_families,
+              V{SeedFamily::k_plain});
+    // Parsed (and validated) alongside --route.
+    EXPECT_EQ(parseOk({"--map", "m", "--route", "r", "--seeds", "modes"}).seed_families,
+              V{SeedFamily::k_modes});
+}
+
+TEST(ParseRouteArgs, SeedsErrors) {
+    EXPECT_EQ(parseErr({"--map", "m", "--seeds", "x"}), "invalid value for --seeds: 'x'");
+    EXPECT_EQ(parseErr({"--map", "m", "--seeds", "Modes"}), "invalid value for --seeds: 'Modes'");
+    EXPECT_EQ(parseErr({"--map", "m", "--seeds"}), "missing value for --seeds");
+    EXPECT_EQ(parseErr({"--seeds", "x"}), "invalid value for --seeds: 'x'");
 }
 
 }  // namespace

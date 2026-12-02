@@ -4,6 +4,7 @@
 // replay rollout the CLI performs, and the follower's turn limit over the found route's trace.
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -151,9 +152,15 @@ TEST(RouteSearchSmoke, SeedsOnlyFindsATierFiveRouteThatSurvivesTheFileRoundTrip)
     opts.suit = suit::SuitType::k_light;
     opts.jobs = 4;
     opts.max_rollouts_per_start = 0;
-    SearchResult const result = searchRoute(katabatic(), "katabatic_ta", opts);
+    std::array<SeedFamily, 2> const families = {SeedFamily::k_plain, SeedFamily::k_modes};
+    std::array<SpawnGrid, 1> const grids = {SpawnGrid::k_even};
+    SearchResult const result =
+        searchRouteVariants(katabatic(), "katabatic_ta", opts, families, grids);
 
-    std::size_t const seeds = seedRoutes(katabatic(), "katabatic_ta", 1, opts.suit).size();
+    std::size_t seeds = 0;
+    for (SeedFamily const f : families) {
+        seeds += seedRoutes(katabatic(), "katabatic_ta", 1, opts.suit, SpawnGrid::k_even, f).size();
+    }
     EXPECT_EQ(result.score.tier, 5);
     EXPECT_EQ(result.rollouts, static_cast<std::int64_t>(seeds));
     EXPECT_EQ(std::accumulate(result.seed_tiers.begin(), result.seed_tiers.end(), std::int64_t{0}),
@@ -182,10 +189,13 @@ TEST(RouteSearchSmoke, SeedsOnlyFindsATierFiveRouteThatSurvivesTheFileRoundTrip)
     EXPECT_EQ(replay.score, result.score);
     EXPECT_EQ(replay.score.tier, 5);
 
-    // The follower never turns faster than the route's limit between consecutive traced rows
-    // (the last row carries no input).
+    // Outside a flick the follower never turns faster than the route's limit between consecutive
+    // traced rows (the last row carries no input).
     ASSERT_EQ(replay.trace.size(), static_cast<std::size_t>(replay.score.ticks) + 1);
+    std::size_t flick_end = 0;
     for (std::size_t k = 1; k + 1 < replay.trace.size(); ++k) {
+        if (replay.trace[k].jump_pressed) flick_end = k + static_cast<std::size_t>(k_flick_ticks);
+        if (k < flick_end) continue;
         int const d = static_cast<std::int16_t>(
             static_cast<std::uint16_t>(replay.trace[k].view_yaw - replay.trace[k - 1].view_yaw));
         EXPECT_LE(std::abs(d), result.route.limits.max_yaw_step) << "row " << k;

@@ -1058,6 +1058,8 @@ route -> world
 route -> state
 route -> game
 route -> json
+# The high-leg landing estimate of the follower needs k_gravity.
+route -> kinematics
 
 # tools/route_search: headless flag-run route search over the pure stepWorld (tool only; nothing in the game links it).
 tools/route_search -> physics
