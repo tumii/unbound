@@ -13,10 +13,10 @@
 #include "unbound/game/loadout.hpp"
 
 // The data of a flag-run route: where one runner spawns, which loadout it carries, the legs it
-// steers through and the score a rollout gives it. Algorithms live in route_run.hpp
-// (follower, rollout, ranking), route_search.hpp (seeds and search) and route_io.hpp (files).
+// steers through, the stands it runs between and the score a rollout gives it. The follower and
+// its run live in route_follow.hpp, the route file in route_file.hpp.
 
-namespace unbound::route_search {
+namespace unbound::route {
 
 /// \brief Run ticks a rollout steps at most (120 s).
 inline constexpr std::int32_t k_max_rollout_ticks = 12000;
@@ -24,8 +24,7 @@ inline constexpr std::int32_t k_max_rollout_ticks = 12000;
 inline constexpr std::int32_t k_settle_ticks = 100;
 /// \brief Plan distance to a waypoint below which its leg may advance, mm.
 inline constexpr std::int64_t k_leg_radius_mm = 30000;
-/// \brief Plan distance to a stand within which a final leg climbs, brakes drift and skips the
-///   stall check, mm.
+/// \brief Plan distance to a stand within which a final leg climbs and brakes drift, mm.
 inline constexpr std::int64_t k_final_zone_mm = 120000;
 /// \brief Height band above the arrive height in which the final-leg jet is left to the
 ///   hysteresis; above it the jet is cut, mm.
@@ -41,14 +40,8 @@ inline constexpr std::int32_t k_disc_min_shield_pct = 60;
 inline constexpr std::int64_t k_disc_aim_behind_mm = 1000;
 /// \brief Ticks from a disc's fire to its jump.
 inline constexpr std::int32_t k_disc_jump_delay_ticks = 2;
-/// \brief The stall check's window, ticks.
-inline constexpr std::int32_t k_stall_window_ticks = 1000;
-/// \brief Plan motion over the stall window below which a rollout has stalled, mm.
-inline constexpr std::int64_t k_stall_min_motion_mm = 2000;
 /// \brief Waypoints per phase (approach or return), at most.
 inline constexpr std::size_t k_max_waypoints = 4;
-/// \brief Armor a captured route may lose and stay in tier 5, percent of the settled armor.
-inline constexpr std::int32_t k_default_armor_budget_pct = 50;
 /// \brief The route inventory: melee and the small disc launcher in position 1 (valid for every
 ///   suit).
 inline constexpr std::array<weapon::WeaponType, k_inventory_slot_count> k_route_weapons = {
@@ -107,6 +100,21 @@ struct Route {
     friend bool operator==(Route const&, Route const&) = default;
 };
 
+/// \brief A flag stand's position, world mm.
+struct StandPoint {
+    std::int64_t x_mm = 0;
+    std::int64_t y_mm = 0;
+    std::int64_t z_mm = 0;
+    friend bool operator==(StandPoint const&, StandPoint const&) = default;
+};
+
+/// \brief The two stands a route runs between: the runner's own and the enemy's.
+struct RouteStands {
+    StandPoint own;
+    StandPoint enemy;
+    friend bool operator==(RouteStands const&, RouteStands const&) = default;
+};
+
 /// \brief Whether `route` meets Route's validity rules that need no map: policies.size() ==
 ///   approach.size() + ret.size() + 2, approach and ret each at most k_max_waypoints long, team 1
 ///   or 2, validateLoadout(Loadout{suit, weapons}), and 0 <= jet_off_pct < jet_on_pct <= 100 for
@@ -141,4 +149,4 @@ struct RouteScore {
     friend bool operator==(RouteScore const&, RouteScore const&) = default;
 };
 
-}  // namespace unbound::route_search
+}  // namespace unbound::route

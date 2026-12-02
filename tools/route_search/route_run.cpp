@@ -31,6 +31,7 @@
 #include "unbound/state/world.hpp"
 
 namespace unbound::route_search {
+using namespace unbound::route;
 namespace {
 
 /// \brief A feet position in world mm, as doubles for the follower's geometry.

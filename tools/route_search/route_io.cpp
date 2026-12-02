@@ -19,6 +19,7 @@
 #include "unbound/common/weapon/weapons.hpp"
 
 namespace unbound::route_search {
+using namespace unbound::route;
 namespace {
 
 using nlohmann::json;

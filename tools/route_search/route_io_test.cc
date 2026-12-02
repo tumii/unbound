@@ -13,11 +13,12 @@
 #include <vector>
 
 #include "gtest/gtest.h"
-#include "tools/route_search/route.hpp"
+#include "src/unbound/route/route.hpp"
 #include "tools/route_search/route_run.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 
 namespace unbound::route_search {
+using namespace unbound::route;
 namespace {
 
 RouteStands someStands() { return RouteStands{{-400000, 0, 0}, {400000, 1000, 2500}}; }

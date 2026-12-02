@@ -1,0 +1,20 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
+# Flag-run routes: the data, the closed-loop follower and its one-tick run over the pure stepWorld,
+# and the route JSON. Nothing in the game links it yet.
+
+# Route data: waypoints, leg policies, human limits, the route, its stands, its score and the
+# constants.
+cc_library(
+    name = "route",
+    srcs = ["route.cpp"],
+    hdrs = ["route.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+    ],
+)

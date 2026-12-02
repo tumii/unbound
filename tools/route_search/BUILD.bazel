@@ -6,20 +6,6 @@ load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 # seeded from a spawn grid and refined by a deterministic pattern search. Tool and test only;
 # nothing in the game links it.
 
-# Route data: waypoints, leg policies, human limits, the route, its score and the constants.
-cc_library(
-    name = "route",
-    testonly = True,
-    srcs = ["route.cpp"],
-    hdrs = ["route.hpp"],
-    visibility = ["//visibility:public"],
-    deps = [
-        "//unbound/common:suit",
-        "//unbound/common:weapon",
-        "//unbound/game:loadout",
-    ],
-)
-
 # The follower, the rollout through the pure stepWorld, the score ranking and the flat test course.
 cc_library(
     name = "route_run",
@@ -28,7 +14,7 @@ cc_library(
     hdrs = ["route_run.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        ":route",
+        "//src/unbound/route",
         "//src/unbound/physics:sim",
         "//src/unbound/physics:types",
         "//src/unbound/rules:spawn_state",
@@ -57,7 +43,7 @@ cc_library(
     hdrs = ["route_search.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        ":route",
+        "//src/unbound/route",
         ":route_run",
         "//src/unbound/rules:spawn_select",
         "//src/unbound/world:map_data",
@@ -73,7 +59,7 @@ cc_library(
     hdrs = ["route_io.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        ":route",
+        "//src/unbound/route",
         ":route_run",
         "//third_party/json",
         "//unbound/common:suit",
@@ -89,7 +75,7 @@ cc_binary(
     srcs = ["route_search_main.cpp"],
     data = ["//maps:all_ubdmaps"],
     deps = [
-        ":route",
+        "//src/unbound/route",
         ":route_io",
         ":route_run",
         ":route_search_lib",
@@ -103,7 +89,7 @@ cc_test(
     name = "route_test",
     srcs = ["route_test.cc"],
     deps = [
-        ":route",
+        "//src/unbound/route",
         ":route_run",
         "//unbound/common:weapon",
         "@googletest//:gtest",
@@ -115,7 +101,7 @@ cc_test(
     name = "route_run_test",
     srcs = ["route_run_test.cc"],
     deps = [
-        ":route",
+        "//src/unbound/route",
         ":route_run",
         ":route_search_lib",
         "//src/unbound/rules:spawn_select",
@@ -138,7 +124,7 @@ cc_test(
     name = "route_io_test",
     srcs = ["route_io_test.cc"],
     deps = [
-        ":route",
+        "//src/unbound/route",
         ":route_io",
         ":route_run",
         "//unbound/common:suit",
@@ -158,7 +144,7 @@ cc_test(
         "smoke",
     ],
     deps = [
-        ":route",
+        "//src/unbound/route",
         ":route_io",
         ":route_run",
         ":route_search_lib",

@@ -8,8 +8,8 @@
 #include <span>
 #include <vector>
 
+#include "src/unbound/route/route.hpp"
 #include "src/unbound/world/map_data.hpp"
-#include "tools/route_search/route.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/events.hpp"
@@ -19,26 +19,18 @@
 
 namespace unbound::route_search {
 
-/// \brief A flag stand's position, world mm.
-struct StandPoint {
-    std::int64_t x_mm = 0;
-    std::int64_t y_mm = 0;
-    std::int64_t z_mm = 0;
-    friend bool operator==(StandPoint const&, StandPoint const&) = default;
-};
-
-/// \brief The two stands a route runs between: the runner's own and the enemy's.
-struct RouteStands {
-    StandPoint own;
-    StandPoint enemy;
-    friend bool operator==(RouteStands const&, RouteStands const&) = default;
-};
+/// \brief The stall check's window, ticks.
+inline constexpr std::int32_t k_stall_window_ticks = 1000;
+/// \brief Plan motion over the stall window below which a rollout has stalled, mm.
+inline constexpr std::int64_t k_stall_min_motion_mm = 2000;
+/// \brief Armor a captured route may lose and stay in tier 5, percent of the settled armor.
+inline constexpr std::int32_t k_default_armor_budget_pct = 50;
 
 /// \brief The two stands a route of `team` runs between: own = the first stand of `team`, enemy =
 ///   the first stand of the other numbered team (3 - team), from initialFlags(map), mm.
 /// \pre team in {1, 2}.
 /// \detail Returns nullopt when either stand is missing (not a two-flag map). Pure.
-[[nodiscard]] std::optional<RouteStands> routeStands(GameMap const& map, std::uint8_t team);
+[[nodiscard]] std::optional<route::RouteStands> routeStands(GameMap const& map, std::uint8_t team);
 
 /// \brief The follower's memory between ticks: current leg, calls made on it, carrying, jet
 ///   hysteresis, pending disc, jump countdown, current yaw (unset until the first call).
@@ -59,7 +51,7 @@ struct FollowerState {
 /// \brief The follower's state at the start of `route`: leg 0, no ticks, not carrying, jet off,
 ///   disc_pending = policies[0].disc, no pending jump, yaw unset.
 /// \pre routeShapeValid(route).
-[[nodiscard]] FollowerState startFollower(Route const& route);
+[[nodiscard]] FollowerState startFollower(route::Route const& route);
 
 /// \brief This tick's input for `agent` following `route`; advances `*state`.
 /// \pre routeShapeValid(route); `agent` alive; `max_energy > 0`; `state` from startFollower and
@@ -90,16 +82,17 @@ struct FollowerState {
 ///   k_disc_aim_behind_mm behind the feet along the current yaw (rounded to mm); disc_pending
 ///   clears. Other calls carry no aim_target and no fire.
 ///   leg_ticks then counts this call.
-[[nodiscard]] PlayerInputState followRoute(Route const& route, RouteStands const& stands,
-                                           GameMap const& map, PlayerState const& agent,
-                                           std::int32_t max_energy, FollowerState* state);
+[[nodiscard]] PlayerInputState followRoute(route::Route const& route,
+                                           route::RouteStands const& stands, GameMap const& map,
+                                           PlayerState const& agent, std::int32_t max_energy,
+                                           FollowerState* state);
 
 /// \brief Applies one tick's flag events to the follower: a k_grabbed whose agent is `agent_id`
 ///   sets carrying and moves to the first return leg (leg A+1, the own-stand leg when R == 0),
 ///   leg_ticks 0, without touching disc_pending. Other events change nothing.
 /// \pre `route` is the one `state` follows.
-void noteFlagEvents(Route const& route, std::span<FlagEvent const> events, std::uint64_t agent_id,
-                    FollowerState* state);
+void noteFlagEvents(route::Route const& route, std::span<FlagEvent const> events,
+                    std::uint64_t agent_id, FollowerState* state);
 
 /// \brief Rollout settings. `armor_budget_pct` in [0, 100]; `keep_trace` fills
 /// RolloutResult::trace.
@@ -141,7 +134,7 @@ struct RouteTraceRow {
 
 /// \brief A rollout's score and, when RolloutOptions::keep_trace, its trace (else empty).
 struct RolloutResult {
-    RouteScore score;
+    route::RouteScore score;
     std::vector<RouteTraceRow> trace;
     friend bool operator==(RolloutResult const&, RolloutResult const&) = default;
 };
@@ -165,7 +158,7 @@ struct RolloutResult {
 ///   end_armor) * 100 <= start_armor * armor_budget_pct, else 4. Deterministic: equal inputs give
 ///   equal results.
 /// \todo ISSUE 26-12-01-13 Route search: stall end untested
-[[nodiscard]] RolloutResult rollRoute(GameMap const& map, Route const& route,
+[[nodiscard]] RolloutResult rollRoute(GameMap const& map, route::Route const& route,
                                       RolloutOptions const& options);
 
 /// \brief Strict ranking of two scores: true when `a` ranks above `b`.
@@ -174,7 +167,7 @@ struct RolloutResult {
 ///   smaller capture_tick - grab_tick, then smaller capture_tick. Tiers 2-3: smaller
 ///   min_gap_home_mm, then smaller grab_tick. Tiers 0-1: smaller min_gap_enemy_mm. False when
 ///   none of these differ (irreflexive, asymmetric, transitive).
-[[nodiscard]] bool betterScore(RouteScore const& a, RouteScore const& b);
+[[nodiscard]] bool betterScore(route::RouteScore const& a, route::RouteScore const& b);
 
 /// \brief A flat 2 km x 2 km course for tests: terrain at z 0, team 1's stand at (-400 m, 0, 0),
 ///   team 2's at (+400 m, 0, 0), one circle spawn zone of radius 50 m per team centred 100 m
