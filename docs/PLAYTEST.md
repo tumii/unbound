@@ -255,6 +255,15 @@ Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
   - Correct: the route is a recognisable sweep (out wide, around behind the enemy flag, ski home), the return time is in the 20-30 s range of the gametypes "routes" row, and a skilled human can fly it.
   - Wrong: the route hugs a wall, needs a turn faster than a human can make, or the "landings" visibly cost armor that the score does not show.
   - Over-corrected: a route so conservative that the return time is far above the classic route's.
+- P-MOV-35 Route replay video: judge a found route as a video.
+  1. `bazel run //tools/route_search:route_search -- --map katabatic_ta --out generated/routes/katabatic_ta.json`
+  2. `bazel run //tools/route_replay:route_replay -- --route generated/routes/katabatic_ta.json --out generated/routes/katabatic_ta.ubreplay`; its `return_ms` equals step 1's.
+  3. `./play --replay generated/routes/katabatic_ta.ubreplay`: watch at 100 %, then at 25 % around the grab and the capture.
+  4. `./play --replay generated/routes/katabatic_ta.ubreplay --capture generated/routes/kata_frames --capture-view third`, then `python3 tools/capture/mux.py generated/routes/kata_frames generated/routes/katabatic_ta.mp4`; play the mp4.
+  Results:
+  - Correct: opens on katabatic_ta with the runner followed from the start; a brief fall onto the spawn (the settle), then ski and jet along the route, enemy flag taken, carried home, capped; length about grab + return + 2 s; jet flame and ski pose show.
+  - Wrong: does not open, wrong map, or a free camera with no runner followed; teleports or stutter (a recording gap); flag not taken or not carried although step 1 reports a capture; no jet or ski presentation (missing fold).
+  - Also note for P-MOV-34: whether the route looks humanly flyable (turns, landings) and whether the armor loss is visible.
 - P-WPN-53 Laser off while the left hand is busy: `./play --host`, `testbed`, bots on, third person (C) unless stated; laser = middle mouse held.
   - Medium, loadout melee sword, shotgun, chaingun S, chaingun M; shotgun drawn, hold middle mouse, fire. Correct: the beam and the pointing arm vanish at the shot, the left hand works the breech with no beam, about a second later the beam is back by itself while you keep holding. Wrong: a beam leaving the hand at the breech, pointing forward or sweeping; the laser not back until you release and press again. Over: the beam gone while the hand is free (chaingun S firing with the laser held), or flickering with no reload running. First person, same: no beam line from the screen edge during the break.
   - Same suit with a pistol instead of the shotgun: empty the magazine or press R with the laser held. The beam is off during the magazine change and back right after; single shots with a full magazine keep the beam.
