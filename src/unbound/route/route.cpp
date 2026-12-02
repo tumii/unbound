@@ -1,10 +1,10 @@
 /// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-#include "tools/route_search/route.hpp"
+#include "src/unbound/route/route.hpp"
 
 #include "unbound/game/loadout.hpp"
 
-namespace unbound::route_search {
+namespace unbound::route {
 
 bool routeShapeValid(Route const& route) {
     if (route.approach.size() > k_max_waypoints || route.ret.size() > k_max_waypoints) return false;
@@ -17,4 +17,4 @@ bool routeShapeValid(Route const& route) {
     return true;
 }
 
-}  // namespace unbound::route_search
+}  // namespace unbound::route

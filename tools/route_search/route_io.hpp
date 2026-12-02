@@ -9,7 +9,7 @@
 #include <string_view>
 #include <variant>
 
-#include "tools/route_search/route.hpp"
+#include "src/unbound/route/route.hpp"
 #include "tools/route_search/route_run.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 
@@ -30,13 +30,13 @@ namespace unbound::route_search {
 ///   "lost_body"}). Key order is not part of the contract. `stands` gives spawn_yaw_deg's leg-0
 ///   target when the route has no approach waypoint.
 /// \pre The route's suit and weapons are valid enum values.
-[[nodiscard]] std::string routeToJson(Route const& route, RouteStands const& stands,
-                                      std::optional<RouteScore> const& score);
+[[nodiscard]] std::string routeToJson(route::Route const& route, route::RouteStands const& stands,
+                                      std::optional<route::RouteScore> const& score);
 
 /// \brief A parsed route file: the route, the stored score when present, or an error.
 struct RouteParse {
-    std::optional<Route> route;
-    std::optional<RouteScore> score;
+    std::optional<route::Route> route;
+    std::optional<route::RouteScore> score;
     std::string error;
 };
 
