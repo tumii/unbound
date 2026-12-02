@@ -14,11 +14,11 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/route/route.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
-#include "tools/route_search/route.hpp"
 #include "tools/route_search/route_search.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/units.hpp"
@@ -30,6 +30,7 @@
 #include "unbound/state/events.hpp"
 
 namespace unbound::route_search {
+using namespace unbound::route;
 namespace {
 
 constexpr std::int64_t k_own_x = -400000;

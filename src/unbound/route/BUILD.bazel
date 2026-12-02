@@ -1,0 +1,60 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
+# Flag-run routes: the data, the closed-loop follower and its one-tick run over the pure stepWorld,
+# and the route JSON. Nothing in the game links it yet.
+
+# Route data: waypoints, leg policies, human limits, the route, its stands, its score and the
+# constants.
+cc_library(
+    name = "route",
+    srcs = ["route.cpp"],
+    hdrs = ["route.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+    ],
+)
+
+# The stands of a route, the closed-loop follower, its leg rules and the one-tick run stepper.
+cc_library(
+    name = "follow",
+    srcs = ["route_follow.cpp"],
+    hdrs = ["route_follow.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":route",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/rules:spawn_state",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:spawn_surface",
+        "//unbound/common:angle",
+        "//unbound/common:units",
+        "//unbound/game:loadout",
+        "//unbound/game:shield",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:events",
+        "//unbound/state:flag",
+        "//unbound/state:rules",
+        "//unbound/state:world",
+    ],
+)
+
+# The route JSON file.
+cc_library(
+    name = "file",
+    srcs = ["route_file.cpp"],
+    hdrs = ["route_file.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":route",
+        "//third_party/json",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+    ],
+)

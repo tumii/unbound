@@ -17,9 +17,10 @@
 #include <variant>
 #include <vector>
 
+#include "src/unbound/route/route.hpp"
+#include "src/unbound/route/route_file.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/world/map_data.hpp"
-#include "tools/route_search/route.hpp"
 #include "tools/route_search/route_io.hpp"
 #include "tools/route_search/route_run.hpp"
 #include "tools/route_search/route_search.hpp"
@@ -29,6 +30,7 @@ namespace {
 
 using namespace unbound;
 using namespace unbound::route_search;
+using namespace unbound::route;
 
 /// \brief `path` resolved against $BUILD_WORKING_DIRECTORY when set (bazel run), else as given.
 std::filesystem::path resolvePath(std::string const& path) {

@@ -1051,13 +1051,21 @@ tools/course_dims -> state
 tools/course_dims -> game
 tools/course_dims -> kinematics
 
+# route: flag-run routes, the data, the closed-loop follower and its one-tick run over the pure stepWorld, and the route JSON.
+route -> physics
+route -> rules
+route -> world
+route -> state
+route -> game
+route -> json
+
 # tools/route_search: headless flag-run route search over the pure stepWorld (tool only; nothing in the game links it).
 tools/route_search -> physics
 tools/route_search -> rules
 tools/route_search -> world
 tools/route_search -> state
 tools/route_search -> game
-tools/route_search -> json
+tools/route_search -> route
 
 # tools/scene_replay: scene scripts run through a GameHost and recorded as server replays. It reuses
 # the scene runner and drives the server, the loopback link and the replay recorder headless.
