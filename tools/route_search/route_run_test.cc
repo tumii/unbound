@@ -5,6 +5,8 @@
 
 #include "tools/route_search/route_run.hpp"
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -18,6 +20,7 @@
 #include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/region.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
 #include "tools/route_search/route_search.hpp"
 #include "unbound/common/angle.hpp"
@@ -74,6 +77,52 @@ std::uint16_t yawTo(std::int64_t fx, std::int64_t fy, std::int64_t tx, std::int6
 
 int yawDelta(std::uint16_t a, std::uint16_t b) {
     return static_cast<int>(static_cast<std::int16_t>(static_cast<std::uint16_t>(b - a)));
+}
+
+// The k_high candidates, computed from legalSpawnGrid's documented rule: per serving zone, the
+// fractions (2i+1)/16 of its bounding box on both axes (y outer, x inner), rounded to whole mm,
+// kept where spawnPickAllowed accepts them.
+std::vector<std::vector<RouteWaypoint>> legalFineGrid(GameMap const& map, std::uint8_t team) {
+    std::vector<std::vector<RouteWaypoint>> zones;
+    for (SpawnZone const& z : map.spawn_zones) {
+        if (z.team_id != team && z.team_id != 0) continue;
+        double x0 = 0.0;
+        double x1 = 0.0;
+        double y0 = 0.0;
+        double y1 = 0.0;
+        if (z.footprint.shape == RegionShape::k_circle) {
+            x0 = z.footprint.center_x_mm - z.footprint.radius_mm;
+            x1 = z.footprint.center_x_mm + z.footprint.radius_mm;
+            y0 = z.footprint.center_y_mm - z.footprint.radius_mm;
+            y1 = z.footprint.center_y_mm + z.footprint.radius_mm;
+        } else if (z.footprint.shape == RegionShape::k_polygon && z.footprint.point_count > 0) {
+            RegionPoint const& p0 = map.region_points[z.footprint.first_point];
+            x0 = x1 = p0.x_mm;
+            y0 = y1 = p0.y_mm;
+            for (std::uint32_t k = 0; k < z.footprint.point_count; ++k) {
+                RegionPoint const& p = map.region_points[z.footprint.first_point + k];
+                x0 = std::min(x0, p.x_mm);
+                x1 = std::max(x1, p.x_mm);
+                y0 = std::min(y0, p.y_mm);
+                y1 = std::max(y1, p.y_mm);
+            }
+        } else {
+            continue;
+        }
+        std::vector<RouteWaypoint> legal;
+        for (int j = 0; j < 8; ++j) {
+            for (int i = 0; i < 8; ++i) {
+                RouteWaypoint const w{std::llround(x0 + (x1 - x0) * (2 * i + 1) / 16.0),
+                                      std::llround(y0 + (y1 - y0) * (2 * j + 1) / 16.0)};
+                if (spawnPickAllowed(map, team, {}, static_cast<double>(w.x_mm),
+                                     static_cast<double>(w.y_mm), {}, 0.0)) {
+                    legal.push_back(w);
+                }
+            }
+        }
+        zones.push_back(std::move(legal));
+    }
+    return zones;
 }
 
 // routeStands
@@ -140,7 +189,82 @@ TEST(LegalSpawnGrid, NoZoneForTheTeamGivesEmpty) {
     EXPECT_FALSE(legalSpawnGrid(map, 1).empty());
 }
 
+TEST(LegalSpawnGrid, DefaultGridIsEven) {
+    for (std::uint8_t team : {std::uint8_t{1}, std::uint8_t{2}}) {
+        EXPECT_EQ(legalSpawnGrid(course(), team),
+                  legalSpawnGrid(course(), team, SpawnGrid::k_even));
+    }
+}
+
+TEST(LegalSpawnGrid, HighPointsAreAllowed) {
+    for (std::uint8_t team : {std::uint8_t{1}, std::uint8_t{2}}) {
+        std::vector<RouteWaypoint> const grid = legalSpawnGrid(course(), team, SpawnGrid::k_high);
+        ASSERT_FALSE(grid.empty());
+        for (RouteWaypoint const& p : grid) {
+            EXPECT_TRUE(spawnPickAllowed(course(), team, {}, static_cast<double>(p.x_mm),
+                                         static_cast<double>(p.y_mm), {}, 0.0));
+        }
+    }
+}
+
+TEST(LegalSpawnGrid, HighKeepsTheDocumentedShareOfEachZonesLegalFinePoints) {
+    for (std::uint8_t team : {std::uint8_t{1}, std::uint8_t{2}}) {
+        std::size_t expected = 0;
+        for (std::vector<RouteWaypoint> const& legal : legalFineGrid(course(), team)) {
+            expected += (legal.size() * 20 + 99) / 100;
+        }
+        EXPECT_EQ(legalSpawnGrid(course(), team, SpawnGrid::k_high).size(), expected)
+            << "team " << int{team};
+    }
+}
+
+TEST(LegalSpawnGrid, HighPointsAreLegalFinePoints) {
+    for (std::uint8_t team : {std::uint8_t{1}, std::uint8_t{2}}) {
+        std::vector<RouteWaypoint> all;
+        for (std::vector<RouteWaypoint> const& legal : legalFineGrid(course(), team)) {
+            all.insert(all.end(), legal.begin(), legal.end());
+        }
+        for (RouteWaypoint const& p : legalSpawnGrid(course(), team, SpawnGrid::k_high)) {
+            EXPECT_NE(std::find(all.begin(), all.end(), p), all.end())
+                << "team " << int{team} << " (" << p.x_mm << ", " << p.y_mm << ")";
+        }
+    }
+}
+
+TEST(LegalSpawnGrid, HighOnLevelGroundIsTheFirstLegalPointsInGridOrder) {
+    // The flat course has one height everywhere, so ties keep grid order (y outer, x inner).
+    for (std::uint8_t team : {std::uint8_t{1}, std::uint8_t{2}}) {
+        std::vector<RouteWaypoint> expected;
+        for (std::vector<RouteWaypoint> const& legal : legalFineGrid(course(), team)) {
+            std::size_t const keep = (legal.size() * 20 + 99) / 100;
+            expected.insert(expected.end(), legal.begin(),
+                            legal.begin() + static_cast<std::ptrdiff_t>(keep));
+        }
+        EXPECT_EQ(legalSpawnGrid(course(), team, SpawnGrid::k_high), expected);
+    }
+}
+
+TEST(LegalSpawnGrid, HighWithNoZoneForTheTeamGivesEmpty) {
+    GameMap map = flatFlagCourse();
+    std::erase_if(map.spawn_zones, [](SpawnZone const& z) { return z.team_id == 2; });
+    EXPECT_TRUE(legalSpawnGrid(map, 2, SpawnGrid::k_high).empty());
+    EXPECT_FALSE(legalSpawnGrid(map, 1, SpawnGrid::k_high).empty());
+}
+
 // seedRoutes
+
+TEST(SeedRoutes, EachGridGives112SeedsPerSpawnPointInGridOrder) {
+    for (SpawnGrid g : {SpawnGrid::k_even, SpawnGrid::k_high}) {
+        std::vector<RouteWaypoint> const grid = legalSpawnGrid(course(), 1, g);
+        std::vector<Route> const seeds =
+            seedRoutes(course(), "flat", 1, suit::SuitType::k_light, g);
+        ASSERT_EQ(seeds.size(), grid.size() * 112);
+        for (std::size_t i = 0; i < seeds.size(); ++i) {
+            EXPECT_EQ(seeds[i].spawn_x_mm, grid[i / 112].x_mm) << "seed " << i;
+            EXPECT_EQ(seeds[i].spawn_y_mm, grid[i / 112].y_mm) << "seed " << i;
+        }
+    }
+}
 
 TEST(SeedRoutes, SizeIsGridTimes112AndEverySeedIsValid) {
     std::vector<RouteWaypoint> const grid = legalSpawnGrid(course(), 1);
@@ -509,6 +633,88 @@ TEST(NoteFlagEvents, OtherAgentsGrabAndCapturesChangeNothing) {
     };
     noteFlagEvents(r, events, 0, &f);
     EXPECT_EQ(f, before);
+}
+
+// searchRouteGrids (seeds only)
+
+SearchOptions seedsOnly(std::int32_t jobs) {
+    SearchOptions o;
+    o.jobs = jobs;
+    o.max_rollouts_per_start = 0;
+    return o;
+}
+
+SearchResult const& singleGrid(SpawnGrid g) {
+    static SearchResult const* const k_even = [] {
+        SearchOptions o = seedsOnly(8);
+        o.grid = SpawnGrid::k_even;
+        return new SearchResult(searchRoute(course(), "flat", o));
+    }();
+    static SearchResult const* const k_high = [] {
+        SearchOptions o = seedsOnly(8);
+        o.grid = SpawnGrid::k_high;
+        return new SearchResult(searchRoute(course(), "flat", o));
+    }();
+    return g == SpawnGrid::k_even ? *k_even : *k_high;
+}
+
+SearchResult const& bothGrids() {
+    static SearchResult const* const k_r = [] {
+        std::array<SpawnGrid, 2> const grids = {SpawnGrid::k_even, SpawnGrid::k_high};
+        return new SearchResult(searchRouteGrids(course(), "flat", seedsOnly(8), grids));
+    }();
+    return *k_r;
+}
+
+TEST(SearchRoute, ResultNamesItsGrid) {
+    EXPECT_EQ(singleGrid(SpawnGrid::k_even).grid, SpawnGrid::k_even);
+    EXPECT_EQ(singleGrid(SpawnGrid::k_high).grid, SpawnGrid::k_high);
+}
+
+TEST(SearchRouteGrids, OneEntryEqualsSearchRouteWithThatGrid) {
+    for (SpawnGrid g : {SpawnGrid::k_even, SpawnGrid::k_high}) {
+        std::array<SpawnGrid, 1> const grids = {g};
+        EXPECT_EQ(searchRouteGrids(course(), "flat", seedsOnly(8), grids), singleGrid(g));
+    }
+}
+
+TEST(SearchRouteGrids, RolloutsAndSeedTiersAreSumsOverTheGrids) {
+    SearchResult const& even = singleGrid(SpawnGrid::k_even);
+    SearchResult const& high = singleGrid(SpawnGrid::k_high);
+    EXPECT_EQ(bothGrids().rollouts, even.rollouts + high.rollouts);
+    for (std::size_t t = 0; t < even.seed_tiers.size(); ++t) {
+        EXPECT_EQ(bothGrids().seed_tiers[t], even.seed_tiers[t] + high.seed_tiers[t])
+            << "tier " << t;
+    }
+}
+
+TEST(SearchRouteGrids, KeepsTheBetterSearchWithTiesToTheEarlierEntry) {
+    SearchResult const& even = singleGrid(SpawnGrid::k_even);
+    SearchResult const& high = singleGrid(SpawnGrid::k_high);
+    SearchResult const& kept = betterScore(high.score, even.score) ? high : even;
+    EXPECT_EQ(bothGrids().score, kept.score);
+    EXPECT_EQ(bothGrids().route, kept.route);
+    EXPECT_EQ(bothGrids().grid, kept.grid);
+    RouteScore const& best_seed = betterScore(high.best_seed_score, even.best_seed_score)
+                                      ? high.best_seed_score
+                                      : even.best_seed_score;
+    EXPECT_EQ(bothGrids().best_seed_score, best_seed);
+    EXPECT_FALSE(betterScore(bothGrids().best_seed_score, bothGrids().score));
+}
+
+TEST(SearchRouteGrids, OrderMattersOnlyOnTies) {
+    std::array<SpawnGrid, 2> const reversed = {SpawnGrid::k_high, SpawnGrid::k_even};
+    SearchResult const flipped = searchRouteGrids(course(), "flat", seedsOnly(8), reversed);
+    EXPECT_FALSE(betterScore(flipped.score, bothGrids().score));
+    EXPECT_FALSE(betterScore(bothGrids().score, flipped.score));
+    EXPECT_EQ(flipped.rollouts, bothGrids().rollouts);
+    EXPECT_EQ(flipped.seed_tiers, bothGrids().seed_tiers);
+}
+
+TEST(SearchRouteGrids, IndependentOfJobs) {
+    std::array<SpawnGrid, 2> const grids = {SpawnGrid::k_even, SpawnGrid::k_high};
+    EXPECT_EQ(searchRouteGrids(course(), "flat", seedsOnly(1), grids),
+              searchRouteGrids(course(), "flat", seedsOnly(4), grids));
 }
 
 // rollRoute

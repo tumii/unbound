@@ -16,6 +16,7 @@
 #include "src/unbound/route/route.hpp"
 #include "src/unbound/route/route_file.hpp"
 #include "tools/route_search/route_run.hpp"
+#include "tools/route_search/route_search.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 
 namespace unbound::route_search {
@@ -299,6 +300,24 @@ TEST(ParseRouteArgs, RepeatedFlagLastWins) {
     EXPECT_EQ(a.team, 1);
     EXPECT_EQ(a.jobs, 7);
     EXPECT_EQ(a.trace_file, "y");
+}
+
+TEST(ParseRouteArgs, SpawnGridValues) {
+    using V = std::vector<SpawnGrid>;
+    EXPECT_EQ(parseOk({"--map", "m", "--spawn-grid", "even"}).spawn_grids, V{SpawnGrid::k_even});
+    EXPECT_EQ(parseOk({"--map", "m", "--spawn-grid", "high"}).spawn_grids, V{SpawnGrid::k_high});
+    EXPECT_EQ(parseOk({"--map", "m", "--spawn-grid", "both"}).spawn_grids,
+              (V{SpawnGrid::k_even, SpawnGrid::k_high}));
+    EXPECT_EQ(parseOk({"--map", "m"}).spawn_grids, (V{SpawnGrid::k_even, SpawnGrid::k_high}));
+    EXPECT_EQ(parseOk({"--map", "m", "--spawn-grid", "high", "--spawn-grid", "even"}).spawn_grids,
+              V{SpawnGrid::k_even});
+}
+
+TEST(ParseRouteArgs, SpawnGridErrors) {
+    EXPECT_EQ(parseErr({"--map", "m", "--spawn-grid", "x"}), "invalid value for --spawn-grid: 'x'");
+    EXPECT_EQ(parseErr({"--map", "m", "--spawn-grid", "Both"}),
+              "invalid value for --spawn-grid: 'Both'");
+    EXPECT_EQ(parseErr({"--map", "m", "--spawn-grid"}), "missing value for --spawn-grid");
 }
 
 }  // namespace
