@@ -305,5 +305,17 @@ TEST(RouteReplayLine, Neither) {
         routeReplayLine(lineRoute(), res, "o.ubreplay"));
 }
 
+TEST(RouteReplayLine, SuitTokenFollowsRouteSuit) {
+    RouteReplayResult res;
+    res.settle_ticks = 1;
+    res.run_ticks = 40;
+    res.end = RouteReplayEnd::k_lost_body;
+    route::Route r = lineRoute();
+    r.suit = suit::SuitType::k_medium;
+    EXPECT_NE(std::string::npos, routeReplayLine(r, res, "o.ubreplay").find(" suit=medium "));
+    r.suit = suit::SuitType::k_heavy;
+    EXPECT_NE(std::string::npos, routeReplayLine(r, res, "o.ubreplay").find(" suit=heavy "));
+}
+
 }  // namespace
 }  // namespace unbound::route_replay
