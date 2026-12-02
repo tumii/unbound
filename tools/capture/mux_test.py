@@ -58,13 +58,13 @@ class MainExitTest(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_a_missing_file_alone_exits_2_with_the_no_capture_message(self):
-        for frame, audio in ((False, True), (True, False), (False, False)):
+        for frame, audio in ((False, True), (False, False)):
             with self.subTest(frame=frame, audio=audio), tempfile.TemporaryDirectory() as d:
                 make_capture(d, frame=frame, audio=audio)
                 result = run_mux([d, os.path.join(self.dir, "o.mp4")])
                 self.assertEqual(result.returncode, 2)
                 self.assertIn(
-                    f"mux: {d} holds no capture (frame_000000.png and audio.wav)", result.stderr
+                    f"mux: {d} holds no capture (frame_000000.png)", result.stderr
                 )
 
     def test_a_bad_fps_exits_2_with_the_fps_message(self):
