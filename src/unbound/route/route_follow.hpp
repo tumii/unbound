@@ -146,6 +146,7 @@ struct RouteStepResult {
 };
 
 /// \brief Steps `run` by one tick.
+/// \todo ISSUE 26-12-02-01 Route stepper: "equal results and next runs" has no checkable meaning
 /// \pre routeShapeValid(route); `run` came from startRouteRun(map, route) and changed only through
 ///   stepRouteRun with the same map and route; routeRunner(*run) != nullptr.
 /// \detail A settle tick (routeSettling(*run)): input = a default PlayerInputState with

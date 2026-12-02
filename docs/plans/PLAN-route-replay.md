@@ -1,6 +1,6 @@
 # PLAN-route-replay: a route file to a .ubreplay
 
-Status: ready (starts after PLAN-route-library merges)
+Status: ready
 Pair: low
 Backlog source: none. Developer decision in a planning session, 2026-12-02 (quoted in `PLAN-route-library.md`'s Goal). Series: `docs/plans/PLAN-RUNWAY-flag-run-routes.md` (RR-1 part 2 of 2).
 Concept sources: guidance/unbound - gametypes.csv "routes" (exit routes approx 20 s); guidance/unbound - movement.csv "achivable speeds?" (>300 km/h on good CTF routes). The human judges a route's video against these rows; the tool itself changes no behaviour.
