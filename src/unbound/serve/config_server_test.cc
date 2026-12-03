@@ -34,13 +34,18 @@
 #include "src/unbound/replay/recording_session.hpp"
 #include "src/unbound/replay/replay_codec.hpp"
 #include "src/unbound/replay/replay_format.hpp"
+#include "src/unbound/route/route.hpp"
+#include "src/unbound/route/route_file.hpp"
 #include "src/unbound/serve/first_start.hpp"
 #include "src/unbound/serve/model_shot_spec.hpp"
+#include "src/unbound/serve/route_view.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/map_catalog.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/region.hpp"
+#include "src/unbound/world/spawn_zone.hpp"
 #include "unbound/common/color.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/projectile_palette.hpp"
@@ -2331,6 +2336,203 @@ TEST(ReplayRoutesTest, ThePreviewedFileStaysOpenUntilItsModificationTimeChanges)
             responseBody(httpRequest(port, "POST", "/replay_overview", name + " 0"));
         EXPECT_NE(reopened, first);
         expectOverviewAgentsAt(reopened, shifted_copy, map_path, 0);
+    });
+}
+
+// -- The routes tab's routes ---------------------------------------
+
+// A flat floor with team 1's stand at (-4 m, 0, 0), team 2's at (+4 m, 0, 0) and a 1 m spawn
+// circle per team 2.5 m behind its stand; region index built.
+GameMap twoStandFloor() {
+    GameMap map = flatFloor();
+    map.objectives.push_back({.kind = ObjectiveKind::k_flag_stand, .team_id = 1, .x_mm = -4000.0});
+    map.objectives.push_back({.kind = ObjectiveKind::k_flag_stand, .team_id = 2, .x_mm = 4000.0});
+    for (std::uint8_t team : {std::uint8_t{1}, std::uint8_t{2}}) {
+        SpawnZone zone;
+        zone.footprint.shape = RegionShape::k_circle;
+        zone.footprint.center_x_mm = team == 1 ? -6500.0 : 6500.0;
+        zone.footprint.radius_mm = 1000.0;
+        zone.team_id = team;
+        map.spawn_zones.push_back(zone);
+    }
+    map.flag_modes.two_flag = true;
+    buildRegionIndex(&map);
+    return map;
+}
+
+// A team-1 route on `map` spawning at (x, 0), no waypoints.
+route::Route viewRoute(std::string const& map, std::int64_t spawn_x_mm) {
+    route::Route r;
+    r.map_name = map;
+    r.team = 1;
+    r.spawn_x_mm = spawn_x_mm;
+    r.policies = {route::LegPolicy{}, route::LegPolicy{}};
+    return r;
+}
+
+struct RouteDirs {
+    ReplayDirs base;
+    std::string routes;
+};
+
+// replayDirs plus a routes dir; the maps dir also holds "flat2.ubdmap" (twoStandFloor).
+RouteDirs routeDirs(std::string const& name) {
+    RouteDirs dirs{replayDirs(name), tempConfigDir((name + "_routes").c_str())};
+    std::filesystem::create_directories(dirs.routes);
+    saveMap(twoStandFloor(), dirs.base.maps + "/flat2.ubdmap");
+    return dirs;
+}
+
+void writeRouteFile(RouteDirs const& dirs, std::string const& file, route::Route const& r) {
+    std::ofstream out(dirs.routes + "/" + file, std::ios::binary);
+    out << route::routeToJson(r, route::RouteStands{{-4000, 0, 0}, {4000, 0, 0}}, std::nullopt);
+}
+
+// withReplayPanel with servePanel's routes_dir set.
+void withRoutePanel(RouteDirs const& dirs, std::function<void(std::uint16_t port)> const& body) {
+    std::optional<ConfigServer> server;
+    try {
+        server.emplace(0);
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback TCP here: " << e.what();
+    }
+    std::uint16_t const port = server->port();
+    std::thread serve_thread([&] {
+        server->servePanel(
+            dirs.base.config, [](StartAction const&) { return "launched (test)"; },
+            dirs.base.replays, dirs.base.maps, {}, dirs.routes);
+    });
+    body(port);
+    auto const quit = httpRequest(port, "POST", "/start", "quit");
+    ASSERT_TRUE(quit.has_value());
+    serve_thread.join();
+}
+
+TEST(RouteRoutesTest, GetRoutesListsTheRoutesDir) {
+    RouteDirs const dirs = routeDirs("route_routes_listing");
+    writeRouteFile(dirs, "r.json", viewRoute("flat2", -6500));
+    withRoutePanel(dirs, [&](std::uint16_t port) {
+        auto const listing = httpRequest(port, "GET", "/routes");
+        ASSERT_TRUE(listing.has_value());
+        EXPECT_TRUE(hasStatus(*listing, "200")) << *listing;
+        EXPECT_NE(listing->find("application/json"), std::string::npos);
+        std::string const body = responseBody(listing);
+        EXPECT_NE(body.find(R"("ok":true)"), std::string::npos) << body;
+        EXPECT_NE(body.find(R"("file":"r.json")"), std::string::npos) << body;
+        EXPECT_NE(body.find(R"("map":"flat2")"), std::string::npos) << body;
+    });
+}
+
+TEST(RouteRoutesTest, RouteMapOfAnExistingMapCarriesTerrainStandsAndTeamColours) {
+    RouteDirs const dirs = routeDirs("route_routes_map");
+    withRoutePanel(dirs, [&](std::uint16_t port) {
+        auto const map = httpRequest(port, "POST", "/route_map", " flat2\n");
+        ASSERT_TRUE(map.has_value());
+        EXPECT_TRUE(hasStatus(*map, "200")) << *map;
+        std::string const body = responseBody(map);
+        EXPECT_NE(body.find(R"({"ok":true)"), std::string::npos) << body;
+        std::string const stands = serve::routeStandsJson(twoStandFloor());
+        EXPECT_NE(body.find("\"stands\":" + stands), std::string::npos) << body;
+        std::size_t const colors = body.find(R"("team_colors":[")");
+        ASSERT_NE(colors, std::string::npos) << body;
+        std::string const list = body.substr(colors, body.find(']', colors) - colors);
+        EXPECT_EQ(countOf(list, "\"#"), 2u) << list;
+    });
+}
+
+TEST(RouteRoutesTest, RouteMapOfABadStemOrAMissingMapSaysNotFound) {
+    RouteDirs const dirs = routeDirs("route_routes_map_bad");
+    withRoutePanel(dirs, [&](std::uint16_t port) {
+        std::string const missing = responseBody(httpRequest(port, "POST", "/route_map", "nomap"));
+        EXPECT_EQ(missing, R"({"ok":false,"error":"map 'nomap' not found"})");
+        for (char const* stem : {"../flat2", "a/flat2", "a\\flat2", ""}) {
+            std::string const body = responseBody(httpRequest(port, "POST", "/route_map", stem));
+            EXPECT_NE(body.find(R"("ok":false)"), std::string::npos) << stem << ": " << body;
+            EXPECT_NE(body.find("not found"), std::string::npos) << stem << ": " << body;
+        }
+    });
+}
+
+TEST(RouteRoutesTest, RouteRolloutOfALegalRouteIsTheViewRunAsJson) {
+    RouteDirs const dirs = routeDirs("route_routes_rollout");
+    route::Route const r = viewRoute("flat2", -6500);
+    writeRouteFile(dirs, "ok.json", r);
+    withRoutePanel(dirs, [&](std::uint16_t port) {
+        auto const rollout = httpRequest(port, "POST", "/route_rollout", " ok.json\n");
+        ASSERT_TRUE(rollout.has_value());
+        EXPECT_TRUE(hasStatus(*rollout, "200")) << rollout->substr(0, 200);
+        GameMap const map = loadMap(dirs.base.maps + "/flat2.ubdmap");
+        EXPECT_EQ(responseBody(rollout),
+                  serve::routeRolloutJson("ok.json", serve::runRouteForView(map, r)));
+    });
+}
+
+TEST(RouteRoutesTest, RouteRolloutRefusesABadOrMissingName) {
+    RouteDirs const dirs = routeDirs("route_routes_rollout_name");
+    writeRouteFile(dirs, "ok.json", viewRoute("flat2", -6500));
+    withRoutePanel(dirs, [&](std::uint16_t port) {
+        for (char const* name : {"../ok.json", "ok.txt", "missing.json", ""}) {
+            EXPECT_EQ(responseBody(httpRequest(port, "POST", "/route_rollout", name)),
+                      R"({"ok":false,"error":"bad route name"})")
+                << name;
+        }
+    });
+}
+
+TEST(RouteRoutesTest, RouteRolloutOfABrokenFileGivesTheParseError) {
+    RouteDirs const dirs = routeDirs("route_routes_rollout_broken");
+    std::string const broken = R"({"map": 3})";
+    {
+        std::ofstream out(dirs.routes + "/broken.json", std::ios::binary);
+        out << broken;
+    }
+    std::string const error = route::parseRouteJson(broken).error;
+    ASSERT_FALSE(error.empty());
+    withRoutePanel(dirs, [&](std::uint16_t port) {
+        std::string const body =
+            responseBody(httpRequest(port, "POST", "/route_rollout", "broken.json"));
+        EXPECT_NE(body.find(R"("ok":false)"), std::string::npos) << body;
+        if (error.find_first_of("\"\\") == std::string::npos) {
+            EXPECT_NE(body.find(error), std::string::npos) << body;
+        }
+    });
+}
+
+TEST(RouteRoutesTest, RouteRolloutOfAMissingMapSaysNotFound) {
+    RouteDirs const dirs = routeDirs("route_routes_rollout_nomap");
+    writeRouteFile(dirs, "nomap.json", viewRoute("nomap", -6500));
+    withRoutePanel(dirs, [&](std::uint16_t port) {
+        EXPECT_EQ(responseBody(httpRequest(port, "POST", "/route_rollout", "nomap.json")),
+                  R"({"ok":false,"error":"map 'nomap' not found"})");
+    });
+}
+
+TEST(RouteRoutesTest, RouteRolloutOfASpawnOutsideEveryZoneIsRefused) {
+    RouteDirs const dirs = routeDirs("route_routes_rollout_spawn");
+    writeRouteFile(dirs, "outside.json", viewRoute("flat2", 0));
+    withRoutePanel(dirs, [&](std::uint16_t port) {
+        EXPECT_EQ(responseBody(httpRequest(port, "POST", "/route_rollout", "outside.json")),
+                  R"({"ok":false,"error":"route spawn is not a legal spawn point"})");
+    });
+}
+
+TEST(ConfigServerTest, PageHasTheRoutesSubTabAfterRecordingAndItsPage) {
+    std::string const config_dir = tempConfigDir("config_server_test_routes_tab");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const page = httpRequest(port, "GET", "/");
+        ASSERT_TRUE(page.has_value());
+        std::size_t const recording = page->find("data-page=\"recording\"");
+        std::size_t const routes = page->find("data-page=\"routes\"");
+        ASSERT_NE(recording, std::string::npos);
+        ASSERT_NE(routes, std::string::npos);
+        EXPECT_GT(routes, recording);
+        EXPECT_NE(page->find("id=\"page-routes\""), std::string::npos);
+        std::size_t const sections = page->find("sectionPages");
+        ASSERT_NE(sections, std::string::npos);
+        std::size_t const record = page->find("record:", sections);
+        ASSERT_NE(record, std::string::npos);
+        std::string const list = page->substr(record, page->find(']', record) - record);
+        EXPECT_NE(list.find("'routes'"), std::string::npos) << list;
     });
 }
 
