@@ -221,4 +221,98 @@ std::vector<RouteWaypoint> legalSpawnGridDense(GameMap const& map, std::uint8_t 
     return out;
 }
 
+std::pair<std::int64_t, std::int64_t> jumpLandingWindow(suit::SuitType suit) {
+    switch (suit) {
+        case suit::SuitType::k_medium:
+            return {40000, 100000};
+        case suit::SuitType::k_heavy:
+            return {44000, 112000};
+        case suit::SuitType::k_light:
+            break;
+    }
+    return {84000, 208000};
+}
+
+std::vector<Launch> spawnLaunches(GameMap const& map, std::uint8_t team, suit::SuitType suit) {
+    PlayBoundsMm const bounds = effectivePlayBounds(map);
+    auto const [lo, hi] = jumpLandingWindow(suit);
+    int const klo = static_cast<int>((lo + k_profile_step_mm - 1) / k_profile_step_mm);
+    int const khi = static_cast<int>(hi / k_profile_step_mm);
+    double const step = static_cast<double>(k_profile_step_mm);
+    std::vector<Launch> down;
+    std::vector<Launch> jump;
+    for (RouteWaypoint const& p : legalSpawnGridDense(map, team)) {
+        for (int b = 0; b < k_launch_bearings; ++b) {
+            double const ang = 2.0 * k_pi * b / k_launch_bearings;
+            auto const at = [&](int k) {
+                return RouteWaypoint{
+                    std::llround(static_cast<double>(p.x_mm) + std::cos(ang) * k * step),
+                    std::llround(static_cast<double>(p.y_mm) + std::sin(ang) * k * step)};
+            };
+            std::vector<double> h;
+            for (int k = 0; k < k_profile_samples; ++k) {
+                double const x = static_cast<double>(p.x_mm) + std::cos(ang) * k * step;
+                double const y = static_cast<double>(p.y_mm) + std::sin(ang) * k * step;
+                if (!boundsContain(bounds, x, y)) break;
+                h.push_back(surfaceAt(map, x, y));
+            }
+            int const n = static_cast<int>(h.size());
+            if (n < k_profile_min_samples) continue;
+            auto const height = [&](int k) { return h[static_cast<std::size_t>(k)]; };
+            auto const bottom = [&](int k) {
+                while (k + 1 < n && height(k + 1) < height(k)) ++k;
+                return k;
+            };
+            for (int k0 = 0; k0 <= k_downhill_start_max && k0 + 1 < n; ++k0) {
+                if (height(k0 + 1) < height(k0) - k_downhill_fall_mm) {
+                    int const k1 = bottom(k0);
+                    double low = height(0);
+                    for (int k = 0; k <= k1; ++k) low = std::min(low, height(k));
+                    std::int64_t const drop = std::llround(height(0) - low);
+                    if (drop > 0)
+                        down.push_back(
+                            Launch{LaunchKind::k_downhill, p, b, drop, at(k1), std::nullopt});
+                    break;
+                }
+            }
+            int best = -1;
+            double best_fall = 0.0;
+            for (int k = klo; k <= khi && k + 2 < n; ++k) {
+                double const fall = height(k) - height(k + 2);
+                if (height(k) < height(0) && fall > best_fall) {
+                    best_fall = fall;
+                    best = k;
+                }
+            }
+            if (best >= 0) {
+                int const kb = bottom(best);
+                std::int64_t const drop = std::llround(height(0) - height(kb));
+                if (drop > 0)
+                    jump.push_back(Launch{LaunchKind::k_jump, p, b, drop, at(best), at(kb)});
+            }
+        }
+    }
+    std::vector<Launch> out;
+    for (std::vector<Launch>* kind : {&down, &jump}) {
+        std::stable_sort(kind->begin(), kind->end(),
+                         [](Launch const& a, Launch const& c) { return a.drop_mm > c.drop_mm; });
+        std::size_t const first_kept = out.size();
+        for (Launch const& c : *kind) {
+            bool const near = std::any_of(
+                out.begin() + static_cast<std::ptrdiff_t>(first_kept), out.end(),
+                [&](Launch const& k) {
+                    double const d = std::hypot(static_cast<double>(c.spawn.x_mm - k.spawn.x_mm),
+                                                static_cast<double>(c.spawn.y_mm - k.spawn.y_mm));
+                    int db = std::abs(c.bearing - k.bearing);
+                    db = std::min(db, k_launch_bearings - db);
+                    return d < k_launch_spacing_mm && db <= k_launch_spacing_bearings;
+                });
+            if (near) continue;
+            out.push_back(c);
+            if (out.size() - first_kept >= k_launches_per_kind) break;
+        }
+    }
+    return out;
+}
+
 }  // namespace unbound::route_search
