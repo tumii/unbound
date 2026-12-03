@@ -133,6 +133,36 @@ struct SeedClass {
 [[nodiscard]] std::vector<std::size_t> diverseStartOrder(std::span<SeedClass const> classes,
                                                          std::span<route::RouteScore const> scores);
 
+/// \brief Restart seeds with a new return: `route` with its return replaced by one waypoint.
+/// \pre routeShapeValid(route); routeStands(map, route.team) has a value; buildRegionIndex has
+///   run on `map`.
+/// \detail Candidates in order: the accessGates(map, route.team) gate points stably sorted by
+///   drop_mm descending (returnSeeds' exit order); then, with E the enemy and O the own stand in
+///   plan, d = |O - E|, u = (O - E) / d, p = (-u.y, u.x) and M the midpoint of E and O, the points
+///   M + p * f * d for f in {-0.30, -0.15, +0.15, +0.30} in that order, rounded to mm
+///   (std::llround). A candidate outside effectivePlayBounds(map) gives no seed. Per candidate c:
+///   the route with ret = [c] and policies = its first A + 1 entries (A = approach.size()) followed
+///   by two copies of its last entry; spawn, approach, arrive heights, suit, weapons, team,
+///   map_name and limits unchanged. Every result is routeShapeValid with ret.size() == 1 and
+///   policies.size() == A + 3. Size = candidates inside the bounds. Pure.
+[[nodiscard]] std::vector<route::Route> returnLegSeeds(GameMap const& map,
+                                                       route::Route const& route);
+
+/// \brief Restart seeds with a new approach end: `route` with its last approach waypoint replaced
+///   by, or followed by, an access gate or a point behind the enemy stand.
+/// \pre routeShapeValid(route); routeStands(map, route.team) has a value; buildRegionIndex has
+///   run on `map`.
+/// \detail Candidates in order: the accessGates(map, route.team) gate points in their order; then
+///   enemy + v * b for b in {150000, 200000} mm, v the plan unit vector from the own to the enemy
+///   stand, rounded to mm (std::llround). A candidate outside effectivePlayBounds(map) gives no
+///   seed. Per candidate c, in this order: when A >= 1 (A = approach.size()), the route with
+///   approach[A-1] = c (policies unchanged); when A < k_max_waypoints, the route with c appended
+///   to approach and a copy of policies[A] inserted at index A. Spawn, return, arrive heights,
+///   suit, weapons, team, map_name and limits unchanged. Every result is routeShapeValid. Size =
+///   (candidates inside) * (1 when A == 0 or A == k_max_waypoints, else 2). Pure.
+[[nodiscard]] std::vector<route::Route> approachEndSeeds(GameMap const& map,
+                                                         route::Route const& route);
+
 struct SearchResult;
 
 /// \brief One finished start of a search, for progress output.
