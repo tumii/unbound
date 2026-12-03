@@ -2419,7 +2419,8 @@ function toggleWatch() {
   }
 }
 // Clears `canvas` and draws the overview terrain's shading north-up with its outline; returns the
-// world-mm to screen mapping, or null (canvas left clear) when there is no terrain.
+// world-mm to screen mapping (its `scale` property: screen px per mm), or null (canvas left clear)
+// when there is no terrain.
 function drawOverviewTerrain(canvas, terrain) {
   const ctx = canvas.getContext('2d');
   ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -2445,6 +2446,7 @@ function drawOverviewTerrain(canvas, terrain) {
   ctx.strokeStyle = '#dcdcdc';
   const [bx0, by0] = toScreen(-terrain.map_w_mm / 2, -terrain.map_d_mm / 2);
   ctx.strokeRect(bx0, by0, terrain.map_w_mm * scale, terrain.map_d_mm * scale);
+  toScreen.scale = scale;
   return toScreen;
 }
 // Draws a flag pennant on `ctx` at world (baseX_mm, baseY_mm): a staff and a triangle, outlined in
@@ -2483,6 +2485,7 @@ function drawWatchFrame(overview, canvas = document.getElementById('play-map'),
   const toScreen = drawOverviewTerrain(canvas, terrain);
   if (toScreen === null || overview === null) return;
   const ctx = canvas.getContext('2d');
+  const scale = toScreen.scale;
   for (const b of overview.blasts) {
     const alpha = 1 - b.age_ns / 350e6;
     if (alpha < 0) continue;
@@ -2848,7 +2851,7 @@ function strokeRoutePolyline(ctx, toScreen, points, color, dashed) {
   ctx.stroke();
   ctx.setLineDash([]);
 }
-// The rollout sample at or before slider time `t_ms`.
+// The rollout sample at or before slider time `t_ms`; the last sample for any later time.
 function routesSampleAt(t_ms) {
   const samples = routesRollout.data.samples;
   let best = samples[0];
@@ -2979,8 +2982,8 @@ function drawRoutesPlot(t_ms) {
   }
   ctx.strokeStyle = '#ffffff';
   ctx.beginPath();
-  ctx.moveTo(px(t_ms), 0);
-  ctx.lineTo(px(t_ms), canvas.height);
+  ctx.moveTo(px(Math.min(t_ms, endMs)), 0);
+  ctx.lineTo(px(Math.min(t_ms, endMs)), canvas.height);
   ctx.stroke();
 }
 function clearRoutesRollout() {
@@ -2992,7 +2995,9 @@ async function rolloutRoute(file) {
   clearRoutesRollout();
   const info = document.getElementById('routes-rollout-info');
   document.getElementById('routes-info').textContent = 'rolling out ' + file + ' ...';
+  const stem = routesMapStem;
   const r = await (await fetch('/route_rollout', { method: 'POST', body: file })).json();
+  if (stem !== routesMapStem) return;
   if (!r.ok || r.samples.length === 0) {
     document.getElementById('routes-info').textContent = r.ok ? file + ': no samples' : r.error;
     return;
@@ -3000,7 +3005,7 @@ async function rolloutRoute(file) {
   document.getElementById('routes-info').textContent = 'rollout of ' + file;
   routesRollout = { file: file, data: r };
   const slider = document.getElementById('routes-slider');
-  slider.max = r.samples[r.samples.length - 1][0];
+  slider.max = Math.ceil(r.samples[r.samples.length - 1][0] / routesStepMs) * routesStepMs;
   slider.value = 0;
   const ret = r.grab_ms >= 0 && r.capture_ms >= 0 ? r.capture_ms - r.grab_ms : -1;
   info.textContent = file + '  end ' + r.end + '  grab ' + routesSeconds(r.grab_ms) +
