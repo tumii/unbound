@@ -20,8 +20,6 @@ namespace unbound::route {
 
 /// \brief Run ticks a rollout steps at most (120 s).
 inline constexpr std::int32_t k_max_rollout_ticks = 12000;
-/// \brief Idle ticks before the run, at most, until the spawned body is grounded.
-inline constexpr std::int32_t k_settle_ticks = 100;
 /// \brief Plan distance to a waypoint below which its leg may advance, mm.
 inline constexpr std::int64_t k_leg_radius_mm = 30000;
 /// \brief Plan distance to a stand within which a final leg climbs and brakes drift, mm.
@@ -84,10 +82,10 @@ enum class LegMode : std::uint8_t { k_default, k_low, k_high };
 enum class LegJump : std::uint8_t { k_none, k_disc_45_behind };
 
 /// \brief One leg's jet hysteresis, mode and jump.
-/// \detail Hysteresis: the jet turns on when energy rises above `jet_on_pct` % of the settled
-///   body's energy and off when it falls below `jet_off_pct` % (k_high: off only at energy 0);
-///   the state carries across legs. Valid: 0 <= jet_off_pct < jet_on_pct <= 100, mode and jump
-///   named enumerators.
+/// \detail Hysteresis: the jet turns on when energy rises above `jet_on_pct` % of the spawned
+///   body's energy (RouteRun::max_energy) and off when it falls below `jet_off_pct` % (k_high:
+///   off only at energy 0); the state carries across legs. Valid: 0 <= jet_off_pct < jet_on_pct
+///   <= 100, mode and jump named enumerators.
 struct LegPolicy {
     std::int32_t jet_on_pct = 80;
     std::int32_t jet_off_pct = 30;
@@ -161,8 +159,9 @@ enum class RouteEnd : std::uint8_t { k_captured, k_timeout, k_stalled, k_lost_bo
 ///   stand after the grab, -1 when no grab. Gap: hypot(max(0, horizontal distance - 1500),
 ///   max(0, |feet z - stand z| - 3000)) in mm, i.e. 0 inside the touch cylinder of
 ///   k_flag_grab_radius_mm and k_flag_grab_half_height_mm, rounded to whole mm.
-///   `start_armor`: after the settle; `end_armor`: at the last sample (0 when the body was lost).
-///   `max_hspeed_mm_s`: largest horizontal speed over the samples. `ticks`: run ticks stepped.
+///   `start_armor`: the spawned body's armor; `end_armor`: at the last sample (0 when the body
+///   was lost). `max_hspeed_mm_s`: largest horizontal speed over the samples. `ticks`: run ticks
+///   stepped.
 struct RouteScore {
     std::int32_t tier = 0;
     std::int32_t grab_tick = -1;

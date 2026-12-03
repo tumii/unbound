@@ -13,6 +13,7 @@
 #include <cstdlib>
 #include <optional>
 #include <span>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -620,6 +621,112 @@ TEST(FollowRoute, DiscJumpWaitsWhileAirborne) {
                     .intents.jump_pressed);
 }
 
+// (5b) leg-0 hold
+
+/// A team-1 route with one far waypoint (no final zone), leg 0's jump set and the hysteresis
+/// `on`/`off` on every leg.
+Route legZeroJumpRoute(std::int32_t on, std::int32_t off) {
+    Route r = makeRoute({{0, 300000}});
+    for (LegPolicy& p : r.policies) {
+        p.jet_on_pct = on;
+        p.jet_off_pct = off;
+    }
+    r.policies[0].jump = LegJump::k_disc_45_behind;
+    return r;
+}
+
+using Hysteresis = std::pair<std::int32_t, std::int32_t>;
+
+TEST(FollowRouteLegZeroHold, PendingLegZeroJumpKeepsTheJetOffForEveryHysteresis) {
+    for (auto const& [on, off] : std::vector<Hysteresis>{{80, 30}, {1, 0}, {100, 0}, {50, 49}}) {
+        Route const r = legZeroJumpRoute(on, off);
+        ASSERT_TRUE(routeShapeValid(r));
+        FollowerState f = startFollower(r);
+        PlayerState const high = agentAt(r, -500000, 0, 10000);  // airborne: the jump stays pending
+        for (int i = 0; i < 20; ++i) {
+            PlayerInputState const in = followRoute(r, stands(), course(), high, k_max_energy, &f);
+            EXPECT_FALSE(in.controls.jet_held) << on << "/" << off << " call " << i;
+            EXPECT_EQ(in.controls.thrust_z, 0) << on << "/" << off << " call " << i;
+            EXPECT_FALSE(in.intents.jump_pressed) << on << "/" << off << " call " << i;
+        }
+        EXPECT_TRUE(f.jump_pending) << on << "/" << off;
+        EXPECT_EQ(f.leg, 0U);
+    }
+}
+
+TEST(FollowRouteLegZeroHold, HoldKeepsTheHysteresisState) {
+    // on=1/off=0 at full energy: step 3 turns the hysteresis on; the hold masks only the input.
+    Route const r = legZeroJumpRoute(1, 0);
+    FollowerState f = startFollower(r);
+    PlayerInputState const in =
+        followRoute(r, stands(), course(), agentAt(r, -500000, 0, 10000), k_max_energy, &f);
+    EXPECT_FALSE(in.controls.jet_held);
+    EXPECT_TRUE(f.jetting);
+    EXPECT_TRUE(f.jump_pending);
+}
+
+TEST(FollowRouteLegZeroHold, JetFollowsTheHysteresisAgainAfterTheFlick) {
+    for (auto const& [on, off] : std::vector<Hysteresis>{{80, 30}, {1, 0}}) {
+        Route const r = legZeroJumpRoute(on, off);
+        FollowerState f = startFollower(r);
+        PlayerState const high = agentAt(r, -500000, 0, 10000);
+        for (int i = 0; i < 5; ++i) {
+            EXPECT_FALSE(
+                followRoute(r, stands(), course(), high, k_max_energy, &f).controls.jet_held);
+        }
+        PlayerState const ground = groundedAt(r, -500000, 0);
+        for (int k = 0; k < k_flick_ticks; ++k) {
+            PlayerInputState const in =
+                followRoute(r, stands(), course(), ground, k_max_energy, &f);
+            EXPECT_EQ(in.intents.jump_pressed, k == 0) << "flick tick " << k;
+        }
+        ASSERT_FALSE(f.jump_pending);
+        ASSERT_EQ(f.flick_tick, -1);
+        // Full energy is above every on threshold below 100: the jet is on again.
+        PlayerInputState const full = followRoute(r, stands(), course(), high, k_max_energy, &f);
+        EXPECT_TRUE(full.controls.jet_held) << on << "/" << off;
+        EXPECT_EQ(full.controls.thrust_z, 1) << on << "/" << off;
+        // Energy 0 is below every off > 0, so the jet turns off; with off = 0 it stays on.
+        PlayerState empty = high;
+        empty.live.vitals.energy = 0;
+        PlayerInputState const drained =
+            followRoute(r, stands(), course(), empty, k_max_energy, &f);
+        EXPECT_EQ(drained.controls.jet_held, off == 0) << on << "/" << off;
+    }
+}
+
+TEST(FollowRouteLegZeroHold, JumpOnALaterLegHoldsNothing) {
+    Route r = makeRoute({{0, 0}, {0, 300000}});
+    r.policies[1].jump = LegJump::k_disc_45_behind;
+    FollowerState f = startFollower(r);
+    PlayerState const inside = agentAt(r, -1000, 0, 10000);  // airborne: leg 1's jump stays pending
+    for (int i = 0; i <= r.limits.min_leg_ticks; ++i) {
+        PlayerInputState const in = followRoute(r, stands(), course(), inside, k_max_energy, &f);
+        EXPECT_TRUE(in.controls.jet_held) << "call " << i;
+    }
+    ASSERT_EQ(f.leg, 1U);
+    ASSERT_TRUE(f.jump_pending);
+    for (int i = 0; i < 5; ++i) {
+        PlayerInputState const in = followRoute(r, stands(), course(), inside, k_max_energy, &f);
+        EXPECT_TRUE(in.controls.jet_held) << "leg 1 call " << i;
+        EXPECT_FALSE(in.intents.jump_pressed);
+    }
+    EXPECT_TRUE(f.jump_pending);
+}
+
+TEST(FollowRouteLegZeroHold, LegZeroWithoutAJumpJetsOnTheFirstCallAtFullEnergy) {
+    for (auto const& [on, off] : std::vector<Hysteresis>{{80, 30}, {1, 0}, {50, 49}}) {
+        Route r = legZeroJumpRoute(on, off);
+        r.policies[0].jump = LegJump::k_none;
+        FollowerState f = startFollower(r);
+        ASSERT_FALSE(f.jump_pending);
+        PlayerInputState const in =
+            followRoute(r, stands(), course(), agentAt(r, -500000, 0, 10000), k_max_energy, &f);
+        EXPECT_TRUE(in.controls.jet_held) << on << "/" << off;
+        EXPECT_EQ(in.controls.thrust_z, 1) << on << "/" << off;
+    }
+}
+
 /// The input for one call with the agent in the enemy stand's final zone, moving with `vy` sideways
 /// to the feet-to-stand line (+x).
 PlayerInputState finalZoneCall(std::int64_t vy) {
@@ -1182,6 +1289,44 @@ TEST(RollRoute, TraceCoversEveryTickAndObeysTheYawLimitOutsideFlicks) {
         EXPECT_EQ(plain.score, res.score);
         EXPECT_TRUE(plain.trace.empty());
     }
+}
+
+TEST(RollRoute, TickZeroIsTheSpawnedBody) {
+    RolloutOptions opts;
+    opts.keep_trace = true;
+    for (Route const& r : sampleRoutes()) {
+        PlayerState const spawned = makeSpawnState(course(), static_cast<double>(r.spawn_x_mm),
+                                                   static_cast<double>(r.spawn_y_mm),
+                                                   Loadout{r.suit, r.weapons}, fromNanos(0));
+        RolloutResult const res = rollRoute(course(), r, opts);
+        EXPECT_EQ(res.score.start_armor, spawned.live.vitals.armor);
+        ASSERT_FALSE(res.trace.empty());
+        RouteTraceRow const& row0 = res.trace[0];
+        EXPECT_EQ(row0.tick, 0);
+        EXPECT_EQ(row0.armor, spawned.live.vitals.armor);
+        EXPECT_EQ(row0.energy, spawned.live.vitals.energy);
+        EXPECT_FALSE(row0.grounded);
+        EXPECT_EQ(row0.vx_mm_s, 0);
+        EXPECT_EQ(row0.vy_mm_s, 0);
+        EXPECT_EQ(row0.vz_mm_s, 0);
+        EXPECT_EQ(row0.x_mm, r.spawn_x_mm);
+        EXPECT_EQ(row0.y_mm, r.spawn_y_mm);
+    }
+}
+
+TEST(RollRoute, SomeFlatCourseSeedStillCapturesAfterItsGrab) {
+    bool captured = false;
+    for (Route const& r : seedRoutes(course(), "flat", 1, suit::SuitType::k_light)) {
+        RouteScore const s = rollRoute(course(), r, RolloutOptions{}).score;
+        if (s.end != RouteEnd::k_captured) continue;
+        captured = true;
+        EXPECT_GE(s.grab_tick, 0);
+        EXPECT_GT(s.capture_tick, s.grab_tick);
+        EXPECT_LE(s.ticks, k_max_rollout_ticks);
+        EXPECT_GE(s.tier, 4);
+        break;
+    }
+    EXPECT_TRUE(captured);
 }
 
 TEST(RollRoute, TierIsConsistentWithTheEvents) {
