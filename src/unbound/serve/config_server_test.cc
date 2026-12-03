@@ -42,6 +42,7 @@
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/world/flat_map.hpp"
 #include "src/unbound/world/map_catalog.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/region.hpp"
@@ -2341,16 +2342,16 @@ TEST(ReplayRoutesTest, ThePreviewedFileStaysOpenUntilItsModificationTimeChanges)
 
 // -- The routes tab's routes ---------------------------------------
 
-// A flat floor with team 1's stand at (-4 m, 0, 0), team 2's at (+4 m, 0, 0) and a 1 m spawn
-// circle per team 2.5 m behind its stand; region index built.
+// A 240 m flat floor with team 1's stand at (-40 m, 0, 0), team 2's at (+40 m, 0, 0) and a 1 m
+// spawn circle per team 10 m short of the enemy stand (team 1's at +30 m); region index built.
 GameMap twoStandFloor() {
-    GameMap map = flatFloor();
-    map.objectives.push_back({.kind = ObjectiveKind::k_flag_stand, .team_id = 1, .x_mm = -4000.0});
-    map.objectives.push_back({.kind = ObjectiveKind::k_flag_stand, .team_id = 2, .x_mm = 4000.0});
+    GameMap map = flatGroundMap(60);
+    map.objectives.push_back({.kind = ObjectiveKind::k_flag_stand, .team_id = 1, .x_mm = -40000.0});
+    map.objectives.push_back({.kind = ObjectiveKind::k_flag_stand, .team_id = 2, .x_mm = 40000.0});
     for (std::uint8_t team : {std::uint8_t{1}, std::uint8_t{2}}) {
         SpawnZone zone;
         zone.footprint.shape = RegionShape::k_circle;
-        zone.footprint.center_x_mm = team == 1 ? -6500.0 : 6500.0;
+        zone.footprint.center_x_mm = team == 1 ? 30000.0 : -30000.0;
         zone.footprint.radius_mm = 1000.0;
         zone.team_id = team;
         map.spawn_zones.push_back(zone);
@@ -2380,6 +2381,7 @@ RouteDirs routeDirs(std::string const& name) {
     RouteDirs dirs{replayDirs(name), tempConfigDir((name + "_routes").c_str())};
     std::filesystem::create_directories(dirs.routes);
     saveMap(twoStandFloor(), dirs.base.maps + "/flat2.ubdmap");
+    saveMap(flatFloor(), dirs.base.maps + "/bare.ubdmap");
     return dirs;
 }
 
@@ -2410,7 +2412,7 @@ void withRoutePanel(RouteDirs const& dirs, std::function<void(std::uint16_t port
 
 TEST(RouteRoutesTest, GetRoutesListsTheRoutesDir) {
     RouteDirs const dirs = routeDirs("route_routes_listing");
-    writeRouteFile(dirs, "r.json", viewRoute("flat2", -6500));
+    writeRouteFile(dirs, "r.json", viewRoute("flat2", 30000));
     withRoutePanel(dirs, [&](std::uint16_t port) {
         auto const listing = httpRequest(port, "GET", "/routes");
         ASSERT_TRUE(listing.has_value());
@@ -2455,21 +2457,31 @@ TEST(RouteRoutesTest, RouteMapOfABadStemOrAMissingMapSaysNotFound) {
 
 TEST(RouteRoutesTest, RouteRolloutOfALegalRouteIsTheViewRunAsJson) {
     RouteDirs const dirs = routeDirs("route_routes_rollout");
-    route::Route const r = viewRoute("flat2", -6500);
+    route::Route const r = viewRoute("flat2", 30000);
     writeRouteFile(dirs, "ok.json", r);
     withRoutePanel(dirs, [&](std::uint16_t port) {
         auto const rollout = httpRequest(port, "POST", "/route_rollout", " ok.json\n");
         ASSERT_TRUE(rollout.has_value());
         EXPECT_TRUE(hasStatus(*rollout, "200")) << rollout->substr(0, 200);
         GameMap const map = loadMap(dirs.base.maps + "/flat2.ubdmap");
-        EXPECT_EQ(responseBody(rollout),
-                  serve::routeRolloutJson("ok.json", serve::runRouteForView(map, r)));
+        std::string const body = responseBody(rollout);
+        EXPECT_EQ(body, serve::routeRolloutJson("ok.json", serve::runRouteForView(map, r)));
+        // The route spawns 10 m short of the enemy stand on open ground: it captures.
+        EXPECT_NE(body.find(R"("end":"captured")"), std::string::npos) << body.substr(0, 200);
+        std::size_t const grab = body.find(R"("grab_ms":)");
+        std::size_t const capture = body.find(R"("capture_ms":)");
+        ASSERT_NE(grab, std::string::npos);
+        ASSERT_NE(capture, std::string::npos);
+        long long const grab_ms = std::stoll(body.substr(grab + 10));
+        long long const capture_ms = std::stoll(body.substr(capture + 13));
+        EXPECT_GE(grab_ms, 0);
+        EXPECT_LT(grab_ms, capture_ms);
     });
 }
 
 TEST(RouteRoutesTest, RouteRolloutRefusesABadOrMissingName) {
     RouteDirs const dirs = routeDirs("route_routes_rollout_name");
-    writeRouteFile(dirs, "ok.json", viewRoute("flat2", -6500));
+    writeRouteFile(dirs, "ok.json", viewRoute("flat2", 30000));
     withRoutePanel(dirs, [&](std::uint16_t port) {
         for (char const* name : {"../ok.json", "ok.txt", "missing.json", ""}) {
             EXPECT_EQ(responseBody(httpRequest(port, "POST", "/route_rollout", name)),
@@ -2481,26 +2493,34 @@ TEST(RouteRoutesTest, RouteRolloutRefusesABadOrMissingName) {
 
 TEST(RouteRoutesTest, RouteRolloutOfABrokenFileGivesTheParseError) {
     RouteDirs const dirs = routeDirs("route_routes_rollout_broken");
-    std::string const broken = R"({"map": 3})";
+    std::string const broken = "{ not json";
     {
         std::ofstream out(dirs.routes + "/broken.json", std::ios::binary);
         out << broken;
     }
     std::string const error = route::parseRouteJson(broken).error;
     ASSERT_FALSE(error.empty());
+    ASSERT_EQ(error.find_first_of("\"\\"), std::string::npos) << "needs JSON escaping: " << error;
     withRoutePanel(dirs, [&](std::uint16_t port) {
         std::string const body =
             responseBody(httpRequest(port, "POST", "/route_rollout", "broken.json"));
-        EXPECT_NE(body.find(R"("ok":false)"), std::string::npos) << body;
-        if (error.find_first_of("\"\\") == std::string::npos) {
-            EXPECT_NE(body.find(error), std::string::npos) << body;
-        }
+        EXPECT_EQ(body, R"({"ok":false,"error":")" + error + "\"}");
+    });
+}
+
+TEST(RouteRoutesTest, RouteRolloutOnAMapWithoutStandsSaysSo) {
+    RouteDirs const dirs = routeDirs("route_routes_rollout_nostands");
+    // No spawn zones, so any in-bounds spawn passes; no stands, so the last check refuses.
+    writeRouteFile(dirs, "bare.json", viewRoute("bare", 0));
+    withRoutePanel(dirs, [&](std::uint16_t port) {
+        EXPECT_EQ(responseBody(httpRequest(port, "POST", "/route_rollout", "bare.json")),
+                  R"({"ok":false,"error":"map has no two stands for team 1"})");
     });
 }
 
 TEST(RouteRoutesTest, RouteRolloutOfAMissingMapSaysNotFound) {
     RouteDirs const dirs = routeDirs("route_routes_rollout_nomap");
-    writeRouteFile(dirs, "nomap.json", viewRoute("nomap", -6500));
+    writeRouteFile(dirs, "nomap.json", viewRoute("nomap", 30000));
     withRoutePanel(dirs, [&](std::uint16_t port) {
         EXPECT_EQ(responseBody(httpRequest(port, "POST", "/route_rollout", "nomap.json")),
                   R"({"ok":false,"error":"map 'nomap' not found"})");
