@@ -96,6 +96,23 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "route_view_test",
+    srcs = ["route_view_test.cc"],
+    deps = [
+        ":route_view",
+        "//src/unbound/route",
+        "//src/unbound/route:file",
+        "//src/unbound/route:follow",
+        "//src/unbound/world:flat_map",
+        "//src/unbound/world:map_data",
+        "//unbound/state:events",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The suit and weapon tables as the info page shows them, printed by the game's own code.
 genrule(
     name = "info_stats_json",
