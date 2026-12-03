@@ -41,6 +41,7 @@ std::filesystem::path resolvePath(std::string const& path) {
     return base != nullptr ? std::filesystem::path{base} / p : p;
 }
 
+// ISSUE 26-12-03-03 route_search: the final --out write is not atomic and close errors go unseen
 /// \brief Writes `text` to `path`, creating missing parent directories; false on failure.
 bool writeFile(std::string const& path, std::string const& text) {
     std::filesystem::path const p = resolvePath(path);

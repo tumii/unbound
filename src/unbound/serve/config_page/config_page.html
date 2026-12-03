@@ -2991,6 +2991,7 @@ function clearRoutesRollout() {
   routesRollout = null;
   document.getElementById('routes-rollout').style.display = 'none';
 }
+// ISSUE 26-12-03-02 Route viewer: a late rollout answer can replace a newer one
 async function rolloutRoute(file) {
   clearRoutesRollout();
   const info = document.getElementById('routes-rollout-info');

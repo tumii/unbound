@@ -277,6 +277,13 @@ Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
   - Correct: on dangerous_crossing_t2 the two gates of each base sit at the two tunnel mouths; the open maps give front, left, back and right. The top downhill launches start on real crests and run down real slopes.
   - Wrong: a gate points into a wall, or a launch runs uphill.
   - Over-corrected: a gate is missing where you know a runner enters straight.
+- P-MOV-39 Route search breadth: judge the default search's winners.
+  1. The orchestrator's default search (all seed families) on the four maps is in `routes/<map>.json` and `generated/route-baseline-site/` (stdout, stderr progress, `.ubreplay`).
+  2. Open `./play --configure`, record > routes, and roll each route out; watch the `.ubreplay` files with `./play --replay`.
+  Results:
+  - Correct: the dangerous_crossing_t2 route enters the base through a tunnel mouth. At least one map's winner starts with a launch (a downhill run or a disc jump onto a slope) and builds speed before heading for the flag.
+  - Wrong: a route leaves the play area, a launch start runs uphill, or the stderr progress stops for minutes without a start line.
+  - Over-corrected: every winner takes a long launch detour although a direct line is faster on that map.
 - P-WPN-53 Laser off while the left hand is busy: `./play --host`, `testbed`, bots on, third person (C) unless stated; laser = middle mouse held.
   - Medium, loadout melee sword, shotgun, chaingun S, chaingun M; shotgun drawn, hold middle mouse, fire. Correct: the beam and the pointing arm vanish at the shot, the left hand works the breech with no beam, about a second later the beam is back by itself while you keep holding. Wrong: a beam leaving the hand at the breech, pointing forward or sweeping; the laser not back until you release and press again. Over: the beam gone while the hand is free (chaingun S firing with the laser held), or flickering with no reload running. First person, same: no beam line from the screen edge during the break.
   - Same suit with a pistol instead of the shotgun: empty the magazine or press R with the laser held. The beam is off during the magazine change and back right after; single shots with a full magazine keep the beam.
@@ -2030,6 +2037,15 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Over-corrected: the box so large that the home page scrolls at 1280x720.
   - Chromium only (Firefox checked headless): the animation runs at all (equal keyTimes accepted); no one-frame ghost at the disc hit 0.48 s, the b drop 4.71 s or the U entry 7.4 s over several playbacks; no dots at undrawn round-capped pieces (b stem root 4.7-5.6 s, ahead of the capsule on u, n and n).
   - Stutter in either browser goes to ISSUE 26-12-01-15.
+- P-CFG-49 Routes tab (`./play --configure`, record > routes; `routes/` holds the four default-search routes, one per map, plus any you add):
+  1. Pick each map in the map filter: that map's routes are listed and drawn over the overview, spawn to the enemy stand solid, back to the own stand dashed, stands as team pennants. A broken file shows as a red line.
+  2. Untick routes and change the team, suit and minimum-tier filters: the drawing follows.
+  3. Press rollout on the katabatic_ta route, then play: the marker runs along a path near the waypoint lines, white while carrying; the plot's cursor moves with it; play from the end starts again at 0. On arx_novena_ta, over the deck, height over ground stays small while the absolute height is about 49 m.
+  4. Record > replays: preview a replay with explosions in it; it draws as before (blast rings, agents and flags).
+  - Correct: drawings in the right place (north up, the same orientation as the replay preview), marker and cursor in step.
+  - Wrong: mirrored or offset routes, a cursor out of step with the marker, a replay preview that stops drawing agents when something explodes.
+  - Over-corrected: rollout paths drawn for routes whose rollout button was not pressed (rollouts stay on demand).
+  - Headless screenshots of steps 1-3 (empty config dir, setup dialog hidden): `generated/sv/route-viewer/`.
 
 ## MAP Maps and tools
 - P-MAP-01 Classic maps (`raindance_t1`, `dangerous_crossing_t1`, `katabatic_ta`, `raindance_ta`, `dangerous_crossing_ta`): original, mirrored or transposed?
