@@ -181,9 +181,10 @@ std::vector<AccessGate> accessGates(GameMap const& map, std::uint8_t team) {
     return out;
 }
 
-std::vector<RouteWaypoint> legalSpawnGridDense(GameMap const& map, std::uint8_t team) {
-    constexpr int k_cells = 8;
-    std::vector<RouteWaypoint> out;
+std::vector<std::vector<RouteWaypoint>> legalZoneGrid(GameMap const& map, std::uint8_t team,
+                                                      std::span<double const> fractions_x,
+                                                      std::span<double const> fractions_y) {
+    std::vector<std::vector<RouteWaypoint>> out;
     for (SpawnZone const& zone : map.spawn_zones) {
         if (zone.team_id != team && zone.team_id != 0) continue;
         PlanShape const& s = zone.footprint;
@@ -209,19 +210,34 @@ std::vector<RouteWaypoint> legalSpawnGridDense(GameMap const& map, std::uint8_t 
         } else {
             continue;
         }
-        for (int iy = 0; iy < k_cells; ++iy) {
-            for (int ix = 0; ix < k_cells; ++ix) {
-                double const tx = static_cast<double>(2 * ix + 1) / (2.0 * k_cells);
-                double const ty = static_cast<double>(2 * iy + 1) / (2.0 * k_cells);
+        std::vector<RouteWaypoint>& zone_points = out.emplace_back();
+        for (double const ty : fractions_y) {
+            for (double const tx : fractions_x) {
                 RouteWaypoint const p{std::llround(x0 + (x1 - x0) * tx),
                                       std::llround(y0 + (y1 - y0) * ty)};
                 if (spawnPickAllowed(map, team, std::span<std::uint8_t const>{},
                                      static_cast<double>(p.x_mm), static_cast<double>(p.y_mm),
                                      std::span<SpawnPoint const>{}, 0.0))
-                    out.push_back(p);
+                    zone_points.push_back(p);
             }
         }
     }
+    return out;
+}
+
+std::vector<std::vector<RouteWaypoint>> legalSpawnGridDenseZones(GameMap const& map,
+                                                                 std::uint8_t team) {
+    constexpr int k_cells = 8;
+    std::vector<double> fractions;
+    for (int i = 0; i < k_cells; ++i)
+        fractions.push_back(static_cast<double>(2 * i + 1) / (2.0 * k_cells));
+    return legalZoneGrid(map, team, fractions, fractions);
+}
+
+std::vector<RouteWaypoint> legalSpawnGridDense(GameMap const& map, std::uint8_t team) {
+    std::vector<RouteWaypoint> out;
+    for (std::vector<RouteWaypoint> const& zone : legalSpawnGridDenseZones(map, team))
+        out.insert(out.end(), zone.begin(), zone.end());
     return out;
 }
 

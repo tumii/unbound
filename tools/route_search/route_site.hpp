@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -120,14 +121,27 @@ struct AccessGate {
 ///   use the same gates (the geometry is reversible). Pure.
 [[nodiscard]] std::vector<AccessGate> accessGates(GameMap const& map, std::uint8_t team);
 
+/// \brief The legal points of a fractions grid per zone of `team`.
+/// \detail Zones with team_id == team or 0, in map order, one inner vector per such zone with a
+///   polygon or circle footprint (other shapes contribute no inner vector). Per zone its bounding
+///   box (polygon: vertex min/max; circle: centre +- radius) and the points (x0 + (x1 - x0) * fx,
+///   y0 + (y1 - y0) * fy) for fy in fractions_y (outer) and fx in fractions_x (inner), rounded to
+///   whole mm, kept where spawnPickAllowed(map, team, {}, x, y, {}, 0.0) accepts the rounded
+///   point. An empty fractions span gives empty inner vectors. Pure.
+[[nodiscard]] std::vector<std::vector<route::RouteWaypoint>> legalZoneGrid(
+    GameMap const& map, std::uint8_t team, std::span<double const> fractions_x,
+    std::span<double const> fractions_y);
+
+/// \brief legalZoneGrid with the fractions (2i+1)/16, i = 0..7, on both axes. Pure.
+[[nodiscard]] std::vector<std::vector<route::RouteWaypoint>> legalSpawnGridDenseZones(
+    GameMap const& map, std::uint8_t team);
+
 /// \brief Every legal point of the 8x8 grid per zone of `team` (legalSpawnGrid's k_high points
-///   before its 20 % cut), in the same zone and grid order. Pure.
+///   before its 20 % cut): legalSpawnGridDenseZones concatenated in zone order. Pure.
 /// \detail Zones of `team` and of team 0 (polygon or circle footprints); per zone the fractions
 ///   (2i+1)/16 of its bounding box on both axes, rows (y) outer, columns (x) inner, rounded to
 ///   mm; a point is kept when spawnPickAllowed accepts it with no zone owners and no
 ///   reservations.
-/// \todo ISSUE 26-12-03-01 Route site: launch bounds and legality untested, dense grid duplicates
-/// legalSpawnGrid
 [[nodiscard]] std::vector<route::RouteWaypoint> legalSpawnGridDense(GameMap const& map,
                                                                     std::uint8_t team);
 
@@ -159,7 +173,7 @@ struct Launch {
 [[nodiscard]] std::pair<std::int64_t, std::int64_t> jumpLandingWindow(suit::SuitType suit);
 
 /// \brief The launches of `team` for `suit`: at most k_launches_per_kind per kind, downhill first.
-/// \pre routeStands(map, team) has a value.
+/// \pre buildRegionIndex has run on `map` when it has regions (the surface samples need it).
 /// \detail For every legalSpawnGridDense point P and bearing b = 0..15: the profile H[k] =
 ///   spawnSurfaceHeight at P + k * 4000 mm along b, k = 0..50, ending before the first sample
 ///   outside effectivePlayBounds(map); profiles with fewer than 4 samples are skipped (n = sample
