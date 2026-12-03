@@ -53,9 +53,11 @@ enum class SeedFamily : std::uint8_t { k_plain, k_modes };
 /// \detail With u the plan unit vector own->enemy stand, p = (-u.y, u.x) and d the plan distance:
 ///   approach = [midpoint + p * lateral * d] plus [enemy + u * behind] when behind > 0 (rounded to
 ///   mm); ret empty; jet percentages from the jet entry; both arrive_dz = arrive; suit `suit`,
-///   k_route_weapons, team `team`, map_name `map_name`, default HumanLimits. Every seed is
-///   routeShapeValid. Size = legalSpawnGrid(map, team, grid).size() * 112 for k_plain and * 224
-///   for k_modes.
+///   k_route_weapons, team `team`, map_name `map_name`, default HumanLimits. Then every seed with
+///   a waypoint outside effectivePlayBounds(map) is dropped (the order of the rest kept). Every
+///   seed is routeShapeValid, spawns at a spawnPickAllowed point and has every waypoint inside
+///   effectivePlayBounds(map). Size = legalSpawnGrid(map, team, grid).size() * 112 for k_plain
+///   and * 224 for k_modes, minus the dropped seeds.
 [[nodiscard]] std::vector<route::Route> seedRoutes(GameMap const& map, std::string_view map_name,
                                                    std::uint8_t team, suit::SuitType suit,
                                                    SpawnGrid grid = SpawnGrid::k_even,
@@ -112,7 +114,6 @@ struct SearchResult {
 ///   (rollouts run on options.jobs threads, every choice is made afterwards by index).
 ///   !betterScore(result.best_seed_score, result.score) always holds. rollouts = seeds + every
 ///   evaluated neighbour. result.grid = options.grid, result.family = options.family.
-/// \todo ISSUE 26-12-01-14 Route search: seed waypoints are not checked against the play bounds
 [[nodiscard]] SearchResult searchRoute(GameMap const& map, std::string_view map_name,
                                        SearchOptions const& options);
 
