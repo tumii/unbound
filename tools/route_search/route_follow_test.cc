@@ -5,6 +5,7 @@
 
 #include "src/unbound/route/route_follow.hpp"
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -12,6 +13,8 @@
 #include "gtest/gtest.h"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/route/route.hpp"
+#include "src/unbound/rules/spawn_state.hpp"
+#include "src/unbound/world/spawn_surface.hpp"
 #include "tools/route_search/route_run.hpp"
 #include "tools/route_search/route_search.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -188,6 +191,27 @@ TEST_P(StartRouteRunTeams, BuildsTheDocumentedStart) {
     EXPECT_EQ(run.run_ticks, 0);
 }
 
+TEST_P(StartRouteRunTeams, RunnerIsAirborneAtRestAboveTheSpawn) {
+    std::uint8_t const team = GetParam();
+    Route const route = makeRoute(team, 1, 1);
+    RouteRun const run = startRouteRun(course(), route);
+    PlayerState const* runner = routeRunner(run);
+    ASSERT_NE(runner, nullptr);
+    double const surface = toMillimetersF64(
+        spawnSurfaceHeight(course(), milliMetersF64(static_cast<double>(route.spawn_x_mm)),
+                           milliMetersF64(static_cast<double>(route.spawn_y_mm))));
+    auto const feet_z =
+        static_cast<std::int64_t>(std::llround(surface + k_spawn_height_above_ground_mm));
+    EXPECT_QUANTITY_EQ(exactLengthFromMm(route.spawn_x_mm), runner->live.body.position.x);
+    EXPECT_QUANTITY_EQ(exactLengthFromMm(route.spawn_y_mm), runner->live.body.position.y);
+    EXPECT_QUANTITY_NEAR(exactLengthFromMm(feet_z), runner->live.body.position.z,
+                         exactLengthFromMm(1));
+    EXPECT_QUANTITY_EQ(ExactSpeed{}, runner->live.body.velocity.x);
+    EXPECT_QUANTITY_EQ(ExactSpeed{}, runner->live.body.velocity.y);
+    EXPECT_QUANTITY_EQ(ExactSpeed{}, runner->live.body.velocity.z);
+    EXPECT_FALSE(runner->live.body.grounded);
+}
+
 INSTANTIATE_TEST_SUITE_P(BothTeams, StartRouteRunTeams, ::testing::Values(1, 2));
 
 TEST(RouteRunner, IsTheEgoAgentAfterStart) {
@@ -204,6 +228,22 @@ TEST(RouteRunner, NullWhenTheBodyIsGone) {
 }
 
 // stepRouteRun
+
+TEST(StepRouteRun, FirstCallAppliesFollowRouteOnACopyOfTheStart) {
+    Route with_jump = makeRoute(1, 1, 1);
+    with_jump.policies[0].jump = LegJump::k_disc_45_behind;
+    for (Route const& route : {makeRoute(1, 1, 1), makeRoute(2, 0, 2), with_jump}) {
+        RouteRun run = startRouteRun(course(), route);
+        RouteRun copy = run;
+        PlayerInputState const want = followRoute(route, copy.stands, course(), *routeRunner(copy),
+                                                  copy.max_energy, &copy.follower);
+        RouteStepResult const step = stepRouteRun(course(), route, &run);
+        expectSameControls(want, step.input);
+        EXPECT_EQ(step.leg, copy.follower.leg);
+        EXPECT_EQ(step.carrying, copy.follower.carrying);
+        EXPECT_EQ(run.run_ticks, 1);
+    }
+}
 
 TEST(StepRouteRun, RunTickCountsARunTick) {
     Route const route = makeRoute(1, 1, 1);
