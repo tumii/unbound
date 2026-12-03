@@ -124,6 +124,8 @@ cc_test(
         "//src/unbound/physics:types",
         "//src/unbound/route",
         "//src/unbound/route:follow",
+        "//src/unbound/rules:spawn_state",
+        "//src/unbound/world:spawn_surface",
         ":route_run",
         ":route_search_lib",
         "//unbound/common:suit",
