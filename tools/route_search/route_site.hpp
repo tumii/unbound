@@ -129,4 +129,50 @@ struct AccessGate {
 [[nodiscard]] std::vector<route::RouteWaypoint> legalSpawnGridDense(GameMap const& map,
                                                                     std::uint8_t team);
 
+/// \brief How a launch leaves the spawn.
+/// \detail k_downhill: the runner jets flat from the airborne spawn into a descent that starts
+///   close by. k_jump: the runner lands, flicks a disc jump and arcs onto a downslope inside the
+///   suit's jump window.
+enum class LaunchKind : std::uint8_t { k_downhill, k_jump };
+
+/// \brief One launch: where it spawns, which bearing it takes, and where its legs end.
+/// \detail `bearing`: 0..15, absolute plan angle bearing * 22.5 deg CCW from +x. `drop_mm`: the
+///   spawn surface minus the lowest surface reached (see spawnLaunches), > 0. `first`: the first
+///   waypoint (k_downhill: the bottom of the descent; k_jump: the landing point). `second`: the
+///   bottom of the descent after a jump landing; nullopt for k_downhill.
+struct Launch {
+    LaunchKind kind = LaunchKind::k_downhill;
+    route::RouteWaypoint spawn;
+    std::int32_t bearing = 0;
+    std::int64_t drop_mm = 0;
+    route::RouteWaypoint first;
+    std::optional<route::RouteWaypoint> second;
+    friend bool operator==(Launch const&, Launch const&) = default;
+};
+
+/// \brief The landing window of a jump launch for `suit`, mm from the spawn: {lo, hi}, 0 < lo < hi.
+/// \detail [0.4 R, R], R the suit's flick reach from an air start on flat ground, rounded to whole
+///   profile steps (multiples of k_profile_step_mm): light {84000, 208000}, medium {40000, 100000},
+///   heavy {44000, 112000}. A profile ends at 200 m, so light's effective top is 200 m.
+[[nodiscard]] std::pair<std::int64_t, std::int64_t> jumpLandingWindow(suit::SuitType suit);
+
+/// \brief The launches of `team` for `suit`: at most k_launches_per_kind per kind, downhill first.
+/// \pre routeStands(map, team) has a value.
+/// \detail For every legalSpawnGridDense point P and bearing b = 0..15: the profile H[k] =
+///   spawnSurfaceHeight at P + k * 4000 mm along b, k = 0..50, ending before the first sample
+///   outside effectivePlayBounds(map); profiles with fewer than 4 samples are skipped (n = sample
+///   count). bottom(k) = the largest j >= k with H[i+1] < H[i] for every i in [k, j) and j < n.
+///   k_downhill: the first k0 <= 10 with k0 + 1 < n and H[k0+1] < H[k0] - 400; drop = H[0] -
+///   min(H[0..bottom(k0)]); first = the point at bottom(k0).
+///   k_jump: over k in [ceil(lo / 4000), floor(hi / 4000)] with k + 2 < n and H[k] < H[0], the k
+///   with the largest H[k] - H[k+2] > 0 (ties to the lower k); drop = H[0] - H[bottom(k)]; first =
+///   the point at k, second = the point at bottom(k). [lo, hi] = jumpLandingWindow(suit).
+///   Candidates with drop <= 0 are dropped. Per kind: stable sort by drop descending (ties keep
+///   point-then-bearing order), then keep greedily, skipping a candidate when a kept one has
+///   spawns < 40000 mm apart and bearings at most 1 step apart (circularly), until
+///   k_launches_per_kind are kept. Points rounded to mm; drop_mm rounded. Flat ground gives no
+///   launches. Pure.
+[[nodiscard]] std::vector<Launch> spawnLaunches(GameMap const& map, std::uint8_t team,
+                                                suit::SuitType suit);
+
 }  // namespace unbound::route_search
