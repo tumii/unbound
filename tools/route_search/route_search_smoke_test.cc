@@ -9,7 +9,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <numbers>
 #include <numeric>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -25,6 +27,7 @@
 #include "tools/route_search/route_io.hpp"
 #include "tools/route_search/route_run.hpp"
 #include "tools/route_search/route_search.hpp"
+#include "tools/route_search/route_site.hpp"
 #include "unbound/common/units.hpp"
 
 namespace unbound::route_search {
@@ -228,6 +231,42 @@ TEST(RouteSearchSmoke, CappedSearchIsIndependentOfJobsAndNeverWorseThanItsBestSe
     EXPECT_GE(four.rollouts, static_cast<std::int64_t>(seeds));
     EXPECT_LE(four.rollouts,
               static_cast<std::int64_t>(seeds) + opts.starts * opts.max_rollouts_per_start);
+}
+
+GameMap const& dangerousCrossingT2() {
+    static GameMap const* const k_map = [] {
+        auto* m = new GameMap(loadMap("maps/dangerous_crossing_t2.ubdmap"));
+        buildRegionIndex(m);
+        return m;
+    }();
+    return *k_map;
+}
+
+// The DC t2 stands sit in a roof tunnel whose axis runs along abs 150 / 330 deg: each team's enemy
+// stand has exactly two gates, one down each end of the tunnel.
+TEST(RouteSearchSmoke, DangerousCrossingT2StandsHaveTwoTunnelGates) {
+    GameMap const& map = dangerousCrossingT2();
+    for (std::uint8_t team : {std::uint8_t{1}, std::uint8_t{2}}) {
+        std::optional<RouteStands> const stands = routeStands(map, team);
+        ASSERT_TRUE(stands.has_value());
+        std::vector<AccessGate> const gates = accessGates(map, team);
+        ASSERT_EQ(gates.size(), 2u) << "team " << int{team};
+        bool near_150 = false;
+        bool near_330 = false;
+        for (AccessGate const& g : gates) {
+            EXPECT_LE(g.width, k_sector_max_bearings);
+            double const deg = std::atan2(static_cast<double>(g.gate.y_mm - stands->enemy.y_mm),
+                                          static_cast<double>(g.gate.x_mm - stands->enemy.x_mm)) *
+                               180.0 / std::numbers::pi;
+            auto const off = [deg](double axis) {
+                double const d = std::fmod(std::fabs(deg - axis), 360.0);
+                return std::min(d, 360.0 - d);
+            };
+            near_150 = near_150 || off(150.0) <= 12.0;
+            near_330 = near_330 || off(330.0) <= 12.0;
+        }
+        EXPECT_TRUE(near_150 && near_330) << "team " << int{team};
+    }
 }
 
 }  // namespace
