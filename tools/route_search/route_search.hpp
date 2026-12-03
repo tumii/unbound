@@ -183,7 +183,8 @@ struct StartProgress {
 ///   the passed result carries the rollouts so far, the pool's seed_tiers and best_seed_score,
 ///   and the search's grid and family. Never called from a worker thread; empty means no call.
 ///   `on_start_done`: called on the calling thread after each finished start. Neither changes
-///   the result.
+///   the result. `depth_bases` >= 0: the number of distinct variant results searchRouteVariants
+///   deepens (0: no depth stage); searchRoute and deepenRoute do not read it.
 struct SearchOptions {
     std::uint8_t team = 1;
     suit::SuitType suit = suit::SuitType::k_light;
@@ -195,11 +196,12 @@ struct SearchOptions {
     SeedFamily family = SeedFamily::k_plain;
     std::function<void(SearchResult const&)> on_improve;
     std::function<void(StartProgress const&)> on_start_done;
+    std::int32_t depth_bases = 0;
 };
 
 /// \brief The search's answer: the best route and its score, the best seed's score, how many
-///   rollouts ran, how many seeds reached each tier (index = tier), and the spawn grid and seed
-///   family the result came from.
+///   rollouts ran, how many seeds reached each tier (index = tier), the spawn grid and seed
+///   family the result came from, and the depth base that found it.
 struct SearchResult {
     route::Route route;
     route::RouteScore score;
@@ -208,6 +210,8 @@ struct SearchResult {
     std::array<std::int32_t, 6> seed_tiers{};
     SpawnGrid grid = SpawnGrid::k_even;
     SeedFamily family = SeedFamily::k_plain;
+    /// 0: the route is a variant search's own result; b >= 1: deepenRoute of depth base b found it.
+    std::int32_t depth_base = 0;
     friend bool operator==(SearchResult const&, SearchResult const&) = default;
 };
 
@@ -295,6 +299,18 @@ struct DepthResult {
 ///   family and grid, and rollouts, seed_tiers and best_seed_score combined over the searches so
 ///   far as above. So the forwarded scores strictly improve and the last forwarded route and
 ///   score equal the returned result's. options.on_start_done is forwarded for every start.
+///   Depth stage, when options.depth_bases > 0, after the variant searches: the results of the
+///   searches that contributed (rollouts > 0), in pair order, stably sorted by betterScore,
+///   dropping a result whose route equals an earlier kept one; the first options.depth_bases of
+///   them are the bases. For base b = 1, 2, ... in that order: deepenRoute(map, base route,
+///   options with family and grid = the base's); rollouts += its rollouts; when
+///   betterScore(deep.score, result.score) the result takes deep's route and score, the base's
+///   family and grid, and depth_base = b, and options.on_improve (when set) is called with the
+///   result. on_start_done is forwarded with base = b. seed_tiers and best_seed_score are not
+///   changed by the depth stage. With depth_bases == 0 the result and the callbacks are exactly
+///   as without the depth stage (depth_base 0). The forwarded on_improve scores still strictly
+///   improve and the last forwarded route and score equal the result's. Still independent of
+///   options.jobs; !betterScore(result.best_seed_score, result.score).
 /// \todo ISSUE 26-12-02-04 Route modes: flick restart and empty-grid skip unpinned
 [[nodiscard]] SearchResult searchRouteVariants(GameMap const& map, std::string_view map_name,
                                                SearchOptions const& options,
