@@ -354,5 +354,30 @@ TEST(RouteSearchSmoke, DangerousCrossingSiteSeedsApproachThroughAGate) {
     EXPECT_GE(through_gate, 1u);
 }
 
+// The depth stage's unit on a real map: deepen the best seed of a seeds-only search.
+TEST(RouteSearchSmoke, KatabaticDeepenOfTheBestSeedIsLegalAndNotWorse) {
+    GameMap const& map = katabaticIndexed();
+    SearchOptions opts;
+    opts.team = 1;
+    opts.suit = suit::SuitType::k_light;
+    opts.jobs = 4;
+    opts.max_rollouts_per_start = 0;
+    opts.grid = SpawnGrid::k_even;
+    opts.family = SeedFamily::k_plain;
+    SearchResult const seeds_only = searchRoute(map, "katabatic_ta", opts);
+    ASSERT_GT(seeds_only.rollouts, 0);
+
+    opts.starts = 2;
+    opts.max_rollouts_per_start = 60;
+    DepthResult const deep = deepenRoute(map, seeds_only.route, opts);
+    expectValidLegalBounded(map, 1, deep.route);
+    EXPECT_EQ(deep.base_score, seeds_only.score);
+    EXPECT_FALSE(betterScore(deep.base_score, deep.score));
+    auto const seeds = static_cast<std::int64_t>(returnLegSeeds(map, seeds_only.route).size() +
+                                                 approachEndSeeds(map, seeds_only.route).size());
+    EXPECT_GE(deep.rollouts, 1 + seeds);
+    EXPECT_LE(deep.rollouts, 1 + seeds + std::int64_t{2} * 60);
+}
+
 }  // namespace
 }  // namespace unbound::route_search

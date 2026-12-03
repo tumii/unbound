@@ -1,6 +1,7 @@
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
+load("@rules_python//python:defs.bzl", "py_test")
 
 # Headless flag-run route search: a closed-loop follower rolled out through the pure stepWorld,
 # seeded from a spawn grid and refined by a deterministic pattern search. Tool and test only;
@@ -241,4 +242,23 @@ cc_test(
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
+)
+
+# The binary's final --out write: no <out>.tmp after a finished run or a failed rename, and the
+# file's tier matches stdout. Runs a seeds-only search (seconds per run), so smoke only.
+py_test(
+    name = "route_search_out_test",
+    size = "large",
+    srcs = ["route_search_out_test.py"],
+    data = [
+        ":route_search",
+        "//maps:katabatic_ta_ubdmap",
+    ],
+    legacy_create_init = False,
+    main = "route_search_out_test.py",
+    tags = [
+        "manual",
+        "smoke",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
 )
