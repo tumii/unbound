@@ -342,6 +342,25 @@ struct ModelRenderResult {
 //                                 On all three replay routes a file name that fails
 //                                 isReplayFileName or names no regular file in the replays
 //                                 directory answers {"ok":false,"error":"bad replay name"}.
+//   GET  /routes                 routeListingJson(routes dir) (route_view.hpp). The routes dir
+//                                is servePanel's routes_dir, or resolveRuntimePath("routes")
+//                                when that is empty.
+//   POST /route_map              body "<stem>" -> the /replay_terrain JSON of map <stem> with two
+//                                more keys: "stands":routeStandsJson(map) and
+//                                "team_colors":["#rrggbb" of team 1, of team 2] (the watch
+//                                view's canonical team colours). <stem> trimmed; a stem
+//                                that replayMapPath rejects or that names no file gives
+//                                {"ok":false,"error":"map '<stem>' not found"}; a map that fails
+//                                to load gives {"ok":false,"error":"<reason>"}.
+//   POST /route_rollout          body "<file>" (trimmed) -> routeRolloutJson(file,
+//                                runRouteForView(map, route)) for the route file <file> in the
+//                                routes dir and the map of its "map" key (loaded, region index
+//                                built). Errors as {"ok":false,"error":...}, checked in this
+//                                order: "bad route name" (name fails isRouteFileName or names no
+//                                regular file), the parseRouteJson error, "map '<stem>' not
+//                                found", "<load reason>", "route spawn is not a legal spawn
+//                                point" (spawnPickAllowed with no owners, reservations or
+//                                separation), "map has no two stands for team <t>".
 //   GET  /setup                  JSON {"needed":true|false} = firstStartNeeded(config_dir)
 //   GET  /players                JSON {"active":"<slug>"|null,"players":[{"config","name",
 //                                 "color":"#RRGGBB","effect":"#RRGGBB"}...]} from listPlayers
@@ -459,11 +478,14 @@ class ConfigServer {
     ///   an empty `maps_dir` means platform::resolveRuntimePath("maps/" + stem + ".ubdmap").
     ///   `render_model` serves POST /model_view: it renders the parsed spec and returns the PNG
     ///   path or an error message; it is called on the serving thread and blocks it. When empty,
-    ///   POST /model_view answers 503.
+    ///   POST /model_view answers 503. `routes_dir` is the directory GET /routes lists and POST
+    ///   /route_rollout reads, or platform::resolveRuntimePath("routes") when empty; the routes
+    ///   tab loads maps the same way the replay routes do.
     void servePanel(std::string const& config_dir,
                     std::function<std::string(StartAction const&)> launch,
                     std::string const& replays_dir = {}, std::string const& maps_dir = {},
-                    std::function<ModelRenderResult(ModelShotSpec const&)> render_model = {});
+                    std::function<ModelRenderResult(ModelShotSpec const&)> render_model = {},
+                    std::string const& routes_dir = {});
 
    private:
     platform::SocketHandle m_listen_fd = platform::k_invalid_socket;
