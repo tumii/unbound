@@ -35,6 +35,11 @@ cc_library(
     deps = [
         ":first_start",
         ":model_shot_spec",
+        ":route_view",
+        "//src/unbound/route",
+        "//src/unbound/route:file",
+        "//src/unbound/route:follow",
+        "//src/unbound/rules:spawn_select",
         "//unbound/game:loadout_stats",
         "//unbound/game:weapon_ttk",
         "//unbound/game:damage",
@@ -66,6 +71,28 @@ cc_library(
         "//src/unbound/world:team_palette",
         "//unbound/common:suit",
         "//unbound/common:units",
+    ],
+)
+
+# The configure page's routes tab: the route file listing, a map's stands and a route's rollout
+# through the route follower, as JSON text.
+cc_library(
+    name = "route_view",
+    srcs = ["route_view.cpp"],
+    hdrs = ["route_view.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/route",
+        "//src/unbound/route:file",
+        "//src/unbound/route:follow",
+        "//src/unbound/world:jet_clearance",
+        "//src/unbound/world:map_data",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/state:agent",
+        "//unbound/state:events",
+        "//unbound/state:world",
     ],
 )
 

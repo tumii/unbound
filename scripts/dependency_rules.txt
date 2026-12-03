@@ -541,6 +541,12 @@ serve -> render:ui_scale
 serve -> world
 # The configure panel's replays tab lists and previews recordings.
 serve -> replay
+# the configure page lists route files and rolls them out with the route follower
+serve -> route
+# the route rollout checks spawn legality as the route CLI does
+serve -> rules
+# the route rollout samples the runner's body and reads its flag events
+serve -> state
 
 server -> game
 server -> net
