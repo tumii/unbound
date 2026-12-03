@@ -374,6 +374,16 @@ TEST(ParseRouteArgs, SeedsValues) {
               V{SeedFamily::k_modes});
 }
 
+TEST(ParseRouteArgs, SeedsSiteAndAll) {
+    using V = std::vector<SeedFamily>;
+    EXPECT_EQ(parseOk({"--map", "m", "--seeds", "site"}).seed_families, V{SeedFamily::k_site});
+    EXPECT_EQ(parseOk({"--map", "m", "--seeds", "all"}).seed_families,
+              (V{SeedFamily::k_plain, SeedFamily::k_modes, SeedFamily::k_site}));
+    EXPECT_EQ(parseOk({"--map", "m", "--seeds", "all"}).seed_families,
+              parseOk({"--map", "m"}).seed_families);
+    EXPECT_EQ(parseErr({"--map", "m", "--seeds", "Site"}), "invalid value for --seeds: 'Site'");
+}
+
 TEST(ParseRouteArgs, SeedsErrors) {
     EXPECT_EQ(parseErr({"--map", "m", "--seeds", "x"}), "invalid value for --seeds: 'x'");
     EXPECT_EQ(parseErr({"--map", "m", "--seeds", "Modes"}), "invalid value for --seeds: 'Modes'");
