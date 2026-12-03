@@ -320,6 +320,7 @@ cc_test(
     deps = [
         ":first_start",
         ":model_shot_spec",
+        ":route_view",
         ":serve",
         "//src/unbound/config",
         "//src/unbound/config:window_mode",
@@ -333,6 +334,8 @@ cc_test(
         "//src/unbound/replay:playback",
         "//src/unbound/replay:recording_session",
         "//src/unbound/config:loadout_config",
+        "//src/unbound/route",
+        "//src/unbound/route:file",
         "//src/unbound/sync:serialization",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/testing:net_test_util",
