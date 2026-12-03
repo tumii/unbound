@@ -115,7 +115,6 @@ RouteReplayResult recordRouteReplay(GameMap const& map, route::Route const& rout
         presentation = foldWorldPresentation(presentation, before, run.world, step.events);
         WorldInput const applied{{AgentInput{step.input}}};
         session.serverTick(run.world, &applied, {}, presentation);
-        if (step.settle) continue;
         for (FlagEvent const& event : step.events.flags) {
             if (event.agent != k_ego_agent_id) continue;
             if (event.kind == FlagEventKind::k_grabbed && result.grab_tick < 0)
@@ -125,7 +124,6 @@ RouteReplayResult recordRouteReplay(GameMap const& map, route::Route const& rout
         }
     }
     session.stop();
-    result.settle_ticks = run.settle_ticks;
     result.run_ticks = run.run_ticks;
     return result;
 }
@@ -139,7 +137,6 @@ std::string routeReplayLine(route::Route const& route, RouteReplayResult const& 
     line += " team=" + std::to_string(static_cast<int>(route.team));
     line += " suit=" + std::string{suit::name(route.suit)};
     line += " end=" + std::string{endToken(result.end)};
-    line += " settle_ticks=" + std::to_string(result.settle_ticks);
     line += " run_ticks=" + std::to_string(result.run_ticks);
     line += " grab_ms=" + std::to_string(tickMs(result.grab_tick));
     line += " capture_ms=" + std::to_string(tickMs(result.capture_tick));
