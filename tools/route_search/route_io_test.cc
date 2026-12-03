@@ -380,5 +380,31 @@ TEST(ParseRouteArgs, SeedsErrors) {
     EXPECT_EQ(parseErr({"--seeds", "x"}), "invalid value for --seeds: 'x'");
 }
 
+TEST(ParseRouteArgs, SurveyTakesNoValueAndDefaultsOff) {
+    EXPECT_FALSE(parseOk({"--map", "m"}).survey);
+    RouteArgs const a = parseOk({"--map", "m", "--survey", "--team", "2"});
+    EXPECT_TRUE(a.survey);
+    EXPECT_EQ(a.team, 2);
+    EXPECT_TRUE(parseOk({"--survey", "--map", "m"}).survey);
+}
+
+TEST(ParseRouteArgs, SurveyMayRepeat) {
+    EXPECT_TRUE(parseOk({"--map", "m", "--survey", "--survey"}).survey);
+}
+
+TEST(ParseRouteArgs, SurveyIgnoresOutAndTrace) {
+    RouteArgs const a = parseOk({"--map", "m", "--survey", "--out", "o", "--trace", "t"});
+    EXPECT_TRUE(a.survey);
+}
+
+TEST(ParseRouteArgs, SurveyExcludesRoute) {
+    EXPECT_EQ(parseErr({"--map", "m", "--survey", "--route", "r"}), "--survey excludes --route");
+    // Checked after "missing --map" and before "--route excludes --out".
+    EXPECT_EQ(parseErr({"--survey", "--route", "r"}), "missing --map");
+    EXPECT_EQ(parseErr({"--map", "m", "--route", "r", "--out", "o", "--survey"}),
+              "--survey excludes --route");
+    EXPECT_EQ(parseErr({"--map", "m", "--survey=1"}), "unknown flag '--survey=1'");
+}
+
 }  // namespace
 }  // namespace unbound::route_search
