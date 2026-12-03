@@ -8,7 +8,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <limits>
 #include <numeric>
 #include <span>
 #include <string>
@@ -43,6 +42,14 @@ constexpr std::int32_t k_high_keep_pct = 20;
 bool spawnLegal(GameMap const& map, std::uint8_t team, std::int64_t x, std::int64_t y) {
     return spawnPickAllowed(map, team, std::span<std::uint8_t const>{}, static_cast<double>(x),
                             static_cast<double>(y), std::span<SpawnPoint const>{}, 0.0);
+}
+
+/// \brief Whether every waypoint of `route` lies inside `bounds`.
+bool waypointsInside(PlayBoundsMm const& bounds, Route const& route) {
+    auto const inside = [&](RouteWaypoint const& w) {
+        return boundsContain(bounds, static_cast<double>(w.x_mm), static_cast<double>(w.y_mm));
+    };
+    return std::ranges::all_of(route.approach, inside) && std::ranges::all_of(route.ret, inside);
 }
 
 /// \brief The scores of `routes`, rolled out on `jobs` threads, in route order.
@@ -213,6 +220,7 @@ std::vector<Route> seedRoutes(GameMap const& map, std::string_view map_name, std
     double const py = ux;
     double const mx = (ox + ex) / 2.0;
     double const my = (oy + ey) / 2.0;
+    PlayBoundsMm const bounds = effectivePlayBounds(map);
 
     std::vector<Route> seeds;
     for (RouteWaypoint const& spawn : legalSpawnGrid(map, team, grid)) {
@@ -240,7 +248,7 @@ std::vector<Route> seedRoutes(GameMap const& map, std::string_view map_name, std
                             applyPattern(family, pattern, &r.policies);
                             r.enemy_arrive_dz_mm = arrive;
                             r.home_arrive_dz_mm = arrive;
-                            seeds.push_back(std::move(r));
+                            if (waypointsInside(bounds, r)) seeds.push_back(std::move(r));
                         }
                     }
                 }
