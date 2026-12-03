@@ -443,6 +443,7 @@ SearchResult searchRoute(GameMap const& map, std::string_view map_name,
     result.route = seeds[best_seed];
     result.score = seed_scores[best_seed];
     result.best_seed_score = result.score;
+    if (options.on_improve) options.on_improve(result);
 
     std::size_t const starts =
         std::min(order.size(), static_cast<std::size_t>(std::max(options.starts, 0)));
@@ -475,6 +476,12 @@ SearchResult searchRoute(GameMap const& map, std::string_view map_name,
         if (betterScore(incumbent_score, result.score)) {
             result.route = std::move(incumbent);
             result.score = incumbent_score;
+            if (options.on_improve) options.on_improve(result);
+        }
+        if (options.on_start_done) {
+            options.on_start_done(
+                StartProgress{options.family, options.grid, static_cast<std::int32_t>(k) + 1,
+                              static_cast<std::int32_t>(starts), incumbent_score, result.score});
         }
     }
     return result;
@@ -485,12 +492,30 @@ SearchResult searchRouteVariants(GameMap const& map, std::string_view map_name,
                                  std::span<SpawnGrid const> grids) {
     SearchResult result;
     bool first = true;
+    bool forwarded = false;
+    RouteScore forwarded_best;
     for (SeedFamily const f : families) {
         for (SpawnGrid const g : grids) {
             if (legalSpawnGrid(map, options.team, g).empty()) continue;
             SearchOptions per_pair = options;
             per_pair.family = f;
             per_pair.grid = g;
+            if (options.on_improve) {
+                per_pair.on_improve = [&](SearchResult const& r) {
+                    if (forwarded && !betterScore(r.score, forwarded_best)) return;
+                    forwarded = true;
+                    forwarded_best = r.score;
+                    SearchResult combined = r;
+                    if (!first) {
+                        combined.rollouts += result.rollouts;
+                        for (std::size_t t = 0; t < combined.seed_tiers.size(); ++t)
+                            combined.seed_tiers[t] += result.seed_tiers[t];
+                        if (!betterScore(r.best_seed_score, result.best_seed_score))
+                            combined.best_seed_score = result.best_seed_score;
+                    }
+                    options.on_improve(combined);
+                };
+            }
             SearchResult const run = searchRoute(map, map_name, per_pair);
             if (run.rollouts == 0) continue;
             if (first) {

@@ -5,6 +5,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <span>
 #include <string_view>
 #include <utility>
@@ -132,8 +133,26 @@ struct SeedClass {
 [[nodiscard]] std::vector<std::size_t> diverseStartOrder(std::span<SeedClass const> classes,
                                                          std::span<route::RouteScore const> scores);
 
+struct SearchResult;
+
+/// \brief One finished start of a search, for progress output.
+struct StartProgress {
+    SeedFamily family = SeedFamily::k_plain;
+    SpawnGrid grid = SpawnGrid::k_even;
+    std::int32_t index = 0;   ///< 1-based start number
+    std::int32_t starts = 0;  ///< starts this search runs
+    route::RouteScore score;  ///< the start's final score
+    route::RouteScore best;   ///< the search's best after it
+};
+
 /// \brief Search settings; jobs >= 1, starts >= 1, max_rollouts_per_start >= 0 (0: seeds only);
 ///   `grid`: the spawn grid and `family` the seed family the seeds start from.
+/// \detail `on_improve`: called on the calling thread each time the search's best changes, first
+///   with the best seed, then after each start whose final route ranks above it by betterScore;
+///   the passed result carries the rollouts so far, the pool's seed_tiers and best_seed_score,
+///   and the search's grid and family. Never called from a worker thread; empty means no call.
+///   `on_start_done`: called on the calling thread after each finished start. Neither changes
+///   the result.
 struct SearchOptions {
     std::uint8_t team = 1;
     suit::SuitType suit = suit::SuitType::k_light;
@@ -143,6 +162,8 @@ struct SearchOptions {
     RolloutOptions rollout;
     SpawnGrid grid = SpawnGrid::k_even;
     SeedFamily family = SeedFamily::k_plain;
+    std::function<void(SearchResult const&)> on_improve;
+    std::function<void(StartProgress const&)> on_start_done;
 };
 
 /// \brief The search's answer: the best route and its score, the best seed's score, how many
@@ -189,6 +210,9 @@ struct SearchResult {
 ///   rollouts = pool size + every evaluated neighbour; seed_tiers and best_seed_score cover the
 ///   pool. result.grid = options.grid, result.family = options.family. An empty pool (k_site
 ///   without gates) gives a default route and scores with rollouts 0.
+///   on_improve's calls carry strictly improving scores after the first, and the last call's
+///   route and score equal the result's; an empty pool makes no call. on_start_done is called
+///   once per start (min(starts, pool size) times) with index 1..starts.
 [[nodiscard]] SearchResult searchRoute(GameMap const& map, std::string_view map_name,
                                        SearchOptions const& options);
 
@@ -206,6 +230,11 @@ struct SearchResult {
 ///   best_seed_scores by betterScore (ties to the earlier). So !betterScore(result.best_seed_score,
 ///   result.score) holds; with one family and one grid the result equals searchRoute's. Independent
 ///   of options.jobs.
+///   options.on_improve receives a search's call only when its score ranks above every earlier
+///   forwarded one by betterScore (the first always passes), with that search's route, score,
+///   family and grid, and rollouts, seed_tiers and best_seed_score combined over the searches so
+///   far as above. So the forwarded scores strictly improve and the last forwarded route and
+///   score equal the returned result's. options.on_start_done is forwarded for every start.
 /// \todo ISSUE 26-12-02-04 Route modes: flick restart and empty-grid skip unpinned
 [[nodiscard]] SearchResult searchRouteVariants(GameMap const& map, std::string_view map_name,
                                                SearchOptions const& options,
