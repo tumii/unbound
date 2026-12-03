@@ -24,6 +24,7 @@
 #include "tools/route_search/route_io.hpp"
 #include "tools/route_search/route_run.hpp"
 #include "tools/route_search/route_search.hpp"
+#include "tools/route_search/route_site.hpp"
 #include "unbound/common/suit/suits.hpp"
 
 namespace {
@@ -111,6 +112,12 @@ int run(int argc, char** argv) {
         std::cerr << "route_search: map '" << args.map << "' has no two stands for team "
                   << int{args.team} << "\n";
         return 1;
+    }
+    if (args.survey) {
+        buildRegionIndex(&map);
+        for (std::string const& line : surveyLines(map, args.map, args.team, args.suit))
+            std::cout << line << "\n";
+        return 0;
     }
     RolloutOptions rollout;
     rollout.armor_budget_pct = args.armor_budget_pct;

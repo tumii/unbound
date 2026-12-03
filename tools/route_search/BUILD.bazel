@@ -47,6 +47,26 @@ cc_library(
     ],
 )
 
+# The site survey: access gates of a flag stand and launches of a spawn area.
+cc_library(
+    name = "route_site",
+    testonly = True,
+    srcs = ["route_site.cpp"],
+    hdrs = ["route_site.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/route",
+        "//src/unbound/route:follow",
+        "//src/unbound/rules:spawn_select",
+        "//src/unbound/world:jet_clearance",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:spawn_surface",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+    ],
+)
+
 # Trace TSV and the CLI grammar.
 cc_library(
     name = "route_io",
@@ -75,6 +95,7 @@ cc_binary(
         ":route_io",
         ":route_run",
         ":route_search_lib",
+        ":route_site",
         "//src/unbound/rules:spawn_select",
         "//src/unbound/world:map_data",
         "//unbound/common:suit",
@@ -142,6 +163,22 @@ cc_test(
 )
 
 cc_test(
+    name = "route_site_test",
+    srcs = ["route_site_test.cc"],
+    deps = [
+        "//src/unbound/route",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:structure_grid",
+        ":route_run",
+        ":route_site",
+        "//unbound/common:suit",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "route_io_test",
     srcs = ["route_io_test.cc"],
     deps = [
@@ -161,7 +198,10 @@ cc_test(
     name = "route_search_smoke_test",
     size = "large",
     srcs = ["route_search_smoke_test.cc"],
-    data = ["//maps:katabatic_ta_ubdmap"],
+    data = [
+        "//maps:dangerous_crossing_t2_ubdmap",
+        "//maps:katabatic_ta_ubdmap",
+    ],
     tags = [
         "manual",
         "smoke",
@@ -172,6 +212,7 @@ cc_test(
         ":route_io",
         ":route_run",
         ":route_search_lib",
+        ":route_site",
         "//src/unbound/rules:spawn_select",
         "//src/unbound/world:map_data",
         "//src/unbound/world:spawn_surface",
