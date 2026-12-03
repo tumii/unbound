@@ -876,6 +876,8 @@ DepthResult const& deepOfNoDepth() {
     return *k_r;
 }
 
+// ISSUE 26-12-03-06 Route search: depth stage with several bases and the failed final write are
+// untested
 TEST(SearchRouteVariantsDepth, ZeroBasesIsTheVariantSearchAlone) {
     EXPECT_EQ(variantsNoDepth(), searchRoute(course(), "flat", deepOptions(4)));
     EXPECT_EQ(variantsNoDepth().depth_base, 0);

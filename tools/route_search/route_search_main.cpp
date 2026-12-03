@@ -201,6 +201,7 @@ int run(int argc, char** argv) {
         options.depth_bases = args.depth_bases;
         options.on_start_done = [&args](StartProgress const& p) {
             std::cerr << "route_search: ";
+            // ISSUE 26-12-03-05 Route search: the depth progress line overstates the base count
             if (p.base > 0) std::cerr << "depth base " << p.base << "/" << args.depth_bases << " ";
             std::cerr << "start " << p.index << "/" << p.starts << " seeds " << familyName(p.family)
                       << " grid " << (p.grid == SpawnGrid::k_high ? "high" : "even") << " tier "

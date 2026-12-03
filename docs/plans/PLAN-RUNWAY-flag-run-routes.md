@@ -59,7 +59,18 @@ Today's objective is pure min-max of the quickest return (grab to capture). Hidd
     | dangerous_crossing_t2 | t4, 28.80 s, armor 500->139 | **t5, 25.31 s**, armor 500->306, site/even, 232 s (equals probe route-breadth-1) |
     | arx_novena_ta | t5, 24.76 s | t5, 24.76 s (modes/even), 382 s |
 
-  4. `PLAN-route-search-depth` (not yet written): structural neighbours and restart rounds.
+  4. `PLAN-route-search-depth`: **merged** (`4c518cd`). A depth stage after the variant searches (`--depth-bases N`, default 4): the best N distinct variant results each get one level-0 restart from the route and its best return-leg seeds (exit gates, lateral points) and approach-end seeds (access gates, points behind the enemy stand), three starts; it replaces the result only when it ranks better. Closed ISSUES 26-12-03-03 (atomic final `--out` write) and 26-12-03-04 (DC smoke trimmed; the route smoke test takes about 234 s). Leftovers: ISSUE 26-12-03-05 (depth progress `<n>` is the flag, not the base count), ISSUE 26-12-03-06 (multi-base and failed-write tests). P-MOV-40 judges it.
+    - Probes `generated/probe/route-depth-1/` and `route-depth-2/`, BASE `eaf6fe6`: structural neighbours (insert and remove a waypoint) and more than one restart round gave no gain, and structural neighbours made katabatic worse (24.15 s against 23.44 s): greedy path dependence. Spawn-yaw tricks are dropped (developer): the follower turns to leg 0 on its first tick. The developer adopted arm B3 (return + approach-end seeds) over the pre-fixed rule's B1, since B3 dominates it.
+  - **Depth baseline, measured on main after the merge** (default search, team 1, light, 16 jobs; JSON, stdout, stderr and `.ubreplay` in `generated/route-baseline-depth/`, the replaced site JSONs in its `site-before/`, JSON also in `routes/`):
+
+    | Map | Site baseline | Depth (default) |
+    |---|---|---|
+    | katabatic_ta | t5, 24.21 s | **t5, 23.44 s**, armor 500->429, depth base 1 (front-gate return), 180 s |
+    | raindance_t1 | t5, 19.48 s | **t5, 18.52 s**, armor 500->360, depth base 1 (270° approach), 416 s |
+    | dangerous_crossing_t2 | t5, 25.31 s | t5, 25.31 s, depth base 0, 284 s |
+    | arx_novena_ta | t5, 24.76 s | t5, 24.76 s, depth base 0, 488 s |
+
+    The depth stage adds 31-106 s per map, within the plan's ~108 s budget; the results equal probe route-depth-2's arm B3.
   - Probes: `generated/probe/route-survey-1/` and `route-survey-2/`, BASE `b885057`.
     - The DC t2 fan finds exactly the two tunnel sectors. Arx, kata and raindance are open all around (the arx front is tactical, not geometric, per the developer).
     - Under the air start, the default search gives kata 24.21 s and DC tier 4 at 28.8 s. That is the new baseline the breadth plan must beat.
@@ -204,8 +215,8 @@ When `PLAN-route-search` merges:
 4. Wake the planner when the developer picks one.
 
 Now:
-- The breadth series parts 1-3 and the viewer have merged; the site baseline is recorded (State). Wake the planner for `PLAN-route-search-depth`.
-- RR-2 (bots) comes after the breadth series.
+- The breadth series (parts 1-4) and the viewer have merged; the depth baseline is recorded (State). P-MOV-37 to P-MOV-40 wait for the developer.
+- Next by the developer's order: RR-2 (bots). Wake the planner for it when the developer confirms, or for a further breadth piece if P-MOV-39/40 call for one.
 
 Later:
 - Offer RR-5 only if the developer complains about search time.

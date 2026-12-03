@@ -284,6 +284,13 @@ Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
   - Correct: the dangerous_crossing_t2 route enters the base through a tunnel mouth. At least one map's winner starts with a launch (a downhill run or a disc jump onto a slope) and builds speed before heading for the flag.
   - Wrong: a route leaves the play area, a launch start runs uphill, or the stderr progress stops for minutes without a start line.
   - Over-corrected: every winner takes a long launch detour although a direct line is faster on that map.
+- P-MOV-40 Route search depth: judge the deepened winners.
+  1. The orchestrator's default search (depth stage on, `--depth-bases 4`) on the four maps is in `routes/<map>.json` and `generated/route-baseline-depth/` (stdout, stderr progress, `.ubreplay`; the site-baseline JSONs it replaced are in `site-before/`).
+  2. Open `./play --configure`, record > routes, and roll each route out; watch the `.ubreplay` files with `./play --replay`.
+  Results:
+  - Correct: no map's return time is worse than its site baseline (katabatic_ta 24.21 s, raindance_t1 19.48 s, dangerous_crossing_t2 25.31 s, arx_novena_ta 24.76 s). Where depth won (`depth base` >= 1 in the summary) the route takes a line the straight legs did not: on katabatic_ta the carrier leaves the enemy stand through its front gate, down the slope; on raindance_t1 the runner enters the stand from the 270° side.
+  - Wrong: a time worse than the baseline; a return waypoint that sends the carrier away from home without a visible gain in speed; stderr silent for more than a minute during the depth stage.
+  - Over-corrected: every winner detours behind the enemy stand or through a side gate although a direct line was faster on that map.
 - P-WPN-53 Laser off while the left hand is busy: `./play --host`, `testbed`, bots on, third person (C) unless stated; laser = middle mouse held.
   - Medium, loadout melee sword, shotgun, chaingun S, chaingun M; shotgun drawn, hold middle mouse, fire. Correct: the beam and the pointing arm vanish at the shot, the left hand works the breech with no beam, about a second later the beam is back by itself while you keep holding. Wrong: a beam leaving the hand at the breech, pointing forward or sweeping; the laser not back until you release and press again. Over: the beam gone while the hand is free (chaingun S firing with the laser held), or flickering with no reload running. First person, same: no beam line from the screen edge during the break.
   - Same suit with a pistol instead of the shotgun: empty the magazine or press R with the laser held. The beam is off during the magazine change and back right after; single shots with a full magazine keep the beam.
