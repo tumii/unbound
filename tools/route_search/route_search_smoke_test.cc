@@ -269,5 +269,98 @@ TEST(RouteSearchSmoke, DangerousCrossingT2StandsHaveTwoTunnelGates) {
     }
 }
 
+GameMap const& katabaticIndexed() {
+    static GameMap const* const k_map = [] {
+        auto* m = new GameMap(loadMap("maps/katabatic_ta.ubdmap"));
+        buildRegionIndex(m);
+        return m;
+    }();
+    return *k_map;
+}
+
+void expectValidLegalBounded(GameMap const& map, std::uint8_t team, Route const& r) {
+    EXPECT_TRUE(routeShapeValid(r));
+    EXPECT_TRUE(spawnPickAllowed(map, team, {}, static_cast<double>(r.spawn_x_mm),
+                                 static_cast<double>(r.spawn_y_mm), {}, 0.0));
+    PlayBoundsMm const bounds = effectivePlayBounds(map);
+    for (std::vector<RouteWaypoint> const* leg : {&r.approach, &r.ret}) {
+        for (RouteWaypoint const& w : *leg) {
+            EXPECT_TRUE(
+                boundsContain(bounds, static_cast<double>(w.x_mm), static_cast<double>(w.y_mm)))
+                << w.x_mm << ", " << w.y_mm;
+        }
+    }
+}
+
+// Every seed of every family and grid on both real maps and the flat course is valid, spawns on
+// an allowed point and keeps every waypoint inside the play bounds.
+TEST(RouteSearchSmoke, EverySeedOfEveryFamilyIsValidLegalAndBounded) {
+    GameMap const flat = flatFlagCourse();
+    for (GameMap const* map : {&katabaticIndexed(), &dangerousCrossingT2(), &flat}) {
+        for (std::uint8_t team : {std::uint8_t{1}, std::uint8_t{2}}) {
+            for (SeedFamily f : {SeedFamily::k_plain, SeedFamily::k_modes, SeedFamily::k_site}) {
+                for (SpawnGrid g : {SpawnGrid::k_even, SpawnGrid::k_high}) {
+                    if (legalSpawnGrid(*map, team, g).empty()) continue;
+                    for (Route const& r :
+                         seedRoutes(*map, "m", team, suit::SuitType::k_light, g, f)) {
+                        expectValidLegalBounded(*map, team, r);
+                    }
+                }
+            }
+        }
+    }
+}
+
+TEST(RouteSearchSmoke, KatabaticSiteSeedsOnlyReachesAGrabAndItsPoolIsLegal) {
+    GameMap const& map = katabaticIndexed();
+    SearchOptions opts;
+    opts.team = 1;
+    opts.suit = suit::SuitType::k_light;
+    opts.jobs = 4;
+    opts.max_rollouts_per_start = 0;
+    opts.grid = SpawnGrid::k_even;
+    opts.family = SeedFamily::k_site;
+    SearchResult const result = searchRoute(map, "katabatic_ta", opts);
+    EXPECT_GE(result.score.tier, 3);
+    EXPECT_EQ(result.family, SeedFamily::k_site);
+
+    std::vector<std::pair<Route, SeedClass>> const stage_a =
+        siteSeeds(map, "katabatic_ta", 1, opts.suit, SpawnGrid::k_even);
+    ASSERT_FALSE(stage_a.empty());
+    for (auto const& [r, c] : stage_a) expectValidLegalBounded(map, 1, r);
+    // Stage B bases are a subset of stage A; every stage A seed crossed with the exits covers them.
+    std::vector<std::pair<Route, SeedClass>> const stage_b = returnSeeds(map, 1, stage_a);
+    for (auto const& [r, c] : stage_b) expectValidLegalBounded(map, 1, r);
+    std::size_t const pool =
+        stage_a.size() + std::min(stage_a.size(), k_return_bases) * accessGates(map, 1).size();
+    EXPECT_EQ(result.rollouts, static_cast<std::int64_t>(pool));
+    expectValidLegalBounded(map, 1, result.route);
+}
+
+TEST(RouteSearchSmoke, DangerousCrossingSiteSeedsApproachThroughAGate) {
+    GameMap const& map = dangerousCrossingT2();
+    SearchOptions opts;
+    opts.team = 1;
+    opts.suit = suit::SuitType::k_light;
+    opts.jobs = 4;
+    opts.max_rollouts_per_start = 0;
+    opts.grid = SpawnGrid::k_even;
+    opts.family = SeedFamily::k_site;
+    SearchResult const result = searchRoute(map, "dangerous_crossing_t2", opts);
+    EXPECT_GT(result.rollouts, 0);
+    EXPECT_FALSE(betterScore(result.best_seed_score, result.score));
+
+    std::vector<AccessGate> const gates = accessGates(map, 1);
+    std::size_t through_gate = 0;
+    for (auto const& [r, c] :
+         siteSeeds(map, "dangerous_crossing_t2", 1, opts.suit, SpawnGrid::k_even)) {
+        ASSERT_FALSE(r.approach.empty());
+        bool const at_gate = std::ranges::any_of(
+            gates, [&](AccessGate const& g) { return g.gate == r.approach.back(); });
+        if (at_gate) ++through_gate;
+    }
+    EXPECT_GE(through_gate, 1u);
+}
+
 }  // namespace
 }  // namespace unbound::route_search

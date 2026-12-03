@@ -365,12 +365,23 @@ TEST(ParseRouteArgs, SeedsValues) {
     EXPECT_EQ(parseOk({"--map", "m", "--seeds", "modes"}).seed_families, V{SeedFamily::k_modes});
     EXPECT_EQ(parseOk({"--map", "m", "--seeds", "both"}).seed_families,
               (V{SeedFamily::k_plain, SeedFamily::k_modes}));
-    EXPECT_EQ(parseOk({"--map", "m"}).seed_families, (V{SeedFamily::k_plain, SeedFamily::k_modes}));
+    EXPECT_EQ(parseOk({"--map", "m"}).seed_families,
+              (V{SeedFamily::k_plain, SeedFamily::k_modes, SeedFamily::k_site}));
     EXPECT_EQ(parseOk({"--map", "m", "--seeds", "modes", "--seeds", "plain"}).seed_families,
               V{SeedFamily::k_plain});
     // Parsed (and validated) alongside --route.
     EXPECT_EQ(parseOk({"--map", "m", "--route", "r", "--seeds", "modes"}).seed_families,
               V{SeedFamily::k_modes});
+}
+
+TEST(ParseRouteArgs, SeedsSiteAndAll) {
+    using V = std::vector<SeedFamily>;
+    EXPECT_EQ(parseOk({"--map", "m", "--seeds", "site"}).seed_families, V{SeedFamily::k_site});
+    EXPECT_EQ(parseOk({"--map", "m", "--seeds", "all"}).seed_families,
+              (V{SeedFamily::k_plain, SeedFamily::k_modes, SeedFamily::k_site}));
+    EXPECT_EQ(parseOk({"--map", "m", "--seeds", "all"}).seed_families,
+              parseOk({"--map", "m"}).seed_families);
+    EXPECT_EQ(parseErr({"--map", "m", "--seeds", "Site"}), "invalid value for --seeds: 'Site'");
 }
 
 TEST(ParseRouteArgs, SeedsErrors) {

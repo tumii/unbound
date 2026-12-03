@@ -20,11 +20,17 @@
 
 #include "gtest/gtest.h"
 #include "src/unbound/route/route.hpp"
+#include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/play_bounds.hpp"
+#include "src/unbound/world/region.hpp"
+#include "src/unbound/world/spawn_surface.hpp"
+#include "src/unbound/world/spawn_zone.hpp"
 #include "src/unbound/world/structure_grid.hpp"
 #include "tools/route_search/route_run.hpp"
+#include "tools/route_search/route_search.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/structure/structure_primitive.hpp"
 
 namespace unbound::route_search {
@@ -252,6 +258,173 @@ TEST(SpawnLaunches, FlatCourseHasNone) {
     }
 }
 
+// legalZoneGrid, legalSpawnGridDenseZones, legalSpawnGridDense
+
+bool allowed(GameMap const& map, std::uint8_t team, RouteWaypoint const& p) {
+    return spawnPickAllowed(map, team, {}, static_cast<double>(p.x_mm), static_cast<double>(p.y_mm),
+                            {}, 0.0);
+}
+
+// The documented points of one circle zone for the fractions, before the legality filter.
+std::vector<RouteWaypoint> circleCandidates(PlanShape const& c, std::vector<double> const& fx,
+                                            std::vector<double> const& fy) {
+    double const x0 = c.center_x_mm - c.radius_mm;
+    double const x1 = c.center_x_mm + c.radius_mm;
+    double const y0 = c.center_y_mm - c.radius_mm;
+    double const y1 = c.center_y_mm + c.radius_mm;
+    std::vector<RouteWaypoint> out;
+    for (double const v : fy) {
+        for (double const u : fx) {
+            out.push_back(
+                RouteWaypoint{std::llround(x0 + (x1 - x0) * u), std::llround(y0 + (y1 - y0) * v)});
+        }
+    }
+    return out;
+}
+
+SpawnZone const& zoneOf(GameMap const& map, std::uint8_t team) {
+    for (SpawnZone const& z : map.spawn_zones) {
+        if (z.team_id == team) return z;
+    }
+    std::abort();
+}
+
+TEST(LegalZoneGrid, FlatCourseKeepsTheAllowedPointsInGridOrderRounded) {
+    GameMap const map = flatFlagCourse();
+    // 1/3 does not land on a whole mm; 0.05 puts the corner point outside the circle.
+    std::vector<double> const fx = {0.05, 1.0 / 3.0, 0.5};
+    std::vector<double> const fy = {0.05, 0.5};
+    for (std::uint8_t team : {std::uint8_t{1}, std::uint8_t{2}}) {
+        std::vector<RouteWaypoint> expected;
+        for (RouteWaypoint const& p : circleCandidates(zoneOf(map, team).footprint, fx, fy)) {
+            if (allowed(map, team, p)) expected.push_back(p);
+        }
+        std::vector<std::vector<RouteWaypoint>> const got = legalZoneGrid(map, team, fx, fy);
+        ASSERT_EQ(got.size(), 1u) << "team " << int{team};
+        EXPECT_EQ(got[0], expected);
+        EXPECT_LT(got[0].size(), fx.size() * fy.size()) << "a corner point lies outside the circle";
+        EXPECT_FALSE(got[0].empty());
+    }
+}
+
+TEST(LegalZoneGrid, ZoneOfTheOtherTeamIsIgnored) {
+    GameMap const map = flatFlagCourse();
+    std::vector<double> const f = {0.5};
+    std::vector<std::vector<RouteWaypoint>> const got = legalZoneGrid(map, 1, f, f);
+    ASSERT_EQ(got.size(), 1u);
+    SpawnZone const& own = zoneOf(map, 1);
+    ASSERT_EQ(got[0].size(), 1u);
+    EXPECT_EQ(got[0][0], (RouteWaypoint{std::llround(own.footprint.center_x_mm),
+                                        std::llround(own.footprint.center_y_mm)}));
+}
+
+TEST(LegalZoneGrid, TeamZeroZoneServesBothTeamsInMapOrder) {
+    GameMap map = flatFlagCourse();
+    std::size_t neutral = map.spawn_zones.size();
+    for (std::size_t i = 0; i < map.spawn_zones.size(); ++i) {
+        if (map.spawn_zones[i].team_id == 2) neutral = i;
+    }
+    ASSERT_LT(neutral, map.spawn_zones.size());
+    map.spawn_zones[neutral].team_id = 0;
+    std::vector<double> const f = {0.25, 0.5, 0.75};
+    for (std::uint8_t team : {std::uint8_t{1}, std::uint8_t{2}}) {
+        std::vector<std::vector<RouteWaypoint>> expected;
+        for (SpawnZone const& z : map.spawn_zones) {
+            if (z.team_id != team && z.team_id != 0) continue;
+            std::vector<RouteWaypoint> legal;
+            for (RouteWaypoint const& p : circleCandidates(z.footprint, f, f)) {
+                if (allowed(map, team, p)) legal.push_back(p);
+            }
+            expected.push_back(std::move(legal));
+        }
+        EXPECT_EQ(legalZoneGrid(map, team, f, f), expected) << "team " << int{team};
+    }
+    ASSERT_EQ(legalZoneGrid(map, 1, f, f).size(), 2u);
+    EXPECT_EQ(legalZoneGrid(map, 2, f, f).size(), 1u);
+    EXPECT_FALSE(legalZoneGrid(map, 1, f, f)[1].empty());
+}
+
+TEST(LegalZoneGrid, EmptyFractionsGiveEmptyInnerVectors) {
+    GameMap map = flatFlagCourse();
+    for (SpawnZone& z : map.spawn_zones) z.team_id = 0;
+    std::vector<double> const f = {0.5};
+    std::vector<double> const none;
+    for (auto const& got : {legalZoneGrid(map, 1, none, f), legalZoneGrid(map, 1, f, none),
+                            legalZoneGrid(map, 1, none, none)}) {
+        ASSERT_EQ(got.size(), map.spawn_zones.size());
+        for (std::vector<RouteWaypoint> const& inner : got) EXPECT_TRUE(inner.empty());
+    }
+}
+
+GameMap slopeCourse();
+
+std::vector<double> sixteenths() {
+    std::vector<double> f;
+    for (int i = 0; i < 8; ++i) f.push_back((2 * i + 1) / 16.0);
+    return f;
+}
+
+TEST(LegalSpawnGridDense, ZonesAreTheSixteenthsGridAndDenseIsTheirConcatenation) {
+    GameMap map = slopeCourse();
+    for (SpawnZone& z : map.spawn_zones) z.team_id = 0;
+    std::vector<double> const f = sixteenths();
+    for (std::uint8_t team : {std::uint8_t{1}, std::uint8_t{2}}) {
+        std::vector<std::vector<RouteWaypoint>> const zones = legalSpawnGridDenseZones(map, team);
+        EXPECT_EQ(zones, legalZoneGrid(map, team, f, f));
+        std::vector<RouteWaypoint> concat;
+        for (auto const& z : zones) concat.insert(concat.end(), z.begin(), z.end());
+        EXPECT_EQ(legalSpawnGridDense(map, team), concat);
+        EXPECT_FALSE(concat.empty());
+    }
+}
+
+MilliMeterF64 surfaceAt(GameMap const& map, RouteWaypoint const& p) {
+    return spawnSurfaceHeight(map, milliMetersF64(static_cast<double>(p.x_mm)),
+                              milliMetersF64(static_cast<double>(p.y_mm)));
+}
+
+bool inRange(std::vector<RouteWaypoint> const& v, std::size_t from, std::size_t to,
+             RouteWaypoint const& p) {
+    auto const b = v.begin() + static_cast<std::ptrdiff_t>(from);
+    auto const e = v.begin() + static_cast<std::ptrdiff_t>(to);
+    return std::find(b, e, p) != e;
+}
+
+// On the slope the zone points differ in height, so the k_high pick is a real ranking.
+TEST(LegalSpawnGridDense, EveryHighPointIsADensePointInEachZonesHighestFirstOrder) {
+    for (bool neutral : {false, true}) {
+        GameMap map = slopeCourse();
+        if (neutral) {
+            for (SpawnZone& z : map.spawn_zones) z.team_id = 0;
+        }
+        for (std::uint8_t team : {std::uint8_t{1}, std::uint8_t{2}}) {
+            std::vector<RouteWaypoint> const high = legalSpawnGrid(map, team, SpawnGrid::k_high);
+            std::vector<RouteWaypoint> const dense = legalSpawnGridDense(map, team);
+            ASSERT_FALSE(high.empty());
+            for (RouteWaypoint const& p : high) EXPECT_TRUE(inRange(dense, 0, dense.size(), p));
+            // One block per zone in zone order, each from its zone, highest first, and nothing
+            // left out of a block stands higher than the block's lowest point.
+            std::size_t at = 0;
+            for (std::vector<RouteWaypoint> const& zone : legalSpawnGridDenseZones(map, team)) {
+                std::size_t const n = (zone.size() * 20 + 99) / 100;
+                ASSERT_LE(at + n, high.size());
+                for (std::size_t k = at; k < at + n; ++k) {
+                    EXPECT_TRUE(inRange(zone, 0, zone.size(), high[k]));
+                    if (k > at) EXPECT_LE(surfaceAt(map, high[k]), surfaceAt(map, high[k - 1]));
+                }
+                if (n > 0) {
+                    for (RouteWaypoint const& p : zone) {
+                        if (inRange(high, at, at + n, p)) continue;
+                        EXPECT_LE(surfaceAt(map, p), surfaceAt(map, high[at + n - 1]));
+                    }
+                }
+                at += n;
+            }
+            EXPECT_EQ(at, high.size()) << "team " << int{team} << " neutral " << neutral;
+        }
+    }
+}
+
 // The course with layer 0 falling at a 15 % grade toward +y wherever y > 0.
 GameMap slopeCourse() {
     GameMap map = flatFlagCourse();
@@ -341,6 +514,44 @@ TEST(SpawnLaunches, JumpLandsInsideTheSuitsWindow) {
             EXPECT_LE(d, top + static_cast<double>(k_profile_step_mm));
         }
     }
+}
+
+TEST(SpawnLaunches, EverySpawnIsALegalDensePoint) {
+    GameMap const map = slopeCourse();
+    std::vector<RouteWaypoint> const dense = legalSpawnGridDense(map, 1);
+    for (suit::SuitType s : k_suits) {
+        std::vector<Launch> const launches = spawnLaunches(map, 1, s);
+        EXPECT_FALSE(launches.empty());
+        for (Launch const& l : launches) {
+            EXPECT_TRUE(inRange(dense, 0, dense.size(), l.spawn));
+            EXPECT_TRUE(allowed(map, 1, l.spawn));
+        }
+    }
+}
+
+void expectLegsInsideBounds(GameMap const& map) {
+    PlayBoundsMm const bounds = effectivePlayBounds(map);
+    auto const inside = [&](RouteWaypoint const& p) {
+        return boundsContain(bounds, static_cast<double>(p.x_mm), static_cast<double>(p.y_mm));
+    };
+    for (suit::SuitType s : k_suits) {
+        for (Launch const& l : spawnLaunches(map, 1, s)) {
+            EXPECT_TRUE(inside(l.first)) << l.first.x_mm << ", " << l.first.y_mm;
+            if (l.second) {
+                EXPECT_TRUE(inside(*l.second)) << l.second->x_mm << ", " << l.second->y_mm;
+            }
+        }
+    }
+}
+
+TEST(SpawnLaunches, FirstAndSecondLieInsideThePlayBounds) { expectLegsInsideBounds(slopeCourse()); }
+
+// Bounds that cut the downslope short a few tens of metres past the spawn zone.
+TEST(SpawnLaunches, FirstAndSecondStayInsideBoundsThatCutTheSlope) {
+    GameMap map = slopeCourse();
+    map.play_bounds = PlayBoundsMm{-1000000.0, 1000000.0, -1000000.0, 90000.0};
+    expectLegsInsideBounds(map);
+    EXPECT_FALSE(spawnLaunches(map, 1, suit::SuitType::k_light).empty());
 }
 
 std::string fmt(char const* f, double v) {
