@@ -1008,7 +1008,9 @@ std::string routeMapJson(ReplayPanel const& panel, std::string const& body) {
         std::string json = overviewTerrainJson(
             buildOverviewTerrain(map, k_overview_terrain_cells, k_overview_terrain_cells));
         json.pop_back();
-        return json + ",\"stands\":" + serve::routeStandsJson(map) + "}";
+        return json + ",\"stands\":" + serve::routeStandsJson(map) + ",\"team_colors\":[" +
+               jsonString(overviewAgentColorHex(1)) + "," + jsonString(overviewAgentColorHex(2)) +
+               "]}";
     } catch (std::exception const& e) {
         return overviewFailureJson(e.what());
     }
