@@ -44,12 +44,20 @@ Today's objective is pure min-max of the quickest return (grab to capture). Hidd
   - Round 2 (`generated/probe/route-spawn-height-2/`): a union of old and high points was worse than either grid alone (katabatic 26.7 s, raindance tier 3, arx 33.6 s). Seed rank predicts the final result poorly.
   - Decision (developer): **`PLAN-route-spawn-grid.md` (ready, pair low).** It adds `--spawn-grid even|high|both`, default `both`: one search per grid, keep the better. Measured result: katabatic 23.6 s, raindance 21.7 s, arx 30.05 s, dangerous_crossing tier 3.
   - dangerous_crossing_t2 is the only map without a capture, so it is the RR-4 candidate.
-- **Next: RR-2 (bots).** RR-10, the terrain-aware leg controller, is merged; P-MOV-36 judges it.
+- RR-10, the terrain-aware leg controller, is merged; P-MOV-36 judges it.
+- **Next: the RR-7 breadth series (developer, 2026-12-03), ahead of RR-2.**
+  1. `PLAN-route-spawn-start` (ready, pair low): no settle; every route starts airborne at the spawn; a pending leg-0 jump holds the jet.
+  2. `PLAN-route-site-survey` (ready, pair normal): stand access gates (vertical-slice flood), downhill and jump launches, `route_search --survey`. It merges after part 1.
+  3. `PLAN-route-search-breadth` (draft): seeds from launch × gate × exit gate, diverse starts by class, progress and atomic `--out`.
+  4. `PLAN-route-search-depth` (not yet written): structural neighbours and restart rounds.
+  - Probes: `generated/probe/route-survey-1/` and `route-survey-2/`, BASE `b885057`.
+    - The DC t2 fan finds exactly the two tunnel sectors. Arx, kata and raindance are open all around (the arx front is tactical, not geometric, per the developer).
+    - Under the air start, the default search gives kata 24.21 s and DC tier 4 at 28.8 s. That is the new baseline the breadth plan must beat.
 
 ## Decisions that still bind (developer, 2026-12-01)
 
 - **Closed-loop routes.** A route is a spawn plus legs: a plan-view waypoint and a per-leg policy (jet hysteresis, disc jump, arrival height at stands). One controller reads the agent state each tick. No open-loop per-tick input lists are stored; videos and bots both run the controller.
-- **Objective, lexicographic.** First the tier (hard requirements: alive, grab, capture, armor lost <= 50 % of start armor). Then return ticks, then total ticks, then armor lost. A run that dies after a grab still ranks above one that never grabbed. Giving up is never cheaper than meeting a requirement.
+- **Objective, lexicographic**, confirmed 2026-12-03 ("a 40 s setup may be worth it for a 5 s 'no touch ground' return"). First the tier (hard requirements: alive, grab, capture, armor lost <= 50 % of start armor). Then return ticks, then total ticks, then armor lost. A run that dies after a grab still ranks above one that never grabbed. Giving up is never cheaper than meeting a requirement.
 - **Propulsion in part 1:** ski, jet, disc S. Impact and impulse grenades, the thumper and rubber-grenade bounces come later. Suit: light by default; medium and heavy selectable; heavy only in edge cases.
 - **Human limits:** a turn-rate cap (360 deg/s) and a minimum leg duration (0.5 s). There is no robustness or perturbation check in part 1.
 - **Map order:** katabatic_ta and raindance_t1 (the refined postfix variants), then dangerous_crossing_t2 and arx_novena_ta.
@@ -132,9 +140,9 @@ See State. The scene_viewer / scene_replay route was dropped: it re-simulates in
 - **What it is:** accept a route only if it still meets its tier under a few perturbed rollouts: timing jitter of a few ticks and aim jitter of about 1 degree. This is deterministic jitter from a seeded generator in the tool, never in the sim. The developer declined it for part 1.
 - **Pair:** normal.
 
-### RR-7 Search breadth
+### RR-7 Search breadth: in progress as a four-plan series (see State)
 
-- **Trigger:** the developer judges part 1's routes too narrow (P-MOV-34), or RR-4 needs it.
+- **Trigger:** the developer judges part 1's routes too narrow (P-MOV-34), or RR-4 needs it. (It triggered on 2026-12-03.)
 - **What it is:** add and remove waypoints in the pattern search, return-leg seeds, a wider lateral or behind family, and spawn-yaw tricks.
 - **Pair:** normal.
 
@@ -152,7 +160,7 @@ See State. The scene_viewer / scene_replay route was dropped: it re-simulates in
 
 ## Open decisions for the developer
 
-- Whether the armor budget (50 %) stays the default after P-MOV-34.
+- Whether the armor budget (50 %) stays the default after P-MOV-34. (The ranking itself is settled; see above.)
 - Whether "hidden or short-setup" routes (the competitive preference the developer described) become a scored objective later, and how they would be measured (visibility from the enemy base, setup time).
 
 ## Open issues touching this work
@@ -178,7 +186,9 @@ When `PLAN-route-search` merges:
 4. Wake the planner when the developer picks one.
 
 Now:
-- RR-10 merged; P-MOV-36 is in PLAYTEST.md. RR-2 (bots) is next: wake the planner when the developer picks it.
+- Run `PLAN-route-spawn-start`, then `PLAN-route-site-survey`. After part 1 merges, re-measure the per-map numbers in `docs/status/maps.md` under the air start.
+- When both have merged, wake the planner for `PLAN-route-search-breadth`.
+- RR-2 (bots) comes after the breadth series.
 
 Later:
 - Offer RR-5 only if the developer complains about search time.
