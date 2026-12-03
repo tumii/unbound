@@ -75,7 +75,7 @@ std::variant<RouteArgs, std::string> parseRouteArgs(std::span<std::string_view c
                            flag == "--jobs" || flag == "--starts" ||
                            flag == "--max-rollouts-per-start" || flag == "--armor-budget-pct" ||
                            flag == "--route" || flag == "--out" || flag == "--trace" ||
-                           flag == "--spawn-grid" || flag == "--seeds";
+                           flag == "--spawn-grid" || flag == "--seeds" || flag == "--depth-bases";
         if (flag == "--survey") {
             out.survey = true;
             continue;
@@ -135,6 +135,9 @@ std::variant<RouteArgs, std::string> parseRouteArgs(std::span<std::string_view c
             } else if (flag == "--max-rollouts-per-start") {
                 if (*n < 0) return invalidValue(flag, value);
                 out.max_rollouts_per_start = *n;
+            } else if (flag == "--depth-bases") {
+                if (*n < 0) return invalidValue(flag, value);
+                out.depth_bases = *n;
             } else {
                 if (*n < 0 || *n > 100) return invalidValue(flag, value);
                 out.armor_budget_pct = *n;
