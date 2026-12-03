@@ -95,6 +95,7 @@ cc_binary(
         ":route_io",
         ":route_run",
         ":route_search_lib",
+        ":route_site",
         "//src/unbound/rules:spawn_select",
         "//src/unbound/world:map_data",
         "//unbound/common:suit",

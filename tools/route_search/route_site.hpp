@@ -175,4 +175,17 @@ struct Launch {
 [[nodiscard]] std::vector<Launch> spawnLaunches(GameMap const& map, std::uint8_t team,
                                                 suit::SuitType suit);
 
+/// \brief The survey as text lines (no trailing newline each), for `route_search --survey`:
+///   for each team t in {team, 3 - team}, "survey fan map=<stem> enemy_of=<t> fan=<32 chars o|.>"
+///   (accessFan(enemy, own) of t's stands, bearing 0 first) then one "survey gate map=<stem>
+///   enemy_of=<t> rel_deg=<centre_half*5.625, 2 decimals> width=<n> x_mm=<x> y_mm=<y>
+///   drop_mm=<d>" per accessGates(map, t); then per spawnLaunches(map, team, suit) "survey launch
+///   map=<stem> team=<team> kind=<downhill|jump> spawn_x_mm=<x> spawn_y_mm=<y>
+///   bearing_deg=<b*22.5, 1 decimal> drop_mm=<d> first_x_mm=<x> first_y_mm=<y>" plus
+///   " second_x_mm=<x> second_y_mm=<y>" when second is set. Single spaces; <stem> is `map_name`.
+///   Pure.
+/// \pre routeStands(map, team) has a value; buildRegionIndex has run.
+[[nodiscard]] std::vector<std::string> surveyLines(GameMap const& map, std::string_view map_name,
+                                                   std::uint8_t team, suit::SuitType suit);
+
 }  // namespace unbound::route_search
