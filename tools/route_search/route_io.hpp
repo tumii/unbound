@@ -34,6 +34,7 @@ struct RouteArgs {
     std::int32_t starts = 3;
     std::int32_t max_rollouts_per_start = 1000;
     std::int32_t armor_budget_pct = k_default_armor_budget_pct;
+    std::int32_t depth_bases = 4;
     std::optional<std::string> route_file;
     std::optional<std::string> out_file;
     std::optional<std::string> trace_file;
@@ -48,18 +49,19 @@ struct RouteArgs {
 ///   --map <stem> (required) [--team 1|2] [--suit light|medium|heavy] [--jobs N>=1]
 ///   [--starts N>=1] [--max-rollouts-per-start N>=0] [--armor-budget-pct 0..100]
 ///   [--spawn-grid even|high|both] [--seeds plain|modes|both|site|all] [--route FILE] [--out FILE]
-///   [--trace FILE] [--survey]
+///   [--trace FILE] [--depth-bases N>=0] [--survey]
 /// \detail `--spawn-grid` sets `spawn_grids`: even gives {k_even}, high {k_high}, both
 ///   {k_even, k_high} (also the default). `--seeds` sets `seed_families`: plain gives {k_plain},
 ///   modes {k_modes}, both {k_plain, k_modes}, site {k_site}, all {k_plain, k_modes, k_site}
-///   (also the default). Both are parsed and ignored
-///   with --route. `--survey` takes no value and sets `survey` (print the site survey instead of
-///   searching); with it, --out, --trace and the search flags are parsed and ignored. `jobs` 0 in
-///   the result means "not given" (the binary uses the clamped hardware concurrency). Numbers are
-///   decimal int32, the whole value consumed. Errors (returned as the string, exactly), checked in
-///   this order: per flag left to right "unknown flag '<f>'", "missing value for <f>", "invalid
-///   value for <f>: '<v>'" (bad number, out of range, unknown suit, spawn grid or seed family, team
-///   not 1 or 2); then "missing --map"; then, with --survey, "--survey excludes --route"; then
+///   (also the default). `--depth-bases` sets `depth_bases` (default 4; 0: no depth stage). All
+///   three are parsed and ignored with --route. `--survey` takes no value and sets `survey` (print
+///   the site survey instead of searching); with it, --out, --trace and the search flags are parsed
+///   and ignored. `jobs` 0 in the result means "not given" (the binary uses the clamped hardware
+///   concurrency). Numbers are decimal int32, the whole value consumed. Errors (returned as the
+///   string, exactly), checked in this order: per flag left to right "unknown flag '<f>'", "missing
+///   value for <f>", "invalid value for <f>: '<v>'" (bad number, out of range, unknown suit, spawn
+///   grid or seed family, team not 1 or 2); then "missing --map"; then, with --survey, "--survey
+///   excludes --route"; then
 ///   "--route excludes --out" (a saved route is only evaluated). Flags may repeat; the last wins.
 [[nodiscard]] std::variant<RouteArgs, std::string> parseRouteArgs(
     std::span<std::string_view const> args);

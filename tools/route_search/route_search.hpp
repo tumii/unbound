@@ -133,6 +133,36 @@ struct SeedClass {
 [[nodiscard]] std::vector<std::size_t> diverseStartOrder(std::span<SeedClass const> classes,
                                                          std::span<route::RouteScore const> scores);
 
+/// \brief Restart seeds with a new return: `route` with its return replaced by one waypoint.
+/// \pre routeShapeValid(route); routeStands(map, route.team) has a value; buildRegionIndex has
+///   run on `map`.
+/// \detail Candidates in order: the accessGates(map, route.team) gate points stably sorted by
+///   drop_mm descending (returnSeeds' exit order); then, with E the enemy and O the own stand in
+///   plan, d = |O - E|, u = (O - E) / d, p = (-u.y, u.x) and M the midpoint of E and O, the points
+///   M + p * f * d for f in {-0.30, -0.15, +0.15, +0.30} in that order, rounded to mm
+///   (std::llround). A candidate outside effectivePlayBounds(map) gives no seed. Per candidate c:
+///   the route with ret = [c] and policies = its first A + 1 entries (A = approach.size()) followed
+///   by two copies of its last entry; spawn, approach, arrive heights, suit, weapons, team,
+///   map_name and limits unchanged. Every result is routeShapeValid with ret.size() == 1 and
+///   policies.size() == A + 3. Size = candidates inside the bounds. Pure.
+[[nodiscard]] std::vector<route::Route> returnLegSeeds(GameMap const& map,
+                                                       route::Route const& route);
+
+/// \brief Restart seeds with a new approach end: `route` with its last approach waypoint replaced
+///   by, or followed by, an access gate or a point behind the enemy stand.
+/// \pre routeShapeValid(route); routeStands(map, route.team) has a value; buildRegionIndex has
+///   run on `map`.
+/// \detail Candidates in order: the accessGates(map, route.team) gate points in their order; then
+///   enemy + v * b for b in {150000, 200000} mm, v the plan unit vector from the own to the enemy
+///   stand, rounded to mm (std::llround). A candidate outside effectivePlayBounds(map) gives no
+///   seed. Per candidate c, in this order: when A >= 1 (A = approach.size()), the route with
+///   approach[A-1] = c (policies unchanged); when A < k_max_waypoints, the route with c appended
+///   to approach and a copy of policies[A] inserted at index A. Spawn, return, arrive heights,
+///   suit, weapons, team, map_name and limits unchanged. Every result is routeShapeValid. Size =
+///   (candidates inside) * (1 when A == 0 or A == k_max_waypoints, else 2). Pure.
+[[nodiscard]] std::vector<route::Route> approachEndSeeds(GameMap const& map,
+                                                         route::Route const& route);
+
 struct SearchResult;
 
 /// \brief One finished start of a search, for progress output.
@@ -140,9 +170,10 @@ struct StartProgress {
     SeedFamily family = SeedFamily::k_plain;
     SpawnGrid grid = SpawnGrid::k_even;
     std::int32_t index = 0;   ///< 1-based start number
-    std::int32_t starts = 0;  ///< starts this search runs
+    std::int32_t starts = 0;  ///< starts this search (or this deepen) runs
     route::RouteScore score;  ///< the start's final score
-    route::RouteScore best;   ///< the search's best after it
+    route::RouteScore best;   ///< the search's (or the deepen's) best after it
+    std::int32_t base = 0;    ///< 0: a variant search's start; b >= 1: a start of depth base b
 };
 
 /// \brief Search settings; jobs >= 1, starts >= 1, max_rollouts_per_start >= 0 (0: seeds only);
@@ -152,7 +183,8 @@ struct StartProgress {
 ///   the passed result carries the rollouts so far, the pool's seed_tiers and best_seed_score,
 ///   and the search's grid and family. Never called from a worker thread; empty means no call.
 ///   `on_start_done`: called on the calling thread after each finished start. Neither changes
-///   the result.
+///   the result. `depth_bases` >= 0: the number of distinct variant results searchRouteVariants
+///   deepens (0: no depth stage); searchRoute and deepenRoute do not read it.
 struct SearchOptions {
     std::uint8_t team = 1;
     suit::SuitType suit = suit::SuitType::k_light;
@@ -164,11 +196,12 @@ struct SearchOptions {
     SeedFamily family = SeedFamily::k_plain;
     std::function<void(SearchResult const&)> on_improve;
     std::function<void(StartProgress const&)> on_start_done;
+    std::int32_t depth_bases = 0;
 };
 
 /// \brief The search's answer: the best route and its score, the best seed's score, how many
-///   rollouts ran, how many seeds reached each tier (index = tier), and the spawn grid and seed
-///   family the result came from.
+///   rollouts ran, how many seeds reached each tier (index = tier), the spawn grid and seed
+///   family the result came from, and the depth base that found it.
 struct SearchResult {
     route::Route route;
     route::RouteScore score;
@@ -177,6 +210,8 @@ struct SearchResult {
     std::array<std::int32_t, 6> seed_tiers{};
     SpawnGrid grid = SpawnGrid::k_even;
     SeedFamily family = SeedFamily::k_plain;
+    /// 0: the route is a variant search's own result; b >= 1: deepenRoute of depth base b found it.
+    std::int32_t depth_base = 0;
     friend bool operator==(SearchResult const&, SearchResult const&) = default;
 };
 
@@ -216,6 +251,35 @@ struct SearchResult {
 [[nodiscard]] SearchResult searchRoute(GameMap const& map, std::string_view map_name,
                                        SearchOptions const& options);
 
+/// \brief What deepenRoute found: the best route and its score, the base's score and the rollouts
+///   it ran.
+struct DepthResult {
+    route::Route route;
+    route::RouteScore score;
+    route::RouteScore base_score;
+    std::int64_t rollouts = 0;
+    friend bool operator==(DepthResult const&, DepthResult const&) = default;
+};
+
+/// \brief One restart of `base`: the pattern search again from level 0, from the base and from
+///   its best return-leg and approach-end seeds.
+/// \pre routeShapeValid(base); spawnPickAllowed(map, base.team, {}, spawn, {}, 0.0) holds;
+///   routeStands(map, base.team) has a value; buildRegionIndex has run on `map`;
+///   options.starts >= 1; options.max_rollouts_per_start >= 0; options.jobs >= 1.
+/// \detail base_score = rollRoute(map, base, options.rollout).score. seeds = returnLegSeeds(map,
+///   base) followed by approachEndSeeds(map, base), each rolled out once. Starts: base first,
+///   then the seeds in betterScore order (ties to the lower seed index), options.starts starts in
+///   all (fewer when there are fewer seeds). Each start runs searchRoute's pattern search (levels
+///   0..4, its steps, neighbour order, skips and per-start budget options.max_rollouts_per_start).
+///   Result: the base, replaced by each start's final route (in start order) that betterScore
+///   ranks above the result so far. rollouts = 1 + seeds.size() + every evaluated neighbour.
+///   !betterScore(base_score, score); score == base_score when route == base. Independent of
+///   options.jobs. on_start_done is called on the calling thread after every start with family =
+///   options.family, grid = options.grid, base = 0, index 1..k and starts = k (the start count);
+///   on_improve is never called. options.depth_bases is not read.
+[[nodiscard]] DepthResult deepenRoute(GameMap const& map, route::Route const& base,
+                                      SearchOptions const& options);
+
 /// \brief searchRoute once per (family, grid) pair, keeping the best.
 /// \pre routeStands(map, options.team) has a value; `families` and `grids` are not empty; at
 ///   least one grid g has legalSpawnGrid(map, options.team, g) not empty; with k_site in
@@ -235,6 +299,18 @@ struct SearchResult {
 ///   family and grid, and rollouts, seed_tiers and best_seed_score combined over the searches so
 ///   far as above. So the forwarded scores strictly improve and the last forwarded route and
 ///   score equal the returned result's. options.on_start_done is forwarded for every start.
+///   Depth stage, when options.depth_bases > 0, after the variant searches: the results of the
+///   searches that contributed (rollouts > 0), in pair order, stably sorted by betterScore,
+///   dropping a result whose route equals an earlier kept one; the first options.depth_bases of
+///   them are the bases. For base b = 1, 2, ... in that order: deepenRoute(map, base route,
+///   options with family and grid = the base's); rollouts += its rollouts; when
+///   betterScore(deep.score, result.score) the result takes deep's route and score, the base's
+///   family and grid, and depth_base = b, and options.on_improve (when set) is called with the
+///   result. on_start_done is forwarded with base = b. seed_tiers and best_seed_score are not
+///   changed by the depth stage. With depth_bases == 0 the result and the callbacks are exactly
+///   as without the depth stage (depth_base 0). The forwarded on_improve scores still strictly
+///   improve and the last forwarded route and score equal the result's. Still independent of
+///   options.jobs; !betterScore(result.best_seed_score, result.score).
 /// \todo ISSUE 26-12-02-04 Route modes: flick restart and empty-grid skip unpinned
 [[nodiscard]] SearchResult searchRouteVariants(GameMap const& map, std::string_view map_name,
                                                SearchOptions const& options,
