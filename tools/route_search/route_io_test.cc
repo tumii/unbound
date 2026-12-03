@@ -365,7 +365,8 @@ TEST(ParseRouteArgs, SeedsValues) {
     EXPECT_EQ(parseOk({"--map", "m", "--seeds", "modes"}).seed_families, V{SeedFamily::k_modes});
     EXPECT_EQ(parseOk({"--map", "m", "--seeds", "both"}).seed_families,
               (V{SeedFamily::k_plain, SeedFamily::k_modes}));
-    EXPECT_EQ(parseOk({"--map", "m"}).seed_families, (V{SeedFamily::k_plain, SeedFamily::k_modes}));
+    EXPECT_EQ(parseOk({"--map", "m"}).seed_families,
+              (V{SeedFamily::k_plain, SeedFamily::k_modes, SeedFamily::k_site}));
     EXPECT_EQ(parseOk({"--map", "m", "--seeds", "modes", "--seeds", "plain"}).seed_families,
               V{SeedFamily::k_plain});
     // Parsed (and validated) alongside --route.
