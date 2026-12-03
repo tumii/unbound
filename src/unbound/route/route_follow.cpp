@@ -203,6 +203,7 @@ PlayerInputState followRoute(Route const& route, RouteStands const& stands, Game
                 in.controls.move_left = true;
         }
     }
+    if (state->leg == 0 && state->jump_pending) jet = false;
     in.controls.jet_held = jet;
     in.controls.thrust_z = jet ? thrust_z : 0;
 
@@ -252,7 +253,6 @@ RouteRun startRouteRun(GameMap const& map, Route const& route) {
     body.spawn.agent_id = k_ego_agent_id;
     body.spawn.team_id = route.team;
     run.max_energy = body.live.vitals.energy;
-    run.settle_yaw = yawToward(feetOf(body), legTarget(route, run.stands, 0));
     run.world.rules.constraint = freeHeading();
     run.world.agents.push_back(body);
     run.world.flags = initialFlags(map);
@@ -267,27 +267,9 @@ PlayerState const* routeRunner(RouteRun const& run) {
     return nullptr;
 }
 
-bool routeSettling(RouteRun const& run) {
-    if (run.run_ticks != 0) return false;
-    if (run.settle_ticks == 0) return true;
-    if (run.settle_ticks >= k_settle_ticks) return false;
-    PlayerState const* a = routeRunner(run);
-    return a != nullptr && !a->live.body.grounded;
-}
-
 RouteStepResult stepRouteRun(GameMap const& map, Route const& route, RouteRun* run) {
     RouteStepResult result;
     WorldInput input;
-    if (routeSettling(*run)) {
-        result.settle = true;
-        result.input.controls.view_yaw = run->settle_yaw;
-        result.leg = run->follower.leg;
-        result.carrying = run->follower.carrying;
-        input.agent_inputs.emplace_back(result.input);
-        run->world = stepWorld(run->world, input, map, nullptr, &result.events);
-        ++run->settle_ticks;
-        return result;
-    }
     result.input =
         followRoute(route, run->stands, map, *routeRunner(*run), run->max_energy, &run->follower);
     result.leg = run->follower.leg;

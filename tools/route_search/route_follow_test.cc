@@ -1,10 +1,11 @@
 /// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 // The route library's leg rules and run stepper on flatFlagCourse: isFinalLeg, legTarget,
-// startRouteRun, routeSettling, stepRouteRun, and the stepper's equivalence with rollRoute's trace.
+// startRouteRun, stepRouteRun, and the stepper's equivalence with rollRoute's trace.
 
 #include "src/unbound/route/route_follow.hpp"
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -12,6 +13,8 @@
 #include "gtest/gtest.h"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/route/route.hpp"
+#include "src/unbound/rules/spawn_state.hpp"
+#include "src/unbound/world/spawn_surface.hpp"
 #include "tools/route_search/route_run.hpp"
 #include "tools/route_search/route_search.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -119,12 +122,6 @@ Route const& bestSeed() {
     return *k_route;
 }
 
-void settle(Route const& route, RouteRun* run) {
-    while (routeSettling(*run)) {
-        (void)stepRouteRun(course(), route, run);
-    }
-}
-
 // isFinalLeg
 
 TEST(IsFinalLeg, TrueExactlyForTheEnemyAndOwnStandLegs) {
@@ -191,8 +188,28 @@ TEST_P(StartRouteRunTeams, BuildsTheDocumentedStart) {
     EXPECT_EQ(run.follower, startFollower(route));
     EXPECT_EQ(run.stands, *routeStands(course(), team));
     EXPECT_EQ(run.max_energy, agent.live.vitals.energy);
-    EXPECT_EQ(run.settle_ticks, 0);
     EXPECT_EQ(run.run_ticks, 0);
+}
+
+TEST_P(StartRouteRunTeams, RunnerIsAirborneAtRestAboveTheSpawn) {
+    std::uint8_t const team = GetParam();
+    Route const route = makeRoute(team, 1, 1);
+    RouteRun const run = startRouteRun(course(), route);
+    PlayerState const* runner = routeRunner(run);
+    ASSERT_NE(runner, nullptr);
+    double const surface = toMillimetersF64(
+        spawnSurfaceHeight(course(), milliMetersF64(static_cast<double>(route.spawn_x_mm)),
+                           milliMetersF64(static_cast<double>(route.spawn_y_mm))));
+    auto const feet_z =
+        static_cast<std::int64_t>(std::llround(surface + k_spawn_height_above_ground_mm));
+    EXPECT_QUANTITY_EQ(exactLengthFromMm(route.spawn_x_mm), runner->live.body.position.x);
+    EXPECT_QUANTITY_EQ(exactLengthFromMm(route.spawn_y_mm), runner->live.body.position.y);
+    EXPECT_QUANTITY_NEAR(exactLengthFromMm(feet_z), runner->live.body.position.z,
+                         exactLengthFromMm(1));
+    EXPECT_QUANTITY_EQ(ExactSpeed{}, runner->live.body.velocity.x);
+    EXPECT_QUANTITY_EQ(ExactSpeed{}, runner->live.body.velocity.y);
+    EXPECT_QUANTITY_EQ(ExactSpeed{}, runner->live.body.velocity.z);
+    EXPECT_FALSE(runner->live.body.grounded);
 }
 
 INSTANTIATE_TEST_SUITE_P(BothTeams, StartRouteRunTeams, ::testing::Values(1, 2));
@@ -210,76 +227,30 @@ TEST(RouteRunner, NullWhenTheBodyIsGone) {
     EXPECT_EQ(routeRunner(run), nullptr);
 }
 
-// routeSettling
-
-TEST(RouteSettling, TrueRightAfterStart) {
-    EXPECT_TRUE(routeSettling(startRouteRun(course(), makeRoute(1, 1, 0))));
-    EXPECT_TRUE(routeSettling(startRouteRun(course(), makeRoute(2, 0, 2))));
-}
-
-TEST(RouteSettling, EndsWithinBoundsGroundedGoneOrAtTheCap) {
-    for (std::uint8_t team : {std::uint8_t{1}, std::uint8_t{2}}) {
-        Route const route = makeRoute(team, 1, 1);
-        RouteRun run = startRouteRun(course(), route);
-        settle(route, &run);
-        EXPECT_GE(run.settle_ticks, 1);
-        EXPECT_LE(run.settle_ticks, k_settle_ticks);
-        EXPECT_EQ(run.run_ticks, 0);
-        PlayerState const* runner = routeRunner(run);
-        EXPECT_TRUE(runner == nullptr || runner->live.body.grounded ||
-                    run.settle_ticks == k_settle_ticks);
-    }
-}
-
-TEST(RouteSettling, FalseAfterOneRunTick) {
-    Route const route = makeRoute(1, 1, 0);
-    RouteRun run = startRouteRun(course(), route);
-    settle(route, &run);
-    ASSERT_NE(routeRunner(run), nullptr);
-    (void)stepRouteRun(course(), route, &run);
-    EXPECT_FALSE(routeSettling(run));
-    // Whatever the runner's state: an airborne, ungrounded runner after a run tick still is not
-    // settling.
-    run.world.agents[0].live.body.grounded = false;
-    EXPECT_FALSE(routeSettling(run));
-}
-
 // stepRouteRun
 
-TEST(StepRouteRun, SettleTickIsIdleAtTheSettleYaw) {
-    Route const route = makeRoute(1, 1, 1);
-    RouteRun run = startRouteRun(course(), route);
-    std::int32_t steps = 0;
-    while (routeSettling(run)) {
-        std::int32_t const before = run.settle_ticks;
-        std::uint16_t const yaw = run.settle_yaw;
-        FollowerState const follower = run.follower;
+TEST(StepRouteRun, FirstCallAppliesFollowRouteOnACopyOfTheStart) {
+    Route with_jump = makeRoute(1, 1, 1);
+    with_jump.policies[0].jump = LegJump::k_disc_45_behind;
+    for (Route const& route : {makeRoute(1, 1, 1), makeRoute(2, 0, 2), with_jump}) {
+        RouteRun run = startRouteRun(course(), route);
+        RouteRun copy = run;
+        PlayerInputState const want = followRoute(route, copy.stands, course(), *routeRunner(copy),
+                                                  copy.max_energy, &copy.follower);
         RouteStepResult const step = stepRouteRun(course(), route, &run);
-        EXPECT_TRUE(step.settle);
-        EXPECT_EQ(step.input.controls.view_yaw, yaw);
-        EXPECT_FALSE(step.input.controls.fire_held);
-        EXPECT_FALSE(step.input.intents.fire_pressed);
-        EXPECT_FALSE(step.input.intents.jump_pressed);
-        EXPECT_FALSE(step.input.controls.jet_held);
-        EXPECT_EQ(step.leg, follower.leg);
-        EXPECT_EQ(step.carrying, follower.carrying);
-        EXPECT_EQ(run.settle_ticks, before + 1);
-        EXPECT_EQ(run.run_ticks, 0);
-        ++steps;
+        expectSameControls(want, step.input);
+        EXPECT_EQ(step.leg, copy.follower.leg);
+        EXPECT_EQ(step.carrying, copy.follower.carrying);
+        EXPECT_EQ(run.run_ticks, 1);
     }
-    EXPECT_GE(steps, 1);
 }
 
 TEST(StepRouteRun, RunTickCountsARunTick) {
     Route const route = makeRoute(1, 1, 1);
     RouteRun run = startRouteRun(course(), route);
-    settle(route, &run);
-    std::int32_t const settled = run.settle_ticks;
     for (std::int32_t k = 0; k < 5 && routeRunner(run) != nullptr; ++k) {
         RouteStepResult const step = stepRouteRun(course(), route, &run);
-        EXPECT_FALSE(step.settle);
         EXPECT_EQ(run.run_ticks, k + 1);
-        EXPECT_EQ(run.settle_ticks, settled);
     }
 }
 
@@ -293,7 +264,6 @@ TEST(StepRouteRun, RunTicksReproduceRollRoutesTrace) {
     ASSERT_EQ(rolled.trace.size(), static_cast<std::size_t>(rolled.score.ticks) + 1);
 
     RouteRun run = startRouteRun(course(), route);
-    settle(route, &run);
     ASSERT_NE(routeRunner(run), nullptr);
 
     std::int32_t grab_tick = -1;
@@ -302,7 +272,6 @@ TEST(StepRouteRun, RunTicksReproduceRollRoutesTrace) {
     for (; k < rolled.score.ticks && routeRunner(run) != nullptr && !captured; ++k) {
         RouteStepResult const step = stepRouteRun(course(), route, &run);
         RouteTraceRow const& row = rolled.trace[static_cast<std::size_t>(k)];
-        ASSERT_FALSE(step.settle);
         EXPECT_EQ(step.input.controls.view_yaw, row.view_yaw) << "tick " << k;
         EXPECT_EQ(step.input.controls.jet_held, row.jet_held) << "tick " << k;
         EXPECT_EQ(step.input.controls.ski_held, row.ski_held) << "tick " << k;
@@ -339,7 +308,6 @@ TEST(StepRouteRun, EqualRunsStepEqually) {
         ASSERT_NE(routeRunner(a), nullptr) << "step " << i;
         RouteStepResult const sa = stepRouteRun(course(), route, &a);
         RouteStepResult const sb = stepRouteRun(course(), route, &b);
-        EXPECT_EQ(sa.settle, sb.settle);
         EXPECT_EQ(sa.leg, sb.leg);
         EXPECT_EQ(sa.carrying, sb.carrying);
         expectSameControls(sa.input, sb.input);
@@ -347,7 +315,6 @@ TEST(StepRouteRun, EqualRunsStepEqually) {
         EXPECT_EQ(sa.events.fires.size(), sb.events.fires.size());
         EXPECT_EQ(sa.events.damage.size(), sb.events.damage.size());
         EXPECT_EQ(a.follower, b.follower);
-        EXPECT_EQ(a.settle_ticks, b.settle_ticks);
         EXPECT_EQ(a.run_ticks, b.run_ticks);
         expectSameWorld(a.world, b.world);
         if (::testing::Test::HasFailure()) {

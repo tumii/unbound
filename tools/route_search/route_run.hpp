@@ -24,7 +24,7 @@ namespace unbound::route_search {
 inline constexpr std::int32_t k_stall_window_ticks = 1000;
 /// \brief Plan motion over the stall window below which a rollout has stalled, mm.
 inline constexpr std::int64_t k_stall_min_motion_mm = 2000;
-/// \brief Armor a captured route may lose and stay in tier 5, percent of the settled armor.
+/// \brief Armor a captured route may lose and stay in tier 5, percent of the spawned armor.
 inline constexpr std::int32_t k_default_armor_budget_pct = 50;
 
 /// \brief Rollout settings. `armor_budget_pct` in [0, 100]; `keep_trace` fills
@@ -36,12 +36,11 @@ struct RolloutOptions {
 
 /// \brief One traced tick: the sample before the tick and the input applied in it.
 /// \todo ISSUE 26-12-02-02 RouteTraceRow does not say which point x/y/z are
-/// \detail Row 0 is the settled state (tick 0, before the first run tick). Row k is the sample
+/// \detail Row 0 is the spawned state (tick 0, before the first run tick). Row k is the sample
 ///   before run tick k (tick = k), the follower's leg and carrying after its call for that tick,
 ///   and the input applied in it; a run with `ticks` = n has rows 0..n (row n: the final sample
 ///   with the follower's final leg and carrying, input fields all false/0), except k_lost_body,
-///   which has rows 0..n-1 (no body after the last step), and a body lost in the settle, which
-///   has no rows.
+///   which has rows 0..n-1 (no body after the last step).
 struct RouteTraceRow {
     std::int32_t tick = 0;
     std::int64_t x_mm = 0;
@@ -77,17 +76,16 @@ struct RolloutResult {
 /// \pre routeShapeValid(route); spawnPickAllowed(map, route.team, {}, spawn) holds;
 /// routeStands(map,
 ///   route.team) has a value.
-/// \detail The run is startRouteRun(map, route), settled with stepRouteRun while routeSettling;
-///   a lost body there gives tier 0, k_lost_body, ticks 0, armor 0 -> 0, min_gap_enemy_mm the
-///   spawned body's gap. Then up to k_max_rollout_ticks run ticks of stepRouteRun. Before each run
-///   tick the sample is scored; the stall check then runs. Ends: k_captured on the agent's
-///   k_captured event; k_lost_body when the agent is gone after a step; k_stalled when, outside a
-///   final leg's k_final_zone_mm, the feet moved less than k_stall_min_motion_mm in plan over the
-///   last k_stall_window_ticks ticks (checked from tick k_stall_window_ticks on, before stepping);
-///   else k_timeout. Score per RouteScore, where the enemy gap covers the samples up to the one
-///   before the grab's tick and the home gap the samples from that one on. Tier 5 when captured and
-///   (start_armor - end_armor) * 100 <= start_armor * armor_budget_pct, else 4. Deterministic:
-///   equal inputs give equal results.
+/// \detail The run is startRouteRun(map, route), then up to k_max_rollout_ticks ticks of
+///   stepRouteRun; tick 0 is the first tick after the spawn. start_armor is the spawned body's
+///   armor. Before each tick the sample is scored; the stall check then runs. Ends: k_captured on
+///   the agent's k_captured event; k_lost_body when the agent is gone after a step; k_stalled when,
+///   outside a final leg's k_final_zone_mm, the feet moved less than k_stall_min_motion_mm in plan
+///   over the last k_stall_window_ticks ticks (checked from tick k_stall_window_ticks on, before
+///   stepping); else k_timeout. Score per RouteScore, where the enemy gap covers the samples up to
+///   the one before the grab's tick and the home gap the samples from that one on. Tier 5 when
+///   captured and (start_armor - end_armor) * 100 <= start_armor * armor_budget_pct, else 4.
+///   Deterministic: equal inputs give equal results.
 /// \todo ISSUE 26-12-01-13 Route search: stall end untested
 [[nodiscard]] RolloutResult rollRoute(GameMap const& map, route::Route const& route,
                                       RolloutOptions const& options);
