@@ -48,7 +48,8 @@ Today's objective is pure min-max of the quickest return (grab to capture). Hidd
 - **Next: the RR-7 breadth series (developer, 2026-12-03), ahead of RR-2.**
   1. `PLAN-route-spawn-start`: **merged** (`d6e61cf`). No settle; every route starts airborne at the spawn; a pending leg-0 jump holds the jet. P-MOV-37 judges it.
   2. `PLAN-route-site-survey`: **merged** (`a456434`). `tools/route_search/route_site.hpp` (`accessFan`, `accessGates`, `legalSpawnGridDense`, `spawnLaunches`, `surveyLines`), `route_search --survey`. Survey output on the four maps equals the probe (`generated/route-baseline-air/survey-<map>.txt`). P-MOV-38 judges it. Leftover: ISSUE 26-12-03-01 (launch bounds and legality untested; `legalSpawnGridDense` copies `legalSpawnGrid`'s grid code; `spawnLaunches` has an unused `\pre`), a natural fit for the breadth plan, which touches the same code. Review nit for the planner: the survey plan's test contract said a 9-run splits 5 then 4; its own formula gives 4 then 5, which the code and tests follow.
-  3. `PLAN-route-search-breadth` (draft): seeds from launch × gate × exit gate, diverse starts by class, progress and atomic `--out`.
+  3. `PLAN-route-search-breadth` (**ready**, pair normal): site seed family (launch × gate × side, then stage B with exit gates), diverse starts for it, bounds filter, `--seeds site|all` (default all), progress lines and atomic `--out`. It closes ISSUES 26-12-01-14 and 26-12-03-01. Probe `generated/probe/route-breadth-1/` (BASE `6671119`): the site family alone gives DC t5 25.31 s (baseline t4 28.80 s) and is slower on the other three, so the default runs all families and keeps the best.
+  3a. `PLAN-route-viewer` (**ready**, pair normal; developer, 2026-12-03, before breadth): a configure-page `routes` tab (record section) listing `routes/*.json` over the map overview with filters, plus an on-demand rollout (path, absolute height and height over ground over time, a shared slider). New edges `serve -> route`, `serve -> rules`. Files are disjoint from breadth.
   4. `PLAN-route-search-depth` (not yet written): structural neighbours and restart rounds.
   - Probes: `generated/probe/route-survey-1/` and `route-survey-2/`, BASE `b885057`.
     - The DC t2 fan finds exactly the two tunnel sectors. Arx, kata and raindance are open all around (the arx front is tactical, not geometric, per the developer).
@@ -194,7 +195,9 @@ When `PLAN-route-search` merges:
 4. Wake the planner when the developer picks one.
 
 Now:
-- Parts 1 and 2 have merged and the air-start baseline is recorded (State). The planner refines `PLAN-route-search-breadth` next.
+- Run `PLAN-route-viewer` first (developer order), and `PLAN-route-search-breadth` beside it or after it; the files are disjoint.
+- After breadth merges, re-measure the four maps into `generated/route-baseline-site/` and `routes/`.
+- Then wake the planner for `PLAN-route-search-depth`.
 - RR-2 (bots) comes after the breadth series.
 
 Later:
