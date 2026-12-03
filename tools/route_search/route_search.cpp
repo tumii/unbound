@@ -157,6 +157,42 @@ std::vector<Route> neighbours(GameMap const& map, Route const& route, std::int32
     return out;
 }
 
+/// \brief The pattern search of searchRoute from `start` (score `start_score`): levels
+/// 0..k_max_level
+///   over neighbours(), each pass taking the best neighbour by betterScore (ties to the lower
+///   index) when it beats the incumbent, else the next level; stops after the last level or
+///   before a pass that would take the evaluated neighbours past options.max_rollouts_per_start.
+///   Adds every evaluated neighbour to `*rollouts`; returns the final route and its score.
+std::pair<Route, RouteScore> patternSearch(GameMap const& map, Route const& start,
+                                           RouteScore const& start_score,
+                                           SearchOptions const& options, std::int64_t* rollouts) {
+    Route incumbent = start;
+    RouteScore incumbent_score = start_score;
+    std::int64_t used = 0;
+    std::int32_t level = 0;
+    while (level <= k_max_level) {
+        std::vector<Route> const candidates = neighbours(map, incumbent, level);
+        if (candidates.empty()) {
+            ++level;
+            continue;
+        }
+        if (used + static_cast<std::int64_t>(candidates.size()) > options.max_rollouts_per_start)
+            break;
+        std::vector<RouteScore> const scores =
+            evaluateAll(map, candidates, options.rollout, options.jobs);
+        used += static_cast<std::int64_t>(candidates.size());
+        *rollouts += static_cast<std::int64_t>(candidates.size());
+        std::size_t const best = bestIndex(scores);
+        if (betterScore(scores[best], incumbent_score)) {
+            incumbent = candidates[best];
+            incumbent_score = scores[best];
+        } else {
+            ++level;
+        }
+    }
+    return {std::move(incumbent), incumbent_score};
+}
+
 /// \brief Sets the modes and jumps of seed pattern `pattern` of `family` on `*policies` (see
 ///   seedRoutes); the percentages stay.
 /// \pre pattern < 2 for k_plain, < 4 for k_modes; policies not empty.
@@ -523,31 +559,8 @@ SearchResult searchRoute(GameMap const& map, std::string_view map_name,
     std::size_t const starts =
         std::min(order.size(), static_cast<std::size_t>(std::max(options.starts, 0)));
     for (std::size_t k = 0; k < starts; ++k) {
-        Route incumbent = seeds[order[k]];
-        RouteScore incumbent_score = seed_scores[order[k]];
-        std::int64_t used = 0;
-        std::int32_t level = 0;
-        while (level <= k_max_level) {
-            std::vector<Route> const candidates = neighbours(map, incumbent, level);
-            if (candidates.empty()) {
-                ++level;
-                continue;
-            }
-            if (used + static_cast<std::int64_t>(candidates.size()) >
-                options.max_rollouts_per_start)
-                break;
-            std::vector<RouteScore> const scores =
-                evaluateAll(map, candidates, options.rollout, options.jobs);
-            used += static_cast<std::int64_t>(candidates.size());
-            result.rollouts += static_cast<std::int64_t>(candidates.size());
-            std::size_t const best = bestIndex(scores);
-            if (betterScore(scores[best], incumbent_score)) {
-                incumbent = candidates[best];
-                incumbent_score = scores[best];
-            } else {
-                ++level;
-            }
-        }
+        auto [incumbent, incumbent_score] =
+            patternSearch(map, seeds[order[k]], seed_scores[order[k]], options, &result.rollouts);
         if (betterScore(incumbent_score, result.score)) {
             result.route = std::move(incumbent);
             result.score = incumbent_score;
@@ -557,6 +570,46 @@ SearchResult searchRoute(GameMap const& map, std::string_view map_name,
             options.on_start_done(
                 StartProgress{options.family, options.grid, static_cast<std::int32_t>(k) + 1,
                               static_cast<std::int32_t>(starts), incumbent_score, result.score});
+        }
+    }
+    return result;
+}
+
+DepthResult deepenRoute(GameMap const& map, Route const& base, SearchOptions const& options) {
+    DepthResult result;
+    result.route = base;
+    result.base_score = rollRoute(map, base, options.rollout).score;
+    result.score = result.base_score;
+    std::vector<Route> seeds = returnLegSeeds(map, base);
+    std::vector<Route> approach_end = approachEndSeeds(map, base);
+    seeds.insert(seeds.end(), std::make_move_iterator(approach_end.begin()),
+                 std::make_move_iterator(approach_end.end()));
+    std::vector<RouteScore> const seed_scores =
+        evaluateAll(map, seeds, options.rollout, options.jobs);
+    result.rollouts = 1 + static_cast<std::int64_t>(seeds.size());
+    std::vector<std::size_t> order(seeds.size());
+    std::iota(order.begin(), order.end(), std::size_t{0});
+    std::ranges::stable_sort(order, [&](std::size_t a, std::size_t b) {
+        return betterScore(seed_scores[a], seed_scores[b]);
+    });
+    std::size_t const starts =
+        std::min(order.size() + 1, static_cast<std::size_t>(std::max(options.starts, 0)));
+    for (std::size_t k = 0; k < starts; ++k) {
+        Route const& start = k == 0 ? base : seeds[order[k - 1]];
+        RouteScore const& start_score = k == 0 ? result.base_score : seed_scores[order[k - 1]];
+        auto [route, score] = patternSearch(map, start, start_score, options, &result.rollouts);
+        if (betterScore(score, result.score)) {
+            result.route = std::move(route);
+            result.score = score;
+        }
+        if (options.on_start_done) {
+            options.on_start_done(StartProgress{.family = options.family,
+                                                .grid = options.grid,
+                                                .index = static_cast<std::int32_t>(k) + 1,
+                                                .starts = static_cast<std::int32_t>(starts),
+                                                .score = score,
+                                                .best = result.score,
+                                                .base = 0});
         }
     }
     return result;

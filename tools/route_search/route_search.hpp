@@ -170,9 +170,10 @@ struct StartProgress {
     SeedFamily family = SeedFamily::k_plain;
     SpawnGrid grid = SpawnGrid::k_even;
     std::int32_t index = 0;   ///< 1-based start number
-    std::int32_t starts = 0;  ///< starts this search runs
+    std::int32_t starts = 0;  ///< starts this search (or this deepen) runs
     route::RouteScore score;  ///< the start's final score
-    route::RouteScore best;   ///< the search's best after it
+    route::RouteScore best;   ///< the search's (or the deepen's) best after it
+    std::int32_t base = 0;    ///< 0: a variant search's start; b >= 1: a start of depth base b
 };
 
 /// \brief Search settings; jobs >= 1, starts >= 1, max_rollouts_per_start >= 0 (0: seeds only);
@@ -245,6 +246,35 @@ struct SearchResult {
 ///   once per start (min(starts, pool size) times) with index 1..starts.
 [[nodiscard]] SearchResult searchRoute(GameMap const& map, std::string_view map_name,
                                        SearchOptions const& options);
+
+/// \brief What deepenRoute found: the best route and its score, the base's score and the rollouts
+///   it ran.
+struct DepthResult {
+    route::Route route;
+    route::RouteScore score;
+    route::RouteScore base_score;
+    std::int64_t rollouts = 0;
+    friend bool operator==(DepthResult const&, DepthResult const&) = default;
+};
+
+/// \brief One restart of `base`: the pattern search again from level 0, from the base and from
+///   its best return-leg and approach-end seeds.
+/// \pre routeShapeValid(base); spawnPickAllowed(map, base.team, {}, spawn, {}, 0.0) holds;
+///   routeStands(map, base.team) has a value; buildRegionIndex has run on `map`;
+///   options.starts >= 1; options.max_rollouts_per_start >= 0; options.jobs >= 1.
+/// \detail base_score = rollRoute(map, base, options.rollout).score. seeds = returnLegSeeds(map,
+///   base) followed by approachEndSeeds(map, base), each rolled out once. Starts: base first,
+///   then the seeds in betterScore order (ties to the lower seed index), options.starts starts in
+///   all (fewer when there are fewer seeds). Each start runs searchRoute's pattern search (levels
+///   0..4, its steps, neighbour order, skips and per-start budget options.max_rollouts_per_start).
+///   Result: the base, replaced by each start's final route (in start order) that betterScore
+///   ranks above the result so far. rollouts = 1 + seeds.size() + every evaluated neighbour.
+///   !betterScore(base_score, score); score == base_score when route == base. Independent of
+///   options.jobs. on_start_done is called on the calling thread after every start with family =
+///   options.family, grid = options.grid, base = 0, index 1..k and starts = k (the start count);
+///   on_improve is never called. options.depth_bases is not read.
+[[nodiscard]] DepthResult deepenRoute(GameMap const& map, route::Route const& base,
+                                      SearchOptions const& options);
 
 /// \brief searchRoute once per (family, grid) pair, keeping the best.
 /// \pre routeStands(map, options.team) has a value; `families` and `grids` are not empty; at
