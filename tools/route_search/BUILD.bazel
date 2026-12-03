@@ -184,6 +184,22 @@ cc_test(
 )
 
 cc_test(
+    name = "route_search_test",
+    srcs = ["route_search_test.cc"],
+    deps = [
+        "//src/unbound/route",
+        "//src/unbound/rules:spawn_select",
+        "//src/unbound/world:map_data",
+        ":route_run",
+        ":route_search_lib",
+        ":route_site",
+        "//unbound/common:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "route_io_test",
     srcs = ["route_io_test.cc"],
     deps = [
