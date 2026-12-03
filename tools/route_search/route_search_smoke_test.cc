@@ -337,6 +337,8 @@ TEST(RouteSearchSmoke, KatabaticSiteSeedsOnlyReachesAGrabAndItsPoolIsLegal) {
     expectValidLegalBounded(map, 1, result.route);
 }
 
+// ISSUE 26-12-03-04 Route smoke: the dangerous_crossing site case runs a 32 s search it does not
+// need
 TEST(RouteSearchSmoke, DangerousCrossingSiteSeedsApproachThroughAGate) {
     GameMap const& map = dangerousCrossingT2();
     SearchOptions opts;
