@@ -346,7 +346,9 @@ struct ModelRenderResult {
 //                                is servePanel's routes_dir, or resolveRuntimePath("routes")
 //                                when that is empty.
 //   POST /route_map              body "<stem>" -> the /replay_terrain JSON of map <stem> with one
-//                                more key "stands":routeStandsJson(map). <stem> trimmed; a stem
+//                                more keys: "stands":routeStandsJson(map) and
+//                                "team_colors":["#rrggbb" of team 1, of team 2] (the watch
+//                                view's canonical team colours). <stem> trimmed; a stem
 //                                that replayMapPath rejects or that names no file gives
 //                                {"ok":false,"error":"map '<stem>' not found"}; a map that fails
 //                                to load gives {"ok":false,"error":"<reason>"}.
