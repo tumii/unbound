@@ -41,27 +41,31 @@ std::filesystem::path resolvePath(std::string const& path) {
     return base != nullptr ? std::filesystem::path{base} / p : p;
 }
 
-// ISSUE 26-12-03-03 route_search: the final --out write is not atomic and close errors go unseen
-/// \brief Writes `text` to `path`, creating missing parent directories; false on failure.
+/// \brief Writes `text` to `path`, creating missing parent directories; false when the open, the
+///   write or the close fails.
 bool writeFile(std::string const& path, std::string const& text) {
     std::filesystem::path const p = resolvePath(path);
     std::error_code ec;
     if (p.has_parent_path()) std::filesystem::create_directories(p.parent_path(), ec);
     std::ofstream out{p, std::ios::binary};
     out << text;
+    out.close();
     return static_cast<bool>(out);
 }
 
 /// \brief Writes `text` to `path`.tmp and renames it onto `path` (resolved, parent directories
-///   created), so `path` always holds a whole file; false on failure.
+///   created), so `path` always holds a whole file; false on failure, after removing `path`.tmp.
 bool writeFileAtomic(std::string const& path, std::string const& text) {
     std::filesystem::path const p = resolvePath(path);
     std::filesystem::path tmp = p;
     tmp += ".tmp";
-    if (!writeFile(tmp.string(), text)) return false;
     std::error_code ec;
-    std::filesystem::rename(tmp, p, ec);
-    return !ec;
+    if (writeFile(tmp.string(), text)) {
+        std::filesystem::rename(tmp, p, ec);
+        if (!ec) return true;
+    }
+    std::filesystem::remove(tmp, ec);
+    return false;
 }
 
 /// \brief The return time of `s` in ms, -1 without a capture.
@@ -194,12 +198,14 @@ int run(int argc, char** argv) {
         options.starts = args.starts;
         options.max_rollouts_per_start = args.max_rollouts_per_start;
         options.rollout = rollout;
-        options.on_start_done = [](StartProgress const& p) {
-            std::cerr << "route_search: start " << p.index << "/" << p.starts << " seeds "
-                      << familyName(p.family) << " grid "
-                      << (p.grid == SpawnGrid::k_high ? "high" : "even") << " tier " << p.score.tier
-                      << " return_ms " << returnMs(p.score) << "; best tier " << p.best.tier
-                      << " return_ms " << returnMs(p.best) << "\n";
+        options.depth_bases = args.depth_bases;
+        options.on_start_done = [&args](StartProgress const& p) {
+            std::cerr << "route_search: ";
+            if (p.base > 0) std::cerr << "depth base " << p.base << "/" << args.depth_bases << " ";
+            std::cerr << "start " << p.index << "/" << p.starts << " seeds " << familyName(p.family)
+                      << " grid " << (p.grid == SpawnGrid::k_high ? "high" : "even") << " tier "
+                      << p.score.tier << " return_ms " << returnMs(p.score) << "; best tier "
+                      << p.best.tier << " return_ms " << returnMs(p.best) << "\n";
         };
         if (args.out_file) {
             options.on_improve = [&](SearchResult const& best) {
@@ -210,7 +216,8 @@ int run(int argc, char** argv) {
         SearchResult const result =
             searchRouteVariants(map, args.map, options, args.seed_families, args.spawn_grids);
         std::cerr << "route_search: seeds " << familyName(result.family) << " grid "
-                  << (result.grid == SpawnGrid::k_high ? "high" : "even") << " won; seed tiers";
+                  << (result.grid == SpawnGrid::k_high ? "high" : "even") << " won; depth base "
+                  << result.depth_base << "; seed tiers";
         for (std::size_t t = 0; t < result.seed_tiers.size(); ++t)
             std::cerr << " t" << t << "=" << result.seed_tiers[t];
         std::cerr << "; best seed tier " << result.best_seed_score.tier << " return_ticks "
@@ -225,7 +232,7 @@ int run(int argc, char** argv) {
         route = result.route;
         score = result.score;
         rollouts = result.rollouts;
-        if (args.out_file && !writeFile(*args.out_file, routeToJson(route, *stands, score))) {
+        if (args.out_file && !writeFileAtomic(*args.out_file, routeToJson(route, *stands, score))) {
             std::cerr << "route_search: cannot write " << *args.out_file << "\n";
             return 1;
         }

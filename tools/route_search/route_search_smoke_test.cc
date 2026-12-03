@@ -337,31 +337,46 @@ TEST(RouteSearchSmoke, KatabaticSiteSeedsOnlyReachesAGrabAndItsPoolIsLegal) {
     expectValidLegalBounded(map, 1, result.route);
 }
 
-// ISSUE 26-12-03-04 Route smoke: the dangerous_crossing site case runs a 32 s search it does not
-// need
 TEST(RouteSearchSmoke, DangerousCrossingSiteSeedsApproachThroughAGate) {
     GameMap const& map = dangerousCrossingT2();
-    SearchOptions opts;
-    opts.team = 1;
-    opts.suit = suit::SuitType::k_light;
-    opts.jobs = 4;
-    opts.max_rollouts_per_start = 0;
-    opts.grid = SpawnGrid::k_even;
-    opts.family = SeedFamily::k_site;
-    SearchResult const result = searchRoute(map, "dangerous_crossing_t2", opts);
-    EXPECT_GT(result.rollouts, 0);
-    EXPECT_FALSE(betterScore(result.best_seed_score, result.score));
-
     std::vector<AccessGate> const gates = accessGates(map, 1);
+    std::vector<std::pair<Route, SeedClass>> const seeds =
+        siteSeeds(map, "dangerous_crossing_t2", 1, suit::SuitType::k_light, SpawnGrid::k_even);
+    ASSERT_FALSE(seeds.empty());
     std::size_t through_gate = 0;
-    for (auto const& [r, c] :
-         siteSeeds(map, "dangerous_crossing_t2", 1, opts.suit, SpawnGrid::k_even)) {
+    for (auto const& [r, c] : seeds) {
+        expectValidLegalBounded(map, 1, r);
         ASSERT_FALSE(r.approach.empty());
         bool const at_gate = std::ranges::any_of(
             gates, [&](AccessGate const& g) { return g.gate == r.approach.back(); });
         if (at_gate) ++through_gate;
     }
     EXPECT_GE(through_gate, 1u);
+}
+
+// The depth stage's unit on a real map: deepen the best seed of a seeds-only search.
+TEST(RouteSearchSmoke, KatabaticDeepenOfTheBestSeedIsLegalAndNotWorse) {
+    GameMap const& map = katabaticIndexed();
+    SearchOptions opts;
+    opts.team = 1;
+    opts.suit = suit::SuitType::k_light;
+    opts.jobs = 4;
+    opts.max_rollouts_per_start = 0;
+    opts.grid = SpawnGrid::k_even;
+    opts.family = SeedFamily::k_plain;
+    SearchResult const seeds_only = searchRoute(map, "katabatic_ta", opts);
+    ASSERT_GT(seeds_only.rollouts, 0);
+
+    opts.starts = 2;
+    opts.max_rollouts_per_start = 60;
+    DepthResult const deep = deepenRoute(map, seeds_only.route, opts);
+    expectValidLegalBounded(map, 1, deep.route);
+    EXPECT_EQ(deep.base_score, seeds_only.score);
+    EXPECT_FALSE(betterScore(deep.base_score, deep.score));
+    auto const seeds = static_cast<std::int64_t>(returnLegSeeds(map, seeds_only.route).size() +
+                                                 approachEndSeeds(map, seeds_only.route).size());
+    EXPECT_GE(deep.rollouts, 1 + seeds);
+    EXPECT_LE(deep.rollouts, 1 + seeds + std::int64_t{2} * 60);
 }
 
 }  // namespace

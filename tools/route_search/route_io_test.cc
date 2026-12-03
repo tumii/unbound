@@ -408,6 +408,25 @@ TEST(ParseRouteArgs, SurveyIgnoresOutAndTrace) {
     EXPECT_TRUE(a.survey);
 }
 
+TEST(ParseRouteArgs, DepthBasesFlagBoundDefaultAndLastWins) {
+    EXPECT_EQ(parseOk({"--map", "m"}).depth_bases, 4);
+    EXPECT_EQ(parseOk({"--map", "m", "--depth-bases", "0"}).depth_bases, 0);
+    EXPECT_EQ(parseOk({"--map", "m", "--depth-bases", "7"}).depth_bases, 7);
+    EXPECT_EQ(parseErr({"--map", "m", "--depth-bases", "-1"}),
+              "invalid value for --depth-bases: '-1'");
+    EXPECT_EQ(parseErr({"--map", "m", "--depth-bases", "2x"}),
+              "invalid value for --depth-bases: '2x'");
+    EXPECT_EQ(parseErr({"--map", "m", "--depth-bases"}), "missing value for --depth-bases");
+    EXPECT_EQ(parseOk({"--map", "m", "--depth-bases", "1", "--depth-bases", "3"}).depth_bases, 3);
+}
+
+TEST(ParseRouteArgs, DepthBasesIsParsedAndIgnoredWithRouteAndSurvey) {
+    EXPECT_EQ(parseOk({"--map", "m", "--route", "r", "--depth-bases", "2"}).depth_bases, 2);
+    EXPECT_TRUE(parseOk({"--map", "m", "--survey", "--depth-bases", "2"}).survey);
+    EXPECT_EQ(parseErr({"--map", "m", "--route", "r", "--depth-bases", "-1"}),
+              "invalid value for --depth-bases: '-1'");
+}
+
 TEST(ParseRouteArgs, SurveyExcludesRoute) {
     EXPECT_EQ(parseErr({"--map", "m", "--survey", "--route", "r"}), "--survey excludes --route");
     // Checked after "missing --map" and before "--route excludes --out".

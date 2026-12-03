@@ -561,5 +561,378 @@ TEST(SearchRouteVariantsSite, ForwardedImprovesStrictlyImproveAcrossFamiliesAndG
     EXPECT_EQ(searchRouteVariants(course(), "flat", seedsOnly(4), families, k_grids), with);
 }
 
+// returnLegSeeds and approachEndSeeds
+
+// flatFlagCourse's documented stands for team 1, in mm.
+constexpr double k_own_x = -400000.0;
+constexpr double k_enemy_x = 400000.0;
+
+Route const& plainSeed() {
+    static Route const* const k_r = new Route(
+        seedRoutes(course(), "flat", 1, k_light, SpawnGrid::k_even, SeedFamily::k_plain).front());
+    return *k_r;
+}
+
+// The plain seed with `a` approach and `r` return waypoints and pairwise distinct valid policies.
+Route shaped(std::size_t a, std::size_t r) {
+    Route route = plainSeed();
+    route.approach.clear();
+    route.ret.clear();
+    route.policies.clear();
+    for (std::size_t i = 0; i < a; ++i) {
+        route.approach.push_back(
+            RouteWaypoint{-300000 + static_cast<std::int64_t>(i) * 100000, 30000});
+    }
+    for (std::size_t i = 0; i < r; ++i) {
+        route.ret.push_back(RouteWaypoint{200000 - static_cast<std::int64_t>(i) * 100000, -30000});
+    }
+    for (std::size_t i = 0; i < a + r + 2; ++i) {
+        route.policies.push_back(LegPolicy{50 + static_cast<std::int32_t>(i), 10});
+    }
+    EXPECT_TRUE(routeShapeValid(route));
+    return route;
+}
+
+// The flat course with `bounds` as its play bounds; kept alive for the test binary's run.
+GameMap const& boundedCourse(PlayBoundsMm bounds) {
+    auto* m = new GameMap(flatFlagCourse());
+    m->play_bounds = bounds;
+    return *m;
+}
+
+void expectNear(RouteWaypoint const& w, double x_mm, double y_mm) {
+    EXPECT_LE(std::abs(static_cast<double>(w.x_mm) - x_mm), 1.0) << w.x_mm << " vs " << x_mm;
+    EXPECT_LE(std::abs(static_cast<double>(w.y_mm) - y_mm), 1.0) << w.y_mm << " vs " << y_mm;
+}
+
+std::vector<RouteWaypoint> exitsByDrop(GameMap const& map) {
+    std::vector<AccessGate> gates = accessGates(map, 1);
+    std::ranges::stable_sort(
+        gates, [](AccessGate const& a, AccessGate const& b) { return a.drop_mm > b.drop_mm; });
+    std::vector<RouteWaypoint> out;
+    for (AccessGate const& g : gates) out.push_back(g.gate);
+    return out;
+}
+
+TEST(ReturnLegSeeds, ExitGatesByDropThenTheFourLateralsInOrder) {
+    for (GameMap const* map : {&course(), &slope()}) {
+        std::vector<RouteWaypoint> const exits = exitsByDrop(*map);
+        ASSERT_FALSE(exits.empty());
+        std::vector<Route> const seeds = returnLegSeeds(*map, shaped(1, 0));
+        ASSERT_EQ(seeds.size(), exits.size() + 4);
+        for (std::size_t i = 0; i < seeds.size(); ++i) {
+            SCOPED_TRACE(i);
+            EXPECT_TRUE(routeShapeValid(seeds[i]));
+            ASSERT_EQ(seeds[i].ret.size(), 1u);
+            if (i < exits.size()) EXPECT_EQ(seeds[i].ret[0], exits[i]);
+        }
+        // The stand line runs along x through the midpoint: the perpendicular p of
+        // u = (O - E) / d is (0, -1), so M + p * f * d has y = -f * d.
+        double const d = k_enemy_x - k_own_x;
+        double const mid_x = (k_enemy_x + k_own_x) / 2.0;
+        std::array<double, 4> const fs = {-0.30, -0.15, 0.15, 0.30};
+        for (std::size_t k = 0; k < fs.size(); ++k) {
+            expectNear(seeds[exits.size() + k].ret[0], mid_x, -fs[k] * d);
+        }
+    }
+}
+
+TEST(ReturnLegSeeds, PoliciesKeepTheApproachAndDoubleTheLast) {
+    for (std::size_t a : {std::size_t{0}, std::size_t{2}}) {
+        Route const base = shaped(a, 0);
+        std::vector<Route> const seeds = returnLegSeeds(course(), base);
+        ASSERT_FALSE(seeds.empty());
+        for (Route const& s : seeds) {
+            ASSERT_EQ(s.policies.size(), a + 3);
+            std::vector<LegPolicy> expected(
+                base.policies.begin(), base.policies.begin() + static_cast<std::ptrdiff_t>(a + 1));
+            expected.push_back(base.policies.back());
+            expected.push_back(base.policies.back());
+            EXPECT_EQ(s.policies, expected) << "A = " << a;
+        }
+    }
+}
+
+TEST(ReturnLegSeeds, ReplacesAnExistingReturnAndKeepsEverythingElse) {
+    Route const base = shaped(2, 3);
+    std::vector<Route> const seeds = returnLegSeeds(course(), base);
+    ASSERT_FALSE(seeds.empty());
+    for (Route const& s : seeds) {
+        ASSERT_EQ(s.ret.size(), 1u);
+        ASSERT_EQ(s.policies.size(), base.approach.size() + 3);
+        EXPECT_EQ(s.policies.back(), base.policies.back());
+        Route same = s;
+        same.ret = base.ret;
+        same.policies = base.policies;
+        EXPECT_EQ(same, base) << "spawn, approach and the rest are the base's";
+    }
+}
+
+TEST(ReturnLegSeeds, ACandidateOutsideTheBoundsGivesNoSeed) {
+    // y >= -200 m cuts the +0.30 lateral (y = -240 m) and keeps the others, the stands and spawns.
+    GameMap const& cut = boundedCourse(PlayBoundsMm{-1000000.0, 1000000.0, -200000.0, 1000000.0});
+    std::vector<RouteWaypoint> const exits = exitsByDrop(cut);
+    std::vector<Route> const seeds = returnLegSeeds(cut, shaped(1, 0));
+    ASSERT_EQ(seeds.size(), exits.size() + 3);
+    double const d = k_enemy_x - k_own_x;
+    std::array<double, 3> const fs = {-0.30, -0.15, 0.15};
+    for (std::size_t k = 0; k < fs.size(); ++k) {
+        expectNear(seeds[exits.size() + k].ret[0], 0.0, -fs[k] * d);
+    }
+    for (Route const& s : seeds) EXPECT_TRUE(inside(cut, s.ret[0]));
+}
+
+// The candidate each approachEndSeeds seed puts at the approach end.
+std::vector<RouteWaypoint> approachEnds(std::vector<Route> const& seeds) {
+    std::vector<RouteWaypoint> out;
+    for (Route const& s : seeds) out.push_back(s.approach.back());
+    return out;
+}
+
+TEST(ApproachEndSeeds, CountPerApproachLength) {
+    std::size_t const candidates = approachEndSeeds(course(), shaped(0, 0)).size();
+    ASSERT_GT(candidates, 0u);
+    EXPECT_EQ(approachEndSeeds(course(), shaped(1, 0)).size(), 2 * candidates);
+    EXPECT_EQ(approachEndSeeds(course(), shaped(3, 0)).size(), 2 * candidates);
+    EXPECT_EQ(approachEndSeeds(course(), shaped(k_max_waypoints, 0)).size(), candidates);
+}
+
+TEST(ApproachEndSeeds, GatesInOrderThenTheTwoPointsBehindTheEnemy) {
+    std::vector<AccessGate> const gates = accessGates(course(), 1);
+    std::vector<RouteWaypoint> const ends = approachEnds(approachEndSeeds(course(), shaped(0, 0)));
+    ASSERT_EQ(ends.size(), gates.size() + 2);
+    for (std::size_t i = 0; i < gates.size(); ++i) EXPECT_EQ(ends[i], gates[i].gate) << i;
+    // v = (1, 0) from the own to the enemy stand.
+    expectNear(ends[gates.size()], k_enemy_x + 150000.0, 0.0);
+    expectNear(ends[gates.size() + 1], k_enemy_x + 200000.0, 0.0);
+}
+
+TEST(ApproachEndSeeds, ReplaceComesBeforeAppendWithTheDocumentedPolicies) {
+    Route const base = shaped(2, 1);
+    std::vector<Route> const seeds = approachEndSeeds(course(), base);
+    std::vector<RouteWaypoint> const cands = approachEnds(approachEndSeeds(course(), shaped(0, 0)));
+    ASSERT_EQ(seeds.size(), 2 * cands.size());
+    for (std::size_t c = 0; c < cands.size(); ++c) {
+        SCOPED_TRACE(c);
+        Route expected_rep = base;
+        expected_rep.approach[1] = cands[c];
+        EXPECT_EQ(seeds[2 * c], expected_rep);
+        Route expected_app = base;
+        expected_app.approach.push_back(cands[c]);
+        expected_app.policies.insert(expected_app.policies.begin() + 2, base.policies[2]);
+        EXPECT_EQ(seeds[2 * c + 1], expected_app);
+        EXPECT_TRUE(routeShapeValid(seeds[2 * c]));
+        EXPECT_TRUE(routeShapeValid(seeds[2 * c + 1]));
+    }
+}
+
+TEST(ApproachEndSeeds, EmptyApproachOnlyAppendsAndAFullOneOnlyReplaces) {
+    Route const empty = shaped(0, 2);
+    for (Route const& s : approachEndSeeds(course(), empty)) {
+        ASSERT_EQ(s.approach.size(), 1u);
+        Route same = s;
+        same.approach.clear();
+        same.policies.erase(same.policies.begin());
+        EXPECT_EQ(same, empty) << "spawn, return and the rest are the base's";
+        EXPECT_EQ(s.policies.front(), empty.policies[0]);
+    }
+    Route const full = shaped(k_max_waypoints, 1);
+    for (Route const& s : approachEndSeeds(course(), full)) {
+        ASSERT_EQ(s.approach.size(), k_max_waypoints);
+        Route same = s;
+        same.approach.back() = full.approach.back();
+        EXPECT_EQ(same, full);
+    }
+}
+
+TEST(ApproachEndSeeds, ACandidateOutsideTheBoundsGivesNoSeed) {
+    // x <= 580 m cuts the 200 m point behind the enemy (x = 600 m) and keeps the 150 m one.
+    GameMap const& cut = boundedCourse(PlayBoundsMm{-1000000.0, 580000.0, -1000000.0, 1000000.0});
+    std::vector<AccessGate> const gates = accessGates(cut, 1);
+    std::vector<RouteWaypoint> const ends = approachEnds(approachEndSeeds(cut, shaped(0, 0)));
+    ASSERT_EQ(ends.size(), gates.size() + 1);
+    expectNear(ends.back(), k_enemy_x + 150000.0, 0.0);
+    for (RouteWaypoint const& w : ends) EXPECT_TRUE(inside(cut, w));
+}
+
+// deepenRoute
+
+SearchOptions deepOptions(std::int32_t jobs) {
+    SearchOptions o;
+    o.jobs = jobs;
+    o.starts = 2;
+    o.max_rollouts_per_start = 30;
+    o.family = SeedFamily::k_plain;
+    o.grid = SpawnGrid::k_even;
+    return o;
+}
+
+struct DeepRecorded {
+    DepthResult result;
+    std::vector<StartProgress> starts;
+    std::size_t improves = 0;
+};
+
+DeepRecorded const& deepOne() {
+    static DeepRecorded const* const k_r = [] {
+        auto* rec = new DeepRecorded();
+        SearchOptions o = deepOptions(1);
+        o.on_start_done = [rec](StartProgress const& p) { rec->starts.push_back(p); };
+        o.on_improve = [rec](SearchResult const&) { ++rec->improves; };
+        rec->result = deepenRoute(course(), plainSeed(), o);
+        return rec;
+    }();
+    return *k_r;
+}
+
+std::int64_t deepSeedCount(Route const& base) {
+    return static_cast<std::int64_t>(returnLegSeeds(course(), base).size() +
+                                     approachEndSeeds(course(), base).size());
+}
+
+TEST(DeepenRoute, IndependentOfJobsAndOfTheCallbacks) {
+    EXPECT_EQ(deepenRoute(course(), plainSeed(), deepOptions(4)), deepOne().result);
+}
+
+TEST(DeepenRoute, NeverWorseThanTheBaseWhoseScoreIsItsRollout) {
+    DepthResult const& r = deepOne().result;
+    EXPECT_EQ(r.base_score, rollRoute(course(), plainSeed(), deepOptions(1).rollout).score);
+    EXPECT_FALSE(betterScore(r.base_score, r.score));
+    if (r.route == plainSeed()) EXPECT_EQ(r.score, r.base_score);
+    expectValidLegalBounded(course(), 1, {r.route});
+}
+
+TEST(DeepenRoute, RolloutsAreBaseSeedsAndEvaluatedNeighbours) {
+    DepthResult const& r = deepOne().result;
+    SearchOptions const o = deepOptions(1);
+    std::int64_t const seeds = deepSeedCount(plainSeed());
+    EXPECT_GE(r.rollouts, 1 + seeds);
+    EXPECT_LE(r.rollouts, 1 + seeds + std::int64_t{o.starts} * o.max_rollouts_per_start);
+}
+
+TEST(DeepenRoute, OnStartDoneOncePerStartWithBaseZeroAndNoImprove) {
+    DeepRecorded const& rec = deepOne();
+    EXPECT_EQ(rec.improves, 0u);
+    auto const k = static_cast<std::size_t>(
+        std::min<std::int64_t>(deepOptions(1).starts, 1 + deepSeedCount(plainSeed())));
+    ASSERT_EQ(rec.starts.size(), k);
+    for (std::size_t i = 0; i < k; ++i) {
+        EXPECT_EQ(rec.starts[i].base, 0);
+        EXPECT_EQ(rec.starts[i].index, static_cast<std::int32_t>(i) + 1);
+        EXPECT_EQ(rec.starts[i].starts, static_cast<std::int32_t>(k));
+        EXPECT_EQ(rec.starts[i].family, SeedFamily::k_plain);
+        EXPECT_EQ(rec.starts[i].grid, SpawnGrid::k_even);
+    }
+}
+
+TEST(DeepenRoute, ZeroBudgetFromTheBaseAloneReturnsTheBase) {
+    SearchOptions o = deepOptions(2);
+    o.starts = 1;
+    o.max_rollouts_per_start = 0;
+    DepthResult const r = deepenRoute(course(), plainSeed(), o);
+    EXPECT_EQ(r.route, plainSeed());
+    EXPECT_EQ(r.score, r.base_score);
+    EXPECT_EQ(r.rollouts, 1 + deepSeedCount(plainSeed()));
+}
+
+// searchRouteVariants with a depth stage
+
+constexpr std::array<SeedFamily, 1> k_plain_only = {SeedFamily::k_plain};
+constexpr std::array<SpawnGrid, 1> k_even_only = {SpawnGrid::k_even};
+
+SearchOptions variantOptions(std::int32_t jobs, std::int32_t bases) {
+    SearchOptions o = deepOptions(jobs);
+    o.depth_bases = bases;
+    return o;
+}
+
+SearchResult const& variantsNoDepth() {
+    static SearchResult const* const k_r = new SearchResult(
+        searchRouteVariants(course(), "flat", variantOptions(4, 0), k_plain_only, k_even_only));
+    return *k_r;
+}
+
+struct VariantsRecorded {
+    SearchResult result;
+    std::vector<SearchResult> improves;
+    std::vector<StartProgress> starts;
+};
+
+VariantsRecorded const& variantsDepthOne() {
+    static VariantsRecorded const* const k_r = [] {
+        auto* rec = new VariantsRecorded();
+        SearchOptions o = variantOptions(4, 1);
+        o.on_improve = [rec](SearchResult const& r) { rec->improves.push_back(r); };
+        o.on_start_done = [rec](StartProgress const& p) { rec->starts.push_back(p); };
+        rec->result = searchRouteVariants(course(), "flat", o, k_plain_only, k_even_only);
+        return rec;
+    }();
+    return *k_r;
+}
+
+DepthResult const& deepOfNoDepth() {
+    static DepthResult const* const k_r =
+        new DepthResult(deepenRoute(course(), variantsNoDepth().route, deepOptions(4)));
+    return *k_r;
+}
+
+TEST(SearchRouteVariantsDepth, ZeroBasesIsTheVariantSearchAlone) {
+    EXPECT_EQ(variantsNoDepth(), searchRoute(course(), "flat", deepOptions(4)));
+    EXPECT_EQ(variantsNoDepth().depth_base, 0);
+}
+
+TEST(SearchRouteVariantsDepth, OneBaseIsNeverWorseAndAddsTheDeepensRollouts) {
+    SearchResult const& r0 = variantsNoDepth();
+    SearchResult const& r1 = variantsDepthOne().result;
+    EXPECT_FALSE(betterScore(r0.score, r1.score));
+    EXPECT_EQ(r1.rollouts, r0.rollouts + deepOfNoDepth().rollouts);
+    EXPECT_EQ(r1.seed_tiers, r0.seed_tiers);
+    EXPECT_EQ(r1.best_seed_score, r0.best_seed_score);
+    EXPECT_FALSE(betterScore(r1.best_seed_score, r1.score));
+    EXPECT_EQ(r1.family, SeedFamily::k_plain);
+    EXPECT_EQ(r1.grid, SpawnGrid::k_even);
+}
+
+TEST(SearchRouteVariantsDepth, DepthBaseIsOneExactlyWhenTheRouteChanged) {
+    SearchResult const& r0 = variantsNoDepth();
+    SearchResult const& r1 = variantsDepthOne().result;
+    EXPECT_EQ(r1.depth_base == 1, r1.route != r0.route);
+    EXPECT_TRUE(r1.depth_base == 0 || r1.depth_base == 1);
+    if (r1.depth_base == 1) {
+        EXPECT_EQ(r1.route, deepOfNoDepth().route);
+        EXPECT_EQ(r1.score, deepOfNoDepth().score);
+    } else {
+        EXPECT_EQ(r1.score, r0.score);
+    }
+}
+
+TEST(SearchRouteVariantsDepth, IndependentOfJobsAndOfTheCallbacks) {
+    EXPECT_EQ(
+        searchRouteVariants(course(), "flat", variantOptions(1, 1), k_plain_only, k_even_only),
+        variantsDepthOne().result);
+}
+
+TEST(SearchRouteVariantsDepth, ForwardedImprovesStrictlyImproveAndEndAtTheResult) {
+    VariantsRecorded const& rec = variantsDepthOne();
+    ASSERT_FALSE(rec.improves.empty());
+    for (std::size_t i = 1; i < rec.improves.size(); ++i) {
+        EXPECT_TRUE(betterScore(rec.improves[i].score, rec.improves[i - 1].score)) << "call " << i;
+    }
+    EXPECT_EQ(rec.improves.back().route, rec.result.route);
+    EXPECT_EQ(rec.improves.back().score, rec.result.score);
+    EXPECT_EQ(rec.improves.back().depth_base, rec.result.depth_base);
+}
+
+TEST(SearchRouteVariantsDepth, DepthStartsCarryBaseOne) {
+    VariantsRecorded const& rec = variantsDepthOne();
+    auto const depth_starts = static_cast<std::size_t>(
+        std::min<std::int64_t>(deepOptions(4).starts, 1 + deepSeedCount(variantsNoDepth().route)));
+    auto const variant_starts = static_cast<std::size_t>(deepOptions(4).starts);
+    ASSERT_EQ(rec.starts.size(), variant_starts + depth_starts);
+    for (std::size_t i = 0; i < rec.starts.size(); ++i) {
+        EXPECT_EQ(rec.starts[i].base, i < variant_starts ? 0 : 1) << "call " << i;
+    }
+}
+
 }  // namespace
 }  // namespace unbound::route_search

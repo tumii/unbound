@@ -157,6 +157,42 @@ std::vector<Route> neighbours(GameMap const& map, Route const& route, std::int32
     return out;
 }
 
+/// \brief The pattern search of searchRoute from `start` (score `start_score`).
+/// \detail Levels 0..k_max_level over neighbours(), each pass taking the best neighbour by
+///   betterScore (ties to the lower index) when it beats the incumbent, else the next level;
+///   stops after the last level or before a pass that would take the evaluated neighbours past
+///   options.max_rollouts_per_start. Adds every evaluated neighbour to `*rollouts`; returns the
+///   final route and its score.
+std::pair<Route, RouteScore> patternSearch(GameMap const& map, Route const& start,
+                                           RouteScore const& start_score,
+                                           SearchOptions const& options, std::int64_t* rollouts) {
+    Route incumbent = start;
+    RouteScore incumbent_score = start_score;
+    std::int64_t used = 0;
+    std::int32_t level = 0;
+    while (level <= k_max_level) {
+        std::vector<Route> const candidates = neighbours(map, incumbent, level);
+        if (candidates.empty()) {
+            ++level;
+            continue;
+        }
+        if (used + static_cast<std::int64_t>(candidates.size()) > options.max_rollouts_per_start)
+            break;
+        std::vector<RouteScore> const scores =
+            evaluateAll(map, candidates, options.rollout, options.jobs);
+        used += static_cast<std::int64_t>(candidates.size());
+        *rollouts += static_cast<std::int64_t>(candidates.size());
+        std::size_t const best = bestIndex(scores);
+        if (betterScore(scores[best], incumbent_score)) {
+            incumbent = candidates[best];
+            incumbent_score = scores[best];
+        } else {
+            ++level;
+        }
+    }
+    return {std::move(incumbent), incumbent_score};
+}
+
 /// \brief Sets the modes and jumps of seed pattern `pattern` of `family` on `*policies` (see
 ///   seedRoutes); the percentages stay.
 /// \pre pattern < 2 for k_plain, < 4 for k_modes; policies not empty.
@@ -371,6 +407,81 @@ std::vector<std::pair<Route, SeedClass>> returnSeeds(
     return out;
 }
 
+std::vector<Route> returnLegSeeds(GameMap const& map, Route const& route) {
+    constexpr std::array<double, 4> k_lateral = {-0.30, -0.15, 0.15, 0.30};
+    std::vector<AccessGate> exits = accessGates(map, route.team);
+    std::ranges::stable_sort(
+        exits, [](AccessGate const& a, AccessGate const& b) { return a.drop_mm > b.drop_mm; });
+    std::vector<RouteWaypoint> candidates;
+    for (AccessGate const& g : exits) candidates.push_back(g.gate);
+    RouteStands const stands = *routeStands(map, route.team);
+    double const ox = static_cast<double>(stands.own.x_mm);
+    double const oy = static_cast<double>(stands.own.y_mm);
+    double const ex = static_cast<double>(stands.enemy.x_mm);
+    double const ey = static_cast<double>(stands.enemy.y_mm);
+    double const d = std::hypot(ox - ex, oy - ey);
+    double const ux = (ox - ex) / d;
+    double const uy = (oy - ey) / d;
+    double const mx = (ox + ex) / 2.0;
+    double const my = (oy + ey) / 2.0;
+    for (double const f : k_lateral) {
+        candidates.push_back(
+            RouteWaypoint{std::llround(mx - uy * f * d), std::llround(my + ux * f * d)});
+    }
+    PlayBoundsMm const bounds = effectivePlayBounds(map);
+    std::size_t const a = route.approach.size();
+    std::vector<Route> out;
+    for (RouteWaypoint const& c : candidates) {
+        if (!boundsContain(bounds, static_cast<double>(c.x_mm), static_cast<double>(c.y_mm)))
+            continue;
+        Route r = route;
+        r.ret = {c};
+        LegPolicy const last = route.policies.back();
+        r.policies.assign(route.policies.begin(),
+                          route.policies.begin() + static_cast<std::ptrdiff_t>(a + 1));
+        r.policies.push_back(last);
+        r.policies.push_back(last);
+        out.push_back(std::move(r));
+    }
+    return out;
+}
+
+std::vector<Route> approachEndSeeds(GameMap const& map, Route const& route) {
+    constexpr std::array<double, 2> k_behind = {150000.0, 200000.0};
+    std::vector<RouteWaypoint> candidates;
+    for (AccessGate const& g : accessGates(map, route.team)) candidates.push_back(g.gate);
+    RouteStands const stands = *routeStands(map, route.team);
+    double const ox = static_cast<double>(stands.own.x_mm);
+    double const oy = static_cast<double>(stands.own.y_mm);
+    double const ex = static_cast<double>(stands.enemy.x_mm);
+    double const ey = static_cast<double>(stands.enemy.y_mm);
+    double const d = std::hypot(ex - ox, ey - oy);
+    double const vx = (ex - ox) / d;
+    double const vy = (ey - oy) / d;
+    for (double const b : k_behind)
+        candidates.push_back(RouteWaypoint{std::llround(ex + vx * b), std::llround(ey + vy * b)});
+    PlayBoundsMm const bounds = effectivePlayBounds(map);
+    std::size_t const a = route.approach.size();
+    std::vector<Route> out;
+    for (RouteWaypoint const& c : candidates) {
+        if (!boundsContain(bounds, static_cast<double>(c.x_mm), static_cast<double>(c.y_mm)))
+            continue;
+        if (a >= 1) {
+            Route r = route;
+            r.approach[a - 1] = c;
+            out.push_back(std::move(r));
+        }
+        if (a < k_max_waypoints) {
+            Route r = route;
+            r.approach.push_back(c);
+            LegPolicy const enemy_leg = route.policies[a];
+            r.policies.insert(r.policies.begin() + static_cast<std::ptrdiff_t>(a), enemy_leg);
+            out.push_back(std::move(r));
+        }
+    }
+    return out;
+}
+
 std::vector<std::size_t> diverseStartOrder(std::span<SeedClass const> classes,
                                            std::span<RouteScore const> scores) {
     std::vector<std::size_t> sorted(classes.size());
@@ -448,31 +559,8 @@ SearchResult searchRoute(GameMap const& map, std::string_view map_name,
     std::size_t const starts =
         std::min(order.size(), static_cast<std::size_t>(std::max(options.starts, 0)));
     for (std::size_t k = 0; k < starts; ++k) {
-        Route incumbent = seeds[order[k]];
-        RouteScore incumbent_score = seed_scores[order[k]];
-        std::int64_t used = 0;
-        std::int32_t level = 0;
-        while (level <= k_max_level) {
-            std::vector<Route> const candidates = neighbours(map, incumbent, level);
-            if (candidates.empty()) {
-                ++level;
-                continue;
-            }
-            if (used + static_cast<std::int64_t>(candidates.size()) >
-                options.max_rollouts_per_start)
-                break;
-            std::vector<RouteScore> const scores =
-                evaluateAll(map, candidates, options.rollout, options.jobs);
-            used += static_cast<std::int64_t>(candidates.size());
-            result.rollouts += static_cast<std::int64_t>(candidates.size());
-            std::size_t const best = bestIndex(scores);
-            if (betterScore(scores[best], incumbent_score)) {
-                incumbent = candidates[best];
-                incumbent_score = scores[best];
-            } else {
-                ++level;
-            }
-        }
+        auto [incumbent, incumbent_score] =
+            patternSearch(map, seeds[order[k]], seed_scores[order[k]], options, &result.rollouts);
         if (betterScore(incumbent_score, result.score)) {
             result.route = std::move(incumbent);
             result.score = incumbent_score;
@@ -487,6 +575,46 @@ SearchResult searchRoute(GameMap const& map, std::string_view map_name,
     return result;
 }
 
+DepthResult deepenRoute(GameMap const& map, Route const& base, SearchOptions const& options) {
+    DepthResult result;
+    result.route = base;
+    result.base_score = rollRoute(map, base, options.rollout).score;
+    result.score = result.base_score;
+    std::vector<Route> seeds = returnLegSeeds(map, base);
+    std::vector<Route> approach_end = approachEndSeeds(map, base);
+    seeds.insert(seeds.end(), std::make_move_iterator(approach_end.begin()),
+                 std::make_move_iterator(approach_end.end()));
+    std::vector<RouteScore> const seed_scores =
+        evaluateAll(map, seeds, options.rollout, options.jobs);
+    result.rollouts = 1 + static_cast<std::int64_t>(seeds.size());
+    std::vector<std::size_t> order(seeds.size());
+    std::iota(order.begin(), order.end(), std::size_t{0});
+    std::ranges::stable_sort(order, [&](std::size_t a, std::size_t b) {
+        return betterScore(seed_scores[a], seed_scores[b]);
+    });
+    std::size_t const starts =
+        std::min(order.size() + 1, static_cast<std::size_t>(std::max(options.starts, 0)));
+    for (std::size_t k = 0; k < starts; ++k) {
+        Route const& start = k == 0 ? base : seeds[order[k - 1]];
+        RouteScore const& start_score = k == 0 ? result.base_score : seed_scores[order[k - 1]];
+        auto [route, score] = patternSearch(map, start, start_score, options, &result.rollouts);
+        if (betterScore(score, result.score)) {
+            result.route = std::move(route);
+            result.score = score;
+        }
+        if (options.on_start_done) {
+            options.on_start_done(StartProgress{.family = options.family,
+                                                .grid = options.grid,
+                                                .index = static_cast<std::int32_t>(k) + 1,
+                                                .starts = static_cast<std::int32_t>(starts),
+                                                .score = score,
+                                                .best = result.score,
+                                                .base = 0});
+        }
+    }
+    return result;
+}
+
 SearchResult searchRouteVariants(GameMap const& map, std::string_view map_name,
                                  SearchOptions const& options, std::span<SeedFamily const> families,
                                  std::span<SpawnGrid const> grids) {
@@ -494,6 +622,7 @@ SearchResult searchRouteVariants(GameMap const& map, std::string_view map_name,
     bool first = true;
     bool forwarded = false;
     RouteScore forwarded_best;
+    std::vector<SearchResult> runs;
     for (SeedFamily const f : families) {
         for (SpawnGrid const g : grids) {
             if (legalSpawnGrid(map, options.team, g).empty()) continue;
@@ -518,6 +647,7 @@ SearchResult searchRouteVariants(GameMap const& map, std::string_view map_name,
             }
             SearchResult const run = searchRoute(map, map_name, per_pair);
             if (run.rollouts == 0) continue;
+            runs.push_back(run);
             if (first) {
                 result = run;
                 first = false;
@@ -534,6 +664,41 @@ SearchResult searchRouteVariants(GameMap const& map, std::string_view map_name,
                 result.grid = run.grid;
                 result.family = run.family;
             }
+        }
+    }
+    if (options.depth_bases <= 0) return result;
+    std::ranges::stable_sort(runs, [](SearchResult const& a, SearchResult const& b) {
+        return betterScore(a.score, b.score);
+    });
+    std::vector<SearchResult> bases;
+    for (SearchResult& run : runs) {
+        if (bases.size() >= static_cast<std::size_t>(options.depth_bases)) break;
+        bool const seen =
+            std::ranges::any_of(bases, [&](SearchResult const& b) { return b.route == run.route; });
+        if (!seen) bases.push_back(std::move(run));
+    }
+    for (std::size_t i = 0; i < bases.size(); ++i) {
+        std::int32_t const b = static_cast<std::int32_t>(i) + 1;
+        SearchOptions per_base = options;
+        per_base.family = bases[i].family;
+        per_base.grid = bases[i].grid;
+        per_base.on_improve = nullptr;
+        if (options.on_start_done) {
+            per_base.on_start_done = [&](StartProgress const& p) {
+                StartProgress q = p;
+                q.base = b;
+                options.on_start_done(q);
+            };
+        }
+        DepthResult const deep = deepenRoute(map, bases[i].route, per_base);
+        result.rollouts += deep.rollouts;
+        if (betterScore(deep.score, result.score)) {
+            result.route = deep.route;
+            result.score = deep.score;
+            result.family = bases[i].family;
+            result.grid = bases[i].grid;
+            result.depth_base = b;
+            if (options.on_improve) options.on_improve(result);
         }
     }
     return result;
