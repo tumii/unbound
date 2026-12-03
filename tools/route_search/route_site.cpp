@@ -6,9 +6,13 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <limits>
 #include <numbers>
 #include <span>
+#include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/route/route_follow.hpp"
@@ -311,6 +315,36 @@ std::vector<Launch> spawnLaunches(GameMap const& map, std::uint8_t team, suit::S
             out.push_back(c);
             if (out.size() - first_kept >= k_launches_per_kind) break;
         }
+    }
+    return out;
+}
+
+std::vector<std::string> surveyLines(GameMap const& map, std::string_view map_name,
+                                     std::uint8_t team, suit::SuitType suit) {
+    std::vector<std::string> out;
+    for (std::uint8_t const t : {team, static_cast<std::uint8_t>(3 - team)}) {
+        RouteStands const stands = *route::routeStands(map, t);
+        AccessFan const fan = accessFan(map, stands.enemy, stands.own);
+        std::string row;
+        for (bool const open : fan.open) row += open ? 'o' : '.';
+        out.push_back(std::format("survey fan map={} enemy_of={} fan={}", map_name, int{t}, row));
+        for (AccessGate const& g : accessGates(map, t)) {
+            out.push_back(std::format(
+                "survey gate map={} enemy_of={} rel_deg={:.2f} width={} x_mm={} y_mm={} "
+                "drop_mm={}",
+                map_name, int{t}, g.centre_half * 5.625, g.width, g.gate.x_mm, g.gate.y_mm,
+                g.drop_mm));
+        }
+    }
+    for (Launch const& l : spawnLaunches(map, team, suit)) {
+        std::string line = std::format(
+            "survey launch map={} team={} kind={} spawn_x_mm={} spawn_y_mm={} bearing_deg={:.1f} "
+            "drop_mm={} first_x_mm={} first_y_mm={}",
+            map_name, int{team}, l.kind == LaunchKind::k_downhill ? "downhill" : "jump",
+            l.spawn.x_mm, l.spawn.y_mm, l.bearing * 22.5, l.drop_mm, l.first.x_mm, l.first.y_mm);
+        if (l.second)
+            line += std::format(" second_x_mm={} second_y_mm={}", l.second->x_mm, l.second->y_mm);
+        out.push_back(std::move(line));
     }
     return out;
 }

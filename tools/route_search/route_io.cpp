@@ -76,6 +76,10 @@ std::variant<RouteArgs, std::string> parseRouteArgs(std::span<std::string_view c
                            flag == "--max-rollouts-per-start" || flag == "--armor-budget-pct" ||
                            flag == "--route" || flag == "--out" || flag == "--trace" ||
                            flag == "--spawn-grid" || flag == "--seeds";
+        if (flag == "--survey") {
+            out.survey = true;
+            continue;
+        }
         if (!known) return "unknown flag '" + std::string{flag} + "'";
         if (i + 1 >= args.size()) return "missing value for " + std::string{flag};
         std::string_view const value = args[++i];
@@ -134,6 +138,7 @@ std::variant<RouteArgs, std::string> parseRouteArgs(std::span<std::string_view c
         }
     }
     if (!have_map) return std::string{"missing --map"};
+    if (out.survey && out.route_file) return std::string{"--survey excludes --route"};
     if (out.route_file && out.out_file) return std::string{"--route excludes --out"};
     return out;
 }
