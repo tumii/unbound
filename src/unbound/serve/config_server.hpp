@@ -345,7 +345,7 @@ struct ModelRenderResult {
 //   GET  /routes                 routeListingJson(routes dir) (route_view.hpp). The routes dir
 //                                is servePanel's routes_dir, or resolveRuntimePath("routes")
 //                                when that is empty.
-//   POST /route_map              body "<stem>" -> the /replay_terrain JSON of map <stem> with one
+//   POST /route_map              body "<stem>" -> the /replay_terrain JSON of map <stem> with two
 //                                more keys: "stands":routeStandsJson(map) and
 //                                "team_colors":["#rrggbb" of team 1, of team 2] (the watch
 //                                view's canonical team colours). <stem> trimmed; a stem
