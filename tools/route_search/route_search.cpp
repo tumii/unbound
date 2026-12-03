@@ -19,9 +19,8 @@
 #include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/play_bounds.hpp"
-#include "src/unbound/world/region.hpp"
 #include "src/unbound/world/spawn_surface.hpp"
-#include "src/unbound/world/spawn_zone.hpp"
+#include "tools/route_search/route_site.hpp"
 #include "unbound/common/units.hpp"
 
 namespace unbound::route_search {
@@ -36,8 +35,6 @@ constexpr std::int32_t k_max_level = 4;
 /// \brief The arrive-height range a neighbour must stay inside, mm.
 constexpr std::int32_t k_min_arrive_dz_mm = -5000;
 constexpr std::int32_t k_max_arrive_dz_mm = 10000;
-/// \brief Cells per axis of the grid k_high ranks.
-constexpr std::int32_t k_high_grid_cells = 8;
 /// \brief The percentage of a zone's legal k_high points kept, rounded up.
 constexpr std::int32_t k_high_keep_pct = 20;
 
@@ -171,64 +168,27 @@ void applyPattern(SeedFamily family, std::size_t pattern, std::vector<LegPolicy>
 }  // namespace
 
 std::vector<RouteWaypoint> legalSpawnGrid(GameMap const& map, std::uint8_t team, SpawnGrid grid) {
-    std::vector<double> fx = {0.125, 0.375, 0.625, 0.875};
-    std::vector<double> fy = {0.25, 0.75};
-    if (grid == SpawnGrid::k_high) {
-        fx.clear();
-        for (std::int32_t i = 0; i < k_high_grid_cells; ++i)
-            fx.push_back(static_cast<double>(2 * i + 1) / (2.0 * k_high_grid_cells));
-        fy = fx;
-    }
     std::vector<RouteWaypoint> out;
-    for (SpawnZone const& zone : map.spawn_zones) {
-        if (zone.team_id != team && zone.team_id != 0) continue;
-        PlanShape const& s = zone.footprint;
-        double x0 = 0.0;
-        double x1 = 0.0;
-        double y0 = 0.0;
-        double y1 = 0.0;
-        if (s.shape == RegionShape::k_polygon && s.point_count > 0) {
-            x0 = y0 = std::numeric_limits<double>::max();
-            x1 = y1 = std::numeric_limits<double>::lowest();
-            for (std::uint32_t i = 0; i < s.point_count; ++i) {
-                RegionPoint const& p = map.region_points[s.first_point + i];
-                x0 = std::min(x0, p.x_mm);
-                x1 = std::max(x1, p.x_mm);
-                y0 = std::min(y0, p.y_mm);
-                y1 = std::max(y1, p.y_mm);
-            }
-        } else if (s.shape == RegionShape::k_circle) {
-            x0 = s.center_x_mm - s.radius_mm;
-            x1 = s.center_x_mm + s.radius_mm;
-            y0 = s.center_y_mm - s.radius_mm;
-            y1 = s.center_y_mm + s.radius_mm;
-        } else {
-            continue;
+    if (grid == SpawnGrid::k_even) {
+        constexpr std::array<double, 4> k_fx = {0.125, 0.375, 0.625, 0.875};
+        constexpr std::array<double, 2> k_fy = {0.25, 0.75};
+        for (std::vector<RouteWaypoint> const& zone : legalZoneGrid(map, team, k_fx, k_fy))
+            out.insert(out.end(), zone.begin(), zone.end());
+        return out;
+    }
+    for (std::vector<RouteWaypoint> const& zone_points : legalSpawnGridDenseZones(map, team)) {
+        std::vector<double> heights;
+        heights.reserve(zone_points.size());
+        for (RouteWaypoint const& p : zone_points) {
+            heights.push_back(toMillimetersF64(spawnSurfaceHeight(
+                map, static_cast<double>(p.x_mm) * mm, static_cast<double>(p.y_mm) * mm)));
         }
-        std::vector<RouteWaypoint> zone_points;
-        for (double ty : fy) {
-            for (double tx : fx) {
-                RouteWaypoint const p{std::llround(x0 + (x1 - x0) * tx),
-                                      std::llround(y0 + (y1 - y0) * ty)};
-                if (spawnLegal(map, team, p.x_mm, p.y_mm)) zone_points.push_back(p);
-            }
-        }
-        if (grid == SpawnGrid::k_high) {
-            std::vector<double> heights;
-            heights.reserve(zone_points.size());
-            for (RouteWaypoint const& p : zone_points) {
-                heights.push_back(toMillimetersF64(spawnSurfaceHeight(
-                    map, static_cast<double>(p.x_mm) * mm, static_cast<double>(p.y_mm) * mm)));
-            }
-            std::vector<std::size_t> rank(zone_points.size());
-            std::iota(rank.begin(), rank.end(), std::size_t{0});
-            std::stable_sort(rank.begin(), rank.end(),
-                             [&](std::size_t a, std::size_t b) { return heights[a] > heights[b]; });
-            std::size_t const keep = (zone_points.size() * k_high_keep_pct + 99) / 100;
-            for (std::size_t k = 0; k < keep; ++k) out.push_back(zone_points[rank[k]]);
-        } else {
-            out.insert(out.end(), zone_points.begin(), zone_points.end());
-        }
+        std::vector<std::size_t> rank(zone_points.size());
+        std::iota(rank.begin(), rank.end(), std::size_t{0});
+        std::stable_sort(rank.begin(), rank.end(),
+                         [&](std::size_t a, std::size_t b) { return heights[a] > heights[b]; });
+        std::size_t const keep = (zone_points.size() * k_high_keep_pct + 99) / 100;
+        for (std::size_t k = 0; k < keep; ++k) out.push_back(zone_points[rank[k]]);
     }
     return out;
 }
