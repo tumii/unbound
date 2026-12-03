@@ -186,10 +186,9 @@ TEST(RecordRouteReplay, FileHeaderSpanAndViewer) {
     EXPECT_EQ(replay::Role::k_server, reader.header().role);
     EXPECT_EQ(replay::Fidelity::k_high, reader.header().fidelity);
     EXPECT_EQ(c.map_name, reader.header().map_stem);
-    EXPECT_QUANTITY_EQ(tickTime(res.settle_ticks + res.run_ticks - 1),
-                       NanosecondI64{reader.end() - reader.start()});
-    std::int64_t const last = res.settle_ticks + res.run_ticks - 1;
-    for (std::int64_t k : {std::int64_t{0}, std::int64_t{res.settle_ticks}, last / 2, last}) {
+    EXPECT_QUANTITY_EQ(tickTime(res.run_ticks - 1), NanosecondI64{reader.end() - reader.start()});
+    std::int64_t const last = res.run_ticks - 1;
+    for (std::int64_t k : {std::int64_t{0}, last / 2, last}) {
         auto const v = reader.viewerAt(tickTime(k));
         ASSERT_TRUE(v.has_value()) << k;
         EXPECT_EQ(k_ego_agent_id, *v) << k;
@@ -202,9 +201,8 @@ TEST(RecordRouteReplay, WorldsMatchHandSteppedRun) {
     ASSERT_GE(res.grab_tick, 0);
     replay::ReplayReader reader = readerFor(res.file);
 
-    std::int64_t const last = res.settle_ticks + res.run_ticks - 1;
-    std::vector<std::int64_t> const checks{0, res.settle_ticks, res.settle_ticks + res.grab_tick,
-                                           last};
+    std::int64_t const last = res.run_ticks - 1;
+    std::vector<std::int64_t> const checks{0, res.grab_tick, last};
     route::RouteRun run = route::startRouteRun(course(), c);
     std::int64_t steps = 0;
     for (std::int64_t k : checks) {
@@ -222,7 +220,7 @@ TEST(RecordRouteReplay, WorldsMatchHandSteppedRun) {
         EXPECT_QUANTITY_EQ(want->live.body.position.y, got->live.body.position.y) << k;
         EXPECT_QUANTITY_EQ(want->live.body.position.z, got->live.body.position.z) << k;
     }
-    EXPECT_EQ(res.settle_ticks, run.settle_ticks);
+    EXPECT_EQ(res.run_ticks, run.run_ticks);
 }
 
 TEST(RecordRouteReplay, GrabAndCaptureMatchRollRoute) {
@@ -271,43 +269,39 @@ route::Route lineRoute() {
 
 TEST(RouteReplayLine, GrabAndCapture) {
     RouteReplayResult res;
-    res.settle_ticks = 7;
     res.run_ticks = 900;
     res.grab_tick = 300;
     res.capture_tick = 700;
     res.end = RouteReplayEnd::k_captured;
     EXPECT_EQ(
-        "route_replay map=flat team=2 suit=light end=captured settle_ticks=7 run_ticks=900 "
+        "route_replay map=flat team=2 suit=light end=captured run_ticks=900 "
         "grab_ms=3000 capture_ms=7000 return_ms=4000 out=x.ubreplay",
         routeReplayLine(lineRoute(), res, "x.ubreplay"));
 }
 
 TEST(RouteReplayLine, GrabOnly) {
     RouteReplayResult res;
-    res.settle_ticks = 3;
     res.run_ticks = 12000;
     res.grab_tick = 250;
     res.end = RouteReplayEnd::k_timeout;
     EXPECT_EQ(
-        "route_replay map=flat team=2 suit=light end=timeout settle_ticks=3 run_ticks=12000 "
+        "route_replay map=flat team=2 suit=light end=timeout run_ticks=12000 "
         "grab_ms=2500 capture_ms=-1 return_ms=-1 out=o.ubreplay",
         routeReplayLine(lineRoute(), res, "o.ubreplay"));
 }
 
 TEST(RouteReplayLine, Neither) {
     RouteReplayResult res;
-    res.settle_ticks = 1;
     res.run_ticks = 40;
     res.end = RouteReplayEnd::k_lost_body;
     EXPECT_EQ(
-        "route_replay map=flat team=2 suit=light end=lost_body settle_ticks=1 run_ticks=40 "
+        "route_replay map=flat team=2 suit=light end=lost_body run_ticks=40 "
         "grab_ms=-1 capture_ms=-1 return_ms=-1 out=o.ubreplay",
         routeReplayLine(lineRoute(), res, "o.ubreplay"));
 }
 
 TEST(RouteReplayLine, SuitTokenFollowsRouteSuit) {
     RouteReplayResult res;
-    res.settle_ticks = 1;
     res.run_ticks = 40;
     res.end = RouteReplayEnd::k_lost_body;
     route::Route r = lineRoute();
