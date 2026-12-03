@@ -107,6 +107,10 @@ std::variant<RouteArgs, std::string> parseRouteArgs(std::span<std::string_view c
                 out.seed_families = {SeedFamily::k_modes};
             } else if (value == "both") {
                 out.seed_families = {SeedFamily::k_plain, SeedFamily::k_modes};
+            } else if (value == "site") {
+                out.seed_families = {SeedFamily::k_site};
+            } else if (value == "all") {
+                out.seed_families = {SeedFamily::k_plain, SeedFamily::k_modes, SeedFamily::k_site};
             } else {
                 return invalidValue(flag, value);
             }
