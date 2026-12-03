@@ -126,6 +126,8 @@ struct AccessGate {
 ///   (2i+1)/16 of its bounding box on both axes, rows (y) outer, columns (x) inner, rounded to
 ///   mm; a point is kept when spawnPickAllowed accepts it with no zone owners and no
 ///   reservations.
+/// \todo ISSUE 26-12-03-01 Route site: launch bounds and legality untested, dense grid duplicates
+/// legalSpawnGrid
 [[nodiscard]] std::vector<route::RouteWaypoint> legalSpawnGridDense(GameMap const& map,
                                                                     std::uint8_t team);
 

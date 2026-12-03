@@ -253,7 +253,7 @@ Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
   3. `./play --replay generated/routes/katabatic_ta.ubreplay`: watch at 100 %, then at 25 % around the grab and the capture.
   4. `./play --replay generated/routes/katabatic_ta.ubreplay --capture generated/routes/kata_frames --capture-view third`, then `python3 tools/capture/mux.py generated/routes/kata_frames generated/routes/katabatic_ta.mp4`; play the mp4.
   Results:
-  - Correct: opens on katabatic_ta with the runner followed from the start; a brief fall onto the spawn (the settle), then ski and jet along the route, enemy flag taken, carried home, capped; length about grab + return + 2 s; jet flame and ski pose show.
+  - Correct: opens on katabatic_ta with the runner followed from the start, already steering while it falls from the spawn height, then ski and jet along the route, enemy flag taken, carried home, capped; length about grab + return + 2 s; jet flame and ski pose show.
   - Wrong: does not open, wrong map, or a free camera with no runner followed; teleports or stutter (a recording gap); flag not taken or not carried although step 1 reports a capture; no jet or ski presentation (missing fold).
   - Also note: whether the route looks humanly flyable (turns, landings) and whether the armor loss is visible.
 - P-MOV-36 Route video with leg modes and the flick disc jump: judge how a route uses height and the flick.
@@ -263,6 +263,20 @@ Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
   - Correct: high legs climb, then come down near the next waypoint and keep skiing. Low legs stay near the ground with short forward jet bursts. A flick, where the route has one, reads as a quick look back with a strong forward push.
   - Wrong: the runner hovers or stalls mid-air at a high leg's end, or lands far past the waypoint and turns back. A flick that fires without a push.
   - Over-corrected: high legs that never use their height (coasting before the climb).
+- P-MOV-37 Route start from the spawn: judge the first second of every route.
+  1. Recorded replays from a fresh default search (team 1, light), one per map: `generated/route-baseline-air/<map>.ubreplay` for katabatic_ta, raindance_t1, dangerous_crossing_t2 and arx_novena_ta. To make your own: `bazel run //tools/route_search:route_search -- --map <map> --out generated/routes/<map>.json`, then `bazel run //tools/route_replay:route_replay -- --route generated/routes/<map>.json --out generated/routes/<map>.ubreplay`.
+  2. `./play --replay <file>`, at 25 % for the first 3 s. Note whether leg 0 of the route JSON (`policies[0]`) has `"jump": "disc_45_behind"` (a jump start; raindance_t1's recorded route has one, the other three jet from the spawn).
+  Results:
+  - Correct: the runner moves from the first frame after the spawn: either jetting along the first leg while it falls, or, with a jump start, dropping without jet, landing, and flicking at once.
+  - Wrong: it hangs or drops straight down for about a second before moving (a settle survived), or it jets during the drop of a jump start.
+  - Over-corrected: a jump start's flick fires in the air.
+- P-MOV-38 Route site survey: check access gates and spawn launches against the maps.
+  1. `bazel run //tools/route_search:route_search -- --map <m> --survey` for arx_novena_ta, dangerous_crossing_t2, katabatic_ta and raindance_t1 (outputs also in `generated/route-baseline-air/survey-<m>.txt`). `rel_deg` counts counter-clockwise from the direction toward the own stand; gate and launch points are in mm.
+  2. Compare the gate directions and the top launches with the map in `./play --host <m>`, free spectating.
+  Results:
+  - Correct: on dangerous_crossing_t2 the two gates of each base sit at the two tunnel mouths; the open maps give front, left, back and right. The top downhill launches start on real crests and run down real slopes.
+  - Wrong: a gate points into a wall, or a launch runs uphill.
+  - Over-corrected: a gate is missing where you know a runner enters straight.
 - P-WPN-53 Laser off while the left hand is busy: `./play --host`, `testbed`, bots on, third person (C) unless stated; laser = middle mouse held.
   - Medium, loadout melee sword, shotgun, chaingun S, chaingun M; shotgun drawn, hold middle mouse, fire. Correct: the beam and the pointing arm vanish at the shot, the left hand works the breech with no beam, about a second later the beam is back by itself while you keep holding. Wrong: a beam leaving the hand at the breech, pointing forward or sweeping; the laser not back until you release and press again. Over: the beam gone while the hand is free (chaingun S firing with the laser held), or flickering with no reload running. First person, same: no beam line from the screen edge during the break.
   - Same suit with a pistol instead of the shotgun: empty the magazine or press R with the laser held. The beam is off during the magazine change and back right after; single shots with a full magazine keep the beam.
