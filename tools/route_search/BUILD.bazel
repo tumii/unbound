@@ -39,6 +39,7 @@ cc_library(
     deps = [
         "//src/unbound/route",
         ":route_run",
+        ":route_site",
         "//src/unbound/rules:spawn_select",
         "//src/unbound/world:map_data",
         "//src/unbound/world:spawn_surface",
@@ -167,12 +168,32 @@ cc_test(
     srcs = ["route_site_test.cc"],
     deps = [
         "//src/unbound/route",
+        "//src/unbound/rules:spawn_select",
         "//src/unbound/world:map_data",
+        "//src/unbound/world:spawn_surface",
         "//src/unbound/world:structure_grid",
         ":route_run",
+        ":route_search_lib",
         ":route_site",
         "//unbound/common:suit",
+        "//unbound/common:units",
         "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "route_search_test",
+    srcs = ["route_search_test.cc"],
+    deps = [
+        "//src/unbound/route",
+        "//src/unbound/rules:spawn_select",
+        "//src/unbound/world:map_data",
+        ":route_run",
+        ":route_search_lib",
+        ":route_site",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

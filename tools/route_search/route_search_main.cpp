@@ -51,6 +51,23 @@ bool writeFile(std::string const& path, std::string const& text) {
     return static_cast<bool>(out);
 }
 
+/// \brief Writes `text` to `path`.tmp and renames it onto `path` (resolved, parent directories
+///   created), so `path` always holds a whole file; false on failure.
+bool writeFileAtomic(std::string const& path, std::string const& text) {
+    std::filesystem::path const p = resolvePath(path);
+    std::filesystem::path tmp = p;
+    tmp += ".tmp";
+    if (!writeFile(tmp.string(), text)) return false;
+    std::error_code ec;
+    std::filesystem::rename(tmp, p, ec);
+    return !ec;
+}
+
+/// \brief The return time of `s` in ms, -1 without a capture.
+long long returnMs(RouteScore const& s) {
+    return s.capture_tick >= 0 ? (static_cast<long long>(s.capture_tick) - s.grab_tick) * 10 : -1;
+}
+
 /// \brief The file at `path` (resolved), or nullopt when unreadable.
 std::optional<std::string> readFile(std::string const& path) {
     std::ifstream in{resolvePath(path), std::ios::binary};
@@ -73,6 +90,19 @@ char const* endToken(RouteEnd end) {
             return "lost_body";
     }
     return "timeout";
+}
+
+/// \brief The CLI name of `family`.
+char const* familyName(SeedFamily family) {
+    switch (family) {
+        case SeedFamily::k_plain:
+            return "plain";
+        case SeedFamily::k_modes:
+            return "modes";
+        case SeedFamily::k_site:
+            return "site";
+    }
+    return "plain";
 }
 
 /// \brief Prints the result line on stdout.
@@ -113,8 +143,8 @@ int run(int argc, char** argv) {
                   << int{args.team} << "\n";
         return 1;
     }
+    buildRegionIndex(&map);
     if (args.survey) {
-        buildRegionIndex(&map);
         for (std::string const& line : surveyLines(map, args.map, args.team, args.suit))
             std::cout << line << "\n";
         return 0;
@@ -163,10 +193,22 @@ int run(int argc, char** argv) {
         options.starts = args.starts;
         options.max_rollouts_per_start = args.max_rollouts_per_start;
         options.rollout = rollout;
+        options.on_start_done = [](StartProgress const& p) {
+            std::cerr << "route_search: start " << p.index << "/" << p.starts << " seeds "
+                      << familyName(p.family) << " grid "
+                      << (p.grid == SpawnGrid::k_high ? "high" : "even") << " tier " << p.score.tier
+                      << " return_ms " << returnMs(p.score) << "; best tier " << p.best.tier
+                      << " return_ms " << returnMs(p.best) << "\n";
+        };
+        if (args.out_file) {
+            options.on_improve = [&](SearchResult const& best) {
+                if (!writeFileAtomic(*args.out_file, routeToJson(best.route, *stands, best.score)))
+                    std::cerr << "route_search: cannot write checkpoint " << *args.out_file << "\n";
+            };
+        }
         SearchResult const result =
             searchRouteVariants(map, args.map, options, args.seed_families, args.spawn_grids);
-        std::cerr << "route_search: seeds "
-                  << (result.family == SeedFamily::k_modes ? "modes" : "plain") << " grid "
+        std::cerr << "route_search: seeds " << familyName(result.family) << " grid "
                   << (result.grid == SpawnGrid::k_high ? "high" : "even") << " won; seed tiers";
         for (std::size_t t = 0; t < result.seed_tiers.size(); ++t)
             std::cerr << " t" << t << "=" << result.seed_tiers[t];
@@ -175,6 +217,10 @@ int run(int argc, char** argv) {
                           ? result.best_seed_score.capture_tick - result.best_seed_score.grab_tick
                           : -1)
                   << "; jobs " << options.jobs << "; " << elapsed() << " s\n";
+        if (result.rollouts == 0) {
+            std::cerr << "route_search: no seed for team " << int{args.team} << "\n";
+            return 1;
+        }
         route = result.route;
         score = result.score;
         rollouts = result.rollouts;
