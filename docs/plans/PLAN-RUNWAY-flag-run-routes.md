@@ -46,13 +46,21 @@ Today's objective is pure min-max of the quickest return (grab to capture). Hidd
   - dangerous_crossing_t2 is the only map without a capture, so it is the RR-4 candidate.
 - RR-10, the terrain-aware leg controller, is merged; P-MOV-36 judges it.
 - **Next: the RR-7 breadth series (developer, 2026-12-03), ahead of RR-2.**
-  1. `PLAN-route-spawn-start` (ready, pair low): no settle; every route starts airborne at the spawn; a pending leg-0 jump holds the jet.
-  2. `PLAN-route-site-survey` (ready, pair normal): stand access gates (vertical-slice flood), downhill and jump launches, `route_search --survey`. It merges after part 1.
+  1. `PLAN-route-spawn-start`: **merged** (`d6e61cf`). No settle; every route starts airborne at the spawn; a pending leg-0 jump holds the jet. P-MOV-37 judges it.
+  2. `PLAN-route-site-survey`: **merged** (`a456434`). `tools/route_search/route_site.hpp` (`accessFan`, `accessGates`, `legalSpawnGridDense`, `spawnLaunches`, `surveyLines`), `route_search --survey`. Survey output on the four maps equals the probe (`generated/route-baseline-air/survey-<map>.txt`). P-MOV-38 judges it. Leftover: ISSUE 26-12-03-01 (launch bounds and legality untested; `legalSpawnGridDense` copies `legalSpawnGrid`'s grid code; `spawnLaunches` has an unused `\pre`), a natural fit for the breadth plan, which touches the same code. Review nit for the planner: the survey plan's test contract said a 9-run splits 5 then 4; its own formula gives 4 then 5, which the code and tests follow.
   3. `PLAN-route-search-breadth` (draft): seeds from launch × gate × exit gate, diverse starts by class, progress and atomic `--out`.
   4. `PLAN-route-search-depth` (not yet written): structural neighbours and restart rounds.
   - Probes: `generated/probe/route-survey-1/` and `route-survey-2/`, BASE `b885057`.
     - The DC t2 fan finds exactly the two tunnel sectors. Arx, kata and raindance are open all around (the arx front is tactical, not geometric, per the developer).
     - Under the air start, the default search gives kata 24.21 s and DC tier 4 at 28.8 s. That is the new baseline the breadth plan must beat.
+  - **Air-start baseline, measured on main after both merges** (default search, team 1, light, 16 jobs; JSON, stdout and `.ubreplay` in `generated/route-baseline-air/`):
+
+    | Map | Settle start (RR-10) | Air start |
+    |---|---|---|
+    | katabatic_ta | t5, 23.58 s | t5, return 24.21 s, armor 500->416, peak 52.1 m/s, modes/even, 86 s |
+    | raindance_t1 | t5, 20.74 s | t5, return 19.48 s, armor 500->339, peak 61.7 m/s, modes/even, leg-0 jump start, 210 s |
+    | dangerous_crossing_t2 | t5, 24.60 s | t4, return 28.80 s, armor 500->139, peak 90.8 m/s, plain/high, 160 s |
+    | arx_novena_ta | t5, 33.60 s | t5, return 24.76 s, armor 500->357, peak 49.9 m/s, modes/even, 181 s |
 
 ## Decisions that still bind (developer, 2026-12-01)
 
@@ -186,8 +194,7 @@ When `PLAN-route-search` merges:
 4. Wake the planner when the developer picks one.
 
 Now:
-- Run `PLAN-route-spawn-start`, then `PLAN-route-site-survey`. After part 1 merges, re-measure the per-map numbers in `docs/status/maps.md` under the air start.
-- When both have merged, wake the planner for `PLAN-route-search-breadth`.
+- Parts 1 and 2 have merged and the air-start baseline is recorded (State). The planner refines `PLAN-route-search-breadth` next.
 - RR-2 (bots) comes after the breadth series.
 
 Later:
