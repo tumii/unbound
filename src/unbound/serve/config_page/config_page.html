@@ -25,7 +25,7 @@ h1 { font-size:1.3em; color:#8fd6a0; }
 #advanced-label { flex:0 0 auto; margin-left:auto; }
 .page { display:none; padding:1em 0; }
 .page.active { display:block; }
-#page-connect, #page-tutorial, #page-host, #page-replays, #page-recording, #page-game,
+#page-connect, #page-tutorial, #page-host, #page-replays, #page-recording, #page-routes, #page-game,
 #page-graphics, #page-sound, #page-input, #page-model, #page-gist { max-width:760px; }
 #page-gist li { margin:0.5em 0; line-height:1.4; }
 #page-gist li b { color:#8fd6a0; font-weight:normal; }
@@ -173,7 +173,7 @@ jets down, right mouse jets, Space skis and holds an attach.</p>
 </div></div>
 <div id="subnav">
 <div class="subtabs" data-section="play"><button data-page="connect">connect</button><button data-page="tutorial">tutorial</button><button data-page="gist">gist</button><button data-page="host">host</button></div>
-<div class="subtabs" data-section="record"><button data-page="replays">replays</button><button data-page="recording">recording</button></div>
+<div class="subtabs" data-section="record"><button data-page="replays">replays</button><button data-page="recording">recording</button><button data-page="routes">routes</button></div>
 <div class="subtabs" data-section="settings"><button data-page="game">game</button><button data-page="graphics">graphics</button><button data-page="sound">sound</button><button data-page="hud">hud</button><button data-page="input">input</button></div>
 <div class="subtabs" data-section="loadouts"><button data-page="loadouts">loadouts</button><button data-page="model">model</button></div>
 <label id="advanced-label"><input type="checkbox" id="advanced-toggle"> advanced options</label>
@@ -453,6 +453,26 @@ with the map and rules above. Terminate it from the terminal.</p>
 </div>
 </div>
 <div class="page" id="page-recording"><div class="cfgbar" id="cfg-recording"></div><div id="form-recording"></div></div>
+<div class="page" id="page-routes">
+<div class="row"><button class="small" onclick="loadRoutes()">refresh</button><span class="dim" id="routes-dir" style="margin-left:0.8em"></span></div>
+<div class="row">
+<label for="routes-map">map</label><select id="routes-map" style="margin:0 0.8em 0 0.3em" onchange="selectRoutesMap()"></select>
+<label for="routes-team">team</label><select id="routes-team" style="margin:0 0.8em 0 0.3em" onchange="renderRoutes()"><option value="any">any</option><option value="1">1</option><option value="2">2</option></select>
+<label for="routes-suit">suit</label><select id="routes-suit" style="margin:0 0.8em 0 0.3em" onchange="renderRoutes()"><option value="any">any</option><option value="light">light</option><option value="medium">medium</option><option value="heavy">heavy</option></select>
+<label for="routes-tier">min tier</label><select id="routes-tier" style="margin:0 0.8em 0 0.3em" onchange="renderRoutes()"><option value="any">any</option><option value="3">3</option><option value="4">4</option><option value="5">5</option></select>
+<button class="small" onclick="setRoutesChecked(true)">all</button><button class="small" style="margin-left:0.3em" onclick="setRoutesChecked(false)">none</button>
+</div>
+<table id="routes-table" style="border-collapse:collapse;width:100%;margin:0.6em 0"></table>
+<pre id="routes-info" class="dim">no routes loaded.</pre>
+<canvas id="routes-map-canvas" width="480" height="480"></canvas>
+<div id="routes-rollout" style="display:none">
+<canvas id="routes-plot" width="480" height="160"></canvas>
+<div class="row"><button class="small" id="routes-play" onclick="toggleRoutesPlay()">&#9654;</button>
+<input type="range" id="routes-slider" min="0" max="0" step="100" value="0" style="flex:1;margin:0 0.8em" oninput="drawRoutesView()">
+<span id="routes-time">0.0 s</span></div>
+<pre id="routes-rollout-info" class="dim"></pre>
+</div>
+</div>
 <div class="page" id="page-info"><iframe id="info-frame" title="about unbound" style="width:100%;border:0;display:block"></iframe></div>
 
 <div id="actions">
@@ -2398,11 +2418,13 @@ function toggleWatch() {
     canvas.style.display = 'none';
   }
 }
-function drawWatchFrame(overview, canvas = document.getElementById('play-map'),
-                        terrain = watchTerrain) {
+// Clears `canvas` and draws the overview terrain's shading north-up with its outline; returns the
+// world-mm to screen mapping (its `scale` property: screen px per mm), or null (canvas left clear)
+// when there is no terrain.
+function drawOverviewTerrain(canvas, terrain) {
   const ctx = canvas.getContext('2d');
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  if (terrain === null) return;
+  if (terrain === null) return null;
   const scale = Math.min(canvas.width / terrain.map_w_mm, canvas.height / terrain.map_d_mm);
   const ox = canvas.width / 2;
   const oy = canvas.height / 2;
@@ -2424,7 +2446,46 @@ function drawWatchFrame(overview, canvas = document.getElementById('play-map'),
   ctx.strokeStyle = '#dcdcdc';
   const [bx0, by0] = toScreen(-terrain.map_w_mm / 2, -terrain.map_d_mm / 2);
   ctx.strokeRect(bx0, by0, terrain.map_w_mm * scale, terrain.map_d_mm * scale);
-  if (overview === null) return;
+  toScreen.scale = scale;
+  return toScreen;
+}
+// Draws a flag pennant on `ctx` at world (baseX_mm, baseY_mm): a staff and a triangle, outlined in
+// `color`, or filled with `color` and outlined white when `filled`.
+function drawOverviewPennant(ctx, toScreen, baseX_mm, baseY_mm, color, filled) {
+  const pennantHeight = 12;
+  const [bx, by] = toScreen(baseX_mm, baseY_mm);
+  const topX = bx, topY = by - pennantHeight;
+  const tipX = topX + 0.75 * pennantHeight, tipY = topY + 0.25 * pennantHeight;
+  const attachX = topX, attachY = topY + 0.5 * pennantHeight;
+  ctx.beginPath();
+  ctx.moveTo(bx, by);
+  ctx.lineTo(topX, topY);
+  ctx.strokeStyle = filled ? '#ffffff' : color;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(topX, topY);
+  ctx.lineTo(tipX, tipY);
+  ctx.lineTo(attachX, attachY);
+  ctx.closePath();
+  if (filled) {
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  } else {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+}
+function drawWatchFrame(overview, canvas = document.getElementById('play-map'),
+                        terrain = watchTerrain) {
+  const toScreen = drawOverviewTerrain(canvas, terrain);
+  if (toScreen === null || overview === null) return;
+  const ctx = canvas.getContext('2d');
+  const scale = toScreen.scale;
   for (const b of overview.blasts) {
     const alpha = 1 - b.age_ns / 350e6;
     if (alpha < 0) continue;
@@ -2453,40 +2514,11 @@ function drawWatchFrame(overview, canvas = document.getElementById('play-map'),
     ctx.lineWidth = 1;
     ctx.stroke();
   }
-  const pennantHeight = 12;
-  const drawPennant = (baseX_mm, baseY_mm, color, filled) => {
-    const [bx, by] = toScreen(baseX_mm, baseY_mm);
-    const topX = bx, topY = by - pennantHeight;
-    const tipX = topX + 0.75 * pennantHeight, tipY = topY + 0.25 * pennantHeight;
-    const attachX = topX, attachY = topY + 0.5 * pennantHeight;
-    ctx.beginPath();
-    ctx.moveTo(bx, by);
-    ctx.lineTo(topX, topY);
-    ctx.strokeStyle = filled ? '#ffffff' : color;
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(topX, topY);
-    ctx.lineTo(tipX, tipY);
-    ctx.lineTo(attachX, attachY);
-    ctx.closePath();
-    if (filled) {
-      ctx.fillStyle = color;
-      ctx.fill();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1;
-      ctx.stroke();
-    } else {
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 1;
-      ctx.stroke();
-    }
-  };
   for (const f of overview.flags) {
-    drawPennant(f.sx, f.sy, f.color, false);
+    drawOverviewPennant(ctx, toScreen, f.sx, f.sy, f.color, false);
   }
   for (const f of overview.flags) {
-    drawPennant(f.x, f.y, f.color, true);
+    drawOverviewPennant(ctx, toScreen, f.x, f.y, f.color, true);
   }
 }
 async function pollOverview() {
@@ -2675,13 +2707,344 @@ function toggleReplayPlay() {
     requestReplayFrame();
   }, replayStepMs);
 }
+// The routes page: the route files of the routes directory filtered by map, team, suit and minimum
+// tier, the checked ones drawn over the map overview, and one on-demand rollout drawn as a path
+// with a height plot, both following one slider.
+let routesEntries = [];
+let routesBroken = [];
+const routesChecked = new Map();
+let routesMapStem = null;
+let routesTerrain = null;
+let routesRollout = null;
+let routesTimer = null;
+const routesPalette = ['#ff6b6b', '#4dabf7', '#ffd43b', '#69db7c', '#da77f2', '#ff922b',
+                       '#3bc9db', '#f783ac'];
+const routesStepMs = 100;
+function routesSeconds(ms) {
+  return ms < 0 ? '-' : (ms / 1000).toFixed(1);
+}
+// The ok entries of the selected map that pass the team, suit and tier filters, in listing order.
+function filteredRoutes() {
+  const team = document.getElementById('routes-team').value;
+  const suit = document.getElementById('routes-suit').value;
+  const tier = document.getElementById('routes-tier').value;
+  return routesEntries.filter((r) => {
+    if (r.map !== routesMapStem) return false;
+    if (team !== 'any' && String(r.team) !== team) return false;
+    if (suit !== 'any' && r.suit !== suit) return false;
+    if (tier !== 'any' && (r.score === null || r.score.tier < Number(tier))) return false;
+    return true;
+  });
+}
+function routeColor(index) {
+  return routesPalette[index % routesPalette.length];
+}
+async function loadRoutes() {
+  const r = await (await fetch('/routes')).json();
+  document.getElementById('routes-dir').textContent = r.dir;
+  routesEntries = r.routes.filter((e) => e.ok);
+  routesBroken = r.routes.filter((e) => !e.ok);
+  for (const e of routesEntries) {
+    if (!routesChecked.has(e.file)) routesChecked.set(e.file, true);
+  }
+  const maps = [...new Set(routesEntries.map((e) => e.map))].sort();
+  const select = document.getElementById('routes-map');
+  select.innerHTML = '';
+  for (const m of maps) {
+    const option = document.createElement('option');
+    option.value = m;
+    option.textContent = m;
+    select.appendChild(option);
+  }
+  const keep = maps.includes(routesMapStem) ? routesMapStem : (maps.length > 0 ? maps[0] : null);
+  if (keep !== null) select.value = keep;
+  if (keep !== routesMapStem || routesTerrain === null) {
+    await selectRoutesMap();
+  } else {
+    renderRoutes();
+  }
+}
+async function selectRoutesMap() {
+  const select = document.getElementById('routes-map');
+  routesMapStem = select.value === '' ? null : select.value;
+  routesTerrain = null;
+  clearRoutesRollout();
+  renderRoutes();
+  if (routesMapStem === null) return;
+  const stem = routesMapStem;
+  const tr = await (await fetch('/route_map', { method: 'POST', body: stem })).json();
+  if (stem !== routesMapStem) return;
+  if (!tr.ok) {
+    document.getElementById('routes-info').textContent = tr.error;
+    return;
+  }
+  routesTerrain = tr;
+  drawRoutesView();
+}
+function setRoutesChecked(on) {
+  for (const r of filteredRoutes()) routesChecked.set(r.file, on);
+  renderRoutes();
+}
+// Rebuilds the table from the filters and redraws the minimap.
+function renderRoutes() {
+  const table = document.getElementById('routes-table');
+  table.innerHTML = '';
+  const shown = filteredRoutes();
+  const info = document.getElementById('routes-info');
+  info.textContent = routesEntries.length + routesBroken.length === 0
+                         ? 'no routes in ' + document.getElementById('routes-dir').textContent
+                         : shown.length + ' of ' + routesEntries.length + ' routes shown.';
+  const head = document.createElement('tr');
+  for (const title of ['', '', 'file', 'team', 'suit', 'tier', 'return (s)', 'grab (s)', 'legs', '']) {
+    replayCell(head, title).style.color = '#8fd6a0';
+  }
+  table.appendChild(head);
+  shown.forEach((r, index) => {
+    const row = document.createElement('tr');
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.checked = routesChecked.get(r.file) === true;
+    box.onchange = () => {
+      routesChecked.set(r.file, box.checked);
+      drawRoutesView();
+    };
+    replayCell(row, '').appendChild(box);
+    const swatch = replayCell(row, '■');
+    swatch.style.color = routeColor(index);
+    replayCell(row, r.file);
+    replayCell(row, String(r.team));
+    replayCell(row, r.suit);
+    replayCell(row, r.score === null ? '-' : String(r.score.tier));
+    replayCell(row, r.score === null ? '-' : routesSeconds(r.score.return_ms));
+    replayCell(row, r.score === null ? '-' : routesSeconds(r.score.grab_ms));
+    replayCell(row, String(r.legs));
+    const button = document.createElement('button');
+    button.className = 'small';
+    button.textContent = 'rollout';
+    button.onclick = () => rolloutRoute(r.file);
+    replayCell(row, '').appendChild(button);
+    table.appendChild(row);
+  });
+  for (const bad of routesBroken) {
+    const row = document.createElement('tr');
+    const td = replayCell(row, bad.file + ' -- broken: ' + bad.error);
+    td.colSpan = 10;
+    td.style.color = '#ff4d4d';
+    table.appendChild(row);
+  }
+  drawRoutesView();
+}
+// The stand of `team` from the /route_map answer, or undefined.
+function routesStand(team) {
+  return routesTerrain === null ? undefined : routesTerrain.stands.find((s) => s.team === team);
+}
+function strokeRoutePolyline(ctx, toScreen, points, color, dashed) {
+  if (points.length < 2) return;
+  ctx.beginPath();
+  points.forEach(([x, y], i) => {
+    const [sx, sy] = toScreen(x, y);
+    if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+  });
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.setLineDash(dashed ? [6, 4] : []);
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+// The rollout sample at or before slider time `t_ms`; the last sample for any later time.
+function routesSampleAt(t_ms) {
+  const samples = routesRollout.data.samples;
+  let best = samples[0];
+  for (const s of samples) {
+    if (s[0] > t_ms) break;
+    best = s;
+  }
+  return best;
+}
+// Redraws the minimap (terrain, stands, checked routes, the rollout path and marker) and the plot.
+function drawRoutesView() {
+  const canvas = document.getElementById('routes-map-canvas');
+  const toScreen = drawOverviewTerrain(canvas, routesTerrain);
+  if (toScreen === null) return;
+  const ctx = canvas.getContext('2d');
+  const colors = routesTerrain.team_colors;
+  for (const s of routesTerrain.stands) {
+    drawOverviewPennant(ctx, toScreen, s.x_mm, s.y_mm, colors[s.team - 1], true);
+  }
+  filteredRoutes().forEach((r, index) => {
+    if (routesChecked.get(r.file) !== true) return;
+    const color = routeColor(index);
+    const enemy = routesStand(3 - r.team);
+    const own = routesStand(r.team);
+    const out = [r.spawn_mm, ...r.approach_mm];
+    if (enemy !== undefined) out.push([enemy.x_mm, enemy.y_mm]);
+    strokeRoutePolyline(ctx, toScreen, out, color, false);
+    const back = enemy !== undefined ? [[enemy.x_mm, enemy.y_mm]] : [];
+    back.push(...r.return_mm);
+    if (own !== undefined) back.push([own.x_mm, own.y_mm]);
+    strokeRoutePolyline(ctx, toScreen, back, color, true);
+    ctx.fillStyle = color;
+    for (const [x, y] of [...r.approach_mm, ...r.return_mm]) {
+      const [sx, sy] = toScreen(x, y);
+      ctx.beginPath();
+      ctx.arc(sx, sy, 3, 0, 2 * Math.PI);
+      ctx.fill();
+    }
+    const [spx, spy] = toScreen(r.spawn_mm[0], r.spawn_mm[1]);
+    ctx.beginPath();
+    ctx.arc(spx, spy, 6, 0, 2 * Math.PI);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  });
+  if (routesRollout === null) return;
+  const samples = routesRollout.data.samples;
+  const shownIndex = filteredRoutes().findIndex((r) => r.file === routesRollout.file);
+  const pathColor = shownIndex >= 0 ? routeColor(shownIndex) : '#ffffff';
+  ctx.lineWidth = 1.5;
+  for (let i = 1; i < samples.length; i++) {
+    const [ax, ay] = toScreen(samples[i - 1][1], samples[i - 1][2]);
+    const [bx, by] = toScreen(samples[i][1], samples[i][2]);
+    ctx.beginPath();
+    ctx.moveTo(ax, ay);
+    ctx.lineTo(bx, by);
+    ctx.strokeStyle = samples[i][6] === 1 ? '#ffffff' : pathColor;
+    ctx.stroke();
+  }
+  const t_ms = Number(document.getElementById('routes-slider').value);
+  const at = routesSampleAt(t_ms);
+  const [mx, my] = toScreen(at[1], at[2]);
+  ctx.beginPath();
+  ctx.arc(mx, my, 5, 0, 2 * Math.PI);
+  ctx.fillStyle = pathColor;
+  ctx.fill();
+  ctx.strokeStyle = 'black';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  document.getElementById('routes-time').textContent =
+      routesSeconds(t_ms) + ' s  z ' + (at[3] / 1000).toFixed(1) + ' m  agl ' +
+      (at[4] < 0 ? '-' : (at[4] / 1000).toFixed(1) + ' m');
+  drawRoutesPlot(t_ms);
+}
+// The height plot: absolute z and height over ground over time, a cursor at `t_ms` and ticks at
+// the grab and the capture.
+function drawRoutesPlot(t_ms) {
+  const canvas = document.getElementById('routes-plot');
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#1a1a1a';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  const data = routesRollout.data;
+  const samples = data.samples;
+  const endMs = Math.max(samples[samples.length - 1][0], 1);
+  let lo = Infinity, hi = -Infinity;
+  for (const s of samples) {
+    lo = Math.min(lo, s[3]);
+    hi = Math.max(hi, s[3]);
+    if (s[4] >= 0) {
+      lo = Math.min(lo, s[4]);
+      hi = Math.max(hi, s[4]);
+    }
+  }
+  if (hi - lo < 1) hi = lo + 1;
+  const pad = 6;
+  const px = (t) => pad + (canvas.width - 2 * pad) * t / endMs;
+  const py = (h) => canvas.height - pad - (canvas.height - 2 * pad) * (h - lo) / (hi - lo);
+  const line = (index, color) => {
+    ctx.beginPath();
+    let open = false;
+    for (const s of samples) {
+      if (s[index] < 0 && index === 4) {
+        open = false;
+        continue;
+      }
+      if (open) ctx.lineTo(px(s[0]), py(s[index])); else ctx.moveTo(px(s[0]), py(s[index]));
+      open = true;
+    }
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  };
+  line(3, '#4dabf7');
+  line(4, '#69db7c');
+  ctx.fillStyle = '#4dabf7';
+  ctx.fillText('z ' + (hi / 1000).toFixed(0) + '..' + (lo / 1000).toFixed(0) + ' m', pad + 2, 12);
+  ctx.fillStyle = '#69db7c';
+  ctx.fillText('over ground', pad + 2, 24);
+  ctx.strokeStyle = '#ffd866';
+  ctx.lineWidth = 1;
+  for (const mark of [data.grab_ms, data.capture_ms]) {
+    if (mark < 0) continue;
+    ctx.beginPath();
+    ctx.moveTo(px(mark), canvas.height);
+    ctx.lineTo(px(mark), canvas.height - 10);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.moveTo(px(Math.min(t_ms, endMs)), 0);
+  ctx.lineTo(px(Math.min(t_ms, endMs)), canvas.height);
+  ctx.stroke();
+}
+function clearRoutesRollout() {
+  stopRoutesPlay();
+  routesRollout = null;
+  document.getElementById('routes-rollout').style.display = 'none';
+}
+async function rolloutRoute(file) {
+  clearRoutesRollout();
+  const info = document.getElementById('routes-rollout-info');
+  document.getElementById('routes-info').textContent = 'rolling out ' + file + ' ...';
+  const stem = routesMapStem;
+  const r = await (await fetch('/route_rollout', { method: 'POST', body: file })).json();
+  if (stem !== routesMapStem) return;
+  if (!r.ok || r.samples.length === 0) {
+    document.getElementById('routes-info').textContent = r.ok ? file + ': no samples' : r.error;
+    return;
+  }
+  document.getElementById('routes-info').textContent = 'rollout of ' + file;
+  routesRollout = { file: file, data: r };
+  const slider = document.getElementById('routes-slider');
+  slider.max = Math.ceil(r.samples[r.samples.length - 1][0] / routesStepMs) * routesStepMs;
+  slider.value = 0;
+  const ret = r.grab_ms >= 0 && r.capture_ms >= 0 ? r.capture_ms - r.grab_ms : -1;
+  info.textContent = file + '  end ' + r.end + '  grab ' + routesSeconds(r.grab_ms) +
+                     ' s  capture ' + routesSeconds(r.capture_ms) + ' s  return ' +
+                     routesSeconds(ret) + ' s';
+  document.getElementById('routes-rollout').style.display = 'block';
+  drawRoutesView();
+}
+function stopRoutesPlay() {
+  if (routesTimer !== null) clearInterval(routesTimer);
+  routesTimer = null;
+  document.getElementById('routes-play').innerHTML = '&#9654;';
+}
+function toggleRoutesPlay() {
+  if (routesTimer !== null || routesRollout === null) {
+    stopRoutesPlay();
+    return;
+  }
+  const slider = document.getElementById('routes-slider');
+  if (Number(slider.value) >= Number(slider.max)) slider.value = 0;
+  document.getElementById('routes-play').innerHTML = '&#9208;';
+  routesTimer = setInterval(() => {
+    const next = Number(slider.value) + routesStepMs;
+    if (next >= Number(slider.max)) {
+      slider.value = slider.max;
+      stopRoutesPlay();
+    } else {
+      slider.value = next;
+    }
+    drawRoutesView();
+  }, routesStepMs);
+}
 async function quitPanel() {
   if (!confirm('Quit the panel? This also closes every game and server started from it.')) return;
   await fetch('/start', { method: 'POST', body: 'quit' });
   document.body.innerHTML = '<h1>Panel closed.</h1><p>You can close this tab.</p>';
 }
 // Pages per top-bar section; the first one opens when the section has no remembered page.
-const sectionPages = { play: ['connect', 'tutorial', 'gist', 'host'], record: ['replays', 'recording'],
+const sectionPages = { play: ['connect', 'tutorial', 'gist', 'host'], record: ['replays', 'recording', 'routes'],
                        settings: ['game', 'graphics', 'sound', 'hud', 'input'],
                        loadouts: ['loadouts', 'model'], info: ['info'], home: ['home'] };
 const lastPage = {};
@@ -2740,6 +3103,7 @@ function showPage(section, page) {
   document.getElementById('subnav').style.display = bare ? 'none' : '';
   document.getElementById('actions').style.display = bare ? 'none' : '';
   if (page === 'replays') loadReplays();
+  if (page === 'routes') loadRoutes();
   if (page === 'model') openModelTab();
   if (page === 'info') {
     const frame = document.getElementById('info-frame');

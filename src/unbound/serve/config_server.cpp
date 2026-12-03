@@ -38,11 +38,16 @@
 #include "src/unbound/replay/reader.hpp"
 #include "src/unbound/replay/replay_codec.hpp"
 #include "src/unbound/replay/replay_format.hpp"
+#include "src/unbound/route/route.hpp"
+#include "src/unbound/route/route_file.hpp"
+#include "src/unbound/route/route_follow.hpp"
+#include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/serve/config_page_html.hpp"
 #include "src/unbound/serve/first_start.hpp"
 #include "src/unbound/serve/info_page_html.hpp"
 #include "src/unbound/serve/logo_anim_svg.hpp"
 #include "src/unbound/serve/logo_svg.hpp"
+#include "src/unbound/serve/route_view.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/overview_terrain_build.hpp"
@@ -805,6 +810,7 @@ struct OpenReplay {
 struct ReplayPanel {
     std::string replays_dir;
     std::string maps_dir;
+    std::string routes_dir;
     std::map<std::string, CachedReplayScan> scans;
     std::optional<OpenReplay> open;
 };
@@ -982,6 +988,67 @@ std::string replayTerrainJson(ReplayPanel* panel, std::string const& body) {
     } catch (std::exception const& e) {
         return overviewFailureJson(e.what());
     }
+}
+
+/// \brief The directory the routes tab reads: the panel's own, or
+///   platform::resolveRuntimePath("routes") (re-resolved per request) when it is empty.
+std::filesystem::path routesDirectory(ReplayPanel const& panel) {
+    if (!panel.routes_dir.empty()) return panel.routes_dir;
+    return platform::resolveRuntimePath("routes");
+}
+
+/// \brief POST /route_map: the terrain JSON of map `body` (trimmed) with its stands appended
+///   (see the header's endpoint list).
+std::string routeMapJson(ReplayPanel const& panel, std::string const& body) {
+    std::string const stem = trimmed(body);
+    std::optional<std::string> const map_path = replayMapPath(panel, stem);
+    if (!map_path.has_value()) return mapNotFoundJson(stem);
+    try {
+        GameMap const map = loadMap(*map_path);
+        std::string json = overviewTerrainJson(
+            buildOverviewTerrain(map, k_overview_terrain_cells, k_overview_terrain_cells));
+        json.pop_back();
+        return json + ",\"stands\":" + serve::routeStandsJson(map) + ",\"team_colors\":[" +
+               jsonString(overviewAgentColorHex(1)) + "," + jsonString(overviewAgentColorHex(2)) +
+               "]}";
+    } catch (std::exception const& e) {
+        return overviewFailureJson(e.what());
+    }
+}
+
+/// \brief POST /route_rollout: route file `body` (trimmed) rolled out on its map (see the
+///   header's endpoint list for the answers).
+std::string routeRolloutResponse(ReplayPanel const& panel, std::string const& body) {
+    std::string const name = trimmed(body);
+    if (!serve::isRouteFileName(name)) return overviewFailureJson("bad route name");
+    std::filesystem::path const path = routesDirectory(panel) / name;
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(path, ec)) return overviewFailureJson("bad route name");
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return overviewFailureJson("bad route name");
+    std::ostringstream text;
+    text << in.rdbuf();
+    route::RouteParse const parsed = route::parseRouteJson(text.str());
+    if (!parsed.route.has_value()) return overviewFailureJson(parsed.error);
+    route::Route const& route = *parsed.route;
+    std::optional<std::string> const map_path = replayMapPath(panel, route.map_name);
+    if (!map_path.has_value()) return mapNotFoundJson(route.map_name);
+    GameMap map;
+    try {
+        map = loadMap(*map_path);
+    } catch (std::exception const& e) {
+        return overviewFailureJson(e.what());
+    }
+    buildRegionIndex(&map);
+    if (!spawnPickAllowed(map, route.team, {}, static_cast<double>(route.spawn_x_mm),
+                          static_cast<double>(route.spawn_y_mm), {}, 0.0)) {
+        return overviewFailureJson("route spawn is not a legal spawn point");
+    }
+    if (!route::routeStands(map, route.team).has_value()) {
+        return overviewFailureJson("map has no two stands for team " +
+                                   std::to_string(int{route.team}));
+    }
+    return serve::routeRolloutJson(name, serve::runRouteForView(map, route));
 }
 
 /// \brief The open preview for replay `name` at `path`: the kept one when its name and stamp
@@ -1321,11 +1388,13 @@ std::uint16_t ConfigServer::port() const {
 void ConfigServer::servePanel(std::string const& config_dir,
                               std::function<std::string(StartAction const&)> launch,
                               std::string const& replays_dir, std::string const& maps_dir,
-                              std::function<ModelRenderResult(ModelShotSpec const&)> render_model) {
+                              std::function<ModelRenderResult(ModelShotSpec const&)> render_model,
+                              std::string const& routes_dir) {
     ModelViewState model_view;
     ReplayPanel replay_panel;
     replay_panel.replays_dir = replays_dir;
     replay_panel.maps_dir = maps_dir;
+    replay_panel.routes_dir = routes_dir;
     while (true) {
         platform::SocketHandle const fd = platform::acceptNoInherit(m_listen_fd);
         if (!platform::isValidSocket(fd)) {
@@ -1554,6 +1623,14 @@ void ConfigServer::servePanel(std::string const& config_dir,
         } else if (request.method == "POST" && request.target == "/replay_overview") {
             respond(fd, "200 OK", "application/json",
                     replayOverviewJson(&replay_panel, request.body));
+        } else if (request.method == "GET" && request.target == "/routes") {
+            respond(fd, "200 OK", "application/json",
+                    serve::routeListingJson(routesDirectory(replay_panel)));
+        } else if (request.method == "POST" && request.target == "/route_map") {
+            respond(fd, "200 OK", "application/json", routeMapJson(replay_panel, request.body));
+        } else if (request.method == "POST" && request.target == "/route_rollout") {
+            respond(fd, "200 OK", "application/json",
+                    routeRolloutResponse(replay_panel, request.body));
         } else if (request.method == "POST" && request.target == "/model_view") {
             ModelViewReply const reply = postModelView(&model_view, render_model, request.body);
             respond(fd, reply.status, reply.content_type, reply.body);
