@@ -75,6 +75,19 @@ char const* endToken(RouteEnd end) {
     return "timeout";
 }
 
+/// \brief The CLI name of `family`.
+char const* familyName(SeedFamily family) {
+    switch (family) {
+        case SeedFamily::k_plain:
+            return "plain";
+        case SeedFamily::k_modes:
+            return "modes";
+        case SeedFamily::k_site:
+            return "site";
+    }
+    return "plain";
+}
+
 /// \brief Prints the result line on stdout.
 void printLine(Route const& route, RouteScore const& s, std::int64_t rollouts) {
     auto const ms = [](std::int64_t ticks) { return ticks < 0 ? std::int64_t{-1} : ticks * 10; };
@@ -165,8 +178,7 @@ int run(int argc, char** argv) {
         options.rollout = rollout;
         SearchResult const result =
             searchRouteVariants(map, args.map, options, args.seed_families, args.spawn_grids);
-        std::cerr << "route_search: seeds "
-                  << (result.family == SeedFamily::k_modes ? "modes" : "plain") << " grid "
+        std::cerr << "route_search: seeds " << familyName(result.family) << " grid "
                   << (result.grid == SpawnGrid::k_high ? "high" : "even") << " won; seed tiers";
         for (std::size_t t = 0; t < result.seed_tiers.size(); ++t)
             std::cerr << " t" << t << "=" << result.seed_tiers[t];

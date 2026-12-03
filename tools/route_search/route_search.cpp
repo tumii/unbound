@@ -8,11 +8,14 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
+#include <map>
 #include <numeric>
 #include <span>
 #include <string>
 #include <string_view>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/rules/spawn_select.hpp"
@@ -172,6 +175,30 @@ void applyPattern(SeedFamily family, std::size_t pattern, std::vector<LegPolicy>
     }
 }
 
+/// \brief A seed route of `team`, `suit` and `map_name` spawning at `spawn`, approach and policies
+///   unset, arrive heights `arrive`.
+Route seedBase(std::string_view map_name, std::uint8_t team, suit::SuitType suit,
+               RouteWaypoint const& spawn, std::int32_t arrive) {
+    Route r;
+    r.map_name = std::string{map_name};
+    r.team = team;
+    r.suit = suit;
+    r.weapons = k_route_weapons;
+    r.spawn_x_mm = spawn.x_mm;
+    r.spawn_y_mm = spawn.y_mm;
+    r.enemy_arrive_dz_mm = arrive;
+    r.home_arrive_dz_mm = arrive;
+    return r;
+}
+
+/// \brief One k_site start: its spawn, start waypoints and fixed leading leg policies (the
+///   percentages are set per seed).
+struct SiteStart {
+    RouteWaypoint spawn;
+    std::vector<RouteWaypoint> waypoints;
+    std::vector<LegPolicy> fixed;
+};
+
 }  // namespace
 
 std::vector<RouteWaypoint> legalSpawnGrid(GameMap const& map, std::uint8_t team, SpawnGrid grid) {
@@ -202,6 +229,12 @@ std::vector<RouteWaypoint> legalSpawnGrid(GameMap const& map, std::uint8_t team,
 
 std::vector<Route> seedRoutes(GameMap const& map, std::string_view map_name, std::uint8_t team,
                               suit::SuitType suit, SpawnGrid grid, SeedFamily family) {
+    if (family == SeedFamily::k_site) {
+        std::vector<Route> out;
+        for (auto& [route, cls] : siteSeeds(map, map_name, team, suit, grid))
+            out.push_back(std::move(route));
+        return out;
+    }
     constexpr std::array<double, 7> k_lateral = {-0.45, -0.30, -0.15, 0.0, 0.15, 0.30, 0.45};
     constexpr std::array<std::int64_t, 2> k_behind = {0, 100000};
     constexpr std::array<std::array<std::int32_t, 2>, 2> k_jets = {{{80, 30}, {60, 20}}};
@@ -229,13 +262,7 @@ std::vector<Route> seedRoutes(GameMap const& map, std::string_view map_name, std
                 for (auto const& jet : k_jets) {
                     for (std::size_t pattern = 0; pattern < k_patterns; ++pattern) {
                         for (std::int32_t arrive : k_arrive) {
-                            Route r;
-                            r.map_name = std::string{map_name};
-                            r.team = team;
-                            r.suit = suit;
-                            r.weapons = k_route_weapons;
-                            r.spawn_x_mm = spawn.x_mm;
-                            r.spawn_y_mm = spawn.y_mm;
+                            Route r = seedBase(map_name, team, suit, spawn, arrive);
                             r.approach.push_back(
                                 RouteWaypoint{std::llround(mx + px * lateral * d),
                                               std::llround(my + py * lateral * d)});
@@ -246,8 +273,6 @@ std::vector<Route> seedRoutes(GameMap const& map, std::string_view map_name, std
                             }
                             r.policies.assign(r.approach.size() + 2, LegPolicy{jet[0], jet[1]});
                             applyPattern(family, pattern, &r.policies);
-                            r.enemy_arrive_dz_mm = arrive;
-                            r.home_arrive_dz_mm = arrive;
                             if (waypointsInside(bounds, r)) seeds.push_back(std::move(r));
                         }
                     }
@@ -258,25 +283,163 @@ std::vector<Route> seedRoutes(GameMap const& map, std::string_view map_name, std
     return seeds;
 }
 
+std::vector<std::pair<Route, SeedClass>> siteSeeds(GameMap const& map, std::string_view map_name,
+                                                   std::uint8_t team, suit::SuitType suit,
+                                                   SpawnGrid grid) {
+    constexpr std::array<double, 3> k_sides = {0.0, 0.3, -0.3};
+    constexpr std::array<std::array<std::int32_t, 2>, 2> k_jets = {{{80, 30}, {60, 20}}};
+    constexpr std::array<LegMode, 2> k_rest_modes = {LegMode::k_default, LegMode::k_high};
+    constexpr std::array<std::int32_t, 2> k_arrive = {0, 1500};
+
+    std::vector<std::pair<Route, SeedClass>> out;
+    std::vector<AccessGate> const gates = accessGates(map, team);
+    if (gates.empty()) return out;
+    std::vector<SiteStart> starts;
+    for (RouteWaypoint const& p : legalSpawnGrid(map, team, grid)) starts.push_back({p, {}, {}});
+    for (Launch const& l : spawnLaunches(map, team, suit)) {
+        SiteStart st{l.spawn, {l.first}, {}};
+        if (l.kind == LaunchKind::k_downhill) {
+            st.fixed.push_back(LegPolicy{.mode = LegMode::k_low, .jump = LegJump::k_none});
+        } else {
+            st.fixed.push_back(
+                LegPolicy{.mode = LegMode::k_high, .jump = LegJump::k_disc_45_behind});
+            if (l.second) {
+                st.waypoints.push_back(*l.second);
+                st.fixed.push_back(LegPolicy{.mode = LegMode::k_low, .jump = LegJump::k_none});
+            }
+        }
+        starts.push_back(std::move(st));
+    }
+    PlayBoundsMm const bounds = effectivePlayBounds(map);
+    for (std::size_t si = 0; si < starts.size(); ++si) {
+        SiteStart const& st = starts[si];
+        RouteWaypoint const e = st.waypoints.empty() ? st.spawn : st.waypoints.back();
+        for (std::size_t gi = 0; gi < gates.size(); ++gi) {
+            RouteWaypoint const g = gates[gi].gate;
+            double const dx = static_cast<double>(g.x_mm - e.x_mm);
+            double const dy = static_cast<double>(g.y_mm - e.y_mm);
+            for (std::size_t side = 0; side < k_sides.size(); ++side) {
+                std::vector<RouteWaypoint> approach = st.waypoints;
+                if (k_sides[side] != 0.0) {
+                    approach.push_back(RouteWaypoint{
+                        std::llround(static_cast<double>(e.x_mm) + 0.5 * dx - k_sides[side] * dy),
+                        std::llround(static_cast<double>(e.y_mm) + 0.5 * dy + k_sides[side] * dx)});
+                }
+                approach.push_back(g);
+                SeedClass const cls{static_cast<std::int32_t>(si), static_cast<std::int32_t>(gi),
+                                    static_cast<std::int32_t>(side), 0};
+                for (auto const& jet : k_jets) {
+                    for (LegMode const rest : k_rest_modes) {
+                        for (std::int32_t const arrive : k_arrive) {
+                            Route r = seedBase(map_name, team, suit, st.spawn, arrive);
+                            r.approach = approach;
+                            r.policies.assign(r.approach.size() + 2,
+                                              LegPolicy{jet[0], jet[1], rest, LegJump::k_none});
+                            for (std::size_t i = 0; i < st.fixed.size(); ++i) {
+                                r.policies[i].mode = st.fixed[i].mode;
+                                r.policies[i].jump = st.fixed[i].jump;
+                            }
+                            if (!waypointsInside(bounds, r) || !routeShapeValid(r)) continue;
+                            out.emplace_back(std::move(r), cls);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return out;
+}
+
+std::vector<std::pair<Route, SeedClass>> returnSeeds(
+    GameMap const& map, std::uint8_t team, std::span<std::pair<Route, SeedClass> const> bases) {
+    std::vector<AccessGate> exits = accessGates(map, team);
+    std::ranges::stable_sort(
+        exits, [](AccessGate const& a, AccessGate const& b) { return a.drop_mm > b.drop_mm; });
+    std::vector<std::pair<Route, SeedClass>> out;
+    out.reserve(bases.size() * exits.size());
+    for (auto const& [base, cls] : bases) {
+        for (std::size_t x = 0; x < exits.size(); ++x) {
+            Route r = base;
+            r.ret = {exits[x].gate};
+            LegPolicy const last = r.policies.back();
+            r.policies.insert(r.policies.end() - 1, last);
+            SeedClass c = cls;
+            c.exit = static_cast<std::int32_t>(x) + 1;
+            out.emplace_back(std::move(r), c);
+        }
+    }
+    return out;
+}
+
+std::vector<std::size_t> diverseStartOrder(std::span<SeedClass const> classes,
+                                           std::span<RouteScore const> scores) {
+    std::vector<std::size_t> sorted(classes.size());
+    std::iota(sorted.begin(), sorted.end(), std::size_t{0});
+    std::ranges::stable_sort(
+        sorted, [&](std::size_t a, std::size_t b) { return betterScore(scores[a], scores[b]); });
+    std::map<SeedClass, std::size_t> group_of;
+    std::vector<std::vector<std::size_t>> groups;
+    for (std::size_t const i : sorted) {
+        auto const [it, inserted] = group_of.try_emplace(classes[i], groups.size());
+        if (inserted) groups.emplace_back();
+        groups[it->second].push_back(i);
+    }
+    std::vector<std::size_t> out;
+    out.reserve(classes.size());
+    for (std::size_t rank = 0; out.size() < classes.size(); ++rank) {
+        for (std::vector<std::size_t> const& g : groups) {
+            if (rank < g.size()) out.push_back(g[rank]);
+        }
+    }
+    return out;
+}
+
 SearchResult searchRoute(GameMap const& map, std::string_view map_name,
                          SearchOptions const& options) {
     SearchResult result;
     result.grid = options.grid;
     result.family = options.family;
-    std::vector<Route> const seeds =
-        seedRoutes(map, map_name, options.team, options.suit, options.grid, options.family);
-    std::vector<RouteScore> const seed_scores =
-        evaluateAll(map, seeds, options.rollout, options.jobs);
+    std::vector<Route> seeds;
+    std::vector<RouteScore> seed_scores;
+    std::vector<std::size_t> order;
+    if (options.family == SeedFamily::k_site) {
+        std::vector<std::pair<Route, SeedClass>> const stage_a =
+            siteSeeds(map, map_name, options.team, options.suit, options.grid);
+        std::vector<SeedClass> classes;
+        for (auto const& [route, cls] : stage_a) {
+            seeds.push_back(route);
+            classes.push_back(cls);
+        }
+        seed_scores = evaluateAll(map, seeds, options.rollout, options.jobs);
+        std::vector<std::size_t> const order_a = diverseStartOrder(classes, seed_scores);
+        std::vector<std::pair<Route, SeedClass>> bases;
+        for (std::size_t k = 0; k < std::min(k_return_bases, order_a.size()); ++k)
+            bases.push_back(stage_a[order_a[k]]);
+        std::vector<Route> stage_b;
+        for (auto& [route, cls] : returnSeeds(map, options.team, bases)) {
+            stage_b.push_back(std::move(route));
+            classes.push_back(cls);
+        }
+        std::vector<RouteScore> const scores_b =
+            evaluateAll(map, stage_b, options.rollout, options.jobs);
+        seeds.insert(seeds.end(), std::make_move_iterator(stage_b.begin()),
+                     std::make_move_iterator(stage_b.end()));
+        seed_scores.insert(seed_scores.end(), scores_b.begin(), scores_b.end());
+        order = diverseStartOrder(classes, seed_scores);
+    } else {
+        seeds = seedRoutes(map, map_name, options.team, options.suit, options.grid, options.family);
+        seed_scores = evaluateAll(map, seeds, options.rollout, options.jobs);
+        order.resize(seeds.size());
+        std::iota(order.begin(), order.end(), std::size_t{0});
+        std::ranges::stable_sort(order, [&](std::size_t a, std::size_t b) {
+            return betterScore(seed_scores[a], seed_scores[b]);
+        });
+    }
     result.rollouts = static_cast<std::int64_t>(seeds.size());
+    if (seeds.empty()) return result;
     for (RouteScore const& s : seed_scores) ++result.seed_tiers[static_cast<std::size_t>(s.tier)];
 
-    std::vector<std::size_t> order(seeds.size());
-    std::iota(order.begin(), order.end(), std::size_t{0});
-    std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
-        return betterScore(seed_scores[a], seed_scores[b]);
-    });
-
-    std::size_t const best_seed = order.front();
+    std::size_t const best_seed = bestIndex(seed_scores);
     result.route = seeds[best_seed];
     result.score = seed_scores[best_seed];
     result.best_seed_score = result.score;
@@ -329,6 +492,7 @@ SearchResult searchRouteVariants(GameMap const& map, std::string_view map_name,
             per_pair.family = f;
             per_pair.grid = g;
             SearchResult const run = searchRoute(map, map_name, per_pair);
+            if (run.rollouts == 0) continue;
             if (first) {
                 result = run;
                 first = false;
