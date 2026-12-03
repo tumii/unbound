@@ -371,6 +371,81 @@ std::vector<std::pair<Route, SeedClass>> returnSeeds(
     return out;
 }
 
+std::vector<Route> returnLegSeeds(GameMap const& map, Route const& route) {
+    constexpr std::array<double, 4> k_lateral = {-0.30, -0.15, 0.15, 0.30};
+    std::vector<AccessGate> exits = accessGates(map, route.team);
+    std::ranges::stable_sort(
+        exits, [](AccessGate const& a, AccessGate const& b) { return a.drop_mm > b.drop_mm; });
+    std::vector<RouteWaypoint> candidates;
+    for (AccessGate const& g : exits) candidates.push_back(g.gate);
+    RouteStands const stands = *routeStands(map, route.team);
+    double const ox = static_cast<double>(stands.own.x_mm);
+    double const oy = static_cast<double>(stands.own.y_mm);
+    double const ex = static_cast<double>(stands.enemy.x_mm);
+    double const ey = static_cast<double>(stands.enemy.y_mm);
+    double const d = std::hypot(ox - ex, oy - ey);
+    double const ux = (ox - ex) / d;
+    double const uy = (oy - ey) / d;
+    double const mx = (ox + ex) / 2.0;
+    double const my = (oy + ey) / 2.0;
+    for (double const f : k_lateral) {
+        candidates.push_back(
+            RouteWaypoint{std::llround(mx - uy * f * d), std::llround(my + ux * f * d)});
+    }
+    PlayBoundsMm const bounds = effectivePlayBounds(map);
+    std::size_t const a = route.approach.size();
+    std::vector<Route> out;
+    for (RouteWaypoint const& c : candidates) {
+        if (!boundsContain(bounds, static_cast<double>(c.x_mm), static_cast<double>(c.y_mm)))
+            continue;
+        Route r = route;
+        r.ret = {c};
+        LegPolicy const last = route.policies.back();
+        r.policies.assign(route.policies.begin(),
+                          route.policies.begin() + static_cast<std::ptrdiff_t>(a + 1));
+        r.policies.push_back(last);
+        r.policies.push_back(last);
+        out.push_back(std::move(r));
+    }
+    return out;
+}
+
+std::vector<Route> approachEndSeeds(GameMap const& map, Route const& route) {
+    constexpr std::array<double, 2> k_behind = {150000.0, 200000.0};
+    std::vector<RouteWaypoint> candidates;
+    for (AccessGate const& g : accessGates(map, route.team)) candidates.push_back(g.gate);
+    RouteStands const stands = *routeStands(map, route.team);
+    double const ox = static_cast<double>(stands.own.x_mm);
+    double const oy = static_cast<double>(stands.own.y_mm);
+    double const ex = static_cast<double>(stands.enemy.x_mm);
+    double const ey = static_cast<double>(stands.enemy.y_mm);
+    double const d = std::hypot(ex - ox, ey - oy);
+    double const vx = (ex - ox) / d;
+    double const vy = (ey - oy) / d;
+    for (double const b : k_behind)
+        candidates.push_back(RouteWaypoint{std::llround(ex + vx * b), std::llround(ey + vy * b)});
+    PlayBoundsMm const bounds = effectivePlayBounds(map);
+    std::size_t const a = route.approach.size();
+    std::vector<Route> out;
+    for (RouteWaypoint const& c : candidates) {
+        if (!boundsContain(bounds, static_cast<double>(c.x_mm), static_cast<double>(c.y_mm)))
+            continue;
+        if (a >= 1) {
+            Route r = route;
+            r.approach[a - 1] = c;
+            out.push_back(std::move(r));
+        }
+        if (a < k_max_waypoints) {
+            Route r = route;
+            r.approach.push_back(c);
+            LegPolicy const enemy_leg = route.policies[a];
+            r.policies.insert(r.policies.begin() + static_cast<std::ptrdiff_t>(a), enemy_leg);
+            out.push_back(std::move(r));
+        }
+    }
+    return out;
+}
+
 std::vector<std::size_t> diverseStartOrder(std::span<SeedClass const> classes,
                                            std::span<RouteScore const> scores) {
     std::vector<std::size_t> sorted(classes.size());
