@@ -87,6 +87,10 @@ struct FollowerState {
 ///   feet-to-target line exceeds k_drift_threshold_mm_s, move_right is set; when it is below
 ///   -k_drift_threshold_mm_s, move_left is set (neither with the feet exactly over the stand).
 ///   Elsewhere both stay false.
+///   (5b) Leg-0 hold. While state->leg == 0 and state->jump_pending, jet = false (the hysteresis
+///   state of step 3 is kept). So a route whose leg 0 has a jump falls from the spawn without
+///   jetting and jets only once the jump has started; a leg-0 jump never pends after the first
+///   grounded call that meets step 7's gates. A jump on a later leg holds nothing.
 ///   (6) jet_held = jet; thrust_z = 0 when not jetting.
 ///   (7) Jump. A pending k_disc_45_behind jump starts when the runner is grounded, the feet are
 ///   less than k_disc_surface_mm above spawnSurfaceHeight at the feet, and shield * 100 >=
@@ -122,49 +126,38 @@ void noteFlagEvents(Route const& route, std::span<FlagEvent const> events, std::
 [[nodiscard]] StandPoint legTarget(Route const& route, RouteStands const& stands, std::size_t leg);
 
 /// \brief A route run in progress: its world, follower, stands, the energy that scales the jet
-///   hysteresis, and how many settle and run ticks it has stepped.
-/// \detail `settle_yaw`: the view yaw of every settle tick. Fields change only through
-///   stepRouteRun.
+///   hysteresis, and how many ticks it has stepped.
+/// \detail Fields change only through stepRouteRun.
 struct RouteRun {
     WorldState world;
     FollowerState follower;
     RouteStands stands;
     std::int32_t max_energy = 0;
-    std::uint16_t settle_yaw = 0;
-    std::int32_t settle_ticks = 0;
     std::int32_t run_ticks = 0;
 };
 
-/// \brief The run of `route` on `map` before its first tick.
+/// \brief The run of `route` on `map` before its first tick: the spawned body, airborne.
 /// \pre routeShapeValid(route); routeStands(map, route.team) has a value.
 /// \detail `world`: rules.constraint = freeHeading(), flags = initialFlags(map), and one agent:
 ///   makeSpawnState(map, spawn_x_mm, spawn_y_mm, Loadout{route.suit, route.weapons}, 0 ns) with
-///   agent_id k_ego_agent_id and team_id route.team; every other field default. `follower` =
-///   startFollower(route); `stands` = *routeStands(map, route.team); `max_energy` = that agent's
-///   energy; `settle_yaw` = the yaw quantum of the plan direction from that agent's feet to
-///   legTarget(route, stands, 0) (the rule of followRoute's first call); settle_ticks = run_ticks
-///   = 0. Spawn legality is not checked here (callers check spawnPickAllowed). Pure.
+///   agent_id k_ego_agent_id and team_id route.team (feet k_spawn_height_above_ground_mm above
+///   spawnSurfaceHeight at the spawn, velocity zero, not grounded; no spawn hold); every other
+///   field default. `follower` = startFollower(route); `stands` = *routeStands(map, route.team);
+///   `max_energy` = that agent's energy; run_ticks = 0. Spawn legality is not checked here
+///   (callers check spawnPickAllowed). Pure.
 [[nodiscard]] RouteRun startRouteRun(GameMap const& map, Route const& route);
 
 /// \brief The runner (the agent with agent_id k_ego_agent_id) in `run.world`, or nullptr when its
 ///   body is gone. Pure.
 [[nodiscard]] PlayerState const* routeRunner(RouteRun const& run);
 
-/// \brief Whether the next stepRouteRun is a settle tick.
-/// \detail True when run_ticks == 0 and either settle_ticks == 0, or settle_ticks < k_settle_ticks
-///   and the runner is present and not grounded. So a run settles for at least one and at most
-///   k_settle_ticks ticks, and the first tick that leaves the runner grounded or gone ends the
-///   settle. False once a run tick was stepped. Pure.
-[[nodiscard]] bool routeSettling(RouteRun const& run);
-
 /// \brief What one stepRouteRun applied and emitted.
 /// \detail `input`: the runner's input of the tick. `events`: the tick's stepWorld events.
-///   `settle`: whether it was a settle tick. `leg`, `carrying`: the follower's leg and carrying
-///   after followRoute and before noteFlagEvents (a settle tick: the follower's, unchanged).
+///   `leg`, `carrying`: the follower's leg and carrying after followRoute and before
+///   noteFlagEvents.
 struct RouteStepResult {
     PlayerInputState input;
     WorldStepEvents events;
-    bool settle = false;
     std::size_t leg = 0;
     bool carrying = false;
 };
@@ -173,13 +166,12 @@ struct RouteStepResult {
 /// \todo ISSUE 26-12-02-01 Route stepper: "equal results and next runs" has no checkable meaning
 /// \pre routeShapeValid(route); `run` came from startRouteRun(map, route) and changed only through
 ///   stepRouteRun with the same map and route; routeRunner(*run) != nullptr.
-/// \detail A settle tick (routeSettling(*run)): input = a default PlayerInputState with
-///   controls.view_yaw = settle_yaw; world = stepWorld(world, {input}, map) with its events;
-///   settle_ticks + 1. A run tick: input = followRoute(route, stands, map, *routeRunner(*run),
-///   max_energy, &follower); leg and carrying read; world = stepWorld(world, {input}, map,
-///   nullptr, &events); noteFlagEvents(route, events.flags, k_ego_agent_id, &follower);
-///   run_ticks + 1. The world has the runner as its only agent, so the WorldInput has one entry.
-///   Deterministic: equal runs, routes and maps give equal results and equal next runs.
+/// \detail input = followRoute(route, stands, map, *routeRunner(*run), max_energy, &follower);
+///   leg and carrying read; world = stepWorld(world, {input}, map, nullptr, &events);
+///   noteFlagEvents(route, events.flags, k_ego_agent_id, &follower); run_ticks + 1. Every call,
+///   the first included, is such a tick (the first is the first tick after the spawn). The world
+///   has the runner as its only agent, so the WorldInput has one entry. Deterministic: equal runs,
+///   routes and maps give equal results and equal next runs.
 [[nodiscard]] RouteStepResult stepRouteRun(GameMap const& map, Route const& route, RouteRun* run);
 
 }  // namespace unbound::route

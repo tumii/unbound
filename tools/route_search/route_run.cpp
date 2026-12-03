@@ -99,15 +99,6 @@ RolloutResult rollRoute(GameMap const& map, Route const& route, RolloutOptions c
     RouteScore& score = result.score;
     RouteRun run = startRouteRun(map, route);
     RouteStands const stands = run.stands;
-    PlayerState const spawned = *routeRunner(run);
-
-    while (routeSettling(run)) (void)stepRouteRun(map, route, &run);
-    if (routeRunner(run) == nullptr) {
-        score.tier = 0;
-        score.end = RouteEnd::k_lost_body;
-        score.min_gap_enemy_mm = standGap(feetOf(spawned), stands.enemy);
-        return result;
-    }
 
     score.start_armor = routeRunner(run)->live.vitals.armor;
     score.end_armor = score.start_armor;
