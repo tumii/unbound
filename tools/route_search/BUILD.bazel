@@ -47,6 +47,26 @@ cc_library(
     ],
 )
 
+# The site survey: access gates of a flag stand and launches of a spawn area.
+cc_library(
+    name = "route_site",
+    testonly = True,
+    srcs = ["route_site.cpp"],
+    hdrs = ["route_site.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/route",
+        "//src/unbound/route:follow",
+        "//src/unbound/rules:spawn_select",
+        "//src/unbound/world:jet_clearance",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:spawn_surface",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+    ],
+)
+
 # Trace TSV and the CLI grammar.
 cc_library(
     name = "route_io",
