@@ -1563,6 +1563,29 @@ TEST_F(VoiceMenuRoutingTest, EscapeClosesADeepPage) {
     EXPECT_EQ(countOf<SayVoiceLine>(esc.commands), 0u);
 }
 
+TEST_F(VoiceMenuRoutingTest, DefaultBindingsVvsSaysShazbotNearbyPositional) {
+    openAtRoot();
+    (void)route(down(k_v));  // V is also the Vicinity grid letter
+    EXPECT_EQ(m_state.voice_menu, std::optional<std::string>{"VV"});
+    EventRoute const s = route(down(letterKey('S')));
+    EXPECT_EQ(saidCall(s),
+              (std::optional<VoiceCall>{VoiceCall{VoiceLineId::k_shazbot, VoiceAudience::k_nearby,
+                                                  VoicePlacement::k_positional}}));
+    EXPECT_FALSE(m_state.voice_menu.has_value());
+}
+
+TEST_F(VoiceMenuRoutingTest, AKeyOnAPageNoLongerOpenMissesAndCloses) {
+    m_context.voice_availability.role = PlayerRole::k_capper;
+    openAtRoot();
+    for (char const letter : {'R', 'W'}) (void)route(down(letterKey(letter)));
+    ASSERT_EQ(m_state.voice_menu, std::optional<std::string>{"VRW"});
+    m_context.voice_availability.role = PlayerRole::k_flex;
+    EventRoute const four = route(down(k_key_4));
+    EXPECT_EQ(countOf<SayVoiceLine>(four.commands), 0u);
+    EXPECT_FALSE(m_state.voice_menu.has_value());
+    EXPECT_FALSE(holdsKey(k_key_4));
+}
+
 TEST_F(VoiceMenuRoutingTest, RWithoutARolePageMissesAtTheRoot) {
     for (std::optional<PlayerRole> const role :
          {std::optional<PlayerRole>{}, std::optional<PlayerRole>{PlayerRole::k_flex}}) {

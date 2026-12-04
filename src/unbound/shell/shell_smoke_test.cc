@@ -736,6 +736,19 @@ TEST_F(ShellVoiceRoleTest, AnOpenRolePageClosesWhenTheRoleBecomesFlex) {
     EXPECT_FALSE(after.labels.voice_menu.has_value());
 }
 
+TEST_F(ShellVoiceRoleTest, ARoleDroppedByTheFunnelSyncClosesTheRolePageInThatFrame) {
+    (void)frame(modeView(ModeKind::k_ctf));
+    pickTeamAndRole(PlayerRole::k_capper);
+    (void)frame(modeView(ModeKind::k_ctf), tap(k_v));
+    (void)frame(modeView(ModeKind::k_ctf), tap(letterKey('R')));
+    ASSERT_EQ(m_state.routing.voice_menu, std::optional<std::string>{"VR"});
+
+    // An announced mode without roles drops the role in the funnel's view sync.
+    ShellOutputs const after = frame(modeView(ModeKind::k_tdm));
+    EXPECT_FALSE(after.labels.voice_menu.has_value());
+    EXPECT_FALSE(m_state.routing.voice_menu.has_value());
+}
+
 // The plan's smoke: a capper in CTF presses V R W S 2 and issues one VoiceRequest of the timed
 // route, back to front, to the team on the radio.
 TEST_F(ShellVoiceRoleTest, ACapperSaysATimedRouteThroughTheMenu) {
