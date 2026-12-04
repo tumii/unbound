@@ -13,6 +13,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "src/unbound/config/loadout_config.hpp"
@@ -78,19 +79,19 @@ constexpr ImU32 k_voice_key_color = IM_COL32(255, 191, 64, 255);
 constexpr ImU32 k_voice_cell_color = IM_COL32(0, 0, 0, 120);
 /// \brief The backdrop of a grid cell without a row: faint, so the keyboard shape holds.
 constexpr ImU32 k_voice_empty_cell_color = IM_COL32(0, 0, 0, 40);
-/// \brief The gap between two grid cells, px.
-constexpr float k_voice_cell_gap_px = 4.0f;
+/// \brief The gap between two grid cells' text boxes, px.
+constexpr float k_voice_cell_gap_px = 3.0f;
+/// \brief The gap between two neighbouring cell backdrops in a row, px.
+constexpr float k_voice_gutter_px = 2.0f;
 /// \brief How much shorter than its grid row a cell's backdrop is, px: the dark line that parts
 ///   two grid rows, taken from the row's spare height so the rows keep their pitch.
 constexpr float k_voice_row_gap_px = 1.0f;
 /// \brief The gap between two entries of the extra row, px.
 constexpr float k_voice_extra_gap_px = 12.0f;
-/// \brief How far a cell's backdrop reaches left of the cell's text box, px. Together with
-///   k_voice_cell_bleed_right_px less than k_voice_cell_gap_px, so neighbouring backdrops stay
-///   apart.
-constexpr float k_voice_cell_bleed_left_px = 2.0f;
-/// \brief How far a cell's backdrop reaches right of the cell's text box, px.
-constexpr float k_voice_cell_bleed_right_px = 1.0f;
+/// \brief How far a cell's backdrop reaches left of the cell's text box, px.
+constexpr float k_voice_cell_bleed_left_px = 1.0f;
+/// \brief The codepoint of the mark that ends a cell's second line when text was dropped.
+constexpr ImWchar k_voice_cut_codepoint = 0x2026;
 
 /// \brief The end of the text line that starts at `line` and is at most `width` px wide at
 ///   `font_px`: the last space-bounded break that fits, but never before `min_end` and never
@@ -115,6 +116,21 @@ float drawVoiceText(ImDrawList* draw_list, ImFont* font, float font_px, float x,
         x += font->CalcTextSizeA(font_px, FLT_MAX, 0.0f, split, end).x;
     }
     return x;
+}
+
+/// \brief [`line`, `line_end`) shortened by whole characters until it and `mark` together are at
+///   most `width` px wide at `font_px`, trailing spaces removed, with `mark` appended.
+std::string voiceCutLine(ImFont* font, float font_px, char const* line, char const* line_end,
+                         std::string_view mark, float width) {
+    float const mark_w =
+        font->CalcTextSizeA(font_px, FLT_MAX, 0.0f, mark.data(), mark.data() + mark.size()).x;
+    char const* end = line_end;
+    while (end > line &&
+           (end[-1] == ' ' ||
+            font->CalcTextSizeA(font_px, FLT_MAX, 0.0f, line, end).x + mark_w > width)) {
+        --end;
+    }
+    return std::string(line, end) + std::string(mark);
 }
 
 }  // namespace
@@ -155,18 +171,27 @@ void drawVoiceMenu(ui::VoiceMenuView const& view, render::HudRect rect) {
         }
     }
     float const columns = static_cast<float>(ui::k_voice_grid_columns);
-    float const cell_w = (right - left - (columns - 1.0f) * k_voice_cell_gap_px) / columns;
+    float const cell_w =
+        std::floor((right - left - (columns - 1.0f) * k_voice_cell_gap_px) / columns);
     float const cell_h = 2.0f * row_h;
+    float const scale = ImGui::GetIO().DisplayFramebufferScale.x;
+    auto const device = [&](float logical) { return std::floor(logical * scale); };
+    float const bleed_device = std::max(1.0f, std::floor(k_voice_cell_bleed_left_px * scale));
+    float const gutter_device = std::max(1.0f, std::floor(k_voice_gutter_px * scale));
+    float const row_gap_device = std::max(1.0f, std::floor(k_voice_row_gap_px * scale));
+    float const grid_left = std::round(left);
+    char const* const cut_mark =
+        font->IsGlyphInFont(k_voice_cut_codepoint) ? "\xE2\x80\xA6" : "...";
     for (std::size_t i = 0; i < cells.size(); ++i) {
         std::size_t const column = i % ui::k_voice_grid_columns;
         if (column == 0 && i > 0) y += cell_h;
         if (y + cell_h > bottom) break;
-        float const x =
-            std::round(left + static_cast<float>(column) * (cell_w + k_voice_cell_gap_px));
+        float const pitch = cell_w + k_voice_cell_gap_px;
+        float const x = grid_left + static_cast<float>(column) * pitch;
         draw_list->AddRectFilled(
-            ImVec2(x - k_voice_cell_bleed_left_px, y),
-            ImVec2(std::floor(x + cell_w) + k_voice_cell_bleed_right_px,
-                   y + cell_h - k_voice_row_gap_px),
+            ImVec2((device(x) - bleed_device) / scale, device(y) / scale),
+            ImVec2((device(x + pitch) - bleed_device - gutter_device) / scale,
+                   (device(y + cell_h) - row_gap_device) / scale),
             cells[i] != nullptr ? k_voice_cell_color : k_voice_empty_cell_color);
         if (cells[i] == nullptr) continue;
         std::string const text = "[" + cells[i]->key + "] " + cells[i]->label;
@@ -177,9 +202,18 @@ void drawVoiceMenu(ui::VoiceMenuView const& view, render::HudRect rect) {
         for (int n = 0; n < 2 && line < text_end; ++n) {
             char const* const line_end =
                 voiceLineEnd(font, font_px, line, text_end, key_end, cell_w);
-            drawVoiceText(draw_list, font, font_px, x, y + static_cast<float>(n) * row_h + 1.0f,
-                          text_color, line, key_end, line_end);
-            line = std::find_if(line_end, text_end, [](char c) { return c != ' '; });
+            char const* const next =
+                std::find_if(line_end, text_end, [](char c) { return c != ' '; });
+            float const line_y = y + static_cast<float>(n) * row_h + 1.0f;
+            if (n == 1 && next < text_end) {
+                std::string const cut =
+                    voiceCutLine(font, font_px, line, line_end, cut_mark, cell_w);
+                draw_list->AddText(font, font_px, ImVec2(x, line_y), text_color, cut.c_str());
+            } else {
+                drawVoiceText(draw_list, font, font_px, x, line_y, text_color, line, key_end,
+                              line_end);
+            }
+            line = next;
         }
         draw_list->PopClipRect();
     }

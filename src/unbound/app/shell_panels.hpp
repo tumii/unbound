@@ -46,18 +46,26 @@ inline constexpr float k_voice_menu_font_px = 10.0f;
 ///   UI px) at k_voice_menu_font_px: the HUD panel background (k_hud_panel_bg_alpha); the title
 ///   row; three grid rows of five cells, each two text lines tall, the cell at index r * 5 + c
 ///   holding the view row whose ui::voiceGridIndex(letter) is that index ("[key] label" wrapped
-///   at spaces to the cell width over at most two lines, the rest dropped, an over-wide word
-///   clipped at the cell edge; no row: an empty cell); then, only when the view has a 'Y', 'N' or
-///   '0' row (any row whose letter has no grid index), one line with those rows in view order,
-///   each "[key] label", 12 px apart, clipped at the rect's right padding. Nothing is drawn
-///   outside rect, and a row that would reach below rect's bottom padding is not drawn.
+///   at spaces to the cell width over at most two lines, the rest dropped and marked, an
+///   over-wide word clipped at the cell edge; no row: an empty cell); then, only when the view has
+///   a 'Y', 'N' or '0' row (any row whose letter has no grid index), one line with those rows in
+///   view order, each "[key] label", 12 px apart, clipped at the rect's right padding. Nothing is
+///   drawn outside rect, and a row that would reach below rect's bottom padding is not drawn.
 /// \detail A text line is font + 3 px tall and the rows follow each other without a gap from
 ///   rect's top padding, so the title, the grid and the extra row need 2 * padding + 8 lines
-///   (120 px at the default 8 px padding). The cells of a row are 4 px apart and share the width
-///   between the window paddings equally. "[key]" is never broken, also when the key name
-///   holds a space ("[Mouse 4]"), and is drawn in an amber accent, the label in the ImGui text
-///   colour. A cell with a row has a dark backdrop, an empty cell a fainter one, so all fifteen
-///   positions show on every page; an empty view (no title, no rows) draws the box with fifteen
+///   (120 px at the default 8 px padding). A cell's text box is floor((W - 4 * 3) / 5) px wide,
+///   W the width between the window paddings, and the boxes are 3 px apart from the left
+///   padding, all on whole logical px: 76 px cells in the default 408 px element, which hold 14
+///   characters a line. "[key]" is never broken, also when the key name holds a space
+///   ("[Mouse 4]"), and is drawn in an amber accent, the label in the ImGui text colour. When
+///   text is dropped after a cell's second line, that line ends with a truncation mark: U+2026
+///   when the UI font has the glyph, else "..."; the line is shortened by whole characters
+///   (trailing spaces removed) until it and the mark fit the cell width, so the mark stays
+///   inside the cell. The first line carries no mark. A cell with a row has a dark backdrop, an
+///   empty cell a fainter one, so all fifteen positions show on every page; the backdrops are
+///   snapped to device pixels (ImGuiIO::DisplayFramebufferScale), so the gaps between them are
+///   the same number of device pixels across a row (max(1, floor(2 * scale))) and between the
+///   grid rows (max(1, floor(scale))); an empty view (no title, no rows) draws the box with fifteen
 ///   empty cells. Called by main.cpp after the chat overlay when FrameLabels::voice_menu is set
 ///   and voiceMenuElement(active layout) is enabled, with resolveHudRect of that element; by the
 ///   scene viewer the same way.
