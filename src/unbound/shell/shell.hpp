@@ -145,7 +145,10 @@ struct FrameLabels {
     bool spawning_in_flight = false;  ///< a confirmed spawn waits for its first body
     bool spawn_exit_nagging = false;  ///< a refused spawn-screen exit nags
     std::uint8_t chat_own_team = 0;   ///< the viewer's team for the chat colours
-    /// The open voice menu, ui::voiceMenuView of RoutingState::voice_menu; nullopt while closed.
+    /// The open voice menu, ui::voiceMenuView of RoutingState::voice_menu under the live
+    /// availability (the poll state, and the join funnel's role, k_flex when unpicked, when its
+    /// mode has roles, else none), with each grid position named by its `bind_voice_*` binding's
+    /// primary key, else its secondary; nullopt while closed.
     std::optional<ui::VoiceMenuView> voice_menu;
     /// ui::pollPanelView of the session's poll aged by FrameInputs::now_ns minus its
     /// received_at_ns (floored at 0), with voiceMenuAllowed as menu_reachable and the voice-menu
@@ -228,7 +231,8 @@ struct ShellOutputs {
 ///      seeds, loadoutFromConfig); the binding capture's own effects arrive next frame (the app
 ///      feeds them the routed events).
 ///   3. After the events: an open voice menu closes when voiceMenuAllowed fails on the live
-///      state (RoutingState::voice_menu_keys kept); the relative mouse mode
+///      state or its page is no longer ui::voiceMenuOpen under the live availability (a role or
+///      poll change; RoutingState::voice_menu_keys kept); the relative mouse mode
 ///      (app::wantsRelativeMouse over the panels, chat, debug spectate, spectating and the held
 ///      right button; in debug spectate a view the spectator camera turns counts as looking without
 ///      the button).

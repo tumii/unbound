@@ -260,9 +260,14 @@ class Frame {
         m_panels.match_summary_focused = m_s.match_summary.focused;
     }
 
-    /// \brief What the voice menu offers now: ui::voiceMenuAvailability of the live poll state.
+    /// \brief What the voice menu offers now: ui::voiceMenuAvailability of the live poll state,
+    ///   with role = the join funnel's role (k_flex when unpicked) when its mode has roles, else
+    ///   nullopt.
     [[nodiscard]] ui::VoiceMenuAvailability voiceAvailability() const {
-        return ui::voiceMenuAvailability(m_view.poll.state);
+        ui::VoiceMenuAvailability available = ui::voiceMenuAvailability(m_view.poll.state);
+        ui::JoinFunnel const& funnel = m_s.funnel.join_funnel;
+        if (funnel.roles) available.role = funnel.role.value_or(PlayerRole::k_flex);
+        return available;
     }
 
     /// \brief The name of each voice-grid position's key, in grid index order: each
@@ -568,9 +573,10 @@ class Frame {
     ///   pointer, the funnel's view sync, the spectator cameras, the death frame and the listener.
     void afterEvents() {
         if (m_s.routing.voice_menu.has_value() &&
-            !voiceMenuAllowed(
-                m_s.routing, m_frame_in,
-                routeContext(QuitEvent{}, releaseBindings(*m_in.bindings, m_s.cameras)))) {
+            (!voiceMenuAllowed(
+                 m_s.routing, m_frame_in,
+                 routeContext(QuitEvent{}, releaseBindings(*m_in.bindings, m_s.cameras))) ||
+             !ui::voiceMenuOpen(*m_s.routing.voice_menu, voiceAvailability()))) {
             m_s.routing.voice_menu.reset();
         }
         CameraState const& cameras = m_s.cameras;

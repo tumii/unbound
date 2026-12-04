@@ -316,8 +316,8 @@ struct RouteContext {
     std::uint8_t team_count = 0;  ///< the server's team count (0: a teamless mode)
     int window_width = 0;         ///< the window's applied drawable width in pixels
     int window_height = 0;        ///< the window's applied drawable height in pixels
-    /// The poll entries the voice menu offers this frame (ui::voiceMenuAvailability of the
-    /// session's poll state).
+    /// What the voice menu offers this frame: the poll entries (ui::voiceMenuAvailability of the
+    /// session's poll state) and the speaker's role.
     ui::VoiceMenuAvailability voice_availability;
     app::KillCamBindings const* killcam_bindings = nullptr;
     app::KillCamBindings const* play_release_bindings = nullptr;
