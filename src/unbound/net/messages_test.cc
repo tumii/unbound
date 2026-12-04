@@ -2116,14 +2116,14 @@ TEST(MessagesVoiceTest, VoiceDecodersRejectTheWrongType) {
 
 TEST(MessagesVoiceTest, VoiceDecodersRejectEveryTruncation) {
     std::vector<std::byte> const call = encodeVoiceCall(VoiceCall{});
-    ASSERT_EQ(call.size(), 1U + 3U);
+    ASSERT_EQ(call.size(), 1U + 6U);
     for (std::size_t n = 0; n < call.size(); ++n) {
         EXPECT_THROW(decodeVoiceCall(std::vector<std::byte>(call.begin(), call.begin() + n)),
                      std::runtime_error)
             << n;
     }
     std::vector<std::byte> const line = encodeVoiceLine(VoiceDelivery{5, VoiceCall{}});
-    ASSERT_EQ(line.size(), 1U + 8U + 3U);
+    ASSERT_EQ(line.size(), 1U + 8U + 6U);
     for (std::size_t n = 0; n < line.size(); ++n) {
         EXPECT_THROW(decodeVoiceLine(std::vector<std::byte>(line.begin(), line.begin() + n)),
                      std::runtime_error)
