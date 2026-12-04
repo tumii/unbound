@@ -208,6 +208,7 @@ Page rolePage(PlayerRole role) {
 
 Page buildPage(std::string_view path, VoiceMenuAvailability const& available);
 
+// ISSUE 26-12-04-03 every lookup rebuilds the pruned sub-trees
 /// \brief `page` (at `path`) without the line leaves voiceCallAllowed refuses for
 ///   `available.role` and without the page entries whose pruned sub-page is empty.
 Page allowedOnly(std::string_view path, Page page, VoiceMenuAvailability const& available) {

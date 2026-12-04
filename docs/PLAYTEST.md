@@ -1334,6 +1334,25 @@ Settings: headphones, default `master_volume_percent`, 3D view. Nothing in the s
   - Wrong: both sound the same.
   - Over-corrected: the revolver sounds like a different weapon class (a launcher or a chaingun), or its fly-by is lost under jet noise.
 
+## VGS Voice commands
+Settings: 3D, 1280x720, default input bindings unless a step rebinds; `./play --host`, game_mode ctf, a second `./play --connect 127.0.0.1` on the same team. The scene viewer cannot stage role pages or the Unready label: these steps are their only check.
+
+- P-VGS-07 Full voice menu, listen host:
+  1. Host picks capper and joiner picks defense.
+  2. Host presses V B W. Correct: chat shows "[VBW] Wait" for both, and nobody on the other team sees it.
+  3. Host: V G S. Correct: Shazbot is heard centred, chat "[VGS] Shazbot".
+  4. Host: V R W S 4. Correct: chat "[VRWS4] Grabbing, back to front, in 20s" for both. On the "VRW" page, W itself is not listed.
+  5. Host: V R Q 0. Correct: "[VRQ0] Grabbing, exit west".
+  6. Joiner: V R 3. Correct: "[VR3] Enemy capper incoming in 15 seconds!". Joiner: V R W. Correct: "Roaming front".
+  7. A third client joins the same team, picks AUTO/FLEX and presses V. Correct: no R row; V R closes the menu. Then the host types `/mode tdm`: the host's menu has no R row either, and a role page open at that moment closes without an empty box.
+  8. On every role page, the digit row ("[0-9] ... [1-9: 5-45 s]") stays inside the menu box. Wrong: text runs past the box's right edge or the "[1-9: 5-45 s]" hint is lost.
+  9. Wrong: a line reaching the other team; R visible for Flex. Over-corrected: R missing for capper.
+- P-VGS-08 Ready on W, voting and rebinding:
+  1. In warmup (ctf, host and joiner), press V. Correct: "[W] Ready"; V W toggles it to "[W] Unready" and back, and the closed poll panel's hint reads "V W ready" / "V W unready".
+  2. Start a vote (`/vote map drop`), then press V. Correct: "[Y] Vote yes" and "[N] Vote no" are visible in the open menu, and V Y / V N vote.
+  3. Set `bind_voice_mid_2 = K` in the input tab and press V B K. Correct: Shazbot to the team, the Basics page shows "[K] Shazbot", chat still shows "[VBS] Shazbot". Then bind a grid key to a long name (Mouse 4): its rows stay inside the box.
+  4. Wrong: R still toggling Ready; the old letter S still saying the line after the rebind.
+
 ## NET Netcode
 Settings: two real machines on a LAN where possible, else `--host` + `--connect 127.0.0.1`; local `./play` runs the 60 ms simulated-ping client path. Two instances on one machine need different configs (`UNBOUND_CONFIG_DIR=/tmp/ub2 ./play --connect ...`).
 
