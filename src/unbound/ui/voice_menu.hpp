@@ -3,141 +3,152 @@
 #pragma once
 
 #include <array>
-#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <variant>
 #include <vector>
 
+#include "src/unbound/ui/voice_grid.hpp"
+#include "unbound/game/player_role.hpp"
 #include "unbound/game/poll_state.hpp"
 #include "unbound/game/voice_line.hpp"
 
-// The voice-command menu: a constexpr tree of letters whose leaves say a VoiceCall or act on the
-// poll, the pure
-// steps the shell takes through it, the menu path a call is shown with in chat, and the rows
-// the open menu draws.
+// The voice-command menu: a tree of pages addressed by the canonical keys from the root (the
+// path, root 'V' first), whose leaves say a VoiceCall or act on the poll; the pure steps the
+// shell takes through it, the path a call is shown with in chat, and the rows an open page
+// draws.
+//
+// The tree (canonical keys; grid letters Q W E R T A S D F G Z X C V B, then Y, N, digits):
+//   "V" Voice: W Ready/Unready (k_toggle_ready, when ready), R the role page (when the role has
+//     one), T Taunt, F Flag, G Global, C Compliment, V Vicinity, B Basics, Y Vote yes and N Vote
+//     no (k_vote_yes, k_vote_no, when vote).
+//   "VV" Vicinity {k_nearby, k_positional}, "VG" Global {k_all, k_radio}, "VB" Basics {k_team,
+//     k_radio}: Q quiet, W wait, E move, R oops, T thanks, A anytime, S shazbot, D don't know,
+//     F woohoo, G hi, Z yes, X no, C sorry, V help, B bye.
+//   "VF" Flag {k_team, k_radio}: D defend our flag, F have flag, G give flag, R retrieve flag,
+//     S flag secure, T take flag.
+//   "VT" Taunt {k_all, k_radio}: A too bad, B best you can, G greatest, T graceful, W when learn.
+//   "VC" Compliment {k_all, k_radio}: A awesome, G good game, C nice move, S great shot,
+//     R you rock.
+//   "VR" the speaker's role page, every line {k_team, k_radio}; direction keys Q west, W front,
+//     E east, A left, S back, D right; digits '0'..'9' are time steps:
+//     capper: a direction key opens "VR<to>"; R will capture, F clear enemy stand, C cover me.
+//       "VR<to>": every other direction key opens "VR<to><from>"; a digit says k_grab_exit
+//       {to, digit}. "VR<to><from>": a digit says k_grab_route {to, from, digit}.
+//     offense: a direction says k_attack_via; R will attack, F grab time query, C enemy stand
+//       clear.
+//     defense: a direction says k_roaming, a digit k_capper_incoming; R will defend, F spot
+//       capper, C our stand clear.
+//     on flag: a direction says k_incoming_from, a digit k_capper_incoming; R will stay on flag,
+//       F spot capper, C our stand clear.
 namespace unbound::ui {
 
-/// \brief An index into k_voice_menu.
-using VoiceMenuNodeId = std::uint8_t;
-/// \brief The node the voice-menu key opens.
-inline constexpr VoiceMenuNodeId k_voice_menu_root = 0;
-
-/// \brief One node of the voice-menu tree.
-/// \detail `letter` ('A'..'Z') is the key that selects the node from its parent; the root's is
-///   'V'. A leaf has exactly one of `call` and `action` set and child_count 0; every other node
-///   has neither and at least one child. A node's children are the consecutive nodes [first_child,
-///   first_child + child_count).
-struct VoiceMenuNode {
-    char letter = 'V';
-    std::string_view label;
-    std::optional<VoiceCall> call;
-    /// A leaf that acts on the poll instead of saying a line; never set together with `call`.
-    std::optional<PollAction> action;
-    VoiceMenuNodeId first_child = 0;
-    std::uint8_t child_count = 0;
-};
-
-/// \brief The tree: root 'V' "Voice" -> 'G' "Global" -> 'S' "Shazbot" {k_shazbot, k_all,
-///   k_radio}; root -> 'V' "Vicinity" -> 'S' "Shazbot" {k_shazbot, k_nearby, k_positional};
-///   root -> 'Y' "Vote yes" {k_vote_yes}; root -> 'N' "Vote no" {k_vote_no}; root -> 'R'
-///   "Ready" {k_toggle_ready}.
-/// \detail Invariants (a new row must keep them): node 0 is the root; every other node is the
-///   child of exactly one node; child ranges lie inside the array; sibling letters are distinct
-///   and in 'A'..'Z'; a leaf has exactly one of `call` and `action`, every other node neither;
-///   no two leaves say the same VoiceCall or carry the same PollAction.
-inline constexpr std::array<VoiceMenuNode, 8> k_voice_menu{{
-    {'V', "Voice", std::nullopt, std::nullopt, 1, 5},
-    {'G', "Global", std::nullopt, std::nullopt, 6, 1},
-    {'V', "Vicinity", std::nullopt, std::nullopt, 7, 1},
-    {'Y', "Vote yes", std::nullopt, PollAction::k_vote_yes, 0, 0},
-    {'N', "Vote no", std::nullopt, PollAction::k_vote_no, 0, 0},
-    {'R', "Ready", std::nullopt, PollAction::k_toggle_ready, 0, 0},
-    {'S', "Shazbot",
-     VoiceCall{VoiceLineId::k_shazbot, VoiceAudience::k_all, VoicePlacement::k_radio}, std::nullopt,
-     0, 0},
-    {'S', "Shazbot",
-     VoiceCall{VoiceLineId::k_shazbot, VoiceAudience::k_nearby, VoicePlacement::k_positional},
-     std::nullopt, 0, 0},
-}};
-
-/// \brief Which poll entries the menu offers now.
+/// \brief What the menu offers now: the poll entries and the speaker's role.
+/// \detail `role` is what GameServer::agentRole would say: nullopt when the mode has no roles
+///   (or in the tutorial), k_flex without a pick. The shell fills it from its join funnel.
 struct VoiceMenuAvailability {
-    bool vote = false;       ///< Y and N exist
-    bool ready = false;      ///< R exists
-    bool own_ready = false;  ///< R reads "Unready"
+    bool vote = false;               ///< Y and N exist
+    bool ready = false;              ///< W (Ready) exists
+    bool own_ready = false;          ///< W reads "Unready"
+    std::optional<PlayerRole> role;  ///< the speaker's role; picks the "VR" page
     bool operator==(VoiceMenuAvailability const&) const = default;
 };
 
 /// \brief The availability `state` gives: vote = state.vote is set; ready = state.ready is set
-///   and its own_counts; own_ready = state.ready is set and its own_ready. Pure.
+///   and its own_counts; own_ready = state.ready is set and its own_ready; role nullopt. Pure.
 [[nodiscard]] VoiceMenuAvailability voiceMenuAvailability(PollState const& state);
 
-/// \brief What a letter does at an open node: descend to `node`.
+/// \brief The path the voice-menu key opens: "V".
+inline constexpr std::string_view k_voice_menu_root = "V";
+
+/// \brief What a key does on an open page: descend to the page `path` (the old path plus the
+///   key).
 struct VoiceMenuDescend {
-    VoiceMenuNodeId node = 0;
+    std::string path;
 };
-/// \brief What a letter does at an open node: say `call` (the menu closes).
+/// \brief What a key does on an open page: say `call` (the menu closes).
 struct VoiceMenuSay {
     VoiceCall call;
 };
-/// \brief What a letter does at an open node: nothing in the menu (the menu closes, the key goes
+/// \brief What a key does on an open page: nothing in the menu (the menu closes, the key goes
 ///   on).
 struct VoiceMenuMiss {};
-/// \brief What a letter does at an open node: act on the poll (the menu closes).
+/// \brief What a key does on an open page: act on the poll (the menu closes).
 struct VoiceMenuAct {
     PollAction action;
 };
 /// \brief One step through the menu.
 using VoiceMenuStep = std::variant<VoiceMenuMiss, VoiceMenuDescend, VoiceMenuSay, VoiceMenuAct>;
 
-/// \brief The step `letter` takes from the open node `at`.
-/// \pre at < k_voice_menu.size() and k_voice_menu[at] is not a leaf.
-/// \detail The child of `at` whose letter equals `letter` exactly (uppercase): a non-leaf child
-///   gives VoiceMenuDescend{child}, a call leaf VoiceMenuSay{its call}, an action leaf
-///   VoiceMenuAct{its action} when available (k_vote_yes and k_vote_no need `available.vote`,
-///   k_toggle_ready needs `available.ready`) and VoiceMenuMiss when not. No such child (another
-///   letter, a lowercase letter, any other char) gives VoiceMenuMiss. Pure.
-[[nodiscard]] VoiceMenuStep stepVoiceMenu(VoiceMenuNodeId at, char letter,
-                                          VoiceMenuAvailability available);
+/// \brief Whether `path` is an open page under `available`: "V", or a path every one of whose
+///   letters after the first was a VoiceMenuDescend step from the page before. Pure.
+/// \detail False for "", a path not starting with 'V', a path through a missing or unavailable
+///   entry (for example "VR" with role nullopt or k_flex, "VRW" for any role but capper), and a
+///   path that ends on a leaf ("VGS", "VW", "VY").
+[[nodiscard]] bool voiceMenuOpen(std::string_view path, VoiceMenuAvailability const& available);
 
-/// \brief The node the letters `path` reach from the root, the root letter first: "V" is the
-///   root, "VG" the Global node. nullopt when `path` is empty, does not start with the root's
-///   letter, misses a child on the way, or ends on a leaf (walked with every action available, so
-///   "VY", "VN" and "VR" end on leaves and give nullopt). Pure.
-[[nodiscard]] std::optional<VoiceMenuNodeId> voiceMenuNodeAt(std::string_view path);
+/// \brief The step canonical key `key` takes from the open page `path`. Pure.
+/// \pre voiceMenuOpen(path, available).
+/// \detail `key` is a voiceMenuKeyOf result: 'A'..'Z' or '0'..'9'. Per the tree above: a page
+///   child gives VoiceMenuDescend{path + key}; a line leaf gives VoiceMenuSay with the leaf's
+///   full call (line, audience, placement, direction, direction2, time_step); an action leaf
+///   gives VoiceMenuAct when available (W needs `available.ready`, Y and N `available.vote`);
+///   any key with no available entry on this page (another letter, a digit on a page without a
+///   digit row, a lowercase letter, any other char, the "to" direction on a "VR<to>" page, R at
+///   the root without a role page) gives VoiceMenuMiss. Every Say call is
+///   voiceCallAllowed(call, available.role): the role page exists exactly for k_capper,
+///   k_offense, k_defense and k_on_flag.
+[[nodiscard]] VoiceMenuStep stepVoiceMenu(std::string_view path, char key,
+                                          VoiceMenuAvailability const& available);
 
-/// \brief The letters from the root to the leaf that says `call`, the root letter first:
-///   "VGS" for {k_shazbot, k_all, k_radio}, "VVS" for {k_shazbot, k_nearby, k_positional};
-///   nullopt when no leaf says `call`. Pure.
+/// \brief The canonical keys from the root to the leaf that says `call`, root first. Pure.
+/// \detail "VGS" {k_shazbot, k_all, k_radio}; "VVS" {k_shazbot, k_nearby, k_positional};
+///   "VBS" {k_shazbot, k_team, k_radio}; "VFD" {k_defend_our_flag, team, radio};
+///   "VRWS4" {k_grab_route, team, radio, front, back, 4}; "VRQ0" {k_grab_exit, team, radio,
+///   west, -, 0}; "VRE" {k_attack_via, team, radio, east}; "VR7" {k_capper_incoming, team,
+///   radio, -, -, 7}; "VRR" for each role's R leaf. Independent of role and poll. nullopt when
+///   no leaf says `call` (a malformed call, or a line with an audience or placement its page
+///   does not use, for example a flag line to k_all or Shazbot {k_nearby, k_radio}).
 [[nodiscard]] std::optional<std::string> voiceMenuPath(VoiceCall call);
 
 /// \brief The chat text of a delivered `call`: "[" + voiceMenuPath(call) + "] " +
-///   voiceCallText(call), e.g. "[VGS] Shazbot"; the text alone when voiceMenuPath is nullopt.
-///   Pure.
+///   voiceCallText(call), e.g. "[VBS] Shazbot", "[VRWS4] Grabbing, back to front, in 20s"; the
+///   text alone when voiceMenuPath is nullopt. Pure.
 /// \pre voiceCallWellFormed(call).
 [[nodiscard]] std::string voiceChatText(VoiceCall call);
 
-/// \brief One drawn row of the open menu.
+/// \brief One drawn row of an open page.
+/// \detail `letter` is the canonical key ('0' for the digit row); `key` is what the player
+///   presses (the bound key's name); `label` is the row text.
 struct VoiceMenuRow {
     char letter = 'A';
+    std::string key;
     std::string label;
     bool operator==(VoiceMenuRow const&) const = default;
 };
-/// \brief What the open menu shows.
+/// \brief What an open page shows.
 struct VoiceMenuView {
     std::string title;
     std::vector<VoiceMenuRow> rows;
     bool operator==(VoiceMenuView const&) const = default;
 };
 
-/// \brief The view of the open node `at`: title = the letters from the root to `at`, a space,
-///   then its label ("V Voice", "VG Global"); rows = its children in tree order, each with its
-///   letter and label, without the action leaves that are not available (as stepVoiceMenu);
-///   the k_toggle_ready row's label is "Unready" when `available.own_ready`, else the node's
-///   label.
-/// \pre As stepVoiceMenu.
-[[nodiscard]] VoiceMenuView voiceMenuView(VoiceMenuNodeId at, VoiceMenuAvailability available);
+/// \brief The view of the open page `path`. Pure.
+/// \pre voiceMenuOpen(path, available).
+/// \detail title = path + " " + the page label: "Voice", "Vicinity", "Global", "Basics",
+///   "Flag", "Taunt", "Compliment", playerRoleName(role) for "VR", "To <word>" for "VR<to>",
+///   "<from word, first letter upper> to <to word>" for "VR<to><from>" (e.g. "VRWS Back to
+///   front"). rows = exactly the keys stepVoiceMenu does not miss on this page, one row each
+///   except the digit row (one row, letter '0', for '0'..'9'), in the order grid letters by
+///   k_voice_grid_letters index, then Y, then N, then the digit row. Row key: grid_keys[index]
+///   for a grid letter ("-" when that string is empty), "Y", "N", "0-9" for the digit row. Row
+///   label: a line leaf's voiceCallText of its call; a page's label as in the title, except
+///   "From <word>" for a "VR<to><from>" row; W "Unready" when own_ready, else "Ready"; Y "Vote
+///   yes", N "Vote no"; the digit row voiceCallText of its step-0 leaf + " [1-9: 5-45 s]"
+///   (built from k_voice_time_steps and k_voice_time_step_s).
+[[nodiscard]] VoiceMenuView voiceMenuView(
+    std::string_view path, VoiceMenuAvailability const& available,
+    std::array<std::string, k_voice_grid_size> const& grid_keys);
 
 }  // namespace unbound::ui

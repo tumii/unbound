@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -28,6 +29,7 @@
 #include "src/unbound/ui/bodiless_kind.hpp"
 #include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/ui/spawn_screen_exit.hpp"
+#include "src/unbound/ui/voice_grid.hpp"
 #include "src/unbound/ui/voice_menu.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
@@ -596,8 +598,12 @@ TEST_F(ShellPollTest, TheOpenMenuListsTheBallotsWhileAVoteRuns) {
     (void)frame(voteView());
     ShellOutputs const open = frame(voteView(), tap(k_v));
     ASSERT_TRUE(open.labels.voice_menu.has_value());
+    std::array<std::string, ui::k_voice_grid_size> grid_keys;
+    for (std::size_t i = 0; i < grid_keys.size(); ++i) {
+        grid_keys[i] = std::string(1, ui::k_voice_grid_letters[i]);
+    }
     EXPECT_EQ(open.labels.voice_menu,
-              ui::voiceMenuView(ui::k_voice_menu_root, {true, false, false}));
+              ui::voiceMenuView(ui::k_voice_menu_root, {true, false, false}, grid_keys));
 }
 
 TEST_F(ShellPollTest, EachPollActionIsARequestWithAFreshId) {

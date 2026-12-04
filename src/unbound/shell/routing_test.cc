@@ -1285,7 +1285,7 @@ class VoiceMenuRoutingTest : public RoutingTest {
 
     void openAtRoot() {
         (void)route(down(k_v));
-        ASSERT_EQ(m_state.voice_menu, std::optional<ui::VoiceMenuNodeId>{ui::k_voice_menu_root});
+        ASSERT_EQ(m_state.voice_menu, std::optional<std::string>{ui::k_voice_menu_root});
     }
 };
 
@@ -1293,7 +1293,7 @@ TEST_F(VoiceMenuRoutingTest, TheVoiceKeyOpensTheMenuAtTheRootAndHoldsTheKey) {
     EventRoute const r = route(down(k_v));
     EXPECT_EQ(r.consumer, RouteConsumer::k_shell);
     EXPECT_TRUE(r.commands.empty());
-    EXPECT_EQ(m_state.voice_menu, std::optional<ui::VoiceMenuNodeId>{ui::k_voice_menu_root});
+    EXPECT_EQ(m_state.voice_menu, std::optional<std::string>{ui::k_voice_menu_root});
     EXPECT_TRUE(holdsKey(k_v));
 }
 
@@ -1301,7 +1301,7 @@ TEST_F(VoiceMenuRoutingTest, VgsDescendsThenSaysOnceAndCloses) {
     openAtRoot();
     EventRoute const g = route(down(k_g));
     EXPECT_EQ(g.consumer, RouteConsumer::k_shell);
-    EXPECT_EQ(m_state.voice_menu, ui::voiceMenuNodeAt("VG"));
+    EXPECT_EQ(m_state.voice_menu, std::optional<std::string>{"VG"});
     EXPECT_TRUE(holdsKey(k_g));
     EventRoute const s = route(down(k_s));
     EXPECT_EQ(s.consumer, RouteConsumer::k_shell);
@@ -1376,7 +1376,7 @@ TEST_F(VoiceMenuRoutingTest, MouseButtonsMotionAndWheelLeaveTheMenuOpen) {
     (void)route(release(k_button_left));
     (void)route(MouseMotionEvent{});
     (void)route(MouseWheelEvent{});
-    EXPECT_EQ(m_state.voice_menu, std::optional<ui::VoiceMenuNodeId>{ui::k_voice_menu_root});
+    EXPECT_EQ(m_state.voice_menu, std::optional<std::string>{ui::k_voice_menu_root});
 }
 
 TEST_F(VoiceMenuRoutingTest, TheVoiceKeyDoesNotOpenTheMenuWhenNotAllowed) {
@@ -1462,22 +1462,22 @@ TEST_F(VoiceMenuRoutingTest, VoteNoWithoutAVoteMissesAndIsNotCaptured) {
 TEST_F(VoiceMenuRoutingTest, ReadyWithReadyAvailableTogglesReady) {
     m_context.voice_availability.ready = true;
     openAtRoot();
-    EventRoute const r = route(down(k_r));
+    EventRoute const r = route(down(k_w));
     EXPECT_EQ(r.consumer, RouteConsumer::k_shell);
     ASSERT_EQ(countOf<SendPollAction>(r.commands), 1u);
     EXPECT_EQ(std::get<SendPollAction>(r.commands[*indexOf<SendPollAction>(r.commands)]).action,
               PollAction::k_toggle_ready);
     EXPECT_FALSE(m_state.voice_menu.has_value());
-    EXPECT_TRUE(holdsKey(k_r));
+    EXPECT_TRUE(holdsKey(k_w));
 }
 
 TEST_F(VoiceMenuRoutingTest, ReadyWithoutReadyAvailableMissesAndIsNotCaptured) {
-    m_context.voice_availability = {true, false, true};  // a vote does not offer R
+    m_context.voice_availability = {true, false, true};  // a vote does not offer W
     openAtRoot();
-    EventRoute const r = route(down(k_r));
+    EventRoute const r = route(down(k_w));
     EXPECT_EQ(countOf<SendPollAction>(r.commands), 0u);
     EXPECT_FALSE(m_state.voice_menu.has_value());
-    EXPECT_FALSE(holdsKey(k_r));
+    EXPECT_FALSE(holdsKey(k_w));
 }
 
 }  // namespace
