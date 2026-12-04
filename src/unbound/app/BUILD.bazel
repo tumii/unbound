@@ -734,6 +734,7 @@ cc_test(
         "//src/unbound/input:bindings",
         "//src/unbound/input:keymap",
         "//src/unbound/shell:keys",
+        "//src/unbound/ui:voice_grid",
         "//third_party/sdl3",
         "//unbound/common:suit",
         "//unbound/common:types",

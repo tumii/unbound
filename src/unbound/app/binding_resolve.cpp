@@ -69,6 +69,21 @@ unbound::shell::ShellBindings resolveShellBindings(unbound::GameConfig const& co
     out.loadout[6] = resolveShellKey(config.bind_loadout_7);
     out.loadout[7] = resolveShellKey(config.bind_loadout_8);
     out.loadout[8] = resolveShellKey(config.bind_loadout_9);
+    out.voice_grid[0] = resolveShellKey(config.bind_voice_top_1);
+    out.voice_grid[1] = resolveShellKey(config.bind_voice_top_2);
+    out.voice_grid[2] = resolveShellKey(config.bind_voice_top_3);
+    out.voice_grid[3] = resolveShellKey(config.bind_voice_top_4);
+    out.voice_grid[4] = resolveShellKey(config.bind_voice_top_5);
+    out.voice_grid[5] = resolveShellKey(config.bind_voice_mid_1);
+    out.voice_grid[6] = resolveShellKey(config.bind_voice_mid_2);
+    out.voice_grid[7] = resolveShellKey(config.bind_voice_mid_3);
+    out.voice_grid[8] = resolveShellKey(config.bind_voice_mid_4);
+    out.voice_grid[9] = resolveShellKey(config.bind_voice_mid_5);
+    out.voice_grid[10] = resolveShellKey(config.bind_voice_bot_1);
+    out.voice_grid[11] = resolveShellKey(config.bind_voice_bot_2);
+    out.voice_grid[12] = resolveShellKey(config.bind_voice_bot_3);
+    out.voice_grid[13] = resolveShellKey(config.bind_voice_bot_4);
+    out.voice_grid[14] = resolveShellKey(config.bind_voice_bot_5);
     return out;
 }
 
