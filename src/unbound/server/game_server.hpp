@@ -633,9 +633,11 @@ class GameServer {
     // --- Voice lines (unbound/game/voice_line.hpp) ---
 
     /// \brief Whether `speaker` may say `call` now.
-    /// \detail false while teamOf(speaker) is k_spectator_team; false for a k_positional placement
-    ///   or a k_nearby audience while `speaker` has no body in the world; true otherwise (a
-    ///   bodiless player may say a radio line to k_team or k_all).
+    /// \detail false while teamOf(speaker) is k_spectator_team; false when
+    ///   !voiceCallAllowed(call, agentRole(speaker)) (a malformed call; a role line in a mode
+    ///   without roles, from k_flex, or from a role not in voiceLineRoles); false for a
+    ///   k_positional placement or a k_nearby audience while `speaker` has no body in the world;
+    ///   true otherwise (a bodiless player may say a radio line to k_team or k_all).
     [[nodiscard]] bool acceptsVoiceCall(std::uint64_t speaker, VoiceCall call) const;
 
     /// \brief What admitVoiceCall decided.
