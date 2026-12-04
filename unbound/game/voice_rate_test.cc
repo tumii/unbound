@@ -12,11 +12,15 @@
 namespace unbound {
 namespace {
 
-TEST(VoiceLineDescriptionTest, EveryLineHasTextAndAWavSample) {
+TEST(VoiceLineDescriptionTest, EveryLineHasTextAndOnlyShazbotHasAWavSample) {
     for (std::size_t i = 0; i < static_cast<std::size_t>(VoiceLineId::k_count); ++i) {
-        VoiceLineDescription const& d = voiceLineDescription(static_cast<VoiceLineId>(i));
+        auto const line = static_cast<VoiceLineId>(i);
+        VoiceLineDescription const& d = voiceLineDescription(line);
         EXPECT_FALSE(d.text.empty());
-        EXPECT_TRUE(d.sample_file.ends_with(".wav")) << d.sample_file;
+        if (!d.sample_file.empty()) {
+            EXPECT_TRUE(d.sample_file.ends_with(".wav")) << d.sample_file;
+        }
+        EXPECT_EQ(!d.sample_file.empty(), line == VoiceLineId::k_shazbot) << i;
     }
 }
 
