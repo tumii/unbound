@@ -51,8 +51,10 @@ inline constexpr float k_voice_menu_font_px = 10.0f;
 ///   '0' row (any row whose letter has no grid index), one line with those rows in view order,
 ///   each "[key] label", 12 px apart, clipped at the rect's right padding. Nothing is drawn
 ///   outside rect, and a row that would reach below rect's bottom padding is not drawn.
-/// \detail A text line is font + 3 px tall; the cells of a row are 4 px apart and share the
-///   width between the window paddings equally. "[key]" is never broken, also when the key name
+/// \detail A text line is font + 3 px tall and the rows follow each other without a gap from
+///   rect's top padding, so the title, the grid and the extra row need 2 * padding + 8 lines
+///   (120 px at the default 8 px padding). The cells of a row are 4 px apart and share the width
+///   between the window paddings equally. "[key]" is never broken, also when the key name
 ///   holds a space ("[Mouse 4]"), and is drawn in an amber accent, the label in the ImGui text
 ///   colour. A cell with a row has a dark backdrop, an empty cell a fainter one, so all fifteen
 ///   positions show on every page; an empty view (no title, no rows) draws the box with fifteen
