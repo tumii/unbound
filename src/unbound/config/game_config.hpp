@@ -628,9 +628,9 @@ struct GameConfig {
         "type=bar name=energy group=status anchor=bottom-left offset=16,-16 size=200,12 "
         "stat=energy";
     std::string hud_element_7 =
-        "type=bar name=speed_l anchor=left offset=8,0 size=28,256 orientation=v stat=speed";
+        "type=bar name=speed_l anchor=left offset=8,0 size=28,168 orientation=v stat=speed";
     std::string hud_element_8 =
-        "type=bar name=speed_r anchor=right offset=-8,0 size=28,256 orientation=v stat=speed";
+        "type=bar name=speed_r anchor=right offset=-8,0 size=28,168 orientation=v stat=speed";
     std::string hud_element_9 =
         "type=panel name=weapons_box group=weapons anchor=bottom-right offset=-8,-8 size=216,176 "
         "bg=#00000070 border=1 team_border=1 team_bg=1";
@@ -654,9 +654,9 @@ struct GameConfig {
         "team_border=1 team_bg=1";
     std::string hud_element_18 = "type=announce name=announce anchor=top offset=0,200 font=20";
     std::string hud_element_19 =
-        "type=eventlog name=eventlog anchor=top-right offset=-8,8 size=396,208 font=13";
+        "type=eventlog name=eventlog anchor=top-right offset=-8,8 size=396,252 font=13";
     std::string hud_element_20 =
-        "type=voice_menu name=voice_menu anchor=bottom-left offset=52,-136 size=240,120";
+        "type=voice_menu name=voice_menu anchor=bottom-left offset=8,-136 size=408,124";
     std::string hud_element_21;
     std::string hud_element_22;
     std::string hud_element_23;
