@@ -1,0 +1,73 @@
+{
+  "approach_mm": [
+    [
+      -131796,
+      -65238
+    ],
+    [
+      23163,
+      273309
+    ]
+  ],
+  "enemy_arrive_dz_mm": 500,
+  "home_arrive_dz_mm": 3000,
+  "limits": {
+    "max_yaw_step": 655,
+    "min_leg_ticks": 50
+  },
+  "map": "dangerous_crossing_t2",
+  "policies": [
+    {
+      "jet_off_pct": 20,
+      "jet_on_pct": 60,
+      "jump": "none",
+      "mode": "default"
+    },
+    {
+      "jet_off_pct": 20,
+      "jet_on_pct": 60,
+      "jump": "none",
+      "mode": "default"
+    },
+    {
+      "jet_off_pct": 20,
+      "jet_on_pct": 60,
+      "jump": "none",
+      "mode": "default"
+    },
+    {
+      "jet_off_pct": 20,
+      "jet_on_pct": 58,
+      "jump": "none",
+      "mode": "low"
+    }
+  ],
+  "return_mm": [],
+  "score": {
+    "capture_tick": 6509,
+    "end": "captured",
+    "end_armor": 306,
+    "grab_tick": 3978,
+    "max_hspeed_mm_s": 49343,
+    "min_gap_enemy_mm": 74,
+    "min_gap_home_mm": 0,
+    "start_armor": 500,
+    "ticks": 6510,
+    "tier": 5
+  },
+  "spawn_mm": [
+    94000,
+    -361283
+  ],
+  "spawn_yaw_deg": 127,
+  "suit": "light",
+  "team": 1,
+  "weapons": [
+    "sword",
+    "disc_launcher_s",
+    "none",
+    "none",
+    "none",
+    "none"
+  ]
+}
