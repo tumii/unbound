@@ -592,6 +592,16 @@ cc_library(
 )
 
 cc_library(
+    name = "voice_rules",
+    srcs = ["voice_rules.cpp"],
+    hdrs = ["voice_rules.hpp"],
+    deps = [
+        ":player_role",
+        ":voice_line",
+    ],
+)
+
+cc_library(
     name = "voice_rate",
     hdrs = ["voice_rate.hpp"],
     deps = [":voice_line"],
