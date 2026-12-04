@@ -22,6 +22,7 @@ cc_test(
     srcs = ["keys_test.cc"],
     deps = [
         ":keys",
+        "//src/unbound/ui:voice_grid",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

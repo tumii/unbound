@@ -735,3 +735,13 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_test(
+    name = "voice_grid_test",
+    srcs = ["voice_grid_test.cc"],
+    deps = [
+        ":voice_grid",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
