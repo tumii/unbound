@@ -10,8 +10,7 @@
 namespace unbound {
 
 ChatLine voiceChatLine(VoiceDelivery const& delivery) {
-    // ISSUE 26-12-04-01 a decoded delivery that is not voiceCallWellFormed breaks voiceChatText's
-    // \pre
+    // ISSUE 26-12-04-01 a malformed decoded call breaks voiceChatText's \pre
     return ChatLine{
         delivery.speaker,
         delivery.call.audience == VoiceAudience::k_team ? ChatScope::k_team : ChatScope::k_all,
