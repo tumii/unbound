@@ -232,7 +232,8 @@ struct ShellOutputs {
 ///      feeds them the routed events).
 ///   3. After the events: an open voice menu closes when voiceMenuAllowed fails on the live
 ///      state or its page is no longer ui::voiceMenuOpen under the live availability (a role or
-///      poll change; RoutingState::voice_menu_keys kept); the relative mouse mode
+///      poll change; RoutingState::voice_menu_keys kept), judged after the join funnel's view sync
+///      so the labels never carry a page that is not open; the relative mouse mode
 ///      (app::wantsRelativeMouse over the panels, chat, debug spectate, spectating and the held
 ///      right button; in debug spectate a view the spectator camera turns counts as looking without
 ///      the button).

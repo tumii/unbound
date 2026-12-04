@@ -570,15 +570,9 @@ class Frame {
     }
 
     /// \brief After the events: the relative mouse, the look and fly, the controls, the HUD
-    ///   pointer, the funnel's view sync, the spectator cameras, the death frame and the listener.
+    ///   pointer, the funnel's view sync, the voice menu's close rule, the spectator cameras, the
+    ///   death frame and the listener.
     void afterEvents() {
-        if (m_s.routing.voice_menu.has_value() &&
-            (!voiceMenuAllowed(
-                 m_s.routing, m_frame_in,
-                 routeContext(QuitEvent{}, releaseBindings(*m_in.bindings, m_s.cameras))) ||
-             !ui::voiceMenuOpen(*m_s.routing.voice_menu, voiceAvailability()))) {
-            m_s.routing.voice_menu.reset();
-        }
         CameraState const& cameras = m_s.cameras;
         bool const spectator_turns_view =
             cameras.spectator_camera.mode() == ui::SpectatorMode::k_free_fly ||
@@ -619,6 +613,13 @@ class Frame {
         }
 
         syncFunnelFromView(m_s.funnel, m_view);
+        if (m_s.routing.voice_menu.has_value() &&
+            (!voiceMenuAllowed(
+                 m_s.routing, m_frame_in,
+                 routeContext(QuitEvent{}, releaseBindings(*m_in.bindings, m_s.cameras))) ||
+             !ui::voiceMenuOpen(*m_s.routing.voice_menu, voiceAvailability()))) {
+            m_s.routing.voice_menu.reset();
+        }
         WatchContext watch_context;
         watch_context.killcam_on = m_s.death.killcam_on;
         watch_context.death_zoom_active = m_s.death.death_zoom.has_value();
@@ -894,7 +895,7 @@ class Frame {
                 m_view.poll.state,
                 std::max<std::int64_t>(0, m_in.now_ns - m_view.poll.received_at_ns), menu_reachable,
                 menu_key.primary.empty() ? menu_key.secondary : menu_key.primary,
-                voiceGridKeyNames()[1]);
+                voiceGridKeyNames()[*ui::voiceGridIndex('W')]);
         }
         SummaryDrawGates summary_gates;
         summary_gates.tab_held = keyHeld(m_in.held_keys, k_key_tab);

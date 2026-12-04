@@ -169,6 +169,8 @@ Page rolePage(PlayerRole role) {
     RoleLines lines;
     switch (role) {
         case PlayerRole::k_capper:
+            lines = {VoiceLineId::k_will_capture, VoiceLineId::k_clear_enemy_stand,
+                     VoiceLineId::k_cover_me, std::nullopt, std::nullopt};
             for (DirectionKey const& to : k_direction_keys) {
                 addPage(page, to.key, "To " + std::string{voiceDirectionWord(to.direction)});
             }
@@ -204,10 +206,17 @@ Page rolePage(PlayerRole role) {
     return page;
 }
 
-/// \brief Drops every line leaf of `page` that voiceCallAllowed refuses for `role`.
-Page allowedOnly(Page page, std::optional<PlayerRole> role) {
+Page buildPage(std::string_view path, VoiceMenuAvailability const& available);
+
+/// \brief `page` (at `path`) without the line leaves voiceCallAllowed refuses for
+///   `available.role` and without the page entries whose pruned sub-page is empty.
+Page allowedOnly(std::string_view path, Page page, VoiceMenuAvailability const& available) {
     std::erase_if(page.entries, [&](Entry const& entry) {
-        return entry.kind == EntryKind::k_say && !voiceCallAllowed(entry.call, role);
+        if (entry.kind == EntryKind::k_say) return !voiceCallAllowed(entry.call, available.role);
+        if (entry.kind == EntryKind::k_page) {
+            return buildPage(std::string{path} + entry.key, available).entries.empty();
+        }
+        return false;
     });
     return page;
 }
@@ -218,8 +227,7 @@ Page rootPage(VoiceMenuAvailability const& available) {
     if (available.ready) {
         addAct(page, 'W', available.own_ready ? "Unready" : "Ready", PollAction::k_toggle_ready);
     }
-    if (available.role.has_value() &&
-        !allowedOnly(rolePage(*available.role), available.role).entries.empty()) {
+    if (available.role.has_value()) {
         addPage(page, 'R', std::string{playerRoleName(*available.role)});
     }
     addPage(page, 'T', "Taunt");
@@ -239,7 +247,7 @@ Page rootPage(VoiceMenuAvailability const& available) {
 /// \pre `path` minus its last key is an open page under `available` whose entry for the last
 ///   key is a page (or `path` is "V").
 Page buildPage(std::string_view path, VoiceMenuAvailability const& available) {
-    if (path.size() == 1) return rootPage(available);
+    if (path.size() == 1) return allowedOnly(path, rootPage(available), available);
     Page page;
     switch (path[1]) {
         case 'V':
@@ -293,7 +301,7 @@ Page buildPage(std::string_view path, VoiceMenuAvailability const& available) {
             }
             break;
     }
-    return allowedOnly(std::move(page), available.role);
+    return allowedOnly(path, std::move(page), available);
 }
 
 /// \brief The entry of `page` for `key`; nullptr when it has none.

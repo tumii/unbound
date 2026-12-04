@@ -88,16 +88,17 @@ using VoiceMenuStep = std::variant<VoiceMenuMiss, VoiceMenuDescend, VoiceMenuSay
 ///   path that ends on a leaf ("VGS", "VW", "VY").
 [[nodiscard]] bool voiceMenuOpen(std::string_view path, VoiceMenuAvailability const& available);
 
-/// \brief The step canonical key `key` takes from the open page `path`. Pure.
-/// \pre voiceMenuOpen(path, available).
-/// \detail `key` is a voiceMenuKeyOf result: 'A'..'Z' or '0'..'9'. Per the tree above: a page
-///   child gives VoiceMenuDescend{path + key}; a line leaf gives VoiceMenuSay with the leaf's
-///   full call (line, audience, placement, direction, direction2, time_step); an action leaf
-///   gives VoiceMenuAct when available (W needs `available.ready`, Y and N `available.vote`);
-///   any key with no available entry on this page (another letter, a digit on a page without a
-///   digit row, a lowercase letter, any other char, the "to" direction on a "VR<to>" page, R at
-///   the root without a role page) gives VoiceMenuMiss. Every Say call is
-///   voiceCallAllowed(call, available.role): the role page exists exactly for k_capper,
+/// \brief The step canonical key `key` takes from the page `path`. Pure.
+/// \detail A `path` that is not voiceMenuOpen under `available` (a stale page after a role or
+///   poll change, or any other path) gives VoiceMenuMiss for every key. `key` is a voiceMenuKeyOf
+///   result: 'A'..'Z' or '0'..'9'. Per the tree above: a page child gives VoiceMenuDescend{path +
+///   key}; a line leaf gives VoiceMenuSay with the leaf's full call (line, audience, placement,
+///   direction, direction2, time_step); an action leaf gives VoiceMenuAct when available (W needs
+///   `available.ready`, Y and N `available.vote`); any key with no available entry on this page
+///   (another letter, a digit on a page without a digit row, a lowercase letter, any other char,
+///   the "to" direction on a "VR<to>" page, R at the root without a role page) gives VoiceMenuMiss.
+///   Every Say call is voiceCallAllowed(call, available.role), and a page entry exists only when
+///   its sub-tree holds at least one such leaf: the role page exists exactly for k_capper,
 ///   k_offense, k_defense and k_on_flag.
 [[nodiscard]] VoiceMenuStep stepVoiceMenu(std::string_view path, char key,
                                           VoiceMenuAvailability const& available);
@@ -134,10 +135,11 @@ struct VoiceMenuView {
     bool operator==(VoiceMenuView const&) const = default;
 };
 
-/// \brief The view of the open page `path`. Pure.
-/// \pre voiceMenuOpen(path, available).
-/// \detail title = path + " " + the page label: "Voice", "Vicinity", "Global", "Basics",
-///   "Flag", "Taunt", "Compliment", playerRoleName(role) for "VR", "To <word>" for "VR<to>",
+/// \brief The view of the page `path`. Pure.
+/// \detail A `path` that is not voiceMenuOpen under `available` gives an empty VoiceMenuView
+///   (empty title, no rows). Otherwise: title = path + " " + the page label: "Voice", "Vicinity",
+///   "Global", "Basics", "Flag", "Taunt", "Compliment", playerRoleName(role) for "VR", "To <word>"
+///   for "VR<to>",
 ///   "<from word, first letter upper> to <to word>" for "VR<to><from>" (e.g. "VRWS Back to
 ///   front"). rows = exactly the keys stepVoiceMenu does not miss on this page, one row each
 ///   except the digit row (one row, letter '0', for '0'..'9'), in the order grid letters by

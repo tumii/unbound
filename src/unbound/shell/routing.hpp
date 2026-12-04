@@ -424,7 +424,8 @@ void beginRouteFrame(RoutingState& state);
 ///     adds the key to voice_menu_keys and ends, into VoiceMenuSay gives SayVoiceLine{call}, closes
 ///     the menu, adds the key and ends, and into VoiceMenuAct gives SendPollAction{action},
 ///     closes the menu, adds the key and ends; any other
-///     non-repeat key down (no voiceMenuKeyOf key, or VoiceMenuMiss) closes the menu and goes
+///     non-repeat key down (no voiceMenuKeyOf key, or VoiceMenuMiss, which includes every key
+///     on a page no longer voiceMenuOpen under context.voice_availability) closes the menu and goes
 ///     on. Button,
 ///     motion, wheel and text events go on and leave the menu as it is. Captured events have
 ///     consumer k_shell. A key is added to voice_menu_keys at most once.
