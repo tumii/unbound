@@ -135,6 +135,619 @@ TEST(VoiceMenuViewTest, TitlesAndTheReadyRow) {
     EXPECT_EQ(unready.rows.front().key, "W");
 }
 
+// --- the full tree against the header -----------------------------------------------------------
+
+using L = VoiceLineId;
+using D = VoiceDirection;
+constexpr VoiceAudience k_team = VoiceAudience::k_team;
+constexpr VoicePlacement k_radio = VoicePlacement::k_radio;
+
+constexpr std::array<PlayerRole, 4> k_page_roles{PlayerRole::k_capper, PlayerRole::k_offense,
+                                                 PlayerRole::k_defense, PlayerRole::k_on_flag};
+
+// Every role choice: nullopt and every PlayerRole.
+std::vector<std::optional<PlayerRole>> everyRole() {
+    return {std::nullopt,          PlayerRole::k_flex,    PlayerRole::k_capper,
+            PlayerRole::k_offense, PlayerRole::k_defense, PlayerRole::k_on_flag};
+}
+
+VoiceMenuAvailability withRole(std::optional<PlayerRole> role, bool vote = false,
+                               bool ready = false) {
+    VoiceMenuAvailability a{vote, ready, false};
+    a.role = role;
+    return a;
+}
+
+// The keys a page may be stepped with: 'A'..'Z' and '0'..'9'.
+std::vector<char> canonicalKeys() {
+    std::vector<char> keys;
+    for (char c = 'A'; c <= 'Z'; ++c) keys.push_back(c);
+    for (char c = '0'; c <= '9'; ++c) keys.push_back(c);
+    return keys;
+}
+
+// The direction keys of the role pages and their directions.
+struct DirKey {
+    char key;
+    VoiceDirection dir;
+};
+constexpr std::array<DirKey, 6> k_dir_keys{{{'Q', D::k_west},
+                                            {'W', D::k_front},
+                                            {'E', D::k_east},
+                                            {'A', D::k_left},
+                                            {'S', D::k_back},
+                                            {'D', D::k_right}}};
+
+bool isDirKey(char key) {
+    for (DirKey const& d : k_dir_keys) {
+        if (d.key == key) return true;
+    }
+    return false;
+}
+
+std::optional<VoiceCall> sayOf(VoiceMenuStep const& step) {
+    if (auto const* say = std::get_if<VoiceMenuSay>(&step)) return say->call;
+    return std::nullopt;
+}
+
+bool isMiss(VoiceMenuStep const& step) { return std::holds_alternative<VoiceMenuMiss>(step); }
+
+std::optional<std::string> descendOf(VoiceMenuStep const& step) {
+    if (auto const* d = std::get_if<VoiceMenuDescend>(&step)) return d->path;
+    return std::nullopt;
+}
+
+VoiceCall teamCall(VoiceLineId line, VoiceDirection d1 = D::k_none, VoiceDirection d2 = D::k_none,
+                   std::uint8_t step = 0) {
+    return VoiceCall{line, k_team, k_radio, d1, d2, step};
+}
+
+// A full walk of the tree under `a` from the root: every open page reached and every Say.
+struct Walk {
+    std::vector<std::string> pages;
+    std::vector<VoiceCall> says;
+};
+Walk walkTree(VoiceMenuAvailability const& a) {
+    Walk walk;
+    std::vector<std::string> todo{std::string(k_voice_menu_root)};
+    while (!todo.empty()) {
+        std::string const page = todo.back();
+        todo.pop_back();
+        walk.pages.push_back(page);
+        for (char const key : canonicalKeys()) {
+            VoiceMenuStep const step = stepVoiceMenu(page, key, a);
+            if (std::optional<std::string> const next = descendOf(step)) todo.push_back(*next);
+            if (std::optional<VoiceCall> const call = sayOf(step)) walk.says.push_back(*call);
+        }
+    }
+    return walk;
+}
+
+// --- voiceMenuOpen ---
+
+TEST(VoiceMenuOpenTest, TheRootAndEveryCategoryAreOpenForEveryRole) {
+    for (std::optional<PlayerRole> const role : everyRole()) {
+        for (VoiceMenuAvailability a : everyAvailability()) {
+            a.role = role;
+            for (std::string_view const path : {"V", "VV", "VG", "VB", "VF", "VT", "VC"}) {
+                EXPECT_TRUE(voiceMenuOpen(path, a)) << path;
+            }
+        }
+    }
+}
+
+TEST(VoiceMenuOpenTest, TheRolePageIsOpenExactlyForTheFourPageRoles) {
+    for (std::optional<PlayerRole> const role : everyRole()) {
+        bool const has_page = role.has_value() && *role != PlayerRole::k_flex;
+        EXPECT_EQ(voiceMenuOpen("VR", withRole(role)), has_page)
+            << (role ? static_cast<int>(*role) : -1);
+    }
+}
+
+TEST(VoiceMenuOpenTest, OnlyTheCapperHasDirectionSubPages) {
+    for (std::optional<PlayerRole> const role : everyRole()) {
+        bool const capper = role == PlayerRole::k_capper;
+        EXPECT_EQ(voiceMenuOpen("VRW", withRole(role)), capper);
+        EXPECT_EQ(voiceMenuOpen("VRWS", withRole(role)), capper);
+        EXPECT_FALSE(voiceMenuOpen("VRWW", withRole(role)));
+    }
+}
+
+TEST(VoiceMenuOpenTest, MalformedPathsAndLeavesAreNotOpen) {
+    for (std::optional<PlayerRole> const role : everyRole()) {
+        for (VoiceMenuAvailability a : everyAvailability()) {
+            a.role = role;
+            for (std::string_view const path :
+                 {"", "G", "vg", "VX", "VGS", "VW", "VY", "VN", "Vg", "VBSQ"}) {
+                EXPECT_FALSE(voiceMenuOpen(path, a)) << path;
+            }
+        }
+    }
+    // A leaf on a capper route page, and a role page's line leaf.
+    EXPECT_FALSE(voiceMenuOpen("VRWS4", withRole(PlayerRole::k_capper)));
+    EXPECT_FALSE(voiceMenuOpen("VRR", withRole(PlayerRole::k_capper)));
+    EXPECT_FALSE(voiceMenuOpen("VRW", withRole(PlayerRole::k_offense)));
+}
+
+TEST(VoiceMenuOpenTest, EveryWalkedPageIsOpenAndEveryDescendTargetIsOpen) {
+    for (std::optional<PlayerRole> const role : everyRole()) {
+        for (VoiceMenuAvailability a : everyAvailability()) {
+            a.role = role;
+            for (std::string const& page : walkTree(a).pages) {
+                EXPECT_TRUE(voiceMenuOpen(page, a)) << page;
+                for (char const key : canonicalKeys()) {
+                    if (std::optional<std::string> const next =
+                            descendOf(stepVoiceMenu(page, key, a))) {
+                        EXPECT_EQ(*next, page + key);
+                    }
+                }
+            }
+        }
+    }
+}
+
+// --- stepVoiceMenu: root and categories ---
+
+TEST(StepVoiceMenuTest, EachCategoryLetterAtTheRootDescends) {
+    for (std::optional<PlayerRole> const role : everyRole()) {
+        for (char const key : {'V', 'G', 'B', 'F', 'T', 'C'}) {
+            EXPECT_EQ(descendOf(stepVoiceMenu("V", key, withRole(role))),
+                      std::optional<std::string>{std::string("V") + key})
+                << key;
+        }
+    }
+}
+
+TEST(StepVoiceMenuTest, RAtTheRootDescendsOnlyWithARolePage) {
+    for (std::optional<PlayerRole> const role : everyRole()) {
+        bool const has_page = role.has_value() && *role != PlayerRole::k_flex;
+        VoiceMenuStep const step = stepVoiceMenu("V", 'R', withRole(role));
+        if (has_page) {
+            EXPECT_EQ(descendOf(step), std::optional<std::string>{"VR"});
+        } else {
+            EXPECT_TRUE(isMiss(step));
+        }
+    }
+}
+
+TEST(StepVoiceMenuTest, TheRootActionsCarryTheirPollAction) {
+    VoiceMenuAvailability const all{true, true, false};
+    EXPECT_EQ(std::get<VoiceMenuAct>(stepVoiceMenu("V", 'W', all)).action,
+              PollAction::k_toggle_ready);
+    EXPECT_EQ(std::get<VoiceMenuAct>(stepVoiceMenu("V", 'Y', all)).action, PollAction::k_vote_yes);
+    EXPECT_EQ(std::get<VoiceMenuAct>(stepVoiceMenu("V", 'N', all)).action, PollAction::k_vote_no);
+    for (VoiceMenuAvailability const a : everyAvailability()) {
+        EXPECT_EQ(isMiss(stepVoiceMenu("V", 'W', a)), !a.ready);
+        EXPECT_EQ(isMiss(stepVoiceMenu("V", 'Y', a)), !a.vote);
+        EXPECT_EQ(isMiss(stepVoiceMenu("V", 'N', a)), !a.vote);
+    }
+}
+
+TEST(StepVoiceMenuTest, NonCanonicalKeysMissAtTheRootAndOnAPage) {
+    VoiceMenuAvailability const a = withRole(PlayerRole::k_defense, true, true);
+    for (char const key : {'g', 'w', 'y', '\0', ' ', '#', '1'}) {
+        EXPECT_TRUE(isMiss(stepVoiceMenu("V", key, a))) << static_cast<int>(key);
+    }
+    for (char const key : {'s', 'g', '\0', '0', '9'}) {
+        EXPECT_TRUE(isMiss(stepVoiceMenu("VB", key, a))) << static_cast<int>(key);
+    }
+}
+
+struct LetterLine {
+    char key;
+    VoiceLineId line;
+};
+constexpr std::array<LetterLine, 15> k_basics{{{'Q', L::k_quiet},
+                                               {'W', L::k_wait},
+                                               {'E', L::k_move},
+                                               {'R', L::k_oops},
+                                               {'T', L::k_thanks},
+                                               {'A', L::k_anytime},
+                                               {'S', L::k_shazbot},
+                                               {'D', L::k_dont_know},
+                                               {'F', L::k_woohoo},
+                                               {'G', L::k_hi},
+                                               {'Z', L::k_yes},
+                                               {'X', L::k_no},
+                                               {'C', L::k_sorry},
+                                               {'V', L::k_help},
+                                               {'B', L::k_bye}}};
+
+struct BasicsPage {
+    std::string_view path;
+    VoiceAudience audience;
+    VoicePlacement placement;
+};
+constexpr std::array<BasicsPage, 3> k_basics_pages{
+    {{"VV", VoiceAudience::k_nearby, VoicePlacement::k_positional},
+     {"VG", VoiceAudience::k_all, VoicePlacement::k_radio},
+     {"VB", VoiceAudience::k_team, VoicePlacement::k_radio}}};
+
+TEST(StepVoiceMenuTest, EveryBasicsLetterSaysItsLineWithThePagesAudienceAndPlacement) {
+    for (std::optional<PlayerRole> const role : everyRole()) {
+        for (BasicsPage const& page : k_basics_pages) {
+            for (LetterLine const& ll : k_basics) {
+                EXPECT_EQ(
+                    sayOf(stepVoiceMenu(page.path, ll.key, withRole(role))),
+                    std::optional<VoiceCall>(VoiceCall{ll.line, page.audience, page.placement}))
+                    << page.path << ll.key;
+            }
+            for (char const key : {'Y', 'N', 'H', 'P', '0', '5'}) {
+                EXPECT_TRUE(isMiss(stepVoiceMenu(page.path, key, withRole(role))))
+                    << page.path << key;
+            }
+        }
+    }
+}
+
+struct LinePage {
+    std::string_view path;
+    VoiceAudience audience;
+    std::vector<LetterLine> lines;
+};
+
+std::vector<LinePage> lineCategoryPages() {
+    return {
+        {"VF",
+         VoiceAudience::k_team,
+         {{'D', L::k_defend_our_flag},
+          {'F', L::k_have_flag},
+          {'G', L::k_give_flag},
+          {'R', L::k_retrieve_flag},
+          {'S', L::k_flag_secure},
+          {'T', L::k_take_flag}}},
+        {"VT",
+         VoiceAudience::k_all,
+         {{'A', L::k_too_bad},
+          {'B', L::k_best_you_can},
+          {'G', L::k_greatest},
+          {'T', L::k_graceful},
+          {'W', L::k_when_learn}}},
+        {"VC",
+         VoiceAudience::k_all,
+         {{'A', L::k_awesome},
+          {'G', L::k_good_game},
+          {'C', L::k_nice_move},
+          {'S', L::k_great_shot},
+          {'R', L::k_you_rock}}},
+    };
+}
+
+TEST(StepVoiceMenuTest, FlagTauntAndComplimentLettersSayTheirLinesAndOthersMiss) {
+    for (std::optional<PlayerRole> const role : everyRole()) {
+        for (LinePage const& page : lineCategoryPages()) {
+            for (char const key : canonicalKeys()) {
+                VoiceMenuStep const step = stepVoiceMenu(page.path, key, withRole(role));
+                std::optional<VoiceCall> expected;
+                for (LetterLine const& ll : page.lines) {
+                    if (ll.key == key) expected = VoiceCall{ll.line, page.audience, k_radio};
+                }
+                if (expected) {
+                    EXPECT_EQ(sayOf(step), expected) << page.path << key;
+                } else {
+                    EXPECT_TRUE(isMiss(step)) << page.path << key;
+                }
+            }
+        }
+    }
+}
+
+// --- stepVoiceMenu: role pages ---
+
+TEST(StepVoiceMenuTest, CapperRolePageDirectionsDescendAndRFCSayTheirLines) {
+    VoiceMenuAvailability const a = withRole(PlayerRole::k_capper);
+    for (DirKey const& d : k_dir_keys) {
+        EXPECT_EQ(descendOf(stepVoiceMenu("VR", d.key, a)),
+                  std::optional<std::string>{std::string("VR") + d.key});
+    }
+    EXPECT_EQ(sayOf(stepVoiceMenu("VR", 'R', a)), teamCall(L::k_will_capture));
+    EXPECT_EQ(sayOf(stepVoiceMenu("VR", 'F', a)), teamCall(L::k_clear_enemy_stand));
+    EXPECT_EQ(sayOf(stepVoiceMenu("VR", 'C', a)), teamCall(L::k_cover_me));
+    for (char const key : {'0', '5', '9', 'T', 'G', 'Y'}) {
+        EXPECT_TRUE(isMiss(stepVoiceMenu("VR", key, a))) << key;
+    }
+}
+
+TEST(StepVoiceMenuTest, CapperToPageSaysTheExitByDigitAndDescendsByAnotherDirection) {
+    VoiceMenuAvailability const a = withRole(PlayerRole::k_capper);
+    for (DirKey const& to : k_dir_keys) {
+        std::string const page = std::string("VR") + to.key;
+        ASSERT_TRUE(voiceMenuOpen(page, a)) << page;
+        for (DirKey const& from : k_dir_keys) {
+            VoiceMenuStep const step = stepVoiceMenu(page, from.key, a);
+            if (from.key == to.key) {
+                EXPECT_TRUE(isMiss(step)) << page << from.key;
+            } else {
+                EXPECT_EQ(descendOf(step), std::optional<std::string>{page + from.key});
+            }
+        }
+        for (std::uint8_t d = 0; d <= 9; ++d) {
+            EXPECT_EQ(sayOf(stepVoiceMenu(page, static_cast<char>('0' + d), a)),
+                      teamCall(L::k_grab_exit, to.dir, D::k_none, d))
+                << page << int{d};
+        }
+        for (char const key : {'R', 'F', 'C', 'T', 'Y'}) {
+            EXPECT_TRUE(isMiss(stepVoiceMenu(page, key, a))) << page << key;
+        }
+    }
+}
+
+TEST(StepVoiceMenuTest, CapperRoutePageSaysTheRouteByDigitAndMissesOnLetters) {
+    VoiceMenuAvailability const a = withRole(PlayerRole::k_capper);
+    for (DirKey const& to : k_dir_keys) {
+        for (DirKey const& from : k_dir_keys) {
+            if (from.key == to.key) continue;
+            std::string const page = std::string("VR") + to.key + from.key;
+            ASSERT_TRUE(voiceMenuOpen(page, a)) << page;
+            for (std::uint8_t d = 0; d <= 9; ++d) {
+                EXPECT_EQ(sayOf(stepVoiceMenu(page, static_cast<char>('0' + d), a)),
+                          teamCall(L::k_grab_route, to.dir, from.dir, d))
+                    << page << int{d};
+            }
+            for (char c = 'A'; c <= 'Z'; ++c) {
+                EXPECT_TRUE(isMiss(stepVoiceMenu(page, c, a))) << page << c;
+            }
+        }
+    }
+}
+
+TEST(StepVoiceMenuTest, OffenseDirectionsSayAttackViaAndDigitsMiss) {
+    VoiceMenuAvailability const a = withRole(PlayerRole::k_offense);
+    for (DirKey const& d : k_dir_keys) {
+        EXPECT_EQ(sayOf(stepVoiceMenu("VR", d.key, a)), teamCall(L::k_attack_via, d.dir));
+    }
+    EXPECT_EQ(sayOf(stepVoiceMenu("VR", 'R', a)), teamCall(L::k_will_attack));
+    EXPECT_EQ(sayOf(stepVoiceMenu("VR", 'F', a)), teamCall(L::k_grab_time_query));
+    EXPECT_EQ(sayOf(stepVoiceMenu("VR", 'C', a)), teamCall(L::k_enemy_stand_clear));
+    for (char c = '0'; c <= '9'; ++c) EXPECT_TRUE(isMiss(stepVoiceMenu("VR", c, a))) << c;
+}
+
+TEST(StepVoiceMenuTest, DefenseAndOnFlagDirectionsDigitsAndRFC) {
+    struct Case {
+        PlayerRole role;
+        VoiceLineId direction_line;
+        VoiceLineId r_line;
+    };
+    for (Case const& c :
+         {Case{PlayerRole::k_defense, L::k_roaming, L::k_will_defend},
+          Case{PlayerRole::k_on_flag, L::k_incoming_from, L::k_will_stay_on_flag}}) {
+        VoiceMenuAvailability const a = withRole(c.role);
+        for (DirKey const& d : k_dir_keys) {
+            EXPECT_EQ(sayOf(stepVoiceMenu("VR", d.key, a)), teamCall(c.direction_line, d.dir));
+        }
+        for (std::uint8_t d = 0; d <= 9; ++d) {
+            EXPECT_EQ(sayOf(stepVoiceMenu("VR", static_cast<char>('0' + d), a)),
+                      teamCall(L::k_capper_incoming, D::k_none, D::k_none, d))
+                << int{d};
+        }
+        EXPECT_EQ(sayOf(stepVoiceMenu("VR", 'R', a)), teamCall(c.r_line));
+        EXPECT_EQ(sayOf(stepVoiceMenu("VR", 'F', a)), teamCall(L::k_spot_capper));
+        EXPECT_EQ(sayOf(stepVoiceMenu("VR", 'C', a)), teamCall(L::k_our_stand_clear));
+        for (char const key : {'T', 'G', 'Z', 'Y', 'N'}) {
+            EXPECT_TRUE(isMiss(stepVoiceMenu("VR", key, a))) << key;
+        }
+    }
+}
+
+TEST(StepVoiceMenuTest, EverySayOfAFullWalkIsAllowedForItsRole) {
+    for (std::optional<PlayerRole> const role : everyRole()) {
+        for (VoiceMenuAvailability a : everyAvailability()) {
+            a.role = role;
+            Walk const walk = walkTree(a);
+            EXPECT_FALSE(walk.says.empty());
+            for (VoiceCall const& call : walk.says) {
+                EXPECT_TRUE(voiceCallWellFormed(call)) << static_cast<int>(call.line);
+                EXPECT_TRUE(voiceCallAllowed(call, role)) << static_cast<int>(call.line);
+            }
+        }
+    }
+}
+
+TEST(StepVoiceMenuTest, AWalkReachesEveryLineThatTheRoleMaySay) {
+    // Every catalogue line is a leaf of the tree, so some role's walk says it.
+    std::vector<bool> seen(static_cast<std::size_t>(L::k_count), false);
+    for (std::optional<PlayerRole> const role : everyRole()) {
+        for (VoiceCall const& call : walkTree(withRole(role)).says) {
+            seen[static_cast<std::size_t>(call.line)] = true;
+        }
+    }
+    for (std::size_t i = 0; i < seen.size(); ++i) EXPECT_TRUE(seen[i]) << i;
+}
+
+// --- voiceMenuPath ---
+
+TEST(VoiceMenuPathTest, TheDocumentedExamples) {
+    EXPECT_EQ(voiceMenuPath(k_vgs), std::optional<std::string>{"VGS"});
+    EXPECT_EQ(voiceMenuPath(k_vvs), std::optional<std::string>{"VVS"});
+    EXPECT_EQ(voiceMenuPath(k_vbs), std::optional<std::string>{"VBS"});
+    EXPECT_EQ(voiceMenuPath(teamCall(L::k_defend_our_flag)), std::optional<std::string>{"VFD"});
+    EXPECT_EQ(voiceMenuPath(teamCall(L::k_grab_route, D::k_front, D::k_back, 4)),
+              std::optional<std::string>{"VRWS4"});
+    EXPECT_EQ(voiceMenuPath(teamCall(L::k_grab_exit, D::k_west, D::k_none, 0)),
+              std::optional<std::string>{"VRQ0"});
+    EXPECT_EQ(voiceMenuPath(teamCall(L::k_attack_via, D::k_east)),
+              std::optional<std::string>{"VRE"});
+    EXPECT_EQ(voiceMenuPath(teamCall(L::k_capper_incoming, D::k_none, D::k_none, 7)),
+              std::optional<std::string>{"VR7"});
+    for (VoiceLineId const r :
+         {L::k_will_capture, L::k_will_attack, L::k_will_defend, L::k_will_stay_on_flag}) {
+        EXPECT_EQ(voiceMenuPath(teamCall(r)), std::optional<std::string>{"VRR"})
+            << static_cast<int>(r);
+    }
+}
+
+TEST(VoiceMenuPathTest, NulloptForAPathlessCall) {
+    EXPECT_FALSE(voiceMenuPath({L::k_defend_our_flag, VoiceAudience::k_all, k_radio}).has_value());
+    EXPECT_FALSE(voiceMenuPath({L::k_shazbot, VoiceAudience::k_nearby, VoicePlacement::k_radio})
+                     .has_value());
+    // Malformed: a k_none line with a direction, a route with equal directions.
+    EXPECT_FALSE(voiceMenuPath(teamCall(L::k_shazbot, D::k_front)).has_value());
+    EXPECT_FALSE(voiceMenuPath(teamCall(L::k_grab_route, D::k_front, D::k_front, 1)).has_value());
+}
+
+TEST(VoiceMenuPathTest, EveryReachableLeafRoundTripsThroughItsPath) {
+    for (std::optional<PlayerRole> const role : everyRole()) {
+        VoiceMenuAvailability const a = withRole(role);
+        for (VoiceCall const& call : walkTree(a).says) {
+            std::optional<std::string> const path = voiceMenuPath(call);
+            ASSERT_TRUE(path.has_value()) << static_cast<int>(call.line);
+            ASSERT_GE(path->size(), 2u);
+            ASSERT_EQ(path->front(), 'V');
+            std::string page = "V";
+            for (std::size_t i = 1; i + 1 < path->size(); ++i) {
+                std::optional<std::string> const next =
+                    descendOf(stepVoiceMenu(page, (*path)[i], a));
+                ASSERT_TRUE(next.has_value()) << *path;
+                page = *next;
+            }
+            EXPECT_EQ(sayOf(stepVoiceMenu(page, path->back(), a)), std::optional<VoiceCall>{call})
+                << *path;
+        }
+    }
+}
+
+// --- voiceMenuView ---
+
+// The canonical keys a view's rows stand for, digits collapsed to '0'.
+std::vector<char> nonMissKeys(std::string_view page, VoiceMenuAvailability const& a) {
+    std::vector<char> grid;
+    std::vector<char> tail;
+    bool digit = false;
+    for (char const letter : k_voice_grid_letters) {
+        if (!isMiss(stepVoiceMenu(page, letter, a))) grid.push_back(letter);
+    }
+    for (char const key : {'Y', 'N'}) {
+        if (!isMiss(stepVoiceMenu(page, key, a))) tail.push_back(key);
+    }
+    for (char c = '0'; c <= '9'; ++c) digit = digit || !isMiss(stepVoiceMenu(page, c, a));
+    grid.insert(grid.end(), tail.begin(), tail.end());
+    if (digit) grid.push_back('0');
+    return grid;
+}
+
+TEST(VoiceMenuViewTest, RowsAreTheNonMissKeysInGridOrderOnEveryPage) {
+    std::array<std::string, k_voice_grid_size> const keys = defaultGridKeys();
+    for (std::optional<PlayerRole> const role : everyRole()) {
+        for (VoiceMenuAvailability a : everyAvailability()) {
+            a.role = role;
+            for (std::string const& page : walkTree(a).pages) {
+                VoiceMenuView const view = voiceMenuView(page, a, keys);
+                std::vector<char> letters;
+                for (VoiceMenuRow const& row : view.rows) letters.push_back(row.letter);
+                EXPECT_EQ(letters, nonMissKeys(page, a)) << page;
+                EXPECT_EQ(view.title.rfind(page + " ", 0), 0u) << view.title;
+            }
+        }
+    }
+}
+
+TEST(VoiceMenuViewTest, RowKeysFollowTheGridNamesAndTheFixedKeys) {
+    std::array<std::string, k_voice_grid_size> keys = defaultGridKeys();
+    for (std::size_t i = 0; i < keys.size(); ++i) keys[i] = "k" + std::to_string(i);
+    VoiceMenuAvailability const a = withRole(PlayerRole::k_defense, true, true);
+    for (std::string_view const page : {"V", "VB", "VR"}) {
+        for (VoiceMenuRow const& row : voiceMenuView(page, a, keys).rows) {
+            if (std::optional<std::size_t> const index = voiceGridIndex(row.letter)) {
+                EXPECT_EQ(row.key, keys[*index]) << page << row.letter;
+            } else if (row.letter == '0') {
+                EXPECT_EQ(row.key, "0-9");
+            } else {
+                EXPECT_EQ(row.key, std::string(1, row.letter)) << page;
+            }
+        }
+    }
+}
+
+TEST(VoiceMenuViewTest, TheReadyRowKeyIsTheWPositionsNameOrADash) {
+    std::array<std::string, k_voice_grid_size> keys = defaultGridKeys();
+    VoiceMenuAvailability const a{false, true, false};
+    std::size_t const w = *voiceGridIndex('W');
+    auto const ready_row = [&](std::array<std::string, k_voice_grid_size> const& k) {
+        for (VoiceMenuRow const& row : voiceMenuView("V", a, k).rows) {
+            if (row.letter == 'W') return row;
+        }
+        ADD_FAILURE() << "no W row";
+        return VoiceMenuRow{};
+    };
+    keys[w] = "K";
+    EXPECT_EQ(ready_row(keys).key, "K");
+    EXPECT_EQ(ready_row(keys).label, "Ready");
+    keys[w] = "";
+    EXPECT_EQ(ready_row(keys).key, "-");
+}
+
+TEST(VoiceMenuViewTest, ReadyReadsUnreadyWithOwnReady) {
+    std::array<std::string, k_voice_grid_size> const keys = defaultGridKeys();
+    for (bool const own : {false, true}) {
+        VoiceMenuView const view = voiceMenuView("V", {false, true, own}, keys);
+        bool found = false;
+        for (VoiceMenuRow const& row : view.rows) {
+            if (row.letter != 'W') continue;
+            found = true;
+            EXPECT_EQ(row.label, own ? "Unready" : "Ready");
+        }
+        EXPECT_TRUE(found);
+    }
+}
+
+TEST(VoiceMenuViewTest, TheDocumentedTitles) {
+    std::array<std::string, k_voice_grid_size> const keys = defaultGridKeys();
+    VoiceMenuAvailability const capper = withRole(PlayerRole::k_capper);
+    EXPECT_EQ(voiceMenuView("V", capper, keys).title, "V Voice");
+    EXPECT_EQ(voiceMenuView("VB", capper, keys).title, "VB Basics");
+    EXPECT_EQ(voiceMenuView("VG", capper, keys).title, "VG Global");
+    EXPECT_EQ(voiceMenuView("VV", capper, keys).title, "VV Vicinity");
+    EXPECT_EQ(voiceMenuView("VF", capper, keys).title, "VF Flag");
+    EXPECT_EQ(voiceMenuView("VT", capper, keys).title, "VT Taunt");
+    EXPECT_EQ(voiceMenuView("VC", capper, keys).title, "VC Compliment");
+    EXPECT_EQ(voiceMenuView("VRWS", capper, keys).title, "VRWS Back to front");
+    for (PlayerRole const role : k_page_roles) {
+        EXPECT_EQ(voiceMenuView("VR", withRole(role), keys).title,
+                  "VR " + std::string(playerRoleName(role)));
+    }
+}
+
+TEST(VoiceMenuViewTest, LineRowsReadTheirCallText) {
+    std::array<std::string, k_voice_grid_size> const keys = defaultGridKeys();
+    VoiceMenuAvailability const a = withRole(PlayerRole::k_offense);
+    for (std::string_view const page : {"VB", "VF", "VR"}) {
+        for (VoiceMenuRow const& row : voiceMenuView(page, a, keys).rows) {
+            if (std::optional<VoiceCall> const call = sayOf(stepVoiceMenu(page, row.letter, a))) {
+                EXPECT_EQ(row.label, voiceCallText(*call)) << page << row.letter;
+            }
+        }
+    }
+}
+
+TEST(VoiceMenuViewTest, TheDigitRowIsKeyedZeroToNineWithTheTimeRange) {
+    std::array<std::string, k_voice_grid_size> const keys = defaultGridKeys();
+    constexpr std::string_view k_suffix = " [1-9: 5-45 s]";
+    struct Case {
+        PlayerRole role;
+        std::string_view page;
+    };
+    for (Case const& c : {Case{PlayerRole::k_capper, "VRW"}, Case{PlayerRole::k_capper, "VRWS"},
+                          Case{PlayerRole::k_defense, "VR"}, Case{PlayerRole::k_on_flag, "VR"}}) {
+        VoiceMenuAvailability const a = withRole(c.role);
+        VoiceMenuView const view = voiceMenuView(c.page, a, keys);
+        ASSERT_FALSE(view.rows.empty()) << c.page;
+        VoiceMenuRow const& last = view.rows.back();
+        EXPECT_EQ(last.letter, '0') << c.page;
+        EXPECT_EQ(last.key, "0-9");
+        ASSERT_GE(last.label.size(), k_suffix.size());
+        EXPECT_EQ(last.label.substr(last.label.size() - k_suffix.size()), k_suffix);
+        std::optional<VoiceCall> const zero = sayOf(stepVoiceMenu(c.page, '0', a));
+        ASSERT_TRUE(zero.has_value());
+        EXPECT_EQ(last.label, voiceCallText(*zero) + std::string(k_suffix));
+    }
+}
+
+TEST(VoiceChatTextTest, TheDocumentedExamples) {
+    EXPECT_EQ(voiceChatText(teamCall(L::k_grab_route, D::k_front, D::k_back, 4)),
+              "[VRWS4] Grabbing, back to front, in 20s");
+    EXPECT_EQ(voiceChatText(k_vbs), "[VBS] Shazbot");
+}
+
 TEST(VoiceMenuAvailabilityTest, AnEmptyStateOffersNothing) {
     EXPECT_EQ(voiceMenuAvailability(PollState{}), VoiceMenuAvailability{});
 }
