@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "src/unbound/world/team_palette.hpp"
@@ -156,6 +157,28 @@ TEST(PollPanelViewTest, ReadyHintIsTheChatCommandWhenTheMenuCannotOpen) {
     EXPECT_EQ(view(readyState(rows, false, true), 0, false, "V").hint, "/ready");
     EXPECT_EQ(view(readyState(rows, true, true), 0, false, "V").hint, "/ready");
     EXPECT_EQ(view(readyState(rows, true, false), 0, false, "V").hint, "");
+}
+
+TEST(PollPanelViewTest, ReadyHintNamesTheReadyKeyVerbatim) {
+    std::vector<ReadyPollRow> const rows{{1, 2, 1}};
+    for (std::string_view const ready_key : {"K", "Mouse 5"}) {
+        std::string const k{ready_key};
+        EXPECT_EQ(pollPanelView(readyState(rows, false, true), 0, true, "V", ready_key)->hint,
+                  "V " + k + " ready");
+        EXPECT_EQ(pollPanelView(readyState(rows, true, true), 0, true, "V", ready_key)->hint,
+                  "V " + k + " unready");
+        EXPECT_EQ(pollPanelView(readyState(rows, true, true), 0, false, "V", ready_key)->hint,
+                  "/ready");
+    }
+}
+
+TEST(PollPanelViewTest, TheVoteHintIgnoresTheReadyKey) {
+    PollState const state = voteState(2, 2, 9, 5);
+    for (bool const reachable : {false, true}) {
+        EXPECT_EQ(pollPanelView(state, 0, reachable, "V", "W"),
+                  pollPanelView(state, 0, reachable, "V", "K"))
+            << reachable;
+    }
 }
 
 TEST(PollPanelViewTest, AVoteWinsOverAReadyStanding) {
