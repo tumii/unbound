@@ -40,10 +40,10 @@ namespace unbound::app {
 void drawModalDim();
 
 /// \brief Draws the open voice menu as one ImGui window over `rect` (logical UI px): the HUD
-///   panel background (k_hud_panel_bg_alpha), the title row, then one row "[<letter>] <label>"
-///   per entry; rows below rect's bottom are not drawn. Takes no input. Called by main.cpp after
-///   the chat overlay when FrameLabels::voice_menu is set and voiceMenuElement(active layout) is
-///   enabled, with resolveHudRect of that element; by the scene viewer the same way.
+///   panel background (k_hud_panel_bg_alpha), the title row, then one row "[<key>] <label>"
+///   per VoiceMenuRow; rows below rect's bottom are not drawn. Takes no input. Called by main.cpp
+///   after the chat overlay when FrameLabels::voice_menu is set and voiceMenuElement(active layout)
+///   is enabled, with resolveHudRect of that element; by the scene viewer the same way.
 void drawVoiceMenu(ui::VoiceMenuView const& view, render::HudRect rect);
 
 /// \brief Draws the poll panel as one input-transparent ImGui window over `rect` (logical UI

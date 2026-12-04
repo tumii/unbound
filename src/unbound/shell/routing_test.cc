@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <optional>
+#include <string>
 #include <variant>
 #include <vector>
 
@@ -16,6 +17,7 @@
 #include "src/unbound/shell/keys.hpp"
 #include "src/unbound/shell/killcam.hpp"
 #include "src/unbound/ui/funnel_keys.hpp"
+#include "src/unbound/ui/voice_grid.hpp"
 #include "src/unbound/ui/voice_menu.hpp"
 #include "unbound/game/player_role.hpp"
 #include "unbound/game/poll_state.hpp"
@@ -1274,7 +1276,12 @@ constexpr VoiceCall k_vgs_call{VoiceLineId::k_shazbot, VoiceAudience::k_all,
 
 class VoiceMenuRoutingTest : public RoutingTest {
    protected:
-    VoiceMenuRoutingTest() { m_bindings.voice_menu = key(k_v); }
+    VoiceMenuRoutingTest() {
+        m_bindings.voice_menu = key(k_v);
+        for (std::size_t i = 0; i < ui::k_voice_grid_size; ++i) {
+            m_bindings.voice_grid[i] = key(k_key_a + (ui::k_voice_grid_letters[i] - 'A'));
+        }
+    }
 
     static KeyEvent up(KeyCode code) { return KeyEvent{.key = code, .down = false}; }
 
@@ -1285,15 +1292,27 @@ class VoiceMenuRoutingTest : public RoutingTest {
 
     void openAtRoot() {
         (void)route(down(k_v));
-        ASSERT_EQ(m_state.voice_menu, std::optional<ui::VoiceMenuNodeId>{ui::k_voice_menu_root});
+        ASSERT_EQ(m_state.voice_menu, std::optional<std::string>{ui::k_voice_menu_root});
+    }
+
+    // The letter key of `letter` ('A'..'Z').
+    static KeyCode letterKey(char letter) { return k_key_a + static_cast<KeyCode>(letter - 'A'); }
+
+    // The single SayVoiceLine call of `r`, nullopt when it has none or several.
+    static std::optional<VoiceCall> saidCall(EventRoute const& r) {
+        if (countOf<SayVoiceLine>(r.commands) != 1u) return std::nullopt;
+        return std::get<SayVoiceLine>(r.commands[*indexOf<SayVoiceLine>(r.commands)]).call;
     }
 };
+
+constexpr VoiceCall k_vbs_call{VoiceLineId::k_shazbot, VoiceAudience::k_team,
+                               VoicePlacement::k_radio};
 
 TEST_F(VoiceMenuRoutingTest, TheVoiceKeyOpensTheMenuAtTheRootAndHoldsTheKey) {
     EventRoute const r = route(down(k_v));
     EXPECT_EQ(r.consumer, RouteConsumer::k_shell);
     EXPECT_TRUE(r.commands.empty());
-    EXPECT_EQ(m_state.voice_menu, std::optional<ui::VoiceMenuNodeId>{ui::k_voice_menu_root});
+    EXPECT_EQ(m_state.voice_menu, std::optional<std::string>{ui::k_voice_menu_root});
     EXPECT_TRUE(holdsKey(k_v));
 }
 
@@ -1301,7 +1320,7 @@ TEST_F(VoiceMenuRoutingTest, VgsDescendsThenSaysOnceAndCloses) {
     openAtRoot();
     EventRoute const g = route(down(k_g));
     EXPECT_EQ(g.consumer, RouteConsumer::k_shell);
-    EXPECT_EQ(m_state.voice_menu, ui::voiceMenuNodeAt("VG"));
+    EXPECT_EQ(m_state.voice_menu, std::optional<std::string>{"VG"});
     EXPECT_TRUE(holdsKey(k_g));
     EventRoute const s = route(down(k_s));
     EXPECT_EQ(s.consumer, RouteConsumer::k_shell);
@@ -1376,7 +1395,7 @@ TEST_F(VoiceMenuRoutingTest, MouseButtonsMotionAndWheelLeaveTheMenuOpen) {
     (void)route(release(k_button_left));
     (void)route(MouseMotionEvent{});
     (void)route(MouseWheelEvent{});
-    EXPECT_EQ(m_state.voice_menu, std::optional<ui::VoiceMenuNodeId>{ui::k_voice_menu_root});
+    EXPECT_EQ(m_state.voice_menu, std::optional<std::string>{ui::k_voice_menu_root});
 }
 
 TEST_F(VoiceMenuRoutingTest, TheVoiceKeyDoesNotOpenTheMenuWhenNotAllowed) {
@@ -1462,22 +1481,121 @@ TEST_F(VoiceMenuRoutingTest, VoteNoWithoutAVoteMissesAndIsNotCaptured) {
 TEST_F(VoiceMenuRoutingTest, ReadyWithReadyAvailableTogglesReady) {
     m_context.voice_availability.ready = true;
     openAtRoot();
-    EventRoute const r = route(down(k_r));
+    EventRoute const r = route(down(k_w));
     EXPECT_EQ(r.consumer, RouteConsumer::k_shell);
     ASSERT_EQ(countOf<SendPollAction>(r.commands), 1u);
     EXPECT_EQ(std::get<SendPollAction>(r.commands[*indexOf<SendPollAction>(r.commands)]).action,
               PollAction::k_toggle_ready);
     EXPECT_FALSE(m_state.voice_menu.has_value());
-    EXPECT_TRUE(holdsKey(k_r));
+    EXPECT_TRUE(holdsKey(k_w));
 }
 
 TEST_F(VoiceMenuRoutingTest, ReadyWithoutReadyAvailableMissesAndIsNotCaptured) {
-    m_context.voice_availability = {true, false, true};  // a vote does not offer R
+    m_context.voice_availability = {true, false, true};  // a vote does not offer W
     openAtRoot();
-    EventRoute const r = route(down(k_r));
+    EventRoute const r = route(down(k_w));
     EXPECT_EQ(countOf<SendPollAction>(r.commands), 0u);
     EXPECT_FALSE(m_state.voice_menu.has_value());
-    EXPECT_FALSE(holdsKey(k_r));
+    EXPECT_FALSE(holdsKey(k_w));
+}
+
+// --- the voice menu through voiceMenuKeyOf -----------------------------------------------------
+
+TEST_F(VoiceMenuRoutingTest, DefaultBindingsVbsSaysShazbotToTheTeam) {
+    openAtRoot();
+    (void)route(down(letterKey('B')));
+    EXPECT_EQ(m_state.voice_menu, std::optional<std::string>{"VB"});
+    EventRoute const s = route(down(letterKey('S')));
+    EXPECT_EQ(saidCall(s), std::optional<VoiceCall>{k_vbs_call});
+    EXPECT_FALSE(m_state.voice_menu.has_value());
+}
+
+TEST_F(VoiceMenuRoutingTest, AReboundGridPositionSaysByItsNewKeyAndTheOldKeyMisses) {
+    std::size_t const mid_2 = *ui::voiceGridIndex('S');
+    m_bindings.voice_grid[mid_2] = key(letterKey('K'));
+    openAtRoot();
+    (void)route(down(letterKey('B')));
+    EventRoute const k = route(down(letterKey('K')));
+    EXPECT_EQ(saidCall(k), std::optional<VoiceCall>{k_vbs_call});
+    EXPECT_TRUE(holdsKey(letterKey('K')));
+
+    openAtRoot();
+    (void)route(down(letterKey('B')));
+    ASSERT_EQ(m_state.voice_menu, std::optional<std::string>{"VB"});
+    EventRoute const s = route(down(letterKey('S')));
+    EXPECT_EQ(countOf<SayVoiceLine>(s.commands), 0u);
+    EXPECT_FALSE(m_state.voice_menu.has_value());
+    EXPECT_FALSE(holdsKey(letterKey('S')));
+}
+
+TEST_F(VoiceMenuRoutingTest, ADigitKeyOnACapperRoutePageSaysItsTimeStep) {
+    m_context.voice_availability.role = PlayerRole::k_capper;
+    openAtRoot();
+    for (char const letter : {'R', 'W', 'S'}) (void)route(down(letterKey(letter)));
+    ASSERT_EQ(m_state.voice_menu, std::optional<std::string>{"VRWS"});
+    EventRoute const four = route(down(k_key_4));
+    VoiceCall const expected{VoiceLineId::k_grab_route, VoiceAudience::k_team,
+                             VoicePlacement::k_radio,   VoiceDirection::k_front,
+                             VoiceDirection::k_back,    4};
+    EXPECT_EQ(saidCall(four), std::optional<VoiceCall>{expected});
+    EXPECT_FALSE(m_state.voice_menu.has_value());
+    EXPECT_TRUE(holdsKey(k_key_4));
+}
+
+TEST_F(VoiceMenuRoutingTest, AKeypadDigitOnACapperRoutePageMisses) {
+    m_context.voice_availability.role = PlayerRole::k_capper;
+    openAtRoot();
+    for (char const letter : {'R', 'W', 'S'}) (void)route(down(letterKey(letter)));
+    ASSERT_EQ(m_state.voice_menu, std::optional<std::string>{"VRWS"});
+    EventRoute const kp = route(down(k_key_kp_4));
+    EXPECT_EQ(countOf<SayVoiceLine>(kp.commands), 0u);
+    EXPECT_FALSE(m_state.voice_menu.has_value());
+    EXPECT_FALSE(holdsKey(k_key_kp_4));
+}
+
+TEST_F(VoiceMenuRoutingTest, EscapeClosesADeepPage) {
+    m_context.voice_availability.role = PlayerRole::k_capper;
+    openAtRoot();
+    for (char const letter : {'R', 'W'}) (void)route(down(letterKey(letter)));
+    ASSERT_EQ(m_state.voice_menu, std::optional<std::string>{"VRW"});
+    EventRoute const esc = route(down(k_key_escape));
+    EXPECT_FALSE(m_state.voice_menu.has_value());
+    EXPECT_EQ(countOf<SayVoiceLine>(esc.commands), 0u);
+}
+
+TEST_F(VoiceMenuRoutingTest, DefaultBindingsVvsSaysShazbotNearbyPositional) {
+    openAtRoot();
+    (void)route(down(k_v));  // V is also the Vicinity grid letter
+    EXPECT_EQ(m_state.voice_menu, std::optional<std::string>{"VV"});
+    EventRoute const s = route(down(letterKey('S')));
+    EXPECT_EQ(saidCall(s),
+              (std::optional<VoiceCall>{VoiceCall{VoiceLineId::k_shazbot, VoiceAudience::k_nearby,
+                                                  VoicePlacement::k_positional}}));
+    EXPECT_FALSE(m_state.voice_menu.has_value());
+}
+
+TEST_F(VoiceMenuRoutingTest, AKeyOnAPageNoLongerOpenMissesAndCloses) {
+    m_context.voice_availability.role = PlayerRole::k_capper;
+    openAtRoot();
+    for (char const letter : {'R', 'W'}) (void)route(down(letterKey(letter)));
+    ASSERT_EQ(m_state.voice_menu, std::optional<std::string>{"VRW"});
+    m_context.voice_availability.role = PlayerRole::k_flex;
+    EventRoute const four = route(down(k_key_4));
+    EXPECT_EQ(countOf<SayVoiceLine>(four.commands), 0u);
+    EXPECT_FALSE(m_state.voice_menu.has_value());
+    EXPECT_FALSE(holdsKey(k_key_4));
+}
+
+TEST_F(VoiceMenuRoutingTest, RWithoutARolePageMissesAtTheRoot) {
+    for (std::optional<PlayerRole> const role :
+         {std::optional<PlayerRole>{}, std::optional<PlayerRole>{PlayerRole::k_flex}}) {
+        m_context.voice_availability.role = role;
+        openAtRoot();
+        (void)route(down(letterKey('R')));
+        EXPECT_FALSE(m_state.voice_menu.has_value());
+        EXPECT_FALSE(holdsKey(letterKey('R')));
+        (void)route(up(k_v));
+    }
 }
 
 }  // namespace

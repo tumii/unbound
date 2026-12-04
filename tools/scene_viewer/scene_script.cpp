@@ -865,9 +865,10 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
         } else if (flag == "--hud") {
             script.hud_source = std::string(value);
         } else if (flag == "--voice-menu") {
-            std::optional<ui::VoiceMenuNodeId> const node = ui::voiceMenuNodeAt(value);
-            if (!node) return "invalid --voice-menu '" + std::string(value) + "'";
-            script.voice_menu = *node;
+            if (!ui::voiceMenuOpen(value, ui::VoiceMenuAvailability{})) {
+                return "invalid --voice-menu '" + std::string(value) + "'";
+            }
+            script.voice_menu = std::string(value);
         } else if (flag == "--poll") {
             if (value == "vote") {
                 script.poll.vote =

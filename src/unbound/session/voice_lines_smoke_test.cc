@@ -151,7 +151,7 @@ TEST(VoiceLinesSmokeTest, ACappersExitCallReachesTheTeammateAsFilledChatText) {
     VoiceDelivery const expected{s.capper.agent_id, k_grab_exit_west};
     ASSERT_EQ(s.offense.voice, std::vector<VoiceDelivery>{expected});
     ChatLine const line = voiceChatLine(s.offense.voice.front());
-    EXPECT_EQ(line.text, "Grabbing, exit west, in 10s");
+    EXPECT_EQ(line.text, "[VRQ2] Grabbing, exit west, in 10s");
     EXPECT_EQ(line.from_agent, s.capper.agent_id);
 }
 

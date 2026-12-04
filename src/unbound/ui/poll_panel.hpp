@@ -54,11 +54,13 @@ struct PollPanelView {
 ///   Ready: title "READY"; question, counts and time empty; one bar per row in order
 ///   {teamDisplayName(team_id), humans, min(ready, humans), 0, min(humans / 2 + 1, humans)};
 ///   own "you: ready" / "you: not ready" by own_ready when own_counts, else ""; hint, only when
-///   own_counts: "<key> R unready" or "<key> R ready" by own_ready when `menu_reachable`, else
-///   "/ready"; without own_counts the hint is empty.
-///   <key> is `menu_key_name` verbatim. Pure.
+///   own_counts: "<key> <ready_key> unready" or "<key> <ready_key> ready" by own_ready when
+///   `menu_reachable`, else "/ready"; without own_counts the hint is empty.
+///   <key> is `menu_key_name` verbatim, <ready_key> `ready_key_name` verbatim (the key of the
+///   voice menu's Ready entry). Pure.
 [[nodiscard]] std::optional<PollPanelView> pollPanelView(PollState const& state,
                                                          std::int64_t age_ns, bool menu_reachable,
-                                                         std::string_view menu_key_name);
+                                                         std::string_view menu_key_name,
+                                                         std::string_view ready_key_name);
 
 }  // namespace unbound::ui

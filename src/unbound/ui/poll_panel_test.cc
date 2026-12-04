@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "src/unbound/world/team_palette.hpp"
@@ -32,14 +33,14 @@ PollState readyState(std::vector<ReadyPollRow> rows, bool own_ready, bool own_co
 
 PollPanelView view(PollState const& state, std::int64_t age_ns = 0, bool reachable = true,
                    std::string_view key = "V") {
-    std::optional<PollPanelView> const v = pollPanelView(state, age_ns, reachable, key);
+    std::optional<PollPanelView> const v = pollPanelView(state, age_ns, reachable, key, "W");
     EXPECT_TRUE(v.has_value());
     return v.value_or(PollPanelView{});
 }
 
 TEST(PollPanelViewTest, AnEmptyStateHasNoPanel) {
-    EXPECT_FALSE(pollPanelView(PollState{}, 0, true, "V").has_value());
-    EXPECT_FALSE(pollPanelView(PollState{}, 0, false, "V").has_value());
+    EXPECT_FALSE(pollPanelView(PollState{}, 0, true, "V", "W").has_value());
+    EXPECT_FALSE(pollPanelView(PollState{}, 0, false, "V", "W").has_value());
 }
 
 TEST(PollPanelViewTest, AVoteShowsTitleQuestionAndOneBar) {
@@ -140,10 +141,10 @@ TEST(PollPanelViewTest, ReadyOwnAndHintByOwnCountsAndOwnReady) {
     std::vector<ReadyPollRow> const rows{{1, 2, 1}};
     PollPanelView const not_ready = view(readyState(rows, false, true), 0, true, "Mouse 4");
     EXPECT_EQ(not_ready.own, "you: not ready");
-    EXPECT_EQ(not_ready.hint, "Mouse 4 R ready");
+    EXPECT_EQ(not_ready.hint, "Mouse 4 W ready");
     PollPanelView const ready = view(readyState(rows, true, true), 0, true, "Mouse 4");
     EXPECT_EQ(ready.own, "you: ready");
-    EXPECT_EQ(ready.hint, "Mouse 4 R unready");
+    EXPECT_EQ(ready.hint, "Mouse 4 W unready");
     for (bool const own_ready : {false, true}) {
         PollPanelView const outside = view(readyState(rows, own_ready, false), 0, true, "V");
         EXPECT_EQ(outside.own, "") << own_ready;
@@ -156,6 +157,28 @@ TEST(PollPanelViewTest, ReadyHintIsTheChatCommandWhenTheMenuCannotOpen) {
     EXPECT_EQ(view(readyState(rows, false, true), 0, false, "V").hint, "/ready");
     EXPECT_EQ(view(readyState(rows, true, true), 0, false, "V").hint, "/ready");
     EXPECT_EQ(view(readyState(rows, true, false), 0, false, "V").hint, "");
+}
+
+TEST(PollPanelViewTest, ReadyHintNamesTheReadyKeyVerbatim) {
+    std::vector<ReadyPollRow> const rows{{1, 2, 1}};
+    for (std::string_view const ready_key : {"K", "Mouse 5"}) {
+        std::string const k{ready_key};
+        EXPECT_EQ(pollPanelView(readyState(rows, false, true), 0, true, "V", ready_key)->hint,
+                  "V " + k + " ready");
+        EXPECT_EQ(pollPanelView(readyState(rows, true, true), 0, true, "V", ready_key)->hint,
+                  "V " + k + " unready");
+        EXPECT_EQ(pollPanelView(readyState(rows, true, true), 0, false, "V", ready_key)->hint,
+                  "/ready");
+    }
+}
+
+TEST(PollPanelViewTest, TheVoteHintIgnoresTheReadyKey) {
+    PollState const state = voteState(2, 2, 9, 5);
+    for (bool const reachable : {false, true}) {
+        EXPECT_EQ(pollPanelView(state, 0, reachable, "V", "W"),
+                  pollPanelView(state, 0, reachable, "V", "K"))
+            << reachable;
+    }
 }
 
 TEST(PollPanelViewTest, AVoteWinsOverAReadyStanding) {

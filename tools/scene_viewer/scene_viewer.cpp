@@ -3,6 +3,8 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <exception>
@@ -53,6 +55,7 @@
 #include "src/unbound/ui/poll_panel.hpp"
 #include "src/unbound/ui/session_derivations.hpp"
 #include "src/unbound/ui/spectator_rows.hpp"
+#include "src/unbound/ui/voice_grid.hpp"
 #include "src/unbound/ui/voice_menu.hpp"
 #include "src/unbound/visibility/knowledge.hpp"
 #include "src/unbound/world/color_palette.hpp"
@@ -1010,7 +1013,7 @@ int main(int argc, char** argv) {
             unbound::app::drawKillCamLabel(unbound::app::killCamLabel(*script.killcam_label));
         }
         std::optional<unbound::ui::PollPanelView> const poll_panel =
-            unbound::ui::pollPanelView(script.poll, 0, true, "V");
+            unbound::ui::pollPanelView(script.poll, 0, true, "V", "W");
         if (script.voice_menu.has_value() || poll_panel.has_value()) {
             unbound::render::HudElement const voice_element = unbound::render::voiceMenuElement(
                 hud.present ? hud.layout : unbound::render::HudLayout{});
@@ -1018,9 +1021,14 @@ int main(int argc, char** argv) {
                 unbound::render::HudRect const voice_rect =
                     unbound::render::resolveHudRect(voice_element, ui.width, ui.height, 0.0f, 0.0f);
                 if (script.voice_menu.has_value()) {
+                    std::array<std::string, unbound::ui::k_voice_grid_size> grid_keys;
+                    for (std::size_t i = 0; i < grid_keys.size(); ++i) {
+                        grid_keys[i] = std::string(1, unbound::ui::k_voice_grid_letters[i]);
+                    }
                     unbound::app::drawVoiceMenu(
                         unbound::ui::voiceMenuView(*script.voice_menu,
-                                                   unbound::ui::voiceMenuAvailability(script.poll)),
+                                                   unbound::ui::voiceMenuAvailability(script.poll),
+                                                   grid_keys),
                         voice_rect);
                 } else {
                     unbound::app::drawPollPanel(*poll_panel, voice_rect);
