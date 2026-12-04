@@ -19,6 +19,7 @@ VoiceSampleBank loadVoiceSamples(std::filesystem::path const& sounds_dir) {
     VoiceSampleBank bank;
     for (std::size_t i = 0; i < bank.size(); ++i) {
         std::string const file{voiceLineDescription(static_cast<VoiceLineId>(i)).sample_file};
+        if (file.empty()) continue;
         std::ifstream in(sounds_dir / file, std::ios::binary);
         if (!in) {
             std::printf("[sound] voice line '%s': missing\n", file.c_str());
