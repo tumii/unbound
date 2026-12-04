@@ -898,6 +898,7 @@ HudFit fitHudLines(std::array<std::string, 64> const& lines, float viewport_w, f
         HudElement const& lead_bar = input[speed_l.value_or(*speed_r)].element;
         float const cy = anchorPoint(lead_bar, viewport_w, viewport_h).y;
         float const bottom_limit = [&] {
+            // ISSUE 26-12-04-05 first enabled voice_menu here, first of any in voiceMenuElement
             auto const menu = std::ranges::find_if(input, [](FitCandidate const& c) {
                 return c.element.type == HudElementType::k_voice_menu;
             });
