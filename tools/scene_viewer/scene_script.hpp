@@ -425,11 +425,13 @@ struct SceneScript {
     /// to a `hud` domain config file (the `default.hud.cfg` format), stored as-is, read by
     /// scene_viewer.cpp, never here.
     std::string hud_source;
-    /// `--voice-menu PATH`: draws the voice menu open at ui::voiceMenuNodeAt(PATH) ("V" root, "VG"
-    ///   Global) over the frame, in the `--hud` layout's voice_menu element (the default element
-    ///   without `--hud`). A PATH voiceMenuNodeAt refuses is the parse error
-    ///   "invalid --voice-menu '<PATH>'" (exit 2). nullopt (absent flag): no voice menu.
-    std::optional<ui::VoiceMenuNodeId> voice_menu;
+    /// `--voice-menu PATH`: draws the voice menu open at the page PATH ("V" root, "VG" Global)
+    ///   over the frame, in the `--hud` layout's voice_menu element (the default element without
+    ///   `--hud`), with each row keyed by its default grid letter. A PATH that is not
+    ///   ui::voiceMenuOpen under an empty ui::VoiceMenuAvailability (no role, so no "VR" page) is
+    ///   the parse error "invalid --voice-menu '<PATH>'" (exit 2). nullopt (absent flag): no
+    ///   voice menu.
+    std::optional<std::string> voice_menu;
     /// `--poll vote|ready`: the staged poll state. `vote` is VotePoll{"map drop (ctf)", yes 2,
     ///   no 2, eligible 9, needed 5, own k_none, idle_remaining_ms 21000}; `ready` is two rows
     ///   (team 1: 3 humans, 1 ready; team 2: 2 humans, 2 ready), own_ready false, own_counts

@@ -260,6 +260,27 @@ class Frame {
         m_panels.match_summary_focused = m_s.match_summary.focused;
     }
 
+    /// \brief What the voice menu offers now: ui::voiceMenuAvailability of the live poll state.
+    [[nodiscard]] ui::VoiceMenuAvailability voiceAvailability() const {
+        return ui::voiceMenuAvailability(m_view.poll.state);
+    }
+
+    /// \brief The name of each voice-grid position's key, in grid index order: each
+    ///   `bind_voice_*` binding's primary, else its secondary (empty when both are).
+    [[nodiscard]] std::array<std::string, ui::k_voice_grid_size> voiceGridKeyNames() const {
+        std::array<GameConfig::Binding const*, ui::k_voice_grid_size> const bindings{
+            &m_config.bind_voice_top_1, &m_config.bind_voice_top_2, &m_config.bind_voice_top_3,
+            &m_config.bind_voice_top_4, &m_config.bind_voice_top_5, &m_config.bind_voice_mid_1,
+            &m_config.bind_voice_mid_2, &m_config.bind_voice_mid_3, &m_config.bind_voice_mid_4,
+            &m_config.bind_voice_mid_5, &m_config.bind_voice_bot_1, &m_config.bind_voice_bot_2,
+            &m_config.bind_voice_bot_3, &m_config.bind_voice_bot_4, &m_config.bind_voice_bot_5};
+        std::array<std::string, ui::k_voice_grid_size> names;
+        for (std::size_t i = 0; i < ui::k_voice_grid_size; ++i) {
+            names[i] = bindings[i]->primary.empty() ? bindings[i]->secondary : bindings[i]->primary;
+        }
+        return names;
+    }
+
     /// \brief The router's context for `routed`, from the live state.
     [[nodiscard]] RouteContext routeContext(ShellEvent const& routed,
                                             ReleaseBindings const& release) const {
@@ -305,7 +326,7 @@ class Frame {
         context.team_count = m_s.funnel.join_funnel.team_count;
         context.window_width = m_in.window_width;
         context.window_height = m_in.window_height;
-        context.voice_availability = ui::voiceMenuAvailability(m_view.poll.state);
+        context.voice_availability = voiceAvailability();
         context.killcam_bindings = &release.killcam;
         context.play_release_bindings = &release.play_release;
         auto const* const press = std::get_if<MouseButtonEvent>(&routed);
@@ -856,8 +877,8 @@ class Frame {
             m_s.funnel.spawn_exit_refused_at_ns.has_value() &&
             m_in.now_ns - *m_s.funnel.spawn_exit_refused_at_ns < ui::k_spawn_exit_nag_ns;
         if (m_s.routing.voice_menu.has_value()) {
-            labels.voice_menu = ui::voiceMenuView(*m_s.routing.voice_menu,
-                                                  ui::voiceMenuAvailability(m_view.poll.state));
+            labels.voice_menu = ui::voiceMenuView(*m_s.routing.voice_menu, voiceAvailability(),
+                                                  voiceGridKeyNames());
         } else {
             GameConfig::Binding const& menu_key = m_config.bind_voice_menu;
             bool const menu_reachable = voiceMenuAllowed(
