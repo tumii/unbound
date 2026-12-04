@@ -1027,7 +1027,7 @@ int main(int argc, char** argv) {
                     }
                     unbound::app::drawVoiceMenu(
                         unbound::ui::voiceMenuView(*script.voice_menu,
-                                                   unbound::ui::voiceMenuAvailability(script.poll),
+                                                   unbound::tools::stagedVoiceAvailability(script),
                                                    grid_keys),
                         voice_rect);
                 } else {

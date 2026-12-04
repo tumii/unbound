@@ -2205,6 +2205,103 @@ TEST(FitHudLinesTest, IsIdempotentAtOddLogicalViewports) {
     }
 }
 
+// -- fitHudLines: the voice menu in the bars' B edge ---------------------------------------------
+
+// `lines` with the voice_menu element moved horizontally so its left edge lies `dx` px right of
+// the unfitted speed_l rect's right edge (negative: overlapping the bar column).
+std::array<std::string, 64> withVoiceMenuRightOfSpeedL(std::array<std::string, 64> lines, float dx,
+                                                       float w, float h) {
+    std::optional<std::size_t> const i = indexOfName(lines, "voice_menu");
+    if (!i) {
+        ADD_FAILURE() << "no enabled voice_menu";
+        return lines;
+    }
+    HudRect const bar = rectOfName(lines, "speed_l", w, h);
+    HudElement e = parseOk(lines[*i]);
+    e.offset_x += bar.x + bar.w + dx - resolveHudRect(e, w, h, 0, 0).x;
+    lines[*i] = serializeHudElement(e);
+    return lines;
+}
+
+void expectSameBars(std::array<std::string, 64> const& a, std::array<std::string, 64> const& b,
+                    float w, float h) {
+    for (std::string_view const name : {"speed_l", "speed_r"}) {
+        HudRect const ra = rectOfName(fitHudLines(a, w, h).lines, name, w, h);
+        HudRect const rb = rectOfName(fitHudLines(b, w, h).lines, name, w, h);
+        EXPECT_FLOAT_EQ(ra.y, rb.y) << name << " at " << w << "x" << h;
+        EXPECT_FLOAT_EQ(ra.h, rb.h) << name << " at " << w << "x" << h;
+    }
+}
+
+TEST(FitHudLinesVoiceMenuTest, ShippedBarsEndOneFitGapAboveTheVoiceMenu) {
+    std::array<std::string, 64> const input = fileHudLines();
+    for (auto const& [w, h] : k_fit_sizes) {
+        HudFit const fit = fitHudLines(input, w, h);
+        HudRect const menu = rectOfName(fit.lines, "voice_menu", w, h);
+        for (std::string_view const name : {"speed_l", "speed_r"}) {
+            HudRect const bar = rectOfName(fit.lines, name, w, h);
+            EXPECT_FLOAT_EQ(bar.y + bar.h, menu.y - k_fit_gap_px)
+                << name << " at " << w << "x" << h;
+        }
+    }
+}
+
+TEST(FitHudLinesVoiceMenuTest, TheVoiceMenuItselfIsNeverChanged) {
+    std::array<std::string, 64> const input = fileHudLines();
+    std::optional<std::size_t> const i = indexOfName(input, "voice_menu");
+    ASSERT_TRUE(i.has_value());
+    for (auto const& [w, h] : k_fit_sizes) {
+        EXPECT_EQ(fitHudLines(input, w, h).lines[*i], input[*i]) << w << "x" << h;
+    }
+}
+
+TEST(FitHudLinesVoiceMenuTest, ADisabledVoiceMenuLeavesTheBarsToTheGroupsAlone) {
+    std::array<std::string, 64> const input = fileHudLines();
+    std::array<std::string, 64> const disabled = withDisabled(input, "voice_menu");
+    std::array<std::string, 64> const absent = withoutName(input, "voice_menu");
+    for (auto const& [w, h] : k_fit_sizes) {
+        expectSameBars(disabled, absent, w, h);
+        float const groups_top = std::min(rectOfName(input, "status_box", w, h).y,
+                                          rectOfName(input, "weapons_box", w, h).y);
+        HudRect const bar = rectOfName(fitHudLines(disabled, w, h).lines, "speed_l", w, h);
+        EXPECT_LT(bar.y + bar.h, groups_top) << w << "x" << h;
+    }
+}
+
+TEST(FitHudLinesVoiceMenuTest, AVoiceMenuRightOfTheBarColumnIsIgnored) {
+    std::array<std::string, 64> const input = fileHudLines();
+    std::array<std::string, 64> const absent = withoutName(input, "voice_menu");
+    for (auto const& [w, h] : k_fit_sizes) {
+        // Touching edges do not overlap; clearly clear of the column neither.
+        for (float const dx : {0.0f, 16.0f}) {
+            expectSameBars(withVoiceMenuRightOfSpeedL(input, dx, w, h), absent, w, h);
+        }
+    }
+}
+
+TEST(FitHudLinesVoiceMenuTest, AVoiceMenuOnePixelIntoTheBarColumnBoundsTheBars) {
+    std::array<std::string, 64> const input = fileHudLines();
+    for (auto const& [w, h] : k_fit_sizes) {
+        std::array<std::string, 64> const lines = withVoiceMenuRightOfSpeedL(input, -1.0f, w, h);
+        HudFit const fit = fitHudLines(lines, w, h);
+        HudRect const menu = rectOfName(fit.lines, "voice_menu", w, h);
+        HudRect const bar = rectOfName(fit.lines, "speed_l", w, h);
+        EXPECT_FLOAT_EQ(bar.y + bar.h, menu.y - k_fit_gap_px) << w << "x" << h;
+    }
+}
+
+TEST(FitHudLinesVoiceMenuTest, IsIdempotentWithTheVoiceMenuShippedDisabledOrMoved) {
+    std::array<std::string, 64> const input = fileHudLines();
+    for (auto const& [w, h] : k_fit_sizes) {
+        for (std::array<std::string, 64> const& lines :
+             {input, withDisabled(input, "voice_menu"),
+              withVoiceMenuRightOfSpeedL(input, 16.0f, w, h)}) {
+            HudFit const once = fitHudLines(lines, w, h);
+            EXPECT_EQ(fitHudLines(once.lines, w, h).lines, once.lines) << w << "x" << h;
+        }
+    }
+}
+
 // -- fitHudLines: event log height rule --------------------------------------------------------
 
 // A minimap at the top-left (so the bars have a top limit) and a right speed bar whose authored

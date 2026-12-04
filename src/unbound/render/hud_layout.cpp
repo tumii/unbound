@@ -895,11 +895,21 @@ HudFit fitHudLines(std::array<std::string, 64> const& lines, float viewport_w, f
             HudRect const r = edge_rect_of(input[*minimap].element);
             return r.y + r.h;
         }();
-        float const cy =
-            anchorPoint(input[speed_l.value_or(*speed_r)].element, viewport_w, viewport_h).y;
+        HudElement const& lead_bar = input[speed_l.value_or(*speed_r)].element;
+        float const cy = anchorPoint(lead_bar, viewport_w, viewport_h).y;
+        float const bottom_limit = [&] {
+            auto const menu = std::ranges::find_if(input, [](FitCandidate const& c) {
+                return c.element.type == HudElementType::k_voice_menu;
+            });
+            if (menu == input.end()) return groups_top;
+            HudRect const m = rect_of(menu->element);
+            HudRect const b = rect_of(lead_bar);
+            if (m.x >= b.x + b.w || b.x >= m.x + m.w) return groups_top;
+            return std::min(groups_top, m.y);
+        }();
         // ISSUE 26-11-10-20 Speed-bar captions sit outside the 16 px fit gap
         float const height =
-            (2.0f * std::min(cy - top_limit, groups_top - cy)) - (2.0f * k_hud_fit_gap_px);
+            (2.0f * std::min(cy - top_limit, bottom_limit - cy)) - (2.0f * k_hud_fit_gap_px);
         for (std::optional<std::size_t> const bar : {speed_l, speed_r}) {
             if (!bar.has_value()) continue;
             if (height < k_hud_fit_min_length_px) {
@@ -1223,7 +1233,7 @@ std::array<std::string, 64> defaultHudLines() {
     // Two vertical speed bars, one at the vertical centre of each side edge; drawBarElement draws
     // the unit caption directly below a bar.
     HudElement speed_l;
-    place(speed_l, HudElementType::k_bar, "speed_l", HudAnchor::k_left, 8.0f, 0.0f, 28.0f, 256.0f);
+    place(speed_l, HudElementType::k_bar, "speed_l", HudAnchor::k_left, 8.0f, 0.0f, 28.0f, 168.0f);
     speed_l.stat = HudBarStat::k_speed;
     speed_l.horizontal = false;
     lines[next++] = serializeHudElement(speed_l);
@@ -1322,13 +1332,13 @@ std::array<std::string, 64> defaultHudLines() {
     // The kill/join/flag event feed fills the top-right corner, at the HUD caption size.
     HudElement eventlog;
     place(eventlog, HudElementType::k_eventlog, "eventlog", HudAnchor::k_top_right, -8.0f, 8.0f,
-          396.0f, 208.0f);
+          396.0f, 252.0f);
     eventlog.font_px = k_hud_row_caption_font_px;
     lines[next++] = serializeHudElement(eventlog);
 
     HudElement voice_menu;
-    place(voice_menu, HudElementType::k_voice_menu, "voice_menu", HudAnchor::k_bottom_left, 52.0f,
-          -136.0f, 240.0f, 120.0f);
+    place(voice_menu, HudElementType::k_voice_menu, "voice_menu", HudAnchor::k_bottom_left, 8.0f,
+          -136.0f, 408.0f, 124.0f);
     lines[next++] = serializeHudElement(voice_menu);
 
     return lines;

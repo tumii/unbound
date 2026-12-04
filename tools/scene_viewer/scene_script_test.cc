@@ -18,10 +18,12 @@
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/self_view.hpp"
 #include "src/unbound/render/suit_model.hpp"
+#include "src/unbound/ui/voice_menu.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/game/player_role.hpp"
 #include "unbound/game/poll_state.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/state/controls.hpp"
@@ -51,6 +53,7 @@ using unbound::tools::SceneMenu;
 using unbound::tools::SceneScript;
 using unbound::tools::SceneSpawn;
 using unbound::tools::SceneStructureKind;
+using unbound::tools::stagedVoiceAvailability;
 using unbound::weapon::ImpactBehavior;
 using unbound::weapon::PayloadType;
 using unbound::weapon::WeaponType;
@@ -142,6 +145,112 @@ TEST(ParseSceneArgsTest, VoiceMenuRejectsALeafAnUnknownAnEmptyAndARolePath) {
             parseSceneArgs({"--out", "/tmp/s", "--voice-menu", path});
         ASSERT_TRUE(std::holds_alternative<std::string>(result)) << path;
         EXPECT_NE(std::get<std::string>(result).find("--voice-menu"), std::string::npos);
+    }
+}
+
+// -- --voice-role and the deferred --voice-menu check ---------------------
+
+TEST(ParseSceneArgsTest, VoiceRoleAbsentIsNoRole) {
+    std::variant<SceneScript, std::string> const none = parseSceneArgs({"--out", "/tmp/s"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(none));
+    EXPECT_FALSE(std::get<SceneScript>(none).voice_role.has_value());
+}
+
+TEST(ParseSceneArgsTest, VoiceRoleTakesEachOfTheFiveValues) {
+    using unbound::PlayerRole;
+    for (auto const& [word, role] :
+         {std::pair{"flex", PlayerRole::k_flex}, std::pair{"capper", PlayerRole::k_capper},
+          std::pair{"offense", PlayerRole::k_offense}, std::pair{"defense", PlayerRole::k_defense},
+          std::pair{"on_flag", PlayerRole::k_on_flag}}) {
+        std::variant<SceneScript, std::string> const result =
+            parseSceneArgs({"--out", "/tmp/s", "--voice-role", word});
+        ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << word;
+        EXPECT_EQ(std::get<SceneScript>(result).voice_role, std::optional<PlayerRole>{role})
+            << word;
+    }
+}
+
+TEST(ParseSceneArgsTest, VoiceRoleRejectsAnUnknownValueWithTheDocumentedError) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--voice-role", "pilot"});
+    ASSERT_TRUE(std::holds_alternative<std::string>(result));
+    EXPECT_NE(std::get<std::string>(result).find("unknown --voice-role 'pilot'"),
+              std::string::npos);
+}
+
+// Parses `--voice-menu path` with `--voice-role role` (no role flag when empty), the role flag
+// first or last.
+std::variant<SceneScript, std::string> parseMenuWithRole(std::string_view path,
+                                                         std::string_view role, bool role_first) {
+    std::vector<std::string_view> args{"--out", "/tmp/s"};
+    std::vector<std::string_view> const menu{"--voice-menu", path};
+    std::vector<std::string_view> role_args;
+    if (!role.empty()) role_args = {"--voice-role", role};
+    std::vector<std::string_view> const& first = role_first ? role_args : menu;
+    std::vector<std::string_view> const& second = role_first ? menu : role_args;
+    args.insert(args.end(), first.begin(), first.end());
+    args.insert(args.end(), second.begin(), second.end());
+    return parseSceneArgs(args);
+}
+
+void expectMenuRefused(std::string_view path, std::string_view role) {
+    for (bool const role_first : {true, false}) {
+        auto const result = parseMenuWithRole(path, role, role_first);
+        ASSERT_TRUE(std::holds_alternative<std::string>(result))
+            << path << " with role '" << role << "' first=" << role_first;
+        EXPECT_NE(
+            std::get<std::string>(result).find("invalid --voice-menu '" + std::string(path) + "'"),
+            std::string::npos)
+            << std::get<std::string>(result);
+    }
+}
+
+void expectMenuAccepted(std::string_view path, std::string_view role) {
+    for (bool const role_first : {true, false}) {
+        auto const result = parseMenuWithRole(path, role, role_first);
+        ASSERT_TRUE(std::holds_alternative<SceneScript>(result))
+            << path << " with role '" << role << "' first=" << role_first << ": "
+            << std::get<std::string>(result);
+        EXPECT_EQ(std::get<SceneScript>(result).voice_menu, std::optional<std::string>{path});
+    }
+}
+
+TEST(ParseSceneArgsTest, RolePageIsRefusedWithoutARoleAndWithFlexInEitherOrder) {
+    expectMenuRefused("VR", "");
+    expectMenuRefused("VR", "flex");
+}
+
+TEST(ParseSceneArgsTest, RolePageIsAcceptedWithEachRoleThatHasOneInEitherOrder) {
+    for (std::string_view const role : {"capper", "offense", "defense", "on_flag"}) {
+        expectMenuAccepted("VR", role);
+    }
+}
+
+TEST(ParseSceneArgsTest, RoleSubPagesAreAcceptedOnlyWithCapper) {
+    for (std::string_view const path : {"VRW", "VRWS"}) {
+        expectMenuAccepted(path, "capper");
+        for (std::string_view const role : {"", "flex", "offense", "defense", "on_flag"}) {
+            expectMenuRefused(path, role);
+        }
+    }
+}
+
+TEST(StagedVoiceAvailabilityTest, IsThePollsAvailabilityWithTheStagedRole) {
+    for (std::vector<std::string_view> const& extra :
+         {std::vector<std::string_view>{},
+          {"--poll", "vote"},
+          {"--poll", "ready"},
+          {"--voice-role", "capper"},
+          {"--poll", "ready", "--voice-role", "defense"}}) {
+        std::vector<std::string_view> args{"--out", "/tmp/s"};
+        args.insert(args.end(), extra.begin(), extra.end());
+        auto const result = parseSceneArgs(args);
+        ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+        SceneScript const& script = std::get<SceneScript>(result);
+        unbound::ui::VoiceMenuAvailability expected =
+            unbound::ui::voiceMenuAvailability(script.poll);
+        expected.role = script.voice_role;
+        EXPECT_EQ(stagedVoiceAvailability(script), expected);
     }
 }
 
