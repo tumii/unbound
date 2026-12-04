@@ -118,8 +118,9 @@ float drawVoiceText(ImDrawList* draw_list, ImFont* font, float font_px, float x,
     return x;
 }
 
-/// \brief [`line`, `line_end`) shortened by whole characters until it and `mark` together are at
-///   most `width` px wide at `font_px`, trailing spaces removed, with `mark` appended.
+/// \brief [`line`, `line_end`) shortened until it and `mark` together are at most `width` px
+///   wide at `font_px`, with `mark` appended: cut back to the last whole space-bounded word that
+///   fits, or by whole characters when not even the first word fits. Trailing spaces are removed.
 std::string voiceCutLine(ImFont* font, float font_px, char const* line, char const* line_end,
                          std::string_view mark, float width) {
     float const mark_w =
@@ -129,6 +130,12 @@ std::string voiceCutLine(ImFont* font, float font_px, char const* line, char con
            (end[-1] == ' ' ||
             font->CalcTextSizeA(font_px, FLT_MAX, 0.0f, line, end).x + mark_w > width)) {
         --end;
+    }
+    if (end < line_end && *end != ' ') {
+        char const* word_end = end;
+        while (word_end > line && word_end[-1] != ' ') --word_end;
+        while (word_end > line && word_end[-1] == ' ') --word_end;
+        if (word_end > line) end = word_end;
     }
     return std::string(line, end) + std::string(mark);
 }
