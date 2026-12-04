@@ -39,11 +39,26 @@ namespace unbound::app {
 ///   darker backdrop). Reads `ImGui::GetIO().DisplaySize` for its size.
 void drawModalDim();
 
-/// \brief Draws the open voice menu as one ImGui window over `rect` (logical UI px): the HUD
-///   panel background (k_hud_panel_bg_alpha), the title row, then one row "[<key>] <label>"
-///   per VoiceMenuRow; rows below rect's bottom are not drawn. Takes no input. Called by main.cpp
-///   after the chat overlay when FrameLabels::voice_menu is set and voiceMenuElement(active layout)
-///   is enabled, with resolveHudRect of that element; by the scene viewer the same way.
+/// \brief The voice menu's font size, logical px.
+inline constexpr float k_voice_menu_font_px = 10.0f;
+
+/// \brief Draws the open voice menu as one input-transparent ImGui window over `rect` (logical
+///   UI px) at k_voice_menu_font_px: the HUD panel background (k_hud_panel_bg_alpha); the title
+///   row; three grid rows of five cells, each two text lines tall, the cell at index r * 5 + c
+///   holding the view row whose ui::voiceGridIndex(letter) is that index ("[key] label" wrapped
+///   at spaces to the cell width over at most two lines, the rest dropped, an over-wide word
+///   clipped at the cell edge; no row: an empty cell); then, only when the view has a 'Y', 'N' or
+///   '0' row (any row whose letter has no grid index), one line with those rows in view order,
+///   each "[key] label", 12 px apart, clipped at the rect's right padding. Nothing is drawn
+///   outside rect, and a row that would reach below rect's bottom padding is not drawn.
+/// \detail A text line is font + 3 px tall; the cells of a row are 4 px apart and share the
+///   width between the window paddings equally. "[key]" is never broken, also when the key name
+///   holds a space ("[Mouse 4]"), and is drawn in an amber accent, the label in the ImGui text
+///   colour. A cell with a row has a dark backdrop, an empty cell a fainter one, so all fifteen
+///   positions show on every page; an empty view (no title, no rows) draws the box with fifteen
+///   empty cells. Called by main.cpp after the chat overlay when FrameLabels::voice_menu is set
+///   and voiceMenuElement(active layout) is enabled, with resolveHudRect of that element; by the
+///   scene viewer the same way.
 void drawVoiceMenu(ui::VoiceMenuView const& view, render::HudRect rect);
 
 /// \brief Draws the poll panel as one input-transparent ImGui window over `rect` (logical UI
