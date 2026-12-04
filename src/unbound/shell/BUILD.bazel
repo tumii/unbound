@@ -14,6 +14,7 @@ cc_library(
     srcs = ["keys.cpp"],
     hdrs = ["keys.hpp"],
     visibility = ["//visibility:public"],
+    deps = ["//src/unbound/ui:voice_grid"],
 )
 
 cc_test(
@@ -21,6 +22,7 @@ cc_test(
     srcs = ["keys_test.cc"],
     deps = [
         ":keys",
+        "//src/unbound/ui:voice_grid",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

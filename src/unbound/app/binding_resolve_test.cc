@@ -5,12 +5,17 @@
 #include <SDL3/SDL.h>
 #include <gtest/gtest.h>
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
+#include <optional>
+#include <string>
 
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/input/bindings.hpp"
 #include "src/unbound/input/keymap.hpp"
 #include "src/unbound/shell/keys.hpp"
+#include "src/unbound/ui/voice_grid.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
@@ -123,6 +128,67 @@ TEST(ResolveShellBindingsTest, LoadoutIndexIIsBindLoadoutIPlusOne) {
     EXPECT_TRUE(shell::matches(bindings.loadout[0], shell::k_key_1));
     EXPECT_TRUE(shell::matches(bindings.loadout[8], shell::k_key_9));
     EXPECT_FALSE(shell::matches(bindings.loadout[0], shell::k_key_9));
+}
+
+// -- voice grid -------------------------------------------------------------
+
+// The 15 voice-grid fields in the grid-index order the keys.hpp doc names.
+std::array<GameConfig::Binding GameConfig::*, ui::k_voice_grid_size> voiceGridFields() {
+    return {&GameConfig::bind_voice_top_1, &GameConfig::bind_voice_top_2,
+            &GameConfig::bind_voice_top_3, &GameConfig::bind_voice_top_4,
+            &GameConfig::bind_voice_top_5, &GameConfig::bind_voice_mid_1,
+            &GameConfig::bind_voice_mid_2, &GameConfig::bind_voice_mid_3,
+            &GameConfig::bind_voice_mid_4, &GameConfig::bind_voice_mid_5,
+            &GameConfig::bind_voice_bot_1, &GameConfig::bind_voice_bot_2,
+            &GameConfig::bind_voice_bot_3, &GameConfig::bind_voice_bot_4,
+            &GameConfig::bind_voice_bot_5};
+}
+
+TEST(VoiceGridConfigTest, DefaultsAreTheCanonicalLettersByPosition) {
+    GameConfig const d{};
+    auto const fields = voiceGridFields();
+    for (std::size_t i = 0; i < ui::k_voice_grid_size; ++i) {
+        EXPECT_EQ((d.*fields[i]).primary, std::string(1, ui::k_voice_grid_letters[i])) << i;
+        EXPECT_EQ((d.*fields[i]).secondary, "") << i;
+    }
+}
+
+TEST(ResolveShellBindingsTest, BindVoiceMid3IsVoiceGridSeven) {
+    GameConfig config;
+    config.bind_voice_mid_3 = GameConfig::Binding{"K", ""};
+    shell::ShellBindings const bindings = resolveShellBindings(config);
+    EXPECT_TRUE(
+        shell::matches(bindings.voice_grid[7], static_cast<shell::KeyCode>(SDL_SCANCODE_K)));
+}
+
+TEST(ResolveShellBindingsTest, EachVoiceGridFieldLandsAtItsGridIndex) {
+    auto const fields = voiceGridFields();
+    for (std::size_t i = 0; i < ui::k_voice_grid_size; ++i) {
+        GameConfig config;
+        config.*fields[i] = GameConfig::Binding{"F12", ""};
+        shell::ShellBindings const bindings = resolveShellBindings(config);
+        auto const f12 = static_cast<shell::KeyCode>(SDL_SCANCODE_F12);
+        for (std::size_t j = 0; j < ui::k_voice_grid_size; ++j) {
+            EXPECT_EQ(shell::matches(bindings.voice_grid[j], f12), i == j) << i << " " << j;
+        }
+    }
+}
+
+// The default config resolved and read through voiceMenuKeyOf, as the menu will.
+TEST(ResolveShellBindingsTest, DefaultVoiceGridGivesEachPositionsLetter) {
+    shell::ShellBindings const bindings = resolveShellBindings(GameConfig{});
+    for (char const letter : ui::k_voice_grid_letters) {
+        auto const key = static_cast<shell::KeyCode>(SDL_SCANCODE_A + (letter - 'A'));
+        EXPECT_EQ(shell::voiceMenuKeyOf(key, bindings.voice_grid), std::optional<char>{letter});
+    }
+    EXPECT_EQ(shell::voiceMenuKeyOf(shell::k_key_1, bindings.voice_grid), std::optional<char>{'1'});
+    EXPECT_EQ(shell::voiceMenuKeyOf(shell::k_key_0, bindings.voice_grid), std::optional<char>{'0'});
+    EXPECT_EQ(shell::voiceMenuKeyOf(shell::k_key_y, bindings.voice_grid), std::optional<char>{'Y'});
+    EXPECT_EQ(shell::voiceMenuKeyOf(shell::k_key_n, bindings.voice_grid), std::optional<char>{'N'});
+    EXPECT_FALSE(
+        shell::voiceMenuKeyOf(static_cast<shell::KeyCode>(SDL_SCANCODE_H), bindings.voice_grid)
+            .has_value());
+    EXPECT_FALSE(shell::voiceMenuKeyOf(shell::k_key_escape, bindings.voice_grid).has_value());
 }
 
 // -- Smoke: config override -> resolved binding -> wheel notch -> mapper ----
