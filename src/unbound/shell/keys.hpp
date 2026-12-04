@@ -6,6 +6,8 @@
 #include <cstdint>
 #include <optional>
 
+#include "src/unbound/ui/voice_grid.hpp"
+
 namespace unbound::shell {
 
 /// \brief An SDL-free key code: numerically an SDL_Scancode (the app's SDL boundary
@@ -23,6 +25,9 @@ inline constexpr KeyCode k_key_e = 8;
 inline constexpr KeyCode k_key_q = 20;
 inline constexpr KeyCode k_key_s = 22;
 inline constexpr KeyCode k_key_w = 26;
+/// \brief The vote keys the voice menu reads (SDL_SCANCODE_Y, SDL_SCANCODE_N).
+inline constexpr KeyCode k_key_y = 28;
+inline constexpr KeyCode k_key_n = 17;
 /// \brief Space (SDL_SCANCODE_SPACE).
 inline constexpr KeyCode k_key_space = 44;
 /// \brief The letter-row digit keys 1 .. 9 (SDL_SCANCODE_1 .. SDL_SCANCODE_9, consecutive).
@@ -126,7 +131,8 @@ struct ResolvedKey {
 [[nodiscard]] bool matchesButton(ResolvedKey const& binding, MouseButton button);
 
 /// \brief Every non-gameplay binding the shell matches, one ResolvedKey each, named after its
-///   GameConfig field minus the `bind_` prefix; `loadout[i]` is `bind_loadout_<i + 1>`.
+///   GameConfig field minus the `bind_` prefix; `loadout[i]` is `bind_loadout_<i + 1>` and
+///   `voice_grid[i]` is the voice-grid binding at grid index i.
 /// \detail The gameplay bindings (movement, weapons, FOV, trajectory preview, marker laser) are
 ///   levels sampled through InputBindings (input/bindings.hpp), not shell keys.
 struct ShellBindings {
@@ -166,6 +172,20 @@ struct ShellBindings {
     ResolvedKey spec_toggle_free;
     ResolvedKey spec_next;
     std::array<ResolvedKey, 9> loadout{};
+    /// \brief bind_voice_top_1..5, bind_voice_mid_1..5, bind_voice_bot_1..5 at grid index
+    ///   row * 5 + column (top_<c> at c - 1, mid_<c> at 4 + c, bot_<c> at 9 + c).
+    std::array<ResolvedKey, ui::k_voice_grid_size> voice_grid{};
 };
+
+/// \brief The voice menu's canonical key for `key`: a grid letter, a digit, 'Y' or 'N'. Pure.
+/// \detail In this order: ui::k_voice_grid_letters[i] for the lowest i with
+///   matches(grid[i], key); else '1'..'9' for k_key_1..k_key_9 and '0' for k_key_0 (fixed, not
+///   bindable); else 'Y' for k_key_y and 'N' for k_key_n (fixed vote keys); else nullopt (every
+///   other key, k_key_unknown included). Mouse buttons are not keys: a grid binding's mouse_mask
+///   is ignored, so a binding with only a mouse mask matches no key. A key bound to a grid
+///   position yields that position's letter even when it is also a digit, Y or N; a key bound to
+///   several positions yields the letter of the lowest index.
+[[nodiscard]] std::optional<char> voiceMenuKeyOf(
+    KeyCode key, std::array<ResolvedKey, ui::k_voice_grid_size> const& grid);
 
 }  // namespace unbound::shell
