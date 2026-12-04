@@ -30,6 +30,14 @@ cc_test(
     ],
 )
 
+# The voice menu's 3x5 key grid: its canonical letters by grid position. Header-only, no deps,
+# so the shell's key vocabulary and the voice menu both read it.
+cc_library(
+    name = "voice_grid",
+    hdrs = ["voice_grid.hpp"],
+    visibility = ["//visibility:public"],
+)
+
 # Pure screen-space ring geometry for the spawn-selection marker (min pixel
 # width so it never thins out) plus the click/drag-to-face pick geometry;
 # renderer-free, unit-tested.
