@@ -166,7 +166,8 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
                     state.voice_menu.reset();
                     return fired(RouteConsumer::k_shell, {}, std::nullopt);
                 }
-                std::optional<char> const letter = letterOf(key_event->key);
+                std::optional<char> const letter =
+                    voiceMenuKeyOf(key_event->key, bindings.voice_grid);
                 ui::VoiceMenuStep const menu_step =
                     letter.has_value()
                         ? ui::stepVoiceMenu(*state.voice_menu, *letter, context.voice_availability)

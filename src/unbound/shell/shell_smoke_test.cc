@@ -522,6 +522,9 @@ TEST_F(ShellSmokeTest, VoiceMenuVgsIssuesOneRequestAndMasksTheSelectingKey) {
     constexpr KeyCode k_v = 25;
     constexpr auto k_back = static_cast<std::size_t>(InputAction::k_move_back);
     m_bindings.voice_menu.keys[0] = k_v;
+    for (std::size_t i = 0; i < ui::k_voice_grid_size; ++i) {
+        m_bindings.voice_grid[i].keys[0] = k_key_a + (ui::k_voice_grid_letters[i] - 'A');
+    }
     m_input_bindings.actions[k_back].keys[0] = k_s;
     m_state.screen.app_mode = AppMode::k_playing;
     ShellOutputs const settle = frame(view(true));

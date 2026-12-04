@@ -418,12 +418,14 @@ void beginRouteFrame(RoutingState& state);
 ///   - k_voice_menu: a key up goes on (k_start already released it). While the
 ///     menu is open: a repeat key down whose key is in voice_menu_keys ends the event (no
 ///     command), any other repeat goes on; a non-repeat Escape down closes the menu and ends the
-///     event; a non-repeat key down whose letterOf gives a letter that stepVoiceMenu (called
-///     with context.voice_availability) turns into VoiceMenuDescend moves the menu to its path,
+///     event; a non-repeat key down whose voiceMenuKeyOf(key, in.bindings->voice_grid) gives a
+///     key that stepVoiceMenu (called with the open path and context.voice_availability) turns
+///     into VoiceMenuDescend moves the menu to its path,
 ///     adds the key to voice_menu_keys and ends, into VoiceMenuSay gives SayVoiceLine{call}, closes
 ///     the menu, adds the key and ends, and into VoiceMenuAct gives SendPollAction{action},
 ///     closes the menu, adds the key and ends; any other
-///     non-repeat key down (no letter, or VoiceMenuMiss) closes the menu and goes on. Button,
+///     non-repeat key down (no voiceMenuKeyOf key, or VoiceMenuMiss) closes the menu and goes
+///     on. Button,
 ///     motion, wheel and text events go on and leave the menu as it is. Captured events have
 ///     consumer k_shell. A key is added to voice_menu_keys at most once.
 ///   - k_chat_open: a chat or team-chat key down, outside a replay and with no

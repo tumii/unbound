@@ -1274,7 +1274,12 @@ constexpr VoiceCall k_vgs_call{VoiceLineId::k_shazbot, VoiceAudience::k_all,
 
 class VoiceMenuRoutingTest : public RoutingTest {
    protected:
-    VoiceMenuRoutingTest() { m_bindings.voice_menu = key(k_v); }
+    VoiceMenuRoutingTest() {
+        m_bindings.voice_menu = key(k_v);
+        for (std::size_t i = 0; i < ui::k_voice_grid_size; ++i) {
+            m_bindings.voice_grid[i] = key(k_key_a + (ui::k_voice_grid_letters[i] - 'A'));
+        }
+    }
 
     static KeyEvent up(KeyCode code) { return KeyEvent{.key = code, .down = false}; }
 
