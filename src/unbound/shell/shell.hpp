@@ -149,8 +149,9 @@ struct FrameLabels {
     std::optional<ui::VoiceMenuView> voice_menu;
     /// ui::pollPanelView of the session's poll aged by FrameInputs::now_ns minus its
     /// received_at_ns (floored at 0), with voiceMenuAllowed as menu_reachable and the voice-menu
-    /// binding's name (its primary key, else its secondary); nullopt while the voice menu is open
-    /// or the poll holds nothing.
+    /// binding's name (its primary key, else its secondary) as menu_key_name, the voice grid's W
+    /// position's name (bind_voice_top_2's primary, else its secondary) as ready_key_name;
+    /// nullopt while the voice menu is open or the poll holds nothing.
     std::optional<ui::PollPanelView> poll_panel;
     /// The summary screen's tag to draw: MatchSummaryScreenState::shown when matchSummaryDrawn
     /// holds over this frame's gates (Tab held, settings, loadout screen, chat, app mode, the
