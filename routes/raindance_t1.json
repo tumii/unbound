@@ -1,0 +1,73 @@
+{
+  "approach_mm": [
+    [
+      -303390,
+      -87110
+    ],
+    [
+      -219463,
+      264064
+    ]
+  ],
+  "enemy_arrive_dz_mm": 1500,
+  "home_arrive_dz_mm": 937,
+  "limits": {
+    "max_yaw_step": 655,
+    "min_leg_ticks": 50
+  },
+  "map": "raindance_t1",
+  "policies": [
+    {
+      "jet_off_pct": 20,
+      "jet_on_pct": 60,
+      "jump": "disc_45_behind",
+      "mode": "low"
+    },
+    {
+      "jet_off_pct": 20,
+      "jet_on_pct": 60,
+      "jump": "none",
+      "mode": "low"
+    },
+    {
+      "jet_off_pct": 20,
+      "jet_on_pct": 60,
+      "jump": "none",
+      "mode": "low"
+    },
+    {
+      "jet_off_pct": 20,
+      "jet_on_pct": 50,
+      "jump": "disc_45_behind",
+      "mode": "low"
+    }
+  ],
+  "return_mm": [],
+  "score": {
+    "capture_tick": 4349,
+    "end": "captured",
+    "end_armor": 360,
+    "grab_tick": 2497,
+    "max_hspeed_mm_s": 61736,
+    "min_gap_enemy_mm": 17,
+    "min_gap_home_mm": 0,
+    "start_armor": 500,
+    "ticks": 4350,
+    "tier": 5
+  },
+  "spawn_mm": [
+    -27813,
+    -403671
+  ],
+  "spawn_yaw_deg": 131,
+  "suit": "light",
+  "team": 1,
+  "weapons": [
+    "sword",
+    "disc_launcher_s",
+    "none",
+    "none",
+    "none",
+    "none"
+  ]
+}
