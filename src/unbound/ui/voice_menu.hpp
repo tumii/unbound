@@ -114,9 +114,9 @@ using VoiceMenuStep = std::variant<VoiceMenuMiss, VoiceMenuDescend, VoiceMenuSay
 [[nodiscard]] std::optional<std::string> voiceMenuPath(VoiceCall call);
 
 /// \brief The chat text of a delivered `call`: "[" + voiceMenuPath(call) + "] " +
-///   voiceLineDescription(call.line).text, e.g. "[VGS] Shazbot"; the text alone when
-///   voiceMenuPath is nullopt. Pure.
-/// \pre call.line < VoiceLineId::k_count.
+///   voiceCallText(call), e.g. "[VGS] Shazbot"; the text alone when voiceMenuPath is nullopt.
+///   Pure.
+/// \pre voiceCallWellFormed(call).
 [[nodiscard]] std::string voiceChatText(VoiceCall call);
 
 /// \brief One drawn row of the open menu.
