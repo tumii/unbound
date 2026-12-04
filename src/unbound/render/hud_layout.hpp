@@ -360,7 +360,10 @@ struct HudFit {
 ///   - `speed_l` and `speed_r` (each one that is present) both get height = 2*min(cy - T, B - cy)
 ///     - 2g, where cy is `speed_l`'s anchor point y (`speed_r`'s if `speed_l` is absent), T the
 ///     bottom edge (y + h) of `minimap` (0 if absent) and B the min top edge of groups `status`
-///     and `weapons` together (viewport_h if both are empty). Width unchanged.
+///     and `weapons` together and of the first enabled `voice_menu` element (by type, in line
+///     order) when its rect overlaps the bar's input rect horizontally (`speed_l`'s, else
+///     `speed_r`'s; touching edges do not overlap), viewport_h if none of these exists. Width
+///     unchanged. The voice menu itself is never changed.
 ///   - `chat`: offset_x moves so its rect's left edge = the fitted `speed_l` rect's right edge + g
 ///     (only when `speed_l` is present). Height unchanged.
 ///   - `eventlog`: only when `speed_r` is present, the event log's pivot is `top-left`, `top`
@@ -388,7 +391,8 @@ struct HudFit {
 ///   returns the same lines. Pure.
 ///   Guarantee, for the hud_element lines of the shipped file configs/default.hud.cfg (and so for
 ///   defaultHudLines()): for that layout (status/weapons groups, minimap,
-///   `speed_l`/`speed_r`, chat, eventlog in the top-right corner, keys above the compass), fitted
+///   `speed_l`/`speed_r`, chat, eventlog in the top-right corner, keys above the compass, the voice
+///   menu at the left edge), fitted
 ///   at any viewport of at least 1280x720 (any aspect), and also unfitted at any such viewport, no
 ///   two enabled sized elements that share no group intersect, with every weapons backdrop panel
 ///   taken at the height of the edge rule above.
@@ -487,7 +491,7 @@ struct CrosshairSet {
 
 /// \brief The shipped voice-menu element line, the same as configs/default.hud.cfg's.
 inline constexpr std::string_view k_default_voice_menu_line =
-    "type=voice_menu name=voice_menu anchor=bottom-left offset=52,-136 size=240,120";
+    "type=voice_menu name=voice_menu anchor=bottom-left offset=8,-136 size=408,124";
 
 /// \brief The element the voice menu draws in: `layout`'s first k_voice_menu element, enabled or
 ///   not; else the parse of k_default_voice_menu_line. Pure.

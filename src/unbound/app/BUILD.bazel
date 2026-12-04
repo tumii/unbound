@@ -470,6 +470,7 @@ cc_library(
         "//src/unbound/ui:join_flow",
         "//src/unbound/ui:poll_panel",
         "//src/unbound/ui:tutorial_view",
+        "//src/unbound/ui:voice_grid",
         "//src/unbound/ui:voice_menu",
         "//src/unbound/world:color_palette",
         "//unbound/common:types",
