@@ -736,6 +736,7 @@ TEST_F(ShellVoiceRoleTest, AnOpenRolePageClosesWhenTheRoleBecomesFlex) {
     EXPECT_FALSE(after.labels.voice_menu.has_value());
 }
 
+// ISSUE 26-12-04-04 this drops the role in beginFunnelFrame, not in syncFunnelFromView
 TEST_F(ShellVoiceRoleTest, ARoleDroppedByTheFunnelSyncClosesTheRolePageInThatFrame) {
     (void)frame(modeView(ModeKind::k_ctf));
     pickTeamAndRole(PlayerRole::k_capper);

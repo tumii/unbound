@@ -111,6 +111,7 @@ inline constexpr MouseButton k_button_x2 = 5;
 
 /// \brief The letter of a letter key: 'A' + (key - k_key_a) for SDL_SCANCODE_A..SDL_SCANCODE_Z
 ///   (4..29); nullopt for every other key. Pure.
+/// \todo ISSUE 26-12-04-02 letterOf has no production caller left
 [[nodiscard]] constexpr std::optional<char> letterOf(KeyCode key) {
     if (key < k_key_a || key > k_key_a + 25u) return std::nullopt;
     return static_cast<char>('A' + (key - k_key_a));
