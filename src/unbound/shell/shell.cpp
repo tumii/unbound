@@ -887,7 +887,8 @@ class Frame {
             labels.poll_panel = ui::pollPanelView(
                 m_view.poll.state,
                 std::max<std::int64_t>(0, m_in.now_ns - m_view.poll.received_at_ns), menu_reachable,
-                menu_key.primary.empty() ? menu_key.secondary : menu_key.primary);
+                menu_key.primary.empty() ? menu_key.secondary : menu_key.primary,
+                voiceGridKeyNames()[1]);
         }
         SummaryDrawGates summary_gates;
         summary_gates.tab_held = keyHeld(m_in.held_keys, k_key_tab);

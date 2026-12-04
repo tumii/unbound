@@ -1013,7 +1013,7 @@ int main(int argc, char** argv) {
             unbound::app::drawKillCamLabel(unbound::app::killCamLabel(*script.killcam_label));
         }
         std::optional<unbound::ui::PollPanelView> const poll_panel =
-            unbound::ui::pollPanelView(script.poll, 0, true, "V");
+            unbound::ui::pollPanelView(script.poll, 0, true, "V", "W");
         if (script.voice_menu.has_value() || poll_panel.has_value()) {
             unbound::render::HudElement const voice_element = unbound::render::voiceMenuElement(
                 hud.present ? hud.layout : unbound::render::HudLayout{});
