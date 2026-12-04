@@ -80,7 +80,8 @@ constexpr ImU32 k_voice_cell_color = IM_COL32(0, 0, 0, 120);
 constexpr ImU32 k_voice_empty_cell_color = IM_COL32(0, 0, 0, 40);
 /// \brief The gap between two grid cells, px.
 constexpr float k_voice_cell_gap_px = 4.0f;
-/// \brief The gap between two grid rows, and between the grid and the rows around it, px.
+/// \brief How much shorter than its grid row a cell's backdrop is, px: the dark line that parts
+///   two grid rows, taken from the row's spare height so the rows keep their pitch.
 constexpr float k_voice_row_gap_px = 1.0f;
 /// \brief The gap between two entries of the extra row, px.
 constexpr float k_voice_extra_gap_px = 12.0f;
@@ -142,7 +143,7 @@ void drawVoiceMenu(ui::VoiceMenuView const& view, render::HudRect rect) {
         draw_list->AddText(font, font_px, ImVec2(left, y), text_color, view.title.c_str());
         draw_list->PopClipRect();
     }
-    y += row_h + k_voice_row_gap_px;
+    y += row_h;
 
     std::array<ui::VoiceMenuRow const*, ui::k_voice_grid_size> cells{};
     std::vector<ui::VoiceMenuRow const*> extra;
@@ -158,12 +159,14 @@ void drawVoiceMenu(ui::VoiceMenuView const& view, render::HudRect rect) {
     float const cell_h = 2.0f * row_h;
     for (std::size_t i = 0; i < cells.size(); ++i) {
         std::size_t const column = i % ui::k_voice_grid_columns;
-        if (column == 0 && i > 0) y += cell_h + k_voice_row_gap_px;
+        if (column == 0 && i > 0) y += cell_h;
         if (y + cell_h > bottom) break;
-        float const x = left + static_cast<float>(column) * (cell_w + k_voice_cell_gap_px);
+        float const x =
+            std::round(left + static_cast<float>(column) * (cell_w + k_voice_cell_gap_px));
         draw_list->AddRectFilled(
-            ImVec2(std::round(x - k_voice_cell_bleed_left_px), y),
-            ImVec2(std::round(x + cell_w + k_voice_cell_bleed_right_px), y + cell_h),
+            ImVec2(x - k_voice_cell_bleed_left_px, y),
+            ImVec2(std::floor(x + cell_w) + k_voice_cell_bleed_right_px,
+                   y + cell_h - k_voice_row_gap_px),
             cells[i] != nullptr ? k_voice_cell_color : k_voice_empty_cell_color);
         if (cells[i] == nullptr) continue;
         std::string const text = "[" + cells[i]->key + "] " + cells[i]->label;
@@ -180,7 +183,7 @@ void drawVoiceMenu(ui::VoiceMenuView const& view, render::HudRect rect) {
         }
         draw_list->PopClipRect();
     }
-    y += cell_h + k_voice_row_gap_px;
+    y += cell_h;
 
     if (!extra.empty() && y + row_h <= bottom) {
         draw_list->PushClipRect(ImVec2(left, y), ImVec2(right, y + row_h), true);
