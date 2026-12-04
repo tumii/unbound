@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <cstddef>
 
+#include "unbound/game/voice_rules.hpp"
+
 namespace unbound::ui {
 
 namespace {
@@ -96,7 +98,7 @@ std::optional<std::string> voiceMenuPath(VoiceCall call) {
 }
 
 std::string voiceChatText(VoiceCall call) {
-    std::string const text{voiceLineDescription(call.line).text};
+    std::string const text = voiceCallText(call);
     std::optional<std::string> const path = voiceMenuPath(call);
     if (!path.has_value()) return text;
     return "[" + *path + "] " + text;
