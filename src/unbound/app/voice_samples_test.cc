@@ -79,5 +79,16 @@ TEST(LoadVoiceSamplesTest, AGarbageFileLeavesTheEntryEmpty) {
     EXPECT_FALSE(loadVoiceSamples(dir)[k_shazbot].has_value());
 }
 
+TEST(LoadVoiceSamplesTest, OnlyShazbotsEntryHasAClipWhenOnlyItsFileExists) {
+    fs::path const dir = freshDir("voice_samples_only_shazbot");
+    writeSample(dir, monoWav({16384, -16384, 0}));
+    ASSERT_TRUE(fs::exists(dir / "voice" / "shazbot.wav"));
+    VoiceSampleBank const bank = loadVoiceSamples(dir);
+    ASSERT_EQ(bank.size(), static_cast<std::size_t>(VoiceLineId::k_count));
+    for (std::size_t i = 0; i < bank.size(); ++i) {
+        EXPECT_EQ(bank[i].has_value(), i == k_shazbot) << i;
+    }
+}
+
 }  // namespace
 }  // namespace unbound::app

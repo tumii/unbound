@@ -653,6 +653,7 @@ cc_test(
         ":voice_menu",
         "//unbound/game:poll_state",
         "//unbound/game:voice_line",
+        "//unbound/game:voice_rules",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
