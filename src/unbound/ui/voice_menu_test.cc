@@ -748,6 +748,46 @@ TEST(VoiceChatTextTest, TheDocumentedExamples) {
     EXPECT_EQ(voiceChatText(k_vbs), "[VBS] Shazbot");
 }
 
+TEST(StepVoiceMenuTest, APathThatIsNotOpenMissesEveryKeyAndHasAnEmptyView) {
+    std::array<std::string, k_voice_grid_size> const keys = defaultGridKeys();
+    struct Case {
+        std::optional<PlayerRole> role;
+        std::string_view path;
+    };
+    for (Case const& c : {Case{std::nullopt, "VR"}, Case{PlayerRole::k_flex, "VR"},
+                          Case{PlayerRole::k_offense, "VRW"}, Case{PlayerRole::k_defense, "VRWS"},
+                          Case{PlayerRole::k_capper, ""}, Case{PlayerRole::k_capper, "VGS"},
+                          Case{PlayerRole::k_capper, "VRWW"}, Case{std::nullopt, "X"}}) {
+        VoiceMenuAvailability const a = withRole(c.role, true, true);
+        ASSERT_FALSE(voiceMenuOpen(c.path, a)) << c.path;
+        for (char const key : canonicalKeys()) {
+            EXPECT_TRUE(isMiss(stepVoiceMenu(c.path, key, a))) << c.path << key;
+        }
+        EXPECT_EQ(voiceMenuView(c.path, a, keys), VoiceMenuView{}) << c.path;
+    }
+}
+
+// Whether some walk from `page` under `a` reaches a Say.
+bool reachesSay(std::string const& page, VoiceMenuAvailability const& a) {
+    for (char const key : canonicalKeys()) {
+        VoiceMenuStep const step = stepVoiceMenu(page, key, a);
+        if (sayOf(step)) return true;
+        if (std::optional<std::string> const next = descendOf(step)) {
+            if (reachesSay(*next, a)) return true;
+        }
+    }
+    return false;
+}
+
+TEST(StepVoiceMenuTest, EveryOpenPageHoldsAnAllowedLeaf) {
+    for (std::optional<PlayerRole> const role : everyRole()) {
+        VoiceMenuAvailability const a = withRole(role);
+        for (std::string const& page : walkTree(a).pages) {
+            EXPECT_TRUE(reachesSay(page, a)) << page;
+        }
+    }
+}
+
 TEST(VoiceMenuAvailabilityTest, AnEmptyStateOffersNothing) {
     EXPECT_EQ(voiceMenuAvailability(PollState{}), VoiceMenuAvailability{});
 }
