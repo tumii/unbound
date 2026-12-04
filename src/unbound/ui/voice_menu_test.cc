@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -13,6 +14,7 @@
 
 #include "unbound/game/poll_state.hpp"
 #include "unbound/game/voice_line.hpp"
+#include "unbound/game/voice_rules.hpp"
 
 namespace unbound::ui {
 namespace {
@@ -168,6 +170,39 @@ TEST(VoiceChatTextTest, PrefixesThePathInBrackets) {
     EXPECT_EQ(voiceChatText(
                   {VoiceLineId::k_shazbot, VoiceAudience::k_team, VoicePlacement::k_positional}),
               text);
+}
+
+// A call of `line` with the arguments its shape requires (first key front, second back).
+VoiceCall argumentCall(VoiceLineId line, std::uint8_t time_step) {
+    VoiceArgShape const shape = voiceLineDescription(line).shape;
+    VoiceCall call{line, VoiceAudience::k_team, VoicePlacement::k_radio};
+    if (shape == VoiceArgShape::k_direction || shape == VoiceArgShape::k_direction_time ||
+        shape == VoiceArgShape::k_two_directions_time) {
+        call.direction = VoiceDirection::k_front;
+    }
+    if (shape == VoiceArgShape::k_two_directions_time) call.direction2 = VoiceDirection::k_back;
+    if (shape != VoiceArgShape::k_none && shape != VoiceArgShape::k_direction) {
+        call.time_step = time_step;
+    }
+    return call;
+}
+
+TEST(VoiceChatTextTest, EveryLineIsItsPathInBracketsAndItsCallText) {
+    for (std::size_t i = 0; i < static_cast<std::size_t>(VoiceLineId::k_count); ++i) {
+        for (std::uint8_t step : {std::uint8_t{0}, std::uint8_t{2}}) {
+            VoiceCall const call = argumentCall(static_cast<VoiceLineId>(i), step);
+            std::optional<std::string> const path = voiceMenuPath(call);
+            std::string const text = voiceCallText(call);
+            EXPECT_EQ(voiceChatText(call), path ? "[" + *path + "] " + text : text) << i;
+        }
+    }
+}
+
+TEST(VoiceChatTextTest, AParametricLineWithoutAPathIsItsFilledText) {
+    VoiceCall const call{VoiceLineId::k_grab_exit, VoiceAudience::k_team,  VoicePlacement::k_radio,
+                         VoiceDirection::k_west,   VoiceDirection::k_none, 2};
+    ASSERT_FALSE(voiceMenuPath(call).has_value());
+    EXPECT_EQ(voiceChatText(call), "Grabbing, exit west, in 10s");
 }
 
 TEST(VoiceMenuViewTest, RowsAreTheChildrenInOrderAndTitleStartsWithThePath) {

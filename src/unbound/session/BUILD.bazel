@@ -212,6 +212,31 @@ cc_test(
     ],
 )
 
+# Smoke: a CTF host routes a capper's exit call to its teammate as the filled chat text and
+# drops the same call from the offense.
+cc_test(
+    name = "voice_lines_smoke_test",
+    srcs = ["voice_lines_smoke_test.cc"],
+    deps = [
+        ":voice_feed",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/server:game_host",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:chat",
+        "//src/unbound/world:map_data",
+        "//unbound/common:suit",
+        "//unbound/game:game_mode",
+        "//unbound/game:loadout",
+        "//unbound/game:player_role",
+        "//unbound/game:voice_line",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The view helpers the session thread mains and the replay thread share (live spooling,
 # kill-cam, replay feed).
 cc_library(

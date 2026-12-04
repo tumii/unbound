@@ -28,6 +28,7 @@
 #include "unbound/game/arm.hpp"
 #include "unbound/game/bot_name.hpp"
 #include "unbound/game/voice_rate.hpp"
+#include "unbound/game/voice_rules.hpp"
 #include "unbound/kinematics/deployable.hpp"
 #include "unbound/kinematics/flag.hpp"
 #include "unbound/kinematics/presentation_fold.hpp"
@@ -444,6 +445,7 @@ PlayerState const* voiceBodyOf(WorldState const& world, std::uint64_t agent_id) 
 
 bool GameServer::acceptsVoiceCall(std::uint64_t speaker, VoiceCall call) const {
     if (teamOf(speaker) == k_spectator_team) return false;
+    if (!voiceCallAllowed(call, agentRole(speaker))) return false;
     bool const needs_body =
         call.placement == VoicePlacement::k_positional || call.audience == VoiceAudience::k_nearby;
     return !needs_body || voiceBodyOf(m_world, speaker) != nullptr;

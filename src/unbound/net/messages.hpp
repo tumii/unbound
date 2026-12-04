@@ -463,19 +463,22 @@ std::vector<std::byte> encodeDamageTaken(DamageTakenData const& data);
 ///   or a source byte past DamageSource::k_collision. Bytes after the source are ignored.
 DamageTakenData decodeDamageTaken(std::vector<std::byte> const& datagram);
 /// \brief A voice call (unbound/game/voice_line.hpp), client -> server through
-///   net/reliable_stream. Payload after the type byte: line, audience, placement, one byte each.
+///   net/reliable_stream. Payload after the type byte: line, audience, placement, direction,
+///   direction2, time_step, one byte each (6 bytes).
 std::vector<std::byte> encodeVoiceCall(VoiceCall const& call);
 /// \brief A delivered voice line, server -> one recipient through net/reliable_stream. Payload
-///   after the type byte: speaker (8 bytes, little-endian), then line, audience, placement, one
-///   byte each.
+///   after the type byte: speaker (8 bytes, little-endian), then the 6 call bytes as
+///   encodeVoiceCall.
 std::vector<std::byte> encodeVoiceLine(VoiceDelivery const& delivery);
 /// \brief The VoiceCall encodeVoiceCall wrote.
-/// \detail Throws std::runtime_error on a datagram of another type, a payload shorter than 3
-///   bytes, or a line, audience or placement byte >= its enum's k_count. Bytes after the payload
-///   are ignored. Round trip: decodeVoiceCall(encodeVoiceCall(c)) == c for every valid c.
+/// \detail Throws std::runtime_error on a datagram of another type, a payload shorter than 6
+///   bytes, a line, audience, placement, direction or direction2 byte >= its enum's k_count, or a
+///   time_step byte > k_voice_time_steps. Shape is not checked (a decoded call need not be
+///   voiceCallWellFormed; the server refuses it). Bytes after the payload are ignored. Round
+///   trip: decodeVoiceCall(encodeVoiceCall(c)) == c for every c whose bytes pass these checks.
 VoiceCall decodeVoiceCall(std::vector<std::byte> const& datagram);
 /// \brief The VoiceDelivery encodeVoiceLine wrote; the same rules with a payload of at least
-///   8 + 3 bytes. Round trip identity for every valid delivery.
+///   8 + 6 bytes. Round trip identity for every delivery whose call bytes pass.
 VoiceDelivery decodeVoiceLine(std::vector<std::byte> const& datagram);
 /// \brief k_poll_state (server -> client, reliable): the recipient's PollState.
 /// \detail Payload: one flags byte (bit 0 vote present, bit 1 ready present, bit 2 map switch

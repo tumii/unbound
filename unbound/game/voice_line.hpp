@@ -11,10 +11,85 @@
 namespace unbound {
 inline namespace game {
 
-/// \brief One utterance of the voice-command system: a recorded sample and the text chat shows.
+/// \brief One utterance of the voice-command system. The enumerator value is the wire byte;
+///   values >= k_count are invalid. Order, texts, shapes and samples: k_voice_lines.
 enum class VoiceLineId : std::uint8_t {
     k_shazbot,
+    k_quiet,
+    k_wait,
+    k_move,
+    k_oops,
+    k_thanks,
+    k_anytime,
+    k_dont_know,
+    k_woohoo,
+    k_hi,
+    k_yes,
+    k_no,
+    k_sorry,
+    k_help,
+    k_bye,
+    k_defend_our_flag,
+    k_have_flag,
+    k_give_flag,
+    k_retrieve_flag,
+    k_flag_secure,
+    k_take_flag,
+    k_too_bad,
+    k_best_you_can,
+    k_greatest,
+    k_graceful,
+    k_when_learn,
+    k_awesome,
+    k_good_game,
+    k_nice_move,
+    k_great_shot,
+    k_you_rock,
+    k_grab_route,
+    k_grab_exit,
+    k_will_capture,
+    k_clear_enemy_stand,
+    k_cover_me,
+    k_attack_via,
+    k_will_attack,
+    k_grab_time_query,
+    k_enemy_stand_clear,
+    k_roaming,
+    k_capper_incoming,
+    k_will_defend,
+    k_spot_capper,
+    k_our_stand_clear,
+    k_incoming_from,
+    k_will_stay_on_flag,
     k_count,
+};
+
+/// \brief A direction a role line names. k_none: no direction. The enumerator value is the
+///   wire byte; values >= k_count are invalid.
+enum class VoiceDirection : std::uint8_t {
+    k_none,
+    k_front,
+    k_back,
+    k_left,
+    k_right,
+    k_west,
+    k_east,
+    k_count,
+};
+
+/// \brief Seconds per time step of a timed role line: time_step n means n * k_voice_time_step_s.
+inline constexpr std::uint8_t k_voice_time_step_s = 5;
+/// \brief The largest time step; a timed line takes 0 (no time given) .. k_voice_time_steps.
+inline constexpr std::uint8_t k_voice_time_steps = 9;
+
+/// \brief Which arguments a line takes.
+enum class VoiceArgShape : std::uint8_t {
+    k_none,                 ///< no direction, no time
+    k_direction,            ///< direction
+    k_direction_time,       ///< direction, and time_step 0 .. k_voice_time_steps
+    k_two_directions_time,  ///< direction, direction2 (different), time_step 0 ..
+                            ///< k_voice_time_steps
+    k_time,                 ///< time_step 0 .. k_voice_time_steps
 };
 
 /// \brief Who a voice line is delivered to. The client's intent only: the server decides the
@@ -33,12 +108,18 @@ enum class VoicePlacement : std::uint8_t {
     k_count,
 };
 
-/// \brief One voice call: what is said, to whom, from where. The unit every caller (the voice
-///   menu, a program) asks for and the server routes.
+/// \brief One voice call: what is said, with which arguments, to whom, from where. The unit
+///   every caller (the voice menu, a program) asks for and the server routes.
+/// \detail The arguments trail so every positional {line, audience, placement} initializer
+///   keeps compiling; voiceCallWellFormed (voice_rules.hpp) says which must be set.
 struct VoiceCall {
     VoiceLineId line = VoiceLineId::k_shazbot;
     VoiceAudience audience = VoiceAudience::k_all;
     VoicePlacement placement = VoicePlacement::k_radio;
+    VoiceDirection direction =
+        VoiceDirection::k_none;  ///< first key's direction ("to" of k_grab_route)
+    VoiceDirection direction2 = VoiceDirection::k_none;  ///< second key's direction ("from")
+    std::uint8_t time_step = 0;  ///< 0: no time given; 1 .. k_voice_time_steps
     bool operator==(VoiceCall const&) const = default;
 };
 
@@ -49,16 +130,73 @@ struct VoiceDelivery {
     bool operator==(VoiceDelivery const&) const = default;
 };
 
-/// \brief A line's chat text and its sample file, relative to the `sounds/` data directory.
+/// \brief A line's texts, its argument shape and its sample file (relative to `sounds/`; empty:
+///   no recording, the line is silent and shows in chat only).
+/// \detail `text` is the full chat text of a k_none line, else the template voiceCallText fills
+///   (`{d1}`, `{d2}`) when no time is given. `timed_text` is the template for time_step >= 1
+///   (`{d1}`, `{d2}`, `{s}`); it is non-empty exactly for the shapes with a time.
 struct VoiceLineDescription {
     std::string_view text;
+    std::string_view timed_text;
+    VoiceArgShape shape = VoiceArgShape::k_none;
     std::string_view sample_file;
 };
 
-/// \brief Every line by VoiceLineId: k_shazbot = {"Shazbot", "voice/shazbot.wav"}.
+/// \brief Every line by VoiceLineId: only k_shazbot has a sample ("voice/shazbot.wav");
+///   k_grab_route is k_two_directions_time, k_grab_exit k_direction_time, k_attack_via,
+///   k_roaming and k_incoming_from k_direction, k_capper_incoming k_time, every other line k_none.
 inline constexpr std::array<VoiceLineDescription, static_cast<std::size_t>(VoiceLineId::k_count)>
     k_voice_lines{{
-        {"Shazbot", "voice/shazbot.wav"},
+        {"Shazbot", "", VoiceArgShape::k_none, "voice/shazbot.wav"},
+        {"Quiet", "", VoiceArgShape::k_none, ""},
+        {"Wait", "", VoiceArgShape::k_none, ""},
+        {"Move", "", VoiceArgShape::k_none, ""},
+        {"Oops", "", VoiceArgShape::k_none, ""},
+        {"Thanks", "", VoiceArgShape::k_none, ""},
+        {"Anytime", "", VoiceArgShape::k_none, ""},
+        {"I don't know", "", VoiceArgShape::k_none, ""},
+        {"Woohoo", "", VoiceArgShape::k_none, ""},
+        {"Hi", "", VoiceArgShape::k_none, ""},
+        {"Yes", "", VoiceArgShape::k_none, ""},
+        {"No", "", VoiceArgShape::k_none, ""},
+        {"Sorry", "", VoiceArgShape::k_none, ""},
+        {"Help", "", VoiceArgShape::k_none, ""},
+        {"Bye", "", VoiceArgShape::k_none, ""},
+        {"Defend our flag!", "", VoiceArgShape::k_none, ""},
+        {"I have the flag!", "", VoiceArgShape::k_none, ""},
+        {"Give me the flag!", "", VoiceArgShape::k_none, ""},
+        {"Retrieve our flag!", "", VoiceArgShape::k_none, ""},
+        {"Our flag is secure!", "", VoiceArgShape::k_none, ""},
+        {"Take the flag from me!", "", VoiceArgShape::k_none, ""},
+        {"Awww, that's too bad!", "", VoiceArgShape::k_none, ""},
+        {"Is that the best you can do?", "", VoiceArgShape::k_none, ""},
+        {"I am the greatest!", "", VoiceArgShape::k_none, ""},
+        {"THAT was graceful!", "", VoiceArgShape::k_none, ""},
+        {"When will you learn?", "", VoiceArgShape::k_none, ""},
+        {"Awesome", "", VoiceArgShape::k_none, ""},
+        {"Good game", "", VoiceArgShape::k_none, ""},
+        {"Nice move", "", VoiceArgShape::k_none, ""},
+        {"Great shot", "", VoiceArgShape::k_none, ""},
+        {"You rock!", "", VoiceArgShape::k_none, ""},
+        {"Grabbing, {d2} to {d1}", "Grabbing, {d2} to {d1}, in {s}s",
+         VoiceArgShape::k_two_directions_time, ""},
+        {"Grabbing, exit {d1}", "Grabbing, exit {d1}, in {s}s", VoiceArgShape::k_direction_time,
+         ""},
+        {"I will capture the enemy flag!", "", VoiceArgShape::k_none, ""},
+        {"Clear the enemy flag stand!", "", VoiceArgShape::k_none, ""},
+        {"Cover me!", "", VoiceArgShape::k_none, ""},
+        {"Attacking via {d1}", "", VoiceArgShape::k_direction, ""},
+        {"I will attack!", "", VoiceArgShape::k_none, ""},
+        {"What is the flag-grab time?", "", VoiceArgShape::k_none, ""},
+        {"Enemy stand is clear.", "", VoiceArgShape::k_none, ""},
+        {"Roaming {d1}", "", VoiceArgShape::k_direction, ""},
+        {"Enemy capper incoming!", "Enemy capper incoming in {s} seconds!", VoiceArgShape::k_time,
+         ""},
+        {"I will defend!", "", VoiceArgShape::k_none, ""},
+        {"Spot the enemy flag capper!", "", VoiceArgShape::k_none, ""},
+        {"Our stand is clear.", "", VoiceArgShape::k_none, ""},
+        {"Incoming from {d1}", "", VoiceArgShape::k_direction, ""},
+        {"I will stay on flag!", "", VoiceArgShape::k_none, ""},
     }};
 
 /// \brief k_voice_lines[line].
