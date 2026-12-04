@@ -59,9 +59,11 @@ inline constexpr float k_voice_menu_font_px = 10.0f;
 ///   characters a line. "[key]" is never broken, also when the key name holds a space
 ///   ("[Mouse 4]"), and is drawn in an amber accent, the label in the ImGui text colour. When
 ///   text is dropped after a cell's second line, that line ends with a truncation mark: U+2026
-///   when the UI font has the glyph, else "..."; the line is shortened by whole characters
-///   (trailing spaces removed) until it and the mark fit the cell width, so the mark stays
-///   inside the cell. The first line carries no mark. A cell with a row has a dark backdrop, an
+///   when the UI font has the glyph, else "..."; when the line and the mark together are wider
+///   than the cell, the line is cut back to its last whole space-bounded word that fits with
+///   the mark ("the best you" draws "the best..."), and by whole characters only when not even
+///   its first word fits, so the mark stays inside the cell. Trailing spaces before the mark
+///   are removed. The first line carries no mark. A cell with a row has a dark backdrop, an
 ///   empty cell a fainter one, so all fifteen positions show on every page; the backdrops are
 ///   snapped to device pixels (ImGuiIO::DisplayFramebufferScale), so the gaps between them are
 ///   the same number of device pixels across a row (max(1, floor(2 * scale))) and between the
