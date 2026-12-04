@@ -536,6 +536,24 @@ struct GameConfig {
     // Opens the voice-command menu (ui/voice_menu.hpp) in play; its letters then select a
     // category and a line.
     Binding bind_voice_menu{"V", ""};
+    // The voice menu's 3x5 key grid (ui/voice_menu.hpp): top row Q-T, middle A-G, bottom Z-B by
+    // default; the menu names its entries by these positions, so rebinding moves an entry to
+    // another key.
+    Binding bind_voice_top_1{"Q", ""};
+    Binding bind_voice_top_2{"W", ""};
+    Binding bind_voice_top_3{"E", ""};
+    Binding bind_voice_top_4{"R", ""};
+    Binding bind_voice_top_5{"T", ""};
+    Binding bind_voice_mid_1{"A", ""};
+    Binding bind_voice_mid_2{"S", ""};
+    Binding bind_voice_mid_3{"D", ""};
+    Binding bind_voice_mid_4{"F", ""};
+    Binding bind_voice_mid_5{"G", ""};
+    Binding bind_voice_bot_1{"Z", ""};
+    Binding bind_voice_bot_2{"X", ""};
+    Binding bind_voice_bot_3{"C", ""};
+    Binding bind_voice_bot_4{"V", ""};
+    Binding bind_voice_bot_5{"B", ""};
     Binding bind_screenshot{"PrintScreen", ""};
     // The development time scale of a local session (faster / slower by
     // 5 %, reset to 100 %, pause toggle). Only the bindings are config; the scale itself is not.
