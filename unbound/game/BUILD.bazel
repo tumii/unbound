@@ -601,6 +601,18 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "voice_rules_test",
+    srcs = ["voice_rules_test.cc"],
+    deps = [
+        ":player_role",
+        ":voice_line",
+        ":voice_rules",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "voice_rate",
     hdrs = ["voice_rate.hpp"],
