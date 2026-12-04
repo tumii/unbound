@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <variant>
 #include <vector>
 
@@ -245,8 +246,8 @@ struct RoutingState {
     bool chat_input_open = false;
     ChatScope chat_scope = ChatScope::k_all;
     bool chat_opened_this_frame = false;
-    /// The open voice menu's node; nullopt while closed.
-    std::optional<ui::VoiceMenuNodeId> voice_menu;
+    /// The open voice menu page's path (ui/voice_menu.hpp); nullopt while closed.
+    std::optional<std::string> voice_menu;
     /// The keys the voice menu took (its open key and every letter it captured), each removed on
     /// its key up; updateControls masks their actions (dropKeyLevels) meanwhile.
     std::vector<KeyCode> voice_menu_keys;
@@ -315,8 +316,8 @@ struct RouteContext {
     std::uint8_t team_count = 0;  ///< the server's team count (0: a teamless mode)
     int window_width = 0;         ///< the window's applied drawable width in pixels
     int window_height = 0;        ///< the window's applied drawable height in pixels
-    /// The poll entries the voice menu offers this frame (ui::voiceMenuAvailability of the
-    /// session's poll state).
+    /// What the voice menu offers this frame: the poll entries (ui::voiceMenuAvailability of the
+    /// session's poll state) and the speaker's role.
     ui::VoiceMenuAvailability voice_availability;
     app::KillCamBindings const* killcam_bindings = nullptr;
     app::KillCamBindings const* play_release_bindings = nullptr;
@@ -417,12 +418,15 @@ void beginRouteFrame(RoutingState& state);
 ///   - k_voice_menu: a key up goes on (k_start already released it). While the
 ///     menu is open: a repeat key down whose key is in voice_menu_keys ends the event (no
 ///     command), any other repeat goes on; a non-repeat Escape down closes the menu and ends the
-///     event; a non-repeat key down whose letterOf gives a letter that stepVoiceMenu (called
-///     with context.voice_availability) turns into VoiceMenuDescend moves the menu there, adds
-///     the key to voice_menu_keys and ends, into VoiceMenuSay gives SayVoiceLine{call}, closes
+///     event; a non-repeat key down whose voiceMenuKeyOf(key, in.bindings->voice_grid) gives a
+///     key that stepVoiceMenu (called with the open path and context.voice_availability) turns
+///     into VoiceMenuDescend moves the menu to its path,
+///     adds the key to voice_menu_keys and ends, into VoiceMenuSay gives SayVoiceLine{call}, closes
 ///     the menu, adds the key and ends, and into VoiceMenuAct gives SendPollAction{action},
 ///     closes the menu, adds the key and ends; any other
-///     non-repeat key down (no letter, or VoiceMenuMiss) closes the menu and goes on. Button,
+///     non-repeat key down (no voiceMenuKeyOf key, or VoiceMenuMiss, which includes every key
+///     on a page no longer voiceMenuOpen under context.voice_availability) closes the menu and goes
+///     on. Button,
 ///     motion, wheel and text events go on and leave the menu as it is. Captured events have
 ///     consumer k_shell. A key is added to voice_menu_keys at most once.
 ///   - k_chat_open: a chat or team-chat key down, outside a replay and with no
@@ -443,8 +447,8 @@ void beginRouteFrame(RoutingState& state);
 ///     k_ignore goes on to k_killcam_repeat, which ends the event for a repeat of a screen,
 ///     respawn or map key.
 ///   - k_voice_menu_open: a non-repeat voice-menu key down (ShellBindings::voice_menu) while
-///     the menu is closed and voiceMenuAllowed holds opens it at k_voice_menu_root, adds the
-///     key to voice_menu_keys and ends the event.
+///     the menu is closed and voiceMenuAllowed holds opens it at ui::k_voice_menu_root ("V"), adds
+///     the key to voice_menu_keys and ends the event.
 ///   - k_spawn_release: with the SPAWN NOW button shown, no after-death view and no panel open:
 ///     off play an Enter down without Alt ends the event (SpawnNow first when not a repeat and
 ///     the body is ready); a left press on the button with the body ready and the mouse not

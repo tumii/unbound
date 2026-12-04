@@ -81,7 +81,7 @@ void drawVoiceMenu(ui::VoiceMenuView const& view, render::HudRect rect) {
     }
     for (ui::VoiceMenuRow const& row : view.rows) {
         if (ImGui::GetCursorScreenPos().y + row_h > bottom) break;
-        std::string const text = std::string("[") + row.letter + "] " + row.label;
+        std::string const text = std::string("[") + row.key + "] " + row.label;
         ImGui::TextUnformatted(text.c_str());
     }
     ImGui::End();
