@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-# ISSUE 26-11-17-02 Tube switch shots: heavy chest blob
 # ISSUE 26-11-23-10 Tube switch leftover looks
 # The CORE-style tubes through a switch, 1280x720, mid detail (--suit-model body) and mesh mode:
 # every suit settles on the melee slot, draws its small gun (slot 1) at 300, and the medium and
