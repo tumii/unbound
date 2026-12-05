@@ -359,7 +359,8 @@ TEST(TubeStripeEdgeWeightTest, IsMonotoneOverASweepToTwiceTheEnd) {
     }
 }
 
-// The shader's `k_tube_stripe` branch reads its own copy of the stripe arc and the fade's ends.
+// The shader's `k_tube_stripe` branch reads its own copy of the face-on width fade's ends, the
+// face chord and the facing fade's ends.
 TEST(TubeStripeEdgeWeightTest, TheShaderMirrorsTheFadeConstants) {
     char const* const root = std::getenv("TEST_SRCDIR");
     ASSERT_NE(root, nullptr);
@@ -522,6 +523,8 @@ TEST(TubeCameraPositionTest, OfTheTubeUniformsMvpIsTheCameraRelativeToTheFirstRi
     }
 }
 
+// The model rotates about z by `angle`, scales by `s` and translates by `t`, so the camera in
+// its frame is (R s)^-1 d = R^T d / s with d the camera minus `t`.
 TEST(TubeCameraPositionTest, ARotatedScaledModelSeesTheCameraInItsFrame) {
     Camera3D camera;
     camera.position = {1500.0, -4700.0, 2000.0};
@@ -531,7 +534,6 @@ TEST(TubeCameraPositionTest, ARotatedScaledModelSeesTheCameraInItsFrame) {
     double const angle = 0.7;
     double const s = 2.5;
     Vec3 const t{100.0, 200.0, -50.0};
-    // Rotation about z by `angle`, scaled by `s`, then translated by `t`.
     Mat4 model = Mat4::identity();
     model.at(0, 0) = s * std::cos(angle);
     model.at(0, 1) = -s * std::sin(angle);
@@ -542,7 +544,6 @@ TEST(TubeCameraPositionTest, ARotatedScaledModelSeesTheCameraInItsFrame) {
     model.at(1, 3) = t.y;
     model.at(2, 3) = t.z;
     Vec3 const d = camera.position - t;
-    // (R s)^-1 d = R^T d / s.
     Vec3 const want{((std::cos(angle) * d.x) + (std::sin(angle) * d.y)) / s,
                     ((-std::sin(angle) * d.x) + (std::cos(angle) * d.y)) / s, d.z / s};
     expectVecNear(tubeCameraPosition(vp * model), want, 1e-6 * length(want));
@@ -703,8 +704,8 @@ TEST(TubeStripeWeightCompositionTest, FacingHidesBelowTheStartAndKeepsTheWidthRu
     }
 }
 
+// The screen is 1280x720 with a 90 degree horizontal view: a 640 px focal length.
 TEST(TubeStripeWeightCompositionTest, AFaceOnTubeShowsAtFiveMetresAndFadesAtFourteen) {
-    // 1280x720 with a 90 degree horizontal view: a 640 px focal length.
     double const focal = 640.0;
     double const r = 25.0;
     Vec3 const n{0.0, 0.0, 1.0 / r};
