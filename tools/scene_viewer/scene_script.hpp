@@ -15,6 +15,7 @@
 #include "src/unbound/render/mesh_view.hpp"
 #include "src/unbound/render/self_view.hpp"
 #include "src/unbound/render/suit_model.hpp"
+#include "src/unbound/render/view_state.hpp"
 #include "src/unbound/ui/voice_menu.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/types.hpp"
@@ -450,6 +451,17 @@ struct SceneScript {
     ///   stagedVoiceAvailability of the script. Any other value is the parse error "unknown
     ///   --poll '<v>'" (exit 2). Absent flag: an empty state, no panel.
     PollState poll;
+    /// `--voice-timer <offense|defense>:<name>:<what>:<seconds>` (repeatable): appends a
+    ///   HudVoiceTimer{speaker 0, name, what} to that side's list, in flag order, with
+    ///   `remaining_ns = seconds * 1e9` and alpha 1, or for seconds 0 `remaining_ns = 0` and
+    ///   alpha 0.5 (a fading row). `seconds` is a decimal integer 0..45. A third row on one side,
+    ///   an unknown side, a missing field (fewer than four `:`-separated fields) or a bad number
+    ///   is the parse error "invalid --voice-timer '<v>'" (exit 2); `name` and `what` may be
+    ///   empty but take no `:`. scene_viewer.cpp copies the lists into HudState::offense_timers
+    ///   and defense_timers, drawn by the `--hud` layout's voice_timers elements.
+    std::vector<HudVoiceTimer> offense_timers;
+    /// The `--voice-timer defense:...` rows; see offense_timers.
+    std::vector<HudVoiceTimer> defense_timers;
     /// `--menu config|loadout|map-select|connecting`: which screen (if any) draws on top of the
     /// scene this run. See `SceneMenu`.
     /// \todo ISSUE 26-09-15-12 Scene viewer: scoreboard, connect, advanced menu, death states

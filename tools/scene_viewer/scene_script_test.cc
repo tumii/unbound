@@ -3001,4 +3001,92 @@ TEST(ParseSceneArgsTest, AgentArmorAndEnergyKeysCombineWithOtherKeys) {
     EXPECT_EQ(script.agents[1].team, 2);
 }
 
+// -- --voice-timer ----------------------------------------------------------
+
+std::variant<SceneScript, std::string> parseVoiceTimers(std::vector<std::string_view> values) {
+    std::vector<std::string_view> args{"--out", "/tmp/s"};
+    for (std::string_view const v : values) {
+        args.push_back("--voice-timer");
+        args.push_back(v);
+    }
+    return parseSceneArgs(args);
+}
+
+void expectVoiceTimerError(std::vector<std::string_view> values, std::string_view bad) {
+    std::variant<SceneScript, std::string> const result = parseVoiceTimers(std::move(values));
+    ASSERT_TRUE(std::holds_alternative<std::string>(result)) << bad;
+    EXPECT_NE(
+        std::get<std::string>(result).find("invalid --voice-timer '" + std::string(bad) + "'"),
+        std::string::npos)
+        << std::get<std::string>(result);
+}
+
+TEST(ParseSceneArgsTest, VoiceTimerAbsentLeavesBothListsEmpty) {
+    std::variant<SceneScript, std::string> const result = parseVoiceTimers({});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_TRUE(std::get<SceneScript>(result).offense_timers.empty());
+    EXPECT_TRUE(std::get<SceneScript>(result).defense_timers.empty());
+}
+
+TEST(ParseSceneArgsTest, VoiceTimerRowsLandOnTheirSideInFlagOrder) {
+    std::variant<SceneScript, std::string> const result = parseVoiceTimers(
+        {"offense:ann:back to front:30", "defense:bo:incoming:12", "offense:cy:exit west:5"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << std::get<std::string>(result);
+    SceneScript const& s = std::get<SceneScript>(result);
+    ASSERT_EQ(s.offense_timers.size(), 2u);
+    ASSERT_EQ(s.defense_timers.size(), 1u);
+    EXPECT_EQ(s.offense_timers[0].speaker, 0u);
+    EXPECT_EQ(s.offense_timers[0].speaker_name, "ann");
+    EXPECT_EQ(s.offense_timers[0].what, "back to front");
+    EXPECT_EQ(s.offense_timers[0].remaining_ns, 30'000'000'000);
+    EXPECT_EQ(s.offense_timers[0].alpha, 1.0f);
+    EXPECT_EQ(s.offense_timers[1].speaker_name, "cy");
+    EXPECT_EQ(s.offense_timers[1].what, "exit west");
+    EXPECT_EQ(s.defense_timers[0].speaker_name, "bo");
+    EXPECT_EQ(s.defense_timers[0].what, "incoming");
+    EXPECT_EQ(s.defense_timers[0].remaining_ns, 12'000'000'000);
+}
+
+TEST(ParseSceneArgsTest, VoiceTimerAcceptsZeroAsAFadingRowAndFortyFive) {
+    for (std::string_view const side : {"offense", "defense"}) {
+        std::string const zero = std::string(side) + ":a:x:0";
+        std::string const top = std::string(side) + ":b:y:45";
+        std::variant<SceneScript, std::string> const result = parseVoiceTimers({zero, top});
+        ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << std::get<std::string>(result);
+        SceneScript const& s = std::get<SceneScript>(result);
+        auto const& rows = side == "offense" ? s.offense_timers : s.defense_timers;
+        ASSERT_EQ(rows.size(), 2u) << side;
+        EXPECT_EQ(rows[0].remaining_ns, 0);
+        EXPECT_EQ(rows[0].alpha, 0.5f);
+        EXPECT_EQ(rows[1].remaining_ns, 45'000'000'000);
+        EXPECT_EQ(rows[1].alpha, 1.0f);
+    }
+}
+
+TEST(ParseSceneArgsTest, VoiceTimerNameAndWhatMayBeEmpty) {
+    std::variant<SceneScript, std::string> const result = parseVoiceTimers({"offense:::7"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << std::get<std::string>(result);
+    SceneScript const& s = std::get<SceneScript>(result);
+    ASSERT_EQ(s.offense_timers.size(), 1u);
+    EXPECT_TRUE(s.offense_timers[0].speaker_name.empty());
+    EXPECT_TRUE(s.offense_timers[0].what.empty());
+}
+
+TEST(ParseSceneArgsTest, VoiceTimerRejectsSecondsOutsideZeroToFortyFive) {
+    for (std::string_view const bad : {"offense:a:x:46", "offense:a:x:-1", "defense:a:x:ten"}) {
+        expectVoiceTimerError({bad}, bad);
+    }
+}
+
+TEST(ParseSceneArgsTest, VoiceTimerRejectsAnUnknownSideAndAMissingField) {
+    for (std::string_view const bad : {"attack:a:x:5", "offense:a:5"}) {
+        expectVoiceTimerError({bad}, bad);
+    }
+}
+
+TEST(ParseSceneArgsTest, VoiceTimerRejectsAThirdRowOnOneSide) {
+    expectVoiceTimerError({"offense:a:x:1", "offense:b:y:2", "offense:c:z:3"}, "offense:c:z:3");
+    expectVoiceTimerError({"defense:a:x:1", "defense:b:y:2", "defense:c:z:3"}, "defense:c:z:3");
+}
+
 }  // namespace
