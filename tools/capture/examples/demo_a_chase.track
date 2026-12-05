@@ -1,4 +1,8 @@
-# demo_a: Bravo's own view, then riding a chaingun round of Alpha, then a still look at Bravo.
-pov     @0      1
-chase   @4500   0 eye 0,-800,200 at 0,4000,0 fov 70
-pose    @4700 smooth 200 eye 3000,-3000,2500 at 6000,0,1000
+# demo_a_disc (tools/scene_replay/scenes/demo_a_disc.sh): Alpha's own view aiming at Bravo, slow
+# motion from 0.9 s, riding Alpha's disc from 1.01 s to its explosion beside Bravo at 1.33 s, then
+# a still wide shot of both from the low ground south of the line.
+pov     @0      0
+speed   @900    25
+chase   @1010   0 eye 0,-800,200 at 0,4000,0 fov 70
+pose    @1340   eye -25000,-40000,127000 at -44300,5300,122500 fov 80
+speed   @1800   100
