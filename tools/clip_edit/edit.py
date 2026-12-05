@@ -4,8 +4,8 @@
 
 Usage: python3 tools/clip_edit/edit.py EDIT.json OUT.mp4 [--dry-run]
 
-The edit list names video clips to trim and join (hard cut or crossfade), titles drawn over the
-joined video and an optional music bed mixed under the game audio. The tool validates the list,
+The edit list names video clips to trim (optionally sped up, silent) and still images to show,
+joined by hard cut, crossfade or fade through black, titles drawn over the joined video and an optional music bed mixed under the game audio. The tool validates the list,
 builds one ffmpeg command and runs it without a shell. Exit codes: 0 done, 1 ffmpeg failed,
 2 bad input.
 """
@@ -337,8 +337,17 @@ def build_command(edit: dict, out_path: pathlib.Path, font: str) -> list[str]:
     (inputs, -filter_complex graph, maps, encoder flags, -y out_path). Pure: equal inputs give
     equal argv; title text files are referenced as <out_path>.edit/title_<k>.txt, k from 0.
 
-    \\detail Inputs are one -i per clip in order, then the music file when present. Clips are
+    \\detail Inputs are one -i per clip in order, then the music file when present; an image
+    clip's -i is preceded by "-loop", "1", "-framerate", "<fps>", "-t", "<length_ms as seconds,
+    three decimals>". A video clip at speed_percent 100 is trimmed to in_ms..out_ms with
+    setpts=PTS-STARTPTS; a sped-up clip's chain is trim=start..end,
+    setpts=(PTS-STARTPTS)*100/<speed_percent>,trim=duration=<length_ms as seconds>; an image
+    clip's chain has no trim=start and ends in trim=duration=<length_ms as seconds>. Every chain
+    scales, pads, sets the output fps and converts to yuv420p. A clip whose "audio" is false
+    (every image clip and every sped-up clip) gets anullsrc of its length_ms as audio. Clips are
     joined left to right: xfade (video) and acrossfade (audio) for a clip with xfade_ms > 0,
+    with xfade=transition=fadeblack when the clip's transition is "black" and
+    xfade=transition=fade otherwise, at offset (timeline so far, by length_ms) - xfade_ms;
     concat otherwise. One drawtext per title follows in list order; a title with fade_ms 0 has no
     alpha expression. amix appears only with music; the music fade-out starts at the total minus
     fade_out_ms, clamped at 0. The final labels are [vout] and [aout].
@@ -349,36 +358,48 @@ def build_command(edit: dict, out_path: pathlib.Path, font: str) -> list[str]:
     text_dir = f"{out_path}.edit"
     argv = ["ffmpeg"]
     for clip in clips:
+        if clip["kind"] == "image":
+            argv += ["-loop", "1", "-framerate", str(fps), "-t", _seconds(clip["length_ms"])]
         argv += ["-i", clip["file"]]
     music = edit["music"]
     if music is not None:
         argv += ["-i", music["file"]]
 
     chains = []
+    frame = (
+        f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
+        f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,fps={fps},format=yuv420p"
+    )
     for k, clip in enumerate(clips):
         start, end = _seconds(clip["in_ms"]), _seconds(clip["out_ms"])
-        chains.append(
-            f"[{k}:v]trim=start={start}:end={end},setpts=PTS-STARTPTS,"
-            f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
-            f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,fps={fps},format=yuv420p[v{k}]"
-        )
+        length = _seconds(clip["length_ms"])
+        if clip["kind"] == "image":
+            chains.append(f"[{k}:v]{frame},trim=duration={length}[v{k}]")
+        elif clip["speed_percent"] != 100:
+            chains.append(
+                f"[{k}:v]trim=start={start}:end={end},"
+                f"setpts=(PTS-STARTPTS)*100/{clip['speed_percent']},"
+                f"trim=duration={length},{frame}[v{k}]"
+            )
+        else:
+            chains.append(f"[{k}:v]trim=start={start}:end={end},setpts=PTS-STARTPTS,{frame}[v{k}]")
         if clip["audio"]:
             chains.append(
                 f"[{k}:a]atrim=start={start}:end={end},asetpts=PTS-STARTPTS,aresample=48000[a{k}]"
             )
         else:
-            length = _seconds(clip["out_ms"] - clip["in_ms"])
             chains.append(f"anullsrc=r=48000:cl=stereo,atrim=duration={length}[a{k}]")
 
     video, audio = "v0", "a0"
-    so_far = clips[0]["out_ms"] - clips[0]["in_ms"]
+    so_far = clips[0]["length_ms"]
     for k in range(1, len(clips)):
         clip = clips[k]
         fade = clip["xfade_ms"]
         if fade > 0:
             d = _seconds(fade)
             chains.append(
-                f"[{video}][v{k}]xfade=transition=fade:duration={d}:"
+                f"[{video}][v{k}]xfade=transition={XFADE_TRANSITION[clip['transition']]}:"
+                f"duration={d}:"
                 f"offset={_seconds(so_far - fade)}[vj{k}]"
             )
             chains.append(f"[{audio}][a{k}]acrossfade=d={d}[aj{k}]")
@@ -386,7 +407,7 @@ def build_command(edit: dict, out_path: pathlib.Path, font: str) -> list[str]:
             chains.append(f"[{video}][v{k}]concat=n=2:v=1:a=0[vj{k}]")
             chains.append(f"[{audio}][a{k}]concat=n=2:v=0:a=1[aj{k}]")
         video, audio = f"vj{k}", f"aj{k}"
-        so_far += clip["out_ms"] - clip["in_ms"] - fade
+        so_far += clip["length_ms"] - fade
 
     titles = edit["titles"]
     if titles:
@@ -479,7 +500,7 @@ def main(argv: list[str]) -> int:
     input). Wrong argument count prints usage to stderr and returns 2.
 
     \\detail A bad, missing or unreadable edit list (messages of load_edit), a missing input file
-    (`missing file '<path>'`), an unresolvable font (`no font found; set "font"`) or an output or
+    (`missing file '<path>'`, for a clip's video or image file or the music file), an unresolvable font (`no font found; set "font"`) or an output or
     font path containing ' or : (`<label> path must not contain ' or ': <value>`, <label> being
     `output` or `font`; checked also on the path fc-match returns) prints "edit: <message>" to
     stderr and returns 2. --dry-run prints
