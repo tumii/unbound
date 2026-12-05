@@ -2,11 +2,13 @@
 
 #include "tools/scene_replay/scene_replay_run.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <variant>
@@ -16,15 +18,19 @@
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/replay/recording_session.hpp"
 #include "src/unbound/replay/replay_format.hpp"
+#include "src/unbound/route/route.hpp"
+#include "src/unbound/route/route_follow.hpp"
 #include "src/unbound/rules/match.hpp"
 #include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/spawn_surface.hpp"
 #include "tools/scene_replay/scene_replay_args.hpp"
 #include "tools/scene_viewer/scene_digest.hpp"
 #include "tools/scene_viewer/scene_runner.hpp"
 #include "tools/scene_viewer/scene_script.hpp"
 #include "unbound/common/color.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/game/bot_name.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_phase.hpp"
@@ -44,7 +50,78 @@ namespace {
                  255};
 }
 
+/// \brief The run-time state of one route agent.
+struct RouteAgentRun {
+    SceneRouteAgent const* agent = nullptr;
+    route::RouteStands stands;
+    route::FollowerState follower;
+    std::int32_t max_energy = 0;
+    bool stopped = false;
+};
+
+/// \brief The body of agent `id` in `world`, or nullptr when absent.
+[[nodiscard]] PlayerState const* findAgent(WorldState const& world, std::uint64_t id) {
+    for (PlayerState const& agent : world.agents) {
+        if (agent.spawn.agent_id == id) return &agent;
+    }
+    return nullptr;
+}
+
 }  // namespace
+
+std::optional<std::string> applySceneRouteAgents(SceneScript* script,
+                                                 std::span<SceneRouteAgent const> route_agents,
+                                                 GameMap const& map, ModeKind mode) {
+    std::vector<SceneRouteAgent const*> ordered;
+    ordered.reserve(route_agents.size());
+    for (SceneRouteAgent const& entry : route_agents) ordered.push_back(&entry);
+    std::ranges::sort(ordered, {}, [](SceneRouteAgent const* entry) { return entry->agent; });
+
+    int const team_count = rulesFor(mode).team_count;
+    for (SceneRouteAgent const* entry : ordered) {
+        route::Route const& route = entry->route;
+        std::string const agent = "agent " + std::to_string(entry->agent) + ": ";
+        if (!route::routeShapeValid(route)) return agent + "route is not valid";
+        if (route.map_name != script->map_name) {
+            return agent + "route is for map '" + route.map_name + "'";
+        }
+        if (route.team > team_count) {
+            return agent + "route team " + std::to_string(route.team) + " is beyond " +
+                   std::string(modeName(mode)) + "'s " + std::to_string(team_count) + " teams";
+        }
+        if (!route::routeStands(map, route.team)) {
+            return agent + "map has no stands for route team " + std::to_string(route.team);
+        }
+    }
+
+    for (SceneRouteAgent const* entry : ordered) {
+        route::Route const& route = entry->route;
+        SceneAgentSpec& spec = script->agents[static_cast<std::size_t>(entry->agent)];
+        double const x = static_cast<double>(route.spawn_x_mm);
+        double const y = static_cast<double>(route.spawn_y_mm);
+        spec.suit = route.suit;
+        spec.weapons = route.weapons;
+        spec.loadout_index = 0;
+        spec.arm_item = ArmItem::k_grenade;
+        spec.grenade = std::nullopt;
+        spec.team = route.team;
+        spec.x_mm = x;
+        spec.y_mm = y;
+        spec.z_mm = toMillimetersF64(spawnSurfaceHeight(map, x * mm, y * mm)) +
+                    k_spawn_height_above_ground_mm;
+        spec.yaw_deg = 0.0;
+        if (entry->agent == 0) {
+            script->suit = route.suit;
+            script->weapons = route.weapons;
+            script->loadout_index = 0;
+            script->arm_item = ArmItem::k_grenade;
+            script->grenade = std::nullopt;
+            script->ego_team = route.team;
+            script->spawn = SceneSpawn::k_air;
+        }
+    }
+    return std::nullopt;
+}
 
 ModeRules sceneReplayRules(ModeKind mode) {
     ModeRules rules = rulesFor(mode);
@@ -62,7 +139,8 @@ AgentIdentity sceneAgentIdentity(SceneAgentSpec const& spec) {
 }
 
 SceneReplayResult runSceneReplay(SceneReplayArgs const& args, GameMap const& base_map,
-                                 GameConfig const& config, std::filesystem::path const& work_dir) {
+                                 GameConfig const& config, std::filesystem::path const& work_dir,
+                                 std::span<SceneRouteAgent const> route_agents) {
     SceneScript const& script = args.script;
     SceneSetup const setup = buildSceneSetup(script, base_map, config);
     GameMap const& map = setup.map;
@@ -149,6 +227,19 @@ SceneReplayResult runSceneReplay(SceneReplayArgs const& args, GameMap const& bas
         }
     }
 
+    std::vector<RouteAgentRun> route_runs;
+    route_runs.reserve(route_agents.size());
+    for (SceneRouteAgent const& entry : route_agents) {
+        RouteAgentRun run;
+        run.agent = &entry;
+        run.stands = *route::routeStands(base_map, entry.route.team);
+        run.follower = route::startFollower(entry.route);
+        PlayerState const* body = findAgent(host.state(), static_cast<std::uint64_t>(entry.agent));
+        if (body != nullptr) run.max_energy = body->live.vitals.energy;
+        run.stopped = body == nullptr || body->live.vitals.armor <= 0 || run.max_energy <= 0;
+        route_runs.push_back(run);
+    }
+
     result.file = work_dir / session.start(replay::Fidelity::k_high, k_scene_replay_unix_s);
     std::int64_t const last_tick = lastSceneTick(script);
     bool const with_digest = !script.digest_path.empty();
@@ -164,8 +255,22 @@ SceneReplayResult runSceneReplay(SceneReplayArgs const& args, GameMap const& bas
                 host.state().agents[k].spawn.agent_id,
                 PlayerInputState{entry.controls, intents != nullptr ? *intents : PlayerIntents{}});
         }
+        for (RouteAgentRun& run : route_runs) {
+            std::uint64_t const id = static_cast<std::uint64_t>(run.agent->agent);
+            PlayerState const* body = findAgent(host.state(), id);
+            if (body == nullptr || body->live.vitals.armor <= 0) run.stopped = true;
+            host.setBotInput(id, run.stopped
+                                     ? PlayerInputState{}
+                                     : route::followRoute(run.agent->route, run.stands, base_map,
+                                                          *body, run.max_energy, &run.follower));
+        }
         if (with_digest) before = host.state();
         step();
+        for (RouteAgentRun& run : route_runs) {
+            if (run.stopped) continue;
+            route::noteFlagEvents(run.agent->route, host.events().flags,
+                                  static_cast<std::uint64_t>(run.agent->agent), &run.follower);
+        }
         appendTrace(&result.trace, host.state(), host.events());
         if (with_digest) {
             accumulateDigest(&digest, script, tick, *before, host.state(), host.events());
