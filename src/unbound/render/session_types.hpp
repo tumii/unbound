@@ -15,6 +15,7 @@
 #include "unbound/game/match_event.hpp"
 #include "unbound/game/match_phase.hpp"
 #include "unbound/game/player_role.hpp"
+#include "unbound/game/voice_line.hpp"
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/match_stats.hpp"
 
@@ -68,6 +69,9 @@ struct ChatLineTag {
     std::int64_t received_at_ns = 0;
     /// \brief The line's ChatLine::spotted_agent: set exactly on a spot callout.
     std::optional<std::uint64_t> spotted_agent;
+    /// \brief The call of a delivered voice line (publishChatLine's voice_call); unset on every
+    ///   other line. Never on the wire.
+    std::optional<VoiceCall> voice_call;
 };
 
 /// \brief One match announcement delivered to this client, published to the render thread's

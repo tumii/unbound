@@ -94,6 +94,7 @@ cc_library(
         "//unbound/game:game_mode",
         "//unbound/game:match_event",
         "//unbound/game:player_role",
+        "//unbound/game:voice_line",
         "//src/unbound/world:overview_terrain",
         "//unbound/common:color",
         "//unbound/common:suit",
