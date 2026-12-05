@@ -85,7 +85,9 @@ def title_layout(title, tagline, width, height):
     Relations: (title left + title right) / 2 == width / 2; tagline right == title right;
     tagline top - title bottom == STROKE * s; (block top + block bottom) / 2 == height / 2,
     block = title top to (tagline bottom, or title bottom without a tagline). All +-1e-6 px.
-    Errors, ValueError with the message, checked in this order: check_text(title) -> that
+    Errors, ValueError with the message, checked in this order: the size check of \pre, before
+    every text and width error (so a bad size with a bad text reports the size);
+    check_text(title) -> that
     message; check_text(tagline) when tagline != "" -> "tagline: " + that message; a title
     visible width above MAX_WIDTH_SHARE * width -> "title is <w> px wide, more than 90 % of
     the frame's <width> px" (<w> rounded to an int); the same for the tagline with "tagline"
@@ -170,7 +172,7 @@ def _line_svg(text, uid, box, scale, outline):
 
 def title_svg(title, tagline, width, height):
     r"""\brief The title card as an SVG document string.
-    \pre as title_layout (same errors).
+    \pre as title_layout (same errors in the same order, the size check first).
     \detail viewBox "0 0 <width> <height>", width and height attributes equal to the size; the
     first drawn element is a full-frame rect filled #000000; then the title line and the tagline
     line (absent when tagline is ""), each drawn as make_logo.lettering draws (glow colour
@@ -205,7 +207,8 @@ def main(argv):
     r"""\brief CLI: make_title.py TEXT OUT.png [--tagline TEXT] [--size WxH] [--svg OUT.svg].
     \detail Returns the exit code. 2 on bad input, before any file is written and before
     rsvg-convert is looked up, printing "make_title: <message>" to stderr: argparse errors, a
-    --size that is not <int>x<int>, and every title_layout error. 1 when rsvg-convert is missing
+    --size that is not <int>x<int>, and every title_layout error (checked in that order, so a
+    size below 64x64 is reported before a bad text). 1 when rsvg-convert is missing
     ("make_title: rsvg-convert not found") or fails (its stderr printed). 0 after writing OUT.png
     (width x height, opaque) and, with --svg, the SVG text title_svg returns. Missing parent
     directories of the outputs are created."""
