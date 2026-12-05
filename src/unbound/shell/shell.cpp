@@ -764,6 +764,10 @@ class Frame {
         }
         std::optional<ui::SpectatorFrame> const spectator_frame =
             stepSpectatorCamera(m_s.cameras, m_frame_in, step_context);
+        if (m_in.knowledge_for) {
+            m_frame_in.knowledge = m_in.knowledge_for(knowledgePovAgent(
+                m_s.cameras, m_s.camera_track, m_session, m_view.replay_playback, sub_tick_frac));
+        }
 
         MatchViewState const& match = m_view.match;
         render::SpeedUnit const event_speed_unit =
@@ -977,5 +981,15 @@ ShellState makeShellState(ShellSession const& session, GameConfig const& config)
 }
 
 ShellOutputs stepShell(ShellState& state, FrameInputs const& in) { return Frame(state, in).run(); }
+
+std::optional<std::uint64_t> knowledgePovAgent(CameraState const& cameras,
+                                               CameraTrackState const& track_state,
+                                               ShellSession const& session,
+                                               PlaybackView const& playback, double sub_tick_frac) {
+    if (session.replay_mode && session.camera_track && !track_state.released && playback.active) {
+        return trackPovAgent(*session.camera_track, displayedRecordingNs(playback, sub_tick_frac));
+    }
+    return firstPersonFollowTarget(cameras);
+}
 
 }  // namespace unbound::shell

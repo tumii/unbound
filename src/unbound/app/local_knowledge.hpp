@@ -18,7 +18,10 @@ namespace unbound::app {
 /// \brief The local side's knowledge for this frame, stepped on `worker`.
 /// \pre `view.others`, `view.deployables`, `view.flags` and `map` are non-null; `map` is the map
 ///   `view` plays on.
-/// \detail The side: outside a replay (`!view.replay_playback.active`)
+/// \detail A replay here is a replay file's playback (`view.replay_playback.active &&
+///   !view.replay_playback.live`); a live playback (a kill-cam, a highlight or a bodiless
+///   spectator's live view, `live` set) has no side whatever
+///   `replay_pov_agent` is. The side: outside any playback (`!view.replay_playback.active`)
 ///   `knowledgeSideFor(view.local.has_body, local_agent_id, view.local.server_team)`, and
 ///   `replay_pov_agent` is ignored; in a replay, when `replay_pov_agent` is set and an agent of
 ///   `view.others` has that `spawn.agent_id`, `knowledgeSideFor(true, *replay_pov_agent, <that
