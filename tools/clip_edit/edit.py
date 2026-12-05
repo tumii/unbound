@@ -5,8 +5,9 @@
 Usage: python3 tools/clip_edit/edit.py EDIT.json OUT.mp4 [--dry-run]
 
 The edit list names video clips to trim (optionally sped up, silent) and still images to show,
-joined by hard cut, crossfade or fade through black, titles drawn over the joined video and an optional music bed mixed under the game audio. The tool validates the list,
-builds one ffmpeg command and runs it without a shell. Exit codes: 0 done, 1 ffmpeg failed,
+joined by hard cut, crossfade or fade through black, titles drawn over the joined video and an
+optional music bed mixed under the game audio. The tool validates the list, builds one ffmpeg
+command and runs it without a shell. Exit codes: 0 done, 1 ffmpeg failed,
 2 bad input.
 """
 
@@ -500,7 +501,8 @@ def main(argv: list[str]) -> int:
     input). Wrong argument count prints usage to stderr and returns 2.
 
     \\detail A bad, missing or unreadable edit list (messages of load_edit), a missing input file
-    (`missing file '<path>'`, for a clip's video or image file or the music file), an unresolvable font (`no font found; set "font"`) or an output or
+    (`missing file '<path>'`, for a clip's video or image file or the music file), an
+    unresolvable font (`no font found; set "font"`) or an output or
     font path containing ' or : (`<label> path must not contain ' or ': <value>`, <label> being
     `output` or `font`; checked also on the path fc-match returns) prints "edit: <message>" to
     stderr and returns 2. --dry-run prints
