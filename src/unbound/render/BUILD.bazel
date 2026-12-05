@@ -3173,6 +3173,7 @@ cc_library(
         ":entity_visual_tuning",
         ":faction_style",
         ":feature_mesh",
+        ":first_person_subject",
         ":flag_mesh",
         ":fov",
         ":glow",
