@@ -3,6 +3,10 @@
 #include <cstdio>
 #include <exception>
 #include <filesystem>
+#include <fstream>
+#include <ios>
+#include <optional>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -12,6 +16,7 @@
 
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/config/loadout_config.hpp"
+#include "src/unbound/route/route_file.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "tools/scene_replay/scene_replay_args.hpp"
 #include "tools/scene_replay/scene_replay_run.hpp"
@@ -20,11 +25,12 @@
 
 // tools/scene_replay/scene_replay: a scene script (tools/scene_viewer's grammar plus --mode and
 // --viewer) run through a GameHost under real match rules and written as a server replay to
-// --out, which `./play --replay` plays. Exit codes: 0 success; 2 bad argument; 5 the map cannot be
-// loaded, the config load failed, or the replay, trace or digest cannot be written; 6 the run
-// failed (the match never went live, an agent could not be placed, or staging was refused). Stdout
-// carries only a `--trace -` trace or a `--digest -` digest; the closing "scene_replay: wrote
-// <out>" line and every error go to stderr.
+// --out, which `./play --replay` plays. Exit codes: 0 success; 2 bad argument (a --route-agent file
+// that cannot be read or parsed, or a route that does not fit the scene, included); 5 the map
+// cannot be loaded, the config load failed, or the replay, trace or digest cannot be written; 6 the
+// run failed (the match never went live, an agent could not be placed, or staging was refused).
+// Stdout carries only a `--trace -` trace or a `--digest -` digest; the closing "scene_replay:
+// wrote <out>" line and every error go to stderr.
 
 namespace {
 
@@ -42,8 +48,27 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "scene_replay: %s\n", std::get<std::string>(parsed).c_str());
         return 2;
     }
-    SceneReplayArgs const replay_args = std::get<SceneReplayArgs>(parsed);
+    SceneReplayArgs replay_args = std::get<SceneReplayArgs>(parsed);
     std::filesystem::path const out = replay_args.script.out_dir;
+
+    std::vector<unbound::tools::SceneRouteAgent> route_agents;
+    for (unbound::tools::SceneRouteAgentArg const& arg : replay_args.options.route_agents) {
+        std::string const prefix = "--route-agent " + std::to_string(arg.agent) + ": ";
+        std::ifstream file(arg.file, std::ios::binary);
+        std::ostringstream text;
+        text << file.rdbuf();
+        if (!file) {
+            std::fprintf(stderr, "scene_replay: %scannot read '%s'\n", prefix.c_str(),
+                         arg.file.c_str());
+            return 2;
+        }
+        unbound::route::RouteParse const parse = unbound::route::parseRouteJson(text.str());
+        if (!parse.route) {
+            std::fprintf(stderr, "scene_replay: %s%s\n", prefix.c_str(), parse.error.c_str());
+            return 2;
+        }
+        route_agents.push_back(unbound::tools::SceneRouteAgent{arg.agent, *parse.route});
+    }
 
     unbound::GameMap map;
     unbound::GameConfig config;
@@ -60,9 +85,15 @@ int main(int argc, char** argv) {
         return 5;
     }
 
+    if (std::optional<std::string> const error = unbound::tools::applySceneRouteAgents(
+            &replay_args.script, route_agents, map, replay_args.options.mode)) {
+        std::fprintf(stderr, "scene_replay: %s\n", error->c_str());
+        return 2;
+    }
+
     unbound::tools::SceneReplayResult result;
     try {
-        result = unbound::tools::runSceneReplay(replay_args, map, config, work_dir);
+        result = unbound::tools::runSceneReplay(replay_args, map, config, work_dir, route_agents);
     } catch (std::runtime_error const& e) {
         std::fprintf(stderr, "scene_replay: %s\n", e.what());
         return 6;
