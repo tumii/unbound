@@ -801,9 +801,9 @@ class Frame {
             m_view.replay_playback.active) {
             std::int64_t const track_ns =
                 displayedRecordingNs(m_view.replay_playback, sub_tick_frac);
-            std::optional<CameraTrackShot> const shot =
-                cameraTrackShot(*m_session.camera_track, track_ns, *m_view.others, sub_tick_frac,
-                                m_out.controls.fov_target_deg);
+            std::optional<CameraTrackShot> const shot = cameraTrackShot(
+                *m_session.camera_track, track_ns, *m_view.others, *m_view.projectiles,
+                m_view.local.world_tick, sub_tick_frac, m_out.controls.fov_target_deg);
             if (shot) {
                 m_out.frame.scene.camera_override = shot->pose;
                 m_out.frame.scene.fly_active = true;

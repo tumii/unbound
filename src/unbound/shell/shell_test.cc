@@ -1002,7 +1002,7 @@ TEST_F(ReplayCameraTrackTest, ATrackShotReplacesTheDrawnCameraAndFov) {
     auto const track = parsed("pose @0 eye 1000,-2000,3000 at 5000,4000,500 fov 60");
     auto const [plain, tracked] = twinFrames(track);
     std::int64_t const shown = displayedRecordingNs(trackView()->replay_playback, k_frac);
-    auto const want = cameraTrackShot(*track, shown, {}, k_frac, 90.0);
+    auto const want = cameraTrackShot(*track, shown, {}, {}, tickFromNanos(0), k_frac, 90.0);
     ASSERT_TRUE(want.has_value());
     auto const& scene = tracked.frame.scene;
     ASSERT_TRUE(scene.camera_override.has_value());
@@ -1027,8 +1027,9 @@ TEST_F(ReplayCameraTrackTest, TheShotIsTakenAtTheDisplayedTimeNotThePlaybackPosi
     PlaybackView const pb = trackView()->replay_playback;
     std::int64_t const shown = displayedRecordingNs(pb, k_frac);
     ASSERT_LT(shown, pb.position_ns);
-    auto const at_shown = cameraTrackShot(*track, shown, {}, k_frac, 90.0);
-    auto const at_position = cameraTrackShot(*track, pb.position_ns, {}, k_frac, 90.0);
+    auto const at_shown = cameraTrackShot(*track, shown, {}, {}, tickFromNanos(0), k_frac, 90.0);
+    auto const at_position =
+        cameraTrackShot(*track, pb.position_ns, {}, {}, tickFromNanos(0), k_frac, 90.0);
     ASSERT_TRUE(at_shown && at_position);
     ASSERT_NE(at_shown->fov_deg, at_position->fov_deg);
     auto const [plain, tracked] = twinFrames(track);

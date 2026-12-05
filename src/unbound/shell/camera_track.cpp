@@ -278,6 +278,8 @@ std::string parseKeyLine(std::vector<std::string_view> const& tokens, CameraKey*
         key->rig = TrackRig::k_look_at;
     } else if (name == "pov") {
         key->rig = TrackRig::k_pov;
+    } else if (name == "chase") {
+        key->rig = TrackRig::k_chase;
     } else {
         return "unknown key '" + std::string(name) + "'";
     }
@@ -286,6 +288,13 @@ std::string parseKeyLine(std::vector<std::string_view> const& tokens, CameraKey*
         return reader.error();
     }
     if (key->rig == TrackRig::k_pov) {
+        if (reader.more()) {
+            std::uint64_t id = 0;
+            if (!reader.readAgent(&id)) {
+                return reader.error();
+            }
+            key->pov_agent_id = id;
+        }
         reader.finish();
         return reader.error();
     }
@@ -299,6 +308,7 @@ std::string parseKeyLine(std::vector<std::string_view> const& tokens, CameraKey*
     switch (key->rig) {
         case TrackRig::k_pose:
         case TrackRig::k_follow:
+        case TrackRig::k_chase:
             ok = reader.readPoint("eye", &key->eye_mm) && reader.readPoint("at", &key->at_mm);
             break;
         case TrackRig::k_orbit:
@@ -389,13 +399,89 @@ PlayerState const* findAgent(std::vector<PlayerState> const& agents, std::uint64
     return nullptr;
 }
 
-/// \brief `key`'s rig at `recording_ns`; nullopt for k_pov or an absent agent.
+/// \brief `v` in millimetres as doubles.
+Vec3d toMmVec(Vec3Point<ExactLength> const& v) {
+    return Vec3d{static_cast<double>(toMillimeters(v.x)), static_cast<double>(toMillimeters(v.y)),
+                 static_cast<double>(toMillimeters(v.z))};
+}
+
+/// \brief The Euclidean length of `v`.
+double lengthOf(Vec3d const& v) { return std::sqrt((v.x * v.x) + (v.y * v.y) + (v.z * v.z)); }
+
+/// \brief The cross product a x b.
+Vec3d crossOf(Vec3d const& a, Vec3d const& b) {
+    return Vec3d{(a.y * b.z) - (a.z * b.y), (a.z * b.x) - (a.x * b.z), (a.x * b.y) - (a.y * b.x)};
+}
+
+/// \brief The round a chase key rides: the largest spawn.id among `projectiles` owned by
+///   key.agent_id and spawned at or before the key tick (world_tick minus the whole ticks between
+///   key.at_ns and recording_ns); null when none.
+/// \pre recording_ns >= key.at_ns.
+ProjectileState const* chasedRound(CameraKey const& key, std::int64_t recording_ns,
+                                   std::vector<ProjectileState> const& projectiles,
+                                   TickPoint world_tick) {
+    std::int64_t const ticks_since_key = (recording_ns - key.at_ns) / k_physics_tick_ns;
+    TickPoint const key_tick =
+        tickFromNanos(toNanos(world_tick) - (ticks_since_key * k_physics_tick_ns));
+    ProjectileState const* best = nullptr;
+    for (ProjectileState const& round : projectiles) {
+        if (round.spawn.owner == key.agent_id && round.spawn.spawn_timestamp <= key_tick &&
+            (best == nullptr || round.spawn.id > best->spawn.id)) {
+            best = &round;
+        }
+    }
+    return best;
+}
+
+/// \brief A chase key's eye and target in the frame of its round; nullopt when there is no round
+///   or the round has no direction (slower than k_chase_min_speed_mm_s and moved less than 1 mm).
+/// \pre recording_ns >= key.at_ns.
+std::optional<RigShot> chaseShot(CameraKey const& key, std::int64_t recording_ns,
+                                 std::vector<ProjectileState> const& projectiles,
+                                 TickPoint world_tick, double agent_frac, double fov) {
+    ProjectileState const* const round = chasedRound(key, recording_ns, projectiles, world_tick);
+    if (round == nullptr) {
+        return std::nullopt;
+    }
+    Vec3d const anchor =
+        toMmVec(lerpPoint(round->live.prev_position, round->live.position, agent_frac));
+    Vec3d const velocity{static_cast<double>(round->live.velocity.x.numerical_value_in(mm / s)),
+                         static_cast<double>(round->live.velocity.y.numerical_value_in(mm / s)),
+                         static_cast<double>(round->live.velocity.z.numerical_value_in(mm / s))};
+    Vec3d const moved = toMmVec(round->live.position) - toMmVec(round->live.prev_position);
+    Vec3d forward{};
+    if (double const speed = lengthOf(velocity); speed >= k_chase_min_speed_mm_s) {
+        forward = velocity * (1.0 / speed);
+    } else if (double const distance = lengthOf(moved); distance >= 1.0) {
+        forward = moved * (1.0 / distance);
+    } else {
+        return std::nullopt;
+    }
+    Vec3d right = crossOf(forward, Vec3d{0.0, 0.0, 1.0});
+    if (double const right_length = lengthOf(right); right_length < 1e-6) {
+        right = Vec3d{1.0, 0.0, 0.0};
+    } else {
+        right = right * (1.0 / right_length);
+    }
+    Vec3d const up = crossOf(right, forward);
+    auto const frame_point = [&](Vec3d const& rfu) {
+        return anchor + (right * rfu.x) + (forward * rfu.y) + (up * rfu.z);
+    };
+    return RigShot{frame_point(key.eye_mm), frame_point(key.at_mm), fov};
+}
+
+/// \brief `key`'s rig at `recording_ns`; nullopt for k_pov, an absent agent, or a chase without a
+///   round to ride.
 std::optional<RigShot> rigShot(CameraKey const& key, std::int64_t recording_ns,
-                               std::vector<PlayerState> const& agents, double agent_frac,
-                               double default_fov_deg) {
+                               std::vector<PlayerState> const& agents,
+                               std::vector<ProjectileState> const& projectiles,
+                               TickPoint world_tick, double agent_frac, double default_fov_deg) {
     double const fov = key.fov_deg.value_or(default_fov_deg);
     if (key.rig == TrackRig::k_pov) {
         return std::nullopt;
+    }
+    if (key.rig == TrackRig::k_chase) {
+        return chaseShot(key, recording_ns, projectiles, world_tick, agent_frac, fov);
     }
     if (key.rig == TrackRig::k_pose) {
         return RigShot{key.eye_mm, key.at_mm, fov};
@@ -430,6 +516,7 @@ std::optional<RigShot> rigShot(CameraKey const& key, std::int64_t recording_ns,
             return RigShot{key.eye_mm, centre, fov};
         case TrackRig::k_pose:
         case TrackRig::k_pov:
+        case TrackRig::k_chase:
             break;
     }
     return std::nullopt;
@@ -511,7 +598,9 @@ CameraTrackParse parseCameraTrack(std::string_view text) {
 
 std::optional<CameraTrackShot> cameraTrackShot(CameraTrack const& track, std::int64_t recording_ns,
                                                std::vector<PlayerState> const& agents,
-                                               double agent_frac, double default_fov_deg) {
+                                               std::vector<ProjectileState> const& projectiles,
+                                               TickPoint world_tick, double agent_frac,
+                                               double default_fov_deg) {
     std::size_t k = track.keys.size();
     for (std::size_t i = 0; i < track.keys.size(); ++i) {
         if (track.keys[i].at_ns <= recording_ns) {
@@ -525,10 +614,12 @@ std::optional<CameraTrackShot> cameraTrackShot(CameraTrack const& track, std::in
     if (key.rig == TrackRig::k_pov) {
         return std::nullopt;
     }
-    std::optional<RigShot> shot = rigShot(key, recording_ns, agents, agent_frac, default_fov_deg);
+    std::optional<RigShot> shot =
+        rigShot(key, recording_ns, agents, projectiles, world_tick, agent_frac, default_fov_deg);
     if (key.blend != TrackBlend::k_cut && k > 0 && recording_ns < key.at_ns + key.blend_ns) {
         std::optional<RigShot> const prev =
-            rigShot(track.keys[k - 1], recording_ns, agents, agent_frac, default_fov_deg);
+            rigShot(track.keys[k - 1], recording_ns, agents, projectiles, world_tick, agent_frac,
+                    default_fov_deg);
         if (prev && shot) {
             double const u =
                 static_cast<double>(recording_ns - key.at_ns) / static_cast<double>(key.blend_ns);
@@ -548,6 +639,19 @@ std::optional<CameraTrackShot> cameraTrackShot(CameraTrack const& track, std::in
         return std::nullopt;
     }
     return CameraTrackShot{*pose, shot->fov_deg};
+}
+
+std::optional<std::uint64_t> trackPovAgent(CameraTrack const& track, std::int64_t recording_ns) {
+    CameraKey const* active = nullptr;
+    for (CameraKey const& key : track.keys) {
+        if (key.at_ns <= recording_ns) {
+            active = &key;
+        }
+    }
+    if (active == nullptr || active->rig != TrackRig::k_pov) {
+        return std::nullopt;
+    }
+    return active->pov_agent_id;
 }
 
 std::int64_t displayedRecordingNs(PlaybackView const& playback, double sub_tick_frac) {
