@@ -130,11 +130,13 @@ struct VoiceDelivery {
     bool operator==(VoiceDelivery const&) const = default;
 };
 
-/// \brief A line's texts, its argument shape and its sample file (relative to `sounds/`; empty:
-///   no recording, the line is silent and shows in chat only).
+/// \brief A line's texts, its argument shape and its sample file.
 /// \detail `text` is the full chat text of a k_none line, else the template voiceCallText fills
 ///   (`{d1}`, `{d2}`) when no time is given. `timed_text` is the template for time_step >= 1
 ///   (`{d1}`, `{d2}`, `{s}`); it is non-empty exactly for the shapes with a time.
+///   `sample_file` is the clip's file name inside a voice pack directory (`sounds/voice/<pack>/`):
+///   the enumerator's name without `k_`, plus `.wav`, for every line (no directory part, unique
+///   across lines). A line with arguments has one clip, its base phrase.
 struct VoiceLineDescription {
     std::string_view text;
     std::string_view timed_text;
@@ -142,61 +144,61 @@ struct VoiceLineDescription {
     std::string_view sample_file;
 };
 
-/// \brief Every line by VoiceLineId: only k_shazbot has a sample ("voice/shazbot.wav");
+/// \brief Every line by VoiceLineId; each line's sample_file is "<enumerator without k_>.wav";
 ///   k_grab_route is k_two_directions_time, k_grab_exit k_direction_time, k_attack_via,
 ///   k_roaming and k_incoming_from k_direction, k_capper_incoming k_time, every other line k_none.
 inline constexpr std::array<VoiceLineDescription, static_cast<std::size_t>(VoiceLineId::k_count)>
     k_voice_lines{{
-        {"Shazbot", "", VoiceArgShape::k_none, "voice/shazbot.wav"},
-        {"Quiet", "", VoiceArgShape::k_none, ""},
-        {"Wait", "", VoiceArgShape::k_none, ""},
-        {"Move", "", VoiceArgShape::k_none, ""},
-        {"Oops", "", VoiceArgShape::k_none, ""},
-        {"Thanks", "", VoiceArgShape::k_none, ""},
-        {"Anytime", "", VoiceArgShape::k_none, ""},
-        {"I don't know", "", VoiceArgShape::k_none, ""},
-        {"Woohoo", "", VoiceArgShape::k_none, ""},
-        {"Hi", "", VoiceArgShape::k_none, ""},
-        {"Yes", "", VoiceArgShape::k_none, ""},
-        {"No", "", VoiceArgShape::k_none, ""},
-        {"Sorry", "", VoiceArgShape::k_none, ""},
-        {"Help", "", VoiceArgShape::k_none, ""},
-        {"Bye", "", VoiceArgShape::k_none, ""},
-        {"Defend our flag!", "", VoiceArgShape::k_none, ""},
-        {"I have the flag!", "", VoiceArgShape::k_none, ""},
-        {"Give me the flag!", "", VoiceArgShape::k_none, ""},
-        {"Retrieve our flag!", "", VoiceArgShape::k_none, ""},
-        {"Our flag is secure!", "", VoiceArgShape::k_none, ""},
-        {"Take the flag from me!", "", VoiceArgShape::k_none, ""},
-        {"Awww, that's too bad!", "", VoiceArgShape::k_none, ""},
-        {"Is that the best you can do?", "", VoiceArgShape::k_none, ""},
-        {"I am the greatest!", "", VoiceArgShape::k_none, ""},
-        {"THAT was graceful!", "", VoiceArgShape::k_none, ""},
-        {"When will you learn?", "", VoiceArgShape::k_none, ""},
-        {"Awesome", "", VoiceArgShape::k_none, ""},
-        {"Good game", "", VoiceArgShape::k_none, ""},
-        {"Nice move", "", VoiceArgShape::k_none, ""},
-        {"Great shot", "", VoiceArgShape::k_none, ""},
-        {"You rock!", "", VoiceArgShape::k_none, ""},
+        {"Shazbot", "", VoiceArgShape::k_none, "shazbot.wav"},
+        {"Quiet", "", VoiceArgShape::k_none, "quiet.wav"},
+        {"Wait", "", VoiceArgShape::k_none, "wait.wav"},
+        {"Move", "", VoiceArgShape::k_none, "move.wav"},
+        {"Oops", "", VoiceArgShape::k_none, "oops.wav"},
+        {"Thanks", "", VoiceArgShape::k_none, "thanks.wav"},
+        {"Anytime", "", VoiceArgShape::k_none, "anytime.wav"},
+        {"I don't know", "", VoiceArgShape::k_none, "dont_know.wav"},
+        {"Woohoo", "", VoiceArgShape::k_none, "woohoo.wav"},
+        {"Hi", "", VoiceArgShape::k_none, "hi.wav"},
+        {"Yes", "", VoiceArgShape::k_none, "yes.wav"},
+        {"No", "", VoiceArgShape::k_none, "no.wav"},
+        {"Sorry", "", VoiceArgShape::k_none, "sorry.wav"},
+        {"Help", "", VoiceArgShape::k_none, "help.wav"},
+        {"Bye", "", VoiceArgShape::k_none, "bye.wav"},
+        {"Defend our flag!", "", VoiceArgShape::k_none, "defend_our_flag.wav"},
+        {"I have the flag!", "", VoiceArgShape::k_none, "have_flag.wav"},
+        {"Give me the flag!", "", VoiceArgShape::k_none, "give_flag.wav"},
+        {"Retrieve our flag!", "", VoiceArgShape::k_none, "retrieve_flag.wav"},
+        {"Our flag is secure!", "", VoiceArgShape::k_none, "flag_secure.wav"},
+        {"Take the flag from me!", "", VoiceArgShape::k_none, "take_flag.wav"},
+        {"Awww, that's too bad!", "", VoiceArgShape::k_none, "too_bad.wav"},
+        {"Is that the best you can do?", "", VoiceArgShape::k_none, "best_you_can.wav"},
+        {"I am the greatest!", "", VoiceArgShape::k_none, "greatest.wav"},
+        {"THAT was graceful!", "", VoiceArgShape::k_none, "graceful.wav"},
+        {"When will you learn?", "", VoiceArgShape::k_none, "when_learn.wav"},
+        {"Awesome", "", VoiceArgShape::k_none, "awesome.wav"},
+        {"Good game", "", VoiceArgShape::k_none, "good_game.wav"},
+        {"Nice move", "", VoiceArgShape::k_none, "nice_move.wav"},
+        {"Great shot", "", VoiceArgShape::k_none, "great_shot.wav"},
+        {"You rock!", "", VoiceArgShape::k_none, "you_rock.wav"},
         {"Grabbing, {d2} to {d1}", "Grabbing, {d2} to {d1}, in {s}s",
-         VoiceArgShape::k_two_directions_time, ""},
+         VoiceArgShape::k_two_directions_time, "grab_route.wav"},
         {"Grabbing, exit {d1}", "Grabbing, exit {d1}, in {s}s", VoiceArgShape::k_direction_time,
-         ""},
-        {"I will capture the enemy flag!", "", VoiceArgShape::k_none, ""},
-        {"Clear the enemy flag stand!", "", VoiceArgShape::k_none, ""},
-        {"Cover me!", "", VoiceArgShape::k_none, ""},
-        {"Attacking via {d1}", "", VoiceArgShape::k_direction, ""},
-        {"I will attack!", "", VoiceArgShape::k_none, ""},
-        {"What is the flag-grab time?", "", VoiceArgShape::k_none, ""},
-        {"Enemy stand is clear.", "", VoiceArgShape::k_none, ""},
-        {"Roaming {d1}", "", VoiceArgShape::k_direction, ""},
+         "grab_exit.wav"},
+        {"I will capture the enemy flag!", "", VoiceArgShape::k_none, "will_capture.wav"},
+        {"Clear the enemy flag stand!", "", VoiceArgShape::k_none, "clear_enemy_stand.wav"},
+        {"Cover me!", "", VoiceArgShape::k_none, "cover_me.wav"},
+        {"Attacking via {d1}", "", VoiceArgShape::k_direction, "attack_via.wav"},
+        {"I will attack!", "", VoiceArgShape::k_none, "will_attack.wav"},
+        {"What is the flag-grab time?", "", VoiceArgShape::k_none, "grab_time_query.wav"},
+        {"Enemy stand is clear.", "", VoiceArgShape::k_none, "enemy_stand_clear.wav"},
+        {"Roaming {d1}", "", VoiceArgShape::k_direction, "roaming.wav"},
         {"Enemy capper incoming!", "Enemy capper incoming in {s} seconds!", VoiceArgShape::k_time,
-         ""},
-        {"I will defend!", "", VoiceArgShape::k_none, ""},
-        {"Spot the enemy flag capper!", "", VoiceArgShape::k_none, ""},
-        {"Our stand is clear.", "", VoiceArgShape::k_none, ""},
-        {"Incoming from {d1}", "", VoiceArgShape::k_direction, ""},
-        {"I will stay on flag!", "", VoiceArgShape::k_none, ""},
+         "capper_incoming.wav"},
+        {"I will defend!", "", VoiceArgShape::k_none, "will_defend.wav"},
+        {"Spot the enemy flag capper!", "", VoiceArgShape::k_none, "spot_capper.wav"},
+        {"Our stand is clear.", "", VoiceArgShape::k_none, "our_stand_clear.wav"},
+        {"Incoming from {d1}", "", VoiceArgShape::k_direction, "incoming_from.wav"},
+        {"I will stay on flag!", "", VoiceArgShape::k_none, "will_stay_on_flag.wav"},
     }};
 
 /// \brief k_voice_lines[line].
