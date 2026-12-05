@@ -130,3 +130,7 @@ configs/*.cfg
 /.zshrc
 /.gitmodules
 /.idea
+
+# Voice packs other than the shipped stand-in are local (imported or private), never committed.
+/sounds/voice/*
+!/sounds/voice/standin/
