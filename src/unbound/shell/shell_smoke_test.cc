@@ -17,6 +17,7 @@
 #include "src/unbound/input/bindings.hpp"
 #include "src/unbound/input/keymap.hpp"
 #include "src/unbound/overview/overview_structures.hpp"
+#include "src/unbound/render/session_types.hpp"
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/shell/frame_inputs.hpp"
 #include "src/unbound/shell/funnel.hpp"
@@ -31,6 +32,7 @@
 #include "src/unbound/ui/spawn_screen_exit.hpp"
 #include "src/unbound/ui/voice_grid.hpp"
 #include "src/unbound/ui/voice_menu.hpp"
+#include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
@@ -180,6 +182,25 @@ TEST_F(ShellSmokeTest, JoinSpawnDieAndRelease) {
         spawn_now = spawn_now || std::holds_alternative<SpawnNow>(command);
     }
     EXPECT_TRUE(spawn_now);
+}
+
+// A timed grab route in the published chat ring becomes an offense voice timer once the shell
+// steps.
+TEST_F(ShellSmokeTest, APublishedTimedGrabRouteStartsAnOffenseVoiceTimer) {
+    auto v = view(true);
+    ChatLineTag line;
+    line.from_agent = 7;
+    line.scope = ChatScope::k_team;
+    line.text = "Grabbing, back to front, in 20s";
+    line.received_at_ns = m_now_ns + k_frame_ns;
+    line.voice_call =
+        VoiceCall{VoiceLineId::k_grab_route, VoiceAudience::k_team,  VoicePlacement::k_radio,
+                  VoiceDirection::k_front,   VoiceDirection::k_back, 4};
+    v->chat = std::make_shared<std::vector<ChatLineTag> const>(std::vector<ChatLineTag>{line});
+    frame(v);
+    ASSERT_EQ(m_state.voice_timers.offense.size(), 1U);
+    EXPECT_EQ(m_state.voice_timers.offense[0].speaker, 7U);
+    EXPECT_TRUE(m_state.voice_timers.defense.empty());
 }
 
 // A map change in play forgets map A's spot: K and M publish nothing on map B, and a fresh
