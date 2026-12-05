@@ -700,6 +700,15 @@ TEST(GameConfigTest, VoiceLineSoundPercentRoundTripsItsRangeAndRejectsOutOfRange
     }
 }
 
+TEST(GameConfigTest, VoicePackDefaultsToStandinAndParsesAName) {
+    EXPECT_EQ(GameConfig{}.voice_pack, "standin");
+    std::vector<std::string> warnings;
+    GameConfig const parsed = parseGameConfig("voice_pack = mine\n", &warnings);
+    EXPECT_EQ(parsed.voice_pack, "mine");
+    EXPECT_TRUE(warnings.empty());
+    EXPECT_EQ(parseGameConfig(serializeGameConfig(parsed), &warnings).voice_pack, "mine");
+}
+
 TEST(GameConfigTest, VoiceLineSoundPercentIsAGraphicsIntFieldLikeTheOtherCueVolumes) {
     FieldDescriptor const* voice = nullptr;
     FieldDescriptor const* hit = nullptr;

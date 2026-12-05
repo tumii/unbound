@@ -2306,6 +2306,7 @@ cc_library(
     deps = [
         "//src/unbound/audio:sound",
         "//src/unbound/audio:sound_types",
+        "//src/unbound/platform:paths",
         "//unbound/game:voice_line",
     ],
 )

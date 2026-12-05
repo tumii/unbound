@@ -351,7 +351,7 @@ bool isAdvancedKey(std::string_view key) {
 
 // Tooltip text per key, applied to FieldDescriptor::help by the same pass that marks advanced
 // keys; every server key has one.
-constexpr std::array<std::pair<std::string_view, std::string_view>, 30> k_field_help = {{
+constexpr std::array<std::pair<std::string_view, std::string_view>, 31> k_field_help = {{
     {"server_name", "Name shown to players who query this server."},
     {"map_path", "Map the server starts on."},
     {"game_mode",
@@ -414,6 +414,9 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 30> k_field_
     {"server_clamp",
      "none: free heading. y0: every client is clamped to the shared y=0 slice. no_slice: free "
      "heading, and clients may not use the 2D slice view."},
+    {"voice_pack",
+     "Voice pack: a folder under sounds/voice/. Lines it lacks play from standin. Restart to "
+     "apply."},
 }};
 
 /// \brief The help text of `key` from k_field_help, or an empty view when it has none.
@@ -448,6 +451,7 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
          IntField{&GameConfig::getting_hit_sound_percent, 0, 100}},
         {"voice_line_sound_percent", ConfigSection::k_sound,
          IntField{&GameConfig::voice_line_sound_percent, 0, 100}},
+        {"voice_pack", ConfigSection::k_sound, StringField{&GameConfig::voice_pack}},
         {"render_mode", ConfigSection::k_graphics,
          EnumField{&GameConfig::render_mode, {"2d", "3d"}}},
         {"view_mode", ConfigSection::k_game,
