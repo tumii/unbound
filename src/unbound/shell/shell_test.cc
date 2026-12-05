@@ -1071,6 +1071,55 @@ TEST_F(ReplayCameraTrackTest, ATimeWithoutAShotDrawsTheTracklessFrame) {
     }
 }
 
+// A track's pov agent puts the spectator camera in that agent's first person.
+
+class ReplayTrackPovTest : public ReplayCameraTrackTest {
+   protected:
+    static constexpr std::uint64_t k_other = 3;
+
+    // Steps three frames of the replay view with `text` as the track.
+    void stepTracked(std::string const& text) {
+        m_session.camera_track = parsed(text);
+        m_state = makeShellState(m_session, m_config);
+        for (int i = 0; i < 3; ++i) {
+            FrameInputs in = inputs(trackView());
+            in.backend_3d = true;
+            in.supports_mouselook = true;
+            in.sub_tick_override = k_frac;
+            step(in);
+        }
+    }
+};
+
+TEST_F(ReplayTrackPovTest, APovKeyWithAnAgentFollowsThatAgentInFirstPerson) {
+    for (bool const third : {false, true}) {
+        m_session.replay_follow_third = third;
+        stepTracked("pov @0 3");
+        ui::SpectatorCamera const& camera = m_state.cameras.spectator_camera;
+        EXPECT_EQ(camera.mode(), ui::SpectatorMode::k_follow) << "third " << third;
+        EXPECT_EQ(camera.target(), std::optional<std::uint64_t>{k_other}) << "third " << third;
+        EXPECT_EQ(camera.followView(), ui::FollowView::k_first) << "third " << third;
+        EXPECT_FALSE(m_state.camera_track.released) << "third " << third;
+    }
+}
+
+TEST_F(ReplayTrackPovTest, ABarePovLeavesTheRecordedViewersFollow) {
+    stepTracked("pov @0");
+    ui::SpectatorCamera const& camera = m_state.cameras.spectator_camera;
+    EXPECT_EQ(camera.target(), std::optional<std::uint64_t>{k_viewer});
+}
+
+TEST_F(ReplayTrackPovTest, APovKeyNotYetReachedDoesNotMoveTheCamera) {
+    stepTracked("pose @0 eye 0,0,0 at 1000,0,0\npov @9000 3");
+    EXPECT_EQ(m_state.cameras.spectator_camera.target(), std::optional<std::uint64_t>{k_viewer});
+}
+
+TEST_F(ReplayTrackPovTest, OutsideAnActiveReplayThePovAgentIsIgnored) {
+    m_inactive = true;
+    stepTracked("pov @0 3");
+    EXPECT_NE(m_state.cameras.spectator_camera.target(), std::optional<std::uint64_t>{k_other});
+}
+
 // The interactive preview: the track's speed keys as k_set_speed commands, and the hand-back.
 
 class TrackPreviewTest : public ReplayCameraTrackTest {
