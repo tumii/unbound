@@ -1,10 +1,19 @@
 # PLAN-sidearm-support-clear: the side-arm support hand leaves the gun body; hand contacts recorded
 
-Status: ready
+Status: replan (back to the planner; the developer held the branch)
 Pair: low
 Backlog source: docs/plans/PLAN-RUNWAY-sidearms.md, piece SA-6b (the side-arm runway stands in for a backlog draft; decisions with the developer 2026-12-05)
 Concept sources: guidance/unbound - weapons - public summary.csv and guidance/unbound - armors - public summary.csv, side-arm rows (side arms are held in hand and carried on the forearm); no deviation file touches them. Presentation only: no concept number changes.
 Owner of the plan: planner + developer. Coder, tester and reviewer read it; the orchestrator trims it as sections land.
+
+## Replan finding (first coder run)
+
+Branch `worktree-agent-a91abfc68f40abfd4` (held, not merged): `1bad491` the 15 mm drop, `a663471` the Doxygen half (bar-angle bullet, accepted contacts, both issue files and links removed). Step 3 failed:
+- `hold_search_test` (side-arm class): 35 `holdUnyieldingFailure`s, support margin below `k_hold_support_margin_min_mm` (50 mm) on key rows, all 7 side arms: light -30 50.0, 0 45.6, +30 46.9; medium -30 49.8, +30 45.6. `--hold --class side --report`: `light side hard 21`, `medium side hard 14`, heavy 0; the 11 residuals unchanged.
+- `held_search_test` `LightSteadySearchTest.IsWhatTheTableHolds`: lower bound -75 instead of -70 for revolver, shotgun, thumper, ball_launcher, imploder_xs.
+- `support_hold_test`: 5 cases that pin the light pistol's left palm at level aim to `supportHandTarget` exactly; at yaw 0 the light is eased (w 0.978), against `humanArmPoses`' "w == 1 ... on every suit at level aim".
+- Pistol `supportMargin` at yaw 0 after the drop: light -20 55.5, -5 50.5, 0 45.6, +5 57.5, +20 65.4, +40 20.8; medium -40 -10.9, -20 57.4, 0 55.9, +20 63.4, +40 15.9; heavy 101 to 141.
+`sidearm-contact-7` measured depth and the `k_support` share at yaw 20 only; a new placement probe has to check the 50 mm key-row rule, the steady intervals and the level-aim `w == 1` at yaw 0 together with the depth.
 
 ## Goal
 
