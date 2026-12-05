@@ -1201,11 +1201,8 @@ cc_library(
         "//unbound/profile:thread_profile",
         "//src/unbound/audio:sound_queue",
         "//src/unbound/net:messages",
-        "//src/unbound/render:api",
-        "//src/unbound/render:timeline_marker",
         "//src/unbound/replay:highlights",
         "//src/unbound/replay:playback",
-        "//unbound/state:agent_identity",
         "//src/unbound/shell:playback_command",
         "//src/unbound/sync",
         "//unbound/kinematics:tuning",
@@ -1221,7 +1218,6 @@ cc_library(
     deps = [
         "//src/unbound/render:timeline_marker",
         "//src/unbound/replay:highlights",
-        "//unbound/common:units",
     ],
 )
 
