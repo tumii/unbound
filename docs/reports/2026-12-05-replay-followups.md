@@ -1,6 +1,6 @@
 # Run log 2026-12-05: replay follow-ups (fly-to speed, first-person viewmodel)
 
-Next: D9, O6
+Next: D11, O7
 
 ## Decisions taken without the developer
 
@@ -12,6 +12,8 @@ Next: D9, O6
 - D6: Viewmodel critic findings marked pre-existing: the disc trail not leaving the drawn muzzle in a POV went to ISSUE 26-11-05-03 as a locus; the match strip missing from a capture's first frame was filed as ISSUE 26-12-06-01 with its code link.
 - D7: The viewmodel branch was merged with `main` in its worktree before the merge (the highlights merge had touched `scripts/dependency_rules.txt`); suite green there (922 unit, 20 smoke).
 - D8: `PLAN-replay-timeline-markers` and `PLAN-advent-02-clips` appeared ready during the run and were started together once the viewmodel merged (the first needs the highlights merge and runs after the viewmodel by the planner's sequencing; the second needs the viewmodel merge).
+- D9: Timeline markers merged without pictures: captures carry no markers (out of the plan's scope) and the scene viewer's `--playback` timeline has no marker input, so the ticks and hover label are unphotographed and P-REP-33 carries them; no art critic ran.
+- D10: Timeline reviewer nits: the hover label clamped only horizontally while `hud.hpp` says "inside the display" filed as ISSUE 26-12-06-02 (link in `hud.cpp`); "hollow candidate ticks may look filled at about 2 px" added to P-REP-33; the rest left as nits (O6).
 
 ## Open points for the developer
 
@@ -20,6 +22,7 @@ Next: D9, O6
 - O3: Viewmodel critic taste item, a question: the followed agent's first-person suit takes that agent's own colours (`agent.colors`); under a local colour override (enemies painted red) an enemy's POV would show the override colours, not what that player saw.
 - O4: Reviewer nits left as they are, for the planner: highlights `highlights_test.cc` (about line 571) says the candidate's end comes later in the file, which the fixture's time sort does not produce; the fixture records worlds without `k_presentation` against the plan's wording; `highlights.hpp` holds both the `Highlight` data and the scanner (worth splitting before more code depends on it). Viewmodel: an odd line break in the `observeUndrawnThrusters` Doxygen; the "this agent is the followed one" check exists twice (`subjectMotion`, `isFollowedSubject`).
 - O5: `.git/config` is still empty with a read-only `.git/config.lock`; branch deletions cannot drop their config sections (as in the backside-leftovers run).
+- O6: Timeline reviewer nits for the planner: `markerUnderCursor` is an inline algorithm in the `timeline_marker.hpp` data leaf (as the plan asked); `:timeline_marker` and its rule line sit out of alphabetical order in `render/BUILD.bazel` `:hud` and `dependency_rules.txt`; `scanMarkers` carries `\pre reader.hasWorld()` that its caller does not ensure (a worldless file throws, is caught and logged, markers stay null); `rosterNames`' catch clears names from an earlier roster datagram. Idea for your backlog: a scene-viewer flag that feeds the `--playback` timeline a replay's markers would make the timeline photographable.
 
 ## PLAN-spectator-flyto-speed
 
@@ -59,3 +62,16 @@ MERGED 117d667 (922 unit, 20 smoke).
 - KEYS: unchanged (no binding).
 - MAP: touched, render `:backend_3d` line (`first_person_subject`).
 - plan: deleted. Worktree and branch: removed. Journals: none. Capture scripts and config dirs kept in `generated/sv/follow-fp-viewmodel/`.
+
+## PLAN-replay-timeline-markers
+
+The replay viewer scans the file's highlights once on open and draws one tick per highlight on the timeline (coloured by kind, outlined for rebuilt candidates); hovering a tick shows its label with kind, names, distance and clock. Tester `timeline_marker_test` and `timeline_markers_test` (the full matrix); reviewer mergeable with six nits; unphotographed, P-REP-33.
+
+MERGED 9118b0f (924 unit, 20 smoke).
+
+- STATUS: unchanged (summary holds); touched `status/network.md` recording and playback bullet (timeline markers).
+- issues: touched, 26-12-06-02 filed.
+- PLAYTEST: touched, P-REP-33.
+- KEYS: touched, spectator HUD mouse row (hover a highlight tick).
+- MAP: touched, render HUD line (`timeline_marker`) and session line (`timeline_markers`, the replay thread's scan).
+- plan: deleted. Worktree and branch: removed. Journals: none.
