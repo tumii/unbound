@@ -14,7 +14,8 @@ Tribes 2 assets: keep them local, never commit or redistribute them.
 --set defaults to Male1 and is matched case-insensitively. --list-sets prints each set name
 found, one per line, sorted case-insensitively, and writes nothing. On success it prints
 "wrote <n> of 37 lines to <out>" and a hint to select the pack. A mapped member that fails to
-decode prints "skip <entry>: <reason>" and the run continues; an existing output file is
+decode (a bad WAV, a corrupt compressed stream, an unsupported compression method or an
+encrypted member) prints "skip <entry>: <reason>" and the run continues; an existing output file is
 overwritten and other files in <out> are left alone. Exit 2 cases: SOURCE missing, no .vl2
 under it, no voice set found, --set not among the sets (the available ones are printed), no
 --out and no sounds ancestor, zero lines written, or an argument error.
@@ -26,8 +27,9 @@ import struct
 import sys
 import wave
 import zipfile
+import zlib
 
-T2_LINES = {
+T2_LINES: dict[str, str] = {
     "shazbot": "gbl.shazbot",
     "quiet": "gbl.quiet",
     "wait": "gbl.wait",
@@ -106,14 +108,14 @@ def _chunks(data):
     return chunks
 
 
-def decode_ima_adpcm_wav(data):
+def decode_ima_adpcm_wav(data: bytes) -> tuple[int, list[int]]:
     """Decodes a RIFF/WAVE file of IMA ADPCM (format tag 0x11), mono, 4 bits per sample.
 
     Returns (sample rate, int16 samples). Block layout: block_align bytes per block; the
     first 4 are an int16 LE predictor (the block's first sample), a uint8 step index and a
     reserved byte; every following byte gives two samples, low nibble first, by the IMA
-    expansion (step table of 89 entries, index table [-1, -1, -1, -1, 2, 4, 6, 8] by nibble & 7,
-    predictor clamped to int16, index to 0..88). A last block shorter than block_align is
+    expansion (the standard IMA ADPCM step table of 89 entries, 7 .. 32767; index table
+    [-1, -1, -1, -1, 2, 4, 6, 8] by nibble & 7; predictor clamped to int16, index to 0..88). A last block shorter than block_align is
     decoded through its last byte; a remainder under 4 bytes is ignored. With a fact chunk,
     the result is cut to its sample count (never padded).
     Raises ValueError for: no RIFF/WAVE header; no fmt or no data chunk; format tag other than
@@ -157,7 +159,7 @@ def decode_ima_adpcm_wav(data):
     return rate, samples
 
 
-def pcm16_wav(rate, samples):
+def pcm16_wav(rate: int, samples: list[int]) -> bytes:
     """A RIFF/WAVE file of 16-bit PCM, one channel, `rate` Hz, holding `samples` (int16 range).
 
     The fmt chunk is 16 bytes, format tag 1; then the data chunk. Empty samples give an empty
@@ -179,8 +181,9 @@ def _archives(source):
     return sorted(p for p in source.rglob("*") if p.is_file() and p.name.lower().endswith(".vl2"))
 
 
-def find_voice_sets(source):
-    """Voice sets under `source` (a .vl2 file or a directory searched recursively for *.vl2).
+def find_voice_sets(source: pathlib.Path) -> dict[str, dict[str, tuple[pathlib.Path, str]]]:
+    """Voice sets under `source`, a pathlib.Path (required: it is probed with exists, is_file and
+    rglob): a .vl2 file or a directory searched recursively for *.vl2.
 
     Keys are set names as spelled in the archive (first spelling wins); each maps the lowercased
     file base name without extension to (archive path, member name). A member counts when its
@@ -220,7 +223,7 @@ def _default_out(set_name):
     return None
 
 
-def main(argv):
+def main(argv: list[str]) -> int:
     """The command line above; returns the exit code."""
     parser = argparse.ArgumentParser(description="Import Tribes 2 voice lines into a local voice pack.")
     parser.add_argument("source", type=pathlib.Path, help="a .vl2 archive or T2's GameData/base folder")
@@ -265,7 +268,15 @@ def main(argv):
             with zipfile.ZipFile(archive) as zf:
                 data = zf.read(member)
             rate, samples = decode_ima_adpcm_wav(data)
-        except (ValueError, struct.error, zipfile.BadZipFile, OSError) as error:
+        except (
+            ValueError,
+            struct.error,
+            zipfile.BadZipFile,
+            OSError,
+            zlib.error,
+            NotImplementedError,
+            RuntimeError,
+        ) as error:
             print("skip %s: %s" % (member, error))
             continue
         out.mkdir(parents=True, exist_ok=True)

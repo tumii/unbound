@@ -40,7 +40,8 @@ class LayoutTest(unittest.TestCase):
         self.assertTrue(expected_sounds, "sounds/ data dep produced no .wav files")
         self.assertTrue(expected_configs, "configs/ data dep produced no config files")
 
-        expected = expected_maps | expected_sounds | expected_configs | {"unbound/unbound.portable", "unbound/tools/import_t2_voices.py"}
+        fixed = {"unbound/unbound.portable", "unbound/tools/import_t2_voices.py"}
+        expected = expected_maps | expected_sounds | expected_configs | fixed
         self.assertEqual(entries, expected)
 
 
