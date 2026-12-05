@@ -46,6 +46,7 @@
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/faction_style.hpp"
 #include "src/unbound/render/feature_mesh.hpp"
+#include "src/unbound/render/first_person_subject.hpp"
 #include "src/unbound/render/flag_mesh.hpp"
 #include "src/unbound/render/fov.hpp"
 #include "src/unbound/render/glow.hpp"
@@ -596,9 +597,8 @@ class Renderer3d final : public Renderer {
         m_first.roll = render::firstPersonTiltRad(
             heldBodyMotion(m_body_motion_hold, s.ego.spawn.agent_id).board_roll,
             s.first_person_tilt_percent);
-        bool const ego_first_person = !map_select && !s.camera_override.has_value() &&
-                                      !s.follow_active && s.view_mode == ViewMode::k_first;
-        if (ego_first_person) m_active.roll = m_first.roll;
+        render::FirstPersonSubject const subject = render::firstPersonSubject(s, map_select);
+        if (subject == render::FirstPersonSubject::k_ego) m_active.roll = m_first.roll;
 
         // --- ImGui HUD overlays (composited over the world below) ---
         phase.emplace("render.hud");
@@ -618,7 +618,7 @@ class Renderer3d final : public Renderer {
         }
         if (!hud.modal_open && playing) {
             for (RenderAgent const& agent : s.agents) {
-                if (insideFollowCamera(s, agent.state)) continue;
+                if (isFollowedSubject(subject, s, agent.state)) continue;
                 int const quarters =
                     agent.info.has_value() ? agent.info->quarters : k_info_quarters;
                 if (quarters >= k_info_quarters) {
@@ -755,8 +755,8 @@ class Renderer3d final : public Renderer {
 
         // --- World submission + GPU pass ---
         phase.emplace("render.world");
-        drawWorld(s, palette, cam, playing, map_select, ego_pos, player_color, player_armor_color,
-                  player_effect_color);
+        drawWorld(s, palette, cam, playing, map_select, subject, ego_pos, player_color,
+                  player_armor_color, player_effect_color);
         phase.reset();
         pruneBodyMotionHold(m_body_motion_hold);
         pruneArmFollowHold(m_arm_follow_hold);
@@ -1089,10 +1089,12 @@ class Renderer3d final : public Renderer {
         return withBallisticTilt(s, agent, weaponAimOf(agent, s.aim_clamp));
     }
 
-    // The camera sits inside this agent's head: a spectator following it in
-    // first person, exactly as the ego's own capsule is skipped there.
-    [[nodiscard]] static bool insideFollowCamera(FrameScene const& s, PlayerState const& agent) {
-        return s.follow_active && s.follow_first_person &&
+    /// \brief Whether `agent` is the agent a spectator camera follows in first person this frame
+    ///   (`subject` is k_followed and `agent` is `s.follow_state`'s): the camera sits inside its
+    ///   head, so it draws only its first-person self and gets no nameplate.
+    [[nodiscard]] static bool isFollowedSubject(render::FirstPersonSubject subject,
+                                                FrameScene const& s, PlayerState const& agent) {
+        return subject == render::FirstPersonSubject::k_followed &&
                agent.spawn.agent_id == s.follow_state.spawn.agent_id;
     }
 
@@ -1561,9 +1563,133 @@ class Renderer3d final : public Renderer {
         m_entity->addGhostShell(center, radius, shell_color);
     }
 
+    /// \brief The inputs one first-person-self draw reads: the ego's own, or those of the agent a
+    ///   spectator camera follows in first person.
+    struct FirstPersonDraw {
+        PlayerState const& state;
+        PlayerState const& look_state;
+        AgentPresentation const& presentation;
+        WeaponAim aim;
+        BodyMotion motion;
+        SDL_FColor color;
+        SDL_FColor armor;
+        SDL_FColor effect;
+    };
+
+    /// \brief The first-person-self inputs of `agent`, the agent a spectator camera follows in
+    ///   first person: its own state as both state and look, `agentAim`, `motionOf` and its
+    ///   player, team and effect colours.
+    [[nodiscard]] FirstPersonDraw followedDraw(FrameScene const& s,
+                                               RenderAgent const& agent) const {
+        return FirstPersonDraw{agent.state,
+                               agent.state,
+                               agent.presentation,
+                               agentAim(s, agent.state),
+                               motionOf(agent.state.spawn.agent_id),
+                               toFColor(agent.colors.player),
+                               toFColor(agent.colors.team),
+                               toFColor(agent.colors.effect)};
+    }
+
+    /// \brief The body part of `d`'s first-person self, drawn before the jet-trail flush: the
+    ///   buckler view dome, then by `selfViewDraws(s.self_view, s.suit_model)` the headless body
+    ///   (`body`) and the contact shadow, ski dish, thrusters and melee swing (`body_effects`;
+    ///   without them the thrusters are only observed, undrawn).
+    void drawFirstPersonBody(FrameScene const& s, FirstPersonDraw const& d, Camera3D const& cam,
+                             unbound::TickPoint frame_tick,
+                             unbound::MovementConstraint const& steer_constraint) {
+        render::SelfViewDraws const fp = render::selfViewDraws(s.self_view, s.suit_model);
+        render::addBucklerViewDome(*m_entity, d.state, d.presentation, frame_tick, cam, d.effect);
+        if (fp.body) {
+            beginSuitLighting(s.suit_model);
+            render::addFirstPersonBody(*m_entity, d.state, d.presentation, d.aim, frame_tick,
+                                       s.suit_model, meshesFor(d.state), d.color, d.armor, d.effect,
+                                       d.motion, s.mesh_armor);
+            endSuitLighting();
+        }
+        if (fp.body_effects) {
+            addContactShadow(d.state, s.suit_model);
+            render::addSkiDish(*m_entity, skiDishDrawOf(d.state.spawn.agent_id), *m_map, d.effect,
+                               skiDiscLeanOf(s, d.state, d.aim, d.motion));
+            observeThrusters(d.state.spawn.agent_id, d.effect,
+                             render::addThrusters(*m_entity, *m_map, d.state, d.presentation,
+                                                  frame_tick, d.aim, d.color, d.armor, d.effect,
+                                                  d.motion, s.suit_model, meshesFor(d.state),
+                                                  m_thruster_aim_hold, s.pose_ns, steer_constraint),
+                             unbound::dashFlashActive(d.presentation, frame_tick));
+            render::addMeleeSwing(*m_entity, d.state, d.effect);
+        } else {
+            observeUndrawnThrusters(d.state, d.presentation, d.aim, d.motion, d.effect, s.pose_ns,
+                                    frame_tick, steer_constraint);
+        }
+    }
+
+    /// \brief The held part of `d`'s self, drawn after the jet-trail flush: weapon boxes, speed
+    ///   lance (from `d.look_state`), buckler projector, arm weapon box, arm, held placeable,
+    ///   throwable and carrier arms, then the grapple cord.
+    /// \detail Outside first person (`first_person` false, the ego only) every held item draws.
+    ///   In first person the held items draw when `selfViewDraws(...).held_items`, the
+    ///   first-person arms when `.arms`, and a spawn-holding suit draws its shell without the
+    ///   capsule (the eye sits inside it).
+    void drawSelfHeld(FrameScene const& s, FirstPersonDraw const& d, bool first_person,
+                      Camera3D const& cam, unbound::TickPoint frame_tick,
+                      double grapple_line_viewport_px_per_radian) {
+        render::SelfViewDraws const fp = render::selfViewDraws(s.self_view, s.suit_model);
+        // ISSUE 26-09-28-03 Reduce first-person viewmodel and overlay clutter
+        bool const draw_held = !first_person || fp.held_items;
+        beginSuitLighting(s.suit_model);
+        if (draw_held) {
+            // ISSUE 26-10-18-05 Capsule suit model: held items float outside the capsule
+            render::addWeaponBoxes(*m_entity, d.state, d.presentation, d.aim, frame_tick,
+                                   weaponColor, d.motion);
+            // ISSUE 26-11-03-12 The ego's arms are posed from the tick's look, its lance from the
+            // frame's look
+            render::addSpeedLance(*m_entity, d.look_state, d.color);
+            beginSuitEffectLighting(s.suit_model);
+            render::addBucklerProjector(*m_entity, d.state, d.presentation, frame_tick, d.aim,
+                                        d.effect, d.motion);
+            beginSuitLighting(s.suit_model);
+        }
+        if (first_person && fp.arms) {
+            // ISSUE 26-09-07-00 Polish ego first-person beam, ports and arms
+            render::addFirstPersonArms(*m_entity, d.state, d.presentation, d.aim, frame_tick,
+                                       s.suit_model, meshesFor(d.state), d.color, d.armor, d.effect,
+                                       d.motion, s.mesh_armor);
+        }
+        if (draw_held) {
+            render::addArmWeaponBox(*m_entity, d.state, d.presentation, d.aim, frame_tick,
+                                    weaponColor, d.motion);
+            // ISSUE 26-09-19-01 Fix held weapon and pose art defects
+            render::addArm(*m_entity, d.state, d.presentation, d.aim, frame_tick, s.flags,
+                           s.flag_presentation, d.color, d.effect, d.motion, s.suit_model,
+                           meshesFor(d.state), d.armor);
+        }
+        endSuitLighting();
+        if (draw_held) {
+            render::addHeldPlaceable(*m_entity, d.state, d.aim, frame_tick, d.motion, d.armor,
+                                     d.color);
+            // ISSUE 26-09-20-01 Throw-swing animation plays while overcharge suppresses throw
+            render::addHeldThrowable(*m_entity, d.state, d.aim, frame_tick, colorForProjectile,
+                                     d.motion);
+            beginSuitLighting(s.suit_model);
+            render::addCarrierArms(*m_entity, d.state, d.presentation, d.aim, frame_tick, d.color,
+                                   d.motion, s.suit_model, meshesFor(d.state), d.armor, d.effect);
+            endSuitLighting();
+        }
+        // ISSUE 26-09-13-01 Fix grapple cord visibility, origin and colour
+        render::addGrappleLine(*m_entity, d.state, *m_map, d.presentation, d.aim, frame_tick,
+                               d.motion, cam.position, grapple_line_viewport_px_per_radian);
+        if (first_person && toNanos(d.state.live.vitals.spawn_hold_remaining_ns) > 0) {
+            addSpawnHoldShell(d.state.spawn.suit_type, toRenderVec3(d.state.live.body.position),
+                              d.color, d.effect,
+                              /*draw_capsule=*/false);
+        }
+    }
+
     void drawWorld(FrameScene const& s, ColorPalette const& palette, Camera3D const& cam,
-                   bool playing, bool map_select, Vec3 const& ego_pos, SDL_FColor player_color,
-                   SDL_FColor player_armor_color, SDL_FColor player_effect_color) {
+                   bool playing, bool map_select, render::FirstPersonSubject subject,
+                   Vec3 const& ego_pos, SDL_FColor player_color, SDL_FColor player_armor_color,
+                   SDL_FColor player_effect_color) {
         m_local_lights.clear();
         // The ceiling cutaway: the map-select camera, or a free camera above the highest terrain;
         // the player's own cameras never cut.
@@ -1799,15 +1925,12 @@ class Renderer3d final : public Renderer {
             unbound::MovementConstraint const steer_constraint =
                 s.aim_clamp ? unbound::clampedTo(*s.aim_clamp) : unbound::freeHeading();
             render::beginJetTrailFrame(m_jet_trails, s.pose_ns);
+            RenderAgent const* followed = nullptr;
             for (RenderAgent const& agent : s.agents) {
-                if (insideFollowCamera(s, agent.state)) {
-                    observeUndrawnThrusters(
-                        agent.state, agent.presentation,
-                        withBallisticTilt(s, agent.state, weaponAimOf(agent.state, s.aim_clamp)),
-                        motionOf(agent.state.spawn.agent_id), toFColor(agent.colors.effect),
-                        s.pose_ns, frame_tick, steer_constraint);
-                    render::addBucklerViewDome(*m_entity, agent.state, agent.presentation,
-                                               frame_tick, cam, toFColor(agent.colors.effect));
+                if (isFollowedSubject(subject, s, agent.state)) {
+                    followed = &agent;
+                    drawFirstPersonBody(s, followedDraw(s, agent), cam, frame_tick,
+                                        steer_constraint);
                     continue;
                 }
                 Vec3 agent_center = toRenderVec3(agent.state.live.body.position);
@@ -1916,11 +2039,16 @@ class Renderer3d final : public Renderer {
             phase.emplace("render.ego");
             WeaponAim const ego_aim = egoAim(s);
             BodyMotion const ego_motion = egoMotion(s);
-            // ISSUE 26-10-24-07 self_view gate checks only view_mode, its doc also excludes
-            // follow and override
-            bool const view_first = s.view_mode == ViewMode::k_first;
+            bool const ego_first = subject == render::FirstPersonSubject::k_ego;
             render::SelfViewDraws const fp = render::selfViewDraws(s.self_view, s.suit_model);
-            if (!view_first && s.ego_has_body) {
+            PlayerState const ego_look =
+                s.view_mode == ViewMode::k_side
+                    ? s.ego
+                    : stateWithLook(s.ego, s.look_heading_yaw, s.look_view_pitch);
+            FirstPersonDraw const ego_draw{
+                s.ego,      ego_look,     s.ego_presentation, ego_aim,
+                ego_motion, player_color, player_armor_color, player_effect_color};
+            if (!ego_first && s.ego_has_body) {
                 bool const hide_body = cameraInsideAgent(cam.position, s.ego);
                 if (!hide_body) {
                     beginSuitLighting(s.suit_model);
@@ -1958,12 +2086,8 @@ class Renderer3d final : public Renderer {
                                  unbound::dashFlashActive(s.ego_presentation, frame_tick));
                 render::addMeleeSwing(*m_entity, s.ego, player_effect_color);
                 if (!hide_body) {
-                    render::addBucklerDome(
-                        *m_entity,
-                        s.view_mode == ViewMode::k_side
-                            ? s.ego
-                            : stateWithLook(s.ego, s.look_heading_yaw, s.look_view_pitch),
-                        s.ego_presentation, frame_tick, player_effect_color);
+                    render::addBucklerDome(*m_entity, ego_look, s.ego_presentation, frame_tick,
+                                           player_effect_color);
                 }
                 if (toNanos(s.ego.live.vitals.spawn_hold_remaining_ns) > 0) {
                     addSpawnHoldShell(s.ego.spawn.suit_type, ego_pos, player_color,
@@ -1971,35 +2095,7 @@ class Renderer3d final : public Renderer {
                                       /*draw_capsule=*/true);
                 }
             } else if (s.ego_has_body) {
-                render::addBucklerViewDome(*m_entity, s.ego, s.ego_presentation, frame_tick, cam,
-                                           player_effect_color);
-                if (fp.body) {
-                    beginSuitLighting(s.suit_model);
-                    render::addFirstPersonBody(*m_entity, s.ego, s.ego_presentation, ego_aim,
-                                               frame_tick, s.suit_model, meshesFor(s.ego),
-                                               player_color, player_armor_color,
-                                               player_effect_color, ego_motion, s.mesh_armor);
-                    endSuitLighting();
-                }
-                if (fp.body_effects) {
-                    addContactShadow(s.ego, s.suit_model);
-                    render::addSkiDish(*m_entity, skiDishDrawOf(s.ego.spawn.agent_id), *m_map,
-                                       player_effect_color,
-                                       skiDiscLeanOf(s, s.ego, ego_aim, ego_motion));
-                    observeThrusters(
-                        s.ego.spawn.agent_id, player_effect_color,
-                        render::addThrusters(*m_entity, *m_map, s.ego, s.ego_presentation,
-                                             frame_tick, ego_aim, player_color, player_armor_color,
-                                             player_effect_color, ego_motion, s.suit_model,
-                                             meshesFor(s.ego), m_thruster_aim_hold, s.pose_ns,
-                                             steer_constraint),
-                        unbound::dashFlashActive(s.ego_presentation, frame_tick));
-                    render::addMeleeSwing(*m_entity, s.ego, player_effect_color);
-                } else {
-                    observeUndrawnThrusters(s.ego, s.ego_presentation, ego_aim, ego_motion,
-                                            player_effect_color, s.pose_ns, frame_tick,
-                                            steer_constraint);
-                }
+                drawFirstPersonBody(s, ego_draw, cam, frame_tick, steer_constraint);
             }
             render::pruneSkiDishHold(m_ski_dish_hold);
             phase.emplace("render.debris");
@@ -2018,79 +2114,20 @@ class Renderer3d final : public Renderer {
                                                     g.color);
             }
             phase.emplace("render.ego");
-            // ISSUE 26-09-28-03 Reduce first-person viewmodel and overlay clutter
-            // The ego's own held/holstered boxes draw in every view mode, including first person
-            // (the held box sits inside the frustum by construction) -- unlike the capsule body
-            // above, which the first-person view hides.
             if (s.ego_has_body) {
-                bool const draw_held = !view_first || fp.held_items;
-                beginSuitLighting(s.suit_model);
-                if (draw_held) {
-                    // ISSUE 26-10-18-05 Capsule suit model: held items float outside the capsule
-                    render::addWeaponBoxes(*m_entity, s.ego, s.ego_presentation, ego_aim,
-                                           frame_tick, weaponColor, ego_motion);
-                    // ISSUE 26-11-03-12 The ego's arms are posed from the tick's look, its lance
-                    // from the frame's look
-                    render::addSpeedLance(
-                        *m_entity,
-                        s.view_mode == ViewMode::k_side
-                            ? s.ego
-                            : stateWithLook(s.ego, s.look_heading_yaw, s.look_view_pitch),
-                        player_color);
-                    beginSuitEffectLighting(s.suit_model);
-                    render::addBucklerProjector(*m_entity, s.ego, s.ego_presentation, frame_tick,
-                                                ego_aim, player_effect_color, ego_motion);
-                    beginSuitLighting(s.suit_model);
-                }
-                if (view_first && fp.arms) {
-                    // ISSUE 26-09-07-00 Polish ego first-person beam, ports and arms
-                    render::addFirstPersonArms(*m_entity, s.ego, s.ego_presentation, ego_aim,
-                                               frame_tick, s.suit_model, meshesFor(s.ego),
-                                               player_color, player_armor_color,
-                                               player_effect_color, ego_motion, s.mesh_armor);
-                }
-                if (draw_held) {
-                    render::addArmWeaponBox(*m_entity, s.ego, s.ego_presentation, ego_aim,
-                                            frame_tick, weaponColor, ego_motion);
-                    // ISSUE 26-09-19-01 Fix held weapon and pose art defects
-                    render::addArm(*m_entity, s.ego, s.ego_presentation, ego_aim, frame_tick,
-                                   s.flags, s.flag_presentation, player_color, player_effect_color,
-                                   ego_motion, s.suit_model, meshesFor(s.ego), player_armor_color);
-                }
-                endSuitLighting();
-                if (draw_held) {
-                    render::addHeldPlaceable(*m_entity, s.ego, ego_aim, frame_tick, ego_motion,
-                                             player_armor_color, player_color);
-                    // ISSUE 26-09-20-01 Throw-swing animation plays while overcharge suppresses
-                    // throw
-                    render::addHeldThrowable(*m_entity, s.ego, ego_aim, frame_tick,
-                                             colorForProjectile, ego_motion);
-                    beginSuitLighting(s.suit_model);
-                    render::addCarrierArms(*m_entity, s.ego, s.ego_presentation, ego_aim,
-                                           frame_tick, player_color, ego_motion, s.suit_model,
-                                           meshesFor(s.ego), player_armor_color,
-                                           player_effect_color);
-                    endSuitLighting();
-                }
-                // ISSUE 26-09-13-01 Fix grapple cord visibility, origin and colour
-                render::addGrappleLine(*m_entity, s.ego, *m_map, s.ego_presentation, ego_aim,
-                                       frame_tick, ego_motion, cam.position,
-                                       grapple_line_viewport_px_per_radian);
-                // In first person the own capsule (and its translucent overlay) stays hidden as
-                // today, but the shell still draws -- the cull-none pipeline handles the eye
-                // sitting inside it.
-                if (view_first && toNanos(s.ego.live.vitals.spawn_hold_remaining_ns) > 0) {
-                    addSpawnHoldShell(s.ego.spawn.suit_type, ego_pos, player_color,
-                                      player_effect_color,
-                                      /*draw_capsule=*/false);
-                }
+                drawSelfHeld(s, ego_draw, ego_first, cam, frame_tick,
+                             grapple_line_viewport_px_per_radian);
+            }
+            if (followed != nullptr) {
+                drawSelfHeld(s, followedDraw(s, *followed), true, cam, frame_tick,
+                             grapple_line_viewport_px_per_radian);
             }
 
             phase.emplace("render.overlays");
             for (TrajectoryTube const& tube : s.trajectory_tubes) {
                 render::addTrajectoryTube(*m_entity, tube);
             }
-            bool const wrist_hidden = view_first && !(fp.arms || fp.body) && s.ego_has_body;
+            bool const wrist_hidden = ego_first && !(fp.arms || fp.body) && s.ego_has_body;
             for (MarkerBeam const& beam : s.marker_beams) {
                 MarkerBeam drawn = render::wristAnchoredBeam(beam, s, ego_aim, m_body_motion_hold);
                 if (wrist_hidden && beam.wrist_agent == s.ego.spawn.agent_id) {
