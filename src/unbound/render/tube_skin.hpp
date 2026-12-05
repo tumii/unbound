@@ -60,11 +60,15 @@ inline constexpr double k_tube_stripe_facing_end = 0.9063077870366499;
 /// \pre `facing` not NaN.
 /// \detail `shaders/entity.frag` weights every stripe fragment (palette index 3) of a
 ///   `k_tube_stripe` draw by `tubeStripeEdgeWeight(tubeStripeFaceOnPx(n, p, c, dx, dy)) *
-///   tubeStripeFacingWeight(tubeStripeFacing(n, p, c))`: colour `mix(palette[0], stripe colour,
-///   weight)`, emissive term times the weight. `n` is the interpolated `shaders/tube.vert` normal,
-///   `p` the model position, `c` the camera (`tubeCameraPosition` of the draw's mvp), and `dx`,
-///   `dy` the screen derivatives of `p`. So a stripe turning toward the outline fades before it
-///   reaches it, and the fade is continuous over the tube. Pure.
+///   tubeStripeFacingWeight(tubeStripeFacing(n, p, c))`: it shades as the blend, by that weight,
+///   of a body (tone 0) and a stripe (tone 3) fragment at the same point, that is colour
+///   `mix(palette[0], palette[3], weight)`, highlight strength `mix(tone_specular[0],
+///   tone_specular[3], weight)` and emissive term `mix(body's, stripe's, weight)`, each emissive
+///   term in its own palette entry's hue. At weight 0 it shades exactly as the tube's body. `n` is
+///   the interpolated `shaders/tube.vert` normal, `p` the model position, `c` the camera
+///   (`tubeCameraPosition` of the draw's mvp), and `dx`, `dy` the screen derivatives of `p`. So a
+///   stripe turning toward the outline fades before it reaches it, and the fade is continuous over
+///   the tube. Pure.
 [[nodiscard]] constexpr double tubeStripeFacingWeight(double facing) {
     double const share = std::clamp((facing - k_tube_stripe_facing_start) /
                                         (k_tube_stripe_facing_end - k_tube_stripe_facing_start),
