@@ -7,7 +7,7 @@ Backlog source: developer, while watching the 12-02 replays (not in a backlog fi
 - "Do a further probe to refine the parameters, then use the candidate markers if we are still under the mark";
 - for the video, "extract all the midair candidates and take the most impressive ones (distance + relative movement speed score)".
 
-Concept sources: none (tooling). Probes `generated/probe/replay-highlights-{1,2,3,4}/` (BASE `1b304de`).
+Concept sources: none (tooling). Probes `generated/probe/replay-highlights-{1,2,3,4}/` (BASE `1b304de`, round 4 `cdc9c94`, a plans-only commit on top).
 Owner of the plan: planner + developer. Coder, tester and reviewer read it; the orchestrator trims it as sections land.
 
 ## Goal
@@ -249,7 +249,7 @@ None: no format, wire or state change. `docs/MAP.md` replay line gains `highligh
 - `findHighlights` follows its Doxygen per kind (pinned by `//src/unbound/replay:highlights_test` on synthetic replays).
 - `bazel run //src/unbound/replay:replay_info -- --highlights $PWD/replays/20261202-211148-ubd_drop-client-low.ubreplay` prints exactly 5 `kind=midair_kill` lines.
   - Their `distance_mm` values are those probe 3 printed for that file's kills: 89924, 48136, 21511, 26583, 14501.
-  - At least the 4 of them that probe 2 matched within 1000 mm carry a `start_ms` below `time_ms` by at least distance / 100 m/s (a fire time, not the 2 s fallback).
+  - All 5 matched a candidate within 1000 mm in probes 2–4 (per-file `[5/5 ...]`), so each carries a `start_ms` that is a fire time: below `time_ms` by less than 2000 ms, not the 2 s fallback.
 - The same command on the rabbit replay prints `kind=midair_candidate` lines at `time_ms` 504520 and 520450 (±60), with `distance_mm` 41638 and 46836 (±100) (probe 3 CAND20, passing the 700 mm rule).
 - `replay_info FILE` output is byte-identical to before (the existing `//src/unbound/replay:summary_test` and a manual diff on one file).
 - `scripts/dependency-graph.sh --check` passes with the new edge.
