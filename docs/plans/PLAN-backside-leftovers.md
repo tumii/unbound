@@ -1,6 +1,6 @@
 # PLAN-backside-leftovers: what is still open from the backside series (umbrella)
 
-Status: ready (umbrella). Landed: L1 skin and deep, L3 paths, L4 caps. Open: L2 slivers (revision 3 failed the art check, revision 4 to plan; branch kept)
+Status: ready (umbrella). Landed: L1 skin and deep, L3 paths, L4 caps. Open: L2 slivers (revision 4 ready; the coder continues on the kept branch `worktree-agent-aafc13d737f5f62bc`)
 Pair: per sub-plan (L1 and L4 `art-ultra`, L2 and L3 normal)
 Backlog source: docs/backlog/final-backside-redesign.md, "all thruster, utility and aux arm roots shall be embedded into the back ridge, nothing shall float" and "handover animations should not be blocked or clip".
 Concept sources: none beyond the backlog draft (render look and hand-over paths).
@@ -31,8 +31,20 @@ This plan holds only what a coder can still pick up. Each sub-plan is planned in
 - Probes `generated/probe/backside-leftovers-deep-{1..4}/`. The prober's sandbox has no GPU: scene-viewer renders fail there, so shots stay with the art coder.
 - Moved to L2: the art-critic note on a small grey blob at the heavy trunk's cyan-trim end. Dropped as camera advice for the art coder (in the deep plan's shot list): the shoulder bases need close above-behind shots.
 
-## L2: planned, implemented, revised twice (status ready)
+## L2: planned, implemented, revised three times (status ready)
 
+- Revision 4 (2026-12-05): revision 3 failed the art check, with outline lines at weight 0.45 to 0.8 and blocks where its per-facet facing steps over bends. New rule:
+  - an exact per-fragment facing from the smooth tube normal and the camera position, which both vertex shaders derive from their mvp as a new flat varying;
+  - the facing fade runs from sin 50° to sin 65°;
+  - it is multiplied by a fade on the stripe's face-on width.
+
+  Probes `generated/probe/backside-leftovers-slivers-{3,4}/` (BASE 14e4309):
+  - no stripe weight within 1 px of the outline out to 5 m;
+  - no drawn band under 0.75 px;
+  - face-on weight 1.0 out to 5 m;
+  - no step at facet boundaries.
+
+  Accepted: at 1 to 3 m, about a quarter of tube rotations show no stripe, and far stripes fade out.
 - Revision 3 (2026-12-05): on the regenerated SPIR-V the branch's width rule still drew 1 px and dashed lines at orbit range: it counts a two-side stripe's width from one facet. The developer chose a second per-fragment fade by the facet's own facing, estimated from the screen derivatives of the model position: 0 at sin 15°, full at sin 30°. Probes `generated/probe/backside-leftovers-slivers-{1,2}/` (BASE 71a687c):
   - no drawn band under 0.75 px (the branch: 4121 pixels);
   - face-on stripes keep at least 0.954 of their weight;
@@ -99,6 +111,7 @@ The upper arms' up-facing faces map flat like the yoke top (P-REN-143).
 - L2 revision: accept the 1.5 px and wider stripe bands on a close tube's outermost visible side, and merge the kept branch as is. Not chosen: a second per-fragment facing fade (recorded as a follow-up in the slivers plan).
 - L4: plan the shoulder caps now (the art run's open point O1).
 - L2 revision 3 (2026-12-05): the facet-facing fade (Gram estimate, no new shader input). Not chosen: an exact facing from a camera input, a one-side width rule (stripes would vanish at the default 5 m camera), accepting 1 px lines.
+- L2 revision 4 (2026-12-05): an exact facing from a camera input (a flat varying derived from the mvp), fade sin 50° to sin 65°, times a face-on width fade. Face-on stripes about 2 px wide stay; far stripes may fade out; tubes may show no stripe from some sides. Not chosen: a fourth stripe (left as a follow-up), a wider fade (the outline lines return).
 - L4 revision 2 (2026-12-05): skin the upper arm's shoulder end by the flat top mapping; drop the shoulder-ball branch.
 
 ## Open questions
