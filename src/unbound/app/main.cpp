@@ -1712,7 +1712,8 @@ int main(int argc, char** argv) {
         phase.emplace("main.knowledge");
         frame.knowledge = unbound::app::updateLocalKnowledge(
             knowledge_worker, *view, shared_map,
-            view->local.agent_id.value_or(unbound::k_ego_agent_id));
+            view->local.agent_id.value_or(unbound::k_ego_agent_id),
+            unbound::shell::firstPersonFollowTarget(shell.cameras));
 
         // 2. The shell's frame (shell/shell.hpp).
         phase.emplace("main.shell");

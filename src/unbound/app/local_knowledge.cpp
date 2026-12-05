@@ -2,6 +2,7 @@
 
 #include "src/unbound/app/local_knowledge.hpp"
 
+#include <algorithm>
 #include <memory>
 #include <optional>
 
@@ -13,11 +14,19 @@ namespace unbound::app {
 
 TeamKnowledge const* updateLocalKnowledge(KnowledgeWorker& worker, SessionView const& view,
                                           std::shared_ptr<GameMap const> const& map,
-                                          std::uint64_t local_agent_id) {
-    std::optional<KnowledgeSide> const side =
-        view.replay_playback.active
-            ? std::nullopt
-            : knowledgeSideFor(view.local.has_body, local_agent_id, view.local.server_team);
+                                          std::uint64_t local_agent_id,
+                                          std::optional<std::uint64_t> replay_pov_agent) {
+    std::optional<KnowledgeSide> side;
+    if (!view.replay_playback.active) {
+        side = knowledgeSideFor(view.local.has_body, local_agent_id, view.local.server_team);
+    } else if (replay_pov_agent.has_value()) {
+        auto const pov = std::ranges::find_if(*view.others, [&](PlayerState const& agent) {
+            return agent.spawn.agent_id == *replay_pov_agent;
+        });
+        if (pov != view.others->end()) {
+            side = knowledgeSideFor(true, *replay_pov_agent, pov->spawn.team_id);
+        }
+    }
     if (!side.has_value()) return nullptr;
     worker.collect();
     if (worker.wants(view.world_tick, *side)) {
