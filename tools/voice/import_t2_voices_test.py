@@ -62,6 +62,25 @@ def _zip(path, members):
             z.writestr(name, payload)
 
 
+def _patched_zip(path, name, payload, flag=0, method=None, garble=False):
+    """A one-member deflated zip whose headers or data are patched after writing."""
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr(name, payload)
+    raw = bytearray(open(path, "rb").read())
+    local = raw.index(b"PK\x03\x04")
+    central = raw.index(b"PK\x01\x02")
+    for off, fl, me in ((local, 6, 8), (central, 8, 10)):
+        raw[off + fl] |= flag
+        if method is not None:
+            struct.pack_into("<H", raw, off + me, method)
+    if garble:
+        start = local + 30 + len(name)
+        for i in range(start, central):
+            raw[i] = 0xFF
+    with open(path, "wb") as f:
+        f.write(raw)
+
+
 def _run_main(argv):
     """(exit code, stdout+stderr) of main(argv), argparse's SystemExit included."""
     out = io.StringIO()
@@ -282,6 +301,26 @@ class MainTest(unittest.TestCase):
         _, text = _run_main([self.archive, "--set", "nobody", "--out", self.out])
         self.assertIn("Male1", text)
         self.assertIn("Fem1", text)
+
+    def _broken_member_run(self, **patch):
+        source = os.path.join(self.tmp, "src")
+        os.makedirs(source)
+        _zip(os.path.join(source, "a.vl2"), {_member("Male1", self.a): _good(100)})
+        _patched_zip(os.path.join(source, "b.vl2"), _member("Male1", self.b),
+                     _good(-100) * 4, **patch)
+        code, text = _run_main([source, "--out", self.out])
+        self.assertEqual(code, 0, text)
+        self.assertTrue(any(l.startswith("skip ") for l in text.splitlines()), text)
+        self.assertEqual(os.listdir(self.out), [self.a + ".wav"])
+
+    def test_corrupt_deflate_stream_is_skipped(self):
+        self._broken_member_run(garble=True)
+
+    def test_unsupported_compression_method_is_skipped(self):
+        self._broken_member_run(method=99)
+
+    def test_encrypted_member_is_skipped(self):
+        self._broken_member_run(flag=0x01)
 
     def _copy_script(self, root):
         tools = os.path.join(root, "tools")
