@@ -325,10 +325,11 @@ struct FrameScene {
     /// Shield, overcharge and spawn shells, the ski dish and status bars are the same in every
     /// mode. 3D only: the 2D backend ignores it and always draws the capsule.
     render::SuitModel suit_model = render::SuitModel::k_body;
-    /// How much of the ego's own suit its first-person view draws this frame (`graphics` config
+    /// How much of the first-person self's own suit its view draws this frame (`graphics` config
     /// `self_view`, applied live; render/self_view.hpp `selfViewDraws`). Read by the 3D backend
-    /// only while the ego's own first-person view is active (view_mode k_first, no follow, no
-    /// override); third person, chase, spectator follow, kill-cam and the 2D backend ignore it.
+    /// for the first-person self (`render::firstPersonSubject`): the ego's own first-person
+    /// view, or the agent a spectator camera follows in first person (replay, kill-cam,
+    /// camera-track pov). Third person, chase, override cameras and the 2D backend ignore it.
     /// The grapple cord, the spawn-hold shell, marker beams and projectiles draw at every level.
     /// Default k_med.
     render::SelfView self_view = render::SelfView::k_med;
