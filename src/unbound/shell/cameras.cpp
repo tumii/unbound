@@ -580,4 +580,10 @@ std::optional<ui::SpectatorFrame> stepSpectatorCamera(CameraState& state, FrameI
     return frame;
 }
 
+std::optional<std::uint64_t> firstPersonFollowTarget(CameraState const& state) {
+    if (state.spectator_camera.mode() != ui::SpectatorMode::k_follow) return std::nullopt;
+    if (state.spectator_camera.followView() != ui::FollowView::k_first) return std::nullopt;
+    return state.spectator_camera.target();
+}
+
 }  // namespace unbound::shell
