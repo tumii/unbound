@@ -1,6 +1,6 @@
 # VGS runway: labels, box style, timer
 
-Next: D10, O5
+Next: D11, O5
 
 Plans in order: PLAN-vgs-labels, PLAN-vgs-box-style, the on-screen timer (PLAN-vgs-timer-data, PLAN-vgs-timer-boxes), then the voice packs (PLAN-vgs-voice-standin, PLAN-vgs-voice-packs, PLAN-vgs-voice-import-t2).
 
@@ -15,6 +15,7 @@ Plans in order: PLAN-vgs-labels, PLAN-vgs-box-style, the on-screen timer (PLAN-v
 - D7: PLAN-vgs-voice-standin runs as a second lane beside PLAN-vgs-timer-boxes. Its plan calls the file sets disjoint, which is not quite true (timer-boxes' list has `app/main.cpp`), but the two `main.cpp` edits are one line each, about 1100 lines apart, and standin draws nothing, so it needs no picture slot.
 - D8: PLAN-vgs-voice-import-t2's playtest step P-VGS-12 is held back until PLAN-vgs-voice-packs merges: steps 2 to 4 need its `voice_pack` setting. The timer-boxes step, written as P-VGS-10 in its plan, becomes P-VGS-13 (P-VGS-10 went to the stand-in pack, 11 and 12 are reserved by the voice-pack plans).
 - D9: The art critic's should-fix on PLAN-vgs-timer-boxes (clipped names end on half a glyph and run into the call) went to ISSUE 26-12-05-01, with the reviewer's latent long-call overlap of the side letter, instead of a fix round: the plan specifies only "clipped 6 px before what", which the drawer meets, and the shipped calls fit.
+- D10: PLAN-vgs-voice-packs ran without pictures: its only visible change is the existing "(restart)" mark on one new sound-tab row, which the scene viewer does not draw (the in-game config menu); P-VGS-11 step 2 checks it.
 
 ## Open points (O)
 
@@ -101,4 +102,23 @@ MERGED b38edc7, 918 unit + 19 smoke test targets.
 - unchanged: MAP (headers changed in place: `hud_layout.hpp`, `hud.hpp`, `scene_script.hpp`, `game_config.hpp`; no module added or moved)
 - plan file deleted; worktree and branch removed; no journals; scene scripts in `generated/sv/vgs-timer-boxes/` (`extra.sh` beside the coder's `scenes/vgs_timers.sh`)
 
+### PLAN-vgs-voice-packs
+
+The sound key `voice_pack` (restart to apply) now picks a voice pack directory at start; lines the pack lacks, and an invalid or absent name, fall back to the stand-in pack, and the console says what it loaded. One `coder_low` pass; tester green (audited and kept the three retargeted config-menu tests, added the pack-loading matrix and the name rule); `reviewer_low` mergeable, nits only (the `k_field_help` comment says "every server key has one" though a sound key now has help too). Unphotographed (D10).
+
+MERGED f716da6, 918 unit + 19 smoke test targets.
+
+- touched: STATUS `docs/status/network.md` (voice bullet: `voice_pack`, fallback), `docs/status/presentation.md` (audio bullet: the key chooses the pack); STATUS.md summary unchanged
+- unchanged: issues (none filed or closed; 26-11-24-01 stays open, as the plan says)
+- touched: PLAYTEST P-VGS-11 added, and P-VGS-12 (held back from import-t2, D8)
+- unchanged: KEYS (a config key, no binding)
+- unchanged: MAP (`voice_samples.hpp` changed in place, not named in MAP; no module added or moved)
+- plan file deleted; worktree and branch removed; no journals
+
 ## Points of attention
+
+- Plans: file lists missed derived copies and rule lines twice (box-style: `config/game_config.hpp`'s HUD defaults, four `dependency_rules.txt` lines); a "disjoint" claim between two plans needs a check against both file lists (D7: both touched `app/main.cpp`). Playtest IDs reserved per plan collided across a chain written at once (timer-boxes and voice-standin both took P-VGS-10, D8); a chain should number its steps in one place. A step that needs a later plan's feature belongs in that later plan (P-VGS-12).
+- Critic briefs: say up front that the scene viewer draws the HUD file unfitted, or a 1080p shot reads as a fit defect (D4). The critic's worst-case batch (team 2, two long rows per side, menu open) cost one script and found the only should-fix.
+- Tools: a background watcher, a compound git command and `git merge` with `-c` chained to other commands are refused while the session stands in a worktree; plain single commands work. The sandbox's `.git/config.lock` guard makes every `git worktree remove` print "could not lock config file" while the branch still deletes cleanly (O2).
+- Tests: an uncached `//:smoke` fails heavy tests under its own parallel load (D6, ISSUE 26-09-19-08 f); every cached gate run this series was green.
+- Pairs: the three `Pair: low` plans (labels, standin, packs) each merged after one pass with nits only; the two normal plans with Python or new API (import-t2) needed one round for annotations and a missed exception, caught by the reviewer reproducing it.

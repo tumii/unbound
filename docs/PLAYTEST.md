@@ -1376,6 +1376,22 @@ Settings: 3D, 1280x720, default input bindings unless a step rebinds; `./play --
   - Correct: every line is spoken by one calm male voice, the words match the chat text (argument lines say only "Grabbing!", "Attacking!", "Roaming!", "Enemy capper incoming!" or "Incoming!"), no clip starts cut off, and none is clearly louder than the others.
   - Wrong: a silent line, a console line `[sound] voice line '...': missing`, or a clipped start.
   - Over-corrected: long silent gaps before or after a line.
+- P-VGS-11 Choosing a voice pack (`./play` from the repo root, local play, any CTF map):
+  1. Make a private pack. `mkdir sounds/voice/mine && cp sounds/voice/standin/oops.wav sounds/voice/mine/shazbot.wav`.
+  2. Open the config menu's sound tab: `voice_pack` reads `standin` with "(restart)" after it. Set it to `mine`, save, restart.
+  3. The console shows `[sound] voice pack 'mine': 1 of 47 lines, the rest from 'standin'`. Play Shazbot (V G S, then V V S) and any other line.
+     - Correct: Shazbot says "Oops!", every other line is the stand-in voice.
+     - Wrong: Shazbot silent or still "Shazbot!", other lines silent.
+  4. Set `voice_pack = ../standin` and restart: the console says `invalid name, using 'standin'`. Set `voice_pack = nosuch`: `not found, using 'standin'`. Lines play normally both times.
+  5. `git status` does not show `sounds/voice/mine/`. Set `voice_pack = standin` and delete the directory afterwards.
+- P-VGS-12 Classic T2 voices (`./play` from the repo root; local play on a CTF map):
+  1. `python3 tools/voice/import_t2_voices.py generated/t2/x/vl2` (or your own `GameData/base`); it reports `wrote 37 of 37 lines`.
+  2. Set `voice_pack = t2_male1` in the sound tab and restart. The console shows `[sound] voice pack 't2_male1': 37 of 47 lines, the rest from 'standin'`.
+  3. Play the Vicinity, Flag, Taunt and Compliment lines.
+     - Correct: the classic Tribes 2 voice, clean, at about the stand-in's loudness; the role lines without a T2 clip (e.g. "Roaming") are the stand-in voice.
+     - Wrong: noise or crackle (a decoder fault), silence, or chipmunk or slow speech (a rate fault).
+  4. Repeat with `--set Fem1` and `voice_pack = t2_fem1`.
+  5. Windows portable zip: unzip it, run `py tools\import_t2_voices.py "<T2>\GameData\base"` inside the folder, and check that `sounds\voice\t2_male1\` appears and plays the same way.
 - P-VGS-13 Voice timers (listen host `./play --host`, ctf, a second `./play --connect 127.0.0.1` on the same team, a third client on the other team; 3D; 1280x720 windowed, then borderless 1920x1080; fresh `UNBOUND_CONFIG_DIR` so the shipped HUD set installs):
   1. Host picks capper, presses V R W S 4. Correct: both teammates see an O box under the score with one line "O <host> back to front 20s" counting down to 0s, then fading out; the other team sees nothing.
   2. Host again V R Q 2 within those 20 s: the O row is replaced ("exit west 10s"), still one line.
