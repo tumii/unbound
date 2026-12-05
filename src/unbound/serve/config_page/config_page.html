@@ -268,8 +268,8 @@ bottom-right, so the box's own bottom-right corner sits 8 px left of and above t
 <tr id="hud-key-shots"><td>shots</td><td>0|1</td><td>1</td><td>minimap</td><td>draw projectiles and explosions</td></tr>
 <tr id="hud-key-heading_up"><td>heading_up</td><td>0|1</td><td>0</td><td>minimap</td><td>1 turns the map so your facing points up</td></tr>
 <tr id="hud-key-set"><td>set</td><td>free|slice|auto</td><td>free</td><td>keymap</td><td>key-cap layout; auto follows slice views</td></tr>
-<tr id="hud-key-team_border"><td>team_border</td><td>0|1</td><td>0</td><td>panel, minimap, score, compass, player_list</td><td>border in the team's effect colour</td></tr>
-<tr id="hud-key-team_bg"><td>team_bg</td><td>0|1</td><td>0</td><td>panel, minimap, score, compass, player_list</td><td>background in the team colour</td></tr>
+<tr id="hud-key-team_border"><td>team_border</td><td>0|1</td><td>0</td><td>panel, minimap, score, compass, player_list, voice_menu</td><td>border in the team's effect colour</td></tr>
+<tr id="hud-key-team_bg"><td>team_bg</td><td>0|1</td><td>0</td><td>panel, minimap, score, compass, player_list, voice_menu</td><td>background in the team colour</td></tr>
 <tr id="hud-key-team"><td>team</td><td>0..4</td><td>required for player_list</td><td>player_list</td><td>which team the list shows; 0 = every player</td></tr>
 </table>
 <p class="dim">"all" means the parser accepts the key on every type; a type whose drawer does not read
@@ -298,7 +298,7 @@ it ignores it (parsed, no effect).</p>
 <tr id="hud-type-timeline"><td>timeline</td><td>replay timeline with a seek handle</td><td>size</td><td>none</td><td>bg, color, font</td><td>replay playback</td></tr>
 <tr id="hud-type-transport"><td>transport</td><td>replay jump and play/pause buttons</td><td>size</td><td>none</td><td>bg, color, font</td><td>replay playback</td></tr>
 <tr id="hud-type-speed_dial"><td>speed_dial</td><td>replay speed minus / percent / plus</td><td>size</td><td>none</td><td>bg, color, font</td><td>replay playback</td></tr>
-<tr id="hud-type-voice_menu"><td>voice_menu</td><td>the open voice-command menu</td><td>size</td><td>none</td><td>position and size only (drawn by the game itself, not the HUD drawer)</td><td>player</td></tr>
+<tr id="hud-type-voice_menu"><td>voice_menu</td><td>the open voice-command menu</td><td>size</td><td>team_border, team_bg</td><td>bg (box fill), border, color (key accent; #FFFFFFFF keeps amber), fill (cell backdrop; empty cells at a third of its alpha) (drawn by the game itself, not the HUD drawer; the poll panel in the same box takes bg and border)</td><td>player</td></tr>
 </table>
 <p class="dim">Any generic key not listed for a type (for example <code>font</code> on a panel or
 <code>stat</code> on a minimap) is parsed, no effect. <code>enabled</code>, <code>anchor</code>,
@@ -342,12 +342,12 @@ never zooms out past the fit that shows the whole field, so the default 2000 sho
 <pre class="hud-example">type=score name=score anchor=top offset=0,8 size=440,56 bg=#00000070 border=1 team_border=1 team_bg=1</pre>
 <pre class="hud-example">type=compass name=compass anchor=bottom offset=0,-8 size=800,36 bg=#00000070 border=1 team_border=1 team_bg=1</pre>
 <pre class="hud-example">type=announce name=announce anchor=top offset=0,200 font=20</pre>
-<pre class="hud-example">type=eventlog name=eventlog anchor=top-right offset=-8,8 size=396,208 font=13</pre>
+<pre class="hud-example">type=eventlog name=eventlog anchor=top-right offset=-8,8 size=396,252 font=13</pre>
 <pre class="hud-example">type=player_list name=team1 anchor=left pivot=left offset=12,20 size=380,240 team=1 bg=#00000080 border=2 team_border=1 team_bg=1</pre>
 <pre class="hud-example">type=timeline name=timeline anchor=bottom offset=0,-12 size=900,28</pre>
 <pre class="hud-example">type=transport name=transport anchor=bottom offset=0,-58 size=240,36</pre>
 <pre class="hud-example">type=speed_dial name=speed anchor=bottom offset=280,-58 size=220,44</pre>
-<pre class="hud-example">type=voice_menu name=voice_menu anchor=bottom-left offset=52,-136 size=240,120</pre>
+<pre class="hud-example">type=voice_menu name=voice_menu anchor=bottom-left offset=8,-136 size=408,124 bg=#00000070 border=1 team_border=1 team_bg=1</pre>
 <p>Rejected lines and the parser's error:</p>
 <pre class="hud-counterexample">type=crosshair anchor=center size=32,32 file=default</pre>
 <p class="dim">unknown key: size</p>
