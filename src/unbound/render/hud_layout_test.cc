@@ -1750,6 +1750,9 @@ std::array<std::string, 64> withDisabled(std::array<std::string, 64> lines, std:
     return lines;
 }
 
+// A labelled bar's caption band (name caption above, unit caption below), counted by the fit.
+constexpr float k_caption_band_px = k_hud_row_caption_font_px + k_hud_row_caption_gap_px;
+
 constexpr std::array<std::pair<float, float>, 4> k_fit_sizes{
     {{1280.0f, 720.0f}, {1600.0f, 900.0f}, {1920.0f, 1080.0f}, {2560.0f, 1440.0f}}};
 
@@ -1882,7 +1885,7 @@ TEST(FitHudLinesTest, ChatSitsRightOfSpeedLAndEventLogEndsAboveSpeedR) {
         HudRect const speed_r = rectOfName(fit.lines, "speed_r", w, h);
         EXPECT_GT(rectOfName(fit.lines, "chat", w, h).x, speed_l.x + speed_l.w);
         HudRect const log = rectOfName(fit.lines, "eventlog", w, h);
-        EXPECT_FLOAT_EQ(log.y + log.h, speed_r.y - 16.0f) << w << "x" << h;
+        EXPECT_FLOAT_EQ(log.y + log.h, speed_r.y - k_caption_band_px - 16.0f) << w << "x" << h;
         EXPECT_GT(log.x + log.w, speed_r.x) << w << "x" << h;
     }
 }
@@ -1987,7 +1990,7 @@ TEST(FitHudLinesTest, DisabledSpeedLLeavesChatUntouchedAndStillFitsSpeedR) {
         EXPECT_EQ(fit.lines[chat], input[chat]) << w << "x" << h;
         HudRect const speed_r = rectOfName(fit.lines, "speed_r", w, h);
         HudRect const log = rectOfName(fit.lines, "eventlog", w, h);
-        EXPECT_FLOAT_EQ(log.y + log.h, speed_r.y - 16.0f) << w << "x" << h;
+        EXPECT_FLOAT_EQ(log.y + log.h, speed_r.y - k_caption_band_px - 16.0f) << w << "x" << h;
     }
 }
 
@@ -2240,7 +2243,7 @@ TEST(FitHudLinesVoiceMenuTest, ShippedBarsEndOneFitGapAboveTheVoiceMenu) {
         HudRect const menu = rectOfName(fit.lines, "voice_menu", w, h);
         for (std::string_view const name : {"speed_l", "speed_r"}) {
             HudRect const bar = rectOfName(fit.lines, name, w, h);
-            EXPECT_FLOAT_EQ(bar.y + bar.h, menu.y - k_fit_gap_px)
+            EXPECT_FLOAT_EQ(bar.y + bar.h + k_caption_band_px, menu.y - k_fit_gap_px)
                 << name << " at " << w << "x" << h;
         }
     }
@@ -2286,7 +2289,7 @@ TEST(FitHudLinesVoiceMenuTest, AVoiceMenuOnePixelIntoTheBarColumnBoundsTheBars) 
         HudFit const fit = fitHudLines(lines, w, h);
         HudRect const menu = rectOfName(fit.lines, "voice_menu", w, h);
         HudRect const bar = rectOfName(fit.lines, "speed_l", w, h);
-        EXPECT_FLOAT_EQ(bar.y + bar.h, menu.y - k_fit_gap_px) << w << "x" << h;
+        EXPECT_FLOAT_EQ(bar.y + bar.h + k_caption_band_px, menu.y - k_fit_gap_px) << w << "x" << h;
     }
 }
 
@@ -2355,7 +2358,7 @@ TEST(FitHudLinesEventLogTest, AboveTheColumnWithATopPivotTheHeightEndsAGapAboveT
         HudRect const bar = rectOfName(fit.lines, "speed_r", k_vw, k_vh);
         HudRect const before = rectOfName(input, "eventlog", k_vw, k_vh);
         HudRect const log = rectOfName(fit.lines, "eventlog", k_vw, k_vh);
-        EXPECT_FLOAT_EQ(log.y + log.h, bar.y - k_fit_gap_px) << pivot;
+        EXPECT_FLOAT_EQ(log.y + log.h, bar.y - k_caption_band_px - k_fit_gap_px) << pivot;
         EXPECT_FLOAT_EQ(log.y, before.y) << pivot;
         EXPECT_FLOAT_EQ(log.w, before.w) << pivot;
         HudElement const in = parseOk(input[2]);
@@ -2379,7 +2382,7 @@ TEST(FitHudLinesEventLogTest, ALogLeftOfTheColumnIsUnchangedUpToTheBoundary) {
             EXPECT_EQ(fit.lines[2], input[2]) << dx;
         } else {
             HudRect const log = rectOfName(fit.lines, "eventlog", k_vw, k_vh);
-            EXPECT_FLOAT_EQ(log.y + log.h, bar.y - k_fit_gap_px) << dx;
+            EXPECT_FLOAT_EQ(log.y + log.h, bar.y - k_caption_band_px - k_fit_gap_px) << dx;
         }
         EXPECT_TRUE(fit.warnings.empty()) << dx;
     }
@@ -2410,11 +2413,12 @@ TEST(FitHudLinesEventLogTest, APivotOffTheTopEdgeLeavesTheLogUnchangedWithoutWar
     }
 }
 
-// The computed height is bar.y - g - log.y; place the log's top so it comes out at 31, 32, 33.
+// The computed height is bar.y - band - g - log.y; place the log's top so it comes out at 31,
+// 32, 33.
 TEST(FitHudLinesEventLogTest, AComputedHeightBelow32WarnsAndKeepsTheHeightAt32AndAboveSetsIt) {
     HudRect const bar = fittedSpeedR();
     for (float const computed : {31.0f, 32.0f, 33.0f}) {
-        float const top = bar.y - k_fit_gap_px - computed;
+        float const top = bar.y - k_caption_band_px - k_fit_gap_px - computed;
         std::array<std::string, 64> const input = withLog(logLine("top-right", -8, top, 300, 100));
         HudFit const fit = fitHudLines(input, k_vw, k_vh);
         long const warned = std::count(fit.warnings.begin(), fit.warnings.end(),
@@ -2442,7 +2446,7 @@ TEST(FitHudLinesEventLogTest, TheScoreWidthRuleStillAppliesAfterTheHeightStep) {
     EXPECT_FLOAT_EQ(log.w,
                     std::min(before.w, before.x + before.w - (score.x + score.w + k_fit_gap_px)));
     EXPECT_LT(log.w, before.w);
-    EXPECT_FLOAT_EQ(log.y + log.h, bar.y - k_fit_gap_px);
+    EXPECT_FLOAT_EQ(log.y + log.h, bar.y - k_caption_band_px - k_fit_gap_px);
 }
 
 // A top-left pivot keeps the log's offset and left edge when the score narrows it.
@@ -2482,7 +2486,7 @@ TEST(FitHudLinesEventLogTest, UnfittableBarsLeaveChatAndTheLogPlacedAgainstTheUn
     HudRect const bar_r = rectOfName(input, "speed_r", w, h);
     EXPECT_FLOAT_EQ(rectOfName(fit.lines, "chat", w, h).x, bar_l.x + bar_l.w + k_fit_gap_px);
     HudRect const log = rectOfName(fit.lines, "eventlog", w, h);
-    EXPECT_FLOAT_EQ(log.y + log.h, bar_r.y - k_fit_gap_px);
+    EXPECT_FLOAT_EQ(log.y + log.h, bar_r.y - k_caption_band_px - k_fit_gap_px);
 }
 
 TEST(FitHudLinesEventLogTest, IsIdempotentForEveryCaseAtEachSize) {
@@ -2580,7 +2584,7 @@ TEST(ShippedHudFileTest, FittedEventLogFillsTheTopRightCornerAboveSpeedRAndBesid
         HudRect const log = rectOfName(fit.lines, "eventlog", w, h);
         HudRect const bar = rectOfName(fit.lines, "speed_r", w, h);
         HudRect const score = rectOfName(fit.lines, "score", w, h);
-        EXPECT_FLOAT_EQ(log.y + log.h, bar.y - k_fit_gap_px) << w << "x" << h;
+        EXPECT_FLOAT_EQ(log.y + log.h, bar.y - k_caption_band_px - k_fit_gap_px) << w << "x" << h;
         EXPECT_FLOAT_EQ(log.x + log.w, w - k_border_px) << w << "x" << h;
         EXPECT_FLOAT_EQ(log.y, k_border_px) << w << "x" << h;
         EXPECT_GE(log.x, score.x + score.w + k_fit_gap_px - 0.01f) << w << "x" << h;
