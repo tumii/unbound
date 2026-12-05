@@ -291,6 +291,7 @@ cc_test(
         "//src/unbound/sync:serialization",
         "//src/unbound/testing:net_test_util",
         "//src/unbound/world:chat",
+        "//unbound/game:voice_line",
         "//unbound/game:match_event",
         "//unbound/common:playback_speed",
         "//unbound/common:weapon",
