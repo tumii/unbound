@@ -1391,6 +1391,7 @@ cc_test(
     srcs = ["shell_test.cc"],
     deps = [
         ":camera_track",
+        ":cameras",
         ":color_settings",
         ":frame_assembly",
         ":frame_inputs",
@@ -1424,6 +1425,7 @@ cc_test(
         "//unbound/common:vec3",
         "//unbound/game:loadout",
         "//unbound/state:agent",
+        "//unbound/state:knowledge",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
