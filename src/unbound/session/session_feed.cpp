@@ -192,9 +192,9 @@ std::int64_t nowNs() {
 std::string mapPathForStem(std::string const& stem) { return "maps/" + stem + ".ubdmap"; }
 
 void publishChatLine(ChatLine const& line, std::int64_t now_ns, std::deque<ChatLineTag>* ring,
-                     SessionViewBuilder* session_view) {
-    ring->push_back(
-        ChatLineTag{line.from_agent, line.scope, line.text, now_ns, line.spotted_agent});
+                     SessionViewBuilder* session_view, std::optional<VoiceCall> voice_call) {
+    ring->push_back(ChatLineTag{line.from_agent, line.scope, line.text, now_ns, line.spotted_agent,
+                                voice_call});
     while (ring->size() > k_max_chat_backlog) ring->pop_front();
     session_view->setChat(std::vector<ChatLineTag>(ring->begin(), ring->end()));
 }
