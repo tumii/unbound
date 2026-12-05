@@ -1901,6 +1901,15 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Wrong: a letter is hard to read (look at `s`, `k`, `t`, `g`, `j`), letters touch, or the tagline crowds the title.
   - Over-corrected: spacing so wide that a word falls apart into letters.
   - Judge too (taste, decided by the developer): `s` is half as wide as `o` with half-size bowls; `j`'s hook is half the radius of the `g` and `y` tails; the word gap is about one `o` wide, so a lone "a" floats; `f`'s full-width crossbar nearly bridges to a preceding stem ("lf", "ft").
+- P-REP-27 Cards and fast forward. Write an edit list in a temp directory with these clips:
+  1. 3 s of any capture mp4;
+  2. a 1000 ms image clip of `generated/titles/grab_a_flag.png` (or any 1920x1080 PNG), `xfade_ms` 400, `transition` black;
+  3. the same capture at `speed_percent` 800, `xfade_ms` 400, `transition` black.
+
+  Render it with `python3 tools/clip_edit/edit.py EDIT.json OUT.mp4` and watch.
+  - Correct: the footage dims to black, the card fades up from black, stays readable for about half a second and dims to black again, and the sped-up clip fades in silent at 8x speed.
+  - Wrong: a hard cut, a grey (not black) midpoint, audio at 8x, or a card shown for less than a few frames.
+  - Over-corrected: the fades are so long the card never reaches full brightness.
 
 ## FUNNEL Spawn screen column
 
