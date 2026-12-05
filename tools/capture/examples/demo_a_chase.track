@@ -1,0 +1,4 @@
+# demo_a: Bravo's own view, then riding a chaingun round of Alpha, then a still look at Bravo.
+pov     @0      1
+chase   @4500   0 eye 0,-800,200 at 0,4000,0 fov 70
+pose    @4700 smooth 200 eye 3000,-3000,2500 at 6000,0,1000
