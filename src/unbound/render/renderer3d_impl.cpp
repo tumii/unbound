@@ -589,15 +589,15 @@ class Renderer3d final : public Renderer {
 
         phase.emplace("render.trails");
         updateTrails(s);
+        render::FirstPersonSubject const subject = render::firstPersonSubject(s, map_select);
         phase.emplace("render.body_motion");
         resolveBodyMotions(s);
-        resolveArmFollows(s);
-        resolveHandFollows(s);
+        resolveArmFollows(s, subject);
+        resolveHandFollows(s, subject);
         phase.reset();
         m_first.roll = render::firstPersonTiltRad(
             heldBodyMotion(m_body_motion_hold, s.ego.spawn.agent_id).board_roll,
             s.first_person_tilt_percent);
-        render::FirstPersonSubject const subject = render::firstPersonSubject(s, map_select);
         if (subject == render::FirstPersonSubject::k_ego) m_active.roll = m_first.roll;
 
         // --- ImGui HUD overlays (composited over the world below) ---
@@ -663,7 +663,7 @@ class Renderer3d final : public Renderer {
                     if (holder == nullptr) continue;
                     pose =
                         heldFlagPose(*holder, flag, flag_presentation, agentAim(s, *holder).frame,
-                                     tickFromNanos(s.pose_ns), agentMotion(s, *holder));
+                                     tickFromNanos(s.pose_ns), agentMotion(s, subject, *holder));
                 } else {
                     pose = flagPoseAt(unbound::Vec3<double>{
                         static_cast<double>(toMillimeters(flag.live.position.x)),
@@ -816,39 +816,42 @@ class Renderer3d final : public Renderer {
 
     /// \brief Resolves this frame's drawn utility arm of every drawn suit into `m_arm_follow_hold`
     ///   (whatever `s.body_motion`): `resolveArmFollow` at `s.pose_ns` once for the ego (when
-    ///   `s.ego_has_body`, with `egoAim(s)` and `egoMotion(s)`) and once for every `s.agents` entry
-    ///   (with `agentAim` and `motionOf`), with `s.flags` and `s.flag_presentation`.
+    ///   `s.ego_has_body`, with `egoAim(s)` and `egoMotion(s, subject)`) and once for every
+    ///   `s.agents` entry (with `agentAim` and `subjectMotion(s, subject, ·)`), with `s.flags` and
+    ///   `s.flag_presentation`.
     /// \pre `resolveBodyMotions(s)` ran this frame.
-    void resolveArmFollows(FrameScene const& s) {
+    void resolveArmFollows(FrameScene const& s, render::FirstPersonSubject subject) {
         unbound::TickPoint const now = unbound::tickFromNanos(s.pose_ns);
         if (s.ego_has_body) {
             static_cast<void>(resolveArmFollow(m_arm_follow_hold, s.ego, egoAim(s), now, s.flags,
-                                               egoMotion(s), s.ego_presentation,
+                                               egoMotion(s, subject), s.ego_presentation,
                                                s.flag_presentation, s.pose_ns));
         }
         for (RenderAgent const& agent : s.agents) {
             static_cast<void>(resolveArmFollow(m_arm_follow_hold, agent.state,
                                                agentAim(s, agent.state), now, s.flags,
-                                               motionOf(agent.state.spawn.agent_id),
+                                               subjectMotion(s, subject, agent.state),
                                                agent.presentation, s.flag_presentation, s.pose_ns));
         }
     }
 
     /// \brief Resolves this frame's drawn hands of every drawn suit into `m_hand_follow_hold`
     ///   (whatever `s.body_motion`): `resolveHandFollow` at `s.pose_ns` once for the ego (when
-    ///   `s.ego_has_body`, with `egoAim(s)` and `egoMotion(s)`) and once for every `s.agents` entry
-    ///   (with `agentAim` and `motionOf`), the same suits, aims and motions as `resolveArmFollows`.
+    ///   `s.ego_has_body`, with `egoAim(s)` and `egoMotion(s, subject)`) and once for every
+    ///   `s.agents` entry (with `agentAim` and `subjectMotion(s, subject, ·)`), the same suits,
+    ///   aims and motions as `resolveArmFollows`.
     /// \pre `resolveBodyMotions(s)` ran this frame.
-    void resolveHandFollows(FrameScene const& s) {
+    void resolveHandFollows(FrameScene const& s, render::FirstPersonSubject subject) {
         unbound::TickPoint const now = unbound::tickFromNanos(s.pose_ns);
         if (s.ego_has_body) {
             static_cast<void>(resolveHandFollow(m_hand_follow_hold, s.ego, egoAim(s), now,
-                                                egoMotion(s), s.ego_presentation, s.pose_ns));
+                                                egoMotion(s, subject), s.ego_presentation,
+                                                s.pose_ns));
         }
         for (RenderAgent const& agent : s.agents) {
             static_cast<void>(resolveHandFollow(
                 m_hand_follow_hold, agent.state, agentAim(s, agent.state), now,
-                motionOf(agent.state.spawn.agent_id), agent.presentation, s.pose_ns));
+                subjectMotion(s, subject, agent.state), agent.presentation, s.pose_ns));
         }
     }
 
@@ -874,7 +877,8 @@ class Renderer3d final : public Renderer {
     }
 
     /// \brief The jet trail observation of an agent whose thrusters are not drawn this frame
-    ///   (culled, followed, or the ego in first person without body effects): nothing unless
+    ///   (culled, or the first-person self, ego or followed agent, without body effects): nothing
+    ///   unless
     ///   `thrusterDemand(state, presentation, {0, 0, 1}, constraint).lit`, else `observeThrusters`
     ///   of `drawnThrusterPodPoses` with the arguments `addThrusters` would take (`constraint`
     ///   included) and the dash flash at `now`. So an agent that does not jet costs no pose.
@@ -981,14 +985,30 @@ class Renderer3d final : public Renderer {
         return motion;
     }
 
-    /// \brief The motion the ego is drawn with this frame: `motionOf(s.ego.agent_id)`, and in first
-    ///   person with `s.body_motion` on, that with its look fields replaced by `applyLookPose(·,
-    ///   s.look_view_pitch)` (the frame's own pitch, unsmoothed, so the first-person arms and guns
-    ///   never lag the camera; third person and every remote agent keep the smoothed motion).
-    [[nodiscard]] BodyMotion egoMotion(FrameScene const& s) const {
-        BodyMotion const motion = motionOf(s.ego.spawn.agent_id);
-        if (!s.body_motion || s.view_mode != ViewMode::k_first) return motion;
+    /// \brief The motion `agent` is drawn with this frame: `motionOf(agent.agent_id)`, and when
+    ///   `agent` is the first-person self (`subject` k_ego and `agent` is `s.ego`, or k_followed
+    ///   and `agent` is `s.follow_state`'s) with `s.body_motion` on, that with its look fields
+    ///   replaced by `applyLookPose(·, s.look_view_pitch)`: the pitch the first-person camera is
+    ///   built from this frame, unsmoothed, so the first-person arms and guns never lag the
+    ///   camera. Every other suit keeps the smoothed motion.
+    [[nodiscard]] BodyMotion subjectMotion(FrameScene const& s, render::FirstPersonSubject subject,
+                                           PlayerState const& agent) const {
+        BodyMotion const motion = motionOf(agent.spawn.agent_id);
+        if (!s.body_motion) return motion;
+        bool const is_subject = (subject == render::FirstPersonSubject::k_ego &&
+                                 agent.spawn.agent_id == s.ego.spawn.agent_id) ||
+                                (subject == render::FirstPersonSubject::k_followed &&
+                                 agent.spawn.agent_id == s.follow_state.spawn.agent_id);
+        if (!is_subject) return motion;
         return applyLookPose(motion, s.look_view_pitch);
+    }
+
+    /// \brief The motion the ego is drawn with this frame: `subjectMotion(s, subject, s.ego)`, so
+    ///   the unsmoothed look pose only while the ego is the first-person subject (not in third
+    ///   person, chase, side or under a camera override).
+    [[nodiscard]] BodyMotion egoMotion(FrameScene const& s,
+                                       render::FirstPersonSubject subject) const {
+        return subjectMotion(s, subject, s.ego);
     }
 
     /// \brief `agent_id`'s ski disc of this frame (`m_ski_dish_draws`), or nullopt.
@@ -1072,13 +1092,15 @@ class Renderer3d final : public Renderer {
         return Vec3d{aim.x, aim.y, aim.z};
     }
 
-    /// \brief The motion `agent` is drawn with: `egoMotion(s)` when it is the ego with a body (so
-    /// in
-    ///   first person the ego's look fields are the frame's own, as for every ego draw),
-    ///   `motionOf(agent.spawn.agent_id)` for every other agent. Pairs with `agentAim`.
-    [[nodiscard]] BodyMotion agentMotion(FrameScene const& s, PlayerState const& agent) const {
-        if (s.ego_has_body && agent.spawn.agent_id == s.ego.spawn.agent_id) return egoMotion(s);
-        return motionOf(agent.spawn.agent_id);
+    /// \brief The motion `agent` is drawn with: `egoMotion(s, subject)` when it is the ego with a
+    ///   body, `subjectMotion(s, subject, agent)` for every other agent (the unsmoothed look pose
+    ///   only for the agent followed in first person). Pairs with `agentAim`.
+    [[nodiscard]] BodyMotion agentMotion(FrameScene const& s, render::FirstPersonSubject subject,
+                                         PlayerState const& agent) const {
+        if (s.ego_has_body && agent.spawn.agent_id == s.ego.spawn.agent_id) {
+            return egoMotion(s, subject);
+        }
+        return subjectMotion(s, subject, agent);
     }
 
     /// \brief The aim `agent` is drawn with: `egoAim(s)` when it is the ego with a body,
@@ -1564,7 +1586,8 @@ class Renderer3d final : public Renderer {
     }
 
     /// \brief The inputs one first-person-self draw reads: the ego's own, or those of the agent a
-    ///   spectator camera follows in first person.
+    ///   spectator camera follows in first person. `motion` is the subject's unsmoothed look pose
+    ///   (`subjectMotion`) in first person, the smoothed one for the ego outside it.
     struct FirstPersonDraw {
         PlayerState const& state;
         PlayerState const& look_state;
@@ -1577,18 +1600,20 @@ class Renderer3d final : public Renderer {
     };
 
     /// \brief The first-person-self inputs of `agent`, the agent a spectator camera follows in
-    ///   first person: its own state as both state and look, `agentAim`, `motionOf` and its
-    ///   player, team and effect colours.
+    ///   first person: its own state as both state and look, `agentAim`,
+    ///   `subjectMotion(s, k_followed, agent.state)` (the unsmoothed look pose at the camera's
+    ///   pitch, as the ego's) and its player, team and effect colours.
     [[nodiscard]] FirstPersonDraw followedDraw(FrameScene const& s,
                                                RenderAgent const& agent) const {
-        return FirstPersonDraw{agent.state,
-                               agent.state,
-                               agent.presentation,
-                               agentAim(s, agent.state),
-                               motionOf(agent.state.spawn.agent_id),
-                               toFColor(agent.colors.player),
-                               toFColor(agent.colors.team),
-                               toFColor(agent.colors.effect)};
+        return FirstPersonDraw{
+            agent.state,
+            agent.state,
+            agent.presentation,
+            agentAim(s, agent.state),
+            subjectMotion(s, render::FirstPersonSubject::k_followed, agent.state),
+            toFColor(agent.colors.player),
+            toFColor(agent.colors.team),
+            toFColor(agent.colors.effect)};
     }
 
     /// \brief The body part of `d`'s first-person self, drawn before the jet-trail flush: the
@@ -1833,7 +1858,7 @@ class Renderer3d final : public Renderer {
                     if (holder == nullptr) continue;
                     pose = heldFlagPose(*holder, flag, sceneFlagPresentationOf(s, flag_index),
                                         agentAim(s, *holder).frame, frame_tick,
-                                        agentMotion(s, *holder));
+                                        agentMotion(s, subject, *holder));
                 } else {
                     pose = flagPoseAt(unbound::Vec3<double>{
                         static_cast<double>(toMillimeters(flag.live.position.x)),
@@ -2038,7 +2063,7 @@ class Renderer3d final : public Renderer {
             // exactly like any other, plus the materialising overlay below.
             phase.emplace("render.ego");
             WeaponAim const ego_aim = egoAim(s);
-            BodyMotion const ego_motion = egoMotion(s);
+            BodyMotion const ego_motion = egoMotion(s, subject);
             bool const ego_first = subject == render::FirstPersonSubject::k_ego;
             render::SelfViewDraws const fp = render::selfViewDraws(s.self_view, s.suit_model);
             PlayerState const ego_look =
