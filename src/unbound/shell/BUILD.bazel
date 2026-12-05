@@ -678,6 +678,7 @@ cc_library(
         ":routing",
         ":view_cycle",
         ":view_policy",
+        ":voice_timers",
         "//src/unbound/audio:sound_types",
         "//src/unbound/config",
         "//src/unbound/input:bindings",
