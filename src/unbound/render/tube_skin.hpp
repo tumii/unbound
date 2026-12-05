@@ -3,10 +3,7 @@
 #pragma once
 
 #include <algorithm>
-#include <array>
 #include <cstddef>
-#include <limits>
-#include <numbers>
 #include <span>
 
 #include "src/unbound/render/camera3d.hpp"
@@ -26,46 +23,24 @@ inline constexpr std::size_t k_tube_skin_stripe_count = 3;
 /// \brief Adjacent sides one stripe covers (engineering): 30 degrees of arc.
 inline constexpr std::size_t k_tube_skin_stripe_sides = 2;
 
-/// \brief The arc one stripe covers, in radians: `2π k_tube_skin_stripe_sides /
-///   k_tube_skin_sides` (π/6).
-inline constexpr double k_tube_stripe_width_rad = 2.0 * std::numbers::pi *
-                                                  static_cast<double>(k_tube_skin_stripe_sides) /
-                                                  static_cast<double>(k_tube_skin_sides);
+/// \brief A face-on stripe's projected width over the tube's radius: 2 sin(π
+///   k_tube_skin_stripe_sides / k_tube_skin_sides) (2 sin 15°), the chord of its arc.
+inline constexpr double k_tube_stripe_face_chord = 0.5176380902050415;
 
-/// \brief The projected stripe width, in pixels, at and below which a stripe draws as the tube's
+/// \brief The face-on stripe width, in pixels, at and below which a stripe draws as the tube's
 ///   body (engineering: a narrower band misses most pixel centres and rasterizes as a broken
 ///   bright line).
 inline constexpr double k_tube_stripe_fade_start_px = 0.75;
-/// \brief The projected stripe width, in pixels, at and above which a stripe draws in full
-///   (engineering: a band this wide covers a pixel centre in every column it crosses).
+/// \brief The face-on stripe width, in pixels, at and above which the width lets a stripe draw in
+///   full (engineering: a band this wide covers a pixel centre in every column it crosses).
 inline constexpr double k_tube_stripe_fade_end_px = 1.5;
 
-/// \brief The width in pixels a stripe would project to at a fragment whose skin angle changes
-///   by `footprint` radians per pixel: `k_tube_stripe_width_rad / footprint`; for `footprint <=
-///   0` (no change measured), `+infinity`.
-/// \pre `footprint` not NaN.
-/// \detail Strictly decreasing in `footprint > 0`. `shaders/entity.frag` measures `footprint` per
-///   fragment as `(|x dFdx(y) - y dFdx(x)| + |x dFdy(y) - y dFdy(x)|) / (x² + y²)` of the
-///   interpolated skin ring `(x, y) = (cos θ, sin θ)` (0 where `x² + y² <= 1e-12`), so it grows
-///   without bound toward the tube's outline, where the skin turns edge-on, and with distance.
-///   Pure.
-[[nodiscard]] constexpr double tubeStripeWidthPx(double footprint) {
-    if (footprint <= 0.0) return std::numeric_limits<double>::infinity();
-    return k_tube_stripe_width_rad / footprint;
-}
-
-/// \brief How much of a stripe shows at a fragment where the stripe projects `stripe_px` pixels
-///   wide: 0 at and below `k_tube_stripe_fade_start_px`, 1 at and above
+/// \brief How much of a stripe the width rule lets show where a face-on stripe would project
+///   `stripe_px` pixels wide: 0 at and below `k_tube_stripe_fade_start_px`, 1 at and above
 ///   `k_tube_stripe_fade_end_px` (`+infinity` included), between them the smoothstep `t² (3 - 2 t)`
 ///   of the linear share `t`; monotone non-decreasing.
 /// \pre `stripe_px >= 0`, not NaN.
-/// \detail The fragment's colour is the body colour (`palette[0]`) mixed to the stripe colour by
-///   this weight, and its emissive term is multiplied by it, so no stripe narrower than a pixel
-///   draws, along the outline or at range. The CPU statement of the `k_tube_stripe` branch of
-///   `shaders/entity.frag`, which applies `tubeStripeEdgeWeight(tubeStripeWidthPx(footprint))`,
-///   times `tubeStripeFacingWeight`, to every stripe fragment (palette index 3) of a
-///   `k_tube_stripe` draw, whatever its `view.xyz`.
-///   Pure.
+/// \detail Fades stripes out with distance. Pure.
 [[nodiscard]] constexpr double tubeStripeEdgeWeight(double stripe_px) {
     double const share = std::clamp((stripe_px - k_tube_stripe_fade_start_px) /
                                         (k_tube_stripe_fade_end_px - k_tube_stripe_fade_start_px),
@@ -73,43 +48,63 @@ inline constexpr double k_tube_stripe_fade_end_px = 1.5;
     return share * share * (3.0 - (2.0 * share));
 }
 
-/// \brief The facing below which a facet draws no stripe: sin(2π / k_tube_skin_sides) (sin 15°),
-///   the most the outermost front-facing side of the tube can face the camera.
-inline constexpr double k_tube_stripe_facing_start = 0.25881904510252074;
-/// \brief The facing from which a facet draws its stripe by the width rule alone:
-///   sin(4π / k_tube_skin_sides) (sin 30°).
-inline constexpr double k_tube_stripe_facing_end = 0.5;
+/// \brief The facing (sin 50°) at and below which no stripe shows (engineering: a stripe facing
+///   less lies within about a pixel of the tube's outline at the default camera distance).
+inline constexpr double k_tube_stripe_facing_start = 0.766044443118978;
+/// \brief The facing (sin 65°) at and above which the facing lets a stripe show in full.
+inline constexpr double k_tube_stripe_facing_end = 0.9063077870366499;
 
-/// \brief How squarely a flat surface faces the camera, from the screen-space derivatives `dx`,
-///   `dy` of its position (mm per pixel along screen x and y): `|dx × dy| / λmax`, `λmax` the
-///   larger eigenvalue of the Gram matrix `[[dx·dx, dx·dy], [dx·dy, dy·dy]]` (that is
-///   `sqrt(λmin / λmax)`); 1 when `λmax` is 0 (both zero). In [0, 1].
-/// \pre Every component finite.
-/// \detail Under a locally orthographic view a plane facing the camera by `c` stretches one
-///   pixel's footprint by `1 / c` along its tilt only, so the result is `c`: orthogonal `dx`, `dy`
-///   of equal length give 1, `|dy| = |dx| / c` orthogonal to `dx` gives `c`, parallel or one zero
-///   gives 0. Symmetric in `dx` and `dy`, invariant under a common rotation, a common non-zero
-///   scale and the negation of either. `shaders/entity.frag` applies it per fragment to
-///   `dFdx`/`dFdy` of the model position. Pure.
-[[nodiscard]] double tubeFacetFacing(std::array<double, 3> const& dx,
-                                     std::array<double, 3> const& dy);
-
-/// \brief How much of a stripe shows on a facet facing the camera by `facing`: 0 at and below
+/// \brief How much of a stripe shows where the tube faces the camera by `facing`: 0 at and below
 ///   `k_tube_stripe_facing_start`, 1 at and above `k_tube_stripe_facing_end`, between them the
 ///   smoothstep `t² (3 - 2 t)` of the linear share `t`; monotone non-decreasing.
 /// \pre `facing` not NaN.
 /// \detail `shaders/entity.frag` weights every stripe fragment (palette index 3) of a
-///   `k_tube_stripe` draw by `tubeStripeEdgeWeight(tubeStripeWidthPx(f)) *
-///   tubeStripeFacingWeight(tubeFacetFacing(dFdx(p), dFdy(p)))`, `f` the change of skin angle per
-///   pixel and `p` the model position: colour `mix(palette[0], stripe colour, weight)`, emissive
-///   term times the weight. So no stripe draws on a facet seen nearly edge-on, and face-on stripes
-///   keep the width rule's weight. Pure.
+///   `k_tube_stripe` draw by `tubeStripeEdgeWeight(tubeStripeFaceOnPx(n, p, c, dx, dy)) *
+///   tubeStripeFacingWeight(tubeStripeFacing(n, p, c))`: colour `mix(palette[0], stripe colour,
+///   weight)`, emissive term times the weight. `n` is the interpolated `shaders/tube.vert` normal,
+///   `p` the model position, `c` the camera (`tubeCameraPosition` of the draw's mvp), and `dx`,
+///   `dy` the screen derivatives of `p`. So a stripe turning toward the outline fades before it
+///   reaches it, and the fade is continuous over the tube. Pure.
 [[nodiscard]] constexpr double tubeStripeFacingWeight(double facing) {
     double const share = std::clamp((facing - k_tube_stripe_facing_start) /
                                         (k_tube_stripe_facing_end - k_tube_stripe_facing_start),
                                     0.0, 1.0);
     return share * share * (3.0 - (2.0 * share));
 }
+
+/// \brief The point `mvp` maps to clip `x = y = w = 0`, the eye of a perspective view, in the
+///   frame `mvp` takes its input in: the solution `p` of `row_i(mvp) · (p, 1) = 0` for rows 0, 1
+///   and 3.
+/// \pre The xyz parts of rows 0, 1 and 3 of `mvp` are linearly independent (true for
+///   `projectionMatrix(camera, aspect) * viewMatrix(camera)` times any invertible affine model
+///   matrix).
+/// \detail For `tubeVertUniforms(view_proj, rings).mvp` it is the camera position minus
+///   `rings.front().center_mm`. `shaders/tube.vert` and `shaders/entity.vert` compute it per
+///   vertex from their mvp (Cramer's rule over the three rows) and pass it on as `v_camera`.
+///   Pure.
+[[nodiscard]] Vec3 tubeCameraPosition(Mat4 const& mvp);
+
+/// \brief How squarely a surface of normal `normal` at `position` faces a camera at `camera`:
+///   `|normal · (camera - position)| / (|normal| |camera - position|)`, in [0, 1]; 1 when either
+///   length is 0.
+/// \pre Every component finite.
+/// \detail Independent of `normal`'s length and sign. Pure.
+[[nodiscard]] double tubeStripeFacing(Vec3 const& normal, Vec3 const& position, Vec3 const& camera);
+
+/// \brief The width in pixels a stripe would project to if it faced the camera, at a fragment of
+///   a round tube: `k_tube_stripe_face_chord / (|normal| · m)`, `m = sqrt(|dx⊥| |dy⊥|)`, where
+///   `dx⊥`, `dy⊥` are the parts of `dx`, `dy` perpendicular to the unit direction from `position`
+///   to `camera` (`dx`, `dy` themselves when `camera == position`). `+infinity` when `|normal| ·
+///   m` is 0.
+/// \pre Every component finite. `normal` is the interpolated tube normal, of length 1 / radius
+///   (`shaders/tube.vert`: `across · x / |across|² + normal · y / |normal|²` of a round ring).
+/// \detail `dx`, `dy` are the screen-space derivatives of the position (mm per pixel along screen
+///   x and y). Their parts across the view ray measure the millimetres one pixel spans at the
+///   fragment's distance, whatever the surface's tilt. So the result is `k_tube_stripe_face_chord
+///   · radius / m`, independent of the facing and continuous over the tube. Strictly decreasing
+///   in `|normal|` and in `m`. Pure.
+[[nodiscard]] double tubeStripeFaceOnPx(Vec3 const& normal, Vec3 const& position,
+                                        Vec3 const& camera, Vec3 const& dx, Vec3 const& dy);
 
 /// \brief One cross-section of a tube: its centre (world mm) and its two half axes, each a
 ///   direction scaled by the section's half extent along it. A round section of radius `r` on a
