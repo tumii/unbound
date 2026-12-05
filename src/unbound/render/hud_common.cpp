@@ -458,6 +458,7 @@ void drawMatchStrip(unbound::MatchHudView const& match, int window_width) {
         ImVec2(static_cast<float>(window_width) * 0.5f, unbound::render::k_match_hud_top_px),
         ImGuiCond_Always, ImVec2(0.5f, 0.0f));
     ImGui::SetNextWindowBgAlpha(unbound::k_hud_panel_bg_alpha);
+    // ISSUE 26-12-06-01 a replay capture's first frame lacks this auto-resizing strip
     ImGui::Begin("Match", nullptr,
                  ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
                      ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_AlwaysAutoResize |
