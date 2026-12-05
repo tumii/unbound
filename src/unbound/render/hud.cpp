@@ -2133,6 +2133,61 @@ ImU32 scaleAlpha(ImU32 color, float alpha_scale) {
     return (color & ~IM_COL32_A_MASK) | (scaled << IM_COL32_A_SHIFT);
 }
 
+/// \brief Draws a `voice_timers` element: the side's rows (`hud_state.offense_timers` or
+///   `defense_timers` by `e.timers`) in a box as tall as its rows, as drawHudLayout's Doxygen
+///   describes; nothing without rows or when not one row fits in `rect.h`.
+/// \detail Row pitch `font_px + 3`, padding 4 px; the box fill and outline take the largest
+///   drawn row alpha so the box fades out with its last row.
+void drawVoiceTimersElement(HudState const& hud_state, ColorPalette const& palette,
+                            render::HudRect const& rect, render::HudElement const& e) {
+    std::vector<HudVoiceTimer> const& rows = e.timers == render::HudTimerSide::k_defense
+                                                 ? hud_state.defense_timers
+                                                 : hud_state.offense_timers;
+    float const pad = 4.0f;
+    float const gap = 6.0f;
+    float const pitch = e.font_px + 3.0f;
+    auto const fitting = static_cast<std::size_t>(std::max(0.0f, (rect.h - 2.0f * pad) / pitch));
+    std::size_t const shown = std::min(rows.size(), fitting);
+    if (shown == 0) return;
+    float alpha = 0.0f;
+    for (std::size_t i = 0; i < shown; ++i) alpha = std::max(alpha, rows[i].alpha);
+    ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
+    ImVec2 const box_min(rect.x, rect.y);
+    ImVec2 const box_max(rect.x + rect.w, rect.y + static_cast<float>(shown) * pitch + 2.0f * pad);
+    if (e.bg.a != 0) {
+        draw_list->AddRectFilled(box_min, box_max,
+                                 scaleAlpha(bgColorU32(hud_state, palette, e), alpha));
+    }
+    ImU32 const border = borderColorU32(hud_state, palette, e);
+    if (e.border_px > 0.0f) {
+        draw_list->AddRect(box_min, box_max, scaleAlpha(border, alpha), 0.0f, 0, e.border_px);
+    }
+    char const* const letter = e.timers == render::HudTimerSide::k_defense ? "D" : "O";
+    ImU32 const letter_color = e.border_px > 0.0f ? border : IM_COL32(255, 255, 255, 255);
+    addTextAt(draw_list, ImVec2(rect.x + pad, rect.y + pad), scaleAlpha(letter_color, alpha),
+              letter, e.font_px);
+    float const text_x = rect.x + pad + calcTextSizeAt(letter, e.font_px).x + gap;
+    float const right = rect.x + rect.w - pad;
+    for (std::size_t i = 0; i < shown; ++i) {
+        HudVoiceTimer const& row = rows[i];
+        float const y = rect.y + pad + static_cast<float>(i) * pitch;
+        ImU32 const white = scaleAlpha(IM_COL32(255, 255, 255, 255), row.alpha);
+        std::int64_t const seconds =
+            row.remaining_ns > 0 ? (row.remaining_ns + 999'999'999) / 1'000'000'000 : 0;
+        std::string const seconds_text = std::to_string(seconds) + "s";
+        float const seconds_x = right - calcTextSizeAt(seconds_text.c_str(), e.font_px).x;
+        addTextAt(draw_list, ImVec2(seconds_x, y), white, seconds_text.c_str(), e.font_px);
+        float const what_x = seconds_x - gap - calcTextSizeAt(row.what.c_str(), e.font_px).x;
+        addTextAt(draw_list, ImVec2(what_x, y), white, row.what.c_str(), e.font_px);
+        float const name_right = what_x - gap;
+        if (name_right > text_x) {
+            draw_list->PushClipRect(ImVec2(text_x, y), ImVec2(name_right, y + pitch), true);
+            addTextAt(draw_list, ImVec2(text_x, y), white, row.speaker_name.c_str(), e.font_px);
+            draw_list->PopClipRect();
+        }
+    }
+}
+
 /// \brief `team`'s resolved effect colour (`paletteTeam(palette, team).effect`) at `alpha`.
 ImU32 teamEffectU32(ColorPalette const& palette, std::uint8_t team, float alpha) {
     return colorU32FromPalette(paletteTeam(palette, team).effect, alpha);
@@ -2405,6 +2460,8 @@ bool hudElementSceneGateOk(HudState const& hud_state, render::HudElement const& 
         case render::HudElementType::k_bar:
             return hud_state.gameplay_hud &&
                    hud_state.bar_stat_visible[static_cast<std::size_t>(element.stat)];
+        case render::HudElementType::k_voice_timers:
+            return hud_state.gameplay_hud;
         case render::HudElementType::k_score:
             return (hud_state.gameplay_hud ||
                     (hud_state.world_hud && hud_state.spectator_layout)) &&
@@ -2753,6 +2810,9 @@ void drawHudLayoutElements(HudState const& hud_state, ColorPalette const& palett
                 break;
             case render::HudElementType::k_speed_dial:
                 drawSpeedDialElement(*hud_state.playback, rect, element);
+                break;
+            case render::HudElementType::k_voice_timers:
+                drawVoiceTimersElement(hud_state, palette, rect, element);
                 break;
             case render::HudElementType::k_chat:
             case render::HudElementType::k_voice_menu:

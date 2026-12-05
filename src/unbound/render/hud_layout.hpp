@@ -62,12 +62,17 @@ enum class HudElementType : std::uint8_t {
     k_compass,   ///< the navigation bar (drawCompassElement; render/compass_layout.hpp)
     k_announce,  ///< the flag announcement feed (drawAnnounceElement; HudState::announcements)
     k_eventlog,  ///< the kill/join/flag event feed (drawEventLogElement; HudState::event_log)
-    k_player_list,  ///< spectator player list of one team (HudState::spectator_rows)
-    k_timeline,     ///< replay timeline with a seek handle (HudState::playback)
-    k_transport,    ///< replay jump and play/pause buttons (HudState::playback)
-    k_speed_dial,   ///< replay speed minus / percent / plus (HudState::playback)
-    k_voice_menu,   ///< the open voice-command menu; drawn by the app, never by render:hud
+    k_player_list,   ///< spectator player list of one team (HudState::spectator_rows)
+    k_timeline,      ///< replay timeline with a seek handle (HudState::playback)
+    k_transport,     ///< replay jump and play/pause buttons (HudState::playback)
+    k_speed_dial,    ///< replay speed minus / percent / plus (HudState::playback)
+    k_voice_menu,    ///< the open voice-command menu; drawn by the app, never by render:hud
+    k_voice_timers,  ///< the O or D voice-timer box (drawVoiceTimersElement; HudState::
+                     ///< offense_timers / defense_timers)
 };
+
+/// \brief Which voice-timer box a `voice_timers` element draws; `timers=offense|defense`.
+enum class HudTimerSide : std::uint8_t { k_offense, k_defense };
 
 /// \brief The highest team a `player_list`'s `team=` accepts; equal to game/game_mode.hpp's
 ///   `k_max_teams` (render/hud.cpp static_asserts it; this leaf may not depend on `world`).
@@ -106,9 +111,9 @@ inline constexpr float k_minimap_default_range_m = 2000.0f;
 ///   token was given" -- resolveHudRect falls back to the caller's content size for the seven
 ///   types that always draw content-sized (fps, ping, text, line, circle, crosshair, announce --
 ///   the last two REJECT `size=` outright, "unknown key: size"); every other type (panel, bar,
-///   weapons, chat, voice_menu, debug_vectors, keymap, minimap, score, compass, eventlog,
-///   player_list, timeline, transport, speed_dial) requires `size=` at parse time (parseHudElement
-///   errors if it is missing).
+///   weapons, chat, voice_menu, voice_timers, debug_vectors, keymap, minimap, score, compass,
+///   eventlog, player_list, timeline, transport, speed_dial) requires `size=` at parse time
+///   (parseHudElement errors if it is missing).
 struct HudElement {
     HudElementType type = HudElementType::k_text;
     bool enabled = true;
@@ -164,22 +169,27 @@ struct HudElement {
     /// \brief `crosshair` only: the crosshair file's name (`configs/<file>.crosshair.cfg`); the
     ///   config-name character rule (`[A-Za-z0-9_-]+`). Required for `crosshair`; empty otherwise.
     std::string file;
-    /// \brief `panel`/`minimap`/`score`/`compass`/`player_list`/`voice_menu` only: draw the
-    ///   `border` in the local team's resolved effect colour (`paletteTeam(palette, team).effect`,
-    ///   with the palette and `HudState::local_team` `drawHudLayout` is given, or for
-    ///   `voice_menu` the palette and team passed to voiceBoxStyle; MERC's colours on team 0)
+    /// \brief `panel`/`minimap`/`score`/`compass`/`player_list`/`voice_menu`/`voice_timers`
+    ///   only: draw the `border` in the local team's resolved effect colour (`paletteTeam(palette,
+    ///   team).effect`, with the palette and `HudState::local_team` `drawHudLayout` is given, or
+    ///   for `voice_menu` the palette and team passed to voiceBoxStyle; MERC's colours on team 0)
     ///   instead of `color`, at `color`'s alpha; for `player_list` the effect colour of the
     ///   list's own `team`.
     bool team_border = false;
-    /// \brief `panel`/`minimap`/`score`/`compass`/`player_list`/`voice_menu` only: draw the
-    ///   background with the RGB of the viewer's team colour (`paletteTeam(palette, team).team`,
-    ///   with the palette and `HudState::local_team` `drawHudLayout` is given, or for
+    /// \brief `panel`/`minimap`/`score`/`compass`/`player_list`/`voice_menu`/`voice_timers`
+    ///   only: draw the background with the RGB of the viewer's team colour (`paletteTeam(palette,
+    ///   team).team`, with the palette and `HudState::local_team` `drawHudLayout` is given, or for
     ///   `voice_menu` the palette and team passed to voiceBoxStyle; for `player_list` the list's
     ///   own `team`) and the alpha of `bg`. Serialized as `team_bg=1` only when true; `team_bg=` on
     ///   any other type is "unknown key: team_bg".
     bool team_bg = false;
     /// \brief `player_list` only: 0 = every player, else the team listed (1..k_hud_max_team).
     std::uint8_t team = 0;
+    /// \brief `voice_timers` only: which box (HudState::offense_timers or defense_timers).
+    ///   Required on voice_timers ("missing required key: timers"); "timers must be offense or
+    ///   defense" for any other word; "unknown key: timers" on every other type. Serialized
+    ///   always on voice_timers, never elsewhere.
+    HudTimerSide timers = HudTimerSide::k_offense;
 };
 
 /// \brief One line that failed to parse: its index into the 64-line array and a human-readable
@@ -205,7 +215,7 @@ struct HudParseError {
 ///   -"), and is the "unknown key: file" error on every other type; `crosshair` never takes
 ///   `size=` ("unknown key: size"). `size=` is additionally
 ///   required (not just optional) for `panel`, `bar`, `weapons`, `chat`, `voice_menu`,
-///   `debug_vectors`,
+///   `voice_timers`, `debug_vectors`,
 ///   `keymap` and `minimap`; `bar` also requires `stat=`; `text` requires `text=`; `line` requires
 ///   `from=`, `to=` and `thickness=`; `circle` requires `radius=` and `border=`. `stat=` maps its
 ///   five words (`health`, `shield`, `energy`, `speed`, `arm`) onto HudBarStat; any other word is
@@ -226,13 +236,16 @@ struct HudParseError {
 /// \detail `score`, `compass` and `eventlog` require `size=`, like `panel`; `announce` never
 ///   takes `size=` ("unknown key: size"), like `crosshair`. `team_border=0|1` and `team_bg=0|1`
 ///   (the `enabled` 0/1 rule; any other value is "team_border must be 0 or 1" / "team_bg must be
-///   0 or 1") are accepted on `panel`, `minimap`, `score`, `compass`, `player_list` and
-///   `voice_menu`, and are "unknown key: team_border" / "unknown key: team_bg" on every other
-///   type.
+///   0 or 1") are accepted on `panel`, `minimap`, `score`, `compass`, `player_list`,
+///   `voice_menu` and `voice_timers`, and are "unknown key: team_border" / "unknown key: team_bg"
+///   on every other type.
 /// \detail `player_list`, `timeline`, `transport` and `speed_dial` require `size=` ("missing
 ///   required key: size"). `player_list` requires `team=<n>` ("missing required key: team"), `n` a
 ///   decimal integer in 0..k_hud_max_team (anything else, including a non-integer, a sign or an
 ///   out-of-range value, is "team must be 0..4"); `team=` on any other type is "unknown key: team".
+/// \detail `voice_timers` requires `timers=offense|defense` ("missing required key: timers");
+///   any other word is "timers must be offense or defense"; `timers=` on any other type is
+///   "unknown key: timers".
 /// \todo ISSUE 26-11-24-10 parseHudElement's Doxygen omits the fill= key and lists no type words
 [[nodiscard]] std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
                                                                       std::size_t line_index);
@@ -252,9 +265,10 @@ struct HudParseError {
 ///   `stat=` is emitted only for `bar`; `set=` is emitted whenever `keyset != HudKeySet::k_free`
 ///   (so `set=auto` round-trips the same as `set=slice`); `team_border=1` is emitted right after
 ///   `border=` only when true, then `team_bg=1` only when true; `team=<n>` is emitted right after
-///   `size=` for `player_list` (always, 0 included) and never for any other type. Round-trip
-///   identity holds: parseHudElement(serializeHudElement(e)) == e for any `e` a real parse could
-///   have produced.
+///   `size=` for `player_list` (always, 0 included) and never for any other type; `timers=<side>`
+///   is emitted right after `size=` for `voice_timers` (always) and never for any other type.
+///   Round-trip identity holds: parseHudElement(serializeHudElement(e)) == e for any `e` a real
+///   parse could have produced.
 [[nodiscard]] std::string serializeHudElement(HudElement const& e);
 
 /// \brief The whole layout parsed from the 64 config lines, in line order, skipping empty
