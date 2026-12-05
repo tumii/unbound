@@ -259,6 +259,20 @@ cc_library(
 )
 
 cc_test(
+    name = "voice_timers_test",
+    srcs = ["voice_timers_test.cc"],
+    deps = [
+        ":voice_timers",
+        "//src/unbound/render:api",
+        "//src/unbound/world:chat",
+        "//unbound/game:voice_line",
+        "//unbound/game:voice_rules",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "spot_pings_test",
     srcs = ["spot_pings_test.cc"],
     deps = [
@@ -1318,6 +1332,7 @@ cc_test(
         "//src/unbound/render:api",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/ui:spawn_screen_exit",
+        "//src/unbound/world:chat",
         "//src/unbound/world:map_data",
         "//unbound/common:suit",
         "//unbound/common:types",
