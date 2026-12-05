@@ -1910,6 +1910,10 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Correct: the footage dims to black, the card fades up from black, stays readable for about half a second and dims to black again, and the sped-up clip fades in silent at 8x speed.
   - Wrong: a hard cut, a grey (not black) midpoint, audio at 8x, or a card shown for less than a few frames.
   - Over-corrected: the fades are so long the card never reaches full brightness.
+- P-REP-30 Route runner in a scene replay. Run `bazel build //tools/scene_replay:scene_replay //src/unbound/app:main`, then `tools/scene_replay/scenes/demo_c_route_runner.sh`, then `./play --replay generated/scene_replay/demo_c_route_runner.ubreplay`.
+  - Correct: the light spawns in the air over its base, flies the route, grabs the enemy flag (about 71 s) and caps at home (about 95 s), as `route_replay`'s file of the same route shows.
+  - Wrong: the runner stands still, spirals at a waypoint, or starts on the ground.
+  - Over-corrected: none.
 
 ## FUNNEL Spawn screen column
 

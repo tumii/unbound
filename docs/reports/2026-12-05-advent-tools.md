@@ -19,3 +19,9 @@ Plans, in the developer's order ("alphabetical"): PLAN-clip-edit-cards, PLAN-rep
 The clip edit list takes image clips (title cards), fades through black between clips, and sped-up silent video clips; issue 26-11-30-02 was closed on the way. One pass, no fix round: reviewer_low mergeable with nits only; no art critic (video tool, judged at P-REP-27).
 MERGED 2195372 (920 unit, 19 smoke).
 Update checklist: STATUS unchanged (summary still holds); status/maps.md clip edit bullet touched; issues: 26-11-30-02 closed by the branch, no new ones; PLAYTEST P-REP-27 added; KEYS unchanged (no bindings); MAP tools/clip_edit entry touched; plan deleted; worktree and branch removed; no journals.
+
+### PLAN-scene-replay-route-agent
+
+`scene_replay --route-agent <i>=<file>` flies a scene agent along a flag-run route through `followRoute`, so route runners and scripted agents share one recording; demo `demo_c_route_runner.sh`, and a new route smoke runs all three routes to a capture (three 100 s simulations added to `//:smoke`). One pass plus a closure-only test tightening (`-1=a` message pinned), which does not count as a fix round; reviewer mergeable with nits (a never-null raw pointer in `RouteAgentRun`, the bad-route-file messages documented only in the binary's file comment); no art critic (no new visuals; P-REP-30 checks the flight).
+MERGED ca8a347 (920 unit, 20 smoke).
+Update checklist: STATUS unchanged (summary still holds); status/network.md scripted replays bullet touched; issues none filed (nits only), none closed; PLAYTEST P-REP-30 added; KEYS unchanged (no bindings); MAP tools/scene_replay entry touched (route flag, demo_c, route dep, //routes:route_files); plan deleted; worktree and branch removed; no journals.
