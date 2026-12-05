@@ -411,5 +411,104 @@ TEST(ParseSceneReplayArgs, ArmorAndEnergyPassThroughTheSceneGrammar) {
     EXPECT_EQ(errorOf(with(base(), {"--armor", "0"})), "invalid --armor '0'");
 }
 
+// -- --route-agent: error 1, check 12, check 13 ----------------------------------------------
+
+TEST(ParseSceneReplayArgs, RouteAgentAsLastArgumentNeedsAValue) {
+    EXPECT_EQ(errorOf(with(base(), {"--route-agent"})), "--route-agent needs a value");
+}
+
+TEST(ParseSceneReplayArgs, RouteAgentIndexAndFileAreKept) {
+    SceneReplayArgs const args = parsed(with(base(), {"--route-agent", "1=routes/x.json"}));
+    ASSERT_EQ(args.options.route_agents.size(), 1U);
+    EXPECT_EQ(args.options.route_agents[0], (SceneRouteAgentArg{1, "routes/x.json"}));
+
+    SceneReplayArgs const ego = parsed(with(base(), {"--route-agent", "0=a"}));
+    EXPECT_EQ(ego.options.route_agents, (std::vector<SceneRouteAgentArg>{{0, "a"}}));
+}
+
+TEST(ParseSceneReplayArgs, NoRouteAgentByDefault) {
+    EXPECT_TRUE(parsed(base()).options.route_agents.empty());
+}
+
+TEST(ParseSceneReplayArgs, RouteAgentsAreKeptInArgvOrder) {
+    SceneReplayArgs const args =
+        parsed(with(base(), {"--route-agent", "1=b.json", "--route-agent", "0=a.json"}));
+    EXPECT_EQ(args.options.route_agents,
+              (std::vector<SceneRouteAgentArg>{{1, "b.json"}, {0, "a.json"}}));
+}
+
+TEST(ParseSceneReplayArgs, MalformedRouteAgentIsInvalid) {
+    for (std::string_view const v : {"=a", "1=", "x=a", "1", "1a=a"}) {
+        EXPECT_EQ(errorOf(with(base(), {"--route-agent", v})),
+                  "invalid --route-agent '" + std::string(v) + "'")
+            << v;
+    }
+}
+
+// "-1" is a decimal integer outside [0, agents.size()).
+TEST(ParseSceneReplayArgs, NegativeRouteAgentIndexIsRefused) {
+    EXPECT_EQ(errorOf(with(base(), {"--route-agent", "-1=a"})), "--route-agent: no agent -1");
+}
+
+TEST(ParseSceneReplayArgs, RouteAgentIndexMustBeBelowTheAgentCount) {
+    // base() has two agents: index 1 is the last one, 2 is one past it.
+    EXPECT_EQ(errorOf(with(base(), {"--route-agent", "1=a"})), "<parsed>");
+    EXPECT_EQ(errorOf(with(base(), {"--route-agent", "2=a"})), "--route-agent: no agent 2");
+}
+
+TEST(ParseSceneReplayArgs, RepeatedRouteAgentIndexIsRefused) {
+    EXPECT_EQ(errorOf(with(base(), {"--route-agent", "1=a", "--route-agent", "1=b"})),
+              "--route-agent: agent 1 already follows a route");
+}
+
+TEST(ParseSceneReplayArgs, RouteAgentChecksRunInArgvOrder) {
+    EXPECT_EQ(errorOf(with(base(), {"--route-agent", "5=a", "--route-agent", "x"})),
+              "--route-agent: no agent 5");
+    EXPECT_EQ(errorOf(with(base(), {"--route-agent", "x", "--route-agent", "5=a"})),
+              "invalid --route-agent 'x'");
+}
+
+TEST(ParseSceneReplayArgs, RouteAgentTakesNoDoActions) {
+    EXPECT_EQ(errorOf(with(base(), {"--route-agent", "1=a", "--do", "1:move:l:500@0"})),
+              "agent 1 follows a route and takes no --do actions");
+    // An action of another agent is fine.
+    EXPECT_EQ(errorOf(with(base(), {"--route-agent", "1=a", "--do", "0:move:l:500@0"})),
+              "<parsed>");
+}
+
+TEST(ParseSceneReplayArgs, FirstDoActionOfARouteAgentNamesIt) {
+    EXPECT_EQ(errorOf(with(base(), {"--route-agent", "0=a", "--route-agent", "1=b", "--do",
+                                    "1:move:l:500@0,0:move:r:500@0"})),
+              "agent 1 follows a route and takes no --do actions");
+}
+
+TEST(ParseSceneReplayArgs, RouteAgentCannotStartWithAFlag) {
+    EXPECT_EQ(errorOf({"--out", "a.ubreplay", "--map", "t2_katabatic", "--ego-team", "1", "--agent",
+                       "suit=medium,team=2,x=6000,y=0,flag=1", "--route-agent", "1=a"}),
+              "agent 1 follows a route and cannot start with a flag");
+}
+
+TEST(ParseSceneReplayArgs, DoActionIsReportedBeforeAFlag) {
+    EXPECT_EQ(errorOf({"--out", "a.ubreplay", "--map", "t2_katabatic", "--ego-team", "1", "--agent",
+                       "suit=medium,team=2,x=6000,y=0,flag=1", "--route-agent", "1=a", "--do",
+                       "1:move:l:500@0"}),
+              "agent 1 follows a route and takes no --do actions");
+}
+
+TEST(ParseSceneReplayArgs, EarlierCheckWinsOverRouteAgentChecks) {
+    EXPECT_EQ(errorOf(with(base(), {"--mode", "nope", "--route-agent", "9=a"})),
+              "unsupported --mode 'nope'");
+    EXPECT_EQ(errorOf(with(base(), {"--route-agent", "x", "--mode", "nope"})),
+              "unsupported --mode 'nope'");
+}
+
+TEST(ParseSceneReplayArgs, RouteAgentIsTakenOutWhereverItStands) {
+    SceneReplayArgs const args =
+        parsed({"--route-agent", "1=a.json", "--out", "out/s.ubreplay", "--map", "t2_katabatic",
+                "--ego-team", "1", "--agent", "suit=medium,team=2,x=6000,y=0"});
+    EXPECT_EQ(args.options.route_agents, (std::vector<SceneRouteAgentArg>{{1, "a.json"}}));
+    EXPECT_EQ(args.script.agents.size(), 2U);
+}
+
 }  // namespace
 }  // namespace unbound::tools

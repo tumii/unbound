@@ -71,6 +71,7 @@ std::variant<SceneReplayArgs, std::string> parseSceneReplayArgs(
     std::optional<std::string_view> viewer_text;
     std::optional<std::string_view> clock_text;
     std::vector<std::string_view> score_texts;
+    std::vector<std::string_view> route_texts;
     std::vector<std::string_view> scene_args;
     scene_args.reserve(args.size());
     for (std::size_t i = 0; i < args.size(); ++i) {
@@ -78,6 +79,12 @@ std::variant<SceneReplayArgs, std::string> parseSceneReplayArgs(
         if (arg == "--mode" || arg == "--viewer") {
             if (i + 1 >= args.size()) return std::string(arg) + " needs a value";
             (arg == "--mode" ? mode_text : viewer_text) = args[i + 1];
+            ++i;
+            continue;
+        }
+        if (arg == "--route-agent") {
+            if (i + 1 >= args.size()) return std::string(arg) + " needs a value";
+            route_texts.push_back(args[i + 1]);
             ++i;
             continue;
         }
@@ -188,6 +195,38 @@ std::variant<SceneReplayArgs, std::string> parseSceneReplayArgs(
                 return agent + "team " + std::to_string(flag_team) +
                        "'s flag is already carried by agent " + std::to_string(j);
             }
+        }
+    }
+
+    std::vector<bool> follows(script.agents.size(), false);
+    for (std::string_view const text : route_texts) {
+        std::size_t const eq = text.find('=');
+        std::optional<std::int64_t> const index =
+            eq == std::string_view::npos ? std::nullopt : decimal(text.substr(0, eq));
+        if (!index || eq + 1 >= text.size()) {
+            return "invalid --route-agent '" + std::string(text) + "'";
+        }
+        if (*index < 0 || static_cast<std::uint64_t>(*index) >= script.agents.size()) {
+            return "--route-agent: no agent " + std::to_string(*index);
+        }
+        std::size_t const agent = static_cast<std::size_t>(*index);
+        if (follows[agent]) {
+            return "--route-agent: agent " + std::to_string(agent) + " already follows a route";
+        }
+        follows[agent] = true;
+        out.options.route_agents.push_back(
+            SceneRouteAgentArg{static_cast<int>(agent), std::string(text.substr(eq + 1))});
+    }
+    for (SceneAction const& action : script.actions) {
+        if (action.agent >= 0 && static_cast<std::size_t>(action.agent) < follows.size() &&
+            follows[static_cast<std::size_t>(action.agent)]) {
+            return "agent " + std::to_string(action.agent) +
+                   " follows a route and takes no --do actions";
+        }
+    }
+    for (std::size_t i = 0; i < script.agents.size(); ++i) {
+        if (follows[i] && script.agents[i].flag_team != 0) {
+            return "agent " + std::to_string(i) + " follows a route and cannot start with a flag";
         }
     }
     return out;

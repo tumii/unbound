@@ -18,6 +18,13 @@
 
 namespace unbound::tools {
 
+/// \brief One `--route-agent <i>=<file>`: scene agent `agent` follows the route in `file`.
+struct SceneRouteAgentArg {
+    int agent = 0;
+    std::string file;
+    friend bool operator==(SceneRouteAgentArg const&, SceneRouteAgentArg const&) = default;
+};
+
 /// \brief The bridge's own options, beside the scene grammar.
 struct SceneReplayOptions {
     /// `--mode roam|ffa|tdm|ctf`; default ctf.
@@ -29,6 +36,8 @@ struct SceneReplayOptions {
     std::array<std::optional<std::int64_t>, k_max_teams + 1> team_scores{};
     /// `--clock-left <s>`: seconds left on the live clock at recording time 0; 0 = not staged.
     std::int64_t clock_left_s = 0;
+    /// `--route-agent <i>=<file>`, repeatable, in argv order.
+    std::vector<SceneRouteAgentArg> route_agents;
 };
 
 /// \brief A parsed scene_replay invocation.
@@ -38,11 +47,13 @@ struct SceneReplayArgs {
 };
 
 /// \brief Parses scene_replay's argv tail (program name stripped): `--mode <v>`, `--viewer <v>`,
-///   `--team-score <t>=<n>` and `--clock-left <s>` are taken out wherever they stand (a repeated
-///   one: the last wins; for `--team-score` the last per team), the rest goes to
+///   `--team-score <t>=<n>`, `--clock-left <s>` and `--route-agent <i>=<file>` are taken out
+///   wherever they stand (a repeated one: the last wins; for `--team-score` the last per team;
+///   every `--route-agent` is kept, in argv order), the rest goes to
 ///   `parseSceneArgs`, then the bridge's checks run.
 /// \detail Returns the first error, in this order:
-///   1. `--mode`, `--viewer`, `--team-score` or `--clock-left` as the last argument:
+///   1. `--mode`, `--viewer`, `--team-score`, `--clock-left` or `--route-agent` as the last
+///      argument:
 ///      `"<flag> needs a value"` (e.g. `"--mode needs a value"`).
 ///   2. Any `parseSceneArgs` error, unchanged (so `"--out is required"` as there).
 ///   3. A mode other than `roam`, `ffa`, `tdm`, `ctf` (exact `modeName` spelling): `"unsupported
@@ -77,6 +88,13 @@ struct SceneReplayArgs {
 ///      cannot carry its own team's flag"`; a lower index j already carrying t: `"agent <i>: team
 ///      <t>'s flag is already carried by agent <j>"`. So ffa and roam refuse every team score and
 ///      carry, and roam refuses the clock.
+///   12. Each `--route-agent <v>` in argv order: `<v>` not a decimal integer, `=`, then a
+///      non-empty path: `"invalid --route-agent '<v>'"`; the index i outside [0, agents.size()):
+///      `"--route-agent: no agent <i>"`; i named by an earlier `--route-agent`: `"--route-agent:
+///      agent <i> already follows a route"`. The file is not read here.
+///   13. The first `--do` action (in `script.actions` order) whose agent is a route agent:
+///      `"agent <i> follows a route and takes no --do actions"`. Then the lowest-index route
+///      agent with `flag_team != 0`: `"agent <i> follows a route and cannot start with a flag"`.
 ///   `--agent armor=`/`energy=` and `--armor`/`--energy`/`--ego-flag` parse in parseSceneArgs.
 ///   Every other scene flag (cameras, render options, `--at`, `--trace`, `--until`) parses as in
 ///   parseSceneArgs. Only `--trace` and `--until` change the run; the rest are ignored. Pure.

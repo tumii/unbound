@@ -1101,6 +1101,8 @@ tools/scene_replay -> world
 tools/scene_replay -> config
 tools/scene_replay -> game
 tools/scene_replay -> state
+# A route agent is driven by the route follower.
+tools/scene_replay -> route
 
 # The map-sign stroke layout reads the segment font; the 3D backend draws its strokes.
 render:sign_mesh -> render:segment_font
