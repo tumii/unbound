@@ -4,7 +4,7 @@
 """dist/BUILD.bazel's :layout_test -- the portable zip's layout test.
 
 Opens the Linux-buildable :data_zip and checks its entry list is exactly:
-unbound/unbound.portable, one unbound/maps/<name>.ubdmap
+unbound/unbound.portable, unbound/tools/import_t2_voices.py, one unbound/maps/<name>.ubdmap
 per file the test's own //maps:default_ubdmaps data dep provides plus
 unbound/maps/internal_maps.txt from its //maps:internal_maps data dep, one
 unbound/sounds/<path> per .wav file its own //sounds:voice_samples data dep provides
@@ -40,7 +40,8 @@ class LayoutTest(unittest.TestCase):
         self.assertTrue(expected_sounds, "sounds/ data dep produced no .wav files")
         self.assertTrue(expected_configs, "configs/ data dep produced no config files")
 
-        expected = expected_maps | expected_sounds | expected_configs | {"unbound/unbound.portable"}
+        fixed = {"unbound/unbound.portable", "unbound/tools/import_t2_voices.py"}
+        expected = expected_maps | expected_sounds | expected_configs | fixed
         self.assertEqual(entries, expected)
 
 
