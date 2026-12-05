@@ -5,7 +5,7 @@ Design rows: guidance/unbound - numbers - weapons.csv (pistol, heavy pistol), gu
 Owner: planner + developer.
 
 The series (light pistol, revolver, heavy bullet and its sound, support hand, envelopes, models, hold rows, reload pose and reloads, knee fork link, drawn-parts split) is merged; its current state is in `docs/status/animation.md` (side-arm bullets), `docs/status/combat.md` and the Doxygen of the headers named there.
-One side-arm plan is ready (`PLAN-sidearm-support-clear.md`, SA-6b); every other piece below waits for a session with the developer, or for a decision of theirs.
+One side-arm plan waits for a replan (`PLAN-sidearm-support-clear.md`, SA-6b); every piece below waits for a session with the developer, or for a decision of theirs.
 A piece becomes its own `PLAN-<slug>.md` in the template's shape; this file shrinks as they land.
 
 ## Pieces to plan
@@ -13,7 +13,7 @@ A piece becomes its own `PLAN-<slug>.md` in the template's shape; this file shri
 ### SA-6b Side-arm hand contacts
 
 The knee fork link is merged (state in `docs/status/animation.md`, "Side-arm link"; its look is ISSUE 26-12-01-08).
-The hand-contact half is `PLAN-sidearm-support-clear.md` (ready): it drops the settled support palm out of the gun body, records the accepted transient contacts (open thumb, left hand while the gun turns, reach through the resting gun, the heavy's put-away, the settled tube hold, the XS limbs) and closes ISSUE 26-11-29-06 and 26-12-01-09.
+The hand-contact half is `PLAN-sidearm-support-clear.md` (back to the planner: its 15 mm palm drop breaks the hold search's 50 mm support-margin rule; finding in the plan): it drops the settled support palm out of the gun body, records the accepted transient contacts (open thumb, left hand while the gun turns, reach through the resting gun, the heavy's put-away, the settled tube hold, the XS limbs) and closes ISSUE 26-11-29-06 and 26-12-01-09.
 Left after it, each waiting for a session with the developer:
 - A support finger shape: the closed left fist's fingers pass through the right hand (about 13 mm) and the left thumb through the grip (up to 15 mm) at every palm placement probed (`sidearm-contact-4`, `-5`); it needs per-digit curls that wrap the right fist. Filed as an issue when the plan merges.
 - Not measured by the `sidearm-contact` probes: the folded wrist crossbows' hand clearance, and the heavy's settle and straighten pointing the gun at the sky beside the head.
