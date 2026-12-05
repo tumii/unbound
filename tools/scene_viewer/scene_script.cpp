@@ -134,6 +134,43 @@ std::optional<std::uint8_t> parseSlot(std::string const& text) {
     return static_cast<std::uint8_t>(*n);
 }
 
+/// \brief Parses one `--voice-timer` value onto `script` (SceneScript::offense_timers' grammar).
+/// \return false when `text` is malformed or its side already holds two rows.
+bool parseVoiceTimer(std::string_view text, SceneScript& script) {
+    std::vector<std::string> fields;
+    std::size_t start = 0;
+    for (std::size_t colon = text.find(':'); colon != std::string_view::npos;
+         colon = text.find(':', start)) {
+        fields.emplace_back(text.substr(start, colon - start));
+        start = colon + 1;
+    }
+    fields.emplace_back(text.substr(start));
+    if (fields.size() != 4) return false;
+    std::vector<HudVoiceTimer>* rows = nullptr;
+    if (fields[0] == "offense") {
+        rows = &script.offense_timers;
+    } else if (fields[0] == "defense") {
+        rows = &script.defense_timers;
+    } else {
+        return false;
+    }
+    if (rows->size() >= 2) return false;
+    std::string const& digits = fields[3];
+    if (digits.empty() ||
+        !std::ranges::all_of(digits, [](char c) { return c >= '0' && c <= '9'; })) {
+        return false;
+    }
+    auto const seconds = parseI64(digits);
+    if (!seconds || *seconds > 45) return false;
+    HudVoiceTimer row;
+    row.speaker_name = fields[1];
+    row.what = fields[2];
+    row.remaining_ns = *seconds * 1'000'000'000;
+    row.alpha = *seconds == 0 ? 0.5f : 1.0f;
+    rows->push_back(std::move(row));
+    return true;
+}
+
 /// \brief Parses one `--structure` value, or nullopt when malformed; see SceneStructureSpec.
 std::optional<SceneStructureSpec> parseStructure(std::string_view text) {
     std::size_t const colon = text.find(':');
@@ -885,6 +922,10 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
                 script.voice_role = PlayerRole::k_on_flag;
             } else {
                 return "unknown --voice-role '" + std::string(value) + "'";
+            }
+        } else if (flag == "--voice-timer") {
+            if (!parseVoiceTimer(value, script)) {
+                return "invalid --voice-timer '" + std::string(value) + "'";
             }
         } else if (flag == "--poll") {
             if (value == "vote") {

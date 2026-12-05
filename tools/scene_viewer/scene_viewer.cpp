@@ -933,6 +933,8 @@ int main(int argc, char** argv) {
             script.match ? unbound::modeName(script.match_mode) : std::string_view{});
         hud_state.build_note = std::string(unbound::app::buildNote());
         hud_state.profile_expanded = script.profile_fixture;
+        hud_state.offense_timers = script.offense_timers;
+        hud_state.defense_timers = script.defense_timers;
         if (script.debug_tab.has_value()) hud_state.debug_tab = debugPanelTab(*script.debug_tab);
         if (script.death_prompt.has_value()) {
             hud_state.death_prompt = unbound::tools::sceneDeathPrompt(
