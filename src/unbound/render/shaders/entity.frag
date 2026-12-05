@@ -61,12 +61,12 @@
 //
 // Tube stripe (7) is not a mail pattern either: the draw is a striped tube skin, and a fragment
 // whose palette index is 3 (the stripe) takes palette[0] mixed to palette[3] by
-// tubeStripeEdgeWeight(tubeStripeWidthPx(f)) * tubeStripeFacingWeight(tubeFacetFacing(dFdx(p),
-// dFdy(p))) and its emissive term times that weight, f the fragment's change of skin angle per
-// pixel from the skin ring's screen-space derivatives and p the model position, so no stripe
-// narrower than a pixel draws, along the tube's outline or at range, and a facet that faces the
-// camera by less than k_tube_stripe_facing_start draws no stripe. view.xyz plays no part in it.
-// render/tube_skin.hpp tubeStripeWidthPx, tubeStripeEdgeWeight, tubeFacetFacing and
+// tubeStripeEdgeWeight(tubeStripeFaceOnPx(...)) * tubeStripeFacingWeight(tubeStripeFacing(...))
+// and its emissive term times that weight, from the interpolated tube normal, the model position,
+// v_camera and the model position's screen derivatives. A stripe draws only where the tube faces
+// the camera by more than k_tube_stripe_facing_start, so none reaches the outline, and it fades
+// where it would be under k_tube_stripe_fade_end_px wide face-on. view.xyz plays no part in it.
+// render/tube_skin.hpp tubeStripeFaceOnPx, tubeStripeEdgeWeight, tubeStripeFacing and
 // tubeStripeFacingWeight are the written definition.
 //
 // A vertex with tone bit 6 set glows faintly in its own colour: k_tone_self_glow_weight of the
@@ -97,6 +97,7 @@ layout(location = 5) flat in float v_skin_girth_mm;
 layout(location = 6) in vec3 v_around;  // world space, toward increasing arc; zero off mail vertices
 layout(location = 7) in float v_skin_t_mm;
 layout(location = 8) flat in uint v_instance;  // the draw's record
+layout(location = 9) flat in vec3 v_camera;  // the camera, in v_model_position's frame
 layout(location = 0) out vec4 out_color;
 
 struct EntityFragBlock {
@@ -148,15 +149,15 @@ const int k_skin_glass_orb = 5;
 const int k_skin_view_ramp = 6;
 const int k_skin_tube_stripe = 7;
 // source: render/tube_skin.hpp. Keep the two in sync.
-const float k_tube_stripe_width_rad = 0.5235988;
+const float k_tube_stripe_face_chord = 0.5176381;
 // source: render/tube_skin.hpp. Keep the two in sync.
 const float k_tube_stripe_fade_start_px = 0.75;
 // source: render/tube_skin.hpp. Keep the two in sync.
 const float k_tube_stripe_fade_end_px = 1.5;
 // source: render/tube_skin.hpp. Keep the two in sync.
-const float k_tube_stripe_facing_start = 0.2588190;
+const float k_tube_stripe_facing_start = 0.7660444;
 // source: render/tube_skin.hpp. Keep the two in sync.
-const float k_tube_stripe_facing_end = 0.5;
+const float k_tube_stripe_facing_end = 0.9063078;
 // The k_milk_* and k_orb_* looks exist only in this shader; they have no CPU source.
 const float k_orb_base = 0.03;
 const float k_orb_shade = 0.1;
@@ -335,11 +336,6 @@ vec2 mailPattern() {
     return vec2(mix(1.0, lip * side, w), w * (2.0 * s - 1.0));
 }
 
-// render/tube_skin.hpp tubeStripeWidthPx.
-float tubeStripeWidthPx(float footprint) {
-    return footprint > 0.0 ? k_tube_stripe_width_rad / footprint : uintBitsToFloat(0x7F800000u);
-}
-
 // render/tube_skin.hpp tubeStripeEdgeWeight.
 float tubeStripeEdgeWeight(float stripe_px) {
     float share = clamp((stripe_px - k_tube_stripe_fade_start_px) /
@@ -348,13 +344,21 @@ float tubeStripeEdgeWeight(float stripe_px) {
     return share * share * (3.0 - 2.0 * share);
 }
 
-// render/tube_skin.hpp tubeFacetFacing.
-float tubeFacetFacing(vec3 dx, vec3 dy) {
-    float a = dot(dx, dx);
-    float b = dot(dx, dy);
-    float c = dot(dy, dy);
-    float l_max = 0.5 * (a + c) + sqrt(max(0.25 * (a - c) * (a - c) + b * b, 0.0));
-    return l_max > 0.0 ? clamp(length(cross(dx, dy)) / l_max, 0.0, 1.0) : 1.0;
+// render/tube_skin.hpp tubeStripeFacing.
+float tubeStripeFacing(vec3 normal, vec3 position, vec3 camera) {
+    vec3 to_camera = camera - position;
+    float lengths = length(normal) * length(to_camera);
+    return lengths > 0.0 ? clamp(abs(dot(normal, to_camera)) / lengths, 0.0, 1.0) : 1.0;
+}
+
+// render/tube_skin.hpp tubeStripeFaceOnPx.
+float tubeStripeFaceOnPx(vec3 normal, vec3 position, vec3 camera, vec3 dx, vec3 dy) {
+    vec3 to_camera = camera - position;
+    float to_length = length(to_camera);
+    vec3 v = to_length > 0.0 ? to_camera / to_length : vec3(0.0);
+    float mm_per_px = sqrt(length(dx - v * dot(dx, v)) * length(dy - v * dot(dy, v)));
+    float scale = length(normal) * mm_per_px;
+    return scale > 0.0 ? k_tube_stripe_face_chord / scale : uintBitsToFloat(0x7F800000u);
 }
 
 // render/tube_skin.hpp tubeStripeFacingWeight.
@@ -374,14 +378,8 @@ vec3 halfVector(vec3 a, vec3 b) {
 
 void main() {
     u = inst[v_instance].frag;
-    vec2 ring_dx = dFdx(v_skin_ring);
-    vec2 ring_dy = dFdy(v_skin_ring);
-    float ring_len2 = dot(v_skin_ring, v_skin_ring);
-    float stripe_footprint = ring_len2 > 1e-12
-        ? (abs(v_skin_ring.x * ring_dx.y - v_skin_ring.y * ring_dx.x) +
-           abs(v_skin_ring.x * ring_dy.y - v_skin_ring.y * ring_dy.x)) / ring_len2
-        : 0.0;
-    float stripe_facing = tubeFacetFacing(dFdx(v_model_position), dFdy(v_model_position));
+    vec3 stripe_dx = dFdx(v_model_position);
+    vec3 stripe_dy = dFdy(v_model_position);
     if (u.clip.w > 0.5 && dot(v_model_position, u.clip.xyz) < 0.0) {
         discard;
     }
@@ -437,8 +435,9 @@ void main() {
     }
     float stripe_edge = 1.0;
     if (skin_pattern == k_skin_tube_stripe && tone == 3u) {
-        stripe_edge = tubeStripeEdgeWeight(tubeStripeWidthPx(stripe_footprint)) *
-                      tubeStripeFacingWeight(stripe_facing);
+        stripe_edge = tubeStripeEdgeWeight(tubeStripeFaceOnPx(v_normal, v_model_position, v_camera,
+                                                              stripe_dx, stripe_dy)) *
+                      tubeStripeFacingWeight(tubeStripeFacing(v_normal, v_model_position, v_camera));
         color = mix(u.palette[0], color, stripe_edge);
     }
     vec4 skin_sample = vec4(1.0, 0.0, 0.0, 0.0);

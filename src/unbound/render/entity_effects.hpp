@@ -314,10 +314,10 @@ void addTelescopingTube(unbound::render3d::EntityRenderer& entity_renderer,
 ///   factor 1 for `d <= 1e-9`): the first factor is the flat sides' distance from the axis, the
 ///   second the taper's. So on a straight end piece the sphere touches the skin from inside and
 ///   never shows through a side or over a stripe. A stripe fades into the body colour, glow
-///   included, where its projected width falls under `k_tube_stripe_fade_end_px` or its facet
-///   faces the camera by less than `k_tube_stripe_facing_end` (`EntityRenderer::addSkinnedTube`,
-///   `tubeStripeEdgeWeight`, `tubeStripeFacingWeight`), so no stripe narrower than a pixel and
-///   none on a facet seen nearly edge-on draws along the tube's outline. Lighting unchanged.
+///   included, where the tube faces the camera by less than `k_tube_stripe_facing_end` or the
+///   stripe would be narrower than `k_tube_stripe_fade_end_px` face-on
+///   (`EntityRenderer::addSkinnedTube`, `tubeStripeFacingWeight`, `tubeStripeEdgeWeight`), so no
+///   stripe reaches the tube's outline. Lighting unchanged.
 void addStripedTube(unbound::render3d::EntityRenderer& entity_renderer,
                     std::span<TubeSample const> path, SDL_FColor body_color,
                     SDL_FColor stripe_color, float stripe_glow);
