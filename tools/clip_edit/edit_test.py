@@ -8,6 +8,7 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -274,6 +275,147 @@ class LoadEditErrorsTest(_TmpCase):
                            "music": {"loop": 1}}, "clips[1]: out_ms must exceed in_ms")
 
 
+def _image(image="card.png", duration_ms=1000, **kw):
+    return {"image": image, "duration_ms": duration_ms, **kw}
+
+
+class LoadEditCardsTest(_TmpCase):
+    def test_video_clip_fields(self):
+        c = self.load({"clips": [_clip(in_ms=500, out_ms=2500)]})["clips"][0]
+        self.assertEqual((c["kind"], c["length_ms"], c["speed_percent"], c["transition"]),
+                         ("video", 2000, 100, "fade"))
+        self.assertIs(c["audio"], True)
+
+    def test_image_clip_fields(self):
+        c = self.load({"clips": [_image(duration_ms=1200)]})["clips"][0]
+        self.assertEqual((c["kind"], c["in_ms"], c["out_ms"], c["length_ms"], c["speed_percent"]),
+                         ("image", 0, 1200, 1200, 100))
+        self.assertIs(c["audio"], False)
+        self.assertTrue(pathlib.Path(c["file"]).is_absolute())
+        self.assertEqual(pathlib.Path(c["file"]).name, "card.png")
+
+    def test_sped_up_clip_length_floors_and_audio_forced_false(self):
+        c = self.load({"clips": [_clip(out_ms=1001, speed_percent=400, audio=True)]})["clips"][0]
+        self.assertEqual(c["length_ms"], 1001 * 100 // 400)
+        self.assertIs(c["audio"], False)
+
+    def test_speed_percent_bounds(self):
+        msg = "clips[0]: speed_percent must be an integer from 100 to 10000"
+        self.assert_error({"clips": [_clip(speed_percent=99)]}, msg)
+        self.assert_error({"clips": [_clip(speed_percent=10001)]}, msg)
+        self.assert_error({"clips": [_clip(speed_percent=150.0)]}, msg)
+        self.assertEqual(self.load({"clips": [_clip(speed_percent=100)]})["clips"][0]["length_ms"],
+                         2000)
+        self.assertEqual(self.load({"clips": [_clip(speed_percent=10000)]})["clips"][0]["length_ms"],
+                         20)
+
+    def test_sped_up_length_floors_to_zero_is_error_and_one_is_ok(self):
+        self.assert_error({"clips": [_clip(out_ms=99, speed_percent=10000)]},
+                          "clips[0]: shorter than 1 ms at speed_percent 10000")
+        c = self.load({"clips": [_clip(out_ms=100, speed_percent=10000)]})["clips"][0]
+        self.assertEqual(c["length_ms"], 1)
+
+    def test_image_duration_bounds(self):
+        self.assert_error({"clips": [_image(duration_ms=0)]},
+                          "clips[0]: duration_ms must be a positive integer")
+        self.assertEqual(self.load({"clips": [_image(duration_ms=1)]})["clips"][0]["length_ms"], 1)
+
+    def test_image_duration_required(self):
+        self.assert_error({"clips": [{"image": "c.png"}]}, "clips[0]: duration_ms is required")
+
+    def test_image_must_be_string(self):
+        self.assert_error({"clips": [_image(image=3)]}, "clips[0]: image must be a string")
+
+    def test_file_and_image_together_or_neither(self):
+        msg = "clips[0]: needs exactly one of file, image"
+        self.assert_error({"clips": [_clip(image="c.png")]}, msg)
+        self.assert_error({"clips": [{"duration_ms": 100}]}, msg)
+
+    def test_each_forbidden_key_on_image_clip(self):
+        for key, value in (("in_ms", 0), ("out_ms", 10), ("audio", True), ("speed_percent", 100)):
+            with self.subTest(key):
+                self.assert_error({"clips": [_image(**{key: value})]},
+                                  f"clips[0]: {key} is not allowed on an image clip")
+
+    def test_first_present_forbidden_key_is_named(self):
+        self.assert_error({"clips": [_image(speed_percent=100, audio=False, out_ms=5)]},
+                          "clips[0]: out_ms is not allowed on an image clip")
+
+    def test_duration_on_video_clip(self):
+        self.assert_error({"clips": [_clip(duration_ms=100)]},
+                          "clips[0]: duration_ms is only for an image clip")
+
+    def test_unknown_transition(self):
+        self.assert_error({"clips": [_clip(), _clip(xfade_ms=100, transition="wipe")]},
+                          "clips[1]: transition must be one of fade, black")
+
+    def test_transition_values_accepted(self):
+        e = self.load({"clips": [_clip(), _clip(xfade_ms=100, transition="black"),
+                                 _clip(xfade_ms=100, transition="fade")]})
+        self.assertEqual([c["transition"] for c in e["clips"][1:]], ["black", "fade"])
+
+    def test_transition_needs_xfade(self):
+        for value in ("fade", "black"):
+            with self.subTest(value):
+                self.assert_error({"clips": [_clip(), _clip(transition=value)]},
+                                  "clips[1]: transition needs xfade_ms above 0")
+        self.assert_error({"clips": [_clip(transition="black")]},
+                          "clips[0]: transition needs xfade_ms above 0")
+
+    def test_transition_on_first_clip_with_xfade_reports_xfade(self):
+        self.assert_error({"clips": [_clip(xfade_ms=100, transition="black")]},
+                          "clips[0]: xfade_ms must be 0")
+
+    def test_xfade_against_image_neighbour(self):
+        msg = "clips[1]: xfade_ms must be below both clip lengths"
+        self.assert_error({"clips": [_image(duration_ms=500), _clip(xfade_ms=500)]}, msg)
+        self.assert_error({"clips": [_clip(), _image(duration_ms=500, xfade_ms=500)]}, msg)
+        self.load({"clips": [_image(duration_ms=500), _clip(xfade_ms=499)]})
+        self.load({"clips": [_clip(), _image(duration_ms=500, xfade_ms=499)]})
+
+    def test_xfade_against_sped_up_neighbour(self):
+        # 2000 ms at 400 % has length_ms 500, well below its source span.
+        msg = "clips[1]: xfade_ms must be below both clip lengths"
+        self.assert_error({"clips": [_clip(speed_percent=400), _clip(xfade_ms=500)]}, msg)
+        self.assert_error({"clips": [_clip(), _clip(speed_percent=400, xfade_ms=500)]}, msg)
+        self.load({"clips": [_clip(speed_percent=400), _clip(xfade_ms=499)]})
+        self.load({"clips": [_clip(), _clip(speed_percent=400, xfade_ms=499)]})
+
+    def test_check_order_within_clip(self):
+        cases = [
+            (_image(speed=1, in_ms=0), "clips[0]: unknown key 'speed'"),
+            ({"in_ms": 0, "speed": 1}, "clips[0]: unknown key 'speed'"),
+            ({"duration_ms": 0, "in_ms": "x"}, "clips[0]: needs exactly one of file, image"),
+            (_image(duration_ms=0, audio=True), "clips[0]: audio is not allowed on an image clip"),
+            (_clip(file=3, in_ms=-1), "clips[0]: file must be a string"),
+            (_clip(in_ms=-1, out_ms=-1), "clips[0]: in_ms must be a non-negative integer"),
+            (_clip(out_ms=-1, xfade_ms=-1), "clips[0]: out_ms must be a non-negative integer"),
+            (_image(duration_ms=0, xfade_ms=-1), "clips[0]: duration_ms must be a positive integer"),
+            (_clip(xfade_ms=-1, transition="wipe"),
+             "clips[0]: xfade_ms must be a non-negative integer"),
+            (_clip(transition="wipe", audio="x"), "clips[0]: transition must be one of fade, black"),
+            (_clip(audio="x", speed_percent=1), "clips[0]: audio must be a boolean"),
+            (_clip(in_ms=5, out_ms=5, speed_percent=1),
+             "clips[0]: speed_percent must be an integer from 100 to 10000"),
+            (_clip(in_ms=5, out_ms=5, xfade_ms=10), "clips[0]: out_ms must exceed in_ms"),
+            (_clip(out_ms=50, speed_percent=10000, xfade_ms=10),
+             "clips[0]: shorter than 1 ms at speed_percent 10000"),
+            (_clip(xfade_ms=10, transition="black"), "clips[0]: xfade_ms must be 0"),
+        ]
+        for clip, message in cases:
+            with self.subTest(message):
+                self.assert_error({"clips": [clip]}, message)
+
+    def test_mixed_list_total_ms(self):
+        e = self.load({"clips": [_clip(out_ms=3000),
+                                 _image(duration_ms=1000, xfade_ms=200, transition="black"),
+                                 _clip(out_ms=2000, speed_percent=400, xfade_ms=100)]})
+        self.assertEqual([c["kind"] for c in e["clips"]], ["video", "image", "video"])
+        self.assertEqual(edit.total_ms(e),
+                         sum(c["length_ms"] for c in e["clips"])
+                         - sum(c["xfade_ms"] for c in e["clips"]))
+
+
 class TotalMsTest(_TmpCase):
     def test_one_clip(self):
         e = self.load({"clips": [_clip(in_ms=1000, out_ms=6000)]})
@@ -406,6 +548,65 @@ class BuildCommandTest(_TmpCase):
         self.assertEqual(sorted(os.listdir(self.dir)), ["edit.json"])
 
 
+class BuildCommandCardsTest(_TmpCase):
+    def cmd(self, data, out="out.mp4"):
+        return edit.build_command(self.load(data), self.dir / out, "/fonts/f.ttf")
+
+    def test_image_input_prefix(self):
+        argv = self.cmd({"output": {"fps": 30},
+                         "clips": [_clip("a.mp4"), _image("card.png", duration_ms=1250)]})
+        first, second = [k for k, a in enumerate(argv) if a == "-i"][:2]
+        self.assertEqual(argv[second - 6:second], ["-loop", "1", "-framerate", "30", "-t", "1.250"])
+        self.assertEqual(pathlib.Path(argv[second + 1]).name, "card.png")
+        self.assertNotIn("-loop", argv[:first])
+
+    def test_image_chain_has_no_trim_start(self):
+        g = _filtergraph(self.cmd({"clips": [_image(duration_ms=1250)]}))
+        self.assertIn("trim=duration=1.250", g)
+        self.assertNotIn("trim=start", g)
+
+    def test_speed_chain(self):
+        g = _filtergraph(self.cmd({"clips": [_clip(in_ms=1000, out_ms=3001, speed_percent=400)]}))
+        self.assertIn("setpts=(PTS-STARTPTS)*100/400", g)
+        self.assertIn("trim=duration=0.500", g)  # (3001 - 1000) * 100 // 400 = 500
+
+    def test_speed_100_has_no_speed_tokens(self):
+        g = _filtergraph(self.cmd({"clips": [_clip(speed_percent=100)]}))
+        self.assertNotIn("*100/", g)
+        self.assertNotIn("trim=duration", g)
+
+    def test_fadeblack_only_on_black_joins(self):
+        g = _filtergraph(self.cmd({"clips": [
+            _clip(), _clip(xfade_ms=100, transition="black"), _clip(xfade_ms=100),
+            _clip(xfade_ms=100, transition="fade"), _image(xfade_ms=100, transition="black")]}))
+        self.assertEqual(g.count("xfade=transition=fadeblack"), 2)
+        self.assertEqual(g.count("xfade=transition=fade:"), 2)
+
+    def test_fadeblack_offset_follows_lengths(self):
+        g = _filtergraph(self.cmd({"clips": [_clip(out_ms=2000, speed_percent=200),
+                                             _image(duration_ms=800, xfade_ms=300,
+                                                    transition="black")]}))
+        self.assertIn("xfade=transition=fadeblack:duration=0.300:offset=0.700", g)
+
+    def test_anullsrc_for_image_and_speed_clips(self):
+        g = _filtergraph(self.cmd({"clips": [_clip(), _image(), _clip(speed_percent=200),
+                                             _clip(audio=True)]}))
+        self.assertEqual(g.count("anullsrc"), 2)
+        self.assertIn("[0:a]", g)
+        self.assertNotIn("[1:a]", g)
+        self.assertNotIn("[2:a]", g)
+        self.assertIn("[3:a]", g)
+
+    def test_explicit_defaults_leave_demo_argv_unchanged(self):
+        data = json.loads(EXAMPLE.read_text())
+        before = self.cmd(data)
+        for c in data["clips"]:
+            c["speed_percent"] = 100
+            if c.get("xfade_ms", 0) > 0:
+                c["transition"] = "fade"
+        self.assertEqual(self.cmd(data), before)
+
+
 def _run_main(argv):
     out, err = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
@@ -461,7 +662,6 @@ class MainTest(_TmpCase):
             self.assertEqual(code, 2, font)
             self.assertIn(f"edit: font path must not contain ' or ': {font}", err)
 
-    # ISSUE 26-11-30-02 clip_edit unit test depends on fc-match being installed
     def _real_run_with_fc_match(self, stdout, returncode=0):
         """A real run whose only permitted subprocess is fc-match, faked to print `stdout`."""
         (self.dir / "a.mp4").write_bytes(b"")
@@ -481,7 +681,9 @@ class MainTest(_TmpCase):
                 raise subprocess.CalledProcessError(returncode, argv)
             return run(argv, *a, **kw).stdout
 
-        with mock.patch.object(subprocess, "run", side_effect=run), \
+        with mock.patch.object(shutil, "which",
+                               side_effect=lambda name, *a, **kw: f"/usr/bin/{name}"), \
+                mock.patch.object(subprocess, "run", side_effect=run), \
                 mock.patch.object(subprocess, "check_output", side_effect=check_output), \
                 mock.patch.object(subprocess, "Popen",
                                   side_effect=AssertionError("unexpected Popen")):
@@ -512,6 +714,30 @@ class MainTest(_TmpCase):
             code, _, err = _run_main([str(src), str(self.dir / "o.mp4")])
         self.assertEqual(code, 2)
         self.assertIn(f"edit: missing file '{self.dir / 'missing.mp4'}'", err)
+
+    def test_real_run_missing_image(self):
+        (self.dir / "a.mp4").write_bytes(b"")
+        (self.dir / "f.ttf").write_bytes(b"")
+        src = self.write({"font": "f.ttf", "clips": [_clip("a.mp4"), _image("missing.png")]})
+        boom = mock.Mock(side_effect=AssertionError("ffmpeg must not run"))
+        with mock.patch.object(subprocess, "run", boom):
+            code, _, err = _run_main([str(src), str(self.dir / "o.mp4")])
+        self.assertEqual(code, 2)
+        self.assertIn(f"edit: missing file '{self.dir / 'missing.png'}'", err)
+
+    def test_cards_dry_run_total_and_argv(self):
+        src = self.write({"clips": [_clip(out_ms=3000),
+                                    _image(duration_ms=1000, xfade_ms=200, transition="black"),
+                                    _clip(out_ms=2000, speed_percent=400, xfade_ms=100)]})
+        e = edit.load_edit(src)
+        expected = (sum(c["length_ms"] for c in e["clips"])
+                    - sum(c["xfade_ms"] for c in e["clips"]))
+        code, out, _ = _run_main([str(src), str(self.dir / "o.mp4"), "--dry-run"])
+        self.assertEqual(code, 0)
+        self.assertEqual(out.splitlines()[0], f"# total_ms {expected}")
+        self.assertIn("-loop\n1\n", out)
+        self.assertIn("fadeblack", out)
+        self.assertIn("setpts=(PTS-STARTPTS)*100/400", out)
 
     def test_example_dry_run_total(self):
         e = edit.load_edit(EXAMPLE)
