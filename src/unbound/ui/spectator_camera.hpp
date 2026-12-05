@@ -64,8 +64,9 @@ inline constexpr double k_top_view_margin = 1.05;
 struct CameraTuning {
     double fly_speed_mps = 15.0;
     double fly_boost = 4.0;
-    double flyto_max_speed_mps = 60.0;
-    double flyto_accel_mps2 = 30.0;
+    // Fly-to glide: about 500 km/h top speed, reached after about 2.3 s (engineering).
+    double flyto_max_speed_mps = 139.0;
+    double flyto_accel_mps2 = 60.0;
     double flyto_turn_dps = 120.0;
 };
 
