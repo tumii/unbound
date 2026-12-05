@@ -846,6 +846,11 @@ TEST(ConfigMenuFieldAppliesLiveTest, NamedRestartFieldsAreNotLive) {
     }
 }
 
+TEST(ConfigMenuFieldAppliesLiveTest, VoicePackIsRestartOnlyWhileTheVoiceVolumeIsLive) {
+    EXPECT_FALSE(fieldAppliesLive(descriptorFor("voice_pack")));
+    EXPECT_TRUE(fieldAppliesLive(descriptorFor("voice_line_sound_percent")));
+}
+
 TEST(ConfigMenuFieldAppliesLiveTest, EveryFieldOfTheWhollyLiveDomainsIsLive) {
     std::set<ConfigSection> const live = {ConfigSection::k_input, ConfigSection::k_player,
                                           ConfigSection::k_hud, ConfigSection::k_recording,
