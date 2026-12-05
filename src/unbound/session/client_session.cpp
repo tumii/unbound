@@ -808,6 +808,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         break;
                     case MessageType::k_voice_line: {
                         VoiceDelivery const delivery = decodeVoiceLine(datagram);
+                        if (!voiceDeliveryShown(delivery)) break;
                         publishChatLine(voiceChatLine(delivery), nowNs(), &chat_ring,
                                         &session_view);
                         spool.liveSounds()->push(voiceLineSound(
