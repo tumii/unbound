@@ -1311,6 +1311,7 @@ cc_test(
         "//unbound/common:vec3",
         "//unbound/game:loadout",
         "//unbound/game:voice_line",
+        "//unbound/game:voice_rules",
         "//src/unbound/input:keymap",
         "//unbound/state:agent",
         "//src/unbound/ui:bodiless_kind",

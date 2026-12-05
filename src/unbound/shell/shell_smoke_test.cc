@@ -45,6 +45,7 @@
 #include "unbound/game/player_role.hpp"
 #include "unbound/game/poll_state.hpp"
 #include "unbound/game/voice_line.hpp"
+#include "unbound/game/voice_rules.hpp"
 #include "unbound/state/agent.hpp"
 
 namespace unbound::shell {
@@ -688,6 +689,21 @@ class ShellVoiceRoleTest : public ShellSmokeTest {
         return false;
     }
 
+    // A capper in CTF opens "VR", then the server forces it onto `forced_to` (a team, or
+    // k_spectator_team without a body); returns that frame's outputs.
+    ShellOutputs forceCapperWithRolePageOpen(std::uint8_t forced_to) {
+        (void)frame(modeView(ModeKind::k_ctf));
+        pickTeamAndRole(PlayerRole::k_capper);
+        (void)frame(modeView(ModeKind::k_ctf), tap(k_v));
+        (void)frame(modeView(ModeKind::k_ctf), tap(letterKey('R')));
+        EXPECT_EQ(m_state.routing.voice_menu, std::optional<std::string>{"VR"});
+        auto moved = modeView(ModeKind::k_ctf);
+        moved->local.server_team = forced_to;
+        moved->local.forced_team_moves = m_state.funnel.seen_forced_team_moves + 1;
+        if (forced_to == k_spectator_team) moved->local.has_body = false;
+        return frame(moved);
+    }
+
     std::array<std::string, ui::k_voice_grid_size> m_grid_keys;
 };
 
@@ -736,18 +752,56 @@ TEST_F(ShellVoiceRoleTest, AnOpenRolePageClosesWhenTheRoleBecomesFlex) {
     EXPECT_FALSE(after.labels.voice_menu.has_value());
 }
 
-// ISSUE 26-12-04-04 this drops the role in beginFunnelFrame, not in syncFunnelFromView
-TEST_F(ShellVoiceRoleTest, ARoleDroppedByTheFunnelSyncClosesTheRolePageInThatFrame) {
+TEST_F(ShellVoiceRoleTest, AModeAnnouncedWithoutRolesClosesTheRolePageInThatFrame) {
     (void)frame(modeView(ModeKind::k_ctf));
     pickTeamAndRole(PlayerRole::k_capper);
     (void)frame(modeView(ModeKind::k_ctf), tap(k_v));
     (void)frame(modeView(ModeKind::k_ctf), tap(letterKey('R')));
     ASSERT_EQ(m_state.routing.voice_menu, std::optional<std::string>{"VR"});
 
-    // An announced mode without roles drops the role in the funnel's view sync.
     ShellOutputs const after = frame(modeView(ModeKind::k_tdm));
     EXPECT_FALSE(after.labels.voice_menu.has_value());
     EXPECT_FALSE(m_state.routing.voice_menu.has_value());
+}
+
+TEST_F(ShellVoiceRoleTest, AForcedMoveToAnotherTeamClosesTheRolePageInThatFrame) {
+    ShellOutputs const after = forceCapperWithRolePageOpen(2);
+    ASSERT_EQ(m_state.funnel.join_funnel.team, std::optional<std::uint8_t>{2});
+    EXPECT_FALSE(m_state.funnel.join_funnel.role.has_value());
+    EXPECT_FALSE(after.labels.voice_menu.has_value());
+    EXPECT_FALSE(m_state.routing.voice_menu.has_value());
+}
+
+TEST_F(ShellVoiceRoleTest, AForcedMoveToSpectatorClosesTheRolePageInThatFrame) {
+    ShellOutputs const after = forceCapperWithRolePageOpen(k_spectator_team);
+    ASSERT_TRUE(m_state.funnel.join_funnel.watching);
+    EXPECT_FALSE(m_state.funnel.join_funnel.role.has_value());
+    EXPECT_FALSE(after.labels.voice_menu.has_value());
+    EXPECT_FALSE(m_state.routing.voice_menu.has_value());
+}
+
+// The open Taunt page labels its A row with the short menu label, while the call it says chats
+// the full line.
+TEST_F(ShellVoiceRoleTest, TheTauntPageShowsTheShortLabelAndTheSaidCallChatsTheFullLine) {
+    (void)frame(modeView(ModeKind::k_ctf));
+    (void)frame(modeView(ModeKind::k_ctf), tap(k_v));
+    ShellOutputs const taunt = frame(modeView(ModeKind::k_ctf), tap(letterKey('T')));
+    ASSERT_TRUE(taunt.labels.voice_menu.has_value());
+    VoiceCall const too_bad{VoiceLineId::k_too_bad, VoiceAudience::k_all, VoicePlacement::k_radio};
+    bool found = false;
+    for (ui::VoiceMenuRow const& row : taunt.labels.voice_menu->rows) {
+        if (row.letter != 'A') continue;
+        found = true;
+        EXPECT_EQ(row.label, ui::voiceMenuLabel(too_bad));
+    }
+    EXPECT_TRUE(found);
+
+    ShellOutputs const said = frame(modeView(ModeKind::k_ctf), tap(letterKey('A')));
+    ASSERT_TRUE(said.requests.voice.has_value());
+    EXPECT_EQ(said.requests.voice->call, too_bad);
+    std::string const chat = ui::voiceChatText(said.requests.voice->call);
+    EXPECT_NE(chat.find(voiceCallText(too_bad)), std::string::npos) << chat;
+    EXPECT_NE(voiceCallText(too_bad), ui::voiceMenuLabel(too_bad));
 }
 
 // The plan's smoke: a capper in CTF presses V R W S 2 and issues one VoiceRequest of the timed
