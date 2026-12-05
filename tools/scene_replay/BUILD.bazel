@@ -67,7 +67,10 @@ cc_library(
 cc_test(
     name = "scene_replay_run_test",
     srcs = ["scene_replay_run_test.cc"],
-    data = ["//maps:t2_katabatic_ubdmap"],
+    data = [
+        "//maps:katabatic_ta_ubdmap",
+        "//maps:t2_katabatic_ubdmap",
+    ],
     deps = [
         ":scene_replay_args",
         ":scene_replay_run",
@@ -78,7 +81,11 @@ cc_test(
         "//src/unbound/replay:format",
         "//src/unbound/replay:playback",
         "//src/unbound/replay:summary",
+        "//src/unbound/route",
+        "//src/unbound/route:follow",
+        "//src/unbound/rules:spawn_state",
         "//src/unbound/world:map_data",
+        "//src/unbound/world:spawn_surface",
         "//tools/scene_viewer:scene_map",
         "//tools/scene_viewer:scene_runner",
         "//tools/scene_viewer:scene_script",
@@ -90,6 +97,7 @@ cc_test(
         "//unbound/game:game_mode",
         "//unbound/game:match_phase",
         "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
         "//unbound/state:agent_identity",
         "//unbound/state:flag",
         "//unbound/state:world",

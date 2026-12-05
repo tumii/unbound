@@ -25,7 +25,11 @@
 #include "src/unbound/replay/replay_codec.hpp"
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/replay/summary.hpp"
+#include "src/unbound/route/route.hpp"
+#include "src/unbound/route/route_follow.hpp"
+#include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/spawn_surface.hpp"
 #include "tools/scene_replay/scene_replay_args.hpp"
 #include "tools/scene_viewer/scene_map.hpp"
 #include "tools/scene_viewer/scene_runner.hpp"
@@ -38,6 +42,7 @@
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_phase.hpp"
 #include "unbound/kinematics/tuning.hpp"
+#include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/flag.hpp"
 #include "unbound/state/world.hpp"
@@ -572,6 +577,319 @@ TEST(RunSceneReplay, StagedClutchCaptureScoresTheLimitAndEndsTheLivePhase) {
     ASSERT_NE(at, std::string::npos);
     std::int64_t const t_ms = std::stoll(capture_line.substr(at + 5));
     EXPECT_EQ(t_ms, capture_ns / 1'000'000 - result.preroll_ticks * 10 - 10);
+}
+
+// -- Route agents: applySceneRouteAgents and runSceneReplay on katabatic_ta ---------------------
+
+constexpr std::string_view k_route_map = "katabatic_ta";
+
+// A hand-built valid route on katabatic_ta: no waypoints (leg 0 is the enemy stand), spawning on
+// the plan point of its own stand. Suit medium so it differs from every scene default.
+route::Route handRoute(GameMap const& map, std::uint8_t team = 1) {
+    route::Route r;
+    r.map_name = std::string(k_route_map);
+    r.team = team;
+    r.suit = suit::SuitType::k_medium;
+    r.weapons = route::k_route_weapons;
+    if (std::optional<route::RouteStands> const stands = route::routeStands(map, team)) {
+        r.spawn_x_mm = stands->own.x_mm;
+        r.spawn_y_mm = stands->own.y_mm;
+    } else {
+        ADD_FAILURE() << "no stands for team " << int{team};
+    }
+    r.policies = {route::LegPolicy{}, route::LegPolicy{}};
+    return r;
+}
+
+// Three agents on katabatic_ta in ctf: the ego (Alpha, team 1), Bravo and Charlie (team 2).
+SceneScript routeScript() {
+    return parsed({"--out", "route.ubreplay", "--map", k_route_map, "--mode", "ctf", "--ego-team",
+                   "1", "--name", "Alpha", "--agent",
+                   "suit=heavy,team=2,x=6000,y=0,name=Bravo,armor=40", "--agent",
+                   "suit=heavy,team=2,x=9000,y=0,name=Charlie", "--until", "300"})
+        .script;
+}
+
+std::optional<std::string> applyOne(SceneScript* script, SceneRouteAgent const& agent,
+                                    GameMap const& map, ModeKind mode = ModeKind::k_ctf) {
+    std::array<SceneRouteAgent, 1> const agents = {agent};
+    return applySceneRouteAgents(script, agents, map, mode);
+}
+
+TEST(ApplySceneRouteAgents, InvalidRouteIsRefused) {
+    GameMap const map = resolveSceneMap(std::string(k_route_map));
+    route::Route bad = handRoute(map);
+    bad.policies.clear();
+    ASSERT_FALSE(route::routeShapeValid(bad));
+    SceneScript script = routeScript();
+    EXPECT_EQ(applyOne(&script, {1, bad}, map), "agent 1: route is not valid");
+}
+
+TEST(ApplySceneRouteAgents, RouteForAnotherMapIsRefused) {
+    GameMap const map = resolveSceneMap(std::string(k_route_map));
+    route::Route other = handRoute(map);
+    other.map_name = "t2_katabatic";
+    SceneScript script = routeScript();
+    EXPECT_EQ(applyOne(&script, {1, other}, map), "agent 1: route is for map 't2_katabatic'");
+}
+
+TEST(ApplySceneRouteAgents, RouteTeamBeyondTheModesTeamsIsRefused) {
+    GameMap const map = resolveSceneMap(std::string(k_route_map));
+    SceneScript script = routeScript();
+    for (ModeKind const mode : {ModeKind::k_ffa, ModeKind::k_roam}) {
+        std::string const want = "agent 2: route team 1 is beyond " + std::string(modeName(mode)) +
+                                 "'s " + std::to_string(rulesFor(mode).team_count) + " teams";
+        EXPECT_EQ(applyOne(&script, {2, handRoute(map)}, map, mode), want) << modeName(mode);
+    }
+}
+
+TEST(ApplySceneRouteAgents, MapWithoutStandsIsRefused) {
+    GameMap const flat = resolveSceneMap("flat");
+    GameMap const kat = resolveSceneMap(std::string(k_route_map));
+    ASSERT_FALSE(route::routeStands(flat, 1).has_value());
+    SceneScript script = routeScript();
+    script.map_name = "flat";
+    route::Route r = handRoute(kat);
+    r.map_name = "flat";
+    EXPECT_EQ(applyOne(&script, {1, r}, flat), "agent 1: map has no stands for route team 1");
+}
+
+TEST(ApplySceneRouteAgents, ChecksPerAgentRunInTheDocumentedOrder) {
+    GameMap const map = resolveSceneMap(std::string(k_route_map));
+    GameMap const flat = resolveSceneMap("flat");
+    SceneScript script = routeScript();
+
+    route::Route invalid_elsewhere = handRoute(map);
+    invalid_elsewhere.policies.clear();
+    invalid_elsewhere.map_name = "t2_katabatic";
+    EXPECT_EQ(applyOne(&script, {1, invalid_elsewhere}, map), "agent 1: route is not valid");
+
+    // Wrong map and a team beyond ffa's: the map wins.
+    route::Route elsewhere = handRoute(map);
+    elsewhere.map_name = "t2_katabatic";
+    EXPECT_EQ(applyOne(&script, {1, elsewhere}, map, ModeKind::k_ffa),
+              "agent 1: route is for map 't2_katabatic'");
+
+    // A team beyond ffa's on a map without stands: the team wins.
+    SceneScript flat_script = routeScript();
+    flat_script.map_name = "flat";
+    route::Route on_flat = handRoute(map);
+    on_flat.map_name = "flat";
+    EXPECT_EQ(applyOne(&flat_script, {1, on_flat}, flat, ModeKind::k_ffa),
+              "agent 1: route team 1 is beyond ffa's 0 teams");
+}
+
+TEST(ApplySceneRouteAgents, AgentsAreCheckedInAscendingIndex) {
+    GameMap const map = resolveSceneMap(std::string(k_route_map));
+    route::Route invalid = handRoute(map);
+    invalid.policies.clear();
+    route::Route elsewhere = handRoute(map);
+    elsewhere.map_name = "t2_katabatic";
+    SceneScript script = routeScript();
+    std::array<SceneRouteAgent, 2> const descending = {SceneRouteAgent{2, invalid},
+                                                       SceneRouteAgent{1, elsewhere}};
+    EXPECT_EQ(applySceneRouteAgents(&script, descending, map, ModeKind::k_ctf),
+              "agent 1: route is for map 't2_katabatic'");
+}
+
+void expectAgentsEqual(SceneAgentSpec const& a, SceneAgentSpec const& b, std::size_t i) {
+    EXPECT_EQ(a.suit, b.suit) << i;
+    EXPECT_EQ(a.weapons, b.weapons) << i;
+    EXPECT_EQ(a.team, b.team) << i;
+    EXPECT_EQ(a.x_mm, b.x_mm) << i;
+    EXPECT_EQ(a.y_mm, b.y_mm) << i;
+    EXPECT_EQ(a.z_mm, b.z_mm) << i;
+    EXPECT_EQ(a.yaw_deg, b.yaw_deg) << i;
+    EXPECT_EQ(a.loadout_index, b.loadout_index) << i;
+    EXPECT_EQ(a.arm_item, b.arm_item) << i;
+    EXPECT_EQ(a.grenade, b.grenade) << i;
+    EXPECT_EQ(a.name, b.name) << i;
+    EXPECT_EQ(a.armor_pct, b.armor_pct) << i;
+}
+
+TEST(ApplySceneRouteAgents, ScriptIsUnchangedOnError) {
+    GameMap const map = resolveSceneMap(std::string(k_route_map));
+    route::Route invalid = handRoute(map);
+    invalid.policies.clear();
+    SceneScript const before = routeScript();
+    SceneScript script = before;
+    // Agent 1's route is good and checked first; agent 2's fails: agent 1 is not touched either.
+    std::array<SceneRouteAgent, 2> const agents = {SceneRouteAgent{1, handRoute(map)},
+                                                   SceneRouteAgent{2, invalid}};
+    ASSERT_TRUE(applySceneRouteAgents(&script, agents, map, ModeKind::k_ctf).has_value());
+    ASSERT_EQ(script.agents.size(), before.agents.size());
+    for (std::size_t i = 0; i < before.agents.size(); ++i) {
+        expectAgentsEqual(script.agents[i], before.agents[i], i);
+    }
+    EXPECT_EQ(script.suit, before.suit);
+    EXPECT_EQ(script.weapons, before.weapons);
+    EXPECT_EQ(script.ego_team, before.ego_team);
+    EXPECT_EQ(script.spawn, before.spawn);
+    EXPECT_EQ(script.map_name, before.map_name);
+}
+
+TEST(ApplySceneRouteAgents, RouteAgentTakesTheRoutesBodyAndAirborneStart) {
+    GameMap const map = resolveSceneMap(std::string(k_route_map));
+    route::Route const r = handRoute(map, 2);
+    SceneScript script = routeScript();
+    SceneScript const before = script;
+    ASSERT_EQ(applyOne(&script, {1, r}, map), std::nullopt);
+    SceneAgentSpec const& got = script.agents[1];
+    EXPECT_EQ(got.suit, r.suit);
+    EXPECT_EQ(got.weapons, r.weapons);
+    EXPECT_EQ(got.team, r.team);
+    EXPECT_EQ(got.loadout_index, 0);
+    EXPECT_EQ(got.arm_item, ArmItem::k_grenade);
+    EXPECT_EQ(got.grenade, std::nullopt);
+    EXPECT_EQ(got.yaw_deg, 0.0);
+    EXPECT_QUANTITY_EQ(MilliMeterF64(got.x_mm * mm),
+                       MilliMeterF64(static_cast<double>(r.spawn_x_mm) * mm));
+    EXPECT_QUANTITY_EQ(MilliMeterF64(got.y_mm * mm),
+                       MilliMeterF64(static_cast<double>(r.spawn_y_mm) * mm));
+    ASSERT_TRUE(got.z_mm.has_value());
+    MilliMeterF64 const surface =
+        spawnSurfaceHeight(map, MilliMeterF64(got.x_mm * mm), MilliMeterF64(got.y_mm * mm));
+    EXPECT_QUANTITY_NEAR(MilliMeterF64(*got.z_mm * mm) - surface,
+                         MilliMeterF64(k_spawn_height_above_ground_mm * mm),
+                         MilliMeterF64(1.0 * mm));
+    // Kept.
+    EXPECT_EQ(got.name, before.agents[1].name);
+    EXPECT_EQ(got.armor_pct, before.agents[1].armor_pct);
+    // Agent 1 is not the ego: the ego's top-level fields and the other agents stay.
+    EXPECT_EQ(script.suit, before.suit);
+    EXPECT_EQ(script.ego_team, before.ego_team);
+    EXPECT_EQ(script.spawn, before.spawn);
+    expectAgentsEqual(script.agents[0], before.agents[0], 0);
+    expectAgentsEqual(script.agents[2], before.agents[2], 2);
+}
+
+TEST(ApplySceneRouteAgents, AgentZeroAlsoSetsTheEgosTopLevelFields) {
+    GameMap const map = resolveSceneMap(std::string(k_route_map));
+    route::Route const r = handRoute(map, 2);
+    SceneScript script = routeScript();
+    ASSERT_NE(script.suit, r.suit);
+    ASSERT_EQ(applyOne(&script, {0, r}, map), std::nullopt);
+    EXPECT_EQ(script.agents[0].suit, r.suit);
+    EXPECT_EQ(script.agents[0].team, r.team);
+    EXPECT_EQ(script.agents[0].name, "Alpha");
+    EXPECT_EQ(script.suit, r.suit);
+    EXPECT_EQ(script.weapons, r.weapons);
+    EXPECT_EQ(script.loadout_index, 0);
+    EXPECT_EQ(script.arm_item, ArmItem::k_grenade);
+    EXPECT_EQ(script.ego_team, r.team);
+    EXPECT_EQ(script.spawn, SceneSpawn::k_air);
+}
+
+TEST(ApplySceneRouteAgents, TwoRouteAgentsBothApply) {
+    GameMap const map = resolveSceneMap(std::string(k_route_map));
+    SceneScript script = routeScript();
+    std::array<SceneRouteAgent, 2> const agents = {SceneRouteAgent{2, handRoute(map, 2)},
+                                                   SceneRouteAgent{0, handRoute(map, 1)}};
+    ASSERT_EQ(applySceneRouteAgents(&script, agents, map, ModeKind::k_ctf), std::nullopt);
+    EXPECT_EQ(script.agents[0].team, 1);
+    EXPECT_EQ(script.agents[2].team, 2);
+    EXPECT_EQ(script.agents[0].suit, suit::SuitType::k_medium);
+    EXPECT_EQ(script.agents[2].suit, suit::SuitType::k_medium);
+    EXPECT_EQ(script.agents[1].suit, suit::SuitType::k_heavy);
+}
+
+// A ctf scene on katabatic_ta with agent 0 following handRoute, run with the documented
+// preconditions; `extra` adds scene arguments.
+struct RouteRunOut {
+    SceneReplayResult result;
+    route::RouteStands stands;
+};
+
+RouteRunOut runRouteScene(Args const& extra, std::string const& dir_name) {
+    app::installLoadoutChoices();
+    GameMap const map = resolveSceneMap(std::string(k_route_map));
+    route::Route const r = handRoute(map);
+    SceneReplayArgs args = parsed(with({"--out", "route.ubreplay", "--map", k_route_map, "--mode",
+                                        "ctf", "--viewer", "0", "--route-agent", "0=hand.json"},
+                                       extra));
+    std::array<SceneRouteAgent, 1> const agents = {SceneRouteAgent{0, r}};
+    std::optional<std::string> const error =
+        applySceneRouteAgents(&args.script, agents, map, args.options.mode);
+    EXPECT_EQ(error, std::nullopt);
+    GameConfig const config = loadSceneConfig(args.script);
+    RouteRunOut out;
+    out.result = runSceneReplay(args, map, config, freshDir(dir_name), agents);
+    out.stands = route::routeStands(map, r.team).value_or(route::RouteStands{});
+    return out;
+}
+
+std::int64_t planDistanceSq(PlayerState const& agent, route::StandPoint const& target) {
+    std::int64_t const dx = toMillimeters(agent.live.body.position.x) - target.x_mm;
+    std::int64_t const dy = toMillimeters(agent.live.body.position.y) - target.y_mm;
+    return dx * dx + dy * dy;
+}
+
+PlayerState const* agentOf(WorldState const& world, std::uint64_t id) {
+    for (PlayerState const& a : world.agents) {
+        if (a.spawn.agent_id == id) return &a;
+    }
+    return nullptr;
+}
+
+TEST(RunSceneReplay, RouteRunnerClosesOnTheEnemyStand) {
+    RouteRunOut const out = runRouteScene({"--until", "5000"}, "route_runner");
+    replay::ReplayReader reader(replay::decodeReplay(readBytes(out.result.file)));
+    WorldState const first = reader.worldAt(reader.start());
+    WorldState const last = reader.worldAt(reader.end());
+    PlayerState const* start = agentOf(first, 0);
+    PlayerState const* end = agentOf(last, 0);
+    ASSERT_NE(start, nullptr);
+    ASSERT_NE(end, nullptr);
+    EXPECT_LT(planDistanceSq(*end, out.stands.enemy), planDistanceSq(*start, out.stands.enemy));
+}
+
+TEST(RunSceneReplay, KilledRouteRunnerIdlesAfterDeath) {
+    // The runner starts at 1 % armor; Bravo (team 2) next to its spawn aims at it and fires.
+    GameMap const map = resolveSceneMap(std::string(k_route_map));
+    route::Route const r = handRoute(map);
+    std::string const bravo =
+        "suit=heavy,team=2,name=Bravo,weapons=sword;pistol;chaingun_s,slot=2,x=" +
+        std::to_string(r.spawn_x_mm + 4000) + ",y=" + std::to_string(r.spawn_y_mm);
+    RouteRunOut const out = runRouteScene({"--armor", "1", "--agent", bravo, "--do",
+                                           "1:aim_at:0@0,1:fire_hold:3000@0", "--until", "8000"},
+                                          "route_killed");
+    bool died = false;
+    for (std::string const& line : linesOf(out.result.trace)) {
+        died = died || startsWith(line, "event death ");
+    }
+    ASSERT_TRUE(died) << "the runner was not killed";
+    // Before the death the runner jets (a follower starts with full energy, above its jet-on
+    // share); once its body is gone, no later body of agent 0 ever jets.
+    replay::ReplayReader reader(replay::decodeReplay(readBytes(out.result.file)));
+    bool jetted_alive = false;
+    bool dead_seen = false;
+    int respawned_worlds = 0;
+    for (NanosecondI64 t = reader.start(); t <= reader.end(); t += fromNanos(k_physics_tick_ns)) {
+        WorldState const world = reader.worldAt(t);
+        PlayerState const* runner = agentOf(world, 0);
+        if (runner == nullptr || runner->live.vitals.armor <= 0) {
+            dead_seen = true;
+            continue;
+        }
+        if (!dead_seen) {
+            jetted_alive = jetted_alive || runner->live.body.jetting;
+            continue;
+        }
+        ++respawned_worlds;
+        EXPECT_FALSE(runner->live.body.jetting) << "respawned runner jets at " << toNanos(t);
+    }
+    EXPECT_TRUE(jetted_alive);
+    EXPECT_TRUE(dead_seen);
+    // The host's ego is not respawned without its own input, so in this window the runner stays
+    // gone; any body of agent 0 after the death would be checked above.
+    RecordProperty("respawned_worlds", respawned_worlds);
+}
+
+TEST(RunSceneReplay, TwoRouteRunsAreByteIdentical) {
+    RouteRunOut const a = runRouteScene({"--until", "3000"}, "route_a");
+    RouteRunOut const b = runRouteScene({"--until", "3000"}, "route_b");
+    EXPECT_EQ(readBytes(a.result.file), readBytes(b.result.file));
+    EXPECT_EQ(a.result.trace, b.result.trace);
 }
 
 }  // namespace
