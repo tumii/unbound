@@ -1474,5 +1474,21 @@ TEST_F(StepShellKnowledgeTest, AnUnsetKnowledgeForKeepsTheGivenKnowledge) {
     EXPECT_EQ(step(in).frame.scene.knowledge, &m_given);
 }
 
+TEST_F(StepShellKnowledgeTest, TheReplacementLivesInTheSceneNotInTheCallersInputs) {
+    m_state = makeShellState(m_session, m_config);
+    FrameInputs in = inputs(trackView());
+    in.backend_3d = true;
+    in.supports_mouselook = true;
+    in.knowledge = &m_given;
+    KnowledgeFor const knowledge_for = [this](std::optional<std::uint64_t>) {
+        return static_cast<TeamKnowledge const*>(&m_returned);
+    };
+    in.knowledge_for = &knowledge_for;
+    ShellOutputs const out = step(in);
+    EXPECT_EQ(out.frame.scene.knowledge, &m_returned);
+    EXPECT_EQ(in.knowledge, &m_given);
+    EXPECT_EQ(in.knowledge_for, &knowledge_for);
+}
+
 }  // namespace
 }  // namespace unbound::shell
