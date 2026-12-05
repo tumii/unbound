@@ -197,6 +197,7 @@ std::optional<HudElementType> typeFromString(std::string const& s) {
     if (s == "transport") return HudElementType::k_transport;
     if (s == "speed_dial") return HudElementType::k_speed_dial;
     if (s == "voice_menu") return HudElementType::k_voice_menu;
+    if (s == "voice_timers") return HudElementType::k_voice_timers;
     return std::nullopt;
 }
 
@@ -246,6 +247,8 @@ std::string_view typeToString(HudElementType t) {
             return "speed_dial";
         case HudElementType::k_voice_menu:
             return "voice_menu";
+        case HudElementType::k_voice_timers:
+            return "voice_timers";
     }
     return "text";
 }
@@ -257,6 +260,7 @@ bool typeRequiresSize(HudElementType t) {
         case HudElementType::k_weapons:
         case HudElementType::k_chat:
         case HudElementType::k_voice_menu:
+        case HudElementType::k_voice_timers:
         case HudElementType::k_debug_vectors:
         case HudElementType::k_keymap:
         case HudElementType::k_minimap:
@@ -414,6 +418,7 @@ std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
     bool seen_team_border = false;
     bool seen_team_bg = false;
     bool seen_team = false;
+    bool seen_timers = false;
 
     for (std::size_t i = 1; i < tokens.size(); ++i) {
         std::string const& key = tokens[i].key;
@@ -614,6 +619,15 @@ std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
             }
             e.team = *team;
             seen_team = true;
+        } else if (key == "timers") {
+            if (value == "offense") {
+                e.timers = HudTimerSide::k_offense;
+            } else if (value == "defense") {
+                e.timers = HudTimerSide::k_defense;
+            } else {
+                return HudParseError{line_index, "timers must be offense or defense"};
+            }
+            seen_timers = true;
         } else {
             return HudParseError{line_index, "unknown key: " + key};
         }
@@ -660,7 +674,8 @@ std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
     bool const team_border_allowed =
         e.type == HudElementType::k_panel || e.type == HudElementType::k_minimap ||
         e.type == HudElementType::k_score || e.type == HudElementType::k_compass ||
-        e.type == HudElementType::k_player_list || e.type == HudElementType::k_voice_menu;
+        e.type == HudElementType::k_player_list || e.type == HudElementType::k_voice_menu ||
+        e.type == HudElementType::k_voice_timers;
     if (!team_border_allowed && seen_team_border) {
         return HudParseError{line_index, "unknown key: team_border"};
     }
@@ -671,6 +686,11 @@ std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
         if (!seen_team) return HudParseError{line_index, "missing required key: team"};
     } else if (seen_team) {
         return HudParseError{line_index, "unknown key: team"};
+    }
+    if (e.type == HudElementType::k_voice_timers) {
+        if (!seen_timers) return HudParseError{line_index, "missing required key: timers"};
+    } else if (seen_timers) {
+        return HudParseError{line_index, "unknown key: timers"};
     }
     return e;
 }
@@ -688,6 +708,9 @@ std::string serializeHudElement(HudElement const& e) {
         out << " size=" << formatFloat(e.width) << "," << formatFloat(e.height);
     }
     if (e.type == HudElementType::k_player_list) out << " team=" << static_cast<int>(e.team);
+    if (e.type == HudElementType::k_voice_timers) {
+        out << " timers=" << (e.timers == HudTimerSide::k_defense ? "defense" : "offense");
+    }
     if (e.color != HudColor{255, 255, 255, 255}) out << " color=" << colorToString(e.color);
     if (e.bg != HudColor{0, 0, 0, 0}) out << " bg=" << colorToString(e.bg);
     if (e.fill != HudColor{0, 0, 0, 0}) out << " fill=" << colorToString(e.fill);
@@ -1349,6 +1372,26 @@ std::array<std::string, 64> defaultHudLines() {
     voice_menu.team_border = true;
     voice_menu.team_bg = true;
     lines[next++] = serializeHudElement(voice_menu);
+
+    // The O and D voice-timer boxes under the score bar, O left of centre, D right of centre.
+    HudElement timers_o;
+    place(timers_o, HudElementType::k_voice_timers, "timers_o", HudAnchor::k_top, -8.0f, 80.0f,
+          220.0f, 40.0f);
+    timers_o.pivot = HudAnchor::k_top_right;
+    timers_o.font_px = 13.0f;
+    timers_o.bg = HudColor{0, 0, 0, 0x70};
+    timers_o.border_px = 1.0f;
+    timers_o.team_border = true;
+    timers_o.team_bg = true;
+    timers_o.timers = HudTimerSide::k_offense;
+    lines[next++] = serializeHudElement(timers_o);
+
+    HudElement timers_d = timers_o;
+    timers_d.name = "timers_d";
+    timers_d.pivot = HudAnchor::k_top_left;
+    timers_d.offset_x = 8.0f;
+    timers_d.timers = HudTimerSide::k_defense;
+    lines[next++] = serializeHudElement(timers_d);
 
     return lines;
 }

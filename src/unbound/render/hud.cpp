@@ -2405,6 +2405,8 @@ bool hudElementSceneGateOk(HudState const& hud_state, render::HudElement const& 
         case render::HudElementType::k_bar:
             return hud_state.gameplay_hud &&
                    hud_state.bar_stat_visible[static_cast<std::size_t>(element.stat)];
+        case render::HudElementType::k_voice_timers:
+            return hud_state.gameplay_hud;
         case render::HudElementType::k_score:
             return (hud_state.gameplay_hud ||
                     (hud_state.world_hud && hud_state.spectator_layout)) &&
@@ -2753,6 +2755,8 @@ void drawHudLayoutElements(HudState const& hud_state, ColorPalette const& palett
                 break;
             case render::HudElementType::k_speed_dial:
                 drawSpeedDialElement(*hud_state.playback, rect, element);
+                break;
+            case render::HudElementType::k_voice_timers:
                 break;
             case render::HudElementType::k_chat:
             case render::HudElementType::k_voice_menu:
