@@ -318,6 +318,8 @@ render:hud -> render:api
 render:hud -> render:build_stamp_layout
 render:hud -> render:compass_layout
 render:hud -> render:hud_bar_values
+# Element border and background colours come from the shared team-colour rule.
+render:hud -> render:hud_element_style
 render:hud -> render:hud_layout
 render:hud -> render:hud_row_geometry
 render:hud -> render:keycaps
@@ -354,6 +356,9 @@ render:backend_3d -> render:imgui_ui_scale
 
 # The build stamp's origin is placed from the score element's resolved rect.
 render:build_stamp_layout -> render:hud_layout
+# The team-colour rule of HUD elements and the voice-menu box style read the element and the palette.
+render:hud_element_style -> render:hud_layout
+render:hud_element_style -> world
 render:minimap_layout -> overview
 render:minimap_layout -> render:hud_layout
 # The minimap frames the play field (world/play_bounds.hpp).
@@ -676,6 +681,8 @@ tools/scene_viewer -> render:backend_3d
 tools/scene_viewer -> render:gpu_debug
 tools/scene_viewer -> render:hud_common
 tools/scene_viewer -> render:hud_layout
+# The scene viewer draws the voice menu and poll panel in the voice_menu element's box style.
+tools/scene_viewer -> render:hud_element_style
 # direct deps in tools/scene_viewer/BUILD.bazel:
 tools/scene_viewer -> render:speed_unit
 tools/scene_viewer -> render:suit_model
