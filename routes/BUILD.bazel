@@ -1,0 +1,9 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
+# The searched flag-run route files, as data for the tests that run them.
+filegroup(
+    name = "route_files",
+    testonly = True,
+    srcs = glob(["*.json"]),
+    visibility = ["//visibility:public"],
+)
