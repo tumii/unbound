@@ -41,6 +41,7 @@
 #include "src/unbound/render/score_clock.hpp"
 #include "src/unbound/render/shield_regen.hpp"
 #include "src/unbound/render/spectator_hud_geometry.hpp"
+#include "src/unbound/render/timeline_marker.hpp"
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/render/weapon_pips.hpp"
@@ -2326,8 +2327,74 @@ void drawPlayerListElement(HudState const& hud_state, ColorPalette const& palett
     }
 }
 
-/// \brief Draws a `timeline` element: track and played fill in the rect's middle third, a handle
-///   at the playback position, the position clock left of the rect and the duration right of it.
+/// \brief The tick colour of a timeline marker kind.
+ImU32 timelineMarkerColor(TimelineMarkerKind kind) {
+    switch (kind) {
+        case TimelineMarkerKind::k_midair:
+            return IM_COL32(255, 150, 40, 255);
+        case TimelineMarkerKind::k_capture:
+            return IM_COL32(255, 230, 80, 255);
+        case TimelineMarkerKind::k_multi_kill:
+            return IM_COL32(240, 70, 70, 255);
+        case TimelineMarkerKind::k_long_pass:
+            return IM_COL32(80, 210, 255, 255);
+    }
+    return IM_COL32(255, 255, 255, 255);
+}
+
+/// \brief Draws `playback.markers` (nothing when null) on the timeline `layout` of `rect`: one
+///   tick per marker from `rect.y` to the bar's top, `max(2, rect.h * 0.06)` px wide, filled when
+///   exact and outlined otherwise; when the mouse is inside the rect's rows and within
+///   `k_marker_hit_px` of the bar's span, the marker `markerUnderCursor` picks draws 2 px wider
+///   and its label draws at `font_px`, centred on the tick, 4 px above the rect, clamped
+///   horizontally inside the display.
+void drawTimelineMarkers(ImDrawList* draw_list, PlaybackView const& playback,
+                         render::HudRect const& rect, render::TimelineLayout const& layout,
+                         float font_px) {
+    if (!playback.markers) return;
+    std::vector<TimelineMarker> const& markers = *playback.markers;
+    double const span = static_cast<double>(playback.end_ns - playback.start_ns);
+    ImVec2 const mouse = ImGui::GetIO().MousePos;
+    std::optional<std::size_t> hovered;
+    if (mouse.y >= rect.y && mouse.y <= rect.y + rect.h &&
+        mouse.x >= layout.bar.x - k_marker_hit_px &&
+        mouse.x <= layout.bar.x + layout.bar.w + k_marker_hit_px) {
+        hovered = markerUnderCursor(markers, playback.start_ns, playback.end_ns, layout.bar.x,
+                                    layout.bar.w, mouse.x);
+    }
+    float const tick_w = std::max(2.0f, rect.h * 0.06f);
+    for (std::size_t i = 0; i < markers.size(); ++i) {
+        TimelineMarker const& marker = markers[i];
+        double const fraction =
+            span > 0.0 ? std::clamp(static_cast<double>(marker.time_ns - playback.start_ns) / span,
+                                    0.0, 1.0)
+                       : 0.0;
+        float const x = layout.bar.x + static_cast<float>(fraction) * layout.bar.w;
+        float const half_w = (tick_w + (hovered == i ? 2.0f : 0.0f)) * 0.5f;
+        ImVec2 const tick_min(x - half_w, rect.y);
+        ImVec2 const tick_max(x + half_w, layout.bar.y);
+        ImU32 const color = timelineMarkerColor(marker.kind);
+        if (marker.exact) {
+            draw_list->AddRectFilled(tick_min, tick_max, color);
+        } else {
+            draw_list->AddRect(tick_min, tick_max, color);
+        }
+    }
+    if (!hovered) return;
+    TimelineMarker const& marker = markers[*hovered];
+    double const fraction =
+        std::clamp(static_cast<double>(marker.time_ns - playback.start_ns) / span, 0.0, 1.0);
+    float const x = layout.bar.x + static_cast<float>(fraction) * layout.bar.w;
+    ImVec2 const size = calcTextSizeAt(marker.label.c_str(), font_px);
+    float const display_w = ImGui::GetIO().DisplaySize.x;
+    float const label_x = std::clamp(x - size.x * 0.5f, 0.0f, std::max(0.0f, display_w - size.x));
+    addTextWithHalo(draw_list, ImVec2(label_x, rect.y - 4.0f - size.y),
+                    IM_COL32(255, 255, 255, 255), marker.label.c_str(), font_px);
+}
+
+/// \brief Draws a `timeline` element: track and played fill in the rect's middle third, the
+///   highlight markers' ticks (`drawTimelineMarkers`), a handle at the playback position, the
+///   position clock left of the rect and the duration right of it.
 void drawTimelineElement(PlaybackView const& playback, render::HudRect const& rect,
                          render::HudElement const& e) {
     ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
@@ -2342,6 +2409,7 @@ void drawTimelineElement(PlaybackView const& playback, render::HudRect const& re
     draw_list->AddRectFilled(bar_min, ImVec2(layout.handle_x, bar_max.y),
                              IM_COL32(200, 200, 200, 230));
     draw_list->AddRect(bar_min, bar_max, IM_COL32(200, 200, 200, 255));
+    drawTimelineMarkers(draw_list, playback, rect, layout, e.font_px);
     float const handle_half_w = std::max(3.0f, rect.h * 0.15f);
     draw_list->AddRectFilled(ImVec2(layout.handle_x - handle_half_w, rect.y),
                              ImVec2(layout.handle_x + handle_half_w, rect.y + rect.h),

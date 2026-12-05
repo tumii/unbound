@@ -1197,12 +1197,27 @@ cc_library(
         ":session_view",
         ":live_profile",
         ":session_feed",
+        ":timeline_markers",
         "//unbound/profile:thread_profile",
         "//src/unbound/audio:sound_queue",
+        "//src/unbound/net:messages",
+        "//src/unbound/replay:highlights",
         "//src/unbound/replay:playback",
         "//src/unbound/shell:playback_command",
         "//src/unbound/sync",
         "//unbound/kinematics:tuning",
+    ],
+)
+
+# The replay timeline's highlight markers and their hover labels, built from a replay's highlights.
+cc_library(
+    name = "timeline_markers",
+    srcs = ["timeline_markers.cpp"],
+    hdrs = ["timeline_markers.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/render:timeline_marker",
+        "//src/unbound/replay:highlights",
     ],
 )
 
@@ -1637,6 +1652,19 @@ cc_test(
         "//unbound/game:loadout",
         "//unbound/game:player_role",
         "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "timeline_markers_test",
+    srcs = ["timeline_markers_test.cc"],
+    deps = [
+        ":timeline_markers",
+        "//src/unbound/render:timeline_marker",
+        "//src/unbound/replay:highlights",
+        "//unbound/common:units",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
