@@ -8,32 +8,117 @@
 #include <iterator>
 #include <optional>
 #include <string>
+#include <system_error>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/audio/sample_bank.hpp"
+#include "src/unbound/platform/paths.hpp"
 #include "unbound/game/voice_line.hpp"
 
 namespace unbound::app {
+
+namespace {
+
+/// \brief The longest voice pack name voicePackNameValid accepts.
+constexpr std::size_t k_max_voice_pack_name = 32;
+
+/// \brief One WAV file read whole: whether it could be opened, and its decoded clip.
+struct ClipFileRead {
+    bool found = false;           ///< the file exists and opened for reading
+    std::optional<PcmClip> clip;  ///< decodeWav of its bytes; empty when not found or undecodable
+};
+
+/// \brief Reads `path` whole and decodeWav's it.
+/// \detail A file that cannot be opened gives found false and no clip; one that opens but does not
+///   decode gives found true and no clip. Prints nothing.
+ClipFileRead readClipFile(std::filesystem::path const& path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return {};
+    std::vector<char> const raw{std::istreambuf_iterator<char>(in),
+                                std::istreambuf_iterator<char>()};
+    std::vector<std::byte> bytes(raw.size());
+    for (std::size_t b = 0; b < raw.size(); ++b) bytes[b] = static_cast<std::byte>(raw[b]);
+    return {true, decodeWav(bytes)};
+}
+
+/// \brief The number of entries of `bank` that hold a clip.
+std::size_t filledEntries(VoiceSampleBank const& bank) {
+    std::size_t filled = 0;
+    for (auto const& entry : bank) {
+        if (entry.has_value()) ++filled;
+    }
+    return filled;
+}
+
+}  // namespace
 
 VoiceSampleBank loadVoiceSamples(std::filesystem::path const& pack_dir) {
     VoiceSampleBank bank;
     for (std::size_t i = 0; i < bank.size(); ++i) {
         std::string const file{voiceLineDescription(static_cast<VoiceLineId>(i)).sample_file};
         if (file.empty()) continue;
-        std::ifstream in(pack_dir / file, std::ios::binary);
-        if (!in) {
+        ClipFileRead read = readClipFile(pack_dir / file);
+        if (!read.found) {
             std::printf("[sound] voice line '%s': missing\n", file.c_str());
             continue;
         }
-        std::vector<char> const raw{std::istreambuf_iterator<char>(in),
-                                    std::istreambuf_iterator<char>()};
-        std::vector<std::byte> bytes(raw.size());
-        for (std::size_t b = 0; b < raw.size(); ++b) bytes[b] = static_cast<std::byte>(raw[b]);
-        bank[i] = decodeWav(bytes);
+        bank[i] = std::move(read.clip);
         if (!bank[i].has_value())
             std::printf("[sound] voice line '%s': undecodable\n", file.c_str());
     }
     return bank;
+}
+
+bool voicePackNameValid(std::string_view pack) {
+    if (pack.empty() || pack.size() > k_max_voice_pack_name) return false;
+    for (char const c : pack) {
+        bool const allowed =
+            (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-';
+        if (!allowed) return false;
+    }
+    return true;
+}
+
+VoicePackLoad loadVoicePack(std::vector<std::string> const& roots, std::string_view requested) {
+    std::string const standin{k_default_voice_pack};
+    VoicePackLoad load;
+    load.bank = loadVoiceSamples(platform::resolveUnder(roots, "sounds/voice/" + standin));
+    load.pack = standin;
+    std::string const name{requested};
+    if (requested == k_default_voice_pack) {
+        load.lines_from_pack = filledEntries(load.bank);
+        return load;
+    }
+    if (!voicePackNameValid(requested)) {
+        std::printf("[sound] voice pack '%s': invalid name, using '%s'\n", name.c_str(),
+                    standin.c_str());
+        return load;
+    }
+    std::filesystem::path const dir = platform::resolveUnder(roots, "sounds/voice/" + name);
+    std::error_code error;
+    if (!std::filesystem::is_directory(dir, error)) {
+        std::printf("[sound] voice pack '%s': not found, using '%s'\n", name.c_str(),
+                    standin.c_str());
+        return load;
+    }
+    load.pack = name;
+    for (std::size_t i = 0; i < load.bank.size(); ++i) {
+        std::string const file{voiceLineDescription(static_cast<VoiceLineId>(i)).sample_file};
+        if (file.empty()) continue;
+        ClipFileRead read = readClipFile(dir / file);
+        if (!read.found) continue;
+        if (!read.clip.has_value()) {
+            std::printf("[sound] voice line '%s/%s': undecodable\n", name.c_str(), file.c_str());
+            continue;
+        }
+        load.bank[i] = std::move(read.clip);
+        ++load.lines_from_pack;
+    }
+    std::printf("[sound] voice pack '%s': %zu of %zu lines, the rest from '%s'\n", name.c_str(),
+                load.lines_from_pack, static_cast<std::size_t>(VoiceLineId::k_count),
+                standin.c_str());
+    return load;
 }
 
 }  // namespace unbound::app
