@@ -244,5 +244,17 @@ TEST(UpdateLocalKnowledgeTest, AReplayPovGivesTheTrackersKnowledgeOneCallLater) 
     }
 }
 
+TEST(UpdateLocalKnowledgeTest, ALivePlaybackWithAPovGivesNothingAndLeavesTheWorkerUntouched) {
+    std::shared_ptr<GameMap const> const map = flatMap();
+    SessionView view = replayView(k_t0);
+    view.replay_playback.live = true;
+    KnowledgeWorker worker(workerSettings());
+    EXPECT_EQ(updateLocalKnowledge(worker, view, map, k_local_id, 4), nullptr);
+    worker.waitIdle();
+    worker.collect();
+    EXPECT_EQ(worker.steps(), 0u);
+    EXPECT_EQ(worker.held(), nullptr);
+}
+
 }  // namespace
 }  // namespace unbound::app
