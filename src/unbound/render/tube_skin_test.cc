@@ -8,6 +8,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -15,6 +16,7 @@
 #include <fstream>
 #include <limits>
 #include <numbers>
+#include <random>
 #include <set>
 #include <span>
 #include <sstream>
@@ -409,6 +411,152 @@ TEST(TubeStripeEdgeWeightTest, TheShaderMirrorsTheFadeConstants) {
     EXPECT_FLOAT_EQ(mirrored("k_tube_stripe_fade_end_px"),
                     static_cast<float>(k_tube_stripe_fade_end_px));
     EXPECT_EQ(text.find("k_tube_stripe_edge_fade_"), std::string::npos);
+    EXPECT_FLOAT_EQ(mirrored("k_tube_stripe_facing_start"),
+                    static_cast<float>(k_tube_stripe_facing_start));
+    EXPECT_FLOAT_EQ(mirrored("k_tube_stripe_facing_end"),
+                    static_cast<float>(k_tube_stripe_facing_end));
+}
+
+using V3 = std::array<double, 3>;
+
+V3 scaled(V3 const& v, double s) { return {v[0] * s, v[1] * s, v[2] * s}; }
+
+/// Rotation of `v` about the unit axis `k` by `angle` (Rodrigues).
+V3 rotated(V3 const& v, V3 const& k, double angle) {
+    double const c = std::cos(angle);
+    double const s = std::sin(angle);
+    double const kv = (k[0] * v[0]) + (k[1] * v[1]) + (k[2] * v[2]);
+    V3 const kxv{(k[1] * v[2]) - (k[2] * v[1]), (k[2] * v[0]) - (k[0] * v[2]),
+                 (k[0] * v[1]) - (k[1] * v[0])};
+    V3 out{};
+    for (std::size_t i = 0; i < 3; ++i) {
+        out[i] = (v[i] * c) + (kxv[i] * s) + (k[i] * kv * (1.0 - c));
+    }
+    return out;
+}
+
+TEST(TubeFacetFacingTest, OrthogonalDerivativesOfEqualLengthFaceSquarely) {
+    EXPECT_NEAR(tubeFacetFacing({2.0, 0.0, 0.0}, {0.0, 2.0, 0.0}), 1.0, 1e-12);
+    EXPECT_NEAR(tubeFacetFacing({0.0, 0.0, 0.3}, {0.3, 0.0, 0.0}), 1.0, 1e-12);
+}
+
+TEST(TubeFacetFacingTest, AStretchOfOneOverCAlongTheTiltGivesC) {
+    for (double const c : {0.1, 0.2588, 0.5, 0.9}) {
+        V3 const dx{1.5, 0.0, 0.0};
+        V3 const dy{0.0, 0.0, 1.5 / c};
+        EXPECT_NEAR(tubeFacetFacing(dx, dy), c, 1e-9) << c;
+        EXPECT_NEAR(tubeFacetFacing(dy, dx), c, 1e-9) << c;
+    }
+}
+
+TEST(TubeFacetFacingTest, ParallelOrOneZeroDerivativeIsEdgeOn) {
+    EXPECT_EQ(tubeFacetFacing({1.0, 2.0, 3.0}, {2.0, 4.0, 6.0}), 0.0);
+    EXPECT_EQ(tubeFacetFacing({1.0, 2.0, 3.0}, {-0.5, -1.0, -1.5}), 0.0);
+    EXPECT_EQ(tubeFacetFacing({0.0, 0.0, 0.0}, {0.0, 1.0, 0.0}), 0.0);
+    EXPECT_EQ(tubeFacetFacing({0.4, 0.0, 0.0}, {0.0, 0.0, 0.0}), 0.0);
+}
+
+TEST(TubeFacetFacingTest, BothZeroFacesSquarely) {
+    EXPECT_EQ(tubeFacetFacing({0.0, 0.0, 0.0}, {0.0, 0.0, 0.0}), 1.0);
+}
+
+TEST(TubeFacetFacingTest, RandomPairsStayInTheUnitInterval) {
+    std::mt19937 rng(12345);
+    std::uniform_real_distribution<double> d(-10.0, 10.0);
+    for (int i = 0; i < 2000; ++i) {
+        V3 const a{d(rng), d(rng), d(rng)};
+        V3 const b{d(rng), d(rng), d(rng)};
+        double const f = tubeFacetFacing(a, b);
+        ASSERT_GE(f, 0.0) << i;
+        ASSERT_LE(f, 1.0) << i;
+    }
+}
+
+TEST(TubeFacetFacingTest, SymmetricAndInvariantUnderNegationRotationAndScale) {
+    std::mt19937 rng(777);
+    std::uniform_real_distribution<double> d(-5.0, 5.0);
+    double const len_axis = std::sqrt(1.0 + 4.0 + 9.0);
+    V3 const axis{1.0 / len_axis, 2.0 / len_axis, 3.0 / len_axis};
+    for (int i = 0; i < 200; ++i) {
+        V3 const a{d(rng), d(rng), d(rng)};
+        V3 const b{d(rng), d(rng), d(rng)};
+        double const f = tubeFacetFacing(a, b);
+        EXPECT_NEAR(tubeFacetFacing(b, a), f, 1e-9) << i;
+        EXPECT_NEAR(tubeFacetFacing(scaled(a, -1.0), b), f, 1e-9) << i;
+        EXPECT_NEAR(tubeFacetFacing(a, scaled(b, -1.0)), f, 1e-9) << i;
+        EXPECT_NEAR(tubeFacetFacing(rotated(a, axis, 0.7), rotated(b, axis, 0.7)), f, 1e-9) << i;
+        EXPECT_NEAR(tubeFacetFacing(scaled(a, 1e-3), scaled(b, 1e-3)), f, 1e-9) << i;
+        EXPECT_NEAR(tubeFacetFacing(scaled(a, 1e3), scaled(b, 1e3)), f, 1e-9) << i;
+    }
+}
+
+TEST(TubeStripeFacingWeightTest, TheFacingEndsAreTheSinesOfOneAndTwoSides) {
+    double const sides = static_cast<double>(k_tube_skin_sides);
+    EXPECT_NEAR(k_tube_stripe_facing_start, std::sin(2.0 * std::numbers::pi / sides), 1e-12);
+    EXPECT_NEAR(k_tube_stripe_facing_end, std::sin(4.0 * std::numbers::pi / sides), 1e-12);
+    EXPECT_GT(k_tube_stripe_facing_start, 0.0);
+    EXPECT_LT(k_tube_stripe_facing_start, k_tube_stripe_facing_end);
+    EXPECT_LT(k_tube_stripe_facing_end, 1.0);
+}
+
+TEST(TubeStripeFacingWeightTest, AtAndBelowTheStartNoStripeShows) {
+    for (double const f :
+         {0.0, std::nextafter(k_tube_stripe_facing_start, 0.0), k_tube_stripe_facing_start}) {
+        EXPECT_EQ(tubeStripeFacingWeight(f), 0.0) << f;
+    }
+}
+
+TEST(TubeStripeFacingWeightTest, AtAndAboveTheEndTheStripeShowsInFull) {
+    for (double const f :
+         {k_tube_stripe_facing_end, std::nextafter(k_tube_stripe_facing_end, 1.0), 1.0}) {
+        EXPECT_EQ(tubeStripeFacingWeight(f), 1.0) << f;
+    }
+}
+
+TEST(TubeStripeFacingWeightTest, JustInsideEachEndTheWeightIsStrictlyBetween) {
+    double const inner_start = std::nextafter(k_tube_stripe_facing_start, 1.0);
+    // The smoothstep is flat at its top, so one ulp below the end rounds to 1; step in by a share.
+    double const inner_end = k_tube_stripe_facing_end * (1.0 - 1e-6);
+    EXPECT_GT(tubeStripeFacingWeight(inner_start), 0.0);
+    EXPECT_LT(tubeStripeFacingWeight(inner_start), 1.0);
+    EXPECT_GT(tubeStripeFacingWeight(inner_end), 0.0);
+    EXPECT_LT(tubeStripeFacingWeight(inner_end), 1.0);
+}
+
+TEST(TubeStripeFacingWeightTest, BetweenItIsTheSmoothstepOfTheLinearShare) {
+    for (double const share : {0.1, 0.25, 0.5, 0.75, 0.9}) {
+        double const f = k_tube_stripe_facing_start +
+                         (share * (k_tube_stripe_facing_end - k_tube_stripe_facing_start));
+        EXPECT_NEAR(tubeStripeFacingWeight(f), share * share * (3.0 - (2.0 * share)), 1e-12)
+            << share;
+    }
+}
+
+TEST(TubeStripeFacingWeightTest, IsMonotoneOverTheUnitInterval) {
+    constexpr int k_steps = 1000;
+    double previous = tubeStripeFacingWeight(0.0);
+    for (int i = 1; i <= k_steps; ++i) {
+        double const w = tubeStripeFacingWeight(static_cast<double>(i) / k_steps);
+        EXPECT_GE(w, previous) << i;
+        previous = w;
+    }
+}
+
+TEST(TubeStripeFacingWeightTest, AnEdgeOnFacetHidesTheStripeAndAFaceOnOneKeepsTheWidthRule) {
+    for (double const footprint : {0.0, 1e-6, 0.1, k_tube_stripe_width_rad, 1.0, 10.0}) {
+        double const width = tubeStripeEdgeWeight(tubeStripeWidthPx(footprint));
+        for (double const f : {0.0, 0.5 * k_tube_stripe_facing_start, k_tube_stripe_facing_start}) {
+            EXPECT_EQ(width * tubeStripeFacingWeight(f), 0.0) << footprint << " " << f;
+        }
+        for (double const f : {k_tube_stripe_facing_end, 0.75, 1.0}) {
+            EXPECT_EQ(width * tubeStripeFacingWeight(f), width) << footprint << " " << f;
+        }
+    }
+    // Through the facing measure itself: a facet stretched 1/0.1 is hidden, a square one is not.
+    double const square = tubeFacetFacing({1.0, 0.0, 0.0}, {0.0, 1.0, 0.0});
+    double const tilted = tubeFacetFacing({1.0, 0.0, 0.0}, {0.0, 10.0, 0.0});
+    EXPECT_EQ(tubeStripeFacingWeight(tilted), 0.0);
+    EXPECT_EQ(tubeStripeFacingWeight(square), 1.0);
 }
 
 }  // namespace
