@@ -68,11 +68,61 @@ cc_library(
     ],
 )
 
-# `bazel run //src/unbound/replay:replay_info -- FILE`: the summary of one replay file.
+# `bazel run //src/unbound/replay:replay_info -- [--highlights] FILE`: the summary of one replay
+# file, or its highlights.
 cc_binary(
     name = "replay_info",
     srcs = ["replay_info_main.cpp"],
-    deps = [":summary"],
+    deps = [
+        ":codec",
+        ":highlights",
+        ":playback",
+        ":summary",
+    ],
+)
+
+# The highlights of a replay: midair kills and rebuilt midair candidates, captures, multi-kills
+# and long passes, read from the recorded kill feed and game events.
+cc_library(
+    name = "highlights",
+    srcs = ["highlights.cpp"],
+    hdrs = ["highlights.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":playback",
+        "//src/unbound/net:game_events",
+        "//src/unbound/net:messages",
+        "//unbound/common:suit",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:match_event",
+        "//unbound/state:world",
+    ],
+)
+
+cc_test(
+    name = "highlights_test",
+    srcs = ["highlights_test.cc"],
+    deps = [
+        ":codec",
+        ":format",
+        ":highlights",
+        ":playback",
+        "//src/unbound/net:game_events",
+        "//src/unbound/net:messages",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/common:suit",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:match_event",
+        "//unbound/state:world",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
 )
 
 # The "last minute" ring: the newest records of a stream, cut only at world keys.
