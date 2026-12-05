@@ -1376,6 +1376,12 @@ Settings: 3D, 1280x720, default input bindings unless a step rebinds; `./play --
   - Correct: every line is spoken by one calm male voice, the words match the chat text (argument lines say only "Grabbing!", "Attacking!", "Roaming!", "Enemy capper incoming!" or "Incoming!"), no clip starts cut off, and none is clearly louder than the others.
   - Wrong: a silent line, a console line `[sound] voice line '...': missing`, or a clipped start.
   - Over-corrected: long silent gaps before or after a line.
+- P-VGS-13 Voice timers (listen host `./play --host`, ctf, a second `./play --connect 127.0.0.1` on the same team, a third client on the other team; 3D; 1280x720 windowed, then borderless 1920x1080; fresh `UNBOUND_CONFIG_DIR` so the shipped HUD set installs):
+  1. Host picks capper, presses V R W S 4. Correct: both teammates see an O box under the score with one line "O <host> back to front 20s" counting down to 0s, then fading out; the other team sees nothing.
+  2. Host again V R Q 2 within those 20 s: the O row is replaced ("exit west 10s"), still one line.
+  3. Joiner picks defense, V R 3: a D box right of centre, "D <joiner> incoming 15s"; both boxes at once.
+  4. Host, then joiner (as capper after switching role), then a third teammate each announce a grab time while the first two run: the box shows the two newest speakers; the first speaker's row is gone.
+  5. Wrong: boxes overlapping the score or the event log, a box left after its last row faded, a timer on the other team. Over-corrected: an empty box frame, rows that skip seconds or count up.
 
 ## NET Netcode
 Settings: two real machines on a LAN where possible, else `--host` + `--connect 127.0.0.1`; local `./play` runs the 60 ms simulated-ping client path. Two instances on one machine need different configs (`UNBOUND_CONFIG_DIR=/tmp/ub2 ./play --connect ...`).
