@@ -21,6 +21,22 @@ USAGE = "usage: edit.py EDIT.json OUT.mp4 [--dry-run]"
 FONT_PLACEHOLDER = "<fc-match>"
 POSITIONS = ("center", "lower_third", "top")
 POSITION_Y = {"center": "(h-text_h)/2", "lower_third": "h*0.72", "top": "h*0.08"}
+CLIP_KEYS = (
+    "file",
+    "image",
+    "in_ms",
+    "out_ms",
+    "duration_ms",
+    "xfade_ms",
+    "transition",
+    "audio",
+    "speed_percent",
+)
+IMAGE_FORBIDDEN = ("in_ms", "out_ms", "audio", "speed_percent")
+TRANSITIONS = ("fade", "black")
+XFADE_TRANSITION = {"fade": "fade", "black": "fadeblack"}
+SPEED_MIN = 100
+SPEED_MAX = 10000
 
 
 class EditError(Exception):
@@ -77,36 +93,127 @@ def _file_field(obj, path, key, base):
     return str(base / value)
 
 
+def _clip(clip_raw, where, k, previous, base):
+    """Validates clips[k] and returns its normalised dict (the clip fields load_edit lists);
+    `previous` holds the already normalised clips before it.
+
+    \\detail Checks, first violation raised: unknown keys; the kind (exactly one of file,
+    image); the keys the kind forbids; the fields in the order file/image, in_ms, out_ms,
+    duration_ms, xfade_ms, transition, audio, speed_percent; then out_ms > in_ms, a sped-up
+    length of at least 1 ms, the xfade rules and transition needing an xfade.
+    """
+    _object(clip_raw, where)
+    _check_keys(clip_raw, where, CLIP_KEYS)
+    if ("file" in clip_raw) == ("image" in clip_raw):
+        raise EditError(f"{where}: needs exactly one of file, image")
+    is_image = "image" in clip_raw
+    if is_image:
+        for key in IMAGE_FORBIDDEN:
+            if key in clip_raw:
+                raise EditError(f"{where}: {key} is not allowed on an image clip")
+    elif "duration_ms" in clip_raw:
+        raise EditError(f"{where}: duration_ms is only for an image clip")
+
+    if is_image:
+        file = _file_field(clip_raw, where, "image", base)
+        duration = _int_field(clip_raw, where, "duration_ms", None, 1, "a positive integer")
+        in_ms, out_ms = 0, duration
+    else:
+        file = _file_field(clip_raw, where, "file", base)
+        in_ms = _int_field(clip_raw, where, "in_ms", None, 0, "a non-negative integer")
+        out_ms = _int_field(clip_raw, where, "out_ms", None, 0, "a non-negative integer")
+    xfade = _int_field(clip_raw, where, "xfade_ms", 0, 0, "a non-negative integer")
+    transition = clip_raw.get("transition", "fade")
+    if transition not in TRANSITIONS:
+        raise EditError(f"{where}: transition must be one of {', '.join(TRANSITIONS)}")
+    audio = clip_raw.get("audio", True)
+    if not isinstance(audio, bool):
+        raise EditError(f"{where}: audio must be a boolean")
+    speed = clip_raw.get("speed_percent", 100)
+    if not _is_int(speed) or speed < SPEED_MIN or speed > SPEED_MAX:
+        raise EditError(
+            f"{where}: speed_percent must be an integer from {SPEED_MIN} to {SPEED_MAX}"
+        )
+
+    if out_ms <= in_ms:
+        raise EditError(f"{where}: out_ms must exceed in_ms")
+    length = out_ms - in_ms if speed == 100 else (out_ms - in_ms) * 100 // speed
+    if length < 1:
+        raise EditError(f"{where}: shorter than 1 ms at speed_percent {speed}")
+    if k == 0 and xfade != 0:
+        raise EditError(f"{where}: xfade_ms must be 0")
+    if k > 0 and (xfade >= previous[k - 1]["length_ms"] or xfade >= length):
+        raise EditError(f"{where}: xfade_ms must be below both clip lengths")
+    if "transition" in clip_raw and xfade == 0:
+        raise EditError(f"{where}: transition needs xfade_ms above 0")
+    return {
+        "kind": "image" if is_image else "video",
+        "file": file,
+        "in_ms": in_ms,
+        "out_ms": out_ms,
+        "length_ms": length,
+        "xfade_ms": xfade,
+        "transition": transition,
+        "audio": audio and not is_image and speed == 100,
+        "speed_percent": speed,
+    }
+
+
 def load_edit(path: pathlib.Path) -> dict:
     """Reads and validates an edit list; returns it with every default filled in and every path
     made absolute against the list's directory.
 
     \\detail The result has the keys "output" (width, height, fps, crf), "font" (an absolute path
-    string, or None when the list sets none), "clips" (file, in_ms, out_ms, xfade_ms, audio),
-    "titles" (text, start_ms, duration_ms, position, size, fade_ms) and "music" (file, gain_db,
-    fade_in_ms, fade_out_ms, game_gain_db; None when absent). A title must end at or before the
-    timeline total; a crossfade must be below both neighbouring clip lengths.
+    string, or None when the list sets none), "clips", "titles" (text, start_ms, duration_ms,
+    position, size, fade_ms) and "music" (file, gain_db, fade_in_ms, fade_out_ms, game_gain_db;
+    None when absent). A title must end at or before the timeline total (total_ms).
+
+    A clip is a video clip (key "file", with in_ms and out_ms required, audio default true and
+    speed_percent an integer from 100 to 10000, default 100) or an image clip (key "image" and a
+    required duration_ms; no in_ms, out_ms, audio or speed_percent). Either kind takes xfade_ms
+    (default 0) and transition ("fade", the default, or "black"; it applies to the join into the
+    clip). Each clip in the result has "kind" ("video" or "image"), "file" (the absolute video
+    or image path), "in_ms", "out_ms" (0 and duration_ms for an image clip), "length_ms" (its
+    timeline length: out_ms - in_ms for a video clip at speed_percent 100, (out_ms - in_ms) *
+    100 // speed_percent otherwise, duration_ms for an image clip), "xfade_ms", "transition",
+    "audio" (False for an image clip and for speed_percent != 100, whatever the list says) and
+    "speed_percent" (100 for an image clip). A crossfade must be below both neighbouring clips'
+    length_ms.
 
     Raises EditError(message) on the first violation, in document order (output, font, clips in
-    order, titles in order, music). Does not touch any file but `path`. Messages, where <where> is
-    `output`, `clips[<k>]`, `titles[<k>]` or `music`, and <path> is the edit-list path as given
-    (used for top-level violations):
+    order, titles in order, music). Within one clip the order is: unknown keys; the kind; the
+    keys the kind forbids; the fields in the order file/image, in_ms, out_ms, duration_ms,
+    xfade_ms, transition, audio, speed_percent; then out_ms > in_ms, the sped-up length, the
+    xfade rules and transition needing an xfade. Does not touch any file but `path`. Messages,
+    where <where> is `output`, `clips[<k>]`, `titles[<k>]` or `music`, and <path> is the
+    edit-list path as given (used for top-level violations):
     - `<path>: cannot read (<reason>)` for a missing or unreadable file;
     - `<path>: invalid JSON (<detail>)` for undecodable or malformed JSON;
     - `<where or path>: must be an object` when a block is not an object;
     - `<where or path>: unknown key '<key>'` for any key not listed;
     - `<where or path>: <key> is required`;
     - `<where or path>: <key> must be <type>` with <type> one of `a positive integer`,
-      `a non-negative integer` (in_ms, start_ms, xfade_ms, fade_ms, crf, music fades),
-      `a number` (gain_db, game_gain_db), `a string`, `a boolean` (audio), `a non-empty list`
-      (clips; also `<path>: titles must be a list`) and `a non-empty string` (title text);
-      duration_ms, size, width, height and fps are positive integers;
+      `a non-negative integer` (in_ms, out_ms, start_ms, xfade_ms, fade_ms, crf, music fades),
+      `a number` (gain_db, game_gain_db), `a string` (file, image, font), `a boolean` (audio),
+      `a non-empty list` (clips; also `<path>: titles must be a list`) and `a non-empty string`
+      (title text); duration_ms (of a title or an image clip), size, width, height and fps are
+      positive integers;
     - `<path>: clips must be a non-empty list` for an empty clips list;
+    - `clips[<k>]: needs exactly one of file, image` (neither or both);
+    - `clips[<k>]: <key> is not allowed on an image clip` (the first present of in_ms, out_ms,
+      audio, speed_percent);
+    - `clips[<k>]: duration_ms is only for an image clip`;
+    - `clips[<k>]: transition must be one of fade, black`;
+    - `clips[<k>]: speed_percent must be an integer from 100 to 10000`;
     - `titles[<k>]: position must be one of center, lower_third, top`;
     - `clips[<k>]: out_ms must exceed in_ms`;
+    - `clips[<k>]: shorter than 1 ms at speed_percent <p>` when the sped-up length floors to 0;
     - `clips[0]: xfade_ms must be 0`;
-    - `clips[<k>]: xfade_ms must be below both clip lengths` (equal to a neighbour's length
+    - `clips[<k>]: xfade_ms must be below both clip lengths` (equal to a neighbour's length_ms
       is an error);
+    - `clips[<k>]: transition needs xfade_ms above 0` when the clip sets transition (either
+      value) with xfade_ms 0; on clips[0] with xfade_ms above 0, `xfade_ms must be 0` comes
+      first;
     - `titles[<k>]: ends after the clip (<end> > <total>)` (ending exactly at the total is ok);
     - `titles[<k>]: fade_ms exceeds half the duration` (exactly half is ok).
     """
@@ -142,29 +249,8 @@ def load_edit(path: pathlib.Path) -> dict:
         raise EditError(f"{path}: clips must be a non-empty list")
     clips = []
     for k, clip_raw in enumerate(root["clips"]):
-        where = f"clips[{k}]"
-        _object(clip_raw, where)
-        _check_keys(clip_raw, where, ("file", "in_ms", "out_ms", "xfade_ms", "audio"))
-        clip = {
-            "file": _file_field(clip_raw, where, "file", base),
-            "in_ms": _int_field(clip_raw, where, "in_ms", None, 0, "a non-negative integer"),
-            "out_ms": _int_field(clip_raw, where, "out_ms", None, 0, "a non-negative integer"),
-            "xfade_ms": _int_field(clip_raw, where, "xfade_ms", 0, 0, "a non-negative integer"),
-            "audio": clip_raw.get("audio", True),
-        }
-        if not isinstance(clip["audio"], bool):
-            raise EditError(f"{where}: audio must be a boolean")
-        if clip["out_ms"] <= clip["in_ms"]:
-            raise EditError(f"{where}: out_ms must exceed in_ms")
-        if k == 0 and clip["xfade_ms"] != 0:
-            raise EditError(f"{where}: xfade_ms must be 0")
-        if k > 0:
-            previous = clips[k - 1]["out_ms"] - clips[k - 1]["in_ms"]
-            length = clip["out_ms"] - clip["in_ms"]
-            if clip["xfade_ms"] >= previous or clip["xfade_ms"] >= length:
-                raise EditError(f"{where}: xfade_ms must be below both clip lengths")
-        clips.append(clip)
-    total = sum(c["out_ms"] - c["in_ms"] for c in clips) - sum(c["xfade_ms"] for c in clips)
+        clips.append(_clip(clip_raw, f"clips[{k}]", k, clips, base))
+    total = total_ms({"clips": clips})
 
     titles_raw = root.get("titles", [])
     if not isinstance(titles_raw, list):
@@ -219,9 +305,9 @@ def load_edit(path: pathlib.Path) -> dict:
 
 
 def total_ms(edit: dict) -> int:
-    """sum(out_ms - in_ms) - sum(xfade_ms) over the clips of a validated edit."""
+    """sum(length_ms) - sum(xfade_ms) over the clips of a validated edit."""
     clips = edit["clips"]
-    return sum(c["out_ms"] - c["in_ms"] for c in clips) - sum(c["xfade_ms"] for c in clips)
+    return sum(c["length_ms"] for c in clips) - sum(c["xfade_ms"] for c in clips)
 
 
 def _title_filter(title, k, text_dir, font):
