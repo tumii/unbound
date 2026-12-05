@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -250,8 +251,13 @@ struct FrameInputs {
     PanelActions panel_actions;               ///< the last frame's panel clicks
     std::shared_ptr<SessionView const> view;  ///< the session view, read once per frame
     /// The local side's knowledge of its enemies this frame (app-owned, valid for the frame), or
-    /// null when there is no side (spectator, replay): everything draws unrestricted.
+    /// null when there is no side (spectator, replay): everything draws unrestricted. Replaced
+    /// by `knowledge_for`'s result when that is set.
     TeamKnowledge const* knowledge = nullptr;
+    /// When set, stepShell calls it once per frame after the spectator camera's step with the
+    /// frame's `knowledgePovAgent` (shell/shell.hpp) and draws by the knowledge it returns (null:
+    /// everything unrestricted) instead of `knowledge`. App-owned; valid for the stepShell call.
+    std::function<TeamKnowledge const*(std::optional<std::uint64_t> knowledge_pov)> knowledge_for;
     GameConfig const* config = nullptr;             ///< app-owned, never null
     ShellBindings const* bindings = nullptr;        ///< app-owned, never null
     InputBindings const* input_bindings = nullptr;  ///< app-owned, never null
