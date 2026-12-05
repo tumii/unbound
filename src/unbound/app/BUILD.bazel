@@ -2312,6 +2312,7 @@ cc_library(
 cc_test(
     name = "voice_samples_test",
     srcs = ["voice_samples_test.cc"],
+    data = ["//sounds:voice_samples"],
     deps = [
         ":voice_samples",
         "//unbound/game:voice_line",
