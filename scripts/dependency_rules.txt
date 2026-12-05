@@ -811,6 +811,9 @@ replay -> sync
 replay -> net
 replay -> kinematics
 replay -> state
+# replay:highlights reads the match-event taxonomy (//unbound/game:match_event) of the recorded
+# kill feed.
+replay -> game
 server -> replay
 server -> kinematics
 
