@@ -251,6 +251,19 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "hud_element_style_test",
+    srcs = ["hud_element_style_test.cc"],
+    deps = [
+        ":hud_element_style",
+        ":hud_layout",
+        "//src/unbound/world:color_palette",
+        "//unbound/common:color",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Where the HUD's build stamp sits: right of the first enabled score element.
 cc_library(
     name = "build_stamp_layout",
