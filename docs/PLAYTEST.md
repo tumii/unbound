@@ -1910,6 +1910,13 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Correct: the footage dims to black, the card fades up from black, stays readable for about half a second and dims to black again, and the sped-up clip fades in silent at 8x speed.
   - Wrong: a hard cut, a grey (not black) midpoint, audio at 8x, or a card shown for less than a few frames.
   - Over-corrected: the fades are so long the card never reaches full brightness.
+- P-REP-28 Bullet cam and agent POV (frames already shot at `generated/capture/track-chase-pov-r2/`, 60 fps). Run outside the sandbox:
+  1. `bazel build //tools/scene_replay:scene_replay //src/unbound/app:main`
+  2. `tools/scene_replay/scenes/demo_a_disc.sh`
+  3. `./play --replay generated/scene_replay/demo_a_disc.ubreplay --capture generated/capture/chase --capture-track tools/capture/examples/demo_a_chase.track`, then `python3 tools/capture/mux.py generated/capture/chase generated/capture/chase.mp4`.
+  - Correct: Alpha's own first-person view with Bravo about 50 m ahead; slow motion from 0.9 s; from 1.01 s the camera rides 0.8 m behind and above Alpha's disc toward Bravo without jumping; at 1.33 s (the explosion beside Bravo) a cut to a still wide shot from high on the low ground; normal speed again at 1.8 s.
+  - Wrong: a third-person or Bravo view at the start, a chase stretch that looks like the opening, a few frames of Alpha's view between the chase and the wide shot, or terrain upside down in the wide shot.
+  - Judge too: in the last one or two chase frames the disc slows on impact and the camera turns with its last move (frame 156 of the shot set); acceptable or worth smoothing.
 - P-REP-30 Route runner in a scene replay. Run `bazel build //tools/scene_replay:scene_replay //src/unbound/app:main`, then `tools/scene_replay/scenes/demo_c_route_runner.sh`, then `./play --replay generated/scene_replay/demo_c_route_runner.ubreplay`.
   - Correct: the light spawns in the air over its base, flies the route, grabs the enemy flag (about 71 s) and caps at home (about 95 s), as `route_replay`'s file of the same route shows.
   - Wrong: the runner stands still, spirals at a waypoint, or starts on the ground.
