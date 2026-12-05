@@ -1371,6 +1371,11 @@ Settings: 3D, 1280x720, default input bindings unless a step rebinds; `./play --
   2. Host picks capper: V R shows "[R] I'll / capture!" and "[F] Clear / their stand!". Joiner picks offense: V R shows "[F] Grab time?" (one line, touching the cell's right edge is expected) and "[C] Enemy / stand clear"; V R F: chat "[VRF] What is the flag-grab time?".
   3. Joiner switches to defense, then on flag: V R shows "[F] Spot the / capper!" both times.
   4. Wrong: any of these cells ending in "...", a short label in chat. Over-corrected: other cells changed, chat shortened.
+- P-VGS-10 Stand-in voice pack: `./play`, local play on any CTF map, default sound settings, headphones.
+  - Open the voice menu and play every line of Vicinity, Global, Basics, Flag, Taunt and Compliment, then pick a role and play each role line, including one with a direction and one with a time.
+  - Correct: every line is spoken by one calm male voice, the words match the chat text (argument lines say only "Grabbing!", "Attacking!", "Roaming!", "Enemy capper incoming!" or "Incoming!"), no clip starts cut off, and none is clearly louder than the others.
+  - Wrong: a silent line, a console line `[sound] voice line '...': missing`, or a clipped start.
+  - Over-corrected: long silent gaps before or after a line.
 
 ## NET Netcode
 Settings: two real machines on a LAN where possible, else `--host` + `--connect 127.0.0.1`; local `./play` runs the 60 ms simulated-ping client path. Two instances on one machine need different configs (`UNBOUND_CONFIG_DIR=/tmp/ub2 ./play --connect ...`).
