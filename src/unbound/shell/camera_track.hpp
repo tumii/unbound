@@ -13,13 +13,14 @@
 #include "src/unbound/replay/time_remap.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/projectile.hpp"
 
 // The authored camera track of a replay: the .track grammar, its parser and the pure evaluator
 // that turns recording time and the replay's agents into a camera pose and FOV.
 namespace unbound::shell {
 
 /// \brief A camera key's rig: where its eye and target come from.
-enum class TrackRig : std::uint8_t { k_pose, k_follow, k_orbit, k_look_at, k_pov };
+enum class TrackRig : std::uint8_t { k_pose, k_follow, k_orbit, k_look_at, k_pov, k_chase };
 /// \brief How a key is reached from the previous key's rig.
 enum class TrackBlend : std::uint8_t { k_cut, k_linear, k_smooth };
 
@@ -28,17 +29,22 @@ struct CameraKey {
     std::int64_t at_ns = 0;  ///< @<ms> in recording ns
     TrackRig rig = TrackRig::k_pose;
     TrackBlend blend = TrackBlend::k_cut;
-    std::int64_t blend_ns = 0;      ///< 0 for k_cut
-    std::uint64_t agent_id = 0;     ///< follow, orbit, look_at
-    Vec3d eye_mm{};                 ///< pose, look_at: world mm; follow: (right, forward, up) mm
-    Vec3d at_mm{};                  ///< pose: world mm; follow: (right, forward, up) mm
-    double radius_mm = 0.0;         ///< orbit
-    double height_mm = 0.0;         ///< orbit
-    double rate_deg_s = 0.0;        ///< orbit
-    double phase_deg = 0.0;         ///< orbit (default 0)
-    std::optional<double> fov_deg;  ///< nullopt: the caller's default FOV
-    int line = 0;                   ///< 1-based source line
+    std::int64_t blend_ns = 0;   ///< 0 for k_cut
+    std::uint64_t agent_id = 0;  ///< follow, orbit, look_at, chase
+    Vec3d eye_mm{};           ///< pose, look_at: world mm; follow, chase: (right, forward, up) mm
+    Vec3d at_mm{};            ///< pose: world mm; follow, chase: (right, forward, up) mm
+    double radius_mm = 0.0;   ///< orbit
+    double height_mm = 0.0;   ///< orbit
+    double rate_deg_s = 0.0;  ///< orbit
+    double phase_deg = 0.0;   ///< orbit (default 0)
+    std::optional<double> fov_deg;              ///< nullopt: the caller's default FOV
+    std::optional<std::uint64_t> pov_agent_id;  ///< pov only: the agent whose first-person view
+                                                ///< the replay camera takes; nullopt: bare pov
+    int line = 0;                               ///< 1-based source line
 };
+
+/// \brief Below this speed a chased round's frame comes from its last tick's move (mm/s).
+inline constexpr double k_chase_min_speed_mm_s = 1000.0;
 
 /// \brief The longest speed ramp a track may ask for: 10 minutes. replay::TimeRemap tabulates a
 ///   ramp in 1 ms steps, so this bounds that table (600'000 points); a longer ramp is a parse
@@ -67,7 +73,8 @@ struct CameraTrackParse {
 ///     follow  @<ms> [<blend>] <id> eye <r,f,u> at <r,f,u> [fov <deg>]
 ///     orbit   @<ms> [<blend>] <id> radius <mm> height <mm> rate <deg/s> [phase <deg>] [fov <deg>]
 ///     look_at @<ms> [<blend>] <id> eye <x,y,z> [fov <deg>]
-///     pov     @<ms>
+///     pov     @<ms> [<id>]
+///     chase   @<ms> [<blend>] <id> eye <r,f,u> at <r,f,u> [fov <deg>]
 ///     speed   @<ms> <percent> [ramp <ms>]
 ///     <blend> := cut | linear <ms> | smooth <ms>   (absent: cut)
 ///   Value rules: <ms> after '@' and a blend duration are decimal integers (std::from_chars over
@@ -96,8 +103,11 @@ struct CameraTrackParse {
 ///     '<token>'"; "invalid <word> '<token>'" for radius, height, rate, phase, fov; an optional
 ///     `phase` or `fov` keyword at the end of the line with no value after it gives
 ///     "<key> needs 'phase'" / "<key> needs 'fov'";
-///   - "unexpected '<token>'" for a token left over after the line's form is complete (a blend
-///     or fov on pov included);
+///   - pov's optional token after its time is an agent id ("invalid agent id '<token>'", so a
+///     blend word after pov gives that message); chase follows follow's rules and messages with
+///     "chase" as <key>;
+///   - "unexpected '<token>'" for a token left over after the line's form is complete (a token
+///     after pov's agent id included);
 ///   - on a speed line, after its time: "speed needs a percent"; "invalid percent '<token>'";
 ///     "ramp needs a duration"; "invalid ramp duration '<token>'"; then "unexpected '<token>'";
 ///   - "time <ms> is not after the previous key's <ms>", here and below each <ms> a bare decimal
@@ -129,19 +139,34 @@ struct CameraTrackShot {
 ///   - k_follow: (bodyFramePoint(anchor, yaw, eye_mm), bodyFramePoint(anchor, yaw, at_mm));
 ///   - k_orbit: theta = (phase_deg + rate_deg_s * (t - at_ns) / 1e9) in degrees;
 ///     eye = centre + (radius cos theta, radius sin theta, height_mm), target = centre;
-///   - k_look_at: (eye_mm, centre).
+///   - k_look_at: (eye_mm, centre);
+///   - k_chase: key tick = world_tick - floor((recording_ns - at_ns) / k_physics_tick_ns) ticks;
+///     the round is the projectile of `projectiles` with the largest spawn.id among those with
+///     spawn.owner == agent_id and spawn.spawn_timestamp <= key tick (none: nothing). anchor =
+///     lerpPoint(live.prev_position, live.position, agent_frac) in mm; forward = unit velocity
+///     when |velocity| >= k_chase_min_speed_mm_s, else unit (position - prev_position) when that
+///     is >= 1 mm long, else nothing; right = unit(forward x (0,0,1)), or (1,0,0) when that cross
+///     product is shorter than 1e-6; up = right x forward; eye = anchor + eye_mm.x right +
+///     eye_mm.y forward + eye_mm.z up, target likewise from at_mm.
 ///   The shot: k = the last key with at_ns <= recording_ns (none: nullopt). Key k of rig k_pov:
 ///   nullopt. cur = key k's rig; when key k's blend is linear or smooth, k > 0 and recording_ns <
 ///   at_ns + blend_ns: prev = key k-1's rig, u = (recording_ns - at_ns) / blend_ns, w = u
 ///   (linear) or u*u*(3 - 2u) (smooth), and eye, target and fov are prev + (cur - prev) * w; when
 ///   only one of prev and cur exists it is used alone; when neither, nullopt. Then pose =
 ///   lookAtCameraPose(eye, target) (nullopt from it: nullopt). Pure.
-/// \pre track came from parseCameraTrack; 0 <= agent_frac <= 1; default_fov_deg is finite.
-[[nodiscard]] std::optional<CameraTrackShot> cameraTrackShot(CameraTrack const& track,
-                                                             std::int64_t recording_ns,
-                                                             std::vector<PlayerState> const& agents,
-                                                             double agent_frac,
-                                                             double default_fov_deg);
+/// \pre track came from parseCameraTrack; 0 <= agent_frac <= 1; default_fov_deg is finite;
+///   recording_ns >= the active key's at_ns implies world_tick is the tick shown at recording_ns.
+[[nodiscard]] std::optional<CameraTrackShot> cameraTrackShot(
+    CameraTrack const& track, std::int64_t recording_ns, std::vector<PlayerState> const& agents,
+    std::vector<ProjectileState> const& projectiles, TickPoint world_tick, double agent_frac,
+    double default_fov_deg);
+
+/// \brief The agent whose first-person view the track asks for at `recording_ns`: the
+///   pov_agent_id of the last key with at_ns <= recording_ns when that key is a pov key with an
+///   agent; nullopt otherwise (no key yet, a bare pov, any other rig). Pure.
+/// \pre track came from parseCameraTrack.
+[[nodiscard]] std::optional<std::uint64_t> trackPovAgent(CameraTrack const& track,
+                                                         std::int64_t recording_ns);
 
 /// \brief The interactive preview's per-session track state.
 struct CameraTrackState {
