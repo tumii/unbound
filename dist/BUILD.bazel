@@ -82,9 +82,9 @@ pkg_files(
 )
 
 # The OS-independent half of the portable folder: maps, sounds, default configs, the
-# Tribes 2 voice importer and the unbound.portable marker. Each package adds its own README.txt. Buildable (and, via
-# :data_zip below, testable) on Linux even though the zip that actually ships
-# (:unbound_windows_zip) is Windows-only.
+# Tribes 2 voice importer and the unbound.portable marker. Each package adds its own
+# README.txt. Buildable (and, via :data_zip below, testable) on Linux even though the zip
+# that actually ships (:unbound_windows_zip) is Windows-only.
 pkg_filegroup(
     name = "data",
     srcs = [
