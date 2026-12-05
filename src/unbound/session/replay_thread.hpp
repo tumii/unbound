@@ -53,7 +53,12 @@ namespace unbound {
 ///   5. Trails: `resetRounds()` when a jump happened, the speed is negative, or the world tick is
 ///      earlier than the last observed one; otherwise `observeRounds(world)`.
 ///   6. `setReplayPlayback({true, file_name, start, end, position, percent, paused,
-///      viewerAt(position)})` and publish.
+///      viewerAt(position)})` with `PlaybackView::markers` = the one pointer built before the
+///      loop (never copied), and publish.
+///   Before the loop the thread scans the file once (`replay::findHighlights`) and builds the
+///   markers with `session::timelineMarkersFor`, names from the k_roster datagram among
+///   `convergentAt(reader.end())` (none: every id prints "#<id>"); a throw from the scan leaves
+///   the markers null and prints one line "[replay] <file_name>: highlights: <what>" on stdout.
 ///   `profile` (nullable): when non-null, installed on this thread until it returns; each loop
 ///   iteration is one frame ending before the pacing sleep, holding the scopes `session.replay`
 ///   (the whole iteration's work). Its live(k_live_window_ns, k_live_history_frames) goes to

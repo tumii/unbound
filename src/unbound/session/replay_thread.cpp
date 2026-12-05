@@ -4,12 +4,20 @@
 
 #include <algorithm>
 #include <chrono>
+#include <exception>
+#include <iostream>
+#include <map>
+#include <memory>
 #include <optional>
 #include <thread>
+#include <vector>
 
+#include "src/unbound/net/messages.hpp"
+#include "src/unbound/replay/highlights.hpp"
 #include "src/unbound/replay/playback_clock.hpp"
 #include "src/unbound/session/live_profile.hpp"
 #include "src/unbound/session/session_feed.hpp"
+#include "src/unbound/session/timeline_markers.hpp"
 #include "unbound/kinematics/tuning.hpp"
 
 namespace unbound {
@@ -43,6 +51,37 @@ void applyCommand(PlaybackCommand const& command, replay::PlaybackClock* clock) 
     }
 }
 
+/// \brief Agent id -> name from the k_roster datagram among `reader.convergentAt(reader.end())`;
+///   empty when there is none or it fails to decode.
+std::map<std::uint64_t, std::string> rosterNames(replay::ReplayReader const& reader) {
+    std::map<std::uint64_t, std::string> names;
+    for (std::vector<std::byte> const& datagram : reader.convergentAt(reader.end())) {
+        try {
+            if (messageType(datagram) != MessageType::k_roster) continue;
+            for (AgentIdentity const& identity : decodeRoster(datagram))
+                names[identity.agent_id] = identity.name;
+        } catch (std::exception const&) {
+            names.clear();
+        }
+    }
+    return names;
+}
+
+/// \brief The timeline markers of every highlight of `reader`'s file; null (and one line
+///   "[replay] <file_name>: highlights: <what>" on stdout) when the scan throws.
+/// \pre reader.hasWorld().
+std::shared_ptr<std::vector<TimelineMarker> const> scanMarkers(replay::ReplayReader& reader,
+                                                               std::string const& file_name) {
+    try {
+        std::vector<replay::Highlight> const highlights = replay::findHighlights(reader);
+        return std::make_shared<std::vector<TimelineMarker> const>(session::timelineMarkersFor(
+            highlights, rosterNames(reader), reader.start().numerical_value_in(ns)));
+    } catch (std::exception const& error) {
+        std::cout << "[replay] " << file_name << ": highlights: " << error.what() << std::endl;
+        return nullptr;
+    }
+}
+
 }  // namespace
 
 void runReplayThread(std::stop_token stop_token, replay::ReplayReader reader, std::string file_name,
@@ -52,6 +91,8 @@ void runReplayThread(std::stop_token stop_token, replay::ReplayReader reader, st
     replay::PlaybackClock clock(reader.start(), reader.end());
     SessionViewBuilder view;
     SpoolPublisher publisher(clock.position());
+    std::shared_ptr<std::vector<TimelineMarker> const> const markers =
+        scanMarkers(reader, file_name);
     std::uint64_t last_request_id = 0;
     std::uint64_t seen_jumps = clock.jumps();
     auto last_wall = std::chrono::steady_clock::now();
@@ -77,6 +118,9 @@ void runReplayThread(std::stop_token stop_token, replay::ReplayReader reader, st
         seen_jumps = clock.jumps();
         publisher.publish(reader, clock, jumped, false, false, file_name, nowNs(), &view,
                           sound_queue, scene_queue);
+        PlaybackView playback = view.current().replay_playback;
+        playback.markers = markers;
+        view.setReplayPlayback(std::move(playback));
         view.setSessionProfile(profile_publisher.refresh(profile, profile::nowNs()));
         view.publish(session_view_buffer);
         replay_scope.reset();
