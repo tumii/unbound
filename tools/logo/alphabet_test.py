@@ -129,7 +129,7 @@ class GlyphTest(unittest.TestCase):
         self.assertAlmostEqual(pieces[0][1][1], 0.0)
 
     def test_logo_letters_equal_make_logo(self):
-        for ch in a.LOGO_LETTERS:
+        for ch in "onubdU":
             self.assertEqual(a.glyph_pieces(ch), make_logo.glyph_pieces(ch), ch)
 
     def test_points_sample_pieces_in_turn(self):

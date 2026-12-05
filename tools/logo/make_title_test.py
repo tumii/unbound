@@ -23,6 +23,8 @@ TOL = 1e-6
 SIZES = ((1920, 1080), (1280, 720), (1080, 1080))
 TAGLINES = ("in unbound", "")
 LONG = "grab a flag and shenanigans and grab a flag"
+SERIES = ("grab a flag", "midair a friend", "... and shenanigans", "stop a capper",
+          "lance a friend", "spot an enemy", "rail a friend", "protect yourself")
 LONG_TAG = " ".join(["unbound"] * 12)
 
 
@@ -55,6 +57,31 @@ class TitleLayoutTest(unittest.TestCase):
                         self.assertIsNone(tg)
                         block_bottom = ti["bottom"]
                     self.assertNear((ti["top"] + block_bottom) / 2, height / 2)
+
+    def test_series_titles_fit_with_the_relations(self):
+        for title in SERIES:
+            for width, height in ((1920, 1080), (1280, 720)):
+                with self.subTest(title=title, size=(width, height)):
+                    lay = t.title_layout(title, t.DEFAULT_TAGLINE, width, height)
+                    ti, tg = lay["title"], lay["tagline"]
+                    self.assertNear((ti["left"] + ti["right"]) / 2, width / 2)
+                    self.assertNear(tg["right"], ti["right"])
+                    self.assertNear(tg["top"] - ti["bottom"], make_logo.STROKE * lay["scale"])
+                    self.assertNear((ti["top"] + tg["bottom"]) / 2, height / 2)
+                    self.assertLessEqual(visible(ti), t.MAX_WIDTH_SHARE * width)
+                    self.assertLessEqual(visible(tg), t.MAX_WIDTH_SHARE * width)
+                    self.assertGreaterEqual(ti["top"], 0)
+                    self.assertLessEqual(tg["bottom"], height)
+
+    def test_size_is_checked_before_text(self):
+        for args in (("Grab", "", 63, 1080), ("a", "in 1", 1920, 63), (LONG, "", 63, 63)):
+            with self.subTest(args=args):
+                with self.assertRaises(ValueError) as cm:
+                    t.title_layout(*args)
+                self.assertEqual(str(cm.exception), "size must be at least 64x64")
+                with self.assertRaises(ValueError) as cm:
+                    t.title_svg(*args)
+                self.assertEqual(str(cm.exception), "size must be at least 64x64")
 
     def test_visible_span_is_centre_line_plus_stroke(self):
         lay = t.title_layout("grab a flag", "in unbound", 1920, 1080)
@@ -193,6 +220,16 @@ class MainTest(unittest.TestCase):
                 self.assertEqual(code, 2)
                 self.assertTrue(err.startswith("make_title: "), err)
                 self.assertEqual(os.listdir(tmp), [])
+
+    def test_size_error_reported_before_bad_text(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            code, err = self.run_main(["Grab", os.path.join(tmp, "t.png"), "--size", "63x1080"])
+            self.assertEqual(code, 2)
+            self.assertEqual(err.strip(), "make_title: size must be at least 64x64")
+            code, err = self.run_main(["Grab", os.path.join(tmp, "t.png"), "--size", "ax1080"])
+            self.assertEqual(code, 2)
+            self.assertNotIn("unsupported character", err)
+            self.assertEqual(os.listdir(tmp), [])
 
     def test_missing_output_exits_2(self):
         code, err = self.run_main(["grab"])
