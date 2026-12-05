@@ -125,6 +125,34 @@ cc_binary(
     ],
 )
 
+# Smoke: each searched route under routes/ run by the binary as `--route-agent 0=` for 100 s on
+# its map; the digest shows the runner's grab and then its capture.
+cc_test(
+    name = "scene_replay_route_smoke_test",
+    srcs = ["scene_replay_route_smoke_test.cc"],
+    # POSIX-only (posix_spawn/waitpid).
+    target_compatible_with = ["@platforms//os:linux"],
+    size = "medium",
+    tags = [
+        "manual",
+        "smoke",
+    ],
+    data = [
+        ":scene_replay",
+        "//maps:dangerous_crossing_t2_ubdmap",
+        "//maps:katabatic_ta_ubdmap",
+        "//maps:raindance_t1_ubdmap",
+        "//routes:route_files",
+    ],
+    deps = [
+        "//src/unbound/route",
+        "//src/unbound/route:file",
+        "@bazel_tools//tools/cpp/runfiles",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Smoke: the binary spawned with the demo scene's arguments; its file decodes and its `--trace -`
 # stdout equals runSceneReplay's trace.
 cc_test(
