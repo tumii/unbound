@@ -3,6 +3,7 @@
 #include "src/unbound/render/tube_skin.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -35,6 +36,19 @@ void storeVec3(float (&out)[4], Vec3 const& v) {
 }
 
 }  // namespace
+
+double tubeFacetFacing(std::array<double, 3> const& dx, std::array<double, 3> const& dy) {
+    double const a = (dx[0] * dx[0]) + (dx[1] * dx[1]) + (dx[2] * dx[2]);
+    double const b = (dx[0] * dy[0]) + (dx[1] * dy[1]) + (dx[2] * dy[2]);
+    double const c = (dy[0] * dy[0]) + (dy[1] * dy[1]) + (dy[2] * dy[2]);
+    double const l_max =
+        (0.5 * (a + c)) + std::sqrt(std::max((0.25 * (a - c) * (a - c)) + (b * b), 0.0));
+    if (l_max <= 0.0) return 1.0;
+    double const cx = (dx[1] * dy[2]) - (dx[2] * dy[1]);
+    double const cy = (dx[2] * dy[0]) - (dx[0] * dy[2]);
+    double const cz = (dx[0] * dy[1]) - (dx[1] * dy[0]);
+    return std::clamp(std::sqrt((cx * cx) + (cy * cy) + (cz * cz)) / l_max, 0.0, 1.0);
+}
 
 EntityMeshData buildTubeSkinMesh() {
     std::size_t const stripe_spacing = k_tube_skin_sides / k_tube_skin_stripe_count;

@@ -3,6 +3,7 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <limits>
 #include <numbers>
@@ -61,12 +62,51 @@ inline constexpr double k_tube_stripe_fade_end_px = 1.5;
 /// \detail The fragment's colour is the body colour (`palette[0]`) mixed to the stripe colour by
 ///   this weight, and its emissive term is multiplied by it, so no stripe narrower than a pixel
 ///   draws, along the outline or at range. The CPU statement of the `k_tube_stripe` branch of
-///   `shaders/entity.frag`, which applies `tubeStripeEdgeWeight(tubeStripeWidthPx(footprint))` to
-///   every stripe fragment (palette index 3) of a `k_tube_stripe` draw, whatever its `view.xyz`.
+///   `shaders/entity.frag`, which applies `tubeStripeEdgeWeight(tubeStripeWidthPx(footprint))`,
+///   times `tubeStripeFacingWeight`, to every stripe fragment (palette index 3) of a
+///   `k_tube_stripe` draw, whatever its `view.xyz`.
 ///   Pure.
 [[nodiscard]] constexpr double tubeStripeEdgeWeight(double stripe_px) {
     double const share = std::clamp((stripe_px - k_tube_stripe_fade_start_px) /
                                         (k_tube_stripe_fade_end_px - k_tube_stripe_fade_start_px),
+                                    0.0, 1.0);
+    return share * share * (3.0 - (2.0 * share));
+}
+
+/// \brief The facing below which a facet draws no stripe: sin(2π / k_tube_skin_sides) (sin 15°),
+///   the most the outermost front-facing side of the tube can face the camera.
+inline constexpr double k_tube_stripe_facing_start = 0.25881904510252074;
+/// \brief The facing from which a facet draws its stripe by the width rule alone:
+///   sin(4π / k_tube_skin_sides) (sin 30°).
+inline constexpr double k_tube_stripe_facing_end = 0.5;
+
+/// \brief How squarely a flat surface faces the camera, from the screen-space derivatives `dx`,
+///   `dy` of its position (mm per pixel along screen x and y): `|dx × dy| / λmax`, `λmax` the
+///   larger eigenvalue of the Gram matrix `[[dx·dx, dx·dy], [dx·dy, dy·dy]]` (that is
+///   `sqrt(λmin / λmax)`); 1 when `λmax` is 0 (both zero). In [0, 1].
+/// \pre Every component finite.
+/// \detail Under a locally orthographic view a plane facing the camera by `c` stretches one
+///   pixel's footprint by `1 / c` along its tilt only, so the result is `c`: orthogonal `dx`, `dy`
+///   of equal length give 1, `|dy| = |dx| / c` orthogonal to `dx` gives `c`, parallel or one zero
+///   gives 0. Symmetric in `dx` and `dy`, invariant under a common rotation, a common non-zero
+///   scale and the negation of either. `shaders/entity.frag` applies it per fragment to
+///   `dFdx`/`dFdy` of the model position. Pure.
+[[nodiscard]] double tubeFacetFacing(std::array<double, 3> const& dx,
+                                     std::array<double, 3> const& dy);
+
+/// \brief How much of a stripe shows on a facet facing the camera by `facing`: 0 at and below
+///   `k_tube_stripe_facing_start`, 1 at and above `k_tube_stripe_facing_end`, between them the
+///   smoothstep `t² (3 - 2 t)` of the linear share `t`; monotone non-decreasing.
+/// \pre `facing` not NaN.
+/// \detail `shaders/entity.frag` weights every stripe fragment (palette index 3) of a
+///   `k_tube_stripe` draw by `tubeStripeEdgeWeight(tubeStripeWidthPx(f)) *
+///   tubeStripeFacingWeight(tubeFacetFacing(dFdx(p), dFdy(p)))`, `f` the change of skin angle per
+///   pixel and `p` the model position: colour `mix(palette[0], stripe colour, weight)`, emissive
+///   term times the weight. So no stripe draws on a facet seen nearly edge-on, and face-on stripes
+///   keep the width rule's weight. Pure.
+[[nodiscard]] constexpr double tubeStripeFacingWeight(double facing) {
+    double const share = std::clamp((facing - k_tube_stripe_facing_start) /
+                                        (k_tube_stripe_facing_end - k_tube_stripe_facing_start),
                                     0.0, 1.0);
     return share * share * (3.0 - (2.0 * share));
 }
