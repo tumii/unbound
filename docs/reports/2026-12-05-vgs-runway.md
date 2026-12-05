@@ -1,6 +1,6 @@
 # VGS runway: labels, box style, timer
 
-Next: D9, O4
+Next: D10, O5
 
 Plans in order: PLAN-vgs-labels, PLAN-vgs-box-style, the on-screen timer (PLAN-vgs-timer-data, PLAN-vgs-timer-boxes), then the voice packs (PLAN-vgs-voice-standin, PLAN-vgs-voice-packs, PLAN-vgs-voice-import-t2).
 
@@ -14,12 +14,14 @@ Plans in order: PLAN-vgs-labels, PLAN-vgs-box-style, the on-screen timer (PLAN-v
 - D6: An uncached `//:smoke` on `main` (56946cb), run with no other build, failed `region_test` (timeout) and `collision_performance_test` (25.9 ms against 10); both pass alone uncached (70 s, 4.6 ms). Treated as the suite's own parallel load, not a red `main`, and added as item (f) to ISSUE 26-09-19-08 with a link at `region_test`; this series touched neither area.
 - D7: PLAN-vgs-voice-standin runs as a second lane beside PLAN-vgs-timer-boxes. Its plan calls the file sets disjoint, which is not quite true (timer-boxes' list has `app/main.cpp`), but the two `main.cpp` edits are one line each, about 1100 lines apart, and standin draws nothing, so it needs no picture slot.
 - D8: PLAN-vgs-voice-import-t2's playtest step P-VGS-12 is held back until PLAN-vgs-voice-packs merges: steps 2 to 4 need its `voice_pack` setting. The timer-boxes step, written as P-VGS-10 in its plan, becomes P-VGS-13 (P-VGS-10 went to the stand-in pack, 11 and 12 are reserved by the voice-pack plans).
+- D9: The art critic's should-fix on PLAN-vgs-timer-boxes (clipped names end on half a glyph and run into the call) went to ISSUE 26-12-05-01, with the reviewer's latent long-call overlap of the side letter, instead of a fix round: the plan specifies only "clipped 6 px before what", which the drawer meets, and the shipped calls fit.
 
 ## Open points (O)
 
 - O1: Art-critic taste items on the short labels, your call: "[F] Grab time?" fills its 76 px cell to about 1 px on the right at 720p (the plan's 75.5 px); offense "[C] Enemy stand clear" (no verb, no full stop) sits beside defense's "[C] Our stand is clear."; every two-line cell starts its second line at the cell's left edge and its descenders nearly touch the cell below (pre-existing).
 - O2: Removing the labels worktree printed "could not lock config file .git/config"; an empty read-only `.git/config.lock` (09:33) is left in the main checkout. Commits work; `git config` writes (and branch deletion's config cleanup) will fail until it goes. It looks like the sandbox's guard on `.git/config`, so it was left alone: delete it if no git runs. The lock was recreated at 10:19 after later sandboxed commands, so it is the sandbox's own guard.
 - O3: Box-style taste items, your call: a custom `fill` close to the team tint makes the cells vanish (the code does what it is told; no warning); "[C] Compliment" runs up to the next cell's border on the root page at 1080p (pre-existing).
+- O4: Timer boxes, your call: the critic prefers the shipped place under the score over the alternative (left of the right speed bar under the event log: on the horizon beside the crosshair, and a one-row O leaves D floating); compare `generated/sv/vgs-timer-boxes/two_one_*` with `alt_two_one_*` and `alt_one_one_*`. Taste items: the pair is 16 px wider than the score (outer edges not flush), the call column is ragged (right-aligned to the seconds), a fading row's teal letter is faint at 720p.
 
 ## Plans
 
@@ -85,5 +87,18 @@ MERGED 1520856, 918 unit + 19 smoke test targets.
 - unchanged: KEYS (no binding)
 - touched: MAP (`dist` `:data` holds the importer; `tools/voice/` line)
 - plan file deleted; worktree and branch removed; no journals
+
+### PLAN-vgs-timer-boxes
+
+The voice timers are now drawn: a HUD type `voice_timers` with the shipped O box left and D box right under the score, one line per row with a counting-down seconds column, fading with its last row, filled every frame; the scene viewer takes `--voice-timer`, and the config page documents type and key. Ran beside voice-standin and import-t2 (D7); main merged into the branch twice, suite green there. Tester green with no gaps; reviewer mergeable, nits only (the side letter's fade is not in the `hud.hpp` Doxygen; "below the score" and "O left of D" asserts are backed by the plan, not the header); art critic mergeable at 720p and 1080p, team 1 and 2, with one should-fix filed (D9) and the place question for you (O4). Playtest step renumbered P-VGS-13 (D8).
+
+MERGED b38edc7, 918 unit + 19 smoke test targets.
+
+- touched: STATUS `docs/status/presentation.md` (HUD-is-data bullet: `voice_timers`, shipped place, no migration), `docs/status/network.md` (voice timers drawn); STATUS.md summary unchanged
+- touched: issues (26-12-05-01 filed, link in `render/hud.cpp`)
+- touched: PLAYTEST P-VGS-13 added
+- unchanged: KEYS (no binding)
+- unchanged: MAP (headers changed in place: `hud_layout.hpp`, `hud.hpp`, `scene_script.hpp`, `game_config.hpp`; no module added or moved)
+- plan file deleted; worktree and branch removed; no journals; scene scripts in `generated/sv/vgs-timer-boxes/` (`extra.sh` beside the coder's `scenes/vgs_timers.sh`)
 
 ## Points of attention

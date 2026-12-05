@@ -2133,6 +2133,8 @@ ImU32 scaleAlpha(ImU32 color, float alpha_scale) {
     return (color & ~IM_COL32_A_MASK) | (scaled << IM_COL32_A_SHIFT);
 }
 
+/// \todo ISSUE 26-12-05-01 Voice-timer rows clip long names through a glyph, and a long `what` can
+/// run over the side letter
 /// \brief Draws a `voice_timers` element: the side's rows (`hud_state.offense_timers` or
 ///   `defense_timers` by `e.timers`) in a box as tall as its rows, as drawHudLayout's Doxygen
 ///   describes; nothing without rows or when not one row fits in `rect.h`.
