@@ -2904,7 +2904,9 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
                            part.kind == BodyPartKind::k_chest ||
                            part.kind == BodyPartKind::k_abdomen ||
                            part.kind == BodyPartKind::k_pelvis;
-        if (!torso || part.side == BodySide::k_left) continue;
+        if ((!torso && part.kind != BodyPartKind::k_upper_arm) || part.side == BodySide::k_left) {
+            continue;
+        }
         if (!skinOnSuit(style.skin, layout.scale_mail) || !scaleMailCovers(part.kind)) continue;
         FrameOffsetMm const joint =
             skeleton.joint[toUnderlying(bodyPartBones(part.kind, part.side).bone)];
