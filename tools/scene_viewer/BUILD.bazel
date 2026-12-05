@@ -429,6 +429,7 @@ cc_binary(
         "//src/unbound/render:api",
         "//src/unbound/render:gpu_debug",
         "//src/unbound/render:hud_common",
+        "//src/unbound/render:hud_element_style",
         "//src/unbound/render:hud_layout",
         "//src/unbound/render:speed_unit",
         "//src/unbound/render:ui_scale",

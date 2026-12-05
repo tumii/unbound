@@ -80,6 +80,7 @@
 #include "src/unbound/render/camera3d.hpp"
 #include "src/unbound/render/heightfield_pick.hpp"
 #include "src/unbound/render/hud_common.hpp"
+#include "src/unbound/render/hud_element_style.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/hud_overlay_tuning.hpp"
 #include "src/unbound/render/imgui_ui_scale.hpp"
@@ -2027,10 +2028,12 @@ int main(int argc, char** argv) {
                 ImVec2 const display_size = ImGui::GetIO().DisplaySize;
                 unbound::render::HudRect const voice_rect = unbound::render::resolveHudRect(
                     voice_element, display_size.x, display_size.y, 0.0f, 0.0f);
+                unbound::render::VoiceBoxStyle const voice_style = unbound::render::voiceBoxStyle(
+                    voice_element, shell.palette, view->local.server_team);
                 if (labels.voice_menu.has_value()) {
-                    unbound::app::drawVoiceMenu(*labels.voice_menu, voice_rect);
+                    unbound::app::drawVoiceMenu(*labels.voice_menu, voice_rect, voice_style);
                 } else {
-                    unbound::app::drawPollPanel(*labels.poll_panel, voice_rect);
+                    unbound::app::drawPollPanel(*labels.poll_panel, voice_rect, voice_style);
                 }
             }
         }
