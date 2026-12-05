@@ -1242,9 +1242,15 @@ Settings: local `./play`, default `hud` config (delete the personal hud file so 
   1. Pick capper. Press V. Correct: a box in the bottom-left corner, 8 px from the left edge, between the left speed bar's caption and the status box. Its rows sit like the keyboard: W (Ready, warmup only), R, T on the top row; F, G on the middle; C, V, B on the bottom; "[C] Compliment" on one line.
   2. Press B. Correct: all 15 basics in three rows, each "[key] label" readable; "I don't know" fits or wraps to two lines.
   3. Press Escape, then V R W S. Correct: the page shows only the digit row under an empty grid, and the title reads "VRWS Back to front".
-  4. Check the speed bars on both sides: same length, about two thirds of their previous length, with the left one's "km/h" caption clear of the box (at 720p the gap is 2 px: judge whether it reads as belonging to the bar).
-  5. A cut label ends in "..." on its second line (Taunt A and B, capper R and F, offense F and C, defense F). Wrong: a label cut with no mark, text outside its cell.
+  4. Check the speed bars on both sides: same length, the left one's "km/h" caption clear of the box by about the bar-to-chat gap, at 720p and at 1080p.
+  5. With default keys no label is cut (the seven long lines show short labels, P-VGS-09). Bind a grid key to a long name (Mouse 4): a label that no longer fits ends in "..." on its second line. Wrong: a label cut with no mark, text outside its cell.
   6. Wrong: text outside the box, the box over the chat or the keys overlay, or the bars of different lengths. Over-corrected: a box so small that the 10 px text overlaps itself.
+- P-HUD-58 Voice box in team style (fresh config dir so the shipped HUD set installs; `./play --host`, ctf, one bot per team; 3D; 1280x720 windowed, then borderless 1920x1080):
+  1. Warmup, menu closed: the poll panel box has the same team border and tint as the status box under it. Press V: the grid box keeps that border and tint; keys amber.
+  2. Switch team: border and tint follow the new team in both boxes.
+  3. Left bar: "km/h" has clear space (about the gap between the bar and the chat) above the voice box; right bar: "Speed" clear of the event log's bottom. At 1920x1080 the bars are clearly longer than at 720p (the fit sized them at install).
+  4. In the config page's HUD editor set `color=#40C0FF fill=#30303090` on the voice_menu line: keys light blue, cells grey (close to the box tint, so faint is expected); remove them: back to amber and dark cells.
+  5. Wrong: grey border left on either box, tint missing on one, caption touching a box. Over-corrected: bars much shorter than the minimap is tall at 1920x1080, the status box's style changed.
 
 ## VIS Enemy information (sensors, sight, lasers)
 Settings: `./play --host`, `game_mode = ctf`, map `katabatic_t2` (any two-stand map), `bots = 2`, `bot_team = 2`, you on team 1, 3D, default HUD with minimap; 720p and 1080p.

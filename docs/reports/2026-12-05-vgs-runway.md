@@ -1,6 +1,6 @@
 # VGS runway: labels, box style, timer
 
-Next: D4, O3
+Next: D7, O4
 
 Plans in order: PLAN-vgs-labels, PLAN-vgs-box-style, then the on-screen timer (PLAN-vgs-timer-data, PLAN-vgs-timer-boxes).
 
@@ -9,11 +9,15 @@ Plans in order: PLAN-vgs-labels, PLAN-vgs-box-style, then the on-screen timer (P
 - D1: PLAN-vgs-labels and PLAN-vgs-box-style run one after the other, as both plans ask; they share `app/shell_panels.cpp` (`drawVoiceMenu`), so the file sets are not disjoint.
 - D2: The art critic's pre-existing "should-fix, for filing" on PLAN-vgs-labels' shots (centre flag announcements over the suit's head in the follow camera, the third line dark green) is not filed: the dark line is the announcement fade (`ui/flag_announcement.hpp` `k_announce_fade_s`) and the centre placement is the design; the viewer's third-person camera puts the suit there.
 - D3: PLAN-vgs-timer-data runs as a second lane beside PLAN-vgs-box-style (it calls itself independent of box-style, draws nothing, and shares only `render/BUILD.bazel`, different targets); PLAN-vgs-timer-boxes waits for both.
+- D4: The art critic's should-fix on PLAN-vgs-box-style (1080p bars 138 px against the plan's 282) is not a defect: the fit runs only at first start (`serve/first_start.cpp`) for the player's resolution, and the scene viewer draws the shipped file unfitted, as it drew 168 before; status and P-HUD-58 say so.
+- D5: PLAN-vgs-box-style merged after one Doxygen-and-html round (the reviewer's "wrapped at spaces" left in the `drawVoiceMenu` brief, the team-colour comments for `voice_menu`, the config page's `color` row), judged by the orchestrator from the diff and the tester's re-check, without a second review; `main` (with timer-data) was merged into its branch first and the suite ran there.
+- D6: An uncached `//:smoke` on `main` (56946cb), run with no other build, failed `region_test` (timeout) and `collision_performance_test` (25.9 ms against 10); both pass alone uncached (70 s, 4.6 ms). Treated as the suite's own parallel load, not a red `main`, and added as item (f) to ISSUE 26-09-19-08 with a link at `region_test`; this series touched neither area.
 
 ## Open points (O)
 
 - O1: Art-critic taste items on the short labels, your call: "[F] Grab time?" fills its 76 px cell to about 1 px on the right at 720p (the plan's 75.5 px); offense "[C] Enemy stand clear" (no verb, no full stop) sits beside defense's "[C] Our stand is clear."; every two-line cell starts its second line at the cell's left edge and its descenders nearly touch the cell below (pre-existing).
-- O2: Removing the labels worktree printed "could not lock config file .git/config"; an empty read-only `.git/config.lock` (09:33) is left in the main checkout. Commits work; `git config` writes (and branch deletion's config cleanup) will fail until it goes. It looks like the sandbox's guard on `.git/config`, so it was left alone: delete it if no git runs.
+- O2: Removing the labels worktree printed "could not lock config file .git/config"; an empty read-only `.git/config.lock` (09:33) is left in the main checkout. Commits work; `git config` writes (and branch deletion's config cleanup) will fail until it goes. It looks like the sandbox's guard on `.git/config`, so it was left alone: delete it if no git runs. The lock was recreated at 10:19 after later sandboxed commands, so it is the sandbox's own guard.
+- O3: Box-style taste items, your call: a custom `fill` close to the team tint makes the cells vanish (the code does what it is told; no warning); "[C] Compliment" runs up to the next cell's border on the root page at 1080p (pre-existing).
 
 ## Plans
 
@@ -40,5 +44,18 @@ MERGED 1c2597f, 916 unit + 19 smoke test targets.
 - unchanged: issues (none filed or closed), PLAYTEST (nothing visible), KEYS (no binding)
 - touched: MAP (`shell` `voice_timers.hpp`)
 - plan file deleted; worktree and branch removed; no journals
+
+### PLAN-vgs-box-style
+
+The voice-menu box and the closed poll panel now wear the status box's team border and tint, their colours are `hud.cfg` attributes (`bg`, `border`, `team_border`, `team_bg`, `color` for the keys, `fill` for the cells), and the speed-bar captions sit inside the 16 px fit gap (shipped bars 138 px); ISSUES 26-12-04-05 and 26-11-10-20 closed. Reviewer mergeable with Doxygen findings, closed in one round (D5); art critic mergeable, both teams pixel-matched to the status box; its 1080p should-fix was a viewer artefact (D4). Outside the plan's list: `config/game_config.hpp`'s HUD defaults (a test pins them to `defaultHudLines`) and four rule lines in `scripts/dependency_rules.txt` (the plan's checklist wrongly called the edges allowed). Nits left: a test comment now sits above the wrong test (`hud_layout_test.cc` near `AnUnlabelledSpeedRLeavesOnlyTheFitGapAboveItsTop`), `ShippedBarsEndOneFitGapAboveTheVoiceMenu` keeps its pre-band name, the scene-viewer rule line sits above its comment header.
+
+MERGED 56946cb, 917 unit + 19 smoke test targets.
+
+- touched: STATUS `docs/status/presentation.md` (HUD-is-data bullet: caption band in the fit, voice box style, `voiceMenuElement`); STATUS.md summary unchanged
+- touched: issues (26-12-04-05, 26-11-10-20 closed by the coder; no link dangles); none filed
+- touched: PLAYTEST P-HUD-58 added; P-HUD-57 steps 4 and 5 rewritten (no 2 px gap, no cut labels at default keys)
+- unchanged: KEYS (no binding)
+- touched: MAP (`render` `hud_element_style.hpp`)
+- plan file deleted; worktree and branch removed; no journals; scene script in `generated/sv/vgs-box-style/`
 
 ## Points of attention
