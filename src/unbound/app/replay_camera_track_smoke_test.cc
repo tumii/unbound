@@ -82,7 +82,8 @@ TEST(DemoBTrackSmokeTest, ItsShotsChaseSwingLookAtAndHandBackToThePov) {
     double const yaw = yawFromQuantum(agent.live.look.view_yaw);
 
     // 500 ms: the chase shot sits behind the agent.
-    auto const chase = shell::cameraTrackShot(t, 500 * k_ms, agents, 0.0, k_default_fov);
+    auto const chase =
+        shell::cameraTrackShot(t, 500 * k_ms, agents, {}, tickFromNanos(0), 0.0, k_default_fov);
     ASSERT_TRUE(chase.has_value());
     Vec3d const off = chase->pose.position_mm - anchor;
     EXPECT_LT(off.x * std::cos(yaw) + off.y * std::sin(yaw), 0.0);
@@ -94,7 +95,8 @@ TEST(DemoBTrackSmokeTest, ItsShotsChaseSwingLookAtAndHandBackToThePov) {
     double const theta = (orbit.phase_deg + orbit.rate_deg_s * 0.25) * std::numbers::pi / 180.0;
     Vec3d const orbit_eye = centre + Vec3d{orbit.radius_mm * std::cos(theta),
                                            orbit.radius_mm * std::sin(theta), orbit.height_mm};
-    auto const swing = shell::cameraTrackShot(t, 1250 * k_ms, agents, 0.0, k_default_fov);
+    auto const swing =
+        shell::cameraTrackShot(t, 1250 * k_ms, agents, {}, tickFromNanos(0), 0.0, k_default_fov);
     ASSERT_TRUE(swing.has_value());
     Vec3d const mid = follow_eye + (orbit_eye - follow_eye) * 0.5;
     EXPECT_NEAR(swing->pose.position_mm.x, mid.x, k_tol);
@@ -102,7 +104,8 @@ TEST(DemoBTrackSmokeTest, ItsShotsChaseSwingLookAtAndHandBackToThePov) {
     EXPECT_NEAR(swing->pose.position_mm.z, mid.z, k_tol);
 
     // 3000 ms: the wide shot looks at the agent's centre with fov 70.
-    auto const wide = shell::cameraTrackShot(t, 3000 * k_ms, agents, 0.0, k_default_fov);
+    auto const wide =
+        shell::cameraTrackShot(t, 3000 * k_ms, agents, {}, tickFromNanos(0), 0.0, k_default_fov);
     ASSERT_TRUE(wide.has_value());
     auto const want = render::lookAtCameraPose(t.keys[2].eye_mm, centre);
     ASSERT_TRUE(want.has_value());
@@ -111,7 +114,9 @@ TEST(DemoBTrackSmokeTest, ItsShotsChaseSwingLookAtAndHandBackToThePov) {
     EXPECT_DOUBLE_EQ(wide->fov_deg, 70.0);
 
     // 3600 ms: pov, no shot.
-    EXPECT_FALSE(shell::cameraTrackShot(t, 3600 * k_ms, agents, 0.0, k_default_fov).has_value());
+    EXPECT_FALSE(
+        shell::cameraTrackShot(t, 3600 * k_ms, agents, {}, tickFromNanos(0), 0.0, k_default_fov)
+            .has_value());
 }
 
 }  // namespace
