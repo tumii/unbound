@@ -48,6 +48,8 @@
 // the pattern there, with the skin ring and the world direction of increasing arc: the mesh's
 // ring turns positively about the mail axis, so that is cross(axis, normal), carried through
 // normal_matrix so a mirroring draw keeps it.
+// v_camera is the point the draw's mvp maps to clip x = y = w = 0, the camera in the frame of
+// v_model_position.
 
 layout(location = 0) in vec3 in_position;  // model-space millimetres
 layout(location = 1) in vec3 in_normal;    // unit vector, model space
@@ -80,11 +82,23 @@ layout(location = 5) flat out float v_skin_girth_mm;
 layout(location = 6) out vec3 v_around;  // world space, not unit; zero off mail vertices
 layout(location = 7) out float v_skin_t_mm;
 layout(location = 8) flat out uint v_instance;  // the record entity.frag reads
+layout(location = 9) flat out vec3 v_camera;  // the camera, in v_model_position's frame
 
 // render/entity_vertex.hpp meshAxisVector, indexed by MeshAxis.
 const vec3 k_mesh_axes[6] = vec3[6](vec3(1.0, 0.0, 0.0), vec3(-1.0, 0.0, 0.0),
                                     vec3(0.0, 1.0, 0.0), vec3(0.0, -1.0, 0.0),
                                     vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, -1.0));
+
+// render/tube_skin.hpp tubeCameraPosition.
+vec3 cameraPosition(mat4 m) {
+    vec4 r0 = vec4(m[0][0], m[1][0], m[2][0], m[3][0]);
+    vec4 r1 = vec4(m[0][1], m[1][1], m[2][1], m[3][1]);
+    vec4 r3 = vec4(m[0][3], m[1][3], m[2][3], m[3][3]);
+    vec3 a = cross(r1.xyz, r3.xyz);
+    vec3 b = cross(r3.xyz, r0.xyz);
+    vec3 c = cross(r0.xyz, r1.xyz);
+    return -(a * r0.w + b * r1.w + c * r3.w) / dot(r0.xyz, a);
+}
 
 void main() {
     uint record = d.first_record.x + uint(gl_InstanceIndex);
@@ -97,6 +111,7 @@ void main() {
     float radial_scale = in_position.z < 0.0 ? radius_range.x : radius_range.y;
     vec3 scaled_position = vec3(in_position.xy * radial_scale, in_position.z);
     gl_Position = mvp * vec4(scaled_position, 1.0);
+    v_camera = cameraPosition(mvp);
     v_model_position = scaled_position;
     v_mail_axis = vec3(0.0);
     v_around = vec3(0.0);

@@ -551,16 +551,17 @@ class EntityRenderer {
     ///   stripes of `k_tube_skin_stripe_sides` sides each (`buildTubeSkinMesh`), which also add the
     ///   emissive term at `emissive_glow`; the other tones are unused. Drawn with
     ///   `SkinPattern::k_tube_stripe`: a stripe fragment takes the body colour mixed to the
-    ///   stripe colour by `w = tubeStripeEdgeWeight(tubeStripeWidthPx(f)) *
-    ///   tubeStripeFacingWeight(tubeFacetFacing(dx, dy))` (render/tube_skin.hpp), `f` the
-    ///   fragment's change of skin angle per pixel (screen-space derivatives), `dx`, `dy` the
-    ///   fragment's screen derivatives of its model position, and its emissive term times `w`, so
-    ///   no stripe narrower than a pixel and none on a facet seen nearly edge-on draws along the
-    ///   tube's outline. The record's view direction (the piece's mean ring centre to the camera)
-    ///   lights the highlight only. Lit with the lighting current at the call. Fewer than two rings
-    ///   draw nothing. More than `k_tube_skin_max_rings` rings are drawn as consecutive pieces that
-    ///   share their boundary ring. A piece whose bounding sphere is outside the view volume of
-    ///   `begin()` is not recorded. The ends are open: the caller closes them.
+    ///   stripe colour by `w = tubeStripeEdgeWeight(tubeStripeFaceOnPx(n, p, c, dx, dy)) *
+    ///   tubeStripeFacingWeight(tubeStripeFacing(n, p, c))` (render/tube_skin.hpp), `n` the
+    ///   interpolated tube normal (length 1 / radius), `p` the model position, `c` the camera in
+    ///   that frame, `dx`, `dy` the screen derivatives of `p`, and its emissive term times `w`, so
+    ///   a stripe draws only where the tube faces the camera, none reaches the tube's outline, and
+    ///   none narrower than about a pixel face-on draws. The record's view direction (the piece's
+    ///   mean ring centre to the camera) lights the highlight only. Lit with the lighting current
+    ///   at the call. Fewer than two rings draw nothing. More than `k_tube_skin_max_rings` rings
+    ///   are drawn as consecutive pieces that share their boundary ring. A piece whose bounding
+    ///   sphere is outside the view volume of `begin()` is not recorded. The ends are open: the
+    ///   caller closes them.
     void addSkinnedTube(std::span<TubeRing const> rings, std::array<SDL_FColor, 4> const& palette,
                         float emissive_glow = 0.0f);
 
