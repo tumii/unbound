@@ -67,7 +67,7 @@ bool sameElement(HudElement const& a, HudElement const& b) {
            a.heading_up == b.heading_up && a.terrain == b.terrain && a.shots == b.shots &&
            a.text == b.text && a.stat == b.stat && a.name == b.name && a.group == b.group &&
            a.file == b.file && a.team_border == b.team_border && a.team_bg == b.team_bg &&
-           a.team == b.team;
+           a.team == b.team && a.timers == b.timers;
 }
 
 // One minimal-but-valid line per type, exercised by both the "every type parses" test and the
@@ -103,6 +103,8 @@ std::vector<TypeLine> const& typeLines() {
         {HudElementType::k_timeline, "type=timeline anchor=bottom offset=0,0 size=600,24"},
         {HudElementType::k_transport, "type=transport anchor=bottom offset=0,0 size=200,32"},
         {HudElementType::k_speed_dial, "type=speed_dial anchor=bottom offset=0,0 size=120,32"},
+        {HudElementType::k_voice_timers,
+         "type=voice_timers anchor=top offset=0,0 size=200,60 timers=offense"},
     };
     return k_lines;
 }
@@ -3246,6 +3248,120 @@ TEST(ShippedHudFileTest, EveryMinimapLineIsInCanonicalForm) {
         }
     }
     EXPECT_GE(minimaps, 1);
+}
+
+// -- voice_timers ------------------------------------------------------------
+
+constexpr char const* k_vt = "type=voice_timers anchor=top offset=0,0 size=200,60";
+
+TEST(VoiceTimersGrammarTest, TimersOffenseAndDefenseParseToTheTwoSides) {
+    HudElement const offense = parseOk(std::string(k_vt) + " timers=offense");
+    EXPECT_EQ(offense.type, HudElementType::k_voice_timers);
+    EXPECT_EQ(offense.timers, HudTimerSide::k_offense);
+    EXPECT_EQ(parseOk(std::string(k_vt) + " timers=defense").timers, HudTimerSide::k_defense);
+}
+
+TEST(VoiceTimersGrammarTest, MissingTimersIsMissingRequiredKey) {
+    EXPECT_EQ(parseErr(k_vt).message, "missing required key: timers");
+}
+
+TEST(VoiceTimersGrammarTest, UnknownTimersWordIsRejectedWithTheDocumentedMessage) {
+    for (char const* word : {"both", "Offense", "1", "attack"}) {
+        EXPECT_EQ(parseErr(std::string(k_vt) + " timers=" + word).message,
+                  "timers must be offense or defense")
+            << word;
+    }
+}
+
+TEST(VoiceTimersGrammarTest, TimersOnAnotherTypeIsAnUnknownKey) {
+    EXPECT_EQ(parseErr("type=panel anchor=top-left offset=0,0 size=100,50 timers=offense").message,
+              "unknown key: timers");
+    EXPECT_EQ(parseErr("type=voice_menu anchor=bottom-left offset=0,0 size=400,120 timers=defense")
+                  .message,
+              "unknown key: timers");
+}
+
+TEST(VoiceTimersGrammarTest, SizeIsRequired) {
+    EXPECT_EQ(parseErr("type=voice_timers anchor=top offset=0,0 timers=offense").message,
+              "missing required key: size");
+}
+
+TEST(VoiceTimersGrammarTest, BothSidesRoundTripThroughSerialize) {
+    for (char const* side : {"offense", "defense"}) {
+        HudElement const e = parseOk(std::string(k_vt) + " timers=" + side);
+        std::string const text = serializeHudElement(e);
+        EXPECT_NE(text.find(std::string("timers=") + side), std::string::npos) << text;
+        EXPECT_TRUE(sameElement(e, parseOk(text))) << text;
+    }
+}
+
+TEST(VoiceTimersGrammarTest, TimersIsSerializedRightAfterSize) {
+    HudElement const e = parseOk(std::string(k_vt) + " bg=#00000070 border=1 timers=defense");
+    std::string const text = serializeHudElement(e);
+    std::size_t const size_at = text.find("size=");
+    ASSERT_NE(size_at, std::string::npos) << text;
+    std::size_t const next = text.find(' ', size_at);
+    ASSERT_NE(next, std::string::npos) << text;
+    EXPECT_EQ(text.substr(next + 1, std::string_view("timers=defense").size()), "timers=defense")
+        << text;
+}
+
+TEST(VoiceTimersGrammarTest, NoOtherTypeEverSerializesTimers) {
+    for (TypeLine const& t : typeLines()) {
+        if (t.type == HudElementType::k_voice_timers) continue;
+        EXPECT_EQ(serializeHudElement(parseOk(t.line)).find("timers="), std::string::npos)
+            << t.line;
+    }
+}
+
+TEST(VoiceTimersGrammarTest, TeamBorderAndTeamBgAreAcceptedAndRoundTrip) {
+    HudElement const e =
+        parseOk(std::string(k_vt) + " border=1 team_border=1 team_bg=1 timers=offense");
+    EXPECT_TRUE(e.team_border);
+    EXPECT_TRUE(e.team_bg);
+    EXPECT_TRUE(sameElement(e, parseOk(serializeHudElement(e))));
+}
+
+std::vector<HudElement> enabledVoiceTimers(std::array<std::string, 64> const& lines) {
+    std::vector<HudElement> out;
+    for (HudElement const& e : parseHudLayout(lines).elements) {
+        if (e.enabled && e.type == HudElementType::k_voice_timers) out.push_back(e);
+    }
+    return out;
+}
+
+TEST(VoiceTimersShippedTest, ShippedFileHasOneVoiceTimersElementPerSide) {
+    std::vector<HudElement> const vt = enabledVoiceTimers(fileHudLines());
+    ASSERT_EQ(vt.size(), 2u);
+    EXPECT_NE(vt[0].timers, vt[1].timers);
+}
+
+TEST(VoiceTimersShippedTest, DefaultHudLinesHaveOneVoiceTimersElementPerSide) {
+    std::vector<HudElement> const vt = enabledVoiceTimers(defaultHudLines());
+    ASSERT_EQ(vt.size(), 2u);
+    EXPECT_NE(vt[0].timers, vt[1].timers);
+}
+
+TEST(VoiceTimersShippedTest, OffenseBoxIsLeftOfDefenseBoxAndBothBelowTheScoreAtEachFitSize) {
+    std::array<std::string, 64> const input = fileHudLines();
+    for (auto const& [w, h] : k_fit_sizes) {
+        HudFit const fit = fitHudLines(input, w, h);
+        std::optional<HudRect> offense;
+        std::optional<HudRect> defense;
+        std::optional<HudRect> score;
+        for (HudElement const& e : parseHudLayout(fit.lines).elements) {
+            if (!e.enabled) continue;
+            HudRect const r = resolveHudRect(e, w, h, 0, 0);
+            if (e.type == HudElementType::k_score && !score) score = r;
+            if (e.type == HudElementType::k_voice_timers) {
+                (e.timers == HudTimerSide::k_offense ? offense : defense) = r;
+            }
+        }
+        ASSERT_TRUE(offense && defense && score) << w << "x" << h;
+        EXPECT_LT(offense->x + offense->w, defense->x) << w << "x" << h;
+        EXPECT_GE(offense->y, score->y + score->h) << w << "x" << h;
+        EXPECT_GE(defense->y, score->y + score->h) << w << "x" << h;
+    }
 }
 
 }  // namespace
