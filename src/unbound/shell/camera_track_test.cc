@@ -6,9 +6,12 @@
 
 #include <cmath>
 #include <cstdint>
+#include <fstream>
+#include <iterator>
 #include <numbers>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/render/camera_pose.hpp"
@@ -26,6 +29,7 @@
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/projectile.hpp"
 
 namespace unbound::shell {
 namespace {
@@ -273,8 +277,8 @@ TEST(ParseCameraTrackTest, ErrorMessagesNameTheirLine) {
     expectError("orbit @0 1 radius 1 height 1 rate 1 phase z", 1, "invalid phase 'z'");
     expectError("pose @0 eye 0,0,0 at 1,0,0 fov 19.99", 1, "invalid fov '19.99'");
     expectError("pose @0 eye 0,0,0 at 1,0,0 extra", 1, "unexpected 'extra'");
-    expectError("pov @0 fov 70", 1, "unexpected 'fov'");
-    expectError("pov @0 cut", 1, "unexpected 'cut'");
+    expectError("pov @0 7 fov", 1, "unexpected 'fov'");
+    expectError("pov @0 cut", 1, "invalid agent id 'cut'");
     expectError(ok + "\npov @0", 3, "time 0 is not after the previous key's 0");
     expectError(ok + "pose @100 linear 100 eye 0,0,0 at 1,0,0\npov @150", 3,
                 "key at 150 starts before the blend of line 2 ends at 200");
@@ -313,13 +317,15 @@ TEST(ParseCameraTrackTest, TheFirstFailureTopToBottomWins) {
 
 TEST(CameraTrackShotTest, BeforeTheFirstKeyThereIsNoShot) {
     CameraTrack const t = track("pose @100 eye 0,0,0 at 1000,0,0");
-    EXPECT_FALSE(cameraTrackShot(t, 100 * k_ms - 1, {}, 0.0, k_default_fov).has_value());
-    EXPECT_TRUE(cameraTrackShot(t, 100 * k_ms, {}, 0.0, k_default_fov).has_value());
+    EXPECT_FALSE(cameraTrackShot(t, 100 * k_ms - 1, {}, {}, tickFromNanos(0), 0.0, k_default_fov)
+                     .has_value());
+    EXPECT_TRUE(
+        cameraTrackShot(t, 100 * k_ms, {}, {}, tickFromNanos(0), 0.0, k_default_fov).has_value());
 }
 
 TEST(CameraTrackShotTest, PoseLooksFromEyeAtTargetWithTheDefaultFovWhenUnset) {
     CameraTrack const t = track("pose @0 eye 100,-200,300 at 4000,5000,-600");
-    auto const shot = cameraTrackShot(t, 0, {}, 0.0, 77.0);
+    auto const shot = cameraTrackShot(t, 0, {}, {}, tickFromNanos(0), 0.0, 77.0);
     ASSERT_TRUE(shot.has_value());
     auto const want = render::lookAtCameraPose({100.0, -200.0, 300.0}, {4000.0, 5000.0, -600.0});
     ASSERT_TRUE(want.has_value());
@@ -329,7 +335,7 @@ TEST(CameraTrackShotTest, PoseLooksFromEyeAtTargetWithTheDefaultFovWhenUnset) {
 
 TEST(CameraTrackShotTest, AKeyFovOverridesTheDefault) {
     CameraTrack const t = track("pose @0 eye 0,0,0 at 1000,0,0 fov 55");
-    auto const shot = cameraTrackShot(t, 0, {}, 0.0, k_default_fov);
+    auto const shot = cameraTrackShot(t, 0, {}, {}, tickFromNanos(0), 0.0, k_default_fov);
     ASSERT_TRUE(shot.has_value());
     EXPECT_DOUBLE_EQ(shot->fov_deg, 55.0);
 }
@@ -340,7 +346,8 @@ TEST(CameraTrackShotTest, FollowMovesWithTheInterpolatedAnchorAndTheViewYaw) {
         PlayerState const agent = movingAgent(k_agent, yaw);
         std::vector<PlayerState> const agents{movingAgent(9, 0), agent};
         for (double const frac : {0.0, 0.5, 1.0}) {
-            auto const shot = cameraTrackShot(t, 0, agents, frac, k_default_fov);
+            auto const shot =
+                cameraTrackShot(t, 0, agents, {}, tickFromNanos(0), frac, k_default_fov);
             ASSERT_TRUE(shot.has_value());
             Vec3d const anchor = anchorOf(agent, frac);
             double const y = yawFromQuantum(yaw);
@@ -353,8 +360,8 @@ TEST(CameraTrackShotTest, FollowMovesWithTheInterpolatedAnchorAndTheViewYaw) {
     }
     // The anchor really moves between frac 0 and 1.
     std::vector<PlayerState> const agents{movingAgent(k_agent, 0)};
-    auto const a = cameraTrackShot(t, 0, agents, 0.0, k_default_fov);
-    auto const b = cameraTrackShot(t, 0, agents, 1.0, k_default_fov);
+    auto const a = cameraTrackShot(t, 0, agents, {}, tickFromNanos(0), 0.0, k_default_fov);
+    auto const b = cameraTrackShot(t, 0, agents, {}, tickFromNanos(0), 1.0, k_default_fov);
     ASSERT_TRUE(a && b);
     EXPECT_GT(std::abs(a->pose.position_mm.x - b->pose.position_mm.x), 1.0);
 }
@@ -367,7 +374,7 @@ struct OrbitSample {
 
 OrbitSample orbitAt(CameraTrack const& t, std::int64_t ns, double frac) {
     PlayerState const agent = movingAgent(k_agent, k_quarter_turn);
-    auto const shot = cameraTrackShot(t, ns, {agent}, frac, k_default_fov);
+    auto const shot = cameraTrackShot(t, ns, {agent}, {}, tickFromNanos(0), frac, k_default_fov);
     EXPECT_TRUE(shot.has_value());
     CameraPose const pose = shot.value_or(CameraTrackShot{}).pose;
     return {pose.position_mm, centreOf(agent, frac), pose};
@@ -407,7 +414,7 @@ TEST(CameraTrackShotTest, LookAtLooksFromItsEyeAtTheAgentsCentre) {
     CameraTrack const t = track("look_at @0 4 eye -5000,7000,9000");
     PlayerState const agent = movingAgent(k_agent, 0);
     for (double const frac : {0.0, 0.5, 1.0}) {
-        auto const shot = cameraTrackShot(t, 0, {agent}, frac, k_default_fov);
+        auto const shot = cameraTrackShot(t, 0, {agent}, {}, tickFromNanos(0), frac, k_default_fov);
         ASSERT_TRUE(shot.has_value());
         auto const want =
             render::lookAtCameraPose({-5000.0, 7000.0, 9000.0}, centreOf(agent, frac));
@@ -425,7 +432,7 @@ CameraTrack blendTrack(std::string const& blend) {
 }
 
 CameraTrackShot shotAt(CameraTrack const& t, std::int64_t ns) {
-    auto const s = cameraTrackShot(t, ns, {}, 0.0, k_default_fov);
+    auto const s = cameraTrackShot(t, ns, {}, {}, tickFromNanos(0), 0.0, k_default_fov);
     EXPECT_TRUE(s.has_value()) << ns;
     return s.value_or(CameraTrackShot{});
 }
@@ -482,7 +489,7 @@ TEST(CameraTrackShotTest, AnUnsetFovBlendsFromTheDefault) {
     CameraTrack const t = track(
         "pose @0 eye 0,0,0 at 0,1000,0\n"
         "pose @1000 linear 1000 eye 0,0,0 at 0,1000,0 fov 50\n");
-    auto const s = cameraTrackShot(t, 1500 * k_ms, {}, 0.0, 90.0);
+    auto const s = cameraTrackShot(t, 1500 * k_ms, {}, {}, tickFromNanos(0), 0.0, 90.0);
     ASSERT_TRUE(s.has_value());
     EXPECT_NEAR(s->fov_deg, 70.0, k_tol);
 }
@@ -492,7 +499,8 @@ TEST(CameraTrackShotTest, AnAbsentAgentDuringABlendGivesThePreviousShot) {
         "pose @0 eye 0,0,0 at 0,1000,0 fov 60\n"
         "look_at @1000 smooth 1000 99 eye 5000,0,0 fov 100\n");
     std::vector<PlayerState> const agents{movingAgent(k_agent, 0)};
-    auto const s = cameraTrackShot(t, 1300 * k_ms, agents, 0.5, k_default_fov);
+    auto const s =
+        cameraTrackShot(t, 1300 * k_ms, agents, {}, tickFromNanos(0), 0.5, k_default_fov);
     ASSERT_TRUE(s.has_value());
     expectPoseNear(s->pose, lookAt({0, 0, 0}, {0, 1000, 0}));
     EXPECT_NEAR(s->fov_deg, 60.0, k_tol);
@@ -501,20 +509,24 @@ TEST(CameraTrackShotTest, AnAbsentAgentDuringABlendGivesThePreviousShot) {
 TEST(CameraTrackShotTest, AnAbsentAgentWithoutABlendGivesNoShot) {
     CameraTrack const t = track("follow @0 99 eye 0,-1000,0 at 0,1000,0");
     std::vector<PlayerState> const agents{movingAgent(k_agent, 0)};
-    EXPECT_FALSE(cameraTrackShot(t, 0, agents, 0.5, k_default_fov).has_value());
-    EXPECT_FALSE(cameraTrackShot(t, 0, {}, 0.5, k_default_fov).has_value());
+    EXPECT_FALSE(
+        cameraTrackShot(t, 0, agents, {}, tickFromNanos(0), 0.5, k_default_fov).has_value());
+    EXPECT_FALSE(cameraTrackShot(t, 0, {}, {}, tickFromNanos(0), 0.5, k_default_fov).has_value());
 }
 
 TEST(CameraTrackShotTest, PovGivesNoShot) {
     CameraTrack const t = track("pose @0 eye 0,0,0 at 1000,0,0\npov @1000");
-    EXPECT_TRUE(cameraTrackShot(t, 1000 * k_ms - 1, {}, 0.0, k_default_fov).has_value());
-    EXPECT_FALSE(cameraTrackShot(t, 1000 * k_ms, {}, 0.0, k_default_fov).has_value());
-    EXPECT_FALSE(cameraTrackShot(t, 9000 * k_ms, {}, 0.0, k_default_fov).has_value());
+    EXPECT_TRUE(cameraTrackShot(t, 1000 * k_ms - 1, {}, {}, tickFromNanos(0), 0.0, k_default_fov)
+                    .has_value());
+    EXPECT_FALSE(
+        cameraTrackShot(t, 1000 * k_ms, {}, {}, tickFromNanos(0), 0.0, k_default_fov).has_value());
+    EXPECT_FALSE(
+        cameraTrackShot(t, 9000 * k_ms, {}, {}, tickFromNanos(0), 0.0, k_default_fov).has_value());
 }
 
 TEST(CameraTrackShotTest, AnEyeUnderOneMillimetreFromItsTargetGivesNoShot) {
     CameraTrack const t = track("pose @0 eye 10,10,10 at 10.5,10,10");
-    EXPECT_FALSE(cameraTrackShot(t, 0, {}, 0.0, k_default_fov).has_value());
+    EXPECT_FALSE(cameraTrackShot(t, 0, {}, {}, tickFromNanos(0), 0.0, k_default_fov).has_value());
 }
 
 // --- displayedRecordingNs.
@@ -693,6 +705,298 @@ TEST(TrackSpeedPercentTest, InsideARampTheSpeedIsAPlaybackStepBetweenItsEnds) {
         }
     }
     EXPECT_EQ(trackSpeedPercent(t, 1'700'000'000), std::optional<int>{25});
+}
+
+// --- pov with an agent and chase: parsing.
+
+TEST(ParseCameraTrackTest, PovTakesAnOptionalAgentId) {
+    CameraKey const bare = onlyKey("pov @100");
+    EXPECT_EQ(bare.rig, TrackRig::k_pov);
+    EXPECT_FALSE(bare.pov_agent_id.has_value());
+    CameraKey const with = onlyKey("pov @100 7");
+    EXPECT_EQ(with.rig, TrackRig::k_pov);
+    EXPECT_EQ(with.at_ns, 100 * k_ms);
+    EXPECT_EQ(with.pov_agent_id, std::optional<std::uint64_t>{7});
+    EXPECT_EQ(onlyKey("pov @0 18446744073709551615").pov_agent_id,
+              std::optional<std::uint64_t>{18446744073709551615ULL});
+    EXPECT_EQ(onlyKey("pov @0 0").pov_agent_id, std::optional<std::uint64_t>{0});
+}
+
+TEST(ParseCameraTrackTest, ABadPovAgentIdOrABlendWordAfterPovIsAnInvalidAgentId) {
+    for (std::string const bad :
+         {"+7", "-7", "7x", "x", "18446744073709551616", "linear", "smooth", "cut"}) {
+        expectError("pov @0 " + bad, 1, "invalid agent id '" + bad + "'");
+    }
+}
+
+TEST(ParseCameraTrackTest, ATokenAfterThePovAgentIdIsUnexpected) {
+    expectError("pov @0 7 8", 1, "unexpected '8'");
+    expectError("pov @0 7 linear 100", 1, "unexpected 'linear'");
+}
+
+TEST(ParseCameraTrackTest, ChaseKeyReturnsItsAgentAndOffsets) {
+    CameraKey const k = onlyKey("chase @20 18446744073709551615 eye 0,-800,200 at 0,4000,0");
+    EXPECT_EQ(k.rig, TrackRig::k_chase);
+    EXPECT_EQ(k.at_ns, 20 * k_ms);
+    EXPECT_EQ(k.agent_id, 18446744073709551615ULL);
+    expectVecNear(k.eye_mm, Vec3d{0.0, -800.0, 200.0}, 0.0);
+    expectVecNear(k.at_mm, Vec3d{0.0, 4000.0, 0.0}, 0.0);
+    EXPECT_FALSE(k.fov_deg.has_value());
+    EXPECT_FALSE(k.pov_agent_id.has_value());
+    EXPECT_EQ(onlyKey("chase @0 1 eye 0,0,0 at 0,1,0 fov 70").fov_deg, std::optional<double>{70.0});
+}
+
+TEST(ParseCameraTrackTest, ChaseReadsEachBlend) {
+    CameraTrack const t = track(
+        "pose @0 eye 0,0,0 at 1,0,0\n"
+        "chase @100 cut 1 eye 0,0,0 at 0,1,0\n"
+        "chase @200 linear 50 1 eye 0,0,0 at 0,1,0\n"
+        "chase @300 smooth 70 1 eye 0,0,0 at 0,1,0 fov 60\n");
+    ASSERT_EQ(t.keys.size(), 4U);
+    EXPECT_EQ(t.keys[1].rig, TrackRig::k_chase);
+    EXPECT_EQ(t.keys[1].blend, TrackBlend::k_cut);
+    EXPECT_EQ(t.keys[2].blend, TrackBlend::k_linear);
+    EXPECT_EQ(t.keys[2].blend_ns, 50 * k_ms);
+    EXPECT_EQ(t.keys[3].blend, TrackBlend::k_smooth);
+    EXPECT_EQ(t.keys[3].blend_ns, 70 * k_ms);
+    EXPECT_EQ(t.keys[3].fov_deg, std::optional<double>{60.0});
+}
+
+TEST(ParseCameraTrackTest, ChaseUsesFollowsMessagesWithChaseAsTheKey) {
+    expectError("chase 1 eye 0,0,0 at 0,1,0", 1, "chase needs @<ms>");
+    expectError("chase @0", 1, "chase needs an agent id");
+    expectError("chase @0 x eye 0,0,0 at 0,1,0", 1, "invalid agent id 'x'");
+    expectError("chase @0 1 at 0,1,0", 1, "chase needs 'eye'");
+    expectError("chase @0 1 eye", 1, "chase needs 'eye'");
+    expectError("chase @0 1 eye 0,0,0", 1, "chase needs 'at'");
+    expectError("chase @0 1 eye 0,0,0 at", 1, "chase needs 'at'");
+    expectError("chase @0 1 eye 0,0 at 0,1,0", 1, "invalid point '0,0'");
+    expectError("chase @0 1 eye 0,0,0 at 0,nan,0", 1, "invalid point '0,nan,0'");
+    expectError("chase @0 1 eye 0,0,0 at 0,1,0 fov", 1, "chase needs 'fov'");
+    expectError("chase @0 1 eye 0,0,0 at 0,1,0 fov 1000", 1, "invalid fov '1000'");
+    expectError("chase @0 1 eye 0,0,0 at 0,1,0 more", 1, "unexpected 'more'");
+    std::string const ok = "pose @0 eye 0,0,0 at 1,0,0\n";
+    expectError(ok + "chase @100 linear 1 eye 0,0,0 at 0,1,0", 2, "invalid linear duration '1'");
+    expectError(ok + "chase @100 smooth", 2, "smooth needs a duration");
+}
+
+TEST(ParseCameraTrackTest, OrderRulesHoldForPovWithAnAgentAndChase) {
+    expectError("pov @0 3\npose @100 linear 50 eye 0,0,0 at 1,0,0", 2,
+                "a blend cannot start from pov");
+    expectError("pov @0 3\nchase @100 smooth 50 1 eye 0,0,0 at 0,1,0", 2,
+                "a blend cannot start from pov");
+    expectAccepted("pov @0 3\nchase @100 1 eye 0,0,0 at 0,1,0");
+    expectError("chase @100 1 eye 0,0,0 at 0,1,0\npov @100 3", 2,
+                "time 100 is not after the previous key's 100");
+    expectError(
+        "pose @0 eye 0,0,0 at 1,0,0\nchase @100 linear 100 1 eye 0,0,0 at 0,1,0\npov @150 2", 3,
+        "key at 150 starts before the blend of line 2 ends at 200");
+}
+
+// --- the shipped example tracks.
+
+TEST(ExampleTrackTest, EveryShippedExampleParses) {
+    for (char const* path :
+         {"tools/capture/examples/demo_a_chase.track", "tools/capture/examples/demo_b.track",
+          "tools/capture/examples/demo_b_slowmo.track"}) {
+        std::ifstream in(path, std::ios::binary);
+        ASSERT_TRUE(in.good()) << path;
+        std::string const text{std::istreambuf_iterator<char>(in),
+                               std::istreambuf_iterator<char>()};
+        CameraTrackParse const p = parseCameraTrack(text);
+        EXPECT_TRUE(p.track.has_value()) << path << ":" << p.line << ": " << p.error;
+    }
+}
+
+// --- trackPovAgent.
+
+TEST(TrackPovAgentTest, NamesThePovAgentOfTheActiveKeyOnly) {
+    CameraTrack const t = track(
+        "pov @100 5\n"
+        "pov @200\n"
+        "pose @300 eye 0,0,0 at 1000,0,0\n"
+        "pov @400 9\n"
+        "chase @500 9 eye 0,0,0 at 0,1000,0\n");
+    EXPECT_EQ(trackPovAgent(t, 0), std::nullopt);
+    EXPECT_EQ(trackPovAgent(t, (100 * k_ms) - 1), std::nullopt);
+    EXPECT_EQ(trackPovAgent(t, 100 * k_ms), std::optional<std::uint64_t>{5});
+    EXPECT_EQ(trackPovAgent(t, (200 * k_ms) - 1), std::optional<std::uint64_t>{5});
+    EXPECT_EQ(trackPovAgent(t, 200 * k_ms), std::nullopt);
+    EXPECT_EQ(trackPovAgent(t, 300 * k_ms), std::nullopt);
+    EXPECT_EQ(trackPovAgent(t, 400 * k_ms), std::optional<std::uint64_t>{9});
+    EXPECT_EQ(trackPovAgent(t, 500 * k_ms), std::nullopt);
+    EXPECT_EQ(trackPovAgent(t, 90'000 * k_ms), std::nullopt);
+}
+
+TEST(TrackPovAgentTest, APovKeyWithAnAgentStillGivesNoShot) {
+    CameraTrack const t = track("pov @0 5");
+    std::vector<PlayerState> const agents{movingAgent(5, 0)};
+    EXPECT_FALSE(
+        cameraTrackShot(t, 0, agents, {}, tickFromNanos(0), 0.5, k_default_fov).has_value());
+}
+
+// --- cameraTrackShot: chase.
+
+constexpr std::uint64_t k_owner = 4;
+
+ProjectileState makeRound(std::uint64_t owner, std::uint64_t id, TickPoint spawned, Vec3d prev_mm,
+                          Vec3d pos_mm, Vec3d vel_mm_s) {
+    auto len = [](double v) { return exactLengthFromMm(std::llround(v)); };
+    auto spd = [](double v) { return ExactSpeed{std::llround(v) * mm / s}; };
+    ProjectileState p;
+    p.spawn.id = id;
+    p.spawn.owner = owner;
+    p.spawn.spawn_timestamp = spawned;
+    p.live.prev_position = Vec3Point<ExactLength>{len(prev_mm.x), len(prev_mm.y), len(prev_mm.z)};
+    p.live.position = Vec3Point<ExactLength>{len(pos_mm.x), len(pos_mm.y), len(pos_mm.z)};
+    p.live.velocity = Vec3<ExactSpeed>{spd(vel_mm_s.x), spd(vel_mm_s.y), spd(vel_mm_s.z)};
+    return p;
+}
+
+// A round flying along +y at 200 m/s, its last tick's move 3000 mm long.
+ProjectileState flyingRound(std::uint64_t owner, std::uint64_t id, TickPoint spawned, Vec3d base) {
+    return makeRound(owner, id, spawned, base, base + Vec3d{0, 3000, 0}, Vec3d{0, 200'000, 0});
+}
+
+double dotD(Vec3d a, Vec3d b) { return (a.x * b.x) + (a.y * b.y) + (a.z * b.z); }
+Vec3d crossD(Vec3d a, Vec3d b) {
+    return {(a.y * b.z) - (a.z * b.y), (a.z * b.x) - (a.x * b.z), (a.x * b.y) - (a.y * b.x)};
+}
+
+Vec3d roundAnchor(ProjectileState const& p, double frac) {
+    return toMm(lerpPoint(p.live.prev_position, p.live.position, frac));
+}
+
+// The documented chase eye and target for a round whose unit forward is `forward`.
+std::pair<Vec3d, Vec3d> chaseEyeTarget(ProjectileState const& p, double frac, Vec3d forward,
+                                       Vec3d eye_rfu, Vec3d at_rfu) {
+    Vec3d const anchor = roundAnchor(p, frac);
+    Vec3d const c = crossD(forward, Vec3d{0, 0, 1});
+    double const c_len = std::sqrt(dotD(c, c));
+    Vec3d const right = c_len < 1e-6 ? Vec3d{1, 0, 0} : c * (1.0 / c_len);
+    Vec3d const up = crossD(right, forward);
+    auto place = [&](Vec3d o) { return anchor + right * o.x + forward * o.y + up * o.z; };
+    return {place(eye_rfu), place(at_rfu)};
+}
+
+void expectChaseShot(std::optional<CameraTrackShot> const& shot, ProjectileState const& p,
+                     double frac, Vec3d forward, Vec3d eye_rfu, Vec3d at_rfu) {
+    ASSERT_TRUE(shot.has_value());
+    auto const [eye, at] = chaseEyeTarget(p, frac, forward, eye_rfu, at_rfu);
+    expectPoseNear(shot->pose, lookAt(eye, at));
+}
+
+constexpr Vec3d k_eye_rfu{300, -1000, 200};
+constexpr Vec3d k_at_rfu{0, 4000, 0};
+constexpr std::int64_t k_shown_ns = 10 * k_physics_tick_ns;  // with the shot 3 ticks past the key,
+                                                             // the key tick is tick 7
+
+// The chase shot 3 ticks past its key at @0, `k_shown_ns` being the tick shown.
+std::optional<CameraTrackShot> chaseShotAt(std::vector<ProjectileState> const& rounds,
+                                           double frac = 0.5) {
+    CameraTrack const t = track("chase @0 4 eye 300,-1000,200 at 0,4000,0 fov 70");
+    return cameraTrackShot(t, 3 * k_physics_tick_ns, {}, rounds, tickFromNanos(k_shown_ns), frac,
+                           k_default_fov);
+}
+
+TEST(CameraTrackShotChaseTest, ASingleRoundIsRiddenInItsFlightFrame) {
+    ProjectileState const r = flyingRound(k_owner, 1, tickFromNanos(0), {1000, 2000, 3000});
+    for (double const frac : {0.0, 0.5, 1.0}) {
+        auto const shot = chaseShotAt({r}, frac);
+        expectChaseShot(shot, r, frac, {0, 1, 0}, k_eye_rfu, k_at_rfu);
+        ASSERT_TRUE(shot.has_value());
+        EXPECT_DOUBLE_EQ(shot->fov_deg, 70.0);
+    }
+}
+
+TEST(CameraTrackShotChaseTest, AnEyeStraightBehindSitsThatFarBackAlongTheFlight) {
+    CameraTrack const t = track("chase @0 4 eye 0,-1000,0 at 0,1000,0");
+    ProjectileState const r = flyingRound(k_owner, 1, tickFromNanos(0), {1000, 2000, 3000});
+    auto const shot = cameraTrackShot(t, 0, {}, {r}, tickFromNanos(0), 0.5, k_default_fov);
+    ASSERT_TRUE(shot.has_value());
+    expectVecNear(shot->pose.position_mm, roundAnchor(r, 0.5) + Vec3d{0, -1000, 0});
+    EXPECT_DOUBLE_EQ(shot->fov_deg, k_default_fov);
+}
+
+TEST(CameraTrackShotChaseTest, TheNewestOwnRoundSpawnedByTheKeyTickIsChosen) {
+    ProjectileState const older = flyingRound(k_owner, 1, tickFromNanos(0), {0, 0, 0});
+    ProjectileState const newer_before =
+        flyingRound(k_owner, 2, tickFromNanos(5 * k_physics_tick_ns), {50'000, 0, 0});
+    ProjectileState const newer_after =
+        flyingRound(k_owner, 2, tickFromNanos(9 * k_physics_tick_ns), {50'000, 0, 0});
+    expectChaseShot(chaseShotAt({newer_before, older}), newer_before, 0.5, {0, 1, 0}, k_eye_rfu,
+                    k_at_rfu);
+    expectChaseShot(chaseShotAt({older, newer_after}), older, 0.5, {0, 1, 0}, k_eye_rfu, k_at_rfu);
+}
+
+TEST(CameraTrackShotChaseTest, AnotherOwnersRoundIsIgnoredAndNoOwnRoundGivesNoShot) {
+    ProjectileState const mine = flyingRound(k_owner, 1, tickFromNanos(0), {0, 0, 0});
+    ProjectileState const theirs = flyingRound(9, 99, tickFromNanos(0), {50'000, 0, 0});
+    expectChaseShot(chaseShotAt({theirs, mine}), mine, 0.5, {0, 1, 0}, k_eye_rfu, k_at_rfu);
+    EXPECT_FALSE(chaseShotAt({theirs}).has_value());
+    EXPECT_FALSE(chaseShotAt({}).has_value());
+}
+
+TEST(CameraTrackShotChaseTest, ARoundSpawnedAtTheKeyTickCountsOneTickLaterDoesNot) {
+    ProjectileState const at_key =
+        flyingRound(k_owner, 1, tickFromNanos(7 * k_physics_tick_ns), {0, 0, 0});
+    ProjectileState const after_key =
+        flyingRound(k_owner, 1, tickFromNanos(8 * k_physics_tick_ns), {0, 0, 0});
+    expectChaseShot(chaseShotAt({at_key}), at_key, 0.5, {0, 1, 0}, k_eye_rfu, k_at_rfu);
+    EXPECT_FALSE(chaseShotAt({after_key}).has_value());
+}
+
+TEST(CameraTrackShotChaseTest, AVerticalFlightTakesWorldXAsRight) {
+    ProjectileState const r =
+        makeRound(k_owner, 1, tickFromNanos(0), {0, 0, 0}, {0, 0, 3000}, {0, 0, 200'000});
+    auto const shot = chaseShotAt({r});
+    expectChaseShot(shot, r, 0.5, {0, 0, 1}, k_eye_rfu, k_at_rfu);
+    ASSERT_TRUE(shot.has_value());
+    EXPECT_NEAR(shot->pose.position_mm.x - roundAnchor(r, 0.5).x, k_eye_rfu.x, k_tol);
+}
+
+TEST(CameraTrackShotChaseTest, BelowTheMinimumSpeedTheFrameComesFromTheLastMove) {
+    auto const slow = static_cast<double>(std::llround(std::ceil(k_chase_min_speed_mm_s)) - 1);
+    // The velocity points along +y, the last move along +x: the move wins.
+    ProjectileState const r =
+        makeRound(k_owner, 1, tickFromNanos(0), {0, 0, 0}, {2000, 0, 0}, {0, slow, 0});
+    expectChaseShot(chaseShotAt({r}), r, 0.5, {1, 0, 0}, k_eye_rfu, k_at_rfu);
+}
+
+TEST(CameraTrackShotChaseTest, AtTheMinimumSpeedTheFrameComesFromTheVelocity) {
+    auto const fast = static_cast<double>(std::llround(std::ceil(k_chase_min_speed_mm_s)));
+    ProjectileState const r =
+        makeRound(k_owner, 1, tickFromNanos(0), {0, 0, 0}, {2000, 0, 0}, {0, fast, 0});
+    expectChaseShot(chaseShotAt({r}), r, 0.5, {0, 1, 0}, k_eye_rfu, k_at_rfu);
+}
+
+TEST(CameraTrackShotChaseTest, ASlowRoundThatDidNotMoveGivesNoShot) {
+    auto const slow = static_cast<double>(std::llround(std::ceil(k_chase_min_speed_mm_s)) - 1);
+    ProjectileState const r =
+        makeRound(k_owner, 1, tickFromNanos(0), {500, 500, 500}, {500, 500, 500}, {0, slow, 0});
+    EXPECT_FALSE(chaseShotAt({r}).has_value());
+}
+
+TEST(CameraTrackShotChaseTest, AChaseToPoseBlendMixesWithTheRoundAndIsThePoseWithoutIt) {
+    CameraTrack const t = track(
+        "chase @0 4 eye 0,-1000,0 at 0,1000,0 fov 60\n"
+        "pose @1000 linear 1000 eye 9000,9000,2000 at 9000,12000,2000 fov 100\n");
+    std::int64_t const now = 1500 * k_ms;
+    TickPoint const shown = tickFromNanos(5000 * k_ms);  // the chase key's tick lies after 0
+    ProjectileState const r = flyingRound(k_owner, 1, tickFromNanos(0), {1000, 2000, 3000});
+    auto const [chase_eye, chase_at] =
+        chaseEyeTarget(r, 0.5, {0, 1, 0}, {0, -1000, 0}, {0, 1000, 0});
+    Vec3d const pose_eye{9000, 9000, 2000};
+    Vec3d const pose_at{9000, 12000, 2000};
+    auto const mixed = cameraTrackShot(t, now, {}, {r}, shown, 0.5, k_default_fov);
+    ASSERT_TRUE(mixed.has_value());
+    expectPoseNear(mixed->pose, lookAt(chase_eye + ((pose_eye - chase_eye) * 0.5),
+                                       chase_at + ((pose_at - chase_at) * 0.5)));
+    EXPECT_NEAR(mixed->fov_deg, 80.0, k_tol);
+    auto const alone = cameraTrackShot(t, now, {}, {}, shown, 0.5, k_default_fov);
+    ASSERT_TRUE(alone.has_value());
+    expectPoseNear(alone->pose, lookAt(pose_eye, pose_at));
+    EXPECT_NEAR(alone->fov_deg, 100.0, k_tol);
 }
 
 }  // namespace
