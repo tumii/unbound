@@ -119,6 +119,15 @@ using VoiceMenuStep = std::variant<VoiceMenuMiss, VoiceMenuDescend, VoiceMenuSay
 /// \pre voiceCallWellFormed(call).
 [[nodiscard]] std::string voiceChatText(VoiceCall call);
 
+/// \brief The label a voice-menu cell shows for a leaf saying `call`. Pure.
+/// \pre voiceCallWellFormed(call).
+/// \detail A short label for seven lines, independent of the call's arguments, audience and
+///   placement: k_too_bad "Too bad!", k_best_you_can "Is that your best?", k_will_capture
+///   "I'll capture!", k_clear_enemy_stand "Clear their stand!", k_grab_time_query "Grab time?",
+///   k_enemy_stand_clear "Enemy stand clear", k_spot_capper "Spot the capper!". For every other
+///   call: voiceCallText(call). Chat (voiceChatText) always uses voiceCallText, never this.
+[[nodiscard]] std::string voiceMenuLabel(VoiceCall call);
+
 /// \brief One drawn row of an open page.
 /// \detail `letter` is the canonical key ('0' for the digit row); `key` is what the player
 ///   presses (the bound key's name); `label` is the row text.
@@ -145,9 +154,9 @@ struct VoiceMenuView {
 ///   except the digit row (one row, letter '0', for '0'..'9'), in the order grid letters by
 ///   k_voice_grid_letters index, then Y, then N, then the digit row. Row key: grid_keys[index]
 ///   for a grid letter ("-" when that string is empty), "Y", "N", "0-9" for the digit row. Row
-///   label: a line leaf's voiceCallText of its call; a page's label as in the title, except
+///   label: a line leaf's voiceMenuLabel of its call; a page's label as in the title, except
 ///   "From <word>" for a "VR<to><from>" row; W "Unready" when own_ready, else "Ready"; Y "Vote
-///   yes", N "Vote no"; the digit row voiceCallText of its step-0 leaf + " [1-9: 5-45 s]"
+///   yes", N "Vote no"; the digit row voiceMenuLabel of its step-0 leaf + " [1-9: 5-45 s]"
 ///   (built from k_voice_time_steps and k_voice_time_step_s).
 [[nodiscard]] VoiceMenuView voiceMenuView(
     std::string_view path, VoiceMenuAvailability const& available,

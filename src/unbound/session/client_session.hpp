@@ -142,8 +142,9 @@ namespace unbound {
 ///   profiling, session_profile stays null.
 ///   `voice_buffer` (nullable: no voice requests) carries the player's VoiceRequests; a new
 ///   request_id is handled once. It is sent as a reliable k_voice_call; each received k_voice_line
-///   publishes voiceChatLine through publishChatLine and pushes its voiceLineSound over the
-///   client's current world agents to the live spool's sounds.
+///   that is voiceDeliveryShown publishes voiceChatLine through publishChatLine and pushes its
+///   voiceLineSound over the client's current world agents to the live spool's sounds; any other
+///   is dropped (no chat line, no sound).
 ///   `poll_buffer` (nullable: no poll actions) carries the player's PollActionRequests; a new
 ///   request_id is handled once and sent to the server as a reliable k_poll_action. Each received
 ///   k_poll_state is published as `SessionView::poll` with the receive time; a reconnect and a
