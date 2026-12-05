@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "src/unbound/config/game_config.hpp"
+#include "src/unbound/render/hud_element_style.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/session_types.hpp"
 #include "src/unbound/shell/connect_progress.hpp"
@@ -43,7 +44,10 @@ void drawModalDim();
 inline constexpr float k_voice_menu_font_px = 10.0f;
 
 /// \brief Draws the open voice menu as one input-transparent ImGui window over `rect` (logical
-///   UI px) at k_voice_menu_font_px: the HUD panel background (k_hud_panel_bg_alpha); the title
+///   UI px) at k_voice_menu_font_px: the window's background is style.fill when set, else the HUD
+///   panel plate (k_hud_panel_bg_alpha); with style.border_px > 0 it has a style.border_px
+///   outline in style.border, else the default window border. Keys draw in style.key, cells in
+///   style.cell, empty positions in style.empty_cell. Then the title
 ///   row; three grid rows of five cells, each two text lines tall, the cell at index r * 5 + c
 ///   holding the view row whose ui::voiceGridIndex(letter) is that index ("[key] label" wrapped
 ///   at spaces to the cell width over at most two lines, the rest dropped and marked, an
@@ -55,29 +59,32 @@ inline constexpr float k_voice_menu_font_px = 10.0f;
 ///   rect's top padding, so the title, the grid and the extra row need 2 * padding + 8 lines
 ///   (120 px at the default 8 px padding). A cell's text box is floor((W - 4 * 3) / 5) px wide,
 ///   W the width between the window paddings, and the boxes are 3 px apart from the left
-///   padding, all on whole logical px: 76 px cells in the default 408 px element, which hold 14
-///   characters a line. "[key]" is never broken, also when the key name holds a space
-///   ("[Mouse 4]"), and is drawn in an amber accent, the label in the ImGui text colour. When
+///   padding, all on whole logical px: 76 px cells in the default 408 px element. A cell's text
+///   wraps over at most two lines where ImGui's word wrap (ImFont::CalcWordWrapPosition) breaks
+///   the "[key] label" text, never inside "[key]": "[key]" is never broken, also when the key name
+///   holds a space
+///   ("[Mouse 4]"), and is drawn in style.key, the label in the ImGui text colour. When
 ///   text is dropped after a cell's second line, that line ends with a truncation mark: U+2026
 ///   when the UI font has the glyph, else "..."; when the line and the mark together are wider
 ///   than the cell, the line is cut back to its last whole space-bounded word, or the last
 ///   hyphen-ended part of a word with its hyphen kept, that fits with the mark ("the best you"
 ///   draws "the best...", "the flag-grab" draws "the flag-..."), and by whole characters only
 ///   when no such break fits, so the mark stays inside the cell. Trailing spaces before the
-///   mark are removed. The first line carries no mark, and line wrapping itself breaks at
-///   spaces only, never at a hyphen. A cell with a row has a dark backdrop, an
-///   empty cell a fainter one, so all fifteen positions show on every page; the backdrops are
-///   snapped to device pixels (ImGuiIO::DisplayFramebufferScale), so the gaps between them are
-///   the same number of device pixels across a row (max(1, floor(2 * scale))) and between the
-///   grid rows (max(1, floor(scale))); an empty view (no title, no rows) draws the box with fifteen
-///   empty cells. Called by main.cpp after the chat overlay when FrameLabels::voice_menu is set
-///   and voiceMenuElement(active layout) is enabled, with resolveHudRect of that element; by the
-///   scene viewer the same way.
-void drawVoiceMenu(ui::VoiceMenuView const& view, render::HudRect rect);
+///   mark are removed. The first line carries no mark. A cell with a row has a style.cell
+///   backdrop, an empty cell a style.empty_cell one, so all fifteen positions show on every page;
+///   the backdrops are snapped to device pixels (ImGuiIO::DisplayFramebufferScale), so the gaps
+///   between them are the same number of device pixels across a row (max(1, floor(2 * scale))) and
+///   between the grid rows (max(1, floor(scale))); an empty view (no title, no rows) draws the box
+///   with fifteen empty cells. Called by main.cpp after the chat overlay when
+///   FrameLabels::voice_menu is set and voiceMenuElement(active layout) is enabled, with
+///   resolveHudRect of that element; by the scene viewer the same way.
+void drawVoiceMenu(ui::VoiceMenuView const& view, render::HudRect rect,
+                   render::VoiceBoxStyle const& style);
 
 /// \brief Draws the poll panel as one input-transparent ImGui window over `rect` (logical UI
-///   px) at the HUD caption font (render::k_hud_row_caption_font_px): the HUD panel background,
-///   then the title row with `own` right-aligned, then the question wrapped at spaces to the
+///   px) at the HUD caption font (render::k_hud_row_caption_font_px). Background and outline as
+///   drawVoiceMenu's from `style`; the panel's own colours are unchanged. It draws
+///   the title row with `own` right-aligned, then the question wrapped at spaces to the
 ///   width over as many rows as it needs (a question that fits draws on one row; a single word
 ///   wider than the row is clipped at its right edge), then for a vote the bar
 ///   (render::k_hud_row_bar_h_px tall), counts and time on one row (time right-aligned), for a
@@ -90,7 +97,8 @@ void drawVoiceMenu(ui::VoiceMenuView const& view, render::HudRect rect);
 ///   after `marker` cells, over the bar's height plus 2 px each side. Called by main.cpp when
 ///   FrameLabels::poll_panel is set and voiceMenuElement(active layout) is enabled, with
 ///   resolveHudRect of that element; by the scene viewer the same way.
-void drawPollPanel(ui::PollPanelView const& view, render::HudRect rect);
+void drawPollPanel(ui::PollPanelView const& view, render::HudRect rect,
+                   render::VoiceBoxStyle const& style);
 
 /// \brief The kill-cam label and countdown's font size, as a multiple of the HUD font.
 inline constexpr float k_killcam_label_font_scale = 1.5f;

@@ -73,12 +73,39 @@ void drawMapLoadBox(std::string const& title, std::vector<std::string> const& li
 
 namespace {
 
-/// \brief The colour of a voice-menu key ("[W]"), set off against the label's text colour.
-constexpr ImU32 k_voice_key_color = IM_COL32(255, 191, 64, 255);
-/// \brief The backdrop of a grid cell that holds a row: a dark keycap the 10 px text reads on.
-constexpr ImU32 k_voice_cell_color = IM_COL32(0, 0, 0, 120);
-/// \brief The backdrop of a grid cell without a row: faint, so the keyboard shape holds.
-constexpr ImU32 k_voice_empty_cell_color = IM_COL32(0, 0, 0, 40);
+/// \brief `c` as an ImGui packed colour.
+ImU32 voiceColorU32(render::HudColor const& c) { return IM_COL32(c.r, c.g, c.b, c.a); }
+
+/// \brief Opens the input-transparent, undecorated ImGui window `name` over `rect` with the
+///   background and outline of `style`: style.fill when set, else the HUD panel plate
+///   (k_hud_panel_bg_alpha); a style.border_px outline in style.border when border_px > 0, else
+///   the default window border. The caller ends the window.
+void beginVoiceBoxWindow(char const* name, render::HudRect rect,
+                         render::VoiceBoxStyle const& style) {
+    ImGui::SetNextWindowPos(ImVec2(rect.x, rect.y), ImGuiCond_Always, ImVec2(0.0f, 0.0f));
+    ImGui::SetNextWindowSize(ImVec2(rect.w, rect.h), ImGuiCond_Always);
+    int colors = 0;
+    int vars = 0;
+    if (style.fill.has_value()) {
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, voiceColorU32(*style.fill));
+        ++colors;
+    } else {
+        ImGui::SetNextWindowBgAlpha(k_hud_panel_bg_alpha);
+    }
+    if (style.border_px > 0.0f) {
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, style.border_px);
+        ImGui::PushStyleColor(ImGuiCol_Border, voiceColorU32(style.border));
+        ++vars;
+        ++colors;
+    }
+    ImGui::Begin(name, nullptr,
+                 ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+                     ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoInputs |
+                     ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing);
+    ImGui::PopStyleColor(colors);
+    ImGui::PopStyleVar(vars);
+}
+
 /// \brief The gap between two grid cells' text boxes, px.
 constexpr float k_voice_cell_gap_px = 3.0f;
 /// \brief The gap between two neighbouring cell backdrops in a row, px.
@@ -102,13 +129,14 @@ char const* voiceLineEnd(ImFont* font, float font_px, char const* line, char con
     return std::max(font->CalcWordWrapPosition(font_px, line, end, width), word_end);
 }
 
-/// \brief Draws [`begin`, `end`) at (`x`, `y`): the part before `key_end` in k_voice_key_color,
-///   the rest in `label_color`. Returns the x after the text.
+/// \brief Draws [`begin`, `end`) at (`x`, `y`): the part before `key_end` in `key_color`, the
+///   rest in `label_color`. Returns the x after the text.
 float drawVoiceText(ImDrawList* draw_list, ImFont* font, float font_px, float x, float y,
-                    ImU32 label_color, char const* begin, char const* key_end, char const* end) {
+                    ImU32 key_color, ImU32 label_color, char const* begin, char const* key_end,
+                    char const* end) {
     char const* const split = std::clamp(key_end, begin, end);
     if (split > begin) {
-        draw_list->AddText(font, font_px, ImVec2(x, y), k_voice_key_color, begin, split);
+        draw_list->AddText(font, font_px, ImVec2(x, y), key_color, begin, split);
         x += font->CalcTextSizeA(font_px, FLT_MAX, 0.0f, begin, split).x;
     }
     if (end > split) {
@@ -143,14 +171,10 @@ std::string voiceCutLine(ImFont* font, float font_px, char const* line, char con
 
 }  // namespace
 
-void drawVoiceMenu(ui::VoiceMenuView const& view, render::HudRect rect) {
-    ImGui::SetNextWindowPos(ImVec2(rect.x, rect.y), ImGuiCond_Always, ImVec2(0.0f, 0.0f));
-    ImGui::SetNextWindowSize(ImVec2(rect.w, rect.h), ImGuiCond_Always);
-    ImGui::SetNextWindowBgAlpha(k_hud_panel_bg_alpha);
-    ImGui::Begin("##voice_menu", nullptr,
-                 ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
-                     ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoInputs |
-                     ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing);
+void drawVoiceMenu(ui::VoiceMenuView const& view, render::HudRect rect,
+                   render::VoiceBoxStyle const& style) {
+    beginVoiceBoxWindow("##voice_menu", rect, style);
+    ImU32 const key_color = voiceColorU32(style.key);
     ImDrawList* const draw_list = ImGui::GetWindowDrawList();
     ImFont* const font = ImGui::GetFont();
     float const font_px = k_voice_menu_font_px;
@@ -200,7 +224,7 @@ void drawVoiceMenu(ui::VoiceMenuView const& view, render::HudRect rect) {
             ImVec2((device(x) - bleed_device) / scale, device(y) / scale),
             ImVec2((device(x + pitch) - bleed_device - gutter_device) / scale,
                    (device(y + cell_h) - row_gap_device) / scale),
-            cells[i] != nullptr ? k_voice_cell_color : k_voice_empty_cell_color);
+            voiceColorU32(cells[i] != nullptr ? style.cell : style.empty_cell));
         if (cells[i] == nullptr) continue;
         std::string const text = "[" + cells[i]->key + "] " + cells[i]->label;
         char const* const text_end = text.data() + text.size();
@@ -218,8 +242,8 @@ void drawVoiceMenu(ui::VoiceMenuView const& view, render::HudRect rect) {
                     voiceCutLine(font, font_px, line, line_end, cut_mark, cell_w);
                 draw_list->AddText(font, font_px, ImVec2(x, line_y), text_color, cut.c_str());
             } else {
-                drawVoiceText(draw_list, font, font_px, x, line_y, text_color, line, key_end,
-                              line_end);
+                drawVoiceText(draw_list, font, font_px, x, line_y, key_color, text_color, line,
+                              key_end, line_end);
             }
             line = next;
         }
@@ -233,8 +257,8 @@ void drawVoiceMenu(ui::VoiceMenuView const& view, render::HudRect rect) {
         for (ui::VoiceMenuRow const* const row : extra) {
             std::string const text = "[" + row->key + "] " + row->label;
             char const* const key_end = text.data() + row->key.size() + 2;
-            x = drawVoiceText(draw_list, font, font_px, x, y + 1.0f, text_color, text.data(),
-                              key_end, text.data() + text.size()) +
+            x = drawVoiceText(draw_list, font, font_px, x, y + 1.0f, key_color, text_color,
+                              text.data(), key_end, text.data() + text.size()) +
                 k_voice_extra_gap_px;
         }
         draw_list->PopClipRect();
@@ -292,14 +316,9 @@ void drawPollBar(ImDrawList* draw_list, ui::PollBar const& bar, float x, float y
 }  // namespace
 
 // ISSUE 26-11-11-03 Poll panel: open cells barely differ from the panel; several states unstaged
-void drawPollPanel(ui::PollPanelView const& view, render::HudRect rect) {
-    ImGui::SetNextWindowPos(ImVec2(rect.x, rect.y), ImGuiCond_Always, ImVec2(0.0f, 0.0f));
-    ImGui::SetNextWindowSize(ImVec2(rect.w, rect.h), ImGuiCond_Always);
-    ImGui::SetNextWindowBgAlpha(k_hud_panel_bg_alpha);
-    ImGui::Begin("##poll_panel", nullptr,
-                 ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
-                     ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoInputs |
-                     ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing);
+void drawPollPanel(ui::PollPanelView const& view, render::HudRect rect,
+                   render::VoiceBoxStyle const& style) {
+    beginVoiceBoxWindow("##poll_panel", rect, style);
     ImDrawList* const draw_list = ImGui::GetWindowDrawList();
     ImFont* const font = ImGui::GetFont();
     float const font_px = render::k_hud_row_caption_font_px;
