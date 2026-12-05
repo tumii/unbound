@@ -766,6 +766,7 @@ class Frame {
         context.announcements =
             ui::announcementsFrom(match.events, roster, bots, m_s.assembly.bot_suit_memory,
                                   match.local_team, m_in.epoch_now_ns, m_s.palette);
+        foldVoiceTimers(&m_s.voice_timers, *m_view.chat);
         context.event_log =
             ui::eventLogFrom(match.events, roster, bots, m_s.assembly.bot_suit_memory,
                              *m_view.stats, match.local_agent_id, match.local_team,
