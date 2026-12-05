@@ -1360,6 +1360,11 @@ Settings: 3D, 1280x720, default input bindings unless a step rebinds; `./play --
   2. Start a vote (`/vote map drop`), then press V. Correct: "[Y] Vote yes" and "[N] Vote no" are visible in the open menu, and V Y / V N vote.
   3. Set `bind_voice_mid_2 = K` in the input tab and press V B K. Correct: Shazbot to the team, the Basics page shows "[K] Shazbot", chat still shows "[VBS] Shazbot". Then bind a grid key to a long name (Mouse 4): its rows stay inside the box.
   4. Wrong: R still toggling Ready; the old letter S still saying the line after the rebind.
+- P-VGS-09 Short grid labels (fresh `UNBOUND_CONFIG_DIR`; 1280x720 windowed, then borderless 1920x1080):
+  1. Press V T. Correct: "[A] Too bad!" and "[B] Is that / your best?" whole, no "...". V T A: chat "[VTA] Awww, that's too bad!".
+  2. Host picks capper: V R shows "[R] I'll / capture!" and "[F] Clear / their stand!". Joiner picks offense: V R shows "[F] Grab time?" (one line, touching the cell's right edge is expected) and "[C] Enemy / stand clear"; V R F: chat "[VRF] What is the flag-grab time?".
+  3. Joiner switches to defense, then on flag: V R shows "[F] Spot the / capper!" both times.
+  4. Wrong: any of these cells ending in "...", a short label in chat. Over-corrected: other cells changed, chat shortened.
 
 ## NET Netcode
 Settings: two real machines on a LAN where possible, else `--host` + `--connect 127.0.0.1`; local `./play` runs the 60 ms simulated-ping client path. Two instances on one machine need different configs (`UNBOUND_CONFIG_DIR=/tmp/ub2 ./play --connect ...`).
