@@ -221,12 +221,6 @@ struct HudSpotPing {
     Color color{255, 255, 255, 255};
 };
 
-// Everything every HUD panel below needs, bundled so each function takes
-// one parameter instead of a dozen loose ones. `snapshot` already carries
-// most of it (position/velocity/armor/energy/suit_type/weapons/current_slot/
-// slot_cooldown_remaining); the rest is render-loop-local state that
-// has no business living on PlayerState (app_mode, the not-yet-committed
-// pending_suit_type, fps, live profiles).
 /// \brief One voice-timer row as the HUD draws it (shell::voiceTimerRows).
 struct HudVoiceTimer {
     std::uint64_t speaker = 0;
@@ -236,6 +230,13 @@ struct HudVoiceTimer {
     float alpha = 1.0f;             ///< 1 while counting, then down to 0 over the fade
     bool operator==(HudVoiceTimer const&) const = default;
 };
+
+// Everything every HUD panel below needs, bundled so each function takes
+// one parameter instead of a dozen loose ones. `snapshot` already carries
+// most of it (position/velocity/armor/energy/suit_type/weapons/current_slot/
+// slot_cooldown_remaining); the rest is render-loop-local state that
+// has no business living on PlayerState (app_mode, the not-yet-committed
+// pending_suit_type, fps, live profiles).
 
 struct HudState {
     // Whose state the per-player panels show: the ego's own, or the agent a
