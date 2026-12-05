@@ -141,7 +141,11 @@ inline constexpr EntityLighting k_lit_entity_lighting{0.65f,        0.65f, 0.35f
 ///   interpolated tube normal, of length 1 / radius; `p` the model position; `c` the camera in
 ///   that frame, `v_camera` from the vertex stage; `dx`, `dy` the screen-space derivatives of `p`;
 ///   `view.xyz` plays no part), the colour
-///   `mix(palette[k_primary], palette[k_emissive], w)` and its emissive term times `w`; every other
+///   `mix(palette[k_primary], palette[k_emissive], w)`, the highlight strength
+///   `mix(tone_specular[k_primary], tone_specular[k_emissive], w)` and the emissive term
+///   `mix(E(k_primary), E(k_emissive), w)`, `E(t)` the emissive term a tone-`t` fragment at that
+///   point would have (in `hue(palette[t])`), so at `w` 0 it shades exactly as a
+///   `k_primary` fragment; every other
 ///   fragment of that draw is unchanged. A fragment whose vertex tone has `k_tone_self_glow_bit`
 ///   (render/entity_vertex.hpp) adds `hue(palette[tone]) * glow.x * k_tone_self_glow_weight *
 ///   rim_weight` to its emissive term, whatever `tone_glow[tone]`; a mail fragment drawn as a skin

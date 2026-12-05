@@ -60,10 +60,13 @@
 // whatever its tone bits, as render/entity_shader_uniforms.hpp states.
 //
 // Tube stripe (7) is not a mail pattern either: the draw is a striped tube skin, and a fragment
-// whose palette index is 3 (the stripe) takes palette[0] mixed to palette[3] by
-// tubeStripeEdgeWeight(tubeStripeFaceOnPx(...)) * tubeStripeFacingWeight(tubeStripeFacing(...))
-// and its emissive term times that weight, from the interpolated tube normal, the model position,
-// v_camera and the model position's screen derivatives. A stripe draws only where the tube faces
+// whose palette index is 3 (the stripe) shades as the blend, by the weight w =
+// tubeStripeEdgeWeight(tubeStripeFaceOnPx(...)) * tubeStripeFacingWeight(tubeStripeFacing(...)),
+// of a tone-0 (body) fragment and a tone-3 (stripe) fragment at the same point: colour
+// mix(palette[0], palette[3], w), highlight strength mix(tone_specular[0], tone_specular[3], w),
+// emissive term mix(body's, stripe's, w), each in its own palette hue. So at w 0 it shades exactly
+// as the tube's body. w comes from the interpolated tube normal, the model position, v_camera and
+// the model position's screen derivatives. A stripe draws only where the tube faces
 // the camera by more than k_tube_stripe_facing_start, so none reaches the outline, and it fades
 // where it would be under k_tube_stripe_fade_end_px wide face-on. view.xyz plays no part in it.
 // render/tube_skin.hpp tubeStripeFaceOnPx, tubeStripeEdgeWeight, tubeStripeFacing and
@@ -369,6 +372,12 @@ float tubeStripeFacingWeight(float facing) {
     return share * share * (3.0 - 2.0 * share);
 }
 
+// `c` divided by its peak channel, zero when that is not positive.
+vec3 paletteHue(vec3 c) {
+    float peak = max(max(c.r, c.g), c.b);
+    return peak > 0.0 ? c / peak : vec3(0.0);
+}
+
 // The unit half vector of unit `a` and `b`, zero when they cancel.
 vec3 halfVector(vec3 a, vec3 b) {
     vec3 sum = a + b;
@@ -434,6 +443,7 @@ void main() {
         return;
     }
     float stripe_edge = 1.0;
+    vec3 glow_color = color.rgb;
     if (skin_pattern == k_skin_tube_stripe && tone == 3u) {
         stripe_edge = tubeStripeEdgeWeight(tubeStripeFaceOnPx(v_normal, v_model_position, v_camera,
                                                               stripe_dx, stripe_dy)) *
@@ -457,7 +467,7 @@ void main() {
         skin_sample = vec4(mix(1.0, skin_sample.x, cap), cap * skin_sample.yz, skin_sample.w);
         skin_cap = cap;
     }
-    float emissive_scale = ember * stripe_edge;
+    float emissive_scale = ember;
     float specular_scale = 1.0;
     vec3 seam_glow = vec3(0.0);
     if ((v_tone & 4u) != 0u && skin_pattern != k_skin_none) {
@@ -490,7 +500,7 @@ void main() {
     float lambert = max(dot(n, light_dir), 0.0);
     float ambient = u.light.x + (u.light.y - u.light.x) * (n.z * 0.5 + 0.5);
     float highlight = 0.0;
-    float specular = u.tone_specular[tone] * specular_scale;
+    float specular = mix(u.tone_specular[0], u.tone_specular[tone], stripe_edge) * specular_scale;
     if (specular > 0.0 && dot(u.view.xyz, u.view.xyz) > 0.0) {
         vec3 half_sum = light_dir + u.view.xyz;
         float half_length = length(half_sum);
@@ -506,7 +516,6 @@ void main() {
         exposed *= (1.0 + exposed_peak / (u.exposure.y * u.exposure.y)) / (1.0 + exposed_peak);
     }
     vec3 lit = min(exposed + highlight * scene_key, vec3(1.0));
-    float peak_channel = max(max(color.r, color.g), color.b);
     float rim_exponent = length(u.glow.yzw);
     float rim_weight = 1.0;
     if (rim_exponent > 0.0) {
@@ -514,8 +523,9 @@ void main() {
             pow(max(1.0 - abs(dot(n, u.glow.yzw / rim_exponent)), 0.0), rim_exponent);
     }
     float self_glow = (v_tone & 0x40u) != 0u ? k_tone_self_glow_weight : 0.0;
-    vec3 emissive = peak_channel > 0.0
-                        ? color.rgb / peak_channel * (u.glow.x * (u.tone_glow[tone] + self_glow) * rim_weight * emissive_scale)
-                        : vec3(0.0);
+    float emissive_unit = u.glow.x * rim_weight * emissive_scale;
+    vec3 emissive = mix(paletteHue(u.palette[0].rgb) * ((u.tone_glow[0] + self_glow) * emissive_unit),
+                        paletteHue(glow_color) * ((u.tone_glow[tone] + self_glow) * emissive_unit),
+                        stripe_edge);
     out_color = vec4(lit + emissive + seam_glow, color.a);
 }
