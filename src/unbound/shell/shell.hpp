@@ -271,9 +271,13 @@ struct ShellOutputs {
 ///   5. updateHotReload (a changed spectator layout ends the HUD drags); advanceSubTick at the
 ///      frame's time scale (or `in.sub_tick_override` clamped to [0, 1] when set, without
 ///      reading or updating the remembered sub-tick fraction, so a later unset frame continues
-///      from the last unset frame's); stepSpectatorCamera toward the follow camera on its target
-///      (followCameraPose); the announce and event-log feeds; assembleFrame (context.match null:
-///      the app fills the match HUD view in), then, in a replay with active playback
+///      from the last unset frame's); in a replay with active playback and `session.camera_track`
+///      set and not released, a `trackPovAgent` X at `displayedRecordingNs(view.replay_playback,
+///      sub_tick_frac)` puts the spectator camera in `followInstant(X, k_first)` unless it already
+///      follows X in first person (this is not a release); stepSpectatorCamera toward the follow
+///      camera on its target (followCameraPose); the announce and event-log feeds; assembleFrame
+///      (context.match null: the app fills the match HUD view in), then, in a replay with active
+///      playback
 ///      (`view.replay_playback.active`) and `session.camera_track` set and not released
 ///      (`state.camera_track.released`), a track shot
 ///      (`cameraTrackShot` at `displayedRecordingNs(view.replay_playback, sub_tick_frac)`, default

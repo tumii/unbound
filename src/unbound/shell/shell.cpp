@@ -723,6 +723,18 @@ class Frame {
                 ? std::clamp(*m_in.sub_tick_override, 0.0, 1.0)
                 : advanceSubTick(m_s.assembly, toNanos(local_view.world_tick), m_in.now_ns,
                                  tick_wall_ns);
+        if (m_session.replay_mode && m_session.camera_track && !m_s.camera_track.released &&
+            m_view.replay_playback.active) {
+            std::optional<std::uint64_t> const pov_agent =
+                trackPovAgent(*m_session.camera_track,
+                              displayedRecordingNs(m_view.replay_playback, sub_tick_frac));
+            ui::SpectatorCamera& spectator = m_s.cameras.spectator_camera;
+            if (pov_agent && !(spectator.mode() == ui::SpectatorMode::k_follow &&
+                               spectator.target() == pov_agent &&
+                               spectator.followView() == ui::FollowView::k_first)) {
+                spectator.followInstant(*pov_agent, ui::FollowView::k_first);
+            }
+        }
 
         CameraPose const& top_view_pose = m_top_view_pose;
         SpectatorStepContext step_context;
