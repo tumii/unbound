@@ -445,11 +445,9 @@ TEST(ParseSceneReplayArgs, MalformedRouteAgentIsInvalid) {
     }
 }
 
-// "-1" is refused; whether as not a decimal integer or as no agent -1 the header leaves open.
+// "-1" is a decimal integer outside [0, agents.size()).
 TEST(ParseSceneReplayArgs, NegativeRouteAgentIndexIsRefused) {
-    std::string const error = errorOf(with(base(), {"--route-agent", "-1=a"}));
-    EXPECT_TRUE(error == "invalid --route-agent '-1=a'" || error == "--route-agent: no agent -1")
-        << error;
+    EXPECT_EQ(errorOf(with(base(), {"--route-agent", "-1=a"})), "--route-agent: no agent -1");
 }
 
 TEST(ParseSceneReplayArgs, RouteAgentIndexMustBeBelowTheAgentCount) {
