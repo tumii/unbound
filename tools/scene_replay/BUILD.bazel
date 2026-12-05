@@ -42,14 +42,18 @@ cc_library(
         "//src/unbound/net",
         "//src/unbound/replay:format",
         "//src/unbound/replay:recording_session",
+        "//src/unbound/route",
+        "//src/unbound/route:follow",
         "//src/unbound/rules:match",
         "//src/unbound/rules:spawn_state",
         "//src/unbound/server:game_host",
         "//src/unbound/world:map_data",
+        "//src/unbound/world:spawn_surface",
         "//tools/scene_viewer:scene_digest",
         "//tools/scene_viewer:scene_runner",
         "//tools/scene_viewer:scene_script",
         "//unbound/common:color",
+        "//unbound/common:units",
         "//unbound/game:bot_name",
         "//unbound/game:game_mode",
         "//unbound/game:match_phase",
@@ -63,7 +67,10 @@ cc_library(
 cc_test(
     name = "scene_replay_run_test",
     srcs = ["scene_replay_run_test.cc"],
-    data = ["//maps:t2_katabatic_ubdmap"],
+    data = [
+        "//maps:katabatic_ta_ubdmap",
+        "//maps:t2_katabatic_ubdmap",
+    ],
     deps = [
         ":scene_replay_args",
         ":scene_replay_run",
@@ -74,7 +81,11 @@ cc_test(
         "//src/unbound/replay:format",
         "//src/unbound/replay:playback",
         "//src/unbound/replay:summary",
+        "//src/unbound/route",
+        "//src/unbound/route:follow",
+        "//src/unbound/rules:spawn_state",
         "//src/unbound/world:map_data",
+        "//src/unbound/world:spawn_surface",
         "//tools/scene_viewer:scene_map",
         "//tools/scene_viewer:scene_runner",
         "//tools/scene_viewer:scene_script",
@@ -86,6 +97,7 @@ cc_test(
         "//unbound/game:game_mode",
         "//unbound/game:match_phase",
         "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
         "//unbound/state:agent_identity",
         "//unbound/state:flag",
         "//unbound/state:world",
@@ -106,9 +118,38 @@ cc_binary(
         ":scene_replay_run",
         "//src/unbound/config",
         "//src/unbound/config:loadout_config",
+        "//src/unbound/route:file",
         "//src/unbound/world:map_data",
         "//tools/scene_viewer:scene_map",
         "//tools/scene_viewer:scene_runner",
+    ],
+)
+
+# Smoke: each searched route under routes/ run by the binary as `--route-agent 0=` for 100 s on
+# its map; the digest shows the runner's grab and then its capture.
+cc_test(
+    name = "scene_replay_route_smoke_test",
+    srcs = ["scene_replay_route_smoke_test.cc"],
+    # POSIX-only (posix_spawn/waitpid).
+    target_compatible_with = ["@platforms//os:linux"],
+    size = "medium",
+    tags = [
+        "manual",
+        "smoke",
+    ],
+    data = [
+        ":scene_replay",
+        "//maps:dangerous_crossing_t2_ubdmap",
+        "//maps:katabatic_ta_ubdmap",
+        "//maps:raindance_t1_ubdmap",
+        "//routes:route_files",
+    ],
+    deps = [
+        "//src/unbound/route",
+        "//src/unbound/route:file",
+        "@bazel_tools//tools/cpp/runfiles",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
