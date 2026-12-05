@@ -1498,6 +1498,11 @@ cc_library(
 cc_test(
     name = "camera_track_test",
     srcs = ["camera_track_test.cc"],
+    data = [
+        "//tools/capture:examples/demo_a_chase.track",
+        "//tools/capture:examples/demo_b.track",
+        "//tools/capture:examples/demo_b_slowmo.track",
+    ],
     deps = [
         ":camera_track",
         "//src/unbound/render:api",
@@ -1513,6 +1518,7 @@ cc_test(
         "//unbound/kinematics:suit",
         "//unbound/kinematics:tuning",
         "//unbound/state:agent",
+        "//unbound/state:projectile",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
