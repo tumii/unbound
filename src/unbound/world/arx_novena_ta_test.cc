@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The hand-edited default `arx_novena_ta`, probed through loadMap and structureContainsPoint: each
 // base is one podium with a chamfered top edge under a solid main building with a passage under
 // the flag; two inner buildings with frustum roofs and a corridor through both at flag level; four

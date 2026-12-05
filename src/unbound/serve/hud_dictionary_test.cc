@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include <gtest/gtest.h>
 
 #include <cstddef>
@@ -85,17 +87,18 @@ bool hasId(std::string_view id) {
 
 // The type words of HudElementType, as the grammar's `type=` token spells them.
 std::vector<std::string> const k_types = {
-    "panel",         "bar",       "weapons",    "chat",      "fps",      "ping",
-    "debug_vectors", "text",      "line",       "circle",    "keymap",   "minimap",
-    "crosshair",     "score",     "compass",    "announce",  "eventlog", "player_list",
-    "timeline",      "transport", "speed_dial", "voice_menu"};
+    "panel",         "bar",       "weapons",    "chat",       "fps",         "ping",
+    "debug_vectors", "text",      "line",       "circle",     "keymap",      "minimap",
+    "crosshair",     "score",     "compass",    "announce",   "eventlog",    "player_list",
+    "timeline",      "transport", "speed_dial", "voice_menu", "voice_timers"};
 
 // Every key parseHudElement's \detail and HudElement's members name.
 std::vector<std::string> const k_keys = {
-    "type",  "enabled", "anchor", "pivot",       "offset", "size",        "color",     "bg",
-    "fill",  "border",  "font",   "orientation", "label",  "box",         "keys",      "name",
-    "group", "file",    "stat",   "text",        "from",   "to",          "thickness", "radius",
-    "range", "terrain", "shots",  "heading_up",  "set",    "team_border", "team_bg",   "team"};
+    "type", "enabled",     "anchor",  "pivot", "offset",      "size",  "color",
+    "bg",   "fill",        "border",  "font",  "orientation", "label", "box",
+    "keys", "name",        "group",   "file",  "stat",        "text",  "from",
+    "to",   "thickness",   "radius",  "range", "terrain",     "shots", "heading_up",
+    "set",  "team_border", "team_bg", "team",  "timers"};
 
 TEST(HudDictionaryPageTest, SwitchAndDictionaryIdsExist) {
     ASSERT_FALSE(page().empty()) << "config_page.html missing";
@@ -104,12 +107,12 @@ TEST(HudDictionaryPageTest, SwitchAndDictionaryIdsExist) {
 }
 
 TEST(HudDictionaryPageTest, EveryKeyHasARow) {
-    EXPECT_EQ(k_keys.size(), 32u);
+    EXPECT_EQ(k_keys.size(), 33u);
     for (std::string const& key : k_keys) EXPECT_TRUE(hasId("hud-key-" + key)) << key;
 }
 
 TEST(HudDictionaryPageTest, EveryTypeHasARow) {
-    EXPECT_EQ(k_types.size(), 22u);
+    EXPECT_EQ(k_types.size(), 23u);
     for (std::string const& type : k_types) EXPECT_TRUE(hasId("hud-type-" + type)) << type;
 }
 

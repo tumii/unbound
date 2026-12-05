@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Side by side: the three suits standing side by side -- light (agent 1, 2.5 m to the suits' left),
 # medium (the ego, centre) and heavy (agent 2, 2.5 m to the suits' right), all facing +x -- shot
 # from the front at 5 m and at 50 m, at 1280x720 and 1920x1080, with the default suit model (mesh).

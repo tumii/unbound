@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Smoke test, through GameServer as the app drives it: a duel between two humans on the ladder,
 // with short warmup and intermission clocks. Both duelists spawn whenever they may, the second
 // one is killed (killAgent) in every live round, and the match runs to score_limit. Relations

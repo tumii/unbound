@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // resolveProjectileCollisions with a blocking buckler's dome (projectile.hpp "Buckler dome"): a
 // round crossing in front of the wielder beside the body stops on the dome's front cap and is paid
 // by the buckler, whatever its direction; the owner grace, a start inside, the buckler down or in

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Generates the "ubdev_tilt_park" internal test map: flat ground with boxes and wedges tilted by
 pitch_deg and roll_deg.
 

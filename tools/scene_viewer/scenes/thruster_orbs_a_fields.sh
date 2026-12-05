@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Fields of fire and clipping: every suit from the back, the side and the top, 3 m away, mid detail
 # (--suit-model body), at 1280x720 (720p only). Every action is held 800 ms from 0 and shot at 300
 # (idle at 100): idle, up, down, forward, back, left, back_up (on the light the mains fire down and

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #pragma once
 
 // The on-screen fade of repeating grid and height lines: the written definition the terrain and

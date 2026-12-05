@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 load("@rules_python//python:defs.bzl", "py_binary")
@@ -459,6 +461,7 @@ cc_library(
         "//src/unbound/tutorial:shell_state",
         "//src/unbound/config",
         "//src/unbound/render:api",
+        "//src/unbound/render:hud_element_style",
         "//src/unbound/render:hud_layout",
         "//src/unbound/render:hud_row_geometry",
         "//src/unbound/render:visuals",
@@ -468,6 +471,7 @@ cc_library(
         "//src/unbound/ui:join_flow",
         "//src/unbound/ui:poll_panel",
         "//src/unbound/ui:tutorial_view",
+        "//src/unbound/ui:voice_grid",
         "//src/unbound/ui:voice_menu",
         "//src/unbound/world:color_palette",
         "//unbound/common:types",
@@ -732,6 +736,7 @@ cc_test(
         "//src/unbound/input:bindings",
         "//src/unbound/input:keymap",
         "//src/unbound/shell:keys",
+        "//src/unbound/ui:voice_grid",
         "//third_party/sdl3",
         "//unbound/common:suit",
         "//unbound/common:types",
@@ -1130,6 +1135,7 @@ cc_binary(
         "//src/unbound/shell:hot_reload",
         "//src/unbound/shell:hud_state",
         "//src/unbound/shell:spot_pings",
+        "//src/unbound/shell:voice_timers",
         "//src/unbound/shell:hud_weapon_keys",
         "//src/unbound/shell:killcam",
         ":build_stamp",
@@ -1178,6 +1184,7 @@ cc_binary(
         "//src/unbound/render:camera3d",
         "//src/unbound/render:heightfield_pick",
         "//src/unbound/render:hud_common",
+        "//src/unbound/render:hud_element_style",
         "//src/unbound/render:hud_layout",
         "//src/unbound/render:hud_overlay_tuning",
         "//src/unbound/render:mesh_quality",
@@ -2299,6 +2306,7 @@ cc_library(
     deps = [
         "//src/unbound/audio:sound",
         "//src/unbound/audio:sound_types",
+        "//src/unbound/platform:paths",
         "//unbound/game:voice_line",
     ],
 )
@@ -2306,6 +2314,7 @@ cc_library(
 cc_test(
     name = "voice_samples_test",
     srcs = ["voice_samples_test.cc"],
+    data = ["//sounds:voice_samples"],
     deps = [
         ":voice_samples",
         "//unbound/game:voice_line",

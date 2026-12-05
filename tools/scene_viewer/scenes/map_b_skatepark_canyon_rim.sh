@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # P-REN-65 Skatepark canyon rims seen from below the south rim. rim_straight/: free camera at
 # (134 m, -13 m, 25 m) looking at the rim at (134 m, 12 m, 42 m). rim_diagonal/: free camera at
 # (30 m, -40 m, 28 m) looking at (30 m, -22 m, 42 m). rim_border/: free camera at (230 m, 0, 24 m)

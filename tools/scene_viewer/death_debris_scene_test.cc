@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The frame sequence scene_viewer feeds a renderer's DebrisField, reproduced without a GPU.
 // scene_viewer renders only at shot times, after the step of loop tick N / 10, with pose time N ms;
 // a suit falls apart only when an earlier rendered frame drew it. A blast kill (a scene like

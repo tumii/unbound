@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include <fstream>
 #include <map>
 #include <sstream>
@@ -122,6 +124,55 @@ TEST(DefaultInputKeysTest, ShippedInputFileMatchesTheSchemaForTheScreenKeys) {
     GameConfig const d{};
     expectBinding(parsed.config.bind_map, d.bind_map, "bind_map");
     expectBinding(parsed.config.bind_loadout_screen, d.bind_loadout_screen, "bind_loadout_screen");
+}
+
+std::vector<NamedBinding> voiceGridBindings() {
+    return {
+        {"bind_voice_top_1", &GameConfig::bind_voice_top_1},
+        {"bind_voice_top_2", &GameConfig::bind_voice_top_2},
+        {"bind_voice_top_3", &GameConfig::bind_voice_top_3},
+        {"bind_voice_top_4", &GameConfig::bind_voice_top_4},
+        {"bind_voice_top_5", &GameConfig::bind_voice_top_5},
+        {"bind_voice_mid_1", &GameConfig::bind_voice_mid_1},
+        {"bind_voice_mid_2", &GameConfig::bind_voice_mid_2},
+        {"bind_voice_mid_3", &GameConfig::bind_voice_mid_3},
+        {"bind_voice_mid_4", &GameConfig::bind_voice_mid_4},
+        {"bind_voice_mid_5", &GameConfig::bind_voice_mid_5},
+        {"bind_voice_bot_1", &GameConfig::bind_voice_bot_1},
+        {"bind_voice_bot_2", &GameConfig::bind_voice_bot_2},
+        {"bind_voice_bot_3", &GameConfig::bind_voice_bot_3},
+        {"bind_voice_bot_4", &GameConfig::bind_voice_bot_4},
+        {"bind_voice_bot_5", &GameConfig::bind_voice_bot_5},
+    };
+}
+
+TEST(DefaultInputKeysTest, ShippedInputFileMatchesTheSchemaForTheVoiceGrid) {
+    std::string const text = readFile("configs/default.input.cfg");
+    ASSERT_FALSE(text.empty());
+    GameConfig scrambled;
+    for (auto const& [name, member] : voiceGridBindings()) {
+        scrambled.*member = {"F12", "F11"};
+    }
+    DomainParseResult const parsed = parseGameConfigDomain(ConfigSection::k_input, text, scrambled);
+    ASSERT_TRUE(parsed.ok());
+    GameConfig const d{};
+    for (auto const& [name, member] : voiceGridBindings()) {
+        expectBinding(parsed.config.*member, d.*member, name);
+        EXPECT_FALSE((d.*member).primary.empty()) << name;
+    }
+}
+
+TEST(DefaultInputKeysTest, AReboundVoiceGridKeySurvivesSerializeAndParse) {
+    GameConfig config;
+    config.bind_voice_mid_3 = {"K", "F7"};
+    config.bind_voice_bot_5 = {"", ""};
+    std::string const text = serializeGameConfigDomain(ConfigSection::k_input, config);
+    DomainParseResult const parsed =
+        parseGameConfigDomain(ConfigSection::k_input, text, GameConfig{});
+    ASSERT_TRUE(parsed.ok());
+    for (auto const& [name, member] : voiceGridBindings()) {
+        expectBinding(parsed.config.*member, config.*member, name);
+    }
 }
 
 TEST(DefaultInputKeysTest, NoDefaultKeyDrivesTwoGameplayActions) {

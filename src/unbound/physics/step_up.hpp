@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #pragma once
 
 // The step-up rule for structure and deployable contacts: which contact of an upright capsule's

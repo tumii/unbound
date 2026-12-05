@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Tests for widen_spawn_zones.py against its module and function docstrings, plus a check that
 every shipped two-team manifest (//maps:widened_spawn_manifests) already meets the rule."""
 import copy

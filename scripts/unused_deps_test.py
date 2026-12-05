@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Unit tests for scripts/unused_deps.py's pure core.
 
 Not a bazel target (like depgraph_test.py, an sh_test can't run bazel-inside-bazel): run by

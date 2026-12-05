@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Generates the "ubdev_rock_garden" internal test map: flat ground with unstructured terrain features
 (rocks, a cliff and a crystal) written in the manifest's "features" array.
 

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The baked maps/ubd_rabbit_hole.ubdmap against the generator's "Map contract"
 // (maps/ubd_rabbit_hole_source/gen_rabbit_hole.py), every bullet as a relation. No hill amplitude,
 // tunnel profile, pad height or orb position is pinned: the map is retuned by hand.

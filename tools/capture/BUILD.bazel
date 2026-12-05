@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 load("@rules_python//python:defs.bzl", "py_library", "py_test")
 
 # Muxes a replay capture directory (frame PNGs and audio.wav) into an mp4 with ffmpeg.

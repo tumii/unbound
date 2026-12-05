@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Shot A: the Tab scoreboard of a live shootout round with its LINE column, six players with
 # 32-byte names on two teams, at 1280x720 and 1920x1080. Run `bazel build //tools/scene_viewer`
 # first; this only runs the already-built binary (never builds it itself; run it outside the

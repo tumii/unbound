@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include "src/unbound/app/voice_samples.hpp"
 
 #include <cstddef>
@@ -75,6 +77,226 @@ TEST(LoadVoiceSamplesTest, AGarbageFileLeavesTheEntryEmpty) {
     fs::path const dir = freshDir("voice_samples_garbage");
     writeSample(dir, "this is not a wave file at all");
     EXPECT_FALSE(loadVoiceSamples(dir)[k_shazbot].has_value());
+}
+
+TEST(LoadVoiceSamplesTest, OnlyShazbotsEntryHasAClipWhenOnlyItsFileExists) {
+    fs::path const dir = freshDir("voice_samples_only_shazbot");
+    writeSample(dir, monoWav({16384, -16384, 0}));
+    ASSERT_TRUE(fs::exists(dir / "shazbot.wav"));
+    VoiceSampleBank const bank = loadVoiceSamples(dir);
+    ASSERT_EQ(bank.size(), static_cast<std::size_t>(VoiceLineId::k_count));
+    for (std::size_t i = 0; i < bank.size(); ++i) {
+        EXPECT_EQ(bank[i].has_value(), i == k_shazbot) << i;
+    }
+}
+
+TEST(LoadVoiceSamplesTest, ANonexistentPackDirLeavesEveryEntryEmpty) {
+    fs::path const dir = freshDir("voice_samples_absent") / "no_such_pack";
+    ASSERT_FALSE(fs::exists(dir));
+    VoiceSampleBank const bank = loadVoiceSamples(dir);
+    ASSERT_EQ(bank.size(), static_cast<std::size_t>(VoiceLineId::k_count));
+    for (std::size_t i = 0; i < bank.size(); ++i) EXPECT_FALSE(bank[i].has_value()) << i;
+}
+
+TEST(LoadVoiceSamplesTest, TheShippedDefaultPackFillsEveryLine) {
+    fs::path const pack = fs::path("sounds") / "voice" / std::string(k_default_voice_pack);
+    ASSERT_TRUE(fs::is_directory(pack)) << pack << " missing from the runfiles";
+    VoiceSampleBank const bank = loadVoiceSamples(pack);
+    ASSERT_EQ(bank.size(), static_cast<std::size_t>(VoiceLineId::k_count));
+    for (std::size_t i = 0; i < bank.size(); ++i) {
+        ASSERT_TRUE(bank[i].has_value()) << i;
+        EXPECT_GT(bank[i]->sample_rate, 0) << i;
+        EXPECT_FALSE(bank[i]->samples.empty()) << i;
+    }
+}
+
+// -- voicePackNameValid ----------------------------------------------
+
+TEST(VoicePackNameValidTest, AcceptsLowercaseDigitsUnderscoreAndDashFromOneTo32Chars) {
+    for (std::string const name :
+         {std::string("a"), std::string(32, 'z'), std::string("t2_male1"), std::string("my-pack"),
+          std::string("standin"), std::string("0_-9")}) {
+        EXPECT_TRUE(voicePackNameValid(name)) << name;
+    }
+}
+
+TEST(VoicePackNameValidTest, RejectsEmptyTooLongUppercaseSeparatorsDotsSpacesAndNonAscii) {
+    for (std::string const name :
+         {std::string(), std::string(33, 'z'), std::string("T2"), std::string("aB"),
+          std::string("a/b"), std::string("a\\b"), std::string("a.b"), std::string(".."),
+          std::string("a b"), std::string("caf\xC3\xA9"), std::string("\xFF")}) {
+        EXPECT_FALSE(voicePackNameValid(name)) << name;
+    }
+}
+
+// -- loadVoicePack ---------------------------------------------------
+
+constexpr std::size_t k_lines = static_cast<std::size_t>(VoiceLineId::k_count);
+
+std::string sampleFile(std::size_t i) {
+    return std::string(voiceLineDescription(static_cast<VoiceLineId>(i)).sample_file);
+}
+
+void writeLine(fs::path const& dir, std::size_t line, std::string const& bytes) {
+    fs::path const file = dir / sampleFile(line);
+    fs::create_directories(file.parent_path());
+    std::ofstream(file, std::ios::binary) << bytes;
+}
+
+// Stand-in clips have 2 samples, pack clips 5, so an entry's source shows in its length.
+constexpr std::size_t k_standin_len = 2;
+constexpr std::size_t k_pack_len = 5;
+std::string standinWav() { return monoWav({100, -100}); }
+std::string packWav() { return monoWav({1, 2, 3, 4, 5}); }
+
+// A root whose sounds/voice/standin holds a clip for every line with a sample_file except
+// `skip` (k_lines for none).
+fs::path standinRoot(std::string const& name, std::size_t skip = k_lines) {
+    fs::path const root = freshDir(name);
+    fs::path const dir = root / "sounds" / "voice" / "standin";
+    fs::create_directories(dir);
+    for (std::size_t i = 0; i < k_lines; ++i) {
+        if (i != skip && !sampleFile(i).empty()) writeLine(dir, i, standinWav());
+    }
+    return root;
+}
+
+fs::path packDir(fs::path const& root, std::string const& pack) {
+    fs::path const dir = root / "sounds" / "voice" / pack;
+    fs::create_directories(dir);
+    return dir;
+}
+
+// The first and last lines that have a sample_file.
+std::vector<std::size_t> someLines() {
+    std::vector<std::size_t> out;
+    for (std::size_t i = 0; i < k_lines; ++i) {
+        if (!sampleFile(i).empty()) out.push_back(i);
+    }
+    return {out.front(), out.back()};
+}
+
+std::size_t filled(VoiceSampleBank const& bank) {
+    std::size_t n = 0;
+    for (auto const& entry : bank) n += entry.has_value() ? 1U : 0U;
+    return n;
+}
+
+void expectSameBank(VoiceSampleBank const& actual, VoiceSampleBank const& expected) {
+    ASSERT_EQ(actual.size(), expected.size());
+    for (std::size_t i = 0; i < actual.size(); ++i) {
+        ASSERT_EQ(actual[i].has_value(), expected[i].has_value()) << i;
+        if (!actual[i]) continue;
+        EXPECT_EQ(actual[i]->sample_rate, expected[i]->sample_rate) << i;
+        EXPECT_EQ(actual[i]->samples, expected[i]->samples) << i;
+    }
+}
+
+void expectStandinFallback(VoicePackLoad const& load, fs::path const& root) {
+    EXPECT_EQ(load.pack, "standin");
+    EXPECT_EQ(load.lines_from_pack, 0U);
+    expectSameBank(load.bank, loadVoiceSamples(root / "sounds" / "voice" / "standin"));
+}
+
+TEST(LoadVoicePackTest, RequestingStandinLoadsTheStandinDirectory) {
+    fs::path const root = standinRoot("voice_pack_standin");
+    VoicePackLoad const load = loadVoicePack({root.string()}, k_default_voice_pack);
+    VoiceSampleBank const expected = loadVoiceSamples(root / "sounds" / "voice" / "standin");
+    EXPECT_EQ(load.pack, "standin");
+    expectSameBank(load.bank, expected);
+    EXPECT_EQ(load.lines_from_pack, filled(expected));
+    EXPECT_GT(load.lines_from_pack, 0U);
+}
+
+TEST(LoadVoicePackTest, APackWithSomeLinesFillsThoseAndTakesTheRestFromStandin) {
+    fs::path const root = standinRoot("voice_pack_subset");
+    fs::path const pack = packDir(root, "mine");
+    std::vector<std::size_t> const ours = someLines();
+    for (std::size_t i : ours) writeLine(pack, i, packWav());
+    VoicePackLoad const load = loadVoicePack({root.string()}, "mine");
+    EXPECT_EQ(load.pack, "mine");
+    EXPECT_EQ(load.lines_from_pack, ours.size());
+    for (std::size_t i = 0; i < k_lines; ++i) {
+        if (sampleFile(i).empty()) continue;
+        ASSERT_TRUE(load.bank[i].has_value()) << i;
+        bool const from_pack = i == ours.front() || i == ours.back();
+        EXPECT_EQ(load.bank[i]->samples.size(), from_pack ? k_pack_len : k_standin_len) << i;
+    }
+}
+
+TEST(LoadVoicePackTest, AnAbsentPackFallsBackToStandin) {
+    fs::path const root = standinRoot("voice_pack_absent");
+    expectStandinFallback(loadVoicePack({root.string()}, "nosuchpack"), root);
+}
+
+TEST(LoadVoicePackTest, AnInvalidNameFallsBackToStandin) {
+    fs::path const root = standinRoot("voice_pack_invalid");
+    // sounds/voice/../standin exists, so accepting "../standin" would load this pack clip.
+    writeLine(root / "sounds" / "standin", someLines().front(), packWav());
+    for (std::string const name : {std::string("../standin"), std::string()}) {
+        expectStandinFallback(loadVoicePack({root.string()}, name), root);
+    }
+}
+
+TEST(LoadVoicePackTest, AGarbagePackFileKeepsStandinsClipAndIsNotCounted) {
+    fs::path const root = standinRoot("voice_pack_garbage");
+    fs::path const pack = packDir(root, "mine");
+    std::vector<std::size_t> const lines = someLines();
+    writeLine(pack, lines.front(), "this is not a wave file at all");
+    writeLine(pack, lines.back(), packWav());
+    VoicePackLoad const load = loadVoicePack({root.string()}, "mine");
+    EXPECT_EQ(load.pack, "mine");
+    EXPECT_EQ(load.lines_from_pack, 1U);
+    ASSERT_TRUE(load.bank[lines.front()].has_value());
+    EXPECT_EQ(load.bank[lines.front()]->samples.size(), k_standin_len);
+    ASSERT_TRUE(load.bank[lines.back()].has_value());
+    EXPECT_EQ(load.bank[lines.back()]->samples.size(), k_pack_len);
+}
+
+TEST(LoadVoicePackTest, ALineMissingFromPackAndStandinStaysEmpty) {
+    std::size_t const gap = someLines().front();
+    fs::path const root = standinRoot("voice_pack_gap", gap);
+    writeLine(packDir(root, "mine"), someLines().back(), packWav());
+    VoicePackLoad const load = loadVoicePack({root.string()}, "mine");
+    EXPECT_EQ(load.pack, "mine");
+    EXPECT_FALSE(load.bank[gap].has_value());
+}
+
+TEST(LoadVoicePackTest, APackOnlyInTheSecondRootIsFound) {
+    fs::path const first = standinRoot("voice_pack_root1");
+    fs::path const second = freshDir("voice_pack_root2");
+    std::size_t const line = someLines().front();
+    writeLine(packDir(second, "mine"), line, packWav());
+    VoicePackLoad const load = loadVoicePack({first.string(), second.string()}, "mine");
+    EXPECT_EQ(load.pack, "mine");
+    EXPECT_EQ(load.lines_from_pack, 1U);
+    ASSERT_TRUE(load.bank[line].has_value());
+    EXPECT_EQ(load.bank[line]->samples.size(), k_pack_len);
+}
+
+TEST(LoadVoicePackTest, ThePackInTheFirstRootWinsOverTheSecond) {
+    fs::path const first = standinRoot("voice_pack_first1");
+    fs::path const second = freshDir("voice_pack_first2");
+    std::size_t const line = someLines().front();
+    writeLine(packDir(first, "mine"), line, packWav());
+    writeLine(packDir(second, "mine"), line, monoWav({7, 7, 7, 7, 7, 7, 7, 7, 7}));
+    VoicePackLoad const load = loadVoicePack({first.string(), second.string()}, "mine");
+    EXPECT_EQ(load.pack, "mine");
+    ASSERT_TRUE(load.bank[line].has_value());
+    EXPECT_EQ(load.bank[line]->samples.size(), k_pack_len);
+}
+
+TEST(LoadVoicePackTest, APackNameThatIsARegularFileFallsBackToStandin) {
+    fs::path const root = standinRoot("voice_pack_regular_file");
+    std::ofstream(root / "sounds" / "voice" / "mine") << "not a directory";
+    expectStandinFallback(loadVoicePack({root.string()}, "mine"), root);
+}
+
+TEST(LoadVoicePackTest, TheShippedStandinFillsEveryLineFromThePack) {
+    VoicePackLoad const load = loadVoicePack({fs::current_path().string()}, k_default_voice_pack);
+    EXPECT_EQ(load.pack, "standin");
+    EXPECT_EQ(load.lines_from_pack, k_lines);
+    for (std::size_t i = 0; i < load.bank.size(); ++i) EXPECT_TRUE(load.bank[i].has_value()) << i;
 }
 
 }  // namespace

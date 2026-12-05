@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 load("@rules_python//python:defs.bzl", "py_binary", "py_test")
 
 # Tribes 2 .mis/.ter -> map source converter.

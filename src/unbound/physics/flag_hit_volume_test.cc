@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Tests for the flag hit volume (physics/flag_hit_volume.hpp) and how flying and planted flags
 // meet other rounds (projectile.hpp resolveProjectileCollisions, explosion.hpp
 // applyExplosionForce). Geometry is asserted against flag.hpp's constants by name.

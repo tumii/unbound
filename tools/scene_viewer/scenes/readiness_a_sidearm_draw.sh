@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # A medium suit draws chaingun S (switch:2, the small carrier), then switches to the pistol on the
 # side-arm carrier (switch:1) at 300ms, seen from the side.
 # Correct: the pistol is in the right hand from about 320ms on; the right hand passes the chaingun

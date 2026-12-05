@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # A medium suit, seen from the side and the front at 1280x720 and 1920x1080, in four moments:
 #   laser/   the small gun (switch:2) held with the wrist laser on (laser held from 300 ms), at 800
 #            ms: the left arm points along the aim with a closed fist; a small player-coloured stud

@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Tests for make_info_page.py's weapon viewer, weapon table and story tab, written from its
 docstrings.
 

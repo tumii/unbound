@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # ISSUE 26-11-16-20 DEEP feet shots: shin line aliasing, heavy aux thruster on the boot, jet effects bury the suit
 # The mesh-mode boots and foot orbs, each suit, 1280x720, mesh mode. Output:
 # <out>/<suit>/<view>/ standing bare (`--weapons sword,none,none,none,none,none`) with views "heel"

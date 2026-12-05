@@ -1,4 +1,5 @@
 #version 450
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 // Structure vertex shader. Transforms a world-space vertex (position in
 // millimetres + passthrough normal + passthrough structure-local grid

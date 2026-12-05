@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The revolver's heavy bullet flies and hits as the pistol's light bullet: through stepWorld, a
 // revolver round and a pistol round spawned alike follow the same path and end on the same tick,
 // and against an agent the revolver's hit differs only by its row's hit yield.

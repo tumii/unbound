@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The cave regressions, driven against the real maps/ubd_cave.ubdmap rather
 // than a stand-in: the geometric fundamentals behind them are pinned on the
 // fixtures (testing/map_fixtures.hpp, volume_contact_test.cc), and these are

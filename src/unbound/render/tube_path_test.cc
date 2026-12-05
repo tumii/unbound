@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // render/tube_path.hpp against its Doxygen: the Bezier span, the knot spline's relations, the
 // sampled tube path's samples, arcs, radii and frames, the lookup by arc length, the mitred
 // surface point and the telescope cut.

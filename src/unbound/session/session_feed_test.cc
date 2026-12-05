@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include "src/unbound/session/session_feed.hpp"
 
 #include <gtest/gtest.h>
@@ -29,6 +31,7 @@
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/match_event.hpp"
 #include "unbound/game/player_role.hpp"
+#include "unbound/game/voice_line.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/match_stats.hpp"
@@ -228,6 +231,19 @@ TEST(PublishChatLineTest, CopiesASetAndAnUnsetSpottedAgent) {
     ASSERT_EQ(ring.size(), 2u);
     EXPECT_EQ(ring[0].spotted_agent, std::optional<std::uint64_t>{17});
     EXPECT_EQ(ring[1].spotted_agent, std::nullopt);
+}
+
+TEST(PublishChatLineTest, ADeliveredVoiceCallRidesOnItsLineAndAPlainLineHasNone) {
+    std::deque<ChatLineTag> ring;
+    SessionViewBuilder view;
+    VoiceCall const call{VoiceLineId::k_grab_route, VoiceAudience::k_team,  VoicePlacement::k_radio,
+                         VoiceDirection::k_front,   VoiceDirection::k_back, 4};
+    publishChatLine(ChatLine{7, ChatScope::k_team, "Grabbing"}, k_stamp, &ring, &view, call);
+    publishChatLine(ChatLine{5, ChatScope::k_all, "typed"}, k_stamp + 1, &ring, &view);
+    auto const& chat = *view.current().chat;
+    ASSERT_EQ(chat.size(), 2u);
+    EXPECT_EQ(chat[0].voice_call, std::optional<VoiceCall>{call});
+    EXPECT_EQ(chat[1].voice_call, std::nullopt);
 }
 
 TEST(PublishChatLineTest, TheRingKeepsTheNewestBacklogLinesWithTheirSpots) {

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The heavy's grapple launcher is charged (throw held for 600 ms from 300) and cast. Correct: the
 # launcher swings on its three legs as before but rolls steadily, shows a rail along its underside,
 # and the arm's claws ride it; the elbow does not flip. Known (Doxygen of armPose): the arm cuts

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The round in flight is a flat disc, 160mm radius. Top-down so the disc reads as a full circle.
 # `--at` only fires a screenshot on an exact 10ms tick boundary (scene_viewer.cpp steps at 100 Hz
 # and matches shots_ms by exact equality), so an off-tick time like 115 is silently dropped; and

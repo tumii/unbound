@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // meleeLineClear on hand-built maps, its use by resolveMeleeHits and resolveSpeedLanceHits, and a
 // stepWorld smoke of a sword swing across a wall. The line's origin is rebuilt from the header's
 // rule (speedLanceAxis's butt pulled onto the attacker's capsule) so every structure is placed

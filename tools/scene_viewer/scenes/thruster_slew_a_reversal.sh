@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Thruster pods turning from jet up to jet down, mesh model, 1280x720: per faction (team 0 MERC,
 # 1 CORE, 2 DEEP) a heavy from the side at 3 m, jetting up from 0 ms and reversing to jet down at
 # 400 ms, shot at 380, 400, 410, 420, 430, 440, 460, 500 and 600 ms.

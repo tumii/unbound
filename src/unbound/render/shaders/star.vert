@@ -1,4 +1,5 @@
 #version 450
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 // Star field vertex shader. Each vertex is a fixed unit direction (world
 // space, camera3d.hpp convention: right-handed, z-up); the star's position

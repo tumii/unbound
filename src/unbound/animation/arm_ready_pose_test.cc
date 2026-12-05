@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // arm_ready_pose.hpp: the ease, the pure core armReadySolve on
 // hand-made inputs (exact ends, the eased Bezier, the claws on the effector, the pitch without
 // roll, the two-leg elbow hint, lengths, continuity, determinism), the via offset and world via,

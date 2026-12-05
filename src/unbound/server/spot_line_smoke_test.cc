@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Smoke test, through GameServer as the app drives it: in a live CTF match on a map without
 // callouts agent A holds its wrist laser on enemy B; once stepWorld writes B into A's laser_mark
 // exactly one spot line exists, from A to its team, naming B's area, and holding the laser for

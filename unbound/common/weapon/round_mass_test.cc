@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // weapon::roundMass against its header contract: the RoundMass row where there is one, the body's
 // mass otherwise, 0 without a massive body. Masses are read from the tables, never written as
 // literals.

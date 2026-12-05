@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 load("//tools/shaders:shader.bzl", "glsl_shader")
@@ -92,6 +94,7 @@ cc_library(
         "//unbound/game:game_mode",
         "//unbound/game:match_event",
         "//unbound/game:player_role",
+        "//unbound/game:voice_line",
         "//src/unbound/world:overview_terrain",
         "//unbound/common:color",
         "//unbound/common:suit",
@@ -233,6 +236,32 @@ cc_library(
     deps = [
         ":hud_row_geometry",
         "//unbound/common:weapon",
+    ],
+)
+
+# The team-colour rule of HUD element borders and backgrounds, and the voice-menu box style.
+cc_library(
+    name = "hud_element_style",
+    srcs = ["hud_element_style.cpp"],
+    hdrs = ["hud_element_style.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":hud_layout",
+        "//src/unbound/world:color_palette",
+        "//unbound/common:color",
+    ],
+)
+
+cc_test(
+    name = "hud_element_style_test",
+    srcs = ["hud_element_style_test.cc"],
+    deps = [
+        ":hud_element_style",
+        ":hud_layout",
+        "//src/unbound/world:color_palette",
+        "//unbound/common:color",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
@@ -2846,6 +2875,7 @@ cc_library(
         ":crosshair_weapon",
         ":feed_glyph",
         ":hud_bar_values",
+        ":hud_element_style",
         ":hud_layout",
         ":hud_overlay_tuning",
         ":hud_row_geometry",

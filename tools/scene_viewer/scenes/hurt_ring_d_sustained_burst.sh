@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Agent 2 (world +y, the ego's left) holds fire for 900ms starting at 500ms -- a chaingun_s burst
 # landing a hit roughly every 70ms (510, 580, 650, ... 1350ms) well inside the ring's own 400ms
 # flash. Frames at 700/900/1100/1300ms: the arc stays lit on the left throughout the burst but

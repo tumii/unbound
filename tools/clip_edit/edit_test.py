@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Tests for edit.py against its docstrings and the validation messages of its usage contract."""
 
 import contextlib

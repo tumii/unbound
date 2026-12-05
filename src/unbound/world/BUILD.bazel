@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
 # The map as data: GameMap and its parts, .ubdmap I/O, the region index, layer-0 sampling and the
@@ -455,6 +457,7 @@ cc_test(
     ],
 )
 
+# ISSUE 26-09-19-08 the real-maps index test times out under the parallel uncached smoke run
 cc_test(
     name = "region_test",
     srcs = ["region_test.cc"],

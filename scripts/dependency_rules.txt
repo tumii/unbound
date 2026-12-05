@@ -318,6 +318,8 @@ render:hud -> render:api
 render:hud -> render:build_stamp_layout
 render:hud -> render:compass_layout
 render:hud -> render:hud_bar_values
+# Element border and background colours come from the shared team-colour rule.
+render:hud -> render:hud_element_style
 render:hud -> render:hud_layout
 render:hud -> render:hud_row_geometry
 render:hud -> render:keycaps
@@ -354,6 +356,9 @@ render:backend_3d -> render:imgui_ui_scale
 
 # The build stamp's origin is placed from the score element's resolved rect.
 render:build_stamp_layout -> render:hud_layout
+# The team-colour rule of HUD elements and the voice-menu box style read the element and the palette.
+render:hud_element_style -> render:hud_layout
+render:hud_element_style -> world
 render:minimap_layout -> overview
 render:minimap_layout -> render:hud_layout
 # The minimap frames the play field (world/play_bounds.hpp).
@@ -541,6 +546,12 @@ serve -> render:ui_scale
 serve -> world
 # The configure panel's replays tab lists and previews recordings.
 serve -> replay
+# the configure page lists route files and rolls them out with the route follower
+serve -> route
+# the route rollout checks spawn legality as the route CLI does
+serve -> rules
+# the route rollout samples the runner's body and reads its flag events
+serve -> state
 
 server -> game
 server -> net
@@ -670,6 +681,8 @@ tools/scene_viewer -> render:backend_3d
 tools/scene_viewer -> render:gpu_debug
 tools/scene_viewer -> render:hud_common
 tools/scene_viewer -> render:hud_layout
+# The scene viewer draws the voice menu and poll panel in the voice_menu element's box style.
+tools/scene_viewer -> render:hud_element_style
 # direct deps in tools/scene_viewer/BUILD.bazel:
 tools/scene_viewer -> render:speed_unit
 tools/scene_viewer -> render:suit_model
@@ -1051,13 +1064,31 @@ tools/course_dims -> state
 tools/course_dims -> game
 tools/course_dims -> kinematics
 
+# route: flag-run routes, the data, the closed-loop follower and its one-tick run over the pure stepWorld, and the route JSON.
+route -> physics
+route -> rules
+route -> world
+route -> state
+route -> game
+route -> json
+# The high-leg landing estimate of the follower needs k_gravity.
+route -> kinematics
+
 # tools/route_search: headless flag-run route search over the pure stepWorld (tool only; nothing in the game links it).
 tools/route_search -> physics
 tools/route_search -> rules
 tools/route_search -> world
 tools/route_search -> state
 tools/route_search -> game
-tools/route_search -> json
+tools/route_search -> route
+
+# tools/route_replay: a route file run through the route stepper and recorded as a server replay; knows routes and replays, not the search.
+tools/route_replay -> route
+tools/route_replay -> replay
+tools/route_replay -> kinematics
+tools/route_replay -> world
+tools/route_replay -> rules
+tools/route_replay -> state
 
 # tools/scene_replay: scene scripts run through a GameHost and recorded as server replays. It reuses
 # the scene runner and drives the server, the loopback link and the replay recorder headless.

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #pragma once
 
 #include <map>
@@ -62,6 +64,9 @@ struct GameConfig {
     int hit_confirm_sound_percent = 100;
     int getting_hit_sound_percent = 100;
     int voice_line_sound_percent = 100;
+    // The voice pack directory under sounds/voice/ whose clips voice lines play; lines it lacks
+    // play from standin. Restart to apply.
+    std::string voice_pack = "standin";
     // Render backend: "2d" (the SDL_Renderer slice view) or "3d" (the SDL_GPU
     // path). Default "2d" pending an explicit switch-over.
     // Any other value warns and keeps the default.
@@ -534,6 +539,24 @@ struct GameConfig {
     // Opens the voice-command menu (ui/voice_menu.hpp) in play; its letters then select a
     // category and a line.
     Binding bind_voice_menu{"V", ""};
+    // The voice menu's 3x5 key grid (ui/voice_menu.hpp): top row Q-T, middle A-G, bottom Z-B by
+    // default; the menu names its entries by these positions, so rebinding moves an entry to
+    // another key.
+    Binding bind_voice_top_1{"Q", ""};
+    Binding bind_voice_top_2{"W", ""};
+    Binding bind_voice_top_3{"E", ""};
+    Binding bind_voice_top_4{"R", ""};
+    Binding bind_voice_top_5{"T", ""};
+    Binding bind_voice_mid_1{"A", ""};
+    Binding bind_voice_mid_2{"S", ""};
+    Binding bind_voice_mid_3{"D", ""};
+    Binding bind_voice_mid_4{"F", ""};
+    Binding bind_voice_mid_5{"G", ""};
+    Binding bind_voice_bot_1{"Z", ""};
+    Binding bind_voice_bot_2{"X", ""};
+    Binding bind_voice_bot_3{"C", ""};
+    Binding bind_voice_bot_4{"V", ""};
+    Binding bind_voice_bot_5{"B", ""};
     Binding bind_screenshot{"PrintScreen", ""};
     // The development time scale of a local session (faster / slower by
     // 5 %, reset to 100 %, pause toggle). Only the bindings are config; the scale itself is not.
@@ -587,11 +610,11 @@ struct GameConfig {
     // anchor=... offset=...` line per element, order = draw order, an empty line = no element), the
     // `hud` domain's whole surface. The running game re-reads its active `.hud.cfg` file about once
     // a second and reparses it into a render::HudLayout (main.cpp); a line that fails to parse is
-    // reported and the last good layout is kept. hud_element_1..20 default to
+    // reported and the last good layout is kept. hud_element_1..22 default to
     // render::defaultHudLines()'s layout, which is configs/default.hud.cfg's, SPELLED OUT
     // INDEPENDENTLY here (this module stays free of a `render` dependency, world only) -- same
     // reasoning as the loadout defaults below matching unbound/game/loadout.hpp's defaultLoadout
-    // without including it. hud_element_21..64 are empty (no element) until the user (or the
+    // without including it. hud_element_23..64 are empty (no element) until the user (or the
     // browser panel) adds more.
     std::string hud_element_1 = "type=ping name=ping anchor=top-left offset=284,8";
     std::string hud_element_2 = "type=fps name=fps anchor=top-left offset=204,8";
@@ -608,9 +631,9 @@ struct GameConfig {
         "type=bar name=energy group=status anchor=bottom-left offset=16,-16 size=200,12 "
         "stat=energy";
     std::string hud_element_7 =
-        "type=bar name=speed_l anchor=left offset=8,0 size=28,256 orientation=v stat=speed";
+        "type=bar name=speed_l anchor=left offset=8,0 size=28,138 orientation=v stat=speed";
     std::string hud_element_8 =
-        "type=bar name=speed_r anchor=right offset=-8,0 size=28,256 orientation=v stat=speed";
+        "type=bar name=speed_r anchor=right offset=-8,0 size=28,138 orientation=v stat=speed";
     std::string hud_element_9 =
         "type=panel name=weapons_box group=weapons anchor=bottom-right offset=-8,-8 size=216,176 "
         "bg=#00000070 border=1 team_border=1 team_bg=1";
@@ -634,11 +657,18 @@ struct GameConfig {
         "team_border=1 team_bg=1";
     std::string hud_element_18 = "type=announce name=announce anchor=top offset=0,200 font=20";
     std::string hud_element_19 =
-        "type=eventlog name=eventlog anchor=top-right offset=-8,8 size=396,208 font=13";
+        "type=eventlog name=eventlog anchor=top-right offset=-8,8 size=396,252 font=13";
     std::string hud_element_20 =
-        "type=voice_menu name=voice_menu anchor=bottom-left offset=52,-136 size=240,120";
-    std::string hud_element_21;
-    std::string hud_element_22;
+        "type=voice_menu name=voice_menu anchor=bottom-left offset=8,-136 size=408,124 "
+        "bg=#00000070 border=1 team_border=1 team_bg=1";
+    std::string hud_element_21 =
+        "type=voice_timers name=timers_o anchor=top pivot=top-right offset=-8,80 size=220,40 "
+        "timers=offense "
+        "bg=#00000070 border=1 team_border=1 team_bg=1 font=13";
+    std::string hud_element_22 =
+        "type=voice_timers name=timers_d anchor=top pivot=top-left offset=8,80 size=220,40 "
+        "timers=defense "
+        "bg=#00000070 border=1 team_border=1 team_bg=1 font=13";
     std::string hud_element_23;
     std::string hud_element_24;
     std::string hud_element_25;

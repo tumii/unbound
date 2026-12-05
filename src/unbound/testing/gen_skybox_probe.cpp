@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Scratch-directory generator for manually verifying the skybox bake/render
 // path without any real Tribes 2 or
 // Poly Haven asset: writes a tiny flat 16-bit heightmap PNG, the labelled

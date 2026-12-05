@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include "src/unbound/net/messages.hpp"
 
 #include <algorithm>
@@ -826,29 +828,42 @@ DamageTakenData decodeDamageTaken(std::vector<std::byte> const& datagram) {
 
 namespace {
 
-/// \brief Appends a call's line, audience and placement bytes.
+/// \brief Appends a call's line, audience, placement, direction, direction2 and time_step bytes.
 void putVoiceCall(std::vector<std::byte>& out, VoiceCall const& call) {
     out.push_back(static_cast<std::byte>(call.line));
     out.push_back(static_cast<std::byte>(call.audience));
     out.push_back(static_cast<std::byte>(call.placement));
+    out.push_back(static_cast<std::byte>(call.direction));
+    out.push_back(static_cast<std::byte>(call.direction2));
+    out.push_back(static_cast<std::byte>(call.time_step));
 }
 
-/// \brief The call in the three bytes at `at`; throws on a byte >= its enum's k_count.
-/// \pre at + 3 <= datagram.size().
+/// \brief The call in the six bytes at `at`; throws on an enum byte >= its enum's k_count or a
+///   time_step byte > k_voice_time_steps. The shape is not checked.
+/// \pre at + 6 <= datagram.size().
 VoiceCall getVoiceCall(std::vector<std::byte> const& datagram, std::size_t at) {
     auto const line = static_cast<std::uint8_t>(datagram[at]);
     auto const audience = static_cast<std::uint8_t>(datagram[at + 1]);
     auto const placement = static_cast<std::uint8_t>(datagram[at + 2]);
+    auto const direction = static_cast<std::uint8_t>(datagram[at + 3]);
+    auto const direction2 = static_cast<std::uint8_t>(datagram[at + 4]);
+    auto const time_step = static_cast<std::uint8_t>(datagram[at + 5]);
     if (line >= static_cast<std::uint8_t>(VoiceLineId::k_count) ||
         audience >= static_cast<std::uint8_t>(VoiceAudience::k_count) ||
-        placement >= static_cast<std::uint8_t>(VoicePlacement::k_count)) {
+        placement >= static_cast<std::uint8_t>(VoicePlacement::k_count) ||
+        direction >= static_cast<std::uint8_t>(VoiceDirection::k_count) ||
+        direction2 >= static_cast<std::uint8_t>(VoiceDirection::k_count)) {
         throw std::runtime_error("net message: voice: bad enum byte");
     }
-    return VoiceCall{static_cast<VoiceLineId>(line), static_cast<VoiceAudience>(audience),
-                     static_cast<VoicePlacement>(placement)};
+    if (time_step > k_voice_time_steps)
+        throw std::runtime_error("net message: voice: bad time step");
+    return VoiceCall{
+        static_cast<VoiceLineId>(line),          static_cast<VoiceAudience>(audience),
+        static_cast<VoicePlacement>(placement),  static_cast<VoiceDirection>(direction),
+        static_cast<VoiceDirection>(direction2), time_step};
 }
 
-constexpr std::size_t k_voice_call_bytes = 3;
+constexpr std::size_t k_voice_call_bytes = 6;
 constexpr std::size_t k_voice_speaker_bytes = 8;
 
 }  // namespace

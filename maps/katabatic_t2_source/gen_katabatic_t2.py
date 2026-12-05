@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Generates the katabatic_t2 source from the classic t2_katabatic source.
 
 The manifest is the classic one with "name": "katabatic_t2" and "refine": 8 as its first two keys,

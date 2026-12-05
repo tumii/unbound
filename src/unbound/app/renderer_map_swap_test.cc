@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Renderer::releaseMap / mapStages / drawLoadingFrame through the headless OffscreenRenderer boot,
 // for both backends. Every case skips when the boot fails (no display or GPU here), like the scene
 // viewer smoke test.

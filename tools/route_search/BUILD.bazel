@@ -1,24 +1,13 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
+load("@rules_python//python:defs.bzl", "py_test")
 
 # Headless flag-run route search: a closed-loop follower rolled out through the pure stepWorld,
 # seeded from a spawn grid and refined by a deterministic pattern search. Tool and test only;
 # nothing in the game links it.
 
-# Route data: waypoints, leg policies, human limits, the route, its score and the constants.
-cc_library(
-    name = "route",
-    testonly = True,
-    srcs = ["route.cpp"],
-    hdrs = ["route.hpp"],
-    visibility = ["//visibility:public"],
-    deps = [
-        "//unbound/common:suit",
-        "//unbound/common:weapon",
-        "//unbound/game:loadout",
-    ],
-)
-
-# The follower, the rollout through the pure stepWorld, the score ranking and the flat test course.
+# The rollout over the route run stepper, the score ranking and the flat test course.
 cc_library(
     name = "route_run",
     testonly = True,
@@ -26,23 +15,17 @@ cc_library(
     hdrs = ["route_run.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        ":route",
-        "//src/unbound/physics:sim",
+        "//src/unbound/route",
+        "//src/unbound/route:follow",
         "//src/unbound/physics:types",
-        "//src/unbound/rules:spawn_state",
         "//src/unbound/world:flat_map",
         "//src/unbound/world:map_data",
-        "//src/unbound/world:spawn_surface",
-        "//unbound/common:angle",
         "//unbound/common:units",
         "//unbound/game:flag",
-        "//unbound/game:loadout",
-        "//unbound/game:shield",
         "//unbound/state:agent",
         "//unbound/state:controls",
         "//unbound/state:events",
         "//unbound/state:flag",
-        "//unbound/state:rules",
         "//unbound/state:world",
     ],
 )
@@ -55,15 +38,38 @@ cc_library(
     hdrs = ["route_search.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        ":route",
+        "//src/unbound/route",
         ":route_run",
+        ":route_site",
         "//src/unbound/rules:spawn_select",
         "//src/unbound/world:map_data",
+        "//src/unbound/world:spawn_surface",
         "//unbound/common:suit",
+        "//unbound/common:units",
     ],
 )
 
-# Route JSON, trace TSV and the CLI grammar.
+# The site survey: access gates of a flag stand and launches of a spawn area.
+cc_library(
+    name = "route_site",
+    testonly = True,
+    srcs = ["route_site.cpp"],
+    hdrs = ["route_site.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/route",
+        "//src/unbound/route:follow",
+        "//src/unbound/rules:spawn_select",
+        "//src/unbound/world:jet_clearance",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:spawn_surface",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+    ],
+)
+
+# Trace TSV and the CLI grammar.
 cc_library(
     name = "route_io",
     testonly = True,
@@ -71,11 +77,10 @@ cc_library(
     hdrs = ["route_io.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        ":route",
+        "//src/unbound/route",
         ":route_run",
-        "//third_party/json",
+        ":route_search_lib",
         "//unbound/common:suit",
-        "//unbound/common:weapon",
     ],
 )
 
@@ -87,10 +92,12 @@ cc_binary(
     srcs = ["route_search_main.cpp"],
     data = ["//maps:all_ubdmaps"],
     deps = [
-        ":route",
+        "//src/unbound/route",
+        "//src/unbound/route:file",
         ":route_io",
         ":route_run",
         ":route_search_lib",
+        ":route_site",
         "//src/unbound/rules:spawn_select",
         "//src/unbound/world:map_data",
         "//unbound/common:suit",
@@ -101,7 +108,7 @@ cc_test(
     name = "route_test",
     srcs = ["route_test.cc"],
     deps = [
-        ":route",
+        "//src/unbound/route",
         ":route_run",
         "//unbound/common:weapon",
         "@googletest//:gtest",
@@ -113,13 +120,14 @@ cc_test(
     name = "route_run_test",
     srcs = ["route_run_test.cc"],
     deps = [
-        ":route",
+        "//src/unbound/route",
         ":route_run",
         ":route_search_lib",
         "//src/unbound/rules:spawn_select",
         "//src/unbound/rules:spawn_state",
         "//src/unbound/world:map_data",
         "//unbound/common:angle",
+        "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/game:loadout",
@@ -133,12 +141,74 @@ cc_test(
 )
 
 cc_test(
+    name = "route_follow_test",
+    srcs = ["route_follow_test.cc"],
+    deps = [
+        "//src/unbound/physics:types",
+        "//src/unbound/route",
+        "//src/unbound/route:follow",
+        "//src/unbound/rules:spawn_state",
+        "//src/unbound/world:spawn_surface",
+        ":route_run",
+        ":route_search_lib",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:events",
+        "//unbound/state:flag",
+        "//unbound/state:world",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "route_site_test",
+    srcs = ["route_site_test.cc"],
+    deps = [
+        "//src/unbound/route",
+        "//src/unbound/rules:spawn_select",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:spawn_surface",
+        "//src/unbound/world:structure_grid",
+        ":route_run",
+        ":route_search_lib",
+        ":route_site",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "route_search_test",
+    srcs = ["route_search_test.cc"],
+    deps = [
+        "//src/unbound/route",
+        "//src/unbound/rules:spawn_select",
+        "//src/unbound/world:map_data",
+        ":route_run",
+        ":route_search_lib",
+        ":route_site",
+        "//unbound/common:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "route_io_test",
     srcs = ["route_io_test.cc"],
     deps = [
-        ":route",
+        "//src/unbound/route",
+        "//src/unbound/route:file",
         ":route_io",
         ":route_run",
+        ":route_search_lib",
         "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -150,19 +220,45 @@ cc_test(
     name = "route_search_smoke_test",
     size = "large",
     srcs = ["route_search_smoke_test.cc"],
-    data = ["//maps:katabatic_ta_ubdmap"],
+    data = [
+        "//maps:dangerous_crossing_t2_ubdmap",
+        "//maps:katabatic_ta_ubdmap",
+    ],
     tags = [
         "manual",
         "smoke",
     ],
     deps = [
-        ":route",
+        "//src/unbound/route",
+        "//src/unbound/route:file",
         ":route_io",
         ":route_run",
         ":route_search_lib",
+        ":route_site",
         "//src/unbound/rules:spawn_select",
         "//src/unbound/world:map_data",
+        "//src/unbound/world:spawn_surface",
+        "//unbound/common:units",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
+)
+
+# The binary's final --out write: no <out>.tmp after a finished run or a failed rename, and the
+# file's tier matches stdout. Runs a seeds-only search (seconds per run), so smoke only.
+py_test(
+    name = "route_search_out_test",
+    size = "large",
+    srcs = ["route_search_out_test.py"],
+    data = [
+        ":route_search",
+        "//maps:katabatic_ta_ubdmap",
+    ],
+    legacy_create_init = False,
+    main = "route_search_out_test.py",
+    tags = [
+        "manual",
+        "smoke",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
 )

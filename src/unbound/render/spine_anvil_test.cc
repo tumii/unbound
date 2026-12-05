@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The anvil on the spine ridge's top (pack_ridge.hpp) against its Doxygen: on a suit with an arm
 // socket off the ridge's top. The anvil's extents are read through the documented formula, never
 // as literals: the suits are re-tuned by hand.

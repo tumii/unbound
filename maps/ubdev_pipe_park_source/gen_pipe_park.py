@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Generates the "ubdev_pipe_park" dev test map: a flat 200 m x 200 m floor with one of each pipe shape
 the map format offers for skiing, all with a 6 m ride radius, a 0.3 m wall and a 180 degree
 sweep centred below the axis:

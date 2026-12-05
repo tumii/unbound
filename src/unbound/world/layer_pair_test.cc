@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The bounded-pair predicates of layer_pair.hpp: which layers form a bounded pair, which regions
 // are its footprints, and which grid samples of the pair are in use. Samples between "touched"
 // and "more than two cells off" are never pinned.

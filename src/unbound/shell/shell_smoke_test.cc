@@ -1,5 +1,8 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -14,6 +17,7 @@
 #include "src/unbound/input/bindings.hpp"
 #include "src/unbound/input/keymap.hpp"
 #include "src/unbound/overview/overview_structures.hpp"
+#include "src/unbound/render/session_types.hpp"
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/shell/frame_inputs.hpp"
 #include "src/unbound/shell/funnel.hpp"
@@ -26,7 +30,9 @@
 #include "src/unbound/ui/bodiless_kind.hpp"
 #include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/ui/spawn_screen_exit.hpp"
+#include "src/unbound/ui/voice_grid.hpp"
 #include "src/unbound/ui/voice_menu.hpp"
+#include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
@@ -41,6 +47,7 @@
 #include "unbound/game/player_role.hpp"
 #include "unbound/game/poll_state.hpp"
 #include "unbound/game/voice_line.hpp"
+#include "unbound/game/voice_rules.hpp"
 #include "unbound/state/agent.hpp"
 
 namespace unbound::shell {
@@ -175,6 +182,25 @@ TEST_F(ShellSmokeTest, JoinSpawnDieAndRelease) {
         spawn_now = spawn_now || std::holds_alternative<SpawnNow>(command);
     }
     EXPECT_TRUE(spawn_now);
+}
+
+// A timed grab route in the published chat ring becomes an offense voice timer once the shell
+// steps.
+TEST_F(ShellSmokeTest, APublishedTimedGrabRouteStartsAnOffenseVoiceTimer) {
+    auto v = view(true);
+    ChatLineTag line;
+    line.from_agent = 7;
+    line.scope = ChatScope::k_team;
+    line.text = "Grabbing, back to front, in 20s";
+    line.received_at_ns = m_now_ns + k_frame_ns;
+    line.voice_call =
+        VoiceCall{VoiceLineId::k_grab_route, VoiceAudience::k_team,  VoicePlacement::k_radio,
+                  VoiceDirection::k_front,   VoiceDirection::k_back, 4};
+    v->chat = std::make_shared<std::vector<ChatLineTag> const>(std::vector<ChatLineTag>{line});
+    frame(v);
+    ASSERT_EQ(m_state.voice_timers.offense.size(), 1U);
+    EXPECT_EQ(m_state.voice_timers.offense[0].speaker, 7U);
+    EXPECT_TRUE(m_state.voice_timers.defense.empty());
 }
 
 // A map change in play forgets map A's spot: K and M publish nothing on map B, and a fresh
@@ -518,6 +544,9 @@ TEST_F(ShellSmokeTest, VoiceMenuVgsIssuesOneRequestAndMasksTheSelectingKey) {
     constexpr KeyCode k_v = 25;
     constexpr auto k_back = static_cast<std::size_t>(InputAction::k_move_back);
     m_bindings.voice_menu.keys[0] = k_v;
+    for (std::size_t i = 0; i < ui::k_voice_grid_size; ++i) {
+        m_bindings.voice_grid[i].keys[0] = k_key_a + (ui::k_voice_grid_letters[i] - 'A');
+    }
     m_input_bindings.actions[k_back].keys[0] = k_s;
     m_state.screen.app_mode = AppMode::k_playing;
     ShellOutputs const settle = frame(view(true));
@@ -594,8 +623,12 @@ TEST_F(ShellPollTest, TheOpenMenuListsTheBallotsWhileAVoteRuns) {
     (void)frame(voteView());
     ShellOutputs const open = frame(voteView(), tap(k_v));
     ASSERT_TRUE(open.labels.voice_menu.has_value());
+    std::array<std::string, ui::k_voice_grid_size> grid_keys;
+    for (std::size_t i = 0; i < grid_keys.size(); ++i) {
+        grid_keys[i] = std::string(1, ui::k_voice_grid_letters[i]);
+    }
     EXPECT_EQ(open.labels.voice_menu,
-              ui::voiceMenuView(ui::k_voice_menu_root, {true, false, false}));
+              ui::voiceMenuView(ui::k_voice_menu_root, {true, false, false}, grid_keys));
 }
 
 TEST_F(ShellPollTest, EachPollActionIsARequestWithAFreshId) {
@@ -633,6 +666,186 @@ TEST_F(ShellPollTest, VoteYesFromTheMenuEndToEnd) {
 
     ShellOutputs const over = frame(view(true));
     EXPECT_FALSE(over.labels.poll_panel.has_value());
+}
+
+// --- the voice menu's role page ------------------------------------------------------------------
+
+class ShellVoiceRoleTest : public ShellSmokeTest {
+   protected:
+    static constexpr KeyCode k_v = 25;
+
+    ShellVoiceRoleTest() {
+        m_bindings.voice_menu.keys[0] = k_v;
+        for (std::size_t i = 0; i < ui::k_voice_grid_size; ++i) {
+            m_bindings.voice_grid[i].keys[0] = letterKey(ui::k_voice_grid_letters[i]);
+            m_grid_keys[i] = std::string(1, ui::k_voice_grid_letters[i]);
+        }
+        m_state.screen.app_mode = AppMode::k_playing;
+    }
+
+    static KeyCode letterKey(char letter) { return k_key_a + static_cast<KeyCode>(letter - 'A'); }
+
+    static std::vector<ShellEvent> tap(KeyCode key) {
+        return {KeyEvent{key, true, false, 0}, KeyEvent{key, false, false, 0}};
+    }
+
+    // A live body on team 1 in `mode`, announced.
+    std::shared_ptr<SessionView> modeView(ModeKind mode) {
+        auto v = view(true);
+        v->match.mode = mode;
+        v->match.mode_announced = true;
+        return v;
+    }
+
+    // Puts the funnel on team 1 with `role` picked.
+    void pickTeamAndRole(std::optional<PlayerRole> role) {
+        m_state.funnel.join_funnel.team = 1;
+        m_state.funnel.join_funnel.role = role;
+    }
+
+    static bool hasRow(ui::VoiceMenuView const& view, char letter) {
+        for (ui::VoiceMenuRow const& row : view.rows) {
+            if (row.letter == letter) return true;
+        }
+        return false;
+    }
+
+    // A capper in CTF opens "VR", then the server forces it onto `forced_to` (a team, or
+    // k_spectator_team without a body); returns that frame's outputs.
+    ShellOutputs forceCapperWithRolePageOpen(std::uint8_t forced_to) {
+        (void)frame(modeView(ModeKind::k_ctf));
+        pickTeamAndRole(PlayerRole::k_capper);
+        (void)frame(modeView(ModeKind::k_ctf), tap(k_v));
+        (void)frame(modeView(ModeKind::k_ctf), tap(letterKey('R')));
+        EXPECT_EQ(m_state.routing.voice_menu, std::optional<std::string>{"VR"});
+        auto moved = modeView(ModeKind::k_ctf);
+        moved->local.server_team = forced_to;
+        moved->local.forced_team_moves = m_state.funnel.seen_forced_team_moves + 1;
+        if (forced_to == k_spectator_team) moved->local.has_body = false;
+        return frame(moved);
+    }
+
+    std::array<std::string, ui::k_voice_grid_size> m_grid_keys;
+};
+
+TEST_F(ShellVoiceRoleTest, AModeWithoutRolesOffersNoRolePage) {
+    pickTeamAndRole(std::nullopt);
+    (void)frame(modeView(ModeKind::k_tdm));
+    ShellOutputs const open = frame(modeView(ModeKind::k_tdm), tap(k_v));
+    ASSERT_TRUE(open.labels.voice_menu.has_value());
+    ui::VoiceMenuAvailability none;
+    EXPECT_EQ(open.labels.voice_menu, ui::voiceMenuView(ui::k_voice_menu_root, none, m_grid_keys));
+    EXPECT_FALSE(hasRow(*open.labels.voice_menu, 'R'));
+}
+
+TEST_F(ShellVoiceRoleTest, AnUnpickedRoleInAModeWithRolesIsFlexWithoutARolePage) {
+    (void)frame(modeView(ModeKind::k_ctf));
+    pickTeamAndRole(std::nullopt);
+    ShellOutputs const open = frame(modeView(ModeKind::k_ctf), tap(k_v));
+    ASSERT_TRUE(open.labels.voice_menu.has_value());
+    ui::VoiceMenuAvailability flex;
+    flex.role = PlayerRole::k_flex;
+    EXPECT_EQ(open.labels.voice_menu, ui::voiceMenuView(ui::k_voice_menu_root, flex, m_grid_keys));
+    EXPECT_FALSE(hasRow(*open.labels.voice_menu, 'R'));
+}
+
+TEST_F(ShellVoiceRoleTest, APickedRoleOffersItsRolePage) {
+    (void)frame(modeView(ModeKind::k_ctf));
+    pickTeamAndRole(PlayerRole::k_defense);
+    ShellOutputs const open = frame(modeView(ModeKind::k_ctf), tap(k_v));
+    ASSERT_TRUE(open.labels.voice_menu.has_value());
+    EXPECT_TRUE(hasRow(*open.labels.voice_menu, 'R'));
+    ShellOutputs const role = frame(modeView(ModeKind::k_ctf), tap(letterKey('R')));
+    ASSERT_TRUE(role.labels.voice_menu.has_value());
+    EXPECT_EQ(m_state.routing.voice_menu, std::optional<std::string>{"VR"});
+}
+
+TEST_F(ShellVoiceRoleTest, AnOpenRolePageClosesWhenTheRoleBecomesFlex) {
+    (void)frame(modeView(ModeKind::k_ctf));
+    pickTeamAndRole(PlayerRole::k_capper);
+    (void)frame(modeView(ModeKind::k_ctf), tap(k_v));
+    (void)frame(modeView(ModeKind::k_ctf), tap(letterKey('R')));
+    ASSERT_EQ(m_state.routing.voice_menu, std::optional<std::string>{"VR"});
+
+    m_state.funnel.join_funnel.role = PlayerRole::k_flex;
+    ShellOutputs const after = frame(modeView(ModeKind::k_ctf));
+    EXPECT_FALSE(m_state.routing.voice_menu.has_value());
+    EXPECT_FALSE(after.labels.voice_menu.has_value());
+}
+
+TEST_F(ShellVoiceRoleTest, AModeAnnouncedWithoutRolesClosesTheRolePageInThatFrame) {
+    (void)frame(modeView(ModeKind::k_ctf));
+    pickTeamAndRole(PlayerRole::k_capper);
+    (void)frame(modeView(ModeKind::k_ctf), tap(k_v));
+    (void)frame(modeView(ModeKind::k_ctf), tap(letterKey('R')));
+    ASSERT_EQ(m_state.routing.voice_menu, std::optional<std::string>{"VR"});
+
+    ShellOutputs const after = frame(modeView(ModeKind::k_tdm));
+    EXPECT_FALSE(after.labels.voice_menu.has_value());
+    EXPECT_FALSE(m_state.routing.voice_menu.has_value());
+}
+
+TEST_F(ShellVoiceRoleTest, AForcedMoveToAnotherTeamClosesTheRolePageInThatFrame) {
+    ShellOutputs const after = forceCapperWithRolePageOpen(2);
+    ASSERT_EQ(m_state.funnel.join_funnel.team, std::optional<std::uint8_t>{2});
+    EXPECT_FALSE(m_state.funnel.join_funnel.role.has_value());
+    EXPECT_FALSE(after.labels.voice_menu.has_value());
+    EXPECT_FALSE(m_state.routing.voice_menu.has_value());
+}
+
+TEST_F(ShellVoiceRoleTest, AForcedMoveToSpectatorClosesTheRolePageInThatFrame) {
+    ShellOutputs const after = forceCapperWithRolePageOpen(k_spectator_team);
+    ASSERT_TRUE(m_state.funnel.join_funnel.watching);
+    EXPECT_FALSE(m_state.funnel.join_funnel.role.has_value());
+    EXPECT_FALSE(after.labels.voice_menu.has_value());
+    EXPECT_FALSE(m_state.routing.voice_menu.has_value());
+}
+
+// The open Taunt page labels its A row with the short menu label, while the call it says chats
+// the full line.
+TEST_F(ShellVoiceRoleTest, TheTauntPageShowsTheShortLabelAndTheSaidCallChatsTheFullLine) {
+    (void)frame(modeView(ModeKind::k_ctf));
+    (void)frame(modeView(ModeKind::k_ctf), tap(k_v));
+    ShellOutputs const taunt = frame(modeView(ModeKind::k_ctf), tap(letterKey('T')));
+    ASSERT_TRUE(taunt.labels.voice_menu.has_value());
+    VoiceCall const too_bad{VoiceLineId::k_too_bad, VoiceAudience::k_all, VoicePlacement::k_radio};
+    bool found = false;
+    for (ui::VoiceMenuRow const& row : taunt.labels.voice_menu->rows) {
+        if (row.letter != 'A') continue;
+        found = true;
+        EXPECT_EQ(row.label, ui::voiceMenuLabel(too_bad));
+    }
+    EXPECT_TRUE(found);
+
+    ShellOutputs const said = frame(modeView(ModeKind::k_ctf), tap(letterKey('A')));
+    ASSERT_TRUE(said.requests.voice.has_value());
+    EXPECT_EQ(said.requests.voice->call, too_bad);
+    std::string const chat = ui::voiceChatText(said.requests.voice->call);
+    EXPECT_NE(chat.find(voiceCallText(too_bad)), std::string::npos) << chat;
+    EXPECT_NE(voiceCallText(too_bad), ui::voiceMenuLabel(too_bad));
+}
+
+// The plan's smoke: a capper in CTF presses V R W S 2 and issues one VoiceRequest of the timed
+// route, back to front, to the team on the radio.
+TEST_F(ShellVoiceRoleTest, ACapperSaysATimedRouteThroughTheMenu) {
+    (void)frame(modeView(ModeKind::k_ctf));
+    pickTeamAndRole(PlayerRole::k_capper);
+    int requests = 0;
+    for (char const letter : {'V', 'R', 'W', 'S'}) {
+        ShellOutputs const out =
+            frame(modeView(ModeKind::k_ctf), tap(letter == 'V' ? k_v : letterKey(letter)));
+        requests += out.requests.voice.has_value() ? 1 : 0;
+        EXPECT_TRUE(out.labels.voice_menu.has_value()) << letter;
+    }
+    EXPECT_EQ(m_state.routing.voice_menu, std::optional<std::string>{"VRWS"});
+    ShellOutputs const two = frame(modeView(ModeKind::k_ctf), tap(KeyCode{k_key_1 + 1}));
+    ASSERT_TRUE(two.requests.voice.has_value());
+    EXPECT_EQ(requests, 0);
+    EXPECT_EQ(two.requests.voice->call,
+              (VoiceCall{VoiceLineId::k_grab_route, VoiceAudience::k_team, VoicePlacement::k_radio,
+                         VoiceDirection::k_front, VoiceDirection::k_back, 2}));
+    EXPECT_FALSE(two.labels.voice_menu.has_value());
+    EXPECT_FALSE(frame(modeView(ModeKind::k_ctf)).requests.voice.has_value());
 }
 
 }  // namespace

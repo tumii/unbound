@@ -1,4 +1,5 @@
 #version 450
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 // Star field fragment shader: white points whose alpha is the star level, blended over the
 // sky by the pipeline (level 1 is opaque white). No lighting/fog -- stars

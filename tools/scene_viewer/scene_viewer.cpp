@@ -1,6 +1,10 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <exception>
@@ -34,6 +38,7 @@
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/render/gpu_debug.hpp"
 #include "src/unbound/render/hud_common.hpp"
+#include "src/unbound/render/hud_element_style.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/ui_scale.hpp"
@@ -51,6 +56,7 @@
 #include "src/unbound/ui/poll_panel.hpp"
 #include "src/unbound/ui/session_derivations.hpp"
 #include "src/unbound/ui/spectator_rows.hpp"
+#include "src/unbound/ui/voice_grid.hpp"
 #include "src/unbound/ui/voice_menu.hpp"
 #include "src/unbound/visibility/knowledge.hpp"
 #include "src/unbound/world/color_palette.hpp"
@@ -927,6 +933,8 @@ int main(int argc, char** argv) {
             script.match ? unbound::modeName(script.match_mode) : std::string_view{});
         hud_state.build_note = std::string(unbound::app::buildNote());
         hud_state.profile_expanded = script.profile_fixture;
+        hud_state.offense_timers = script.offense_timers;
+        hud_state.defense_timers = script.defense_timers;
         if (script.debug_tab.has_value()) hud_state.debug_tab = debugPanelTab(*script.debug_tab);
         if (script.death_prompt.has_value()) {
             hud_state.death_prompt = unbound::tools::sceneDeathPrompt(
@@ -1008,20 +1016,27 @@ int main(int argc, char** argv) {
             unbound::app::drawKillCamLabel(unbound::app::killCamLabel(*script.killcam_label));
         }
         std::optional<unbound::ui::PollPanelView> const poll_panel =
-            unbound::ui::pollPanelView(script.poll, 0, true, "V");
+            unbound::ui::pollPanelView(script.poll, 0, true, "V", "W");
         if (script.voice_menu.has_value() || poll_panel.has_value()) {
             unbound::render::HudElement const voice_element = unbound::render::voiceMenuElement(
                 hud.present ? hud.layout : unbound::render::HudLayout{});
             if (voice_element.enabled) {
                 unbound::render::HudRect const voice_rect =
                     unbound::render::resolveHudRect(voice_element, ui.width, ui.height, 0.0f, 0.0f);
+                unbound::render::VoiceBoxStyle const voice_style =
+                    unbound::render::voiceBoxStyle(voice_element, palette, hud_state.local_team);
                 if (script.voice_menu.has_value()) {
+                    std::array<std::string, unbound::ui::k_voice_grid_size> grid_keys;
+                    for (std::size_t i = 0; i < grid_keys.size(); ++i) {
+                        grid_keys[i] = std::string(1, unbound::ui::k_voice_grid_letters[i]);
+                    }
                     unbound::app::drawVoiceMenu(
                         unbound::ui::voiceMenuView(*script.voice_menu,
-                                                   unbound::ui::voiceMenuAvailability(script.poll)),
-                        voice_rect);
+                                                   unbound::tools::stagedVoiceAvailability(script),
+                                                   grid_keys),
+                        voice_rect, voice_style);
                 } else {
-                    unbound::app::drawPollPanel(*poll_panel, voice_rect);
+                    unbound::app::drawPollPanel(*poll_panel, voice_rect, voice_style);
                 }
             }
         }

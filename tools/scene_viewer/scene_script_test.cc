@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include "tools/scene_viewer/scene_script.hpp"
 
 #include <gtest/gtest.h>
@@ -21,6 +23,7 @@
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/game/player_role.hpp"
 #include "unbound/game/poll_state.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/state/controls.hpp"
@@ -50,6 +53,7 @@ using unbound::tools::SceneMenu;
 using unbound::tools::SceneScript;
 using unbound::tools::SceneSpawn;
 using unbound::tools::SceneStructureKind;
+using unbound::tools::stagedVoiceAvailability;
 using unbound::weapon::ImpactBehavior;
 using unbound::weapon::PayloadType;
 using unbound::weapon::WeaponType;
@@ -123,24 +127,130 @@ TEST(ParseSceneArgsTest, SwitchOutOfRangeNamesTheOffendingAction) {
     EXPECT_NE(std::get<std::string>(result).find("switch"), std::string::npos);
 }
 
-TEST(ParseSceneArgsTest, VoiceMenuParsesToTheNodeOfItsPath) {
+TEST(ParseSceneArgsTest, VoiceMenuParsesToItsPath) {
     std::variant<SceneScript, std::string> const none = parseSceneArgs({"--out", "/tmp/s"});
     ASSERT_TRUE(std::holds_alternative<SceneScript>(none));
     EXPECT_FALSE(std::get<SceneScript>(none).voice_menu.has_value());
-    for (std::string const path : {"V", "VG"}) {
+    for (std::string const path : {"V", "VG", "VB"}) {
         std::variant<SceneScript, std::string> const result =
             parseSceneArgs({"--out", "/tmp/s", "--voice-menu", path});
         ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << path;
-        EXPECT_EQ(std::get<SceneScript>(result).voice_menu, unbound::ui::voiceMenuNodeAt(path));
+        EXPECT_EQ(std::get<SceneScript>(result).voice_menu, std::optional<std::string>{path});
     }
 }
 
-TEST(ParseSceneArgsTest, VoiceMenuRejectsALeafAnUnknownAndAnEmptyPath) {
-    for (std::string const path : {"VGS", "X", ""}) {
+TEST(ParseSceneArgsTest, VoiceMenuRejectsALeafAnUnknownAnEmptyAndARolePath) {
+    for (std::string const path : {"VGS", "X", "", "VR"}) {
         std::variant<SceneScript, std::string> const result =
             parseSceneArgs({"--out", "/tmp/s", "--voice-menu", path});
         ASSERT_TRUE(std::holds_alternative<std::string>(result)) << path;
         EXPECT_NE(std::get<std::string>(result).find("--voice-menu"), std::string::npos);
+    }
+}
+
+// -- --voice-role and the deferred --voice-menu check ---------------------
+
+TEST(ParseSceneArgsTest, VoiceRoleAbsentIsNoRole) {
+    std::variant<SceneScript, std::string> const none = parseSceneArgs({"--out", "/tmp/s"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(none));
+    EXPECT_FALSE(std::get<SceneScript>(none).voice_role.has_value());
+}
+
+TEST(ParseSceneArgsTest, VoiceRoleTakesEachOfTheFiveValues) {
+    using unbound::PlayerRole;
+    for (auto const& [word, role] :
+         {std::pair{"flex", PlayerRole::k_flex}, std::pair{"capper", PlayerRole::k_capper},
+          std::pair{"offense", PlayerRole::k_offense}, std::pair{"defense", PlayerRole::k_defense},
+          std::pair{"on_flag", PlayerRole::k_on_flag}}) {
+        std::variant<SceneScript, std::string> const result =
+            parseSceneArgs({"--out", "/tmp/s", "--voice-role", word});
+        ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << word;
+        EXPECT_EQ(std::get<SceneScript>(result).voice_role, std::optional<PlayerRole>{role})
+            << word;
+    }
+}
+
+TEST(ParseSceneArgsTest, VoiceRoleRejectsAnUnknownValueWithTheDocumentedError) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--voice-role", "pilot"});
+    ASSERT_TRUE(std::holds_alternative<std::string>(result));
+    EXPECT_NE(std::get<std::string>(result).find("unknown --voice-role 'pilot'"),
+              std::string::npos);
+}
+
+// Parses `--voice-menu path` with `--voice-role role` (no role flag when empty), the role flag
+// first or last.
+std::variant<SceneScript, std::string> parseMenuWithRole(std::string_view path,
+                                                         std::string_view role, bool role_first) {
+    std::vector<std::string_view> args{"--out", "/tmp/s"};
+    std::vector<std::string_view> const menu{"--voice-menu", path};
+    std::vector<std::string_view> role_args;
+    if (!role.empty()) role_args = {"--voice-role", role};
+    std::vector<std::string_view> const& first = role_first ? role_args : menu;
+    std::vector<std::string_view> const& second = role_first ? menu : role_args;
+    args.insert(args.end(), first.begin(), first.end());
+    args.insert(args.end(), second.begin(), second.end());
+    return parseSceneArgs(args);
+}
+
+void expectMenuRefused(std::string_view path, std::string_view role) {
+    for (bool const role_first : {true, false}) {
+        auto const result = parseMenuWithRole(path, role, role_first);
+        ASSERT_TRUE(std::holds_alternative<std::string>(result))
+            << path << " with role '" << role << "' first=" << role_first;
+        EXPECT_NE(
+            std::get<std::string>(result).find("invalid --voice-menu '" + std::string(path) + "'"),
+            std::string::npos)
+            << std::get<std::string>(result);
+    }
+}
+
+void expectMenuAccepted(std::string_view path, std::string_view role) {
+    for (bool const role_first : {true, false}) {
+        auto const result = parseMenuWithRole(path, role, role_first);
+        ASSERT_TRUE(std::holds_alternative<SceneScript>(result))
+            << path << " with role '" << role << "' first=" << role_first << ": "
+            << std::get<std::string>(result);
+        EXPECT_EQ(std::get<SceneScript>(result).voice_menu, std::optional<std::string>{path});
+    }
+}
+
+TEST(ParseSceneArgsTest, RolePageIsRefusedWithoutARoleAndWithFlexInEitherOrder) {
+    expectMenuRefused("VR", "");
+    expectMenuRefused("VR", "flex");
+}
+
+TEST(ParseSceneArgsTest, RolePageIsAcceptedWithEachRoleThatHasOneInEitherOrder) {
+    for (std::string_view const role : {"capper", "offense", "defense", "on_flag"}) {
+        expectMenuAccepted("VR", role);
+    }
+}
+
+TEST(ParseSceneArgsTest, RoleSubPagesAreAcceptedOnlyWithCapper) {
+    for (std::string_view const path : {"VRW", "VRWS"}) {
+        expectMenuAccepted(path, "capper");
+        for (std::string_view const role : {"", "flex", "offense", "defense", "on_flag"}) {
+            expectMenuRefused(path, role);
+        }
+    }
+}
+
+TEST(StagedVoiceAvailabilityTest, IsThePollsAvailabilityWithTheStagedRole) {
+    for (std::vector<std::string_view> const& extra :
+         {std::vector<std::string_view>{},
+          {"--poll", "vote"},
+          {"--poll", "ready"},
+          {"--voice-role", "capper"},
+          {"--poll", "ready", "--voice-role", "defense"}}) {
+        std::vector<std::string_view> args{"--out", "/tmp/s"};
+        args.insert(args.end(), extra.begin(), extra.end());
+        auto const result = parseSceneArgs(args);
+        ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+        SceneScript const& script = std::get<SceneScript>(result);
+        unbound::ui::VoiceMenuAvailability expected =
+            unbound::ui::voiceMenuAvailability(script.poll);
+        expected.role = script.voice_role;
+        EXPECT_EQ(stagedVoiceAvailability(script), expected);
     }
 }
 
@@ -2889,6 +2999,94 @@ TEST(ParseSceneArgsTest, AgentArmorAndEnergyKeysCombineWithOtherKeys) {
     EXPECT_EQ(script.agents[1].armor_pct, 30);
     EXPECT_EQ(script.agents[1].energy_pct, 70);
     EXPECT_EQ(script.agents[1].team, 2);
+}
+
+// -- --voice-timer ----------------------------------------------------------
+
+std::variant<SceneScript, std::string> parseVoiceTimers(std::vector<std::string_view> values) {
+    std::vector<std::string_view> args{"--out", "/tmp/s"};
+    for (std::string_view const v : values) {
+        args.push_back("--voice-timer");
+        args.push_back(v);
+    }
+    return parseSceneArgs(args);
+}
+
+void expectVoiceTimerError(std::vector<std::string_view> values, std::string_view bad) {
+    std::variant<SceneScript, std::string> const result = parseVoiceTimers(std::move(values));
+    ASSERT_TRUE(std::holds_alternative<std::string>(result)) << bad;
+    EXPECT_NE(
+        std::get<std::string>(result).find("invalid --voice-timer '" + std::string(bad) + "'"),
+        std::string::npos)
+        << std::get<std::string>(result);
+}
+
+TEST(ParseSceneArgsTest, VoiceTimerAbsentLeavesBothListsEmpty) {
+    std::variant<SceneScript, std::string> const result = parseVoiceTimers({});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_TRUE(std::get<SceneScript>(result).offense_timers.empty());
+    EXPECT_TRUE(std::get<SceneScript>(result).defense_timers.empty());
+}
+
+TEST(ParseSceneArgsTest, VoiceTimerRowsLandOnTheirSideInFlagOrder) {
+    std::variant<SceneScript, std::string> const result = parseVoiceTimers(
+        {"offense:ann:back to front:30", "defense:bo:incoming:12", "offense:cy:exit west:5"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << std::get<std::string>(result);
+    SceneScript const& s = std::get<SceneScript>(result);
+    ASSERT_EQ(s.offense_timers.size(), 2u);
+    ASSERT_EQ(s.defense_timers.size(), 1u);
+    EXPECT_EQ(s.offense_timers[0].speaker, 0u);
+    EXPECT_EQ(s.offense_timers[0].speaker_name, "ann");
+    EXPECT_EQ(s.offense_timers[0].what, "back to front");
+    EXPECT_EQ(s.offense_timers[0].remaining_ns, 30'000'000'000);
+    EXPECT_EQ(s.offense_timers[0].alpha, 1.0f);
+    EXPECT_EQ(s.offense_timers[1].speaker_name, "cy");
+    EXPECT_EQ(s.offense_timers[1].what, "exit west");
+    EXPECT_EQ(s.defense_timers[0].speaker_name, "bo");
+    EXPECT_EQ(s.defense_timers[0].what, "incoming");
+    EXPECT_EQ(s.defense_timers[0].remaining_ns, 12'000'000'000);
+}
+
+TEST(ParseSceneArgsTest, VoiceTimerAcceptsZeroAsAFadingRowAndFortyFive) {
+    for (std::string_view const side : {"offense", "defense"}) {
+        std::string const zero = std::string(side) + ":a:x:0";
+        std::string const top = std::string(side) + ":b:y:45";
+        std::variant<SceneScript, std::string> const result = parseVoiceTimers({zero, top});
+        ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << std::get<std::string>(result);
+        SceneScript const& s = std::get<SceneScript>(result);
+        auto const& rows = side == "offense" ? s.offense_timers : s.defense_timers;
+        ASSERT_EQ(rows.size(), 2u) << side;
+        EXPECT_EQ(rows[0].remaining_ns, 0);
+        EXPECT_EQ(rows[0].alpha, 0.5f);
+        EXPECT_EQ(rows[1].remaining_ns, 45'000'000'000);
+        EXPECT_EQ(rows[1].alpha, 1.0f);
+    }
+}
+
+TEST(ParseSceneArgsTest, VoiceTimerNameAndWhatMayBeEmpty) {
+    std::variant<SceneScript, std::string> const result = parseVoiceTimers({"offense:::7"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << std::get<std::string>(result);
+    SceneScript const& s = std::get<SceneScript>(result);
+    ASSERT_EQ(s.offense_timers.size(), 1u);
+    EXPECT_TRUE(s.offense_timers[0].speaker_name.empty());
+    EXPECT_TRUE(s.offense_timers[0].what.empty());
+}
+
+TEST(ParseSceneArgsTest, VoiceTimerRejectsSecondsOutsideZeroToFortyFive) {
+    for (std::string_view const bad : {"offense:a:x:46", "offense:a:x:-1", "defense:a:x:ten"}) {
+        expectVoiceTimerError({bad}, bad);
+    }
+}
+
+TEST(ParseSceneArgsTest, VoiceTimerRejectsAnUnknownSideAndAMissingField) {
+    for (std::string_view const bad : {"attack:a:x:5", "offense:a:5"}) {
+        expectVoiceTimerError({bad}, bad);
+    }
+}
+
+TEST(ParseSceneArgsTest, VoiceTimerRejectsAThirdRowOnOneSide) {
+    expectVoiceTimerError({"offense:a:x:1", "offense:b:y:2", "offense:c:z:3"}, "offense:c:z:3");
+    expectVoiceTimerError({"defense:a:x:1", "defense:b:y:2", "defense:c:z:3"}, "defense:c:z:3");
 }
 
 }  // namespace

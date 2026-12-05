@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The buckler raised end to end through the scene runner: a light with the buckler and a pistol,
 // `--slot 1`, scripted `melee_hold:300@0` and stepped tick by tick like scene_viewer. Through the
 // setup the left fist holds the buckler's grip and both shells open; once set up it blocks; after

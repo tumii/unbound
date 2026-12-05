@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Smoke, through stepWorld as the app runs it: one agent per suit draws its
 // arm gun, looks from -89 to +89 degrees and stows; the heavy also draws its large slot. Every
 // frame's armMeshDraws for the utility and the large arm, against a table built from armMeshSet,

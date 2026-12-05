@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // End-to-end smoke for a bounded layer pair's render: manifest -> parseManifest -> bakeMap ->
 // buildTerrainChunks + buildRegionWallMesh, the entry points the map tool and the game use. The
 // pair's layers draw only inside the footprint, and the footprint's border gets its wall.

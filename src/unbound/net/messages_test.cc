@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include "src/unbound/net/messages.hpp"
 
 #include <algorithm>
@@ -2114,14 +2116,14 @@ TEST(MessagesVoiceTest, VoiceDecodersRejectTheWrongType) {
 
 TEST(MessagesVoiceTest, VoiceDecodersRejectEveryTruncation) {
     std::vector<std::byte> const call = encodeVoiceCall(VoiceCall{});
-    ASSERT_EQ(call.size(), 1U + 3U);
+    ASSERT_EQ(call.size(), 1U + 6U);
     for (std::size_t n = 0; n < call.size(); ++n) {
         EXPECT_THROW(decodeVoiceCall(std::vector<std::byte>(call.begin(), call.begin() + n)),
                      std::runtime_error)
             << n;
     }
     std::vector<std::byte> const line = encodeVoiceLine(VoiceDelivery{5, VoiceCall{}});
-    ASSERT_EQ(line.size(), 1U + 8U + 3U);
+    ASSERT_EQ(line.size(), 1U + 8U + 6U);
     for (std::size_t n = 0; n < line.size(); ++n) {
         EXPECT_THROW(decodeVoiceLine(std::vector<std::byte>(line.begin(), line.begin() + n)),
                      std::runtime_error)
@@ -2130,9 +2132,13 @@ TEST(MessagesVoiceTest, VoiceDecodersRejectEveryTruncation) {
 }
 
 TEST(MessagesVoiceTest, VoiceDecodersRejectEachEnumByteAtItsCount) {
-    std::array<std::byte, 3> const counts{static_cast<std::byte>(VoiceLineId::k_count),
+    // Payload order: line, audience, placement, direction, direction2, time_step.
+    std::array<std::byte, 6> const counts{static_cast<std::byte>(VoiceLineId::k_count),
                                           static_cast<std::byte>(VoiceAudience::k_count),
-                                          static_cast<std::byte>(VoicePlacement::k_count)};
+                                          static_cast<std::byte>(VoicePlacement::k_count),
+                                          static_cast<std::byte>(VoiceDirection::k_count),
+                                          static_cast<std::byte>(VoiceDirection::k_count),
+                                          static_cast<std::byte>(k_voice_time_steps + 1)};
     for (std::size_t field = 0; field < counts.size(); ++field) {
         std::vector<std::byte> call = encodeVoiceCall(VoiceCall{});
         call[1 + field] = counts[field];
@@ -2141,6 +2147,76 @@ TEST(MessagesVoiceTest, VoiceDecodersRejectEachEnumByteAtItsCount) {
         line[1 + 8 + field] = counts[field];
         EXPECT_THROW(decodeVoiceLine(line), std::runtime_error) << field;
     }
+}
+
+// Every line with a sample of argument values, the zero arguments included; shape is not checked
+// on the wire, so ill-shaped samples round-trip too.
+std::vector<VoiceCall> everyLineWithArguments() {
+    struct Args {
+        VoiceDirection d1;
+        VoiceDirection d2;
+        std::uint8_t step;
+    };
+    std::array<Args, 5> const samples{{
+        {VoiceDirection::k_none, VoiceDirection::k_none, 0},
+        {VoiceDirection::k_front, VoiceDirection::k_back, 1},
+        {VoiceDirection::k_east, VoiceDirection::k_west, k_voice_time_steps},
+        {VoiceDirection::k_left, VoiceDirection::k_none, 0},
+        {VoiceDirection::k_none, VoiceDirection::k_right, 4},
+    }};
+    std::vector<VoiceCall> calls;
+    for (int l = 0; l < static_cast<int>(VoiceLineId::k_count); ++l) {
+        for (Args const& a : samples) {
+            calls.push_back(VoiceCall{static_cast<VoiceLineId>(l), VoiceAudience::k_nearby,
+                                      VoicePlacement::k_positional, a.d1, a.d2, a.step});
+        }
+    }
+    return calls;
+}
+
+TEST(MessagesVoiceTest, VoiceCallAndLineRoundTripEveryLineWithArguments) {
+    for (VoiceCall const& call : everyLineWithArguments()) {
+        EXPECT_EQ(decodeVoiceCall(encodeVoiceCall(call)), call) << static_cast<int>(call.line);
+        VoiceDelivery const sent{0xFEDCBA9876543210ULL, call};
+        EXPECT_EQ(decodeVoiceLine(encodeVoiceLine(sent)), sent) << static_cast<int>(call.line);
+    }
+}
+
+TEST(MessagesVoiceTest, VoicePayloadsAreSixAndFourteenBytes) {
+    EXPECT_EQ(encodeVoiceCall(VoiceCall{}).size(), 1U + 6U);
+    EXPECT_EQ(encodeVoiceLine(VoiceDelivery{}).size(), 1U + 14U);
+}
+
+TEST(MessagesVoiceTest, AFiveBytePayloadThrows) {
+    std::vector<std::byte> call = encodeVoiceCall(VoiceCall{});
+    call.resize(1 + 5);
+    EXPECT_THROW(decodeVoiceCall(call), std::runtime_error);
+    std::vector<std::byte> line = encodeVoiceLine(VoiceDelivery{5, VoiceCall{}});
+    line.resize(1 + 8 + 5);
+    EXPECT_THROW(decodeVoiceLine(line), std::runtime_error);
+}
+
+TEST(MessagesVoiceTest, TheLastValidArgumentBytesDecode) {
+    // direction 6 (k_east), direction2 6, time_step 0 and k_voice_time_steps.
+    for (std::uint8_t step : {std::uint8_t{0}, k_voice_time_steps}) {
+        VoiceCall const call{VoiceLineId::k_grab_route, VoiceAudience::k_team,
+                             VoicePlacement::k_radio,   VoiceDirection::k_east,
+                             VoiceDirection::k_east,    step};
+        std::vector<std::byte> dg = encodeVoiceCall(call);
+        ASSERT_EQ(dg[1 + 3], std::byte{6});
+        EXPECT_EQ(decodeVoiceCall(dg), call);
+        EXPECT_EQ(decodeVoiceLine(encodeVoiceLine(VoiceDelivery{3, call})),
+                  (VoiceDelivery{3, call}));
+    }
+}
+
+TEST(MessagesVoiceTest, AnIllShapedCallDecodesWithoutThrowing) {
+    // k_shazbot takes no argument; the wire does not check shape.
+    VoiceCall const call{VoiceLineId::k_shazbot, VoiceAudience::k_all,   VoicePlacement::k_radio,
+                         VoiceDirection::k_west, VoiceDirection::k_west, 7};
+    EXPECT_NO_THROW(EXPECT_EQ(decodeVoiceCall(encodeVoiceCall(call)), call));
+    EXPECT_NO_THROW(EXPECT_EQ(decodeVoiceLine(encodeVoiceLine(VoiceDelivery{9, call})),
+                              (VoiceDelivery{9, call})));
 }
 
 TEST(MessagesVoiceTest, VoiceDecodersIgnoreTrailingBytes) {

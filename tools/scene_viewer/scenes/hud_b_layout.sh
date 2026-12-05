@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # P-HUD-38 The shipped player HUD (`configs/default.hud.cfg`) in a match, first person: light,
 # medium and heavy on `tutorial`, plus medium on the default stage, each at 1280x720 and 1920x1080.
 # Correct: every box 8 px from the screen edge, fps then ping right of the minimap on one line,

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Smoke scenarios through stepWorld as the app runs it: a heavy fires the boom blaster on a flat
 // floor. Each fired world is compared against a control world stepped identically without the
 // trigger, so gravity, friction and regen cancel out and only the shot's effect remains.

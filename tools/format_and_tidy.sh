@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Formats and lints C++ files with clang-format/clang-tidy, then
 # re-stages any files clang-tidy --fix modified. Run with explicit file
 # paths for an ad-hoc pass, or with no arguments to operate on whatever

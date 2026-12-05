@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Triangle meshes to fitted primitives: the 1 m solid of a mesh group (component adapter) and
 the world-tiled interior_fit of many groups. Pure stdlib; used by ta_to_source.py. All lengths are
 metres in this engine's frame (x, y horizontal, z up)."""

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include "src/unbound/testing/net_test_util.hpp"
 
 #include "gtest/gtest.h"

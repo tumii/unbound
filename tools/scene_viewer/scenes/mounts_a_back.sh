@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The pack merged into the torso, the orbs' pans, struts, yokes and the arm sockets, per suit, mesh
 # mode, no gun (only the strapped melee weapon, the one slot the scene viewer cannot leave empty), 3
 # m away from the back, the side and three-quarter back, at 1280x720; once more with `--mesh-armor

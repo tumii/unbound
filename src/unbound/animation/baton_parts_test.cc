@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include "src/unbound/animation/baton_parts.hpp"
 
 #include <gtest/gtest.h>
@@ -248,7 +250,8 @@ TEST(DrawnWeaponPartsSmokeTest, MidSwingBatonHeadEndsAtTheMeleeRangeAndTheSwordS
                              Length{meleeOf(WeaponType::k_shock_baton).range}, 1.0 * mm);
 
         PlayerState const sword = swingingState(suit, WeaponType::k_sword);
-        std::optional<WeaponBoxPose> const sword_box = weaponBoxPoses(sword, aim, k_now)[melee_index];
+        std::optional<WeaponBoxPose> const sword_box =
+            weaponBoxPoses(sword, aim, k_now)[melee_index];
         ASSERT_TRUE(sword_box.has_value());
         WeaponPartPoses const s = drawnWeaponParts(
             *sword_box, WeaponType::k_sword, 0.0, 0.0, 0.0,

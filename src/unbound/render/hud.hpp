@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #pragma once
 
 #include <imgui.h>
@@ -152,10 +154,20 @@ void drawProfilePanel(HudState const& hud_state, int display_w, int display_h);
 ///   nullptr && hud_state.playback->active`: the timeline's track, played part and handle
 ///   (`render::timelineLayout`) with `render::playbackClockText` of the position left of the rect
 ///   and of the duration right of it; the five transport buttons ("-30", "-5", play triangle while
-///   paused or pause bars while playing, "+5", "+30"); the speed dial's "-", "<percent> %", "+". A
-///   `team_border=1` panel/minimap/score/compass draws its border in
+///   paused or pause bars while playing, "+5", "+30"); the speed dial's "-", "<percent> %", "+".
+///   `voice_timers` (gated on `gameplay_hud`) draws the rows of `hud_state.offense_timers` or
+///   `defense_timers` (by `timers`) as one-line rows top-down in their given order (soonest end
+///   first), in a box at the rect's x, y and width as tall as its rows (`font_px + 3` per row,
+///   4 px padding above and below, at most the rect's height: rows that do not fit are not
+///   drawn); the side letter "O" or "D" at the left of the first row in the border colour (white
+///   when `border` is 0); per row the seconds right-aligned (`ceil(remaining_ns / 1e9)` + "s"
+///   while `remaining_ns > 0`, "0s" while fading), `what` left of them 6 px apart and the speaker
+///   name from the text start (the letter's width plus 6 px), clipped 6 px before `what`, all
+///   white at the row's alpha; the box fill and outline at their colours' alpha times the largest
+///   drawn row alpha; nothing at all without rows. A
+///   `team_border=1` panel/minimap/score/compass/voice_timers draws its border in
 ///   `paletteTeam(palette, hud_state.local_team).effect` (RGB, at `color`'s alpha) instead of
-///   `color`, and a `team_bg=1` panel/minimap/score/compass fills its background with
+///   `color`, and a `team_bg=1` panel/minimap/score/compass/voice_timers fills its background with
 ///   `paletteTeam(palette, hud_state.local_team).team`'s RGB at `bg`'s alpha instead of `bg`.
 ///   Every other team mark looks its colour up in `palette` too: the score's team scores in
 ///   `paletteTeam(palette, t).effect` for t = 1, 2, ... in `team_scores` order, a carrier's name
@@ -193,8 +205,8 @@ void drawHudLayout(HudState const& hud_state, ColorPalette const& palette, float
 ///   clamped-slice frame, 2D backend and 3D side view alike). player_list: `world_hud &&
 ///   spectator_rows != nullptr`. timeline/transport/speed_dial: `world_hud && playback != nullptr
 ///   && playback->active`. eventlog: `gameplay_hud || world_hud`. Every other type (panel,
-///   weapons, debug_vectors, announce, chat): `gameplay_hud`. `drawHudLayout` applies this gate
-///   around two rules of its own: it never draws a `chat` element, and a `panel` with a
+///   weapons, debug_vectors, announce, chat, voice_timers): `gameplay_hud`. `drawHudLayout` applies
+///   this gate around two rules of its own: it never draws a `chat` element, and a `panel` with a
 ///   non-empty `group` draws only when some other enabled non-panel element of that group passes
 ///   this gate. Only minimap and compass read
 ///   `slice_view`.

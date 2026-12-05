@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // GameHost's delivery of GameServer::spotLines() over the loopback link (game_host.hpp class
 // Doxygen): in TDM the host's ego (team 1) holds its wrist laser on joiner B (team 2); joiner A
 // (team 1) hears the spot line, B never does, and the ego's own queue has it. Positions are setup

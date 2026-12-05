@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The faction lineup: every faction-class combination on the flat map, all facing +x, mesh model,
 # 1280x720. Three rows 3 m apart front to back: MERC (team 0) in front at x = 3 m, CORE (team 1, the
 # ego's row) at x = 0, DEEP (team 2) behind at x = -3 m. Each row holds light, medium and heavy,

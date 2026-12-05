@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The weapon family rule: rows firing the same projectile deal the same damage, and sizes differ
 // by rate or amount. Every check walks the tables and compares rows, never literals.
 

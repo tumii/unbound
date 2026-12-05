@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Test contract, joint angles: lateralDirection and lateralCoordinates,
 // jointAngles (rest, trunk recovery, consistency, mirror, rigid invariance), limbBend,
 // limbRestLengthsMm and limbJointsFrom (A3: the round trip on every pose torsoSkeletonPose and

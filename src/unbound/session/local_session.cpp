@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include "src/unbound/session/local_session.hpp"
 
 #include <algorithm>
@@ -516,7 +518,8 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                 server.admitVoiceCall(k_ego_agent_id, voice_request->call);
             if (admission.kind == GameServer::VoiceAdmissionKind::k_said) {
                 VoiceDelivery const delivery{k_ego_agent_id, voice_request->call};
-                publishChatLine(voiceChatLine(delivery), nowNs(), &chat_ring, &session_view);
+                publishChatLine(voiceChatLine(delivery), nowNs(), &chat_ring, &session_view,
+                                delivery.call);
                 sound_queue->push(
                     voiceLineSound(delivery, server.state().agents, nowNs(), sound_epoch_ns));
             } else if (admission.kind == GameServer::VoiceAdmissionKind::k_rate_limited) {

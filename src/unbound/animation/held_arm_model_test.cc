@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The held-arm promises on the baked joint-limit tables
 // ("src/unbound/animation/joint_limits_<suit>.jlt", :joint_limit_tables) and the suits' own hold
 // curves and steady intervals:

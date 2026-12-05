@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The speed lance held out and put away again, per suit. The ego carries the speed lance in its
 # melee slot (`--weapons speed_lance --slot 0`, so the melee slot is current and `fire_hold` holds
 # the lance out) and deploys it from 100 ms to 700 ms. Shots, for side, front and first person:

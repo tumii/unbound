@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // measureSwitchParts: the drawn guns of a loadout against each other over one switch. The
 // relations of its result on one case per switch kind, the no-pair and the far-apart loadouts, and
 // the promise over the shipped rows' matrix (which runs them through weaponBoxPoses and

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The slim pack: every suit from behind and the side, 2 m away, mid detail (--suit-model body), only
 # the melee slot (every suit needs it), shot at 100, at 1280x720 only. Output:
 # <out>/<suit>_<size>/<camera>/.

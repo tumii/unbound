@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include "src/unbound/ui/poll_panel.hpp"
 
 #include <algorithm>
@@ -48,8 +50,9 @@ PollPanelView mapSwitchPanel(MapSwitchPoll const& map_switch, std::int64_t age_n
     return view;
 }
 
-/// \brief The warmup's ready panel.
-PollPanelView readyPanel(ReadyPoll const& ready, bool menu_reachable, std::string_view key) {
+/// \brief The warmup's ready panel; `key` opens the menu, `ready_key` picks Ready in it.
+PollPanelView readyPanel(ReadyPoll const& ready, bool menu_reachable, std::string_view key,
+                         std::string_view ready_key) {
     PollPanelView view;
     view.title = "READY";
     for (ReadyPollRow const& row : ready.rows) {
@@ -63,7 +66,8 @@ PollPanelView readyPanel(ReadyPoll const& ready, bool menu_reachable, std::strin
     if (ready.own_counts) {
         view.own = ready.own_ready ? "you: ready" : "you: not ready";
         if (menu_reachable) {
-            view.hint = std::string{key} + (ready.own_ready ? " R unready" : " R ready");
+            view.hint = std::string{key} + " " + std::string{ready_key} +
+                        (ready.own_ready ? " unready" : " ready");
         } else {
             view.hint = "/ready";
         }
@@ -74,12 +78,15 @@ PollPanelView readyPanel(ReadyPoll const& ready, bool menu_reachable, std::strin
 }  // namespace
 
 std::optional<PollPanelView> pollPanelView(PollState const& state, std::int64_t age_ns,
-                                           bool menu_reachable, std::string_view menu_key_name) {
+                                           bool menu_reachable, std::string_view menu_key_name,
+                                           std::string_view ready_key_name) {
     if (state.map_switch.has_value()) return mapSwitchPanel(*state.map_switch, age_ns);
     if (state.vote.has_value()) {
         return votePanel(*state.vote, age_ns, menu_reachable, menu_key_name);
     }
-    if (state.ready.has_value()) return readyPanel(*state.ready, menu_reachable, menu_key_name);
+    if (state.ready.has_value()) {
+        return readyPanel(*state.ready, menu_reachable, menu_key_name, ready_key_name);
+    }
     return std::nullopt;
 }
 

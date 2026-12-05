@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #ifndef UNBOUND_APP_BINDING_RESOLVE_HPP
 #define UNBOUND_APP_BINDING_RESOLVE_HPP
 
@@ -27,7 +29,8 @@ namespace unbound::app {
 
 /// \brief Every shell binding of `config` through resolveShellKey, each ShellBindings member from
 ///   the GameConfig field of the same name with the `bind_` prefix (`loadout[i]` from
-///   `bind_loadout_<i + 1>`).
+///   `bind_loadout_<i + 1>`; `voice_grid[c - 1]`, `voice_grid[4 + c]` and `voice_grid[9 + c]` from
+///   `bind_voice_top_<c>`, `bind_voice_mid_<c>` and `bind_voice_bot_<c>`).
 [[nodiscard]] unbound::shell::ShellBindings resolveShellBindings(unbound::GameConfig const& config);
 
 /// \brief "Mouse ..." names bind mouse buttons (movement actions only); anything else,

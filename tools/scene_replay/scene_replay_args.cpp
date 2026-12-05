@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include "tools/scene_replay/scene_replay_args.hpp"
 
 #include <array>

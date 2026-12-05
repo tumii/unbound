@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The body leaning on foot, mesh model, 1280x720, flat map, 4 m: per suit (light, medium, heavy) a
 # run forward from the side, a strafe right then left from the back, and a run backward from the
 # side.

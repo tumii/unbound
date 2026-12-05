@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Solid shapes of classic Tribes interiors: decodes the solid/empty BSP of a Tribes 1 ITRGeometry
 (.dig) or a Tribes 2 interior (.dif), voxelizes it, fills it to the outer shell a 6 m cube can
 reach, and merges the shell into tight axis-aligned boxes in the interior's local frame (metres,

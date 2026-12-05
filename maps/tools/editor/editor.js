@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 /* Editor.app: the browser map editor's application shell
  * -- toolbar, tool palette, property
  * panel, undo stack, and Open/Save/New wired to Editor.model/brushes/

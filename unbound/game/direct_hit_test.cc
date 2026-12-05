@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // direct_hit.hpp against its header contract. Rows and their numbers are read from the weapon
 // tables, never written as literals.
 #include "unbound/game/direct_hit.hpp"
@@ -369,7 +371,7 @@ TEST(BounceContactDemandTest, IsUsableInAConstantExpression) {
         WeaponType::k_ball_launcher, suit::describe(suit::SuitType::k_light).mass,
         Speed{weapon::describe(WeaponType::k_ball_launcher).launch_speed});
     EXPECT_EQ(k_d, bounceContactDemand(WeaponType::k_ball_launcher, lightMass(),
-                                     launchSpeed(WeaponType::k_ball_launcher)));
+                                       launchSpeed(WeaponType::k_ball_launcher)));
 }
 
 // --- nominal figures for the ball ----------------------------------------------------------------

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The boom blaster, 1280x720, mid detail (--suit-model body) and mesh mode. Output:
 # <out>/<run>/<model>/<camera>/.
 # Run "fire": the heavy draws the boom blaster (slot 4) at 0 and fires at 600 at a light standing

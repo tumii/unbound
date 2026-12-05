@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The fidelity sheet: one mesh-model suit alone on the flat map at the origin, per faction (MERC
 # team 0, CORE team 1, DEEP team 2), per suit (light, medium, heavy) and per mesh view (shaded,
 # wireframe, clay), four shots at 100 ms, 1280x720: front, side and back at 3 m, and the head from

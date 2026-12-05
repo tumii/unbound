@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
 # Game rules over the //unbound/common tables. Like //unbound/common it reaches
@@ -587,6 +589,28 @@ cc_library(
 cc_library(
     name = "voice_line",
     hdrs = ["voice_line.hpp"],
+)
+
+cc_library(
+    name = "voice_rules",
+    srcs = ["voice_rules.cpp"],
+    hdrs = ["voice_rules.hpp"],
+    deps = [
+        ":player_role",
+        ":voice_line",
+    ],
+)
+
+cc_test(
+    name = "voice_rules_test",
+    srcs = ["voice_rules_test.cc"],
+    deps = [
+        ":player_role",
+        ":voice_line",
+        ":voice_rules",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
 )
 
 cc_library(

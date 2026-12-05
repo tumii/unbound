@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The view while aiming the arm gun, first person, mid detail (--suit-model body), 1280x720: every
 # suit draws the arm-slot railgun (slot 5 at 0), looks to pitch <p> at 600 (<p> in -89, -60, 0, 60,
 # 89) and is shot at 1400; the heavy also draws the mortar on its left twin arm (slot 4 at 0).

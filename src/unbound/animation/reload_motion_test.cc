@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // reloadMotion (weapon_progress.hpp), the shotgun break
 // (shotgunBreakRad, weaponPartPoses' break_rad), the loose reload parts (looseReloadParts) and the
 // left hand's k_reload hold in humanArmPoses. Timers are read symbolically from the weapon tables,

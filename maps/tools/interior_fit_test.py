@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Tests for maps/tools/interior_fit.py, from its docstrings, on synthetic BSPs written through
 interior_bytes_testlib."""
 import math

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Regenerates compile_commands.json (for clangd/clang-tidy) from Bazel's
 build graph. Re-run after adding source files or BUILD targets.
 

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The kept hand gun put away from its low carry when another hand gun is drawn, mesh model,
 # 1280x720, side camera 2.5 m out and first person. Per suit (light, medium, heavy) two passes:
 # - tube: the small or medium gun (slot 2) is drawn at 0, the rail (slot 5) at 300 and slot 1 at

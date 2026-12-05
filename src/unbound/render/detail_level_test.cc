@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // render/detail_level.hpp against its Doxygen: the projected size per scale class and its
 // relations, the tube detail level at the threshold boundaries, the strides per level, and the
 // round level per band edge and its relations.

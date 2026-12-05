@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Smoke test, through GameServer as the app drives it: in a live CTF match agent A grabs team 2's
 // flag, throws it at teammate B, B catches it in the air, and A's match-table row records the
 // completed pass with B as the other agent. Positions are setup only.

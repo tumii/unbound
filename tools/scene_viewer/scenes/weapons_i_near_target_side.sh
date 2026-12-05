@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # A near aim point, seen from the side. The medium looks 20 degrees down; the scripted aim point
 # sits 10 m along that look ray from the eye (scene_runner's aimTargetFor), below the ground, so the
 # look ray meets the ground about 5 m ahead. chaingun M fires every 50 ms from the 410 ms tick while

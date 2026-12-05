@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // A bounded layer pair (MapLayer::pair_bounded) seen through the volume queries: outside every
 // footprint region of the pair the column reads as if the pair's two layers were gone, inside one
 // it reads as the unbounded pair, and pointInSolidColumn, nearestBoundaries and sweepBoundaries

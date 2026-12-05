@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # A settled mine's body stays dark brown (plus its red arm-flash/alert-blink), with a small
 # payload-coloured core -- explosive red, kinetic orange, shock cyan. The ego (heavy, team 1) and
 # two teammates each place a ground mine of a different payload (throw_hold:600@0, past the arm's

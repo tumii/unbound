@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The testbed map's three terrain paints, one per layer, each from a world camera at 1280x720.
 # Output: <out>/top, <out>/floor and <out>/ceiling.
 # - top: from high above the south, the red circle (r 6 m) on the slab top north-east of the centre.

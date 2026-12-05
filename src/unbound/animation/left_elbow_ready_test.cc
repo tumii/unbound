@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The left arm's ready share (human_arm_pose.hpp's detail::HoldTargets::left_ready_share,
 // detail::solvedHoldArms, the eased support and steady of settledHoldArms, and the switch rules of
 // humanArmPoses): a left arm leaving the ready pose keeps its elbow near the ready elbow. No

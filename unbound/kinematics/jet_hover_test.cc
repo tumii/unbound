@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include "unbound/kinematics/jet_hover.hpp"
 
 #include <gtest/gtest.h>

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #pragma once
 
 #include <array>
@@ -13,12 +15,14 @@
 #include "src/unbound/render/mesh_view.hpp"
 #include "src/unbound/render/self_view.hpp"
 #include "src/unbound/render/suit_model.hpp"
+#include "src/unbound/render/view_state.hpp"
 #include "src/unbound/ui/voice_menu.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/game/player_role.hpp"
 #include "unbound/game/poll_state.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/controls.hpp"
@@ -423,20 +427,41 @@ struct SceneScript {
     /// to a `hud` domain config file (the `default.hud.cfg` format), stored as-is, read by
     /// scene_viewer.cpp, never here.
     std::string hud_source;
-    /// `--voice-menu PATH`: draws the voice menu open at ui::voiceMenuNodeAt(PATH) ("V" root, "VG"
-    ///   Global) over the frame, in the `--hud` layout's voice_menu element (the default element
-    ///   without `--hud`). A PATH voiceMenuNodeAt refuses is the parse error
-    ///   "invalid --voice-menu '<PATH>'" (exit 2). nullopt (absent flag): no voice menu.
-    std::optional<ui::VoiceMenuNodeId> voice_menu;
+    /// `--voice-menu PATH`: draws the voice menu open at the page PATH ("V" root, "VG" Global,
+    ///   "VR" the staged role's page) over the frame, in the `--hud` layout's voice_menu element
+    ///   (the default element without `--hud`), with each row keyed by its default grid letter.
+    ///   The check runs after all flags are parsed, so the order of `--voice-menu`, `--poll` and
+    ///   `--voice-role` does not matter: a PATH that is not ui::voiceMenuOpen under
+    ///   stagedVoiceAvailability of the script (the staged poll and role) is the parse error
+    ///   "invalid --voice-menu '<PATH>'" (exit 2); "VR" needs `--voice-role` capper, offense,
+    ///   defense or on_flag, "VR<to>" and "VR<to><from>" need capper. nullopt (absent flag): no
+    ///   voice menu.
+    std::optional<std::string> voice_menu;
+    /// `--voice-role flex|capper|offense|defense|on_flag`: the staged speaker's role, the
+    ///   ui::VoiceMenuAvailability::role the `--voice-menu` check and drawing use. Any other
+    ///   value is the parse error "unknown --voice-role '<v>'" (exit 2). nullopt (absent flag):
+    ///   no role, so no "VR" page. Without `--voice-menu` it has no effect.
+    std::optional<PlayerRole> voice_role;
     /// `--poll vote|ready`: the staged poll state. `vote` is VotePoll{"map drop (ctf)", yes 2,
     ///   no 2, eligible 9, needed 5, own k_none, idle_remaining_ms 21000}; `ready` is two rows
     ///   (team 1: 3 humans, 1 ready; team 2: 2 humans, 2 ready), own_ready false, own_counts
     ///   true. scene_viewer.cpp draws ui::pollPanelView of it at age 0 (menu_reachable true, key
-    ///   name "V") in the `--hud` layout's voice_menu element; with `--voice-menu` the menu takes
-    ///   that place instead and its rows follow ui::voiceMenuAvailability of this state. Any other
-    ///   value is the parse error "unknown --poll '<v>'" (exit 2). Absent flag: an empty state,
-    ///   no panel.
+    ///   name "V", ready key name "W") in the `--hud` layout's voice_menu element; with
+    ///   `--voice-menu` the menu takes that place instead and its rows follow
+    ///   stagedVoiceAvailability of the script. Any other value is the parse error "unknown
+    ///   --poll '<v>'" (exit 2). Absent flag: an empty state, no panel.
     PollState poll;
+    /// `--voice-timer <offense|defense>:<name>:<what>:<seconds>` (repeatable): appends a
+    ///   HudVoiceTimer{speaker 0, name, what} to that side's list, in flag order, with
+    ///   `remaining_ns = seconds * 1e9` and alpha 1, or for seconds 0 `remaining_ns = 0` and
+    ///   alpha 0.5 (a fading row). `seconds` is a decimal integer 0..45. A third row on one side,
+    ///   an unknown side, a missing field (fewer than four `:`-separated fields) or a bad number
+    ///   is the parse error "invalid --voice-timer '<v>'" (exit 2); `name` and `what` may be
+    ///   empty but take no `:`. scene_viewer.cpp copies the lists into HudState::offense_timers
+    ///   and defense_timers, drawn by the `--hud` layout's voice_timers elements.
+    std::vector<HudVoiceTimer> offense_timers;
+    /// The `--voice-timer defense:...` rows; see offense_timers.
+    std::vector<HudVoiceTimer> defense_timers;
     /// `--menu config|loadout|map-select|connecting`: which screen (if any) draws on top of the
     /// scene this run. See `SceneMenu`.
     /// \todo ISSUE 26-09-15-12 Scene viewer: scoreboard, connect, advanced menu, death states
@@ -735,6 +760,11 @@ struct SceneScript {
 ///   returns a specific error; there is no undefined input.
 [[nodiscard]] std::variant<SceneScript, std::string> parseSceneArgs(
     std::vector<std::string_view> const& args);
+
+/// \brief What the staged voice menu offers: ui::voiceMenuAvailability(script.poll) with `role`
+///   set to script.voice_role. The availability parseSceneArgs checks `--voice-menu` against and
+///   scene_viewer.cpp draws the menu with. Pure.
+[[nodiscard]] ui::VoiceMenuAvailability stagedVoiceAvailability(SceneScript const& script);
 
 /// \brief The `PlayerInputState` for `agent_index` at tick `tick` (a 100 Hz tick index, tick 0 at
 ///   `t = 0`) under `script`: exactly `inputForTick(script, tick)`'s original single-agent rules

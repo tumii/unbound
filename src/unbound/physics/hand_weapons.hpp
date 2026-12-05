@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #pragma once
 
 // The hand's weapon slots for one tick, in the order step() runs them: the slot switch, the

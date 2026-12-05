@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include <fcntl.h>
 #include <ifaddrs.h>
 #include <net/if.h>

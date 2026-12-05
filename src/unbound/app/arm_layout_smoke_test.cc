@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Smoke scenario, through stepWorld as the app runs it: one agent per suit
 // draws its arm gun (the railgun in the arm slot), looks from -89 to +89 degrees over 2 s and
 // stows it again; the heavy then does the same with its large slot. Every frame's armPose,

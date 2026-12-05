@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The hand-edited default `raindance_t2`, probed through loadMap and structureContainsPoint: each
 // base is one closed block with a round back; each flag tower is one frustum with a room, a door,
 // a flat, clear deck and a railing; the pagodas have a roof floating over a bevelled base; the side

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Tests for maps/tools/interior_solid.py, from its docstrings.
 
 The T1/T2 game files are not in the repo: decoder cases build their bytes by hand from the

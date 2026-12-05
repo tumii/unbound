@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 /* Editor.png: grayscale PNG decode/encode for the browser map editor.
  * Stdlib-only: the Compression Streams API
  * (CompressionStream/DecompressionStream 'deflate', i.e. zlib-wrapped

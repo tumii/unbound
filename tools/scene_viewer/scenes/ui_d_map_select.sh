@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Shot D: the map-select screen (bird's-eye camera, spawn zones, the funnel column at its first
 # stage) over the testbed map. Run `bazel build //tools/scene_viewer //maps:all` first; this only
 # runs the already-built binary (never builds it itself; run it outside the sandbox).

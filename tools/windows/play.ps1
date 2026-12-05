@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 <#
   Runs unbound via `bazel run`, not a bare .exe: that sets RUNFILES_DIR, so
   platform::resolveRuntimePath finds maps/ and the DLL search starts in the

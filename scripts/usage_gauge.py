@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Rough token-usage gauge over a rolling window, read from local Claude Code transcripts.
 
 This is a PROXY, not an authoritative remaining-allowance figure: it counts tokens

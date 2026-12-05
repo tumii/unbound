@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """End-to-end render: two generated 2 s clips, a 300 ms crossfade and one title, checked by ffprobe.
 
 Skips when ffmpeg, ffprobe or a font from fc-match is missing.

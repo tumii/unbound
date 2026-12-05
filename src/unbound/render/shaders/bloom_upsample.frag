@@ -1,4 +1,5 @@
 #version 450
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 // Bloom upsample: a 9-tap 3x3 tent of radius one source texel, weights 1/16 * [1 2 1; 2 4 2; 1 2
 // 1], reading the next-smaller bloom level. The pipeline blends additively (ONE, ONE) onto this

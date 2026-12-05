@@ -1,6 +1,6 @@
 # PLAN-backside-leftovers: what is still open from the backside series (umbrella)
 
-Status: ready (umbrella). Landed: L1 skin and deep, L3 paths. Open: L2 slivers (revised, implementation on a kept branch) and L4 caps (new)
+Status: ready (umbrella). Landed: L1 skin and deep, L3 paths. Open: L2 slivers (revision 3, coder continues on the kept branch) and L4 caps (revision 2, fresh branch)
 Pair: per sub-plan (L1 and L4 `art-ultra`, L2 and L3 normal)
 Backlog source: docs/backlog/final-backside-redesign.md, "all thruster, utility and aux arm roots shall be embedded into the back ridge, nothing shall float" and "handover animations should not be blocked or clip".
 Concept sources: none beyond the backlog draft (render look and hand-over paths).
@@ -31,7 +31,14 @@ This plan holds only what a coder can still pick up. Each sub-plan is planned in
 - Probes `generated/probe/backside-leftovers-deep-{1..4}/`. The prober's sandbox has no GPU: scene-viewer renders fail there, so shots stay with the art coder.
 - Moved to L2: the art-critic note on a small grey blob at the heavy trunk's cyan-trim end. Dropped as camera advice for the art coder (in the deep plan's shot list): the shoulder bases need close above-behind shots.
 
-## L2: planned, implemented, revised (status ready)
+## L2: planned, implemented, revised twice (status ready)
+
+- Revision 3 (2026-12-05): on the regenerated SPIR-V the branch's width rule still drew 1 px and dashed lines at orbit range: it counts a two-side stripe's width from one facet. The developer chose a second per-fragment fade by the facet's own facing, estimated from the screen derivatives of the model position: 0 at sin 15°, full at sin 30°. Probes `generated/probe/backside-leftovers-slivers-{1,2}/` (BASE 71a687c):
+  - no drawn band under 0.75 px (the branch: 4121 pixels);
+  - face-on stripes keep at least 0.954 of their weight;
+  - range fade unchanged.
+
+  The close 2 to 3 px outermost-side bands accepted in revision 2 go too. The coder continues on the kept branch. The older notes below are history.
 
 - `docs/plans/PLAN-backside-leftovers-slivers.md`: a stripe fades by its own projected width in pixels (screen-space derivatives of the skin angle), per fragment; closes ISSUE 26-11-24-19. P-REN-142. Disjoint from L1's files.
 - Revised after the first round. The art critic found close-range lines along the outlines still there: the outermost visible side of a 24-side tube projects 2 to 3 px wide, so it is a real band, not a sliver. The developer accepted such bands, and criterion 5 now rejects only sub-pixel, broken or flickering lines. The kept branch `worktree-agent-a2868d2398732e328` merges as is after a before set from `main` and the art critic's re-judgement. Its merge conflicts on one line of `tubes_a_switch.sh` (resolution: delete the line), and it also closes ISSUE 26-11-17-02, whose item (a) the paths plan closed.
@@ -74,7 +81,10 @@ The original L3 notes, kept for reference:
 
 ## L4: planned (status ready)
 
-- `docs/plans/PLAN-backside-leftovers-caps.md` (the developer's decision on O1 of the 2026-11-30 run): the shoulder balls take the faction skin, a ring about the vertical axis plus the flat top mapping shared with the yoke top. Render-only: `skinCovers` in `suit_mesh.hpp`, while `scaleMailCovers` stays. DEEP light stays plain. P-REN-143. `art-ultra`. Disjoint from L2's files.
+- `docs/plans/PLAN-backside-leftovers-caps.md` (the developer's decision on O1 of the 2026-11-30 run), revision 2 (2026-12-05): the first round skinned the shoulder ball, which sits inside the upper arm and never shows. The bare cap is the upper arm's own shoulder end. The flat pass of `buildSuitMeshes` now also maps the upper arm's up-facing faces like the yoke top.
+  - Probe `generated/probe/backside-leftovers-caps-1/` (BASE 71a687c): 117 to 235 up-facing triangles per arm, all above the yoke, on all 8 skinned suit and faction combinations; 16 test instances pin the torso-only helper.
+  - The ball branch `worktree-agent-a8ba53d67a9d735dd` is discarded (developer).
+  - DEEP light stays plain. P-REN-143. `art-ultra`. Disjoint from L2's files.
 
 ## Housekeeping (orchestrator, with this plan)
 
@@ -91,6 +101,8 @@ The original L3 notes, kept for reference:
 - L2 blobs: a shared lighting change is allowed; the light and medium may shade differently afterwards.
 - L2 revision: accept the 1.5 px and wider stripe bands on a close tube's outermost visible side, and merge the kept branch as is. Not chosen: a second per-fragment facing fade (recorded as a follow-up in the slivers plan).
 - L4: plan the shoulder caps now (the art run's open point O1).
+- L2 revision 3 (2026-12-05): the facet-facing fade (Gram estimate, no new shader input). Not chosen: an exact facing from a camera input, a one-side width rule (stripes would vanish at the default 5 m camera), accepting 1 px lines.
+- L4 revision 2 (2026-12-05): skin the upper arm's shoulder end by the flat top mapping; drop the shoulder-ball branch.
 
 ## Open questions
 

@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
 # The session threads' code: what the per-role simulation threads build, run and publish.
@@ -188,6 +190,7 @@ cc_library(
         "//src/unbound/ui:voice_menu",
         "//src/unbound/world:chat",
         "//unbound/game:voice_line",
+        "//unbound/game:voice_rules",
         "//unbound/state:agent",
     ],
 )
@@ -205,6 +208,31 @@ cc_test(
         "//src/unbound/world:chat",
         "//unbound/common:units",
         "//unbound/game:voice_line",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Smoke: a CTF host routes a capper's exit call to its teammate as the filled chat text and
+# drops the same call from the offense.
+cc_test(
+    name = "voice_lines_smoke_test",
+    srcs = ["voice_lines_smoke_test.cc"],
+    deps = [
+        ":voice_feed",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/server:game_host",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:chat",
+        "//src/unbound/world:map_data",
+        "//unbound/common:suit",
+        "//unbound/game:game_mode",
+        "//unbound/game:loadout",
+        "//unbound/game:player_role",
+        "//unbound/game:voice_line",
+        "//unbound/state:world",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -235,6 +263,7 @@ cc_library(
         "//unbound/common:vec3",
         "//unbound/common:weapon",
         "//unbound/game:game_mode",
+        "//unbound/game:voice_line",
         "//unbound/kinematics:tuning",
         "//unbound/state:agent",
         "//unbound/state:events",
@@ -262,6 +291,7 @@ cc_test(
         "//src/unbound/sync:serialization",
         "//src/unbound/testing:net_test_util",
         "//src/unbound/world:chat",
+        "//unbound/game:voice_line",
         "//unbound/game:match_event",
         "//unbound/common:playback_speed",
         "//unbound/common:weapon",

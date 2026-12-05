@@ -1,6 +1,6 @@
 # Unattended run 2026-11-30
 
-Next: D21, O9
+Next: D23, O10
 
 ## Decisions
 - D1: PLAN-tutorial-prompts runs before PLAN-tutorial-legs (both edit `src/unbound/tutorial/steps.hpp`; sequential avoids a conflict resolution the orchestrator may not write).
@@ -24,6 +24,8 @@ Next: D21, O9
 - D18: backside-leftovers-caps not merged: code and tests clean (reviewer mergeable, tester green), but the critic found no pixel changed in 45 before/after pairs; the skinned shoulder ball lies inside the upper arm's cap and is never on screen, and the bald cap is the arm's shoulder end. No fix round (remedy outside the plan); plan set back to draft, branch kept.
 - D19: queue order on the developer's word: logo-animation-page right after logo-animation merges, then slivers and route-search; copyright-license only when no other ready plan waits.
 - D20: logo-animation-page: the critic's ghost-frame blocker goes to fix round 1; its stutter blocker (per-actor full-view glow filter, measured 2-13 fps in headless Firefox without GPU, structure prescribed by the plan) does not hold the merge: filed and put to the developer for a real-display check in P-CFG-48, since the configure page is cheap to revert.
+- D21: backside-leftovers-slivers parked again: its GLSL never reached the screen (stale checked-in SPIR-V, now regenerated on the branch); on the real output the close bands are clean but new 1 px and dashed lines appear at orbit distance, which criterion 5 rejects as revised. No fix round (remedy is the deferred side-facing fade). The SPIR-V gate gap is filed (26-12-01-16). With slivers parked, copyright-license starts as the only ready plan.
+- D22: copyright-license: the plan's one permitted `--no-verify` commit was refused by the auto-mode classifier; on the developer's word the pre-commit hook's reflow was accepted for the five affected files (the plan's "0 deletions" relaxed for them only).
 
 ## Open points
 - O1: P-REN-140 step 2 named "shoulder tops"; the shoulder balls are limb skin and stay plain. The step now says yoke tops; a follow-up for the caps is yours to decide (backlog).
@@ -34,6 +36,7 @@ Next: D21, O9
 - O6: PLAN-backside-leftovers-caps needs a planner revision: the plain shoulder cap is the upper arm's own shoulder end (its pattern runs to the pole and pinches), not the shoulder ball, which sits inside it. Also yours: keep the ball skin for death debris (the only place a ball shows alone) or drop the branch. Critic also noted the sharded suit_mesh_test failing the shard-status check under //:smoke in the tester's run (not reproduced by the reviewer). Evidence: generated/sv/backside-leftovers-caps/ (after and before/), critic camera batch for a re-plan in its report.
 - O7: logo animation pulse: the glow passes a neutral grey (118,108,107) for ~0.15 s between the MERC and CORE peaks because `glow_rgb` interpolates linearly per channel, as the plan specifies; the critic suggests a path that never desaturates. Yours to decide.
 - O8: the animated home logo on the configure page may stutter: each of the 21 actor groups runs the glow filter over the whole view box every frame; headless Firefox (software rendering) played 65-82 frames in 11 s, and steady 60 Hz with the glow references removed. Check P-CFG-48's "smooth at 60 Hz" in Firefox and Chromium on your display; if it stutters, the glow needs a different realisation (planner).
+- O9: slivers: your criterion-5 revision was judged on shots from a stale shader binary. On the real output, up-close bands are 2-3 px and clean; at orbit distance the stripe on the outermost side thins to 1 px lines, some dashed (generated/sv/backside-slivers/after3/o_medium_jet_q/400.png, core_arms_close/200.png, o_heavy_rest_back/200.png). Either add the deferred side-facing fade to the plan, or say whether continuous 1 px lines are acceptable (dashed ones would still fail). Also: at long range the CORE heavy loses all stripe colour (o_heavy_far), by design.
 
 ## Plans
 
@@ -128,3 +131,17 @@ Checklist: STATUS unchanged (tooling); status/maps touched (route search bullet)
 The configure page's home view plays the logo animation as a self-contained SMIL SVG generated from the part 1 timeline (62 KB, 30 Hz plus jump instants), with play on the wordmark, skip on click and reduced motion. One fix round: one-frame ghosts at every jump (two keys 1 ms apart) fixed by sharing a keyTime, confirmed per millisecond in headless Firefox; reviewer's G1 docstring fixed. Reviewer not re-run after the round (sampling/keyTimes only, verified by critic and tester). Stutter from the per-actor glow filter filed (D20, O8); Chromium unphotographed, in P-CFG-48.
 MERGED 7914ba4, 907 unit + 18 smoke.
 Checklist: STATUS unchanged (summary holds); status/presentation touched (configure page home); issues touched (26-12-01-15 filed with link); PLAYTEST touched (P-CFG-48); KEYS unchanged; MAP touched (tools/logo outputs); plan deleted; worktree removed; no journals.
+
+### PLAN-copyright-license
+LICENSE.md, a README license section and the copyright line on every in-scope source file (2484 files); the logo generators emit the line in their tracked headers (unplanned, needed by the staleness tests). Low pair, no fix rounds; reviewer mergeable; five files carry the hook's reflow (D22).
+MERGED 71a3ae0, 907 unit + 18 smoke.
+Checklist: STATUS unchanged; status unchanged; issues unchanged; PLAYTEST unchanged; KEYS unchanged; MAP unchanged; plan deleted; worktree removed; no journals.
+
+## Points of attention
+
+- Checked-in build artefacts can make a branch inert: the slivers shader edit never reached the screen because the committed SPIR-V was stale, and every gate stayed green (ISSUE 26-12-01-16). Critics should diff after-shots against a before set from main as a first step; that is how both parked plans (caps, slivers) were caught.
+- Two plans rested on a wrong premise about what is visible (caps: the shoulder ball sits inside the arm cap; slivers: a revision judged on stale-binary shots). Plans that change a surface should name the before/after pixel difference they expect, so a zero diff fails fast.
+- A coder spawned without `isolation` still got its own worktree (agent file default) and its worktree vanished mid-run; a continuation on an existing branch needs a coder variant without `isolation: worktree`, or the orchestrator runs mechanical steps itself.
+- The auto-mode classifier refuses `--no-verify` even where a plan permits it; plans should not rely on it.
+- Running Bazel in a worktree while an agent tests there restarts its server ("Socket closed"); the orchestrator caused one such failure.
+- Smoke grew by about 144 s (route_search_smoke_test, as its plan prescribed); worth a planner look if the gate gets slow.

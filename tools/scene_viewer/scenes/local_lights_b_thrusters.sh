@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Each suit jets straight up for 1.5 s from rest over flat ground; the camera looks at it side-on.
 # Correct: a soft pool in the suit's effect colour on the ground under and around the suit, widest
 # at 100 ms, narrower at 300 ms and gone once the suit is above about 6 m; the heavy's pool

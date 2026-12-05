@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The contact rule (reducedMass, contactImpulse, contactHitpoints) against its header contract, and
 // the direct-hit yields of the weapons table as relations between rows. Never the literal safe
 // speed, κ or a row's yield.

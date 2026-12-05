@@ -1,13 +1,19 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
+#include <vector>
 
 #include "gtest/gtest.h"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/chat.hpp"
+#include "src/unbound/world/map_data.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/game/game_mode.hpp"
+#include "unbound/game/player_role.hpp"
 #include "unbound/game/voice_line.hpp"
 #include "unbound/game/voice_rate.hpp"
 
@@ -226,6 +232,139 @@ TEST(GameServerVoiceTest, ABodilessNearbySpeakerReachesOnlyItselfAndSpectators) 
     EXPECT_TRUE(server.voiceReaches(d, speaker));
     EXPECT_TRUE(server.voiceReaches(d, watcher));
     EXPECT_FALSE(server.voiceReaches(d, near));
+}
+
+// --- Role lines ----------------------------------------------------------------------
+
+constexpr VoiceCall k_grab_route_team{VoiceLineId::k_grab_route, VoiceAudience::k_team,
+                                      VoicePlacement::k_radio,   VoiceDirection::k_front,
+                                      VoiceDirection::k_back,    0};
+constexpr VoiceCall k_capper_incoming_team{VoiceLineId::k_capper_incoming, VoiceAudience::k_team,
+                                           VoicePlacement::k_radio,        VoiceDirection::k_none,
+                                           VoiceDirection::k_none,         3};
+constexpr VoiceCall k_thanks_team{VoiceLineId::k_thanks, VoiceAudience::k_team,
+                                  VoicePlacement::k_radio};
+
+GameMap ctfMap() {
+    GameMap map = makeFlatMap();
+    map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 1, 0.0, 0.0, 0.0});
+    map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 2, 20000.0, 0.0, 0.0});
+    return map;
+}
+
+// A server in `kind` (team_count 2) with one red agent per role (a role recorded only where the
+// mode has roles), a spectator and a red agent that never picked.
+struct RoleTeams {
+    GameServer server{ctfMap(), Slice{}, 16};
+    std::uint64_t capper = 0;
+    std::uint64_t offense = 0;
+    std::uint64_t defense = 0;
+    std::uint64_t on_flag = 0;
+    std::uint64_t flex = 0;
+    std::uint64_t watcher = 0;
+
+    explicit RoleTeams(ModeKind kind) {
+        ModeRules rules = rulesFor(kind);
+        rules.kind = kind;
+        rules.team_count = 2;
+        server.setModeRules(rules);
+        capper = add(1000.0, PlayerRole::k_capper);
+        offense = add(2000.0, PlayerRole::k_offense);
+        defense = add(3000.0, PlayerRole::k_defense);
+        on_flag = add(4000.0, PlayerRole::k_on_flag);
+        flex = add(5000.0, std::nullopt);
+        watcher = server.addAgent(makeAgent(0.0, 6000.0));
+        server.assignSpectator(watcher);
+    }
+
+    std::uint64_t add(double z_mm, std::optional<PlayerRole> role) {
+        std::uint64_t const id = server.addAgent(makeAgent(0.0, z_mm));
+        EXPECT_TRUE(server.assignTeam(id, 1));
+        if (role && modeHasRoles(server.modeRules().kind)) {
+            EXPECT_TRUE(server.setAgentRole(id, *role));
+        }
+        return id;
+    }
+
+    [[nodiscard]] std::vector<std::uint64_t> players() const {
+        return {capper, offense, defense, on_flag, flex};
+    }
+};
+
+TEST(GameServerVoiceRoleTest, InCtfTheCapperMaySayARouteAndTheOffenseMayNot) {
+    RoleTeams t(ModeKind::k_ctf);
+    EXPECT_TRUE(t.server.acceptsVoiceCall(t.capper, k_grab_route_team));
+    EXPECT_FALSE(t.server.acceptsVoiceCall(t.offense, k_grab_route_team));
+    EXPECT_FALSE(t.server.acceptsVoiceCall(t.flex, k_grab_route_team));
+}
+
+TEST(GameServerVoiceRoleTest, ARefusedRoleLineIsNotRecordedAgainstTheLimit) {
+    RoleTeams t(ModeKind::k_ctf);
+    for (std::size_t i = 0; i < 2 * k_voice_rate_max_lines; ++i) {
+        EXPECT_EQ(t.server.admitVoiceCall(t.offense, k_grab_route_team).kind, Kind::k_refused);
+    }
+    for (std::size_t i = 0; i < k_voice_rate_max_lines; ++i) {
+        EXPECT_EQ(t.server.admitVoiceCall(t.offense, k_thanks_team).kind, Kind::k_said) << i;
+    }
+    EXPECT_EQ(t.server.admitVoiceCall(t.offense, k_thanks_team).kind, Kind::k_rate_limited);
+}
+
+TEST(GameServerVoiceRoleTest, InCtfDefenseAndOnFlagMaySayCapperIncoming) {
+    RoleTeams t(ModeKind::k_ctf);
+    EXPECT_TRUE(t.server.acceptsVoiceCall(t.defense, k_capper_incoming_team));
+    EXPECT_TRUE(t.server.acceptsVoiceCall(t.on_flag, k_capper_incoming_team));
+    EXPECT_FALSE(t.server.acceptsVoiceCall(t.capper, k_capper_incoming_team));
+    EXPECT_FALSE(t.server.acceptsVoiceCall(t.offense, k_capper_incoming_team));
+    EXPECT_FALSE(t.server.acceptsVoiceCall(t.flex, k_capper_incoming_team));
+}
+
+TEST(GameServerVoiceRoleTest, InTdmNoPlayerMaySayARoleLine) {
+    RoleTeams t(ModeKind::k_tdm);
+    for (std::uint64_t id : t.players()) {
+        EXPECT_FALSE(t.server.acceptsVoiceCall(id, k_grab_route_team)) << id;
+        EXPECT_FALSE(t.server.acceptsVoiceCall(id, k_capper_incoming_team)) << id;
+    }
+}
+
+TEST(GameServerVoiceRoleTest, ShazbotAndABasicsLineAreAcceptedInCtfAndTdm) {
+    for (ModeKind kind : {ModeKind::k_ctf, ModeKind::k_tdm}) {
+        RoleTeams t(kind);
+        for (std::uint64_t id : t.players()) {
+            EXPECT_TRUE(t.server.acceptsVoiceCall(id, k_radio_team)) << id;
+            EXPECT_TRUE(t.server.acceptsVoiceCall(id, k_thanks_team)) << id;
+        }
+    }
+}
+
+TEST(GameServerVoiceRoleTest, AMalformedCallIsRefused) {
+    VoiceCall shazbot_with_time = k_radio_team;
+    shazbot_with_time.time_step = 1;
+    VoiceCall route_without_from = k_grab_route_team;
+    route_without_from.direction2 = VoiceDirection::k_none;
+    for (ModeKind kind : {ModeKind::k_ctf, ModeKind::k_tdm}) {
+        RoleTeams t(kind);
+        for (std::uint64_t id : t.players()) {
+            EXPECT_FALSE(t.server.acceptsVoiceCall(id, shazbot_with_time)) << id;
+            EXPECT_FALSE(t.server.acceptsVoiceCall(id, route_without_from)) << id;
+            EXPECT_EQ(t.server.admitVoiceCall(id, shazbot_with_time).kind, Kind::k_refused);
+        }
+    }
+}
+
+TEST(GameServerVoiceRoleTest, ASpectatorAndABodilessCapperKeepTheirRules) {
+    RoleTeams t(ModeKind::k_ctf);
+    EXPECT_FALSE(t.server.acceptsVoiceCall(t.watcher, k_radio_team));
+    EXPECT_FALSE(t.server.acceptsVoiceCall(t.watcher, k_grab_route_team));
+
+    makeBodiless(t.server, t.capper);
+    ASSERT_EQ(t.server.agentRole(t.capper), PlayerRole::k_capper);
+    EXPECT_TRUE(t.server.acceptsVoiceCall(t.capper, k_grab_route_team));
+    VoiceCall positional = k_grab_route_team;
+    positional.placement = VoicePlacement::k_positional;
+    EXPECT_FALSE(t.server.acceptsVoiceCall(t.capper, positional));
+    VoiceCall nearby = k_grab_route_team;
+    nearby.audience = VoiceAudience::k_nearby;
+    EXPECT_FALSE(t.server.acceptsVoiceCall(t.capper, nearby));
 }
 
 }  // namespace

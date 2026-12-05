@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Generates the region-volume testbed map: authorable source (three 16-bit
 grayscale PNG layers + a JSON manifest with a `regions` array), written next to
 this script. Small and deliberately built to show every region/renderer

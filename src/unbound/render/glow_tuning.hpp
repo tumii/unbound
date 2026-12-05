@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #pragma once
 
 // Glow tuning: the bloom chain's constants, the emissive peak of each glow level and the level each

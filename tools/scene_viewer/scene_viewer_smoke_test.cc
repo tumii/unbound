@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // End-to-end smoke test for //tools/scene_viewer:scene_viewer: the binary is spawned directly (no
 // shell), matching tools/shaders:embed_test's pattern. This sandbox has no GPU/display, so the
 // binary's own documented "no device" exit code (3) is expected here and the test skips rather than

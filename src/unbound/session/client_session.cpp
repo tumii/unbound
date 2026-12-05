@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include "src/unbound/session/client_session.hpp"
 
 #include <algorithm>
@@ -806,8 +808,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         break;
                     case MessageType::k_voice_line: {
                         VoiceDelivery const delivery = decodeVoiceLine(datagram);
-                        publishChatLine(voiceChatLine(delivery), nowNs(), &chat_ring,
-                                        &session_view);
+                        if (!voiceDeliveryShown(delivery)) break;
+                        publishChatLine(voiceChatLine(delivery), nowNs(), &chat_ring, &session_view,
+                                        delivery.call);
                         spool.liveSounds()->push(voiceLineSound(
                             delivery, client ? client->state().agents : std::vector<PlayerState>{},
                             nowNs(), spool.live_epoch_ns));

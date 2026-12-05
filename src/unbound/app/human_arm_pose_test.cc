@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // animation/human_arm_pose.hpp (triggerGripPoint, leftSteadyPoint,
 // meleeHandPoint, humanArmPoses), body_pose.hpp's posedBodyPartPoses, the right hand's reach to
 // every held grip, and the stepWorld smoke of a heavy's medium weapon riding the large carrier.

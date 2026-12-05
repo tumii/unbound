@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 /* Editor.zip: minimal zip reader/writer for the browser map editor.
  * Supports stored (0) and deflate (8) entries only
  * -- the same subset maps/tools/map_pack.py produces and requires. Deflate

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include "src/unbound/physics/ballistic_aim.hpp"
 
 #include <gtest/gtest.h>

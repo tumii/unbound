@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Generation-independent placement rules for converted classic maps: the manifest boxes and
 wedges of a placed interior, upright or tilted, the manifest structures of a fitted interior
 (boxes, tapered boxes, frustums, wedges), the world corners of a manifest structure, the drop of

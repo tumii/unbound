@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Solids from triangle meshes: surface voxels, the tiled outer shell merged into axis-aligned
 boxes, and the fits of a horizontal cylinder and of a straight circular trough to a triangle
 cluster. Pure stdlib; used by ta_to_source.py. All lengths are metres in this engine's frame

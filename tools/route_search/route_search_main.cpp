@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
@@ -15,18 +17,21 @@
 #include <variant>
 #include <vector>
 
+#include "src/unbound/route/route.hpp"
+#include "src/unbound/route/route_file.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/world/map_data.hpp"
-#include "tools/route_search/route.hpp"
 #include "tools/route_search/route_io.hpp"
 #include "tools/route_search/route_run.hpp"
 #include "tools/route_search/route_search.hpp"
+#include "tools/route_search/route_site.hpp"
 #include "unbound/common/suit/suits.hpp"
 
 namespace {
 
 using namespace unbound;
 using namespace unbound::route_search;
+using namespace unbound::route;
 
 /// \brief `path` resolved against $BUILD_WORKING_DIRECTORY when set (bazel run), else as given.
 std::filesystem::path resolvePath(std::string const& path) {
@@ -36,14 +41,36 @@ std::filesystem::path resolvePath(std::string const& path) {
     return base != nullptr ? std::filesystem::path{base} / p : p;
 }
 
-/// \brief Writes `text` to `path`, creating missing parent directories; false on failure.
+/// \brief Writes `text` to `path`, creating missing parent directories; false when the open, the
+///   write or the close fails.
 bool writeFile(std::string const& path, std::string const& text) {
     std::filesystem::path const p = resolvePath(path);
     std::error_code ec;
     if (p.has_parent_path()) std::filesystem::create_directories(p.parent_path(), ec);
     std::ofstream out{p, std::ios::binary};
     out << text;
+    out.close();
     return static_cast<bool>(out);
+}
+
+/// \brief Writes `text` to `path`.tmp and renames it onto `path` (resolved, parent directories
+///   created), so `path` always holds a whole file; false on failure, after removing `path`.tmp.
+bool writeFileAtomic(std::string const& path, std::string const& text) {
+    std::filesystem::path const p = resolvePath(path);
+    std::filesystem::path tmp = p;
+    tmp += ".tmp";
+    std::error_code ec;
+    if (writeFile(tmp.string(), text)) {
+        std::filesystem::rename(tmp, p, ec);
+        if (!ec) return true;
+    }
+    std::filesystem::remove(tmp, ec);
+    return false;
+}
+
+/// \brief The return time of `s` in ms, -1 without a capture.
+long long returnMs(RouteScore const& s) {
+    return s.capture_tick >= 0 ? (static_cast<long long>(s.capture_tick) - s.grab_tick) * 10 : -1;
 }
 
 /// \brief The file at `path` (resolved), or nullopt when unreadable.
@@ -68,6 +95,19 @@ char const* endToken(RouteEnd end) {
             return "lost_body";
     }
     return "timeout";
+}
+
+/// \brief The CLI name of `family`.
+char const* familyName(SeedFamily family) {
+    switch (family) {
+        case SeedFamily::k_plain:
+            return "plain";
+        case SeedFamily::k_modes:
+            return "modes";
+        case SeedFamily::k_site:
+            return "site";
+    }
+    return "plain";
 }
 
 /// \brief Prints the result line on stdout.
@@ -108,6 +148,12 @@ int run(int argc, char** argv) {
                   << int{args.team} << "\n";
         return 1;
     }
+    buildRegionIndex(&map);
+    if (args.survey) {
+        for (std::string const& line : surveyLines(map, args.map, args.team, args.suit))
+            std::cout << line << "\n";
+        return 0;
+    }
     RolloutOptions rollout;
     rollout.armor_budget_pct = args.armor_budget_pct;
     auto const started = std::chrono::steady_clock::now();
@@ -137,7 +183,10 @@ int run(int argc, char** argv) {
             return 1;
         }
     } else {
-        if (legalSpawnGrid(map, args.team).empty()) {
+        bool const any_grid = std::ranges::any_of(args.spawn_grids, [&](SpawnGrid g) {
+            return !legalSpawnGrid(map, args.team, g).empty();
+        });
+        if (!any_grid) {
             std::cerr << "route_search: no legal spawn point for team " << int{args.team} << "\n";
             return 1;
         }
@@ -149,8 +198,27 @@ int run(int argc, char** argv) {
         options.starts = args.starts;
         options.max_rollouts_per_start = args.max_rollouts_per_start;
         options.rollout = rollout;
-        SearchResult const result = searchRoute(map, args.map, options);
-        std::cerr << "route_search: seed tiers";
+        options.depth_bases = args.depth_bases;
+        options.on_start_done = [&args](StartProgress const& p) {
+            std::cerr << "route_search: ";
+            // ISSUE 26-12-03-05 Route search: the depth progress line overstates the base count
+            if (p.base > 0) std::cerr << "depth base " << p.base << "/" << args.depth_bases << " ";
+            std::cerr << "start " << p.index << "/" << p.starts << " seeds " << familyName(p.family)
+                      << " grid " << (p.grid == SpawnGrid::k_high ? "high" : "even") << " tier "
+                      << p.score.tier << " return_ms " << returnMs(p.score) << "; best tier "
+                      << p.best.tier << " return_ms " << returnMs(p.best) << "\n";
+        };
+        if (args.out_file) {
+            options.on_improve = [&](SearchResult const& best) {
+                if (!writeFileAtomic(*args.out_file, routeToJson(best.route, *stands, best.score)))
+                    std::cerr << "route_search: cannot write checkpoint " << *args.out_file << "\n";
+            };
+        }
+        SearchResult const result =
+            searchRouteVariants(map, args.map, options, args.seed_families, args.spawn_grids);
+        std::cerr << "route_search: seeds " << familyName(result.family) << " grid "
+                  << (result.grid == SpawnGrid::k_high ? "high" : "even") << " won; depth base "
+                  << result.depth_base << "; seed tiers";
         for (std::size_t t = 0; t < result.seed_tiers.size(); ++t)
             std::cerr << " t" << t << "=" << result.seed_tiers[t];
         std::cerr << "; best seed tier " << result.best_seed_score.tier << " return_ticks "
@@ -158,10 +226,14 @@ int run(int argc, char** argv) {
                           ? result.best_seed_score.capture_tick - result.best_seed_score.grab_tick
                           : -1)
                   << "; jobs " << options.jobs << "; " << elapsed() << " s\n";
+        if (result.rollouts == 0) {
+            std::cerr << "route_search: no seed for team " << int{args.team} << "\n";
+            return 1;
+        }
         route = result.route;
         score = result.score;
         rollouts = result.rollouts;
-        if (args.out_file && !writeFile(*args.out_file, routeToJson(route, *stands, score))) {
+        if (args.out_file && !writeFileAtomic(*args.out_file, routeToJson(route, *stands, score))) {
             std::cerr << "route_search: cannot write " << *args.out_file << "\n";
             return 1;
         }

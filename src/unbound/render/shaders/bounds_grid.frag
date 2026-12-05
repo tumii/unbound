@@ -1,4 +1,5 @@
 #version 450
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 // Play-area boundary grid fragment shader. Vertex shader is terrain.vert (world-space vertices,
 // v_world_pos/v_normal out) -- this pass shares that stage, only the fragment differs.

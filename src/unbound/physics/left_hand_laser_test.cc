@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // stepWorld end to end: the wrist laser (laserShown, look.laser_mark) is off on every tick the left
 // hand is busy (kinematics/left_hand.hpp) -- a shotgun break, a pistol magazine change, a draw, a
 // melee swing, the speed lance -- and back on its own after a full warm-up. Every count is a
