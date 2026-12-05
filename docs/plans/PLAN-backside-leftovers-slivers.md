@@ -1,12 +1,12 @@
 # PLAN-backside-leftovers-slivers: no stripe sliver along a tube's outline
 
-Status: ready (revision 3: a facet-facing fade on top of the kept branch)
+Status: blocked (revision 3 failed the art check; revision 4 to plan with the developer, see docs/reports/2026-12-05-backside-leftovers.md O2)
 Pair: normal (two shader rules with their CPU statements, fully specified; the art critic judges the shots after the reviewer)
 Backlog source: docs/backlog/final-backside-redesign.md (the series' art direction); umbrella docs/plans/PLAN-backside-leftovers.md, L2.
 Concept sources: none (render look).
 Closes: ISSUE 26-11-24-19 (cyan slivers on trunk outlines). Closes as by design: ISSUE 26-11-29-02, 26-11-16-18 and 26-11-17-02 (only the chest blob (b) is left of it; see Current state, "the heavy's blobs").
 Order: independent of every other open plan in the series. Never in parallel with another plan that edits `render/shaders/entity.frag`.
-Branch: the coder works on the kept branch `worktree-agent-a2868d2398732e328` (e8be061, ef8dccd, merge 5dff4ba, SPIR-V c960b4b). It already carries the per-fragment width fade (below, "On the branch"). Merging `main` in is the orchestrator's job.
+Branch: the kept branch is now `worktree-agent-aafc13d737f5f62bc` (worktree `.claude/worktrees/agent-aafc13d737f5f62bc`): the earlier rounds (e8be061, ef8dccd, c960b4b), `main` merged in twice, revision 3's facing fade (c2101ef, abf897d) and its tests (4ee6531). It already carries the per-fragment width fade (below, "On the branch"). Merging `main` in is the orchestrator's job.
 
 ## Revision 3 (developer decision, 2026-12-05)
 
