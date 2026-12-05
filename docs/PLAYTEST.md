@@ -1917,6 +1917,15 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Correct: Alpha's own first-person view with Bravo about 50 m ahead; slow motion from 0.9 s; from 1.01 s the camera rides 0.8 m behind and above Alpha's disc toward Bravo without jumping; at 1.33 s (the explosion beside Bravo) a cut to a still wide shot from high on the low ground; normal speed again at 1.8 s.
   - Wrong: a third-person or Bravo view at the start, a chase stretch that looks like the opening, a few frames of Alpha's view between the chase and the wide shot, or terrain upside down in the wide shot.
   - Judge too: in the last one or two chase frames the disc slows on impact and the camera turns with its last move (frame 156 of the shot set); acceptable or worth smoothing.
+- P-REP-29 Spot ping in a replay POV. Needs a recording with a laser mark. Record one live:
+  1. `./play --host` on `t2_katabatic` in tdm with two clients, or a host plus one joiner.
+  2. Player A (team 1) stands out of sight of player B (team 2), behind a ridge more than 100 m away.
+  3. A third player C (team 1, medium) lasers B with the wrist laser (V) for a second.
+  4. Open the host's replay with `./play --replay replays/<file>.ubreplay` and follow A in first person (F7 to A, first-person view).
+  - Correct: before C's laser, B is not drawn, or drawn with no information as the knowledge rules allow; during and after the laser, B is drawn with its marker and information, as A saw it live. Third person or free fly draws B in full at all times.
+  - Wrong: B drawn in full in A's first person before the mark (the old rule), or B never shown after the mark.
+  - Over-corrected: teammates of A or A's own body hidden.
+  - Also in the live match of step 3: A (and C) still see B's tracked tube while the mark lasts, and a kill-cam of a death to B draws B in full (live play keeps its rule).
 - P-REP-30 Route runner in a scene replay. Run `bazel build //tools/scene_replay:scene_replay //src/unbound/app:main`, then `tools/scene_replay/scenes/demo_c_route_runner.sh`, then `./play --replay generated/scene_replay/demo_c_route_runner.ubreplay`.
   - Correct: the light spawns in the air over its base, flies the route, grabs the enemy flag (about 71 s) and caps at home (about 95 s), as `route_replay`'s file of the same route shows.
   - Wrong: the runner stands still, spirals at a waypoint, or starts on the ground.
