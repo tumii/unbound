@@ -284,17 +284,18 @@ void bakeSkinRingFrom(EntityMeshData& mesh, MeshAxis along, std::span<EntityVert
 ///   mailed torso part (`k_neck`, `k_yoke`, `k_chest`, `k_abdomen`, `k_pelvis`) and of the right
 ///   upper arm (the left being its mirrored twin) is `planeMapSkin(base, joint, box)`
 ///   (render/skin_plane.hpp), `joint` its bone's rest joint, `box` the anvil box on `k_chest` and
-///   nullopt otherwise. The anvil box, with `spineAnvil(suit)`'s
-///   `X`, `G`, `U`, `t = k_pack_shell_mm` and `L` the body landmarks: `{(-(X + 2t),
-///   L.backpack_rear - 2t, L.backpack_top), (X + 2t, G + t, U + 2t)}`, nullopt on a suit without
-///   an anvil. So every mail triangle of those parts whose face normal has `up >=
-///   k_skin_top_min_up`, and on a suit with an anvil every mail triangle of `k_chest` whose
-///   centroid lies in the box, has three flat vertices (`planeSkinVertex`: girth
-///   `k_skin_plane_girth_mm`, axis `k_neg_z` on an up-facing triangle and `k_neg_y` on the
-///   box's other faces), copies appended after the part's ring vertices; every other triangle
-///   keeps its ring vertices, whose tone, ring, girth and `skin_t_mm` are as this clause states.
-///   So the shoulder end of an upper arm maps on the same plane as the yoke top beside it at rest,
-///   and rides the arm when it moves.
+///   nullopt otherwise. The anvil box, with `spineAnvil(suit)`'s `X`, `G`, `U`, `t =
+///   k_pack_shell_mm` and `L` the body landmarks: `{(-(X + 2t), L.backpack_rear - 2t,
+///   L.backpack_top), (X + 2t, G + t, U + 2t)}`, nullopt on a suit without an anvil. So every mail
+///   triangle of those parts whose face normal has `up >= k_skin_top_min_up`, and on a suit with
+///   an anvil every mail triangle of `k_chest` whose centroid lies in the box, has three flat
+///   vertices (`planeSkinVertex`: girth `k_skin_plane_girth_mm`, axis `k_neg_z` on an up-facing
+///   triangle and `k_neg_y` on the box's other faces), copies appended after the part's ring
+///   vertices; every other triangle keeps its ring vertices, whose tone, ring, girth and
+///   `skin_t_mm` are as this clause states. So the shoulder end of an upper arm maps on the same
+///   plane as the yoke top beside it at rest, and rides the arm when it moves. A left part's flat
+///   copies are its right twin's under the mirror rule below: `skin_ring[1]` negated, `skin_t_mm`
+///   and the `k_neg_z` or `k_neg_y` axis kept.
 ///   The chain statements below are about the ring vertices. The covered parts of one chain (neck
 ///   to pelvis; thigh and shin), split into runs of consecutive parts on one axis, then share one
 ///   `skin_girth_mm`, their mean, so one cell count. The arms are not joined: the upper arm and the
@@ -726,8 +727,9 @@ void bakeSkinRingFrom(EntityMeshData& mesh, MeshAxis along, std::span<EntityVert
 ///     armour;
 ///   - each layer of a left part is its right twin's (the same kind on `k_right`) mirrored in
 ///     `x`: the same vertices in the same order with `position.x` and `normal.x` negated, a mail
-///     tone's axis mirrored (`k_pos_x` and `k_neg_x` swap; every other tone kept), and every
-///     triangle's second and third index swapped.
+///     tone's axis mirrored (`k_pos_x` and `k_neg_x` swap; every other tone kept), `skin_ring[1]`
+///     negated on every vertex with the mail bit (ring vertices and flat copies alike; `skin_t_mm`
+///     and `skin_girth_mm` kept), and every triangle's second and third index swapped.
 ///   In the bone's frame `+x` is the elbow's and knee's hinge axis, which the posed bone keeps on
 ///   the limb's side while the limb is bent (`detail::limbFrames`), so no armour turns around its
 ///   limb. Deterministic: two calls give identical meshes.
