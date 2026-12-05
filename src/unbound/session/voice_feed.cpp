@@ -6,11 +6,15 @@
 
 #include "src/unbound/session/sound_feed.hpp"
 #include "src/unbound/ui/voice_menu.hpp"
+#include "unbound/game/voice_rules.hpp"
 
 namespace unbound {
 
+bool voiceDeliveryShown(VoiceDelivery const& delivery) {
+    return voiceCallWellFormed(delivery.call);
+}
+
 ChatLine voiceChatLine(VoiceDelivery const& delivery) {
-    // ISSUE 26-12-04-01 a malformed decoded call breaks voiceChatText's \pre
     return ChatLine{
         delivery.speaker,
         delivery.call.audience == VoiceAudience::k_team ? ChatScope::k_team : ChatScope::k_all,

@@ -17,7 +17,8 @@ namespace {
 /// \brief What an entry of a page is.
 enum class EntryKind : std::uint8_t { k_page, k_say, k_act };
 
-/// \brief One key of a page: a child page, a line leaf or an action leaf, with its row label.
+/// \brief One key of a page: a child page, a line leaf or an action leaf; a page or action
+///   entry carries its row label, a line leaf none (voiceMenuView labels it from its call).
 struct Entry {
     char key = 'A';
     EntryKind kind = EntryKind::k_page;
@@ -85,6 +86,23 @@ constexpr std::array<KeyedLine, 5> k_compliment_lines{{
     {'R', VoiceLineId::k_you_rock},
 }};
 
+/// \brief A line whose menu cell shows a short label instead of its full text.
+struct ShortLabel {
+    VoiceLineId line = VoiceLineId::k_too_bad;
+    std::string_view label;
+};
+
+/// \brief The lines whose full text does not fit a menu cell, with the label the cell shows.
+constexpr std::array<ShortLabel, 7> k_short_labels{{
+    {VoiceLineId::k_too_bad, "Too bad!"},
+    {VoiceLineId::k_best_you_can, "Is that your best?"},
+    {VoiceLineId::k_will_capture, "I'll capture!"},
+    {VoiceLineId::k_clear_enemy_stand, "Clear their stand!"},
+    {VoiceLineId::k_grab_time_query, "Grab time?"},
+    {VoiceLineId::k_enemy_stand_clear, "Enemy stand clear"},
+    {VoiceLineId::k_spot_capper, "Spot the capper!"},
+}};
+
 /// \brief A direction key of a role page.
 struct DirectionKey {
     char key = 'W';
@@ -136,10 +154,10 @@ void addPage(Page& page, char key, std::string label) {
     page.entries.push_back({key, EntryKind::k_page, std::move(label), {}, {}});
 }
 
-/// \brief Adds a line leaf `key` saying `call` to `page`, labelled voiceCallText(call).
+/// \brief Adds a line leaf `key` saying `call` to `page`, with no stored label.
 /// \pre voiceCallWellFormed(call).
 void addSay(Page& page, char key, VoiceCall call) {
-    page.entries.push_back({key, EntryKind::k_say, voiceCallText(call), call, {}});
+    page.entries.push_back({key, EntryKind::k_say, {}, call, {}});
 }
 
 /// \brief Adds an action leaf `key` labelled `label` to `page`.
@@ -206,22 +224,6 @@ Page rolePage(PlayerRole role) {
     return page;
 }
 
-Page buildPage(std::string_view path, VoiceMenuAvailability const& available);
-
-// ISSUE 26-12-04-03 every lookup rebuilds the pruned sub-trees
-/// \brief `page` (at `path`) without the line leaves voiceCallAllowed refuses for
-///   `available.role` and without the page entries whose pruned sub-page is empty.
-Page allowedOnly(std::string_view path, Page page, VoiceMenuAvailability const& available) {
-    std::erase_if(page.entries, [&](Entry const& entry) {
-        if (entry.kind == EntryKind::k_say) return !voiceCallAllowed(entry.call, available.role);
-        if (entry.kind == EntryKind::k_page) {
-            return buildPage(std::string{path} + entry.key, available).entries.empty();
-        }
-        return false;
-    });
-    return page;
-}
-
 /// \brief The root page under `available`.
 Page rootPage(VoiceMenuAvailability const& available) {
     Page page{"Voice", {}};
@@ -244,11 +246,12 @@ Page rootPage(VoiceMenuAvailability const& available) {
     return page;
 }
 
-/// \brief The page at `path`, whose last key a page entry of the page before named.
-/// \pre `path` minus its last key is an open page under `available` whose entry for the last
-///   key is a page (or `path` is "V").
-Page buildPage(std::string_view path, VoiceMenuAvailability const& available) {
-    if (path.size() == 1) return allowedOnly(path, rootPage(available), available);
+/// \brief The page at `path` before pruning: its label and every entry its kind of page holds,
+///   whether or not voiceCallAllowed admits a leaf or a page entry's sub-tree holds any leaf.
+/// \pre `path` is "V", or a path to a page entry of the unpruned page at `path` minus its last
+///   key (so a path below "VR" has `available.role` set).
+Page rawPage(std::string_view path, VoiceMenuAvailability const& available) {
+    if (path.size() == 1) return rootPage(available);
     Page page;
     switch (path[1]) {
         case 'V':
@@ -302,7 +305,36 @@ Page buildPage(std::string_view path, VoiceMenuAvailability const& available) {
             }
             break;
     }
-    return allowedOnly(path, std::move(page), available);
+    return page;
+}
+
+/// \brief One pruned page of the menu tree with the sub-tree of each of its page entries.
+struct Node {
+    char key = 'V';
+    Page page;
+    std::vector<Node> children;
+};
+
+/// \brief The pruned sub-tree at `path` under `available`, each of its pages built once.
+/// \pre As rawPage.
+/// \detail Builds the raw page, then each page entry's sub-tree by recursion; then drops the
+///   line leaves voiceCallAllowed refuses for `available.role` and the page entries whose
+///   sub-tree has no entries. `children` holds one Node per kept page entry, keyed by its key.
+Node buildTree(std::string const& path, VoiceMenuAvailability const& available) {
+    Node node{path.back(), rawPage(path, available), {}};
+    for (Entry const& entry : node.page.entries) {
+        if (entry.kind != EntryKind::k_page) continue;
+        Node child = buildTree(path + entry.key, available);
+        if (!child.page.entries.empty()) node.children.push_back(std::move(child));
+    }
+    std::erase_if(node.page.entries, [&](Entry const& entry) {
+        if (entry.kind == EntryKind::k_say) return !voiceCallAllowed(entry.call, available.role);
+        if (entry.kind == EntryKind::k_page) {
+            return std::ranges::find(node.children, entry.key, &Node::key) == node.children.end();
+        }
+        return false;
+    });
+    return node;
 }
 
 /// \brief The entry of `page` for `key`; nullptr when it has none.
@@ -312,28 +344,34 @@ Entry const* entryFor(Page const& page, char key) {
     return it == page.entries.end() ? nullptr : &*it;
 }
 
-/// \brief The page `path` opens under `available`; nullopt when voiceMenuOpen is false.
-std::optional<Page> pageAt(std::string_view path, VoiceMenuAvailability const& available) {
-    if (path.empty() || path.front() != k_voice_menu_root.front()) return std::nullopt;
-    Page page = buildPage(path.substr(0, 1), available);
-    for (std::size_t i = 1; i < path.size(); ++i) {
-        Entry const* entry = entryFor(page, path[i]);
-        if (entry == nullptr || entry->kind != EntryKind::k_page) return std::nullopt;
-        page = buildPage(path.substr(0, i + 1), available);
-    }
-    return page;
+/// \brief The child of `node` for page entry `key`.
+/// \pre `node.page` has a page entry for `key`.
+Node const& childFor(Node const& node, char key) {
+    return *std::ranges::find(node.children, key, &Node::key);
 }
 
-/// \brief The path below the open page `path` (holding `page`) to the leaf saying `call`.
-std::optional<std::string> searchFrom(std::string const& path, Page const& page,
-                                      VoiceCall const& call,
-                                      VoiceMenuAvailability const& available) {
-    for (Entry const& entry : page.entries) {
+/// \brief The page `path` opens under `available`; nullopt when voiceMenuOpen is false.
+/// \detail Builds the tree from the root once and walks it down `path`.
+std::optional<Page> pageAt(std::string_view path, VoiceMenuAvailability const& available) {
+    if (path.empty() || path.front() != k_voice_menu_root.front()) return std::nullopt;
+    Node const root = buildTree(std::string{k_voice_menu_root}, available);
+    Node const* node = &root;
+    for (std::size_t i = 1; i < path.size(); ++i) {
+        Entry const* entry = entryFor(node->page, path[i]);
+        if (entry == nullptr || entry->kind != EntryKind::k_page) return std::nullopt;
+        node = &childFor(*node, path[i]);
+    }
+    return node->page;
+}
+
+/// \brief The path below the open page `path` (holding `node`) to the leaf saying `call`.
+std::optional<std::string> searchFrom(std::string const& path, Node const& node,
+                                      VoiceCall const& call) {
+    for (Entry const& entry : node.page.entries) {
         std::string const next = path + entry.key;
         if (entry.kind == EntryKind::k_say && entry.call == call) return next;
         if (entry.kind != EntryKind::k_page) continue;
-        if (std::optional<std::string> found =
-                searchFrom(next, buildPage(next, available), call, available)) {
+        if (std::optional<std::string> found = searchFrom(next, childFor(node, entry.key), call)) {
             return found;
         }
     }
@@ -388,8 +426,7 @@ std::optional<std::string> voiceMenuPath(VoiceCall call) {
         VoiceMenuAvailability available;
         available.role = role;
         std::string const root{k_voice_menu_root};
-        if (std::optional<std::string> found =
-                searchFrom(root, buildPage(root, available), call, available)) {
+        if (std::optional<std::string> found = searchFrom(root, buildTree(root, available), call)) {
             return found;
         }
     }
@@ -401,6 +438,12 @@ std::string voiceChatText(VoiceCall call) {
     std::optional<std::string> const path = voiceMenuPath(call);
     if (!path.has_value()) return text;
     return "[" + *path + "] " + text;
+}
+
+std::string voiceMenuLabel(VoiceCall call) {
+    auto const it = std::ranges::find(k_short_labels, call.line, &ShortLabel::line);
+    if (it != k_short_labels.end()) return std::string{it->label};
+    return voiceCallText(call);
 }
 
 VoiceMenuView voiceMenuView(std::string_view path, VoiceMenuAvailability const& available,
@@ -417,14 +460,16 @@ VoiceMenuView voiceMenuView(std::string_view path, VoiceMenuAvailability const& 
     for (Entry const& entry : entries) {
         if (entry.key >= '1' && entry.key <= '9') continue;
         if (entry.key == '0') {
-            view.rows.push_back({'0', "0-9", entry.label + bracket});
+            view.rows.push_back({'0', "0-9", voiceMenuLabel(entry.call) + bracket});
             continue;
         }
         std::string key{entry.key};
         if (std::optional<std::size_t> const index = voiceGridIndex(entry.key)) {
             key = grid_keys[*index].empty() ? std::string{"-"} : grid_keys[*index];
         }
-        view.rows.push_back({entry.key, std::move(key), entry.label});
+        std::string label =
+            entry.kind == EntryKind::k_say ? voiceMenuLabel(entry.call) : entry.label;
+        view.rows.push_back({entry.key, std::move(key), std::move(label)});
     }
     return view;
 }

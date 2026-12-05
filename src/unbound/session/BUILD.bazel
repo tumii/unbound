@@ -190,6 +190,7 @@ cc_library(
         "//src/unbound/ui:voice_menu",
         "//src/unbound/world:chat",
         "//unbound/game:voice_line",
+        "//unbound/game:voice_rules",
         "//unbound/state:agent",
     ],
 )

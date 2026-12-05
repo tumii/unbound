@@ -118,7 +118,6 @@ float drawVoiceText(ImDrawList* draw_list, ImFont* font, float font_px, float x,
     return x;
 }
 
-// ISSUE 26-12-04-06 Decide: short menu labels for the seven cut voice cells
 /// \brief [`line`, `line_end`) shortened until it and `mark` together are at most `width` px
 ///   wide at `font_px`, with `mark` appended: cut back to the last whole space-bounded word, or
 ///   the last hyphen-ended part of a word (the hyphen kept), that fits, or by whole characters

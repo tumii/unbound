@@ -707,13 +707,13 @@ TEST(VoiceMenuViewTest, TheDocumentedTitles) {
     }
 }
 
-TEST(VoiceMenuViewTest, LineRowsReadTheirCallText) {
+TEST(VoiceMenuViewTest, LineRowsReadTheirMenuLabel) {
     std::array<std::string, k_voice_grid_size> const keys = defaultGridKeys();
     VoiceMenuAvailability const a = withRole(PlayerRole::k_offense);
     for (std::string_view const page : {"VB", "VF", "VR"}) {
         for (VoiceMenuRow const& row : voiceMenuView(page, a, keys).rows) {
             if (std::optional<VoiceCall> const call = sayOf(stepVoiceMenu(page, row.letter, a))) {
-                EXPECT_EQ(row.label, voiceCallText(*call)) << page << row.letter;
+                EXPECT_EQ(row.label, voiceMenuLabel(*call)) << page << row.letter;
             }
         }
     }
@@ -738,7 +738,7 @@ TEST(VoiceMenuViewTest, TheDigitRowIsKeyedZeroToNineWithTheTimeRange) {
         EXPECT_EQ(last.label.substr(last.label.size() - k_suffix.size()), k_suffix);
         std::optional<VoiceCall> const zero = sayOf(stepVoiceMenu(c.page, '0', a));
         ASSERT_TRUE(zero.has_value());
-        EXPECT_EQ(last.label, voiceCallText(*zero) + std::string(k_suffix));
+        EXPECT_EQ(last.label, voiceMenuLabel(*zero) + std::string(k_suffix));
     }
 }
 
@@ -823,6 +823,148 @@ TEST(VoiceMenuAvailabilityTest, AVoteAndAReadyStandingOfferBoth) {
     state.vote = VotePoll{.question = "q", .eligible = 2, .needed = 2};
     state.ready = ReadyPoll{.rows = {{1, 2, 1}}, .own_ready = true, .own_counts = true};
     EXPECT_EQ(voiceMenuAvailability(state), (VoiceMenuAvailability{true, true, true}));
+}
+
+// --- voiceMenuLabel ---
+
+// The seven lines with a short label, each with the audience and placement its page uses.
+constexpr std::array<VoiceCall, 7> k_short_label_calls{{
+    {L::k_too_bad, VoiceAudience::k_all, k_radio},
+    {L::k_best_you_can, VoiceAudience::k_all, k_radio},
+    {L::k_will_capture, k_team, k_radio},
+    {L::k_clear_enemy_stand, k_team, k_radio},
+    {L::k_grab_time_query, k_team, k_radio},
+    {L::k_enemy_stand_clear, k_team, k_radio},
+    {L::k_spot_capper, k_team, k_radio},
+}};
+
+bool isShortLabelLine(VoiceLineId line) {
+    for (VoiceCall const& c : k_short_label_calls) {
+        if (c.line == line) return true;
+    }
+    return false;
+}
+
+// Well-formed calls of `line`'s shape: each direction, time steps 0 and the largest, and the
+// grab route with two different direction pairs.
+std::vector<VoiceCall> wellFormedCalls(VoiceLineId line) {
+    std::vector<VoiceCall> calls;
+    switch (k_voice_lines[static_cast<std::size_t>(line)].shape) {
+        case VoiceArgShape::k_none:
+            calls.push_back(teamCall(line));
+            break;
+        case VoiceArgShape::k_direction:
+            for (DirKey const& d : k_dir_keys) calls.push_back(teamCall(line, d.dir));
+            break;
+        case VoiceArgShape::k_direction_time:
+            for (DirKey const& d : k_dir_keys) {
+                calls.push_back(teamCall(line, d.dir, D::k_none, 0));
+                calls.push_back(teamCall(line, d.dir, D::k_none, k_voice_time_steps));
+            }
+            break;
+        case VoiceArgShape::k_two_directions_time:
+            for (std::uint8_t const step : {std::uint8_t{0}, k_voice_time_steps}) {
+                calls.push_back(teamCall(line, D::k_front, D::k_back, step));
+                calls.push_back(teamCall(line, D::k_west, D::k_east, step));
+            }
+            break;
+        case VoiceArgShape::k_time:
+            calls.push_back(teamCall(line, D::k_none, D::k_none, 0));
+            calls.push_back(teamCall(line, D::k_none, D::k_none, k_voice_time_steps));
+            break;
+    }
+    return calls;
+}
+
+TEST(VoiceMenuLabelTest, TheSevenShortLabelLinesDifferFromTheirCallTextAndAreNotEllipsized) {
+    for (VoiceCall const& call : k_short_label_calls) {
+        ASSERT_TRUE(voiceCallWellFormed(call));
+        std::string const label = voiceMenuLabel(call);
+        EXPECT_FALSE(label.empty());
+        EXPECT_NE(label, voiceCallText(call)) << static_cast<int>(call.line);
+        EXPECT_FALSE(label.ends_with("...")) << label;
+    }
+}
+
+TEST(VoiceMenuLabelTest, TheDocumentedShortLabels) {
+    EXPECT_EQ(voiceMenuLabel(k_short_label_calls[0]), "Too bad!");
+    EXPECT_EQ(voiceMenuLabel(k_short_label_calls[1]), "Is that your best?");
+    EXPECT_EQ(voiceMenuLabel(k_short_label_calls[2]), "I'll capture!");
+    EXPECT_EQ(voiceMenuLabel(k_short_label_calls[3]), "Clear their stand!");
+    EXPECT_EQ(voiceMenuLabel(k_short_label_calls[4]), "Grab time?");
+    EXPECT_EQ(voiceMenuLabel(k_short_label_calls[5]), "Enemy stand clear");
+    EXPECT_EQ(voiceMenuLabel(k_short_label_calls[6]), "Spot the capper!");
+}
+
+TEST(VoiceMenuLabelTest, AShortLabelIsIndependentOfAudienceAndPlacement) {
+    for (VoiceCall const& call : k_short_label_calls) {
+        std::string const label = voiceMenuLabel(call);
+        for (VoiceAudience const audience :
+             {VoiceAudience::k_team, VoiceAudience::k_all, VoiceAudience::k_nearby}) {
+            for (VoicePlacement const placement :
+                 {VoicePlacement::k_radio, VoicePlacement::k_positional}) {
+                VoiceCall other = call;
+                other.audience = audience;
+                other.placement = placement;
+                EXPECT_EQ(voiceMenuLabel(other), label) << static_cast<int>(call.line);
+            }
+        }
+    }
+}
+
+TEST(VoiceMenuLabelTest, EveryOtherLineIsItsCallText) {
+    for (std::size_t i = 0; i < static_cast<std::size_t>(L::k_count); ++i) {
+        auto const line = static_cast<VoiceLineId>(i);
+        if (isShortLabelLine(line)) continue;
+        for (VoiceCall const& call : wellFormedCalls(line)) {
+            ASSERT_TRUE(voiceCallWellFormed(call)) << i;
+            EXPECT_EQ(voiceMenuLabel(call), voiceCallText(call)) << i;
+        }
+    }
+}
+
+TEST(VoiceChatTextTest, TheShortLabelLinesChatTheirFullLineText) {
+    for (VoiceCall const& call : k_short_label_calls) {
+        std::string const chat = voiceChatText(call);
+        EXPECT_NE(chat.find(k_voice_lines[static_cast<std::size_t>(call.line)].text),
+                  std::string::npos)
+            << chat;
+    }
+}
+
+TEST(VoiceMenuViewTest, EveryPageOfEveryRoleLabelsItsLineRowsWithTheirMenuLabel) {
+    std::array<std::string, k_voice_grid_size> const keys = defaultGridKeys();
+    for (std::optional<PlayerRole> const role : everyRole()) {
+        VoiceMenuAvailability const a = withRole(role);
+        for (std::string const& page : walkTree(a).pages) {
+            for (VoiceMenuRow const& row : voiceMenuView(page, a, keys).rows) {
+                std::optional<VoiceCall> const call = sayOf(stepVoiceMenu(page, row.letter, a));
+                if (!call) continue;
+                if (row.letter == '0') {
+                    EXPECT_TRUE(row.label.starts_with(voiceMenuLabel(*call))) << page;
+                    EXPECT_TRUE(row.label.ends_with("[1-9: 5-45 s]")) << page;
+                } else {
+                    EXPECT_EQ(row.label, voiceMenuLabel(*call)) << page << row.letter;
+                }
+            }
+        }
+    }
+}
+
+TEST(VoiceMenuViewTest, TheTauntPageShowsTheShortLabelsOfItsShortLabelLines) {
+    std::array<std::string, k_voice_grid_size> const keys = defaultGridKeys();
+    VoiceMenuAvailability const a = withRole(std::nullopt);
+    int short_rows = 0;
+    for (VoiceMenuRow const& row : voiceMenuView("VT", a, keys).rows) {
+        std::optional<VoiceCall> const call = sayOf(stepVoiceMenu("VT", row.letter, a));
+        ASSERT_TRUE(call.has_value()) << row.letter;
+        EXPECT_EQ(row.label, voiceMenuLabel(*call)) << row.letter;
+        if (isShortLabelLine(call->line)) {
+            ++short_rows;
+            EXPECT_NE(row.label, voiceCallText(*call)) << row.letter;
+        }
+    }
+    EXPECT_EQ(short_rows, 2);
 }
 
 }  // namespace
