@@ -23,6 +23,7 @@
 #include "src/unbound/render/spectator_row.hpp"
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/shell/camera_track.hpp"
+#include "src/unbound/shell/cameras.hpp"
 #include "src/unbound/shell/color_settings.hpp"
 #include "src/unbound/shell/frame_assembly.hpp"
 #include "src/unbound/shell/frame_inputs.hpp"
@@ -49,6 +50,7 @@
 #include "unbound/common/vec3.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/knowledge.hpp"
 
 namespace unbound::shell {
 namespace {
@@ -1330,6 +1332,162 @@ TEST_F(TrackPreviewTest, OutsideAReplayNothingReleasesAndNoSpeedIsIssued) {
     }
     for (int i = 0; i < 3; ++i) EXPECT_FALSE(isSetSpeed(tracked())) << i;
     EXPECT_FALSE(m_state.camera_track.released);
+}
+
+// --- the knowledge POV: whose side's knowledge the drawn shot filters by ---
+
+class KnowledgePovAgentTest : public ::testing::Test {
+   protected:
+    KnowledgePovAgentTest() {
+        m_session.replay_mode = true;
+        m_playback.active = true;
+        m_playback.start_ns = 0;
+        m_playback.end_ns = 10'000'000'000;
+        m_playback.position_ns = 2'000'000'000;
+        m_cameras.spectator_camera.followInstant(k_followed, ui::FollowView::k_first);
+    }
+
+    void setTrack(std::string const& text) {
+        CameraTrackParse p = parseCameraTrack(text);
+        ASSERT_TRUE(p.track.has_value()) << p.error;
+        m_session.camera_track = std::make_shared<CameraTrack const>(*p.track);
+    }
+
+    std::optional<std::uint64_t> pov() const {
+        return knowledgePovAgent(m_cameras, m_track_state, m_session, m_playback, 0.5);
+    }
+
+    static constexpr std::uint64_t k_followed = 7;
+    static constexpr std::uint64_t k_pov = 3;
+    CameraState m_cameras;
+    CameraTrackState m_track_state;
+    ShellSession m_session;
+    PlaybackView m_playback;
+};
+
+TEST_F(KnowledgePovAgentTest, ATracksPovKeyGivesItsAgent) {
+    setTrack("pov @0 3");
+    EXPECT_EQ(pov(), std::optional<std::uint64_t>{k_pov});
+    m_cameras.spectator_camera.freeFly();
+    EXPECT_EQ(pov(), std::optional<std::uint64_t>{k_pov});
+}
+
+TEST_F(KnowledgePovAgentTest, ATracksNonPovKeyGivesNoOneWhileTheCameraFollowsInFirstPerson) {
+    for (char const* text : {"pose @0 eye 0,0,0 at 1000,0,0", "pov @0",
+                             "pov @0 3\npose @1000 eye 0,0,0 at 1000,0,0"}) {
+        setTrack(text);
+        ASSERT_EQ(firstPersonFollowTarget(m_cameras), std::optional<std::uint64_t>{k_followed});
+        EXPECT_EQ(pov(), std::nullopt) << text;
+    }
+}
+
+TEST_F(KnowledgePovAgentTest, AReleasedTrackGivesTheFirstPersonFollowTarget) {
+    setTrack("pov @0 3");
+    m_track_state.released = true;
+    EXPECT_EQ(pov(), std::optional<std::uint64_t>{k_followed});
+    m_cameras.spectator_camera.followInstant(k_followed, ui::FollowView::k_third);
+    EXPECT_EQ(pov(), std::nullopt);
+}
+
+TEST_F(KnowledgePovAgentTest, NoTrackGivesTheFirstPersonFollowTarget) {
+    EXPECT_EQ(pov(), std::optional<std::uint64_t>{k_followed});
+    m_cameras.spectator_camera.freeFly();
+    EXPECT_EQ(pov(), std::nullopt);
+}
+
+TEST_F(KnowledgePovAgentTest, ATrackOutsideAnActiveReplayGivesTheFirstPersonFollowTarget) {
+    setTrack("pov @0 3");
+    m_playback.active = false;
+    EXPECT_EQ(pov(), std::optional<std::uint64_t>{k_followed});
+    m_playback.active = true;
+    m_session.replay_mode = false;
+    EXPECT_EQ(pov(), std::optional<std::uint64_t>{k_followed});
+}
+
+// stepShell asks knowledge_for with the POV of the frame it draws.
+
+class StepShellKnowledgeTest : public ReplayTrackPovTest {
+   protected:
+    // One replay frame at `position_ns`; records the POV knowledge_for was called with.
+    ShellOutputs povFrame(std::int64_t position_ns) {
+        auto v = trackView();
+        v->replay_playback.position_ns = position_ns;
+        FrameInputs in = inputs(v);
+        in.backend_3d = true;
+        in.supports_mouselook = true;
+        in.sub_tick_override = k_frac;
+        in.knowledge = &m_given;
+        m_calls.clear();
+        m_knowledge_for = [this](std::optional<std::uint64_t> agent) -> TeamKnowledge const* {
+            m_calls.push_back(agent);
+            return &m_returned;
+        };
+        in.knowledge_for = &m_knowledge_for;
+        return step(in);
+    }
+
+    void startTrack(std::string const& text) {
+        m_session.camera_track = parsed(text);
+        m_state = makeShellState(m_session, m_config);
+    }
+
+    TeamKnowledge m_given;
+    TeamKnowledge m_returned;
+    std::vector<std::optional<std::uint64_t>> m_calls;
+    KnowledgeFor m_knowledge_for;
+};
+
+TEST_F(StepShellKnowledgeTest, AFreshFirstPersonFollowIsTheFirstFramesPov) {
+    m_state = makeShellState(m_session, m_config);
+    ShellOutputs const out = povFrame(2'000'000'000);
+    ASSERT_EQ(m_calls.size(), 1u);
+    EXPECT_EQ(m_calls[0], std::optional<std::uint64_t>{k_viewer});
+    EXPECT_EQ(out.frame.scene.knowledge, &m_returned);
+}
+
+TEST_F(StepShellKnowledgeTest, ACutIntoAPovKeyIsThatFramesPov) {
+    startTrack("pose @0 eye 0,0,0 at 1000,0,0\npov @2000 3");
+    povFrame(1'000'000'000);
+    ASSERT_EQ(m_calls.size(), 1u);
+    EXPECT_EQ(m_calls[0], std::nullopt);
+    povFrame(3'000'000'000);
+    ASSERT_EQ(m_calls.size(), 1u);
+    EXPECT_EQ(m_calls[0], std::optional<std::uint64_t>{k_other});
+}
+
+TEST_F(StepShellKnowledgeTest, ACutOutOfAPovKeyGivesNoPovInThatFrame) {
+    startTrack("pov @0 3\npose @2000 eye 0,0,0 at 1000,0,0");
+    povFrame(1'000'000'000);
+    ASSERT_EQ(m_calls.size(), 1u);
+    EXPECT_EQ(m_calls[0], std::optional<std::uint64_t>{k_other});
+    povFrame(3'000'000'000);
+    ASSERT_EQ(m_calls.size(), 1u);
+    EXPECT_EQ(m_calls[0], std::nullopt);
+}
+
+TEST_F(StepShellKnowledgeTest, AnUnsetKnowledgeForKeepsTheGivenKnowledge) {
+    m_state = makeShellState(m_session, m_config);
+    FrameInputs in = inputs(trackView());
+    in.backend_3d = true;
+    in.supports_mouselook = true;
+    in.knowledge = &m_given;
+    EXPECT_EQ(step(in).frame.scene.knowledge, &m_given);
+}
+
+TEST_F(StepShellKnowledgeTest, TheReplacementLivesInTheSceneNotInTheCallersInputs) {
+    m_state = makeShellState(m_session, m_config);
+    FrameInputs in = inputs(trackView());
+    in.backend_3d = true;
+    in.supports_mouselook = true;
+    in.knowledge = &m_given;
+    KnowledgeFor const knowledge_for = [this](std::optional<std::uint64_t>) {
+        return static_cast<TeamKnowledge const*>(&m_returned);
+    };
+    in.knowledge_for = &knowledge_for;
+    ShellOutputs const out = step(in);
+    EXPECT_EQ(out.frame.scene.knowledge, &m_returned);
+    EXPECT_EQ(in.knowledge, &m_given);
+    EXPECT_EQ(in.knowledge_for, &knowledge_for);
 }
 
 }  // namespace

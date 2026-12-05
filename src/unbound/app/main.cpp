@@ -1367,6 +1367,12 @@ int main(int argc, char** argv) {
     bool running = true;
     // 0 unless a capture failed to write a frame or its audio.
     int exit_code = 0;
+    unbound::shell::KnowledgeFor const knowledge_for =
+        [&](std::optional<std::uint64_t> knowledge_pov) {
+            return unbound::app::updateLocalKnowledge(
+                knowledge_worker, *view, shared_map,
+                view->local.agent_id.value_or(unbound::k_ego_agent_id), knowledge_pov);
+        };
     while (running) {
         unbound::profile::FrameScope const main_frame;
         std::optional<unbound::profile::Scope> phase;
@@ -1710,9 +1716,7 @@ int main(int argc, char** argv) {
         frame.panel_actions = std::exchange(next_panel_actions, unbound::shell::PanelActions{});
         if (map_changed) knowledge_worker.reset();
         phase.emplace("main.knowledge");
-        frame.knowledge = unbound::app::updateLocalKnowledge(
-            knowledge_worker, *view, shared_map,
-            view->local.agent_id.value_or(unbound::k_ego_agent_id));
+        frame.knowledge_for = &knowledge_for;
 
         // 2. The shell's frame (shell/shell.hpp).
         phase.emplace("main.shell");
@@ -2264,7 +2268,7 @@ int main(int argc, char** argv) {
             preview_frame.deployables = &deployables;
             preview_frame.flags = &flags;
             preview_frame.presentation = view->presentation.get();
-            preview_frame.knowledge = frame.knowledge;
+            preview_frame.knowledge = out.frame.scene.knowledge;
             preview_frame.held = out.controls.input.controls;
             preview_frame.show_path = out.controls.trajectory_preview_on;
             phase.emplace("main.previews");
@@ -2277,7 +2281,9 @@ int main(int argc, char** argv) {
             overlays.collect();
             if (overlays.wants(view->world_tick)) {
                 std::optional<unbound::TeamKnowledge> knowledge;
-                if (frame.knowledge != nullptr) knowledge = *frame.knowledge;
+                if (out.frame.scene.knowledge != nullptr) {
+                    knowledge = *out.frame.scene.knowledge;
+                }
                 overlays.submit(unbound::app::previewWorld(preview_frame), shared_map,
                                 view->constraint, ego_in_world, snapshot.spawn.agent_id,
                                 view->presentation, std::move(knowledge), frame_part.lasered_agent);

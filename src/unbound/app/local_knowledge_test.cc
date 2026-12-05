@@ -77,7 +77,7 @@ TEST(UpdateLocalKnowledgeTest, AReplayGivesNothingAndLeavesTheWorkerUntouched) {
     SessionView view = playView(k_t0);
     view.replay_playback.active = true;
     KnowledgeWorker worker(workerSettings());
-    EXPECT_EQ(updateLocalKnowledge(worker, view, map, k_local_id), nullptr);
+    EXPECT_EQ(updateLocalKnowledge(worker, view, map, k_local_id, std::nullopt), nullptr);
     worker.waitIdle();
     worker.collect();
     EXPECT_EQ(worker.steps(), 0u);
@@ -88,7 +88,7 @@ TEST(UpdateLocalKnowledgeTest, NoSideGivesNothingAndLeavesTheWorkerUntouched) {
     std::shared_ptr<GameMap const> const map = flatMap();
     SessionView view = playView(k_t0);
     KnowledgeWorker worker(workerSettings());
-    (void)updateLocalKnowledge(worker, view, map, k_local_id);
+    (void)updateLocalKnowledge(worker, view, map, k_local_id, std::nullopt);
     worker.waitIdle();
     worker.collect();
     std::uint64_t const steps = worker.steps();
@@ -97,7 +97,7 @@ TEST(UpdateLocalKnowledgeTest, NoSideGivesNothingAndLeavesTheWorkerUntouched) {
 
     view.local.server_team = k_spectator_team;
     view.world_tick = k_t0 + visibility::k_knowledge_period;
-    EXPECT_EQ(updateLocalKnowledge(worker, view, map, k_local_id), nullptr);
+    EXPECT_EQ(updateLocalKnowledge(worker, view, map, k_local_id, std::nullopt), nullptr);
     worker.waitIdle();
     // Collecting here would pick up any step the call submitted; there is none.
     worker.collect();
@@ -109,7 +109,8 @@ TEST(UpdateLocalKnowledgeTest, NoSideGivesNothingAndLeavesTheWorkerUntouched) {
 TEST(UpdateLocalKnowledgeTest, WithASideTheFirstCallGivesEmptyKnowledge) {
     std::shared_ptr<GameMap const> const map = flatMap();
     KnowledgeWorker worker(workerSettings());
-    TeamKnowledge const* got = updateLocalKnowledge(worker, playView(k_t0), map, k_local_id);
+    TeamKnowledge const* got =
+        updateLocalKnowledge(worker, playView(k_t0), map, k_local_id, std::nullopt);
     ASSERT_NE(got, nullptr);
     EXPECT_TRUE(got->agents.empty());
     worker.waitIdle();
@@ -123,7 +124,8 @@ TEST(UpdateLocalKnowledgeTest, WaitingIdleGivesTheTrackersKnowledgeOneCallLater)
     std::optional<TeamKnowledge> previous;
     for (int frame = 0; frame < 30; ++frame) {
         SessionView const view = playView(k_t0 + visibility::k_knowledge_period * frame / 3);
-        TeamKnowledge const* got = updateLocalKnowledge(worker, view, map, k_local_id);
+        TeamKnowledge const* got =
+            updateLocalKnowledge(worker, view, map, k_local_id, std::nullopt);
         worker.waitIdle();
         ASSERT_NE(got, nullptr) << frame;
         if (previous.has_value()) EXPECT_EQ(*got, *previous) << frame;
@@ -134,9 +136,9 @@ TEST(UpdateLocalKnowledgeTest, WaitingIdleGivesTheTrackersKnowledgeOneCallLater)
 TEST(UpdateLocalKnowledgeTest, NothingDueMeansNoStep) {
     std::shared_ptr<GameMap const> const map = flatMap();
     KnowledgeWorker worker(workerSettings());
-    (void)updateLocalKnowledge(worker, playView(k_t0), map, k_local_id);
+    (void)updateLocalKnowledge(worker, playView(k_t0), map, k_local_id, std::nullopt);
     worker.waitIdle();
-    (void)updateLocalKnowledge(worker, playView(k_t0), map, k_local_id);
+    (void)updateLocalKnowledge(worker, playView(k_t0), map, k_local_id, std::nullopt);
     worker.waitIdle();
     worker.collect();
     std::uint64_t const steps = worker.steps();
@@ -146,12 +148,112 @@ TEST(UpdateLocalKnowledgeTest, NothingDueMeansNoStep) {
     SessionView const later =
         playView(k_t0 + (visibility::k_knowledge_period - std::int64_t{1} * ns));
     ASSERT_FALSE(worker.wants(later.world_tick, KnowledgeSide{1, k_local_id}));
-    TeamKnowledge const* got = updateLocalKnowledge(worker, later, map, k_local_id);
+    TeamKnowledge const* got = updateLocalKnowledge(worker, later, map, k_local_id, std::nullopt);
     worker.waitIdle();
     worker.collect();
     EXPECT_EQ(worker.steps(), steps);
     EXPECT_EQ(worker.capture().frames.size(), frames);
     EXPECT_EQ(got, worker.held());
+}
+
+// A replay of the play view: every agent, the recorded viewer included, is in `others`.
+SessionView replayView(TickPoint tick) {
+    SessionView view = playView(tick);
+    view.replay_playback.active = true;
+    view.local.has_body = false;
+    view.local.server_team = k_spectator_team;
+    view.others = std::make_shared<std::vector<PlayerState> const>(
+        std::vector<PlayerState>{agentAt(3, 1, 0), agentAt(4, 2, 60'000), agentAt(5, 0, 30'000)});
+    return view;
+}
+
+TEST(UpdateLocalKnowledgeTest, OutsideAReplayABodiedTeamOneViewStepsItsOwnSide) {
+    std::shared_ptr<GameMap const> const map = flatMap();
+    KnowledgeWorker worker(workerSettings());
+    TeamKnowledge const* got = updateLocalKnowledge(worker, playView(k_t0), map, k_local_id, 1);
+    worker.waitIdle();
+    ASSERT_NE(got, nullptr);
+    EXPECT_EQ(got->side, (KnowledgeSide{1, k_local_id}));
+    got = updateLocalKnowledge(worker, playView(k_t0), map, k_local_id, 1);
+    worker.waitIdle();
+    ASSERT_NE(got, nullptr);
+    EXPECT_EQ(got->side, (KnowledgeSide{1, k_local_id}));
+}
+
+TEST(UpdateLocalKnowledgeTest, OutsideAReplayABodilessTeamZeroViewGivesNothingDespiteAPov) {
+    std::shared_ptr<GameMap const> const map = flatMap();
+    SessionView view = playView(k_t0);
+    view.local.has_body = false;
+    view.local.server_team = 0;
+    KnowledgeWorker worker(workerSettings());
+    EXPECT_EQ(updateLocalKnowledge(worker, view, map, k_local_id, 1), nullptr);
+    worker.waitIdle();
+    worker.collect();
+    EXPECT_EQ(worker.steps(), 0u);
+    EXPECT_EQ(worker.held(), nullptr);
+}
+
+TEST(UpdateLocalKnowledgeTest, AReplayWithAnUnknownPovGivesNothingAndLeavesTheWorkerUntouched) {
+    std::shared_ptr<GameMap const> const map = flatMap();
+    KnowledgeWorker worker(workerSettings());
+    EXPECT_EQ(updateLocalKnowledge(worker, replayView(k_t0), map, k_local_id, 99), nullptr);
+    worker.waitIdle();
+    worker.collect();
+    EXPECT_EQ(worker.steps(), 0u);
+    EXPECT_EQ(worker.held(), nullptr);
+}
+
+TEST(UpdateLocalKnowledgeTest, AReplayPovOfTeamTwoStepsThatAgentsSide) {
+    std::shared_ptr<GameMap const> const map = flatMap();
+    KnowledgeWorker worker(workerSettings());
+    KnowledgeSide const side{2, 4};
+    TeamKnowledge const* got = updateLocalKnowledge(worker, replayView(k_t0), map, k_local_id, 4);
+    worker.waitIdle();
+    ASSERT_NE(got, nullptr);
+    EXPECT_EQ(got->side, side);
+    got = updateLocalKnowledge(worker, replayView(k_t0), map, k_local_id, 4);
+    worker.waitIdle();
+    ASSERT_NE(got, nullptr);
+    EXPECT_EQ(got->side, side);
+    worker.collect();
+    EXPECT_GT(worker.steps(), 0u);
+}
+
+TEST(UpdateLocalKnowledgeTest, AReplayPovOfTeamZeroStepsThatAgentsOwnSide) {
+    std::shared_ptr<GameMap const> const map = flatMap();
+    KnowledgeWorker worker(workerSettings());
+    TeamKnowledge const* got = updateLocalKnowledge(worker, replayView(k_t0), map, k_local_id, 5);
+    worker.waitIdle();
+    ASSERT_NE(got, nullptr);
+    EXPECT_EQ(got->side, (KnowledgeSide{0, 5}));
+}
+
+TEST(UpdateLocalKnowledgeTest, AReplayPovGivesTheTrackersKnowledgeOneCallLater) {
+    std::shared_ptr<GameMap const> const map = flatMap();
+    KnowledgeWorker worker(workerSettings());
+    visibility::KnowledgeTracker direct;
+    KnowledgeSide const side{1, 3};
+    std::optional<TeamKnowledge> previous;
+    for (int frame = 0; frame < 30; ++frame) {
+        SessionView const view = replayView(k_t0 + visibility::k_knowledge_period * frame / 3);
+        TeamKnowledge const* got = updateLocalKnowledge(worker, view, map, k_local_id, 3);
+        worker.waitIdle();
+        ASSERT_NE(got, nullptr) << frame;
+        if (previous.has_value()) EXPECT_EQ(*got, *previous) << frame;
+        previous = direct.update(worldOf(view), *map, side);
+    }
+}
+
+TEST(UpdateLocalKnowledgeTest, ALivePlaybackWithAPovGivesNothingAndLeavesTheWorkerUntouched) {
+    std::shared_ptr<GameMap const> const map = flatMap();
+    SessionView view = replayView(k_t0);
+    view.replay_playback.live = true;
+    KnowledgeWorker worker(workerSettings());
+    EXPECT_EQ(updateLocalKnowledge(worker, view, map, k_local_id, 4), nullptr);
+    worker.waitIdle();
+    worker.collect();
+    EXPECT_EQ(worker.steps(), 0u);
+    EXPECT_EQ(worker.held(), nullptr);
 }
 
 }  // namespace
