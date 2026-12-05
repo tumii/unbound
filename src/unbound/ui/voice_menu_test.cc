@@ -707,13 +707,13 @@ TEST(VoiceMenuViewTest, TheDocumentedTitles) {
     }
 }
 
-TEST(VoiceMenuViewTest, LineRowsReadTheirCallText) {
+TEST(VoiceMenuViewTest, LineRowsReadTheirMenuLabel) {
     std::array<std::string, k_voice_grid_size> const keys = defaultGridKeys();
     VoiceMenuAvailability const a = withRole(PlayerRole::k_offense);
     for (std::string_view const page : {"VB", "VF", "VR"}) {
         for (VoiceMenuRow const& row : voiceMenuView(page, a, keys).rows) {
             if (std::optional<VoiceCall> const call = sayOf(stepVoiceMenu(page, row.letter, a))) {
-                EXPECT_EQ(row.label, voiceCallText(*call)) << page << row.letter;
+                EXPECT_EQ(row.label, voiceMenuLabel(*call)) << page << row.letter;
             }
         }
     }
@@ -738,7 +738,7 @@ TEST(VoiceMenuViewTest, TheDigitRowIsKeyedZeroToNineWithTheTimeRange) {
         EXPECT_EQ(last.label.substr(last.label.size() - k_suffix.size()), k_suffix);
         std::optional<VoiceCall> const zero = sayOf(stepVoiceMenu(c.page, '0', a));
         ASSERT_TRUE(zero.has_value());
-        EXPECT_EQ(last.label, voiceCallText(*zero) + std::string(k_suffix));
+        EXPECT_EQ(last.label, voiceMenuLabel(*zero) + std::string(k_suffix));
     }
 }
 
