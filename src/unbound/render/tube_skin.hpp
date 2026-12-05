@@ -48,6 +48,7 @@ inline constexpr double k_tube_stripe_fade_end_px = 1.5;
     return share * share * (3.0 - (2.0 * share));
 }
 
+// ISSUE 26-12-05-05 A tube stripe cut by the facing window narrows to a hairline
 /// \brief The facing (sin 50°) at and below which no stripe shows (engineering: a stripe facing
 ///   less lies within about a pixel of the tube's outline at the default camera distance).
 inline constexpr double k_tube_stripe_facing_start = 0.766044443118978;

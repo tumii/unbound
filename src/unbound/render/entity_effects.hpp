@@ -298,6 +298,7 @@ void addTelescopingTube(unbound::render3d::EntityRenderer& entity_renderer,
                         TelescopeTube const& tube, SDL_FColor body_color, SDL_FColor ring_color,
                         float ring_glow);
 
+// ISSUE 26-12-05-04 CORE back bars' stripe ignores the colour override
 /// \brief Draws `path` as a round tube with three glowing stripes. Nothing for fewer than two
 ///   samples.
 /// \detail With `L = tubeDetailLevel(entity_renderer.projectedSizePx(path[path.size() /
