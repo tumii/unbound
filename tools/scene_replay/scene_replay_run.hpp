@@ -4,9 +4,12 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <optional>
+#include <span>
 #include <string>
 
 #include "src/unbound/config/game_config.hpp"
+#include "src/unbound/route/route.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "tools/scene_replay/scene_replay_args.hpp"
 #include "tools/scene_viewer/scene_script.hpp"
@@ -35,6 +38,35 @@ inline constexpr std::int64_t k_scene_replay_unix_s = 0;
 ///   colour has alpha 255, and `agent_id` and `uid` are 0. Pure.
 [[nodiscard]] AgentIdentity sceneAgentIdentity(SceneAgentSpec const& spec);
 
+/// \brief A loaded route agent.
+struct SceneRouteAgent {
+    int agent = 0;  ///< the scene agent index that follows `route`
+    route::Route route;
+};
+
+/// \brief Gives each route agent its route's body and start; nullopt, or the first error.
+/// \detail The agents are checked in ascending agent index (whatever order `route_agents` has),
+///   and per agent in this order:
+///   1. `!routeShapeValid(route)`: `"agent <i>: route is not valid"`;
+///   2. `route.map_name != script->map_name`: `"agent <i>: route is for map '<map_name>'"`;
+///   3. `route.team > rulesFor(mode).team_count`: `"agent <i>: route team <t> is beyond <mode>'s
+///      <n> teams"`;
+///   4. `!routeStands(map, route.team)`: `"agent <i>: map has no stands for route team <t>"`.
+///   On an error `*script` is unchanged. Otherwise each route agent's spec gets suit =
+///   `route.suit`, weapons = `route.weapons`, `loadout_index` 0, `arm_item` `k_grenade` and
+///   `grenade` nullopt (the default spec's), team = `route.team`, x_mm and y_mm = the route spawn,
+///   z_mm = `spawnSurfaceHeight(map, x, y) + k_spawn_height_above_ground_mm` (the airborne start
+///   `startRouteRun` gives the runner) and yaw 0. Name, colours, pitch, slot, armor_pct and
+///   energy_pct are kept. For agent 0 the ego's top-level fields follow too: `suit`, `weapons`,
+///   `loadout_index` 0, `arm_item` `k_grenade`, `grenade` nullopt, `ego_team` = `route.team` and
+///   `spawn = SceneSpawn::k_air`. Pure.
+/// \pre every `route_agents[k].agent` indexes `script->agents`, no index twice, none carries a
+///   flag and none has a `--do` action (parseSceneReplayArgs' checks 12 and 13); `map` is the
+///   scene's map.
+[[nodiscard]] std::optional<std::string> applySceneRouteAgents(
+    SceneScript* script, std::span<SceneRouteAgent const> route_agents, GameMap const& map,
+    ModeKind mode);
+
 /// \brief What one run produced.
 struct SceneReplayResult {
     /// The recording, inside `work_dir`, under RecordingSession's name.
@@ -59,6 +91,22 @@ struct SceneReplayResult {
 ///     `stageFlagCarry(flag_team, i)`: the agent carries the map's flag of that team.
 ///   - Start the recording, then step ticks 0..`lastSceneTick(script)` with `sceneInputsForTick`
 ///     resolved against the host's state.
+///
+///   Route agents:
+///   - Each one's `max_energy` is its `vitals.energy` in the host's state just before tick 0,
+///     after placement and staging (so with `energy=` staged below full, the follower's jet
+///     hysteresis scales to that start); one whose energy there is 0 never follows and idles
+///     from tick 0 (followRoute needs a positive max_energy). Its follower starts from
+///     `startFollower(route)` and its stands are `routeStands(base_map, route.team)`.
+///   - Each tick, after `sceneInputsForTick`, a route agent's input is `followRoute(route,
+///     stands, base_map, agent, max_energy, &follower)` while it is present in the host's state
+///     with armor above 0 and has not stopped. Otherwise its input is a default
+///     `PlayerInputState`; once it is found dead or absent it stops for the rest of the run, so a
+///     respawned body idles.
+///   - After each tick, `noteFlagEvents(route, host.events().flags, agent, &follower)` runs for
+///     every route agent that has not stopped.
+///   - Without route agents the file, trace and digest equal those of the same arguments with
+///     no route agent support, byte for byte.
 ///
 ///   The file:
 ///   - Its header is role server, fidelity high, `map_stem == script.map_name`, started
@@ -85,7 +133,8 @@ struct SceneReplayResult {
 ///   Equal arguments, map and config give a byte-identical file, trace and digest.
 /// \pre `args` came from `parseSceneReplayArgs`; `base_map` is
 ///   `resolveSceneMap(args.script.map_name)`; `config` is `loadSceneConfig(args.script)` after
-///   `app::installLoadoutChoices()`; `work_dir` exists and is writable.
+///   `app::installLoadoutChoices()`; `work_dir` exists and is writable; `route_agents` went
+///   through `applySceneRouteAgents` for `args.script` and `base_map` without an error.
 /// \throws std::runtime_error `"match not live after <k_scene_preroll_max_ticks> ticks"` when the
 ///   pre-roll ends without the live phase; `"agent <i> could not be placed"` when `placeAgent`
 ///   refuses; `"match staging refused"` when stageLiveMatch refuses; `"agent <i>: no home flag
@@ -93,6 +142,7 @@ struct SceneReplayResult {
 ///   whatever RecordingSession throws when the file cannot be created.
 [[nodiscard]] SceneReplayResult runSceneReplay(SceneReplayArgs const& args, GameMap const& base_map,
                                                GameConfig const& config,
-                                               std::filesystem::path const& work_dir);
+                                               std::filesystem::path const& work_dir,
+                                               std::span<SceneRouteAgent const> route_agents);
 
 }  // namespace unbound::tools

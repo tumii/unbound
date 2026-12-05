@@ -139,7 +139,7 @@ TEST(SceneReplaySmoke, DemoSceneWritesADecodableFileAndTheLibraryTrace) {
     GameConfig const config = loadSceneConfig(scene.script);
     std::filesystem::path const work = dir / "library";
     std::filesystem::create_directories(work);
-    SceneReplayResult const library = runSceneReplay(scene, map, config, work);
+    SceneReplayResult const library = runSceneReplay(scene, map, config, work, {});
 
     std::string const got = readText(stdout_path);
     bool const prefix = got.compare(0, library.trace.size(), library.trace) == 0;
@@ -177,7 +177,7 @@ TEST(SceneReplaySmoke, DigestFileIsTheLibraryDigest) {
     GameConfig const config = loadSceneConfig(scene.script);
     std::filesystem::path const work = dir / "library";
     std::filesystem::create_directories(work);
-    SceneReplayResult const library = runSceneReplay(scene, map, config, work);
+    SceneReplayResult const library = runSceneReplay(scene, map, config, work, {});
     ASSERT_FALSE(library.digest.empty());
     EXPECT_EQ(readText(digest), library.digest);
 }

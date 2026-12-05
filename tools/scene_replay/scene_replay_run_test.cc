@@ -114,7 +114,7 @@ SceneReplayResult run(SceneReplayArgs const& args, std::string const& dir_name) 
     app::installLoadoutChoices();
     GameMap const map = resolveSceneMap(args.script.map_name);
     GameConfig const config = loadSceneConfig(args.script);
-    return runSceneReplay(args, map, config, freshDir(dir_name));
+    return runSceneReplay(args, map, config, freshDir(dir_name), {});
 }
 
 std::vector<std::string> linesOf(std::string const& text) {
