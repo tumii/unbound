@@ -44,6 +44,25 @@ cc_library(
     deps = [":suit_model"],
 )
 
+# Whose suit the 3D backend draws as the first-person self: the ego, a followed agent or none.
+cc_library(
+    name = "first_person_subject",
+    hdrs = ["first_person_subject.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [":api"],
+)
+
+cc_test(
+    name = "first_person_subject_test",
+    srcs = ["first_person_subject_test.cc"],
+    deps = [
+        ":api",
+        ":first_person_subject",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "self_view_test",
     srcs = ["self_view_test.cc"],
@@ -3165,6 +3184,7 @@ cc_library(
         ":entity_visual_tuning",
         ":faction_style",
         ":feature_mesh",
+        ":first_person_subject",
         ":flag_mesh",
         ":fov",
         ":glow",

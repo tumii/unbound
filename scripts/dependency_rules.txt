@@ -169,6 +169,8 @@ render:backend_3d -> render:jet_trail
 render:backend_3d -> render:minimap_layout
 # backend_3d -> screen_edge_beam: the own wrist beam enters from the screen edge when no wrist is drawn.
 render:backend_3d -> render:screen_edge_beam
+# backend_3d -> first_person_subject: whose suit draws as the first-person self (ego or followed agent).
+render:backend_3d -> render:first_person_subject
 render:backend_3d -> render:self_view
 render:backend_3d -> render:shield_flash
 render:backend_3d -> render:skybox_renderer
@@ -416,6 +418,8 @@ render:shield_flash -> state
 render:shield_regen -> state
 
 render:self_view -> render:suit_model
+# first_person_subject -> api: the gate reads FrameScene's view, follow and override fields.
+render:first_person_subject -> render:api
 
 render:spawn_zone_mesh -> render:terrain_mesh
 
