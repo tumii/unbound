@@ -1945,6 +1945,12 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Correct: the weapon, arms (med) or headless body (high), the swap and fire animations and the grapple cord draw as in that player's own first-person view and stay fixed to the view when it pitches fast; looking steeply down at `high` shows the body below, with no torso, capsule or shell around the camera; at `none` nothing of the suit draws; the kill-cam shows the killer's weapon.
   - Wrong: no weapon in first-person follow; the weapon drawn at a wrong place, lagging the view, or pointing elsewhere than the crosshair.
   - Over-corrected: the full third-person body or the capsule shell draws around the camera; the ego's own first-person view changed (compare live play at each level).
+- P-REP-33 Highlight markers on the replay timeline. Not photographed (captures carry no markers and the scene viewer's timeline takes none).
+  1. `./play --replay replays/20261202-211148-ubd_drop-client-low.ubreplay` at 1280×720, then at 1920×1080.
+  2. Hover each tick; seek a few seconds before one; also open `replays/20261202-203218-ubd_rabbit_hole-client-low.ubreplay` (two rebuilt midair candidates).
+  - Correct: orange ticks (5 solid midair kills on the drop file; hollow candidates on the rabbit file, visibly different from solid ones), red multi-kill ticks if any; hovering a tick shows e.g. "midair kill  <name> -> <name>  90 m  @3:28" fully inside the window; seeking a few seconds before a tick shows that play.
+  - Wrong: ticks at the wrong place (a midair kill tick away from where the kill-feed line appears), a hollow tick that looks filled, the label cut off at a window edge, the label shown without hovering.
+  - Over-corrected: ticks so tall or wide that the bar's played fill is hard to read.
 
 ## FUNNEL Spawn screen column
 
