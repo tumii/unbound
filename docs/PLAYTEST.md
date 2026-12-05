@@ -1896,6 +1896,11 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
      - Correct: the speed goes up by 5 % and stays under your control, and the camera returns to the spectator's.
   4. Run `./play --camera-track tools/capture/examples/demo_b.track`.
      - Correct: it exits at once with `--camera-track needs --replay FILE`.
+- P-REP-26 Title cards. Run `python3 tools/logo/make_title.py "grab a flag" generated/titles/grab.png`, the same for "... and shenanigans" and "protect yourself", once with `--size 1280x720`, and once `"enjoy a fjord" generated/titles/j.png` for the `j`. The art critic's renders are in `generated/titles/` and `generated/sv/unbound-alphabet/` (glyph sheets `sheet1_1080.png`, `sheet2_1080.png`).
+  - Correct: each letter reads at a glance as the logo's lettering (hollow green-glow stroke on black, round bowls); "in unbound" sits under the title's right end, smaller, not touching a descender (g, y, p); the title is centred; the dots of "..." are evenly spaced; the 720p card is the 1080p one scaled; "enjoy" and "fjord" read as one word.
+  - Wrong: a letter is hard to read (look at `s`, `k`, `t`, `g`, `j`), letters touch, or the tagline crowds the title.
+  - Over-corrected: spacing so wide that a word falls apart into letters.
+  - Judge too (taste, decided by the developer): `s` is half as wide as `o` with half-size bowls; `j`'s hook is half the radius of the `g` and `y` tails; the word gap is about one `o` wide, so a lone "a" floats; `f`'s full-width crossbar nearly bridges to a preceding stem ("lf", "ft").
 
 ## FUNNEL Spawn screen column
 

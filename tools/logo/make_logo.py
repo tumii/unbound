@@ -932,6 +932,7 @@ def header(full, mark):
 
 def outputs():
     r"""\brief The four generated files and their contents."""
+    # ISSUE 26-12-05-06 The logo SVG rasterised large draws the wordmark and shield as solid blobs
     full = svg(True)
     mark = svg(False)
     return {
