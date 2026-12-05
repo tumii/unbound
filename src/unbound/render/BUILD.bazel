@@ -5083,3 +5083,13 @@ cc_library(
         "//third_party/sdl3",
     ],
 )
+
+cc_test(
+    name = "timeline_marker_test",
+    srcs = ["timeline_marker_test.cc"],
+    deps = [
+        ":timeline_marker",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
