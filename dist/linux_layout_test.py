@@ -5,7 +5,7 @@
 
 Opens :unbound_linux_tar and checks, against the contract in the target's comment:
 its file entries are exactly unbound/unbound, unbound/libSDL3.so.0,
-unbound/README.txt, unbound/unbound.portable and the data part derived from the
+unbound/README.txt, unbound/unbound.portable, unbound/tools/import_t2_voices.py and the data part derived from the
 test's own //maps:default_ubdmaps, //maps:internal_maps, //sounds:voice_samples (every
 .wav below sounds/ at any depth, as unbound/sounds/<path>) and //configs:default_cfgs
 data deps; no path occurs twice; the client is owner-executable; the README holds
@@ -52,6 +52,7 @@ class LinuxLayoutTest(unittest.TestCase):
             "unbound/libSDL3.so.0",
             "unbound/README.txt",
             "unbound/unbound.portable",
+            "unbound/tools/import_t2_voices.py",
         }
         self.assertEqual(entries, expected)
 

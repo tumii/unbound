@@ -1,6 +1,6 @@
 # VGS runway: labels, box style, timer
 
-Next: D8, O4
+Next: D9, O4
 
 Plans in order: PLAN-vgs-labels, PLAN-vgs-box-style, the on-screen timer (PLAN-vgs-timer-data, PLAN-vgs-timer-boxes), then the voice packs (PLAN-vgs-voice-standin, PLAN-vgs-voice-packs, PLAN-vgs-voice-import-t2).
 
@@ -13,6 +13,7 @@ Plans in order: PLAN-vgs-labels, PLAN-vgs-box-style, the on-screen timer (PLAN-v
 - D5: PLAN-vgs-box-style merged after one Doxygen-and-html round (the reviewer's "wrapped at spaces" left in the `drawVoiceMenu` brief, the team-colour comments for `voice_menu`, the config page's `color` row), judged by the orchestrator from the diff and the tester's re-check, without a second review; `main` (with timer-data) was merged into its branch first and the suite ran there.
 - D6: An uncached `//:smoke` on `main` (56946cb), run with no other build, failed `region_test` (timeout) and `collision_performance_test` (25.9 ms against 10); both pass alone uncached (70 s, 4.6 ms). Treated as the suite's own parallel load, not a red `main`, and added as item (f) to ISSUE 26-09-19-08 with a link at `region_test`; this series touched neither area.
 - D7: PLAN-vgs-voice-standin runs as a second lane beside PLAN-vgs-timer-boxes. Its plan calls the file sets disjoint, which is not quite true (timer-boxes' list has `app/main.cpp`), but the two `main.cpp` edits are one line each, about 1100 lines apart, and standin draws nothing, so it needs no picture slot.
+- D8: PLAN-vgs-voice-import-t2's playtest step P-VGS-12 is held back until PLAN-vgs-voice-packs merges: steps 2 to 4 need its `voice_pack` setting. The timer-boxes step, written as P-VGS-10 in its plan, becomes P-VGS-13 (P-VGS-10 went to the stand-in pack, 11 and 12 are reserved by the voice-pack plans).
 
 ## Open points (O)
 
@@ -70,6 +71,19 @@ MERGED f4e011c, 917 unit + 19 smoke test targets.
 - touched: PLAYTEST P-VGS-10 added
 - unchanged: KEYS (no binding)
 - touched: MAP (`sounds/` line: pack layout)
+- plan file deleted; worktree and branch removed; no journals
+
+### PLAN-vgs-voice-import-t2
+
+`tools/voice/import_t2_voices.py` decodes a Tribes 2 voice set (IMA ADPCM in `.vl2` zips) into a 37-line voice pack and ships in the dist packages with a README paragraph; checked on a real T2 install (37 of 37 Male1 lines). Second lane beside timer-boxes; tester green; reviewer mergeable after one round (the API sketch's type annotations restored, closing the tester's Path gap; `zlib.error`, unsupported-method and encrypted members now skip instead of crashing; step table named in the docstring), re-reviewed on the round's diff. Nit left: one docstring line in the importer past the wrap width.
+
+MERGED 1520856, 918 unit + 19 smoke test targets.
+
+- touched: STATUS `docs/status/presentation.md` (audio bullet: the importer, pack choice not wired); STATUS.md summary unchanged
+- unchanged: issues (none filed or closed)
+- unchanged: PLAYTEST (P-VGS-12 needs the `voice_pack` setting from PLAN-vgs-voice-packs; added when that plan merges, D8)
+- unchanged: KEYS (no binding)
+- touched: MAP (`dist` `:data` holds the importer; `tools/voice/` line)
 - plan file deleted; worktree and branch removed; no journals
 
 ## Points of attention
