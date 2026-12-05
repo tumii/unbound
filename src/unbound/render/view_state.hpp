@@ -15,6 +15,7 @@
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/spectator_row.hpp"
 #include "src/unbound/render/speed_unit.hpp"
+#include "src/unbound/render/timeline_marker.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/play_bounds.hpp"
 #include "unbound/common/color.hpp"
@@ -80,6 +81,9 @@ struct PlaybackView {
     ///   forward): `playbackFractionOfPercent(percent)` (unbound/common/playback_speed.hpp),
     ///   written by `SessionViewBuilder::setReplayPlayback` whatever the caller passed.
     double speed_fraction = 0.5;
+    /// \brief The replay file's highlights (session/timeline_markers.hpp), ordered by time; null
+    ///   when none were scanned (live buffers, a scan that failed).
+    std::shared_ptr<std::vector<TimelineMarker> const> markers;
 };
 
 // The client's measured round-trip time to the server, published by the

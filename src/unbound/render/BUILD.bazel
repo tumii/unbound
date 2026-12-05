@@ -105,6 +105,7 @@ cc_library(
         ":spectator_row",
         ":speed_unit",
         ":suit_model",
+        ":timeline_marker",
         "//src/unbound/overview",
         "//src/unbound/overview:overview_structures",
         "//src/unbound/world:chat",
@@ -135,6 +136,14 @@ cc_library(
         "//unbound/state:projectile",
         "//unbound/state:rubber_patch",
     ],
+)
+
+# A highlight marker on the replay timeline, a data leaf so PlaybackView (render:api) can carry the
+# markers the session builds from the replay's highlights without render reaching replay.
+cc_library(
+    name = "timeline_marker",
+    hdrs = ["timeline_marker.hpp"],
+    visibility = ["//visibility:public"],
 )
 
 # One resolved spectator player-list row, a data leaf so HudState (render:api) can point at rows
