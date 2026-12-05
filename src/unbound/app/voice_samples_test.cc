@@ -82,11 +82,31 @@ TEST(LoadVoiceSamplesTest, AGarbageFileLeavesTheEntryEmpty) {
 TEST(LoadVoiceSamplesTest, OnlyShazbotsEntryHasAClipWhenOnlyItsFileExists) {
     fs::path const dir = freshDir("voice_samples_only_shazbot");
     writeSample(dir, monoWav({16384, -16384, 0}));
-    ASSERT_TRUE(fs::exists(dir / "voice" / "shazbot.wav"));
+    ASSERT_TRUE(fs::exists(dir / "shazbot.wav"));
     VoiceSampleBank const bank = loadVoiceSamples(dir);
     ASSERT_EQ(bank.size(), static_cast<std::size_t>(VoiceLineId::k_count));
     for (std::size_t i = 0; i < bank.size(); ++i) {
         EXPECT_EQ(bank[i].has_value(), i == k_shazbot) << i;
+    }
+}
+
+TEST(LoadVoiceSamplesTest, ANonexistentPackDirLeavesEveryEntryEmpty) {
+    fs::path const dir = freshDir("voice_samples_absent") / "no_such_pack";
+    ASSERT_FALSE(fs::exists(dir));
+    VoiceSampleBank const bank = loadVoiceSamples(dir);
+    ASSERT_EQ(bank.size(), static_cast<std::size_t>(VoiceLineId::k_count));
+    for (std::size_t i = 0; i < bank.size(); ++i) EXPECT_FALSE(bank[i].has_value()) << i;
+}
+
+TEST(LoadVoiceSamplesTest, TheShippedDefaultPackFillsEveryLine) {
+    fs::path const pack = fs::path("sounds") / "voice" / std::string(k_default_voice_pack);
+    ASSERT_TRUE(fs::is_directory(pack)) << pack << " missing from the runfiles";
+    VoiceSampleBank const bank = loadVoiceSamples(pack);
+    ASSERT_EQ(bank.size(), static_cast<std::size_t>(VoiceLineId::k_count));
+    for (std::size_t i = 0; i < bank.size(); ++i) {
+        ASSERT_TRUE(bank[i].has_value()) << i;
+        EXPECT_GT(bank[i]->sample_rate, 0) << i;
+        EXPECT_FALSE(bank[i]->samples.empty()) << i;
     }
 }
 

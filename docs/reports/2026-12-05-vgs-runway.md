@@ -1,8 +1,8 @@
 # VGS runway: labels, box style, timer
 
-Next: D7, O4
+Next: D8, O4
 
-Plans in order: PLAN-vgs-labels, PLAN-vgs-box-style, then the on-screen timer (PLAN-vgs-timer-data, PLAN-vgs-timer-boxes).
+Plans in order: PLAN-vgs-labels, PLAN-vgs-box-style, the on-screen timer (PLAN-vgs-timer-data, PLAN-vgs-timer-boxes), then the voice packs (PLAN-vgs-voice-standin, PLAN-vgs-voice-packs, PLAN-vgs-voice-import-t2).
 
 ## Decisions (D)
 
@@ -12,6 +12,7 @@ Plans in order: PLAN-vgs-labels, PLAN-vgs-box-style, then the on-screen timer (P
 - D4: The art critic's should-fix on PLAN-vgs-box-style (1080p bars 138 px against the plan's 282) is not a defect: the fit runs only at first start (`serve/first_start.cpp`) for the player's resolution, and the scene viewer draws the shipped file unfitted, as it drew 168 before; status and P-HUD-58 say so.
 - D5: PLAN-vgs-box-style merged after one Doxygen-and-html round (the reviewer's "wrapped at spaces" left in the `drawVoiceMenu` brief, the team-colour comments for `voice_menu`, the config page's `color` row), judged by the orchestrator from the diff and the tester's re-check, without a second review; `main` (with timer-data) was merged into its branch first and the suite ran there.
 - D6: An uncached `//:smoke` on `main` (56946cb), run with no other build, failed `region_test` (timeout) and `collision_performance_test` (25.9 ms against 10); both pass alone uncached (70 s, 4.6 ms). Treated as the suite's own parallel load, not a red `main`, and added as item (f) to ISSUE 26-09-19-08 with a link at `region_test`; this series touched neither area.
+- D7: PLAN-vgs-voice-standin runs as a second lane beside PLAN-vgs-timer-boxes. Its plan calls the file sets disjoint, which is not quite true (timer-boxes' list has `app/main.cpp`), but the two `main.cpp` edits are one line each, about 1100 lines apart, and standin draws nothing, so it needs no picture slot.
 
 ## Open points (O)
 
@@ -57,5 +58,18 @@ MERGED 56946cb, 917 unit + 19 smoke test targets.
 - unchanged: KEYS (no binding)
 - touched: MAP (`render` `hud_element_style.hpp`)
 - plan file deleted; worktree and branch removed; no journals; scene script in `generated/sv/vgs-box-style/`
+
+### PLAN-vgs-voice-standin
+
+Every one of the 47 voice lines now has a clip: a generated Kokoro stand-in pack in `sounds/voice/standin` (generator and model notes alongside), loaded by default, other pack directories git-ignored; `shazbot.wav` moved into the pack. Ran as a second lane beside timer-boxes (D7); one `coder_low` pass, tester green (tightened the rewritten sample-file test, added uniqueness and shipped-pack tests), `reviewer_low` mergeable with two nits (the shipped-pack test is an asset test inside a unit file; the README does not name 24000 Hz, as the plan wants). No pictures (audio only); the voices themselves are a playtest step.
+
+MERGED f4e011c, 917 unit + 19 smoke test targets.
+
+- touched: STATUS `docs/status/network.md` (voice commands bullet: packs, stand-in loaded, silent-on-missing); STATUS.md summary unchanged
+- unchanged: issues (none filed or closed)
+- touched: PLAYTEST P-VGS-10 added
+- unchanged: KEYS (no binding)
+- touched: MAP (`sounds/` line: pack layout)
+- plan file deleted; worktree and branch removed; no journals
 
 ## Points of attention

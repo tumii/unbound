@@ -285,6 +285,6 @@ Packaging via `rules_pkg`. `:data` (maps, sounds, default configs, the `unbound.
 ## Data outside `src/`
 
 - `maps/`: one `<name>_source/` per map (JSON + 16-bit PNG), baked into `<name>.ubdmap` by `//maps` genrules. Sources are checked in; `.ubdmap` files are build products (`bazel build //...`). Tools, the browser map editor and `./run_map_editor` are documented in `maps/tools/README.md`.
-- `sounds/`: sampled sounds as PCM16 mono WAV (`//sounds:voice_samples`, `voice/*.wav`), a data dep of `app:main`, found via `resolveRuntimePath("sounds")`, packaged by `dist` `:data_sounds`.
+- `sounds/`: sampled sounds as PCM16 mono WAV (`//sounds:voice_samples`, `voice/standin/*.wav`; a voice pack is a directory `voice/<pack>/` of `<stem>.wav` clips, only `standin` tracked), a data dep of `app:main`, found via `resolveRuntimePath("sounds")`, packaged by `dist` `:data_sounds`.
 - `configs/`: `default.*.cfg` are shared (filegroup `//configs:default_cfgs`, pinned complete by `config/default_config_files_test`); other names are personal and gitignored.
 - `guidance/`: the game-design source of truth (human-owned).
