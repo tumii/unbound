@@ -153,7 +153,11 @@ void drawProfilePanel(HudState const& hud_state, int display_w, int display_h);
 ///   `timeline`, `transport` and `speed_dial` require `hud_state.world_hud && hud_state.playback !=
 ///   nullptr && hud_state.playback->active`: the timeline's track, played part and handle
 ///   (`render::timelineLayout`) with `render::playbackClockText` of the position left of the rect
-///   and of the duration right of it; the five transport buttons ("-30", "-5", play triangle while
+///   and of the duration right of it, and one tick per `playback->markers` entry (when non-null)
+///   in the rect's top third, coloured by kind, filled when exact and outlined otherwise; the
+///   marker under the mouse (`markerUnderCursor`, mouse inside the rect's rows and within
+///   `k_marker_hit_px` of the bar's span) draws wider with its label above the rect, clamped
+///   inside the display; the five transport buttons ("-30", "-5", play triangle while
 ///   paused or pause bars while playing, "+5", "+30"); the speed dial's "-", "<percent> %", "+".
 ///   `voice_timers` (gated on `gameplay_hud`) draws the rows of `hud_state.offense_timers` or
 ///   `defense_timers` (by `timers`) as one-line rows top-down in their given order (soonest end

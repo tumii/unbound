@@ -2904,6 +2904,7 @@ cc_library(
         ":feed_glyph",
         ":hud_bar_values",
         ":hud_element_style",
+        ":timeline_marker",
         ":hud_layout",
         ":hud_overlay_tuning",
         ":hud_row_geometry",

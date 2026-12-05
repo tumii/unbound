@@ -320,6 +320,8 @@ render:hud -> render:api
 render:hud -> render:build_stamp_layout
 render:hud -> render:compass_layout
 render:hud -> render:hud_bar_values
+# The replay timeline draws the highlight markers' ticks and hover label.
+render:hud -> render:timeline_marker
 # Element border and background colours come from the shared team-colour rule.
 render:hud -> render:hud_element_style
 render:hud -> render:hud_layout
