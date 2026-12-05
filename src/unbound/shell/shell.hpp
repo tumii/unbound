@@ -275,7 +275,9 @@ struct ShellOutputs {
 ///      set and not released, a `trackPovAgent` X at `displayedRecordingNs(view.replay_playback,
 ///      sub_tick_frac)` puts the spectator camera in `followInstant(X, k_first)` unless it already
 ///      follows X in first person (this is not a release); stepSpectatorCamera toward the follow
-///      camera on its target (followCameraPose); the announce and event-log feeds; assembleFrame
+///      camera on its target (followCameraPose); when `in.knowledge_for` is set, the frame's
+///      knowledge becomes `in.knowledge_for(knowledgePovAgent(...))` of the stepped cameras; the
+///      announce and event-log feeds; assembleFrame
 ///      (context.match null: the app fills the match HUD view in), then, in a replay with active
 ///      playback
 ///      (`view.replay_playback.active`) and `session.camera_track` set and not released
@@ -301,5 +303,20 @@ struct ShellOutputs {
 ///   frame's death state (beginAssemblyFrame); the panel actions against last frame's
 ///   syncFunnelFromView; in.aim_world from last frame's cameras and slice.
 [[nodiscard]] ShellOutputs stepShell(ShellState& state, FrameInputs const& in);
+
+/// \brief The agent whose first person the drawn shot shows, for whose side knowledge filters
+///   the enemies.
+/// \detail While a camera track drives the camera (`session.replay_mode`, `session.camera_track`
+///   set, `!track_state.released` and `playback.active`): `trackPovAgent(*session.camera_track,
+///   displayedRecordingNs(playback, sub_tick_frac))`, so nullopt on any non-`pov` key (chase,
+///   pose, ...) whatever the spectator camera's follow state. Otherwise
+///   `firstPersonFollowTarget(cameras)`. stepShell reads it after the frame's spectator camera
+///   step, so the first frame of a first-person stretch and the first frame after it use that
+///   frame's camera. Pure.
+[[nodiscard]] std::optional<std::uint64_t> knowledgePovAgent(CameraState const& cameras,
+                                                             CameraTrackState const& track_state,
+                                                             ShellSession const& session,
+                                                             PlaybackView const& playback,
+                                                             double sub_tick_frac);
 
 }  // namespace unbound::shell

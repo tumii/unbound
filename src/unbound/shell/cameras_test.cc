@@ -846,5 +846,39 @@ TEST_F(CamerasTest, WithAZoomCameraTheZoomRequestAndTheEgoTrackingStillApply) {
     EXPECT_EQ(without.agent_id, std::optional<std::uint64_t>{42});
 }
 
+TEST(FirstPersonFollowTargetTest, AFreeFlyingCameraFollowsNoOne) {
+    CameraState state;
+    state.spectator_camera.freeFly();
+    EXPECT_EQ(firstPersonFollowTarget(state), std::nullopt);
+}
+
+TEST(FirstPersonFollowTargetTest, AFirstPersonFollowNamesItsTarget) {
+    CameraState state;
+    state.spectator_camera.followInstant(7, ui::FollowView::k_first);
+    EXPECT_EQ(firstPersonFollowTarget(state), std::optional<std::uint64_t>{7});
+}
+
+TEST(FirstPersonFollowTargetTest, AThirdPersonOrFreelookFollowNamesNoOne) {
+    CameraState state;
+    state.spectator_camera.followInstant(7, ui::FollowView::k_third);
+    EXPECT_EQ(firstPersonFollowTarget(state), std::nullopt);
+    state.spectator_camera.followInstant(7, ui::FollowView::k_freelook);
+    EXPECT_EQ(firstPersonFollowTarget(state), std::nullopt);
+}
+
+TEST(FirstPersonFollowTargetTest, TheTopViewNamesNoOne) {
+    CameraState state;
+    state.spectator_camera.followInstant(7, ui::FollowView::k_first);
+    state.spectator_camera.topView();
+    EXPECT_EQ(firstPersonFollowTarget(state), std::nullopt);
+}
+
+TEST(FirstPersonFollowTargetTest, AFirstPersonFlightBeforeArrivalNamesNoOne) {
+    CameraState state;
+    state.spectator_camera.flyToAgent(7, ui::FollowView::k_first);
+    ASSERT_NE(state.spectator_camera.mode(), ui::SpectatorMode::k_follow);
+    EXPECT_EQ(firstPersonFollowTarget(state), std::nullopt);
+}
+
 }  // namespace
 }  // namespace unbound::shell
