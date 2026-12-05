@@ -8479,14 +8479,21 @@ TEST(FlatSkinTest, TheRightUpperArmsFlatVerticesArePlaneSkinOfItsRingVertices) {
             EntityMeshData const& base = factionLayers(suit, faction)[i].base;
             std::size_t const ring = ringVertexCount(suit, faction, i);
             ASSERT_LT(ring, base.vertices.size());
-            std::optional<MeshAxis> const ring_axis = mailAxisOf(base.vertices[0].tone);
-            ASSERT_TRUE(ring_axis.has_value());
+            // The ring vertices are the clause's: the mail tone on the documented axis and
+            // `bakeSkinRing`'s ring, girth and row of the arm's own mesh (the arms are not joined).
+            MeshAxis const axis = documentedMailAxis(body[i]);
+            EntityMeshData baked =
+                render::factionStyle(faction).mesh.armour == render::ArmourStyle::k_grown_muscle
+                    ? buildCoreSkinPartMesh(suit, i)
+                    : buildUndersuitPartMesh(suit, i);
+            bakeSkinRing(baked, axis);
+            ASSERT_EQ(baked.vertices.size(), ring);
             for (std::size_t v = 0; v < ring; ++v) {
                 EntityVertex const& r = base.vertices[v];
-                EXPECT_EQ(r.tone, base.vertices[0].tone) << v;
-                EXPECT_NE(r.skin_girth_mm, k_skin_plane_girth_mm) << v;
-                EXPECT_GT(r.skin_girth_mm, 0.0f) << v;
-                EXPECT_NEAR(std::hypot(r.skin_ring[0], r.skin_ring[1]), 1.0, 1e-3) << v;
+                EXPECT_EQ(r.tone, mailTone(MeshTone::k_undersuit, axis)) << v;
+                EXPECT_EQ(r.skin_ring, baked.vertices[v].skin_ring) << v;
+                EXPECT_EQ(r.skin_girth_mm, baked.vertices[v].skin_girth_mm) << v;
+                EXPECT_EQ(r.skin_t_mm, baked.vertices[v].skin_t_mm) << v;
             }
             for (std::size_t f = ring; f < base.vertices.size(); ++f) {
                 EntityVertex const& flat = base.vertices[f];
@@ -8505,8 +8512,9 @@ TEST(FlatSkinTest, TheRightUpperArmsFlatVerticesArePlaneSkinOfItsRingVertices) {
     }
 }
 
-// The left upper arm's flat vertices are the right's mirrored: `x` and `skin_ring[1]` negated,
-// axis `k_neg_z` kept.
+// Under the mirror rule every left upper-arm vertex, ring and flat alike, is its right twin's:
+// `x` and `skin_ring[1]` negated, the mail axis mirrored (`k_neg_z` kept on flat copies),
+// `skin_t_mm` and `skin_girth_mm` kept.
 TEST(FlatSkinTest, TheLeftUpperArmsFlatVerticesMirrorTheRights) {
     for (suit::SuitType const suit :
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
@@ -8524,31 +8532,29 @@ TEST(FlatSkinTest, TheLeftUpperArmsFlatVerticesMirrorTheRights) {
                                               << static_cast<int>(faction));
             EntityMeshData const& r = factionLayers(suit, faction)[right].base;
             EntityMeshData const& l = factionLayers(suit, faction)[left].base;
+            ASSERT_EQ(l.vertices.size(), r.vertices.size());
             std::size_t left_flat = 0;
-            std::size_t right_flat = 0;
-            for (EntityVertex const& v : r.vertices) right_flat += isFlatSkin(v) ? 1 : 0;
-            for (EntityVertex const& lv : l.vertices) {
-                if (!isFlatSkin(lv)) continue;
-                ++left_flat;
-                EXPECT_EQ(mailAxisOf(lv.tone), MeshAxis::k_neg_z);
-                bool matched = false;
-                for (EntityVertex const& rv : r.vertices) {
-                    if (!isFlatSkin(rv)) continue;
-                    if (rv.position[0] != -lv.position[0] || rv.position[1] != lv.position[1] ||
-                        rv.position[2] != lv.position[2]) {
-                        continue;
-                    }
-                    if (rv.skin_ring[0] == lv.skin_ring[0] && rv.skin_ring[1] == -lv.skin_ring[1] &&
-                        rv.skin_t_mm == lv.skin_t_mm) {
-                        matched = true;
-                        break;
-                    }
+            for (std::size_t v = 0; v < l.vertices.size(); ++v) {
+                EntityVertex const& lv = l.vertices[v];
+                EntityVertex const& rv = r.vertices[v];
+                ASSERT_TRUE(mailAxisOf(rv.tone).has_value()) << v;
+                EXPECT_EQ(lv.position[0], -rv.position[0]) << v;
+                EXPECT_EQ(lv.position[1], rv.position[1]) << v;
+                EXPECT_EQ(lv.position[2], rv.position[2]) << v;
+                EXPECT_EQ(lv.normal[0], -rv.normal[0]) << v;
+                EXPECT_EQ(lv.normal[1], rv.normal[1]) << v;
+                EXPECT_EQ(lv.normal[2], rv.normal[2]) << v;
+                EXPECT_EQ(lv.tone, mirroredTone(rv.tone)) << v;
+                EXPECT_EQ(lv.skin_ring[0], rv.skin_ring[0]) << v;
+                EXPECT_EQ(lv.skin_ring[1], -rv.skin_ring[1]) << v;
+                EXPECT_EQ(lv.skin_t_mm, rv.skin_t_mm) << v;
+                EXPECT_EQ(lv.skin_girth_mm, rv.skin_girth_mm) << v;
+                if (isFlatSkin(rv)) {
+                    ++left_flat;
+                    EXPECT_EQ(mailAxisOf(lv.tone), MeshAxis::k_neg_z) << v;
                 }
-                EXPECT_TRUE(matched)
-                    << lv.position[0] << " " << lv.position[1] << " " << lv.position[2];
             }
             EXPECT_GT(left_flat, 0u);
-            EXPECT_EQ(left_flat, right_flat);
         }
     }
 }
