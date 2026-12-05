@@ -931,10 +931,11 @@ double spineInset(suit::SuitType suit) {
 // A vertex `planeMapSkin` mapped flat carries the plane girth.
 bool isFlatSkin(EntityVertex const& v) { return v.skin_girth_mm == k_skin_plane_girth_mm; }
 
-// The torso kinds whose mail maps its up-facing faces flat.
-bool isTorsoMailKind(BodyPartKind k) {
+// The kinds whose mail maps its up-facing faces flat: the torso and the upper arm.
+bool mapsTopFlat(BodyPartKind k) {
     return k == BodyPartKind::k_neck || k == BodyPartKind::k_yoke || k == BodyPartKind::k_chest ||
-           k == BodyPartKind::k_abdomen || k == BodyPartKind::k_pelvis;
+           k == BodyPartKind::k_abdomen || k == BodyPartKind::k_pelvis ||
+           k == BodyPartKind::k_upper_arm;
 }
 
 // The documented anvil box of `suit`: the anvil from the pack's top up, grown by two shells in
@@ -2978,7 +2979,7 @@ TEST_P(BuildSuitMeshesTest, AnAnatomyPartsBaseIsItsUndersuitMesh) {
                                    m_layers[i].base.indices.begin()));
             continue;
         }
-        if (isTorsoMailKind(body()[i].kind)) {
+        if (mapsTopFlat(body()[i].kind)) {
             // Its flat copies follow the undersuit's vertices; the triangles stay where they are.
             ASSERT_GE(m_layers[i].base.vertices.size(), undersuit.vertices.size());
             expectSameCorners(m_layers[i].base, undersuit);
@@ -3033,8 +3034,9 @@ INSTANTIATE_TEST_SUITE_P(EverySuitAndSkin, SuitSkinTest,
                                                               render::SkinStyle::k_rough_skin)));
 
 // Every anatomy-undersuit vertex of a covered part carries `mailTone(k_undersuit, axis)`; the flat
-// copies of a torso part follow them; no other vertex (the shin's stalks, any armour, any part of
-// a suit the skin is not on) has the mail bit. The pack slot's ridge wears its own, on every suit.
+// copies of a torso part or upper arm follow them; no other vertex (the shin's stalks, any armour,
+// any part of a suit the skin is not on) has the mail bit. The pack slot's ridge wears its own, on
+// every suit.
 TEST_P(SuitSkinTest, CoveredPartsCarryTheMailToneOnExactlyTheirUndersuit) {
     suit::SuitType const type = suitType();
     std::span<BodyPart const> const body = suitCoreBody(type);
@@ -3080,7 +3082,7 @@ TEST_P(SuitSkinTest, CoveredPartsCarryTheMailToneOnExactlyTheirUndersuit) {
         for (std::size_t v = 0; v < undersuit; ++v) {
             EXPECT_EQ(layers[i].base.vertices[v].tone, expected) << v;
         }
-        expectFlatCopiesThenNoMail(layers[i].base, undersuit, mail && isTorsoMailKind(part.kind));
+        expectFlatCopiesThenNoMail(layers[i].base, undersuit, mail && mapsTopFlat(part.kind));
         if (mail) {
             ++mailed;
         }
@@ -6499,7 +6501,7 @@ TEST_P(GrownMuscleTest, AnAnatomyBaseIsTheCoreSkin) {
         SCOPED_TRACE(i);
         EntityMeshData const skin = buildCoreSkinPartMesh(GetParam(), i);
         EntityMeshData const& base = layers()[i].base;
-        if (isTorsoMailKind(body()[i].kind)) {
+        if (mapsTopFlat(body()[i].kind)) {
             // Its flat copies follow the skin's vertices; the triangles stay where they are.
             ASSERT_GE(base.vertices.size(), skin.vertices.size());
             expectSameCorners(base, skin);
@@ -6691,7 +6693,7 @@ TEST_P(GrownMuscleTest, ACoveredPartsSkinCarriesTheMailToneAndNothingElseDoes) {
                 ++wrist_end;
                 EXPECT_EQ(base.vertices[v].tone, static_cast<std::uint32_t>(MeshTone::k_undersuit))
                     << v;
-            } else if (isTorsoMailKind(body()[i].kind) && isFlatSkin(base.vertices[v])) {
+            } else if (mapsTopFlat(body()[i].kind) && isFlatSkin(base.vertices[v])) {
                 std::optional<MeshAxis> const flat_axis = mailAxisOf(base.vertices[v].tone);
                 ASSERT_TRUE(flat_axis.has_value()) << v;
                 EXPECT_EQ(paletteToneOf(base.vertices[v].tone), MeshTone::k_undersuit) << v;
@@ -8368,15 +8370,14 @@ bool inBox(SkinBox const& box, V3 const& p) {
     return true;
 }
 
-// Whether a part's base is one `buildSuitMeshes` maps flat: a mailed torso part or the pack slot.
-bool mapsFlat(BodyPartKind kind) {
-    return isTorsoMailKind(kind) || kind == BodyPartKind::k_backpack;
-}
+// Whether a part's base is one `buildSuitMeshes` maps flat: a mailed torso part, an upper arm or
+// the pack slot.
+bool mapsFlat(BodyPartKind kind) { return mapsTopFlat(kind) || kind == BodyPartKind::k_backpack; }
 
 // A margin past the class boundary, so float rounding of the face normal cannot flip a triangle.
 constexpr double k_up_margin = 1e-6;
 
-// No mailed torso triangle and no ridge triangle facing up keeps a ring vertex.
+// No mailed torso or upper-arm triangle and no ridge triangle facing up keeps a ring vertex.
 TEST(FlatSkinTest, EveryUpFacingMailTriangleOfTheTorsoAndRidgeIsFlatAlongNegZ) {
     for (suit::SuitType const suit :
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
