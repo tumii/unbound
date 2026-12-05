@@ -247,7 +247,7 @@ bottom-right, so the box's own bottom-right corner sits 8 px left of and above t
 <tr id="hud-key-size"><td>size</td><td>w,h (numbers)</td><td>required for most types; content size for fps, ping, text, line, circle</td><td>all but crosshair, announce</td><td>the element's box</td></tr>
 <tr id="hud-key-color"><td>color</td><td>#RRGGBB or #RRGGBBAA</td><td>#FFFFFFFF</td><td>all</td><td>foreground, text or outline colour (its alpha also applies to team_border)</td></tr>
 <tr id="hud-key-bg"><td>bg</td><td>#RRGGBB or #RRGGBBAA</td><td>#00000000 (none)</td><td>all</td><td>background fill (its alpha also applies to team_bg)</td></tr>
-<tr id="hud-key-fill"><td>fill</td><td>#RRGGBB or #RRGGBBAA</td><td>#00000000 (none)</td><td>all</td><td>interior fill of a circle</td></tr>
+<tr id="hud-key-fill"><td>fill</td><td>#RRGGBB or #RRGGBBAA</td><td>#00000000 (none)</td><td>all</td><td>interior fill of a circle; for voice_menu the cell backdrop</td></tr>
 <tr id="hud-key-border"><td>border</td><td>number (px)</td><td>0; required for circle</td><td>all</td><td>outline thickness</td></tr>
 <tr id="hud-key-font"><td>font</td><td>number (px)</td><td>16</td><td>all</td><td>text height</td></tr>
 <tr id="hud-key-orientation"><td>orientation</td><td>h|v</td><td>h</td><td>all</td><td>bar fill direction</td></tr>
@@ -298,7 +298,7 @@ it ignores it (parsed, no effect).</p>
 <tr id="hud-type-timeline"><td>timeline</td><td>replay timeline with a seek handle</td><td>size</td><td>none</td><td>bg, color, font</td><td>replay playback</td></tr>
 <tr id="hud-type-transport"><td>transport</td><td>replay jump and play/pause buttons</td><td>size</td><td>none</td><td>bg, color, font</td><td>replay playback</td></tr>
 <tr id="hud-type-speed_dial"><td>speed_dial</td><td>replay speed minus / percent / plus</td><td>size</td><td>none</td><td>bg, color, font</td><td>replay playback</td></tr>
-<tr id="hud-type-voice_menu"><td>voice_menu</td><td>the open voice-command menu</td><td>size</td><td>team_border, team_bg</td><td>bg (box fill), border, color (key accent; #FFFFFFFF keeps amber), fill (cell backdrop; empty cells at a third of its alpha) (drawn by the game itself, not the HUD drawer; the poll panel in the same box takes bg and border)</td><td>player</td></tr>
+<tr id="hud-type-voice_menu"><td>voice_menu</td><td>the open voice-command menu</td><td>size</td><td>team_border, team_bg</td><td>bg (box fill), border, color (key accent, #FFFFFFFF keeps amber; also the outline colour with border &gt; 0 and team_border=0, and the outline's alpha with team_border=1), fill (cell backdrop; empty cells at a third of its alpha) (drawn by the game itself, not the HUD drawer; the poll panel in the same box takes bg and border)</td><td>player</td></tr>
 </table>
 <p class="dim">Any generic key not listed for a type (for example <code>font</code> on a panel or
 <code>stat</code> on a minimap) is parsed, no effect. <code>enabled</code>, <code>anchor</code>,

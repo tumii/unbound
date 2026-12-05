@@ -50,11 +50,12 @@ inline constexpr float k_voice_menu_font_px = 10.0f;
 ///   style.cell, empty positions in style.empty_cell. Then the title
 ///   row; three grid rows of five cells, each two text lines tall, the cell at index r * 5 + c
 ///   holding the view row whose ui::voiceGridIndex(letter) is that index ("[key] label" wrapped
-///   at spaces to the cell width over at most two lines, the rest dropped and marked, an
-///   over-wide word clipped at the cell edge; no row: an empty cell); then, only when the view has
-///   a 'Y', 'N' or '0' row (any row whose letter has no grid index), one line with those rows in
-///   view order, each "[key] label", 12 px apart, clipped at the rect's right padding. Nothing is
-///   drawn outside rect, and a row that would reach below rect's bottom padding is not drawn.
+///   where ImFont::CalcWordWrapPosition breaks it at the cell width over at most two lines, the
+///   rest dropped and marked, an over-wide word clipped at the cell edge; no row: an empty cell);
+///   then, only when the view has a 'Y', 'N' or '0' row (any row whose letter has no grid index),
+///   one line with those rows in view order, each "[key] label", 12 px apart, clipped at the rect's
+///   right padding. Nothing is drawn outside rect, and a row that would reach below rect's bottom
+///   padding is not drawn.
 /// \detail A text line is font + 3 px tall and the rows follow each other without a gap from
 ///   rect's top padding, so the title, the grid and the extra row need 2 * padding + 8 lines
 ///   (120 px at the default 8 px padding). A cell's text box is floor((W - 4 * 3) / 5) px wide,
@@ -62,9 +63,8 @@ inline constexpr float k_voice_menu_font_px = 10.0f;
 ///   padding, all on whole logical px: 76 px cells in the default 408 px element. A cell's text
 ///   wraps over at most two lines where ImGui's word wrap (ImFont::CalcWordWrapPosition) breaks
 ///   the "[key] label" text, never inside "[key]": "[key]" is never broken, also when the key name
-///   holds a space
-///   ("[Mouse 4]"), and is drawn in style.key, the label in the ImGui text colour. When
-///   text is dropped after a cell's second line, that line ends with a truncation mark: U+2026
+///   holds a space ("[Mouse 4]"), and is drawn in style.key, the label in the ImGui text colour.
+///   When text is dropped after a cell's second line, that line ends with a truncation mark: U+2026
 ///   when the UI font has the glyph, else "..."; when the line and the mark together are wider
 ///   than the cell, the line is cut back to its last whole space-bounded word, or the last
 ///   hyphen-ended part of a word with its hyphen kept, that fits with the mark ("the best you"

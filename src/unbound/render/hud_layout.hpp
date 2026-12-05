@@ -165,17 +165,18 @@ struct HudElement {
     ///   config-name character rule (`[A-Za-z0-9_-]+`). Required for `crosshair`; empty otherwise.
     std::string file;
     /// \brief `panel`/`minimap`/`score`/`compass`/`player_list`/`voice_menu` only: draw the
-    ///   `border` in the
-    ///   local team's resolved effect colour (`paletteTeam(palette, HudState::local_team).effect`,
-    ///   the palette `drawHudLayout` is given; MERC's colours on team 0) instead of
-    ///   `color`, at `color`'s alpha; for `player_list` the effect colour of the list's own `team`.
+    ///   `border` in the local team's resolved effect colour (`paletteTeam(palette, team).effect`,
+    ///   with the palette and `HudState::local_team` `drawHudLayout` is given, or for
+    ///   `voice_menu` the palette and team passed to voiceBoxStyle; MERC's colours on team 0)
+    ///   instead of `color`, at `color`'s alpha; for `player_list` the effect colour of the
+    ///   list's own `team`.
     bool team_border = false;
     /// \brief `panel`/`minimap`/`score`/`compass`/`player_list`/`voice_menu` only: draw the
-    ///   background with the
-    ///   RGB of the viewer's team colour (`paletteTeam(palette, HudState::local_team).team`, the
-    ///   palette `drawHudLayout` is given; for `player_list` the list's own `team`) and the alpha
-    ///   of `bg`. Serialized as `team_bg=1` only when true; `team_bg=` on any other type is
-    ///   "unknown key: team_bg".
+    ///   background with the RGB of the viewer's team colour (`paletteTeam(palette, team).team`,
+    ///   with the palette and `HudState::local_team` `drawHudLayout` is given, or for
+    ///   `voice_menu` the palette and team passed to voiceBoxStyle; for `player_list` the list's
+    ///   own `team`) and the alpha of `bg`. Serialized as `team_bg=1` only when true; `team_bg=` on
+    ///   any other type is "unknown key: team_bg".
     bool team_bg = false;
     /// \brief `player_list` only: 0 = every player, else the team listed (1..k_hud_max_team).
     std::uint8_t team = 0;
@@ -226,8 +227,8 @@ struct HudParseError {
 ///   takes `size=` ("unknown key: size"), like `crosshair`. `team_border=0|1` and `team_bg=0|1`
 ///   (the `enabled` 0/1 rule; any other value is "team_border must be 0 or 1" / "team_bg must be
 ///   0 or 1") are accepted on `panel`, `minimap`, `score`, `compass`, `player_list` and
-///   `voice_menu`, and are
-///   "unknown key: team_border" / "unknown key: team_bg" on every other type.
+///   `voice_menu`, and are "unknown key: team_border" / "unknown key: team_bg" on every other
+///   type.
 /// \detail `player_list`, `timeline`, `transport` and `speed_dial` require `size=` ("missing
 ///   required key: size"). `player_list` requires `team=<n>` ("missing required key: team"), `n` a
 ///   decimal integer in 0..k_hud_max_team (anything else, including a non-integer, a sign or an
