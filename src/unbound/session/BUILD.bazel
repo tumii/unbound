@@ -1656,3 +1656,16 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_test(
+    name = "timeline_markers_test",
+    srcs = ["timeline_markers_test.cc"],
+    deps = [
+        ":timeline_markers",
+        "//src/unbound/render:timeline_marker",
+        "//src/unbound/replay:highlights",
+        "//unbound/common:units",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
