@@ -660,7 +660,7 @@ std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
     bool const team_border_allowed =
         e.type == HudElementType::k_panel || e.type == HudElementType::k_minimap ||
         e.type == HudElementType::k_score || e.type == HudElementType::k_compass ||
-        e.type == HudElementType::k_player_list;
+        e.type == HudElementType::k_player_list || e.type == HudElementType::k_voice_menu;
     if (!team_border_allowed && seen_team_border) {
         return HudParseError{line_index, "unknown key: team_border"};
     }
@@ -783,6 +783,9 @@ HudRect eventLogPlateRect(HudRect const& rect, std::span<float const> line_width
 namespace {
 
 constexpr float k_hud_fit_gap_px = 16.0f;
+
+/// \brief Height, logical px, of a bar's caption band: the caption font plus its gap to the bar.
+constexpr float k_bar_caption_band_px = k_hud_row_caption_font_px + k_hud_row_caption_gap_px;
 constexpr float k_hud_fit_min_length_px = 32.0f;
 
 struct FitCandidate {
@@ -898,7 +901,6 @@ HudFit fitHudLines(std::array<std::string, 64> const& lines, float viewport_w, f
         HudElement const& lead_bar = input[speed_l.value_or(*speed_r)].element;
         float const cy = anchorPoint(lead_bar, viewport_w, viewport_h).y;
         float const bottom_limit = [&] {
-            // ISSUE 26-12-04-05 first enabled voice_menu here, first of any in voiceMenuElement
             auto const menu = std::ranges::find_if(input, [](FitCandidate const& c) {
                 return c.element.type == HudElementType::k_voice_menu;
             });
@@ -908,9 +910,9 @@ HudFit fitHudLines(std::array<std::string, 64> const& lines, float viewport_w, f
             if (m.x >= b.x + b.w || b.x >= m.x + m.w) return groups_top;
             return std::min(groups_top, m.y);
         }();
-        // ISSUE 26-11-10-20 Speed-bar captions sit outside the 16 px fit gap
-        float const height =
-            (2.0f * std::min(cy - top_limit, bottom_limit - cy)) - (2.0f * k_hud_fit_gap_px);
+        float const band = lead_bar.label ? k_bar_caption_band_px : 0.0f;
+        float const height = (2.0f * std::min(cy - top_limit, bottom_limit - cy)) -
+                             (2.0f * k_hud_fit_gap_px) - (2.0f * band);
         for (std::optional<std::size_t> const bar : {speed_l, speed_r}) {
             if (!bar.has_value()) continue;
             if (height < k_hud_fit_min_length_px) {
@@ -952,7 +954,9 @@ HudFit fitHudLines(std::array<std::string, 64> const& lines, float viewport_w, f
             HudRect const bar = rect_of(candidates[*speed_r].element);
             HudRect const log_rect = rect_of(candidates[*log].element);
             if (log_rect.x + log_rect.w > bar.x - k_hud_fit_gap_px) {
-                float const height = bar.y - k_hud_fit_gap_px - log_rect.y;
+                float const band =
+                    candidates[*speed_r].element.label ? k_bar_caption_band_px : 0.0f;
+                float const height = bar.y - band - k_hud_fit_gap_px - log_rect.y;
                 if (height < k_hud_fit_min_length_px) {
                     fit.warnings.push_back(noRoomWarning("eventlog", viewport_w, viewport_h));
                 } else {
@@ -1234,7 +1238,7 @@ std::array<std::string, 64> defaultHudLines() {
     // Two vertical speed bars, one at the vertical centre of each side edge; drawBarElement draws
     // the unit caption directly below a bar.
     HudElement speed_l;
-    place(speed_l, HudElementType::k_bar, "speed_l", HudAnchor::k_left, 8.0f, 0.0f, 28.0f, 168.0f);
+    place(speed_l, HudElementType::k_bar, "speed_l", HudAnchor::k_left, 8.0f, 0.0f, 28.0f, 138.0f);
     speed_l.stat = HudBarStat::k_speed;
     speed_l.horizontal = false;
     lines[next++] = serializeHudElement(speed_l);
@@ -1340,12 +1344,20 @@ std::array<std::string, 64> defaultHudLines() {
     HudElement voice_menu;
     place(voice_menu, HudElementType::k_voice_menu, "voice_menu", HudAnchor::k_bottom_left, 8.0f,
           -136.0f, 408.0f, 124.0f);
+    voice_menu.bg = HudColor{0, 0, 0, 0x70};
+    voice_menu.border_px = 1.0f;
+    voice_menu.team_border = true;
+    voice_menu.team_bg = true;
     lines[next++] = serializeHudElement(voice_menu);
 
     return lines;
 }
 
 HudElement voiceMenuElement(HudLayout const& layout) {
+    auto const enabled = std::ranges::find_if(layout.elements, [](HudElement const& element) {
+        return element.type == HudElementType::k_voice_menu && element.enabled;
+    });
+    if (enabled != layout.elements.end()) return *enabled;
     auto const found = std::ranges::find_if(layout.elements, [](HudElement const& element) {
         return element.type == HudElementType::k_voice_menu;
     });
