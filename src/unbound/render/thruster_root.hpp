@@ -39,8 +39,6 @@ inline constexpr double k_root_row_offset_mm = 24.0;
 ///   `arrival_reach_max_mm`): short enough that every main trunk stays out of the small stows
 ///   (measured: the waist needs it to clear the small stows). The short cap; see
 ///   `k_root_arrival_reach_long_mm`.
-/// \todo ISSUE 26-11-16-01 Main thruster roots: closer spacing and a smooth trunk-to-thruster
-/// transition
 inline constexpr double k_root_arrival_reach_mm = 35.0;
 /// \brief The longest arrival handle (mm) of a main trunk whose exhaust axis points backward, per
 ///   suit (light, medium, heavy): `thrusterArrivalReachMm` lengthens `k_root_arrival_reach_mm`

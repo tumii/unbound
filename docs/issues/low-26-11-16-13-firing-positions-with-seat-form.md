@@ -3,7 +3,7 @@
 Area: render-3d, animation, suits
 Where: `src/unbound/render/seat_form.hpp` (`k_seat_column_overlap_mm`), `src/unbound/render/suit_mesh.hpp` (`buildSuitMeshes` clearance clauses), `src/unbound/animation/thruster_firing.hpp`
 
-Developer decision: the mains fire through the seat form for now; firing positions are redone together with their animation once the body form and the final root positions (ISSUE 26-11-16-01) are in. Until then a pelvis base vertex of the seat form may lie up to `k_seat_column_overlap_mm` inside a firable rest column.
+Developer decision: the mains fire through the seat form for now; firing positions are redone together with their animation once the body form and the final root positions are in. Until then a pelvis base vertex of the seat form may lie up to `k_seat_column_overlap_mm` inside a firable rest column.
 
 Measured at bulge share 0.5, width share 0.85 (deepest pelvis base vertex inside a firable rest column; positive = inside, vertex count in brackets):
 
