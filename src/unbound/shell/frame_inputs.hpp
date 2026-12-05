@@ -172,6 +172,12 @@ struct ShellMap {
 
 struct CameraTrack;  // shell/camera_track.hpp
 
+/// \brief The app's knowledge step for a knowledge POV agent (`knowledgePovAgent`), returning the
+///   frame's knowledge or null. Type-erased because the app's knowledge worker must step between
+///   the shell's camera step and its frame assembly, and the shell cannot depend on the app.
+using KnowledgeFor =
+    std::function<TeamKnowledge const*(std::optional<std::uint64_t> knowledge_pov)>;
+
 /// \brief Launch-time constants the frame logic reads, built once by the app before the frame loop.
 struct ShellSession {
     bool local_play = false;              ///< the in-process local session (no network)
@@ -254,10 +260,13 @@ struct FrameInputs {
     /// null when there is no side (spectator, replay): everything draws unrestricted. Replaced
     /// by `knowledge_for`'s result when that is set.
     TeamKnowledge const* knowledge = nullptr;
-    /// When set, stepShell calls it once per frame after the spectator camera's step with the
-    /// frame's `knowledgePovAgent` (shell/shell.hpp) and draws by the knowledge it returns (null:
-    /// everything unrestricted) instead of `knowledge`. App-owned; valid for the stepShell call.
-    std::function<TeamKnowledge const*(std::optional<std::uint64_t> knowledge_pov)> knowledge_for;
+    /// When non-null, stepShell calls it once per frame after the spectator camera's step with
+    /// the frame's `knowledgePovAgent` (shell/shell.hpp) and draws by the knowledge it returns
+    /// (null: everything unrestricted) instead of `knowledge`. The replacement lives inside
+    /// stepShell and is not written back to the caller's FrameInputs: the knowledge the frame
+    /// used is the stepped frame's `scene.knowledge`. App-owned, built once by the app and valid
+    /// for the stepShell call; non-owning, so neither the pump nor stepShell copies it.
+    KnowledgeFor const* knowledge_for = nullptr;
     GameConfig const* config = nullptr;             ///< app-owned, never null
     ShellBindings const* bindings = nullptr;        ///< app-owned, never null
     InputBindings const* input_bindings = nullptr;  ///< app-owned, never null

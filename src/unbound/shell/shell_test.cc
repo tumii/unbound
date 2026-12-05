@@ -1418,10 +1418,11 @@ class StepShellKnowledgeTest : public ReplayTrackPovTest {
         in.sub_tick_override = k_frac;
         in.knowledge = &m_given;
         m_calls.clear();
-        in.knowledge_for = [this](std::optional<std::uint64_t> agent) -> TeamKnowledge const* {
+        m_knowledge_for = [this](std::optional<std::uint64_t> agent) -> TeamKnowledge const* {
             m_calls.push_back(agent);
             return &m_returned;
         };
+        in.knowledge_for = &m_knowledge_for;
         return step(in);
     }
 
@@ -1433,6 +1434,7 @@ class StepShellKnowledgeTest : public ReplayTrackPovTest {
     TeamKnowledge m_given;
     TeamKnowledge m_returned;
     std::vector<std::optional<std::uint64_t>> m_calls;
+    KnowledgeFor m_knowledge_for;
 };
 
 TEST_F(StepShellKnowledgeTest, AFreshFirstPersonFollowIsTheFirstFramesPov) {

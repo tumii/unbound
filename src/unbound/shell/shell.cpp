@@ -764,8 +764,8 @@ class Frame {
         }
         std::optional<ui::SpectatorFrame> const spectator_frame =
             stepSpectatorCamera(m_s.cameras, m_frame_in, step_context);
-        if (m_in.knowledge_for) {
-            m_frame_in.knowledge = m_in.knowledge_for(knowledgePovAgent(
+        if (m_in.knowledge_for != nullptr) {
+            m_frame_in.knowledge = (*m_in.knowledge_for)(knowledgePovAgent(
                 m_s.cameras, m_s.camera_track, m_session, m_view.replay_playback, sub_tick_frac));
         }
 
