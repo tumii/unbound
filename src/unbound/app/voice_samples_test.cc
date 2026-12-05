@@ -82,7 +82,7 @@ TEST(LoadVoiceSamplesTest, AGarbageFileLeavesTheEntryEmpty) {
 TEST(LoadVoiceSamplesTest, OnlyShazbotsEntryHasAClipWhenOnlyItsFileExists) {
     fs::path const dir = freshDir("voice_samples_only_shazbot");
     writeSample(dir, monoWav({16384, -16384, 0}));
-    ASSERT_TRUE(fs::exists(dir / "voice" / "shazbot.wav"));
+    ASSERT_TRUE(fs::exists(dir / "shazbot.wav"));
     VoiceSampleBank const bank = loadVoiceSamples(dir);
     ASSERT_EQ(bank.size(), static_cast<std::size_t>(VoiceLineId::k_count));
     for (std::size_t i = 0; i < bank.size(); ++i) {
