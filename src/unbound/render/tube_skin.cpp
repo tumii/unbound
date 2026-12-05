@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <numbers>
 #include <span>
 
@@ -35,6 +36,36 @@ void storeVec3(float (&out)[4], Vec3 const& v) {
 }
 
 }  // namespace
+
+Vec3 tubeCameraPosition(Mat4 const& mvp) {
+    Vec3 const r0{mvp.at(0, 0), mvp.at(0, 1), mvp.at(0, 2)};
+    Vec3 const r1{mvp.at(1, 0), mvp.at(1, 1), mvp.at(1, 2)};
+    Vec3 const r3{mvp.at(3, 0), mvp.at(3, 1), mvp.at(3, 2)};
+    Vec3 const a = cross(r1, r3);
+    Vec3 const b = cross(r3, r0);
+    Vec3 const c = cross(r0, r1);
+    Vec3 const sum = (a * mvp.at(0, 3)) + (b * mvp.at(1, 3)) + (c * mvp.at(3, 3));
+    return sum * (-1.0 / dot(r0, a));
+}
+
+double tubeStripeFacing(Vec3 const& normal, Vec3 const& position, Vec3 const& camera) {
+    Vec3 const to_camera = camera - position;
+    double const lengths = length(normal) * length(to_camera);
+    if (lengths <= 0.0) return 1.0;
+    return std::clamp(std::abs(dot(normal, to_camera)) / lengths, 0.0, 1.0);
+}
+
+double tubeStripeFaceOnPx(Vec3 const& normal, Vec3 const& position, Vec3 const& camera,
+                          Vec3 const& dx, Vec3 const& dy) {
+    Vec3 const to_camera = camera - position;
+    double const to_length = length(to_camera);
+    Vec3 const v = to_length > 0.0 ? to_camera * (1.0 / to_length) : Vec3{};
+    double const mm_per_px =
+        std::sqrt(length(dx - (v * dot(dx, v))) * length(dy - (v * dot(dy, v))));
+    double const scale = length(normal) * mm_per_px;
+    if (scale <= 0.0) return std::numeric_limits<double>::infinity();
+    return k_tube_stripe_face_chord / scale;
+}
 
 EntityMeshData buildTubeSkinMesh() {
     std::size_t const stripe_spacing = k_tube_skin_sides / k_tube_skin_stripe_count;

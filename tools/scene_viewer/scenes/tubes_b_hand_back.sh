@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-# ISSUE 26-11-16-18 Tube hand-over leftover: heavy specular blob
 # The outgoing tube gun's hand-over to the left tube, each suit, 1280x720, mesh mode: the suit
 # draws its small gun (slot 1) at 300 and puts it away at 800 (medium and heavy: switching to the
 # medium gun, slot 2; light: switching to the sword, slot 0), all at the suit's 150 ms switch.
