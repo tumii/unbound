@@ -1,0 +1,114 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
+#include "src/unbound/shell/voice_timers.hpp"
+
+#include <algorithm>
+#include <cstddef>
+
+#include "unbound/game/voice_rules.hpp"
+
+namespace unbound::shell {
+
+namespace {
+
+/// \brief Nanoseconds per second.
+constexpr std::int64_t k_ns_per_s = 1'000'000'000;
+
+/// \brief Admits `timer` into `list` by the four rules of foldVoiceTimers.
+void admitTimer(std::vector<VoiceTimer>* list, VoiceTimer const& timer) {
+    std::erase_if(*list, [&](VoiceTimer const& t) {
+        return t.end_ns <= timer.start_ns || t.speaker == timer.speaker;
+    });
+    if (list->size() >= k_voice_timer_rows) {
+        auto const oldest = std::ranges::min_element(
+            *list,
+            [](VoiceTimer const& a, VoiceTimer const& b) { return a.start_ns < b.start_ns; });
+        list->erase(oldest);
+    }
+    list->push_back(timer);
+}
+
+/// \brief Folds one tag: admits its timer when it carries a timed, well-formed voice call.
+void foldTag(VoiceTimerState* state, ChatLineTag const& tag) {
+    if (!tag.voice_call) return;
+    VoiceCall const& call = *tag.voice_call;
+    if (!voiceCallWellFormed(call) || call.time_step < 1) return;
+    std::optional<VoiceTimerSide> const side = voiceTimerSide(call.line);
+    if (!side) return;
+    std::int64_t const duration_ns =
+        static_cast<std::int64_t>(call.time_step) * k_voice_time_step_s * k_ns_per_s;
+    VoiceTimer const timer{tag.from_agent, call, tag.received_at_ns,
+                           tag.received_at_ns + duration_ns};
+    admitTimer(*side == VoiceTimerSide::k_offense ? &state->offense : &state->defense, timer);
+}
+
+/// \brief The row label of `call` as voiceTimerRows documents it.
+std::string timerWhat(VoiceCall const& call) {
+    switch (call.line) {
+        case VoiceLineId::k_grab_route:
+            return std::string(voiceDirectionWord(call.direction2)) + " to " +
+                   std::string(voiceDirectionWord(call.direction));
+        case VoiceLineId::k_grab_exit:
+            return "exit " + std::string(voiceDirectionWord(call.direction));
+        default:
+            return "incoming";
+    }
+}
+
+}  // namespace
+
+std::optional<VoiceTimerSide> voiceTimerSide(VoiceLineId line) {
+    switch (line) {
+        case VoiceLineId::k_grab_route:
+        case VoiceLineId::k_grab_exit:
+            return VoiceTimerSide::k_offense;
+        case VoiceLineId::k_capper_incoming:
+            return VoiceTimerSide::k_defense;
+        default:
+            return std::nullopt;
+    }
+}
+
+void foldVoiceTimers(VoiceTimerState* state, std::vector<ChatLineTag> const& chat) {
+    if (chat.empty()) return;
+    if (chat.back().received_at_ns < state->last_ns) *state = VoiceTimerState{};
+    std::size_t seen_at_last = 0;
+    for (ChatLineTag const& tag : chat) {
+        if (tag.received_at_ns < state->last_ns) continue;
+        if (tag.received_at_ns == state->last_ns && seen_at_last < state->at_last) {
+            ++seen_at_last;
+            continue;
+        }
+        if (tag.received_at_ns > state->last_ns) {
+            state->last_ns = tag.received_at_ns;
+            state->at_last = 0;
+            seen_at_last = 0;
+        }
+        ++state->at_last;
+        ++seen_at_last;
+        foldTag(state, tag);
+    }
+}
+
+std::vector<HudVoiceTimer> voiceTimerRows(
+    VoiceTimerState const& state, VoiceTimerSide side, std::int64_t now_ns,
+    std::function<std::string(std::uint64_t)> const& name_of) {
+    std::vector<VoiceTimer> timers =
+        side == VoiceTimerSide::k_offense ? state.offense : state.defense;
+    std::ranges::stable_sort(timers, {}, &VoiceTimer::end_ns);
+    std::vector<HudVoiceTimer> rows;
+    for (VoiceTimer const& timer : timers) {
+        if (now_ns >= timer.end_ns + k_voice_timer_fade_ns) continue;
+        std::int64_t const remaining_ns = timer.end_ns - now_ns;
+        float const alpha =
+            remaining_ns > 0
+                ? 1.0f
+                : static_cast<float>(1.0 - static_cast<double>(now_ns - timer.end_ns) /
+                                               static_cast<double>(k_voice_timer_fade_ns));
+        rows.push_back(HudVoiceTimer{timer.speaker, name_of(timer.speaker), timerWhat(timer.call),
+                                     remaining_ns, alpha});
+    }
+    return rows;
+}
+
+}  // namespace unbound::shell
