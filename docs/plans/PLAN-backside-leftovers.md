@@ -1,6 +1,6 @@
 # PLAN-backside-leftovers: what is still open from the backside series (umbrella)
 
-Status: ready (umbrella). Landed: L1 skin and deep, L3 paths. Open: L2 slivers (revision 3, coder continues on the kept branch) and L4 caps (revision 2, fresh branch)
+Status: ready (umbrella). Landed: L1 skin and deep, L3 paths, L4 caps. Open: L2 slivers (revision 3, coder continues on the kept branch)
 Pair: per sub-plan (L1 and L4 `art-ultra`, L2 and L3 normal)
 Backlog source: docs/backlog/final-backside-redesign.md, "all thruster, utility and aux arm roots shall be embedded into the back ridge, nothing shall float" and "handover animations should not be blocked or clip".
 Concept sources: none beyond the backlog draft (render look and hand-over paths).
@@ -79,16 +79,13 @@ The original L3 notes, kept for reference:
 - Where: `animation/tube_layout.hpp`, `animation/tube_switch.hpp`, `animation/thruster_layout_check.hpp`, `unbound/modelling/suit/tube_arms.hpp` (`k_tube_rows`), `unbound/modelling/suit/suit_geometry.hpp`; `bazel run //tools/arm_layout:search -- --tubes --report`.
 - Derived data: any change to `k_tube_rows` or `arm_hang` invalidates the recorded figures in `measureTubePaths`', `measureTubeRightArm`'s and `measureTubeArmGun`'s Doxygen, and ISSUE 26-10-19-02's list.
 
-## L4: planned (status ready)
+## L4: landed
 
-- `docs/plans/PLAN-backside-leftovers-caps.md` (the developer's decision on O1 of the 2026-11-30 run), revision 2 (2026-12-05): the first round skinned the shoulder ball, which sits inside the upper arm and never shows. The bare cap is the upper arm's own shoulder end. The flat pass of `buildSuitMeshes` now also maps the upper arm's up-facing faces like the yoke top.
-  - Probe `generated/probe/backside-leftovers-caps-1/` (BASE 71a687c): 117 to 235 up-facing triangles per arm, all above the yoke, on all 8 skinned suit and faction combinations; 16 test instances pin the torso-only helper.
-  - The ball branch `worktree-agent-a8ba53d67a9d735dd` is discarded (developer).
-  - DEEP light stays plain. P-REN-143. `art-ultra`. Disjoint from L2's files.
+The upper arms' up-facing faces map flat like the yoke top (P-REN-143).
 
 ## Housekeeping (orchestrator, with this plan)
 
-- Delete the closed issue files and code links as each sub-plan lands. Still to do: delete ISSUE 26-11-24-07 and 26-11-16-01 (both accepted and closed above). Both files and the `\todo ISSUE 26-11-16-01` link at `src/unbound/render/thruster_root.hpp:40` still exist, as do its mention in `docs/PLAYTEST.md` (around line 855) and the ISSUE 26-11-16-01 mention in `docs/status/presentation.md`.
+- Delete the closed issue files and code links as each sub-plan lands.
 - When L2 and L4 have landed, delete this umbrella.
 - `docs/backlog/ZZZ-housekeeping.md` line 4 ("finish backside leftovers") points here.
 - Rename leftovers in thruster code are done (slide rows); nothing remains from that list.

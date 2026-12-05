@@ -149,6 +149,7 @@ inline constexpr float k_skin_fade_start = 0.25f;
 /// \brief The footprint (cells per pixel) from which the rough skin draws flat.
 inline constexpr float k_skin_fade_end = 0.5f;
 
+// ISSUE 26-12-05-03 CORE yoke's rear-outer shelf under the shoulder draws plain
 /// \brief The rough skin's and the plate mail's fade where the surface turns to face along the
 ///   mail axis, in `|dot(normal, axis)|`: full below this. Mirrored by the shader only
 ///   (entity.frag).
@@ -222,6 +223,7 @@ inline constexpr float k_skin_specular_gain = 1.6f;
 /// \todo ISSUE 26-11-16-09 Upper-arm plate mail converges to a fan above the elbow
 [[nodiscard]] MailSample mailPatternAt(float arc_mm, float t_mm, float footprint);
 
+// ISSUE 26-12-05-02 MERC limb seam lines smear into a teal wash at grazing angles
 /// \brief The MERC hex lattice at `arc_mm` around a part and `t_mm` along its mail axis, for
 ///   footprints `footprint_arc` and `footprint_t` cells per pixel along each. The written
 ///   definition of the shader's `k_hex_lattice` term, whose `arc_mm` is `n H phi / (2 pi)` and

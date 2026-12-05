@@ -931,10 +931,11 @@ double spineInset(suit::SuitType suit) {
 // A vertex `planeMapSkin` mapped flat carries the plane girth.
 bool isFlatSkin(EntityVertex const& v) { return v.skin_girth_mm == k_skin_plane_girth_mm; }
 
-// The torso kinds whose mail maps its up-facing faces flat.
-bool isTorsoMailKind(BodyPartKind k) {
+// The kinds whose mail maps its up-facing faces flat: the torso and the upper arm.
+bool mapsTopFlat(BodyPartKind k) {
     return k == BodyPartKind::k_neck || k == BodyPartKind::k_yoke || k == BodyPartKind::k_chest ||
-           k == BodyPartKind::k_abdomen || k == BodyPartKind::k_pelvis;
+           k == BodyPartKind::k_abdomen || k == BodyPartKind::k_pelvis ||
+           k == BodyPartKind::k_upper_arm;
 }
 
 // The documented anvil box of `suit`: the anvil from the pack's top up, grown by two shells in
@@ -2978,7 +2979,7 @@ TEST_P(BuildSuitMeshesTest, AnAnatomyPartsBaseIsItsUndersuitMesh) {
                                    m_layers[i].base.indices.begin()));
             continue;
         }
-        if (isTorsoMailKind(body()[i].kind)) {
+        if (mapsTopFlat(body()[i].kind)) {
             // Its flat copies follow the undersuit's vertices; the triangles stay where they are.
             ASSERT_GE(m_layers[i].base.vertices.size(), undersuit.vertices.size());
             expectSameCorners(m_layers[i].base, undersuit);
@@ -3033,8 +3034,9 @@ INSTANTIATE_TEST_SUITE_P(EverySuitAndSkin, SuitSkinTest,
                                                               render::SkinStyle::k_rough_skin)));
 
 // Every anatomy-undersuit vertex of a covered part carries `mailTone(k_undersuit, axis)`; the flat
-// copies of a torso part follow them; no other vertex (the shin's stalks, any armour, any part of
-// a suit the skin is not on) has the mail bit. The pack slot's ridge wears its own, on every suit.
+// copies of a torso part or upper arm follow them; no other vertex (the shin's stalks, any armour,
+// any part of a suit the skin is not on) has the mail bit. The pack slot's ridge wears its own, on
+// every suit.
 TEST_P(SuitSkinTest, CoveredPartsCarryTheMailToneOnExactlyTheirUndersuit) {
     suit::SuitType const type = suitType();
     std::span<BodyPart const> const body = suitCoreBody(type);
@@ -3080,7 +3082,7 @@ TEST_P(SuitSkinTest, CoveredPartsCarryTheMailToneOnExactlyTheirUndersuit) {
         for (std::size_t v = 0; v < undersuit; ++v) {
             EXPECT_EQ(layers[i].base.vertices[v].tone, expected) << v;
         }
-        expectFlatCopiesThenNoMail(layers[i].base, undersuit, mail && isTorsoMailKind(part.kind));
+        expectFlatCopiesThenNoMail(layers[i].base, undersuit, mail && mapsTopFlat(part.kind));
         if (mail) {
             ++mailed;
         }
@@ -6499,7 +6501,7 @@ TEST_P(GrownMuscleTest, AnAnatomyBaseIsTheCoreSkin) {
         SCOPED_TRACE(i);
         EntityMeshData const skin = buildCoreSkinPartMesh(GetParam(), i);
         EntityMeshData const& base = layers()[i].base;
-        if (isTorsoMailKind(body()[i].kind)) {
+        if (mapsTopFlat(body()[i].kind)) {
             // Its flat copies follow the skin's vertices; the triangles stay where they are.
             ASSERT_GE(base.vertices.size(), skin.vertices.size());
             expectSameCorners(base, skin);
@@ -6691,7 +6693,7 @@ TEST_P(GrownMuscleTest, ACoveredPartsSkinCarriesTheMailToneAndNothingElseDoes) {
                 ++wrist_end;
                 EXPECT_EQ(base.vertices[v].tone, static_cast<std::uint32_t>(MeshTone::k_undersuit))
                     << v;
-            } else if (isTorsoMailKind(body()[i].kind) && isFlatSkin(base.vertices[v])) {
+            } else if (mapsTopFlat(body()[i].kind) && isFlatSkin(base.vertices[v])) {
                 std::optional<MeshAxis> const flat_axis = mailAxisOf(base.vertices[v].tone);
                 ASSERT_TRUE(flat_axis.has_value()) << v;
                 EXPECT_EQ(paletteToneOf(base.vertices[v].tone), MeshTone::k_undersuit) << v;
@@ -8368,15 +8370,14 @@ bool inBox(SkinBox const& box, V3 const& p) {
     return true;
 }
 
-// Whether a part's base is one `buildSuitMeshes` maps flat: a mailed torso part or the pack slot.
-bool mapsFlat(BodyPartKind kind) {
-    return isTorsoMailKind(kind) || kind == BodyPartKind::k_backpack;
-}
+// Whether a part's base is one `buildSuitMeshes` maps flat: a mailed torso part, an upper arm or
+// the pack slot.
+bool mapsFlat(BodyPartKind kind) { return mapsTopFlat(kind) || kind == BodyPartKind::k_backpack; }
 
 // A margin past the class boundary, so float rounding of the face normal cannot flip a triangle.
 constexpr double k_up_margin = 1e-6;
 
-// No mailed torso triangle and no ridge triangle facing up keeps a ring vertex.
+// No mailed torso or upper-arm triangle and no ridge triangle facing up keeps a ring vertex.
 TEST(FlatSkinTest, EveryUpFacingMailTriangleOfTheTorsoAndRidgeIsFlatAlongNegZ) {
     for (suit::SuitType const suit :
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
@@ -8399,6 +8400,204 @@ TEST(FlatSkinTest, EveryUpFacingMailTriangleOfTheTorsoAndRidgeIsFlatAlongNegZ) {
                         EXPECT_EQ(v.skin_girth_mm, k_skin_plane_girth_mm) << tri;
                         EXPECT_EQ(mailAxisOf(v.tone), MeshAxis::k_neg_z) << tri;
                     }
+                }
+            }
+        }
+    }
+}
+
+// The index of the upper arm on `side` of `body` (`body.size()` when there is none).
+std::size_t upperArmIndex(std::span<BodyPart const> body, BodySide side) {
+    for (std::size_t i = 0; i < body.size(); ++i) {
+        if (body[i].kind == BodyPartKind::k_upper_arm && body[i].side == side) return i;
+    }
+    return body.size();
+}
+
+// The number of ring vertices at the front of part `i`'s base: its undersuit or CORE skin mesh.
+std::size_t ringVertexCount(suit::SuitType suit, render::Faction faction, std::size_t i) {
+    return render::factionStyle(faction).mesh.armour == render::ArmourStyle::k_grown_muscle
+               ? buildCoreSkinPartMesh(suit, i).vertices.size()
+               : buildUndersuitPartMesh(suit, i).vertices.size();
+}
+
+// Counts the non-degenerate up-facing mail triangles of `base`, each expected flat along -z.
+std::size_t expectUpFacingMailFlat(EntityMeshData const& base) {
+    std::size_t up = 0;
+    for (std::size_t tri = 0; tri < triangleCount(base); ++tri) {
+        V3 const n = faceCross(base, tri);
+        if (!allCornersMail(base, tri) || len(n) <= 1e-9) continue;
+        if (unit(n)[1] < k_skin_top_min_up + k_up_margin) continue;
+        ++up;
+        for (std::size_t k = 0; k < 3; ++k) {
+            EntityVertex const& v = base.vertices[base.indices[3 * tri + k]];
+            EXPECT_EQ(v.skin_girth_mm, k_skin_plane_girth_mm) << tri;
+            EXPECT_EQ(mailAxisOf(v.tone), MeshAxis::k_neg_z) << tri;
+        }
+    }
+    return up;
+}
+
+// On every skinned suit and faction both upper arms have up-facing mail triangles, each flat.
+TEST(FlatSkinTest, BothUpperArmsMapTheirUpFacingMailFlatOnEverySkinnedRow) {
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        std::span<BodyPart const> const body = suitCoreBody(suit);
+        for (render::Faction const faction : k_skin_factions) {
+            if (!skinOnSuit(render::factionStyle(faction).mesh.skin,
+                            armorLayout(suit).scale_mail)) {
+                continue;
+            }
+            for (BodySide const side : {BodySide::k_right, BodySide::k_left}) {
+                SCOPED_TRACE(::testing::Message()
+                             << "suit " << static_cast<int>(suit) << " faction "
+                             << static_cast<int>(faction) << " side " << static_cast<int>(side));
+                std::size_t const i = upperArmIndex(body, side);
+                ASSERT_LT(i, body.size());
+                EXPECT_GT(expectUpFacingMailFlat(factionLayers(suit, faction)[i].base), 0u);
+            }
+        }
+    }
+}
+
+// The right upper arm's flat vertices are `planeSkinVertex(v, k_top, joint)` of a ring vertex at
+// their position, and its ring vertices keep their ring mapping.
+TEST(FlatSkinTest, TheRightUpperArmsFlatVerticesArePlaneSkinOfItsRingVertices) {
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        std::span<BodyPart const> const body = suitCoreBody(suit);
+        std::size_t const i = upperArmIndex(body, BodySide::k_right);
+        ASSERT_LT(i, body.size());
+        FrameOffsetMm const joint = boneJoint(suit, body[i]);
+        for (render::Faction const faction : k_skin_factions) {
+            if (!skinOnSuit(render::factionStyle(faction).mesh.skin,
+                            armorLayout(suit).scale_mail)) {
+                continue;
+            }
+            SCOPED_TRACE(::testing::Message() << "suit " << static_cast<int>(suit) << " faction "
+                                              << static_cast<int>(faction));
+            EntityMeshData const& base = factionLayers(suit, faction)[i].base;
+            std::size_t const ring = ringVertexCount(suit, faction, i);
+            ASSERT_LT(ring, base.vertices.size());
+            // The ring vertices are the clause's: the mail tone on the documented axis and
+            // `bakeSkinRing`'s ring, girth and row of the arm's own mesh (the arms are not joined).
+            MeshAxis const axis = documentedMailAxis(body[i]);
+            EntityMeshData baked =
+                render::factionStyle(faction).mesh.armour == render::ArmourStyle::k_grown_muscle
+                    ? buildCoreSkinPartMesh(suit, i)
+                    : buildUndersuitPartMesh(suit, i);
+            bakeSkinRing(baked, axis);
+            ASSERT_EQ(baked.vertices.size(), ring);
+            for (std::size_t v = 0; v < ring; ++v) {
+                EntityVertex const& r = base.vertices[v];
+                EXPECT_EQ(r.tone, mailTone(MeshTone::k_undersuit, axis)) << v;
+                EXPECT_EQ(r.skin_ring, baked.vertices[v].skin_ring) << v;
+                EXPECT_EQ(r.skin_girth_mm, baked.vertices[v].skin_girth_mm) << v;
+                EXPECT_EQ(r.skin_t_mm, baked.vertices[v].skin_t_mm) << v;
+            }
+            for (std::size_t f = ring; f < base.vertices.size(); ++f) {
+                EntityVertex const& flat = base.vertices[f];
+                bool matched = false;
+                for (std::size_t v = 0; v < ring && !matched; ++v) {
+                    EntityVertex const& r = base.vertices[v];
+                    if (r.position != flat.position || r.normal != flat.normal) continue;
+                    EntityVertex const want = planeSkinVertex(r, SkinFace::k_top, joint);
+                    matched = want.tone == flat.tone && want.skin_ring == flat.skin_ring &&
+                              want.skin_girth_mm == flat.skin_girth_mm &&
+                              want.skin_t_mm == flat.skin_t_mm;
+                }
+                EXPECT_TRUE(matched) << f;
+            }
+        }
+    }
+}
+
+// Under the mirror rule every left upper-arm vertex, ring and flat alike, is its right twin's:
+// `x` and `skin_ring[1]` negated, the mail axis mirrored (`k_neg_z` kept on flat copies),
+// `skin_t_mm` and `skin_girth_mm` kept.
+TEST(FlatSkinTest, TheLeftUpperArmsFlatVerticesMirrorTheRights) {
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        std::span<BodyPart const> const body = suitCoreBody(suit);
+        std::size_t const right = upperArmIndex(body, BodySide::k_right);
+        std::size_t const left = upperArmIndex(body, BodySide::k_left);
+        ASSERT_LT(right, body.size());
+        ASSERT_LT(left, body.size());
+        for (render::Faction const faction : k_skin_factions) {
+            if (!skinOnSuit(render::factionStyle(faction).mesh.skin,
+                            armorLayout(suit).scale_mail)) {
+                continue;
+            }
+            SCOPED_TRACE(::testing::Message() << "suit " << static_cast<int>(suit) << " faction "
+                                              << static_cast<int>(faction));
+            EntityMeshData const& r = factionLayers(suit, faction)[right].base;
+            EntityMeshData const& l = factionLayers(suit, faction)[left].base;
+            ASSERT_EQ(l.vertices.size(), r.vertices.size());
+            std::size_t left_flat = 0;
+            for (std::size_t v = 0; v < l.vertices.size(); ++v) {
+                EntityVertex const& lv = l.vertices[v];
+                EntityVertex const& rv = r.vertices[v];
+                ASSERT_TRUE(mailAxisOf(rv.tone).has_value()) << v;
+                EXPECT_EQ(lv.position[0], -rv.position[0]) << v;
+                EXPECT_EQ(lv.position[1], rv.position[1]) << v;
+                EXPECT_EQ(lv.position[2], rv.position[2]) << v;
+                EXPECT_EQ(lv.normal[0], -rv.normal[0]) << v;
+                EXPECT_EQ(lv.normal[1], rv.normal[1]) << v;
+                EXPECT_EQ(lv.normal[2], rv.normal[2]) << v;
+                EXPECT_EQ(lv.tone, mirroredTone(rv.tone)) << v;
+                EXPECT_EQ(lv.skin_ring[0], rv.skin_ring[0]) << v;
+                EXPECT_EQ(lv.skin_ring[1], -rv.skin_ring[1]) << v;
+                EXPECT_EQ(lv.skin_t_mm, rv.skin_t_mm) << v;
+                EXPECT_EQ(lv.skin_girth_mm, rv.skin_girth_mm) << v;
+                if (isFlatSkin(rv)) {
+                    ++left_flat;
+                    EXPECT_EQ(mailAxisOf(lv.tone), MeshAxis::k_neg_z) << v;
+                }
+            }
+            EXPECT_GT(left_flat, 0u);
+        }
+    }
+}
+
+// Where the skin is not on the suit (DEEP light), no upper-arm vertex carries mail.
+TEST(FlatSkinTest, UpperArmsCarryNoMailWhereTheSkinIsOff) {
+    std::size_t rows = 0;
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        std::span<BodyPart const> const body = suitCoreBody(suit);
+        for (render::Faction const faction : k_skin_factions) {
+            if (skinOnSuit(render::factionStyle(faction).mesh.skin, armorLayout(suit).scale_mail)) {
+                continue;
+            }
+            ++rows;
+            for (BodySide const side : {BodySide::k_right, BodySide::k_left}) {
+                std::size_t const i = upperArmIndex(body, side);
+                ASSERT_LT(i, body.size());
+                for (EntityVertex const& v : factionLayers(suit, faction)[i].base.vertices) {
+                    EXPECT_FALSE(mailAxisOf(v.tone).has_value())
+                        << static_cast<int>(suit) << " " << static_cast<int>(faction);
+                }
+            }
+        }
+    }
+    EXPECT_GT(rows, 0u);
+}
+
+// Forearm, thigh and shin are never mapped flat: no base vertex has the plane girth.
+TEST(FlatSkinTest, ForearmThighAndShinCarryNoPlaneGirth) {
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        std::span<BodyPart const> const body = suitCoreBody(suit);
+        for (render::Faction const faction : k_skin_factions) {
+            for (std::size_t i = 0; i < body.size(); ++i) {
+                BodyPartKind const k = body[i].kind;
+                if (k != BodyPartKind::k_forearm && k != BodyPartKind::k_thigh &&
+                    k != BodyPartKind::k_shin) {
+                    continue;
+                }
+                for (EntityVertex const& v : factionLayers(suit, faction)[i].base.vertices) {
+                    EXPECT_FALSE(isFlatSkin(v))
+                        << static_cast<int>(suit) << " " << static_cast<int>(faction) << " " << i;
                 }
             }
         }
