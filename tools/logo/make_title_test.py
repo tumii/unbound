@@ -1,0 +1,256 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
+"""Tests for make_title.py, written from its module and function docstrings."""
+
+import contextlib
+import io
+import math
+import os
+import shutil
+import struct
+import sys
+import tempfile
+import unittest
+import xml.etree.ElementTree as ET
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import alphabet  # noqa: E402
+import make_logo  # noqa: E402
+import make_title as t  # noqa: E402
+
+SVG = "{http://www.w3.org/2000/svg}"
+TOL = 1e-6
+SIZES = ((1920, 1080), (1280, 720), (1080, 1080))
+TAGLINES = ("in unbound", "")
+LONG = "grab a flag and shenanigans and grab a flag"
+SERIES = ("grab a flag", "midair a friend", "... and shenanigans", "stop a capper",
+          "lance a friend", "spot an enemy", "rail a friend", "protect yourself")
+LONG_TAG = " ".join(["unbound"] * 12)
+
+
+def visible(box):
+    return box["right"] - box["left"]
+
+
+class TitleLayoutTest(unittest.TestCase):
+    def assertNear(self, a, b):
+        self.assertLessEqual(abs(a - b), TOL, f"{a} != {b}")
+
+    def test_relations(self):
+        for width, height in SIZES:
+            for tagline in TAGLINES:
+                with self.subTest(size=(width, height), tagline=tagline):
+                    lay = t.title_layout("grab a flag", tagline, width, height)
+                    s = lay["scale"]
+                    ti = lay["title"]
+                    self.assertNear((ti["left"] + ti["right"]) / 2, width / 2)
+                    top = -(make_logo.ASCENDER + make_logo.STROKE / 2)
+                    bottom = alphabet.DESCENDER + make_logo.STROKE / 2
+                    self.assertNear(ti["top"], ti["baseline"] + top * s)
+                    self.assertNear(ti["bottom"], ti["baseline"] + bottom * s)
+                    tg = lay["tagline"]
+                    if tagline:
+                        self.assertNear(tg["right"], ti["right"])
+                        self.assertNear(tg["top"] - ti["bottom"], make_logo.STROKE * s)
+                        block_bottom = tg["bottom"]
+                    else:
+                        self.assertIsNone(tg)
+                        block_bottom = ti["bottom"]
+                    self.assertNear((ti["top"] + block_bottom) / 2, height / 2)
+
+    def test_series_titles_fit_with_the_relations(self):
+        for title in SERIES:
+            for width, height in ((1920, 1080), (1280, 720)):
+                with self.subTest(title=title, size=(width, height)):
+                    lay = t.title_layout(title, t.DEFAULT_TAGLINE, width, height)
+                    ti, tg = lay["title"], lay["tagline"]
+                    self.assertNear((ti["left"] + ti["right"]) / 2, width / 2)
+                    self.assertNear(tg["right"], ti["right"])
+                    self.assertNear(tg["top"] - ti["bottom"], make_logo.STROKE * lay["scale"])
+                    self.assertNear((ti["top"] + tg["bottom"]) / 2, height / 2)
+                    self.assertLessEqual(visible(ti), t.MAX_WIDTH_SHARE * width)
+                    self.assertLessEqual(visible(tg), t.MAX_WIDTH_SHARE * width)
+                    self.assertGreaterEqual(ti["top"], 0)
+                    self.assertLessEqual(tg["bottom"], height)
+
+    def test_size_is_checked_before_text(self):
+        for args in (("Grab", "", 63, 1080), ("a", "in 1", 1920, 63), (LONG, "", 63, 63)):
+            with self.subTest(args=args):
+                with self.assertRaises(ValueError) as cm:
+                    t.title_layout(*args)
+                self.assertEqual(str(cm.exception), "size must be at least 64x64")
+                with self.assertRaises(ValueError) as cm:
+                    t.title_svg(*args)
+                self.assertEqual(str(cm.exception), "size must be at least 64x64")
+
+    def test_visible_span_is_centre_line_plus_stroke(self):
+        lay = t.title_layout("grab a flag", "in unbound", 1920, 1080)
+        s = lay["scale"]
+        total = alphabet.layout("grab a flag", 0.0, 0.0)[1]
+        self.assertNear(visible(lay["title"]), (total + make_logo.STROKE) * s)
+        tg_total = alphabet.layout("in unbound", 0.0, 0.0)[1]
+        self.assertNear(visible(lay["tagline"]),
+                        (tg_total + make_logo.STROKE) * s * t.TAGLINE_SCALE)
+        self.assertNear(lay["title"]["left"], lay["title"]["x"] - make_logo.STROKE / 2 * s)
+
+    def test_scale_follows_height_only(self):
+        for height in (720, 1080):
+            scales = {t.title_layout("flag", "", w, height)["scale"] for w in (1080, 1920, 3000)}
+            self.assertEqual(len(scales), 1)
+            self.assertNear(scales.pop(), t.PX_PER_UNIT_AT_1080 * height / 1080)
+        a = t.title_layout("flag", "", 1920, 720)
+        b = t.title_layout("flag", "", 1920, 1080)
+        self.assertNear(visible(b["title"]) / visible(a["title"]), 1080 / 720)
+
+    def test_size_boundary(self):
+        for size in ((63, 1080), (1920, 63), (63, 63)):
+            with self.subTest(size=size):
+                with self.assertRaises(ValueError) as cm:
+                    t.title_layout("a", "", *size)
+                self.assertEqual(str(cm.exception), "size must be at least 64x64")
+        self.assertIsNone(t.title_layout("a", "", 64, 64)["tagline"])
+
+    def test_bad_title_message(self):
+        with self.assertRaises(ValueError) as cm:
+            t.title_layout("Grab", "in unbound", 1920, 1080)
+        self.assertEqual(str(cm.exception), "unsupported character 'G'")
+
+    def test_bad_tagline_message(self):
+        with self.assertRaises(ValueError) as cm:
+            t.title_layout("grab", "in 1", 1920, 1080)
+        self.assertEqual(str(cm.exception), "tagline: unsupported character '1'")
+
+    def test_title_too_wide_message(self):
+        w = visible(t.title_layout(LONG, "", 8000, 1080)["title"])
+        self.assertGreater(w, 0.9 * 1920)
+        with self.assertRaises(ValueError) as cm:
+            t.title_layout(LONG, "", 1920, 1080)
+        self.assertEqual(str(cm.exception),
+                         f"title is {round(w)} px wide, more than 90 % of the frame's 1920 px")
+
+    def test_tagline_too_wide_message(self):
+        w = visible(t.title_layout("a", LONG_TAG, 8000, 1080)["tagline"])
+        self.assertGreater(w, 0.9 * 1920)
+        with self.assertRaises(ValueError) as cm:
+            t.title_layout("a", LONG_TAG, 1920, 1080)
+        self.assertEqual(str(cm.exception),
+                         f"tagline is {round(w)} px wide, more than 90 % of the frame's 1920 px")
+
+    def test_check_order(self):
+        cases = (
+            (("Grab", "in 1", 1920, 1080), "unsupported character 'G'"),
+            ((LONG, "in 1", 1920, 1080), "tagline: unsupported character '1'"),
+            ((LONG, LONG_TAG, 1920, 1080), "title is "),
+        )
+        for args, prefix in cases:
+            with self.subTest(args=args):
+                with self.assertRaises(ValueError) as cm:
+                    t.title_layout(*args)
+                self.assertTrue(str(cm.exception).startswith(prefix), str(cm.exception))
+
+    def test_ninety_percent_boundary(self):
+        w = visible(t.title_layout(LONG, "", 8000, 1080)["title"])
+        width = math.ceil(w / t.MAX_WIDTH_SHARE) - 1
+        while w > t.MAX_WIDTH_SHARE * width:
+            width += 1
+        self.assertGreaterEqual(width, 64)
+        lay = t.title_layout(LONG, "", width, 1080)
+        self.assertNear(visible(lay["title"]), w)
+        with self.assertRaises(ValueError):
+            t.title_layout(LONG, "", width - 1, 1080)
+
+
+class TitleSvgTest(unittest.TestCase):
+    def test_document(self):
+        for tagline in TAGLINES:
+            with self.subTest(tagline=tagline):
+                doc = t.title_svg("grab a flag", tagline, 1280, 720)
+                root = ET.fromstring(doc)
+                self.assertEqual(root.tag, SVG + "svg")
+                self.assertEqual(root.get("viewBox").split(), ["0", "0", "1280", "720"])
+                self.assertEqual(float(root.get("width")), 1280)
+                self.assertEqual(float(root.get("height")), 720)
+                self.assertIn(make_logo.GLOW.lower(), doc.lower())
+                ids = [e.get("id") for e in root.iter() if e.get("id") is not None]
+                self.assertEqual(len(ids), len(set(ids)))
+
+    def test_first_drawn_element_is_black_full_frame(self):
+        root = ET.fromstring(t.title_svg("flag", "in unbound", 1920, 1080))
+        skip = (SVG + "defs", SVG + "title", SVG + "desc", SVG + "style")
+        rect = [e for e in root if e.tag not in skip][0]
+        self.assertEqual(rect.tag, SVG + "rect")
+        self.assertEqual(rect.get("fill").lower(), "#000000")
+        self.assertEqual(float(rect.get("x", "0")), 0)
+        self.assertEqual(float(rect.get("y", "0")), 0)
+        self.assertIn(rect.get("width"), ("1920", "100%"))
+        self.assertIn(rect.get("height"), ("1080", "100%"))
+
+    def test_pure(self):
+        self.assertEqual(t.title_svg("grab a flag", "in unbound", 1920, 1080),
+                         t.title_svg("grab a flag", "in unbound", 1920, 1080))
+
+    def test_same_errors_as_layout(self):
+        with self.assertRaises(ValueError) as cm:
+            t.title_svg("aGb", "", 1920, 1080)
+        self.assertEqual(str(cm.exception), "unsupported character 'G'")
+
+
+class MainTest(unittest.TestCase):
+    def run_main(self, argv):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = t.main(argv)
+        return code, err.getvalue()
+
+    def test_bad_input_exits_2_and_writes_nothing(self):
+        cases = (
+            ["Grab"],
+            ["grab", "--tagline", "X"],
+            [LONG],
+            ["grab", "--size", "63x1080"],
+            ["grab", "--size", "1920x"],
+            ["grab", "--size", "ax1080"],
+            ["grab", "--bogus"],
+        )
+        for argv in cases:
+            with self.subTest(argv=argv), tempfile.TemporaryDirectory() as tmp:
+                out = os.path.join(tmp, "sub", "t.png")
+                svg = os.path.join(tmp, "sub", "t.svg")
+                code, err = self.run_main([argv[0], out, *argv[1:], "--svg", svg])
+                self.assertEqual(code, 2)
+                self.assertTrue(err.startswith("make_title: "), err)
+                self.assertEqual(os.listdir(tmp), [])
+
+    def test_size_error_reported_before_bad_text(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            code, err = self.run_main(["Grab", os.path.join(tmp, "t.png"), "--size", "63x1080"])
+            self.assertEqual(code, 2)
+            self.assertEqual(err.strip(), "make_title: size must be at least 64x64")
+            code, err = self.run_main(["Grab", os.path.join(tmp, "t.png"), "--size", "ax1080"])
+            self.assertEqual(code, 2)
+            self.assertNotIn("unsupported character", err)
+            self.assertEqual(os.listdir(tmp), [])
+
+    def test_missing_output_exits_2(self):
+        code, err = self.run_main(["grab"])
+        self.assertEqual(code, 2)
+        self.assertTrue(err.startswith("make_title: "), err)
+
+    @unittest.skipIf(shutil.which("rsvg-convert") is None, "rsvg-convert not installed")
+    def test_smoke_writes_png_of_the_frame_size(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, "new", "t.png")
+            svg = os.path.join(tmp, "t.svg")
+            code, err = self.run_main(["grab a flag", out, "--svg", svg])
+            self.assertEqual(code, 0, err)
+            with open(out, "rb") as fh:
+                head = fh.read(24)
+            self.assertEqual(head[:8], b"\x89PNG\r\n\x1a\n")
+            self.assertEqual(head[12:16], b"IHDR")
+            self.assertEqual(struct.unpack(">II", head[16:24]), (1920, 1080))
+            with open(svg, encoding="utf-8") as fh:
+                self.assertEqual(fh.read(), t.title_svg("grab a flag", "in unbound", 1920, 1080))
+
+
+if __name__ == "__main__":
+    unittest.main()
