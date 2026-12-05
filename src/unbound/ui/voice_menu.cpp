@@ -85,6 +85,23 @@ constexpr std::array<KeyedLine, 5> k_compliment_lines{{
     {'R', VoiceLineId::k_you_rock},
 }};
 
+/// \brief A line whose menu cell shows a short label instead of its full text.
+struct ShortLabel {
+    VoiceLineId line = VoiceLineId::k_too_bad;
+    std::string_view label;
+};
+
+/// \brief The lines whose full text does not fit a menu cell, with the label the cell shows.
+constexpr std::array<ShortLabel, 7> k_short_labels{{
+    {VoiceLineId::k_too_bad, "Too bad!"},
+    {VoiceLineId::k_best_you_can, "Is that your best?"},
+    {VoiceLineId::k_will_capture, "I'll capture!"},
+    {VoiceLineId::k_clear_enemy_stand, "Clear their stand!"},
+    {VoiceLineId::k_grab_time_query, "Grab time?"},
+    {VoiceLineId::k_enemy_stand_clear, "Enemy stand clear"},
+    {VoiceLineId::k_spot_capper, "Spot the capper!"},
+}};
+
 /// \brief A direction key of a role page.
 struct DirectionKey {
     char key = 'W';
@@ -136,10 +153,10 @@ void addPage(Page& page, char key, std::string label) {
     page.entries.push_back({key, EntryKind::k_page, std::move(label), {}, {}});
 }
 
-/// \brief Adds a line leaf `key` saying `call` to `page`, labelled voiceCallText(call).
+/// \brief Adds a line leaf `key` saying `call` to `page`, labelled voiceMenuLabel(call).
 /// \pre voiceCallWellFormed(call).
 void addSay(Page& page, char key, VoiceCall call) {
-    page.entries.push_back({key, EntryKind::k_say, voiceCallText(call), call, {}});
+    page.entries.push_back({key, EntryKind::k_say, voiceMenuLabel(call), call, {}});
 }
 
 /// \brief Adds an action leaf `key` labelled `label` to `page`.
@@ -401,6 +418,12 @@ std::string voiceChatText(VoiceCall call) {
     std::optional<std::string> const path = voiceMenuPath(call);
     if (!path.has_value()) return text;
     return "[" + *path + "] " + text;
+}
+
+std::string voiceMenuLabel(VoiceCall call) {
+    auto const it = std::ranges::find(k_short_labels, call.line, &ShortLabel::line);
+    if (it != k_short_labels.end()) return std::string{it->label};
+    return voiceCallText(call);
 }
 
 VoiceMenuView voiceMenuView(std::string_view path, VoiceMenuAvailability const& available,
