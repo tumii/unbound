@@ -173,8 +173,8 @@ struct GameConfig {
     // Fly-to glide: top speed, acceleration and turn rate.
     double spectator_fly_speed_mps = 15.0;
     double spectator_fly_boost = 4.0;
-    double spectator_flyto_max_speed_mps = 60.0;
-    double spectator_flyto_accel_mps2 = 30.0;
+    double spectator_flyto_max_speed_mps = 139.0;
+    double spectator_flyto_accel_mps2 = 60.0;
     double spectator_flyto_turn_dps = 120.0;
 
     // -- Player identity --
