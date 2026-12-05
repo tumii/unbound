@@ -116,26 +116,11 @@ TEST(ShellBindingsTest, DefaultBindingsMatchNothing) {
     }
 }
 
-// -- letterOf ---------------------------------------------------------------
-
-TEST(LetterOfTest, LetterKeysGiveTheirUppercaseLetter) {
-    EXPECT_EQ(letterOf(k_key_a), std::optional<char>{'A'});
-    EXPECT_EQ(letterOf(k_key_s), std::optional<char>{'S'});
-    EXPECT_EQ(letterOf(KeyCode{29}), std::optional<char>{'Z'});
-}
-
-TEST(LetterOfTest, EveryOtherKeyHasNoLetter) {
-    EXPECT_FALSE(letterOf(KeyCode{3}).has_value());
-    EXPECT_FALSE(letterOf(KeyCode{30}).has_value());
-    EXPECT_FALSE(letterOf(k_key_space).has_value());
-    EXPECT_FALSE(letterOf(k_key_unknown).has_value());
-}
-
 // -- voiceMenuKeyOf ---------------------------------------------------------
 
 using Grid = std::array<ResolvedKey, ui::k_voice_grid_size>;
 
-// The letter key of `letter` ('A'..'Z'), the inverse of letterOf.
+// The SDL scancode of letter key `letter` ('A'..'Z').
 KeyCode letterKey(char letter) { return k_key_a + static_cast<KeyCode>(letter - 'A'); }
 
 // Each grid position bound to the key of its canonical letter, as the default layout does.
@@ -151,7 +136,6 @@ TEST(VoiceMenuKeyOfTest, EachGridKeyGivesItsPositionsLetter) {
     Grid const grid = letterGrid();
     for (std::size_t i = 0; i < ui::k_voice_grid_size; ++i) {
         char const letter = ui::k_voice_grid_letters[i];
-        ASSERT_EQ(letterOf(letterKey(letter)), std::optional<char>{letter});
         EXPECT_EQ(voiceMenuKeyOf(letterKey(letter), grid), std::optional<char>{letter}) << i;
     }
 }
