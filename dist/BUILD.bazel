@@ -73,8 +73,16 @@ pkg_files(
     prefix = "unbound",
 )
 
-# The OS-independent half of the portable folder: maps, sounds, default configs and the
-# unbound.portable marker. Each package adds its own README.txt. Buildable (and, via
+# The Tribes 2 voice importer, run by the player on their own Tribes 2 install.
+pkg_files(
+    name = "data_tools",
+    srcs = ["//tools/voice:import_t2_voices.py"],
+    prefix = "unbound/tools",
+    strip_prefix = strip_prefix.files_only(),
+)
+
+# The OS-independent half of the portable folder: maps, sounds, default configs, the
+# Tribes 2 voice importer and the unbound.portable marker. Each package adds its own README.txt. Buildable (and, via
 # :data_zip below, testable) on Linux even though the zip that actually ships
 # (:unbound_windows_zip) is Windows-only.
 pkg_filegroup(
@@ -84,6 +92,7 @@ pkg_filegroup(
         ":data_docs",
         ":data_maps",
         ":data_sounds",
+        ":data_tools",
     ],
 )
 
@@ -163,7 +172,8 @@ pkg_files(
 #   unbound/unbound.portable,
 #   and everything :data holds: unbound/maps/<file> for each file of :map_set's maps (by default
 #   //maps:default_ubdmaps) and //maps:internal_maps, unbound/sounds/<path> for each file of //sounds:voice_samples (path
-#   relative to sounds/), unbound/configs/<file> for each file of //configs:default_cfgs.
+#   relative to sounds/), unbound/configs/<file> for each file of //configs:default_cfgs,
+#   unbound/tools/import_t2_voices.py.
 # No entry appears twice. Unpacked anywhere, `ldd unbound/unbound` (LD_LIBRARY_PATH unset)
 # resolves libSDL3.so.0 to the unpacked unbound/libSDL3.so.0 and reports nothing "not found" on
 # a machine with the build machine's glibc and libstdc++ or newer.
