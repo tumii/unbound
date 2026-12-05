@@ -53,6 +53,17 @@ cc_library(
 )
 
 cc_test(
+    name = "first_person_subject_test",
+    srcs = ["first_person_subject_test.cc"],
+    deps = [
+        ":api",
+        ":first_person_subject",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "self_view_test",
     srcs = ["self_view_test.cc"],
     deps = [
