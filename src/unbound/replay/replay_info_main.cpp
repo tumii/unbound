@@ -9,17 +9,23 @@
 #include <string>
 #include <vector>
 
+#include "src/unbound/replay/highlights.hpp"
+#include "src/unbound/replay/reader.hpp"
+#include "src/unbound/replay/replay_codec.hpp"
 #include "src/unbound/replay/summary.hpp"
 
 /// \brief `replay_info FILE`: prints `formatSummary(summarize(<file bytes>))` to stdout and exits
-///   0; on an unreadable or invalid file prints `replay_info: <file>: <reason>` to stderr and exits
-///   1; with any other argument count prints `usage: replay_info FILE` to stderr and exits 2.
+///   0. `replay_info --highlights FILE`: prints `formatHighlightLine` of each `findHighlights`
+///   entry, one per line, and exits 0 (nothing for a file without a world). On an unreadable or
+///   invalid file either prints `replay_info: <file>: <reason>` to stderr and exits 1; with any
+///   other argument shape prints `usage: replay_info [--highlights] FILE` to stderr and exits 2.
 int main(int argc, char** argv) {
-    if (argc != 2) {
-        std::fprintf(stderr, "usage: replay_info FILE\n");
+    bool const highlights = argc == 3 && std::string(argv[1]) == "--highlights";
+    if (argc != 2 && !highlights) {
+        std::fprintf(stderr, "usage: replay_info [--highlights] FILE\n");
         return 2;
     }
-    std::string const path = argv[1];
+    std::string const path = argv[argc - 1];
     try {
         std::ifstream in(path, std::ios::binary);
         if (!in) throw std::runtime_error("cannot open file");
@@ -27,6 +33,14 @@ int main(int argc, char** argv) {
                                     std::istreambuf_iterator<char>()};
         std::vector<std::byte> bytes(raw.size());
         for (std::size_t i = 0; i < raw.size(); ++i) bytes[i] = static_cast<std::byte>(raw[i]);
+        if (highlights) {
+            unbound::replay::ReplayReader reader(unbound::replay::decodeReplay(bytes));
+            if (!reader.hasWorld()) return 0;
+            for (auto const& h : unbound::replay::findHighlights(reader)) {
+                std::printf("%s\n", unbound::replay::formatHighlightLine(h).c_str());
+            }
+            return 0;
+        }
         std::fputs(unbound::replay::formatSummary(unbound::replay::summarize(bytes)).c_str(),
                    stdout);
     } catch (std::exception const& e) {
