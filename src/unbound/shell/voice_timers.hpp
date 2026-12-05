@@ -50,7 +50,7 @@ struct VoiceTimerState {
 /// \detail Not yet folded: the tags after the first `state->at_last` tags stamped `last_ns` and
 ///   every tag stamped later than `last_ns`. When `chat`'s last tag is stamped earlier than
 ///   `last_ns`, `state` is reset to `VoiceTimerState{}` first (a ring older than the last folded
-///   tag, e.g. after a replay seek); an empty `chat` changes nothing. A folded tag admits a timer
+///   tag); an empty `chat` changes nothing. A folded tag admits a timer
 ///   exactly when it has `voice_call`, voiceCallWellFormed(*voice_call), voiceTimerSide(line) is
 ///   set and time_step >= 1. Admitting into that side's list at s = received_at_ns: (1) every timer
 ///   with end_ns <= s leaves; (2) the timer of the same speaker (from_agent) leaves; (3) if
