@@ -1206,6 +1206,19 @@ cc_library(
     ],
 )
 
+# The replay timeline's highlight markers and their hover labels, built from a replay's highlights.
+cc_library(
+    name = "timeline_markers",
+    srcs = ["timeline_markers.cpp"],
+    hdrs = ["timeline_markers.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/render:timeline_marker",
+        "//src/unbound/replay:highlights",
+        "//unbound/common:units",
+    ],
+)
+
 # The lockstep replay feed of an offline capture: publishes on the recording-time tick grid,
 # stamped with a virtual clock; no thread, no clock read.
 cc_library(
