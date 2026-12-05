@@ -370,4 +370,10 @@ void followFromHud(CameraState& state, std::uint64_t agent_id);
 [[nodiscard]] std::optional<ui::SpectatorFrame> stepSpectatorCamera(
     CameraState& state, FrameInputs const& in, SpectatorStepContext const& context);
 
+/// \brief The agent the spectator camera follows in first person, if it does.
+/// \detail state.spectator_camera.target() when its mode() is SpectatorMode::k_follow and its
+///   followView() is FollowView::k_first; nullopt in every other mode or view (free fly, top
+///   view, a flight to an agent, third person, freelook). Pure.
+[[nodiscard]] std::optional<std::uint64_t> firstPersonFollowTarget(CameraState const& state);
+
 }  // namespace unbound::shell
