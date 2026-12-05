@@ -281,9 +281,10 @@ void bakeSkinRingFrom(EntityMeshData& mesh, MeshAxis along, std::span<EntityVert
 ///   its clause states. Those vertices carry `bakeSkinRing(undersuit, axis)`'s ring, read from the
 ///   undersuit alone (a left part: its right twin's with `sin phi` negated, so the ring still turns
 ///   positively about the part's axis). Flat faces: after the chain join below, the base of every
-///   mailed torso part (`k_neck`, `k_yoke`, `k_chest`, `k_abdomen`, `k_pelvis`) is
-///   `planeMapSkin(base, joint, box)` (render/skin_plane.hpp), `joint` its bone's rest joint, `box`
-///   the anvil box on `k_chest` and nullopt otherwise. The anvil box, with `spineAnvil(suit)`'s
+///   mailed torso part (`k_neck`, `k_yoke`, `k_chest`, `k_abdomen`, `k_pelvis`) and of the right
+///   upper arm (the left being its mirrored twin) is `planeMapSkin(base, joint, box)`
+///   (render/skin_plane.hpp), `joint` its bone's rest joint, `box` the anvil box on `k_chest` and
+///   nullopt otherwise. The anvil box, with `spineAnvil(suit)`'s
 ///   `X`, `G`, `U`, `t = k_pack_shell_mm` and `L` the body landmarks: `{(-(X + 2t),
 ///   L.backpack_rear - 2t, L.backpack_top), (X + 2t, G + t, U + 2t)}`, nullopt on a suit without
 ///   an anvil. So every mail triangle of those parts whose face normal has `up >=
@@ -292,6 +293,8 @@ void bakeSkinRingFrom(EntityMeshData& mesh, MeshAxis along, std::span<EntityVert
 ///   `k_skin_plane_girth_mm`, axis `k_neg_z` on an up-facing triangle and `k_neg_y` on the
 ///   box's other faces), copies appended after the part's ring vertices; every other triangle
 ///   keeps its ring vertices, whose tone, ring, girth and `skin_t_mm` are as this clause states.
+///   So the shoulder end of an upper arm maps on the same plane as the yoke top beside it at rest,
+///   and rides the arm when it moves.
 ///   The chain statements below are about the ring vertices. The covered parts of one chain (neck
 ///   to pelvis; thigh and shin), split into runs of consecutive parts on one axis, then share one
 ///   `skin_girth_mm`, their mean, so one cell count. The arms are not joined: the upper arm and the
