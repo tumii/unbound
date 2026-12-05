@@ -1930,6 +1930,13 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Correct: the light spawns in the air over its base, flies the route, grabs the enemy flag (about 71 s) and caps at home (about 95 s), as `route_replay`'s file of the same route shows.
   - Wrong: the runner stands still, spirals at a waypoint, or starts on the ground.
   - Over-corrected: none.
+- P-REP-31 Spectator fly-to speed after a death.
+  1. In `configs/tumi.game.cfg` set `spectator_flyto_max_speed_mps = 139` and `spectator_flyto_accel_mps2 = 60` (or delete both lines; the saved old values 60 and 30 override the new defaults).
+  2. Run `./play --replay replays/20261202-203218-ubd_rabbit_hole-client-low.ubreplay`.
+  3. Follow a player in first person (F7) until it dies. Watch at 100 %, then once at 400 %.
+  - Correct: after the death the camera glides to the top view and, on respawn, to the player within a few seconds at 100 %; it speeds up and brakes smoothly with no jump or overshoot and turns no faster than before.
+  - Wrong: the glide still crawls (about 60 m/s), or it jumps or overshoots the target.
+  - Over-corrected: the camera snaps, or arrives so fast that the start is a visible jerk.
 
 ## FUNNEL Spawn screen column
 
