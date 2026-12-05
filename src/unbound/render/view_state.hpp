@@ -221,12 +221,23 @@ struct HudSpotPing {
     Color color{255, 255, 255, 255};
 };
 
+/// \brief One voice-timer row as the HUD draws it (shell::voiceTimerRows).
+struct HudVoiceTimer {
+    std::uint64_t speaker = 0;
+    std::string speaker_name;       ///< the roster name; may be empty
+    std::string what;               ///< "back to front", "exit west", "incoming"
+    std::int64_t remaining_ns = 0;  ///< end - now: > 0 counting, <= 0 fading
+    float alpha = 1.0f;             ///< 1 while counting, then down to 0 over the fade
+    bool operator==(HudVoiceTimer const&) const = default;
+};
+
 // Everything every HUD panel below needs, bundled so each function takes
 // one parameter instead of a dozen loose ones. `snapshot` already carries
 // most of it (position/velocity/armor/energy/suit_type/weapons/current_slot/
 // slot_cooldown_remaining); the rest is render-loop-local state that
 // has no business living on PlayerState (app_mode, the not-yet-committed
 // pending_suit_type, fps, live profiles).
+
 struct HudState {
     // Whose state the per-player panels show: the ego's own, or the agent a
     // spectator follows. False when no agent backs the HUD at all (a
@@ -443,6 +454,12 @@ struct HudState {
     ///   hold pings past render::k_spot_ping_duration_ns -- the minimap draws only active ones.
     ///   Left empty by buildHudState; the app fills it once the frame's scene exists.
     std::vector<HudSpotPing> spot_pings;
+    /// \brief This frame's offense (O) voice-timer rows (shell::voiceTimerRows), soonest end
+    ///   first; empty: the box draws nothing. Filled by the app.
+    std::vector<HudVoiceTimer> offense_timers;
+    /// \brief This frame's defense (D) voice-timer rows (shell::voiceTimerRows), soonest end
+    ///   first; empty: the box draws nothing. Filled by the app.
+    std::vector<HudVoiceTimer> defense_timers;
 };
 
 // One already-joined scoreboard row: the agent's display name (roster name, or

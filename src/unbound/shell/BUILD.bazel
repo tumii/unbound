@@ -245,6 +245,33 @@ cc_library(
     ],
 )
 
+# The offense and defense voice timers folded from the published chat ring's timed voice lines.
+cc_library(
+    name = "voice_timers",
+    srcs = ["voice_timers.cpp"],
+    hdrs = ["voice_timers.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/render:api",
+        "//unbound/game:voice_line",
+        "//unbound/game:voice_rules",
+    ],
+)
+
+cc_test(
+    name = "voice_timers_test",
+    srcs = ["voice_timers_test.cc"],
+    deps = [
+        ":voice_timers",
+        "//src/unbound/render:api",
+        "//src/unbound/world:chat",
+        "//unbound/game:voice_line",
+        "//unbound/game:voice_rules",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "spot_pings_test",
     srcs = ["spot_pings_test.cc"],
@@ -1261,6 +1288,7 @@ cc_library(
         ":spawn_hold",
         ":time_scale",
         ":view_policy",
+        ":voice_timers",
         "//src/unbound/audio:sound_types",
         "//src/unbound/config",
         "//src/unbound/input:bindings",
@@ -1304,6 +1332,7 @@ cc_test(
         "//src/unbound/render:api",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/ui:spawn_screen_exit",
+        "//src/unbound/world:chat",
         "//src/unbound/world:map_data",
         "//unbound/common:suit",
         "//unbound/common:types",
