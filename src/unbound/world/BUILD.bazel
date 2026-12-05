@@ -457,6 +457,7 @@ cc_test(
     ],
 )
 
+# ISSUE 26-09-19-08 the real-maps index test times out under the parallel uncached smoke run
 cc_test(
     name = "region_test",
     srcs = ["region_test.cc"],
