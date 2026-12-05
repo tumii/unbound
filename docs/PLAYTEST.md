@@ -1937,6 +1937,14 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Correct: after the death the camera glides to the top view and, on respawn, to the player within a few seconds at 100 %; it speeds up and brakes smoothly with no jump or overshoot and turns no faster than before.
   - Wrong: the glide still crawls (about 60 m/s), or it jumps or overshoots the target.
   - Over-corrected: the camera snaps, or arrives so fast that the start is a visible jerk.
+- P-REP-32 Weapons in a replay's first-person view. Not photographed: a weapon swap, a grapple, a steep downward look at `high`, the kill-cam and a live spectator's follow.
+  1. With `self_view = med` in `configs/tumi.graphics.cfg`, run `./play --replay replays/20261202-203218-ubd_rabbit_hole-client-low.ubreplay`.
+  2. F7 to a player, first-person view; watch a weapon swap, a disc shot and a grapple, and look for a moment where the player looks steeply down.
+  3. Repeat with `self_view = none`, `low` and `high`.
+  4. Die in a live match and watch the kill-cam; spectate a live match and follow a player in first person.
+  - Correct: the weapon, arms (med) or headless body (high), the swap and fire animations and the grapple cord draw as in that player's own first-person view and stay fixed to the view when it pitches fast; looking steeply down at `high` shows the body below, with no torso, capsule or shell around the camera; at `none` nothing of the suit draws; the kill-cam shows the killer's weapon.
+  - Wrong: no weapon in first-person follow; the weapon drawn at a wrong place, lagging the view, or pointing elsewhere than the crosshair.
+  - Over-corrected: the full third-person body or the capsule shell draws around the camera; the ego's own first-person view changed (compare live play at each level).
 
 ## FUNNEL Spawn screen column
 
