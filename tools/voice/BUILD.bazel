@@ -1,0 +1,24 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
+load("@rules_python//python:defs.bzl", "py_library", "py_test")
+
+# Converts the voice lines of the user's own Tribes 2 install into a local voice pack.
+py_library(
+    name = "import_t2_voices",
+    srcs = ["import_t2_voices.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+)
+
+# Shipped as a plain file in the dist packages.
+exports_files(["import_t2_voices.py"])
+
+# The decoder, the WAV writer, the set finder and main's documented exit codes on synthetic archives.
+py_test(
+    name = "import_t2_voices_test",
+    srcs = ["import_t2_voices_test.py"],
+    legacy_create_init = False,
+    main = "import_t2_voices_test.py",
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [":import_t2_voices"],
+)
