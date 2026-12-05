@@ -164,16 +164,19 @@ struct HudElement {
     /// \brief `crosshair` only: the crosshair file's name (`configs/<file>.crosshair.cfg`); the
     ///   config-name character rule (`[A-Za-z0-9_-]+`). Required for `crosshair`; empty otherwise.
     std::string file;
-    /// \brief `panel`/`minimap`/`score`/`compass`/`player_list` only: draw the `border` in the
-    ///   local team's resolved effect colour (`paletteTeam(palette, HudState::local_team).effect`,
-    ///   the palette `drawHudLayout` is given; MERC's colours on team 0) instead of
-    ///   `color`, at `color`'s alpha; for `player_list` the effect colour of the list's own `team`.
+    /// \brief `panel`/`minimap`/`score`/`compass`/`player_list`/`voice_menu` only: draw the
+    ///   `border` in the local team's resolved effect colour (`paletteTeam(palette, team).effect`,
+    ///   with the palette and `HudState::local_team` `drawHudLayout` is given, or for
+    ///   `voice_menu` the palette and team passed to voiceBoxStyle; MERC's colours on team 0)
+    ///   instead of `color`, at `color`'s alpha; for `player_list` the effect colour of the
+    ///   list's own `team`.
     bool team_border = false;
-    /// \brief `panel`/`minimap`/`score`/`compass`/`player_list` only: draw the background with the
-    ///   RGB of the viewer's team colour (`paletteTeam(palette, HudState::local_team).team`, the
-    ///   palette `drawHudLayout` is given; for `player_list` the list's own `team`) and the alpha
-    ///   of `bg`. Serialized as `team_bg=1` only when true; `team_bg=` on any other type is
-    ///   "unknown key: team_bg".
+    /// \brief `panel`/`minimap`/`score`/`compass`/`player_list`/`voice_menu` only: draw the
+    ///   background with the RGB of the viewer's team colour (`paletteTeam(palette, team).team`,
+    ///   with the palette and `HudState::local_team` `drawHudLayout` is given, or for
+    ///   `voice_menu` the palette and team passed to voiceBoxStyle; for `player_list` the list's
+    ///   own `team`) and the alpha of `bg`. Serialized as `team_bg=1` only when true; `team_bg=` on
+    ///   any other type is "unknown key: team_bg".
     bool team_bg = false;
     /// \brief `player_list` only: 0 = every player, else the team listed (1..k_hud_max_team).
     std::uint8_t team = 0;
@@ -223,8 +226,9 @@ struct HudParseError {
 /// \detail `score`, `compass` and `eventlog` require `size=`, like `panel`; `announce` never
 ///   takes `size=` ("unknown key: size"), like `crosshair`. `team_border=0|1` and `team_bg=0|1`
 ///   (the `enabled` 0/1 rule; any other value is "team_border must be 0 or 1" / "team_bg must be
-///   0 or 1") are accepted on `panel`, `minimap`, `score`, `compass` and `player_list`, and are
-///   "unknown key: team_border" / "unknown key: team_bg" on every other type.
+///   0 or 1") are accepted on `panel`, `minimap`, `score`, `compass`, `player_list` and
+///   `voice_menu`, and are "unknown key: team_border" / "unknown key: team_bg" on every other
+///   type.
 /// \detail `player_list`, `timeline`, `transport` and `speed_dial` require `size=` ("missing
 ///   required key: size"). `player_list` requires `team=<n>` ("missing required key: team"), `n` a
 ///   decimal integer in 0..k_hud_max_team (anything else, including a non-integer, a sign or an
@@ -358,18 +362,21 @@ struct HudFit {
 ///     right edge (x + w) of group `status` (0 if the group is empty) and R the min left edge of
 ///     group `weapons` (viewport_w if empty). Height unchanged.
 ///   - `speed_l` and `speed_r` (each one that is present) both get height = 2*min(cy - T, B - cy)
-///     - 2g, where cy is `speed_l`'s anchor point y (`speed_r`'s if `speed_l` is absent), T the
-///     bottom edge (y + h) of `minimap` (0 if absent) and B the min top edge of groups `status`
-///     and `weapons` together and of the first enabled `voice_menu` element (by type, in line
-///     order) when its rect overlaps the bar's input rect horizontally (`speed_l`'s, else
-///     `speed_r`'s; touching edges do not overlap), viewport_h if none of these exists. Width
+///     - 2g - 2c, c = k_hud_row_caption_font_px + k_hud_row_caption_gap_px when the lead bar's
+///     `label` is true, else 0 (its name caption above and unit caption below; the lead bar is
+///     `speed_l`, else `speed_r`), where cy is `speed_l`'s anchor point y (`speed_r`'s if `speed_l`
+///     is absent), T the bottom edge (y + h) of `minimap` (0 if absent) and B the min top edge of
+///     groups `status` and `weapons` together and of the first enabled `voice_menu` element (by
+///     type, in line order) when its rect overlaps the bar's input rect horizontally (`speed_l`'s,
+///     else `speed_r`'s; touching edges do not overlap), viewport_h if none of these exists. Width
 ///     unchanged. The voice menu itself is never changed.
 ///   - `chat`: offset_x moves so its rect's left edge = the fitted `speed_l` rect's right edge + g
 ///     (only when `speed_l` is present). Height unchanged.
 ///   - `eventlog`: only when `speed_r` is present, the event log's pivot is `top-left`, `top`
 ///     or `top-right`, and its rect's right edge is greater than the fitted `speed_r` rect's
 ///     left edge - g (it stands above the bar's column): its height becomes the fitted
-///     `speed_r` rect's top edge - g - its own rect's top edge. A height this would make below
+///     `speed_r` rect's top edge - c_r - g - its own rect's top edge, c_r the same caption band
+///     for `speed_r`'s `label`. A height this would make below
 ///     32 leaves the height unchanged and appends "eventlog: no room at <w>x<h>". Its offset
 ///     never changes.
 ///   - Centre column: with an enabled element named `score` (rect S), after chat's move its
@@ -491,10 +498,12 @@ struct CrosshairSet {
 
 /// \brief The shipped voice-menu element line, the same as configs/default.hud.cfg's.
 inline constexpr std::string_view k_default_voice_menu_line =
-    "type=voice_menu name=voice_menu anchor=bottom-left offset=8,-136 size=408,124";
+    "type=voice_menu name=voice_menu anchor=bottom-left offset=8,-136 size=408,124 "
+    "bg=#00000070 border=1 team_border=1 team_bg=1";
 
-/// \brief The element the voice menu draws in: `layout`'s first k_voice_menu element, enabled or
-///   not; else the parse of k_default_voice_menu_line. Pure.
+/// \brief The element the voice menu draws in: the first enabled k_voice_menu element of
+///   `layout`; else its first k_voice_menu element (disabled); else the parse of
+///   k_default_voice_menu_line. Pure.
 [[nodiscard]] HudElement voiceMenuElement(HudLayout const& layout);
 
 }  // namespace unbound::render

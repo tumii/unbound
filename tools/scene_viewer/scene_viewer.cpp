@@ -38,6 +38,7 @@
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/render/gpu_debug.hpp"
 #include "src/unbound/render/hud_common.hpp"
+#include "src/unbound/render/hud_element_style.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/ui_scale.hpp"
@@ -1020,6 +1021,8 @@ int main(int argc, char** argv) {
             if (voice_element.enabled) {
                 unbound::render::HudRect const voice_rect =
                     unbound::render::resolveHudRect(voice_element, ui.width, ui.height, 0.0f, 0.0f);
+                unbound::render::VoiceBoxStyle const voice_style =
+                    unbound::render::voiceBoxStyle(voice_element, palette, hud_state.local_team);
                 if (script.voice_menu.has_value()) {
                     std::array<std::string, unbound::ui::k_voice_grid_size> grid_keys;
                     for (std::size_t i = 0; i < grid_keys.size(); ++i) {
@@ -1029,9 +1032,9 @@ int main(int argc, char** argv) {
                         unbound::ui::voiceMenuView(*script.voice_menu,
                                                    unbound::tools::stagedVoiceAvailability(script),
                                                    grid_keys),
-                        voice_rect);
+                        voice_rect, voice_style);
                 } else {
-                    unbound::app::drawPollPanel(*poll_panel, voice_rect);
+                    unbound::app::drawPollPanel(*poll_panel, voice_rect, voice_style);
                 }
             }
         }

@@ -28,6 +28,7 @@
 #include "src/unbound/render/crosshair_weapon.hpp"
 #include "src/unbound/render/feed_glyph.hpp"
 #include "src/unbound/render/hud_bar_values.hpp"
+#include "src/unbound/render/hud_element_style.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/hud_overlay_tuning.hpp"
 #include "src/unbound/render/hud_row_geometry.hpp"
@@ -345,12 +346,9 @@ namespace {
 
 ImU32 colorU32(render::HudColor const& c) { return IM_COL32(c.r, c.g, c.b, c.a); }
 
-/// \brief The colour an element's border draws in: `paletteTeam(palette, team).effect`'s RGB at
-///   `e.color`'s own alpha when `e.team_border` is set, else `e.color` unchanged.
+/// \brief The colour an element's border draws in: `hudElementBorderColor(e, palette, team)`.
 ImU32 borderColorU32(ColorPalette const& palette, render::HudElement const& e, std::uint8_t team) {
-    if (!e.team_border) return colorU32(e.color);
-    Color const c = paletteTeam(palette, team).effect;
-    return IM_COL32(c.r, c.g, c.b, e.color.a);
+    return colorU32(render::hudElementBorderColor(e, palette, team));
 }
 
 /// \brief `borderColorU32` for the local team (`hud_state.local_team`).
@@ -360,12 +358,9 @@ ImU32 borderColorU32(HudState const& hud_state, ColorPalette const& palette,
 }
 
 // ISSUE 26-10-30-00 Teamless ego: HUD panels turn light and their text nearly vanishes
-/// \brief The colour an element's background fills in: `paletteTeam(palette, team).team`'s RGB at
-///   `e.bg`'s own alpha when `e.team_bg` is set, else `e.bg` unchanged.
+/// \brief The colour an element's background fills in: `hudElementBgColor(e, palette, team)`.
 ImU32 bgColorU32(ColorPalette const& palette, render::HudElement const& e, std::uint8_t team) {
-    if (!e.team_bg) return colorU32(e.bg);
-    Color const c = paletteTeam(palette, team).team;
-    return IM_COL32(c.r, c.g, c.b, e.bg.a);
+    return colorU32(render::hudElementBgColor(e, palette, team));
 }
 
 /// \brief `bgColorU32` for the local team (`hud_state.local_team`).
