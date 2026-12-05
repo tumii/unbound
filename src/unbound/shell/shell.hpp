@@ -26,6 +26,7 @@
 #include "src/unbound/shell/requests.hpp"
 #include "src/unbound/shell/routing.hpp"
 #include "src/unbound/shell/screen_state.hpp"
+#include "src/unbound/shell/voice_timers.hpp"
 #include "src/unbound/ui/poll_panel.hpp"
 #include "src/unbound/ui/voice_menu.hpp"
 #include "src/unbound/world/color_palette.hpp"
@@ -56,6 +57,9 @@ struct ShellState {
     /// (refreshColorPalette, rebuilt only when the config's colour settings or the viewer change).
     /// Only stepShell writes it; consumers get it as `ColorPalette const&`.
     ColorPalette palette;
+    /// The voice timers folded from the published chat ring; stepShell folds it every frame
+    /// (foldVoiceTimers); the app reads it through voiceTimerRows.
+    VoiceTimerState voice_timers;
 };
 
 /// \brief The renderer learns the new active slice (Renderer::onSliceChanged).
