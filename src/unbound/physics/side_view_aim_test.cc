@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The side-view aim of kinematics/weapon_pose.hpp: the steep band's blend yaw under a clamp plane
 // (`detail::steepBlendYaw`), the steep-band frame (`detail::steepAimFrame`), `weaponAim` and its
 // forwards with a clamp, the held gun's horizontal right (`heldGunMuzzleAnchor`) and the heading

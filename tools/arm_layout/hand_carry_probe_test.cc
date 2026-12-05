@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The shipped hand carry against the carry probe (animation/hand_carry.hpp's probe identity and
 // in-band clearance): for every suit, hand-held carrier, gun and layout pitch, handCarryPose of the
 // layout state is the probe's carryBox of the four constants, and carryGaps of that candidate on

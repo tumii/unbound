@@ -1,11 +1,18 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include "src/unbound/session/voice_feed.hpp"
 
 #include <algorithm>
 
 #include "src/unbound/session/sound_feed.hpp"
 #include "src/unbound/ui/voice_menu.hpp"
+#include "unbound/game/voice_rules.hpp"
 
 namespace unbound {
+
+bool voiceDeliveryShown(VoiceDelivery const& delivery) {
+    return voiceCallWellFormed(delivery.call);
+}
 
 ChatLine voiceChatLine(VoiceDelivery const& delivery) {
     return ChatLine{

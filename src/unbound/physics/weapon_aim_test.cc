@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The aim model of kinematics/weapon_pose.hpp (effectiveAimTarget, weaponAim, weaponAimOf,
 // roundDirection, the firing pose built on them, muzzlePoint for two-muzzle
 // weapons) and the launch bases of physics/action_gate.hpp that place spawns on it

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The baked maps/ubd_stalactite.ubdmap, checked against the Contract block of its generator
 // (maps/ubd_stalactite_source/gen_stalactite.py): one test per Contract line, then the rock, the
 // point symmetry, the cave closure, the three ways, the crystals and two smoke runs (every suit

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The disc launcher L held in first person, and the round just after release -- close to camera,
 # large in frame. Companion to weapons_d_disc_l_flight.sh's top-down view. Run `bazel build
 # //tools/scene_viewer` first; this only runs the already-built binary.

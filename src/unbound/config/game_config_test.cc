@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include "src/unbound/config/game_config.hpp"
 
 #include <algorithm>
@@ -696,6 +698,15 @@ TEST(GameConfigTest, VoiceLineSoundPercentRoundTripsItsRangeAndRejectsOutOfRange
         EXPECT_EQ(parsed.voice_line_sound_percent, defaults.voice_line_sound_percent) << bad;
         EXPECT_FALSE(warnings.empty()) << bad;
     }
+}
+
+TEST(GameConfigTest, VoicePackDefaultsToStandinAndParsesAName) {
+    EXPECT_EQ(GameConfig{}.voice_pack, "standin");
+    std::vector<std::string> warnings;
+    GameConfig const parsed = parseGameConfig("voice_pack = mine\n", &warnings);
+    EXPECT_EQ(parsed.voice_pack, "mine");
+    EXPECT_TRUE(warnings.empty());
+    EXPECT_EQ(parseGameConfig(serializeGameConfig(parsed), &warnings).voice_pack, "mine");
 }
 
 TEST(GameConfigTest, VoiceLineSoundPercentIsAGraphicsIntFieldLikeTheOtherCueVolumes) {

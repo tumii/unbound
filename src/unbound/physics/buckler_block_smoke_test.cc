@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Smoke: a raised buckler against a disc launcher through stepWorld on the flat floor, the way the
 // app steps the world. Agent A holds the buckler (or a sword for the reference run), agent B 10 m
 // away fires one disc at A. The hitpoints a shot removes are read from the sword run, the energy

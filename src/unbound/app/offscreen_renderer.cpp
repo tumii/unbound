@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include "src/unbound/app/offscreen_renderer.hpp"
 
 #include <SDL3/SDL.h>

@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 load("@rules_python//python:defs.bzl", "py_test")
 
 # The logo generator: the committed SVGs, logo_svg.hpp and app_icon_shape.hpp are

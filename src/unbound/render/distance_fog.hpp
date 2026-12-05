@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #pragma once
 
 // The weight of the gameplay distance fog by camera height: the written definition of the

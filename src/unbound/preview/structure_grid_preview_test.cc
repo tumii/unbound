@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The previews on katabatic_t2 with two deployables on its highest base roof: a SolidSet built from
 // the map with its structure grid and one built from a copy whose grid is cleared give the same
 // trajectory and the same grapple aim.

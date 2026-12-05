@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # A medium suit holding its pistol (switch:1, the sidearm carrier), a small gun (switch:2, chaingun
 # S) and a medium gun (switch:3, chaingun M), each after its switch has settled, seen from the side
 # and the front at 1280x720 and 1920x1080. Correct: the hand is attached to the forearm's end (the

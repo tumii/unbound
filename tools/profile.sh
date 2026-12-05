@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # ISSUE 26-10-21-08 tools/profile.sh restarts the Bazel server and kills a concurrent build
 # Runs a profiler around a canned bench scenario or the client, built with --config=profile
 # (symbols, frame pointers, the default -O2).

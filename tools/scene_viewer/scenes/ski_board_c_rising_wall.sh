@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The ski lock on a long wall over a rising floor: `--structure box` gives a 40 m wall, `--structure
 # wedge` a ramp along its foot rising toward -y, the way the medium suit glides once forward is held.
 # Medium suit, the actions of ski_board_b_wall_lock.sh. Checked with `scene_trace` (the same

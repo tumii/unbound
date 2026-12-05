@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # P-VIS-04 Laser tracking: the ego holds its laser on a running enemy with `aim_at`; past the warm-up
 # `laser_mark` holds on agent 1 every tick, so full information and the enemy's path tube show.
 # Wrong: no beam on the runner, no tube, corners only.

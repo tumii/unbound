@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Chaingun M is a short block with five barrels on a ring; two ticks 80ms apart (well past the 150ms
 # slot-switch animation and the fire_hold's own start, so both land mid-sustained-fire) show the
 # barrel ring rotated by more than a full step (80/50 fire_cooldowns * 72 degrees =~ 115 degrees).

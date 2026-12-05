@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Test support for the classic converters: writes valid Tribes 1 (.dig) and Tribes 2 (.dif)
 interior bytes for a given BSP, in the layouts interior_solid.dig_bsp and dif_bsp read."""
 import struct

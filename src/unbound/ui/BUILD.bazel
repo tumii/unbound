@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
 # Pure presentation logic, out of the app shell:
@@ -26,6 +28,14 @@ cc_test(
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
+)
+
+# The voice menu's 3x5 key grid: its canonical letters by grid position. Header-only, no deps,
+# so the shell's key vocabulary and the voice menu both read it.
+cc_library(
+    name = "voice_grid",
+    hdrs = ["voice_grid.hpp"],
+    visibility = ["//visibility:public"],
 )
 
 # Pure screen-space ring geometry for the spawn-selection marker (min pixel
@@ -638,8 +648,11 @@ cc_library(
     srcs = ["voice_menu.cpp"],
     hdrs = ["voice_menu.hpp"],
     deps = [
+        ":voice_grid",
+        "//unbound/game:player_role",
         "//unbound/game:poll_state",
         "//unbound/game:voice_line",
+        "//unbound/game:voice_rules",
     ],
 )
 
@@ -647,9 +660,12 @@ cc_test(
     name = "voice_menu_test",
     srcs = ["voice_menu_test.cc"],
     deps = [
+        ":voice_grid",
         ":voice_menu",
+        "//unbound/game:player_role",
         "//unbound/game:poll_state",
         "//unbound/game:voice_line",
+        "//unbound/game:voice_rules",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -719,6 +735,16 @@ cc_test(
         "//src/unbound/world:chat",
         "//src/unbound/world:command_grammar",
         "//unbound/game:rule_settings",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "voice_grid_test",
+    srcs = ["voice_grid_test.cc"],
+    deps = [
+        ":voice_grid",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

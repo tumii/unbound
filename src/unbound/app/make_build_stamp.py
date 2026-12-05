@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Writes build_stamp.cpp from Bazel's stable status file and the build note."""
 
 import argparse

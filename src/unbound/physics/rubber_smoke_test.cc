@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Rubber bursts end to end through stepWorld, the app's own entry: a thrown impact rubber grenade,
 // a rubber ground mine detonated by an agent touching it and a rubber hover mine set off in
 // mid-air. Each burst gives exactly one explosion and one patch at the burst point stamped with the

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include "src/unbound/session/host_session.hpp"
 
 #include <array>
@@ -416,7 +418,8 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
             publishChatLine(line, host_now_ns, &chat_ring, &session_view);
         }
         for (VoiceDelivery const& delivery : host.takeLocalVoiceLines()) {
-            publishChatLine(voiceChatLine(delivery), host_now_ns, &chat_ring, &session_view);
+            publishChatLine(voiceChatLine(delivery), host_now_ns, &chat_ring, &session_view,
+                            delivery.call);
             spool.liveSounds()->push(
                 voiceLineSound(delivery, host.state().agents, host_now_ns, spool.live_epoch_ns));
         }

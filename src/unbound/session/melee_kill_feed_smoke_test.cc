@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Smoke: a sword swing kills an enemy through stepWorld; stepMatch announces the kill and the
 // event log names the sword, as the session feeds them.
 #include <gtest/gtest.h>

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Kernel identity: two fixed scenarios whose every tick's full serialized state
 // (SnapshotSections::k_full | k_loadouts) is folded into an FNV-1a 64 hash and compared with a
 // committed constant. They turn "the kernel did not change" into a checked fact.

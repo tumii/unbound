@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Smoke: two `select_slot` intents a few ticks apart through stepWorld, the presentation folded
 // with foldWorldPresentation as the app does; the interrupted draw is recorded turned back and
 // the record survives a k_presentation snapshot round trip.

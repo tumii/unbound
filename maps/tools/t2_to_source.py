@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Converts an original Tribes 2 mission (.mis text, .ter heightfield, the placed .dif interiors)
 into this engine's map source: a 16-bit grayscale PNG heightmap layer and a JSON manifest (flag
 stands, interior structures, terrain hole carves, spawn zones, layer style, skybox, sun).

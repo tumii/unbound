@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Smoke scenario, through stepWorld as the app runs it: a medium suit with the revolver drawn at
 // level aim fires its six rounds and the drum swap runs. Every tick of the reload the loose drum
 // is one part while the progress is below 0.8, none of its points lies inside a box of the left

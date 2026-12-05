@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
+"""Generates the stand-in voice pack (sounds/voice/standin/) with Kokoro-82M.
+
+Usage: generate_standin.py --model kokoro-v1.0.onnx --voices voices-v1.0.bin --out DIR
+       [--voice am_michael]
+
+Needs `pip install kokoro-onnx` and the two model files of the kokoro-onnx release
+model-files-v1.0. Writes one PCM16 mono WAV at Kokoro's rate per entry of LINES, named
+<file>.wav; each clip is trimmed to its first and last sample above TRIM_LEVEL (plus PAD_S of
+the original on either side, clamped to the clip) and peak-normalized to PEAK. The model weights
+are Apache-2.0 (hexgrad/Kokoro-82M).
+"""
+import argparse
+import pathlib
+import struct
+import sys
+import wave
+
+PEAK = 0.708  # -3 dBFS
+TRIM_LEVEL = 0.01
+PAD_S = 0.03
+
+# (file stem, spoken text). Stems are the VoiceLineId enumerator names without "k_"; a line
+# with arguments speaks its base phrase only.
+LINES = [
+    ("shazbot", "Shazbot!"),
+    ("quiet", "Quiet!"),
+    ("wait", "Wait!"),
+    ("move", "Move!"),
+    ("oops", "Oops!"),
+    ("thanks", "Thanks!"),
+    ("anytime", "Anytime!"),
+    ("dont_know", "I don't know."),
+    ("woohoo", "Woo-hoo!"),
+    ("hi", "Hi!"),
+    ("yes", "Yes."),
+    ("no", "No."),
+    ("sorry", "Sorry."),
+    ("help", "Help!"),
+    ("bye", "Bye!"),
+    ("defend_our_flag", "Defend our flag!"),
+    ("have_flag", "I have the flag!"),
+    ("give_flag", "Give me the flag!"),
+    ("retrieve_flag", "Retrieve our flag!"),
+    ("flag_secure", "Our flag is secure!"),
+    ("take_flag", "Take the flag from me!"),
+    ("too_bad", "Aww, that's too bad!"),
+    ("best_you_can", "Is that the best you can do?"),
+    ("greatest", "I am the greatest!"),
+    ("graceful", "That was graceful!"),
+    ("when_learn", "When will you learn?"),
+    ("awesome", "Awesome!"),
+    ("good_game", "Good game!"),
+    ("nice_move", "Nice move!"),
+    ("great_shot", "Great shot!"),
+    ("you_rock", "You rock!"),
+    ("grab_route", "Grabbing!"),
+    ("grab_exit", "Grabbing!"),
+    ("will_capture", "I will capture the enemy flag!"),
+    ("clear_enemy_stand", "Clear the enemy flag stand!"),
+    ("cover_me", "Cover me!"),
+    ("attack_via", "Attacking!"),
+    ("will_attack", "I will attack!"),
+    ("grab_time_query", "What is the flag grab time?"),
+    ("enemy_stand_clear", "Enemy stand is clear."),
+    ("roaming", "Roaming!"),
+    ("capper_incoming", "Enemy capper incoming!"),
+    ("will_defend", "I will defend!"),
+    ("spot_capper", "Spot the enemy flag capper!"),
+    ("our_stand_clear", "Our stand is clear."),
+    ("incoming_from", "Incoming!"),
+    ("will_stay_on_flag", "I will stay on flag!"),
+]
+
+
+def shape(samples, rate):
+    """Trims to the loud span (plus PAD_S) and peak-normalizes to PEAK; returns int16 values."""
+    loud = [i for i, s in enumerate(samples) if abs(s) > TRIM_LEVEL]
+    if not loud:
+        return [0] * len(samples)
+    pad = int(PAD_S * rate)
+    lo, hi = max(0, loud[0] - pad), min(len(samples), loud[-1] + 1 + pad)
+    clip = samples[lo:hi]
+    gain = PEAK / max(abs(s) for s in clip)
+    return [max(-32768, min(32767, round(s * gain * 32767))) for s in clip]
+
+
+def write_wav(path, values, rate):
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(struct.pack("<%dh" % len(values), *values))
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--model", required=True)
+    parser.add_argument("--voices", required=True)
+    parser.add_argument("--out", required=True)
+    parser.add_argument("--voice", default="am_michael")
+    args = parser.parse_args(argv)
+    from kokoro_onnx import Kokoro
+
+    kokoro = Kokoro(args.model, args.voices)
+    out = pathlib.Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    for stem, text in LINES:
+        samples, rate = kokoro.create(text, voice=args.voice, speed=1.0, lang="en-us")
+        values = shape([float(s) for s in samples], rate)
+        write_wav(out / f"{stem}.wav", values, rate)
+        print(f"{stem}.wav {len(values) / rate:.2f}s {text}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

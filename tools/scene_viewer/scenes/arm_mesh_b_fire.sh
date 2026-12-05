@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # As arm_layout_b_fire.sh in high detail (--suit-model mesh): every suit draws the arm-slot railgun
 # (switch to slot 5 at 0), looks to pitch <p> at 600 and is shot at 1400, for <p> in -89, -45, 0,
 # 45, 89, from the side and the front, 1280x720; the heavy also draws the mortar on its left twin

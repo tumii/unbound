@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 /// \file
 /// \brief Predicates and searches over a map's structures that tests share.
 #pragma once

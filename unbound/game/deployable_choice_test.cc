@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include "unbound/game/deployable_choice.hpp"
 
 #include <gtest/gtest.h>

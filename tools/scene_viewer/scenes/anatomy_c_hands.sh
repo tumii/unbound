@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The mesh-mode hands -- a medium suit holding its pistol (switch:1), a small gun (switch:2) and a
 # medium gun (switch:3), side and front, then first person with the small gun, at 1280x720. Output:
 # <out>/<camera>/slot<n>/ and <out>/first/small_gun/. Correct: gloved hands of a palm, a thumb and

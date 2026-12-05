@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include "src/unbound/shell/shell.hpp"
 
 #include <algorithm>
@@ -258,6 +260,32 @@ class Frame {
         m_panels.match_summary_focused = m_s.match_summary.focused;
     }
 
+    /// \brief What the voice menu offers now: ui::voiceMenuAvailability of the live poll state,
+    ///   with role = the join funnel's role (k_flex when unpicked) when its mode has roles, else
+    ///   nullopt.
+    [[nodiscard]] ui::VoiceMenuAvailability voiceAvailability() const {
+        ui::VoiceMenuAvailability available = ui::voiceMenuAvailability(m_view.poll.state);
+        ui::JoinFunnel const& funnel = m_s.funnel.join_funnel;
+        if (funnel.roles) available.role = funnel.role.value_or(PlayerRole::k_flex);
+        return available;
+    }
+
+    /// \brief The name of each voice-grid position's key, in grid index order: each
+    ///   `bind_voice_*` binding's primary, else its secondary (empty when both are).
+    [[nodiscard]] std::array<std::string, ui::k_voice_grid_size> voiceGridKeyNames() const {
+        std::array<GameConfig::Binding const*, ui::k_voice_grid_size> const bindings{
+            &m_config.bind_voice_top_1, &m_config.bind_voice_top_2, &m_config.bind_voice_top_3,
+            &m_config.bind_voice_top_4, &m_config.bind_voice_top_5, &m_config.bind_voice_mid_1,
+            &m_config.bind_voice_mid_2, &m_config.bind_voice_mid_3, &m_config.bind_voice_mid_4,
+            &m_config.bind_voice_mid_5, &m_config.bind_voice_bot_1, &m_config.bind_voice_bot_2,
+            &m_config.bind_voice_bot_3, &m_config.bind_voice_bot_4, &m_config.bind_voice_bot_5};
+        std::array<std::string, ui::k_voice_grid_size> names;
+        for (std::size_t i = 0; i < ui::k_voice_grid_size; ++i) {
+            names[i] = bindings[i]->primary.empty() ? bindings[i]->secondary : bindings[i]->primary;
+        }
+        return names;
+    }
+
     /// \brief The router's context for `routed`, from the live state.
     [[nodiscard]] RouteContext routeContext(ShellEvent const& routed,
                                             ReleaseBindings const& release) const {
@@ -303,7 +331,7 @@ class Frame {
         context.team_count = m_s.funnel.join_funnel.team_count;
         context.window_width = m_in.window_width;
         context.window_height = m_in.window_height;
-        context.voice_availability = ui::voiceMenuAvailability(m_view.poll.state);
+        context.voice_availability = voiceAvailability();
         context.killcam_bindings = &release.killcam;
         context.play_release_bindings = &release.play_release;
         auto const* const press = std::get_if<MouseButtonEvent>(&routed);
@@ -542,14 +570,9 @@ class Frame {
     }
 
     /// \brief After the events: the relative mouse, the look and fly, the controls, the HUD
-    ///   pointer, the funnel's view sync, the spectator cameras, the death frame and the listener.
+    ///   pointer, the funnel's view sync, the voice menu's close rule, the spectator cameras, the
+    ///   death frame and the listener.
     void afterEvents() {
-        if (m_s.routing.voice_menu.has_value() &&
-            !voiceMenuAllowed(
-                m_s.routing, m_frame_in,
-                routeContext(QuitEvent{}, releaseBindings(*m_in.bindings, m_s.cameras)))) {
-            m_s.routing.voice_menu.reset();
-        }
         CameraState const& cameras = m_s.cameras;
         bool const spectator_turns_view =
             cameras.spectator_camera.mode() == ui::SpectatorMode::k_free_fly ||
@@ -590,6 +613,13 @@ class Frame {
         }
 
         syncFunnelFromView(m_s.funnel, m_view);
+        if (m_s.routing.voice_menu.has_value() &&
+            (!voiceMenuAllowed(
+                 m_s.routing, m_frame_in,
+                 routeContext(QuitEvent{}, releaseBindings(*m_in.bindings, m_s.cameras))) ||
+             !ui::voiceMenuOpen(*m_s.routing.voice_menu, voiceAvailability()))) {
+            m_s.routing.voice_menu.reset();
+        }
         WatchContext watch_context;
         watch_context.killcam_on = m_s.death.killcam_on;
         watch_context.death_zoom_active = m_s.death.death_zoom.has_value();
@@ -736,6 +766,7 @@ class Frame {
         context.announcements =
             ui::announcementsFrom(match.events, roster, bots, m_s.assembly.bot_suit_memory,
                                   match.local_team, m_in.epoch_now_ns, m_s.palette);
+        foldVoiceTimers(&m_s.voice_timers, *m_view.chat);
         context.event_log =
             ui::eventLogFrom(match.events, roster, bots, m_s.assembly.bot_suit_memory,
                              *m_view.stats, match.local_agent_id, match.local_team,
@@ -854,8 +885,8 @@ class Frame {
             m_s.funnel.spawn_exit_refused_at_ns.has_value() &&
             m_in.now_ns - *m_s.funnel.spawn_exit_refused_at_ns < ui::k_spawn_exit_nag_ns;
         if (m_s.routing.voice_menu.has_value()) {
-            labels.voice_menu = ui::voiceMenuView(*m_s.routing.voice_menu,
-                                                  ui::voiceMenuAvailability(m_view.poll.state));
+            labels.voice_menu = ui::voiceMenuView(*m_s.routing.voice_menu, voiceAvailability(),
+                                                  voiceGridKeyNames());
         } else {
             GameConfig::Binding const& menu_key = m_config.bind_voice_menu;
             bool const menu_reachable = voiceMenuAllowed(
@@ -864,7 +895,8 @@ class Frame {
             labels.poll_panel = ui::pollPanelView(
                 m_view.poll.state,
                 std::max<std::int64_t>(0, m_in.now_ns - m_view.poll.received_at_ns), menu_reachable,
-                menu_key.primary.empty() ? menu_key.secondary : menu_key.primary);
+                menu_key.primary.empty() ? menu_key.secondary : menu_key.primary,
+                voiceGridKeyNames()[*ui::voiceGridIndex('W')]);
         }
         SummaryDrawGates summary_gates;
         summary_gates.tab_held = keyHeld(m_in.held_keys, k_key_tab);

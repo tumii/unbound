@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The preview overlays on katabatic_t2 with two deployables on its highest base roof: the ego's
 // path, a tracked enemy, a lasered agent and another agent's wrist beam, built over the map and
 // over a copy whose structure grid is cleared, give the same tubes and beams.

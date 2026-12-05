@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Suit exposure: every faction-class combination alone on the flat map, mesh model, 1280x720, front
 # camera at 3 m. Nine pictures: MERC (team 0), CORE (team 1) and DEEP (team 2), each as light,
 # medium and heavy.

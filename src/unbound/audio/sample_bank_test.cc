@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include "src/unbound/audio/sample_bank.hpp"
 
 #include <cmath>
@@ -135,8 +137,8 @@ TEST(DecodeWavTest, RejectsAnotherFormat) {
 }
 
 TEST(DecodeWavTest, AcceptsTheShippedVoiceSample) {
-    std::ifstream file("sounds/voice/shazbot.wav", std::ios::binary);
-    ASSERT_TRUE(file.good()) << "sounds/voice/shazbot.wav missing from the runfiles";
+    std::ifstream file("sounds/voice/standin/shazbot.wav", std::ios::binary);
+    ASSERT_TRUE(file.good()) << "sounds/voice/standin/shazbot.wav missing from the runfiles";
     std::vector<char> const raw{std::istreambuf_iterator<char>(file),
                                 std::istreambuf_iterator<char>()};
     Bytes bytes(raw.size());

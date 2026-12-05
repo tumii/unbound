@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The mesh-mode shin armour, each suit, 1280x720, mesh mode. Output: <out>/<suit>/<view>/
 # standing bare (`--weapons sword,none,none,none,none,none`) with views "front" (in front of the
 # legs), "side" (to the right of the right leg) and "back_three_quarter" (behind, right and above

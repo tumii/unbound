@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The animation side of the ski board: skiLockLeanUp, the lock and preparing rules of
 // bodyMotionTarget, the foot fields of approachBodyMotion, torsoSkeletonPose's foot rule,
 // bodySoleFrame and promise F (animation/body_motion.hpp, body_motion_drive.hpp). Lean angles

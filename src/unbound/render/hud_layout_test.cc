@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include "src/unbound/render/hud_layout.hpp"
 
 #include <gtest/gtest.h>
@@ -65,7 +67,7 @@ bool sameElement(HudElement const& a, HudElement const& b) {
            a.heading_up == b.heading_up && a.terrain == b.terrain && a.shots == b.shots &&
            a.text == b.text && a.stat == b.stat && a.name == b.name && a.group == b.group &&
            a.file == b.file && a.team_border == b.team_border && a.team_bg == b.team_bg &&
-           a.team == b.team;
+           a.team == b.team && a.timers == b.timers;
 }
 
 // One minimal-but-valid line per type, exercised by both the "every type parses" test and the
@@ -101,6 +103,8 @@ std::vector<TypeLine> const& typeLines() {
         {HudElementType::k_timeline, "type=timeline anchor=bottom offset=0,0 size=600,24"},
         {HudElementType::k_transport, "type=transport anchor=bottom offset=0,0 size=200,32"},
         {HudElementType::k_speed_dial, "type=speed_dial anchor=bottom offset=0,0 size=120,32"},
+        {HudElementType::k_voice_timers,
+         "type=voice_timers anchor=top offset=0,0 size=200,60 timers=offense"},
     };
     return k_lines;
 }
@@ -431,6 +435,25 @@ TEST(ParseHudElementTest, TeamBorderOnAnotherTypeErrorsAsUnknownKeyNamingIt) {
     HudParseError const err =
         parseErr("type=bar anchor=top-left offset=0,0 size=20,100 stat=health team_border=1");
     EXPECT_EQ(err.message, "unknown key: team_border");
+}
+
+TEST(ParseHudElementTest, VoiceMenuTeamKeysRoundTripThroughSerialize) {
+    HudElement const e = parseOk(
+        "type=voice_menu anchor=bottom-left offset=8,-136 size=408,124 bg=#00000070 border=1 "
+        "team_border=1 team_bg=1");
+    EXPECT_TRUE(e.team_border);
+    EXPECT_TRUE(e.team_bg);
+    HudElement const round = parseOk(serializeHudElement(e));
+    EXPECT_TRUE(sameElement(e, round));
+    EXPECT_TRUE(round.team_border);
+    EXPECT_TRUE(round.team_bg);
+}
+
+TEST(ParseHudElementTest, TeamKeysStayUnknownOnChat) {
+    EXPECT_EQ(parseErr("type=chat anchor=top-left offset=0,0 size=300,200 team_border=1").message,
+              "unknown key: team_border");
+    EXPECT_EQ(parseErr("type=chat anchor=top-left offset=0,0 size=300,200 team_bg=1").message,
+              "unknown key: team_bg");
 }
 
 // The exact wording of the team_border= boolean-parse error isn't spelled out in
@@ -1748,6 +1771,9 @@ std::array<std::string, 64> withDisabled(std::array<std::string, 64> lines, std:
     return lines;
 }
 
+// A labelled bar's caption band (name caption above, unit caption below), counted by the fit.
+constexpr float k_caption_band_px = k_hud_row_caption_font_px + k_hud_row_caption_gap_px;
+
 constexpr std::array<std::pair<float, float>, 4> k_fit_sizes{
     {{1280.0f, 720.0f}, {1600.0f, 900.0f}, {1920.0f, 1080.0f}, {2560.0f, 1440.0f}}};
 
@@ -1880,7 +1906,7 @@ TEST(FitHudLinesTest, ChatSitsRightOfSpeedLAndEventLogEndsAboveSpeedR) {
         HudRect const speed_r = rectOfName(fit.lines, "speed_r", w, h);
         EXPECT_GT(rectOfName(fit.lines, "chat", w, h).x, speed_l.x + speed_l.w);
         HudRect const log = rectOfName(fit.lines, "eventlog", w, h);
-        EXPECT_FLOAT_EQ(log.y + log.h, speed_r.y - 16.0f) << w << "x" << h;
+        EXPECT_FLOAT_EQ(log.y + log.h, speed_r.y - k_caption_band_px - 16.0f) << w << "x" << h;
         EXPECT_GT(log.x + log.w, speed_r.x) << w << "x" << h;
     }
 }
@@ -1985,7 +2011,7 @@ TEST(FitHudLinesTest, DisabledSpeedLLeavesChatUntouchedAndStillFitsSpeedR) {
         EXPECT_EQ(fit.lines[chat], input[chat]) << w << "x" << h;
         HudRect const speed_r = rectOfName(fit.lines, "speed_r", w, h);
         HudRect const log = rectOfName(fit.lines, "eventlog", w, h);
-        EXPECT_FLOAT_EQ(log.y + log.h, speed_r.y - 16.0f) << w << "x" << h;
+        EXPECT_FLOAT_EQ(log.y + log.h, speed_r.y - k_caption_band_px - 16.0f) << w << "x" << h;
     }
 }
 
@@ -2203,6 +2229,190 @@ TEST(FitHudLinesTest, IsIdempotentAtOddLogicalViewports) {
     }
 }
 
+// -- fitHudLines: the voice menu in the bars' B edge ---------------------------------------------
+
+// `lines` with the voice_menu element moved horizontally so its left edge lies `dx` px right of
+// the unfitted speed_l rect's right edge (negative: overlapping the bar column).
+std::array<std::string, 64> withVoiceMenuRightOfSpeedL(std::array<std::string, 64> lines, float dx,
+                                                       float w, float h) {
+    std::optional<std::size_t> const i = indexOfName(lines, "voice_menu");
+    if (!i) {
+        ADD_FAILURE() << "no enabled voice_menu";
+        return lines;
+    }
+    HudRect const bar = rectOfName(lines, "speed_l", w, h);
+    HudElement e = parseOk(lines[*i]);
+    e.offset_x += bar.x + bar.w + dx - resolveHudRect(e, w, h, 0, 0).x;
+    lines[*i] = serializeHudElement(e);
+    return lines;
+}
+
+void expectSameBars(std::array<std::string, 64> const& a, std::array<std::string, 64> const& b,
+                    float w, float h) {
+    for (std::string_view const name : {"speed_l", "speed_r"}) {
+        HudRect const ra = rectOfName(fitHudLines(a, w, h).lines, name, w, h);
+        HudRect const rb = rectOfName(fitHudLines(b, w, h).lines, name, w, h);
+        EXPECT_FLOAT_EQ(ra.y, rb.y) << name << " at " << w << "x" << h;
+        EXPECT_FLOAT_EQ(ra.h, rb.h) << name << " at " << w << "x" << h;
+    }
+}
+
+TEST(FitHudLinesVoiceMenuTest, ShippedBarsEndOneFitGapAboveTheVoiceMenu) {
+    std::array<std::string, 64> const input = fileHudLines();
+    for (auto const& [w, h] : k_fit_sizes) {
+        HudFit const fit = fitHudLines(input, w, h);
+        HudRect const menu = rectOfName(fit.lines, "voice_menu", w, h);
+        for (std::string_view const name : {"speed_l", "speed_r"}) {
+            HudRect const bar = rectOfName(fit.lines, name, w, h);
+            EXPECT_FLOAT_EQ(bar.y + bar.h + k_caption_band_px, menu.y - k_fit_gap_px)
+                << name << " at " << w << "x" << h;
+        }
+    }
+}
+
+TEST(FitHudLinesVoiceMenuTest, TheVoiceMenuItselfIsNeverChanged) {
+    std::array<std::string, 64> const input = fileHudLines();
+    std::optional<std::size_t> const i = indexOfName(input, "voice_menu");
+    ASSERT_TRUE(i.has_value());
+    for (auto const& [w, h] : k_fit_sizes) {
+        EXPECT_EQ(fitHudLines(input, w, h).lines[*i], input[*i]) << w << "x" << h;
+    }
+}
+
+TEST(FitHudLinesVoiceMenuTest, ADisabledVoiceMenuLeavesTheBarsToTheGroupsAlone) {
+    std::array<std::string, 64> const input = fileHudLines();
+    std::array<std::string, 64> const disabled = withDisabled(input, "voice_menu");
+    std::array<std::string, 64> const absent = withoutName(input, "voice_menu");
+    for (auto const& [w, h] : k_fit_sizes) {
+        expectSameBars(disabled, absent, w, h);
+        float const groups_top = std::min(rectOfName(input, "status_box", w, h).y,
+                                          rectOfName(input, "weapons_box", w, h).y);
+        HudRect const bar = rectOfName(fitHudLines(disabled, w, h).lines, "speed_l", w, h);
+        EXPECT_LT(bar.y + bar.h, groups_top) << w << "x" << h;
+    }
+}
+
+TEST(FitHudLinesVoiceMenuTest, AVoiceMenuRightOfTheBarColumnIsIgnored) {
+    std::array<std::string, 64> const input = fileHudLines();
+    std::array<std::string, 64> const absent = withoutName(input, "voice_menu");
+    for (auto const& [w, h] : k_fit_sizes) {
+        // Touching edges do not overlap; clearly clear of the column neither.
+        for (float const dx : {0.0f, 16.0f}) {
+            expectSameBars(withVoiceMenuRightOfSpeedL(input, dx, w, h), absent, w, h);
+        }
+    }
+}
+
+TEST(FitHudLinesVoiceMenuTest, AVoiceMenuOnePixelIntoTheBarColumnBoundsTheBars) {
+    std::array<std::string, 64> const input = fileHudLines();
+    for (auto const& [w, h] : k_fit_sizes) {
+        std::array<std::string, 64> const lines = withVoiceMenuRightOfSpeedL(input, -1.0f, w, h);
+        HudFit const fit = fitHudLines(lines, w, h);
+        HudRect const menu = rectOfName(fit.lines, "voice_menu", w, h);
+        HudRect const bar = rectOfName(fit.lines, "speed_l", w, h);
+        EXPECT_FLOAT_EQ(bar.y + bar.h + k_caption_band_px, menu.y - k_fit_gap_px) << w << "x" << h;
+    }
+}
+
+TEST(FitHudLinesVoiceMenuTest, IsIdempotentWithTheVoiceMenuShippedDisabledOrMoved) {
+    std::array<std::string, 64> const input = fileHudLines();
+    for (auto const& [w, h] : k_fit_sizes) {
+        for (std::array<std::string, 64> const& lines :
+             {input, withDisabled(input, "voice_menu"),
+              withVoiceMenuRightOfSpeedL(input, 16.0f, w, h)}) {
+            HudFit const once = fitHudLines(lines, w, h);
+            EXPECT_EQ(fitHudLines(once.lines, w, h).lines, once.lines) << w << "x" << h;
+        }
+    }
+}
+
+// -- fitHudLines: the speed bars' caption bands ------------------------------------------------
+
+// The min top edge of the enabled sized elements of `group` in `lines`.
+float groupTop(std::array<std::string, 64> const& lines, std::string_view group, float w, float h) {
+    float top = h;
+    for (HudElement const& e : parseHudLayout(lines).elements) {
+        if (e.enabled && e.group == group) top = std::min(top, resolveHudRect(e, w, h, 0, 0).y);
+    }
+    return top;
+}
+
+TEST(FitHudLinesCaptionBandTest, ShippedBarsKeepTheirCaptionsAFitGapFromEveryNeighbour) {
+    std::array<std::string, 64> const input = fileHudLines();
+    for (auto const& [w, h] : k_fit_sizes) {
+        HudFit const fit = fitHudLines(input, w, h);
+        HudRect const minimap = rectOfName(fit.lines, "minimap", w, h);
+        HudRect const menu = rectOfName(fit.lines, "voice_menu", w, h);
+        float const groups =
+            std::min(groupTop(fit.lines, "status", w, h), groupTop(fit.lines, "weapons", w, h));
+        for (std::string_view const name : {"speed_l", "speed_r"}) {
+            HudRect const bar = rectOfName(fit.lines, name, w, h);
+            float const caption_top = bar.y - k_caption_band_px;
+            float const caption_bottom = bar.y + bar.h + k_caption_band_px;
+            EXPECT_GE(caption_top - (minimap.y + minimap.h), k_fit_gap_px - 0.01f)
+                << name << " at " << w << "x" << h;
+            EXPECT_GE(groups - caption_bottom, k_fit_gap_px - 0.01f)
+                << name << " at " << w << "x" << h;
+            EXPECT_GE(menu.y - caption_bottom, k_fit_gap_px - 0.01f)
+                << name << " at " << w << "x" << h;
+        }
+    }
+}
+
+// `lines` with the named bar's `label` set to `label`.
+std::array<std::string, 64> withLabel(std::array<std::string, 64> lines, std::string_view name,
+                                      bool label) {
+    std::optional<std::size_t> const i = indexOfName(lines, name);
+    if (!i) {
+        ADD_FAILURE() << "no enabled element named " << name;
+        return lines;
+    }
+    HudElement e = parseOk(lines[*i]);
+    e.label = label;
+    lines[*i] = serializeHudElement(e);
+    return lines;
+}
+
+TEST(FitHudLinesCaptionBandTest, UnlabelledBarsAreTwoBandsTallerThanLabelledOnes) {
+    std::array<std::string, 64> const input = fileHudLines();
+    std::array<std::string, 64> const bare =
+        withLabel(withLabel(input, "speed_l", false), "speed_r", false);
+    for (auto const& [w, h] : k_fit_sizes) {
+        HudFit const labelled = fitHudLines(input, w, h);
+        HudFit const unlabelled = fitHudLines(bare, w, h);
+        EXPECT_TRUE(unlabelled.warnings.empty()) << w << "x" << h;
+        for (std::string_view const name : {"speed_l", "speed_r"}) {
+            EXPECT_FLOAT_EQ(rectOfName(unlabelled.lines, name, w, h).h,
+                            rectOfName(labelled.lines, name, w, h).h + 2.0f * k_caption_band_px)
+                << name << " at " << w << "x" << h;
+        }
+        // Without captions the bars end one plain fit gap above the voice box.
+        HudRect const menu = rectOfName(unlabelled.lines, "voice_menu", w, h);
+        HudRect const bar = rectOfName(unlabelled.lines, "speed_l", w, h);
+        EXPECT_FLOAT_EQ(bar.y + bar.h, menu.y - k_fit_gap_px) << w << "x" << h;
+    }
+}
+
+TEST(FitHudLinesCaptionBandTest, TheLeadBarsLabelDecidesTheBandForBothBars) {
+    std::array<std::string, 64> const input = fileHudLines();
+    for (auto const& [w, h] : k_fit_sizes) {
+        // speed_l leads: its label alone decides.
+        HudFit const lead_off = fitHudLines(withLabel(input, "speed_l", false), w, h);
+        HudFit const follower_off = fitHudLines(withLabel(input, "speed_r", false), w, h);
+        HudFit const both_on = fitHudLines(input, w, h);
+        HudFit const both_off =
+            fitHudLines(withLabel(withLabel(input, "speed_l", false), "speed_r", false), w, h);
+        for (std::string_view const name : {"speed_l", "speed_r"}) {
+            EXPECT_FLOAT_EQ(rectOfName(lead_off.lines, name, w, h).h,
+                            rectOfName(both_off.lines, name, w, h).h)
+                << name << " at " << w << "x" << h;
+            EXPECT_FLOAT_EQ(rectOfName(follower_off.lines, name, w, h).h,
+                            rectOfName(both_on.lines, name, w, h).h)
+                << name << " at " << w << "x" << h;
+        }
+    }
+}
+
 // -- fitHudLines: event log height rule --------------------------------------------------------
 
 // A minimap at the top-left (so the bars have a top limit) and a right speed bar whose authored
@@ -2256,7 +2466,7 @@ TEST(FitHudLinesEventLogTest, AboveTheColumnWithATopPivotTheHeightEndsAGapAboveT
         HudRect const bar = rectOfName(fit.lines, "speed_r", k_vw, k_vh);
         HudRect const before = rectOfName(input, "eventlog", k_vw, k_vh);
         HudRect const log = rectOfName(fit.lines, "eventlog", k_vw, k_vh);
-        EXPECT_FLOAT_EQ(log.y + log.h, bar.y - k_fit_gap_px) << pivot;
+        EXPECT_FLOAT_EQ(log.y + log.h, bar.y - k_caption_band_px - k_fit_gap_px) << pivot;
         EXPECT_FLOAT_EQ(log.y, before.y) << pivot;
         EXPECT_FLOAT_EQ(log.w, before.w) << pivot;
         HudElement const in = parseOk(input[2]);
@@ -2268,6 +2478,16 @@ TEST(FitHudLinesEventLogTest, AboveTheColumnWithATopPivotTheHeightEndsAGapAboveT
 
 // Right edge exactly at the bar's left edge - g and one px left of it: unchanged; one px right:
 // set.
+TEST(FitHudLinesEventLogTest, AnUnlabelledSpeedRLeavesOnlyTheFitGapAboveItsTop) {
+    std::array<std::string, 64> const input =
+        withLabel(withLog(logLine("top-right", -8, 8, 300, 100)), "speed_r", false);
+    HudFit const fit = fitHudLines(input, k_vw, k_vh);
+    EXPECT_TRUE(fit.warnings.empty());
+    HudRect const bar = rectOfName(fit.lines, "speed_r", k_vw, k_vh);
+    HudRect const log = rectOfName(fit.lines, "eventlog", k_vw, k_vh);
+    EXPECT_FLOAT_EQ(log.y + log.h, bar.y - k_fit_gap_px);
+}
+
 TEST(FitHudLinesEventLogTest, ALogLeftOfTheColumnIsUnchangedUpToTheBoundary) {
     HudRect const bar = fittedSpeedR();
     float const boundary = bar.x - k_fit_gap_px;
@@ -2280,7 +2500,7 @@ TEST(FitHudLinesEventLogTest, ALogLeftOfTheColumnIsUnchangedUpToTheBoundary) {
             EXPECT_EQ(fit.lines[2], input[2]) << dx;
         } else {
             HudRect const log = rectOfName(fit.lines, "eventlog", k_vw, k_vh);
-            EXPECT_FLOAT_EQ(log.y + log.h, bar.y - k_fit_gap_px) << dx;
+            EXPECT_FLOAT_EQ(log.y + log.h, bar.y - k_caption_band_px - k_fit_gap_px) << dx;
         }
         EXPECT_TRUE(fit.warnings.empty()) << dx;
     }
@@ -2311,11 +2531,12 @@ TEST(FitHudLinesEventLogTest, APivotOffTheTopEdgeLeavesTheLogUnchangedWithoutWar
     }
 }
 
-// The computed height is bar.y - g - log.y; place the log's top so it comes out at 31, 32, 33.
+// The computed height is bar.y - band - g - log.y; place the log's top so it comes out at 31,
+// 32, 33.
 TEST(FitHudLinesEventLogTest, AComputedHeightBelow32WarnsAndKeepsTheHeightAt32AndAboveSetsIt) {
     HudRect const bar = fittedSpeedR();
     for (float const computed : {31.0f, 32.0f, 33.0f}) {
-        float const top = bar.y - k_fit_gap_px - computed;
+        float const top = bar.y - k_caption_band_px - k_fit_gap_px - computed;
         std::array<std::string, 64> const input = withLog(logLine("top-right", -8, top, 300, 100));
         HudFit const fit = fitHudLines(input, k_vw, k_vh);
         long const warned = std::count(fit.warnings.begin(), fit.warnings.end(),
@@ -2343,7 +2564,7 @@ TEST(FitHudLinesEventLogTest, TheScoreWidthRuleStillAppliesAfterTheHeightStep) {
     EXPECT_FLOAT_EQ(log.w,
                     std::min(before.w, before.x + before.w - (score.x + score.w + k_fit_gap_px)));
     EXPECT_LT(log.w, before.w);
-    EXPECT_FLOAT_EQ(log.y + log.h, bar.y - k_fit_gap_px);
+    EXPECT_FLOAT_EQ(log.y + log.h, bar.y - k_caption_band_px - k_fit_gap_px);
 }
 
 // A top-left pivot keeps the log's offset and left edge when the score narrows it.
@@ -2383,7 +2604,7 @@ TEST(FitHudLinesEventLogTest, UnfittableBarsLeaveChatAndTheLogPlacedAgainstTheUn
     HudRect const bar_r = rectOfName(input, "speed_r", w, h);
     EXPECT_FLOAT_EQ(rectOfName(fit.lines, "chat", w, h).x, bar_l.x + bar_l.w + k_fit_gap_px);
     HudRect const log = rectOfName(fit.lines, "eventlog", w, h);
-    EXPECT_FLOAT_EQ(log.y + log.h, bar_r.y - k_fit_gap_px);
+    EXPECT_FLOAT_EQ(log.y + log.h, bar_r.y - k_caption_band_px - k_fit_gap_px);
 }
 
 TEST(FitHudLinesEventLogTest, IsIdempotentForEveryCaseAtEachSize) {
@@ -2481,7 +2702,7 @@ TEST(ShippedHudFileTest, FittedEventLogFillsTheTopRightCornerAboveSpeedRAndBesid
         HudRect const log = rectOfName(fit.lines, "eventlog", w, h);
         HudRect const bar = rectOfName(fit.lines, "speed_r", w, h);
         HudRect const score = rectOfName(fit.lines, "score", w, h);
-        EXPECT_FLOAT_EQ(log.y + log.h, bar.y - k_fit_gap_px) << w << "x" << h;
+        EXPECT_FLOAT_EQ(log.y + log.h, bar.y - k_caption_band_px - k_fit_gap_px) << w << "x" << h;
         EXPECT_FLOAT_EQ(log.x + log.w, w - k_border_px) << w << "x" << h;
         EXPECT_FLOAT_EQ(log.y, k_border_px) << w << "x" << h;
         EXPECT_GE(log.x, score.x + score.w + k_fit_gap_px - 0.01f) << w << "x" << h;
@@ -2747,6 +2968,27 @@ TEST(VoiceMenuElementTest, ALayoutsVoiceMenuElementIsUsedEvenWhenDisabled) {
     EXPECT_EQ(serializeHudElement(e), serializeHudElement(layout.elements[0]));
 }
 
+TEST(VoiceMenuElementTest, AnEnabledVoiceMenuWinsOverADisabledOneBeforeIt) {
+    std::array<std::string, 64> lines{};
+    lines[1] = "type=voice_menu name=off enabled=0 anchor=top-right offset=-10,10 size=200,90";
+    lines[2] = "type=voice_menu name=on anchor=bottom-left offset=8,-136 size=300,100";
+    HudLayout const layout = parseHudLayout(lines);
+    ASSERT_TRUE(layout.errors.empty());
+    ASSERT_EQ(layout.elements.size(), 2U);
+    HudElement const e = voiceMenuElement(layout);
+    EXPECT_TRUE(e.enabled);
+    EXPECT_EQ(e.name, "on");
+    EXPECT_EQ(serializeHudElement(e), serializeHudElement(layout.elements[1]));
+}
+
+TEST(VoiceMenuElementTest, TheDefaultLineCarriesTheStatusBoxStyle) {
+    HudElement const e = voiceMenuElement(parseHudLayout(std::array<std::string, 64>{}));
+    EXPECT_GT(e.bg.a, 0);
+    EXPECT_GT(e.border_px, 0.0f);
+    EXPECT_TRUE(e.team_border);
+    EXPECT_TRUE(e.team_bg);
+}
+
 TEST(VoiceMenuElementTest, AVoiceMenuLineRequiresSize) {
     auto const parsed = parseHudElement("type=voice_menu name=v anchor=top-left offset=0,0", 0);
     ASSERT_TRUE(std::holds_alternative<HudParseError>(parsed));
@@ -3006,6 +3248,120 @@ TEST(ShippedHudFileTest, EveryMinimapLineIsInCanonicalForm) {
         }
     }
     EXPECT_GE(minimaps, 1);
+}
+
+// -- voice_timers ------------------------------------------------------------
+
+constexpr char const* k_vt = "type=voice_timers anchor=top offset=0,0 size=200,60";
+
+TEST(VoiceTimersGrammarTest, TimersOffenseAndDefenseParseToTheTwoSides) {
+    HudElement const offense = parseOk(std::string(k_vt) + " timers=offense");
+    EXPECT_EQ(offense.type, HudElementType::k_voice_timers);
+    EXPECT_EQ(offense.timers, HudTimerSide::k_offense);
+    EXPECT_EQ(parseOk(std::string(k_vt) + " timers=defense").timers, HudTimerSide::k_defense);
+}
+
+TEST(VoiceTimersGrammarTest, MissingTimersIsMissingRequiredKey) {
+    EXPECT_EQ(parseErr(k_vt).message, "missing required key: timers");
+}
+
+TEST(VoiceTimersGrammarTest, UnknownTimersWordIsRejectedWithTheDocumentedMessage) {
+    for (char const* word : {"both", "Offense", "1", "attack"}) {
+        EXPECT_EQ(parseErr(std::string(k_vt) + " timers=" + word).message,
+                  "timers must be offense or defense")
+            << word;
+    }
+}
+
+TEST(VoiceTimersGrammarTest, TimersOnAnotherTypeIsAnUnknownKey) {
+    EXPECT_EQ(parseErr("type=panel anchor=top-left offset=0,0 size=100,50 timers=offense").message,
+              "unknown key: timers");
+    EXPECT_EQ(parseErr("type=voice_menu anchor=bottom-left offset=0,0 size=400,120 timers=defense")
+                  .message,
+              "unknown key: timers");
+}
+
+TEST(VoiceTimersGrammarTest, SizeIsRequired) {
+    EXPECT_EQ(parseErr("type=voice_timers anchor=top offset=0,0 timers=offense").message,
+              "missing required key: size");
+}
+
+TEST(VoiceTimersGrammarTest, BothSidesRoundTripThroughSerialize) {
+    for (char const* side : {"offense", "defense"}) {
+        HudElement const e = parseOk(std::string(k_vt) + " timers=" + side);
+        std::string const text = serializeHudElement(e);
+        EXPECT_NE(text.find(std::string("timers=") + side), std::string::npos) << text;
+        EXPECT_TRUE(sameElement(e, parseOk(text))) << text;
+    }
+}
+
+TEST(VoiceTimersGrammarTest, TimersIsSerializedRightAfterSize) {
+    HudElement const e = parseOk(std::string(k_vt) + " bg=#00000070 border=1 timers=defense");
+    std::string const text = serializeHudElement(e);
+    std::size_t const size_at = text.find("size=");
+    ASSERT_NE(size_at, std::string::npos) << text;
+    std::size_t const next = text.find(' ', size_at);
+    ASSERT_NE(next, std::string::npos) << text;
+    EXPECT_EQ(text.substr(next + 1, std::string_view("timers=defense").size()), "timers=defense")
+        << text;
+}
+
+TEST(VoiceTimersGrammarTest, NoOtherTypeEverSerializesTimers) {
+    for (TypeLine const& t : typeLines()) {
+        if (t.type == HudElementType::k_voice_timers) continue;
+        EXPECT_EQ(serializeHudElement(parseOk(t.line)).find("timers="), std::string::npos)
+            << t.line;
+    }
+}
+
+TEST(VoiceTimersGrammarTest, TeamBorderAndTeamBgAreAcceptedAndRoundTrip) {
+    HudElement const e =
+        parseOk(std::string(k_vt) + " border=1 team_border=1 team_bg=1 timers=offense");
+    EXPECT_TRUE(e.team_border);
+    EXPECT_TRUE(e.team_bg);
+    EXPECT_TRUE(sameElement(e, parseOk(serializeHudElement(e))));
+}
+
+std::vector<HudElement> enabledVoiceTimers(std::array<std::string, 64> const& lines) {
+    std::vector<HudElement> out;
+    for (HudElement const& e : parseHudLayout(lines).elements) {
+        if (e.enabled && e.type == HudElementType::k_voice_timers) out.push_back(e);
+    }
+    return out;
+}
+
+TEST(VoiceTimersShippedTest, ShippedFileHasOneVoiceTimersElementPerSide) {
+    std::vector<HudElement> const vt = enabledVoiceTimers(fileHudLines());
+    ASSERT_EQ(vt.size(), 2u);
+    EXPECT_NE(vt[0].timers, vt[1].timers);
+}
+
+TEST(VoiceTimersShippedTest, DefaultHudLinesHaveOneVoiceTimersElementPerSide) {
+    std::vector<HudElement> const vt = enabledVoiceTimers(defaultHudLines());
+    ASSERT_EQ(vt.size(), 2u);
+    EXPECT_NE(vt[0].timers, vt[1].timers);
+}
+
+TEST(VoiceTimersShippedTest, OffenseBoxIsLeftOfDefenseBoxAndBothBelowTheScoreAtEachFitSize) {
+    std::array<std::string, 64> const input = fileHudLines();
+    for (auto const& [w, h] : k_fit_sizes) {
+        HudFit const fit = fitHudLines(input, w, h);
+        std::optional<HudRect> offense;
+        std::optional<HudRect> defense;
+        std::optional<HudRect> score;
+        for (HudElement const& e : parseHudLayout(fit.lines).elements) {
+            if (!e.enabled) continue;
+            HudRect const r = resolveHudRect(e, w, h, 0, 0);
+            if (e.type == HudElementType::k_score && !score) score = r;
+            if (e.type == HudElementType::k_voice_timers) {
+                (e.timers == HudTimerSide::k_offense ? offense : defense) = r;
+            }
+        }
+        ASSERT_TRUE(offense && defense && score) << w << "x" << h;
+        EXPECT_LT(offense->x + offense->w, defense->x) << w << "x" << h;
+        EXPECT_GE(offense->y, score->y + score->h) << w << "x" << h;
+        EXPECT_GE(defense->y, score->y + score->h) << w << "x" << h;
+    }
 }
 
 }  // namespace

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # An isolated sanity check that `--box` renders a cube, with a box_ahead short enough to sit inside
 # the side camera's frame: a 40m or 10m box_ahead needs 78.7/51.3 degrees, well past the ~44 degree
 # half-angle of a --distance 8000 side camera at 16:9 (arm_c/arm_d use their longer distances for

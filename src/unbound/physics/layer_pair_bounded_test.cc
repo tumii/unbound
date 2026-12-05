@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // A bounded layer pair (MapLayer::pair_bounded) in the sim: pinchDepth ignores the pair outside
 // its footprints, and a body of each suit stepped through stepWorld meets the footprint's border as
 // a cliff, walks under the hollow part, walks off the top onto the ground outside and drops onto

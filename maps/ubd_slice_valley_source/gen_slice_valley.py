@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Generates the slice-wars valley map: a single-layer terrain (a 16-bit
 grayscale PNG heightmap) plus a JSON manifest declaring the five slice zones,
 their linked spawn zones, the two flag stands and the two defending hills --

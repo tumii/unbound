@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #pragma once
 
 #include <SDL3/SDL.h>
@@ -117,6 +119,10 @@ class GpuContext {
     // still report a differing size -- don't crash). Returns false on failure.
     bool ensureDepthTexture(std::uint32_t width, std::uint32_t height);
     bool ensureScreenshotTexture(std::uint32_t width, std::uint32_t height);
+    /// \brief Makes `m_download_buffer` hold exactly `byte_count` bytes: keeps it when it already
+    ///   does, else releases it and creates a new download buffer of that size. False (and no
+    ///   buffer) when creation fails.
+    bool ensureDownloadBuffer(std::uint32_t byte_count);
     /// \brief Ensures the HDR scene colour texture (k_scene_color_format, colour target + sampler)
     ///   exists at width x height, recreating it on a size mismatch. Returns false on failure.
     bool ensureSceneColorTexture(std::uint32_t width, std::uint32_t height);
@@ -129,6 +135,14 @@ class GpuContext {
     SDL_GPUTexture* m_screenshot_texture = nullptr;
     std::uint32_t m_screenshot_width = 0;
     std::uint32_t m_screenshot_height = 0;
+    /// \brief The screenshot readback's download buffer, `m_download_bytes` long; null until the
+    ///   first screenshot.
+    /// \detail Kept for the context's lifetime and reused by every readback. SDL's Vulkan backend
+    ///   gives each transfer buffer its own memory allocation and frees an empty one only in a
+    ///   submit that acquired a swapchain texture, which a hidden window never does, so a buffer
+    ///   created per frame would leak its size every frame.
+    SDL_GPUTransferBuffer* m_download_buffer = nullptr;
+    std::uint32_t m_download_bytes = 0;
     SDL_GPUTexture* m_scene_color_texture = nullptr;
     std::uint32_t m_scene_color_width = 0;
     std::uint32_t m_scene_color_height = 0;

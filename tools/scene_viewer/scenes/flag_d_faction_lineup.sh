@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Each faction's flag: three medium suits on the flat map, all facing +x, each carrying a flag of its
 # own team -- MERC style (team 3) at y = 2.5 m, CORE (team 1) at y = 0, DEEP (team 2) at y = -2.5 m;
 # the ego stands 60 m away, out of shot. Shots: front and back at 6 m and front at 30 m of the CORE

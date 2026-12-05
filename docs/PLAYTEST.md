@@ -247,14 +247,50 @@ Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
   - Also: flick the view from level to straight down as fast as possible while holding a gun. The drawn hips follow in about 120 ms while the gun's place follows at once; wrong is an arm visibly stretching or a gun detaching for those frames.
   - Also: fly backward at full speed and look straight down (the head then reaches its limit). On the heavy the helmet's chin edge may touch the yoke (measured up to 10 mm at the limit); say whether it shows.
   - CORE only: the beard while looking down. Down to about 60 degrees it hangs free ahead of the chest; straight down it is hidden between chin and chest (ISSUE 26-11-18-05 (c)). Wrong is strands through the chest or the chin, or strands jumping while the view moves.
-- P-MOV-34 Route search plausibility: judge a found route's plausibility.
-  1. `bazel run //tools/route_search:route_search -- --map katabatic_ta --out generated/routes/katabatic_ta.json --trace generated/routes/katabatic_ta.tsv`.
-  2. Read the stdout line and the JSON's spawn, waypoints and stands.
-  3. In `./play --host` on katabatic_ta (mode ctf, team 1, light suit with the disc S), pick the JSON's spawn point and fly the route by hand, using the TSV's leg column and positions every 5 s as a guide.
+- P-MOV-35 Route replay video: judge a found route as a video.
+  1. `bazel run //tools/route_search:route_search -- --map katabatic_ta --out generated/routes/katabatic_ta.json`
+  2. `bazel run //tools/route_replay:route_replay -- --route generated/routes/katabatic_ta.json --out generated/routes/katabatic_ta.ubreplay`; its `return_ms` equals step 1's.
+  3. `./play --replay generated/routes/katabatic_ta.ubreplay`: watch at 100 %, then at 25 % around the grab and the capture.
+  4. `./play --replay generated/routes/katabatic_ta.ubreplay --capture generated/routes/kata_frames --capture-view third`, then `python3 tools/capture/mux.py generated/routes/kata_frames generated/routes/katabatic_ta.mp4`; play the mp4.
   Results:
-  - Correct: the route is a recognisable sweep (out wide, around behind the enemy flag, ski home), the return time is in the 20-30 s range of the gametypes "routes" row, and a skilled human can fly it.
-  - Wrong: the route hugs a wall, needs a turn faster than a human can make, or the "landings" visibly cost armor that the score does not show.
-  - Over-corrected: a route so conservative that the return time is far above the classic route's.
+  - Correct: opens on katabatic_ta with the runner followed from the start, already steering while it falls from the spawn height, then ski and jet along the route, enemy flag taken, carried home, capped; length about grab + return + 2 s; jet flame and ski pose show.
+  - Wrong: does not open, wrong map, or a free camera with no runner followed; teleports or stutter (a recording gap); flag not taken or not carried although step 1 reports a capture; no jet or ski presentation (missing fold).
+  - Also note: whether the route looks humanly flyable (turns, landings) and whether the armor loss is visible.
+- P-MOV-36 Route video with leg modes and the flick disc jump: judge how a route uses height and the flick.
+  1. `bazel run //tools/route_search:route_search -- --map dangerous_crossing_t2 --out generated/routes/dc.json` and `bazel run //tools/route_search:route_search -- --map katabatic_ta --out generated/routes/kata.json`. The stderr line names the winning seed family (plain or modes). dangerous_crossing_t2's winner uses the modes family. Note each leg's `"mode"` and `"jump"` in the JSON.
+  2. For each file: `bazel run //tools/route_replay:route_replay -- --route generated/routes/<f>.json --out generated/routes/<f>.ubreplay`, then `./play --replay generated/routes/<f>.ubreplay` (100 %, then 25 % around high legs and flicks).
+  Results:
+  - Correct: high legs climb, then come down near the next waypoint and keep skiing. Low legs stay near the ground with short forward jet bursts. A flick, where the route has one, reads as a quick look back with a strong forward push.
+  - Wrong: the runner hovers or stalls mid-air at a high leg's end, or lands far past the waypoint and turns back. A flick that fires without a push.
+  - Over-corrected: high legs that never use their height (coasting before the climb).
+- P-MOV-37 Route start from the spawn: judge the first second of every route.
+  1. Recorded replays from a fresh default search (team 1, light), one per map: `generated/route-baseline-air/<map>.ubreplay` for katabatic_ta, raindance_t1, dangerous_crossing_t2 and arx_novena_ta. To make your own: `bazel run //tools/route_search:route_search -- --map <map> --out generated/routes/<map>.json`, then `bazel run //tools/route_replay:route_replay -- --route generated/routes/<map>.json --out generated/routes/<map>.ubreplay`.
+  2. `./play --replay <file>`, at 25 % for the first 3 s. Note whether leg 0 of the route JSON (`policies[0]`) has `"jump": "disc_45_behind"` (a jump start; raindance_t1's recorded route has one, the other three jet from the spawn).
+  Results:
+  - Correct: the runner moves from the first frame after the spawn: either jetting along the first leg while it falls, or, with a jump start, dropping without jet, landing, and flicking at once.
+  - Wrong: it hangs or drops straight down for about a second before moving (a settle survived), or it jets during the drop of a jump start.
+  - Over-corrected: a jump start's flick fires in the air.
+- P-MOV-38 Route site survey: check access gates and spawn launches against the maps.
+  1. `bazel run //tools/route_search:route_search -- --map <m> --survey` for arx_novena_ta, dangerous_crossing_t2, katabatic_ta and raindance_t1 (outputs also in `generated/route-baseline-air/survey-<m>.txt`). `rel_deg` counts counter-clockwise from the direction toward the own stand; gate and launch points are in mm.
+  2. Compare the gate directions and the top launches with the map in `./play --host <m>`, free spectating.
+  Results:
+  - Correct: on dangerous_crossing_t2 the two gates of each base sit at the two tunnel mouths; the open maps give front, left, back and right. The top downhill launches start on real crests and run down real slopes.
+  - Wrong: a gate points into a wall, or a launch runs uphill.
+  - Over-corrected: a gate is missing where you know a runner enters straight.
+- P-MOV-39 Route search breadth: judge the default search's winners.
+  1. The orchestrator's default search (all seed families) on the four maps is in `routes/<map>.json` and `generated/route-baseline-site/` (stdout, stderr progress, `.ubreplay`).
+  2. Open `./play --configure`, record > routes, and roll each route out; watch the `.ubreplay` files with `./play --replay`.
+  Results:
+  - Correct: the dangerous_crossing_t2 route enters the base through a tunnel mouth. At least one map's winner starts with a launch (a downhill run or a disc jump onto a slope) and builds speed before heading for the flag.
+  - Wrong: a route leaves the play area, a launch start runs uphill, or the stderr progress stops for minutes without a start line.
+  - Over-corrected: every winner takes a long launch detour although a direct line is faster on that map.
+- P-MOV-40 Route search depth: judge the deepened winners.
+  1. The orchestrator's default search (depth stage on, `--depth-bases 4`) on the four maps is in `routes/<map>.json` and `generated/route-baseline-depth/` (stdout, stderr progress, `.ubreplay`; the site-baseline JSONs it replaced are in `site-before/`).
+  2. Open `./play --configure`, record > routes, and roll each route out; watch the `.ubreplay` files with `./play --replay`.
+  Results:
+  - Correct: no map's return time is worse than its site baseline (katabatic_ta 24.21 s, raindance_t1 19.48 s, dangerous_crossing_t2 25.31 s, arx_novena_ta 24.76 s). Where depth won (`depth base` >= 1 in the summary) the route takes a line the straight legs did not: on katabatic_ta the carrier leaves the enemy stand through its front gate, down the slope; on raindance_t1 the runner enters the stand from the 270° side.
+  - Wrong: a time worse than the baseline; a return waypoint that sends the carrier away from home without a visible gain in speed; stderr silent for more than a minute during the depth stage.
+  - Over-corrected: every winner detours behind the enemy stand or through a side gate although a direct line was faster on that map.
 - P-WPN-53 Laser off while the left hand is busy: `./play --host`, `testbed`, bots on, third person (C) unless stated; laser = middle mouse held.
   - Medium, loadout melee sword, shotgun, chaingun S, chaingun M; shotgun drawn, hold middle mouse, fire. Correct: the beam and the pointing arm vanish at the shot, the left hand works the breech with no beam, about a second later the beam is back by itself while you keep holding. Wrong: a beam leaving the hand at the breech, pointing forward or sweeping; the laser not back until you release and press again. Over: the beam gone while the hand is free (chaingun S firing with the laser held), or flickering with no reload running. First person, same: no beam line from the screen edge during the break.
   - Same suit with a pistol instead of the shotgun: empty the magazine or press R with the laser held. The beam is off during the magazine change and back right after; single shots with a full magazine keep the beam.
@@ -1136,7 +1172,7 @@ Settings: local `./play`, default `hud` config (delete the personal hud file so 
   - Light, medium, heavy in turn. Correct: every box 8 px from the screen edge, status and weapons boxes equally wide, the weapons box ends right above its top row for each suit, also with `hide_melee_slot` and `hide_arm_slot` (one row shorter each). Wrong: an empty band above the top row, rows outside the box. Over-corrected: the box clips the top row's caption.
   - Top row. Correct: minimap, then fps and ping side by side, then the score bar, then the event log reaching into the top-right corner; with a full log, its lines end above the right speed bar. Wrong: fps and ping overlapping each other or the score bar, an event-log line drawn over the speed bar.
   - `/force map ubd_skatepark` (taller than wide), then `tutorial` (slightly wider than deep), then a square map (`drop`). Correct: on skatepark the minimap box is an upright rectangle narrower than 180 px with the map filling it to the border; on tutorial about 180x160; on drop the 180 px square. Wrong: bars inside the border. Note whether the gap between a narrow minimap and fps reads as wasted space (fps and ping are deliberately fixed). Unphotographed: skatepark.
-  - Press V. Correct: the voice menu opens above the status box, right of the left speed bar, touching neither. Unphotographed: the scene viewer cannot open it.
+  - Press V. Correct: the voice menu opens at the left edge above the status box and below the left speed bar's caption, touching neither (see P-HUD-57).
 
 - P-HUD-39 Compiled-in default and debug vectors (3D; 1280x720 and 1920x1080): start `./play` with a config dir whose active hud set file is deleted, then with the shipped set. Correct: both look the same. Press F3 in both: the force widget appears left of the right speed bar, vertically centred, touching neither the event log, the bar nor the weapons box. Wrong: widget in the top-right corner over the event log; old layout (fps top-right, one speed bar) without a file. Unphotographed: F3 (the no-file layout matched the shipped file in a scene-viewer shot).
 
@@ -1201,6 +1237,20 @@ Settings: local `./play`, default `hud` config (delete the personal hud file so 
 - P-HUD-56 Refused loadout pick (unphotographed; `./play --host` with a server config setting `suit_cap_heavy = 0`, at 1280x720 and 1920x1080): pick team 1, press the key of a saved heavy row (default set: the heavy row). Correct: centred under the replay row, in red, "Loadout <name> not selectable" and below it "Heavy suits are disabled", fading after about 2 s. Pressing a light row then shows the amber one-line "Loadout <name> selected". Then set `suit_cap_heavy = 1` with 2 bots on team 1 and one of them heavy, and press the heavy row: the second line reads "Heavy is limited to 1/3 of your team (1 of 1 taken)". Wrong: no notice, an amber notice, or the second line missing or overlapping another label. Over-corrected: a red notice for an accepted pick.
 - P-HUD-53 Minimap keys (Linux, `./play`, 1280x720): settings, hud tab, "Edit in browser", player HUD: the `hud_element_14` row reads `... team_bg=1 range=2000 terrain=1 shots=1 heading_up=0`; change to `range=300 heading_up=1`, save: in game the minimap zooms in and turns with your facing. Set back to defaults: the line still shows all four keys. Wrong: keys vanish after save, or the minimap ignores them.
 - P-HUD-54 Spectator free fly stays out of the map: `./play --host` on `rabbit_hole` (caves) and on `drop`; spectate (or F5 debug spectate), free fly (F6 if following), hold boost and dive into the ground, into a cave ceiling from below, and into a structure wall. Correct: the camera stops short of every surface and slides along it while you keep moving sideways. Wrong: the view goes inside the map. Over-corrected: the camera sticks and won't slide, or stops more than about half a metre from the surface.
+
+- P-HUD-57 Voice-menu grid (fresh config dir, so the shipped HUD set is installed; `./play --host`, ctf, one bot per team; 3D; 1280x720 windowed, then borderless 1920x1080):
+  1. Pick capper. Press V. Correct: a box in the bottom-left corner, 8 px from the left edge, between the left speed bar's caption and the status box. Its rows sit like the keyboard: W (Ready, warmup only), R, T on the top row; F, G on the middle; C, V, B on the bottom; "[C] Compliment" on one line.
+  2. Press B. Correct: all 15 basics in three rows, each "[key] label" readable; "I don't know" fits or wraps to two lines.
+  3. Press Escape, then V R W S. Correct: the page shows only the digit row under an empty grid, and the title reads "VRWS Back to front".
+  4. Check the speed bars on both sides: same length, the left one's "km/h" caption clear of the box by about the bar-to-chat gap, at 720p and at 1080p.
+  5. With default keys no label is cut (the seven long lines show short labels, P-VGS-09). Bind a grid key to a long name (Mouse 4): a label that no longer fits ends in "..." on its second line. Wrong: a label cut with no mark, text outside its cell.
+  6. Wrong: text outside the box, the box over the chat or the keys overlay, or the bars of different lengths. Over-corrected: a box so small that the 10 px text overlaps itself.
+- P-HUD-58 Voice box in team style (fresh config dir so the shipped HUD set installs; `./play --host`, ctf, one bot per team; 3D; 1280x720 windowed, then borderless 1920x1080):
+  1. Warmup, menu closed: the poll panel box has the same team border and tint as the status box under it. Press V: the grid box keeps that border and tint; keys amber.
+  2. Switch team: border and tint follow the new team in both boxes.
+  3. Left bar: "km/h" has clear space (about the gap between the bar and the chat) above the voice box; right bar: "Speed" clear of the event log's bottom. At 1920x1080 the bars are clearly longer than at 720p (the fit sized them at install).
+  4. In the config page's HUD editor set `color=#40C0FF fill=#30303090` on the voice_menu line: keys light blue, cells grey (close to the box tint, so faint is expected); remove them: back to amber and dark cells.
+  5. Wrong: grey border left on either box, tint missing on one, caption touching a box. Over-corrected: bars much shorter than the minimap is tall at 1920x1080, the status box's style changed.
 
 ## VIS Enemy information (sensors, sight, lasers)
 Settings: `./play --host`, `game_mode = ctf`, map `katabatic_t2` (any two-stand map), `bots = 2`, `bot_team = 2`, you on team 1, 3D, default HUD with minimap; 720p and 1080p.
@@ -1298,6 +1348,57 @@ Settings: headphones, default `master_volume_percent`, 3D view. Nothing in the s
   - Wrong: both sound the same.
   - Over-corrected: the revolver sounds like a different weapon class (a launcher or a chaingun), or its fly-by is lost under jet noise.
 
+## VGS Voice commands
+Settings: 3D, 1280x720, default input bindings unless a step rebinds; `./play --host`, game_mode ctf, a second `./play --connect 127.0.0.1` on the same team. The scene viewer cannot stage role pages or the Unready label: these steps are their only check.
+
+- P-VGS-07 Full voice menu, listen host:
+  1. Host picks capper and joiner picks defense.
+  2. Host presses V B W. Correct: chat shows "[VBW] Wait" for both, and nobody on the other team sees it.
+  3. Host: V G S. Correct: Shazbot is heard centred, chat "[VGS] Shazbot".
+  4. Host: V R W S 4. Correct: chat "[VRWS4] Grabbing, back to front, in 20s" for both. On the "VRW" page, W itself is not listed.
+  5. Host: V R Q 0. Correct: "[VRQ0] Grabbing, exit west".
+  6. Joiner: V R 3. Correct: "[VR3] Enemy capper incoming in 15 seconds!". Joiner: V R W. Correct: "Roaming front".
+  7. A third client joins the same team, picks AUTO/FLEX and presses V. Correct: no R row; V R closes the menu. Then the host types `/mode tdm`: the host's menu has no R row either, and a role page open at that moment closes without an empty box.
+  8. On every role page, the digit row ("[0-9] ... [1-9: 5-45 s]") stays inside the menu box. Wrong: text runs past the box's right edge or the "[1-9: 5-45 s]" hint is lost.
+  9. Wrong: a line reaching the other team; R visible for Flex. Over-corrected: R missing for capper.
+- P-VGS-08 Ready on W, voting and rebinding:
+  1. In warmup (ctf, host and joiner), press V. Correct: "[W] Ready"; V W toggles it to "[W] Unready" and back, and the closed poll panel's hint reads "V W ready" / "V W unready".
+  2. Start a vote (`/vote map drop`), then press V. Correct: "[Y] Vote yes" and "[N] Vote no" are visible in the open menu, and V Y / V N vote.
+  3. Set `bind_voice_mid_2 = K` in the input tab and press V B K. Correct: Shazbot to the team, the Basics page shows "[K] Shazbot", chat still shows "[VBS] Shazbot". Then bind a grid key to a long name (Mouse 4): its rows stay inside the box.
+  4. Wrong: R still toggling Ready; the old letter S still saying the line after the rebind.
+- P-VGS-09 Short grid labels (fresh `UNBOUND_CONFIG_DIR`; 1280x720 windowed, then borderless 1920x1080):
+  1. Press V T. Correct: "[A] Too bad!" and "[B] Is that / your best?" whole, no "...". V T A: chat "[VTA] Awww, that's too bad!".
+  2. Host picks capper: V R shows "[R] I'll / capture!" and "[F] Clear / their stand!". Joiner picks offense: V R shows "[F] Grab time?" (one line, touching the cell's right edge is expected) and "[C] Enemy / stand clear"; V R F: chat "[VRF] What is the flag-grab time?".
+  3. Joiner switches to defense, then on flag: V R shows "[F] Spot the / capper!" both times.
+  4. Wrong: any of these cells ending in "...", a short label in chat. Over-corrected: other cells changed, chat shortened.
+- P-VGS-10 Stand-in voice pack: `./play`, local play on any CTF map, default sound settings, headphones.
+  - Open the voice menu and play every line of Vicinity, Global, Basics, Flag, Taunt and Compliment, then pick a role and play each role line, including one with a direction and one with a time.
+  - Correct: every line is spoken by one calm male voice, the words match the chat text (argument lines say only "Grabbing!", "Attacking!", "Roaming!", "Enemy capper incoming!" or "Incoming!"), no clip starts cut off, and none is clearly louder than the others.
+  - Wrong: a silent line, a console line `[sound] voice line '...': missing`, or a clipped start.
+  - Over-corrected: long silent gaps before or after a line.
+- P-VGS-11 Choosing a voice pack (`./play` from the repo root, local play, any CTF map):
+  1. Make a private pack. `mkdir sounds/voice/mine && cp sounds/voice/standin/oops.wav sounds/voice/mine/shazbot.wav`.
+  2. Open the config menu's sound tab: `voice_pack` reads `standin` with "(restart)" after it. Set it to `mine`, save, restart.
+  3. The console shows `[sound] voice pack 'mine': 1 of 47 lines, the rest from 'standin'`. Play Shazbot (V G S, then V V S) and any other line.
+     - Correct: Shazbot says "Oops!", every other line is the stand-in voice.
+     - Wrong: Shazbot silent or still "Shazbot!", other lines silent.
+  4. Set `voice_pack = ../standin` and restart: the console says `invalid name, using 'standin'`. Set `voice_pack = nosuch`: `not found, using 'standin'`. Lines play normally both times.
+  5. `git status` does not show `sounds/voice/mine/`. Set `voice_pack = standin` and delete the directory afterwards.
+- P-VGS-12 Classic T2 voices (`./play` from the repo root; local play on a CTF map):
+  1. `python3 tools/voice/import_t2_voices.py generated/t2/x/vl2` (or your own `GameData/base`); it reports `wrote 37 of 37 lines`.
+  2. Set `voice_pack = t2_male1` in the sound tab and restart. The console shows `[sound] voice pack 't2_male1': 37 of 47 lines, the rest from 'standin'`.
+  3. Play the Vicinity, Flag, Taunt and Compliment lines.
+     - Correct: the classic Tribes 2 voice, clean, at about the stand-in's loudness; the role lines without a T2 clip (e.g. "Roaming") are the stand-in voice.
+     - Wrong: noise or crackle (a decoder fault), silence, or chipmunk or slow speech (a rate fault).
+  4. Repeat with `--set Fem1` and `voice_pack = t2_fem1`.
+  5. Windows portable zip: unzip it, run `py tools\import_t2_voices.py "<T2>\GameData\base"` inside the folder, and check that `sounds\voice\t2_male1\` appears and plays the same way.
+- P-VGS-13 Voice timers (listen host `./play --host`, ctf, a second `./play --connect 127.0.0.1` on the same team, a third client on the other team; 3D; 1280x720 windowed, then borderless 1920x1080; fresh `UNBOUND_CONFIG_DIR` so the shipped HUD set installs):
+  1. Host picks capper, presses V R W S 4. Correct: both teammates see an O box under the score with one line "O <host> back to front 20s" counting down to 0s, then fading out; the other team sees nothing.
+  2. Host again V R Q 2 within those 20 s: the O row is replaced ("exit west 10s"), still one line.
+  3. Joiner picks defense, V R 3: a D box right of centre, "D <joiner> incoming 15s"; both boxes at once.
+  4. Host, then joiner (as capper after switching role), then a third teammate each announce a grab time while the first two run: the box shows the two newest speakers; the first speaker's row is gone.
+  5. Wrong: boxes overlapping the score or the event log, a box left after its last row faded, a timer on the other team. Over-corrected: an empty box frame, rows that skip seconds or count up.
+
 ## NET Netcode
 Settings: two real machines on a LAN where possible, else `--host` + `--connect 127.0.0.1`; local `./play` runs the 60 ms simulated-ping client path. Two instances on one machine need different configs (`UNBOUND_CONFIG_DIR=/tmp/ub2 ./play --connect ...`).
 
@@ -1369,6 +1470,11 @@ Settings: two real machines on a LAN where possible, else `--host` + `--connect 
 - P-NET-38 Team 0 flag in local play: `./play`, PLAY LOCAL with the `rabbit` server preset (ffa on Rabbit Hole) and once with mode roam on `rabbit_hole`. Correct: the match loads, the MERC flag stands in the cavern, grabbing it works, "REC" shows. Wrong: the process terminates with "deserialize: bad flag team_id".
 
 - P-NET-39 Map switch countdown (unphotographed: chat). Listen host plus one joiner. (a) `/force map <other map>` on the host. Correct: both see "switching map to <map> (<mode>) in 3 s", then "switching map in 2 s", "switching map in 1 s" in chat, play goes on for 3 s, then both land on the new map's spawn screen. Wrong: an instant switch, a missing line, the countdown continuing after the switch. (b) The joiner calls `/vote <map> ctf`, the host votes yes: "vote passed" then the same countdown naming ctf. (c) During a countdown `/force map <third map>`: the countdown starts again for the third map and only that one loads.
+- P-NET-40 Capture memory stays flat: a long capture neither grows GTT nor crashes.
+  1. From the repo root, start a logger: `( while sleep 2; do p=$(pgrep -nx play) || continue; echo "$(date +%T) rss_kb=$(awk '/VmRSS/{print $2}' /proc/$p/status) gtt1=$(cat /sys/class/drm/card1/device/mem_info_gtt_used)"; done ) | tee generated/routes/capmem_fixed.txt &`
+  2. `./play --replay generated/routes/kata_high.ubreplay --capture generated/routes/kata_fixed --capture-view third`, the whole replay (more than 1954 frames), then `kill %1`.
+  3. `python3 tools/capture/mux.py generated/routes/kata_fixed generated/routes/kata_fixed.mp4`.
+  Correct: GTT stays within about 100 MB of its value after the first frames, the capture prints its summary line, `audio.wav` exists, the mp4 plays, frames look as before. Wrong: GTT climbs by about 8 MB per frame, a radv out-of-memory error, or black, torn or stale frames (a buffer reused before its download finished).
 
 ## MOD Server, modes, tutorial
 - P-MOD-01 Duel (`game_mode = duel`, `bots = 0`, two machines): both walk team, loadout, spawn; both get a body, and after warmup the round goes live with fresh bodies in their spawn orbs.
@@ -2003,6 +2109,15 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Over-corrected: the box so large that the home page scrolls at 1280x720.
   - Chromium only (Firefox checked headless): the animation runs at all (equal keyTimes accepted); no one-frame ghost at the disc hit 0.48 s, the b drop 4.71 s or the U entry 7.4 s over several playbacks; no dots at undrawn round-capped pieces (b stem root 4.7-5.6 s, ahead of the capsule on u, n and n).
   - Stutter in either browser goes to ISSUE 26-12-01-15.
+- P-CFG-49 Routes tab (`./play --configure`, record > routes; `routes/` holds the four default-search routes, one per map, plus any you add):
+  1. Pick each map in the map filter: that map's routes are listed and drawn over the overview, spawn to the enemy stand solid, back to the own stand dashed, stands as team pennants. A broken file shows as a red line.
+  2. Untick routes and change the team, suit and minimum-tier filters: the drawing follows.
+  3. Press rollout on the katabatic_ta route, then play: the marker runs along a path near the waypoint lines, white while carrying; the plot's cursor moves with it; play from the end starts again at 0. On arx_novena_ta, over the deck, height over ground stays small while the absolute height is about 49 m.
+  4. Record > replays: preview a replay with explosions in it; it draws as before (blast rings, agents and flags).
+  - Correct: drawings in the right place (north up, the same orientation as the replay preview), marker and cursor in step.
+  - Wrong: mirrored or offset routes, a cursor out of step with the marker, a replay preview that stops drawing agents when something explodes.
+  - Over-corrected: rollout paths drawn for routes whose rollout button was not pressed (rollouts stay on demand).
+  - Headless screenshots of steps 1-3 (empty config dir, setup dialog hidden): `generated/sv/route-viewer/`.
 
 ## MAP Maps and tools
 - P-MAP-01 Classic maps (`raindance_t1`, `dangerous_crossing_t1`, `katabatic_ta`, `raindance_ta`, `dangerous_crossing_ta`): original, mirrored or transposed?
@@ -2635,17 +2750,6 @@ Build first: `bazel build //...`.
   - For `local_lights` 0, 16, 32, 64 and 128 (set live in the menu), at 1920x1080 and 1280x720: note the `main` frame time, `render.passes` and `render.local_lights` once settled. The added frame time of a count is its `main` time minus that of 0 at the same size.
   - Rule: the default becomes the largest count whose added frame time at 1920x1080 on the iGPU machine is under 0.5 ms; if even 16 is over, the default goes to 0 on that class of machine and the per-fragment loop needs a cheaper form before entities are lit.
   - Correct: cost grows about linearly and `render.local_lights` stays far below 0.1 ms. Wrong: frame time flat from 0 to 128 while the pools show (capped or CPU-bound: check `vsync` and the cap), or `render.local_lights` a visible share. Report the table of both machines and both sizes.
-
-## VGS Voice commands
-Settings: a fresh player set or `./play --config default` (personal input files keep their old keys; one that still binds V to the marker laser now also opens the voice menu on V). Default window 1920x1080 unless a step says otherwise.
-
-- P-VGS-01 Menu and global line (local play, 3D): V shows a small panel bottom-left above the status box, "V Voice", "[G] Global", "[V] Vicinity"; G: "VG Global", "[S] Shazbot"; S: "Shazbot!" plays centred once, the panel closes, chat shows "<your name>: [VGS] Shazbot". Fill chat with several lines first, then open V: the newest chat line and the panel do not overlap. Wrong: the panel overlaps chat or the status box; the sample clips, distorts or plays twice. Over: noticeably louder than your disc explosion, or so quiet you strain to hear it.
-- P-VGS-02 Capture and close: hold W, press V G S: you keep running forward, S never makes you back up. Open V, press W, 1 or Y: the menu closes and W moves, 1 switches weapon, Y opens chat. Open V, hold V (the Vicinity letter), press Y before releasing it, close chat, release V: the next V opens the menu normally and S moves you back normally. Open V, Escape: menu closes, no settings menu. Open V and fire or turn the mouse: the menu stays. Wrong: a menu letter leaks into movement, a key stays dead after release, or Escape opens settings.
-- P-VGS-03 Vicinity, Doppler and follow: `./play --host --config default` plus `./play --connect 127.0.0.1 --config default` (opposite teams, 1/2). Speaker ~20 m to your left says V V S: heard from the left, quieter than at 3 m, chat "[VVS] Shazbot" on both. Over 150 m: not heard, no chat line on the far client. Speaker skis past at over 50 m/s while saying VVS: the voice moves with the body and drops in pitch as it passes, no click. Wrong: the voice stays where it started, or is heard map-wide.
-- P-VGS-04 Global reach and spectators: on the same pair, VGS from either side is heard centred by both and by a third client spectating (F8). A spectator cannot open the menu.
-- P-VGS-05 Rebinds: C cycles first / third person, hold Left Alt shows the own path tube, hold the middle mouse button the marker laser, X and Z do nothing, thumb X1 zooms in. `./play --tutorial`: after the 2D boss, "Press C" leaves 2D into 3D and the third / first person steps follow. Known: C from the 2D side view lands in third person, so the third-person step can complete one tick later and its text flashes by; say whether that reads as a bug.
-- P-VGS-06 Volume and rate limit: settings menu (Escape), `voice_line_sound_percent` 30, say VGS: clearly quieter at once, hit sounds unchanged; 0 is silent. At 100 press V G S six times quickly: five lines play, the sixth plays nothing and shows "voice lines blocked, wait <n> s" with n near 30. On the two-window pair the other client shows five lines and no wait message. One line every 7 s is never blocked. Also set it in the browser panel (`./play --configure`, graphics): the slider exists and saves.
-- P-VGS-07 Placement at 720p: a named copy of the default set with `window_width = 1280`, `window_height = 720`; repeat P-VGS-01: same layout at 1x, no overlap, readable text.
 
 ## WIN Windows and packaging
 - P-WIN-01 Windows portable build (`WINDOWS.md`): sound steps P-AUD-01, P-AUD-03, P-AUD-10 give the same result with no extra latency.

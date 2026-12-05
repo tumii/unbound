@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Tests for maps/tools/t2_to_source.py on synthetic missions, terrains and interiors, from its
 docstrings and the README section "t2_to_source.py".
 

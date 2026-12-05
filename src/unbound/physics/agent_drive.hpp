@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #pragma once
 
 // An agent's own drive for one tick, in the order step() runs it: the move keys, the support at

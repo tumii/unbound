@@ -1,0 +1,63 @@
+{
+  "approach_mm": [
+    [
+      -186634,
+      -101431
+    ]
+  ],
+  "enemy_arrive_dz_mm": 1500,
+  "home_arrive_dz_mm": 1500,
+  "limits": {
+    "max_yaw_step": 655,
+    "min_leg_ticks": 50
+  },
+  "map": "arx_novena_ta",
+  "policies": [
+    {
+      "jet_off_pct": 20,
+      "jet_on_pct": 60,
+      "jump": "none",
+      "mode": "high"
+    },
+    {
+      "jet_off_pct": 20,
+      "jet_on_pct": 60,
+      "jump": "none",
+      "mode": "high"
+    },
+    {
+      "jet_off_pct": 20,
+      "jet_on_pct": 60,
+      "jump": "none",
+      "mode": "low"
+    }
+  ],
+  "return_mm": [],
+  "score": {
+    "capture_tick": 5976,
+    "end": "captured",
+    "end_armor": 357,
+    "grab_tick": 3500,
+    "max_hspeed_mm_s": 49878,
+    "min_gap_enemy_mm": 362,
+    "min_gap_home_mm": 0,
+    "start_armor": 500,
+    "ticks": 5977,
+    "tier": 5
+  },
+  "spawn_mm": [
+    -158723,
+    -437443
+  ],
+  "spawn_yaw_deg": 95,
+  "suit": "light",
+  "team": 1,
+  "weapons": [
+    "sword",
+    "disc_launcher_s",
+    "none",
+    "none",
+    "none",
+    "none"
+  ]
+}

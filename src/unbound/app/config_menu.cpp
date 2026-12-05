@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include "src/unbound/app/config_menu.hpp"
 
 #include <imgui.h>
@@ -51,10 +53,11 @@ bool fieldAppliesLive(FieldDescriptor const& field) {
         case ConfigSection::k_input:
         case ConfigSection::k_player:
         case ConfigSection::k_hud:
-        case ConfigSection::k_sound:
         case ConfigSection::k_recording:
         case ConfigSection::k_loadouts:
             return true;
+        case ConfigSection::k_sound:
+            return field.key != "voice_pack";
         case ConfigSection::k_game:
             return field.key != "view_mode";
         case ConfigSection::k_graphics:

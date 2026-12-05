@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // WeaponAim::large_frame (kinematics/weapon_pose.hpp): holdAimFrame's choice per hold class, the
 // held poses that read the aim only through it (firingWeaponPose, muzzlePoint), withLaunchFrame,
 // and armReadyPose's large side following the large frame while the body keeps facing the view.

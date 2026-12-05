@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include <SDL3/SDL.h>
 #include <imgui.h>
 #include <imgui_impl_sdl3.h>
@@ -78,6 +80,7 @@
 #include "src/unbound/render/camera3d.hpp"
 #include "src/unbound/render/heightfield_pick.hpp"
 #include "src/unbound/render/hud_common.hpp"
+#include "src/unbound/render/hud_element_style.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/hud_overlay_tuning.hpp"
 #include "src/unbound/render/imgui_ui_scale.hpp"
@@ -132,6 +135,7 @@
 #include "src/unbound/shell/spot_pings.hpp"
 #include "src/unbound/shell/time_scale.hpp"
 #include "src/unbound/shell/view_policy.hpp"
+#include "src/unbound/shell/voice_timers.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
 #include "src/unbound/tutorial/course.hpp"
 #include "src/unbound/ui/chat_completion.hpp"
@@ -1107,7 +1111,8 @@ int main(int argc, char** argv) {
     unbound::SnapshotBuffer<unbound::SoundKindVolumes> kind_volumes_buffer;
     kind_volumes_buffer.publish(kind_volumes_of(config));
     unbound::VoiceSampleBank const voice_samples =
-        unbound::app::loadVoiceSamples(unbound::platform::resolveRuntimePath("sounds"));
+        unbound::app::loadVoicePack(unbound::platform::runtimeSearchRoots(), config.voice_pack)
+            .bank;
     // A capture mixes its own audio offline (CaptureRun), so it starts no sound thread.
     std::jthread sound_thread;
     if (!capture_mode) {
@@ -2025,10 +2030,12 @@ int main(int argc, char** argv) {
                 ImVec2 const display_size = ImGui::GetIO().DisplaySize;
                 unbound::render::HudRect const voice_rect = unbound::render::resolveHudRect(
                     voice_element, display_size.x, display_size.y, 0.0f, 0.0f);
+                unbound::render::VoiceBoxStyle const voice_style = unbound::render::voiceBoxStyle(
+                    voice_element, shell.palette, view->local.server_team);
                 if (labels.voice_menu.has_value()) {
-                    unbound::app::drawVoiceMenu(*labels.voice_menu, voice_rect);
+                    unbound::app::drawVoiceMenu(*labels.voice_menu, voice_rect, voice_style);
                 } else {
-                    unbound::app::drawPollPanel(*labels.poll_panel, voice_rect);
+                    unbound::app::drawPollPanel(*labels.poll_panel, voice_rect, voice_style);
                 }
             }
         }
@@ -2234,6 +2241,12 @@ int main(int argc, char** argv) {
         hud_state.spot_pings =
             unbound::shell::spotPingsFrom(*view->chat, *view->stats, hud_state.local_team, scene,
                                           shell.palette, frame.epoch_now_ns);
+        hud_state.offense_timers = unbound::shell::voiceTimerRows(
+            shell.voice_timers, unbound::shell::VoiceTimerSide::k_offense, frame.epoch_now_ns,
+            name_for);
+        hud_state.defense_timers = unbound::shell::voiceTimerRows(
+            shell.voice_timers, unbound::shell::VoiceTimerSide::k_defense, frame.epoch_now_ns,
+            name_for);
         bool const ego_in_world = out.frame.ego_in_world;
         phase.reset();
 

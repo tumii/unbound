@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # A light gliding on skis over the open drop map (`--map ubd_drop --spawn air --spawn-xy 60000,0`, clear
 # of walls), seen from above (the dish ellipse in plan) and from the side, at 1280x720 and
 # 1920x1080.

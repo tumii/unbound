@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #pragma once
 
 // The ski dish's tuning: plain constants, apart from render/ski_dish.hpp's pose functions, so the

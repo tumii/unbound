@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Smoke: every suit walks at an upright unstructured capsule rock through stepWorld. The body's
 // axis never enters the rock, no ski lock forms, and the body ends standing short of the rock.
 

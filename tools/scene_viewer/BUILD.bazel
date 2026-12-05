@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
 # The `--map` name -> GameMap rule scene_viewer and scene_trace share.
@@ -39,6 +41,7 @@ cc_library(
     hdrs = ["scene_script.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//src/unbound/render:api",
         "//src/unbound/render:glow_tuning",
         "//src/unbound/render:mesh_quality",
         "//src/unbound/render:mesh_view",
@@ -51,6 +54,7 @@ cc_library(
         "//unbound/game:game_mode",
         "//unbound/game:loadout",
         "//unbound/game:match_phase",
+        "//unbound/game:player_role",
         "//unbound/game:poll_state",
         "//unbound/kinematics:tuning",
         "//unbound/state:controls",
@@ -73,6 +77,7 @@ cc_test(
         "//unbound/game:game_mode",
         "//unbound/game:loadout",
         "//unbound/game:match_phase",
+        "//unbound/game:player_role",
         "//unbound/game:poll_state",
         "//unbound/kinematics:suit",
         "//unbound/state:controls",
@@ -425,6 +430,7 @@ cc_binary(
         "//src/unbound/render:api",
         "//src/unbound/render:gpu_debug",
         "//src/unbound/render:hud_common",
+        "//src/unbound/render:hud_element_style",
         "//src/unbound/render:hud_layout",
         "//src/unbound/render:speed_unit",
         "//src/unbound/render:ui_scale",
@@ -437,6 +443,7 @@ cc_binary(
         "//src/unbound/ui:session_derivations",
         "//src/unbound/ui:spectator_rows",
         "//src/unbound/ui:poll_panel",
+        "//src/unbound/ui:voice_grid",
         "//src/unbound/ui:voice_menu",
         "//src/unbound/visibility:knowledge",
         "//src/unbound/world:map_data",

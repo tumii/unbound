@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Smoke: an agent stands and then walks on the refined rolling_hills map through stepWorld, the
 // entry point the game steps, and stays on the surface; on the refined cave an agent walks into
 // the rim where the cavern ceiling closes onto the floor and stays between the two.

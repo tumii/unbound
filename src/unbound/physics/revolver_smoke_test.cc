@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The revolver through stepWorld on a light suit: a press on every tick fires at the row's
 // cooldown, empties the magazine, waits out the reload and fires again; a held trigger after one
 // press fires once. Every duration is read from the weapon's own rows.

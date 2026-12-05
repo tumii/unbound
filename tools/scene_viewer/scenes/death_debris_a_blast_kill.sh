@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # A two-agent scene where one suit is killed by a blast. Agent 1 (light, team 2) stands at x=5000mm;
 # the ego (heavy, team 1, medium disc launcher) faces +x and fires an aimed disc at it at 600, 2500,
 # 4500 and 6500 ms until one kills it (the first throws it back and a later one kills it; the extra

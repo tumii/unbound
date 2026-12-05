@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Smoke scenario through stepWorld: one agent per suit on a flat floor draws the pistol, a small
 // gun and (medium, heavy) a medium gun in turn, then sweeps the view pitch from -89 to 89 degrees
 // and back over 4 s while standing, and again while walking (forward and back in turns of 0.5 s,

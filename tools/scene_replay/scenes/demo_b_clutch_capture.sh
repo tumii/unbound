@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # A staged ctf clutch capture on t2_katabatic, written as a server replay. The match starts at 4:4
 # with 20 s on the clock. Alpha (light, team 1) carries team 2's flag from the first frame,
 # starting 3 m short (-x) of team 1's stand at its exact height, facing +x, and walks in; Bravo

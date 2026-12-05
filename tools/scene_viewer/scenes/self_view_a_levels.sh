@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # How much of the own suit first person draws at each self_view level, 1280x720: every suit
 # (light, medium, heavy) in mesh and body draws the arm-slot weapon with its loadout, looks to
 # pitch <p> at 600 (<p> in -89, 0, 60) and is shot at 1400, once per level (none, low, med, high).

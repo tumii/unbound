@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Bazel macro wrapping a checked-in SPIR-V shader as an embedded C++ header.
 
 Shaders are embedded in the binary rather than loaded from disk at runtime

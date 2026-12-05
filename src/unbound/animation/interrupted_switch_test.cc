@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // A switch that interrupts another (animation/tube_switch.hpp, weapon_motion.hpp,
 // human_arm_pose.hpp): which tube guns are on a path (`tubeGunPaths`) after real switch stamps
 // folded through `foldPresentation`, their boxes, tubes, lift, open fraction and hand holds.

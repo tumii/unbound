@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Smoke: every suit runs onto a step-height box through stepWorld, its presentation folded with
 // foldWorldPresentation; the step dip (kinematics/step_dip.hpp) is positive at the step and back to
 // 0 by k_step_dip_recover_ns after the last tick that reported a step rise.

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The impaler XS through stepWorld: one bolt per press, the magazine's reload on and off hand,
 // and the two bolts' behavior at a surface. Every duration is read from the weapon's own rows.
 

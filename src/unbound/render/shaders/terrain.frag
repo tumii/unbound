@@ -1,4 +1,5 @@
 #version 450
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 // Terrain fragment shader. Shades by height (reproducing the 2D birds-eye
 // palette in render/renderer.cpp's drawBirdsEyeView) plus a slope/relief key

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Converts an original Tribes 1 mission (.mis text, .ted terrain volume, .dis/.dig interiors in
 the GameData zips) into this engine's map source: a 16-bit grayscale PNG heightmap layer and a
 JSON manifest (flag stands, interior structures, spawn zones, layer style, skybox, sun).

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // rail_arm.hpp: railSlideLimit and the two-segment
 // weapon arm (railArmSolve with railArmPose's root, lengths and hold hint: reach interval,
 // preferred slide, soft reach band, the hold's elbow hint, segment lengths, determinism;

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # As arm_layout_a_hang.sh in high detail (--suit-model mesh): every suit at rest, from behind, the
 # side and the front, 2.5 m away, switched to the small gun (slot 2) at 0, shot at 1400, 1280x720;
 # once with the arm-slot gun (the railgun) and once with the grapple launcher on the utility arm;

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Smoke on the baked maps/ubd_rabbit_hole.ubdmap: at poses where a body standing at rest has its
 // first-person eye inside the map volume, the first-person camera stands outside it.
 #include <gtest/gtest.h>

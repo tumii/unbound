@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #pragma once
 
 // ISSUE 26-11-01-05 k_loadout_screen_key_hint is read by no production code.

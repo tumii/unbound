@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Agent 1 (light, team 2, ~4240mm off to the ego's -x/+y) aims at the ego (light, team 1) and fires
 # a single chaingun_s round at 500ms -- the round covers ~4240mm in ~5ms at 833.33 m/s, so it lands
 # right around 505ms. 510ms (this scene): age ~5-10ms into the 600ms flash, essentially the instant

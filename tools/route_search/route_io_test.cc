@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Route JSON round trips and errors, the trace TSV layout and the CLI grammar.
 
 #include "tools/route_search/route_io.hpp"
@@ -11,11 +13,14 @@
 #include <vector>
 
 #include "gtest/gtest.h"
-#include "tools/route_search/route.hpp"
+#include "src/unbound/route/route.hpp"
+#include "src/unbound/route/route_file.hpp"
 #include "tools/route_search/route_run.hpp"
+#include "tools/route_search/route_search.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 
 namespace unbound::route_search {
+using namespace unbound::route;
 namespace {
 
 RouteStands someStands() { return RouteStands{{-400000, 0, 0}, {400000, 1000, 2500}}; }
@@ -29,7 +34,11 @@ Route sampleRoute() {
     r.spawn_y_mm = 7890;
     r.approach = {{1000, -2000}, {300000, 45000}};
     r.ret = {{-5, 6}};
-    r.policies = {{90, 10, true}, {70, 0, false}, {100, 99, true}, {80, 30, false}, {55, 54, true}};
+    r.policies = {{90, 10, LegMode::k_high, LegJump::k_disc_45_behind},
+                  {70, 0, LegMode::k_low, LegJump::k_none},
+                  {100, 99, LegMode::k_default, LegJump::k_disc_45_behind},
+                  {80, 30},
+                  {55, 54, LegMode::k_high, LegJump::k_none}};
     r.enemy_arrive_dz_mm = -2500;
     r.home_arrive_dz_mm = 1500;
     r.limits = HumanLimits{400, 25};
@@ -132,7 +141,7 @@ TEST(RouteJson, WrongTypeIsAnError) {
     expectError(patched("\"team\": 2", "\"team\": \"2\""));
     expectError(patched("\"team\": 2", "\"team\": 99999"));
     expectError(patched("\"map\": \"katabatic_ta\"", "\"map\": 3"));
-    expectError(patched("\"disc\": true", "\"disc\": 1"));
+    expectError(patched("\"jump\": \"disc_45_behind\"", "\"jump\": 1"));
     expectError(patched("\"end\": \"captured\"", "\"end\": \"won\""));
     expectError(patched("\"tier\": 4", "\"tier\": 4.5"));
 }
@@ -161,6 +170,41 @@ TEST(RouteJson, CoordinatePairNotOfTwoIsAnError) { expectError(patched("-123456"
 TEST(RouteJson, ShapeInvalidResultIsAnError) {
     expectError(patched("\"team\": 2", "\"team\": 3"));
     expectError(patched("\"jet_on_pct\": 90", "\"jet_on_pct\": 5"));
+}
+
+TEST(RouteJson, RoundTripsEveryModeAndJump) {
+    for (LegMode m : {LegMode::k_default, LegMode::k_low, LegMode::k_high}) {
+        for (LegJump j : {LegJump::k_none, LegJump::k_disc_45_behind}) {
+            Route r = sampleRoute();
+            for (LegPolicy& p : r.policies) {
+                p.mode = m;
+                p.jump = j;
+            }
+            RouteParse const p = parseRouteJson(routeToJson(r, someStands(), std::nullopt));
+            ASSERT_TRUE(p.route.has_value()) << p.error;
+            EXPECT_EQ(*p.route, r);
+        }
+    }
+}
+
+TEST(RouteJson, MissingModeOrJumpIsAnError) {
+    expectError(patched("\"mode\": \"high\"", "\"mode_x\": \"high\""));
+    expectError(patched("\"jump\": \"none\"", "\"jump_x\": \"none\""));
+}
+
+TEST(RouteJson, UnknownModeOrJumpNameIsAnError) {
+    expectError(patched("\"mode\": \"high\"", "\"mode\": \"medium\""));
+    expectError(patched("\"mode\": \"low\"", "\"mode\": \"Low\""));
+    expectError(patched("\"jump\": \"disc_45_behind\"", "\"jump\": \"disc\""));
+}
+
+TEST(RouteJson, NonStringModeOrJumpIsAnError) {
+    expectError(patched("\"mode\": \"high\"", "\"mode\": 2"));
+    expectError(patched("\"jump\": \"none\"", "\"jump\": false"));
+}
+
+TEST(RouteJson, DiscKeyWithoutModeIsAnError) {
+    expectError(patched("\"mode\": \"high\"", "\"disc\": true"));
 }
 
 TEST(RouteTraceTsv, HeaderAndOneLineOfTwentyFieldsPerRow) {
@@ -295,6 +339,101 @@ TEST(ParseRouteArgs, RepeatedFlagLastWins) {
     EXPECT_EQ(a.team, 1);
     EXPECT_EQ(a.jobs, 7);
     EXPECT_EQ(a.trace_file, "y");
+}
+
+TEST(ParseRouteArgs, SpawnGridValues) {
+    using V = std::vector<SpawnGrid>;
+    EXPECT_EQ(parseOk({"--map", "m", "--spawn-grid", "even"}).spawn_grids, V{SpawnGrid::k_even});
+    EXPECT_EQ(parseOk({"--map", "m", "--spawn-grid", "high"}).spawn_grids, V{SpawnGrid::k_high});
+    EXPECT_EQ(parseOk({"--map", "m", "--spawn-grid", "both"}).spawn_grids,
+              (V{SpawnGrid::k_even, SpawnGrid::k_high}));
+    EXPECT_EQ(parseOk({"--map", "m"}).spawn_grids, (V{SpawnGrid::k_even, SpawnGrid::k_high}));
+    EXPECT_EQ(parseOk({"--map", "m", "--spawn-grid", "high", "--spawn-grid", "even"}).spawn_grids,
+              V{SpawnGrid::k_even});
+}
+
+TEST(ParseRouteArgs, SpawnGridErrors) {
+    EXPECT_EQ(parseErr({"--map", "m", "--spawn-grid", "x"}), "invalid value for --spawn-grid: 'x'");
+    EXPECT_EQ(parseErr({"--map", "m", "--spawn-grid", "Both"}),
+              "invalid value for --spawn-grid: 'Both'");
+    EXPECT_EQ(parseErr({"--map", "m", "--spawn-grid"}), "missing value for --spawn-grid");
+}
+
+TEST(ParseRouteArgs, SeedsValues) {
+    using V = std::vector<SeedFamily>;
+    EXPECT_EQ(parseOk({"--map", "m", "--seeds", "plain"}).seed_families, V{SeedFamily::k_plain});
+    EXPECT_EQ(parseOk({"--map", "m", "--seeds", "modes"}).seed_families, V{SeedFamily::k_modes});
+    EXPECT_EQ(parseOk({"--map", "m", "--seeds", "both"}).seed_families,
+              (V{SeedFamily::k_plain, SeedFamily::k_modes}));
+    EXPECT_EQ(parseOk({"--map", "m"}).seed_families,
+              (V{SeedFamily::k_plain, SeedFamily::k_modes, SeedFamily::k_site}));
+    EXPECT_EQ(parseOk({"--map", "m", "--seeds", "modes", "--seeds", "plain"}).seed_families,
+              V{SeedFamily::k_plain});
+    // Parsed (and validated) alongside --route.
+    EXPECT_EQ(parseOk({"--map", "m", "--route", "r", "--seeds", "modes"}).seed_families,
+              V{SeedFamily::k_modes});
+}
+
+TEST(ParseRouteArgs, SeedsSiteAndAll) {
+    using V = std::vector<SeedFamily>;
+    EXPECT_EQ(parseOk({"--map", "m", "--seeds", "site"}).seed_families, V{SeedFamily::k_site});
+    EXPECT_EQ(parseOk({"--map", "m", "--seeds", "all"}).seed_families,
+              (V{SeedFamily::k_plain, SeedFamily::k_modes, SeedFamily::k_site}));
+    EXPECT_EQ(parseOk({"--map", "m", "--seeds", "all"}).seed_families,
+              parseOk({"--map", "m"}).seed_families);
+    EXPECT_EQ(parseErr({"--map", "m", "--seeds", "Site"}), "invalid value for --seeds: 'Site'");
+}
+
+TEST(ParseRouteArgs, SeedsErrors) {
+    EXPECT_EQ(parseErr({"--map", "m", "--seeds", "x"}), "invalid value for --seeds: 'x'");
+    EXPECT_EQ(parseErr({"--map", "m", "--seeds", "Modes"}), "invalid value for --seeds: 'Modes'");
+    EXPECT_EQ(parseErr({"--map", "m", "--seeds"}), "missing value for --seeds");
+    EXPECT_EQ(parseErr({"--seeds", "x"}), "invalid value for --seeds: 'x'");
+}
+
+TEST(ParseRouteArgs, SurveyTakesNoValueAndDefaultsOff) {
+    EXPECT_FALSE(parseOk({"--map", "m"}).survey);
+    RouteArgs const a = parseOk({"--map", "m", "--survey", "--team", "2"});
+    EXPECT_TRUE(a.survey);
+    EXPECT_EQ(a.team, 2);
+    EXPECT_TRUE(parseOk({"--survey", "--map", "m"}).survey);
+}
+
+TEST(ParseRouteArgs, SurveyMayRepeat) {
+    EXPECT_TRUE(parseOk({"--map", "m", "--survey", "--survey"}).survey);
+}
+
+TEST(ParseRouteArgs, SurveyIgnoresOutAndTrace) {
+    RouteArgs const a = parseOk({"--map", "m", "--survey", "--out", "o", "--trace", "t"});
+    EXPECT_TRUE(a.survey);
+}
+
+TEST(ParseRouteArgs, DepthBasesFlagBoundDefaultAndLastWins) {
+    EXPECT_EQ(parseOk({"--map", "m"}).depth_bases, 4);
+    EXPECT_EQ(parseOk({"--map", "m", "--depth-bases", "0"}).depth_bases, 0);
+    EXPECT_EQ(parseOk({"--map", "m", "--depth-bases", "7"}).depth_bases, 7);
+    EXPECT_EQ(parseErr({"--map", "m", "--depth-bases", "-1"}),
+              "invalid value for --depth-bases: '-1'");
+    EXPECT_EQ(parseErr({"--map", "m", "--depth-bases", "2x"}),
+              "invalid value for --depth-bases: '2x'");
+    EXPECT_EQ(parseErr({"--map", "m", "--depth-bases"}), "missing value for --depth-bases");
+    EXPECT_EQ(parseOk({"--map", "m", "--depth-bases", "1", "--depth-bases", "3"}).depth_bases, 3);
+}
+
+TEST(ParseRouteArgs, DepthBasesIsParsedAndIgnoredWithRouteAndSurvey) {
+    EXPECT_EQ(parseOk({"--map", "m", "--route", "r", "--depth-bases", "2"}).depth_bases, 2);
+    EXPECT_TRUE(parseOk({"--map", "m", "--survey", "--depth-bases", "2"}).survey);
+    EXPECT_EQ(parseErr({"--map", "m", "--route", "r", "--depth-bases", "-1"}),
+              "invalid value for --depth-bases: '-1'");
+}
+
+TEST(ParseRouteArgs, SurveyExcludesRoute) {
+    EXPECT_EQ(parseErr({"--map", "m", "--survey", "--route", "r"}), "--survey excludes --route");
+    // Checked after "missing --map" and before "--route excludes --out".
+    EXPECT_EQ(parseErr({"--survey", "--route", "r"}), "missing --map");
+    EXPECT_EQ(parseErr({"--map", "m", "--route", "r", "--out", "o", "--survey"}),
+              "--survey excludes --route");
+    EXPECT_EQ(parseErr({"--map", "m", "--survey=1"}), "unknown flag '--survey=1'");
 }
 
 }  // namespace

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include "src/unbound/session/voice_feed.hpp"
 
 #include <cstddef>
@@ -41,6 +43,35 @@ TEST(VoiceChatLineTest, ShowsTheMenuTextFromTheSpeakerScopedByAudience) {
         EXPECT_EQ(line.scope,
                   call.audience == VoiceAudience::k_team ? ChatScope::k_team : ChatScope::k_all);
     }
+}
+
+VoiceCall teamCall(VoiceLineId line, VoiceDirection d1, VoiceDirection d2, std::uint8_t step) {
+    return VoiceCall{line, VoiceAudience::k_team, VoicePlacement::k_radio, d1, d2, step};
+}
+
+TEST(VoiceDeliveryShownTest, AWellFormedDeliveryOfEachShapeIsShown) {
+    using D = VoiceDirection;
+    for (VoiceCall const& call : {
+             k_vgs,
+             teamCall(VoiceLineId::k_attack_via, D::k_east, D::k_none, 0),
+             teamCall(VoiceLineId::k_grab_exit, D::k_west, D::k_none, 0),
+             teamCall(VoiceLineId::k_grab_exit, D::k_west, D::k_none, k_voice_time_steps),
+             teamCall(VoiceLineId::k_grab_route, D::k_front, D::k_back, 4),
+             teamCall(VoiceLineId::k_capper_incoming, D::k_none, D::k_none, 7),
+         }) {
+        EXPECT_TRUE(voiceDeliveryShown(VoiceDelivery{k_speaker, call}))
+            << static_cast<int>(call.line);
+    }
+}
+
+TEST(VoiceDeliveryShownTest, AMalformedDeliveryIsNotShown) {
+    using D = VoiceDirection;
+    EXPECT_FALSE(voiceDeliveryShown(
+        VoiceDelivery{k_speaker, teamCall(VoiceLineId::k_shazbot, D::k_none, D::k_none, 1)}));
+    EXPECT_FALSE(voiceDeliveryShown(
+        VoiceDelivery{k_speaker, teamCall(VoiceLineId::k_attack_via, D::k_none, D::k_none, 0)}));
+    EXPECT_FALSE(voiceDeliveryShown(
+        VoiceDelivery{k_speaker, teamCall(VoiceLineId::k_grab_route, D::k_front, D::k_front, 2)}));
 }
 
 TEST(VoiceLineSoundTest, APresentSpeakerGivesItsBodyAsTheSource) {

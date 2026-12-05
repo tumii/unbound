@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #pragma once
 
 #include <cstddef>
@@ -36,7 +38,7 @@ struct EquirectFixture {
     fixture.rgb.assign(static_cast<std::size_t>(width) * height * 3, 0);
 
     auto const set_pixel = [&](std::uint32_t x, std::uint32_t y, std::uint8_t r, std::uint8_t g,
-                              std::uint8_t b) {
+                               std::uint8_t b) {
         std::size_t const i = (static_cast<std::size_t>(y) * width + x) * 3;
         fixture.rgb[i + 0] = r;
         fixture.rgb[i + 1] = g;

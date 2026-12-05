@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # CORE's grown muscle -- each suit alone on team 1, standing, whole body at 2.5 m (body-frame free
 # camera at half the suit's height): front, side, a quarter view and the back with only the strapped
 # melee weapon, plus one back and one side shot with a full loadout stowed, at 1280x720.

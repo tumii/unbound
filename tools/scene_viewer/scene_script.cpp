@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include "tools/scene_viewer/scene_script.hpp"
 
 #include <algorithm>
@@ -130,6 +132,43 @@ std::optional<std::uint8_t> parseSlot(std::string const& text) {
         return std::nullopt;
     }
     return static_cast<std::uint8_t>(*n);
+}
+
+/// \brief Parses one `--voice-timer` value onto `script` (SceneScript::offense_timers' grammar).
+/// \return false when `text` is malformed or its side already holds two rows.
+bool parseVoiceTimer(std::string_view text, SceneScript& script) {
+    std::vector<std::string> fields;
+    std::size_t start = 0;
+    for (std::size_t colon = text.find(':'); colon != std::string_view::npos;
+         colon = text.find(':', start)) {
+        fields.emplace_back(text.substr(start, colon - start));
+        start = colon + 1;
+    }
+    fields.emplace_back(text.substr(start));
+    if (fields.size() != 4) return false;
+    std::vector<HudVoiceTimer>* rows = nullptr;
+    if (fields[0] == "offense") {
+        rows = &script.offense_timers;
+    } else if (fields[0] == "defense") {
+        rows = &script.defense_timers;
+    } else {
+        return false;
+    }
+    if (rows->size() >= 2) return false;
+    std::string const& digits = fields[3];
+    if (digits.empty() ||
+        !std::ranges::all_of(digits, [](char c) { return c >= '0' && c <= '9'; })) {
+        return false;
+    }
+    auto const seconds = parseI64(digits);
+    if (!seconds || *seconds > 45) return false;
+    HudVoiceTimer row;
+    row.speaker_name = fields[1];
+    row.what = fields[2];
+    row.remaining_ns = *seconds * 1'000'000'000;
+    row.alpha = *seconds == 0 ? 0.5f : 1.0f;
+    rows->push_back(std::move(row));
+    return true;
 }
 
 /// \brief Parses one `--structure` value, or nullopt when malformed; see SceneStructureSpec.
@@ -507,6 +546,12 @@ std::optional<SceneColor> parseHexColor(std::string_view text) {
     return SceneColor{channels[0], channels[1], channels[2]};
 }
 
+ui::VoiceMenuAvailability stagedVoiceAvailability(SceneScript const& script) {
+    ui::VoiceMenuAvailability available = ui::voiceMenuAvailability(script.poll);
+    available.role = script.voice_role;
+    return available;
+}
+
 std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_view> const& args) {
     SceneScript script;
     bool third_port_given = false;
@@ -863,9 +908,25 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
         } else if (flag == "--hud") {
             script.hud_source = std::string(value);
         } else if (flag == "--voice-menu") {
-            std::optional<ui::VoiceMenuNodeId> const node = ui::voiceMenuNodeAt(value);
-            if (!node) return "invalid --voice-menu '" + std::string(value) + "'";
-            script.voice_menu = *node;
+            script.voice_menu = std::string(value);
+        } else if (flag == "--voice-role") {
+            if (value == "flex") {
+                script.voice_role = PlayerRole::k_flex;
+            } else if (value == "capper") {
+                script.voice_role = PlayerRole::k_capper;
+            } else if (value == "offense") {
+                script.voice_role = PlayerRole::k_offense;
+            } else if (value == "defense") {
+                script.voice_role = PlayerRole::k_defense;
+            } else if (value == "on_flag") {
+                script.voice_role = PlayerRole::k_on_flag;
+            } else {
+                return "unknown --voice-role '" + std::string(value) + "'";
+            }
+        } else if (flag == "--voice-timer") {
+            if (!parseVoiceTimer(value, script)) {
+                return "invalid --voice-timer '" + std::string(value) + "'";
+            }
         } else if (flag == "--poll") {
             if (value == "vote") {
                 script.poll.vote =
@@ -1157,6 +1218,11 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
 
     if (static_cast<std::size_t>(script.camera_agent) >= script.agents.size()) {
         return "invalid --camera-agent '" + camera_agent_text.value_or("") + "'";
+    }
+
+    if (script.voice_menu.has_value() &&
+        !ui::voiceMenuOpen(*script.voice_menu, stagedVoiceAvailability(script))) {
+        return "invalid --voice-menu '" + *script.voice_menu + "'";
     }
 
     std::sort(script.shots_ms.begin(), script.shots_ms.end());

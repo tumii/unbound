@@ -1,9 +1,13 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include "unbound/game/voice_rate.hpp"
 
 #include <gtest/gtest.h>
 
 #include <cstddef>
 #include <cstdint>
+#include <set>
+#include <string_view>
 
 #include "unbound/game/voice_line.hpp"
 
@@ -12,9 +16,20 @@ namespace {
 
 TEST(VoiceLineDescriptionTest, EveryLineHasTextAndAWavSample) {
     for (std::size_t i = 0; i < static_cast<std::size_t>(VoiceLineId::k_count); ++i) {
-        VoiceLineDescription const& d = voiceLineDescription(static_cast<VoiceLineId>(i));
+        auto const line = static_cast<VoiceLineId>(i);
+        VoiceLineDescription const& d = voiceLineDescription(line);
         EXPECT_FALSE(d.text.empty());
+        EXPECT_GT(d.sample_file.size(), std::string_view(".wav").size()) << i;
         EXPECT_TRUE(d.sample_file.ends_with(".wav")) << d.sample_file;
+        EXPECT_EQ(d.sample_file.find('/'), std::string_view::npos) << d.sample_file;
+    }
+}
+
+TEST(VoiceLineDescriptionTest, EverySampleFileIsUnique) {
+    std::set<std::string_view> seen;
+    for (std::size_t i = 0; i < static_cast<std::size_t>(VoiceLineId::k_count); ++i) {
+        std::string_view const file = voiceLineDescription(static_cast<VoiceLineId>(i)).sample_file;
+        EXPECT_TRUE(seen.insert(file).second) << file;
     }
 }
 

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The settled hand-held holds per suit, mid detail (--suit-model body), 1280x720: the pistol, the
 # largest small gun (impaler S) and, on the medium and the heavy, the largest medium gun (impaler
 # M), each alone in slot 1 (switch to slot 1 at 0), looking to pitch <p> at 0 and shot at 300, for

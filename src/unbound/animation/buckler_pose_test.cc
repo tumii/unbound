@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The raised buckler as drawn: bucklerOpenShare over the setup, the two radii's relations, the
 // projector shell over the left fist (formula, containment of the fist and the grip, translation),
 // the emitter lens on the knuckles (growth, placement, size relations, translation),

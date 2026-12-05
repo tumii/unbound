@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // regionBoundaryLoop on polygon regions: the loop is counter-clockwise in plan view, starts at the
 // polygon's first point and carries shape-outward edge normals, whichever way the polygon was
 // authored.

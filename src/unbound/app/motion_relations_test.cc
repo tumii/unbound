@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The motion relations the changed pose functions document (body-attached parts
 // follow the torso skeleton rigidly, world-referenced ones do not move), per suit, for the four
 // motions, plus the stepWorld smoke. `C` and `V` are built here from

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # With the main booster firing straight up, flames go down from the outlets and the raised back
 # stack sits clear above the thruster body -- no weapon box intersects a flame cone. Run `bazel
 # build //tools/scene_viewer` first; this only runs the already-built binary.

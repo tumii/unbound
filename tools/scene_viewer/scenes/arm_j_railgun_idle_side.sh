@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Side-camera companion to arm_e_railgun_back_idle.sh: the same idle railgun in profile -- hanging
 # down and back behind the pack from the two-segment arm's end, tilted back by the suit's idle hang
 # angle. Wrong: the railgun poking out to the side, a gap at the grip, the railgun inside the pack

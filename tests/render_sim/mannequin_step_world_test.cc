@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Three agents, one per suit, stepped by stepWorld through a walk, a
 // ski and looks at +89 and -89 degrees. Every frame the posed mannequin has its 30 finite parts and
 // its finite eye orbs on both seats, the mesh-mode draws have their documented count and finite

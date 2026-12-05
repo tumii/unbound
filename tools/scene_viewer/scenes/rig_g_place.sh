@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # A heavy charges a protector, a light a ground mine, both in first person. Correct: the arm lifts
 # the item into the top of the view, hanging from the hand; on release it is placed on the ground
 # ahead and the arm drops back. The protector's 1m body may fill the lower half of the view on the

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # First person: each suit in first person holding its small gun (chaingun_s, switch:2) at 1280x720
 # and 1920x1080, once with `--suit-model mesh` and once with `--suit-model body`. Output:
 # <out>/<model>_<suit>_<size>_<pose>/. Poses:

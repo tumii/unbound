@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Every suit in five jet cases and idle, shot from the back, the side and the top at 1280x720 and
 # 1920x1080, 3 m away, with the default suit model (mesh). Cases: up (jet only), left (jet + move
 # left), back_up (jet + move back + thrust up), forward (jet + move forward), down (jet + thrust

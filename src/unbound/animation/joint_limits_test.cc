@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Test contract, the table: the node encoding, parseJointLimitTable and
 // serializeJointLimitTable (round trip on a hand-built table and on each baked table, every
 // documented rejection), limitRootBox, limitChildBox and limitLeaves, limbAllowed on a hand-built

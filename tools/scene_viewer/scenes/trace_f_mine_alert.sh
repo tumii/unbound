@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # A ground mine's timed arming, no-friend-or-foe alert and retreat-after-alert detonation
 # (scene_trace, not scene_viewer -- no GPU needed). Agent 0 (the ego, heavy, team 1) throws its
 # arm's ground_mine at tick 0 (`--grenade ground_mine:explosive`, `throw_hold:600` -- past the arm's

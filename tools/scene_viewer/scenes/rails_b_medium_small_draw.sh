@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The medium suit draws the arm-slot small disc launcher in third person. Correct: the gun shows a
 # broad flat rail and no trigger grip (it hangs on a robot arm); the claws ride the rail while the
 # gun hangs and through the draw. Accepted: the drawn small gun is out of the arm's reach at level

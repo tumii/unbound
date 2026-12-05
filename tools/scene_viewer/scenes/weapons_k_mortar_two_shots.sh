@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The mortar is a unique weapon -- cooldown 1.8s, unrated (no size x profile dps target/deviation
 # shown for it, same as the railgun). A heavy with the mortar in the large slot fires once at 100ms
 # and again at 1900ms (100ms + the full 1.8s cooldown) -- the earliest tick a semi-auto weapon's own

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Smoke scenario, through stepWorld and foldWorldPresentation as the app runs them: a medium
 // with two tube guns selects the other tube gun, back, and the side arm a few ticks apart. Over
 // the next second no tube gun's box centre (`weaponBoxPoses`) moves further in one tick than the

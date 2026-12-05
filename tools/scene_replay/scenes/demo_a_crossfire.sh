@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # A two-agent ctf crossfire on t2_katabatic, written as a server replay. Alpha (light, team 1,
 # chaingun S in the small slot) stands at (0, 0), aims at Bravo from tick 0, switches to the small
 # slot and holds fire from 50 ms; Bravo (medium, team 2) starts 6 m away at (6000, 0) and strafes

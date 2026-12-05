@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // AgentPresentation::slot_paths in the replay presentation codec (serialization.hpp, the
 // k_presentation section): round trips of every kind and direction and the documented rejects.
 

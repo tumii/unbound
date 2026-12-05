@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The hand-edited default `dangerous_crossing_ta`, probed through loadMap and
 // structureContainsPoint: each base is a lower frustum, a box and a roof frustum with an open plus
 // tunnel, a shaft and a roof tunnel down to the flag, two wedge balconies and corner buttresses;

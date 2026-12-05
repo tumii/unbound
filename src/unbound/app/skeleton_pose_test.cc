@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // animation/skeleton_pose.hpp (bonePoint, restSkeletonPose,
 // posedSkeleton), body_pose.hpp's bodyPartPosesOn, and the stepWorld smoke of a weapon switch and
 // one shot per suit.

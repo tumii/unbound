@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Rubber patches (`--rubber-patch`, seeded at tick 0 with the impact/rubber grenade's radius, 2 m)
 # painted on every surface the burst sphere covers and faces, with the glowing rim's blink schedule.
 # Four variants, one patch each so their paint never overlaps:

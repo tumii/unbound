@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // AgentPresentation::hand_slot in the replay presentation codec (serialization.hpp, the
 // k_presentation section): round trips at the boundaries and the documented rejects.
 

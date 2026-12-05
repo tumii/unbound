@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // A baked integration fixture: an in-test builder of the SAME geometry
 // maps/ubdev_testbed_source/gen_testbed.py authors, checked against the actual
 // compiled maps/ubdev_testbed.ubdmap -- compiler output and runtime queries

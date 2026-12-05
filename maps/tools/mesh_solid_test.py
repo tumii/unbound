@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Tests for maps/tools/mesh_solid.py from its docstrings: surface voxels, the tiled outer shell
 boxes, and the cylinder and trough fits.
 """

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Shared 16-agent layout of the canned bench scenarios, sourced by tools/bench/scenarios/*.sh.
 # Index k = 0..7 is team 1 at x = -35000 + 10000 k mm, y = -Y, facing +y (yaw 90); index
 # k = 8..15 is team 2 at x = -35000 + 10000 (k - 8) mm, y = +Y, facing -y (yaw 270). Agent 0 is

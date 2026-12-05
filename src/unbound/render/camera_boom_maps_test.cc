@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Smoke on the baked testbed, cave and tutorial maps: at poses pressed against rock walls, under
 // cave ceilings and beside structures, the third-person and chase cameras stand clear of solid (or
 // at the boom's base, inside the body).

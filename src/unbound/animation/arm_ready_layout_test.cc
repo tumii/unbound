@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // arm_layout.hpp, the ready model: the pitch set, armLayoutReady
 // against its documented formula and against the runtime's armReadyPose (A8), the ready violation
 // kinds on hand-made breaks, the evenness rule against its documented formula, the early-stop

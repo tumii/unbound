@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Smoke scenario, through stepWorld as the app runs it: a world clamped to a slice off both axes,
 // a shooter in the plane looking along the slice and aiming steeply up behind itself. Its aim's
 // heading stays on the slice line, every launch (fire, grenade throw, flag throw, grapple cast)

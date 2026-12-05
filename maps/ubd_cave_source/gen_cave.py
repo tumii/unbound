@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Generates the 3-layer cave fixture (a central cavern with multiple exits to
 the surface) as authorable map source: three 16-bit grayscale PNG layers plus
 a JSON manifest with a `regions` array, written next to this script.

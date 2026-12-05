@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Shot G: the map-select screen (bird's-eye camera, spawn zones, the funnel column at its first
 # stage) over the skatepark map. Look for the hill's spawn-zone fills lying on the hill, the
 # floor zones on the floor, and the terrain shading showing the hill bright. Run

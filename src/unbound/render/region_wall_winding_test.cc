@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The winding the region wall cull rests on, checked against the solid query: every triangle with
 // area winds counter-clockwise seen from its stored normal, and that side is open to air while the
 // other is rock (or both are rock, a buried triangle), for both region wall builders.

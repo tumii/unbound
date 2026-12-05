@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Structure outlines on three classic maps (each authors an outline colour, so the outline draws in
 # play): five stills from fixed world cameras, each at 1280x720 and at 1920x1080, shot at 300 ms.
 # The outline is one line on every real edge (outer corner, inner corner, silhouette) and none

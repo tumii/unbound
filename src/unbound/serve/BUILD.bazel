@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 load("@rules_python//python:defs.bzl", "py_binary", "py_test")
 
@@ -33,6 +35,11 @@ cc_library(
     deps = [
         ":first_start",
         ":model_shot_spec",
+        ":route_view",
+        "//src/unbound/route",
+        "//src/unbound/route:file",
+        "//src/unbound/route:follow",
+        "//src/unbound/rules:spawn_select",
         "//unbound/game:loadout_stats",
         "//unbound/game:weapon_ttk",
         "//unbound/game:damage",
@@ -64,6 +71,45 @@ cc_library(
         "//src/unbound/world:team_palette",
         "//unbound/common:suit",
         "//unbound/common:units",
+    ],
+)
+
+# The configure page's routes tab: the route file listing, a map's stands and a route's rollout
+# through the route follower, as JSON text.
+cc_library(
+    name = "route_view",
+    srcs = ["route_view.cpp"],
+    hdrs = ["route_view.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/route",
+        "//src/unbound/route:file",
+        "//src/unbound/route:follow",
+        "//src/unbound/world:jet_clearance",
+        "//src/unbound/world:map_data",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/state:agent",
+        "//unbound/state:events",
+        "//unbound/state:world",
+    ],
+)
+
+cc_test(
+    name = "route_view_test",
+    srcs = ["route_view_test.cc"],
+    deps = [
+        ":route_view",
+        "//src/unbound/route",
+        "//src/unbound/route:file",
+        "//src/unbound/route:follow",
+        "//src/unbound/world:flat_map",
+        "//src/unbound/world:map_data",
+        "//unbound/state:events",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
@@ -274,6 +320,7 @@ cc_test(
     deps = [
         ":first_start",
         ":model_shot_spec",
+        ":route_view",
         ":serve",
         "//src/unbound/config",
         "//src/unbound/config:window_mode",
@@ -287,9 +334,12 @@ cc_test(
         "//src/unbound/replay:playback",
         "//src/unbound/replay:recording_session",
         "//src/unbound/config:loadout_config",
+        "//src/unbound/route",
+        "//src/unbound/route:file",
         "//src/unbound/sync:serialization",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:flat_map",
         "//src/unbound/world:map_data",
         "//src/unbound/world:map_catalog",
         "//unbound/common:color",

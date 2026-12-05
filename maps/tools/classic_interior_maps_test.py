@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Checks over the ten committed T1/T2 classic manifests (//maps:classic_t12_manifests): the
 interior structures stay within their budget with no flag pedestal, keep the known arches open,
 carry hole carves only where the missions have holes, and leave no thin sliver over a flag."""

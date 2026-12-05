@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 load("@rules_python//python:defs.bzl", "py_test")
 
 # Map assets are BUILD PRODUCTS, not checked-in binaries: `<name>_source/` (a
@@ -844,7 +846,7 @@ filegroup(
 
 # The reduced playtest set, a subset of :default_ubdmaps, shipped instead of it by the client and
 # server packages under `--config=playtest` (//dist:map_set). Holds the maps the shipped configs
-# name (`drop`, `rabbit_hole`) and the tutorial.
+# name (`drop`, `rabbit_hole`), `stalactite` and the tutorial.
 filegroup(
     name = "playtest_ubdmaps",
     srcs = [
@@ -858,6 +860,7 @@ filegroup(
         ":raindance_t1.ubdmap",
         ":raindance_t2.ubdmap",
         ":raindance_ta.ubdmap",
+        ":ubd_stalactite.ubdmap",
         ":ubd_tutorial.ubdmap",
     ],
     visibility = ["//visibility:public"],

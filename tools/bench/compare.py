@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # ISSUE 26-10-21-05 tools/bench/compare.py has no tests
 """Compare two profile summaries (summary.json from the bench or from --profile-out).
 

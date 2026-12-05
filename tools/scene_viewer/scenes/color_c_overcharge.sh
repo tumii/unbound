@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The overcharge indicator (a suit hit by a shock payload) is cyan -- k_overcharge_color derives
 # from k_shock_hue, no yellow remains. Agent 1 (light, team 2, 4000mm away) aims at the ego (light,
 # team 1) and throws a shock grenade past its own arm spinup (throw_hold:600@0). front, side,

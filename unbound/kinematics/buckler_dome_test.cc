@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // buckler_dome.hpp's bucklerDomeRadius: the relation to the suit capsule it promises.
 #include "unbound/kinematics/buckler_dome.hpp"
 

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Smoke test: the hand-slot record end to end through an in-process server and two predicting
 // joiners fed its snapshots. A light with a small gun and the railgun in the arm slot switches gun
 // -> arm slot; its own client and a second joiner both read the gun's slot as the hands' slot. And

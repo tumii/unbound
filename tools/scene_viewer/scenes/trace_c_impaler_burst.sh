@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # A magazine-burst smoke scene built on trace_a_two_agents.sh's own two-agent pattern (scene_trace,
 # not scene_viewer -- no GPU needed). Agent 0 (medium, team 1, impaler M in the medium slot)
 # switches to it at tick 0 (scene_script's own input has no memory of a spawn's default slot, so

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // End-to-end smoke: the same chain the shipped tools and the running game
 // walk -- author a manifest with the six colour keys, bake it (map_compile), round-trip it through
 // the on-disk .ubdmap format (loadMap, what the game itself calls), build the render mesh

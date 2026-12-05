@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The melee grip on the left forearm armour, its grab, the swing's arc and the put-back, 1280x720,
 # every suit, mesh and body mode, from the side and the front. The melee slot is drawn at 0; the
 # swing scripted at 300 commits at 300: the 250 ms swing's first 25 ms are the grab (300 to 325),

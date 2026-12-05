@@ -1,4 +1,5 @@
 #version 450
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 // Structure outline surfaces: the fragment stage of the structure-only prepass that
 // StructureRenderer::renderOutlineSurfaces records before the scene pass. It writes, per pixel,

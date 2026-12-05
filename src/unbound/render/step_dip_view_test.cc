@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // drawnStepDip (render/step_dip_view.hpp): the presentation step dip clamped to [0,
 // maxSkiFootLift(suit)], for every suit. Relations to maxSkiFootLift only; no tuning literal.
 

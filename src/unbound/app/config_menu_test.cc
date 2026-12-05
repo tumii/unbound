@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include "src/unbound/app/config_menu.hpp"
 
 #include <algorithm>
@@ -338,11 +340,12 @@ TEST(ConfigMenuFieldAppliesLiveTest, RenderModeAndWindowWidthNeedARelaunch) {
     EXPECT_EQ(found, 2);
 }
 
-TEST(ConfigMenuFieldAppliesLiveTest, WholeSoundAndRecordingDomainsAreLive) {
+TEST(ConfigMenuFieldAppliesLiveTest, SoundExceptVoicePackAndWholeRecordingDomainAreLive) {
     int sound = 0;
     int recording = 0;
     for (FieldDescriptor const& field : fieldDescriptors()) {
         if (field.section == ConfigSection::k_sound) {
+            if (field.key == "voice_pack") continue;
             ++sound;
         } else if (field.section == ConfigSection::k_recording) {
             ++recording;
@@ -817,7 +820,8 @@ TEST(MeshQualityTokensTest, ConfigChoicesAreTheRenderTokensInOrder) {
 
 TEST(ConfigMenuFieldAppliesLiveTest, EveryRestartFieldIsInTheDocumentedSet) {
     std::set<std::string_view> const restart = {"view_mode",        "window_width", "window_height",
-                                                "ui_scale_percent", "render_mode",  "mesh_quality"};
+                                                "ui_scale_percent", "render_mode",  "mesh_quality",
+                                                "voice_pack"};
     for (FieldDescriptor const& field : fieldDescriptors()) {
         bool const server_restart = field.section == ConfigSection::k_server &&
                                     field.key != "respawn_delay_s" &&
@@ -842,10 +846,15 @@ TEST(ConfigMenuFieldAppliesLiveTest, NamedRestartFieldsAreNotLive) {
     }
 }
 
+TEST(ConfigMenuFieldAppliesLiveTest, VoicePackIsRestartOnlyWhileTheVoiceVolumeIsLive) {
+    EXPECT_FALSE(fieldAppliesLive(descriptorFor("voice_pack")));
+    EXPECT_TRUE(fieldAppliesLive(descriptorFor("voice_line_sound_percent")));
+}
+
 TEST(ConfigMenuFieldAppliesLiveTest, EveryFieldOfTheWhollyLiveDomainsIsLive) {
-    std::set<ConfigSection> const live = {ConfigSection::k_input,     ConfigSection::k_player,
-                                          ConfigSection::k_hud,       ConfigSection::k_sound,
-                                          ConfigSection::k_recording, ConfigSection::k_loadouts};
+    std::set<ConfigSection> const live = {ConfigSection::k_input, ConfigSection::k_player,
+                                          ConfigSection::k_hud, ConfigSection::k_recording,
+                                          ConfigSection::k_loadouts};
     std::set<ConfigSection> seen;
     for (FieldDescriptor const& field : fieldDescriptors()) {
         if (!live.contains(field.section)) continue;

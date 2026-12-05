@@ -1,0 +1,84 @@
+{
+  "approach_mm": [
+    [
+      40354,
+      -239232
+    ],
+    [
+      239460,
+      297235
+    ]
+  ],
+  "enemy_arrive_dz_mm": 500,
+  "home_arrive_dz_mm": 3250,
+  "limits": {
+    "max_yaw_step": 655,
+    "min_leg_ticks": 50
+  },
+  "map": "katabatic_ta",
+  "policies": [
+    {
+      "jet_off_pct": 30,
+      "jet_on_pct": 80,
+      "jump": "none",
+      "mode": "high"
+    },
+    {
+      "jet_off_pct": 30,
+      "jet_on_pct": 80,
+      "jump": "none",
+      "mode": "high"
+    },
+    {
+      "jet_off_pct": 30,
+      "jet_on_pct": 80,
+      "jump": "none",
+      "mode": "high"
+    },
+    {
+      "jet_off_pct": 30,
+      "jet_on_pct": 91,
+      "jump": "none",
+      "mode": "low"
+    },
+    {
+      "jet_off_pct": 30,
+      "jet_on_pct": 90,
+      "jump": "none",
+      "mode": "high"
+    }
+  ],
+  "return_mm": [
+    [
+      117934,
+      109846
+    ]
+  ],
+  "score": {
+    "capture_tick": 9484,
+    "end": "captured",
+    "end_armor": 429,
+    "grab_tick": 7140,
+    "max_hspeed_mm_s": 49704,
+    "min_gap_enemy_mm": 125,
+    "min_gap_home_mm": 0,
+    "start_armor": 500,
+    "ticks": 9485,
+    "tier": 5
+  },
+  "spawn_mm": [
+    -163840,
+    -658409
+  ],
+  "spawn_yaw_deg": 64,
+  "suit": "light",
+  "team": 1,
+  "weapons": [
+    "sword",
+    "disc_launcher_s",
+    "none",
+    "none",
+    "none",
+    "none"
+  ]
+}

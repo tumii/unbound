@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include <algorithm>    // for max
 #include <cmath>        // for llround
 #include <cstddef>      // for size_t

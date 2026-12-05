@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // End to end through stepWorld: six agents on and beside the highest broad base of katabatic_t2
 // run, jet, ski, jump, fire discs at its roof and cast the grapple at it, with a seeded mine and
 // box on the roof. The same run on a copy of the map whose structure grid is cleared must serialize

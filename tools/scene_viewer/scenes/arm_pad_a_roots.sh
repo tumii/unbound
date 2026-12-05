@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # The utility arm's root and the carrier tubes' bases, all three factions (team 0 MERC, 1 CORE,
 # 2 DEEP), suit model mesh, standing, 1280x720, at 400 ms. Free camera in the body frame, every
 # camera at least 0.85 m from the body's axis (0.95 m on the heavy), outside the radius within

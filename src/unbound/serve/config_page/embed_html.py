@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 """Embeds an HTML file verbatim as a C++ raw-string constant in a generated header."""
 
 import argparse

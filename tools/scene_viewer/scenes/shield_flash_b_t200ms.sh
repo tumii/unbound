@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Same hit as shield_flash_a_t0.sh (agent 1's single chaingun_s round lands on the ego around
 # 505ms), sampled at 700ms -- age ~195ms into the 600ms flash (k_shield_flash_tau_ns 150ms, so alpha
 # has decayed to roughly a quarter of its peak). The blue border/shell should still be clearly

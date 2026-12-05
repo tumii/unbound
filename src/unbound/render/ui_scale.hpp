@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #pragma once
 
 // The one UI scale: every ImGui surface (HUD, menus, panels, fonts) is laid out in a logical

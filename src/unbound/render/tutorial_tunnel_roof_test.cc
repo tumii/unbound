@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The baked maps/ubd_tutorial.ubdmap's bounded tunnel roof, as relations: layer 1 alone is bounded
 // and the roof rectangle is its only footprint; columns inside the footprint carry the slab between
 // layers 1 and 2 over a void, columns outside it are the ground alone; the roof's wall is drawn on

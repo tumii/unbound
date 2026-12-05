@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 common --enable_platform_specific_config
 
 # rules_python: no implicit __init__.py in a py_binary's or py_test's runfiles. No Python target

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Every suit at rest, mid detail (--suit-model body), from behind, the side and the front, 2.5 m
 # away, switched to the small gun (slot 2) at 0 so no robot-carried gun is drawn, shot at 1400,
 # 1280x720; once with the arm-slot gun (the railgun) and once with the grapple launcher on the

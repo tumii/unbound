@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The callout lookup: the nine default compass cells, the even-odd inside test and calloutAt's
 // first-authored-area-wins rule over the default names.
 

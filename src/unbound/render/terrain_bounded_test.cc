@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // A bounded layer pair (MapLayer::pair_bounded) in the terrain mesh (buildTerrainChunks) and the
 // shading range (heightRangeMm): the pair's two layers are drawn exactly over the union of their
 // footprint loop polygons minus every shaft polygon, read only their samples in use, and leave

@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The carry probe's contract from tools/arm_layout/carry_probe.hpp: the grid, the carry box (the
 // identity is the held box, rigid with the chest over pitch, a pure drop and a pure tilt), the gap
 // classes of `carryGaps` on crafted candidates, and the ranking `carryProbe` returns. Never asserts

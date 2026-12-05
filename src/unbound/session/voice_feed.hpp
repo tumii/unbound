@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #pragma once
 
 #include <cstdint>
@@ -11,8 +13,16 @@
 // What a delivered voice line becomes on its receiver: a chat line and a one-shot sound.
 namespace unbound {
 
+/// \brief Whether a delivered voice line shows and plays on its receiver:
+///   voiceCallWellFormed(delivery.call). Pure.
+/// \detail The client session drops a received k_voice_line for which this is false: no chat
+///   line, no sound. A well-formed server never sends one (GameServer::acceptsVoiceCall refuses
+///   it); the wire decoder checks byte ranges only.
+[[nodiscard]] bool voiceDeliveryShown(VoiceDelivery const& delivery);
+
 /// \brief The chat line a delivered voice line shows: from_agent = delivery.speaker, scope
 ///   k_team when the audience is k_team else k_all, text ui::voiceChatText(delivery.call). Pure.
+/// \pre voiceDeliveryShown(delivery).
 [[nodiscard]] ChatLine voiceChatLine(VoiceDelivery const& delivery);
 
 /// \brief The one-shot a delivered voice line plays.

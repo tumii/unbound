@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Bench scenario: the laser scenario plus a firefight: agents 0, 2, 8 and 10 carry sword, pistol
 # and the small chaingun, switch to the chaingun and hold fire from 500 ms to the end. Exercises
 # the projectile load on top of the lasers. Look at sim.projectiles and sim.collisions, and at

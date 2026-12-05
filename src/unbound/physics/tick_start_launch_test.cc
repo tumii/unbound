@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Fires, projectile throws and flag throws launch from the pose drawn at the start of the spawn
 // tick (`tickStartLaunchBasis`, action_gate.hpp): the function itself, the decide path of
 // stepWorld for every suit and hold class, the server judge, `ballisticLaunch`, and the convergence

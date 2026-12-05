@@ -1,4 +1,5 @@
 #version 450
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 // Entity fragment shader: an RGBA colour per tone, lit from the frame's scene light direction
 // (render/scene_light.hpp, the direction terrain and structures take) so entities sit in the same

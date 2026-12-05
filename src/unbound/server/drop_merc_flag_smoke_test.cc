@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // Smoke, through GameServer as the sessions drive it: the shipped drop map under the rabbit preset
 // holds a MERC flag on its team-0 stand, and a body of every suit set down above that stand with
 // no input takes it; under plain duel rules the map holds no MERC flag at all. Relations only:

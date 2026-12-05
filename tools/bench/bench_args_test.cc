@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #include "tools/bench/bench_args.hpp"
 
 #include <gtest/gtest.h>

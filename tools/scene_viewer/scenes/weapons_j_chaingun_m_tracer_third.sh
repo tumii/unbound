@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 # Companion to weapons_i_chaingun_m_tracer_side.sh: the same sustained chaingun M burst, third-person
 # (over-the-shoulder) camera, aimed up and to the left across the frame so the suit does not hide the
 # stream, on the 400 m floor so the rounds fly out as a stream. The first round leaves at 600ms, then

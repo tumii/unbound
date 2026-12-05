@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 // The on-foot lean end to end: an agent of each suit runs forward through stepWorld on a flat
 // floor, then reverses; its body motion is resolved per 10 ms frame as a renderer resolves it.
 // The body leans forward while running, the lean changes sign within 300 ms of the reversal, and

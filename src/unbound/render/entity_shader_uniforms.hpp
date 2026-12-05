@@ -1,3 +1,5 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
 #pragma once
 
 // The one per-draw data layout of the ENTITY shaders (shaders/entity.vert / entity.frag): the two
