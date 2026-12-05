@@ -83,3 +83,34 @@ py_test(
     # incompatible rather than failing `bazel test //...`.
     target_compatible_with = ["@platforms//os:linux"],
 )
+
+# The lowercase alphabet's glyph rules and one-line layout, tested from its docstrings.
+py_test(
+    name = "alphabet_test",
+    srcs = [
+        "alphabet.py",
+        "alphabet_test.py",
+        "make_logo.py",
+    ],
+    legacy_create_init = False,
+    main = "alphabet_test.py",
+    # A Linux-side authoring tool: the Windows box (no Python) skips it as
+    # incompatible rather than failing `bazel test //...`.
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+# The title-card layout, SVG and CLI, tested from their docstrings.
+py_test(
+    name = "make_title_test",
+    srcs = [
+        "alphabet.py",
+        "make_logo.py",
+        "make_title.py",
+        "make_title_test.py",
+    ],
+    legacy_create_init = False,
+    main = "make_title_test.py",
+    # A Linux-side authoring tool: the Windows box (no Python) skips it as
+    # incompatible rather than failing `bazel test //...`.
+    target_compatible_with = ["@platforms//os:linux"],
+)
