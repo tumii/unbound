@@ -64,6 +64,9 @@ struct GameConfig {
     int hit_confirm_sound_percent = 100;
     int getting_hit_sound_percent = 100;
     int voice_line_sound_percent = 100;
+    // The voice pack directory under sounds/voice/ whose clips voice lines play; lines it lacks
+    // play from standin. Restart to apply.
+    std::string voice_pack = "standin";
     // Render backend: "2d" (the SDL_Renderer slice view) or "3d" (the SDL_GPU
     // path). Default "2d" pending an explicit switch-over.
     // Any other value warns and keeps the default.
