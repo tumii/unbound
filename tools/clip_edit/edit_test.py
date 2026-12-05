@@ -155,7 +155,7 @@ class LoadEditErrorsTest(_TmpCase):
                           "music: unknown key 'loop'")
 
     def test_required_keys(self):
-        self.assert_error({"clips": [{"in_ms": 0, "out_ms": 10}]}, "clips[0]: file is required")
+        self.assert_error({"clips": [{"in_ms": 0, "out_ms": 10}]}, "clips[0]: needs exactly one of file, image")
         self.assert_error({"clips": [{"file": "a", "out_ms": 10}]}, "clips[0]: in_ms is required")
         self.assert_error({"clips": [{"file": "a", "in_ms": 0}]}, "clips[0]: out_ms is required")
         self.assert_error({"clips": [_clip()], "titles": [{"start_ms": 0, "duration_ms": 1}]},
