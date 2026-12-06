@@ -1491,6 +1491,13 @@ Settings: two real machines on a LAN where possible, else `--host` + `--connect 
   4. On the joiner: send `hi` again each time the shown wait ends, until the field shows "(wait 16 s)" (waits 1, 2, 4, 8, 16 s). Quit the client, start it again and reconnect within about 10 s, type `hi`. Correct: the server answers "chat blocked, wait <n> s". Wrong: the line goes through.
 
 ## MOD Server, modes, tutorial
+- P-NET-42 Replay rounds leave the muzzle (3D, 1280x720).
+  1. `./play --replay replays/20261202-211148-ubd_drop-client-low.ubreplay`; follow a remote player firing chaingun or disc launcher, first and third person (Keypad . / Keypad 3), at 25 % (Keypad -).
+     - Correct: each round starts at that player's drawn gun and flies out; close-range chaingun hits now show briefly.
+     - Wrong: rounds pop in 15-120 m ahead of the gun.
+     - Over-corrected: rounds visible before the shot, standing at the gun, or lingering at an impact.
+  2. The same with the file's own player in `replays/20261201-150522-katabatic_t2-server-low.ubreplay`.
+  3. `bazel run //src/unbound/replay:replay_enrich -- $PWD/replays/20261202-211148-ubd_drop-client-low.ubreplay $PWD/generated/enriched.ubreplay` prints the stats line; `./play --replay generated/enriched.ubreplay` looks the same as step 1.
 - P-MOD-01 Duel (`game_mode = duel`, `bots = 0`, two machines): both walk team, loadout, spawn; both get a body, and after warmup the round goes live with fresh bodies in their spawn orbs.
   - Third player queued, round ends: promoted challenger gets a body at the spot it last picked (not map origin, not an unchosen suit); a standing player is not moved or re-suited then.
   - Host alive: M, pick a new point, release; die and get promoted: spawn at the NEW point (host and joiner).
