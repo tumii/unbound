@@ -589,6 +589,86 @@ TEST(ApplyKeySchemeTest, BothSchemesLeaveTheOtherFiveDomainsUnchanged) {
 
 // -- listPlayers -------------------------------------------------------------------------------
 
+// -- applyVeteranSetup -------------------------------------------------------------------------
+
+// Two loadouts tables that differ from each other and from the schema in their loadouts.
+GameConfig newcomerLoadouts() {
+    GameConfig c;
+    c.loadout_1_name = "Newcomer One";
+    c.loadout_4_name = "Newcomer Four";
+    return c;
+}
+
+GameConfig veteranLoadouts() {
+    GameConfig c;
+    c.loadout_1_name = "Veteran One";
+    c.loadout_7_name = "Veteran Seven";
+    return c;
+}
+
+// customized() (every domain off the schema) holding `loadouts`' loadouts domain.
+GameConfig customizedWithLoadoutsOf(GameConfig const& loadouts) {
+    GameConfig c = customized();
+    c.tutorial_completed = false;
+    DomainParseResult const parsed =
+        parseGameConfigDomain(ConfigSection::k_loadouts,
+                              serializeGameConfigDomain(ConfigSection::k_loadouts, loadouts), c);
+    return parsed.config;
+}
+
+// Every domain but the player and loadouts ones equal to `before`'s, and the player domain equal
+// to `before`'s with tutorial_completed set.
+void expectOnlyTheTutorialFlagAndLoadoutsMoved(GameConfig const& before, GameConfig const& after) {
+    EXPECT_TRUE(after.tutorial_completed);
+    GameConfig flagged = before;
+    flagged.tutorial_completed = true;
+    EXPECT_FALSE(domainDiffers(ConfigSection::k_player, after, flagged));
+    for (ConfigSection const d :
+         domainsExcept({ConfigSection::k_player, ConfigSection::k_loadouts})) {
+        EXPECT_FALSE(domainDiffers(d, after, before)) << configSectionName(d);
+    }
+}
+
+TEST(ApplyVeteranSetupTest, TutorialLoadoutsAreSwappedForTheDefaults) {
+    GameConfig const tutorial = newcomerLoadouts();
+    GameConfig const defaults = veteranLoadouts();
+    GameConfig const config = customizedWithLoadoutsOf(tutorial);
+    ASSERT_FALSE(domainDiffers(ConfigSection::k_loadouts, config, tutorial));
+
+    GameConfig const result = applyVeteranSetup(config, tutorial, defaults);
+    EXPECT_FALSE(domainDiffers(ConfigSection::k_loadouts, result, defaults));
+    expectOnlyTheTutorialFlagAndLoadoutsMoved(config, result);
+}
+
+TEST(ApplyVeteranSetupTest, LoadoutsDifferingInOneFieldAreKept) {
+    GameConfig const tutorial = newcomerLoadouts();
+    GameConfig const defaults = veteranLoadouts();
+    GameConfig edited = tutorial;
+    edited.loadout_9_name = "My Own";
+    GameConfig const config = customizedWithLoadoutsOf(edited);
+    ASSERT_TRUE(domainDiffers(ConfigSection::k_loadouts, config, tutorial));
+
+    GameConfig const result = applyVeteranSetup(config, tutorial, defaults);
+    EXPECT_FALSE(domainDiffers(ConfigSection::k_loadouts, result, config));
+    expectOnlyTheTutorialFlagAndLoadoutsMoved(config, result);
+}
+
+TEST(ApplyVeteranSetupTest, EqualTutorialAndDefaultsChangeOnlyTheTutorialFlag) {
+    GameConfig const tutorial = newcomerLoadouts();
+    GameConfig const config = customizedWithLoadoutsOf(tutorial);
+
+    GameConfig const result = applyVeteranSetup(config, tutorial, tutorial);
+    EXPECT_FALSE(domainDiffers(ConfigSection::k_loadouts, result, config));
+    expectOnlyTheTutorialFlagAndLoadoutsMoved(config, result);
+}
+
+TEST(ApplyVeteranSetupTest, AnAlreadyCompletedTutorialStaysCompleted) {
+    GameConfig const tutorial = newcomerLoadouts();
+    GameConfig config = customizedWithLoadoutsOf(veteranLoadouts());
+    config.tutorial_completed = true;
+    EXPECT_TRUE(applyVeteranSetup(config, tutorial, veteranLoadouts()).tutorial_completed);
+}
+
 TEST(ListPlayersTest, MissingAndEmptyDirsGiveAnEmptyList) {
     std::string const dir = tempDir("first_start_list_empty");
     EXPECT_TRUE(listPlayers(dir).empty());
