@@ -184,7 +184,7 @@ class FlyTo {
     std::optional<Vec3d> m_last_target_mm;
 };
 
-// ISSUE 26-12-06-06 the follow camera is not clipped and sits inside walls near structures
+// ISSUE 26-12-06-06 the spectator follow camera is not clipped and loses a bot inside a base
 /// \brief How the follow camera frames the followed agent.
 enum class FollowView : std::uint8_t { k_first, k_third, k_freelook };
 /// \brief The spectator camera's mode.
