@@ -10,6 +10,7 @@
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/flag.hpp"
 #include "unbound/state/projectile.hpp"
@@ -254,6 +255,78 @@ TEST(InterpolateWorldTest, DiscreteFieldsAreAs) {
     EXPECT_EQ(one->live.slots.current, 1);
     EXPECT_EQ(one->spawn.team_id, 1);
     expectPoint(agentOf(a, 1)->live.body.prev_position, one->live.body.prev_position);
+}
+
+// A b-only k_free chaingun round spawned at a.tick moving at (1000, 0, -2000) mm/s; at f = 0.5 the
+// result tick is 10 ms before b.tick.
+ProjectileState bOnlyRound(std::uint64_t id) {
+    ProjectileState p = projectile(id, pointMm(5000, 0, 5000), speedMm(1000, 0, -2000));
+    p.spawn.weapon = weapon::WeaponType::k_chaingun_m;
+    p.spawn.spawn_timestamp = worldA().tick;
+    p.live.prev_position = pointMm(4000, 0, 4000);
+    return p;
+}
+
+WorldState worldBWith(ProjectileState const& extra) {
+    WorldState b = worldB();
+    b.projectiles.push_back(extra);
+    return b;
+}
+
+TEST(InterpolateWorldTest, AFreeRoundOnlyInBShowsExtrapolatedBackAlongItsVelocity) {
+    WorldState const mid = interpolateWorld(worldA(), worldBWith(bOnlyRound(10)), 0.5);
+    ProjectileState const* ten = projectileOf(mid, 10);
+    ASSERT_NE(ten, nullptr);
+    expectPoint(pointMm(4990, 0, 5020), ten->live.position);
+    expectPoint(ten->live.position, ten->live.prev_position);
+    EXPECT_QUANTITY_EQ(ExactSpeed{1000 * (mm / s)}, ten->live.velocity.x);
+}
+
+TEST(InterpolateWorldTest, ARoundOnlyInBShowsFromItsSpawnTickOn) {
+    WorldState const a = worldA();
+    ProjectileState at_result = bOnlyRound(10);
+    at_result.spawn.spawn_timestamp = tickFromNanos(1'010'000'000);
+    EXPECT_NE(projectileOf(interpolateWorld(a, worldBWith(at_result), 0.5), 10), nullptr);
+    ProjectileState one_tick_later = bOnlyRound(10);
+    one_tick_later.spawn.spawn_timestamp = tickFromNanos(1'020'000'000);
+    EXPECT_EQ(projectileOf(interpolateWorld(a, worldBWith(one_tick_later), 0.5), 10), nullptr);
+}
+
+TEST(InterpolateWorldTest, ABeamOrNonFreeRoundOnlyInBStaysAbsent) {
+    ProjectileState beam = bOnlyRound(10);
+    beam.spawn.weapon = weapon::WeaponType::k_railgun;
+    EXPECT_EQ(projectileOf(interpolateWorld(worldA(), worldBWith(beam), 0.5), 10), nullptr);
+    ProjectileState stuck = bOnlyRound(10);
+    stuck.live.motion = ProjectileMotion::k_stuck;
+    EXPECT_EQ(projectileOf(interpolateWorld(worldA(), worldBWith(stuck), 0.5), 10), nullptr);
+}
+
+TEST(InterpolateWorldTest, NoRoundOnlyInBShowsAcrossATickReset) {
+    WorldState b = worldBWith(bOnlyRound(10));
+    b.tick = tickFromNanos(10'000'000);
+    b.projectiles.back().spawn.spawn_timestamp = tickFromNanos(0);
+    EXPECT_EQ(projectileOf(interpolateWorld(worldA(), b, 0.5), 10), nullptr);
+}
+
+TEST(InterpolateWorldTest, TheEndFractionsStillReturnTheEndWorldsWithABOnlyRound) {
+    WorldState const a = worldA();
+    WorldState const b = worldBWith(bOnlyRound(10));
+    EXPECT_EQ(serializeWorldState(interpolateWorld(a, b, 0.0), k_sections),
+              serializeWorldState(a, k_sections));
+    EXPECT_EQ(serializeWorldState(interpolateWorld(a, b, 1.0), k_sections),
+              serializeWorldState(b, k_sections));
+}
+
+TEST(InterpolateWorldTest, ShownBOnlyRoundsFollowAsProjectilesInBsOrder) {
+    WorldState b = worldB();
+    b.projectiles.push_back(bOnlyRound(12));
+    b.projectiles.push_back(bOnlyRound(11));
+    WorldState const mid = interpolateWorld(worldA(), b, 0.5);
+    ASSERT_EQ(mid.projectiles.size(), 4u);
+    EXPECT_EQ(mid.projectiles[0].spawn.id, 7u);
+    EXPECT_EQ(mid.projectiles[1].spawn.id, 8u);
+    EXPECT_EQ(mid.projectiles[2].spawn.id, 12u);
+    EXPECT_EQ(mid.projectiles[3].spawn.id, 11u);
 }
 
 }  // namespace
