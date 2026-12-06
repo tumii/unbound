@@ -73,6 +73,15 @@ namespace unbound {
 [[nodiscard]] std::vector<BotEntry> withinBotCap(std::vector<BotEntry> entries, std::size_t present,
                                                  bool* truncated);
 
+/// \brief The line a kick's sender gets when the target is gone at execution (the host's
+///   kickAgent returned false; in local play, an id that is neither the ego nor a roster bot).
+inline constexpr std::string_view k_kick_gone_line = "kick failed: that player has left";
+
+/// \brief "could not move that player to <teamDisplayName(team)>": the line a `/team` sender
+///   gets when the move fails at execution (the host's forceTeam returned false; in local play, an
+///   id that is neither a roster bot nor an ego move assignTeam accepted). Pure.
+[[nodiscard]] std::string moveRefusedLine(std::uint8_t team);
+
 /// \brief The first roster entry whose agent_id is `agent_id`, or `roster->end()`.
 /// \pre roster is non-null.
 [[nodiscard]] std::vector<BotEntry>::iterator rosterEntry(std::vector<BotEntry>* roster,

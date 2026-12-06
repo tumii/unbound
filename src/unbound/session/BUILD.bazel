@@ -457,6 +457,7 @@ cc_library(
         "//src/unbound/server:server_command",
         "//src/unbound/world:map_data",
         "//src/unbound/world:map_flag_modes",
+        "//src/unbound/world:team_palette",
         "//unbound/game:game_mode",
         "//unbound/game:rule_settings",
     ],
