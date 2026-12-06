@@ -7,6 +7,8 @@ filegroup(
     srcs = glob(["default.*.cfg"]) + [
         "rabbit.server.cfg",
         "ftdm.server.cfg",
+        # The newcomer loadouts, read by config:player_set's freshPlayerConfig.
+        "tutorial.loadouts.cfg",
     ],
 )
 
