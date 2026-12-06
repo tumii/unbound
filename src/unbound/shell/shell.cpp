@@ -41,6 +41,7 @@
 #include "src/unbound/ui/spectate.hpp"
 #include "src/unbound/ui/spectator_camera.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
+#include "src/unbound/world/chat_line_rated.hpp"
 #include "src/unbound/world/chat_rate.hpp"
 #include "src/unbound/world/color_scheme.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -501,11 +502,11 @@ class Frame {
         applyFunnelPanelActions(m_s.funnel, m_s.screen, m_s.death, m_frame_in, funnelContext(),
                                 m_s.request_ids, m_out.requests);
         applyFunnelEffects();
-        // ISSUE 26-11-03-17 Chat commands are held by the chat flood cooldown
         if (m_in.panel_actions.chat_send.has_value()) {
             if (m_in.panel_actions.chat_send->empty()) {
                 m_s.routing.chat_input_open = false;
-            } else if (tryChatLine(m_s.routing.chat_cooldown, m_in.now_ns)) {
+            } else if (!chatLineRated(*m_in.panel_actions.chat_send) ||
+                       tryChatLine(m_s.routing.chat_cooldown, m_in.now_ns)) {
                 issue(m_s.request_ids, m_out.requests,
                       ChatRequest{0, m_s.routing.chat_scope, *m_in.panel_actions.chat_send});
                 m_s.routing.chat_input_open = false;
