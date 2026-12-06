@@ -178,7 +178,7 @@ struct CameraTrackShot {
 
 /// \brief The interactive preview's per-session track state.
 struct CameraTrackState {
-    bool released = false;               ///< a spectator or speed key handed control back
+    bool released = false;               ///< a spectator, speed or fly key handed control back
     std::optional<int> last_speed_sent;  ///< the track's last k_set_speed not yet seen applied
 };
 

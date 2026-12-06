@@ -456,7 +456,6 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
                     add(bindings.time_slower, PlaybackKeyKind::k_slower);
                     add(bindings.time_reset, PlaybackKeyKind::k_reset);
                     add(bindings.time_pause, PlaybackKeyKind::k_toggle_pause);
-                    // ISSUE 26-09-30-30 Left/Right are both move keys and 5 s seek in live/replay
                     add(bindings.replay_back, PlaybackKeyKind::k_back);
                     add(bindings.replay_forward, PlaybackKeyKind::k_forward);
                     add(bindings.replay_start, PlaybackKeyKind::k_start);

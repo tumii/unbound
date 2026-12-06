@@ -236,7 +236,9 @@ struct ShellOutputs {
 ///      then as one batch to the cameras (applyCameraCommands). The panel flags follow the panel
 ///      commands within the frame (a loadout key right after N reads the rows openLoadoutScreen
 ///      seeds, loadoutFromConfig); the binding capture's own effects arrive next frame (the app
-///      feeds them the routed events).
+///      feeds them the routed events). The kill-cam's camera keys include the free-fly keys
+///      (flyKeyCodes of `*in.input_bindings` and `bindings.spec_fly_boost`) only while the
+///      spectator camera is in SpectatorMode::k_free_fly; no key counts as a fly key unless bound.
 ///   3. After the events: an open voice menu closes when voiceMenuAllowed fails on the live
 ///      state or its page is no longer ui::voiceMenuOpen under the live availability (a role or
 ///      poll change; RoutingState::voice_menu_keys kept), judged after the join funnel's view sync
@@ -267,7 +269,9 @@ struct ShellOutputs {
 ///   gives k_none.
 ///   Release: in a replay (`session.replay_mode`) with `session.camera_track` set, a routed
 ///   SpectatorKey, ToggleView or SelectView among a routing step's commands, a HUD player-row
-///   follow, or an issued playback command of kind k_faster, k_slower, k_reset or k_set_speed
+///   follow, a spectator step that left a follow, flight or top view for free fly
+///   (`state.cameras.moved_to_free_fly`), or an issued playback command of kind k_faster, k_slower,
+///   k_reset or k_set_speed
 ///   (`requests.playback` as steps 1-4 leave it, before step 5's track) sets
 ///   `state.camera_track.released` for the rest of the session, taking effect in the same frame
 ///   (no shot, no speed command). k_toggle_pause, k_jump_by and k_jump_to do not release.
@@ -280,7 +284,14 @@ struct ShellOutputs {
 ///      set and not released, a `trackPovAgent` X at `displayedRecordingNs(view.replay_playback,
 ///      sub_tick_frac)` puts the spectator camera in `followInstant(X, k_first)` unless it already
 ///      follows X in first person (this is not a release); stepSpectatorCamera toward the follow
-///      camera on its target (followCameraPose); when `in.knowledge_for` is set, the frame's
+///      camera on its target (followCameraPose), with fly_keys = flyInputFromLevels of the frame's
+///      `controls.levels` (after every mask) and boost bindingHeld(spec_fly_boost, held keys,
+///      mouse buttons); while `session.replay_mode` or a live rewind plays
+///      (`view.replay_playback.active && live`) every action bound to a held playback key
+///      (heldPlaybackKeys) is dropped from those levels first, otherwise (a live watcher without
+///      rewind) a key bound to both a playback binding and a move action still flies; and with
+///      move_leaves_follow false in debug spectate, the kill-cam, the death zoom and a highlight,
+///      true otherwise; when `in.knowledge_for` is set, the frame's
 ///      knowledge becomes `in.knowledge_for(knowledgePovAgent(...))` of the stepped cameras; the
 ///      announce and event-log feeds; assembleFrame
 ///      (context.match null: the app fills the match HUD view in), then, in a replay with active
