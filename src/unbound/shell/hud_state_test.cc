@@ -772,6 +772,62 @@ TEST(DefaultSpectatorLayoutTest, NoTwoElementsOverlapAndAllAreOnScreenAt720pAnd1
     }
 }
 
+// -- the queue line in both default layouts -------------------------------------------------
+
+// The rects at 1280x720 of the enabled elements of `type` in `layout`, in order.
+std::vector<render::HudRect> enabledRects(render::HudLayout const& layout,
+                                          render::HudElementType type) {
+    std::vector<render::HudRect> rects;
+    for (render::HudElement const& e : layout.elements) {
+        if (e.enabled && e.type == type) {
+            rects.push_back(render::resolveHudRect(e, 1280.0f, 720.0f, 0.0f, 0.0f));
+        }
+    }
+    return rects;
+}
+
+// One enabled queue line sits strictly between the minimap and the score, bottom-aligned with
+// the score.
+void expectQueueBetweenMinimapAndScore(render::HudLayout const& layout, char const* which) {
+    auto const queues = enabledRects(layout, render::HudElementType::k_queue);
+    ASSERT_EQ(queues.size(), 1u) << which;
+    auto const minimaps = enabledRects(layout, render::HudElementType::k_minimap);
+    auto const scores = enabledRects(layout, render::HudElementType::k_score);
+    ASSERT_EQ(minimaps.size(), 1u) << which;
+    ASSERT_EQ(scores.size(), 1u) << which;
+    render::HudRect const& q = queues[0];
+    EXPECT_GT(q.x, minimaps[0].x + minimaps[0].w) << which;
+    EXPECT_LT(q.x + q.w, scores[0].x) << which;
+    EXPECT_FLOAT_EQ(q.y + q.h, scores[0].y + scores[0].h) << which;
+}
+
+TEST(DefaultQueueLineTest, SpectatorLayoutHoldsOneQueueBetweenMinimapAndScore) {
+    expectQueueBetweenMinimapAndScore(
+        render::parseHudLayout(spectatorHudLinesFromConfig(GameConfig{})), "spectator");
+}
+
+TEST(DefaultQueueLineTest, PlayerLayoutHoldsOneQueueBetweenMinimapAndScore) {
+    expectQueueBetweenMinimapAndScore(render::parseHudLayout(hudLinesFromConfig(GameConfig{})),
+                                      "player");
+}
+
+TEST(DefaultQueueLineTest, PlayerQueueClearsTheFpsAndPingAnchorsAndSitsAboveTheVoiceTimers) {
+    render::HudLayout const layout = render::parseHudLayout(hudLinesFromConfig(GameConfig{}));
+    auto const queues = enabledRects(layout, render::HudElementType::k_queue);
+    ASSERT_EQ(queues.size(), 1u);
+    render::HudRect const& q = queues[0];
+    auto const fps = enabledRects(layout, render::HudElementType::k_fps);
+    auto const ping = enabledRects(layout, render::HudElementType::k_ping);
+    ASSERT_FALSE(fps.empty());
+    ASSERT_FALSE(ping.empty());
+    for (render::HudRect const& anchor : {fps[0], ping[0]}) {
+        EXPECT_GT(q.y, anchor.y + 20.0f);
+    }
+    auto const timers = enabledRects(layout, render::HudElementType::k_voice_timers);
+    ASSERT_FALSE(timers.empty());
+    for (render::HudRect const& t : timers) EXPECT_LT(q.y + q.h, t.y);
+}
+
 TEST(HudStateInputFromTest, PlaybackPointsAtTheViewsPlaybackOnlyWhileActive) {
     SessionView view;
     view.replay_playback.active = false;
