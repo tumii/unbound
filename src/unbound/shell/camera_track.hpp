@@ -17,6 +17,10 @@
 
 // The authored camera track of a replay: the .track grammar, its parser and the pure evaluator
 // that turns recording time and the replay's agents into a camera pose and FOV.
+namespace unbound {
+struct GameMap;
+}
+
 namespace unbound::shell {
 
 /// \brief A camera key's rig: where its eye and target come from.
@@ -153,13 +157,17 @@ struct CameraTrackShot {
 ///   at_ns + blend_ns: prev = key k-1's rig, u = (recording_ns - at_ns) / blend_ns, w = u
 ///   (linear) or u*u*(3 - 2u) (smooth), and eye, target and fov are prev + (cur - prev) * w; when
 ///   only one of prev and cur exists it is used alone; when neither, nullopt. Then pose =
-///   lookAtCameraPose(eye, target) (nullopt from it: nullopt). Pure.
-/// \pre track came from parseCameraTrack; 0 <= agent_frac <= 1; default_fov_deg is finite;
+///   lookAtCameraPose(eye, target) (nullopt from it: nullopt). With a map, a `follow`, `orbit`
+///   or `chase` key's eye is ui::clippedTrackEye(*map, eye, target) before the blend, so a blend
+///   interpolates clipped eyes; `pose`, `look_at` and `pov` keys are never clipped. Without a
+///   map no eye is clipped. Pure.
+/// \pre track came from parseCameraTrack; a non-null `map` passes validateLayerOrder; 0 <=
+/// agent_frac <= 1; default_fov_deg is finite;
 ///   recording_ns >= the active key's at_ns implies world_tick is the tick shown at recording_ns.
 [[nodiscard]] std::optional<CameraTrackShot> cameraTrackShot(
     CameraTrack const& track, std::int64_t recording_ns, std::vector<PlayerState> const& agents,
     std::vector<ProjectileState> const& projectiles, TickPoint world_tick, double agent_frac,
-    double default_fov_deg);
+    double default_fov_deg, GameMap const* map = nullptr);
 
 /// \brief The agent whose first-person view the track asks for at `recording_ns`: the
 ///   pov_agent_id of the last key with at_ns <= recording_ns when that key is a pov key with an
