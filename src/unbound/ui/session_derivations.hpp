@@ -116,6 +116,13 @@ struct ChatOverlayLine {
 ///   glyph segment keeps its glyph (`HudTextSegment::glyph`) and resolves its colour by its tint
 ///   like a text segment. A `k_team_joined` line names its team with `k_team_names` (team 0:
 ///   "MERC").
+///   A run of N >= 2 adjacent events in `events` that are all `k_team_joined` with one
+///   `winner_team` other than `k_spectator_team`, one `received_at_ns`, and subjects with no
+///   `roster` entry (bots) yields one line: the text segment "<N> bots joined <name>" (name as the
+///   single k_team_joined line's, `k_team_names`, team 0 "MERC"), untinted, then a k_blank glyph,
+///   tone neutral, aged by the run's `received_at_ns`. Such a run of 1, a run mixing humans, teams
+///   or arrival times, and every other kind keep one line each. The fold runs before the
+///   `k_event_log_max_visible` cut.
 [[nodiscard]] std::vector<HudAnnouncement> eventLogFrom(
     std::vector<MatchEventTag> const& events, std::vector<AgentIdentity> const& roster,
     std::span<PlayerState const> others,
