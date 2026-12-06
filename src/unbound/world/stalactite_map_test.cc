@@ -64,7 +64,8 @@ struct P2 {
 // The values of one map from the generator's Contract table (metres, degrees), plus the test's own
 // choices marked as such.
 struct StalactiteSpec {
-    char const* name;  // the test-name suffix
+    /// The test-name suffix.
+    char const* name;
     char const* path;
     double half_extent;
     double roof;
@@ -73,7 +74,8 @@ struct StalactiteSpec {
     double flag_y;
     double flag_z;
     double lip_floor_below;
-    double low_ceiling_r;  // the "ceiling lower than over the flags" radius
+    /// The "ceiling lower than over the flags" radius.
+    double low_ceiling_r;
     double pool_r;
     double plateau_r_max;
     double plateau_z;
@@ -107,29 +109,38 @@ struct StalactiteSpec {
     double level_i_bound;
     int min_stones;
     int wide_per_half;
+    /// Arcs with a closed joint: an arc of two stones joined by its walk-through joint has none.
+    int closed_joint_arcs;
     double cliff_lo;
     double cliff_hi;
     double back_face_min;
     P2 wedge_centre;
     P2 wedge_apex;
     double wedge_bottom;
-    double box_half_x;  // the sight-line box rectangles and z band
+    /// The sight-line box rectangles and z band.
+    double box_half_x;
     double box_y0;
     double box_y1;
     double box_z0;
     double box_z1;
-    std::array<double, 4> bastion_rect;  // x0, x1, y0, y1
+    /// x0, x1, y0, y1.
+    std::array<double, 4> bastion_rect;
     double zone_z0;
     double zone_z1;
-    int spawn_points;    // per team, by the lattice rule; pairs_spawn is its square
-    int bastion_points;  // by the lattice rule on bastion_rect
+    /// Per team, by the lattice rule; pairs_spawn is its square.
+    int spawn_points;
+    /// By the lattice rule on bastion_rect.
+    int bastion_points;
     int pairs_bastion;
     int pairs_spawn;
-    double slope_y0;  // back slope rows
+    /// The back slope rows.
+    double slope_y0;
     double slope_y1;
-    double slope_x_from;  // x walk
+    /// The x walk.
+    double slope_x_from;
     double slope_x_to;
-    double rise_x_far;  // rise = floor at rise_x_far minus floor at rise_x_near
+    /// Rise = floor at rise_x_far minus floor at rise_x_near.
+    double rise_x_far;
     double rise_x_near;
     double rise_min;
     double rise_max;
@@ -187,6 +198,7 @@ constexpr StalactiteSpec k_stalactite{
     .level_i_bound = 274.95,
     .min_stones = 60,
     .wide_per_half = 4,
+    .closed_joint_arcs = 6,
     .cliff_lo = 170.0,
     .cliff_hi = 205.0,
     .back_face_min = 204.5,
@@ -264,6 +276,7 @@ constexpr StalactiteSpec k_stalactite_s{
     .level_i_bound = 183.28,
     .min_stones = 40,
     .wide_per_half = 3,
+    .closed_joint_arcs = 4,
     .cliff_lo = 113.33,
     .cliff_hi = 136.67,
     .back_face_min = 136.17,
@@ -1839,9 +1852,8 @@ TEST_P(StalactiteMapTest, SmokeEverySuitWalksOutThroughEveryWalkThroughJoint) {
 
 TEST_P(StalactiteMapTest, SmokeEverySuitWalkingOutMidArcIsHeldByTheRing) {
     std::vector<double> const joints = jointAngles(false, 0.5);
-    // An arc of two stones joined by its walk-through joint has no closed joint.
-    ASSERT_FALSE(joints.empty()) << "some arc has a closed joint";
-    ASSERT_LE(joints.size(), 6u) << "at most one closed joint per arc";
+    ASSERT_EQ(joints.size(), static_cast<std::size_t>(spec().closed_joint_arcs))
+        << "one closed joint per arc that has one";
     for (suit::SuitType const t :
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         for (double const theta : joints) {
@@ -1855,9 +1867,8 @@ TEST_P(StalactiteMapTest, SmokeEverySuitWalkingOutMidArcIsHeldByTheRing) {
 
 TEST_P(StalactiteMapTest, SmokeEverySuitWalkingAtAStoneJointOnEachArcIsHeldByTheRing) {
     std::vector<double> const joints = jointAngles(false, 0.25);
-    // An arc of two stones joined by its walk-through joint has no closed joint.
-    ASSERT_FALSE(joints.empty()) << "some arc has a closed joint";
-    ASSERT_LE(joints.size(), 6u) << "at most one closed joint per arc";
+    ASSERT_EQ(joints.size(), static_cast<std::size_t>(spec().closed_joint_arcs))
+        << "one closed joint per arc that has one";
     for (suit::SuitType const t :
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         for (double const theta : joints) {
