@@ -21,6 +21,8 @@
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/peer.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
+#include "src/unbound/render/speed_unit.hpp"
+#include "src/unbound/render/view_state.hpp"
 #include "src/unbound/replay/reader.hpp"
 #include "src/unbound/replay/recording_session.hpp"
 #include "src/unbound/replay/replay_format.hpp"
@@ -28,15 +30,19 @@
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/server/server_command.hpp"
 #include "src/unbound/session/command_rules.hpp"
+#include "src/unbound/session/session_world.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/ui/session_derivations.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/map_catalog.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/game/match_event.hpp"
 #include "unbound/game/rule_settings.hpp"
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/flag.hpp"
@@ -127,6 +133,13 @@ class HostCommandsTest : public ::testing::Test {
         EXPECT_FALSE(o.mode_changed);
         EXPECT_FALSE(o.ego_forced);
         EXPECT_FALSE(o.ego_spectated);
+    }
+
+    /// The team of `agent`'s body in the host's world, or nullopt without a body.
+    std::optional<std::uint8_t> bodyTeam(std::uint64_t agent) const {
+        for (PlayerState const& p : m_host.state().agents)
+            if (p.spawn.agent_id == agent) return p.spawn.team_id;
+        return std::nullopt;
     }
 
     std::vector<std::uint64_t> rosterIds() const {
@@ -616,13 +629,22 @@ TEST_F(HostCommandsTest, KickOfARosterBotRemovesItsEntryAndBody) {
     expectOneBodyPerRosterEntry();
 }
 
+TEST_F(HostCommandsTest, KickOfARosterBotSendsNoLine) {
+    addBots(2);
+    (void)localLines();
+    (void)run(KickCommand{.agent_id = m_roster[0].agent_id});
+    EXPECT_TRUE(localLines().empty());
+}
+
 TEST_F(HostCommandsTest, KickOfAnIdThatIsNoAgentChangesNothing) {
     addBots(2);
     std::vector<std::uint64_t> const ids = rosterIds();
+    (void)localLines();
     HostCommandOutcome const o = run(KickCommand{.agent_id = 987'654'321});
     expectNoFlags(o);
     EXPECT_EQ(rosterIds(), ids);
     expectOneBodyPerRosterEntry();
+    EXPECT_EQ(localLines(), std::vector<std::string>{std::string(k_kick_gone_line)});
 }
 
 // --- MoveTeamCommand / SpectateCommand ----------------------------------------------------
@@ -663,10 +685,47 @@ TEST_F(HostCommandsTest, SpectateOfAnIdThatIsNoAgentForcesNothing) {
 TEST_F(HostCommandsTest, MoveTeamOfAnIdThatIsNoAgentForcesNothing) {
     addBots(2);
     std::vector<std::uint64_t> const ids = rosterIds();
+    (void)localLines();
     HostCommandOutcome const o = run(MoveTeamCommand{.agent_id = 987'654'321, .team = 2});
     expectNoFlags(o);
     EXPECT_EQ(rosterIds(), ids);
     expectOneBodyPerRosterEntry();
+    EXPECT_EQ(localLines(), std::vector<std::string>{moveRefusedLine(2)});
+}
+
+TEST_F(HostCommandsTest, MoveTeamOfARosterBotSendsNoLine) {
+    addBots(1);
+    (void)localLines();
+    (void)run(MoveTeamCommand{.agent_id = m_roster[0].agent_id, .team = 2});
+    EXPECT_TRUE(localLines().empty());
+}
+
+// --- bots added after a mode change sit on teams the running mode has -----------------------
+
+TEST_F(HostCommandsTest, SpawnBotsAfterAModeChangePlacesBodiesOnTheResolvedTeam) {
+    std::uint8_t const team = 2;
+    (void)run(SetModeCommand{.kind = ModeKind::k_roam});
+    ASSERT_LT(m_mode_rules.team_count, team) << "test setup: the mode must lack the team";
+    (void)run(SpawnBotsCommand{.team = team, .count = 2, .suit = std::nullopt});
+    ASSERT_EQ(m_roster.size(), 2U);
+    for (BotEntry const& e : m_roster) {
+        EXPECT_EQ(e.team, team);
+        EXPECT_EQ(bodyTeam(e.agent_id),
+                  std::optional<std::uint8_t>{resolveBotTeam(team, m_mode_rules.team_count)});
+    }
+}
+
+TEST_F(HostCommandsTest, MoveTeamOfARosterBotAfterAModeChangePlacesItOnTheResolvedTeam) {
+    std::uint8_t const team = 2;
+    addBots(1, 1);
+    (void)run(SetModeCommand{.kind = ModeKind::k_roam});
+    ASSERT_LT(m_mode_rules.team_count, team) << "test setup: the mode must lack the team";
+    ASSERT_EQ(m_roster.size(), 1U);
+    (void)run(MoveTeamCommand{.agent_id = m_roster[0].agent_id, .team = team});
+    ASSERT_EQ(m_roster.size(), 1U);
+    EXPECT_EQ(m_roster[0].team, team);
+    EXPECT_EQ(bodyTeam(m_roster[0].agent_id),
+              std::optional<std::uint8_t>{resolveBotTeam(team, m_mode_rules.team_count)});
 }
 
 TEST_F(HostCommandsTest, SpectateOfARosterBotLeavesTheRosterUntouched) {
@@ -1325,6 +1384,112 @@ TEST(HostRuleSettingChatTest, SmokeAStoredSettingTakesEffectAtTheNextMap) {
     EXPECT_TRUE(startsWithLine(listed, k_server_chat_agent_id,
                                "settings: score_limit " + ruleSettingText(score, next)));
     EXPECT_FALSE(anyContains(listed, "(next map"));
+}
+
+// --- Smoke: a joiner's event log folds a /bot spawn into one line ---------------------------
+
+// A hosted tdm session over the loopback link with one joiner on team 2. The host types
+// `/bot spawn 1 4` (postLocalChat), the session thread runs the queued command through
+// executeHostCommand, and the joiner's received match events, all stamped with the one arrival time
+// of that pump, go through the same eventLogFrom the shell calls.
+TEST(HostCommandsSmokeTest, AJoinersEventLogShowsOneLineForABotSpawn) {
+    GameMap const flat = makeFlatMap();
+    LoopbackLink link;
+    GameHost host(
+        flat, WorldState{}, &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    replay::RecordingSession recording(replay::Role::k_server, replaySettings());
+    recording.beginMap("flat", 0);
+    ModeRules const configured = rulesFor(ModeKind::k_tdm);
+    RuleOverlay rule_overlay;
+    std::string running_preset;
+    ModeRules mode_rules = configured;
+    host.setModeRules(mode_rules);
+
+    Channel* joiner = &link.client();
+    ReliableStream stream;
+    std::int64_t now_ticks = 0;
+    std::vector<MatchEventData> received;
+    auto const pump = [&](int ticks) {
+        for (int t = 0; t < ticks; ++t) {
+            for (std::vector<std::byte>& out : stream.drainOutgoing(++now_ticks)) {
+                joiner->send(std::move(out));
+            }
+            link.advance();
+            host.poll();
+            host.tick();
+            link.advance();
+            std::vector<std::vector<std::byte>> inner;
+            for (auto& [from, dg] : joiner->receive()) {
+                try {
+                    stream.unwrap(std::move(dg), &inner);
+                } catch (std::exception const&) {
+                }
+            }
+            for (std::vector<std::byte> const& dg : inner) {
+                if (messageType(dg) == MessageType::k_match_event) {
+                    received.push_back(decodeMatchEvent(dg));
+                } else if (messageType(dg) == MessageType::k_welcome &&
+                           decodeWelcomeAgentId(dg) == k_unspawned_agent_id) {
+                    joiner->send(encodeSpawnRequest(
+                        SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
+                }
+            }
+        }
+    };
+    joiner->send(encodeHello());
+    stream.send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, 2}));
+    pump(20);
+    received.clear();
+
+    std::vector<BotEntry> roster;
+    std::optional<GameMap> owned_map;
+    GameMap const* active_map = &flat;
+    std::string map_stem = "flat";
+    MovementConstraint constraint{};
+    std::mt19937 bot_rng{7};
+    HostCommandTarget target{
+        .host = host,
+        .roster = roster,
+        .owned_map = owned_map,
+        .active_map = active_map,
+        .map_stem = map_stem,
+        .mode_rules = mode_rules,
+        .configured_rules = configured,
+        .ctf_overtime_min = 7,
+        .rule_overlay = rule_overlay,
+        .running_preset = running_preset,
+        .constraint = constraint,
+        .bot_rng = bot_rng,
+        .spawn_hold = NanosecondI64{},
+        .log_tag = "test",
+        .replay = recording,
+        .replay_fidelity = replay::Fidelity::k_low,
+    };
+    host.postLocalChat(ChatScope::k_all, "/bot spawn 1 4");
+    std::vector<PendingCommand> const pending = host.takePendingCommands();
+    ASSERT_EQ(pending.size(), 1U) << "test setup: the chat line queued no command";
+    (void)executeHostCommand(target, pending[0]);
+    ASSERT_EQ(roster.size(), 4U);
+    pump(10);
+
+    std::int64_t const arrival_ns = 1'000'000'000;
+    std::vector<MatchEventTag> tags;
+    for (MatchEventData const& e : received) tags.push_back(MatchEventTag{e, arrival_ns});
+    std::vector<HudAnnouncement> const log = ui::eventLogFrom(
+        tags, {}, {}, {}, {}, 0, 0, render::SpeedUnit::k_kmh, arrival_ns, ColorPalette{});
+
+    std::string const joined = " joined " + std::string(k_team_names[1]);
+    std::string const folded = "4 bots" + joined;
+    int folded_lines = 0;
+    for (HudAnnouncement const& line : log) {
+        std::string text;
+        for (HudTextSegment const& seg : line.segments) text += seg.text;
+        if (text == folded) ++folded_lines;
+        EXPECT_EQ(text.find(joined) != std::string::npos, text == folded)
+            << "a bot join outside the folded line: " << text;
+    }
+    EXPECT_EQ(folded_lines, 1);
 }
 
 }  // namespace

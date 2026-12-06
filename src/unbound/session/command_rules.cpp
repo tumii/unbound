@@ -9,8 +9,13 @@
 
 #include "src/unbound/rules/slice_wars.hpp"
 #include "src/unbound/server/flag_presence.hpp"
+#include "src/unbound/world/team_palette.hpp"
 
 namespace unbound {
+
+std::string moveRefusedLine(std::uint8_t team) {
+    return "could not move that player to " + teamDisplayName(team);
+}
 
 bool mapHostsSliceWars(GameMap const& map) { return !sliceWarsLayoutError(map).has_value(); }
 
