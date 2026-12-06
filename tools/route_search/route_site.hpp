@@ -42,6 +42,8 @@ inline constexpr double k_body_side_z_mm = 900.0;
 inline constexpr double k_body_side_mm = 500.0;
 /// \brief Flood seed cells have s at most this many cells.
 inline constexpr int k_seed_cells_s = 1;
+// ISSUE 26-12-06-24 the access-fan flood ignores the flag line rule; the advent raindance clip
+// predates it
 /// \brief Flood seed cells have |dz| at most this many cells (the touch cylinder).
 inline constexpr int k_seed_cells_dz = 3;
 /// \brief Most bearings one gate sector covers (90 deg).
