@@ -13,6 +13,17 @@ package(default_visibility = [
 ])
 
 cc_library(
+    name = "bot_limit",
+    hdrs = ["bot_limit.hpp"],
+)
+
+cc_library(
+    name = "team_playable",
+    hdrs = ["team_playable.hpp"],
+    deps = [":game_mode"],
+)
+
+cc_library(
     name = "arm",
     hdrs = ["arm.hpp"],
     deps = [
@@ -711,6 +722,17 @@ cc_test(
     srcs = ["poll_state_test.cc"],
     deps = [
         ":poll_state",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "team_playable_test",
+    srcs = ["team_playable_test.cc"],
+    deps = [
+        ":game_mode",
+        ":team_playable",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

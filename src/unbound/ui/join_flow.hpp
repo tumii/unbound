@@ -17,6 +17,7 @@
 #include "unbound/game/player_role.hpp"
 #include "unbound/game/round_roster.hpp"
 #include "unbound/game/suit_cap.hpp"
+#include "unbound/game/team_playable.hpp"
 #include "unbound/state/agent.hpp"
 
 // The join funnel: a session joins bodiless, in the map overview, and walks one
@@ -56,16 +57,7 @@ struct JoinFunnel {
     std::optional<PlayerRole> role;
 };
 
-/// \brief Whether `team_id` is a team a player may actually be PLAYED on under this
-///   team count -- the client-side mirror of GameServer::assignTeam's rule.
-/// \detail A mode with teams has no "no team" slot (team 0 is unreachable there), a
-///   mode without them has team 0 as its only option, and the spectator sentinel is
-///   never a team at all.
-[[nodiscard]] constexpr bool teamPlayable(std::uint8_t team_id, std::uint8_t team_count) {
-    if (team_id == k_spectator_team) return false;
-    if (team_count == 0) return team_id == 0;
-    return team_id >= 1 && team_id <= team_count;
-}
+using unbound::teamPlayable;
 
 /// \brief The funnel's current stage, derived from `funnel`'s fields alone.
 /// \detail k_watching when watching; else k_playing when has_body; else k_pick_team without a

@@ -24,6 +24,7 @@
 #include "src/unbound/world/map_catalog.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/game/bot_limit.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_event.hpp"
 #include "unbound/game/match_phase.hpp"
@@ -585,7 +586,7 @@ TEST(GameHostCommandsTest, ASameMapChangeRaisesTheWelcomeGeneration) {
 TEST(GameHostCommandsTest, APendingBotSpawnCountsAgainstTheCap) {
     Rig rig(egoWorld());
     rig.host.setModeRules(rulesFor(ModeKind::k_tdm));
-    rig.host.setCommandSessionFacts(30, false);
+    rig.host.setCommandSessionFacts(k_max_bots - 2, false);
     rig.host.postLocalChat(ChatScope::k_all, "/force bot spawn 1 2");
     (void)rig.host.takeLocalChat();
     rig.host.postLocalChat(ChatScope::k_all, "/force bot spawn 1 1");
@@ -594,7 +595,8 @@ TEST(GameHostCommandsTest, APendingBotSpawnCountsAgainstTheCap) {
     EXPECT_EQ(std::get<SpawnBotsCommand>(pending[0].command).count, 2);
     std::vector<ChatLine> const replies = rig.host.takeLocalChat();
     ASSERT_EQ(replies.size(), 1u);
-    EXPECT_EQ(replies[0].text, "bot limit is 32 (32 present)");
+    EXPECT_EQ(replies[0].text, "bot limit is " + std::to_string(k_max_bots) + " (" +
+                                   std::to_string(k_max_bots) + " present or queued)");
 }
 
 // ISSUE 26-11-07-01 Slice-wars map fact untested while slice wars is hidden
