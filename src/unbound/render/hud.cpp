@@ -2446,6 +2446,25 @@ void drawCenteredInRect(ImDrawList* draw_list, render::HudRect const& rect, char
                     IM_COL32(255, 255, 255, 255), text, font_px);
 }
 
+/// \brief Draws a `queue` element: its backdrop (bg, border) and one line centred in `rect`,
+///   "in queue: #<queue_position>" when queue_position > 0 else "spectating", followed by
+///   " | up next: <up_next_name>" when that is non-empty, in `color` at `font`, clipped to `rect`.
+void drawQueueElement(unbound::MatchHudView const& match, render::HudRect const& rect,
+                      render::HudElement const& e) {
+    ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
+    drawSpectatorBackdrop(draw_list, rect, e, colorU32(e.bg), colorU32(e.color));
+    std::string line = match.queue_position > 0
+                           ? "in queue: #" + std::to_string(match.queue_position)
+                           : std::string("spectating");
+    if (!match.up_next_name.empty()) line += " | up next: " + match.up_next_name;
+    ImVec2 const size = calcTextSizeAt(line.c_str(), e.font_px);
+    draw_list->PushClipRect(ImVec2(rect.x, rect.y), ImVec2(rect.x + rect.w, rect.y + rect.h), true);
+    addTextWithHalo(draw_list,
+                    ImVec2(rect.x + (rect.w - size.x) * 0.5f, rect.y + (rect.h - size.y) * 0.5f),
+                    colorU32(e.color), line.c_str(), e.font_px);
+    draw_list->PopClipRect();
+}
+
 /// \brief Draws a `transport` element: five buttons labelled "-30", "-5", a play triangle while
 ///   paused (the action a click takes) or two pause bars while playing, "+5", "+30".
 void drawTransportElement(PlaybackView const& playback, render::HudRect const& rect,
@@ -2549,7 +2568,8 @@ bool hudElementSceneGateOk(HudState const& hud_state, render::HudElement const& 
             return hud_state.world_hud && hud_state.playback != nullptr &&
                    hud_state.playback->active;
         case render::HudElementType::k_queue:
-            return false;
+            return hud_state.match != nullptr && hud_state.match->show &&
+                   hud_state.match->spectating;
         case render::HudElementType::k_eventlog:
             // Wider than the rest of the gameplay HUD: a spectator (world_hud, no gameplay_hud)
             // still watches the combat log.
@@ -2889,7 +2909,9 @@ void drawHudLayoutElements(HudState const& hud_state, ColorPalette const& palett
                 break;
             case render::HudElementType::k_chat:
             case render::HudElementType::k_voice_menu:
+                break;
             case render::HudElementType::k_queue:
+                drawQueueElement(*hud_state.match, rect, element);
                 break;
         }
     }
