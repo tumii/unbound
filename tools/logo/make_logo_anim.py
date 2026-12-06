@@ -10,7 +10,8 @@ Outputs of the plain run, generated from logo_anim.anim_svg():
 
 Usage:
   python3 tools/logo/make_logo_anim.py [--check]
-  python3 tools/logo/make_logo_anim.py --frame T OUT.svg
+  python3 tools/logo/make_logo_anim.py --frame T OUT.svg [--color HEX]
+  python3 tools/logo/make_logo_anim.py --still OUT.png [--color HEX] [--width 1920] [--height 1080]
   python3 tools/logo/make_logo_anim.py --stills DIR [--width 1280]
   python3 tools/logo/make_logo_anim.py --video [DIR] [--width 1920] [--height 1080] [--fps 60]
                                        [--hold-ms 1000] [--dry-run]
@@ -18,7 +19,11 @@ Usage:
 Without a mode flag the script writes the two outputs; --check writes nothing and exits 1 when
 a committed output differs from what the script writes or is missing, printing
 "stale: <path> (run tools/logo/make_logo_anim.py)" for each.
---frame writes the frame at T seconds, 1920x1080 on black. --stills writes DIR/still_MMMMM.png
+--frame writes the frame at T seconds, 1920x1080 on black. --still writes the finished logo
+(the frame at DURATION_S) on black as a PNG of --width x --height (default 1920x1080, each at
+least 16), creating OUT's parent directory. --color HEX ("#rrggbb" or "rrggbb") draws the glowing
+elements, glow included, in that colour instead of the animation's own; it is valid only with
+--still and --frame. --stills writes DIR/still_MMMMM.png
 (MMMMM the time in ms, five digits) at still_times(), each width x width * 9 / 16 on black.
 --video writes DIR/svg/frame_NNNNN.svg and DIR/frames/frame_NNNNN.png (RGBA, transparent
 background) for frame_times(), then DIR/unbound_logo_anim.mp4 (the frames over black, H.264
@@ -68,6 +73,16 @@ def still_times():
     return tuple(sorted(times))
 
 
+def parse_colour(text):
+    r"""\brief The colour `text` names, as "#rrggbb" in lowercase.
+    \detail Accepts "#rrggbb" or "rrggbb", hex digits in any case. Anything else (another length,
+    a non-hex digit, an empty string, "#rgb") raises ValueError("not a colour: <text>")."""
+    digits = text[1:] if text.startswith("#") else text
+    if len(digits) != 6 or any(c not in "0123456789abcdefABCDEF" for c in digits):
+        raise ValueError(f"not a colour: {text}")
+    return "#" + digits.lower()
+
+
 def _require(tool):
     r"""\brief Raises _UsageError when the host tool is not on the PATH."""
     if shutil.which(tool) is None:
@@ -90,6 +105,25 @@ def _write_stills(out_dir, width):
         if done.returncode != 0:
             sys.stderr.write(done.stderr.decode(errors="replace"))
             return 1
+    return 0
+
+
+def _write_still(out, width, height, glow):
+    r"""\brief Renders the finished logo, frame_svg(DURATION_S, width, height, BACKGROUND, glow),
+    to the PNG `out` through rsvg-convert, creating out's parent directory; returns 0, or 1 when
+    rsvg-convert fails (its stderr printed).
+    \detail Raises _UsageError when width or height is below 16 or rsvg-convert is missing."""
+    if width < 16 or height < 16:
+        raise _UsageError("--still needs a size of at least 16x16")
+    _require("rsvg-convert")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    done = subprocess.run(
+        ["rsvg-convert", "-w", str(width), "-h", str(height), "-o", str(out)],
+        input=logo_anim.frame_svg(logo_anim.DURATION_S, width, height, BACKGROUND, glow).encode(),
+        stderr=subprocess.PIPE, check=False)
+    if done.returncode != 0:
+        sys.stderr.write(done.stderr.decode(errors="replace"))
+        return 1
     return 0
 
 
@@ -214,6 +248,7 @@ def _run(argv):
     action.add_argument("--check", action="store_true")
     action.add_argument("--stills", metavar="DIR", type=pathlib.Path)
     action.add_argument("--frame", nargs=2, metavar=("T", "OUT.svg"))
+    action.add_argument("--still", metavar="OUT.png", type=pathlib.Path)
     action.add_argument("--video", nargs="?", metavar="DIR", type=pathlib.Path,
                         const=logo_anim.m.ROOT / "generated" / "logo_anim")
     parser.add_argument("--width", type=int)
@@ -221,7 +256,16 @@ def _run(argv):
     parser.add_argument("--fps", type=int, default=60)
     parser.add_argument("--hold-ms", type=int, default=1000)
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--color", metavar="HEX")
     args = parser.parse_args(argv[1:])
+    glow = None
+    if args.color is not None:
+        if args.frame is None and args.still is None:
+            raise _UsageError("--color needs --still or --frame")
+        try:
+            glow = parse_colour(args.color)
+        except ValueError as error:
+            raise _UsageError(f"--color: {error}") from None
     if args.frame is not None:
         try:
             t = float(args.frame[0])
@@ -229,8 +273,11 @@ def _run(argv):
             raise _UsageError(f"--frame: not a time in seconds: {args.frame[0]}") from None
         out = pathlib.Path(args.frame[1])
         out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(logo_anim.frame_svg(t, 1920, 1080, BACKGROUND))
+        out.write_text(logo_anim.frame_svg(t, 1920, 1080, BACKGROUND, glow))
         return 0
+    if args.still is not None:
+        return _write_still(args.still, 1920 if args.width is None else args.width, args.height,
+                            glow)
     if args.video is not None:
         return _write_video(args.video, 1920 if args.width is None else args.width, args.height,
                             args.fps, args.hold_ms, args.dry_run)
@@ -242,7 +289,8 @@ def _run(argv):
 def main(argv):
     r"""\brief The CLI: no mode flag writes outputs() and returns 0; --check returns 1 and prints
     "stale: <path> (run tools/logo/make_logo_anim.py)" per stale or missing output, else 0;
-    --video, --stills or --frame as in the usage; returns 0, 1 or 2."""
+    --video, --stills, --still or --frame as in the usage, --color as in the module docstring;
+    returns 0, 1 or 2."""
     try:
         return _run(argv)
     except _UsageError as error:
