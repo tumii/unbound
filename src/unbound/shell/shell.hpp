@@ -312,6 +312,7 @@ struct ShellOutputs {
 ///   them for the whole of routing; the HUD pointer and assembly's spectator layout from last
 ///   frame's death state (beginAssemblyFrame); the panel actions against last frame's
 ///   syncFunnelFromView; in.aim_world from last frame's cameras and slice.
+// ISSUE 26-12-06-22 the PlaybackKey mapping and the one-frame spectating lag are not stated
 [[nodiscard]] ShellOutputs stepShell(ShellState& state, FrameInputs const& in);
 
 /// \brief The agent whose first person the drawn shot shows, for whose side knowledge filters

@@ -66,6 +66,11 @@ Two mechanisms exist:
 | Replay playback speed: the time-scale bindings above read as playback keys (+/- change speed by 5 %, 0 skipped, down to -400 %; * is 100 % playing; / pauses) | (time-scale bindings) | Keypad |
 | Spectator: follow / free-fly toggle | `bind_spec_toggle_free` | F6 |
 | Spectator: next follow target | `bind_spec_next` | F7 |
+| Spectator, replay or live rewind: slower / faster (Shift: smaller step) | `bind_spec_slower` / `bind_spec_faster` | Q / E |
+| Spectator, replay or live rewind: pause / resume | `bind_spec_pause` | X |
+| Spectator, replay or live rewind: speed back to 100 % and play | `bind_spec_speed_reset` | Z |
+| Spectator: hide / show the whole HUD (plates, markers, build stamp included) | `bind_spec_hud` | R |
+| Spectator free fly: boost | `bind_spec_fly_boost` | Left Alt |
 | Spectator: next / previous player of team 1; Shift glides there | `bind_spec_next_team_1` / `bind_spec_prev_team_1` | Keypad 1 / Keypad 4 |
 | Spectator: next / previous player of team 2; Shift glides there | `bind_spec_next_team_2` / `bind_spec_prev_team_2` | Keypad 2 / Keypad 5 |
 | Spectator: whole-map top view; Shift glides up | `bind_spec_top_view` | Keypad 0 |
