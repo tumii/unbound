@@ -1401,6 +1401,13 @@ std::array<std::string, 64> defaultHudLines() {
     timers_d.timers = HudTimerSide::k_defense;
     lines[next++] = serializeHudElement(timers_d);
 
+    HudElement queue;
+    place(queue, HudElementType::k_queue, "queue", HudAnchor::k_top, -228.0f, 36.0f, 208.0f, 28.0f);
+    queue.pivot = HudAnchor::k_top_right;
+    queue.font_px = 13.0f;
+    queue.bg = HudColor{0, 0, 0, 0x70};
+    lines[next++] = serializeHudElement(queue);
+
     return lines;
 }
 
