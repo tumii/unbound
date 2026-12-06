@@ -99,6 +99,8 @@ struct AssemblyState {
     /// assembleFrame; read by activeHudLayout and updateHudPointer, so they see last frame's value
     /// until assembleFrame runs).
     bool follow_hud_active = false;
+    /// The spectator's HUD is hidden (bind_spec_hud); false again whenever the spectator HUD ends.
+    bool hud_hidden = false;
 };
 
 /// \brief The spectator HUD pointer of one frame.

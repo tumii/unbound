@@ -152,6 +152,8 @@ struct SpectatorKey {
 };
 /// \brief The toggle-view key: the next mouselook view (or the last one from the side view).
 struct ToggleView {};
+/// \brief The spectator's HUD hide/show key (bind_spec_hud): flips AssemblyState::hud_hidden.
+struct ToggleSpectatorHud {};
 /// \brief A direct view key: view `view` (0 first person, 1-3 the third-person ports).
 struct SelectView {
     int view = 0;
@@ -234,10 +236,11 @@ using ShellCommand = std::variant<
     KillCamInteract, SpawnNow, LatchSpawnRelease, CloseLoadoutScreen, SpawnScreenExit, OpenSettings,
     CloseSettings, ToggleLoadoutScreen, SelectLoadoutRow, Screenshot, ReplayKey, TimeScaleKey,
     PlaybackKey, CycleWindowMode, WindowResized, SuicideKey, RespawnKey, MapKey,
-    ToggleDebugSpectate, ToggleDebugOverlay, SpectatorKey, ToggleView, SelectView, SideView,
-    ChooseLoadout, PickTeam, AutoTeam, PickRole, Spectate, ConfirmRememberedSpawn, MapWheel, Wheel,
-    SpectatorClick, HudPress, MapPanStart, MapPanEnd, MapPress, MapRelease, MapPan, ScrubRelease,
-    SayVoiceLine, SendPollAction, ToggleMatchSummary, CloseMatchSummary, LeaveHighlight>;
+    ToggleDebugSpectate, ToggleDebugOverlay, SpectatorKey, ToggleView, ToggleSpectatorHud,
+    SelectView, SideView, ChooseLoadout, PickTeam, AutoTeam, PickRole, Spectate,
+    ConfirmRememberedSpawn, MapWheel, Wheel, SpectatorClick, HudPress, MapPanStart, MapPanEnd,
+    MapPress, MapRelease, MapPan, ScrubRelease, SayVoiceLine, SendPollAction, ToggleMatchSummary,
+    CloseMatchSummary, LeaveHighlight>;
 
 /// \brief The router's own state: the chat field and the voice menu.
 /// \detail `chat_opened_this_frame` is frame-local (beginRouteFrame clears it): set when a chat
@@ -479,7 +482,8 @@ void beginRouteFrame(RoutingState& state);
 ///     replay), settings closed, no ImGui text input, a non-repeat down: PlaybackKey per matching
 ///     playback binding, in this order: time_faster k_faster, time_slower k_slower, time_reset
 ///     k_reset, time_pause k_toggle_pause, replay_back k_back, replay_forward k_forward,
-///     replay_start k_start, replay_end k_end; `shift` is Shift held.
+///     replay_start k_start, replay_end k_end, then spec_slower k_slower, spec_faster k_faster,
+///     spec_pause k_toggle_pause, spec_speed_reset k_reset; `shift` is Shift held.
 ///   - k_window_mode: F11 or Alt+Enter down, not a repeat: CycleWindowMode.
 ///   - k_pixel_size: a pixel-size event differing from the window size: WindowResized.
 ///   - k_tutorial_respawn: the respawn key down in the tutorial, settings closed, not a repeat:
@@ -494,7 +498,8 @@ void beginRouteFrame(RoutingState& state);
 ///   - k_spectator_keys: a non-repeat down while spectating or in debug spectate, in play on a
 ///     mouselook backend, no
 ///     panel or chat field open: SpectatorKey per matching spec binding (Shift recorded), in
-///     binding order.
+///     binding order. While context.spectating and not context.debug_spectate, a key matching
+///     spec_hud adds ToggleSpectatorHud (after the spectator commands of the same key).
 ///   - k_view_keys: a non-repeat key down with no panel open and view_keys_allowed: ToggleView for
 ///     the toggle-view key, SelectView{0..3} for the direct view keys, in that order.
 ///   - k_side_view: the side-view key down, not a repeat, with no panel open and
