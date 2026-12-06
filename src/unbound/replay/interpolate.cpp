@@ -6,9 +6,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <unordered_map>
+#include <unordered_set>
 
 #include "unbound/common/interp.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/common/weapon/projectile_properties.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 
 namespace unbound::replay {
 
@@ -53,6 +56,26 @@ void interpolateAgent(PlayerState& out, PlayerState const& b, double f) {
     }
 }
 
+/// \brief Whether `projectile`, present only in the later world, is shown at result tick `tick`.
+bool showsBeforeSighting(ProjectileState const& projectile, TickPoint tick) {
+    return projectile.live.motion == ProjectileMotion::k_free &&
+           !isBeamProjectile(weapon::projectile(projectile.spawn.weapon)) &&
+           projectile.spawn.spawn_timestamp <= tick;
+}
+
+/// \brief `point` moved back along `velocity` by `back_ns` nanoseconds, each axis rounded to the
+/// mm.
+Vec3Point<ExactLength> extrapolateBack(Vec3Point<ExactLength> const& point,
+                                       Vec3<ExactSpeed> const& velocity, std::int64_t back_ns) {
+    auto const axis = [back_ns](ExactLength p, ExactSpeed v) {
+        double const p_mm = static_cast<double>(toMillimeters(p));
+        double const v_mm_s = static_cast<double>(v.numerical_value_in(mm / s));
+        return exactLengthFromMm(std::llround(p_mm - v_mm_s * static_cast<double>(back_ns) / 1e9));
+    };
+    return Vec3Point<ExactLength>{axis(point.x, velocity.x), axis(point.y, velocity.y),
+                                  axis(point.z, velocity.z)};
+}
+
 }  // namespace
 
 WorldState interpolateWorld(WorldState const& a, WorldState const& b, double f) {
@@ -80,6 +103,20 @@ WorldState interpolateWorld(WorldState const& a, WorldState const& b, double f) 
             lerpPoint(projectile.live.position, found->second->live.position, f);
         projectile.live.velocity =
             lerpVelocity(projectile.live.velocity, found->second->live.velocity, f);
+    }
+    if (b.tick > a.tick) {
+        std::unordered_set<std::uint64_t> a_ids;
+        for (ProjectileState const& projectile : a.projectiles) a_ids.insert(projectile.spawn.id);
+        std::int64_t const back_ns = toNanos(b.tick) - toNanos(out.tick);
+        for (ProjectileState const& projectile : b.projectiles) {
+            if (a_ids.contains(projectile.spawn.id) || !showsBeforeSighting(projectile, out.tick))
+                continue;
+            ProjectileState shown = projectile;
+            shown.live.position =
+                extrapolateBack(projectile.live.position, projectile.live.velocity, back_ns);
+            shown.live.prev_position = shown.live.position;
+            out.projectiles.push_back(shown);
+        }
     }
     for (std::size_t i = 0; i < out.flags.size() && i < b.flags.size(); ++i) {
         FlagState& flag = out.flags[i];

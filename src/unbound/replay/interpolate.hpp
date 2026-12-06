@@ -20,8 +20,13 @@ namespace unbound::replay {
 ///     `velocity` linear (rounded to the mm/s).
 ///   - For every flag index present in both where neither flag is `k_carried`: `position` linear,
 ///     rounded to the mm.
-///   Agents and projectiles only in `a` are kept unchanged; those only in `b` are absent. Every
-///   other field, `prev_position` included, is a's.
+///   Agents and projectiles only in `a` are kept unchanged; agents only in `b` are absent. A
+///   projectile only in `b` is absent, except when b.tick > a.tick, it is `k_free`, its weapon is
+///   not a beam kind (`isBeamProjectile(weapon::projectile(weapon))`) and its `spawn_timestamp`
+///   is at or before the result's tick: then it is appended after a's projectiles (in b's order)
+///   as b's copy with `position` = b's position minus b's velocity times (b.tick - result tick),
+///   each axis rounded to the mm, and `prev_position` = that position.
+///   Every other field of the result, `prev_position` of a projectile in both included, is a's.
 // ISSUE 26-12-06-17 a respawning agent is drawn travelling from its corpse; the dropped flag
 // vanishes
 [[nodiscard]] WorldState interpolateWorld(WorldState const& a, WorldState const& b, double f);
