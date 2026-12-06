@@ -4,7 +4,13 @@
 
 #include <fcntl.h>
 #include <gtest/gtest.h>
+
+#ifdef _WIN32
+#include <io.h>
+#include <sys/stat.h>
+#else
 #include <unistd.h>
+#endif
 
 #include <cstdio>
 #include <fstream>
@@ -345,21 +351,53 @@ TEST(CliArgsTest, ProfileFlagsCombineWithReplayInEitherOrder) {
     }
 }
 
-// Everything written to file descriptor 1 while `body` runs.
-// ISSUE 26-11-30-06 stdout capture is POSIX-only and ignores its errors
+#ifdef _WIN32
+int dupFd(int fd) { return _dup(fd); }
+int dup2Fd(int from, int to) { return _dup2(from, to); }
+int openForWrite(char const* path) {
+    return _open(path, _O_WRONLY | _O_CREAT | _O_TRUNC, _S_IREAD | _S_IWRITE);
+}
+int closeFd(int fd) { return _close(fd); }
+#else
+int dupFd(int fd) { return dup(fd); }
+int dup2Fd(int from, int to) { return dup2(from, to); }
+int openForWrite(char const* path) { return open(path, O_WRONLY | O_CREAT | O_TRUNC, 0600); }
+int closeFd(int fd) { return close(fd); }
+#endif
+
+// Everything written to file descriptor 1 while `body` runs. A failed dup, open or dup2 fails the
+// test (descriptor 1 left as it was) instead of returning an empty capture.
 std::string stdoutOf(std::function<void()> const& body) {
     std::string const path = ::testing::TempDir() + "/cli_args_test_stdout.txt";
     std::cout.flush();
     std::fflush(stdout);
-    int const saved = dup(1);
-    int const fd = open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
-    dup2(fd, 1);
-    close(fd);
+    int const saved = dupFd(1);
+    if (saved < 0) {
+        ADD_FAILURE() << "stdoutOf: dup(1) failed";
+        return {};
+    }
+    int const fd = openForWrite(path.c_str());
+    if (fd < 0) {
+        closeFd(saved);
+        ADD_FAILURE() << "stdoutOf: cannot open " << path;
+        return {};
+    }
+    if (dup2Fd(fd, 1) < 0) {
+        closeFd(fd);
+        closeFd(saved);
+        ADD_FAILURE() << "stdoutOf: dup2 onto descriptor 1 failed";
+        return {};
+    }
+    closeFd(fd);
     body();
     std::cout.flush();
     std::fflush(stdout);
-    dup2(saved, 1);
-    close(saved);
+    bool const restored = dup2Fd(saved, 1) >= 0;
+    closeFd(saved);
+    if (!restored) {
+        ADD_FAILURE() << "stdoutOf: restoring descriptor 1 failed";
+        return {};
+    }
     std::ifstream in(path);
     return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
 }
