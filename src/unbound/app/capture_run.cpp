@@ -47,10 +47,17 @@ void CaptureRun::renderFrameAudio(std::int64_t frame, SoundQueue* sounds, SoundS
 
 CaptureFrame CaptureRun::beginFrame(SnapshotBuffer<SessionView>* views, SoundQueue* sounds,
                                     SoundSceneQueue* scenes, ListenerPose const& listener) {
+    if (m_warmups_begun < k_capture_warmup_frames) {
+        ++m_warmups_begun;
+        m_in_warmup = true;
+        double const warmup_sub_tick = m_feed.showAt(recordingNs(0), views, sounds, scenes);
+        std::int64_t const warmup_now_ns = captureVideoNs(0, m_options.fps);
+        return {0, warmup_now_ns, k_capture_epoch_base_ns + warmup_now_ns, warmup_sub_tick, true};
+    }
     double const sub_tick = m_feed.showAt(recordingNs(m_frame), views, sounds, scenes);
     if (m_frame > 0) renderFrameAudio(m_frame - 1, sounds, scenes, listener);
     std::int64_t const now_ns = captureVideoNs(m_frame, m_options.fps);
-    return {m_frame, now_ns, k_capture_epoch_base_ns + now_ns, sub_tick};
+    return {m_frame, now_ns, k_capture_epoch_base_ns + now_ns, sub_tick, false};
 }
 
 bool CaptureRun::fail(std::string message) {
@@ -62,6 +69,10 @@ bool CaptureRun::fail(std::string message) {
 bool CaptureRun::endFrame(ScreenshotPixels const* shot, SnapshotBuffer<SessionView>* views,
                           SoundQueue* sounds, SoundSceneQueue* scenes,
                           ListenerPose const& listener) {
+    if (m_in_warmup) {
+        m_in_warmup = false;
+        return true;
+    }
     std::int64_t const frame = m_frame;
     std::string const index = std::to_string(frame);
     if (shot == nullptr) return fail("capture: frame " + index + " has no screenshot");

@@ -139,6 +139,10 @@ TEST(CaptureRunTest, ACaptureWritesEveryFrameAndTheAudio) {
     while (!run.done()) {
         ASSERT_LT(frames, run.frameCount()) << "the capture did not end after its last frame";
         CaptureFrame const frame = run.beginFrame(&fx.views, &fx.sounds, &fx.scenes, fx.listener);
+        if (frame.warmup) {
+            ASSERT_TRUE(run.endFrame(&pixels, &fx.views, &fx.sounds, &fx.scenes, fx.listener));
+            continue;
+        }
         EXPECT_EQ(frame.index, frames);
         EXPECT_EQ(frame.now_ns, captureVideoNs(frames, fx.options.fps));
         EXPECT_EQ(frame.epoch_now_ns, k_capture_epoch_base_ns + frame.now_ns);
@@ -164,9 +168,18 @@ TEST(CaptureRunTest, ACaptureWritesEveryFrameAndTheAudio) {
                                  " ms of video) and audio.wav in " + fx.dir.string());
 }
 
+// Runs `run`'s k_capture_warmup_frames leading warm-up frames, which write nothing.
+void skipWarmups(CaptureRun& run, Fixture& fx) {
+    for (int i = 0; i < k_capture_warmup_frames; ++i) {
+        (void)run.beginFrame(&fx.views, &fx.sounds, &fx.scenes, fx.listener);
+        ASSERT_TRUE(run.endFrame(nullptr, &fx.views, &fx.sounds, &fx.scenes, fx.listener));
+    }
+}
+
 TEST(CaptureRunTest, AShotOfTheWrongSizeFailsTheCapture) {
     Fixture fx("wrong_size");
     CaptureRun run = fx.run();
+    skipWarmups(run, fx);
     ScreenshotPixels const small = shot(32, 32);
     (void)run.beginFrame(&fx.views, &fx.sounds, &fx.scenes, fx.listener);
     EXPECT_FALSE(run.endFrame(&small, &fx.views, &fx.sounds, &fx.scenes, fx.listener));
@@ -179,6 +192,7 @@ TEST(CaptureRunTest, AShotOfTheWrongSizeFailsTheCapture) {
 TEST(CaptureRunTest, AMissingShotFailsTheCapture) {
     Fixture fx("null_shot");
     CaptureRun run = fx.run();
+    skipWarmups(run, fx);
     ScreenshotPixels const pixels = shot(64, 64);
     (void)run.beginFrame(&fx.views, &fx.sounds, &fx.scenes, fx.listener);
     ASSERT_TRUE(run.endFrame(&pixels, &fx.views, &fx.sounds, &fx.scenes, fx.listener));
@@ -195,6 +209,7 @@ TEST(CaptureRunTest, AFrameThatCannotBeWrittenFailsTheCapture) {
     CaptureRun run = fx.run();
     fs::remove_all(fx.dir);
     std::ofstream(fx.dir) << "x";
+    skipWarmups(run, fx);
     ScreenshotPixels const pixels = shot(64, 64);
     (void)run.beginFrame(&fx.views, &fx.sounds, &fx.scenes, fx.listener);
     EXPECT_FALSE(run.endFrame(&pixels, &fx.views, &fx.sounds, &fx.scenes, fx.listener));

@@ -117,7 +117,10 @@ TEST(SlowmoTrackSmokeTest, ACaptureWithTheExamplesSpeedKeysRunsToTheRemappedCoun
     std::int64_t last_position = 0;
     while (!run.done()) {
         ASSERT_LT(frames, run.frameCount()) << "the capture did not end after its last frame";
-        (void)run.beginFrame(&views, &sounds, &scenes, listener);
+        if (run.beginFrame(&views, &sounds, &scenes, listener).warmup) {
+            ASSERT_TRUE(run.endFrame(&pixels, &views, &sounds, &scenes, listener));
+            continue;
+        }
         std::int64_t const position = views.readShared()->replay_playback.position_ns;
         if (frames > 0) EXPECT_GE(position, last_position) << "frame " << frames;
         last_position = position;
