@@ -166,6 +166,19 @@ TEST(SceneReplayRules, NoWarmupNoCapOtherwiseThePreset) {
     }
 }
 
+// parseSceneReplayArgs checks scores, the clock and carries against rulesFor while the run hosts
+// sceneReplayRules: the four fields those checks read must agree for every mode.
+TEST(SceneReplayRules, TheFieldsTheArgumentChecksReadEqualThePresetsForEveryMode) {
+    for (ModeKind const mode : k_all_mode_kinds) {
+        ModeRules const run = sceneReplayRules(mode);
+        ModeRules const preset = rulesFor(mode);
+        EXPECT_EQ(run.team_count, preset.team_count) << modeName(mode);
+        EXPECT_EQ(run.scoring, preset.scoring) << modeName(mode);
+        EXPECT_EQ(run.score_limit, preset.score_limit) << modeName(mode);
+        EXPECT_EQ(run.time_limit_s, preset.time_limit_s) << modeName(mode);
+    }
+}
+
 TEST(SceneAgentIdentity, SetFieldsAreTaken) {
     SceneAgentSpec spec;
     spec.suit = suit::SuitType::k_medium;
