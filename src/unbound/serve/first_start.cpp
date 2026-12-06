@@ -95,7 +95,7 @@ std::optional<std::string> createPlayerSet(std::string const& dir, std::string c
     if (!std::ranges::all_of(suit_rgb, isChannel) || !std::ranges::all_of(effect_rgb, isChannel)) {
         return std::nullopt;
     }
-    GameConfig config = loadGameConfigNamedSet(dir, std::string(k_protected_config_name));
+    GameConfig config = freshPlayerConfig(dir);
     config.player_name = trimmed;
     config.player_color_r = suit_rgb[0];
     config.player_color_g = suit_rgb[1];
@@ -172,6 +172,18 @@ GameConfig applyKeyScheme(GameConfig config, GameConfig const& defaults, KeySche
         config.jet_down_enabled = false;
         config.attach_mode = "hold";
         config.attach_with_ski = true;
+    }
+    return config;
+}
+
+GameConfig applyVeteranSetup(GameConfig config, GameConfig const& tutorial,
+                             GameConfig const& defaults) {
+    config.tutorial_completed = true;
+    if (domainDiffers(ConfigSection::k_loadouts, config, tutorial)) return config;
+    for (FieldDescriptor const& descriptor : fieldDescriptors()) {
+        if (descriptor.section == ConfigSection::k_loadouts) {
+            copyField(descriptor.spec, config, defaults);
+        }
     }
     return config;
 }
