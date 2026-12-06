@@ -97,6 +97,7 @@ configs/*.cfg
 !configs/default.*.cfg
 !configs/rabbit.server.cfg
 !configs/ftdm.server.cfg
+!configs/tutorial.loadouts.cfg
 !configs/no.hud.cfg
 !configs/video.hud.cfg
 !configs/pov.hud.cfg

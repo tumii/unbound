@@ -51,6 +51,7 @@ cc_library(
         "//unbound/game:deployable_choice",
         "//unbound/common:weapon",
         "//src/unbound/config",
+        "//src/unbound/config:player_set",
         "//src/unbound/net",
         "//src/unbound/net:messages",
         "//src/unbound/overview",
@@ -315,7 +316,10 @@ cc_test(
 cc_test(
     name = "config_server_test",
     srcs = ["config_server_test.cc"],
-    data = [":info.html"],
+    data = [
+        ":info.html",
+        "//configs:default_cfgs",
+    ],
     tags = ["requires-network"],
     deps = [
         ":first_start",
@@ -334,6 +338,7 @@ cc_test(
         "//src/unbound/replay:playback",
         "//src/unbound/replay:recording_session",
         "//src/unbound/config:loadout_config",
+        "//src/unbound/config:player_set",
         "//src/unbound/route",
         "//src/unbound/route:file",
         "//src/unbound/sync:serialization",
