@@ -96,6 +96,7 @@
 #include "src/unbound/replay/recording_session.hpp"
 #include "src/unbound/replay/replay_codec.hpp"
 #include "src/unbound/replay/replay_format.hpp"
+#include "src/unbound/replay/round_backfill.hpp"
 #include "src/unbound/replay/time_remap.hpp"
 #include "src/unbound/rules/slice_wars.hpp"
 #include "src/unbound/rules/spawn_state.hpp"
@@ -655,14 +656,19 @@ int main(int argc, char** argv) {
         std::printf("[tutorial] --tutorial needs local play -- ignored\n");
     }
     if (tutorial_active) render3d = false;
-    // --replay FILE: the whole file is read and indexed before the window
+    // --replay FILE: the whole file is read, its rounds back-filled and indexed before the window
     // opens, and the map comes from its header. A replay is watched with the spectator cameras,
     // which only the 3D backend has, so it launches in 3D whenever this build links it.
     bool const replay_mode = net.mode == NetMode::k_replay;
     std::optional<unbound::replay::ReplayReader> replay_reader;
     if (replay_mode) {
         try {
-            replay_reader.emplace(unbound::replay::decodeReplay(readReplayFile(net.replay_path)));
+            unbound::replay::BackfillResult filled = unbound::replay::backfillRounds(
+                unbound::replay::decodeReplay(readReplayFile(net.replay_path)));
+            std::printf("[replay] back-filled %zu rounds (%zu insertions)\n",
+                        filled.stats.seen_rounds + filled.stats.unseen_rounds,
+                        filled.stats.insertions);
+            replay_reader.emplace(std::move(filled.replay));
         } catch (std::exception const& e) {
             std::printf("replay: %s: %s\n", net.replay_path.c_str(), e.what());
             return 1;
