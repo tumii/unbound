@@ -238,6 +238,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":solid_set",
+        ":flag_line",
         ":melee_line",
         ":types",
         "//src/unbound/world:floor_under",

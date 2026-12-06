@@ -687,7 +687,7 @@ TEST(ResolveFlagTouchesTest, EnemyWithGrenadeArmGrabsAHomeFlag) {
     next.flags = {homeFlag(1, 0.0, 0.0, 0.0)};
 
     WorldStepEvents events;
-    resolveFlagTouches(&next, &events);
+    resolveFlagTouches(flatFloor(), &next, &events);
 
     ASSERT_EQ(next.flags.size(), 1u);
     EXPECT_EQ(next.flags[0].live.phase, FlagPhase::k_carried);
@@ -714,7 +714,7 @@ TEST(ResolveFlagTouchesTest, EnemyWithProtectorArmGrabsAndKeepsTheProtectorAsIts
     next.agents = {enemy};
     next.flags = {homeFlag(1, 0.0, 0.0, 0.0)};
 
-    resolveFlagTouches(&next, nullptr);
+    resolveFlagTouches(flatFloor(), &next, nullptr);
 
     ASSERT_EQ(next.flags.size(), 1u);
     EXPECT_EQ(next.flags[0].live.phase, FlagPhase::k_carried);
@@ -732,7 +732,7 @@ TEST(ResolveFlagTouchesTest, WeaponOrGrappleArmNeverGrabs) {
         next.agents = {enemy};
         next.flags = {homeFlag(1, 0.0, 0.0, 0.0)};
 
-        resolveFlagTouches(&next, nullptr);
+        resolveFlagTouches(flatFloor(), &next, nullptr);
 
         EXPECT_EQ(next.flags[0].live.phase, FlagPhase::k_home) << static_cast<int>(item);
         EXPECT_EQ(next.agents[0].live.arm.item, item) << static_cast<int>(item);
@@ -748,7 +748,7 @@ TEST(ResolveFlagTouchesTest, TeamZeroAgentGrabsAnyFlag) {
     next.agents = {agent};
     next.flags = {homeFlag(1, 0.0, 0.0, 0.0)};
 
-    resolveFlagTouches(&next, nullptr);
+    resolveFlagTouches(flatFloor(), &next, nullptr);
 
     EXPECT_EQ(next.flags[0].live.phase, FlagPhase::k_carried);
     EXPECT_EQ(next.flags[0].live.holder, 1u);
@@ -764,7 +764,7 @@ TEST(ResolveFlagTouchesTest, OwnTeamAtOwnHomeFlagDoesNothing) {
     next.flags = {homeFlag(1, 0.0, 0.0, 0.0)};
 
     WorldStepEvents events;
-    resolveFlagTouches(&next, &events);
+    resolveFlagTouches(flatFloor(), &next, &events);
 
     EXPECT_EQ(next.flags[0].live.phase, FlagPhase::k_home);
     EXPECT_EQ(next.agents[0].live.arm.item, ArmItem::k_grenade);
@@ -784,7 +784,7 @@ TEST(ResolveFlagTouchesTest, OwnTeamReturnsItsOwnDroppedFlagByTouch) {
     next.flags = {flag};
 
     WorldStepEvents events;
-    resolveFlagTouches(&next, &events);
+    resolveFlagTouches(flatFloor(), &next, &events);
 
     ASSERT_EQ(next.flags.size(), 1u);
     EXPECT_EQ(next.flags[0].live.phase, FlagPhase::k_home);
@@ -807,7 +807,7 @@ TEST(ResolveFlagTouchesTest, FlyingFlagIsCaughtByAnEnemy) {
     next.flags = {flag};
 
     WorldStepEvents events;
-    resolveFlagTouches(&next, &events);
+    resolveFlagTouches(flatFloor(), &next, &events);
 
     EXPECT_EQ(next.flags[0].live.phase, FlagPhase::k_carried);
     EXPECT_EQ(next.flags[0].live.holder, 1u);
@@ -828,7 +828,7 @@ TEST(ResolveFlagTouchesTest, DeadOrSpawnHeldAgentsDoNothing) {
         dead.live.vitals.armor = 0;
         next.agents = {dead};
         next.flags = {homeFlag(1, 0.0, 0.0, 0.0)};
-        resolveFlagTouches(&next, nullptr);
+        resolveFlagTouches(flatFloor(), &next, nullptr);
         EXPECT_EQ(next.flags[0].live.phase, FlagPhase::k_home);
     }
     {
@@ -839,7 +839,7 @@ TEST(ResolveFlagTouchesTest, DeadOrSpawnHeldAgentsDoNothing) {
         held.live.vitals.spawn_hold_remaining_ns = 1'000'000'000 * ns;
         next.agents = {held};
         next.flags = {homeFlag(1, 0.0, 0.0, 0.0)};
-        resolveFlagTouches(&next, nullptr);
+        resolveFlagTouches(flatFloor(), &next, nullptr);
         EXPECT_EQ(next.flags[0].live.phase, FlagPhase::k_home);
     }
 }
@@ -858,7 +858,7 @@ TEST(ResolveFlagTouchesTest, OverchargedAgentDoesNotGrabAnEnemyHomeFlag) {
     next.flags = {homeFlag(1, 0.0, 0.0, 0.0)};
 
     WorldStepEvents events;
-    resolveFlagTouches(&next, &events);
+    resolveFlagTouches(flatFloor(), &next, &events);
 
     EXPECT_EQ(next.flags[0].live.phase, FlagPhase::k_home);
     EXPECT_EQ(next.agents[0].live.arm.item, ArmItem::k_grenade);
@@ -879,7 +879,7 @@ TEST(ResolveFlagTouchesTest, OverchargedAgentDoesNotReturnItsOwnDroppedFlag) {
     next.flags = {flag};
 
     WorldStepEvents events;
-    resolveFlagTouches(&next, &events);
+    resolveFlagTouches(flatFloor(), &next, &events);
 
     EXPECT_EQ(next.flags[0].live.phase, FlagPhase::k_dropped);
     EXPECT_TRUE(events.flags.empty());
@@ -896,7 +896,7 @@ TEST(ResolveFlagTouchesTest, TheSameTouchGrabsOnceOverchargeHasExpired) {
     next.agents = {enemy};
     next.flags = {homeFlag(1, 0.0, 0.0, 0.0)};
 
-    resolveFlagTouches(&next, nullptr);
+    resolveFlagTouches(flatFloor(), &next, nullptr);
 
     EXPECT_EQ(next.flags[0].live.phase, FlagPhase::k_carried);
     EXPECT_EQ(next.flags[0].live.holder, 1u);
@@ -919,7 +919,7 @@ TEST(ResolveFlagTouchesTest, CaptureAtTheOwnHomeStandReturnsTheCarriedFlagAndCre
     next.flags = {own_flag, enemy_flag};
 
     WorldStepEvents events;
-    resolveFlagTouches(&next, &events);
+    resolveFlagTouches(flatFloor(), &next, &events);
 
     ASSERT_EQ(next.flags.size(), 2u);
     EXPECT_EQ(next.flags[0].live.phase, FlagPhase::k_home)
@@ -957,7 +957,7 @@ TEST(ResolveFlagTouchesTest, CaptureIsRefusedWhileTheOwnFlagIsAway) {
         next.flags = {own_flag, enemy_flag};
 
         WorldStepEvents events;
-        resolveFlagTouches(&next, &events);
+        resolveFlagTouches(flatFloor(), &next, &events);
 
         EXPECT_EQ(next.flags[1].live.phase, FlagPhase::k_carried)
             << "own flag phase " << static_cast<int>(own_phase);
@@ -979,7 +979,7 @@ TEST(ResolveFlagTouchesTest, TwoEnemiesAtOneFlagOnlyTheLowerIndexAgentGrabsIt) {
     next.flags = {homeFlag(1, 0.0, 0.0, 0.0)};
 
     WorldStepEvents events;
-    resolveFlagTouches(&next, &events);
+    resolveFlagTouches(flatFloor(), &next, &events);
 
     EXPECT_EQ(next.flags[0].live.phase, FlagPhase::k_carried);
     EXPECT_EQ(next.flags[0].live.holder, 10u);
@@ -1005,7 +1005,7 @@ TEST(ResolveFlagTouchesTest, GrabOfAnEnemyFlagBeatsReturnOfOnesOwnWhenBothAreInR
     next.flags = {own_dropped, enemy_home};
 
     WorldStepEvents events;
-    resolveFlagTouches(&next, &events);
+    resolveFlagTouches(flatFloor(), &next, &events);
 
     EXPECT_EQ(next.flags[0].live.phase, FlagPhase::k_dropped) << "not returned this tick";
     EXPECT_EQ(next.flags[1].live.phase, FlagPhase::k_carried) << "grabbed instead";
@@ -2269,7 +2269,7 @@ TEST(LaunchFlagTest, GrabThenThrowRestoresTheArmItemOfEveryArmWeapon) {
         next.agents = {enemy};
         next.flags = {homeFlag(1, 0.0, 0.0, 0.0)};
 
-        resolveFlagTouches(&next, nullptr);
+        resolveFlagTouches(flatFloor(), &next, nullptr);
         ASSERT_EQ(next.agents[0].live.arm.item, ArmItem::k_flag) << d.name;
         ++grabbed;
 
@@ -2297,7 +2297,7 @@ TEST(LaunchFlagTest, AMarkerArmGrabsAFlagAndGetsTheMarkerBackAfterTheThrow) {
     next.agents = {enemy};
     next.flags = {homeFlag(1, 0.0, 0.0, 0.0)};
 
-    resolveFlagTouches(&next, nullptr);
+    resolveFlagTouches(flatFloor(), &next, nullptr);
     ASSERT_EQ(next.agents[0].live.arm.item, ArmItem::k_flag);
     EXPECT_EQ(next.flags[0].live.phase, FlagPhase::k_carried);
 
@@ -3486,7 +3486,7 @@ TEST(ResolveFlagTouchesGrabFieldsTest, AGrabReportsTheFlagAndThePreGrabPosition)
     next.flags = {homeFlag(2, -9000.0, 9000.0, 0.0), flag};
 
     WorldStepEvents events;
-    resolveFlagTouches(&next, &events);
+    resolveFlagTouches(flatFloor(), &next, &events);
 
     ASSERT_EQ(next.flags[1].live.phase, FlagPhase::k_carried);
     ASSERT_EQ(events.flag_presentation.size(), 1u);
@@ -3507,7 +3507,7 @@ TEST(ResolveFlagTouchesGrabFieldsTest, AReturnReportsNoGrab) {
     next.flags = {flag};
 
     WorldStepEvents events;
-    resolveFlagTouches(&next, &events);
+    resolveFlagTouches(flatFloor(), &next, &events);
 
     ASSERT_EQ(next.flags[0].live.phase, FlagPhase::k_home);
     EXPECT_TRUE(events.flag_presentation.empty());
@@ -3527,7 +3527,7 @@ TEST(ResolveFlagTouchesGrabFieldsTest, ACaptureReportsNoGrab) {
     next.flags = {homeFlag(1, 0.0, 0.0, 0.0), enemy_flag};
 
     WorldStepEvents events;
-    resolveFlagTouches(&next, &events);
+    resolveFlagTouches(flatFloor(), &next, &events);
 
     ASSERT_EQ(events.flags.size(), 1u);
     ASSERT_EQ(events.flags[0].kind, FlagEventKind::k_captured);
@@ -3544,7 +3544,7 @@ TEST(ResolveFlagTouchesGrabFieldsTest, NoTouchReportsNoGrab) {
     next.flags = {homeFlag(1, 20000.0, 0.0, 0.0)};
 
     WorldStepEvents events;
-    resolveFlagTouches(&next, &events);
+    resolveFlagTouches(flatFloor(), &next, &events);
 
     EXPECT_EQ(next.flags[0].live.phase, FlagPhase::k_home);
     EXPECT_TRUE(events.flag_presentation.empty());
@@ -3564,7 +3564,7 @@ FlagEvent grabEventFor(std::uint64_t grabber, FlagPhase phase) {
     flag.live.position = pointAt(0.0, 0.0, 0.0);
     next.flags = {flag};
     WorldStepEvents events;
-    resolveFlagTouches(&next, &events);
+    resolveFlagTouches(flatFloor(), &next, &events);
     EXPECT_EQ(events.flags.size(), 1u);
     return events.flags.empty() ? FlagEvent{} : events.flags[0];
 }
@@ -3600,7 +3600,7 @@ TEST(FlagEventOriginTest, AnAgentsReturnOfItsDroppedFlagIsOriginGroundAndNamesTh
         next.flags = {flag};
 
         WorldStepEvents events;
-        resolveFlagTouches(&next, &events);
+        resolveFlagTouches(flatFloor(), &next, &events);
 
         ASSERT_EQ(events.flags.size(), 1u) << id;
         EXPECT_EQ(events.flags[0].kind, FlagEventKind::k_returned) << id;
@@ -3681,7 +3681,7 @@ TEST(FlagEventOriginTest, ACaptureIsOriginNone) {
     next.flags = {homeFlag(1, 0.0, 0.0, 0.0), enemy_flag};
 
     WorldStepEvents events;
-    resolveFlagTouches(&next, &events);
+    resolveFlagTouches(flatFloor(), &next, &events);
 
     ASSERT_EQ(events.flags.size(), 1u);
     EXPECT_EQ(events.flags[0].kind, FlagEventKind::k_captured);
@@ -3720,7 +3720,7 @@ TEST(ResolveFlagTouchesCatchTest, AnEnemyCatchesAFlyingFlag) {
     next.agents = {handAt(1, 2, 0.0)};
 
     WorldStepEvents events;
-    resolveFlagTouches(&next, &events);
+    resolveFlagTouches(flatFloor(), &next, &events);
 
     EXPECT_EQ(next.flags[0].live.phase, FlagPhase::k_carried);
     EXPECT_EQ(next.flags[0].live.holder, 1u);
@@ -3743,7 +3743,7 @@ TEST(ResolveFlagTouchesCatchTest, ATeammateInterceptsAFlyingFlagHome) {
     next.agents = {handAt(7, 1, 0.0)};
 
     WorldStepEvents events;
-    resolveFlagTouches(&next, &events);
+    resolveFlagTouches(flatFloor(), &next, &events);
 
     EXPECT_EQ(next.flags[0].live.phase, FlagPhase::k_home);
     expectSamePoint(next.flags[0].spawn.stand, next.flags[0].live.position);
@@ -3764,7 +3764,7 @@ TEST(ResolveFlagTouchesCatchTest, TheLauncherCannotTakeItOneTickBeforeTheGraceEn
         next.agents = {handAt(k_launcher_id, team, 0.0)};
 
         WorldStepEvents events;
-        resolveFlagTouches(&next, &events);
+        resolveFlagTouches(flatFloor(), &next, &events);
 
         EXPECT_EQ(next.flags[0].live.phase, FlagPhase::k_flying) << int{team};
         EXPECT_EQ(flagProjectileCount(next), 1u) << int{team};
@@ -3779,7 +3779,7 @@ TEST(ResolveFlagTouchesCatchTest, TheLauncherTakesItOnceTheGraceHasPassed) {
         next.agents = {handAt(k_launcher_id, team, 0.0)};
 
         WorldStepEvents events;
-        resolveFlagTouches(&next, &events);
+        resolveFlagTouches(flatFloor(), &next, &events);
 
         EXPECT_EQ(next.flags[0].live.phase, team == 2 ? FlagPhase::k_carried : FlagPhase::k_home)
             << int{team};
@@ -3793,7 +3793,7 @@ TEST(ResolveFlagTouchesCatchTest, AnotherAgentCatchesItOnTheLaunchTick) {
     WorldState next = launchedFlagWorld(k_launcher_id, launchTick(), launchTick());
     next.agents = {handAt(1, 2, 0.0)};
 
-    resolveFlagTouches(&next, nullptr);
+    resolveFlagTouches(flatFloor(), &next, nullptr);
 
     EXPECT_EQ(next.flags[0].live.phase, FlagPhase::k_carried);
     EXPECT_EQ(next.flags[0].live.holder, 1u);
@@ -3804,7 +3804,7 @@ TEST(ResolveFlagTouchesCatchTest, OfTwoAgentsTouchingItTheLowerIndexActsAndTheOt
         WorldState next = launchedFlagWorld(k_launcher_id, launchTick(), launchTick() + k_dt);
         next.agents = {handAt(1, 2, 0.0), handAt(7, 1, 0.0)};
         WorldStepEvents events;
-        resolveFlagTouches(&next, &events);
+        resolveFlagTouches(flatFloor(), &next, &events);
         EXPECT_EQ(next.flags[0].live.phase, FlagPhase::k_carried);
         EXPECT_EQ(next.flags[0].live.holder, 1u);
         ASSERT_EQ(events.flags.size(), 1u);
@@ -3814,7 +3814,7 @@ TEST(ResolveFlagTouchesCatchTest, OfTwoAgentsTouchingItTheLowerIndexActsAndTheOt
         WorldState next = launchedFlagWorld(k_launcher_id, launchTick(), launchTick() + k_dt);
         next.agents = {handAt(7, 1, 0.0), handAt(1, 2, 0.0)};
         WorldStepEvents events;
-        resolveFlagTouches(&next, &events);
+        resolveFlagTouches(flatFloor(), &next, &events);
         EXPECT_EQ(next.flags[0].live.phase, FlagPhase::k_home);
         EXPECT_EQ(next.agents[1].live.arm.item, ArmItem::k_grenade) << "the enemy got nothing";
         ASSERT_EQ(events.flags.size(), 1u);
@@ -3828,7 +3828,7 @@ TEST(ResolveFlagTouchesCatchTest, AnAgentOutsideTheGrabVolumeTakesNothing) {
     next.agents = {handAt(1, 2, 20000.0), handAt(7, 1, -20000.0)};
 
     WorldStepEvents events;
-    resolveFlagTouches(&next, &events);
+    resolveFlagTouches(flatFloor(), &next, &events);
 
     EXPECT_EQ(next.flags[0].live.phase, FlagPhase::k_flying);
     EXPECT_EQ(flagProjectileCount(next), 1u);
@@ -3844,7 +3844,7 @@ TEST(ResolveFlagTouchesCatchTest, AnOverchargedAgentTakesNothing) {
     next.agents = {enemy, mate};
 
     WorldStepEvents events;
-    resolveFlagTouches(&next, &events);
+    resolveFlagTouches(flatFloor(), &next, &events);
 
     EXPECT_EQ(next.flags[0].live.phase, FlagPhase::k_flying);
     EXPECT_EQ(flagProjectileCount(next), 1u);
@@ -4034,7 +4034,7 @@ TEST(ResolveFlagTouchesMercTest, EveryFlagHandlingArmTakesAMercFlagFromItsStand)
         next.agents = {mercAt(3, 0.0, 0.0, 0.0, item)};
         next.flags = {homeFlag(k_merc, 0.0, 0.0, 0.0)};
         WorldStepEvents events;
-        resolveFlagTouches(&next, &events);
+        resolveFlagTouches(flatFloor(), &next, &events);
         expectMercGrab(next, events, 3, FlagEventOrigin::k_stand, item);
     }
 }
@@ -4045,7 +4045,7 @@ TEST(ResolveFlagTouchesMercTest, EveryFlagHandlingArmTakesADroppedMercFlagFromTh
         next.agents = {mercAt(3, 0.0, 0.0, 0.0, item)};
         next.flags = {mercFlagAwayAtOrigin(FlagPhase::k_dropped)};
         WorldStepEvents events;
-        resolveFlagTouches(&next, &events);
+        resolveFlagTouches(flatFloor(), &next, &events);
         expectMercGrab(next, events, 3, FlagEventOrigin::k_ground, item);
     }
 }
@@ -4055,7 +4055,7 @@ TEST(ResolveFlagTouchesMercTest, EveryFlagHandlingArmCatchesAMercFlagAnotherAgen
         WorldState next = launchedMercFlagWorld(k_launcher_id, launchTick(), launchTick() + k_dt);
         next.agents = {mercAt(3, 0.0, 0.0, 1000.0, item)};
         WorldStepEvents events;
-        resolveFlagTouches(&next, &events);
+        resolveFlagTouches(flatFloor(), &next, &events);
         expectMercGrab(next, events, 3, FlagEventOrigin::k_air, item);
         EXPECT_EQ(flagProjectileCount(next), 0u) << static_cast<int>(item);
     }
@@ -4067,7 +4067,7 @@ TEST(ResolveFlagTouchesMercTest, TheLauncherCannotCatchItsMercFlagOneTickBeforeT
     next.agents = {mercAt(k_launcher_id, 0.0, 0.0, 1000.0, ArmItem::k_grenade)};
 
     WorldStepEvents events;
-    resolveFlagTouches(&next, &events);
+    resolveFlagTouches(flatFloor(), &next, &events);
 
     EXPECT_EQ(next.flags[0].live.phase, FlagPhase::k_flying);
     EXPECT_EQ(flagProjectileCount(next), 1u);
@@ -4081,7 +4081,7 @@ TEST(ResolveFlagTouchesMercTest, TheLauncherCatchesItsMercFlagOnceTheGraceHasPas
     next.agents = {mercAt(k_launcher_id, 0.0, 0.0, 1000.0, ArmItem::k_grenade)};
 
     WorldStepEvents events;
-    resolveFlagTouches(&next, &events);
+    resolveFlagTouches(flatFloor(), &next, &events);
 
     expectMercGrab(next, events, k_launcher_id, FlagEventOrigin::k_air, ArmItem::k_grenade);
     EXPECT_EQ(flagProjectileCount(next), 0u);
@@ -4093,7 +4093,7 @@ TEST(ResolveFlagTouchesMercTest, AMercAgentNeverReturnsAMercFlag) {
         next.agents = {mercAt(3, 0.0, 0.0, 0.0, ArmItem::k_grenade)};
         next.flags = {mercFlagAwayAtOrigin(phase)};
         WorldStepEvents events;
-        resolveFlagTouches(&next, &events);
+        resolveFlagTouches(flatFloor(), &next, &events);
         EXPECT_NE(next.flags[0].live.phase, FlagPhase::k_home) << static_cast<int>(phase);
         for (FlagEvent const& e : events.flags) {
             EXPECT_NE(e.kind, FlagEventKind::k_returned) << static_cast<int>(phase);
@@ -4112,7 +4112,7 @@ TEST(ResolveFlagTouchesMercTest, AMercCarrierAtASecondMercFlagsStandNeverCapture
     next.flags = {homeFlag(k_merc, 0.0, 0.0, 0.0), carried};
 
     WorldStepEvents events;
-    resolveFlagTouches(&next, &events);
+    resolveFlagTouches(flatFloor(), &next, &events);
 
     EXPECT_EQ(next.flags[0].live.phase, FlagPhase::k_home);
     EXPECT_EQ(next.flags[1].live.phase, FlagPhase::k_carried);
@@ -4144,7 +4144,7 @@ TEST(ResolveFlagTouchesMercTest, TheActingGatesStillHoldForAMercAgentAtAMercFlag
             next.flags = {phase == FlagPhase::k_home ? homeFlag(k_merc, 0.0, 0.0, 0.0)
                                                      : mercFlagAwayAtOrigin(phase)};
             WorldStepEvents events;
-            resolveFlagTouches(&next, &events);
+            resolveFlagTouches(flatFloor(), &next, &events);
             EXPECT_EQ(next.flags[0].live.phase, phase) << gate.name;
             EXPECT_TRUE(events.flags.empty()) << gate.name;
         }
@@ -4165,7 +4165,7 @@ TEST(ResolveFlagTouchesMercTest, NumberedTeamsStillCaptureGrabAndReturn) {
         enemy.live.holder = 4;
         next.flags = {homeFlag(3, 0.0, 0.0, 0.0), enemy};
         WorldStepEvents events;
-        resolveFlagTouches(&next, &events);
+        resolveFlagTouches(flatFloor(), &next, &events);
         EXPECT_EQ(next.flags[1].live.phase, FlagPhase::k_home);
         ASSERT_EQ(events.flags.size(), 1u);
         EXPECT_EQ(events.flags[0].kind, FlagEventKind::k_captured);
@@ -4178,7 +4178,7 @@ TEST(ResolveFlagTouchesMercTest, NumberedTeamsStillCaptureGrabAndReturn) {
         next.agents = {agent};
         next.flags = {homeFlag(4, 0.0, 0.0, 0.0)};
         WorldStepEvents events;
-        resolveFlagTouches(&next, &events);
+        resolveFlagTouches(flatFloor(), &next, &events);
         EXPECT_EQ(next.flags[0].live.phase, FlagPhase::k_carried);
         ASSERT_EQ(events.flags.size(), 1u);
         EXPECT_EQ(events.flags[0].kind, FlagEventKind::k_grabbed);
@@ -4194,7 +4194,7 @@ TEST(ResolveFlagTouchesMercTest, NumberedTeamsStillCaptureGrabAndReturn) {
         own.live.position = pointAt(0.0, 0.0, 0.0);
         next.flags = {own};
         WorldStepEvents events;
-        resolveFlagTouches(&next, &events);
+        resolveFlagTouches(flatFloor(), &next, &events);
         EXPECT_EQ(next.flags[0].live.phase, FlagPhase::k_home);
         ASSERT_EQ(events.flags.size(), 1u);
         EXPECT_EQ(events.flags[0].kind, FlagEventKind::k_returned);
