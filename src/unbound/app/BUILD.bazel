@@ -1216,6 +1216,7 @@ cc_binary(
         "//src/unbound/ui:tutorial_view",
         "//src/unbound/world:map_data",
         "//unbound/game:game_mode",
+        "//src/unbound/world:chat_line_rated",
         "//src/unbound/world:chat_rate",
         "//src/unbound/world:command_grammar",
         "//src/unbound/world:map_catalog",

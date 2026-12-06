@@ -146,6 +146,7 @@
 #include "src/unbound/ui/session_derivations.hpp"
 #include "src/unbound/ui/spawn_screen_exit.hpp"
 #include "src/unbound/visibility/knowledge.hpp"
+#include "src/unbound/world/chat_line_rated.hpp"
 #include "src/unbound/world/chat_rate.hpp"
 #include "src/unbound/world/color_palette.hpp"
 #include "src/unbound/world/command_grammar.hpp"
@@ -1976,10 +1977,15 @@ int main(int argc, char** argv) {
                     ImGui::PopStyleColor();
                 }
                 if (chat_open) {
-                    // While the local cooldown runs the field greys and shows the wait; it stays
-                    // typeable, and Enter keeps the draft instead of sending.
+                    // While the local cooldown runs and the draft is a rated line, the field greys
+                    // and shows the wait; it stays typeable, and Enter keeps a rated draft instead
+                    // of sending. A command line is never held.
+                    bool const draft_rated = unbound::chatLineRated(
+                        std::string_view(chat_draft.data(), std::strlen(chat_draft.data())));
                     std::int64_t const chat_wait_ns =
-                        unbound::chatCooldownRemainingNs(shell.routing.chat_cooldown, now_ns);
+                        draft_rated
+                            ? unbound::chatCooldownRemainingNs(shell.routing.chat_cooldown, now_ns)
+                            : 0;
                     std::string chat_prefix =
                         shell.routing.chat_scope == unbound::ChatScope::k_team ? "team" : "all";
                     if (chat_wait_ns > 0) {
@@ -2013,7 +2019,10 @@ int main(int argc, char** argv) {
                                              ImGuiInputTextFlags_CallbackHistory |
                                              ImGuiInputTextFlags_CallbackCompletion,
                                          chatFieldCallback, &chat_field_state) &&
-                        chat_wait_ns == 0) {
+                        (!unbound::chatLineRated(
+                             std::string_view(chat_draft.data(), std::strlen(chat_draft.data()))) ||
+                         unbound::chatCooldownRemainingNs(shell.routing.chat_cooldown, now_ns) ==
+                             0)) {
                         next_panel_actions.chat_send =
                             std::string(chat_draft.data(), std::strlen(chat_draft.data()));
                         unbound::ui::recordSentLine(chat_history, *next_panel_actions.chat_send);
