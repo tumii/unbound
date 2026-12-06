@@ -69,8 +69,8 @@ FlagState flag(FlagPhase phase, Vec3Point<ExactLength> at) {
 }
 
 // Agent 1 and projectile 7 in both; agent 2 and projectile 8 only in a; agent 3 and projectile 9
-// only in b. Flag 0 carried in a, flag 1 at home in both. Every difference in a moving field is
-// even so the midpoint needs no rounding.
+// only in b (spawned at b.tick, so it stays hidden between them). Flag 0 carried in a, flag 1 at
+// home in both. Every difference in a moving field is even so the midpoint needs no rounding.
 WorldState worldA() {
     WorldState w;
     w.tick = tickFromNanos(1'000'000'000);
@@ -104,6 +104,7 @@ WorldState worldB() {
     w.agents = {one, three};
     w.projectiles = {projectile(7, pointMm(400, 0, -200), speedMm(200, 0, 400)),
                      projectile(9, pointMm(900, 0, 900), speedMm(0, 0, 0))};
+    w.projectiles[1].spawn.spawn_timestamp = w.tick;
     w.flags = {flag(FlagPhase::k_carried, pointMm(2000, 0, 2000)),
                flag(FlagPhase::k_home, pointMm(200, 0, 400))};
     return w;
