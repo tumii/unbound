@@ -107,7 +107,8 @@ struct CaptureParse {
 ///   file parsed with parseGameConfigDomain(ConfigSection::k_hud, text, GameConfig{}), then
 ///   copyHudDomainFields onto `*config`. A field the file omits therefore becomes the schema
 ///   default (the default HUD), never `*config`'s previous value; non-hud fields are untouched.
-/// \detail Returns "--capture-hud: cannot read <path>" when the file cannot be read, and
+/// \detail Returns "--capture-hud: cannot read <path>" when <path> is not a regular file
+///   (missing, a directory, a filesystem error) or cannot be read, and
 ///   "--capture-hud: <path>: <message>" with the first parse error, else the first warning, when
 ///   there is one; `*config` is then unchanged. nullopt on success. <path> is
 ///   "<config_dir>/<set>.hud.cfg".
