@@ -54,7 +54,8 @@ Contract (what the map test may pin):
   3.7 m apart (wider than the heavy suit's 1.4 m). Exactly 8 joints of the whole ring are
   walk-through, 4 per half, at least one on every arc. No stone axis midpoint lies within
   O / 2 + 4 m of a gate's axis line on the gate's side of the centre (O the gate's opening). The
-  stone count is even. The ring is closed on foot for every suit except at the gates and the walk-through joints: the axes are
+  stone count is even. The ring is closed on foot for every suit except at the gates and the
+  walk-through joints: the axes are
   0.7 m over the 105 m plateau, at or above the lower hemisphere centre of every suit standing on
   it (light 0.3, medium 0.5, heavy 0.7 m), so no stone surface a walking suit meets faces upward;
   every stone's underside is 0.05 to 0.55 m under the plateau and its top 1.45 to 1.95 m over it;
@@ -70,8 +71,8 @@ Contract (what the map test may pin):
   top.
 - Features, in order: the 66 crystal features, then the south ring stones (arc chute image ->
   ramp, ramp -> spur, spur -> chute, each in increasing theta), the south gates (ramp, spur,
-  chute), the south cliffs (west, east), the south wedge, then their images in the same order; each rock and cliff
-  feature's seed is its index.
+  chute), the south cliffs (west, east), the south wedge, then their images in the same order;
+  each rock and cliff feature's seed is its index.
 - Ceiling: every grid sample within 150 m of (0, 0) is lower than the ceiling above each base flag
   (the ceiling bulges down toward the middle); the ceiling above each flag is 29.5 to 31 m above it.
 - Plateau headroom: at every grid sample with 30 m < r <= 109 m the ceiling is at least 25 m above
@@ -98,7 +99,8 @@ Contract (what the map test may pin):
   serpentine block x in [40, 150], y in [-373, -309] whose 8 strips (strip i: y in
   [-373 + 8 i, -365 + 8 i)) descend from 280 m to 125 m, strip 0 eastward, then alternating, each
   joined straight across each landing at its end x (x in [140, 150] after an even strip, [40, 50]
-  after an odd one); strip 7 joins the spur at (45, -313); spur (45, -313) -> (0, -123) -> (0, -98). Along each way's walked line (path
+  after an odd one); strip 7 joins the spur at (45, -313); spur (45, -313) -> (0, -123) ->
+  (0, -98). Along each way's walked line (path
   centrelines; serpentine strip centres y = -369 + 8 i over x in [40, 150] in walk order, then
   the spur) the slope
   between consecutive 1 m samples stays below 60 degrees (walkable, so the line has no step), the
@@ -108,8 +110,8 @@ Contract (what the map test may pin):
 - Wedge: two rock features of one box block each. South: centre (0, -430 000 mm), plan half
   extents 3536 x 3536 mm, yaw 45 degrees, bottom at 274 m, so its plan apex lies at (0, -425 m)
   +- 0.01 m and points at the team-1 flag; its top is above the ceiling at every grid sample
-  inside its footprint. North: the point image (yaw -135 degrees). No spawn zone contains a point
-  within 2 m of either wedge footprint.
+  inside its footprint and inside the cave outline. North: the point image (yaw -135 degrees).
+  No spawn zone contains a point within 2 m of either wedge footprint.
 - Back slope: for every y in [-360, -315] m (the ramp's north leg) and the image, the floor along
   x from -397.5 to -429 m never falls by more than 0.01 m from one 1 m step to the next, and the
   floor at x = -420 m is 14 to 27 m above the floor at x = -385 m.
@@ -127,8 +129,8 @@ Construction (S(t) = 3 t^2 - 2 t^3 with t clamped to [0, 1]; heights quantised t
   nearest and second-nearest seed and s = (d1 + d2) / 2: 25 + BOWL_C f d1^2 / s, BOWL_C =
   tan(50 deg) / 2, f = 1 + 0.15 (V(x/40, y/40) + V(-x/40, -y/40) - 1) a point-symmetric value-noise
   factor in [0.85, 1.15]; concave bowls 25 m deep at each seed, meeting in sharp ridges); the plateau (105 m
-  inside R(theta) = 0.9 (125 + 4 cos(2 theta + 0.5) + 2.5 cos(4 theta + 1.1)), 109.4 to 118.4 m, a smoothstep cliff 85 m
-  down over 30 m outside it); the pool (a 3 m deep cosine dish of radius 30 m, overriding); the
+  inside R(theta) = 0.9 (125 + 4 cos(2 theta + 0.5) + 2.5 cos(4 theta + 1.1)), 109.4 to
+  118.4 m, a smoothstep cliff 85 m down over 30 m outside it); the pool (a 3 m deep cosine dish of radius 30 m, overriding); the
   paths (a top band within w of the centreline at its nearest point's height plus bank, and flanks
   falling at angle alpha from the whole path: the maximum over every segment's band rectangle and
   the two round ends, so flanks stay continuous where a path bends back on itself; inside the band
@@ -219,7 +221,8 @@ Construction (S(t) = 3 t^2 - 2 t^3 with t clamped to [0, 1]; heights quantised t
   z 120.5 +- 1.0. Images: centres (-x, -y), yaw and tilt heading + 180 degrees.
 - Wedge: one box at (0, -430) m, half extents 3.536 m in plan, yaw 45 degrees, apex at (0, -425) m,
   bottom 274 m, top the highest ceiling sample with |x| + |y + 430| <= 5.5 m and y >= -431 m,
-  rounded up to 0.1 m, plus 0.5 m; fill the floor's fade colour. It follows the cliffs in the
+  rounded up to 0.1 m, plus 0.5 m; fill the ceiling layer's colour at the box's mid height (its
+  fill mixed toward its fade colour from 280 to 360 m), the wall's tone. It follows the cliffs in the
   feature order.
 - Ceiling base cb = max(shape, vault), mirrored to exact point symmetry. shape = 310 - 60 S((340 -
   rho_e) / 190) + weight noise, rho_e = hypot(0.8 x, y): 310 m out from rho_e = 340 m, bulging 60 m
@@ -1513,6 +1516,12 @@ def ring_spec(a, length):
 
 
 def ring_stones():
+    """The south ring stones as rock features over the three arcs (Construction "Ring"), and the
+    ring guard's figures (n_min, f_min, gap_min, gap_max, post_min, post_max, sink_min, wide_min,
+    wide_max): the least stone count of an arc (0 when an arc holds none), the least length scale
+    f, the closed joints' least and largest plan gap, the end stones' least and largest plan gap to
+    their uprights, the least sink of a stone's underside under the plateau, and the walk-through
+    joints' least and largest plan gap, all in m."""
     table = ring_table()
     wave = Noise1(95, int(table[-1] / RING_WAVE_SCALE_M) + 2)
     posts = [(gate_post(theta, w, -1.0), gate_post(theta, w, 1.0)) for theta, w in GATES]
@@ -1525,9 +1534,6 @@ def ring_stones():
     n_min, f_min = 10 ** 9, 1e18
     gap_min, gap_max, wide_min, wide_max = 1e18, -1e18, 1e18, -1e18
     post_min, post_max, sink_min = 1e18, -1e18, 1e18
-    inset_min, inset_max = 1e18, -1e18
-    n_wide_total = 0
-    per_arc = []
     for a, (first, first_theta, last, last_theta) in enumerate(arcs):
         sig0 = ring_sigma(table, first[0])
         sig1 = ring_sigma(table, last[0])
@@ -1535,12 +1541,9 @@ def ring_stones():
         got = ring_spec(a, length)
         if got is None:
             n_min = 0
-            per_arc.append((round(length, 2), 0, 0))
             continue
         spec, gaps, wide = got
         n_min = min(n_min, len(spec))
-        n_wide_total += len(wide)
-        per_arc.append((round(length, 2), len(spec), len(wide)))
         joints = sum(spec[j][0] + gaps[j] + spec[j + 1][0] for j in range(len(spec) - 1))
         f = (length - joints) / sum(l for _, l, _ in spec)
         f_min = min(f_min, f)
@@ -1572,9 +1575,6 @@ def ring_stones():
             post_min = min([post_min] + ends)
             post_max = max([post_max] + ends)
             sink_min = min(sink_min, PLATEAU_Z_M - (RING_AXIS_Z_M - r))
-            mx, my = (p0[0] + p1[0]) / 2.0, (p0[1] + p1[1]) / 2.0
-            inset = plateau_r(math.atan2(my, mx)) - math.hypot(mx, my)
-            inset_min, inset_max = min(inset_min, inset), max(inset_max, inset)
             features.append({"look": "rock", "fill_color": ROCK_GREY,
                              "center_mm": [round((p0[0] + p1[0]) * 500.0, 1), round((p0[1] + p1[1]) * 500.0, 1),
                                            mm(RING_AXIS_Z_M)],
@@ -1584,7 +1584,7 @@ def ring_stones():
             if i + 1 < len(spec):
                 sigma += f * l + r + gaps[i] + spec[i + 1][0]
     return features, (n_min, f_min, gap_min, gap_max, post_min, post_max, sink_min,
-                      wide_min, wide_max, n_wide_total, inset_min, inset_max, per_arc)
+                      wide_min, wide_max)
 
 
 def _local(cx, cy, yaw_deg, lx, ly):
@@ -1654,6 +1654,9 @@ def gates():
 
 FLOOR_FILL = [0.42, 0.33, 0.24, 1.0]
 FLOOR_FADE = [0.50, 0.49, 0.47, 1.0]
+CEIL_FILL = [0.36, 0.35, 0.33, 1.0]
+CEIL_FADE = [0.30, 0.25, 0.20, 1.0]
+CEIL_FADE_M = (280.0, 360.0)
 FLOOR_FADE_M = (80.0, 260.0)
 CLIFF_Z_M = (170.0, 205.0)
 CLIFF_HALF_M = 4.5
@@ -1664,6 +1667,13 @@ EAST_CLIFF_S = 230.0 + 45.0 * math.pi / 2.0 + 160.0
 CLIFF_SITES = [("west_gangway", (10.0, 17.0, 24.0, 31.0), (0.0, 1.0)),
                ("east_gangway", (EAST_CLIFF_S - 28.0, EAST_CLIFF_S - 20.0, EAST_CLIFF_S, EAST_CLIFF_S + 20.0,
                                  EAST_CLIFF_S + 28.0), (-1.0, 0.0))]
+
+
+def faded_ceiling_fill(z):
+    """The ceiling layer's colour at height z in m: its fill mixed linearly toward its fade colour
+    from the fade's start height to its full height, components rounded to 3 decimals."""
+    t = min(1.0, max(0.0, (z - CEIL_FADE_M[0]) / (CEIL_FADE_M[1] - CEIL_FADE_M[0])))
+    return [round(a + (b - a) * t, 3) for a, b in zip(CEIL_FILL, CEIL_FADE)]
 
 
 def faded_floor_fill(z):
@@ -1742,7 +1752,9 @@ WEDGE_DEPTH_M = 5.0
 def wedge(cq):
     """The south wedge: one 45-degree-yawed rock box centred at (0, -430) m whose plan apex lies at
     (0, -425) m, pointing at the team-1 flag; bottom 274 m, top 0.5 m over the highest ceiling sample
-    in its footprint, rounded up to 0.1 m, so its top is hidden in the ceiling."""
+    in its footprint and inside the cave outline (y >= -431 m), rounded up to 0.1 m, so its top is
+    hidden in the ceiling; fill the ceiling layer's faded colour at the box's mid height, the tone of
+    the wall around it."""
     a = WEDGE_DEPTH_M / math.sqrt(2.0)
     top = -1e18
     for iy in range(-436 + HALF, -424 + HALF + 1):
@@ -1753,7 +1765,7 @@ def wedge(cq):
                 top = max(top, cq[iy][ix] / 100.0)
     top = math.ceil(top * 10.0) / 10.0 + 0.5
     bottom = 274.0
-    return ({"look": "rock", "fill_color": FLOOR_FADE,
+    return ({"look": "rock", "fill_color": faded_ceiling_fill((top + bottom) / 2.0),
              "blocks": [{"kind": "box", "center_mm": [0, -430000, mm((top + bottom) / 2.0)],
                          "half_mm": [mm(a), mm(a), mm((top - bottom) / 2.0)], "yaw_deg": 45}]})
 
@@ -1826,9 +1838,9 @@ def manifest(features):
              "height_line_color": [0.26, 0.20, 0.14, 0.45], "fade_color": FLOOR_FADE,
              "fade_heights_mm": [mm(FLOOR_FADE_M[0]), mm(FLOOR_FADE_M[1])]},
             {"heightmap": NAME + "_layer1.png", "z_zero_mm": 0, "z_step_mm": Z_STEP_MM,
-             "fill_color": [0.36, 0.35, 0.33, 1.0], "grid_color": [0.25, 0.24, 0.22, 0.30],
-             "height_line_color": [0.22, 0.21, 0.19, 0.40], "fade_color": [0.30, 0.25, 0.20, 1.0],
-             "fade_heights_mm": [280000, 360000]},
+             "fill_color": CEIL_FILL, "grid_color": [0.25, 0.24, 0.22, 0.30],
+             "height_line_color": [0.22, 0.21, 0.19, 0.40], "fade_color": CEIL_FADE,
+             "fade_heights_mm": [mm(CEIL_FADE_M[0]), mm(CEIL_FADE_M[1])]},
             {"heightmap": NAME + "_layer2.png", "z_zero_mm": 0, "z_step_mm": Z_STEP_MM,
              "fill_color": [0.36, 0.35, 0.33, 1.0], "grid_color": [0.25, 0.24, 0.22, 0.30],
              "height_line_color": [0.22, 0.21, 0.19, 0.40], "fade_color": [0.30, 0.25, 0.20, 1.0],
@@ -2038,8 +2050,7 @@ def main():
           "los_spawn_pct {:.2f}, bowl_slope_max_deg {:.1f}, ring_stones {}, lip_tau_mean {:.3f}".format(
               stats["minors"], stats["mediums"], stats["crystals"], stats["min_path"], stats["los_bastion"],
               stats["los_spawn"], stats["bowl_slope"], stats["ring_stones"], stats["lip_tau"]))
-    (n_min, f_min, gap_min, gap_max, post_min, post_max, sink_min, wide_min, wide_max, n_wide, inset_min,
-     inset_max, per_arc) = stats["ring"]
+    n_min, f_min, gap_min, gap_max, post_min, post_max, sink_min, wide_min, wide_max = stats["ring"]
     if (n_min < 1 or f_min < 1.0 or gap_min < 0.05 or gap_max > 0.55 or wide_min < 1.8 or wide_max > 3.7
             or post_min < 0.05 or post_max > 0.4
             or RING_AXIS_Z_M < PLATEAU_Z_M + SUIT_RADIUS_MAX_M or sink_min < 0.05 - 1e-9):
