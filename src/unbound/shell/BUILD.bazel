@@ -1260,6 +1260,7 @@ cc_library(
     deps = [
         ":camera_track",
         ":color_settings",
+        "//src/unbound/world:chat_line_rated",
         "//src/unbound/world:chat_rate",
         "//src/unbound/world:color_palette",
         "//src/unbound/world:color_scheme",
