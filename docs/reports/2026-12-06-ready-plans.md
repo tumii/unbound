@@ -1,6 +1,6 @@
 # Run log: ready plans, 2026-12-06
 
-Next: D24, O6
+Next: D25, O6
 
 ## Decisions
 
@@ -29,6 +29,7 @@ Next: D24, O6
 - D21: stalactite wedge got the ceiling's faded tone in fix round 1; its texture and edges need render code (filed 26-12-06-30), merged without that.
 - D22: sent the reviewer's derived-field and units findings as a fix round instead of filing them, since PLAN-stalactite-small builds on the Layout surface.
 - D23: merged stalactite-layout-refactor without a second reviewer run; the round was a byte-identical restructuring checked by the gen check test.
+- D24: rewrote P-CFG-50 to use a copy of configs/ instead of an empty mktemp dir, which holds no tutorial set (filed as an issue).
 
 ## Open points
 
@@ -150,6 +151,11 @@ Checklist: STATUS touched: maps ubd_stalactite bullet (Layout); issues unchanged
 The revolver is the tutorial's start gun from the fire step on; leg B's catch tube stands twice a light disc-jump apex plus suit and margin over the pillar top (34 m, top at 70 m). Reviewer and critic mergeable first time; the critic's should-fix (B letter hidden from the closed side) became an issue; nits: the revolver row test checks task or message rather than both, phase loadouts validated for light only, the TUBE_H generator test restates its own formula.
 MERGED 35b4ae2, 935 unit + 20 smoke green.
 Checklist: STATUS touched: modes tutorial bullet (tube, revolver); issues touched: 26-12-06-32 filed, 26-12-01-12 extended to B's tube; PLAYTEST touched: P-MOD-88; KEYS unchanged (no binding); MAP unchanged (no header moved); plan deleted; worktree removed.
+
+### tutorial-loadouts
+New player sets take their loadouts from a shipped tutorial set (Light, Medium, Heavy with the revolver); the veteran choice swaps in default's while unedited; any domain file now takes a name. One test-only fix round (a stale createPlayerSet test); no pictures (browser panel, P-CFG-50). Three reviewer findings filed: 99th-name overwrite, empty config dirs lack the tutorial set, tutorial set writable from the panel.
+MERGED df27ec7, 936 unit + 20 smoke green.
+Checklist: STATUS touched: config browser-panel bullet; issues touched: 26-12-06-33, -34, -35 filed with links; PLAYTEST touched: P-CFG-50; KEYS unchanged (no binding); MAP unchanged (no header added or moved; new test only); plan deleted; worktree removed.
 
 ## Points of attention
 - Plans that list personal config files (`configs/tumi.*.cfg`, `tester.*.cfg`) as shipped mislead coders; those files are untracked. Planners should check `git ls-files` before naming them.
