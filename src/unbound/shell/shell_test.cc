@@ -349,6 +349,60 @@ TEST_F(StepShellTest, ReplayKeyIssuesAReplayRequest) {
     EXPECT_NE(out.requests.replay->request_id, 0U);
 }
 
+// Smoke: a replay driven through stepShell for three frames: the HUD key hides the spectator HUD
+// (an empty layout), the slower key issues a k_slower playback command with the HUD still hidden,
+// and the HUD key shows the spectator HUD again.
+TEST_F(StepShellTest, SmokeReplayHudKeyHidesThenSlowerKeyThenHudKeyShows) {
+    constexpr KeyCode k_hud_key = 21;  // R
+    constexpr KeyCode k_slower_key = k_key_q;
+    m_session.local_play = false;
+    m_session.replay_mode = true;
+    m_bindings.map = ResolvedKey{};
+    m_bindings.spec_hud.keys[0] = k_hud_key;
+    m_bindings.spec_slower.keys[0] = k_slower_key;
+    m_state = makeShellState(m_session, m_config);
+
+    auto v = view(false);
+    v->local.bodiless_kind = ui::BodilessKind::k_watching;
+    v->replay_playback.active = true;
+    v->replay_playback.start_ns = 1'000'000'000;
+    v->replay_playback.end_ns = 100'000'000'000;
+    v->replay_playback.position_ns = 5'000'000'000;
+    auto replay_frame = [&](KeyCode key) {
+        FrameInputs in = inputs(v, {keyDown(key)});
+        in.supports_mouselook = true;
+        return step(in);
+    };
+
+    // A first frame without keys: the replay's watching starts (stepShell step 4, after routing).
+    {
+        FrameInputs in = inputs(v);
+        in.supports_mouselook = true;
+        (void)step(in);
+    }
+    ASSERT_TRUE(m_state.cameras.spectating);
+
+    ShellOutputs const hidden = replay_frame(k_hud_key);
+    ASSERT_EQ(hidden.routes.size(), 1U);
+    EXPECT_TRUE(std::ranges::any_of(hidden.routes[0].commands, [](ShellCommand const& c) {
+        return std::holds_alternative<ToggleSpectatorHud>(c);
+    }));
+    EXPECT_TRUE(hidden.frame.hud_hidden);
+    ASSERT_NE(hidden.frame.hud.layout, nullptr);
+    EXPECT_TRUE(hidden.frame.hud.layout->elements.empty());
+    EXPECT_EQ(hidden.frame.hud.spectator_rows, nullptr);
+
+    ShellOutputs const slower = replay_frame(k_slower_key);
+    ASSERT_TRUE(slower.requests.playback.has_value());
+    EXPECT_EQ(slower.requests.playback->kind, PlaybackCommandKind::k_slower);
+    EXPECT_TRUE(slower.frame.hud_hidden);
+
+    ShellOutputs const shown = replay_frame(k_hud_key);
+    EXPECT_FALSE(shown.frame.hud_hidden);
+    EXPECT_EQ(shown.frame.hud.layout, &m_state.reload.spectator_hud_layout);
+    EXPECT_TRUE(shown.frame.hud.spectator_layout);
+}
+
 // Requests
 
 TEST_F(StepShellTest, RequestIsIssuedOnlyInTheFrameThatAskedForIt) {
