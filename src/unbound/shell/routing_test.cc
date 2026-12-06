@@ -614,6 +614,107 @@ TEST_F(RoutingTest, SpectatorKeyRecordsShift) {
     EXPECT_EQ(countOf<SpectatorKey>(route(down(k_b, true)).commands), 0u);
 }
 
+// --- spectator playback speed and HUD keys -----------------------------------------------------
+
+constexpr KeyCode k_q = 20;
+constexpr KeyCode k_e = 8;
+constexpr KeyCode k_hud_rebound = 10;  // G
+constexpr KeyCode k_h = 11;
+
+// Q/E/X/Z bound to spec_slower/spec_faster/spec_pause/spec_speed_reset and H to spec_hud (R is
+// the fixture's replay-record key, so the HUD key gets a letter of its own).
+class SpectatorSpeedHudKeysTest : public RoutingTest {
+   protected:
+    SpectatorSpeedHudKeysTest() {
+        m_bindings.spec_slower = key(k_q);
+        m_bindings.spec_faster = key(k_e);
+        m_bindings.spec_pause = key(k_x);
+        m_bindings.spec_speed_reset = key(k_z);
+        m_bindings.spec_hud = key(k_h);
+        m_in.supports_mouselook = true;
+    }
+
+    // Each speed key, without and with Shift: exactly one PlaybackKey of its kind.
+    void expectEachSpeedKey(char const* what) {
+        struct Case {
+            KeyCode code;
+            PlaybackKeyKind kind;
+        };
+        for (Case const c :
+             {Case{k_q, PlaybackKeyKind::k_slower}, Case{k_e, PlaybackKeyKind::k_faster},
+              Case{k_x, PlaybackKeyKind::k_toggle_pause}, Case{k_z, PlaybackKeyKind::k_reset}}) {
+            for (bool const shift : {false, true}) {
+                EventRoute const r = route(down(c.code, false, shift ? k_mod_shift : KeyMods{0}));
+                ASSERT_EQ(countOf<PlaybackKey>(r.commands), 1u) << what << " " << c.code;
+                auto const k = std::get<PlaybackKey>(r.commands[*indexOf<PlaybackKey>(r.commands)]);
+                EXPECT_EQ(k.kind, c.kind) << what << " " << c.code;
+                EXPECT_EQ(k.shift, shift) << what << " " << c.code;
+            }
+        }
+    }
+
+    std::size_t playbackKeysOf(KeyCode code, bool repeat = false) {
+        return countOf<PlaybackKey>(route(down(code, repeat)).commands);
+    }
+};
+
+TEST_F(SpectatorSpeedHudKeysTest, SpeedKeysInAReplayGiveTheirPlaybackKey) {
+    m_session.replay_mode = true;
+    expectEachSpeedKey("replay");
+}
+
+TEST_F(SpectatorSpeedHudKeysTest, SpeedKeysDuringALiveRewindGiveTheirPlaybackKey) {
+    m_session.replay_mode = false;
+    m_context.live_playback = true;
+    expectEachSpeedKey("live rewind");
+}
+
+TEST_F(SpectatorSpeedHudKeysTest, SpeedKeysWithoutAnyPlaybackGiveNoPlaybackKey) {
+    m_context.spectating = true;
+    for (KeyCode const code : {k_q, k_e, k_x, k_z}) EXPECT_EQ(playbackKeysOf(code), 0u) << code;
+}
+
+TEST_F(SpectatorSpeedHudKeysTest, SpeedKeysAreGatedByRepeatSettingsAndTextInput) {
+    m_session.replay_mode = true;
+    for (KeyCode const code : {k_q, k_e, k_x, k_z}) {
+        EXPECT_EQ(playbackKeysOf(code, true), 0u) << "repeat " << code;
+    }
+    m_context.panels.settings_open = true;
+    for (KeyCode const code : {k_q, k_e, k_x, k_z}) {
+        EXPECT_EQ(playbackKeysOf(code), 0u) << "settings " << code;
+    }
+    m_context.panels.settings_open = false;
+    m_in.imgui.want_text_input = true;
+    for (KeyCode const code : {k_q, k_e, k_x, k_z}) {
+        EXPECT_EQ(playbackKeysOf(code), 0u) << "text input " << code;
+    }
+}
+
+TEST_F(SpectatorSpeedHudKeysTest, HudKeyWhileSpectatingTogglesTheSpectatorHud) {
+    m_context.spectating = true;
+    EXPECT_EQ(countOf<ToggleSpectatorHud>(route(down(k_h)).commands), 1u);
+    EXPECT_EQ(countOf<ToggleSpectatorHud>(route(down(k_h, true)).commands), 0u) << "repeat";
+}
+
+TEST_F(SpectatorSpeedHudKeysTest, HudKeyInDebugSpectateDoesNotToggleTheSpectatorHud) {
+    m_context.spectating = false;
+    m_context.debug_spectate = true;
+    EXPECT_EQ(countOf<ToggleSpectatorHud>(route(down(k_h)).commands), 0u);
+}
+
+TEST_F(SpectatorSpeedHudKeysTest, HudKeyWithTheChatFieldOpenGivesNothing) {
+    m_context.spectating = true;
+    m_state.chat_input_open = true;
+    EXPECT_TRUE(route(down(k_h)).commands.empty());
+}
+
+TEST_F(SpectatorSpeedHudKeysTest, HudKeyFollowsItsBinding) {
+    m_context.spectating = true;
+    m_bindings.spec_hud = key(k_hud_rebound);
+    EXPECT_EQ(countOf<ToggleSpectatorHud>(route(down(k_h)).commands), 0u);
+    EXPECT_EQ(countOf<ToggleSpectatorHud>(route(down(k_hud_rebound)).commands), 1u);
+}
+
 TEST_F(RoutingTest, TutorialRespawnKeyAsksForSuicide) {
     m_session.tutorial_active = true;
     EventRoute r = route(down(k_k));
