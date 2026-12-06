@@ -271,8 +271,8 @@ TEST(CreatePlayerSetTest, AnUnwritableDomainFileFailsAndLeavesActiveCfgUnchanged
     std::optional<std::string> const first = createPlayerSet(dir, "Alice", {1, 2, 3}, {4, 5, 6});
     ASSERT_TRUE(first.has_value());
     std::string const active = readFile(dir + "/active.cfg");
-    std::filesystem::create_directories(dir + "/" +
-                                        domainFileName("bob", ConfigSection::k_graphics));
+    std::filesystem::create_symlink(dir + "/missing/target.cfg",
+                                    dir + "/" + domainFileName("bob", ConfigSection::k_graphics));
 
     EXPECT_FALSE(createPlayerSet(dir, "Bob", {1, 2, 3}, {4, 5, 6}).has_value());
     EXPECT_EQ(readFile(dir + "/active.cfg"), active);

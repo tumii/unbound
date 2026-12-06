@@ -3020,8 +3020,9 @@ TEST(SetupRoutesTest, PostSetupPlayerThatCannotBeWrittenIs400AndKeepsTheActiveSe
     withPanel(config_dir, [&](std::uint16_t port) {
         ASSERT_EQ(statusOf(httpRequest(port, "POST", "/setup/player", k_player_body)), 200);
         std::string const active = snapshotConfigFiles(config_dir).at("active.cfg");
-        std::filesystem::create_directories(config_dir + "/" +
-                                            domainFileName("bob", ConfigSection::k_graphics));
+        std::filesystem::create_symlink(
+            config_dir + "/missing/target.cfg",
+            config_dir + "/" + domainFileName("bob", ConfigSection::k_graphics));
 
         auto const rejected =
             httpRequest(port, "POST", "/setup/player", "name=Bob\nsuit=#000000\neffect=#FFFFFF\n");
