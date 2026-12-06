@@ -35,6 +35,7 @@
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
+#include "unbound/structure/layer_style.hpp"
 #include "unbound/structure/structure_primitive.hpp"
 
 namespace unbound {
@@ -1644,7 +1645,7 @@ TEST(StalactiteMapTest, TwoWedgesCentredOnTheBackWallPointTheirApexAtEachFlag) {
         << "one wedge per half";
 }
 
-TEST(StalactiteMapTest, EachWedgesTopIsAboveTheCeilingAtEveryGridSampleInsideItsFootprint) {
+TEST(StalactiteMapTest, EachWedgesTopIsAboveTheCeilingAtEveryGridSampleInItsFootprintInTheCave) {
     std::vector<MapFeature> const ws = wedges();
     ASSERT_EQ(ws.size(), 2u);
     for (MapFeature const& w : ws) {
@@ -1654,11 +1655,38 @@ TEST(StalactiteMapTest, EachWedgesTopIsAboveTheCeilingAtEveryGridSampleInsideIts
         forEveryGridSample([&](double x, double y) {
             if (std::abs(x - b.center_x_mm / k_m) > 8.0 || std::abs(y - b.center_y_mm / k_m) > 8.0)
                 return;
-            if (pointBoxDistance({x, y}, b) > 0.0) return;
+            if (pointBoxDistance({x, y}, b) > 0.0 || outlineDistance(x, y) > 0.0) return;
             ++inside;
             EXPECT_GT(top, ceilingAt(x, y)) << x << "," << y;
         });
         EXPECT_GT(inside, 0);
+    }
+}
+
+// The wedge takes the wall's tone: its fill lies on the mix from the ceiling layer's fill toward
+// the ceiling layer's fade colour (0.003 for the 3-decimal rounding).
+TEST(StalactiteMapTest, EachWedgesFillIsTheCeilingLayersFillFadedTowardItsFadeColour) {
+    LayerStyle const& ceil = stalactiteMap().layers[k_ceiling].style;
+    LayerRgba const& a = ceil.fill_color;
+    LayerRgba const& c = ceil.fade_color;
+    ASSERT_GT(std::abs(c.r - a.r) + std::abs(c.g - a.g) + std::abs(c.b - a.b), 0.01f)
+        << "the ceiling layer fades to a different colour";
+    std::vector<MapFeature> const ws = wedges();
+    ASSERT_EQ(ws.size(), 2u);
+    for (MapFeature const& w : ws) {
+        LayerRgba const& f = blockOf(w, 0).style.fill_color;
+        // The mix parameter t from the largest-moving channel, then every channel on the line.
+        std::array<float, 3> const from{a.r, a.g, a.b};
+        std::array<float, 3> const to{c.r, c.g, c.b};
+        std::array<float, 3> const got{f.r, f.g, f.b};
+        std::size_t k = 0;
+        for (std::size_t i = 1; i < 3; ++i)
+            if (std::abs(to[i] - from[i]) > std::abs(to[k] - from[k])) k = i;
+        double const t = (got[k] - from[k]) / (to[k] - from[k]);
+        EXPECT_GE(t, -0.01);
+        EXPECT_LE(t, 1.01);
+        for (std::size_t i = 0; i < 3; ++i)
+            EXPECT_NEAR(got[i], from[i] + t * (to[i] - from[i]), 0.003) << "channel " << i;
     }
 }
 
