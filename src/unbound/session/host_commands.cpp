@@ -29,15 +29,14 @@ namespace unbound {
 
 namespace {
 
-// ISSUE 26-11-05-10 A bot command drained after a /mode in the same batch may seat a bot on a team
-// the new mode lacks
-/// \brief Places `entries` against the host's current world and adds each as a bot, writing the
-///   minted ids back and appending them to the roster.
+/// \brief Places `entries` (their teams resolved against the running mode's team_count) against
+///   the host's current world and adds each as a bot, writing the minted ids back and appending
+///   the entries, with their requested teams, to the roster.
 void addRosterBots(HostCommandTarget& target, std::vector<BotEntry> entries) {
     std::vector<SpawnPoint> const occupied = occupiedBy(target.host.state());
-    std::vector<PlayerState> const bodies =
-        spawnBots(*target.active_map, Slice{}, target.constraint, target.bot_rng, entries,
-                  target.spawn_hold, occupied);
+    std::vector<PlayerState> const bodies = spawnBots(
+        *target.active_map, Slice{}, target.constraint, target.bot_rng,
+        resolvedRoster(entries, target.mode_rules.team_count), target.spawn_hold, occupied);
     for (std::size_t i = 0; i < bodies.size(); ++i) {
         entries[i].agent_id = target.host.addBot(bodies[i]);
         target.roster.push_back(entries[i]);
@@ -153,6 +152,9 @@ HostCommandOutcome executeHostCommand(HostCommandTarget& target, PendingCommand 
                 if (target.host.kickAgent(command.agent_id)) {
                     auto const entry = rosterEntry(&target.roster, command.agent_id);
                     if (entry != target.roster.end()) target.roster.erase(entry);
+                } else {
+                    std::array<std::string, 1> const line{std::string(k_kick_gone_line)};
+                    target.host.deliverPrivateChat(pending.from_agent, line);
                 }
             } else if constexpr (std::is_same_v<Command, KickBanCommand>) {
                 if (target.host.kickBan(command.agent_id) == GameHost::KickBanResult::k_kicked) {
@@ -168,8 +170,12 @@ HostCommandOutcome executeHostCommand(HostCommandTarget& target, PendingCommand 
             } else if constexpr (std::is_same_v<Command, MoveTeamCommand>) {
                 auto const entry = rosterEntry(&target.roster, command.agent_id);
                 if (entry == target.roster.end()) {
-                    outcome.ego_forced = target.host.forceTeam(command.agent_id, command.team) &&
-                                         command.agent_id == k_ego_agent_id;
+                    bool const moved = target.host.forceTeam(command.agent_id, command.team);
+                    outcome.ego_forced = moved && command.agent_id == k_ego_agent_id;
+                    if (!moved) {
+                        std::array<std::string, 1> const line{moveRefusedLine(command.team)};
+                        target.host.deliverPrivateChat(pending.from_agent, line);
+                    }
                 } else {
                     suit::SuitType const suit = entry->suit;
                     target.roster.erase(entry);

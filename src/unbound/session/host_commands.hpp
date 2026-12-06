@@ -62,9 +62,11 @@ struct HostCommandOutcome {
 ///   command; "rebuild" means `host.changeMap(map_stem, *active_map, botsOnlyWorld(*active_map,
 ///   constraint, bot_rng, resolvedRoster(roster, mode_rules.team_count), spawn_hold))`, and "add
 ///   bots" means placing the entries with spawnBots(*active_map, Slice{}, constraint, bot_rng,
-///   entries, spawn_hold, occupiedBy(host.state())) on their entries' teams as given (not
-///   resolved against mode_rules.team_count), then `host.addBot` for each body, the minted id
-///   written to its entry, and the entry appended to `roster`; an empty entry list adds nothing.
+///   entries, spawn_hold, occupiedBy(host.state())), placing `resolvedRoster(entries,
+///   mode_rules.team_count)` (each body on its entry's team resolved against the running mode,
+///   as a rebuild does), then `host.addBot` for each body, the minted id written to its entry,
+///   and the entry, with its requested team, appended to `roster`; an empty entry list adds
+///   nothing.
 ///   - ChangeMapCommand{stem, mode, preset}: loads `resolveRuntimePath(mapPathForStem(stem))`.
 ///     - Flag-mode refusal: the candidate rules are computed first (with a mode,
 ///       `rulesForModeChange(...)` as below and the preset `preset.value_or("")`; without, the
@@ -79,12 +81,11 @@ struct HostCommandOutcome {
 ///       preset.value_or("")` and `host.setModeRules(mode_rules)`, before the rebuild. Without
 ///       a mode, `next = withRuleOverlay(mode_rules, rule_overlay)`; when `next != mode_rules`,
 ///       `mode_rules = next` and `host.setModeRules(mode_rules)` before the rebuild;
-///       `running_preset` is kept. Then rebuild. With a mode, or without one when the overlay
-///       changed `mode_rules.team_count`, `host.resetTeamsForNewMode()` follows and
-///       `mode_changed` is set (also when the mode equals the running one). `world_rebuilt` is
-///       set; "[<log_tag>]
-///       map changed to <stem>" is printed; then `restartReplayMap(replay, stem, log_tag)` (a
-///       new map recording even when the stem is the current one).
+///       `running_preset` is kept. Then rebuild. With a mode (also when it equals the running
+///       one), or without one when the overlay changed `mode_rules.team_count`,
+///       `host.resetTeamsForNewMode()` follows and `mode_changed` is set. `world_rebuilt` is set;
+///       "[<log_tag>] map changed to <stem>" is printed; then `restartReplayMap(replay, stem,
+///       log_tag)` (a new map recording even when the stem is the current one).
 ///     - When the load throws a std::exception (a stem with no map file, an unreadable or
 ///       malformed file): "[<log_tag>] map '<stem>' failed to load: <what>" is printed and the
 ///       private line "failed to load <stem>" goes to the sender. Nothing in the target changes
@@ -107,7 +108,8 @@ struct HostCommandOutcome {
 ///     the sender (at the cap with a count of at least 1: nothing is added and the line is sent;
 ///     with a count <= 0 there are no entries, nothing is cut and no line is sent).
 ///   - KickCommand{agent_id}: `host.kickAgent(agent_id)`. When it returns true, the agent's
-///     roster entry (if any) is erased; when it returns false (no such agent), nothing changes.
+///     roster entry (if any) is erased; when it returns false (no such agent), nothing changes and
+///     the private line `k_kick_gone_line` goes to the sender.
 ///   - KickBanCommand{agent_id}: `host.kickBan(agent_id)`; k_kicked: the private line "kicked,
 ///     not banned: no player uid" to the sender; k_banned, k_gone: no line. The roster is
 ///     untouched (only joiners are kickbanned).
@@ -118,7 +120,8 @@ struct HostCommandOutcome {
 ///   - MoveTeamCommand{agent_id, team}:
 ///     - for an id without a roster entry (the ego, a joined player, or no agent at all),
 ///       `ego_forced = host.forceTeam(agent_id, team) && agent_id == k_ego_agent_id`; the roster
-///       is untouched;
+///       is untouched; when forceTeam returns false, the private line `moveRefusedLine(team)`
+///       goes to the sender;
 ///     - for a roster bot, its entry is erased, `host.kickAgent(agent_id)` runs (its result
 ///       ignored), and one bot of the same suit is added with requested team `team` under a
 ///       newly minted id; the roster size is unchanged and no flag is set.
@@ -138,7 +141,6 @@ struct HostCommandOutcome {
 ///     flag is set (the value takes effect at the next ChangeMapCommand or SetModeCommand).
 ///   - CallVoteCommand, CastVoteCommand: nothing (GameHost runs votes before queuing what they
 ///     decide); no flag is set.
-/// \todo ISSUE 26-11-24-03 Command executor docs: ChangeMap parenthetical and CallVote list
 HostCommandOutcome executeHostCommand(HostCommandTarget& target, PendingCommand const& pending);
 
 }  // namespace unbound
