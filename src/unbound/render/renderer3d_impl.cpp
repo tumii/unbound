@@ -67,6 +67,7 @@
 #include "src/unbound/render/mesh_quality.hpp"
 #include "src/unbound/render/minimap_layout.hpp"
 #include "src/unbound/render/mount_mesh.hpp"
+#include "src/unbound/render/pose_fraction.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/rubber_patch_visual.hpp"
 #include "src/unbound/render/scene_light.hpp"
@@ -2287,8 +2288,10 @@ class Renderer3d final : public Renderer {
     ///   6-argument overload) instead of the general translucent sphere streak
     ///   (`ui::buildTracerStreak`, `addTranslucentSphere`) every other kind still draws. Every
     ///   alpha is multiplied by `fade` (the round's `outOfMapFade`, 1 inside the map). Every cone
-    ///   end and streak sample is widened to at least `k_projectile_trail_min_px` on screen at its
-    ///   own distance from `camera_pos_mm` (`viewport_px_per_radian` converts pixels to angle). A
+    ///   end and streak sample is widened to at least `k_projectile_trail_min_px` and narrowed to
+    ///   at most `k_projectile_trail_max_px` on screen at its own distance from `camera_pos_mm`
+    ///   (`viewport_px_per_radian` converts pixels to angle), the band
+    ///   `projectileTrailSampleRadiusMm` keeps a trail sample in. A
     ///   disc-like kind's tracer glows at `k_glow_disc_tracer` with every alpha also scaled by
     ///   `k_disc_tracer_alpha_scale`; every other kind's at `k_glow_projectile_tracer`.
     /// \todo ISSUE 26-09-07-01 Fix tracer readability (thickness, contrast, defects)
@@ -2298,9 +2301,13 @@ class Renderer3d final : public Renderer {
                     SDL_FColor const& color, float fade, Vec3 const& camera_pos_mm,
                     double viewport_px_per_radian) {
         auto const floored = [&](Vec3 const& at, double r) {
-            return std::max(r, projectileTrailFloorRadiusMm(render3d::length(at - camera_pos_mm),
-                                                            viewport_px_per_radian)
-                                   .numerical_value_in(mm));
+            double const floor_mm =
+                projectileTrailFloorRadiusMm(render3d::length(at - camera_pos_mm),
+                                             viewport_px_per_radian)
+                    .numerical_value_in(mm);
+            double const cap_mm =
+                floor_mm * (k_projectile_trail_max_px / k_projectile_trail_min_px);
+            return std::min(std::max(r, floor_mm), cap_mm);
         };
         ui::TracerParams const params{
             radius_mm, radius_mm * render::k_tracer_fill_step_radius_factor,
@@ -2434,19 +2441,13 @@ class Renderer3d final : public Renderer {
     ///   interpolated head, alpha `k_shockwave_part_alpha * shockwaveFade * outOfMapFade`, no
     ///   tracer. Every round whose head is drawn appends its `projectileLight` (head, round colour,
     ///   drawn radius, out-of-map fade) to `m_local_lights`; flags, shockwave parts and beam-trail
-    ///   rounds append none.
-    /// \todo ISSUE 26-09-29-00 Feed grapple and projectile heads through sub-tick hold
+    ///   rounds append none. Heads and trails are drawn at `render::poseFraction(s)` of the
+    ///   current tick and at time `s.pose_ns`; a trail sample is held to the on-screen band of
+    ///   `projectileTrailSampleRadiusMm` (`drawTracer`).
     void drawProjectiles(FrameScene const& s, ColorPalette const& palette,
                          Vec3 const& camera_pos_mm, double viewport_px_per_radian) {
-        // Sub-tick head interpolation: `frac` glides the head across the tick the
-        // current snapshot spans; the streak fades by age within each kind's window.
-        double const frac = s.snapshot_arrival_ns < 0
-                                ? 1.0
-                                : std::clamp(static_cast<double>(s.now_ns - s.snapshot_arrival_ns) /
-                                                 static_cast<double>(s.tick_wall_ns),
-                                             0.0, 1.0);
-        std::int64_t const sim_now_ns =
-            s.snapshot_ns + static_cast<std::int64_t>(frac * k_physics_tick_ns);
+        double const frac = render::poseFraction(s);
+        std::int64_t const sim_now_ns = s.pose_ns;
         float const head_glow = render::glowForAlpha(render::k_glow_projectile_head, 1.0f);
         std::unordered_set<std::uint64_t> live_ids;
         live_ids.reserve(s.projectiles.size());
