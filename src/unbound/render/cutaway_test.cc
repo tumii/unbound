@@ -559,7 +559,8 @@ GameMap loadIndexed(std::string const& name) {
 }
 
 TEST(CutawayBakedMaps, CaveMapsWhoseTeamsSpawnUnderACeilingCutToTheGround) {
-    for (char const* name : {"ubd_stalactite", "ubd_cave", "ubdev_cave_stress", "ubdev_testbed"}) {
+    for (char const* name :
+         {"ubd_stalactite", "ubd_stalactite_s", "ubd_cave", "ubdev_cave_stress", "ubdev_testbed"}) {
         SCOPED_TRACE(name);
         EXPECT_EQ(cutawayLayer(loadIndexed(name)), std::optional<std::size_t>{0});
     }
