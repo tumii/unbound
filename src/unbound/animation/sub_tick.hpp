@@ -11,6 +11,7 @@
 // animation timers advanced by the elapsed part of the current tick. Presentation only.
 namespace unbound {
 
+// ISSUE 26-12-06-12 a flying grapple hook is drawn at whole-tick positions
 /// \brief `state` as it will be drawn `ahead` into the current tick: `arm.charge_ns` grows by
 ///   `ahead` while it is positive (a charge in progress; zero stays zero);
 ///   `arm.cooldown_remaining`, `melee.cooldown_remaining`, every `slots.cooldown_remaining[i]` and

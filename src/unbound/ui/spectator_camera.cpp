@@ -231,6 +231,7 @@ void SpectatorCamera::cycleNext(std::vector<PlayerState> const& agents) {
     followInstant(*next, on_agent ? m_view : FollowView::k_first);
 }
 
+// ISSUE 26-12-06-11 a slowed capture's first-person view turns once per tick
 FollowLook SpectatorCamera::followLook(PlayerState const& agent) const {
     switch (m_view) {
         case FollowView::k_first:
