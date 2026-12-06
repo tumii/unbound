@@ -11,6 +11,8 @@
 #   (gameplay_b.track), captured at 30 fps and 30 % speed and muxed at 30 fps: one frame per
 #   10 ms tick, which is what keeps the disc steady in front of the riding camera. It starts at
 #   520185, half a tick after the track's first key, so no frame falls on a tick boundary.
+# The section ends on a held still of the capture frame in which the disc touches the target
+# (frame_000028.png of that capture).
 #
 # The replay is not tracked: it is read from replays/ of the main checkout, also when this runs
 # in a worktree. The captures use a config directory of their own (generated/advent/02/config:
@@ -36,7 +38,7 @@ done
 
 rm -rf "$out/cap_gameplay_a" "$out/cap_gameplay_b_lead" "$out/cap_gameplay_b"
 ./play --config-dir "$config" --replay "$replay" --capture "$out/cap_gameplay_a" \
-    --capture-from 503200 --capture-to 505100 \
+    --capture-from 502950 --capture-to 505100 \
     --capture-track "$here/gameplay_a.track" --capture-hud no
 ./play --config-dir "$config" --replay "$replay" --capture "$out/cap_gameplay_b_lead" \
     --capture-from 515700 --capture-to 520180 \
