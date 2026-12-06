@@ -61,9 +61,11 @@ struct LocalCommandOutcome {
 ///   `server.setModeRules(mode_rules)`, `server.assignSpectator(k_ego_agent_id)` and
 ///   `mode_changed`. "Add bots" means placing `entries` with
 ///   spawnBots(*active_map, Slice{}, constraint, bot_rng, entries, spawn_hold,
-///   occupiedBy(server.state())), then for each placed body `server.addAgent`,
-///   `server.assignTeam(id, team)` when the entry's team is not 0 (its result ignored), and
-///   appending the entry with its new id to `roster`.
+///   occupiedBy(server.state())), placing `resolvedRoster(entries, mode_rules.team_count)` (each
+///   body on its entry's team resolved against the running mode, as a rebuild does), then for
+///   each placed body `server.addAgent`, `server.assignTeam(id, team)` with the resolved team
+///   when it is not 0 (its result ignored), and appending the entry, with its requested team and
+///   new id, to `roster`.
 ///   - ChangeMapCommand{stem, mode, preset}: loads `resolveRuntimePath(mapPathForStem(stem))`.
 ///     - Flag-mode refusal: the candidate rules are computed first (with a mode, as the mode
 ///       steps would set them, with the preset `preset.value_or("")`; without, the `next` below
@@ -92,7 +94,8 @@ struct LocalCommandOutcome {
 ///   - SpawnBotsCommand: add bots for `withinBotCap(newBotEntries(command), roster.size())`. When
 ///     any entry was cut, the line `botLimitLine(<roster size before>)`.
 ///   - KickCommand{agent_id}: for an id with a roster entry that is not k_ego_agent_id,
-///     `server.removeAgent(agent_id)` and the entry is erased; otherwise nothing.
+///     `server.removeAgent(agent_id)` and the entry is erased; otherwise (the ego, an id with no
+///     roster entry) nothing changes and the line `k_kick_gone_line`.
 ///   - SpectateCommand{agent_id}: for k_ego_agent_id, `server.assignSpectator`, and `ego_forced`
 ///     with `ego_watching` true and the line "you were moved to spectators"; for any other id
 ///     nothing.
@@ -102,7 +105,8 @@ struct LocalCommandOutcome {
 ///     - for k_ego_agent_id, when `server.assignTeam(k_ego_agent_id, team)` returns true,
 ///       `ego_forced` with `ego_watching` false and the line "you were moved to " +
 ///       teamDisplayName(team);
-///     - otherwise (a refused assignTeam, an id that is neither) nothing.
+///     - otherwise (a refused assignTeam, an id that is neither) nothing changes and the line
+///       `moveRefusedLine(team)`.
 ///   - ForfeitCommand{agent_id}: when `server.forfeit(agent_id)` returns false, the line
 ///     k_forfeit_refused_line; when it returns true, nothing more.
 ///   - Every other command (record, ready, force ready, call vote, cast vote, kickban, mute):
@@ -117,7 +121,8 @@ struct LocalCommandOutcome {
 ///   - ReadyCommand or ForceReadyCommand: lines {"local play starts without ready"}, no
 ///     command.
 ///   - CallVoteCommand: lines {"vote passed: " + question}, and the command becomes the vote's
-///     proposal (the same ChangeMap, Kick, Spectate, MoveTeam or SetRuleSetting command).
+///     proposal (any `VoteProposal` alternative: ChangeMap, SetMode, Restart, Kick, KickBan, Mute,
+///     Spectate, MoveTeam or SetRuleSetting).
 ///   - CastVoteCommand: lines {"no vote is running"}, no command.
 ///   - Any other command, or none: `reply` unchanged.
 ///   In the four rewritten cases the reply's previous lines are replaced, not kept. Pure.
