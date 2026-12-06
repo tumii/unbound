@@ -789,7 +789,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     dropFlagsOfOverchargedCarriers(&next, events_out);
     advanceFlags(&next, map, dt, events_out);
     unearthPlantedFlags(&next, local_explosions, shockwave_flag_pushes);
-    resolveFlagTouches(&next, events_out);
+    resolveFlagTouches(map, &next, events_out);
     std::int64_t const finish_start_ns = steadyNs();
 
     // An agent drained to 0 armor is dead -- remove its capsule, the EGO
