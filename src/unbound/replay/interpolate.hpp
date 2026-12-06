@@ -22,6 +22,8 @@ namespace unbound::replay {
 ///     rounded to the mm.
 ///   Agents and projectiles only in `a` are kept unchanged; those only in `b` are absent. Every
 ///   other field, `prev_position` included, is a's.
+// ISSUE 26-12-06-17 a respawning agent is drawn travelling from its corpse; the dropped flag
+// vanishes
 [[nodiscard]] WorldState interpolateWorld(WorldState const& a, WorldState const& b, double f);
 
 }  // namespace unbound::replay
