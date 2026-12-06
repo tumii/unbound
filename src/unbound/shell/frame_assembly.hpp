@@ -206,6 +206,8 @@ struct FrameAssembly {
     /// The ego's live body is part of the drawn world: it has a body and neither a kill-cam nor a
     /// highlight replay (SessionView::highlight.active) shows the recorded world.
     bool ego_in_world = false;
+    bool hud_hidden =
+        false;  ///< this frame draws no HUD (hud_hidden while the spectator HUD is on)
     /// The K/M death prompt, when it shows (set by stepShell, never assembleFrame).
     std::optional<DeathPromptView> death_prompt;
 };
@@ -232,18 +234,21 @@ struct ReplayLabelView {
 ///   `debug_spectate` (F5's debug spectate, CameraState::debug_spectate) is on.
 ///   `death` is read as the death module left it last frame: this runs before updateDeath, and
 ///   the same value serves the HUD pointer and assembleFrame later in the frame.
+///   hud_hidden becomes false when spectator_hud_active is false.
 void beginAssemblyFrame(AssemblyState& state, SessionView const& view, ShellSession const& session,
                         DeathState const& death, bool debug_spectate, std::int64_t now_ns);
 
-/// \brief The HUD layout this frame draws: the spectator layout while spectator_hud_active and not
-///   follow_hud_active, else the player layout.
+/// \brief The HUD layout this frame draws: an empty layout while hud_hidden and
+///   spectator_hud_active; else the spectator layout while spectator_hud_active and not
+///   follow_hud_active; else the player layout.
 [[nodiscard]] render::HudLayout const& activeHudLayout(AssemblyState const& state,
                                                        HotReloadState const& reload);
 
 /// \brief The spectator HUD's pointer for one frame: a press on an action and the drags in
 ///   progress.
 /// \detail Nothing happens to a press while the spectator layout is not the active one
-///   (spectator_hud_active false, or follow_hud_active true). A press is hit-tested
+///   (spectator_hud_active false, or follow_hud_active true). While hud_hidden and
+///   spectator_hud_active, the active layout is empty, so no press hits. A press is hit-tested
 ///   (render::spectatorHudHit) against the active layout at `in.display_width` x
 ///   `in.display_height` (each side at least 1 px) at the press position divided by
 ///   `in.ui_scale` (presses and `mouse_x` are window pixels, the layout is logical), with last
@@ -302,7 +307,12 @@ void endHudDrags(AssemblyState& state);
 ///   k_first or k_third. Otherwise it is false: in freelook, free fly, top view, a fly-to, debug
 ///   spectate, and without a spectator frame. While it is true, hud.layout is the player layout,
 ///   hud.spectator_layout is false, spectator_rows are cleared and hud.spectator_rows is null.
-///   While spectator_hud_active is true and follow_hud_active false, the frame is as before. In
+///   While hud_hidden and spectator_hud_active are both true, hud.layout is an empty layout,
+///   hud.spectator_layout is false, spectator_rows are cleared and hud.spectator_rows is null,
+///   hud.follow_announcement is empty and FrameAssembly::hud_hidden is true (also during a
+///   follow); otherwise FrameAssembly::hud_hidden is false.
+///   While spectator_hud_active is true and follow_hud_active false (and the HUD is not
+///   hidden), the frame is as before. In
 ///   debug spectate with the ego in the world, the scene draws the ego as any other agent:
 ///   scene.ego_has_body is false, the ego's state is appended to scene.bots with a roster tag (its
 ///   agent id, config.player_name and the configured player and effect colours) put first in
