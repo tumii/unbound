@@ -3220,6 +3220,8 @@ TEST(GameHostChatRateTest, ACommandInsideTheCooldownIsAnsweredNotBlocked) {
 
     rig.sayAll(rig.a, {"hello", "/force restart"});
     rig.step(10);
+    ASSERT_EQ(timesHeard(rig.host.takeLocalChat(), "hello"), 1)
+        << "test setup: the chat line did not open a silence";
     std::vector<ChatLine> const private_a = fromServer(rig.a);
     ASSERT_FALSE(private_a.empty()) << "the command drew no reply";
     for (ChatLine const& line : private_a) {
