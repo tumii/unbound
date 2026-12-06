@@ -15,12 +15,12 @@
 #include "unbound/state/agent.hpp"
 #include "unbound/state/projectile.hpp"
 
-// The authored camera track of a replay: the .track grammar, its parser and the pure evaluator
-// that turns recording time and the replay's agents into a camera pose and FOV.
 namespace unbound {
 struct GameMap;
 }
 
+// The authored camera track of a replay: the .track grammar, its parser and the pure evaluator
+// that turns recording time and the replay's agents into a camera pose and FOV.
 namespace unbound::shell {
 
 /// \brief A camera key's rig: where its eye and target come from.
@@ -161,8 +161,8 @@ struct CameraTrackShot {
 ///   or `chase` key's eye is ui::clippedTrackEye(*map, eye, target) before the blend, so a blend
 ///   interpolates clipped eyes; `pose`, `look_at` and `pov` keys are never clipped. Without a
 ///   map no eye is clipped. Pure.
-/// \pre track came from parseCameraTrack; a non-null `map` passes validateLayerOrder; 0 <=
-/// agent_frac <= 1; default_fov_deg is finite;
+/// \pre track came from parseCameraTrack; a non-null `map` passes validateLayerOrder;
+///   0 <= agent_frac <= 1; default_fov_deg is finite;
 ///   recording_ns >= the active key's at_ns implies world_tick is the tick shown at recording_ns.
 [[nodiscard]] std::optional<CameraTrackShot> cameraTrackShot(
     CameraTrack const& track, std::int64_t recording_ns, std::vector<PlayerState> const& agents,

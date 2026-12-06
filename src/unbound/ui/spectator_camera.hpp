@@ -157,17 +157,18 @@ class FlyTo {
     ///   previous step's target position) · u / (1000 × dt) in m/s; the closing speed c is
     ///   max(v_t, c_prev − accel × dt) when a previous target is remembered and dt > 0, else 0
     ///   (c_prev the last step's c, 0 after reset), remembered for the next step, so a target
-    ///   that stops lowers c by at most accel × dt per step. speed = min(previous speed + accel
-    ///   × dt, `flyto_max_speed_mps`, max(0, c) + sqrt(2 × accel × d / 1000)) in m/s (accel =
-    ///   `flyto_accel_mps2`), remembered for the next step; for a stationary target the brake cap
-    ///   is sqrt(2 × accel × d / 1000), so the glide brakes into it; a target moving away is
-    ///   chased at up to its own speed on top. Speed never exceeds `flyto_max_speed_mps`. The
-    ///   position moves min(speed × 1000 × dt, d) mm along u, so it never passes the target. The
-    ///   target position is remembered for the next step. Yaw turns along the shorter arc (the
-    ///   difference wrapped into (−π, π]) and pitch turns directly, each by at most
-    ///   `flyto_turn_dps` (converted to radians) × dt; the returned yaw is `current.yaw_rad` plus
-    ///   that turn (not re-wrapped). `arrived` is true when the new distance is <=
-    ///   k_flyto_arrive_mm and both remaining angle differences (yaw wrapped) are
+    ///   that stops lowers c by at most accel × dt per step. At d = 0 there is no line u, v_t is
+    ///   0 and c (with a remembered target and dt > 0) decays as max(0, c_prev − accel × dt). speed
+    ///   = min(previous speed + accel × dt, `flyto_max_speed_mps`, max(0, c) + sqrt(2 × accel × d /
+    ///   1000)) in m/s (accel = `flyto_accel_mps2`), remembered for the next step; for a stationary
+    ///   target the brake cap is sqrt(2 × accel × d / 1000), so the glide brakes into it; a target
+    ///   moving away is chased at up to its own speed on top. Speed never exceeds
+    ///   `flyto_max_speed_mps`. The position moves min(speed × 1000 × dt, d) mm along u, so it
+    ///   never passes the target. The target position is remembered for the next step. Yaw turns
+    ///   along the shorter arc (the difference wrapped into (−π, π]) and pitch turns directly, each
+    ///   by at most `flyto_turn_dps` (converted to radians) × dt; the returned yaw is
+    ///   `current.yaw_rad` plus that turn (not re-wrapped). `arrived` is true when the new distance
+    ///   is <= k_flyto_arrive_mm and both remaining angle differences (yaw wrapped) are
     ///   <= k_flyto_arrive_rad. A target that moves slower than the max speed is still reached.
     /// \pre dt_s >= 0; tuning speeds, acceleration and turn rate positive.
     [[nodiscard]] Step step(CameraPose const& current, CameraPose const& target,
