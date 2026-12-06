@@ -130,6 +130,11 @@ TEST(SlowmoTrackSmokeTest, ACaptureWithTheExamplesSpeedKeysRunsToTheRemappedCoun
     EXPECT_EQ(frames, run.frameCount());
     EXPECT_TRUE(run.error().empty());
     EXPECT_TRUE(fs::exists(dir / "audio.wav"));
+    std::int64_t pngs = 0;
+    for (fs::directory_entry const& e : fs::directory_iterator(dir)) {
+        if (e.path().extension() == ".png") ++pngs;
+    }
+    EXPECT_EQ(pngs, run.frameCount()) << "the warm-ups wrote no frame of their own";
 }
 
 }  // namespace

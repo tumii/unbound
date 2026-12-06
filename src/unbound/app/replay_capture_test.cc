@@ -394,6 +394,17 @@ TEST(ApplyCaptureHudTest, AMissingFileIsReportedAndChangesNothing) {
     EXPECT_EQ(serializeGameConfig(config), before);
 }
 
+TEST(ApplyCaptureHudTest, ADirectoryInPlaceOfTheFileIsReportedAndChangesNothing) {
+    fs::path const dir = freshDir("hud_is_dir");
+    fs::create_directories(dir / "video.hud.cfg");
+    GameConfig config;
+    config.spectator_element_2 = "";
+    std::string const before = serializeGameConfig(config);
+    EXPECT_EQ(applyCaptureHud(dir.string(), "video", &config),
+              "--capture-hud: cannot read " + (dir / "video.hud.cfg").string());
+    EXPECT_EQ(serializeGameConfig(config), before);
+}
+
 TEST(ApplyCaptureHudTest, AnotherDomainsKeyIsAParseErrorAndChangesNothing) {
     fs::path const dir = freshDir("hud_foreign");
     fs::create_directories(dir);
