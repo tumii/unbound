@@ -28,18 +28,18 @@ namespace unbound {
 
 namespace {
 
-// ISSUE 26-11-05-10 A bot command drained after a /mode in the same batch may seat a bot on a team
-// the new mode lacks
-/// \brief Places `entries` against the server's current world and adds each placed body as a bot
-///   on its entry's team, appending the entry with its new id to the roster.
+/// \brief Places `entries` (their teams resolved against the running mode's team_count) against
+///   the server's current world and adds each placed body as a bot on its resolved team,
+///   appending the entry, with its requested team and new id, to the roster.
 void addLocalBots(LocalCommandTarget& target, std::vector<BotEntry> entries) {
+    std::vector<BotEntry> const resolved = resolvedRoster(entries, target.mode_rules.team_count);
     std::vector<PlayerState> const bodies =
-        spawnBots(*target.active_map, Slice{}, target.constraint, target.bot_rng, entries,
+        spawnBots(*target.active_map, Slice{}, target.constraint, target.bot_rng, resolved,
                   target.spawn_hold, occupiedBy(target.server.state()));
     for (std::size_t i = 0; i < bodies.size(); ++i) {
         entries[i].agent_id = target.server.addAgent(bodies[i]);
-        if (entries[i].team != 0) {
-            (void)target.server.assignTeam(entries[i].agent_id, entries[i].team);
+        if (resolved[i].team != 0) {
+            (void)target.server.assignTeam(entries[i].agent_id, resolved[i].team);
         }
         target.roster.push_back(entries[i]);
     }
@@ -146,6 +146,8 @@ LocalCommandOutcome executeLocalCommand(LocalCommandTarget& target, ServerComman
                 if (cmd.agent_id != k_ego_agent_id && entry != target.roster.end()) {
                     target.server.removeAgent(cmd.agent_id);
                     target.roster.erase(entry);
+                } else {
+                    outcome.lines.emplace_back(k_kick_gone_line);
                 }
             } else if constexpr (std::is_same_v<Command, SpectateCommand>) {
                 if (cmd.agent_id == k_ego_agent_id) {
@@ -166,6 +168,8 @@ LocalCommandOutcome executeLocalCommand(LocalCommandTarget& target, ServerComman
                     outcome.ego_forced = true;
                     outcome.ego_watching = false;
                     outcome.lines.push_back("you were moved to " + teamDisplayName(cmd.team));
+                } else {
+                    outcome.lines.push_back(moveRefusedLine(cmd.team));
                 }
             } else if constexpr (std::is_same_v<Command, ForfeitCommand>) {
                 if (!target.server.forfeit(cmd.agent_id)) {

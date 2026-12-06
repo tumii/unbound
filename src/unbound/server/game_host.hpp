@@ -733,6 +733,8 @@ class GameHost {
     ///   whichever arrived last, and never twice for one connection. Its k_player_left comes on the
     ///   tick() that times it out, or on the first tick() after a stale-uid takeover or kick
     ///   released it -- only for a joiner that had an agent id.
+    /// \todo ISSUE 26-12-06-07 matchEvents doc says every joiner gets the events; a joiner without
+    /// an agent gets none
     [[nodiscard]] std::vector<MatchEventData> const& matchEvents() const { return m_match_events; }
 
     /// \brief GameServer::matchSummaries() of the most recent tick(). Each is also encoded once,
