@@ -120,14 +120,18 @@ struct PendingMapSwitch {
 ///     k_full_snapshot_period), the base taken from one ring of the host's recent cadence
 ///     snapshots shared by every joiner. Every connected joiner gets its snapshots, with or
 ///     without a body (before its first spawn, dead, spectating, or after changeMap).
-///   - Chat from a joiner (k_chat): a line with empty text is ignored. Otherwise the joiner's own
-///     ChatCooldown (world/chat_rate.hpp) judges it with tryChatLine at host time (ticks since
-///     start x k_physics_tick_ns) and k_chat_server_tolerance_ns. A refused line is neither stored,
-///     routed nor run as a command; the joiner alone gets one private line (deliverPrivateChat)
-///     "chat blocked, wait <n> s", n = chatCooldownRemainingNs at that host time rounded up to
-///     whole seconds, at least 1. An accepted line takes routeChatOrCommand as before. The host's
-///     own ego (postLocalChat) is not rate-limited here. A joiner's cooldown lives as long as its
-///     peer slot.
+///   - Chat from a joiner (k_chat): a line with empty text is ignored. A line `chatLineRated`
+///     (world/chat_line_rated.hpp) calls not rated (a command) is routed at once
+///     (routeChatOrCommand) and reads and changes no cooldown. A rated line is judged with
+///     tryChatLine at host time (ticks since start x k_physics_tick_ns) and
+///     k_chat_server_tolerance_ns against the sender's cooldown: one per uid for a joiner whose
+///     identity has a non-zero uid, kept by the host across the joiner's release, a reconnect and
+///     map changes, and shared by every connection announcing that uid; else the joiner's own,
+///     which lives as long as its peer slot. A refused line is neither stored, routed nor run; the
+///     joiner alone gets one private line (deliverPrivateChat) "chat blocked, wait <n> s", n =
+///     chatCooldownRemainingNs at that host time rounded up to whole seconds, at least 1. An
+///     accepted line takes routeChatOrCommand. The host's own ego (postLocalChat) is not
+///     rate-limited.
 ///   - Command rights: a command line is run with CommandRights::k_host for k_ego_agent_id,
 ///     k_admin for a joiner held as admin, else k_player, and `admin_password` as set by
 ///     setAdminPassword. A returned GrantAdminCommand{agent} is applied at once (never queued):
@@ -912,7 +916,8 @@ class GameHost {
         // datagram must not lose (hit confirms, chat, match events, action verdicts, game
         // events). Resends on the snapshot cadence (set by onHello).
         ReliableStream reliable;
-        // This joiner's chat rate state (world/chat_rate.hpp), judged at host time.
+        // This joiner's chat rate state (world/chat_rate.hpp), judged at host time; used while the
+        // joiner has no uid.
         ChatCooldown chat_cooldown;
         // The last k_poll_state sent since its Hello (empty before the first one).
         PollState last_poll;
@@ -929,6 +934,10 @@ class GameHost {
     /// \brief The private line a refused joiner chat line draws: "chat blocked, wait <n> s", n =
     ///   `wait_ns` rounded up to whole seconds, at least 1.
     [[nodiscard]] static std::string chatBlockedLine(std::int64_t wait_ns);
+    /// \brief The cooldown that judges `joiner`'s rated lines: its uid's entry in
+    ///   m_chat_cooldowns_by_uid (created fresh on first use) when its identity has a non-zero uid,
+    ///   else `joiner.chat_cooldown`.
+    [[nodiscard]] ChatCooldown& chatCooldownOf(Joiner& joiner);
     /// \brief Sends `joiner` every recent non-all-scope line chatVisibleTo its agent, oldest first;
     ///   nothing without an agent id. Called once, when its agent id is first assigned.
     void sendTeamBacklog(Joiner& joiner);
@@ -1145,6 +1154,9 @@ class GameHost {
     std::string m_admin_password;
     BanList m_bans;
     std::set<std::uint64_t> m_muted_uids;
+    // Chat cooldowns of joiners with a non-zero uid (see chatCooldownOf); never pruned, since a
+    // lapsed entry judges like a fresh one.
+    std::map<std::uint64_t, ChatCooldown> m_chat_cooldowns_by_uid;
     std::set<std::uint64_t> m_muted_agents;
     std::uint32_t m_mode_changes = 0;
     bool m_record_feed_enabled = false;

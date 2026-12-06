@@ -23,6 +23,7 @@
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/sync/snapshot_records.hpp"
 #include "src/unbound/world/chat_command.hpp"
+#include "src/unbound/world/chat_line_rated.hpp"
 #include "src/unbound/world/chat_rate.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/units.hpp"
@@ -609,6 +610,12 @@ std::string GameHost::chatBlockedLine(std::int64_t wait_ns) {
     constexpr std::int64_t k_ns_per_s = 1'000'000'000;
     std::int64_t const seconds = std::max<std::int64_t>(1, (wait_ns + k_ns_per_s - 1) / k_ns_per_s);
     return "chat blocked, wait " + std::to_string(seconds) + " s";
+}
+
+ChatCooldown& GameHost::chatCooldownOf(Joiner& joiner) {
+    if (joiner.identity && joiner.identity->uid != 0)
+        return m_chat_cooldowns_by_uid[joiner.identity->uid];
+    return joiner.chat_cooldown;
 }
 
 void GameHost::sendTeamBacklog(Joiner& joiner) {
@@ -1319,17 +1326,17 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             // recipients and owns the sanitized text -- the client's own bytes
             // are never forwarded verbatim. A line `isChatCommand` accepts is a server command,
             // answered privately to this joiner alone (see routeChatOrCommand).
-            // The joiner's own cooldown judges every non-empty line first.
+            // The sender's cooldown (chatCooldownOf) judges every rated line first; a command
+            // line skips it.
             if (!joiner->agent_id) break;
             ChatMessage const message = decodeChat(datagram);
             if (message.text.empty()) break;
             std::int64_t const now_ns =
                 static_cast<std::int64_t>(m_ticks_since_start) * k_physics_tick_ns;
-            // ISSUE 26-10-26-02 A reconnect resets the chat cooldown
-            // ISSUE 26-11-03-17 Chat commands are held by the chat flood cooldown
-            if (!tryChatLine(joiner->chat_cooldown, now_ns, k_chat_server_tolerance_ns)) {
+            if (chatLineRated(message.text) &&
+                !tryChatLine(chatCooldownOf(*joiner), now_ns, k_chat_server_tolerance_ns)) {
                 std::string const wait_line =
-                    chatBlockedLine(chatCooldownRemainingNs(joiner->chat_cooldown, now_ns));
+                    chatBlockedLine(chatCooldownRemainingNs(chatCooldownOf(*joiner), now_ns));
                 deliverPrivateChat(*joiner->agent_id, std::span<std::string const>(&wait_line, 1));
                 break;
             }
