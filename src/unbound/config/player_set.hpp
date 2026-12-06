@@ -17,6 +17,8 @@ namespace unbound {
 ///   config/game_config.hpp's isValidConfigName. Pure.
 [[nodiscard]] std::string configNameFromPlayerName(std::string_view player_name);
 
+/// \todo ISSUE 26-12-06-35 The panel's loadouts selector can pick and overwrite the shipped
+/// tutorial set
 /// \brief The saved-config name of the shipped newcomer loadouts, configs/tutorial.loadouts.cfg.
 /// \detail Only its loadouts domain exists; no other domain file of this name ships.
 inline constexpr std::string_view k_tutorial_loadouts_name = "tutorial";

@@ -47,6 +47,7 @@ inline constexpr char const* k_setup_display_range_text =
 ///   or empty, is false.
 [[nodiscard]] bool firstStartNeeded(std::string const& dir);
 
+/// \todo ISSUE 26-12-06-33 A new player set can overwrite a non-player config file at the 99th name
 /// \brief Creates a fresh player set and makes it active for all nine domains.
 /// \detail Starts from freshPlayerConfig(dir) (default's domains, the tutorial loadouts), sets
 ///   player_name = `name` with surrounding whitespace (space, tab, CR, LF, VT, FF) trimmed,

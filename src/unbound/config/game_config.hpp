@@ -1096,6 +1096,8 @@ std::vector<std::string> discoverConfigNames(std::string const& dir, ConfigSecti
 ///   mortar, railgun), each preceded by its own `#` comment line, `\n`-terminated.
 [[nodiscard]] std::string_view defaultCrosshairFileText();
 
+/// \todo ISSUE 26-12-06-34 A config dir not copied from configs/ gives newcomers the schema
+/// loadouts with the pistol
 /// \brief One-time setup for `dir`.
 /// \detail If `dir` doesn't exist yet and `legacy_cfg_path` does: parses the legacy single-file
 ///   config, re-serializes it through every domain serializer into `dir`/migrated.<domain>.cfg,
