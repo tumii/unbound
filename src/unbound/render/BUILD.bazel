@@ -3205,6 +3205,7 @@ cc_library(
         ":hover_mine_pose",
         ":hud",
         ":hud_common",
+        ":hud_layout",
         ":hud_overlay_tuning",
         ":hud_overlays_3d",
         ":imgui_ui_scale",
