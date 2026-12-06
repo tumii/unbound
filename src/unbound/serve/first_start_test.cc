@@ -175,7 +175,8 @@ TEST(CreatePlayerSetTest, OtherDomainsStartFromTheDefaultSet) {
     std::optional<std::string> const slug = createPlayerSet(dir, "Bob", {0, 0, 0}, {255, 255, 255});
     ASSERT_TRUE(slug.has_value());
     GameConfig const set = loadGameConfigNamedSet(dir, *slug);
-    for (ConfigSection const domain : domainsExcept({ConfigSection::k_player})) {
+    for (ConfigSection const domain :
+         domainsExcept({ConfigSection::k_player, ConfigSection::k_loadouts})) {
         EXPECT_FALSE(domainDiffers(domain, set, defaults)) << configSectionName(domain);
     }
 }

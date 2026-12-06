@@ -110,8 +110,21 @@ GameConfig customized() {
     return c;
 }
 
-bool sameLoadout(Loadout const& a, Loadout const& b) {
-    return a.suit == b.suit && a.weapons == b.weapons;
+// Loadout `i`'s raw `<field> = <token>` lines of `config`, without the `loadout_<i>_` prefix and
+// without its name line.
+std::vector<std::string> loadoutTokenLines(GameConfig const& config, int i) {
+    std::string const prefix = "loadout_" + std::to_string(i) + "_";
+    std::vector<std::string> lines;
+    std::istringstream stream(serializeGameConfigDomain(ConfigSection::k_loadouts, config));
+    std::string line;
+    while (std::getline(stream, line)) {
+        std::string const trimmed = trim(line);
+        if (!trimmed.starts_with(prefix)) continue;
+        std::string const rest = trimmed.substr(prefix.size());
+        if (rest.starts_with("name")) continue;
+        lines.push_back(rest);
+    }
+    return lines;
 }
 
 // -- the shipped file -------------------------------------------------------------------------
@@ -158,9 +171,10 @@ TEST(TutorialLoadoutsFileTest, OnlyTheLoadoutsDomainShips) {
 TEST(TutorialLoadoutsFileTest, SlotsNAndNPlusThreeAndNPlusSixHoldTheSameLoadout) {
     GameConfig const tutorial = shippedTutorial();
     for (int n = 1; n <= 3; ++n) {
-        Loadout const base = loadoutFromConfig(tutorial, n);
-        EXPECT_TRUE(sameLoadout(base, loadoutFromConfig(tutorial, n + 3))) << n;
-        EXPECT_TRUE(sameLoadout(base, loadoutFromConfig(tutorial, n + 6))) << n;
+        std::vector<std::string> const base = loadoutTokenLines(tutorial, n);
+        ASSERT_FALSE(base.empty()) << n;
+        EXPECT_EQ(base, loadoutTokenLines(tutorial, n + 3)) << n;
+        EXPECT_EQ(base, loadoutTokenLines(tutorial, n + 6)) << n;
     }
 }
 
