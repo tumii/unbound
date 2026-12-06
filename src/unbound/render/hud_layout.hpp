@@ -69,6 +69,7 @@ enum class HudElementType : std::uint8_t {
     k_voice_menu,    ///< the open voice-command menu; drawn by the app, never by render:hud
     k_voice_timers,  ///< the O or D voice-timer box (drawVoiceTimersElement; HudState::
                      ///< offense_timers / defense_timers)
+    k_queue,         ///< the spectator queue line (drawQueueElement; HudState::match)
 };
 
 /// \brief Which voice-timer box a `voice_timers` element draws; `timers=offense|defense`.
@@ -112,7 +113,7 @@ inline constexpr float k_minimap_default_range_m = 2000.0f;
 ///   types that always draw content-sized (fps, ping, text, line, circle, crosshair, announce --
 ///   the last two REJECT `size=` outright, "unknown key: size"); every other type (panel, bar,
 ///   weapons, chat, voice_menu, voice_timers, debug_vectors, keymap, minimap, score, compass,
-///   eventlog, player_list, timeline, transport, speed_dial) requires `size=` at parse time
+///   eventlog, player_list, timeline, transport, speed_dial, queue) requires `size=` at parse time
 ///   (parseHudElement errors if it is missing).
 struct HudElement {
     HudElementType type = HudElementType::k_text;
@@ -246,6 +247,8 @@ struct HudParseError {
 /// \detail `voice_timers` requires `timers=offense|defense` ("missing required key: timers");
 ///   any other word is "timers must be offense or defense"; `timers=` on any other type is
 ///   "unknown key: timers".
+/// \detail `type=queue` requires `size` ("missing required key: size"); it accepts the generic
+///   tokens and `bg`, `border`, `color`, `font`; any other key is the usual unknown-key error.
 /// \todo ISSUE 26-11-24-10 parseHudElement's Doxygen omits the fill= key and lists no type words
 [[nodiscard]] std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
                                                                       std::size_t line_index);
@@ -308,6 +311,12 @@ struct HudPoint {
 /// \brief Whether `layout` holds at least one element with `type == HudElementType::k_crosshair`
 ///   and `enabled`. Pure.
 [[nodiscard]] bool hasEnabledCrosshair(HudLayout const& layout);
+
+/// \brief Whether `layout` holds at least one element with `enabled`. Pure.
+/// \detail A layout whose every element is disabled, or that has no element (every line empty,
+///   as `configs/no.hud.cfg`, or only parse errors), is false: the renderers then draw a clean
+///   picture (no match HUD and no world-anchored marks, see HudState::layout).
+[[nodiscard]] bool hasEnabledElement(HudLayout const& layout);
 
 /// \brief Resolves `e`'s screen rect for a `viewport_w` x `viewport_h` window.
 /// \detail The anchor point is `e.anchor`'s screen reference (a corner, an edge midpoint, or the
