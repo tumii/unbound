@@ -258,8 +258,10 @@ class Renderer2d final : public Renderer {
         hud_for_layout.viewer_heading_yaw_override =
             render::minimapViewerHeadingYaw(own_heading_yaw, followed_view_yaw);
         // World-anchored marks go into the ImGui background draw list before the HUD layout, so
-        // the HUD covers them and every ImGui window covers both.
-        if (playing && s.ego_has_body && s.debug_overlay)
+        // the HUD covers them and every ImGui window covers both. A clean picture (a layout with
+        // no enabled element, HudState::layout) draws neither them nor the match HUD.
+        bool const clean_picture = hud.layout != nullptr && !render::hasEnabledElement(*hud.layout);
+        if (!clean_picture && playing && s.ego_has_body && s.debug_overlay)
             drawDebugVectors(m_camera, s.slice, snapshot,
                              agentDebugOf(s.agent_debug, snapshot.spawn.agent_id), m_ui.scale);
         if (!playing) drawSpawnMarkers(s);
@@ -273,7 +275,7 @@ class Renderer2d final : public Renderer {
                                   render::hitMarkerColor(s.hit_marker_blocked));
         if (s.show_scoreboard)
             render::drawScoreboard(s.scoreboard, s.match.mode, palette, ui_w, ui_h);
-        render::drawMatchHud(s.match, ui_w, ui_h);
+        if (!clean_picture) render::drawMatchHud(s.match, ui_w, ui_h);
         ImGui::Render();
 
         // --- World ---
