@@ -450,6 +450,7 @@ namespace {
 ///   intermission, the "next round" rows, auto-sized under the
 ///   `score` element.
 // ISSUE 26-11-10-01 Match HUD: long names and banners overlap or truncate
+// ISSUE 26-12-06-15 the strip may grow over the queue line in shootout and slice-wars
 void drawMatchStrip(unbound::MatchHudView const& match, int window_width) {
     // Top CENTRE, below the default `score` HUD element (which draws the team scores/phase clock):
     // the top-left corner belongs to the fps/ping readout and the chat stack under it, the
