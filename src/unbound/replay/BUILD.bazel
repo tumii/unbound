@@ -82,6 +82,17 @@ cc_binary(
     ],
 )
 
+# `bazel run //src/unbound/replay:replay_enrich -- IN OUT`: writes IN with its rounds back-filled.
+cc_binary(
+    name = "replay_enrich",
+    srcs = ["replay_enrich_main.cpp"],
+    deps = [
+        ":codec",
+        ":format",
+        ":round_backfill",
+    ],
+)
+
 # The enrichment pass that back-fills late or never-recorded rounds from their recorded muzzle.
 cc_library(
     name = "round_backfill",
