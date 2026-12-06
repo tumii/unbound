@@ -900,16 +900,16 @@ TEST(TutorialMapLegsTest, PillarBsTubeClosesItsWestHalfAboveTheStopperAndLeavesT
     EXPECT_FALSE(solidAt(sx, sy, k_top_z + 1.0)) << "south stays open below the stopper top";
 }
 
-// The tube catches a light suit's best disc jump from A: it stands taller than that jump's apex
-// gain plus the suit's height.
-TEST(TutorialMapLegsTest, PillarBsTubeIsTallerThanALightDiscJumpApexPlusTheSuit) {
+// The tube catches a light suit's overshooting disc jump from A: over the pillar top it stands at
+// least twice that jump's apex gain plus the suit's height.
+TEST(TutorialMapLegsTest, PillarBsTubeIsTwiceALightDiscJumpApexPlusTheSuit) {
     double const tube_top = rimTopAt(k_pillars[1], 180.0);
     course_dims::SuitDims const light =
         course_dims::measureSuit(course_dims::probeMap(), suit::SuitType::k_light);
     double const light_h =
         static_cast<double>(suit::describe(suit::SuitType::k_light).height.numerical_value_in(mm));
     EXPECT_GE((tube_top - k_top_z) * 1000.0,
-              static_cast<double>(light.disc_jump.apex_gain_mm) + light_h - 1.0);
+              2.0 * (static_cast<double>(light.disc_jump.apex_gain_mm) + light_h) - 1.0);
 }
 
 TEST(TutorialMapLegsTest, NothingButPillarAStandsWithinOneAndAHalfMetresOfTheRideFace) {

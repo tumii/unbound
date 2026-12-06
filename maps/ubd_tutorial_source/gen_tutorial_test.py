@@ -166,6 +166,18 @@ class TutorialOutputTest(unittest.TestCase):
         with open(os.path.join(HERE, "ubd_tutorial.json"), encoding="utf-8") as f:
             self.manifest = json.load(f)
 
+    def test_tube_is_twice_the_light_apex_plus_suit_and_margin_over_the_pillar_top(self):
+        g = gen_tutorial
+        self.assertEqual(g.TUBE_TOP - g.TOP_Z,
+                         2 * (math.ceil(g.LIGHT_DISC_APEX) + math.ceil(g.LIGHT_H) + g.TUBE_MARGIN))
+
+    def test_pillar_b_tube_boxes_top_at_tube_top(self):
+        g = gen_tutorial
+        tops = sorted({b["center_mm"][2] + b["half_mm"][2] for b in g.pillars()
+                       if b["kind"] == "box"})
+        self.assertAlmostEqual(tops[-1], g.mm(g.TUBE_TOP), delta=1)  # mm rounding of centre+half
+        self.assertGreater(tops[-1], g.mm(g.TOP_Z + max(p["stopper_h"] for p in g.PILLARS)))
+
     def test_layer_step_is_three_millimetres(self):
         self.assertEqual(self.manifest["layers"][0]["z_step_mm"], 3)
 
