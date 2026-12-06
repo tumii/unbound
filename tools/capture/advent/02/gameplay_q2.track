@@ -1,4 +1,5 @@
 # Raindance TA replay 12-02 20:45, agent 1's 47.0 m midair disc kill on agent 0: fire 216990, round end 217310, kill 217390.
+# ISSUE 26-12-06-25 the fixed eye looks down, so the victim stands in front of the ground
 # Agent 1's first person through the fire, then a fixed eye 12 m beside and 3 m above the hit.
 pov     @216390 1
 pose    @217090 eye 24790,612381,108568 at 24898,624381,105568 fov 60

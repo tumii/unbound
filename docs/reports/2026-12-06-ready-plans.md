@@ -1,6 +1,6 @@
 # Run log: ready plans, 2026-12-06
 
-Next: D15, O5
+Next: D17, O5
 
 ## Decisions
 
@@ -20,6 +20,8 @@ Next: D15, O5
 - D12: spectator-pov-hud: merged over the art critic's minimap/compass blocker; a capture with the binary before the change showed no minimap either, and the compass needs the viewer's own body, so both were filed (26-12-06-19) rather than sent back; the clipped queue text was clipped before too (26-12-06-18).
 - D13: committed PLAN-spectator-speed-hud-keys and PLAN-spectator-free-fly-keys (ready, untracked, untouched for over an hour) and ran them in sequence; speed-hud-keys merged without an art critic (the HUD toggle cannot be captured), its visible checks in P-REP-37.
 - D14: committed PLAN-flag-touch-line once its file was unchanged for 20 minutes (watcher rule) and ran it.
+- D15: dropped gameplay Q3 (spare S4) after the art critic blocked it (victim lands before the hit, doubled body, "ROUND OVER"); section 8.05 s with two quick kills; judged the cut-only fix round myself.
+- D16: accepted the frame-rounding overshoot of clip_edit (filed 26-12-06-26).
 
 ## Open points
 
@@ -105,6 +107,11 @@ Checklist: STATUS touched: presentation HUD/spectator bullet; issues touched: 26
 A flag grab, return or capture needs a clear line through the map; players, deployables and rounds never block; kernel hash unchanged; raindance_t1 route re-searched (captured). No fix round; reviewer mergeable with nits; no pictures (rule only).
 MERGED f699a55, 935 unit + 20 smoke green.
 Checklist: STATUS touched: combat flag bullet; issues touched: 26-12-06-24 filed (advent raindance clip, survey, doc nits); PLAYTEST touched: P-WPN-94, P-REP-34 note; KEYS unchanged; MAP touched: physics flag_line.hpp; plan deleted; worktree removed.
+
+### advent-02-gameplay-midairs
+Two quick disc midair kills (raindance 47 m, drop 48 m) replace the impaler clip; clip B now orbits with the victim against the sky and holds outside the blast; 8.05 s. One fix round (Q3 dropped); reviewer mergeable; critic blocked Q3 only, Q1/Q2/clip B stand with should-fix on eye height.
+MERGED 9749e99, 935 unit + 20 smoke green.
+Checklist: STATUS unchanged (capture files only); issues touched: 26-12-06-25 (eyes look down), 26-12-06-26 (clip_edit total); PLAYTEST touched: P-REP-34 gameplay lines; KEYS unchanged; MAP unchanged (no headers); plan deleted; worktree removed.
 
 ## Points of attention
 - Plans that list personal config files (`configs/tumi.*.cfg`, `tester.*.cfg`) as shipped mislead coders; those files are untracked. Planners should check `git ls-files` before naming them.

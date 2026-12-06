@@ -18,6 +18,7 @@ import shutil
 import subprocess
 import sys
 
+# ISSUE 26-12-06-26 the dry-run total is not the frame-exact encoded duration
 USAGE = "usage: edit.py EDIT.json OUT.mp4 [--dry-run]"
 FONT_PLACEHOLDER = "<fc-match>"
 POSITIONS = ("center", "lower_third", "top")
