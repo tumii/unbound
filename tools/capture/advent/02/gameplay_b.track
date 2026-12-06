@@ -1,0 +1,7 @@
+# Rabbit replay 12-02, agent 1's 46.8 m midair on agent 0: fire 520120, hit 520450.
+# The disc ride and the orbit round the target. Captured at 30 fps and 30 % speed, so that each
+# frame is one whole 10 ms tick after the last: the disc is drawn at whole-tick positions and
+# keeps its distance to the riding camera only then.
+speed   @520180 30
+chase   @520180 1 eye 0,-2500,600 at 0,4000,0 fov 70
+orbit   @520390 0 radius 5000 height 1000 rate 20 phase 340 fov 70

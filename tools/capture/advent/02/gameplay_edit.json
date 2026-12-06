@@ -1,0 +1,9 @@
+{
+  "output": {"width": 1920, "height": 1080, "fps": 60, "crf": 18},
+  "clips": [
+    {"file": "../../../../generated/advent/02/gameplay_a.mp4", "in_ms": 50, "out_ms": 2050, "audio": true},
+    {"file": "../../../../generated/advent/02/gameplay_b_lead.mp4", "in_ms": 1143, "out_ms": 4610, "audio": true},
+    {"file": "../../../../generated/advent/02/gameplay_b.mp4", "in_ms": 33, "out_ms": 966, "audio": true},
+    {"image": "../../../../generated/advent/02/cap_gameplay_b/frame_000028.png", "duration_ms": 600}
+  ]
+}
