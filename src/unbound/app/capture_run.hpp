@@ -19,12 +19,17 @@
 
 namespace unbound::app {
 
+/// \brief Leading frames a capture renders but does not write, so every HUD window ImGui hides on
+///   its first frame is on frame 0.
+inline constexpr int k_capture_warmup_frames = 2;
+
 /// \brief What the frame loop uses for one capture frame.
 struct CaptureFrame {
     std::int64_t index = 0;         ///< the frame number f
     std::int64_t now_ns = 0;        ///< for FrameInputs::now_ns: captureVideoNs(f, fps)
     std::int64_t epoch_now_ns = 0;  ///< for FrameInputs::epoch_now_ns: base + now_ns
     double sub_tick = 0.0;          ///< for FrameInputs::sub_tick_override: showAt's fraction
+    bool warmup = false;  ///< one of the k_capture_warmup_frames leading frames: not written
 };
 
 /// \brief One offline capture: frame f's views published at its recording time, its screenshot
@@ -60,11 +65,14 @@ class CaptureRun {
     /// \brief Whether the capture is over: every frame and audio.wav written, or a write failed.
     [[nodiscard]] bool done() const;
 
-    /// \brief Starts frame f (the number of endFrame calls so far): feed.showAt(
+    /// \brief The first k_capture_warmup_frames calls are warm-ups: each runs
+    ///   feed.showAt(recordingNs(0), views, sounds, scenes), renders no audio and returns
+    ///   {0, captureVideoNs(0, fps), base + that, showAt's fraction, warmup = true}. Later calls
+    ///   start frame f (the number of non-warm-up endFrame calls so far): feed.showAt(
     ///   recordingNs(f), views, sounds, scenes); then, for f > 0, audio.render(
     ///   sounds, listener, scenes->read(), base + captureVideoNs(f - 1, fps),
     ///   captureSampleIndex(f, fps) - captureSampleIndex(f - 1, fps)).
-    /// \return {f, captureVideoNs(f, fps), base + that, showAt's fraction}.
+    /// \return {f, captureVideoNs(f, fps), base + that, showAt's fraction, warmup = false}.
     /// \pre !done(); no beginFrame is open (each is followed by one endFrame).
     CaptureFrame beginFrame(SnapshotBuffer<SessionView>* views, SoundQueue* sounds,
                             SoundSceneQueue* scenes, ListenerPose const& listener);
@@ -79,7 +87,8 @@ class CaptureRun {
     ///   `shot` is null: "capture: frame <f> has no screenshot"; when its size differs from the
     ///   options: "capture: frame <f> is <w>x<h>, not <W>x<H>"; when a file cannot be written:
     ///   "capture: cannot write <path>". True otherwise; done() becomes true after the last
-    ///   frame's audio.wav is written.
+    ///   frame's audio.wav is written. For a warm-up frame it writes nothing, renders no audio,
+    ///   reads nothing from `shot` and returns true; done() stays false.
     /// \pre a beginFrame is open.
     bool endFrame(ScreenshotPixels const* shot, SnapshotBuffer<SessionView>* views,
                   SoundQueue* sounds, SoundSceneQueue* scenes, ListenerPose const& listener);
@@ -104,6 +113,8 @@ class CaptureRun {
     CaptureAudio m_audio;
     std::int64_t m_frame_count;
     std::int64_t m_frame = 0;
+    int m_warmups_begun = 0;
+    bool m_in_warmup = false;
     bool m_done = false;
     std::string m_error;
 };
