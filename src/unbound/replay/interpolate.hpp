@@ -29,6 +29,7 @@ namespace unbound::replay {
 ///   Every other field of the result, `prev_position` of a projectile in both included, is a's.
 // ISSUE 26-12-06-17 a respawning agent is drawn travelling from its corpse; the dropped flag
 // vanishes
+// ISSUE 26-12-06-21 the last doc sentence is false for a shown b-only round
 [[nodiscard]] WorldState interpolateWorld(WorldState const& a, WorldState const& b, double f);
 
 }  // namespace unbound::replay
