@@ -691,6 +691,99 @@ class FrameSvg(unittest.TestCase):
             self.assertIsNotNone(p.get("stroke-dasharray"))
 
 
+def glow_hex(t):
+    return "#%02x%02x%02x" % a.glow_rgb(t)
+
+
+def attr_pairs(root):
+    return [(e, k, v) for e in root.iter() for k, v in sorted(e.attrib.items())]
+
+
+class FrameSvgGlowColour(unittest.TestCase):
+    OTHER = "#4fc3f7"
+
+    def glow_times(self):
+        return (a.DURATION_S, a.pulse_peaks()[1][1])
+
+    def test_glow_recolours_every_glowing_element(self):
+        for t in self.glow_times():
+            base = glow_hex(t)
+            self.assertNotEqual(base, self.OTHER)
+            plain = attr_pairs(ET.fromstring(a.frame_svg(t, 640, 360, "#000000")))
+            tinted = attr_pairs(ET.fromstring(a.frame_svg(t, 640, 360, "#000000", self.OTHER)))
+            self.assertEqual(len(plain), len(tinted), t)
+            recoloured = 0
+            for (pe, pk, pv), (te, tk, tv) in zip(plain, tinted):
+                self.assertEqual((pe.tag, pk), (te.tag, tk), t)
+                if pv == base:
+                    self.assertEqual(tv, self.OTHER, (t, pe.tag, pk))
+                    recoloured += 1
+                self.assertNotEqual(tv, base, (t, te.tag, tk))
+            self.assertGreater(recoloured, 0, t)
+
+    def test_shield_fill_and_background_unchanged(self):
+        root = ET.fromstring(a.frame_svg(a.DURATION_S, 640, 360, "#123456", self.OTHER))
+        bg = next(e for e in root.iter() if e.get("id") == "f-bg")
+        self.assertEqual(bg.get("fill"), "#123456")
+        shield = next(e for e in root.iter(SVG + "g") if e.get("id") == "f-shield")
+        self.assertIn(m.SHIELD_FILL, {p.get("fill") for p in shield.iter(SVG + "path")})
+
+    def test_default_is_unchanged_document(self):
+        for t in self.glow_times():
+            self.assertEqual(a.frame_svg(t, 640, 360, "#000000", None),
+                             a.frame_svg(t, 640, 360, "#000000"))
+
+
+class ParseColour(unittest.TestCase):
+    def test_accepted_forms_normalise(self):
+        for text in ("#FFB347", "ffb347", "#ffb347"):
+            self.assertEqual(cli.parse_colour(text), "#ffb347", text)
+
+    def test_rejected(self):
+        for text in ("#fff", "#ffb3477", "#ffb34g", "", "ffb34"):
+            with self.assertRaises(ValueError, msg=text):
+                cli.parse_colour(text)
+
+
+def run_cli(*args):
+    with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
+        return cli.main(["make_logo_anim.py", *args])
+
+
+class CliColour(unittest.TestCase):
+    def test_color_without_mode_is_usage_error(self):
+        self.assertEqual(run_cli("--color", "#4fc3f7"), 2)
+
+    def test_color_with_video_or_stills_is_usage_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(run_cli("--video", tmp, "--dry-run", "--color", "#4fc3f7"), 2)
+            self.assertEqual(run_cli("--stills", tmp, "--color", "#4fc3f7"), 2)
+            self.assertEqual(list(pathlib.Path(tmp).rglob("*")), [])
+
+    def test_bad_colour_is_usage_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(run_cli("--still", str(pathlib.Path(tmp, "s.png")),
+                                     "--color", "#4fc3f"), 2)
+            self.assertEqual(run_cli("--frame", "3", str(pathlib.Path(tmp, "f.svg")),
+                                     "--color", "zzzzzz"), 2)
+
+    def test_still_too_narrow_is_usage_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(run_cli("--still", str(pathlib.Path(tmp, "s.png")),
+                                     "--width", "8"), 2)
+
+    @unittest.skipUnless(shutil.which("rsvg-convert"), "no rsvg-convert")
+    def test_smoke_still_with_colour(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pathlib.Path(tmp, "sub", "s.png")
+            rc = run_cli("--still", str(out), "--color", "#4fc3f7", "--width", "320",
+                         "--height", "180")
+            self.assertEqual(rc, 0)
+            head = out.read_bytes()[:24]
+            self.assertEqual(head[:8], b"\x89PNG\r\n\x1a\n")
+            self.assertEqual(struct.unpack(">II", head[16:24]), (320, 180))
+
+
 class Cli(unittest.TestCase):
     def test_still_times(self):
         st = cli.still_times()
