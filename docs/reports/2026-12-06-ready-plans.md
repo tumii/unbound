@@ -1,6 +1,6 @@
 # Run log: ready plans, 2026-12-06
 
-Next: D14, O5
+Next: D15, O5
 
 ## Decisions
 
@@ -19,6 +19,7 @@ Next: D14, O5
 - D11: advent-02-gameplay-kills: accepted the coder's four deviations (held pose key at the kill, clip B to 211055, capture frames 58-62 cut, a kill-feed-only HUD set); reviewer and critic agreed. No tester (no code).
 - D12: spectator-pov-hud: merged over the art critic's minimap/compass blocker; a capture with the binary before the change showed no minimap either, and the compass needs the viewer's own body, so both were filed (26-12-06-19) rather than sent back; the clipped queue text was clipped before too (26-12-06-18).
 - D13: committed PLAN-spectator-speed-hud-keys and PLAN-spectator-free-fly-keys (ready, untracked, untouched for over an hour) and ran them in sequence; speed-hud-keys merged without an art critic (the HUD toggle cannot be captured), its visible checks in P-REP-37.
+- D14: committed PLAN-flag-touch-line once its file was unchanged for 20 minutes (watcher rule) and ran it.
 
 ## Open points
 
@@ -99,6 +100,11 @@ Checklist: STATUS touched: presentation HUD bullet; issues touched: 26-12-06-22 
 Free fly runs on the player's movement bindings plus the boost binding, playback keys win in a replay or live rewind, a move key leaves a follow, C returns at once; ISSUE 26-09-30-30 closed. One contract-only round (four stepShell/updateWatching sentences, not counted) with closure tests; reviewer mergeable; no pictures (key behaviour; P-REP-38).
 MERGED 7e7029d, 934 unit + 20 smoke green.
 Checklist: STATUS touched: presentation HUD/spectator bullet; issues touched: 26-09-30-30 closed by the coder, 26-12-06-23 filed; PLAYTEST touched: P-REP-38; KEYS touched: free-fly rows; MAP touched: shell fly_keys.hpp; plan deleted; worktree removed.
+
+### flag-touch-line
+A flag grab, return or capture needs a clear line through the map; players, deployables and rounds never block; kernel hash unchanged; raindance_t1 route re-searched (captured). No fix round; reviewer mergeable with nits; no pictures (rule only).
+MERGED f699a55, 935 unit + 20 smoke green.
+Checklist: STATUS touched: combat flag bullet; issues touched: 26-12-06-24 filed (advent raindance clip, survey, doc nits); PLAYTEST touched: P-WPN-94, P-REP-34 note; KEYS unchanged; MAP touched: physics flag_line.hpp; plan deleted; worktree removed.
 
 ## Points of attention
 - Plans that list personal config files (`configs/tumi.*.cfg`, `tester.*.cfg`) as shipped mislead coders; those files are untracked. Planners should check `git ls-files` before naming them.
