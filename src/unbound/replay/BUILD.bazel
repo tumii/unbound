@@ -461,3 +461,26 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_test(
+    name = "round_backfill_test",
+    srcs = ["round_backfill_test.cc"],
+    deps = [
+        ":codec",
+        ":format",
+        ":playback",
+        ":round_backfill",
+        "//src/unbound/net:game_events",
+        "//src/unbound/sync:byte_delta",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/state:agent_presentation",
+        "//unbound/state:projectile",
+        "//unbound/state:world",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
