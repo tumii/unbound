@@ -217,6 +217,79 @@ TEST(CaptureRunTest, AFrameThatCannotBeWrittenFailsTheCapture) {
     EXPECT_TRUE(run.done());
 }
 
+TEST(CaptureRunWarmupTest, TheLeadingWarmupsWriteNothingAndFrameZeroFollows) {
+    Fixture fx("warmups");
+    CaptureRun run = fx.run();
+    ScreenshotPixels const pixels = shot(64, 64);
+    for (int i = 0; i < k_capture_warmup_frames; ++i) {
+        CaptureFrame const frame = run.beginFrame(&fx.views, &fx.sounds, &fx.scenes, fx.listener);
+        EXPECT_TRUE(frame.warmup) << i;
+        EXPECT_EQ(frame.index, 0) << i;
+        EXPECT_EQ(frame.now_ns, captureVideoNs(0, fx.options.fps)) << i;
+        EXPECT_EQ(frame.epoch_now_ns, k_capture_epoch_base_ns + frame.now_ns) << i;
+        EXPECT_GE(frame.sub_tick, 0.0);
+        EXPECT_LE(frame.sub_tick, 1.0);
+        ASSERT_TRUE(run.endFrame(&pixels, &fx.views, &fx.sounds, &fx.scenes, fx.listener)) << i;
+        EXPECT_FALSE(run.done()) << i;
+        EXPECT_TRUE(fs::is_empty(fx.dir)) << "warm-up " << i << " wrote a file";
+    }
+    CaptureFrame const first = run.beginFrame(&fx.views, &fx.sounds, &fx.scenes, fx.listener);
+    EXPECT_FALSE(first.warmup);
+    EXPECT_EQ(first.index, 0);
+    ASSERT_TRUE(run.endFrame(&pixels, &fx.views, &fx.sounds, &fx.scenes, fx.listener))
+        << run.error();
+    EXPECT_TRUE(fs::exists(captureFramePath(fx.dir.string(), 0)));
+    EXPECT_EQ(pngCount(fx.dir), 1u);
+}
+
+TEST(CaptureRunWarmupTest, ANullShotOnAWarmupIsAccepted) {
+    Fixture fx("warmup_null");
+    CaptureRun run = fx.run();
+    for (int i = 0; i < k_capture_warmup_frames; ++i) {
+        ASSERT_TRUE(run.beginFrame(&fx.views, &fx.sounds, &fx.scenes, fx.listener).warmup);
+        EXPECT_TRUE(run.endFrame(nullptr, &fx.views, &fx.sounds, &fx.scenes, fx.listener)) << i;
+        EXPECT_TRUE(run.error().empty()) << run.error();
+        EXPECT_FALSE(run.done());
+    }
+}
+
+TEST(CaptureRunWarmupTest, ANullShotOnFrameZeroStillFails) {
+    Fixture fx("frame0_null");
+    CaptureRun run = fx.run();
+    skipWarmups(run, fx);
+    ASSERT_FALSE(run.beginFrame(&fx.views, &fx.sounds, &fx.scenes, fx.listener).warmup);
+    EXPECT_FALSE(run.endFrame(nullptr, &fx.views, &fx.sounds, &fx.scenes, fx.listener));
+    EXPECT_EQ(run.error(), "capture: frame 0 has no screenshot");
+    EXPECT_TRUE(run.done());
+    EXPECT_EQ(pngCount(fx.dir), 0u);
+}
+
+TEST(CaptureRunWarmupTest, WarmupsAddNoFrameAndNoAudio) {
+    Fixture fx("warmup_counts");
+    CaptureRun run = fx.run();
+    ScreenshotPixels const pixels = shot(64, 64);
+    std::int64_t written = 0;
+    int warmups = 0;
+    while (!run.done()) {
+        ASSERT_LT(written, run.frameCount() + 1);
+        bool const warmup = run.beginFrame(&fx.views, &fx.sounds, &fx.scenes, fx.listener).warmup;
+        ASSERT_TRUE(run.endFrame(&pixels, &fx.views, &fx.sounds, &fx.scenes, fx.listener))
+            << run.error();
+        if (warmup) {
+            EXPECT_EQ(written, 0) << "a warm-up after frame 0";
+            ++warmups;
+        } else {
+            ++written;
+        }
+    }
+    EXPECT_EQ(warmups, k_capture_warmup_frames);
+    EXPECT_EQ(written, run.frameCount());
+    EXPECT_EQ(pngCount(fx.dir), static_cast<std::size_t>(run.frameCount()));
+    EXPECT_EQ(fs::file_size(fx.dir / "audio.wav"),
+              44u + (4u * static_cast<std::uintmax_t>(
+                              captureSampleIndex(run.frameCount(), fx.options.fps))));
+}
+
 // Options over oneSecondFile at 30 fps and `speed` percent.
 CaptureOptions optionsAt(replay::DecodedReplay const& file, std::string const& dir, int speed) {
     replay::ReplayReader reader(file);
