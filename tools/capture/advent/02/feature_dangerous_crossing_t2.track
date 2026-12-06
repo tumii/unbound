@@ -1,0 +1,13 @@
+# dangerous_crossing_t2 route bot (agent 0): grab 39780, capture 65090.
+# Behind, left of and above the bot as it enters the flag room, the flag ahead in the doorway.
+follow  @38380            0 eye -2600,-4200,2400 at 0,2500,1200
+# The normal third-person replay camera, which stays out of walls, while the bot turns in the room.
+pov     @39980
+# The run home from higher and further back, looking past the bot's right: the carried flag sits
+# left of the path.
+follow  @41000            0 eye 4500,-8000,5000 at 1500,6000,0
+# The normal third-person replay camera again into the base. It loses the bot from about 63840 to
+# 64440, a stretch feature_edit.json leaves out.
+pov     @63450
+# Behind, right of and above the bot through the capture, the home flag on its stand ahead.
+follow  @64400            0 eye 2600,-4200,2400 at 0,2500,1200
