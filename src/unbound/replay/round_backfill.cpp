@@ -12,6 +12,7 @@
 
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/messages.hpp"
+#include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/sync/byte_delta.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "unbound/common/interp.hpp"
