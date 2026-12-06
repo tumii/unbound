@@ -27,7 +27,7 @@ def _expected_data():
     configs = {
         "unbound-server/configs/" + n
         for n in os.listdir("configs")
-        if (n.startswith("default.") and n.endswith(".cfg")) or n in ("rabbit.server.cfg", "ftdm.server.cfg")
+        if (n.startswith("default.") and n.endswith(".cfg")) or n in ("rabbit.server.cfg", "ftdm.server.cfg", "tutorial.loadouts.cfg")
     }
     return maps, configs
 
