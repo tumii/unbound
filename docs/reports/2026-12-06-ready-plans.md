@@ -1,0 +1,110 @@
+# Run log: ready plans, 2026-12-06
+
+Next: D14, O5
+
+## Decisions
+
+- D1: Lane order by file overlap: bot-cap-one-source and command-executor-feedback first (disjoint, non-visual); chat-commands-skip-cooldown after bot-cap (both touch chat commands); flag-patch-faint-glow, smooth-slow-motion-rounds and clean-capture-frames one after another (all touch renderer3d_impl.cpp); track-cameras-out-of-walls before advent-02-gameplay-kills (shared advent 02 track files).
+
+- D2: bot-cap-one-source: after the Doxygen-only fix round (GameConfig::bots range) the tester did not rerun; the new claim is the one its two config tests already pin, and the gate was green.
+- D3: replay-info-kills: after the fix round (inclusive start bound, gap doc, narrower try/catch) neither tester nor reviewer reran; I read the three-hunk diff and the failing contract test went green unchanged under the full gate.
+- D4: replay-info-kills and chat-commands-skip-cooldown merged back to back with one gate run over both (green).
+- D5 (planned): flag-patch-faint-glow has no unit-testable change (its test contract says so); no tester runs, reviewer and art critic only.
+- D6: flag-patch-faint-glow not merged and set to replan: the critic's blocker (Deep patch clipped to lemon, hue 60 deg vs 42) follows from the plan's design, not the code, so a coder round inside the design cannot pass; issue 26-12-06-04 stays open on main.
+
+- D7: track-cameras-out-of-walls: after the comment-only fix round (FlyTo d = 0 Doxygen, comment placement) the tester did not rerun; the one new claim describes code the reviewer had accepted. The art critic's verdict rested on an extra batch I shot (a follow key inside the flag base) because the shipped tracks never exercise the clip.
+- D8: smooth-slow-motion-rounds: accepted two additions beyond the plan's design, both motivated by the critic's blocker: the trail cap is bounded off the view axis (depth²/d), and capped samples are joined by cones instead of drawn as spheres.
+- D9: replay-tool-contract-gaps: the tester's follow-up commit carries author email noreply@anthropic.com (the sandbox has no git identity); left as is, no history rewrite.
+- D10: clean-capture-frames and advent-02-gameplay-kills run in parallel (disjoint files: app/render/HUD vs tools/capture/advent/02/).
+- D11: advent-02-gameplay-kills: accepted the coder's four deviations (held pose key at the kill, clip B to 211055, capture frames 58-62 cut, a kill-feed-only HUD set); reviewer and critic agreed. No tester (no code).
+- D12: spectator-pov-hud: merged over the art critic's minimap/compass blocker; a capture with the binary before the change showed no minimap either, and the compass needs the viewer's own body, so both were filed (26-12-06-19) rather than sent back; the clipped queue text was clipped before too (26-12-06-18).
+- D13: committed PLAN-spectator-speed-hud-keys and PLAN-spectator-free-fly-keys (ready, untracked, untouched for over an hour) and ran them in sequence; speed-hud-keys merged without an art critic (the HUD toggle cannot be captured), its visible checks in P-REP-37.
+
+## Open points
+
+- O1 (answered: accepted for now, filed as issue 26-12-06-09; O3 handed to the planner session): the host verifies no uid, so a client announcing another player's uid can stretch that player's chat silence (as it can for mutes and bans; the plan accepted it). Say if you want an issue file.
+- O3: flag-patch-faint-glow needs a new design for the patch glow (below-threshold emissive like the flag marks, or a dark shade under k_faint like the eye orbs); measurements in the plan's Open questions. Branch worktree-agent-a38c771a40196dcab is kept: the k_faint change is an improvement over pure white if you want it merged as is.
+- O4: advent 02 gameplay, kill A: the critic finds the 115 m impaler kill does not read (target about 18 px at 720p, no visible death, feed line 0.6 s). Keep it, or have the planner pick other footage (a look_at capture of agent 0 at 104000-104200 would show whether a body and death are drawn there). Also: the blast hides the death (camera inside it for 22 frames); the section needs a re-render now that captures lost the spectator strip.
+
+## Plans
+
+### command-executor-feedback
+A failed kick or move now answers the sender, bot adds resolve against the running mode, and a batch of bot joins reads as one feed line. Coder_low, tester and reviewer_low in one round, no fix round; reviewer nit: the "add bots" Doxygen names `entries` and `resolvedRoster(entries)` for one call.
+MERGED e7bdd8e, 924 unit + 20 smoke targets green (tester added ~22 tests).
+Checklist: STATUS touched: network chat-commands bullet; issues touched: nit-26-12-06-07 filed (matchEvents doc), 26-11-05-10 and 26-11-24-03 closed by the coder; PLAYTEST touched: P-HUD-59; KEYS unchanged: no binding; MAP unchanged: no header added or moved; plan deleted; worktree removed; no journals.
+
+### bot-cap-one-source
+`k_max_bots` and `teamPlayable` live once in `unbound/game/`, and the cap refusal reads "present or queued". One Doxygen-only round closed a confirmed contract gap (bots range); main was merged into the branch first, which deleted the chat-command-polish issue both A5 plans emptied.
+MERGED 7aff06f, 20/20 test targets green (tester added 10 tests).
+Checklist: STATUS unchanged: the network bullet names no cap wording; issues: 26-11-24-02 and 26-09-28-22 closed, no dangling link; PLAYTEST unchanged: plan has none; KEYS unchanged; MAP touched: `//unbound/game` bot_limit, team_playable; plan deleted; worktree removed; no journals.
+### replay-info-kills
+`replay_info --kills FILE` prints one line per recorded kill with weapon, midair, flight, feet gap and speeds from the world 100 ms before. One fix round: a kill stamped exactly at the replay start was dropped (tester caught it). The plan's smoke became a unit test that writes its own replay (the named smoke writes no file); the acceptance window 520000-521000 ms holds no kill, the nearest is 523430 ms.
+MERGED fca8134, 20/20 test targets green.
+Checklist: STATUS touched: network replay bullet (--kills); issues unchanged; PLAYTEST unchanged: plan has none; KEYS unchanged; MAP touched: replay kill_list, replay_info usage; plan deleted, runway T1 set merged; worktree removed; no journals.
+
+### chat-commands-skip-cooldown
+Command lines neither wait for nor advance the chat cooldown on host or client, and a uid keeps its cooldown across reconnect and map change. No fix round; reviewer nits: VoteRig::sayLater still waits out the cooldown (filed), loose reply check in one renamed test.
+MERGED 66acc46, 20/20 test targets green.
+Checklist: STATUS touched: network chat-commands bullet (cooldown); issues touched: nit-26-12-06-08 filed, 26-11-03-17 and 26-10-26-02 closed by the coder; PLAYTEST touched: P-NET-41; KEYS unchanged; MAP touched: world chat_line_rated; plan deleted; worktree removed; no journals.
+### flag-patch-faint-glow (not merged)
+The patch now glows at k_faint, but the art critic measured clipped lemon (255,255,219) instead of Deep yellow at 2 and 6 m; no glow level can pass on this colour, so the plan went back to replan with the numbers. Reviewer: mergeable as code; no tester (nothing unit-testable).
+Checklist: STATUS, PLAYTEST, KEYS, MAP unchanged (nothing landed); issues unchanged (26-12-06-04 stays); plan set to replan; worktree and branch kept for the planner.
+
+### track-cameras-out-of-walls
+Capture-track follow, orbit and chase eyes are pulled in along the line to their target until clear (250 mm). One comment-only fix round. The art critic found the fix works where the bot is between eye and wall but overshoots past the bot when the wall is beside or behind it (filed 26-12-06-10).
+MERGED 54eb652, 928 unit + 20 smoke green.
+Checklist: STATUS touched: network capture-track bullet; issues touched: 26-09-30-07 and 26-09-30-41 trimmed, 26-12-06-06 rewritten to the default camera, 26-12-06-10 filed; PLAYTEST touched: P-REP-36; KEYS unchanged; MAP unchanged (no new header); plan deleted; worktree to remove.
+
+### replay-tool-contract-gaps
+Replay, capture and scene-tool headers state their contracts; capture-from/to overflow guard. One header-only contract-gap round, tester reran; main merged into the branch first.
+MERGED a1e0158, 928 unit + 20 smoke green.
+Checklist: STATUS unchanged: no behaviour change; issues: eight closed by coder and tester; PLAYTEST, KEYS, MAP unchanged; plan deleted; worktree to remove.
+
+### smooth-slow-motion-rounds
+Rounds and a retracting grapple cord draw at the frame's pose time; trail samples are capped at 8 px on screen and joined into one line. One fix round (helper reuse, dotted trail, off-axis width); the critic needed three batches before the throw and the retract were on camera.
+MERGED 93135e6, 929 unit + 20 smoke green.
+Checklist: STATUS touched: presentation rounds bullet, maps scene-viewer pitfall; issues touched: 26-12-06-05 rewritten, 26-11-05-03 trimmed, 26-12-06-11/-12/-13 filed; PLAYTEST touched: P-REN-144, stale ISSUE 26-11-16-16 line removed; KEYS unchanged; MAP touched: render pose_fraction; plan deleted; worktree to remove.
+
+### clean-capture-frames
+The spectator queue line is a HUD element of its own (left out of the capture presets), a HUD set with nothing enabled draws a clean picture, and frame 0 already shows every HUD window. No fix round; the queue line's placement is unphotographed (the scene viewer cannot stage a spectator).
+MERGED e972b13, 929 unit + 20 smoke green.
+Checklist: STATUS touched: presentation HUD bullet (queue element), network capture bullet (warm-ups, clean picture, regular-file check); issues touched: four closed by the coder, 26-08-04-02 reworded, 26-12-06-14 and -15 filed; PLAYTEST touched: P-REP-35, one stale line reworded; KEYS unchanged; MAP unchanged (no new header); plan deleted; worktree to remove.
+
+### advent-02-gameplay-kills
+gameplay.mp4 (7.0 s) shows the 115 m impaler kill and the 90 m disc kill with ride, orbit, death and blast. No code; reviewer and art-critic-ultra both mergeable; the critic's should-fix items are footage and engine defects (O4, issues).
+MERGED 6e25869, 929 unit + 20 smoke green.
+Checklist: STATUS unchanged: no behaviour change; issues touched: 26-12-06-05 extended, 26-12-06-16 and -17 filed; PLAYTEST touched: P-REP-34 gameplay line and re-render note; KEYS, MAP unchanged; plan deleted; worktree to remove.
+
+### spectator-pov-hud
+A first- or third-person follow (replay, spectator, kill cam) draws the player HUD layout with no spectator rows and HUD clicks ignored; the queue line sits left of the score in both layouts. No fix round; reviewer_low mergeable, art critic blocker filed as pre-existing (D12).
+MERGED efc05e5, 929 unit + 20 smoke green.
+Checklist: STATUS touched: presentation HUD bullet; issues touched: 26-12-06-15 closed, 26-12-06-18 and -19 filed; PLAYTEST touched: P-REP-35 step 1 rewritten; KEYS, MAP unchanged (no binding, no new header); plan deleted; worktree removed.
+
+### flag-patch-faint-glow
+The flag patch is drawn self-lit in its team's effect hue (DEEP amber, CORE teal) below the bloom threshold, with no halo; issue 26-12-06-04 closed. No fix round; reviewer and art-critic-ultra both mergeable; taste notes for the developer: CORE's patch is brighter than canonical teal (mint), flat up close, a 6 px dot at 100 m.
+MERGED 0b1218a, 929 unit + 20 smoke green.
+Checklist: STATUS touched: presentation scene-light bullet; issues touched: 26-12-06-04 closed by the coder, 26-12-06-20 filed; PLAYTEST touched: P-REN-34 rewritten, P-REN-145 added; KEYS, MAP unchanged; plan deleted; worktree removed.
+
+### replay-rounds-from-muzzle
+An opened replay is back-filled: remote rounds recorded late now fly from the muzzle (5601 insertions on the drop client file, none on server files, as expected); `interpolateWorld` shows b-only rounds from their spawn tick; new `replay_enrich` tool. No fix round; reviewer and art critic mergeable; 26-12-06-05's symptoms unchanged (not in scope).
+MERGED 70d7498, 932 unit + 20 smoke green.
+Checklist: STATUS touched: network replay bullet; issues touched: 26-12-06-21 filed (Doxygen nit); PLAYTEST touched: P-NET-42 added; KEYS unchanged (no binding); MAP touched: replay round_backfill.hpp and replay_enrich; plan deleted; worktree removed.
+
+### spectator-speed-hud-keys
+Six spectator bindings: Q/E/X/Z drive replay and live-rewind speed, R hides the whole HUD, Left Alt is the fly-boost binding the next plan reads. One contract-only round (stepShell names ToggleSpectatorHud; not counted); reviewer_low mergeable; no pictures (the toggle cannot be captured).
+MERGED a7133f6, 932 unit + 20 smoke green.
+Checklist: STATUS touched: presentation HUD bullet; issues touched: 26-12-06-22 filed (older contract gaps); PLAYTEST touched: P-REP-37; KEYS touched: five rows; MAP unchanged (no new header); plan deleted; worktree removed.
+
+### spectator-free-fly-keys
+Free fly runs on the player's movement bindings plus the boost binding, playback keys win in a replay or live rewind, a move key leaves a follow, C returns at once; ISSUE 26-09-30-30 closed. One contract-only round (four stepShell/updateWatching sentences, not counted) with closure tests; reviewer mergeable; no pictures (key behaviour; P-REP-38).
+MERGED 7e7029d, 934 unit + 20 smoke green.
+Checklist: STATUS touched: presentation HUD/spectator bullet; issues touched: 26-09-30-30 closed by the coder, 26-12-06-23 filed; PLAYTEST touched: P-REP-38; KEYS touched: free-fly rows; MAP touched: shell fly_keys.hpp; plan deleted; worktree removed.
+
+## Points of attention
+- Plans that list personal config files (`configs/tumi.*.cfg`, `tester.*.cfg`) as shipped mislead coders; those files are untracked. Planners should check `git ls-files` before naming them.
+- Contract gaps keep surfacing on shell plans (`stepShell` is the contract for many rules wired in `shell.cpp`): two of the last three plans needed a contract-only round. Planners could write the `stepShell` sentences into the API sketch.
+- The scene viewer cannot stage a spectator or press a key, so HUD-toggle and spectator-layout plans merge on tests and playtest steps; replay captures with `--capture-hud` covered the follow HUD instead.
+- Comparing a branch capture with main's `bazel-bin` binary settled two "is it pre-existing?" questions in minutes; worth doing before sending a critic blocker back.
+- A stray `docs/issues/.claude/` directory reappears and fails `check_docs_refs`; removed before each gate.
+- `.git/config` in the main checkout is 0 bytes with a stale read-only `.git/config.lock` (since 12:47); git ran on defaults all run. Needs the developer.
+- Lane binding: a worktree session cannot `git worktree remove` another worktree (refused); cleanup waits until the session is back on main.
