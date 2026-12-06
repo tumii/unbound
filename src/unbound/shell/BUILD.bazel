@@ -677,6 +677,21 @@ cc_test(
     ],
 )
 
+# The spectator free fly's key source: the fly input from action levels, the playback-key mask and
+# the fly key set.
+cc_library(
+    name = "fly_keys",
+    srcs = ["fly_keys.cpp"],
+    hdrs = ["fly_keys.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":keys",
+        "//src/unbound/input:bindings",
+        "//src/unbound/input:keymap",
+        "//src/unbound/ui:spectator_camera",
+    ],
+)
+
 # Every camera of the shell: view mode and mouselook look, the spectator cameras, the F5 free fly,
 # the F3 overlay flag and the sound listener.
 cc_library(
