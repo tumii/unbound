@@ -309,7 +309,10 @@ GameMap const& stalactiteMap() {
     return it->second;
 }
 
-void printTo(StalactiteSpec const& s, std::ostream* os) { *os << s.path; }
+// googletest's printer hook: a spec prints as its map file.
+void PrintTo(StalactiteSpec const& s, std::ostream* os) {  // NOLINT(readability-identifier-naming)
+    *os << s.path;
+}
 
 class StalactiteMapTest : public ::testing::TestWithParam<StalactiteSpec> {
    protected:
