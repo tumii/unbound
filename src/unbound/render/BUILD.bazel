@@ -2232,6 +2232,7 @@ cc_library(
         ":mesh_quality",
         ":plate_mesh",
         ":suit_mesh",
+        "//third_party/sdl3",
         "//unbound/common:units",
         "//unbound/game:flag",
     ],
@@ -5008,6 +5009,8 @@ cc_test(
     name = "flag_mesh_test",
     srcs = ["flag_mesh_test.cc"],
     deps = [
+        ":entity_lighting",
+        ":entity_shader_uniforms",
         ":entity_vertex",
         ":faction_style",
         ":flag_mesh",

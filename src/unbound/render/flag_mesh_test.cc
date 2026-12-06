@@ -12,6 +12,8 @@
 #include <numbers>
 #include <vector>
 
+#include "src/unbound/render/entity_lighting.hpp"
+#include "src/unbound/render/entity_shader_uniforms.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
 #include "src/unbound/render/faction_style.hpp"
 #include "src/unbound/render/glow_tuning.hpp"
@@ -437,6 +439,76 @@ TEST(FlagMarkGlowTest, EachFactionTakesItsSuitCounterpartsGlow) {
     EXPECT_EQ(flagMarkGlow(Faction::k_merc), render::k_glow_peak_suit_seam);
     EXPECT_EQ(flagMarkGlow(Faction::k_core), render::k_glow_peak_tentacle_stripe);
     EXPECT_EQ(flagMarkGlow(Faction::k_deep), render::k_glow_peak_telescope_ring);
+}
+
+// flagPatchColor: the patch's colour rule, and the shader bound it is drawn under.
+constexpr std::array<SDL_FColor, 4> k_patch_test_colors{{
+    {0.95f, 0.76f, 0.31f, 1.0f},  // Deep-like amber
+    {0.10f, 0.70f, 0.65f, 0.5f},  // teal, translucent
+    {1.0f, 0.0f, 0.0f, 1.0f},     // pure red
+    {1.0f, 1.0f, 1.0f, 1.0f},     // white
+}};
+
+float maxChannel(SDL_FColor c) { return std::max({c.r, c.g, c.b}); }
+
+TEST(FlagPatchColor, ScalesRgbByTheShadeAndKeepsAlpha) {
+    for (SDL_FColor const c : k_patch_test_colors) {
+        SDL_FColor const p = flagPatchColor(c);
+        EXPECT_FLOAT_EQ(p.r, c.r * k_flag_patch_shade);
+        EXPECT_FLOAT_EQ(p.g, c.g * k_flag_patch_shade);
+        EXPECT_FLOAT_EQ(p.b, c.b * k_flag_patch_shade);
+        EXPECT_EQ(p.a, c.a);
+    }
+}
+
+TEST(FlagPatchColor, BlackStaysBlack) {
+    SDL_FColor const p = flagPatchColor(SDL_FColor{0.0f, 0.0f, 0.0f, 1.0f});
+    EXPECT_EQ(p.r, 0.0f);
+    EXPECT_EQ(p.g, 0.0f);
+    EXPECT_EQ(p.b, 0.0f);
+    EXPECT_EQ(p.a, 1.0f);
+}
+
+TEST(FlagPatchColor, KeepsTheRatioBetweenChannels) {
+    for (SDL_FColor const c : k_patch_test_colors) {
+        SDL_FColor const p = flagPatchColor(c);
+        float const pm = maxChannel(p);
+        float const cm = maxChannel(c);
+        ASSERT_GT(pm, 0.0f);
+        EXPECT_NEAR(p.r / pm, c.r / cm, 1e-6f);
+        EXPECT_NEAR(p.g / pm, c.g / cm, 1e-6f);
+        EXPECT_NEAR(p.b / pm, c.b / cm, 1e-6f);
+    }
+}
+
+TEST(FlagPatchColor, LitPlusGlowStaysBelowBloomThresholdAndKeepsHue) {
+    std::array<float, 3> const light{0.0f, 0.0f, 1.0f};
+    std::array<std::array<float, 3>, 3> const normals{{
+        {0.0f, 0.0f, 1.0f},   // facing the light
+        {0.0f, 0.0f, -1.0f},  // away from it
+        {1.0f, 0.0f, 0.0f},   // sideways
+    }};
+    for (SDL_FColor const c : k_patch_test_colors) {
+        SDL_FColor const p = flagPatchColor(c);
+        float const cm = maxChannel(c);
+        std::array<float, 3> const hue{c.r / cm, c.g / cm, c.b / cm};
+        for (auto const& n : normals) {
+            for (int tone = 0; tone < 4; ++tone) {
+                std::array<float, 3> const lit = entityLitColor(
+                    k_flat_entity_lighting, {p.r, p.g, p.b}, tone, n, light, {0.0f, 0.0f, 1.0f});
+                std::array<float, 3> out{};
+                for (std::size_t i = 0; i < 3; ++i) {
+                    out[i] = lit[i] + hue[i] * k_glow_peak_flag_patch;
+                    EXPECT_LE(out[i], render::k_bloom_threshold) << "channel " << i;
+                }
+                float const om = std::max({out[0], out[1], out[2]});
+                ASSERT_GT(om, 0.0f);
+                for (std::size_t i = 0; i < 3; ++i) {
+                    EXPECT_NEAR(out[i] / om, hue[i], 1e-5f) << "channel " << i;
+                }
+            }
+        }
+    }
 }
 
 }  // namespace
