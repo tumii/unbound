@@ -415,6 +415,11 @@ Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
   - Then strafe left/right while charging, in third person: the line stays on the launcher's muzzle, and in first person it starts at the launcher (known: the launcher sits at the top right, so the line comes down from there, ISSUE 26-11-30-12). Release at a structure: the rope also leaves the launcher in first person.
   - Wrong: the line starts in mid-air in front of the crosshair; it lags beside the launcher while strafing; an X shows on a structure hit; an orb shows on a ground hit; the X is buried in the ground.
   - Over-corrected: the X is so large or bright that it hides the target; the translucent line vanishes on the dark sky at 40 m.
+- P-WPN-94 Flag touch needs a clear line. `./play --host`, map raindance_t1, CTF, any suit.
+  1. Go under the enemy stand's deck directly below the flag and jet up against the deck's underside: no grab, no "flag taken" line. Wrong: grabbed through the deck.
+  2. Land on the deck beside the flag: grabbed at once.
+  3. With a bot or second client standing on the stand, run through it: still grabbed.
+  4. Drop your own flag near a thin wall (die carrying it), touch it from the other side: no return; touch it in the open: returned.
 - P-WPN-81 Disc off a wall (`./play --host`, map `skatepark`, light suit with disc launcher S, then medium with disc launcher M, then heavy with disc launcher L). Hang on a round entrance's wall (attach, hold ski at the wall) or stand pressed against a wall-run wall, look at the wall and fire.
   - Correct: the disc explodes on the wall face at your height and throws you off it.
   - Wrong: the explosion is hidden inside the wall, appears below you on the cave ceiling or floor, or nothing explodes.
@@ -1970,7 +1975,7 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Correct: orange ticks (5 solid midair kills on the drop file; hollow candidates on the rabbit file, visibly different from solid ones), red multi-kill ticks if any; hovering a tick shows e.g. "midair kill  <name> -> <name>  90 m  @3:28" fully inside the window; seeking a few seconds before a tick shows that play.
   - Wrong: ticks at the wrong place (a midair kill tick away from where the kill-feed line appears), a hollow tick that looks filled, the label cut off at a window edge, the label shown without hovering.
   - Over-corrected: ticks so tall or wide that the bar's played fill is hard to read.
-- P-REP-34 Advent video 2 sections. Watch `generated/advent/02/feature.mp4` (8 s) and `gameplay.mp4` (7 s); rebuild with `tools/capture/advent/02/feature.sh` and `gameplay.sh` (each needs a display; the README lists the capture lines).
+- P-REP-34 Advent video 2 sections (the raindance clip needs a new route capture first: ISSUE 26-12-06-24). Watch `generated/advent/02/feature.mp4` (8 s) and `gameplay.mp4` (7 s); rebuild with `tools/capture/advent/02/feature.sh` and `gameplay.sh` (each needs a display; the README lists the capture lines).
   - Correct:
     - three route bots (katabatic, raindance, dangerous crossing), each seen at its grab at normal speed, then a visibly fast run home, then its capture at normal speed (flag gone, banner; the raindance capture ends on a half-second still);
     - a first-person 115 m impaler kill ending on its kill feed line, then a disc lead-in, a steady 90 m disc ride from behind that cuts to an orbit at the hit and holds on the target as it dies and the blast breaks it up. Rebuild `gameplay.mp4` first: the merged frames were shot before captures lost the "spectating | up next" strip.
