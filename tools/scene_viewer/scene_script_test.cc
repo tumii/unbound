@@ -1550,6 +1550,15 @@ TEST(ParseSceneArgsTest, TracePathIsStoredAsIs) {
     EXPECT_EQ(std::get<SceneScript>(result).trace_path, "/tmp/scene.trace");
 }
 
+TEST(ParseSceneArgsTest, AValueFlagLastNeedsAValue) {
+    for (std::string const flag : {"--trace", "--until", "--digest"}) {
+        std::variant<SceneScript, std::string> const result =
+            parseSceneArgs({"--out", "/tmp/s", flag});
+        ASSERT_TRUE(std::holds_alternative<std::string>(result)) << flag;
+        EXPECT_EQ(std::get<std::string>(result), "'" + flag + "' needs a value");
+    }
+}
+
 TEST(ParseSceneArgsTest, UntilSetsTheLastTickTime) {
     std::variant<SceneScript, std::string> const result =
         parseSceneArgs({"--out", "/tmp/s", "--until", "1500"});
