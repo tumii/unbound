@@ -15,7 +15,10 @@ namespace unbound {
 ///   `ahead` while it is positive (a charge in progress; zero stays zero);
 ///   `arm.cooldown_remaining`, `melee.cooldown_remaining`, every `slots.cooldown_remaining[i]` and
 ///   every `slots.magazine_reload_remaining[i]` shrink by `ahead`, floored at 0 (a zero timer
-///   stays zero). Every other field is copied unchanged. `ahead == 0` returns `state` exactly.
+///   stays zero); while `live.grapple.phase == GrapplePhase::k_retracting`,
+///   `live.grapple.remaining_ns` shrinks by `ahead`, floored at 0 (in every other phase it is
+///   copied unchanged), so `grappleRopeGeometry` draws the retract at sub-tick time. Every other
+///   field is copied unchanged. `ahead == 0` returns `state` exactly.
 ///   Presentation only: the simulation never calls it. Pure.
 /// \detail A timer already negative is treated like a zero one by the floor (the result is 0
 ///   unless `ahead == 0`); the simulation never produces one.
@@ -32,6 +35,9 @@ namespace unbound {
         remaining = shrink(remaining);
     for (NanosecondI64& remaining : state.live.slots.magazine_reload_remaining) {
         remaining = shrink(remaining);
+    }
+    if (state.live.grapple.phase == GrapplePhase::k_retracting) {
+        state.live.grapple.remaining_ns = shrink(state.live.grapple.remaining_ns);
     }
     return state;
 }
