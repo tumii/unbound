@@ -3215,6 +3215,7 @@ cc_library(
         ":mesh_quality",
         ":minimap_layout",
         ":mount_mesh",
+        ":pose_fraction",
         ":rubber_patch_visual",
         ":scene_light",
         ":shadow_fit",
@@ -4373,6 +4374,30 @@ cc_test(
     srcs = ["camera3d_test.cc"],
     deps = [
         ":camera3d",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The held sub-tick fraction a frame draws at (FrameScene::pose_ns over the tick).
+cc_library(
+    name = "pose_fraction",
+    srcs = ["pose_fraction.cpp"],
+    hdrs = ["pose_fraction.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":api",
+        "//unbound/kinematics:tuning",
+    ],
+)
+
+cc_test(
+    name = "pose_fraction_test",
+    srcs = ["pose_fraction_test.cc"],
+    deps = [
+        ":api",
+        ":pose_fraction",
+        "//unbound/kinematics:tuning",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
