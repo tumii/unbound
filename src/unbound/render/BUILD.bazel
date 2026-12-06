@@ -4395,6 +4395,18 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "pose_fraction_test",
+    srcs = ["pose_fraction_test.cc"],
+    deps = [
+        ":api",
+        ":pose_fraction",
+        "//unbound/kinematics:tuning",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "fov",
     srcs = ["fov.cpp"],

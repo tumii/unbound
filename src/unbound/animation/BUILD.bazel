@@ -1869,6 +1869,8 @@ cc_test(
         ":weapon_progress",
         "//unbound/common:suit",
         "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
         "//unbound/game:arm",
         "//unbound/game:arm_item",
         "//unbound/game:loadout",

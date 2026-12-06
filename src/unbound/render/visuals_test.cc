@@ -717,6 +717,79 @@ TEST(ProjectileTrailRadiusTest, IsTheMaxOfHeadRadiusAndFloorForEveryDistance) {
     }
 }
 
+// --- projectileTrailSampleRadiusMm: the trail sample radius, capped on screen.
+
+// The cap radius at `d`: (k_projectile_trail_max_px / 2) * d / ppr.
+MilliMeterF64 trailCapMm(double d_mm) {
+    return (k_projectile_trail_max_px / 2.0) * d_mm / k_px_per_radian * mm;
+}
+
+// A distance at which the cap radius equals `radius`.
+double distanceForCap(MilliMeterF64 radius) {
+    return radius.numerical_value_in(mm) * k_px_per_radian / (k_projectile_trail_max_px / 2.0);
+}
+
+TEST(ProjectileTrailSampleRadiusTest, FarAwayWhereTheFloorExceedsTheHeadItIsTheFloor) {
+    weapon::ProjectileType const kind = weapon::projectile(weapon::WeaponType::k_mortar);
+    MilliMeterF64 const head = projectileHeadRenderRadiusMm(kind);
+    double const d_mm =
+        4.0 * head.numerical_value_in(mm) * k_px_per_radian / (k_projectile_trail_min_px / 2.0);
+    MilliMeterF64 const floor = projectileTrailFloorRadiusMm(d_mm, k_px_per_radian);
+    ASSERT_GT(floor, head) << "test premise: floor dominates";
+    EXPECT_QUANTITY_NEAR(projectileTrailSampleRadiusMm(kind, d_mm, k_px_per_radian), floor,
+                         1e-9 * mm);
+}
+
+TEST(ProjectileTrailSampleRadiusTest, BetweenFloorAndCapItIsTheHeadRadius) {
+    weapon::ProjectileType const kind = weapon::projectile(weapon::WeaponType::k_mortar);
+    MilliMeterF64 const head = projectileHeadRenderRadiusMm(kind);
+    double const d_mm = distanceForCap(2.0 * head);
+    ASSERT_LT(projectileTrailFloorRadiusMm(d_mm, k_px_per_radian), head) << "test premise";
+    ASSERT_GT(trailCapMm(d_mm), head) << "test premise";
+    EXPECT_QUANTITY_EQ(projectileTrailSampleRadiusMm(kind, d_mm, k_px_per_radian), head);
+}
+
+TEST(ProjectileTrailSampleRadiusTest, NearTheCameraWhereTheHeadExceedsTheCapItIsTheCap) {
+    for (weapon::ProjectileType const kind : {weapon::ProjectileType::k_bullet_light,
+                                              weapon::projectile(weapon::WeaponType::k_mortar)}) {
+        MilliMeterF64 const head = projectileHeadRenderRadiusMm(kind);
+        double const d_mm = distanceForCap(0.5 * head);
+        EXPECT_QUANTITY_NEAR(projectileTrailSampleRadiusMm(kind, d_mm, k_px_per_radian),
+                             trailCapMm(d_mm), 1e-9 * mm);
+        EXPECT_LT(projectileTrailSampleRadiusMm(kind, d_mm, k_px_per_radian), head);
+    }
+}
+
+TEST(ProjectileTrailSampleRadiusTest, IsZeroAtDistanceZero) {
+    for (weapon::ProjectileType const kind : {weapon::ProjectileType::k_bullet_light,
+                                              weapon::projectile(weapon::WeaponType::k_mortar)}) {
+        EXPECT_QUANTITY_EQ(projectileTrailSampleRadiusMm(kind, 0.0, k_px_per_radian), 0.0 * mm);
+    }
+}
+
+TEST(ProjectileTrailSampleRadiusTest, IsNeverLargerThanTheTrailRadius) {
+    for (weapon::ProjectileType const kind : {weapon::ProjectileType::k_bullet_light,
+                                              weapon::projectile(weapon::WeaponType::k_mortar)}) {
+        for (double d = 0.0; d <= 1.0e6; d += 250.0) {
+            EXPECT_LE(projectileTrailSampleRadiusMm(kind, d, k_px_per_radian),
+                      projectileTrailRadiusMm(kind, d, k_px_per_radian))
+                << d;
+        }
+    }
+}
+
+// The on-screen full width 2 r ppr / d stays within [min_px, max_px] at every positive distance.
+TEST(ProjectileTrailSampleRadiusTest, OnScreenWidthStaysBetweenTheFloorAndTheCap) {
+    for (weapon::ProjectileType const kind : {weapon::ProjectileType::k_bullet_light,
+                                              weapon::projectile(weapon::WeaponType::k_mortar)}) {
+        for (double d = 10.0; d <= 1.0e6; d *= 1.5) {
+            MilliMeterF64 const r = projectileTrailSampleRadiusMm(kind, d, k_px_per_radian);
+            EXPECT_LE(r, trailCapMm(d) * (1.0 + 1e-12)) << d;
+            EXPECT_GE(r, projectileTrailFloorRadiusMm(d, k_px_per_radian) * (1.0 - 1e-12)) << d;
+        }
+    }
+}
+
 // --- mineAlertOn: the arm flash and the alert blink, never while arming.
 
 TEST(MineAlertOnTest, IsOffTheWholeTimeAMineIsArming) {
