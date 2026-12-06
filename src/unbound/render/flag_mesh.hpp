@@ -136,6 +136,7 @@ inline constexpr float k_deep_flag_chevron_thickness_mm = 12.0f;
 ///   `k_core` (the tentacle stripes), `k_glow_peak_telescope_ring` for `k_deep` (the antenna
 ///   rings). Pure.
 /// \pre `faction` is one of the three enumerators.
+/// \todo ISSUE 26-12-06-20 Flag marks clip to a 255 channel and drift in hue
 [[nodiscard]] constexpr float flagMarkGlow(render::Faction faction) {
     switch (faction) {
         case render::Faction::k_merc:
