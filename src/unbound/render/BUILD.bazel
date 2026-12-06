@@ -3215,6 +3215,7 @@ cc_library(
         ":mesh_quality",
         ":minimap_layout",
         ":mount_mesh",
+        ":pose_fraction",
         ":rubber_patch_visual",
         ":scene_light",
         ":shadow_fit",
@@ -4382,6 +4383,18 @@ cc_test(
 # toward a target FOV, and the horizontal -> vertical FOV conversion. Standard-library only -- no
 # SDL, no mp-units, no I/O -- so it is exercised entirely by gtest. Not folded into :view_tuning
 # (that's plain data) or :common (the 2D backend never reads it).
+# The held sub-tick fraction a frame draws at (FrameScene::pose_ns over the tick).
+cc_library(
+    name = "pose_fraction",
+    srcs = ["pose_fraction.cpp"],
+    hdrs = ["pose_fraction.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":api",
+        "//unbound/kinematics:tuning",
+    ],
+)
+
 cc_library(
     name = "fov",
     srcs = ["fov.cpp"],
