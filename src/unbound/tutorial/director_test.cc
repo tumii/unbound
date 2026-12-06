@@ -925,13 +925,13 @@ TEST(TutorialDirectorTest, ThrowGateAndArmRowOpenTogetherAtKGrenades) {
     }
 }
 
-TEST(TutorialDirectorTest, ThePistolArrivesAtKFire) {
+TEST(TutorialDirectorTest, TheRevolverArrivesAtKFire) {
     Harness h;
     advanceTo(h, tutorial::Phase::k_fire);
     h.tick();
     std::optional<PlayerState> const ego = h.ego();
     ASSERT_TRUE(ego.has_value());
-    EXPECT_EQ(ego->spawn.loadout.weapons[1], weapon::WeaponType::k_pistol);
+    EXPECT_EQ(ego->spawn.loadout.weapons[1], weapon::WeaponType::k_revolver);
 }
 
 TEST(TutorialDirectorTest, TheDiscLauncherIsInSlotTwoAndCurrentOnKDiscEntry) {
