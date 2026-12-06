@@ -22,6 +22,7 @@
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/ui/bodiless_kind.hpp"
+#include "src/unbound/ui/spectate.hpp"
 #include "src/unbound/ui/spectator_camera.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -737,6 +738,245 @@ TEST_F(CamerasTest, SmokeFreeFlyDiveOverAFlatMapStaysAboveTheGround) {
         m_in.now_ns += k_60hz_ns;
     }
     EXPECT_LT(m_state.spectator_camera.pose().position_mm.z, 2000.0);
+}
+
+// --- a fly move leaves the follow ---
+
+// A spectator step context that lets a forward move leave the follow, with a destination pose for
+// the follow camera.
+SpectatorStepContext moveContext(int forward = 1) {
+    SpectatorStepContext context;
+    context.supports_mouselook = true;
+    context.destination = CameraPose{{1000.0, -2000.0, 3000.0}, 0.5, -0.2};
+    context.top_view_pose = CameraPose{{0.0, -500.0, 90000.0}, 1.5, -1.2};
+    context.fly_keys.forward = forward;
+    context.move_leaves_follow = true;
+    return context;
+}
+
+double distanceMm(Vec3d const& a, Vec3d const& b) {
+    return std::sqrt(((a.x - b.x) * (a.x - b.x)) + ((a.y - b.y) * (a.y - b.y)) +
+                     ((a.z - b.z) * (a.z - b.z)));
+}
+
+class MoveLeavesFollowTest : public CamerasTest {
+   protected:
+    // Watching, steps once without input so the camera holds the pose of its current mode, then
+    // advances the clock by one frame.
+    void settle() {
+        SpectatorStepContext idle = moveContext(0);
+        (void)stepSpectatorCamera(m_state, m_in, idle);
+        m_in.now_ns += k_frame_ns;
+    }
+
+    // Steps with `context` and checks the switch: free fly, moved_to_free_fly, and a frame whose
+    // override is where a camera already free flying from the pre-call pose lands.
+    void expectSwitchFromThePose(SpectatorStepContext const& context) {
+        CameraState reference = m_state;
+        reference.spectator_camera.freeFly();
+        std::optional<ui::SpectatorFrame> const expected =
+            stepSpectatorCamera(reference, m_in, context);
+
+        std::optional<ui::SpectatorFrame> const frame = stepSpectatorCamera(m_state, m_in, context);
+        EXPECT_EQ(m_state.spectator_camera.mode(), ui::SpectatorMode::k_free_fly);
+        EXPECT_TRUE(m_state.moved_to_free_fly);
+        ASSERT_TRUE(frame.has_value());
+        ASSERT_TRUE(frame->camera_override.has_value());
+        ASSERT_TRUE(expected.has_value());
+        ASSERT_TRUE(expected->camera_override.has_value());
+        EXPECT_NEAR(
+            distanceMm(frame->camera_override->position_mm, expected->camera_override->position_mm),
+            0.0, 1e-6);
+    }
+};
+
+TEST_F(MoveLeavesFollowTest, AMoveSwitchesAFollowToFreeFlyFromItsPose) {
+    startWatching();
+    m_state.spectator_camera.followInstant(5, ui::FollowView::k_third);
+    settle();
+    ASSERT_EQ(m_state.spectator_camera.mode(), ui::SpectatorMode::k_follow);
+    expectSwitchFromThePose(moveContext());
+}
+
+TEST_F(MoveLeavesFollowTest, AMoveSwitchesTheTopViewToFreeFlyFromItsPose) {
+    startWatching();
+    m_state.spectator_camera.topView();
+    settle();
+    ASSERT_EQ(m_state.spectator_camera.mode(), ui::SpectatorMode::k_top);
+    expectSwitchFromThePose(moveContext());
+}
+
+TEST_F(MoveLeavesFollowTest, AMoveSwitchesAFlightToAnAgentToFreeFlyFromItsPose) {
+    startWatching();
+    m_state.spectator_camera = ui::SpectatorCamera(CameraPose{{0.0, 0.0, 50000.0}, 0.0, 0.0});
+    m_state.spectator_camera.flyToAgent(9, ui::FollowView::k_first);
+    settle();
+    ASSERT_EQ(m_state.spectator_camera.mode(), ui::SpectatorMode::k_flying_to);
+    expectSwitchFromThePose(moveContext());
+}
+
+TEST_F(MoveLeavesFollowTest, EachMoveAxisSwitches) {
+    for (int axis = 0; axis < 3; ++axis) {
+        for (int sign : {-1, 1}) {
+            startWatching();
+            m_state.spectator_camera.followInstant(5, ui::FollowView::k_first);
+            settle();
+            SpectatorStepContext context = moveContext(0);
+            (axis == 0   ? context.fly_keys.forward
+             : axis == 1 ? context.fly_keys.right
+                         : context.fly_keys.up) = sign;
+            (void)stepSpectatorCamera(m_state, m_in, context);
+            EXPECT_EQ(m_state.spectator_camera.mode(), ui::SpectatorMode::k_free_fly)
+                << "axis " << axis << " sign " << sign;
+            EXPECT_TRUE(m_state.moved_to_free_fly);
+        }
+    }
+}
+
+TEST_F(MoveLeavesFollowTest, WithoutMoveLeavesFollowTheFollowStays) {
+    startWatching();
+    m_state.spectator_camera.followInstant(5, ui::FollowView::k_first);
+    settle();
+    SpectatorStepContext context = moveContext();
+    context.move_leaves_follow = false;
+    (void)stepSpectatorCamera(m_state, m_in, context);
+    EXPECT_EQ(m_state.spectator_camera.mode(), ui::SpectatorMode::k_follow);
+    EXPECT_EQ(m_state.spectator_camera.target(), std::optional<std::uint64_t>{5});
+    EXPECT_FALSE(m_state.moved_to_free_fly);
+}
+
+TEST_F(MoveLeavesFollowTest, BoostAloneDoesNotSwitch) {
+    startWatching();
+    m_state.spectator_camera.followInstant(5, ui::FollowView::k_first);
+    settle();
+    SpectatorStepContext context = moveContext(0);
+    context.fly_keys.boost = true;
+    (void)stepSpectatorCamera(m_state, m_in, context);
+    EXPECT_EQ(m_state.spectator_camera.mode(), ui::SpectatorMode::k_follow);
+    EXPECT_FALSE(m_state.moved_to_free_fly);
+}
+
+TEST_F(MoveLeavesFollowTest, LookAndWheelAloneDoNotSwitch) {
+    startWatching();
+    m_state.spectator_camera.followInstant(5, ui::FollowView::k_freelook);
+    settle();
+    SpectatorStepContext context = moveContext(0);
+    context.look_held = true;
+    context.relative_mouse = true;
+    context.mouse = MouseDelta{40.0F, -25.0F};
+    context.radians_per_pixel = 0.002;
+    context.fly_keys.look_yaw_rad = 0.3;
+    context.fly_keys.look_pitch_rad = 0.1;
+    context.fly_keys.wheel_notches = 1.0;
+    m_state.spectator_wheel_notches = 1.0;
+    (void)stepSpectatorCamera(m_state, m_in, context);
+    EXPECT_EQ(m_state.spectator_camera.mode(), ui::SpectatorMode::k_follow);
+    EXPECT_FALSE(m_state.moved_to_free_fly);
+}
+
+TEST_F(MoveLeavesFollowTest, AlreadyInFreeFlyAMoveIsNoSwitch) {
+    startWatching();
+    m_state.spectator_camera.freeFly();
+    settle();
+    m_state.moved_to_free_fly = true;  // a stale flag from an earlier frame
+    (void)stepSpectatorCamera(m_state, m_in, moveContext());
+    EXPECT_EQ(m_state.spectator_camera.mode(), ui::SpectatorMode::k_free_fly);
+    EXPECT_FALSE(m_state.moved_to_free_fly);
+}
+
+TEST_F(MoveLeavesFollowTest, TheFlagLastsOneStep) {
+    startWatching();
+    m_state.spectator_camera.followInstant(5, ui::FollowView::k_first);
+    settle();
+    (void)stepSpectatorCamera(m_state, m_in, moveContext());
+    ASSERT_TRUE(m_state.moved_to_free_fly);
+    m_in.now_ns += k_frame_ns;
+    (void)stepSpectatorCamera(m_state, m_in, moveContext());
+    EXPECT_FALSE(m_state.moved_to_free_fly);
+}
+
+TEST_F(MoveLeavesFollowTest, OpenChatClosesTheInputAndDoesNotSwitch) {
+    startWatching();
+    m_state.spectator_camera.followInstant(5, ui::FollowView::k_first);
+    settle();
+    SpectatorStepContext context = moveContext();
+    context.chat_input_open = true;
+    (void)stepSpectatorCamera(m_state, m_in, context);
+    EXPECT_EQ(m_state.spectator_camera.mode(), ui::SpectatorMode::k_follow);
+    EXPECT_FALSE(m_state.moved_to_free_fly);
+}
+
+// --- ToggleView in free fly ---
+
+TEST_F(CamerasTest, ToggleViewInFreeFlyGoesBackToTheLastFollowedInItsView) {
+    startWatching();
+    WatchContext context;
+    context.funnel_watching = true;
+    m_state.spectator_camera.followInstant(9, ui::FollowView::k_third);
+    (void)stepSpectatorCamera(m_state, m_in, moveContext(0));
+    ASSERT_EQ(m_state.last_followed_id, std::optional<std::uint64_t>{9});
+    m_state.spectator_camera.freeFly();
+    m_in.now_ns += k_frame_ns;
+    (void)stepSpectatorCamera(m_state, m_in, moveContext(0));
+    ASSERT_FALSE(m_state.spectate.following);
+
+    (void)run({ToggleView{}});
+    (void)watch({}, context);
+    EXPECT_EQ(m_state.spectator_camera.mode(), ui::SpectatorMode::k_follow);
+    EXPECT_EQ(m_state.spectator_camera.target(), std::optional<std::uint64_t>{9});
+    EXPECT_EQ(m_state.spectator_camera.followView(), ui::FollowView::k_third);
+}
+
+TEST_F(CamerasTest, ToggleViewInFreeFlyWithTheLastFollowedGoneFollowsTheFirstSpectatable) {
+    startWatching();
+    WatchContext context;
+    context.funnel_watching = true;
+    m_state.last_followed_id = 77;  // not on the field
+    m_state.spectator_camera.freeFly();
+
+    (void)run({ToggleView{}});
+    (void)watch({}, context);
+    EXPECT_EQ(m_state.spectator_camera.mode(), ui::SpectatorMode::k_follow);
+    EXPECT_EQ(m_state.spectator_camera.target(),
+              ui::nextSpectateTarget(*m_in.view->others, std::nullopt));
+}
+
+TEST_F(CamerasTest, ToggleViewInDebugSpectateFreeFlyChangesNoFollow) {
+    m_state.debug_spectate = true;
+    m_state.last_followed_id = 42;
+    m_state.spectator_camera.freeFly();
+    ASSERT_TRUE(spectatorCamerasOn(m_state));
+
+    (void)run({ToggleView{}});
+    (void)watch();
+    EXPECT_EQ(m_state.spectator_camera.mode(), ui::SpectatorMode::k_free_fly);
+    EXPECT_FALSE(m_state.spectator_camera.target().has_value());
+}
+
+TEST_F(CamerasTest, ToggleViewWhileFollowingStillCyclesTheView) {
+    startWatching();
+    WatchContext context;
+    context.funnel_watching = true;
+    m_state.spectator_camera.followInstant(5, ui::FollowView::k_first);
+    (void)stepSpectatorCamera(m_state, m_in, moveContext(0));
+
+    (void)run({ToggleView{}});
+    (void)watch({}, context);
+    EXPECT_EQ(m_state.spectator_camera.mode(), ui::SpectatorMode::k_follow);
+    EXPECT_EQ(m_state.spectator_camera.target(), std::optional<std::uint64_t>{5});
+    EXPECT_NE(m_state.spectator_camera.followView(), ui::FollowView::k_first);
+}
+
+TEST_F(CamerasTest, ToggleViewInTheTopViewStillDoesNothing) {
+    startWatching();
+    WatchContext context;
+    context.funnel_watching = true;
+    m_state.spectator_camera.topView();
+
+    (void)run({ToggleView{}});
+    (void)watch({}, context);
+    EXPECT_EQ(m_state.spectator_camera.mode(), ui::SpectatorMode::k_top);
+    EXPECT_FALSE(m_state.spectator_camera.target().has_value());
 }
 
 // --- listener ---
