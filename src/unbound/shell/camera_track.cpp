@@ -602,6 +602,8 @@ std::optional<CameraTrackShot> cameraTrackShot(CameraTrack const& track, std::in
                                                std::vector<ProjectileState> const& projectiles,
                                                TickPoint world_tick, double agent_frac,
                                                double default_fov_deg, GameMap const* map) {
+    // ISSUE 26-12-06-10 a clipped eye overshoots past the bot toward the look-at point and pops
+    // back
     auto const clipped_rig = [&](CameraKey const& rig_key) -> std::optional<RigShot> {
         std::optional<RigShot> rig = rigShot(rig_key, recording_ns, agents, projectiles, world_tick,
                                              agent_frac, default_fov_deg);
