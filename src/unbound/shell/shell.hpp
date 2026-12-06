@@ -230,7 +230,9 @@ struct ShellOutputs {
 ///      ChooseLoadout does nothing on the spawn screen while funnelPanelsOf(...).team is k_active.
 ///      Each step's commands go, in order, to the death module (applyDeathCommand), the funnel
 ///      (applyFunnelCommand) and the frame's own actions (panels, chat draft, replay, time-scale
-///      and playback keys, window mode, suicide, map view, HUD press, spectator click, scrub end),
+///      and playback keys, window mode, suicide, map view, HUD press, spectator click, scrub end;
+///      ToggleSpectatorHud flips AssemblyState::hud_hidden, which beginAssemblyFrame clears again
+///      on a frame where the spectator HUD is off),
 ///      then as one batch to the cameras (applyCameraCommands). The panel flags follow the panel
 ///      commands within the frame (a loadout key right after N reads the rows openLoadoutScreen
 ///      seeds, loadoutFromConfig); the binding capture's own effects arrive next frame (the app
