@@ -1995,6 +1995,13 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   2. Follow a player (Keypad 3), press R: every HUD element, the spectating line, score, name plates, health bars, flag markers and the build stamp vanish; world, trails and effects stay. R again brings everything back. Over-corrected: R also hides trails or the world.
   3. With the HUD hidden, F6 (free fly) and Keypad 0 (top view) keep it hidden. Quit and restart the replay: the HUD is shown.
   4. Join a live server as a spectator: R hides and shows the HUD; Q does nothing unless you rewind with Left.
+- P-REP-38 Free fly on the move keys. `./play --replay replays/20261202-211148-ubd_drop-client-low.ubreplay` at 1280x720.
+  1. Follow a player (Keypad 3), press W: the camera flies forward from exactly where it was. Wrong: a snap to another place first, or no movement.
+  2. Fly with W/A/S/D, up with Left Shift, down with Space or Left Ctrl, boost with Left Alt. Q and E change the speed and do not fly.
+  3. C: back on the same player in the same view, at once.
+  4. Left: the replay jumps back 5 s; the camera does not strafe.
+  5. Top view (Keypad 0), W: free fly from the top-view pose.
+  6. Local play, debug spectate (F5): W still drives your body in a follow; free fly (F6) flies with the same keys.
 - P-FUNNEL-01 `./play --host`, fresh join. Correct: only SELECT TEAM bright; the map dim; the compact scoreboard over the lower two panels. Hover CORE, then DEEP: each lights its own zones only while hovered. Wrong: zones light without a hover, or the map stays bright. Over-corrected: the map so dark the zones are unreadable.
 - P-FUNNEL-02 Pick CORE. Correct: SELECT TEAM collapses to a title at 60 %, SELECT LOADOUT bright, SELECT SPAWN fainter at 20 %. Each loadout row shows H/M/L and `n / m` matching the team (`n / -` where the mode caps nothing). Wrong: counts of the other team.
 - P-FUNNEL-03 Pick a loadout (click and keypad). Correct: it glows, the map brightens, SELECT SPAWN shows the drag hint. Click outside the zone: the map greys briefly and the panel says why. Press-drag-release inside: you spawn facing the drag, the screen gone at once.
