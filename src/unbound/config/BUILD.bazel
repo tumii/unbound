@@ -68,6 +68,7 @@ cc_test(
     deps = [
         ":config",
         "//src/unbound/render:hud_layout",
+        "//unbound/game:bot_limit",
         "//unbound/game:game_mode",
         "//unbound/game:offered_modes",
         "//unbound/game:round_roster",

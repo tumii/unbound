@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <optional>
 #include <span>
 #include <string>
@@ -23,6 +24,7 @@
 #include "src/unbound/world/chat_command.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/game/bot_limit.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_phase.hpp"
 #include "unbound/game/offered_modes.hpp"
@@ -570,6 +572,27 @@ TEST(BotCommandTest, TheRosterCapIsChecked) {
                                  modeContext(ModeKind::k_tdm, {}, present)),
                   "bot limit is " + std::to_string(k_max_bots) + " (" + std::to_string(present) +
                       " present or queued)");
+}
+
+TEST(BotCommandTest, OnePastTheCapIsRefusedAsPresentOrQueued) {
+    std::size_t const present = k_max_bots - 1;
+    expectRefusal(runChatCommand(forceCommand("bot", {"spawn", "1", "2"}),
+                                 modeContext(ModeKind::k_tdm, {}, present)),
+                  "bot limit is " + std::to_string(k_max_bots) + " (" + std::to_string(present) +
+                      " present or queued)");
+}
+
+TEST(BotCommandTest, ASpawnFillingTheCapExactlyIsAccepted) {
+    CommandReply const reply = runChatCommand(forceCommand("bot", {"spawn", "1", "2"}),
+                                              modeContext(ModeKind::k_tdm, {}, k_max_bots - 2));
+    ASSERT_TRUE(reply.command.has_value());
+    EXPECT_EQ(std::get<SpawnBotsCommand>(*reply.command).count, 2);
+}
+
+TEST(BotCommandTest, ATeamAboveAByteIsRefusedNotWrapped) {
+    expectRefusal(
+        runChatCommand(forceCommand("bot", {"spawn", "257", "1"}), modeContext(ModeKind::k_tdm)),
+        "no team 257 in tdm");
 }
 
 TEST(BotCommandTest, TeamIsCheckedBeforeCount) {

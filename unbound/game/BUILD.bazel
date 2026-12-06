@@ -726,3 +726,14 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_test(
+    name = "team_playable_test",
+    srcs = ["team_playable_test.cc"],
+    deps = [
+        ":game_mode",
+        ":team_playable",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
