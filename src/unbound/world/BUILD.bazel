@@ -613,6 +613,19 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+# Whether the chat cooldown judges a line (not a command after sanitizing); shared by server and
+# client so both decide on the same text.
+cc_library(
+    name = "chat_line_rated",
+    srcs = ["chat_line_rated.cpp"],
+    hdrs = ["chat_line_rated.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":chat",
+        ":chat_command",
+    ],
+)
+
 # The canonical team colours and names, SDL-free, so the dedicated server and the browser
 # panel (neither links SDL) can name the same colours the renderers draw.
 cc_library(
