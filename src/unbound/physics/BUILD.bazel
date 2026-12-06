@@ -148,6 +148,22 @@ cc_library(
     ],
 )
 
+cc_library(
+    name = "flag_line",
+    srcs = ["flag_line.cpp"],
+    hdrs = ["flag_line.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/world:jet_clearance",
+        "//src/unbound/world:map_data",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/game:flag",
+        "//unbound/kinematics:suit",
+        "//unbound/state:agent",
+    ],
+)
+
 # Simulation kernel: the algorithm object code (collision sweep, movement
 # integration, projectile/explosion updates, the per-tick stepWorld). Only
 # code that advances the world (server, client-side prediction, the physics
@@ -222,6 +238,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":solid_set",
+        ":flag_line",
         ":melee_line",
         ":types",
         "//src/unbound/world:floor_under",
@@ -2629,6 +2646,35 @@ cc_test(
         "//unbound/state:world",
         "//unbound/structure:structure_primitive",
         "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# flagLineClear on hand-built maps, its use by resolveFlagTouches, and a stepWorld deck smoke.
+cc_test(
+    name = "flag_line_test",
+    srcs = ["flag_line_test.cc"],
+    deps = [
+        ":flag_line",
+        ":sim",
+        ":types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/game:arm_item",
+        "//unbound/game:deployable",
+        "//unbound/game:flag",
+        "//unbound/kinematics:suit",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:deployable",
+        "//unbound/state:events",
+        "//unbound/state:flag",
+        "//unbound/state:world",
+        "//unbound/structure:structure_primitive",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
