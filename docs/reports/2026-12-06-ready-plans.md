@@ -1,6 +1,6 @@
 # Run log: ready plans, 2026-12-06
 
-Next: D18, O5
+Next: D19, O5
 
 ## Decisions
 
@@ -23,6 +23,7 @@ Next: D18, O5
 - D15: dropped gameplay Q3 (spare S4) after the art critic blocked it (victim lands before the hit, doubled body, "ROUND OVER"); section 8.05 s with two quick kills; judged the cut-only fix round myself.
 - D16: accepted the frame-rounding overshoot of clip_edit (filed 26-12-06-26).
 - D17: accepted the raindance capture clip ending 180 ms after the capture (bot enters the tower); the longer hold filed as 26-12-06-27.
+- D18: no P-VIS-12 step for logo-still-colour; the art critic measured its checks (one hue, centred, default pixel-identical to the logo).
 
 ## Open points
 
@@ -118,6 +119,11 @@ Checklist: STATUS unchanged (capture files only); issues touched: 26-12-06-25 (e
 The raindance third of the feature section is re-shot on the re-searched route (grab on top of the stand, capture at the tower door); the capture clip ends 0.18 s after the capture because the orbit follows the bot through the door. No fix round; reviewer and critic mergeable.
 MERGED 0964a3d, 935 unit + 20 smoke green.
 Checklist: STATUS unchanged (capture files only); issues touched: 26-12-06-24 cut to survey and Doxygen, 27 (capture tail), 28 (carried flag trails a fast grab), 29 (score lags capture) filed; PLAYTEST touched: P-REP-34; KEYS unchanged; MAP unchanged; plan deleted; worktree removed.
+
+### logo-still-colour
+`make_logo_anim.py --still OUT.png [--color HEX]` renders the finished logo as one PNG in one glow colour; the default is pixel-identical to the logo. No fix round; tester, reviewer and critic clean; coder and tester commits carry a placeholder author (sandbox hid the git identity).
+MERGED 5d9fefc, 935 unit + 20 smoke green.
+Checklist: STATUS touched: presentation logo bullet; issues unchanged (none found); PLAYTEST unchanged (critic measured P-VIS-12); KEYS unchanged; MAP unchanged (no new module); plan deleted; worktree removed.
 
 ## Points of attention
 - Plans that list personal config files (`configs/tumi.*.cfg`, `tester.*.cfg`) as shipped mislead coders; those files are untracked. Planners should check `git ls-files` before naming them.
