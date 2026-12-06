@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-"""Generates the Stalactite maps ubd_stalactite (900 m) and ubd_stalactite_s (600 m): a one- and two-flag cave under a stalactite ceiling. Each base's flag stands
-high on an overhang over a sheer cliff, gangways run along the wall behind it, and three ways lead
-down to a round central plateau (a broad ramp, a serpentine path down the cliff with a spur, and a
+"""Generates the Stalactite maps ubd_stalactite (900 m) and ubd_stalactite_s (600 m): a one- and
+two-flag cave under a stalactite ceiling. Each base's flag stands high on an overhang over a sheer
+cliff, gangways run along the wall behind it, and three ways lead down to a round central plateau
+(a broad ramp, a serpentine path down the cliff with a spur, and a
 steep chute at the end of the east gangway). The gangways' drop-off edge wanders and the wall below
 it falls in spurs and gullies with two rock bands per half. A giant stalactite hangs over the
 plateau's pool; a ring of lying stones edges the plateau's rim between six trilithon gates, one
@@ -256,7 +257,7 @@ Construction (S(t) = 3 t^2 - 2 t^3 with t clamped to [0, 1]; heights quantised t
   start at 108 + {0.733, 0.469, 0.218} L; arm and cluster crystals start 0.45 L above the tip
   cb - L at the axis.
 
-The generator exits 1 without writing when a guard fails: the layer order (floor above ceiling at
+The generator exits 1 without writing either map when a guard of either layout fails: the layer order (floor above ceiling at
 a sample, or ceiling above roof), a height outside the 16-bit range, a ramp step steeper than 20 degrees, a crystal
 block whose host surface is not found within 60 m of its start, or the bowl guard (on every second
 sample inside the outline where the floor is the bowl field and not within 4 m of a crease,
@@ -291,10 +292,11 @@ values.
 | flags (y, z) | ±356, 280 | ±237, 186.67 |
 | floor under the overhang lip (4 m past the flag) below | 180 m | 86.67 m |
 | "ceiling lower than over the flags" radius | 150 m | 100 m |
+| plateau radius factor and range of R(theta) | 0.9, 109.4–118.4 m | 0.6, about 72.9–78.9 m |
 | plateau band (pool_r < r ≤), plateau z, pool floor, ceiling at centre | 30–109, 105, 102, 108 | 20–72, 70, 67, 73 |
 | giant monotone out to | 95 m | 63 m |
 | gangway z; legs | 275; (-56,-425)→(-325,-425), (150,-425)→(380,-425), (425,-380)→(425,-45), (380,0)→(289,0) | 183.33; (-37,-285)→(-217,-285), (100,-285)→(255,-285), (285,-255)→(285,-30), (255,0)→(194,0) |
-| lowest floor inside the outline | [25, 28.5] | [16.6, 20] |
+| lowest floor inside the outline; gangway minus it | [25, 28.5]; about 250 m | [16.6, 20]; about 165 m |
 | ramp | (-325,-425); arc 1 about (-325,-365) r 60; north to (-385,-308.88); arc 2 about (-235,-308.88) r 150 to (-310.0,-178.98); ray -150°, A7 r 135, A8 r 108 | (-217,-285); arc 1 about (-217,-245) r 40; north to (-257,-243.63); arc 2 about (-197,-243.63) r 60 to (-235.57,-197.66); ray -140°, A7 r 90, A8 r 72 |
 | chute | (289,0)→(102,0); plateau for x ≤ 117 | (194,0)→(63,0); plateau for x ≤ 78 |
 | serpentine | x [40,150], y [-373,-309], 8 strips, 280→125, landings x [140,150] / [40,50] | x [27,100], y [-249,-201], 6 strips, 186.67→83.33, landings x [90,100] / [27,37] |
@@ -304,9 +306,11 @@ values.
 | gates; upright top / lintel bottom; lintel top | -150, -90, 0; 119; 122 | -140, -90, 0; 84; 87 |
 | cliffs z; back-face floor ≥ | [170, 205]; 204.5 | [113.33, 136.67]; 136.17 |
 | wedge centre, apex, bottom | (0,-430), (0,-425), 274 | (0,-290), (0,-285), 182.33 |
-| sight-line boxes | \|x\| ≤ 31, 352 ≤ \|y\| ≤ 370, z [268, 280] | \|x\| ≤ 21, 233 ≤ \|y\| ≤ 251, z [174.67, 186.67] |
+| sight-line ground inside a box rectangle at least; flag points' heights | 280 m; 280.5, 281.5, 283 m | 186.67 m; 187.17, 188.17, 189.67 m |
+| sight-line boxes | abs(x) ≤ 31, 352 ≤ abs(y) ≤ 370, z [268, 280] | abs(x) ≤ 21, 233 ≤ abs(y) ≤ 251, z [174.67, 186.67] |
 | bastion lattice rect; flag point | [-56,40]×[-430,-365]; (0,-356) | [-37,27]×[-290,-246]; (0,-237) |
 | spawn zones: z span; notch; west strip; east strip | [270,285]; (-54,-428)…(38,-376) as in the docstring; x -310..-56; x 152..370, y -428..-422 | [178.33,191.67]; (-35,-288), (-7,-288), (-7,-281), (7,-281), (7,-288), (25,-288), (25,-257), (-35,-257); x -207..-37; x 102..247, y -288..-282 |
+| lattice points per team (spawn; bastion) | 67; 40 | 36; 15 |
 | pairs (bastion; spawn) | 4428; 4489 | 832; 1296 |
 | back slope rows y; x walk; rise x pair; rise band | [-360,-315]; -397.5 → -429; -420 minus -385; [14, 27] | [-245,-244]; -269.5 → -291; -280 minus -257; [5, 12.6] |
 | bay point (lowest within 20 m < 35 m); beside-chute point (< 35 m) | (-218,-245); (-397,-120) | (-145.33,-163.33); (-264.67,-80) |
