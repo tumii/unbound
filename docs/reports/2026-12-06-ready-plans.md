@@ -1,6 +1,6 @@
 # Run log: ready plans, 2026-12-06
 
-Next: D25, O6
+Next: D27, O6
 
 ## Decisions
 
@@ -30,6 +30,8 @@ Next: D25, O6
 - D22: sent the reviewer's derived-field and units findings as a fix round instead of filing them, since PLAN-stalactite-small builds on the Layout surface.
 - D23: merged stalactite-layout-refactor without a second reviewer run; the round was a byte-identical restructuring checked by the gen check test.
 - D24: rewrote P-CFG-50 to use a copy of configs/ instead of an empty mktemp dir, which holds no tutorial set (filed as an issue).
+- D25: merged stalactite-small with the docstring-only fix round read by me instead of a second reviewer run; the tester confirmed its pins against the new contract rows.
+- D26: left the two pre-existing untested contract items (spawn notch polygon, chute plateau limit) unfiled; the reviewer rated them nits that predate the branch.
 
 ## Open points
 
@@ -156,6 +158,11 @@ Checklist: STATUS touched: modes tutorial bullet (tube, revolver); issues touche
 New player sets take their loadouts from a shipped tutorial set (Light, Medium, Heavy with the revolver); the veteran choice swaps in default's while unedited; any domain file now takes a name. One test-only fix round (a stale createPlayerSet test); no pictures (browser panel, P-CFG-50). Three reviewer findings filed: 99th-name overwrite, empty config dirs lack the tutorial set, tutorial set writable from the panel.
 MERGED df27ec7, 936 unit + 20 smoke green.
 Checklist: STATUS touched: config browser-panel bullet; issues touched: 26-12-06-33, -34, -35 filed with links; PLAYTEST touched: P-CFG-50; KEYS unchanged (no binding); MAP unchanged (no header added or moved; new test only); plan deleted; worktree removed.
+
+### stalactite-small
+ubd_stalactite_s, a 600 m Stalactite from the same generator, ships in the default and playtest sets; the 900 m map is byte-identical and every map test runs on both maps. One fix round: the contract gained the small map's plateau factor and its absolute values; the tester moved inline comments to doc lines and pinned the closed-joint arc count. Critic mergeable after a second batch (serpentine, ramp turn, bowls).
+MERGED fa6bea9, 936 unit + 20 smoke green.
+Checklist: STATUS unchanged: no map list names stalactite maps; status/maps.md touched: ubd_stalactite_s bullet; issues touched: 26-12-06-31 extended to the small map's bowl ridges; PLAYTEST touched: P-MAP-122; KEYS unchanged (no binding); MAP unchanged (no header; map source dir only); plan deleted; worktree removed.
 
 ## Points of attention
 - Plans that list personal config files (`configs/tumi.*.cfg`, `tester.*.cfg`) as shipped mislead coders; those files are untracked. Planners should check `git ls-files` before naming them.
