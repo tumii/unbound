@@ -4,13 +4,17 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <cstddef>
 #include <optional>
 
 #include "src/unbound/animation/arm_pose.hpp"
+#include "src/unbound/animation/grapple_pose.hpp"
 #include "src/unbound/animation/weapon_progress.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
+#include "unbound/common/weapon/grapple.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/arm_item.hpp"
 #include "unbound/kinematics/tuning.hpp"
@@ -215,6 +219,80 @@ TEST(SubTickPoseStateTest, ArmThrowProgressBetweenTicksIsMonotoneInAhead) {
     next.live.arm.cooldown_remaining -= k_tick;
     ASSERT_EQ(armMotion(state).phase, ArmPhase::k_throw);
     expectArmMotionBetweenTicks(state, next);
+}
+
+// --- The retracting grapple's timer.
+
+PlayerState grappleIn(GrapplePhase phase, NanosecondI64 remaining) {
+    PlayerState state;
+    state.live.grapple.phase = phase;
+    state.live.grapple.remaining_ns = remaining;
+    return state;
+}
+
+TEST(SubTickPoseStateTest, ARetractingGrappleTimerShrinksByAheadWhenItIsSmaller) {
+    NanosecondI64 const ahead = k_tick / 3;
+    PlayerState const out =
+        subTickPoseState(grappleIn(GrapplePhase::k_retracting, 2 * k_tick), ahead);
+    EXPECT_QUANTITY_EQ(2 * k_tick - ahead, out.live.grapple.remaining_ns);
+    EXPECT_EQ(out.live.grapple.phase, GrapplePhase::k_retracting);
+}
+
+TEST(SubTickPoseStateTest, ARetractingGrappleTimerFloorsAtZeroWhenAheadIsLarger) {
+    PlayerState const out =
+        subTickPoseState(grappleIn(GrapplePhase::k_retracting, k_tick / 4), k_tick / 2);
+    EXPECT_QUANTITY_EQ(0 * ns, out.live.grapple.remaining_ns);
+}
+
+TEST(SubTickPoseStateTest, ARetractingGrappleTimerIsUnchangedAtZeroAhead) {
+    PlayerState const out =
+        subTickPoseState(grappleIn(GrapplePhase::k_retracting, k_tick / 3), 0 * ns);
+    EXPECT_QUANTITY_EQ(k_tick / 3, out.live.grapple.remaining_ns);
+}
+
+TEST(SubTickPoseStateTest, AGrappleTimerOutsideRetractIsCopiedUnchanged) {
+    for (GrapplePhase const phase :
+         {GrapplePhase::k_idle, GrapplePhase::k_flying, GrapplePhase::k_attached}) {
+        PlayerState const out = subTickPoseState(grappleIn(phase, 3 * k_tick), k_tick / 2);
+        EXPECT_QUANTITY_EQ(3 * k_tick, out.live.grapple.remaining_ns) << static_cast<int>(phase);
+        EXPECT_EQ(out.live.grapple.phase, phase);
+    }
+}
+
+// The other timers keep their rule while a grapple retracts.
+TEST(SubTickPoseStateTest, TheOtherTimersShrinkAsBeforeWhileAGrappleRetracts) {
+    PlayerState state = withTimers(3 * k_tick);
+    state.live.grapple.phase = GrapplePhase::k_retracting;
+    state.live.grapple.remaining_ns = 2 * k_tick;
+    NanosecondI64 const ahead = k_tick / 2;
+    PlayerState const out = subTickPoseState(state, ahead);
+    expectShrinkingTimers(out, 3 * k_tick - ahead);
+    EXPECT_QUANTITY_EQ(3 * k_tick + ahead, out.live.arm.charge_ns);
+}
+
+// grappleRopeGeometry (grapple_pose.hpp) of the drawn state: the rope end moves toward the hand
+// monotonically as `ahead` grows within one tick.
+TEST(SubTickPoseStateTest, RetractingRopeEndApproachesTheHandMonotonicallyInAhead) {
+    NanosecondI64 const retract =
+        extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->retract;
+    ASSERT_GT(retract, 2 * k_tick);
+    PlayerState state = grappleIn(GrapplePhase::k_retracting, retract / 2);
+    state.live.grapple.anchor =
+        Vec3Point<ExactLength>{exactLengthFromMm(4000), exactLengthFromMm(0), exactLengthFromMm(0)};
+    Vec3<double> const hand{0.0, 0.0, 0.0};
+
+    auto distance_to_hand = [&](NanosecondI64 ahead) {
+        GrappleRope const rope = grappleRopeGeometry(subTickPoseState(state, ahead), {}, hand);
+        EXPECT_EQ(rope.points_mm.size(), 2u);
+        Vec3<double> const end = rope.points_mm.back();
+        return std::sqrt(end.x * end.x + end.y * end.y + end.z * end.z);
+    };
+    double previous = distance_to_hand(0 * ns);
+    for (int quarter = 1; quarter <= 4; ++quarter) {
+        double const d = distance_to_hand(k_tick * quarter / 4);
+        EXPECT_LT(d, previous) << quarter;
+        previous = d;
+    }
 }
 
 }  // namespace
