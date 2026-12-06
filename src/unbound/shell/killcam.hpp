@@ -166,7 +166,8 @@ struct KillCamBindings {
     std::vector<int> playback;
     /// The spectator camera keys (the ten `bind_spec_*` bindings), the view keys
     /// (`bind_toggle_view`, `bind_view_first`, `bind_view_third_1..3`) and, while the spectator
-    /// camera flies free, the free-fly keys.
+    /// camera flies free, the free-fly keys (the key slots of the movement, up/jump and down/ski
+    /// bindings and of `bind_spec_fly_boost`).
     std::vector<int> camera;
     /// `bind_screenshot`.
     std::vector<int> screenshot;

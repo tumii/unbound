@@ -377,6 +377,12 @@ CameraCommandOutput applyCameraCommands(CameraState& state, FrameInputs const& i
                 } else if constexpr (std::is_same_v<T, SpectatorKey>) {
                     state.pending_spectator_commands.push_back(c.command);
                 } else if constexpr (std::is_same_v<T, ToggleView>) {
+                    if (spectatorCamerasOn(state) && !state.debug_spectate &&
+                        state.spectator_camera.mode() == ui::SpectatorMode::k_free_fly) {
+                        state.pending_spectator_commands.push_back(
+                            SpectatorCommand{SpectatorCommandKind::k_toggle_free, false});
+                        return;
+                    }
                     int const current_view =
                         state.spectate.following
                             ? (state.spectator_camera.followView() == ui::FollowView::k_first
@@ -551,11 +557,21 @@ ListenerPose updateListener(CameraState& state, FrameInputs const& in, CameraReq
 std::optional<ui::SpectatorFrame> stepSpectatorCamera(CameraState& state, FrameInputs const& in,
                                                       SpectatorStepContext const& context) {
     std::optional<ui::SpectatorFrame> frame;
+    state.moved_to_free_fly = false;
     double const camera_dt_s = cameraDt(state.last_spectator_ns, in.now_ns);
     if (spectatorCamerasOn(state) && context.supports_mouselook) {
         std::vector<PlayerState> const targets = spectatorTargets(state, *in.view);
         bool const live = cameraInputLive(context.panels, context.chat_input_open);
         ui::FlyInput camera_input = live ? context.fly_keys : ui::FlyInput{};
+        ui::SpectatorMode const mode = state.spectator_camera.mode();
+        bool const moving =
+            camera_input.forward != 0 || camera_input.right != 0 || camera_input.up != 0;
+        if (context.move_leaves_follow && moving &&
+            (mode == ui::SpectatorMode::k_follow || mode == ui::SpectatorMode::k_flying_to ||
+             mode == ui::SpectatorMode::k_top)) {
+            state.spectator_camera.freeFly();
+            state.moved_to_free_fly = true;
+        }
         if (live && context.look_held && context.relative_mouse) {
             camera_input.look_yaw_rad = -context.mouse.dx * context.radians_per_pixel;
             camera_input.look_pitch_rad = -context.mouse.dy * context.radians_per_pixel;

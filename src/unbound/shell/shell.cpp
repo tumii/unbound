@@ -749,6 +749,9 @@ class Frame {
         step_context.fly_keys = flyInputFromLevels(
             fly_levels,
             bindingHeld(m_in.bindings->spec_fly_boost, m_in.held_keys, m_in.mouse_buttons));
+        step_context.move_leaves_follow = !m_s.cameras.debug_spectate && !m_s.death.killcam_on &&
+                                          !m_s.death.death_zoom.has_value() &&
+                                          !m_view.highlight.active;
         step_context.top_view_pose = top_view_pose;
         step_context.map = &map;
         CameraState const& cameras = m_s.cameras;
@@ -766,6 +769,9 @@ class Frame {
         }
         std::optional<ui::SpectatorFrame> const spectator_frame =
             stepSpectatorCamera(m_s.cameras, m_frame_in, step_context);
+        if (m_s.cameras.moved_to_free_fly && m_session.replay_mode && m_session.camera_track) {
+            m_s.camera_track.released = true;
+        }
         if (m_in.knowledge_for != nullptr) {
             m_frame_in.knowledge = (*m_in.knowledge_for)(knowledgePovAgent(
                 m_s.cameras, m_s.camera_track, m_session, m_view.replay_playback, sub_tick_frac));

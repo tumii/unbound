@@ -267,7 +267,9 @@ struct ShellOutputs {
 ///   gives k_none.
 ///   Release: in a replay (`session.replay_mode`) with `session.camera_track` set, a routed
 ///   SpectatorKey, ToggleView or SelectView among a routing step's commands, a HUD player-row
-///   follow, or an issued playback command of kind k_faster, k_slower, k_reset or k_set_speed
+///   follow, a spectator step that left a follow, flight or top view for free fly
+///   (`state.cameras.moved_to_free_fly`), or an issued playback command of kind k_faster, k_slower,
+///   k_reset or k_set_speed
 ///   (`requests.playback` as steps 1-4 leave it, before step 5's track) sets
 ///   `state.camera_track.released` for the rest of the session, taking effect in the same frame
 ///   (no shot, no speed command). k_toggle_pause, k_jump_by and k_jump_to do not release.
