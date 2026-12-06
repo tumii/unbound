@@ -76,6 +76,7 @@ cc_binary(
     deps = [
         ":codec",
         ":highlights",
+        ":kill_list",
         ":playback",
         ":summary",
     ],
@@ -93,6 +94,23 @@ cc_library(
         "//src/unbound/net:game_events",
         "//src/unbound/net:messages",
         "//unbound/common:suit",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:match_event",
+        "//unbound/state:world",
+    ],
+)
+
+# Every kill of a replay with its weapon, distances and speeds, read from the recorded kill feed.
+cc_library(
+    name = "kill_list",
+    srcs = ["kill_list.cpp"],
+    hdrs = ["kill_list.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":playback",
+        "//src/unbound/net:messages",
         "//unbound/common:types",
         "//unbound/common:units",
         "//unbound/common:weapon",
@@ -120,6 +138,49 @@ cc_test(
         "//unbound/game:match_event",
         "//unbound/state:world",
         "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "kill_list_test",
+    srcs = ["kill_list_test.cc"],
+    deps = [
+        ":codec",
+        ":format",
+        ":kill_list",
+        ":playback",
+        "//src/unbound/net:messages",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:match_event",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# `replay_info --kills` run as a subprocess on a replay file written by the test.
+cc_test(
+    name = "replay_info_kills_test",
+    srcs = ["replay_info_kills_test.cc"],
+    data = [":replay_info"],
+    env = {"REPLAY_INFO": "$(rootpath :replay_info)"},
+    deps = [
+        ":codec",
+        ":format",
+        ":kill_list",
+        ":playback",
+        "//src/unbound/net:messages",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:match_event",
+        "//unbound/state:world",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
