@@ -2232,8 +2232,8 @@ int main(int argc, char** argv) {
             unbound::app::buildHudState(unbound::app::hudStateInputFrom(*view, out.frame.hud));
         hud_state.main_profile =
             main_profile_publisher.refresh(&main_profile, unbound::profile::nowNs());
-        // A capture draws no build stamp and no follow announcement.
-        if (capture_mode) {
+        // A capture or a hidden spectator HUD draws no build stamp and no follow announcement.
+        if (capture_mode || out.frame.hud_hidden) {
             hud_state.follow_announcement.reset();
         } else {
             hud_state.build_stamp = unbound::app::buildStampLine(unbound::app::buildCommit(),
