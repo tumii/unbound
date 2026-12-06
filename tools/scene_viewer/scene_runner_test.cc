@@ -839,8 +839,9 @@ bool isInteger(std::string const& token) {
 TEST(AppendTraceTest, EveryEventLineHasItsDocumentedFieldCountAndTokenColumns) {
     WorldState world;
     WorldStepEvents events;
-    for (DamageSource const source : {DamageSource::k_projectile, DamageSource::k_explosion,
-                                      DamageSource::k_melee, DamageSource::k_environment}) {
+    for (DamageSource const source :
+         {DamageSource::k_projectile, DamageSource::k_explosion, DamageSource::k_melee,
+          DamageSource::k_environment, DamageSource::k_collision}) {
         DamageEvent damage;
         damage.source_owner = 1;
         damage.target_agent = 2;
@@ -914,24 +915,22 @@ TEST(AppendTraceTest, EveryEventLineHasItsDocumentedFieldCountAndTokenColumns) {
         std::string kind;
         std::size_t tokens;
         std::map<std::size_t, std::string> words;
-        // Columns whose word is one of two: the fire/explosion/despawn `<weapon>` ("weapon::name of
-        // the fired projectile's weapon") reads as the weapon's or its projectile's name.
-        std::map<std::size_t, std::pair<std::string, std::string>> either = {};
     };
     std::string const chaingun(unbound::weapon::name(WeaponType::k_chaingun_s));
-    auto const weapon_or_round = [](WeaponType w) {
-        return std::pair<std::string, std::string>(
-            unbound::weapon::name(w), unbound::weapon::name(unbound::weapon::projectile(w)));
+    // fire/explosion/despawn `<weapon>` is the projectile's name, weapon::name(projectile(w)).
+    auto const round_of = [](WeaponType w) {
+        return std::string(unbound::weapon::name(unbound::weapon::projectile(w)));
     };
     std::vector<Expected> const expected{
         {"damage", 6, {{5, "projectile"}}},
         {"damage", 6, {{5, "explosion"}}},
         {"damage", 6, {{5, "melee"}}},
         {"damage", 6, {{5, "environment"}}},
+        {"damage", 6, {{5, "environment"}}},  // k_collision prints environment
         {"death", 4, {}},
-        {"fire", 5, {}, {{4, weapon_or_round(WeaponType::k_chaingun_s)}}},
-        {"explosion", 8, {}, {{4, weapon_or_round(WeaponType::k_disc_launcher_s)}}},
-        {"despawn", 5, {}, {{4, weapon_or_round(WeaponType::k_chaingun_s)}}},
+        {"fire", 5, {{4, round_of(WeaponType::k_chaingun_s)}}},
+        {"explosion", 8, {{4, round_of(WeaponType::k_disc_launcher_s)}}},
+        {"despawn", 5, {{4, round_of(WeaponType::k_chaingun_s)}}},
         {"melee", 3, {}},
         {"deployable_damage", 5, {}},
         {"deployable_destroyed", 4, {}},
@@ -950,12 +949,8 @@ TEST(AppendTraceTest, EveryEventLineHasItsDocumentedFieldCountAndTokenColumns) {
         EXPECT_EQ(tokens[1], e.kind) << "line " << i;
         for (std::size_t c = 2; c < tokens.size(); ++c) {
             auto const word = e.words.find(c);
-            auto const either = e.either.find(c);
             if (word != e.words.end()) {
                 EXPECT_EQ(tokens[c], word->second) << e.kind << " column " << c;
-            } else if (either != e.either.end()) {
-                EXPECT_TRUE(tokens[c] == either->second.first || tokens[c] == either->second.second)
-                    << e.kind << " column " << c << ": " << tokens[c];
             } else {
                 EXPECT_TRUE(isInteger(tokens[c])) << e.kind << " column " << c << ": " << tokens[c];
             }
@@ -964,15 +959,15 @@ TEST(AppendTraceTest, EveryEventLineHasItsDocumentedFieldCountAndTokenColumns) {
     // The ids sit where the contract puts them.
     EXPECT_EQ(lines[0][2], "1");
     EXPECT_EQ(lines[0][3], "2");
-    EXPECT_EQ(lines[4][2], "1");
-    EXPECT_EQ(lines[4][3], "2");
-    EXPECT_EQ(lines[5][3], "9");
-    EXPECT_EQ(lines[8][2], "2");
-    EXPECT_EQ(lines[9][3], "4");
+    EXPECT_EQ(lines[5][2], "1");
+    EXPECT_EQ(lines[5][3], "2");
+    EXPECT_EQ(lines[6][3], "9");
+    EXPECT_EQ(lines[9][2], "2");
     EXPECT_EQ(lines[10][3], "4");
-    EXPECT_EQ(lines[11][3], "2");
-    EXPECT_EQ(lines[11][4], "1");
-    EXPECT_EQ(lines[11][5], "2");
+    EXPECT_EQ(lines[11][3], "4");
+    EXPECT_EQ(lines[12][3], "2");
+    EXPECT_EQ(lines[12][4], "1");
+    EXPECT_EQ(lines[12][5], "2");
 }
 
 // -- firstDivergingTick / firstDivergingSignature ------------------------------------------------

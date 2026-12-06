@@ -294,6 +294,8 @@ TEST(ReplayCaptureFeedTest, EachPublishCarriesThePreviousPublishsPositionsAsPrev
         SessionView const& second = *view;
         ASSERT_EQ(second.projectiles->size(), 1u) << "the round is in the published view";
         ASSERT_EQ(second.others->size(), 2u) << "both recorded agents are in the published view";
+        EXPECT_FALSE(second.local.has_body) << "the replay view spectates: no agent is local";
+        EXPECT_FALSE(second.local.agent_id.has_value()) << "the replay view has no own agent";
         auto const previous = [&](std::uint64_t id) {
             for (auto const& [pid, pos] : first) {
                 if (pid == id) return pos;
