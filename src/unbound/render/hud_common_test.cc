@@ -30,11 +30,11 @@ TEST(MatchStripHasContentTest, FrontLabelIsContent) {
     EXPECT_TRUE(matchStripHasContent(match));
 }
 
-TEST(MatchStripHasContentTest, SpectatingIsContent) {
+TEST(MatchStripHasContentTest, SpectatingAloneIsNotContent) {
     MatchHudView match;
     match.show = true;
     match.spectating = true;
-    EXPECT_TRUE(matchStripHasContent(match));
+    EXPECT_FALSE(matchStripHasContent(match));
 }
 
 TEST(MatchStripHasContentTest, BannerAloneIsNotContent) {
@@ -62,7 +62,7 @@ TEST(MatchStripHasContentTest, EmptyShootoutLineRowsAreNotContent) {
 TEST(MatchStripHasContentTest, IgnoresShow) {
     MatchHudView match;
     match.show = false;
-    match.spectating = true;
+    match.front_label = "front: slice 3/5";
     EXPECT_TRUE(matchStripHasContent(match));
 }
 
