@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-# Builds generated/advent/02/gameplay.mp4, the "Midair a friend" section (9.67 s, 1920x1080,
+# Builds generated/advent/02/gameplay.mp4, the "Midair a friend" section (9.75 s, 1920x1080,
 # 60 fps), from three match replays, in five captures joined by hard cuts (gameplay_edit.json):
-# - three quick kills, each agent 1's first person through its midair disc shot on agent 0 and
+# - three quick kills, each the shooter's first person through its midair disc shot and
 #   then a fixed camera beside the hit for the disc's arrival and the blast:
-#   - 25.3 m at 33 m/s, from 20261202-214646-ubd_drop-client-low.ubreplay (gameplay_q3.track);
-#   - 47.0 m, from 20261202-204524-raindance_ta-client-low.ubreplay (gameplay_q2.track);
-#   - 48.3 m, from 20261202-211148-ubd_drop-client-low.ubreplay (gameplay_q1.track);
+#   - 26 m, agent 0 on agent 1, from 20261202-212413-ubd_drop-client-low.ubreplay
+#     (gameplay_q3.track);
+#   - 47.0 m, agent 1 on agent 0, from 20261202-204524-raindance_ta-client-low.ubreplay
+#     (gameplay_q2.track);
+#   - 48.3 m, agent 1 on agent 0, from 20261202-211148-ubd_drop-client-low.ubreplay
+#     (gameplay_q1.track);
 # - the lead-in of clip B, from 20261202-211148-ubd_drop-client-low.ubreplay: agent 1's first
 #   person up to its 90.0 m disc shot, easing to half speed for the fire (gameplay_b_lead.track);
 # - clip B itself, from the same replay: the ride on that disc, an orbit round agent 0 as the
@@ -32,7 +35,7 @@ here=tools/capture/advent/02
 out=generated/advent/02
 config="$out/config"
 replays="$(git rev-parse --path-format=absolute --git-common-dir)/../replays"
-replay_a="$replays/20261202-214646-ubd_drop-client-low.ubreplay"
+replay_a="$replays/20261202-212413-ubd_drop-client-low.ubreplay"
 replay_b="$replays/20261202-211148-ubd_drop-client-low.ubreplay"
 replay_c="$replays/20261202-204524-raindance_ta-client-low.ubreplay"
 
@@ -50,7 +53,7 @@ sed -E 's/^((hud|spectator)_element_[0-9]+ = )type=(score|announce) .*/\1/' conf
 rm -rf "$out/cap_gameplay_a" "$out/gameplay_a.mp4" "$out/cap_gameplay_q1" "$out/cap_gameplay_q2" \
     "$out/cap_gameplay_q3" "$out/cap_gameplay_b_lead" "$out/cap_gameplay_b"
 ./play --config-dir "$config" --replay "$replay_a" --capture "$out/cap_gameplay_q3" \
-    --capture-from 1392370 --capture-to 1394210 \
+    --capture-from 449710 --capture-to 451610 \
     --capture-track "$here/gameplay_q3.track" --capture-hud killfeed
 ./play --config-dir "$config" --replay "$replay_c" --capture "$out/cap_gameplay_q2" \
     --capture-from 216390 --capture-to 218410 \
