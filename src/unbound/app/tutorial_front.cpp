@@ -45,7 +45,7 @@ TutorialFrameResult TutorialFrontEnd::update(SessionView const& view,
     bool rebind = false;
     if (actions.install_player_config.has_value()) {
         tutorial::NameDialogResult const& chosen = *actions.install_player_config;
-        GameConfig fresh = loadGameConfigNamedSet(config_dir, "default");
+        GameConfig fresh = freshPlayerConfig(config_dir);
         fresh.player_name = chosen.name;
         fresh.player_color_r = chosen.suit_rgb[0];
         fresh.player_color_g = chosen.suit_rgb[1];
