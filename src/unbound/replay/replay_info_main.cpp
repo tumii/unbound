@@ -10,19 +10,23 @@
 #include <vector>
 
 #include "src/unbound/replay/highlights.hpp"
+#include "src/unbound/replay/kill_list.hpp"
 #include "src/unbound/replay/reader.hpp"
 #include "src/unbound/replay/replay_codec.hpp"
 #include "src/unbound/replay/summary.hpp"
 
 /// \brief `replay_info FILE`: prints `formatSummary(summarize(<file bytes>))` to stdout and exits
 ///   0. `replay_info --highlights FILE`: prints `formatHighlightLine` of each `findHighlights`
-///   entry, one per line, and exits 0 (nothing for a file without a world). On an unreadable or
-///   invalid file either prints `replay_info: <file>: <reason>` to stderr and exits 1; with any
-///   other argument shape prints `usage: replay_info [--highlights] FILE` to stderr and exits 2.
+///   entry, one per line, and exits 0 (nothing for a file without a world). `replay_info --kills
+///   FILE`: prints `formatKillLine` of each `findKills` entry, one per line, and exits 0 (nothing
+///   for a file without a world). On an unreadable or invalid file either prints
+///   `replay_info: <file>: <reason>` to stderr and exits 1; with any other argument shape prints
+///   `usage: replay_info [--highlights|--kills] FILE` to stderr and exits 2.
 int main(int argc, char** argv) {
     bool const highlights = argc == 3 && std::string(argv[1]) == "--highlights";
-    if (argc != 2 && !highlights) {
-        std::fprintf(stderr, "usage: replay_info [--highlights] FILE\n");
+    bool const kills = argc == 3 && std::string(argv[1]) == "--kills";
+    if (argc != 2 && !highlights && !kills) {
+        std::fprintf(stderr, "usage: replay_info [--highlights|--kills] FILE\n");
         return 2;
     }
     std::string const path = argv[argc - 1];
@@ -38,6 +42,14 @@ int main(int argc, char** argv) {
             if (!reader.hasWorld()) return 0;
             for (auto const& h : unbound::replay::findHighlights(reader)) {
                 std::printf("%s\n", unbound::replay::formatHighlightLine(h).c_str());
+            }
+            return 0;
+        }
+        if (kills) {
+            unbound::replay::ReplayReader reader(unbound::replay::decodeReplay(bytes));
+            if (!reader.hasWorld()) return 0;
+            for (auto const& k : unbound::replay::findKills(reader)) {
+                std::printf("%s\n", unbound::replay::formatKillLine(k).c_str());
             }
             return 0;
         }
