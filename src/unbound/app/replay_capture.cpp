@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <sstream>
 #include <string_view>
 #include <system_error>
@@ -21,6 +22,7 @@ namespace {
 
 constexpr std::int64_t k_ns_per_ms = 1'000'000;
 constexpr std::int64_t k_ns_per_s = 1'000'000'000;
+constexpr std::int64_t k_capture_ms_max = std::numeric_limits<std::int64_t>::max() / k_ns_per_ms;
 constexpr int k_capture_fps_max = 240;
 constexpr int k_capture_size_min = 64;
 constexpr int k_capture_width_max = 7680;
@@ -74,7 +76,7 @@ bool applyCaptureFlag(std::string const& flag, std::string const& value, Capture
     if (flag == "--capture-size") return parseCaptureSize(value, options);
     if (flag == "--capture-from" || flag == "--capture-to") {
         std::optional<std::int64_t> const ms = parseDecimal<std::int64_t>(value);
-        if (!ms) return false;
+        if (!ms || *ms > k_capture_ms_max || *ms < -k_capture_ms_max) return false;
         *(flag == "--capture-from" ? from_ms : to_ms) = *ms;
         return true;
     }
@@ -128,7 +130,6 @@ CaptureParse parseCaptureOptions(std::vector<std::string> const& args, std::int6
         has_dir = has_dir || flag == "--capture";
     }
     if (!has_dir) return {std::nullopt, "capture flags need --capture DIR"};
-    // ISSUE 26-11-30-04 --capture-from/--capture-to overflow on huge values
     std::int64_t const from = from_ms ? *from_ms * k_ns_per_ms : start_ns;
     std::int64_t const to = to_ms ? *to_ms * k_ns_per_ms : end_ns;
     if (!(start_ns <= from && from < to && to <= end_ns)) {
@@ -170,8 +171,9 @@ std::string captureFramePath(std::string const& dir, std::int64_t frame) {
 std::optional<std::string> captureDirError(std::string const& dir) {
     std::error_code error;
     std::filesystem::path const path(dir);
-    // ISSUE 26-11-30-07 Replay capture core: small test and doc gaps
-    if (!std::filesystem::exists(path, error)) return std::nullopt;
+    bool const exists = std::filesystem::exists(path, error);
+    if (error) return "--capture: cannot inspect '" + dir + "': " + error.message();
+    if (!exists) return std::nullopt;
     if (std::filesystem::is_directory(path, error) && std::filesystem::is_empty(path, error) &&
         !error) {
         return std::nullopt;
