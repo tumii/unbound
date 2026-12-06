@@ -107,7 +107,11 @@ CameraPose FreeFly::step(CameraPose pose, FlyInput const& input, CameraTuning co
     return pose;
 }
 
-void FreeFly::stop() { m_velocity_mps = Vec3d{}; }
+void FreeFly::stop() {
+    m_velocity_mps = Vec3d{};
+    m_target_mps.reset();
+    m_latched_mps = Vec3d{};
+}
 
 double FreeFly::baseSpeedMps() const { return m_base_mps; }
 
@@ -119,10 +123,15 @@ FlyTo::Step FlyTo::step(CameraPose const& current, CameraPose const& target,
     double const distance_mm = length(offset);
     double const accel = tuning.flyto_accel_mps2;
     double closing_mps = 0.0;
-    if (m_last_target_mm.has_value() && dt_s > 0.0 && distance_mm > 0.0) {
-        Vec3d const line = offset * (1.0 / distance_mm);
-        closing_mps = dot(target.position_mm - *m_last_target_mm, line) / (k_mm_per_m * dt_s);
+    if (m_last_target_mm.has_value() && dt_s > 0.0) {
+        double target_mps = 0.0;
+        if (distance_mm > 0.0) {
+            Vec3d const line = offset * (1.0 / distance_mm);
+            target_mps = dot(target.position_mm - *m_last_target_mm, line) / (k_mm_per_m * dt_s);
+        }
+        closing_mps = std::max(target_mps, m_closing_mps - accel * dt_s);
     }
+    m_closing_mps = closing_mps;
     m_last_target_mm = target.position_mm;
     double const brake_cap_mps =
         std::max(0.0, closing_mps) + std::sqrt(2.0 * accel * distance_mm / k_mm_per_m);
@@ -150,7 +159,19 @@ FlyTo::Step FlyTo::step(CameraPose const& current, CameraPose const& target,
 
 void FlyTo::reset() {
     m_speed_mps = 0.0;
+    m_closing_mps = 0.0;
     m_last_target_mm.reset();
+}
+
+Vec3d clippedTrackEye(GameMap const& map, Vec3d const& eye, Vec3d const& target) {
+    render3d::Vec3 const base{target.x, target.y, target.z};
+    if (!render3d::cameraPointClear(map, base, k_free_fly_clearance_mm)) {
+        return eye;
+    }
+    render3d::Vec3 const clipped =
+        render3d::resolveCameraBoom(map, base, base, render3d::Vec3{eye.x, eye.y, eye.z},
+                                    k_free_fly_clearance_mm, k_track_eye_step_mm);
+    return Vec3d{clipped.x, clipped.y, clipped.z};
 }
 
 double FlyTo::speedMps() const { return m_speed_mps; }
