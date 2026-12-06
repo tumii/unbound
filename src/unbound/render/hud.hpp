@@ -156,11 +156,12 @@ void drawProfilePanel(HudState const& hud_state, int display_w, int display_h);
 ///   and of the duration right of it, and one tick per `playback->markers` entry (when non-null)
 ///   in the rect's top third, coloured by kind, filled when exact and outlined otherwise; the
 ///   marker under the mouse (`markerUnderCursor`, mouse inside the rect's rows and within
-///   `k_marker_hit_px` of the bar's span) draws wider with its label above the rect, clamped
-///   inside the display; the five transport buttons ("-30", "-5", play triangle while
-///   paused or pause bars while playing, "+5", "+30"); the speed dial's "-", "<percent> %", "+".
-///   `queue` requires `hud_state.match != nullptr && match->show && match->spectating`: a
-///   backdrop (bg, border) and one centred line in `color`, clipped to the rect, "in queue:
+///   `k_marker_hit_px` of the bar's span) draws wider with its label placed by
+///   `render::timelineLabelOrigin` (above the rect, below it when there is no room above); the five
+///   transport buttons ("-30", "-5", play triangle while paused or pause bars while playing, "+5",
+///   "+30"); the speed dial's "-", "<percent> %", "+". `queue` requires `hud_state.match != nullptr
+///   && match->show && match->spectating`: a backdrop (bg, border) and one centred line in `color`,
+///   clipped to the rect, "in queue:
 ///   #<queue_position>" when queue_position > 0 else "spectating", followed by " | up next:
 ///   <up_next_name>" when that is non-empty.
 ///   `voice_timers` (gated on `gameplay_hud`) draws the rows of `hud_state.offense_timers` or
