@@ -143,6 +143,49 @@ cc_test(
     ],
 )
 
+cc_test(
+    name = "kill_list_test",
+    srcs = ["kill_list_test.cc"],
+    deps = [
+        ":codec",
+        ":format",
+        ":kill_list",
+        ":playback",
+        "//src/unbound/net:messages",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:match_event",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# `replay_info --kills` run as a subprocess on a replay file written by the test.
+cc_test(
+    name = "replay_info_kills_test",
+    srcs = ["replay_info_kills_test.cc"],
+    data = [":replay_info"],
+    env = {"REPLAY_INFO": "$(rootpath :replay_info)"},
+    deps = [
+        ":codec",
+        ":format",
+        ":kill_list",
+        ":playback",
+        "//src/unbound/net:messages",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:match_event",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The "last minute" ring: the newest records of a stream, cut only at world keys.
 cc_library(
     name = "ring",
