@@ -93,3 +93,12 @@ MERGED 92c7ba8 (924 unit, 20 smoke).
 - KEYS: unchanged (no binding).
 - MAP: touched, `tools/capture/advent/<NN>/` line.
 - plan: deleted. Worktree and branch: removed. Journals: none (the critic's and the coder's scratch frame dumps deleted; `generated/advent/02/` kept, O8).
+
+## Points of attention
+
+- Commits need an explicit identity (`git -c user.name=... -c user.email=...`) in this checkout: `.git/config` is empty and `.git/config.lock` read-only (O5).
+- Plans for videos judged from mp4s need a tool for it: the scene viewer cannot feed a timeline its markers or play a clip, so the timeline ticks were unphotographable and the critic dumped every frame of the mp4s by itself (about 335 MB of scratch per round). A scene-viewer marker flag (O6) and a frame-dump helper would shorten both.
+- A plan for a camera/edit script gets its blockers from the pictures, not from the scripts: the advent plan's verbatim tracks and its per-route table failed the critic three times (one frame per capture at 22x, a camera that rose above the platform, a disc that strobes at 25 % speed), so a plan like it should say "expect two critic rounds" and name the levers (capture track per route, held stills, whole-tick speeds) up front.
+- Captures print one line per frame and `--config-dir` needs `player.*.cfg` copies for `self_view`; keep captures short, and look at one frame before sending a batch.
+- Locating an event in a replay (a swap, a grapple) took frame scanning: an event-dump tool for replays would let a plan name the frames to photograph.
+- Run with four plans and one advent video, the loop held: one non-isolated agent at a time per worktree, two isolated coders in parallel, and the watcher on the branch head noticed every finished coder.
