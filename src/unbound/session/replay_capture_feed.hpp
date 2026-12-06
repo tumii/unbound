@@ -18,7 +18,8 @@ namespace unbound {
 /// \brief The lockstep replay feed of an offline capture: publishes a replay's views on the
 ///   recording-time grid start + k x k_physics_tick_ns, stamped with a virtual clock, so a frame
 ///   loop driven by video time draws every frame at its exact recording time and hears every
-///   one-shot at it.
+///   one-shot at it. The published SessionView spectates: every recorded agent is in `others`,
+///   none is in `local`.
 /// \detail Not thread-safe; reads no clock; starts no thread.
 class ReplayCaptureFeed {
    public:

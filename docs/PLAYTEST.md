@@ -1966,6 +1966,11 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Wrong: a bot missing from frame at a grab, a blank-wall or inside-the-bot frame, a frame where the chase camera jumps to the replay's default camera mid-flight, the first-person view without a weapon, the disc ride flickering.
   - Over-corrected: so little of the hit that it does not register.
   - Known and filed, not for this step: the "spectating | up next" strip and name plates in every gameplay frame (do you publish with them?), the white carried flag in a few fast-forward frames (54-57, 265, 380-381, 423), flat blue weapon boxes, no blast at the second midair; the raindance still reads 0:0 under the capture banner.
+- P-REP-36 Capture-track follow eyes near walls. Run `bazel-bin/src/unbound/app/main --config-dir generated/advent/02/config --replay generated/advent/02/dangerous_crossing_t2.ubreplay --capture generated/sv/p-rep-36 --capture-view third --capture-hud video --capture-track generated/sv/track-cameras/follow_in_base.track --capture-from 63400 --capture-to 64600` (the track holds one line, `follow  @63450 0 eye 2600,-4200,2400 at 0,2500,1200`), then mux and watch, or open the replay with `--camera-track` on that file and scrub to 63.4 s.
+  - Correct: from 63.5 s the bot carrying the flag stands in the base, seen from inside the room; no frame shows the grey inside of a wall or the flag pole through a solid.
+  - Wrong: a frame of flat grey wall with the name tag floating over it, or the camera flicking between inside and outside a wall.
+  - Over-corrected: the camera hugging the bot for the whole stretch although the room has space behind it.
+  - Known and filed, not for this step: around 63.8 to 64.3 s the camera passes the bot and shows the empty room, then pops back over four frames (ISSUE 26-12-06-10).
 
 ## FUNNEL Spawn screen column
 

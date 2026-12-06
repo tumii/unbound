@@ -11,6 +11,7 @@
 
 #include "src/unbound/render/fov.hpp"
 #include "src/unbound/render/look_at.hpp"
+#include "src/unbound/ui/spectator_camera.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/interp.hpp"
 #include "unbound/common/playback_speed.hpp"
@@ -600,7 +601,20 @@ std::optional<CameraTrackShot> cameraTrackShot(CameraTrack const& track, std::in
                                                std::vector<PlayerState> const& agents,
                                                std::vector<ProjectileState> const& projectiles,
                                                TickPoint world_tick, double agent_frac,
-                                               double default_fov_deg) {
+                                               double default_fov_deg, GameMap const* map) {
+    // ISSUE 26-12-06-10 a clipped eye overshoots past the bot toward the look-at point and pops
+    // back
+    auto const clipped_rig = [&](CameraKey const& rig_key) -> std::optional<RigShot> {
+        std::optional<RigShot> rig = rigShot(rig_key, recording_ns, agents, projectiles, world_tick,
+                                             agent_frac, default_fov_deg);
+        bool const agent_relative = rig_key.rig == TrackRig::k_follow ||
+                                    rig_key.rig == TrackRig::k_orbit ||
+                                    rig_key.rig == TrackRig::k_chase;
+        if (rig && map != nullptr && agent_relative) {
+            rig->eye = ui::clippedTrackEye(*map, rig->eye, rig->target);
+        }
+        return rig;
+    };
     std::size_t k = track.keys.size();
     for (std::size_t i = 0; i < track.keys.size(); ++i) {
         if (track.keys[i].at_ns <= recording_ns) {
@@ -614,12 +628,9 @@ std::optional<CameraTrackShot> cameraTrackShot(CameraTrack const& track, std::in
     if (key.rig == TrackRig::k_pov) {
         return std::nullopt;
     }
-    std::optional<RigShot> shot =
-        rigShot(key, recording_ns, agents, projectiles, world_tick, agent_frac, default_fov_deg);
+    std::optional<RigShot> shot = clipped_rig(key);
     if (key.blend != TrackBlend::k_cut && k > 0 && recording_ns < key.at_ns + key.blend_ns) {
-        std::optional<RigShot> const prev =
-            rigShot(track.keys[k - 1], recording_ns, agents, projectiles, world_tick, agent_frac,
-                    default_fov_deg);
+        std::optional<RigShot> const prev = clipped_rig(track.keys[k - 1]);
         if (prev && shot) {
             double const u =
                 static_cast<double>(recording_ns - key.at_ns) / static_cast<double>(key.blend_ns);

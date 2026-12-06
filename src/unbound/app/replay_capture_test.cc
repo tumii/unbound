@@ -12,6 +12,10 @@
 #include <string>
 #include <vector>
 
+#ifndef _WIN32
+#include <unistd.h>
+#endif
+
 #include "src/unbound/config/config_section.hpp"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/shell/camera_track.hpp"
@@ -189,6 +193,53 @@ TEST(ParseCaptureOptionsTest, ALaterRepeatOfAFlagWins) {
     EXPECT_EQ(dir.options->dir, "b");
 }
 
+// The largest |ms| whose ns value fits int64.
+constexpr std::int64_t k_max_ms = INT64_MAX / k_ms;
+
+TEST(ParseCaptureOptionsTest, FromAndToAcceptMillisecondsUpToTheInt64NanosecondLimit) {
+    // At the limit the value parses, so the failure is the span check, not the value.
+    std::string const max = std::to_string(k_max_ms);
+    std::string const min = std::to_string(-k_max_ms);
+    EXPECT_EQ(parse({"--capture-from", max}).error,
+              "capture span " + max + "..5000 ms is empty or outside the replay's 1000..5000 ms");
+    EXPECT_EQ(parse({"--capture-to", max}).error,
+              "capture span 1000.." + max + " ms is empty or outside the replay's 1000..5000 ms");
+    EXPECT_EQ(parse({"--capture-from", min}).error,
+              "capture span " + min + "..5000 ms is empty or outside the replay's 1000..5000 ms");
+    EXPECT_EQ(parse({"--capture-to", min}).error,
+              "capture span 1000.." + min + " ms is empty or outside the replay's 1000..5000 ms");
+}
+
+TEST(ParseCaptureOptionsTest, FromAndToRejectMillisecondsBeyondTheInt64NanosecondLimit) {
+    for (std::string const flag : {"--capture-from", "--capture-to"}) {
+        expectInvalid(flag, std::to_string(k_max_ms + 1));
+        expectInvalid(flag, std::to_string(-k_max_ms - 1));
+        expectInvalid(flag, "99999999999999999999");
+    }
+}
+
+TEST(ParseCaptureOptionsTest, ALaterRepeatDoesNotExcuseAnEarlierBadValue) {
+    CaptureParse const p = parse({"--capture-from", "x", "--capture-from", "2000"});
+    EXPECT_FALSE(p.options.has_value());
+    EXPECT_EQ(p.error, "invalid --capture-from 'x'");
+    EXPECT_EQ(parse({"--capture-fps", "7", "--capture-fps", "30"}).error,
+              "invalid --capture-fps '7'");
+}
+
+TEST(ParseCaptureOptionsTest, ABadRepeatAfterAGoodValueFails) {
+    CaptureParse const p = parse({"--capture-to", "3000", "--capture-to", "y"});
+    EXPECT_FALSE(p.options.has_value());
+    EXPECT_EQ(p.error, "invalid --capture-to 'y'");
+}
+
+TEST(ParseCaptureOptionsTest, TwoGoodSpanValuesTakeTheLast) {
+    CaptureParse const p = parse({"--capture-from", "1500", "--capture-from", "2000",
+                                  "--capture-to", "4500", "--capture-to", "3000"});
+    ASSERT_TRUE(p.options.has_value()) << p.error;
+    EXPECT_EQ(p.options->from_ns, 2000 * k_ms);
+    EXPECT_EQ(p.options->to_ns, 3000 * k_ms);
+}
+
 CaptureOptions options(int fps, int speed, std::int64_t from_ns, std::int64_t to_ns) {
     CaptureOptions o;
     o.dir = "d";
@@ -288,6 +339,25 @@ TEST(CaptureDirErrorTest, APlainFileIsRejected) {
     writeText(file, "x");
     EXPECT_EQ(captureDirError(file.string()),
               "--capture: '" + file.string() + "' is not an empty directory");
+}
+
+TEST(CaptureDirErrorTest, AnUninspectablePathNamesTheSystemError) {
+#ifdef _WIN32
+    GTEST_SKIP() << "POSIX directory permissions";
+#else
+    if (::geteuid() == 0) GTEST_SKIP() << "root ignores directory permissions";
+#endif
+    fs::path const parent = freshDir("locked");
+    fs::create_directories(parent);
+    fs::path const dir = parent / "out";
+    fs::permissions(parent, fs::perms::none);
+    std::optional<std::string> const error = captureDirError(dir.string());
+    fs::permissions(parent, fs::perms::owner_all);
+    ASSERT_TRUE(error.has_value());
+    std::string const prefix = "--capture: cannot inspect '" + dir.string() + "': ";
+    EXPECT_EQ(error->substr(0, prefix.size()), prefix);
+    EXPECT_GT(error->size(), prefix.size()) << "no system message";
+    EXPECT_FALSE(fs::exists(dir));
 }
 
 constexpr char const* k_hud_element_1 = "type=score name=score anchor=top offset=0,12 size=520,40";

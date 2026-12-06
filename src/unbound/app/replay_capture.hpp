@@ -45,8 +45,9 @@ struct CaptureParse {
 /// \brief Parses the capture flags against a replay whose recording times run over
 ///   [start_ns, end_ns].
 /// \detail `args` is NetConfig::capture_args: each flag followed by its value, a trailing flag
-///   alone. Read left to right; a later repeat of a flag wins. The first failure, in this order,
-///   becomes `error`:
+///   alone. Read left to right; every occurrence of a flag is validated, in argv order: a later
+///   repeat does not excuse an earlier bad value, and the last valid one is used. The first
+///   failure, in this order, becomes `error`:
 ///   1. Per flag in argv order: a flag other than --capture, --capture-fps, --capture-size,
 ///      --capture-from, --capture-to, --capture-speed, --capture-hud, --capture-view,
 ///      --capture-track gives
@@ -56,7 +57,8 @@ struct CaptureParse {
 ///      - --capture-fps: a decimal integer in 1..240 that divides k_capture_sample_rate;
 ///      - --capture-size: "<W>x<H>", both decimal integers, both even, 64 <= W <= 7680 and
 ///        64 <= H <= 4320;
-///      - --capture-from, --capture-to: a decimal integer (ms; an optional leading '-');
+///      - --capture-from, --capture-to: a decimal integer (ms; an optional leading '-') with
+///        |ms| <= INT64_MAX / 1'000'000, so its ns value fits int64;
 ///      - --capture-speed: a decimal integer in k_playback_speed_step_percent ..
 ///        k_playback_speed_max_percent that is a multiple of k_playback_speed_step_percent;
 ///      - --capture-hud: isValidConfigName;
@@ -95,8 +97,10 @@ struct CaptureParse {
 [[nodiscard]] std::string captureFramePath(std::string const& dir, std::int64_t frame);
 
 /// \brief Why `dir` cannot take a capture: "--capture: '<dir>' is not an empty directory" when it
-///   exists and is not an empty directory (a plain file counts); nullopt when it does not exist or
-///   is an empty directory. Creates nothing.
+///   exists and is not an empty directory (a plain file counts); "--capture: cannot inspect
+///   '<dir>': <message>" when the filesystem cannot say whether it exists (e.g. a permission
+///   error), <message> the system's error text; nullopt when it does not exist or is an empty
+///   directory. Creates nothing.
 [[nodiscard]] std::optional<std::string> captureDirError(std::string const& dir);
 
 /// \brief Replaces every hud-domain field of `*config` with `<config_dir>/<set>.hud.cfg`'s: the
