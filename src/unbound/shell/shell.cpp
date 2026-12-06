@@ -21,6 +21,7 @@
 #include "src/unbound/render/speed_unit.hpp"
 #include "src/unbound/shell/camera_track.hpp"
 #include "src/unbound/shell/color_settings.hpp"
+#include "src/unbound/shell/fly_keys.hpp"
 #include "src/unbound/shell/follow_camera_pose.hpp"
 #include "src/unbound/shell/funnel.hpp"
 #include "src/unbound/shell/hud_weapon_keys.hpp"
@@ -53,26 +54,9 @@ namespace unbound::shell {
 
 namespace {
 
-/// \brief The free-fly keys: forward, back, right, left, up (two), down (two), boost -- the one
-///   set flyKeysHeld reads and a kill-cam counts as camera keys while flying free.
-constexpr std::array<KeyCode, 9> k_fly_keys{k_key_w, k_key_s, k_key_d, k_key_a,     k_key_space,
-                                            k_key_e, k_key_c, k_key_q, k_key_lshift};
-
 /// \brief Whether `key` is held in `held`.
 [[nodiscard]] bool keyHeld(std::vector<bool> const& held, KeyCode key) {
     return key < held.size() && held[key];
-}
-
-/// \brief The free-fly keys held in `held` (W/S forward, D/A right, Space or E up, C or Q down,
-///   Left Shift boost), as a FlyInput with no look and no wheel.
-[[nodiscard]] ui::FlyInput flyKeysHeld(std::vector<bool> const& held) {
-    auto const key = [&](std::size_t i) { return keyHeld(held, k_fly_keys[i]) ? 1 : 0; };
-    ui::FlyInput input;
-    input.forward = key(0) - key(1);
-    input.right = key(2) - key(3);
-    input.up = std::max(key(4), key(5)) - std::max(key(6), key(7));
-    input.boost = key(8) != 0;
-    return input;
 }
 
 /// \brief Appends both key slots of `binding` that are bound to `out`.
@@ -90,10 +74,11 @@ struct ReleaseBindings {
 };
 
 /// \brief The kill-cam's and the in-play release's key sets from `bindings`.
-/// \detail The free-fly keys count as kill-cam camera keys only while the spectator camera flies
-///   free. In play the spectator and free-fly keys request the release like any key; only the
-///   view keys stay out.
+/// \detail The free-fly keys (flyKeyCodes of `input_bindings` and the fly boost) count as
+///   kill-cam camera keys only while the spectator camera flies free. In play the spectator and
+///   free-fly keys request the release like any key; only the view keys stay out.
 [[nodiscard]] ReleaseBindings releaseBindings(ShellBindings const& bindings,
+                                              InputBindings const& input_bindings,
                                               CameraState const& cameras) {
     ReleaseBindings out;
     app::KillCamBindings& killcam = out.killcam;
@@ -112,7 +97,9 @@ struct ReleaseBindings {
         addKeys(&killcam.camera, *keys);
     }
     if (cameras.spectator_camera.mode() == ui::SpectatorMode::k_free_fly) {
-        for (KeyCode const key : k_fly_keys) killcam.camera.push_back(static_cast<int>(key));
+        for (KeyCode const key : flyKeyCodes(input_bindings, bindings.spec_fly_boost)) {
+            killcam.camera.push_back(static_cast<int>(key));
+        }
     }
     addKeys(&killcam.screenshot, bindings.screenshot);
     addKeys(&play.playback, bindings.time_faster);
@@ -499,7 +486,8 @@ class Frame {
     void route() {
         m_spawn_button_rect = app::spawnButtonRect(static_cast<int>(m_in.display_width),
                                                    static_cast<int>(m_in.display_height));
-        ReleaseBindings const release = releaseBindings(*m_in.bindings, m_s.cameras);
+        ReleaseBindings const release =
+            releaseBindings(*m_in.bindings, *m_in.input_bindings, m_s.cameras);
         beginRouteFrame(m_s.routing);
         applyFunnelPanelActions(m_s.funnel, m_s.screen, m_s.death, m_frame_in, funnelContext(),
                                 m_s.request_ids, m_out.requests);
@@ -619,7 +607,8 @@ class Frame {
         if (m_s.routing.voice_menu.has_value() &&
             (!voiceMenuAllowed(
                  m_s.routing, m_frame_in,
-                 routeContext(QuitEvent{}, releaseBindings(*m_in.bindings, m_s.cameras))) ||
+                 routeContext(QuitEvent{}, releaseBindings(*m_in.bindings, *m_in.input_bindings,
+                                                           m_s.cameras))) ||
              !ui::voiceMenuOpen(*m_s.routing.voice_menu, voiceAvailability()))) {
             m_s.routing.voice_menu.reset();
         }
@@ -749,7 +738,17 @@ class Frame {
         step_context.relative_mouse = m_relative_mouse;
         step_context.mouse = m_mouse_left;
         step_context.radians_per_pixel = lookRadiansPerPixel();
-        step_context.fly_keys = flyKeysHeld(m_in.held_keys);
+        ActionLevels fly_levels = m_out.controls.levels;
+        bool const live_playback =
+            !m_session.replay_mode && m_view.replay_playback.active && m_view.replay_playback.live;
+        if (m_session.replay_mode || live_playback) {
+            std::vector<std::uint32_t> const playback_keys =
+                heldPlaybackKeys(*m_in.bindings, m_in.held_keys);
+            dropKeyLevels(*m_in.input_bindings, playback_keys, &fly_levels);
+        }
+        step_context.fly_keys = flyInputFromLevels(
+            fly_levels,
+            bindingHeld(m_in.bindings->spec_fly_boost, m_in.held_keys, m_in.mouse_buttons));
         step_context.top_view_pose = top_view_pose;
         step_context.map = &map;
         CameraState const& cameras = m_s.cameras;
@@ -911,7 +910,8 @@ class Frame {
             GameConfig::Binding const& menu_key = m_config.bind_voice_menu;
             bool const menu_reachable = voiceMenuAllowed(
                 m_s.routing, m_frame_in,
-                routeContext(QuitEvent{}, releaseBindings(*m_in.bindings, m_s.cameras)));
+                routeContext(QuitEvent{},
+                             releaseBindings(*m_in.bindings, *m_in.input_bindings, m_s.cameras)));
             labels.poll_panel = ui::pollPanelView(
                 m_view.poll.state,
                 std::max<std::int64_t>(0, m_in.now_ns - m_view.poll.received_at_ns), menu_reachable,
