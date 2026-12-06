@@ -1990,6 +1990,11 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
 
 ## FUNNEL Spawn screen column
 
+- P-REP-37 Spectator speed and HUD keys. `./play --replay replays/20261202-211148-ubd_drop-client-low.ubreplay`. These keys share letters with melee, reload, the voice grid and the trajectory preview on purpose; they act only while spectating.
+  1. In free fly or freelook (speed dial shown) press Q four times: 80 %. E twice: 90 %. X pauses, X resumes. Z returns to 100 % and plays. Wrong: Q or E move the camera or open the voice menu.
+  2. Follow a player (Keypad 3), press R: every HUD element, the spectating line, score, name plates, health bars, flag markers and the build stamp vanish; world, trails and effects stay. R again brings everything back. Over-corrected: R also hides trails or the world.
+  3. With the HUD hidden, F6 (free fly) and Keypad 0 (top view) keep it hidden. Quit and restart the replay: the HUD is shown.
+  4. Join a live server as a spectator: R hides and shows the HUD; Q does nothing unless you rewind with Left.
 - P-FUNNEL-01 `./play --host`, fresh join. Correct: only SELECT TEAM bright; the map dim; the compact scoreboard over the lower two panels. Hover CORE, then DEEP: each lights its own zones only while hovered. Wrong: zones light without a hover, or the map stays bright. Over-corrected: the map so dark the zones are unreadable.
 - P-FUNNEL-02 Pick CORE. Correct: SELECT TEAM collapses to a title at 60 %, SELECT LOADOUT bright, SELECT SPAWN fainter at 20 %. Each loadout row shows H/M/L and `n / m` matching the team (`n / -` where the mode caps nothing). Wrong: counts of the other team.
 - P-FUNNEL-03 Pick a loadout (click and keypad). Correct: it glows, the map brightens, SELECT SPAWN shows the drag hint. Click outside the zone: the map greys briefly and the panel says why. Press-drag-release inside: you spawn facing the drag, the screen gone at once.
