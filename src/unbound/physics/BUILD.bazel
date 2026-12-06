@@ -148,6 +148,22 @@ cc_library(
     ],
 )
 
+cc_library(
+    name = "flag_line",
+    srcs = ["flag_line.cpp"],
+    hdrs = ["flag_line.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/world:jet_clearance",
+        "//src/unbound/world:map_data",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/game:flag",
+        "//unbound/kinematics:suit",
+        "//unbound/state:agent",
+    ],
+)
+
 # Simulation kernel: the algorithm object code (collision sweep, movement
 # integration, projectile/explosion updates, the per-tick stepWorld). Only
 # code that advances the world (server, client-side prediction, the physics
