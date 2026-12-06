@@ -2651,6 +2651,35 @@ cc_test(
     ],
 )
 
+# flagLineClear on hand-built maps, its use by resolveFlagTouches, and a stepWorld deck smoke.
+cc_test(
+    name = "flag_line_test",
+    srcs = ["flag_line_test.cc"],
+    deps = [
+        ":flag_line",
+        ":sim",
+        ":types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/game:arm_item",
+        "//unbound/game:deployable",
+        "//unbound/game:flag",
+        "//unbound/kinematics:suit",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:deployable",
+        "//unbound/state:events",
+        "//unbound/state:flag",
+        "//unbound/state:world",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # step_up.hpp's ledge rule and its effect on contacts, support and the ski field.
 cc_test(
     name = "step_up_test",
