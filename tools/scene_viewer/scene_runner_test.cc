@@ -815,6 +815,166 @@ TEST(AppendTraceTest, BucklerBlocksAreTheLastEventLinesWithTheDocumentedFields) 
                   std::string(unbound::weapon::name(WeaponType::k_disc_launcher_s)) + " -7 8 9 1");
 }
 
+// Whitespace-separated tokens of `line`.
+std::vector<std::string> tokensOf(std::string const& line) {
+    std::istringstream ls(line);
+    std::vector<std::string> tokens;
+    std::string tok;
+    while (ls >> tok) tokens.push_back(tok);
+    return tokens;
+}
+
+// `token` is a plain decimal integer with an optional leading '-'.
+bool isInteger(std::string const& token) {
+    std::size_t const first = (!token.empty() && token[0] == '-') ? 1 : 0;
+    if (token.size() <= first) return false;
+    for (std::size_t i = first; i < token.size(); ++i) {
+        if (token[i] < '0' || token[i] > '9') return false;
+    }
+    return true;
+}
+
+// Every event kind's line: `event <kind>` then the documented fields, the token columns where the
+// contract names a word, every other column an integer; kinds in the documented order.
+TEST(AppendTraceTest, EveryEventLineHasItsDocumentedFieldCountAndTokenColumns) {
+    WorldState world;
+    WorldStepEvents events;
+    for (DamageSource const source : {DamageSource::k_projectile, DamageSource::k_explosion,
+                                      DamageSource::k_melee, DamageSource::k_environment}) {
+        DamageEvent damage;
+        damage.source_owner = 1;
+        damage.target_agent = 2;
+        damage.amount = 17;
+        damage.source = source;
+        events.damage.push_back(damage);
+    }
+    unbound::DeathEvent death;
+    death.killer = 1;
+    death.victim = 2;
+    events.deaths.push_back(death);
+    FireEvent fire;
+    fire.owner = 1;
+    fire.projectile_id = 9;
+    fire.weapon = WeaponType::k_chaingun_s;
+    events.fires.push_back(fire);
+    unbound::ExplosionEvent explosion;
+    explosion.owner = 1;
+    explosion.projectile_id = 9;
+    explosion.weapon = WeaponType::k_disc_launcher_s;
+    explosion.position = Vec3Point<ExactLength>{-1500 * mm, 2 * mm, 30 * mm};
+    events.explosions.push_back(explosion);
+    unbound::DespawnEvent despawn;
+    despawn.owner = 1;
+    despawn.projectile_id = 9;
+    despawn.weapon = WeaponType::k_chaingun_s;
+    events.despawns.push_back(despawn);
+    unbound::MeleeSwingEvent melee;
+    melee.owner = 2;
+    events.melee_swings.push_back(melee);
+    unbound::DeployableDamageEvent deployable_damage;
+    deployable_damage.source_owner = 1;
+    deployable_damage.deployable_id = 4;
+    deployable_damage.amount = 8;
+    events.deployable_damage.push_back(deployable_damage);
+    unbound::DeployableDestroyedEvent destroyed;
+    destroyed.killer = 1;
+    destroyed.deployable_id = 4;
+    events.deployable_destroyed.push_back(destroyed);
+    for (unbound::FlagEventKind const kind :
+         {unbound::FlagEventKind::k_grabbed, unbound::FlagEventKind::k_dropped,
+          unbound::FlagEventKind::k_thrown, unbound::FlagEventKind::k_returned,
+          unbound::FlagEventKind::k_captured}) {
+        unbound::FlagEvent flag;
+        flag.kind = kind;
+        flag.agent = 2;
+        flag.flag_team = 1;
+        flag.agent_team = 2;
+        events.flags.push_back(flag);
+    }
+    unbound::BucklerBlockEvent block;
+    block.source_owner = 1;
+    block.target_agent = 2;
+    block.absorbed = 5;
+    block.weapon = WeaponType::k_chaingun_s;
+    events.buckler_blocks.push_back(block);
+
+    std::string trace;
+    appendTrace(&trace, world, events);
+    std::vector<std::vector<std::string>> lines;
+    {
+        std::istringstream stream(trace);
+        std::string line;
+        while (std::getline(stream, line)) {
+            if (line.rfind("event ", 0) == 0) lines.push_back(tokensOf(line));
+        }
+    }
+
+    // kind, total token count, and the columns that hold a word (all others are integers).
+    struct Expected {
+        std::string kind;
+        std::size_t tokens;
+        std::map<std::size_t, std::string> words;
+        // Columns whose word is one of two: the fire/explosion/despawn `<weapon>` ("weapon::name of
+        // the fired projectile's weapon") reads as the weapon's or its projectile's name.
+        std::map<std::size_t, std::pair<std::string, std::string>> either = {};
+    };
+    std::string const chaingun(unbound::weapon::name(WeaponType::k_chaingun_s));
+    auto const weapon_or_round = [](WeaponType w) {
+        return std::pair<std::string, std::string>(
+            unbound::weapon::name(w), unbound::weapon::name(unbound::weapon::projectile(w)));
+    };
+    std::vector<Expected> const expected{
+        {"damage", 6, {{5, "projectile"}}},
+        {"damage", 6, {{5, "explosion"}}},
+        {"damage", 6, {{5, "melee"}}},
+        {"damage", 6, {{5, "environment"}}},
+        {"death", 4, {}},
+        {"fire", 5, {}, {{4, weapon_or_round(WeaponType::k_chaingun_s)}}},
+        {"explosion", 8, {}, {{4, weapon_or_round(WeaponType::k_disc_launcher_s)}}},
+        {"despawn", 5, {}, {{4, weapon_or_round(WeaponType::k_chaingun_s)}}},
+        {"melee", 3, {}},
+        {"deployable_damage", 5, {}},
+        {"deployable_destroyed", 4, {}},
+        {"flag", 6, {{2, "grabbed"}}},
+        {"flag", 6, {{2, "dropped"}}},
+        {"flag", 6, {{2, "thrown"}}},
+        {"flag", 6, {{2, "returned"}}},
+        {"flag", 6, {{2, "captured"}}},
+        {"buckler_block", 10, {{5, chaingun}}},
+    };
+    ASSERT_EQ(lines.size(), expected.size()) << trace;
+    for (std::size_t i = 0; i < expected.size(); ++i) {
+        std::vector<std::string> const& tokens = lines[i];
+        Expected const& e = expected[i];
+        ASSERT_EQ(tokens.size(), e.tokens) << "line " << i << " (" << e.kind << ")";
+        EXPECT_EQ(tokens[1], e.kind) << "line " << i;
+        for (std::size_t c = 2; c < tokens.size(); ++c) {
+            auto const word = e.words.find(c);
+            auto const either = e.either.find(c);
+            if (word != e.words.end()) {
+                EXPECT_EQ(tokens[c], word->second) << e.kind << " column " << c;
+            } else if (either != e.either.end()) {
+                EXPECT_TRUE(tokens[c] == either->second.first || tokens[c] == either->second.second)
+                    << e.kind << " column " << c << ": " << tokens[c];
+            } else {
+                EXPECT_TRUE(isInteger(tokens[c])) << e.kind << " column " << c << ": " << tokens[c];
+            }
+        }
+    }
+    // The ids sit where the contract puts them.
+    EXPECT_EQ(lines[0][2], "1");
+    EXPECT_EQ(lines[0][3], "2");
+    EXPECT_EQ(lines[4][2], "1");
+    EXPECT_EQ(lines[4][3], "2");
+    EXPECT_EQ(lines[5][3], "9");
+    EXPECT_EQ(lines[8][2], "2");
+    EXPECT_EQ(lines[9][3], "4");
+    EXPECT_EQ(lines[10][3], "4");
+    EXPECT_EQ(lines[11][3], "2");
+    EXPECT_EQ(lines[11][4], "1");
+    EXPECT_EQ(lines[11][5], "2");
+}
+
 // -- firstDivergingTick / firstDivergingSignature ------------------------------------------------
 
 TEST(FirstDivergingTickTest, AgreesForATwoAgentDamageSceneOver150Ticks) {
