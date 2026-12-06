@@ -692,6 +692,20 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "fly_keys_test",
+    srcs = ["fly_keys_test.cc"],
+    deps = [
+        ":fly_keys",
+        ":keys",
+        "//src/unbound/input:bindings",
+        "//src/unbound/input:keymap",
+        "//src/unbound/ui:spectator_camera",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Every camera of the shell: view mode and mouselook look, the spectator cameras, the F5 free fly,
 # the F3 overlay flag and the sound listener.
 cc_library(
