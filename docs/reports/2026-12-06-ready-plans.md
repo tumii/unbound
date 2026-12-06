@@ -146,6 +146,11 @@ gen_stalactite.py reads every position, extent and height from one Layout record
 MERGED 7f42213, 935 unit + 20 smoke green.
 Checklist: STATUS touched: maps ubd_stalactite bullet (Layout); issues unchanged (links kept); PLAYTEST unchanged; KEYS unchanged; MAP unchanged; plan deleted; worktree removed.
 
+### tutorial-course-tweaks
+The revolver is the tutorial's start gun from the fire step on; leg B's catch tube stands twice a light disc-jump apex plus suit and margin over the pillar top (34 m, top at 70 m). Reviewer and critic mergeable first time; the critic's should-fix (B letter hidden from the closed side) became an issue; nits: the revolver row test checks task or message rather than both, phase loadouts validated for light only, the TUBE_H generator test restates its own formula.
+MERGED 35b4ae2, 935 unit + 20 smoke green.
+Checklist: STATUS touched: modes tutorial bullet (tube, revolver); issues touched: 26-12-06-32 filed, 26-12-01-12 extended to B's tube; PLAYTEST touched: P-MOD-88; KEYS unchanged (no binding); MAP unchanged (no header moved); plan deleted; worktree removed.
+
 ## Points of attention
 - Plans that list personal config files (`configs/tumi.*.cfg`, `tester.*.cfg`) as shipped mislead coders; those files are untracked. Planners should check `git ls-files` before naming them.
 - Contract gaps keep surfacing on shell plans (`stepShell` is the contract for many rules wired in `shell.cpp`): two of the last three plans needed a contract-only round. Planners could write the `stepShell` sentences into the API sketch.

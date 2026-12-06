@@ -317,6 +317,7 @@ TUBE_MARGIN = 1.0
 # height over the pillar top.
 TUBE_H = 2 * (math.ceil(LIGHT_DISC_APEX) + math.ceil(LIGHT_H) + TUBE_MARGIN)
 TUBE_TOP = TOP_Z + TUBE_H
+# ISSUE 26-12-06-32 The tutorial's B letter is cut off by the tube rim seen from the closed side
 ORB_R = 2.5
 # The orb's surface distance from a point ORB_HAND_H above D's top centre. The hook's own
 # radius and the muzzle ahead of the hand reach about 1 m past the 40 m rope range, so at this
