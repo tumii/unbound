@@ -4,7 +4,8 @@
 # Agent 0 leaves the recorded world at 210700, and an orbit without its agent falls back to the
 # first person. So from 210690 the camera holds the orbit's last eye and target as a pose: the
 # body, the blast and the dropped flag stay in frame.
+# The orbit runs 7 m out and 1.5 m below the target: outside the 4.5 m blast, the victim against the sky.
 speed   @210160 30
 chase   @210160 1 eye 0,-2500,600 at 0,4000,0 fov 70
-orbit   @210600 0 radius 5000 height 1000 rate 20 fov 70
-pose    @210690 eye -67908,40739,57209 at -72906,40582,56209 fov 70
+orbit   @210600 0 radius 7000 height -1500 rate 20 fov 70
+pose    @210690 eye -65910,40802,54709 at -72906,40582,56209 fov 70

@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-# Builds generated/advent/02/gameplay.mp4, the "Midair a friend" section (7.00 s, 1920x1080,
-# 60 fps), from two drop match replays, in three captures joined by hard cuts
-# (gameplay_edit.json):
-# - clip A, from 20261202-214646-ubd_drop-client-low.ubreplay: agent 1's first person through
-#   its 115.2 m midair impaler kill on agent 0 (gameplay_a.track);
+# Builds generated/advent/02/gameplay.mp4, the "Midair a friend" section (8.05 s, 1920x1080,
+# 60 fps), from two match replays, in four captures joined by hard cuts (gameplay_edit.json):
+# - two quick kills, each agent 1's first person through its midair disc shot on agent 0 and
+#   then a fixed camera beside the hit for the disc's arrival and the blast:
+#   - 47.0 m, from 20261202-204524-raindance_ta-client-low.ubreplay (gameplay_q2.track);
+#   - 48.3 m, from 20261202-211148-ubd_drop-client-low.ubreplay (gameplay_q1.track);
 # - the lead-in of clip B, from 20261202-211148-ubd_drop-client-low.ubreplay: agent 1's first
 #   person up to its 90.0 m disc shot, easing to half speed for the fire (gameplay_b_lead.track);
 # - clip B itself, from the same replay: the ride on that disc, an orbit round agent 0 as the
@@ -30,8 +31,8 @@ here=tools/capture/advent/02
 out=generated/advent/02
 config="$out/config"
 replays="$(git rev-parse --path-format=absolute --git-common-dir)/../replays"
-replay_a="$replays/20261202-214646-ubd_drop-client-low.ubreplay"
 replay_b="$replays/20261202-211148-ubd_drop-client-low.ubreplay"
+replay_c="$replays/20261202-204524-raindance_ta-client-low.ubreplay"
 
 bazel build //src/unbound/app:main
 
@@ -44,10 +45,14 @@ done
 sed -E 's/^((hud|spectator)_element_[0-9]+ = )type=(score|announce) .*/\1/' configs/video.hud.cfg \
     > "$config/killfeed.hud.cfg"
 
-rm -rf "$out/cap_gameplay_a" "$out/cap_gameplay_b_lead" "$out/cap_gameplay_b"
-./play --config-dir "$config" --replay "$replay_a" --capture "$out/cap_gameplay_a" \
-    --capture-from 102070 --capture-to 104900 \
-    --capture-track "$here/gameplay_a.track" --capture-hud killfeed
+rm -rf "$out/cap_gameplay_a" "$out/gameplay_a.mp4" "$out/cap_gameplay_q1" "$out/cap_gameplay_q2" \
+    "$out/cap_gameplay_q3" "$out/gameplay_q3.mp4" "$out/cap_gameplay_b_lead" "$out/cap_gameplay_b"
+./play --config-dir "$config" --replay "$replay_c" --capture "$out/cap_gameplay_q2" \
+    --capture-from 216390 --capture-to 218410 \
+    --capture-track "$here/gameplay_q2.track" --capture-hud killfeed
+./play --config-dir "$config" --replay "$replay_b" --capture "$out/cap_gameplay_q1" \
+    --capture-from 330110 --capture-to 332120 \
+    --capture-track "$here/gameplay_q1.track" --capture-hud killfeed
 ./play --config-dir "$config" --replay "$replay_b" --capture "$out/cap_gameplay_b_lead" \
     --capture-from 207700 --capture-to 210160 \
     --capture-track "$here/gameplay_b_lead.track" --capture-hud killfeed
@@ -55,7 +60,8 @@ rm -rf "$out/cap_gameplay_a" "$out/cap_gameplay_b_lead" "$out/cap_gameplay_b"
     --capture-fps 30 --capture-from 210165 --capture-to 211055 \
     --capture-track "$here/gameplay_b.track" --capture-hud killfeed
 
-python3 tools/capture/mux.py "$out/cap_gameplay_a" "$out/gameplay_a.mp4"
+python3 tools/capture/mux.py "$out/cap_gameplay_q2" "$out/gameplay_q2.mp4"
+python3 tools/capture/mux.py "$out/cap_gameplay_q1" "$out/gameplay_q1.mp4"
 python3 tools/capture/mux.py "$out/cap_gameplay_b_lead" "$out/gameplay_b_lead.mp4"
 python3 tools/capture/mux.py "$out/cap_gameplay_b" "$out/gameplay_b.mp4" --fps 30
 
