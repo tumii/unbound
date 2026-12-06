@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <numbers>
 
@@ -1069,6 +1070,125 @@ TEST(SpectatorCameraMapTest, FollowIgnoresTheMap) {
                                              FlyInput{}, CameraTuning{}, 1.0 / 60.0, &map);
     EXPECT_EQ(frame.follow_id, std::optional<std::uint64_t>{7});
     expectSamePoint(camera.pose().position_mm, destination.position_mm);
+}
+
+// ---------------------------------------------------------------- FreeFly::stop and FlyTo closing
+
+TEST(FreeFlyTest, StopForgetsTheBoostLatchSoTheNextPressRampsFromRest) {
+    FreeFly fly;
+    FlyInput input;
+    input.forward = 1;
+    input.boost = true;
+    CameraPose pose = holdFor(fly, CameraPose{}, input, 2.0 * k_fly_ramp_s);
+    input.boost = false;
+    pose = holdFor(fly, pose, input, k_fly_ramp_s / 10.0, 6);
+    fly.stop();
+    pose = holdFor(fly, pose, input, k_fly_ramp_s / 2.0);
+    EXPECT_NEAR(fly.velocityMps().x, fly.baseSpeedMps() / 2.0, 1e-6);
+    pose = holdFor(fly, pose, input, k_fly_ramp_s / 2.0);
+    EXPECT_NEAR(fly.velocityMps().x, fly.baseSpeedMps(), 1e-6);
+}
+
+// FlyTo::step's brake term sqrt(2 × accel × d / 1000) for d from `current` to `target`.
+double brakeCap(CameraTuning const& tuning, CameraPose const& current, CameraPose const& target) {
+    return std::sqrt(2.0 * tuning.flyto_accel_mps2 *
+                     distanceMm(current.position_mm, target.position_mm) / 1000.0);
+}
+
+TEST(FlyToTest, ATargetThatStopsLowersTheSpeedByAtMostAccelPerStep) {
+    CameraTuning const tuning;
+    double const dt = 1.0 / 60.0;
+    double const target_speed = tuning.flyto_max_speed_mps / 2.0;
+    FlyTo fly_to;
+    CameraPose current;
+    CameraPose target{{1000.0, 0.0, 0.0}, 0.0, 0.0};
+    // the brake term at the start of the last step
+    double prev_cap = 0.0;
+    for (int i = 0; i < 60 * 5; ++i) {
+        target.position_mm.x += target_speed * 1000.0 * dt;
+        prev_cap = brakeCap(tuning, current, target);
+        current = fly_to.step(current, target, tuning, dt).pose;
+    }
+    // the chase runs at about the target's pace
+    ASSERT_GT(fly_to.speedMps(), target_speed / 2.0);
+
+    double prev_speed = fly_to.speedMps();
+    for (int i = 0; i < 60 * 5; ++i) {
+        double const cap = brakeCap(tuning, current, target);
+        current = fly_to.step(current, target, tuning, dt).pose;
+        double const allowed = tuning.flyto_accel_mps2 * dt + std::max(0.0, prev_cap - cap) + 1e-9;
+        EXPECT_GE(fly_to.speedMps(), prev_speed - allowed) << "step " << i;
+        prev_speed = fly_to.speedMps();
+        prev_cap = cap;
+    }
+}
+
+TEST(FlyToTest, AfterResetTheFirstStepHasNoClosingSpeedFromALongChase) {
+    CameraTuning const tuning;
+    double const dt = 1.0 / 60.0;
+    FlyTo fly_to;
+    CameraPose current;
+    CameraPose target{{1000.0, 0.0, 0.0}, 0.0, 0.0};
+    for (int i = 0; i < 60 * 3; ++i) {
+        target.position_mm.x += tuning.flyto_max_speed_mps / 2.0 * 1000.0 * dt;
+        current = fly_to.step(current, target, tuning, dt).pose;
+    }
+    fly_to.reset();
+    double const d = 10.0;
+    // accel × dt well above the brake cap at d
+    double const big_dt = 1.0;
+    (void)fly_to.step(CameraPose{}, CameraPose{{d, 0.0, 0.0}, 0.0, 0.0}, tuning, big_dt);
+    EXPECT_LE(fly_to.speedMps(), std::sqrt(2.0 * tuning.flyto_accel_mps2 * d / 1000.0) + k_eps);
+}
+
+// ---------------------------------------------------------------- clippedTrackEye
+
+// Whether `p` lies on the segment from `a` to `b` (within `tol` mm).
+bool onSegment(Vec3d const& p, Vec3d const& a, Vec3d const& b, double tol = 1e-6) {
+    Vec3d const ab = b - a;
+    double const len2 = dot(ab, ab);
+    double const t = std::clamp(dot(p - a, ab) / len2, 0.0, 1.0);
+    return distanceMm(p, a + ab * t) <= tol;
+}
+
+// halfHeightDivider: a 400 mm wall along y = 0, z = [0, 2500], in a 5 m cavern.
+Vec3d const k_open_target{0.0, -3000.0, 1200.0};
+
+TEST(ClippedTrackEyeTest, AClearSegmentReturnsTheEyeExactly) {
+    GameMap const map = halfHeightDivider();
+    Vec3d const eye{2000.0, -5000.0, 2000.0};
+    ASSERT_TRUE(clear(map, eye));
+    ASSERT_TRUE(clear(map, k_open_target));
+    expectSamePoint(clippedTrackEye(map, eye, k_open_target), eye);
+}
+
+TEST(ClippedTrackEyeTest, AnEyeInsideAWallIsPulledClearTowardTheTarget) {
+    GameMap const map = halfHeightDivider();
+    Vec3d const eye{0.0, 0.0, 1200.0};
+    ASSERT_FALSE(clear(map, eye));
+    Vec3d const result = clippedTrackEye(map, eye, k_open_target);
+    EXPECT_TRUE(clear(map, result));
+    EXPECT_TRUE(onSegment(result, k_open_target, eye));
+    EXPECT_LT(distanceMm(result, k_open_target), distanceMm(eye, k_open_target));
+}
+
+TEST(ClippedTrackEyeTest, AnEyeBehindAWallEndsOnTheTargetsSide) {
+    GameMap const map = halfHeightDivider();
+    Vec3d const eye{0.0, 3000.0, 1200.0};
+    ASSERT_TRUE(clear(map, eye));
+    Vec3d const result = clippedTrackEye(map, eye, k_open_target);
+    EXPECT_TRUE(clear(map, result));
+    EXPECT_TRUE(onSegment(result, k_open_target, eye));
+    EXPECT_LT(result.y, 0.0);
+}
+
+TEST(ClippedTrackEyeTest, ATargetInsideASolidLeavesTheEyeUnchanged) {
+    GameMap const map = halfHeightDivider();
+    Vec3d const target{0.0, 0.0, 1200.0};
+    ASSERT_FALSE(clear(map, target));
+    for (Vec3d const eye : {Vec3d{0.0, -3000.0, 1200.0}, Vec3d{0.0, 3000.0, 1200.0}}) {
+        expectSamePoint(clippedTrackEye(map, eye, target), eye);
+    }
 }
 
 }  // namespace
