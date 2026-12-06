@@ -395,8 +395,9 @@ struct ModelRenderResult {
 //                                 saved; 200 / 400 / 409 as /setup/display
 //   POST /setup/finish           body "tutorial" -> the k_tutorial start action (like /start
 //                                 tutorial), 200 with the launcher's status line; body "skip"
-//                                 -> tutorial_completed = true written to the active set's player
-//                                 domain, 200 "saved\n"; 400 / 409 as /setup/display (both
+//                                 -> applyVeteranSetup(active set, the "tutorial" set,
+//                                 the "default" set), player and loadouts domains saved,
+//                                 200 "saved\n"; 400 / 409 as /setup/display (both
 //                                 bodies answer 409 while the active player name is protected)
 //   POST /players/select         body "<slug>" (trimmed) -> 404 "unknown player\n" when
 //                                 !isKnownPlayer, writing nothing; else selectPlayer: 200

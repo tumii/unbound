@@ -3400,8 +3400,8 @@ async function setupKeysManual() {
   showPage('settings', 'input');
   document.getElementById('setup-resume').style.display = 'inline-block';
 }
-// "tutorial" launches the course; "skip" (the veteran option) marks the tutorial done and opens
-// the gist page.
+// "tutorial" launches the course; "skip" (the veteran option) marks the tutorial done, swaps
+// still-unedited newcomer loadouts for the default ones and opens the gist page.
 async function setupFinish(choice) {
   const text = await setupPost('/setup/finish', choice);
   if (text === null) return;
