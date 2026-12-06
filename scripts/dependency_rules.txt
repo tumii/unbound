@@ -154,6 +154,11 @@ render:backend_3d -> render:entity_effects
 render:backend_3d -> render:entity_renderer
 render:backend_3d -> render:entity_visual_tuning
 render:backend_3d -> render:fov
+# drawProjectiles draws rounds at the frame's held pose fraction.
+render:backend_3d -> render:pose_fraction
+# poseFraction reads FrameScene's pose and snapshot times and the physics tick length.
+render:pose_fraction -> render:api
+render:pose_fraction -> kinematics
 # glowStrength for renderFrame, glowForAlpha and the level constants at the glowing draw sites.
 render:backend_3d -> render:glow
 render:backend_3d -> render:glow_tuning
