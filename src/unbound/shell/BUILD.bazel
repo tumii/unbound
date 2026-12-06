@@ -1286,6 +1286,7 @@ cc_library(
         ":death",
         ":follow_camera_pose",
         ":frame_assembly",
+        ":fly_keys",
         ":frame_inputs",
         ":funnel",
         ":funnel_state",
