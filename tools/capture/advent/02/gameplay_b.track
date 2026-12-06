@@ -1,0 +1,6 @@
+# Rabbit replay 12-02, agent 1's 46.8 m midair on agent 0: fire 520120, hit 520450.
+pov     @518900 1
+speed   @519700 25 ramp 400
+chase   @520180 1 eye 0,-800,200 at 0,4000,0 fov 70
+orbit   @520390 0 radius 5000 height 1000 rate 20 fov 70
+speed   @520900 100
