@@ -206,8 +206,8 @@ struct FrameAssembly {
     /// The ego's live body is part of the drawn world: it has a body and neither a kill-cam nor a
     /// highlight replay (SessionView::highlight.active) shows the recorded world.
     bool ego_in_world = false;
-    bool hud_hidden =
-        false;  ///< this frame draws no HUD (hud_hidden while the spectator HUD is on)
+    /// This frame draws no HUD (AssemblyState::hud_hidden while the spectator HUD is on).
+    bool hud_hidden = false;
     /// The K/M death prompt, when it shows (set by stepShell, never assembleFrame).
     std::optional<DeathPromptView> death_prompt;
 };
