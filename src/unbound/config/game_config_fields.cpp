@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "src/unbound/config/window_mode.hpp"
+#include "unbound/game/bot_limit.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/offered_modes.hpp"
 #include "unbound/game/round_roster.hpp"
@@ -594,7 +595,8 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
         {"intermission_s", ConfigSection::k_server, IntField{&GameConfig::intermission_s, 0, 3600}},
         {"record_replays", ConfigSection::k_server, BoolField{&GameConfig::record_replays}},
         {"team_count", ConfigSection::k_server, IntField{&GameConfig::team_count, 0, k_max_teams}},
-        {"bots", ConfigSection::k_server, IntField{&GameConfig::bots, 0, 32}},
+        {"bots", ConfigSection::k_server,
+         IntField{&GameConfig::bots, 0, static_cast<int>(k_max_bots)}},
         {"bot_team", ConfigSection::k_server,
          IntField{&GameConfig::bot_team, 0, static_cast<int>(k_max_teams)}},
         {"respawn_delay_s", ConfigSection::k_server,

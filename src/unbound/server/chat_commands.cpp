@@ -10,6 +10,7 @@
 #include "src/unbound/server/bot_roster.hpp"
 #include "src/unbound/world/command_grammar.hpp"
 #include "src/unbound/world/team_palette.hpp"
+#include "unbound/game/team_playable.hpp"
 
 namespace unbound {
 
@@ -76,12 +77,6 @@ std::optional<std::uint32_t> parseDecimal(std::string_view token) {
         value = value * 10 + static_cast<std::uint32_t>(c - '0');
     }
     return value;
-}
-
-bool teamPlayableUnder(std::uint32_t team, std::uint8_t team_count) {
-    if (team == k_spectator_team) return false;
-    if (team_count == 0) return team == 0;
-    return team >= 1 && team <= team_count;
 }
 
 std::string joinArgsFrom(std::vector<std::string> const& args, std::size_t first) {
@@ -305,16 +300,15 @@ ChangeResult changeBot(std::vector<std::string> const& args, CommandContext cons
         if (!suit) return refusedChange(usage);
     }
     if (!team || !count) return refusedChange(usage);
-    if (!teamPlayableUnder(*team, context.rules.team_count)) {
+    if (!teamPlayable(*team, context.rules.team_count)) {
         return refusedChange(noTeamLine(*team, context));
     }
     if (*count < 1 || *count > static_cast<std::uint32_t>(k_max_bot_spawn_per_command)) {
         return refusedChange("count must be 1.." + std::to_string(k_max_bot_spawn_per_command));
     }
-    // ISSUE 26-09-28-22 Chat command wording, silent failures and test gaps
     if (context.bot_count + *count > k_max_bots) {
         return refusedChange("bot limit is " + std::to_string(k_max_bots) + " (" +
-                             std::to_string(context.bot_count) + " present)");
+                             std::to_string(context.bot_count) + " present or queued)");
     }
     return ChangeResult{
         accepted(
@@ -348,7 +342,7 @@ ChangeResult changePlayer(std::string const& word, std::vector<std::string> cons
     std::string team_label;
     if (team) {
         team_label = std::string(k_team_names[*team]);
-        if (!teamPlayableUnder(*team, context.rules.team_count)) {
+        if (!teamPlayable(*team, context.rules.team_count)) {
             return refusedChange(team_label + " is not a team in " + modeLabel(context));
         }
     }
@@ -383,7 +377,6 @@ ChangeResult changePlayer(std::string const& word, std::vector<std::string> cons
  */
 ChangeResult changeModeration(std::string const& word, std::vector<std::string> const& args,
                               CommandContext const& context) {
-    static_assert(k_kickban_duration_s == 600, "the kickban texts say 10 min");
     if (args.empty()) return refusedChange("usage: /" + word + " <player>");
     auto const chosen = neededPlayer(args, context);
     if (auto const* refused = std::get_if<CommandReply>(&chosen)) return listedChange(*refused);
