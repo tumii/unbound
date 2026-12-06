@@ -1,6 +1,6 @@
 # PLAN-flag-patch-faint-glow: a carried flag keeps its colour up close
 
-Status: ready
+Status: replan (back to the planner: the art critic measured the implemented design against its own acceptance and it cannot pass; branch worktree-agent-a38c771a40196dcab holds the k_faint change, not merged)
 Pair: art-ultra
 Backlog source: docs/reports/2026-12-06-debt-critic.md cluster A2 (second of two plans; the first is `PLAN-clean-capture-frames.md`). Developer decision (this session): the patch glows at `GlowLevel::k_faint`.
 Concept sources: none; `docs/background/suit.md` asks for emissive only as a small glow.
@@ -65,7 +65,7 @@ Shares `renderer3d_impl.cpp` with `PLAN-clean-capture-frames.md` and `PLAN-smoot
 
 ## Open questions
 
-None.
+- Replan finding (art critic, scene-viewer shots `generated/sv/flag-patch/r2_*`, scripts beside them): at `k_faint` the Deep patch reads (255,255,219) at 2 m, (255,255,203-209) at 6 m, (255,255,177) at 30 m: spread 0.13-0.20 up close (acceptance 0.25) and hue 60 deg at every distance, against the team effect `#F2C14E` (42 deg; the T-bar marks in the same frames read (255,208,103)). Cause: the shader adds emissive hue x peak on top of the lit colour, and every `GlowLevel` peak is above the bloom threshold, so a colour with a strong second channel clips red and green to 1 before bloom; the patch then blooms onto itself (blue +25..40 levels up close). No GlowLevel passes on this colour; the precedents that keep their hue stay below the threshold (the flag marks, tentacle stripes, buckler rim) or draw a dark shade under `k_faint` (eye orbs). Core teal is predicted to clip to pure cyan (not shot: `--flags` seeds team-2 flags only); player colour overrides with a strong second channel clip the same way. The halo is stronger than "faint" (grass 8 px out rises from (79,100,48) to (148,155,70) at 2 m). A bright-map shot (katabatic_t2) is missing; the critic's next batch is in its report summary in the run log.
 
 ## Ready checklist (planner)
 
