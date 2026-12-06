@@ -1,6 +1,6 @@
 # Run log 2026-12-05: replay follow-ups (fly-to speed, first-person viewmodel)
 
-Next: D14, O8
+Next: D14, O9
 
 ## Decisions taken without the developer
 
@@ -26,6 +26,8 @@ Next: D14, O8
 - O4: Reviewer nits left as they are, for the planner: highlights `highlights_test.cc` (about line 571) says the candidate's end comes later in the file, which the fixture's time sort does not produce; the fixture records worlds without `k_presentation` against the plan's wording; `highlights.hpp` holds both the `Highlight` data and the scanner (worth splitting before more code depends on it). Viewmodel: an odd line break in the `observeUndrawnThrusters` Doxygen; the "this agent is the followed one" check exists twice (`subjectMotion`, `isFollowedSubject`).
 - O5: `.git/config` is still empty with a read-only `.git/config.lock`; branch deletions cannot drop their config sections (as in the backside-leftovers run).
 - O6: Timeline reviewer nits for the planner: `markerUnderCursor` is an inline algorithm in the `timeline_marker.hpp` data leaf (as the plan asked); `:timeline_marker` and its rule line sit out of alphabetical order in `render/BUILD.bazel` `:hud` and `dependency_rules.txt`; `scanMarkers` carries `\pre reader.hasWorld()` that its caller does not ensure (a worldless file throws, is caught and logged, markers stay null); `rosterNames`' catch clears names from an earlier roster datagram. Idea for your backlog: a scene-viewer flag that feeds the `--playback` timeline a replay's markers would make the timeline photographable.
+- O7: Advent-02 sections are made and merged, but your call is open on publishing the gameplay section: the critic would hold it because of the "spectating | up next" strip, the name plates and the red "CAPTURE" tag in every frame (not removable by `--capture-hud no`; ISSUE 26-12-06-03). Also open: the white carried flag in a few fast-forward frames (ISSUE 26-12-06-04), the second midair's missing blast and disc (ISSUE 26-12-06-05), the follow camera inside walls (ISSUE 26-12-06-06). The raindance capture ends on a half-second still that reads 0:0 under the banner, and frame 423 of the feature is a single white flash (dangerous crossing fast-forward `out_ms` 25460 a frame earlier would drop it): taste, left as they are.
+- O8: `generated/advent/02/` is 5.2 GB (the `cap_*` frame directories and intermediates); the finished `feature.mp4`, `gameplay.mp4`, `stills/` and the contact sheets are in it. The scripts rebuild everything, so the `cap_*` directories can go whenever you like; I left them for you to look at.
 
 ## PLAN-spectator-flyto-speed
 
@@ -78,3 +80,16 @@ MERGED 9118b0f (924 unit, 20 smoke).
 - KEYS: touched, spectator HUD mouse row (hover a highlight tick).
 - MAP: touched, render HUD line (`timeline_marker`) and session line (`timeline_markers`, the replay thread's scan).
 - plan: deleted. Worktree and branch: removed. Journals: none.
+
+## PLAN-advent-02-clips (Pair: art-ultra)
+
+Video 2's two sections, `generated/advent/02/feature.mp4` (8.00 s, three route bots through grab, fast-forward and capture) and `gameplay.mp4` (7.00 s, a first-person midair, then agent 1's lead-in, a steady disc ride and an orbit, ending on a 0.6 s still of the hit), with the scripts, nine camera tracks and two edit lists that rebuild them under `tools/capture/advent/02/` (11 files instead of the plan's 7; ten feature entries including a held still; clip B is two captures, the ride at 30 fps and 30 % speed). No code, so no tester; reviewer mergeable in three rounds (nits only); art critic: round 1 three blockers, round 2 one (raindance bot hidden at the grab), round 3 mergeable. Needs P-REP-34.
+
+MERGED 92c7ba8 (924 unit, 20 smoke).
+
+- STATUS: unchanged (no behaviour change).
+- issues: touched, 26-12-06-03 to -06 filed with code links (strip and world markers in captures, white carried flag, discs at whole ticks and no blast, follow camera in walls).
+- PLAYTEST: touched, P-REP-34.
+- KEYS: unchanged (no binding).
+- MAP: touched, `tools/capture/advent/<NN>/` line.
+- plan: deleted. Worktree and branch: removed. Journals: none (the critic's and the coder's scratch frame dumps deleted; `generated/advent/02/` kept, O8).
