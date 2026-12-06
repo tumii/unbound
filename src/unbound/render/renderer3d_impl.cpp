@@ -2420,6 +2420,7 @@ class Renderer3d final : public Renderer {
         m_entity->setLighting(render3d::k_flat_entity_lighting);
     }
 
+    // ISSUE 26-12-06-05 a disc round in a slowed replay capture is drawn at whole-tick positions
     /// \brief Draws every live round's head and tracer, then the trails of rounds no longer live
     ///   and every beam trail. A sphere head is drawn at `projectileTrailRadiusMm(kind, distance
     ///   to camera_pos_mm, viewport_px_per_radian)`; a disc or bolt head keeps its pose size, its

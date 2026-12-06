@@ -468,6 +468,7 @@ void drawMatchStrip(unbound::MatchHudView const& match, int window_width) {
     // Spectator strip: where you stand on the ladder and who is promoted next.
     // (A full spectator bar -- hotkeys for players/places/flags plus mini stats -- is tracked in
     // ISSUE 26-08-04-02, not built here.)
+    // ISSUE 26-12-06-03 a capture with the HUD off still draws this strip
     if (match.spectating) {
         if (match.queue_position > 0) {
             ImGui::Text("in queue: #%d", match.queue_position);
