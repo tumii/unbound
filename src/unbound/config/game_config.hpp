@@ -750,6 +750,7 @@ struct GameConfig {
     std::string spectator_element_13 =
         "type=crosshair name=crosshair anchor=center offset=0,0 file=default";
     // ISSUE 26-12-06-14 a personal HUD file saved before this element exists shows no queue line
+    // ISSUE 26-12-06-18 the queue line is clipped for names longer than about four characters
     std::string spectator_element_14 =
         "type=queue name=queue anchor=top pivot=top-right offset=-268,24 size=168,28 "
         "bg=#00000070 font=13";
