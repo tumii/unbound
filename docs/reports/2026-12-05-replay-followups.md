@@ -1,6 +1,6 @@
 # Run log 2026-12-05: replay follow-ups (fly-to speed, first-person viewmodel)
 
-Next: D11, O7
+Next: D14, O8
 
 ## Decisions taken without the developer
 
@@ -14,6 +14,9 @@ Next: D11, O7
 - D8: `PLAN-replay-timeline-markers` and `PLAN-advent-02-clips` appeared ready during the run and were started together once the viewmodel merged (the first needs the highlights merge and runs after the viewmodel by the planner's sequencing; the second needs the viewmodel merge).
 - D9: Timeline markers merged without pictures: captures carry no markers (out of the plan's scope) and the scene viewer's `--playback` timeline has no marker input, so the ticks and hover label are unphotographed and P-REP-33 carries them; no art critic ran.
 - D10: Timeline reviewer nits: the hover label clamped only horizontally while `hud.hpp` says "inside the display" filed as ISSUE 26-12-06-02 (link in `hud.cpp`); "hollow candidate ticks may look filled at about 2 px" added to P-REP-33; the rest left as nits (O6).
+- D11: Advent-02 (Pair art-ultra) has no code, so no tester ran; the normal reviewer and `art-critic-ultra` ran in parallel on the branch (the critic judges the two finished mp4s from frames it dumps itself, since the scene viewer has no clip input).
+- D12: Advent-02 critic round 1 found three blockers (raindance grab not shown and the camera collapsing into the bot; each capture one frame at 22x; the disc ride strobing at whole-tick positions); fix round 1 told the coder the exact frames and levers, plus the script-fixable should-fix items. The plan's two-capture clip B, nine feature clips and eleven files deviate from the plan on purpose and are documented in the commit message and README.
+- D13: Advent-02 critic round 2 left one blocker (the raindance bot hidden for the whole grab by the orbit's rise above the slab); this is the second and last normal fix round, with the cheap should-fix items riding along. Game-side findings filed as issues 26-12-06-03 to -06 (links in code): capture HUD strip and world markers, white carried flag, slowed-capture discs and the missing blast, follow camera in walls.
 
 ## Open points for the developer
 
