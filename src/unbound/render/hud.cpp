@@ -2386,11 +2386,11 @@ void drawTimelineMarkers(ImDrawList* draw_list, PlaybackView const& playback,
         std::clamp(static_cast<double>(marker.time_ns - playback.start_ns) / span, 0.0, 1.0);
     float const x = layout.bar.x + static_cast<float>(fraction) * layout.bar.w;
     ImVec2 const size = calcTextSizeAt(marker.label.c_str(), font_px);
-    // ISSUE 26-12-06-02 the hover label is clamped horizontally only
-    float const display_w = ImGui::GetIO().DisplaySize.x;
-    float const label_x = std::clamp(x - size.x * 0.5f, 0.0f, std::max(0.0f, display_w - size.x));
-    addTextWithHalo(draw_list, ImVec2(label_x, rect.y - 4.0f - size.y),
-                    IM_COL32(255, 255, 255, 255), marker.label.c_str(), font_px);
+    ImVec2 const display = ImGui::GetIO().DisplaySize;
+    render::HudPoint const origin =
+        render::timelineLabelOrigin(x, size.x, size.y, rect, display.x, display.y);
+    addTextWithHalo(draw_list, ImVec2(origin.x, origin.y), IM_COL32(255, 255, 255, 255),
+                    marker.label.c_str(), font_px);
 }
 
 /// \brief Draws a `timeline` element: track and played fill in the rect's middle third, the
