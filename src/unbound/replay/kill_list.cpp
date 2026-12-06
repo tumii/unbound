@@ -80,12 +80,17 @@ std::string_view killWeaponToken(std::uint8_t detail) {
 
 std::vector<KillRecord> findKills(ReplayReader& reader) {
     std::vector<KillRecord> out;
-    auto const messages = reader.oneShotsBetween(reader.start(), reader.end());
+    auto const messages = reader.oneShotsBetween(reader.start() - fromNanos(1), reader.end());
     for (auto const& m : messages) {
+        MatchEventData d;
         try {
             if (messageType(m.datagram) != MessageType::k_match_event) continue;
-            MatchEventData const d = decodeMatchEvent(m.datagram);
-            if (d.kind != MatchEventKind::k_kill) continue;
+            d = decodeMatchEvent(m.datagram);
+        } catch (std::exception const&) {
+            continue;
+        }
+        if (d.kind != MatchEventKind::k_kill) continue;
+        {
             KillRecord k;
             k.time_ns = m.time.numerical_value_in(ns);
             k.killer = d.other_agent;
@@ -108,8 +113,6 @@ std::vector<KillRecord> findKills(ReplayReader& reader) {
                 k.rel_mps = length(vv - kv);
             }
             out.push_back(k);
-        } catch (std::exception const&) {
-            continue;
         }
     }
     return out;

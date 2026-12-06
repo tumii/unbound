@@ -14,13 +14,14 @@ namespace unbound::replay {
 
 /// \brief One recorded kill. Times are recording ns (the reader's clock).
 struct KillRecord {
-    std::int64_t time_ns = 0;          ///< the k_kill message's recording time
-    std::uint64_t killer = 0;          ///< MatchEventData::other_agent
-    std::uint64_t victim = 0;          ///< MatchEventData::subject_agent
-    std::uint8_t detail = 0;           ///< MatchEventData::detail
-    bool midair = false;               ///< value == k_kill_value_midair
-    std::int32_t flight_mm = 0;        ///< MatchEventData::distance_mm (0: none)
-    std::optional<double> gap_mm;      ///< |killer feet - victim feet| in worldAt(time - 100 ms)
+    std::int64_t time_ns = 0;    ///< the k_kill message's recording time
+    std::uint64_t killer = 0;    ///< MatchEventData::other_agent
+    std::uint64_t victim = 0;    ///< MatchEventData::subject_agent
+    std::uint8_t detail = 0;     ///< MatchEventData::detail
+    bool midair = false;         ///< value == k_kill_value_midair
+    std::int32_t flight_mm = 0;  ///< MatchEventData::distance_mm (0: none)
+    std::optional<double>
+        gap_mm;  ///< |killer body.position - victim body.position| (feet), world 100 ms before
     std::optional<double> killer_mps;  ///< |killer velocity| in that world
     std::optional<double> victim_mps;  ///< |victim velocity| in that world
     std::optional<double> rel_mps;     ///< |v_victim - v_killer| in that world
