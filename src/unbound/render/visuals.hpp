@@ -212,6 +212,28 @@ inline constexpr double k_projectile_trail_min_px = 3.0;
     return (head_mm > floor_mm ? head_mm : floor_mm) * mm;
 }
 
+/// \brief Largest on-screen full width, in pixels, of a non-beam round's trail sample (never of
+///   its head): a trail near the camera reads as a thin streak.
+inline constexpr double k_projectile_trail_max_px = 8.0;
+
+/// \brief The 3D radius a trail sample of `kind` at `camera_distance_mm` is drawn at:
+///   `min(projectileTrailRadiusMm(kind, d, ppr), (k_projectile_trail_max_px / 2) * d / ppr)`.
+/// \detail So a sample subtends at least `k_projectile_trail_min_px` and at most
+///   `k_projectile_trail_max_px` on screen when the round's own radius lies outside that band,
+///   and exactly its own radius in between. 0 at distance 0. Never larger than
+///   `projectileTrailRadiusMm`. Pure.
+/// \pre `camera_distance_mm >= 0`; `viewport_px_per_radian > 0`.
+[[nodiscard]] inline MilliMeterF64 projectileTrailSampleRadiusMm(weapon::ProjectileType kind,
+                                                                 double camera_distance_mm,
+                                                                 double viewport_px_per_radian) {
+    double const radius_mm =
+        projectileTrailRadiusMm(kind, camera_distance_mm, viewport_px_per_radian)
+            .numerical_value_in(mm);
+    double const cap_mm =
+        (k_projectile_trail_max_px / 2.0) * camera_distance_mm / viewport_px_per_radian;
+    return (radius_mm < cap_mm ? radius_mm : cap_mm) * mm;
+}
+
 /// \brief Whether `kind`'s own trail renders as ONE fading beam segment (muzzle straight to its
 ///   impact/despawn point) instead of the general per-kind streak of intermediate samples.
 /// \detail True only for the railgun's near-hitscan slug: its entire flight resolves within its own
