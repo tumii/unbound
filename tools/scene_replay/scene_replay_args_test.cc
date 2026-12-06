@@ -393,8 +393,11 @@ TEST(ParseSceneReplayArgs, SecondCarrierOfTheSameFlagIsRefused) {
 }
 
 TEST(ParseSceneReplayArgs, FlagTeamBeyondTheModesTeamCountIsRefused) {
-    EXPECT_EQ(errorOf(with(base(), {"--ego-flag", "3"})),
-              "agent 0: flag team 3 is beyond ctf's 2 teams");
+    int const teams = rulesFor(ModeKind::k_ctf).team_count;
+    std::string const beyond = std::to_string(teams + 1);
+    EXPECT_EQ(
+        errorOf(with(base(), {"--ego-flag", beyond})),
+        "agent 0: flag team " + beyond + " is beyond ctf's " + std::to_string(teams) + " teams");
 }
 
 TEST(ParseSceneReplayArgs, TeamlessModesRefuseEveryCarry) {

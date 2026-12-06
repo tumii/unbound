@@ -756,6 +756,8 @@ struct SceneScript {
 ///   agent by the END of parsing, i.e. outside `0..agents.size()-1` (`"--predict: agent <i> does
 ///   not exist"`)). Pure: no filesystem access (`--out`/`--trace`'s values are stored as-is, never
 ///   created or checked here).
+/// \detail A value flag (`--digest`, `--trace`, `--until`, and every other flag documented with a
+///   value) as the last argument fails with `"'<flag>' needs a value"`, <flag> as typed.
 /// \pre None -- every input, including an empty `args`, either parses (using every default) or
 ///   returns a specific error; there is no undefined input.
 [[nodiscard]] std::variant<SceneScript, std::string> parseSceneArgs(

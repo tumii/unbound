@@ -253,8 +253,8 @@ class GameServer {
     ///   and the flag gets `live.phase = k_carried`, `holder = agent_id`, `position = the agent's
     ///   live.body.position`, `velocity = 0`, `return_remaining_ns = 0`. Returns true. No
     ///   FlagEvent, no match event. A carrier of its own team's flag is not refused here (callers
-    ///   decide); the flag rules then treat it as they treat any carried flag.
-    /// \todo ISSUE 26-11-30-01 Staged flag carry: where the flag sits after a tick is unstated
+    ///   decide); the flag rules then treat it as they treat any carried flag (`advanceFlags`: it
+    ///   follows the holder's body position).
     bool stageFlagCarry(std::uint8_t flag_team, std::uint64_t agent_id);
 
     /// \brief Replaces a living agent's inventory in place -- `weapons`, `current_slot`, every
