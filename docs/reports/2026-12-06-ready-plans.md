@@ -1,6 +1,6 @@
 # Run log: ready plans, 2026-12-06
 
-Next: D17, O5
+Next: D18, O5
 
 ## Decisions
 
@@ -22,6 +22,7 @@ Next: D17, O5
 - D14: committed PLAN-flag-touch-line once its file was unchanged for 20 minutes (watcher rule) and ran it.
 - D15: dropped gameplay Q3 (spare S4) after the art critic blocked it (victim lands before the hit, doubled body, "ROUND OVER"); section 8.05 s with two quick kills; judged the cut-only fix round myself.
 - D16: accepted the frame-rounding overshoot of clip_edit (filed 26-12-06-26).
+- D17: accepted the raindance capture clip ending 180 ms after the capture (bot enters the tower); the longer hold filed as 26-12-06-27.
 
 ## Open points
 
@@ -112,6 +113,11 @@ Checklist: STATUS touched: combat flag bullet; issues touched: 26-12-06-24 filed
 Two quick disc midair kills (raindance 47 m, drop 48 m) replace the impaler clip; clip B now orbits with the victim against the sky and holds outside the blast; 8.05 s. One fix round (Q3 dropped); reviewer mergeable; critic blocked Q3 only, Q1/Q2/clip B stand with should-fix on eye height.
 MERGED 9749e99, 935 unit + 20 smoke green.
 Checklist: STATUS unchanged (capture files only); issues touched: 26-12-06-25 (eyes look down), 26-12-06-26 (clip_edit total); PLAYTEST touched: P-REP-34 gameplay lines; KEYS unchanged; MAP unchanged (no headers); plan deleted; worktree removed.
+
+### advent-02-raindance-clip
+The raindance third of the feature section is re-shot on the re-searched route (grab on top of the stand, capture at the tower door); the capture clip ends 0.18 s after the capture because the orbit follows the bot through the door. No fix round; reviewer and critic mergeable.
+MERGED 0964a3d, 935 unit + 20 smoke green.
+Checklist: STATUS unchanged (capture files only); issues touched: 26-12-06-24 cut to survey and Doxygen, 27 (capture tail), 28 (carried flag trails a fast grab), 29 (score lags capture) filed; PLAYTEST touched: P-REP-34; KEYS unchanged; MAP unchanged; plan deleted; worktree removed.
 
 ## Points of attention
 - Plans that list personal config files (`configs/tumi.*.cfg`, `tester.*.cfg`) as shipped mislead coders; those files are untracked. Planners should check `git ls-files` before naming them.
