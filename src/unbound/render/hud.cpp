@@ -2548,6 +2548,8 @@ bool hudElementSceneGateOk(HudState const& hud_state, render::HudElement const& 
         case render::HudElementType::k_speed_dial:
             return hud_state.world_hud && hud_state.playback != nullptr &&
                    hud_state.playback->active;
+        case render::HudElementType::k_queue:
+            return false;
         case render::HudElementType::k_eventlog:
             // Wider than the rest of the gameplay HUD: a spectator (world_hud, no gameplay_hud)
             // still watches the combat log.
@@ -2887,6 +2889,7 @@ void drawHudLayoutElements(HudState const& hud_state, ColorPalette const& palett
                 break;
             case render::HudElementType::k_chat:
             case render::HudElementType::k_voice_menu:
+            case render::HudElementType::k_queue:
                 break;
         }
     }

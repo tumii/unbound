@@ -198,6 +198,7 @@ std::optional<HudElementType> typeFromString(std::string const& s) {
     if (s == "speed_dial") return HudElementType::k_speed_dial;
     if (s == "voice_menu") return HudElementType::k_voice_menu;
     if (s == "voice_timers") return HudElementType::k_voice_timers;
+    if (s == "queue") return HudElementType::k_queue;
     return std::nullopt;
 }
 
@@ -249,6 +250,8 @@ std::string_view typeToString(HudElementType t) {
             return "voice_menu";
         case HudElementType::k_voice_timers:
             return "voice_timers";
+        case HudElementType::k_queue:
+            return "queue";
     }
     return "text";
 }
@@ -271,6 +274,7 @@ bool typeRequiresSize(HudElementType t) {
         case HudElementType::k_timeline:
         case HudElementType::k_transport:
         case HudElementType::k_speed_dial:
+        case HudElementType::k_queue:
             return true;
         default:
             return false;
@@ -769,6 +773,10 @@ bool hasEnabledCrosshair(HudLayout const& layout) {
     return std::ranges::any_of(layout.elements, [](HudElement const& e) {
         return e.enabled && e.type == HudElementType::k_crosshair;
     });
+}
+
+bool hasEnabledElement(HudLayout const& layout) {
+    return std::ranges::any_of(layout.elements, [](HudElement const& e) { return e.enabled; });
 }
 
 HudRect resolveHudRect(HudElement const& e, float viewport_w, float viewport_h, float content_w,
