@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <fstream>
@@ -14,11 +15,15 @@
 #include <utility>
 #include <vector>
 
+#include "src/unbound/render/camera_arm.hpp"
 #include "src/unbound/render/camera_pose.hpp"
 #include "src/unbound/render/fov.hpp"
 #include "src/unbound/render/look_at.hpp"
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/replay/time_remap.hpp"
+#include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/ui/spectator_camera.hpp"
+#include "src/unbound/world/map_data.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/interp.hpp"
 #include "unbound/common/playback_speed.hpp"
@@ -997,6 +1002,156 @@ TEST(CameraTrackShotChaseTest, AChaseToPoseBlendMixesWithTheRoundAndIsThePoseWit
     ASSERT_TRUE(alone.has_value());
     expectPoseNear(alone->pose, lookAt(pose_eye, pose_at));
     EXPECT_NEAR(alone->fov_deg, 100.0, k_tol);
+}
+
+// --- cameraTrackShot with a map: follow, orbit and chase eyes are clipped, pose eyes are not.
+
+// halfHeightDivider: a 400 mm wall along y = 0, z = [0, 2500], in a 5 m cavern; the agent
+// stands in the open south of it, facing +y (toward the wall).
+PlayerState agentSouthOfTheWall() {
+    PlayerState a;
+    a.spawn.agent_id = k_agent;
+    a.spawn.suit_type = suit::SuitType::k_heavy;
+    a.live.body.position = Vec3Point<ExactLength>{exactLengthFromMm(0), exactLengthFromMm(-3000),
+                                                  exactLengthFromMm(0)};
+    a.live.body.prev_position = a.live.body.position;
+    a.live.look.view_yaw = k_quarter_turn;
+    return a;
+}
+
+bool clear(GameMap const& map, Vec3d const& p) {
+    return render3d::cameraPointClear(map, render3d::Vec3{p.x, p.y, p.z},
+                                      ui::k_free_fly_clearance_mm);
+}
+
+bool onSegment(Vec3d const& p, Vec3d const& a, Vec3d const& b) {
+    Vec3d const ab = b - a;
+    double const t = std::clamp(dot(p - a, ab) / dot(ab, ab), 0.0, 1.0);
+    Vec3d const d = p - (a + ab * t);
+    return std::sqrt(dot(d, d)) <= k_tol;
+}
+
+// A follow key whose eye sits 3 m ahead of the agent (in the wall) looking back at its chest.
+std::string const k_follow_into_wall = "follow @0 4 eye 0,3000,1200 at 0,0,1200\n";
+
+Vec3d followPoint(PlayerState const& agent, Vec3d const& offset) {
+    return render::bodyFramePoint(anchorOf(agent, 0.0), yawFromQuantum(agent.live.look.view_yaw),
+                                  offset);
+}
+
+TEST(CameraTrackShotMapTest, AFollowEyeInsideASolidIsClippedOntoItsLineWithAMap) {
+    GameMap const map = halfHeightDivider();
+    PlayerState const agent = agentSouthOfTheWall();
+    Vec3d const eye = followPoint(agent, {0.0, 3000.0, 1200.0});
+    Vec3d const target = followPoint(agent, {0.0, 0.0, 1200.0});
+    ASSERT_FALSE(clear(map, eye));
+    ASSERT_TRUE(clear(map, target));
+    CameraTrack const t = track(k_follow_into_wall);
+
+    auto const clipped =
+        cameraTrackShot(t, 0, {agent}, {}, tickFromNanos(0), 0.0, k_default_fov, &map);
+    ASSERT_TRUE(clipped.has_value());
+    EXPECT_TRUE(clear(map, clipped->pose.position_mm));
+    EXPECT_TRUE(onSegment(clipped->pose.position_mm, target, eye));
+
+    auto const raw = cameraTrackShot(t, 0, {agent}, {}, tickFromNanos(0), 0.0, k_default_fov);
+    ASSERT_TRUE(raw.has_value());
+    expectPoseNear(raw->pose, lookAt(eye, target));
+}
+
+TEST(CameraTrackShotMapTest, AClearFollowShotIsTheSameWithOrWithoutAMap) {
+    GameMap const map = halfHeightDivider();
+    CameraTrack const t = track("follow @0 4 eye 500,-1500,1500 at 0,0,1200\n");
+    std::vector<PlayerState> const agents{agentSouthOfTheWall()};
+    auto const with = cameraTrackShot(t, 0, agents, {}, tickFromNanos(0), 0.0, k_default_fov, &map);
+    auto const without = cameraTrackShot(t, 0, agents, {}, tickFromNanos(0), 0.0, k_default_fov);
+    ASSERT_TRUE(with.has_value());
+    ASSERT_TRUE(without.has_value());
+    ASSERT_TRUE(clear(map, without->pose.position_mm));
+    expectPoseNear(with->pose, without->pose);
+}
+
+TEST(CameraTrackShotMapTest, AnOrbitEyeBehindTheWallIsPulledToTheAgentsSide) {
+    GameMap const map = halfHeightDivider();
+    // Phase 90: the orbit starts on +y of the centre, across the wall from the agent.
+    CameraTrack const t = track("orbit @0 4 radius 6000 height 0 rate 0 phase 90\n");
+    PlayerState const agent = agentSouthOfTheWall();
+    Vec3d const centre = centreOf(agent, 0.0);
+    ASSERT_TRUE(clear(map, centre));
+    auto const raw = cameraTrackShot(t, 0, {agent}, {}, tickFromNanos(0), 0.0, k_default_fov);
+    ASSERT_TRUE(raw.has_value());
+    // the authored eye stands north of the wall
+    ASSERT_GT(raw->pose.position_mm.y, 0.0);
+    ASSERT_TRUE(clear(map, raw->pose.position_mm));
+    auto const shot =
+        cameraTrackShot(t, 0, {agent}, {}, tickFromNanos(0), 0.0, k_default_fov, &map);
+    ASSERT_TRUE(shot.has_value());
+    EXPECT_TRUE(clear(map, shot->pose.position_mm));
+    EXPECT_TRUE(onSegment(shot->pose.position_mm, centre, raw->pose.position_mm));
+    EXPECT_LT(shot->pose.position_mm.y, 0.0);
+}
+
+TEST(CameraTrackShotMapTest, AChaseEyeInsideASolidIsClipped) {
+    GameMap const map = halfHeightDivider();
+    // A round flying +y toward the wall from the south; the chase eye sits 3 m ahead of it.
+    ProjectileState round;
+    round.spawn.id = 1;
+    round.spawn.owner = k_agent;
+    round.live.prev_position = Vec3Point<ExactLength>{
+        exactLengthFromMm(0), exactLengthFromMm(-3100), exactLengthFromMm(1200)};
+    round.live.position = Vec3Point<ExactLength>{exactLengthFromMm(0), exactLengthFromMm(-3000),
+                                                 exactLengthFromMm(1200)};
+    CameraTrack const t = track("chase @0 4 eye 0,3000,0 at 0,0,0\n");
+    std::vector<ProjectileState> const rounds{round};
+    auto const raw = cameraTrackShot(t, 0, {}, rounds, tickFromNanos(0), 1.0, k_default_fov);
+    ASSERT_TRUE(raw.has_value());
+    Vec3d const target = toMm(round.live.position);
+    ASSERT_FALSE(clear(map, raw->pose.position_mm));
+    ASSERT_TRUE(clear(map, target));
+    auto const shot = cameraTrackShot(t, 0, {}, rounds, tickFromNanos(0), 1.0, k_default_fov, &map);
+    ASSERT_TRUE(shot.has_value());
+    EXPECT_TRUE(clear(map, shot->pose.position_mm));
+    EXPECT_TRUE(onSegment(shot->pose.position_mm, target, raw->pose.position_mm));
+}
+
+TEST(CameraTrackShotMapTest, APoseEyeInsideASolidIsNotClipped) {
+    GameMap const map = halfHeightDivider();
+    Vec3d const eye{0.0, 0.0, 1200.0};
+    Vec3d const at{0.0, -3000.0, 1200.0};
+    ASSERT_FALSE(clear(map, eye));
+    CameraTrack const t = track("pose @0 eye 0,0,1200 at 0,-3000,1200\n");
+    auto const shot = cameraTrackShot(t, 0, {}, {}, tickFromNanos(0), 0.0, k_default_fov, &map);
+    ASSERT_TRUE(shot.has_value());
+    expectPoseNear(shot->pose, lookAt(eye, at));
+}
+
+TEST(CameraTrackShotMapTest, ABlendFromAClippedFollowStartsOnTheClippedEye) {
+    GameMap const map = halfHeightDivider();
+    std::vector<PlayerState> const agents{agentSouthOfTheWall()};
+    auto const follow_shot = cameraTrackShot(track(k_follow_into_wall), 0, agents, {},
+                                             tickFromNanos(0), 0.0, k_default_fov, &map);
+    ASSERT_TRUE(follow_shot.has_value());
+    Vec3d const clipped_eye = follow_shot->pose.position_mm;
+    Vec3d const eye = followPoint(agents.front(), {0.0, 3000.0, 1200.0});
+    // it was clipped
+    ASSERT_GT(std::sqrt(dot(clipped_eye - eye, clipped_eye - eye)), 1.0);
+    Vec3d const target = followPoint(agents.front(), {0.0, 0.0, 1200.0});
+
+    Vec3d const pose_eye{4000.0, -6000.0, 2000.0};
+    Vec3d const pose_at{4000.0, -2000.0, 1000.0};
+    CameraTrack const t = track(k_follow_into_wall +
+                                "pose @1000 linear 1000 eye 4000,-6000,2000 at 4000,-2000,1000\n");
+    auto const shot_at = [&](std::int64_t ns) {
+        auto const s =
+            cameraTrackShot(t, ns, agents, {}, tickFromNanos(0), 0.0, k_default_fov, &map);
+        EXPECT_TRUE(s.has_value()) << ns;
+        return s.value_or(CameraTrackShot{});
+    };
+    expectVecNear(shot_at(1000 * k_ms).pose.position_mm, clipped_eye);
+    Vec3d const mid_eye = clipped_eye + ((pose_eye - clipped_eye) * 0.5);
+    Vec3d const mid_at = target + ((pose_at - target) * 0.5);
+    expectPoseNear(shot_at(1500 * k_ms).pose, lookAt(mid_eye, mid_at));
+    expectVecNear(shot_at(2000 * k_ms).pose.position_mm, pose_eye);
 }
 
 }  // namespace
