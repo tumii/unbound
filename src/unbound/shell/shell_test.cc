@@ -388,6 +388,7 @@ TEST_F(StepShellTest, SmokeReplayHudKeyHidesThenSlowerKeyThenHudKeyShows) {
         return std::holds_alternative<ToggleSpectatorHud>(c);
     }));
     EXPECT_TRUE(hidden.frame.hud_hidden);
+    EXPECT_TRUE(m_state.assembly.hud_hidden);
     ASSERT_NE(hidden.frame.hud.layout, nullptr);
     EXPECT_TRUE(hidden.frame.hud.layout->elements.empty());
     EXPECT_EQ(hidden.frame.hud.spectator_rows, nullptr);
@@ -399,6 +400,7 @@ TEST_F(StepShellTest, SmokeReplayHudKeyHidesThenSlowerKeyThenHudKeyShows) {
 
     ShellOutputs const shown = replay_frame(k_hud_key);
     EXPECT_FALSE(shown.frame.hud_hidden);
+    EXPECT_FALSE(m_state.assembly.hud_hidden);
     EXPECT_EQ(shown.frame.hud.layout, &m_state.reload.spectator_hud_layout);
     EXPECT_TRUE(shown.frame.hud.spectator_layout);
 }
