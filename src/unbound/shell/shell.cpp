@@ -485,6 +485,8 @@ class Frame {
                 } else if constexpr (std::is_same_v<T, CloseMatchSummary>) {
                     closeMatchSummary(m_s.match_summary);
                     m_panels.match_summary_focused = m_s.match_summary.focused;
+                } else if constexpr (std::is_same_v<T, ToggleSpectatorHud>) {
+                    m_s.assembly.hud_hidden = !m_s.assembly.hud_hidden;
                 } else if constexpr (std::is_same_v<T, LeaveHighlight>) {
                     issue(m_s.request_ids, m_out.requests,
                           KillCamRequest{0, KillCamRequestKind::k_skip});

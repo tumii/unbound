@@ -164,6 +164,12 @@ struct ShellBindings {
     ResolvedKey spec_freelook;
     ResolvedKey spec_toggle_free;
     ResolvedKey spec_next;
+    ResolvedKey spec_slower;       ///< bind_spec_slower: playback 5 % slower
+    ResolvedKey spec_faster;       ///< bind_spec_faster: playback 5 % faster
+    ResolvedKey spec_pause;        ///< bind_spec_pause: pause / resume playback
+    ResolvedKey spec_speed_reset;  ///< bind_spec_speed_reset: playback at 100 %, playing
+    ResolvedKey spec_hud;          ///< bind_spec_hud: hide / show the spectator's HUD
+    ResolvedKey spec_fly_boost;    ///< bind_spec_fly_boost: free-fly boost
     std::array<ResolvedKey, 9> loadout{};
     /// \brief bind_voice_top_1..5, bind_voice_mid_1..5, bind_voice_bot_1..5 at grid index
     ///   row * 5 + column (top_<c> at c - 1, mid_<c> at 4 + c, bot_<c> at 9 + c).

@@ -588,6 +588,12 @@ struct GameConfig {
     Binding bind_spec_freelook{"Keypad 6", ""};
     Binding bind_spec_toggle_free{"F6", ""};
     Binding bind_spec_next{"F7", ""};
+    Binding bind_spec_slower{"Q", ""};
+    Binding bind_spec_faster{"E", ""};
+    Binding bind_spec_pause{"X", ""};
+    Binding bind_spec_speed_reset{"Z", ""};
+    Binding bind_spec_hud{"R", ""};
+    Binding bind_spec_fly_boost{"Left Alt", ""};
     // ISSUE 26-09-30-29 Keypad loadout picks: gate lag, unearth test, refusal notice
     // Pick saved loadout i for the next spawn while alive
     // and on the map screen. Inert while spectating or watching (Spectate), in a replay or live

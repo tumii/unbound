@@ -124,9 +124,12 @@ void beginAssemblyFrame(AssemblyState& state, SessionView const& view, ShellSess
     state.spectator_hud_active =
         ui::usesSpectatorCameras(view.local.has_body, view.local.bodiless_kind) ||
         session.replay_mode || death.killcam_on || death.death_zoom.has_value() || debug_spectate;
+    if (!state.spectator_hud_active) state.hud_hidden = false;
 }
 
 render::HudLayout const& activeHudLayout(AssemblyState const& state, HotReloadState const& reload) {
+    static render::HudLayout const k_empty_layout;
+    if (state.hud_hidden && state.spectator_hud_active) return k_empty_layout;
     return state.spectator_hud_active && !state.follow_hud_active ? reload.spectator_hud_layout
                                                                   : reload.hud_layout;
 }
@@ -282,7 +285,10 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
                               context.spectator_frame.has_value() &&
                               context.spectator_frame->follow_id == followed->spawn.agent_id &&
                               context.spectator_frame->view != ui::FollowView::k_freelook;
-    bool const spectator_layout_active = state.spectator_hud_active && !state.follow_hud_active;
+    bool const hud_hidden = state.hud_hidden && state.spectator_hud_active;
+    out.hud_hidden = hud_hidden;
+    bool const spectator_layout_active =
+        state.spectator_hud_active && !state.follow_hud_active && !hud_hidden;
     bool const ego_in_world = view.local.has_body && !death.killcam_on && !view.highlight.active;
     out.ego_in_world = ego_in_world;
 
@@ -344,7 +350,7 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
     hud.fov_deg = static_cast<double>(config.fov_deg);
     hud.announcements = context.announcements;
     hud.event_log = context.event_log;
-    if (cameras.follow_announcement.has_value()) {
+    if (cameras.follow_announcement.has_value() && !hud_hidden) {
         float const alpha =
             ui::followAnnouncementAlpha(now_ns - cameras.follow_announcement->started_ns);
         if (alpha > 0.0F) {
