@@ -1,13 +1,11 @@
-# raindance_t1 route bot (agent 0): grab 24970, capture 43490.
-# The bot flies up the flag tower's shaft and takes the flag from under the platform slab. A wide
-# shot from outside at the bot's own height stays below the slab: the bot against the shaft and
-# the flag above the parapet are in one frame.
-orbit   @23570            0 radius 12000 height 1500 rate 0 phase 250
+# raindance_t1 route bot (agent 0): grab 23740, capture 43220.
+# The bot comes in from the west at about 50 m/s and takes the flag on top of the stand. A fixed
+# orbit 10 m out and 3 m up, south-west of the bot, keeps the bot and the flag in one frame
+# through the grab.
+orbit   @22340            0 radius 10000 height 3000 rate 0 phase 225
 # The run home from higher and further back, looking past the bot's right: the carried flag sits
 # left of the path.
-follow  @25270 smooth 400 0 eye 4500,-8000,5000 at 1500,6000,0
-# The normal third-person replay camera, which stays out of walls, up to the home base.
-pov     @41990
-# Behind, left of and above the bot through the capture, the home flag on its stand ahead. The
-# shot runs into the base's walls about 150 ms after the capture.
-follow  @43090            0 eye -2600,-4200,2400 at 0,2500,1200
+follow  @24040 smooth 400 0 eye 4500,-8000,5000 at 1500,6000,0
+# The capture from a fixed orbit 10 m out and 3 m up, north-east of the bot, the home flag beside
+# it; the bot stays in frame after the capture, so no held still is needed.
+orbit   @41820            0 radius 10000 height 3000 rate 0 phase 45

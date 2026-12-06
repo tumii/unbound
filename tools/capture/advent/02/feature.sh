@@ -9,8 +9,7 @@
 # events; the run stops if the grab or capture time differs from the one the edit list and the
 # camera track were cut for. The game then captures the span from 1.4 s before the grab to 0.6 s
 # after the capture with the route's camera track (feature_<route>.track), mux.py joins frames
-# and audio, and clip_edit cuts the three captures by feature_edit.json (raindance ends on a held
-# still of a capture frame, taken just after its capture).
+# and audio, and clip_edit cuts the three captures by feature_edit.json.
 #
 # The captures use a config directory of their own (generated/advent/02/config: the shipped
 # defaults with self_view = high), so the picture does not depend on anyone's personal configs.
@@ -55,7 +54,7 @@ route() {
 }
 
 route katabatic_ta 71400 94840
-route raindance_t1 24970 43490
+route raindance_t1 23740 43220
 route dangerous_crossing_t2 39780 65090
 
 python3 tools/clip_edit/edit.py "$here/feature_edit.json" "$out/feature.mp4"
