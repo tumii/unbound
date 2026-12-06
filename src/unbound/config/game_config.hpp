@@ -747,7 +747,8 @@ struct GameConfig {
         "type=timeline name=timeline anchor=bottom offset=0,-12 size=900,28";
     std::string spectator_element_13 =
         "type=crosshair name=crosshair anchor=center offset=0,0 file=default";
-    std::string spectator_element_14;
+    std::string spectator_element_14 =
+        "type=queue name=queue anchor=top offset=0,92 size=320,28 bg=#00000070";
     std::string spectator_element_15;
     std::string spectator_element_16;
     std::string spectator_element_17;
