@@ -97,6 +97,20 @@ struct TimelineLayout {
 ///   [0, 1]; a NaN counts as 0). Pure.
 [[nodiscard]] TimelineLayout timelineLayout(HudRect const& rect, double fraction);
 
+/// \brief Gap in pixels between the timeline element's rect and its hovered-marker label.
+inline constexpr float k_timeline_label_gap_px = 4.0f;
+
+/// \brief The top-left corner of the timeline's hovered-marker label of size `label_w` x
+///   `label_h`, for a marker at `marker_x` over the timeline element `rect`, in a `display_w` x
+///   `display_h` display.
+/// \detail x = clamp(marker_x - label_w / 2, 0, max(0, display_w - label_w)). y = rect.y -
+///   k_timeline_label_gap_px - label_h when that is >= 0 (above the rect); else rect.y + rect.h +
+///   k_timeline_label_gap_px (below it), then clamped to [0, max(0, display_h - label_h)]. So the
+///   label is inside the display whenever it fits (label_w <= display_w, label_h <= display_h),
+///   and starts at 0 on an axis where it does not. Pure.
+[[nodiscard]] HudPoint timelineLabelOrigin(float marker_x, float label_w, float label_h,
+                                           HudRect const& rect, float display_w, float display_h);
+
 /// \brief Five equal square buttons, side `min(rect.h, rect.w / 5)`, adjacent, centred in `rect`
 ///   both ways, left to right: -30 s, -5 s, play/pause, +5 s, +30 s. Pure.
 [[nodiscard]] std::array<HudRect, 5> transportButtons(HudRect const& rect);

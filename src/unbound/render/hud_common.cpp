@@ -446,8 +446,8 @@ void drawScoreboardIn(std::vector<unbound::ScoreRow> const& rows,
 
 namespace {
 
-/// \brief The top-centre "Match" strip window: the slice-wars front label and the spectator
-///   queue line and, in a shootout intermission, the "next round" rows, auto-sized under the
+/// \brief The top-centre "Match" strip window: the slice-wars front label and, in a shootout
+///   intermission, the "next round" rows, auto-sized under the
 ///   `score` element.
 // ISSUE 26-11-10-01 Match HUD: long names and banners overlap or truncate
 void drawMatchStrip(unbound::MatchHudView const& match, int window_width) {
@@ -458,30 +458,12 @@ void drawMatchStrip(unbound::MatchHudView const& match, int window_width) {
         ImVec2(static_cast<float>(window_width) * 0.5f, unbound::render::k_match_hud_top_px),
         ImGuiCond_Always, ImVec2(0.5f, 0.0f));
     ImGui::SetNextWindowBgAlpha(unbound::k_hud_panel_bg_alpha);
-    // ISSUE 26-12-06-01 a replay capture's first frame lacks this auto-resizing strip
     ImGui::Begin("Match", nullptr,
                  ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
                      ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_AlwaysAutoResize |
                      ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoInputs);
     // Slice wars' own readout, empty (drawn nothing) in every other mode.
     if (!match.front_label.empty()) ImGui::TextUnformatted(match.front_label.c_str());
-    // Spectator strip: where you stand on the ladder and who is promoted next.
-    // (A full spectator bar -- hotkeys for players/places/flags plus mini stats -- is tracked in
-    // ISSUE 26-08-04-02, not built here.)
-    // ISSUE 26-12-06-03 a capture with the HUD off still draws this strip
-    if (match.spectating) {
-        if (match.queue_position > 0) {
-            ImGui::Text("in queue: #%d", match.queue_position);
-        } else {
-            ImGui::TextUnformatted("spectating");
-        }
-        if (!match.up_next_name.empty()) {
-            ImGui::SameLine();
-            ImGui::TextUnformatted("| up next:");
-            ImGui::SameLine();
-            ImGui::TextUnformatted(match.up_next_name.c_str());
-        }
-    }
     if (!match.shootout_line_rows.empty()) {
         ImGui::TextUnformatted("next round");
         for (std::string const& row : match.shootout_line_rows) {
@@ -494,7 +476,7 @@ void drawMatchStrip(unbound::MatchHudView const& match, int window_width) {
 }  // namespace
 
 bool matchStripHasContent(unbound::MatchHudView const& match) {
-    return !match.front_label.empty() || match.spectating || !match.shootout_line_rows.empty();
+    return !match.front_label.empty() || !match.shootout_line_rows.empty();
 }
 
 void drawMatchHud(unbound::MatchHudView const& match, int window_width, int window_height) {

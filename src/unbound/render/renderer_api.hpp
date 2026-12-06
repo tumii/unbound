@@ -174,7 +174,7 @@ struct SoloScoreView {
     bool own = false;
 };
 
-/// \brief The always-on match HUD (team scores + phase clock), the spectator's queue strip, and
+/// \brief The always-on match HUD (team scores + phase clock), the spectator's queue line, and
 ///   this frame's transient round banner -- all resolved by the shell from the server's own
 ///   broadcast, so a backend only lays them out.
 /// \detail `show` false (roam, or before the first announcement) draws nothing at all.
@@ -196,8 +196,9 @@ struct MatchHudView {
     // Per-team score, ordered team 1..team_count (the HUD colours each from the palette).
     std::vector<std::int64_t> team_scores;
 
-    // Spectator strip: 1-based place on the ladder (0 = not queued) and who
-    // takes the next duelist slot. Names are already joined from the roster.
+    // Spectator queue line (the HUD layout's `queue` element): 1-based place on the ladder
+    // (0 = not queued) and who takes the next duelist slot. Names are already joined from the
+    // roster.
     bool spectating = false;
     int queue_position = 0;
     std::string up_next_name;

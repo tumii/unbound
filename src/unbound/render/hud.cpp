@@ -2386,11 +2386,11 @@ void drawTimelineMarkers(ImDrawList* draw_list, PlaybackView const& playback,
         std::clamp(static_cast<double>(marker.time_ns - playback.start_ns) / span, 0.0, 1.0);
     float const x = layout.bar.x + static_cast<float>(fraction) * layout.bar.w;
     ImVec2 const size = calcTextSizeAt(marker.label.c_str(), font_px);
-    // ISSUE 26-12-06-02 the hover label is clamped horizontally only
-    float const display_w = ImGui::GetIO().DisplaySize.x;
-    float const label_x = std::clamp(x - size.x * 0.5f, 0.0f, std::max(0.0f, display_w - size.x));
-    addTextWithHalo(draw_list, ImVec2(label_x, rect.y - 4.0f - size.y),
-                    IM_COL32(255, 255, 255, 255), marker.label.c_str(), font_px);
+    ImVec2 const display = ImGui::GetIO().DisplaySize;
+    render::HudPoint const origin =
+        render::timelineLabelOrigin(x, size.x, size.y, rect, display.x, display.y);
+    addTextWithHalo(draw_list, ImVec2(origin.x, origin.y), IM_COL32(255, 255, 255, 255),
+                    marker.label.c_str(), font_px);
 }
 
 /// \brief Draws a `timeline` element: track and played fill in the rect's middle third, the
@@ -2444,6 +2444,25 @@ void drawCenteredInRect(ImDrawList* draw_list, render::HudRect const& rect, char
     addTextWithHalo(draw_list,
                     ImVec2(rect.x + (rect.w - size.x) * 0.5f, rect.y + (rect.h - size.y) * 0.5f),
                     IM_COL32(255, 255, 255, 255), text, font_px);
+}
+
+/// \brief Draws a `queue` element: its backdrop (bg, border) and one line centred in `rect`,
+///   "in queue: #<queue_position>" when queue_position > 0 else "spectating", followed by
+///   " | up next: <up_next_name>" when that is non-empty, in `color` at `font`, clipped to `rect`.
+void drawQueueElement(unbound::MatchHudView const& match, render::HudRect const& rect,
+                      render::HudElement const& e) {
+    ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
+    drawSpectatorBackdrop(draw_list, rect, e, colorU32(e.bg), colorU32(e.color));
+    std::string line = match.queue_position > 0
+                           ? "in queue: #" + std::to_string(match.queue_position)
+                           : std::string("spectating");
+    if (!match.up_next_name.empty()) line += " | up next: " + match.up_next_name;
+    ImVec2 const size = calcTextSizeAt(line.c_str(), e.font_px);
+    draw_list->PushClipRect(ImVec2(rect.x, rect.y), ImVec2(rect.x + rect.w, rect.y + rect.h), true);
+    addTextWithHalo(draw_list,
+                    ImVec2(rect.x + (rect.w - size.x) * 0.5f, rect.y + (rect.h - size.y) * 0.5f),
+                    colorU32(e.color), line.c_str(), e.font_px);
+    draw_list->PopClipRect();
 }
 
 /// \brief Draws a `transport` element: five buttons labelled "-30", "-5", a play triangle while
@@ -2548,6 +2567,9 @@ bool hudElementSceneGateOk(HudState const& hud_state, render::HudElement const& 
         case render::HudElementType::k_speed_dial:
             return hud_state.world_hud && hud_state.playback != nullptr &&
                    hud_state.playback->active;
+        case render::HudElementType::k_queue:
+            return hud_state.match != nullptr && hud_state.match->show &&
+                   hud_state.match->spectating;
         case render::HudElementType::k_eventlog:
             // Wider than the rest of the gameplay HUD: a spectator (world_hud, no gameplay_hud)
             // still watches the combat log.
@@ -2887,6 +2909,9 @@ void drawHudLayoutElements(HudState const& hud_state, ColorPalette const& palett
                 break;
             case render::HudElementType::k_chat:
             case render::HudElementType::k_voice_menu:
+                break;
+            case render::HudElementType::k_queue:
+                drawQueueElement(*hud_state.match, rect, element);
                 break;
         }
     }

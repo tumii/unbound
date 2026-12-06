@@ -105,6 +105,7 @@ std::vector<TypeLine> const& typeLines() {
         {HudElementType::k_speed_dial, "type=speed_dial anchor=bottom offset=0,0 size=120,32"},
         {HudElementType::k_voice_timers,
          "type=voice_timers anchor=top offset=0,0 size=200,60 timers=offense"},
+        {HudElementType::k_queue, "type=queue anchor=top offset=0,0 size=300,28"},
     };
     return k_lines;
 }
@@ -515,6 +516,42 @@ TEST(ParseHudElementTest, GroupWithColonSelectorSyntaxParsesOnAnyType) {
 }
 
 // -- serializeHudElement ------------------------------------------------------
+
+TEST(ParseHudElementTest, QueueMinimalLineParses) {
+    HudElement const e = parseOk("type=queue anchor=top offset=0,0 size=300,28");
+    EXPECT_EQ(e.type, HudElementType::k_queue);
+    EXPECT_TRUE(e.enabled);
+}
+
+TEST(ParseHudElementTest, QueueWithoutSizeErrorsNamingSize) {
+    EXPECT_NE(
+        parseErr("type=queue anchor=top offset=0,0").message.find("missing required key: size"),
+        std::string::npos);
+}
+
+TEST(ParseHudElementTest, QueueAcceptsBgBorderColorAndFont) {
+    for (char const* extra : {"bg=#00000070", "border=2", "color=#ffffff", "font=18"}) {
+        HudElement const e =
+            parseOk(std::string("type=queue anchor=top offset=0,0 size=300,28 ") + extra);
+        EXPECT_EQ(e.type, HudElementType::k_queue) << extra;
+    }
+}
+
+TEST(ParseHudElementTest, QueueRefusesAnUnknownKey) {
+    EXPECT_NE(
+        parseErr("type=queue anchor=top offset=0,0 size=300,28 team=1").message.find("unknown key"),
+        std::string::npos);
+}
+
+TEST(SerializeHudElementTest, QueueWithEveryAcceptedKeyRoundTrips) {
+    HudElement const e = parseOk(
+        "type=queue name=queue group=spec anchor=top pivot=top offset=0,92 size=320,28 "
+        "bg=#00000070 border=2 color=#ffcc00 font=18 enabled=0");
+    std::variant<HudElement, HudParseError> const again =
+        parseHudElement(serializeHudElement(e), 0);
+    ASSERT_TRUE(std::holds_alternative<HudElement>(again)) << serializeHudElement(e);
+    EXPECT_TRUE(sameElement(std::get<HudElement>(again), e)) << serializeHudElement(e);
+}
 
 TEST(SerializeHudElementTest, RoundTripIdentityForEveryType) {
     for (TypeLine const& tl : typeLines()) {
@@ -3058,6 +3095,36 @@ TEST(HasEnabledCrosshairTest, EnabledNonCrosshairElementsOnlyCountAsNone) {
     layout.elements.push_back(parsedOrFail("type=fps anchor=top-left offset=8,8"));
     layout.elements.push_back(parsedOrFail("type=ping anchor=top-right offset=-8,8"));
     EXPECT_FALSE(hasEnabledCrosshair(layout));
+}
+
+// -- hasEnabledElement ---------------------------------------------------------------------------
+
+TEST(HasEnabledElementTest, EmptyLayoutHasNone) { EXPECT_FALSE(hasEnabledElement(HudLayout{})); }
+
+TEST(HasEnabledElementTest, OnlyDisabledElementsCountAsNone) {
+    HudLayout layout;
+    layout.elements.push_back(parsedOrFail("type=fps anchor=top-left offset=8,8 enabled=0"));
+    layout.elements.push_back(
+        parsedOrFail("type=score anchor=top offset=0,8 size=440,56 enabled=0"));
+    EXPECT_FALSE(hasEnabledElement(layout));
+}
+
+TEST(HasEnabledElementTest, OneEnabledAmongDisabledCounts) {
+    HudLayout layout;
+    layout.elements.push_back(parsedOrFail("type=fps anchor=top-left offset=8,8 enabled=0"));
+    layout.elements.push_back(parsedOrFail("type=queue anchor=top offset=0,0 size=300,28"));
+    layout.elements.push_back(parsedOrFail("type=ping anchor=top-right offset=-8,8 enabled=0"));
+    EXPECT_TRUE(hasEnabledElement(layout));
+}
+
+TEST(HasEnabledElementTest, AnErrorsOnlyLayoutHasNone) {
+    std::array<std::string, 64> lines{};
+    lines[0] = "type=bogus anchor=top offset=0,0";
+    lines[1] = "type=bar anchor=top-left offset=0,0 stat=health";
+    HudLayout const layout = parseHudLayout(lines);
+    ASSERT_EQ(layout.errors.size(), 2u);
+    ASSERT_TRUE(layout.elements.empty());
+    EXPECT_FALSE(hasEnabledElement(layout));
 }
 
 // -- the keymap element `keys` in the shipped file and the schema seed ------------------------

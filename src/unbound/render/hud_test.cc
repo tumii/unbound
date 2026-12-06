@@ -254,5 +254,21 @@ TEST(HudElementSceneGateOkTest, SliceViewDoesNotAffectPanelBarCrosshairOrScore) 
     }
 }
 
+TEST(HudElementSceneGateOkTest, QueueNeedsAShownSpectatingMatchView) {
+    render::HudElement const queue = elementOfType(render::HudElementType::k_queue);
+    HudState state;
+    EXPECT_FALSE(hudElementSceneGateOk(state, queue)) << "no match view";
+    MatchHudView match;
+    match.show = true;
+    match.spectating = true;
+    state.match = &match;
+    EXPECT_TRUE(hudElementSceneGateOk(state, queue));
+    match.show = false;
+    EXPECT_FALSE(hudElementSceneGateOk(state, queue)) << "match not shown";
+    match.show = true;
+    match.spectating = false;
+    EXPECT_FALSE(hudElementSceneGateOk(state, queue)) << "not spectating";
+}
+
 }  // namespace
 }  // namespace unbound
