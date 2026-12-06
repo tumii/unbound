@@ -1372,6 +1372,39 @@ TEST_F(TrackPreviewTest, AHudPlayerRowFollowReleasesTheTrack) {
     EXPECT_FALSE(r.requests.playback.has_value());
 }
 
+TEST_F(TrackPreviewTest, ASpeedKeyIsIssuedWhenTheTrackHasNoShotThere) {
+    // Before the first camera key, and on a pov key: no shot, but the speed at the displayed time.
+    for (char const* text : {"speed @1000 25\npose @9000 eye 0,0,0 at 1000,0,0\n",
+                             "pose @0 eye 0,0,0 at 1000,0,0\npov @500\nspeed @1000 25\n"}) {
+        m_track = parsed(text);
+        reset();
+        auto const [plain, with_track] = twin();
+        expectSameCamera(plain, with_track);
+        ASSERT_TRUE(isSetSpeed(with_track)) << text;
+        EXPECT_EQ(with_track.requests.playback->percent, 25) << text;
+        EXPECT_FALSE(m_state.camera_track.released) << text;
+    }
+}
+
+TEST_F(TrackPreviewTest, AReleaseWhilePlaybackIsInactiveHoldsOnceItIsActive) {
+    // The spectator-next key is left out: whether it is routed while the playback is inactive is
+    // not stated, and it does not release there.
+    for (KeyCode const key :
+         {k_toggle_view_key, k_view_first_key, k_faster_key, k_slower_key, k_reset_key}) {
+        reset();
+        m_inactive = true;
+        (void)tracked({keyDown(key)});
+        EXPECT_TRUE(m_state.camera_track.released) << "key " << key;
+        m_inactive = false;
+        for (int i = 0; i < 3; ++i) {
+            auto const [plain, released] = twin();
+            expectSameCamera(plain, released);
+            EXPECT_FALSE(isSetSpeed(released)) << "key " << key << " frame " << i;
+        }
+        EXPECT_TRUE(m_state.camera_track.released) << "key " << key;
+    }
+}
+
 TEST_F(TrackPreviewTest, OutsideAReplayNothingReleasesAndNoSpeedIsIssued) {
     m_session.replay_mode = false;
     reset();
