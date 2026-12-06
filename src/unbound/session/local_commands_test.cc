@@ -442,6 +442,34 @@ TEST_F(LocalCommandsTest, KickOfTheEgoOrAnUnknownIdChangesNothing) {
     EXPECT_EQ(m_server.teamOf(k_ego_agent_id), k_spectator_team);
 }
 
+// --- bots added after a mode change sit on teams the running mode has -----------------------
+
+TEST_F(LocalCommandsTest, SpawnBotsAfterAModeChangePlacesBodiesOnTheResolvedTeam) {
+    std::uint8_t const team = 2;
+    (void)run(SetModeCommand{.kind = ModeKind::k_roam});
+    ASSERT_LT(m_mode_rules.team_count, team) << "test setup: the mode must lack the team";
+    (void)run(SpawnBotsCommand{.team = team, .count = 2, .suit = std::nullopt});
+    ASSERT_EQ(m_roster.size(), 2U);
+    for (BotEntry const& e : m_roster) {
+        EXPECT_EQ(e.team, team);
+        EXPECT_EQ(m_server.teamOf(e.agent_id), resolveBotTeam(team, m_mode_rules.team_count));
+    }
+    expectOneBodyPerRosterEntry();
+}
+
+TEST_F(LocalCommandsTest, MoveTeamOfARosterBotAfterAModeChangePlacesItOnTheResolvedTeam) {
+    std::uint8_t const team = 2;
+    addBots(1, 1);
+    (void)run(SetModeCommand{.kind = ModeKind::k_roam});
+    ASSERT_LT(m_mode_rules.team_count, team) << "test setup: the mode must lack the team";
+    ASSERT_EQ(m_roster.size(), 1U);
+    (void)run(MoveTeamCommand{.agent_id = m_roster[0].agent_id, .team = team});
+    ASSERT_EQ(m_roster.size(), 1U);
+    EXPECT_EQ(m_roster[0].team, team);
+    EXPECT_EQ(m_server.teamOf(m_roster[0].agent_id), resolveBotTeam(team, m_mode_rules.team_count));
+    expectOneBodyPerRosterEntry();
+}
+
 // --- SpectateCommand ----------------------------------------------------------------------
 
 TEST_F(LocalCommandsTest, SpectateOfTheEgoForcesItToWatch) {
