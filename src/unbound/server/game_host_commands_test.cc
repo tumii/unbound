@@ -976,6 +976,7 @@ struct VoteRig {
     std::string name(std::uint64_t id) const { return rig.player(id)->name; }
 
     // A joiner's next line only after its chat cooldown window has fully lapsed.
+    // ISSUE 26-12-06-08 the vote test rig still waits out the chat cooldown before every command
     void sayLater(Peer& peer, std::string const& text) {
         rig.pump(peers, static_cast<int>(2 * k_chat_base_cooldown_ns / k_physics_tick_ns) + 1);
         rig.say(peer, peers, text);
