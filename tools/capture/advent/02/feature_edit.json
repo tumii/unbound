@@ -1,11 +1,14 @@
 {
   "output": {"width": 1920, "height": 1080, "fps": 60, "crf": 18},
   "clips": [
-    {"file": "../../../../generated/advent/02/katabatic_ta.mp4", "in_ms": 0, "out_ms": 1600, "audio": true},
-    {"file": "../../../../generated/advent/02/katabatic_ta.mp4", "in_ms": 1600, "out_ms": 25240, "speed_percent": 2215},
-    {"file": "../../../../generated/advent/02/raindance_t1.mp4", "in_ms": 0, "out_ms": 1600, "audio": true},
-    {"file": "../../../../generated/advent/02/raindance_t1.mp4", "in_ms": 1600, "out_ms": 20320, "speed_percent": 1754},
-    {"file": "../../../../generated/advent/02/dangerous_crossing_t2.mp4", "in_ms": 0, "out_ms": 1600, "audio": true},
-    {"file": "../../../../generated/advent/02/dangerous_crossing_t2.mp4", "in_ms": 1600, "out_ms": 27110, "speed_percent": 2393}
+    {"file": "../../../../generated/advent/02/katabatic_ta.mp4", "in_ms": 800, "out_ms": 1700, "audio": true},
+    {"file": "../../../../generated/advent/02/katabatic_ta.mp4", "in_ms": 1700, "out_ms": 24390, "speed_percent": 2958},
+    {"file": "../../../../generated/advent/02/katabatic_ta.mp4", "in_ms": 24390, "out_ms": 25390, "audio": true},
+    {"file": "../../../../generated/advent/02/raindance_t1.mp4", "in_ms": 700, "out_ms": 1700, "audio": true},
+    {"file": "../../../../generated/advent/02/raindance_t1.mp4", "in_ms": 1700, "out_ms": 19570, "speed_percent": 2329},
+    {"file": "../../../../generated/advent/02/raindance_t1.mp4", "in_ms": 19570, "out_ms": 20470, "audio": true},
+    {"file": "../../../../generated/advent/02/dangerous_crossing_t2.mp4", "in_ms": 600, "out_ms": 1600, "audio": true},
+    {"file": "../../../../generated/advent/02/dangerous_crossing_t2.mp4", "in_ms": 1600, "out_ms": 25460, "speed_percent": 3580},
+    {"file": "../../../../generated/advent/02/dangerous_crossing_t2.mp4", "in_ms": 26060, "out_ms": 27060, "audio": true}
   ]
 }

@@ -1,0 +1,4 @@
+# Rabbit replay 12-02, agent 1's 46.8 m midair on agent 0: fire 520120, hit 520450.
+# Agent 1's first person up to the shot, easing to half speed for the fire.
+pov     @515700 1
+speed   @520000 50 ramp 100

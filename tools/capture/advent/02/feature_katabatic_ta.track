@@ -1,0 +1,10 @@
+# katabatic_ta route bot (agent 0): grab 71400, capture 94840.
+# Behind, right of and above the bot through the grab, so the flag stands beside its head.
+follow  @70000            0 eye 2600,-4200,2400 at 0,2500,1200
+# The normal third-person replay camera, which stays out of walls, past the blocks round the stand.
+pov     @71700
+# The run home from higher and further back, looking past the bot's right: the carried flag sits
+# left of the path.
+follow  @73800            0 eye 4500,-8000,5000 at 1500,6000,0
+# The normal third-person replay camera again into the base and the capture.
+pov     @93340
