@@ -54,7 +54,7 @@ class TutorialDirector {
     ///   (GameServer::removeDeployable) and marks destroyed every block the last afterTick found
     ///   reached by an ego melee swing during a k_group_meleed step, then applies a pending
     ///   phase-entry effect (k_grant_weapons is setAgentWeapons(0, row.weapons, row.spawn_slot),
-    ///   then setAgentArm(0, row.weapons[k_arm]): k_fire grants the pistol, k_disc the disc
+    ///   then setAgentArm(0, row.weapons[k_arm]): k_fire grants the revolver, k_disc the disc
     ///   launcher in slot 2, k_leg_b the disc launcher in hand, k_leg_d the rubber grenade arm,
     ///   k_leg_e the grapple arm, each arm with a full pouch; k_boss assigns the boss k_core_team
     ///   and spawns it at the anchor of the spawn zone linked to "boss"; blocks stay team 0;

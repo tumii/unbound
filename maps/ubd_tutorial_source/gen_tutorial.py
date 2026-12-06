@@ -9,7 +9,8 @@ north into the crater's bottom. The SW building carves its site: the ground keep
 to the north and east walls. Leg A's wall runs from the East roof's north edge along pillar A's
 east rim, standing on the pillar top and joined to the ring's east end; A's ring is open from
 there round the south. Pillar B's stopper is as tall as a light disc jump's apex (rounded up) and
-carries a catch tube from 6 to 12 o'clock above it, the rubber pads are plain
+carries a catch tube from 6 to 12 o'clock above it, twice as tall over the pillar top as that
+apex plus a light suit and a margin, the rubber pads are plain
 grey and leg E has one grapple orb between pillar D and the roof.
 
 Layers (layer_m): layer 0 is the ground everywhere and the tunnel's floor, layer 1 the tunnel's
@@ -312,7 +313,10 @@ WALLS = [{"x": (X_A + R_A - STOPPER_T / 2, X_A + R_A + STOPPER_T / 2),
           "y": (ROOF_HALF_Y, Y_N + R_A * math.sin(math.radians(15.0)) + STOPPER_OVERLAP)}]
 WALL_Z = (TOP_Z, TOP_Z + PILLARS[0]["stopper_h"])
 TUBE_MARGIN = 1.0
-TUBE_TOP = TOP_Z + math.ceil(LIGHT_DISC_APEX) + math.ceil(LIGHT_H) + TUBE_MARGIN
+# Twice a light's best disc jump (rounded up) plus its height and a margin: the catch tube's
+# height over the pillar top.
+TUBE_H = 2 * (math.ceil(LIGHT_DISC_APEX) + math.ceil(LIGHT_H) + TUBE_MARGIN)
+TUBE_TOP = TOP_Z + TUBE_H
 ORB_R = 2.5
 # The orb's surface distance from a point ORB_HAND_H above D's top centre. The hook's own
 # radius and the muzzle ahead of the hand reach about 1 m past the 40 m rope range, so at this
