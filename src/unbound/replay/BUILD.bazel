@@ -433,6 +433,7 @@ cc_test(
         "//src/unbound/sync:serialization",
         "//src/unbound/testing:net_test_util",
         "//unbound/common:units",
+        "//unbound/common:weapon",
         "//unbound/state:agent",
         "//unbound/state:flag",
         "//unbound/state:projectile",
@@ -477,6 +478,52 @@ cc_test(
         "//unbound/common:units",
         "//unbound/common:weapon",
         "//unbound/state:agent_presentation",
+        "//unbound/state:projectile",
+        "//unbound/state:world",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# A client-low recording back-filled and played back end to end (the plan's smoke scenario; fast,
+# so it runs with the unit tests).
+cc_test(
+    name = "round_backfill_smoke_test",
+    srcs = ["round_backfill_smoke_test.cc"],
+    deps = [
+        ":codec",
+        ":format",
+        ":playback",
+        ":recorder",
+        ":round_backfill",
+        "//src/unbound/net:game_events",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/state:projectile",
+        "//unbound/state:world",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# `replay_enrich` run as a subprocess on replay files written by the test.
+cc_test(
+    name = "replay_enrich_test",
+    srcs = ["replay_enrich_test.cc"],
+    data = [":replay_enrich"],
+    env = {"REPLAY_ENRICH": "$(rootpath :replay_enrich)"},
+    deps = [
+        ":codec",
+        ":format",
+        ":recorder",
+        ":round_backfill",
+        "//src/unbound/net:game_events",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
         "//unbound/state:projectile",
         "//unbound/state:world",
         "//unbound/test_support:quantity_matchers",
