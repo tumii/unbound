@@ -2534,6 +2534,7 @@ void drawSpeedDialElement(PlaybackView const& playback, render::HudRect const& r
 
 }  // namespace
 
+// ISSUE 26-12-06-19 a replay or spectator follow shows no minimap and no compass
 bool hudElementSceneGateOk(HudState const& hud_state, render::HudElement const& element) {
     switch (element.type) {
         case render::HudElementType::k_fps:
