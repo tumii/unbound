@@ -216,8 +216,37 @@ inline constexpr double k_projectile_trail_min_px = 3.0;
 ///   its head): a trail near the camera reads as a thin streak.
 inline constexpr double k_projectile_trail_max_px = 8.0;
 
-/// \brief The 3D radius a trail sample of `kind` at `camera_distance_mm` is drawn at:
-///   `min(projectileTrailRadiusMm(kind, d, ppr), (k_projectile_trail_max_px / 2) * d / ppr)`.
+/// \brief The 3D radius a trail sample of own radius `radius_mm` is drawn at, `camera_distance_mm`
+///   from the camera and `view_depth_mm` along the camera's forward axis:
+///   `min(max(radius_mm, projectileTrailFloorRadiusMm(d, ppr)), (k_projectile_trail_max_px / 2) *
+///   max(view_depth_mm, 0)^2 / d / ppr)`; 0 when `camera_distance_mm == 0`.
+/// \detail A sphere `d` from the camera at angle t off the view axis (`view_depth_mm = d cos t`)
+///   projects at most `f r / (d cos^2 t) = f r d / view_depth^2` pixels in radius, `f` the
+///   projection's focal length in pixels. The cap therefore keeps the sample's on-screen full
+///   width at or below `k_projectile_trail_max_px` anywhere on screen whenever `ppr >= f` (true
+///   for `ppr = viewport height / vertical fov`, since `tan x >= x`). The floor keeps the on-axis
+///   meaning of `projectileTrailFloorRadiusMm`; where the two cross (far off axis, `cos^2 t <
+///   min_px / max_px`) the cap wins. A sample at or behind the camera plane (`view_depth_mm <= 0`)
+///   gets 0. Pure.
+/// \pre `camera_distance_mm >= 0`; `|view_depth_mm| <= camera_distance_mm`;
+///   `viewport_px_per_radian > 0`; `radius_mm >= 0`.
+[[nodiscard]] inline MilliMeterF64 projectileTrailSampleRadiusMm(double radius_mm,
+                                                                 double camera_distance_mm,
+                                                                 double view_depth_mm,
+                                                                 double viewport_px_per_radian) {
+    if (camera_distance_mm <= 0.0) return 0.0 * mm;
+    double const floor_mm = projectileTrailFloorRadiusMm(camera_distance_mm, viewport_px_per_radian)
+                                .numerical_value_in(mm);
+    double const depth_mm = view_depth_mm > 0.0 ? view_depth_mm : 0.0;
+    double const cap_mm = (k_projectile_trail_max_px / 2.0) * depth_mm * depth_mm /
+                          camera_distance_mm / viewport_px_per_radian;
+    double const widened_mm = radius_mm > floor_mm ? radius_mm : floor_mm;
+    return (widened_mm < cap_mm ? widened_mm : cap_mm) * mm;
+}
+
+/// \brief The 3D radius a trail sample of `kind` on the view axis at `camera_distance_mm` is drawn
+///   at: `min(projectileTrailRadiusMm(kind, d, ppr), (k_projectile_trail_max_px / 2) * d / ppr)`,
+///   the radius form above with `projectileHeadRenderRadiusMm(kind)` and `view_depth_mm == d`.
 /// \detail So a sample subtends at least `k_projectile_trail_min_px` and at most
 ///   `k_projectile_trail_max_px` on screen when the round's own radius lies outside that band,
 ///   and exactly its own radius in between. 0 at distance 0. Never larger than
@@ -226,12 +255,9 @@ inline constexpr double k_projectile_trail_max_px = 8.0;
 [[nodiscard]] inline MilliMeterF64 projectileTrailSampleRadiusMm(weapon::ProjectileType kind,
                                                                  double camera_distance_mm,
                                                                  double viewport_px_per_radian) {
-    double const radius_mm =
-        projectileTrailRadiusMm(kind, camera_distance_mm, viewport_px_per_radian)
-            .numerical_value_in(mm);
-    double const cap_mm =
-        (k_projectile_trail_max_px / 2.0) * camera_distance_mm / viewport_px_per_radian;
-    return (radius_mm < cap_mm ? radius_mm : cap_mm) * mm;
+    return projectileTrailSampleRadiusMm(projectileHeadRenderRadiusMm(kind).numerical_value_in(mm),
+                                         camera_distance_mm, camera_distance_mm,
+                                         viewport_px_per_radian);
 }
 
 /// \brief Whether `kind`'s own trail renders as ONE fading beam segment (muzzle straight to its

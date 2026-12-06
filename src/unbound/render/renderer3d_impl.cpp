@@ -2180,7 +2180,8 @@ class Renderer3d final : public Renderer {
             }
 
             phase.emplace("render.projectiles");
-            drawProjectiles(s, palette, cam.position, grapple_line_viewport_px_per_radian);
+            drawProjectiles(s, palette, cam.position, render3d::cameraBasis(cam).forward,
+                            grapple_line_viewport_px_per_radian);
             phase.emplace("render.explosions");
             drawExplosions(s);
             phase.emplace("render.test_lights");
@@ -2288,10 +2289,15 @@ class Renderer3d final : public Renderer {
     ///   6-argument overload) instead of the general translucent sphere streak
     ///   (`ui::buildTracerStreak`, `addTranslucentSphere`) every other kind still draws. Every
     ///   alpha is multiplied by `fade` (the round's `outOfMapFade`, 1 inside the map). Every cone
-    ///   end and streak sample is widened to at least `k_projectile_trail_min_px` and narrowed to
-    ///   at most `k_projectile_trail_max_px` on screen at its own distance from `camera_pos_mm`
-    ///   (`viewport_px_per_radian` converts pixels to angle), the band
-    ///   `projectileTrailSampleRadiusMm` keeps a trail sample in. A
+    ///   end and streak sample is drawn at `projectileTrailSampleRadiusMm` of its own radius, its
+    ///   distance from `camera_pos_mm` and its depth along `camera_forward` (a unit vector;
+    ///   `viewport_px_per_radian` converts pixels to angle): at least `k_projectile_trail_min_px`
+    ///   on axis and at most `k_projectile_trail_max_px` anywhere on screen. Streak samples the cap
+    ///   narrows are not drawn as spheres: each pair of consecutive samples of which at least one
+    ///   is narrowed is joined by one translucent cone (radii and alphas of its two samples), and a
+    ///   narrowed first sample is joined to the head `path_head_first[0]` (the head end taking the
+    ///   sample's radius and alpha), so a near trail reads as one continuous line however far
+    ///   apart its samples land on screen. A
     ///   disc-like kind's tracer glows at `k_glow_disc_tracer` with every alpha also scaled by
     ///   `k_disc_tracer_alpha_scale`; every other kind's at `k_glow_projectile_tracer`.
     /// \todo ISSUE 26-09-07-01 Fix tracer readability (thickness, contrast, defects)
@@ -2299,15 +2305,20 @@ class Renderer3d final : public Renderer {
     void drawTracer(std::vector<ui::TracerPathPoint> const& path_head_first,
                     weapon::ProjectileType kind, double radius_mm, std::int64_t sim_now_ns,
                     SDL_FColor const& color, float fade, Vec3 const& camera_pos_mm,
-                    double viewport_px_per_radian) {
+                    Vec3 const& camera_forward, double viewport_px_per_radian) {
         auto const floored = [&](Vec3 const& at, double r) {
+            Vec3 const offset = at - camera_pos_mm;
+            return projectileTrailSampleRadiusMm(r, render3d::length(offset),
+                                                 render3d::dot(offset, camera_forward),
+                                                 viewport_px_per_radian)
+                .numerical_value_in(mm);
+        };
+        auto const narrowed = [&](Vec3 const& at, double r, double drawn) {
             double const floor_mm =
                 projectileTrailFloorRadiusMm(render3d::length(at - camera_pos_mm),
                                              viewport_px_per_radian)
                     .numerical_value_in(mm);
-            double const cap_mm =
-                floor_mm * (k_projectile_trail_max_px / k_projectile_trail_min_px);
-            return std::min(std::max(r, floor_mm), cap_mm);
+            return drawn < std::max(r, floor_mm);
         };
         ui::TracerParams const params{
             radius_mm, radius_mm * render::k_tracer_fill_step_radius_factor,
@@ -2333,12 +2344,34 @@ class Renderer3d final : public Renderer {
             }
             return;
         }
-        for (ui::TracerSample const& sample :
-             ui::buildTracerStreak(path_head_first, params, window_ns, sim_now_ns)) {
-            SDL_FColor streak_color = color;
-            streak_color.a = sample.alpha * fade * alpha_scale;
-            m_entity->addTranslucentSphere(sample.center, floored(sample.center, sample.radius_mm),
-                                           streak_color, tracer_glow);
+        std::vector<ui::TracerSample> const samples =
+            ui::buildTracerStreak(path_head_first, params, window_ns, sim_now_ns);
+        std::vector<double> drawn(samples.size());
+        std::vector<bool> capped(samples.size());
+        for (std::size_t i = 0; i < samples.size(); ++i) {
+            drawn[i] = floored(samples[i].center, samples[i].radius_mm);
+            capped[i] = narrowed(samples[i].center, samples[i].radius_mm, drawn[i]);
+        }
+        auto const sample_color = [&](std::size_t i) {
+            SDL_FColor c = color;
+            c.a = samples[i].alpha * fade * alpha_scale;
+            return c;
+        };
+        if (!samples.empty() && capped[0] && !path_head_first.empty()) {
+            m_entity->addTranslucentOrientedCone(path_head_first[0].position, samples[0].center,
+                                                 drawn[0], drawn[0], sample_color(0),
+                                                 sample_color(0), tracer_glow);
+        }
+        for (std::size_t i = 0; i < samples.size(); ++i) {
+            if (!capped[i]) {
+                m_entity->addTranslucentSphere(samples[i].center, drawn[i], sample_color(i),
+                                               tracer_glow);
+            }
+            if (i + 1 < samples.size() && (capped[i] || capped[i + 1])) {
+                m_entity->addTranslucentOrientedCone(samples[i].center, samples[i + 1].center,
+                                                     drawn[i], drawn[i + 1], sample_color(i),
+                                                     sample_color(i + 1), tracer_glow);
+            }
         }
     }
 
@@ -2443,9 +2476,11 @@ class Renderer3d final : public Renderer {
     ///   drawn radius, out-of-map fade) to `m_local_lights`; flags, shockwave parts and beam-trail
     ///   rounds append none. Heads and trails are drawn at `render::poseFraction(s)` of the
     ///   current tick and at time `s.pose_ns`; a trail sample is held to the on-screen band of
-    ///   `projectileTrailSampleRadiusMm` (`drawTracer`).
+    ///   `projectileTrailSampleRadiusMm` (`drawTracer`, with `camera_forward` the camera's unit
+    ///   view direction).
     void drawProjectiles(FrameScene const& s, ColorPalette const& palette,
-                         Vec3 const& camera_pos_mm, double viewport_px_per_radian) {
+                         Vec3 const& camera_pos_mm, Vec3 const& camera_forward,
+                         double viewport_px_per_radian) {
         double const frac = render::poseFraction(s);
         std::int64_t const sim_now_ns = s.pose_ns;
         float const head_glow = render::glowForAlpha(render::k_glow_projectile_head, 1.0f);
@@ -2501,7 +2536,7 @@ class Renderer3d final : public Renderer {
             }
 
             drawTracer(path, projectileBody(p), radius_mm, sim_now_ns, color, fade, camera_pos_mm,
-                       viewport_px_per_radian);
+                       camera_forward, viewport_px_per_radian);
             color.a *= fade;
             double const head_floor_mm =
                 projectileTrailFloorRadiusMm(render3d::length(head - camera_pos_mm),
@@ -2598,7 +2633,7 @@ class Renderer3d final : public Renderer {
             }
 
             drawTracer(path, kind, radius_mm, sim_now_ns, color, entries.back().out_of_map_fade,
-                       camera_pos_mm, viewport_px_per_radian);
+                       camera_pos_mm, camera_forward, viewport_px_per_radian);
         }
 
         // A beam-kind round gone from s.projectiles (despawned, or -- typically -- a one-tick-
