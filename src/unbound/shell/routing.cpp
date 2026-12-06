@@ -461,6 +461,10 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
                     add(bindings.replay_forward, PlaybackKeyKind::k_forward);
                     add(bindings.replay_start, PlaybackKeyKind::k_start);
                     add(bindings.replay_end, PlaybackKeyKind::k_end);
+                    add(bindings.spec_slower, PlaybackKeyKind::k_slower);
+                    add(bindings.spec_faster, PlaybackKeyKind::k_faster);
+                    add(bindings.spec_pause, PlaybackKeyKind::k_toggle_pause);
+                    add(bindings.spec_speed_reset, PlaybackKeyKind::k_reset);
                     if (!commands.empty()) {
                         return fired(RouteConsumer::k_shell, std::move(commands), stage);
                     }
@@ -541,6 +545,10 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
                     add(bindings.spec_freelook, SpectatorCommandKind::k_freelook);
                     add(bindings.spec_toggle_free, SpectatorCommandKind::k_toggle_free);
                     add(bindings.spec_next, SpectatorCommandKind::k_next);
+                    if (context.spectating && !context.debug_spectate &&
+                        matches(bindings.spec_hud, key_event->key)) {
+                        commands.emplace_back(ToggleSpectatorHud{});
+                    }
                     if (!commands.empty()) {
                         return fired(RouteConsumer::k_shell, std::move(commands), stage);
                     }
