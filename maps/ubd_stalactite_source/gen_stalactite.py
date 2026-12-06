@@ -6,8 +6,9 @@ high on an overhang over a sheer cliff, gangways run along the wall behind it, a
 down to a round central plateau (a broad ramp, a serpentine path down the cliff with a spur, and a
 steep chute at the end of the east gangway). The gangways' drop-off edge wanders and the wall below
 it falls in spurs and gullies with two rock bands per half. A giant stalactite hangs over the
-plateau's pool; a ring of lying stones closes the plateau's rim between six trilithon gates, one
-per way. The lower floor is a field of rough ridges with bowls between them. Crystals line the base
+plateau's pool; a ring of lying stones edges the plateau's rim between six trilithon gates, one
+per way, with a few walk-through gaps. A wedge of the cave wall behind each bastion points at its
+flag. The lower floor is a field of rough ridges with bowls between them. Crystals line the base
 walls in team colour and the central spiral of stalactites and the plateau cliff in MERC red.
 
 Frame: x east, y north, metres unless a name ends in _MM, origin at the map centre. Everything is
@@ -33,7 +34,7 @@ Contract (what the map test may pin):
   Team 0 (one_flag): (0, 0, 102 m), on the pool floor under the giant stalactite's tip; the
   ceiling above it is 6 m +- 0.1 m higher (3 m over the 3 m flag pole's top).
 - Gangway (level I) floor 275 m: along the gangway centrelines (west y = -425 m from x = -56 to
-  -380 m; east y = -425 m from x = 150 to 380 m, x = 425 m from y = -380 to -45 m, y = 0 from
+  -325 m; east y = -425 m from x = 150 to 380 m, x = 425 m from y = -380 to -45 m, y = 0 from
   x = 380 to 289 m; and images) the floor is 275 m +- 0.05 m at every metre.
 - Gangway lip: the flat 275 m band reaches 5 + tau e m from the centreline into the cave, with e in
   [0, 10] m and tau in [0, 1] the clearance taper (Construction), so the band is 5 m wide where
@@ -46,74 +47,90 @@ Contract (what the map test may pin):
   points) the floor is at least 204.5 m, so no slot lies behind it; along its front face the floor
   is at least 170 m, so it does not float. Its colour is the floor's faded tone at 197.5 m.
 - Ring: lying capsule stones (rock features of one capsule tilted 90 degrees), axes horizontal at
-  105.7 m, radius 0.75 to 1.05 m, axis midpoints within [R(theta) - 3.5, R(theta) - 2.0] m of the
-  centre (R the plateau radius of Construction). Consecutive stones on an arc are 0.05 to 0.5 m
-  apart in plan (the distance of their axes less both radii). No stone axis midpoint lies within
+  105.7 m, radius 0.75 to 1.25 m (an arc's first and last stone 0.75 to 1.05 m), axis midpoints
+  within [R(theta) - 4.5, R(theta) - 1.5] m of the centre (R the plateau radius of Construction).
+  Consecutive stones on an arc are either closed, 0.05 to 0.55 m apart in plan (the distance of
+  their axes less both radii; narrower than the lightest suit's 0.6 m), or walk-through, 1.8 to
+  3.7 m apart (wider than the heavy suit's 1.4 m). Exactly 8 joints of the whole ring are
+  walk-through, 4 per half, at least one on every arc. No stone axis midpoint lies within
   O / 2 + 4 m of a gate's axis line on the gate's side of the centre (O the gate's opening). The
-  stone count is even. The ring is closed on foot for every suit, up to the gates: the axes are
+  stone count is even. The ring is closed on foot for every suit except at the gates and the
+  walk-through joints: the axes are
   0.7 m over the 105 m plateau, at or above the lower hemisphere centre of every suit standing on
   it (light 0.3, medium 0.5, heavy 0.7 m), so no stone surface a walking suit meets faces upward;
-  every stone's underside is 0.05 to 0.35 m under the plateau and its top 1.45 to 1.75 m over it;
+  every stone's underside is 0.05 to 0.55 m under the plateau and its top 1.45 to 1.95 m over it;
   and the first and the last stone of an arc lie 0.05 to 0.4 m in plan from the rounded footprint
   of the gate upright they end at (the distance of the stone's axis to that footprint less its
   radius), narrower than any suit and never overlapping the upright.
 - Gates: 6 rock features of 18 blocks: per upright two crossed boxes and four corner frustums (a
   4 x 3.5 m footprint with corners rounded at 0.58 m), then the lintel as two crossed boxes and
-  four edge capsules (3 m tall, long edges rounded at 0.5 m); at theta -135 (ramp), -90
+  four edge capsules (3 m tall, long edges rounded at 0.5 m); at theta -150 (ramp), -90
   (spur), 0 degrees (chute) and images. The opening between the uprights' inner faces is 29 / 20 /
   19 m. Each upright's top and the lintel's bottom are at 119 m, 14 m clear above the 105 m
   plateau; the lintel top is at 122 m and the ceiling is at least 5 m above every gate block's
   top.
 - Features, in order: the 66 crystal features, then the south ring stones (arc chute image ->
   ramp, ramp -> spur, spur -> chute, each in increasing theta), the south gates (ramp, spur,
-  chute), the south cliffs (west, east), then their images in the same order; each rock and cliff
-  feature's seed is its index.
+  chute), the south cliffs (west, east), the south wedge, then their images in the same order;
+  each rock and cliff feature's seed is its index.
 - Ceiling: every grid sample within 150 m of (0, 0) is lower than the ceiling above each base flag
   (the ceiling bulges down toward the middle); the ceiling above each flag is 29.5 to 31 m above it.
-- Plateau headroom: at every grid sample with 30 m < r <= 118 m the ceiling is at least 25 m above
+- Plateau headroom: at every grid sample with 30 m < r <= 109 m the ceiling is at least 25 m above
   the floor.
 - Sight lines (terrain only: floor, ceiling and the overhang boxes taken as the rectangles |x| <= 31 m,
   352 m <= |y| <= 370 m, z in [268, 280] m). Ground g = the floor by the two-triangle rule, at least
   280 m inside a box rectangle. A segment a -> b is clear when none of its points k/n, k = 1..n-1,
   n = floor(|b - a| in m), has z >= ceiling, z <= floor, or lies inside a box. Lattice of a rectangle:
   nx = max(1, floor(width / 12 m)) columns at x0 + (i + 0.5) width / nx, the same in y. Team-1 spawn
-  points: the lattices of its three spawn zones (72); bastion points: the lattice of
+  points: the lattices of the AABBs of its three spawn zones (67); bastion points: the lattice of
   [-56, 40] x [-430, -365] m (40); flag point (0, -356 m); team 2's are the images. Eye: g + 2 m;
   a target point's body: g + 1 m and g + 2 m; the flag: 280.5, 281.5 and 283 m. A pair is visible
-  when the eye sees any one of the target's points. Of the 4633 pairs (team-1 spawn, bastion and
-  flag points) x (team-2 bastion points and flag) at most 1 % are visible; of the 5184 pairs
+  when the eye sees any one of the target's points. Of the 4428 pairs (team-1 spawn, bastion and
+  flag points) x (team-2 bastion points and flag) at most 1 % are visible; of the 4489 pairs
   (team-1 spawn points) x (team-2 spawn points) at most 25 % are visible.
 - Level III: the lowest floor sample inside the outline lies in [25, 28.5] m (gangway minus it is
-  about 250 m). Plateau (level II): floor 105 m +- 0.05 m at every sample with 30 m < r <= 118 m.
+  about 250 m). Plateau (level II): floor 105 m +- 0.05 m at every sample with 30 m < r <= 109 m.
   Pool: the floor at (0, 0) is 102 m +- 0.05 m and rises monotonically to 105 m at r = 30 m.
 - Giant stalactite: the ceiling at (0, 0) is 108 m +- 0.05 m (3 m over the pool surface) and
   rises monotonically along every ray from (0, 0) out to r = 95 m.
-- Ways to the plateau (south; north are images): ramp = uniform Catmull-Rom through (-160, -412),
-  (-285, -392), (-355, -330), (-372, -245), (-335, -185), (-245, -165), (-160, -145),
-  (-104, -104), (-85, -85) with end tangents P1 - P0 and P8 - P7; chute (289, 0) -> (115, 0);
+- Ways to the plateau (south; north are images): ramp as in Construction, from the west
+  gangway's end (-325, -425) in one right-hand turn to A8 (-93.53, -54.00) on the ray at
+  -150 degrees; chute (289, 0) -> (102, 0), floor 105 m for x <= 117;
   serpentine block x in [40, 150], y in [-373, -309] whose 8 strips (strip i: y in
   [-373 + 8 i, -365 + 8 i)) descend from 280 m to 125 m, strip 0 eastward, then alternating, each
   joined straight across each landing at its end x (x in [140, 150] after an even strip, [40, 50]
-  after an odd one); strip 7 joins the spur at (45, -313); spur (45, -313) -> (0, -135) -> (0, -110). Along each way's walked line (path
+  after an odd one); strip 7 joins the spur at (45, -313); spur (45, -313) -> (0, -123) ->
+  (0, -98). Along each way's walked line (path
   centrelines; serpentine strip centres y = -369 + 8 i over x in [40, 150] in walk order, then
   the spur) the slope
   between consecutive 1 m samples stays below 60 degrees (walkable, so the line has no step), the
   ceiling stays at least 25 m above the floor, and the line runs from level I (floor >= 274.95 m)
   to the plateau (105 m +- 0.05 m). The chute is the steepest way: its largest slope between
-  consecutive 1 m samples on the walked line exceeds every other way's (it is about 48 degrees).
+  consecutive 1 m samples on the walked line exceeds every other way's (it is about 45.5 degrees).
+- Wedge: two rock features of one box block each. South: centre (0, -430 000 mm), plan half
+  extents 3536 x 3536 mm, yaw 45 degrees, bottom at 274 m, so its plan apex lies at (0, -425 m)
+  +- 0.01 m and points at the team-1 flag; its top is above the ceiling at every grid sample
+  inside its footprint and inside the cave outline. North: the point image (yaw -135 degrees).
+  No spawn zone contains a point within 2 m of either wedge footprint.
+- Back slope: for every y in [-360, -315] m (the ramp's north leg) and the image, the floor along
+  x from -397.5 to -429 m never falls by more than 0.01 m from one 1 m step to the next, and the
+  floor at x = -420 m is 14 to 27 m above the floor at x = -385 m.
 - Crystals: 66 crystal features, 4 capsule blocks each. Every block's centre lies outside rock
   and within 1.5 x its radius of rock. Fill colours: every feature's fill rgb is the effect
   colour of team 1, team 2 or MERC; 21 features each for team 1 and team 2, 24 MERC; team 1's
   lie in y < 0, team 2's in y > 0.
-- Spawn zones: three per team with z span [270 m, 285 m], every zone inside its own half.
+- Spawn zones: three per team with z span [270 m, 285 m], every zone inside its own half. Team 1's
+  bastion zone is the notched polygon (-54, -428), (-7, -428), (-7, -421), (7, -421), (7, -428),
+  (38, -428), (38, -376), (-54, -376) m, clear of the wedge; its west strip spans x -310 to -56 m,
+  y -428 to -422 m.
 
 Construction (S(t) = 3 t^2 - 2 t^3 with t clamped to [0, 1]; heights quantised to 10 mm steps):
 - Floor, in order: III bowls (on a jittered 90 m seed lattice, with d1, d2 the distances to the
   nearest and second-nearest seed and s = (d1 + d2) / 2: 25 + BOWL_C f d1^2 / s, BOWL_C =
   tan(50 deg) / 2, f = 1 + 0.15 (V(x/40, y/40) + V(-x/40, -y/40) - 1) a point-symmetric value-noise
   factor in [0.85, 1.15]; concave bowls 25 m deep at each seed, meeting in sharp ridges); the plateau (105 m
-  inside R(theta) = 125 + 4 cos(2 theta + 0.5) + 2.5 cos(4 theta + 1.1), a smoothstep cliff 85 m
-  down over 30 m outside it); the pool (a 3 m deep cosine dish of radius 30 m, overriding); the
+  inside R(theta) = 0.9 (125 + 4 cos(2 theta + 0.5) + 2.5 cos(4 theta + 1.1)), 109.4 to
+  118.4 m, a smoothstep cliff 85 m down over 30 m outside it); the pool (a 3 m deep cosine dish of radius 30 m, overriding); the
   paths (a top band within w of the centreline at its nearest point's height plus bank, and flanks
   falling at angle alpha from the whole path: the maximum over every segment's band rectangle and
   the two round ends, so flanks stay continuous where a path bends back on itself; inside the band
@@ -121,9 +138,28 @@ Construction (S(t) = 3 t^2 - 2 t^3 with t clamped to [0, 1]; heights quantised t
   w 7.5, 80 deg; ramp w 12.5, 75 deg; spur w 8, 55 deg; gangways 275 m with the shape below);
   the serpentine block (strip heights, sides falling at 80 deg); the bastion (the flag terrace,
   275 m at the gangway rising to 280 m, sides at 85 deg) with a 279 m patch under the overhang box.
-  Outside the cave outline the floor takes the ceiling's pixel. The chute starts flat and unbanked
-  at 275 m from x = 289 to 284 m where the east gangway ends, its bank coming in from x = 270 to
-  250 m.
+  Outside the cave outline the floor takes the ceiling's pixel. The chute's vertices are x = 289,
+  284, 270, 250, 137, 117, 102 at y = 0: 275 m for x >= 284, 105 m for x <= 117, linear between
+  (steepest 45.5 degrees); bank 0 for x >= 270, rising to 3 m at 250, 3 m to 137, falling to 0 at
+  117.
+- Ramp: from (-325, -425) heading west, arc 1 about (-325, -365), radius 60 m, turns to heading
+  north at (-385, -365); a straight north along x = -385 to S2 (-385, -308.88); arc 2, the radius
+  150 m fillet about (-235, -308.88), turns onto the arrival line at (-310.0, -178.98); the arrival
+  line, heading 30 degrees along the ray at -150 degrees, runs to A7 = 135 (cos -150, sin -150) =
+  (-116.91, -67.50) and on to A8 = 108 (cos -150, sin -150) = (-93.53, -54.00). Every part is
+  sampled at steps of 1 m or less; the heading only turns right (about -149.5 degrees in all).
+  Profile: 275 m for the first RAMP_FLAT_M = 6 m of arclength, then linear in arclength to 105 m
+  at A7 (530.4 m, about 18 degrees), 105 m on to A8.
+- Back slope, on the ramp's outer (left) side: at every south sample inside the outline with x in
+  [-430, -280] and y in [-430, -150] whose nearest ramp segment foot lies strictly between the
+  ramp's ends, which is on the left of the ramp and more than w = 12.5 m from the centreline
+  (rd = lateral - 12.5 > 0), the floor is raised to at least z_P + tau_b tan(beta) max(0, rd - W),
+  z_P the ramp's height at the foot, s its arclength there. beta(s) = 38 + 12 N1(s / 30, 101)
+  degrees; W(s, rd) = 4 V_103(s / 20, rd / 15) S(rd / 10) m; tau_b(s) = clamp((50 - g) / 15, 0, 1)
+  with g the outline distance (negative outside it) of the band-edge point foot + 12.5 n_left. So
+  the wall behind the ramp rises raggedly at 38 to 50 degrees where the ramp runs within 35 m of
+  the outline and fades out where it leaves the wall; dW / drd <= 4 (1.5 / 15 + 1.5 / 10) = 1, so
+  the slope never falls outward.
 - Gangway shape, for gangway k (0 west, 1 east; an image uses its source's k and arclength) at
   arclength s from the centreline's first vertex, q(s) the centreline point, rd a sample's distance
   outside the lip. N1(u, salt) = h(i, 0, salt) + (h(i + 1, 0, salt) - h(i, 0, salt)) S(u - i),
@@ -159,15 +195,21 @@ Construction (S(t) = 3 t^2 - 2 t^3 with t clamped to [0, 1]; heights quantised t
   axis (cos theta_j, sin theta_j) clamped to +- (1.75 - 0.58) m, the flat part of the upright's
   depth, so E faces the upright's flat outer face, never a rounded corner, also where the curve bends past the upright's inner face. The south half
   fills the three arcs between edges, in increasing theta: chute image (-180 deg) -> ramp, ramp ->
-  spur, spur -> chute. Stone i (from 0) of arc a: radius r_i = 0.75 + 0.30 h(i, a, 91), nominal
-  axis length L_i = 2 + 3 h(i, a, 93), gap after it g_i = 0.10 + 0.30 h(i, a, 94). An arc of ring
-  length A takes the largest count n with sum(L_i) + sum over the first n - 1 stones of (r_i + g_i
-  + r_(i+1)) <= A, then scales every L_i by f >= 1 so that the sum equals A. Stone i's axis starts
-  at sigma_i (sigma_0 the arc's first edge, sigma_(i+1) = sigma_i + f L_i + r_i + g_i + r_(i+1))
-  and is the chord from C(sigma_i) to C(sigma_i + f L_i) at 105.7 m, except that the first stone
-  starts at its edge's E and the last ends at its edge's E: a capsule at the chord's midpoint with
-  half_length half the chord, tilt 90 degrees toward the chord's heading. So the stones are sunk
-  0.05 to 0.35 m into the plateau and stand 1.45 to 1.75 m above it, and an end stone's cap is
+  spur, spur -> chute. Stone i (from 0) of arc a: radius r_i = 0.75 + 0.50 h(i, a, 91) (the arc's
+  first and last stone 0.75 + 0.30 h(i, a, 91)), nominal axis length L_i = 2 + 3 h(i, a, 93),
+  closed gap after it g_i = 0.10 + 0.30 h(i, a, 94). An arc of ring length A has n_wide =
+  max(1, floor(A / 60 m)) walk-through joints of 2.0 + 1.5 h(j, a, 96) m; walk-through joint k
+  sits after stone min(n - 2, floor((k + 0.2 + 0.6 h(k, a, 97)) (n - 1) / n_wide)), one per
+  stratum, and every other joint j is g_j. The arc takes the largest count n with sum(L_i) + sum
+  over the first n - 1 joints of (r_i + g_i + r_(i+1)) <= A, then scales every L_i by f >= 1 so
+  that the sum equals A. Stone i's axis starts at sigma_i (sigma_0 the arc's first edge,
+  sigma_(i+1) = sigma_i + f L_i + r_i + g_i + r_(i+1)) and is the chord between the points at
+  sigma_i and sigma_i + f L_i, each C moved radially by the wave J(sigma) = 1.0 (2 N1(sigma / 15,
+  95) - 1) S(min(sigma - sigma_a, sigma_b - sigma) / 6) m (sigma_a, sigma_b the arc's edges), at
+  105.7 m, except that the first stone starts at its edge's E and the last ends at its edge's E,
+  where J is 0: a capsule at the chord's midpoint with half_length half the chord, tilt 90 degrees
+  toward the chord's heading. So the stones are sunk 0.05 to 0.55 m into the plateau and stand
+  1.45 to 1.95 m above it, and an end stone's cap is
   1.15 m less its radius (0.1 to 0.4 m) from its upright's outer face.
 - Gates: centre G = C(theta_j), yaw theta_j + 90 degrees. Uprights at G +- (O_j / 2 + 2) t_j,
   z 111.5 m, extents (2, 1.75, 7.5) m (4 m along t_j, 3.5 m deep, 104 to 119 m, 1 m sunk), each
@@ -177,6 +219,11 @@ Construction (S(t) = 3 t^2 - 2 t^3 with t clamped to [0, 1]; heights quantised t
   outer faces): box A (half L, 1.75, 1.0), box B (half L, 1.25, 1.5) and four capsules of radius
   0.5 m (min(1.75, 1.5) / 3) and half length L - 0.5 lying along the yaw at local y +-1.25,
   z 120.5 +- 1.0. Images: centres (-x, -y), yaw and tilt heading + 180 degrees.
+- Wedge: one box at (0, -430) m, half extents 3.536 m in plan, yaw 45 degrees, apex at (0, -425) m,
+  bottom 274 m, top the highest ceiling sample with |x| + |y + 430| <= 5.5 m and y >= -431 m,
+  rounded up to 0.1 m, plus 0.5 m; fill the ceiling layer's colour at the box's mid height (its
+  fill mixed toward its fade colour from 280 to 360 m), the wall's tone. It follows the cliffs in the
+  feature order.
 - Ceiling base cb = max(shape, vault), mirrored to exact point symmetry. shape = 310 - 60 S((340 -
   rho_e) / 190) + weight noise, rho_e = hypot(0.8 x, y): 310 m out from rho_e = 340 m, bulging 60 m
   down toward the middle (widened along x). noise = 6 cos(2 pi x / 130) cos(2 pi y / 110) + 3 cos(2 pi
@@ -207,7 +254,7 @@ Construction (S(t) = 3 t^2 - 2 t^3 with t clamped to [0, 1]; heights quantised t
   cb - L at the axis.
 
 The generator exits 1 without writing when a guard fails: the layer order (floor above ceiling at
-a sample, or ceiling above roof), a height outside the 16-bit range, a ramp step steeper than 16 degrees, a crystal
+a sample, or ceiling above roof), a height outside the 16-bit range, a ramp step steeper than 20 degrees, a crystal
 block whose host surface is not found within 60 m of its start, or the bowl guard (on every second
 sample inside the outline where the floor is the bowl field and not within 4 m of a crease,
 d2 - d1 > 4 m: slope at most 60 degrees, and the field 1 m toward the nearest seed never more than
@@ -217,7 +264,8 @@ walked-line sample of ramp, chute, spur and the serpentine strips the float floo
 between grid samples, is within 0.05 m of the way's profile height; a path sample within 1 m of
 the serpentine block is left out, since the block is written over the paths), or the ring guard
 (every arc holds at least one stone, f >= 1, every consecutive gap, the plan distance of the
-two axes less both radii, lies in [0.05, 0.5] m, every arc's end stone is 0.05 to 0.4 m in plan from
+two axes less both radii, lies in [0.05, 0.55] m for a closed joint and in [1.8, 3.7] m for a
+walk-through joint, every arc's end stone is 0.05 to 0.4 m in plan from
 its gate upright, the axis height is at least 105.7 m, and every stone's underside is at least
 0.05 m under the 105 m plateau), or the cliff guard (the quantised floor sampled every metre
 along each band segment's back edge and on the arc within 45 degrees behind each end point is at
@@ -252,7 +300,7 @@ OUTLINE_CORNER_C = 380.0
 FLAG_Z = 280.0
 ROOF_M = 400.0
 FLAG_Y = 356.0
-TAN16 = math.tan(math.radians(16.0))
+TAN_RAMP = math.tan(math.radians(20.0))
 
 CORE = [0.2078, 0.7137, 0.6431, 1.0]
 DEEP = [0.9490, 0.7569, 0.3059, 1.0]
@@ -322,8 +370,11 @@ def inside_outline(x, y, half=OUTLINE_HALF, radius=OUTLINE_CORNER_R):
     return True
 
 
+PLATEAU_SCALE = 0.9
+
+
 def plateau_r(theta):
-    return 125.0 + 4.0 * math.cos(2.0 * theta + 0.5) + 2.5 * math.cos(4.0 * theta + 1.1)
+    return PLATEAU_SCALE * (125.0 + 4.0 * math.cos(2.0 * theta + 0.5) + 2.5 * math.cos(4.0 * theta + 1.1))
 
 
 def new_grid(value=0.0):
@@ -358,38 +409,46 @@ def arc(cx, cy, r, a0, a1, steps):
             for k in range(steps + 1)]
 
 
-RAMP_POINTS = [(-160.0, -412.0), (-285.0, -392.0), (-355.0, -330.0), (-372.0, -245.0), (-335.0, -185.0),
-               (-245.0, -165.0), (-160.0, -145.0), (-104.0, -104.0), (-85.0, -85.0)]
+RAMP_ARRIVE_DEG = -150.0
+RAMP_REACH_R = 135.0
+RAMP_END_R = 108.0
+RAMP_START = (-325.0, -425.0)
+RAMP_R1 = 60.0
+RAMP_X = -385.0
+RAMP_R2 = 150.0
+RAMP_FLAT_M = 6.0
 
 
 def ramp_polyline():
-    """The ramp's uniform Catmull-Rom centreline sampled with steps <= 2 m, and the index of A7."""
-    p = RAMP_POINTS
-    n = len(p)
-    tangents = []
-    for i in range(n):
-        if i == 0:
-            tangents.append((p[1][0] - p[0][0], p[1][1] - p[0][1]))
-        elif i == n - 1:
-            tangents.append((p[n - 1][0] - p[n - 2][0], p[n - 1][1] - p[n - 2][1]))
-        else:
-            tangents.append(((p[i + 1][0] - p[i - 1][0]) / 2.0, (p[i + 1][1] - p[i - 1][1]) / 2.0))
-    out = [p[0]]
-    a7 = 0
-    for i in range(n - 1):
-        (x0, y0), (x1, y1) = p[i], p[i + 1]
-        (mx0, my0), (mx1, my1) = tangents[i], tangents[i + 1]
-        steps = int(math.ceil(math.hypot(x1 - x0, y1 - y0) * 1.3 / 2.0)) + 1
-        for k in range(1, steps + 1):
-            t = k / steps
-            h00 = 2 * t ** 3 - 3 * t ** 2 + 1
-            h10 = t ** 3 - 2 * t ** 2 + t
-            h01 = -2 * t ** 3 + 3 * t ** 2
-            h11 = t ** 3 - t ** 2
-            out.append((h00 * x0 + h10 * mx0 + h01 * x1 + h11 * mx1, h00 * y0 + h10 * my0 + h01 * y1 + h11 * my1))
-        if i == 6:
-            a7 = len(out) - 1
-    return out, a7
+    ar = math.radians(RAMP_ARRIVE_DEG)
+    ux, uy = math.cos(ar), math.sin(ar)
+    hx, hy = -ux, -uy
+    a7 = (RAMP_REACH_R * ux, RAMP_REACH_R * uy)
+    a8 = (RAMP_END_R * ux, RAMP_END_R * uy)
+    t = (a7[0] - RAMP_X) / hx
+    iy = a7[1] - t * hy
+    delta = math.pi / 2.0 - math.atan2(hy, hx)
+    t2 = RAMP_R2 * math.tan(delta / 2.0)
+    s2y = iy - t2
+    c1 = (RAMP_START[0], RAMP_START[1] + RAMP_R1)
+    c2 = (RAMP_X + RAMP_R2, s2y)
+
+    def arc_pts(c, r, a0, a1):
+        n = int(math.ceil(abs(a1 - a0) * r))
+        return [(c[0] + r * math.cos(a0 + (a1 - a0) * k / n), c[1] + r * math.sin(a0 + (a1 - a0) * k / n))
+                for k in range(n + 1)]
+
+    def line_pts(a, b):
+        n = max(1, int(math.ceil(math.hypot(b[0] - a[0], b[1] - a[1]))))
+        return [(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n) for k in range(n + 1)]
+
+    out = arc_pts(c1, RAMP_R1, -math.pi / 2.0, -math.pi)
+    out += line_pts(out[-1], (RAMP_X, s2y))[1:]
+    out += arc_pts(c2, RAMP_R2, math.pi, math.pi - delta)[1:]
+    out += line_pts(out[-1], a7)[1:]
+    a7_index = len(out) - 1
+    out += line_pts(a7, a8)[1:]
+    return out, a7_index
 
 
 def arclengths(points):
@@ -496,7 +555,7 @@ def paths():
     the GangwayShape of the two gangways and None for the other ways, which keep the constant
     w and alpha."""
     out = []
-    west = [(-56.0, -425.0, 275.0, 0.0), (-380.0, -425.0, 275.0, 0.0)]
+    west = [(-56.0, -425.0, 275.0, 0.0), (-325.0, -425.0, 275.0, 0.0)]
     east = [(150.0, -425.0), (380.0, -425.0)]
     east += arc(380.0, -380.0, 45.0, -math.pi / 2.0, 0.0, 36)[1:]
     east += [(425.0, -45.0)]
@@ -507,31 +566,31 @@ def paths():
     def chute_z(x):
         if x >= 284.0:
             return 275.0
-        if x <= 130.0:
+        if x <= 117.0:
             return 105.0
-        return 105.0 + 170.0 * (x - 130.0) / 154.0
+        return 105.0 + 170.0 * (x - 117.0) / 167.0
 
     def chute_b(x):
         if x >= 270.0:
             return 0.0
         if x >= 250.0:
             return 3.0 * (270.0 - x) / 20.0
-        if x >= 150.0:
+        if x >= 137.0:
             return 3.0
-        if x <= 130.0:
+        if x <= 117.0:
             return 0.0
-        return 3.0 * (x - 130.0) / 20.0
+        return 3.0 * (x - 117.0) / 20.0
 
-    chute = [(x, 0.0, chute_z(x), chute_b(x)) for x in (289.0, 284.0, 270.0, 250.0, 150.0, 130.0, 115.0)]
+    chute = [(x, 0.0, chute_z(x), chute_b(x)) for x in (289.0, 284.0, 270.0, 250.0, 137.0, 117.0, 102.0)]
     out.append(("chute", chute, 7.5, math.tan(math.radians(80.0)), None))
 
     ramp, a7 = ramp_polyline()
     s = arclengths(ramp)
     s7 = s[a7]
-    out.append(("ramp", [(x, y, 275.0 - 170.0 * min(1.0, s[k] / s7), 0.0) for k, (x, y) in enumerate(ramp)], 12.5,
+    out.append(("ramp", [(x, y, 275.0 - 170.0 * min(1.0, max(0.0, s[k] - RAMP_FLAT_M) / (s7 - RAMP_FLAT_M)), 0.0) for k, (x, y) in enumerate(ramp)], 12.5,
                 math.tan(math.radians(75.0)), None))
 
-    spur = [(45.0, -313.0, 125.0, 0.0), (0.0, -135.0, 105.0, 0.0), (0.0, -110.0, 105.0, 0.0)]
+    spur = [(45.0, -313.0, 125.0, 0.0), (0.0, -123.0, 105.0, 0.0), (0.0, -98.0, 105.0, 0.0)]
     out.append(("spur", spur, 8.0, math.tan(math.radians(55.0)), None))
     others = [(x, y, w + (275.5 - z) / TAN_WALL_MIN) for x, y, z, w in walked_lines(out)]
     others += [(-x, -y, m) for x, y, m in others]
@@ -684,6 +743,61 @@ def raster_path(path, floor, way_mask):
 
 
 # ---- Floor -------------------------------------------------------------------------------------
+
+def outline_gap(x, y):
+    ax, ay = abs(x), abs(y)
+    if ax > OUTLINE_CORNER_C and ay > OUTLINE_CORNER_C:
+        return OUTLINE_CORNER_R - math.hypot(ax - OUTLINE_CORNER_C, ay - OUTLINE_CORNER_C)
+    return min(OUTLINE_HALF - ax, OUTLINE_HALF - ay)
+
+
+def floor_back_slope(floor, ramp_verts):
+    segs = []
+    s_at = arclengths([(v[0], v[1]) for v in ramp_verts])
+    for k in range(len(ramp_verts) - 1):
+        ax, ay, za, _ = ramp_verts[k]
+        bx, by, zb, _ = ramp_verts[k + 1]
+        segs.append((ax, ay, za, bx - ax, by - ay, zb - za, s_at[k], s_at[k + 1] - s_at[k]))
+    total = s_at[-1]
+    beta_n = Noise1(101, int(total / 30.0) + 2)
+    warp = Noise(103, 40)
+    w = 12.5
+    lo, hi = col_range(-430.0, -280.0)
+    for iy, y in half_rows(-430.0, -150.0):
+        row = floor[iy]
+        for ix in range(lo, hi + 1):
+            x = ix - HALF
+            if not inside_outline(x, y):
+                continue
+            best = None
+            for seg in segs:
+                ax, ay, za, dx, dy, dz, s0, ls = seg
+                t = ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)
+                tc = min(1.0, max(0.0, t))
+                ex, ey = x - ax - tc * dx, y - ay - tc * dy
+                d2 = ex * ex + ey * ey
+                if best is None or d2 < best[0]:
+                    best = (d2, tc, seg)
+            _, tc, (ax, ay, za, dx, dy, dz, s0, ls) = best
+            s = s0 + tc * ls
+            if s <= 0.0 or s >= total:
+                continue
+            ln = math.sqrt(dx * dx + dy * dy)
+            nx, ny = -dy / ln, dx / ln
+            rd = (x - ax) * nx + (y - ay) * ny - w
+            if rd <= 0.0:
+                continue
+            gap = outline_gap(ax + tc * dx + w * nx, ay + tc * dy + w * ny)
+            tau = min(1.0, max(0.0, (50.0 - gap) / 15.0))
+            if tau <= 0.0:
+                continue
+            beta = math.radians(38.0 + 12.0 * beta_n(s / 30.0))
+            off = 4.0 * warp(s / 20.0, rd / 15.0) * ss(rd / 10.0)
+            rise = tau * math.tan(beta) * max(0.0, rd - off)
+            v = za + dz * tc + rise
+            if v > row[ix]:
+                row[ix] = v
+
 
 def bowl_seeds():
     seeds = []
@@ -868,6 +982,7 @@ def floor_pre():
     ps = paths()
     for p in ps + [image_path(p) for p in ps]:
         raster_path(p, floor, way)
+    floor_back_slope(floor, [p for p in ps if p[0] == "ramp"][0][1])
     floor_block(floor, serp_rect, serp_z, math.tan(math.radians(80.0)), 280.0,
                 (SERP_X[0], SERP_X[1], SERP_Y[0], SERP_Y[1]))
     floor_block(floor, bastion_rect, lambda qx, qy: bastion_h(qy), math.tan(math.radians(85.0)), 280.0,
@@ -1265,7 +1380,7 @@ UPRIGHT_HALF_M = (2.0, 1.75)
 UPRIGHT_R_M = 0.58
 LINTEL_R_M = 0.5
 RING_STEP_DEG = 0.05
-GATES = [(-135.0, 12.5), (-90.0, 8.0), (0.0, 7.5)]
+GATES = [(-150.0, 12.5), (-90.0, 8.0), (0.0, 7.5)]
 
 
 def ring_point(theta):
@@ -1375,23 +1490,40 @@ def segment_gap(a, b):
                point_seg(b[0][0], b[0][1], a), point_seg(b[1][0], b[1][1], a))
 
 
+RING_WAVE_M = 1.0
+RING_WAVE_SCALE_M = 15.0
+RING_WAVE_TAPER_M = 6.0
+WIDE_GAP_M = (2.0, 3.5)
+WIDE_PER_M = 60.0
+
+
+def ring_spec(a, length):
+    n_wide = max(1, int(length // WIDE_PER_M))
+    best = None
+    n = n_wide + 1
+    while True:
+        spec = [((0.75 + 0.30 * h(i, a, 91)) if i in (0, n - 1) else (0.75 + 0.50 * h(i, a, 91)),
+                 2.0 + 3.0 * h(i, a, 93), 0.10 + 0.30 * h(i, a, 94)) for i in range(n)]
+        wide = sorted({min(n - 2, int((k + 0.2 + 0.6 * h(k, a, 97)) * (n - 1) / n_wide)) for k in range(n_wide)})
+        gaps = [WIDE_GAP_M[0] + (WIDE_GAP_M[1] - WIDE_GAP_M[0]) * h(j, a, 96) if j in wide else spec[j][2]
+                for j in range(n - 1)]
+        need = sum(l for _, l, _ in spec) + sum(spec[j][0] + gaps[j] + spec[j + 1][0] for j in range(n - 1))
+        if need > length:
+            return best
+        if len(wide) == n_wide:
+            best = (spec, gaps, wide)
+        n += 1
+
+
 def ring_stones():
-    """The south ring stones as rock features in the capsule form, and the guard figures
-    (least stone count of an arc, least length scale f, least and largest gap between consecutive
-    stones in m, least and largest gap between an arc's end stone and its gate upright in m,
-    least depth of a stone's underside under the plateau in m).
-    The three arcs run between gate posts (gate_post) in increasing theta: chute image (-180 deg)
-    -> ramp, ramp -> spur, spur -> chute. Stone i of arc a has radius 0.75 + 0.30 h(i, a, 91),
-    nominal axis length 2 + 3 h(i, a, 93) and the gap 0.10 + 0.30 h(i, a, 94) after it. An arc of
-    ring length A between its two edges takes the largest count n whose nominal axis lengths, radii
-    and gaps fit (sum L_i + sum over the first n - 1 stones of r_i + g_i + r_(i+1) <= A), then
-    scales every axis length by f >= 1 so they fill A exactly: the first axis starts at the arc's
-    first edge and the last ends at its second. A stone's axis runs along the chord between the
-    ring curve's points at its two ends, at RING_AXIS_Z_M, except that the first stone's start and
-    the last stone's end are the posts' end points E, which turns an end stone toward its upright
-    where the curve bends past it. A gap is the plan distance of two consecutive axes less both
-    radii. An end stone's cap is RING_POST_M less its radius from the upright's outer face."""
+    """The south ring stones as rock features over the three arcs (Construction "Ring"), and the
+    ring guard's figures (n_min, f_min, gap_min, gap_max, post_min, post_max, sink_min, wide_min,
+    wide_max): the least stone count of an arc (0 when an arc holds none), the least length scale
+    f, the closed joints' least and largest plan gap, the end stones' least and largest plan gap to
+    their uprights, the least sink of a stone's underside under the plateau, and the walk-through
+    joints' least and largest plan gap, all in m."""
     table = ring_table()
+    wave = Noise1(95, int(table[-1] / RING_WAVE_SCALE_M) + 2)
     posts = [(gate_post(theta, w, -1.0), gate_post(theta, w, 1.0)) for theta, w in GATES]
     chute_image = posts[2][1]
     arcs = [((chute_image[0] - 180.0, (-chute_image[1][0], -chute_image[1][1]),
@@ -1399,33 +1531,41 @@ def ring_stones():
             (posts[0][1], GATES[0][0], posts[1][0], GATES[1][0]),
             (posts[1][1], GATES[1][0], posts[2][0], GATES[2][0])]
     features = []
-    n_min, f_min, gap_min, gap_max, post_min, post_max, sink_min = 10 ** 9, 1e18, 1e18, -1e18, 1e18, -1e18, 1e18
+    n_min, f_min = 10 ** 9, 1e18
+    gap_min, gap_max, wide_min, wide_max = 1e18, -1e18, 1e18, -1e18
+    post_min, post_max, sink_min = 1e18, -1e18, 1e18
     for a, (first, first_theta, last, last_theta) in enumerate(arcs):
         sig0 = ring_sigma(table, first[0])
-        length = ring_sigma(table, last[0]) - sig0
-        spec = []
-        while True:
-            i = len(spec)
-            more = spec + [(0.75 + 0.30 * h(i, a, 91), 2.0 + 3.0 * h(i, a, 93), 0.10 + 0.30 * h(i, a, 94))]
-            joints = sum(r0 + g + r1 for (r0, _, g), (r1, _, _) in zip(more, more[1:]))
-            if sum(l for _, l, _ in more) + joints > length:
-                break
-            spec = more
-        n_min = min(n_min, len(spec))
-        if not spec:
+        sig1 = ring_sigma(table, last[0])
+        length = sig1 - sig0
+        got = ring_spec(a, length)
+        if got is None:
+            n_min = 0
             continue
-        joints = sum(r0 + g + r1 for (r0, _, g), (r1, _, _) in zip(spec, spec[1:]))
+        spec, gaps, wide = got
+        n_min = min(n_min, len(spec))
+        joints = sum(spec[j][0] + gaps[j] + spec[j + 1][0] for j in range(len(spec) - 1))
         f = (length - joints) / sum(l for _, l, _ in spec)
         f_min = min(f_min, f)
+
+        def at(sigma):
+            x, y = ring_at(table, sigma)
+            rr = math.hypot(x, y)
+            j = RING_WAVE_M * (2.0 * wave(sigma / RING_WAVE_SCALE_M) - 1.0) * ss(
+                min(sigma - sig0, sig1 - sigma) / RING_WAVE_TAPER_M)
+            return x * (rr + j) / rr, y * (rr + j) / rr
+
         sigma = sig0
         prev = None
-        for i, (r, l, g) in enumerate(spec):
-            p0 = first[1] if i == 0 else ring_at(table, sigma)
-            p1 = last[1] if i == len(spec) - 1 else ring_at(table, sigma + f * l)
+        for i, (r, l, _) in enumerate(spec):
+            p0 = first[1] if i == 0 else at(sigma)
+            p1 = last[1] if i == len(spec) - 1 else at(sigma + f * l)
             if prev is not None:
                 gap = segment_gap(prev[0], (p0, p1)) - prev[1] - r
-                gap_min = min(gap_min, gap)
-                gap_max = max(gap_max, gap)
+                if (i - 1) in wide:
+                    wide_min, wide_max = min(wide_min, gap), max(wide_max, gap)
+                else:
+                    gap_min, gap_max = min(gap_min, gap), max(gap_max, gap)
             prev = ((p0, p1), r)
             ends = []
             if i == 0:
@@ -1442,8 +1582,9 @@ def ring_stones():
                              "tilt_deg": 90,
                              "tilt_toward_deg": round(math.degrees(math.atan2(p1[1] - p0[1], p1[0] - p0[0])), 3)})
             if i + 1 < len(spec):
-                sigma += f * l + r + g + spec[i + 1][0]
-    return features, (n_min, f_min, gap_min, gap_max, post_min, post_max, sink_min)
+                sigma += f * l + r + gaps[i] + spec[i + 1][0]
+    return features, (n_min, f_min, gap_min, gap_max, post_min, post_max, sink_min,
+                      wide_min, wide_max)
 
 
 def _local(cx, cy, yaw_deg, lx, ly):
@@ -1513,6 +1654,9 @@ def gates():
 
 FLOOR_FILL = [0.42, 0.33, 0.24, 1.0]
 FLOOR_FADE = [0.50, 0.49, 0.47, 1.0]
+CEIL_FILL = [0.36, 0.35, 0.33, 1.0]
+CEIL_FADE = [0.30, 0.25, 0.20, 1.0]
+CEIL_FADE_M = (280.0, 360.0)
 FLOOR_FADE_M = (80.0, 260.0)
 CLIFF_Z_M = (170.0, 205.0)
 CLIFF_HALF_M = 4.5
@@ -1523,6 +1667,13 @@ EAST_CLIFF_S = 230.0 + 45.0 * math.pi / 2.0 + 160.0
 CLIFF_SITES = [("west_gangway", (10.0, 17.0, 24.0, 31.0), (0.0, 1.0)),
                ("east_gangway", (EAST_CLIFF_S - 28.0, EAST_CLIFF_S - 20.0, EAST_CLIFF_S, EAST_CLIFF_S + 20.0,
                                  EAST_CLIFF_S + 28.0), (-1.0, 0.0))]
+
+
+def faded_ceiling_fill(z):
+    """The ceiling layer's colour at height z in m: its fill mixed linearly toward its fade colour
+    from the fade's start height to its full height, components rounded to 3 decimals."""
+    t = min(1.0, max(0.0, (z - CEIL_FADE_M[0]) / (CEIL_FADE_M[1] - CEIL_FADE_M[0])))
+    return [round(a + (b - a) * t, 3) for a, b in zip(CEIL_FILL, CEIL_FADE)]
 
 
 def faded_floor_fill(z):
@@ -1595,6 +1746,30 @@ def cliffs(fq, ps):
     return out, (back_min, front_min)
 
 
+WEDGE_DEPTH_M = 5.0
+
+
+def wedge(cq):
+    """The south wedge: one 45-degree-yawed rock box centred at (0, -430) m whose plan apex lies at
+    (0, -425) m, pointing at the team-1 flag; bottom 274 m, top 0.5 m over the highest ceiling sample
+    in its footprint and inside the cave outline (y >= -431 m), rounded up to 0.1 m, so its top is
+    hidden in the ceiling; fill the ceiling layer's faded colour at the box's mid height, the tone of
+    the wall around it."""
+    a = WEDGE_DEPTH_M / math.sqrt(2.0)
+    top = -1e18
+    for iy in range(-436 + HALF, -424 + HALF + 1):
+        y = iy - HALF
+        for ix in range(-6 + HALF, 6 + HALF + 1):
+            x = ix - HALF
+            if abs(x) + abs(y + 430.0) <= 5.5 and y >= -431:
+                top = max(top, cq[iy][ix] / 100.0)
+    top = math.ceil(top * 10.0) / 10.0 + 0.5
+    bottom = 274.0
+    return ({"look": "rock", "fill_color": faded_ceiling_fill((top + bottom) / 2.0),
+             "blocks": [{"kind": "box", "center_mm": [0, -430000, mm((top + bottom) / 2.0)],
+                         "half_mm": [mm(a), mm(a), mm((top - bottom) / 2.0)], "yaw_deg": 45}]})
+
+
 def image_feature(f):
     """The point image of a rock or cliff feature: centres and points at (-x, -y), a capsule's
     tilt heading and a box's yaw turned by 180 degrees; in a block list each block's yaw and tilt
@@ -1646,8 +1821,9 @@ def manifest(features):
     box = {"kind": "box", "center_mm": [0, -366000, 274000], "half_mm": [31000, 4000, 6000], "yaw_deg": 0,
            "top_inset_mm": [0, 0, 0, -10000]}
     box_image = dict(box, center_mm=[0, 366000, 274000], yaw_deg=180)
-    zones = [rect_ccw(-370.0, -56.0, -428.0, -422.0), rect_ccw(-54.0, 38.0, -428.0, -376.0),
-             rect_ccw(152.0, 370.0, -428.0, -422.0)]
+    notch = [[mm(x), mm(y)] for x, y in ((-54.0, -428.0), (-7.0, -428.0), (-7.0, -421.0), (7.0, -421.0),
+                                          (7.0, -428.0), (38.0, -428.0), (38.0, -376.0), (-54.0, -376.0))]
+    zones = [rect_ccw(-310.0, -56.0, -428.0, -422.0), notch, rect_ccw(152.0, 370.0, -428.0, -422.0)]
     spawn = [{"shape": "polygon", "points_mm": z, "team": 1, "z_span_mm": [270000, 285000]} for z in zones]
     spawn += [{"shape": "polygon", "points_mm": image_points(z), "team": 2, "z_span_mm": [270000, 285000]}
               for z in zones]
@@ -1662,9 +1838,9 @@ def manifest(features):
              "height_line_color": [0.26, 0.20, 0.14, 0.45], "fade_color": FLOOR_FADE,
              "fade_heights_mm": [mm(FLOOR_FADE_M[0]), mm(FLOOR_FADE_M[1])]},
             {"heightmap": NAME + "_layer1.png", "z_zero_mm": 0, "z_step_mm": Z_STEP_MM,
-             "fill_color": [0.36, 0.35, 0.33, 1.0], "grid_color": [0.25, 0.24, 0.22, 0.30],
-             "height_line_color": [0.22, 0.21, 0.19, 0.40], "fade_color": [0.30, 0.25, 0.20, 1.0],
-             "fade_heights_mm": [280000, 360000]},
+             "fill_color": CEIL_FILL, "grid_color": [0.25, 0.24, 0.22, 0.30],
+             "height_line_color": [0.22, 0.21, 0.19, 0.40], "fade_color": CEIL_FADE,
+             "fade_heights_mm": [mm(CEIL_FADE_M[0]), mm(CEIL_FADE_M[1])]},
             {"heightmap": NAME + "_layer2.png", "z_zero_mm": 0, "z_step_mm": Z_STEP_MM,
              "fill_color": [0.36, 0.35, 0.33, 1.0], "grid_color": [0.25, 0.24, 0.22, 0.30],
              "height_line_color": [0.22, 0.21, 0.19, 0.40], "fade_color": [0.30, 0.25, 0.20, 1.0],
@@ -1710,7 +1886,7 @@ def png16_bytes(q):
 
 # ---- Sight lines -------------------------------------------------------------------------------
 
-SPAWN_RECTS = [(-370.0, -56.0, -428.0, -422.0), (-54.0, 38.0, -428.0, -376.0), (152.0, 370.0, -428.0, -422.0)]
+SPAWN_RECTS = [(-310.0, -56.0, -428.0, -422.0), (-54.0, 38.0, -428.0, -376.0), (152.0, 370.0, -428.0, -422.0)]
 
 
 def lattice(x0, x1, y0, y1, step=12.0):
@@ -1852,7 +2028,8 @@ def build():
     features, misses = crystals(fq, cq, stal, cb)
     stones, ring = ring_stones()
     cliff_features, cliff_faces = cliffs(fq, ps)
-    south = stones + gates() + cliff_features
+    wedge_feature = wedge(cq)
+    south = stones + gates() + cliff_features + [wedge_feature]
     los_bastion, los_spawn = sight_lines(fq, cq)
     stats = {"order": order, "clamps": clamps, "min_path": min_path, "misses": misses,
              "minors": 2 * len(stal[4]), "mediums": 2 * len(stal[3]), "crystals": len(features), "ring": ring, "cliff_faces": cliff_faces,
@@ -1873,12 +2050,13 @@ def main():
           "los_spawn_pct {:.2f}, bowl_slope_max_deg {:.1f}, ring_stones {}, lip_tau_mean {:.3f}".format(
               stats["minors"], stats["mediums"], stats["crystals"], stats["min_path"], stats["los_bastion"],
               stats["los_spawn"], stats["bowl_slope"], stats["ring_stones"], stats["lip_tau"]))
-    n_min, f_min, gap_min, gap_max, post_min, post_max, sink_min = stats["ring"]
-    if (n_min < 1 or f_min < 1.0 or gap_min < 0.05 or gap_max > 0.5 or post_min < 0.05 or post_max > 0.4
+    n_min, f_min, gap_min, gap_max, post_min, post_max, sink_min, wide_min, wide_max = stats["ring"]
+    if (n_min < 1 or f_min < 1.0 or gap_min < 0.05 or gap_max > 0.55 or wide_min < 1.8 or wide_max > 3.7
+            or post_min < 0.05 or post_max > 0.4
             or RING_AXIS_Z_M < PLATEAU_Z_M + SUIT_RADIUS_MAX_M or sink_min < 0.05 - 1e-9):
         print("stalactite: refusing to write: ring guard failed (least arc count {}, least scale {:.3f}, "
-              "gaps {:.3f} to {:.3f} m, post gaps {:.3f} to {:.3f} m, axis {:.2f} m, least sink {:.3f} m)".format(
-                  n_min, f_min, gap_min, gap_max, post_min, post_max, RING_AXIS_Z_M, sink_min))
+              "gaps {:.3f} to {:.3f} m, wide {:.3f} to {:.3f} m, post gaps {:.3f} to {:.3f} m, axis {:.2f} m, least sink {:.3f} m)".format(
+                  n_min, f_min, gap_min, gap_max, wide_min, wide_max, post_min, post_max, RING_AXIS_Z_M, sink_min))
         return 1
     if stats["walked"] > 0:
         print("stalactite: refusing to write: walked-line guard failed ({} samples)".format(stats["walked"]))
@@ -1889,7 +2067,7 @@ def main():
     if stats["clamps"] > 0:
         print("stalactite: refusing to write: quantisation guard failed ({} samples)".format(stats["clamps"]))
         return 1
-    if stats["ramp"] > TAN16:
+    if stats["ramp"] > TAN_RAMP:
         print("stalactite: refusing to write: ramp guard failed (steepest step {:.2f} deg)".format(
             math.degrees(math.atan(stats["ramp"]))))
         return 1

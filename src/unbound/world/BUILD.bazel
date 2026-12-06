@@ -1406,6 +1406,7 @@ cc_test(
         "//unbound/kinematics:tuning",
         "//unbound/state:agent",
         "//unbound/state:controls",
+        "//unbound/structure:layer_style",
         "//unbound/structure:structure_primitive",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
