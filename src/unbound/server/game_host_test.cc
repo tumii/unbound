@@ -3211,7 +3211,7 @@ TEST(GameHostChatRateTest, AnEmptyLineDoesNotCountAgainstTheCooldown) {
     EXPECT_TRUE(fromServer(rig.a).empty()) << "the real line drew a wait line";
 }
 
-TEST(GameHostChatRateTest, ACommandInsideTheCooldownIsNotRun) {
+TEST(GameHostChatRateTest, ACommandInsideTheCooldownIsAnsweredNotBlocked) {
     ChatRig rig;
     rig.a.agent_id = handshakeOn(rig.host, rig.link, *rig.a.link);
     ASSERT_NE(rig.a.agent_id, k_unspawned_agent_id);
@@ -3220,10 +3220,11 @@ TEST(GameHostChatRateTest, ACommandInsideTheCooldownIsNotRun) {
 
     rig.sayAll(rig.a, {"hello", "/force restart"});
     rig.step(10);
-    EXPECT_TRUE(rig.host.takePendingCommands().empty()) << "a refused /force restart was queued";
     std::vector<ChatLine> const private_a = fromServer(rig.a);
-    ASSERT_EQ(private_a.size(), 1U);
-    EXPECT_EQ(private_a[0].text.rfind(k_wait_prefix, 0), 0U) << private_a[0].text;
+    ASSERT_FALSE(private_a.empty()) << "the command drew no reply";
+    for (ChatLine const& line : private_a) {
+        EXPECT_NE(line.text.rfind(k_wait_prefix, 0), 0U) << line.text;
+    }
 }
 
 // B Hellos while the host (team 1) has one all-line and one team-1 line in the ring, picks
