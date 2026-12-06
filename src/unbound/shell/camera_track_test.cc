@@ -1080,7 +1080,8 @@ TEST(CameraTrackShotMapTest, AnOrbitEyeBehindTheWallIsPulledToTheAgentsSide) {
     ASSERT_TRUE(clear(map, centre));
     auto const raw = cameraTrackShot(t, 0, {agent}, {}, tickFromNanos(0), 0.0, k_default_fov);
     ASSERT_TRUE(raw.has_value());
-    ASSERT_GT(raw->pose.position_mm.y, 0.0);  // the authored eye stands north of the wall
+    // the authored eye stands north of the wall
+    ASSERT_GT(raw->pose.position_mm.y, 0.0);
     ASSERT_TRUE(clear(map, raw->pose.position_mm));
     auto const shot =
         cameraTrackShot(t, 0, {agent}, {}, tickFromNanos(0), 0.0, k_default_fov, &map);
@@ -1132,7 +1133,8 @@ TEST(CameraTrackShotMapTest, ABlendFromAClippedFollowStartsOnTheClippedEye) {
     ASSERT_TRUE(follow_shot.has_value());
     Vec3d const clipped_eye = follow_shot->pose.position_mm;
     Vec3d const eye = followPoint(agents.front(), {0.0, 3000.0, 1200.0});
-    ASSERT_GT(std::sqrt(dot(clipped_eye - eye, clipped_eye - eye)), 1.0);  // it was clipped
+    // it was clipped
+    ASSERT_GT(std::sqrt(dot(clipped_eye - eye, clipped_eye - eye)), 1.0);
     Vec3d const target = followPoint(agents.front(), {0.0, 0.0, 1200.0});
 
     Vec3d const pose_eye{4000.0, -6000.0, 2000.0};

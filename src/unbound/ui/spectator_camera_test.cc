@@ -1102,13 +1102,15 @@ TEST(FlyToTest, ATargetThatStopsLowersTheSpeedByAtMostAccelPerStep) {
     FlyTo fly_to;
     CameraPose current;
     CameraPose target{{1000.0, 0.0, 0.0}, 0.0, 0.0};
-    double prev_cap = 0.0;  // the brake term at the start of the last step
+    // the brake term at the start of the last step
+    double prev_cap = 0.0;
     for (int i = 0; i < 60 * 5; ++i) {
         target.position_mm.x += target_speed * 1000.0 * dt;
         prev_cap = brakeCap(tuning, current, target);
         current = fly_to.step(current, target, tuning, dt).pose;
     }
-    ASSERT_GT(fly_to.speedMps(), target_speed / 2.0);  // the chase runs at about the target's pace
+    // the chase runs at about the target's pace
+    ASSERT_GT(fly_to.speedMps(), target_speed / 2.0);
 
     double prev_speed = fly_to.speedMps();
     for (int i = 0; i < 60 * 5; ++i) {
@@ -1133,7 +1135,8 @@ TEST(FlyToTest, AfterResetTheFirstStepHasNoClosingSpeedFromALongChase) {
     }
     fly_to.reset();
     double const d = 10.0;
-    double const big_dt = 1.0;  // accel × dt well above the brake cap at d
+    // accel × dt well above the brake cap at d
+    double const big_dt = 1.0;
     (void)fly_to.step(CameraPose{}, CameraPose{{d, 0.0, 0.0}, 0.0, 0.0}, tuning, big_dt);
     EXPECT_LE(fly_to.speedMps(), std::sqrt(2.0 * tuning.flyto_accel_mps2 * d / 1000.0) + k_eps);
 }
