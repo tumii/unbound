@@ -522,6 +522,142 @@ TEST(EventLogFromTest, CapsAtMaxVisibleLines) {
     EXPECT_EQ(log.size(), k_event_log_max_visible);
 }
 
+// -- eventLogFrom: a same-arrival run of bot team joins folds into one line -----------------
+
+MatchEventTag makeTeamJoinTag(std::uint64_t subject_agent, std::uint8_t team,
+                              std::int64_t received_at_ns) {
+    MatchEventData event;
+    event.kind = MatchEventKind::k_team_joined;
+    event.subject_agent = subject_agent;
+    event.winner_team = team;
+    return MatchEventTag{event, received_at_ns};
+}
+
+// `count` bot joins (agents first_agent..) of `team`, all received at `received_at_ns`.
+void appendBotJoins(std::vector<MatchEventTag>* events, std::uint64_t first_agent, int count,
+                    std::uint8_t team, std::int64_t received_at_ns) {
+    for (int i = 0; i < count; ++i)
+        events->push_back(
+            makeTeamJoinTag(first_agent + static_cast<std::uint64_t>(i), team, received_at_ns));
+}
+
+std::vector<HudAnnouncement> logAt(std::vector<MatchEventTag> const& events,
+                                   std::vector<AgentIdentity> const& roster, std::int64_t now_ns) {
+    return eventLogFrom(events, roster, {}, {}, {}, 0, 0, render::SpeedUnit::k_kmh, now_ns,
+                        ColorPalette{});
+}
+
+std::string foldedText(int count, std::uint8_t team) {
+    return std::to_string(count) + " bots joined " + std::string(k_team_names[team]);
+}
+
+constexpr std::int64_t k_arrival_ns = 1'000'000'000;
+
+TEST(EventLogFromBotFoldTest, SixteenBotJoinsOfOneTeamAndArrivalAreOneNeutralLine) {
+    std::vector<MatchEventTag> events;
+    appendBotJoins(&events, 10, 16, 1, k_arrival_ns);
+    std::vector<HudAnnouncement> const log = logAt(events, {}, k_arrival_ns);
+    ASSERT_EQ(log.size(), 1u);
+    EXPECT_EQ(concatText(log[0]), foldedText(16, 1));
+    ASSERT_FALSE(log[0].segments.empty());
+    EXPECT_EQ(log[0].segments.back().glyph, render::FeedGlyph::k_blank);
+    EXPECT_EQ(log[0].tone, AnnouncementTone::k_neutral);
+}
+
+TEST(EventLogFromBotFoldTest, TheFoldedTextSegmentIsUntinted) {
+    std::vector<MatchEventTag> events;
+    appendBotJoins(&events, 10, 3, 2, k_arrival_ns);
+    std::vector<HudAnnouncement> const log = logAt(events, {}, k_arrival_ns);
+    ASSERT_EQ(log.size(), 1u);
+    for (HudTextSegment const& s : log[0].segments) {
+        if (s.glyph == render::FeedGlyph::k_none) EXPECT_FALSE(s.color.has_value()) << s.text;
+    }
+}
+
+TEST(EventLogFromBotFoldTest, TeamZeroIsNamedMerc) {
+    std::vector<MatchEventTag> events;
+    appendBotJoins(&events, 10, 2, 0, k_arrival_ns);
+    std::vector<HudAnnouncement> const log = logAt(events, {}, k_arrival_ns);
+    ASSERT_EQ(log.size(), 1u);
+    EXPECT_EQ(concatText(log[0]), foldedText(2, 0));
+}
+
+TEST(EventLogFromBotFoldTest, TwoBotJoinsFoldAndOneKeepsTheOrdinaryLine) {
+    std::vector<MatchEventTag> two;
+    appendBotJoins(&two, 10, 2, 1, k_arrival_ns);
+    std::vector<HudAnnouncement> const folded = logAt(two, {}, k_arrival_ns);
+    ASSERT_EQ(folded.size(), 1u);
+    EXPECT_EQ(concatText(folded[0]), foldedText(2, 1));
+
+    std::vector<MatchEventTag> one;
+    appendBotJoins(&one, 10, 1, 1, k_arrival_ns);
+    std::vector<HudAnnouncement> const single = logAt(one, {}, k_arrival_ns);
+    ASSERT_EQ(single.size(), 1u);
+    EXPECT_EQ(single[0].segments.size(), logAt({two[0]}, {}, k_arrival_ns)[0].segments.size());
+    EXPECT_EQ(concatText(single[0]).find(" bots joined "), std::string::npos);
+}
+
+TEST(EventLogFromBotFoldTest, AHumanBetweenTwoBotJoinsKeepsThreeLines) {
+    std::uint64_t const human = 50;
+    std::vector<AgentIdentity> const roster = {AgentIdentity{.agent_id = human, .name = "Ann"}};
+    std::vector<MatchEventTag> events;
+    appendBotJoins(&events, 10, 1, 1, k_arrival_ns);
+    events.push_back(makeTeamJoinTag(human, 1, k_arrival_ns));
+    appendBotJoins(&events, 11, 1, 1, k_arrival_ns);
+    std::vector<HudAnnouncement> const log = logAt(events, roster, k_arrival_ns);
+    ASSERT_EQ(log.size(), 3u);
+    for (HudAnnouncement const& line : log)
+        EXPECT_EQ(concatText(line).find(" bots joined "), std::string::npos) << concatText(line);
+}
+
+TEST(EventLogFromBotFoldTest, AdjacentRunsOfDifferentTeamsFoldSeparately) {
+    std::vector<MatchEventTag> events;
+    appendBotJoins(&events, 10, 3, 1, k_arrival_ns);
+    appendBotJoins(&events, 20, 2, 2, k_arrival_ns);
+    std::vector<HudAnnouncement> const log = logAt(events, {}, k_arrival_ns);
+    ASSERT_EQ(log.size(), 2u);
+    std::vector<std::string> texts = {concatText(log[0]), concatText(log[1])};
+    std::sort(texts.begin(), texts.end());
+    std::vector<std::string> expected = {foldedText(3, 1), foldedText(2, 2)};
+    std::sort(expected.begin(), expected.end());
+    EXPECT_EQ(texts, expected);
+}
+
+TEST(EventLogFromBotFoldTest, SameTeamAtDifferentArrivalsIsNotFolded) {
+    std::vector<MatchEventTag> events;
+    appendBotJoins(&events, 10, 1, 1, k_arrival_ns);
+    appendBotJoins(&events, 11, 1, 1, k_arrival_ns + 1);
+    std::vector<HudAnnouncement> const log = logAt(events, {}, k_arrival_ns + 1);
+    ASSERT_EQ(log.size(), 2u);
+    for (HudAnnouncement const& line : log)
+        EXPECT_EQ(concatText(line).find(" bots joined "), std::string::npos) << concatText(line);
+}
+
+TEST(EventLogFromBotFoldTest, BotJoinsToSpectatorsAreNotFolded) {
+    std::vector<MatchEventTag> events;
+    appendBotJoins(&events, 10, 3, k_spectator_team, k_arrival_ns);
+    std::vector<HudAnnouncement> const log = logAt(events, {}, k_arrival_ns);
+    ASSERT_EQ(log.size(), 3u);
+    for (HudAnnouncement const& line : log)
+        EXPECT_EQ(concatText(line).find(" bots joined "), std::string::npos) << concatText(line);
+}
+
+TEST(EventLogFromBotFoldTest, TheFoldTakesOneSlotBeforeTheVisibleCap) {
+    std::vector<MatchEventTag> events;
+    appendBotJoins(&events, 10, 12, 1, k_arrival_ns);
+    for (std::uint64_t i = 0; i < 3; ++i) {
+        MatchEventData kill;
+        kill.kind = MatchEventKind::k_kill;
+        kill.subject_agent = 100 + i;
+        kill.other_agent = 200 + i;
+        events.push_back(MatchEventTag{kill, k_arrival_ns});
+    }
+    ASSERT_GE(k_event_log_max_visible, 4u) << "test setup: the cap must leave room for 4 lines";
+    std::vector<HudAnnouncement> const log = logAt(events, {}, k_arrival_ns);
+    ASSERT_EQ(log.size(), 4u);
+    EXPECT_EQ(concatText(log.back()), foldedText(12, 1)) << "the fold is the oldest line";
+}
+
 // A kill line's weapon segment (ui::TextSegment::tint == k_weapon)
 // resolves to weaponHue(tint_value)'s own r, g, b bytes, not the line's own tone colour.
 TEST(EventLogFromTest, AKillLinesWeaponSegmentResolvesToTheWeaponsColour) {

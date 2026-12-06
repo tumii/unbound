@@ -219,10 +219,39 @@ std::vector<HudAnnouncement> eventLogFrom(
     std::vector<PlayerScore> const& stats, std::uint64_t viewer_agent, std::uint8_t viewer_team,
     render::SpeedUnit speed_unit, std::int64_t now_ns, ColorPalette const& palette) {
     std::vector<HudAnnouncement> out;
-    for (MatchEventTag const& tag : events) {
+    auto const is_bot_join = [&roster](MatchEventTag const& tag) {
+        return tag.event.kind == MatchEventKind::k_team_joined &&
+               tag.event.winner_team != k_spectator_team &&
+               findTag(roster, tag.event.subject_agent) == nullptr;
+    };
+    for (std::size_t first = 0; first < events.size();) {
+        MatchEventTag const& tag = events[first];
         double const age_s = static_cast<double>(now_ns - tag.received_at_ns) / 1e9;
         std::string_view const flag_team_name =
             tag.event.winner_team <= k_max_teams ? k_team_names[tag.event.winner_team] : "";
+        std::size_t run_end = first + 1;
+        if (is_bot_join(tag)) {
+            while (run_end < events.size() && is_bot_join(events[run_end]) &&
+                   events[run_end].event.winner_team == tag.event.winner_team &&
+                   events[run_end].received_at_ns == tag.received_at_ns) {
+                ++run_end;
+            }
+        }
+        std::size_t const run_length = run_end - first;
+        first = run_end;
+        if (run_length >= 2) {
+            double const run_alpha = eventLogAlpha(age_s);
+            if (run_alpha <= 0.0) continue;
+            EventLogLine const folded{
+                {TextSegment{std::to_string(run_length) + " bots joined " +
+                             std::string(flag_team_name)},
+                 TextSegment{std::string(), 0, SegmentTint::k_none, 0, render::FeedGlyph::k_blank}},
+                AnnouncementTone::k_neutral};
+            out.push_back(HudAnnouncement{
+                toHudSegments(folded.segments, roster, others, stats, palette, true), folded.tone,
+                static_cast<float>(run_alpha)});
+            continue;
+        }
         std::string const subject_name =
             nameFor(tag.event.subject_agent, roster, others, bot_suit_memory);
         std::string const other_name =
