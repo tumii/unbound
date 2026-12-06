@@ -10,8 +10,9 @@ Both scripts capture with the config directory `generated/advent/02/config`, whi
   It records each route with `scene_replay`, checks the grab and capture times against the edit list, captures with the route's track, muxes and cuts.
 - `feature_katabatic_ta.track`, `feature_raindance_t1.track`, `feature_dangerous_crossing_t2.track`: the camera of each route capture.
   A shot that keeps the bot and the flag in frame at the grab, a raised follow shot with the carried flag beside the path for the run home, a follow shot with the home flag ahead at the capture, and the normal third-person replay camera where a follow shot would sit inside walls.
+  Raindance: a fixed orbit south-west of the bot through the grab, the run-home follow shot, a fixed orbit north-east of the bot through the capture.
 - `feature_edit.json`: the `clip_edit` list of the feature section, three clips per route.
-  About 1 s through the grab with sound, the run home sped up to about 0.75 s, and about 1 s through the capture with sound. Raindance's capture clip is 0.38 s of video and a 0.52 s held still of capture frame 1197 (two frames after the capture), because the bot then runs into the base and out of every shot; dangerous crossing skips the 0.66 s before its capture clip, where the replay camera loses the bot.
+  About 1 s through the grab with sound, the run home sped up to about 0.7 s, and about 1 s through the capture with sound. Raindance's capture clip ends 0.18 s after the capture, because the bot then flies into the tower and the orbit's eye follows it inside 0.2 s after the capture; dangerous crossing skips the 0.66 s before its capture clip, where the replay camera loses the bot.
 - `gameplay.sh`: makes `generated/advent/02/gameplay.mp4` (8.05 s, 483 frames) from two match replays in the main checkout's `replays/`.
   It captures three midair disc kills with the four tracks, muxes and joins them: two quick kills, then the 90 m disc ride.
 - `gameplay_q2.track`, `gameplay_q1.track`: the quick kills, in the order they play.
@@ -38,7 +39,7 @@ Each opens a hidden window and needs a display. `RB` and `RC` are `replays/20261
 
 ```sh
 ./play --config-dir C --replay O/katabatic_ta.ubreplay --capture O/cap_katabatic_ta --capture-view third --capture-hud video --capture-track H/feature_katabatic_ta.track --capture-from 70000 --capture-to 95440
-./play --config-dir C --replay O/raindance_t1.ubreplay --capture O/cap_raindance_t1 --capture-view third --capture-hud video --capture-track H/feature_raindance_t1.track --capture-from 23570 --capture-to 44090
+./play --config-dir C --replay O/raindance_t1.ubreplay --capture O/cap_raindance_t1 --capture-view third --capture-hud video --capture-track H/feature_raindance_t1.track --capture-from 22340 --capture-to 43820
 ./play --config-dir C --replay O/dangerous_crossing_t2.ubreplay --capture O/cap_dangerous_crossing_t2 --capture-view third --capture-hud video --capture-track H/feature_dangerous_crossing_t2.track --capture-from 38380 --capture-to 65690
 ./play --config-dir C --replay RC --capture O/cap_gameplay_q2 --capture-from 216390 --capture-to 218410 --capture-track H/gameplay_q2.track --capture-hud killfeed
 ./play --config-dir C --replay RB --capture O/cap_gameplay_q1 --capture-from 330110 --capture-to 332120 --capture-track H/gameplay_q1.track --capture-hud killfeed
@@ -62,7 +63,7 @@ still feature 185 feature_05_raindance_approach
 still feature 202 feature_06_raindance_grab
 still feature 212 feature_07_raindance_after_grab
 still feature 280 feature_08_raindance_before_capture
-still feature 300 feature_09_raindance_capture_still
+still feature 315 feature_09_raindance_after_capture
 still feature 345 feature_10_dangerous_crossing_approach
 still feature 372 feature_11_dangerous_crossing_grab
 still feature 440 feature_12_dangerous_crossing_before_capture
@@ -83,7 +84,7 @@ still gameplay 429 gameplay_13_clip_b_blast
 still gameplay 482 gameplay_14_clip_b_last
 ```
 
-In `feature.mp4` each route takes 160 frames: katabatic 0 to 159, raindance 160 to 319 (its held still from 289), dangerous crossing 320 to 479.
+In `feature.mp4` each route takes 160 frames: katabatic 0 to 159, raindance 160 to 319 (grab at about frame 202, capture at about 309), dangerous crossing 320 to 479.
 In `gameplay.mp4` the quick kills are frames 0 to 109 and 110 to 218 (the fixed camera from 36 and 146), the lead-in 219 to 312, the disc ride 313 to 400, the orbit 401 to 418, the held camera before the blast 419 to 428 and with the blast 429 to 482.
 `clip_edit` trims with ffmpeg's `trim=start:end`, which keeps the source frames whose timestamps fall in [in, out), so a clip can come out a frame longer or shorter than its length: the lead-in's 1567 ms are 94.02 frames and give 94, the quick kills' 1820 and 1810 ms are 109.2 and 108.6 frames and give 110 and 109. The section has 483 frames (8.05 s) where the edit list's 8030 ms are 481.8.
 A frame n of clip B's capture is frames 313 + 2n and 314 + 2n up to n = 57, and 303 + 2n and 304 + 2n from n = 63.
