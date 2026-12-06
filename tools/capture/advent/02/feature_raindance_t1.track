@@ -1,4 +1,5 @@
 # raindance_t1 route bot (agent 0): grab 23740, capture 43220.
+# ISSUE 26-12-06-27 the capture tail is 0.18 s; the bot flies through the tower door
 # The bot comes in from the west at about 50 m/s and takes the flag on top of the stand. A fixed
 # orbit 10 m out and 3 m up, south-west of the bot, keeps the bot and the flag in one frame
 # through the grab.

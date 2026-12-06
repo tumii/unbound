@@ -1842,6 +1842,7 @@ std::optional<ScoreFlagTexts> scoreFlagTexts(ColorPalette const& palette,
 }
 
 // ISSUE 26-09-15-03 CTF flag highlight, score bar and carried-flag art
+// ISSUE 26-12-06-29 the score digit lags a flag capture
 void drawScoreElement(HudState const& hud_state, ColorPalette const& palette,
                       render::HudRect const& rect, render::HudElement const& e) {
     MatchHudView const& match = *hud_state.match;

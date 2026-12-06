@@ -18,6 +18,7 @@
 // flag's frame, and the skin and glow it is drawn with. The cloth is drawn apart. Pure.
 namespace unbound::render3d {
 
+/// \todo ISSUE 26-12-06-28 A flag grabbed at speed hangs metres behind its carrier
 /// \brief Side (mm) of the square section of a MERC flag's glowing edge strips.
 inline constexpr float k_merc_flag_edge_mm = 6.0f;
 /// \brief Radius (mm) of the ball on top of a MERC flag's T.
