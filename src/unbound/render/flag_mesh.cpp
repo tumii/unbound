@@ -228,6 +228,8 @@ void makeCoreSkin(EntityMeshData& mesh, MeshAxis skin_axis) {
     return buildFacetedSolid(faces);
 }
 
+// ISSUE 26-12-06-04 a carried flag seen close up draws as a large pure-white rectangle (locus
+// unconfirmed)
 /// \brief DEEP's flag: a round rod, telescoping ringed bar arms, chevron plates on the joint; its
 ///   round tubes sized at `quality`.
 [[nodiscard]] EntityMeshData buildDeepFlag(render::MeshQuality quality) {
