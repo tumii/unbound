@@ -116,7 +116,10 @@ cc_library(
     srcs = ["bot_roster.cpp"],
     hdrs = ["bot_roster.hpp"],
     visibility = ["//visibility:public"],
-    deps = ["//unbound/common:suit"],
+    deps = [
+        "//unbound/common:suit",
+        "//unbound/game:bot_limit",
+    ],
 )
 
 cc_test(

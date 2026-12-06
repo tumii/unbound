@@ -13,6 +13,17 @@ package(default_visibility = [
 ])
 
 cc_library(
+    name = "bot_limit",
+    hdrs = ["bot_limit.hpp"],
+)
+
+cc_library(
+    name = "team_playable",
+    hdrs = ["team_playable.hpp"],
+    deps = [":game_mode"],
+)
+
+cc_library(
     name = "arm",
     hdrs = ["arm.hpp"],
     deps = [
