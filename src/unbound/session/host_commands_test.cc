@@ -793,7 +793,8 @@ TEST_F(HostCommandsTest, EveryCommandRefreshesTheBotCountTheChatParserSees) {
     (void)run(CastVoteCommand{.agent_id = k_ego_agent_id, .yes = true});
     (void)localLines();
     m_host.postLocalChat(ChatScope::k_all, "/force bot spawn 1 2");
-    EXPECT_TRUE(contains(localLines(), botLimitLine(k_max_bots - 1)));
+    EXPECT_TRUE(contains(localLines(), "bot limit is " + std::to_string(k_max_bots) + " (" +
+                                           std::to_string(k_max_bots - 1) + " present or queued)"));
 }
 
 TEST_F(HostCommandsTest, RecordStartRefreshesTheRecordingStatusTheChatParserSees) {
@@ -816,7 +817,8 @@ TEST_F(HostCommandsTest, AFailedMapLoadStillRefreshesTheFacts) {
     (void)run(ChangeMapCommand{.stem = "no_such_map_anywhere", .mode = std::nullopt});
     (void)localLines();
     m_host.postLocalChat(ChatScope::k_all, "/force bot spawn 1 2");
-    EXPECT_TRUE(contains(localLines(), botLimitLine(k_max_bots - 1)));
+    EXPECT_TRUE(contains(localLines(), "bot limit is " + std::to_string(k_max_bots) + " (" +
+                                           std::to_string(k_max_bots - 1) + " present or queued)"));
 }
 
 // --- Smoke: a mode change keeps a joiner's team -------------------------------------------
