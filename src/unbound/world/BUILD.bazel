@@ -666,6 +666,18 @@ cc_test(
 )
 
 cc_test(
+    name = "chat_line_rated_test",
+    srcs = ["chat_line_rated_test.cc"],
+    deps = [
+        ":chat",
+        ":chat_command",
+        ":chat_line_rated",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "chat_rate_test",
     srcs = ["chat_rate_test.cc"],
     deps = [
