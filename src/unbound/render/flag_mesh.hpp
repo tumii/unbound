@@ -2,6 +2,8 @@
 
 #pragma once
 
+#include <SDL3/SDL.h>
+
 #include <array>
 
 #include "src/unbound/render/entity_vertex.hpp"
@@ -144,6 +146,29 @@ inline constexpr float k_deep_flag_chevron_thickness_mm = 12.0f;
             return render::k_glow_peak_telescope_ring;
     }
     return 0.0f;
+}
+
+/// \brief The share of the team effect colour a flag's patch is drawn in (`flagPatchColor`):
+///   dark, so the lit colour stays small under the patch's emissive term. Engineering.
+inline constexpr float k_flag_patch_shade = 0.25f;
+
+/// \brief The emissive peak a flag's patch is drawn with: below the bloom threshold, so the
+///   patch is self-lit in its hue and draws no halo. Engineering.
+inline constexpr float k_glow_peak_flag_patch = 0.75f;
+static_assert(k_flag_patch_shade + k_glow_peak_flag_patch <= render::k_bloom_threshold,
+              "a flag patch neither clips nor blooms");
+
+/// \brief The colour a flag's patch is drawn in: `effect` with RGB scaled by
+///   `k_flag_patch_shade`, alpha kept. Pure. A black `effect` stays black (and then glows not
+///   at all).
+/// \detail The entity shader adds `color.rgb / max(color.rgb) * glow` to the lit colour. Drawn
+///   in this shade with glow `k_glow_peak_flag_patch`, under flat lighting each channel is
+///   `effect_i / max(effect) * (k_flag_patch_shade * max(effect) * L + k_glow_peak_flag_patch)`
+///   with L in [0.65, 1]. That is at most 1 by the static_assert, so the output has the exact
+///   ratio between channels of `effect`, clips no channel and never blooms.
+[[nodiscard]] constexpr SDL_FColor flagPatchColor(SDL_FColor effect) {
+    return SDL_FColor{effect.r * k_flag_patch_shade, effect.g * k_flag_patch_shade,
+                      effect.b * k_flag_patch_shade, effect.a};
 }
 
 }  // namespace unbound::render3d
