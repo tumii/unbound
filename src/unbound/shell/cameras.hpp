@@ -336,7 +336,9 @@ void followFromHud(CameraState& state, std::uint64_t agent_id);
 ///     spectatorTargets (the ego included in debug spectate), the queued keys apply in pressed
 ///     order (team steps keep
 ///     the follow view when on an agent, as followFromHud defines it, else first person; they fly
-///     with Shift, else cut; top view; the follow views; free <-> back to the last or next agent;
+///     with Shift, else cut; top view; the follow views; free <-> back to the last followed agent,
+///     or the next spectatable when it is gone, at once (no glide) in followView(), the remembered
+///     follow view;
 ///     next), then, only while spectating (not in debug spectate), a click ray in top or free-fly
 ///     mode flies to the agent it picks. The queue is cleared every call.
 /// \todo ISSUE 26-08-04-02 2D backend gaps: spectator camera and marker beams
