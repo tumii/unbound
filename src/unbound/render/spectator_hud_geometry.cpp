@@ -169,6 +169,15 @@ TimelineLayout timelineLayout(HudRect const& rect, double fraction) {
     return layout;
 }
 
+HudPoint timelineLabelOrigin(float marker_x, float label_w, float label_h, HudRect const& rect,
+                             float display_w, float display_h) {
+    float const x =
+        std::clamp(marker_x - label_w * 0.5f, 0.0f, std::max(0.0f, display_w - label_w));
+    float const above = rect.y - k_timeline_label_gap_px - label_h;
+    float const y = above >= 0.0f ? above : rect.y + rect.h + k_timeline_label_gap_px;
+    return HudPoint{.x = x, .y = std::clamp(y, 0.0f, std::max(0.0f, display_h - label_h))};
+}
+
 std::array<HudRect, 5> transportButtons(HudRect const& rect) {
     float const side = std::min(rect.h, rect.w / 5.0f);
     float const x0 = rect.x + (rect.w - 5.0f * side) / 2.0f;

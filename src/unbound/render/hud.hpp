@@ -156,9 +156,14 @@ void drawProfilePanel(HudState const& hud_state, int display_w, int display_h);
 ///   and of the duration right of it, and one tick per `playback->markers` entry (when non-null)
 ///   in the rect's top third, coloured by kind, filled when exact and outlined otherwise; the
 ///   marker under the mouse (`markerUnderCursor`, mouse inside the rect's rows and within
-///   `k_marker_hit_px` of the bar's span) draws wider with its label above the rect, clamped
-///   inside the display; the five transport buttons ("-30", "-5", play triangle while
-///   paused or pause bars while playing, "+5", "+30"); the speed dial's "-", "<percent> %", "+".
+///   `k_marker_hit_px` of the bar's span) draws wider with its label placed by
+///   `render::timelineLabelOrigin` (above the rect, below it when there is no room above); the five
+///   transport buttons ("-30", "-5", play triangle while paused or pause bars while playing, "+5",
+///   "+30"); the speed dial's "-", "<percent> %", "+". `queue` requires `hud_state.match != nullptr
+///   && match->show && match->spectating`: a backdrop (bg, border) and one centred line in `color`,
+///   clipped to the rect, "in queue:
+///   #<queue_position>" when queue_position > 0 else "spectating", followed by " | up next:
+///   <up_next_name>" when that is non-empty.
 ///   `voice_timers` (gated on `gameplay_hud`) draws the rows of `hud_state.offense_timers` or
 ///   `defense_timers` (by `timers`) as one-line rows top-down in their given order (soonest end
 ///   first), in a box at the rect's x, y and width as tall as its rows (`font_px + 3` per row,
@@ -207,7 +212,8 @@ void drawHudLayout(HudState const& hud_state, ColorPalette const& palette, float
 ///   spectator_layout)) && match != nullptr && match->show`. compass: `world_hud &&
 ///   has_player_state && compass_yaw_rad && flags != nullptr && !slice_view` (hidden in every
 ///   clamped-slice frame, 2D backend and 3D side view alike). player_list: `world_hud &&
-///   spectator_rows != nullptr`. timeline/transport/speed_dial: `world_hud && playback != nullptr
+///   spectator_rows != nullptr`. queue: `match != nullptr && match->show && match->spectating`.
+///   timeline/transport/speed_dial: `world_hud && playback != nullptr
 ///   && playback->active`. eventlog: `gameplay_hud || world_hud`. Every other type (panel,
 ///   weapons, debug_vectors, announce, chat, voice_timers): `gameplay_hud`. `drawHudLayout` applies
 ///   this gate around two rules of its own: it never draws a `chat` element, and a `panel` with a

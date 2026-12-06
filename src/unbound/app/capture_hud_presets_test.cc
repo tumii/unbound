@@ -44,6 +44,12 @@ TEST(CaptureHudPresetsTest, NoPresetHoldsNoSpectatorElement) {
     EXPECT_TRUE(layout.elements.empty());
 }
 
+TEST(CaptureHudPresetsTest, NoPresetIsACleanPictureAndTheOthersAreNot) {
+    EXPECT_FALSE(render::hasEnabledElement(presetLayout("no")));
+    EXPECT_TRUE(render::hasEnabledElement(presetLayout("video")));
+    EXPECT_TRUE(render::hasEnabledElement(presetLayout("pov")));
+}
+
 TEST(CaptureHudPresetsTest, VideoPresetHoldsScoreEventlogAndAnnounceOnly) {
     render::HudLayout const layout = presetLayout("video");
     EXPECT_TRUE(layout.errors.empty());

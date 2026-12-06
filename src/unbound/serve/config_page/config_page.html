@@ -301,6 +301,7 @@ it ignores it (parsed, no effect).</p>
 <tr id="hud-type-speed_dial"><td>speed_dial</td><td>replay speed minus / percent / plus</td><td>size</td><td>none</td><td>bg, color, font</td><td>replay playback</td></tr>
 <tr id="hud-type-voice_menu"><td>voice_menu</td><td>the open voice-command menu</td><td>size</td><td>team_border, team_bg</td><td>bg (box fill), border, color (key accent, #FFFFFFFF keeps amber; also the outline colour with border &gt; 0 and team_border=0, and the outline's alpha with team_border=1), fill (cell backdrop; empty cells at a third of its alpha) (drawn by the game itself, not the HUD drawer; the poll panel in the same box takes bg and border)</td><td>player</td></tr>
 <tr id="hud-type-voice_timers"><td>voice_timers</td><td>the team's O or D voice-timer countdowns, one line each, the box only as tall as its rows and absent without rows</td><td>size, timers</td><td>timers, team_border, team_bg</td><td>bg, border (also the side letter's colour), font</td><td>player</td></tr>
+<tr id="hud-type-queue"><td>queue</td><td>the spectator queue line: queue place or spectating, and who is up next</td><td>size</td><td>none</td><td>bg, border, color, font</td><td>spectator</td></tr>
 </table>
 <p class="dim">Any generic key not listed for a type (for example <code>font</code> on a panel or
 <code>stat</code> on a minimap) is parsed, no effect. <code>enabled</code>, <code>anchor</code>,
@@ -308,7 +309,7 @@ it ignores it (parsed, no effect).</p>
 <h3>Combinations</h3>
 <ul>
 <li><code>size=</code> is required for panel, bar, weapons, chat, voice_menu, voice_timers, debug_vectors, keymap,
-minimap, score, compass, eventlog, player_list, timeline, transport and speed_dial; rejected for
+minimap, score, compass, eventlog, player_list, timeline, transport, speed_dial and queue; rejected for
 crosshair and announce; optional for fps, ping, text, line and circle, which size themselves to their
 content.</li>
 <li><code>team_border=1</code> shows only with <code>border</code> &gt; 0 and uses <code>color</code>'s
@@ -351,6 +352,7 @@ never zooms out past the fit that shows the whole field, so the default 2000 sho
 <pre class="hud-example">type=speed_dial name=speed anchor=bottom offset=280,-58 size=220,44</pre>
 <pre class="hud-example">type=voice_menu name=voice_menu anchor=bottom-left offset=8,-136 size=408,124 bg=#00000070 border=1 team_border=1 team_bg=1</pre>
 <pre class="hud-example">type=voice_timers name=timers_o anchor=top pivot=top-right offset=-8,80 size=220,40 timers=offense bg=#00000070 border=1 team_border=1 team_bg=1 font=13</pre>
+<pre class="hud-example">type=queue name=queue anchor=top offset=0,92 size=320,28 bg=#00000070</pre>
 <p>Rejected lines and the parser's error:</p>
 <pre class="hud-counterexample">type=crosshair anchor=center size=32,32 file=default</pre>
 <p class="dim">unknown key: size</p>

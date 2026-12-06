@@ -658,5 +658,99 @@ TEST(SpectatorHudHitTest, OutsideEveryElementIsNullopt) {
     EXPECT_FALSE(f.hit(k_w - 2.0f, 2.0f).has_value());
 }
 
+// -- timelineLabelOrigin ------------------------------------------------------------------
+
+constexpr float k_disp_w = 1280.0f;
+constexpr float k_disp_h = 720.0f;
+
+TEST(TimelineLabelOriginTest, WithRoomAboveTheLabelSitsAboveTheRectByTheGap) {
+    HudRect const rect{100.0f, 400.0f, 600.0f, 24.0f};
+    HudPoint const p = timelineLabelOrigin(400.0f, 80.0f, 16.0f, rect, k_disp_w, k_disp_h);
+    EXPECT_FLOAT_EQ(p.y, rect.y - k_timeline_label_gap_px - 16.0f);
+    EXPECT_FLOAT_EQ(p.x, 400.0f - 40.0f);
+}
+
+TEST(TimelineLabelOriginTest, ARectAtTheTopPutsTheLabelBelowIt) {
+    HudRect const rect{100.0f, 0.0f, 600.0f, 24.0f};
+    HudPoint const p = timelineLabelOrigin(400.0f, 80.0f, 16.0f, rect, k_disp_w, k_disp_h);
+    EXPECT_FLOAT_EQ(p.y, rect.y + rect.h + k_timeline_label_gap_px);
+}
+
+TEST(TimelineLabelOriginTest, ARectAtTheBottomKeepsTheLabelAbove) {
+    HudRect const rect{100.0f, k_disp_h - 24.0f, 600.0f, 24.0f};
+    HudPoint const p = timelineLabelOrigin(400.0f, 80.0f, 16.0f, rect, k_disp_w, k_disp_h);
+    EXPECT_FLOAT_EQ(p.y, rect.y - k_timeline_label_gap_px - 16.0f);
+    EXPECT_LT(p.y + 16.0f, rect.y);
+}
+
+TEST(TimelineLabelOriginTest, AboveIsChosenExactlyWhenItStartsAtOrBelowTheTopEdge) {
+    float const h = 16.0f;
+    float const fits_y = k_timeline_label_gap_px + h;  // above lands exactly on y = 0
+    HudRect const at_edge{0.0f, fits_y, 100.0f, 24.0f};
+    EXPECT_FLOAT_EQ(timelineLabelOrigin(50.0f, 20.0f, h, at_edge, k_disp_w, k_disp_h).y, 0.0f);
+    HudRect const one_in{0.0f, fits_y + 1.0f, 100.0f, 24.0f};
+    EXPECT_FLOAT_EQ(timelineLabelOrigin(50.0f, 20.0f, h, one_in, k_disp_w, k_disp_h).y, 1.0f);
+    HudRect const one_out{0.0f, fits_y - 1.0f, 100.0f, 24.0f};
+    EXPECT_FLOAT_EQ(timelineLabelOrigin(50.0f, 20.0f, h, one_out, k_disp_w, k_disp_h).y,
+                    one_out.y + one_out.h + k_timeline_label_gap_px);
+}
+
+TEST(TimelineLabelOriginTest, ALabelWiderThanTheDisplayStartsAtZero) {
+    HudRect const rect{0.0f, 400.0f, 600.0f, 24.0f};
+    for (float const marker : {0.0f, 300.0f, k_disp_w}) {
+        EXPECT_FLOAT_EQ(
+            timelineLabelOrigin(marker, k_disp_w + 50.0f, 16.0f, rect, k_disp_w, k_disp_h).x, 0.0f)
+            << marker;
+    }
+}
+
+TEST(TimelineLabelOriginTest, MarkersAtTheDisplayEdgesKeepTheLabelInside) {
+    HudRect const rect{0.0f, 400.0f, k_disp_w, 24.0f};
+    float const w = 80.0f;
+    EXPECT_FLOAT_EQ(timelineLabelOrigin(0.0f, w, 16.0f, rect, k_disp_w, k_disp_h).x, 0.0f);
+    EXPECT_FLOAT_EQ(timelineLabelOrigin(k_disp_w, w, 16.0f, rect, k_disp_w, k_disp_h).x,
+                    k_disp_w - w);
+    // One pixel inside either clamp is unclamped.
+    EXPECT_FLOAT_EQ(timelineLabelOrigin(w / 2.0f + 1.0f, w, 16.0f, rect, k_disp_w, k_disp_h).x,
+                    1.0f);
+    EXPECT_FLOAT_EQ(
+        timelineLabelOrigin(k_disp_w - w / 2.0f - 1.0f, w, 16.0f, rect, k_disp_w, k_disp_h).x,
+        k_disp_w - w - 1.0f);
+    // One pixel outside is clamped.
+    EXPECT_FLOAT_EQ(timelineLabelOrigin(w / 2.0f - 1.0f, w, 16.0f, rect, k_disp_w, k_disp_h).x,
+                    0.0f);
+    EXPECT_FLOAT_EQ(
+        timelineLabelOrigin(k_disp_w - w / 2.0f + 1.0f, w, 16.0f, rect, k_disp_w, k_disp_h).x,
+        k_disp_w - w);
+}
+
+TEST(TimelineLabelOriginTest, BelowIsClampedInsideTheDisplayBottom) {
+    HudRect const rect{0.0f, 2.0f, 600.0f, k_disp_h};  // no room above, below runs off the bottom
+    HudPoint const p = timelineLabelOrigin(300.0f, 80.0f, 16.0f, rect, k_disp_w, k_disp_h);
+    EXPECT_FLOAT_EQ(p.y, k_disp_h - 16.0f);
+}
+
+TEST(TimelineLabelOriginTest, ALabelTallerThanTheDisplayStartsAtZero) {
+    for (float const rect_y : {0.0f, 10.0f, 400.0f, k_disp_h - 24.0f}) {
+        HudRect const rect{0.0f, rect_y, 600.0f, 24.0f};
+        EXPECT_FLOAT_EQ(
+            timelineLabelOrigin(300.0f, 80.0f, k_disp_h + 10.0f, rect, k_disp_w, k_disp_h).y, 0.0f)
+            << rect_y;
+    }
+}
+
+TEST(TimelineLabelOriginTest, AFittingLabelIsAlwaysInsideTheDisplay) {
+    for (float const rect_y : {0.0f, 3.0f, 19.0f, 20.0f, 21.0f, 360.0f, k_disp_h - 24.0f}) {
+        for (float const marker :
+             {-50.0f, 0.0f, 1.0f, 640.0f, k_disp_w - 1.0f, k_disp_w, 2000.0f}) {
+            HudRect const rect{0.0f, rect_y, k_disp_w, 24.0f};
+            HudPoint const p = timelineLabelOrigin(marker, 120.0f, 16.0f, rect, k_disp_w, k_disp_h);
+            EXPECT_TRUE(
+                inside(HudRect{p.x, p.y, 120.0f, 16.0f}, HudRect{0.0f, 0.0f, k_disp_w, k_disp_h}))
+                << rect_y << " " << marker;
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound::render

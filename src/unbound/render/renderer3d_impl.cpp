@@ -611,13 +611,15 @@ class Renderer3d final : public Renderer {
         // markers go into the ImGui background draw list before drawHudLayout, so the HUD covers
         // them and every ImGui window covers both. Gated on `!hud.modal_open` so a modal hides
         // them along with the gameplay HUD (HudState::modal_open's own doc). The ego's own
-        // nameplate is never drawn: the status box shows the same vitals.
-        if (!hud.modal_open && playing && s.ego_has_body && s.debug_overlay) {
+        // nameplate is never drawn: the status box shows the same vitals. A clean picture (a
+        // layout with no enabled element, HudState::layout) draws none of them.
+        bool const clean_picture = hud.layout != nullptr && !render::hasEnabledElement(*hud.layout);
+        if (!clean_picture && !hud.modal_open && playing && s.ego_has_body && s.debug_overlay) {
             render::drawDebugVectors3d(cam, ui_w, ui_h, snapshot,
                                        agentDebugOf(s.agent_debug, snapshot.spawn.agent_id),
                                        hud.layout);
         }
-        if (!hud.modal_open && playing) {
+        if (!clean_picture && !hud.modal_open && playing) {
             for (RenderAgent const& agent : s.agents) {
                 if (isFollowedSubject(subject, s, agent.state)) continue;
                 int const quarters =
@@ -749,7 +751,7 @@ class Renderer3d final : public Renderer {
         }
         if (s.show_scoreboard)
             render::drawScoreboard(s.scoreboard, s.match.mode, palette, ui_w, ui_h);
-        render::drawMatchHud(s.match, ui_w, ui_h);
+        if (!clean_picture) render::drawMatchHud(s.match, ui_w, ui_h);
 
         phase.emplace("render.imgui");
         ImGui::Render();
