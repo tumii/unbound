@@ -101,6 +101,23 @@ cc_library(
     ],
 )
 
+# Every kill of a replay with its weapon, distances and speeds, read from the recorded kill feed.
+cc_library(
+    name = "kill_list",
+    srcs = ["kill_list.cpp"],
+    hdrs = ["kill_list.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":playback",
+        "//src/unbound/net:messages",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:match_event",
+        "//unbound/state:world",
+    ],
+)
+
 cc_test(
     name = "highlights_test",
     srcs = ["highlights_test.cc"],
