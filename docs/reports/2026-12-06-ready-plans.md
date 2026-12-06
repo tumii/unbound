@@ -1,6 +1,6 @@
 # Run log: ready plans, 2026-12-06
 
-Next: D19, O5
+Next: D21, O6
 
 ## Decisions
 
@@ -24,6 +24,8 @@ Next: D19, O5
 - D16: accepted the frame-rounding overshoot of clip_edit (filed 26-12-06-26).
 - D17: accepted the raindance capture clip ending 180 ms after the capture (bot enters the tower); the longer hold filed as 26-12-06-27.
 - D18: no P-VIS-12 step for logo-still-colour; the art critic measured its checks (one hue, centred, default pixel-identical to the logo).
+- D19: applied the art critic's measured raindance values (fill alpha 0.6, the plan's floor) as fix round 1.
+- D20: raindance-green took P-MAP-121; PLAN-stalactite-improvements, which also named 121, gets P-MAP-123 (122 is reserved by PLAN-stalactite-small).
 
 ## Open points
 
@@ -124,6 +126,12 @@ Checklist: STATUS unchanged (capture files only); issues touched: 26-12-06-24 cu
 `make_logo_anim.py --still OUT.png [--color HEX]` renders the finished logo as one PNG in one glow colour; the default is pixel-identical to the logo. No fix round; tester, reviewer and critic clean; coder and tester commits carry a placeholder author (sandbox hid the git identity).
 MERGED 5d9fefc, 935 unit + 20 smoke green.
 Checklist: STATUS touched: presentation logo bullet; issues unchanged (none found); PLAYTEST unchanged (critic measured P-VIS-12); KEYS unchanged; MAP unchanged (no new module); plan deleted; worktree removed.
+- O5: the advent 02 Q2 quick kill on raindance_ta was rendered with the old brown ground; re-render `gameplay.sh` to match the green map, or keep it.
+
+### raindance-green
+The three default raindance maps share one green palette; heights and contours read as well as or better than before at close range, slightly flatter from 600 m. One fix round (critic-measured values); reviewer and critic mergeable.
+MERGED f7fd41a, 935 unit + 20 smoke green.
+Checklist: STATUS touched: maps raindance bullet; issues unchanged; PLAYTEST touched: P-MAP-121; KEYS unchanged; MAP unchanged; plan deleted; worktree removed.
 
 ## Points of attention
 - Plans that list personal config files (`configs/tumi.*.cfg`, `tester.*.cfg`) as shipped mislead coders; those files are untracked. Planners should check `git ls-files` before naming them.
