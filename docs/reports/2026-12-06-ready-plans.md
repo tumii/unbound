@@ -1,6 +1,6 @@
 # Run log: ready plans, 2026-12-06
 
-Next: D21, O6
+Next: D22, O6
 
 ## Decisions
 
@@ -26,6 +26,7 @@ Next: D21, O6
 - D18: no P-VIS-12 step for logo-still-colour; the art critic measured its checks (one hue, centred, default pixel-identical to the logo).
 - D19: applied the art critic's measured raindance values (fill alpha 0.6, the plan's floor) as fix round 1.
 - D20: raindance-green took P-MAP-121; PLAN-stalactite-improvements, which also named 121, gets P-MAP-123 (122 is reserved by PLAN-stalactite-small).
+- D21: stalactite wedge got the ceiling's faded tone in fix round 1; its texture and edges need render code (filed 26-12-06-30), merged without that.
 
 ## Open points
 
@@ -132,6 +133,11 @@ Checklist: STATUS touched: presentation logo bullet; issues unchanged (none foun
 The three default raindance maps share one green palette; heights and contours read as well as or better than before at close range, slightly flatter from 600 m. One fix round (critic-measured values); reviewer and critic mergeable.
 MERGED f7fd41a, 935 unit + 20 smoke green.
 Checklist: STATUS touched: maps raindance bullet; issues unchanged; PLAYTEST touched: P-MAP-121; KEYS unchanged; MAP unchanged; plan deleted; worktree removed.
+
+### stalactite-improvements
+Ubd_stalactite: one right-hand ramp turn from the west gangway with a back slope, a deflecting wedge behind each bastion, a 10 % smaller plateau whose 80-stone ring has 8 walk-through gaps, ramp gate at -150°. One fix round (wedge contract wording, probe stats removed, wedge tone); tester rewrote stalactite_map_test; reviewer and critic mergeable with should-fix filed.
+MERGED f896f50, 935 unit + 20 smoke green.
+Checklist: STATUS touched: maps ubd_stalactite bullet; issues touched: 26-12-06-30 (wedge reads as pillar), 31 (grid-stepped ramp edges); PLAYTEST touched: P-MAP-123; KEYS unchanged; MAP unchanged; plan deleted; worktree removed.
 
 ## Points of attention
 - Plans that list personal config files (`configs/tumi.*.cfg`, `tester.*.cfg`) as shipped mislead coders; those files are untracked. Planners should check `git ls-files` before naming them.

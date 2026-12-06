@@ -300,6 +300,7 @@ OUTLINE_CORNER_C = 380.0
 FLAG_Z = 280.0
 ROOF_M = 400.0
 FLAG_Y = 356.0
+# ISSUE 26-12-06-31 the ramp foot and back-slope edges stair-step on the 1 m grid
 TAN_RAMP = math.tan(math.radians(20.0))
 
 CORE = [0.2078, 0.7137, 0.6431, 1.0]
@@ -1749,6 +1750,7 @@ def cliffs(fq, ps):
 WEDGE_DEPTH_M = 5.0
 
 
+# ISSUE 26-12-06-30 the wedge reads as a stone pillar, not as part of the cave wall
 def wedge(cq):
     """The south wedge: one 45-degree-yawed rock box centred at (0, -430) m whose plan apex lies at
     (0, -425) m, pointing at the team-1 flag; bottom 274 m, top 0.5 m over the highest ceiling sample
