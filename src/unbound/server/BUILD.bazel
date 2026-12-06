@@ -116,7 +116,10 @@ cc_library(
     srcs = ["bot_roster.cpp"],
     hdrs = ["bot_roster.hpp"],
     visibility = ["//visibility:public"],
-    deps = ["//unbound/common:suit"],
+    deps = [
+        "//unbound/common:suit",
+        "//unbound/game:bot_limit",
+    ],
 )
 
 cc_test(
@@ -148,6 +151,7 @@ cc_library(
         "//unbound/game:game_mode",
         "//unbound/game:match_phase",
         "//unbound/game:rule_settings",
+        "//unbound/game:team_playable",
         "//src/unbound/world:command_grammar",
         "//unbound/common:suit",
     ],
@@ -194,6 +198,7 @@ cc_test(
         ":server_command",
         "//src/unbound/replay:format",
         "//src/unbound/testing:net_test_util",
+        "//unbound/game:bot_limit",
         "//unbound/game:game_mode",
         "//unbound/game:match_phase",
         "//unbound/game:offered_modes",
@@ -273,6 +278,7 @@ cc_test(
         "//src/unbound/world:chat",
         "//src/unbound/world:chat_rate",
         "//src/unbound/world:map_catalog",
+        "//unbound/game:bot_limit",
         "//unbound/game:game_mode",
         "//unbound/game:match_event",
         "//unbound/game:match_phase",

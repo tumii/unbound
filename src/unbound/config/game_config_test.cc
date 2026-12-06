@@ -21,6 +21,7 @@
 #include "gtest/gtest.h"
 #include "src/unbound/config/game_config_fields.hpp"
 #include "src/unbound/render/hud_layout.hpp"
+#include "unbound/game/bot_limit.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/offered_modes.hpp"
 #include "unbound/game/round_roster.hpp"
@@ -3213,6 +3214,25 @@ TEST(GameConfigTest, AnIntFieldValueOutsideItsRangeKeepsTheDefaultWithOneNote) {
         }
     }
     EXPECT_GT(checked, 0u);
+}
+
+TEST(GameConfigTest, BotsRangeEndsAtTheBotCap) {
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.key != "bots") continue;
+        IntField const* spec = std::get_if<IntField>(&field.spec);
+        ASSERT_NE(spec, nullptr);
+        EXPECT_EQ(spec->max, static_cast<int>(k_max_bots));
+        return;
+    }
+    FAIL() << "bots missing from the descriptor table";
+}
+
+TEST(GameConfigTest, BotsOnePastTheCapKeepsTheDefaultWithOneNote) {
+    std::vector<std::string> warnings;
+    GameConfig const config =
+        parseGameConfig("bots = " + std::to_string(k_max_bots + 1) + "\n", &warnings);
+    EXPECT_EQ(config.bots, GameConfig{}.bots);
+    EXPECT_EQ(warnings.size(), 1u);
 }
 
 TEST(GameConfigTest, EachOutOfRangeLineAddsItsOwnNote) {

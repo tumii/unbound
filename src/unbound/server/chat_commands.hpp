@@ -37,6 +37,7 @@ struct CommandContext {
     std::span<CommandPlayer const> players;
     ModeRules rules;
     MatchPhase phase = MatchPhase::k_live;  ///< the match phase when the line arrived
+    /// bots in the roster plus bots queued by commands not yet executed
     std::size_t bot_count = 0;
     /// sliceWarsLayoutError(active map) has no value.
     bool map_hosts_slice_wars = false;
@@ -81,7 +82,6 @@ struct PlayerResolution {
 /// \brief The `/help` reply: the grammar and every user-facing command with its arguments, one
 ///   per line, each 1..48 bytes. The first line names the three prefixes. Never names a command
 ///   word that runChatCommand answers with "unknown command".
-/// \todo ISSUE 26-11-24-02 Kickban help line's "10 min" not tied to k_kickban_duration_s
 inline constexpr std::array<std::string_view, 23> k_chat_command_help = {
     "use / \\ or !; names match by any part",
     "/help  this list",
@@ -107,6 +107,8 @@ inline constexpr std::array<std::string_view, 23> k_chat_command_help = {
     "/record [start [low|high] | stop]",
     "/y /yes or /n /no  vote",
 };
+
+static_assert(k_kickban_duration_s == 600, "the kickban help line says 10 min");
 
 /// \brief Executes `command` against `context`. Pure.
 /// \detail Conventions: every reply line is at most k_max_chat_text_bytes (longer lines are
@@ -226,8 +228,8 @@ inline constexpr std::array<std::string_view, 23> k_chat_command_help = {
 ///     otherwise "usage: /bot spawn <team> <count> [l|m|h]". Then, in this order: team not
 ///     playable: "no team <team> in <mode>"; count outside [1, k_max_bot_spawn_per_command]:
 ///     "count must be 1..<k_max_bot_spawn_per_command>"; bot_count + count > k_max_bots: "bot
-///     limit is <k_max_bots> (<bot_count> present)". Else SpawnBotsCommand{team, count, suit}
-///     (suit unset without a token) and "spawning <count> bots on team <team>".
+///     limit is <k_max_bots> (<bot_count> present or queued)". Else SpawnBotsCommand{team, count,
+///     suit} (suit unset without a token) and "spawning <count> bots on team <team>".
 ///   - admin (after /force only): no args: "usage: /force admin <player>"; then the needle;
 ///     is_bot: "bots cannot be admin"; is_host: "<name> is the host"; is_admin: "<name> is
 ///     already admin"; else GrantAdminCommand{id} and "making <name> admin".
