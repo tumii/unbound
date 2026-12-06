@@ -1388,7 +1388,10 @@ cc_test(
 cc_test(
     name = "stalactite_map_test",
     srcs = ["stalactite_map_test.cc"],
-    data = ["//maps:ubd_stalactite_ubdmap"],
+    data = [
+        "//maps:ubd_stalactite_s_ubdmap",
+        "//maps:ubd_stalactite_ubdmap",
+    ],
     deps = [
         ":map_data",
         ":map_feature",
