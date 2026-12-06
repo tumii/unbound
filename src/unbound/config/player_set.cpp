@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <fstream>
+#include <sstream>
 #include <system_error>
 
 namespace unbound {
@@ -51,7 +52,10 @@ std::string configNameFromPlayerName(std::string_view player_name) {
 
 std::string uniqueConfigName(std::string const& dir, std::string const& base) {
     auto const taken = [&](std::string const& name) {
-        return std::filesystem::exists(dir + "/" + domainFileName(name, ConfigSection::k_player));
+        for (ConfigSection const domain : allConfigSections()) {
+            if (std::filesystem::exists(dir + "/" + domainFileName(name, domain))) return true;
+        }
+        return false;
     };
     if (!taken(base)) return base;
 
@@ -66,6 +70,24 @@ std::string uniqueConfigName(std::string const& dir, std::string const& base) {
         if (!taken(candidate)) return candidate;
     }
     return candidate;
+}
+
+GameConfig withLoadoutsOf(GameConfig config, std::string const& dir, std::string const& set_name) {
+    std::string text;
+    if (std::ifstream file(dir + "/" + domainFileName(set_name, ConfigSection::k_loadouts)); file) {
+        std::ostringstream buffer;
+        buffer << file.rdbuf();
+        text = buffer.str();
+    }
+    GameConfig const set = parseGameConfigDomain(ConfigSection::k_loadouts, text).config;
+    return parseGameConfigDomain(ConfigSection::k_loadouts,
+                                 serializeGameConfigDomain(ConfigSection::k_loadouts, set), config)
+        .config;
+}
+
+GameConfig freshPlayerConfig(std::string const& dir) {
+    return withLoadoutsOf(loadGameConfigNamedSet(dir, "default"), dir,
+                          std::string(k_tutorial_loadouts_name));
 }
 
 bool installPlayerConfig(std::string const& dir, std::string const& name,

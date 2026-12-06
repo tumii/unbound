@@ -48,16 +48,16 @@ inline constexpr char const* k_setup_display_range_text =
 [[nodiscard]] bool firstStartNeeded(std::string const& dir);
 
 /// \brief Creates a fresh player set and makes it active for all nine domains.
-/// \detail Starts from loadGameConfigNamedSet(dir, "default"), sets player_name = `name`
-///   with surrounding whitespace (space, tab, CR, LF, VT, FF) trimmed, player_color/effect_color
-///   from the channels, and player_uid = generatePlayerUid(). The slug is uniqueConfigName(dir,
-///   configNameFromPlayerName(trimmed name)); an existing set is never overwritten: when that
-///   slug's `<slug>.player.cfg` already exists (the base and all of `<base>-2`..`<base>-99` are
-///   taken) it returns nullopt and writes nothing. installPlayerConfig then writes the set.
-///   Returns the slug, or nullopt when the trimmed name is empty, a channel is outside 0..255,
-///   every candidate slug is taken, or installPlayerConfig fails (active.cfg is then left as it
-///   was; domain files written before the failure stay). Nothing is written on a nullopt from an
-///   empty name, a bad channel or a taken slug.
+/// \detail Starts from freshPlayerConfig(dir) (default's domains, the tutorial loadouts), sets
+///   player_name = `name` with surrounding whitespace (space, tab, CR, LF, VT, FF) trimmed,
+///   player_color/effect_color from the channels, and player_uid = generatePlayerUid(). The slug is
+///   uniqueConfigName(dir, configNameFromPlayerName(trimmed name)); an existing set is never
+///   overwritten: when that slug's `<slug>.player.cfg` already exists (the base and all of
+///   `<base>-2`..`<base>-99` are taken) it returns nullopt and writes nothing. installPlayerConfig
+///   then writes the set. Returns the slug, or nullopt when the trimmed name is empty, a channel is
+///   outside 0..255, every candidate slug is taken, or installPlayerConfig fails (active.cfg is
+///   then left as it was; domain files written before the failure stay). Nothing is written on a
+///   nullopt from an empty name, a bad channel or a taken slug.
 /// \post On success: readActiveSelection(dir) maps every domain to the slug, firstStartNeeded
 ///   is false, and the slug is a listPlayers entry.
 [[nodiscard]] std::optional<std::string> createPlayerSet(std::string const& dir,
@@ -92,6 +92,15 @@ inline constexpr char const* k_setup_display_range_text =
 ///   the other five domains are returned unchanged. Pure.
 [[nodiscard]] GameConfig applyKeyScheme(GameConfig config, GameConfig const& defaults,
                                         KeyScheme scheme);
+
+/// \brief `config` after the setup wizard's veteran choice ("I am a veteran, give me the gist").
+/// \detail tutorial_completed = true. When `config`'s loadouts domain equals `tutorial`'s
+///   (!domainDiffers(k_loadouts, config, tutorial)) -- the set still holds the newcomer
+///   loadouts it was created with -- every loadouts field takes `defaults`' value; otherwise the
+///   loadouts are kept. Every field outside tutorial_completed and the loadouts domain is
+///   returned unchanged. Pure.
+[[nodiscard]] GameConfig applyVeteranSetup(GameConfig config, GameConfig const& tutorial,
+                                           GameConfig const& defaults);
 
 /// \brief Every player set in `dir`: each name of discoverConfigNames(dir, k_player) except the
 ///   protected "default" whose `<name>.player.cfg` exists, read with parseGameConfigDomain (onto

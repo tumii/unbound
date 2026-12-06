@@ -76,8 +76,9 @@ class TutorialFrontEnd {
     ///   drawDialogs recorded (a name confirm, a popup dismiss, a popup Quit forwarded as
     ///   ShellEvents::popup_quit; each is consumed once). Then its
     ///   actions are applied:
-    ///   install_player_config: a fresh set loaded from config_dir's "default" gets the name, the
-    ///     colours and a new uid, and is installed under uniqueConfigName(config_dir,
+    ///   install_player_config: freshPlayerConfig(config_dir) (default with the newcomer
+    ///     loadouts) gets the name, the colours and a new uid, and is installed under
+    ///     uniqueConfigName(config_dir,
     ///     configNameFromPlayerName(name)). On success that slug becomes the run's config set
     ///     ("[tutorial] config '<slug>' is now active"); on failure "[tutorial] could not write
     ///     config '<slug>' -- this session only". Either way `*config` becomes the fresh set.

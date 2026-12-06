@@ -24,6 +24,7 @@
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/config/game_config_fields.hpp"
 #include "src/unbound/config/loadout_config.hpp"
+#include "src/unbound/config/player_set.hpp"
 #include "src/unbound/config/window_mode.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/overview/overview.hpp"
@@ -75,7 +76,7 @@ namespace {
 // A global constructor installs a minimal set -- covering exactly GameConfig's own loadout
 // defaults -- once, before any TEST body runs, the same fixture shape config_server_test's
 // sibling game_config_test.cc uses.
-bool const k_g_loadout_test_choices_installed = [] {
+void installStubLoadoutChoices() {
     std::vector<std::string_view> const suit_choices = {"light", "medium", "heavy"};
     std::vector<std::string_view> const weapon_choices = {
         "none", "pistol", "shotgun", "chaingun_s", "disc_launcher_s", "disc_launcher_m", "mortar"};
@@ -91,8 +92,21 @@ bool const k_g_loadout_test_choices_installed = [] {
         setEnumFieldChoices("loadout_" + n + "_weapon_4", weapon_choices);
         setEnumFieldChoices("loadout_" + n + "_arm_weapon", weapon_choices);
     }
+}
+
+bool const k_g_loadout_test_choices_installed = [] {
+    installStubLoadoutChoices();
     return true;
 }();
+
+// The game's real loadout choices for one test's scope (the shipped tutorial loadouts name
+// weapons the stub lacks); the stub is back afterwards.
+struct RealLoadoutChoices {
+    RealLoadoutChoices() { app::installLoadoutChoices(); }
+    ~RealLoadoutChoices() { installStubLoadoutChoices(); }
+    RealLoadoutChoices(RealLoadoutChoices const&) = delete;
+    RealLoadoutChoices& operator=(RealLoadoutChoices const&) = delete;
+};
 
 // One request against 127.0.0.1:port; returns the full response (or nullopt).
 std::optional<std::string> httpRequest(std::uint16_t port, std::string const& method,
@@ -2973,6 +2987,119 @@ TEST(SetupRoutesTest, PostSetupFinishTutorialHandsATutorialStartToTheLauncher) {
     EXPECT_EQ(launched[0].mode, StartAction::Mode::k_tutorial);
 }
 
+// -- The newcomer loadouts through the setup wizard ------------------------------------------
+
+// A first-start dir holding copies of the shipped config files (default.*, the tutorial
+// loadouts) and no active.cfg.
+std::string shippedFirstStartDir(char const* name) {
+    std::string const dir = tempConfigDir(name);
+    std::filesystem::create_directories(dir);
+    for (auto const& entry : std::filesystem::directory_iterator("configs")) {
+        if (!entry.is_regular_file()) continue;
+        std::filesystem::copy_file(entry.path(), dir + "/" + entry.path().filename().string());
+    }
+    return dir;
+}
+
+GameConfig tutorialSet(std::string const& dir) {
+    return loadGameConfigNamedSet(dir, std::string(k_tutorial_loadouts_name));
+}
+
+std::string activePlayerSlug(std::string const& dir) {
+    return readActiveSelection(dir).at(ConfigSection::k_player);
+}
+
+TEST(TutorialLoadoutsSetupTest, ANewSetHoldsTheTutorialLoadoutsAndDefaultsElsewhere) {
+    RealLoadoutChoices const choices;
+    std::string const dir = shippedFirstStartDir("config_server_test_new_set_tutorial_loadouts");
+    std::optional<std::string> const slug = createPlayerSet(dir, "Alice", {1, 2, 3}, {4, 5, 6});
+    ASSERT_TRUE(slug.has_value());
+    GameConfig const set = loadGameConfigNamedSet(dir, *slug);
+    GameConfig const defaults = loadGameConfigNamedSet(dir, "default");
+    ASSERT_TRUE(domainDiffers(ConfigSection::k_loadouts, tutorialSet(dir), defaults));
+    EXPECT_FALSE(domainDiffers(ConfigSection::k_loadouts, set, tutorialSet(dir)));
+    for (ConfigSection const domain : allConfigSections()) {
+        if (domain == ConfigSection::k_loadouts || domain == ConfigSection::k_player) continue;
+        EXPECT_FALSE(domainDiffers(domain, set, defaults)) << configSectionName(domain);
+    }
+}
+
+TEST(TutorialLoadoutsSetupTest, SkipOnTheTutorialLoadoutsGivesTheDefaultLoadouts) {
+    RealLoadoutChoices const choices;
+    std::string const dir = shippedFirstStartDir("config_server_test_skip_swaps_loadouts");
+    withPanel(dir, [&](std::uint16_t port) {
+        ASSERT_EQ(statusOf(httpRequest(port, "POST", "/setup/player", k_player_body)), 200);
+        auto const skipped = httpRequest(port, "POST", "/setup/finish", "skip");
+        EXPECT_EQ(statusOf(skipped), 200);
+        EXPECT_EQ(responseBody(skipped), "saved\n");
+    });
+    GameConfig const set = loadGameConfigNamedSet(dir, activePlayerSlug(dir));
+    EXPECT_TRUE(set.tutorial_completed);
+    EXPECT_FALSE(
+        domainDiffers(ConfigSection::k_loadouts, set, loadGameConfigNamedSet(dir, "default")));
+}
+
+TEST(TutorialLoadoutsSetupTest, SkipOnEditedLoadoutsLeavesTheLoadoutsFileByteIdentical) {
+    RealLoadoutChoices const choices;
+    std::string const dir = shippedFirstStartDir("config_server_test_skip_keeps_edited");
+    withPanel(dir, [&](std::uint16_t port) {
+        ASSERT_EQ(statusOf(httpRequest(port, "POST", "/setup/player", k_player_body)), 200);
+        std::string const slug = activePlayerSlug(dir);
+        std::string const file = domainFileName(slug, ConfigSection::k_loadouts);
+        GameConfig edited = loadGameConfigNamedSet(dir, slug);
+        edited.loadout_9_name = "My Own";
+        std::ofstream(dir + "/" + file)
+            << serializeGameConfigDomain(ConfigSection::k_loadouts, edited);
+        std::string const before = snapshotConfigFiles(dir).at(file);
+
+        ASSERT_EQ(statusOf(httpRequest(port, "POST", "/setup/finish", "skip")), 200);
+        EXPECT_EQ(snapshotConfigFiles(dir).at(file), before);
+        EXPECT_TRUE(loadGameConfigNamedSet(dir, slug).tutorial_completed);
+    });
+}
+
+TEST(TutorialLoadoutsSetupTest, FinishTutorialChangesNoFile) {
+    RealLoadoutChoices const choices;
+    std::string const dir = shippedFirstStartDir("config_server_test_finish_tutorial_no_write");
+    (void)withRecordingPanel(dir, [&](std::uint16_t p) {
+        ASSERT_EQ(statusOf(httpRequest(p, "POST", "/setup/player", k_player_body)), 200);
+        auto const before = snapshotConfigFiles(dir);
+        ASSERT_EQ(statusOf(httpRequest(p, "POST", "/setup/finish", "tutorial")), 200);
+        EXPECT_EQ(snapshotConfigFiles(dir), before);
+    });
+}
+
+// Smoke: two players set up through the panel over the shipped files; the one who skips the
+// tutorial plays with default's loadouts, the one who does not keeps the newcomer loadouts.
+TEST(TutorialLoadoutsSetupTest, SmokeSkipperGetsDefaultLoadoutsNewcomerKeepsTutorialOnes) {
+    RealLoadoutChoices const choices;
+    std::string const dir = shippedFirstStartDir("config_server_test_smoke_tutorial_loadouts");
+    std::string veteran;
+    std::string newcomer;
+    withPanel(dir, [&](std::uint16_t port) {
+        ASSERT_EQ(statusOf(httpRequest(port, "POST", "/setup/player", k_player_body)), 200);
+        veteran = activePlayerSlug(dir);
+        ASSERT_EQ(statusOf(httpRequest(port, "POST", "/setup/finish", "skip")), 200);
+        ASSERT_EQ(statusOf(httpRequest(port, "POST", "/setup/player",
+                                       "name=Bob\nsuit=#000000\neffect=#FFFFFF\n")),
+                  200);
+        newcomer = activePlayerSlug(dir);
+    });
+    ASSERT_FALSE(veteran.empty());
+    ASSERT_FALSE(newcomer.empty());
+    ASSERT_NE(veteran, newcomer);
+    GameConfig const defaults = loadGameConfigNamedSet(dir, "default");
+    ASSERT_TRUE(domainDiffers(ConfigSection::k_loadouts, tutorialSet(dir), defaults));
+    std::vector<std::string> warnings;
+    GameConfig const veteran_set = loadGameConfigNamedSet(dir, veteran, &warnings);
+    GameConfig const newcomer_set = loadGameConfigNamedSet(dir, newcomer, &warnings);
+    EXPECT_TRUE(warnings.empty()) << (warnings.empty() ? "" : warnings[0]);
+    EXPECT_TRUE(veteran_set.tutorial_completed);
+    EXPECT_FALSE(domainDiffers(ConfigSection::k_loadouts, veteran_set, defaults));
+    EXPECT_FALSE(newcomer_set.tutorial_completed);
+    EXPECT_FALSE(domainDiffers(ConfigSection::k_loadouts, newcomer_set, tutorialSet(dir)));
+}
+
 TEST(SetupRoutesTest, PostPlayersSelectSwitchesOrAnswers404) {
     std::string const config_dir = firstStartDir("config_server_test_players_select");
     withPanel(config_dir, [&](std::uint16_t port) {
@@ -3020,8 +3147,9 @@ TEST(SetupRoutesTest, PostSetupPlayerThatCannotBeWrittenIs400AndKeepsTheActiveSe
     withPanel(config_dir, [&](std::uint16_t port) {
         ASSERT_EQ(statusOf(httpRequest(port, "POST", "/setup/player", k_player_body)), 200);
         std::string const active = snapshotConfigFiles(config_dir).at("active.cfg");
-        std::filesystem::create_directories(config_dir + "/" +
-                                            domainFileName("bob", ConfigSection::k_graphics));
+        std::filesystem::create_symlink(
+            config_dir + "/missing/target.cfg",
+            config_dir + "/" + domainFileName("bob", ConfigSection::k_graphics));
 
         auto const rejected =
             httpRequest(port, "POST", "/setup/player", "name=Bob\nsuit=#000000\neffect=#FFFFFF\n");

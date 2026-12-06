@@ -147,6 +147,47 @@ TEST(UniqueConfigNameTest, WithBaseAndEveryDashSuffixTakenReturnsDashNinetyNine)
     EXPECT_EQ(uniqueConfigName(dir, "alice"), "alice-99");
 }
 
+TEST(UniqueConfigNameTest, AnyOneDomainFileTakesTheName) {
+    for (ConfigSection const domain : allConfigSections()) {
+        std::string const dir = tempPath("player_set_unique_one_domain");
+        removeAllIfExists(dir);
+        std::filesystem::create_directories(dir);
+        std::ofstream(dir + "/" + domainFileName("alice", domain)) << "";
+        EXPECT_EQ(uniqueConfigName(dir, "alice"), "alice-2") << configSectionName(domain);
+    }
+}
+
+TEST(UniqueConfigNameTest, OnlyALoadoutsFileTakesTheName) {
+    std::string const dir = tempPath("player_set_unique_loadouts_only");
+    removeAllIfExists(dir);
+    std::filesystem::create_directories(dir);
+    std::ofstream(dir + "/" + domainFileName("alice", ConfigSection::k_loadouts)) << "";
+    EXPECT_EQ(uniqueConfigName(dir, "alice"), "alice-2");
+}
+
+TEST(UniqueConfigNameTest, OnlyAHudFileTakesTheName) {
+    std::string const dir = tempPath("player_set_unique_hud_only");
+    removeAllIfExists(dir);
+    std::filesystem::create_directories(dir);
+    std::ofstream(dir + "/" + domainFileName("alice", ConfigSection::k_hud)) << "";
+    EXPECT_EQ(uniqueConfigName(dir, "alice"), "alice-2");
+}
+
+TEST(UniqueConfigNameTest, ANonPlayerFileOfTheSuffixedNameTakesItToo) {
+    std::string const dir = tempPath("player_set_unique_suffix_non_player");
+    removeAllIfExists(dir);
+    std::filesystem::create_directories(dir);
+    std::ofstream(dir + "/" + domainFileName("alice", ConfigSection::k_player)) << "";
+    std::ofstream(dir + "/" + domainFileName("alice-2", ConfigSection::k_server)) << "";
+    EXPECT_EQ(uniqueConfigName(dir, "alice"), "alice-3");
+}
+
+TEST(UniqueConfigNameTest, AMissingDirTakesNothing) {
+    std::string const dir = tempPath("player_set_unique_missing_dir");
+    removeAllIfExists(dir);
+    EXPECT_EQ(uniqueConfigName(dir, "alice"), "alice");
+}
+
 // -- installPlayerConfig -------------------------------------------------------------------------
 
 TEST(InstallPlayerConfigTest, AnUnwritableDomainFileFailsAndLeavesActiveCfgUntouched) {

@@ -28,6 +28,7 @@
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/config/game_config_fields.hpp"
 #include "src/unbound/config/loadout_config.hpp"
+#include "src/unbound/config/player_set.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/overview/overview.hpp"
@@ -1259,11 +1260,15 @@ SetupReply setupKeys(std::string const& config_dir, std::string const& body) {
     return savedOrFailed(writeSetDomains(config_dir, *name, updated, {ConfigSection::k_input}));
 }
 
-/// \brief POST /setup/finish "skip": tutorial_completed = true in the active set's player domain.
+/// \brief POST /setup/finish "skip": applyVeteranSetup on the active set against the shipped
+///   tutorial and default sets; the player and loadouts domains are written.
 SetupReply setupSkipTutorial(std::string const& config_dir, std::string const& name) {
-    GameConfig updated = loadGameConfigNamedSet(config_dir, name);
-    updated.tutorial_completed = true;
-    return savedOrFailed(writeSetDomains(config_dir, name, updated, {ConfigSection::k_player}));
+    GameConfig const updated =
+        applyVeteranSetup(loadGameConfigNamedSet(config_dir, name),
+                          loadGameConfigNamedSet(config_dir, std::string(k_tutorial_loadouts_name)),
+                          loadGameConfigNamedSet(config_dir, std::string(k_protected_config_name)));
+    return savedOrFailed(writeSetDomains(config_dir, name, updated,
+                                         {ConfigSection::k_player, ConfigSection::k_loadouts}));
 }
 
 /// \brief Three 0..255 channels as upper-case "#RRGGBB".
