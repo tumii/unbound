@@ -60,6 +60,12 @@ unbound::shell::ShellBindings resolveShellBindings(unbound::GameConfig const& co
     out.spec_freelook = resolveShellKey(config.bind_spec_freelook);
     out.spec_toggle_free = resolveShellKey(config.bind_spec_toggle_free);
     out.spec_next = resolveShellKey(config.bind_spec_next);
+    out.spec_slower = resolveShellKey(config.bind_spec_slower);
+    out.spec_faster = resolveShellKey(config.bind_spec_faster);
+    out.spec_pause = resolveShellKey(config.bind_spec_pause);
+    out.spec_speed_reset = resolveShellKey(config.bind_spec_speed_reset);
+    out.spec_hud = resolveShellKey(config.bind_spec_hud);
+    out.spec_fly_boost = resolveShellKey(config.bind_spec_fly_boost);
     out.loadout[0] = resolveShellKey(config.bind_loadout_1);
     out.loadout[1] = resolveShellKey(config.bind_loadout_2);
     out.loadout[2] = resolveShellKey(config.bind_loadout_3);
