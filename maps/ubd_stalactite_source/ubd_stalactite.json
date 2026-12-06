@@ -179,7 +179,7 @@
           "kind": "capsule",
           "center_mm": [
             -360000.0,
-            -430342.5,
+            -430405.0,
             298000.0
           ],
           "radius_mm": 900,
@@ -191,7 +191,7 @@
           "kind": "capsule",
           "center_mm": [
             -360770.8,
-            -430331.2,
+            -430393.7,
             295800.0
           ],
           "radius_mm": 750,
@@ -203,7 +203,7 @@
           "kind": "capsule",
           "center_mm": [
             -360412.4,
-            -430320.0,
+            -430388.8,
             293600.0
           ],
           "radius_mm": 600,
@@ -215,7 +215,7 @@
           "kind": "capsule",
           "center_mm": [
             -359449.8,
-            -430308.8,
+            -430390.0,
             291400.0
           ],
           "radius_mm": 450,
@@ -1138,9 +1138,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -313355.3,
-            -314463.1,
-            220785.8
+            -313328.7,
+            -314436.5,
+            166481.8
           ],
           "radius_mm": 900,
           "half_length_mm": 1600,
@@ -1150,9 +1150,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -314106.8,
-            -314181.8,
-            218585.8
+            -313983.0,
+            -314058.0,
+            164281.8
           ],
           "radius_mm": 750,
           "half_length_mm": 1300,
@@ -1162,9 +1162,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -314953.0,
-            -313885.3,
-            216385.8
+            -314749.7,
+            -313682.0,
+            162081.8
           ],
           "radius_mm": 600,
           "half_length_mm": 1000,
@@ -1174,9 +1174,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -315008.3,
-            -314362.1,
-            214185.8
+            -314716.6,
+            -314070.4,
+            159881.8
           ],
           "radius_mm": 450,
           "half_length_mm": 700,
@@ -1318,9 +1318,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -348358.9,
-            -291690.2,
-            241429.2
+            -348355.0,
+            -291665.5,
+            223608.5
           ],
           "radius_mm": 900,
           "half_length_mm": 1600,
@@ -1330,9 +1330,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -348128.9,
-            -291389.9,
-            239229.2
+            -348133.8,
+            -291420.8,
+            221408.5
           ],
           "radius_mm": 750,
           "half_length_mm": 1300,
@@ -1342,9 +1342,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -348950.4,
-            -291024.4,
-            237029.2
+            -348962.1,
+            -291098.5,
+            219208.5
           ],
           "radius_mm": 600,
           "half_length_mm": 1000,
@@ -1354,9 +1354,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -349526.5,
-            -290539.6,
-            234829.2
+            -349546.0,
+            -290663.1,
+            217008.5
           ],
           "radius_mm": 450,
           "half_length_mm": 700,
@@ -1378,9 +1378,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -285017.0,
-            -346649.5,
-            222834.5
+            -285028.1,
+            -346643.9,
+            203097.3
           ],
           "radius_mm": 900,
           "half_length_mm": 1600,
@@ -1390,9 +1390,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -285389.7,
-            -346992.8,
-            220634.5
+            -285361.9,
+            -347007.0,
+            200897.3
           ],
           "radius_mm": 750,
           "half_length_mm": 1300,
@@ -1402,9 +1402,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -286079.4,
-            -347696.5,
-            218434.5
+            -286018.1,
+            -347727.7,
+            198697.3
           ],
           "radius_mm": 600,
           "half_length_mm": 1000,
@@ -1414,9 +1414,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -286327.0,
-            -347601.6,
-            216234.5
+            -286232.3,
+            -347649.8,
+            196497.3
           ],
           "radius_mm": 450,
           "half_length_mm": 700,
@@ -1978,8 +1978,8 @@
         {
           "kind": "capsule",
           "center_mm": [
-            94896.8,
-            -93950.2,
+            86002.5,
+            -85055.9,
             92000.0
           ],
           "radius_mm": 900,
@@ -1990,8 +1990,8 @@
         {
           "kind": "capsule",
           "center_mm": [
-            94621.9,
-            -94965.8,
+            85727.6,
+            -86071.5,
             89800.0
           ],
           "radius_mm": 750,
@@ -2002,8 +2002,8 @@
         {
           "kind": "capsule",
           "center_mm": [
-            94603.3,
-            -95733.9,
+            85709.1,
+            -86839.6,
             87600.0
           ],
           "radius_mm": 600,
@@ -2014,8 +2014,8 @@
         {
           "kind": "capsule",
           "center_mm": [
-            95492.4,
-            -95753.4,
+            86598.2,
+            -86859.1,
             85400.0
           ],
           "radius_mm": 450,
@@ -2038,8 +2038,8 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -121447.9,
-            -50553.9,
+            -114909.3,
+            -47845.6,
             92000.0
           ],
           "radius_mm": 900,
@@ -2050,8 +2050,8 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -122457.7,
-            -49990.9,
+            -113008.9,
+            -46077.1,
             89800.0
           ],
           "radius_mm": 750,
@@ -2062,8 +2062,8 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -122966.8,
-            -50293.9,
+            -117710.1,
+            -48116.5,
             87600.0
           ],
           "radius_mm": 600,
@@ -2074,8 +2074,8 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -123051.6,
-            -51359.7,
+            -133189.1,
+            -55558.8,
             85400.0
           ],
           "radius_mm": 450,
@@ -2098,8 +2098,8 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -50448.3,
-            -120961.8,
+            -45726.3,
+            -109562.0,
             92000.0
           ],
           "radius_mm": 900,
@@ -2110,8 +2110,8 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -51122.8,
-            -121350.7,
+            -46400.9,
+            -109951.0,
             89800.0
           ],
           "radius_mm": 750,
@@ -2122,8 +2122,8 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -50724.9,
-            -122184.0,
+            -46000.5,
+            -110778.5,
             87600.0
           ],
           "radius_mm": 600,
@@ -2134,8 +2134,8 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -50169.3,
-            -123041.9,
+            -45444.9,
+            -111636.4,
             85400.0
           ],
           "radius_mm": 450,
@@ -2159,7 +2159,7 @@
           "kind": "capsule",
           "center_mm": [
             360000.0,
-            430342.5,
+            430405.0,
             298000.0
           ],
           "radius_mm": 900,
@@ -2171,7 +2171,7 @@
           "kind": "capsule",
           "center_mm": [
             360770.8,
-            430331.2,
+            430393.7,
             295800.0
           ],
           "radius_mm": 750,
@@ -2183,7 +2183,7 @@
           "kind": "capsule",
           "center_mm": [
             360412.4,
-            430320.0,
+            430388.8,
             293600.0
           ],
           "radius_mm": 600,
@@ -2195,7 +2195,7 @@
           "kind": "capsule",
           "center_mm": [
             359449.8,
-            430308.8,
+            430390.0,
             291400.0
           ],
           "radius_mm": 450,
@@ -3118,9 +3118,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            313355.3,
-            314463.1,
-            220785.8
+            313328.7,
+            314436.5,
+            166481.8
           ],
           "radius_mm": 900,
           "half_length_mm": 1600,
@@ -3130,9 +3130,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            314106.8,
-            314181.8,
-            218585.8
+            313983.0,
+            314058.0,
+            164281.8
           ],
           "radius_mm": 750,
           "half_length_mm": 1300,
@@ -3142,9 +3142,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            314953.0,
-            313885.3,
-            216385.8
+            314749.7,
+            313682.0,
+            162081.8
           ],
           "radius_mm": 600,
           "half_length_mm": 1000,
@@ -3154,9 +3154,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            315008.3,
-            314362.1,
-            214185.8
+            314716.6,
+            314070.4,
+            159881.8
           ],
           "radius_mm": 450,
           "half_length_mm": 700,
@@ -3298,9 +3298,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            348358.9,
-            291690.2,
-            241429.2
+            348355.0,
+            291665.5,
+            223608.5
           ],
           "radius_mm": 900,
           "half_length_mm": 1600,
@@ -3310,9 +3310,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            348128.9,
-            291389.9,
-            239229.2
+            348133.8,
+            291420.8,
+            221408.5
           ],
           "radius_mm": 750,
           "half_length_mm": 1300,
@@ -3322,9 +3322,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            348950.4,
-            291024.4,
-            237029.2
+            348962.1,
+            291098.5,
+            219208.5
           ],
           "radius_mm": 600,
           "half_length_mm": 1000,
@@ -3334,9 +3334,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            349526.5,
-            290539.6,
-            234829.2
+            349546.0,
+            290663.1,
+            217008.5
           ],
           "radius_mm": 450,
           "half_length_mm": 700,
@@ -3358,9 +3358,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            285017.0,
-            346649.5,
-            222834.5
+            285028.1,
+            346643.9,
+            203097.3
           ],
           "radius_mm": 900,
           "half_length_mm": 1600,
@@ -3370,9 +3370,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            285389.7,
-            346992.8,
-            220634.5
+            285361.9,
+            347007.0,
+            200897.3
           ],
           "radius_mm": 750,
           "half_length_mm": 1300,
@@ -3382,9 +3382,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            286079.4,
-            347696.5,
-            218434.5
+            286018.1,
+            347727.7,
+            198697.3
           ],
           "radius_mm": 600,
           "half_length_mm": 1000,
@@ -3394,9 +3394,9 @@
         {
           "kind": "capsule",
           "center_mm": [
-            286327.0,
-            347601.6,
-            216234.5
+            286232.3,
+            347649.8,
+            196497.3
           ],
           "radius_mm": 450,
           "half_length_mm": 700,
@@ -3958,8 +3958,8 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -94896.8,
-            93950.2,
+            -86002.5,
+            85055.9,
             92000.0
           ],
           "radius_mm": 900,
@@ -3970,8 +3970,8 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -94621.9,
-            94965.8,
+            -85727.6,
+            86071.5,
             89800.0
           ],
           "radius_mm": 750,
@@ -3982,8 +3982,8 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -94603.3,
-            95733.9,
+            -85709.1,
+            86839.6,
             87600.0
           ],
           "radius_mm": 600,
@@ -3994,8 +3994,8 @@
         {
           "kind": "capsule",
           "center_mm": [
-            -95492.4,
-            95753.4,
+            -86598.2,
+            86859.1,
             85400.0
           ],
           "radius_mm": 450,
@@ -4018,8 +4018,8 @@
         {
           "kind": "capsule",
           "center_mm": [
-            121447.9,
-            50553.9,
+            114909.3,
+            47845.6,
             92000.0
           ],
           "radius_mm": 900,
@@ -4030,8 +4030,8 @@
         {
           "kind": "capsule",
           "center_mm": [
-            122457.7,
-            49990.9,
+            113008.9,
+            46077.1,
             89800.0
           ],
           "radius_mm": 750,
@@ -4042,8 +4042,8 @@
         {
           "kind": "capsule",
           "center_mm": [
-            122966.8,
-            50293.9,
+            117710.1,
+            48116.5,
             87600.0
           ],
           "radius_mm": 600,
@@ -4054,8 +4054,8 @@
         {
           "kind": "capsule",
           "center_mm": [
-            123051.6,
-            51359.7,
+            133189.1,
+            55558.8,
             85400.0
           ],
           "radius_mm": 450,
@@ -4078,8 +4078,8 @@
         {
           "kind": "capsule",
           "center_mm": [
-            50448.3,
-            120961.8,
+            45726.3,
+            109562.0,
             92000.0
           ],
           "radius_mm": 900,
@@ -4090,8 +4090,8 @@
         {
           "kind": "capsule",
           "center_mm": [
-            51122.8,
-            121350.7,
+            46400.9,
+            109951.0,
             89800.0
           ],
           "radius_mm": 750,
@@ -4102,8 +4102,8 @@
         {
           "kind": "capsule",
           "center_mm": [
-            50724.9,
-            122184.0,
+            46000.5,
+            110778.5,
             87600.0
           ],
           "radius_mm": 600,
@@ -4114,8 +4114,8 @@
         {
           "kind": "capsule",
           "center_mm": [
-            50169.3,
-            123041.9,
+            45444.9,
+            111636.4,
             85400.0
           ],
           "radius_mm": 450,
@@ -4134,14 +4134,14 @@
         1.0
       ],
       "center_mm": [
-        -124217.8,
-        -16811.1,
+        -111030.2,
+        -17970.2,
         105700
       ],
       "radius_mm": 817,
-      "half_length_mm": 2500,
+      "half_length_mm": 3635,
       "tilt_deg": 90,
-      "tilt_toward_deg": -59.825,
+      "tilt_toward_deg": -65.978,
       "seed": 66
     },
     {
@@ -4153,14 +4153,14 @@
         1.0
       ],
       "center_mm": [
-        -121784.0,
-        -22786.0,
+        -106932.1,
+        -27910.8,
         105700
       ],
-      "radius_mm": 869,
-      "half_length_mm": 2076,
+      "radius_mm": 949,
+      "half_length_mm": 3183,
       "tilt_deg": 90,
-      "tilt_toward_deg": -72.159,
+      "tilt_toward_deg": -67.789,
       "seed": 67
     },
     {
@@ -4172,14 +4172,14 @@
         1.0
       ],
       "center_mm": [
-        -119977.6,
-        -28030.0,
+        -103801.8,
+        -34727.0,
         105700
       ],
       "radius_mm": 914,
-      "half_length_mm": 1410,
+      "half_length_mm": 2177,
       "tilt_deg": 90,
-      "tilt_toward_deg": -69.651,
+      "tilt_toward_deg": -61.334,
       "seed": 68
     },
     {
@@ -4191,14 +4191,14 @@
         1.0
       ],
       "center_mm": [
-        -117960.3,
-        -33126.6,
+        -80481.0,
+        -71246.1,
         105700
       ],
-      "radius_mm": 952,
-      "half_length_mm": 1958,
+      "radius_mm": 947,
+      "half_length_mm": 1999,
       "tilt_deg": 90,
-      "tilt_toward_deg": -67.317,
+      "tilt_toward_deg": -34.943,
       "seed": 69
     },
     {
@@ -4210,14 +4210,14 @@
         1.0
       ],
       "center_mm": [
-        -115423.5,
-        -38834.0,
+        -76021.4,
+        -75781.5,
         105700
       ],
-      "radius_mm": 929,
-      "half_length_mm": 2140,
+      "radius_mm": 1194,
+      "half_length_mm": 1863,
       "tilt_deg": 90,
-      "tilt_toward_deg": -64.819,
+      "tilt_toward_deg": -47.03,
       "seed": 70
     },
     {
@@ -4229,14 +4229,14 @@
         1.0
       ],
       "center_mm": [
-        -112558.0,
-        -44608.8,
+        -72083.5,
+        -79760.5,
         105700
       ],
-      "radius_mm": 946,
-      "half_length_mm": 2104,
+      "radius_mm": 766,
+      "half_length_mm": 1547,
       "tilt_deg": 90,
-      "tilt_toward_deg": -62.405,
+      "tilt_toward_deg": -43.495,
       "seed": 71
     },
     {
@@ -4248,14 +4248,14 @@
         1.0
       ],
       "center_mm": [
-        -109675.8,
-        -49888.6,
+        -68530.6,
+        -83000.5,
         105700
       ],
-      "radius_mm": 751,
-      "half_length_mm": 1832,
+      "radius_mm": 969,
+      "half_length_mm": 1305,
       "tilt_deg": 90,
-      "tilt_toward_deg": -60.283,
+      "tilt_toward_deg": -41.167,
       "seed": 72
     },
     {
@@ -4267,14 +4267,14 @@
         1.0
       ],
       "center_mm": [
-        -107158.0,
-        -54163.7,
+        -65041.3,
+        -85939.0,
         105700
       ],
-      "radius_mm": 881,
-      "half_length_mm": 1244,
+      "radius_mm": 926,
+      "half_length_mm": 1111,
       "tilt_deg": 90,
-      "tilt_toward_deg": -58.607,
+      "tilt_toward_deg": -38.993,
       "seed": 73
     },
     {
@@ -4286,14 +4286,14 @@
         1.0
       ],
       "center_mm": [
-        -104552.5,
-        -58296.3,
+        -60762.0,
+        -89125.9,
         105700
       ],
-      "radius_mm": 885,
-      "half_length_mm": 1607,
+      "radius_mm": 979,
+      "half_length_mm": 1961,
       "tilt_deg": 90,
-      "tilt_toward_deg": -57.006,
+      "tilt_toward_deg": -33.909,
       "seed": 74
     },
     {
@@ -4305,14 +4305,14 @@
         1.0
       ],
       "center_mm": [
-        -101625.1,
-        -62659.8,
+        -55646.3,
+        -91935.5,
         105700
       ],
-      "radius_mm": 788,
-      "half_length_mm": 1759,
+      "radius_mm": 945,
+      "half_length_mm": 1717,
       "tilt_deg": 90,
-      "tilt_toward_deg": -55.314,
+      "tilt_toward_deg": -24.391,
       "seed": 75
     },
     {
@@ -4324,14 +4324,14 @@
         1.0
       ],
       "center_mm": [
-        -98290.2,
-        -67599.3,
+        -49969.3,
+        -94550.8,
         105700
       ],
-      "radius_mm": 1027,
-      "half_length_mm": 2106,
+      "radius_mm": 885,
+      "half_length_mm": 2433,
       "tilt_deg": 90,
-      "tilt_toward_deg": -58.08,
+      "tilt_toward_deg": -26.106,
       "seed": 76
     },
     {
@@ -4343,14 +4343,14 @@
         1.0
       ],
       "center_mm": [
-        -68039.2,
-        -98327.3,
+        -41237.7,
+        -99613.1,
         105700
       ],
-      "radius_mm": 947,
-      "half_length_mm": 1785,
+      "radius_mm": 1139,
+      "half_length_mm": 2453,
       "tilt_deg": 90,
-      "tilt_toward_deg": -36.821,
+      "tilt_toward_deg": -30.877,
       "seed": 77
     },
     {
@@ -4362,14 +4362,14 @@
         1.0
       ],
       "center_mm": [
-        -63178.9,
-        -101779.1,
+        -34402.6,
+        -102783.1,
         105700
       ],
-      "radius_mm": 1016,
-      "half_length_mm": 1825,
+      "radius_mm": 1115,
+      "half_length_mm": 2496,
       "tilt_deg": 90,
-      "tilt_toward_deg": -33.941,
+      "tilt_toward_deg": -17.764,
       "seed": 78
     },
     {
@@ -4381,14 +4381,14 @@
         1.0
       ],
       "center_mm": [
-        -58688.6,
-        -104656.0,
+        -28744.8,
+        -104148.2,
         105700
       ],
-      "radius_mm": 760,
-      "half_length_mm": 1516,
+      "radius_mm": 780,
+      "half_length_mm": 1080,
       "tilt_deg": 90,
-      "tilt_toward_deg": -31.244,
+      "tilt_toward_deg": -8.799,
       "seed": 79
     },
     {
@@ -4400,14 +4400,14 @@
         1.0
       ],
       "center_mm": [
-        -54668.0,
-        -106983.6,
+        -23074.1,
+        -104937.7,
         105700
       ],
-      "radius_mm": 881,
-      "half_length_mm": 1279,
+      "radius_mm": 1247,
+      "half_length_mm": 2310,
       "tilt_deg": 90,
-      "tilt_toward_deg": -28.81,
+      "tilt_toward_deg": -7.95,
       "seed": 80
     },
     {
@@ -4419,14 +4419,14 @@
         1.0
       ],
       "center_mm": [
-        -50821.2,
-        -109000.9,
+        -16773.1,
+        -106420.8,
         105700
       ],
-      "radius_mm": 855,
-      "half_length_mm": 1089,
+      "radius_mm": 1027,
+      "half_length_mm": 1679,
       "tilt_deg": 90,
-      "tilt_toward_deg": -26.474,
+      "tilt_toward_deg": -14.829,
       "seed": 81
     },
     {
@@ -4438,14 +4438,14 @@
         1.0
       ],
       "center_mm": [
-        -46191.3,
-        -111153.5,
+        17379.8,
+        -105502.7,
         105700
       ],
-      "radius_mm": 887,
-      "half_length_mm": 1925,
+      "radius_mm": 948,
+      "half_length_mm": 2334,
       "tilt_deg": 90,
-      "tilt_toward_deg": -23.663,
+      "tilt_toward_deg": 17.161,
       "seed": 82
     },
     {
@@ -4457,14 +4457,14 @@
         1.0
       ],
       "center_mm": [
-        -41007.9,
-        -113262.5,
+        23402.8,
+        -103974.1,
         105700
       ],
-      "radius_mm": 867,
-      "half_length_mm": 1684,
+      "radius_mm": 976,
+      "half_length_mm": 1637,
       "tilt_deg": 90,
-      "tilt_toward_deg": -20.524,
+      "tilt_toward_deg": 13.875,
       "seed": 83
     },
     {
@@ -4476,14 +4476,14 @@
         1.0
       ],
       "center_mm": [
-        -35260.2,
-        -115203.7,
+        29458.5,
+        -102008.7,
         105700
       ],
-      "radius_mm": 831,
-      "half_length_mm": 2416,
+      "radius_mm": 1097,
+      "half_length_mm": 2495,
       "tilt_deg": 90,
-      "tilt_toward_deg": -17.078,
+      "tilt_toward_deg": 21.101,
       "seed": 84
     },
     {
@@ -4495,14 +4495,14 @@
         1.0
       ],
       "center_mm": [
-        -28759.1,
-        -116965.4,
+        36072.2,
+        -99369.2,
         105700
       ],
-      "radius_mm": 983,
-      "half_length_mm": 2397,
+      "radius_mm": 996,
+      "half_length_mm": 2296,
       "tilt_deg": 90,
-      "tilt_toward_deg": -13.239,
+      "tilt_toward_deg": 21.577,
       "seed": 85
     },
     {
@@ -4514,14 +4514,14 @@
         1.0
       ],
       "center_mm": [
-        -21746.7,
-        -118354.4,
+        41431.5,
+        -97274.7,
         105700
       ],
-      "radius_mm": 969,
-      "half_length_mm": 2454,
+      "radius_mm": 782,
+      "half_length_mm": 1376,
       "tilt_deg": 90,
-      "tilt_toward_deg": -9.196,
+      "tilt_toward_deg": 21.921,
       "seed": 86
     },
     {
@@ -4533,14 +4533,14 @@
         1.0
       ],
       "center_mm": [
-        -16202.2,
-        -119121.9,
+        45978.6,
+        -95352.4,
         105700
       ],
-      "radius_mm": 768,
-      "half_length_mm": 1058,
+      "radius_mm": 1170,
+      "half_length_mm": 1233,
       "tilt_deg": 90,
-      "tilt_toward_deg": -6.086,
+      "tilt_toward_deg": 23.856,
       "seed": 87
     },
     {
@@ -4552,14 +4552,14 @@
         1.0
       ],
       "center_mm": [
-        17330.0,
-        -117835.8,
+        51551.0,
+        -92811.1,
         105700
       ],
-      "radius_mm": 948,
-      "half_length_mm": 2266,
+      "radius_mm": 1186,
+      "half_length_mm": 2381,
       "tilt_deg": 90,
-      "tilt_toward_deg": 15.823,
+      "tilt_toward_deg": 24.81,
       "seed": 88
     },
     {
@@ -4571,14 +4571,14 @@
         1.0
       ],
       "center_mm": [
-        23180.3,
-        -116422.6,
+        58072.2,
+        -89926.0,
         105700
       ],
-      "radius_mm": 885,
-      "half_length_mm": 1597,
+      "radius_mm": 847,
+      "half_length_mm": 2552,
       "tilt_deg": 90,
-      "tilt_toward_deg": 12.839,
+      "tilt_toward_deg": 23.432,
       "seed": 89
     },
     {
@@ -4590,14 +4590,14 @@
         1.0
       ],
       "center_mm": [
-        29036.7,
-        -114952.1,
+        65811.3,
+        -86085.3,
         105700
       ],
-      "radius_mm": 958,
-      "half_length_mm": 2433,
+      "radius_mm": 775,
+      "half_length_mm": 1152,
       "tilt_deg": 90,
-      "tilt_toward_deg": 15.126,
+      "tilt_toward_deg": 30.73,
       "seed": 90
     },
     {
@@ -4609,14 +4609,14 @@
         1.0
       ],
       "center_mm": [
-        35547.7,
-        -113046.2,
+        70141.7,
+        -83485.3,
         105700
       ],
-      "radius_mm": 897,
-      "half_length_mm": 2257,
+      "radius_mm": 895,
+      "half_length_mm": 2008,
       "tilt_deg": 90,
-      "tilt_toward_deg": 17.535,
+      "tilt_toward_deg": 31.314,
       "seed": 91
     },
     {
@@ -4628,14 +4628,14 @@
         1.0
       ],
       "center_mm": [
-        40858.8,
-        -111281.4,
+        74927.4,
+        -80438.3,
         105700
       ],
-      "radius_mm": 769,
-      "half_length_mm": 1355,
+      "radius_mm": 1247,
+      "half_length_mm": 1168,
       "tilt_deg": 90,
-      "tilt_toward_deg": 19.415,
+      "tilt_toward_deg": 34.178,
       "seed": 92
     },
     {
@@ -4647,14 +4647,14 @@
         1.0
       ],
       "center_mm": [
-        45303.3,
-        -109648.5,
+        79962.1,
+        -76749.3,
         105700
       ],
-      "radius_mm": 1002,
-      "half_length_mm": 1214,
+      "radius_mm": 982,
+      "half_length_mm": 2506,
       "tilt_deg": 90,
-      "tilt_toward_deg": 20.95,
+      "tilt_toward_deg": 37.185,
       "seed": 93
     },
     {
@@ -4666,14 +4666,14 @@
         1.0
       ],
       "center_mm": [
-        50633.9,
-        -107497.8,
+        85136.9,
+        -72716.7,
         105700
       ],
-      "radius_mm": 1011,
-      "half_length_mm": 2343,
+      "radius_mm": 892,
+      "half_length_mm": 1886,
       "tilt_deg": 90,
-      "tilt_toward_deg": 22.771,
+      "tilt_toward_deg": 39.235,
       "seed": 94
     },
     {
@@ -4685,14 +4685,14 @@
         1.0
       ],
       "center_mm": [
-        56864.3,
-        -104742.1,
+        88884.4,
+        -69427.3,
         105700
       ],
-      "radius_mm": 808,
-      "half_length_mm": 2481,
+      "radius_mm": 795,
+      "half_length_mm": 1253,
       "tilt_deg": 90,
-      "tilt_toward_deg": 24.919,
+      "tilt_toward_deg": 43.97,
       "seed": 95
     },
     {
@@ -4704,14 +4704,14 @@
         1.0
       ],
       "center_mm": [
-        61892.4,
-        -102325.6,
+        91825.4,
+        -66116.2,
         105700
       ],
-      "radius_mm": 765,
-      "half_length_mm": 1125,
+      "radius_mm": 892,
+      "half_length_mm": 1209,
       "tilt_deg": 90,
-      "tilt_toward_deg": 26.703,
+      "tilt_toward_deg": 53.111,
       "seed": 96
     },
     {
@@ -4723,14 +4723,14 @@
         1.0
       ],
       "center_mm": [
-        66231.1,
-        -100058.0,
+        94958.6,
+        -61334.1,
         105700
       ],
-      "radius_mm": 837,
-      "half_length_mm": 1952,
+      "radius_mm": 884,
+      "half_length_mm": 2498,
       "tilt_deg": 90,
-      "tilt_toward_deg": 28.318,
+      "tilt_toward_deg": 58.697,
       "seed": 97
     },
     {
@@ -4742,14 +4742,14 @@
         1.0
       ],
       "center_mm": [
-        70870.2,
-        -97471.5,
+        99578.0,
+        -54188.6,
         105700
       ],
-      "radius_mm": 1048,
-      "half_length_mm": 1134,
+      "radius_mm": 933,
+      "half_length_mm": 1074,
       "tilt_deg": 90,
-      "tilt_toward_deg": 30.138,
+      "tilt_toward_deg": 57.191,
       "seed": 98
     },
     {
@@ -4761,14 +4761,14 @@
         1.0
       ],
       "center_mm": [
-        75851.4,
-        -94439.1,
+        102484.1,
+        -49179.1,
         105700
       ],
-      "radius_mm": 889,
-      "half_length_mm": 2431,
+      "radius_mm": 1113,
+      "half_length_mm": 2313,
       "tilt_deg": 90,
-      "tilt_toward_deg": 32.25,
+      "tilt_toward_deg": 61.787,
       "seed": 99
     },
     {
@@ -4780,14 +4780,14 @@
         1.0
       ],
       "center_mm": [
-        81064.6,
-        -91006.3,
+        105012.9,
+        -44216.7,
         105700
       ],
-      "radius_mm": 835,
-      "half_length_mm": 1818,
+      "radius_mm": 833,
+      "half_length_mm": 1098,
       "tilt_deg": 90,
-      "tilt_toward_deg": 34.655,
+      "tilt_toward_deg": 64.361,
       "seed": 100
     },
     {
@@ -4799,14 +4799,14 @@
         1.0
       ],
       "center_mm": [
-        84956.9,
-        -88224.7,
+        106997.3,
+        -39925.2,
         105700
       ],
-      "radius_mm": 777,
-      "half_length_mm": 1213,
+      "radius_mm": 1154,
+      "half_length_mm": 1559,
       "tilt_deg": 90,
-      "tilt_toward_deg": 36.613,
+      "tilt_toward_deg": 66.047,
       "seed": 101
     },
     {
@@ -4818,14 +4818,14 @@
         1.0
       ],
       "center_mm": [
-        88359.1,
-        -85611.5,
+        109444.8,
+        -33717.1,
         105700
       ],
-      "radius_mm": 835,
-      "half_length_mm": 1183,
+      "radius_mm": 1186,
+      "half_length_mm": 2574,
       "tilt_deg": 90,
-      "tilt_toward_deg": 38.461,
+      "tilt_toward_deg": 70.754,
       "seed": 102
     },
     {
@@ -4837,14 +4837,14 @@
         1.0
       ],
       "center_mm": [
-        92617.1,
-        -82050.3,
+        111601.9,
+        -26771.1,
         105700
       ],
-      "radius_mm": 830,
-      "half_length_mm": 2458,
+      "radius_mm": 777,
+      "half_length_mm": 2504,
       "tilt_deg": 90,
-      "tilt_toward_deg": 40.987,
+      "tilt_toward_deg": 73.375,
       "seed": 103
     },
     {
@@ -4856,14 +4856,14 @@
         1.0
       ],
       "center_mm": [
-        96591.4,
-        -78466.2,
+        113238.7,
+        -21085.1,
         105700
       ],
-      "radius_mm": 860,
-      "half_length_mm": 1058,
+      "radius_mm": 822,
+      "half_length_mm": 1710,
       "tilt_deg": 90,
-      "tilt_toward_deg": 43.555,
+      "tilt_toward_deg": 75.525,
       "seed": 104
     },
     {
@@ -4875,14 +4875,14 @@
         1.0
       ],
       "center_mm": [
-        100503.6,
-        -74534.9,
+        113892.3,
+        -16133.0,
         105700
       ],
-      "radius_mm": 968,
-      "half_length_mm": 2281,
+      "radius_mm": 848,
+      "half_length_mm": 1483,
       "tilt_deg": 90,
-      "tilt_toward_deg": 46.365,
+      "tilt_toward_deg": 88.672,
       "seed": 105
     },
     {
@@ -4893,15 +4893,228 @@
         0.44,
         1.0
       ],
-      "center_mm": [
-        104121.4,
-        -70575.4,
-        105700
+      "blocks": [
+        {
+          "kind": "box",
+          "center_mm": [
+            -101207.5,
+            -39379.6,
+            111500
+          ],
+          "half_mm": [
+            2000,
+            1170,
+            7500
+          ],
+          "yaw_deg": -60.0
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            -101207.5,
+            -39379.6,
+            111500
+          ],
+          "half_mm": [
+            1420,
+            1750,
+            7500
+          ],
+          "yaw_deg": -60.0
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            -102930.8,
+            -38734.9,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            -100904.3,
+            -37564.9,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            -101510.8,
+            -41194.4,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            -99484.3,
+            -40024.4,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            -84707.5,
+            -67958.5,
+            111500
+          ],
+          "half_mm": [
+            2000,
+            1170,
+            7500
+          ],
+          "yaw_deg": -60.0
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            -84707.5,
+            -67958.5,
+            111500
+          ],
+          "half_mm": [
+            1420,
+            1750,
+            7500
+          ],
+          "yaw_deg": -60.0
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            -86430.8,
+            -67313.7,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            -84404.3,
+            -66143.7,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            -85010.8,
+            -69773.2,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            -82984.3,
+            -68603.2,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            -92957.5,
+            -53669.0,
+            120500
+          ],
+          "half_mm": [
+            18500,
+            1750,
+            1000
+          ],
+          "yaw_deg": -60.0
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            -92957.5,
+            -53669.0,
+            120500
+          ],
+          "half_mm": [
+            18500,
+            1250,
+            1500
+          ],
+          "yaw_deg": -60.0
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            -94040.0,
+            -54294.0,
+            119500
+          ],
+          "radius_mm": 500,
+          "half_length_mm": 18000,
+          "tilt_deg": 90,
+          "tilt_toward_deg": -60.0
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            -94040.0,
+            -54294.0,
+            121500
+          ],
+          "radius_mm": 500,
+          "half_length_mm": 18000,
+          "tilt_deg": 90,
+          "tilt_toward_deg": -60.0
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            -91875.0,
+            -53044.0,
+            119500
+          ],
+          "radius_mm": 500,
+          "half_length_mm": 18000,
+          "tilt_deg": 90,
+          "tilt_toward_deg": -60.0
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            -91875.0,
+            -53044.0,
+            121500
+          ],
+          "radius_mm": 500,
+          "half_length_mm": 18000,
+          "tilt_deg": 90,
+          "tilt_toward_deg": -60.0
+        }
       ],
-      "radius_mm": 800,
-      "half_length_mm": 1082,
-      "tilt_deg": 90,
-      "tilt_toward_deg": 49.21,
       "seed": 106
     },
     {
@@ -4912,15 +5125,228 @@
         0.44,
         1.0
       ],
-      "center_mm": [
-        106987.9,
-        -67095.3,
-        105700
+      "blocks": [
+        {
+          "kind": "box",
+          "center_mm": [
+            -12000.0,
+            -107361.3,
+            111500
+          ],
+          "half_mm": [
+            2000,
+            1170,
+            7500
+          ],
+          "yaw_deg": 0.0
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            -12000.0,
+            -107361.3,
+            111500
+          ],
+          "half_mm": [
+            1420,
+            1750,
+            7500
+          ],
+          "yaw_deg": 0.0
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            -13420.0,
+            -108531.3,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            -13420.0,
+            -106191.3,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            -10580.0,
+            -108531.3,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            -10580.0,
+            -106191.3,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            12000.0,
+            -107361.3,
+            111500
+          ],
+          "half_mm": [
+            2000,
+            1170,
+            7500
+          ],
+          "yaw_deg": 0.0
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            12000.0,
+            -107361.3,
+            111500
+          ],
+          "half_mm": [
+            1420,
+            1750,
+            7500
+          ],
+          "yaw_deg": 0.0
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            10580.0,
+            -108531.3,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            10580.0,
+            -106191.3,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            13420.0,
+            -108531.3,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            13420.0,
+            -106191.3,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            0.0,
+            -107361.3,
+            120500
+          ],
+          "half_mm": [
+            14000,
+            1750,
+            1000
+          ],
+          "yaw_deg": 0.0
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            0.0,
+            -107361.3,
+            120500
+          ],
+          "half_mm": [
+            14000,
+            1250,
+            1500
+          ],
+          "yaw_deg": 0.0
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            0.0,
+            -108611.3,
+            119500
+          ],
+          "radius_mm": 500,
+          "half_length_mm": 13500,
+          "tilt_deg": 90,
+          "tilt_toward_deg": 0.0
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            0.0,
+            -108611.3,
+            121500
+          ],
+          "radius_mm": 500,
+          "half_length_mm": 13500,
+          "tilt_deg": 90,
+          "tilt_toward_deg": 0.0
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            0.0,
+            -106111.3,
+            119500
+          ],
+          "radius_mm": 500,
+          "half_length_mm": 13500,
+          "tilt_deg": 90,
+          "tilt_toward_deg": 0.0
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            0.0,
+            -106111.3,
+            121500
+          ],
+          "radius_mm": 500,
+          "half_length_mm": 13500,
+          "tilt_deg": 90,
+          "tilt_toward_deg": 0.0
+        }
       ],
-      "radius_mm": 993,
-      "half_length_mm": 1534,
-      "tilt_deg": 90,
-      "tilt_toward_deg": 51.7,
       "seed": 107
     },
     {
@@ -4931,864 +5357,229 @@
         0.44,
         1.0
       ],
-      "center_mm": [
-        110710.8,
-        -62030.9,
-        105700
+      "blocks": [
+        {
+          "kind": "box",
+          "center_mm": [
+            113679.9,
+            -11500.0,
+            111500
+          ],
+          "half_mm": [
+            2000,
+            1170,
+            7500
+          ],
+          "yaw_deg": 90.0
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            113679.9,
+            -11500.0,
+            111500
+          ],
+          "half_mm": [
+            1420,
+            1750,
+            7500
+          ],
+          "yaw_deg": 90.0
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            114849.9,
+            -12920.0,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            112509.9,
+            -12920.0,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            114849.9,
+            -10080.0,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            112509.9,
+            -10080.0,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            113679.9,
+            11500.0,
+            111500
+          ],
+          "half_mm": [
+            2000,
+            1170,
+            7500
+          ],
+          "yaw_deg": 90.0
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            113679.9,
+            11500.0,
+            111500
+          ],
+          "half_mm": [
+            1420,
+            1750,
+            7500
+          ],
+          "yaw_deg": 90.0
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            114849.9,
+            10080.0,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            112509.9,
+            10080.0,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            114849.9,
+            12920.0,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            112509.9,
+            12920.0,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            113679.9,
+            0.0,
+            120500
+          ],
+          "half_mm": [
+            13500,
+            1750,
+            1000
+          ],
+          "yaw_deg": 90.0
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            113679.9,
+            0.0,
+            120500
+          ],
+          "half_mm": [
+            13500,
+            1250,
+            1500
+          ],
+          "yaw_deg": 90.0
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            114929.9,
+            -0.0,
+            119500
+          ],
+          "radius_mm": 500,
+          "half_length_mm": 13000,
+          "tilt_deg": 90,
+          "tilt_toward_deg": 90.0
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            114929.9,
+            -0.0,
+            121500
+          ],
+          "radius_mm": 500,
+          "half_length_mm": 13000,
+          "tilt_deg": 90,
+          "tilt_toward_deg": 90.0
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            112429.9,
+            0.0,
+            119500
+          ],
+          "radius_mm": 500,
+          "half_length_mm": 13000,
+          "tilt_deg": 90,
+          "tilt_toward_deg": 90.0
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            112429.9,
+            0.0,
+            121500
+          ],
+          "radius_mm": 500,
+          "half_length_mm": 13000,
+          "tilt_deg": 90,
+          "tilt_toward_deg": 90.0
+        }
       ],
-      "radius_mm": 1012,
-      "half_length_mm": 2530,
-      "tilt_deg": 90,
-      "tilt_toward_deg": 55.305,
       "seed": 108
-    },
-    {
-      "look": "rock",
-      "fill_color": [
-        0.47,
-        0.46,
-        0.44,
-        1.0
-      ],
-      "center_mm": [
-        114488.7,
-        -56130.3,
-        105700
-      ],
-      "radius_mm": 766,
-      "half_length_mm": 2454,
-      "tilt_deg": 90,
-      "tilt_toward_deg": 59.481,
-      "seed": 109
-    },
-    {
-      "look": "rock",
-      "fill_color": [
-        0.47,
-        0.46,
-        0.44,
-        1.0
-      ],
-      "center_mm": [
-        117284.3,
-        -51070.2,
-        105700
-      ],
-      "radius_mm": 793,
-      "half_length_mm": 1667,
-      "tilt_deg": 90,
-      "tilt_toward_deg": 63.03,
-      "seed": 110
-    },
-    {
-      "look": "rock",
-      "fill_color": [
-        0.47,
-        0.46,
-        0.44,
-        1.0
-      ],
-      "center_mm": [
-        119391.3,
-        -46649.8,
-        105700
-      ],
-      "radius_mm": 848,
-      "half_length_mm": 1440,
-      "tilt_deg": 90,
-      "tilt_toward_deg": 66.094,
-      "seed": 111
-    },
-    {
-      "look": "rock",
-      "fill_color": [
-        0.47,
-        0.46,
-        0.44,
-        1.0
-      ],
-      "center_mm": [
-        121511.2,
-        -41377.3,
-        105700
-      ],
-      "radius_mm": 901,
-      "half_length_mm": 2392,
-      "tilt_deg": 90,
-      "tilt_toward_deg": 69.697,
-      "seed": 112
-    },
-    {
-      "look": "rock",
-      "fill_color": [
-        0.47,
-        0.46,
-        0.44,
-        1.0
-      ],
-      "center_mm": [
-        123461.4,
-        -35553.7,
-        105700
-      ],
-      "radius_mm": 931,
-      "half_length_mm": 1542,
-      "tilt_deg": 90,
-      "tilt_toward_deg": 73.622,
-      "seed": 113
-    },
-    {
-      "look": "rock",
-      "fill_color": [
-        0.47,
-        0.46,
-        0.44,
-        1.0
-      ],
-      "center_mm": [
-        124930.2,
-        -29800.0,
-        105700
-      ],
-      "radius_mm": 854,
-      "half_length_mm": 2300,
-      "tilt_deg": 90,
-      "tilt_toward_deg": 77.422,
-      "seed": 114
-    },
-    {
-      "look": "rock",
-      "fill_color": [
-        0.47,
-        0.46,
-        0.44,
-        1.0
-      ],
-      "center_mm": [
-        126135.6,
-        -23254.3,
-        105700
-      ],
-      "radius_mm": 920,
-      "half_length_mm": 2420,
-      "tilt_deg": 90,
-      "tilt_toward_deg": 81.653,
-      "seed": 115
-    },
-    {
-      "look": "rock",
-      "fill_color": [
-        0.47,
-        0.46,
-        0.44,
-        1.0
-      ],
-      "center_mm": [
-        126859.2,
-        -16767.2,
-        105700
-      ],
-      "radius_mm": 938,
-      "half_length_mm": 2123,
-      "tilt_deg": 90,
-      "tilt_toward_deg": 85.74,
-      "seed": 116
-    },
-    {
-      "look": "rock",
-      "fill_color": [
-        0.47,
-        0.46,
-        0.44,
-        1.0
-      ],
-      "blocks": [
-        {
-          "kind": "box",
-          "center_mm": [
-            -95776.4,
-            -72441.9,
-            111500
-          ],
-          "half_mm": [
-            2000,
-            1170,
-            7500
-          ],
-          "yaw_deg": -45.0
-        },
-        {
-          "kind": "box",
-          "center_mm": [
-            -95776.4,
-            -72441.9,
-            111500
-          ],
-          "half_mm": [
-            1420,
-            1750,
-            7500
-          ],
-          "yaw_deg": -45.0
-        },
-        {
-          "kind": "frustum",
-          "center_mm": [
-            -97607.8,
-            -72265.1,
-            111500
-          ],
-          "bottom_radius_mm": 580,
-          "top_radius_mm": 580,
-          "half_height_mm": 7500
-        },
-        {
-          "kind": "frustum",
-          "center_mm": [
-            -95953.2,
-            -70610.5,
-            111500
-          ],
-          "bottom_radius_mm": 580,
-          "top_radius_mm": 580,
-          "half_height_mm": 7500
-        },
-        {
-          "kind": "frustum",
-          "center_mm": [
-            -95599.6,
-            -74273.3,
-            111500
-          ],
-          "bottom_radius_mm": 580,
-          "top_radius_mm": 580,
-          "half_height_mm": 7500
-        },
-        {
-          "kind": "frustum",
-          "center_mm": [
-            -93945.0,
-            -72618.7,
-            111500
-          ],
-          "bottom_radius_mm": 580,
-          "top_radius_mm": 580,
-          "half_height_mm": 7500
-        },
-        {
-          "kind": "box",
-          "center_mm": [
-            -72441.9,
-            -95776.4,
-            111500
-          ],
-          "half_mm": [
-            2000,
-            1170,
-            7500
-          ],
-          "yaw_deg": -45.0
-        },
-        {
-          "kind": "box",
-          "center_mm": [
-            -72441.9,
-            -95776.4,
-            111500
-          ],
-          "half_mm": [
-            1420,
-            1750,
-            7500
-          ],
-          "yaw_deg": -45.0
-        },
-        {
-          "kind": "frustum",
-          "center_mm": [
-            -74273.3,
-            -95599.6,
-            111500
-          ],
-          "bottom_radius_mm": 580,
-          "top_radius_mm": 580,
-          "half_height_mm": 7500
-        },
-        {
-          "kind": "frustum",
-          "center_mm": [
-            -72618.7,
-            -93945.0,
-            111500
-          ],
-          "bottom_radius_mm": 580,
-          "top_radius_mm": 580,
-          "half_height_mm": 7500
-        },
-        {
-          "kind": "frustum",
-          "center_mm": [
-            -72265.1,
-            -97607.8,
-            111500
-          ],
-          "bottom_radius_mm": 580,
-          "top_radius_mm": 580,
-          "half_height_mm": 7500
-        },
-        {
-          "kind": "frustum",
-          "center_mm": [
-            -70610.5,
-            -95953.2,
-            111500
-          ],
-          "bottom_radius_mm": 580,
-          "top_radius_mm": 580,
-          "half_height_mm": 7500
-        },
-        {
-          "kind": "box",
-          "center_mm": [
-            -84109.2,
-            -84109.2,
-            120500
-          ],
-          "half_mm": [
-            18500,
-            1750,
-            1000
-          ],
-          "yaw_deg": -45.0
-        },
-        {
-          "kind": "box",
-          "center_mm": [
-            -84109.2,
-            -84109.2,
-            120500
-          ],
-          "half_mm": [
-            18500,
-            1250,
-            1500
-          ],
-          "yaw_deg": -45.0
-        },
-        {
-          "kind": "capsule",
-          "center_mm": [
-            -84993.0,
-            -84993.0,
-            119500
-          ],
-          "radius_mm": 500,
-          "half_length_mm": 18000,
-          "tilt_deg": 90,
-          "tilt_toward_deg": -45.0
-        },
-        {
-          "kind": "capsule",
-          "center_mm": [
-            -84993.0,
-            -84993.0,
-            121500
-          ],
-          "radius_mm": 500,
-          "half_length_mm": 18000,
-          "tilt_deg": 90,
-          "tilt_toward_deg": -45.0
-        },
-        {
-          "kind": "capsule",
-          "center_mm": [
-            -83225.3,
-            -83225.3,
-            119500
-          ],
-          "radius_mm": 500,
-          "half_length_mm": 18000,
-          "tilt_deg": 90,
-          "tilt_toward_deg": -45.0
-        },
-        {
-          "kind": "capsule",
-          "center_mm": [
-            -83225.3,
-            -83225.3,
-            121500
-          ],
-          "radius_mm": 500,
-          "half_length_mm": 18000,
-          "tilt_deg": 90,
-          "tilt_toward_deg": -45.0
-        }
-      ],
-      "seed": 117
-    },
-    {
-      "look": "rock",
-      "fill_color": [
-        0.47,
-        0.46,
-        0.44,
-        1.0
-      ],
-      "blocks": [
-        {
-          "kind": "box",
-          "center_mm": [
-            -12000.0,
-            -119623.7,
-            111500
-          ],
-          "half_mm": [
-            2000,
-            1170,
-            7500
-          ],
-          "yaw_deg": 0.0
-        },
-        {
-          "kind": "box",
-          "center_mm": [
-            -12000.0,
-            -119623.7,
-            111500
-          ],
-          "half_mm": [
-            1420,
-            1750,
-            7500
-          ],
-          "yaw_deg": 0.0
-        },
-        {
-          "kind": "frustum",
-          "center_mm": [
-            -13420.0,
-            -120793.7,
-            111500
-          ],
-          "bottom_radius_mm": 580,
-          "top_radius_mm": 580,
-          "half_height_mm": 7500
-        },
-        {
-          "kind": "frustum",
-          "center_mm": [
-            -13420.0,
-            -118453.7,
-            111500
-          ],
-          "bottom_radius_mm": 580,
-          "top_radius_mm": 580,
-          "half_height_mm": 7500
-        },
-        {
-          "kind": "frustum",
-          "center_mm": [
-            -10580.0,
-            -120793.7,
-            111500
-          ],
-          "bottom_radius_mm": 580,
-          "top_radius_mm": 580,
-          "half_height_mm": 7500
-        },
-        {
-          "kind": "frustum",
-          "center_mm": [
-            -10580.0,
-            -118453.7,
-            111500
-          ],
-          "bottom_radius_mm": 580,
-          "top_radius_mm": 580,
-          "half_height_mm": 7500
-        },
-        {
-          "kind": "box",
-          "center_mm": [
-            12000.0,
-            -119623.7,
-            111500
-          ],
-          "half_mm": [
-            2000,
-            1170,
-            7500
-          ],
-          "yaw_deg": 0.0
-        },
-        {
-          "kind": "box",
-          "center_mm": [
-            12000.0,
-            -119623.7,
-            111500
-          ],
-          "half_mm": [
-            1420,
-            1750,
-            7500
-          ],
-          "yaw_deg": 0.0
-        },
-        {
-          "kind": "frustum",
-          "center_mm": [
-            10580.0,
-            -120793.7,
-            111500
-          ],
-          "bottom_radius_mm": 580,
-          "top_radius_mm": 580,
-          "half_height_mm": 7500
-        },
-        {
-          "kind": "frustum",
-          "center_mm": [
-            10580.0,
-            -118453.7,
-            111500
-          ],
-          "bottom_radius_mm": 580,
-          "top_radius_mm": 580,
-          "half_height_mm": 7500
-        },
-        {
-          "kind": "frustum",
-          "center_mm": [
-            13420.0,
-            -120793.7,
-            111500
-          ],
-          "bottom_radius_mm": 580,
-          "top_radius_mm": 580,
-          "half_height_mm": 7500
-        },
-        {
-          "kind": "frustum",
-          "center_mm": [
-            13420.0,
-            -118453.7,
-            111500
-          ],
-          "bottom_radius_mm": 580,
-          "top_radius_mm": 580,
-          "half_height_mm": 7500
-        },
-        {
-          "kind": "box",
-          "center_mm": [
-            0.0,
-            -119623.7,
-            120500
-          ],
-          "half_mm": [
-            14000,
-            1750,
-            1000
-          ],
-          "yaw_deg": 0.0
-        },
-        {
-          "kind": "box",
-          "center_mm": [
-            0.0,
-            -119623.7,
-            120500
-          ],
-          "half_mm": [
-            14000,
-            1250,
-            1500
-          ],
-          "yaw_deg": 0.0
-        },
-        {
-          "kind": "capsule",
-          "center_mm": [
-            0.0,
-            -120873.7,
-            119500
-          ],
-          "radius_mm": 500,
-          "half_length_mm": 13500,
-          "tilt_deg": 90,
-          "tilt_toward_deg": 0.0
-        },
-        {
-          "kind": "capsule",
-          "center_mm": [
-            0.0,
-            -120873.7,
-            121500
-          ],
-          "radius_mm": 500,
-          "half_length_mm": 13500,
-          "tilt_deg": 90,
-          "tilt_toward_deg": 0.0
-        },
-        {
-          "kind": "capsule",
-          "center_mm": [
-            0.0,
-            -118373.7,
-            119500
-          ],
-          "radius_mm": 500,
-          "half_length_mm": 13500,
-          "tilt_deg": 90,
-          "tilt_toward_deg": 0.0
-        },
-        {
-          "kind": "capsule",
-          "center_mm": [
-            0.0,
-            -118373.7,
-            121500
-          ],
-          "radius_mm": 500,
-          "half_length_mm": 13500,
-          "tilt_deg": 90,
-          "tilt_toward_deg": 0.0
-        }
-      ],
-      "seed": 118
-    },
-    {
-      "look": "rock",
-      "fill_color": [
-        0.47,
-        0.46,
-        0.44,
-        1.0
-      ],
-      "blocks": [
-        {
-          "kind": "box",
-          "center_mm": [
-            126644.3,
-            -11500.0,
-            111500
-          ],
-          "half_mm": [
-            2000,
-            1170,
-            7500
-          ],
-          "yaw_deg": 90.0
-        },
-        {
-          "kind": "box",
-          "center_mm": [
-            126644.3,
-            -11500.0,
-            111500
-          ],
-          "half_mm": [
-            1420,
-            1750,
-            7500
-          ],
-          "yaw_deg": 90.0
-        },
-        {
-          "kind": "frustum",
-          "center_mm": [
-            127814.3,
-            -12920.0,
-            111500
-          ],
-          "bottom_radius_mm": 580,
-          "top_radius_mm": 580,
-          "half_height_mm": 7500
-        },
-        {
-          "kind": "frustum",
-          "center_mm": [
-            125474.3,
-            -12920.0,
-            111500
-          ],
-          "bottom_radius_mm": 580,
-          "top_radius_mm": 580,
-          "half_height_mm": 7500
-        },
-        {
-          "kind": "frustum",
-          "center_mm": [
-            127814.3,
-            -10080.0,
-            111500
-          ],
-          "bottom_radius_mm": 580,
-          "top_radius_mm": 580,
-          "half_height_mm": 7500
-        },
-        {
-          "kind": "frustum",
-          "center_mm": [
-            125474.3,
-            -10080.0,
-            111500
-          ],
-          "bottom_radius_mm": 580,
-          "top_radius_mm": 580,
-          "half_height_mm": 7500
-        },
-        {
-          "kind": "box",
-          "center_mm": [
-            126644.3,
-            11500.0,
-            111500
-          ],
-          "half_mm": [
-            2000,
-            1170,
-            7500
-          ],
-          "yaw_deg": 90.0
-        },
-        {
-          "kind": "box",
-          "center_mm": [
-            126644.3,
-            11500.0,
-            111500
-          ],
-          "half_mm": [
-            1420,
-            1750,
-            7500
-          ],
-          "yaw_deg": 90.0
-        },
-        {
-          "kind": "frustum",
-          "center_mm": [
-            127814.3,
-            10080.0,
-            111500
-          ],
-          "bottom_radius_mm": 580,
-          "top_radius_mm": 580,
-          "half_height_mm": 7500
-        },
-        {
-          "kind": "frustum",
-          "center_mm": [
-            125474.3,
-            10080.0,
-            111500
-          ],
-          "bottom_radius_mm": 580,
-          "top_radius_mm": 580,
-          "half_height_mm": 7500
-        },
-        {
-          "kind": "frustum",
-          "center_mm": [
-            127814.3,
-            12920.0,
-            111500
-          ],
-          "bottom_radius_mm": 580,
-          "top_radius_mm": 580,
-          "half_height_mm": 7500
-        },
-        {
-          "kind": "frustum",
-          "center_mm": [
-            125474.3,
-            12920.0,
-            111500
-          ],
-          "bottom_radius_mm": 580,
-          "top_radius_mm": 580,
-          "half_height_mm": 7500
-        },
-        {
-          "kind": "box",
-          "center_mm": [
-            126644.3,
-            0.0,
-            120500
-          ],
-          "half_mm": [
-            13500,
-            1750,
-            1000
-          ],
-          "yaw_deg": 90.0
-        },
-        {
-          "kind": "box",
-          "center_mm": [
-            126644.3,
-            0.0,
-            120500
-          ],
-          "half_mm": [
-            13500,
-            1250,
-            1500
-          ],
-          "yaw_deg": 90.0
-        },
-        {
-          "kind": "capsule",
-          "center_mm": [
-            127894.3,
-            -0.0,
-            119500
-          ],
-          "radius_mm": 500,
-          "half_length_mm": 13000,
-          "tilt_deg": 90,
-          "tilt_toward_deg": 90.0
-        },
-        {
-          "kind": "capsule",
-          "center_mm": [
-            127894.3,
-            -0.0,
-            121500
-          ],
-          "radius_mm": 500,
-          "half_length_mm": 13000,
-          "tilt_deg": 90,
-          "tilt_toward_deg": 90.0
-        },
-        {
-          "kind": "capsule",
-          "center_mm": [
-            125394.3,
-            0.0,
-            119500
-          ],
-          "radius_mm": 500,
-          "half_length_mm": 13000,
-          "tilt_deg": 90,
-          "tilt_toward_deg": 90.0
-        },
-        {
-          "kind": "capsule",
-          "center_mm": [
-            125394.3,
-            0.0,
-            121500
-          ],
-          "radius_mm": 500,
-          "half_length_mm": 13000,
-          "tilt_deg": 90,
-          "tilt_toward_deg": 90.0
-        }
-      ],
-      "seed": 119
     },
     {
       "look": "cliff",
@@ -5821,7 +5612,7 @@
         170000,
         205000
       ],
-      "seed": 120
+      "seed": 109
     },
     {
       "look": "cliff",
@@ -5858,6 +5649,222 @@
         170000,
         205000
       ],
+      "seed": 110
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.35,
+        0.333,
+        0.307,
+        1.0
+      ],
+      "blocks": [
+        {
+          "kind": "box",
+          "center_mm": [
+            0,
+            -430000,
+            293950
+          ],
+          "half_mm": [
+            3536,
+            3536,
+            19950
+          ],
+          "yaw_deg": 45
+        }
+      ],
+      "seed": 111
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        111030.2,
+        17970.2,
+        105700
+      ],
+      "radius_mm": 817,
+      "half_length_mm": 3635,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 114.022,
+      "seed": 112
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        106932.1,
+        27910.8,
+        105700
+      ],
+      "radius_mm": 949,
+      "half_length_mm": 3183,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 112.211,
+      "seed": 113
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        103801.8,
+        34727.0,
+        105700
+      ],
+      "radius_mm": 914,
+      "half_length_mm": 2177,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 118.666,
+      "seed": 114
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        80481.0,
+        71246.1,
+        105700
+      ],
+      "radius_mm": 947,
+      "half_length_mm": 1999,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 145.057,
+      "seed": 115
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        76021.4,
+        75781.5,
+        105700
+      ],
+      "radius_mm": 1194,
+      "half_length_mm": 1863,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 132.97,
+      "seed": 116
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        72083.5,
+        79760.5,
+        105700
+      ],
+      "radius_mm": 766,
+      "half_length_mm": 1547,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 136.505,
+      "seed": 117
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        68530.6,
+        83000.5,
+        105700
+      ],
+      "radius_mm": 969,
+      "half_length_mm": 1305,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 138.833,
+      "seed": 118
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        65041.3,
+        85939.0,
+        105700
+      ],
+      "radius_mm": 926,
+      "half_length_mm": 1111,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 141.007,
+      "seed": 119
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        60762.0,
+        89125.9,
+        105700
+      ],
+      "radius_mm": 979,
+      "half_length_mm": 1961,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 146.091,
+      "seed": 120
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.47,
+        0.46,
+        0.44,
+        1.0
+      ],
+      "center_mm": [
+        55646.3,
+        91935.5,
+        105700
+      ],
+      "radius_mm": 945,
+      "half_length_mm": 1717,
+      "tilt_deg": 90,
+      "tilt_toward_deg": 155.609,
       "seed": 121
     },
     {
@@ -5869,14 +5876,14 @@
         1.0
       ],
       "center_mm": [
-        124217.8,
-        16811.1,
+        49969.3,
+        94550.8,
         105700
       ],
-      "radius_mm": 817,
-      "half_length_mm": 2500,
+      "radius_mm": 885,
+      "half_length_mm": 2433,
       "tilt_deg": 90,
-      "tilt_toward_deg": 120.175,
+      "tilt_toward_deg": 153.894,
       "seed": 122
     },
     {
@@ -5888,14 +5895,14 @@
         1.0
       ],
       "center_mm": [
-        121784.0,
-        22786.0,
+        41237.7,
+        99613.1,
         105700
       ],
-      "radius_mm": 869,
-      "half_length_mm": 2076,
+      "radius_mm": 1139,
+      "half_length_mm": 2453,
       "tilt_deg": 90,
-      "tilt_toward_deg": 107.841,
+      "tilt_toward_deg": 149.123,
       "seed": 123
     },
     {
@@ -5907,14 +5914,14 @@
         1.0
       ],
       "center_mm": [
-        119977.6,
-        28030.0,
+        34402.6,
+        102783.1,
         105700
       ],
-      "radius_mm": 914,
-      "half_length_mm": 1410,
+      "radius_mm": 1115,
+      "half_length_mm": 2496,
       "tilt_deg": 90,
-      "tilt_toward_deg": 110.349,
+      "tilt_toward_deg": 162.236,
       "seed": 124
     },
     {
@@ -5926,14 +5933,14 @@
         1.0
       ],
       "center_mm": [
-        117960.3,
-        33126.6,
+        28744.8,
+        104148.2,
         105700
       ],
-      "radius_mm": 952,
-      "half_length_mm": 1958,
+      "radius_mm": 780,
+      "half_length_mm": 1080,
       "tilt_deg": 90,
-      "tilt_toward_deg": 112.683,
+      "tilt_toward_deg": 171.201,
       "seed": 125
     },
     {
@@ -5945,14 +5952,14 @@
         1.0
       ],
       "center_mm": [
-        115423.5,
-        38834.0,
+        23074.1,
+        104937.7,
         105700
       ],
-      "radius_mm": 929,
-      "half_length_mm": 2140,
+      "radius_mm": 1247,
+      "half_length_mm": 2310,
       "tilt_deg": 90,
-      "tilt_toward_deg": 115.181,
+      "tilt_toward_deg": 172.05,
       "seed": 126
     },
     {
@@ -5964,14 +5971,14 @@
         1.0
       ],
       "center_mm": [
-        112558.0,
-        44608.8,
+        16773.1,
+        106420.8,
         105700
       ],
-      "radius_mm": 946,
-      "half_length_mm": 2104,
+      "radius_mm": 1027,
+      "half_length_mm": 1679,
       "tilt_deg": 90,
-      "tilt_toward_deg": 117.595,
+      "tilt_toward_deg": 165.171,
       "seed": 127
     },
     {
@@ -5983,14 +5990,14 @@
         1.0
       ],
       "center_mm": [
-        109675.8,
-        49888.6,
+        -17379.8,
+        105502.7,
         105700
       ],
-      "radius_mm": 751,
-      "half_length_mm": 1832,
+      "radius_mm": 948,
+      "half_length_mm": 2334,
       "tilt_deg": 90,
-      "tilt_toward_deg": 119.717,
+      "tilt_toward_deg": -162.839,
       "seed": 128
     },
     {
@@ -6002,14 +6009,14 @@
         1.0
       ],
       "center_mm": [
-        107158.0,
-        54163.7,
+        -23402.8,
+        103974.1,
         105700
       ],
-      "radius_mm": 881,
-      "half_length_mm": 1244,
+      "radius_mm": 976,
+      "half_length_mm": 1637,
       "tilt_deg": 90,
-      "tilt_toward_deg": 121.393,
+      "tilt_toward_deg": -166.125,
       "seed": 129
     },
     {
@@ -6021,14 +6028,14 @@
         1.0
       ],
       "center_mm": [
-        104552.5,
-        58296.3,
+        -29458.5,
+        102008.7,
         105700
       ],
-      "radius_mm": 885,
-      "half_length_mm": 1607,
+      "radius_mm": 1097,
+      "half_length_mm": 2495,
       "tilt_deg": 90,
-      "tilt_toward_deg": 122.994,
+      "tilt_toward_deg": -158.899,
       "seed": 130
     },
     {
@@ -6040,14 +6047,14 @@
         1.0
       ],
       "center_mm": [
-        101625.1,
-        62659.8,
+        -36072.2,
+        99369.2,
         105700
       ],
-      "radius_mm": 788,
-      "half_length_mm": 1759,
+      "radius_mm": 996,
+      "half_length_mm": 2296,
       "tilt_deg": 90,
-      "tilt_toward_deg": 124.686,
+      "tilt_toward_deg": -158.423,
       "seed": 131
     },
     {
@@ -6059,14 +6066,14 @@
         1.0
       ],
       "center_mm": [
-        98290.2,
-        67599.3,
+        -41431.5,
+        97274.7,
         105700
       ],
-      "radius_mm": 1027,
-      "half_length_mm": 2106,
+      "radius_mm": 782,
+      "half_length_mm": 1376,
       "tilt_deg": 90,
-      "tilt_toward_deg": 121.92,
+      "tilt_toward_deg": -158.079,
       "seed": 132
     },
     {
@@ -6078,14 +6085,14 @@
         1.0
       ],
       "center_mm": [
-        68039.2,
-        98327.3,
+        -45978.6,
+        95352.4,
         105700
       ],
-      "radius_mm": 947,
-      "half_length_mm": 1785,
+      "radius_mm": 1170,
+      "half_length_mm": 1233,
       "tilt_deg": 90,
-      "tilt_toward_deg": 143.179,
+      "tilt_toward_deg": -156.144,
       "seed": 133
     },
     {
@@ -6097,14 +6104,14 @@
         1.0
       ],
       "center_mm": [
-        63178.9,
-        101779.1,
+        -51551.0,
+        92811.1,
         105700
       ],
-      "radius_mm": 1016,
-      "half_length_mm": 1825,
+      "radius_mm": 1186,
+      "half_length_mm": 2381,
       "tilt_deg": 90,
-      "tilt_toward_deg": 146.059,
+      "tilt_toward_deg": -155.19,
       "seed": 134
     },
     {
@@ -6116,14 +6123,14 @@
         1.0
       ],
       "center_mm": [
-        58688.6,
-        104656.0,
+        -58072.2,
+        89926.0,
         105700
       ],
-      "radius_mm": 760,
-      "half_length_mm": 1516,
+      "radius_mm": 847,
+      "half_length_mm": 2552,
       "tilt_deg": 90,
-      "tilt_toward_deg": 148.756,
+      "tilt_toward_deg": -156.568,
       "seed": 135
     },
     {
@@ -6135,14 +6142,14 @@
         1.0
       ],
       "center_mm": [
-        54668.0,
-        106983.6,
+        -65811.3,
+        86085.3,
         105700
       ],
-      "radius_mm": 881,
-      "half_length_mm": 1279,
+      "radius_mm": 775,
+      "half_length_mm": 1152,
       "tilt_deg": 90,
-      "tilt_toward_deg": 151.19,
+      "tilt_toward_deg": -149.27,
       "seed": 136
     },
     {
@@ -6154,14 +6161,14 @@
         1.0
       ],
       "center_mm": [
-        50821.2,
-        109000.9,
+        -70141.7,
+        83485.3,
         105700
       ],
-      "radius_mm": 855,
-      "half_length_mm": 1089,
+      "radius_mm": 895,
+      "half_length_mm": 2008,
       "tilt_deg": 90,
-      "tilt_toward_deg": 153.526,
+      "tilt_toward_deg": -148.686,
       "seed": 137
     },
     {
@@ -6173,14 +6180,14 @@
         1.0
       ],
       "center_mm": [
-        46191.3,
-        111153.5,
+        -74927.4,
+        80438.3,
         105700
       ],
-      "radius_mm": 887,
-      "half_length_mm": 1925,
+      "radius_mm": 1247,
+      "half_length_mm": 1168,
       "tilt_deg": 90,
-      "tilt_toward_deg": 156.337,
+      "tilt_toward_deg": -145.822,
       "seed": 138
     },
     {
@@ -6192,14 +6199,14 @@
         1.0
       ],
       "center_mm": [
-        41007.9,
-        113262.5,
+        -79962.1,
+        76749.3,
         105700
       ],
-      "radius_mm": 867,
-      "half_length_mm": 1684,
+      "radius_mm": 982,
+      "half_length_mm": 2506,
       "tilt_deg": 90,
-      "tilt_toward_deg": 159.476,
+      "tilt_toward_deg": -142.815,
       "seed": 139
     },
     {
@@ -6211,14 +6218,14 @@
         1.0
       ],
       "center_mm": [
-        35260.2,
-        115203.7,
+        -85136.9,
+        72716.7,
         105700
       ],
-      "radius_mm": 831,
-      "half_length_mm": 2416,
+      "radius_mm": 892,
+      "half_length_mm": 1886,
       "tilt_deg": 90,
-      "tilt_toward_deg": 162.922,
+      "tilt_toward_deg": -140.765,
       "seed": 140
     },
     {
@@ -6230,14 +6237,14 @@
         1.0
       ],
       "center_mm": [
-        28759.1,
-        116965.4,
+        -88884.4,
+        69427.3,
         105700
       ],
-      "radius_mm": 983,
-      "half_length_mm": 2397,
+      "radius_mm": 795,
+      "half_length_mm": 1253,
       "tilt_deg": 90,
-      "tilt_toward_deg": 166.761,
+      "tilt_toward_deg": -136.03,
       "seed": 141
     },
     {
@@ -6249,14 +6256,14 @@
         1.0
       ],
       "center_mm": [
-        21746.7,
-        118354.4,
+        -91825.4,
+        66116.2,
         105700
       ],
-      "radius_mm": 969,
-      "half_length_mm": 2454,
+      "radius_mm": 892,
+      "half_length_mm": 1209,
       "tilt_deg": 90,
-      "tilt_toward_deg": 170.804,
+      "tilt_toward_deg": -126.889,
       "seed": 142
     },
     {
@@ -6268,14 +6275,14 @@
         1.0
       ],
       "center_mm": [
-        16202.2,
-        119121.9,
+        -94958.6,
+        61334.1,
         105700
       ],
-      "radius_mm": 768,
-      "half_length_mm": 1058,
+      "radius_mm": 884,
+      "half_length_mm": 2498,
       "tilt_deg": 90,
-      "tilt_toward_deg": 173.914,
+      "tilt_toward_deg": -121.303,
       "seed": 143
     },
     {
@@ -6287,14 +6294,14 @@
         1.0
       ],
       "center_mm": [
-        -17330.0,
-        117835.8,
+        -99578.0,
+        54188.6,
         105700
       ],
-      "radius_mm": 948,
-      "half_length_mm": 2266,
+      "radius_mm": 933,
+      "half_length_mm": 1074,
       "tilt_deg": 90,
-      "tilt_toward_deg": -164.177,
+      "tilt_toward_deg": -122.809,
       "seed": 144
     },
     {
@@ -6306,14 +6313,14 @@
         1.0
       ],
       "center_mm": [
-        -23180.3,
-        116422.6,
+        -102484.1,
+        49179.1,
         105700
       ],
-      "radius_mm": 885,
-      "half_length_mm": 1597,
+      "radius_mm": 1113,
+      "half_length_mm": 2313,
       "tilt_deg": 90,
-      "tilt_toward_deg": -167.161,
+      "tilt_toward_deg": -118.213,
       "seed": 145
     },
     {
@@ -6325,14 +6332,14 @@
         1.0
       ],
       "center_mm": [
-        -29036.7,
-        114952.1,
+        -105012.9,
+        44216.7,
         105700
       ],
-      "radius_mm": 958,
-      "half_length_mm": 2433,
+      "radius_mm": 833,
+      "half_length_mm": 1098,
       "tilt_deg": 90,
-      "tilt_toward_deg": -164.874,
+      "tilt_toward_deg": -115.639,
       "seed": 146
     },
     {
@@ -6344,14 +6351,14 @@
         1.0
       ],
       "center_mm": [
-        -35547.7,
-        113046.2,
+        -106997.3,
+        39925.2,
         105700
       ],
-      "radius_mm": 897,
-      "half_length_mm": 2257,
+      "radius_mm": 1154,
+      "half_length_mm": 1559,
       "tilt_deg": 90,
-      "tilt_toward_deg": -162.465,
+      "tilt_toward_deg": -113.953,
       "seed": 147
     },
     {
@@ -6363,14 +6370,14 @@
         1.0
       ],
       "center_mm": [
-        -40858.8,
-        111281.4,
+        -109444.8,
+        33717.1,
         105700
       ],
-      "radius_mm": 769,
-      "half_length_mm": 1355,
+      "radius_mm": 1186,
+      "half_length_mm": 2574,
       "tilt_deg": 90,
-      "tilt_toward_deg": -160.585,
+      "tilt_toward_deg": -109.246,
       "seed": 148
     },
     {
@@ -6382,14 +6389,14 @@
         1.0
       ],
       "center_mm": [
-        -45303.3,
-        109648.5,
+        -111601.9,
+        26771.1,
         105700
       ],
-      "radius_mm": 1002,
-      "half_length_mm": 1214,
+      "radius_mm": 777,
+      "half_length_mm": 2504,
       "tilt_deg": 90,
-      "tilt_toward_deg": -159.05,
+      "tilt_toward_deg": -106.625,
       "seed": 149
     },
     {
@@ -6401,14 +6408,14 @@
         1.0
       ],
       "center_mm": [
-        -50633.9,
-        107497.8,
+        -113238.7,
+        21085.1,
         105700
       ],
-      "radius_mm": 1011,
-      "half_length_mm": 2343,
+      "radius_mm": 822,
+      "half_length_mm": 1710,
       "tilt_deg": 90,
-      "tilt_toward_deg": -157.229,
+      "tilt_toward_deg": -104.475,
       "seed": 150
     },
     {
@@ -6420,14 +6427,14 @@
         1.0
       ],
       "center_mm": [
-        -56864.3,
-        104742.1,
+        -113892.3,
+        16133.0,
         105700
       ],
-      "radius_mm": 808,
-      "half_length_mm": 2481,
+      "radius_mm": 848,
+      "half_length_mm": 1483,
       "tilt_deg": 90,
-      "tilt_toward_deg": -155.081,
+      "tilt_toward_deg": -91.328,
       "seed": 151
     },
     {
@@ -6438,15 +6445,228 @@
         0.44,
         1.0
       ],
-      "center_mm": [
-        -61892.4,
-        102325.6,
-        105700
+      "blocks": [
+        {
+          "kind": "box",
+          "center_mm": [
+            101207.5,
+            39379.6,
+            111500
+          ],
+          "half_mm": [
+            2000,
+            1170,
+            7500
+          ],
+          "yaw_deg": 120.0
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            101207.5,
+            39379.6,
+            111500
+          ],
+          "half_mm": [
+            1420,
+            1750,
+            7500
+          ],
+          "yaw_deg": 120.0
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            102930.8,
+            38734.9,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            100904.3,
+            37564.9,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            101510.8,
+            41194.4,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            99484.3,
+            40024.4,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            84707.5,
+            67958.5,
+            111500
+          ],
+          "half_mm": [
+            2000,
+            1170,
+            7500
+          ],
+          "yaw_deg": 120.0
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            84707.5,
+            67958.5,
+            111500
+          ],
+          "half_mm": [
+            1420,
+            1750,
+            7500
+          ],
+          "yaw_deg": 120.0
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            86430.8,
+            67313.7,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            84404.3,
+            66143.7,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            85010.8,
+            69773.2,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            82984.3,
+            68603.2,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            92957.5,
+            53669.0,
+            120500
+          ],
+          "half_mm": [
+            18500,
+            1750,
+            1000
+          ],
+          "yaw_deg": 120.0
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            92957.5,
+            53669.0,
+            120500
+          ],
+          "half_mm": [
+            18500,
+            1250,
+            1500
+          ],
+          "yaw_deg": 120.0
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            94040.0,
+            54294.0,
+            119500
+          ],
+          "radius_mm": 500,
+          "half_length_mm": 18000,
+          "tilt_deg": 90,
+          "tilt_toward_deg": 120.0
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            94040.0,
+            54294.0,
+            121500
+          ],
+          "radius_mm": 500,
+          "half_length_mm": 18000,
+          "tilt_deg": 90,
+          "tilt_toward_deg": 120.0
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            91875.0,
+            53044.0,
+            119500
+          ],
+          "radius_mm": 500,
+          "half_length_mm": 18000,
+          "tilt_deg": 90,
+          "tilt_toward_deg": 120.0
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            91875.0,
+            53044.0,
+            121500
+          ],
+          "radius_mm": 500,
+          "half_length_mm": 18000,
+          "tilt_deg": 90,
+          "tilt_toward_deg": 120.0
+        }
       ],
-      "radius_mm": 765,
-      "half_length_mm": 1125,
-      "tilt_deg": 90,
-      "tilt_toward_deg": -153.297,
       "seed": 152
     },
     {
@@ -6457,15 +6677,228 @@
         0.44,
         1.0
       ],
-      "center_mm": [
-        -66231.1,
-        100058.0,
-        105700
+      "blocks": [
+        {
+          "kind": "box",
+          "center_mm": [
+            12000.0,
+            107361.3,
+            111500
+          ],
+          "half_mm": [
+            2000,
+            1170,
+            7500
+          ],
+          "yaw_deg": -180.0
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            12000.0,
+            107361.3,
+            111500
+          ],
+          "half_mm": [
+            1420,
+            1750,
+            7500
+          ],
+          "yaw_deg": -180.0
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            13420.0,
+            108531.3,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            13420.0,
+            106191.3,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            10580.0,
+            108531.3,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            10580.0,
+            106191.3,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            -12000.0,
+            107361.3,
+            111500
+          ],
+          "half_mm": [
+            2000,
+            1170,
+            7500
+          ],
+          "yaw_deg": -180.0
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            -12000.0,
+            107361.3,
+            111500
+          ],
+          "half_mm": [
+            1420,
+            1750,
+            7500
+          ],
+          "yaw_deg": -180.0
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            -10580.0,
+            108531.3,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            -10580.0,
+            106191.3,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            -13420.0,
+            108531.3,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            -13420.0,
+            106191.3,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            0.0,
+            107361.3,
+            120500
+          ],
+          "half_mm": [
+            14000,
+            1750,
+            1000
+          ],
+          "yaw_deg": -180.0
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            0.0,
+            107361.3,
+            120500
+          ],
+          "half_mm": [
+            14000,
+            1250,
+            1500
+          ],
+          "yaw_deg": -180.0
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            0.0,
+            108611.3,
+            119500
+          ],
+          "radius_mm": 500,
+          "half_length_mm": 13500,
+          "tilt_deg": 90,
+          "tilt_toward_deg": -180.0
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            0.0,
+            108611.3,
+            121500
+          ],
+          "radius_mm": 500,
+          "half_length_mm": 13500,
+          "tilt_deg": 90,
+          "tilt_toward_deg": -180.0
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            0.0,
+            106111.3,
+            119500
+          ],
+          "radius_mm": 500,
+          "half_length_mm": 13500,
+          "tilt_deg": 90,
+          "tilt_toward_deg": -180.0
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            0.0,
+            106111.3,
+            121500
+          ],
+          "radius_mm": 500,
+          "half_length_mm": 13500,
+          "tilt_deg": 90,
+          "tilt_toward_deg": -180.0
+        }
       ],
-      "radius_mm": 837,
-      "half_length_mm": 1952,
-      "tilt_deg": 90,
-      "tilt_toward_deg": -151.682,
       "seed": 153
     },
     {
@@ -6476,1054 +6909,229 @@
         0.44,
         1.0
       ],
-      "center_mm": [
-        -70870.2,
-        97471.5,
-        105700
+      "blocks": [
+        {
+          "kind": "box",
+          "center_mm": [
+            -113679.9,
+            11500.0,
+            111500
+          ],
+          "half_mm": [
+            2000,
+            1170,
+            7500
+          ],
+          "yaw_deg": -90.0
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            -113679.9,
+            11500.0,
+            111500
+          ],
+          "half_mm": [
+            1420,
+            1750,
+            7500
+          ],
+          "yaw_deg": -90.0
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            -114849.9,
+            12920.0,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            -112509.9,
+            12920.0,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            -114849.9,
+            10080.0,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            -112509.9,
+            10080.0,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            -113679.9,
+            -11500.0,
+            111500
+          ],
+          "half_mm": [
+            2000,
+            1170,
+            7500
+          ],
+          "yaw_deg": -90.0
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            -113679.9,
+            -11500.0,
+            111500
+          ],
+          "half_mm": [
+            1420,
+            1750,
+            7500
+          ],
+          "yaw_deg": -90.0
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            -114849.9,
+            -10080.0,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            -112509.9,
+            -10080.0,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            -114849.9,
+            -12920.0,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "frustum",
+          "center_mm": [
+            -112509.9,
+            -12920.0,
+            111500
+          ],
+          "bottom_radius_mm": 580,
+          "top_radius_mm": 580,
+          "half_height_mm": 7500
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            -113679.9,
+            0.0,
+            120500
+          ],
+          "half_mm": [
+            13500,
+            1750,
+            1000
+          ],
+          "yaw_deg": -90.0
+        },
+        {
+          "kind": "box",
+          "center_mm": [
+            -113679.9,
+            0.0,
+            120500
+          ],
+          "half_mm": [
+            13500,
+            1250,
+            1500
+          ],
+          "yaw_deg": -90.0
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            -114929.9,
+            0.0,
+            119500
+          ],
+          "radius_mm": 500,
+          "half_length_mm": 13000,
+          "tilt_deg": 90,
+          "tilt_toward_deg": -90.0
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            -114929.9,
+            0.0,
+            121500
+          ],
+          "radius_mm": 500,
+          "half_length_mm": 13000,
+          "tilt_deg": 90,
+          "tilt_toward_deg": -90.0
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            -112429.9,
+            0.0,
+            119500
+          ],
+          "radius_mm": 500,
+          "half_length_mm": 13000,
+          "tilt_deg": 90,
+          "tilt_toward_deg": -90.0
+        },
+        {
+          "kind": "capsule",
+          "center_mm": [
+            -112429.9,
+            0.0,
+            121500
+          ],
+          "radius_mm": 500,
+          "half_length_mm": 13000,
+          "tilt_deg": 90,
+          "tilt_toward_deg": -90.0
+        }
       ],
-      "radius_mm": 1048,
-      "half_length_mm": 1134,
-      "tilt_deg": 90,
-      "tilt_toward_deg": -149.862,
       "seed": 154
-    },
-    {
-      "look": "rock",
-      "fill_color": [
-        0.47,
-        0.46,
-        0.44,
-        1.0
-      ],
-      "center_mm": [
-        -75851.4,
-        94439.1,
-        105700
-      ],
-      "radius_mm": 889,
-      "half_length_mm": 2431,
-      "tilt_deg": 90,
-      "tilt_toward_deg": -147.75,
-      "seed": 155
-    },
-    {
-      "look": "rock",
-      "fill_color": [
-        0.47,
-        0.46,
-        0.44,
-        1.0
-      ],
-      "center_mm": [
-        -81064.6,
-        91006.3,
-        105700
-      ],
-      "radius_mm": 835,
-      "half_length_mm": 1818,
-      "tilt_deg": 90,
-      "tilt_toward_deg": -145.345,
-      "seed": 156
-    },
-    {
-      "look": "rock",
-      "fill_color": [
-        0.47,
-        0.46,
-        0.44,
-        1.0
-      ],
-      "center_mm": [
-        -84956.9,
-        88224.7,
-        105700
-      ],
-      "radius_mm": 777,
-      "half_length_mm": 1213,
-      "tilt_deg": 90,
-      "tilt_toward_deg": -143.387,
-      "seed": 157
-    },
-    {
-      "look": "rock",
-      "fill_color": [
-        0.47,
-        0.46,
-        0.44,
-        1.0
-      ],
-      "center_mm": [
-        -88359.1,
-        85611.5,
-        105700
-      ],
-      "radius_mm": 835,
-      "half_length_mm": 1183,
-      "tilt_deg": 90,
-      "tilt_toward_deg": -141.539,
-      "seed": 158
-    },
-    {
-      "look": "rock",
-      "fill_color": [
-        0.47,
-        0.46,
-        0.44,
-        1.0
-      ],
-      "center_mm": [
-        -92617.1,
-        82050.3,
-        105700
-      ],
-      "radius_mm": 830,
-      "half_length_mm": 2458,
-      "tilt_deg": 90,
-      "tilt_toward_deg": -139.013,
-      "seed": 159
-    },
-    {
-      "look": "rock",
-      "fill_color": [
-        0.47,
-        0.46,
-        0.44,
-        1.0
-      ],
-      "center_mm": [
-        -96591.4,
-        78466.2,
-        105700
-      ],
-      "radius_mm": 860,
-      "half_length_mm": 1058,
-      "tilt_deg": 90,
-      "tilt_toward_deg": -136.445,
-      "seed": 160
-    },
-    {
-      "look": "rock",
-      "fill_color": [
-        0.47,
-        0.46,
-        0.44,
-        1.0
-      ],
-      "center_mm": [
-        -100503.6,
-        74534.9,
-        105700
-      ],
-      "radius_mm": 968,
-      "half_length_mm": 2281,
-      "tilt_deg": 90,
-      "tilt_toward_deg": -133.635,
-      "seed": 161
-    },
-    {
-      "look": "rock",
-      "fill_color": [
-        0.47,
-        0.46,
-        0.44,
-        1.0
-      ],
-      "center_mm": [
-        -104121.4,
-        70575.4,
-        105700
-      ],
-      "radius_mm": 800,
-      "half_length_mm": 1082,
-      "tilt_deg": 90,
-      "tilt_toward_deg": -130.79,
-      "seed": 162
-    },
-    {
-      "look": "rock",
-      "fill_color": [
-        0.47,
-        0.46,
-        0.44,
-        1.0
-      ],
-      "center_mm": [
-        -106987.9,
-        67095.3,
-        105700
-      ],
-      "radius_mm": 993,
-      "half_length_mm": 1534,
-      "tilt_deg": 90,
-      "tilt_toward_deg": -128.3,
-      "seed": 163
-    },
-    {
-      "look": "rock",
-      "fill_color": [
-        0.47,
-        0.46,
-        0.44,
-        1.0
-      ],
-      "center_mm": [
-        -110710.8,
-        62030.9,
-        105700
-      ],
-      "radius_mm": 1012,
-      "half_length_mm": 2530,
-      "tilt_deg": 90,
-      "tilt_toward_deg": -124.695,
-      "seed": 164
-    },
-    {
-      "look": "rock",
-      "fill_color": [
-        0.47,
-        0.46,
-        0.44,
-        1.0
-      ],
-      "center_mm": [
-        -114488.7,
-        56130.3,
-        105700
-      ],
-      "radius_mm": 766,
-      "half_length_mm": 2454,
-      "tilt_deg": 90,
-      "tilt_toward_deg": -120.519,
-      "seed": 165
-    },
-    {
-      "look": "rock",
-      "fill_color": [
-        0.47,
-        0.46,
-        0.44,
-        1.0
-      ],
-      "center_mm": [
-        -117284.3,
-        51070.2,
-        105700
-      ],
-      "radius_mm": 793,
-      "half_length_mm": 1667,
-      "tilt_deg": 90,
-      "tilt_toward_deg": -116.97,
-      "seed": 166
-    },
-    {
-      "look": "rock",
-      "fill_color": [
-        0.47,
-        0.46,
-        0.44,
-        1.0
-      ],
-      "center_mm": [
-        -119391.3,
-        46649.8,
-        105700
-      ],
-      "radius_mm": 848,
-      "half_length_mm": 1440,
-      "tilt_deg": 90,
-      "tilt_toward_deg": -113.906,
-      "seed": 167
-    },
-    {
-      "look": "rock",
-      "fill_color": [
-        0.47,
-        0.46,
-        0.44,
-        1.0
-      ],
-      "center_mm": [
-        -121511.2,
-        41377.3,
-        105700
-      ],
-      "radius_mm": 901,
-      "half_length_mm": 2392,
-      "tilt_deg": 90,
-      "tilt_toward_deg": -110.303,
-      "seed": 168
-    },
-    {
-      "look": "rock",
-      "fill_color": [
-        0.47,
-        0.46,
-        0.44,
-        1.0
-      ],
-      "center_mm": [
-        -123461.4,
-        35553.7,
-        105700
-      ],
-      "radius_mm": 931,
-      "half_length_mm": 1542,
-      "tilt_deg": 90,
-      "tilt_toward_deg": -106.378,
-      "seed": 169
-    },
-    {
-      "look": "rock",
-      "fill_color": [
-        0.47,
-        0.46,
-        0.44,
-        1.0
-      ],
-      "center_mm": [
-        -124930.2,
-        29800.0,
-        105700
-      ],
-      "radius_mm": 854,
-      "half_length_mm": 2300,
-      "tilt_deg": 90,
-      "tilt_toward_deg": -102.578,
-      "seed": 170
-    },
-    {
-      "look": "rock",
-      "fill_color": [
-        0.47,
-        0.46,
-        0.44,
-        1.0
-      ],
-      "center_mm": [
-        -126135.6,
-        23254.3,
-        105700
-      ],
-      "radius_mm": 920,
-      "half_length_mm": 2420,
-      "tilt_deg": 90,
-      "tilt_toward_deg": -98.347,
-      "seed": 171
-    },
-    {
-      "look": "rock",
-      "fill_color": [
-        0.47,
-        0.46,
-        0.44,
-        1.0
-      ],
-      "center_mm": [
-        -126859.2,
-        16767.2,
-        105700
-      ],
-      "radius_mm": 938,
-      "half_length_mm": 2123,
-      "tilt_deg": 90,
-      "tilt_toward_deg": -94.26,
-      "seed": 172
-    },
-    {
-      "look": "rock",
-      "fill_color": [
-        0.47,
-        0.46,
-        0.44,
-        1.0
-      ],
-      "blocks": [
-        {
-          "kind": "box",
-          "center_mm": [
-            95776.4,
-            72441.9,
-            111500
-          ],
-          "half_mm": [
-            2000,
-            1170,
-            7500
-          ],
-          "yaw_deg": 135.0
-        },
-        {
-          "kind": "box",
-          "center_mm": [
-            95776.4,
-            72441.9,
-            111500
-          ],
-          "half_mm": [
-            1420,
-            1750,
-            7500
-          ],
-          "yaw_deg": 135.0
-        },
-        {
-          "kind": "frustum",
-          "center_mm": [
-            97607.8,
-            72265.1,
-            111500
-          ],
-          "bottom_radius_mm": 580,
-          "top_radius_mm": 580,
-          "half_height_mm": 7500
-        },
-        {
-          "kind": "frustum",
-          "center_mm": [
-            95953.2,
-            70610.5,
-            111500
-          ],
-          "bottom_radius_mm": 580,
-          "top_radius_mm": 580,
-          "half_height_mm": 7500
-        },
-        {
-          "kind": "frustum",
-          "center_mm": [
-            95599.6,
-            74273.3,
-            111500
-          ],
-          "bottom_radius_mm": 580,
-          "top_radius_mm": 580,
-          "half_height_mm": 7500
-        },
-        {
-          "kind": "frustum",
-          "center_mm": [
-            93945.0,
-            72618.7,
-            111500
-          ],
-          "bottom_radius_mm": 580,
-          "top_radius_mm": 580,
-          "half_height_mm": 7500
-        },
-        {
-          "kind": "box",
-          "center_mm": [
-            72441.9,
-            95776.4,
-            111500
-          ],
-          "half_mm": [
-            2000,
-            1170,
-            7500
-          ],
-          "yaw_deg": 135.0
-        },
-        {
-          "kind": "box",
-          "center_mm": [
-            72441.9,
-            95776.4,
-            111500
-          ],
-          "half_mm": [
-            1420,
-            1750,
-            7500
-          ],
-          "yaw_deg": 135.0
-        },
-        {
-          "kind": "frustum",
-          "center_mm": [
-            74273.3,
-            95599.6,
-            111500
-          ],
-          "bottom_radius_mm": 580,
-          "top_radius_mm": 580,
-          "half_height_mm": 7500
-        },
-        {
-          "kind": "frustum",
-          "center_mm": [
-            72618.7,
-            93945.0,
-            111500
-          ],
-          "bottom_radius_mm": 580,
-          "top_radius_mm": 580,
-          "half_height_mm": 7500
-        },
-        {
-          "kind": "frustum",
-          "center_mm": [
-            72265.1,
-            97607.8,
-            111500
-          ],
-          "bottom_radius_mm": 580,
-          "top_radius_mm": 580,
-          "half_height_mm": 7500
-        },
-        {
-          "kind": "frustum",
-          "center_mm": [
-            70610.5,
-            95953.2,
-            111500
-          ],
-          "bottom_radius_mm": 580,
-          "top_radius_mm": 580,
-          "half_height_mm": 7500
-        },
-        {
-          "kind": "box",
-          "center_mm": [
-            84109.2,
-            84109.2,
-            120500
-          ],
-          "half_mm": [
-            18500,
-            1750,
-            1000
-          ],
-          "yaw_deg": 135.0
-        },
-        {
-          "kind": "box",
-          "center_mm": [
-            84109.2,
-            84109.2,
-            120500
-          ],
-          "half_mm": [
-            18500,
-            1250,
-            1500
-          ],
-          "yaw_deg": 135.0
-        },
-        {
-          "kind": "capsule",
-          "center_mm": [
-            84993.0,
-            84993.0,
-            119500
-          ],
-          "radius_mm": 500,
-          "half_length_mm": 18000,
-          "tilt_deg": 90,
-          "tilt_toward_deg": 135.0
-        },
-        {
-          "kind": "capsule",
-          "center_mm": [
-            84993.0,
-            84993.0,
-            121500
-          ],
-          "radius_mm": 500,
-          "half_length_mm": 18000,
-          "tilt_deg": 90,
-          "tilt_toward_deg": 135.0
-        },
-        {
-          "kind": "capsule",
-          "center_mm": [
-            83225.3,
-            83225.3,
-            119500
-          ],
-          "radius_mm": 500,
-          "half_length_mm": 18000,
-          "tilt_deg": 90,
-          "tilt_toward_deg": 135.0
-        },
-        {
-          "kind": "capsule",
-          "center_mm": [
-            83225.3,
-            83225.3,
-            121500
-          ],
-          "radius_mm": 500,
-          "half_length_mm": 18000,
-          "tilt_deg": 90,
-          "tilt_toward_deg": 135.0
-        }
-      ],
-      "seed": 173
-    },
-    {
-      "look": "rock",
-      "fill_color": [
-        0.47,
-        0.46,
-        0.44,
-        1.0
-      ],
-      "blocks": [
-        {
-          "kind": "box",
-          "center_mm": [
-            12000.0,
-            119623.7,
-            111500
-          ],
-          "half_mm": [
-            2000,
-            1170,
-            7500
-          ],
-          "yaw_deg": -180.0
-        },
-        {
-          "kind": "box",
-          "center_mm": [
-            12000.0,
-            119623.7,
-            111500
-          ],
-          "half_mm": [
-            1420,
-            1750,
-            7500
-          ],
-          "yaw_deg": -180.0
-        },
-        {
-          "kind": "frustum",
-          "center_mm": [
-            13420.0,
-            120793.7,
-            111500
-          ],
-          "bottom_radius_mm": 580,
-          "top_radius_mm": 580,
-          "half_height_mm": 7500
-        },
-        {
-          "kind": "frustum",
-          "center_mm": [
-            13420.0,
-            118453.7,
-            111500
-          ],
-          "bottom_radius_mm": 580,
-          "top_radius_mm": 580,
-          "half_height_mm": 7500
-        },
-        {
-          "kind": "frustum",
-          "center_mm": [
-            10580.0,
-            120793.7,
-            111500
-          ],
-          "bottom_radius_mm": 580,
-          "top_radius_mm": 580,
-          "half_height_mm": 7500
-        },
-        {
-          "kind": "frustum",
-          "center_mm": [
-            10580.0,
-            118453.7,
-            111500
-          ],
-          "bottom_radius_mm": 580,
-          "top_radius_mm": 580,
-          "half_height_mm": 7500
-        },
-        {
-          "kind": "box",
-          "center_mm": [
-            -12000.0,
-            119623.7,
-            111500
-          ],
-          "half_mm": [
-            2000,
-            1170,
-            7500
-          ],
-          "yaw_deg": -180.0
-        },
-        {
-          "kind": "box",
-          "center_mm": [
-            -12000.0,
-            119623.7,
-            111500
-          ],
-          "half_mm": [
-            1420,
-            1750,
-            7500
-          ],
-          "yaw_deg": -180.0
-        },
-        {
-          "kind": "frustum",
-          "center_mm": [
-            -10580.0,
-            120793.7,
-            111500
-          ],
-          "bottom_radius_mm": 580,
-          "top_radius_mm": 580,
-          "half_height_mm": 7500
-        },
-        {
-          "kind": "frustum",
-          "center_mm": [
-            -10580.0,
-            118453.7,
-            111500
-          ],
-          "bottom_radius_mm": 580,
-          "top_radius_mm": 580,
-          "half_height_mm": 7500
-        },
-        {
-          "kind": "frustum",
-          "center_mm": [
-            -13420.0,
-            120793.7,
-            111500
-          ],
-          "bottom_radius_mm": 580,
-          "top_radius_mm": 580,
-          "half_height_mm": 7500
-        },
-        {
-          "kind": "frustum",
-          "center_mm": [
-            -13420.0,
-            118453.7,
-            111500
-          ],
-          "bottom_radius_mm": 580,
-          "top_radius_mm": 580,
-          "half_height_mm": 7500
-        },
-        {
-          "kind": "box",
-          "center_mm": [
-            0.0,
-            119623.7,
-            120500
-          ],
-          "half_mm": [
-            14000,
-            1750,
-            1000
-          ],
-          "yaw_deg": -180.0
-        },
-        {
-          "kind": "box",
-          "center_mm": [
-            0.0,
-            119623.7,
-            120500
-          ],
-          "half_mm": [
-            14000,
-            1250,
-            1500
-          ],
-          "yaw_deg": -180.0
-        },
-        {
-          "kind": "capsule",
-          "center_mm": [
-            0.0,
-            120873.7,
-            119500
-          ],
-          "radius_mm": 500,
-          "half_length_mm": 13500,
-          "tilt_deg": 90,
-          "tilt_toward_deg": -180.0
-        },
-        {
-          "kind": "capsule",
-          "center_mm": [
-            0.0,
-            120873.7,
-            121500
-          ],
-          "radius_mm": 500,
-          "half_length_mm": 13500,
-          "tilt_deg": 90,
-          "tilt_toward_deg": -180.0
-        },
-        {
-          "kind": "capsule",
-          "center_mm": [
-            0.0,
-            118373.7,
-            119500
-          ],
-          "radius_mm": 500,
-          "half_length_mm": 13500,
-          "tilt_deg": 90,
-          "tilt_toward_deg": -180.0
-        },
-        {
-          "kind": "capsule",
-          "center_mm": [
-            0.0,
-            118373.7,
-            121500
-          ],
-          "radius_mm": 500,
-          "half_length_mm": 13500,
-          "tilt_deg": 90,
-          "tilt_toward_deg": -180.0
-        }
-      ],
-      "seed": 174
-    },
-    {
-      "look": "rock",
-      "fill_color": [
-        0.47,
-        0.46,
-        0.44,
-        1.0
-      ],
-      "blocks": [
-        {
-          "kind": "box",
-          "center_mm": [
-            -126644.3,
-            11500.0,
-            111500
-          ],
-          "half_mm": [
-            2000,
-            1170,
-            7500
-          ],
-          "yaw_deg": -90.0
-        },
-        {
-          "kind": "box",
-          "center_mm": [
-            -126644.3,
-            11500.0,
-            111500
-          ],
-          "half_mm": [
-            1420,
-            1750,
-            7500
-          ],
-          "yaw_deg": -90.0
-        },
-        {
-          "kind": "frustum",
-          "center_mm": [
-            -127814.3,
-            12920.0,
-            111500
-          ],
-          "bottom_radius_mm": 580,
-          "top_radius_mm": 580,
-          "half_height_mm": 7500
-        },
-        {
-          "kind": "frustum",
-          "center_mm": [
-            -125474.3,
-            12920.0,
-            111500
-          ],
-          "bottom_radius_mm": 580,
-          "top_radius_mm": 580,
-          "half_height_mm": 7500
-        },
-        {
-          "kind": "frustum",
-          "center_mm": [
-            -127814.3,
-            10080.0,
-            111500
-          ],
-          "bottom_radius_mm": 580,
-          "top_radius_mm": 580,
-          "half_height_mm": 7500
-        },
-        {
-          "kind": "frustum",
-          "center_mm": [
-            -125474.3,
-            10080.0,
-            111500
-          ],
-          "bottom_radius_mm": 580,
-          "top_radius_mm": 580,
-          "half_height_mm": 7500
-        },
-        {
-          "kind": "box",
-          "center_mm": [
-            -126644.3,
-            -11500.0,
-            111500
-          ],
-          "half_mm": [
-            2000,
-            1170,
-            7500
-          ],
-          "yaw_deg": -90.0
-        },
-        {
-          "kind": "box",
-          "center_mm": [
-            -126644.3,
-            -11500.0,
-            111500
-          ],
-          "half_mm": [
-            1420,
-            1750,
-            7500
-          ],
-          "yaw_deg": -90.0
-        },
-        {
-          "kind": "frustum",
-          "center_mm": [
-            -127814.3,
-            -10080.0,
-            111500
-          ],
-          "bottom_radius_mm": 580,
-          "top_radius_mm": 580,
-          "half_height_mm": 7500
-        },
-        {
-          "kind": "frustum",
-          "center_mm": [
-            -125474.3,
-            -10080.0,
-            111500
-          ],
-          "bottom_radius_mm": 580,
-          "top_radius_mm": 580,
-          "half_height_mm": 7500
-        },
-        {
-          "kind": "frustum",
-          "center_mm": [
-            -127814.3,
-            -12920.0,
-            111500
-          ],
-          "bottom_radius_mm": 580,
-          "top_radius_mm": 580,
-          "half_height_mm": 7500
-        },
-        {
-          "kind": "frustum",
-          "center_mm": [
-            -125474.3,
-            -12920.0,
-            111500
-          ],
-          "bottom_radius_mm": 580,
-          "top_radius_mm": 580,
-          "half_height_mm": 7500
-        },
-        {
-          "kind": "box",
-          "center_mm": [
-            -126644.3,
-            0.0,
-            120500
-          ],
-          "half_mm": [
-            13500,
-            1750,
-            1000
-          ],
-          "yaw_deg": -90.0
-        },
-        {
-          "kind": "box",
-          "center_mm": [
-            -126644.3,
-            0.0,
-            120500
-          ],
-          "half_mm": [
-            13500,
-            1250,
-            1500
-          ],
-          "yaw_deg": -90.0
-        },
-        {
-          "kind": "capsule",
-          "center_mm": [
-            -127894.3,
-            0.0,
-            119500
-          ],
-          "radius_mm": 500,
-          "half_length_mm": 13000,
-          "tilt_deg": 90,
-          "tilt_toward_deg": -90.0
-        },
-        {
-          "kind": "capsule",
-          "center_mm": [
-            -127894.3,
-            0.0,
-            121500
-          ],
-          "radius_mm": 500,
-          "half_length_mm": 13000,
-          "tilt_deg": 90,
-          "tilt_toward_deg": -90.0
-        },
-        {
-          "kind": "capsule",
-          "center_mm": [
-            -125394.3,
-            0.0,
-            119500
-          ],
-          "radius_mm": 500,
-          "half_length_mm": 13000,
-          "tilt_deg": 90,
-          "tilt_toward_deg": -90.0
-        },
-        {
-          "kind": "capsule",
-          "center_mm": [
-            -125394.3,
-            0.0,
-            121500
-          ],
-          "radius_mm": 500,
-          "half_length_mm": 13000,
-          "tilt_deg": 90,
-          "tilt_toward_deg": -90.0
-        }
-      ],
-      "seed": 175
     },
     {
       "look": "cliff",
@@ -7556,7 +7164,7 @@
         170000,
         205000
       ],
-      "seed": 176
+      "seed": 155
     },
     {
       "look": "cliff",
@@ -7593,7 +7201,33 @@
         170000,
         205000
       ],
-      "seed": 177
+      "seed": 156
+    },
+    {
+      "look": "rock",
+      "fill_color": [
+        0.35,
+        0.333,
+        0.307,
+        1.0
+      ],
+      "blocks": [
+        {
+          "kind": "box",
+          "center_mm": [
+            0.0,
+            430000.0,
+            293950
+          ],
+          "half_mm": [
+            3536,
+            3536,
+            19950
+          ],
+          "yaw_deg": -135.0
+        }
+      ],
+      "seed": 157
     }
   ],
   "terrain_paints": [
@@ -7750,7 +7384,7 @@
       "shape": "polygon",
       "points_mm": [
         [
-          -370000,
+          -310000,
           -428000
         ],
         [
@@ -7762,7 +7396,7 @@
           -422000
         ],
         [
-          -370000,
+          -310000,
           -422000
         ]
       ],
@@ -7777,6 +7411,22 @@
       "points_mm": [
         [
           -54000,
+          -428000
+        ],
+        [
+          -7000,
+          -428000
+        ],
+        [
+          -7000,
+          -421000
+        ],
+        [
+          7000,
+          -421000
+        ],
+        [
+          7000,
           -428000
         ],
         [
@@ -7828,7 +7478,7 @@
       "shape": "polygon",
       "points_mm": [
         [
-          370000,
+          310000,
           428000
         ],
         [
@@ -7840,7 +7490,7 @@
           422000
         ],
         [
-          370000,
+          310000,
           422000
         ]
       ],
@@ -7855,6 +7505,22 @@
       "points_mm": [
         [
           54000,
+          428000
+        ],
+        [
+          7000,
+          428000
+        ],
+        [
+          7000,
+          421000
+        ],
+        [
+          -7000,
+          421000
+        ],
+        [
+          -7000,
           428000
         ],
         [
