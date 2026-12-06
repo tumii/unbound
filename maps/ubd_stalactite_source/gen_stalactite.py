@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-"""Generates the Stalactite map: a one- and two-flag cave under a stalactite ceiling. Each base's flag stands
-high on an overhang over a sheer cliff, gangways run along the wall behind it, and three ways lead
-down to a round central plateau (a broad ramp, a serpentine path down the cliff with a spur, and a
+"""Generates the Stalactite maps ubd_stalactite (900 m) and ubd_stalactite_s (600 m): a one- and
+two-flag cave under a stalactite ceiling. Each base's flag stands high on an overhang over a sheer
+cliff, gangways run along the wall behind it, and three ways lead down to a round central plateau
+(a broad ramp, a serpentine path down the cliff with a spur, and a
 steep chute at the end of the east gangway). The gangways' drop-off edge wanders and the wall below
 it falls in spurs and gullies with two rock bands per half. A giant stalactite hangs over the
 plateau's pool; a ring of lying stones edges the plateau's rim between six trilithon gates, one
@@ -14,7 +15,8 @@ walls in team colour and the central spiral of stalactites and the plateau cliff
 Frame: x east, y north, metres unless a name ends in _MM, origin at the map centre. Everything is
 described for the south half; the north half is its 180-degree point image P(x, y) = (-x, -y).
 Every number of the Contract and Construction below that is a position, extent or height of the
-map is a field of Layout; stalactite_layout() holds the values quoted here.
+map is a field of Layout; stalactite_layout() holds the values quoted here, stalactite_s_layout() those
+of ubd_stalactite_s.
 
 Contract (what the map test may pin):
 - Extent 900 m x 900 m centred on (0, 0), 1 m cells, three layers: 0 floor, 1 ceiling, 2 roof
@@ -255,7 +257,7 @@ Construction (S(t) = 3 t^2 - 2 t^3 with t clamped to [0, 1]; heights quantised t
   start at 108 + {0.733, 0.469, 0.218} L; arm and cluster crystals start 0.45 L above the tip
   cb - L at the axis.
 
-The generator exits 1 without writing when a guard fails: the layer order (floor above ceiling at
+The generator exits 1 without writing either map when a guard of either layout fails: the layer order (floor above ceiling at
 a sample, or ceiling above roof), a height outside the 16-bit range, a ramp step steeper than 20 degrees, a crystal
 block whose host surface is not found within 60 m of its start, or the bowl guard (on every second
 sample inside the outline where the floor is the bowl field and not within 4 m of a crease,
@@ -272,13 +274,51 @@ its gate upright, the axis height is at least 105.7 m, and every stone's undersi
 0.05 m under the 105 m plateau), or the cliff guard (the quantised floor sampled every metre
 along each band segment's back edge and on the arc within 45 degrees behind each end point is at
 least 204.5 m, the band's top less 0.5 m, and the same samples on the front side are at least
-170 m, the band's bottom). It prints one summary line:
-stalactite: minors N, mediums M, crystals 66, min_clearance_path_m X, los_bastion_pct A,
+170 m, the band's bottom). It prints one summary line per layout, prefixed with the map name:
+ubd_stalactite: minors N, mediums M, crystals 66, min_clearance_path_m X, los_bastion_pct A,
 los_spawn_pct B, bowl_slope_max_deg S, ring_stones R, lip_tau_mean T
 (R counts the stones of both halves; T is the mean of tau over both gangways' 1 m samples).
 
-Outputs (next to this script): ubd_stalactite.json, ubd_stalactite_layer0.png (floor),
-ubd_stalactite_layer1.png (ceiling) and ubd_stalactite_layer2.png (roof). Run from anywhere:
+Contract of ubd_stalactite_s (stalactite_s_layout()):
+Every Contract item above holds for ubd_stalactite_s with the replacements of this table (900 m ->
+600 m); items not listed are the same. The Construction is the same with the stalactite_s_layout()
+values.
+
+| item | ubd_stalactite | ubd_stalactite_s |
+|---|---|---|
+| map file | maps/ubd_stalactite.ubdmap | maps/ubd_stalactite_s.ubdmap |
+| extent, roof | 900 m, 400 m | 600 m, 300 m |
+| outline half, corner radius | 430, 50 | 290, 35 |
+| flags (y, z) | ±356, 280 | ±237, 186.67 |
+| floor under the overhang lip (4 m past the flag) below | 180 m | 86.67 m |
+| "ceiling lower than over the flags" radius | 150 m | 100 m |
+| plateau radius factor and range of R(theta) | 0.9, 109.4–118.4 m | 0.6, about 72.9–78.9 m |
+| plateau band (pool_r < r ≤), plateau z, pool floor, ceiling at centre | 30–109, 105, 102, 108 | 20–72, 70, 67, 73 |
+| giant monotone out to | 95 m | 63 m |
+| gangway z; legs | 275; (-56,-425)→(-325,-425), (150,-425)→(380,-425), (425,-380)→(425,-45), (380,0)→(289,0) | 183.33; (-37,-285)→(-217,-285), (100,-285)→(255,-285), (285,-255)→(285,-30), (255,0)→(194,0) |
+| lowest floor inside the outline; gangway minus it | [25, 28.5]; about 250 m | [16.6, 20]; about 165 m |
+| ramp | (-325,-425); arc 1 about (-325,-365) r 60; north to (-385,-308.88); arc 2 about (-235,-308.88) r 150 to (-310.0,-178.98); ray -150°, A7 r 135, A8 r 108 | (-217,-285); arc 1 about (-217,-245) r 40; north to (-257,-243.63); arc 2 about (-197,-243.63) r 60 to (-235.57,-197.66); ray -140°, A7 r 90, A8 r 72 |
+| chute | (289,0)→(102,0); plateau for x ≤ 117 | (194,0)→(63,0); plateau for x ≤ 78 |
+| serpentine | x [40,150], y [-373,-309], 8 strips, 280→125, landings x [140,150] / [40,50] | x [27,100], y [-249,-201], 6 strips, 186.67→83.33, landings x [90,100] / [27,37] |
+| spur | (45,-313)→(0,-123)→(0,-98) | (32,-205)→(0,-82)→(0,-65.33) |
+| level I bound on the walked line | ≥ 274.95 | ≥ 183.28 |
+| ring axis z; ring stones ≥; walk-through joints (per half) | 105.7; 60; 8 (4) | 70.7; 40; 6 (3) |
+| gates; upright top / lintel bottom; lintel top | -150, -90, 0; 119; 122 | -140, -90, 0; 84; 87 |
+| cliffs z; back-face floor ≥ | [170, 205]; 204.5 | [113.33, 136.67]; 136.17 |
+| wedge centre, apex, bottom | (0,-430), (0,-425), 274 | (0,-290), (0,-285), 182.33 |
+| sight-line ground inside a box rectangle at least; flag points' heights | 280 m; 280.5, 281.5, 283 m | 186.67 m; 187.17, 188.17, 189.67 m |
+| sight-line boxes | abs(x) ≤ 31, 352 ≤ abs(y) ≤ 370, z [268, 280] | abs(x) ≤ 21, 233 ≤ abs(y) ≤ 251, z [174.67, 186.67] |
+| bastion lattice rect; flag point | [-56,40]×[-430,-365]; (0,-356) | [-37,27]×[-290,-246]; (0,-237) |
+| spawn zones: z span; notch; west strip; east strip | [270,285]; (-54,-428)…(38,-376) as in the docstring; x -310..-56; x 152..370, y -428..-422 | [178.33,191.67]; (-35,-288), (-7,-288), (-7,-281), (7,-281), (7,-288), (25,-288), (25,-257), (-35,-257); x -207..-37; x 102..247, y -288..-282 |
+| lattice points per team (spawn; bastion) | 67; 40 | 36; 15 |
+| pairs (bastion; spawn) | 4428; 4489 | 832; 1296 |
+| back slope rows y; x walk; rise x pair; rise band | [-360,-315]; -397.5 → -429; -420 minus -385; [14, 27] | [-245,-244]; -269.5 → -291; -280 minus -257; [5, 12.6] |
+| bay point (lowest within 20 m < 35 m); beside-chute point (< 35 m) | (-218,-245); (-397,-120) | (-145.33,-163.33); (-264.67,-80) |
+
+Outputs: next to this script ubd_stalactite.json, ubd_stalactite_layer0.png (floor),
+ubd_stalactite_layer1.png (ceiling) and ubd_stalactite_layer2.png (roof); in the sibling directory
+ubd_stalactite_s_source the same four files named ubd_stalactite_s*. Run from anywhere; it writes or
+checks both maps:
 python3 maps/ubd_stalactite_source/gen_stalactite.py [--check]
 --check regenerates into memory and exits 1 naming the first output that differs from the file
 on disk.
@@ -459,6 +499,12 @@ class Layout:
         return float(-self.half)
 
     @property
+    def bowl_origin(self):
+        """The bowl lattice's west and south edge: bowl_n cells of BOWL_PITCH_M centred on (0, 0), so a
+        cell's point image is a cell."""
+        return -BOWL_PITCH_M * self.bowl_n / 2.0
+
+    @property
     def bowl_south_rows(self):
         """The bowl lattice rows of the south half."""
         return self.bowl_n // 2
@@ -551,6 +597,58 @@ def stalactite_layout():
         spawn_notch=((-54.0, -428.0), (-7.0, -428.0), (-7.0, -421.0), (7.0, -421.0), (7.0, -428.0),
                      (38.0, -428.0), (38.0, -376.0), (-54.0, -376.0)),
         spawn_z=(270.0, 285.0))
+
+
+def stalactite_s_layout():
+    """The 600 m ubd_stalactite_s layout: the improved cave at about 2/3 of the plan size and the
+    heights, with the elements (ways, stones, gates, bowls, wedge, overhang depth) at full size."""
+    n = 601
+    half = (n - 1) // 2
+    east_x0, east_x, east_r = 100.0, 285.0, 30.0
+    east_cliff_s = (east_x - east_r - east_x0) + east_r * math.pi / 2.0 + 106.67
+    return Layout(
+        name="ubd_stalactite_s",
+        out_dir=os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ubd_stalactite_s_source"),
+        n=n, half=half,
+        outline_half=290.0, outline_corner_r=35.0,
+        flag_y=237.0, flag_z=186.67, roof_z=300.0, gangway_z=183.33, plateau_z=70.0, pool_z=67.0,
+        pool_r=20.0, plateau_scale=0.6, plateau_r0=125.0, plateau_box_r=108.0, plateau_cliff_drop=56.67,
+        plateau_cliff_run=20.0, reach_floor_z=13.33, bowl_z=16.67,
+        west_gangway=((-37.0, -285.0), (-217.0, -285.0)), east_gangway_x0=east_x0,
+        east_gangway_x=east_x, east_corner_r=east_r,
+        chute_xs=(194.0, 189.0, 175.0, 155.0, 98.0, 78.0, 63.0),
+        ramp_arrive_deg=-140.0, ramp_reach_r=90.0, ramp_end_r=72.0,
+        ramp_r1=40.0, ramp_x=-257.0, ramp_r2=60.0,
+        spur_plan=((32.0, -205.0), (0.0, -82.0), (0.0, -65.33)),
+        serp_x=(27.0, 100.0), serp_y=(-249.0, -201.0), serp_strips=6, serp_top_z=186.67, serp_bottom_z=83.33,
+        bastion_main=(-37.0, 27.0, -290.0, -246.0), bastion_east=(27.0, 100.0, -290.0, -249.0),
+        bastion_rise_y=-280.0, bastion_rise_m=18.67, patch_y=(-251.0, -246.0),
+        back_slope_box=(-290.0, -186.67, -290.0, -100.0),
+        bowl_n=8,
+        giant_tip_z=73.0, giant_r=63.33,
+        arm_count=6, arm_rho=(113.33, 29.33), arm_deg=(-10.0, -9.0), arm_r=(20.0, -2.33), arm_l=(126.67, -12.67),
+        clusters=(((-213.33, -213.33), 16.0), ((-188.0, -200.0), 10.67), ((-200.0, -181.33), 12.0),
+                  ((-232.0, -190.67), 10.0), ((-193.33, -230.0), 9.33)),
+        cluster_l=213.33, medium_cells=(10, 5), minor_cells=(28, 14), stalactite_outline=(275.0, 20.0),
+        medium_flag_m=30.0, minor_flag_m=20.0,
+        ceil_z=216.67, ceil_bulge=40.0, ceil_rho_out=226.67, ceil_rho_run=126.67, ceil_aspect=0.8,
+        crystal_wall_xs=(-240.0, -193.33, -146.67, -100.0, -53.33, 106.67, 153.33, 200.0, 246.67),
+        crystal_wall_y=-280.0, crystal_east_ys=(-200.0, -146.67, -93.33, -40.0), crystal_east_x=275.0,
+        crystal_high_z=198.67, crystal_serp=((-26.67, 163.33), (-8.0, 136.67), (14.67, 113.33)),
+        crystal_serp_y=-226.67, crystal_cliff_phis_deg=(-45.0, 202.5, 247.5), crystal_cliff_out=26.67,
+        crystal_cliff_z=61.33,
+        gates=((-140.0, 12.5), (-90.0, 8.0), (0.0, 7.5)),
+        cliff_z=(113.33, 136.67),
+        cliff_sites=(("west_gangway", (10.0, 17.0, 24.0, 31.0), (0.0, 1.0)),
+                     ("east_gangway", (east_cliff_s - 28.0, east_cliff_s - 20.0, east_cliff_s, east_cliff_s + 20.0,
+                                       east_cliff_s + 28.0), (-1.0, 0.0))),
+        wedge_y=-290.0, wedge_bottom_z=182.33,
+        floor_fade_m=(53.33, 173.33), ceil_fade_m=(186.67, 240.0),
+        box_center=(0.0, -247.0, 180.67), box_half=(21.0, 4.0, 6.0), box_top_inset=-10.0,
+        spawn_strips=((-207.0, -37.0, -288.0, -282.0), (102.0, 247.0, -288.0, -282.0)),
+        spawn_notch=((-35.0, -288.0), (-7.0, -288.0), (-7.0, -281.0), (7.0, -281.0), (7.0, -288.0),
+                     (25.0, -288.0), (25.0, -257.0), (-35.0, -257.0)),
+        spawn_z=(178.33, 191.67))
 
 
 def ss(t):
@@ -1073,8 +1171,8 @@ def bowl_seeds(lay):
     seeds = []
     for i in range(lay.bowl_n):
         for j in range(lay.bowl_south_rows):
-            x = (i + 0.15 + 0.7 * h(i, j, 3)) * BOWL_PITCH_M + lay.cell_origin
-            y = (j + 0.15 + 0.7 * h(i, j, 4)) * BOWL_PITCH_M + lay.cell_origin
+            x = (i + 0.15 + 0.7 * h(i, j, 3)) * BOWL_PITCH_M + lay.bowl_origin
+            y = (j + 0.15 + 0.7 * h(i, j, 4)) * BOWL_PITCH_M + lay.bowl_origin
             seeds.append((i, j, x, y))
     last = lay.bowl_n - 1
     seeds += [(last - i, last - j, -x, -y) for i, j, x, y in seeds]
@@ -1116,8 +1214,8 @@ def bowl_eval(ctx, x, y):
     its neighbour in a sharp ridge at bowl_z + BOWL_C f s, about tan(50 deg) f steep at the rim."""
     lay = ctx.lay
     last = lay.bowl_n - 1
-    ci = min(last, max(0, int((x - lay.cell_origin) // BOWL_PITCH_M)))
-    cj = min(last, max(0, int((y - lay.cell_origin) // BOWL_PITCH_M)))
+    ci = min(last, max(0, int((x - lay.bowl_origin) // BOWL_PITCH_M)))
+    cj = min(last, max(0, int((y - lay.bowl_origin) // BOWL_PITCH_M)))
     d1 = d2 = 1e18
     near = None
     for sx, sy in ctx.bowl_cand[(ci, cj)]:
@@ -2155,7 +2253,7 @@ def manifest(lay, features):
             {"heightmap": name + "_layer2.png", "z_zero_mm": 0, "z_step_mm": Z_STEP_MM,
              "fill_color": [0.36, 0.35, 0.33, 1.0], "grid_color": [0.25, 0.24, 0.22, 0.30],
              "height_line_color": [0.22, 0.21, 0.19, 0.40], "fade_color": [0.30, 0.25, 0.20, 1.0],
-             "fade_heights_mm": [280000, 360000]},
+             "fade_heights_mm": [mm(lay.ceil_fade_m[0]), mm(lay.ceil_fade_m[1])]},
         ],
         "spawn_layer": 0,
         # ISSUE 26-11-29-08 ubd_stalactite minimap: gangways merge into the wall ring
@@ -2364,61 +2462,73 @@ def build(lay):
     return outputs, stats
 
 
-def main():
-    lay = stalactite_layout()
-    outputs, stats = build(lay)
-    print("stalactite: minors {}, mediums {}, crystals {}, min_clearance_path_m {:.2f}, los_bastion_pct {:.2f}, "
-          "los_spawn_pct {:.2f}, bowl_slope_max_deg {:.1f}, ring_stones {}, lip_tau_mean {:.3f}".format(
-              stats["minors"], stats["mediums"], stats["crystals"], stats["min_path"], stats["los_bastion"],
-              stats["los_spawn"], stats["bowl_slope"], stats["ring_stones"], stats["lip_tau"]))
+def guard_failure(lay, stats):
+    """The first failed generator guard of a built layout as the message after 'refusing to write: ',
+    or None when every guard passes."""
     n_min, f_min, gap_min, gap_max, post_min, post_max, sink_min, wide_min, wide_max = stats["ring"]
     if (n_min < 1 or f_min < 1.0 or gap_min < 0.05 or gap_max > 0.55 or wide_min < 1.8 or wide_max > 3.7
             or post_min < 0.05 or post_max > 0.4
             or lay.ring_axis_z < lay.plateau_z + SUIT_RADIUS_MAX_M or sink_min < 0.05 - 1e-9):
-        print("stalactite: refusing to write: ring guard failed (least arc count {}, least scale {:.3f}, "
-              "gaps {:.3f} to {:.3f} m, wide {:.3f} to {:.3f} m, post gaps {:.3f} to {:.3f} m, axis {:.2f} m, least sink {:.3f} m)".format(
-                  n_min, f_min, gap_min, gap_max, wide_min, wide_max, post_min, post_max, lay.ring_axis_z, sink_min))
-        return 1
+        return ("ring guard failed (least arc count {}, least scale {:.3f}, "
+                    "gaps {:.3f} to {:.3f} m, wide {:.3f} to {:.3f} m, post gaps {:.3f} to {:.3f} m, axis {:.2f} m, least sink {:.3f} m)".format(
+                    n_min, f_min, gap_min, gap_max, wide_min, wide_max, post_min, post_max, lay.ring_axis_z, sink_min))
     if stats["walked"] > 0:
-        print("stalactite: refusing to write: walked-line guard failed ({} samples)".format(stats["walked"]))
-        return 1
+        return ("walked-line guard failed ({} samples)".format(stats["walked"]))
     if stats["order"] > 0:
-        print("stalactite: refusing to write: layer order guard failed ({} samples)".format(stats["order"]))
-        return 1
+        return ("layer order guard failed ({} samples)".format(stats["order"]))
     if stats["clamps"] > 0:
-        print("stalactite: refusing to write: quantisation guard failed ({} samples)".format(stats["clamps"]))
-        return 1
+        return ("quantisation guard failed ({} samples)".format(stats["clamps"]))
     if stats["ramp"] > TAN_RAMP:
-        print("stalactite: refusing to write: ramp guard failed (steepest step {:.2f} deg)".format(
-            math.degrees(math.atan(stats["ramp"]))))
-        return 1
+        return ("ramp guard failed (steepest step {:.2f} deg)".format(
+                math.degrees(math.atan(stats["ramp"]))))
     if stats["misses"] > 0:
-        print("stalactite: refusing to write: crystal guard failed ({} blocks without a host within 60 m)".format(
-            stats["misses"]))
-        return 1
+        return ("crystal guard failed ({} blocks without a host within 60 m)".format(
+                stats["misses"]))
     if stats["bowl_slope"] > 60.0 or stats["bowl_counter"] > 0:
-        print("stalactite: refusing to write: bowl guard failed (max slope {:.1f} deg, counter-slope samples {})".format(
-            stats["bowl_slope"], stats["bowl_counter"]))
-        return 1
+        return ("bowl guard failed (max slope {:.1f} deg, counter-slope samples {})".format(
+                stats["bowl_slope"], stats["bowl_counter"]))
     if stats["los_bastion"] > 1.0 or stats["los_spawn"] > 25.0:
-        print("stalactite: refusing to write: sight-line guard failed (bastion {:.2f} %, spawn {:.2f} %)".format(
-            stats["los_bastion"], stats["los_spawn"]))
-        return 1
+        return ("sight-line guard failed (bastion {:.2f} %, spawn {:.2f} %)".format(
+                stats["los_bastion"], stats["los_spawn"]))
     back_min, front_min = stats["cliff_faces"]
     if back_min < lay.cliff_z[1] - CLIFF_TOL_M or front_min < lay.cliff_z[0]:
-        print("stalactite: refusing to write: cliff guard failed (least floor at a back face {:.2f} m, "
-              "at a front face {:.2f} m)".format(back_min, front_min))
-        return 1
+        return ("cliff guard failed (least floor at a back face {:.2f} m, "
+                    "at a front face {:.2f} m)".format(back_min, front_min))
+    return None
+
+
+LAYOUTS = (stalactite_layout, stalactite_s_layout)
+
+
+def main():
+    built = []
+    for make in LAYOUTS:
+        lay = make()
+        outputs, stats = build(lay)
+        built.append((lay, outputs, stats))
+    for lay, outputs, stats in built:
+        print(lay.name + ": minors {}, mediums {}, crystals {}, min_clearance_path_m {:.2f}, los_bastion_pct {:.2f}, "
+              "los_spawn_pct {:.2f}, bowl_slope_max_deg {:.1f}, ring_stones {}, lip_tau_mean {:.3f}".format(
+                  stats["minors"], stats["mediums"], stats["crystals"], stats["min_path"], stats["los_bastion"],
+                  stats["los_spawn"], stats["bowl_slope"], stats["ring_stones"], stats["lip_tau"]))
+    for lay, outputs, stats in built:
+        failure = guard_failure(lay, stats)
+        if failure is not None:
+            print(lay.name + ": refusing to write: " + failure)
+            return 1
     if "--check" in sys.argv[1:]:
-        for name, data in outputs.items():
-            path = os.path.join(lay.out_dir, name)
-            if not os.path.exists(path) or open(path, "rb").read() != data:
-                print(name + " differs")
-                return 1
+        for lay, outputs, stats in built:
+            for name, data in outputs.items():
+                path = os.path.join(lay.out_dir, name)
+                if not os.path.exists(path) or open(path, "rb").read() != data:
+                    print(name + " differs")
+                    return 1
         return 0
-    for name, data in outputs.items():
-        with open(os.path.join(lay.out_dir, name), "wb") as f:
-            f.write(data)
+    for lay, outputs, stats in built:
+        os.makedirs(lay.out_dir, exist_ok=True)
+        for name, data in outputs.items():
+            with open(os.path.join(lay.out_dir, name), "wb") as f:
+                f.write(data)
     return 0
 
 

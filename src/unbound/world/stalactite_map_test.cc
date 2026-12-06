@@ -1,19 +1,24 @@
 /// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-// The baked maps/ubd_stalactite.ubdmap, checked against the Contract block of its generator
-// (maps/ubd_stalactite_source/gen_stalactite.py): one test per Contract line, then the rock, the
-// point symmetry, the cave closure, the three ways, the crystals and two smoke runs (every suit
-// spawned for both teams stands 100 ticks; every suit walks up the chute). Rock at a point is a
-// non-crystal structure containing it or a solidIntervals interval holding its z; crystal blocks
-// are not rock (their centres are tested against it).
+// The baked maps/ubd_stalactite.ubdmap and maps/ubd_stalactite_s.ubdmap, checked against the
+// Contract block of their generator (maps/ubd_stalactite_source/gen_stalactite.py) as one suite
+// parametrised over a StalactiteSpec per map, which holds the values of the Contract table: one
+// test per Contract line, then the rock, the point symmetry, the cave closure, the three ways, the
+// crystals and the smoke runs (every suit spawned for both teams stands 100 ticks; every suit walks
+// up the chute and through the ring's openings, and is held by its closed joints). Rock at a point
+// is a non-crystal structure containing it or a solidIntervals interval holding its z; crystal
+// blocks are not rock (their centres are tested against it).
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <map>
 #include <numbers>
 #include <optional>
+#include <ostream>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -51,10 +56,286 @@ constexpr std::size_t k_roof = 2;
 constexpr std::size_t k_crystal_features = 66;
 constexpr std::size_t k_half_features = 33;
 
+struct P2 {
+    double x;
+    double y;
+};
+
+// The values of one map from the generator's Contract table (metres, degrees), plus the test's own
+// choices marked as such.
+struct StalactiteSpec {
+    /// The test-name suffix.
+    char const* name;
+    char const* path;
+    double half_extent;
+    double roof;
+    double outline_half;
+    double corner_radius;
+    double flag_y;
+    double flag_z;
+    double lip_floor_below;
+    /// The "ceiling lower than over the flags" radius.
+    double low_ceiling_r;
+    double pool_r;
+    double plateau_r_max;
+    double plateau_z;
+    double pool_floor;
+    double centre_ceiling;
+    double giant_r;
+    double gangway_z;
+    std::array<std::pair<P2, P2>, 4> gangway_legs;
+    double lowest_min;
+    double lowest_max;
+    // Ramp: start, arc 1 centre and radius, S2, arc 2 centre and radius, arrival point, ray, A7,
+    // A8.
+    P2 ramp_start;
+    P2 arc1_c;
+    double arc1_r;
+    P2 s2;
+    P2 arc2_c;
+    double arc2_r;
+    P2 arrival;
+    double ramp_deg;
+    double a7_r;
+    double a8_r;
+    P2 chute_from;
+    P2 chute_to;
+    // Serpentine block x [serp_x0, serp_x1] from its south edge serp_y0 in 8 m strips; the spur.
+    double serp_x0;
+    double serp_x1;
+    double serp_y0;
+    int serp_strips;
+    std::array<P2, 3> spur;
+    double level_i_bound;
+    int min_stones;
+    int wide_per_half;
+    /// Arcs with a closed joint: an arc of two stones joined by its walk-through joint has none.
+    int closed_joint_arcs;
+    double cliff_lo;
+    double cliff_hi;
+    double back_face_min;
+    P2 wedge_centre;
+    P2 wedge_apex;
+    double wedge_bottom;
+    /// The sight-line box rectangles and z band.
+    double box_half_x;
+    double box_y0;
+    double box_y1;
+    double box_z0;
+    double box_z1;
+    /// x0, x1, y0, y1.
+    std::array<double, 4> bastion_rect;
+    double zone_z0;
+    double zone_z1;
+    /// Per team, by the lattice rule; pairs_spawn is its square.
+    int spawn_points;
+    /// By the lattice rule on bastion_rect.
+    int bastion_points;
+    int pairs_bastion;
+    int pairs_spawn;
+    /// The back slope rows.
+    double slope_y0;
+    double slope_y1;
+    /// The x walk.
+    double slope_x_from;
+    double slope_x_to;
+    /// Rise = floor at rise_x_far minus floor at rise_x_near.
+    double rise_x_far;
+    double rise_x_near;
+    double rise_min;
+    double rise_max;
+    P2 bay;
+    P2 beside_chute;
+    // R(theta) = plateau_r_scale (125 + 4 cos(2 theta + 0.5) + 2.5 cos(4 theta + 1.1)).
+    double plateau_r_scale;
+    // The test's own choices: the ring smokes start on the plateau at this radius, the chute smoke
+    // at this x at the chute's foot.
+    double walk_start_r;
+    double chute_start_x;
+};
+
+constexpr StalactiteSpec k_stalactite{
+    .name = "Stalactite",
+    .path = "maps/ubd_stalactite.ubdmap",
+    .half_extent = 450.0,
+    .roof = 400.0,
+    .outline_half = 430.0,
+    .corner_radius = 50.0,
+    .flag_y = 356.0,
+    .flag_z = 280.0,
+    .lip_floor_below = 180.0,
+    .low_ceiling_r = 150.0,
+    .pool_r = 30.0,
+    .plateau_r_max = 109.0,
+    .plateau_z = 105.0,
+    .pool_floor = 102.0,
+    .centre_ceiling = 108.0,
+    .giant_r = 95.0,
+    .gangway_z = 275.0,
+    .gangway_legs = {{{{-56, -425}, {-325, -425}},
+                      {{150, -425}, {380, -425}},
+                      {{425, -380}, {425, -45}},
+                      {{380, 0}, {289, 0}}}},
+    .lowest_min = 25.0,
+    .lowest_max = 28.5,
+    .ramp_start = {-325.0, -425.0},
+    .arc1_c = {-325.0, -365.0},
+    .arc1_r = 60.0,
+    .s2 = {-385.0, -308.88},
+    .arc2_c = {-235.0, -308.88},
+    .arc2_r = 150.0,
+    .arrival = {-310.0, -178.98},
+    .ramp_deg = -150.0,
+    .a7_r = 135.0,
+    .a8_r = 108.0,
+    .chute_from = {289.0, 0.0},
+    .chute_to = {102.0, 0.0},
+    .serp_x0 = 40.0,
+    .serp_x1 = 150.0,
+    .serp_y0 = -373.0,
+    .serp_strips = 8,
+    .spur = {{{45.0, -313.0}, {0.0, -123.0}, {0.0, -98.0}}},
+    .level_i_bound = 274.95,
+    .min_stones = 60,
+    .wide_per_half = 4,
+    .closed_joint_arcs = 6,
+    .cliff_lo = 170.0,
+    .cliff_hi = 205.0,
+    .back_face_min = 204.5,
+    .wedge_centre = {0.0, -430.0},
+    .wedge_apex = {0.0, -425.0},
+    .wedge_bottom = 274.0,
+    .box_half_x = 31.0,
+    .box_y0 = 352.0,
+    .box_y1 = 370.0,
+    .box_z0 = 268.0,
+    .box_z1 = 280.0,
+    .bastion_rect = {-56.0, 40.0, -430.0, -365.0},
+    .zone_z0 = 270.0,
+    .zone_z1 = 285.0,
+    .spawn_points = 67,
+    .bastion_points = 40,
+    .pairs_bastion = 4428,
+    .pairs_spawn = 4489,
+    .slope_y0 = -360.0,
+    .slope_y1 = -315.0,
+    .slope_x_from = -397.5,
+    .slope_x_to = -429.0,
+    .rise_x_far = -420.0,
+    .rise_x_near = -385.0,
+    .rise_min = 14.0,
+    .rise_max = 27.0,
+    .bay = {-218.0, -245.0},
+    .beside_chute = {-397.0, -120.0},
+    .plateau_r_scale = 0.9,
+    .walk_start_r = 100.0,
+    .chute_start_x = 125.0,
+};
+
+constexpr StalactiteSpec k_stalactite_s{
+    .name = "StalactiteS",
+    .path = "maps/ubd_stalactite_s.ubdmap",
+    .half_extent = 300.0,
+    .roof = 300.0,
+    .outline_half = 290.0,
+    .corner_radius = 35.0,
+    .flag_y = 237.0,
+    .flag_z = 186.67,
+    .lip_floor_below = 86.67,
+    .low_ceiling_r = 100.0,
+    .pool_r = 20.0,
+    .plateau_r_max = 72.0,
+    .plateau_z = 70.0,
+    .pool_floor = 67.0,
+    .centre_ceiling = 73.0,
+    .giant_r = 63.0,
+    .gangway_z = 183.33,
+    .gangway_legs = {{{{-37, -285}, {-217, -285}},
+                      {{100, -285}, {255, -285}},
+                      {{285, -255}, {285, -30}},
+                      {{255, 0}, {194, 0}}}},
+    .lowest_min = 16.6,
+    .lowest_max = 20.0,
+    .ramp_start = {-217.0, -285.0},
+    .arc1_c = {-217.0, -245.0},
+    .arc1_r = 40.0,
+    .s2 = {-257.0, -243.63},
+    .arc2_c = {-197.0, -243.63},
+    .arc2_r = 60.0,
+    .arrival = {-235.57, -197.66},
+    .ramp_deg = -140.0,
+    .a7_r = 90.0,
+    .a8_r = 72.0,
+    .chute_from = {194.0, 0.0},
+    .chute_to = {63.0, 0.0},
+    .serp_x0 = 27.0,
+    .serp_x1 = 100.0,
+    .serp_y0 = -249.0,
+    .serp_strips = 6,
+    .spur = {{{32.0, -205.0}, {0.0, -82.0}, {0.0, -65.33}}},
+    .level_i_bound = 183.28,
+    .min_stones = 40,
+    .wide_per_half = 3,
+    .closed_joint_arcs = 4,
+    .cliff_lo = 113.33,
+    .cliff_hi = 136.67,
+    .back_face_min = 136.17,
+    .wedge_centre = {0.0, -290.0},
+    .wedge_apex = {0.0, -285.0},
+    .wedge_bottom = 182.33,
+    .box_half_x = 21.0,
+    .box_y0 = 233.0,
+    .box_y1 = 251.0,
+    .box_z0 = 174.67,
+    .box_z1 = 186.67,
+    .bastion_rect = {-37.0, 27.0, -290.0, -246.0},
+    .zone_z0 = 178.33,
+    .zone_z1 = 191.67,
+    .spawn_points = 36,
+    .bastion_points = 15,
+    .pairs_bastion = 832,
+    .pairs_spawn = 1296,
+    .slope_y0 = -245.0,
+    .slope_y1 = -244.0,
+    .slope_x_from = -269.5,
+    .slope_x_to = -291.0,
+    .rise_x_far = -280.0,
+    .rise_x_near = -257.0,
+    .rise_min = 5.0,
+    .rise_max = 12.6,
+    .bay = {-145.33, -163.33},
+    .beside_chute = {-264.67, -80.0},
+    .plateau_r_scale = 0.6,
+    .walk_start_r = 66.67,
+    .chute_start_x = 83.33,
+};
+
+// The spec of the running test, set by the fixture.
+StalactiteSpec const* g_spec = &k_stalactite;
+StalactiteSpec const& spec() { return *g_spec; }
+
+// The map of the running spec, loaded once per path.
 GameMap const& stalactiteMap() {
-    static GameMap const k_map = loadMap("maps/ubd_stalactite.ubdmap");
-    return k_map;
+    static std::map<std::string, GameMap> cache;
+    auto it = cache.find(spec().path);
+    if (it == cache.end()) it = cache.emplace(spec().path, loadMap(spec().path)).first;
+    return it->second;
 }
+
+// googletest's printer hook: a spec prints as its map file.
+void PrintTo(StalactiteSpec const& s, std::ostream* os) {  // NOLINT(readability-identifier-naming)
+    *os << s.path;
+}
+
+class StalactiteMapTest : public ::testing::TestWithParam<StalactiteSpec> {
+   protected:
+    void SetUp() override { g_spec = &GetParam(); }
+};
+
+INSTANTIATE_TEST_SUITE_P(Maps, StalactiteMapTest, ::testing::Values(k_stalactite, k_stalactite_s),
+                         [](::testing::TestParamInfo<StalactiteSpec> const& info) {
+                             return std::string(info.param.name);
+                         });
 
 double layerAt(std::size_t layer, double x_mm, double y_mm) {
     return layerSurfaceAt(stalactiteMap(), layer, x_mm * mm, y_mm * mm)
@@ -65,16 +346,15 @@ double ceilingAt(double x_m, double y_m) { return layerAt(k_ceiling, x_m * k_m, 
 
 // Whether structure index i belongs to a crystal feature.
 std::vector<bool> const& crystalStructureMask() {
-    static std::vector<bool> const k_mask = [] {
-        std::vector<bool> mask(stalactiteMap().structures.size(), false);
-        for (MapFeature const& f : stalactiteMap().features) {
-            if (f.look != FeatureLook::k_crystal) continue;
-            for (std::uint32_t i = 0; i < f.structure_count; ++i)
-                mask[f.first_structure + i] = true;
-        }
-        return mask;
-    }();
-    return k_mask;
+    static std::map<std::string, std::vector<bool>> cache;
+    auto it = cache.find(spec().path);
+    if (it != cache.end()) return it->second;
+    std::vector<bool> mask(stalactiteMap().structures.size(), false);
+    for (MapFeature const& f : stalactiteMap().features) {
+        if (f.look != FeatureLook::k_crystal) continue;
+        for (std::uint32_t i = 0; i < f.structure_count; ++i) mask[f.first_structure + i] = true;
+    }
+    return cache.emplace(spec().path, std::move(mask)).first->second;
 }
 
 bool structureRock(double x_mm, double y_mm, double z_mm) {
@@ -103,13 +383,15 @@ bool rockAt(double x_mm, double y_mm, double z_mm) {
     return structureRock(x_mm, y_mm, z_mm) || volumeSolid(x_mm, y_mm, z_mm);
 }
 
-// Signed distance (m) to the cave outline: |x|, |y| <= 430 m with corner radius 50 m; < 0 inside.
+// Signed distance (m) to the cave outline: |x|, |y| <= the outline half with the corner radius;
+// < 0 inside.
 double outlineDistance(double x_m, double y_m) {
-    double const qx = std::abs(x_m) - 380.0;
-    double const qy = std::abs(y_m) - 380.0;
+    double const inner = spec().outline_half - spec().corner_radius;
+    double const qx = std::abs(x_m) - inner;
+    double const qy = std::abs(y_m) - inner;
     double const ox = std::max(qx, 0.0);
     double const oy = std::max(qy, 0.0);
-    return std::hypot(ox, oy) + std::min(std::max(qx, qy), 0.0) - 50.0;
+    return std::hypot(ox, oy) + std::min(std::max(qx, qy), 0.0) - spec().corner_radius;
 }
 
 MapObjective const* flagOf(std::uint8_t team) {
@@ -128,11 +410,6 @@ std::vector<MapFeature> crystalFeatures() {
 }
 
 // --- the ways: walked lines at 1 m ---
-
-struct P2 {
-    double x;
-    double y;
-};
 
 // Appends the segment a -> b at 1 m steps (a excluded when `out` already ends there).
 void appendSegment(std::vector<P2>& out, P2 a, P2 b) {
@@ -154,39 +431,40 @@ void appendArc(std::vector<P2>& out, P2 c, double r, double a0, double a1) {
     }
 }
 
-// The ramp of the Construction: west from (-325, -425), arc 1 (radius 60 m about (-325, -365)) to
-// heading north at (-385, -365), north to S2 (-385, -308.88), arc 2 (radius 150 m about
-// (-235, -308.88)) onto the arrival line at (-310.0, -178.98), then along the -150 degree ray to
-// A7 and A8. Steps of at most 1 m.
+// The ramp of the Construction: west from the start, arc 1 to heading north, north to S2, arc 2
+// onto the arrival line at the arrival point, then along the ramp ray to A7 and A8. Steps of at
+// most 1 m.
 std::vector<P2> rampLine() {
     constexpr double k_pi_l = std::numbers::pi;
+    StalactiteSpec const& sp = spec();
     std::vector<P2> out;
-    appendArc(out, {-325.0, -365.0}, 60.0, -k_pi_l / 2.0, -k_pi_l);
-    appendSegment(out, out.back(), {-385.0, -308.88});
-    double const a_end = std::atan2(-178.98 + 308.88, -310.0 + 235.0);  // about 120 degrees
-    appendArc(out, {-235.0, -308.88}, 150.0, k_pi_l, a_end);
-    double const c = std::cos(-5.0 * k_pi_l / 6.0);
-    double const sn = std::sin(-5.0 * k_pi_l / 6.0);
-    appendSegment(out, out.back(), {135.0 * c, 135.0 * sn});
-    appendSegment(out, out.back(), {108.0 * c, 108.0 * sn});
+    appendArc(out, sp.arc1_c, sp.arc1_r, -k_pi_l / 2.0, -k_pi_l);
+    appendSegment(out, out.back(), sp.s2);
+    double const a_end = std::atan2(sp.arrival.y - sp.arc2_c.y, sp.arrival.x - sp.arc2_c.x);
+    appendArc(out, sp.arc2_c, sp.arc2_r, k_pi_l, a_end);
+    double const c = std::cos(sp.ramp_deg * k_pi_l / 180.0);
+    double const sn = std::sin(sp.ramp_deg * k_pi_l / 180.0);
+    appendSegment(out, out.back(), {sp.a7_r * c, sp.a7_r * sn});
+    appendSegment(out, out.back(), {sp.a8_r * c, sp.a8_r * sn});
     return out;
 }
 
 std::vector<P2> chuteLine() {
     std::vector<P2> out;
-    appendSegment(out, {289, 0}, {102, 0});
+    appendSegment(out, spec().chute_from, spec().chute_to);
     return out;
 }
 
-// Serpentine: strip i's centre y = -369 + 8 i over x in [40, 150], strip 0 eastward, then
-// alternating, each joined to the next across its end landing, then the spur.
+// Serpentine: strip i's centre y = serp_y0 + 4 + 8 i over x in [serp_x0, serp_x1], strip 0
+// eastward, then alternating, each joined to the next across its end landing, then the spur.
 std::vector<P2> serpentineLine() {
+    StalactiteSpec const& sp = spec();
     std::vector<P2> out;
-    for (int i = 0; i < 8; ++i) {
-        double const y = -369.0 + 8.0 * i;
+    for (int i = 0; i < sp.serp_strips; ++i) {
+        double const y = sp.serp_y0 + 4.0 + 8.0 * i;
         bool const east = i % 2 == 0;
-        P2 const a{east ? 40.0 : 150.0, y};
-        P2 const b{east ? 150.0 : 40.0, y};
+        P2 const a{east ? sp.serp_x0 : sp.serp_x1, y};
+        P2 const b{east ? sp.serp_x1 : sp.serp_x0, y};
         if (out.empty()) {
             appendSegment(out, a, b);
         } else {
@@ -194,9 +472,9 @@ std::vector<P2> serpentineLine() {
             appendSegment(out, a, b);
         }
     }
-    appendSegment(out, out.back(), {45, -313});
-    appendSegment(out, {45, -313}, {0, -123});
-    appendSegment(out, {0, -123}, {0, -98});
+    appendSegment(out, out.back(), sp.spur[0]);
+    appendSegment(out, sp.spur[0], sp.spur[1]);
+    appendSegment(out, sp.spur[1], sp.spur[2]);
     return out;
 }
 
@@ -234,35 +512,37 @@ void expectWay(char const* name, std::vector<P2> const& line) {
         }
     }
     EXPECT_EQ(failures, 0) << name;
-    EXPECT_GE(floorAt(line.front().x, line.front().y), 274.95 * k_m)
+    EXPECT_GE(floorAt(line.front().x, line.front().y), spec().level_i_bound * k_m)
         << name << " starts on level I";
-    EXPECT_NEAR(floorAt(line.back().x, line.back().y), 105.0 * k_m, 0.05 * k_m)
+    EXPECT_NEAR(floorAt(line.back().x, line.back().y), spec().plateau_z * k_m, 0.05 * k_m)
         << name << " ends on the plateau";
 }
 
 // --- Contract: extent, layers, roof ---
 
-TEST(StalactiteMapTest, ExtentIs900MetresSquareWithOneMetreCellsAndThreeLayers) {
+TEST_P(StalactiteMapTest, ExtentMatchesTheSpecWithOneMetreCellsAndThreeLayers) {
     GameMap const& map = stalactiteMap();
-    EXPECT_NEAR(map.width_m, 900.0, 1e-6);
-    EXPECT_NEAR(map.depth_m, 900.0, 1e-6);
+    double const h = spec().half_extent;
+    EXPECT_NEAR(map.width_m, 2.0 * h, 1e-6);
+    EXPECT_NEAR(map.depth_m, 2.0 * h, 1e-6);
     EXPECT_NEAR(map.cell_size_m, 1.0, 1e-9);
     EXPECT_EQ(map.layers.size(), 3u);
     PlayBoundsMm const b = effectivePlayBounds(map);
-    EXPECT_NEAR(b.min_x_mm, -450.0 * k_m, 1.0);
-    EXPECT_NEAR(b.max_x_mm, 450.0 * k_m, 1.0);
-    EXPECT_NEAR(b.min_y_mm, -450.0 * k_m, 1.0);
-    EXPECT_NEAR(b.max_y_mm, 450.0 * k_m, 1.0);
+    EXPECT_NEAR(b.min_x_mm, -h * k_m, 1.0);
+    EXPECT_NEAR(b.max_x_mm, h * k_m, 1.0);
+    EXPECT_NEAR(b.min_y_mm, -h * k_m, 1.0);
+    EXPECT_NEAR(b.max_y_mm, h * k_m, 1.0);
 }
 
-TEST(StalactiteMapTest, RoofIsFlatAtFourHundredMetresWithSolidRockDownToTheCeiling) {
+TEST_P(StalactiteMapTest, RoofIsFlatAtTheSpecHeightWithSolidRockDownToTheCeiling) {
     ASSERT_EQ(stalactiteMap().layers.size(), 3u);
     int failures = 0;
-    for (double x = -449.5; x <= 450.0; x += 7.0) {
-        for (double y = -449.5; y <= 450.0; y += 7.0) {
+    double const h = spec().half_extent;
+    for (double x = -h + 0.5; x <= h; x += 7.0) {
+        for (double y = -h + 0.5; y <= h; y += 7.0) {
             double const r = layerAt(k_roof, x * k_m, y * k_m);
             double const c = ceilingAt(x, y);
-            bool ok = std::abs(r - 400.0 * k_m) <= k_quant && c <= r;
+            bool ok = std::abs(r - spec().roof * k_m) <= k_quant && c <= r;
             if (c < r - 0.1 * k_m) ok = ok && volumeSolid(x * k_m, y * k_m, (c + r) / 2.0);
             if (!ok && ++failures <= 10)
                 ADD_FAILURE() << x << "," << y << ": C " << c << " R " << r;
@@ -271,7 +551,7 @@ TEST(StalactiteMapTest, RoofIsFlatAtFourHundredMetresWithSolidRockDownToTheCeili
     EXPECT_EQ(failures, 0);
 }
 
-TEST(StalactiteMapTest, TeamOneIsSouth) {
+TEST_P(StalactiteMapTest, TeamOneIsSouth) {
     ASSERT_NE(flagOf(1), nullptr);
     ASSERT_NE(flagOf(2), nullptr);
     EXPECT_LT(flagOf(1)->y_mm, 0.0);
@@ -280,10 +560,11 @@ TEST(StalactiteMapTest, TeamOneIsSouth) {
 
 // --- Symmetry ---
 
-TEST(StalactiteMapTest, FloorAndCeilingArePointSymmetricAboutTheCentre) {
+TEST_P(StalactiteMapTest, FloorAndCeilingArePointSymmetricAboutTheCentre) {
     int failures = 0;
-    for (double x = -449.5; x <= 450.0; x += 7.0) {
-        for (double y = -449.5; y <= 450.0; y += 7.0) {
+    double const h = spec().half_extent;
+    for (double x = -h + 0.5; x <= h; x += 7.0) {
+        for (double y = -h + 0.5; y <= h; y += 7.0) {
             for (std::size_t l : {k_floor, k_ceiling, k_roof}) {
                 double const a = layerAt(l, x * k_m, y * k_m);
                 double const b = layerAt(l, -x * k_m, -y * k_m);
@@ -299,15 +580,14 @@ TEST(StalactiteMapTest, FloorAndCeilingArePointSymmetricAboutTheCentre) {
 
 // Whether structure index i belongs to any feature's run.
 std::vector<bool> const& featureStructureMask() {
-    static std::vector<bool> const k_mask = [] {
-        std::vector<bool> mask(stalactiteMap().structures.size(), false);
-        for (MapFeature const& f : stalactiteMap().features) {
-            for (std::uint32_t i = 0; i < f.structure_count; ++i)
-                mask[f.first_structure + i] = true;
-        }
-        return mask;
-    }();
-    return k_mask;
+    static std::map<std::string, std::vector<bool>> cache;
+    auto it = cache.find(spec().path);
+    if (it != cache.end()) return it->second;
+    std::vector<bool> mask(stalactiteMap().structures.size(), false);
+    for (MapFeature const& f : stalactiteMap().features) {
+        for (std::uint32_t i = 0; i < f.structure_count; ++i) mask[f.first_structure + i] = true;
+    }
+    return cache.emplace(spec().path, std::move(mask)).first->second;
 }
 
 // The team an objective's point image belongs to: 1 and 2 swap, team 0 is its own image.
@@ -317,7 +597,7 @@ std::uint8_t imageTeam(std::uint8_t team) {
     return team;
 }
 
-TEST(StalactiteMapTest, StructuresObjectivesAndSpawnZonesPairUpAsPointImages) {
+TEST_P(StalactiteMapTest, StructuresObjectivesAndSpawnZonesPairUpAsPointImages) {
     GameMap const& map = stalactiteMap();
     for (StructurePrimitive const& s : map.structures) {
         bool found = std::ranges::any_of(map.structures, [&](StructurePrimitive const& o) {
@@ -379,7 +659,7 @@ int colourClass(MapFeature const& f) {
     return -1;
 }
 
-TEST(StalactiteMapTest, CrystalFeatureIPairsWithFeatureIPlus33AsItsImageWithSwappedColour) {
+TEST_P(StalactiteMapTest, CrystalFeatureIPairsWithFeatureIPlus33AsItsImageWithSwappedColour) {
     std::vector<MapFeature> const f = crystalFeatures();
     ASSERT_EQ(f.size(), k_crystal_features);
     std::vector<StructurePrimitive> const& s = stalactiteMap().structures;
@@ -420,7 +700,7 @@ void forEveryGridSample(F&& check) {
     }
 }
 
-TEST(StalactiteMapTest, AtEveryGridSampleOutsideTheOutlineFloorEqualsCeiling) {
+TEST_P(StalactiteMapTest, AtEveryGridSampleOutsideTheOutlineFloorEqualsCeiling) {
     int failures = 0;
     int checked = 0;
     forEveryGridSample([&](double x, double y) {
@@ -434,7 +714,7 @@ TEST(StalactiteMapTest, AtEveryGridSampleOutsideTheOutlineFloorEqualsCeiling) {
     EXPECT_EQ(failures, 0);
 }
 
-TEST(StalactiteMapTest, AtEveryGridSampleMoreThanOneCellInsideTheOutlineCeilingIsTwoMetresUp) {
+TEST_P(StalactiteMapTest, AtEveryGridSampleMoreThanOneCellInsideTheOutlineCeilingIsTwoMetresUp) {
     int failures = 0;
     int checked = 0;
     double const cell = stalactiteMap().cell_size_m;
@@ -451,36 +731,39 @@ TEST(StalactiteMapTest, AtEveryGridSampleMoreThanOneCellInsideTheOutlineCeilingI
 
 // --- Contract: flag stands ---
 
-TEST(StalactiteMapTest, FlagsStandAt280MetresOnTheMidline356MetresFromTheCentre) {
+TEST_P(StalactiteMapTest, FlagsStandOnTheMidlineAtTheSpecDistanceAndHeight) {
     for (std::uint8_t const team : {std::uint8_t{1}, std::uint8_t{2}}) {
         MapObjective const* f = flagOf(team);
         ASSERT_NE(f, nullptr);
         double const sign = team == 1 ? -1.0 : 1.0;
         EXPECT_NEAR(f->x_mm, 0.0, 1.0);
-        EXPECT_NEAR(f->y_mm, sign * 356.0 * k_m, 1.0);
-        EXPECT_NEAR(f->z_mm, 280.0 * k_m, 1.0);
+        EXPECT_NEAR(f->y_mm, sign * spec().flag_y * k_m, 1.0);
+        EXPECT_NEAR(f->z_mm, spec().flag_z * k_m, 1.0);
     }
 }
 
-TEST(StalactiteMapTest, EachFlagStandsOnAnOverhangTopReachingFourMetresPastItOverACliff) {
+TEST_P(StalactiteMapTest, EachFlagStandsOnAnOverhangTopReachingFourMetresPastItOverACliff) {
     for (std::uint8_t const team : {std::uint8_t{1}, std::uint8_t{2}}) {
         MapObjective const* f = flagOf(team);
         ASSERT_NE(f, nullptr);
         double const in = f->y_mm < 0.0 ? 1.0 : -1.0;  // toward the centre
-        // The top is at 280 m under the flag and out to 4 m toward the centre.
+        // The top is at the flag's height under the flag and out to 4 m toward the centre.
+        double const top = spec().flag_z * k_m;
         for (double d = 0.0; d <= 3.9 * k_m; d += 0.3 * k_m) {
             double const y = f->y_mm + in * d;
-            EXPECT_TRUE(structureRock(f->x_mm, y, 279.95 * k_m)) << int{team} << " d " << d;
-            EXPECT_FALSE(structureRock(f->x_mm, y, 280.05 * k_m)) << int{team} << " d " << d;
+            EXPECT_TRUE(structureRock(f->x_mm, y, top - 0.05 * k_m)) << int{team} << " d " << d;
+            EXPECT_FALSE(structureRock(f->x_mm, y, top + 0.05 * k_m)) << int{team} << " d " << d;
         }
         double const lip_y = f->y_mm + in * 4.1 * k_m;
-        EXPECT_FALSE(structureRock(f->x_mm, lip_y, 279.95 * k_m)) << int{team} << " ends at 4 m";
-        // More than 100 m of drop under the lip.
-        EXPECT_LT(layerAt(k_floor, f->x_mm, f->y_mm + in * 4.0 * k_m), 180.0 * k_m) << int{team};
+        EXPECT_FALSE(structureRock(f->x_mm, lip_y, top - 0.05 * k_m))
+            << int{team} << " ends at 4 m";
+        // A deep drop under the lip.
+        EXPECT_LT(layerAt(k_floor, f->x_mm, f->y_mm + in * 4.0 * k_m), spec().lip_floor_below * k_m)
+            << int{team};
     }
 }
 
-TEST(StalactiteMapTest, CeilingAboveEachFlagIs29Point5To31MetresUp) {
+TEST_P(StalactiteMapTest, CeilingAboveEachFlagIs29Point5To31MetresUp) {
     for (std::uint8_t const team : {std::uint8_t{1}, std::uint8_t{2}}) {
         MapObjective const* f = flagOf(team);
         ASSERT_NE(f, nullptr);
@@ -490,24 +773,26 @@ TEST(StalactiteMapTest, CeilingAboveEachFlagIs29Point5To31MetresUp) {
     }
 }
 
-TEST(StalactiteMapTest, CeilingWithin150MetresOfTheCentreIsLowerThanAboveEitherBaseFlag) {
+TEST_P(StalactiteMapTest, CeilingNearTheCentreIsLowerThanAboveEitherBaseFlag) {
     double highest = -std::numeric_limits<double>::infinity();
-    for (int ix = -150; ix <= 150; ++ix) {
-        for (int iy = -150; iy <= 150; ++iy) {
-            if (std::hypot(ix, iy) > 150.0) continue;
+    double const r = spec().low_ceiling_r;
+    int const n = static_cast<int>(r);
+    for (int ix = -n; ix <= n; ++ix) {
+        for (int iy = -n; iy <= n; ++iy) {
+            if (std::hypot(ix, iy) > r) continue;
             highest = std::max(highest, ceilingAt(ix, iy));
         }
     }
-    EXPECT_LT(highest, ceilingAt(0.0, -356.0));
-    EXPECT_LT(highest, ceilingAt(0.0, 356.0));
+    EXPECT_LT(highest, ceilingAt(0.0, -spec().flag_y));
+    EXPECT_LT(highest, ceilingAt(0.0, spec().flag_y));
 }
 
-TEST(StalactiteMapTest, PlateauHeadroomIsAtLeast25MetresBetween30And109MetresFromTheCentre) {
+TEST_P(StalactiteMapTest, PlateauHeadroomIsAtLeast25MetresAcrossThePlateauBand) {
     int failures = 0;
     int checked = 0;
     forEveryGridSample([&](double x, double y) {
         double const r = std::hypot(x, y);
-        if (r <= 30.0 || r > 109.0) return;
+        if (r <= spec().pool_r || r > spec().plateau_r_max) return;
         ++checked;
         double const gap = ceilingAt(x, y) - floorAt(x, y);
         if (gap < 25.0 * k_m - k_quant && ++failures <= 10)
@@ -526,13 +811,14 @@ struct P3 {
 };
 
 bool inBoxRect(double x, double y) {
-    return std::abs(x) <= 31.0 && std::abs(y) >= 352.0 && std::abs(y) <= 370.0;
+    return std::abs(x) <= spec().box_half_x && std::abs(y) >= spec().box_y0 &&
+           std::abs(y) <= spec().box_y1;
 }
 
-// Ground: the floor, at least 280 m inside a box rectangle.
+// Ground: the floor, at least the box top (the flag height) inside a box rectangle.
 double sightGround(double x, double y) {
     double const f = floorAt(x, y) / k_m;
-    return inBoxRect(x, y) ? std::max(f, 280.0) : f;
+    return inBoxRect(x, y) ? std::max(f, spec().box_z1) : f;
 }
 
 bool segmentClear(P3 a, P3 b) {
@@ -543,7 +829,7 @@ bool segmentClear(P3 a, P3 b) {
         double const y = a.y + (b.y - a.y) * t;
         double const z = a.z + (b.z - a.z) * t;
         if (z >= ceilingAt(x, y) / k_m || z <= floorAt(x, y) / k_m) return false;
-        if (inBoxRect(x, y) && z >= 268.0 && z <= 280.0) return false;
+        if (inBoxRect(x, y) && z >= spec().box_z0 && z <= spec().box_z1) return false;
     }
     return true;
 }
@@ -571,7 +857,8 @@ std::vector<P2> spawnPoints(std::uint8_t team) {
 
 std::vector<P2> bastionPoints(std::uint8_t team) {
     std::vector<P2> out;
-    appendLattice(out, -56.0, 40.0, -430.0, -365.0);
+    std::array<double, 4> const& r = spec().bastion_rect;
+    appendLattice(out, r[0], r[1], r[2], r[3]);
     if (team == 2) {
         for (P2& p : out) p = {-p.x, -p.y};
     }
@@ -586,7 +873,10 @@ struct SightPoint {
 P3 eyeOf(SightPoint const& p) { return {p.at.x, p.at.y, sightGround(p.at.x, p.at.y) + 2.0}; }
 
 std::vector<P3> bodyOf(SightPoint const& p) {
-    if (p.flag) return {{p.at.x, p.at.y, 280.5}, {p.at.x, p.at.y, 281.5}, {p.at.x, p.at.y, 283.0}};
+    if (p.flag) {
+        double const z = spec().flag_z;
+        return {{p.at.x, p.at.y, z + 0.5}, {p.at.x, p.at.y, z + 1.5}, {p.at.x, p.at.y, z + 3.0}};
+    }
     double const g = sightGround(p.at.x, p.at.y);
     return {{p.at.x, p.at.y, g + 1.0}, {p.at.x, p.at.y, g + 2.0}};
 }
@@ -617,42 +907,42 @@ std::vector<SightPoint> asPoints(std::vector<P2> const& pts) {
     return out;
 }
 
-TEST(StalactiteMapTest, AtMostOnePercentOfSpawnBastionAndFlagToBastionAndFlagPairsAreVisible) {
+TEST_P(StalactiteMapTest, AtMostOnePercentOfSpawnBastionAndFlagToBastionAndFlagPairsAreVisible) {
     for (std::uint8_t const team : {std::uint8_t{1}, std::uint8_t{2}}) {
         std::uint8_t const other = imageTeam(team);
         double const sign = team == 1 ? -1.0 : 1.0;
         std::vector<SightPoint> from = asPoints(spawnPoints(team));
-        ASSERT_EQ(from.size(), 67u) << int{team};
+        ASSERT_EQ(from.size(), static_cast<std::size_t>(spec().spawn_points)) << int{team};
         std::vector<SightPoint> const bastion = asPoints(bastionPoints(team));
-        ASSERT_EQ(bastion.size(), 40u);
+        ASSERT_EQ(bastion.size(), static_cast<std::size_t>(spec().bastion_points));
         from.insert(from.end(), bastion.begin(), bastion.end());
-        from.push_back({{0.0, sign * 356.0}, true});
+        from.push_back({{0.0, sign * spec().flag_y}, true});
         std::vector<SightPoint> to = asPoints(bastionPoints(other));
-        to.push_back({{0.0, -sign * 356.0}, true});
+        to.push_back({{0.0, -sign * spec().flag_y}, true});
         SightTally const t = countVisible(from, to);
-        EXPECT_EQ(t.pairs, 4428);
-        EXPECT_LE(t.visible, 44) << "team " << int{team} << " sees " << t.visible;
+        EXPECT_EQ(t.pairs, spec().pairs_bastion);
+        EXPECT_LE(t.visible, t.pairs / 100) << "team " << int{team} << " sees " << t.visible;
     }
 }
 
-TEST(StalactiteMapTest, AtMostAQuarterOfSpawnToSpawnPairsAreVisible) {
+TEST_P(StalactiteMapTest, AtMostAQuarterOfSpawnToSpawnPairsAreVisible) {
     for (std::uint8_t const team : {std::uint8_t{1}, std::uint8_t{2}}) {
         SightTally const t =
             countVisible(asPoints(spawnPoints(team)), asPoints(spawnPoints(imageTeam(team))));
-        EXPECT_EQ(t.pairs, 4489);
-        EXPECT_LE(t.visible, 1122) << "team " << int{team} << " sees " << t.visible;
+        EXPECT_EQ(t.pairs, spec().pairs_spawn);
+        EXPECT_LE(t.visible, t.pairs / 4) << "team " << int{team} << " sees " << t.visible;
     }
 }
 
-TEST(StalactiteMapTest, TeamZeroFlagStandsAtTheCentreOnThePoolFloorAt102Metres) {
+TEST_P(StalactiteMapTest, TeamZeroFlagStandsAtTheCentreOnThePoolFloor) {
     MapObjective const* f = flagOf(0);
     ASSERT_NE(f, nullptr);
     EXPECT_NEAR(f->x_mm, 0.0, 1.0);
     EXPECT_NEAR(f->y_mm, 0.0, 1.0);
-    EXPECT_NEAR(f->z_mm, 102.0 * k_m, 1.0);
+    EXPECT_NEAR(f->z_mm, spec().pool_floor * k_m, 1.0);
 }
 
-TEST(StalactiteMapTest, CeilingAboveTheTeamZeroFlagIsSixMetresUp) {
+TEST_P(StalactiteMapTest, CeilingAboveTheTeamZeroFlagIsSixMetresUp) {
     MapObjective const* f = flagOf(0);
     ASSERT_NE(f, nullptr);
     double const gap = layerAt(k_ceiling, f->x_mm, f->y_mm) - f->z_mm;
@@ -661,25 +951,20 @@ TEST(StalactiteMapTest, CeilingAboveTheTeamZeroFlagIsSixMetresUp) {
 
 // --- Contract: modes and layer keys ---
 
-TEST(StalactiteMapTest, OffersOneFlagAndTwoFlag) {
+TEST_P(StalactiteMapTest, OffersOneFlagAndTwoFlag) {
     EXPECT_TRUE(stalactiteMap().flag_modes.one_flag);
     EXPECT_TRUE(stalactiteMap().flag_modes.two_flag);
 }
 
-TEST(StalactiteMapTest, SpawnLayerAndOverviewLayerAreBothTheFloor) {
+TEST_P(StalactiteMapTest, SpawnLayerAndOverviewLayerAreBothTheFloor) {
     EXPECT_EQ(stalactiteMap().spawn_layer, std::optional<std::uint32_t>{k_floor});
     EXPECT_EQ(stalactiteMap().overview_layer, std::optional<std::uint32_t>{k_floor});
 }
 
 // --- Contract: gangways ---
 
-TEST(StalactiteMapTest, GangwayFloorIs275MetresAlongEveryCentrelineAtEveryMetre) {
-    std::vector<std::pair<P2, P2>> lines = {
-        {{-56, -425}, {-325, -425}},
-        {{150, -425}, {380, -425}},
-        {{425, -380}, {425, -45}},
-        {{380, 0}, {289, 0}},
-    };
+TEST_P(StalactiteMapTest, GangwayFloorIsTheSpecHeightAlongEveryCentrelineAtEveryMetre) {
+    std::vector<std::pair<P2, P2>> lines(spec().gangway_legs.begin(), spec().gangway_legs.end());
     std::size_t const south = lines.size();
     for (std::size_t i = 0; i < south; ++i) {
         lines.push_back(
@@ -691,7 +976,7 @@ TEST(StalactiteMapTest, GangwayFloorIs275MetresAlongEveryCentrelineAtEveryMetre)
         appendSegment(pts, a, b);
         for (P2 const p : pts) {
             double const z = floorAt(p.x, p.y);
-            if (std::abs(z - 275.0 * k_m) > 0.05 * k_m && ++failures <= 10) {
+            if (std::abs(z - spec().gangway_z * k_m) > 0.05 * k_m && ++failures <= 10) {
                 ADD_FAILURE() << p.x << "," << p.y << ": " << z;
             }
         }
@@ -701,26 +986,28 @@ TEST(StalactiteMapTest, GangwayFloorIs275MetresAlongEveryCentrelineAtEveryMetre)
 
 // --- Contract: level III, plateau, pool ---
 
-TEST(StalactiteMapTest, LowestFloorInsideTheOutlineLiesBetween25And28Point5Metres) {
+TEST_P(StalactiteMapTest, LowestFloorInsideTheOutlineLiesInTheSpecBand) {
     double lowest = std::numeric_limits<double>::infinity();
-    for (int ix = -450; ix <= 450; ++ix) {
-        for (int iy = -450; iy <= 450; ++iy) {
+    int const h = static_cast<int>(spec().half_extent);
+    for (int ix = -h; ix <= h; ++ix) {
+        for (int iy = -h; iy <= h; ++iy) {
             if (outlineDistance(ix, iy) >= 0.0) continue;
             lowest = std::min(lowest, floorAt(ix, iy));
         }
     }
-    EXPECT_GE(lowest, 25.0 * k_m);
-    EXPECT_LE(lowest, 28.5 * k_m);
+    EXPECT_GE(lowest, spec().lowest_min * k_m);
+    EXPECT_LE(lowest, spec().lowest_max * k_m);
 }
 
-TEST(StalactiteMapTest, PlateauFloorIs105MetresBetween30And109MetresFromTheCentre) {
+TEST_P(StalactiteMapTest, PlateauFloorIsThePlateauHeightAcrossThePlateauBand) {
     int failures = 0;
-    for (int ix = -109; ix <= 109; ++ix) {
-        for (int iy = -109; iy <= 109; ++iy) {
+    int const n = static_cast<int>(spec().plateau_r_max);
+    for (int ix = -n; ix <= n; ++ix) {
+        for (int iy = -n; iy <= n; ++iy) {
             double const r = std::hypot(ix, iy);
-            if (r <= 30.0 || r > 109.0) continue;
+            if (r <= spec().pool_r || r > spec().plateau_r_max) continue;
             double const z = floorAt(ix, iy);
-            if (std::abs(z - 105.0 * k_m) > 0.05 * k_m && ++failures <= 10) {
+            if (std::abs(z - spec().plateau_z * k_m) > 0.05 * k_m && ++failures <= 10) {
                 ADD_FAILURE() << ix << "," << iy << ": " << z;
             }
         }
@@ -747,45 +1034,49 @@ int countRayDrops(std::size_t layer, double r_max) {
     return failures;
 }
 
-TEST(StalactiteMapTest, PoolFloorIs102MetresAtTheCentreAndRisesTo105MetresAtThirtyMetres) {
-    EXPECT_NEAR(floorAt(0.0, 0.0), 102.0 * k_m, 0.05 * k_m);
-    EXPECT_EQ(countRayDrops(k_floor, 30.0), 0);
+TEST_P(StalactiteMapTest, PoolFloorRisesFromThePoolHeightAtTheCentreToThePlateauAtThePoolRadius) {
+    StalactiteSpec const& sp = spec();
+    EXPECT_NEAR(floorAt(0.0, 0.0), sp.pool_floor * k_m, 0.05 * k_m);
+    EXPECT_EQ(countRayDrops(k_floor, sp.pool_r), 0);
     for (int k = 0; k < 8; ++k) {
         double const a = k * std::numbers::pi / 4.0;
-        EXPECT_NEAR(floorAt(30.0 * std::cos(a), 30.0 * std::sin(a)), 105.0 * k_m, 0.05 * k_m) << k;
+        EXPECT_NEAR(floorAt(sp.pool_r * std::cos(a), sp.pool_r * std::sin(a)), sp.plateau_z * k_m,
+                    0.05 * k_m)
+            << k;
     }
 }
 
-TEST(StalactiteMapTest, GiantStalactiteTipIsThreeMetresOverThePoolAndTheCeilingRisesAwayFromIt) {
-    EXPECT_NEAR(ceilingAt(0.0, 0.0), 108.0 * k_m, 0.05 * k_m);
-    EXPECT_EQ(countRayDrops(k_ceiling, 95.0), 0);
-    EXPECT_GT(ceilingAt(95.0, 0.0), ceilingAt(0.0, 0.0));
+TEST_P(StalactiteMapTest, GiantStalactiteTipIsThreeMetresOverThePoolAndTheCeilingRisesAwayFromIt) {
+    EXPECT_NEAR(ceilingAt(0.0, 0.0), spec().centre_ceiling * k_m, 0.05 * k_m);
+    EXPECT_EQ(countRayDrops(k_ceiling, spec().giant_r), 0);
+    EXPECT_GT(ceilingAt(spec().giant_r, 0.0), ceilingAt(0.0, 0.0));
 }
 
 // --- Ways ---
 
-TEST(StalactiteMapTest, RampIsWalkableUnderTwentyFiveMetresFromLevelOneToThePlateau) {
+TEST_P(StalactiteMapTest, RampIsWalkableUnderTwentyFiveMetresFromLevelOneToThePlateau) {
     std::vector<P2> south = rampLine();
     expectWay("ramp south", south);
     for (P2& p : south) p = {-p.x, -p.y};
     expectWay("ramp north", south);
 }
 
-TEST(StalactiteMapTest, ChuteIsWalkableUnderTwentyFiveMetresFromLevelOneToThePlateau) {
+TEST_P(StalactiteMapTest, ChuteIsWalkableUnderTwentyFiveMetresFromLevelOneToThePlateau) {
     std::vector<P2> line = chuteLine();
     expectWay("chute south", line);
     for (P2& p : line) p = {-p.x, -p.y};
     expectWay("chute north", line);
 }
 
-TEST(StalactiteMapTest, SerpentineAndSpurAreWalkableUnderTwentyFiveMetresFromLevelOneToThePlateau) {
+TEST_P(StalactiteMapTest,
+       SerpentineAndSpurAreWalkableUnderTwentyFiveMetresFromLevelOneToThePlateau) {
     std::vector<P2> line = serpentineLine();
     expectWay("serpentine south", line);
     for (P2& p : line) p = {-p.x, -p.y};
     expectWay("serpentine north", line);
 }
 
-TEST(StalactiteMapTest, TheChuteIsTheSteepestWay) {
+TEST_P(StalactiteMapTest, TheChuteIsTheSteepestWay) {
     double const chute = maxSlope(chuteLine());
     EXPECT_GT(chute, maxSlope(rampLine()));
     EXPECT_GT(chute, maxSlope(serpentineLine()));
@@ -793,7 +1084,7 @@ TEST(StalactiteMapTest, TheChuteIsTheSteepestWay) {
 
 // --- Crystals ---
 
-TEST(StalactiteMapTest, ThereAre66CrystalFeaturesOfFourCapsuleBlocksEach) {
+TEST_P(StalactiteMapTest, ThereAre66CrystalFeaturesOfFourCapsuleBlocksEach) {
     std::vector<MapFeature> const f = crystalFeatures();
     ASSERT_EQ(f.size(), k_crystal_features);
     for (MapFeature const& c : f) {
@@ -805,7 +1096,7 @@ TEST(StalactiteMapTest, ThereAre66CrystalFeaturesOfFourCapsuleBlocksEach) {
     }
 }
 
-TEST(StalactiteMapTest, CrystalColoursAre21Core21DeepAnd24MercWithTeamsInTheirOwnHalf) {
+TEST_P(StalactiteMapTest, CrystalColoursAre21Core21DeepAnd24MercWithTeamsInTheirOwnHalf) {
     std::vector<MapFeature> const f = crystalFeatures();
     ASSERT_EQ(f.size(), k_crystal_features);
     std::array<int, 3> count{};
@@ -825,7 +1116,7 @@ TEST(StalactiteMapTest, CrystalColoursAre21Core21DeepAnd24MercWithTeamsInTheirOw
     EXPECT_EQ(count[0], 24);
 }
 
-TEST(StalactiteMapTest, EveryCrystalBlockCentreIsOutsideRockAndWithinOneAndAHalfRadiiOfIt) {
+TEST_P(StalactiteMapTest, EveryCrystalBlockCentreIsOutsideRockAndWithinOneAndAHalfRadiiOfIt) {
     std::vector<std::array<double, 3>> dirs;
     for (int dx = -1; dx <= 1; ++dx) {
         for (int dy = -1; dy <= 1; ++dy) {
@@ -855,15 +1146,15 @@ TEST(StalactiteMapTest, EveryCrystalBlockCentreIsOutsideRockAndWithinOneAndAHalf
 
 // --- Contract: spawn zones ---
 
-TEST(StalactiteMapTest, ThreeSpawnZonesPerTeamSpan270To285MetresInTheirOwnHalf) {
+TEST_P(StalactiteMapTest, ThreeSpawnZonesPerTeamSpanTheSpecHeightsInTheirOwnHalf) {
     GameMap const& map = stalactiteMap();
     std::array<int, 3> count{};
     for (SpawnZone const& z : map.spawn_zones) {
         ASSERT_TRUE(z.team_id == 1 || z.team_id == 2);
         ++count[z.team_id];
         ASSERT_TRUE(z.z_span.has_value());
-        EXPECT_NEAR(z.z_span->min_mm, 270.0 * k_m, 1.0);
-        EXPECT_NEAR(z.z_span->max_mm, 285.0 * k_m, 1.0);
+        EXPECT_NEAR(z.z_span->min_mm, spec().zone_z0 * k_m, 1.0);
+        EXPECT_NEAR(z.z_span->max_mm, spec().zone_z1 * k_m, 1.0);
         RegionAabbMm const b = planShapeAabbMm(z.footprint, map.region_points);
         if (z.team_id == 1) {
             EXPECT_LT(b.max_y_mm, 0.0);
@@ -877,7 +1168,7 @@ TEST(StalactiteMapTest, ThreeSpawnZonesPerTeamSpan270To285MetresInTheirOwnHalf) 
 
 // --- Smoke ---
 
-TEST(StalactiteMapTest, SmokeEverySuitSpawnedForEitherTeamStandsOnItsSpawnSurfaceFor100Ticks) {
+TEST_P(StalactiteMapTest, SmokeEverySuitSpawnedForEitherTeamStandsOnItsSpawnSurfaceFor100Ticks) {
     GameMap const& map = stalactiteMap();
     PlayBoundsMm const bounds = effectivePlayBounds(map);
     ASSERT_FALSE(map.spawn_zones.empty());
@@ -893,8 +1184,8 @@ TEST(StalactiteMapTest, SmokeEverySuitSpawnedForEitherTeamStandsOnItsSpawnSurfac
                 EXPECT_TRUE(boundsContain(bounds, p.x_mm, p.y_mm));
                 double const surface =
                     spawnSurfaceHeight(map, p.x_mm * mm, p.y_mm * mm).numerical_value_in(mm);
-                EXPECT_GE(surface, 270.0 * k_m) << "team " << int{team};
-                EXPECT_LE(surface, 285.0 * k_m) << "team " << int{team};
+                EXPECT_GE(surface, spec().zone_z0 * k_m) << "team " << int{team};
+                EXPECT_LE(surface, spec().zone_z1 * k_m) << "team " << int{team};
 
                 WorldState world;
                 world.rules.constraint = freeHeading();
@@ -928,15 +1219,18 @@ TEST(StalactiteMapTest, SmokeEverySuitSpawnedForEitherTeamStandsOnItsSpawnSurfac
     }
 }
 
-TEST(StalactiteMapTest, SmokeEverySuitWalksUpTheChuteToLevelOneWithin4500Ticks) {
+TEST_P(StalactiteMapTest, SmokeEverySuitWalksUpTheChuteToLevelOneWithin4500Ticks) {
     GameMap const& map = stalactiteMap();
+    double const x0 = spec().chute_start_x;
+    // Level I: within a metre of the gangway floor.
+    auto const level_i = static_cast<std::int64_t>(std::llround((spec().gangway_z - 1.0) * k_m));
     for (suit::SuitType const t :
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         course_dims::Maneuver m;
         m.suit = t;
-        m.feet_x_mm = 125000;
+        m.feet_x_mm = std::llround(x0 * k_m);
         m.feet_y_mm = 0;
-        m.feet_z_mm = static_cast<std::int64_t>(std::llround(floorAt(125.0, 0.0) + 0.5 * k_m));
+        m.feet_z_mm = static_cast<std::int64_t>(std::llround(floorAt(x0, 0.0) + 0.5 * k_m));
         m.yaw = 0;
         m.max_ticks = 4500;
         std::vector<course_dims::Sample> const samples =
@@ -947,10 +1241,10 @@ TEST(StalactiteMapTest, SmokeEverySuitWalksUpTheChuteToLevelOneWithin4500Ticks) 
                 return in;
             });
         ASSERT_FALSE(samples.empty());
-        EXPECT_LT(samples.front().z_mm, 274000) << "starts on the plateau, below level I";
+        EXPECT_LT(samples.front().z_mm, level_i) << "starts on the plateau, below level I";
         std::int64_t top = std::numeric_limits<std::int64_t>::min();
         for (course_dims::Sample const& s : samples) top = std::max(top, s.z_mm);
-        EXPECT_GE(top, 274000) << "suit " << static_cast<int>(t);
+        EXPECT_GE(top, level_i) << "suit " << static_cast<int>(t);
     }
 }
 
@@ -960,7 +1254,8 @@ constexpr double k_pi = std::numbers::pi;
 
 // The plateau radius R(theta) of the generator's Construction, m.
 double plateauR(double theta) {
-    return 0.9 * (125.0 + 4.0 * std::cos(2.0 * theta + 0.5) + 2.5 * std::cos(4.0 * theta + 1.1));
+    return spec().plateau_r_scale *
+           (125.0 + 4.0 * std::cos(2.0 * theta + 0.5) + 2.5 * std::cos(4.0 * theta + 1.1));
 }
 
 double degToRad(double deg) { return deg * k_pi / 180.0; }
@@ -1125,7 +1420,7 @@ std::vector<P2> gateBlockPlanPoints(StructurePrimitive const& s) {
     return out;
 }
 
-TEST(StalactiteMapTest, ThereAreSixGatesFourCliffsAndAnEvenRingOfAtLeastSixtyStones) {
+TEST_P(StalactiteMapTest, ThereAreSixGatesFourCliffsAndAnEvenRingOfAtLeastTheSpecStones) {
     int n_stones = 0;
     int n_gates = 0;
     int n_cliffs = 0;
@@ -1136,11 +1431,11 @@ TEST(StalactiteMapTest, ThereAreSixGatesFourCliffsAndAnEvenRingOfAtLeastSixtySto
     }
     EXPECT_EQ(n_gates, 6);
     EXPECT_EQ(n_cliffs, 4);
-    EXPECT_GE(n_stones, 60);
+    EXPECT_GE(n_stones, spec().min_stones);
     EXPECT_EQ(n_stones % 2, 0) << n_stones;
 }
 
-TEST(StalactiteMapTest, EveryRockAndCliffFeatureHasItsPointImage) {
+TEST_P(StalactiteMapTest, EveryRockAndCliffFeatureHasItsPointImage) {
     std::vector<MapFeature> const& fs = stalactiteMap().features;
     for (std::size_t i = 0; i < fs.size(); ++i) {
         MapFeature const& f = fs[i];
@@ -1199,17 +1494,19 @@ constexpr double k_closed_max = 0.551;
 constexpr double k_wide_min = 1.799;
 constexpr double k_wide_max = 3.701;
 
-TEST(StalactiteMapTest, RingStonesLieWithHorizontalAxesAt105Point7MetresWithRadius075To125) {
+TEST_P(StalactiteMapTest,
+       RingStonesLieWithHorizontalAxesSevenTenthsOfAMetreOverThePlateauWithRadius075To125) {
     for (MapFeature const& f : stalactiteMap().features) {
         if (!isStone(f)) continue;
         StructurePrimitive const& s = blockOf(f, 0);
-        EXPECT_NEAR(s.center_z_mm, 105.7 * k_m, 1.0) << s.center_x_mm << "," << s.center_y_mm;
+        EXPECT_NEAR(s.center_z_mm, (spec().plateau_z + 0.7) * k_m, 1.0)
+            << s.center_x_mm << "," << s.center_y_mm;
         EXPECT_GE(s.radius_mm, 0.75 * k_m);
         EXPECT_LE(s.radius_mm, 1.25 * k_m);
     }
 }
 
-TEST(StalactiteMapTest, EachArcsFirstAndLastStoneHaveRadius075To105) {
+TEST_P(StalactiteMapTest, EachArcsFirstAndLastStoneHaveRadius075To105) {
     std::vector<Stone> const ring = stones();
     std::vector<std::vector<std::size_t>> const arcs = ringArcs(ring, gates());
     ASSERT_EQ(arcs.size(), 6u);
@@ -1222,7 +1519,7 @@ TEST(StalactiteMapTest, EachArcsFirstAndLastStoneHaveRadius075To105) {
     }
 }
 
-TEST(StalactiteMapTest, RingStoneMidpointsLieOneAndAHalfToFourAndAHalfMetresInsideThePlateau) {
+TEST_P(StalactiteMapTest, RingStoneMidpointsLieOneAndAHalfToFourAndAHalfMetresInsideThePlateau) {
     std::vector<Stone> const ring = stones();
     ASSERT_FALSE(ring.empty());
     for (Stone const& st : ring) {
@@ -1233,7 +1530,7 @@ TEST(StalactiteMapTest, RingStoneMidpointsLieOneAndAHalfToFourAndAHalfMetresInsi
     }
 }
 
-TEST(StalactiteMapTest, ConsecutiveRingStonesAreClosedOrWalkThroughWithEightWalkThroughJoints) {
+TEST_P(StalactiteMapTest, ConsecutiveRingStonesAreClosedOrWalkThroughWithTheSpecWalkThroughJoints) {
     std::vector<Stone> const ring = stones();
     std::vector<MapFeature> const gs = gates();
     std::vector<std::vector<std::size_t>> const arcs = ringArcs(ring, gs);
@@ -1262,13 +1559,13 @@ TEST(StalactiteMapTest, ConsecutiveRingStonesAreClosedOrWalkThroughWithEightWalk
         }
         EXPECT_GE(wide_on_arc, 1) << "arc starting at " << ring[arc.front()].angle;
     }
-    EXPECT_EQ(wide_south, 4);
-    EXPECT_EQ(wide_north, 4);
+    EXPECT_EQ(wide_south, spec().wide_per_half);
+    EXPECT_EQ(wide_north, spec().wide_per_half);
     EXPECT_EQ(pairs + static_cast<int>(gs.size()), static_cast<int>(ring.size()))
         << "each gate separates exactly one pair of neighbouring stones";
 }
 
-TEST(StalactiteMapTest, EachArcsEndStonesLie5To40CentimetresFromTheirGatesRoundedUpright) {
+TEST_P(StalactiteMapTest, EachArcsEndStonesLie5To40CentimetresFromTheirGatesRoundedUpright) {
     std::vector<Stone> const ring = stones();
     std::vector<MapFeature> const gs = gates();
     ASSERT_EQ(gs.size(), 6u);
@@ -1290,14 +1587,20 @@ TEST(StalactiteMapTest, EachArcsEndStonesLie5To40CentimetresFromTheirGatesRounde
     }
 }
 
-// The documented opening of the gate at angle a: 29 m ramp, 20 m spur, 19 m chute (and images).
+// The documented opening of the gate at angle a: 29 m ramp (on the spec's ramp ray), 20 m spur,
+// 19 m chute (and images).
 double expectedOpening(double a) {
     struct Entry {
         double deg;
         double opening_m;
     };
-    constexpr std::array<Entry, 6> k_entries{
-        {{-150.0, 29.0}, {-90.0, 20.0}, {0.0, 19.0}, {30.0, 29.0}, {90.0, 20.0}, {180.0, 19.0}}};
+    double const ramp = spec().ramp_deg;
+    std::array<Entry, 6> const k_entries{{{ramp, 29.0},
+                                          {-90.0, 20.0},
+                                          {0.0, 19.0},
+                                          {ramp + 180.0, 29.0},
+                                          {90.0, 20.0},
+                                          {180.0, 19.0}}};
     auto off = [&](Entry const& e) {
         return std::abs(std::remainder(a - degToRad(e.deg), 2.0 * k_pi));
     };
@@ -1315,7 +1618,7 @@ double halfExtentAlong(StructurePrimitive const& s, double phi) {
            k_m;
 }
 
-TEST(StalactiteMapTest, GateOpeningsAre29RampAnd20SpurAnd19ChuteMetresBetweenTheUprights) {
+TEST_P(StalactiteMapTest, GateOpeningsAre29RampAnd20SpurAnd19ChuteMetresBetweenTheUprights) {
     std::vector<MapFeature> const gs = gates();
     ASSERT_EQ(gs.size(), 6u);
     for (MapFeature const& g : gs) {
@@ -1330,16 +1633,17 @@ TEST(StalactiteMapTest, GateOpeningsAre29RampAnd20SpurAnd19ChuteMetresBetweenThe
     }
 }
 
-TEST(StalactiteMapTest, GateUprightTopsAndLintelBottomAre119AndLintelTop122Metres) {
+TEST_P(StalactiteMapTest, GateUprightTopsAndLintelBottomAre14AndLintelTop17MetresOverThePlateau) {
     std::vector<MapFeature> const gs = gates();
     ASSERT_EQ(gs.size(), 6u);
+    double const plateau = spec().plateau_z;
     for (MapFeature const& g : gs) {
         for (std::uint32_t const i : {0u, 1u, 6u, 7u}) {
             StructurePrimitive const& u = blockOf(g, i);
-            EXPECT_NEAR(u.center_z_mm + u.half_z_mm, 119.0 * k_m, 1.0)
+            EXPECT_NEAR(u.center_z_mm + u.half_z_mm, (plateau + 14.0) * k_m, 1.0)
                 << "gate at " << gateAngle(g);
         }
-        // The lintel (blocks 12..17) spans 119..122 m as a whole.
+        // The lintel (blocks 12..17) spans 14..17 m over the plateau as a whole.
         double bottom = std::numeric_limits<double>::max();
         double top = std::numeric_limits<double>::lowest();
         for (std::uint32_t i = 12; i < 18; ++i) {
@@ -1347,12 +1651,12 @@ TEST(StalactiteMapTest, GateUprightTopsAndLintelBottomAre119AndLintelTop122Metre
             top = std::max(top, blockTop(l));
             bottom = std::min(bottom, l.center_z_mm - (blockTop(l) - l.center_z_mm));
         }
-        EXPECT_NEAR(bottom, 119.0 * k_m, 1.0) << "gate at " << gateAngle(g);
-        EXPECT_NEAR(top, 122.0 * k_m, 1.0) << "gate at " << gateAngle(g);
+        EXPECT_NEAR(bottom, (plateau + 14.0) * k_m, 1.0) << "gate at " << gateAngle(g);
+        EXPECT_NEAR(top, (plateau + 17.0) * k_m, 1.0) << "gate at " << gateAngle(g);
     }
 }
 
-TEST(StalactiteMapTest, CeilingIsAtLeastFiveMetresAboveEveryGateBlock) {
+TEST_P(StalactiteMapTest, CeilingIsAtLeastFiveMetresAboveEveryGateBlock) {
     std::vector<MapFeature> const gs = gates();
     ASSERT_EQ(gs.size(), 6u);
     for (MapFeature const& g : gs) {
@@ -1366,19 +1670,21 @@ TEST(StalactiteMapTest, CeilingIsAtLeastFiveMetresAboveEveryGateBlock) {
     }
 }
 
-TEST(StalactiteMapTest, CliffsLieBetween170And205MetresOverFloorInThatBand) {
+TEST_P(StalactiteMapTest, CliffsLieInTheSpecBandOverFloorInThatBand) {
+    double const lo = spec().cliff_lo * k_m;
+    double const hi = spec().cliff_hi * k_m;
     int n = 0;
     for (MapFeature const& f : stalactiteMap().features) {
         if (!isCliff(f)) continue;
         ++n;
         for (std::uint32_t i = 0; i < f.structure_count; ++i) {
             StructurePrimitive const& s = blockOf(f, i);
-            EXPECT_GE(s.center_z_mm - s.half_z_mm, 170.0 * k_m - 1.0);
-            EXPECT_LE(s.center_z_mm + s.half_z_mm, 205.0 * k_m + 1.0);
+            EXPECT_GE(s.center_z_mm - s.half_z_mm, lo - 1.0);
+            EXPECT_LE(s.center_z_mm + s.half_z_mm, hi + 1.0);
             if (s.kind != StructureKind::k_frustum) continue;
             double const fl = floorAt(s.center_x_mm / k_m, s.center_y_mm / k_m);
-            EXPECT_GE(fl, 170.0 * k_m) << s.center_x_mm << "," << s.center_y_mm;
-            EXPECT_LE(fl, 205.0 * k_m) << s.center_x_mm << "," << s.center_y_mm;
+            EXPECT_GE(fl, lo) << s.center_x_mm << "," << s.center_y_mm;
+            EXPECT_LE(fl, hi) << s.center_x_mm << "," << s.center_y_mm;
         }
     }
     EXPECT_EQ(n, 4);
@@ -1386,7 +1692,7 @@ TEST(StalactiteMapTest, CliffsLieBetween170And205MetresOverFloorInThatBand) {
 
 // Each cliff's line through its points (its block centres, in order) offset 4.5 m to both sides,
 // sampled every 0.25 m: the back face is the side toward the gangway (the higher floor).
-TEST(StalactiteMapTest, CliffBackFacesDieIntoTheWallAndFrontFacesStandOnTheFloor) {
+TEST_P(StalactiteMapTest, CliffBackFacesDieIntoTheWallAndFrontFacesStandOnTheFloor) {
     constexpr double k_half_width = 4.5;
     int n = 0;
     for (MapFeature const& f : stalactiteMap().features) {
@@ -1422,20 +1728,23 @@ TEST(StalactiteMapTest, CliffBackFacesDieIntoTheWallAndFrontFacesStandOnTheFloor
                     floorAt(p.x + side * k_half_width * nn.x, p.y + side * k_half_width * nn.y);
                 double const front =
                     floorAt(p.x - side * k_half_width * nn.x, p.y - side * k_half_width * nn.y);
-                EXPECT_GE(back, 204.5 * k_m - 1.0) << "back face at " << p.x << "," << p.y;
-                EXPECT_GE(front, 170.0 * k_m - 1.0) << "front face at " << p.x << "," << p.y;
+                EXPECT_GE(back, spec().back_face_min * k_m - 1.0)
+                    << "back face at " << p.x << "," << p.y;
+                EXPECT_GE(front, spec().cliff_lo * k_m - 1.0)
+                    << "front face at " << p.x << "," << p.y;
             }
         }
     }
     EXPECT_EQ(n, 4);
 }
 
-// A 600-tick forward walk by suit t from feet at r = 100 m on theta, heading theta.
+// A 600-tick forward walk by suit t from feet on the plateau at the spec's walk start radius on
+// theta, heading theta.
 std::vector<course_dims::Sample> walkOutward(suit::SuitType t, double theta) {
     course_dims::Maneuver m;
     m.suit = t;
-    double const x = 100.0 * std::cos(theta);
-    double const y = 100.0 * std::sin(theta);
+    double const x = spec().walk_start_r * std::cos(theta);
+    double const y = spec().walk_start_r * std::sin(theta);
     m.feet_x_mm = std::llround(x * k_m);
     m.feet_y_mm = std::llround(y * k_m);
     m.feet_z_mm = std::llround(floorAt(x, y) + 0.5 * k_m);
@@ -1459,8 +1768,8 @@ double farthestRadiusM(std::vector<course_dims::Sample> const& samples) {
     return r;
 }
 
-TEST(StalactiteMapTest, SmokeEverySuitWalksOutThroughTheRampGate) {
-    double const theta = degToRad(-150.0);
+TEST_P(StalactiteMapTest, SmokeEverySuitWalksOutThroughTheRampGate) {
+    double const theta = degToRad(spec().ramp_deg);
     for (suit::SuitType const t :
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         std::vector<course_dims::Sample> const samples = walkOutward(t, theta);
@@ -1470,16 +1779,18 @@ TEST(StalactiteMapTest, SmokeEverySuitWalksOutThroughTheRampGate) {
     }
 }
 
-TEST(StalactiteMapTest, RingStoneUndersidesSink5To55CentimetresAndTopsRise145To195Centimetres) {
+TEST_P(StalactiteMapTest,
+       RingStoneUndersidesSink5To55CentimetresAndTopsRise145To195CentimetresOverThePlateau) {
+    double const p = spec().plateau_z;
     for (MapFeature const& f : stalactiteMap().features) {
         if (!isStone(f)) continue;
         StructurePrimitive const& s = blockOf(f, 0);
         double const under = s.center_z_mm - s.radius_mm;
         double const top = s.center_z_mm + s.radius_mm;
-        EXPECT_GE(under, 104.45 * k_m - 1.0) << s.center_x_mm << "," << s.center_y_mm;
-        EXPECT_LE(under, 104.95 * k_m + 1.0) << s.center_x_mm << "," << s.center_y_mm;
-        EXPECT_GE(top, 106.45 * k_m - 1.0) << s.center_x_mm << "," << s.center_y_mm;
-        EXPECT_LE(top, 106.95 * k_m + 1.0) << s.center_x_mm << "," << s.center_y_mm;
+        EXPECT_GE(under, (p - 0.55) * k_m - 1.0) << s.center_x_mm << "," << s.center_y_mm;
+        EXPECT_LE(under, (p - 0.05) * k_m + 1.0) << s.center_x_mm << "," << s.center_y_mm;
+        EXPECT_GE(top, (p + 1.45) * k_m - 1.0) << s.center_x_mm << "," << s.center_y_mm;
+        EXPECT_LE(top, (p + 1.95) * k_m + 1.0) << s.center_x_mm << "," << s.center_y_mm;
     }
 }
 
@@ -1501,7 +1812,7 @@ double jointAngle(Stone const& s0, Stone const& s1) {
 
 // Per arc, the angle of one joint (consecutive non-gated pair) picked from the map: when `wide`
 // every walk-through joint (gap over 1 m); otherwise the closed joint (gap under 1 m) whose angle
-// lies nearest `frac` of the way along the arc (by stone index).
+// lies nearest `frac` of the way along the arc (by stone index), on every arc that has one.
 std::vector<double> jointAngles(bool wide, double frac) {
     std::vector<Stone> const ring = stones();
     std::vector<double> out;
@@ -1525,9 +1836,9 @@ std::vector<double> jointAngles(bool wide, double frac) {
     return out;
 }
 
-TEST(StalactiteMapTest, SmokeEverySuitWalksOutThroughEveryWalkThroughJoint) {
+TEST_P(StalactiteMapTest, SmokeEverySuitWalksOutThroughEveryWalkThroughJoint) {
     std::vector<double> const joints = jointAngles(true, 0.0);
-    ASSERT_EQ(joints.size(), 8u);
+    ASSERT_EQ(joints.size(), static_cast<std::size_t>(2 * spec().wide_per_half));
     for (suit::SuitType const t :
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         for (double const theta : joints) {
@@ -1539,9 +1850,10 @@ TEST(StalactiteMapTest, SmokeEverySuitWalksOutThroughEveryWalkThroughJoint) {
     }
 }
 
-TEST(StalactiteMapTest, SmokeEverySuitWalkingOutMidArcIsHeldByTheRing) {
+TEST_P(StalactiteMapTest, SmokeEverySuitWalkingOutMidArcIsHeldByTheRing) {
     std::vector<double> const joints = jointAngles(false, 0.5);
-    ASSERT_EQ(joints.size(), 6u) << "one closed joint per arc";
+    ASSERT_EQ(joints.size(), static_cast<std::size_t>(spec().closed_joint_arcs))
+        << "one closed joint per arc that has one";
     for (suit::SuitType const t :
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         for (double const theta : joints) {
@@ -1553,9 +1865,10 @@ TEST(StalactiteMapTest, SmokeEverySuitWalkingOutMidArcIsHeldByTheRing) {
     }
 }
 
-TEST(StalactiteMapTest, SmokeEverySuitWalkingAtAStoneJointOnEachArcIsHeldByTheRing) {
+TEST_P(StalactiteMapTest, SmokeEverySuitWalkingAtAStoneJointOnEachArcIsHeldByTheRing) {
     std::vector<double> const joints = jointAngles(false, 0.25);
-    ASSERT_EQ(joints.size(), 6u) << "one closed joint per arc";
+    ASSERT_EQ(joints.size(), static_cast<std::size_t>(spec().closed_joint_arcs))
+        << "one closed joint per arc that has one";
     for (suit::SuitType const t :
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         for (double const theta : joints) {
@@ -1567,7 +1880,7 @@ TEST(StalactiteMapTest, SmokeEverySuitWalkingAtAStoneJointOnEachArcIsHeldByTheRi
     }
 }
 
-TEST(StalactiteMapTest, SmokeEverySuitWalkingAtAnEndStoneNotchOfEachGateTypeIsHeldByTheRing) {
+TEST_P(StalactiteMapTest, SmokeEverySuitWalkingAtAnEndStoneNotchOfEachGateTypeIsHeldByTheRing) {
     std::vector<Stone> const ring = stones();
     ASSERT_FALSE(ring.empty());
     int checked = 0;
@@ -1624,28 +1937,29 @@ std::array<P2, 4> boxCorners(StructurePrimitive const& s) {
     return {pts[1], pts[2], pts[3], pts[4]};
 }
 
-TEST(StalactiteMapTest, TwoWedgesCentredOnTheBackWallPointTheirApexAtEachFlag) {
+TEST_P(StalactiteMapTest, TwoWedgesCentredOnTheBackWallPointTheirApexAtEachFlag) {
     std::vector<MapFeature> const ws = wedges();
     ASSERT_EQ(ws.size(), 2u);
     for (MapFeature const& w : ws) {
         StructurePrimitive const& b = blockOf(w, 0);
         double const sign = b.center_y_mm < 0.0 ? -1.0 : 1.0;  // south -1
-        EXPECT_NEAR(b.center_x_mm, 0.0, 1.0);
-        EXPECT_NEAR(b.center_y_mm, sign * 430.0 * k_m, 1.0);
+        // The spec holds the south wedge; sign -1 is south.
+        EXPECT_NEAR(b.center_x_mm, -sign * spec().wedge_centre.x * k_m, 1.0);
+        EXPECT_NEAR(b.center_y_mm, -sign * spec().wedge_centre.y * k_m, 1.0);
         // The apex: the footprint corner nearest the centre of the map.
         std::array<P2, 4> const cs = boxCorners(b);
         P2 apex = cs[0];
         for (P2 const& c : cs)
             if (std::abs(c.y) < std::abs(apex.y)) apex = c;
-        EXPECT_NEAR(apex.x, 0.0, 0.01);
-        EXPECT_NEAR(apex.y, sign * 425.0, 0.01);
-        EXPECT_NEAR(b.center_z_mm - b.half_z_mm, 274.0 * k_m, 1.0);
+        EXPECT_NEAR(apex.x, -sign * spec().wedge_apex.x, 0.01);
+        EXPECT_NEAR(apex.y, -sign * spec().wedge_apex.y, 0.01);
+        EXPECT_NEAR(b.center_z_mm - b.half_z_mm, spec().wedge_bottom * k_m, 1.0);
     }
     EXPECT_LT(blockOf(ws[0], 0).center_y_mm * blockOf(ws[1], 0).center_y_mm, 0.0)
         << "one wedge per half";
 }
 
-TEST(StalactiteMapTest, EachWedgesTopIsAboveTheCeilingAtEveryGridSampleInItsFootprintInTheCave) {
+TEST_P(StalactiteMapTest, EachWedgesTopIsAboveTheCeilingAtEveryGridSampleInItsFootprintInTheCave) {
     std::vector<MapFeature> const ws = wedges();
     ASSERT_EQ(ws.size(), 2u);
     for (MapFeature const& w : ws) {
@@ -1665,7 +1979,7 @@ TEST(StalactiteMapTest, EachWedgesTopIsAboveTheCeilingAtEveryGridSampleInItsFoot
 
 // The wedge takes the wall's tone: its fill lies on the mix from the ceiling layer's fill toward
 // the ceiling layer's fade colour (0.003 for the 3-decimal rounding).
-TEST(StalactiteMapTest, EachWedgesFillIsTheCeilingLayersFillFadedTowardItsFadeColour) {
+TEST_P(StalactiteMapTest, EachWedgesFillIsTheCeilingLayersFillFadedTowardItsFadeColour) {
     LayerStyle const& ceil = stalactiteMap().layers[k_ceiling].style;
     LayerRgba const& a = ceil.fill_color;
     LayerRgba const& c = ceil.fade_color;
@@ -1690,7 +2004,7 @@ TEST(StalactiteMapTest, EachWedgesFillIsTheCeilingLayersFillFadedTowardItsFadeCo
     }
 }
 
-TEST(StalactiteMapTest, NoSpawnZonePointLiesWithinTwoMetresOfAWedgeFootprint) {
+TEST_P(StalactiteMapTest, NoSpawnZonePointLiesWithinTwoMetresOfAWedgeFootprint) {
     GameMap const& map = stalactiteMap();
     std::vector<MapFeature> const ws = wedges();
     ASSERT_EQ(ws.size(), 2u);
@@ -1711,23 +2025,25 @@ TEST(StalactiteMapTest, NoSpawnZonePointLiesWithinTwoMetresOfAWedgeFootprint) {
     }
 }
 
-TEST(StalactiteMapTest, BackSlopeBehindTheRampNorthLegNeverFallsAndRises14To27Metres) {
+TEST_P(StalactiteMapTest, BackSlopeBehindTheRampNorthLegNeverFallsAndRisesInTheSpecBand) {
+    StalactiteSpec const& sp = spec();
     for (double const sign : {1.0, -1.0}) {  // south, then the image
-        for (double y = -360.0; y <= -315.0; y += 1.0) {
-            double prev = floorAt(sign * -397.5, sign * y);
-            for (double x = -398.5; x >= -429.0; x -= 1.0) {
+        for (double y = sp.slope_y0; y <= sp.slope_y1; y += 1.0) {
+            double prev = floorAt(sign * sp.slope_x_from, sign * y);
+            for (double x = sp.slope_x_from - 1.0; x >= sp.slope_x_to; x -= 1.0) {
                 double const z = floorAt(sign * x, sign * y);
                 EXPECT_GE(z, prev - 0.01 * k_m) << sign * x << "," << sign * y;
                 prev = z;
             }
-            double const rise = floorAt(sign * -420.0, sign * y) - floorAt(sign * -385.0, sign * y);
-            EXPECT_GE(rise, 14.0 * k_m) << "y " << sign * y;
-            EXPECT_LE(rise, 27.0 * k_m) << "y " << sign * y;
+            double const rise =
+                floorAt(sign * sp.rise_x_far, sign * y) - floorAt(sign * sp.rise_x_near, sign * y);
+            EXPECT_GE(rise, sp.rise_min * k_m) << "y " << sign * y;
+            EXPECT_LE(rise, sp.rise_max * k_m) << "y " << sign * y;
         }
     }
 }
 
-TEST(StalactiteMapTest, TheRampOnlyTurnsRight) {
+TEST_P(StalactiteMapTest, TheRampOnlyTurnsRight) {
     std::vector<P2> const line = rampLine();
     ASSERT_GE(line.size(), 3u);
     for (std::size_t i = 2; i < line.size(); ++i) {
@@ -1738,7 +2054,7 @@ TEST(StalactiteMapTest, TheRampOnlyTurnsRight) {
     }
 }
 
-TEST(StalactiteMapTest, FeaturesRunCrystalsThenSouthStonesGatesCliffsAndWedgeThenTheirImages) {
+TEST_P(StalactiteMapTest, FeaturesRunCrystalsThenSouthStonesGatesCliffsAndWedgeThenTheirImages) {
     std::vector<MapFeature> const& fs = stalactiteMap().features;
     ASSERT_GT(fs.size(), k_crystal_features);
     for (std::size_t i = 0; i < k_crystal_features; ++i)
@@ -1765,7 +2081,7 @@ TEST(StalactiteMapTest, FeaturesRunCrystalsThenSouthStonesGatesCliffsAndWedgeThe
             EXPECT_GT(a, prev) << "stone " << base + i;
             prev = a;
         }
-        std::array<double, 3> const gate_deg{-150.0, -90.0, 0.0};
+        std::array<double, 3> const gate_deg{spec().ramp_deg, -90.0, 0.0};
         for (std::size_t k = 0; k < 3; ++k) {
             MapFeature const& f = fs[base + n_stones + k];
             ASSERT_TRUE(isGate(f)) << base + n_stones + k;
@@ -1785,7 +2101,6 @@ TEST(StalactiteMapTest, FeaturesRunCrystalsThenSouthStonesGatesCliffsAndWedgeThe
     }
 }
 
-}  // namespace
 // The lowest floor sample (m) on a 1 m grid within radius_m of (x, y).
 double lowestFloorWithinM(double x, double y, double radius_m) {
     double low = std::numeric_limits<double>::max();
@@ -1798,14 +2113,18 @@ double lowestFloorWithinM(double x, double y, double radius_m) {
     return low;
 }
 
-TEST(StalactiteMapTest, TheBayInsideTheRampsUAndItsImageHoldABowlBelow35Metres) {
-    EXPECT_LT(lowestFloorWithinM(-218.0, -245.0, 20.0), 35.0);
-    EXPECT_LT(lowestFloorWithinM(218.0, 245.0, 20.0), 35.0);
+TEST_P(StalactiteMapTest, TheBayInsideTheRampsUAndItsImageHoldABowlBelow35Metres) {
+    P2 const b = spec().bay;
+    EXPECT_LT(lowestFloorWithinM(b.x, b.y, 20.0), 35.0);
+    EXPECT_LT(lowestFloorWithinM(-b.x, -b.y, 20.0), 35.0);
 }
 
-TEST(StalactiteMapTest, FloorBesideTheChuteHillAndItsImageIsBowlFloorBelow35Metres) {
-    EXPECT_LT(floorAt(-397.0, -120.0) / k_m, 35.0);
-    EXPECT_LT(floorAt(397.0, 120.0) / k_m, 35.0);
+TEST_P(StalactiteMapTest, FloorBesideTheChuteHillAndItsImageIsBowlFloorBelow35Metres) {
+    P2 const b = spec().beside_chute;
+    EXPECT_LT(floorAt(b.x, b.y) / k_m, 35.0);
+    EXPECT_LT(floorAt(-b.x, -b.y) / k_m, 35.0);
 }
+
+}  // namespace
 
 }  // namespace unbound
