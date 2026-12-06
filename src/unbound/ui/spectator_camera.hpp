@@ -60,6 +60,19 @@ inline constexpr double k_top_view_margin = 1.05;
 [[nodiscard]] Vec3d clippedFlyMove(GameMap const& map, Vec3d const& from, Vec3d const& to,
                                    double clearance_mm);
 
+/// \brief Sample step of a track eye's line test, mm (engineering: below the thinnest map wall).
+inline constexpr double k_track_eye_step_mm = 50.0;
+
+/// \brief A capture-track eye kept out of solids: `eye` pulled in toward `target` until the
+///   whole segment from `target` to it keeps k_free_fly_clearance_mm from the map.
+/// \pre `map` passes validateLayerOrder (as cameraPointClear needs).
+/// \detail - `target` not clear (render3d::cameraPointClear(map, target,
+///   k_free_fly_clearance_mm) false: the author aimed into a solid): returns `eye` unchanged.
+///   - Otherwise: render3d::resolveCameraBoom(map, target, target, eye,
+///   k_free_fly_clearance_mm, k_track_eye_step_mm): `eye` exactly when the segment is clear,
+///   else a point on the segment, clear, nearer the target. Pure.
+[[nodiscard]] Vec3d clippedTrackEye(GameMap const& map, Vec3d const& eye, Vec3d const& target);
+
 /// \brief The live-tunable camera numbers (graphics config `spectator_*`).
 struct CameraTuning {
     double fly_speed_mps = 15.0;
@@ -112,7 +125,8 @@ class FreeFly {
     /// \pre dt_s >= 0.
     [[nodiscard]] CameraPose step(CameraPose pose, FlyInput const& input,
                                   CameraTuning const& tuning, double dt_s);
-    /// \brief Zero velocity (the base speed is kept).
+    /// \brief Zero velocity, no remembered target and no latch (the base speed is kept): the
+    ///   next step ramps from rest as the first step does.
     void stop();
     /// \brief The base speed in m/s: before the first step `CameraTuning{}.fly_speed_mps` clamped
     ///   to [k_fly_base_min_mps, k_fly_base_max_mps], after it as step() leaves it.
@@ -139,10 +153,12 @@ class FlyTo {
     };
     /// \brief The next pose from `current` toward `target`.
     /// \detail With d the distance from `current` to `target` (mm) at the start of the step and
-    ///   u the unit line from `current` to `target`: the closing speed v_t is (this step's target
-    ///   position − the previous step's target position) · u / (1000 × dt) in m/s when a previous
-    ///   target is remembered and dt > 0, else 0. speed = min(previous speed + accel × dt,
-    ///   `flyto_max_speed_mps`, max(0, v_t) + sqrt(2 × accel × d / 1000)) in m/s (accel =
+    ///   u the unit line from `current` to `target`: v_t is (this step's target position − the
+    ///   previous step's target position) · u / (1000 × dt) in m/s; the closing speed c is
+    ///   max(v_t, c_prev − accel × dt) when a previous target is remembered and dt > 0, else 0
+    ///   (c_prev the last step's c, 0 after reset), remembered for the next step, so a target
+    ///   that stops lowers c by at most accel × dt per step. speed = min(previous speed + accel
+    ///   × dt, `flyto_max_speed_mps`, max(0, c) + sqrt(2 × accel × d / 1000)) in m/s (accel =
     ///   `flyto_accel_mps2`), remembered for the next step; for a stationary target the brake cap
     ///   is sqrt(2 × accel × d / 1000), so the glide brakes into it; a target moving away is
     ///   chased at up to its own speed on top. Speed never exceeds `flyto_max_speed_mps`. The
@@ -156,13 +172,14 @@ class FlyTo {
     /// \pre dt_s >= 0; tuning speeds, acceleration and turn rate positive.
     [[nodiscard]] Step step(CameraPose const& current, CameraPose const& target,
                             CameraTuning const& tuning, double dt_s);
-    /// \brief Speed back to 0 and the remembered target position cleared (a new flight).
+    /// \brief Speed and closing speed back to 0, remembered target cleared (a new flight).
     void reset();
     /// \brief The speed the last step moved at, m/s (0 after reset or before any step).
     [[nodiscard]] double speedMps() const;
 
    private:
     double m_speed_mps = 0.0;
+    double m_closing_mps = 0.0;
     std::optional<Vec3d> m_last_target_mm;
 };
 
