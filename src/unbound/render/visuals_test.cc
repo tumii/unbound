@@ -790,6 +790,81 @@ TEST(ProjectileTrailSampleRadiusTest, OnScreenWidthStaysBetweenTheFloorAndTheCap
     }
 }
 
+// --- projectileTrailSampleRadiusMm (radius form): the off-axis cap.
+
+TEST(ProjectileTrailSampleRadiusOffAxisTest, OnAxisDepthReproducesTheKindForm) {
+    for (weapon::ProjectileType const kind : {weapon::ProjectileType::k_bullet_light,
+                                              weapon::projectile(weapon::WeaponType::k_mortar)}) {
+        double const r = projectileHeadRenderRadiusMm(kind).numerical_value_in(mm);
+        for (double d = 0.0; d <= 1.0e6; d += 2500.0) {
+            EXPECT_QUANTITY_NEAR(projectileTrailSampleRadiusMm(r, d, d, k_px_per_radian),
+                                 projectileTrailSampleRadiusMm(kind, d, k_px_per_radian), 1e-9 * mm)
+                << d;
+        }
+    }
+}
+
+// Where the cap binds both on and off axis, the radius scales by depth^2 / d^2.
+TEST(ProjectileTrailSampleRadiusOffAxisTest, ASmallerDepthShrinksTheCapByDepthSquaredOverDSquared) {
+    double const d = 1000.0;
+    double const big_radius = 1.0e6;  // far above floor and cap: the cap binds
+    MilliMeterF64 const on_axis = projectileTrailSampleRadiusMm(big_radius, d, d, k_px_per_radian);
+    EXPECT_QUANTITY_NEAR(on_axis, trailCapMm(d), 1e-9 * mm);
+    for (double const depth : {900.0, 700.0, 500.0}) {
+        double const ratio = depth * depth / (d * d);
+        EXPECT_QUANTITY_NEAR(projectileTrailSampleRadiusMm(big_radius, d, depth, k_px_per_radian),
+                             ratio * on_axis, 1e-9 * mm)
+            << depth;
+    }
+}
+
+TEST(ProjectileTrailSampleRadiusOffAxisTest, IsNonIncreasingAsTheSampleMovesOffAxis) {
+    double const d = 5000.0;
+    for (double const r : {0.0, 1.0, 50.0, 1.0e6}) {
+        MilliMeterF64 previous = projectileTrailSampleRadiusMm(r, d, d, k_px_per_radian);
+        for (double depth = d; depth >= 0.0; depth -= 250.0) {
+            MilliMeterF64 const now = projectileTrailSampleRadiusMm(r, d, depth, k_px_per_radian);
+            EXPECT_LE(now, previous) << r << " " << depth;
+            previous = now;
+        }
+    }
+}
+
+TEST(ProjectileTrailSampleRadiusOffAxisTest, AtOrBehindTheCameraPlaneItIsZero) {
+    for (double const depth : {0.0, -1.0, -3000.0}) {
+        EXPECT_QUANTITY_EQ(projectileTrailSampleRadiusMm(50.0, 3000.0, depth, k_px_per_radian),
+                           0.0 * mm)
+            << depth;
+    }
+}
+
+TEST(ProjectileTrailSampleRadiusOffAxisTest, AtDistanceZeroItIsZero) {
+    EXPECT_QUANTITY_EQ(projectileTrailSampleRadiusMm(50.0, 0.0, 0.0, k_px_per_radian), 0.0 * mm);
+}
+
+// Far off axis, where cos^2 t < min_px / max_px, the cap wins over the floor.
+TEST(ProjectileTrailSampleRadiusOffAxisTest, WhereCapAndFloorCrossTheCapWins) {
+    double const d = 10'000.0;
+    double const cos2 = 0.5 * k_projectile_trail_min_px / k_projectile_trail_max_px;
+    double const depth = d * std::sqrt(cos2);
+    MilliMeterF64 const floor = projectileTrailFloorRadiusMm(d, k_px_per_radian);
+    MilliMeterF64 const cap =
+        (k_projectile_trail_max_px / 2.0) * depth * depth / d / k_px_per_radian * mm;
+    ASSERT_LT(cap, floor) << "test premise: past the crossing";
+    EXPECT_QUANTITY_NEAR(projectileTrailSampleRadiusMm(0.0, d, depth, k_px_per_radian), cap,
+                         1e-9 * mm);
+}
+
+// Off axis but before the crossing, a tiny round still gets the floor.
+TEST(ProjectileTrailSampleRadiusOffAxisTest, BeforeTheCrossingATinyRoundGetsTheFloor) {
+    double const d = 10'000.0;
+    double const cos2 = 2.0 * k_projectile_trail_min_px / k_projectile_trail_max_px;
+    ASSERT_LT(cos2, 1.0) << "test premise";
+    double const depth = d * std::sqrt(cos2);
+    EXPECT_QUANTITY_NEAR(projectileTrailSampleRadiusMm(0.0, d, depth, k_px_per_radian),
+                         projectileTrailFloorRadiusMm(d, k_px_per_radian), 1e-9 * mm);
+}
+
 // --- mineAlertOn: the arm flash and the alert blink, never while arming.
 
 TEST(MineAlertOnTest, IsOffTheWholeTimeAMineIsArming) {
