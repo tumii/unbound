@@ -184,12 +184,13 @@ std::optional<std::string> captureDirError(std::string const& dir) {
 std::optional<std::string> applyCaptureHud(std::string const& config_dir, std::string const& set,
                                            GameConfig* config) {
     std::string const path = config_dir + "/" + domainFileName(set, ConfigSection::k_hud);
-    // ISSUE 26-11-30-05 A <set>.hud.cfg that is a directory applies the default HUD
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(path, ec)) return "--capture-hud: cannot read " + path;
     std::ifstream file(path, std::ios::binary);
     if (!file) return "--capture-hud: cannot read " + path;
     std::ostringstream text;
     text << file.rdbuf();
-    if (file.bad()) return "--capture-hud: cannot read " + path;
+    if (file.bad() || text.bad()) return "--capture-hud: cannot read " + path;
     DomainParseResult const parsed =
         parseGameConfigDomain(ConfigSection::k_hud, text.str(), GameConfig{});
     if (!parsed.errors.empty()) return "--capture-hud: " + path + ": " + parsed.errors.front();
