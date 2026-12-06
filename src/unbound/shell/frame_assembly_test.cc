@@ -10,6 +10,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -37,6 +38,7 @@
 #include "src/unbound/ui/death_zoom.hpp"
 #include "src/unbound/ui/funnel_panels.hpp"
 #include "src/unbound/ui/spawn_screen_exit.hpp"
+#include "src/unbound/ui/spectator_camera.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
 #include "src/unbound/world/color_palette.hpp"
 #include "src/unbound/world/color_scheme.hpp"
@@ -1158,6 +1160,232 @@ TEST_F(FrameAssemblyTest, SpectatorRowsAreBuiltOnlyWhileTheSpectatorHudIsOn) {
     begin();
     (void)assemble();
     EXPECT_TRUE(m_state.spectator_rows.empty());
+}
+
+// -- follow HUD -------------------------------------------------------------------------------
+
+// assembleFrame's follow HUD rule: a spectator following agent 5 (present among the targets) in
+// a first- or third-person view draws the player layout; freelook, free fly, no spectator frame,
+// a frame following someone else and debug spectate keep the spectator layout.
+class FollowHudTest : public FrameAssemblyTest {
+   protected:
+    static constexpr std::uint64_t k_followed = 5;
+
+    // Two live agents (ui::followedAgent drops a dead target).
+    FollowHudTest() {
+        PlayerState a = bot(k_followed, suit::SuitType::k_light);
+        PlayerState b = bot(6, suit::SuitType::k_heavy);
+        a.live.vitals.armor = 500;
+        b.live.vitals.armor = 500;
+        m_view->others =
+            std::make_shared<std::vector<PlayerState> const>(std::vector<PlayerState>{a, b});
+    }
+
+    void watcher() {
+        m_view->local.has_body = false;
+        m_view->local.bodiless_kind = ui::BodilessKind::k_watching;
+    }
+
+    // The spectator cameras on agent 5, and this frame's spectator frame following `id` in `view`.
+    void following(ui::FollowView view, std::uint64_t id = k_followed) {
+        m_cameras.spectating = true;
+        m_cameras.spectate.following = true;
+        m_cameras.spectate.target_id = k_followed;
+        ui::SpectatorFrame frame;
+        frame.follow_id = id;
+        frame.view = view;
+        m_context.spectator_frame = frame;
+    }
+
+    void expectPlayerLayout(FrameAssembly const& a, char const* what) {
+        EXPECT_TRUE(m_state.follow_hud_active) << what;
+        EXPECT_EQ(a.hud.layout, &m_reload.hud_layout) << what;
+        EXPECT_FALSE(a.hud.spectator_layout) << what;
+        EXPECT_EQ(a.hud.spectator_rows, nullptr) << what;
+        ASSERT_NE(a.hud.followed, nullptr) << what;
+        EXPECT_EQ(a.hud.followed->spawn.agent_id, k_followed) << what;
+        EXPECT_EQ(&activeHudLayout(m_state, m_reload), &m_reload.hud_layout) << what;
+    }
+
+    void expectSpectatorLayout(FrameAssembly const& a, char const* what) {
+        EXPECT_FALSE(m_state.follow_hud_active) << what;
+        EXPECT_EQ(a.hud.layout, &m_reload.spectator_hud_layout) << what;
+        EXPECT_TRUE(a.hud.spectator_layout) << what;
+        EXPECT_NE(a.hud.spectator_rows, nullptr) << what;
+        EXPECT_EQ(&activeHudLayout(m_state, m_reload), &m_reload.spectator_hud_layout) << what;
+    }
+
+    // The centres of the spectator layout's single player-list row and of the play/pause button,
+    // with one row for agent 5 seeded as if the last frame had drawn it.
+    std::vector<std::pair<float, float>> spectatorPressSpots() {
+        render::SpectatorRow row;
+        row.agent_id = k_followed;
+        row.name = "p5";
+        m_state.spectator_rows = {row};
+        render::HudElement const& list = m_reload.spectator_hud_layout.elements[0];
+        auto const laid = render::playerListRows(rect(0), list.font_px, 1);
+        EXPECT_EQ(laid.size(), 1U);
+        std::vector<std::pair<float, float>> spots;
+        if (!laid.empty()) {
+            spots.emplace_back(laid[0].row.x + laid[0].row.w / 2.0F,
+                               laid[0].row.y + laid[0].row.h / 2.0F);
+        }
+        auto const buttons = render::transportButtons(rect(2));
+        spots.emplace_back(buttons[2].x + buttons[2].w / 2.0F, buttons[2].y + buttons[2].h / 2.0F);
+        return spots;
+    }
+};
+
+TEST_F(FollowHudTest, AWatcherInFirstPersonGetsThePlayerLayout) {
+    watcher();
+    begin();
+    following(ui::FollowView::k_first);
+    expectPlayerLayout(assemble(), "first");
+}
+
+TEST_F(FollowHudTest, AWatcherInThirdPersonGetsThePlayerLayout) {
+    watcher();
+    begin();
+    following(ui::FollowView::k_third);
+    expectPlayerLayout(assemble(), "third");
+}
+
+TEST_F(FollowHudTest, AWatcherInFreelookKeepsTheSpectatorLayout) {
+    watcher();
+    begin();
+    following(ui::FollowView::k_freelook);
+    expectSpectatorLayout(assemble(), "freelook");
+}
+
+TEST_F(FollowHudTest, AReplayInFirstPersonGetsThePlayerLayout) {
+    m_session.replay_mode = true;
+    m_view->local.has_body = true;
+    begin();
+    following(ui::FollowView::k_first);
+    expectPlayerLayout(assemble(), "replay");
+}
+
+TEST_F(FollowHudTest, AKillCamInFirstPersonGetsThePlayerLayout) {
+    m_view->local.has_body = true;
+    m_death.killcam_on = true;
+    begin();
+    following(ui::FollowView::k_first);
+    expectPlayerLayout(assemble(), "kill-cam");
+}
+
+TEST_F(FollowHudTest, FreeFlyKeepsTheSpectatorLayout) {
+    watcher();
+    begin();
+    m_cameras.spectating = true;
+    ui::SpectatorFrame frame;
+    frame.camera_override = CameraPose{};
+    m_context.spectator_frame = frame;
+    expectSpectatorLayout(assemble(), "free fly");
+}
+
+TEST_F(FollowHudTest, NoSpectatorFrameKeepsTheSpectatorLayout) {
+    watcher();
+    begin();
+    following(ui::FollowView::k_first);
+    m_context.spectator_frame.reset();
+    expectSpectatorLayout(assemble(), "no frame");
+}
+
+TEST_F(FollowHudTest, AFrameFollowingAnotherAgentKeepsTheSpectatorLayout) {
+    watcher();
+    begin();
+    following(ui::FollowView::k_first, 6);
+    expectSpectatorLayout(assemble(), "other agent");
+}
+
+TEST_F(FollowHudTest, DebugSpectateOnTheEgoInFirstPersonKeepsTheSpectatorLayout) {
+    m_view->local.has_body = true;
+    m_view->local.state = bot(42, suit::SuitType::k_medium);
+    m_view->local.state.live.vitals.armor = 500;
+    m_cameras.debug_spectate = true;
+    beginAssemblyFrame(m_state, *m_view, m_session, m_death, true, m_in.now_ns);
+    m_cameras.spectate.following = true;
+    m_cameras.spectate.target_id = 42;
+    ui::SpectatorFrame frame;
+    frame.follow_id = 42;
+    frame.view = ui::FollowView::k_first;
+    m_context.spectator_frame = frame;
+    FrameAssembly const a = assemble();
+    EXPECT_FALSE(m_state.follow_hud_active);
+    EXPECT_EQ(a.hud.layout, &m_reload.spectator_hud_layout);
+    EXPECT_TRUE(a.hud.spectator_layout);
+}
+
+TEST_F(FollowHudTest, APlayerWithABodyKeepsThePlayerLayoutWithoutTheFollowHud) {
+    m_view->local.has_body = true;
+    begin();
+    FrameAssembly const a = assemble();
+    EXPECT_FALSE(m_state.follow_hud_active);
+    EXPECT_EQ(a.hud.layout, &m_reload.hud_layout);
+    EXPECT_FALSE(a.hud.spectator_layout);
+}
+
+TEST_F(FollowHudTest, APressDoesNothingAfterAFollowHudFrameAndActsAgainInFreelook) {
+    replayOn();
+    following(ui::FollowView::k_first);
+    (void)assemble();
+    ASSERT_TRUE(m_state.follow_hud_active);
+    for (auto const& [x, y] : spectatorPressSpots()) {
+        HudPointerOutput const out = press(x, y);
+        EXPECT_FALSE(out.hit) << x << "," << y;
+        EXPECT_FALSE(out.follow_agent.has_value()) << x << "," << y;
+        EXPECT_FALSE(m_requests.playback.has_value()) << x << "," << y;
+    }
+
+    following(ui::FollowView::k_freelook);
+    (void)assemble();
+    ASSERT_FALSE(m_state.follow_hud_active);
+    auto const spots = spectatorPressSpots();
+    ASSERT_EQ(spots.size(), 2U);
+    HudPointerOutput const row = press(spots[0].first, spots[0].second);
+    EXPECT_TRUE(row.hit);
+    EXPECT_EQ(row.follow_agent, std::optional<std::uint64_t>{k_followed});
+    HudPointerOutput const play = press(spots[1].first, spots[1].second);
+    EXPECT_TRUE(play.hit);
+    ASSERT_TRUE(m_requests.playback.has_value());
+    EXPECT_EQ(m_requests.playback->kind, PlaybackCommandKind::k_toggle_pause);
+}
+
+TEST_F(FollowHudTest, SpectatorRowsAreNullUnderTheFollowHudAndBuiltInFreelook) {
+    watcher();
+    begin();
+    following(ui::FollowView::k_first);
+    FrameAssembly const first = assemble();
+    EXPECT_EQ(first.hud.spectator_rows, nullptr);
+    EXPECT_TRUE(m_state.spectator_rows.empty());
+    following(ui::FollowView::k_freelook);
+    FrameAssembly const freelook = assemble();
+    ASSERT_NE(freelook.hud.spectator_rows, nullptr);
+    EXPECT_FALSE(freelook.hud.spectator_rows->empty());
+}
+
+// Smoke: a replay followed in first person driven through beginAssemblyFrame, updateHudPointer
+// and assembleFrame for two frames (a press does nothing), then switched to freelook.
+TEST_F(FollowHudTest, SmokeAReplayFollowedInFirstPersonThenFreelook) {
+    replayOn();
+    following(ui::FollowView::k_first);
+    expectPlayerLayout(assemble(), "frame 1");
+
+    begin();
+    for (auto const& [x, y] : spectatorPressSpots()) {
+        HudPointerOutput const out = press(x, y);
+        EXPECT_FALSE(out.hit) << x << "," << y;
+        EXPECT_FALSE(out.follow_agent.has_value()) << x << "," << y;
+    }
+    EXPECT_FALSE(m_requests.playback.has_value());
+    expectPlayerLayout(assemble(), "frame 2");
+
+    begin();
+    following(ui::FollowView::k_freelook);
+    FrameAssembly const back = assemble();
+    expectSpectatorLayout(back, "freelook");
+    ASSERT_NE(back.hud.spectator_rows, nullptr);
+    EXPECT_FALSE(back.hud.spectator_rows->empty());
 }
 
 TEST_F(FrameAssemblyTest, AssembledSceneCarriesTheOverlays) {

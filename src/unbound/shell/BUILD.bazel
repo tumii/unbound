@@ -1097,6 +1097,7 @@ cc_test(
         "//src/unbound/ui:death_zoom",
         "//src/unbound/ui:funnel_panels",
         "//src/unbound/ui:spawn_screen_exit",
+        "//src/unbound/ui:spectator_camera",
         "//src/unbound/ui:tutorial_view",
         "//src/unbound/world:map_data",
         "//src/unbound/world:color_palette",
