@@ -25,7 +25,7 @@ Next: D15, O5
 
 - O1 (answered: accepted for now, filed as issue 26-12-06-09; O3 handed to the planner session): the host verifies no uid, so a client announcing another player's uid can stretch that player's chat silence (as it can for mutes and bans; the plan accepted it). Say if you want an issue file.
 - O3: flag-patch-faint-glow needs a new design for the patch glow (below-threshold emissive like the flag marks, or a dark shade under k_faint like the eye orbs); measurements in the plan's Open questions. Branch worktree-agent-a38c771a40196dcab is kept: the k_faint change is an improvement over pure white if you want it merged as is.
-- O4: advent 02 gameplay, kill A: the critic finds the 115 m impaler kill does not read (target about 18 px at 720p, no visible death, feed line 0.6 s). Keep it, or have the planner pick other footage (a look_at capture of agent 0 at 104000-104200 would show whether a body and death are drawn there). Also: the blast hides the death (camera inside it for 22 frames); the section needs a re-render now that captures lost the spectator strip.
+- O4: advent 02 gameplay, kill A: the critic finds the 115 m impaler kill does not read (target about 18 px at 720p, no visible death, feed line 0.6 s). Keep it, or have the planner pick other footage (a look_at capture of agent 0 at 104000-104200 would show whether a body and death are drawn there). Also: the blast hides the death (camera inside it for 22 frames); the section needs a re-render now that captures lost the spectator strip. Decided by the developer: replace the impaler kill with more midair kills (mid to high distance, non-trivial relative velocity, shorter cuts fine) and re-probe the raindance route; sent to the planner.
 
 ## Plans
 
