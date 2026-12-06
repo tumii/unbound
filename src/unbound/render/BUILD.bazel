@@ -5009,6 +5009,8 @@ cc_test(
     name = "flag_mesh_test",
     srcs = ["flag_mesh_test.cc"],
     deps = [
+        ":entity_lighting",
+        ":entity_shader_uniforms",
         ":entity_vertex",
         ":faction_style",
         ":flag_mesh",
