@@ -95,6 +95,10 @@ struct AssemblyState {
     std::int64_t replay_saved_until_ns = 0;  ///< the SAVED label shows before this time
     /// This frame: the spectator layout replaces the player layout (set by beginAssemblyFrame).
     bool spectator_hud_active = false;
+    /// This frame: the followed agent's player layout replaces the spectator layout (set by
+    /// assembleFrame; read by activeHudLayout and updateHudPointer, so they see last frame's value
+    /// until assembleFrame runs).
+    bool follow_hud_active = false;
 };
 
 /// \brief The spectator HUD pointer of one frame.
@@ -229,14 +233,15 @@ struct ReplayLabelView {
 void beginAssemblyFrame(AssemblyState& state, SessionView const& view, ShellSession const& session,
                         DeathState const& death, bool debug_spectate, std::int64_t now_ns);
 
-/// \brief The HUD layout this frame draws: the spectator layout while spectator_hud_active, else
-///   the player layout.
+/// \brief The HUD layout this frame draws: the spectator layout while spectator_hud_active and not
+///   follow_hud_active, else the player layout.
 [[nodiscard]] render::HudLayout const& activeHudLayout(AssemblyState const& state,
                                                        HotReloadState const& reload);
 
 /// \brief The spectator HUD's pointer for one frame: a press on an action and the drags in
 ///   progress.
-/// \detail Nothing happens to a press while spectator_hud_active is false. A press is hit-tested
+/// \detail Nothing happens to a press while the spectator layout is not the active one
+///   (spectator_hud_active false, or follow_hud_active true). A press is hit-tested
 ///   (render::spectatorHudHit) against the active layout at `in.display_width` x
 ///   `in.display_height` (each side at least 1 px) at the press position divided by
 ///   `in.ui_scale` (presses and `mouse_x` are window pixels, the layout is logical), with last
@@ -249,11 +254,11 @@ void beginAssemblyFrame(AssemblyState& state, SessionView const& view, ShellSess
 ///   Without a press, a scrub in progress (spectator HUD on, playback active, element index inside
 ///   the layout) issues k_jump_to at the time under `mouse_x / in.ui_scale` when it differs from
 ///   the last sent, and a speed-bar drag issues k_set_speed reading `mouse_x / in.ui_scale` the
-///   same way; a drag whose conditions fail ends.
-///   spectator_rows are the ones the last assembleFrame built (the HUD hits what was drawn) and
-///   spectator_hud_active the one beginAssemblyFrame set. stepShell runs this before the frame's
-///   hot reload, so `reload` holds the layouts as last frame left them; a follow_agent is applied
-///   by stepShell to the cameras (followFromHud) before the cameras' watching update.
+///   same way; a drag whose conditions fail ends, also when the spectator layout stops being the
+///   active one. spectator_rows are the ones the last assembleFrame built (the HUD hits what was
+///   drawn) and spectator_hud_active the one beginAssemblyFrame set. stepShell runs this before the
+///   frame's hot reload, so `reload` holds the layouts as last frame left them; a follow_agent is
+///   applied by stepShell to the cameras (followFromHud) before the cameras' watching update.
 /// \pre in.view is non-null.
 HudPointerOutput updateHudPointer(AssemblyState& state, FrameInputs const& in,
                                   HotReloadState const& reload, HudPointerInputs const& pointer,
@@ -288,13 +293,21 @@ void endHudDrags(AssemblyState& state);
 /// \detail The followed agent is the one ui::followedAgent finds for cameras.spectate among
 ///   spectatorTargets (the ego included in debug spectate), stored in state.spectator_targets,
 ///   while the spectator cameras are on (spectatorCamerasOn), else none; hud.followed points into
-///   state.spectator_targets and is valid until the next assembleFrame on `state`. In debug
-///   spectate with the ego in the world, the scene draws the ego as any other agent:
+///   state.spectator_targets and is valid until the next assembleFrame on `state`.
+///   follow_hud_active is set right after that. It is true when every one of these holds:
+///   spectator_hud_active; cameras.spectating and not cameras.debug_spectate; there is a followed
+///   agent; context.spectator_frame is set and its follow_id is that agent's id; its view is
+///   k_first or k_third. Otherwise it is false: in freelook, free fly, top view, a fly-to, debug
+///   spectate, and without a spectator frame. While it is true, hud.layout is the player layout,
+///   hud.spectator_layout is false, spectator_rows are cleared and hud.spectator_rows is null.
+///   While spectator_hud_active is true and follow_hud_active false, the frame is as before. In
+///   debug spectate with the ego in the world, the scene draws the ego as any other agent:
 ///   scene.ego_has_body is false, the ego's state is appended to scene.bots with a roster tag (its
 ///   agent id, config.player_name and the configured player and effect colours) put first in
 ///   scene.roster, and scene.view_mode is k_third, so the follow camera never sits inside a drawn
 ///   ego and no first-person arms are drawn for it. The ego is in the world when it has a body and
-///   no kill-cam is on. While spectator_hud_active, spectator_rows are rebuilt from the agents (ego
+///   no kill-cam is on. While the spectator layout is drawn (spectator_hud_active and not
+///   follow_hud_active), spectator_rows are rebuilt from the agents (ego
 ///   in the world first, then every other) with the followed agent marked; otherwise they are
 ///   cleared. overview_agents and overview_frame are rebuilt the same way, the viewer being the
 ///   followed agent, else the ego in the world, else none, with `in.knowledge` as the source's

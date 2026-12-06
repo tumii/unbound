@@ -1254,6 +1254,7 @@ class TrackPreviewTest : public ReplayCameraTrackTest {
         for (ShellState* s : {&m_state, &m_plain}) {
             s->reload.spectator_hud_layout.elements = {element};
             s->assembly.spectator_rows = {row};
+            s->assembly.follow_hud_active = false;
         }
         render::HudRect const rect = render::resolveHudRect(element, 1280, 720, 0.0F, 0.0F);
         auto const laid = render::playerListRows(rect, element.font_px, 1);

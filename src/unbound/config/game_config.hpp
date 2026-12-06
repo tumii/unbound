@@ -611,11 +611,11 @@ struct GameConfig {
     // anchor=... offset=...` line per element, order = draw order, an empty line = no element), the
     // `hud` domain's whole surface. The running game re-reads its active `.hud.cfg` file about once
     // a second and reparses it into a render::HudLayout (main.cpp); a line that fails to parse is
-    // reported and the last good layout is kept. hud_element_1..22 default to
+    // reported and the last good layout is kept. hud_element_1..23 default to
     // render::defaultHudLines()'s layout, which is configs/default.hud.cfg's, SPELLED OUT
     // INDEPENDENTLY here (this module stays free of a `render` dependency, world only) -- same
     // reasoning as the loadout defaults below matching unbound/game/loadout.hpp's defaultLoadout
-    // without including it. hud_element_23..64 are empty (no element) until the user (or the
+    // without including it. hud_element_24..64 are empty (no element) until the user (or the
     // browser panel) adds more.
     std::string hud_element_1 = "type=ping name=ping anchor=top-left offset=284,8";
     std::string hud_element_2 = "type=fps name=fps anchor=top-left offset=204,8";
@@ -670,7 +670,9 @@ struct GameConfig {
         "type=voice_timers name=timers_d anchor=top pivot=top-left offset=8,80 size=220,40 "
         "timers=defense "
         "bg=#00000070 border=1 team_border=1 team_bg=1 font=13";
-    std::string hud_element_23;
+    std::string hud_element_23 =
+        "type=queue name=queue anchor=top pivot=top-right offset=-228,36 size=208,28 "
+        "bg=#00000070 font=13";
     std::string hud_element_24;
     std::string hud_element_25;
     std::string hud_element_26;
@@ -749,7 +751,8 @@ struct GameConfig {
         "type=crosshair name=crosshair anchor=center offset=0,0 file=default";
     // ISSUE 26-12-06-14 a personal HUD file saved before this element exists shows no queue line
     std::string spectator_element_14 =
-        "type=queue name=queue anchor=top offset=0,92 size=320,28 bg=#00000070";
+        "type=queue name=queue anchor=top pivot=top-right offset=-268,24 size=168,28 "
+        "bg=#00000070 font=13";
     std::string spectator_element_15;
     std::string spectator_element_16;
     std::string spectator_element_17;

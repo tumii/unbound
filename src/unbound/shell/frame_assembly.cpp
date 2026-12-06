@@ -127,7 +127,8 @@ void beginAssemblyFrame(AssemblyState& state, SessionView const& view, ShellSess
 }
 
 render::HudLayout const& activeHudLayout(AssemblyState const& state, HotReloadState const& reload) {
-    return state.spectator_hud_active ? reload.spectator_hud_layout : reload.hud_layout;
+    return state.spectator_hud_active && !state.follow_hud_active ? reload.spectator_hud_layout
+                                                                  : reload.hud_layout;
 }
 
 HudPointerOutput updateHudPointer(AssemblyState& state, FrameInputs const& in,
@@ -136,12 +137,13 @@ HudPointerOutput updateHudPointer(AssemblyState& state, FrameInputs const& in,
     HudPointerOutput out;
     SessionView const& view = *in.view;
     render::HudLayout const& layout = activeHudLayout(state, reload);
+    bool const spectator_layout_active = state.spectator_hud_active && !state.follow_hud_active;
     HudState hit_state;
-    hit_state.spectator_rows = state.spectator_hud_active ? &state.spectator_rows : nullptr;
+    hit_state.spectator_rows = spectator_layout_active ? &state.spectator_rows : nullptr;
     hit_state.playback = view.replay_playback.active ? &view.replay_playback : nullptr;
     int const hud_w = std::max(1, static_cast<int>(in.display_width));
     int const hud_h = std::max(1, static_cast<int>(in.display_height));
-    if (pointer.press.has_value() && state.spectator_hud_active) {
+    if (pointer.press.has_value() && spectator_layout_active) {
         std::optional<render::SpectatorHudAction> const action = render::spectatorHudHit(
             layout, hit_state, hud_w, hud_h, pointer.press->first / in.ui_scale,
             pointer.press->second / in.ui_scale);
@@ -182,7 +184,7 @@ HudPointerOutput updateHudPointer(AssemblyState& state, FrameInputs const& in,
         }
     }
     if (state.scrub_timeline_index.has_value() && !pointer.press.has_value()) {
-        bool const scrub_valid = state.spectator_hud_active && hit_state.playback != nullptr &&
+        bool const scrub_valid = spectator_layout_active && hit_state.playback != nullptr &&
                                  *state.scrub_timeline_index < layout.elements.size();
         if (scrub_valid) {
             std::int64_t const seek_ns = render::timelineSeekNs(
@@ -197,7 +199,7 @@ HudPointerOutput updateHudPointer(AssemblyState& state, FrameInputs const& in,
         }
     }
     if (state.scrub_speed_index.has_value() && !pointer.press.has_value()) {
-        bool const drag_valid = state.spectator_hud_active && hit_state.playback != nullptr &&
+        bool const drag_valid = spectator_layout_active && hit_state.playback != nullptr &&
                                 *state.scrub_speed_index < layout.elements.size();
         if (drag_valid) {
             int const percent = playbackPercentAtFraction(
@@ -275,6 +277,12 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
     PlayerState const* const followed =
         spectatorCamerasOn(cameras) ? ui::followedAgent(state.spectator_targets, cameras.spectate)
                                     : nullptr;
+    state.follow_hud_active = state.spectator_hud_active && cameras.spectating &&
+                              !cameras.debug_spectate && followed != nullptr &&
+                              context.spectator_frame.has_value() &&
+                              context.spectator_frame->follow_id == followed->spawn.agent_id &&
+                              context.spectator_frame->view != ui::FollowView::k_freelook;
+    bool const spectator_layout_active = state.spectator_hud_active && !state.follow_hud_active;
     bool const ego_in_world = view.local.has_body && !death.killcam_on && !view.highlight.active;
     out.ego_in_world = ego_in_world;
 
@@ -287,8 +295,8 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
     hud.fps = state.fps;
     hud.max_fps = config.max_render_fps;
     hud.layout = &activeHudLayout(state, reload);
-    hud.spectator_layout = state.spectator_hud_active;
-    if (state.spectator_hud_active) {
+    hud.spectator_layout = spectator_layout_active;
+    if (spectator_layout_active) {
         std::vector<PlayerState> row_agents;
         if (ego_in_world) row_agents.push_back(snapshot);
         row_agents.insert(row_agents.end(), bots.begin(), bots.end());
