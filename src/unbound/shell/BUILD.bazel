@@ -1418,6 +1418,33 @@ cc_test(
     ],
 )
 
+# A replay through stepShell: a move key leaves the follow, C goes back, Left seeks only.
+cc_test(
+    name = "replay_free_fly_smoke_test",
+    srcs = ["replay_free_fly_smoke_test.cc"],
+    deps = [
+        ":frame_inputs",
+        ":keys",
+        ":playback_command",
+        ":session_datums",
+        ":shell",
+        "//src/unbound/config",
+        "//src/unbound/input:bindings",
+        "//src/unbound/input:keymap",
+        "//src/unbound/overview:overview_structures",
+        "//src/unbound/render:api",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/ui:bodiless_kind",
+        "//src/unbound/ui:spectator_camera",
+        "//src/unbound/world:map_data",
+        "//unbound/common:types",
+        "//unbound/game:loadout",
+        "//unbound/state:agent",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # stepShell and makeShellState against shell.hpp's contract: routing, panel actions, requests,
 # renderer ops.
 cc_test(
