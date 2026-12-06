@@ -253,7 +253,7 @@ class GameServer {
     ///   and the flag gets `live.phase = k_carried`, `holder = agent_id`, `position = the agent's
     ///   live.body.position`, `velocity = 0`, `return_remaining_ns = 0`. Returns true. No
     ///   FlagEvent, no match event. A carrier of its own team's flag is not refused here (callers
-    ///   decide); the flag rules then treat it as they treat any carried flag (`stepFlags`: it
+    ///   decide); the flag rules then treat it as they treat any carried flag (`advanceFlags`: it
     ///   follows the holder's body position).
     bool stageFlagCarry(std::uint8_t flag_team, std::uint64_t agent_id);
 
