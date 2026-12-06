@@ -21,7 +21,7 @@ namespace unbound::tutorial {
 /// \brief The course's phases, in play order. The checklist shows one task per phase.
 /// \detail k_name (the name dialog), k_move_left/k_move_right/k_step/k_bowl_exit/k_building/
 ///   k_gap (2D target zones), k_jump/k_ski (movement counters), k_melee (entry_1's box falls to
-///   melee), k_fire (the pistol arrives), k_shoot_box (entry_2's box), k_shielded/k_disc
+///   melee), k_fire (the revolver arrives), k_shoot_box (entry_2's box), k_shielded/k_disc
 ///   (entry_3's shielded box, the shield popup at k_disc), k_grenades (the targets behind room 3's
 ///   wall, the grenade popup), k_arena (entry_4 opens; target zone room_4), k_boss, the three view
 ///   phases, k_balcony (out of room 4 onto the north balcony),
@@ -255,14 +255,14 @@ namespace steps_detail {
 inline constexpr std::array<weapon::WeaponType, k_inventory_slot_count> k_w0 = {
     weapon::WeaponType::k_sword, weapon::WeaponType::k_none, weapon::WeaponType::k_none,
     weapon::WeaponType::k_none,  weapon::WeaponType::k_none, weapon::WeaponType::k_none};
-/// \brief Melee and the pistol.
+/// \brief Melee and the revolver.
 inline constexpr std::array<weapon::WeaponType, k_inventory_slot_count> k_w1 = {
-    weapon::WeaponType::k_sword, weapon::WeaponType::k_pistol, weapon::WeaponType::k_none,
-    weapon::WeaponType::k_none,  weapon::WeaponType::k_none,   weapon::WeaponType::k_none};
-/// \brief Melee, the pistol and the light disc launcher.
+    weapon::WeaponType::k_sword, weapon::WeaponType::k_revolver, weapon::WeaponType::k_none,
+    weapon::WeaponType::k_none,  weapon::WeaponType::k_none,     weapon::WeaponType::k_none};
+/// \brief Melee, the revolver and the light disc launcher.
 inline constexpr std::array<weapon::WeaponType, k_inventory_slot_count> k_w2 = {
     weapon::WeaponType::k_sword,
-    weapon::WeaponType::k_pistol,
+    weapon::WeaponType::k_revolver,
     weapon::WeaponType::k_disc_launcher_s,
     weapon::WeaponType::k_none,
     weapon::WeaponType::k_none,
@@ -270,7 +270,7 @@ inline constexpr std::array<weapon::WeaponType, k_inventory_slot_count> k_w2 = {
 /// \brief k_w2 with rubber impact grenades in the arm.
 inline constexpr std::array<weapon::WeaponType, k_inventory_slot_count> k_w3 = {
     weapon::WeaponType::k_sword,
-    weapon::WeaponType::k_pistol,
+    weapon::WeaponType::k_revolver,
     weapon::WeaponType::k_disc_launcher_s,
     weapon::WeaponType::k_none,
     weapon::WeaponType::k_none,
@@ -278,7 +278,7 @@ inline constexpr std::array<weapon::WeaponType, k_inventory_slot_count> k_w3 = {
 /// \brief k_w2 with the grappling hook in the arm.
 inline constexpr std::array<weapon::WeaponType, k_inventory_slot_count> k_w4 = {
     weapon::WeaponType::k_sword,
-    weapon::WeaponType::k_pistol,
+    weapon::WeaponType::k_revolver,
     weapon::WeaponType::k_disc_launcher_s,
     weapon::WeaponType::k_none,
     weapon::WeaponType::k_none,
@@ -376,9 +376,9 @@ inline constexpr std::array<Step, k_phase_count> k_steps = {{
      .weapons = steps_detail::k_w0,
      .spawn_slot = 0},
     {.phase = Phase::k_fire,
-     .task = "Fire the pistol",
-     .message = "Here is a pistol -- it is yours now. Aim with the mouse and fire with {fire}. "
-                "{slot1} also selects it.",
+     .task = "Fire the revolver",
+     .message = "Here is a revolver -- it is yours now. Aim with the mouse and fire with {fire}: "
+                "one shot per press. {slot1} also selects it.",
      .rule = CompletionRule::k_fired,
      .entry = EntryEffect::k_grant_weapons,
      .task_group = 4,
@@ -396,7 +396,7 @@ inline constexpr std::array<Step, k_phase_count> k_steps = {{
      .spawn_slot = 1},
     {.phase = Phase::k_shielded,
      .task = "Hit the shielded box",
-     .message = "This box carries a shield. Hit it with the pistol.",
+     .message = "This box carries a shield. Hit it with the revolver.",
      .rule = CompletionRule::k_group_hit_or_cleared,
      .blocker_group = 2,
      .task_group = 4,
@@ -765,9 +765,9 @@ static_assert(k_steps.size() == k_phase_count && stepsInPhaseOrder(),
 
 /// \brief The ego's inventory while `phase` is active, step(phase).weapons (the same set in
 ///   whichever suit the ego wears).
-/// \detail k_name..k_melee: {sword, none...}; k_fire..k_shielded: {sword, pistol, none...} (the
-///   pistol arrives on k_fire's entry); k_disc..k_leg_c: {sword, pistol, disc_launcher_s, none...}
-///   (the disc launcher arrives on k_disc's entry); k_leg_d: the same with
+/// \detail k_name..k_melee: {sword, none...}; k_fire..k_shielded: {sword, revolver, none...} (the
+///   revolver arrives on k_fire's entry); k_disc..k_leg_c: {sword, revolver, disc_launcher_s,
+///   none...} (the disc launcher arrives on k_disc's entry); k_leg_d: the same with
 ///   k_grenade_impact_rubber in the arm; k_leg_e, k_map, k_pipe, k_armory, k_booths, k_bots
 ///   and k_loadout: the same with k_grapple in the arm; k_tunnel, k_volcano, k_grab and k_capture:
 ///   the disc launcher set with the arm k_none (the default throw, which game::armCanHandleFlag
@@ -783,7 +783,7 @@ static_assert(k_steps.size() == k_phase_count && stepsInPhaseOrder(),
 
 /// \brief The equipped slot a grant or spawn selects for `phase`, step(phase).spawn_slot: 0
 ///   (melee) before k_fire, 2 (`k_weapon_2`, the disc launcher) for k_disc and from k_leg_b on,
-///   1 (`k_weapon_1`, the pistol) otherwise. Pure.
+///   1 (`k_weapon_1`, the revolver) otherwise. Pure.
 [[nodiscard]] constexpr std::uint8_t spawnSlotForPhase(Phase phase) {
     return step(phase).spawn_slot;
 }
