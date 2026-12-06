@@ -1,7 +1,10 @@
-# Rabbit replay 12-02, agent 1's 46.8 m midair on agent 0: fire 520120, hit 520450.
+# Drop replay 12-02 21:11, agent 1's 90.0 m midair disc kill on agent 0: fire 210100, hit 210670, kill 210740.
 # The disc ride and the orbit round the target. Captured at 30 fps and 30 % speed, so that each
-# frame is one whole 10 ms tick after the last: the disc is drawn at whole-tick positions and
-# keeps its distance to the riding camera only then.
-speed   @520180 30
-chase   @520180 1 eye 0,-2500,600 at 0,4000,0 fov 70
-orbit   @520390 0 radius 5000 height 1000 rate 20 phase 340 fov 70
+# frame is one whole 10 ms tick after the last.
+# Agent 0 leaves the recorded world at 210700, and an orbit without its agent falls back to the
+# first person. So from 210690 the camera holds the orbit's last eye and target as a pose: the
+# body, the blast and the dropped flag stay in frame.
+speed   @210160 30
+chase   @210160 1 eye 0,-2500,600 at 0,4000,0 fov 70
+orbit   @210600 0 radius 5000 height 1000 rate 20 fov 70
+pose    @210690 eye -67908,40739,57209 at -72906,40582,56209 fov 70
