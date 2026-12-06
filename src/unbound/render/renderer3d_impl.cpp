@@ -57,7 +57,6 @@
 #include "src/unbound/render/hover_mine_pose.hpp"
 #include "src/unbound/render/hud.hpp"
 #include "src/unbound/render/hud_common.hpp"
-#include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/hud_overlay_tuning.hpp"
 #include "src/unbound/render/hud_overlays_3d.hpp"
 #include "src/unbound/render/imgui_ui_scale.hpp"
