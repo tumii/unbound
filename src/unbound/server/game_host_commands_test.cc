@@ -200,14 +200,14 @@ TEST(GameHostCommandsTest, AJoinersCommandIsQueuedOnceWithItsSender) {
 }
 
 TEST(GameHostCommandsTest, BackslashAndBangPrefixesQueueTheSameRestart) {
-    // A fresh host per line, so the chat rate limit never interferes.
+    Rig rig(egoWorld());
+    Peer a{&rig.link.client()};
+    Peer b{&rig.link.addClient()};
+    rig.join(a, {&a, &b});
+    rig.join(b, {&a, &b});
+    rig.host.postLocalChat(ChatScope::k_all, "/force admin " + std::to_string(a.agent_id));
     for (char const* text : {"/force restart", "\\force restart", "!force restart"}) {
-        Rig rig(egoWorld());
-        Peer a{&rig.link.client()};
-        Peer b{&rig.link.addClient()};
-        rig.join(a, {&a, &b});
-        rig.join(b, {&a, &b});
-        rig.host.postLocalChat(ChatScope::k_all, "/force admin " + std::to_string(a.agent_id));
+        a.chat.clear();
         rig.say(a, {&a, &b}, text);
         std::vector<PendingCommand> const pending = rig.host.takePendingCommands();
         ASSERT_EQ(pending.size(), 1u) << text;
@@ -643,10 +643,6 @@ TEST(GameHostCommandsTest, SmokeBotSpawnTeamMoveRestartAndKick) {
     rig.host.postLocalChat(ChatScope::k_all, "/force admin alpha");
     rig.host.postLocalChat(ChatScope::k_all, "/force admin bravo");
 
-    // A joiner's chat lines are rate limited: let the sender's current silence pass first.
-    auto const wait_out_chat_cooldown = [&](std::int64_t silence_ns) {
-        rig.pump(both, static_cast<int>(silence_ns / k_physics_tick_ns) + 1);
-    };
     auto const drain_one = [&]() -> PendingCommand {
         std::vector<PendingCommand> pending = rig.host.takePendingCommands();
         EXPECT_EQ(pending.size(), 1u);
@@ -709,7 +705,6 @@ TEST(GameHostCommandsTest, SmokeBotSpawnTeamMoveRestartAndKick) {
     ASSERT_TRUE(std::any_of(before_restart.begin(), before_restart.end(),
                             [](ScoreEntryData const& r) { return r.deaths > 0; }))
         << "test setup: the death was not recorded";
-    wait_out_chat_cooldown(k_chat_base_cooldown_ns);
     rig.say(a, both, "/force restart");
     ASSERT_TRUE(std::holds_alternative<RestartCommand>(drain_one().command));
     WorldState rebuilt;
@@ -734,7 +729,6 @@ TEST(GameHostCommandsTest, SmokeBotSpawnTeamMoveRestartAndKick) {
 
     // 4. A: /force kick bravo
     rig.match_events.clear();
-    wait_out_chat_cooldown(2 * k_chat_base_cooldown_ns);
     rig.say(a, both, "/force kick bravo");
     PendingCommand const kick = drain_one();
     ASSERT_TRUE(std::holds_alternative<KickCommand>(kick.command));
@@ -749,36 +743,25 @@ TEST(GameHostCommandsTest, SmokeBotSpawnTeamMoveRestartAndKick) {
 }
 
 TEST(GameHostCommandsTest, SmokeInternalMapsReachableOnlyThroughDevTestMap) {
-    // A fresh host per line, so the chat rate limit never interferes.
-    auto joined_rig = [](Rig& rig, Peer& a) {
-        rig.host.setMapCatalog(MapCatalog{.listed = {"cave"}, .all = {"cave", "testbed"}});
-        rig.join(a, {&a});
-    };
-    {
-        Rig rig(egoWorld());
-        Peer a{&rig.link.client()};
-        joined_rig(rig, a);
-        ASSERT_NE(a.agent_id, k_unspawned_agent_id);
-        rig.host.postLocalChat(ChatScope::k_all, "/force admin " + std::to_string(a.agent_id));
-        rig.say(a, {&a}, "/force map testbed");
-        EXPECT_TRUE(rig.host.takePendingCommands().empty());
-        EXPECT_FALSE(rig.host.pendingMapSwitch().has_value()) << "a refused map was held";
-        EXPECT_TRUE(heard(a, "no map matches 'testbed'"));
-    }
-    {
-        Rig rig(egoWorld());
-        Peer a{&rig.link.client()};
-        joined_rig(rig, a);
-        ASSERT_NE(a.agent_id, k_unspawned_agent_id);
-        rig.host.postLocalChat(ChatScope::k_all, "/force admin " + std::to_string(a.agent_id));
-        rig.say(a, {&a}, "/force dev_test_map testbed");
-        runOutMapSwitchHold(rig.host);
-        std::vector<PendingCommand> const pending = rig.host.takePendingCommands();
-        ASSERT_EQ(pending.size(), 1u);
-        EXPECT_EQ(pending[0].from_agent, a.agent_id);
-        ASSERT_TRUE(std::holds_alternative<ChangeMapCommand>(pending[0].command));
-        EXPECT_EQ(std::get<ChangeMapCommand>(pending[0].command).stem, "testbed");
-    }
+    Rig rig(egoWorld());
+    Peer a{&rig.link.client()};
+    rig.host.setMapCatalog(MapCatalog{.listed = {"cave"}, .all = {"cave", "testbed"}});
+    rig.join(a, {&a});
+    ASSERT_NE(a.agent_id, k_unspawned_agent_id);
+    rig.host.postLocalChat(ChatScope::k_all, "/force admin " + std::to_string(a.agent_id));
+
+    rig.say(a, {&a}, "/force map testbed");
+    EXPECT_TRUE(rig.host.takePendingCommands().empty());
+    EXPECT_FALSE(rig.host.pendingMapSwitch().has_value()) << "a refused map was held";
+    EXPECT_TRUE(heard(a, "no map matches 'testbed'"));
+
+    rig.say(a, {&a}, "/force dev_test_map testbed");
+    runOutMapSwitchHold(rig.host);
+    std::vector<PendingCommand> const pending = rig.host.takePendingCommands();
+    ASSERT_EQ(pending.size(), 1u);
+    EXPECT_EQ(pending[0].from_agent, a.agent_id);
+    ASSERT_TRUE(std::holds_alternative<ChangeMapCommand>(pending[0].command));
+    EXPECT_EQ(std::get<ChangeMapCommand>(pending[0].command).stem, "testbed");
 }
 
 // --- toggleReady / forceReady -------------------------------------------------------------
@@ -1612,6 +1595,183 @@ TEST(GameHostMuteTest, PassedKickbanAndMuteVotesQueueTheirCommands) {
     ASSERT_EQ(kickban.size(), 1u);
     ASSERT_TRUE(std::holds_alternative<KickBanCommand>(kickban[0].command));
     EXPECT_EQ(std::get<KickBanCommand>(kickban[0].command).agent_id, v.b.agent_id);
+}
+
+// --- chat cooldown: commands skip it, a uid keeps it ------------------------------------------
+
+constexpr char const* k_wait_prefix = "chat blocked, wait ";
+
+// Queues `text` on `peer`'s reliable stream; it reaches the host on the next pump.
+void queueLine(Peer& peer, std::string const& text) {
+    peer.stream.send(encodeChat(ChatMessage{ChatScope::k_all, text}));
+}
+
+bool drewWaitLine(Peer const& peer) {
+    return std::any_of(peer.chat.begin(), peer.chat.end(), [](ChatLine const& l) {
+        return l.from_agent == k_server_chat_agent_id && l.text.starts_with(k_wait_prefix);
+    });
+}
+
+int ticksCovering(std::int64_t ns) { return static_cast<int>(ns / k_physics_tick_ns) + 1; }
+
+// Builds `peer`'s cooldown up past its base: each rated line lands just after the last silence,
+// inside the window, so each one doubles it (world/chat_rate.hpp). Returns the silence after the
+// last line, as a lower bound.
+std::int64_t lengthenCooldown(VoteRig& v, Peer& peer, int lines) {
+    std::int64_t silence = k_chat_base_cooldown_ns;
+    for (int i = 0; i < lines; ++i) {
+        queueLine(peer, "line " + std::to_string(i));
+        v.rig.pump(v.peers, 1);
+        if (i + 1 < lines) {
+            v.idle(ticksCovering(silence));
+            silence *= 2;
+        }
+    }
+    return silence;
+}
+
+TEST(GameHostChatCooldownTest, ACommandRightAfterAChatLineIsAnswered) {
+    VoteRig v;
+    queueLine(v.a, "hi");
+    v.rig.pump(v.peers, 1);
+    queueLine(v.a, "/y");
+    v.rig.pump(v.peers, 6);
+    EXPECT_TRUE(chatFrom(v.b.chat, v.a.agent_id, "hi")) << "test setup: the chat line was refused";
+    EXPECT_TRUE(heard(v.a, "no vote is running"));
+    EXPECT_FALSE(drewWaitLine(v.a));
+}
+
+TEST(GameHostChatCooldownTest, InsideTheSilenceACommandIsAnsweredAndAChatLineIsBlocked) {
+    VoteRig v;
+    queueLine(v.a, "first");
+    v.rig.pump(v.peers, 1);
+    queueLine(v.a, "second");
+    queueLine(v.a, "/y");
+    v.rig.pump(v.peers, 6);
+    EXPECT_TRUE(heard(v.a, "no vote is running"));
+    EXPECT_TRUE(drewWaitLine(v.a));
+    EXPECT_FALSE(chatFrom(v.b.chat, v.a.agent_id, "second"));
+}
+
+// Line A, then (optionally) ten commands spread over A's silence with the last one just past it,
+// then line B one tick after that. Returns whether B was routed.
+bool secondLineRouted(bool with_commands) {
+    VoteRig v;
+    int const silence_ticks = ticksCovering(k_chat_base_cooldown_ns);
+    queueLine(v.a, "A");
+    v.rig.pump(v.peers, 1);
+    for (int i = 0; i < 9; ++i) {
+        if (with_commands) queueLine(v.a, "/y");
+        v.rig.pump(v.peers, 1);
+    }
+    v.rig.pump(v.peers, silence_ticks - 9);
+    if (with_commands) queueLine(v.a, "/help");
+    v.rig.pump(v.peers, 1);
+    queueLine(v.a, "B");
+    v.rig.pump(v.peers, 6);
+    EXPECT_TRUE(chatFrom(v.b.chat, v.a.agent_id, "A"));
+    if (with_commands) EXPECT_TRUE(heard(v.a, "no vote is running"));
+    return chatFrom(v.b.chat, v.a.agent_id, "B");
+}
+
+TEST(GameHostChatCooldownTest, CommandsDoNotAdvanceTheCooldown) {
+    bool const without = secondLineRouted(false);
+    EXPECT_TRUE(without) << "test setup: B is refused even without commands";
+    EXPECT_EQ(secondLineRouted(true), without);
+}
+
+// A refused uid-holder that reconnects with the same uid inside its silence is still refused.
+void expectReconnectStillBlocked(bool change_map) {
+    ModRig v;
+    std::int64_t const silence = lengthenCooldown(v, v.a, 4);
+    queueLine(v.a, "refused");
+    v.rig.pump(v.peers, 3);
+    ASSERT_TRUE(drewWaitLine(v.a)) << "test setup: the line inside the silence went through";
+
+    std::int64_t const ticks_before = v.b.now_ticks;
+    ASSERT_TRUE(v.rig.host.kickAgent(v.a.agent_id));
+    v.peers = {&v.b};
+    v.rig.pump(v.peers, 3);
+    if (change_map) v.rig.host.changeMap("flat", makeFlatMap(), egoWorld());
+
+    Peer c{&v.rig.link.addClient()};
+    std::vector<Peer*> const all = {&v.b, &c};
+    v.peers = all;
+    joinAs(v.rig, c, all, k_alpha_uid);
+    ASSERT_NE(c.agent_id, k_unspawned_agent_id);
+    queueLine(c, "again");
+    v.rig.pump(all, 6);
+    ASSERT_LT((v.b.now_ticks - ticks_before) * k_physics_tick_ns, silence / 2)
+        << "test setup: the reconnect outlasted the silence";
+    EXPECT_TRUE(drewWaitLine(c)) << "the reconnect reset the cooldown";
+    EXPECT_FALSE(chatFrom(v.b.chat, c.agent_id, "again"));
+}
+
+TEST(GameHostChatCooldownTest, AUidKeepsItsCooldownThroughAReconnect) {
+    expectReconnectStillBlocked(false);
+}
+
+TEST(GameHostChatCooldownTest, AUidKeepsItsCooldownThroughAReconnectAcrossAMapChange) {
+    expectReconnectStillBlocked(true);
+}
+
+TEST(GameHostChatCooldownTest, AJoinerWithoutAUidStartsFreshOnReconnect) {
+    VoteRig v;  // uid 0
+    queueLine(v.a, "first");
+    v.rig.pump(v.peers, 1);
+    queueLine(v.a, "refused");
+    v.rig.pump(v.peers, 3);
+    ASSERT_TRUE(drewWaitLine(v.a)) << "test setup: the line inside the silence went through";
+
+    ASSERT_TRUE(v.rig.host.kickAgent(v.a.agent_id));
+    v.peers = {&v.b};
+    v.rig.pump(v.peers, 3);
+    Peer c{&v.rig.link.addClient()};
+    std::vector<Peer*> const all = {&v.b, &c};
+    joinAs(v.rig, c, all, 0);
+    ASSERT_NE(c.agent_id, k_unspawned_agent_id);
+    queueLine(c, "fresh");
+    v.rig.pump(all, 6);
+    EXPECT_TRUE(chatFrom(v.b.chat, c.agent_id, "fresh"));
+    EXPECT_FALSE(drewWaitLine(c));
+}
+
+TEST(GameHostChatCooldownTest, TwoConnectionsWithOneUidShareOneCooldown) {
+    ModRig v;
+    Peer c{&v.rig.link.addClient()};
+    std::vector<Peer*> const all = {&v.a, &v.b, &c};
+    v.peers = all;
+    joinAs(v.rig, c, all, k_alpha_uid);
+    ASSERT_NE(c.agent_id, k_unspawned_agent_id);
+    ASSERT_TRUE(c.refusals.empty());
+
+    queueLine(v.a, "from a");
+    v.rig.pump(all, 1);
+    queueLine(c, "from c");
+    v.rig.pump(all, 6);
+    EXPECT_TRUE(chatFrom(v.b.chat, v.a.agent_id, "from a"));
+    EXPECT_FALSE(chatFrom(v.b.chat, c.agent_id, "from c"));
+    EXPECT_TRUE(drewWaitLine(c));
+}
+
+// The plan's scenario: a joiner calls a vote, the other chats and votes yes one tick later; the
+// vote passes and the voter is never told to wait.
+TEST(GameHostChatCooldownTest, SmokeABallotRightAfterAChatLinePassesTheVote) {
+    VoteRig v;
+    v.rig.say(v.a, v.peers, "/vote map drop");
+    ASSERT_TRUE(v.rig.host.voteRunning());
+    queueLine(v.b, "sure");
+    v.rig.pump(v.peers, 1);
+    queueLine(v.b, "/y");
+    v.rig.pump(v.peers, 6);
+    EXPECT_TRUE(chatFrom(v.a.chat, v.b.agent_id, "sure"));
+    EXPECT_FALSE(v.rig.host.voteRunning());
+    EXPECT_TRUE(heard(v.a, "vote passed: map drop (" + modeText(ModeKind::k_tdm) + ")"));
+    EXPECT_FALSE(drewWaitLine(v.b));
+    runOutMapSwitchHold(v.rig.host);
+    std::vector<PendingCommand> const pending = v.rig.host.takePendingCommands();
+    ASSERT_EQ(pending.size(), 1u);
+    EXPECT_TRUE(std::holds_alternative<ChangeMapCommand>(pending[0].command));
 }
 
 }  // namespace
