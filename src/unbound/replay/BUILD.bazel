@@ -82,6 +82,29 @@ cc_binary(
     ],
 )
 
+# The enrichment pass that back-fills late or never-recorded rounds from their recorded muzzle.
+cc_library(
+    name = "round_backfill",
+    srcs = ["round_backfill.cpp"],
+    hdrs = ["round_backfill.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":codec",
+        ":format",
+        "//src/unbound/net:game_events",
+        "//src/unbound/net:messages",
+        "//src/unbound/sync:byte_delta",
+        "//src/unbound/sync:serialization",
+        "//unbound/common:interp",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent_presentation",
+        "//unbound/state:world",
+    ],
+)
+
 # The highlights of a replay: midair kills and rebuilt midair candidates, captures, multi-kills
 # and long passes, read from the recorded kill feed and game events.
 cc_library(
