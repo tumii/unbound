@@ -1095,6 +1095,7 @@ cc_test(
         "//src/unbound/replay:status",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/ui:death_zoom",
+        "//src/unbound/ui:follow_announcement",
         "//src/unbound/ui:funnel_panels",
         "//src/unbound/ui:spawn_screen_exit",
         "//src/unbound/ui:spectator_camera",
