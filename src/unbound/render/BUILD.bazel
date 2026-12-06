@@ -4379,10 +4379,6 @@ cc_test(
     ],
 )
 
-# Pure field-of-view math: range normalisation, key/wheel command application, the render-side glide
-# toward a target FOV, and the horizontal -> vertical FOV conversion. Standard-library only -- no
-# SDL, no mp-units, no I/O -- so it is exercised entirely by gtest. Not folded into :view_tuning
-# (that's plain data) or :common (the 2D backend never reads it).
 # The held sub-tick fraction a frame draws at (FrameScene::pose_ns over the tick).
 cc_library(
     name = "pose_fraction",
@@ -4407,6 +4403,10 @@ cc_test(
     ],
 )
 
+# Pure field-of-view math: range normalisation, key/wheel command application, the render-side glide
+# toward a target FOV, and the horizontal -> vertical FOV conversion. Standard-library only -- no
+# SDL, no mp-units, no I/O -- so it is exercised entirely by gtest. Not folded into :view_tuning
+# (that's plain data) or :common (the 2D backend never reads it).
 cc_library(
     name = "fov",
     srcs = ["fov.cpp"],
