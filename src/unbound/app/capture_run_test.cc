@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <fstream>
 #include <optional>
 #include <string>
 #include <vector>
@@ -186,6 +187,19 @@ TEST(CaptureRunTest, AMissingShotFailsTheCapture) {
     EXPECT_EQ(run.error(), "capture: frame 1 has no screenshot");
     EXPECT_TRUE(run.done());
     EXPECT_EQ(pngCount(fx.dir), 1u);
+}
+
+TEST(CaptureRunTest, AFrameThatCannotBeWrittenFailsTheCapture) {
+    // saveScreenshotTo recreates a missing directory, so a plain file takes the directory's place.
+    Fixture fx("dir_is_a_file");
+    CaptureRun run = fx.run();
+    fs::remove_all(fx.dir);
+    std::ofstream(fx.dir) << "x";
+    ScreenshotPixels const pixels = shot(64, 64);
+    (void)run.beginFrame(&fx.views, &fx.sounds, &fx.scenes, fx.listener);
+    EXPECT_FALSE(run.endFrame(&pixels, &fx.views, &fx.sounds, &fx.scenes, fx.listener));
+    EXPECT_EQ(run.error(), "capture: cannot write " + captureFramePath(fx.dir.string(), 0));
+    EXPECT_TRUE(run.done());
 }
 
 // Options over oneSecondFile at 30 fps and `speed` percent.

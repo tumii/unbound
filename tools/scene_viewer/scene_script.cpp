@@ -640,7 +640,6 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             script.death_prompt_blink = true;
             continue;
         }
-        // ISSUE 26-11-29-01 Scene args: the missing-value error is not in parseSceneArgs' Doxygen
         if (i + 1 >= args.size()) return "'" + std::string(flag) + "' needs a value";
         std::string_view const value = args[++i];
 
