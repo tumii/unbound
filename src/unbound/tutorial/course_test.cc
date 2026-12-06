@@ -97,11 +97,11 @@ TEST(WeaponsForPhaseTest, MeleeOnlyBeforeFireValidatesAndSelectsSlotZero) {
     }
 }
 
-TEST(WeaponsForPhaseTest, PistolFromFireThroughShieldedSelectsSidearmSlot) {
+TEST(WeaponsForPhaseTest, RevolverFromFireThroughShieldedSelectsSidearmSlot) {
     for (Phase const p : {Phase::k_fire, Phase::k_shoot_box, Phase::k_shielded}) {
         std::array<weapon::WeaponType, k_inventory_slot_count> const weapons = weaponsForPhase(p);
         EXPECT_EQ(weapons[0], weapon::WeaponType::k_sword) << static_cast<int>(p);
-        EXPECT_EQ(weapons[1], weapon::WeaponType::k_pistol) << static_cast<int>(p);
+        EXPECT_EQ(weapons[1], weapon::WeaponType::k_revolver) << static_cast<int>(p);
         EXPECT_EQ(weapons[2], weapon::WeaponType::k_none) << static_cast<int>(p);
         EXPECT_TRUE(validateLoadout(Loadout{suit::SuitType::k_light, weapons}))
             << static_cast<int>(p);
@@ -109,11 +109,11 @@ TEST(WeaponsForPhaseTest, PistolFromFireThroughShieldedSelectsSidearmSlot) {
     }
 }
 
-TEST(WeaponsForPhaseTest, PistolAndDiscLauncherFromDiscOnNeverABallLauncher) {
+TEST(WeaponsForPhaseTest, RevolverAndDiscLauncherFromDiscOnNeverABallLauncher) {
     for (std::uint8_t i = static_cast<std::uint8_t>(Phase::k_disc); i < k_phase_count; ++i) {
         std::array<weapon::WeaponType, k_inventory_slot_count> const weapons =
             weaponsForPhase(static_cast<Phase>(i));
-        EXPECT_EQ(weapons[1], weapon::WeaponType::k_pistol) << +i;
+        EXPECT_EQ(weapons[1], weapon::WeaponType::k_revolver) << +i;
         EXPECT_EQ(weapons[2], weapon::WeaponType::k_disc_launcher_s) << +i;
         EXPECT_TRUE(validateLoadout(Loadout{suit::SuitType::k_light, weapons})) << +i;
     }
