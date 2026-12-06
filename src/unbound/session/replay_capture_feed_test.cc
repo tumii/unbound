@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/audio/sound_queue.hpp"
@@ -23,9 +24,13 @@
 #include "src/unbound/sync/snapshot_buffer.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "unbound/common/playback_speed.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/kinematics/tuning.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/projectile.hpp"
 #include "unbound/state/world.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 // The capture feed over a replay built record by record: keys a second apart from k_t0, agent 1
 // (the viewer) jetting along +x, and one chaingun shot off the tick grid.
@@ -43,8 +48,17 @@ replay::Record rec(replay::RecordKind kind, std::int64_t time_ns, std::vector<st
     return replay::Record{kind, NanosecondI64{time_ns * ns}, std::move(payload)};
 }
 
-WorldState world(std::int64_t second) {
+WorldState world(std::int64_t second, bool round = false) {
     WorldState w;
+    if (round) {
+        ProjectileState r;
+        r.spawn.id = 5;
+        r.spawn.owner = k_viewer_id;
+        r.live.position = Vec3Point<ExactLength>{exactLengthFromMm(500 * second), 0 * mm,
+                                                 exactLengthFromMm(6000)};
+        r.live.prev_position = r.live.position;
+        w.projectiles = {r};
+    }
     w.tick = tickFromNanos(second * k_s);
     PlayerState mover = makeAgent(static_cast<double>(second) * 1000.0, 5000.0, k_viewer_id);
     mover.live.body.jetting = true;
@@ -52,14 +66,14 @@ WorldState world(std::int64_t second) {
     return w;
 }
 
-// Keys at k_t0 + n s for n in [0, seconds]; the shot when `shot`.
-replay::DecodedReplay file(std::int64_t seconds, bool shot) {
+// Keys at k_t0 + n s for n in [0, seconds]; the shot when `shot`; a round in flight when `round`.
+replay::DecodedReplay file(std::int64_t seconds, bool shot, bool round = false) {
     constexpr SnapshotSections k_sections = SnapshotSections::k_full | SnapshotSections::k_loadouts;
     std::vector<replay::Record> records;
     for (std::int64_t n = 0; n <= seconds; ++n) {
         std::int64_t const t = k_t0 + (n * k_s);
-        records.push_back(
-            rec(replay::RecordKind::k_world_key, t, serializeWorldState(world(n), k_sections)));
+        records.push_back(rec(replay::RecordKind::k_world_key, t,
+                              serializeWorldState(world(n, round), k_sections)));
         std::vector<std::byte> viewer(8);
         viewer[0] = static_cast<std::byte>(k_viewer_id);
         records.push_back(rec(replay::RecordKind::k_viewer, t, viewer));
@@ -242,6 +256,60 @@ TEST(ReplayCaptureFeedTest, StampMapsRecordingTimeOntoTheVirtualClock) {
     EXPECT_EQ(half.stampNs(from + k_tick) - half.stampNs(from), 2 * k_tick);
     ReplayCaptureFeed quad(replay::ReplayReader(f), "cap.ubreplay", from, 400, k_base);
     EXPECT_EQ(quad.stampNs(from + (4 * k_tick)) - quad.stampNs(from), k_tick);
+}
+
+// Every agent (the replay view spectates: all of them are `others`) and round of `view`, keyed by
+// id, with its position.
+std::vector<std::pair<std::uint64_t, Vec3Point<ExactLength>>> positions(SessionView const& view) {
+    std::vector<std::pair<std::uint64_t, Vec3Point<ExactLength>>> out;
+    for (PlayerState const& a : *view.others)
+        out.emplace_back(a.spawn.agent_id, a.live.body.position);
+    for (ProjectileState const& r : *view.projectiles)
+        out.emplace_back(r.spawn.id, r.live.position);
+    return out;
+}
+
+// `actual` is the point `expected`, component by component.
+void expectSamePoint(Vec3Point<ExactLength> const& expected, Vec3Point<ExactLength> const& actual,
+                     std::string const& what) {
+    SCOPED_TRACE(what);
+    EXPECT_QUANTITY_EQ(expected.x, actual.x);
+    EXPECT_QUANTITY_EQ(expected.y, actual.y);
+    EXPECT_QUANTITY_EQ(expected.z, actual.z);
+}
+
+TEST(ReplayCaptureFeedTest, EachPublishCarriesThePreviousPublishsPositionsAsPrevPosition) {
+    replay::DecodedReplay const f = file(2, false, true);
+    replay::ReplayReader reader(f);
+    std::int64_t const start = toNanos(reader.start());
+    ReplayCaptureFeed feed(replay::ReplayReader(f), "cap.ubreplay", start, 100, k_base);
+    Outputs out;
+    (void)feed.showAt(start, &out.views, &out.sounds, &out.scenes);
+    for (std::int64_t k = 1; k <= 30; ++k) {
+        std::int64_t const before = feed.publishes();
+        auto const first = positions(*out.views.readShared());
+        (void)feed.showAt(start + (k * k_tick), &out.views, &out.sounds, &out.scenes);
+        ASSERT_EQ(feed.publishes(), before + 1) << "one publish per tick step";
+        auto const view = out.views.readShared();
+        SessionView const& second = *view;
+        ASSERT_EQ(second.projectiles->size(), 1u) << "the round is in the published view";
+        ASSERT_EQ(second.others->size(), 2u) << "both recorded agents are in the published view";
+        auto const previous = [&](std::uint64_t id) {
+            for (auto const& [pid, pos] : first) {
+                if (pid == id) return pos;
+            }
+            ADD_FAILURE() << "id " << id << " missing from the earlier publish";
+            return Vec3Point<ExactLength>{};
+        };
+        std::string const tick = "tick " + std::to_string(k);
+        for (PlayerState const& a : *second.others) {
+            expectSamePoint(previous(a.spawn.agent_id), a.live.body.prev_position,
+                            tick + " agent " + std::to_string(a.spawn.agent_id));
+        }
+        for (ProjectileState const& r : *second.projectiles) {
+            expectSamePoint(previous(r.spawn.id), r.live.prev_position, tick + " round");
+        }
+    }
 }
 
 // A 100 -> 25 ramp over [start + 200 ms, start + 700 ms]: dozens of grid points inside it.
