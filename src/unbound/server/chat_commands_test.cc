@@ -569,7 +569,7 @@ TEST(BotCommandTest, TheRosterCapIsChecked) {
     expectRefusal(runChatCommand(forceCommand("bot", {"spawn", "1", "3"}),
                                  modeContext(ModeKind::k_tdm, {}, present)),
                   "bot limit is " + std::to_string(k_max_bots) + " (" + std::to_string(present) +
-                      " present)");
+                      " present or queued)");
 }
 
 TEST(BotCommandTest, TeamIsCheckedBeforeCount) {
