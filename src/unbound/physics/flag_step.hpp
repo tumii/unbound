@@ -66,8 +66,11 @@ void launchFlagProjectile(WorldState* next, std::size_t flag_index,
                                                       std::size_t flag_index, std::uint64_t owner);
 
 /// \brief Advances every flag of `*next` by one tick, index `i` in vector order.
-///   `k_carried`: follows its holder (looked up by id in `next->agents`: `position =
-///   holder.live.body.position`) while the holder is present, has `armor > 0` and holds the flag
+///   A `k_carried` flag whose holder still holds it (`arm.item == k_flag`) with armor > 0 ends
+///   the step at the holder's body position (`live.body.position`, the feet); otherwise it is
+///   dropped as below. `k_carried`: follows its holder (looked up by id in `next->agents`:
+///   `position = holder.live.body.position`) while the holder is present, has `armor > 0` and holds
+///   the flag
 ///   (`arm.item == ArmItem::k_flag`). Otherwise it drops through `launchFlagProjectile` with zero
 ///   velocity. The pole base is `holder.live.body.position` for a present holder with
 ///   `armor <= 0`, else the flag's own `position`: a missing holder, or a present live holder
