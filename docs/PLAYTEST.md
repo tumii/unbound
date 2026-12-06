@@ -1962,7 +1962,8 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
 - P-REP-34 Advent video 2 sections. Watch `generated/advent/02/feature.mp4` (8 s) and `gameplay.mp4` (7 s); rebuild with `tools/capture/advent/02/feature.sh` and `gameplay.sh` (each needs a display; the README lists the capture lines).
   - Correct:
     - three route bots (katabatic, raindance, dangerous crossing), each seen at its grab at normal speed, then a visibly fast run home, then its capture at normal speed (flag gone, banner; the raindance capture ends on a half-second still);
-    - a first-person midair at about 42 m, then agent 1's first person firing, a steady disc ride from behind that cuts to an orbit at the hit, ending on a 0.6 s still of the disc touching the target.
+    - a first-person 115 m impaler kill ending on its kill feed line, then a disc lead-in, a steady 90 m disc ride from behind that cuts to an orbit at the hit and holds on the target as it dies and the blast breaks it up. Rebuild `gameplay.mp4` first: the merged frames were shot before captures lost the "spectating | up next" strip.
+    - Judge kill A: the target is about 18 px tall at 720p and shows no death (open point: other footage, or keep it).
   - Wrong: a bot missing from frame at a grab, a blank-wall or inside-the-bot frame, a frame where the chase camera jumps to the replay's default camera mid-flight, the first-person view without a weapon, the disc ride flickering.
   - Over-corrected: so little of the hit that it does not register.
   - Known and filed, not for this step: the "spectating | up next" strip and name plates in every gameplay frame (do you publish with them?), the white carried flag in a few fast-forward frames (54-57, 265, 380-381, 423), flat blue weapon boxes, no blast at the second midair; the raindance still reads 0:0 under the capture banner.

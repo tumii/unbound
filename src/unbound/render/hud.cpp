@@ -2094,6 +2094,7 @@ void drawAnnounceElement(HudState const& hud_state, render::HudRect const& rect,
 /// \todo ISSUE 26-09-15-02 Fix event-feed and flag-word colour collisions
 /// \todo ISSUE 26-09-20-05 Fix HUD overlaps and contrast over bright ground
 // ISSUE 26-11-11-00 Event log: two 32-byte names cut the killer, not only the bonus
+// ISSUE 26-12-06-16 names drawn double-struck, a stale name that never fades
 void drawEventLogElement(HudState const& hud_state, ColorPalette const& palette,
                          render::HudRect const& rect, render::HudElement const& e) {
     if (hud_state.event_log.empty()) return;
