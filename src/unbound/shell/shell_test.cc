@@ -1387,8 +1387,6 @@ TEST_F(TrackPreviewTest, ASpeedKeyIsIssuedWhenTheTrackHasNoShotThere) {
 }
 
 TEST_F(TrackPreviewTest, AReleaseWhilePlaybackIsInactiveHoldsOnceItIsActive) {
-    // The spectator-next key is left out: whether it is routed while the playback is inactive is
-    // not stated, and it does not release there.
     for (KeyCode const key :
          {k_toggle_view_key, k_view_first_key, k_faster_key, k_slower_key, k_reset_key}) {
         reset();
@@ -1403,6 +1401,16 @@ TEST_F(TrackPreviewTest, AReleaseWhilePlaybackIsInactiveHoldsOnceItIsActive) {
         }
         EXPECT_TRUE(m_state.camera_track.released) << "key " << key;
     }
+}
+
+TEST_F(TrackPreviewTest, ASpectatorNextKeyWhilePlaybackIsInactiveDoesNotRelease) {
+    reset();
+    m_inactive = true;
+    (void)tracked({keyDown(k_spec_next_key)});
+    EXPECT_FALSE(m_state.camera_track.released);
+    m_inactive = false;
+    EXPECT_TRUE(isSetSpeed(tracked())) << "the track still drives the speed once active";
+    EXPECT_FALSE(m_state.camera_track.released);
 }
 
 TEST_F(TrackPreviewTest, OutsideAReplayNothingReleasesAndNoSpeedIsIssued) {
