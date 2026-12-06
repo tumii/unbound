@@ -1480,6 +1480,11 @@ Settings: two real machines on a LAN where possible, else `--host` + `--connect 
   2. `./play --replay generated/routes/kata_high.ubreplay --capture generated/routes/kata_fixed --capture-view third`, the whole replay (more than 1954 frames), then `kill %1`.
   3. `python3 tools/capture/mux.py generated/routes/kata_fixed generated/routes/kata_fixed.mp4`.
   Correct: GTT stays within about 100 MB of its value after the first frames, the capture prints its summary line, `audio.wav` exists, the mp4 plays, frames look as before. Wrong: GTT climbs by about 8 MB per frame, a radv out-of-memory error, or black, torn or stale frames (a buffer reused before its download finished).
+- P-NET-41 Commands skip the chat cooldown, the cooldown survives a reconnect:
+  1. `./play --host` on one machine, `./play --connect <ip>` on a second (or a second instance).
+  2. On the joiner: type `hi`, Enter, and at once `/help`, Enter. Correct: the help lines arrive at once; the field shows no "(wait N s)" while `/help` is typed. Wrong: "chat blocked" or a greyed field for `/help`.
+  3. On the joiner: type `hi`, Enter, then `hi` again at once. Correct: the second is held with "(wait 1 s)" (unchanged). Over-corrected: the second `hi` goes through.
+  4. On the joiner: send `hi` again each time the shown wait ends, until the field shows "(wait 16 s)" (waits 1, 2, 4, 8, 16 s). Quit the client, start it again and reconnect within about 10 s, type `hi`. Correct: the server answers "chat blocked, wait <n> s". Wrong: the line goes through.
 
 ## MOD Server, modes, tutorial
 - P-MOD-01 Duel (`game_mode = duel`, `bots = 0`, two machines): both walk team, loadout, spawn; both get a body, and after warmup the round goes live with fresh bodies in their spawn orbs.

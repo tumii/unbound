@@ -92,7 +92,7 @@ All are scanned by `replay_info --highlights` and by probe `replay-highlights-5`
 
 Weapons among the ≥ 20 m rows: almost all disc launcher S. In the drop files there are a few others: the impaler S, impaler XS, imploder M (six candidates in drop 214646), grenade launcher M, and the rubber impact grenade.
 
-`replay_info --highlights FILE` lists midairs (exact kills and rebuilt candidates), captures, multi-kills and long passes. A kill's weapon is in the kill feed (`MatchEventData::detail`, `unbound/game/match_event.hpp`) but is not printed yet; see piece T1.
+`replay_info --highlights FILE` lists midairs (exact kills and rebuilt candidates), captures, multi-kills and long passes. A kill's weapon is in the kill feed (`MatchEventData::detail`, `unbound/game/match_event.hpp`) but is printed by `replay_info --kills FILE` (piece T1).
 
 ## Done
 
@@ -114,7 +114,7 @@ Order: T1 and V2-asm first (V2 is late), then V3, V4, V5. Status column: open / 
 
 | id | piece | waits for | status |
 |---|---|---|---|
-| T1 | `replay_info --kills`: one line per kill with time, killer, victim, weapon, distance and both speeds, so lance, rail and turret scenes can be found | nothing | open |
+| T1 | `replay_info --kills`: one line per kill with time, killer, victim, weapon, distance and both speeds, so lance, rail and turret scenes can be found | nothing | merged |
 | T2 | logo still in a given colour: a `--color <hex>` option (glow and outline) on the frame renderer, 1920×1080 PNG for `clip_edit` image clips; Pair low | nothing | open |
 | V2-sh | V2 shenanigans: tumi swinging imot round on drop with the grapple | developer: replay file and time marks | open |
 | V2-game-2 | V2 gameplay redone from the best midair of all snapshot-84 replays (developer: "the midair for video 2 may come from any of these") | nothing | plan ready (`PLAN-advent-02-gameplay-kills.md`) |
