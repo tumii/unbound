@@ -436,7 +436,7 @@ TEST_F(LocalCommandsTest, KickOfTheEgoOrAnUnknownIdChangesNothing) {
     for (std::uint64_t const id : {k_ego_agent_id, std::uint64_t{987'654'321}}) {
         LocalCommandOutcome const o = run(KickCommand{.agent_id = id});
         expectNoFlags(o);
-        EXPECT_TRUE(o.lines.empty()) << id;
+        EXPECT_EQ(o.lines, std::vector<std::string>{std::string(k_kick_gone_line)}) << id;
         expectTargetUnchanged(ids, rules);
     }
     EXPECT_EQ(m_server.teamOf(k_ego_agent_id), k_spectator_team);
@@ -513,7 +513,7 @@ TEST_F(LocalCommandsTest, MoveTeamOfTheEgoToATeamTheModeLacksDoesNothing) {
     LocalCommandOutcome const o =
         run(MoveTeamCommand{.agent_id = k_ego_agent_id, .team = absent_team});
     expectNoFlags(o);
-    EXPECT_TRUE(o.lines.empty());
+    EXPECT_EQ(o.lines, std::vector<std::string>{moveRefusedLine(absent_team)});
     EXPECT_EQ(m_server.teamOf(k_ego_agent_id), k_spectator_team);
     expectTargetUnchanged(ids, rules);
 }
@@ -524,7 +524,7 @@ TEST_F(LocalCommandsTest, MoveTeamOfAnUnknownIdDoesNothing) {
     ModeRules const rules = m_mode_rules;
     LocalCommandOutcome const o = run(MoveTeamCommand{.agent_id = 987'654'321, .team = 2});
     expectNoFlags(o);
-    EXPECT_TRUE(o.lines.empty());
+    EXPECT_EQ(o.lines, std::vector<std::string>{moveRefusedLine(2)});
     expectTargetUnchanged(ids, rules);
 }
 
