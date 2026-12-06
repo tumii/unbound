@@ -436,6 +436,55 @@ TEST_F(StepShellTest, ChatSendInsideTheCooldownIsHeldAndTheFieldStaysOpen) {
     EXPECT_FALSE(m_state.routing.chat_input_open);
 }
 
+// A command line is no chat message: inside the silence it goes out and leaves the cooldown as is.
+TEST_F(StepShellTest, CommandSendInsideTheCooldownIsIssuedAndLeavesTheCooldown) {
+    frame(view(false), {keyDown(k_chat_key)});
+    FrameInputs first = inputs(view(false));
+    std::int64_t const t = first.now_ns;
+    first.panel_actions.chat_send = std::string("a");
+    ASSERT_TRUE(step(first).requests.chat.has_value());
+    ChatCooldown const before = m_state.routing.chat_cooldown;
+
+    frame(view(false), {keyDown(k_chat_key)});
+    ASSERT_TRUE(m_state.routing.chat_input_open);
+    FrameInputs early = inputs(view(false));
+    early.now_ns = t + 1'000'000;
+    early.epoch_now_ns = early.now_ns;
+    early.panel_actions.chat_send = std::string("/y");
+    ShellOutputs const out = step(early);
+    ASSERT_TRUE(out.requests.chat.has_value());
+    EXPECT_EQ(out.requests.chat->text, "/y");
+    EXPECT_FALSE(m_state.routing.chat_input_open);
+    EXPECT_EQ(m_state.routing.chat_cooldown.last_line_ns, before.last_line_ns);
+    EXPECT_EQ(m_state.routing.chat_cooldown.cooldown_ns, before.cooldown_ns);
+
+    // The command did not lengthen the silence: a rated line after the base silence still goes out.
+    frame(view(false), {keyDown(k_chat_key)});
+    FrameInputs later = inputs(view(false));
+    later.now_ns = t + k_chat_base_cooldown_ns;
+    later.epoch_now_ns = later.now_ns;
+    later.panel_actions.chat_send = std::string("b");
+    EXPECT_TRUE(step(later).requests.chat.has_value());
+}
+
+TEST_F(StepShellTest, RatedSendAfterTheSilenceAdvancesTheCooldown) {
+    frame(view(false), {keyDown(k_chat_key)});
+    FrameInputs first = inputs(view(false));
+    std::int64_t const t = first.now_ns;
+    first.panel_actions.chat_send = std::string("a");
+    ASSERT_TRUE(step(first).requests.chat.has_value());
+    ChatCooldown const before = m_state.routing.chat_cooldown;
+
+    frame(view(false), {keyDown(k_chat_key)});
+    FrameInputs later = inputs(view(false));
+    later.now_ns = t + k_chat_base_cooldown_ns;
+    later.epoch_now_ns = later.now_ns;
+    later.panel_actions.chat_send = std::string("b");
+    ASSERT_TRUE(step(later).requests.chat.has_value());
+    EXPECT_EQ(m_state.routing.chat_cooldown.last_line_ns, later.now_ns);
+    EXPECT_NE(m_state.routing.chat_cooldown.last_line_ns, before.last_line_ns);
+}
+
 TEST_F(StepShellTest, PanelActionsApplyBeforeTheFramesEvents) {
     frame(view(false), {keyDown(k_chat_key)});
     ASSERT_TRUE(m_state.routing.chat_input_open);
