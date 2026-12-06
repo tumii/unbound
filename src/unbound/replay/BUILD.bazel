@@ -76,6 +76,7 @@ cc_binary(
     deps = [
         ":codec",
         ":highlights",
+        ":kill_list",
         ":playback",
         ":summary",
     ],
