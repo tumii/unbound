@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/game/bot_limit.hpp"
 
 namespace unbound {
 
@@ -20,9 +21,6 @@ struct BotEntry {
     std::uint8_t team = 0;
     suit::SuitType suit = suit::SuitType::k_light;
 };
-
-/// \brief Most bots a session's roster may hold (the `bots` config field's upper bound).
-inline constexpr std::size_t k_max_bots = 32;
 
 /// \brief Most bots one `/bot spawn` may add (a guard against a typo flooding the world).
 inline constexpr int k_max_bot_spawn_per_command = 16;
