@@ -3,14 +3,10 @@
     [
       -303390,
       -87110
-    ],
-    [
-      -219463,
-      264064
     ]
   ],
   "enemy_arrive_dz_mm": 1500,
-  "home_arrive_dz_mm": 937,
+  "home_arrive_dz_mm": 1937,
   "limits": {
     "max_yaw_step": 655,
     "min_leg_ticks": 50
@@ -32,27 +28,21 @@
     {
       "jet_off_pct": 20,
       "jet_on_pct": 60,
-      "jump": "none",
-      "mode": "low"
-    },
-    {
-      "jet_off_pct": 20,
-      "jet_on_pct": 50,
       "jump": "disc_45_behind",
       "mode": "low"
     }
   ],
   "return_mm": [],
   "score": {
-    "capture_tick": 4349,
+    "capture_tick": 4322,
     "end": "captured",
-    "end_armor": 360,
-    "grab_tick": 2497,
+    "end_armor": 339,
+    "grab_tick": 2374,
     "max_hspeed_mm_s": 61736,
-    "min_gap_enemy_mm": 17,
+    "min_gap_enemy_mm": 469,
     "min_gap_home_mm": 0,
     "start_armor": 500,
-    "ticks": 4350,
+    "ticks": 4323,
     "tier": 5
   },
   "spawn_mm": [

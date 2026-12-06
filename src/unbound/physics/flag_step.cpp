@@ -15,6 +15,7 @@
 #include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/flag_hit_volume.hpp"
+#include "src/unbound/physics/flag_line.hpp"
 #include "src/unbound/world/play_bounds.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/extension.hpp"
@@ -273,7 +274,7 @@ void advanceFlags(WorldState* next, GameMap const& map, NanosecondI64 dt,
     });
 }
 
-void resolveFlagTouches(WorldState* next, WorldStepEvents* events_out) {
+void resolveFlagTouches(GameMap const& map, WorldState* next, WorldStepEvents* events_out) {
     for (PlayerState& agent : next->agents) {
         if (agent.live.vitals.armor <= 0 || agent.live.vitals.spawn_hold_remaining_ns > 0 * ns)
             continue;
@@ -291,7 +292,8 @@ void resolveFlagTouches(WorldState* next, WorldStepEvents* events_out) {
             if (own_index.has_value()) {
                 FlagState& own = next->flags[*own_index];
                 if (own.live.phase == FlagPhase::k_home &&
-                    flagTouches(own, agent.live.body.position)) {
+                    flagTouches(own, agent.live.body.position) &&
+                    flagLineClear(map, agent, own.live.position)) {
                     std::optional<std::size_t> const carried_index =
                         flagIndexHeldBy(next->flags, agent.spawn.agent_id);
                     if (carried_index.has_value()) {
@@ -320,7 +322,9 @@ void resolveFlagTouches(WorldState* next, WorldStepEvents* events_out) {
                 if (flagIsOwn(flag, agent.spawn.team_id)) continue;
                 if (!flagTakeable(*next, flag_index, agent.spawn.team_id, agent.spawn.agent_id))
                     continue;
-                if (!flagTouches(flag, agent.live.body.position)) continue;
+                if (!flagTouches(flag, agent.live.body.position) ||
+                    !flagLineClear(map, agent, flag.live.position))
+                    continue;
                 FlagEventOrigin const origin =
                     flag.live.phase == FlagPhase::k_home     ? FlagEventOrigin::k_stand
                     : flag.live.phase == FlagPhase::k_flying ? FlagEventOrigin::k_air
@@ -356,7 +360,9 @@ void resolveFlagTouches(WorldState* next, WorldStepEvents* events_out) {
                 if (!flagIsOwn(flag, agent.spawn.team_id)) continue;
                 if (!flagTakeable(*next, flag_index, agent.spawn.team_id, agent.spawn.agent_id))
                     continue;
-                if (!flagTouches(flag, agent.live.body.position)) continue;
+                if (!flagTouches(flag, agent.live.body.position) ||
+                    !flagLineClear(map, agent, flag.live.position))
+                    continue;
                 FlagEventOrigin const origin = flag.live.phase == FlagPhase::k_flying
                                                    ? FlagEventOrigin::k_air
                                                    : FlagEventOrigin::k_ground;
