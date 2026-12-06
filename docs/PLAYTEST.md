@@ -1253,6 +1253,9 @@ Settings: local `./play`, default `hud` config (delete the personal hud file so 
   3. Left bar: "km/h" has clear space (about the gap between the bar and the chat) above the voice box; right bar: "Speed" clear of the event log's bottom. At 1920x1080 the bars are clearly longer than at 720p (the fit sized them at install).
   4. In the config page's HUD editor set `color=#40C0FF fill=#30303090` on the voice_menu line: keys light blue, cells grey (close to the box tint, so faint is expected); remove them: back to amber and dark cells.
   5. Wrong: grey border left on either box, tint missing on one, caption touching a box. Over-corrected: bars much shorter than the minimap is tall at 1920x1080, the status box's style changed.
+- P-HUD-59 Bot joins fold in the event feed (`./play` local play, `ctf`):
+  1. `/bot spawn 1 16`. Correct: one feed line "16 bots joined <team 1's name>". Wrong: 16 lines. Over-corrected: no line.
+  2. `/bot spawn 2 1`. Correct: the ordinary single "bot_<suit> joined <team 2's name>" line.
 
 ## VIS Enemy information (sensors, sight, lasers)
 Settings: `./play --host`, `game_mode = ctf`, map `katabatic_t2` (any two-stand map), `bots = 2`, `bot_team = 2`, you on team 1, 3D, default HUD with minimap; 720p and 1080p.
