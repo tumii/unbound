@@ -37,8 +37,8 @@ struct CommandContext {
     std::span<CommandPlayer const> players;
     ModeRules rules;
     MatchPhase phase = MatchPhase::k_live;  ///< the match phase when the line arrived
-    std::size_t bot_count =
-        0;  ///< bots in the roster plus bots queued by commands not yet executed
+    /// bots in the roster plus bots queued by commands not yet executed
+    std::size_t bot_count = 0;
     /// sliceWarsLayoutError(active map) has no value.
     bool map_hosts_slice_wars = false;
     std::optional<replay::Fidelity> recording;                   ///< unset when not recording

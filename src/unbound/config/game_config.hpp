@@ -360,7 +360,8 @@ struct GameConfig {
     // Always applied. Range 0..1000.
     int flag_hold_score = 0;
     // Test-bot count for local play/serving. The default is 0; 0 means no bots at all.
-    // Suits cycle light/medium/heavy past 3.
+    // Suits cycle light/medium/heavy past 3. Range 0..k_max_bots; a value outside the range
+    // keeps the default with one note.
     int bots = 0;
     // Team id the bots spawn on, IF that team exists in the running mode
     // ([1, ModeRules::team_count]); otherwise they are teamless (team 0).
