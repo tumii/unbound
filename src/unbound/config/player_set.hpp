@@ -17,14 +17,38 @@ namespace unbound {
 ///   config/game_config.hpp's isValidConfigName. Pure.
 [[nodiscard]] std::string configNameFromPlayerName(std::string_view player_name);
 
-/// \brief A config name in `dir` that no `<name>.player.cfg` occupies yet.
-/// \detail `base` itself when `dir`/`<base>.player.cfg` does not exist; otherwise the first free
-///   `<base>-<n>` for n = 2..99, `base` truncated (and re-trimmed of trailing '-'/'_') so the
-///   suffixed name still fits the grammar's 32 bytes. With all 99 taken it returns `<base>-99`,
-///   which the caller will overwrite. Only the player domain's file is probed -- the nine domains
-///   are always installed together, so one is a faithful witness for all.
+/// \brief The saved-config name of the shipped newcomer loadouts, configs/tutorial.loadouts.cfg.
+/// \detail Only its loadouts domain exists; no other domain file of this name ships.
+inline constexpr std::string_view k_tutorial_loadouts_name = "tutorial";
+
+/// \brief A config name in `dir` that no saved set occupies yet.
+/// \detail A name is taken when any of its nine domain files `<name>.<domain>.cfg`
+///   (allConfigSections()) exists in `dir` -- so the shipped tutorial.loadouts.cfg,
+///   rabbit.server.cfg and the HUD presets count, not only player files. `base` itself when it is
+///   not taken; otherwise the first free `<base>-<n>` for n = 2..99, `base` truncated (and
+///   re-trimmed of trailing '-'/'_') so the suffixed name still fits the grammar's 32 bytes. With
+///   all 99 taken it returns `<base>-99`, which the caller will overwrite. A missing `dir` takes
+///   nothing.
 /// \pre `isValidConfigName(base)`.
 [[nodiscard]] std::string uniqueConfigName(std::string const& dir, std::string const& base);
+
+/// \brief `config` with its loadouts domain replaced by the saved set `set_name`'s in `dir`.
+/// \detail Every loadouts-domain field takes the value loadGameConfigNamedSet(dir, set_name)
+///   holds: the line of `dir`/`<set_name>`.loadouts.cfg naming it, the schema default otherwise
+///   (a missing file: the schema defaults for the whole domain). Every field of the other eight
+///   domains keeps `config`'s value. Reads at most one file, writes nothing.
+/// \post !domainDiffers(ConfigSection::k_loadouts, result, loadGameConfigNamedSet(dir, set_name))
+///   and !domainDiffers(d, result, config) for every other domain d.
+/// \pre isValidConfigName(set_name).
+[[nodiscard]] GameConfig withLoadoutsOf(GameConfig config, std::string const& dir,
+                                        std::string const& set_name);
+
+/// \brief The config a fresh player set starts from: the shipped "default" set with the
+///   newcomer loadouts.
+/// \detail withLoadoutsOf(loadGameConfigNamedSet(dir, "default"), dir,
+///   k_tutorial_loadouts_name). player_name, the colours and player_uid are default's; the
+///   caller replaces them. Writes nothing.
+[[nodiscard]] GameConfig freshPlayerConfig(std::string const& dir);
 
 /// \brief Writes every domain of `config` to `dir`/<name>.<domain>.cfg and makes `name` the
 ///   active selection for all nine domains.
