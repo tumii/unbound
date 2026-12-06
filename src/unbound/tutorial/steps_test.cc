@@ -207,6 +207,29 @@ bool mentionsMouseWheel(std::string_view text) {
     return lower.find("mouse wheel") != std::string::npos;
 }
 
+bool mentions(std::string_view text, std::string_view word) {
+    std::string lower(text);
+    std::ranges::transform(lower, lower.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return lower.find(word) != std::string::npos;
+}
+
+TEST(StepsTest, NoRowTextNamesThePistol) {
+    for (std::size_t i = 0; i < k_phase_count; ++i) {
+        Step const& row = step(phaseAt(i));
+        EXPECT_FALSE(mentions(row.task, "pistol")) << i;
+        EXPECT_FALSE(mentions(row.message, "pistol")) << i;
+        EXPECT_FALSE(mentions(row.hint, "pistol")) << i;
+    }
+}
+
+TEST(StepsTest, TheFireAndShieldedRowsNameTheRevolver) {
+    for (Phase const p : {Phase::k_fire, Phase::k_shielded}) {
+        EXPECT_TRUE(mentions(step(p).task, "revolver") || mentions(step(p).message, "revolver"))
+            << static_cast<int>(p);
+    }
+}
+
 TEST(StepsTest, OnlyTheMoveRightRowMentionsTheMouseWheel) {
     for (std::size_t i = 0; i < k_phase_count; ++i) {
         Phase const p = phaseAt(i);
