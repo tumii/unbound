@@ -1,4 +1,0 @@
-# Drop replay 12-02 21:24, agent 0's 26 m midair disc kill on agent 1: fire 450310, round end 450510.
-# Agent 0's first person through the fire, then a fixed eye 12 m beside and 6 m above the hit.
-pov     @449710 0
-pose    @450410 eye 88040,-34742,12929 at 98079,-28167,6929 fov 60
