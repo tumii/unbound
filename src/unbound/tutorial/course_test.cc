@@ -109,6 +109,13 @@ TEST(WeaponsForPhaseTest, RevolverFromFireThroughShieldedSelectsSidearmSlot) {
     }
 }
 
+TEST(WeaponsForPhaseTest, SlotOneGoesFromNoneToTheRevolverAcrossMeleeToFire) {
+    EXPECT_EQ(weaponsForPhase(Phase::k_melee)[1], weapon::WeaponType::k_none);
+    EXPECT_EQ(weaponsForPhase(Phase::k_fire)[1], weapon::WeaponType::k_revolver);
+    EXPECT_EQ(spawnSlotForPhase(Phase::k_melee), 0);
+    EXPECT_EQ(spawnSlotForPhase(Phase::k_fire), 1);
+}
+
 TEST(WeaponsForPhaseTest, RevolverAndDiscLauncherFromDiscOnNeverABallLauncher) {
     for (std::uint8_t i = static_cast<std::uint8_t>(Phase::k_disc); i < k_phase_count; ++i) {
         std::array<weapon::WeaponType, k_inventory_slot_count> const weapons =

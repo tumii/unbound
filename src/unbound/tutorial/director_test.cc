@@ -934,6 +934,28 @@ TEST(TutorialDirectorTest, TheRevolverArrivesAtKFire) {
     EXPECT_EQ(ego->spawn.loadout.weapons[1], weapon::WeaponType::k_revolver);
 }
 
+// Smoke: from k_melee's completion into k_fire the revolver arrives in slot 1, and one fire
+// press through the server completes k_fire.
+TEST(TutorialDirectorTest, FromMeleeIntoFireTheRevolverArrivesAndOnePressCompletesFire) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_melee);
+    completeActivePhase(h);
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_fire);
+    h.tick();
+    std::optional<PlayerState> const ego = h.ego();
+    ASSERT_TRUE(ego.has_value());
+    EXPECT_EQ(ego->spawn.loadout.weapons[1], weapon::WeaponType::k_revolver);
+    // Let any equip settle before the single press.
+    for (int t = 0; t < 120; ++t) h.tick();
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_fire) << "fire completed without a press";
+    PlayerInputState press;
+    press.intents.fire_pressed = true;
+    press.controls.fire_held = true;
+    h.tick(press);
+    for (int t = 0; t < 10 && h.director.phase() == tutorial::Phase::k_fire; ++t) h.tick();
+    EXPECT_NE(h.director.phase(), tutorial::Phase::k_fire);
+}
+
 TEST(TutorialDirectorTest, TheDiscLauncherIsInSlotTwoAndCurrentOnKDiscEntry) {
     Harness h;
     advanceTo(h, tutorial::Phase::k_disc);
