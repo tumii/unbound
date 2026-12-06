@@ -217,9 +217,11 @@ struct ShellOutputs {
 ///      restartFunnelForMapChange (team step, every spawn pick and pending respawn forgotten,
 ///      spawn screen open); followSessionMap; beginCameraFrame.
 ///   2. Routing: beginRouteFrame, then last frame's panel actions (applyFunnelPanelActions; a
-///      non-empty chat send that tryChatLine(routing.chat_cooldown, now_ns) accepts issues its
-///      ChatRequest in the field's scope and closes the field; a non-empty one it refuses issues
-///      nothing and leaves the field open; an empty one issues nothing and closes the field), then
+///      non-empty chat send that `chatLineRated` calls not rated issues its ChatRequest in the
+///      field's scope and closes the field without reading or changing routing.chat_cooldown; a
+///      rated one that tryChatLine(routing.chat_cooldown, now_ns) accepts does the same; a rated
+///      one it refuses issues nothing and leaves the field open; an empty one issues nothing and
+///      closes the field), then
 ///      every event handler by handler (routeEventStep). Between two steps the RouteContext is
 ///      rebuilt from the live state, so a later handler sees what an earlier one changed (never the
 ///      frozen routeEvents form); its map_active is funnelPanelsOf(...).map_active and its
