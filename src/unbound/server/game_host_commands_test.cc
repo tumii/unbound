@@ -594,7 +594,7 @@ TEST(GameHostCommandsTest, APendingBotSpawnCountsAgainstTheCap) {
     EXPECT_EQ(std::get<SpawnBotsCommand>(pending[0].command).count, 2);
     std::vector<ChatLine> const replies = rig.host.takeLocalChat();
     ASSERT_EQ(replies.size(), 1u);
-    EXPECT_EQ(replies[0].text, "bot limit is 32 (32 present)");
+    EXPECT_EQ(replies[0].text, "bot limit is 32 (32 present or queued)");
 }
 
 // ISSUE 26-11-07-01 Slice-wars map fact untested while slice wars is hidden
