@@ -66,6 +66,7 @@ struct CameraState {
     bool client_session_unclamped = false;  ///< the announced session has a free heading
     bool pending_backend_swap = false;      ///< the app swaps the backend at the next frame top
     std::vector<SpectatorCommand> pending_spectator_commands;  ///< this frame's spectator keys
+    bool moved_to_free_fly = false;  ///< the last spectator step left a follow, flight or top view
     ui::WaitingFollowState waiting_follow;  ///< the shootout auto-follow (ui/waiting_follow.hpp)
 };
 
@@ -151,7 +152,8 @@ struct SpectatorStepContext {
     bool relative_mouse = false;  ///< relative mouse mode is applied
     MouseDelta mouse;             ///< what the look update left
     double radians_per_pixel = 0.0;
-    ui::FlyInput fly_keys;                  ///< the free-fly keys held (no look, no wheel)
+    ui::FlyInput fly_keys;            ///< the free-fly keys held (no look, no wheel)
+    bool move_leaves_follow = false;  ///< a fly move switches a follow, flight or top to free fly
     std::optional<CameraPose> destination;  ///< the follow camera on the target, if alive
     CameraPose top_view_pose;               ///< the top view of the map on this display
     GameMap const* map =
@@ -260,9 +262,13 @@ void followTutorialRespawn(CameraState& state, ui::TutorialView const& view);
 ///     follow and target discarded) and the player's own view mode, heading and pitch, untouched
 ///     meanwhile, are on screen again.
 ///   - SpectatorKey queues its command for updateWatching.
-///   - ToggleView asks for the next view of app::nextMouselookView (first -> enabled ports ->
-///     first) from the view on screen (the spectator's followed view while following), or the
-///     remembered view from side; SelectView asks for its view. The last view asked for in the
+///   - ToggleView with the spectator cameras on (spectatorCamerasOn), outside debug spectate, while
+///     the spectator camera flies free (SpectatorMode::k_free_fly) queues
+///     SpectatorCommand{k_toggle_free} for updateWatching (which sends the camera back to the last
+///     followed agent, or the first spectatable, as that key does) and asks for no view.
+///     Otherwise ToggleView asks for the next view of app::nextMouselookView (first -> enabled
+///     ports -> first) from the view on screen (the spectator's followed view while following), or
+///     the remembered view from side; SelectView asks for its view. The last view asked for in the
 ///     step is applied after the step: with the spectator cameras on (spectatorCamerasOn) on a
 ///     mouselook backend it changes the followed
 ///     view (0 first person; a port becomes spectate_port, leaving first person for third), a
@@ -362,10 +368,15 @@ void followFromHud(CameraState& state, std::uint64_t agent_id);
 ///   With the spectator cameras on (spectatorCamerasOn) on a mouselook backend: the held keys
 ///   (when no settings, loadout screen or chat is open), the motion while the
 ///   look button is held with relative mouse on, and the spectator's wheel notches drive
-///   ui::SpectatorCamera::step over spectatorTargets toward `destination` with `context.map`; the
-///   follow, last_followed_id and spectator_look_yaw follow the frame, which is returned. Otherwise
-///   the follow resets and nothing is returned. The wheel notches clear every call. The
-///   announcement restarts on every new follow target and ends when the follow ends.
+///   ui::SpectatorCamera::step over spectatorTargets toward `destination` with `context.map`.
+///   Before that step, when `context.move_leaves_follow`, the camera input is live and the held
+///   keys have a non-zero forward, right or up while the camera is in k_follow, k_flying_to or
+///   k_top, the camera switches to free fly from its current pose (ui::SpectatorCamera::freeFly)
+///   and moved_to_free_fly is set, so this step already flies with that input; boost, look and
+///   wheel alone never switch. moved_to_free_fly is cleared at the start of every call. The follow,
+///   last_followed_id and spectator_look_yaw follow the frame, which is returned. Otherwise the
+///   follow resets and nothing is returned. The wheel notches clear every call. The announcement
+///   restarts on every new follow target and ends when the follow ends.
 /// \todo ISSUE 26-09-30-05 Kill-cam and follow announcement UI gaps
 [[nodiscard]] std::optional<ui::SpectatorFrame> stepSpectatorCamera(
     CameraState& state, FrameInputs const& in, SpectatorStepContext const& context);
