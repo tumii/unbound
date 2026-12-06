@@ -894,7 +894,7 @@ def _shield_svg(actor, colour):
     return defs, body + "</g>"
 
 
-def frame_svg(t, width, height, background=None):
+def frame_svg(t, width, height, background=None, glow=None):
     r"""\brief A standalone SVG of the scene at time t.
     \detail Root <svg> has width, height and viewBox = view_box() (numbers with make_logo.f()),
     role="img" and aria-label="unbound"; every id starts with "f-". One glow filter "f-glow" with
@@ -908,10 +908,13 @@ def frame_svg(t, width, height, background=None):
     opacity 1, and its black fill path (make_logo.shield_path()) carries the fill opacity behind
     the edge, whose dash follows the drawing rule with the shield's draw. The capital U's mask
     holds make_logo.outline_mask_part() under its pose, clipped by the clip path
-    "f-letter-U-c"."""
+    "f-letter-U-c".
+    glow None draws every glowing element in glow_rgb(t); a "#rrggbb" string (lowercase, as
+    parse_colour returns it) draws them all in that colour instead, at every t. The shield's fill
+    stays make_logo.SHIELD_FILL and the background stays `background`."""
     x0, y0, w, h = view_box()
     box = f'x="{m.f(x0)}" y="{m.f(y0)}" width="{m.f(w)}" height="{m.f(h)}"'
-    colour = "#%02x%02x%02x" % glow_rgb(t)
+    colour = glow if glow is not None else "#%02x%02x%02x" % glow_rgb(t)
     defs = [re.sub(r"<filter[^>]*>", f'<filter id="f-glow" filterUnits="userSpaceOnUse" {box}>',
                    m.glow_filter("f"), count=1)]
     body = []
