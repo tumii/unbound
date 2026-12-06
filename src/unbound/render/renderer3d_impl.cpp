@@ -1849,10 +1849,11 @@ class Renderer3d final : public Renderer {
             // The flags themselves: home/dropped/flying draw at the pole base (flagPoseAt); a
             // carried one draws at its holder's held pose (heldFlagPose), ego included -- in first
             // person the patch is what the player sees. A holder not found among the drawn agents
-            // (a stale snapshot mid-transition) skips that one flag. The patch glows (k_bright) in
-            // its team's effect colour in every phase. The pole and T-bar are one rigid draw of the
-            // team's faction flag mesh (buildFlagMesh) on the pose's frame: body in the team
-            // colour, marks glowing in the player colour.
+            // (a stale snapshot mid-transition) skips that one flag. The patch is self-lit in its
+            // team's effect hue below the bloom threshold (flagPatchColor): it never clips or
+            // blooms. The pole and T-bar are one rigid draw of the team's faction flag mesh
+            // (buildFlagMesh) on the pose's frame: body in the team colour, marks glowing in the
+            // player colour.
             for (std::size_t flag_index = 0; flag_index < s.flags.size(); ++flag_index) {
                 FlagState const& flag = s.flags[flag_index];
                 FlagPose pose;
@@ -1882,7 +1883,8 @@ class Renderer3d final : public Renderer {
                                             opaqueSdlColor(team.effect)),
                     render3d::flagMarkGlow(faction), render3d::flagSkinPattern(faction));
                 endSuitLighting();
-                SDL_FColor const patch_color = opaqueSdlColor(team.effect);
+                SDL_FColor const patch_color =
+                    render3d::flagPatchColor(opaqueSdlColor(team.effect));
                 // addOrientedBox pairs half_extents_mm with (right, up, forward) -- the patch is a
                 // vertical square hanging from the T-bar, so `forward` (tbar_axis) and `up` each
                 // get the full half-width and only `right` (patch_normal, the thin axis) gets the
@@ -1892,7 +1894,7 @@ class Renderer3d final : public Renderer {
                                               toMillimetersF64(k_flag_patch_mm) * 0.5};
                 m_entity->addOrientedBox(toVec3(pose.patch_center), patch_half_extents, tbar_axis,
                                          toVec3(pose.patch_normal), up, patch_color,
-                                         render::glowForAlpha(render::GlowLevel::k_bright, 1.0F));
+                                         render3d::k_glow_peak_flag_patch);
             }
             // The tutorial course's own active checkpoint: a translucent, world-axis-aligned box.
             // addOrientedBox/addTranslucentOrientedBox pair half_extents_mm's (x, y, z) with
