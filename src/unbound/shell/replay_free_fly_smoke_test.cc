@@ -18,6 +18,7 @@
 #include "src/unbound/overview/overview_structures.hpp"
 #include "src/unbound/render/camera_pose.hpp"
 #include "src/unbound/render/view_state.hpp"
+#include "src/unbound/shell/camera_track.hpp"
 #include "src/unbound/shell/frame_inputs.hpp"
 #include "src/unbound/shell/keys.hpp"
 #include "src/unbound/shell/playback_command.hpp"
@@ -63,12 +64,12 @@ class ReplayFreeFlySmokeTest : public ::testing::Test {
     }
 
     // A playing replay with the recorded viewer and one more agent on the field.
-    static std::shared_ptr<SessionView> view() {
+    std::shared_ptr<SessionView> view() const {
         auto v = std::make_shared<SessionView>();
         v->team_count = 2;
         v->local.has_body = false;
         v->local.bodiless_kind = ui::BodilessKind::k_watching;
-        v->replay_playback.active = true;
+        v->replay_playback.active = m_session.replay_mode;
         v->replay_playback.viewer = k_viewer;
         v->replay_playback.start_ns = 0;
         v->replay_playback.end_ns = 60'000 * k_ms;
@@ -83,6 +84,10 @@ class ReplayFreeFlySmokeTest : public ::testing::Test {
             others.push_back(agent);
         }
         v->others = std::make_shared<std::vector<PlayerState> const>(std::move(others));
+        v->killcam.active = m_killcam;
+        v->killcam.viewer_id = 1;
+        v->highlight.active = m_highlight;
+        v->highlight.viewer_id = 1;
         return v;
     }
 
@@ -122,6 +127,22 @@ class ReplayFreeFlySmokeTest : public ::testing::Test {
         ASSERT_EQ(camera().target(), std::optional<std::uint64_t>{k_viewer});
     }
 
+    // Turns the session into a joined live client (no replay, no rewind playback) before any
+    // frame.
+    void liveWatcher() {
+        m_session.replay_mode = false;
+        m_state = makeShellState(m_session, m_config);
+    }
+
+    // Live watcher frames until the spectator cameras are on.
+    void watchLive() {
+        liveWatcher();
+        (void)frame({}, {keyDown(k_key_8)});  // spectate from the spawn screen
+        for (int i = 0; i < 3; ++i) (void)frame();
+        ASSERT_EQ(m_state.screen.app_mode, AppMode::k_playing);
+        ASSERT_TRUE(m_state.cameras.spectating);
+    }
+
     ui::SpectatorCamera const& camera() const { return m_state.cameras.spectator_camera; }
 
     static KeyEvent keyDown(KeyCode key) { return KeyEvent{key, true, false, 0}; }
@@ -137,6 +158,8 @@ class ReplayFreeFlySmokeTest : public ::testing::Test {
     std::vector<MapObjective> m_flag_stands;
     ShellState m_state;
     std::int64_t m_now_ns = 0;
+    bool m_killcam = false;    ///< the view shows a kill-cam on agent 1
+    bool m_highlight = false;  ///< the view shows a highlight on agent 1
 };
 
 TEST_F(ReplayFreeFlySmokeTest, TheForwardBindingFliesFreeFromTheFollowAndCGoesBack) {
@@ -194,6 +217,65 @@ TEST_F(ReplayFreeFlySmokeTest, TheLeftBindingStrafesWhenNoPlaybackKeyShares) {
     double const right = ((after.position_mm.x - before.position_mm.x) * std::sin(before.yaw_rad)) -
                          ((after.position_mm.y - before.position_mm.y) * std::cos(before.yaw_rad));
     EXPECT_LT(right, 0.0) << "the camera strafes left";
+}
+
+TEST_F(ReplayFreeFlySmokeTest, ALiveWatcherWithoutRewindStrafesOnASharedPlaybackKey) {
+    watchLive();
+    m_state.cameras.spectator_camera.freeFly();
+    (void)frame();
+    CameraPose const before = camera().pose();
+
+    (void)frame({InputAction::k_move_left}, {keyDown(k_key_left)});
+    for (int i = 0; i < 10; ++i) (void)frame({InputAction::k_move_left});
+
+    EXPECT_EQ(camera().mode(), ui::SpectatorMode::k_free_fly);
+    CameraPose const after = camera().pose();
+    double const right = ((after.position_mm.x - before.position_mm.x) * std::sin(before.yaw_rad)) -
+                         ((after.position_mm.y - before.position_mm.y) * std::cos(before.yaw_rad));
+    EXPECT_LT(right, 0.0) << "the camera strafes left";
+}
+
+TEST_F(ReplayFreeFlySmokeTest, ALiveWatchersMoveKeyLeavesTheFollow) {
+    watchLive();
+    m_state.cameras.spectator_camera.followInstant(1, ui::FollowView::k_first);
+    (void)frame();
+    ASSERT_EQ(camera().mode(), ui::SpectatorMode::k_follow);
+    (void)frame({InputAction::k_move_forward}, {keyDown(k_key_w)});
+    EXPECT_EQ(camera().mode(), ui::SpectatorMode::k_free_fly);
+}
+
+TEST_F(ReplayFreeFlySmokeTest, AKillCamFollowIsNotLeftByAMoveKey) {
+    watchLive();
+    m_killcam = true;
+    for (int i = 0; i < 3; ++i) (void)frame();
+    ASSERT_TRUE(m_state.death.killcam_on);
+    ASSERT_EQ(camera().mode(), ui::SpectatorMode::k_follow);
+
+    for (int i = 0; i < 3; ++i) (void)frame({InputAction::k_move_forward});
+    EXPECT_EQ(camera().mode(), ui::SpectatorMode::k_follow);
+    EXPECT_FALSE(m_state.cameras.moved_to_free_fly);
+}
+
+TEST_F(ReplayFreeFlySmokeTest, AHighlightFollowIsNotLeftByAMoveKey) {
+    watchLive();
+    m_highlight = true;
+    for (int i = 0; i < 3; ++i) (void)frame();
+    ASSERT_EQ(camera().mode(), ui::SpectatorMode::k_follow);
+
+    for (int i = 0; i < 3; ++i) (void)frame({InputAction::k_move_forward});
+    EXPECT_EQ(camera().mode(), ui::SpectatorMode::k_follow);
+    EXPECT_FALSE(m_state.cameras.moved_to_free_fly);
+}
+
+TEST_F(ReplayFreeFlySmokeTest, AMoveKeyReleasesTheCameraTrack) {
+    m_session.camera_track = std::make_shared<CameraTrack const>();
+    m_state = makeShellState(m_session, m_config);
+    followTheViewer();
+    ASSERT_FALSE(m_state.camera_track.released);
+
+    (void)frame({InputAction::k_move_forward}, {keyDown(k_key_w)});
+    EXPECT_TRUE(m_state.cameras.moved_to_free_fly);
+    EXPECT_TRUE(m_state.camera_track.released);
 }
 
 }  // namespace
