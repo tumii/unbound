@@ -305,15 +305,26 @@ MERC = [0.7216, 0.1294, 0.1961, 1.0]
 class Layout:
     """Every map-specific position (m, map frame), extent, height (m) and extent-tied count of a
     Stalactite map; element sizes and shape rules stay module constants. Rectangles are
-    (x0, x1, y0, y1); vertex lists are tuples."""
+    (x0, x1, y0, y1); vertex lists are tuples. Values that follow from others are properties.
+    Meanings that the name alone does not carry:
+    - arm_rho, arm_deg, arm_r, arm_l: (value of arm 0, step per arm) of the spiral-arm stalactites'
+      axis radius from the centre (m), axis angle (degrees), stalactite radius (m) and length (m).
+    - crystal_serp: (x, z) of the crystal veins on the wall below the serpentine at y = crystal_serp_y.
+    - gates: (angle of the gate's centre on the ring in degrees, half-width of the way it opens on in m)
+      for the ramp, spur and chute gates.
+    - cliff_sites: (gangway path name, arclengths s along its centreline in m, inward normal (nx, ny)).
+    - stalactite_outline: (half extent, corner radius) in m of the outline that medium and minor
+      stalactite axes must lie in (a medium's shrunk by its radius).
+    - medium_cells, minor_cells: (columns, rows) of the medium and minor candidate lattices.
+    - spur_plan: the spur's plan vertices; its first lies on serp_bottom_z, the others on plateau_z.
+    - box_top_inset: the overhang box's top inset at its edge toward the centre; negative, so the top
+      reaches that far past the box's base toward the centre."""
     name: str
     out_dir: str
     n: int
     half: int
-    mid: int
     outline_half: float
     outline_corner_r: float
-    outline_corner_c: float
     flag_y: float
     flag_z: float
     roof_z: float
@@ -329,23 +340,17 @@ class Layout:
     reach_floor_z: float
     bowl_z: float
     west_gangway: tuple
-    gangway_y: float
     east_gangway_x0: float
     east_gangway_x: float
-    east_gangway_end: tuple
     east_corner_r: float
     chute_xs: tuple
-    chute_top_x: float
-    chute_foot_x: float
-    chute_bank_xs: tuple
     ramp_arrive_deg: float
     ramp_reach_r: float
     ramp_end_r: float
-    ramp_start: tuple
     ramp_r1: float
     ramp_x: float
     ramp_r2: float
-    spur_verts: tuple
+    spur_plan: tuple
     serp_x: tuple
     serp_y: tuple
     serp_strips: int
@@ -356,11 +361,8 @@ class Layout:
     bastion_rise_y: float
     bastion_rise_m: float
     patch_y: tuple
-    patch_z: float
     back_slope_box: tuple
-    cell_origin: float
     bowl_n: int
-    bowl_south_rows: int
     giant_tip_z: float
     giant_r: float
     arm_count: int
@@ -387,13 +389,10 @@ class Layout:
     crystal_high_z: float
     crystal_serp: tuple
     crystal_serp_y: float
-    crystal_cliff_phis: tuple
+    crystal_cliff_phis_deg: tuple
     crystal_cliff_out: float
     crystal_cliff_z: float
-    ring_axis_z: float
     gates: tuple
-    gate_upright_z: float
-    lintel_z: float
     cliff_z: tuple
     cliff_sites: tuple
     wedge_y: float
@@ -403,11 +402,97 @@ class Layout:
     box_center: tuple
     box_half: tuple
     box_top_inset: float
-    los_box_y: tuple
-    los_box_z: tuple
     spawn_strips: tuple
     spawn_notch: tuple
     spawn_z: tuple
+
+    @property
+    def mid(self):
+        """The row and column index of y = 0 and x = 0."""
+        return self.half
+
+    @property
+    def outline_corner_c(self):
+        """The outline's corner centres lie at (+-c, +-c)."""
+        return self.outline_half - self.outline_corner_r
+
+    @property
+    def gangway_y(self):
+        """The y of the west gangway and the east gangway's first leg."""
+        return self.west_gangway[1][1]
+
+    @property
+    def ramp_start(self):
+        """The ramp starts at the west gangway's end."""
+        return self.west_gangway[1]
+
+    @property
+    def east_gangway_end(self):
+        """The east gangway ends where the chute starts, on y = 0."""
+        return (self.chute_xs[0], 0.0)
+
+    @property
+    def chute_top_x(self):
+        """The chute is at gangway_z for x >= chute_top_x (its second vertex)."""
+        return self.chute_xs[1]
+
+    @property
+    def chute_foot_x(self):
+        """The chute is at plateau_z for x <= chute_foot_x (its sixth vertex)."""
+        return self.chute_xs[5]
+
+    @property
+    def chute_bank_xs(self):
+        """The chute bank's breakpoints: 0 east of the first, full between the second and third, 0
+        west of the fourth (the chute's third to sixth vertices)."""
+        return self.chute_xs[2:6]
+
+    @property
+    def spur_verts(self):
+        """The spur's vertices (x, y, z): spur_plan on serp_bottom_z, then on plateau_z."""
+        return tuple((x, y, self.serp_bottom_z if k == 0 else self.plateau_z)
+                     for k, (x, y) in enumerate(self.spur_plan))
+
+    @property
+    def cell_origin(self):
+        """The common origin of the bowl, medium and minor lattices: the grid's west and south edge."""
+        return float(-self.half)
+
+    @property
+    def bowl_south_rows(self):
+        """The bowl lattice rows of the south half."""
+        return self.bowl_n // 2
+
+    @property
+    def patch_z(self):
+        """The floor under the overhang box, 1 m below the flag."""
+        return self.flag_z - 1.0
+
+    @property
+    def ring_axis_z(self):
+        """The ring stones' axis height: RING_AXIS_ABOVE_M over the plateau."""
+        return self.plateau_z + RING_AXIS_ABOVE_M
+
+    @property
+    def gate_upright_z(self):
+        """A gate upright's centre height: GATE_UPRIGHT_ABOVE_M over the plateau."""
+        return self.plateau_z + GATE_UPRIGHT_ABOVE_M
+
+    @property
+    def lintel_z(self):
+        """A gate lintel's centre height: LINTEL_ABOVE_M over the plateau."""
+        return self.plateau_z + LINTEL_ABOVE_M
+
+    @property
+    def los_box_y(self):
+        """The |y| span of an overhang box's plan for the sight lines, its top inset included."""
+        c, hy = abs(self.box_center[1]), self.box_half[1]
+        return (c - hy + self.box_top_inset, c + hy)
+
+    @property
+    def los_box_z(self):
+        """The z span of an overhang box."""
+        return (self.box_center[2] - self.box_half[2], self.box_center[2] + self.box_half[2])
 
     @property
     def spawn_rects(self):
@@ -422,26 +507,26 @@ def stalactite_layout():
     """The 900 m ubd_stalactite layout: the values the module docstring's Contract quotes."""
     n = 901
     half = (n - 1) // 2
-    east_cliff_s = 230.0 + 45.0 * math.pi / 2.0 + 160.0
+    east_x0, east_x, east_r = 150.0, 425.0, 45.0
+    east_cliff_s = (east_x - east_r - east_x0) + east_r * math.pi / 2.0 + 160.0
     return Layout(
         name="ubd_stalactite", out_dir=os.path.dirname(os.path.abspath(__file__)),
-        n=n, half=half, mid=half,
-        outline_half=430.0, outline_corner_r=50.0, outline_corner_c=380.0,
+        n=n, half=half,
+        outline_half=430.0, outline_corner_r=50.0,
         flag_y=356.0, flag_z=280.0, roof_z=400.0, gangway_z=275.0, plateau_z=105.0, pool_z=102.0,
         pool_r=30.0, plateau_scale=0.9, plateau_r0=125.0, plateau_box_r=162.0, plateau_cliff_drop=85.0,
         plateau_cliff_run=30.0, reach_floor_z=20.0, bowl_z=25.0,
-        west_gangway=((-56.0, -425.0), (-325.0, -425.0)), gangway_y=-425.0, east_gangway_x0=150.0,
-        east_gangway_x=425.0, east_gangway_end=(289.0, 0.0), east_corner_r=45.0,
-        chute_xs=(289.0, 284.0, 270.0, 250.0, 137.0, 117.0, 102.0), chute_top_x=284.0, chute_foot_x=117.0,
-        chute_bank_xs=(270.0, 250.0, 137.0, 117.0),
-        ramp_arrive_deg=-150.0, ramp_reach_r=135.0, ramp_end_r=108.0, ramp_start=(-325.0, -425.0),
+        west_gangway=((-56.0, -425.0), (-325.0, -425.0)), east_gangway_x0=east_x0,
+        east_gangway_x=east_x, east_corner_r=east_r,
+        chute_xs=(289.0, 284.0, 270.0, 250.0, 137.0, 117.0, 102.0),
+        ramp_arrive_deg=-150.0, ramp_reach_r=135.0, ramp_end_r=108.0,
         ramp_r1=60.0, ramp_x=-385.0, ramp_r2=150.0,
-        spur_verts=((45.0, -313.0, 125.0), (0.0, -123.0, 105.0), (0.0, -98.0, 105.0)),
+        spur_plan=((45.0, -313.0), (0.0, -123.0), (0.0, -98.0)),
         serp_x=(40.0, 150.0), serp_y=(-373.0, -309.0), serp_strips=8, serp_top_z=280.0, serp_bottom_z=125.0,
         bastion_main=(-56.0, 40.0, -430.0, -365.0), bastion_east=(40.0, 150.0, -430.0, -373.0),
-        bastion_rise_y=-420.0, bastion_rise_m=28.0, patch_y=(-370.0, -365.0), patch_z=279.0,
+        bastion_rise_y=-420.0, bastion_rise_m=28.0, patch_y=(-370.0, -365.0),
         back_slope_box=(-430.0, -280.0, -430.0, -150.0),
-        cell_origin=-450.0, bowl_n=10, bowl_south_rows=5,
+        bowl_n=10,
         giant_tip_z=108.0, giant_r=95.0,
         arm_count=6, arm_rho=(170.0, 44.0), arm_deg=(-10.0, -9.0), arm_r=(30.0, -3.5), arm_l=(190.0, -19.0),
         clusters=(((-320.0, -320.0), 24.0), ((-282.0, -300.0), 16.0), ((-300.0, -272.0), 18.0),
@@ -452,10 +537,9 @@ def stalactite_layout():
         crystal_wall_xs=(-360.0, -290.0, -220.0, -150.0, -80.0, 160.0, 230.0, 300.0, 370.0),
         crystal_wall_y=-420.0, crystal_east_ys=(-300.0, -220.0, -140.0, -60.0), crystal_east_x=415.0,
         crystal_high_z=298.0, crystal_serp=((-40.0, 245.0), (-12.0, 205.0), (22.0, 170.0)),
-        crystal_serp_y=-340.0, crystal_cliff_phis=(-45.0, 202.5, 247.5), crystal_cliff_out=40.0,
+        crystal_serp_y=-340.0, crystal_cliff_phis_deg=(-45.0, 202.5, 247.5), crystal_cliff_out=40.0,
         crystal_cliff_z=92.0,
-        ring_axis_z=105.7, gates=((-150.0, 12.5), (-90.0, 8.0), (0.0, 7.5)), gate_upright_z=111.5,
-        lintel_z=120.5,
+        gates=((-150.0, 12.5), (-90.0, 8.0), (0.0, 7.5)),
         cliff_z=(170.0, 205.0),
         cliff_sites=(("west_gangway", (10.0, 17.0, 24.0, 31.0), (0.0, 1.0)),
                      ("east_gangway", (east_cliff_s - 28.0, east_cliff_s - 20.0, east_cliff_s, east_cliff_s + 20.0,
@@ -463,8 +547,7 @@ def stalactite_layout():
         wedge_y=-430.0, wedge_bottom_z=274.0,
         floor_fade_m=(80.0, 260.0), ceil_fade_m=(280.0, 360.0),
         box_center=(0.0, -366.0, 274.0), box_half=(31.0, 4.0, 6.0), box_top_inset=-10.0,
-        los_box_y=(352.0, 370.0), los_box_z=(268.0, 280.0),
-        spawn_strips=((-310.0, -56.0, -428.0, -422.0), (152.0, 370.0, -428.0, -422.0)),
+                spawn_strips=((-310.0, -56.0, -428.0, -422.0), (152.0, 370.0, -428.0, -422.0)),
         spawn_notch=((-54.0, -428.0), (-7.0, -428.0), (-7.0, -421.0), (7.0, -421.0), (7.0, -428.0),
                      (38.0, -428.0), (38.0, -376.0), (-54.0, -376.0)),
         spawn_z=(270.0, 285.0))
@@ -526,8 +609,9 @@ class Noise1:
 
 def inside_outline(lay, x, y, half=None, radius=None):
     """Whether (x, y) lies inside the rounded-square outline of half extent half and corner radius
-    radius (the cave outline when None) around the corner centres at +-lay.outline_corner_c."""
-    if half is None:
+    radius around the corner centres at +-lay.outline_corner_c. Pass both half and radius, or
+    neither for the cave outline (outline_half, outline_corner_r)."""
+    if half is None and radius is None:
         half, radius = lay.outline_half, lay.outline_corner_r
     ax, ay = abs(x), abs(y)
     if ax > half or ay > half:
@@ -644,15 +728,16 @@ SERP_LANDING_M = 10.0
 def walked_lines(lay, ways):
     """The south walked-line samples (x, y, z, w) of the ways to the plateau, 1 m apart: the
     centrelines of the paths in ways (ramp, chute, spur) at their profile heights with their
-    half-widths, and the serpentine strip centres y = serp_y[0] + 4 + 8 i over x in serp_x at
-    serp_z with half-width 4 m."""
+    half-widths, and the serpentine strip centres y = serp_y[0] + (i + 0.5) SERP_STRIP_M over x in
+    serp_x at serp_z with half-width SERP_STRIP_M / 2."""
     out = []
     for _, verts, w, _, _ in ways:
         out += [(x, y, z, w) for x, y, z in polyline_samples(verts)]
-    y0 = lay.serp_y[0] + SERP_STRIP_M / 2.0
+    hw = SERP_STRIP_M / 2.0
+    y0 = lay.serp_y[0] + hw
     for i in range(lay.serp_strips):
         y = y0 + SERP_STRIP_M * i
-        out += [(float(x), y, serp_z(lay, float(x), y), 4.0)
+        out += [(float(x), y, serp_z(lay, float(x), y), hw)
                 for x in range(int(lay.serp_x[0]), int(lay.serp_x[1]) + 1)]
     return out
 
@@ -681,12 +766,12 @@ class GangwayShape:
     the spur offset, 0 to 20 m and 0 at the lip. rd - warp grows with rd at every s, so a wall
     never has a ledge or a counter-slope.
     others holds K as (x, y, w_P + (275.5 - z_P) / tan(66 deg)) with 275.5 m the gangway height
-    plus 0.5 m. REACH is the farthest a gangway source offers anything above reach_floor_z."""
+    plus 0.5 m. reach is the farthest a gangway source offers anything above reach_floor_z."""
 
     W_MAX = 5.0 + LIP_E_M
 
     def __init__(self, lay, k, verts, others):
-        self.REACH = 5.0 + LIP_E_M + SPUR_M + (lay.gangway_z - lay.reach_floor_z) / TAN_WALL_MIN
+        self.reach = 5.0 + LIP_E_M + SPUR_M + (lay.gangway_z - lay.reach_floor_z) / TAN_WALL_MIN
         length = arclengths([(v[0], v[1]) for v in verts])[-1]
         lim = int(length / 8.0) + 2
         self.n_a = Noise1(41 + k, lim)
@@ -813,7 +898,7 @@ def raster_path(lay, path, floor, way_mask):
         ax, ay, za, ba = verts[k]
         bx, by, zb, bb = verts[k + 1]
         top = max(za, zb) + max(ba, bb)
-        reach = w + max(0.0, (top - floor_z) / tan_a) if shape is None else shape.REACH
+        reach = w + max(0.0, (top - floor_z) / tan_a) if shape is None else shape.reach
         x_lo, x_hi = col_range(lay, min(ax, bx) - reach, max(ax, bx) + reach)
         segs.append((k, ax, ay, za, ba, bx - ax, by - ay, zb - za, bb - ba, reach, x_lo, x_hi,
                      half_rows(lay, min(ay, by) - reach, max(ay, by) + reach)))
@@ -893,7 +978,7 @@ def raster_path(lay, path, floor, way_mask):
     for k in (0, n - 1):
         x0, y0, z0, b0 = verts[k]
         w_end = w if shape is None else shape.w(s_at[k])
-        reach = w + max(0.0, (z0 + b0 - floor_z) / tan_a) if shape is None else shape.REACH
+        reach = w + max(0.0, (z0 + b0 - floor_z) / tan_a) if shape is None else shape.reach
         x_lo, x_hi = col_range(lay, x0 - reach, x0 + reach)
         for iy, y in half_rows(lay, y0 - reach, y0 + reach):
             hi = min(x_hi, mid_row) if iy == mid_row else x_hi
@@ -1529,7 +1614,7 @@ def crystal_specs(lay, stal, cb):
     for k, (x, y, _, _, length) in enumerate(arm_l):
         tip = cb_at(lay, cb, x, y) - length
         out.append((MERC, "flank", (x, y), lay.arm_deg[0] + lay.arm_deg[1] * k + 180.0, tip + 0.45 * length))
-    for phi in lay.crystal_cliff_phis:
+    for phi in lay.crystal_cliff_phis_deg:
         pr = math.radians(phi)
         r0 = plateau_r(lay, pr) + lay.crystal_cliff_out
         out.append((MERC, "floor", (r0 * math.cos(pr), r0 * math.sin(pr)), phi, lay.crystal_cliff_z))
@@ -1595,6 +1680,9 @@ def crystals(lay, fq, cq, stal, cb):
 
 ROCK_GREY = [0.47, 0.46, 0.44, 1.0]
 RING_INSET_M = 3.0
+RING_AXIS_ABOVE_M = 0.7
+GATE_UPRIGHT_ABOVE_M = 6.5
+LINTEL_ABOVE_M = 15.5
 SUIT_RADIUS_MAX_M = 0.7
 RING_POST_M = 1.15
 UPRIGHT_HALF_M = (2.0, 1.75)
@@ -1977,7 +2065,7 @@ def wedge(lay, cq):
     top = -1e18
     reach = WEDGE_DEPTH_M + 0.5
     span = int(math.ceil(reach))
-    cy = int(lay.wedge_y)
+    cy = int(round(lay.wedge_y))
     for iy in range(cy - span + lay.half, cy + span + lay.half + 1):
         y = iy - lay.half
         for ix in range(-span + lay.half, span + lay.half + 1):
@@ -2067,7 +2155,7 @@ def manifest(lay, features):
             {"heightmap": name + "_layer2.png", "z_zero_mm": 0, "z_step_mm": Z_STEP_MM,
              "fill_color": [0.36, 0.35, 0.33, 1.0], "grid_color": [0.25, 0.24, 0.22, 0.30],
              "height_line_color": [0.22, 0.21, 0.19, 0.40], "fade_color": [0.30, 0.25, 0.20, 1.0],
-             "fade_heights_mm": [mm(lay.ceil_fade_m[0]), mm(lay.ceil_fade_m[1])]},
+             "fade_heights_mm": [280000, 360000]},
         ],
         "spawn_layer": 0,
         # ISSUE 26-11-29-08 ubd_stalactite minimap: gangways merge into the wall ring
@@ -2219,7 +2307,7 @@ def walked_line_misses(lay, floor, ps):
     sx0, sx1 = lay.serp_x
     sy0, sy1 = lay.serp_y
     for x, y, z, w in walked_lines(lay, [p for p in ps if p[4] is None]):
-        if w != 4.0 and in_rect(x, y, sx0 - 1.0, sx1 + 1.0, sy0 - 1.0, sy1 + 1.0):
+        if w != SERP_STRIP_M / 2.0 and in_rect(x, y, sx0 - 1.0, sx1 + 1.0, sy0 - 1.0, sy1 + 1.0):
             continue
         if abs(interp(lay, floor, x, y) - z) > 0.05:
             misses += 1
