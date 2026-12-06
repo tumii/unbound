@@ -194,10 +194,12 @@ struct SceneTick {
 ///   event's list, in its order, each `event <kind> <fields>`:
 ///   - `event damage <source_owner> <target_agent> <amount> <source>`: owner and target are agent
 ///     ids, `<amount>` the integer damage, `<source>` one of `projectile`, `explosion`, `melee`,
-///     `environment` (the `DamageSource`).
+///     `environment` (the `DamageSource`); a `DamageSource::k_collision` event also prints
+///     `environment`.
 ///   - `event death <killer> <victim>`: agent ids.
-///   - `event fire <owner> <projectile_id> <weapon>`: `<weapon>` is `weapon::name` of the fired
-///     projectile's weapon.
+///   - `event fire <owner> <projectile_id> <weapon>`: `<weapon>` is
+///   `weapon::name(weapon::projectile(weapon))` of the
+///     event's weapon (the projectile's name, e.g. `bullet_light`, `disc`).
 ///   - `event explosion <owner> <projectile_id> <weapon> <x> <y> <z>`: `<weapon>` as for fire,
 ///     x/y/z the event's `position` in mm.
 ///   - `event despawn <owner> <projectile_id> <weapon>`: `<weapon>` as for fire.

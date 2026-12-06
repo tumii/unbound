@@ -269,6 +269,8 @@ struct ShellOutputs {
 ///   (`requests.playback` as steps 1-4 leave it, before step 5's track) sets
 ///   `state.camera_track.released` for the rest of the session, taking effect in the same frame
 ///   (no shot, no speed command). k_toggle_pause, k_jump_by and k_jump_to do not release.
+///   While `view.replay_playback.active` is false, ToggleView, SelectView and the playback
+///   commands k_faster, k_slower and k_reset still release; a spectator-next key does not.
 ///   5. updateHotReload (a changed spectator layout ends the HUD drags); advanceSubTick at the
 ///      frame's time scale (or `in.sub_tick_override` clamped to [0, 1] when set, without
 ///      reading or updating the remembered sub-tick fraction, so a later unset frame continues
