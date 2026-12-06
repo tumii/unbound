@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
 
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/input/bindings.hpp"
@@ -128,6 +129,33 @@ TEST(ResolveShellBindingsTest, LoadoutIndexIIsBindLoadoutIPlusOne) {
     EXPECT_TRUE(shell::matches(bindings.loadout[0], shell::k_key_1));
     EXPECT_TRUE(shell::matches(bindings.loadout[8], shell::k_key_9));
     EXPECT_FALSE(shell::matches(bindings.loadout[0], shell::k_key_9));
+}
+
+// Each spectator speed, HUD and fly-boost member comes from its own bind_spec_* field: a key
+// written into one field is matched by that member and by none of the other five.
+TEST(ResolveShellBindingsTest, EachSpectatorSpeedHudAndBoostMemberComesFromItsField) {
+    using Field = GameConfig::Binding GameConfig::*;
+    using Member = shell::ResolvedKey shell::ShellBindings::*;
+    std::array<std::pair<Field, Member>, 6> const pairs{{
+        {&GameConfig::bind_spec_slower, &shell::ShellBindings::spec_slower},
+        {&GameConfig::bind_spec_faster, &shell::ShellBindings::spec_faster},
+        {&GameConfig::bind_spec_pause, &shell::ShellBindings::spec_pause},
+        {&GameConfig::bind_spec_speed_reset, &shell::ShellBindings::spec_speed_reset},
+        {&GameConfig::bind_spec_hud, &shell::ShellBindings::spec_hud},
+        {&GameConfig::bind_spec_fly_boost, &shell::ShellBindings::spec_fly_boost},
+    }};
+    auto const f12 = static_cast<shell::KeyCode>(SDL_SCANCODE_F12);
+    auto const home = static_cast<shell::KeyCode>(SDL_SCANCODE_HOME);
+    for (std::size_t i = 0; i < pairs.size(); ++i) {
+        GameConfig config;
+        for (auto const& [field, member] : pairs) config.*field = GameConfig::Binding{"", ""};
+        config.*pairs[i].first = GameConfig::Binding{"F12", "Home"};
+        shell::ShellBindings const bindings = resolveShellBindings(config);
+        for (std::size_t j = 0; j < pairs.size(); ++j) {
+            EXPECT_EQ(shell::matches(bindings.*pairs[j].second, f12), i == j) << i << " " << j;
+            EXPECT_EQ(shell::matches(bindings.*pairs[j].second, home), i == j) << i << " " << j;
+        }
+    }
 }
 
 // -- voice grid -------------------------------------------------------------

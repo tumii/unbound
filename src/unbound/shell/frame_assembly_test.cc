@@ -36,6 +36,7 @@
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/ui/death_zoom.hpp"
+#include "src/unbound/ui/follow_announcement.hpp"
 #include "src/unbound/ui/funnel_panels.hpp"
 #include "src/unbound/ui/spawn_screen_exit.hpp"
 #include "src/unbound/ui/spectator_camera.hpp"
@@ -1386,6 +1387,83 @@ TEST_F(FollowHudTest, SmokeAReplayFollowedInFirstPersonThenFreelook) {
     expectSpectatorLayout(back, "freelook");
     ASSERT_NE(back.hud.spectator_rows, nullptr);
     EXPECT_FALSE(back.hud.spectator_rows->empty());
+}
+
+// -- the hidden spectator HUD ----------------------------------------------------------------
+
+TEST_F(FollowHudTest, AHiddenSpectatorHudDrawsAnEmptyLayoutWithoutRows) {
+    watcher();
+    begin();
+    ASSERT_TRUE(m_state.spectator_hud_active);
+    FrameAssembly const shown = assemble();
+    EXPECT_FALSE(shown.hud_hidden);
+    EXPECT_FALSE(m_reload.spectator_hud_layout.elements.empty());
+
+    m_state.hud_hidden = true;
+    EXPECT_TRUE(activeHudLayout(m_state, m_reload).elements.empty());
+    FrameAssembly const hidden = assemble();
+    EXPECT_TRUE(hidden.hud_hidden);
+    ASSERT_NE(hidden.hud.layout, nullptr);
+    EXPECT_TRUE(hidden.hud.layout->elements.empty());
+    EXPECT_FALSE(hidden.hud.spectator_layout);
+    EXPECT_EQ(hidden.hud.spectator_rows, nullptr);
+    EXPECT_TRUE(m_state.spectator_rows.empty());
+    EXPECT_FALSE(hidden.hud.follow_announcement.has_value());
+}
+
+TEST_F(FrameAssemblyTest, TheHiddenFlagWithoutTheSpectatorHudDrawsThePlayerLayoutAndClears) {
+    m_view->local.has_body = true;
+    m_state.hud_hidden = true;
+    begin();
+    ASSERT_FALSE(m_state.spectator_hud_active);
+    EXPECT_FALSE(m_state.hud_hidden);
+    EXPECT_EQ(&activeHudLayout(m_state, m_reload), &m_reload.hud_layout);
+    FrameAssembly const a = assemble();
+    EXPECT_FALSE(a.hud_hidden);
+    EXPECT_EQ(a.hud.layout, &m_reload.hud_layout);
+}
+
+TEST_F(FrameAssemblyTest, TheHiddenFlagSurvivesAFrameWithTheSpectatorHudOn) {
+    m_view->local.has_body = false;
+    m_view->local.bodiless_kind = ui::BodilessKind::k_watching;
+    m_state.hud_hidden = true;
+    begin();
+    ASSERT_TRUE(m_state.spectator_hud_active);
+    EXPECT_TRUE(m_state.hud_hidden);
+}
+
+TEST_F(FollowHudTest, AHiddenSpectatorHudStaysEmptyDuringAFirstPersonFollow) {
+    watcher();
+    begin();
+    following(ui::FollowView::k_first);
+    m_cameras.follow_announcement = ui::FollowAnnouncement{k_followed, m_in.now_ns};
+    m_state.hud_hidden = true;
+    FrameAssembly const a = assemble();
+    EXPECT_TRUE(a.hud_hidden);
+    ASSERT_NE(a.hud.layout, nullptr);
+    EXPECT_TRUE(a.hud.layout->elements.empty());
+    EXPECT_FALSE(a.hud.spectator_layout);
+    EXPECT_EQ(a.hud.spectator_rows, nullptr);
+    EXPECT_FALSE(a.hud.follow_announcement.has_value());
+    EXPECT_TRUE(activeHudLayout(m_state, m_reload).elements.empty());
+}
+
+TEST_F(FollowHudTest, APressOnAPlayerRowDoesNothingWhileTheHudIsHidden) {
+    replayOn();
+    auto const spots = spectatorPressSpots();
+    ASSERT_EQ(spots.size(), 2U);
+    m_state.hud_hidden = true;
+    for (auto const& [x, y] : spots) {
+        HudPointerOutput const out = press(x, y);
+        EXPECT_FALSE(out.hit) << x << "," << y;
+        EXPECT_FALSE(out.follow_agent.has_value()) << x << "," << y;
+    }
+    EXPECT_FALSE(m_requests.playback.has_value());
+
+    m_state.hud_hidden = false;
+    HudPointerOutput const shown = press(spots[0].first, spots[0].second);
+    EXPECT_TRUE(shown.hit);
+    EXPECT_EQ(shown.follow_agent, std::optional<std::uint64_t>{k_followed});
 }
 
 TEST_F(FrameAssemblyTest, AssembledSceneCarriesTheOverlays) {
