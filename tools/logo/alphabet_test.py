@@ -19,12 +19,6 @@ DESCENDING = "gjpqy"
 X_HEIGHT = "acemnorsuvwxz"
 UNSUPPORTED = ("G", "A", "1", ",", "", "ab")
 REFINED = "efgjlrsy"
-# Placement is decided on samples SAMPLE_STEP apart: each side's chord can cut inside its arc by
-# a sagitta of at most SAMPLE_STEP^2 / (8 r), r >= SMALL_R, so a position the docstring states
-# for the continuous centre line holds within two of those.
-SAMPLE_TOL = make_logo.SAMPLE_STEP ** 2 / (4 * a.SMALL_R)
-
-
 def placed_points(ch, tf):
     return make_logo.apply_transform(a.glyph_points(ch), tf)
 
@@ -127,6 +121,10 @@ class GlyphTest(unittest.TestCase):
                 x, y = arc_point(last, last[4])
                 self.assertAlmostEqual(x, end[0], delta=1e-6)
                 self.assertAlmostEqual(y, end[1], delta=1e-6)
+
+    def test_l_ends_in_its_arc_and_j_in_its_dot(self):
+        self.assertEqual(a.glyph_pieces("l")[-1][0], "arc")
+        self.assertTrue(is_dot(a.glyph_pieces("j")[-1]))
 
     def test_s_uses_small_arcs_and_axis_lines(self):
         pieces = a.glyph_pieces("s")
@@ -288,7 +286,8 @@ class LayoutTest(unittest.TestCase):
         ox = 3.0
         items, _ = raw_layout("unbound", ox, 7.0)
         for i, (_, (x, y, deg)) in enumerate(items):
-            self.assertAlmostEqual(x, ox + i * (a.W + a.LETTER_GAP), delta=SAMPLE_TOL)
+            self.assertAlmostEqual(x, ox + i * (a.W + a.LETTER_GAP),
+                                   delta=i * 0.005 + 0.005)
             self.assertEqual((y, deg), (7.0, 0))
 
     def test_unbound_transform_strings(self):
@@ -296,7 +295,11 @@ class LayoutTest(unittest.TestCase):
         for i, (_, tf) in enumerate(items):
             x = float(tf.split("(")[1].split()[0])
             self.assertAlmostEqual(x, 3.0 + i * (a.W + a.LETTER_GAP),
-                                   delta=0.01 + SAMPLE_TOL)
+                                   delta=i * 0.005 + 0.005)
+
+    def test_unbound_total(self):
+        _, total = raw_layout("unbound", 3.0, 7.0)
+        self.assertAlmostEqual(total, 7 * a.W + 6 * a.LETTER_GAP, delta=0.035)
 
     def test_spaces_advance_past_the_rightmost_glyph(self):
         ox = 2.0
