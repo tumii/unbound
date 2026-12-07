@@ -40,6 +40,13 @@ The ad text is a placeholder; changing it is one string.
 Titles use the alphabet of `tools/logo/make_title.py` (lowercase a to z, `.` and space).
 Videos 3 to 5 are assembled with the same command once their `feature.mp4` and `gameplay.mp4` exist.
 
+### Picking a section file
+
+A video entry may hold `"sections"`, an object that names the file used for a section (keys `feature`, `gameplay`, `shenanigans`; values file names ending in `.mp4` in the sections directory).
+A section not named uses `<section>.mp4`.
+Video 3 has two gameplay renders; `"sections": {"gameplay": "gameplay_fast.mp4"}` picks the first, `"gameplay_standing.mp4"` the other.
+Change the string and run `python3 tools/capture/advent/assemble.py 03` again.
+
 ## Video 2
 
 Re-render the two raindance sections (needs a display), then assemble:
