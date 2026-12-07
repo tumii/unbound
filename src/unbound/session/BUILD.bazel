@@ -13,7 +13,7 @@ cc_library(
     hdrs = ["round_ledger.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        "//src/unbound/render:ended_round",
+        "//unbound/state:ended_round",
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/common:weapon",
@@ -1380,6 +1380,7 @@ cc_library(
         "//unbound/kinematics:tuning",
         "//unbound/state:agent",
         "//unbound/state:controls",
+        "//unbound/state:ended_round",
         "//unbound/state:events",
         "//unbound/state:rules",
         "//unbound/state:world",
