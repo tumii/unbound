@@ -15,8 +15,8 @@
 # medium only), traced and measured against a run of the route bot alone for the trace-to-digest
 # clock offset. FEATURE.md lists the scenes, their numbers and the capture lines.
 #
-# The captures use a config directory of their own (generated/advent/03/config: the shipped
-# defaults with self_view = high). Each capture opens a hidden window and needs a display.
+# The captures use a config directory of their own (generated/advent/03/config, written by
+# advent_config in tools/capture/advent/config.sh). Each capture opens a hidden window and needs a display.
 # Everything is written under generated/advent/03/ of the checkout this runs in.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
@@ -29,12 +29,8 @@ hw="sword;shotgun;chaingun_s;disc_launcher_m"
 
 bazel build //tools/scene_replay:scene_replay //src/unbound/app:main
 
-mkdir -p "$config"
-cp configs/default.*.cfg configs/no.hud.cfg configs/pov.hud.cfg configs/video.hud.cfg "$config/"
-for file in configs/default.*.cfg; do
-    kind="${file#configs/default.}"
-    sed 's/^self_view = .*/self_view = high/' "$file" > "$config/player.$kind"
-done
+source tools/capture/advent/config.sh
+advent_config "$config"
 
 # run <map> <until> <scene args...>: the scene's server replay and digest.
 run() {
@@ -62,14 +58,15 @@ expect_no_grab() {
     fi
 }
 
-# capture <map> <from> <to>: the scene's capture through its camera track, muxed to <map>.mp4.
+# capture <map> <name> <from> <to> <hud> [play args...]: <map>'s scene replay through
+# feature_<name>.track with HUD set <hud>, muxed to <name>.mp4.
 capture() {
-    local map="$1"
-    rm -rf "$out/cap_$map"
-    ./play --config-dir "$config" --replay "$out/$map.ubreplay" --capture "$out/cap_$map" \
-        --capture-view third --capture-hud video --capture-track "$here/feature_$map.track" \
-        --capture-from "$2" --capture-to "$3"
-    python3 tools/capture/mux.py "$out/cap_$map" "$out/$map.mp4"
+    local map="$1" name="$2"
+    rm -rf "$out/cap_$name"
+    ./play --config-dir "$config" --replay "$out/$map.ubreplay" --capture "$out/cap_$name" \
+        --capture-hud "$5" --capture-track "$here/feature_$name.track" \
+        --capture-from "$3" --capture-to "$4" "${@:6}"
+    python3 tools/capture/mux.py "$out/cap_$name" "$out/$name.mp4"
 }
 
 run dangerous_crossing_t2 42000 \
@@ -78,7 +75,7 @@ run dangerous_crossing_t2 42000 \
 expect dangerous_crossing_t2 'flag t_ms=39780 kind=grabbed agent="bot_light"'
 expect dangerous_crossing_t2 \
     'kill t_ms=39950 killer="bot_light" victim="bot_light" weapon=none cause=environment'
-capture dangerous_crossing_t2 39000 40500
+capture dangerous_crossing_t2 dangerous_crossing_t2 39000 40500 video --capture-view third
 
 run raindance_t1 26000 \
     --agent "suit=heavy,team=2,x=-153152,y=223590,yaw=54.5,slot=4,weapons=$hw;mortar;none" \
@@ -86,7 +83,7 @@ run raindance_t1 26000 \
 expect raindance_t1 \
     'kill t_ms=23740 killer="bot_heavy" victim="bot_light" weapon=mortar cause=explosion'
 expect_no_grab raindance_t1
-capture raindance_t1 22200 24600
+capture raindance_t1 raindance_t1 22200 24600 video --capture-view third
 
 medium_actions=(--do "@:look:90,0@0" --do "@:throw@10000" --do "@:look:0,0@10700"
     --do "@:move:f:6000@10800")
@@ -148,6 +145,6 @@ run katabatic_ta 74000 --armor 25 \
 expect katabatic_ta \
     'kill t_ms=71970 killer="bot_heavy" victim="bot_light" weapon=mine_explosive cause=explosion'
 expect_no_grab katabatic_ta
-capture katabatic_ta 68800 72700
+capture katabatic_ta katabatic_ta 68800 72700 video --capture-view third
 
 python3 tools/clip_edit/edit.py "$here/feature_edit.json" "$out/feature.mp4"
