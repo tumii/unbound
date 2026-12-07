@@ -11,16 +11,16 @@ All times are recording ms of that replay.
 |---|---|---|---|
 | 02 | tumi swings imot round on a 13.8 m tether hooked to imot; the rope wraps the pillar at 499800; revolutions complete at 503200 and 505200 | 498600–506100 | 7.50 s |
 | 03 | imot does donuts round the small orb at (-64.98, -178.54, 9.05) m, the rope lets go between 1577380 and 1577480 and imot is flung north at about 44 m/s | 1574000–1579400 | 5.40 s |
-| 04 shot 1 | imot's highest rubber jump: onto the patch at (45.2, -165.2, 3.8) m at 82 m/s, lowest at 165660, climbing; 400 % after the bounce (`shenanigans.track`) | 164400–172000 | 3.46 s |
-| 04 shot 2 | imot's first person with the ego HUD (`shenanigans_pov.track`): he throws a rubber grenade at 86760, its patch kicks him at 87380 at (35.5, 17.7, 6.8) m from (42.4, 21.7, −21.3) to (67.0, 33.9, 18.2) m/s, horizontal speed up to 75.1 m/s | 85960–88200 | 2.24 s |
-| 04 shot 3 | a fixed ground eye on that catapult (`shenanigans_ground.track`) | 87000–89000 | 2.00 s |
+| 04 shot 1 | imot's highest rubber jump: onto the patch at (45.2, -165.2, 3.8) m at 82 m/s, lowest at 165660, climbing; 400 % after the bounce (`shenanigans.track`) | 164400–172000 | 3.50 s |
+| 04 shot 2 | imot's first person with the ego HUD (`shenanigans_pov.track`): he throws a rubber grenade at 86760, its patch kicks him at 87380 at (35.5, 17.7, 6.8) m from (42.4, 21.7, −21.3) to (67.0, 33.9, 18.2) m/s, horizontal speed up to 75.1 m/s | 85960–88200 | 2.25 s |
+| 04 shot 3 | a fixed ground eye on that catapult (`shenanigans_ground.track`) | 87000–89000 | 2.01 s |
 | 05 | merry-go-round: tumi hooked to hendrik, hendrik to imot, imot to tumi, inside x [-117, -97] m, y [52, 75] m | 669540–675040 | 5.50 s |
 
-04's shot 1 length: 164400–166400 at 100 % is 2000 ms, the 400 ms ramp to 400 % averages 250 % and gives 160 ms, 166800–172000 at 400 % gives 1300 ms: 3460 ms. Shots 2 and 3 run at 100 %. The section is about 7.70 s (3460 + 2240 + 2000); the edit list's `out_ms` are these predicted lengths and are cut to the measured ones (`ffprobe`, floor to 10 ms) once rendered.
+04's shot 1 length: 164400–166400 at 100 % is 2000 ms, the 400 ms ramp to 400 % averages 250 % and gives 160 ms, 166800–172000 at 400 % gives 1300 ms: 3460 ms by the rule. Shots 2 and 3 run at 100 %. The renders measure 3.500000, 2.250000 and 2.016667 s (`ffprobe`), and the edit list's `out_ms` are these floored to 10 ms: 3500, 2250 and 2010. The section is 7.76 s (3500 + 2250 + 2010).
 
 04's ground eye: E_xy = K + 40 m · n + 20 m · d, with K = (35500, 17700) mm the kick point, d = (0.892, 0.451) the unit horizontal direction after the kick and n = (−0.451, 0.892) its left normal: (35300, 62400) mm. The ground there, measured as the trace z of a medium spawned without z at E_xy (`scene_replay --map ubd_drop --until 200 --trace`), is 8292; the eye is 2500 mm above it, z 10792. If the still at 87380 shows imot hidden by terrain or a structure, E moves by 20 m along d, not up.
 
-Predicted length of `final/04.mp4`: logo 2000 + 3 × title 1500 + ad 4000 + feature 7930 + gameplay 6170 + shenanigans 7700 − 7 × fade 300 = 30200 ms, inside 28000–32000. To be recomputed from the measured section lengths.
+Expected length of `final/04.mp4` from the measured section lengths: logo 2000 + 3 × title 1500 + ad 4000 + feature 7933 + gameplay 6580 + shenanigans 7760 − 7 × fade 300 = 30673 ms, inside 28000–32000. Assembled with the earlier rule-based lengths it measured 30232 ms.
 
 ## Capture lines
 
@@ -37,7 +37,7 @@ Each opens a hidden window and needs a display. `R` is `replays/20261202-214646-
 
 ## Stills
 
-Frame numbers are 0-based frames of the finished mp4s, round(fraction × frame count) for the rendered counts 451 (02), 331 (05) and 325 (03). 04's frames are from the predicted shot lengths (3460, 2240 and 2000 ms) and are not yet checked against a render. Run from the repo root.
+Frame numbers are 0-based frames of the finished mp4s, round(fraction × frame count) for the rendered counts 451 (02), 331 (05) and 325 (03). 04's frames are from the measured shot lengths (3500, 2250 and 2010 ms; shots 2 and 3 start at frames 210 and 345) and are not yet checked against a render. Run from the repo root.
 
 ```sh
 still() { O=generated/advent/$1; mkdir -p "$O/stills"; ffmpeg -v error -y -i "$O/shenanigans.mp4" -vf "select=eq(n\,$2)" -frames:v 1 "$O/stills/shenanigans_$3.png"; }
@@ -51,9 +51,9 @@ still 03 276 03_flung
 still 04 69 01_bounce
 still 04 77 02_bounce
 still 04 86 03_bounce
-still 04 256 05_throw
-still 04 293 06_kick_pov
-still 04 365 07_kick_ground
+still 04 258 05_throw
+still 04 295 06_kick_pov
+still 04 368 07_kick_ground
 still 05 33 01_merry_go_round
 still 05 166 02_merry_go_round
 still 05 298 03_merry_go_round
