@@ -17,8 +17,9 @@ GLYPHS = [c for c in a.CHARS if c != " "]
 ASCENDING = "bdfhkl"
 DESCENDING = "gjpqy"
 X_HEIGHT = "acemnorsuvwxz"
-UNSUPPORTED = ("G", "A", "1", ",", "", "ab")
+UNSUPPORTED = ("G", "A", ";", ",", "", "ab")
 REFINED = "efgjlrsy"
+DIGITS = "0123456789"
 def placed_points(ch, tf):
     return make_logo.apply_transform(a.glyph_points(ch), tf)
 
@@ -94,7 +95,10 @@ class GlyphTest(unittest.TestCase):
             self.assertAlmostEqual(a.glyph_width(ch), 0.75 * a.W, msg=ch)
         for ch in "mw":
             self.assertAlmostEqual(a.glyph_width(ch), 2 * a.W, msg=ch)
-        special = set("i.jlsfrtmw ")
+        self.assertAlmostEqual(a.glyph_width("-"), 0.6 * a.W)
+        self.assertGreaterEqual(a.glyph_width("1"), 0.0)
+        self.assertLessEqual(a.glyph_width("1"), a.W)
+        special = set("i.jlsfrtmw -1")
         for ch in a.CHARS:
             if ch not in special:
                 with self.subTest(ch=ch):
@@ -235,6 +239,45 @@ class GlyphTest(unittest.TestCase):
         self.assertAlmostEqual(pieces[0][1][0], 0.0)
         self.assertAlmostEqual(pieces[0][1][1], 0.0)
 
+    def test_digits_stay_on_or_above_the_baseline(self):
+        for ch in DIGITS:
+            with self.subTest(ch=ch):
+                for _, y in a.glyph_points(ch):
+                    self.assertGreaterEqual(y, -a.ASCENDER - EPS)
+                    self.assertLessEqual(y, EPS)
+
+    def test_digits_reach_the_ascender_line_and_the_baseline(self):
+        for ch in DIGITS:
+            ys = [y for _, y in a.glyph_points(ch)]
+            with self.subTest(ch=ch):
+                self.assertTrue(any(abs(y + a.ASCENDER) <= make_logo.SAMPLE_STEP for y in ys))
+                self.assertTrue(any(abs(y) <= make_logo.SAMPLE_STEP for y in ys))
+
+    def test_digits_use_only_the_two_radii(self):
+        for ch in DIGITS:
+            for arc in arcs(ch):
+                with self.subTest(ch=ch):
+                    self.assertTrue(
+                        abs(arc[2] - a.R) < EPS or abs(arc[2] - a.SMALL_R) < EPS, arc[2]
+                    )
+
+    def test_digit_widths(self):
+        for ch in "023456789":
+            self.assertAlmostEqual(a.glyph_width(ch), a.W, msg=ch)
+        self.assertAlmostEqual(a.glyph_width("1"), a.ONE_WIDTH)
+
+    def test_dash_is_one_line_at_half_x_height(self):
+        pieces = a.glyph_pieces("-")
+        self.assertEqual(len(pieces), 1)
+        kind, start, end = pieces[0]
+        self.assertEqual(kind, "line")
+        self.assertAlmostEqual(start[0], 0.0)
+        self.assertAlmostEqual(start[1], -a.W / 2)
+        self.assertAlmostEqual(end[0], 0.6 * a.W)
+        self.assertAlmostEqual(end[1], -a.W / 2)
+        self.assertAlmostEqual(a.glyph_width("-"), 0.6 * a.W)
+        self.assertAlmostEqual(a.DASH_WIDTH, 0.6 * a.W)
+
     def test_logo_letters_equal_make_logo(self):
         for ch in "onubdU":
             self.assertEqual(a.glyph_pieces(ch), make_logo.glyph_pieces(ch), ch)
@@ -257,6 +300,10 @@ class CheckTextTest(unittest.TestCase):
         for text in ("unbound U", "grab a flag", "... and shenanigans", "U", "."):
             self.assertIsNone(a.check_text(text), text)
 
+    def test_digits_and_dash_are_supported(self):
+        for text in ("2013", "- tumi", "0123456789", "in 2013."):
+            self.assertIsNone(a.check_text(text), text)
+
     def test_empty(self):
         self.assertEqual(a.check_text(""), "empty text")
 
@@ -270,7 +317,7 @@ class CheckTextTest(unittest.TestCase):
     def test_unsupported_names_the_first_offender(self):
         self.assertEqual(a.check_text("aGb"), "unsupported character 'G'")
         self.assertEqual(a.check_text("Grab"), "unsupported character 'G'")
-        self.assertEqual(a.check_text("a1,"), "unsupported character '1'")
+        self.assertEqual(a.check_text("a,b"), "unsupported character ','")
 
 
 class LayoutTest(unittest.TestCase):
@@ -333,7 +380,10 @@ class LayoutTest(unittest.TestCase):
                 items, _ = raw_layout(l + r)
                 gap = min_gap(raw_points(l, items[0][1][0]), raw_points(r, items[1][1][0]))
                 with self.subTest(pair=l + r):
-                    self.assertAlmostEqual(gap, a.LETTER_GAP, delta=1e-6)
+                    if l + r in (".-", "-."):
+                        self.assertGreater(gap, a.LETTER_GAP)
+                    else:
+                        self.assertAlmostEqual(gap, a.LETTER_GAP, delta=1e-6)
 
     def test_third_glyph_keeps_the_gap_to_both_earlier_glyphs(self):
         for text in ("f.i", "rri", "ljl", "r.l", "f.j", "yjy", "eli"):
@@ -344,6 +394,17 @@ class LayoutTest(unittest.TestCase):
                 self.assertGreaterEqual(g0, a.LETTER_GAP - EPS)
                 self.assertGreaterEqual(g1, a.LETTER_GAP - EPS)
                 self.assertAlmostEqual(min(g0, g1), a.LETTER_GAP, delta=1e-6)
+
+    def test_each_digit_of_2013_is_letter_gap_from_the_earlier_digits(self):
+        items, _ = raw_layout("2013")
+        pts = [raw_points(ch, x) for ch, (x, _, _) in items]
+        self.assertEqual([ch for ch, _ in items], list("2013"))
+        for i in range(1, len(pts)):
+            with self.subTest(index=i):
+                gaps = [min_gap(pts[j], pts[i]) for j in range(i)]
+                for g in gaps:
+                    self.assertGreaterEqual(g, a.LETTER_GAP - EPS)
+                self.assertAlmostEqual(min(gaps), a.LETTER_GAP, delta=1e-6)
 
 
 if __name__ == "__main__":

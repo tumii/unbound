@@ -23,13 +23,12 @@ Every join after the logo is a `fade_ms` fade through black (7 joins).
 
 ```
 length = logo_ms + 3 * title_ms + ad_ms + feature + gameplay + shenanigans - 7 * fade_ms
-       = 6900 ms + sections          (with the committed timing)
+       = 8400 ms + sections          (with the committed timing)
 ```
 
 ## The series
 
-`series.json` holds the timing (`logo_ms` 2000, `logo_hold_ms` 300, `logo_fade_ms` 1000, `title_ms` 1500, `ad_ms` 2500, `fade_ms` 300), the ad text and one entry per video.
-The ad text is a placeholder; changing it is one string.
+`series.json` holds the timing (`logo_ms` 2000, `logo_hold_ms` 300, `logo_fade_ms` 1000, `title_ms` 1500, `ad_ms` 4000, `fade_ms` 300), the ad text and one entry per video.
 The timing needs `logo_hold_ms + logo_fade_ms + fade_ms < logo_ms`.
 
 `logo_from` is the glow colour the logo starts in; it fades to the unbound green.
@@ -43,8 +42,22 @@ The videos take them in this order, then the cycle repeats.
 | 04 | `deep.effect` | spot an enemy | rail a friend | ... and shenanigans |
 | 05 | `deep.player` | protect yourself | outlast a friend | ... and shenanigans |
 
-Titles use the alphabet of `tools/logo/make_title.py` (lowercase a to z, `.` and space).
+Titles and the ad use the alphabet of `tools/logo/alphabet.py` (lowercase a to z, 0 to 9, `.`, `-`, space and the logo's capital `U`).
 Videos 3 to 5 are assembled with the same command once their feature, gameplay and shenanigans section files exist (`<section>.mp4`, or the file the video's `"sections"` names).
+
+### The ad card
+
+The video ends on the ad card, shown for `ad_ms` (4000 ms).
+`"ad"` holds its text: `heading` (a non-empty string), `lines` (one or more non-empty strings) and `signature` (a string, `""` for none).
+`tools/logo/make_ad.py` draws it: the heading in the title cards' size, centred in the upper part of the frame; under it the lines in a smaller size, left-aligned and centred as a block; the signature in that smaller size under the last line, its right edge on the block's right edge.
+The smaller size shrinks until the widest line fits 85 % of the frame width, so a long line makes all lines smaller.
+
+Render the card alone to check it at both frame sizes:
+
+```sh
+python3 tools/logo/make_ad.py generated/advent/ad_check/ad_1080.png --heading Unbound --line "is a prototype based on my 2013 design docs." --line "playtests will happen regularly in december." --line "stay tuned." --signature "- tumi"
+python3 tools/logo/make_ad.py generated/advent/ad_check/ad_720.png --size 1280x720 --heading Unbound --line "is a prototype based on my 2013 design docs." --line "playtests will happen regularly in december." --line "stay tuned." --signature "- tumi"
+```
 
 ### Picking a section file
 
@@ -77,5 +90,5 @@ The frame number at 60 fps is `round(t_ms * 60 / 1000)`. Extract with
 | logo green | `(logo_hold_ms + logo_fade_ms + logo_ms - fade_ms) / 2` = 1500 ms | the logo in green |
 | title 1, 2, 3 | middle of the clip | the title with "in unbound" under it |
 | feature, gameplay, shenanigans | middle of the clip | the section |
-| ad | middle of the clip | "coming soon" |
+| ad | middle of the clip | the ad card: "Unbound", three lines, "- tumi" |
 | fade 1 to 7 | `start_k + fade_ms / 2` for k = 2 to 8 | dark |

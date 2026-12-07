@@ -1,12 +1,14 @@
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-r"""The lowercase unbound alphabet: the centre lines of a-z, the period and the logo's capital U
-in make_logo's letter space and piece format, and the layout of one line of text.
+r"""The lowercase unbound alphabet: the centre lines of a-z, the digits 0-9, the period, the
+dash and the logo's capital U in make_logo's letter space and piece format, and the layout of one
+line of text.
 
 Letter space: baseline at y = 0, x-height at y = -W, ascender top at y = -ASCENDER, descender
 bottom at y = DESCENDER, x from 0 to the glyph's advance box width; SVG y grows downwards. Every
 glyph is built from the logo's own parts: curves of exactly two radii, R (the logo's "o") and
-SMALL_R (the foot of the loadouts icon's "l"), straight stems and round caps. Glyphs are placed by
+SMALL_R (the foot of the loadouts icon's "l"), straight stems and round caps. The digits are
+lining figures: each stands on the baseline and rises to the ascender line. Glyphs are placed by
 equidistant kerning: every glyph sits LETTER_GAP (centre line to centre line) from the glyphs
 before it in its word.
 """
@@ -27,14 +29,21 @@ SMALL_R = 0.3 * W
 DESCENDER = W
 LETTER_GAP = 0.42 * W
 SPACE = 0.6 * W
-CHARS = "abcdefghijklmnopqrstuvwxyzU. "
+CHARS = "abcdefghijklmnopqrstuvwxyzU.-0123456789 "
 
 LOGO_LETTERS = "onubdU"
 DOT_Y = -1.5 * W
 TAIL_Y = DESCENDER - R
+DASH_WIDTH = 0.6 * W
+ONE_WIDTH = 0.4 * W
+TOP_Y = -(ASCENDER - R)
+SMALL_TOP_Y = -(ASCENDER - SMALL_R)
+SMALL_LOW_Y = -(W + SMALL_R)
+OPEN_END = 0.75 * math.pi
 
 _WIDTHS = {"i": 0.0, ".": 0.0, "j": SMALL_R, "l": SMALL_R, "s": 2 * SMALL_R, "f": 0.75 * W,
-           "r": 0.75 * W, "t": 0.75 * W, "m": 2 * W, "w": 2 * W, " ": SPACE}
+           "r": 0.75 * W, "t": 0.75 * W, "m": 2 * W, "w": 2 * W, " ": SPACE,
+           "-": DASH_WIDTH, "1": ONE_WIDTH}
 
 
 def _line(x0, y0, x1, y1):
@@ -61,6 +70,25 @@ def _tail(stem_top):
     r"""\brief The descending right stem of "g" and "y" from y = stem_top, with its hook to the
     left, a half circle of radius R that bottoms out at y = DESCENDER."""
     return [_line(W, stem_top, W, TAIL_Y), _arc(R, TAIL_Y, R, 0.0, math.pi)]
+
+
+def _two():
+    r"""\brief The pieces of "2": the top half circle of radius R about (R, TOP_Y), continued
+    clockwise to the point where the straight line to the baseline's left end (0, 0) leaves it
+    as a tangent, that line, and the foot along the baseline to (W, 0)."""
+    reach = math.hypot(R, TOP_Y)
+    along = math.sqrt(reach * reach - R * R)
+    heading = math.atan2(TOP_Y, R) + math.asin(R / reach)
+    tx, ty = along * math.cos(heading), along * math.sin(heading)
+    end = 2 * math.pi + math.atan2(ty - TOP_Y, tx - R)
+    return [_arc(R, TOP_Y, R, math.pi, end), _line(tx, ty, 0.0, 0.0), _line(0.0, 0.0, W, 0.0)]
+
+
+def _low_bowl():
+    r"""\brief The lower bowl "3" and "5" share: the circle of radius R about (R, -R) from its
+    top (R, -W) clockwise over the right side and the bottom to the open end at angle
+    OPEN_END, on the lower left."""
+    return [_arc(R, -R, R, 1.5 * math.pi, 2 * math.pi + OPEN_END)]
 
 
 _PIECES = {
@@ -104,6 +132,29 @@ _PIECES = {
     "y": lambda: make_logo.glyph_pieces("u") + _tail(-R),
     "z": lambda: [_line(0.0, -W, W, -W), _line(W, -W, 0.0, 0.0), _line(0.0, 0.0, W, 0.0)],
     ".": lambda: [_dot(0.0, 0.0)],
+    "-": lambda: [_line(0.0, -R, DASH_WIDTH, -R)],
+    "0": lambda: [_arc(R, TOP_Y, R, math.pi, 2 * math.pi), _line(W, TOP_Y, W, -R),
+                  _arc(R, -R, R, 0.0, math.pi), _line(0.0, -R, 0.0, TOP_Y)],
+    "1": lambda: [_line(0.0, -ASCENDER + ONE_WIDTH, ONE_WIDTH, -ASCENDER),
+                  _line(ONE_WIDTH, -ASCENDER, ONE_WIDTH, 0.0)],
+    "2": _two,
+    "3": lambda: [_arc(R, SMALL_TOP_Y, SMALL_R, 1.25 * math.pi, 2 * math.pi),
+                  _line(R + SMALL_R, SMALL_TOP_Y, R + SMALL_R, SMALL_LOW_Y),
+                  _arc(R, SMALL_LOW_Y, SMALL_R, 0.0, 0.5 * math.pi)] + _low_bowl(),
+    "4": lambda: [_line(0.75 * W, 0.0, 0.75 * W, -ASCENDER), _line(0.75 * W, -ASCENDER, 0.0, -R),
+                  _line(0.0, -R, W, -R)],
+    "5": lambda: [_line(W, -ASCENDER, 0.0, -ASCENDER), _line(0.0, -ASCENDER, 0.0, -W),
+                  _line(0.0, -W, R, -W)] + _low_bowl(),
+    "6": lambda: _bowl() + [_line(0.0, -R, 0.0, TOP_Y),
+                            _arc(R, TOP_Y, R, math.pi, 1.5 * math.pi + math.pi / 6)],
+    "7": lambda: [_line(0.0, -ASCENDER, W, -ASCENDER), _line(W, -ASCENDER, SMALL_R, 0.0)],
+    "8": lambda: make_logo.circle_pieces(R, -R, R) + [
+        _arc(R, SMALL_TOP_Y, SMALL_R, math.pi, 2 * math.pi),
+        _line(R + SMALL_R, SMALL_TOP_Y, R + SMALL_R, SMALL_LOW_Y),
+        _arc(R, SMALL_LOW_Y, SMALL_R, 0.0, math.pi),
+        _line(R - SMALL_R, SMALL_LOW_Y, R - SMALL_R, SMALL_TOP_Y)],
+    "9": lambda: make_logo.circle_pieces(R, TOP_Y, R) + [
+        _line(W, TOP_Y, W, -R), _arc(R, -R, R, 0.0, 0.5 * math.pi + math.pi / 6)],
     " ": lambda: [],
 }
 
@@ -126,7 +177,18 @@ def glyph_pieces(ch):
     bottom, to the left side); "f" and "r" carry an arc of radius R from angle pi
     to 5 pi / 3 (30 degrees past the top); "f"'s crossbar at y = -W runs from x = 0 to x = R;
     "e" is the arc of "c" plus one straight line from that arc's upper end to the point of the
-    bowl's left side at y = -W / 3."""
+    bowl's left side at y = -W / 3.
+    Digits "0"-"9": arcs of radius R or SMALL_R only (within 1e-9); every sample has
+    -ASCENDER <= y <= 0 and 0 <= x <= glyph_width(d) (within 1e-9); each digit has a sample within
+    SAMPLE_STEP of y = -ASCENDER and one within SAMPLE_STEP of y = 0. "0" is an upright oval, two
+    half circles of radius R joined by stems; "1" is a stem at x = ONE_WIDTH with a straight flag
+    rising to its top from (0, -ASCENDER + ONE_WIDTH); "2" is _two; "3" is a narrow upper bowl of
+    radius SMALL_R over the open lower bowl of radius R, "5" a top bar and a stem with a square
+    corner into that same lower bowl; "4" is a stem at x = 0.75 W, a diagonal from its top to
+    (0, -R) and a crossbar at y = -R; "6" is the bowl of "o" with a stem that hooks to the right
+    at the ascender line, "9" the same turned half round; "7" is a top bar and a diagonal to
+    (SMALL_R, 0); "8" is the bowl of "o" carrying an upright oval of radius SMALL_R.
+    "-" is exactly one line piece from (0, -W/2) to (0.6 W, -W/2)."""
     if ch in LOGO_LETTERS and len(ch) == 1:
         return make_logo.glyph_pieces(ch)
     return _PIECES[ch]()
@@ -134,8 +196,9 @@ def glyph_pieces(ch):
 
 def glyph_width(ch):
     r"""\brief The advance box width of `ch`: 0 for "i", "."; SMALL_R for "j", "l"; 2 SMALL_R
-    for "s"; 0.75 W for "f", "r", "t"; 2 W for "m", "w"; SPACE for " "; W for every other char
-    of CHARS.
+    for "s"; 0.75 W for "f", "r", "t"; 2 W for "m", "w"; SPACE for " "; 0.6 W for "-";
+    ONE_WIDTH (0.4 W, the reach of its flag left of the stem) for "1"; W for every other char of
+    CHARS, so for "0" and "2"-"9".
     \pre ch is one character of CHARS; anything else raises KeyError."""
     if len(ch) != 1 or ch not in CHARS:
         raise KeyError(ch)
@@ -156,7 +219,8 @@ def check_text(text):
     r"""\brief None when `text` can be laid out, else the first violation as a message.
     \detail Checked in this order: "" -> "empty text"; a first or last char " " -> "leading or
     trailing space"; the first char, left to right, not in CHARS -> "unsupported character
-    '<c>'" (so "Grab" -> "unsupported character 'G'"; "U" is supported)."""
+    '<c>'" (so "Grab" -> "unsupported character 'G'" and "a,b" -> "unsupported character ','";
+    "U", the digits and "-" are supported)."""
     if text == "":
         return "empty text"
     if text[0] == " " or text[-1] == " ":
@@ -209,7 +273,9 @@ def layout(text, origin_x, baseline_y):
     the word's earlier glyphs) + LETTER_GAP.
     Consequences: inside a word the smallest sampled centre-line distance from a glyph to all
     earlier glyphs of its word is LETTER_GAP (within 1e-6), so the clear gap is
-    LETTER_GAP - STROKE (4.6); "unbound" is placed at origin_x + i * (W + LETTER_GAP) within
+    LETTER_GAP - STROKE (4.6); the one exception is a glyph with no sample within LETTER_GAP
+    vertically of the earlier glyphs, which among two-glyph words is only "-" beside "."
+    (".-", "-."): it takes the box rule and sits farther away than LETTER_GAP. "unbound" is placed at origin_x + i * (W + LETTER_GAP) within
     i * 0.005 + 0.005 (kerning works on samples, each kerned glyph loses at most 0.005 of
     the exact distance, and the transform text rounds x to two decimals), and its total is
     7 W + 6 LETTER_GAP = 285.6 within 0.035.

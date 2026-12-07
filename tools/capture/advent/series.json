@@ -1,6 +1,10 @@
 {
-  "timing": {"logo_ms": 2000, "logo_hold_ms": 300, "logo_fade_ms": 1000, "title_ms": 1500, "ad_ms": 2500, "fade_ms": 300},
-  "ad": {"text": "coming soon", "tagline": ""},
+  "timing": {"logo_ms": 2000, "logo_hold_ms": 300, "logo_fade_ms": 1000, "title_ms": 1500, "ad_ms": 4000, "fade_ms": 300},
+  "ad": {"heading": "Unbound",
+         "lines": ["is a prototype based on my 2013 design docs.",
+                   "playtests will happen regularly in december.",
+                   "stay tuned."],
+         "signature": "- tumi"},
   "videos": {
     "02": {"logo_from": "core.effect", "titles": ["grab a flag", "midair a friend", "... and shenanigans"]},
     "03": {"logo_from": "core.player", "titles": ["stop a capper", "lance a friend", "... and shenanigans"],

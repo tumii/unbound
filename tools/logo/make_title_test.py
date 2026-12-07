@@ -74,7 +74,7 @@ class TitleLayoutTest(unittest.TestCase):
                     self.assertLessEqual(tg["bottom"], height)
 
     def test_size_is_checked_before_text(self):
-        for args in (("Grab", "", 63, 1080), ("a", "in 1", 1920, 63), (LONG, "", 63, 63)):
+        for args in (("Grab", "", 63, 1080), ("a", "in ,", 1920, 63), (LONG, "", 63, 63)):
             with self.subTest(args=args):
                 with self.assertRaises(ValueError) as cm:
                     t.title_layout(*args)
@@ -117,8 +117,8 @@ class TitleLayoutTest(unittest.TestCase):
 
     def test_bad_tagline_message(self):
         with self.assertRaises(ValueError) as cm:
-            t.title_layout("grab", "in 1", 1920, 1080)
-        self.assertEqual(str(cm.exception), "tagline: unsupported character '1'")
+            t.title_layout("grab", "in ,", 1920, 1080)
+        self.assertEqual(str(cm.exception), "tagline: unsupported character ','")
 
     def test_title_too_wide_message(self):
         w = visible(t.title_layout(LONG, "", 8000, 1080)["title"])
@@ -138,8 +138,8 @@ class TitleLayoutTest(unittest.TestCase):
 
     def test_check_order(self):
         cases = (
-            (("Grab", "in 1", 1920, 1080), "unsupported character 'G'"),
-            ((LONG, "in 1", 1920, 1080), "tagline: unsupported character '1'"),
+            (("Grab", "in ,", 1920, 1080), "unsupported character 'G'"),
+            ((LONG, "in ,", 1920, 1080), "tagline: unsupported character ','"),
             ((LONG, LONG_TAG, 1920, 1080), "title is "),
         )
         for args, prefix in cases:
@@ -204,6 +204,25 @@ class TitleSvgTest(unittest.TestCase):
         with self.assertRaises(ValueError) as cm:
             t.title_svg("aGb", "", 1920, 1080)
         self.assertEqual(str(cm.exception), "unsupported character 'G'")
+
+
+class LineHelpersTest(unittest.TestCase):
+    def test_line_box_and_line_svg_are_public(self):
+        self.assertTrue(callable(t.line_box))
+        self.assertTrue(callable(t.line_svg))
+        self.assertFalse(hasattr(t, "_line_box"))
+        self.assertFalse(hasattr(t, "_line_svg"))
+
+    def test_line_box_keys_and_edges(self):
+        x, baseline, scale, total = 100.0, 500.0, 2.5, 40.0
+        box = t.line_box(x, baseline, scale, total)
+        self.assertEqual(set(box), {"x", "baseline", "left", "right", "top", "bottom"})
+        self.assertAlmostEqual(box["x"], x)
+        self.assertAlmostEqual(box["baseline"], baseline)
+        self.assertAlmostEqual(box["left"], x - make_logo.STROKE / 2 * scale)
+        self.assertAlmostEqual(box["right"], x + (total + make_logo.STROKE / 2) * scale)
+        self.assertAlmostEqual(box["top"], baseline + t.BOX_TOP * scale)
+        self.assertAlmostEqual(box["bottom"], baseline + t.BOX_BOTTOM * scale)
 
 
 class MainTest(unittest.TestCase):

@@ -24,8 +24,9 @@ ASSET_NAMES = ("logo_from", "logo", "title_1", "title_2", "title_3", "ad")
 def valid_series():
     return {
         "timing": {"logo_ms": 2000, "logo_hold_ms": 300, "logo_fade_ms": 1000, "title_ms": 1500,
-                   "ad_ms": 2500, "fade_ms": 300},
-        "ad": {"text": "coming soon", "tagline": ""},
+                   "ad_ms": 4000, "fade_ms": 300},
+        "ad": {"heading": "Unbound", "lines": ["stay tuned in 2013.", "more soon."],
+               "signature": "- tumi"},
         "videos": {"02": {"logo_from": "core.effect", "titles": ["a", "b", "c"]}},
     }
 
@@ -91,6 +92,62 @@ class LoadSeriesTest(unittest.TestCase):
         self.assertEqual(
             self.error(self.mutated(lambda s: s["ad"].update(x=1))), "ad: unknown key 'x'"
         )
+
+    def test_ad_without_signature_text_is_accepted(self):
+        series = self.mutated(lambda s: s["ad"].update(signature="", lines=["one"]))
+        self.assertEqual(assemble.load_series(self.write(series)), series)
+
+    def test_ad_violations_give_their_messages(self):
+        heading = "ad: heading must be a non-empty string"
+        lines = "ad: lines must be a non-empty list of non-empty strings"
+        signature = "ad: signature must be a string"
+        cases = (
+            (lambda ad: ad.update(heading=""), heading),
+            (lambda ad: ad.update(heading=3), heading),
+            (lambda ad: ad.update(lines=[]), lines),
+            (lambda ad: ad.update(lines="one"), lines),
+            (lambda ad: ad.update(lines=["a", ""]), lines),
+            (lambda ad: ad.update(lines=["a", 1]), lines),
+            (lambda ad: ad.update(signature=None), signature),
+            (lambda ad: ad.update(signature=["x"]), signature),
+            (lambda ad: ad.pop("heading"), "ad: heading is required"),
+            (lambda ad: ad.pop("lines"), "ad: lines is required"),
+            (lambda ad: ad.pop("signature"), "ad: signature is required"),
+            (lambda ad: ad.update(text="coming soon"), "ad: unknown key 'text'"),
+            (lambda ad: ad.update(tagline=""), "ad: unknown key 'tagline'"),
+        )
+        for fn, message in cases:
+            with self.subTest(message=message):
+                self.assertEqual(self.error(self.mutated(lambda s: fn(s["ad"]))), message)
+
+    def test_ad_checks_heading_then_lines_then_signature(self):
+        def all_bad(ad):
+            ad.update(heading="", lines=[], signature=1)
+
+        def lines_and_signature_bad(ad):
+            ad.update(lines=[], signature=1)
+
+        self.assertEqual(
+            self.error(self.mutated(lambda s: all_bad(s["ad"]))),
+            "ad: heading must be a non-empty string",
+        )
+        self.assertEqual(
+            self.error(self.mutated(lambda s: lines_and_signature_bad(s["ad"]))),
+            "ad: lines must be a non-empty list of non-empty strings",
+        )
+
+    def test_bad_ad_is_reported_before_a_bad_video(self):
+        def both(s):
+            s["ad"]["heading"] = ""
+            s["videos"]["02"]["logo_from"] = "red"
+
+        self.assertEqual(
+            self.error(self.mutated(both)), "ad: heading must be a non-empty string"
+        )
+
+    def test_ad_text_is_not_checked_against_the_alphabet(self):
+        series = self.mutated(lambda s: s["ad"].update(heading="GRAB", lines=["a;b"]))
+        self.assertEqual(assemble.load_series(self.write(series)), series)
 
     def test_unknown_key_in_a_video(self):
         self.assertEqual(
@@ -532,7 +589,7 @@ class MainTest(unittest.TestCase):
         self.assertEqual(first[first.index("--color") + 1], token)
         self.assertEqual(second[second.index("--still") + 1], str(self.work.resolve() / "logo.png"))
         self.assertNotIn("--color", second)
-        self.assertEqual(names[2:6], ["make_title.py"] * 4)
+        self.assertEqual(names[2:6], ["make_title.py"] * 3 + ["make_ad.py"])
         self.assertIn(str(self.work.resolve() / "ad.png"), tools[5])
 
     def video_with_gameplay_file(self):
@@ -569,6 +626,57 @@ class MainTest(unittest.TestCase):
             self.assertEqual(clips[index]["file"], str(self.sections / f"{section}.mp4"))
         self.assertEqual(list(self.work.iterdir()), [])
         self.assertFalse(self.out.exists())
+
+    def rendered_tools(self, series=None):
+        """Runs main with the tool seam stubbed; returns the render tools' argv after the script."""
+        make_sections(self.sections)
+        real_run = subprocess.run
+        tools = []
+
+        def fake_run(command, *args, **kwargs):
+            if len(command) > 1 and "/tools/" in str(command[1]):
+                tools.append([str(part) for part in command[1:]])
+                return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+            return real_run(command, *args, **kwargs)
+
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(unittest.mock.patch.object(assemble.subprocess, "run", fake_run))
+            if series is not None:
+                stack.enter_context(
+                    unittest.mock.patch.object(assemble, "load_series", return_value=series)
+                )
+            code, _, err = run_main(self.argv())
+        self.assertEqual(code, 0, err)
+        renders = ("make_logo_anim.py", "make_title.py", "make_ad.py")
+        return [t for t in tools if pathlib.Path(t[0]).name in renders]
+
+    @unittest.skipUnless(
+        shutil.which("ffmpeg") and shutil.which("ffprobe"), "needs ffmpeg and ffprobe"
+    )
+    def test_make_ad_gets_heading_lines_and_signature_last(self):
+        ad = assemble.load_series(SERIES_JSON)["ad"]
+        self.assertNotEqual(ad["signature"], "")
+        tools = self.rendered_tools()
+        self.assertEqual(pathlib.Path(tools[-1][0]).name, "make_ad.py")
+        self.assertEqual(sum(pathlib.Path(t[0]).name == "make_ad.py" for t in tools), 1)
+        expected = [str(self.work.resolve() / "ad.png"), "--heading", ad["heading"]]
+        for line in ad["lines"]:
+            expected += ["--line", line]
+        expected += ["--signature", ad["signature"]]
+        self.assertEqual(tools[-1][1:], expected)
+
+    @unittest.skipUnless(
+        shutil.which("ffmpeg") and shutil.which("ffprobe"), "needs ffmpeg and ffprobe"
+    )
+    def test_make_ad_gets_no_signature_when_it_is_empty(self):
+        series = assemble.load_series(SERIES_JSON)
+        series["ad"] = {"heading": "unbound", "lines": ["stay tuned."], "signature": ""}
+        tools = self.rendered_tools(series)
+        self.assertEqual(pathlib.Path(tools[-1][0]).name, "make_ad.py")
+        self.assertEqual(
+            tools[-1][1:],
+            [str(self.work.resolve() / "ad.png"), "--heading", "unbound", "--line", "stay tuned."],
+        )
 
 
 if __name__ == "__main__":
