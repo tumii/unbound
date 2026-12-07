@@ -1,0 +1,7 @@
+# Drop replay 12-02 21:24, agent 0's speed-lance kill on agent 1, 63.6 m/s closing: kill 1283330.
+# Agent 0's first person on the ski run, then a fixed eye 6 m beside and 1 m above the victim,
+# looking level, for the strike at quarter speed.
+pov     @1280330 0
+speed   @1282730 25 ramp 300
+pose    @1283030 eye 29766,-195248,6619 at 35419,-193237,6619 fov 60
+speed   @1283630 100 ramp 300

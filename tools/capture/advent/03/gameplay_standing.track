@@ -1,0 +1,7 @@
+# Drop replay 12-02 21:24, agent 1's speed-lance kill on the standing agent 2, 29.2 m/s: kill 1163700.
+# Agent 1's first person through the jump and the dive, then a fixed eye 6 m beside and 1 m above
+# the victim, looking level, for the strike at quarter speed.
+pov     @1160500 1
+speed   @1163100 25 ramp 300
+pose    @1163400 eye 2123,-28242,12004 at 1080,-22333,12004 fov 60
+speed   @1164000 100 ramp 300
