@@ -2017,7 +2017,7 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   4. Join a live server as a spectator: R hides and shows the HUD; Q does nothing unless you rewind with Left.
 - P-REP-38 Free fly on the move keys. `./play --replay replays/20261202-211148-ubd_drop-client-low.ubreplay` at 1280x720.
 - P-REP-39 Advent shenanigans sections: watch `generated/advent/02/shenanigans.mp4`, `03/`, `04/` and `05/` (rebuild with `tools/capture/advent/shenanigans.sh` from the main checkout; needs a display). Correct: 02 tumi swings imot round twice on a taut tether; 03 imot circles the small orb about four times, then is flung north at about 44 m/s; 04 imot drops onto the rubber patch and climbs to nearly 485 m, the last part at 4x speed; 05 three players spin round each other, each tethered to the next. Wrong: a player out of frame for more than a few frames, or a camera inside the hill or orb. Over-corrected: the camera so far out that the ropes cannot be seen. 04 passes when a static ground-based camera catches the jet-down trail and the bounce itself; the speck-on-sky stretches of the fall and climb are acceptable. Jet trails piling round circling players are by design. If a scene is not the one you remember, the spares are in `tools/capture/advent/SHENANIGANS.md`.
-- P-REP-40 Advent video 2, assembled: watch `generated/advent/final/02.mp4` (rebuild with `python3 tools/capture/advent/assemble.py 02` from the main checkout after `tools/capture/advent/02/feature.sh` and `gameplay.sh`; ASSEMBLY.md). Correct: amber logo 2 s; the title cards "grab a flag", "midair a friend" and "... and shenanigans", each with "in unbound" under it; the three sections, the raindance clips on green ground; "coming soon" to the end; every join dips to black. Wrong: a section cut short, a title clipped, a join that cuts or flashes, brown raindance ground. Over-corrected: dips so long the sections' first or last moments are lost. Known: the joins snap down to black and fade up slowly (ISSUE 26-12-07-02). Decide while watching: titles and ad stay mint green against the amber logo, or take each video's logo colour; "in unbound" sits right-aligned under the title line, which reads the draft's "lower right".
+- P-REP-40 Advent video 2, assembled: watch `generated/advent/final/02.mp4` (rebuild with `python3 tools/capture/advent/assemble.py 02` from the main checkout after `tools/capture/advent/02/feature.sh` and `gameplay.sh`; ASSEMBLY.md). Correct: the logo fade of P-REP-46; the title cards "grab a flag", "midair a friend" and "... and shenanigans", each with "in unbound" under it; the three sections, the raindance clips on green ground; "coming soon" to the end; every join dips to black. Wrong: a section cut short, a title clipped, a join that cuts or flashes, brown raindance ground. Over-corrected: dips so long the sections' first or last moments are lost. Known: the joins snap down to black and fade up slowly (ISSUE 26-12-07-02). Decide while watching: "in unbound" sits right-aligned under the title line, which reads the draft's "lower right".
   1. Follow a player (Keypad 3), press W: the camera flies forward from exactly where it was. Wrong: a snap to another place first, or no movement.
   2. Fly with W/A/S/D, up with Left Shift, down with Space or Left Ctrl, boost with Left Alt. Q and E change the speed and do not fly.
   3. C: back on the same player in the same view, at once.
@@ -2040,6 +2040,21 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Over-corrected: the slow part on dangerous crossing so long the wave seems to hang.
   - Known: the body rebounds far out of the bay (ISSUE 26-12-07-03); the raindance kill reaches through the platform (ISSUE 26-12-07-04); both teams wear the same accents (ISSUE 26-12-07-05).
 - P-REP-43 Denial markers in a replay (1280x720; unphotographed: the scene viewer cannot show replay playback): during P-MOD-89 on the host `/record start`, do (a) and (c), `/record stop`, then `./play --replay replays/<file>`. Correct: green ticks on the timeline at the denial and the clutch return; hovering shows "denied  <joiner> -> <host>  <N> ms  @m:ss" and "clutch return  <host> -> <joiner>  <N> ms  @m:ss" with the same N as the end-screen award. `bazel run //src/unbound/replay:replay_info -- --highlights replays/<file>` lists `kind=flag_denial` and `kind=clutch_return` lines with that margin. Wrong: no tick, a tick at the wrong moment, N differing from the award.
+- P-REP-46 Advent logo fade.
+  - Watch the first 2 s of `generated/advent/final/02.mp4` and `03.mp4`.
+  - Correct:
+    - 02 opens on the logo glowing in CORE's teal effect colour and 03 in CORE's light-blue player colour;
+    - after about 0.3 s the glow blends smoothly over 1 s into the unbound mint green;
+    - the green holds for about 0.4 s before the dip to black into title 1;
+    - the shield and letters do not move or flicker during the blend.
+  - Wrong:
+    - a hard cut between colours;
+    - a dip in brightness half way;
+    - the green never reached before the black dip;
+    - the start colour not matching the faction.
+  - Over-corrected: the start colour shown so briefly that it reads as a flash.
+  - Decide while watching: whether 300 ms hold and 1000 ms fade feel right. The values are `logo_hold_ms` and `logo_fade_ms` in `series.json`; change them and re-run.
+  - Known: 02's CORE teal sits close to the mint, so its fade barely shows; the orange-to-green fade (05) passes a dull khaki for about 0.3 s mid-blend (plain crossfade).
 - P-REP-44 Advent 04 rail renders: watch `generated/advent/04/gameplay_moving.mp4` (the default, about 4.0 s), `gameplay_long.mp4` (3.5 s) and `gameplay_arx.mp4` (6.4 s); rebuild with `tools/capture/advent/04/gameplay.sh` from the main checkout (needs a display; replays from `replays/`).
   - Correct for each: about 2.5 s of the shooter's first person; a slow-down; a cut to an eye behind the victim; the victim's death at quarter speed; the kill feed line naming the railgun.
   - Wrong: the victim out of frame at the kill; a second, sliding figure (the ghost, ISSUE 26-12-06-17).
