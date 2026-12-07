@@ -792,7 +792,9 @@ struct MatchBannerViewer {
             if (own_team) {
                 return MatchBanner{MatchBannerKind::k_round_lost, k_banner_bad_color, "ROUND LOST"};
             }
-            return MatchBanner{MatchBannerKind::k_round_over, k_banner_neutral_color, "ROUND OVER"};
+            return MatchBanner{MatchBannerKind::k_round_over, k_banner_neutral_color,
+                               "ROUND OVER"};  // ISSUE 26-12-07-09 ROUND OVER banner shows in
+                                               // killfeed-HUD captures
         case MatchEventKind::k_match_end:
             if (event.winner_team == 0 && !names_winner) {
                 return MatchBanner{MatchBannerKind::k_match_draw, k_banner_neutral_color,
