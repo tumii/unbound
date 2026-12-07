@@ -13,6 +13,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/projectile_type.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/ended_round.hpp"
 #include "unbound/state/explosion.hpp"
 #include "unbound/state/flag.hpp"
 #include "unbound/state/knowledge.hpp"
@@ -31,6 +32,7 @@ inline constexpr std::size_t k_overview_agent_cap = 64;
 inline constexpr std::size_t k_overview_shot_cap = 128;
 inline constexpr std::size_t k_overview_blast_cap = 32;
 inline constexpr std::size_t k_overview_flag_cap = 8;
+inline constexpr std::size_t k_overview_beam_cap = 64;
 /// \brief Horizontal speed below which an agent's overview heading is reported as (0, 0).
 inline constexpr double k_overview_heading_min_speed_mm_s = 100.0;
 
@@ -76,6 +78,23 @@ struct OverviewBlast {
     friend bool operator==(OverviewBlast const&, OverviewBlast const&) = default;
 };
 
+/// \brief One beam-kind round (isBeamProjectile; today the rail slug), live or ended: from its
+///   fire origin (`start`) to where it is or ended (`end`), whole world millimetres, and its age
+///   at the source's `now` since its spawn tick (negative when spawned after `now`; kept as is).
+///   Drawers fade it by the round's beam window (render::beamTrailAlpha).
+struct OverviewBeam {
+    std::uint64_t round_id = 0;
+    std::int32_t start_x_mm = 0;
+    std::int32_t start_y_mm = 0;
+    std::int32_t end_x_mm = 0;
+    std::int32_t end_y_mm = 0;
+    std::int64_t age_ns = 0;
+    weapon::ProjectileType kind = weapon::ProjectileType::k_rail_slug;
+    std::uint64_t owner = 0;
+    std::uint8_t owner_team = 0;
+    friend bool operator==(OverviewBeam const&, OverviewBeam const&) = default;
+};
+
 /// \brief One flag: where it is now and where its stand is.
 struct OverviewFlag {
     std::int32_t x_mm = 0;
@@ -100,6 +119,7 @@ struct OverviewFrame {
     std::vector<OverviewShot> shots;
     std::vector<OverviewBlast> blasts;
     std::vector<OverviewFlag> flags;
+    std::vector<OverviewBeam> beams;
     friend bool operator==(OverviewFrame const&, OverviewFrame const&) = default;
 };
 
@@ -117,6 +137,9 @@ struct OverviewSource {
     /// The viewing side's knowledge of its enemies, or null for none (every agent shown in full).
     /// Non-owning.
     TeamKnowledge const* knowledge = nullptr;
+    /// Rounds that ended recently (SessionView::ended_rounds, oldest end first); their beam-kind
+    /// entries become beams. Empty (the default) gives beams of live rounds only.
+    std::span<EndedRound const> ended_rounds;
 };
 
 /// \brief Builds the overview of `source` for `map`. Pure.
@@ -137,10 +160,20 @@ struct OverviewSource {
 ///   `infoFor(*knowledge, agent)` = `{0, *}` is left out (it gets no row and does not count
 ///   towards the cap), and one with quarters 1..3 gets `sparse = true`. Agents with nullopt info,
 ///   flags, shots and blasts are unaffected; `sparse` is false with null knowledge.
+///   Beams: first one OverviewBeam per projectile with isBeamProjectile(projectileBody(p)), in
+///   order: start = beamFireOrigin(prev_position, velocity, spawn_timestamp, now), end =
+///   position, age_ns = toNanos(now - spawn_timestamp); then one per `ended_rounds` entry with
+///   isBeamProjectile(weapon::projectile(weapon)) whose id was not emitted from a projectile, in
+///   order: start = muzzle, end = end_position, age_ns = toNanos(now) - toNanos(spawn_tick). Both:
+///   x/y rounded to whole mm, `round_id`, `kind` (the body), `owner`, `owner_team` copied;
+///   truncated to k_overview_beam_cap keeping the first. Beam-kind projectiles also get their
+///   OverviewShot as above. Knowledge does not filter beams. The WorldState overload passes no
+///   ended rounds.
 [[nodiscard]] OverviewFrame buildOverviewFrame(OverviewSource const& source, GameMap const& map);
 
 /// \brief Convenience over a whole authoritative world: `agents`/`projectiles`/`explosions` from
-///   `world`, `now = world.tick`, the given viewer, no knowledge. Same result as the span form.
+///   `world`, `now = world.tick`, the given viewer, no knowledge, no ended rounds. Same result as
+///   the span form.
 [[nodiscard]] OverviewFrame buildOverviewFrame(WorldState const& world, GameMap const& map,
                                                std::optional<std::uint64_t> viewer_agent_id);
 
