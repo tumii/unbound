@@ -1,6 +1,6 @@
 # Advent 04 feature: "Spot an enemy"
 
-`feature.sh` builds `generated/advent/04/feature.mp4`: 1920x1080, 60 fps, four hard-cut clips, about 7.94 s (8.267 s measured with the full turret spotter clip, minus the 330 ms cut from it; to be re-measured by the orchestrator).
+`feature.sh` builds `generated/advent/04/feature.mp4`: 1920x1080, 60 fps, four hard-cut clips, 7.933 s measured.
 The katabatic_ta route light (agent 0, team 1, `routes/katabatic_ta.json`) skis toward team 2's flag. A team-2 medium's wrist laser spots it once, a marker turret once. Each time the team-2 heavy at its flag sees in first person the light's knowledge marker and nameplate appear and the spot callout arrive in chat.
 All numbers come from the probes `generated/probe/advent04-1` to `-3`; `feature.sh` stops with `feature: <scene>: expected '<line>'` before any capture when a check below misses.
 Times are digest ms, which equal the recording ms of the captures.
@@ -72,4 +72,4 @@ The chat line is drawn in the replay capture.
 
 ## Length
 
-About 7.94 s: 7930 ms by the clip list (1730 + 2500 + 1200 + 2500); the cut with the full turret spotter clip measured 8.267 s with `ffprobe`. To be re-measured by the orchestrator.
+7.933333 s measured with `ffprobe`; the clip list gives 7930 ms (1730 + 2500 + 1200 + 2500).
