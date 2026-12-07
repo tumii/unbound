@@ -98,8 +98,9 @@ struct Highlight {
 ///   - k_long_pass: each k_flag_taken with detail 2 and distance_mm >= k_long_pass_min_mm
 ///     whose catcher in worldAt(time) is on team 0 or a team other than winner_team (a catcher
 ///     absent from that world is skipped); time = start = the message's, distance distance_mm.
-///   - k_flag_denial / k_clutch_return: each k_flag_denial event, detail 1 -> k_clutch_return,
-///     any other detail -> k_flag_denial; time the message's; start = max(reader.start(), time -
+///   - k_flag_denial / k_clutch_return: each k_flag_denial event, detail 0 -> k_flag_denial,
+///     1 -> k_clutch_return (a k_flag_denial message with a larger detail fails
+///     decodeMatchEvent and is skipped); time the message's; start = max(reader.start(), time -
 ///     k_flag_denial_lead_ns); subject the event's subject (the grabber or returner), other its
 ///     other (the denied enemy), margin_ms its value; distance 0, count 1, exact true.
 ///   Score: midairScore for both midair kinds, 0 otherwise. A file without such messages
