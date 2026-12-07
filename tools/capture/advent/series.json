@@ -11,6 +11,7 @@
            "sections": {"gameplay": "gameplay_fast.mp4"}},
     "04": {"logo_from": "deep.effect", "titles": ["spot an enemy", "rail a friend", "... and shenanigans"],
            "sections": {"gameplay": "gameplay_pov.mp4"}},
-    "05": {"logo_from": "deep.player", "titles": ["protect yourself", "outlast a friend", "... and shenanigans"]}
+    "05": {"logo_from": "deep.player", "titles": ["protect yourself", "protect a friend", "... and shenanigans"],
+           "sections": {"gameplay": "gameplay_scripted.mp4"}}
   }
 }
