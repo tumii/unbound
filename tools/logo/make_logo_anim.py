@@ -11,7 +11,8 @@ Outputs of the plain run, generated from logo_anim.anim_svg():
 Usage:
   python3 tools/logo/make_logo_anim.py [--check]
   python3 tools/logo/make_logo_anim.py --frame T OUT.svg [--color HEX|TOKEN]
-  python3 tools/logo/make_logo_anim.py --still OUT.png [--color HEX|TOKEN] [--width 1920] [--height 1080]
+  python3 tools/logo/make_logo_anim.py --still OUT.png [--color HEX|TOKEN] [--width 1920]
+                                       [--height 1080]
   python3 tools/logo/make_logo_anim.py --stills DIR [--width 1280]
   python3 tools/logo/make_logo_anim.py --video [DIR] [--width 1920] [--height 1080] [--fps 60]
                                        [--hold-ms 1000] [--dry-run]
