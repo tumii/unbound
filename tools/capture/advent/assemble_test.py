@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import unittest.mock
 
 import assemble
 import edit
@@ -148,6 +149,63 @@ class LoadSeriesTest(unittest.TestCase):
                 )
                 self.assertTrue(message.startswith("videos.02: logo_from must be "), message)
 
+    def test_new_timing_keys_must_be_positive_integers(self):
+        for key in ("logo_hold_ms", "logo_fade_ms"):
+            for value in (0, -1, True, 1.5):
+                with self.subTest(key=key, value=value):
+                    message = self.error(
+                        self.mutated(lambda s: s["timing"].update({key: value}))
+                    )
+                    self.assertEqual(message, f"timing: {key} must be a positive integer")
+
+    def with_logo_split(self, hold, fade):
+        return self.mutated(
+            lambda s: s["timing"].update(logo_ms=2000, fade_ms=300, logo_hold_ms=hold,
+                                         logo_fade_ms=fade)
+        )  # fmt: skip
+
+    def test_logo_hold_plus_fade_plus_fade_ms_must_stay_below_logo_ms(self):
+        accepted = self.with_logo_split(699, 1000)
+        self.assertEqual(assemble.load_series(self.write(accepted)), accepted)
+        self.assertEqual(
+            self.error(self.with_logo_split(700, 1000)),
+            "timing: logo_hold_ms + logo_fade_ms + fade_ms must be below logo_ms",
+        )
+
+    def test_positive_int_rule_is_reported_before_the_sum_rule(self):
+        self.assertEqual(
+            self.error(self.with_logo_split(0, 5000)),
+            "timing: logo_hold_ms must be a positive integer",
+        )
+
+    def test_each_palette_token_is_a_valid_logo_from(self):
+        self.assertEqual(len(assemble.LOGO_FROM), 6)
+        for token in assemble.LOGO_FROM:
+            with self.subTest(token=token):
+                series = self.mutated(lambda s: s["videos"]["02"].update(logo_from=token))
+                self.assertEqual(assemble.load_series(self.write(series)), series)
+
+    def test_bad_logo_from_names_the_allowed_tokens(self):
+        expected = "videos.02: logo_from must be one of " + ", ".join(assemble.LOGO_FROM)
+        for token in ("CORE.effect", "#35b6a4", "", 3):
+            with self.subTest(token=token):
+                message = self.error(
+                    self.mutated(lambda s: s["videos"]["02"].update(logo_from=token))
+                )
+                self.assertEqual(message, expected)
+
+    def test_logo_from_is_required(self):
+        self.assertEqual(
+            self.error(self.mutated(lambda s: s["videos"]["02"].pop("logo_from"))),
+            "videos.02: logo_from is required",
+        )
+
+    def test_former_logo_color_key_is_unknown(self):
+        self.assertEqual(
+            self.error(self.mutated(lambda s: s["videos"]["02"].update(logo_color="#35b6a4"))),
+            "videos.02: unknown key 'logo_color'",
+        )
+
     def test_titles_must_be_exactly_three_non_empty_strings(self):
         for titles in (["a", "b"], ["a", "b", "c", "d"], ["a", "", "c"]):
             with self.subTest(titles=titles):
@@ -282,7 +340,7 @@ class BuildEditTest(unittest.TestCase):
         self.assertEqual(set(result), {"output", "clips"})
         self.assertEqual(result["output"], assemble.OUTPUT)
 
-    def test_eight_clips_in_documented_order_and_kind(self):
+    def test_nine_clips_in_documented_order_and_kind(self):
         clips = self.build()["clips"]
         t = valid_series()["timing"]
         expected = [
@@ -338,6 +396,48 @@ class BuildEditTest(unittest.TestCase):
         self.assertEqual(
             edit.total_ms(loaded), assemble.expected_length_ms(series["timing"], self.ms)
         )
+
+    def second_series(self):
+        series = valid_series()
+        series["timing"].update(logo_ms=900, logo_hold_ms=100, logo_fade_ms=200, fade_ms=300)
+        return series
+
+    def test_logo_clips_follow_the_documented_split_for_two_timings(self):
+        for series in (valid_series(), self.second_series()):
+            t = series["timing"]
+            with self.subTest(timing=t):
+                clips = self.build(series)["clips"]
+                self.assertEqual(len(clips), 9)
+                self.assertEqual(
+                    clips[0],
+                    {"image": self.assets["logo_from"],
+                     "duration_ms": t["logo_hold_ms"] + t["logo_fade_ms"]},
+                )  # fmt: skip
+                self.assertEqual(
+                    clips[1],
+                    {"image": self.assets["logo"], "duration_ms": t["logo_ms"] - t["logo_hold_ms"],
+                     "xfade_ms": t["logo_fade_ms"], "transition": "fade"},
+                )  # fmt: skip
+                for clip in clips[2:]:
+                    self.assertEqual(clip["xfade_ms"], t["fade_ms"])
+                    self.assertEqual(clip["transition"], "black")
+
+    def test_second_timing_loads_in_clip_edit_with_the_expected_length(self):
+        series = self.second_series()
+        loaded = self.write_and_load(self.build(series))
+        self.assertEqual(
+            edit.total_ms(loaded), assemble.expected_length_ms(series["timing"], self.ms)
+        )
+
+    def test_fade_zero_keeps_the_logo_crossfade_and_hard_joins_the_rest(self):
+        series = valid_series()
+        series["timing"]["fade_ms"] = 0
+        clips = self.build(series)["clips"]
+        self.assertEqual(clips[1]["xfade_ms"], series["timing"]["logo_fade_ms"])
+        self.assertEqual(clips[1]["transition"], "fade")
+        for clip in clips[2:]:
+            self.assertEqual(clip["xfade_ms"], 0)
+            self.assertNotIn("transition", clip)
 
     def test_is_pure(self):
         series = valid_series()
@@ -404,6 +504,34 @@ class MainTest(unittest.TestCase):
             self.assertEqual(printed["clips"][index]["file"], str(self.sections / f"{name}.mp4"))
         self.assertEqual(list(self.work.iterdir()), [])
         self.assertFalse(self.out.exists())
+
+    @unittest.skipUnless(
+        shutil.which("ffmpeg") and shutil.which("ffprobe"), "needs ffmpeg and ffprobe"
+    )
+    def test_renders_logo_from_then_logo_then_titles_and_ad(self):
+        make_sections(self.sections)
+        real_run = subprocess.run
+        tools = []
+
+        def fake_run(command, *args, **kwargs):
+            if len(command) > 1 and "/tools/" in str(command[1]):
+                tools.append([str(part) for part in command])
+                return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+            return real_run(command, *args, **kwargs)
+
+        with unittest.mock.patch.object(assemble.subprocess, "run", fake_run):
+            code, _, err = run_main(self.argv())
+        self.assertEqual(code, 0, err)
+        token = assemble.load_series(SERIES_JSON)["videos"][self.video]["logo_from"]
+        names = [pathlib.Path(c[1]).name for c in tools]
+        self.assertEqual(names[:2], ["make_logo_anim.py", "make_logo_anim.py"])
+        first, second = tools[0], tools[1]
+        self.assertEqual(first[first.index("--still") + 1], str(self.work.resolve() / "logo_from.png"))
+        self.assertEqual(first[first.index("--color") + 1], token)
+        self.assertEqual(second[second.index("--still") + 1], str(self.work.resolve() / "logo.png"))
+        self.assertNotIn("--color", second)
+        self.assertEqual(names[2:6], ["make_title.py"] * 4)
+        self.assertIn(str(self.work.resolve() / "ad.png"), tools[5])
 
     def video_with_gameplay_file(self):
         """A committed video naming its gameplay file, and that file name, or skips."""
