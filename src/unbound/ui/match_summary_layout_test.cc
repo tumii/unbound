@@ -658,6 +658,20 @@ TEST(MatchSummaryLayoutTest, LongestPassIsSecondsAndTenthsTruncated) {
     EXPECT_EQ(valueText(AwardKind::k_longest_pass, 12'099'999'999), "12.0 s");
 }
 
+TEST(MatchSummaryLayoutTest, TheDenialKindsAreLabelledClosestFlagDenialAndClosestClutchReturn) {
+    EXPECT_EQ(awardLabel(AwardKind::k_closest_flag_denial), "Closest flag denial");
+    EXPECT_EQ(awardLabel(AwardKind::k_closest_clutch_return), "Closest clutch return");
+}
+
+TEST(MatchSummaryLayoutTest, TheDenialKindsAreWholeMillisecondsTruncated) {
+    for (AwardKind const kind :
+         {AwardKind::k_closest_flag_denial, AwardKind::k_closest_clutch_return}) {
+        EXPECT_EQ(valueText(kind, 0), "0 ms");
+        EXPECT_EQ(valueText(kind, 450'000'000), "450 ms");
+        EXPECT_EQ(valueText(kind, 120'999'999), "120 ms");
+    }
+}
+
 TEST(MatchSummaryLayoutTest, MidairDistanceRoundsHalfUpToMetres) {
     EXPECT_EQ(valueText(AwardKind::k_longest_midair_kill, 12'499), "12 m");
     EXPECT_EQ(valueText(AwardKind::k_longest_midair_hit, 12'500), "13 m");

@@ -2334,7 +2334,26 @@ TEST(MatchSummaryCodecTest, RoundTripsBothKindsAndEveryMode) {
     EXPECT_EQ(decodeMatchSummary(encodeMatchSummary(empty)), empty);
 }
 
-TEST(MatchSummaryCodecTest, ARowWithAllEightHighlightsSetRoundTrips) {
+TEST(MatchSummaryCodecTest, ARowWithBothDenialHighlightsAndBothDenialAwardsRoundTrips) {
+    MatchSummary s = fullSummary(1, "pilot");
+    MatchStatsRow& r = s.rows[0].stats;
+    r.closest_flag_denial = StatHighlight{50'000'000, tickFromNanos(301), 401, true};
+    r.closest_clutch_return = StatHighlight{0, tickFromNanos(302), 402, true};
+    s.awards = {Award{AwardKind::k_closest_flag_denial, 100, 50'000'000, r.closest_flag_denial},
+                Award{AwardKind::k_closest_clutch_return, 100, 0, r.closest_clutch_return}};
+    EXPECT_EQ(decodeMatchSummary(encodeMatchSummary(s)), s);
+    // Only one of the two set: they must not swap on the wire.
+    r.closest_clutch_return = StatHighlight{};
+    EXPECT_EQ(decodeMatchSummary(encodeMatchSummary(s)), s);
+}
+
+TEST(MatchSummaryCodecTest, TheLastAwardKindByteDecodes) {
+    MatchSummary s = fullSummary(1, "a");
+    s.awards = {Award{static_cast<AwardKind>(k_award_kind_count - 1), 100, 1, {}}};
+    EXPECT_EQ(decodeMatchSummary(encodeMatchSummary(s)), s);
+}
+
+TEST(MatchSummaryCodecTest, ARowWithAllTenHighlightsSetRoundTrips) {
     MatchSummary s = fullSummary(1, "pilot");
     MatchStatsRow& r = s.rows[0].stats;
     // Distinct values per highlight, so a swapped pair on the wire would not round-trip.
@@ -2346,6 +2365,8 @@ TEST(MatchSummaryCodecTest, ARowWithAllEightHighlightsSetRoundTrips) {
     r.longest_midair_hit = StatHighlight{16, tickFromNanos(106), 206, true};
     r.longest_midair_kill = StatHighlight{17, tickFromNanos(107), 207, true};
     r.best_damage_window = StatHighlight{18, tickFromNanos(108), 208, true};
+    r.closest_flag_denial = StatHighlight{19, tickFromNanos(109), 209, true};
+    r.closest_clutch_return = StatHighlight{20, tickFromNanos(110), 210, true};
     EXPECT_EQ(decodeMatchSummary(encodeMatchSummary(s)), s);
 }
 

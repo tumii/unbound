@@ -79,7 +79,8 @@ struct Sim {
     MatchStatsTracker tracker;
     std::map<std::uint64_t, PlayerRole> roles;  // passed while roles_on
     bool roles_on = false;
-    std::vector<Spot> spots;  // passed to the next step only
+    std::vector<Spot> spots;          // passed to the next step only
+    std::vector<FlagDenial> denials;  // passed to the next step only
 
     Sim() {
         match.teams = {{1, 1}, {2, 2}, {3, 1}, {4, 2}};
@@ -103,8 +104,10 @@ struct Sim {
         change(after);
         std::vector<Spot> const step_spots = std::move(spots);
         spots.clear();
-        foldMatchStatsStep(tracker,
-                           {world, after, events, match, roles_on ? &roles : nullptr, step_spots});
+        std::vector<FlagDenial> const step_denials = std::move(denials);
+        denials.clear();
+        foldMatchStatsStep(tracker, {world, after, events, match, roles_on ? &roles : nullptr,
+                                     step_spots, step_denials});
         world = std::move(after);
     }
     template <typename F>
@@ -891,6 +894,99 @@ TEST(FoldMatchStatsPassTest, ClearingLivesAndWindowsForgetsTheThrow) {
     EXPECT_FALSE(sim.row(1).longest_pass.set);
 }
 
+// --- foldMatchStatsStep rule 4e: denials ------------------------------------------------
+
+FlagDenial denialBy(FlagDenialKind kind, std::uint64_t actor, std::uint64_t denied,
+                    std::int64_t margin_ns) {
+    FlagDenial d;
+    d.kind = kind;
+    d.actor = actor;
+    d.denied = denied;
+    d.flag_index = 1;
+    d.flag_team = 2;
+    d.margin = margin_ns * ns;
+    return d;
+}
+
+void stepWithDenials(Sim& sim, std::vector<FlagDenial> denials) {
+    sim.denials = std::move(denials);
+    sim.step({});
+}
+
+TEST(FoldMatchStatsDenialTest, ADenialSetsTheActorsClosestFlagDenialInBothTables) {
+    Sim sim;
+    stepWithDenials(sim, {denialBy(FlagDenialKind::k_denial, 1, 2, 50'000'000)});
+    for (MatchStatsTable const* table : {&sim.tracker.match, &sim.tracker.map}) {
+        ASSERT_TRUE(table->rows.contains(1));
+        StatHighlight const& h = table->rows.at(1).closest_flag_denial;
+        EXPECT_TRUE(h.set);
+        EXPECT_EQ(h.value, 50'000'000);
+        EXPECT_EQ(h.tick, sim.world.tick);
+        EXPECT_EQ(h.other_agent, 2u);
+        EXPECT_FALSE(table->rows.at(1).closest_clutch_return.set);
+    }
+    EXPECT_FALSE(sim.row(2).closest_flag_denial.set);
+}
+
+TEST(FoldMatchStatsDenialTest, ALargerMarginKeepsASmallerReplacesAndAnEqualKeepsTheFirstTick) {
+    Sim sim;
+    stepWithDenials(sim, {denialBy(FlagDenialKind::k_denial, 1, 2, 100'000'000)});
+    TickPoint const first = sim.world.tick;
+    stepWithDenials(sim, {denialBy(FlagDenialKind::k_denial, 1, 4, 200'000'000)});
+    EXPECT_EQ(sim.row(1).closest_flag_denial.value, 100'000'000);
+    EXPECT_EQ(sim.row(1).closest_flag_denial.other_agent, 2u);
+    stepWithDenials(sim, {denialBy(FlagDenialKind::k_denial, 1, 4, 100'000'000)});
+    EXPECT_EQ(sim.row(1).closest_flag_denial.tick, first);
+    EXPECT_EQ(sim.row(1).closest_flag_denial.other_agent, 2u);
+    stepWithDenials(sim, {denialBy(FlagDenialKind::k_denial, 1, 4, 0)});
+    EXPECT_EQ(sim.row(1).closest_flag_denial.value, 0);
+    EXPECT_EQ(sim.row(1).closest_flag_denial.tick, sim.world.tick);
+    EXPECT_EQ(sim.row(1).closest_flag_denial.other_agent, 4u);
+}
+
+TEST(FoldMatchStatsDenialTest, SeveralDenialsInOneStepFoldInOrder) {
+    Sim sim;
+    stepWithDenials(sim, {denialBy(FlagDenialKind::k_denial, 1, 2, 100'000'000),
+                          denialBy(FlagDenialKind::k_denial, 1, 4, 100'000'000),
+                          denialBy(FlagDenialKind::k_denial, 3, 2, 10'000'000)});
+    EXPECT_EQ(sim.row(1).closest_flag_denial.other_agent, 2u);
+    EXPECT_EQ(sim.row(3).closest_flag_denial.value, 10'000'000);
+}
+
+TEST(FoldMatchStatsDenialTest, AClutchReturnSetsClosestClutchReturnOnly) {
+    Sim sim;
+    stepWithDenials(sim, {denialBy(FlagDenialKind::k_clutch_return, 1, 2, 0)});
+    MatchStatsRow const row = sim.row(1);
+    EXPECT_TRUE(row.closest_clutch_return.set);
+    EXPECT_EQ(row.closest_clutch_return.value, 0);
+    EXPECT_EQ(row.closest_clutch_return.tick, sim.world.tick);
+    EXPECT_EQ(row.closest_clutch_return.other_agent, 2u);
+    EXPECT_FALSE(row.closest_flag_denial.set);
+    EXPECT_EQ(sim.tracker.match.rows, sim.tracker.map.rows);
+}
+
+TEST(FoldMatchStatsDenialTest, ItAppliesWithRolesOnAndOff) {
+    for (bool const roles_on : {false, true}) {
+        Sim sim;
+        sim.roles_on = roles_on;
+        stepWithDenials(sim, {denialBy(FlagDenialKind::k_denial, 2, 1, 50'000'000)});
+        EXPECT_TRUE(sim.row(2).closest_flag_denial.set) << roles_on;
+    }
+}
+
+TEST(FoldMatchStatsDenialTest, AStepWithoutDenialsChangesNoDenialHighlight) {
+    Sim sim;
+    stepWithDenials(sim, {denialBy(FlagDenialKind::k_denial, 1, 2, 50'000'000)});
+    MatchStatsRow const before = sim.row(1);
+    sim.step({});
+    EXPECT_EQ(sim.row(1).closest_flag_denial, before.closest_flag_denial);
+    EXPECT_FALSE(sim.row(1).closest_clutch_return.set);
+    for (std::uint64_t id : {2u, 3u, 4u}) {
+        EXPECT_FALSE(sim.row(id).closest_flag_denial.set) << id;
+        EXPECT_FALSE(sim.row(id).closest_clutch_return.set) << id;
+    }
+}
+
 // --- foldMatchStatsRow ------------------------------------------------------------
 
 StatHighlight highlight(std::int64_t value, std::int64_t tick_ns = 0) {
@@ -957,6 +1053,44 @@ TEST(FoldMatchStatsRowTest, AnEqualHighlightKeepsInto) {
     from.longest_conversion = highlight(30, 200);
     foldMatchStatsRow(into, from);
     EXPECT_EQ(into.longest_conversion.tick, tickFromNanos(100));
+}
+
+TEST(FoldMatchStatsRowTest, BothDenialHighlightsKeepTheSmaller) {
+    MatchStatsRow into;
+    into.closest_flag_denial = highlight(50);
+    into.closest_clutch_return = highlight(10);
+    MatchStatsRow from;
+    from.closest_flag_denial = highlight(0);
+    from.closest_clutch_return = highlight(20);
+    foldMatchStatsRow(into, from);
+    EXPECT_EQ(into.closest_flag_denial.value, 0);
+    EXPECT_EQ(into.closest_clutch_return.value, 10);
+}
+
+TEST(FoldMatchStatsRowTest, AnUnsetDenialHighlightNeverWins) {
+    MatchStatsRow set_row;
+    set_row.closest_flag_denial = highlight(30);
+    set_row.closest_clutch_return = highlight(40);
+    MatchStatsRow into = set_row;
+    foldMatchStatsRow(into, MatchStatsRow{});
+    EXPECT_EQ(into.closest_flag_denial, set_row.closest_flag_denial);
+    EXPECT_EQ(into.closest_clutch_return, set_row.closest_clutch_return);
+    MatchStatsRow empty;
+    foldMatchStatsRow(empty, set_row);
+    EXPECT_EQ(empty.closest_flag_denial, set_row.closest_flag_denial);
+    EXPECT_EQ(empty.closest_clutch_return, set_row.closest_clutch_return);
+}
+
+TEST(FoldMatchStatsRowTest, AnEqualDenialHighlightKeepsInto) {
+    MatchStatsRow into;
+    into.closest_flag_denial = highlight(30, 100);
+    into.closest_clutch_return = highlight(30, 100);
+    MatchStatsRow from;
+    from.closest_flag_denial = highlight(30, 200);
+    from.closest_clutch_return = highlight(30, 200);
+    foldMatchStatsRow(into, from);
+    EXPECT_EQ(into.closest_flag_denial.tick, tickFromNanos(100));
+    EXPECT_EQ(into.closest_clutch_return.tick, tickFromNanos(100));
 }
 
 // --- Resets -------------------------------------------------------------------------
