@@ -82,6 +82,7 @@ struct OverviewBlast {
 ///   fire origin (`start`) to where it is or ended (`end`), whole world millimetres, and its age
 ///   at the source's `now` since its spawn tick (negative when spawned after `now`; kept as is).
 ///   Drawers fade it by the round's beam window (render::beamTrailAlpha).
+///   \todo ISSUE 26-12-07-13 OverviewBeam's doc names render::beamTrailAlpha
 struct OverviewBeam {
     std::uint64_t round_id = 0;
     std::int32_t start_x_mm = 0;

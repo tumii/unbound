@@ -40,6 +40,8 @@ namespace unbound {
 ///   `beamTravel(velocity, n)`: the result is within (n + 1) / 2 mm of F per axis (each tick's
 ///   rounding differs from the exact per-tick travel by at most 1/2 mm, the single rounding by at
 ///   most 1/2 mm). Pure.
+/// \todo ISSUE 26-12-07-12 beamFireOrigin's contract omits normally stepped rounds, slice
+/// projection and a live despawning round
 /// \pre The round's kind is a beam kind (its velocity is constant since the fire), it is still in
 ///   free flight (not `should_despawn`: a round that hit stopped advancing at its hit tick), and
 ///   `prev_position` follows the spawn-tick convention (one step taken in the spawn tick), as
