@@ -860,6 +860,32 @@ cc_test(
     ],
 )
 
+# findFlagDenials over hand-built world steps.
+cc_test(
+    name = "flag_denials_test",
+    srcs = ["flag_denials_test.cc"],
+    deps = [
+        ":flag_denials",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/game:arm_item",
+        "//unbound/game:flag",
+        "//unbound/state:agent",
+        "//unbound/state:events",
+        "//unbound/state:flag",
+        "//unbound/state:match",
+        "//unbound/state:match_stats",
+        "//unbound/state:world",
+        "//unbound/structure:structure_primitive",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Smoke test: a flag thrown to a teammate and caught in the air records the thrower's longest pass.
 cc_test(
     name = "longest_pass_smoke_test",
