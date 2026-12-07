@@ -10,7 +10,7 @@
     "03": {"logo_from": "core.player", "titles": ["stop a capper", "lance a friend", "... and shenanigans"],
            "sections": {"gameplay": "gameplay_fast.mp4"}},
     "04": {"logo_from": "deep.effect", "titles": ["spot an enemy", "rail a friend", "... and shenanigans"],
-           "sections": {"gameplay": "gameplay_moving.mp4"}},
+           "sections": {"gameplay": "gameplay_pov.mp4"}},
     "05": {"logo_from": "deep.player", "titles": ["protect yourself", "outlast a friend", "... and shenanigans"]}
   }
 }
