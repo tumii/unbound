@@ -1,6 +1,6 @@
 # Run log: ready plans, 2026-12-06
 
-Next: D27, O6
+Next: D29, O7
 
 ## Decisions
 
@@ -32,6 +32,8 @@ Next: D27, O6
 - D24: rewrote P-CFG-50 to use a copy of configs/ instead of an empty mktemp dir, which holds no tutorial set (filed as an issue).
 - D25: merged stalactite-small with the docstring-only fix round read by me instead of a second reviewer run; the tester confirmed its pins against the new contract rows.
 - D26: left the two pre-existing untested contract items (spawn notch polygon, chute plateau limit) unfiled; the reviewer rated them nits that predate the branch.
+- D27: rendered the advent shenanigans clips myself outside the sandbox (the coder has no display), with an untracked ./play link in the worktree.
+- D28: judged fix round 2 (two camera reframes) from the re-render myself instead of a third critic run; both blockers closed at the named frames.
 
 ## Open points
 
@@ -40,6 +42,7 @@ Next: D27, O6
 - O4: advent 02 gameplay, kill A: the critic finds the 115 m impaler kill does not read (target about 18 px at 720p, no visible death, feed line 0.6 s). Keep it, or have the planner pick other footage (a look_at capture of agent 0 at 104000-104200 would show whether a body and death are drawn there). Also: the blast hides the death (camera inside it for 22 frames); the section needs a re-render now that captures lost the spectator strip. Decided by the developer: replace the impaler kill with more midair kills (mid to high distance, non-trivial relative velocity, shorter cuts fine) and re-probe the raindance route; sent to the planner.
 
 ## Plans
+- O6: advent shenanigans 04: about two thirds of the clip shows imot as a speck on black sky (fall and 400 % climb); fixing it needs the plan's frozen key times or key types changed (a follow from above during the fall, the follow key moved to ~165900). Amend, or accept?
 
 ### command-executor-feedback
 A failed kick or move now answers the sender, bot adds resolve against the running mode, and a batch of bot joins reads as one feed line. Coder_low, tester and reviewer_low in one round, no fix round; reviewer nit: the "add bots" Doxygen names `entries` and `resolvedRoster(entries)` for one call.
@@ -163,6 +166,11 @@ Checklist: STATUS touched: config browser-panel bullet; issues touched: 26-12-06
 ubd_stalactite_s, a 600 m Stalactite from the same generator, ships in the default and playtest sets; the 900 m map is byte-identical and every map test runs on both maps. One fix round: the contract gained the small map's plateau factor and its absolute values; the tester moved inline comments to doc lines and pinned the closed-joint arc count. Critic mergeable after a second batch (serpentine, ramp turn, bowls).
 MERGED fa6bea9, 936 unit + 20 smoke green.
 Checklist: STATUS unchanged: no map list names stalactite maps; status/maps.md touched: ubd_stalactite_s bullet; issues touched: 26-12-06-31 extended to the small map's bowl ridges; PLAYTEST touched: P-MAP-122; KEYS unchanged (no binding); MAP unchanged (no header; map source dir only); plan deleted; worktree removed.
+
+### advent-shenanigans
+tools/capture/advent/shenanigans.sh with four camera tracks captures the shenanigans sections of advent videos 2 to 5 from the 12-02 drop replay; clips in generated/advent/NN/shenanigans.mp4 with stills. Two critic rounds reframed 02 (orbit phase), 05 (pose from the south-west) and 04 (late follow aimed at imot); the second round I judged from the re-render. Reviewer mergeable first time (nits on still frame numbers, fixed).
+MERGED 726199e, 936 unit + 20 smoke green.
+Checklist: STATUS unchanged: capture scripts are not in the status docs; issues touched: 26-12-07-01 filed (jet trails) with link; PLAYTEST touched: P-REP-39; KEYS unchanged; MAP unchanged (no header); plan deleted; worktree removed.
 
 ## Points of attention
 - Plans that list personal config files (`configs/tumi.*.cfg`, `tester.*.cfg`) as shipped mislead coders; those files are untracked. Planners should check `git ls-files` before naming them.

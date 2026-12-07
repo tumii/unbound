@@ -93,6 +93,7 @@ struct JetTrail {
     std::uint64_t seen_frame = 0;
 };
 
+/// \todo ISSUE 26-12-07-01 Jet trails pile up and hide agents who circle in place
 /// \brief Every jet trail the renderer keeps, and the frame being observed.
 struct JetTrailField {
     std::vector<JetTrail> trails;
