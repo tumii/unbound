@@ -1,0 +1,7 @@
+# arx_novena_ta replay 12-02 20:20, agent 1's railgun kill: kill 256890.
+# Agent 1's first person, then a fixed eye 7 m beyond the victim along the shot, 2.5 m to its
+# right and 2.5 m above its feet, looking back at the killer, for the beam and the hit at quarter speed.
+pov     @254290 1
+speed   @256390 25 ramp 300
+pose    @256690 eye 127555,-112999,14927 at 147206,-51994,2309 fov 60
+speed   @257490 100 ramp 300
