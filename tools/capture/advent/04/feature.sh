@@ -75,7 +75,7 @@ light_at() {
 # before <mark>, from the heavy's eye (179083, 208751, its trace z then + 1700).
 valley_look() {
     local t=$(($2 - 2000)) light heavy
-    light="$(light_at "$1" "$t")"
+    light="$(light_at "$1" "$t")" || exit 1
     heavy="$(agent_at "$1" 1 "$t")"
     if [ -z "$heavy" ]; then
         echo "feature: $1: expected the heavy's position at digest $t" >&2
@@ -138,8 +138,8 @@ if ! light_at laser_ref 45030 | awk '{
     echo "feature: laser: trace offset check failed" >&2
     exit 1
 fi
-laser_look="$(valley_look laser_ref 45030)"
-turret_look="$(valley_look turret_ref 14430)"
+laser_look="$(valley_look laser_ref 45030)" || exit 1
+turret_look="$(valley_look turret_ref 14430)" || exit 1
 
 run laser 48000 "$laser_look 1:aim_lead:0:300@45330" "${laser_medium[@]}"
 expect_digest laser
