@@ -7,7 +7,6 @@
 #include <string>
 #include <vector>
 
-#include "src/unbound/render/ended_round.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/world/color_palette.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
@@ -18,6 +17,7 @@
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/debug.hpp"
+#include "unbound/state/ended_round.hpp"
 #include "unbound/state/explosion.hpp"
 #include "unbound/state/flag.hpp"
 #include "unbound/state/knowledge.hpp"

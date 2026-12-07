@@ -13,19 +13,6 @@ load("//tools/shaders:shader.bzl", "glsl_shader")
 # This package is the seam for "rendering is replaceable": it holds the
 # *interface* (data today; an abstract Renderer facade can join it later),
 # never any SDL/ImGui/GPU implementation.
-# A round that existed and is gone: the app's RoundLedger fills it, both renderers draw its whole
-# path. A data leaf so :visuals (mergeEndedRound) and :api (FrameScene) both name it without
-# depending on each other.
-cc_library(
-    name = "ended_round",
-    hdrs = ["ended_round.hpp"],
-    visibility = ["//visibility:public"],
-    deps = [
-        "//unbound/common:units",
-        "//unbound/common:vec3",
-        "//unbound/common:weapon",
-    ],
-)
 
 # How suits are drawn: SuitModel and its config tokens. No deps, so tools/scene_viewer's pure script
 # parser can name it without pulling in render:api.
@@ -96,7 +83,7 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
-        ":ended_round",
+        "//unbound/state:ended_round",
         ":feed_glyph",
         ":hud_layout",
         ":mesh_quality",
@@ -559,7 +546,7 @@ cc_library(
     hdrs = ["visuals.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        ":ended_round",
+        "//unbound/state:ended_round",
         "//src/unbound/world:chat",
         "//src/unbound/world:color_palette",
         "//unbound/game:game_mode",

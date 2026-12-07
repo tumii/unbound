@@ -101,7 +101,7 @@ cc_library(
         ":death_cause",
         ":map_load_notice",
         "//src/unbound/render:api",
-        "//src/unbound/render:ended_round",
+        "//unbound/state:ended_round",
         "//src/unbound/replay:status",
         "//src/unbound/ui:bodiless_kind",
         "//src/unbound/ui:tutorial_view",
@@ -955,7 +955,7 @@ cc_library(
     deps = [
         "//src/unbound/animation:sub_tick",
         "//src/unbound/render:api",
-        "//src/unbound/render:ended_round",
+        "//unbound/state:ended_round",
         "//src/unbound/world:map_data",
         "//src/unbound/world:color_palette",
         "//unbound/common:color",
