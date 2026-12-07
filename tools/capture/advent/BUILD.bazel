@@ -1,0 +1,38 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
+load("@rules_python//python:defs.bzl", "py_library", "py_test")
+
+# Assembles an advent video from its three sections (logo, titles, ad still, fades).
+py_library(
+    name = "assemble",
+    srcs = ["assemble.py"],
+    data = ["series.json"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+)
+
+py_test(
+    name = "assemble_test",
+    srcs = ["assemble_test.py"],
+    legacy_create_init = False,
+    main = "assemble_test.py",
+    deps = [
+        ":assemble",
+        "//tools/clip_edit:edit",
+    ],
+)
+
+# Three generated 1 s sections assembled for real, checked with ffprobe; skips without ffmpeg,
+# ffprobe or rsvg-convert.
+py_test(
+    name = "assemble_smoke_test",
+    srcs = ["assemble_smoke_test.py"],
+    legacy_create_init = False,
+    main = "assemble_smoke_test.py",
+    tags = [
+        "manual",
+        "smoke",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [":assemble"],
+)
