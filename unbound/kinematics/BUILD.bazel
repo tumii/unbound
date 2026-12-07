@@ -233,6 +233,31 @@ cc_library(
 )
 
 cc_library(
+    name = "beam_origin",
+    hdrs = ["beam_origin.hpp"],
+    deps = [
+        ":tuning",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+    ],
+)
+
+cc_test(
+    name = "beam_origin_test",
+    srcs = ["beam_origin_test.cc"],
+    deps = [
+        ":beam_origin",
+        ":tuning",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
     name = "step_dip",
     hdrs = ["step_dip.hpp"],
     deps = [

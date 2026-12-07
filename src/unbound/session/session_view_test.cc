@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 
 #include "gtest/gtest.h"
 #include "src/unbound/net/messages.hpp"
@@ -18,6 +19,8 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/poll_state.hpp"
@@ -25,6 +28,7 @@
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
+#include "unbound/state/events.hpp"
 #include "unbound/state/projectile.hpp"
 #include "unbound/state/rules.hpp"
 #include "unbound/state/world.hpp"
@@ -425,6 +429,42 @@ TEST(SessionViewBuilderRoundsTest, ResetRoundsBumpsTheEpochAndPublishesNoEndedRo
     builder.resetRounds();
     builder.publish(&buffer);
     EXPECT_EQ(buffer.read().round_epoch, before.round_epoch + 2);
+}
+
+// observeRounds passes the step's fires on: a beam round's ended muzzle is its fire's position.
+TEST(SessionViewBuilderRoundsTest, ObserveRoundsForwardsFiresToTheLedger) {
+    ProjectileState p;
+    p.spawn.id = 12;
+    p.spawn.weapon = weapon::WeaponType::k_railgun;
+    p.spawn.spawn_timestamp = tickFromNanos(0);
+    p.live.prev_position = Vec3Point<ExactLength>{50'000 * mm, 0 * mm, 1000 * mm};
+    p.live.position = Vec3Point<ExactLength>{100'000 * mm, 0 * mm, 1000 * mm};
+    p.live.velocity = Vec3<ExactSpeed>{
+        weapon::describe(weapon::WeaponType::k_railgun).launch_speed.numerical_value_in(mm / s) *
+            mm / s,
+        0 * mm / s, 0 * mm / s};
+    WorldState with_round;
+    with_round.tick = tickFromNanos(3 * k_physics_tick_ns);
+    with_round.projectiles = {p};
+    WorldState without_round;
+    without_round.tick = tickFromNanos(4 * k_physics_tick_ns);
+
+    FireEvent fire;
+    fire.projectile_id = 12;
+    fire.weapon = weapon::WeaponType::k_railgun;
+    fire.position = Vec3Point<ExactLength>{-7 * mm, 33 * mm, 999 * mm};  // off the line on purpose
+    fire.velocity = p.live.velocity;
+
+    SessionViewBuilder builder;
+    SnapshotBuffer<SessionView> buffer;
+    builder.observeRounds(with_round, std::span<FireEvent const>(&fire, 1));
+    builder.observeRounds(without_round);
+    builder.publish(&buffer);
+    SessionView const view = buffer.read();
+    ASSERT_EQ(view.ended_rounds->size(), 1u);
+    EXPECT_EQ(view.ended_rounds->front().muzzle.x, fire.position.x);
+    EXPECT_EQ(view.ended_rounds->front().muzzle.y, fire.position.y);
+    EXPECT_EQ(view.ended_rounds->front().muzzle.z, fire.position.z);
 }
 
 // The published view carries the constraint the world steps under.
