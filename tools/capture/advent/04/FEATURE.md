@@ -1,6 +1,6 @@
 # Advent 04 feature: "Spot an enemy"
 
-`feature.sh` builds `generated/advent/04/feature.mp4`: 1920x1080, 60 fps, four hard-cut clips, about 8.26 s by the clip list (to be re-measured with `ffprobe` by the orchestrator after the eye changes; the previous eyes gave 8.267 s).
+`feature.sh` builds `generated/advent/04/feature.mp4`: 1920x1080, 60 fps, four hard-cut clips, about 7.94 s (8.267 s measured with the full turret spotter clip, minus the 330 ms cut from it; to be re-measured by the orchestrator).
 The katabatic_ta route light (agent 0, team 1, `routes/katabatic_ta.json`) skis toward team 2's flag. A team-2 medium's wrist laser spots it once, a marker turret once. Each time the team-2 heavy at its flag sees in first person the light's knowledge marker and nameplate appear and the spot callout arrive in chat.
 All numbers come from the probes `generated/probe/advent04-1` to `-3`; `feature.sh` stops with `feature: <scene>: expected '<line>'` before any capture when a check below misses.
 Times are digest ms, which equal the recording ms of the captures.
@@ -36,14 +36,14 @@ All with `--config-dir generated/advent/04/config --capture-hud spot`.
 |---|---|---|---|---|---|---|
 | `laser_spot` | `feature_laser` | 44300–45500 | `feature_laser_spot.track` | `--capture-view third` | 1833 ms | 100–1830 |
 | `laser_pov` | `feature_laser` | 44700–47300 | `feature_laser_pov.track` | pov key | 2600 ms | 100–2600 |
-| `turret_spot` | `feature_turret` | 13900–14900 | `feature_turret_spot.track` | `--capture-view third` | 1633 ms | 100–1630 |
+| `turret_spot` | `feature_turret` | 13900–14900 | `feature_turret_spot.track` | `--capture-view third` | 1633 ms | 100–1300 (the light leaves the top of the frame at raw frame 84) |
 | `turret_pov` | `feature_turret` | 14100–16700 | `feature_turret_pov.track` | pov key | 2600 ms | 100–2600 |
 
 Raw lengths are from the track keys (`speed 50 ramp 100` at 44800 and 14200); `out_ms` is cut to the measured length if `mux.py` gives a shorter file.
 
 Eyes:
 - Laser: `pose @44300 eye 140812,-116906,28539 at 116681,-62925,11101 fov 70`, over the medium's right shoulder: 3.5 m behind its feet on the line away from the light at the mark, 2.5 m to the right of that line and 2.5 m above the feet, looking at the light at 45030 plus 0.9 m. The light's approach comes in on the left, the medium stands right of centre. The first eye sat on the light-to-medium line, and the medium's torso hid the laser landing until frame 88.
-- Turret: `pose @13900 eye 10930,-394908,66536 at 985,-393863,68662 fov 75`, 2.9 m behind the turret along the light-to-turret line and 3.6 m to its right, on the downhill side, 0.8 m over the turret's centre. It looks toward the light's path past the turret, raised about 12 degrees. Computed from the eye: the turret about 21 degrees left of the axis and 22 below it, the light at the mark about 20 degrees right and 6 below, and the light at recording 14900 about 28 degrees above, inside the 37.5-degree half height.
+- Turret: `pose @13900 eye 10930,-394908,66536 at 985,-393863,68662 fov 75`, 2.9 m behind the turret along the light-to-turret line and 3.6 m to its right, on the downhill side, 0.8 m over the turret's centre. It looks toward the light's path past the turret, raised about 12 degrees. Computed from the eye: the turret 22 degrees below the axis; on the capture it sits lower right, the light at the mark about 20 degrees right and 6 below, and the light at recording 14900 about 28 degrees above, inside the 37.5-degree half height.
   - Ground heights, measured as the trace z of a medium spawned without z at each x,y (`scene_replay --until 200 --trace`): 64036 under the eye (2.5 m below it). Along the sight line to the light at the mark, 63574, 63257, 62915, 62641 and 62520 at 15, 30, 50, 70 and 85 % of the way, all at least 3.3 m under the line. Turret spot 65652.
   - History of this eye: the first one, 4 m behind and 4.3 m over the turret, put it 46 degrees below the axis, out of frame, and the plan's raise-or-halve rule would have made that worse (51 and 66 degrees). The second, 5 m straight behind at z 67200, was inside the uphill slope there: ground 67255 at that x,y, so the frames came out solid grey.
 
@@ -63,4 +63,4 @@ The chat line is drawn in the replay capture.
 
 ## Length
 
-8260 ms by the clip list (1730 + 2500 + 1530 + 2500); the capture with the first eyes measured 8.267 s with `ffprobe`. Re-measured by the orchestrator after the eye changes.
+About 7.94 s: 7930 ms by the clip list (1730 + 2500 + 1200 + 2500); the cut with the full turret spotter clip measured 8.267 s with `ffprobe`. To be re-measured by the orchestrator.
