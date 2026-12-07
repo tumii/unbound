@@ -368,9 +368,31 @@ void SpoolPublisher::publish(replay::ReplayReader& reader, replay::PlaybackClock
     if (jumped || clock.percent() < 0 || tick_went_back) {
         view->resetRounds();
         m_last_observed_tick.reset();
+        m_beams.reset();
+        m_beam_scanned_to.reset();
     } else {
         view->observeRounds(world);
         m_last_observed_tick = world.tick;
+        m_beams.noteWorld(world);
+        if (m_previous_position && position > *m_previous_position) {
+            NanosecondI64 const scan_to =
+                std::min(position + k_replay_beam_lookahead_ns * ns, clock.end());
+            NanosecondI64 const scan_from =
+                std::max(m_beam_scanned_to.value_or(*m_previous_position), *m_previous_position);
+            if (scan_to > scan_from) {
+                for (replay::TimedMessage const& message :
+                     reader.oneShotsBetween(scan_from, scan_to)) {
+                    try {
+                        if (messageType(message.datagram) != MessageType::k_game_events) continue;
+                        m_beams.addEvents(decodeGameEvents(message.datagram), world.agents);
+                    } catch (std::exception const&) {
+                    }
+                }
+                m_beam_scanned_to = scan_to;
+            }
+        }
+        std::vector<EndedRound> const due = m_beams.takeDue(world.tick);
+        if (!due.empty()) view->addEndedRounds(due);
     }
 
     view->setReplayPlayback(PlaybackView{
@@ -389,6 +411,8 @@ void SpoolPublisher::reset() {
     m_decode_failing = false;
     m_epoch_ns.reset();
     m_forward.reset();
+    m_beams.reset();
+    m_beam_scanned_to.reset();
 }
 
 SoundQueue* LiveSoundGate::sink() { return &m_held; }

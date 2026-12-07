@@ -17,6 +17,7 @@
 #include "src/unbound/render/session_types.hpp"
 #include "src/unbound/replay/playback_clock.hpp"
 #include "src/unbound/replay/reader.hpp"
+#include "src/unbound/session/replay_beams.hpp"
 #include "src/unbound/session/session_view.hpp"
 #include "src/unbound/shell/playback_command.hpp"
 #include "src/unbound/world/chat.hpp"
@@ -155,8 +156,14 @@ class SpoolPublisher {
     ///      (always published to `scene_queue`): `collectSoundScene(world, tape, now_ns)` with its
     ///      loops emptied while `clock.paused()`.
     ///   4. Trails: `resetRounds()` when `jumped`, the speed is negative, or the world tick is
-    ///      earlier than the last one observed since the last reset; otherwise
-    ///      `observeRounds(world)`.
+    ///      earlier than the last one observed since the last reset (the beam queue is reset with
+    ///      it); otherwise `observeRounds(world)`, then the beam queue (ReplayBeamQueue) notes the
+    ///      world, and, when a previous position is remembered and p is greater than it, reads the
+    ///      `k_game_events` of `oneShotsBetween(from, min(p + k_replay_beam_lookahead_ns,
+    ///      clock.end()))`, with `from` the later of the previous position and the end of the last
+    ///      read. Undecodable batches are skipped. It then adds `takeDue(world.tick)` through
+    ///      `addEndedRounds`, so a beam round no world record held is drawn as ended at its own end
+    ///      tick, from its fire position.
     ///   5. `setReplayPlayback({true, file_name, clock.start(), clock.end(), p, percent, paused,
     ///      viewerAt(p), live, at_live})`.
     /// \pre `reader.hasWorld()`; the pointers are non-null.
@@ -164,9 +171,9 @@ class SpoolPublisher {
                  bool live, bool at_live, std::string const& file_name, std::int64_t now_ns,
                  SessionViewBuilder* view, SoundQueue* sound_queue, SoundSceneQueue* scene_queue);
     /// \brief Forgets the previously published world and position, the last observed world
-    ///   tick, the remembered agent positions, the tape epoch and direction and the decode-failure
-    ///   state, as if default-constructed (the next publish has no prev_position continuity and
-    ///   pushes no sounds).
+    ///   tick, the remembered agent positions, the tape epoch and direction, the decode-failure
+    ///   state, and the beam queue and its read position, as if default-constructed (the next
+    ///   publish has no prev_position continuity and pushes no sounds).
     void reset();
 
    private:
@@ -177,6 +184,8 @@ class SpoolPublisher {
     bool m_decode_failing = false;
     std::optional<std::int64_t> m_epoch_ns;
     std::optional<bool> m_forward;
+    ReplayBeamQueue m_beams;
+    std::optional<NanosecondI64> m_beam_scanned_to;
 };
 
 /// \brief Holds a live thread's sounds of one iteration until that iteration's spool state is

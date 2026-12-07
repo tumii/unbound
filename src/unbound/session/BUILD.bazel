@@ -251,6 +251,40 @@ cc_test(
     ],
 )
 
+cc_library(
+    name = "replay_beams",
+    srcs = ["replay_beams.cpp"],
+    hdrs = ["replay_beams.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/net:game_events",
+        "//unbound/common:weapon",
+        "//unbound/state:agent",
+        "//unbound/state:ended_round",
+        "//unbound/state:world",
+    ],
+)
+
+cc_test(
+    name = "replay_beams_test",
+    srcs = ["replay_beams_test.cc"],
+    deps = [
+        ":replay_beams",
+        "//src/unbound/net:game_events",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:ended_round",
+        "//unbound/state:projectile",
+        "//unbound/state:world",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The view helpers the session thread mains and the replay thread share (live spooling,
 # kill-cam, replay feed).
 cc_library(
@@ -259,6 +293,7 @@ cc_library(
     hdrs = ["session_feed.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":replay_beams",
         ":session_view",
         ":sound_feed",
         "//src/unbound/audio:sound",
