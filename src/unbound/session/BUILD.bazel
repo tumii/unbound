@@ -254,6 +254,20 @@ cc_test(
 # The view helpers the session thread mains and the replay thread share (live spooling,
 # kill-cam, replay feed).
 cc_library(
+    name = "replay_beams",
+    srcs = ["replay_beams.cpp"],
+    hdrs = ["replay_beams.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/net:game_events",
+        "//unbound/common:weapon",
+        "//unbound/state:agent",
+        "//unbound/state:ended_round",
+        "//unbound/state:world",
+    ],
+)
+
+cc_library(
     name = "session_feed",
     srcs = ["session_feed.cpp"],
     hdrs = ["session_feed.hpp"],
