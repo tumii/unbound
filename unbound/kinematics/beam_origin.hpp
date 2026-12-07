@@ -34,9 +34,14 @@ namespace unbound {
 ///   toNanos(spawn_tick)) / k_physics_tick_ns)` (integer division: whole ticks; an `at` before
 ///   `spawn_tick` gives n = 0). The inverse of RemoteProjectileReconstructor's publishing: a
 ///   round fired at F and published at age n with `prev_position = F + beamTravel(velocity, n)`
-///   gives exactly F. A round stepped by stepWorld is first published at age 0, where
-///   `prev_position` is F. Pure.
-/// \pre The round's kind is a beam kind (its velocity is constant since the fire), and
+///   gives exactly F, and so does a round at age 0 (`prev_position` is F). A round stepWorld
+///   spawned late and stepped through n ticks of catch-up rounds its position to whole mm on
+///   every tick, so its `prev_position - F` is n times the one-tick rounded travel, not
+///   `beamTravel(velocity, n)`: the result is within (n + 1) / 2 mm of F per axis (each tick's
+///   rounding differs from the exact per-tick travel by at most 1/2 mm, the single rounding by at
+///   most 1/2 mm). Pure.
+/// \pre The round's kind is a beam kind (its velocity is constant since the fire), it is still in
+///   free flight (not `should_despawn`: a round that hit stopped advancing at its hit tick), and
 ///   `prev_position` follows the spawn-tick convention (one step taken in the spawn tick), as
 ///   every stepWorld and RemoteProjectileReconstructor round does. Otherwise the result is a
 ///   point on the round's line, not its origin (no throw).
