@@ -3,13 +3,13 @@
 #include "src/unbound/client/remote_projectile_reconstructor.hpp"
 
 #include <algorithm>
-#include <cmath>
 
 #include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/solid_set.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/weapon/fuse.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
+#include "unbound/kinematics/beam_origin.hpp"
 #include "unbound/kinematics/projectile.hpp"
 #include "unbound/kinematics/tuning.hpp"
 
@@ -18,21 +18,14 @@ namespace unbound {
 namespace {
 
 /// \brief The spawn-tick-convention `prev_position` of the beam-kind round `state` fired at
-///   `muzzle`, published at `now_tick`: `muzzle` plus `state.live.velocity` times `n` whole ticks,
-///   `n = max(0, (now_tick - spawn_timestamp) / k_physics_tick_ns)`, rounded to whole mm per axis.
+///   `muzzle`, published at `now_tick`: `muzzle + beamTravel(state.live.velocity, n)`,
+///   `n = max(0, (now_tick - spawn_timestamp) / k_physics_tick_ns)` whole ticks.
 Vec3Point<ExactLength> beamPublishedPrevPosition(ProjectileState const& state,
                                                  Vec3Point<ExactLength> const& muzzle,
                                                  TickPoint now_tick) {
     std::int64_t const age_ns = toNanos(now_tick) - toNanos(state.spawn.spawn_timestamp);
     std::int64_t const n = std::max<std::int64_t>(0, age_ns / k_physics_tick_ns);
-    double const elapsed_s = static_cast<double>(n) * static_cast<double>(k_physics_tick_ns) * 1e-9;
-    auto const advance = [&](ExactLength from, ExactSpeed speed) {
-        double const travel_mm = static_cast<double>(speed.numerical_value_in(mm / s)) * elapsed_s;
-        return from + std::llround(travel_mm) * mm;
-    };
-    Vec3<ExactSpeed> const& v = state.live.velocity;
-    return Vec3Point<ExactLength>{advance(muzzle.x, v.x), advance(muzzle.y, v.y),
-                                  advance(muzzle.z, v.z)};
+    return muzzle + beamTravel(state.live.velocity, n);
 }
 
 }  // namespace
@@ -66,7 +59,7 @@ void RemoteProjectileReconstructor::ingest(std::vector<NetGameEvent> const& even
                 // any fired projectiles before stepping" comment). Without this, a reconstructed
                 // round's own age-0 state (zero steps taken) would not match a LOCAL round's own
                 // age-0 state (one step already taken), so a beam round's recovered muzzle
-                // (render/visuals.hpp's beamMuzzleFromFlight, whose \pre names this convention)
+                // (kinematics/beam_origin.hpp's beamFireOrigin, whose \pre names this convention)
                 // would sit one tick of flight behind the true muzzle at every age >= 1 tick.
                 TickPoint const unstepped_at = tickFromNanos(toNanos(e.tick) - k_physics_tick_ns);
                 m_tracked.push_back(Tracked{.state = ps,

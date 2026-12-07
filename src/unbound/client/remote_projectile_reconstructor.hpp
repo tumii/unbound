@@ -96,7 +96,7 @@ class RemoteProjectileReconstructor {
     ///   spawn_timestamp`, before that tick's state is ever published). This is what makes a
     ///   reconstructed remote round's published state at any tick obey the exact same "one step
     ///   already taken by age 0" convention a local round's own snapshot does -- the precondition
-    ///   `render/visuals.hpp`'s `beamMuzzleFromFlight` relies on for a REMOTE round specifically
+    ///   `kinematics/beam_origin.hpp`'s `beamFireOrigin` relies on for a REMOTE round specifically
     ///   (its own `\pre` names this class as the guarantor). Do not seed `stepped_to = e.tick`
     ///   directly: that skips the round's own spawn-tick step and desyncs the two conventions by
     ///   exactly one tick. `step` keeps the convention for every published beam round, see its
@@ -140,11 +140,11 @@ class RemoteProjectileReconstructor {
     ///   (listed in `unseenEnded()` if it was never published; not a detonation). A k_despawn or
     ///   k_explosion for it removes it earlier, as for any published round.
     /// \detail Every beam-kind round (`isBeamProjectile`) in `projectiles()` after a step(now_tick)
-    ///   is published on the spawn-tick convention `render/visuals.hpp`'s `beamMuzzleFromFlight`
-    ///   inverts: its `prev_position` is its `k_fire` position plus `velocity * n` ticks,
-    ///   `n = max(0, whole ticks of now_tick - spawn_timestamp)`, rounded to whole mm per axis; so
-    ///   `beamMuzzleFromFlight(prev_position, velocity, now_tick - spawn_timestamp)` is the fire
-    ///   position within 1 mm per axis. This holds while the round flies, while it lingers frozen
+    ///   is published on the spawn-tick convention `kinematics/beam_origin.hpp`'s `beamFireOrigin`
+    ///   inverts: its `prev_position` is its `k_fire` position plus `beamTravel(velocity, n)`,
+    ///   `n = max(0, whole ticks of now_tick - spawn_timestamp)`; so
+    ///   `beamFireOrigin(prev_position, velocity, spawn_timestamp, now_tick)` is exactly the fire
+    ///   position. This holds while the round flies, while it lingers frozen
     ///   after its end, and after a catch-up stepped it past `now_tick`. Its `position` (the end
     ///   point once it has ended), `velocity` and every other field are the stepped state's.
     ///   Every other round is published exactly as stepped.
