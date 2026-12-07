@@ -2103,6 +2103,7 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
     - shenanigans shows the high bounce, then imot's own view of the throw and launch, then the launch from the ground.
   - Wrong: no ping on the minimap; the swing before the ping; the rail victim gone before the slow part; imot out of frame in the ground shot.
   - Over-corrected: slow motion so long that the rail clip drags past about 6 s.
+  - Decide while watching: the "ROUND OVER" announce text sits mid-screen through the rail kill (`gameplay_moving.mp4`, around frame 161); keep it or drop the announce element from the `ego` set.
 - P-REP-44 Advent 04 rail renders: watch `generated/advent/04/gameplay_moving.mp4` (the default, about 4.0 s), `gameplay_long.mp4` (3.5 s) and `gameplay_arx.mp4` (6.4 s); rebuild with `tools/capture/advent/04/gameplay.sh` from the main checkout (needs a display; replays from `replays/`).
   - Correct for each: about 2.5 s of the shooter's first person; a slow-down; a cut to an eye behind the victim; the victim's death at quarter speed; the kill feed line naming the railgun.
   - Wrong: the victim out of frame at the kill; a second, sliding figure (the ghost, ISSUE 26-12-06-17).
