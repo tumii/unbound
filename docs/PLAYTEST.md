@@ -2117,6 +2117,11 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Wrong: the medium out of frame; a disc reaching him; the kill feed cut before it can be read.
   - Over-corrected: the half-speed stretch dragging so long that the clip passes about 7.5 s.
   - Decide while watching: keep the scripted render, or switch to the real one (`GAMEPLAY.md`, "Picking one"). In the real render the round bursts beside the turret and is not shot down, and "MATCH OVER" shows with the kill feed (ISSUE 26-12-07-09). The real shot 1 eye was raised 1500 mm over a terrain rise, a fallback the plan did not list.
+- P-REP-56 Advent 05 feature, "protect yourself", and the whole video. Watch `generated/advent/05/feature.mp4` (8.0 s) and `generated/advent/final/05.mp4` (28.85 s); rebuild the feature with `tools/capture/advent/05/feature.sh` and the video with `python3 tools/capture/advent/assemble.py 05` from the main checkout (needs a display).
+  - Correct: the deep light's pistol tracers run from left to right; up close the medium's buckler dome goes up, takes the hits and breaks; in first person the impaler fires; from the light's front its reload is readable, then the bolts kill it and the kill feed shows clear of the medium.
+  - Wrong: the reload seen from behind; the kill feed over the medium's nameplate; the light and the medium swapping sides across a cut.
+  - Over-corrected: the wide shot so short (0.65 s) that the opening hits don't read as coming from the light.
+  - Decide while watching: in the kill shot the light is small (about 150 px at 1080p, fov 100), which keeps both suits in frame; the alternative lets the medium leave the frame during the reload.
 - P-REP-44 Advent 04 rail renders: watch `generated/advent/04/gameplay_pov.mp4` (the default, 6.6 s, see P-REP-54), `gameplay_long.mp4` (3.5 s) and `gameplay_arx.mp4` (6.4 s); rebuild with `tools/capture/advent/04/gameplay.sh` from the main checkout (needs a display; replays from `replays/`).
   - Correct for each: about 2.5 s of the shooter's first person; a slow-down; a cut to an eye behind the victim; the victim's death at quarter speed; the kill feed line naming the railgun.
   - Wrong: the victim out of frame at the kill; a second, sliding figure (the ghost, ISSUE 26-12-06-17).
