@@ -219,6 +219,15 @@ std::vector<Highlight> findHighlights(ReplayReader& reader) {
             h.start = t;
             h.subject = d.subject_agent;
             out.push_back(h);
+        } else if (d.kind == MatchEventKind::k_flag_denial) {
+            Highlight h;
+            h.kind = d.detail == 1 ? HighlightKind::k_clutch_return : HighlightKind::k_flag_denial;
+            h.time = t;
+            h.start = std::max(reader.start(), t - fromNanos(k_flag_denial_lead_ns));
+            h.subject = d.subject_agent;
+            h.other = d.other_agent;
+            h.margin_ms = d.value;
+            out.push_back(h);
         } else if (d.kind == MatchEventKind::k_flag_taken && d.detail == 2 &&
                    d.distance_mm >= k_long_pass_min_mm) {
             auto const* catcher = agentIn(reader.worldAt(t), d.subject_agent);
@@ -281,6 +290,10 @@ std::string_view highlightKindToken(HighlightKind kind) {
             return "multi_kill";
         case HighlightKind::k_long_pass:
             return "long_pass";
+        case HighlightKind::k_flag_denial:
+            return "flag_denial";
+        case HighlightKind::k_clutch_return:
+            return "clutch_return";
     }
     return "unknown";
 }
@@ -290,13 +303,13 @@ std::string formatHighlightLine(Highlight const& highlight) {
     std::string const token{highlightKindToken(highlight.kind)};
     std::snprintf(buf, sizeof buf,
                   "highlight kind=%s time_ms=%lld start_ms=%lld subject=%llu other=%llu "
-                  "distance_mm=%d count=%d rel_mps=%.1f score=%.1f exact=%s",
+                  "distance_mm=%d count=%d rel_mps=%.1f score=%.1f exact=%s margin_ms=%d",
                   token.c_str(), static_cast<long long>(rawNs(highlight.time) / 1'000'000),
                   static_cast<long long>(rawNs(highlight.start) / 1'000'000),
                   static_cast<unsigned long long>(highlight.subject),
                   static_cast<unsigned long long>(highlight.other), highlight.distance_mm,
                   highlight.count, highlight.relative_speed_mps, highlight.score,
-                  highlight.exact ? "yes" : "no");
+                  highlight.exact ? "yes" : "no", highlight.margin_ms);
     return buf;
 }
 

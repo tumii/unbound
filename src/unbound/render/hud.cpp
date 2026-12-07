@@ -2340,6 +2340,8 @@ ImU32 timelineMarkerColor(TimelineMarkerKind kind) {
             return IM_COL32(240, 70, 70, 255);
         case TimelineMarkerKind::k_long_pass:
             return IM_COL32(80, 210, 255, 255);
+        case TimelineMarkerKind::k_flag_denial:
+            return IM_COL32(90, 230, 130, 255);
     }
     return IM_COL32(255, 255, 255, 255);
 }

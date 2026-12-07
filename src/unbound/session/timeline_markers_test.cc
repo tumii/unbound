@@ -69,6 +69,32 @@ TEST(TimelineMarkerLabel, MissingIdPrintsHashId) {
               "capture  #42  @0:00");
 }
 
+Highlight denial(HighlightKind kind, std::uint64_t subject, std::uint64_t other,
+                 std::int32_t margin_ms) {
+    Highlight h = make(kind, subject, other, 0);
+    h.margin_ms = margin_ms;
+    return h;
+}
+
+TEST(TimelineMarkerLabel, FlagDenial) {
+    EXPECT_EQ(
+        timelineMarkerLabel(denial(HighlightKind::k_flag_denial, 1, 2, 120), k_names, k_208_s),
+        "denied  ada -> bo  120 ms  @3:28");
+}
+
+TEST(TimelineMarkerLabel, ClutchReturn) {
+    EXPECT_EQ(
+        timelineMarkerLabel(denial(HighlightKind::k_clutch_return, 2, 1, 45), k_names, k_208_s),
+        "clutch return  bo -> ada  45 ms  @3:28");
+}
+
+TEST(TimelineMarkerLabel, DenialKindsPrintMissingIdsAsHashId) {
+    EXPECT_EQ(timelineMarkerLabel(denial(HighlightKind::k_flag_denial, 9, 2, 5), k_names, 0),
+              "denied  #9 -> bo  5 ms  @0:00");
+    EXPECT_EQ(timelineMarkerLabel(denial(HighlightKind::k_clutch_return, 1, 11, 5), k_names, 0),
+              "clutch return  ada -> #11  5 ms  @0:00");
+}
+
 TEST(TimelineMarkerLabel, DistanceRoundsHalfUp) {
     EXPECT_EQ(timelineMarkerLabel(make(HighlightKind::k_long_pass, 1, 0, 1499), k_names, 0),
               "pass  ada  1 m  @0:00");
@@ -135,6 +161,27 @@ TEST(TimelineMarkersFor, ExactComesFromTheHighlightNotTheKind) {
     EXPECT_TRUE(markers[1].exact);
     EXPECT_EQ(markers[0].kind, TimelineMarkerKind::k_midair);
     EXPECT_EQ(markers[1].kind, TimelineMarkerKind::k_midair);
+}
+
+TEST(TimelineMarkersFor, BothFlagDenialKindsMapToTheFlagDenialMarker) {
+    constexpr std::int64_t k_rec_start = 1'000'000'000;
+    std::vector<Highlight> hs{denial(HighlightKind::k_flag_denial, 1, 2, 120),
+                              denial(HighlightKind::k_clutch_return, 2, 1, 45)};
+    hs[0].start = fromNanos(3'000'000'000);
+    hs[0].time = fromNanos(5'000'000'000);
+    hs[1].start = fromNanos(6'000'000'000);
+    hs[1].time = fromNanos(8'000'000'000);
+    auto const markers = timelineMarkersFor(hs, k_names, k_rec_start);
+    ASSERT_EQ(markers.size(), 2U);
+    for (std::size_t i = 0; i < hs.size(); ++i) {
+        SCOPED_TRACE(i);
+        EXPECT_EQ(markers[i].kind, TimelineMarkerKind::k_flag_denial);
+        EXPECT_EQ(markers[i].time_ns, toNanos(hs[i].time));
+        EXPECT_EQ(markers[i].start_ns, toNanos(hs[i].start));
+        EXPECT_TRUE(markers[i].exact);
+        EXPECT_EQ(markers[i].label,
+                  timelineMarkerLabel(hs[i], k_names, toNanos(hs[i].start) - k_rec_start));
+    }
 }
 
 }  // namespace
