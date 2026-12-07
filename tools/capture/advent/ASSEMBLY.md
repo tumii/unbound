@@ -40,7 +40,7 @@ The videos take them in this order, then the cycle repeats.
 | 02 | `core.effect` | grab a flag | midair a friend | ... and shenanigans |
 | 03 | `core.player` | stop a capper | lance a friend | ... and shenanigans |
 | 04 | `deep.effect` | spot an enemy | rail a friend | ... and shenanigans |
-| 05 | `deep.player` | protect yourself | outlast a friend | ... and shenanigans |
+| 05 | `deep.player` | protect yourself | protect a friend | ... and shenanigans |
 
 Titles and the ad use the alphabet of `tools/logo/alphabet.py` (lowercase a to z, 0 to 9, `.`, `-`, space and the logo's capital `U`).
 Videos 3 to 5 are assembled with the same command once their feature, gameplay and shenanigans section files exist (`<section>.mp4`, or the file the video's `"sections"` names).
