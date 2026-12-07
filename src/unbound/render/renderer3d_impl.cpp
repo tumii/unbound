@@ -715,7 +715,7 @@ class Renderer3d final : public Renderer {
                                                                 cam.pitch, cam.vertical_fov,
                                                                 static_cast<double>(m_ui.height)))
                 : 0.0f;
-        hud_for_layout.slice_view = s.view_mode == ViewMode::k_side;
+        hud_for_layout.slice_view = s.view_mode == ViewMode::k_side && !s.follow_active;
         // The minimap heading tick's viewer override (HudState::viewer_heading_yaw_override): the
         // ego's own mouselook yaw while the ego itself is the overview's viewer row (has a body,
         // not following another agent), else the followed agent's replicated view yaw. The FOV
