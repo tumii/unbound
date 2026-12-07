@@ -5,8 +5,9 @@
 Usage: python3 tools/capture/advent/assemble.py NN [--sections DIR] [--work DIR] [--out FILE]
                                                 [--dry-run]
 
-Reads series.json next to the script, measures NN's feature.mp4, gameplay.mp4 and shenanigans.mp4
-with ffprobe, renders the logo still, three title cards and the ad still into --work, writes
+Reads series.json next to the script, measures the file of each of NN's feature, gameplay and
+shenanigans sections (<name>.mp4, or the file series.json "sections" names for it) with ffprobe,
+renders the logo still, three title cards and the ad still into --work, writes
 --work/assembly.json (a tools/clip_edit list: logo, title 1, feature, title 2, gameplay, title 3,
 shenanigans, ad, each join after the logo a fade through black) and runs tools/clip_edit/edit.py.
 Defaults: --sections is <main>/generated/advent/NN, --work is <checkout>/generated/advent/NN/asm,
@@ -52,6 +53,26 @@ def _check_keys(block, where, allowed):
             raise SeriesError(f"{where}: {key} is required")
 
 
+def _check_sections(video, where):
+    if "sections" not in video:
+        return
+    sections = video["sections"]
+    if not isinstance(sections, dict):
+        raise SeriesError(f"{where}: sections must be an object")
+    where = f"{where}.sections"
+    for name, file in sections.items():
+        if name not in SECTIONS:
+            raise SeriesError(f"{where}: unknown key '{name}'")
+        if (
+            not isinstance(file, str)
+            or not file.endswith(".mp4")
+            or "/" in file
+            or "\\" in file
+            or file in (".", "..")
+        ):
+            raise SeriesError(f"{where}: {name} must be a file name ending in .mp4")
+
+
 def _check_object(value, where):
     if not isinstance(value, dict):
         raise SeriesError(f"{where}: must be an object")
@@ -64,14 +85,18 @@ def load_series(path):
     positive ints, fade_ms an int with 0 <= fade_ms < min(logo_ms, title_ms, ad_ms); "ad"
     {text: non-empty string, tagline: string, may be empty}; "videos": a non-empty object whose
     keys are two decimal digits, each {logo_color: "#rrggbb" in lowercase hex, titles: a list of
-    exactly 3 non-empty strings}. No other key is allowed at any level. bool is not an int.
+    exactly 3 non-empty strings, and optionally sections: an object (may be empty) whose keys are
+    names of SECTIONS and whose values are file names -- a non-empty string containing neither
+    "/" nor "\\", ending in ".mp4"}. No other key is allowed at any level. bool is not an int.
     Raises SeriesError on the first violation in document order (timing, ad, videos in file
-    order), with messages "<path>: cannot read (<reason>)", "<path>: invalid JSON (<detail>)",
-    "<where>: unknown key '<key>'", "<where>: <key> is required", "<where>: <key> must be
-    <what>", <where> being "timing", "ad", "videos" or "videos.<NN>". A bad video key gives
-    "videos: key '<key>' must be two decimal digits"; an empty "videos" gives "videos: must not
-    be empty". Title text is not
-    checked against the alphabet here (make_title refuses it at render time)."""
+    order; inside a video logo_color, titles, sections), with messages "<path>: cannot read
+    (<reason>)", "<path>: invalid JSON (<detail>)", "<where>: unknown key '<key>'", "<where>:
+    <key> is required", "<where>: <key> must be <what>", <where> being "timing", "ad", "videos",
+    "videos.<NN>" or "videos.<NN>.sections". A sections value that is not an object gives
+    "videos.<NN>: sections must be an object"; a bad file name gives "videos.<NN>.sections:
+    <name> must be a file name ending in .mp4". A bad video key gives "videos: key '<key>' must
+    be two decimal digits"; an empty "videos" gives "videos: must not be empty". Title text is
+    not checked against the alphabet here (make_title refuses it at render time)."""
     try:
         text = pathlib.Path(path).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as error:
@@ -113,7 +138,9 @@ def load_series(path):
             raise SeriesError(f"videos: key '{number}' must be two decimal digits")
         where = f"videos.{number}"
         _check_object(video, where)
-        _check_keys(video, where, ("logo_color", "titles"))
+        _check_keys(
+            {k: v for k, v in video.items() if k != "sections"}, where, ("logo_color", "titles")
+        )
         color = video["logo_color"]
         if not isinstance(color, str) or not COLOR_RE.fullmatch(color):
             raise SeriesError(f"{where}: logo_color must be #rrggbb in lowercase hex")
@@ -124,6 +151,7 @@ def load_series(path):
             or not all(isinstance(t, str) and t for t in titles)
         ):
             raise SeriesError(f"{where}: titles must be a list of 3 non-empty strings")
+        _check_sections(video, where)
     return series
 
 
@@ -252,7 +280,9 @@ def main(argv):
     per missing file in SECTIONS order, nothing rendered. The usage line and every "assemble: ..."
     message, including "no video" and "missing", go to stdout; only a failed tool's own stderr goes
     to stderr. The dry run prints build_edit's list
-    (json.dumps, indent 2) to stdout and writes no file."""
+    (json.dumps, indent 2) to stdout and writes no file. The file of section <name> is
+    <sections dir>/<file>, <file> being series["videos"][NN]["sections"][<name>] when given,
+    else "<name>.mp4"; the "missing" lines, the measuring and the edit list use that path."""
     parsed = _parse_args(argv)
     if parsed is None:
         print(USAGE)
@@ -273,7 +303,10 @@ def main(argv):
     work = pathlib.Path(options["work"] or checkout / "generated/advent" / video / "asm")
     out = pathlib.Path(options["out"] or main_checkout / "generated/advent/final" / f"{video}.mp4")
 
-    files = {name: sections_dir.resolve() / f"{name}.mp4" for name in SECTIONS}
+    video_sections = series["videos"][video].get("sections", {})
+    files = {
+        name: sections_dir.resolve() / video_sections.get(name, f"{name}.mp4") for name in SECTIONS
+    }
     missing = [path for path in files.values() if not path.is_file()]
     if missing:
         for path in missing:

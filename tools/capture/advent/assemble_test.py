@@ -174,6 +174,48 @@ class LoadSeriesTest(unittest.TestCase):
 
         self.assertEqual(self.error(self.mutated(fn)), "timing: unknown key 'y'")
 
+    def with_sections(self, value):
+        def fn(series):
+            series["videos"]["02"]["sections"] = value
+
+        return self.mutated(fn)
+
+    def test_sections_is_optional_and_may_hold_none_one_or_all_section_names(self):
+        for value in (None, {}, {"gameplay": "x.mp4"},
+                      {name: f"{name}_alt.mp4" for name in assemble.SECTIONS}):  # fmt: skip
+            with self.subTest(sections=value):
+                series = valid_series() if value is None else self.with_sections(value)
+                self.assertEqual(assemble.load_series(self.write(series)), series)
+
+    def test_sections_must_be_an_object(self):
+        for value in (["gameplay.mp4"], "gameplay.mp4"):
+            with self.subTest(sections=value):
+                self.assertEqual(
+                    self.error(self.with_sections(value)), "videos.02: sections must be an object"
+                )
+
+    def test_sections_rejects_a_name_outside_sections(self):
+        self.assertEqual(
+            self.error(self.with_sections({"intro": "a.mp4"})),
+            "videos.02.sections: unknown key 'intro'",
+        )
+
+    def test_sections_value_must_be_a_plain_mp4_file_name(self):
+        for value in (3, None, ["a.mp4"], "", "a.mov", "a", "dir/a.mp4", "dir\\a.mp4"):
+            with self.subTest(value=value):
+                self.assertEqual(
+                    self.error(self.with_sections({"gameplay": value})),
+                    "videos.02.sections: gameplay must be a file name ending in .mp4",
+                )
+
+    def test_missing_titles_is_reported_before_a_bad_sections(self):
+        def fn(series):
+            video = series["videos"]["02"]
+            del video["titles"]
+            video["sections"] = {"intro": "a.mp4"}
+
+        self.assertEqual(self.error(self.mutated(fn)), "videos.02: titles is required")
+
     def test_invalid_json(self):
         path = self.write("{not json")
         with self.assertRaises(assemble.SeriesError) as caught:
@@ -355,6 +397,41 @@ class MainTest(unittest.TestCase):
         self.assertEqual(len(printed["clips"]), 8)
         for index, name in ((2, "feature"), (4, "gameplay"), (6, "shenanigans")):
             self.assertEqual(printed["clips"][index]["file"], str(self.sections / f"{name}.mp4"))
+        self.assertEqual(list(self.work.iterdir()), [])
+        self.assertFalse(self.out.exists())
+
+    def video_with_gameplay_file(self):
+        """A committed video naming its gameplay file, and that file name, or skips."""
+        for number, video in assemble.load_series(SERIES_JSON)["videos"].items():
+            name = video.get("sections", {}).get("gameplay")
+            if name and name != "gameplay.mp4":
+                return number, name
+        self.skipTest("no committed video names a gameplay file")
+
+    def test_sections_file_missing_is_reported_by_its_given_name(self):
+        video, name = self.video_with_gameplay_file()
+        for section in ("feature.mp4", "gameplay.mp4", "shenanigans.mp4"):
+            (self.sections / section).write_bytes(b"")
+        code, _, err = run_main(self.argv(video))
+        self.assertEqual(code, 3)
+        missing = [line for line in err.splitlines() if line.startswith("assemble: missing ")]
+        self.assertEqual(missing, [f"assemble: missing {self.sections / name}"])
+        self.assertEqual(list(self.work.iterdir()), [])
+        self.assertFalse(self.out.exists())
+
+    @unittest.skipUnless(
+        shutil.which("ffmpeg") and shutil.which("ffprobe"), "needs ffmpeg and ffprobe"
+    )
+    def test_dry_run_uses_the_given_sections_file(self):
+        video, name = self.video_with_gameplay_file()
+        make_sections(self.sections)
+        (self.sections / "gameplay.mp4").rename(self.sections / name)
+        code, out, err = run_main(self.argv(video) + ["--dry-run"])
+        self.assertEqual(code, 0, err)
+        clips = json.loads(out)["clips"]
+        self.assertEqual(clips[4]["file"], str(self.sections / name))
+        for index, section in ((2, "feature"), (6, "shenanigans")):
+            self.assertEqual(clips[index]["file"], str(self.sections / f"{section}.mp4"))
         self.assertEqual(list(self.work.iterdir()), [])
         self.assertFalse(self.out.exists())
 
