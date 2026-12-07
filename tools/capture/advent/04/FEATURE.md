@@ -10,7 +10,15 @@ Times are digest ms, which equal the recording ms of the captures.
 Names (`--name` and the agents' `name=`) say each team's faction, team 1 being drawn as CORE and team 2 as DEEP: `core light`, `deep heavy`, `deep medium`.
 
 Both: `--map katabatic_ta --mode ctf --route-agent "0=routes/katabatic_ta.json" --viewer 0 --name 'core light'`, recorded with `--digest` and `--trace` to `generated/advent/04/feature_<scene>.{ubreplay,digest,trace}`.
-Heavy (agent 1): `suit=heavy,team=2,x=179083,y=208751,yaw=248.2,slot=2,name=deep heavy`, action `1:aim_at:0@0`: by its flag, the light under its crosshair throughout.
+Heavy (agent 1): `suit=heavy,team=2,x=179083,y=208751,yaw=248.2,slot=2,name=deep heavy`, by its flag. Per scene two keys: `1:look:<yaw>,<pitch>@0` toward V, the light's position 2000 ms before the mark, then `1:aim_lead:0:300@<mark + 300>`, which brings the crosshair onto the light with a 300 ms lag.
+
+V is read from a reference run of the same scene with the heavy on `1:aim_at:0@0` (`feature_<scene>_ref.*`; the heavy's look moves nothing of the light, and the reference and recorded digests agree on every line but the heavy's). Trace ms = digest ms + 3020. The look goes from the heavy's eye (179083, 208751, trace z + 1700 = 33700).
+Offset check: the light at the laser mark (45030) in the reference trace is (116681, −62925, 10201), the laser spotter eye's look-at point minus 900 mm; `feature.sh` stops with `feature: laser: trace offset check failed` beyond 2000 mm, and with `feature: <scene>: expected the light's position at digest <t>` when V has no trace row.
+
+| scene | V (digest ms) | V (mm) | heavy keys |
+|---|---|---|---|
+| laser | 43030 | (88313, −124973, 51874) | `1:look:-105.2,3.0@0`, `1:aim_lead:0:300@45330` |
+| turret | 12430 | (−37260, −450482, 14420) | `1:look:-108.2,-1.6@0`, `1:aim_lead:0:300@14730` |
 
 | scene | `--until` | medium (agent 2) | medium actions | mark |
 |---|---|---|---|---|
@@ -30,7 +38,7 @@ Turret trace: a line containing `deployable 1 2 marker 6820 -392837 65720 `.
 ## Captures
 
 All with `--config-dir generated/advent/04/config --capture-hud spot`.
-`spot.hud.cfg` is `configs/video.hud.cfg` with the score and announce elements emptied and `hud_element_4`/`spectator_element_4` = `type=chat name=chat anchor=top-left offset=52,204 size=344,240`, `hud_element_5`/`spectator_element_5` = `type=crosshair name=crosshair anchor=center offset=0,0 file=default` (the first free slots; both sets hold exactly 64).
+`spot.hud.cfg` is written by `advent_config` (`tools/capture/advent/config.sh`): the player HUD of `configs/pov.hud.cfg` (minimap with the spot ping, bars, weapons, compass, crosshair, chat, kill feed) without ping, fps, debug vectors, keymap, score, announce and voice menu.
 
 | capture | replay | from–to | track | view | raw length | clip |
 |---|---|---|---|---|---|---|
@@ -60,6 +68,7 @@ The chat line is drawn in the replay capture.
 - `laser_spot` at recording 45030: the medium's laser on the light.
 - `turret_spot` at 14430: the turret beam on the light.
 - `laser_pov` at 45130 and `turret_pov` at 14530: the ping (marker, nameplate, chat).
+- `laser_pov` and `turret_pov` at mark − 500, mark + 150 and mark + 900 (recording 44530, 45180, 45930 and 13930, 14580, 15330), in `generated/advent/04/stills/`: before the mark the heavy looks down the valley with the light off the crosshair; at + 150 the minimap ping ring on the light's symbol, the chat callout and the marker; at + 900 the crosshair on the marker. Not yet shot.
 
 ## Length
 
