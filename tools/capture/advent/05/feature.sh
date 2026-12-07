@@ -72,8 +72,8 @@ capture() {
     python3 tools/capture/mux.py "$out/cap_$1" "$out/feature_$1_raw.mp4"
 }
 
-capture wide 0 1100 no
-capture buckler 900 1700 no
+capture wide 0 600 no
+capture buckler 590 1700 no
 capture pov 1450 2100 ego
 capture kill 1700 4300 killfeed
 
