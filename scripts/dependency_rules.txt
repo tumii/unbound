@@ -542,8 +542,6 @@ render:visuals -> kinematics
 render:visuals -> state
 render:visuals -> world
 # EndedRound, the data leaf both :api (FrameScene) and :visuals (mergeEndedRound) name
-render:api -> render:ended_round
-render:visuals -> render:ended_round
 
 serve -> config
 serve -> net
@@ -620,7 +618,6 @@ shell -> state
 shell -> ui
 shell -> world
 shell -> render:api
-shell -> render:ended_round
 shell -> render:fov
 shell -> render:hud_layout
 # The frame assembly hit-tests the spectator HUD and reads the speed unit and suit model tokens.
@@ -648,7 +645,6 @@ session -> platform
 session -> profile
 session -> rules
 session -> render:api
-session -> render:ended_round
 # session builds the replay timeline's highlight markers (render data leaf) from replay highlights.
 session -> render:timeline_marker
 session -> replay

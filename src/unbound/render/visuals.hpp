@@ -8,7 +8,6 @@
 #include <deque>
 #include <optional>
 
-#include "src/unbound/render/ended_round.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/color_palette.hpp"
 #include "src/unbound/world/team_palette.hpp"
@@ -25,6 +24,7 @@
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/modelling/weapon/round_size.hpp"
 #include "unbound/state/deployable.hpp"
+#include "unbound/state/ended_round.hpp"
 
 // Visual DATA shared by the 2D renderer (renderer.cpp/hud.cpp) and the 3D
 // entity/HUD-overlay code in app/main.cpp.
@@ -169,7 +169,7 @@ inline constexpr float k_shockwave_part_alpha = 0.3f;
 
 // Jet/ego motion trail window.
 inline constexpr std::int64_t k_ego_trail_window_ns = 500'000'000;  // 500ms
-/// k_trail_history_retention_ns (render/ended_round.hpp): history deques retain at least the
+/// k_trail_history_retention_ns (unbound/state/ended_round.hpp): history deques retain at least the
 /// longest window above so a trail can always fade smoothly to its oldest edge.
 static_assert(k_trail_history_retention_ns >= k_beam_hold_ns + k_beam_fade_ns);
 inline constexpr float k_trail_start_alpha = 0.5f;
