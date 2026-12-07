@@ -229,6 +229,30 @@ TEST(DefaultConfigFileTest, ThirdPersonPortKeysAndViewBindingsDefaultLikeGameCon
 
 // The shipped server file hosts the same match as the compiled fallback: duel on drop, no bots
 // (parsed over a base that differs in all three, so each value comes from the file).
+// The shipped game file carries GameConfig{}'s own and enemy projectile colours and percentages
+// (parsed over a base with all six scrambled), and so does a serialized GameConfig{}.
+TEST(DefaultConfigFileTest, ProjectileOverrideColoursDefaultLikeGameConfig) {
+    constexpr int GameConfig::* k_fields[] = {
+        &GameConfig::color_own_projectile_r,   &GameConfig::color_own_projectile_g,
+        &GameConfig::color_own_projectile_b,   &GameConfig::color_own_projectile_percent,
+        &GameConfig::color_enemy_projectile_r, &GameConfig::color_enemy_projectile_g,
+        &GameConfig::color_enemy_projectile_b, &GameConfig::color_enemy_projectile_percent};
+    GameConfig const d{};
+    GameConfig scrambled;
+    for (int GameConfig::* m : k_fields) scrambled.*m = (d.*m + 37) % 100;
+
+    DomainParseResult const from_file = parseGameConfigDomain(
+        ConfigSection::k_game, readFile(defaultCfgPath(ConfigSection::k_game)), scrambled);
+    ASSERT_TRUE(from_file.ok());
+    DomainParseResult const from_defaults = parseGameConfigDomain(
+        ConfigSection::k_game, serializeGameConfigDomain(ConfigSection::k_game, d), scrambled);
+    ASSERT_TRUE(from_defaults.ok());
+    for (int GameConfig::* m : k_fields) {
+        EXPECT_EQ(from_file.config.*m, d.*m);
+        EXPECT_EQ(from_defaults.config.*m, d.*m);
+    }
+}
+
 TEST(DefaultConfigFileTest, ServerFileHostsTheDefaultDuelOnDropWithNoBots) {
     GameConfig base;
     base.map_path = "maps/other.ubdmap";

@@ -292,7 +292,7 @@ void drawOverviewSymbolsBirdsEye(SDL_Renderer* renderer, render::OverviewView co
         render::OverviewScreenPoint const p = render::overviewToScreen(view, shot.x_mm, shot.y_mm);
         drawScreenFilledCircle(renderer, SDL_FPoint{p.x, p.y},
                                render::k_overview_shot_radius_px * scale,
-                               colorForProjectileKind(shot.kind));
+                               roundKindColor(palette, shot.owner, shot.owner_team, shot.kind));
     }
 
     // Every stand's contour first, then every flag's filled pennant -- at home the two coincide

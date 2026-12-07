@@ -108,6 +108,8 @@ OverviewFrame buildOverviewFrame(OverviewSource const& source, GameMap const& ma
         out.x_mm = static_cast<std::int32_t>(toMillimeters(shot.live.position.x));
         out.y_mm = static_cast<std::int32_t>(toMillimeters(shot.live.position.y));
         out.kind = projectileBody(shot);
+        out.owner = shot.spawn.owner;
+        out.owner_team = shot.spawn.owner_team;
         frame.shots.push_back(out);
         if (frame.shots.size() >= k_overview_shot_cap) break;
     }
