@@ -267,6 +267,26 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "replay_beams_test",
+    srcs = ["replay_beams_test.cc"],
+    deps = [
+        ":replay_beams",
+        "//src/unbound/net:game_events",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:ended_round",
+        "//unbound/state:projectile",
+        "//unbound/state:world",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "session_feed",
     srcs = ["session_feed.cpp"],
