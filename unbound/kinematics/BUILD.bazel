@@ -233,6 +233,16 @@ cc_library(
 )
 
 cc_library(
+    name = "beam_origin",
+    hdrs = ["beam_origin.hpp"],
+    deps = [
+        ":tuning",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+    ],
+)
+
+cc_library(
     name = "step_dip",
     hdrs = ["step_dip.hpp"],
     deps = [
