@@ -6,18 +6,30 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
+#include "src/unbound/client/remote_projectile_reconstructor.hpp"
+#include "src/unbound/net/game_events.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
+#include "unbound/common/weapon/projectile_properties.hpp"
+#include "unbound/common/weapon/projectile_type.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
+#include "unbound/common/weapon/weapons.hpp"
+#include "unbound/kinematics/beam_origin.hpp"
 #include "unbound/kinematics/projectile.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/events.hpp"
 #include "unbound/state/projectile.hpp"
+#include "unbound/state/rules.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
 
 namespace unbound {
@@ -352,6 +364,137 @@ TEST(RoundLedgerTest, AnAddedRoundAgesOutByTheRetentionAtTheNextObserve) {
     EXPECT_NE(findEnded(ledger, 5), nullptr) << "one tick short of the retention must stay";
     ledger.observe(worldAt(k_retention_ticks, {}));
     EXPECT_EQ(findEnded(ledger, 5), nullptr) << "at the retention age it must be dropped";
+}
+
+namespace {
+
+// A rail-speed velocity in a non-axis direction, from the railgun row.
+Vec3<ExactSpeed> railVelocity() {
+    std::int64_t const v =
+        weapon::describe(weapon::WeaponType::k_railgun).launch_speed.numerical_value_in(mm / s);
+    return Vec3<ExactSpeed>{v * 3 / 13 * mm / s, -v * 4 / 13 * mm / s, v * 12 / 13 * mm / s};
+}
+
+// A rail slug fired at `fire` in tick `spawn_index`, as published at tick `at_index` on the
+// spawn-tick convention.
+ProjectileState railAt(std::uint64_t id, Vec3Point<ExactLength> fire, std::int64_t spawn_index,
+                       std::int64_t at_index) {
+    Vec3<ExactSpeed> const v = railVelocity();
+    std::int64_t const n = at_index - spawn_index;
+    ProjectileState p =
+        round(id, fire + beamTravel(v, n), fire + beamTravel(v, n + 1),
+              tickFromNanos(spawn_index * k_physics_tick_ns), weapon::WeaponType::k_railgun);
+    p.live.velocity = v;
+    return p;
+}
+
+}  // namespace
+
+TEST(RoundLedgerTest, ABeamRoundFirstObservedInItsSpawnTickHasItsPrevPositionAsMuzzle) {
+    RoundLedger ledger;
+    ProjectileState const r = railAt(11, at(1000, 2000, 3000), 4, 4);
+    ASSERT_TRUE(isBeamProjectile(projectileBody(r))) << "test premise";
+    ledger.observe(worldAt(4, {r}));
+    ledger.observe(worldAt(5, {}));
+    EndedRound const* e = findEnded(ledger, 11);
+    ASSERT_NE(e, nullptr);
+    EXPECT_POINT_EQ(e->muzzle, r.live.prev_position);
+}
+
+TEST(RoundLedgerTest, ABeamRoundFirstObservedLateHasItsFireOriginAsMuzzle) {
+    Vec3Point<ExactLength> const fire = at(1000, 2000, 3000);
+    for (std::int64_t n : {1, 3, 10}) {
+        SCOPED_TRACE(n);
+        RoundLedger ledger;
+        ProjectileState const r = railAt(12, fire, 4, 4 + n);
+        ledger.observe(worldAt(4 + n, {r}));
+        ledger.observe(worldAt(5 + n, {railAt(12, fire, 4, 5 + n)}));
+        ledger.observe(worldAt(6 + n, {}));
+        EndedRound const* e = findEnded(ledger, 12);
+        ASSERT_NE(e, nullptr);
+        EXPECT_POINT_EQ(e->muzzle, fire);
+        EXPECT_EQ(e->spawn_tick, r.spawn.spawn_timestamp);
+    }
+}
+
+TEST(RoundLedgerTest, ANonBeamRoundFirstObservedLateKeepsItsFirstPrevPositionAsMuzzle) {
+    RoundLedger ledger;
+    ProjectileState disc =
+        round(13, at(4000, 0, 2000), at(4500, 0, 2000), tickFromNanos(2 * k_physics_tick_ns),
+              weapon::WeaponType::k_disc_launcher_m);
+    disc.live.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
+    ASSERT_EQ(projectileBody(disc), weapon::ProjectileType::k_disc) << "test premise";
+    ledger.observe(worldAt(6, {disc}));
+    ledger.observe(worldAt(7, {}));
+    EndedRound const* e = findEnded(ledger, 13);
+    ASSERT_NE(e, nullptr);
+    EXPECT_POINT_EQ(e->muzzle, disc.live.prev_position);
+}
+
+TEST(RoundLedgerTest, ABeamRoundReappearingAfterEndingGetsItsNewFireOriginAsMuzzle) {
+    RoundLedger ledger;
+    Vec3Point<ExactLength> const first_fire = at(0, 0, 1000);
+    Vec3Point<ExactLength> const second_fire = at(9000, -500, 2000);
+    ledger.observe(worldAt(3, {railAt(14, first_fire, 1, 3)}));
+    ledger.observe(worldAt(4, {}));
+    ledger.observe(worldAt(8, {railAt(14, second_fire, 5, 8)}));
+    ledger.observe(worldAt(9, {}));
+
+    ASSERT_EQ(countEnded(ledger, 14), 2u);
+    EXPECT_POINT_EQ(ledger.ended().front().muzzle, first_fire);
+    EXPECT_POINT_EQ(ledger.ended().back().muzzle, second_fire);
+}
+
+// Smoke: a remote rail shot reconstructed three ticks late and fed to the ledger the way the
+// client does; its ended entry starts at the k_fire position.
+TEST(RoundLedgerSmokeTest, ALateReconstructedRemoteRailShotEndsWithItsFirePositionAsMuzzle) {
+    GameMap const map = makeFlatMap();
+    MovementConstraint const constraint{std::nullopt};
+    constexpr std::uint64_t k_id = 77;
+    TickPoint const fire_tick = tickFromNanos(100 * k_physics_tick_ns);
+
+    NetGameEvent fire;
+    fire.kind = NetEventKind::k_fire;
+    fire.tick = fire_tick;
+    fire.owner = 1;
+    fire.projectile_id = k_id;
+    fire.weapon = weapon::WeaponType::k_railgun;
+    fire.position = at(10'000, -3'000, 20'000);
+    fire.velocity = railVelocity();
+
+    RemoteProjectileReconstructor recon(0);
+    recon.ingest({fire}, constraint);
+    RoundLedger ledger;
+
+    std::int64_t const linger_ticks = toNanos(k_remote_beam_linger) / k_physics_tick_ns;
+    std::int64_t const lifetime_ticks =
+        toNanos(weapon::describe(weapon::WeaponType::k_railgun).lifetime) / k_physics_tick_ns;
+    std::int64_t const cap = 3 + lifetime_ticks + linger_ticks + 10;
+
+    std::optional<Vec3Point<ExactLength>> last_position;
+    bool gone = false;
+    for (std::int64_t k = 3; k <= cap && !gone; ++k) {
+        TickPoint const now = tickFromNanos(toNanos(fire_tick) + k * k_physics_tick_ns);
+        recon.step(now, map, constraint, {}, {});
+        WorldState w;
+        w.tick = now;
+        w.projectiles = recon.projectiles();
+        ledger.observe(w);
+        if (w.projectiles.empty()) {
+            gone = true;
+        } else {
+            ASSERT_EQ(w.projectiles.size(), 1u);
+            last_position = w.projectiles.front().live.position;
+        }
+    }
+    ASSERT_TRUE(gone) << "the slug never left the reconstructor";
+    ASSERT_TRUE(last_position.has_value()) << "the slug was never published";
+
+    EndedRound const* e = findEnded(ledger, k_id);
+    ASSERT_NE(e, nullptr);
+    EXPECT_POINT_EQ(e->muzzle, fire.position);
+    EXPECT_POINT_EQ(e->end_position, *last_position);
+    EXPECT_EQ(e->spawn_tick, fire_tick);
 }
 
 TEST(RoundLedgerTest, ResetForgetsAnAddedRound) {
