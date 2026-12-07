@@ -1,5 +1,6 @@
 # Drop replay 12-02 21:24: imot's chaingun kill on tumi at 642960. A fixed eye 25 m to imot's
-# right of the imot-to-tumi line at 642900, 4 m up, keeps imot centred; tumi stays in frame.
-look_at @641360 0 eye 203768,76856,10169 fov 60
+# left of the imot-to-tumi line at 642900 (inside the play bounds), 4 m up, keeps imot centred;
+# tumi stays in frame.
+look_at @641360 0 eye 154863,76861,10169 fov 60
 speed   @642760 50 ramp 100
 speed   @643160 100 ramp 100

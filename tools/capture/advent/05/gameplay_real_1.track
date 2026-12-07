@@ -1,6 +1,7 @@
 # Drop replay 12-02 21:24: tumi's imploder salvo at imot (fired 631010-631460) flies past
 # hendrik's turret at (78494, 38781, 2797); the second round bursts on the turret at 631600.
-# A fixed eye west-south-west of turret and imot, slowed to quarter speed over the burst.
-pose    @630200 eye 60494,30781,10297 at 79800,33000,3500 fov 70
+# A fixed eye 20 m east of the turret, square to the salvo's path, slowed to quarter speed over
+# the burst: turret centre, imot left.
+pose    @630200 eye 98274,41721,9797 at 78494,38781,3800 fov 60
 speed   @631300 25 ramp 100
 speed   @631800 100 ramp 100
