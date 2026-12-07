@@ -114,3 +114,20 @@ py_test(
     # incompatible rather than failing `bazel test //...`.
     target_compatible_with = ["@platforms//os:linux"],
 )
+
+# The ad-card layout, SVG and CLI, tested from their docstrings.
+py_test(
+    name = "make_ad_test",
+    srcs = [
+        "alphabet.py",
+        "make_ad.py",
+        "make_ad_test.py",
+        "make_logo.py",
+        "make_title.py",
+    ],
+    legacy_create_init = False,
+    main = "make_ad_test.py",
+    # A Linux-side authoring tool: the Windows box (no Python) skips it as
+    # incompatible rather than failing `bazel test //...`.
+    target_compatible_with = ["@platforms//os:linux"],
+)
