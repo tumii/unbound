@@ -1,3 +1,5 @@
-# Drop replay 12-02 21:46, agent 1 (tumi) swings agent 0 (imot) round on a 13.8 m tether hooked to imot: revolutions complete at 503200 and 505200.
-# An orbit round tumi, 26 m out and 10 m up, so imot stays in frame while the view turns. Phase 40 sweeps the eye from 40 to 150 degrees, on the far side of tumi from the pillar at (-110.0, 0.0) m, so the clipped eye is not pulled into tumi and the pillar does not hide imot.
+# Drop replay 12-02 21:46, agent 1 (tumi) swings agent 0 (imot) round on a 13.8 m tether hooked to imot: the rope wraps the pillar at (-110.0, 0.0) m from 499800 to 500000, revolutions complete at 503200 and 505200.
+# A fixed eye 26 m from tumi and 10 m above him, on the side away from the pillar, while the rope catches on the pillar.
+look_at @498600 1 eye -139200,17200,16000 fov 70
+# An orbit round tumi, 26 m out and 10 m up, so imot stays in frame while the view turns. Phase 40 sweeps the eye from 40 to 150 degrees, on the far side of tumi from the pillar, so the clipped eye is not pulled into tumi and the pillar does not hide imot.
 orbit   @500600 1 radius 26000 height 10000 rate 20 phase 40 fov 70
