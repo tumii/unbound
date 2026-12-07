@@ -49,6 +49,7 @@ class ReplayBeamQueue {
    private:
     std::unordered_map<std::uint64_t, NetGameEvent> m_fires;
     std::vector<EndedRound> m_queued;
+    // ISSUE 26-12-07-19 ReplayBeamQueue's seen ids and unmatched fires grow until a reset
     std::set<std::uint64_t> m_seen;
 };
 
