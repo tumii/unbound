@@ -31,7 +31,8 @@ std::string metresText(std::int32_t distance_mm) {
     return std::to_string(std::llround(static_cast<double>(distance_mm) / 1000.0)) + " m";
 }
 
-/// \brief The marker kind of a highlight kind (both midair kinds -> k_midair).
+/// \brief The marker kind of a highlight kind (both midair kinds -> k_midair, both flag denial
+///   kinds -> k_flag_denial).
 TimelineMarkerKind markerKindOf(replay::HighlightKind kind) {
     switch (kind) {
         case replay::HighlightKind::k_midair_kill:
@@ -43,6 +44,9 @@ TimelineMarkerKind markerKindOf(replay::HighlightKind kind) {
             return TimelineMarkerKind::k_multi_kill;
         case replay::HighlightKind::k_long_pass:
             return TimelineMarkerKind::k_long_pass;
+        case replay::HighlightKind::k_flag_denial:
+        case replay::HighlightKind::k_clutch_return:
+            return TimelineMarkerKind::k_flag_denial;
     }
     return TimelineMarkerKind::k_capture;
 }
@@ -67,6 +71,12 @@ std::string timelineMarkerLabel(replay::Highlight const& h,
             return std::to_string(h.count) + "x kill  " + subject + "  " + at;
         case replay::HighlightKind::k_long_pass:
             return "pass  " + subject + "  " + metresText(h.distance_mm) + "  " + at;
+        case replay::HighlightKind::k_flag_denial:
+            return "denied  " + subject + " -> " + nameOf(names, h.other) + "  " +
+                   std::to_string(h.margin_ms) + " ms  " + at;
+        case replay::HighlightKind::k_clutch_return:
+            return "clutch return  " + subject + " -> " + nameOf(names, h.other) + "  " +
+                   std::to_string(h.margin_ms) + " ms  " + at;
     }
     return at;
 }
