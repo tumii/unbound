@@ -34,17 +34,15 @@ class RoundLedger {
     /// \detail A tracked id's muzzle is the `prev_position` of the first state observed for it,
     ///   its `spawn_tick` that state's `spawn_timestamp`, its `weapon` that state's `weapon`,
     ///   its `owner`/`owner_team` that state's `spawn.owner`/`spawn.owner_team`. A
-    ///   beam-kind round's (isBeamProjectile of its body) muzzle is instead its fire origin: the
-    ///   `position` of the `fires` entry with its id when there is one, else
-    ///   `beamFireOrigin(prev_position, velocity, spawn_timestamp, world.tick)` of that first
-    ///   state. The second is exact for a round first observed at age 0 and for a round published
-    ///   by RemoteProjectileReconstructor (also when first observed later than its spawn tick, a
-    ///   remote round reconstructed late). For a round stepWorld spawned late (fired at a tick
-    ///   earlier than the one it first appears in) and observed without its fire, it is within
-    ///   (n + 1) / 2 mm per axis of the origin while that first state flies (n its age in whole
-    ///   ticks), and is not the origin when that first state is already `should_despawn` (the
-    ///   round hit during its catch-up; the result then lies up to n ticks of flight behind the
-    ///   origin); passing that step's fires gives the origin in both cases. Any other round first
+    ///   beam-kind round's (isBeamProjectile of its body) muzzle is instead: the `position` of the
+    ///   `fires` entry with its id when there is one (its fire origin); else, when that first state
+    ///   is not `should_despawn`, `beamFireOrigin(prev_position, velocity, spawn_timestamp,
+    ///   world.tick)` of it, which is the fire origin for a round first observed at age 0 or
+    ///   published by RemoteProjectileReconstructor (also one reconstructed late), and within
+    ///   (n + 1) / 2 mm per axis of it for a round stepWorld spawned late (n its age in whole
+    ///   ticks); else (first state already `should_despawn`, no `fires` entry) that state's
+    ///   `prev_position`, a point between the fire origin and the hit, not the origin: an exact
+    ///   origin there needs `fires` (a known gap for callers that pass none). Any other round first
     ///   observed later than its spawn tick keeps
     ///   the `prev_position` of that first observation as its muzzle. A round present and
     ///   `should_despawn` in one world ends on the next observation that lacks it, at that despawn

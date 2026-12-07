@@ -36,10 +36,12 @@ void RoundLedger::observe(WorldState const& world, std::span<FireEvent const> fi
             it->second.muzzle = p.live.prev_position;
             if (isBeamProjectile(projectileBody(p))) {
                 auto const fire = std::ranges::find(fires, p.spawn.id, &FireEvent::projectile_id);
-                it->second.muzzle = fire != fires.end()
-                                        ? fire->position
-                                        : beamFireOrigin(p.live.prev_position, p.live.velocity,
-                                                         p.spawn.spawn_timestamp, world.tick);
+                if (fire != fires.end()) {
+                    it->second.muzzle = fire->position;
+                } else if (!p.live.should_despawn) {
+                    it->second.muzzle = beamFireOrigin(p.live.prev_position, p.live.velocity,
+                                                       p.spawn.spawn_timestamp, world.tick);
+                }
             }
             it->second.spawn_tick = p.spawn.spawn_timestamp;
             it->second.owner = p.spawn.owner;
