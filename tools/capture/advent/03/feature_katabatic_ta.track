@@ -1,4 +1,4 @@
 # Katabatic: the tower heavy misses the light, which trips a floating shock mine, passes the flag and dies on a ground mine.
 # Over the heavy's shoulder while it fires, then a fixed eye east of the flag covering both mines and the flag.
 follow  @68800 1 eye 1200,-3500,3000 at 0,25000,-6000 fov 70
-pose    @70500 eye 198221,203876,37000 at 183221,210876,33000 fov 75
+pose    @70850 eye 198221,203876,37000 at 183221,210876,33000 fov 75

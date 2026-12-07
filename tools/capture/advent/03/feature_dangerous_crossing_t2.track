@@ -1,5 +1,7 @@
 # Dangerous crossing: a heavy in the side niche of the flag house blasts the grabbing light into the far wall.
-# A fixed eye 16 m beyond the exit end of the flag house on its axis, 3 m up, looking along it at the flag; slowed round the wave.
+# A fixed eye on the flag house axis looking at the flag, then an eye showing the stand and the heavy in its right bay, then one looking into the left bay where the light hits the wall; slowed round the wave.
 pose    @39000 eye 143077,209161,113772 at 129217,217161,111772 fov 80
+pose    @39600 eye 132047,212063,112972 at 133034,224772,111772 fov 90
 speed   @39750 40 ramp 100
+pose    @39840 eye 132766,220308,113272 at 124717,209367,111772 fov 80
 speed   @40050 100 ramp 100

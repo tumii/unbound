@@ -15,8 +15,8 @@ Times are digest ms, which equal the recording ms of the captures.
   - `flag t_ms=39780 kind=grabbed agent="bot_light"`
   - `kill t_ms=39950 killer="bot_light" victim="bot_light" weapon=none cause=environment`
 - Capture 39000–40500, slowed to 40 % from 39750 to 40050: 115 frames (1916 ms).
-- Eye (unchanged from the planned start): `pose @39000 eye 143077,209161,113772 at 129217,217161,111772 fov 80`.
-- Stills (frame numbers in `dangerous_crossing_t2.mp4`): 49 (grab, capper on the stand, heavy's tag on the right), 60 (wave), 75 (capper gone into the wall, feed "cratered" and "dropped").
+- Eyes: `pose @39000 eye 143077,209161,113772 at 129217,217161,111772 fov 80` (flag house axis), `pose @39600 eye 132047,212063,112972 at 133034,224772,111772 fov 90` (stand and the heavy in its right bay), `pose @39840 eye 132766,220308,113272 at 124717,209367,111772 fov 80` (into the left bay). The axis eye alone hid both side bays behind the near walls, so the heavy and the death were never on screen.
+- Stills (frame numbers in `dangerous_crossing_t2.mp4`): 49 (grab: capper at the flag left of centre, heavy firing in its bay), 60 (wave on the capper), 75 (capper against the back wall of the left bay, feed "cratered" and "dropped").
 - Clip: `in_ms` 100 to `out_ms` 1900.
 
 ## 2. raindance_t1 (probe `-3`, run `rfull_22670`)
@@ -25,7 +25,7 @@ Times are digest ms, which equal the recording ms of the captures.
 - Actions: `1:look:54.5,-12@0`, `1:fire@22670`. Run `--until 26000`.
 - Digest checked: `kill t_ms=23740 killer="bot_heavy" victim="bot_light" weapon=mortar cause=explosion`, and no `kind=grabbed` line.
 - Capture 22200–24600: 145 frames (2416 ms).
-- Eyes (unchanged): `follow @22200 1 eye 1500,-4000,3000 at 0,20000,0 fov 70`, then `pose @22900 eye -97152,279590,56769 at -107152,293590,54269 fov 75`.
+- Eyes: `follow @22200 1 eye 1500,-4000,3000 at 0,20000,0 fov 70`, then `pose @22900 eye -97152,279590,56769 at -107152,293590,54269 fov 75`.
 - Stills: 28 (fire, heavy from behind, the flag tower ahead), 78 (capper coming in from the left, flag on the stand), 92 (blast lighting the stand, feed "bot_heavy mortar bot_light").
 - Clip: `in_ms` 100 to `out_ms` 2400.
 
@@ -41,8 +41,8 @@ Times are digest ms, which equal the recording ms of the captures.
 - Digest checked: `kill t_ms=71970 killer="bot_heavy" victim="bot_light" weapon=mine_explosive cause=explosion`, and no `kind=grabbed` line.
   The run's digest also shows one heavy hit (the mine, 274) and one medium hit (the shock mine, 281): every chaingun round and the disc miss.
 - Capture 68800–72700: 235 frames (3916 ms).
-- Eyes (unchanged): `follow @68800 1 eye 1200,-3500,3000 at 0,25000,-6000 fov 70`, then `pose @70500 eye 198221,203876,37000 at 183221,210876,33000 fov 75`.
-- Stills: 42 (over the heavy's shoulder, capper and flag in frame), 126 (shock mine trips on the capper), 156 (capper shocked beside the flag, ground mine visible to its left), 190 (ground mine blast, feed "bot_heavy mine (explosive) bot_light").
+- Eyes: `follow @68800 1 eye 1200,-3500,3000 at 0,25000,-6000 fov 70` over the heavy's shoulder until the disc reaches the capper, then `pose @70850 eye 198221,203876,37000 at 183221,210876,33000 fov 75`.
+- Stills: 42 (over the heavy's shoulder, capper and flag in frame), 96 (disc fired), 120 (disc in flight toward the capper), 126 (shock mine trips on the capper), 156 (capper shocked beside the flag, ground mine visible to its left), 190 (ground mine blast, feed "bot_heavy mine (explosive) bot_light").
 - Clip: `in_ms` 100 to `out_ms` 3900.
 
 ## Capture lines
