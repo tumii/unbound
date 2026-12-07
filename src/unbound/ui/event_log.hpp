@@ -202,6 +202,8 @@ namespace detail {
         case MatchEventKind::k_map_end:
         case MatchEventKind::k_countdown:
             return std::nullopt;
+        case MatchEventKind::k_flag_denial:
+            return std::nullopt;
         case MatchEventKind::k_kill: {
             bool const numbered = isNumberedTeam(viewer_team);
             bool const self_kill = event.subject_agent == event.other_agent ||

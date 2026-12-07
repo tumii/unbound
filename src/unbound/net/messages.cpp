@@ -1295,7 +1295,7 @@ MatchEventData decodeMatchEvent(std::vector<std::byte> const& datagram) {
         throw std::runtime_error("net message: truncated match event");
     std::size_t pos = 1;
     auto const kind = static_cast<std::uint8_t>(datagram[pos++]);
-    if (kind > static_cast<std::uint8_t>(MatchEventKind::k_countdown))
+    if (kind > static_cast<std::uint8_t>(MatchEventKind::k_flag_denial))
         throw std::runtime_error("net message: bad match event kind");
     MatchEventData event;
     event.kind = static_cast<MatchEventKind>(kind);
@@ -1315,6 +1315,9 @@ MatchEventData decodeMatchEvent(std::vector<std::byte> const& datagram) {
     if (event.kind == MatchEventKind::k_kill && event.value != 0 &&
         event.value != k_kill_value_midair) {
         throw std::runtime_error("net message: bad kill value");
+    }
+    if (event.kind == MatchEventKind::k_flag_denial && event.detail > 1) {
+        throw std::runtime_error("net message: bad flag denial");
     }
     std::uint64_t const distance = getU64le(datagram, &pos);
     if (distance > static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max())) {
