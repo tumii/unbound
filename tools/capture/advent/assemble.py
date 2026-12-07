@@ -5,8 +5,9 @@
 Usage: python3 tools/capture/advent/assemble.py NN [--sections DIR] [--work DIR] [--out FILE]
                                                 [--dry-run]
 
-Reads series.json next to the script, measures NN's feature.mp4, gameplay.mp4 and shenanigans.mp4
-with ffprobe, renders the logo still, three title cards and the ad still into --work, writes
+Reads series.json next to the script, measures the file of each of NN's feature, gameplay and
+shenanigans sections (<name>.mp4, or the file series.json "sections" names for it) with ffprobe,
+renders the logo still, three title cards and the ad still into --work, writes
 --work/assembly.json (a tools/clip_edit list: logo, title 1, feature, title 2, gameplay, title 3,
 shenanigans, ad, each join after the logo a fade through black) and runs tools/clip_edit/edit.py.
 Defaults: --sections is <main>/generated/advent/NN, --work is <checkout>/generated/advent/NN/asm,

@@ -40,7 +40,7 @@ The raw captures run at 60 fps; frame n is at n / 60 s.
 
 ## Picking one
 
-In `tools/capture/advent/series.json`, video `03`, set `"sections": {"gameplay": "gameplay_fast.mp4"}` to `"gameplay_standing.mp4"` (or back), then run from the main checkout:
+In `tools/capture/advent/series.json`, video `03` uses `"sections": {"gameplay": "gameplay_standing.mp4"}`. Set it to `"gameplay_fast.mp4"` (or back), then run from the main checkout:
 
 ```sh
 python3 tools/capture/advent/assemble.py 03
