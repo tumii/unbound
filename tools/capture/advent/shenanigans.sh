@@ -5,7 +5,7 @@
 # one NN given as the argument: the "... and shenanigans" sections of advent videos 2 to 5, each a
 # single capture from 20261202-214646-ubd_drop-client-low.ubreplay with the camera track
 # tools/capture/advent/NN/shenanigans.track and no HUD:
-# - 02: tumi swings imot round on a tether hooked to imot (500600 to 506100, 5.50 s);
+# - 02: tumi swings imot round on a tether hooked to imot (498600 to 506100, 7.50 s);
 # - 03: imot does donuts round a small orb and is flung away (1574000 to 1579400, 5.40 s);
 # - 04: imot's highest rubber jump, sped up after the bounce (164400 to 176400, 4.56 s);
 # - 05: the three-way grapple merry-go-round (669540 to 675040, 5.50 s).
@@ -34,7 +34,7 @@ bazel build //src/unbound/app:main
 
 for nn in "${sections[@]}"; do
     case "$nn" in
-        02) from=500600 to=506100 ;;
+        02) from=498600 to=506100 ;;
         03) from=1574000 to=1579400 ;;
         04) from=164400 to=176400 ;;
         05) from=669540 to=675040 ;;
