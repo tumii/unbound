@@ -2112,6 +2112,11 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Correct: tumi tracks imot with the crosshair. The beam comes in from above right (the shoulder arm) to imot as he is hit, then the kill feed "tumi — Railgun → imot" shows. The slow motion covers the hit.
   - Wrong: no beam; a beam that starts at imot and leaves the screen without reaching the camera side; the beam appearing only with the kill feed.
   - Known: the arm's barrel fills the upper right of the frame throughout.
+- P-REP-55 Advent 05 gameplay, "protect a friend". Watch `generated/advent/05/gameplay_scripted.mp4` (6.93 s, the default in `series.json`) and `gameplay_real.mp4` (6.28 s); rebuild with `tools/capture/advent/05/gameplay.sh` from the main checkout (needs a display; replays from `replays/`).
+  - Correct: from the side, the turret shoots down three discs aimed at the core medium, who is in frame; then his first person kills the deep light and the kill feed holds about 1.75 s.
+  - Wrong: the medium out of frame; a disc reaching him; the kill feed cut before it can be read.
+  - Over-corrected: the half-speed stretch dragging so long that the clip passes about 7.5 s.
+  - Decide while watching: keep the scripted render, or switch to the real one (`GAMEPLAY.md`, "Picking one"). In the real render the round bursts beside the turret and is not shot down, and "MATCH OVER" shows with the kill feed (ISSUE 26-12-07-09). The real shot 1 eye was raised 1500 mm over a terrain rise, a fallback the plan did not list.
 - P-REP-44 Advent 04 rail renders: watch `generated/advent/04/gameplay_pov.mp4` (the default, 6.6 s, see P-REP-54), `gameplay_long.mp4` (3.5 s) and `gameplay_arx.mp4` (6.4 s); rebuild with `tools/capture/advent/04/gameplay.sh` from the main checkout (needs a display; replays from `replays/`).
   - Correct for each: about 2.5 s of the shooter's first person; a slow-down; a cut to an eye behind the victim; the victim's death at quarter speed; the kill feed line naming the railgun.
   - Wrong: the victim out of frame at the kill; a second, sliding figure (the ghost, ISSUE 26-12-06-17).

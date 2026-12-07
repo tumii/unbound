@@ -1305,6 +1305,8 @@ void addDeployableModel(unbound::render3d::EntityRenderer& entity_renderer,
             break;
         }
         case unbound::DeployableKind::k_protector_turret: {
+            // ISSUE 26-12-08-01 the intercept tracer is drawn after the blast it causes
+            // ISSUE 26-12-08-02 a hit dome alternates teal and black frame to frame
             entity_renderer.addOrientedCylinder(
                 along_up(-k_turret_tower_half_height_mm), up, k_protector_dome_radius_mm,
                 k_turret_tower_half_height_mm, deployableColor(owner_team, hitpoint_fraction));

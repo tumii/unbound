@@ -65,7 +65,7 @@ Frame = round(t × 60) of the clip time t, with t from the speed rule (a ramp fr
 | real, turret tracer | | | 130 |
 | real, kill | 642960 | 3400 + 1633 = 5033 ms | 302 |
 
-The raw captures of the scripted render and of real shot 1 run about 80 ms longer than the rule, so a still computed by the rule lands about 5 frames before its event.
+The raw captures of the scripted render and of real shot 1 run about 80 ms longer than the rule, so a still computed by the rule lands about 5 frames before its event. ISSUE 26-12-08-03 the advent still-frame speed rule underestimates slowed captures.
 
 ```sh
 still() { O=generated/advent/05; mkdir -p "$O/stills"; ffmpeg -v error -y -i "$O/gameplay_$1.mp4" -vf "select=eq(n\,$2)" -frames:v 1 "$O/stills/gameplay_$1_$3.png"; }
