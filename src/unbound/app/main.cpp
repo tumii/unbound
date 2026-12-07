@@ -697,6 +697,7 @@ int main(int argc, char** argv) {
             std::printf("%s\n", dir_error->c_str());
             return 2;
         }
+        // ISSUE 26-12-07-17 a fixed-camera capture switches HUD layout at a kill
         if (std::optional<std::string> const hud_error =
                 unbound::app::applyCaptureHud(config_dir, parsed.options->hud_set, &config)) {
             std::printf("%s\n", hud_error->c_str());

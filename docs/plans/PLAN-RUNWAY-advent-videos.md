@@ -130,11 +130,11 @@ Order: T1 and V2-asm first (V2 is late), then V3, V4, V5. Status column: open / 
 | V5-sh | triple grapple merry-go-round | nothing | open |
 | LOGO-fade | logo fades from a faction palette colour to the unbound green; `series.json` `logo_from` tokens (`PLAN-advent-logo-fade.md`); Pair low | nothing | plan ready |
 | V3..5-asm | no plan of their own: `python3 tools/capture/advent/assemble.py NN` (from `PLAN-advent-assembly.md`) once NN's feature and gameplay sections exist | that video's feature and gameplay sections | open |
-| R-ad | ad card: digits and dash in the lettering, the final ad text, `ad_ms` 4000 (`PLAN-advent-ad-card.md`); Pair art-ultra | nothing | plan ready |
-| R-fix | minimap and compass in a replay follow, corpse debris through capture clock jitter (`PLAN-replay-follow-hud-debris.md`) | nothing | plan ready |
-| R-02 | `config.sh` with the ego/spot HUD sets, first-person quick kills, 02 shenanigans from 498600 (`PLAN-advent-02-redo.md`); Pair low | renders wait for R-fix | plan ready |
-| R-03 | dumb-fire DC with heavy POV, wall-side raindance, disc-then-chaingun katabatic, the fast lance (`PLAN-advent-03-redo.md`) | R-02 step 1; renders wait for R-fix | plan ready |
-| R-04 | spotting HUD and aim, slower rail, the rubber catapult shots (`PLAN-advent-04-redo.md`) | R-02; renders wait for R-fix | plan ready |
+| R-ad | ad card: digits and dash in the lettering, the final ad text, `ad_ms` 4000 (`PLAN-advent-ad-card.md`); Pair art-ultra | nothing | merged |
+| R-fix | minimap and compass in a replay follow, corpse debris through capture clock jitter (`PLAN-replay-follow-hud-debris.md`) | nothing | merged |
+| R-02 | `config.sh` with the ego/spot HUD sets, first-person quick kills, 02 shenanigans from 498600 (`PLAN-advent-02-redo.md`); Pair low | renders wait for R-fix | merged (renders open) |
+| R-03 | dumb-fire DC with heavy POV, wall-side raindance, disc-then-chaingun katabatic, the fast lance (`PLAN-advent-03-redo.md`) | R-02 step 1; renders wait for R-fix | in progress |
+| R-04 | spotting HUD and aim, slower rail, the rubber catapult shots (`PLAN-advent-04-redo.md`) | R-02; renders wait for R-fix | in progress |
 | R-asm | re-run `python3 tools/capture/advent/assemble.py 02`, `03`, `04` after R-ad, R-02, R-03, R-04; each `final/NN.mp4` measures 28.0–32.0 s (`ffprobe`); predicted 31.97, 28.51 and about 30.2 s | R-ad, R-02, R-03, R-04 | open (orchestrator, no plan) |
 
 ### T1 `replay_info --kills` (Pair low)

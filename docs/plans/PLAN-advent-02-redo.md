@@ -1,6 +1,6 @@
 # PLAN-advent-02-redo: a shared capture config with ego and spot HUD sets, first-person quick midair kills, the pillar anchor in the 02 shenanigans
 
-Status: ready
+Status: in-progress (steps 1–3 merged; step 4, the renders and stills, is the orchestrator's and remains)
 Pair: low
 Backlog source: docs/backlog/improve-advent-videos-2-4.md, "video 02":
 > midair a friend can keep shooters perspective for the first two shots. Why is there no ego hud drawn?
@@ -35,37 +35,6 @@ Part 3 of the advent 02–04 redo (list in `PLAN-advent-ad-card.md`). `PLAN-adve
   - The `shenanigans.sh` config block (`PLAN-advent-04-redo.md` moves it to `config.sh`).
   - `series.json` and the final assembly (`PLAN-advent-ad-card.md`, then `PLAN-RUNWAY-advent-videos.md`).
 
-## Current state
-
-- `02/gameplay.sh` builds `generated/advent/02/config` inline:
-  - it copies `configs/default.*.cfg`, `no.hud.cfg`, `pov.hud.cfg` and `video.hud.cfg`;
-  - it writes `player.<kind>` from `default.<kind>` with `self_view = high`;
-  - it writes `killfeed.hud.cfg` = `video.hud.cfg` with the `score` and `announce` elements blanked (`sed -E 's/^((hud|spectator)_element_[0-9]+ = )type=(score|announce) .*/\1/'`).
-- `02/gameplay.sh` runs four captures, all with `--capture-hud killfeed`:
-  - `gameplay_q2`: raindance TA replay 204524, 216390–218410;
-  - `gameplay_q1`: drop replay 211148, 330110–332120;
-  - `gameplay_b_lead`: drop replay 211148, 207700–210160, track `pov @207700 1`, `speed @209900 50 ramp 100`;
-  - `gameplay_b`: the disc ride and orbit, 30 fps, 210165–211055.
-  - So no POV shot draws a player HUD: the killfeed set keeps only the event log. This answers the draft's "why is there no ego hud".
-- `gameplay_q1.track`: `pov @330110 1`, then `pose @330810 eye -48602,84548,20554 at -47854,72571,17554 fov 60`. Kill at 331090.
-- `gameplay_q2.track`: `pov @216390 1`, then `pose @217090 eye 24790,612381,108568 at 24898,624381,105568 fov 60`. Kill at 217390.
-- Both carry `# ISSUE 26-12-06-25 the fixed eye looks down, ...`.
-- `gameplay_edit.json` cuts q2 100–1920, q1 100–1910, b_lead 1093–2660, b 0–1933 and b 2100–3000. Both quick kills lie inside their cut windows (kill − capture start = 1000 ms and 980 ms).
-- `configs/pov.hud.cfg` element types:
-  - `hud_element_1..20`: ping, fps, panel, bar×5, panel, weapons, chat, crosshair, debug_vectors, minimap, keymap, score, compass, announce, eventlog, voice_menu.
-  - `spectator_element_1..15`: panel, bar×5, panel, weapons, chat, crosshair, minimap, score, compass, announce, eventlog.
-  - The kill feed is the `eventlog` element.
-- `shenanigans.sh`:
-  - 02 is `from=500600 to=506100`, header line `# - 02: tumi swings imot round on a tether hooked to imot (500600 to 506100, 5.50 s);`;
-  - HUD `no`.
-  - Its config block writes only when `no.hud.cfg` is missing.
-- `02/shenanigans.track`: `orbit @500600 1 radius 26000 height 10000 rate 20 phase 40 fov 70`.
-- `SHENANIGANS.md`: row `| 02 | ... | 500600–506100 | 5.50 s |`; stills `still 02 33 01_swing`, `still 02 166 02_swing`, `still 02 298 03_swing` (fractions 0.1/0.5/0.9 of 331 frames).
-- Probe `generated/probe/advent-redo-3/` (BASE `92763ec`), drop replay 214646:
-  - At 498600 tumi (id 1) is at (−116.8, 4.0, 6.0) m, in rope phase 2 hooked to imot at (−112.5, 17.0, 7.8) m, with no pivot.
-  - The rope wraps structure 25 (the pillar at (−110, 0) m) from 499800 to 500000: one pivot, wrapped angle 213011 → 27979 µrad.
-  - A capture with `look_at @498600 1 eye -139200,17200,16000 fov 70` and HUD `no` shows the pillar, tumi, imot and the rope in every sampled frame (0, 30, 60, 90, 120 of 127: `eye02_*.png`). Frame 90 shows the rope bent at the pillar.
-- Lengths: `final/02.mp4` is 28.47 s today (ad 2500 ms). With `PLAN-advent-ad-card.md`'s `ad_ms` 4000 it becomes 29.97 s (the assembly length is 6900 ms plus the sections plus the ad's extra 1500 ms).
 
 ## Design
 
@@ -177,29 +146,11 @@ sed -E 's/^(hud_element_[0-9]+ = )type=(ping|fps|debug_vectors|keymap|score|anno
   - frame 226: imot in frame.
 - `docs/issues/low-26-12-06-25-*.md` is deleted; `grep -rn 'ISSUE 26-12-06-25' tools src` finds nothing.
 
-## Test contract
 
-No C++ and no Python change; `tools/run_tests.sh` stays green. The tester has nothing to add.
-
-## Playtest steps
-
-- P-REP-49 Advent 02 redo.
-  - Watch `generated/advent/02/gameplay.mp4` and `shenanigans.mp4` at 1080p.
-  - Right:
-    - both quick kills stay in the shooter's eyes and show the shooter's HUD;
-    - the 90 m lead-in shows the HUD;
-    - the shenanigans clip opens on the pillar, the rope catches on it, then the orbit takes over.
-  - Wrong:
-    - a HUD on the disc ride or orbit;
-    - the score or announce banner on any shot;
-    - imot or the pillar out of frame in the first 2 s.
 
 ## Sequencing
 
-1. `config.sh` alone (no script uses it yet). Check it as the first acceptance criterion.
-2. `gameplay.sh` uses `advent_config` and the `ego` set; the q tracks lose `pose`; the issue file and links go; `README.md`.
-3. `02/shenanigans.track`, the 02 range in `shenanigans.sh`, `SHENANIGANS.md`.
-4. After `PLAN-replay-follow-hud-debris.md` has landed: render `gameplay.sh` and `shenanigans.sh 02`, and take the stills. If that plan has not landed, steps 1–3 still leave a green tree; the orchestrator schedules step 4 later.
+4. Render `gameplay.sh` and `shenanigans.sh 02`, and take the stills.
 
 Runs in parallel with `PLAN-advent-ad-card.md` and `PLAN-replay-follow-hud-debris.md`. Shares `shenanigans.sh` with `PLAN-advent-04-redo.md`, which waits for this plan.
 
@@ -207,14 +158,3 @@ Runs in parallel with `PLAN-advent-ad-card.md` and `PLAN-replay-follow-hud-debri
 
 None.
 
-## Ready checklist (planner)
-
-- [x] No API; the shell function has its contract in the header comment.
-- [x] Every number has a source (probe `advent-redo-3` for the eye and the wrap; today's tracks and edit list; the lengths from `final/02.mp4` and the ad plan).
-- [x] Every "Current state" claim is cited from files read for this plan.
-- [x] The camera premise carries a probe result: `generated/probe/advent-redo-3/eye02_*.png`, BASE `92763ec`, sanity rows held.
-- [x] Playtest ID P-REP-49 is free; issue 26-12-06-25 exists; track times are 10 ms multiples; no "with tests" in coder steps.
-- [x] Every step leaves a green tree; step 4 waits for a named plan.
-- [x] Open questions empty.
-
-Not established by probe: the `ego` set itself was never captured (the `spot` set, of the same form, was). Its minimap and compass show only after `PLAN-replay-follow-hud-debris.md`.
