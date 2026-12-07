@@ -807,6 +807,7 @@ void addBucklerShell(unbound::render3d::EntityRenderer& entity_renderer,
 
 }  // namespace
 
+// ISSUE 26-12-08-04 the buckler dome and the shield capsule are the same translucent cyan
 std::array<SDL_FColor, 4> bucklerProjectorPalette(SDL_FColor effect) {
     float const a = k_buckler_projector_alpha;
     return tonePalette(effect, {a, a, a, a});

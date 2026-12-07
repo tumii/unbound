@@ -9,6 +9,8 @@
 // The faction axis of the drawn suit: which faction an agent is drawn as and each faction's style
 // choices. Pure constexpr data; a team id comes in as a plain integer. Every `switch` over a style
 // enum is exhaustive with no `default`, so a new enumerator is a compile error until handled.
+
+// ISSUE 26-12-08-05 the DEEP light reads black with cyan rings in a replay capture
 namespace unbound::render {
 
 /// \brief The faction a suit is drawn as. The values index per-faction arrays (`factionIndex`).
