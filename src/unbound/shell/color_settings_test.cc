@@ -9,6 +9,7 @@
 
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/world/color_scheme.hpp"
+#include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/color.hpp"
 
 namespace unbound::shell {
@@ -21,8 +22,11 @@ GameConfig parsed(std::string const& text) {
     return config;
 }
 
-TEST(ColorSettingsFromConfigTest, DefaultConfigGivesValueInitialisedSettings) {
-    EXPECT_EQ(colorSettingsFromConfig(GameConfig{}), ColorSettings{});
+TEST(ColorSettingsFromConfigTest, DefaultConfigGivesValueInitialisedSettingsButSideProjectiles) {
+    ColorSettings expected{};
+    expected.own.projectile.color = canonicalTeamColors(1).player;
+    expected.enemy.projectile.color = canonicalTeamColors(2).player;
+    EXPECT_EQ(colorSettingsFromConfig(GameConfig{}), expected);
 }
 
 TEST(ColorSettingsFromConfigTest, SchemeWordReachesTheSchemeField) {

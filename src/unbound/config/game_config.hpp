@@ -223,9 +223,10 @@ struct GameConfig {
     int color_own_effect_g = 255;
     int color_own_effect_b = 255;
     int color_own_effect_percent = 0;
-    int color_own_projectile_r = 255;
-    int color_own_projectile_g = 255;
-    int color_own_projectile_b = 255;
+    // The own projectile colour defaults to CORE's player colour (canonicalTeamColors(1).player).
+    int color_own_projectile_r = 85;
+    int color_own_projectile_g = 205;
+    int color_own_projectile_b = 235;
     int color_own_projectile_percent = 0;
     int color_enemy_team_r = 255;
     int color_enemy_team_g = 255;
@@ -239,9 +240,10 @@ struct GameConfig {
     int color_enemy_effect_g = 255;
     int color_enemy_effect_b = 255;
     int color_enemy_effect_percent = 0;
-    int color_enemy_projectile_r = 255;
-    int color_enemy_projectile_g = 255;
-    int color_enemy_projectile_b = 255;
+    // The enemy projectile colour defaults to DEEP's player colour (canonicalTeamColors(2).player).
+    int color_enemy_projectile_r = 240;
+    int color_enemy_projectile_g = 120;
+    int color_enemy_projectile_b = 60;
     int color_enemy_projectile_percent = 0;
     // Whether this player has finished the 2D tutorial course at least
     // once: false = not yet (main.cpp routes a fresh local session there instead of free play,
