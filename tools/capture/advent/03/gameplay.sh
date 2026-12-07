@@ -11,10 +11,11 @@
 # The edit lists are gameplay_fast_edit.json and gameplay_standing_edit.json.
 #
 # The replay is not tracked: it is read from replays/ of the main checkout, also when this runs
-# in a worktree. The captures use a config directory of their own (generated/advent/03/config:
-# the shipped defaults with self_view = high, so the first person shows weapon and body), and a
-# HUD set of their own (killfeed.hud.cfg there: the video HUD without its score and announcement
-# elements, so only the event log with the kill feed is drawn). Each capture opens a hidden window
+# in a worktree. The captures use a config directory of their own (generated/advent/03/config,
+# written by advent_config in tools/capture/advent/config.sh: self_view = high, so the first
+# person shows weapon and body) and its HUD sets: ego for the fast capture (the player layout in
+# the first person, the event log alone at the fixed eye), killfeed for the standing one (the
+# event log with the kill feed only). The series uses gameplay_fast.mp4. Each capture opens a hidden window
 # and needs a display. Everything is written under generated/advent/03/ of the checkout this runs
 # in.
 set -euo pipefail
@@ -28,19 +29,13 @@ replay="$replays/20261202-212413-ubd_drop-client-low.ubreplay"
 
 bazel build //src/unbound/app:main
 
-mkdir -p "$config"
-cp configs/default.*.cfg configs/no.hud.cfg configs/pov.hud.cfg configs/video.hud.cfg "$config/"
-for file in configs/default.*.cfg; do
-    kind="${file#configs/default.}"
-    sed 's/^self_view = .*/self_view = high/' "$file" > "$config/player.$kind"
-done
-sed -E 's/^((hud|spectator)_element_[0-9]+ = )type=(score|announce) .*/\1/' configs/video.hud.cfg \
-    > "$config/killfeed.hud.cfg"
+source tools/capture/advent/config.sh
+advent_config "$config"
 
 rm -rf "$out/cap_gameplay_fast" "$out/cap_gameplay_standing"
 ./play --config-dir "$config" --replay "$replay" --capture "$out/cap_gameplay_fast" \
     --capture-from 1280330 --capture-to 1284330 \
-    --capture-track "$here/gameplay_fast.track" --capture-hud killfeed
+    --capture-track "$here/gameplay_fast.track" --capture-hud ego
 ./play --config-dir "$config" --replay "$replay" --capture "$out/cap_gameplay_standing" \
     --capture-from 1160500 --capture-to 1164700 \
     --capture-track "$here/gameplay_standing.track" --capture-hud killfeed

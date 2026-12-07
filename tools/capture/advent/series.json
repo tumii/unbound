@@ -8,7 +8,7 @@
   "videos": {
     "02": {"logo_from": "core.effect", "titles": ["grab a flag", "midair a friend", "... and shenanigans"]},
     "03": {"logo_from": "core.player", "titles": ["stop a capper", "lance a friend", "... and shenanigans"],
-           "sections": {"gameplay": "gameplay_standing.mp4"}},
+           "sections": {"gameplay": "gameplay_fast.mp4"}},
     "04": {"logo_from": "deep.effect", "titles": ["spot an enemy", "rail a friend", "... and shenanigans"],
            "sections": {"gameplay": "gameplay_moving.mp4"}},
     "05": {"logo_from": "deep.player", "titles": ["protect yourself", "outlast a friend", "... and shenanigans"]}
