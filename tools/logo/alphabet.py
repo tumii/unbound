@@ -118,10 +118,12 @@ def glyph_pieces(ch):
     cap height, y = -make_logo.CAP_LEFT; letters "bdfhkl" reach y = -ASCENDER and "gjpqy"
     reach y = DESCENDER (a sample within SAMPLE_STEP of it); "acemnorsuvwxz" stay within
     -W <= y <= 0; "i" and "j" carry a dot (a zero-length line piece) at y = -1.5 W; "." is one
-    dot at (0, 0). Shapes: "j" and "l" end in a quarter arc of radius SMALL_R ("j" ending at
-    (0, DESCENDER), "l" at (SMALL_R, 0)); "s" uses only radius SMALL_R and otherwise
+    dot at (0, 0). Shapes: the stems of "j" and "l" end in a quarter arc of radius SMALL_R (the
+    arc is "l"'s last piece; "j"'s last piece is its dot); "j"'s arc ends at (0, DESCENDER),
+    "l"'s at (SMALL_R, 0); "s" uses only radius SMALL_R and otherwise
     horizontal and vertical lines; "g" and "y" end in a half arc of radius R about
-    (R, DESCENDER - R) from angle 0 to pi; "f" and "r" carry an arc of radius R from angle pi
+    (R, DESCENDER - R) from angle 0 to pi (a1 > a0, clockwise on screen: right side, over the
+    bottom, to the left side); "f" and "r" carry an arc of radius R from angle pi
     to 5 pi / 3 (30 degrees past the top); "f"'s crossbar at y = -W runs from x = 0 to x = R;
     "e" is the arc of "c" plus one straight line from that arc's upper end to the point of the
     bowl's left side at y = -W / 3."""
@@ -207,7 +209,10 @@ def layout(text, origin_x, baseline_y):
     the word's earlier glyphs) + LETTER_GAP.
     Consequences: inside a word the smallest sampled centre-line distance from a glyph to all
     earlier glyphs of its word is LETTER_GAP (within 1e-6), so the clear gap is
-    LETTER_GAP - STROKE (4.6); "unbound" is placed at origin_x + i * (W + LETTER_GAP).
+    LETTER_GAP - STROKE (4.6); "unbound" is placed at origin_x + i * (W + LETTER_GAP) within
+    i * 0.005 + 0.005 (kerning works on samples, each kerned glyph loses at most 0.005 of
+    the exact distance, and the transform text rounds x to two decimals), and its total is
+    7 W + 6 LETTER_GAP = 285.6 within 0.035.
     total = max of (x_g + glyph_width(g)) over all placed glyphs - origin_x; it does not
     depend on origin_x or baseline_y."""
     problem = check_text(text)
