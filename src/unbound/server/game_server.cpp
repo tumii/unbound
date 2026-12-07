@@ -1033,6 +1033,17 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
     m_match = std::move(match_step.next);
     dropStaleRoles();
     m_match_events = std::move(match_step.events);
+    for (FlagDenial const& denial : m_flag_denials) {
+        MatchEventData event;
+        event.kind = MatchEventKind::k_flag_denial;
+        event.round_index = m_match.round_index;
+        event.subject_agent = denial.actor;
+        event.other_agent = denial.denied;
+        event.winner_team = denial.flag_team;
+        event.detail = denial.kind == FlagDenialKind::k_clutch_return ? 1 : 0;
+        event.value = static_cast<std::int32_t>(denial.margin.numerical_value_in(ns) / 1'000'000);
+        m_match_events.push_back(event);
+    }
     if (phase_before != MatchPhase::k_live && m_match.phase == MatchPhase::k_live) {
         if (phase_before == MatchPhase::k_warmup) {
             resetMatchStatsTable(m_match_stats.match);

@@ -709,7 +709,8 @@ class GameServer {
     ///   live clock ran out into overtime (see overtime()). Every tick, in every mode: one k_kill
     ///   per DeathEvent of the tick (subject = victim, other = killer, winner_team =
     ///   teamOf(killer), detail as game/match_event.hpp); value = k_kill_value_midair when the
-    ///   DeathEvent's `midair` is set, otherwise 0.
+    ///   DeathEvent's `midair` is set, otherwise 0. One k_flag_denial per flagDenials() entry, in
+    ///   that order, after the tick's stepMatch events (so only in the live phase outside roam).
     [[nodiscard]] std::vector<MatchEventData> const& matchEvents() const { return m_match_events; }
 
     /// Per-team accumulated score (index = team_id; index 0 is the FFA/no-team bucket every

@@ -552,6 +552,84 @@ TEST(EventLogLineForTest, TeamJoinedNamesTheTeamOrSpectating) {
     EXPECT_EQ(spectating.tone, AnnouncementTone::k_neutral);
 }
 
+// -- k_flag_denial --------------------------------------------------------------------------------
+
+constexpr std::uint64_t k_denier = 3;
+constexpr std::uint64_t k_denied = 7;
+constexpr std::uint8_t k_denier_team = 2;
+constexpr std::uint8_t k_denied_team = 1;
+EventActors const k_denial_actors{"grabber", "loser", k_denier_team, k_denied_team, ""};
+
+MatchEventData denialEvent(std::uint8_t detail, std::int32_t value = 120) {
+    return makeEvent(MatchEventKind::k_flag_denial, k_denier, k_denied, k_flag_team, detail, value);
+}
+
+TEST(EventLogLineForTest, FlagDenialDetailZeroIsMarginSubjectDeniedOtherFlag) {
+    for (std::int32_t const value : {0, 120, 450}) {
+        SCOPED_TRACE(value);
+        expectSegments(lineFor(denialEvent(0, value), k_denial_actors),
+                       {text("(" + std::to_string(value) + " ms) "), name("grabber", k_denier),
+                        text(" denied "), name("loser", k_denied), text(" "), flagTag(k_flag_team),
+                        flagGlyph(k_flag_team)});
+    }
+}
+
+TEST(EventLogLineForTest, FlagDenialDetailOneIsMarginSubjectSavedFlagFromOther) {
+    expectSegments(
+        lineFor(denialEvent(1, 450), k_denial_actors),
+        {text("(450 ms) "), name("grabber", k_denier), text(" saved "), flagTag(k_flag_team),
+         text(" from "), name("loser", k_denied), flagGlyph(k_flag_team)});
+}
+
+TEST(EventLogLineForTest, FlagDenialUnknownDetailReadsAsADenial) {
+    EventLogLine const zero = lineFor(denialEvent(0), k_denial_actors);
+    EventLogLine const five = lineFor(denialEvent(5), k_denial_actors);
+    EXPECT_EQ(concatText(five), concatText(zero));
+    ASSERT_FALSE(five.segments.empty());
+    EXPECT_EQ(five.segments.back().glyph, FeedGlyph::k_flag);
+}
+
+TEST(EventLogLineForTest, FlagDenialEndsInTheFlagGlyphForBothDetails) {
+    for (std::uint8_t const detail : {std::uint8_t{0}, std::uint8_t{1}}) {
+        EventLogLine const line = lineFor(denialEvent(detail), k_denial_actors);
+        ASSERT_FALSE(line.segments.empty());
+        TextSegment const& last = line.segments.back();
+        EXPECT_EQ(last.glyph, FeedGlyph::k_flag);
+        EXPECT_EQ(last.tint, SegmentTint::k_team);
+        EXPECT_EQ(last.tint_value, k_flag_team);
+    }
+}
+
+TEST(EventLogLineForTest, FlagDenialToneByViewerRelation) {
+    for (std::uint8_t const detail : {std::uint8_t{0}, std::uint8_t{1}}) {
+        SCOPED_TRACE(int{detail});
+        MatchEventData const event = denialEvent(detail);
+        // The viewer is the subject or the other, whatever team it reports.
+        EXPECT_EQ(lineFor(event, k_denial_actors, k_denier, 0).tone, AnnouncementTone::k_good);
+        EXPECT_EQ(lineFor(event, k_denial_actors, k_denier, k_denied_team).tone,
+                  AnnouncementTone::k_good);
+        EXPECT_EQ(lineFor(event, k_denial_actors, k_denied, 0).tone, AnnouncementTone::k_bad);
+        EXPECT_EQ(lineFor(event, k_denial_actors, k_denied, k_denier_team).tone,
+                  AnnouncementTone::k_bad);
+        // An uninvolved viewer on a numbered team.
+        EXPECT_EQ(lineFor(event, k_denial_actors, 99, k_denier_team).tone,
+                  AnnouncementTone::k_good);
+        EXPECT_EQ(lineFor(event, k_denial_actors, 99, k_denied_team).tone, AnnouncementTone::k_bad);
+        EXPECT_EQ(lineFor(event, k_denial_actors, 99, 3).tone, AnnouncementTone::k_neutral);
+        // Team 0 and spectators read neutral when uninvolved.
+        EXPECT_EQ(lineFor(event, k_denial_actors, 99, 0).tone, AnnouncementTone::k_neutral);
+        EXPECT_EQ(lineFor(event, k_denial_actors, 99, k_spectator_team).tone,
+                  AnnouncementTone::k_neutral);
+    }
+}
+
+TEST(EventLogLineForTest, FlagDenialOnTeamZeroIgnoresTeamRelation) {
+    EventActors const ffa{"grabber", "loser", 0, 0, ""};
+    EXPECT_EQ(lineFor(denialEvent(0), ffa, 99, 0).tone, AnnouncementTone::k_neutral);
+    EXPECT_EQ(lineFor(denialEvent(0), ffa, k_denier, 0).tone, AnnouncementTone::k_good);
+    EXPECT_EQ(lineFor(denialEvent(0), ffa, k_denied, 0).tone, AnnouncementTone::k_bad);
+}
+
 // -- every printing kind -------------------------------------------------------------------------
 
 std::vector<MatchEventData> everyPrintingEvent() {
@@ -573,6 +651,9 @@ std::vector<MatchEventData> everyPrintingEvent() {
             events.push_back(makeEvent(kind, 3, 0, k_flag_team, d, k_speed, 0));
             events.push_back(makeEvent(kind, 3, 0, k_flag_team, d, k_speed, 40'000));
         }
+    }
+    for (std::uint8_t d = 0; d <= 1; ++d) {
+        events.push_back(makeEvent(MatchEventKind::k_flag_denial, 3, 7, k_flag_team, d, 450));
     }
     events.push_back(makeEvent(MatchEventKind::k_player_joined, 5, 0, 0));
     events.push_back(makeEvent(MatchEventKind::k_player_left, 5, 0, 0));
