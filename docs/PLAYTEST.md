@@ -2040,6 +2040,15 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Over-corrected: the slow part on dangerous crossing so long the wave seems to hang.
   - Known: the body rebounds far out of the bay (ISSUE 26-12-07-03); the raindance kill reaches through the platform (ISSUE 26-12-07-04); both teams wear the same accents (ISSUE 26-12-07-05).
 - P-REP-43 Denial markers in a replay (1280x720; unphotographed: the scene viewer cannot show replay playback): during P-MOD-89 on the host `/record start`, do (a) and (c), `/record stop`, then `./play --replay replays/<file>`. Correct: green ticks on the timeline at the denial and the clutch return; hovering shows "denied  <joiner> -> <host>  <N> ms  @m:ss" and "clutch return  <host> -> <joiner>  <N> ms  @m:ss" with the same N as the end-screen award. `bazel run //src/unbound/replay:replay_info -- --highlights replays/<file>` lists `kind=flag_denial` and `kind=clutch_return` lines with that margin. Wrong: no tick, a tick at the wrong moment, N differing from the award.
+- P-REP-45 Advent 04 feature: watch `generated/advent/04/feature.mp4`, about 7.9 s (rebuild with `tools/capture/advent/04/feature.sh` from the main checkout; needs a display).
+  - Correct:
+    - (1) over the deep medium's shoulder, it turns and its wrist laser lands on the core light skiing down the slope;
+    - (2) the deep heavy's first person at its flag: a distant point under the crosshair gets four box corners and the light's nameplate, and "Spotted fast full Light Flex Center" appears in chat;
+    - (3) a marker turret low right on a crest turns its beam onto the light as it comes over; the clip ends with the light still in frame;
+    - (4) the same ping in the heavy's view, from much further away.
+  - Wrong: corners already showing at the first frame of a POV shot; no marker; the heavy looking away from the light; a spotter shot from inside the terrain.
+  - Known: the medium is half cut off at the left edge in shot (1) (ISSUE 26-12-07-08); the spotter shots show the callout before the POV rewinds, so it arrives twice.
+  - Decide: whether the turret POV (light 640 m away, barely a dot) reads, or the heavy should stand nearer the field in a later round; whether the "knows nothing" moment (about 0.25 s per POV) is long enough.
 - P-FUNNEL-01 `./play --host`, fresh join. Correct: only SELECT TEAM bright; the map dim; the compact scoreboard over the lower two panels. Hover CORE, then DEEP: each lights its own zones only while hovered. Wrong: zones light without a hover, or the map stays bright. Over-corrected: the map so dark the zones are unreadable.
 - P-FUNNEL-02 Pick CORE. Correct: SELECT TEAM collapses to a title at 60 %, SELECT LOADOUT bright, SELECT SPAWN fainter at 20 %. Each loadout row shows H/M/L and `n / m` matching the team (`n / -` where the mode caps nothing). Wrong: counts of the other team.
 - P-FUNNEL-03 Pick a loadout (click and keypad). Correct: it glows, the map brightens, SELECT SPAWN shows the drag hint. Click outside the zone: the map greys briefly and the panel says why. Press-drag-release inside: you spawn facing the drag, the screen gone at once.
