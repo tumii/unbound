@@ -1691,6 +1691,32 @@ TEST(MessagesTest, OverviewRoundTripsAgentsShotsAndBlastsWithIsViewerAndNegative
     EXPECT_EQ(decodeOverview(dg), frame);
 }
 
+TEST(MessagesTest, OverviewBeamsAreNotEncodedAndEverythingElseRoundTrips) {
+    OverviewFrame frame;
+    frame.tick_ns = 987'654'321;
+    frame.map_width_mm = 16'000;
+    frame.map_depth_mm = 12'000;
+    frame.agents = {makeOverviewAgent(3, true)};
+    frame.shots = {makeOverviewShot(10, weapon::ProjectileType::k_rail_slug)};
+    frame.blasts = {makeOverviewBlast(40, 1'000, weapon::ProjectileType::k_disc)};
+    frame.flags = {makeOverviewFlag(-50, 1, false)};
+    OverviewBeam beam;
+    beam.round_id = 77;
+    beam.start_x_mm = -100;
+    beam.start_y_mm = 200;
+    beam.end_x_mm = 3000;
+    beam.end_y_mm = -4000;
+    beam.age_ns = 5'000'000;
+    beam.owner = 3;
+    beam.owner_team = 1;
+    frame.beams = {beam, beam};
+
+    OverviewFrame expected = frame;
+    expected.beams.clear();
+    EXPECT_EQ(decodeOverview(encodeOverview(frame)), expected);
+    EXPECT_EQ(encodeOverview(frame), encodeOverview(expected));
+}
+
 TEST(MessagesTest, OverviewRoundTripsWithZeroOneAndEightFlags) {
     auto frame_with_flags = [](std::size_t count) {
         OverviewFrame frame;
