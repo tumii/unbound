@@ -19,6 +19,7 @@
 #include "src/unbound/rules/awards.hpp"
 #include "src/unbound/rules/shootout.hpp"
 #include "src/unbound/rules/spot_report.hpp"
+#include "src/unbound/server/flag_denials.hpp"
 #include "src/unbound/server/flag_presence.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/world/callout_area.hpp"
@@ -953,8 +954,12 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
         std::map<std::uint64_t, PlayerRole> roles;
         for (auto const& [id, record] : m_roles) roles[id] = record.role;
         bool const with_roles = modeHasRoles(m_match.rules.kind);
-        foldMatchStatsStep(m_match_stats, StatsStepInputs{m_world, next, events, m_match,
-                                                          with_roles ? &roles : nullptr, m_spots});
+        m_flag_denials = findFlagDenials(m_map, m_world, next, events, m_match);
+        foldMatchStatsStep(m_match_stats,
+                           StatsStepInputs{m_world, next, events, m_match,
+                                           with_roles ? &roles : nullptr, m_spots, m_flag_denials});
+    } else {
+        m_flag_denials.clear();
     }
     m_world = std::move(next);
     for (FireEvent const& fire : events.fires) {
