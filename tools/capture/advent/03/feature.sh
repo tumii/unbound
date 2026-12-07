@@ -9,14 +9,22 @@
 # digest; the run stops before the capture if a kill or grab line the camera track was cut for is
 # missing, or a grab is present where the defence must prevent it. The game then captures the
 # scene's window with its camera track (feature_<map>.track), mux.py joins frames and audio, and
-# clip_edit cuts the three captures by feature_edit.json.
+# clip_edit cuts the four captures by feature_edit.json.
 #
-# The katabatic heavy aims its chaingun and disc from a reference run (route bot and shock-mine
-# medium only), traced and measured against a run of the route bot alone for the trace-to-digest
-# clock offset. FEATURE.md lists the scenes, their numbers and the capture lines.
+# - Dangerous crossing: a heavy in the side niche of the flag house, its gun switched to dumb fire
+#   (no targeting laser), blasts the grabbing light into the far wall. Two fixed angles, then the
+#   heavy's first person with the ego HUD from 1 s before the second angle ends through the death.
+# - Raindance: a mortar heavy on the south-west hill bursts its shell on the inner ring's wall
+#   beside the door; the blast kills the light before the grab.
+# - Katabatic: the tower heavy fires a disc that bursts beside the light, then the chaingun; the
+#   light trips a floating shock mine, passes the flag and dies on a ground mine. The heavy aims
+#   from a reference run (route bot and shock-mine medium only), traced and measured against a run
+#   of the route bot alone for the trace-to-digest clock offset.
+# FEATURE.md lists the scenes, their numbers and the capture lines.
 #
 # The captures use a config directory of their own (generated/advent/03/config, written by
-# advent_config in tools/capture/advent/config.sh). Each capture opens a hidden window and needs a display.
+# advent_config in tools/capture/advent/config.sh). Each capture opens a hidden window and needs
+# a display.
 # Everything is written under generated/advent/03/ of the checkout this runs in.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
@@ -94,7 +102,7 @@ medium="suit=medium,team=2,x=187311,y=212061,yaw=90,grenade=mine:shock"
     --route-agent "0=routes/katabatic_ta.json" --viewer 0 --until 72000 \
     --trace "$out/katabatic_base.trace"
 "$replay" --out "$out/katabatic_ref.ubreplay" --map katabatic_ta --mode ctf \
-    --route-agent "0=routes/katabatic_ta.json" --viewer 0 --until 71000 \
+    --route-agent "0=routes/katabatic_ta.json" --viewer 0 --until 72000 \
     --trace "$out/katabatic_ref.trace" --agent "$medium" "${medium_actions[@]//@:/1:}"
 
 offset="$(awk '$1 == "tick" { ms = $2 / 1000000 }
@@ -105,7 +113,8 @@ if [[ -z "$offset" ]]; then
     exit 1
 fi
 
-# look_keys: the heavy's look keys from the reference trace, one --do argument per line.
+# look_keys: the heavy's look keys from the reference trace, one --do argument per line: first
+# the disc key, then the chaingun keys.
 look_keys() {
     awk -v offset="$offset" '
         function look(x, y, z, at,    dx, dy, dz) {
@@ -117,12 +126,12 @@ look_keys() {
         $1 == "tick" { ms = $2 / 1000000 - offset }
         $1 == "agent" && $2 == 0 { x[ms] = $4; y[ms] = $5; z[ms] = $6 }
         END {
-            for (t = 67500; t <= 69900; t += 100) {
+            if (!(69100 in x)) { print "missing 69100"; exit 1 }
+            print look(x[69100], y[69100], z[69100], 68600)
+            for (t = 69400; t <= 72000; t += 100) {
                 if (!((t - 500) in x)) { print "missing " (t - 500); exit 1 }
                 print look(x[t - 500], y[t - 500], z[t - 500] + 900, t)
             }
-            if (!(70400 in x)) { print "missing 70400"; exit 1 }
-            print look(x[70400], y[70400], z[70400] + 3900, 70300)
         }' "$out/katabatic_ref.trace"
 }
 mapfile -t keys < <(look_keys)
@@ -142,10 +151,11 @@ run katabatic_ta 74000 --armor 25 \
     --do "1:move:f:2050@1700" --do "1:look:90,0@3750" --do "1:move:f:2810@3850" \
     --do "1:look:-90,0@6860" \
     "${medium_actions[@]//@:/2:}" \
-    "${aim[@]}" --do "1:fire_hold:2400@67500" --do "1:switch:3@70000" --do "1:fire@70400"
+    --do "1:switch:3@66800" "${aim[@]:0:2}" --do "1:fire@68800" --do "1:switch:4@69200" \
+    "${aim[@]:2}" --do "1:fire_hold:2600@69400"
 expect katabatic_ta \
     'kill t_ms=71970 killer="bot_heavy" victim="bot_light" weapon=mine_explosive cause=explosion'
 expect_no_grab katabatic_ta
-capture katabatic_ta katabatic_ta 68800 72700 video --capture-view third
+capture katabatic_ta katabatic_ta 68300 72700 video --capture-view third
 
 python3 tools/clip_edit/edit.py "$here/feature_edit.json" "$out/feature.mp4"
