@@ -230,7 +230,7 @@ TEST(FormatHighlightLineTest, AMidairKillLineHasTheFieldsInOrderWithOneDecimalFl
     h.score = 31.26;
     EXPECT_EQ(formatHighlightLine(h),
               "highlight kind=midair_kill time_ms=12345 start_ms=10999 subject=3 other=4 "
-              "distance_mm=25000 count=1 rel_mps=12.3 score=31.3 exact=yes");
+              "distance_mm=25000 count=1 rel_mps=12.3 score=31.3 exact=yes margin_ms=0");
 }
 
 TEST(FormatHighlightLineTest, AMidairCandidateIsNotExact) {
@@ -246,7 +246,7 @@ TEST(FormatHighlightLineTest, AMidairCandidateIsNotExact) {
     h.exact = false;
     EXPECT_EQ(formatHighlightLine(h),
               "highlight kind=midair_candidate time_ms=2000 start_ms=1500 subject=1 other=2 "
-              "distance_mm=9000 count=1 rel_mps=0.0 score=9.0 exact=no");
+              "distance_mm=9000 count=1 rel_mps=0.0 score=9.0 exact=no margin_ms=0");
 }
 
 TEST(FormatHighlightLineTest, CaptureMultiKillAndLongPassLines) {
@@ -257,7 +257,7 @@ TEST(FormatHighlightLineTest, CaptureMultiKillAndLongPassLines) {
     capture.subject = 5;
     EXPECT_EQ(formatHighlightLine(capture),
               "highlight kind=capture time_ms=7000 start_ms=7000 subject=5 other=0 "
-              "distance_mm=0 count=1 rel_mps=0.0 score=0.0 exact=yes");
+              "distance_mm=0 count=1 rel_mps=0.0 score=0.0 exact=yes margin_ms=0");
 
     Highlight multi;
     multi.kind = HighlightKind::k_multi_kill;
@@ -267,7 +267,7 @@ TEST(FormatHighlightLineTest, CaptureMultiKillAndLongPassLines) {
     multi.count = 3;
     EXPECT_EQ(formatHighlightLine(multi),
               "highlight kind=multi_kill time_ms=9000 start_ms=4000 subject=6 other=0 "
-              "distance_mm=0 count=3 rel_mps=0.0 score=0.0 exact=yes");
+              "distance_mm=0 count=3 rel_mps=0.0 score=0.0 exact=yes margin_ms=0");
 
     Highlight pass;
     pass.kind = HighlightKind::k_long_pass;
@@ -277,7 +277,7 @@ TEST(FormatHighlightLineTest, CaptureMultiKillAndLongPassLines) {
     pass.distance_mm = 42'000;
     EXPECT_EQ(formatHighlightLine(pass),
               "highlight kind=long_pass time_ms=1 start_ms=1 subject=8 other=0 "
-              "distance_mm=42000 count=1 rel_mps=0.0 score=0.0 exact=yes");
+              "distance_mm=42000 count=1 rel_mps=0.0 score=0.0 exact=yes margin_ms=0");
 }
 
 TEST(FormatHighlightLineTest, MillisecondsTruncateTowardZero) {
