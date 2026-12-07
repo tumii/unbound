@@ -34,6 +34,8 @@ inline constexpr float k_overview_heading_tick_factor = 2.5f;
 /// the viewer ring -- engineering choice, today's heading-tick length.
 inline constexpr float k_overview_fov_ray_length_factor = 2.5f;
 inline constexpr float k_overview_shot_radius_px = 1.5f;
+/// \brief A minimap beam's line width in px at symbol scale 1 (times overviewSymbolScale).
+inline constexpr float k_overview_beam_width_px = 2.0f;
 inline constexpr float k_overview_blast_min_radius_px = 3.0f;
 inline constexpr float k_overview_agent_fill_luma = 0.16f;
 inline constexpr float k_overview_flag_height_px = 12.0f;
@@ -153,6 +155,26 @@ struct MinimapFrame {
 ///   A violated precondition gives an unspecified polygon (no throw, no crash).
 [[nodiscard]] std::vector<OverviewScreenPoint> clipConvexPolygon(
     std::span<OverviewScreenPoint const> subject, std::span<OverviewScreenPoint const> clip);
+
+/// \brief A segment in element pixels, from `a` to `b`.
+struct OverviewScreenSegment {
+    OverviewScreenPoint a;
+    OverviewScreenPoint b;
+};
+
+/// \brief The part of the segment `a`-`b` that lies inside the convex polygon `clip`
+///   (Cyrus-Beck), or nullopt when no point of the segment is inside.
+/// \detail With `P(t) = a + t (b - a)`, the result is `{P(t0), P(t1)}`, where t0 <= t1 are the
+///   smallest and largest `t` in [0, 1] with `P(t)` inside. A point on an edge, or within 1e-4 px
+///   outside it, counts as inside. So: a segment wholly inside comes back as `{a, b}`; a crossing
+///   segment comes back cut at the edges, `a`'s side first; a segment touching only a vertex comes
+///   back as one repeated point; a segment along an edge comes back as its overlap with that edge.
+///   `a == b` gives `{a, a}` when `a` is inside, else nullopt. `clip` may wind either way. Pure.
+/// \pre `clip` is convex with at least 3 vertices, area > 0 and no repeated consecutive vertex
+///   (minimapFieldOutline's output qualifies). A violated precondition gives an unspecified
+///   result (no throw, no crash).
+[[nodiscard]] std::optional<OverviewScreenSegment> clipSegmentToConvexPolygon(
+    OverviewScreenPoint a, OverviewScreenPoint b, std::span<OverviewScreenPoint const> clip);
 
 /// \brief Whether the world rectangle [x0_mm, x1_mm] x [y0_mm, y1_mm] lies inside `field`'s
 ///   minimap outline, so it needs no clipping.
