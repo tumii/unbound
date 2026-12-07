@@ -196,6 +196,12 @@ TEST_F(CompassGateTest, HiddenWithoutFlags) {
     EXPECT_FALSE(compassOk());
 }
 
+// The 3D renderer clears slice_view while a follow camera is active; that lives in its private
+// draw path and is checked by a capture instead of a unit test:
+//   1. Run the turret scene from tools/capture/advent/04/FEATURE.md with scene_replay.
+//   2. ./play --replay <that recording> --capture-hud pov --capture-track <a track holding
+//      `pov @14100 1`>, ticks 14100 to 14300.
+//   3. Frame 6 of the capture shows the minimap top-left and the compass bottom-centre.
 TEST(HudElementSceneGateOkTest, MinimapIsHiddenInASliceFrame) {
     HudState state;
     state.world_hud = true;
