@@ -17,14 +17,15 @@ import assemble
 import edit
 
 SERIES_JSON = pathlib.Path(__file__).resolve().parent / "series.json"
-ASSET_NAMES = ("logo", "title_1", "title_2", "title_3", "ad")
+ASSET_NAMES = ("logo_from", "logo", "title_1", "title_2", "title_3", "ad")
 
 
 def valid_series():
     return {
-        "timing": {"logo_ms": 2000, "title_ms": 1500, "ad_ms": 2500, "fade_ms": 300},
+        "timing": {"logo_ms": 2000, "logo_hold_ms": 300, "logo_fade_ms": 1000, "title_ms": 1500,
+                   "ad_ms": 2500, "fade_ms": 300},
         "ad": {"text": "coming soon", "tagline": ""},
-        "videos": {"02": {"logo_color": "#ffb347", "titles": ["a", "b", "c"]}},
+        "videos": {"02": {"logo_from": "core.effect", "titles": ["a", "b", "c"]}},
     }
 
 
@@ -115,7 +116,10 @@ class LoadSeriesTest(unittest.TestCase):
     def test_fade_ms_at_the_shortest_still_is_rejected_one_below_accepted(self):
         def with_fade(fade):
             return self.mutated(
-                lambda s: s["timing"].update(logo_ms=900, title_ms=700, ad_ms=800, fade_ms=fade)
+                lambda s: s["timing"].update(
+                    logo_ms=900, logo_hold_ms=1, logo_fade_ms=1, title_ms=700, ad_ms=800,
+                    fade_ms=fade,
+                )
             )
 
         message = self.error(with_fade(700))
@@ -136,13 +140,13 @@ class LoadSeriesTest(unittest.TestCase):
         message = self.error(self.mutated(lambda s: s["timing"].update(title_ms=True)))
         self.assertTrue(message.startswith("timing: title_ms must be "), message)
 
-    def test_logo_color_must_be_lowercase_hash_rrggbb(self):
-        for color in ("#FFB347", "ffb347", "#ffb34"):
-            with self.subTest(color=color):
+    def test_logo_from_must_be_a_palette_token(self):
+        for token in ("CORE.effect", "#35b6a4", ""):
+            with self.subTest(token=token):
                 message = self.error(
-                    self.mutated(lambda s: s["videos"]["02"].update(logo_color=color))
+                    self.mutated(lambda s: s["videos"]["02"].update(logo_from=token))
                 )
-                self.assertTrue(message.startswith("videos.02: logo_color must be "), message)
+                self.assertTrue(message.startswith("videos.02: logo_from must be "), message)
 
     def test_titles_must_be_exactly_three_non_empty_strings(self):
         for titles in (["a", "b"], ["a", "b", "c", "d"], ["a", "", "c"]):
@@ -282,7 +286,8 @@ class BuildEditTest(unittest.TestCase):
         clips = self.build()["clips"]
         t = valid_series()["timing"]
         expected = [
-            ("image", self.assets["logo"], t["logo_ms"]),
+            ("image", self.assets["logo_from"], t["logo_hold_ms"] + t["logo_fade_ms"]),
+            ("image", self.assets["logo"], t["logo_ms"] - t["logo_hold_ms"]),
             ("image", self.assets["title_1"], t["title_ms"]),
             ("file", self.files["feature"], None),
             ("image", self.assets["title_2"], t["title_ms"]),
@@ -291,7 +296,7 @@ class BuildEditTest(unittest.TestCase):
             ("file", self.files["shenanigans"], None),
             ("image", self.assets["ad"], t["ad_ms"]),
         ]
-        self.assertEqual(len(clips), 8)
+        self.assertEqual(len(clips), 9)
         for clip, (kind, path, duration) in zip(clips, expected):
             self.assertEqual(clip[kind], path)
             if kind == "image":
@@ -301,7 +306,7 @@ class BuildEditTest(unittest.TestCase):
 
     def test_video_clips_span_the_whole_section(self):
         clips = self.build()["clips"]
-        for index, name in ((2, "feature"), (4, "gameplay"), (6, "shenanigans")):
+        for index, name in ((3, "feature"), (5, "gameplay"), (7, "shenanigans")):
             self.assertEqual(clips[index]["in_ms"], 0)
             self.assertEqual(clips[index]["out_ms"], self.ms[name])
 
@@ -309,7 +314,7 @@ class BuildEditTest(unittest.TestCase):
         clips = self.build()["clips"]
         self.assertNotIn("xfade_ms", clips[0])
         self.assertNotIn("transition", clips[0])
-        for clip in clips[1:]:
+        for clip in clips[2:]:
             self.assertEqual(clip["xfade_ms"], valid_series()["timing"]["fade_ms"])
             self.assertEqual(clip["transition"], "black")
 
@@ -327,7 +332,7 @@ class BuildEditTest(unittest.TestCase):
         series = valid_series()
         series["timing"]["fade_ms"] = 0
         built = self.build(series)
-        for clip in built["clips"][1:]:
+        for clip in built["clips"][2:]:
             self.assertEqual(clip["xfade_ms"], 0)
         loaded = self.write_and_load(built)
         self.assertEqual(
@@ -394,8 +399,8 @@ class MainTest(unittest.TestCase):
         self.assertEqual(code, 0, err)
         printed = json.loads(out)
         self.assertEqual(set(printed), {"output", "clips"})
-        self.assertEqual(len(printed["clips"]), 8)
-        for index, name in ((2, "feature"), (4, "gameplay"), (6, "shenanigans")):
+        self.assertEqual(len(printed["clips"]), 9)
+        for index, name in ((3, "feature"), (5, "gameplay"), (7, "shenanigans")):
             self.assertEqual(printed["clips"][index]["file"], str(self.sections / f"{name}.mp4"))
         self.assertEqual(list(self.work.iterdir()), [])
         self.assertFalse(self.out.exists())
@@ -429,8 +434,8 @@ class MainTest(unittest.TestCase):
         code, out, err = run_main(self.argv(video) + ["--dry-run"])
         self.assertEqual(code, 0, err)
         clips = json.loads(out)["clips"]
-        self.assertEqual(clips[4]["file"], str(self.sections / name))
-        for index, section in ((2, "feature"), (6, "shenanigans")):
+        self.assertEqual(clips[5]["file"], str(self.sections / name))
+        for index, section in ((3, "feature"), (7, "shenanigans")):
             self.assertEqual(clips[index]["file"], str(self.sections / f"{section}.mp4"))
         self.assertEqual(list(self.work.iterdir()), [])
         self.assertFalse(self.out.exists())
