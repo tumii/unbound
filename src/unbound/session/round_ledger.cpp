@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <set>
 
+#include "unbound/common/weapon/projectile_properties.hpp"
+#include "unbound/kinematics/beam_origin.hpp"
 #include "unbound/kinematics/projectile.hpp"
 #include "unbound/state/projectile.hpp"
 
@@ -31,7 +33,10 @@ void RoundLedger::observe(WorldState const& world) {
         auto [it, inserted] = m_tracked.try_emplace(p.spawn.id);
         if (inserted) {
             it->second.weapon = p.spawn.weapon;
-            it->second.muzzle = p.live.prev_position;
+            it->second.muzzle = isBeamProjectile(projectileBody(p))
+                                    ? beamFireOrigin(p.live.prev_position, p.live.velocity,
+                                                     p.spawn.spawn_timestamp, world.tick)
+                                    : p.live.prev_position;
             it->second.spawn_tick = p.spawn.spawn_timestamp;
             it->second.owner = p.spawn.owner;
             it->second.owner_team = p.spawn.owner_team;
