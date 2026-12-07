@@ -337,7 +337,8 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
             : (ego_in_world ? std::optional<std::uint64_t>(snapshot.spawn.agent_id) : std::nullopt);
     state.overview_frame = buildOverviewFrame(
         OverviewSource{state.overview_agents, *view.projectiles, *view.explosions, flags,
-                       tickFromNanos(snapshot_ns), overview_viewer_agent_id, in.knowledge},
+                       tickFromNanos(snapshot_ns), overview_viewer_agent_id, in.knowledge,
+                       *view.ended_rounds},
         map);
     if (context.tutorial != nullptr && !context.tutorial->show_flags) {
         state.overview_frame.flags.clear();
