@@ -1,0 +1,3 @@
+# Drop replay 12-02 21:46, merry-go-round: agent 1 (tumi) hooked to agent 2 (hendrik), hendrik to agent 0 (imot), imot to tumi, all inside x [-117, -97] m, y [52, 75] m.
+# A fixed eye about 32 m south-east of the group's middle and 12 m above it, so the whole box fits a 60 degree view.
+pose    @669540 eye -82000,45000,16000 at -107000,63500,4000 fov 60
