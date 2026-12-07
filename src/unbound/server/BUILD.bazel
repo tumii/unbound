@@ -11,6 +11,7 @@ cc_library(
     hdrs = ["game_server.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":flag_denials",
         ":flag_presence",
         "//src/unbound/rules:awards",
         "//src/unbound/rules:event_distances",
@@ -60,6 +61,30 @@ cc_library(
 
 # The chat-command result types: the ServerCommand variant the parser
 # produces and the session thread executes, and the CommandPlayer view it resolves names over.
+# Which flag grabs and returns of a world step beat an enemy's predicted touch; pure.
+cc_library(
+    name = "flag_denials",
+    srcs = ["flag_denials.cpp"],
+    hdrs = ["flag_denials.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/physics:flag_line",
+        "//src/unbound/rules:enemy",
+        "//src/unbound/world:map_data",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/game:flag",
+        "//unbound/kinematics:agent_queries",
+        "//unbound/kinematics:flag",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:events",
+        "//unbound/state:match",
+        "//unbound/state:match_stats",
+        "//unbound/state:world",
+    ],
+)
+
 cc_library(
     name = "server_command",
     hdrs = ["server_command.hpp"],
