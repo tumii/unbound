@@ -21,6 +21,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/game_mode.hpp"
+#include "unbound/game/match_event.hpp"
 #include "unbound/game/match_phase.hpp"
 #include "unbound/state/flag.hpp"
 #include "unbound/state/match_stats.hpp"
@@ -102,6 +103,42 @@ TEST(FlagDenialSmokeTest, AGrabBesideAnEnemyInsideTheDenialRadiusRecordsTheDenia
     // The next tick has no grab: the list is that tick's, so empty.
     server.tick();
     EXPECT_TRUE(server.flagDenials().empty());
+}
+
+// The grab tick's match events carry A's k_flag_taken, then one k_flag_denial naming A as the
+// denier, B as the denied, the flag's own team (0, the MERC flag) and the margin in whole ms.
+TEST(FlagDenialSmokeTest, TheGrabTickEmitsTheFlagTakenThenAFlagDenialEvent) {
+    double const grab = k_flag_grab_radius_mm.numerical_value_in(mm);
+    double const denial = k_flag_denial_radius_mm.numerical_value_in(mm);
+    GameServer server(standMap(), Slice{}, 1024);
+    Pair const r = grabWithBAt(server, std::round((grab + denial) / 2.0));
+    ASSERT_TRUE(holds(server, r.a)) << "test setup: A must grab the flag";
+    ASSERT_EQ(server.flagDenials().size(), 1u);
+
+    std::vector<MatchEventData> const& events = server.matchEvents();
+    auto const taken = std::ranges::find_if(events, [&](MatchEventData const& e) {
+        return e.kind == MatchEventKind::k_flag_taken && e.subject_agent == r.a;
+    });
+    ASSERT_NE(taken, events.end()) << "A's grab is a k_flag_taken";
+    auto const denial_count = std::ranges::count_if(
+        events, [](MatchEventData const& e) { return e.kind == MatchEventKind::k_flag_denial; });
+    EXPECT_EQ(denial_count, 1);
+    auto const denied = std::ranges::find_if(
+        events, [](MatchEventData const& e) { return e.kind == MatchEventKind::k_flag_denial; });
+    ASSERT_NE(denied, events.end());
+    EXPECT_GT(denied - events.begin(), taken - events.begin()) << "the denial follows the grab";
+    EXPECT_EQ(denied->subject_agent, r.a);
+    EXPECT_EQ(denied->other_agent, r.b);
+    EXPECT_EQ(denied->winner_team, 0);
+    EXPECT_EQ(denied->detail, 0);
+    EXPECT_EQ(denied->distance_mm, 0);
+    EXPECT_QUANTITY_EQ(server.flagDenials()[0].margin, denied->value * ms);
+
+    // The next tick has no grab: no denial event.
+    server.tick();
+    EXPECT_TRUE(std::ranges::none_of(server.matchEvents(), [](MatchEventData const& e) {
+        return e.kind == MatchEventKind::k_flag_denial;
+    }));
 }
 
 TEST(FlagDenialSmokeTest, AGrabWithTheEnemyBeyondTheDenialRadiusRecordsNothing) {

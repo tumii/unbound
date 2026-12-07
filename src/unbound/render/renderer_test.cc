@@ -325,6 +325,25 @@ TEST(MatchBannerTest, FlagDroppedNeverShowsACentreBanner) {
     }
 }
 
+// k_flag_denial is a feed line too, never a centre banner, for the denier, the denied and anyone
+// else.
+TEST(MatchBannerTest, FlagDenialNeverShowsACentreBanner) {
+    constexpr MatchBannerViewer k_teamless{3, 0};
+    for (std::uint8_t const detail : {std::uint8_t{0}, std::uint8_t{1}}) {
+        MatchEventData event;
+        event.kind = MatchEventKind::k_flag_denial;
+        event.subject_agent = 7;
+        event.other_agent = 8;
+        event.winner_team = 2;
+        event.detail = detail;
+        event.value = 120;
+        for (MatchBannerViewer const& viewer : {k_duelist, k_opponent, k_spectator, k_teamless}) {
+            EXPECT_EQ(matchBannerFor(event, viewer).kind, MatchBannerKind::k_none)
+                << int{detail} << " viewer " << viewer.agent_id;
+        }
+    }
+}
+
 TEST(MatchBannerTest, AMapEndReadsWonForItsWinnerAndOverForEveryoneElse) {
     MatchEventData event;
     event.kind = MatchEventKind::k_map_end;
