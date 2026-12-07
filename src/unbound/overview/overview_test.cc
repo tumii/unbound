@@ -187,6 +187,24 @@ TEST(BuildOverviewFrameTest, OneShotCopiesPositionAndKind) {
     EXPECT_EQ(frame.shots[0].kind, weapon::ProjectileType::k_mortar_shell);
 }
 
+TEST(BuildOverviewFrameTest, EveryShotCopiesItsSpawnOwnerAndOwnerTeam) {
+    GameMap const map = makeFlatMap();
+    std::vector<ProjectileState> shots = {makeShot(0, 0), makeShot(1, 0), makeShot(2, 0)};
+    shots[0].spawn.owner = 11;
+    shots[0].spawn.owner_team = 1;
+    shots[1].spawn.owner = 22;
+    shots[1].spawn.owner_team = 2;
+    // The third keeps owner 0 and team 0: copied as is, not filled in.
+    OverviewSource source;
+    source.projectiles = shots;
+    OverviewFrame const frame = buildOverviewFrame(source, map);
+    ASSERT_EQ(frame.shots.size(), shots.size());
+    for (std::size_t i = 0; i < shots.size(); ++i) {
+        EXPECT_EQ(frame.shots[i].owner, shots[i].spawn.owner) << "index " << i;
+        EXPECT_EQ(frame.shots[i].owner_team, shots[i].spawn.owner_team) << "index " << i;
+    }
+}
+
 TEST(BuildOverviewFrameTest, ShotOrderIsPreservedAndOverTheCapIsTruncatedKeepingTheFirstEntries) {
     GameMap const map = makeFlatMap();
     std::vector<ProjectileState> shots;

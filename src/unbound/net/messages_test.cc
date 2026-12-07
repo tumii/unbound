@@ -1717,6 +1717,30 @@ TEST(MessagesTest, OverviewBeamsAreNotEncodedAndEverythingElseRoundTrips) {
     EXPECT_EQ(encodeOverview(frame), encodeOverview(expected));
 }
 
+TEST(MessagesTest, OverviewShotOwnerFieldsAreNotEncodedAndDecodeAsZero) {
+    OverviewFrame frame;
+    frame.tick_ns = 42'000'000;
+    frame.map_width_mm = 16'000;
+    frame.map_depth_mm = 12'000;
+    frame.agents = {makeOverviewAgent(3, true)};
+    frame.shots = {makeOverviewShot(10, weapon::ProjectileType::k_bullet_light),
+                   makeOverviewShot(20, weapon::ProjectileType::k_disc)};
+    frame.shots[0].owner = 3;
+    frame.shots[0].owner_team = 1;
+    frame.shots[1].owner = 0xFFFF'FFFF'0000'0009ULL;
+    frame.shots[1].owner_team = 2;
+    frame.blasts = {makeOverviewBlast(40, 1'000, weapon::ProjectileType::k_disc)};
+    frame.flags = {makeOverviewFlag(-50, 1, false)};
+
+    OverviewFrame expected = frame;
+    for (OverviewShot& shot : expected.shots) {
+        shot.owner = 0;
+        shot.owner_team = 0;
+    }
+    EXPECT_EQ(decodeOverview(encodeOverview(frame)), expected);
+    EXPECT_EQ(encodeOverview(frame), encodeOverview(expected));
+}
+
 TEST(MessagesTest, OverviewRoundTripsWithZeroOneAndEightFlags) {
     auto frame_with_flags = [](std::size_t count) {
         OverviewFrame frame;
