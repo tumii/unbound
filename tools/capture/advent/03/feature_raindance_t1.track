@@ -1,0 +1,4 @@
+# Raindance: a heavy on the south-west hill drops a mortar shell on the stand as the light arrives.
+# Behind the heavy as it fires, then a fixed eye south-east of the flag looking west past it toward the incoming light.
+follow  @22200 1 eye 1500,-4000,3000 at 0,20000,0 fov 70
+pose    @22900 eye -97152,279590,56769 at -107152,293590,54269 fov 75

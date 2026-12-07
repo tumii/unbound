@@ -10,6 +10,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/game/contact.hpp"
 
+// ISSUE 26-12-07-03 A body killed by a wall impact rebounds metres back out
 // Impact damage. Every agent surface contact (a landing, a wall hit) and every agent-agent crash
 // follows the contact rule of unbound/game/contact.hpp: its unrounded `contactHitpoints` demand
 // becomes whole armor hitpoints through contactArmorHitpoints, and surfaceLethalClosingSpeed is
