@@ -17,7 +17,7 @@ GLYPHS = [c for c in a.CHARS if c != " "]
 ASCENDING = "bdfhkl"
 DESCENDING = "gjpqy"
 X_HEIGHT = "acemnorsuvwxz"
-UNSUPPORTED = ("G", "A", "1", ",", "", "ab")
+UNSUPPORTED = ("G", "A", ";", ",", "", "ab")
 REFINED = "efgjlrsy"
 def placed_points(ch, tf):
     return make_logo.apply_transform(a.glyph_points(ch), tf)
@@ -94,7 +94,10 @@ class GlyphTest(unittest.TestCase):
             self.assertAlmostEqual(a.glyph_width(ch), 0.75 * a.W, msg=ch)
         for ch in "mw":
             self.assertAlmostEqual(a.glyph_width(ch), 2 * a.W, msg=ch)
-        special = set("i.jlsfrtmw ")
+        self.assertAlmostEqual(a.glyph_width("-"), 0.6 * a.W)
+        self.assertGreaterEqual(a.glyph_width("1"), 0.0)
+        self.assertLessEqual(a.glyph_width("1"), a.W)
+        special = set("i.jlsfrtmw -1")
         for ch in a.CHARS:
             if ch not in special:
                 with self.subTest(ch=ch):
@@ -270,7 +273,7 @@ class CheckTextTest(unittest.TestCase):
     def test_unsupported_names_the_first_offender(self):
         self.assertEqual(a.check_text("aGb"), "unsupported character 'G'")
         self.assertEqual(a.check_text("Grab"), "unsupported character 'G'")
-        self.assertEqual(a.check_text("a1,"), "unsupported character '1'")
+        self.assertEqual(a.check_text("a,b"), "unsupported character ','")
 
 
 class LayoutTest(unittest.TestCase):
@@ -333,7 +336,10 @@ class LayoutTest(unittest.TestCase):
                 items, _ = raw_layout(l + r)
                 gap = min_gap(raw_points(l, items[0][1][0]), raw_points(r, items[1][1][0]))
                 with self.subTest(pair=l + r):
-                    self.assertAlmostEqual(gap, a.LETTER_GAP, delta=1e-6)
+                    if l + r in (".-", "-."):
+                        self.assertGreater(gap, a.LETTER_GAP)
+                    else:
+                        self.assertAlmostEqual(gap, a.LETTER_GAP, delta=1e-6)
 
     def test_third_glyph_keeps_the_gap_to_both_earlier_glyphs(self):
         for text in ("f.i", "rri", "ljl", "r.l", "f.j", "yjy", "eli"):
