@@ -1,8 +1,8 @@
 {
   "output": {"width": 1920, "height": 1080, "fps": 60, "crf": 18},
   "clips": [
-    {"file": "../../../../generated/advent/04/shenanigans_04_1.mp4", "in_ms": 0, "out_ms": 3460, "audio": true},
-    {"file": "../../../../generated/advent/04/shenanigans_04_2.mp4", "in_ms": 0, "out_ms": 2240, "audio": true},
-    {"file": "../../../../generated/advent/04/shenanigans_04_3.mp4", "in_ms": 0, "out_ms": 2000, "audio": true}
+    {"file": "../../../../generated/advent/04/shenanigans_04_1.mp4", "in_ms": 0, "out_ms": 3500, "audio": true},
+    {"file": "../../../../generated/advent/04/shenanigans_04_2.mp4", "in_ms": 0, "out_ms": 2250, "audio": true},
+    {"file": "../../../../generated/advent/04/shenanigans_04_3.mp4", "in_ms": 0, "out_ms": 2010, "audio": true}
   ]
 }
