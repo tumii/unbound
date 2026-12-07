@@ -1,0 +1,4 @@
+# Spot an enemy, turret scene: the marker turret on the crest marks the light coming over (mark 14430).
+# Behind and to the right of the turret, on the downhill side, 2.5 m above the ground there, looking past the turret toward the light's path and raised 12 degrees, so the turret sits low right of centre with the light and beam beyond and the light stays in frame as it jets up; slowed to half round the mark.
+pose    @13900 eye 10930,-394908,66536 at 985,-393863,68662 fov 75
+speed   @14200 50 ramp 100
