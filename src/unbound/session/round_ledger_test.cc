@@ -577,9 +577,9 @@ TEST(RoundLedgerTest, ANonBeamRoundIgnoresItsFireEntry) {
     EXPECT_POINT_EQ(e->muzzle, disc.live.prev_position);
 }
 
-// Without fires, a beam round already despawning in its first state still gets the documented
-// fallback, beamFireOrigin of that state (not its origin).
-TEST(RoundLedgerTest, ADespawningBeamRoundWithoutFiresTakesTheBeamFireOriginFallback) {
+// Without fires, a beam round already despawning in its first state keeps that state's
+// prev_position as its muzzle.
+TEST(RoundLedgerTest, ADespawningBeamRoundWithoutFiresKeepsItsFirstPrevPositionAsMuzzle) {
     RoundLedger ledger;
     ProjectileState r = railAt(24, at(1000, 2000, 3000), 4, 7);
     r.live.prev_position = at(1500, 1500, 3100);
@@ -588,9 +588,7 @@ TEST(RoundLedgerTest, ADespawningBeamRoundWithoutFiresTakesTheBeamFireOriginFall
     ledger.observe(worldAt(8, {}));
     EndedRound const* e = findEnded(ledger, 24);
     ASSERT_NE(e, nullptr);
-    EXPECT_POINT_EQ(e->muzzle,
-                    beamFireOrigin(r.live.prev_position, r.live.velocity, r.spawn.spawn_timestamp,
-                                   tickFromNanos(7 * k_physics_tick_ns)));
+    EXPECT_POINT_EQ(e->muzzle, r.live.prev_position);
 }
 
 // beamFireOrigin's bound for a late stepWorld round: real stepProjectile catch-up in free flight

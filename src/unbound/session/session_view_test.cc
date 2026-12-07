@@ -20,6 +20,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/poll_state.hpp"
@@ -438,7 +439,10 @@ TEST(SessionViewBuilderRoundsTest, ObserveRoundsForwardsFiresToTheLedger) {
     p.spawn.spawn_timestamp = tickFromNanos(0);
     p.live.prev_position = Vec3Point<ExactLength>{50'000 * mm, 0 * mm, 1000 * mm};
     p.live.position = Vec3Point<ExactLength>{100'000 * mm, 0 * mm, 1000 * mm};
-    p.live.velocity = Vec3<ExactSpeed>{5'000'000 * mm / s, 0 * mm / s, 0 * mm / s};
+    p.live.velocity = Vec3<ExactSpeed>{
+        weapon::describe(weapon::WeaponType::k_railgun).launch_speed.numerical_value_in(mm / s) *
+            mm / s,
+        0 * mm / s, 0 * mm / s};
     WorldState with_round;
     with_round.tick = tickFromNanos(3 * k_physics_tick_ns);
     with_round.projectiles = {p};
