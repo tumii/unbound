@@ -116,19 +116,26 @@ Order: T1 and V2-asm first (V2 is late), then V3, V4, V5. Status column: open / 
 |---|---|---|---|
 | T1 | `replay_info --kills`: one line per kill with time, killer, victim, weapon, distance and both speeds, so lance, rail and turret scenes can be found | nothing | merged |
 | T2 | logo still in a given colour: a `--color <hex>` option (glow and outline) on the frame renderer, 1920×1080 PNG for `clip_edit` image clips; Pair low | nothing | open |
-| V2-sh | V2 shenanigans: tumi swinging imot round on drop with the grapple | developer: replay file and time marks | open |
+| V2-sh | V2 shenanigans: tumi swinging imot round on drop with the grapple | nothing (scenes found by probe `advent-shenanigans-1`/`-2`) | open |
 | V2-game-2 | V2 gameplay redone from the best midair of all snapshot-84 replays (developer: "the midair for video 2 may come from any of these") | nothing | plan ready (`PLAN-advent-02-gameplay-kills.md`) |
-| V2-asm | V2 assembly | T2, V2-sh, V2-game-2, ad text | open |
-| V3-feat | "Stop a capper", three scripted defences on the V2 routes | probes (below) | open |
-| V3-game | "Lance a friend", a high-speed lance duel from a playtest | T1 | open |
-| V3-sh | imot doing grapple donuts round the orb on drop | developer marks | open |
-| V4-feat | "Spot an enemy": wrist-laser spot and marker-turret spot, heavy POV | probes (below) | open |
-| V4-game | "Rail a friend", a railgun kill | T1 | open |
-| V4-sh | friendly no-damage mortar catapult | developer marks | open |
+| V2-asm | V2 assembly, with the green raindance re-render (`PLAN-advent-assembly.md`) | nothing (ad text is a placeholder in `series.json`) | open |
+| V3-feat | "Stop a capper", three scripted defences on the V2 routes | nothing (probes `advent03-feature-1` to `-5`) | merged |
+| V3-game | "Lance a friend": two lance kills rendered, the developer picks one in `series.json` | nothing | merged |
+| V3-sh | imot doing grapple donuts round the orb on drop | nothing | merged |
+| V4-feat | "Spot an enemy": wrist-laser spot and marker-turret spot on the V2 katabatic_ta route (developer: reuse the route), heavy POV | nothing (probes `advent04-1` to `-3`) | plan ready (`PLAN-advent-04-feature.md`) |
+| V4-game | "Rail a friend": three railgun kills rendered, the developer picks one in `series.json` | nothing | plan ready (`PLAN-advent-04-gameplay-rail.md`) |
+| V4-sh | imot's highest rubber jump (no mortar catapult in the replays; developer asked for the rubber jump) | nothing | merged |
 | V5-feat | "Protect yourself", pistol against buckler, then the impaler kill | probes (below) | open |
 | V5-game | protector turret intercepts a round and its owner wins the duel | probe: is an intercept visible in a replay? | open |
-| V5-sh | triple grapple merry-go-round | developer marks | open |
-| V3..5-asm | one assembly plan per video, the V2 one as template | that video's sections | open |
+| V5-sh | triple grapple merry-go-round | nothing | open |
+| LOGO-fade | logo fades from a faction palette colour to the unbound green; `series.json` `logo_from` tokens (`PLAN-advent-logo-fade.md`); Pair low | nothing | plan ready |
+| V3..5-asm | no plan of their own: `python3 tools/capture/advent/assemble.py NN` (from `PLAN-advent-assembly.md`) once NN's feature and gameplay sections exist | that video's feature and gameplay sections | open |
+| R-ad | ad card: digits and dash in the lettering, the final ad text, `ad_ms` 4000 (`PLAN-advent-ad-card.md`); Pair art-ultra | nothing | plan ready |
+| R-fix | minimap and compass in a replay follow, corpse debris through capture clock jitter (`PLAN-replay-follow-hud-debris.md`) | nothing | plan ready |
+| R-02 | `config.sh` with the ego/spot HUD sets, first-person quick kills, 02 shenanigans from 498600 (`PLAN-advent-02-redo.md`); Pair low | renders wait for R-fix | plan ready |
+| R-03 | dumb-fire DC with heavy POV, wall-side raindance, disc-then-chaingun katabatic, the fast lance (`PLAN-advent-03-redo.md`) | R-02 step 1; renders wait for R-fix | plan ready |
+| R-04 | spotting HUD and aim, slower rail, the rubber catapult shots (`PLAN-advent-04-redo.md`) | R-02; renders wait for R-fix | plan ready |
+| R-asm | re-run `python3 tools/capture/advent/assemble.py 02`, `03`, `04` after R-ad, R-02, R-03, R-04; each `final/NN.mp4` measures 28.0–32.0 s (`ffprobe`); predicted 31.97, 28.51 and about 30.2 s | R-ad, R-02, R-03, R-04 | open (orchestrator, no plan) |
 
 ### T1 `replay_info --kills` (Pair low)
 
@@ -139,10 +146,12 @@ Order: T1 and V2-asm first (V2 is late), then V3, V4, V5. Status column: open / 
 
 ### V2-asm and the series timing
 
+- Planned in `PLAN-advent-assembly.md`: one `assemble.py NN` for all four videos. Its per-video logo colours, titles, ad text and timing are in `tools/capture/advent/series.json`, and its edit list is generated from the measured section lengths, not committed. Where the bullets below differ, that plan rules.
 - Blueprint: logo, title, feature, title, gameplay, title, shenanigans, ad still; fades through black (`clip_edit` `transition: black`).
 - **Logo (developer, decided):** each video opens with the still logo, not the 11 s animation of video 1.
   - Colour changes are allowed to keep it interesting: each video gets its own logo colour (piece T2).
-  - Today the still comes only in the shipped colours: `make_logo_anim.py --frame <T>` renders one 1920×1080 frame of the animation, its last frame being the finished logo, and `make_logo.py` takes no options besides `--check`.
+  - T2 has landed: `make_logo_anim.py --still OUT.png --color HEX` renders the finished logo in a colour.
+  - **Logo fade (developer, decided):** the logo fades from a start colour to the unbound green. The start colours run through the faction palette in pairs (CORE effect, CORE player, DEEP effect, DEEP player, MERC effect, MERC player, then the cycle repeats), starting at video 02. Piece LOGO-fade, `PLAN-advent-logo-fade.md`.
   - The accepted alternative: animate one letter, a different one per video. It is not planned; it comes back as its own piece if the developer asks for it.
   - The still's length is the assembly plan's choice, inside the about-30 s budget.
 - Same template for every video:
@@ -174,5 +183,4 @@ None of these has a probe yet. Each feature plan is its own plan with its own pr
 
 ## Open decisions for the developer
 
-- Ad text (V2-asm and every later assembly).
-- Time marks and replay files for every shenanigans piece and for V5-game if T1 cannot find it.
+- Time marks and replay files for V5-game, if T1 cannot find it.
