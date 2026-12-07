@@ -1,27 +1,29 @@
 # Advent 04 feature: "Spot an enemy"
 
-`feature.sh` builds `generated/advent/04/feature.mp4`: 1920x1080, 60 fps, four hard-cut clips, 8.26 s by the clip list (not yet measured with `ffprobe`).
-The katabatic_ta route light (`bot_light`, agent 0, team 1, `routes/katabatic_ta.json`) skis toward team 2's flag. A team-2 medium's wrist laser spots it once, a marker turret once. Each time the team-2 heavy at its flag sees in first person the light's knowledge marker and nameplate appear and the spot callout arrive in chat.
+`feature.sh` builds `generated/advent/04/feature.mp4`: 1920x1080, 60 fps, four hard-cut clips, about 8.26 s by the clip list (to be re-measured with `ffprobe` by the orchestrator after the eye changes; the previous eyes gave 8.267 s).
+The katabatic_ta route light (agent 0, team 1, `routes/katabatic_ta.json`) skis toward team 2's flag. A team-2 medium's wrist laser spots it once, a marker turret once. Each time the team-2 heavy at its flag sees in first person the light's knowledge marker and nameplate appear and the spot callout arrive in chat.
 All numbers come from the probes `generated/probe/advent04-1` to `-3`; `feature.sh` stops with `feature: <scene>: expected '<line>'` before any capture when a check below misses.
 Times are digest ms, which equal the recording ms of the captures.
 
 ## Scenes
 
-Both: `--map katabatic_ta --mode ctf --route-agent "0=routes/katabatic_ta.json" --viewer 0`, recorded with `--digest` and `--trace` to `generated/advent/04/feature_<scene>.{ubreplay,digest,trace}`.
-Heavy (agent 1): `suit=heavy,team=2,x=179083,y=208751,yaw=248.2,slot=2`, action `1:aim_at:0@0`: by its flag, the light under its crosshair throughout.
+Names (`--name` and the agents' `name=`) say each team's faction, team 1 being drawn as CORE and team 2 as DEEP: `core light`, `deep heavy`, `deep medium`.
+
+Both: `--map katabatic_ta --mode ctf --route-agent "0=routes/katabatic_ta.json" --viewer 0 --name 'core light'`, recorded with `--digest` and `--trace` to `generated/advent/04/feature_<scene>.{ubreplay,digest,trace}`.
+Heavy (agent 1): `suit=heavy,team=2,x=179083,y=208751,yaw=248.2,slot=2,name=deep heavy`, action `1:aim_at:0@0`: by its flag, the light under its crosshair throughout.
 
 | scene | `--until` | medium (agent 2) | medium actions | mark |
 |---|---|---|---|---|
-| laser | 48000 | `suit=medium,team=2,x=137196,y=-114576,yaw=0` | `2:look:0,0@0`, `2:aim_at:0@44700`, `2:laser:1500@44700` | laser first on the light at 45030, tracked from 45100 |
-| turret | 20000 | `suit=medium,team=2,x=4820,y=-392837,yaw=0,arm=marker` | `2:look:0,0@0`, `2:throw@500`, `2:look:-32,0@1100`, `2:move:f:9000@1200` | turret lands at 1050, first marks the light at 14430, tracked from 14500 |
+| laser | 48000 | `suit=medium,team=2,x=137196,y=-114576,yaw=0,name=deep medium` | `2:look:0,0@0`, `2:aim_at:0@44700`, `2:laser:1500@44700` | laser first on the light at 45030, tracked from 45100 |
+| turret | 20000 | `suit=medium,team=2,x=4820,y=-392837,yaw=0,arm=marker,name=deep medium` | `2:look:0,0@0`, `2:throw@500`, `2:look:-32,0@1100`, `2:move:f:9000@1200` | turret lands at 1050, first marks the light at 14430, tracked from 14500 |
 
 Chat at each mark, from agent 2: `Spotted fast full Light Flex Center`.
 
 Checks, both digests:
-- `hits source="bot_light" target="bot_light" count=1 damage=2`
-- `final agent="bot_light" alive=1 armor=498`
-- `final agent="bot_heavy" alive=1 armor=3500`
-- `final agent="bot_medium" alive=1 armor=1500`
+- `hits source="core light" target="core light" count=1 damage=2`
+- `final agent="core light" alive=1 armor=498`
+- `final agent="deep heavy" alive=1 armor=3500`
+- `final agent="deep medium" alive=1 armor=1500`
 
 Turret trace: a line containing `deployable 1 2 marker 6820 -392837 65720 `.
 
@@ -40,15 +42,16 @@ All with `--config-dir generated/advent/04/config --capture-hud spot`.
 Raw lengths are from the track keys (`speed 50 ramp 100` at 44800 and 14200); `out_ms` is cut to the measured length if `mux.py` gives a shorter file.
 
 Eyes:
-- Laser: `pose @44300 eye 138488,-117828,28539 at 116681,-62925,11101 fov 70`, 3.5 m behind and 2.5 m above the medium's feet on the line away from the light at the mark, looking at the light at 45030 plus 0.9 m.
-- Turret: `pose @13900 eye 10468,-391201,70000 at -9135,-399993,69719 fov 70`, 4 m behind the turret at z 70000, looking at the light at 14430 plus 0.9 m.
-- Neither eye has been rendered yet.
+- Laser: `pose @44300 eye 140812,-116906,28539 at 116681,-62925,11101 fov 70`, over the medium's right shoulder: 3.5 m behind its feet on the line away from the light at the mark, 2.5 m to the right of that line and 2.5 m above the feet, looking at the light at 45030 plus 0.9 m. The light's approach comes in on the left, the medium stands right of centre. The first eye sat on the light-to-medium line, and the medium's torso hid the laser landing until frame 88.
+- Turret: `pose @13900 eye 11382,-390791,67200 at 1502,-395222,69109 fov 75`, 5 m behind the turret on the light-to-turret line at the mark, 1.5 m over the turret's centre. It looks at the point a third of the way from the turret to the light, raised 10 degrees, so the turret is about 26 degrees below the axis (lower third), the light at the mark about 6 degrees below it, and the light at recording 14900, rising toward the camera, about 30 degrees above it, inside the 37.5-degree half height. The first eye, 4 m behind and 4.3 m over the turret looking at the light, put the turret 46 degrees below the axis, out of frame. The plan's raise-or-halve rule would have made that worse (51 and 66 degrees), so it was not applied. The ground under the new eye is unchecked: it has to be confirmed on the capture.
 
 ## POV frames
 
-Not yet measured (no capture has run):
-- `laser_pov`: frame of the first marker and nameplate, frame of the first chat line.
-- `turret_pov`: frame of the first marker and nameplate, frame of the first chat line.
+Raw frame numbers in `feature_<capture>_raw.mp4`, from the capture with the first eyes (the POV tracks are unchanged):
+- `laser_pov`: chat line from raw frame 21 (recording 45050), marker and nameplate from raw frame 26 (about 45133).
+- `turret_pov`: chat line from raw frame 21 (recording 14450), marker and nameplate from raw frame 25 (about 14517).
+
+The chat line is drawn in the replay capture.
 
 ## Stills
 
@@ -58,4 +61,4 @@ Not yet measured (no capture has run):
 
 ## Length
 
-8260 ms by the clip list: 1730 + 2500 + 1530 + 2500.
+8260 ms by the clip list (1730 + 2500 + 1530 + 2500); the capture with the first eyes measured 8.267 s with `ffprobe`. Re-measured by the orchestrator after the eye changes.

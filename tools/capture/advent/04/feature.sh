@@ -16,7 +16,10 @@
 #
 # The captures use a config directory of their own (generated/advent/04/config: the shipped
 # defaults with self_view = high, plus spot.hud.cfg: the video HUD without its score and
-# announcement elements, with a chat and a crosshair element in both element sets). Each capture
+# announcement elements, with a chat and a crosshair element written into slots 4 and 5 of both
+# element sets, which therefore must stay empty in configs/video.hud.cfg). Names say the faction of
+# each team (team 1 is drawn as CORE, team 2 as DEEP): "core light", "deep heavy", "deep medium".
+# Each capture
 # opens a hidden window and needs a display. Everything is written under generated/advent/04/ of
 # the checkout this runs in.
 set -euo pipefail
@@ -48,9 +51,10 @@ run() {
     local scene="$1" until="$2"
     shift 2
     "$replay" --out "$out/feature_$scene.ubreplay" --map katabatic_ta --mode ctf \
-        --route-agent "0=routes/katabatic_ta.json" --viewer 0 --until "$until" \
+        --route-agent "0=routes/katabatic_ta.json" --viewer 0 --until "$until" --name 'core light' \
         --digest "$out/feature_$scene.digest" --trace "$out/feature_$scene.trace" \
-        --agent 'suit=heavy,team=2,x=179083,y=208751,yaw=248.2,slot=2' --do '1:aim_at:0@0' "$@"
+        --agent 'suit=heavy,team=2,x=179083,y=208751,yaw=248.2,slot=2,name=deep heavy' \
+        --do '1:aim_at:0@0' "$@"
 }
 
 # expect <scene> <line>: exits unless a digest line starts with <line>.
@@ -72,10 +76,10 @@ expect_trace() {
 
 # expect_digest <scene>: the four digest lines both scenes share.
 expect_digest() {
-    expect "$1" 'hits source="bot_light" target="bot_light" count=1 damage=2'
-    expect "$1" 'final agent="bot_light" alive=1 armor=498'
-    expect "$1" 'final agent="bot_heavy" alive=1 armor=3500'
-    expect "$1" 'final agent="bot_medium" alive=1 armor=1500'
+    expect "$1" 'hits source="core light" target="core light" count=1 damage=2'
+    expect "$1" 'final agent="core light" alive=1 armor=498'
+    expect "$1" 'final agent="deep heavy" alive=1 armor=3500'
+    expect "$1" 'final agent="deep medium" alive=1 armor=1500'
 }
 
 # capture <name> <scene> <from> <to> [view args...]: one capture of feature_<scene> through
@@ -91,12 +95,12 @@ capture() {
 }
 
 run laser 48000 \
-    --agent 'suit=medium,team=2,x=137196,y=-114576,yaw=0' \
+    --agent 'suit=medium,team=2,x=137196,y=-114576,yaw=0,name=deep medium' \
     --do '2:look:0,0@0' --do '2:aim_at:0@44700' --do '2:laser:1500@44700'
 expect_digest laser
 
 run turret 20000 \
-    --agent 'suit=medium,team=2,x=4820,y=-392837,yaw=0,arm=marker' \
+    --agent 'suit=medium,team=2,x=4820,y=-392837,yaw=0,arm=marker,name=deep medium' \
     --do '2:look:0,0@0' --do '2:throw@500' --do '2:look:-32,0@1100' --do '2:move:f:9000@1200'
 expect_digest turret
 expect_trace turret 'deployable 1 2 marker 6820 -392837 65720 '
