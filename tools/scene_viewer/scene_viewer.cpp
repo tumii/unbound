@@ -885,9 +885,9 @@ int main(int argc, char** argv) {
         if (hud.present) {
             if (!world.agents.empty()) {
                 overview_frame = unbound::buildOverviewFrame(
-                    unbound::OverviewSource{world.agents, world.projectiles, world.explosions,
-                                            world.flags, world.tick,
-                                            world.agents.front().spawn.agent_id, knowledge},
+                    unbound::OverviewSource{
+                        world.agents, world.projectiles, world.explosions, world.flags, world.tick,
+                        world.agents.front().spawn.agent_id, knowledge, round_ledger.ended()},
                     map);
             }
             shell_hud_inputs.layout = &hud.layout;
@@ -1086,7 +1086,7 @@ int main(int argc, char** argv) {
         unbound::WorldState const before = world;
         world = unbound::stepWorld(world, world_input, map, nullptr, &events, &agent_debug);
         presentation = unbound::foldWorldPresentation(presentation, before, world, events);
-        round_ledger.observe(world);
+        round_ledger.observe(world, events.fires);
         if (!script.trace_path.empty()) unbound::tools::appendTrace(&trace, world, events);
         if (script.knowledge && !world.agents.empty()) {
             std::optional<unbound::KnowledgeSide> const side = unbound::knowledgeSideFor(
