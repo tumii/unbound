@@ -886,6 +886,29 @@ cc_test(
     ],
 )
 
+# Smoke test: a grab beside an enemy inside the denial radius records the denial and its award.
+cc_test(
+    name = "flag_denial_smoke_test",
+    srcs = ["flag_denial_smoke_test.cc"],
+    deps = [
+        ":flag_denials",
+        ":game_server",
+        "//src/unbound/rules:awards",
+        "//src/unbound/rules:match_stats",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:map_data",
+        "//unbound/common:units",
+        "//unbound/game:flag",
+        "//unbound/game:game_mode",
+        "//unbound/game:match_phase",
+        "//unbound/state:flag",
+        "//unbound/state:match_stats",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Smoke test: a flag thrown to a teammate and caught in the air records the thrower's longest pass.
 cc_test(
     name = "longest_pass_smoke_test",
