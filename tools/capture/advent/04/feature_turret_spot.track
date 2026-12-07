@@ -1,0 +1,4 @@
+# Spot an enemy, turret scene: the marker turret on the crest marks the light coming over (mark 14430).
+# A fixed eye 4 m behind the turret at z 70000, looking at the light at the mark; slowed to half round the mark.
+pose    @13900 eye 10468,-391201,70000 at -9135,-399993,69719 fov 70
+speed   @14200 50 ramp 100
