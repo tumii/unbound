@@ -1,0 +1,6 @@
+# Drop replay 12-02 21:46, agent 0 (imot) falls onto a rubber patch at (45.2, -165.2, 3.8) m at 82 m/s, is lowest at 165660 and climbs to about 480 m by 176360.
+# Real time through the fall and bounce from a fixed eye 31 m south-east of the patch, easing to 400 % after the bounce, then a follow camera behind and above imot looking down past his feet.
+speed   @164400 100
+look_at @164400 0 eye 73000,-179000,8000 fov 70
+speed   @166400 400 ramp 400
+follow  @172000 smooth 1000 0 eye 0,-3000,3000 at 0,3000,-15000 fov 75
