@@ -71,11 +71,12 @@ capture() {
 
 run dangerous_crossing_t2 42000 \
     --agent "suit=heavy,team=2,x=133467,y=224522,z=110800,yaw=-120,slot=4,weapons=$hw;boom_blaster;none" \
-    --do "1:aim_lead:0@0" --do "1:fire@39780"
+    --do "1:laser:20@500" --do "1:aim_lead:0@0" --do "1:fire@39780"
 expect dangerous_crossing_t2 'flag t_ms=39780 kind=grabbed agent="bot_light"'
 expect dangerous_crossing_t2 \
     'kill t_ms=39950 killer="bot_light" victim="bot_light" weapon=none cause=environment'
-capture dangerous_crossing_t2 dangerous_crossing_t2 39000 40500 video --capture-view third
+capture dangerous_crossing_t2 dangerous_crossing_t2 39000 39840 video --capture-view third
+capture dangerous_crossing_t2 dangerous_crossing_t2_pov 38840 40840 ego
 
 run raindance_t1 26000 \
     --agent "suit=heavy,team=2,x=-153152,y=223590,yaw=54.5,slot=4,weapons=$hw;mortar;none" \
