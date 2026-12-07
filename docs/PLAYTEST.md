@@ -1269,6 +1269,10 @@ Settings: local `./play`, default `hud` config (delete the personal hud file so 
 ## VIS Enemy information (sensors, sight, lasers)
 Settings: `./play --host`, `game_mode = ctf`, map `katabatic_t2` (any two-stand map), `bots = 2`, `bot_team = 2`, you on team 1, 3D, default HUD with minimap; 720p and 1080p.
 
+- P-HUD-61 Side tint of rounds (`./play --host`, 3D, `/force map ubdev_rolling_hills`, `/force mode tdm`, you on team 1; a second client `./play --connect 127.0.0.1` on team 2 with the railgun and a disc launcher; colour settings scheme `override`, own and enemy projectile at 40 %; default HUD; 1920x1080). The scene viewer cannot show this (it views as a spectator with default colours).
+  - Correct: your own rail beam and discs lean cyan-blue, the other client's lean orange-red, in 3D and as minimap lines and dots; a far enemy rail beam (30 m or more) reads orange along its whole length, not only at its halo; at 0 % every round shows its plain weapon colour; the same mirrored on the second client.
+  - Wrong: an enemy beam drawn white or teal at 40 %; minimap lines and dots of both sides one colour; any tint at 0 %.
+  - Over-corrected: at 40 % the weapon kinds no longer tell apart (every enemy round one flat orange).
 - P-HUD-60 Rail beam on the minimap (`./play --host`, 3D, `/force map ubdev_rolling_hills`, `/force mode tdm`, you on team 1; a second client `./play --connect 127.0.0.1` on team 2 with the railgun as arm weapon (`--configure`, arm-weapon picker); default HUD; 1280x720 and 1920x1080).
   - On the second client press F (arm slot) and fire once at the ground and once into the sky, from about 150 m from the host's player. Repeat with the host firing.
   - Correct: on both clients the minimap shows a line from the shooter's position along the shot, in the 3D beam's colour. It stays as long as the 3D beam, fades with it and disappears with it (about 1.5 s). On the client that did not fire, the line starts at the shooter, not tens of metres ahead of it, and does not move during its life. A miss into the sky leaves the minimap frame or is cut at the round border.
