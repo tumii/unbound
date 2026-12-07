@@ -152,7 +152,9 @@ void SessionViewBuilder::setReplayPlayback(PlaybackView playback) {
     m_view.replay_playback = std::move(playback);
 }
 
-void SessionViewBuilder::observeRounds(WorldState const& world) { m_round_ledger.observe(world); }
+void SessionViewBuilder::observeRounds(WorldState const& world, std::span<FireEvent const> fires) {
+    m_round_ledger.observe(world, fires);
+}
 
 void SessionViewBuilder::addEndedRounds(std::span<EndedRound const> rounds) {
     for (EndedRound const& round : rounds) m_round_ledger.addEnded(round);

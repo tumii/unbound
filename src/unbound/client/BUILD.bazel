@@ -166,6 +166,7 @@ cc_library(
         "//unbound/common:extension",
         "//unbound/common:units",
         "//unbound/common:weapon",
+        "//unbound/kinematics:beam_origin",
         "//unbound/kinematics:projectile",
         "//unbound/kinematics:tuning",
         "//unbound/state:agent",

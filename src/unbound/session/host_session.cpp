@@ -396,7 +396,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         std::optional<profile::Scope> publish_scope;
         publish_scope.emplace("session.publish");
         session_view.setReplayStatus(replay.status());
-        session_view.observeRounds(host.state());
+        session_view.observeRounds(host.state(), host.events().fires);
         session_view.setAgentDebug(std::move(host_debug));
         // The render thread names/colors agents from the host's roster (its
         // own identity + the joiner's, once announced).
