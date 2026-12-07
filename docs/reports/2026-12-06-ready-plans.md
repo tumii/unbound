@@ -1,6 +1,6 @@
 # Run log: ready plans, 2026-12-06
 
-Next: D29, O7
+Next: D30, O8
 
 ## Decisions
 
@@ -34,6 +34,7 @@ Next: D29, O7
 - D26: left the two pre-existing untested contract items (spawn notch polygon, chute plateau limit) unfiled; the reviewer rated them nits that predate the branch.
 - D27: rendered the advent shenanigans clips myself outside the sandbox (the coder has no display), with an untracked ./play link in the worktree.
 - D28: judged fix round 2 (two camera reframes) from the re-render myself instead of a third critic run; both blockers closed at the named frames.
+- D29: rendered video 2's green sections and the final 02.mp4 myself outside the sandbox (coder has no display); the coder added the assembly smoke test to the root //:smoke list at my request, outside the plan's file list.
 
 ## Open points
 
@@ -43,6 +44,7 @@ Next: D29, O7
 
 ## Plans
 - O6: advent shenanigans 04: about two thirds of the clip shows imot as a speck on black sky (fall and 400 % climb); fixing it needs the plan's frozen key times or key types changed (a follow from above during the fall, the follow key moved to ~165900). Amend, or accept?
+- O7: advent titles and ad are mint green against each video's logo colour (critic taste item); keep, or tint them with the logo colour? Judge in P-REP-40.
 
 ### command-executor-feedback
 A failed kick or move now answers the sender, bot adds resolve against the running mode, and a batch of bot joins reads as one feed line. Coder_low, tester and reviewer_low in one round, no fix round; reviewer nit: the "add bots" Doxygen names `entries` and `resolvedRoster(entries)` for one call.
@@ -171,6 +173,11 @@ Checklist: STATUS unchanged: no map list names stalactite maps; status/maps.md t
 tools/capture/advent/shenanigans.sh with four camera tracks captures the shenanigans sections of advent videos 2 to 5 from the 12-02 drop replay; clips in generated/advent/NN/shenanigans.mp4 with stills. Two critic rounds reframed 02 (orbit phase), 05 (pose from the south-west) and 04 (late follow aimed at imot); the second round I judged from the re-render. Reviewer mergeable first time (nits on still frame numbers, fixed).
 MERGED 726199e, 936 unit + 20 smoke green.
 Checklist: STATUS unchanged: capture scripts are not in the status docs; issues touched: 26-12-07-01 filed (jet trails) with link; PLAYTEST touched: P-REP-39; KEYS unchanged; MAP unchanged (no header); plan deleted; worktree removed.
+
+### advent-assembly
+tools/capture/advent/assemble.py with series.json turns a video's three sections into generated/advent/final/NN.mp4; video 2 assembled at 28466 ms after re-rendering its sections on the green raindance maps. One fix round (fade 0 hard joins, smoke suite entry, docstring gaps); reviewer mergeable with two nits (a section shorter than the fade only fails as "edit.py failed"; ffprobe junk output passes no stderr); critic mergeable, should-fix on the lopsided fade curve filed against clip_edit.
+MERGED eb643e8, 937 unit + 21 smoke green.
+Checklist: STATUS unchanged: capture scripts are not in the status docs; issues touched: 26-12-07-02 filed (fade curve) with link; PLAYTEST touched: P-REP-40; KEYS unchanged; MAP unchanged (no header); plan deleted; worktree removed.
 
 ## Points of attention
 - Plans that list personal config files (`configs/tumi.*.cfg`, `tester.*.cfg`) as shipped mislead coders; those files are untracked. Planners should check `git ls-files` before naming them.
