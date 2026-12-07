@@ -59,6 +59,7 @@ class AssembleSmokeTest(unittest.TestCase):
             self.assertLess(abs(probe_ms(out) - expected), 100)
             self.assertTrue((work / "logo_from.png").is_file())
             self.assertTrue((work / "logo.png").is_file())
+            self.assertTrue((work / "ad.png").is_file())
 
 
 if __name__ == "__main__":
