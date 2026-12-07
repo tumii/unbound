@@ -3,7 +3,7 @@
   "clips": [
     {"file": "../../../../generated/advent/04/feature_laser_spot_raw.mp4", "in_ms": 100, "out_ms": 1830, "audio": true},
     {"file": "../../../../generated/advent/04/feature_laser_pov_raw.mp4", "in_ms": 100, "out_ms": 2600, "audio": true},
-    {"file": "../../../../generated/advent/04/feature_turret_spot_raw.mp4", "in_ms": 100, "out_ms": 1630, "audio": true},
+    {"file": "../../../../generated/advent/04/feature_turret_spot_raw.mp4", "in_ms": 100, "out_ms": 1300, "audio": true},
     {"file": "../../../../generated/advent/04/feature_turret_pov_raw.mp4", "in_ms": 100, "out_ms": 2600, "audio": true}
   ]
 }
