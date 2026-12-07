@@ -54,9 +54,11 @@ class _Parser(argparse.ArgumentParser):
         raise _UsageError(message)
 
 
-def _line_box(x, baseline, scale, total):
+def line_box(x, baseline, scale, total):
     r"""\brief The pixel box of one line whose origin is (x, baseline), drawn at `scale` px per
-    letter unit with the centre-line width `total`: the keys title_layout documents."""
+    letter unit with the centre-line width `total`: keys "x", "baseline", "left" (x - STROKE/2 *
+    scale), "right" (x + (total + STROKE/2) * scale), "top" (baseline + BOX_TOP * scale),
+    "bottom" (baseline + BOX_BOTTOM * scale)."""
     half = make_logo.STROKE / 2
     return {"x": x, "baseline": baseline, "left": x - half * scale,
             "right": x + (total + half) * scale, "top": baseline + BOX_TOP * scale,
@@ -113,13 +115,13 @@ def title_layout(title, tagline, width, height):
         _check_width("tagline", (tagline_total + make_logo.STROKE) * small, width)
         block_bottom = BOX_BOTTOM + LINE_GAP + (BOX_BOTTOM - BOX_TOP) * TAGLINE_SCALE
     baseline = height / 2 - (BOX_TOP + block_bottom) / 2 * s
-    title_box = _line_box((width - title_visible) / 2 + make_logo.STROKE / 2 * s, baseline, s,
+    title_box = line_box((width - title_visible) / 2 + make_logo.STROKE / 2 * s, baseline, s,
                           title_total)
     tagline_box = None
     if tagline != "":
         tagline_baseline = title_box["bottom"] + LINE_GAP * s - BOX_TOP * small
         tagline_x = title_box["right"] - (tagline_total + make_logo.STROKE / 2) * small
-        tagline_box = _line_box(tagline_x, tagline_baseline, small, tagline_total)
+        tagline_box = line_box(tagline_x, tagline_baseline, small, tagline_total)
     return {"scale": s, "title": title_box, "tagline": tagline_box}
 
 
@@ -137,7 +139,7 @@ def _stroke_mask_part(ch, tf, outer, outline):
     return f'<g transform="{tf}">{body}</g>'
 
 
-def _line_svg(text, uid, box, scale, outline):
+def line_svg(text, uid, box, scale, outline):
     r"""\brief One line of text as SVG (defs, body), drawn as make_logo.lettering draws.
     \detail The glyphs stay in letter units inside a group translated to the line's origin
     (box["x"], box["baseline"]) and scaled by `scale`. The mask is the full stroke of every glyph
@@ -181,10 +183,10 @@ def title_svg(title, tagline, width, height):
     document. Pure."""
     card = title_layout(title, tagline, width, height)
     s = card["scale"]
-    defs, body = _line_svg(title, "title", card["title"], s, make_logo.OUTLINE)
+    defs, body = line_svg(title, "title", card["title"], s, make_logo.OUTLINE)
     bodies = [body]
     if card["tagline"] is not None:
-        more, body = _line_svg(tagline, "tagline", card["tagline"], s * TAGLINE_SCALE,
+        more, body = line_svg(tagline, "tagline", card["tagline"], s * TAGLINE_SCALE,
                                make_logo.SMALL_OUTLINE)
         defs += more
         bodies.append(body)
