@@ -901,6 +901,7 @@ cc_test(
         "//unbound/common:units",
         "//unbound/game:flag",
         "//unbound/game:game_mode",
+        "//unbound/game:match_event",
         "//unbound/game:match_phase",
         "//unbound/state:flag",
         "//unbound/state:match_stats",
