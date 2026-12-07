@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-# Builds the two candidate "Protect a friend" sections of advent video 5, generated/advent/05/
+# Builds the two candidate "protect a friend" sections of advent video 5, generated/advent/05/
 # gameplay_scripted.mp4 and gameplay_real.mp4 (1920x1080, 60 fps):
 # - scripted: a scene_replay scene on ubd_drop. A core heavy places a protector turret; a deep
 #   light 40 m north fires three discs (1500, 2400, 3300) at the core medium 8 m behind the
 #   turret, the turret shoots each down, and the medium kills the light with its chaingun at 6050.
-#   A fixed eye beside the turret, slowed to quarter speed over the first burst, then the medium's
+#   A fixed eye beside the turret, slowed to half speed over the first burst, then the medium's
 #   first person (gameplay_scripted.track, gameplay_scripted_edit.json).
 # - real: the 12-02 drop replay of 21:24. Tumi's imploder salvo at imot flies past hendrik's
 #   turret and one round bursts on it at 631600 (gameplay_real_1.track); imot kills tumi at 642960
@@ -78,7 +78,7 @@ capture() {
     python3 tools/capture/mux.py "$out/cap_gameplay_$1" "$out/gameplay_$1_raw.mp4"
 }
 
-capture scripted "$scene.ubreplay" 1100 6600
+capture scripted "$scene.ubreplay" 1100 7800
 capture real_1 "$drop" 630200 632300
 capture real_2 "$drop" 641360 643960
 
