@@ -2096,19 +2096,27 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
     - the burst visible through the floor;
     - the chaingun before the disc;
     - the corpse gone within a few frames.
-- P-REP-52 Advent 04 redo. Watch `generated/advent/04/feature.mp4`, `gameplay_moving.mp4` and `shenanigans.mp4`.
+- P-REP-52 Advent 04 redo. Watch `generated/advent/04/feature.mp4`, `gameplay_pov.mp4` and `shenanigans.mp4`.
   - Correct:
     - in both spotter POVs the heavy looks down the valley, the minimap ping and chat arrive, then the view swings onto the marker;
     - the rail kill reads as a hit in first person;
     - shenanigans shows the high bounce, then imot's own view of the throw and launch, then the launch from the ground.
   - Wrong: no ping on the minimap; the swing before the ping; the rail victim gone before the slow part; imot out of frame in the ground shot.
   - Over-corrected: slow motion so long that the rail clip drags past about 6 s.
-  - Decide while watching: the "ROUND OVER" announce text sits mid-screen through the rail kill (`gameplay_moving.mp4`, around frame 161); keep it or drop the announce element from the `ego` set.
-- P-REP-44 Advent 04 rail renders: watch `generated/advent/04/gameplay_moving.mp4` (the default, about 4.0 s), `gameplay_long.mp4` (3.5 s) and `gameplay_arx.mp4` (6.4 s); rebuild with `tools/capture/advent/04/gameplay.sh` from the main checkout (needs a display; replays from `replays/`).
+  - Decide while watching: the "ROUND OVER" announce text sits mid-screen through the rail kill (`gameplay_pov.mp4`, from about raw frame 208); keep it or drop the announce element from the `ego` set.
+- P-REP-53 Rail beams in a replay (`./play --replay replays/20261202-202000-arx_novena_ta-client-low.ubreplay`, 1280x720; seek to 4:14, spectate tumi in first person, play at 25 %).
+  - Correct: at 4:16.8 tumi's rail beam appears from above his right shoulder (the arm muzzle) to imot as the shot lands, holds about 1.3 s and fades. The minimap shows the same line.
+  - Wrong: no beam; a beam that appears only when the kill feed line arrives, about 0.1 s later, with the camera already past its start; two beams for one shot.
+  - Over-corrected: beams for shots that missed nothing visible appear twice, or a beam appears before the shooter fires.
+- P-REP-54 Advent 04 rail, tumi's shot. Watch `generated/advent/04/gameplay_pov.mp4` and `generated/advent/final/04.mp4` (30.68 s).
+  - Correct: tumi tracks imot with the crosshair. The beam comes in from above right (the shoulder arm) to imot as he is hit, then the kill feed "tumi — Railgun → imot" shows. The slow motion covers the hit.
+  - Wrong: no beam; a beam that starts at imot and leaves the screen without reaching the camera side; the beam appearing only with the kill feed.
+  - Known: the arm's barrel fills the upper right of the frame throughout.
+- P-REP-44 Advent 04 rail renders: watch `generated/advent/04/gameplay_pov.mp4` (the default, 6.6 s, see P-REP-54), `gameplay_long.mp4` (3.5 s) and `gameplay_arx.mp4` (6.4 s); rebuild with `tools/capture/advent/04/gameplay.sh` from the main checkout (needs a display; replays from `replays/`).
   - Correct for each: about 2.5 s of the shooter's first person; a slow-down; a cut to an eye behind the victim; the victim's death at quarter speed; the kill feed line naming the railgun.
   - Wrong: the victim out of frame at the kill; a second, sliding figure (the ghost, ISSUE 26-12-06-17).
-  - Known: in moving the beam runs past the camera rather than ending on the victim (the recorded shot's direction); long shows no beam in the slow shot; arx shows only a thin red line that may not be the rail; "ROUND OVER" covers the centre in all three (ISSUE 26-12-07-09).
-  - Decide while watching: moving stays the video 4 gameplay section, or another (`series.json` `"04"` `"sections"`, then `python3 tools/capture/advent/assemble.py 04`).
+  - Known: long shows no beam in the slow shot; arx shows only a thin red line that may not be the rail; "ROUND OVER" covers the centre in all three (ISSUE 26-12-07-09).
+  - Decide while watching: pov stays the video 4 gameplay section, or another (`series.json` `"04"` `"sections"`, then `python3 tools/capture/advent/assemble.py 04`).
 - P-REP-45 Advent 04 feature: watch `generated/advent/04/feature.mp4`, about 7.9 s (rebuild with `tools/capture/advent/04/feature.sh` from the main checkout; needs a display).
   - Correct:
     - (1) over the deep medium's shoulder, it turns and its wrist laser lands on the core light skiing down the slope;
