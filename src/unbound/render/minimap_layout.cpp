@@ -371,4 +371,50 @@ bool spotPingPulseOn(std::int64_t age_ns) {
            age_ns % k_spot_ping_pulse_period_ns < k_spot_ping_pulse_period_ns / 2;
 }
 
+std::optional<OverviewScreenSegment> clipSegmentToConvexPolygon(
+    OverviewScreenPoint a, OverviewScreenPoint b, std::span<OverviewScreenPoint const> clip) {
+    constexpr double k_tolerance_px = 1e-4;
+    std::size_t const count = clip.size();
+    if (count < 3) return std::nullopt;
+    double twice_area = 0.0;
+    for (std::size_t i = 0; i < count; ++i) {
+        OverviewScreenPoint const& p = clip[i];
+        OverviewScreenPoint const& q = clip[(i + 1) % count];
+        twice_area += static_cast<double>(p.x) * q.y - static_cast<double>(q.x) * p.y;
+    }
+    double const winding = twice_area >= 0.0 ? 1.0 : -1.0;
+    double t0 = 0.0;
+    double t1 = 1.0;
+    for (std::size_t i = 0; i < count; ++i) {
+        OverviewScreenPoint const& p = clip[i];
+        OverviewScreenPoint const& q = clip[(i + 1) % count];
+        double const ex = static_cast<double>(q.x) - p.x;
+        double const ey = static_cast<double>(q.y) - p.y;
+        double const length = std::hypot(ex, ey);
+        if (length <= 0.0) continue;
+        double const nx = -ey * winding / length;
+        double const ny = ex * winding / length;
+        double const d0 =
+            nx * (static_cast<double>(a.x) - p.x) + ny * (static_cast<double>(a.y) - p.y);
+        double const d1 =
+            nx * (static_cast<double>(b.x) - p.x) + ny * (static_cast<double>(b.y) - p.y);
+        if (d0 == d1) {
+            if (d0 < -k_tolerance_px) return std::nullopt;
+            continue;
+        }
+        double const t = (-k_tolerance_px - d0) / (d1 - d0);
+        if (d1 > d0) {
+            t0 = std::max(t0, t);
+        } else {
+            t1 = std::min(t1, t);
+        }
+        if (t0 > t1) return std::nullopt;
+    }
+    auto const at = [&](double t) {
+        return OverviewScreenPoint{static_cast<float>(a.x + t * (static_cast<double>(b.x) - a.x)),
+                                   static_cast<float>(a.y + t * (static_cast<double>(b.y) - a.y))};
+    };
+    return OverviewScreenSegment{t0 <= 0.0 ? a : at(t0), t1 >= 1.0 ? b : at(t1)};
+}
+
 }  // namespace unbound::render

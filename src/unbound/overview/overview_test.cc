@@ -16,8 +16,11 @@
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/knowledge.hpp"
+#include "unbound/kinematics/beam_origin.hpp"
 #include "unbound/kinematics/explosion.hpp"
+#include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/ended_round.hpp"
 #include "unbound/state/explosion.hpp"
 #include "unbound/state/flag.hpp"
 #include "unbound/state/knowledge.hpp"
@@ -480,6 +483,245 @@ TEST(BuildOverviewFrameKnowledgeTest, LeftOutEnemiesDoNotCountTowardsTheCap) {
     ASSERT_EQ(frame.agents.size(), k_overview_agent_cap);
     EXPECT_EQ(rowOf(frame, 10), nullptr);
     EXPECT_NE(rowOf(frame, 100 + k_overview_agent_cap - 1), nullptr);
+}
+
+// --- beams ---
+
+Vec3Point<ExactLength> pointMm(std::int64_t x_mm, std::int64_t y_mm, std::int64_t z_mm = 0) {
+    return Vec3Point<ExactLength>{exactLengthFromMm(x_mm), exactLengthFromMm(y_mm),
+                                  exactLengthFromMm(z_mm)};
+}
+
+Vec3<ExactSpeed> const k_rail_velocity{300'000 * (mm / s), -120'000 * (mm / s), 0 * (mm / s)};
+
+// A live round of body `kind` fired at `fire` and published at `now`, `age_ticks` after its
+// spawn, on the spawn-tick convention beamFireOrigin inverts.
+ProjectileState makeLiveRound(std::uint64_t id, Vec3Point<ExactLength> fire, TickPoint now,
+                              std::int64_t age_ticks,
+                              weapon::ProjectileType kind = weapon::ProjectileType::k_rail_slug,
+                              std::uint64_t owner = 4, std::uint8_t owner_team = 2) {
+    ProjectileState p;
+    p.spawn.id = id;
+    p.spawn.owner = owner;
+    p.spawn.owner_team = owner_team;
+    p.spawn.weapon = referenceWeapon(kind);
+    p.spawn.spawn_timestamp = tickFromNanos(toNanos(now) - age_ticks * k_physics_tick_ns);
+    p.live.velocity = k_rail_velocity;
+    p.live.prev_position = fire + beamTravel(k_rail_velocity, age_ticks);
+    p.live.position = p.live.prev_position + beamTravel(k_rail_velocity, 1);
+    return p;
+}
+
+EndedRound makeEndedRound(std::uint64_t id, weapon::ProjectileType kind, TickPoint spawn,
+                          std::uint64_t owner = 5, std::uint8_t owner_team = 1) {
+    EndedRound r;
+    r.id = id;
+    r.weapon = referenceWeapon(kind);
+    r.muzzle = pointMm(-1000, 2000, 300);
+    r.spawn_tick = spawn;
+    r.end_position = pointMm(40'000, -7'000, 900);
+    r.end_tick = tickFromNanos(toNanos(spawn) + 10 * k_physics_tick_ns);
+    r.owner = owner;
+    r.owner_team = owner_team;
+    return r;
+}
+
+TickPoint const k_beam_now = tickFromNanos(100 * k_physics_tick_ns);
+
+TEST(BuildOverviewFrameBeamTest, ALiveRailRoundGivesOneBeamAndOneShot) {
+    std::vector<ProjectileState> const projectiles = {
+        makeLiveRound(1, pointMm(0, 0), k_beam_now, 2)};
+    OverviewSource src;
+    src.projectiles = projectiles;
+    src.now = k_beam_now;
+    OverviewFrame const frame = buildOverviewFrame(src, makeFlatMap());
+    ASSERT_EQ(frame.beams.size(), 1u);
+    EXPECT_EQ(frame.beams[0].kind, weapon::ProjectileType::k_rail_slug);
+    ASSERT_EQ(frame.shots.size(), 1u);
+    EXPECT_EQ(frame.shots[0].kind, weapon::ProjectileType::k_rail_slug);
+}
+
+TEST(BuildOverviewFrameBeamTest, NonBeamKindsAndFlagsGiveNoBeam) {
+    std::vector<ProjectileState> const projectiles = {
+        makeLiveRound(1, pointMm(0, 0), k_beam_now, 2, weapon::ProjectileType::k_disc)};
+    std::vector<EndedRound> const ended = {
+        makeEndedRound(2, weapon::ProjectileType::k_disc, tickFromNanos(0))};
+    std::vector<FlagState> const flags = {makeFlagHome(1, 100, 200)};
+    OverviewSource src;
+    src.projectiles = projectiles;
+    src.flags = flags;
+    src.ended_rounds = ended;
+    src.now = k_beam_now;
+    OverviewFrame const frame = buildOverviewFrame(src, makeFlatMap());
+    EXPECT_TRUE(frame.beams.empty());
+    EXPECT_EQ(frame.shots.size(), 1u);
+    EXPECT_EQ(frame.flags.size(), 1u);
+}
+
+TEST(BuildOverviewFrameBeamTest, ALiveBeamRunsFromItsFireOriginToItsPosition) {
+    for (std::int64_t const age : {0, 3}) {
+        Vec3Point<ExactLength> const fire = pointMm(1234, -5678, 500);
+        std::vector<ProjectileState> const projectiles = {makeLiveRound(1, fire, k_beam_now, age)};
+        OverviewSource src;
+        src.projectiles = projectiles;
+        src.now = k_beam_now;
+        OverviewFrame const frame = buildOverviewFrame(src, makeFlatMap());
+        ASSERT_EQ(frame.beams.size(), 1u) << age;
+        ASSERT_EQ(frame.shots.size(), 1u) << age;
+        OverviewBeam const& b = frame.beams[0];
+        EXPECT_EQ(b.start_x_mm, 1234) << age;
+        EXPECT_EQ(b.start_y_mm, -5678) << age;
+        EXPECT_EQ(b.end_x_mm, frame.shots[0].x_mm) << age;
+        EXPECT_EQ(b.end_y_mm, frame.shots[0].y_mm) << age;
+        EXPECT_NE(b.end_x_mm, b.start_x_mm) << age;
+    }
+}
+
+TEST(BuildOverviewFrameBeamTest, AnEndedRailRoundRunsFromItsMuzzleToItsEndPosition) {
+    std::vector<EndedRound> const ended = {
+        makeEndedRound(9, weapon::ProjectileType::k_rail_slug, tickFromNanos(0))};
+    OverviewSource src;
+    src.ended_rounds = ended;
+    src.now = k_beam_now;
+    OverviewFrame const frame = buildOverviewFrame(src, makeFlatMap());
+    ASSERT_EQ(frame.beams.size(), 1u);
+    EXPECT_EQ(frame.beams[0].start_x_mm, -1000);
+    EXPECT_EQ(frame.beams[0].start_y_mm, 2000);
+    EXPECT_EQ(frame.beams[0].end_x_mm, 40'000);
+    EXPECT_EQ(frame.beams[0].end_y_mm, -7'000);
+    EXPECT_TRUE(frame.shots.empty());
+}
+
+TEST(BuildOverviewFrameBeamTest, ARoundBothLiveAndEndedGivesOneBeamFromTheLiveRound) {
+    std::vector<ProjectileState> const projectiles = {
+        makeLiveRound(7, pointMm(10, 20), k_beam_now, 3)};
+    std::vector<EndedRound> const ended = {
+        makeEndedRound(7, weapon::ProjectileType::k_rail_slug, tickFromNanos(0))};
+    OverviewSource src;
+    src.projectiles = projectiles;
+    src.ended_rounds = ended;
+    src.now = k_beam_now;
+    OverviewFrame const frame = buildOverviewFrame(src, makeFlatMap());
+    ASSERT_EQ(frame.beams.size(), 1u);
+    ASSERT_EQ(frame.shots.size(), 1u);
+    EXPECT_EQ(frame.beams[0].start_x_mm, 10);
+    EXPECT_EQ(frame.beams[0].start_y_mm, 20);
+    EXPECT_EQ(frame.beams[0].end_x_mm, frame.shots[0].x_mm);
+    EXPECT_EQ(frame.beams[0].age_ns, 3 * k_physics_tick_ns);
+}
+
+TEST(BuildOverviewFrameBeamTest, AgeIsNowMinusSpawnAndMayBeNegative) {
+    TickPoint const later = tickFromNanos(toNanos(k_beam_now) + 5 * k_physics_tick_ns);
+    std::vector<ProjectileState> projectiles = {makeLiveRound(1, pointMm(0, 0), k_beam_now, 4)};
+    ProjectileState future = makeLiveRound(2, pointMm(0, 0), k_beam_now, 0);
+    future.spawn.spawn_timestamp = later;
+    projectiles.push_back(future);
+    std::vector<EndedRound> const ended = {
+        makeEndedRound(3, weapon::ProjectileType::k_rail_slug, tickFromNanos(0)),
+        makeEndedRound(4, weapon::ProjectileType::k_rail_slug, later)};
+    OverviewSource src;
+    src.projectiles = projectiles;
+    src.ended_rounds = ended;
+    src.now = k_beam_now;
+    OverviewFrame const frame = buildOverviewFrame(src, makeFlatMap());
+    ASSERT_EQ(frame.beams.size(), 4u);
+    std::int64_t const now_ns = toNanos(k_beam_now);
+    EXPECT_EQ(frame.beams[0].age_ns, 4 * k_physics_tick_ns);
+    EXPECT_EQ(frame.beams[1].age_ns, now_ns - toNanos(later));
+    EXPECT_LT(frame.beams[1].age_ns, 0);
+    EXPECT_EQ(frame.beams[2].age_ns, now_ns);
+    EXPECT_EQ(frame.beams[3].age_ns, now_ns - toNanos(later));
+}
+
+TEST(BuildOverviewFrameBeamTest, IdKindOwnerAndOwnerTeamAreCopied) {
+    std::vector<ProjectileState> const projectiles = {
+        makeLiveRound(11, pointMm(0, 0), k_beam_now, 1, weapon::ProjectileType::k_rail_slug,
+                      /*owner=*/21, /*owner_team=*/3)};
+    std::vector<EndedRound> const ended = {makeEndedRound(
+        12, weapon::ProjectileType::k_rail_slug, tickFromNanos(0), /*owner=*/22, /*owner_team=*/4)};
+    OverviewSource src;
+    src.projectiles = projectiles;
+    src.ended_rounds = ended;
+    src.now = k_beam_now;
+    OverviewFrame const frame = buildOverviewFrame(src, makeFlatMap());
+    ASSERT_EQ(frame.beams.size(), 2u);
+    EXPECT_EQ(frame.beams[0].round_id, 11u);
+    EXPECT_EQ(frame.beams[0].owner, 21u);
+    EXPECT_EQ(frame.beams[0].owner_team, 3);
+    EXPECT_EQ(frame.beams[0].kind, weapon::ProjectileType::k_rail_slug);
+    EXPECT_EQ(frame.beams[1].round_id, 12u);
+    EXPECT_EQ(frame.beams[1].owner, 22u);
+    EXPECT_EQ(frame.beams[1].owner_team, 4);
+    EXPECT_EQ(frame.beams[1].kind, weapon::ProjectileType::k_rail_slug);
+}
+
+TEST(BuildOverviewFrameBeamTest, LiveBeamsComeFirstInOrderThenEndedInOrder) {
+    std::vector<ProjectileState> const projectiles = {
+        makeLiveRound(30, pointMm(0, 0), k_beam_now, 1),
+        makeLiveRound(31, pointMm(0, 0), k_beam_now, 1, weapon::ProjectileType::k_disc),
+        makeLiveRound(32, pointMm(0, 0), k_beam_now, 1)};
+    std::vector<EndedRound> const ended = {
+        makeEndedRound(20, weapon::ProjectileType::k_rail_slug, tickFromNanos(0)),
+        makeEndedRound(21, weapon::ProjectileType::k_disc, tickFromNanos(0)),
+        makeEndedRound(10, weapon::ProjectileType::k_rail_slug, tickFromNanos(0))};
+    OverviewSource src;
+    src.projectiles = projectiles;
+    src.ended_rounds = ended;
+    src.now = k_beam_now;
+    OverviewFrame const frame = buildOverviewFrame(src, makeFlatMap());
+    std::vector<std::uint64_t> ids;
+    for (OverviewBeam const& b : frame.beams) ids.push_back(b.round_id);
+    EXPECT_EQ(ids, (std::vector<std::uint64_t>{30, 32, 20, 10}));
+}
+
+TEST(BuildOverviewFrameBeamTest, BeamsOverTheCapAreTruncatedKeepingTheFirst) {
+    std::vector<ProjectileState> projectiles;
+    for (std::uint64_t i = 0; i < k_overview_beam_cap - 1; ++i) {
+        projectiles.push_back(makeLiveRound(1000 + i, pointMm(0, 0), k_beam_now, 1));
+    }
+    std::vector<EndedRound> const ended = {
+        makeEndedRound(1, weapon::ProjectileType::k_rail_slug, tickFromNanos(0)),
+        makeEndedRound(2, weapon::ProjectileType::k_rail_slug, tickFromNanos(0)),
+        makeEndedRound(3, weapon::ProjectileType::k_rail_slug, tickFromNanos(0))};
+    OverviewSource src;
+    src.projectiles = projectiles;
+    src.ended_rounds = ended;
+    src.now = k_beam_now;
+    OverviewFrame const frame = buildOverviewFrame(src, makeFlatMap());
+    ASSERT_EQ(frame.beams.size(), k_overview_beam_cap);
+    EXPECT_EQ(frame.beams.front().round_id, 1000u);
+    EXPECT_EQ(frame.beams.back().round_id, 1u);
+}
+
+TEST(BuildOverviewFrameBeamTest, NoEndedRoundsGivesLiveBeamsOnlyInBothOverloads) {
+    WorldState world;
+    world.tick = k_beam_now;
+    world.projectiles = {makeLiveRound(5, pointMm(100, 200), k_beam_now, 2)};
+    OverviewSource src;
+    src.projectiles = world.projectiles;
+    src.now = world.tick;
+    OverviewFrame const via_span = buildOverviewFrame(src, makeFlatMap());
+    ASSERT_EQ(via_span.beams.size(), 1u);
+    EXPECT_EQ(via_span.beams[0].round_id, 5u);
+    EXPECT_EQ(buildOverviewFrame(world, makeFlatMap(), std::nullopt), via_span);
+}
+
+TEST(BuildOverviewFrameBeamTest, KnowledgeDoesNotRemoveABeam) {
+    KnowledgeScene const scene;
+    // Fired by enemy 10, whom the viewer's side knows nothing about.
+    std::vector<ProjectileState> const projectiles = {
+        makeLiveRound(50, pointMm(0, 0), scene.at, 1, weapon::ProjectileType::k_rail_slug, 10, 2)};
+    std::vector<EndedRound> const ended = {
+        makeEndedRound(51, weapon::ProjectileType::k_rail_slug, tickFromNanos(0), 10, 2)};
+    OverviewSource with = scene.source(true);
+    with.projectiles = projectiles;
+    with.ended_rounds = ended;
+    OverviewSource without = scene.source(false);
+    without.projectiles = projectiles;
+    without.ended_rounds = ended;
+    OverviewFrame const frame = buildOverviewFrame(with, scene.map);
+    ASSERT_EQ(frame.beams.size(), 2u);
+    EXPECT_EQ(frame.beams, buildOverviewFrame(without, scene.map).beams);
 }
 
 }  // namespace

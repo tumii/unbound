@@ -585,7 +585,7 @@ std::vector<std::byte> encodeOverviewRequest();
 /// \detail Each vector is truncated to its `k_overview_*_cap` (first entries kept) so the
 ///   datagram always fits one send. `OverviewAgent::sparse` is not encoded and decodes as false:
 ///   the frames this codec carries (browser watch view, replays) are built without knowledge, so
-///   it is always false there.
+///   it is always false there. `beams` are not encoded.
 std::vector<std::byte> encodeOverview(OverviewFrame const& frame);
 /// \brief Out-of-band terrain-shading query, answered like k_server_info_request.
 std::vector<std::byte> encodeOverviewTerrainRequest();
@@ -714,7 +714,7 @@ JoinRefusalReason decodeJoinRefused(std::vector<std::byte> const& datagram);
 ///   `suit >= toUnderlying(suit::SuitType::k_count)`, `team_id > k_max_teams` (agents and flags), a
 ///   shot's or a blast's `kind >= toUnderlying(weapon::ProjectileType::k_count)` (the same range
 ///   check applies to both), or a flag's `at_home` byte other than 0/1. Round-trip identity holds
-///   for any frame within the caps.
+///   for any frame within the caps whose `beams` is empty; decoded frames have no beams.
 OverviewFrame decodeOverview(std::vector<std::byte> const& datagram);
 /// \brief Decodes a k_overview_terrain datagram.
 /// \detail Throws std::runtime_error on a wrong tag, cols or rows outside [1, 128], or a payload

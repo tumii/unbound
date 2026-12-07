@@ -1623,6 +1623,35 @@ cc_test(
     ],
 )
 
+# Smoke: one railgun shot through stepWorld, RoundLedger and buildOverviewFrame gives one minimap
+# beam from its fire origin along its path, live and ended, until it fades.
+cc_test(
+    name = "minimap_beam_smoke_test",
+    size = "medium",
+    srcs = ["minimap_beam_smoke_test.cc"],
+    deps = [
+        "//src/unbound/overview",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/session:round_ledger",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:arm",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:tuning",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:ended_round",
+        "//unbound/state:events",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Smoke: a medium suit empties the revolver through stepWorld; the drum swap's loose parts, the
 # left hand clear of them and the drawn revolver without its drum, every tick.
 cc_test(
