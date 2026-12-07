@@ -180,3 +180,8 @@ Checklist: STATUS unchanged: capture scripts are not in the status docs; issues 
 - A stray `docs/issues/.claude/` directory reappears and fails `check_docs_refs`; removed before each gate.
 - `.git/config` in the main checkout is 0 bytes with a stale read-only `.git/config.lock` (since 12:47); git ran on defaults all run. Needs the developer.
 - Lane binding: a worktree session cannot `git worktree remove` another worktree (refused); cleanup waits until the session is back on main.
+
+## Developer answers
+- O5: re-render the advent 02 Q2 kill on the green raindance_ta (handed to the planner with the video 2 assembly).
+- O6: judged by the developer on the render; 04 is done when a static ground-based camera catches the jet-down trail and the bounce itself.
+- Jet trails hiding circling players are by design; issue 26-12-07-01 withdrawn.
