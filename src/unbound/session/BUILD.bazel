@@ -1681,3 +1681,26 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# A replay file holding a recorded flag denial, read into highlights and timeline markers (the
+# plan's smoke scenario; fast, so it runs with the unit tests).
+cc_test(
+    name = "flag_denial_marker_smoke_test",
+    srcs = ["flag_denial_marker_smoke_test.cc"],
+    deps = [
+        ":timeline_markers",
+        "//src/unbound/net:messages",
+        "//src/unbound/render:timeline_marker",
+        "//src/unbound/replay:codec",
+        "//src/unbound/replay:format",
+        "//src/unbound/replay:highlights",
+        "//src/unbound/replay:playback",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/common:units",
+        "//unbound/game:match_event",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)

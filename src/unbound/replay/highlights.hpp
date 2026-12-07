@@ -28,6 +28,8 @@ inline constexpr std::int64_t k_midair_kill_match_before_ns = 1'500'000'000;
 inline constexpr std::int64_t k_midair_kill_match_after_ns = 200'000'000;
 /// \brief The largest distance difference, mm, between a midair kill and the candidate it absorbs.
 inline constexpr std::int32_t k_midair_kill_match_mm = 1000;
+/// \brief How long before a flag denial or clutch return its highlight's watching starts, ns.
+inline constexpr std::int64_t k_flag_denial_lead_ns = 2'000'000'000;
 /// \brief Score metres added per m/s of relative speed between target and shooter.
 inline constexpr double k_midair_speed_weight = 0.5;
 
@@ -38,6 +40,8 @@ enum class HighlightKind : std::uint8_t {
     k_capture,           ///< a flag capture (exact)
     k_multi_kill,        ///< two or more kills by one agent, each within the window (exact)
     k_long_pass,         ///< a flag caught in the air from a throw >= k_long_pass_min_mm (exact)
+    k_flag_denial,       ///< a flag denial from a k_flag_denial event, detail 0 (exact)
+    k_clutch_return,     ///< a clutch return from a k_flag_denial event, detail 1 (exact)
 };
 
 /// \brief One highlight. Times are recording ns (the ReplayReader's clock, the clock of
@@ -53,6 +57,7 @@ struct Highlight {
     double relative_speed_mps = 0.0;  ///< midairs: |v_target - v_shooter| at the hit, else 0
     double score = 0.0;               ///< midairs: midairScore, else 0
     bool exact = true;                ///< false only for k_midair_candidate
+    std::int32_t margin_ms = 0;       ///< flag denial kinds: the event's value (ms), else 0
     bool operator==(Highlight const&) const = default;
 };
 
@@ -93,19 +98,24 @@ struct Highlight {
 ///   - k_long_pass: each k_flag_taken with detail 2 and distance_mm >= k_long_pass_min_mm
 ///     whose catcher in worldAt(time) is on team 0 or a team other than winner_team (a catcher
 ///     absent from that world is skipped); time = start = the message's, distance distance_mm.
+///   - k_flag_denial / k_clutch_return: each k_flag_denial event, detail 0 -> k_flag_denial,
+///     1 -> k_clutch_return (a k_flag_denial message with a larger detail fails
+///     decodeMatchEvent and is skipped); time the message's; start = max(reader.start(), time -
+///     k_flag_denial_lead_ns); subject the event's subject (the grabber or returner), other its
+///     other (the denied enemy), margin_ms its value; distance 0, count 1, exact true.
 ///   Score: midairScore for both midair kinds, 0 otherwise. A file without such messages
 ///   gives an empty list.
 [[nodiscard]] std::vector<Highlight> findHighlights(ReplayReader& reader);
 
 /// \brief The kind's token: "midair_kill", "midair_candidate", "capture", "multi_kill",
-///   "long_pass". Pure.
+///   "long_pass", "flag_denial", "clutch_return". Pure.
 [[nodiscard]] std::string_view highlightKindToken(HighlightKind kind);
 
 /// \brief One `replay_info --highlights` line, no trailing newline:
 ///   "highlight kind=<token> time_ms=<t> start_ms=<s> subject=<id> other=<id>
-///   distance_mm=<d> count=<n> rel_mps=<r> score=<x> exact=<yes|no>", one space between
-///   fields; t and s are recording ms (ns / 1'000'000, truncated toward zero); r and x with one
-///   decimal (printf "%.1f"). Pure.
+///   distance_mm=<d> count=<n> rel_mps=<r> score=<x> exact=<yes|no> margin_ms=<m>", one space
+///   between fields; t and s are recording ms (ns / 1'000'000, truncated toward zero); r and x with
+///   one decimal (printf "%.1f"). Pure.
 [[nodiscard]] std::string formatHighlightLine(Highlight const& highlight);
 
 }  // namespace unbound::replay
