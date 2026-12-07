@@ -80,9 +80,9 @@ capture dangerous_crossing_t2 dangerous_crossing_t2_pov 38840 40840 ego
 
 run raindance_t1 26000 \
     --agent "suit=heavy,team=2,x=-153152,y=223590,yaw=54.5,slot=4,weapons=$hw;mortar;none" \
-    --do "1:look:54.5,-12@0" --do "1:fire@22670"
+    --do "1:look:53.5,-9.0@0" --do "1:fire@22620"
 expect raindance_t1 \
-    'kill t_ms=23740 killer="bot_heavy" victim="bot_light" weapon=mortar cause=explosion'
+    'kill t_ms=23710 killer="bot_heavy" victim="bot_light" weapon=mortar cause=explosion'
 expect_no_grab raindance_t1
 capture raindance_t1 raindance_t1 22200 24600 video --capture-view third
 
