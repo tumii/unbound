@@ -1166,6 +1166,76 @@ TEST(RemoteProjectileReconstructor, RoundEndedBySolidWithinCatchUpIsListedUnseen
     EXPECT_QUANTITY_EQ(u.end_position.z, ref.state.live.position.z);
 }
 
+PlayerState agentOnTeam(std::uint64_t id, std::uint8_t team) {
+    PlayerState a = agentAt(id, Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm});
+    a.spawn.team_id = team;
+    return a;
+}
+
+TEST(RemoteProjectileReconstructorOwnerTeam, APublishedRoundTakesItsOwnersTeamFromAgents) {
+    GameMap const map = makeFlatMap();
+    MovementConstraint const constraint;
+    TickPoint const fire_tick = tickFromNanos(100 * k_physics_tick_ns);
+    RemoteProjectileReconstructor reconstructor(k_local_id);
+    reconstructor.ingest({makeFireEvent(fire_tick, k_remote_id, 700)}, constraint);
+    reconstructor.step(ticksAfter(fire_tick, 2), map, constraint, {},
+                       {agentOnTeam(9, 1), agentOnTeam(k_remote_id, 2)});
+    ASSERT_EQ(reconstructor.projectiles().size(), 1u);
+    EXPECT_EQ(reconstructor.projectiles()[0].spawn.owner, k_remote_id);
+    EXPECT_EQ(reconstructor.projectiles()[0].spawn.owner_team, 2);
+}
+
+TEST(RemoteProjectileReconstructorOwnerTeam, AnOwnerMissingFromAgentsGivesTeamZero) {
+    GameMap const map = makeFlatMap();
+    MovementConstraint const constraint;
+    TickPoint const fire_tick = tickFromNanos(100 * k_physics_tick_ns);
+    RemoteProjectileReconstructor reconstructor(k_local_id);
+    reconstructor.ingest({makeFireEvent(fire_tick, k_remote_id, 701)}, constraint);
+    reconstructor.step(ticksAfter(fire_tick, 2), map, constraint, {}, {agentOnTeam(9, 2)});
+    ASSERT_EQ(reconstructor.projectiles().size(), 1u);
+    EXPECT_EQ(reconstructor.projectiles()[0].spawn.owner_team, 0);
+}
+
+TEST(RemoteProjectileReconstructorOwnerTeam, ALaterTeamChangeOfTheOwnerKeepsThePublishedTeam) {
+    GameMap const map = makeFlatMap();
+    MovementConstraint const constraint;
+    TickPoint const fire_tick = tickFromNanos(100 * k_physics_tick_ns);
+    RemoteProjectileReconstructor reconstructor(k_local_id);
+    reconstructor.ingest({makeFireEvent(fire_tick, k_remote_id, 702)}, constraint);
+    reconstructor.step(ticksAfter(fire_tick, 2), map, constraint, {},
+                       {agentOnTeam(k_remote_id, 2)});
+    ASSERT_EQ(reconstructor.projectiles().size(), 1u);
+    ASSERT_EQ(reconstructor.projectiles()[0].spawn.owner_team, 2);
+
+    reconstructor.step(ticksAfter(fire_tick, 3), map, constraint, {},
+                       {agentOnTeam(k_remote_id, 1)});
+    ASSERT_EQ(reconstructor.projectiles().size(), 1u);
+    EXPECT_EQ(reconstructor.projectiles()[0].spawn.owner_team, 2);
+
+    // An owner gone from agents later does not reset it either.
+    reconstructor.step(ticksAfter(fire_tick, 4), map, constraint, {}, {});
+    ASSERT_EQ(reconstructor.projectiles().size(), 1u);
+    EXPECT_EQ(reconstructor.projectiles()[0].spawn.owner_team, 2);
+}
+
+TEST(RemoteProjectileReconstructorOwnerTeam, AnUnseenEndedEntryCarriesItsOwnersTeam) {
+    GameMap const map = makeFlatMap();
+    MovementConstraint const constraint;
+    TickPoint const fire_tick = tickFromNanos(100 * k_physics_tick_ns);
+    NetGameEvent const fire = makeFireEvent(fire_tick, k_unseen_owner, 703);
+    NetGameEvent explosion = makeExplosionEvent(ticksAfter(fire_tick, 3), 703);
+    explosion.owner = k_unseen_owner;
+
+    RemoteProjectileReconstructor reconstructor(k_local_id);
+    reconstructor.ingest({fire, explosion}, constraint);
+    reconstructor.step(ticksAfter(fire_tick, 20), map, constraint, {},
+                       {agentOnTeam(k_unseen_owner, 2)});
+    EXPECT_TRUE(reconstructor.projectiles().empty());
+    ASSERT_EQ(reconstructor.unseenEnded().size(), 1u);
+    EXPECT_EQ(reconstructor.unseenEnded().front().owner, k_unseen_owner);
+    EXPECT_EQ(reconstructor.unseenEnded().front().owner_team, 2);
+}
+
 TEST(RemoteProjectileReconstructor, PublishedRoundIsNeverListedUnseen) {
     GameMap const map = makeFlatMap();
     MovementConstraint const constraint;
