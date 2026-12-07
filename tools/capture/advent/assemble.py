@@ -7,15 +7,18 @@ Usage: python3 tools/capture/advent/assemble.py NN [--sections DIR] [--work DIR]
 
 Reads series.json next to the script, measures the file of each of NN's feature, gameplay and
 shenanigans sections (<name>.mp4, or the file series.json "sections" names for it) with ffprobe,
-renders the logo still, three title cards and the ad still into --work, writes
---work/assembly.json (a tools/clip_edit list: logo, title 1, feature, title 2, gameplay, title 3,
-shenanigans, ad, each join after the logo a fade through black) and runs tools/clip_edit/edit.py.
+renders the two logo stills (the start colour and the unbound green), three title cards and the
+ad still into --work, writes
+--work/assembly.json (a tools/clip_edit list: logo in its start colour, logo in green joined by a
+crossfade, title 1, feature, title 2, gameplay, title 3, shenanigans, ad, each later join a fade
+through black) and runs tools/clip_edit/edit.py.
 Defaults: --sections is <main>/generated/advent/NN, --work is <checkout>/generated/advent/NN/asm,
 --out is <main>/generated/advent/final/NN.mp4; <main> is the main checkout and <checkout> the
 checkout the command runs in. Every tool runs without a shell as [sys.executable, <repo>/tools/...]
 with <repo> the checkout the script lies in.
 
-Public API: SECTIONS, OUTPUT, SeriesError, load_series, expected_length_ms, build_edit, main.
+Public API: SECTIONS, OUTPUT, LOGO_FROM, SeriesError, load_series, expected_length_ms,
+build_edit, main.
 """
 
 import json
@@ -32,8 +35,9 @@ USAGE = "usage: assemble.py NN [--sections DIR] [--work DIR] [--out FILE] [--dry
 # ISSUE 26-12-07-06 assemble.py always reads the committed series.json
 SERIES_PATH = pathlib.Path(__file__).resolve().parent / "series.json"
 REPO = pathlib.Path(__file__).resolve().parents[3]
-TIMING_KEYS = ("logo_ms", "title_ms", "ad_ms", "fade_ms")
-COLOR_RE = re.compile(r"#[0-9a-f]{6}")
+LOGO_FROM = ("core.effect", "core.player", "deep.effect", "deep.player", "merc.effect",
+             "merc.player")
+TIMING_KEYS = ("logo_ms", "logo_hold_ms", "logo_fade_ms", "title_ms", "ad_ms", "fade_ms")
 VIDEO_RE = re.compile(r"[0-9]{2}")
 
 
@@ -82,18 +86,24 @@ def _check_object(value, where):
 def load_series(path):
     r"""\brief The series file at `path`, checked, as a dict with exactly the keys "timing",
     "ad" and "videos" of the format below.
-    \detail Format: "timing" {logo_ms, title_ms, ad_ms, fade_ms}: logo_ms, title_ms and ad_ms
-    positive ints, fade_ms an int with 0 <= fade_ms < min(logo_ms, title_ms, ad_ms); "ad"
-    {text: non-empty string, tagline: string, may be empty}; "videos": a non-empty object whose
-    keys are two decimal digits, each {logo_color: "#rrggbb" in lowercase hex, titles: a list of
-    exactly 3 non-empty strings, and optionally sections: an object (may be empty) whose keys are
+    \detail Format: "timing" {logo_ms, logo_hold_ms, logo_fade_ms, title_ms, ad_ms, fade_ms}:
+    the first five positive ints, checked in that order ("timing: <key> must be a positive
+    integer"); then 0 <= fade_ms < min(logo_ms, title_ms, ad_ms) (the existing message); then
+    logo_hold_ms + logo_fade_ms + fade_ms < logo_ms, else "timing: logo_hold_ms + logo_fade_ms +
+    fade_ms must be below logo_ms". "ad" {text: non-empty string, tagline: string, may be
+    empty}; "videos": a non-empty object whose keys are two decimal digits, each {logo_from: one
+    of LOGO_FROM, titles: a list of exactly 3 non-empty strings, and optionally sections: an
+    object (may be empty) whose keys are
     names of SECTIONS and whose values are file names -- a non-empty string containing neither
     "/" nor "\\", ending in ".mp4"}. No other key is allowed at any level. bool is not an int.
     Raises SeriesError on the first violation in document order (timing, ad, videos in file
-    order; inside a video logo_color, titles, sections), with messages "<path>: cannot read
+    order; inside a video logo_from, titles, sections), with messages "<path>: cannot read
     (<reason>)", "<path>: invalid JSON (<detail>)", "<where>: unknown key '<key>'", "<where>:
     <key> is required", "<where>: <key> must be <what>", <where> being "timing", "ad", "videos",
-    "videos.<NN>" or "videos.<NN>.sections". A sections value that is not an object gives
+    "videos.<NN>" or "videos.<NN>.sections". A bad logo_from gives "videos.<NN>: logo_from must be
+    one of core.effect, core.player, deep.effect, deep.player, merc.effect, merc.player"; the
+    former key logo_color gives "videos.<NN>: unknown key 'logo_color'". A sections value that is
+    not an object gives
     "videos.<NN>: sections must be an object"; a bad file name gives "videos.<NN>.sections:
     <name> must be a file name ending in .mp4". A bad video key gives "videos: key '<key>' must
     be two decimal digits"; an empty "videos" gives "videos: must not be empty". Title text is
@@ -112,7 +122,7 @@ def load_series(path):
     timing = series["timing"]
     _check_object(timing, "timing")
     _check_keys(timing, "timing", TIMING_KEYS)
-    for key in TIMING_KEYS[:3]:
+    for key in TIMING_KEYS[:5]:
         if not _is_int(timing[key]) or timing[key] <= 0:
             raise SeriesError(f"timing: {key} must be a positive integer")
     limit = min(timing["logo_ms"], timing["title_ms"], timing["ad_ms"])
@@ -121,6 +131,8 @@ def load_series(path):
             "timing: fade_ms must be an integer from 0 to below the shortest of "
             "logo_ms, title_ms and ad_ms"
         )
+    if timing["logo_hold_ms"] + timing["logo_fade_ms"] + timing["fade_ms"] >= timing["logo_ms"]:
+        raise SeriesError("timing: logo_hold_ms + logo_fade_ms + fade_ms must be below logo_ms")
 
     ad = series["ad"]
     _check_object(ad, "ad")
@@ -140,11 +152,11 @@ def load_series(path):
         where = f"videos.{number}"
         _check_object(video, where)
         _check_keys(
-            {k: v for k, v in video.items() if k != "sections"}, where, ("logo_color", "titles")
+            {k: v for k, v in video.items() if k != "sections"}, where, ("logo_from", "titles")
         )
-        color = video["logo_color"]
-        if not isinstance(color, str) or not COLOR_RE.fullmatch(color):
-            raise SeriesError(f"{where}: logo_color must be #rrggbb in lowercase hex")
+        logo_from = video["logo_from"]
+        if not isinstance(logo_from, str) or logo_from not in LOGO_FROM:
+            raise SeriesError(f"{where}: logo_from must be one of {', '.join(LOGO_FROM)}")
         titles = video["titles"]
         if (
             not isinstance(titles, list)
@@ -159,6 +171,7 @@ def load_series(path):
 def expected_length_ms(timing, section_ms):
     r"""\brief The finished video's timeline length in ms: logo_ms + 3 * title_ms + ad_ms +
     sum(section_ms[s] for s in SECTIONS) - 7 * fade_ms.
+    The logo's colour fade overlaps inside logo_ms and does not change it.
     \pre `timing` is load_series's "timing"; section_ms holds every SECTIONS name. Pure."""
     return (
         timing["logo_ms"]
@@ -170,15 +183,19 @@ def expected_length_ms(timing, section_ms):
 
 
 def build_edit(series, video, section_ms, section_files, assets):
-    r"""\brief The clip_edit list of one video: {"output": OUTPUT, "clips": [8 clips]}.
+    r"""\brief The clip_edit list of one video: {"output": OUTPUT, "clips": [9 clips]}.
     \pre video is a key of series["videos"]; section_ms maps every SECTIONS name to an int >
     series["timing"]["fade_ms"]; section_files maps every SECTIONS name to an absolute path
-    string; assets maps "logo", "title_1", "title_2", "title_3", "ad" to absolute path strings.
-    \detail Clips in order: {"image": logo, "duration_ms": logo_ms}; {"image": title_1,
-    "duration_ms": title_ms}; {"file": section_files["feature"], "in_ms": 0, "out_ms":
+    string; assets maps "logo_from", "logo", "title_1", "title_2", "title_3", "ad" to
+    absolute path strings.
+    \detail Clips in order: {"image": logo_from, "duration_ms": logo_hold_ms + logo_fade_ms};
+    {"image": logo, "duration_ms": logo_ms - logo_hold_ms, "xfade_ms": logo_fade_ms,
+    "transition": "fade"}; {"image": title_1, "duration_ms": title_ms}; {"file":
+    section_files["feature"], "in_ms": 0, "out_ms":
     section_ms["feature"], "audio": true}; title_2; gameplay; title_3; shenanigans;
-    {"image": ad, "duration_ms": ad_ms}. The first clip has no "xfade_ms" and no "transition"
-    key; each of the other seven has "xfade_ms": fade_ms and "transition": "black", except that
+    {"image": ad, "duration_ms": ad_ms}. The second clip always carries its "fade" join, also when
+    fade_ms is 0. The first clip has no "xfade_ms" and no "transition" key; each of the last
+    seven has "xfade_ms": fade_ms and "transition": "black", except that
     with fade_ms 0 the seven carry "xfade_ms": 0 and no "transition" key (a hard join; clip_edit
     refuses a transition without a crossfade). The list
     has exactly the keys "output" (== OUTPUT) and "clips". Its clip_edit length (load_edit's
@@ -197,7 +214,8 @@ def build_edit(series, video, section_ms, section_files, assets):
         }
 
     clips = [
-        image("logo", timing["logo_ms"]),
+        image("logo_from", timing["logo_hold_ms"] + timing["logo_fade_ms"]),
+        image("logo", timing["logo_ms"] - timing["logo_hold_ms"]),
         image("title_1", timing["title_ms"]),
         section("feature"),
         image("title_2", timing["title_ms"]),
@@ -206,7 +224,9 @@ def build_edit(series, video, section_ms, section_files, assets):
         section("shenanigans"),
         image("ad", timing["ad_ms"]),
     ]
-    for clip in clips[1:]:
+    clips[1]["xfade_ms"] = timing["logo_fade_ms"]
+    clips[1]["transition"] = "fade"
+    for clip in clips[2:]:
         clip["xfade_ms"] = timing["fade_ms"]
         if timing["fade_ms"] > 0:
             clip["transition"] = "black"
@@ -283,7 +303,16 @@ def main(argv):
     to stderr. The dry run prints build_edit's list
     (json.dumps, indent 2) to stdout and writes no file. The file of section <name> is
     <sections dir>/<file>, <file> being series["videos"][NN]["sections"][<name>] when given,
-    else "<name>.mp4"; the "missing" lines, the measuring and the edit list use that path."""
+    else "<name>.mp4"; the "missing" lines, the measuring and the edit list use that path.
+    Renders, after the measuring and when not a dry run, in this order: logo_from.png
+    via make_logo_anim as `--still <work>/logo_from.png --color <token>` (<token> being the
+    video's logo_from), then logo.png via make_logo_anim as `--still <work>/logo.png` without
+    `--color`, then title_1.png to title_3.png (the video's titles in order) and ad.png (the
+    series ad text, with `--tagline`) via make_title, ad.png last. --work therefore receives
+    logo_from.png, logo.png, title_1.png to title_3.png, ad.png and assembly.json. Every tool
+    runs through subprocess.run with an argv list and no shell, as [sys.executable,
+    <repo>/tools/...]; that call is the seam a test stubs. A failed render stops the run with
+    exit 1 before the next one starts."""
     parsed = _parse_args(argv)
     if parsed is None:
         print(USAGE)
@@ -323,6 +352,7 @@ def main(argv):
 
     work = work.resolve()
     assets = {
+        "logo_from": str(work / "logo_from.png"),
         "logo": str(work / "logo.png"),
         "title_1": str(work / "title_1.png"),
         "title_2": str(work / "title_2.png"),
@@ -341,7 +371,8 @@ def main(argv):
     py = sys.executable
     renders = [
         ("make_logo_anim",
-         [py, logo_tool, "--still", assets["logo"], "--color", info["logo_color"]]),
+         [py, logo_tool, "--still", assets["logo_from"], "--color", info["logo_from"]]),
+        ("make_logo_anim", [py, logo_tool, "--still", assets["logo"]]),
     ]
     for index, title in enumerate(info["titles"], start=1):
         renders.append(("make_title", [py, title_tool, title, assets[f"title_{index}"]]))

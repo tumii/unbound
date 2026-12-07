@@ -8,7 +8,7 @@ python3 tools/capture/advent/assemble.py NN [--sections DIR] [--work DIR] [--out
 
 - `NN` is a video number from `series.json`.
 - `--sections` (default `<main>/generated/advent/NN`) holds `feature.mp4`, `gameplay.mp4` and `shenanigans.mp4`.
-- `--work` (default `<checkout>/generated/advent/NN/asm`) receives `logo.png`, `title_1.png` to `title_3.png`, `ad.png` and `assembly.json`.
+- `--work` (default `<checkout>/generated/advent/NN/asm`) receives `logo_from.png`, `logo.png`, `title_1.png` to `title_3.png`, `ad.png` and `assembly.json`.
 - `--out` (default `<main>/generated/advent/final/NN.mp4`) is the finished video.
 - `--dry-run` measures the sections and prints the edit list as JSON; it writes nothing.
 - Exit codes: 0 done; 1 an external tool failed; 2 bad command line, bad `series.json` or unknown `NN`; 3 a section file is missing (one `assemble: missing PATH` line each, nothing rendered).
@@ -17,7 +17,8 @@ python3 tools/capture/advent/assemble.py NN [--sections DIR] [--work DIR] [--out
 
 ## Order and length
 
-Clips: logo, title 1, feature, title 2, gameplay, title 3, shenanigans, ad.
+Clips: logo in its start colour (`logo_from.png`, `logo_hold_ms + logo_fade_ms` long), logo in the unbound green (`logo.png`, `logo_ms - logo_hold_ms` long), title 1, feature, title 2, gameplay, title 3, shenanigans, ad.
+The two logo clips are joined by a `logo_fade_ms` crossfade (plain `fade`), so the logo spans `logo_ms` on the timeline: the start colour alone for `logo_hold_ms`, the blend for `logo_fade_ms`, then green.
 Every join after the logo is a `fade_ms` fade through black (7 joins).
 
 ```
@@ -27,15 +28,20 @@ length = logo_ms + 3 * title_ms + ad_ms + feature + gameplay + shenanigans - 7 *
 
 ## The series
 
-`series.json` holds the timing (logo 2000, title 1500, ad 2500, fade 300 ms), the ad text and one entry per video.
+`series.json` holds the timing (`logo_ms` 2000, `logo_hold_ms` 300, `logo_fade_ms` 1000, `title_ms` 1500, `ad_ms` 2500, `fade_ms` 300), the ad text and one entry per video.
 The ad text is a placeholder; changing it is one string.
+The timing needs `logo_hold_ms + logo_fade_ms + fade_ms < logo_ms`.
 
-| Video | Logo colour | Title 1 | Title 2 | Title 3 |
+`logo_from` is the glow colour the logo starts in; it fades to the unbound green.
+It is a token `<faction>.<role>` read from `src/unbound/world/team_palette.hpp`: `core.effect`, `core.player`, `deep.effect`, `deep.player`, `merc.effect`, `merc.player`.
+The videos take them in this order, then the cycle repeats.
+
+| Video | `logo_from` | Title 1 | Title 2 | Title 3 |
 |---|---|---|---|---|
-| 02 | `#ffb347` | grab a flag | midair a friend | ... and shenanigans |
-| 03 | `#5cc8ff` | stop a capper | lance a friend | ... and shenanigans |
-| 04 | `#c77dff` | spot an enemy | rail a friend | ... and shenanigans |
-| 05 | `#ff5c8a` | protect yourself | outlast a friend | ... and shenanigans |
+| 02 | `core.effect` | grab a flag | midair a friend | ... and shenanigans |
+| 03 | `core.player` | stop a capper | lance a friend | ... and shenanigans |
+| 04 | `deep.effect` | spot an enemy | rail a friend | ... and shenanigans |
+| 05 | `deep.player` | protect yourself | outlast a friend | ... and shenanigans |
 
 Titles use the alphabet of `tools/logo/make_title.py` (lowercase a to z, `.` and space).
 Videos 3 to 5 are assembled with the same command once their feature, gameplay and shenanigans section files exist (`<section>.mp4`, or the file the video's `"sections"` names).
@@ -60,13 +66,15 @@ python3 tools/capture/advent/assemble.py 02
 ## Stills
 
 Check stills of `generated/advent/final/NN.mp4` go to `generated/advent/final/stills/NN_*.png`.
-Clip k starts at `start_k = start_(k-1) + length_(k-1) - fade_ms` (`start_1 = 0`); the fade into clip k is centred at `start_k + fade_ms / 2`.
+The logo counts as one clip of length `logo_ms`. Clip k starts at `start_k = start_(k-1) + length_(k-1) - fade_ms` (`start_1 = 0`); the fade into clip k is centred at `start_k + fade_ms / 2`.
 The frame number at 60 fps is `round(t_ms * 60 / 1000)`. Extract with
 `ffmpeg -i NN.mp4 -vf "select=eq(n\,FRAME)" -frames:v 1 stills/NN_NAME.png`.
 
 | Point | Time | Shows |
 |---|---|---|
-| logo | 1000 ms | the logo in the video's colour |
+| logo start | `logo_hold_ms / 2` = 150 ms | the logo in the start colour |
+| logo fade | `logo_hold_ms + logo_fade_ms / 2` = 800 ms | the logo half way to green |
+| logo green | `(logo_hold_ms + logo_fade_ms + logo_ms - fade_ms) / 2` = 1500 ms | the logo in green |
 | title 1, 2, 3 | middle of the clip | the title with "in unbound" under it |
 | feature, gameplay, shenanigans | middle of the clip | the section |
 | ad | middle of the clip | "coming soon" |

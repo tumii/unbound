@@ -254,6 +254,34 @@ def faction_effect_rgb(header_text):
     return colours
 
 
+PALETTE_ROLES = ("core.effect", "core.player", "deep.effect", "deep.player",
+                 "merc.effect", "merc.player")
+
+
+def faction_colours(header_text):
+    r"""\brief The six palette colours read from the text of src/unbound/world/team_palette.hpp,
+    as a dict from each PALETTE_ROLES token to an (r, g, b) tuple of ints 0..255.
+    \detail Uses the same anchors as faction_effect_rgb: merc after `k_merc_colors{`, core after
+    `case 1:`, deep after `case 2:`. "<faction>.effect" is the second `Color{r, g, b, a}` after
+    the anchor and "<faction>.player" the third. Whitespace between tokens is free. For every
+    faction, faction_colours(text)["<faction>.effect"] == faction_effect_rgb(text)[FACTION].
+    \pre header_text holds the three blocks; a missing anchor raises
+    ValueError("team palette: no block for <FACTION>"), fewer than three Color entries after
+    an anchor raise ValueError("team palette: no player colour for <FACTION>") (FACTION in
+    upper case)."""
+    colours = {}
+    for faction, anchor in _FACTION_ANCHORS:
+        found = re.search(anchor, header_text)
+        if found is None:
+            raise ValueError(f"team palette: no block for {faction}")
+        entries = _COLOR_RE.findall(header_text, found.end())
+        if len(entries) < 3:
+            raise ValueError(f"team palette: no player colour for {faction}")
+        colours[f"{faction.lower()}.effect"] = tuple(int(v) for v in entries[1][:3])
+        colours[f"{faction.lower()}.player"] = tuple(int(v) for v in entries[2][:3])
+    return {role: colours[role] for role in PALETTE_ROLES}
+
+
 @functools.lru_cache(maxsize=None)
 def _palette():
     r"""\brief faction_effect_rgb of the repository's team_palette.hpp, read once."""
