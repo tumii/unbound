@@ -68,7 +68,9 @@ def load_series(path):
     Raises SeriesError on the first violation in document order (timing, ad, videos in file
     order), with messages "<path>: cannot read (<reason>)", "<path>: invalid JSON (<detail>)",
     "<where>: unknown key '<key>'", "<where>: <key> is required", "<where>: <key> must be
-    <what>", <where> being "timing", "ad", "videos" or "videos.<NN>". Title text is not
+    <what>", <where> being "timing", "ad", "videos" or "videos.<NN>". A bad video key gives
+    "videos: key '<key>' must be two decimal digits"; an empty "videos" gives "videos: must not
+    be empty". Title text is not
     checked against the alphabet here (make_title refuses it at render time)."""
     try:
         text = pathlib.Path(path).read_text(encoding="utf-8")
@@ -147,7 +149,9 @@ def build_edit(series, video, section_ms, section_files, assets):
     "duration_ms": title_ms}; {"file": section_files["feature"], "in_ms": 0, "out_ms":
     section_ms["feature"], "audio": true}; title_2; gameplay; title_3; shenanigans;
     {"image": ad, "duration_ms": ad_ms}. The first clip has no "xfade_ms" and no "transition"
-    key; each of the other seven has "xfade_ms": fade_ms and "transition": "black". The list
+    key; each of the other seven has "xfade_ms": fade_ms and "transition": "black", except that
+    with fade_ms 0 the seven carry "xfade_ms": 0 and no "transition" key (a hard join; clip_edit
+    refuses a transition without a crossfade). The list
     has exactly the keys "output" (== OUTPUT) and "clips". Its clip_edit length (load_edit's
     rule) equals expected_length_ms(series["timing"], section_ms). Pure."""
     timing = series["timing"]
@@ -175,7 +179,8 @@ def build_edit(series, video, section_ms, section_files, assets):
     ]
     for clip in clips[1:]:
         clip["xfade_ms"] = timing["fade_ms"]
-        clip["transition"] = "black"
+        if timing["fade_ms"] > 0:
+            clip["transition"] = "black"
     return {"output": dict(OUTPUT), "clips": clips}
 
 
@@ -244,7 +249,9 @@ def main(argv):
     2 a bad command line ("usage: assemble.py NN [--sections DIR] [--work DIR] [--out FILE]
     [--dry-run]"), a SeriesError, or NN not in videos ("assemble: no video NN in
     <series path>"); 3 one or more section files missing, one line "assemble: missing <path>"
-    per missing file in SECTIONS order, nothing rendered. The dry run prints build_edit's list
+    per missing file in SECTIONS order, nothing rendered. The usage line and every "assemble: ..."
+    message, including "no video" and "missing", go to stdout; only a failed tool's own stderr goes
+    to stderr. The dry run prints build_edit's list
     (json.dumps, indent 2) to stdout and writes no file."""
     parsed = _parse_args(argv)
     if parsed is None:
