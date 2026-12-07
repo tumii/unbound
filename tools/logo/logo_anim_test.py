@@ -616,6 +616,48 @@ class FactionEffect(unittest.TestCase):
             a.faction_effect_rgb(text)
 
 
+class FactionColours(unittest.TestCase):
+    def test_real_header_has_exactly_the_palette_roles(self):
+        cols = a.faction_colours(palette_text())
+        self.assertEqual(set(cols), set(a.PALETTE_ROLES))
+        for role, rgb in cols.items():
+            self.assertIsInstance(rgb, tuple, role)
+            self.assertEqual(len(rgb), 3, role)
+            for v in rgb:
+                self.assertIsInstance(v, int, role)
+                self.assertTrue(0 <= v <= 255, role)
+
+    def test_effect_matches_faction_effect_rgb_and_player_differs(self):
+        text = palette_text()
+        cols, eff = a.faction_colours(text), a.faction_effect_rgb(text)
+        for faction in ("MERC", "CORE", "DEEP"):
+            key = faction.lower()
+            self.assertEqual(cols[f"{key}.effect"], tuple(eff[faction]), faction)
+            self.assertNotEqual(cols[f"{key}.player"], cols[f"{key}.effect"], faction)
+
+    def test_reformatted(self):
+        text = palette_text()
+        spread = re.sub(r"Color\{\s*(\d+),\s*(\d+),\s*(\d+),\s*(\d+)\s*\}",
+                        r"Color{\n    \1,\n    \2,\n  \3 ,\n\4\n}", text)
+        spread = spread.replace("k_merc_colors{", "k_merc_colors{\n\n")
+        self.assertNotEqual(spread, text)
+        self.assertEqual(a.faction_colours(spread), a.faction_colours(text))
+
+    def test_missing_deep_block_raises(self):
+        text = palette_text().replace("case 2:", "")
+        with self.assertRaises(ValueError) as caught:
+            a.faction_colours(text)
+        self.assertEqual(str(caught.exception), "team palette: no block for DEEP")
+
+    def test_block_with_two_colours_raises_no_player_colour(self):
+        three = "Color{1, 2, 3, 255}, Color{4, 5, 6, 255}, Color{7, 8, 9, 255}"
+        text = (f"case 1: {{ {three} }}\ncase 2: {{ {three} }}\n"
+                "k_merc_colors{ Color{1, 1, 1, 255}, Color{2, 2, 2, 255} };")
+        with self.assertRaises(ValueError) as caught:
+            a.faction_colours(text)
+        self.assertEqual(str(caught.exception), "team palette: no player colour for MERC")
+
+
 class ActorBounds(unittest.TestCase):
     def test_final_letter_is_glyph_extent_plus_half_stroke(self):
         for name, (letter, tf) in layout().items():
@@ -744,6 +786,16 @@ class ParseColour(unittest.TestCase):
             with self.assertRaises(ValueError, msg=text):
                 cli.parse_colour(text)
 
+    def test_palette_tokens_resolve_to_faction_colours(self):
+        cols = a.faction_colours(palette_text())
+        for token in a.PALETTE_ROLES:
+            self.assertEqual(cli.parse_colour(token), "#%02x%02x%02x" % cols[token], token)
+
+    def test_bad_tokens_rejected(self):
+        for text in ("CORE.effect", "core.team", "core.", ".effect", "core effect"):
+            with self.assertRaises(ValueError, msg=text):
+                cli.parse_colour(text)
+
 
 def run_cli(*args):
     with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
@@ -766,6 +818,18 @@ class CliColour(unittest.TestCase):
                                      "--color", "#4fc3f"), 2)
             self.assertEqual(run_cli("--frame", "3", str(pathlib.Path(tmp, "f.svg")),
                                      "--color", "zzzzzz"), 2)
+
+    def test_frame_with_palette_token_draws_the_resolved_colour(self):
+        hexcol = cli.parse_colour("core.player")
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pathlib.Path(tmp, "f.svg")
+            self.assertEqual(run_cli("--frame", "11", str(out), "--color", "core.player"), 0)
+            self.assertIn(hexcol, out.read_text().lower())
+
+    def test_unknown_token_with_still_is_usage_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(run_cli("--still", str(pathlib.Path(tmp, "s.png")),
+                                     "--color", "nope"), 2)
 
     def test_still_too_narrow_is_usage_error(self):
         with tempfile.TemporaryDirectory() as tmp:

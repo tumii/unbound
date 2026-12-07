@@ -57,6 +57,8 @@ class AssembleSmokeTest(unittest.TestCase):
             section_ms = {n: round(probe_ms(sections / f"{n}.mp4")) for n in assemble.SECTIONS}
             expected = assemble.expected_length_ms(series["timing"], section_ms)
             self.assertLess(abs(probe_ms(out) - expected), 100)
+            self.assertTrue((work / "logo_from.png").is_file())
+            self.assertTrue((work / "logo.png").is_file())
 
 
 if __name__ == "__main__":
