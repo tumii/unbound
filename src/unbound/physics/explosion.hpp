@@ -20,6 +20,7 @@
 
 namespace unbound {
 
+/// \todo ISSUE 26-12-07-04 Decide: explosion splash reaches targets behind solid structure
 /// \brief Applies one blast: an outward push and damage, both scaled by the same falloff f
 ///   (`explosionFalloff`).
 /// \pre `hasExtension<weapon::Explosion>(explosion.source_weapon)` (see `explosionRadius`).

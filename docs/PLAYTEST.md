@@ -1668,6 +1668,19 @@ Settings: two real machines on a LAN where possible, else `--host` + `--connect 
 ## REP Replay, spectating, kill-cam
 Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `spectator_rewind_buffer = true`, testbed, 720p and 1080p; joiner via `--connect`; record settings in the server/player config.
 
+- P-MOD-89 Closest flag denial and clutch return in the end screen (listen host + one joiner, 1280x720, then again at 1920x1080).
+  - (a) Rabbit: host with the `rabbit` server preset on `rabbit_hole`, `time_limit_s = 120`. The host stands about 2 m from the flag without touching it; the joiner runs in and grabs it.
+    - Correct: at match end the summary lists "Closest flag denial: <joiner>  0 ms" (or a small value), and clicking it replays the grab.
+    - Wrong: no line; the host credited; a value above 450 ms.
+  - (b) Line of sight: the host waits directly under the flag's floor (cavern ceiling between them, or a deck on a structure map); the joiner grabs.
+    - Correct: no denial is recorded for that grab.
+  - (c) CTF on `ubd_stalactite` (two-flag), `time_limit_s = 180`: the joiner (team 2) grabs team 1's flag and drops it (dies or throws) near the host's base. The host (team 1) returns it while the joiner runs back at it within about half a second.
+    - Correct: the summary lists "Closest clutch return: <host>  <n> ms".
+    - Then make a return with the joiner several seconds out. Correct: no new clutch return is recorded (the line keeps the earlier value or is absent).
+  - (d) Both resolutions, with every CTF award present (up to 11 lines):
+    - Correct: the award list and the player rows both stay readable; the rows scroll rather than overlap the awards.
+    - Wrong: award lines clipped off the window or covering the table.
+  - Over-corrected: denials awarded for enemies clearly walking away or 5 m off.
 - P-MOD-16 Tutorial map step (continue after P-MOD-15's leg E):
   - The map step appears. Press M: the real spawn screen opens and stays up; the 2D start spots read closed, the roof spot and pillars A-D open (Wrong: the screen flashes and closes; a closed spot accepts a click).
   - The spawn screen shows no team buttons, no "Auto", no "F8: spectate", and no "CHOOSE YOUR TEAM" prompt; F1-F5 and F8 do nothing.
@@ -2010,6 +2023,14 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   4. Left: the replay jumps back 5 s; the camera does not strafe.
   5. Top view (Keypad 0), W: free fly from the top-view pose.
   6. Local play, debug spectate (F5): W still drives your body in a follow; free fly (F6) flies with the same keys.
+- P-REP-42 Advent 03 feature: watch `generated/advent/03/feature.mp4` (rebuild with `tools/capture/advent/03/feature.sh` from the main checkout; needs a display).
+  - Correct:
+    - dangerous crossing: the light flies into the flag house toward the camera and grabs while the heavy stands in the right-hand side bay; the heavy fires, the blast throws the light into the back wall of the left-hand bay, it dies and drops the flag;
+    - raindance: the heavy on the hill fires; the light streaks in from the left and jets up to the flag alcove; the shell flies in low and bursts against the tower under the stand; the light dies before it grabs;
+    - katabatic: tracers from the tower heavy miss below and behind the light; it flashes on the floating mine, passes the flag without taking it, and the floor mine kills it.
+  - Wrong: a defender or the light out of frame at its moment, the camera inside a wall, the light grabbing on raindance or katabatic, the kill feed naming the medium on katabatic.
+  - Over-corrected: the slow part on dangerous crossing so long the wave seems to hang.
+  - Known: the body rebounds far out of the bay (ISSUE 26-12-07-03); the raindance kill reaches through the platform (ISSUE 26-12-07-04); both teams wear the same accents (ISSUE 26-12-07-05).
 - P-FUNNEL-01 `./play --host`, fresh join. Correct: only SELECT TEAM bright; the map dim; the compact scoreboard over the lower two panels. Hover CORE, then DEEP: each lights its own zones only while hovered. Wrong: zones light without a hover, or the map stays bright. Over-corrected: the map so dark the zones are unreadable.
 - P-FUNNEL-02 Pick CORE. Correct: SELECT TEAM collapses to a title at 60 %, SELECT LOADOUT bright, SELECT SPAWN fainter at 20 %. Each loadout row shows H/M/L and `n / m` matching the team (`n / -` where the mode caps nothing). Wrong: counts of the other team.
 - P-FUNNEL-03 Pick a loadout (click and keypad). Correct: it glows, the map brightens, SELECT SPAWN shows the drag hint. Click outside the zone: the map greys briefly and the panel says why. Press-drag-release inside: you spawn facing the drag, the screen gone at once.
