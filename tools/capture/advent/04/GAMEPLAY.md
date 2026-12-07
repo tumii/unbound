@@ -2,13 +2,13 @@
 
 Three candidate renders for the middle section of video 4, from railgun kills of the 12-02 playtest, read from `replays/` of the main checkout.
 Each is the killer's first person from 2.5 s before the kill, then a fixed eye 7 m beyond the victim along the shot, 2.5 m to its right and 2.5 m above its feet, looking at the killer, slowed to quarter speed from 200 ms before the kill; the beam stays drawn for 1.3 s, which covers the slowed stretch.
-Names are read from the kill feed of each render (drop roster: imot = 0, tumi = 1, hendrik = 2, see `tools/capture/advent/03/GAMEPLAY.md`). The moving render's eye is 1 m above the victim's feet instead of 2.5 m (eye z 4286); that eye was not in the probe's list for moving and was chosen from the art critic's sheets, because at 2.5 m the victim's legs were cut at the bottom-right edge and the corpse slid out of frame.
+Names are read from the kill feed of each render (drop roster: imot = 0, tumi = 1, hendrik = 2, see `tools/capture/advent/03/GAMEPLAY.md`). The moving render keeps the 2.5 m eye (z 5786) but looks at a point 1.5 m lower (z 7608 instead of 9108, same x,y), because with the look point at the killer's head the victim's legs were cut at the bottom-right edge and the corpse slid out of frame. An eye 1 m above the victim's feet (z 4286) was tried and is underground: the frames came out solid brown.
 
 | Render | Replay | Killer, victim | Kill time | Gap | Speeds (killer, victim) | Capture | Length |
 |---|---|---|---|---|---|---|---|
-| `gameplay_long.mp4` | `20261202-212413-ubd_drop-client-low.ubreplay` | tumi (1), hendrik (2) | 408870 ms | 62.5 m | 0.0, 20.4 m/s | 406270 to 409970 | re-measured by the orchestrator |
-| `gameplay_moving.mp4` | `20261202-202000-arx_novena_ta-client-low.ubreplay` | imot (0), tumi (1) | 513400 ms | 44.3 m | 18.5, 30.3 m/s | 510800 to 514500 | re-measured by the orchestrator |
-| `gameplay_arx.mp4` | `20261202-202000-arx_novena_ta-client-low.ubreplay` | tumi (1), imot (0) | 256890 ms | 58.3 m | 8.3, 12.9 m/s | 254290 to 257990 | re-measured by the orchestrator |
+| `gameplay_long.mp4` | `20261202-212413-ubd_drop-client-low.ubreplay` | tumi (1), hendrik (2) | 408870 ms | 62.5 m | 0.0, 20.4 m/s | 406270 to 409970 | 3.483 s |
+| `gameplay_moving.mp4` | `20261202-202000-arx_novena_ta-client-low.ubreplay` | imot (0), tumi (1) | 513400 ms | 44.3 m | 18.5, 30.3 m/s | 510800 to 514500 | to be re-measured after the re-capture |
+| `gameplay_arx.mp4` | `20261202-202000-arx_novena_ta-client-low.ubreplay` | tumi (1), imot (0) | 256890 ms | 58.3 m | 8.3, 12.9 m/s | 254290 to 257990 | 6.367 s |
 
 ## Rebuilding
 
@@ -53,7 +53,7 @@ In arx the thin red streak from frame 171 may not be the rail beam.
 
 ## Eye fallbacks
 
-The lowered eye (1 m above the victim's feet) is applied to moving only, see above. If a still at the kill of long or arx shows the victim hidden behind geometry or out of frame, move only that render's eye 1.5 m lower in z. If the lowered moving eye fails, the probe's alternative is (-134977,-142739,7597).
+The moving eye's ground, measured as the trace z of a medium spawned without z at the eye's x,y (`scene_replay --until 200 --trace` on arx_novena_ta, unchanged to `--until 1500`): 4902. The eye at z 5786 is 884 mm above it, less than the 1.5 m margin the orchestrator asked for; the first capture with that eye showed the scene, not the ground, so it is kept, but it is the thinnest margin of the three renders and raising it would push the victim lower in frame. If a still at the kill of long or arx shows the victim hidden behind geometry or out of frame, move only that render's eye 1.5 m lower in z. For moving the probe's alternative is (-134977,-142739,7597).
 
 ## Picking one
 
