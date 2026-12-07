@@ -1,0 +1,5 @@
+# arx_novena_ta replay 12-02 20:20, agent 1's (tumi) railgun kill on agent 0 (imot): kill 256890.
+# Agent 1's first person throughout; slowed to 15 % from 300 ms before the kill to 500 ms after it.
+pov     @254290 1
+speed   @256590 15 ramp 200
+speed   @257390 100 ramp 300

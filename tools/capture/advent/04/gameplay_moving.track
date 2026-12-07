@@ -1,5 +1,0 @@
-# arx_novena_ta replay 12-02 20:20, agent 0's railgun kill on agent 1: kill 513400.
-# Agent 0's first person throughout; slowed to 15 % from 300 ms before the kill to 500 ms after it.
-pov     @510800 0
-speed   @513100 15 ramp 200
-speed   @513900 100 ramp 300
