@@ -29,6 +29,7 @@ enum class MatchEventKind : std::uint8_t {
     k_overtime = 13,
     k_map_end = 14,
     k_countdown = 15,
+    k_flag_denial = 16,
 };
 
 /// \brief `MatchEventData::detail` for a k_kill whose damage cause was a melee swing that names no
@@ -112,6 +113,11 @@ inline constexpr std::uint8_t k_verdict_detail_winner = 1;
 ///   k_countdown    the warmup's ready countdown: value = whole seconds left (3, 2, 1), or 0 as
 ///                  the live phase starts; round_index = the current index, subjects 0,
 ///                  winner_team 0, detail 0
+///   k_flag_denial  a flag denial or clutch return (src/unbound/server/flag_denials.hpp
+///                  findFlagDenials): subject = the grabber or returner, other = the enemy it
+///                  denied (any id, 0 included), winner_team = the flag's own team, detail = 0
+///                  denial (a grab) / 1 clutch return, value = the margin in whole ms, a multiple
+///                  of 10 in [0, 450], distance_mm 0
 struct MatchEventData {
     MatchEventKind kind = MatchEventKind::k_round_start;
     std::uint32_t round_index = 0;
