@@ -251,8 +251,6 @@ cc_test(
     ],
 )
 
-# The view helpers the session thread mains and the replay thread share (live spooling,
-# kill-cam, replay feed).
 cc_library(
     name = "replay_beams",
     srcs = ["replay_beams.cpp"],
@@ -287,6 +285,8 @@ cc_test(
     ],
 )
 
+# The view helpers the session thread mains and the replay thread share (live spooling,
+# kill-cam, replay feed).
 cc_library(
     name = "session_feed",
     srcs = ["session_feed.cpp"],

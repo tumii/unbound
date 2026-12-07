@@ -382,8 +382,8 @@ void SpoolPublisher::publish(replay::ReplayReader& reader, replay::PlaybackClock
             if (scan_to > scan_from) {
                 for (replay::TimedMessage const& message :
                      reader.oneShotsBetween(scan_from, scan_to)) {
-                    if (messageType(message.datagram) != MessageType::k_game_events) continue;
                     try {
+                        if (messageType(message.datagram) != MessageType::k_game_events) continue;
                         m_beams.addEvents(decodeGameEvents(message.datagram), world.agents);
                     } catch (std::exception const&) {
                     }
