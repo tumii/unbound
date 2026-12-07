@@ -10,8 +10,8 @@ Outputs of the plain run, generated from logo_anim.anim_svg():
 
 Usage:
   python3 tools/logo/make_logo_anim.py [--check]
-  python3 tools/logo/make_logo_anim.py --frame T OUT.svg [--color HEX]
-  python3 tools/logo/make_logo_anim.py --still OUT.png [--color HEX] [--width 1920] [--height 1080]
+  python3 tools/logo/make_logo_anim.py --frame T OUT.svg [--color HEX|TOKEN]
+  python3 tools/logo/make_logo_anim.py --still OUT.png [--color HEX|TOKEN] [--width 1920] [--height 1080]
   python3 tools/logo/make_logo_anim.py --stills DIR [--width 1280]
   python3 tools/logo/make_logo_anim.py --video [DIR] [--width 1920] [--height 1080] [--fps 60]
                                        [--hold-ms 1000] [--dry-run]
@@ -21,9 +21,10 @@ a committed output differs from what the script writes or is missing, printing
 "stale: <path> (run tools/logo/make_logo_anim.py)" for each.
 --frame writes the frame at T seconds, 1920x1080 on black. --still writes the finished logo
 (the frame at DURATION_S) on black as a PNG of --width x --height (default 1920x1080, each at
-least 16), creating OUT's parent directory. --color HEX ("#rrggbb" or "rrggbb") draws the glowing
-elements, glow included, in that colour instead of the animation's own; it is valid only with
---still and --frame. --stills writes DIR/still_MMMMM.png
+least 16), creating OUT's parent directory. --color HEX ("#rrggbb" or "rrggbb") or TOKEN (one of
+core.effect, core.player, deep.effect, deep.player, merc.effect, merc.player, read from
+team_palette.hpp) draws the glowing elements, glow included, in that colour instead of the
+animation's own; it is valid only with --still and --frame. --stills writes DIR/still_MMMMM.png
 (MMMMM the time in ms, five digits) at still_times(), each width x width * 9 / 16 on black.
 --video writes DIR/svg/frame_NNNNN.svg and DIR/frames/frame_NNNNN.png (RGBA, transparent
 background) for frame_times(), then DIR/unbound_logo_anim.mp4 (the frames over black, H.264
@@ -38,6 +39,7 @@ a missing rsvg-convert or ffmpeg, the message printed after "make_logo_anim: ".
 
 import argparse
 import concurrent.futures
+import functools
 import os
 import pathlib
 import shlex
@@ -73,10 +75,22 @@ def still_times():
     return tuple(sorted(times))
 
 
+@functools.lru_cache(maxsize=None)
+def _palette_colours():
+    r"""\brief logo_anim.faction_colours of the repository's team_palette.hpp, read once."""
+    return logo_anim.faction_colours(logo_anim.PALETTE_HEADER.read_text())
+
+
 def parse_colour(text):
     r"""\brief The colour `text` names, as "#rrggbb" in lowercase.
-    \detail Accepts "#rrggbb" or "rrggbb", hex digits in any case. Anything else (another length,
-    a non-hex digit, an empty string, "#rgb") raises ValueError("not a colour: <text>")."""
+    \detail Accepts "#rrggbb" or "rrggbb" with hex digits in any case, or a palette token of
+    logo_anim.PALETTE_ROLES (lowercase only, e.g. "core.player"), which yields that entry of
+    logo_anim.faction_colours over the repository's team_palette.hpp (read at most once per
+    process). Anything else (another length, a non-hex digit, an empty string, "#rgb", an
+    unknown or upper-case token such as "CORE.effect" or "core.team") raises
+    ValueError("not a colour: <text>")."""
+    if text in logo_anim.PALETTE_ROLES:
+        return "#%02x%02x%02x" % _palette_colours()[text]
     digits = text[1:] if text.startswith("#") else text
     if len(digits) != 6 or any(c not in "0123456789abcdefABCDEF" for c in digits):
         raise ValueError(f"not a colour: {text}")
@@ -256,7 +270,7 @@ def _run(argv):
     parser.add_argument("--fps", type=int, default=60)
     parser.add_argument("--hold-ms", type=int, default=1000)
     parser.add_argument("--dry-run", action="store_true")
-    parser.add_argument("--color", metavar="HEX")
+    parser.add_argument("--color", metavar="HEX|TOKEN")
     args = parser.parse_args(argv[1:])
     glow = None
     if args.color is not None:
