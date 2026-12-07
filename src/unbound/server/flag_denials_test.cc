@@ -20,6 +20,7 @@
 #include "unbound/common/vec3.hpp"
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/flag.hpp"
+#include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/events.hpp"
 #include "unbound/state/flag.hpp"
@@ -451,7 +452,7 @@ Step twoRunners(std::uint64_t id_a, std::int64_t start_a, std::uint64_t id_b,
     return st;
 }
 
-constexpr std::int64_t k_tick_ms = 10;  // k_physics_tick_ns, the header's refinement step
+constexpr std::int64_t k_tick_ms = k_physics_tick_ns / 1'000'000;  // the header's refinement step
 
 TEST(FindFlagDenialsTest, ATieOnACoarseSampleGoesToTheEarlierFineTouch) {
     std::int64_t const m_ms = 4 * msOf(k_flag_denial_step);

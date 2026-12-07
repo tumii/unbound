@@ -45,9 +45,9 @@ bool holds(GameServer const& server, std::uint64_t id) {
 
 // A live ffa match with the MERC flag; B is placed `b_mm` from the stand, then A on it, then one
 // tick runs.
-Pair grabWithBAt(GameServer& server, double b_mm) {
+Pair grabWithBAt(GameServer& server, double b_mm, std::uint32_t warmup_s = 0) {
     ModeRules rules = rulesFor(ModeKind::k_ffa);
-    rules.warmup_s = 0;
+    rules.warmup_s = warmup_s;
     rules.time_limit_s = 0;
     rules.score_limit = 0;
     rules.flag_kill_holder = rules.flag_kill_others + 1;
@@ -55,10 +55,11 @@ Pair grabWithBAt(GameServer& server, double b_mm) {
     Pair r;
     r.a = server.addAgent(makeAgent(k_stand_mm + 30'000.0, 0.0));
     r.b = server.addAgent(makeAgent(k_stand_mm - 30'000.0, 0.0));
-    for (int t = 0; t < k_tick_budget && server.match().phase != MatchPhase::k_live; ++t) {
+    for (int t = 0;
+         warmup_s == 0 && t < k_tick_budget && server.match().phase != MatchPhase::k_live; ++t) {
         server.tick();
     }
-    EXPECT_EQ(server.match().phase, MatchPhase::k_live);
+    if (warmup_s == 0) EXPECT_EQ(server.match().phase, MatchPhase::k_live);
     EXPECT_FALSE(server.state().flags.empty()) << "test setup: the MERC flag is seeded";
     server.resetAgent(r.b, makeAgent(k_stand_mm + b_mm, 0.0, r.b));
     server.resetAgent(r.a, makeAgent(k_stand_mm, 0.0, r.a));
@@ -113,6 +114,16 @@ TEST(FlagDenialSmokeTest, AGrabWithTheEnemyBeyondTheDenialRadiusRecordsNothing) 
     if (row != server.matchStats().match.rows.end()) {
         EXPECT_FALSE(row->second.closest_flag_denial.set);
     }
+}
+
+TEST(FlagDenialSmokeTest, AQualifyingGrabOutsideTheLivePhaseRecordsNoDenial) {
+    double const grab = k_flag_grab_radius_mm.numerical_value_in(mm);
+    double const denial = k_flag_denial_radius_mm.numerical_value_in(mm);
+    GameServer server(standMap(), Slice{}, 1024);
+    Pair const r = grabWithBAt(server, std::round((grab + denial) / 2.0), 600);
+    ASSERT_NE(server.match().phase, MatchPhase::k_live) << "test setup: still in warmup";
+    ASSERT_TRUE(holds(server, r.a)) << "test setup: A must grab the flag in warmup";
+    EXPECT_TRUE(server.flagDenials().empty());
 }
 
 }  // namespace

@@ -873,6 +873,7 @@ cc_test(
         "//unbound/common:vec3",
         "//unbound/game:arm_item",
         "//unbound/game:flag",
+        "//unbound/kinematics:tuning",
         "//unbound/state:agent",
         "//unbound/state:events",
         "//unbound/state:flag",
