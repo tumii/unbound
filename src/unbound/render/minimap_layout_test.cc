@@ -1380,5 +1380,204 @@ TEST(SpotPingPulseOnTest, OnPhaseCountIsDurationOverPeriod) {
     EXPECT_EQ(on_phases, k_spot_ping_duration_ns / k_spot_ping_pulse_period_ns);
 }
 
+// -- clipSegmentToConvexPolygon ----------------------------------------------------
+
+constexpr float k_clip_tol = 1e-3f;
+
+// The square (0, 0)-(100, 100) and the minimap outline of a circle of radius 100 px centred on
+// (100, 100), each in its own winding and reversed.
+std::vector<std::vector<OverviewScreenPoint>> clipSquares() {
+    std::vector<OverviewScreenPoint> const cw = square(0.0f, 0.0f, 100.0f, 100.0f);
+    return {cw, std::vector<OverviewScreenPoint>(cw.rbegin(), cw.rend())};
+}
+
+std::vector<std::vector<OverviewScreenPoint>> clipCircles() {
+    std::vector<OverviewScreenPoint> const cw = minimapFieldOutline(
+        viewOf(HudRect{0.0f, 0.0f, 200.0f, 200.0f}, 0.1, 0.0, 0.0), circleBounds(0.0, 0.0, 1000.0));
+    return {cw, std::vector<OverviewScreenPoint>(cw.rbegin(), cw.rend())};
+}
+
+bool near(OverviewScreenPoint p, OverviewScreenPoint q, float tol = k_clip_tol) {
+    return std::abs(p.x - q.x) <= tol && std::abs(p.y - q.y) <= tol;
+}
+
+double cross(OverviewScreenPoint o, OverviewScreenPoint a, OverviewScreenPoint b) {
+    return (static_cast<double>(a.x) - o.x) * (static_cast<double>(b.y) - o.y) -
+           (static_cast<double>(a.y) - o.y) * (static_cast<double>(b.x) - o.x);
+}
+
+bool strictlyInside(std::span<OverviewScreenPoint const> poly, OverviewScreenPoint p) {
+    double const sign = shoelace(poly) > 0.0 ? 1.0 : -1.0;
+    for (std::size_t i = 0; i < poly.size(); ++i) {
+        if (sign * cross(poly[i], poly[(i + 1) % poly.size()], p) <= 0.0) return false;
+    }
+    return true;
+}
+
+double distanceToBoundary(std::span<OverviewScreenPoint const> poly, OverviewScreenPoint p) {
+    double best = std::numeric_limits<double>::infinity();
+    for (std::size_t i = 0; i < poly.size(); ++i) {
+        OverviewScreenPoint const a = poly[i];
+        OverviewScreenPoint const b = poly[(i + 1) % poly.size()];
+        double const ex = static_cast<double>(b.x) - a.x;
+        double const ey = static_cast<double>(b.y) - a.y;
+        double t = ((static_cast<double>(p.x) - a.x) * ex + (static_cast<double>(p.y) - a.y) * ey) /
+                   (ex * ex + ey * ey);
+        t = std::clamp(t, 0.0, 1.0);
+        best = std::min(best, std::hypot(a.x + t * ex - p.x, a.y + t * ey - p.y));
+    }
+    return best;
+}
+
+double distanceToLine(OverviewScreenPoint a, OverviewScreenPoint b, OverviewScreenPoint p) {
+    return std::abs(cross(a, b, p)) /
+           std::hypot(static_cast<double>(b.x) - a.x, static_cast<double>(b.y) - a.y);
+}
+
+TEST(ClipSegmentToConvexPolygonTest, AWhollyInsideSegmentComesBackWhole) {
+    OverviewScreenPoint const sa{10.0f, 20.0f};
+    OverviewScreenPoint const sb{80.0f, 70.0f};
+    for (auto const& clip : clipSquares()) {
+        auto const r = clipSegmentToConvexPolygon(sa, sb, clip);
+        ASSERT_TRUE(r.has_value());
+        EXPECT_TRUE(near(r->a, sa));
+        EXPECT_TRUE(near(r->b, sb));
+    }
+    OverviewScreenPoint const ca{80.0f, 90.0f};
+    OverviewScreenPoint const cb{120.0f, 110.0f};
+    for (auto const& clip : clipCircles()) {
+        auto const r = clipSegmentToConvexPolygon(ca, cb, clip);
+        ASSERT_TRUE(r.has_value());
+        EXPECT_TRUE(near(r->a, ca));
+        EXPECT_TRUE(near(r->b, cb));
+    }
+}
+
+TEST(ClipSegmentToConvexPolygonTest, AWhollyOutsideSegmentGivesNullopt) {
+    for (auto const& clip : clipSquares()) {
+        EXPECT_FALSE(clipSegmentToConvexPolygon({150.0f, 10.0f}, {180.0f, 90.0f}, clip));
+        // Its line crosses the square, the segment does not.
+        EXPECT_FALSE(clipSegmentToConvexPolygon({-50.0f, 10.0f}, {-10.0f, 30.0f}, clip));
+    }
+    for (auto const& clip : clipCircles()) {
+        EXPECT_FALSE(clipSegmentToConvexPolygon({0.0f, 0.0f}, {20.0f, 0.0f}, clip));
+    }
+}
+
+void expectCrossingCut(std::span<OverviewScreenPoint const> clip, OverviewScreenPoint a,
+                       OverviewScreenPoint b) {
+    auto const r = clipSegmentToConvexPolygon(a, b, clip);
+    ASSERT_TRUE(r.has_value());
+    EXPECT_LE(distanceToBoundary(clip, r->a), k_clip_tol);
+    EXPECT_LE(distanceToBoundary(clip, r->b), k_clip_tol);
+    EXPECT_LE(distanceToLine(a, b, r->a), k_clip_tol);
+    EXPECT_LE(distanceToLine(a, b, r->b), k_clip_tol);
+    // `a`'s side first.
+    EXPECT_LT(std::hypot(r->a.x - a.x, r->a.y - a.y), std::hypot(r->b.x - a.x, r->b.y - a.y));
+    EXPECT_TRUE(strictlyInside(clip, {(r->a.x + r->b.x) / 2.0f, (r->a.y + r->b.y) / 2.0f}));
+}
+
+TEST(ClipSegmentToConvexPolygonTest, ACrossingSegmentIsCutAtTheEdgesAsSideFirst) {
+    for (auto const& clip : clipSquares()) {
+        expectCrossingCut(clip, {-50.0f, 50.0f}, {150.0f, 30.0f});
+        expectCrossingCut(clip, {150.0f, 30.0f}, {-50.0f, 50.0f});
+        expectCrossingCut(clip, {20.0f, -40.0f}, {70.0f, 160.0f});
+    }
+    for (auto const& clip : clipCircles()) {
+        expectCrossingCut(clip, {-20.0f, 100.0f}, {230.0f, 90.0f});
+        expectCrossingCut(clip, {170.0f, -30.0f}, {40.0f, 230.0f});
+    }
+}
+
+TEST(ClipSegmentToConvexPolygonTest, AnEndInsideIsUnchanged) {
+    for (auto const& clip : clipSquares()) {
+        auto const out = clipSegmentToConvexPolygon({50.0f, 50.0f}, {150.0f, 70.0f}, clip);
+        ASSERT_TRUE(out.has_value());
+        EXPECT_TRUE(near(out->a, {50.0f, 50.0f}));
+        EXPECT_LE(distanceToBoundary(clip, out->b), k_clip_tol);
+        auto const in = clipSegmentToConvexPolygon({150.0f, 70.0f}, {50.0f, 50.0f}, clip);
+        ASSERT_TRUE(in.has_value());
+        EXPECT_TRUE(near(in->b, {50.0f, 50.0f}));
+        EXPECT_LE(distanceToBoundary(clip, in->a), k_clip_tol);
+    }
+    for (auto const& clip : clipCircles()) {
+        auto const out = clipSegmentToConvexPolygon({100.0f, 100.0f}, {250.0f, 120.0f}, clip);
+        ASSERT_TRUE(out.has_value());
+        EXPECT_TRUE(near(out->a, {100.0f, 100.0f}));
+        EXPECT_LE(distanceToBoundary(clip, out->b), k_clip_tol);
+    }
+}
+
+TEST(ClipSegmentToConvexPolygonTest, ADegenerateSegmentIsKeptInsideAndDroppedOutside) {
+    for (auto const& clip : clipSquares()) {
+        OverviewScreenPoint const in{40.0f, 60.0f};
+        auto const r = clipSegmentToConvexPolygon(in, in, clip);
+        ASSERT_TRUE(r.has_value());
+        EXPECT_TRUE(near(r->a, in));
+        EXPECT_TRUE(near(r->b, in));
+        OverviewScreenPoint const far_out{100.01f, 50.0f};
+        EXPECT_FALSE(clipSegmentToConvexPolygon(far_out, far_out, clip));
+        OverviewScreenPoint const barely_out{100.00001f, 50.0f};
+        auto const kept = clipSegmentToConvexPolygon(barely_out, barely_out, clip);
+        ASSERT_TRUE(kept.has_value());
+        EXPECT_TRUE(near(kept->a, barely_out));
+        EXPECT_TRUE(near(kept->b, barely_out));
+    }
+}
+
+TEST(ClipSegmentToConvexPolygonTest, ASegmentAlongAnEdgeGivesItsOverlap) {
+    for (auto const& clip : clipSquares()) {
+        auto const r = clipSegmentToConvexPolygon({-20.0f, 0.0f}, {60.0f, 0.0f}, clip);
+        ASSERT_TRUE(r.has_value());
+        EXPECT_TRUE(near(r->a, {0.0f, 0.0f}));
+        EXPECT_TRUE(near(r->b, {60.0f, 0.0f}));
+    }
+}
+
+TEST(ClipSegmentToConvexPolygonTest, ASegmentTouchingOnlyAVertexGivesOneRepeatedPoint) {
+    for (auto const& clip : clipSquares()) {
+        auto const r = clipSegmentToConvexPolygon({-10.0f, 10.0f}, {10.0f, -10.0f}, clip);
+        ASSERT_TRUE(r.has_value());
+        EXPECT_TRUE(near(r->a, {0.0f, 0.0f}));
+        EXPECT_TRUE(near(r->b, {0.0f, 0.0f}));
+    }
+}
+
+TEST(ClipSegmentToConvexPolygonTest, BothWindingsGiveTheSameResult) {
+    std::vector<std::pair<OverviewScreenPoint, OverviewScreenPoint>> const segments = {
+        {{10.0f, 20.0f}, {80.0f, 70.0f}},   {{-50.0f, 50.0f}, {150.0f, 30.0f}},
+        {{50.0f, 50.0f}, {150.0f, 70.0f}},  {{-20.0f, 0.0f}, {60.0f, 0.0f}},
+        {{-10.0f, 10.0f}, {10.0f, -10.0f}}, {{150.0f, 10.0f}, {180.0f, 90.0f}},
+        {{-20.0f, 100.0f}, {230.0f, 90.0f}}};
+    for (auto const& polys : {clipSquares(), clipCircles()}) {
+        for (auto const& [sa, sb] : segments) {
+            auto const one = clipSegmentToConvexPolygon(sa, sb, polys[0]);
+            auto const other = clipSegmentToConvexPolygon(sa, sb, polys[1]);
+            ASSERT_EQ(one.has_value(), other.has_value());
+            if (!one) continue;
+            EXPECT_TRUE(near(one->a, other->a));
+            EXPECT_TRUE(near(one->b, other->b));
+        }
+    }
+}
+
+TEST(ClipSegmentToConvexPolygonTest, AViolatedPreconditionDoesNotCrash) {
+    OverviewScreenPoint const a{-10.0f, 5.0f};
+    OverviewScreenPoint const b{30.0f, 5.0f};
+    std::vector<std::vector<OverviewScreenPoint>> const bad = {
+        {},
+        {{0.0f, 0.0f}},
+        {{0.0f, 0.0f}, {10.0f, 10.0f}},
+        {{0.0f, 0.0f}, {10.0f, 0.0f}, {20.0f, 0.0f}},
+        {{0.0f, 0.0f}, {0.0f, 0.0f}, {10.0f, 0.0f}, {10.0f, 10.0f}},
+        {{0.0f, 0.0f}, {20.0f, 0.0f}, {5.0f, 5.0f}, {20.0f, 20.0f}, {0.0f, 20.0f}},
+    };
+    for (auto const& clip : bad) {
+        (void)clipSegmentToConvexPolygon(a, b, clip);
+        (void)clipSegmentToConvexPolygon(a, a, clip);
+    }
+    SUCCEED();
+}
+
 }  // namespace
 }  // namespace unbound::render
