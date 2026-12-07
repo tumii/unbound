@@ -1172,6 +1172,89 @@ TEST_F(UpdateDebrisFieldTest, AGapBeyondTheSnapTimeClearsAndSpawnsNothing) {
     EXPECT_TRUE(m_field.pieces.empty());
 }
 
+// --- debrisFieldResets ---
+
+constexpr std::int64_t k_last_ns = 9'000'000'000;
+constexpr std::uint64_t k_last_epoch = 3;
+
+bool resets(std::int64_t pose_ns) {
+    return debrisFieldResets(true, k_last_epoch, k_last_ns, k_last_epoch, pose_ns);
+}
+
+TEST(DebrisFieldResetsTest, AnUnprimedFieldResets) {
+    EXPECT_TRUE(debrisFieldResets(false, k_last_epoch, k_last_ns, k_last_epoch, k_last_ns));
+}
+
+TEST(DebrisFieldResetsTest, ADifferentEpochResets) {
+    EXPECT_TRUE(debrisFieldResets(true, k_last_epoch, k_last_ns, k_last_epoch + 1, k_last_ns));
+}
+
+TEST(DebrisFieldResetsTest, TheSamePoseDoesNotReset) { EXPECT_FALSE(resets(k_last_ns)); }
+
+TEST(DebrisFieldResetsTest, ABackwardStepUpToTheToleranceIsJitter) {
+    EXPECT_FALSE(resets(k_last_ns - k_debris_rewind_tolerance_ns));
+    EXPECT_TRUE(resets(k_last_ns - k_debris_rewind_tolerance_ns - 1));
+}
+
+TEST(DebrisFieldResetsTest, AForwardStepUpToTheSnapTimeDoesNotReset) {
+    EXPECT_FALSE(resets(k_last_ns + k_debris_snap_ns));
+    EXPECT_TRUE(resets(k_last_ns + k_debris_snap_ns + 1));
+}
+
+TEST(DebrisFieldResetsTest, TheMeasuredReplayJitterDoesNotReset) {
+    EXPECT_FALSE(resets(k_last_ns - 1'830'000));
+}
+
+// --- updateDebrisField across a tolerated backward step ---
+
+TEST_F(UpdateDebrisFieldTest, AJitterStepBackKeepsEveryPieceAndTheStoredPose) {
+    update({m_a, m_b});
+    m_now += k_frame_ns;
+    update({m_a});
+    ASSERT_FALSE(m_field.pieces.empty());
+    std::vector<DebrisPiece> const before = m_field.pieces;
+    std::int64_t const last = m_field.last_pose_ns;
+    m_now = last - 1'830'000;
+    update({m_a});
+    expectSamePieces(before, m_field.pieces);
+    EXPECT_EQ(m_field.last_pose_ns, last);
+}
+
+TEST_F(UpdateDebrisFieldTest, AfterJitterTheNextFrameStepsFromTheStoredPose) {
+    update({m_a, m_b});
+    m_now += k_frame_ns;
+    update({m_a});
+    std::int64_t const last = m_field.last_pose_ns;
+    std::vector<DebrisPiece> expected = m_field.pieces;
+    m_now = last - 1'830'000;
+    update({m_a});
+    m_now = last + 4'000'000;
+    update({m_a});
+    stepDebris(expected, m_map, 4'000'000);
+    expectSamePieces(expected, m_field.pieces);
+    EXPECT_EQ(m_field.last_pose_ns, m_now);
+}
+
+TEST_F(UpdateDebrisFieldTest, AStepBackBeyondTheToleranceDropsEveryPiece) {
+    update({m_a, m_b});
+    m_now += k_frame_ns;
+    update({m_a});
+    ASSERT_FALSE(m_field.pieces.empty());
+    m_now = m_field.last_pose_ns - k_debris_rewind_tolerance_ns - 1'000'000;
+    update({m_a});
+    EXPECT_TRUE(m_field.pieces.empty());
+}
+
+TEST_F(UpdateDebrisFieldTest, ASuitVanishingOnAJitterStepIsBornAtTheStoredPose) {
+    update({m_a, m_b});
+    std::int64_t const last = m_field.last_pose_ns;
+    m_now = last - 1'830'000;
+    update({m_a});
+    ASSERT_EQ(m_field.pieces.size(), k_pieces_per_suit);
+    for (DebrisPiece const& p : m_field.pieces) EXPECT_EQ(p.born_ns, last);
+    EXPECT_EQ(m_field.last_pose_ns, last);
+}
+
 TEST_F(UpdateDebrisFieldTest, AGapOfExactlyTheSnapTimeStillSteps) {
     update({m_a, m_b});
     m_now += k_debris_snap_ns;
