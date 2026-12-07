@@ -13,7 +13,9 @@
 # The replay is not tracked: it is read from replays/ of the main checkout, also when this runs
 # in a worktree. The captures use a config directory of their own (generated/advent/03/config,
 # written by advent_config in tools/capture/advent/config.sh: self_view = high, so the first
-# person shows weapon and body) and its killfeed HUD set (the event log with the kill feed only). Each capture opens a hidden window
+# person shows weapon and body) and its HUD sets: ego for the fast capture (the player layout in
+# the first person, the event log alone at the fixed eye), killfeed for the standing one (the
+# event log with the kill feed only). The series uses gameplay_fast.mp4. Each capture opens a hidden window
 # and needs a display. Everything is written under generated/advent/03/ of the checkout this runs
 # in.
 set -euo pipefail
@@ -33,7 +35,7 @@ advent_config "$config"
 rm -rf "$out/cap_gameplay_fast" "$out/cap_gameplay_standing"
 ./play --config-dir "$config" --replay "$replay" --capture "$out/cap_gameplay_fast" \
     --capture-from 1280330 --capture-to 1284330 \
-    --capture-track "$here/gameplay_fast.track" --capture-hud killfeed
+    --capture-track "$here/gameplay_fast.track" --capture-hud ego
 ./play --config-dir "$config" --replay "$replay" --capture "$out/cap_gameplay_standing" \
     --capture-from 1160500 --capture-to 1164700 \
     --capture-track "$here/gameplay_standing.track" --capture-hud killfeed
