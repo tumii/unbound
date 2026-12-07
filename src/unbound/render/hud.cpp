@@ -1594,7 +1594,28 @@ void drawMinimapElement(HudState const& hud_state, ColorPalette const& palette,
             drawOverviewBlastSymbol(draw_list, ImVec2(p.x, p.y), radius_px, blast.kind, alpha);
         }
 
+        for (OverviewBeam const& beam : frame.beams) {
+            float const alpha = beamTrailAlpha(beam.kind, beam.age_ns);
+            if (alpha <= 0.0f) continue;
+            render::OverviewScreenPoint a =
+                render::overviewToScreen(view, beam.start_x_mm, beam.start_y_mm);
+            render::OverviewScreenPoint b =
+                render::overviewToScreen(view, beam.end_x_mm, beam.end_y_mm);
+            if (round) {
+                std::optional<render::OverviewScreenSegment> const clipped =
+                    render::clipSegmentToConvexPolygon(a, b, outline);
+                if (!clipped.has_value()) continue;
+                a = clipped->a;
+                b = clipped->b;
+            }
+            ImU32 const color = colorU32FromSDL(
+                roundKindColor(palette, beam.owner, beam.owner_team, beam.kind), alpha);
+            draw_list->AddLine(ImVec2(a.x, a.y), ImVec2(b.x, b.y), color,
+                               render::k_overview_beam_width_px * scale);
+        }
+
         for (OverviewShot const& shot : frame.shots) {
+            if (isBeamTrailProjectile(shot.kind)) continue;
             if (round && !boundsContain(field, shot.x_mm, shot.y_mm)) continue;
             render::OverviewScreenPoint const p =
                 render::overviewToScreen(view, shot.x_mm, shot.y_mm);

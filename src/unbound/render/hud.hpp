@@ -90,7 +90,13 @@ void drawProfilePanel(HudState const& hud_state, int display_w, int display_h);
 ///   as the `MinimapViewer` (none when no row has `is_viewer`), gated on `hud_state.world_hud &&
 ///   hud_state.overview != nullptr`; a null `overview_terrain` only drops the terrain layer. When
 ///   the frame is `round`: disc background, terrain and border, and shots, blasts and structures
-///   outside the field are not drawn. The viewer's FOV wedge draws first among the agents, then
+///   outside the field are not drawn. With the element's `shots` set, each `overview->beams` entry
+///   with beamTrailAlpha(kind, age_ns) > 0 draws, after the blasts and before the shot
+///   dots, as a line from start to end (overviewToScreen), `k_overview_beam_width_px * scale`
+///   wide, in roundKindColor(palette, owner, owner_team, kind) at that alpha; on a `round`
+///   frame the line is clipped to the field outline (clipSegmentToConvexPolygon) and skipped when
+///   nothing is left. Shots whose kind is a beam kind (isBeamTrailProjectile) draw no dot.
+///   The viewer's FOV wedge draws first among the agents, then
 ///   the spot-ping rings, then every other agent's symbol over them, then the viewer's own symbol
 ///   and ring. For each `hud_state.spot_pings` entry with render::spotPingActive whose `target` is
 ///   an agent of the overview (the youngest such ping per target): a ring (on a `round` frame not
