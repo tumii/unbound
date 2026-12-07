@@ -19,6 +19,7 @@ cc_library(
         "//unbound/common:weapon",
         "//unbound/kinematics:beam_origin",
         "//unbound/kinematics:projectile",
+        "//unbound/state:events",
         "//unbound/state:projectile",
         "//unbound/state:world",
     ],
@@ -78,6 +79,7 @@ cc_library(
         "//unbound/state:agent_identity",
         "//unbound/state:agent_presentation",
         "//unbound/state:debug",
+        "//unbound/state:events",
         "//unbound/state:world",
     ],
 )

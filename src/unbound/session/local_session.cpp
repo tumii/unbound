@@ -645,7 +645,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                 server.tick(&step_timing, &server_debug);
                 app::recordStepTiming(step_timing);
             }
-            session_view.observeRounds(server.state());
+            session_view.observeRounds(server.state(), server.events().fires);
             session_view.setAgentDebug(std::move(server_debug));
         }
         for (ChatLine const& line : server.spotLines()) {

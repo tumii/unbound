@@ -12,7 +12,7 @@
 
 namespace unbound {
 
-void RoundLedger::observe(WorldState const& world) {
+void RoundLedger::observe(WorldState const& world, std::span<FireEvent const> fires) {
     std::set<std::uint64_t> present;
     for (ProjectileState const& p : world.projectiles) {
         if (projectileBody(p) == weapon::ProjectileType::k_flag) continue;
@@ -33,10 +33,14 @@ void RoundLedger::observe(WorldState const& world) {
         auto [it, inserted] = m_tracked.try_emplace(p.spawn.id);
         if (inserted) {
             it->second.weapon = p.spawn.weapon;
-            it->second.muzzle = isBeamProjectile(projectileBody(p))
-                                    ? beamFireOrigin(p.live.prev_position, p.live.velocity,
-                                                     p.spawn.spawn_timestamp, world.tick)
-                                    : p.live.prev_position;
+            it->second.muzzle = p.live.prev_position;
+            if (isBeamProjectile(projectileBody(p))) {
+                auto const fire = std::ranges::find(fires, p.spawn.id, &FireEvent::projectile_id);
+                it->second.muzzle = fire != fires.end()
+                                        ? fire->position
+                                        : beamFireOrigin(p.live.prev_position, p.live.velocity,
+                                                         p.spawn.spawn_timestamp, world.tick);
+            }
             it->second.spawn_tick = p.spawn.spawn_timestamp;
             it->second.owner = p.spawn.owner;
             it->second.owner_team = p.spawn.owner_team;

@@ -22,6 +22,7 @@
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/debug.hpp"
+#include "unbound/state/events.hpp"
 #include "unbound/state/world.hpp"
 
 // The SessionViewBuilder the three thread mains fill and publish as one SessionView
@@ -117,7 +118,9 @@ class SessionViewBuilder {
     ///   round's end point is its last position before the hit, never a predicted overshoot.
     /// \pre As `RoundLedger::observe`: `world.tick` is not earlier than the previous call's since
     ///   the last `resetRounds`.
-    void observeRounds(WorldState const& world);
+    ///   `fires` are the fire events of the step that produced `world`, passed on to
+    ///   `RoundLedger::observe` (the host and server pass theirs; empty elsewhere).
+    void observeRounds(WorldState const& world, std::span<FireEvent const> fires = {});
     /// \brief RoundLedger::addEnded for each of `rounds`, in order.
     void addEndedRounds(std::span<EndedRound const> rounds);
     /// \brief `RoundLedger::reset` on the builder's ledger (map change, world reset, reconnect)
