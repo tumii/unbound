@@ -41,6 +41,7 @@ test_suite(
         "//src/unbound/visibility:knowledge_performance_test",
         "//src/unbound/world:region_test",
         "//tools/arm_layout:layout_search_test",
+        "//tools/capture/advent:assemble_smoke_test",
         "//tools/capture:mux_smoke_test",
         "//tools/clip_edit:edit_smoke_test",
         "//tools/route_search:route_search_out_test",
