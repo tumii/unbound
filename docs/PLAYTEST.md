@@ -1681,6 +1681,7 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
     - Correct: the award list and the player rows both stay readable; the rows scroll rather than overlap the awards.
     - Wrong: award lines clipped off the window or covering the table.
   - Over-corrected: denials awarded for enemies clearly walking away or 5 m off.
+- P-MOD-90 Denial line in the event log (listen host + one joiner, 1280x720 and 1920x1080; unphotographed: the scene viewer cannot stage the event log): repeat P-MOD-89 (a) and (c). Correct: right after "<joiner> grabbed [MERC FLAG]" the log shows "(N ms) <joiner> denied <host> [MERC FLAG]" in green on the joiner's screen and red on the host's; after the clutch return "(N ms) <host> saved [<TEAM> FLAG] from <joiner>". The line fits the log width at 720p with two 16-character names (a left clip may remove the "(N ms)" part first). Wrong: no line, a line for a far-away return, colours swapped.
 - P-MOD-16 Tutorial map step (continue after P-MOD-15's leg E):
   - The map step appears. Press M: the real spawn screen opens and stays up; the 2D start spots read closed, the roof spot and pillars A-D open (Wrong: the screen flashes and closes; a closed spot accepts a click).
   - The spawn screen shows no team buttons, no "Auto", no "F8: spectate", and no "CHOOSE YOUR TEAM" prompt; F1-F5 and F8 do nothing.
@@ -2023,6 +2024,13 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   4. Left: the replay jumps back 5 s; the camera does not strafe.
   5. Top view (Keypad 0), W: free fly from the top-view pose.
   6. Local play, debug spectate (F5): W still drives your body in a follow; free fly (F6) flies with the same keys.
+- P-REP-41 Advent 03 lance renders and video 3: watch `generated/advent/03/gameplay_standing.mp4` (the default), `gameplay_fast.mp4` and the assembled `generated/advent/final/03.mp4` (rebuild the renders with `tools/capture/advent/03/gameplay.sh`, then `python3 tools/capture/advent/assemble.py 03`, from the main checkout; needs a display).
+  - Correct, standing: tumi's first person jumping and diving onto the standing hendrik, a level side view, the lance strike at quarter speed, the kill feed line, hendrik crumpling in place, back to normal speed; the join fade lands on the settled body.
+  - Fast (the alternative): imot's first person skiing fast across drop, the side view, the strike on tumi; it ends about 100 ms after the kill because of the respawn ghost (ISSUE 26-12-06-17), so the join fade covers the strike.
+  - Wrong: the victim sliding away from the kill point after the strike, a second victim figure, the camera inside terrain, the killer out of frame at the strike.
+  - Over-corrected: the slow part so long that nothing moves for more than a second.
+  - Known on standing: hendrik's flag and weapon vanish at the strike (ISSUE 26-12-06-17); two stale "k'ed out" lines sit in the kill feed throughout.
+  - To switch, set `tools/capture/advent/series.json` `"03"` `"sections"` `"gameplay"` and re-run `assemble.py 03`.
 - P-REP-42 Advent 03 feature: watch `generated/advent/03/feature.mp4` (rebuild with `tools/capture/advent/03/feature.sh` from the main checkout; needs a display).
   - Correct:
     - dangerous crossing: the light flies into the flag house toward the camera and grabs while the heavy stands in the right-hand side bay; the heavy fires, the blast throws the light into the back wall of the left-hand bay, it dies and drops the flag;

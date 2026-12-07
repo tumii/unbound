@@ -757,6 +757,7 @@ struct MatchBannerViewer {
     std::uint8_t team_id = 0;
 };
 
+/// \todo ISSUE 26-12-07-07 matchBannerFor's Doxygen does not say the feed kinds raise no banner
 /// \brief The banner `event` shows `viewer`, or a `k_none` banner when that event is not this
 ///   viewer's business (someone else's promotion or elimination).
 /// \detail k_overtime shows "OVERTIME" in `k_banner_alert_color` to every viewer (own team,

@@ -29,6 +29,7 @@ SECTIONS = ("feature", "gameplay", "shenanigans")
 OUTPUT = {"width": 1920, "height": 1080, "fps": 60, "crf": 18}
 
 USAGE = "usage: assemble.py NN [--sections DIR] [--work DIR] [--out FILE] [--dry-run]"
+# ISSUE 26-12-07-06 assemble.py always reads the committed series.json
 SERIES_PATH = pathlib.Path(__file__).resolve().parent / "series.json"
 REPO = pathlib.Path(__file__).resolve().parents[3]
 TIMING_KEYS = ("logo_ms", "title_ms", "ad_ms", "fade_ms")
