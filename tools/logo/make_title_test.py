@@ -206,6 +206,25 @@ class TitleSvgTest(unittest.TestCase):
         self.assertEqual(str(cm.exception), "unsupported character 'G'")
 
 
+class LineHelpersTest(unittest.TestCase):
+    def test_line_box_and_line_svg_are_public(self):
+        self.assertTrue(callable(t.line_box))
+        self.assertTrue(callable(t.line_svg))
+        self.assertFalse(hasattr(t, "_line_box"))
+        self.assertFalse(hasattr(t, "_line_svg"))
+
+    def test_line_box_keys_and_edges(self):
+        x, baseline, scale, total = 100.0, 500.0, 2.5, 40.0
+        box = t.line_box(x, baseline, scale, total)
+        self.assertEqual(set(box), {"x", "baseline", "left", "right", "top", "bottom"})
+        self.assertAlmostEqual(box["x"], x)
+        self.assertAlmostEqual(box["baseline"], baseline)
+        self.assertAlmostEqual(box["left"], x - make_logo.STROKE / 2 * scale)
+        self.assertAlmostEqual(box["right"], x + (total + make_logo.STROKE / 2) * scale)
+        self.assertAlmostEqual(box["top"], baseline + t.BOX_TOP * scale)
+        self.assertAlmostEqual(box["bottom"], baseline + t.BOX_BOTTOM * scale)
+
+
 class MainTest(unittest.TestCase):
     def run_main(self, argv):
         err = io.StringIO()
