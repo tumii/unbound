@@ -569,11 +569,12 @@ void requireSummary(bool ok) {
     if (!ok) throw std::runtime_error("net message: bad match summary");
 }
 
-/// \brief The eight highlights of a MatchStatsRow, in declaration order.
-std::array<StatHighlight*, 8> highlightsOf(MatchStatsRow& row) {
-    return {&row.fastest_grab,        &row.slowest_grab,      &row.quickest_conversion,
-            &row.longest_conversion,  &row.longest_pass,      &row.longest_midair_hit,
-            &row.longest_midair_kill, &row.best_damage_window};
+/// \brief The ten highlights of a MatchStatsRow, in declaration order.
+std::array<StatHighlight*, 10> highlightsOf(MatchStatsRow& row) {
+    return {&row.fastest_grab,         &row.slowest_grab,       &row.quickest_conversion,
+            &row.longest_conversion,   &row.longest_pass,       &row.longest_midair_hit,
+            &row.longest_midair_kill,  &row.best_damage_window, &row.closest_flag_denial,
+            &row.closest_clutch_return};
 }
 
 /// \todo ISSUE 26-11-17-11 Role scoring doc leftovers
