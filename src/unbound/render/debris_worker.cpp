@@ -93,20 +93,20 @@ std::vector<DebrisPiece> const& DebrisWorker::update(std::span<DebrisSuit const>
                                                      std::span<Explosion const> explosions,
                                                      std::int64_t pose_ns,
                                                      std::uint64_t round_epoch) {
-    auto const remember = [&] {
+    auto const remember = [&](std::int64_t stored_pose_ns) {
         m_seen.clear();
         for (DebrisSuit const& suit : suits)
             m_seen.insert_or_assign(suit.state.spawn.agent_id, suit);
-        m_last_pose_ns = pose_ns;
+        m_last_pose_ns = stored_pose_ns;
         m_round_epoch = round_epoch;
     };
-    if (!m_primed || round_epoch != m_round_epoch || pose_ns < m_last_pose_ns ||
-        pose_ns - m_last_pose_ns > k_debris_snap_ns) {
+    if (debrisFieldResets(m_primed, m_round_epoch, m_last_pose_ns, round_epoch, pose_ns)) {
         resetAt(pose_ns);
-        remember();
+        remember(pose_ns);
         m_primed = true;
         return m_drawn;
     }
+    pose_ns = std::max(pose_ns, m_last_pose_ns);
     for (auto const& [agent_id, suit] : m_seen) {
         bool const still_drawn = std::ranges::any_of(
             suits, [id = agent_id](DebrisSuit const& s) { return s.state.spawn.agent_id == id; });
@@ -146,7 +146,7 @@ std::vector<DebrisPiece> const& DebrisWorker::update(std::span<DebrisSuit const>
         m_drawn.push_back(debrisAt(piece, pose_ns - piece.born_ns));
     }
     expireAndCap(m_drawn, pose_ns);
-    remember();
+    remember(pose_ns);
     return m_drawn;
 }
 
