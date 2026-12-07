@@ -1,4 +1,4 @@
 # Spot an enemy, laser scene: the medium turns onto the skiing light and its wrist laser spots it (mark 45030).
-# A fixed eye 3.5 m behind and 2.5 m above the medium, looking at the light at the mark; slowed to half round the mark.
-pose    @44300 eye 138488,-117828,28539 at 116681,-62925,11101 fov 70
+# Over the medium's right shoulder: 3.5 m behind and 2.5 m to the right of it, 2.5 m above its feet, looking at the light at the mark, so the light and the beam pass left of the medium; slowed to half round the mark.
+pose    @44300 eye 140812,-116906,28539 at 116681,-62925,11101 fov 70
 speed   @44800 50 ramp 100
