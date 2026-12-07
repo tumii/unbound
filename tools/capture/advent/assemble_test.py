@@ -24,8 +24,9 @@ ASSET_NAMES = ("logo_from", "logo", "title_1", "title_2", "title_3", "ad")
 def valid_series():
     return {
         "timing": {"logo_ms": 2000, "logo_hold_ms": 300, "logo_fade_ms": 1000, "title_ms": 1500,
-                   "ad_ms": 2500, "fade_ms": 300},
-        "ad": {"text": "coming soon", "tagline": ""},
+                   "ad_ms": 4000, "fade_ms": 300},
+        "ad": {"heading": "Unbound", "lines": ["stay tuned in 2013.", "more soon."],
+               "signature": "- tumi"},
         "videos": {"02": {"logo_from": "core.effect", "titles": ["a", "b", "c"]}},
     }
 
@@ -532,7 +533,7 @@ class MainTest(unittest.TestCase):
         self.assertEqual(first[first.index("--color") + 1], token)
         self.assertEqual(second[second.index("--still") + 1], str(self.work.resolve() / "logo.png"))
         self.assertNotIn("--color", second)
-        self.assertEqual(names[2:6], ["make_title.py"] * 4)
+        self.assertEqual(names[2:6], ["make_title.py"] * 3 + ["make_ad.py"])
         self.assertIn(str(self.work.resolve() / "ad.png"), tools[5])
 
     def video_with_gameplay_file(self):
