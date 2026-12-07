@@ -120,6 +120,7 @@ void appendLine(std::string* out, std::string const& line) {
 }  // namespace
 
 std::string sceneConfigDir() {
+    // ISSUE 26-12-08-06 the scene viewer cannot show colour-scheme or side tints
     if (char const* env_dir = std::getenv("UNBOUND_CONFIG_DIR");
         env_dir != nullptr && env_dir[0] != '\0') {
         return env_dir;

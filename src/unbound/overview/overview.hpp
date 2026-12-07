@@ -75,6 +75,7 @@ struct OverviewBlast {
     std::int32_t y_mm = 0;
     std::int32_t radius_mm = 0;
     std::int64_t age_ns = 0;
+    // ISSUE 26-12-08-07 the OverviewBlast::kind doc says shot dots use colorForProjectileKind
     /// The body of the blast's source weapon (`weapon::projectile(Explosion::source_weapon)`), so
     /// the ring draws in that projectile's colour -- the same colorForProjectileKind lookup a
     /// shot's dot uses.
