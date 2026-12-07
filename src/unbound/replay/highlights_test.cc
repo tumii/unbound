@@ -96,6 +96,17 @@ struct Scene {
         e.winner_team = 1;
         matchEvent(t, e);
     }
+    void flagDenial(std::int64_t t, std::uint64_t actor, std::uint64_t denied, std::uint8_t detail,
+                    std::int32_t margin_ms) {
+        MatchEventData e;
+        e.kind = MatchEventKind::k_flag_denial;
+        e.subject_agent = actor;
+        e.other_agent = denied;
+        e.winner_team = 1;
+        e.detail = detail;
+        e.value = margin_ms;
+        matchEvent(t, e);
+    }
     void gameEvent(std::int64_t t, NetEventKind kind, std::uint64_t owner, std::uint64_t id,
                    weapon::WeaponType w, Vec3Point<ExactLength> const& position) {
         NetGameEvent e;
@@ -216,6 +227,34 @@ TEST(HighlightKindTokenTest, EachKindHasItsToken) {
     EXPECT_EQ(highlightKindToken(HighlightKind::k_capture), "capture");
     EXPECT_EQ(highlightKindToken(HighlightKind::k_multi_kill), "multi_kill");
     EXPECT_EQ(highlightKindToken(HighlightKind::k_long_pass), "long_pass");
+    EXPECT_EQ(highlightKindToken(HighlightKind::k_flag_denial), "flag_denial");
+    EXPECT_EQ(highlightKindToken(HighlightKind::k_clutch_return), "clutch_return");
+}
+
+bool endsWith(std::string const& s, std::string const& tail) {
+    return s.size() >= tail.size() && s.compare(s.size() - tail.size(), tail.size(), tail) == 0;
+}
+
+TEST(FormatHighlightLineTest, AFlagDenialLineEndsWithExactAndItsMargin) {
+    Highlight h;
+    h.kind = HighlightKind::k_flag_denial;
+    h.time = at(3 * k_s);
+    h.start = at(1 * k_s);
+    h.subject = 2;
+    h.other = 5;
+    h.margin_ms = 120;
+    std::string const line = formatHighlightLine(h);
+    EXPECT_EQ(line.rfind("highlight kind=flag_denial ", 0), 0u) << line;
+    EXPECT_TRUE(endsWith(line, " exact=yes margin_ms=120")) << line;
+}
+
+TEST(FormatHighlightLineTest, AClutchReturnLineUsesItsTokenAndEndsWithItsMargin) {
+    Highlight h;
+    h.kind = HighlightKind::k_clutch_return;
+    h.margin_ms = 7;
+    std::string const line = formatHighlightLine(h);
+    EXPECT_EQ(line.rfind("highlight kind=clutch_return ", 0), 0u) << line;
+    EXPECT_TRUE(endsWith(line, " exact=yes margin_ms=7")) << line;
 }
 
 TEST(FormatHighlightLineTest, AMidairKillLineHasTheFieldsInOrderWithOneDecimalFloats) {
@@ -564,7 +603,107 @@ TEST(FindHighlightsTest, ACaptureIsOneHighlight) {
     EXPECT_TRUE(all[0].exact);
 }
 
+// ---------------------------------------------------------------- findHighlights: flag denials
+
+TEST(FindHighlightsTest, AFlagDenialEventOfDetailZeroIsOneFlagDenial) {
+    Scene s = duel();
+    std::int64_t const t = 5 * k_s;
+    s.flagDenial(t, k_shooter, k_target, 0, 120);
+    std::vector<Highlight> const all = s.highlights();
+    ASSERT_EQ(all.size(), 1u);
+    Highlight const& h = all[0];
+    EXPECT_EQ(h.kind, HighlightKind::k_flag_denial);
+    EXPECT_QUANTITY_EQ(h.time, at(t));
+    EXPECT_QUANTITY_EQ(h.start, at(t - k_flag_denial_lead_ns));
+    EXPECT_EQ(h.subject, k_shooter);
+    EXPECT_EQ(h.other, k_target);
+    EXPECT_EQ(h.margin_ms, 120);
+    EXPECT_EQ(h.distance_mm, 0);
+    EXPECT_EQ(h.count, 1);
+    EXPECT_TRUE(h.exact);
+}
+
+TEST(FindHighlightsTest, AFlagDenialEventOfDetailOneIsOneClutchReturn) {
+    Scene s = duel();
+    std::int64_t const t = 6 * k_s;
+    s.flagDenial(t, k_target, k_shooter, 1, 45);
+    std::vector<Highlight> const all = s.highlights();
+    ASSERT_EQ(all.size(), 1u);
+    Highlight const& h = all[0];
+    EXPECT_EQ(h.kind, HighlightKind::k_clutch_return);
+    EXPECT_QUANTITY_EQ(h.time, at(t));
+    EXPECT_QUANTITY_EQ(h.start, at(t - k_flag_denial_lead_ns));
+    EXPECT_EQ(h.subject, k_target);
+    EXPECT_EQ(h.other, k_shooter);
+    EXPECT_EQ(h.margin_ms, 45);
+    EXPECT_EQ(h.distance_mm, 0);
+    EXPECT_EQ(h.count, 1);
+    EXPECT_TRUE(h.exact);
+}
+
+// decodeMatchEvent rejects a k_flag_denial detail above 1, and findHighlights skips a datagram
+// that fails to decode, so a recorded detail 7 gives no highlight rather than a k_flag_denial.
+TEST(FindHighlightsTest, AFlagDenialEventOfAnUndecodableDetailIsSkipped) {
+    Scene s = duel();
+    s.flagDenial(5 * k_s, k_shooter, k_target, 7, 300);
+    s.flagDenial(6 * k_s, k_shooter, k_target, 0, 300);
+    std::vector<Highlight> const all = s.highlights();
+    ASSERT_EQ(all.size(), 1u);
+    EXPECT_EQ(all[0].kind, HighlightKind::k_flag_denial);
+    EXPECT_QUANTITY_EQ(all[0].time, at(6 * k_s));
+}
+
+TEST(FindHighlightsTest, AFlagDenialKeepsAnOtherOfZero) {
+    Scene s = duel();
+    s.flagDenial(5 * k_s, k_shooter, 0, 0, 10);
+    std::vector<Highlight> const all = s.highlights();
+    ASSERT_EQ(all.size(), 1u);
+    EXPECT_EQ(all[0].subject, k_shooter);
+    EXPECT_EQ(all[0].other, 0u);
+}
+
+TEST(FindHighlightsTest, AFlagDenialCloserThanTheLeadToTheStartIsClampedToTheReplayStart) {
+    Scene s = duel();
+    s.first_ns = 400 * k_ms;
+    std::int64_t const t = s.first_ns + k_flag_denial_lead_ns - k_step_ns;
+    s.flagDenial(t, k_shooter, k_target, 1, 50);
+    std::vector<Highlight> const all = s.highlights();
+    ASSERT_EQ(all.size(), 1u);
+    EXPECT_QUANTITY_EQ(all[0].time, at(t));
+    EXPECT_QUANTITY_EQ(all[0].start, at(s.first_ns));
+}
+
+TEST(FindHighlightsTest, EveryFlagDenialEventGivesOneHighlight) {
+    Scene s = duel();
+    s.flagDenial(3 * k_s, k_shooter, k_target, 0, 10);
+    s.flagDenial(7 * k_s, k_target, k_shooter, 1, 20);
+    std::vector<Highlight> const all = s.highlights();
+    ASSERT_EQ(all.size(), 2u);
+    EXPECT_EQ(all[0].kind, HighlightKind::k_flag_denial);
+    EXPECT_EQ(all[1].kind, HighlightKind::k_clutch_return);
+}
+
+TEST(FindHighlightsTest, AFileWithoutFlagDenialEventsHasNoDenialKinds) {
+    Scene s = duel();
+    s.capture(4 * k_s, k_shooter);
+    s.kill(6 * k_s, k_shooter, k_target, true, 25'000);
+    std::vector<Highlight> const all = s.highlights();
+    EXPECT_FALSE(all.empty());
+    EXPECT_TRUE(ofKind(all, HighlightKind::k_flag_denial).empty());
+    EXPECT_TRUE(ofKind(all, HighlightKind::k_clutch_return).empty());
+}
+
 // ---------------------------------------------------------------- findHighlights: order
+
+TEST(FindHighlightsTest, ACaptureAndAFlagDenialAtOneTimeFollowEnumOrder) {
+    Scene s = duel();
+    s.flagDenial(4 * k_s, k_target, k_shooter, 0, 90);
+    s.capture(4 * k_s, k_shooter);
+    std::vector<Highlight> const all = s.highlights();
+    ASSERT_EQ(all.size(), 2u);
+    EXPECT_EQ(all[0].kind, HighlightKind::k_capture);
+    EXPECT_EQ(all[1].kind, HighlightKind::k_flag_denial);
+}
 
 TEST(FindHighlightsTest, HighlightsAreOrderedByTimeThenKind) {
     Scene s = duel();
