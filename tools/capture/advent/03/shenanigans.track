@@ -1,0 +1,5 @@
+# Drop replay 12-02 21:46, agent 0 (imot) does donuts round the small orb at (-64.98, -178.54, 9.05) m; the rope lets go between 1577380 and 1577480 and imot is flung north at about 44 m/s.
+# A fixed eye 23 m east-south-east of the orb aimed just below its centre, turning to imot at the release, then a trailing orbit with a fixed world offset behind the flight direction (-17, 39).
+pose    @1574000 eye -42000,-186500,15000 at -64984,-178542,8000 fov 65
+look_at @1577460 smooth 300 0 eye -42000,-186500,15000 fov 65
+orbit   @1578000 smooth 600 0 radius 14000 height 5000 rate 0 phase 294 fov 70
