@@ -20,8 +20,8 @@ enum class TimelineMarkerKind : std::uint8_t {
     k_capture,
     k_multi_kill,
     k_long_pass,
-    k_flag_denial
-};  ///< k_flag_denial: both denial kinds
+    k_flag_denial  ///< both flag denial kinds
+};
 
 /// \brief One highlight on the replay timeline. Times are recording ns, the clock of
 ///   PlaybackView::position_ns.
