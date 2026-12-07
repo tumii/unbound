@@ -36,6 +36,7 @@ CLIP_KEYS = (
 )
 IMAGE_FORBIDDEN = ("in_ms", "out_ms", "audio", "speed_percent")
 TRANSITIONS = ("fade", "black")
+# ISSUE 26-12-07-02 The fade-through-black join snaps the outgoing clip to black
 XFADE_TRANSITION = {"fade": "fade", "black": "fadeblack"}
 SPEED_MIN = 100
 SPEED_MAX = 10000
