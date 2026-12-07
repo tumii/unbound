@@ -1,0 +1,9 @@
+# Scripted protector scene on ubd_drop (gameplay.sh): the turret at (78494, 38781, 2753) shoots
+# down discs fired at 1500, 2400 and 3300; the first bursts at (80460, 46700, 5170) at 1720.
+# A fixed eye 17 m east of the turret, beside its line of fire, looks west between turret and
+# first burst: turret centre, the burst right, the medium left. Then the medium's first person to
+# the kill at 6050 and 1.75 s of the kill feed.
+pose    @1100 eye 100000,38000,8000 at 81000,38700,4000 fov 70
+speed   @1500 50 ramp 100
+speed   @1850 100 ramp 100
+pov     @4400 2

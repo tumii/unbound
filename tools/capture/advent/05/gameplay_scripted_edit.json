@@ -1,0 +1,6 @@
+{
+  "output": {"width": 1920, "height": 1080, "fps": 60, "crf": 18},
+  "clips": [
+    {"file": "../../../../generated/advent/05/gameplay_scripted_raw.mp4", "in_ms": 100, "out_ms": 7030, "audio": true}
+  ]
+}
