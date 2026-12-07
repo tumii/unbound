@@ -150,6 +150,10 @@ class RemoteProjectileReconstructor {
     ///   Every other round is published exactly as stepped.
     /// \detail A round whose fire tick is after `now_tick` is in `projectiles()` unstepped at its
     ///   fire position (`position == prev_position ==` the `k_fire` position, `n = 0`).
+    /// \detail A round's `spawn.owner_team` is set when it is first published: the `spawn.team_id`
+    ///   of the agent in `agents` whose `spawn.agent_id` equals its `spawn.owner`, else 0; it is
+    ///   kept after. A round that ends unseen in the step call that would first publish it gets
+    ///   its team the same way, and its `unseenEnded()` entry carries it.
     void step(TickPoint now_tick, GameMap const& map, MovementConstraint const& constraint,
               std::vector<DeployableState> const& deployables,
               std::vector<PlayerState> const& agents,
@@ -176,8 +180,8 @@ class RemoteProjectileReconstructor {
     /// \brief The rounds removed since the previous step() call (by ingest or by this step) that no
     ///   step() ever published, in removal order; replaced by every step(). Never a beam kind.
     ///   Empty before the first step() and after reset().
-    /// \detail Each entry's `id`, `weapon`, `owner` and `owner_team` are the round's spawn's (the
-    ///   `k_fire` event carries no team, so `owner_team` is 0), `muzzle` and `spawn_tick` the
+    /// \detail Each entry's `id`, `weapon`, `owner` and `owner_team` are the round's spawn's
+    ///   (`owner_team` resolved from `agents` as step() documents), `muzzle` and `spawn_tick` the
     ///   `k_fire` event's position and tick, `end_position` and `end_tick` its last stepped state's
     ///   position and tick (including the step in which it hit a solid or outlived its lifetime),
     ///   or the muzzle and the fire tick when it was never stepped.

@@ -1620,8 +1620,10 @@ void drawMinimapElement(HudState const& hud_state, ColorPalette const& palette,
             if (round && !boundsContain(field, shot.x_mm, shot.y_mm)) continue;
             render::OverviewScreenPoint const p =
                 render::overviewToScreen(view, shot.x_mm, shot.y_mm);
-            drawOverviewShotSymbol(draw_list, ImVec2(p.x, p.y),
-                                   render::k_overview_shot_radius_px * scale, shot.kind);
+            drawOverviewShotSymbol(
+                draw_list, ImVec2(p.x, p.y), render::k_overview_shot_radius_px * scale,
+                colorU32FromSDL(roundKindColor(palette, shot.owner, shot.owner_team, shot.kind),
+                                1.0f));
         }
     }
 
@@ -2690,9 +2692,8 @@ void drawMonospaced(ImDrawList* draw_list, ImVec2 top_left, float font_px, std::
     }
 }
 
-void drawOverviewShotSymbol(ImDrawList* draw_list, ImVec2 center, float radius_px,
-                            weapon::ProjectileType kind) {
-    draw_list->AddCircleFilled(center, radius_px, colorU32FromPalette(projectileHue(kind), 1.0f));
+void drawOverviewShotSymbol(ImDrawList* draw_list, ImVec2 center, float radius_px, ImU32 color) {
+    draw_list->AddCircleFilled(center, radius_px, color);
 }
 
 void drawOverviewBlastSymbol(ImDrawList* draw_list, ImVec2 center, float radius_px,

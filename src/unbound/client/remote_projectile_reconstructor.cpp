@@ -121,6 +121,13 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
     m_detonations.clear();
     m_unseen.clear();
 
+    for (Tracked& t : m_tracked) {
+        if (t.published) continue;
+        auto const owner = std::ranges::find_if(
+            agents, [&](PlayerState const& a) { return a.spawn.agent_id == t.state.spawn.owner; });
+        t.state.spawn.owner_team = owner == agents.end() ? 0 : owner->spawn.team_id;
+    }
+
     auto const report_unseen = [&](Tracked const& t) {
         if (t.published) return;
         bool const stepped = t.stepped_to >= t.state.spawn.spawn_timestamp;

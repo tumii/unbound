@@ -1466,8 +1466,11 @@ class Renderer3d final : public Renderer {
         for (OverviewShot const& shot : frame.shots) {
             std::optional<ImVec2> const p = project(shot.x_mm, shot.y_mm);
             if (!p) continue;
-            drawOverviewShotSymbol(draw_list, *p, render::k_overview_shot_radius_px * scale,
-                                   shot.kind);
+            SDL_FColor const color =
+                roundKindColor(palette, shot.owner, shot.owner_team, shot.kind);
+            drawOverviewShotSymbol(
+                draw_list, *p, render::k_overview_shot_radius_px * scale,
+                ImGui::ColorConvertFloat4ToU32(ImVec4(color.r, color.g, color.b, 1.0f)));
         }
 
         // Every stand's contour first, then every flag's filled pennant -- at home the two

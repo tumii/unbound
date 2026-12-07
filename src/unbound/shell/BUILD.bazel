@@ -1511,8 +1511,13 @@ cc_test(
     deps = [
         ":color_settings",
         "//src/unbound/config",
+        "//src/unbound/world:color_palette",
         "//src/unbound/world:color_scheme",
+        "//src/unbound/world:team_palette",
         "//unbound/common:color",
+        "//unbound/common:projectile_palette",
+        "//unbound/common:weapon",
+        "//unbound/game:game_mode",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
