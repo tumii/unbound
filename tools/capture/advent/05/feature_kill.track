@@ -1,5 +1,6 @@
-# feature_kill.track: 6 m beyond the light along the shot (+x), 2 m to its +y side, 2.5 m above
-# its roof, looking at it; the medium far behind it; quarter speed over both bolt hits.
-pose    @1700 eye 190957,-309091,62100 at 184957,-311091,60500 fov 60
+# feature_kill.track: on the +x roof, 6 m in front of the light (toward the medium), 13.5 m to its
+# +y side and 3 m above its roof: the light's front three-quarter on the left through its reload,
+# the medium at mid height on the right; quarter speed over both bolt hits.
+pose    @1700 eye 178957,-297591,62600 at 174000,-311750,60200 fov 100
 speed   @1800 25 ramp 100
 speed   @2150 100 ramp 100
