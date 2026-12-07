@@ -90,8 +90,11 @@ def load_series(path):
     the first five positive ints, checked in that order ("timing: <key> must be a positive
     integer"); then 0 <= fade_ms < min(logo_ms, title_ms, ad_ms) (the existing message); then
     logo_hold_ms + logo_fade_ms + fade_ms < logo_ms, else "timing: logo_hold_ms + logo_fade_ms +
-    fade_ms must be below logo_ms". "ad" {text: non-empty string, tagline: string, may be
-    empty}; "videos": a non-empty object whose keys are two decimal digits, each {logo_from: one
+    fade_ms must be below logo_ms". "ad" {heading: non-empty string; lines: a non-empty list of
+    non-empty strings; signature: string, may be empty}, checked in that order with "ad: heading
+    must be a non-empty string", "ad: lines must be a non-empty list of non-empty strings", "ad:
+    signature must be a string"; the former keys give "ad: unknown key 'text'" / "ad: unknown key
+    'tagline'". "videos": a non-empty object whose keys are two decimal digits, each {logo_from: one
     of LOGO_FROM, titles: a list of exactly 3 non-empty strings, and optionally sections: an
     object (may be empty) whose keys are
     names of SECTIONS and whose values are file names -- a non-empty string containing neither
@@ -106,8 +109,9 @@ def load_series(path):
     not an object gives
     "videos.<NN>: sections must be an object"; a bad file name gives "videos.<NN>.sections:
     <name> must be a file name ending in .mp4". A bad video key gives "videos: key '<key>' must
-    be two decimal digits"; an empty "videos" gives "videos: must not be empty". Title text is
-    not checked against the alphabet here (make_title refuses it at render time)."""
+    be two decimal digits"; an empty "videos" gives "videos: must not be empty". Title and ad
+    text are not checked against the alphabet here (make_title and make_ad refuse it at render
+    time)."""
     try:
         text = pathlib.Path(path).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as error:
@@ -136,11 +140,15 @@ def load_series(path):
 
     ad = series["ad"]
     _check_object(ad, "ad")
-    _check_keys(ad, "ad", ("text", "tagline"))
-    if not isinstance(ad["text"], str) or not ad["text"]:
-        raise SeriesError("ad: text must be a non-empty string")
-    if not isinstance(ad["tagline"], str):
-        raise SeriesError("ad: tagline must be a string")
+    _check_keys(ad, "ad", ("heading", "lines", "signature"))
+    if not isinstance(ad["heading"], str) or not ad["heading"]:
+        raise SeriesError("ad: heading must be a non-empty string")
+    lines = ad["lines"]
+    if (not isinstance(lines, list) or not lines
+            or not all(isinstance(line, str) and line for line in lines)):
+        raise SeriesError("ad: lines must be a non-empty list of non-empty strings")
+    if not isinstance(ad["signature"], str):
+        raise SeriesError("ad: signature must be a string")
 
     videos = series["videos"]
     _check_object(videos, "videos")
@@ -294,7 +302,7 @@ def main(argv):
     r"""\brief The command line; returns the exit code.
     \detail argv = [NN] [--sections DIR] [--work DIR] [--out FILE] [--dry-run]. Exit codes:
     0 done (or the dry run printed); 1 an external tool failed (ffprobe, make_logo_anim,
-    make_title, edit.py; its stderr is passed through and "assemble: <tool> failed" printed);
+    make_title, make_ad, edit.py; its stderr is passed through and "assemble: <tool> failed" printed);
     2 a bad command line ("usage: assemble.py NN [--sections DIR] [--work DIR] [--out FILE]
     [--dry-run]"), a SeriesError, or NN not in videos ("assemble: no video NN in
     <series path>"); 3 one or more section files missing, one line "assemble: missing <path>"
@@ -307,8 +315,9 @@ def main(argv):
     Renders, after the measuring and when not a dry run, in this order: logo_from.png
     via make_logo_anim as `--still <work>/logo_from.png --color <token>` (<token> being the
     video's logo_from), then logo.png via make_logo_anim as `--still <work>/logo.png` without
-    `--color`, then title_1.png to title_3.png (the video's titles in order) and ad.png (the
-    series ad text, with `--tagline`) via make_title, ad.png last. --work therefore receives
+    `--color`, then title_1.png to title_3.png (the video's titles in order) via make_title,
+    then ad.png via make_ad as [<ad.png>, "--heading", heading, then "--line", <line> per line in
+    order, then "--signature", signature unless it is ""], ad.png last. --work therefore receives
     logo_from.png, logo.png, title_1.png to title_3.png, ad.png and assembly.json. Every tool
     runs through subprocess.run with an argv list and no shell, as [sys.executable,
     <repo>/tools/...]; that call is the seam a test stubs. A failed render stops the run with
@@ -376,8 +385,13 @@ def main(argv):
     ]
     for index, title in enumerate(info["titles"], start=1):
         renders.append(("make_title", [py, title_tool, title, assets[f"title_{index}"]]))
-    renders.append(("make_title", [py, title_tool, series["ad"]["text"], assets["ad"],
-                                   "--tagline", series["ad"]["tagline"]]))
+    ad = series["ad"]
+    ad_command = [py, str(REPO / "tools/logo/make_ad.py"), assets["ad"], "--heading", ad["heading"]]
+    for line in ad["lines"]:
+        ad_command += ["--line", line]
+    if ad["signature"] != "":
+        ad_command += ["--signature", ad["signature"]]
+    renders.append(("make_ad", ad_command))
     for name, command in renders:
         if _run_tool(name, command) is None:
             return 1
