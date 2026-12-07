@@ -549,6 +549,7 @@ struct FrameScene {
     return AgentPresentation{};
 }
 
+/// \todo ISSUE 26-12-07-05 Suits of both teams wear the same cyan accents and name-plate bars
 /// \brief The drawn roles of agent `agent_id`, the first that applies:
 ///   1. `scene.ego_colors` when `scene.ego_has_body` and `agent_id == scene.ego.spawn.agent_id`;
 ///   2. else the `colors` of the first `scene.agents` entry with that id;
