@@ -2362,16 +2362,16 @@ TEST(MatchSummaryCodecTest, AnAwardOfEveryKindRoundTrips) {
     EXPECT_EQ(decodeMatchSummary(encodeMatchSummary(s)), s);
 }
 
-TEST(MatchSummaryCodecTest, AnAwardKindByteOfTwelveIsBad) {
+TEST(MatchSummaryCodecTest, AnAwardKindByteOfTheKindCountIsBad) {
     MatchSummary base = fullSummary(1, "a");
     base.awards = {Award{AwardKind::k_longest_pass, 100, 1, {}}};
     std::vector<std::byte> dg = encodeMatchSummary(base);
     MatchSummary other = base;
     other.awards[0].kind = AwardKind::k_hardest_to_kill;
-    dg[differingByte(dg, encodeMatchSummary(other))] = std::byte{12};
+    dg[differingByte(dg, encodeMatchSummary(other))] = static_cast<std::byte>(k_award_kind_count);
     try {
         (void)decodeMatchSummary(dg);
-        ADD_FAILURE() << "kind byte 12 decoded";
+        ADD_FAILURE() << "kind byte k_award_kind_count decoded";
     } catch (std::runtime_error const& e) {
         EXPECT_STREQ(e.what(), "net message: bad match summary");
     }
