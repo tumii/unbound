@@ -38,7 +38,10 @@ void RoundLedger::observe(WorldState const& world, std::span<FireEvent const> fi
                 auto const fire = std::ranges::find(fires, p.spawn.id, &FireEvent::projectile_id);
                 if (fire != fires.end()) {
                     it->second.muzzle = fire->position;
-                } else if (!p.live.should_despawn) {
+                }
+                // ISSUE 26-12-07-11 A beam round that hit before it was first observed records a
+                // point on its path
+                else if (!p.live.should_despawn) {
                     it->second.muzzle = beamFireOrigin(p.live.prev_position, p.live.velocity,
                                                        p.spawn.spawn_timestamp, world.tick);
                 }
