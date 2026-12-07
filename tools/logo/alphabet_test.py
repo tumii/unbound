@@ -6,6 +6,7 @@ import math
 import os
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import alphabet as a  # noqa: E402
@@ -17,6 +18,11 @@ ASCENDING = "bdfhkl"
 DESCENDING = "gjpqy"
 X_HEIGHT = "acemnorsuvwxz"
 UNSUPPORTED = ("G", "A", "1", ",", "", "ab")
+REFINED = "efgjlrsy"
+# Placement is decided on samples SAMPLE_STEP apart: each side's chord can cut inside its arc by
+# a sagitta of at most SAMPLE_STEP^2 / (8 r), r >= SMALL_R, so a position the docstring states
+# for the continuous centre line holds within two of those.
+SAMPLE_TOL = make_logo.SAMPLE_STEP ** 2 / (4 * a.SMALL_R)
 
 
 def placed_points(ch, tf):
@@ -42,6 +48,26 @@ def min_gap(left, right):
     return best
 
 
+def raw_layout(text, ox=0.0, by=0.0):
+    """layout() with make_logo.transform swapped for a tuple, so positions stay unrounded
+    (layout's items are documented as make_logo.transform(x, baseline_y, 0))."""
+    with mock.patch.object(make_logo, "transform", lambda x, y, deg: (x, y, deg)):
+        return a.layout(text, ox, by)
+
+
+def raw_points(ch, x, y=0.0):
+    return [(px + x, py + y) for px, py in a.glyph_points(ch)]
+
+
+def arcs(ch):
+    return [p for p in a.glyph_pieces(ch) if p[0] == "arc"]
+
+
+def arc_point(arc, angle):
+    _, (cx, cy), r, _, _ = arc
+    return cx + r * math.cos(angle), cy + r * math.sin(angle)
+
+
 def is_dot(piece):
     return piece[0] == "line" and piece[1] == piece[2]
 
@@ -65,17 +91,100 @@ class GlyphTest(unittest.TestCase):
                 self.assertTrue(a.glyph_points(ch))
 
     def test_widths_follow_the_documented_classes(self):
-        for ch in "il.":
+        for ch in "i.":
             self.assertEqual(a.glyph_width(ch), 0.0, ch)
-        for ch in "jrs":
-            self.assertAlmostEqual(a.glyph_width(ch), a.R, msg=ch)
-        self.assertAlmostEqual(a.glyph_width("t"), 0.75 * a.W)
+        for ch in "jl":
+            self.assertAlmostEqual(a.glyph_width(ch), a.SMALL_R, msg=ch)
+        self.assertAlmostEqual(a.glyph_width("s"), 2 * a.SMALL_R)
+        for ch in "frt":
+            self.assertAlmostEqual(a.glyph_width(ch), 0.75 * a.W, msg=ch)
         for ch in "mw":
             self.assertAlmostEqual(a.glyph_width(ch), 2 * a.W, msg=ch)
-        special = set("il.jrstmw ")
+        special = set("i.jlsfrtmw ")
         for ch in a.CHARS:
             if ch not in special:
-                self.assertAlmostEqual(a.glyph_width(ch), a.W, msg=ch)
+                with self.subTest(ch=ch):
+                    self.assertAlmostEqual(a.glyph_width(ch), a.W)
+
+    def test_every_arc_has_one_of_two_radii(self):
+        used = set()
+        for ch in GLYPHS:
+            for arc in arcs(ch):
+                with self.subTest(ch=ch):
+                    r = arc[2]
+                    self.assertTrue(abs(r - a.R) < EPS or abs(r - a.SMALL_R) < EPS, r)
+                    used.add("R" if abs(r - a.R) < EPS else "SMALL_R")
+        self.assertEqual(used, {"R", "SMALL_R"})
+        for ch in "jls":
+            self.assertTrue(any(abs(arc[2] - a.SMALL_R) < EPS for arc in arcs(ch)), ch)
+
+    def test_j_and_l_end_in_a_small_quarter_arc(self):
+        for ch, end in (("j", (0.0, a.DESCENDER)), ("l", (a.SMALL_R, 0.0))):
+            with self.subTest(ch=ch):
+                last = arcs(ch)[-1]
+                self.assertAlmostEqual(last[2], a.SMALL_R, delta=EPS)
+                self.assertAlmostEqual(abs(last[4] - last[3]), math.pi / 2, delta=EPS)
+                x, y = arc_point(last, last[4])
+                self.assertAlmostEqual(x, end[0], delta=1e-6)
+                self.assertAlmostEqual(y, end[1], delta=1e-6)
+
+    def test_s_uses_small_arcs_and_axis_lines(self):
+        pieces = a.glyph_pieces("s")
+        self.assertTrue(arcs("s"))
+        for p in pieces:
+            if p[0] == "arc":
+                self.assertAlmostEqual(p[2], a.SMALL_R, delta=EPS)
+            else:
+                (x0, y0), (x1, y1) = p[1], p[2]
+                self.assertTrue(abs(x0 - x1) < EPS or abs(y0 - y1) < EPS, p)
+
+    def test_g_and_y_end_in_a_half_arc_below_the_baseline(self):
+        for ch in "gy":
+            with self.subTest(ch=ch):
+                last = arcs(ch)[-1]
+                self.assertAlmostEqual(last[1][0], a.R, delta=EPS)
+                self.assertAlmostEqual(last[1][1], a.DESCENDER - a.R, delta=EPS)
+                self.assertAlmostEqual(last[2], a.R, delta=EPS)
+                self.assertAlmostEqual(last[3], 0.0, delta=EPS)
+                self.assertAlmostEqual(last[4], math.pi, delta=EPS)
+
+    def test_f_and_r_carry_an_arc_from_pi_to_five_thirds_pi(self):
+        for ch in "fr":
+            with self.subTest(ch=ch):
+                self.assertTrue(any(
+                    abs(arc[2] - a.R) < EPS and abs(arc[3] - math.pi) < EPS
+                    and abs(arc[4] - 5 * math.pi / 3) < EPS for arc in arcs(ch)))
+
+    def test_f_crossbar_at_x_height(self):
+        bars = [p for p in a.glyph_pieces("f") if p[0] == "line"
+                and {(round(p[1][0], 9), round(p[1][1], 9)), (round(p[2][0], 9), round(p[2][1], 9))}
+                == {(0.0, -a.W), (a.R, -a.W)}]
+        self.assertTrue(bars)
+
+    def test_e_is_c_plus_a_line_into_the_bowl(self):
+        c_arcs = arcs("c")
+        self.assertEqual(len(c_arcs), 1)
+        e = a.glyph_pieces("e")
+        self.assertEqual(arcs("e"), c_arcs)
+        lines = [p for p in e if p[0] == "line"]
+        self.assertEqual(len(lines), 1)
+        arc = c_arcs[0]
+        ends = [arc_point(arc, arc[3]), arc_point(arc, arc[4])]
+        upper = min(ends, key=lambda p: p[1])
+        start, end = lines[0][1], lines[0][2]
+        self.assertAlmostEqual(start[0], upper[0], delta=1e-9)
+        self.assertAlmostEqual(start[1], upper[1], delta=1e-9)
+        self.assertAlmostEqual(math.hypot(end[0] - a.R, end[1] + a.R), a.R, delta=1e-9)
+        self.assertAlmostEqual(end[1], -a.W / 3, delta=1e-9)
+        self.assertLess(end[0], a.R)
+
+    def test_unchanged_letters_keep_their_classes(self):
+        # Every glyph outside the logo and refined sets still meets the glyph rules
+        # (covered by the box, band and radius tests); here: it has pieces.
+        for ch in GLYPHS:
+            if ch not in a.LOGO_LETTERS + REFINED + ".":
+                with self.subTest(ch=ch):
+                    self.assertTrue(a.glyph_pieces(ch))
 
     def test_box_rule(self):
         for ch in GLYPHS:
@@ -175,40 +284,63 @@ class LayoutTest(unittest.TestCase):
         items, _ = a.layout("unbound", 12.5, 40.0)
         self.assertEqual(items[0][1], make_logo.transform(12.5, 40.0, 0))
 
-    def test_positions_advance_by_width_and_gap(self):
-        text = "a b.il"
-        items, _ = a.layout(text, 3.0, 7.0)
-        x = 3.0
-        expected = []
-        for ch in text:
-            if ch != " ":
-                expected.append((ch, make_logo.transform(x, 7.0, 0)))
-            x += a.glyph_width(ch) + a.LETTER_GAP
-        self.assertEqual(items, expected)
+    def test_unbound_is_evenly_spaced(self):
+        ox = 3.0
+        items, _ = raw_layout("unbound", ox, 7.0)
+        for i, (_, (x, y, deg)) in enumerate(items):
+            self.assertAlmostEqual(x, ox + i * (a.W + a.LETTER_GAP), delta=SAMPLE_TOL)
+            self.assertEqual((y, deg), (7.0, 0))
 
-    def test_total_without_and_with_spaces(self):
-        for text in ("unbound", "grab a flag", "... and shenanigans"):
-            _, total = a.layout(text, 0.0, 0.0)
-            want = sum(a.glyph_width(c) for c in text) + a.LETTER_GAP * (len(text) - 1)
-            self.assertAlmostEqual(total, want, msg=text)
+    def test_unbound_transform_strings(self):
+        items, _ = a.layout("unbound", 3.0, 7.0)
+        for i, (_, tf) in enumerate(items):
+            x = float(tf.split("(")[1].split()[0])
+            self.assertAlmostEqual(x, 3.0 + i * (a.W + a.LETTER_GAP),
+                                   delta=0.01 + SAMPLE_TOL)
+
+    def test_spaces_advance_past_the_rightmost_glyph(self):
+        ox = 2.0
+        for k in (1, 2):
+            items, _ = raw_layout("a" + " " * k + "b", ox)
+            want = ox + a.glyph_width("a") + k * a.SPACE + (k + 1) * a.LETTER_GAP
+            with self.subTest(k=k):
+                self.assertAlmostEqual(items[1][1][0], want, delta=1e-6)
+
+    def test_total_is_rightmost_extent(self):
+        for text in ("unbound", "grab a flag", "... and shenanigans", "grey jelly fish"):
+            items, total = raw_layout(text, 5.0)
+            right = max(x + a.glyph_width(ch) for ch, (x, _, _) in items)
+            self.assertAlmostEqual(total, right - 5.0, delta=1e-6, msg=text)
 
     def test_total_is_independent_of_origin(self):
-        self.assertAlmostEqual(a.layout("flag", 0.0, 0.0)[1], a.layout("flag", 99.0, -5.0)[1])
+        for text in ("flag", "grey jelly fish"):
+            self.assertAlmostEqual(raw_layout(text, 0.0, 0.0)[1], raw_layout(text, 99.0, -5.0)[1],
+                                   delta=1e-6, msg=text)
 
     def test_bad_text_raises_value_error_with_check_text_message(self):
-        for text in ("", " a", "aGb"):
+        for text in ("", " a", "a ", "aGb"):
             with self.subTest(text=text):
                 with self.assertRaises(ValueError) as cm:
                     a.layout(text, 0.0, 0.0)
                 self.assertEqual(str(cm.exception), a.check_text(text))
 
-    def test_neighbour_gap_over_all_pairs(self):
+    def test_every_pair_is_exactly_letter_gap_apart(self):
         for l in GLYPHS:
             for r in GLYPHS:
-                items, _ = a.layout(l + r, 0.0, 0.0)
-                gap = min_gap(placed_points(*items[0]), placed_points(*items[1]))
+                items, _ = raw_layout(l + r)
+                gap = min_gap(raw_points(l, items[0][1][0]), raw_points(r, items[1][1][0]))
                 with self.subTest(pair=l + r):
-                    self.assertGreaterEqual(gap, a.LETTER_GAP - EPS)
+                    self.assertAlmostEqual(gap, a.LETTER_GAP, delta=1e-6)
+
+    def test_third_glyph_keeps_the_gap_to_both_earlier_glyphs(self):
+        for text in ("f.i", "rri", "ljl", "r.l", "f.j", "yjy", "eli"):
+            items, _ = raw_layout(text)
+            pts = [raw_points(ch, x) for ch, (x, _, _) in items]
+            with self.subTest(text=text):
+                g0, g1 = min_gap(pts[0], pts[2]), min_gap(pts[1], pts[2])
+                self.assertGreaterEqual(g0, a.LETTER_GAP - EPS)
+                self.assertGreaterEqual(g1, a.LETTER_GAP - EPS)
+                self.assertAlmostEqual(min(g0, g1), a.LETTER_GAP, delta=1e-6)
 
 
 if __name__ == "__main__":
