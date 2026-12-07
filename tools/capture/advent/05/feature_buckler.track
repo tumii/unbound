@@ -1,0 +1,4 @@
+# feature_buckler.track: 6 m in front of the medium toward the light, 4 m to its +y side and 2.5 m
+# above its roof, looking at its chest: the buckler's front half faces the camera's side.
+pose    @900 eye 158957,-307091,62100 at 152957,-311091,60600 fov 60
+speed   @900 40
