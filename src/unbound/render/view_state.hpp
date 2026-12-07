@@ -405,10 +405,11 @@ struct HudState {
     ///   by `drawBarElement`'s `k_speed` case for both the inside number and the caption drawn
     ///   below the bar.
     render::SpeedUnit speed_unit = render::SpeedUnit::k_kmh;
-    /// \brief True while the frame is a clamped-slice view (the 2D backend always; the 3D backend
-    ///   in `ViewMode::k_side`). Filled by each backend's `drawFrame` like `gameplay_hud`. Gates
-    ///   the `minimap` and `compass` elements off (`hudElementSceneGateOk`) and resolves a `keymap`
-    ///   element's `set=auto` to the slice set.
+    /// \brief True while the frame is a clamped-slice view: the 2D backend always; the 3D backend
+    ///   in `ViewMode::k_side` unless a follow camera is active (`FrameScene::follow_active`),
+    ///   which draws a 3D first- or third-person view. Filled by each backend's `drawFrame` like
+    ///   `gameplay_hud`. Gates the `minimap` and `compass` elements off (`hudElementSceneGateOk`)
+    ///   and resolves a `keymap` element's `set=auto` to the slice set.
     bool slice_view = false;
     /// \brief Per-stat visibility of `bar` elements, indexed by `HudBarStat`; all true by default.
     ///   A bar whose stat is false is skipped, and a grouped `panel` with no visible non-panel
