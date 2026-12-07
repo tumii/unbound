@@ -7,7 +7,7 @@ Names are read from the kill feed of each render (drop roster: imot = 0, tumi = 
 | Render | Replay | Killer, victim | Kill time | Gap | Speeds (killer, victim) | Capture | Length |
 |---|---|---|---|---|---|---|---|
 | `gameplay_long.mp4` | `20261202-212413-ubd_drop-client-low.ubreplay` | tumi (1), hendrik (2) | 408870 ms | 62.5 m | 0.0, 20.4 m/s | 406270 to 409970 | 3.483 s |
-| `gameplay_moving.mp4` | `20261202-202000-arx_novena_ta-client-low.ubreplay` | imot (0), tumi (1) | 513400 ms | 44.3 m | 18.5, 30.3 m/s | 510800 to 514500 | to be re-measured after the re-capture |
+| `gameplay_moving.mp4` | `20261202-202000-arx_novena_ta-client-low.ubreplay` | imot (0), tumi (1) | 513400 ms | 44.3 m | 18.5, 30.3 m/s | 510800 to 514500 | about 4.0 s (re-measured by the orchestrator) |
 | `gameplay_arx.mp4` | `20261202-202000-arx_novena_ta-client-low.ubreplay` | tumi (1), imot (0) | 256890 ms | 58.3 m | 8.3, 12.9 m/s | 254290 to 257990 | 6.367 s |
 
 ## Rebuilding
@@ -45,10 +45,10 @@ The raw captures run at 60 fps; frame n is at n / 60 s. Each raw file is 402 fra
 | Render | Kill frame | Ghost | `out_ms` |
 |---|---|---|---|
 | long | 208 | first drawn at frame 215 | 3580 (ends before the ghost) |
-| moving | 208 (beam at 220) | none | 6460 |
+| moving | 208 (beam at 220) | none; the corpse leaves the right edge at about frame 245 | 4100 (frame 246) |
 | arx | 208 (corpse at 198) | none | 6460 |
 
-`out_ms` 6460 for moving and arx is inside the raw file (6700 ms); it is not its end.
+`out_ms` 6460 for arx is inside the raw file (6700 ms); it is not its end. In moving the beam runs past the camera instead of ending on the victim; after the corpse is out of frame only the beam remains, so the edit list ends there.
 In arx the thin red streak from frame 171 may not be the rail beam.
 
 ## Eye fallbacks
