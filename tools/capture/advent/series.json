@@ -5,7 +5,8 @@
     "02": {"logo_color": "#ffb347", "titles": ["grab a flag", "midair a friend", "... and shenanigans"]},
     "03": {"logo_color": "#5cc8ff", "titles": ["stop a capper", "lance a friend", "... and shenanigans"],
            "sections": {"gameplay": "gameplay_standing.mp4"}},
-    "04": {"logo_color": "#c77dff", "titles": ["spot an enemy", "rail a friend", "... and shenanigans"]},
+    "04": {"logo_color": "#c77dff", "titles": ["spot an enemy", "rail a friend", "... and shenanigans"],
+           "sections": {"gameplay": "gameplay_moving.mp4"}},
     "05": {"logo_color": "#ff5c8a", "titles": ["protect yourself", "outlast a friend", "... and shenanigans"]}
   }
 }
