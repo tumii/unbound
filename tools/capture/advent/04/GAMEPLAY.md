@@ -3,7 +3,7 @@
 Three candidate renders for the middle section of video 4, from railgun kills of the 12-02 playtest, read from `replays/` of the main checkout.
 Long and arx are the killer's first person from 2.5 s before the kill, then a fixed eye 7 m beyond the victim along the shot, 2.5 m to its right and 2.5 m above its feet, looking at the killer, slowed to quarter speed from 200 ms before the kill; the beam stays drawn for 1.3 s, which covers the slowed stretch.
 Moving stays in the killer's first person with the ego HUD throughout (`gameplay_moving.track`: `pov @510800 0`, `speed @513100 15 ramp 200`, `speed @513900 100 ramp 300`), slowed to 15 % from 300 ms before the kill to 500 ms after it.
-Names are read from the kill feed of each render (drop roster: imot = 0, tumi = 1, hendrik = 2, see `tools/capture/advent/03/GAMEPLAY.md`). 
+Names are read from the kill feed of each render (drop roster: imot = 0, tumi = 1, hendrik = 2, see `tools/capture/advent/03/GAMEPLAY.md`).
 
 | Render | Replay | Killer, victim | Kill time | Gap | Speeds (killer, victim) | Capture | Length |
 |---|---|---|---|---|---|---|---|

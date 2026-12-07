@@ -12,7 +12,7 @@ Names (`--name` and the agents' `name=`) say each team's faction, team 1 being d
 Both: `--map katabatic_ta --mode ctf --route-agent "0=routes/katabatic_ta.json" --viewer 0 --name 'core light'`, recorded with `--digest` and `--trace` to `generated/advent/04/feature_<scene>.{ubreplay,digest,trace}`.
 Heavy (agent 1): `suit=heavy,team=2,x=179083,y=208751,yaw=248.2,slot=2,name=deep heavy`, by its flag. Per scene two keys: `1:look:<yaw>,<pitch>@0` toward V, the light's position 2000 ms before the mark, then `1:aim_lead:0:300@<mark + 300>`, which brings the crosshair onto the light with a 300 ms lag.
 
-V is read from a reference run of the same scene with the heavy on `1:aim_at:0@0` (`feature_<scene>_ref.*`; the heavy's look moves nothing of the light, and the reference and recorded digests agree on every line but the heavy's). Trace ms = digest ms + 3020. The look goes from the heavy's eye (179083, 208751, trace z + 1700 = 33700).
+V is read from a reference run of the same scene with the heavy on `1:aim_at:0@0` (`feature_<scene>_ref.*`; the heavy's look moves nothing of the light, and the reference and recorded digests and laser traces are byte-identical). Trace ms = digest ms + 3020. The look goes from the heavy's eye (179083, 208751, trace z + 1700 = 33700).
 Offset check: the light at the laser mark (45030) in the reference trace is (116681, −62925, 10201), the laser spotter eye's look-at point minus 900 mm; `feature.sh` stops with `feature: laser: trace offset check failed` beyond 2000 mm, and with `feature: <scene>: expected the light's position at digest <t>` when V has no trace row.
 
 | scene | V (digest ms) | V (mm) | heavy keys |
