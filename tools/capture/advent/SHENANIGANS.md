@@ -28,26 +28,26 @@ Each opens a hidden window and needs a display. `R` is `replays/20261202-214646-
 
 ## Stills
 
-Frame numbers are 0-based frames of the finished mp4s, round(fraction × frame count) for the nominal counts 330 (02, 05), 324 (03) and 274 (04). Run from the repo root.
+Frame numbers are 0-based frames of the finished mp4s, round(fraction × frame count) for the rendered counts 331 (02, 05), 325 (03) and 276 (04). Run from the repo root.
 
 ```sh
 still() { O=generated/advent/$1; mkdir -p "$O/stills"; ffmpeg -v error -y -i "$O/shenanigans.mp4" -vf "select=eq(n\,$2)" -frames:v 1 "$O/stills/shenanigans_$3.png"; }
 still 02 33 01_swing
-still 02 165 02_swing
-still 02 297 03_swing
+still 02 166 02_swing
+still 02 298 03_swing
 still 03 65 01_donut
 still 03 162 02_donut
-still 03 275 03_flung
+still 03 276 03_flung
 still 04 69 01_bounce
 still 04 77 02_bounce
-still 04 85 03_bounce
-still 04 260 04_climb
+still 04 86 03_bounce
+still 04 262 04_climb
 still 05 33 01_merry_go_round
-still 05 165 02_merry_go_round
-still 05 297 03_merry_go_round
+still 05 166 02_merry_go_round
+still 05 298 03_merry_go_round
 ```
 
-The 04 bounce stills are recording 165540, 165680 and 165810, round the lowest sample at 165660.
+The 04 bounce stills fall round the lowest sample at recording 165660.
 
 ## Spares
 
