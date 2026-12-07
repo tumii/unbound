@@ -1,8 +1,9 @@
 {
   "output": {"width": 1920, "height": 1080, "fps": 60, "crf": 18},
   "clips": [
-    {"file": "../../../../generated/advent/03/dangerous_crossing_t2.mp4", "in_ms": 100, "out_ms": 1900, "audio": true},
+    {"file": "../../../../generated/advent/03/dangerous_crossing_t2.mp4", "in_ms": 100, "out_ms": 840, "audio": true},
+    {"file": "../../../../generated/advent/03/dangerous_crossing_t2_pov.mp4", "in_ms": 0, "out_ms": 2000, "audio": true},
     {"file": "../../../../generated/advent/03/raindance_t1.mp4", "in_ms": 100, "out_ms": 2400, "audio": true},
-    {"file": "../../../../generated/advent/03/katabatic_ta.mp4", "in_ms": 100, "out_ms": 3900, "audio": true}
+    {"file": "../../../../generated/advent/03/katabatic_ta.mp4", "in_ms": 400, "out_ms": 4400, "audio": true}
   ]
 }
