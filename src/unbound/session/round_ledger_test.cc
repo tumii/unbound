@@ -7,10 +7,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <vector>
 
 #include "src/unbound/client/remote_projectile_reconstructor.hpp"
 #include "src/unbound/net/game_events.hpp"
+#include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
@@ -495,6 +497,150 @@ TEST(RoundLedgerSmokeTest, ALateReconstructedRemoteRailShotEndsWithItsFirePositi
     EXPECT_POINT_EQ(e->muzzle, fire.position);
     EXPECT_POINT_EQ(e->end_position, *last_position);
     EXPECT_EQ(e->spawn_tick, fire_tick);
+}
+
+namespace {
+
+FireEvent fireOf(ProjectileState const& p, Vec3Point<ExactLength> position) {
+    FireEvent f;
+    f.tick = p.spawn.spawn_timestamp;
+    f.owner = p.spawn.owner;
+    f.projectile_id = p.spawn.id;
+    f.weapon = p.spawn.weapon;
+    f.position = position;
+    f.velocity = p.live.velocity;
+    return f;
+}
+
+// A rail slug fired at `fire` in tick `spawn_index`, stepped by stepProjectile on the spawn-tick
+// convention (one step in its spawn tick) through tick `at_index`, or until it hits.
+ProjectileState steppedRail(GameMap const& map, Vec3Point<ExactLength> fire, Vec3<ExactSpeed> v,
+                            std::int64_t spawn_index, std::int64_t at_index) {
+    ProjectileState p;
+    p.spawn.id = 90;
+    p.spawn.owner = 1;
+    p.spawn.weapon = weapon::WeaponType::k_railgun;
+    p.spawn.spawn_timestamp = tickFromNanos(spawn_index * k_physics_tick_ns);
+    p.live.position = fire;
+    p.live.prev_position = fire;
+    p.live.velocity = v;
+    for (std::int64_t t = spawn_index; t <= at_index && !p.live.should_despawn; ++t) {
+        p = stepProjectile(p, map, tickFromNanos(t * k_physics_tick_ns));
+    }
+    return p;
+}
+
+}  // namespace
+
+TEST(RoundLedgerTest, ABeamRoundsMuzzleIsItsFireEntrysPositionWhenOneIsGiven) {
+    RoundLedger ledger;
+    ProjectileState const r = railAt(21, at(1000, 2000, 3000), 4, 7);
+    Vec3Point<ExactLength> const fired_at = at(-500, 40, 2500);  // deliberately off the line
+    FireEvent const f = fireOf(r, fired_at);
+    ledger.observe(worldAt(7, {r}), std::span<FireEvent const>(&f, 1));
+    ledger.observe(worldAt(8, {}));
+    EndedRound const* e = findEnded(ledger, 21);
+    ASSERT_NE(e, nullptr);
+    EXPECT_POINT_EQ(e->muzzle, fired_at);
+}
+
+TEST(RoundLedgerTest, AFireEntryForARoundNotFirstObservedInThisCallIsIgnored) {
+    RoundLedger ledger;
+    Vec3Point<ExactLength> const fire = at(1000, 2000, 3000);
+    ProjectileState const first = railAt(22, fire, 4, 6);
+    ledger.observe(worldAt(6, {first}));
+    FireEvent const late = fireOf(first, at(-9000, 0, 100));
+    ledger.observe(worldAt(7, {railAt(22, fire, 4, 7)}), std::span<FireEvent const>(&late, 1));
+    // An entry for an id absent from the world is ignored too: it never ends up listed.
+    FireEvent stray = late;
+    stray.projectile_id = 99;
+    ledger.observe(worldAt(8, {}), std::span<FireEvent const>(&stray, 1));
+    ledger.observe(worldAt(9, {}));
+
+    EndedRound const* e = findEnded(ledger, 22);
+    ASSERT_NE(e, nullptr);
+    EXPECT_POINT_EQ(e->muzzle, fire);
+    EXPECT_EQ(findEnded(ledger, 99), nullptr);
+}
+
+TEST(RoundLedgerTest, ANonBeamRoundIgnoresItsFireEntry) {
+    RoundLedger ledger;
+    ProjectileState disc =
+        round(23, at(4000, 0, 2000), at(4500, 0, 2000), tickFromNanos(2 * k_physics_tick_ns),
+              weapon::WeaponType::k_disc_launcher_m);
+    disc.live.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
+    FireEvent const f = fireOf(disc, at(0, 0, 2000));
+    ledger.observe(worldAt(6, {disc}), std::span<FireEvent const>(&f, 1));
+    ledger.observe(worldAt(7, {}));
+    EndedRound const* e = findEnded(ledger, 23);
+    ASSERT_NE(e, nullptr);
+    EXPECT_POINT_EQ(e->muzzle, disc.live.prev_position);
+}
+
+// Without fires, a beam round already despawning in its first state still gets the documented
+// fallback, beamFireOrigin of that state (not its origin).
+TEST(RoundLedgerTest, ADespawningBeamRoundWithoutFiresTakesTheBeamFireOriginFallback) {
+    RoundLedger ledger;
+    ProjectileState r = railAt(24, at(1000, 2000, 3000), 4, 7);
+    r.live.prev_position = at(1500, 1500, 3100);
+    r.live.should_despawn = true;
+    ledger.observe(worldAt(7, {r}));
+    ledger.observe(worldAt(8, {}));
+    EndedRound const* e = findEnded(ledger, 24);
+    ASSERT_NE(e, nullptr);
+    EXPECT_POINT_EQ(e->muzzle,
+                    beamFireOrigin(r.live.prev_position, r.live.velocity, r.spawn.spawn_timestamp,
+                                   tickFromNanos(7 * k_physics_tick_ns)));
+}
+
+// beamFireOrigin's bound for a late stepWorld round: real stepProjectile catch-up in free flight
+// recovers the fire position within (n + 1) / 2 mm per axis.
+TEST(BeamFireOriginIntegrationTest, AFreeFlyingSteppedRailRoundIsWithinTheDocumentedBound) {
+    GameMap const map = wideFlatFloor();
+    Vec3Point<ExactLength> const fire = at(123, -457, 2001);
+    // Rail speed, steeply up with a small, non-whole-mm-per-tick sideways part, to stay over the
+    // map.
+    std::int64_t const speed_mm_s =
+        weapon::describe(weapon::WeaponType::k_railgun).launch_speed.numerical_value_in(mm / s);
+    Vec3<ExactSpeed> const v{speed_mm_s * 2 / 97 * mm / s, -speed_mm_s * 3 / 101 * mm / s,
+                             speed_mm_s * 99 / 100 * mm / s};
+    for (std::int64_t n : {1, 2, 3, 5}) {
+        SCOPED_TRACE(n);
+        ProjectileState const p = steppedRail(map, fire, v, 10, 10 + n);
+        ASSERT_FALSE(p.live.should_despawn) << "test premise: still in free flight";
+        ASSERT_FALSE(p.live.left_map_at.has_value()) << "test premise: inside the map";
+        Vec3Point<ExactLength> const origin =
+            beamFireOrigin(p.live.prev_position, p.live.velocity, p.spawn.spawn_timestamp,
+                           tickFromNanos((10 + n) * k_physics_tick_ns));
+        Vec3<ExactLength> const d = origin - fire;
+        for (ExactLength axis : {d.x, d.y, d.z}) {
+            EXPECT_LE(2 * (axis < 0 * mm ? -axis : axis), (n + 1) * mm);
+        }
+    }
+}
+
+// The reviewer's case: a late rail round that hits during its catch-up is first observed already
+// despawning; with that step's fires its muzzle is the fire event's position.
+TEST(RoundLedgerTest, ALateBeamRoundThatHitDuringCatchUpGetsItsFireEventPositionAsMuzzle) {
+    GameMap const map = flatFloor();
+    std::int64_t const v =
+        weapon::describe(weapon::WeaponType::k_railgun).launch_speed.numerical_value_in(mm / s);
+    std::int64_t const per_tick_mm = v * k_physics_tick_ns / 1'000'000'000;
+    // Straight down from two and a half ticks of travel up: it hits in its third tick.
+    Vec3Point<ExactLength> const fire = at(0, 0, per_tick_mm * 5 / 2);
+    Vec3<ExactSpeed> const down{0 * mm / s, 0 * mm / s, -v * mm / s};
+    ProjectileState const p = steppedRail(map, fire, down, 10, 13);
+    ASSERT_TRUE(p.live.should_despawn) << "test premise: it hit during its catch-up";
+    ASSERT_GT(toNanos(tickFromNanos(13 * k_physics_tick_ns)) - toNanos(p.spawn.spawn_timestamp), 0);
+
+    RoundLedger ledger;
+    FireEvent const f = fireOf(p, fire);
+    ledger.observe(worldAt(13, {p}), std::span<FireEvent const>(&f, 1));
+    ledger.observe(worldAt(14, {}));
+    EndedRound const* e = findEnded(ledger, p.spawn.id);
+    ASSERT_NE(e, nullptr);
+    EXPECT_POINT_EQ(e->muzzle, fire);
+    EXPECT_POINT_EQ(e->end_position, p.live.position);
 }
 
 TEST(RoundLedgerTest, ResetForgetsAnAddedRound) {
