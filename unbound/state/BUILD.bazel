@@ -11,6 +11,19 @@ package(default_visibility = [
     "//unbound:__subpackages__",
 ])
 
+# A round that existed and is gone: the app's RoundLedger fills it, both renderers draw its whole
+# path. A data leaf so consumers in render, shell, session and overview name it without depending
+# on each other.
+cc_library(
+    name = "ended_round",
+    hdrs = ["ended_round.hpp"],
+    deps = [
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+    ],
+)
+
 cc_library(
     name = "agent",
     hdrs = ["agent.hpp"],

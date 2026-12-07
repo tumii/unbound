@@ -12,7 +12,6 @@
 #include <vector>
 
 #include "src/unbound/render/camera_pose.hpp"
-#include "src/unbound/render/ended_round.hpp"
 #include "src/unbound/render/mesh_quality.hpp"
 #include "src/unbound/render/mesh_view.hpp"
 #include "src/unbound/render/screenshot.hpp"
@@ -33,6 +32,7 @@
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/debug.hpp"
 #include "unbound/state/deployable.hpp"
+#include "unbound/state/ended_round.hpp"
 #include "unbound/state/explosion.hpp"
 #include "unbound/state/flag.hpp"
 #include "unbound/state/knowledge.hpp"
