@@ -2084,6 +2084,25 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Wrong: minimap on the side-slice view (2D or `k_side` without a follow); corpse pieces that jump back or freeze in mid-air.
   - Over-corrected: a real rewind (seek back by 5 s) that leaves old pieces floating.
   - Also check: a follow from the side view with a `keymap set=auto` element now shows the 3D key set.
+- P-REP-51 Advent 03 redo.
+  - Watch `generated/advent/03/feature.mp4` and `gameplay_fast.mp4` at 1080p.
+  - Correct:
+    - DC: two fixed angles, then the heavy's first person, with the light coming in, blasted, dying, no cut at the kill and no laser beam;
+    - raindance: the burst on the wall beside the door;
+    - katabatic: the disc bursts beside the light first, then the chaingun fires;
+    - lance: first person, then the fixed eye with the corpse falling apart and staying.
+  - Wrong:
+    - a red laser from the heavy;
+    - the burst visible through the floor;
+    - the chaingun before the disc;
+    - the corpse gone within a few frames.
+- P-REP-52 Advent 04 redo. Watch `generated/advent/04/feature.mp4`, `gameplay_moving.mp4` and `shenanigans.mp4`.
+  - Correct:
+    - in both spotter POVs the heavy looks down the valley, the minimap ping and chat arrive, then the view swings onto the marker;
+    - the rail kill reads as a hit in first person;
+    - shenanigans shows the high bounce, then imot's own view of the throw and launch, then the launch from the ground.
+  - Wrong: no ping on the minimap; the swing before the ping; the rail victim gone before the slow part; imot out of frame in the ground shot.
+  - Over-corrected: slow motion so long that the rail clip drags past about 6 s.
 - P-REP-44 Advent 04 rail renders: watch `generated/advent/04/gameplay_moving.mp4` (the default, about 4.0 s), `gameplay_long.mp4` (3.5 s) and `gameplay_arx.mp4` (6.4 s); rebuild with `tools/capture/advent/04/gameplay.sh` from the main checkout (needs a display; replays from `replays/`).
   - Correct for each: about 2.5 s of the shooter's first person; a slow-down; a cut to an eye behind the victim; the victim's death at quarter speed; the kill feed line naming the railgun.
   - Wrong: the victim out of frame at the kill; a second, sliding figure (the ghost, ISSUE 26-12-06-17).

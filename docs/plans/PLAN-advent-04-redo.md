@@ -1,6 +1,6 @@
 # PLAN-advent-04-redo: video 04 spotting HUD and aim, a slower first-person rail kill, the rubber catapult shots
 
-Status: ready
+Status: in-progress (scripts merged; the display steps, renders, measured out_ms and stills, are the orchestrator's and remain)
 Pair: normal
 Backlog source: docs/backlog/improve-advent-videos-2-4.md, "video 04" (spotting, rail, shenanigans)
 Concept sources: none (capture scripts and camera tracks only)
@@ -31,39 +31,6 @@ Video 4 ("spot an enemy", "rail a friend", "... and shenanigans") gets the devel
   - Re-assembling `final/04.mp4` (runway step).
   - Any scene_replay or sim change.
 
-## Current state
-
-- Files and numbers are read from the scripts listed in the Scope.
-- `04/feature.sh`:
-  - Runs two scenes on katabatic_ta: laser, until 48000, mark 45030; turret, until 20000, mark 14430.
-  - The heavy, agent 1 (`suit=heavy,team=2,x=179083,y=208751,yaw=248.2,slot=2,name=deep heavy`), has the action `1:aim_at:0@0`, so it aims at the light throughout.
-  - It writes `spot.hud.cfg`: the video set without score and announce, plus chat (element 4) and crosshair (element 5) in both layouts. It captures every clip with `--capture-hud spot`.
-  - The POV tracks are `pov @44700 1` and `pov @14100 1`.
-  - The digest checks are listed in `FEATURE.md` ("Checks").
-- `04/gameplay.sh`:
-  - The moving render is arx_novena_ta replay 202000, agent 0's railgun kill on tumi (agent 1) at 513400, captured 510800–514500 with `--capture-hud killfeed`.
-  - `gameplay_moving.track`:
-
-    ```
-    pov @510800 0
-    speed @512900 25 ramp 300
-    pose @513200 ...
-    speed @514000 100 ramp 300
-    ```
-  - The edit list keeps 100–4100.
-- `series.json` picks `gameplay_moving.mp4` for 04.
-- `shenanigans.sh`, section 04:
-  - One capture of drop replay 214646 (roster imot = 0, tumi = 1, hendrik = 2), 164400–176400, `--capture-hud no`, 4.56 s.
-  - `04/shenanigans.track`:
-
-    ```
-    speed @164400 100
-    look_at @164400 0 eye 73000,-179000,8000 fov 70
-    speed @166400 400 ramp 400
-    follow @172000 smooth 1000 ...
-    ```
-- The minimap ping: `src/unbound/app/main.cpp` builds `hud_state.spot_pings` with `shell::spotPingsFrom(*view->chat, ...)` on every frame, the capture frames included (`frame.epoch_now_ns` is the capture clock there). The minimap element draws them (`docs/status/presentation.md`, Minimap), but only once `PLAN-replay-follow-hud-debris.md` has landed: at BASE `92763ec` the minimap and compass gates are closed in every replay POV (`slice_view=1`, `generated/probe/advent-redo-3/cap_turret.log`).
-- Lengths today: `final/04.mp4` is 23.43 s; the sections are feature 7.93 s, gameplay (moving) 4.00 s and shenanigans 4.60 s.
 
 ## Design
 
@@ -178,20 +145,7 @@ Video 4 ("spot an enemy", "rail a friend", "... and shenanigans") gets the devel
 - The 04 scripts contain no inline HUD `sed` lines; they call `advent_config`.
 - The predicted length of `final/04.mp4` from the measured section lengths (the formula in "Length check") lies in [28000, 32000] ms. It is written into `SHENANIGANS.md` or `GAMEPLAY.md`.
 
-## Test contract
 
-- No public function changes. The checks are the scripts' own `expect` lines and the stills the art-critic reads.
-- Not tested: camera angles, eye positions, speed values.
-
-## Playtest steps
-
-- P-REP-52 Advent 04 redo. Watch `generated/advent/04/feature.mp4`, `gameplay_moving.mp4` and `shenanigans.mp4`.
-  - Correct:
-    - in both spotter POVs the heavy looks down the valley, the minimap ping and chat arrive, then the view swings onto the marker;
-    - the rail kill reads as a hit in first person;
-    - shenanigans shows the high bounce, then imot's own view of the throw and launch, then the launch from the ground.
-  - Wrong: no ping on the minimap; the swing before the ping; the rail victim gone before the slow part; imot out of frame in the ground shot.
-  - Over-corrected: slow motion so long that the rail clip drags past about 6 s.
 
 ## Sequencing
 
@@ -206,15 +160,3 @@ Each step leaves the scripts runnable. The plan runs in parallel with the 03 red
 
 None.
 
-## Ready checklist (planner)
-
-- [x] Every function in the API sketch has `\brief`, and `\pre` where a precondition is real (no API).
-- [x] Every number has a source, and every criterion and Design sentence was recomputed from those numbers (lengths by the speed rule).
-- [x] Every "Current state" claim is cited from code read for this plan.
-- [x] The manoeuvre premise (the forward catapult) carries probe `advent-redo-1`. The trace offset of 3020 is checked by `advent-redo-2`. The minimap was closed in every replay POV at BASE (probe `advent-redo-3`), so the plan waits for `PLAN-replay-follow-hud-debris.md`; its acceptance stills are the check that the ping draws.
-- [x] Playtest ID P-REP-52 is free; track times are 10 ms multiples; no "with tests" in coder steps.
-- [x] No new dependency edge.
-- [x] Blast radius filled in; the plan fits the size limit.
-- [x] Simulation invariants untouched.
-- [x] Acceptance criteria cover every "In" scope line.
-- [x] Open questions empty.
