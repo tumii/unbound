@@ -273,6 +273,7 @@ cc_library(
     hdrs = ["session_feed.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":replay_beams",
         ":session_view",
         ":sound_feed",
         "//src/unbound/audio:sound",
