@@ -526,7 +526,9 @@ class MainTest(unittest.TestCase):
         names = [pathlib.Path(c[1]).name for c in tools]
         self.assertEqual(names[:2], ["make_logo_anim.py", "make_logo_anim.py"])
         first, second = tools[0], tools[1]
-        self.assertEqual(first[first.index("--still") + 1], str(self.work.resolve() / "logo_from.png"))
+        self.assertEqual(
+            first[first.index("--still") + 1], str(self.work.resolve() / "logo_from.png")
+        )
         self.assertEqual(first[first.index("--color") + 1], token)
         self.assertEqual(second[second.index("--still") + 1], str(self.work.resolve() / "logo.png"))
         self.assertNotIn("--color", second)

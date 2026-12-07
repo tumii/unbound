@@ -7,7 +7,8 @@ Usage: python3 tools/capture/advent/assemble.py NN [--sections DIR] [--work DIR]
 
 Reads series.json next to the script, measures the file of each of NN's feature, gameplay and
 shenanigans sections (<name>.mp4, or the file series.json "sections" names for it) with ffprobe,
-renders the two logo stills (the start colour and the unbound green), three title cards and the ad still into --work, writes
+renders the two logo stills (the start colour and the unbound green), three title cards and the
+ad still into --work, writes
 --work/assembly.json (a tools/clip_edit list: logo in its start colour, logo in green joined by a
 crossfade, title 1, feature, title 2, gameplay, title 3, shenanigans, ad, each later join a fade
 through black) and runs tools/clip_edit/edit.py.
@@ -16,7 +17,8 @@ Defaults: --sections is <main>/generated/advent/NN, --work is <checkout>/generat
 checkout the command runs in. Every tool runs without a shell as [sys.executable, <repo>/tools/...]
 with <repo> the checkout the script lies in.
 
-Public API: SECTIONS, OUTPUT, LOGO_FROM, SeriesError, load_series, expected_length_ms, build_edit, main.
+Public API: SECTIONS, OUTPUT, LOGO_FROM, SeriesError, load_series, expected_length_ms,
+build_edit, main.
 """
 
 import json
@@ -90,7 +92,8 @@ def load_series(path):
     logo_hold_ms + logo_fade_ms + fade_ms < logo_ms, else "timing: logo_hold_ms + logo_fade_ms +
     fade_ms must be below logo_ms". "ad" {text: non-empty string, tagline: string, may be
     empty}; "videos": a non-empty object whose keys are two decimal digits, each {logo_from: one
-    of LOGO_FROM, titles: a list of exactly 3 non-empty strings, and optionally sections: an object (may be empty) whose keys are
+    of LOGO_FROM, titles: a list of exactly 3 non-empty strings, and optionally sections: an
+    object (may be empty) whose keys are
     names of SECTIONS and whose values are file names -- a non-empty string containing neither
     "/" nor "\\", ending in ".mp4"}. No other key is allowed at any level. bool is not an int.
     Raises SeriesError on the first violation in document order (timing, ad, videos in file
@@ -99,7 +102,8 @@ def load_series(path):
     <key> is required", "<where>: <key> must be <what>", <where> being "timing", "ad", "videos",
     "videos.<NN>" or "videos.<NN>.sections". A bad logo_from gives "videos.<NN>: logo_from must be
     one of core.effect, core.player, deep.effect, deep.player, merc.effect, merc.player"; the
-    former key logo_color gives "videos.<NN>: unknown key 'logo_color'". A sections value that is not an object gives
+    former key logo_color gives "videos.<NN>: unknown key 'logo_color'". A sections value that is
+    not an object gives
     "videos.<NN>: sections must be an object"; a bad file name gives "videos.<NN>.sections:
     <name> must be a file name ending in .mp4". A bad video key gives "videos: key '<key>' must
     be two decimal digits"; an empty "videos" gives "videos: must not be empty". Title text is
@@ -182,10 +186,12 @@ def build_edit(series, video, section_ms, section_files, assets):
     r"""\brief The clip_edit list of one video: {"output": OUTPUT, "clips": [9 clips]}.
     \pre video is a key of series["videos"]; section_ms maps every SECTIONS name to an int >
     series["timing"]["fade_ms"]; section_files maps every SECTIONS name to an absolute path
-    string; assets maps "logo_from", "logo", "title_1", "title_2", "title_3", "ad" to absolute path strings.
+    string; assets maps "logo_from", "logo", "title_1", "title_2", "title_3", "ad" to
+    absolute path strings.
     \detail Clips in order: {"image": logo_from, "duration_ms": logo_hold_ms + logo_fade_ms};
     {"image": logo, "duration_ms": logo_ms - logo_hold_ms, "xfade_ms": logo_fade_ms,
-    "transition": "fade"}; {"image": title_1, "duration_ms": title_ms}; {"file": section_files["feature"], "in_ms": 0, "out_ms":
+    "transition": "fade"}; {"image": title_1, "duration_ms": title_ms}; {"file":
+    section_files["feature"], "in_ms": 0, "out_ms":
     section_ms["feature"], "audio": true}; title_2; gameplay; title_3; shenanigans;
     {"image": ad, "duration_ms": ad_ms}. The second clip always carries its "fade" join, also when
     fade_ms is 0. The first clip has no "xfade_ms" and no "transition" key; each of the last
@@ -297,7 +303,16 @@ def main(argv):
     to stderr. The dry run prints build_edit's list
     (json.dumps, indent 2) to stdout and writes no file. The file of section <name> is
     <sections dir>/<file>, <file> being series["videos"][NN]["sections"][<name>] when given,
-    else "<name>.mp4"; the "missing" lines, the measuring and the edit list use that path."""
+    else "<name>.mp4"; the "missing" lines, the measuring and the edit list use that path.
+    Renders, after the measuring and when not a dry run, in this order: logo_from.png
+    via make_logo_anim as `--still <work>/logo_from.png --color <token>` (<token> being the
+    video's logo_from), then logo.png via make_logo_anim as `--still <work>/logo.png` without
+    `--color`, then title_1.png to title_3.png (the video's titles in order) and ad.png (the
+    series ad text, with `--tagline`) via make_title, ad.png last. --work therefore receives
+    logo_from.png, logo.png, title_1.png to title_3.png, ad.png and assembly.json. Every tool
+    runs through subprocess.run with an argv list and no shell, as [sys.executable,
+    <repo>/tools/...]; that call is the seam a test stubs. A failed render stops the run with
+    exit 1 before the next one starts."""
     parsed = _parse_args(argv)
     if parsed is None:
         print(USAGE)
