@@ -128,14 +128,17 @@ struct MatchSummaryLayout {
     MatchStatsRow const& row);
 
 /// \brief The label of `kind`: "Fastest grab", "Slowest grab", "Quickest conversion",
-///   "Longest conversion", "Longest pass", "Longest midair kill", "Longest midair hit", "Most
-///   midairs", "Best burst", "Best accuracy", "Most efficient", "Hardest to kill". Pure.
+///   "Longest conversion", "Longest pass", "Closest flag denial", "Closest clutch return",
+///   "Longest midair kill", "Longest midair hit", "Most midairs", "Best burst", "Best accuracy",
+///   "Most efficient", "Hardest to kill". Pure.
 [[nodiscard]] std::string_view awardLabel(AwardKind kind);
 
 /// \brief `award.value` as drawn, units per AwardKind (rules/awards.hpp pickAwards): grab speeds
 ///   round(speedInUnit(value, unit)) + " " + speedUnitCaption(unit); conversions "m:ss.t"
 ///   (truncated: 61'250'000'000 ns -> "1:01.2"); longest pass "<s>.<tenth> s" in whole tenths of
-///   a second, truncated (1'450'000'000 ns -> "1.4 s"); midair distances round(value / 1000) + "
+///   a second, truncated (1'450'000'000 ns -> "1.4 s"); closest flag denial and closest clutch
+///   return "<value / 1'000'000> ms", integer division (120'000'000 ns -> "120 ms", 0 -> "0 ms");
+///   midair distances round(value / 1000) + "
 ///   m"; best burst value + " dmg"; most midairs value + " midairs"; best accuracy
 ///   "<value / 10>.<value % 10>%"; most efficient value + " dmg/kill"; hardest to kill
 ///   value + " dmg/death". Pure.
