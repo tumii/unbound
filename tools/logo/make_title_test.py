@@ -161,6 +161,17 @@ class TitleLayoutTest(unittest.TestCase):
 
 
 class TitleSvgTest(unittest.TestCase):
+    def test_smoke_grey_jelly_fish(self):
+        doc = t.title_svg("grey jelly fish", "in unbound", 1920, 1080)
+        self.assertEqual(ET.fromstring(doc).tag, SVG + "svg")
+        lay = t.title_layout("grey jelly fish", "in unbound", 1920, 1080)
+        s, ti, tg = lay["scale"], lay["title"], lay["tagline"]
+        self.assertLessEqual(abs((ti["left"] + ti["right"]) / 2 - 960), TOL)
+        self.assertLessEqual(abs(tg["right"] - ti["right"]), TOL)
+        self.assertLessEqual(abs(ti["bottom"] - ti["baseline"]
+                                 - (alphabet.DESCENDER + make_logo.STROKE / 2) * s), TOL)
+        self.assertLessEqual(abs((ti["top"] + tg["bottom"]) / 2 - 540), TOL)
+
     def test_document(self):
         for tagline in TAGLINES:
             with self.subTest(tagline=tagline):
