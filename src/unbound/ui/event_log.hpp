@@ -160,6 +160,9 @@ namespace detail {
 ///     any other detail reads as 0.
 ///   - k_player_joined: [subject], " connected", k_blank glyph; k_player_left: [subject], " left",
 ///     k_blank glyph.
+///   - k_flag_denial, detail 0: "(N ms) ", [subject], " denied ", [other], " ", FLAG, flag glyph;
+///     detail 1: "(N ms) ", [subject], " saved ", FLAG, " from ", [other], flag glyph; N =
+///     event.value. Any other detail reads as 0.
 ///   - k_team_joined: [subject], " spectating" when winner_team == k_spectator_team, else
 ///     " joined " + flag_team_name (one segment), then a k_blank glyph.
 ///   The last segment of every line is a glyph of k_skull, k_flag or k_blank, all three
@@ -172,6 +175,9 @@ namespace detail {
 ///   subject_team == viewer_team (numbered), else neutral. The four flag kinds: detail::flagTone
 ///   (a drop reads exactly like a return: good for the flag's own team, bad for a numbered viewer
 ///   on another team). Joins, leaves and team joins: neutral.
+///   k_flag_denial: k_good when subject_agent == viewer_agent; else k_bad when other_agent ==
+///   viewer_agent; else, for a numbered viewer_team, k_good when subject_team == viewer_team and
+///   k_bad when other_team == viewer_team; else k_neutral.
 /// \todo ISSUE 26-11-11-01 Decide: a teammate killing the viewer reads green in the event log
 [[nodiscard]] inline std::optional<EventLogLine> eventLogLineFor(MatchEventData const& event,
                                                                  std::uint64_t viewer_agent,
@@ -201,8 +207,6 @@ namespace detail {
         case MatchEventKind::k_overtime:
         case MatchEventKind::k_map_end:
         case MatchEventKind::k_countdown:
-            return std::nullopt;
-        case MatchEventKind::k_flag_denial:
             return std::nullopt;
         case MatchEventKind::k_kill: {
             bool const numbered = isNumberedTeam(viewer_team);
@@ -287,6 +291,32 @@ namespace detail {
             segments.push_back(flag_tag);
             segments.push_back(flag);
             return EventLogLine{std::move(segments), tone};
+        }
+        case MatchEventKind::k_flag_denial: {
+            bool const numbered = isNumberedTeam(viewer_team);
+            AnnouncementTone tone = AnnouncementTone::k_neutral;
+            if (event.subject_agent == viewer_agent) {
+                tone = AnnouncementTone::k_good;
+            } else if (event.other_agent == viewer_agent) {
+                tone = AnnouncementTone::k_bad;
+            } else if (numbered && actors.subject_team == viewer_team) {
+                tone = AnnouncementTone::k_good;
+            } else if (numbered && actors.other_team == viewer_team) {
+                tone = AnnouncementTone::k_bad;
+            }
+            TextSegment const margin{"(" + std::to_string(event.value) + " ms) "};
+            TextSegment const other{std::string(actors.other_name), event.other_agent};
+            TextSegment const flag_tag = flagTagSegment(event.winner_team);
+            TextSegment const flag =
+                glyph(FeedGlyph::k_flag, SegmentTint::k_team, event.winner_team);
+            if (event.detail == 1) {
+                return EventLogLine{{margin, subject, TextSegment{" saved "}, flag_tag,
+                                     TextSegment{" from "}, other, flag},
+                                    tone};
+            }
+            return EventLogLine{
+                {margin, subject, TextSegment{" denied "}, other, TextSegment{" "}, flag_tag, flag},
+                tone};
         }
         case MatchEventKind::k_player_joined:
             return EventLogLine{{subject, TextSegment{" connected"}, blank},
