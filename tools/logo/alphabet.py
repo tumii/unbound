@@ -257,6 +257,7 @@ def _kern(placed, ch_buckets):
     return best
 
 
+# ISSUE 26-12-07-15 a full stop after an open letter tucks under it
 def layout(text, origin_x, baseline_y):
     r"""\brief The placed non-space glyphs of one line and its centre-line width, spaced so that
     every glyph is exactly LETTER_GAP from the glyphs before it in its word.

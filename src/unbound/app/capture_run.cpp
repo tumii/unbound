@@ -45,6 +45,7 @@ void CaptureRun::renderFrameAudio(std::int64_t frame, SoundQueue* sounds, SoundS
                    k_capture_epoch_base_ns + captureVideoNs(frame, fps), samples);
 }
 
+// ISSUE 26-12-07-18 a slowed capture hands out a pose clock that is not monotone
 CaptureFrame CaptureRun::beginFrame(SnapshotBuffer<SessionView>* views, SoundQueue* sounds,
                                     SoundSceneQueue* scenes, ListenerPose const& listener) {
     if (m_warmups_begun < k_capture_warmup_frames) {

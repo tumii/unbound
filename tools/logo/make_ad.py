@@ -57,6 +57,7 @@ def _checked(prefix, text):
         raise ValueError(prefix + problem)
 
 
+# ISSUE 26-12-07-14 the signature and the body stack are not bounded by the frame
 def ad_layout(heading, lines, signature, width, height):
     r"""\brief Where the card's lines go, in pixels.
     \pre width >= 64 and height >= 64 (ints), else ValueError("size must be at least 64x64");

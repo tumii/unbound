@@ -1999,13 +1999,12 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
 - P-REP-34 Advent video 2 sections. Watch `generated/advent/02/feature.mp4` (8 s) and `gameplay.mp4` (8 s); rebuild with `tools/capture/advent/02/feature.sh` and `gameplay.sh` (each needs a display; the README lists the capture lines).
   - Correct:
     - three route bots (katabatic, raindance, dangerous crossing), each seen at its grab at normal speed, then a visibly fast run home, then its capture at normal speed (flag gone, banner; raindance cuts 0.18 s after its capture, before the bot enters the tower: ISSUE 26-12-06-27);
-    - two short disc midair kills (raindance 47 m, drop 48 m), each the shooter's first person through the fire then a fixed eye beside the victim showing the disc arrive and the blast, then a disc lead-in, a steady 90 m disc ride from behind that cuts to an orbit with the victim against the sky and holds outside the blast as it dies.
-    - Judge whether the quick kills read as midair: the fixed eyes sit 3 m above the hit, so the ground stands behind each victim (ISSUE 26-12-06-25).
+    - two short disc midair kills (raindance 47 m, drop 48 m), each in the shooter's first person with the ego HUD throughout, then a disc lead-in, a steady 90 m disc ride from behind that cuts to an orbit with the victim against the sky and holds outside the blast as it dies.
   - Wrong: a bot missing from frame at a grab, a blank-wall or inside-the-bot frame, a frame where the chase camera jumps to the replay's default camera mid-flight, the first-person view without a weapon, the disc ride flickering.
   - Over-corrected: so little of the hit that it does not register.
   - Known and filed, not for this step: the "spectating | up next" strip and name plates in every gameplay frame (do you publish with them?), the white carried flag in a few fast-forward frames (54-57, 265, 380-381, 423), flat blue weapon boxes, no blast at the second midair; the raindance still reads 0:0 under the capture banner.
 - P-REP-35 Clean capture frames and the queue line. Use a fresh config dir (`--config-dir` a copy of `configs/`): a personal `player.hud.cfg` from before keeps `spectator_element_14` empty and shows no queue line (ISSUE 26-12-06-14). Not photographed: the queue line itself (the scene viewer cannot stage a spectating player).
-  1. `./play --replay replays/20261202-203218-ubd_rabbit_hole-client-low.ubreplay` (default HUD) at 1280x720 and 1920x1080. In free look, free fly and top view: the spectator layout (player list, timeline, transport) with "spectating | up next: <name>" in a small dark box at the top between the minimap and the score, touching neither. Follow a player in first and in third person: the player layout (vitals, weapons, speed bars, crosshair in first person) with the box left of the score, below fps and ping; a click on the HUD does nothing; back to free look the spectator layout returns with no stuck drag. Also as a queued spectator in a live match ("in queue: #2 | up next: ..."). Wrong: spectator rows over a followed player's HUD; the box over the minimap, score or fps. Over-corrected: no queue line at all while following. Known: long lines are clipped (ISSUE 26-12-06-18); no minimap or compass in a replay (ISSUE 26-12-06-19).
+  1. `./play --replay replays/20261202-203218-ubd_rabbit_hole-client-low.ubreplay` (default HUD) at 1280x720 and 1920x1080. In free look, free fly and top view: the spectator layout (player list, timeline, transport) with "spectating | up next: <name>" in a small dark box at the top between the minimap and the score, touching neither. Follow a player in first and in third person: the player layout (vitals, weapons, speed bars, crosshair in first person) with the box left of the score, below fps and ping; a click on the HUD does nothing; back to free look the spectator layout returns with no stuck drag. Also as a queued spectator in a live match ("in queue: #2 | up next: ..."). Wrong: spectator rows over a followed player's HUD; the box over the minimap, score or fps. Over-corrected: no queue line at all while following. Known: long lines are clipped (ISSUE 26-12-06-18).
   2. Configure page, HUD tab: the `queue` element is in the spectator layout list; disabling it removes the line in the running replay within a second.
   3. `--capture $TMPDIR/cap --capture-from 500000 --capture-to 502000 --capture-hud no` on the same replay: `frame_000000.png` and a later frame show no text, tag, plate, bar or box. With `--capture-hud video`: score bar and event log already on frame 0, no queue line.
 - P-REP-36 Capture-track follow eyes near walls. Run `bazel-bin/src/unbound/app/main --config-dir generated/advent/02/config --replay generated/advent/02/dangerous_crossing_t2.ubreplay --capture generated/sv/p-rep-36 --capture-view third --capture-hud video --capture-track generated/sv/track-cameras/follow_in_base.track --capture-from 63400 --capture-to 64600` (the track holds one line, `follow  @63450 0 eye 2600,-4200,2400 at 0,2500,1200`), then mux and watch, or open the replay with `--camera-track` on that file and scrub to 63.4 s.
@@ -2062,6 +2061,29 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Over-corrected: the start colour shown so briefly that it reads as a flash.
   - Decide while watching: whether 300 ms hold and 1000 ms fade feel right. The values are `logo_hold_ms` and `logo_fade_ms` in `series.json`; change them and re-run.
   - Known: 02's CORE teal sits close to the mint, so its fade barely shows; the orange-to-green fade (05) passes a dull khaki for about 0.3 s mid-blend (plain crossfade).
+- P-REP-48 Advent ad card.
+  - Open `generated/advent/ad_check/ad_1080.png` and `ad_720.png` (the commands in `tools/capture/advent/ASSEMBLY.md`).
+  - Correct: "Unbound" large and centred in the upper third, the three lines readable at a glance, "2013" reads as a year, "- tumi" right-aligned under "stay tuned."
+  - Wrong: a digit that could be a letter (`0`/`o`, `1`/`l`, `5`/`s`), a dash that reads as an underscore, a body line touching the frame edge.
+  - Over-corrected: body text so small that it does not read at 720p on a phone-sized window.
+  - Decide while watching: whether 4 s is long enough to read the 20 words; whether the "y" of "my" sitting close above the "l" of "regularly" needs more line gap; whether the heading sits too far above the body.
+  - Known: the full stop after "r" in "december." tucks under the r (ISSUE 26-12-07-15).
+- P-REP-49 Advent 02 redo.
+  - Watch `generated/advent/02/gameplay.mp4` and `shenanigans.mp4` at 1080p.
+  - Correct:
+    - both quick kills stay in the shooter's eyes and show the shooter's HUD;
+    - the 90 m lead-in shows the HUD;
+    - the shenanigans clip opens on the pillar, the rope catches on it, then the orbit takes over.
+  - Wrong:
+    - a HUD on the disc ride or orbit;
+    - the score or announce banner on any shot;
+    - imot or the pillar out of frame in the first 2 s.
+- P-REP-50 Follow HUD and corpse debris.
+  - Watch a replay, follow a player in first person, and check that the minimap (with the followed player's symbol in its FOV wedge) and the compass are drawn. The capture `generated/sv/replay-follow-hud-debris/hud/` shows both; the FOV wedge was not visible there at the `pov` HUD's minimap range.
+  - Then rebuild `generated/advent/03/gameplay_fast.mp4` (`tools/capture/advent/03/gameplay.sh`) and check that the victim crumples into pieces that come to rest on the ground. The capture `generated/sv/replay-follow-hud-debris/debris/` ends before the pieces land.
+  - Wrong: minimap on the side-slice view (2D or `k_side` without a follow); corpse pieces that jump back or freeze in mid-air.
+  - Over-corrected: a real rewind (seek back by 5 s) that leaves old pieces floating.
+  - Also check: a follow from the side view with a `keymap set=auto` element now shows the 3D key set.
 - P-REP-44 Advent 04 rail renders: watch `generated/advent/04/gameplay_moving.mp4` (the default, about 4.0 s), `gameplay_long.mp4` (3.5 s) and `gameplay_arx.mp4` (6.4 s); rebuild with `tools/capture/advent/04/gameplay.sh` from the main checkout (needs a display; replays from `replays/`).
   - Correct for each: about 2.5 s of the shooter's first person; a slow-down; a cut to an eye behind the victim; the victim's death at quarter speed; the kill feed line naming the railgun.
   - Wrong: the victim out of frame at the kill; a second, sliding figure (the ghost, ISSUE 26-12-06-17).
