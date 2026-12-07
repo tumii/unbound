@@ -260,11 +260,11 @@ void drawSkullSymbol(ImDrawList* draw_list, ImVec2 center, float size_px, ImU32 
 void drawMonospaced(ImDrawList* draw_list, ImVec2 top_left, float font_px, std::string_view text,
                     std::size_t cells, ImU32 color);
 
-/// \brief Draws one in-flight projectile's overview dot at an already-resolved screen point.
-/// \detail Filled circle, colour `projectileHue(kind)` (common/weapon/projectile_palette.hpp) --
-///   the same per-kind palette the minimap's blast rings and every other projectile drawer read.
-void drawOverviewShotSymbol(ImDrawList* draw_list, ImVec2 center, float radius_px,
-                            weapon::ProjectileType kind);
+/// \brief Draws one in-flight projectile's overview dot at an already-resolved screen point:
+///   a filled circle of `radius_px` in `color` (the caller passes roundKindColor of the shot's
+///   owner, team and kind, so the dot takes the viewer's projectile override like every other
+///   round drawer).
+void drawOverviewShotSymbol(ImDrawList* draw_list, ImVec2 center, float radius_px, ImU32 color);
 
 /// \brief Draws one explosion's fading overview ring at an already-resolved screen point.
 /// \detail Unfilled ring, colour `projectileHue(kind)` (common/weapon/projectile_palette.hpp) at
