@@ -12,9 +12,16 @@
 
 namespace unbound {
 
-/// \brief What a timeline marker marks (mirrors replay::HighlightKind, both midair kinds in one;
+/// \brief What a timeline marker marks (mirrors replay::HighlightKind, both midair kinds in one,
+///   both flag denial kinds in one;
 ///   render:api may not depend on replay).
-enum class TimelineMarkerKind : std::uint8_t { k_midair, k_capture, k_multi_kill, k_long_pass };
+enum class TimelineMarkerKind : std::uint8_t {
+    k_midair,
+    k_capture,
+    k_multi_kill,
+    k_long_pass,
+    k_flag_denial
+};  ///< k_flag_denial: both denial kinds
 
 /// \brief One highlight on the replay timeline. Times are recording ns, the clock of
 ///   PlaybackView::position_ns.
