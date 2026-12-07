@@ -834,14 +834,14 @@ class GameServer {
     ///   last went live, the map table since setModeRules/resetWorld or the last k_map summary.
     /// \detail tick() folds a step only when the match was in k_live before the step and the mode
     ///   is not k_roam; the fold's StatsStepInputs carry roles = the role record (each recorded
-    ///   agent's agentRole) when modeHasRoles(modeRules().kind), else null, and spots = spots()
-    ///   of the same tick. setAgentUid / removeAgent fold a departed same-uid row into the survivor
-    ///   in both tables (foldMatchStatsRow, and foldStats for `base`) exactly when they fold
-    ///   stats(), and erase the departed row. setModeRules and resetWorld empty the whole tracker
-    ///   (both tables and the memory). Whenever a live phase begins (the phase before the tick's
-    ///   stepMatch was not k_live, the phase after is) the memory's windows, grab ticks and lives
-    ///   are cleared (clearStatsLivesAndWindows); the match table is emptied only when that phase
-    ///   came from k_warmup.
+    ///   agent's agentRole) when modeHasRoles(modeRules().kind), else null, spots = spots()
+    ///   of the same tick and denials = flagDenials() of the same tick. setAgentUid / removeAgent
+    ///   fold a departed same-uid row into the survivor in both tables (foldMatchStatsRow, and
+    ///   foldStats for `base`) exactly when they fold stats(), and erase the departed row.
+    ///   setModeRules and resetWorld empty the whole tracker (both tables and the memory). Whenever
+    ///   a live phase begins (the phase before the tick's stepMatch was not k_live, the phase after
+    ///   is) the memory's windows, grab ticks and lives are cleared (clearStatsLivesAndWindows);
+    ///   the match table is emptied only when that phase came from k_warmup.
     [[nodiscard]] MatchStatsTracker const& matchStats() const { return m_match_stats; }
 
     /// \brief The summaries the most recent tick() produced, in event order; empty on most ticks.
@@ -881,6 +881,11 @@ class GameServer {
 
     /// \brief The spots behind spotLines() (same order, one per line): who spotted whom.
     [[nodiscard]] std::vector<Spot> const& spots() const { return m_spots; }
+
+    /// \brief The flag denials the most recent tick() found (findFlagDenials over the tick's world
+    ///   step), the ones foldMatchStatsStep folded; empty on a tick outside the live phase, in
+    ///   roam, or without a qualifying grab or return.
+    [[nodiscard]] std::vector<FlagDenial> const& flagDenials() const { return m_flag_denials; }
 
     /// Serialized authoritative snapshot of the current state -- the snapshot channel's payload.
     std::vector<std::byte> snapshot() const;
@@ -938,6 +943,8 @@ class GameServer {
     // The spots and their chat lines the most recent tick() produced; see spots(), spotLines().
     std::vector<Spot> m_spots;
     std::vector<ChatLine> m_spot_lines;
+    // The flag denials the most recent tick() folded; see flagDenials().
+    std::vector<FlagDenial> m_flag_denials;
     /// \brief Refills m_spots and m_spot_lines from foldSpots over the stepped world `next`, as
     ///   spotLines() describes; leaves both empty when modeRules().team_count == 0.
     void collectSpotLines(WorldState const& next);

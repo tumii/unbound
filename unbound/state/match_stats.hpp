@@ -34,6 +34,26 @@ struct StatHighlight {
     [[nodiscard]] bool operator==(StatHighlight const&) const = default;
 };
 
+/// \brief Which twin a FlagDenial is.
+enum class FlagDenialKind : std::uint8_t {
+    k_denial,         ///< the actor grabbed a flag an enemy would have grabbed or returned
+    k_clutch_return,  ///< the actor returned its own flag before an enemy could grab it
+};
+
+/// \brief One denial or clutch return (src/unbound/server/flag_denials.hpp findFlagDenials): who
+///   acted, which enemy it denied, on which flag, and how long before that enemy's predicted
+///   touch.
+struct FlagDenial {
+    FlagDenialKind kind = FlagDenialKind::k_denial;
+    std::uint64_t actor = 0;     ///< the grabber (k_denial) or returner (k_clutch_return)
+    std::uint64_t denied = 0;    ///< the enemy predicted to touch first (any id, 0 included)
+    std::size_t flag_index = 0;  ///< index into WorldState::flags
+    std::uint8_t flag_team = 0;  ///< the flag's own team (spawn.team_id)
+    /// A whole multiple of 10 ms in [0, 450 ms] (findFlagDenials's samples).
+    NanosecondI64 margin = 0 * ns;
+    [[nodiscard]] bool operator==(FlagDenial const&) const = default;
+};
+
 /// \brief Rounds of one weapon a player fired and how many of them hit an enemy.
 struct WeaponAccuracy {
     std::int64_t fired = 0;
@@ -74,6 +94,12 @@ struct MatchStatsRow {
     StatHighlight longest_midair_hit;
     StatHighlight longest_midair_kill;
     StatHighlight best_damage_window;  ///< most damage dealt to enemies within k_damage_window
+    /// Smallest margin of a flag denial by this player (FlagDenialKind::k_denial): ns from its
+    ///   grab to the denied enemy's predicted touch; other = the denied enemy.
+    StatHighlight closest_flag_denial;
+    /// Smallest margin of a clutch return by this player (k_clutch_return), read like
+    ///   closest_flag_denial.
+    StatHighlight closest_clutch_return;
     std::map<weapon::WeaponType, WeaponAccuracy> accuracy;  ///< only weapons with fired > 0
     [[nodiscard]] bool operator==(MatchStatsRow const&) const = default;
 };
@@ -169,6 +195,8 @@ enum class AwardKind : std::uint8_t {
     k_quickest_conversion,
     k_longest_conversion,
     k_longest_pass,
+    k_closest_flag_denial,
+    k_closest_clutch_return,
     k_longest_midair_kill,
     k_longest_midair_hit,
     k_most_midairs,
@@ -178,7 +206,7 @@ enum class AwardKind : std::uint8_t {
     k_hardest_to_kill,
 };
 /// \brief Number of AwardKind values (the wire decoder rejects bytes at or past it).
-inline constexpr std::size_t k_award_kind_count = 12;
+inline constexpr std::size_t k_award_kind_count = 14;
 
 /// \brief One award: who won it, its value (units per AwardKind in pickAwards) and, for an award
 ///   read from a StatHighlight, that highlight's tick and other agent (`moment.set` true);

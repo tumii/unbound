@@ -28,6 +28,10 @@ std::optional<StatHighlight> highlightOf(AwardKind kind, MatchStatsRow const& st
             return stats.longest_conversion;
         case AwardKind::k_longest_pass:
             return stats.longest_pass;
+        case AwardKind::k_closest_flag_denial:
+            return stats.closest_flag_denial;
+        case AwardKind::k_closest_clutch_return:
+            return stats.closest_clutch_return;
         case AwardKind::k_longest_midair_kill:
             return stats.longest_midair_kill;
         case AwardKind::k_longest_midair_hit:
@@ -42,6 +46,7 @@ std::optional<StatHighlight> highlightOf(AwardKind kind, MatchStatsRow const& st
 /// \brief Whether the smallest value wins `kind`.
 bool smallestWins(AwardKind kind) {
     return kind == AwardKind::k_slowest_grab || kind == AwardKind::k_quickest_conversion ||
+           kind == AwardKind::k_closest_flag_denial || kind == AwardKind::k_closest_clutch_return ||
            kind == AwardKind::k_most_efficient;
 }
 
@@ -107,13 +112,15 @@ std::optional<Award> bestOf(AwardKind kind, std::span<SummaryRow const> rows) {
 std::vector<Award> pickAwards(ModeKind mode, std::span<SummaryRow const> rows) {
     std::vector<AwardKind> kinds;
     if (mode == ModeKind::k_ctf) {
-        kinds = {AwardKind::k_fastest_grab,        AwardKind::k_slowest_grab,
-                 AwardKind::k_quickest_conversion, AwardKind::k_longest_conversion,
-                 AwardKind::k_longest_pass,        AwardKind::k_longest_midair_kill,
-                 AwardKind::k_longest_midair_hit,  AwardKind::k_most_midairs,
+        kinds = {AwardKind::k_fastest_grab,          AwardKind::k_slowest_grab,
+                 AwardKind::k_quickest_conversion,   AwardKind::k_longest_conversion,
+                 AwardKind::k_longest_pass,          AwardKind::k_closest_flag_denial,
+                 AwardKind::k_closest_clutch_return, AwardKind::k_longest_midair_kill,
+                 AwardKind::k_longest_midair_hit,    AwardKind::k_most_midairs,
                  AwardKind::k_best_damage_window};
     } else {
-        kinds = {AwardKind::k_longest_midair_kill, AwardKind::k_longest_midair_hit,
+        kinds = {AwardKind::k_closest_flag_denial, AwardKind::k_closest_clutch_return,
+                 AwardKind::k_longest_midair_kill, AwardKind::k_longest_midair_hit,
                  AwardKind::k_most_midairs,        AwardKind::k_best_accuracy,
                  AwardKind::k_most_efficient,      AwardKind::k_hardest_to_kill};
     }

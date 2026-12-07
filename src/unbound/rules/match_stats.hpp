@@ -52,6 +52,8 @@ struct StatsStepInputs {
     std::map<std::uint64_t, PlayerRole> const* roles = nullptr;
     /// \brief This step's spots (GameServer::spots()).
     std::span<Spot const> spots = {};
+    /// \brief This step's flag denials (GameServer::flagDenials()).
+    std::span<FlagDenial const> denials = {};
 };
 
 /// \brief Folds one world step into `tracker`: both tables and the memory, in place.
@@ -138,6 +140,11 @@ struct StatsStepInputs {
 ///         current - its tick (ns), which replaces the thrower's longest_pass when unset or larger
 ///         (tick = current, other = g). Every k_grabbed, k_returned, k_captured and k_dropped of
 ///         flag i then clears `flag_throws[i]` (a k_thrown sets it, as above).
+///   4e. Denials, per FlagDenial d of `in.denials` in order: k_denial -> d.actor's
+///      closest_flag_denial, k_clutch_return -> d.actor's closest_clutch_return; value =
+///      d.margin in ns, tick = current, other = d.denied; it replaces the highlight when unset or
+///      strictly smaller (an equal margin keeps the earlier one). Applies in every mode the fold
+///      runs in, with or without `in.roles`.
 ///   5. Deaths, per DeathEvent (victim v, killer k):
 ///      a. Every agent in `lives[v].damagers` other than k and v: assists += 1. When
 ///         `lives[v].carried_flag`: every agent in `carrier_damagers` other than k and v:
@@ -176,7 +183,8 @@ void foldMatchStatsStep(MatchStatsTracker& tracker, StatsStepInputs const& in);
 /// \brief Adds `from` into `into`: every count adds (extra_points_milli included); each
 /// StatHighlight keeps the better one
 ///   (larger for fastest_grab, longest_conversion, longest_pass, longest_midair_hit,
-///   longest_midair_kill, best_damage_window; smaller for slowest_grab, quickest_conversion; an
+///   longest_midair_kill, best_damage_window; smaller for slowest_grab, quickest_conversion,
+///   closest_flag_denial, closest_clutch_return; an
 ///   unset one never wins; equal values keep `into`'s); accuracy adds per weapon. Pure.
 void foldMatchStatsRow(MatchStatsRow& into, MatchStatsRow const& from);
 
