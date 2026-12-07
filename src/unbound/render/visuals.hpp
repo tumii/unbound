@@ -827,6 +827,7 @@ struct MatchBannerViewer {
         case MatchEventKind::k_player_left:
         case MatchEventKind::k_team_joined:
         case MatchEventKind::k_flag_dropped:
+        case MatchEventKind::k_flag_denial:
             // Feed lines (ui/event_log.hpp), not centre banners.
             break;
         case MatchEventKind::k_overtime:

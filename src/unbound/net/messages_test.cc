@@ -1366,7 +1366,7 @@ TEST(MessagesTest, MatchEventRoundTripsTheThreeFlagKindsAndRejectsAKindPastTheLa
 
     std::vector<std::byte> bad_kind = captured_datagram;
     bad_kind[1] =
-        static_cast<std::byte>(static_cast<std::uint8_t>(MatchEventKind::k_countdown) + 1);
+        static_cast<std::byte>(static_cast<std::uint8_t>(MatchEventKind::k_flag_denial) + 1);
     EXPECT_THROW(decodeMatchEvent(bad_kind), std::runtime_error);
 }
 
@@ -1427,13 +1427,12 @@ TEST(MessagesTest, MatchEventRoundTripsKillJoinLeaveAndTeamJoinedWithNonZeroDeta
 
     std::vector<std::byte> bad_kind = encodeMatchEvent(team_joined);
     bad_kind[1] =
-        static_cast<std::byte>(static_cast<std::uint8_t>(MatchEventKind::k_countdown) + 1);
+        static_cast<std::byte>(static_cast<std::uint8_t>(MatchEventKind::k_flag_denial) + 1);
     EXPECT_THROW(decodeMatchEvent(bad_kind), std::runtime_error);
 }
 
-// MatchEventKind has k_flag_dropped (12) -- it round-trips with a
-// non-zero detail (0 dropped / 1 thrown) and decode still rejects anything past the top.
-TEST(MessagesTest, MatchEventCountdownRoundTripsEachValueAndTheKindAfterItIsRejected) {
+// k_countdown round-trips each value it carries, and decode rejects a kind byte past the last kind.
+TEST(MessagesTest, MatchEventCountdownRoundTripsEachValueAndAKindPastTheLastIsRejected) {
     for (std::int32_t const value : {3, 2, 1, 0}) {
         MatchEventData sent;
         sent.kind = MatchEventKind::k_countdown;
@@ -1451,7 +1450,7 @@ TEST(MessagesTest, MatchEventCountdownRoundTripsEachValueAndTheKindAfterItIsReje
 
         std::vector<std::byte> bad_kind = datagram;
         bad_kind[1] =
-            static_cast<std::byte>(static_cast<std::uint8_t>(MatchEventKind::k_countdown) + 1);
+            static_cast<std::byte>(static_cast<std::uint8_t>(MatchEventKind::k_flag_denial) + 1);
         EXPECT_THROW(decodeMatchEvent(bad_kind), std::runtime_error);
     }
 }
@@ -1472,8 +1471,61 @@ TEST(MessagesTest, MatchEventRoundTripsFlagDroppedAndRejectsAKindPastTheLast) {
 
     std::vector<std::byte> bad_kind = thrown_datagram;
     bad_kind[1] =
-        static_cast<std::byte>(static_cast<std::uint8_t>(MatchEventKind::k_countdown) + 1);
+        static_cast<std::byte>(static_cast<std::uint8_t>(MatchEventKind::k_flag_denial) + 1);
     EXPECT_THROW(decodeMatchEvent(bad_kind), std::runtime_error);
+}
+
+// k_flag_denial: subject = grabber/returner, other = the denied enemy (0 allowed), winner_team =
+// the flag's team, detail 0 denial / 1 clutch return, value = margin in ms in [0, 450].
+TEST(MessagesTest, MatchEventFlagDenialRoundTripsBothDetailsAndTheMarginBounds) {
+    for (std::uint8_t const detail : {std::uint8_t{0}, std::uint8_t{1}}) {
+        for (std::int32_t const value : {0, 450}) {
+            for (std::uint64_t const other : {std::uint64_t{0}, std::uint64_t{4}}) {
+                MatchEventData const sent{.kind = MatchEventKind::k_flag_denial,
+                                          .round_index = 2,
+                                          .subject_agent = 9,
+                                          .other_agent = other,
+                                          .winner_team = 1,
+                                          .detail = detail,
+                                          .value = value,
+                                          .distance_mm = 0};
+                std::vector<std::byte> const datagram = encodeMatchEvent(sent);
+                EXPECT_EQ(messageType(datagram), MessageType::k_match_event);
+                EXPECT_EQ(decodeMatchEvent(datagram), sent)
+                    << "detail " << int{detail} << " value " << value << " other " << other;
+            }
+        }
+    }
+}
+
+TEST(MessagesTest, MatchEventFlagDenialWithADetailAboveOneIsRejected) {
+    MatchEventData const sent{.kind = MatchEventKind::k_flag_denial,
+                              .subject_agent = 9,
+                              .other_agent = 4,
+                              .winner_team = 1,
+                              .detail = 1,
+                              .value = 120};
+    std::vector<std::byte> datagram = encodeMatchEvent(sent);
+    // detail sits before the trailing value (8 bytes) + distance (8 bytes).
+    std::size_t const detail_at = datagram.size() - 8 - 8 - 1;
+    ASSERT_EQ(datagram[detail_at], std::byte{1}) << "test setup: the detail byte";
+    for (std::uint8_t const bad : {std::uint8_t{2}, std::uint8_t{255}}) {
+        datagram[detail_at] = static_cast<std::byte>(bad);
+        EXPECT_THROW(decodeMatchEvent(datagram), std::runtime_error) << int{bad};
+    }
+}
+
+TEST(MessagesTest, MatchEventKindPastFlagDenialIsRejectedOnAFlagDenialDatagram) {
+    MatchEventData const sent{.kind = MatchEventKind::k_flag_denial,
+                              .subject_agent = 9,
+                              .other_agent = 4,
+                              .winner_team = 1};
+    std::vector<std::byte> datagram = encodeMatchEvent(sent);
+    ASSERT_EQ(datagram[1], static_cast<std::byte>(MatchEventKind::k_flag_denial))
+        << "test setup: the kind byte";
+    datagram[1] =
+        static_cast<std::byte>(static_cast<std::uint8_t>(MatchEventKind::k_flag_denial) + 1);
+    EXPECT_THROW(decodeMatchEvent(datagram), std::runtime_error);
 }
 
 // A join refusal names a reason the client can act on, and decode rejects a

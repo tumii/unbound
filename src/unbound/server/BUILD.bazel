@@ -59,8 +59,6 @@ cc_library(
     ],
 )
 
-# The chat-command result types: the ServerCommand variant the parser
-# produces and the session thread executes, and the CommandPlayer view it resolves names over.
 # Which flag grabs and returns of a world step beat an enemy's predicted touch; pure.
 cc_library(
     name = "flag_denials",
@@ -85,6 +83,8 @@ cc_library(
     ],
 )
 
+# The chat-command result types: the ServerCommand variant the parser
+# produces and the session thread executes, and the CommandPlayer view it resolves names over.
 cc_library(
     name = "server_command",
     hdrs = ["server_command.hpp"],
@@ -901,6 +901,7 @@ cc_test(
         "//unbound/common:units",
         "//unbound/game:flag",
         "//unbound/game:game_mode",
+        "//unbound/game:match_event",
         "//unbound/game:match_phase",
         "//unbound/state:flag",
         "//unbound/state:match_stats",

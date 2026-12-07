@@ -701,6 +701,11 @@ ChatMessage decodeChat(std::vector<std::byte> const& datagram);
 ///   before the 8 bytes a has_spot of 1 announces. decodeChatLine(encodeChatLine(l)) equals `l`
 ///   field by field for every `l` with text within the cap.
 ChatLine decodeChatLine(std::vector<std::byte> const& datagram);
+/// \brief Decodes a k_match_event datagram; the inverse of encodeMatchEvent.
+/// \detail Throws std::runtime_error on a wrong type tag, a truncated payload, a kind byte above
+///   k_flag_denial, a winner_team above k_max_teams (a spectating k_team_joined excepted), a
+///   k_kill value other than 0 or k_kill_value_midair, a k_flag_denial whose detail is above 1
+///   ("net message: bad flag denial"), and a distance above INT32_MAX.
 MatchEventData decodeMatchEvent(std::vector<std::byte> const& datagram);
 JoinRefusalReason decodeJoinRefused(std::vector<std::byte> const& datagram);
 /// \brief Decodes a k_overview datagram.
