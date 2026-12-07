@@ -230,6 +230,7 @@ def layout(text, origin_x, baseline_y):
         buckets = _bucket(glyph_points(c))
         if not items:
             x = origin_x
+        # ISSUE 26-12-07-10 The space before a word starting with j looks wider
         elif spaces > 0:
             x = right + spaces * SPACE + (spaces + 1) * LETTER_GAP
             placed = []
