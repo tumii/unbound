@@ -11,6 +11,7 @@ cc_library(
     hdrs = ["game_server.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":flag_denials",
         ":flag_presence",
         "//src/unbound/rules:awards",
         "//src/unbound/rules:event_distances",
@@ -60,6 +61,30 @@ cc_library(
 
 # The chat-command result types: the ServerCommand variant the parser
 # produces and the session thread executes, and the CommandPlayer view it resolves names over.
+# Which flag grabs and returns of a world step beat an enemy's predicted touch; pure.
+cc_library(
+    name = "flag_denials",
+    srcs = ["flag_denials.cpp"],
+    hdrs = ["flag_denials.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/physics:flag_line",
+        "//src/unbound/rules:enemy",
+        "//src/unbound/world:map_data",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/game:flag",
+        "//unbound/kinematics:agent_queries",
+        "//unbound/kinematics:flag",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:events",
+        "//unbound/state:match",
+        "//unbound/state:match_stats",
+        "//unbound/state:world",
+    ],
+)
+
 cc_library(
     name = "server_command",
     hdrs = ["server_command.hpp"],
@@ -829,6 +854,56 @@ cc_test(
         "//unbound/state:events",
         "//unbound/state:flag",
         "//unbound/state:world",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# findFlagDenials over hand-built world steps.
+cc_test(
+    name = "flag_denials_test",
+    srcs = ["flag_denials_test.cc"],
+    deps = [
+        ":flag_denials",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/game:arm_item",
+        "//unbound/game:flag",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:events",
+        "//unbound/state:flag",
+        "//unbound/state:match",
+        "//unbound/state:match_stats",
+        "//unbound/state:world",
+        "//unbound/structure:structure_primitive",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Smoke test: a grab beside an enemy inside the denial radius records the denial and its award.
+cc_test(
+    name = "flag_denial_smoke_test",
+    srcs = ["flag_denial_smoke_test.cc"],
+    deps = [
+        ":flag_denials",
+        ":game_server",
+        "//src/unbound/rules:awards",
+        "//src/unbound/rules:match_stats",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:map_data",
+        "//unbound/common:units",
+        "//unbound/game:flag",
+        "//unbound/game:game_mode",
+        "//unbound/game:match_phase",
+        "//unbound/state:flag",
+        "//unbound/state:match_stats",
         "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

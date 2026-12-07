@@ -388,6 +388,20 @@ void foldFlags(MatchStatsTracker& tracker, StatsStepInputs const& in, TickPoint 
     }
 }
 
+/// \brief Step 4e of foldMatchStatsStep: every flag denial and clutch return of the step.
+void foldDenials(MatchStatsTracker& tracker, StatsStepInputs const& in, TickPoint now) {
+    for (FlagDenial const& denial : in.denials) {
+        std::int64_t const margin = denial.margin.numerical_value_in(ns);
+        for (MatchStatsTable* table : tablesOf(tracker)) {
+            MatchStatsRow& row = table->rows[denial.actor];
+            StatHighlight& highlight = denial.kind == FlagDenialKind::k_denial
+                                           ? row.closest_flag_denial
+                                           : row.closest_clutch_return;
+            keepSmaller(highlight, margin, now, denial.denied);
+        }
+    }
+}
+
 /// \brief Whether `grab` is set and `now - grab <= k_grab_window`.
 bool withinGrabWindow(std::optional<TickPoint> const& grab, TickPoint now) {
     return grab.has_value() && now - *grab <= k_grab_window;
@@ -578,6 +592,7 @@ void foldMatchStatsStep(MatchStatsTracker& tracker, StatsStepInputs const& in) {
     foldSpotting(tracker.memory, in);
     foldSpotPoints(tracker, in);
     foldFlags(tracker, in, now);
+    foldDenials(tracker, in, now);
     foldDeaths(tracker, in, now);
     pruneMemory(tracker.memory, in);
 }
@@ -604,6 +619,8 @@ void foldMatchStatsRow(MatchStatsRow& into, MatchStatsRow const& from) {
     mergeHighlight(into.longest_midair_hit, from.longest_midair_hit, true);
     mergeHighlight(into.longest_midair_kill, from.longest_midair_kill, true);
     mergeHighlight(into.best_damage_window, from.best_damage_window, true);
+    mergeHighlight(into.closest_flag_denial, from.closest_flag_denial, false);
+    mergeHighlight(into.closest_clutch_return, from.closest_clutch_return, false);
     for (auto const& [weapon, accuracy] : from.accuracy) {
         WeaponAccuracy& target = into.accuracy[weapon];
         target.fired += accuracy.fired;

@@ -3,8 +3,10 @@
 #include "src/unbound/rules/awards.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -101,6 +103,8 @@ SummaryRow rowQualifyingForEverything() {
     r.stats.quickest_conversion = highlight(1);
     r.stats.longest_conversion = highlight(1);
     r.stats.longest_pass = highlight(1);
+    r.stats.closest_flag_denial = highlight(1);
+    r.stats.closest_clutch_return = highlight(1);
     r.stats.longest_midair_kill = highlight(1);
     r.stats.longest_midair_hit = highlight(2);
     r.stats.best_damage_window = highlight(1);
@@ -124,13 +128,15 @@ TEST(PickAwardsTest, CtfAndOtherModesHaveTheirOwnKindSetsInAwardOrder) {
         kindsOf(pickAwards(ModeKind::k_ctf, rows)),
         (std::vector<AwardKind>{AwardKind::k_fastest_grab, AwardKind::k_slowest_grab,
                                 AwardKind::k_quickest_conversion, AwardKind::k_longest_conversion,
-                                AwardKind::k_longest_pass, AwardKind::k_longest_midair_kill,
-                                AwardKind::k_longest_midair_hit, AwardKind::k_most_midairs,
-                                AwardKind::k_best_damage_window}));
+                                AwardKind::k_longest_pass, AwardKind::k_closest_flag_denial,
+                                AwardKind::k_closest_clutch_return,
+                                AwardKind::k_longest_midair_kill, AwardKind::k_longest_midair_hit,
+                                AwardKind::k_most_midairs, AwardKind::k_best_damage_window}));
     for (ModeKind const mode : k_all_mode_kinds) {
         if (mode == ModeKind::k_ctf) continue;
         EXPECT_EQ(kindsOf(pickAwards(mode, rows)),
                   (std::vector<AwardKind>{
+                      AwardKind::k_closest_flag_denial, AwardKind::k_closest_clutch_return,
                       AwardKind::k_longest_midair_kill, AwardKind::k_longest_midair_hit,
                       AwardKind::k_most_midairs, AwardKind::k_best_accuracy,
                       AwardKind::k_most_efficient, AwardKind::k_hardest_to_kill}))
@@ -221,6 +227,62 @@ TEST(PickAwardsLongestPassTest, NoOtherModeGivesIt) {
         if (mode == ModeKind::k_ctf) continue;
         EXPECT_FALSE(awardOf(pickAwards(mode, rows), AwardKind::k_longest_pass))
             << static_cast<int>(mode);
+    }
+}
+
+// --- denial kinds ---------------------------------------------------------------------
+
+constexpr std::array<std::pair<StatHighlight MatchStatsRow::*, AwardKind>, 2> k_denial_kinds = {{
+    {&MatchStatsRow::closest_flag_denial, AwardKind::k_closest_flag_denial},
+    {&MatchStatsRow::closest_clutch_return, AwardKind::k_closest_clutch_return},
+}};
+
+TEST(PickAwardsDenialTest, EveryModeGivesBothKindsAndTheSmallestMarginWins) {
+    for (ModeKind const mode : k_all_mode_kinds) {
+        for (auto const& [field, kind] : k_denial_kinds) {
+            std::vector<SummaryRow> rows{rowOf(1), rowOf(2), rowOf(3)};
+            rows[0].stats.*field = highlight(200'000'000);
+            rows[1].stats.*field = highlight(50'000'000);
+            auto const award = awardOf(pickAwards(mode, rows), kind);
+            ASSERT_TRUE(award) << static_cast<int>(mode);
+            EXPECT_EQ(award->agent_id, 2u) << static_cast<int>(mode);
+            EXPECT_EQ(award->value, 50'000'000);
+            EXPECT_EQ(award->moment, rows[1].stats.*field);
+        }
+    }
+}
+
+TEST(PickAwardsDenialTest, AZeroMarginQualifiesAndBeatsAnyPositiveOne) {
+    for (auto const& [field, kind] : k_denial_kinds) {
+        std::vector<SummaryRow> rows{rowOf(1), rowOf(2)};
+        rows[0].stats.*field = highlight(10'000'000);
+        rows[1].stats.*field = highlight(0);
+        auto const award = awardOf(pickAwards(ModeKind::k_ctf, rows), kind);
+        ASSERT_TRUE(award);
+        EXPECT_EQ(award->agent_id, 2u);
+        EXPECT_EQ(award->value, 0);
+    }
+}
+
+TEST(PickAwardsDenialTest, ATieGoesToTheEarlierMomentThenTheLowerId) {
+    for (auto const& [field, kind] : k_denial_kinds) {
+        std::vector<SummaryRow> rows{rowOf(1), rowOf(2), rowOf(3)};
+        rows[0].stats.*field = highlight(100, 50);
+        rows[1].stats.*field = highlight(100, 20);
+        rows[2].stats.*field = highlight(100, 20);
+        auto const award = awardOf(pickAwards(ModeKind::k_ffa, rows), kind);
+        ASSERT_TRUE(award);
+        EXPECT_EQ(award->agent_id, 2u);
+    }
+}
+
+TEST(PickAwardsDenialTest, NoRowWithTheHighlightGivesNoAwardOfThatKind) {
+    std::vector<SummaryRow> rows{rowOf(1)};
+    rows[0].stats.closest_flag_denial = highlight(0);
+    for (ModeKind const mode : k_all_mode_kinds) {
+        auto const awards = pickAwards(mode, rows);
+        EXPECT_TRUE(awardOf(awards, AwardKind::k_closest_flag_denial));
+        EXPECT_FALSE(awardOf(awards, AwardKind::k_closest_clutch_return));
     }
 }
 
