@@ -44,12 +44,18 @@ struct DebrisResult {
 ///   calling thread, the pieces are stepped against the map on the worker, and every frame draws
 ///   the latest stepped pieces carried forward to its pose time. Never waits for a step.
 /// \detail `update(suits, explosions, pose_ns, round_epoch)`, in order:
-///   1. Reset, the same rule as `updateDebrisField` step 1: not primed (the first call), a
-///      `round_epoch` other than the last call's, `pose_ns` earlier than the last call's, or more
-///      than `k_debris_snap_ns` later. Every piece (stepped, pending and in flight) is dropped,
+///   1. Reset when `debrisFieldResets(primed, last round_epoch, last pose, round_epoch,
+///      pose_ns)`, the same rule as `updateDebrisField` step 1: not primed (the first call), a
+///      `round_epoch` other than the last call's, `pose_ns` more than
+///      `k_debris_rewind_tolerance_ns` earlier than the last stored pose, or more than
+///      `k_debris_snap_ns` later. Every piece (stepped, pending and in flight) is dropped,
 ///      results of jobs submitted before are never used, the stepped set becomes empty at `T_r =
 ///      pose_ns`, `suits` are remembered, `pose_ns` and `round_epoch` stored, and the call returns
 ///      an empty list.
+///   Otherwise a tolerated backward step (`pose_ns` at most `k_debris_rewind_tolerance_ns`
+///   before the last stored pose) is handled as a call at the last stored pose: in steps 2 to 6
+///   `pose_ns` stands for `max(pose_ns, last stored pose)`, so spawning happens there, nothing is
+///   stepped and the stored pose never moves back.
 ///   2. Spawn: for every remembered suit whose agent id is in no entry of `suits`,
 ///      `spawnDebris(it, explosions, pose_ns)` is added to the pending pieces (in no specified
 ///      order across suits).

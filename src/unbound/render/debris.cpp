@@ -301,23 +301,31 @@ float debrisAlpha(std::int64_t age_ns) {
     return static_cast<float>(1.0 - fade);
 }
 
+bool debrisFieldResets(bool primed, std::uint64_t last_epoch, std::int64_t last_pose_ns,
+                       std::uint64_t epoch, std::int64_t pose_ns) {
+    return !primed || epoch != last_epoch ||
+           pose_ns < last_pose_ns - k_debris_rewind_tolerance_ns ||
+           pose_ns - last_pose_ns > k_debris_snap_ns;
+}
+
 void updateDebrisField(DebrisField& field, std::span<DebrisSuit const> suits,
                        std::span<Explosion const> explosions, GameMap const& map,
                        std::int64_t pose_ns, std::uint64_t round_epoch) {
-    auto const remember = [&] {
+    auto const remember = [&](std::int64_t stored_pose_ns) {
         field.seen.clear();
         for (DebrisSuit const& suit : suits)
             field.seen.insert_or_assign(suit.state.spawn.agent_id, suit);
-        field.last_pose_ns = pose_ns;
+        field.last_pose_ns = stored_pose_ns;
         field.round_epoch = round_epoch;
     };
-    if (!field.primed || round_epoch != field.round_epoch || pose_ns < field.last_pose_ns ||
-        pose_ns - field.last_pose_ns > k_debris_snap_ns) {
+    if (debrisFieldResets(field.primed, field.round_epoch, field.last_pose_ns, round_epoch,
+                          pose_ns)) {
         field.pieces.clear();
-        remember();
+        remember(pose_ns);
         field.primed = true;
         return;
     }
+    pose_ns = std::max(pose_ns, field.last_pose_ns);
     for (auto const& [agent_id, suit] : field.seen) {
         bool const still_drawn = std::ranges::any_of(
             suits, [id = agent_id](DebrisSuit const& s) { return s.state.spawn.agent_id == id; });
@@ -337,7 +345,7 @@ void updateDebrisField(DebrisField& field, std::span<DebrisSuit const> suits,
         auto const excess = static_cast<std::ptrdiff_t>(field.pieces.size() - k_debris_max_pieces);
         field.pieces.erase(field.pieces.begin(), field.pieces.begin() + excess);
     }
-    remember();
+    remember(pose_ns);
 }
 
 void clearDebrisField(DebrisField& field) {

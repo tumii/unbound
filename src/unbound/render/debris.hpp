@@ -51,6 +51,8 @@ inline constexpr MilliMeterF64 k_debris_cast_step_mm = 50.0 * mm;
 inline constexpr std::int64_t k_debris_max_step_ns = 20'000'000;
 /// \brief A pose-time jump above this resets a `DebrisField`.
 inline constexpr std::int64_t k_debris_snap_ns = 1'000'000'000;
+/// \brief The largest backward pose step a debris field treats as jitter rather than a rewind.
+inline constexpr std::int64_t k_debris_rewind_tolerance_ns = 20'000'000;
 /// \brief The most pieces a `DebrisField` keeps.
 inline constexpr std::size_t k_debris_max_pieces = 448;
 /// \brief The most pose time `debrisAt` carries a piece forward.
@@ -186,22 +188,35 @@ struct DebrisField {
     bool primed = false;
 };
 
+/// \brief Whether a debris field primed at (`last_epoch`, `last_pose_ns`) drops all its pieces
+///   when asked for (`epoch`, `pose_ns`).
+/// \detail True when `!primed`, or `epoch != last_epoch`, or `pose_ns < last_pose_ns -
+///   k_debris_rewind_tolerance_ns` (a rewind), or `pose_ns - last_pose_ns > k_debris_snap_ns` (a
+///   jump ahead). A backward step of at most `k_debris_rewind_tolerance_ns` is jitter, not a
+///   rewind: false. Pure.
+[[nodiscard]] bool debrisFieldResets(bool primed, std::uint64_t last_epoch,
+                                     std::int64_t last_pose_ns, std::uint64_t epoch,
+                                     std::int64_t pose_ns);
+
 /// \brief Advances `field` to this frame: suits that were drawn last frame and are not in `suits`
 ///   fall into pieces, every piece is stepped, expired pieces are dropped.
 /// \pre as `spawnDebris` for every remembered suit and `explosions`.
 /// \detail In order:
-///   1. When the field is not `primed`, or `round_epoch` differs from the field's, or `pose_ns <
-///      field.last_pose_ns`, or `pose_ns - field.last_pose_ns > k_debris_snap_ns`: every piece
-///      and every remembered suit is dropped, `suits` are remembered, the two values stored,
-///      `primed` set, and nothing else happens this call.
+///   1. When `debrisFieldResets(field.primed, field.round_epoch, field.last_pose_ns,
+///      round_epoch, pose_ns)`: every piece and every remembered suit is dropped, `suits` are
+///      remembered, `pose_ns` and `round_epoch` stored, `primed` set, and nothing else happens
+///      this call.
+///   Otherwise let `t = max(pose_ns, field.last_pose_ns)`: a tolerated backward step (`pose_ns`
+///   at most `k_debris_rewind_tolerance_ns` before `field.last_pose_ns`) is handled as a call at
+///   `field.last_pose_ns`, so the field never moves back in time.
 ///   2. For every remembered suit whose `agent_id` is in no entry of `suits`:
-///      `spawnDebris(it, explosions, pose_ns)` is appended (in no specified order across suits).
-///   3. `stepDebris(field.pieces, map, pose_ns - field.last_pose_ns)`; the pieces spawned in step
-///      2 are stepped too (by that elapsed time).
-///   4. Every piece with `pose_ns - born_ns >= k_debris_life_ns` is removed; then, while more
-///      than `k_debris_max_pieces` remain, the piece with the smallest `born_ns` is removed.
+///      `spawnDebris(it, explosions, t)` is appended (in no specified order across suits).
+///   3. `stepDebris(field.pieces, map, t - field.last_pose_ns)` (zero on a tolerated backward
+///      step); the pieces spawned in step 2 are stepped too (by that elapsed time).
+///   4. Every piece with `t - born_ns >= k_debris_life_ns` is removed; then, while more than
+///      `k_debris_max_pieces` remain, the piece with the smallest `born_ns` is removed.
 ///   5. `suits` are remembered (replacing the previous ones; of several entries with one
-///      `agent_id` the last is kept); `pose_ns` and `round_epoch` stored.
+///      `agent_id` the last is kept); `t` stored as `last_pose_ns`, `round_epoch` stored.
 ///   A suit present in both frames spawns nothing however far it moved. An empty `suits` makes
 ///   every remembered suit fall apart (unless step 1 applies).
 void updateDebrisField(DebrisField& field, std::span<DebrisSuit const> suits,

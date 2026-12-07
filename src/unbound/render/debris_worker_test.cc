@@ -210,6 +210,40 @@ TEST_P(DebrisWorkerResetTest, AResetDropsEverythingIncludingAJobInFlight) {
     expectSamePieces(spawnDebris(m_a, {}, m_now), drawn);
 }
 
+// The worker resets on debrisFieldResets: replay jitter keeps the drawn pieces, a real rewind or
+// a jump past the snap time clears them.
+TEST_F(DebrisWorkerTest, AJitterStepBackKeepsTheDrawnPieces) {
+    update({m_a, m_b});
+    m_worker.waitIdle();
+    std::vector<DebrisPiece> const drawn = frame({m_a});
+    ASSERT_FALSE(drawn.empty());
+    std::int64_t const last = m_now;
+    m_now = last - 1'830'000;
+    std::vector<DebrisPiece> const jitter = update({m_a});
+    m_worker.waitIdle();
+    expectSamePieces(drawn, jitter);
+}
+
+TEST_F(DebrisWorkerTest, AStepBackBeyondTheToleranceClearsThePieces) {
+    update({m_a, m_b});
+    m_worker.waitIdle();
+    ASSERT_FALSE(frame({m_a}).empty());
+    m_now -= k_debris_rewind_tolerance_ns + 1'000'000;
+    EXPECT_TRUE(update({m_a}).empty());
+    m_worker.waitIdle();
+    EXPECT_TRUE(frame({m_a}).empty());
+}
+
+TEST_F(DebrisWorkerTest, AJumpPastTheSnapTimeClearsThePieces) {
+    update({m_a, m_b});
+    m_worker.waitIdle();
+    ASSERT_FALSE(frame({m_a}).empty());
+    m_now += k_debris_snap_ns + 1;
+    EXPECT_TRUE(update({m_a}).empty());
+    m_worker.waitIdle();
+    EXPECT_TRUE(frame({m_a}).empty());
+}
+
 TEST_F(DebrisWorkerTest, AGapOfExactlyTheSnapTimeDoesNotReset) {
     update({m_a, m_b});
     m_worker.waitIdle();
