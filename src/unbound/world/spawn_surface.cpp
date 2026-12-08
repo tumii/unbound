@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <numbers>
 #include <optional>
 
 #include "src/unbound/world/box_section.hpp"
@@ -53,6 +54,49 @@ std::optional<double> taperedBoxTopMm(StructurePrimitive const& s, double lx, do
     return s.center_z_mm - s.half_z_mm + range.hi * 2.0 * s.half_z_mm;
 }
 
+// Whether sweep angle `phi` (0 at local -z, increasing toward local +x) lies within
+// [start, start + sweep], ends included up to k_sweep_tolerance_rad.
+bool angleInSweep(double phi, double start, double sweep) {
+    constexpr double k_two_pi = 2.0 * std::numbers::pi;
+    constexpr double k_sweep_tolerance_rad = 1e-9;
+    double offset = std::fmod(phi - start, k_two_pi);
+    if (offset < 0.0) offset += k_two_pi;
+    return offset <= sweep + k_sweep_tolerance_rad || offset >= k_two_pi - k_sweep_tolerance_rad;
+}
+
+// Highest local z (relative to the axis, before the slope lift) of an arc's wall cross-section --
+// the shell band [r_in, r_out] within the sweep -- on the vertical line at radial offset lx, or
+// nullopt when the line misses it. The maximum lies on the band's boundary: a shell circle or a
+// sweep-end ray, so those crossings are the only candidates.
+std::optional<double> arcSectionTopMm(StructurePrimitive const& s, double lx) {
+    double const thickness = std::max(0.0, s.thickness_mm);
+    double const r_in = s.arc_concave ? s.radius_mm : std::max(0.0, s.radius_mm - thickness);
+    double const r_out = s.arc_concave ? s.radius_mm + thickness : s.radius_mm;
+    if (std::abs(lx) > r_out) return std::nullopt;
+    double const outer_z = std::sqrt(r_out * r_out - lx * lx);
+    if (s.sweep_rad >= 2.0 * std::numbers::pi - 1e-9) return outer_z;
+
+    std::optional<double> best;
+    auto const consider = [&](double z) { best = std::max(best.value_or(z), z); };
+    auto const consider_on_circle = [&](double z) {
+        if (angleInSweep(std::atan2(lx, -z), s.sweep_start_rad, s.sweep_rad)) consider(z);
+    };
+    consider_on_circle(outer_z);
+    consider_on_circle(-outer_z);
+    if (std::abs(lx) <= r_in) {
+        double const inner_z = std::sqrt(r_in * r_in - lx * lx);
+        consider_on_circle(inner_z);
+        consider_on_circle(-inner_z);
+    }
+    for (double const end_rad : {s.sweep_start_rad, s.sweep_start_rad + s.sweep_rad}) {
+        double const sin_end = std::sin(end_rad);
+        if (std::abs(sin_end) < 1e-12) continue;
+        double const r = lx / sin_end;
+        if (r >= r_in && r <= r_out) consider(-r * std::cos(end_rad));
+    }
+    return best;
+}
+
 // Top z (mm) of `s`'s surface at world (x, y), or nullopt when the point lies
 // outside its horizontal footprint. Local frame per the primitive convention:
 // lx along the yawed local x (an arc's radial direction), ly along local y
@@ -81,12 +125,10 @@ std::optional<double> structureTopMm(StructurePrimitive const& s, double x_mm, d
             }
             return s.center_z_mm + s.half_z_mm * (lx / s.half_x_mm);
         case StructureKind::k_arc: {
-            // Outer shell as a full ring: exact for a closed pipe, and for a
-            // partial sweep a conservative ceiling (the spawn drops in).
-            double const r_out =
-                s.radius_mm + (s.arc_concave ? std::max(0.0, s.thickness_mm) : 0.0);
-            if (std::abs(ly) > 0.5 * s.length_mm || std::abs(lx) > r_out) return std::nullopt;
-            return s.center_z_mm + std::sqrt(r_out * r_out - lx * lx) + s.slope * ly;
+            if (std::abs(ly) > 0.5 * s.length_mm) return std::nullopt;
+            std::optional<double> const top = arcSectionTopMm(s, lx);
+            if (!top) return std::nullopt;
+            return s.center_z_mm + *top + s.slope * ly;
         }
         case StructureKind::k_frustum: {
             double const rho = std::sqrt(dx * dx + dy * dy);
