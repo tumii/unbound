@@ -43,7 +43,7 @@ struct PlayerScore {
     // authoritatively (the local session, or the host/wire for a networked client), never
     // recomputed by a renderer.
     std::int64_t score = 0;
-    std::uint8_t team_id = 0;  // 0 = no team; survives death, unlike the body's own
+    std::uint8_t team_id = 0;  // 0 = MERC; survives death, unlike the body's own
     // The server's own scoreboard name for this row (GameServer::nameOf, ridden by ScoreEntryData
     // on a networked client); empty when the source has none (local play's own builders, or a
     // server that never named this row), in which case ui::scoreRowsFrom falls back to its

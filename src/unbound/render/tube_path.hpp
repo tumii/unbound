@@ -149,9 +149,12 @@ struct TelescopeTube {
 ///   spacing follows `L` alone, so a shorter path sets its rings closer and scaling `L` (same
 ///   shape) scales the spacing, not the count. With positive radii a ring is wider than the start
 ///   of the sleeve after it; it is also wider than the end of the sleeve before it when the
-///   ring's radius exceeds `k_telescope_cone_share` of that sleeve's start radius, which on a
-///   linear taper with `s` tip over root radius holds for `s > 1.833 / (N + 1.833)`. Pure,
-///   deterministic.
+///   ring's radius exceeds `k_telescope_cone_share` of that sleeve's start radius. On a linear
+///   taper with `s` tip over root radius and `N >= 2`, every ring is wider than the end of the
+///   sleeve before it exactly when `s > q / (N + q)`, with `c = k_telescope_cone_share`,
+///   `rho = k_telescope_ring_radius_share` and `q = (2 c - rho) / (rho - c)`: the last ring
+///   (`k = N - 1`) is the binding one, and for any `s` at most that bound it is no wider than
+///   the end of the sleeve before it. Pure, deterministic.
 /// \todo ISSUE 26-11-02-03 DEEP telescopes: what the review left open
 [[nodiscard]] TelescopeTube telescopeTube(std::span<TubeSample const> path,
                                           std::size_t sleeve_count);

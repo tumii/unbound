@@ -575,7 +575,6 @@ cc_library(
         "//unbound/common:projectile_palette",
         "//unbound/common:types",
         "//unbound/common:units",
-        "//unbound/common:vec3",
         "//unbound/common:weapon",
         "//unbound/game:game_mode",
         "//unbound/game:match_event",
@@ -1283,6 +1282,7 @@ cc_test(
         "//src/unbound/world:map_data",
         "//src/unbound/world:volume_sample",
         "//unbound/common:units",
+        "//unbound/structure:structure_primitive",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -4341,7 +4341,7 @@ cc_test(
 )
 
 # Pure view-volume culling math: mesh bounding sphere, the six planes of a view-projection matrix
-# and the sphere-outside test. Standard library only.
+# and the sphere-outside test. No third-party code (no SDL, no mp-units).
 cc_library(
     name = "view_cull",
     srcs = ["view_cull.cpp"],

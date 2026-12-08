@@ -158,10 +158,12 @@ struct TerrainChunk {
 ///   pieces of that cell and of the cells sharing an edge with it (drawn or not) that lies within
 ///   0.05 mm of an edge of a drawn piece, farther than 0.05 mm from both ends of that edge,
 ///   becomes a vertex of that piece; a span-near cell drawn whole gets such vertices on its
-///   lattice edges the same way (its drawn area and triangle planes unchanged), and a piece of
-///   more than three vertices is triangulated as a fan from its vertex average (a point of the
-///   third kind). So among the drawn triangles of one layer, for any two in the same cell or in
-///   two cells sharing an edge, at least one of the cells span-near: no corner of one lies within
+///   lattice edges the same way (its drawn area and triangle planes unchanged to within the
+///   0.05 mm weld: such a vertex keeps its own position, up to 0.05 mm off the edge), and a
+///   piece of more than three vertices is triangulated as a fan from its vertex average (a point
+///   of the third kind), every fan triangle of positive plan area emitted however thin. So
+///   among the drawn triangles of one layer, for any two in the same cell or in two cells
+///   sharing an edge, at least one of the cells span-near: no corner of one lies within
 ///   1e-3 mm of an edge of the other farther than 1e-2 mm from that edge's ends, measured on the
 ///   emitted float positions, for positions within 131 m of the map's centre (where a float
 ///   coordinate's spacing stays below the 0.05 mm weld). The terrain beside a span cut has no

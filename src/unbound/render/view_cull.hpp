@@ -7,10 +7,9 @@
 #include "src/unbound/render/camera3d.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
 
-// ISSUE 26-11-09-13 View culling: comment leftovers
 // Pure view-volume culling math for the 3D render path: a mesh's bounding sphere, the six planes of
-// a view-projection matrix and the sphere-outside test. Standard library only; doubles throughout,
-// world distances in millimetres.
+// a view-projection matrix and the sphere-outside test. No third-party code (no SDL, no mp-units);
+// doubles throughout, world distances in millimetres.
 
 namespace unbound::render3d {
 

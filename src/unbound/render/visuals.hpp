@@ -14,7 +14,6 @@
 #include "unbound/common/color.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
-#include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/projectile_palette.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
@@ -293,17 +292,6 @@ inline constexpr float trailHeadAlphaForProjectile(weapon::ProjectileType kind) 
     if (fade_age_ns >= k_beam_fade_ns) return 0.0f;
     return head_alpha *
            (1.0f - static_cast<float>(fade_age_ns) / static_cast<float>(k_beam_fade_ns));
-}
-
-/// \todo ISSUE 26-12-08-09 distanceForMiss has no caller
-/// \brief The path length a beam-kind round travels before its own hard lifetime ends, on a miss
-///   (nothing recorded a `position_at_despawn` -- it simply expired mid-flight):
-///   `magnitude(velocity) * lifetime`.
-[[nodiscard]] inline Length distanceForMiss(Vec3<ExactSpeed> const& velocity,
-                                            NanosecondI64 lifetime) {
-    Speed const speed = magnitude(velocity);
-    double const lifetime_s = static_cast<double>(lifetime.numerical_value_in(ns)) * 1e-9;
-    return speed * (lifetime_s * s);
 }
 
 // Fallback trail color when no per-player effect color is supplied (drawTrail's
@@ -673,10 +661,12 @@ struct MatchBannerViewer {
     std::uint8_t team_id = 0;
 };
 
-/// \todo ISSUE 26-12-07-07 matchBannerFor's Doxygen does not say the feed kinds raise no banner
 /// \brief The banner `event` shows `viewer`, or a `k_none` banner when that event is not this
-///   viewer's business (someone else's promotion or elimination).
-/// \detail k_overtime shows "OVERTIME" in `k_banner_alert_color` to every viewer (own team,
+///   viewer's business (someone else's promotion or elimination) or raises no banner at all.
+/// \detail The feed kinds k_kill, k_player_joined, k_player_left, k_team_joined, k_flag_taken,
+///   k_flag_returned, k_flag_captured, k_flag_dropped and k_flag_denial always give a k_none
+///   banner, to every viewer.
+///   k_overtime shows "OVERTIME" in `k_banner_alert_color` to every viewer (own team,
 ///   enemy team, teamless or spectating alike).
 ///   k_match_end with detail != k_verdict_detail_winner and winner_team 0 (a drawn or leaderless
 ///   match) shows "MATCH DRAW" in `k_banner_neutral_color` to every viewer. Any other k_match_end

@@ -504,8 +504,10 @@ bool pointOnCellEdge(std::array<XY, 4> const& corner_xy, std::vector<XY> const& 
 ///   corners (height from `corner_z_mm`, normal renormalised). A kept piece is ear-clipped, or
 ///   with `fan`, unless it is a triangle, fanned from its vertex average (a further vertex of the
 ///   third kind), so no vertex lying almost on the line between its neighbours becomes the apex
-///   of a dropped sliver. A triangle with plan twice-area at most k_min_clip_area2_mm2 is not
-///   emitted. The bounds grow by every appended vertex.
+///   of a dropped sliver. An ear-clipped triangle with plan twice-area at most
+///   k_min_clip_area2_mm2 is not emitted; a fan triangle is emitted unless its plan twice-area is
+///   not positive, since no other triangle covers its area. The bounds grow by every appended
+///   vertex.
 void emitClippedCell(GameMap const& map, std::size_t layer_index,
                      std::vector<LayerClip> const& clips, CellCut const& cut,
                      std::vector<XY> const& loop_points, std::vector<XY> const& weld_points,
@@ -601,7 +603,6 @@ void emitClippedCell(GameMap const& map, std::size_t layer_index,
                 if (!done) poly.push_back(on_triangle(p));
             }
             std::vector<std::array<std::size_t, 3>> fan;
-            // ISSUE 26-11-10-16 fan triangles under the sliver area are dropped as holes
             if (!fan_from_centre) {
                 fan = earClipTriangulate(poly);
             } else if (poly.size() == 3) {
@@ -626,7 +627,8 @@ void emitClippedCell(GameMap const& map, std::size_t layer_index,
                                          (static_cast<double>(p2.position[1]) - p0.position[1]) -
                                      (static_cast<double>(p2.position[0]) - p0.position[0]) *
                                          (static_cast<double>(p1.position[1]) - p0.position[1]);
-                if (area2 <= k_min_clip_area2_mm2) continue;
+                double const min_area2 = fan_from_centre ? 0.0 : k_min_clip_area2_mm2;
+                if (area2 <= min_area2) continue;
                 chunk->indices.push_back(base + static_cast<std::uint32_t>(tr[0]));
                 chunk->indices.push_back(base + static_cast<std::uint32_t>(tr[1]));
                 chunk->indices.push_back(base + static_cast<std::uint32_t>(tr[2]));

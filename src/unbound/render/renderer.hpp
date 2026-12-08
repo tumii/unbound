@@ -346,10 +346,12 @@ struct BirdsEyeCamera {
 ///   result equals the unscaled column's. With usable width `U = window_width -
 ///   k_funnel_dialog_reserved_width_px * ui_scale`, the map's origin sits at `(U / 2,
 ///   window_height / 2)` (centred in the usable width) and `pixels_per_mm` fits the whole map
-///   inside `U` x `window_height` less a 40 px margin on every side.
+///   inside `U` x `window_height` less a 40 px margin on every side. With
+///   `reserve_funnel_column` false (no funnel column on screen, as while connecting) the reserved
+///   column is 0 px, so `U = window_width`.
 /// \pre ui_scale > 0.
 BirdsEyeCamera makeBirdsEyeCamera(GameMap const& map, int window_width, int window_height,
-                                  float ui_scale);
+                                  float ui_scale, bool reserve_funnel_column = true);
 
 /// \brief The bird's-eye camera for `view`: `pixels_per_mm = fit.pixels_per_mm * view.zoom`,
 ///   `origin_screen_x = fit.origin_screen_x - view.center_x_mm * pixels_per_mm`,

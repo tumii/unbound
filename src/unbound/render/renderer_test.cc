@@ -625,6 +625,25 @@ TEST(MakeBirdsEyeCameraTest, OriginIsShiftedLeftByHalfTheReservedDialogStrip) {
     EXPECT_LT(camera.origin_screen_x, window_width / 2.0);
 }
 
+TEST(MakeBirdsEyeCameraTest, WithNoColumnReservedTheMapIsCentredInTheWholeWindow) {
+    GameMap const map = makeSquareTestMap();
+    int const window_width = 1200;
+    int const window_height = 2000;
+    for (float const ui_scale : {1.0F, 2.0F}) {
+        BirdsEyeCamera const camera =
+            makeBirdsEyeCamera(map, window_width, window_height, ui_scale, false);
+        EXPECT_NEAR(camera.origin_screen_x, window_width / 2.0, 1e-6) << ui_scale;
+        EXPECT_NEAR(camera.origin_screen_y, window_height / 2.0, 1e-6) << ui_scale;
+        render::OverviewView const view =
+            birdsEyeOverviewView(camera, map.width_m * 1000.0, map.depth_m * 1000.0);
+        EXPECT_GE(view.left, -1e-6) << ui_scale;
+        EXPECT_LE(view.left + view.width, window_width + 1e-6) << ui_scale;
+        EXPECT_GT(camera.pixels_per_mm,
+                  makeBirdsEyeCamera(map, window_width, window_height, ui_scale).pixels_per_mm)
+            << ui_scale;
+    }
+}
+
 TEST(MakeBirdsEyeCameraTest, ScaleShrinksToFitTheNarrowerUsableWidth) {
     // A tall, narrow window where the WIDTH (not height) is the limiting
     // dimension, so reserving a right-hand strip actually moves the scale.

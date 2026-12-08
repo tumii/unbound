@@ -481,13 +481,19 @@ class Renderer3d final : public Renderer {
     void onMapDrag(float dx_px, float dy_px) override {
         double const fit_pixels_per_mm =
             m_height > 0
-                ? static_cast<double>(m_height) / (2.0 * m_map_camera_fit.ortho_half_height_mm)
+                ? static_cast<double>(m_height) / (2.0 * mapCameraFit().ortho_half_height_mm)
                 : 0.0;
         render::panMapView(&m_map_view, dx_px, dy_px, fit_pixels_per_mm, m_map->width_m * 500.0,
                            m_map->depth_m * 500.0);
     }
 
     void resetMapView() override { m_map_view = render::MapViewState{}; }
+
+    /// \brief The whole-map fit the last frame drew with: m_map_camera_fit, or
+    ///   m_map_camera_fit_unreserved while connecting.
+    [[nodiscard]] Camera3D const& mapCameraFit() const {
+        return m_map_fit_reserves_funnel ? m_map_camera_fit : m_map_camera_fit_unreserved;
+    }
 
     void onSliceChanged(Slice const& /*slice*/) override {}  // no slice-dependent camera clamp
 
@@ -518,7 +524,8 @@ class Renderer3d final : public Renderer {
         // Re-derived every frame from the whole-map fit and the current zoom/pan state, so both
         // this frame's drawing and the NEXT call to pickSpawnWorld agree on the exact same camera
         // (render/renderer_api.hpp's one-frame-lag contract).
-        m_map_camera = render::applyMapView(m_map_camera_fit, m_map_view);
+        m_map_fit_reserves_funnel = hud.app_mode != AppMode::k_connecting;
+        m_map_camera = render::applyMapView(mapCameraFit(), m_map_view);
         PlayerState const& snapshot = s.ego;
         bool const playing = sceneShowsWorldState(s);
         Vec3 const ego_pos = toRenderVec3(snapshot.live.body.position);
@@ -2652,6 +2659,8 @@ class Renderer3d final : public Renderer {
                              render3d::k_depth_format, map.skybox);
         }
         m_map_camera_fit = render::makeMapSelectCamera(map, m_height, m_ui.scale, m_width);
+        m_map_camera_fit_unreserved =
+            render::makeMapSelectCamera(map, m_height, m_ui.scale, m_width, false);
         m_map_camera = m_map_camera_fit;
         m_spawn_zones.emplace(m_gpu->device(), render3d::k_scene_color_format,
                               render3d::k_depth_format, map);
@@ -2698,6 +2707,8 @@ class Renderer3d final : public Renderer {
         m_override = Camera3D{};
         m_active = Camera3D{};
         m_map_camera_fit = Camera3D{};
+        m_map_camera_fit_unreserved = Camera3D{};
+        m_map_fit_reserves_funnel = true;
         m_map_camera = Camera3D{};
         m_map_view = {};
         m_fov = {};
@@ -2756,7 +2767,9 @@ class Renderer3d final : public Renderer {
     Camera3D m_override;
     Camera3D m_active;
     Camera3D m_map_camera_fit;  // the whole-map fit, built once per map by its last stage
-    Camera3D m_map_camera;      // applyMapView(m_map_camera_fit, m_map_view), refreshed per frame
+    Camera3D m_map_camera_fit_unreserved;   // the same fit with no funnel column reserved
+    bool m_map_fit_reserves_funnel = true;  // false while connecting (no funnel column drawn)
+    Camera3D m_map_camera;  // applyMapView(mapCameraFit(), m_map_view), refreshed per frame
     render::MapViewState m_map_view;
     render::FovTransition m_fov;
     double m_chase_distance = render::k_chase_distance_default_mm;

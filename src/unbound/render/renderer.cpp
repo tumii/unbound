@@ -2100,13 +2100,15 @@ void drawExplosions(SDL_Renderer* renderer, Camera const& camera, Slice const& s
 }
 
 BirdsEyeCamera makeBirdsEyeCamera(GameMap const& map, int window_width, int window_height,
-                                  float ui_scale) {
+                                  float ui_scale, bool reserve_funnel_column) {
     double const margin_px = 40.0;
     // The funnel's fixed panel column (view_tuning.hpp) reserves a right-hand strip: fit and center
     // the map in what's left instead of the full window, so the column never overlaps it. The 3D
     // counterpart is render/view_cameras.cpp's makeMapSelectCamera.
-    double const reserved_px = static_cast<double>(render::k_funnel_dialog_reserved_width_px) *
-                               static_cast<double>(ui_scale);
+    double const reserved_px =
+        reserve_funnel_column ? static_cast<double>(render::k_funnel_dialog_reserved_width_px) *
+                                    static_cast<double>(ui_scale)
+                              : 0.0;
     double const usable_width = window_width - reserved_px - 2.0 * margin_px;
     double const usable_height = window_height - 2.0 * margin_px;
     double const pixels_per_mm =

@@ -367,9 +367,9 @@ struct HudState {
     ///   map extent (render/minimap_layout.hpp's minimapField).
     std::optional<PlayBoundsMm> play_field;
     /// \brief Whether the world is on screen at all this frame (`sceneShowsWorldState`) -- the
-    ///   gate for the `minimap` element type, wider than `gameplay_hud`: a free-flying spectator
-    ///   has no body yet watches the world. Filled by each backend's drawFrame like the other two.
-    /// \todo ISSUE 26-10-25-02 HudState::world_hud brief names only the minimap
+    ///   world-view gate of the HUD element types `hudElementSceneGateOk` (render/hud.hpp) lists,
+    ///   wider than `gameplay_hud`: a free-flying spectator has no body yet watches the world.
+    ///   Filled by each backend's drawFrame like the other two.
     bool world_hud = false;
     /// \brief The local viewer's own facing this frame, radians in the sim's yaw convention (0 =>
     ///   world +x, increasing toward world +y -- render/camera3d.hpp's convention, the same one
@@ -432,7 +432,7 @@ struct HudState {
     /// \brief This frame's match view for the `score` element (drawScoreElement); nullptr or
     ///   `!show` draws nothing. Non-owning, like `layout`/`overview`.
     MatchHudView const* match = nullptr;
-    /// \brief The local viewer's own team (0 = no team, `k_spectator_team` = spectating), read by
+    /// \brief The local viewer's own team (0 = MERC, `k_spectator_team` = spectating), read by
     ///   a `team_border=1` outline and a `team_bg=1` background (looked up in the palette
     ///   `drawHudLayout` is given).
     std::uint8_t local_team = 0;
@@ -490,7 +490,7 @@ struct HudState {
 // draw stays a plain table with no roster/session lookup of its own.
 struct ScoreRow {
     std::string name;
-    // Which team the row belongs to (0 = no team) -- the scoreboard groups on
+    // Which team the row belongs to (0 = MERC) -- the scoreboard groups on
     // it and totals each group. Server-owned, so it holds while the player is
     // dead and has no body.
     std::uint8_t team_id = 0;

@@ -324,11 +324,12 @@ TerrainRenderer::TerrainRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat col
     pipe_walls.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_BACK;
     m_pipeline_walls = SDL_CreateGPUGraphicsPipeline(device, &pipe_walls);
 
-    // ISSUE 26-11-10-12 this comment and the header's opening one predate the wall pipeline
-    // Second pipeline, identical but for a rasterizer depth bias (see header
-    // comment): layer>0 chunks draw through this one instead of moving any
-    // geometry. Built from the same shader handles as m_pipeline -- every
-    // pipeline must exist before the handles are released below.
+    // Depth-biased pipeline, the unbiased one plus a rasterizer depth bias (see
+    // header comment): layer>0 chunks that are not ceilings draw through this
+    // one instead of moving any geometry (ceilings take the opposite bias in
+    // m_pipeline_ceiling below). Built from the same shader handles as
+    // m_pipeline -- every pipeline must exist before the handles are released
+    // below.
     SDL_GPUGraphicsPipelineCreateInfo pipe_biased = pipe;
     pipe_biased.rasterizer_state.enable_depth_bias = true;
     pipe_biased.rasterizer_state.depth_bias_constant_factor = layerDepthBiasConstantFactor(2);
@@ -338,7 +339,7 @@ TerrainRenderer::TerrainRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat col
                                                            // not "no bias"
     m_pipeline_biased = SDL_CreateGPUGraphicsPipeline(device, &pipe_biased);
 
-    // Third pipeline for ceiling layers: the biased one with the bias
+    // Ceiling pipeline: the biased one with the bias
     // reversed (away from the camera) and the upper (front) side culled (see
     // header comment).
     SDL_GPUGraphicsPipelineCreateInfo pipe_ceiling = pipe_biased;

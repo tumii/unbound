@@ -377,7 +377,7 @@ std::int32_t applyArmorDamage(PlayerState& state, std::int32_t damage, TickPoint
 ///   id gives the four-argument overload above, so the owner that placed a deployable takes full
 ///   damage from its own team-1 shot exactly like anyone else on that team.
 /// \detail Damage between two matching NUMBERED teams is suppressed unless the session enables
-///   friendly fire; team 0 on either side (no team / world-owned) always lands.
+///   friendly fire; team 0 on either side (MERC, `k_merc_team`, or world-owned) always lands.
 [[nodiscard]] constexpr bool damageLands(std::uint8_t source_team, std::uint8_t target_team,
                                          bool friendly_fire) {
     if (friendly_fire) return true;
