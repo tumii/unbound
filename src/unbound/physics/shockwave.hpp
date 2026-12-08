@@ -22,6 +22,7 @@ namespace unbound {
 /// \brief One shockwave push on a planted (`k_dropped`) flag this tick: the flag's index in
 ///   `WorldState::flags`, the velocity change (mm/s) the push gives it, and the pushing part's
 ///   owner. `unearthPlantedFlags` adds it to the flag's unearth sum like a blast's push.
+/// \todo ISSUE 26-12-08-14 Shockwave pushes on planted flags ignore map cover
 struct PlantedFlagPush {
     std::size_t flag_index = 0;
     Vec3d velocity_delta{};
