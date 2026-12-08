@@ -1824,5 +1824,60 @@ TEST(RemoteRailBeamSmoke, ARailShotIntoAWallIsDrawnForwardFromTheMuzzleAtEveryTi
     }
 }
 
+// --- ProjectileSpawn::origin: a reconstructed round's is its k_fire event's position ---
+
+void expectOriginIsFirePosition(ProjectileState const& p, NetGameEvent const& fire, int tick) {
+    EXPECT_QUANTITY_EQ(p.spawn.origin.x, fire.position.x) << "tick " << tick;
+    EXPECT_QUANTITY_EQ(p.spawn.origin.y, fire.position.y) << "tick " << tick;
+    EXPECT_QUANTITY_EQ(p.spawn.origin.z, fire.position.z) << "tick " << tick;
+}
+
+TEST(RemoteProjectileReconstructor, AFlyingRoundsOriginIsItsFirePositionAtEveryStep) {
+    GameMap const map = makeFlatMap();
+    MovementConstraint const constraint{std::nullopt};
+    TickPoint const fire_tick = tickFromNanos(40 * k_physics_tick_ns);
+    NetGameEvent const fire = makeFireEvent(fire_tick, k_remote_id, 501);
+
+    RemoteProjectileReconstructor reconstructor(k_local_id);
+    reconstructor.ingest({fire}, constraint);
+    for (int i = 0; i < 8; ++i) {
+        reconstructor.step(tickFromNanos(toNanos(fire_tick) + i * k_physics_tick_ns), map,
+                           constraint, {}, {});
+        ASSERT_EQ(reconstructor.projectiles().size(), 1u) << "tick " << i;
+        expectOriginIsFirePosition(reconstructor.projectiles()[0], fire, i);
+    }
+    EXPECT_NE(toMillimeters(reconstructor.projectiles()[0].live.position.x),
+              toMillimeters(fire.position.x))
+        << "setup: the round has flown off its fire position";
+}
+
+// A beam-kind round keeps its origin while it flies and while it lingers frozen after its end.
+TEST(RemoteProjectileReconstructor, ABeamRoundsOriginIsItsFirePositionInFlightAndInTheLinger) {
+    GameMap const map = makeFlatMap();
+    MovementConstraint const constraint;
+    TickPoint const fire_tick = tickFromNanos(20 * k_physics_tick_ns);
+    NetGameEvent const fire =
+        makeFireEvent(fire_tick, k_remote_id, 502, weapon::ProjectileType::k_rail_slug);
+
+    RemoteProjectileReconstructor reconstructor(k_local_id);
+    reconstructor.ingest({fire}, constraint);
+    std::optional<Vec3Point<ExactLength>> last;
+    bool saw_frozen = false;
+    for (int i = 0; i < 400; ++i) {
+        reconstructor.step(tickFromNanos(toNanos(fire_tick) + i * k_physics_tick_ns), map,
+                           constraint, {}, {});
+        if (reconstructor.projectiles().empty()) break;
+        ProjectileState const& p = reconstructor.projectiles()[0];
+        expectOriginIsFirePosition(p, fire, i);
+        if (last && last->x == p.live.position.x && last->y == p.live.position.y &&
+            last->z == p.live.position.z) {
+            saw_frozen = true;
+        }
+        last = p.live.position;
+    }
+    EXPECT_TRUE(saw_frozen) << "setup: the round lingered frozen after its end";
+    EXPECT_TRUE(reconstructor.projectiles().empty()) << "setup: the linger ended";
+}
+
 }  // namespace
 }  // namespace unbound

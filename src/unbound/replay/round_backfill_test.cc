@@ -637,5 +637,56 @@ TEST(BackfillRoundsTest, ADeltaThatDoesNotDecodeThrows) {
     EXPECT_THROW((void)backfillRounds(b.replay()), std::runtime_error);
 }
 
+// --- ProjectileSpawn::origin on the inserted copies ------------------------------------------
+
+void expectSamePoint(Vec3Point<ExactLength> const& expected, Vec3Point<ExactLength> const& got) {
+    EXPECT_QUANTITY_EQ(expected.x, got.x);
+    EXPECT_QUANTITY_EQ(expected.y, got.y);
+    EXPECT_QUANTITY_EQ(expected.z, got.z);
+}
+
+TEST(BackfillRoundsTest, AnUnseenRoundsCopiesHaveTheFirePositionAsOrigin) {
+    Builder b = unseen();
+    b.events(k_t0 + 12, {event(NetEventKind::k_despawn, k_t0 + 8, 42, pointMm(1800, 4000, -1400))});
+    BackfillResult const out = backfillRounds(b.replay());
+    ASSERT_GT(out.stats.insertions, 0u);
+    std::size_t checked = 0;
+    for (WorldState const& w : worldsOf(out.replay)) {
+        ProjectileState const* p = projectileOf(w, 42);
+        if (p == nullptr) continue;
+        SCOPED_TRACE(tickOf(w));
+        expectSamePoint(k_muzzle, p->spawn.origin);
+        ++checked;
+    }
+    EXPECT_EQ(checked, out.stats.insertions);
+}
+
+// The seen anchor's copies are its first sighting's round, so they carry that round's origin.
+TEST(BackfillRoundsTest, ASeenRoundsCopiesCarryTheRecordedRoundsOrigin) {
+    constexpr std::int64_t k_gap = 5;
+    Vec3Point<ExactLength> const recorded_origin = pointMm(1003, 4998, -3001);
+    Builder b;
+    for (std::int64_t n = k_t0 - 5; n <= k_t0 + k_gap + 3; ++n) {
+        if (n == k_t0) b.events(n, {event(NetEventKind::k_fire, k_t0, 42, k_muzzle)});
+        std::vector<ProjectileState> rounds;
+        if (n >= k_t0 + k_gap) {
+            rounds.push_back(round(42, pathAt(n - k_t0), k_t0));
+            rounds.back().spawn.origin = recorded_origin;
+        }
+        b.add(world(n, rounds));
+    }
+    BackfillResult const out = backfillRounds(b.replay());
+    ASSERT_GT(out.stats.insertions, 0u);
+    std::size_t inserted = 0;
+    for (WorldState const& w : worldsOf(out.replay)) {
+        ProjectileState const* p = projectileOf(w, 42);
+        if (p == nullptr) continue;
+        SCOPED_TRACE(tickOf(w));
+        expectSamePoint(recorded_origin, p->spawn.origin);
+        if (tickOf(w) < k_t0 + k_gap) ++inserted;
+    }
+    EXPECT_EQ(inserted, out.stats.insertions);
+}
+
 }  // namespace
 }  // namespace unbound::replay
