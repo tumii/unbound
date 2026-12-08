@@ -41,16 +41,18 @@ and the trace has the line `event buckler_block 0 1 31 pistol 152957 -311091 606
 
 ## Captures
 
-The side eye (168957, −281091, 70000) → (168957, −311091, 60500), fov 70, stands 30 m out from the courtyard's +y end. It is the closest eye that holds both agents, 32 m apart; tighter eyes lost them. Agents under 90 px tall are accepted for this view.
+The side eye (168957, −281091, 70000) → (168957, −311091, 60500), fov 70, stands 30 m out from the courtyard's +y end. It is the closest eye that holds both agents, 32 m apart: a tighter eye at fov 70, (168957, −285091, 68500), kept both only at the frame edges, no larger, and one at fov 60, (168957, −291091, 66000), lost them. Agents under 90 px tall are accepted for this view.
 
 | capture | from–to | track | HUD | shows |
 |---|---|---|---|---|
 | `side` | 0–300 | `feature_side.track` | `no` | side eye, quarter speed: both facing off; the first round leaves at 200 |
 | `light` | 250–1350 | `feature_light.track` | `ego` | the light's first person: the magazine lands on the medium, the reload at 1300 |
 | `medium` | 1200–2300 | `feature_medium.track` | `ego` | the medium's first person: shield empty, armour 6 %, the buckler raised at 1350, the first blocks |
-| `behind` | 2250–2900 | `feature_behind.track` | `no` | follow agent 1, eye (1200, −3000, 1500) at (0, 10000, 500), fov 70, half speed: rounds on the dome, the light beyond |
-| `fire` | 2850–3150 | `feature_fire.track` | `ego` | the medium's first person at half speed: energy empties, the break at 2940, the first bolt at 3100 |
+| `behind` | 2250–2550 | `feature_behind.track` | `no` | follow agent 1, eye (1200, −3000, 1500) at (0, 10000, 500), fov 70, half speed: rounds on the dome, the light beyond |
+| `fire` | 2550–3150 | `feature_fire.track` | `ego` | the medium's first person at half speed: the raised buckler held from 2600 (after `in_ms`), energy empties, the break at 2940, the first bolt at 3100 |
 | `kill` | 3050–5300 | `feature_kill.track` | `killfeed` | the side eye; quarter speed 3250–3600 (ramps 100): both bolts, the death at 3540, the kill feed |
+
+`behind` ends where `fire` begins, so no scene time repeats; `fire` shows the raised buckler for about 340 ms of scene time (about 0.7 s on screen) before it breaks.
 
 The track `fov` is horizontal; `follow` offsets are (right, forward, up) mm in the agent's frame.
 
@@ -65,36 +67,37 @@ Measured raw lengths (ffprobe), floored to 10 ms as `out_ms`; each clip starts a
 | side | 1216 → 1210 | 1110 |
 | light | 1116 → 1110 | 1010 |
 | medium | 1116 → 1110 | 1010 |
-| behind | 1316 → 1310 | 1210 |
-| fire | 616 → 610 | 510 |
+| behind | 616 → 610 | 510 |
+| fire | 1216 → 1210 | 1110 |
 | kill | 3200 | 3100 |
-| `feature.mp4` | | 7950 (ffprobe 7983) |
+| `feature.mp4` | | 7850 (ffprobe 7883) |
 
 The total is above 7820 ms, so the `kill` capture was not extended.
 
 ## Stills
 
-Clip offsets in `feature.mp4`: side 0, light 1110, medium 2120, behind 3130, fire 4340, kill 4850.
+Clip offsets in `feature.mp4`: side 0, light 1110, medium 2120, behind 3130, fire 3640, kill 4750.
 
 Rule frame = round(clip ms × 60 / 1000). Clip ms follows the speed rule (a ramp from a to b over d ms of recording takes d / ((a + b) / 2) ms), minus `in_ms`.
 On slowed captures the rule can be off by a frame or more (ISSUE 26-12-08-03), so the two event stills were measured:
-- Break: frame 265 still shows the dome; frame 266 is the first without it.
-- Kill: frame 354 has no kill feed; frame 355 is the first with "core medium — Impaler M → deep light".
+- Break: frame 259 still shows the dome; frame 260 is the first without it.
+- Kill: frame 348 has no kill feed; frame 349 is the first with "core medium — Impaler M → deep light".
 
 | still | recording ms | rule frame | frame used |
 |---|---|---|---|
 | side, both facing off | 150 | 30 | 30 |
 | light, rounds landing | 900 | 100 | 100 |
 | medium, buckler going up, HUD low | 1450 | 136 | 136 |
-| behind, a block on the dome | 2660 | 231 | 231 |
-| fire, the break | 2940 | 265 | 266 (measured) |
-| fire, the first bolt leaves | 3100 | 284 | 284 |
-| kill, the light dies | 3540 | 352 | 355 (measured) |
+| behind, a block on the dome | 2450 | 206 | 206 |
+| fire, the buckler held | 2700 | 230 | 230 |
+| fire, the break | 2940 | 259 | 260 (measured) |
+| fire, the first bolt leaves | 3100 | 278 | 278 |
+| kill, the light dies | 3540 | 346 | 349 (measured) |
 
 ```sh
 cd generated/advent/05
 mkdir -p stills
-for f in 30 100 136 231 266 284 355; do
+for f in 30 100 136 206 230 260 278 349; do
     ffmpeg -v error -y -i feature.mp4 -vf "select=eq(n\,$f)" -vframes 1 stills/feature_$f.png
 done
 ```

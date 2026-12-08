@@ -13,9 +13,9 @@
 # buckler break differ from the numbers the tracks were cut for. The game then makes six
 # captures (feature_<name>.track): side (both facing off), light (its first person), medium (its
 # first person, the buckler going up), behind (over the medium's shoulder at the dome), fire (the
-# medium's first person: the break and the first bolt) and kill (the side view again). mux.py
-# joins frames and audio, and clip_edit cuts them by feature_edit.json. FEATURE.md lists the
-# scene, its timeline and the capture lines.
+# medium's first person: the buckler held, its break and the first bolt) and kill (the side view
+# again). mux.py joins frames and audio, and clip_edit cuts them by feature_edit.json. FEATURE.md
+# lists the scene, its timeline and the capture lines.
 #
 # The captures use the config directory generated/advent/05/config written by advent_config
 # (tools/capture/advent/config.sh) and its no, ego and killfeed HUD sets. Team 1 is drawn as CORE,
@@ -78,8 +78,8 @@ capture() {
 capture side 0 300 no
 capture light 250 1350 ego
 capture medium 1200 2300 ego
-capture behind 2250 2900 no
-capture fire 2850 3150 ego
+capture behind 2250 2550 no
+capture fire 2550 3150 ego
 capture kill 3050 5300 killfeed
 
 python3 tools/clip_edit/edit.py "$here/feature_edit.json" "$out/feature.mp4"
