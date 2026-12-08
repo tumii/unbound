@@ -2133,30 +2133,31 @@ TEST_P(BuildSuitMeshesTest, TheRightUpperArmChevronsSitOnItsOuterSideOutsideTheC
 }
 
 TEST_P(BuildSuitMeshesTest, TheForearmHullIsItsDocumentedConicShellWithItsTipBehindTheElbow) {
-    double const t = plateThickness(GetParam());
-    double const r_elbow = mmOf(rightPart(GetParam(), BodyPartKind::k_elbow_joint).radius);
+    ForearmHull const hull = forearmHull(GetParam(), BodySide::k_right);
+    auto const mm_vec = [](Vec3<Length> const& p) {
+        return V3{p.x.numerical_value_in(mm), p.y.numerical_value_in(mm),
+                  p.z.numerical_value_in(mm)};
+    };
+    auto const mm_of = [](Length l) { return static_cast<double>(l.numerical_value_in(mm)); };
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         BodyPart const& part = body()[i];
         if (part.kind != BodyPartKind::k_forearm || part.side != BodySide::k_right) continue;
         EntityMeshData const& m = m_layers[i].armor;
         FrameOffsetMm const joint = jointOf(part);
-        double const r = mmOf(part.radius);
-        double const r_b = mmOf(part.end_radius);
-        double const length = dist(rfu(part.a), rfu(part.b));
-        double const e = length - std::min(r_b / 2.0, length / 3.0);
-        double const r_e = r + ((r_b - r) * e / length);
         V3 const a = meshLocal(rfu(part.a), joint);
-        V3 const u = unit(sub(meshLocal(rfu(part.b), joint), a));
-        TubeShellShape const documented{.start = f3(a),
-                                        .end = f3(add(a, scale(u, e))),
-                                        .side = f3(orthogonalTo(V3{1.0, -1.0, 0.0}, u)),
-                                        .radius = static_cast<float>(r + t),
-                                        .arc = 0.75f,
-                                        .facets = 6,
-                                        .thickness = static_cast<float>(t),
-                                        .start_point = static_cast<float>(r_elbow),
-                                        .tone = MeshTone::k_primary,
-                                        .end_radius = static_cast<float>(r_e + t)};
+        V3 const u = meshAxes(V3{hull.axis.x, hull.axis.y, hull.axis.z});
+        V3 const side = meshAxes(V3{hull.side.x, hull.side.y, hull.side.z});
+        TubeShellShape const documented{
+            .start = f3(a),
+            .end = f3(add(a, scale(u, mm_of(hull.front_along)))),
+            .side = f3(side),
+            .radius = static_cast<float>(mm_of(hull.elbow_outer_radius)),
+            .arc = static_cast<float>(k_forearm_hull_arc),
+            .facets = k_forearm_hull_facets,
+            .thickness = static_cast<float>(mm_of(hull.thickness)),
+            .start_point = static_cast<float>(mm_of(hull.tip)),
+            .tone = MeshTone::k_primary,
+            .end_radius = static_cast<float>(mm_of(hull.front_outer_radius))};
         EntityMeshData const shell = buildTubeShell(documented);
         ASSERT_EQ(shell.vertices.size(), 144u);
         expectSameVerticesNear(shell, m);
@@ -2164,7 +2165,7 @@ TEST_P(BuildSuitMeshesTest, TheForearmHullIsItsDocumentedConicShellWithItsTipBeh
         for (EntityVertex const& v : m.vertices) {
             least = std::min(least, dot(sub(v3(v.position), a), u));
         }
-        EXPECT_NEAR(least, -r_elbow, k_tol);
+        EXPECT_NEAR(least, -mm_of(hull.tip), k_tol);
         return;
     }
     ADD_FAILURE() << "no right forearm";

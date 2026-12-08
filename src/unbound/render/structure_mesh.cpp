@@ -332,11 +332,21 @@ int arcSweepSegments(StructurePrimitive const& s, std::optional<int> fixed) {
     return structureArcSegments(outerShellRadius(s), std::min(s.sweep_rad, 2.0 * std::numbers::pi));
 }
 
-/// \brief A bend's section count across its sweep: a corner (bend_radius_mm > 0) as an arc
-///   (arcSweepSegments); a bowl with `fixed` (max(2, *fixed) + 1) / 2, else half the rule count of
-///   the arc it closes, whose sweep is twice the bowl's (bowlEndsFor).
+/// \brief Whether `b` is a bowl closing a centred arc's end: bend_radius_mm 0, |bend_rad - pi| <=
+///   1e-6 and a cross-section reaching its axis (sweep_start_rad 0 on the u side, sweep_start_rad
+///   + sweep_rad 0 on the -u side, within 1e-6), as markJoinedPipeEnds reads it.
+bool bowlClosesArc(StructurePrimitive const& b) {
+    if (b.bend_radius_mm != 0.0 || std::abs(b.bend_rad - std::numbers::pi) > 1e-6) return false;
+    double const axis_end =
+        bendSectionSide(b) > 0.0 ? b.sweep_start_rad : b.sweep_start_rad + b.sweep_rad;
+    return std::abs(axis_end) <= 1e-6;
+}
+
+/// \brief A bend's section count across its sweep: a bowl closing an arc (bowlClosesArc) with
+///   `fixed` (max(2, *fixed) + 1) / 2, else half the rule count of the arc it closes, whose sweep
+///   is twice the bowl's (bowlEndsFor); any other bend as an arc (arcSweepSegments).
 int bendSectionSegments(StructurePrimitive const& b, std::optional<int> fixed) {
-    if (b.bend_radius_mm > 0.0) return arcSweepSegments(b, fixed);
+    if (!bowlClosesArc(b)) return arcSweepSegments(b, fixed);
     if (fixed) return (std::max(2, *fixed) + 1) / 2;
     return structureArcSegments(outerShellRadius(b),
                                 std::min(2.0 * b.sweep_rad, 2.0 * std::numbers::pi)) /
@@ -758,9 +768,10 @@ BendProfile bendShellProfile(StructurePrimitive const& b, double radius, int seg
 ///   cross-sections at phi = 0 and bend_rad unless joined, revolved in
 ///   bendRevolutionSteps(b, segments) steps. A non-positive sweep or revolution contributes no
 ///   geometry.
-/// \detail The section count is bendSectionSegments(b, segments): a bowl covers half of the
-///   mirrored cross-section an arc it closes carries and takes half that arc's count, so its
-///   section points fall on the arc's and the shells meet without T-junctions at the join plane.
+/// \detail The section count is bendSectionSegments(b, segments): a bowl closing an arc covers
+///   half of the mirrored cross-section that arc carries and takes half its count, so its section
+///   points fall on the arc's and the shells meet without T-junctions at the join plane; any other
+///   bend takes the count of an arc of its own cross-section.
 // ISSUE 26-10-11-11 Pipes and bends: join and mesh leftovers
 void addBend(StructureMesh& mesh, StructurePrimitive const& b, std::optional<int> segments) {
     if (b.sweep_rad <= 0.0 || b.bend_rad <= 0.0) return;

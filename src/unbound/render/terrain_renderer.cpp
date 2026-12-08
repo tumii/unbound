@@ -442,10 +442,9 @@ void TerrainRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
 
     // A terrain chunk whose bounding sphere is outside `frustum` is skipped in the
     // unbiased, ceiling and biased passes; the region walls are always drawn.
-    // Four passes, one
-    // pipeline bind each, rather than binding per draw: layer 0, the region
-    // walls with their back side culled, ceiling layers through the ceiling
-    // pipeline, then the other layers above 0 through the depth-biased
+    // Four passes, one pipeline bind each, rather than binding per draw: layer 0,
+    // the region walls with their back side culled, ceiling layers through the
+    // ceiling pipeline, then the other layers above 0 through the depth-biased
     // pipeline (see header comment). Ties are decided by the biases and the
     // culls, not by this order. Vertex/index buffer bindings above persist
     // across the pipeline switch within this render pass.

@@ -68,8 +68,10 @@ struct OutlineSample {
 ///   k_outline_concave_reach * radius_px * footprint_mm * (grazing(p) + grazing(q))`, with
 ///   `grazing(s) = sqrt(1 - f * f) / f` and `f = clamp(dot(s.normal, -s.offset_mm) /
 ///   max(|s.offset_mm|, 1), k_outline_min_facing, 1)`. An outer corner has both dot products
-///   negative, a surface in front of another one of each sign. Symmetric in p and q. Pure.
-/// \todo ISSUE 26-11-28-04 outlineSurfacesMeetConcave Doxygen overstates what the signs decide
+///   negative. A surface in front of another usually has one of each sign, but a near-horizontal
+///   top in front of a set-back surface rising above the top's plane (a ledge before a wall) has
+///   both positive; then only the distance clause excludes it, and only when the gap exceeds the
+///   reach. Symmetric in p and q. Pure.
 [[nodiscard]] bool outlineSurfacesMeetConcave(OutlineSample const& p, OutlineSample const& q,
                                               float footprint_mm, int radius_px);
 
