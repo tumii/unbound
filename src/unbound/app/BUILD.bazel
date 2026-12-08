@@ -1624,7 +1624,7 @@ cc_test(
 )
 
 # Smoke: one railgun shot through stepWorld, RoundLedger and buildOverviewFrame gives one minimap
-# beam from its fire origin along its path, live and ended, until it fades.
+# beam from its fire position, live and ended, until it fades: free, late fire and clamped.
 cc_test(
     name = "minimap_beam_smoke_test",
     size = "medium",
@@ -1646,6 +1646,7 @@ cc_test(
         "//unbound/state:controls",
         "//unbound/state:ended_round",
         "//unbound/state:events",
+        "//unbound/state:rules",
         "//unbound/state:world",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
