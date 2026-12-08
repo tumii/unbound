@@ -29,6 +29,19 @@ struct CoverColumn {
 ///   (0, 0, h - r), half_width = r. Pure.
 [[nodiscard]] CoverColumn agentCoverColumn(PlayerState const& agent);
 
+/// \brief The distance (mm) from `centre_mm` to the surface of `agent`'s upright capsule; 0 when
+///   `centre_mm` lies on or inside it.
+/// \pre Every coordinate of `centre_mm` finite.
+/// \detail With col = agentCoverColumn(agent) and q = (col.bottom_mm.x, col.bottom_mm.y,
+///   clamp(centre.z, col.bottom_mm.z, col.top_mm.z)), the nearest point of the capsule axis,
+///   the result is max(0, |centre - q| - col.half_width_mm). So:
+///   - beside the body between the axis ends: horizontal distance to the axis minus r;
+///   - below the bottom or above the top axis end: distance to that end minus r; straight below
+///     the feet, the distance to the feet;
+///   - never more than the distance to the feet (live.body.position), which lies on the surface.
+///   Translation invariant (agent and centre moved together). Pure.
+[[nodiscard]] double agentBlastDistanceMm(PlayerState const& agent, Vec3<double> const& centre_mm);
+
 /// \brief `deployable`'s cover column: points inside its box.
 /// \detail With c = live.center and (hx, hy, hz) = spawn.half_extents (mm): bottom =
 ///   c - (0, 0, hz / 2), top = c + (0, 0, hz / 2), half_width = min(hx, hy) / 2. Pure.

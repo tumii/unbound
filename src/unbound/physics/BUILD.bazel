@@ -133,6 +133,14 @@ cc_library(
     ],
 )
 
+# The process-wide agent blast push rule (development toggle).
+cc_library(
+    name = "blast_push_rule",
+    srcs = ["blast_push_rule.cpp"],
+    hdrs = ["blast_push_rule.hpp"],
+    visibility = ["//visibility:public"],
+)
+
 # Blast cover: the share of a target column a blast centre reaches through map solid.
 cc_library(
     name = "explosion_cover",
@@ -258,6 +266,7 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        ":blast_push_rule",
         ":explosion_cover",
         ":solid_set",
         ":flag_line",
