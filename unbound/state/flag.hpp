@@ -37,7 +37,8 @@ struct FlagLive {
 };
 
 /// \brief One flag: the element type of `WorldState::flags`, one per `ObjectiveKind::k_flag_stand`
-///   objective of the map, in objective order (`initialFlags`).
+///   objective the running mode seeds, in objective order (`seededFlags`); a mode that seeds no
+///   flags (duel, tdm, ffa) leaves `WorldState::flags` empty.
 /// \detail Fixed-point like `PlayerState`. `position` is the pole base: equals `stand` while
 ///   `k_home`, the holder's `position` while `k_carried`, its flag projectile's centre minus the
 ///   flag body radius in z while `k_flying` (mirrored by `physics/flag_step.hpp`'s `advanceFlags`),

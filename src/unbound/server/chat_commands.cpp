@@ -225,6 +225,7 @@ ChangeResult changeMode(std::vector<std::string> const& args, CommandContext con
             return refusedChange("slice_wars needs a slice-wars map");
         }
     }
+    // ISSUE 26-11-28-16 Flag mode gate announces a mode change before refusing it
     return ChangeResult{
         accepted("changing mode to " + name, SetModeCommand{chosen.kind, chosen.preset}),
         "mode " + name};

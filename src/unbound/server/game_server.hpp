@@ -413,7 +413,7 @@ class GameServer {
     ///   the app's "re-clamp to the plane through the ego's current position" reaches the sim.
     /// \pre Call between ticks only (the session thread's loop top) -- the constraint must never
     ///   change mid-step.
-    /// \todo ISSUE 26-09-26-14 no_slice listen host swap failure and SessionInfo
+    /// \todo ISSUE 26-09-26-14 no_slice listen host swap failure demotes every joiner
     void setConstraint(MovementConstraint const& constraint) {
         m_world.rules.constraint = constraint;
         if (constraint.clamped()) m_world.rules.slice = constraint.slice();

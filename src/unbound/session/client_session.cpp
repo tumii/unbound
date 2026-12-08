@@ -333,6 +333,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     if (announced_sim_rules) {
                         client->setMatchOverride(announced_sim_rules->friendly_fire);
                     }
+                    // ISSUE 26-09-21-07 Net/app test gaps and flaky assumptions
                     connect_progress.connected = true;
                     session_view.setConnectProgress(connect_progress);
                 } else if (messageType(datagram) == MessageType::k_session_info) {
@@ -491,6 +492,17 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                        r.end_tick, r.owner, r.owner_team});
         }
         session_view.addEndedRounds(ended);
+    };
+    // Feeds the round ledger what the renderer draws at `predicted_world`'s tick: the
+    // reconstructor's remote rounds plus the predicted world's own rounds.
+    auto const observe_rounds = [&](WorldState const& predicted_world) {
+        WorldState observed;
+        observed.tick = predicted_world.tick;
+        observed.projectiles = remote_reconstructor.projectiles();
+        for (ProjectileState const& p : predicted_world.projectiles) {
+            if (p.spawn.owner == joiner_link.local_id) observed.projectiles.push_back(p);
+        }
+        session_view.observeRounds(observed);
     };
     SoundDiffer local_sound_differ;
     // One edge-detector pass per applied snapshot, fed the snapshot's OWN deployables/tick rather
@@ -1137,14 +1149,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                           remote_reconstructor.bounces().end());
                     lead_detonations();
                     add_unseen_rounds();
-                    WorldState observed;
-                    observed.tick = predicted_world.tick;
-                    observed.projectiles = remote_reconstructor.projectiles();
-                    for (ProjectileState const& p : predicted_world.projectiles) {
-                        if (p.spawn.owner == joiner_link.local_id)
-                            observed.projectiles.push_back(p);
-                    }
-                    session_view.observeRounds(observed);
+                    observe_rounds(predicted_world);
                 }
                 session_view.setAgentDebug(std::move(predicted_debug));
                 input_history.push_back(predicted.controls);
@@ -1202,8 +1207,6 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             // Advance reconstructed remote projectiles to the client's tick.
             MovementConstraint const constraint =
                 announced_constraint.value_or(MovementConstraint{});
-            // ISSUE 26-11-05-00 A remote round first published by the loop's second reconstructor
-            // step gets no trail
             remote_reconstructor.step(client->tick(), *active_map, constraint,
                                       render_world.deployables, render_world.agents,
                                       client->state().rubber_patches);
@@ -1211,6 +1214,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                   remote_reconstructor.bounces().end());
             lead_detonations();
             add_unseen_rounds();
+            observe_rounds(client->state());
             led_explosions.prune(nowNs());
         }
         recordDeducedBounces(own_bounces, remote_bounces, joiner_link.map_generation, replay);

@@ -4929,6 +4929,8 @@ TEST(GameServerPouchTest, ADuelRoundEndRefillsTheSurvivorAndTheLosersRespawnStar
     expectRespawnStartsFull(server, b, emptyPouchDuelist(3000.0));
 }
 
+// The duel rules with the slice_wars kind: a duel seeds no flags, so the round-based mode that
+// seeds the team flags stands in for it to put a flag on the carrier's arm.
 TEST(GameServerPouchTest, ALiveFlagCarrierKeepsItsFlagPouchAcrossARoundEnd) {
     GameServer server(duelMapWithStandUnderA(), Slice{}, 1024);
     ModeRules rules = instantDuelRules(2);

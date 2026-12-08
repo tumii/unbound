@@ -48,13 +48,13 @@ struct WorldState {
     /// mint from -- starts at 1, never 0, monotonic, incremented by every mint, and rides every
     /// snapshot (so a joined client's own predicted placements never collide with the host's).
     std::uint64_t next_deployable_id = 1;
-    /// \todo ISSUE 26-11-28-16 Flag mode gate: untested branch, stale contracts,
-    /// announce-then-refuse One entry per `ObjectiveKind::k_flag_stand` objective of the map,
-    /// seeded by `initialFlags`
-    /// (`GameServer`'s constructors) and stepped every tick by `advanceFlags`/`resolveFlagTouches`
-    /// (physics/flag_step.hpp) regardless of mode -- a map with no flag stands leaves this empty
-    /// and the pass a no-op. Rides every snapshot, including lean ones (a carried flag moves every
-    /// tick).
+    /// The flags the running match seeded (`seededFlags`, server/flag_presence.hpp, by
+    /// `GameServer`'s constructors and `GameServer::resetFlags`): the subset of the map's
+    /// `ObjectiveKind::k_flag_stand` objectives the mode keeps, in objective order -- none under
+    /// a mode that seeds no flags (duel, tdm, ffa), and none on a map with no flag stands.
+    /// Stepped every tick by `advanceFlags`/`resolveFlagTouches` (physics/flag_step.hpp)
+    /// regardless of mode; an empty vector makes the pass a no-op. Rides every snapshot,
+    /// including lean ones (a carried flag moves every tick).
     std::vector<FlagState> flags;
     /// Rubber patches, in spawn order: `stepWorld` appends one per rubber explosion and drops each
     /// at the first tick with `tick - spawn_tick >= k_rubber_patch_lifetime_ns`. Rides every

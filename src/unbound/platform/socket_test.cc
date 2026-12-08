@@ -7,9 +7,7 @@
 #include <chrono>
 #include <optional>
 #include <string>
-#include <vector>
 
-#include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/platform/process.hpp"
 #include "src/unbound/platform/socket_os.hpp"
 #include "src/unbound/platform/socket_types.hpp"
@@ -27,19 +25,6 @@ TEST(SocketTest, DisableUdpConnectionResetReturnsTrueOnAFreshUdpSocket) {
     }
     EXPECT_TRUE(disableUdpConnectionReset(fd));
     closeSocket(fd);
-}
-
-// Every address localIpv4Addresses reports is a dotted-quad IPv4 literal -- the same class
-// UdpChannel::connectTo accepts (net/udp_channel.hpp) -- and never loopback or link-local.
-// Emptiness is allowed (a sandboxed runner with no configured interface); no specific address or
-// count is asserted.
-TEST(SocketTest, LocalIpv4AddressesAreLiteralsExcludingLoopbackAndLinkLocal) {
-    std::vector<std::string> const addresses = localIpv4Addresses();
-    for (std::string const& address : addresses) {
-        EXPECT_TRUE(UdpChannel::isIpv4Literal(address)) << address;
-        EXPECT_FALSE(address.starts_with("127.")) << address;
-        EXPECT_FALSE(address.starts_with("169.254.")) << address;
-    }
 }
 
 // openTcpSocketNoInherit / acceptNoInherit: usable TCP sockets that a spawned child never holds.

@@ -42,6 +42,8 @@ namespace {
 constexpr char const* k_catalogue_stem = "ubd_cave";
 // A catalogue map whose flag modes admit the rabbit preset (one_flag).
 constexpr char const* k_one_flag_stem = "ubd_rabbit_hole";
+// A catalogue map offering two team flags and no one-flag stand.
+constexpr char const* k_two_flag_stem = "raindance_ta";
 
 // makeFlatMap offering both flag modes, so every mode and preset passes the flag-mode check.
 GameMap bothFlagModesFlatMap() {
@@ -844,6 +846,28 @@ TEST_F(LocalFlagModeRefusalTest, TheChangeMapRefusalLineIsTheSharedPredicatesLin
     expectNoFlags(o);
     EXPECT_EQ(m_active_map, map);
     EXPECT_EQ(m_loaded_map_name, name_before);
+}
+
+TEST_F(LocalFlagModeRefusalTest, ChangeMapWithoutAModeIsCheckedAgainstTheRunningPreset) {
+    loadOneFlagMap();
+    addBots(1);
+    std::vector<std::uint64_t> const ids = rosterIds();
+    ModeRules const rules = m_mode_rules;
+    std::string const preset = m_running_preset;
+    GameMap const* const map = m_active_map;
+    std::string const name_before = m_loaded_map_name;
+
+    LocalCommandOutcome const o = run(ChangeMapCommand{.stem = k_two_flag_stem, .mode = {}});
+
+    EXPECT_EQ(o.lines, (std::vector<std::string>{"rabbit needs a one-flag map; " +
+                                                 std::string(k_two_flag_stem) + " is not one"}));
+    expectNoFlags(o);
+    EXPECT_EQ(m_active_map, map);
+    EXPECT_EQ(m_loaded_map_name, name_before);
+    EXPECT_EQ(m_mode_rules, rules);
+    EXPECT_EQ(m_running_preset, preset);
+    EXPECT_EQ(rosterIds(), ids);
+    expectOneBodyPerRosterEntry();
 }
 
 TEST_F(LocalFlagModeRefusalTest, AFlaglessModeOnTheOneFlagMapIsAccepted) {

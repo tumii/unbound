@@ -109,12 +109,13 @@ class SessionViewBuilder {
     ///   the local session, the authoritative world it steps (`GameServer::state()` after each
     ///   tick) or, on its simulated-ping path, the predicted client world after each
     ///   `GameClient::predict`; the host, `GameHost::state()` after each tick; a joining client,
-    ///   after each `GameClient::predict`, a world holding the predicted world's own rounds (owner
-    ///   == the local agent) plus `RemoteProjectileReconstructor::projectiles()` stepped to that
-    ///   predicted tick. A remote round the reconstructor removes before ever publishing it (its
-    ///   whole flight shorter than the fire event's delay) is never observed; the joiner adds it
-    ///   with `addEndedRounds` from `RemoteProjectileReconstructor::unseenEnded()`. A remote
-    ///   round's end point is its last position before the hit, never a predicted overshoot.
+    ///   after each `GameClient::predict` and again after each loop's final reconstructor step, a
+    ///   world holding the predicted world's own rounds (owner == the local agent) plus
+    ///   `RemoteProjectileReconstructor::projectiles()` stepped to that predicted tick. A remote
+    ///   round the reconstructor removes before ever publishing it (its whole flight shorter than
+    ///   the fire event's delay) is never observed; the joiner adds it with `addEndedRounds` from
+    ///   `RemoteProjectileReconstructor::unseenEnded()`. A remote round's end point is its last
+    ///   position before the hit, never a predicted overshoot.
     /// \pre As `RoundLedger::observe`: `world.tick` is not earlier than the previous call's since
     ///   the last `resetRounds`.
     void observeRounds(WorldState const& world);
