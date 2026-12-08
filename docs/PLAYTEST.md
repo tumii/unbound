@@ -2129,11 +2129,11 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Correct: tumi tracks imot with the crosshair. The beam comes in from above right (the shoulder arm) to imot as he is hit, then the kill feed "tumi — Railgun → imot" shows. The slow motion covers the hit.
   - Wrong: no beam; a beam that starts at imot and leaves the screen without reaching the camera side; the beam appearing only with the kill feed.
   - Known: the arm's barrel fills the upper right of the frame throughout.
-- P-REP-55 Advent 05 gameplay, "protect a friend". Watch `generated/advent/05/gameplay_scripted.mp4` (6.93 s, the default in `series.json`) and `gameplay_real.mp4` (6.28 s); rebuild with `tools/capture/advent/05/gameplay.sh` from the main checkout (needs a display; replays from `replays/`).
-  - Correct: from the side, the turret shoots down three discs aimed at the core medium, who is in frame; then his first person kills the deep light and the kill feed holds about 1.75 s.
-  - Wrong: the medium out of frame; a disc reaching him; the kill feed cut before it can be read.
-  - Over-corrected: the half-speed stretch dragging so long that the clip passes about 7.5 s.
-  - Decide while watching: keep the scripted render, or switch to the real one (`GAMEPLAY.md`, "Picking one"). In the real render the round bursts beside the turret and is not shot down, and "MATCH OVER" shows with the kill feed (ISSUE 26-12-07-09). The real shot 1 eye was raised 1500 mm over a terrain rise, a fallback the plan did not list.
+- P-REP-58 Advent 05 gameplay, "protect a friend". Watch `generated/advent/05/gameplay_scripted.mp4` (6.6 s) at 1080p; rebuild with `tools/capture/advent/05/gameplay.sh` from the main checkout (needs a display).
+  - Correct: side: the heavy walks in from the left edge, behind the light, with a disc launcher in hand, plants the protector next to the light and backs out of frame; turret: each bolt dies in the air short of the light; light: the disc launcher fires; blast: the medium bursts and the kill feed shows the disc launcher S.
+  - Wrong: a bolt reaching the light (also its fading trail at the start of the light's first person); the heavy still in frame in the later shots; the first disc's mid-air burst read as the kill.
+  - Over-corrected: the turret shot so slow that the four interceptions drag.
+  - Decide while watching: the interceptions show no burst at the bolt, so they read as "bolts disappear" (ISSUE 26-12-08-01 covers the late tracer only); the heavy plays out in the left 10-15 % of the side shot at about 50 px suit height.
 - P-REP-56 Advent 05 feature, "protect yourself", and the whole video. Watch `generated/advent/05/feature.mp4` (8.0 s) and `generated/advent/final/05.mp4` (28.85 s); rebuild the feature with `tools/capture/advent/05/feature.sh` and the video with `python3 tools/capture/advent/assemble.py 05` from the main checkout (needs a display).
   - Correct: the deep light's pistol tracers run from left to right; up close the medium's buckler dome goes up, takes the hits and breaks; in first person the impaler fires; from the light's front its reload is readable, then the bolts kill it and the kill feed shows clear of the medium.
   - Wrong: the reload seen from behind; the kill feed over the medium's nameplate; the light and the medium swapping sides across a cut.

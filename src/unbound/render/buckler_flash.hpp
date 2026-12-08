@@ -7,6 +7,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/state/agent_presentation.hpp"
 
+// ISSUE 26-12-08-16 the block flare shows at the wielder, not where the round meets the dome
 // The buckler block flash: a raised buckler's dome flares when it absorbs a hit and fades over
 // 400 ms; the block that breaks it flashes the dome brighter for 150 ms although the buckler is
 // already down. Feedback for "blocked" and "broken" for the wielder and everyone who sees it.
