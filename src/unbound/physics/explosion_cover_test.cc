@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "src/unbound/physics/explosion.hpp"
+#include "src/unbound/physics/flag_hit_volume.hpp"
 #include "src/unbound/world/flat_map.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -23,6 +24,7 @@
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/damage.hpp"
+#include "unbound/game/flag.hpp"
 #include "unbound/game/shield.hpp"
 #include "unbound/game/shock.hpp"
 #include "unbound/kinematics/explosion.hpp"
@@ -296,6 +298,16 @@ ProjectileState freeRoundAt(weapon::WeaponType w, double x, double z, std::uint6
     return p;
 }
 
+V mmV(Vec3<Length> const& v) {
+    return V{v.x.numerical_value_in(mm), v.y.numerical_value_in(mm), v.z.numerical_value_in(mm)};
+}
+
+// The cover column applyExplosionForce documents for a flag round.
+CoverColumn flagColumnOf(ProjectileState const& p) {
+    Vec3Point<ExactLength> const b = flagPoleBaseOf(p.live.position);
+    return flagCoverColumn(Vec3<Length>{Length{b.x}, Length{b.y}, Length{b.z}});
+}
+
 // A wall halfway to the target, wider and taller than any column.
 GameMap walledAt(double x) { return floorWith({wallBox(x, 0, 50, 3000, 0, 4000)}); }
 
@@ -453,6 +465,10 @@ TEST(ApplyExplosionForceCoverTest, FreeRoundsAndFlagsBehindAWallKeepTheirVelocit
     std::vector<ProjectileState> const rounds = {
         freeRoundAt(referenceWeapon(weapon::ProjectileType::k_ball), x, 500, 1),
         freeRoundAt(weapon::WeaponType::k_flag_throw, x, flag_r, 2)};
+    ASSERT_FALSE(blastLineClear(walled, V{0, 0, k_blast_z_mm}, V{x, 0, 500}))
+        << "setup: the wall blocks the ball's line";
+    ASSERT_DOUBLE_EQ(blastCoverage(walled, V{0, 0, k_blast_z_mm}, flagColumnOf(rounds[1])), 0.0)
+        << "setup: the wall hides the whole pole";
     Outcome const open = blast(k_explosive, far_agent, nullptr, rounds);
     Outcome const got = blast(k_explosive, far_agent, &walled, rounds);
     for (std::size_t i = 0; i < rounds.size(); ++i) {
