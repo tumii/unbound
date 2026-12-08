@@ -18,12 +18,8 @@ RUNWAY
     - CW calendar week
     - A letter counting up A-Z
     - hashes shall only be updated at the end of a plan series/feature branch, not for every in-between merge
+  * all custom formats shall be renamed to .<whatisit>.ubd (e.g., 2026-12-01-ubd_drop-001.replay.ubd, raindance_t2.map.ubd)
   * raindance maps: green not brown!
-  * map improvements: stalactite "capability" (stated for bottom side, to be point mirrored to top)
-    - left curved ramp shall go from left part of back gangway and turn smoothly to the central plateu, no backwards gangway left anymore. the wall behind the curved ramp shall slope up raggedly, but not too steeply. the ground in front of it /on the inside of the curve is the typical rounded pits.
-    - on the back wall, behind the bastion, there shall be a short (maybe 5m depth) wedge formed by the cave wall that points towards the flag (could be used to redirect oneself towards the flag from a sidewards motion.)
-    - the central plateu may decrese in radius by 10 percent, adapt the number of stones accordingly. Also: there may be gaps between the stones that are traversable, randomize their distance and size a bit more, so they do not form the circle so perfectly -- should still be recognizable as a stone circle, but not as "perfect".
-  * map improvements: stalactite, scale down
   * map improvements t2_riverdance
   * add riverdance_t2 and stalactite_L and stalactite_M to the playtest pool
   * revamp map: cave -> 4 similar quarters mirrored, colored holes, round highway around, vision blockers around central arena, ball in middle crater (with flag for team-0 flag modes); interesting "outside highway" area -> correct scale houses?, rock gardens?
