@@ -113,6 +113,13 @@ PlayerState freshAgent() {
 
 using namespace mp_units::si::unit_symbols;
 
+/// \brief The GameHost history capacity every session test runs with.
+constexpr std::size_t k_test_history_capacity = 256;
+/// \brief The GameHost snapshot period, in ticks, every session test runs with.
+constexpr int k_test_snapshot_period_ticks = 5;
+/// \brief The wall-clock budget a session test waits for the session threads to reach a state.
+constexpr std::chrono::seconds k_session_wait_deadline{2};
+
 // Flat ground at z=0, up-normal everywhere -- no on-disk asset needed.
 GameMap makeFlatMap() {
     GameMap map;
@@ -153,13 +160,12 @@ TEST(JoinFunnelBypassRegressionTest, RemoteJoinerSpawnsOnTheLoadoutsDefaultSlotN
     Loadout const loadout = defaultLoadout(suit::SuitType::k_medium);
     PlayerState const initial_state = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
     WorldState const initial_world;  // no host ego needed for this test
-    // ISSUE 26-09-02-03 App main.cpp comments, session-test literals and tidy include path
     GameHost host(
         map, initial_world, &*host_link,
         [&map](Loadout const& l, double x, double y) {
             return makeSpawnState(map, x, y, l, 0 * ns);
         },
-        256, 5);
+        k_test_history_capacity, k_test_snapshot_period_ticks);
 
     LatchedInputBuffer input_buffer;
     SnapshotBuffer<SessionView> session_view_buffer;
@@ -190,7 +196,7 @@ TEST(JoinFunnelBypassRegressionTest, RemoteJoinerSpawnsOnTheLoadoutsDefaultSlotN
             /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr, nullptr, nullptr);
 
         // Pumps the host (nothing else drives it) while the client thread handshakes and spawns.
-        auto const deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+        auto const deadline = std::chrono::steady_clock::now() + k_session_wait_deadline;
         while (std::chrono::steady_clock::now() < deadline) {
             host.poll();
             host.tick();
@@ -229,7 +235,7 @@ TEST(JoinFunnelBypassRegressionTest, RemoteJoinerSeesTheListenHostsLook) {
         [&map](Loadout const& l, double x, double y) {
             return makeSpawnState(map, x, y, l, 0 * ns);
         },
-        256, 5);
+        k_test_history_capacity, k_test_snapshot_period_ticks);
 
     std::uint16_t const host_yaw = yawToQuantum(std::numbers::pi / 2.0);
     std::int16_t const host_pitch = 3000;
@@ -267,7 +273,7 @@ TEST(JoinFunnelBypassRegressionTest, RemoteJoinerSeesTheListenHostsLook) {
             host.tick();
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         };
-        auto const deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+        auto const deadline = std::chrono::steady_clock::now() + k_session_wait_deadline;
         while (std::chrono::steady_clock::now() < deadline) {
             pump();
             if (session_view_buffer.read().local.has_body) break;
@@ -312,7 +318,7 @@ TEST(JoinFunnelBypassRegressionTest, AServerMapChangeDropsThenRebuildsThePredict
         [&map](Loadout const& l, double x, double y) {
             return makeSpawnState(map, x, y, l, 0 * ns);
         },
-        256, 5);
+        k_test_history_capacity, k_test_snapshot_period_ticks);
     // Matches the client's own initial_map_name below, so the very first announcement is not
     // itself a "map changed" edge -- only the changeMap call further down is.
     host.configureServerInfo("test", "maps/ubdev_testbed.ubdmap", 8, false);
@@ -354,7 +360,7 @@ TEST(JoinFunnelBypassRegressionTest, AServerMapChangeDropsThenRebuildsThePredict
         return false;
     };
     ASSERT_TRUE(pump_until([&] { return session_view_buffer.read().local.has_body; },
-                           std::chrono::seconds(2)))
+                           k_session_wait_deadline))
         << "the joiner never spawned on the original map";
 
     // A server-administered map change: every joiner (this one included) goes bodiless, keeping
@@ -363,7 +369,7 @@ TEST(JoinFunnelBypassRegressionTest, AServerMapChangeDropsThenRebuildsThePredict
     host.changeMap("ubd_cave", cave, WorldState{});
 
     EXPECT_TRUE(pump_until([&] { return !session_view_buffer.read().local.has_body; },
-                           std::chrono::seconds(2)))
+                           k_session_wait_deadline))
         << "the client never dropped its old body after the announced map change";
 
     // Back at the picker on the new map: a fresh spawn request must still work.
@@ -372,7 +378,7 @@ TEST(JoinFunnelBypassRegressionTest, AServerMapChangeDropsThenRebuildsThePredict
                        Loadout{initial_state.spawn.suit_type, initial_state.spawn.loadout.weapons},
                        Slice{}, Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
     EXPECT_TRUE(pump_until([&] { return session_view_buffer.read().local.has_body; },
-                           std::chrono::seconds(2)))
+                           k_session_wait_deadline))
         << "the rebuilt client never spawned again on the new map";
 
     std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
@@ -398,7 +404,7 @@ TEST(PollMapSwitchSmokeTest, AJoinersPollShowsTheHeldSwitchAndClearsAfterTheMapC
         [&map](Loadout const& l, double x, double y) {
             return makeSpawnState(map, x, y, l, 0 * ns);
         },
-        256, 5);
+        k_test_history_capacity, k_test_snapshot_period_ticks);
     host.configureServerInfo("test", "flat", 8, false);
     host.setMapCatalog(MapCatalog{.listed = {"ubd_drop", "flat"}, .all = {"ubd_drop", "flat"}});
 
@@ -441,7 +447,7 @@ TEST(PollMapSwitchSmokeTest, AJoinersPollShowsTheHeldSwitchAndClearsAfterTheMapC
     host.postLocalChat(ChatScope::k_all, "/force map drop");
     ASSERT_TRUE(host.pendingMapSwitch().has_value()) << "/force map was not held";
     ASSERT_TRUE(pump_until([&] { return view.read().poll.state.map_switch.has_value(); },
-                           std::chrono::seconds(2)))
+                           k_session_wait_deadline))
         << "the held switch never reached the joiner's view";
     ASSERT_TRUE(host.pendingMapSwitch().has_value()) << "the hold ended before the view saw it";
     std::optional<MapSwitchPoll> const seen = view.read().poll.state.map_switch;
@@ -462,7 +468,7 @@ TEST(PollMapSwitchSmokeTest, AJoinersPollShowsTheHeldSwitchAndClearsAfterTheMapC
     EXPECT_TRUE(pump_until([&] { return !view.read().local.has_body; }, std::chrono::seconds(3)))
         << "the client never took the map-change Welcome";
     EXPECT_TRUE(pump_until([&] { return !view.read().poll.state.map_switch.has_value(); },
-                           std::chrono::seconds(2)))
+                           k_session_wait_deadline))
         << "the joiner's view still shows the switch after the map change";
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
     for (int i = 0; i < 20; ++i) {
@@ -489,7 +495,7 @@ TEST(ModeAnnouncedTest, AJoinersModeIsAnnouncedAgainAfterAMapChange) {
         [&map](Loadout const& l, double x, double y) {
             return makeSpawnState(map, x, y, l, 0 * ns);
         },
-        256, 5);
+        k_test_history_capacity, k_test_snapshot_period_ticks);
     host.configureServerInfo("test", "flat", 8, false);
 
     LatchedInputBuffer input_buffer;
@@ -572,7 +578,7 @@ std::vector<std::string> joinerRecordingsAcrossAMapChange(std::string const& nex
         [&map](Loadout const& l, double x, double y) {
             return makeSpawnState(map, x, y, l, 0 * ns);
         },
-        256, 5);
+        k_test_history_capacity, k_test_snapshot_period_ticks);
     host.configureServerInfo("test", "maps/ubdev_testbed.ubdmap", 8, false);
 
     LatchedInputBuffer input_buffer;
@@ -694,7 +700,7 @@ TEST(SessionNetTest, AJoinersFireReachesAnotherJoinersRemoteReconstructor) {
             p.spawn.loadout.weapons = loadout.weapons;
             return p;
         },
-        256, 5);
+        k_test_history_capacity, k_test_snapshot_period_ticks);
 
     std::uint64_t const a_id = handshakeOn(host, link, link.client());
     std::uint64_t const b_id = handshakeOn(host, link, second_link);
@@ -765,7 +771,8 @@ TEST(SessionNetTest, ABodilessSpectatorStillReceivesReliableGameEvents) {
     WorldState initial;  // two pure joiners: a shooter and a spectator
     LoopbackLink link;
     Channel& spectator_link = link.addClient();
-    GameHost host(map, initial, &link.server(), &makeSessionTestAgent, 256, 5);
+    GameHost host(map, initial, &link.server(), &makeSessionTestAgent, k_test_history_capacity,
+                  k_test_snapshot_period_ticks);
 
     std::uint64_t const shooter_id = handshakeOn(host, link, link.client());
     ASSERT_NE(shooter_id, k_unspawned_agent_id);
@@ -864,7 +871,8 @@ TEST(SessionNetTest, RespawnMustNotResetTheReliableStream) {
     WorldState initial;  // two pure joiners: a shooter and a watcher
     LoopbackLink link;
     Channel& watcher_link = link.addClient();
-    GameHost host(map, initial, &link.server(), &makeSessionTestAgent, 256, 5);
+    GameHost host(map, initial, &link.server(), &makeSessionTestAgent, k_test_history_capacity,
+                  k_test_snapshot_period_ticks);
 
     std::uint64_t const shooter_id = handshakeOn(host, link, link.client());
     std::uint64_t const watcher_id = handshakeOn(host, link, watcher_link);
@@ -996,7 +1004,7 @@ TEST(SessionViewSmokeTest, AJoinedClientsViewCarriesRosterStatsAndAHostPostedCha
         [&map](Loadout const& l, double x, double y) {
             return makeSpawnState(map, x, y, l, 0 * ns);
         },
-        256, 5);
+        k_test_history_capacity, k_test_snapshot_period_ticks);
 
     LatchedInputBuffer input_buffer;
     SnapshotBuffer<SessionView> session_view_buffer;
@@ -1027,7 +1035,7 @@ TEST(SessionViewSmokeTest, AJoinedClientsViewCarriesRosterStatsAndAHostPostedCha
             /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr, nullptr, nullptr);
 
         // Pumps the host while the client thread handshakes, announces its identity and spawns.
-        auto const spawn_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+        auto const spawn_deadline = std::chrono::steady_clock::now() + k_session_wait_deadline;
         while (std::chrono::steady_clock::now() < spawn_deadline) {
             host.poll();
             host.tick();
@@ -1039,7 +1047,7 @@ TEST(SessionViewSmokeTest, AJoinedClientsViewCarriesRosterStatsAndAHostPostedCha
         // The host's own roster/stats bookkeeping needs a few more ticks (set the tick the
         // joiner's id and identity are BOTH known) before either broadcasts -- pump until this
         // client's published view actually carries both, rather than a fixed tick count.
-        auto const roster_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+        auto const roster_deadline = std::chrono::steady_clock::now() + k_session_wait_deadline;
         while (std::chrono::steady_clock::now() < roster_deadline) {
             host.poll();
             host.tick();
@@ -1050,7 +1058,7 @@ TEST(SessionViewSmokeTest, AJoinedClientsViewCarriesRosterStatsAndAHostPostedCha
 
         host.postLocalChat(ChatScope::k_all, "hello from host");
 
-        auto const chat_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+        auto const chat_deadline = std::chrono::steady_clock::now() + k_session_wait_deadline;
         while (std::chrono::steady_clock::now() < chat_deadline) {
             host.poll();
             host.tick();
@@ -1115,10 +1123,10 @@ TEST(ConnectProgressSmokeTest, ReportsNotConnectedThenConnectedAsAHostAppears) {
         [&map](Loadout const& l, double x, double y) {
             return makeSpawnState(map, x, y, l, 0 * ns);
         },
-        256, 5);
+        k_test_history_capacity, k_test_snapshot_period_ticks);
 
     bool connected = false;
-    auto const deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    auto const deadline = std::chrono::steady_clock::now() + k_session_wait_deadline;
     while (std::chrono::steady_clock::now() < deadline) {
         host.poll();
         host.tick();
@@ -1154,7 +1162,7 @@ TEST(RunClientThreadPollTest, AHostVoteShowsTheJoinersBallotCountsAndAMapChangeE
         [&map](Loadout const& l, double x, double y) {
             return makeSpawnState(map, x, y, l, 0 * ns);
         },
-        256, 5);
+        k_test_history_capacity, k_test_snapshot_period_ticks);
     host.configureServerInfo("test", "test", 8, /*local_player_is_playing=*/true);
     host.setLocalIdentity(AgentIdentity{.name = "hosty"});
 
@@ -1199,7 +1207,7 @@ TEST(RunClientThreadPollTest, AHostVoteShowsTheJoinersBallotCountsAndAMapChangeE
             std::shared_ptr<SessionView const> const v = session_view_buffer.readShared();
             return v->local.has_body && !v->roster->empty();
         },
-        std::chrono::seconds(2)))
+        k_session_wait_deadline))
         << "the joiner never spawned";
     EXPECT_EQ(session_view_buffer.read().poll.state.vote, std::nullopt) << "no vote runs yet";
 
@@ -1208,7 +1216,7 @@ TEST(RunClientThreadPollTest, AHostVoteShowsTheJoinersBallotCountsAndAMapChangeE
     std::uint8_t const host_yes_before = host.pollStateFor(k_ego_agent_id).vote.value().yes;
 
     ASSERT_TRUE(pump_until([&] { return session_view_buffer.read().poll.state.vote.has_value(); },
-                           std::chrono::seconds(2)))
+                           k_session_wait_deadline))
         << "the host's vote never reached the joiner's view";
     VotePoll const seen = session_view_buffer.read().poll.state.vote.value();
     EXPECT_EQ(seen.own, PollBallot::k_none);
@@ -1221,7 +1229,7 @@ TEST(RunClientThreadPollTest, AHostVoteShowsTheJoinersBallotCountsAndAMapChangeE
             return !host.voteRunning() ||
                    host.pollStateFor(k_ego_agent_id).vote.value().yes > host_yes_before;
         },
-        std::chrono::seconds(2)))
+        k_session_wait_deadline))
         << "the joiner's k_vote_yes never counted on the host";
 
     // A fresh vote, then a map change: the re-Welcomed joiner has no vote and no map switch.
@@ -1229,7 +1237,7 @@ TEST(RunClientThreadPollTest, AHostVoteShowsTheJoinersBallotCountsAndAMapChangeE
     if (host.voteRunning()) {
         ASSERT_TRUE(
             pump_until([&] { return session_view_buffer.read().poll.state.vote.has_value(); },
-                       std::chrono::seconds(2)));
+                       k_session_wait_deadline));
     }
     GameMap const cave = loadMap("maps/ubd_cave.ubdmap");
     host.changeMap("ubd_cave", cave, WorldState{});
@@ -1238,7 +1246,7 @@ TEST(RunClientThreadPollTest, AHostVoteShowsTheJoinersBallotCountsAndAMapChangeE
             PollState const state = session_view_buffer.read().poll.state;
             return !state.vote.has_value() && !state.map_switch.has_value();
         },
-        std::chrono::seconds(2)))
+        k_session_wait_deadline))
         << "a map change must leave the joiner with no vote and no map switch";
 }
 
@@ -1257,7 +1265,7 @@ class WarmupPollTest : public ::testing::Test {
             [this](Loadout const& l, double x, double y) {
                 return makeSpawnState(m_map, x, y, l, 0 * ns);
             },
-            256, 5);
+            k_test_history_capacity, k_test_snapshot_period_ticks);
         m_host->configureServerInfo("test", "flat", 8, /*local_player_is_playing=*/false);
         ModeRules rules = rulesFor(ModeKind::k_tdm);
         rules.warmup_s = 600;
@@ -1479,7 +1487,7 @@ PlayerState joinerBodyOnHost(Loadout const& loadout) {
         [&map](Loadout const& l, double x, double y) {
             return makeSpawnState(map, x, y, l, 0 * ns);
         },
-        256, 5);
+        k_test_history_capacity, k_test_snapshot_period_ticks);
     SpawnRequestData const request =
         spawnRequestFor(respawnFor(loadout, 1000.0, 0.0), /*clamped=*/true);
     Channel& client = link.client();
@@ -1526,7 +1534,7 @@ std::optional<PlayerState> clientThreadJoinerBody(Loadout const& loadout) {
         [&map](Loadout const& l, double x, double y) {
             return makeSpawnState(map, x, y, l, 0 * ns);
         },
-        256, 5);
+        k_test_history_capacity, k_test_snapshot_period_ticks);
     LatchedInputBuffer input_buffer;
     SnapshotBuffer<SessionView> session_view_buffer;
     SnapshotBuffer<RespawnRequest> respawn_buffer;
@@ -1547,7 +1555,7 @@ std::optional<PlayerState> clientThreadJoinerBody(Loadout const& loadout) {
             /*replay_buffer=*/nullptr, replay::Settings{},
             /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
             /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr, nullptr, nullptr);
-        auto const deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+        auto const deadline = std::chrono::steady_clock::now() + k_session_wait_deadline;
         while (std::chrono::steady_clock::now() < deadline && host.state().agents.empty()) {
             host.poll();
             host.tick();
@@ -1878,7 +1886,7 @@ TEST(ClientInputLeadSmokeTest, JoinerControlsArriveOnTimeBehindAFiftyMsEachWayLi
         [&map](Loadout const& l, double x, double y) {
             return makeSpawnState(map, x, y, l, 0 * ns);
         },
-        256, 5);
+        k_test_history_capacity, k_test_snapshot_period_ticks);
 
     LatchedInputBuffer input_buffer;
     SnapshotBuffer<SessionView> session_view_buffer;

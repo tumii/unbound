@@ -2,6 +2,7 @@
 
 #include "src/unbound/session/host_port_mapping.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 
@@ -22,6 +23,32 @@ TEST(HostPortMappingTest, DisabledConstructsAndDestructsWithoutDelay) {
         HostPortMapping const mapping(/*enabled=*/false, /*port=*/7777);
     }
     EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::milliseconds(500));
+}
+
+// renewPeriodFor: half of a granted lease long enough to clear the floor.
+TEST(HostPortMappingTest, RenewPeriodIsHalfTheGrantedLease) {
+    std::uint32_t const granted =
+        4 * static_cast<std::uint32_t>(
+                std::chrono::duration_cast<std::chrono::seconds>(k_min_renew_period).count());
+    EXPECT_EQ(renewPeriodFor(granted), std::chrono::seconds(granted / 2));
+}
+
+// A permanent (0) lease renews at half of the requested lease.
+TEST(HostPortMappingTest, RenewPeriodForAPermanentLeaseIsHalfTheRequestedLease) {
+    EXPECT_EQ(renewPeriodFor(0), renewPeriodFor(k_lease_seconds));
+    EXPECT_EQ(renewPeriodFor(0),
+              std::max<std::chrono::milliseconds>(std::chrono::seconds(k_lease_seconds / 2),
+                                                  k_min_renew_period));
+}
+
+// A very short granted lease is floored at k_min_renew_period, never 0.
+TEST(HostPortMappingTest, RenewPeriodIsFlooredForAShortLease) {
+    EXPECT_EQ(renewPeriodFor(1), k_min_renew_period);
+    std::uint32_t const twice_the_floor_minus_one =
+        2 * static_cast<std::uint32_t>(
+                std::chrono::duration_cast<std::chrono::seconds>(k_min_renew_period).count()) -
+        1;
+    EXPECT_EQ(renewPeriodFor(twice_the_floor_minus_one), k_min_renew_period);
 }
 
 }  // namespace

@@ -663,9 +663,9 @@ cc_library(
     deps = ["//src/unbound/net:port_mapping"],
 )
 
-# Test contract: HostPortMapping(false, port) is a no-op (no thread, no network) -- the true path
-# is exercised end to end by session_test.cc's host/dedicated-server threads and by
-# playtest, not repeated here.
+# Test contract: HostPortMapping(false, port) is a no-op (no thread, no network), and
+# renewPeriodFor's half-lease, permanent-lease fallback and floor -- the true path is exercised
+# end to end by session_test.cc's host/dedicated-server threads and by playtest, not repeated here.
 cc_test(
     name = "host_port_mapping_test",
     srcs = ["host_port_mapping_test.cc"],
@@ -1180,7 +1180,7 @@ cc_test(
 )
 
 # The flag-mode gate end to end in local play: typed lines through the chat entry point and the
-# local executor on the catalogue maps.
+# local executor on the catalogue maps; and the flags catalogue maps seed per mode.
 cc_test(
     name = "flag_mode_gate_smoke_test",
     srcs = ["flag_mode_gate_smoke_test.cc"],
@@ -1193,6 +1193,7 @@ cc_test(
         "//src/unbound/platform:paths",
         "//src/unbound/server:bot_roster",
         "//src/unbound/server:chat_commands",
+        "//src/unbound/server:flag_presence",
         "//src/unbound/server:game_server",
         "//src/unbound/testing:net_test_util",
         "//src/unbound/world:chat",

@@ -3084,6 +3084,38 @@ TEST(DomainDiffersTest, CommentsAndSpacingOfTheSourceTextNeverCount) {
     EXPECT_FALSE(domainDiffers(ConfigSection::k_graphics, parsed.config, base));
 }
 
+TEST(DomainDiffersTest, OddSpacingAroundTheEqualsSignNeverCounts) {
+    GameConfig base;
+    base.window_width = 1600;
+    std::string const plain = serializeGameConfigDomain(ConfigSection::k_graphics, base);
+    std::string spaced;
+    std::size_t line_start = 0;
+    bool tight = true;
+    while (line_start < plain.size()) {
+        std::size_t line_end = plain.find('\n', line_start);
+        if (line_end == std::string::npos) line_end = plain.size();
+        std::string line = plain.substr(line_start, line_end - line_start);
+        std::size_t const eq = line.find('=');
+        if (eq != std::string::npos && !line.starts_with('#')) {
+            std::size_t key_end = eq;
+            while (key_end > 0 && line[key_end - 1] == ' ') --key_end;
+            std::size_t value_start = eq + 1;
+            while (value_start < line.size() && line[value_start] == ' ') ++value_start;
+            std::string const key = line.substr(0, key_end);
+            std::string const value = line.substr(value_start);
+            line = tight ? key + "=" + value : "  " + key + "\t =    " + value + "   ";
+            tight = !tight;
+        }
+        spaced += line + "\n";
+        line_start = line_end + 1;
+    }
+    ASSERT_NE(spaced, plain);
+    DomainParseResult const parsed = parseGameConfigDomain(ConfigSection::k_graphics, spaced);
+    ASSERT_TRUE(parsed.ok());
+    EXPECT_EQ(parsed.config.window_width, 1600);
+    EXPECT_FALSE(domainDiffers(ConfigSection::k_graphics, parsed.config, base));
+}
+
 TEST(EnsureNamedConfigFilesTest, WritesEveryDomainWhenNoneExistAndDiscoveryListsTheName) {
     std::string const dir = freshNamedSetDir("ensure_named_every_domain");
     EXPECT_EQ(ensureNamedConfigFiles(dir, "foo"), static_cast<int>(allConfigSections().size()));

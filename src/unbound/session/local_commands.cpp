@@ -55,34 +55,46 @@ void rebuildLocalWorld(LocalCommandTarget& target, LocalCommandOutcome& outcome)
     outcome.world_rebuilt = true;
 }
 
-/// \brief Switches the running rules to `kind` with `preset` (empty: none) and the stored rule
-///   settings, records the running preset, and makes the ego a spectator.
-void changeLocalMode(LocalCommandTarget& target, ModeKind kind,
-                     std::optional<std::string> const& preset, LocalCommandOutcome& outcome) {
-    target.mode_rules = rulesForModeChange(kind, preset.value_or(""), target.configured_rules,
-                                           target.ctf_overtime_min, target.rule_overlay);
-    target.running_preset = preset.value_or("");
+/// \brief The rules and preset a command would run.
+struct CandidateRules {
+    /// \brief The rules the command would set.
+    ModeRules rules;
+    /// \brief The preset the command would run (empty: none).
+    std::string preset;
+};
+
+/// \brief The rules a mode change to `kind` with `preset` (empty: none) would set; without a
+///   kind, the rules the stored settings would turn the running ones into, under the running
+///   preset.
+CandidateRules candidateLocalRules(LocalCommandTarget const& target, std::optional<ModeKind> kind,
+                                   std::optional<std::string> const& preset) {
+    if (kind) {
+        return CandidateRules{
+            .rules = rulesForModeChange(*kind, preset.value_or(""), target.configured_rules,
+                                        target.ctf_overtime_min, target.rule_overlay),
+            .preset = preset.value_or("")};
+    }
+    return CandidateRules{.rules = withRuleOverlay(target.mode_rules, target.rule_overlay),
+                          .preset = target.running_preset};
+}
+
+/// \brief Switches the running rules and preset to `candidate`'s and makes the ego a spectator.
+void changeLocalMode(LocalCommandTarget& target, CandidateRules const& candidate,
+                     LocalCommandOutcome& outcome) {
+    target.mode_rules = candidate.rules;
+    target.running_preset = candidate.preset;
     target.server.setModeRules(target.mode_rules);
     target.server.assignSpectator(k_ego_agent_id);
     outcome.mode_changed = true;
 }
 
-/// \brief The flag-mode refusal for running the rules a mode change to `kind` with `preset`
-///   (empty: none) would set, or without a kind the rules the stored settings would turn the
-///   running ones into under the running preset, on a map offering `offered` named `stem`.
-std::optional<std::string> localFlagModeRefusal(LocalCommandTarget const& target,
-                                                std::optional<ModeKind> kind,
-                                                std::optional<std::string> const& preset,
+/// \brief The flag-mode refusal for running `candidate` on a map offering `offered` named
+///   `stem`, under the candidate preset's name, or the mode's name when it has none.
+std::optional<std::string> localFlagModeRefusal(CandidateRules const& candidate,
                                                 MapFlagModes offered, std::string_view stem) {
-    ModeRules rules = withRuleOverlay(target.mode_rules, target.rule_overlay);
-    std::string name = target.running_preset;
-    if (kind) {
-        rules = rulesForModeChange(*kind, preset.value_or(""), target.configured_rules,
-                                   target.ctf_overtime_min, target.rule_overlay);
-        name = preset.value_or("");
-    }
-    if (name.empty()) name = std::string(modeName(rules.kind));
-    return flagModeRefusal(rules, name, offered, stem);
+    std::string const name =
+        candidate.preset.empty() ? std::string(modeName(candidate.rules.kind)) : candidate.preset;
+    return flagModeRefusal(candidate.rules, name, offered, stem);
 }
 
 }  // namespace
@@ -96,8 +108,10 @@ LocalCommandOutcome executeLocalCommand(LocalCommandTarget& target, ServerComman
                 try {
                     GameMap new_map =
                         loadMap(platform::resolveRuntimePath(mapPathForStem(cmd.stem)));
-                    if (std::optional<std::string> refusal = localFlagModeRefusal(
-                            target, cmd.mode, cmd.preset, new_map.flag_modes, cmd.stem)) {
+                    CandidateRules const candidate =
+                        candidateLocalRules(target, cmd.mode, cmd.preset);
+                    if (std::optional<std::string> refusal =
+                            localFlagModeRefusal(candidate, new_map.flag_modes, cmd.stem)) {
                         outcome.lines.push_back(std::move(*refusal));
                         return;
                     }
@@ -105,10 +119,9 @@ LocalCommandOutcome executeLocalCommand(LocalCommandTarget& target, ServerComman
                     target.active_map = &*target.owned_map;
                     target.loaded_map_name = mapPathForStem(cmd.stem);
                     if (cmd.mode) {
-                        changeLocalMode(target, *cmd.mode, cmd.preset, outcome);
+                        changeLocalMode(target, candidate, outcome);
                     } else {
-                        ModeRules const next =
-                            withRuleOverlay(target.mode_rules, target.rule_overlay);
+                        ModeRules const& next = candidate.rules;
                         if (next != target.mode_rules) {
                             bool const teams_changed =
                                 next.team_count != target.mode_rules.team_count;
@@ -128,13 +141,14 @@ LocalCommandOutcome executeLocalCommand(LocalCommandTarget& target, ServerComman
             } else if constexpr (std::is_same_v<Command, RestartCommand>) {
                 rebuildLocalWorld(target, outcome);
             } else if constexpr (std::is_same_v<Command, SetModeCommand>) {
-                if (std::optional<std::string> refusal = localFlagModeRefusal(
-                        target, cmd.kind, cmd.preset, target.active_map->flag_modes,
-                        stemOfMapPath(target.loaded_map_name))) {
+                CandidateRules const candidate = candidateLocalRules(target, cmd.kind, cmd.preset);
+                if (std::optional<std::string> refusal =
+                        localFlagModeRefusal(candidate, target.active_map->flag_modes,
+                                             stemOfMapPath(target.loaded_map_name))) {
                     outcome.lines.push_back(std::move(*refusal));
                     return;
                 }
-                changeLocalMode(target, cmd.kind, cmd.preset, outcome);
+                changeLocalMode(target, candidate, outcome);
                 rebuildLocalWorld(target, outcome);
             } else if constexpr (std::is_same_v<Command, SpawnBotsCommand>) {
                 bool truncated = false;

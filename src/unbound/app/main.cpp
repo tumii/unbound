@@ -416,6 +416,7 @@ std::optional<std::string> hostedMapRefusal(unbound::ModeRules const& rules,
 
 }  // namespace
 
+// ISSUE 26-09-02-03 App main.cpp inline comments
 int main(int argc, char** argv) {
     // Fills the loadouts domain's enum choices from the game's own weapon/suit tables, before
     // anything touches the schema (config dir seeding just below, /schema, any parse).

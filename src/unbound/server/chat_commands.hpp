@@ -254,7 +254,7 @@ static_assert(k_kickban_duration_s == 600, "the kickban help line says 10 min");
 ///   of: lines and no command (refusal, usage, listing); lines and a command; or no lines and a
 ///   command (forfeit, ready, /force ready, every /vote that calls one, y, yes, n, no, the /admin
 ///   login, an accepted setting change bare or after /force).
-/// \todo ISSUE 26-09-15-15 Stale overview after /map
+/// \todo ISSUE 26-09-15-15 /map load failure on hosted sessions and map persistence
 [[nodiscard]] CommandReply runChatCommand(ChatCommand const& command,
                                           CommandContext const& context);
 

@@ -275,6 +275,19 @@ TEST(UdpChannelTest, IsIpv4LiteralRejectsEveryOtherClass) {
     EXPECT_FALSE(UdpChannel::isIpv4Literal("1.2.3.4 "));
 }
 
+// Every address localIpv4Addresses reports is a dotted-quad IPv4 literal -- the same class
+// UdpChannel::connectTo accepts -- and never loopback or link-local.
+// Emptiness is allowed (a sandboxed runner with no configured interface); no specific address or
+// count is asserted.
+TEST(UdpChannelTest, LocalIpv4AddressesAreLiteralsExcludingLoopbackAndLinkLocal) {
+    std::vector<std::string> const addresses = platform::localIpv4Addresses();
+    for (std::string const& address : addresses) {
+        EXPECT_TRUE(UdpChannel::isIpv4Literal(address)) << address;
+        EXPECT_FALSE(address.starts_with("127.")) << address;
+        EXPECT_FALSE(address.starts_with("169.254.")) << address;
+    }
+}
+
 // Regression guard for Windows: sending
 // toward a peer whose port has closed must not stop receive() from also returning a live
 // datagram queued behind it. On Linux the connection-reset error this guards against cannot even
