@@ -1001,6 +1001,35 @@ cc_test(
 )
 
 cc_test(
+    name = "blast_cover_smoke_test",
+    srcs = ["blast_cover_smoke_test.cc"],
+    deps = [
+        ":explosion_cover",
+        ":sim",
+        ":types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:shield",
+        "//unbound/kinematics:deployable",
+        "//unbound/kinematics:explosion",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:deployable",
+        "//unbound/state:events",
+        "//unbound/state:explosion",
+        "//unbound/state:rules",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "steep_aim_smoke_test",
     srcs = ["steep_aim_smoke_test.cc"],
     deps = [
