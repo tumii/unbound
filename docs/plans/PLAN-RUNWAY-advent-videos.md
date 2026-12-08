@@ -9,9 +9,10 @@ A piece becomes its own `PLAN-<slug>.md` in the template's shape; this file shri
 
 ## Branch state
 
-- Phase: **A** (`feature/advent-videos` is `main`; no ref exists yet).
-- Working kernel: `k_kernel_identity_hash` = `0xee984015f120775c`, `k_ski_lock_identity_hash` = `0xeab0b9a4ca1916aa` (`src/unbound/physics/kernel_identity_test.cc:64`, `:488`), `k_snapshot_format_version` = 84 (`src/unbound/sync/serialization.hpp:44`).
-- Fork commit: none yet.
+- Phase: **B**. `feature/advent-videos` holds the working kernel; its worktree is `.claude/worktrees/advent-videos`. Recordings made with a `main` binary from here on do not play on the branch.
+- Working kernel (the branch): `k_kernel_identity_hash` = `0xee984015f120775c`, `k_ski_lock_identity_hash` = `0xeab0b9a4ca1916aa` (`src/unbound/physics/kernel_identity_test.cc:64`, `:488`), `k_snapshot_format_version` = 84 (`src/unbound/sync/serialization.hpp:44`).
+- Fork commit: `32b0615`.
+- `main` for reference: `k_kernel_identity_hash` = `0x27f4fc62fcbd707e`, `k_ski_lock_identity_hash` = `0xfb37eaff72c91d7a`, `k_snapshot_format_version` = 85.
 
 ## Branch rule
 
@@ -125,17 +126,19 @@ Order: T1 and V2-asm first (V2 is late), then V3, V4, V5. Status column: open / 
 | V4-feat | "Spot an enemy": wrist-laser spot and marker-turret spot on the V2 katabatic_ta route (developer: reuse the route), heavy POV | nothing (probes `advent04-1` to `-3`) | plan ready (`PLAN-advent-04-feature.md`) |
 | V4-game | "Rail a friend": three railgun kills rendered, the developer picks one in `series.json` | nothing | plan ready (`PLAN-advent-04-gameplay-rail.md`) |
 | V4-sh | imot's highest rubber jump (no mortar catapult in the replays; developer asked for the rubber jump) | nothing | merged |
-| V5-feat | "Protect yourself", pistol against buckler, then the impaler kill | probes (below) | open |
-| V5-game | protector turret intercepts a round and its owner wins the duel | probe: is an intercept visible in a replay? | open |
-| V5-sh | triple grapple merry-go-round | nothing | open |
+| V5-feat | "Protect yourself": pistol against buckler on the arx novena side-house roofs, the buckler breaks on round 15, impaler kill in the reload | nothing (probes `advent05-3`, `-5`, `-7`, `-8`) | merged (8.0 s, P-REP-56) |
+| V5-game | "protect a friend" (developer's title): a scripted protector shooting down three discs on drop (`gameplay_scripted.mp4`, 6.93 s, selected), and the real drop 21:24 salvo and kill (`gameplay_real.mp4`); the developer picks one in `series.json` | nothing (probes `advent05-1`, `-2`, `-4`, `-6`) | merged (P-REP-55) |
+| V5-sh | triple grapple merry-go-round | nothing | merged (P-REP-39) |
 | LOGO-fade | logo fades from a faction palette colour to the unbound green; `series.json` `logo_from` tokens (`PLAN-advent-logo-fade.md`); Pair low | nothing | plan ready |
-| V3..5-asm | no plan of their own: `python3 tools/capture/advent/assemble.py NN` (from `PLAN-advent-assembly.md`) once NN's feature and gameplay sections exist | that video's feature and gameplay sections | open |
+| V3..5-asm | no plan of their own: `python3 tools/capture/advent/assemble.py NN` (from `PLAN-advent-assembly.md`) once NN's feature and gameplay sections exist | that video's feature and gameplay sections | done (final 05 28.85 s) |
 | R-ad | ad card: digits and dash in the lettering, the final ad text, `ad_ms` 4000 ; Pair art-ultra | nothing | merged |
 | R-fix | minimap and compass in a replay follow, corpse debris through capture clock jitter  | nothing | merged |
 | R-02 | `config.sh` with the ego/spot HUD sets, first-person quick kills, 02 shenanigans from 498600 (); Pair low | renders wait for R-fix | merged |
 | R-03 | dumb-fire DC with heavy POV, wall-side raindance, disc-then-chaingun katabatic, the fast lance () | R-02 step 1; renders wait for R-fix | merged |
 | R-04 | spotting HUD and aim, slower rail, the rubber catapult shots () | R-02; renders wait for R-fix | merged |
 | R-asm | re-run `python3 tools/capture/advent/assemble.py 02`, `03`, `04` after R-ad, R-02, R-03, R-04; each `final/NN.mp4` measures 28.0–32.0 s (`ffprobe`); predicted 31.97, 28.51 and about 30.2 s | R-ad, R-02, R-03, R-04 | done (final 02 31.97 s, 03 28.52 s, 04 30.68 s; awaiting the developer, P-REP-48..52) |
+| R-beam | replays rebuild the beam rounds their 20 Hz world records missed, from the file's fire and end events, at the beam's own tick (`PLAN-replay-unseen-beams.md`, P-REP-53); Pair normal | nothing | merged |
+| R-04-rail | 04's rail section becomes tumi's own kill on imot (256890) in first person, `gameplay_pov.mp4`; then re-assemble 04, predicted 30.68 s (`PLAN-advent-04-rail-pov.md`, P-REP-54); Pair low | steps 1–2 nothing; render after R-beam | merged |
 
 ### T1 `replay_info --kills` (Pair low)
 
@@ -181,6 +184,15 @@ None of these has a probe yet. Each feature plan is its own plan with its own pr
   - one pistol magazine (16 rounds) against the raised buckler, the light's reload (650 ms), the medium's switch to the impaler M, the kill.
   - The buckler drops on a pistol magazine change (`game/buckler.hpp`): check that the block lasts through the whole magazine.
 
+## Batch 1 status
+
+- Videos 02–05 are rendered: `generated/advent/final/02.mp4` 31.97 s, `03.mp4` 28.52 s, `04.mp4` 30.68 s, `05.mp4` 28.85 s (main checkout).
+- No advent plan is open. The batch is not "done" in the merge-back sense: the developer has not yet accepted the videos (P-REP-39, P-REP-48 to 56).
+- **Next fork trigger: `PLAN-projectile-origin`** (snapshot 84 → 85, both hashes). Developer instruction (12-08, relayed by the orchestrator) is to run that chain after video 05 and let it fork the videos. So the orchestrator runs "The fork" before that merge, and the runway enters phase B.
+- From then on, a re-render that P-REP feedback asks for runs on the branch. The developer expects that to touch only the 05 scenes.
+- The runway is deleted at the merge-back, once the developer has accepted 02–05 (see "Merge-back").
+- Video 06 ("Nikolaus", longer) and later videos are a second batch with their own runway or plans, made when the developer brings the draft. They do not keep this runway open.
+
 ## Open decisions for the developer
 
-- Time marks and replay files for V5-game, if T1 cannot find it.
+- Accept videos 02–05 (P-REP-39, 48–56). Acceptance triggers the merge-back.
