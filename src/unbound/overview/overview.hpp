@@ -83,11 +83,11 @@ struct OverviewBlast {
     friend bool operator==(OverviewBlast const&, OverviewBlast const&) = default;
 };
 
-/// \brief One beam-kind round (isBeamProjectile; today the rail slug), live or ended: from its
-///   fire origin (`start`) to where it is or ended (`end`), whole world millimetres, and its age
-///   at the source's `now` since its spawn tick (negative when spawned after `now`; kept as is).
-///   Drawers fade it by the round's beam window (render::beamTrailAlpha).
-///   \todo ISSUE 26-12-07-13 OverviewBeam's doc names render::beamTrailAlpha
+/// \brief One beam-kind round (isBeamProjectile; today the rail slug), live or ended: from where
+///   it was fired (`start`: a live round's `spawn.origin`, an ended round's EndedRound::muzzle) to
+///   where it is or ended (`end`), whole world millimetres, and its age at the source's `now`
+///   since its spawn tick (negative when spawned after `now`; kept as is). Drawers fade it by the
+///   round's beam window (beamTrailAlpha).
 struct OverviewBeam {
     std::uint64_t round_id = 0;
     std::int32_t start_x_mm = 0;
@@ -166,12 +166,11 @@ struct OverviewSource {
 ///   filter. With `knowledge` non-null, an agent with `infoFor(*knowledge, agent)` = `{0, *}` is
 ///   left out (it gets no row and does not count towards the cap), and one with quarters 1..3 gets
 ///   `sparse = true`. Agents with nullopt info, flags, shots and blasts are unaffected; `sparse` is
-///   false with null knowledge. Beams: first one OverviewBeam per projectile with
-///   isBeamProjectile(projectileBody(p)), in order: start = beamFireOrigin(prev_position, velocity,
-///   spawn_timestamp, now), end = position, age_ns = toNanos(now - spawn_timestamp); then one per
-///   `ended_rounds` entry with isBeamProjectile(weapon::projectile(weapon)) whose id was not
-///   emitted from a projectile, in order: start = muzzle, end = end_position, age_ns = toNanos(now)
-///   - toNanos(spawn_tick). Both: x/y rounded to whole mm, `round_id`, `kind` (the body), `owner`,
+///   false with null knowledge. Beams: one OverviewBeam per
+///   `roundBeams(projectiles, ended_rounds)` entry, in its order (live beam-kind projectiles with
+///   start = `spawn.origin`, end = position; then ended beam-kind rounds no live projectile
+///   emitted, start = muzzle, end = end_position), age_ns = toNanos(now) - toNanos(spawn_tick).
+///   Both: x/y rounded to whole mm, `round_id`, `kind` (the body), `owner`,
 ///   `owner_team` copied; truncated to k_overview_beam_cap keeping the first. Beam-kind projectiles
 ///   also get their OverviewShot as above. Knowledge does not filter beams. The WorldState overload
 ///   passes no ended rounds.
