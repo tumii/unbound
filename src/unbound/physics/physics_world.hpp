@@ -172,7 +172,10 @@ struct AgentStep {
 ///   across ticks). Jump: `takeJumps`, `applyJumps` (`grounded` as in the ski field's step 3
 ///   below, whether or not the body is jetting this tick). Dash: `takeDashes`, `applyDashes`. Hand
 ///   weapons: `takeSlotSwitch`, `decaySlotCooldowns`, `takeMagazines`, `takeFire`
-///   (hand_weapons.hpp); melee: `takeMelee` (melee_step.hpp). Buckler: after the melee phase,
+///   (hand_weapons.hpp), in that order: the cooldowns decay (the current slot's by the whole
+///   tick) before the fire check reads them, so a current weapon whose remaining cooldown is at
+///   most one tick may fire on this tick; melee: `takeMelee` (melee_step.hpp). Buckler: after
+///   the melee phase,
 ///   while the melee slot's `k_buckler` is deployed with `deployed_at` set, the passive drain
 ///   `bucklerDrainSince(e) - bucklerDrainSince(e - k_physics_tick)` (game/buckler.hpp,
 ///   `e = now - deployed_at`) leaves the pool, floored at 0 (0 on the commit tick). After

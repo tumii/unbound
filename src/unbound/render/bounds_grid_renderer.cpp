@@ -14,7 +14,7 @@
 #include "src/unbound/render/bounds_grid_frag.spv.h"
 #include "src/unbound/render/bounds_grid_mesh.hpp"
 #include "src/unbound/render/bounds_grid_tuning.hpp"
-#include "src/unbound/render/gpu_context.hpp"
+#include "src/unbound/render/depth_convention.hpp"
 #include "src/unbound/render/terrain_mesh.hpp"
 #include "src/unbound/render/terrain_vert.spv.h"
 

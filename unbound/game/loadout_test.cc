@@ -689,6 +689,32 @@ TEST(NthWeaponSlotTest, AWeaponInANonDefaultPositionIsStillSelectedByThatPositio
     EXPECT_EQ(nthWeaponSlot(weapons, 2), static_cast<std::uint8_t>(InventorySlot::k_weapon_4));
 }
 
+// --- weaponSlotRank ---
+
+TEST(WeaponSlotRankTest, IsTheInverseOfNthWeaponSlotForEveryOccupiedNumberedSlot) {
+    std::array<weapon::WeaponType, k_inventory_slot_count> const weapons = {
+        weapon::WeaponType::k_sword,  weapon::WeaponType::k_pistol,
+        weapon::WeaponType::k_none,   weapon::WeaponType::k_disc_launcher_m,
+        weapon::WeaponType::k_mortar, weapon::WeaponType::k_railgun};
+    for (std::uint8_t n = 1; n <= 3; ++n) {
+        std::optional<std::uint8_t> const slot = nthWeaponSlot(weapons, n);
+        ASSERT_TRUE(slot.has_value()) << static_cast<int>(n);
+        EXPECT_EQ(weaponSlotRank(weapons, static_cast<InventorySlot>(*slot)), n);
+    }
+}
+
+TEST(WeaponSlotRankTest, MeleeArmAndEmptySlotsHaveNoRank) {
+    std::array<weapon::WeaponType, k_inventory_slot_count> const weapons = {
+        weapon::WeaponType::k_sword, weapon::WeaponType::k_pistol,
+        weapon::WeaponType::k_none,  weapon::WeaponType::k_disc_launcher_m,
+        weapon::WeaponType::k_none,  weapon::WeaponType::k_railgun};
+    EXPECT_EQ(weaponSlotRank(weapons, InventorySlot::k_melee), std::nullopt);
+    EXPECT_EQ(weaponSlotRank(weapons, InventorySlot::k_arm), std::nullopt);
+    EXPECT_EQ(weaponSlotRank(weapons, InventorySlot::k_weapon_2), std::nullopt);
+    EXPECT_EQ(weaponSlotRank(weapons, InventorySlot::k_weapon_4), std::nullopt);
+    EXPECT_EQ(weaponSlotRank(weapons, InventorySlot::k_weapon_3), 2);
+}
+
 // --- defaultSpawnSlot ---
 
 // The plain ladder case: one occupied slot per category, no ties -- the

@@ -80,7 +80,7 @@
 //
 // A per-draw half-space clip. With clip.w > 0.5 a fragment whose model-space position has
 // dot(v_model_position, clip.xyz) < 0 is discarded; the plane itself is kept. With clip.w 0 (every
-// draw but EntityRenderer::addTranslucentHalfCapsule) nothing is discarded.
+// draw: EntityRenderer writes clip zero) nothing is discarded.
 // render/entity_shader_uniforms.hpp halfSpaceKeeps is the written definition of this branch.
 //
 // SDL_GPU SPIR-V binding convention (SDL_gpu.h, SDL_CreateGPUShader):

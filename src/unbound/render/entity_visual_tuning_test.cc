@@ -176,8 +176,6 @@ TEST(MannequinPaletteTest, TheUndersuitIsTheSuitMeshPalettesUndersuit) {
                   "undersuit");
 }
 
-}  // namespace
-// ISSUE 26-10-05-05 Mannequin and compact-pod body test/doc nits
 TEST(EyeOrbColorTest, ScalesRgbByTheCoreShadeAndKeepsAlpha) {
     SDL_FColor const body{0.9f, 0.4f, 0.1f, 0.75f};
     SDL_FColor const eye = eyeOrbColor(body);
@@ -205,4 +203,5 @@ TEST(EyeOrbColorTest, BlackStaysBlack) {
     EXPECT_FLOAT_EQ(eye.a, 1.0f);
 }
 
+}  // namespace
 }  // namespace unbound::render

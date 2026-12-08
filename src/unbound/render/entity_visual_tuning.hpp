@@ -35,15 +35,10 @@ inline constexpr float k_core_dome_glow_share = 1.0f;
 constexpr float k_shield_shell_alpha = 0.3f;
 constexpr double k_shield_shell_inflate_scale = 1.08;  // ~8% larger, scaled about capsule center
 
-/// \brief The buckler shell's scale about the capsule centre: outside the shield shell
-///   (k_shield_shell_inflate_scale), so the two never share a surface.
-inline constexpr double k_buckler_shell_inflate_scale = 1.12;
-static_assert(k_buckler_shell_inflate_scale > k_shield_shell_inflate_scale);
-
 /// \brief The buckler dome's alpha seen from outside, at full setup.
 inline constexpr float k_buckler_dome_alpha = 0.12f;
 /// \brief The first-person buckler dome's alpha at 15, 30, 45 and 60 degrees from the view
-///   centre: the anchors of the ramp `bucklerViewDomeBandAlpha` draws (0 at the centre).
+///   centre: the anchors of the ramp `bucklerViewDomeRampAlpha` draws (0 at the centre).
 inline constexpr std::array<float, 4> k_buckler_view_dome_alphas{0.02f, 0.04f, 0.07f, 0.11f};
 static_assert(k_buckler_view_dome_alphas[0] < k_buckler_view_dome_alphas[1] &&
                   k_buckler_view_dome_alphas[1] < k_buckler_view_dome_alphas[2] &&
@@ -78,8 +73,8 @@ constexpr SDL_FColor k_overcharge_shell_color{
 // kinematics/jet_ground_effect.hpp) -- instantaneous per-frame geometry.
 // Deliberately the brightest thing on an agent.
 
-// RGB scale of a dark orb's dish colour (the effect colour; alpha kept): with
-// `k_glow_peak_thruster_dish_idle` a faint tint.
+/// \brief RGB scale of a dark orb's dish colour (the effect colour; alpha kept): with
+///   `k_glow_peak_thruster_dish_idle` a faint tint.
 /// \todo ISSUE 26-10-05-07 Thruster orbs, layout search and arm-ready nits
 constexpr float k_thruster_dish_idle_scale = 0.35f;
 // Lerp-toward-white fraction for a firing orb's dish colour.

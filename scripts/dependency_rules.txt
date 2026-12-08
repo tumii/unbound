@@ -1189,13 +1189,15 @@ render:backend_3d -> render:core_beard
 # screen_edge_beam projects the beam line with the 3D camera.
 render:screen_edge_beam -> render:camera3d
 
-# The depth-testing scene pipelines read the shared reversed-Z depth convention
-# (k_depth_compare_op, k_depth_clear) from render:gpu_context.
-render:bounds_grid_renderer -> render:gpu_context
-render:entity_renderer -> render:gpu_context
-render:star_renderer -> render:gpu_context
-render:structure_renderer -> render:gpu_context
-render:terrain_renderer -> render:gpu_context
+# The depth-testing scene pipelines and GpuContext share the reversed-Z depth convention
+# (k_depth_format, k_depth_compare_op, k_depth_clear) from the leaf render:depth_convention.
+render:bounds_grid_renderer -> render:depth_convention
+render:entity_renderer -> render:depth_convention
+render:gpu_context -> render:depth_convention
+render:shadow_map -> render:depth_convention
+render:star_renderer -> render:depth_convention
+render:structure_renderer -> render:depth_convention
+render:terrain_renderer -> render:depth_convention
 
 # Local lights: the light block (render:local_light) is pushed by the terrain and structure
 # renderers; the backend collects the frame's lights and packs them through render:local_lights.
@@ -1211,7 +1213,6 @@ render:shadow_fit -> world
 # The sun shadow map on the GPU: its binding carries shadow_fit's uniform block; it uses the
 # scene's depth format and clear.
 render:shadow_map -> render:shadow_fit
-render:shadow_map -> render:gpu_context
 
 # The terrain draws itself into the sun shadow map (depth_only_frag) and reports its bounds and
 # reads its shadow uniforms through shadow_fit.
