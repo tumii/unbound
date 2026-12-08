@@ -37,14 +37,14 @@ constexpr Color k_hurt_ring_color{static_cast<U8>((k_hitmarker_color >> IM_COL32
                                   static_cast<U8>((k_hitmarker_color >> IM_COL32_G_SHIFT) & 0xFF),
                                   static_cast<U8>((k_hitmarker_color >> IM_COL32_B_SHIFT) & 0xFF),
                                   255};
-// The hurt ring's mesh resolution (hud.cpp's drawHurtRing): per ring, radial rows
+// The mesh resolution of both crosshair rings, the overcharge ring and the hurt ring (hud.cpp's
+// drawDamageRings): per ring, radial rows
 // sample render::overchargeRingVertexAlpha over [border - width, border] and
 // render::hurtRingVertexAlpha over [border, render::hurtRingOuterPx], angular segments sample
 // render::hurtArcWeight's own bearing/feather shape (and the arc's reach) all the way round
 // -- both are pure rendering-quality knobs, no pure function depends on either, chosen generous
 // enough that the mesh's own linear interpolation between samples reads as a smooth gradient
 // rather than countable steps.
-/// \todo ISSUE 26-09-20-09 Hurt ring and overcharge ring legibility, colour roles, cleanup
 constexpr int k_hurt_ring_radial_rows = 16;
 constexpr int k_hurt_ring_angular_segments = 96;
 

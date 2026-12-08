@@ -12,6 +12,7 @@
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/shield.hpp"
 #include "unbound/kinematics/tuning.hpp"
+#include "unbound/kinematics/weapon.hpp"
 
 namespace unbound::render {
 
@@ -206,12 +207,11 @@ std::string hudBarLabel(HudBarStat stat, PlayerState const& snap, SpeedUnit unit
 }
 
 std::string weaponRowName(PlayerState const& snap, InventorySlot slot) {
-    std::string name(
-        weapon::displayName(snap.spawn.loadout.weapons[static_cast<std::size_t>(slot)]));
+    weapon::WeaponType const weapon = snap.spawn.loadout.weapons[static_cast<std::size_t>(slot)];
+    std::string name(weapon::displayName(weapon));
     bool const large = carrierClass(snap.spawn.suit_type, snap.spawn.loadout.weapons, slot) ==
                        weapon::WeaponCategoryType::k_large;
-    // ISSUE 26-09-30-04 "(dumb fire)" cue shows on any latched large-carrier weapon
-    if (large && snap.live.look.large_laser_off) name += " (dumb fire)";
+    if (large && snap.live.look.large_laser_off && hasBallisticAim(weapon)) name += " (dumb fire)";
     return name;
 }
 

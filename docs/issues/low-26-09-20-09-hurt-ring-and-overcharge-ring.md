@@ -1,7 +1,7 @@
 # Hurt ring and overcharge ring legibility, colour roles, cleanup
 
 Area: hud/ui
-Where: k_hurt_ring_duration_ns; hurt ring colour/alpha; hurt ring; hurt ring, k_banner_bad_color, hit marker; hurt ring, shield; hurt ring, centre message lines; overcharge ring, hurt arc; drawHurtRing, hud.cpp, hud_overlay_tuning.hpp
+Where: k_hurt_ring_duration_ns; hurt ring colour/alpha; hurt ring; hurt ring, k_banner_bad_color, hit marker; hurt ring, shield; hurt ring, centre message lines; overcharge ring, hurt arc
 
 One unit of work: hurt ring and overcharge ring legibility, colour roles, cleanup. Done when every item below is fixed or explicitly decided, and tests cover the changed behaviour where practical.
 
@@ -12,4 +12,3 @@ One unit of work: hurt ring and overcharge ring legibility, colour roles, cleanu
 - [ ] (e) **Decide: shield-specific cue for the victim**: The victim gets no shield-specific cue; the hurt ring is the same red when the shield absorbs.
 - [ ] (f) **Hit-from-front red arc haze sits under centre messages**: A hit from the front puts the red arc's haze under all three centre-message lines at 720p and 1080p (up to y about 90 / 130); the red 'the flag was returned' loses contrast; the cyan ring's top also sits behind the messages at 720p. A backing behind the centre messages or moving them would fix it.
 - [ ] (g) **Decide: overcharge ring as solid cyan donut; red arc softness and colour**: Taste: the overcharge ring reads as a solid cyan donut in the aim zone (the sin profile keeps it near full over its width; targets at mid range are seen through it); the red arc is softer than the cyan beside it and turns brownish over grey ground; the damage red is close to the red team colour (colour-override work).
-- [ ] (h) **Hurt ring nits**: `drawHurtRing` draws both rings; the no-view-yaw branch in `hud.cpp` restates `border + width` inline; `k_hurt_ring_inner/outer_fraction` now only feed `ringLayout`; no test for 'the hurt ring stays red while overcharged' (colour chosen in `hud.cpp`); `hud_overlay_tuning.hpp` still opens with 'The hurt ring's mesh resolution'.

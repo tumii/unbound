@@ -177,7 +177,9 @@ void drawProfilePanel(HudState const& hud_state, int display_w, int display_h);
 ///   drawn); the side letter "O" or "D" at the left of the first row in the border colour (white
 ///   when `border` is 0); per row the seconds right-aligned (`ceil(remaining_ns / 1e9)` + "s"
 ///   while `remaining_ns > 0`, "0s" while fading), `what` left of them 6 px apart and the speaker
-///   name from the text start (the letter's width plus 6 px), clipped 6 px before `what`, all
+///   name from the text start (the letter's width plus 6 px); `what` is cut with "..." so it
+///   never starts left of the text start, the name cut with "..." to end at least 6 px before
+///   `what` (render::fitTextWithEllipsis, whole characters only), all
 ///   white at the row's alpha; the box fill and outline at their colours' alpha times the largest
 ///   drawn row alpha; nothing at all without rows. A
 ///   `team_border=1` panel/minimap/score/compass/voice_timers draws its border in
@@ -236,7 +238,9 @@ void drawHudLayout(HudState const& hud_state, ColorPalette const& palette, float
 ///   `render::k_overview_symbol_rim_px * scale`. `k_ring` (sparse): a closed line in `team_effect`
 ///   at `render::k_overview_team_ring_px * scale`, no fill. Only for the viewer: a white circle of
 ///   radius `radius_px + 1.5 * scale`, `render::k_overview_viewer_ring_px * scale` thick, and the
-///   heading tick (`heading_dx`, `heading_dy`, already scaled screen offsets; (0, 0) draws none).
+///   heading tick (`heading_dx`, `heading_dy`, already scaled screen offsets from `center`): a
+///   white line `1.5 * scale` thick from the disc rim (`radius_px` from `center` along the offset)
+///   to `center` plus the offset; an offset no longer than `radius_px` draws none.
 /// \detail Shared by the HUD minimap and the 3D map-select screen; (`forward_x`, `forward_y`) is
 ///   the agent's heading as a screen direction (screen y down), any length, (0, 0) for screen up.
 ///   The HUD minimap's own caller (`drawMinimapAgent`) passes a (0, 0) tick and draws the two FOV

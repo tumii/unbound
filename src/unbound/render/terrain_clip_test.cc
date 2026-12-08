@@ -366,7 +366,8 @@ void expectClipContract(GameMap const& map, bool slab_area = true) {
         std::map<Cell, std::vector<Tri>> const plain_cells = byCell(plain_tris);
 
         // Loop vertices where the outline turns, strictly inside a drawing cell, are mesh
-        // vertices at the layer's surface height.
+        // vertices at the layer's surface height (no fixture here bounds such a vertex only by
+        // dropped slivers, the header's exception).
         for (Poly const& poly : polys) {
             std::size_t const n = poly.size();
             for (std::size_t k = 0; k < n; ++k) {

@@ -13,8 +13,6 @@
 #include <vector>
 
 #include "unbound/common/weapon/weapon_table.hpp"
-// ISSUE 26-11-14-08 Melee crosshair: header include and route doc
-#include "unbound/common/weapon/weapons.hpp"
 
 // The HUD-as-data grammar: one line of `key=value` tokens per HUD element
 // (anchor, pivot, offset, size, colours, per-type options), a pure parser/
@@ -25,6 +23,7 @@
 // by app (parsing/serializing raw config lines) alike -- it lives in `render`
 // rather than `app` because render:api (where HudState lives) may not depend
 // on `app`.
+// ISSUE 26-09-03-02 HUD layout and crosshair editor postponed work and nits
 namespace unbound::render {
 
 /// \brief The eight edge/corner/center screen references a HUD element's `anchor` and `pivot`
@@ -93,14 +92,13 @@ enum class HudKeySet : std::uint8_t { k_free, k_slice, k_auto };
 /// \brief An 8-bit RGBA colour; a `#RRGGBB` token leaves `a` at its parsed default (255).
 /// \detail Memberwise `==`/`!=` (C++20 defaulted hidden friend): two colours are equal exactly
 ///   when every one of r/g/b/a matches.
-/// \todo ISSUE 26-09-03-02 HUD layout and crosshair editor postponed work and nits
 struct HudColor {
     std::uint8_t r = 255;
     std::uint8_t g = 255;
     std::uint8_t b = 255;
     std::uint8_t a = 255;
 
-    friend bool operator==(HudColor const&, HudColor const&) = default;
+    [[nodiscard]] friend bool operator==(HudColor const&, HudColor const&) = default;
 };
 
 /// \brief Default `range=` of a `minimap` element in metres: above every shipped play field's
@@ -203,10 +201,16 @@ struct HudParseError {
 /// \brief Parses one `key=value ...` HUD element line.
 /// \detail Tokens are space-separated `key=value` pairs; a value containing a space must be
 ///   double-quoted (`text="two words"` keeps the space, `text=two words` fails to tokenize and
-///   is an error). The first token must be `type=<type>`; `anchor=<ref>` is required on every
+///   is an error). The first token must be `type=<type>`, `<type>` one of the words `panel`,
+///   `bar`, `weapons`, `chat`, `fps`, `ping`, `debug_vectors`, `text`, `line`, `circle`,
+///   `keymap`, `minimap`, `crosshair`, `score`, `compass`, `announce`, `eventlog`,
+///   `player_list`, `timeline`, `transport`, `speed_dial`, `voice_menu`, `voice_timers` and
+///   `queue` (one per HudElementType enumerator; anything else is "unknown type: <word>");
+///   `anchor=<ref>` is required on every
 ///   line; `offset=<dx>,<dy>` is optional and defaults to `0,0` (the element's pivot sits on its
 ///   anchor's screen reference); every other generic token (`enabled`, `pivot`, `size`, `color`,
-///   `bg`, `border`, `font`, `orientation`, `label`, `box`, `keys`, `name`, `group`) is optional
+///   `bg`, `fill`, `border`, `font`, `orientation`, `label`, `box`, `keys`, `name`, `group`) is
+///   optional
 ///   and defaults as documented on HudElement's members. `name=` and `group=` are optional on
 ///   every type; their value must be non-empty and consist of letters, digits, `_` or `-`
 ///   (error "name must be letters, digits, _ or -"), except `group=` additionally allows `:`
@@ -249,7 +253,6 @@ struct HudParseError {
 ///   "unknown key: timers".
 /// \detail `type=queue` requires `size` ("missing required key: size"); it accepts the generic
 ///   tokens and `bg`, `border`, `color`, `font`; any other key is the usual unknown-key error.
-/// \todo ISSUE 26-11-24-10 parseHudElement's Doxygen omits the fill= key and lists no type words
 [[nodiscard]] std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
                                                                       std::size_t line_index);
 

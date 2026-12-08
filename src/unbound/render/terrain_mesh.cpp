@@ -409,6 +409,8 @@ struct CellCut {
 ///   polygon is split by the lines on which the terrain triangle's plane has the smaller and the
 ///   larger height of each such clip's z span (splitAtHeight). A triangle with no positive plan
 ///   area has no piece.
+/// \pre Every SegRef of `segs` indexes `clips`: `ref.clip < clips.size()` and
+///   `ref.seg + 1 < clips[ref.clip].loop.size()`.
 CellCut cutCell(std::vector<LayerClip> const& clips, std::vector<SegRef> const& segs,
                 std::array<XY, 4> const& corner_xy, std::array<double, 4> const& corner_z_mm,
                 bool split45) {

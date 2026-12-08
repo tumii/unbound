@@ -417,6 +417,7 @@ cc_library(
         "//unbound/game:loadout",
         "//unbound/game:shield",
         "//unbound/kinematics:tuning",
+        "//unbound/kinematics:weapon",
         "//unbound/state:agent",
     ],
 )
@@ -464,6 +465,7 @@ cc_test(
         "//unbound/game:shield",
         "//unbound/kinematics:suit",
         "//unbound/kinematics:tuning",
+        "//unbound/kinematics:weapon",
         "//unbound/state:agent",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
