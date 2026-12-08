@@ -50,10 +50,7 @@ double blastCoverage(GameMap const& map, Vec3<double> const& centre_mm, CoverCol
         for (int j = 0; j < 3; ++j) {
             Vec3<double> const point = column.bottom_mm + rise * (static_cast<double>(i) / 2.0) +
                                        side * (static_cast<double>(j - 1) * column.half_width_mm);
-            if (segmentSolidLength(map, centre_mm, point, k_cover_min_solid_mm) <
-                k_cover_min_solid_mm) {
-                ++clear;
-            }
+            if (blastLineClear(map, centre_mm, point)) ++clear;
         }
     }
     return static_cast<double>(clear) / 9.0;
