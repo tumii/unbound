@@ -1171,8 +1171,7 @@ DeployableState getDeployable(Reader& r) {
     double const turn_rate_max_rad_per_s =
         d.spawn.kind == DeployableKind::k_marker_turret
             ? extension<weapon::Marker>(weapon::WeaponType::k_marker)->turn_rate_max_rad_per_s
-            : extension<weapon::Protector>(weapon::WeaponType::k_protector)
-                  ->turn_rate_max_rad_per_s;
+            : weapon::k_protector_spec.turn_rate_max_rad_per_s;
     double const max_aim_yaw_rate_units =
         2.0 * angleUnitsPerSecondFromRadians(turn_rate_max_rad_per_s);
     if (static_cast<double>(std::abs(d.live.aim_yaw_rate)) > max_aim_yaw_rate_units) {
@@ -1183,8 +1182,7 @@ DeployableState getDeployable(Reader& r) {
     d.live.fire_cooldown_remaining_ns = fromNanos(cooldown_raw);
     d.live.rounds_fired = r.u32();
     d.live.burst_remaining = r.u8();
-    if (d.live.burst_remaining > extension<weapon::Protector>(weapon::WeaponType::k_protector)
-                                     ->burst_shots_after_target_lost) {
+    if (d.live.burst_remaining > weapon::k_protector_spec.burst_shots_after_target_lost) {
         throw std::runtime_error("deserialize: bad deployable burst_remaining");
     }
     std::uint8_t const marked_raw = r.u8();

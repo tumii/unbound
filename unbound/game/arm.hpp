@@ -40,11 +40,9 @@ static_assert(k_arm_throw_swing_ns + k_arm_throw_return_ns <
                   weapon::describe(weapon::k_default_arm_throw).cooldown,
               "the throw+return cycle must finish inside one arm reload");
 
-static_assert(
-    extension<weapon::Protector>(weapon::WeaponType::k_protector)->pouch_reload ==
-        extension<weapon::Protector>(weapon::WeaponType::k_protector)->grenade_slots_per_unit *
-            k_grenade_reload_ns,
-    "the protector refills once per grenade slot it occupies");
+static_assert(weapon::k_protector_spec.pouch_reload ==
+                  weapon::k_protector_spec.grenade_slots_per_unit * k_grenade_reload_ns,
+              "the protector refills once per grenade slot it occupies");
 static_assert(extension<weapon::Marker>(weapon::WeaponType::k_marker)->pouch_reload ==
                   extension<weapon::Marker>(weapon::WeaponType::k_marker)->grenade_slots_per_unit *
                       k_grenade_reload_ns,
@@ -85,9 +83,7 @@ static_assert(extension<weapon::Marker>(weapon::WeaponType::k_marker)->pouch_rel
         case ArmItem::k_grenade:
             return suit::describe(suit).grenades;
         case ArmItem::k_protector_turret:
-            return suit::describe(suit).grenades /
-                   extension<weapon::Protector>(weapon::WeaponType::k_protector)
-                       ->grenade_slots_per_unit;
+            return suit::describe(suit).grenades / weapon::k_protector_spec.grenade_slots_per_unit;
         case ArmItem::k_marker_turret:
             return suit::describe(suit).grenades /
                    extension<weapon::Marker>(weapon::WeaponType::k_marker)->grenade_slots_per_unit;
@@ -113,13 +109,13 @@ static_assert(extension<weapon::Marker>(weapon::WeaponType::k_marker)->pouch_rel
         case ArmItem::k_grenade:
             return k_grenade_reload_ns;
         case ArmItem::k_protector_turret:
-            return extension<weapon::Protector>(weapon::WeaponType::k_protector)->pouch_reload;
+            return weapon::k_protector_spec.pouch_reload;
         case ArmItem::k_marker_turret:
             return extension<weapon::Marker>(weapon::WeaponType::k_marker)->pouch_reload;
         case ArmItem::k_weapon:
             return k_railgun_reload_ns;
         case ArmItem::k_grapple:
-            return extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->pouch_reload;
+            return weapon::k_grapple_spec.pouch_reload;
         case ArmItem::k_flag:
             return k_grenade_reload_ns;
     }

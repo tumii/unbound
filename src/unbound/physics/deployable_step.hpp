@@ -323,14 +323,14 @@ struct YawStep {
 ///   2. Target: the candidate with the smallest emitter-to-centre distance (ties: the lower
 ///      `agent_id`). `next.tracked_agent` = the target's `agent_id`, or empty without a target.
 ///   3. Turn: `turnYawLimited(turret.live.aim_yaw, turret.live.aim_yaw_rate, target bearing,
-///      Marker:: turn_rate_max_rad_per_s, Marker::turn_accel_max_rad_per_s2, dt)`, the target
+///      Marker::turn_rate_max_rad_per_s, Marker::turn_accel_max_rad_per_s2, dt)`, the target
 ///      bearing being `yawToQuantum(atan2(dy, dx))` of `centre - emitter`, or nullopt (the rate
 ///      decays) without a target. `aim_pitch` snaps to `pitchToQuantum(asin(dz / distance))` of the
 ///      target (so within `+/- k_pitch_quarter_turn_units`), unchanged without a target.
 ///   4. Mark: the ray along `markerAimDirection(next)` (the turned emitter's aim);
-///   `next.marked_agent` is
-///      its `agent_id` when that agent is in `agents`, has `vitals.armor > 0` and
-///      `vitals.spawn_hold_remaining_ns == 0`, and `hostileToDeployable(agent, turret)`, else
+///      `next.marked_agent` is its `agent_id` when that agent is in `agents`, has
+///      `vitals.armor > 0` and `vitals.spawn_hold_remaining_ns == 0`, and
+///      `hostileToDeployable(agent, turret)`, else
 ///      nullopt (a dead agent or one in spawn hold is never marked, like step 1's candidates). So a
 ///      mark needs the beam to actually rest on an enemy: not while still turning onto it, and not
 ///      through a teammate standing in the way.

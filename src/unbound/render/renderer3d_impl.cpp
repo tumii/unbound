@@ -150,8 +150,7 @@ using render3d::Vec3;
 // being retuned in isolation before the shell silently stops matching the tower/dome silhouette
 // (render::addDeployableModel draws the tower and dome).
 static_assert(
-    extension<weapon::Protector>(weapon::WeaponType::k_protector)->radius ==
-        suit::describe(suit::SuitType::k_medium).radius,
+    weapon::k_protector_spec.radius == suit::describe(suit::SuitType::k_medium).radius,
     "the protector shield shell reuses the medium suit's own capsule mesh -- see its call site");
 
 // A tutorial checkpoint's own translucent alpha: never solid, so it never reads as a spawn zone
