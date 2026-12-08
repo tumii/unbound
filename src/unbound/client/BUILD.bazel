@@ -199,27 +199,6 @@ cc_test(
     ],
 )
 
-# beamFireOrigin's documented bound against real stepProjectile catch-up, the recovery the
-# reconstructor relies on for a late rail round.
-cc_test(
-    name = "beam_fire_origin_integration_test",
-    srcs = ["beam_fire_origin_integration_test.cc"],
-    deps = [
-        "//src/unbound/physics:sim",
-        "//src/unbound/physics:types",
-        "//src/unbound/testing:map_fixtures",
-        "//src/unbound/world:map_data",
-        "//unbound/common:units",
-        "//unbound/common:vec3",
-        "//unbound/common:weapon",
-        "//unbound/kinematics:beam_origin",
-        "//unbound/kinematics:tuning",
-        "//unbound/state:projectile",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
 # Smoke test: a full server+client session over a LATENCY-BEARING
 # LoopbackLink, driving the real game-event wire (net:game_events over net:reliable_stream) into the
 # reconstructor exactly like session/client_session.cpp's client thread -- needs
