@@ -74,6 +74,7 @@
 #include "src/unbound/input/keymap.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/overview/overview.hpp"
+#include "src/unbound/physics/blast_push_rule.hpp"
 #include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/ski_field.hpp"
 #include "src/unbound/physics/solid_set.hpp"
@@ -518,6 +519,8 @@ int main(int argc, char** argv) {
     for (std::string const& warning : config_warnings) {
         std::printf("[config] %s\n", warning.c_str());
     }
+    unbound::setBlastPushRule(config.dev_blast_push_t2 ? unbound::BlastPushRule::k_tribes2
+                                                       : unbound::BlastPushRule::k_feet);
     if (early_net.mode == NetMode::k_model_shot) {
         return unbound::app::runModelShot(early_net.model_shot_args, std::cerr);
     }
