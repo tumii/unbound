@@ -1264,9 +1264,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             match_view.mode_announced = match_state_since_map;
             session_view.setMatch(std::move(match_view));
         }
-        // Continuous loops for every audible agent: the ego predicted, the remotes' loop inputs
-        // from the newest applied snapshot (prediction runs them with empty controls) at their
-        // rendered position.
+        // Continuous loops for every audible agent at their rendered position: the ego predicted;
+        // the remotes' ski, attach, overcharge and slot loop inputs from the newest applied
+        // snapshot, their jet bit from the prediction, which steps them on their carried controls.
         SoundScene live_scene = collectSoundScene(
             withSnapshotLoopFields(render_world, client->lastSnapshot(), joiner_link.local_id),
             TapeState{1.0, spool.live_epoch_ns}, nowNs());
