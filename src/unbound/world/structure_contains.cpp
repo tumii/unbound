@@ -147,6 +147,7 @@ bool sphereContains(StructurePrimitive const& s, Vec3<double> const& point_mm) {
 
 /// \brief Whether `point_mm` lies within radius_mm of the capsule's axis segment (world frame).
 /// \detail The projection onto the axis a = structureAxes(s).z is clamped to [-half_z, half_z].
+/// \pre `s.half_z_mm >= 0` (as boundingSphere, structureFootprint and structureBounds require).
 bool capsuleContains(StructurePrimitive const& s, Vec3<double> const& point_mm) {
     Vec3<double> const a = structureAxes(s).z;
     double const dx = point_mm.x - s.center_x_mm;

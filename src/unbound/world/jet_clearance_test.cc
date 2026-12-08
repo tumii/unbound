@@ -12,6 +12,7 @@
 #include <random>
 #include <string>
 #include <thread>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -880,8 +881,24 @@ TEST(ClearanceAlongReferenceTest, AGapRegionOnTheTopLayerMatchesTheReference) {
     }
 }
 
+namespace {
+
+// The highest floor of the column at (x_mm, y_mm): the top of its highest bounded solid interval.
+double highestFloorMm(GameMap const& map, double x_mm, double y_mm) {
+    double highest = -std::numeric_limits<double>::infinity();
+    for (SolidInterval const& interval : solidIntervals(map, x_mm * mm, y_mm * mm)) {
+        if (interval.upper.has_value()) {
+            highest = std::max(highest, interval.upper->height_mm.numerical_value_in(mm));
+        }
+    }
+    return highest;
+}
+
+}  // namespace
+
 // Starts 0.5 m to 3 m above every floor of the column (the top of each closed solid interval),
-// so stacked floors and low ground such as a canyon all get starts.
+// so stacked floors and low ground all get starts. Skatepark's canyon (a void through the upper
+// slab along y = 40 m * sin(pi * x / 268 m), 66 m wide) always gets columns of its own.
 TEST(ClearanceAlongReferenceTest, StartsAboveEveryFloorOfTheRealMapsMatchTheReference) {
     for (std::string const path : {"maps/ubd_skatepark.ubdmap", "maps/ubd_cave.ubdmap"}) {
         SCOPED_TRACE(path);
@@ -897,15 +914,7 @@ TEST(ClearanceAlongReferenceTest, StartsAboveEveryFloorOfTheRealMapsMatchTheRefe
         std::uniform_real_distribution<double> unit01(0.0, 1.0);
         std::normal_distribution<double> gauss(0.0, 1.0);
         MarchTally tally;
-        int columns = 0;
-        int multi_floor_columns = 0;
-        while (columns < 300) {
-            double const x = min_x + unit01(rng) * (max_x - min_x);
-            double const y = min_y + unit01(rng) * (max_y - min_y);
-            if (circle &&
-                std::hypot(x - bounds.center_x_mm, y - bounds.center_y_mm) > bounds.radius_mm) {
-                continue;
-            }
+        auto const cast_above_every_floor = [&](double x, double y) {
             int floors = 0;
             for (SolidInterval const& interval : solidIntervals(map, x * mm, y * mm)) {
                 if (!interval.upper.has_value()) {
@@ -922,6 +931,29 @@ TEST(ClearanceAlongReferenceTest, StartsAboveEveryFloorOfTheRealMapsMatchTheRefe
                     }
                 }
             }
+            return floors;
+        };
+        if (path == "maps/ubd_skatepark.ubdmap") {
+            // Canyon centre-line points, each beside a point 53 m off the line on the upper slab.
+            for (auto const& [x, y, beside_y] :
+                 {std::tuple{0.0, 0.0, 53'000.0}, std::tuple{134'000.0, 40'000.0, -13'000.0},
+                  std::tuple{-134'000.0, -40'000.0, 13'000.0}}) {
+                SCOPED_TRACE(x);
+                ASSERT_LT(highestFloorMm(map, x, y), highestFloorMm(map, x, beside_y))
+                    << "the canyon column is not below the upper slab beside it";
+                EXPECT_GT(cast_above_every_floor(x, y), 0);
+            }
+        }
+        int columns = 0;
+        int multi_floor_columns = 0;
+        while (columns < 300) {
+            double const x = min_x + unit01(rng) * (max_x - min_x);
+            double const y = min_y + unit01(rng) * (max_y - min_y);
+            if (circle &&
+                std::hypot(x - bounds.center_x_mm, y - bounds.center_y_mm) > bounds.radius_mm) {
+                continue;
+            }
+            int const floors = cast_above_every_floor(x, y);
             if (floors > 0) {
                 ++columns;
             }
@@ -964,7 +996,6 @@ TEST(PointInSolidColumnTest, AgreesWithSolidIntervalsMembershipOnTheRealMaps) {
             double const y = uy(rng);
             double const z = uz(rng);
             bool inside = false;
-            bool near_bound = false;
             for (SolidInterval const& interval : solidIntervals(map, x * mm, y * mm)) {
                 double const lo = interval.lower.has_value()
                                       ? interval.lower->height_mm.numerical_value_in(mm)
@@ -972,15 +1003,20 @@ TEST(PointInSolidColumnTest, AgreesWithSolidIntervalsMembershipOnTheRealMaps) {
                 double const hi = interval.upper.has_value()
                                       ? interval.upper->height_mm.numerical_value_in(mm)
                                       : std::numeric_limits<double>::infinity();
-                near_bound = near_bound || std::abs(z - lo) <= 1e-6 || std::abs(z - hi) <= 1e-6;
                 inside = inside || (lo <= z && z <= hi);
             }
-            if (near_bound) {
+            bool const answer = pointInSolidColumn(map, x * mm, y * mm, z * mm);
+            // The documented exception: z strictly inside a gap of at most 1e-6 mm between two
+            // solid runs, which solidIntervals merges and pointInSolidColumn leaves open.
+            bool const in_merged_gap = inside && !answer &&
+                                       pointInSolidColumn(map, x * mm, y * mm, (z - 1e-6) * mm) &&
+                                       pointInSolidColumn(map, x * mm, y * mm, (z + 1e-6) * mm);
+            if (in_merged_gap) {
                 continue;
             }
             ++checked;
             solid += inside ? 1 : 0;
-            if (pointInSolidColumn(map, x * mm, y * mm, z * mm) != inside && ++mismatches <= 5) {
+            if (answer != inside && ++mismatches <= 5) {
                 ADD_FAILURE() << "(" << x << ", " << y << ", " << z << "): solidIntervals says "
                               << inside;
             }

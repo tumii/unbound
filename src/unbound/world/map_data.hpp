@@ -261,7 +261,10 @@ void buildRegionIndex(GameMap* map);
 ///   Throws when a present spawn_layer is odd or >= the layer count: "bad spawn layer"; the same
 ///   for overview_layer: "bad overview layer" (checked once the layers are read).
 /// \todo ISSUE 26-09-06-00 Stale .ubdmap files fail with bad_alloc / read error
-/// \todo ISSUE 26-11-25-15 loadMap does not say whether the region index comes back built
+///   `region_index_offsets` and `region_index_ids` come back exactly as saveMap wrote them;
+///   loadMap never rebuilds them. A baked map (bakeMap runs buildRegionIndex) therefore loads with
+///   its index built; a map saved with an empty or stale index loads with that index, and a caller
+///   must run buildRegionIndex before topSurfaceHeight or any other index reader.
 GameMap loadMap(std::string const& path);
 
 /// \brief Why `map.features` and the structures' surfaces disagree; std::nullopt when they agree.

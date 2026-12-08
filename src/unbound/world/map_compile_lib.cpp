@@ -2693,8 +2693,6 @@ char const* featureLookName(FeatureLook look) {
 }
 
 // One "features" entry in the blocks form: look, seed, mirror only when false, and the blocks.
-// ISSUE 26-11-24-22 indexes block_placements without a check; feature colour/mirror failures and
-// bend blocks untested
 json featureToJson(FeatureSource const& feature) {
     json j;
     j["look"] = featureLookName(feature.look);
