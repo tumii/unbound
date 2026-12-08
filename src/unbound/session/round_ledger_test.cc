@@ -110,7 +110,7 @@ TEST(RoundLedgerTest, ARoundAbsentFromTheNextWorldEndsAtItsLastObservedState) {
     EndedRound const& e = ledger.ended().front();
     EXPECT_EQ(e.id, 1u);
     EXPECT_EQ(e.weapon, r1.spawn.weapon);
-    EXPECT_POINT_EQ(e.muzzle, r1.live.prev_position);
+    EXPECT_POINT_EQ(e.muzzle, r1.spawn.origin);
     EXPECT_EQ(e.spawn_tick, r1.spawn.spawn_timestamp);
     EXPECT_POINT_EQ(e.end_position, r1.live.position);
     EXPECT_EQ(e.end_tick, a.tick);
@@ -137,7 +137,7 @@ TEST(RoundLedgerTest, AnEndedRoundCarriesItsFirstObservationsOwnerAndTeam) {
     EXPECT_EQ(e->owner_team, 2);
 }
 
-TEST(RoundLedgerTest, MuzzleIsTheFirstObservationsPrevPositionNotALaterOne) {
+TEST(RoundLedgerTest, MuzzleIsTheFirstObservationsSpawnOriginNotALaterOne) {
     RoundLedger ledger;
     TickPoint const spawn = tickFromNanos(0);
     ledger.observe(worldAt(0, {round(7, at(0, 0, 0), at(100, 0, 0), spawn)}));
@@ -151,18 +151,31 @@ TEST(RoundLedgerTest, MuzzleIsTheFirstObservationsPrevPositionNotALaterOne) {
     EXPECT_EQ(e->end_tick, tickFromNanos(1 * k_physics_tick_ns));
 }
 
-// A remote round reconstructed late: its first observation is past its spawn tick, and that
-// observation's prev_position is still its muzzle.
-TEST(RoundLedgerTest, ARoundFirstObservedAfterItsSpawnTickKeepsThatObservationAsMuzzle) {
-    RoundLedger ledger;
-    TickPoint const spawn = tickFromNanos(2 * k_physics_tick_ns);
-    ledger.observe(worldAt(5, {round(3, at(300, 0, 0), at(400, 0, 0), spawn)}));
-    ledger.observe(worldAt(6, {}));
-
-    EndedRound const* e = findEnded(ledger, 3);
-    ASSERT_NE(e, nullptr);
-    EXPECT_POINT_EQ(e->muzzle, at(300, 0, 0));
-    EXPECT_EQ(e->spawn_tick, spawn);
+// The muzzle matrix: rail and disc, first observed at age 0 and at age n, despawning or not; the
+// stored origin is deliberately off the prev/position line, so only spawn.origin can match.
+TEST(RoundLedgerTest, TheMuzzleIsTheFirstStatesSpawnOriginForEveryKindAgeAndDespawnState) {
+    Vec3Point<ExactLength> const origin = at(-7, 33, 999);
+    for (weapon::WeaponType const w :
+         {weapon::WeaponType::k_railgun, weapon::WeaponType::k_disc_launcher_m}) {
+        for (std::int64_t const age : {0, 1, 4}) {
+            for (bool const despawning : {false, true}) {
+                SCOPED_TRACE(::testing::Message() << "weapon " << static_cast<int>(w) << " age "
+                                                  << age << " despawning " << despawning);
+                TickPoint const spawn = tickFromNanos(10 * k_physics_tick_ns);
+                ProjectileState r = round(21, at(50'000, 0, 1000), at(100'000, 0, 1000), spawn, w);
+                r.spawn.origin = origin;
+                r.live.should_despawn = despawning;
+                RoundLedger ledger;
+                ledger.observe(worldAt(10 + age, {r}));
+                ledger.observe(worldAt(11 + age, {}));
+                EndedRound const* e = findEnded(ledger, 21);
+                ASSERT_NE(e, nullptr);
+                EXPECT_POINT_EQ(e->muzzle, origin);
+                EXPECT_EQ(e->spawn_tick, spawn);
+                EXPECT_EQ(e->weapon, w);
+            }
+        }
+    }
 }
 
 TEST(RoundLedgerTest, ADespawningRoundFirstSeenEndsAtThatPositionOnTheNextObservation) {
@@ -175,7 +188,7 @@ TEST(RoundLedgerTest, ADespawningRoundFirstSeenEndsAtThatPositionOnTheNextObserv
 
     ASSERT_EQ(ledger.ended().size(), 1u);
     EXPECT_EQ(ledger.ended().front().id, 4u);
-    EXPECT_POINT_EQ(ledger.ended().front().muzzle, r.live.prev_position);
+    EXPECT_POINT_EQ(ledger.ended().front().muzzle, r.spawn.origin);
     EXPECT_POINT_EQ(ledger.ended().front().end_position, r.live.position);
     EXPECT_EQ(ledger.ended().front().end_tick, a.tick);
 }
