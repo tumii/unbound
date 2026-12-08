@@ -40,12 +40,11 @@ namespace unbound {
 ///   sweep_start_rad + sweep_rad] (0 at local -z, increasing toward local +x; a sweep_rad >= 2*pi
 ///   is the full ring, so its top is center_z + sqrt(r_out^2 - x^2)); rounded lips are not
 ///   counted; nothing where the line misses the swept band. A sloped arc lifts that height by
-///   slope * local y. A bend
-///   likewise uses its outer shell as a full ring around its centreline: where the plan-view
-///   point lies within r_out = radius_mm + (arc_concave ? thickness_mm : 0) of the centreline
-///   (for a bowl, within r_out of the axis) at a revolution angle in [0, bend_rad], it contributes
-///   center_z + sqrt(r_out^2 - e^2), e the in-plane distance from the centreline; nothing
-///   elsewhere. Spawn-time only, never the hot path. A frustum (yaw
+///   slope * local y. A bend contributes the same for its cross-section in the meridian
+///   half-plane through the plan-view point (bendMeridianAt): where that half-plane lies at a
+///   revolution angle in [0, bend_rad], the highest point of the swept wall band on the vertical
+///   line at in-plane coordinate s_mm, plus center_z; nothing elsewhere. Spawn-time only, never
+///   the hot path. A frustum (yaw
 ///   ignored) contributes its top height at (x, y), with rho the horizontal distance from its axis:
 ///   the flat top (center_z + half_z) when rho <= top_radius_mm; the conical side's height
 ///   `center_z - half_z + (radius_mm - rho) / (radius_mm - top_radius_mm) * 2 half_z` when
