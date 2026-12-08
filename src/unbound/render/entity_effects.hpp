@@ -229,7 +229,7 @@ struct ArmMeshDraws {
 ///   A.segment_count`, `r = A.segment_radius`, in order: the ball at
 ///   `A.joint[i]` of radius `r * k_arm_elbow_joint_radius_scale` for every `i < n`; then segment
 ///   `i < n` from `A.joint[i]` to `A.joint[i + 1]` (the last to `G.hub_center`), skipped (no draw,
-///   no fallback) when shorter than 1e-6 mm; then the ball at `G.hub_center` of `G.hub_radius`;
+///   no fallback) when at most 1e-6 mm long; then the ball at `G.hub_center` of `G.hub_radius`;
 ///   then `G.parts[0 .. G.count)`. Each element is matched in `meshes.arm[state.spawn.suit_type]`:
 ///   a segment by its length `|end - start|`, a ball by its radius, a block by its `half_extents`
 ///   per axis, each within `k_arm_mesh_match_mm` (0.5 mm; the first entry in table order that
