@@ -457,6 +457,14 @@ void expectDocumentedCarrierGrippers(PlayerState const& state, WeaponAim const& 
     ASSERT_EQ(gripper.has_value(), arm.has_value());
     if (!arm.has_value()) return;
     GripperPose const& g = *gripper;
+    // The overload on the solved arm gives the same gripper.
+    GripperPose const shared = largeGripperPose(*arm, state, aim, k_now);
+    EXPECT_EQ(shared.count, g.count);
+    EXPECT_EQ(shared.grip, g.grip);
+    EXPECT_LT(lengthMm(magnitude(shared.hub_center - g.hub_center)), k_tol_mm);
+    for (std::size_t k = 0; k < g.count && k < shared.count; ++k) {
+        EXPECT_LT(lengthMm(magnitude(shared.parts[k].center - g.parts[k].center)), k_tol_mm);
+    }
     if (clampsARail(state, Category::k_large)) {
         std::optional<WeaponBoxPose> const box = carriedBox(state, aim, Category::k_large);
         ASSERT_TRUE(box.has_value());

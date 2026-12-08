@@ -1133,7 +1133,7 @@ std::optional<RobotArmChain> robotArmChain(
     for (std::size_t i = 0; i < pose->joint.size(); ++i) chain.joints[i] = pose->joint[i];
     chain.segment_count = pose->joint.size() - 1;
     chain.segment_radius = pose->segment_radius;
-    chain.gripper = *unbound::largeGripperPose(state, aim, now, motion, presentation);
+    chain.gripper = unbound::largeGripperPose(*pose, state, aim, now, motion, presentation);
     return chain;
 }
 
@@ -1637,7 +1637,7 @@ void addCarrierArms(unbound::render3d::EntityRenderer& entity_renderer,
         unbound::largeArmPose(state, aim, now, motion, presentation);
     if (!arm.has_value()) return;
     unbound::GripperPose const gripper =
-        *unbound::largeGripperPose(state, aim, now, motion, presentation);
+        unbound::largeGripperPose(*arm, state, aim, now, motion, presentation);
     if (model == SuitModel::k_mesh) {
         addMeshRobotArm(entity_renderer, largeArmChain(*arm, gripper), state.spawn.suit_type,
                         meshes, RobotArm::k_large, body_color, armor_color, effect_color);
