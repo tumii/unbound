@@ -133,6 +133,22 @@ cc_library(
 
 # The melee cover test: a clear line from the attacker's left shoulder to the target's body.
 cc_library(
+    name = "explosion_cover",
+    srcs = ["explosion_cover.cpp"],
+    hdrs = ["explosion_cover.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:segment_solid",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:suit",
+        "//unbound/state:agent",
+        "//unbound/state:deployable",
+    ],
+)
+
+cc_library(
     name = "melee_line",
     srcs = ["melee_line.cpp"],
     hdrs = ["melee_line.hpp"],
