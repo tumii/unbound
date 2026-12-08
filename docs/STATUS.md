@@ -22,8 +22,8 @@ When behaviour changes, rewrite the affected bullet in place, in the area file a
 
 ## Current versions
 
-- Snapshot format `k_snapshot_format_version` = 84 (`sync/serialization.hpp`). Bump on a layout or decode-range change; old files and peers fail.
-- Kernel identity `k_kernel_identity_hash` = `0xee984015f120775c` and `k_ski_lock_identity_hash` = `0xeab0b9a4ca1916aa` (the second rides a ski lock on a stacked map; `physics/kernel_identity_test.cc`). Changes with sim behaviour, snapshot layout or any snapshot version bump (the version byte is in the hashed header).
+- Snapshot format `k_snapshot_format_version` = 85 (`sync/serialization.hpp`). Bump on a layout or decode-range change; old files and peers fail.
+- Kernel identity `k_kernel_identity_hash` = `0x27f4fc62fcbd707e` and `k_ski_lock_identity_hash` = `0xfb37eaff72c91d7a` (the second rides a ski lock on a stacked map; `physics/kernel_identity_test.cc`). Changes with sim behaviour, snapshot layout or any snapshot version bump (the version byte is in the hashed header).
 - Replay `k_replay_format_version` = 9 (`replay/replay_format.hpp`); the header stores the snapshot version, so a snapshot bump invalidates recordings.
 - `.ubdmap`: unversioned dev format; rebake all on change. Wire: no protocol version.
 - Config: `default.<domain>.cfg` lists every descriptor key (pinned by `config/default_config_files_test`); a new field is one descriptor edit plus the default file.
