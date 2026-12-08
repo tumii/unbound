@@ -30,6 +30,9 @@ build:linux --features=external_include_paths
 # ISSUE 26-09-03-07 Hermetic toolchain and first-build network dependency
 build:linux --repo_env=CC=/usr/lib/llvm21/bin/clang-21
 build:linux --disk_cache=~/.cache/bazel/disk_cache
+# Bazel prunes the shared disk cache to this size while idle; every worktree
+# fills it and nothing else ever empties it.
+build:linux --experimental_disk_cache_gc_max_size=80G
 # The commit the build is made from; feeds //src/unbound/app:build_stamp.
 build:linux --workspace_status_command=tools/workspace_status.sh
 

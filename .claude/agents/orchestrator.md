@@ -115,7 +115,8 @@ The developer picks which one runs; ask with a short list if they have not said.
   New or changed bindings go to `KEYS.md`.
   New or moved modules go to `MAP.md`.
   Trim the plan to its remaining path or delete it.
-  Remove the worktree (outside the sandbox: `bazel clean --expunge` inside it first, which frees its output base and stops its Bazel server; then `git worktree unlock` if locked, `git worktree remove <path>`, `git worktree prune`, `git branch -d <branch>`) and delete the journals you folded.
+  Remove the worktree (outside the sandbox: `bazel clean --expunge` inside it first, which frees its output base and stops its Bazel server; then `git worktree unlock` if locked, `git worktree remove <path>`, `git worktree prune`, then `git merge-base --is-ancestor <branch> main && git update-ref -d refs/heads/<branch>`, which drops the merged branch without writing `.git/config`) and delete the journals you folded.
+  An empty read-only `.git/config.lock` is the sandbox's guard placeholder for `.git/config`: leave it in place and keep it out of reports.
   Run `python3 scripts/check_docs_refs.py --check`; fix what it flags.
 10. **Report** to the developer: outcome first, then what they should playtest next.
   Add one line per agent run with the tool-call count and duration from its completion notice, and the plan's changed-file count; the planner sizes later plans from these.
