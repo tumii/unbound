@@ -577,10 +577,13 @@ TEST(BuildOverviewFrameBeamTest, NonBeamKindsAndFlagsGiveNoBeam) {
     EXPECT_EQ(frame.flags.size(), 1u);
 }
 
-TEST(BuildOverviewFrameBeamTest, ALiveBeamRunsFromItsFireOriginToItsPosition) {
+// The stored origin is moved off the round's path, so only `spawn.origin` itself can give the
+// start.
+TEST(BuildOverviewFrameBeamTest, ALiveBeamRunsFromItsSpawnOriginToItsPosition) {
     for (std::int64_t const age : {0, 3}) {
-        Vec3Point<ExactLength> const fire = pointMm(1234, -5678, 500);
-        std::vector<ProjectileState> const projectiles = {makeLiveRound(1, fire, k_beam_now, age)};
+        ProjectileState round = makeLiveRound(1, pointMm(0, 0, 500), k_beam_now, age);
+        round.spawn.origin = pointMm(1234, -5678, 500);
+        std::vector<ProjectileState> const projectiles = {round};
         OverviewSource src;
         src.projectiles = projectiles;
         src.now = k_beam_now;

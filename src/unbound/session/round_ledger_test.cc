@@ -539,32 +539,6 @@ ProjectileState steppedRail(GameMap const& map, Vec3Point<ExactLength> fire, Vec
 
 }  // namespace
 
-// beamFireOrigin's bound for a late stepWorld round: real stepProjectile catch-up in free flight
-// recovers the fire position within (n + 1) / 2 mm per axis.
-TEST(BeamFireOriginIntegrationTest, AFreeFlyingSteppedRailRoundIsWithinTheDocumentedBound) {
-    GameMap const map = wideFlatFloor();
-    Vec3Point<ExactLength> const fire = at(123, -457, 2001);
-    // Rail speed, steeply up with a small, non-whole-mm-per-tick sideways part, to stay over the
-    // map.
-    std::int64_t const speed_mm_s =
-        weapon::describe(weapon::WeaponType::k_railgun).launch_speed.numerical_value_in(mm / s);
-    Vec3<ExactSpeed> const v{speed_mm_s * 2 / 97 * mm / s, -speed_mm_s * 3 / 101 * mm / s,
-                             speed_mm_s * 99 / 100 * mm / s};
-    for (std::int64_t n : {1, 2, 3, 5}) {
-        SCOPED_TRACE(n);
-        ProjectileState const p = steppedRail(map, fire, v, 10, 10 + n);
-        ASSERT_FALSE(p.live.should_despawn) << "test premise: still in free flight";
-        ASSERT_FALSE(p.live.left_map_at.has_value()) << "test premise: inside the map";
-        Vec3Point<ExactLength> const origin =
-            beamFireOrigin(p.live.prev_position, p.live.velocity, p.spawn.spawn_timestamp,
-                           tickFromNanos((10 + n) * k_physics_tick_ns));
-        Vec3<ExactLength> const d = origin - fire;
-        for (ExactLength axis : {d.x, d.y, d.z}) {
-            EXPECT_LE(2 * (axis < 0 * mm ? -axis : axis), (n + 1) * mm);
-        }
-    }
-}
-
 // A late rail round that hits during its catch-up is first observed already despawning; its
 // muzzle is still its spawn.origin, the fire position.
 TEST(RoundLedgerTest, ALateBeamRoundThatHitDuringCatchUpGetsItsFirePositionAsMuzzle) {
