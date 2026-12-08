@@ -273,7 +273,7 @@ std::vector<FieldDescriptor> spectatorElementFieldDescriptors() {
 // The keys both editors show only behind their "advanced options" tick:
 // fine-tuning and bookkeeping a player rarely touches. Keep in step with the list in
 // FieldDescriptor::advanced's comment (game_config_fields.hpp).
-constexpr std::array<std::string_view, 56> k_advanced_keys = {
+constexpr std::array<std::string_view, 57> k_advanced_keys = {
     "tutorial_completed",
     "auto_close_spawn_screen",
     "simulated_ping_ms",
@@ -330,6 +330,7 @@ constexpr std::array<std::string_view, 56> k_advanced_keys = {
     "flag_kill_others",
     "flag_hold_score",
     "replay_fidelity",
+    "dev_blast_push_t2",
 };
 
 /// \brief Whether `key` is one of the advanced keys listed above.
@@ -342,7 +343,7 @@ bool isAdvancedKey(std::string_view key) {
 
 // Tooltip text per key, applied to FieldDescriptor::help by the same pass that marks advanced
 // keys; every server key has one.
-constexpr std::array<std::pair<std::string_view, std::string_view>, 33> k_field_help = {{
+constexpr std::array<std::pair<std::string_view, std::string_view>, 34> k_field_help = {{
     {"server_name", "Name shown to players who query this server."},
     {"map_path",
      "Map the server starts on: a catalogue stem (ubd_drop) or a map file path ending in "
@@ -418,6 +419,7 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 33> k_field_
     {"voice_pack_merc",
      "MERC voice: a voice pack folder under sounds/voice/. Lines it lacks play from standin_merc. "
      "Restart to apply."},
+    {"dev_blast_push_t2", "Development: agent blast push by the Tribes 2 rule. Restart to apply."},
 }};
 
 /// \brief The help text of `key` from k_field_help, or an empty view when it has none.
@@ -494,6 +496,7 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
          DoubleField{&GameConfig::third_3_height_m, -2.0, 5.0}},
         {"third_3_side_m", ConfigSection::k_game,
          DoubleField{&GameConfig::third_3_side_m, -5.0, 5.0}},
+        {"dev_blast_push_t2", ConfigSection::k_game, BoolField{&GameConfig::dev_blast_push_t2}},
         {"window_mode", ConfigSection::k_graphics,
          EnumField{
              &GameConfig::window_mode,
