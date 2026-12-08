@@ -22,7 +22,7 @@ inline constexpr std::int64_t k_trail_history_retention_ns = 1'500'000'000;
 struct EndedRound {
     std::uint64_t id = 0;
     weapon::WeaponType weapon = weapon::WeaponType::k_none;
-    Vec3Point<ExactLength> muzzle;            ///< prev_position of its first observed state
+    Vec3Point<ExactLength> muzzle;            ///< its spawn.origin (where it was fired from)
     TickPoint spawn_tick = tickFromNanos(0);  ///< its spawn_timestamp
     Vec3Point<ExactLength> end_position;      ///< position of its last observed state
     TickPoint end_tick = tickFromNanos(0);    ///< the world tick of its last observed state

@@ -513,7 +513,7 @@ Vec3Point<ExactLength> pointMm(std::int64_t x_mm, std::int64_t y_mm, std::int64_
 Vec3<ExactSpeed> const k_rail_velocity{300'000 * (mm / s), -120'000 * (mm / s), 0 * (mm / s)};
 
 // A live round of body `kind` fired at `fire` and published at `now`, `age_ticks` after its
-// spawn, on the spawn-tick convention beamFireOrigin inverts.
+// spawn (its stored `spawn.origin`), on the stepping's spawn-tick convention.
 ProjectileState makeLiveRound(std::uint64_t id, Vec3Point<ExactLength> fire, TickPoint now,
                               std::int64_t age_ticks,
                               weapon::ProjectileType kind = weapon::ProjectileType::k_rail_slug,
@@ -524,6 +524,7 @@ ProjectileState makeLiveRound(std::uint64_t id, Vec3Point<ExactLength> fire, Tic
     p.spawn.owner_team = owner_team;
     p.spawn.weapon = referenceWeapon(kind);
     p.spawn.spawn_timestamp = tickFromNanos(toNanos(now) - age_ticks * k_physics_tick_ns);
+    p.spawn.origin = fire;
     p.live.velocity = k_rail_velocity;
     p.live.prev_position = fire + beamTravel(k_rail_velocity, age_ticks);
     p.live.position = p.live.prev_position + beamTravel(k_rail_velocity, 1);
@@ -576,10 +577,13 @@ TEST(BuildOverviewFrameBeamTest, NonBeamKindsAndFlagsGiveNoBeam) {
     EXPECT_EQ(frame.flags.size(), 1u);
 }
 
-TEST(BuildOverviewFrameBeamTest, ALiveBeamRunsFromItsFireOriginToItsPosition) {
+// The stored origin is moved off the round's path, so only `spawn.origin` itself can give the
+// start.
+TEST(BuildOverviewFrameBeamTest, ALiveBeamRunsFromItsSpawnOriginToItsPosition) {
     for (std::int64_t const age : {0, 3}) {
-        Vec3Point<ExactLength> const fire = pointMm(1234, -5678, 500);
-        std::vector<ProjectileState> const projectiles = {makeLiveRound(1, fire, k_beam_now, age)};
+        ProjectileState round = makeLiveRound(1, pointMm(0, 0, 500), k_beam_now, age);
+        round.spawn.origin = pointMm(1234, -5678, 500);
+        std::vector<ProjectileState> const projectiles = {round};
         OverviewSource src;
         src.projectiles = projectiles;
         src.now = k_beam_now;

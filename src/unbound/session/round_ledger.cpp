@@ -6,13 +6,12 @@
 #include <set>
 
 #include "unbound/common/weapon/projectile_properties.hpp"
-#include "unbound/kinematics/beam_origin.hpp"
 #include "unbound/kinematics/projectile.hpp"
 #include "unbound/state/projectile.hpp"
 
 namespace unbound {
 
-void RoundLedger::observe(WorldState const& world, std::span<FireEvent const> fires) {
+void RoundLedger::observe(WorldState const& world) {
     std::set<std::uint64_t> present;
     for (ProjectileState const& p : world.projectiles) {
         if (projectileBody(p) == weapon::ProjectileType::k_flag) continue;
@@ -33,19 +32,7 @@ void RoundLedger::observe(WorldState const& world, std::span<FireEvent const> fi
         auto [it, inserted] = m_tracked.try_emplace(p.spawn.id);
         if (inserted) {
             it->second.weapon = p.spawn.weapon;
-            it->second.muzzle = p.live.prev_position;
-            if (isBeamProjectile(projectileBody(p))) {
-                auto const fire = std::ranges::find(fires, p.spawn.id, &FireEvent::projectile_id);
-                if (fire != fires.end()) {
-                    it->second.muzzle = fire->position;
-                }
-                // ISSUE 26-12-07-11 A beam round that hit before it was first observed records a
-                // point on its path
-                else if (!p.live.should_despawn) {
-                    it->second.muzzle = beamFireOrigin(p.live.prev_position, p.live.velocity,
-                                                       p.spawn.spawn_timestamp, world.tick);
-                }
-            }
+            it->second.muzzle = p.spawn.origin;
             it->second.spawn_tick = p.spawn.spawn_timestamp;
             it->second.owner = p.spawn.owner;
             it->second.owner_team = p.spawn.owner_team;

@@ -431,12 +431,13 @@ TEST(SessionViewBuilderRoundsTest, ResetRoundsBumpsTheEpochAndPublishesNoEndedRo
     EXPECT_EQ(buffer.read().round_epoch, before.round_epoch + 2);
 }
 
-// observeRounds passes the step's fires on: a beam round's ended muzzle is its fire's position.
-TEST(SessionViewBuilderRoundsTest, ObserveRoundsForwardsFiresToTheLedger) {
+// observeRounds feeds the ledger: a beam round's ended muzzle is its spawn.origin.
+TEST(SessionViewBuilderRoundsTest, ObserveRoundsRecordsTheSpawnOriginAsMuzzle) {
     ProjectileState p;
     p.spawn.id = 12;
     p.spawn.weapon = weapon::WeaponType::k_railgun;
     p.spawn.spawn_timestamp = tickFromNanos(0);
+    p.spawn.origin = Vec3Point<ExactLength>{-7 * mm, 33 * mm, 999 * mm};  // off the line on purpose
     p.live.prev_position = Vec3Point<ExactLength>{50'000 * mm, 0 * mm, 1000 * mm};
     p.live.position = Vec3Point<ExactLength>{100'000 * mm, 0 * mm, 1000 * mm};
     p.live.velocity = Vec3<ExactSpeed>{
@@ -449,22 +450,16 @@ TEST(SessionViewBuilderRoundsTest, ObserveRoundsForwardsFiresToTheLedger) {
     WorldState without_round;
     without_round.tick = tickFromNanos(4 * k_physics_tick_ns);
 
-    FireEvent fire;
-    fire.projectile_id = 12;
-    fire.weapon = weapon::WeaponType::k_railgun;
-    fire.position = Vec3Point<ExactLength>{-7 * mm, 33 * mm, 999 * mm};  // off the line on purpose
-    fire.velocity = p.live.velocity;
-
     SessionViewBuilder builder;
     SnapshotBuffer<SessionView> buffer;
-    builder.observeRounds(with_round, std::span<FireEvent const>(&fire, 1));
+    builder.observeRounds(with_round);
     builder.observeRounds(without_round);
     builder.publish(&buffer);
     SessionView const view = buffer.read();
     ASSERT_EQ(view.ended_rounds->size(), 1u);
-    EXPECT_EQ(view.ended_rounds->front().muzzle.x, fire.position.x);
-    EXPECT_EQ(view.ended_rounds->front().muzzle.y, fire.position.y);
-    EXPECT_EQ(view.ended_rounds->front().muzzle.z, fire.position.z);
+    EXPECT_EQ(view.ended_rounds->front().muzzle.x, p.spawn.origin.x);
+    EXPECT_EQ(view.ended_rounds->front().muzzle.y, p.spawn.origin.y);
+    EXPECT_EQ(view.ended_rounds->front().muzzle.z, p.spawn.origin.z);
 }
 
 // The published view carries the constraint the world steps under.

@@ -9,18 +9,52 @@ load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 # reach it without pulling in the simulation kernel. Its own package, apart
 # from physics, on the forward path to a standalone map-editor deliverable
 # that needs the map/minimap model without the simulation.
+# The beams of one frame (live and ended beam-kind rounds as world segments),
+# shared by every beam drawer so the minimap and the 3D view draw the same lines.
+cc_library(
+    name = "beams",
+    srcs = ["beams.cpp"],
+    hdrs = ["beams.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:projectile",
+        "//unbound/state:ended_round",
+        "//unbound/state:projectile",
+    ],
+)
+
+cc_test(
+    name = "beams_test",
+    srcs = ["beams_test.cc"],
+    deps = [
+        ":beams",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:projectile",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:ended_round",
+        "//unbound/state:projectile",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "overview",
     srcs = ["overview.cpp"],
     hdrs = ["overview.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":beams",
         "//src/unbound/world:map_data",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:weapon",
         "//unbound/game:knowledge",
-        "//unbound/kinematics:beam_origin",
         "//unbound/kinematics:explosion",
         "//unbound/kinematics:knowledge",
         "//unbound/kinematics:projectile",

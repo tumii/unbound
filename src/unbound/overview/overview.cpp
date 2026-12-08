@@ -6,9 +6,9 @@
 #include <cmath>
 #include <utility>
 
+#include "src/unbound/overview/beams.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/game/knowledge.hpp"
-#include "unbound/kinematics/beam_origin.hpp"
 #include "unbound/kinematics/explosion.hpp"
 #include "unbound/kinematics/knowledge.hpp"
 #include "unbound/kinematics/projectile.hpp"
@@ -34,41 +34,19 @@ std::pair<std::int32_t, std::int32_t> overviewMm(Vec3Point<ExactLength> const& p
             static_cast<std::int32_t>(toMillimeters(p.y))};
 }
 
-/// \brief Appends one OverviewBeam per beam-kind live projectile, then per beam-kind ended round
-///   whose id no live projectile emitted, up to k_overview_beam_cap, as buildOverviewFrame
-///   documents.
+/// \brief Appends one OverviewBeam per roundBeams entry, up to k_overview_beam_cap, as
+///   buildOverviewFrame documents.
 void appendBeams(OverviewSource const& source, std::vector<OverviewBeam>& beams) {
-    for (ProjectileState const& p : source.projectiles) {
+    for (RoundBeam const& beam : roundBeams(source.projectiles, source.ended_rounds)) {
         if (beams.size() >= k_overview_beam_cap) return;
-        if (!isBeamProjectile(projectileBody(p))) continue;
         OverviewBeam out;
-        out.round_id = p.spawn.id;
-        std::tie(out.start_x_mm, out.start_y_mm) = overviewMm(beamFireOrigin(
-            p.live.prev_position, p.live.velocity, p.spawn.spawn_timestamp, source.now));
-        std::tie(out.end_x_mm, out.end_y_mm) = overviewMm(p.live.position);
-        out.age_ns = toNanos(source.now - p.spawn.spawn_timestamp);
-        out.kind = projectileBody(p);
-        out.owner = p.spawn.owner;
-        out.owner_team = p.spawn.owner_team;
-        beams.push_back(out);
-    }
-    std::size_t const live_count = beams.size();
-    for (EndedRound const& r : source.ended_rounds) {
-        if (beams.size() >= k_overview_beam_cap) return;
-        weapon::ProjectileType const kind = weapon::projectile(r.weapon);
-        if (!isBeamProjectile(kind)) continue;
-        bool const emitted =
-            std::any_of(beams.begin(), beams.begin() + static_cast<std::ptrdiff_t>(live_count),
-                        [&](OverviewBeam const& b) { return b.round_id == r.id; });
-        if (emitted) continue;
-        OverviewBeam out;
-        out.round_id = r.id;
-        std::tie(out.start_x_mm, out.start_y_mm) = overviewMm(r.muzzle);
-        std::tie(out.end_x_mm, out.end_y_mm) = overviewMm(r.end_position);
-        out.age_ns = toNanos(source.now) - toNanos(r.spawn_tick);
-        out.kind = kind;
-        out.owner = r.owner;
-        out.owner_team = r.owner_team;
+        out.round_id = beam.round_id;
+        std::tie(out.start_x_mm, out.start_y_mm) = overviewMm(beam.start);
+        std::tie(out.end_x_mm, out.end_y_mm) = overviewMm(beam.end);
+        out.age_ns = toNanos(source.now) - toNanos(beam.spawn_tick);
+        out.kind = beam.kind;
+        out.owner = beam.owner;
+        out.owner_team = beam.owner_team;
         beams.push_back(out);
     }
 }
