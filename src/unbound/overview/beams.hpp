@@ -24,7 +24,6 @@ struct RoundBeam {
     weapon::ProjectileType kind = weapon::ProjectileType::k_rail_slug;
     std::uint64_t owner = 0;
     std::uint8_t owner_team = 0;
-    friend bool operator==(RoundBeam const&, RoundBeam const&) = default;
 };
 
 /// \brief The beams of one frame: every beam-kind round of `projectiles` and `ended_rounds`.
