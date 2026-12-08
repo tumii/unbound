@@ -68,6 +68,7 @@ ProjectileState clearLaunchStart(ProjectileState round, PlayerState const& autho
         if (lengthMm(reference_end - swept_end) > k_launch_clear_tolerance_mm) {
             round.live.position = safe;
             round.live.prev_position = safe;
+            round.spawn.origin = safe;
             return round;
         }
         p = swept_end;

@@ -46,6 +46,7 @@ void RemoteProjectileReconstructor::ingest(std::vector<NetGameEvent> const& even
                 ps.spawn.weapon = e.weapon;
                 ps.live.position = e.position;
                 ps.live.prev_position = e.position;
+                ps.spawn.origin = e.position;
                 ps.live.velocity = e.velocity;
                 ps.spawn.spawn_timestamp = e.tick;
                 ps.live.should_despawn = false;
