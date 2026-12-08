@@ -4256,10 +4256,7 @@ TEST(StepWorldFlagIntegrationTest, TwoMercAgentsPassAMercFlagByDeathWithoutItGoi
     EXPECT_EQ(second->live.arm.item, ArmItem::k_flag);
 }
 
-}  // namespace
 // --- unearthPlantedFlags under map cover ---
-
-namespace {
 
 // A flag planted at (1000, 0, 0) on a flat floor; a box wall across x = 500, taller than the pole.
 Vec3Point<ExactLength> coverFlagBase() { return pointAt(1000.0, 0.0, 0.0); }
@@ -4276,8 +4273,6 @@ GameMap floorWithWallBeforeTheFlag() {
     map.structures.push_back(wall);
     return map;
 }
-
-}  // namespace
 
 TEST(UnearthPlantedFlagsCoverTest, ALaunchingBlastInTheOpenActsAsWithoutACoverMap) {
     Vec3Point<ExactLength> const base = coverFlagBase();
@@ -4328,4 +4323,5 @@ TEST(UnearthPlantedFlagsCoverTest, AFullyCoveredFirstEventDoesNotNameTheOwner) {
     EXPECT_EQ(p->spawn.owner, 12u);
 }
 
+}  // namespace
 }  // namespace unbound
