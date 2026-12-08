@@ -141,6 +141,8 @@ render:backend_2d -> world
 render:backend_3d -> kinematics
 render:backend_3d -> render:rubber_patch_visual
 render:backend_3d -> state
+# The 3D rail beam draws the same roundBeams segments as the minimap.
+render:backend_3d -> overview
 render:backend_3d -> render:api
 render:backend_3d -> render:bounds_grid_renderer
 # The overview ring's width comes from overviewRingWidthMm at the map-select fit camera.
