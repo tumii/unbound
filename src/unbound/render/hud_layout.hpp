@@ -206,38 +206,34 @@ struct HudParseError {
 ///   `keymap`, `minimap`, `crosshair`, `score`, `compass`, `announce`, `eventlog`,
 ///   `player_list`, `timeline`, `transport`, `speed_dial`, `voice_menu`, `voice_timers` and
 ///   `queue` (one per HudElementType enumerator; anything else is "unknown type: <word>");
-///   `anchor=<ref>` is required on every
-///   line; `offset=<dx>,<dy>` is optional and defaults to `0,0` (the element's pivot sits on its
-///   anchor's screen reference); every other generic token (`enabled`, `pivot`, `size`, `color`,
-///   `bg`, `fill`, `border`, `font`, `orientation`, `label`, `box`, `keys`, `name`, `group`) is
-///   optional
-///   and defaults as documented on HudElement's members. `name=` and `group=` are optional on
-///   every type; their value must be non-empty and consist of letters, digits, `_` or `-`
-///   (error "name must be letters, digits, _ or -"), except `group=` additionally allows `:`
-///   (a crosshair file's selector syntax, e.g. `family:disc_launcher`; error "group must be
-///   letters, digits, _, - or :"). `file=` is required for `crosshair` ("missing required key:
-///   file" otherwise), must be letters, digits, `_` or `-` ("file must be letters, digits, _ or
-///   -"), and is the "unknown key: file" error on every other type; `crosshair` never takes
-///   `size=` ("unknown key: size"). `size=` is additionally
-///   required (not just optional) for `panel`, `bar`, `weapons`, `chat`, `voice_menu`,
-///   `voice_timers`, `debug_vectors`,
-///   `keymap` and `minimap`; `bar` also requires `stat=`; `text` requires `text=`; `line` requires
-///   `from=`, `to=` and `thickness=`; `circle` requires `radius=` and `border=`. `stat=` maps its
-///   five words (`health`, `shield`, `energy`, `speed`, `arm`) onto HudBarStat; any other word is
-///   the error "stat must be health, shield, energy, speed or arm". `minimap` additionally
-///   accepts `range=<number > 0>` (error "range must be a number > 0", default
+///   `anchor=<ref>` is required on every line; `offset=<dx>,<dy>` is optional and defaults to `0,0`
+///   (the element's pivot sits on its anchor's screen reference); every other generic token
+///   (`enabled`, `pivot`, `size`, `color`, `bg`, `fill`, `border`, `font`, `orientation`, `label`,
+///   `box`, `keys`, `name`, `group`) is optional and defaults as documented on HudElement's
+///   members. `name=` and `group=` are optional on every type; their value must be non-empty and
+///   consist of letters, digits, `_` or `-` (error "name must be letters, digits, _ or -"), except
+///   `group=` additionally allows `:` (a crosshair file's selector syntax, e.g.
+///   `family:disc_launcher`; error "group must be letters, digits, _, - or :"). `file=` is required
+///   for `crosshair` ("missing required key: file" otherwise), must be letters, digits, `_` or `-`
+///   ("file must be letters, digits, _ or -"), and is the "unknown key: file" error on every other
+///   type; `crosshair` never takes `size=` ("unknown key: size"). `size=` is additionally required
+///   (not just optional) for `panel`, `bar`, `weapons`, `chat`, `voice_menu`, `voice_timers`,
+///   `debug_vectors`, `keymap` and `minimap`; `bar` also requires `stat=`; `text` requires `text=`;
+///   `line` requires `from=`, `to=` and `thickness=`; `circle` requires `radius=` and `border=`.
+///   `stat=` maps its five words (`health`, `shield`, `energy`, `speed`, `arm`) onto HudBarStat;
+///   any other word is the error "stat must be health, shield, energy, speed or arm". `minimap`
+///   additionally accepts `range=<number > 0>` (error "range must be a number > 0", default
 ///   `k_minimap_default_range_m`), `terrain=0|1`, `shots=0|1` and `heading_up=0|1` (the `enabled`
 ///   0/1 rule; `heading_up` errors "heading_up must be 0 or 1"; terrain and shots default true,
-///   heading_up false); any of these four on a line whose (possibly later-overridden) `type` is
-///   not `minimap` is "unknown key: <key>". `keymap` additionally accepts
-///   `set=free|slice|auto` (HudKeySet, default `free`), the same "unknown key" error on a
-///   non-`keymap` line, and "set must be free, slice or auto" for any other value.
-///   `type=status_bars` is an "unknown type" error (use a `panel` plus three `bar`s). A colour
-///   token is `#RRGGBB` or `#RRGGBBAA` (alpha defaults to 255 when omitted); anything else -- wrong
-///   digit count, no `#`, an `offset`/`size` that isn't exactly two comma-separated numbers, an
-///   unknown `anchor`/`pivot` reference, an unknown `type`, an unknown key, a missing required key
-///   -- is an error naming the offending token. Never throws: every failure returns a HudParseError
-///   instead. Pure.
+///   heading_up false); any of these four on a line whose (possibly later-overridden) `type` is not
+///   `minimap` is "unknown key: <key>". `keymap` additionally accepts `set=free|slice|auto`
+///   (HudKeySet, default `free`), the same "unknown key" error on a non-`keymap` line, and "set
+///   must be free, slice or auto" for any other value. `type=status_bars` is an "unknown type"
+///   error (use a `panel` plus three `bar`s). A colour token is `#RRGGBB` or `#RRGGBBAA` (alpha
+///   defaults to 255 when omitted); anything else -- wrong digit count, no `#`, an `offset`/`size`
+///   that isn't exactly two comma-separated numbers, an unknown `anchor`/`pivot` reference, an
+///   unknown `type`, an unknown key, a missing required key -- is an error naming the offending
+///   token. Never throws: every failure returns a HudParseError instead. Pure.
 /// \detail `score`, `compass` and `eventlog` require `size=`, like `panel`; `announce` never
 ///   takes `size=` ("unknown key: size"), like `crosshair`. `team_border=0|1` and `team_bg=0|1`
 ///   (the `enabled` 0/1 rule; any other value is "team_border must be 0 or 1" / "team_bg must be
