@@ -43,7 +43,6 @@ PlayerState agentAt(std::uint64_t id, std::uint8_t team, double x_mm, double y_m
 // A wall-clock probe, not a correctness test: the knowledge update's documented cost bound.
 // Eight sensors face eight enemies about 240 m away on a flat floor, each enemy behind a box just
 // in front of it, so every vision ray marches nearly its full length before it is blocked.
-// ISSUE 26-09-19-08 Make slow and flaky tests cheap and load-independent
 TEST(KnowledgePerformanceTest, StepKnowledgeOverEightLongBlockedSightLinesFitsItsBound) {
     GameMap map = flatFloor();
     WorldState world;

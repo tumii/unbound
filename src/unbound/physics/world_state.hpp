@@ -123,14 +123,23 @@ struct WorldStepTiming {
 /// \detail A mine driven to `hitpoints <= 0` this tick (direct damage, its own `stepMine`
 ///   detonation, its landing damage from `stepDeployableFall`, or another mine's blast in this
 ///   same chain-reaction sweep) explodes at its current (for a landed mine, its landed) centre
-///   through
-///   `applyExplosionForce` (physics/explosion.hpp) with `source_owner = mine.spawn.owner` (so the
-///   kill is credited to whoever placed/threw it, and their own self-hit is exempted the same way a
-///   live agent's self-splash is) and `source_team = mine.spawn.team_id`, which
-///   `placedDeployable`/`mineFromProjectile` always stamp `0` (a mine is team-less) -- so the blast
-///   lands on every agent it reaches, including the placer's own teammates, regardless of
+///   through `applyExplosionForce` (physics/explosion.hpp) with `source_owner = mine.spawn.owner`
+///   (so the kill is credited to whoever placed/threw it, and their own self-hit is exempted the
+///   same way a live agent's self-splash is) and `source_team = mine.spawn.team_id`, which
+///   `placedDeployable`/`mineFromProjectile` always stamp `0` (a mine is team-less) -- so the
+///   blast lands on every agent it reaches, including the placer's own teammates, regardless of
 ///   `SessionRules::friendly_fire` (see `applyExplosionForce`'s own doc for the `damageLands` rule
 ///   this follows from).
+/// \detail Deployable passes, in tick order: the fall pass (`stepDeployableFall`, every falling
+///   live deployable in vector order); the protector pass (`stepProtector`, physics/
+///   deployable_step.hpp, every live protector turret that is not falling, in vector order, before
+///   the projectile step; a round it fires is appended to the projectiles with a `FireEvent` and
+///   takes its first `stepProjectile` this tick); the marker pass (`stepMarker` for every live
+///   marker turret that is not falling, after the agents' laser marks); and, after the grapple
+///   tethers and so after the melee, projectile and agent collisions, the mine pass (`stepMine`
+///   for every live mine against this tick's final agent positions; a mine it detonates gets
+///   `hitpoints = 0` and explodes in the mine chain above). The bounds cull and the explosion pass
+///   follow the mine pass.
 /// \detail Decide path: an agent whose `AgentInput` holds `PlayerIntents` decides its actions in
 ///   its own step() (`AgentStepOutput::actions`). Every spawn goes through a `LaunchBasis` stored
 ///   in its action (every basis and spawn takes the stepped world's plane, `effectiveConstraint`),
@@ -256,7 +265,6 @@ struct WorldStepTiming {
 ///   heading (see `MovementConstraint` in unbound/state/rules.hpp and `stepProjectile`). The result
 ///   does not depend on `map.structure_grid`: the grid only narrows which structures a query visits
 ///   (physics/solid_set.hpp).
-/// \todo ISSUE 26-09-03-04 Complete stepMine, stepWorld and projectile-resolution Doxygen
 WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap const& map,
                      WorldStepTiming* timing_out = nullptr, WorldStepEvents* events_out = nullptr,
                      std::vector<AgentDebugSample>* debug_out = nullptr);

@@ -1,6 +1,6 @@
-# Ballistic aim nits: data placement, tolerances, Doxygen pointer
+# Ballistic aim test tolerances have no header anchor
 
 Area: docs
-Where: src/unbound/physics/ballistic_aim.hpp, ballistic_aim_test.cc
+Where: src/unbound/physics/ballistic_aim.hpp (`ballisticAimTarget`), ballistic_aim_test.cc
 
-`BallisticFlight` data sits beside the algorithms in `ballistic_aim.hpp`; the tolerances (1 degree, 0.5 %, max(1.5 m, 5 %)) have no header anchor; the `stepWorld` Doxygen pointer names `physics_world.hpp` but it lives in `world_state.hpp`; `wideFlatFloor()` is local to `ballistic_aim_test.cc` and reaches into `map_fixtures_detail` (move to a shared fixture).
+The tolerances `ballistic_aim_test.cc` checks the aim against (1 degree, 0.5 %, max(1.5 m, 5 %)) have no header anchor. Options: (1) state them in `ballisticAimTarget`'s Doxygen as the accuracy contract (recommended), (2) keep them test-local as named constants with a comment.

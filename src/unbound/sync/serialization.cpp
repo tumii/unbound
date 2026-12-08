@@ -162,7 +162,8 @@ ArmItem checkedArmItem(Reader& r) {
     return static_cast<ArmItem>(raw);
 }
 /// \brief Reads a `weapon::PayloadType` byte.
-/// \pre none; throws `std::runtime_error` for a byte at/past `weapon::PayloadType::k_count`.
+/// \return The payload the byte names.
+/// \detail Throws `std::runtime_error` for a byte at/past `weapon::PayloadType::k_count`.
 weapon::PayloadType checkedPayload(Reader& r) {
     std::uint8_t const raw = r.u8();
     if (raw >= toUnderlying(weapon::PayloadType::k_count))

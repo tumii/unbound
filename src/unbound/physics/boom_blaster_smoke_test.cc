@@ -305,6 +305,7 @@ TEST(BoomBlasterSmokeTest, OneShotSpawnsSevenPartsWithConsecutiveIds) {
     for (std::size_t i = 1; i < ids.size(); ++i) EXPECT_EQ(ids[i], ids[i - 1] + 1);
 }
 
+// ISSUE 26-10-29-07 Boom blaster: push-damage agreement and the light's armor margin untested
 TEST(BoomBlasterSmokeTest, TheLightTakesThePushDamageFromThePushes) {
     WorldState start = scenarioOne();
     Pair const r = run(start, aimAtLightsChest(), 30);
@@ -557,7 +558,6 @@ std::int64_t lightsChestMm() {
 }  // namespace
 
 // Every part flies its row's range of nominal flight (launch speed x lifetime) and then expires.
-// ISSUE 26-10-29-07 Boom blaster: test gaps around reach, suits and the kernel scenario
 TEST(BoomBlasterRangeTest, APartFliesTheRowsRangeAndThenExpires) {
     GameMap const map = flatFloor();
     WorldState w = lineWorld(std::nullopt);
@@ -605,6 +605,21 @@ TEST(BoomBlasterRangeTest, ANearerTargetIsPushedHarderThanOneFarDownTheRange) {
     ASSERT_TRUE(far.first_push.contains(k_light));
     EXPECT_GT(far.first_push.at(k_light).x, 0 * mm / s);
     EXPECT_GT(near.first_push.at(k_light).x, far.first_push.at(k_light).x);
+}
+
+// The wave reaches past 25 m: a target halfway between 25 m and the row's range is pushed.
+TEST(BoomBlasterRangeTest, ATargetBeyondTwentyFiveMetresWithinTheRangeIsPushed) {
+    double const range_mm = row().range.numerical_value_in(mm);
+    constexpr double k_beyond_mm = 25'000.0;
+    ASSERT_GT(range_mm, k_beyond_mm);
+    auto const x_mm = static_cast<std::int64_t>(std::llround((k_beyond_mm + range_mm) / 2.0));
+    double const tick_travel_mm =
+        static_cast<double>(weapon::describe(k_w).launch_speed.numerical_value_in(mm / s)) *
+        static_cast<double>(k_physics_tick_ns) / 1e9;
+    int const ticks = static_cast<int>(std::ceil(range_mm / tick_travel_mm)) + 10;
+    Pair const r = run(lineWorld(x_mm), aimAt(x_mm, 0, lightsChestMm()), ticks);
+    ASSERT_TRUE(r.first_push.contains(k_light)) << "light at " << x_mm << " mm";
+    EXPECT_GT(r.first_push.at(k_light).x, 0 * mm / s);
 }
 
 }  // namespace unbound

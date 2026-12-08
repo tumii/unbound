@@ -129,6 +129,32 @@ inline MapLayer buildTiltedLayer(std::uint32_t grid_width, std::uint32_t grid_he
     return map;
 }
 
+/// \brief A 160 m x 160 m flat floor at z = 0 centred on the origin (81 x 81 cells, 2000 mm
+///   apart), for marks tens of metres out.
+[[nodiscard]] inline GameMap vastFlatFloor() {
+    constexpr std::uint32_t k_n = 81;
+    constexpr double k_cell = 2000.0;
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
+    map.layers.push_back(
+        map_fixtures_detail::buildLayer(k_n, k_n, k_cell, [](double, double) { return 0.0; }));
+    buildRegionIndex(&map);
+    return map;
+}
+
+/// \brief A 2 km x 2 km flat floor at z = 0 centred on the origin (41 x 41 cells, 50 m apart),
+///   for marks hundreds of metres out.
+[[nodiscard]] inline GameMap kilometreFlatFloor() {
+    constexpr std::uint32_t k_n = 41;
+    constexpr double k_cell = 50'000.0;
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
+    map.layers.push_back(
+        map_fixtures_detail::buildLayer(k_n, k_n, k_cell, [](double, double) { return 0.0; }));
+    buildRegionIndex(&map);
+    return map;
+}
+
 /// \brief flatSlabWithShaft's geometry with a MOUNTAIN-thick slab: 9x9 cells,
 /// 4000 mm apart (32 m x 32 m, centered on the origin), a flat floor at
 /// z = 0 mm, a flat slab spanning z = [3000, 40000] mm (37 m thick), and a
