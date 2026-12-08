@@ -73,7 +73,7 @@ void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse, d
                          std::vector<DamageEvent>* damage_out, bool friendly_fire,
                          std::vector<DeployableState>* deployables,
                          std::vector<DeployableDamageEvent>* deployable_damage_out,
-                         std::vector<BucklerBlockEvent>* block_out) {
+                         std::vector<BucklerBlockEvent>* block_out, GameMap const* cover_map) {
     double const centre_hitpoints = bluntHitpoints(peak_impulse) + blast_yield;
     bool const shock = explosionPayload(explosion) == weapon::PayloadType::k_shock;
     for (PlayerState& agent : *agents) {
