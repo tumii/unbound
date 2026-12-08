@@ -225,7 +225,6 @@ TEST(RubberSmokeTest, ARubberHoverMineBurstFarFromEverySurfaceChangesNoContact) 
     std::int64_t const high_mm = 40'000;
     WorldState w;
     w.deployables = {armedMine(pointAt(0, 0, high_mm), true)};
-    // An agent in mid-air at the mine sets it off.
     w.agents = {agentAt(k_actor, pointAt(0, 0, high_mm - 900))};
 
     std::optional<Burst> const b =
@@ -237,7 +236,6 @@ TEST(RubberSmokeTest, ARubberHoverMineBurstFarFromEverySurfaceChangesNoContact) 
         b->world.rubber_patches.front().source_weapon,
         weapon::armThrowWeapon(weapon::ImpactBehavior::k_hover, weapon::PayloadType::k_rubber));
 
-    // The floor straight below the burst lands exactly as without the patch.
     WorldState without = b->world;
     without.rubber_patches.clear();
     Drop const on = dropOnto(b->world, map, pointAt(0, 0, 0));

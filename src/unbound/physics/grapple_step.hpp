@@ -197,8 +197,12 @@ GrappleFlightOutcome advanceGrappleHook(WorldState* world, std::size_t owner_ind
 ///   flag's pulled velocity (far-end velocity plus its delta) goes to a `k_flying` flag's
 ///   `velocity` and to its flag projectile's (when present); a `k_dropped` flag receiving a
 ///   non-zero delta is launched with it through `launchFlagProjectile` (physics/flag_step.hpp) at
-///   its `position`, owner the grappling agent, keeping the return timer. Then `anchor` = the far
-///   end's live centre rounded to mm. Positions are never written. `k_idle`/`k_retracting`:
+///   its `position`, owner the grappling agent, keeping the return timer. A flag dragged along the
+///   ground therefore moves every other tick: the launch tick ends `k_flying` with an unstepped
+///   projectile; on the next tick the projectile takes its step, comes to rest on the ground and
+///   `advanceFlags` plants the flag (`k_dropped`); the tick after relaunches it. While the pull
+///   lasts the flag's phase alternates `k_flying` and `k_dropped` tick by tick. Then `anchor` = the
+///   far end's live centre rounded to mm. Positions are never written. `k_idle`/`k_retracting`:
 ///   nothing. No grappling agent: byte-identical no-op.
 void applyGrappleTethers(WorldState* next, GameMap const& map, SolidSet solids, SecondF64 dt);
 

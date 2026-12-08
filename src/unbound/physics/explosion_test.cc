@@ -968,6 +968,49 @@ TEST(ApplyExplosionForceTest, AFreeProjectileAtHalfTheRadiusGetsTheFullPush) {
     EXPECT_LT(pushed_at(0.75 * r), near_centre);
 }
 
+TEST(ApplyExplosionForceTest, ARoundFlaggedToDespawnKeepsItsVelocityWhileItsTwinIsPushed) {
+    weapon::WeaponType const w = weapon::WeaponType::k_disc_launcher_s;
+    Explosion const explosion = blastAtOrigin(w);
+    double const r = toMillimetersF64(explosionRadius(explosion));
+    MomentumF64 const peak = yieldPropertiesForWeapon(w).explosion_peak_impulse;
+    Vec3<ExactSpeed> const flight{12'000 * mm / s, -3'000 * mm / s, -4'000 * mm / s};
+    std::vector<ProjectileState> projectiles(2);
+    for (ProjectileState& p : projectiles) {
+        p.spawn.weapon = w;
+        p.live.motion = ProjectileMotion::k_free;
+        p.live.position = Vec3Point<ExactLength>{
+            static_cast<Millimeters>(std::llround(0.1 * r)) * mm, 0 * mm, 0 * mm};
+        p.live.velocity = flight;
+    }
+    projectiles[0].live.should_despawn = true;
+    std::vector<PlayerState> agents;
+    applyExplosionForce(explosion, peak, 0.0, 0, 0, &agents, &projectiles);
+
+    EXPECT_EQ(projectiles[0].live.velocity.x, flight.x);
+    EXPECT_EQ(projectiles[0].live.velocity.y, flight.y);
+    EXPECT_EQ(projectiles[0].live.velocity.z, flight.z);
+    EXPECT_GT(projectiles[1].live.velocity.x, flight.x);
+}
+
+TEST(ApplyExplosionForceTest, TheBurstingRoundAtTheBlastCentreKeepsItsPreBurstVelocity) {
+    weapon::WeaponType const w = weapon::WeaponType::k_disc_launcher_s;
+    Explosion const explosion = blastAtOrigin(w);
+    MomentumF64 const peak = yieldPropertiesForWeapon(w).explosion_peak_impulse;
+    Vec3<ExactSpeed> const flight{0 * mm / s, 20'000 * mm / s, -9'000 * mm / s};
+    std::vector<ProjectileState> projectiles(1);
+    projectiles[0].spawn.weapon = w;
+    projectiles[0].live.motion = ProjectileMotion::k_free;
+    projectiles[0].live.position = explosion.position;
+    projectiles[0].live.velocity = flight;
+    projectiles[0].live.should_despawn = true;
+    std::vector<PlayerState> agents;
+    applyExplosionForce(explosion, peak, 0.0, 0, 0, &agents, &projectiles);
+
+    EXPECT_EQ(projectiles[0].live.velocity.x, flight.x);
+    EXPECT_EQ(projectiles[0].live.velocity.y, flight.y);
+    EXPECT_EQ(projectiles[0].live.velocity.z, flight.z);
+}
+
 // DamageEvent::shield_blocked: a blast on a target whose shield is already 0 lands on armor only
 // and is not a block.
 TEST(ApplyExplosionForceTest, ABlastOnAnEmptyShieldIsNotABlock) {

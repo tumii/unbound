@@ -27,9 +27,6 @@ DeployableState makeDeployable() {
     return d;
 }
 
-// deployableSolid's own \brief: "a StructureKind::k_box at `center`, half
-// extents ... copied over".
-// ISSUE 26-09-20-15 Comment hygiene: physics inline comments
 TEST(DeployableSolidTest, IsABoxAtTheDeployablesCentreAndHalfExtents) {
     DeployableState const d = makeDeployable();
     StructurePrimitive const solid = deployableSolid(d);
@@ -43,8 +40,6 @@ TEST(DeployableSolidTest, IsABoxAtTheDeployablesCentreAndHalfExtents) {
     EXPECT_EQ(solid.half_z_mm, toMillimeters(d.spawn.half_extents.z));
 }
 
-// \detail: "yaw (yawFromQuantum) copied over" -- a quarter turn (16384 of
-// 65536 units, common/angle.hpp) is exactly pi/2 radians.
 TEST(DeployableSolidTest, YawQuantumConvertsToRadians) {
     DeployableState d = makeDeployable();
     d.spawn.yaw = 16384;
@@ -53,12 +48,10 @@ TEST(DeployableSolidTest, YawQuantumConvertsToRadians) {
 }
 
 TEST(DeployableSolidTest, ZeroYawIsZeroRadians) {
-    DeployableState const d = makeDeployable();  // yaw = 0
+    DeployableState const d = makeDeployable();
     EXPECT_NEAR(deployableSolid(d).yaw_rad, 0.0, 1e-9);
 }
 
-// \detail: "every arc field left default" -- deployableSolid never touches
-// the arc-only fields, so they stay at StructurePrimitive{}'s own defaults.
 TEST(DeployableSolidTest, ArcOnlyFieldsAreLeftAtStructurePrimitivesDefault) {
     DeployableState const d = makeDeployable();
     StructurePrimitive const solid = deployableSolid(d);
@@ -72,9 +65,6 @@ TEST(DeployableSolidTest, ArcOnlyFieldsAreLeftAtStructurePrimitivesDefault) {
     EXPECT_EQ(solid.thickness_mm, default_primitive.thickness_mm);
     EXPECT_EQ(solid.arc_edge, default_primitive.arc_edge);
 }
-
-// --- liveMineCountForOwner: count of `owner`'s own live (hitpoints > 0)
-// DeployableKind::k_mine deployables. ---
 
 DeployableState makeMineOwnedBy(std::uint64_t owner, std::int32_t hitpoints = 1) {
     DeployableState d;
@@ -97,15 +87,12 @@ TEST(LiveMineCountForOwnerTest, CountsOnlyLiveMinesOwnedByTheGivenOwner) {
     EXPECT_EQ(liveMineCountForOwner(deployables, 3), 0u);
 }
 
-// A destroyed mine (hitpoints <= 0, still in the vector between the tick it died and the prune)
-// no longer counts as live.
 TEST(LiveMineCountForOwnerTest, ADestroyedMineDoesNotCount) {
     std::vector<DeployableState> const deployables = {makeMineOwnedBy(1, /*hitpoints=*/0),
                                                       makeMineOwnedBy(1, /*hitpoints=*/-5)};
     EXPECT_EQ(liveMineCountForOwner(deployables, 1), 0u);
 }
 
-// Every other DeployableKind, however owned, is excluded even if hitpoints > 0.
 TEST(LiveMineCountForOwnerTest, NonMineKindsNeverCountRegardlessOfOwner) {
     DeployableState box;
     box.spawn.kind = DeployableKind::k_box;
@@ -117,8 +104,6 @@ TEST(LiveMineCountForOwnerTest, NonMineKindsNeverCountRegardlessOfOwner) {
     protector.live.hitpoints = 100;
     EXPECT_EQ(liveMineCountForOwner({box, protector}, 1), 0u);
 }
-
-// --- liveDeployableCountForOwner / livePlacedCountForArm ---
 
 DeployableState makeOwned(DeployableKind kind, std::uint64_t owner, std::int32_t hitpoints = 1) {
     DeployableState d;
@@ -197,9 +182,6 @@ TEST(LivePlacedCountForArmTest, AMineArmCountsMinesAMarkerArmCountsMarkersOthers
               0u);
 }
 
-// --- deployableHalfExtents / markerEmitterPoint, marker case ---
-
-// \brief: marker {150, 150, 100} mm, "a flat 30 x 30 x 20 cm box" -- the documented extents.
 TEST(DeployableHalfExtentsTest, MarkerIsTheDocumentedThirtyByThirtyByTwentyCentimetreBox) {
     Vec3<ExactLength> const h = deployableHalfExtents(DeployableKind::k_marker_turret);
     EXPECT_QUANTITY_EQ(150 * mm, h.x);

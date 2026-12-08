@@ -242,7 +242,8 @@ struct AgentStep {
 ///   10. Jump and dash as stated above (a jump while skiing pushes along `n`); the lock's part of
 ///      a jump is `skiLockJump`.
 ///   11. Contacts: `resolveBodyContacts`.
-///   11b. Lock line: `skiLiftToLockLine`, after step 11's contacts.
+///   11b. Lock line: `skiLiftToLockLine`, after step 11's contacts; then a velocity of
+///      magnitude below `k_zero_velocity_threshold` (constants.hpp) becomes exactly zero.
 ///   12. End of tick: `skiTickEnd` at the end feet gives `out.body.skiing` and `ski_locked`;
 ///      `ski_normal` = `skiTickEnd`'s `s1.normal` quantized (k_attach_normal_scale) while
 ///      `skiing`, else zero; `ski_heading` = `h` quantized; the sample's `ski_axis` = `h`

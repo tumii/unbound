@@ -137,9 +137,9 @@ void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse, d
         }
     }
 
-    // ISSUE 26-10-25-04 A bursting impact round shows a large upward velocity on its burst tick
     for (ProjectileState& p : *projectiles) {
-        if (p.live.motion != ProjectileMotion::k_free || p.live.armed_remaining_ns > 0 * ns ||
+        if (p.live.motion != ProjectileMotion::k_free || p.live.should_despawn ||
+            p.live.armed_remaining_ns > 0 * ns ||
             projectileBody(p) == weapon::ProjectileType::k_shockwave) {
             continue;
         }

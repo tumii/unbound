@@ -813,6 +813,10 @@ MomentumF64 discScaledImpulse() {
 
 Length discRadius() { return extension<weapon::Explosion>(WeaponType::k_disc_launcher_s)->radius; }
 
+/// \brief The largest vertical share of a push's horizontal magnitude the beside-the-patch checks
+///   accept as "barely vertical".
+constexpr double k_barely_vertical_share = 0.25;
+
 double horizontalOf(Vec3d const& v) { return std::hypot(v.x, v.y); }
 double magnitudeOf(Vec3d const& v) { return std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z); }
 
@@ -895,7 +899,7 @@ TEST(FlagBlastVelocityDeltaTest, BesideThePatchPlusXFacePushesMinusXAndBarelyVer
     Vec3d const dv = flagBlastVelocityDelta(e, discScaledImpulse(), base);
     EXPECT_LT(dv.x, 0.0);
     EXPECT_GT(-dv.x, std::abs(dv.y));
-    EXPECT_LT(std::abs(dv.z), 0.25 * horizontalOf(dv));
+    EXPECT_LT(std::abs(dv.z), k_barely_vertical_share * horizontalOf(dv));
 }
 
 TEST(FlagBlastVelocityDeltaTest, BelowTheBasePushesUp) {
@@ -941,11 +945,8 @@ TEST(FlagBlastVelocityDeltaTest, ACentreOnTheAxisInsideThePolePushesStraightUp) 
 TEST(FlagBlastVelocityDeltaTest, IsZeroAtAndBeyondTheRadiusFromTheNearestPoint) {
     Vec3<Length> const base = lenOf(0.0, 0.0, 5000.0);
     VolumeFrame const f = frameAt(base);
-    // Level with the patch centre, beyond the +x edge by exactly one radius (mm-exact if the
-    // half extent is), and further out.
     for (Length extra : {0.0 * mm, 1.0 * mm, 1000.0 * mm}) {
-        Length const x = f.half_x + discRadius() + extra;
-        if (std::abs(std::round(mmOf(x)) - mmOf(x)) > 1e-9) GTEST_SKIP() << "edge not mm exact";
+        Length const x = std::ceil(mmOf(f.half_x + discRadius() + extra)) * mm;
         Explosion const e = discBlastAt(Vec3<Length>{x, 0.0 * mm, f.patch_mid_z});
         Vec3d const dv = flagBlastVelocityDelta(e, discScaledImpulse(), base);
         EXPECT_DOUBLE_EQ(magnitudeOf(dv), 0.0) << mmOf(extra);
@@ -1019,8 +1020,33 @@ TEST(FlagBlastScaleTest, AFlyingFlagRoundReceivesFlagBlastVelocityDeltaAtItsPole
     EXPECT_QUANTITY_NEAR(after.z, expected.z * mm / s, tol);
 }
 
+TEST(FlagBlastScaleTest, ANonFlagRoundBesideAFlyingFlagGetsTheBitIdenticalPushItGetsAlone) {
+    Vec3Point<ExactLength> const base = pointMm(0, 0, 5000);
+    ProjectileState const flag = flagRoundAt(base);
+    VolumeFrame const f = frameAt(len(base));
+    Explosion const e = discBlastAt(Vec3<Length>{f.half_x + 250.0 * mm, 0.0 * mm, f.patch_mid_z});
+    ProjectileState ball;
+    ball.spawn.weapon = WeaponType::k_disc_launcher_s;
+    ball.spawn.id = 77;
+    ball.live.motion = ProjectileMotion::k_free;
+    ball.live.position = pointMm(800, 300, std::llround(mmOf(f.patch_mid_z)));
+    ball.live.velocity = Vec3<ExactSpeed>{100 * mm / s, -200 * mm / s, 300 * mm / s};
+    MomentumF64 const impulse = discScaledImpulse();
+    std::vector<PlayerState> agents;
+    std::vector<ProjectileState> alone = {ball};
+    std::vector<ProjectileState> beside = {flag, ball};
+    applyExplosionForce(e, impulse, 0.0, 3, 0, &agents, &alone);
+    applyExplosionForce(e, impulse, 0.0, 3, 0, &agents, &beside);
+    ASSERT_NE(alone[0].live.velocity.x, ball.live.velocity.x) << "setup: the ball is pushed";
+    EXPECT_EQ(beside[1].live.velocity.x, alone[0].live.velocity.x);
+    EXPECT_EQ(beside[1].live.velocity.y, alone[0].live.velocity.y);
+    EXPECT_EQ(beside[1].live.velocity.z, alone[0].live.velocity.z);
+}
+
 // World smoke: a thrown flag passes a disc that detonates on it at patch
 // height from +x; after that tick the flag moves away (-x) and was not pushed downward.
+// ISSUE 26-09-15-08 Flag blast world smoke: the -x check cannot tell the blast from the contact
+// push
 TEST(FlagBlastSmokeTest, AThrownFlagPassingADetonatingDiscTurnsAwayNotDown) {
     GameMap const map = flatMap();
     WorldState world;
@@ -1064,7 +1090,7 @@ TEST(FlagBlastSmokeTest, AThrownFlagPassingADetonatingDiscTurnsAwayNotDown) {
     Speed const gravity_tick = k_gravity * (k_physics_tick_ns * ns);
     Speed const horizontal = magnitude(Vec3<Speed>{change.x, change.y, 0.0 * mm / s});
     EXPECT_LT(change.x, 0.0 * mm / s) << "away from a blast on +x";
-    EXPECT_GT(change.z + gravity_tick + 1.0 * mm / s, -0.25 * horizontal)
+    EXPECT_GT(change.z + gravity_tick + 1.0 * mm / s, -k_barely_vertical_share * horizontal)
         << "not pushed downward beyond one tick of gravity";
 }
 
@@ -1188,8 +1214,7 @@ TEST(PlantedFlagBlastVelocityDeltaTest, IsZeroAtAndBeyondTheRadiusFromTheNearest
     Vec3<Length> const base = lenOf(0.0, 0.0, 5000.0);
     VolumeFrame const f = frameAt(base);
     for (Length extra : {0.0 * mm, 1.0 * mm, 1000.0 * mm}) {
-        Length const x = f.half_x + discRadius() + extra;
-        if (std::abs(std::round(mmOf(x)) - mmOf(x)) > 1e-9) GTEST_SKIP() << "edge not mm exact";
+        Length const x = std::ceil(mmOf(f.half_x + discRadius() + extra)) * mm;
         TableBlast const b =
             tableBlastAt(WeaponType::k_disc_launcher_s, Vec3<Length>{x, 0.0 * mm, f.patch_mid_z});
         Vec3d const dv = plantedAt(b, base);

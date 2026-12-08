@@ -16,6 +16,7 @@
 
 #include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/flag.hpp"
+#include "src/unbound/physics/flag_step.hpp"
 #include "src/unbound/rules/awards.hpp"
 #include "src/unbound/rules/shootout.hpp"
 #include "src/unbound/rules/spot_report.hpp"
@@ -122,12 +123,8 @@ void GameServer::resetWorld(GameMap map, WorldState initial) {
 
 void GameServer::resetFlags() {
     m_world.flags = seededFlags(m_map, m_match.rules);
-    // ISSUE 26-11-03-19 flag arm release written twice (also physics/flag_step.cpp).
     for (PlayerState& agent : m_world.agents) {
-        if (agent.live.arm.item != ArmItem::k_flag) continue;
-        agent.live.arm.item = armItemForWeapon(agent.spawn.arm_weapon);
-        agent.live.arm.items_ready = 0;
-        agent.live.arm.refill_remaining_ns = 0 * ns;
+        if (agent.live.arm.item == ArmItem::k_flag) releaseFlagArm(agent);
     }
 }
 
