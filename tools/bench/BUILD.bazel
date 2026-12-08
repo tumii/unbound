@@ -142,6 +142,7 @@ cc_binary(
         "//src/unbound/platform:paths",
         "//src/unbound/replay:codec",
         "//src/unbound/config:loadout_config",
+        "//src/unbound/world:map_catalog",
         "//src/unbound/world:map_data",
         "//tools/scene_viewer:scene_map",
         "//tools/scene_viewer:scene_script",

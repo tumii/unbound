@@ -49,6 +49,7 @@
 #include "src/unbound/serve/logo_anim_svg.hpp"
 #include "src/unbound/serve/logo_svg.hpp"
 #include "src/unbound/serve/route_view.hpp"
+#include "src/unbound/world/map_catalog.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/overview_terrain_build.hpp"
@@ -898,9 +899,10 @@ std::optional<std::string> replayMapPath(ReplayPanel const& panel, std::string c
         stem.find('\\') != std::string::npos || stem.find("..") != std::string::npos) {
         return std::nullopt;
     }
-    std::string const path = panel.maps_dir.empty()
-                                 ? platform::resolveRuntimePath("maps/" + stem + ".ubdmap")
-                                 : panel.maps_dir + "/" + stem + ".ubdmap";
+    std::string const path =
+        panel.maps_dir.empty()
+            ? platform::resolveRuntimePath("maps/" + stem + std::string(k_map_file_extension))
+            : panel.maps_dir + "/" + stem + std::string(k_map_file_extension);
     std::error_code ec;
     if (!std::filesystem::is_regular_file(path, ec)) return std::nullopt;
     return path;

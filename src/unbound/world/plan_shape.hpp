@@ -68,7 +68,6 @@ inline bool pointInPolygon(GameMap const& map, PlanShape const& s, double x, dou
 ///   <= half_width is inside); k_polygon is HALF-OPEN (even-odd crossing test): points on a
 ///   left/bottom edge usually count as inside, points on a right/top edge as outside, and a vertex
 ///   may go either way -- callers that need edges included use pointInOrOnPlanShape.
-/// \todo ISSUE 26-07-31-04 Map compiler: layer-0 placement, zone mirror, z rounding, polygon rule
 [[nodiscard]] inline bool pointInPlanShape(GameMap const& map, PlanShape const& shape, double x_mm,
                                            double y_mm) {
     switch (shape.shape) {

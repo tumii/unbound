@@ -60,6 +60,7 @@ cc_library(
     name = "map_load_notice",
     hdrs = ["map_load_notice.hpp"],
     visibility = ["//visibility:public"],
+    deps = ["//src/unbound/world:map_catalog"],
 )
 
 # A staged load's checklist, bar fill and log lines (pure, header-only).

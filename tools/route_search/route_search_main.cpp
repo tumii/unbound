@@ -20,6 +20,7 @@
 #include "src/unbound/route/route.hpp"
 #include "src/unbound/route/route_file.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
+#include "src/unbound/world/map_catalog.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "tools/route_search/route_io.hpp"
 #include "tools/route_search/route_run.hpp"
@@ -137,7 +138,7 @@ int run(int argc, char** argv) {
 
     GameMap map;
     try {
-        map = loadMap("maps/" + args.map + ".ubdmap");
+        map = loadMap("maps/" + args.map + std::string(k_map_file_extension));
     } catch (std::exception const& e) {
         std::cerr << "route_search: cannot load map '" << args.map << "': " << e.what() << "\n";
         return 1;

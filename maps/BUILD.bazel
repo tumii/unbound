@@ -944,6 +944,31 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
+# The refined single-layer maps' sources, baked in-test at their authored cell.
+REFINED_SINGLE_LAYER_MAPS = [
+    "arx_novena_ta",
+    "dangerous_crossing_t1",
+    "dangerous_crossing_t2",
+    "dangerous_crossing_ta",
+    "katabatic_t2",
+    "katabatic_ta",
+    "raindance_t1",
+    "raindance_t2",
+    "raindance_ta",
+    "ubd_slice_valley",
+    "ubdev_carve_slope",
+    "ubdev_rolling_hills",
+]
+
+[
+    filegroup(
+        name = name + "_source_files",
+        srcs = glob([name + "_source/**"]),
+        visibility = ["//src/unbound/world:__pkg__"],
+    )
+    for name in REFINED_SINGLE_LAYER_MAPS
+]
+
 # The internal-testing-only manifest (world/map_catalog.hpp's k_internal_maps_file_name):
 # shipped beside the baked maps so discoverMapCatalog keeps these stems out of the
 # player-facing map list.

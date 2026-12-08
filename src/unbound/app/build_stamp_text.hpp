@@ -6,6 +6,8 @@
 #include <string>
 #include <string_view>
 
+#include "src/unbound/world/map_catalog.hpp"
+
 namespace unbound::app {
 
 /// \brief The HUD stamp's first line, `<commit>_<os>`.
@@ -32,8 +34,7 @@ namespace unbound::app {
     std::string_view stem = map_name;
     std::size_t const slash = stem.find_last_of("/\\");
     if (slash != std::string_view::npos) stem.remove_prefix(slash + 1);
-    constexpr std::string_view k_ext = ".ubdmap";
-    if (stem.ends_with(k_ext)) stem.remove_suffix(k_ext.size());
+    if (stem.ends_with(k_map_file_extension)) stem.remove_suffix(k_map_file_extension.size());
     constexpr std::string_view k_dev_prefix = "ubdev_";
     constexpr std::string_view k_original_prefix = "ubd_";
     if (stem.starts_with(k_dev_prefix)) {

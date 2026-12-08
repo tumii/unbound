@@ -349,6 +349,7 @@ cc_library(
         "//src/unbound/shell:playback_command",
         "//src/unbound/ui:bodiless_kind",
         "//src/unbound/world:chat",
+        "//src/unbound/world:map_catalog",
         "//unbound/common:playback_speed",
         "//unbound/common:vec3",
         "//unbound/common:weapon",

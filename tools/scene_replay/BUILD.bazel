@@ -13,6 +13,7 @@ cc_library(
     testonly = True,
     visibility = ["//visibility:public"],
     deps = [
+        "//src/unbound/world:map_catalog",
         "//tools/scene_viewer:scene_script",
         "//unbound/game:game_mode",
     ],
