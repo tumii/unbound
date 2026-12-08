@@ -43,10 +43,10 @@ struct BackfillResult {
 ///   Every rebuildable world record W with T0 <= W.tick < Ta whose world holds no projectile with
 ///   that id gets one copy appended (after its existing projectiles, ascending id among the
 ///   copies W receives): the seen anchor's R1, or for an unseen anchor a projectile with id,
-///   owner, weapon and spawn_timestamp = T0 from the fire and owner_team = the owner agent's team
-///   in W (0 when W lacks the owner); in both cases position = lerpPoint(p0, pa, (W.tick - T0) /
-///   (Ta - T0)), prev_position = the same at max(W.tick - 1 tick, T0), velocity per axis
-///   round((pa - p0) / (Ta - T0)) in mm/s clamped to +-k_max_wire_speed_mm_s, motion k_free,
+///   owner, weapon and spawn_timestamp = T0 from the fire, origin = p0, and owner_team = the owner
+///   agent's team in W (0 when W lacks the owner); in both cases position = lerpPoint(p0, pa,
+///   (W.tick - T0) / (Ta - T0)), prev_position = the same at max(W.tick - 1 tick, T0), velocity per
+///   axis round((pa - p0) / (Ta - T0)) in mm/s clamped to +-k_max_wire_speed_mm_s, motion k_free,
 ///   should_despawn false, armed_remaining_ns 0, attached_agent 0, attach_offset zero,
 ///   left_map_at empty, shockwave_hits empty, scratch default. pa is R1's position (seen) or the
 ///   end event's position (unseen).
