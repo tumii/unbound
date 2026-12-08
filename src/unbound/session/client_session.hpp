@@ -147,8 +147,11 @@ namespace unbound {
 ///   is dropped (no chat line, no sound).
 ///   `poll_buffer` (nullable: no poll actions) carries the player's PollActionRequests; a new
 ///   request_id is handled once and sent to the server as a reliable k_poll_action. Each received
-///   k_poll_state is published as `SessionView::poll` with the receive time; a reconnect and a
-///   map-change Welcome publish an empty poll until the next one arrives.
+///   k_poll_state is published as `SessionView::poll` with the receive time. The handshake
+///   Welcome, a k_session_info naming a new map, and a main-loop Welcome that is a reconnect or
+///   a map change (WelcomeAdoption::was_reconnect / was_map_change) publish an empty poll until
+///   the next k_poll_state arrives; any other Welcome (a spawn or respawn) keeps the published
+///   poll and its receive time.
 void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                      SnapshotBuffer<SessionView>* session_view_buffer,
                      SnapshotBuffer<RespawnRequest>* respawn_buffer,
