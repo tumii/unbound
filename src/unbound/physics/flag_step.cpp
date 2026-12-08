@@ -424,7 +424,8 @@ std::optional<Vec3<ExactSpeed>> plantedFlagLaunchVelocity(Vec3d const& push_mm_s
 }
 
 void unearthPlantedFlags(WorldState* next, std::vector<ExplosionEvent> const& explosions,
-                         std::span<PlantedFlagPush const> shockwave_pushes) {
+                         std::span<PlantedFlagPush const> shockwave_pushes,
+                         [[maybe_unused]] GameMap const* cover_map) {
     if (explosions.empty() && shockwave_pushes.empty()) return;
     for (std::size_t i = 0; i < next->flags.size(); ++i) {
         FlagState const& flag = next->flags[i];

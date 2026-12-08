@@ -32,6 +32,12 @@ CoverColumn deployableCoverColumn(DeployableState const& deployable) {
                        std::min(hx, hy) / 2.0};
 }
 
+bool blastLineClear(GameMap const& map, Vec3<double> const& centre_mm,
+                    Vec3<double> const& point_mm) {
+    return segmentSolidLength(map, centre_mm, point_mm, k_cover_min_solid_mm) <
+           k_cover_min_solid_mm;
+}
+
 double blastCoverage(GameMap const& map, Vec3<double> const& centre_mm, CoverColumn const& column) {
     double const wx = column.bottom_mm.x - centre_mm.x;
     double const wy = column.bottom_mm.y - centre_mm.y;

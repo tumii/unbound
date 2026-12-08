@@ -213,8 +213,11 @@ void applyGrappleTethers(WorldState* next, GameMap const& map, SolidSet solids, 
 ///     rope when the distance between its segment prev_position->position and any path leg is
 ///     below its body radius + `Grapple::rope_radius`.
 ///   - An explosion in `next->explosions` with `spawn_timestamp == next->tick` and
-///     `explosionPayload` in {`k_explosive`, `k_impulse`, `k_shock`} touches it when its centre
-///     lies within `explosionRadius` of any leg.
+///     `explosionPayload` in {`k_explosive`, `k_impulse`, `k_shock`} touches it when, for some
+///     leg, the leg's point q nearest the centre lies strictly within `explosionRadius` of the
+///     centre and blastLineClear(map, centre, q) (physics/explosion_cover.hpp). A wall between
+///     the blast and that point keeps the rope even when another, covered part of the leg is
+///     nearer than the radius.
 ///   A touch clears the rope (with the arm floor, as `advanceGrappleHook`). Owner, team and
 ///   friendly fire are not consulted: the rope owner's own rounds cut it. Rubber, shockwave and
 ///   flag rounds never cut.

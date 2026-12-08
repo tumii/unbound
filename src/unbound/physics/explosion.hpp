@@ -57,7 +57,14 @@ namespace unbound {
 ///   (`weapon::roundMass(p.spawn.weapon)`) along the same outward direction measured at the round's
 ///   position. A round whose body is `k_flag` instead receives `flagBlastVelocityDelta(explosion,
 ///   peak_impulse, flagPoleBaseOf(position))` (physics/flag_hit_volume.hpp: f and direction
-///   measured at the nearest point of its hit volume, times `k_flag_impulse_scale`). Only
+///   measured at the nearest point of its hit volume, times `k_flag_impulse_scale`).
+///   With `cover_map` set: a non-flag round whose push is non-zero is pushed only when
+///   blastLineClear(*cover_map, explosion.position, its position) (physics/explosion_cover.hpp),
+///   and is otherwise untouched; a `k_flag` round's push is multiplied by c =
+///   blastCoverage(*cover_map, explosion.position, flagCoverColumn(flagPoleBaseOf(position)))
+///   (physics/flag_hit_volume.hpp), so a fully covered flag (c = 0) is untouched and a partly
+///   covered one keeps the open push's direction at c times its magnitude. With `cover_map ==
+///   nullptr` both get the open push. Only
 ///   velocities (and each agent's shield/armor) change, never positions. Applied once, on the tick
 ///   the explosion is created; no chained detonations here.
 /// \detail Deployables (`deployables`, `nullptr` skips the pass): the damage point is the nearest
@@ -93,8 +100,7 @@ namespace unbound {
 ///     explosion.position, deployableCoverColumn(d)) and the damage is
 ///     llround(f_nearest * c * (bluntHitpoints(peak_impulse) + blast_yield)); a fully covered
 ///     deployable takes no damage and raises no DeployableDamageEvent.
-///   Free projectiles (flags included) ignore cover.
-/// \todo ISSUE 26-12-08-11 Free rounds, flags and ropes ignore blast cover
+///   Free projectiles: see above.
 /// \todo ISSUE 26-12-08-13 Agent blast falloff is measured at the feet
 void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse, double blast_yield,
                          std::uint64_t source_owner, std::uint8_t source_team,
