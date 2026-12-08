@@ -458,15 +458,10 @@ AgentStep step(PlayerState const& prev, AgentInput const& input, TickPoint now, 
     return step(prev, input, now, map, constraint, SolidSet{map});
 }
 
-// ISSUE 26-09-20-15 Comment hygiene: physics inline comments
 AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint now,
                GameMap const& map, MovementConstraint const& constraint, SolidSet solids,
                std::uint8_t live_owned_placed_count, std::span<RubberPatch const> rubber_patches) {
     suit::SuitDescription const& suit_row = suit::describe(prev.spawn.suit_type);
-    // A held (materialising) body ignores every command but the slot select --
-    // physics_world.hpp's step() doc, heldInput() above. The rest of this function reads `input`
-    // unchanged either way, so the freeze is one substitution here rather than a condition on
-    // every movement/jet/fire/melee/throw branch.
     bool const held = prev.live.vitals.spawn_hold_remaining_ns > 0 * ns;
     PlayerIntents const* const deciding = std::get_if<PlayerIntents>(&agent_input.decisions);
     PlayerInputState const raw_input{agent_input.controls,
@@ -475,9 +470,6 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     AuthoredActions authored(std::get_if<std::vector<AgentAction>>(&agent_input.decisions), now,
                              prev.spawn.agent_id);
 
-    // Capsule geometry, reused by the column classification, the face-support
-    // classification and the push-out sweeps below. position is at the feet; the
-    // axis centre is half a body up.
     Capsule const volume = suitCapsule(prev.spawn.suit_type);
 
     Vec3<Length> const start_feet = toLengthVec(prev.live.body.position);
@@ -509,9 +501,6 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         takeDashes(prev, input, now, held, keys.thrust, authored, &late_energy_spent);
     bool const dash_triggered = !dashes.empty();
 
-    // Overcharge gate: read once, from `prev`, so this whole tick is
-    // wholly overcharged or not (see isOvercharged in kinematics/agent_queries.hpp). Used below to
-    // freeze regen, deaden the arm, and refuse arm-slot weapon fire.
     bool const overcharged = isOvercharged(prev);
 
     double const gravity_bearing = gravityBearing(jetting, ski, walk_grounded);
@@ -533,13 +522,9 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     }
     accel = accel + movement_accel;
 
-    // Aerodynamic drag always applies (even grounded), independent of
-    // ground friction: quadratic in speed, suit-dependent coefficient.
     Vec3<Acceleration> const air_drag_accel = airDragAccel(suit::airDrag(suit_row), prev_v);
     accel = accel + air_drag_accel;
 
-    // Euler integration, now dimensionally checked: Speed + Acceleration *
-    // Duration is a Speed (the compiler rejects any unit slip here).
     Vec3<Speed> new_v = prev_v + accel * k_physics_tick;
 
     /// \brief The magnitude of `v` in mm/s.
@@ -584,8 +569,6 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     new_pos = lifted.feet;
     new_v = lifted.velocity;
 
-    // Hard-zero near-stationary velocity so floating-point residue can't
-    // linger indefinitely.
     if (dot(new_v, new_v) < k_zero_velocity_threshold * k_zero_velocity_threshold) {
         new_v = Vec3<Speed>{};
     }
@@ -635,9 +618,6 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         fire.fired_weapon != weapon::WeaponType::k_none || arm.releases || arm.launches_grapple);
 
     PlayerState out;
-    // Identity/bookkeeping the physics never touches but that must survive
-    // every tick -- step() rebuilds `out` from scratch, so anything not copied
-    // here silently resets (see PlayerState).
     out.spawn.agent_id = prev.spawn.agent_id;
     out.live.projectiles_spawned = prev.live.projectiles_spawned;
     out.live.body.position = toExactLengthPoint(new_pos);
@@ -656,22 +636,14 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
             out.live.body.position.y = roundToMm(inside.y_mm) * mm;
         }
     }
-    // The other end of this tick's swept capsule path (where the agent was
-    // before this step), so resolveProjectileCollisions can sweep it.
     out.live.body.prev_position = prev.live.body.position;
     out.live.body.velocity = toExactSpeedVec(new_v);
     out.live.vitals.energy = new_energy;
-    out.live.vitals.armor =
-        prev.live.vitals
-            .armor;  // step() never deals damage itself -- see applyDamage/
-                     // applyArmorDamage (resolveProjectileCollisions/applyExplosionForce/
-                     // resolveMeleeHits own that)
+    out.live.vitals.armor = prev.live.vitals.armor;
     out.live.vitals.shield = new_shield;
-    out.live.vitals.last_damage =
-        prev.live.vitals.last_damage;  // only applyDamage()/applyArmorDamage() ever
-                                       // move this forward
+    out.live.vitals.last_damage = prev.live.vitals.last_damage;
     out.spawn.suit_type = prev.spawn.suit_type;
-    out.spawn.team_id = prev.spawn.team_id;  // server-owned; the physics never changes it
+    out.spawn.team_id = prev.spawn.team_id;
     out.live.body.grounded = on_ground_out || structure_supported_out || ski_end.bears;
     out.live.body.ski_normal = skiing_out ? toStoredNormal(ski_end.surface.normal) : Vec3<double>{};
     out.live.body.ski_lock_drain_millis = energy.ski_lock_drain_millis;
@@ -738,11 +710,6 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     debug.jet_clearance_mm = jet.clearance_mm;
 
     if (held) {
-        // The materialising shell never actually moves: undo whatever this tick's (input-starved)
-        // movement pipeline computed for position/velocity/support and pin them to prev instead --
-        // this is what makes an explosion's impulse (applyExplosionForce writes
-        // prev.live.body.velocity between ticks) never displace a held body, since the very next
-        // step() zeroes it again before integrating.
         out.live.body.position = prev.live.body.position;
         out.live.body.prev_position = prev.live.body.position;
         out.live.body.velocity = toExactSpeedVec(Vec3<Speed>{});

@@ -226,7 +226,6 @@ struct JumpTake {
 ///   layer fade while skiing, 0 airborne or jetting), so jetting with a direction held (the first
 ///   ticks of a jet-off the ground) still has the full `g * k_physics_tick` subtracted although
 ///   `grounded` reads true. Pure.
-/// \todo ISSUE 26-09-02-02 Jet gravity gating: record it once, document it, test it
 [[nodiscard]] Vec3<Speed> flagCarryLoad(PlayerState const& prev, Vec3<Speed> const& prev_velocity,
                                         Vec3<Speed> const& velocity, double gravity_carried);
 

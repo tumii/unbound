@@ -44,7 +44,6 @@ namespace unbound {
 ///   did. `melee_held`: the direct-use melee key's level this tick (`InputAction::k_melee_attack`);
 ///   its rising edge is `PlayerIntents::melee_pressed`. On the wire every tick, like `fire_held`;
 ///   false for every producer without a melee key (bots, scripted agents).
-/// \todo ISSUE 26-09-02-02 Jet gravity gating: record it once, document it, test it
 struct PlayerControls {
     TickPoint tick = tickFromNanos(0);
     bool move_left = false;

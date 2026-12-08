@@ -78,29 +78,11 @@ Vec3<ExactSpeed> toExactSpeedVecMm(double x_mm_s, double y_mm_s, double z_mm_s) 
                             static_cast<std::int64_t>(std::llround(z_mm_s)) * (mm / s)};
 }
 
-/// \brief The flag body's radius as the exact offset from the pole base to the projectile centre,
-///   rounded to mm.
-// ISSUE 26-09-15-08 Flag step/blast tests and duplicated pole offset
-Vec3<ExactLength> flagCentreOffset() {
-    double const radius_mm =
-        weapon::describe(weapon::ProjectileType::k_flag).radius.numerical_value_in(mm);
-    return Vec3<ExactLength>{exactLengthFromMm(0), exactLengthFromMm(0),
-                             exactLengthFromMm(std::llround(radius_mm))};
-}
-
 PlayerState* findAgentMutable(std::vector<PlayerState>& agents, std::uint64_t agent_id) {
     for (PlayerState& agent : agents) {
         if (agent.spawn.agent_id == agent_id) return &agent;
     }
     return nullptr;
-}
-
-/// \brief Arm release (grab's inverse): restores the arm item of the agent's own arm weapon and
-///   clears the borrowed single-item pouch -- shared by a capture, a throw, and every drop.
-void releaseFlagArm(PlayerState& agent) {
-    agent.live.arm.item = armItemForWeapon(agent.spawn.arm_weapon);
-    agent.live.arm.items_ready = 0;
-    agent.live.arm.refill_remaining_ns = 0 * ns;
 }
 
 /// \brief Decays the unheld-return timer of a `k_flying`/`k_dropped` flag and, at 0, returns it
@@ -189,6 +171,12 @@ void mirrorFlyingFlag(WorldState* next, std::size_t flag_index, GameMap const& m
 }
 
 }  // namespace
+
+void releaseFlagArm(PlayerState& agent) {
+    agent.live.arm.item = armItemForWeapon(agent.spawn.arm_weapon);
+    agent.live.arm.items_ready = 0;
+    agent.live.arm.refill_remaining_ns = 0 * ns;
+}
 
 void launchFlagProjectile(WorldState* next, std::size_t flag_index,
                           Vec3Point<ExactLength> pole_base, Vec3<ExactSpeed> velocity,

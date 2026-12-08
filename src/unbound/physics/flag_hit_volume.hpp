@@ -39,9 +39,13 @@ struct FlagHitVolume {
 ///   with `pole_top`. Translation invariant in `base`. Pure.
 [[nodiscard]] FlagHitVolume flagHitVolume(Vec3<Length> const& base);
 
-/// \brief The pole base of a flag projectile centred at `centre`: `centre` lowered by the `k_flag`
-///   body radius rounded to mm (the offset `launchFlagProjectile` raises the pole base by). Pure.
-/// \todo ISSUE 26-09-15-08 Flag step/blast tests and duplicated pole offset
+/// \brief The exact offset from a flag's pole base up to its projectile centre: x and y 0, z the
+///   `k_flag` body radius rounded to mm. A flag launched from pole base `b` is centred at
+///   `b + flagCentreOffset()`. Pure.
+[[nodiscard]] Vec3<ExactLength> flagCentreOffset();
+
+/// \brief The pole base of a flag projectile centred at `centre`: `centre - flagCentreOffset()`,
+///   so `flagPoleBaseOf(b + flagCentreOffset()) == b` exactly. Pure.
 [[nodiscard]] Vec3Point<ExactLength> flagPoleBaseOf(Vec3Point<ExactLength> centre);
 
 /// \brief The cover column of a flag, free or planted, standing at pole base `base`: its pole.

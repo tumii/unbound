@@ -51,9 +51,10 @@ namespace unbound {
 ///   `block_out` (optional) receives one `BucklerBlockEvent` (state/events.hpp) per hit whose
 ///   `applyFrontalDamage` absorbed > 0, appended in the same order as its `DamageEvent`s; nullptr
 ///   skips it. Never changes the agents.
-/// \detail Free projectiles: only `k_free` rounds without a running countdown
-///   (`armed_remaining_ns == 0`) and whose body is not `k_shockwave` (a push wave part keeps its
-///   flight) are pushed, by `f·peak_impulse / round mass`
+/// \detail Free projectiles: only `k_free` rounds not flagged `should_despawn` (a round bursting
+///   or despawning this tick, the exploding round itself included, keeps its velocity), without a
+///   running countdown (`armed_remaining_ns == 0`) and whose body is not `k_shockwave` (a push
+///   wave part keeps its flight) are pushed, by `f·peak_impulse / round mass`
 ///   (`weapon::roundMass(p.spawn.weapon)`) along the same outward direction measured at the round's
 ///   position. A round whose body is `k_flag` instead receives `flagBlastVelocityDelta(explosion,
 ///   peak_impulse, flagPoleBaseOf(position))` (physics/flag_hit_volume.hpp: f and direction
