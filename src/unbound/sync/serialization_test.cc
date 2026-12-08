@@ -1272,6 +1272,43 @@ TEST(SerializationTest, ProjectileOwnerTeamOnePastMaxTeamsThrows) {
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
+// ProjectileSpawn::origin rides the wire for rounds of several kinds, a negative and a
+// wire-maximum coordinate included.
+TEST(SerializationTest, ProjectileOriginRoundTripsForRoundsOfSeveralKinds) {
+    WorldState world = makeVariedWorld();
+    ASSERT_GE(world.projectiles.size(), 2u);
+    ProjectileState disc = world.projectiles[0];
+    disc.spawn.id = 9001;
+    disc.spawn.weapon = weapon::WeaponType::k_disc_launcher_s;
+    world.projectiles.push_back(disc);
+    std::vector<Vec3Point<ExactLength>> const origins{
+        Vec3Point<ExactLength>{-12'345 * mm, 6789 * mm, -1 * mm},
+        Vec3Point<ExactLength>{k_max_wire_coordinate_mm * mm, -k_max_wire_coordinate_mm * mm,
+                               1'000'000 * mm},
+        Vec3Point<ExactLength>{0 * mm, -987'654 * mm, 42 * mm},
+    };
+    for (std::size_t i = 0; i < world.projectiles.size(); ++i) {
+        world.projectiles[i].spawn.origin = origins[i % origins.size()];
+    }
+    WorldState const restored = deserializeWorldState(serializeWorldState(world, k_with_loadouts));
+    ASSERT_EQ(restored.projectiles.size(), world.projectiles.size());
+    for (std::size_t i = 0; i < world.projectiles.size(); ++i) {
+        Vec3Point<ExactLength> const& want = world.projectiles[i].spawn.origin;
+        Vec3Point<ExactLength> const& got = restored.projectiles[i].spawn.origin;
+        EXPECT_QUANTITY_EQ(got.x, want.x) << "round " << i;
+        EXPECT_QUANTITY_EQ(got.y, want.y) << "round " << i;
+        EXPECT_QUANTITY_EQ(got.z, want.z) << "round " << i;
+    }
+}
+
+// The previous format (84, without ProjectileSpawn::origin on the wire) is rejected.
+TEST(SerializationTest, AFormat84BufferIsRejected) {
+    std::vector<std::byte> bytes = serializeWorldState(makeVariedWorld(), SnapshotSections::k_full);
+    ASSERT_GT(bytes.size(), 4u);
+    bytes[4] = std::byte{84};
+    EXPECT_THROW((void)deserializeWorldState(bytes), std::runtime_error);
+}
+
 TEST(SerializationTest, ProjectileMotionByteAcceptsHoverAndRejectsOnePastIt) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.projectiles.empty());
