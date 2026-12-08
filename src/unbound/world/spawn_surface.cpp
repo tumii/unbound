@@ -145,11 +145,11 @@ std::optional<double> structureTopMm(StructurePrimitive const& s, double x_mm, d
             return s.center_z_mm + std::sqrt(s.radius_mm * s.radius_mm - rho_sq);
         }
         case StructureKind::k_bend: {
-            double const r_out =
-                s.radius_mm + (s.arc_concave ? std::max(0.0, s.thickness_mm) : 0.0);
             BendMeridian const m = bendMeridianAt(s, x_mm, y_mm);
-            if (!m.in_range || std::abs(m.s_mm) > r_out) return std::nullopt;
-            return s.center_z_mm + std::sqrt(r_out * r_out - m.s_mm * m.s_mm);
+            if (!m.in_range) return std::nullopt;
+            std::optional<double> const top = arcSectionTopMm(s, m.s_mm);
+            if (!top) return std::nullopt;
+            return s.center_z_mm + *top;
         }
         case StructureKind::k_capsule: {
             std::optional<ColumnSpan> const span = structureColumnSpan(s, x_mm, y_mm);
