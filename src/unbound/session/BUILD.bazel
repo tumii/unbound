@@ -1462,6 +1462,7 @@ cc_test(
         "//src/unbound/world:map_data",
         "//src/unbound/world:chat",
         "//unbound/game:game_mode",
+        "//unbound/game:match_phase",
         "//unbound/common:suit",
         "//unbound/common:types",
         "//unbound/common:units",

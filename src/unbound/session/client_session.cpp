@@ -638,7 +638,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         restore_loadouts(world);
                         session_view.resetRounds();
                         session_view.clearMatchSummaries();
-                        session_view.setPoll({}, nowNs());
+                        if (was_reconnect || was_map_change) session_view.setPoll({}, nowNs());
                         // Re-arm the sticky clamp on the rebuilt client (the
                         // fresh world defaults to clamped until this re-applies).
                         if (announced_constraint)

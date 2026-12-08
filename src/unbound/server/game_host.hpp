@@ -174,9 +174,10 @@ struct PendingMapSwitch {
 ///     pollStateFor(its id) as one k_poll_state on its reliable stream when it differs from the
 ///     last one sent to it, compared with samePollStanding (the two countdowns left out). A joiner
 ///     that never got one since its Hello counts as last sent the empty state, so an empty state is
-///     never the first message; a Hello (join or reconnect) resets that memory. A joiner's
-///     k_poll_action runs k_vote_yes / k_vote_no as handleVoteCommand(CastVoteCommand{its id,
-///     yes}) and k_toggle_ready as toggleReady(its id). Two guards drop an action silently (no
+///     never the first message; a Hello (join or reconnect) and changeMap reset that memory, so
+///     the first tick() after either sends the joiner its current state unless that is empty. A
+///     joiner's k_poll_action runs k_vote_yes / k_vote_no as handleVoteCommand(CastVoteCommand{its
+///     id, yes}) and k_toggle_ready as toggleReady(its id). Two guards drop an action silently (no
 ///     line): a vote action equal to the joiner's standing ballot on the running vote, and an
 ///     action less than k_poll_action_min_interval_ns (host time) after that joiner's last accepted
 ///     one (an action exactly at the interval is accepted).
@@ -499,12 +500,16 @@ class GameHost {
     ///   GameServer::resetWorld), announces it as "maps/<map_name>.ubdmap" (serverInfo()'s own
     ///   wire form, never the bare stem `map_name` itself is), then clears every joiner's spawn
     ///   reservation, last-requested spawn, sent ticks and acked tick (so its next snapshot is a
-    ///   raw FULL; an ack for an earlier tick is ignored) and pending game events (its reliable
-    ///   stream is kept), plus the host's own local reservation memory, clears the host's snapshot
-    ///   ring, drops every setBotIdentity identity, and raises the map generation. Every joiner
-    ///   then receives a fresh k_session_info and a k_welcome carrying its KEPT agent id (or the
-    ///   unspawned sentinel) and the new map generation over the new, bodiless world -- so every
-    ///   screen lands back on the spawn picker with its roster/team assignment intact.
+    ///   raw FULL; an ack for an earlier tick is ignored), pending game events (its reliable
+    ///   stream is kept) and the last k_poll_state it was sent (so the next tick() sends its
+    ///   current poll state unless that is empty; see the class's Poll rule), plus the host's own
+    ///   local reservation memory, clears the host's snapshot ring, drops every setBotIdentity
+    ///   identity, and raises the map generation. Every joiner then receives a fresh k_session_info
+    ///   and a k_welcome carrying its KEPT agent id (or the unspawned sentinel) and the new map
+    ///   generation over the new, bodiless world -- so every screen lands back on the spawn picker
+    ///   with its roster/team assignment intact. No joiner's ready flag survives: the world reset
+    ///   re-seeds the match phase (back to warmup), which clears every ready flag and any forced
+    ///   ready.
     /// \detail Both go out twice: once as plain datagrams (the fast path) and once through the
     ///   joiner's reliable stream, so every joiner receives the map-change Welcome, even under
     ///   loss. The reliable copy arrives in stream order, after every old-map k_game_events batch

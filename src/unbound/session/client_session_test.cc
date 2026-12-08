@@ -55,6 +55,7 @@
 #include "unbound/game/arm.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/game/match_phase.hpp"
 #include "unbound/game/poll_state.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
@@ -1132,8 +1133,8 @@ TEST(ConnectProgressSmokeTest, ReportsNotConnectedThenConnectedAsAHostAppears) {
 
 // The joiner's poll through runClientThread against a playing GameHost: a vote the host calls
 // shows in the joiner's view with no ballot of its own, the joiner's k_vote_yes request counts on
-// the host, and a map-change Welcome leaves the view's poll empty.
-TEST(RunClientThreadPollTest, AHostVoteShowsTheJoinersBallotCountsAndAMapChangeEmptiesIt) {
+// the host, and a map change leaves the view with no vote and no map switch.
+TEST(RunClientThreadPollTest, AHostVoteShowsTheJoinersBallotCountsAndAMapChangeEndsIt) {
     std::optional<UdpChannel> host_link;
     try {
         host_link.emplace(0);
@@ -1223,7 +1224,7 @@ TEST(RunClientThreadPollTest, AHostVoteShowsTheJoinersBallotCountsAndAMapChangeE
         std::chrono::seconds(2)))
         << "the joiner's k_vote_yes never counted on the host";
 
-    // A fresh vote, then a map change: the re-Welcomed joiner shows no poll.
+    // A fresh vote, then a map change: the re-Welcomed joiner has no vote and no map switch.
     host.postLocalChat(ChatScope::k_all, "/vote spec hosty");
     if (host.voteRunning()) {
         ASSERT_TRUE(
@@ -1232,9 +1233,155 @@ TEST(RunClientThreadPollTest, AHostVoteShowsTheJoinersBallotCountsAndAMapChangeE
     }
     GameMap const cave = loadMap("maps/ubd_cave.ubdmap");
     host.changeMap("ubd_cave", cave, WorldState{});
-    EXPECT_TRUE(pump_until([&] { return session_view_buffer.read().poll.state == PollState{}; },
-                           std::chrono::seconds(2)))
-        << "a map-change Welcome must leave the joiner's poll empty";
+    EXPECT_TRUE(pump_until(
+        [&] {
+            PollState const state = session_view_buffer.read().poll.state;
+            return !state.vote.has_value() && !state.map_switch.has_value();
+        },
+        std::chrono::seconds(2)))
+        << "a map change must leave the joiner with no vote and no map switch";
+}
+
+// A joiner in a tdm warmup through runClientThread against a GameHost over loopback UDP: it asks
+// for team 1 and a body, so its published poll shows the ready panel.
+class WarmupPollTest : public ::testing::Test {
+   protected:
+    void SetUp() override {
+        try {
+            m_link.emplace(0);
+        } catch (std::exception const& e) {
+            GTEST_SKIP() << "no loopback UDP here: " << e.what();
+        }
+        m_host.emplace(
+            m_map, WorldState{}, &*m_link,
+            [this](Loadout const& l, double x, double y) {
+                return makeSpawnState(m_map, x, y, l, 0 * ns);
+            },
+            256, 5);
+        m_host->configureServerInfo("test", "flat", 8, /*local_player_is_playing=*/false);
+        ModeRules rules = rulesFor(ModeKind::k_tdm);
+        rules.warmup_s = 600;
+        m_host->setModeRules(rules);
+        m_host->setMapCatalog(
+            MapCatalog{.listed = {"ubd_cave", "flat"}, .all = {"ubd_cave", "flat"}});
+        m_team_buffer.publish(TeamRequest{/*request_id=*/1, /*team_id=*/1});
+        m_client = std::jthread(
+            runClientThread, &m_input_buffer, &m_view, &m_respawn_buffer, &m_identity_buffer,
+            &m_team_buffer, &m_suicide_buffer, &m_chat_buffer, &m_sound_queue, &m_scene_queue,
+            &m_map, std::string("flat"), std::string("127.0.0.1"), m_link->localPort(),
+            PlayerIdentity{}, /*replay_buffer=*/nullptr, replay::Settings{},
+            /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
+            /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr, nullptr, &m_poll_buffer);
+    }
+
+    void TearDown() override {
+        m_client.request_stop();
+        if (m_client.joinable()) m_client.join();
+    }
+
+    // Connects on team 1, then asks for a body; true once the body and a ready standing show.
+    bool joinWithReadyPanel() {
+        (void)pumpUntil([] { return false; }, std::chrono::milliseconds(300));
+        m_respawn_buffer.publish(respawn(1));
+        return pumpUntil([&] { return hasBody() && poll().ready.has_value(); },
+                         std::chrono::seconds(3));
+    }
+
+    [[nodiscard]] RespawnRequest respawn(std::uint64_t request_id) const {
+        Loadout const loadout = defaultLoadout(suit::SuitType::k_medium);
+        return RespawnRequest{request_id,
+                              makeSpawnState(m_map, 0.0, 0.0, loadout, 0 * ns),
+                              loadout,
+                              Slice{},
+                              Vec3d{1.0, 0.0, 0.0},
+                              /*reserve_only=*/false};
+    }
+
+    template <class Done>
+    bool pumpUntil(Done&& done, std::chrono::milliseconds budget) {
+        auto const deadline = std::chrono::steady_clock::now() + budget;
+        while (std::chrono::steady_clock::now() < deadline) {
+            m_host->poll();
+            m_host->tick();
+            if (done()) return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        return false;
+    }
+
+    // Pumps for `budget`; false as soon as `held` stops holding.
+    template <class Held>
+    bool holdsFor(Held&& held, std::chrono::milliseconds budget) {
+        return !pumpUntil([&] { return !held(); }, budget);
+    }
+
+    [[nodiscard]] PollState poll() const { return m_view.read().poll.state; }
+    [[nodiscard]] bool hasBody() const { return m_view.read().local.has_body; }
+
+    GameMap const m_map = makeFlatMap();
+    std::optional<UdpChannel> m_link;
+    std::optional<GameHost> m_host;
+    LatchedInputBuffer m_input_buffer;
+    SnapshotBuffer<SessionView> m_view;
+    SnapshotBuffer<RespawnRequest> m_respawn_buffer;
+    SnapshotBuffer<IdentityRequest> m_identity_buffer;
+    SnapshotBuffer<TeamRequest> m_team_buffer;
+    SnapshotBuffer<SuicideRequest> m_suicide_buffer;
+    SnapshotBuffer<ChatRequest> m_chat_buffer;
+    SnapshotBuffer<PollActionRequest> m_poll_buffer;
+    SoundQueue m_sound_queue;
+    SoundSceneQueue m_scene_queue;
+    std::jthread m_client;
+};
+
+constexpr std::chrono::milliseconds k_poll_budget{2000};
+
+// A respawn Welcome in warmup keeps the published ready standing.
+TEST_F(WarmupPollTest, ARespawnInWarmupKeepsTheReadyPanel) {
+    ASSERT_TRUE(joinWithReadyPanel()) << "the joiner never spawned with a ready standing";
+    ASSERT_EQ(m_host->match().phase, MatchPhase::k_warmup);
+
+    m_suicide_buffer.publish(SuicideRequest{/*request_id=*/1});
+    ASSERT_TRUE(pumpUntil([&] { return !hasBody(); }, std::chrono::seconds(3)))
+        << "the joiner never died";
+    m_respawn_buffer.publish(respawn(2));
+    ASSERT_TRUE(pumpUntil([&] { return hasBody(); }, std::chrono::seconds(3)))
+        << "the joiner never respawned";
+    EXPECT_TRUE(pumpUntil([&] { return poll().ready.has_value(); }, k_poll_budget))
+        << "the ready panel did not come back after the respawn";
+    EXPECT_TRUE(holdsFor([&] { return poll().ready.has_value(); }, std::chrono::milliseconds(300)))
+        << "the ready panel went away after the respawn";
+}
+
+// Smoke: a held map change to a real map ends with the ready panel shown and no switch, and the
+// switch never comes back.
+TEST_F(WarmupPollTest, SmokeAMapChangeInWarmupShowsTheReadyPanelAndNoSwitch) {
+    ASSERT_TRUE(joinWithReadyPanel()) << "the joiner never spawned with a ready standing";
+
+    m_host->postLocalChat(ChatScope::k_all, "/force map ubd_cave");
+    ASSERT_TRUE(m_host->pendingMapSwitch().has_value()) << "/force map was not held";
+    ASSERT_TRUE(pumpUntil([&] { return poll().map_switch.has_value(); }, k_poll_budget))
+        << "the held switch never reached the joiner's view";
+    for (int t = 0; t < 100'000 && m_host->pendingMapSwitch().has_value(); ++t) m_host->tick();
+    ASSERT_FALSE(m_host->pendingMapSwitch().has_value());
+    std::vector<PendingCommand> const released = m_host->takePendingCommands();
+    ASSERT_EQ(released.size(), 1u);
+    ASSERT_TRUE(std::holds_alternative<ChangeMapCommand>(released[0].command));
+    GameMap const cave = loadMap("maps/ubd_cave.ubdmap");
+    m_host->changeMap(std::get<ChangeMapCommand>(released[0].command).stem, cave, WorldState{});
+
+    ASSERT_TRUE(pumpUntil([&] { return !hasBody(); }, std::chrono::seconds(3)))
+        << "the client never took the map-change Welcome";
+    EXPECT_TRUE(pumpUntil(
+        [&] {
+            PollState const s = poll();
+            return s.ready.has_value() && !s.map_switch.has_value();
+        },
+        k_poll_budget))
+        << "after the map change the view lacks the ready panel or still shows the switch";
+    EXPECT_TRUE(
+        holdsFor([&] { return !poll().map_switch.has_value(); }, std::chrono::milliseconds(300)))
+        << "a switch came back after the map change";
 }
 
 // --- spawnRequestFor ----------------------------
