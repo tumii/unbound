@@ -495,11 +495,10 @@ class EntityRenderer {
     ///   `mesh_index` out of range or an empty mesh draws nothing, and so does a mesh whose
     ///   bounding sphere (`meshBoundingSphere`) placed on this basis (`placedSphere`) and grown by
     ///   1 mm is outside the view volume of the last `begin()` (`sphereOutside`); before the first
-    ///   `begin()` nothing is outside. `skin`: the pattern
-    ///   drawn on the mesh's mail-toned vertices (`mailTone`), written as
-    ///   `EntityFragUniforms::view[3] = skinPatternSwitch(skin)`; `SkinPattern::k_none` draws them
-    ///   as their palette tone; `k_milk_shell` and `k_glass_orb` shade every fragment of the draw,
-    ///   whatever its tone.
+    ///   `begin()` nothing is outside. `skin`: the pattern drawn on the mesh's mail-toned vertices
+    ///   (`mailTone`), written as `EntityFragUniforms::view[3] = skinPatternSwitch(skin)`;
+    ///   `SkinPattern::k_none` draws them as their palette tone; `k_milk_shell` and `k_glass_orb`
+    ///   shade every fragment of the draw, whatever its tone.
     void addRigidMesh(std::size_t mesh_index, Vec3 const& origin_mm, Vec3 const& right,
                       Vec3 const& up, Vec3 const& forward, std::array<SDL_FColor, 4> const& palette,
                       float emissive_glow = 0.0f, SkinPattern skin = SkinPattern::k_none);
@@ -640,9 +639,8 @@ class EntityRenderer {
     /// \brief Appends a rigid draw of extra mesh `mesh_index` to `list` (see `addRigidMesh`):
     ///   nothing for an index out of range, an empty mesh, or a mesh whose bounding sphere on this
     ///   basis, grown by 1 mm, is outside the view volume of `begin()`; the reversed-winding range
-    ///   for a
-    ///   left-handed basis; `palette` with every alpha times `alpha`, `tone_glow = (0, 0, 0, 1)`,
-    ///   `skin` stored on the draw.
+    ///   for a left-handed basis; `palette` with every alpha times `alpha`, `tone_glow = (0, 0, 0,
+    ///   1)`, `skin` stored on the draw.
     void addRigidDraw(std::vector<PendingDraw>* list, std::size_t mesh_index, Vec3 const& origin_mm,
                       Vec3 const& right, Vec3 const& up, Vec3 const& forward,
                       std::array<SDL_FColor, 4> const& palette, float alpha, float emissive_glow,

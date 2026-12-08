@@ -21,7 +21,10 @@
 
 // Terrain draw pass for the 3D render path.
 //
-// Owns the terrain graphics pipeline plus one vertex + one index GPU buffer
+// Owns four colour pipelines -- unbiased for layer 0, back-culled for region
+// walls, depth-biased for the other layers above 0 and front-culled with the
+// opposite bias for ceilings -- plus a depth-only shadow-map pipeline, and
+// one vertex + one index GPU buffer
 // holding every chunk from buildTerrainChunks(map), uploaded once at
 // construction. render() records the per-chunk indexed draws into a caller-
 // provided render pass (the GpuContext owns the pass/depth lifecycle).

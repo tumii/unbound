@@ -326,10 +326,10 @@ struct AgentLoadout {
 ///   team change, a loadout grant, a spawn release) changes it, never stepWorld.
 /// \detail `agent_id` is the stable identity of this agent within the world (ego = 0); unlike a
 ///   position in the agents vector it survives add/remove, so ProjectileSpawn::owner references
-///   it. `team_id`: 0 = no team (FFA, and every mode with team_count == 0), a numbered team in
-///   [1, k_max_teams], or the k_spectator_team sentinel (game/game_mode.hpp); server-owned, and
-///   the damage path consults it. `suit_type` picks the suit's tunables (suit::describe) and
-///   capsule (suitCapsule). `loadout` holds the weapon in each inventory slot.
+///   it. `team_id`: 0 = MERC (`k_merc_team`: FFA, and every mode with team_count == 0), a
+///   numbered team in [1, k_max_teams], or the k_spectator_team sentinel (game/game_mode.hpp);
+///   server-owned, and the damage path consults it. `suit_type` picks the suit's tunables
+///   (suit::describe) and capsule (suitCapsule). `loadout` holds the weapon in each inventory slot.
 ///   `arm_weapon` is the arm's weapon from the loadout (`armWeapon(loadout)`): the throwable, the
 ///   grapple, the protector or the weapon the arm fires; what `spawnThrownProjectile` throws, what
 ///   a placed ground mine carries, and what a flag release restores `AgentArm::item` from

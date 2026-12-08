@@ -263,7 +263,7 @@ struct PoleSpec {
 ///   top-level flags, plus placement, team, initial facing and an optional carried flag.
 /// \detail `x_mm`/`y_mm` place the agent's spawn column; `z_mm` is `nullopt` for "on the surface"
 ///   (`scene_runner.hpp`'s `spawnOnSurface`, the same rule as `SceneSpawn::k_ground`) or an exact
-///   world z when given. `team` is `0..4` (0 = no team/FFA). `yaw_deg` is the agent's initial
+///   world z when given. `team` is `0..4` (0 = MERC/FFA). `yaw_deg` is the agent's initial
 ///   `view_yaw`, `pitch_deg` its initial `view_pitch`. `flag_team` is `0` for "carries nothing",
 ///   else the team of a freshly seeded flag this agent starts carrying (`arm_item` becomes
 ///   `ArmItem::k_flag`; a release restores `armItemForWeapon` of the agent's own `arm_weapon`) --
