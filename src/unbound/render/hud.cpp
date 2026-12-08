@@ -96,13 +96,14 @@ ImU32 imColorForMeleeBlade(weapon::WeaponType weapon_type) {
 // same reason: the wielder cannot commit a swing right now).
 constexpr ImU32 k_item_unavailable_color = IM_COL32(90, 90, 90, 255);
 
-// The pip rectangle loop the arm row's own grenade/mine pouch pip drawer uses, shared so an
-// ordinary weapon row (a magazine weapon, or the shotgun's fixed two-shell chamber,
-// render/weapon_pips.hpp's weaponRowPipFills) draws the same shape. `fills.size()` pips fill
-// `[bar_origin, bar_end]` left to right (k_pip_gap apart), each pip's own fraction from `fills`,
-// colour from `color_for(pip index)`, outlined when `draw_box`; `after_pip(pip index, pip_origin,
-// pip_end)` runs once per pip after its fill/box draw -- the arm row's own crossed-out
-// (already-placed) mine overlay, a no-op for every other caller.
+/// \brief Draws `fills.size()` pips filling `[bar_origin, bar_end]` left to right (k_pip_gap
+///   apart), each filled to its own fraction from `fills` in `color_for(pip index)` and outlined
+///   when `draw_box`; nothing for an empty `fills`.
+/// \detail The pip rectangle loop the arm row's own grenade/mine pouch pip drawer uses, shared so
+///   an ordinary weapon row (a magazine weapon, or the shotgun's fixed two-shell chamber,
+///   render/weapon_pips.hpp's weaponRowPipFills) draws the same shape. `after_pip(pip index,
+///   pip_origin, pip_end)` runs once per pip after its fill/box draw -- the arm row's own
+///   crossed-out (already-placed) mine overlay, a no-op for every other caller.
 template <typename ColorForPip, typename AfterPip>
 void drawPipRow(ImDrawList* draw_list, ImVec2 bar_origin, ImVec2 bar_end,
                 std::span<float const> fills, ColorForPip&& color_for, bool draw_box,
@@ -124,9 +125,8 @@ void drawPipRow(ImDrawList* draw_list, ImVec2 bar_origin, ImVec2 bar_end,
     }
 }
 
-// Plain-color convenience overload: an ordinary weapon row shares one colour across its whole pip
-// row, with no per-pip override and no after-pip decoration.
-// ISSUE 26-09-04-00 Fix arm-row and weapon pip-row HUD gaps and nits
+/// \brief The plain-colour drawPipRow: every pip in `color`, no after-pip decoration -- an
+///   ordinary weapon row shares one colour across its whole pip row.
 void drawPipRow(ImDrawList* draw_list, ImVec2 bar_origin, ImVec2 bar_end,
                 std::span<float const> fills, ImU32 color, bool draw_box) {
     drawPipRow(
@@ -897,16 +897,18 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     // draws armCapacity(snap.suit_type, snap.arm_item) equal pips (k_pip_gap apart) instead of a
     // single reload bar, each filled per grenadePipFills(snap). The grapple's post-cast reload
     // (arm.cooldown_remaining / armFireCooldownNs(k_grapple)) and the railgun's cook draw a
-    // translucent white overlay spanning the whole row; a charge toward the spin-up and the arm
-    // slot's deploy draw the grey not-ready veil instead (render::armRowReadiness), on every branch
-    // including the ordinary `draw_row` one. While the deploy runs, the arm slot's cooldown holds
-    // the switch gate, not a reload: the railgun's white cook overlay is not drawn and an arm-slot
-    // gun's bar is full, so the row shows the weapon's colour left of the grey edge and one grey
-    // right of it. `k_weapon` with the railgun equipped reuses the same pip row (its own pouch,
-    // slot_cooldown_remaining[k_arm] as the reload), with the active-slot outline `draw_row` uses;
-    // `k_weapon` with any OTHER weapon (a pistol, a chaingun S...) draws through `draw_row` itself,
-    // an ordinary weapon row. The arm's key label draws in the same reserved key column `draw_row`
-    // uses, left of the item name/bar.
+    // translucent white overlay spanning the whole row; a charge toward the spin-up, the arm
+    // slot's deploy and an arm-slot chaingun's spin-up draw the grey not-ready veil instead
+    // (render::armRowReadiness), on every branch including the ordinary `draw_row` one. While the
+    // deploy runs, the arm slot's cooldown holds the switch gate, not a reload: the railgun's white
+    // cook overlay is not drawn and an arm-slot gun's bar is full, so the row shows the weapon's
+    // colour left of the grey edge and one grey right of it. `k_weapon` with the railgun equipped
+    // reuses the same pip row (its own pouch, slot_cooldown_remaining[k_arm] as the reload), with
+    // the active-slot outline `draw_row` uses; `k_weapon` with any OTHER weapon (a pistol, a
+    // chaingun S...) draws through `draw_row` itself, an ordinary weapon row: its pips and reload
+    // overlay (weaponRowPipFills, weaponRowReloadOverlay) or, past the pip cap, its round count
+    // after the name. The arm's key label draws in the same reserved key column `draw_row` uses,
+    // left of the item name/bar.
     // \detail The last `crossed_count` pips (counting back from the full carry capacity) are the
     // ego's own mines currently live on the field, not being regenerated -- always 0 for a non-mine
     // loadout, since a live mine can only outlive a switch away from mines for the rest of that
@@ -935,6 +937,16 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         std::optional<float> const arm_readiness = render::armRowReadiness(snap, hud_state.now);
         if (snap.live.arm.item == ArmItem::k_weapon &&
             arm_weapon != weapon::WeaponType::k_railgun) {
+            std::vector<float> const pip_fills =
+                render::weaponRowPipFills(snap, InventorySlot::k_arm);
+            std::optional<float> const reload_overlay =
+                render::weaponRowReloadOverlay(snap, InventorySlot::k_arm);
+            std::string row_name(weapon::displayName(arm_weapon));
+            if (pip_fills.empty()) {
+                std::string const magazine_text =
+                    render::weaponRowMagazineText(snap, InventorySlot::k_arm);
+                if (!magazine_text.empty()) row_name += " " + magazine_text;
+            }
             bool const is_active = arm_index == snap.live.slots.current;
             std::int64_t const cooldown = toNanos(weapon::describe(arm_weapon).cooldown);
             std::int64_t const remaining = toNanos(snap.live.slots.cooldown_remaining[arm_index]);
@@ -943,10 +955,10 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
                                               : 1.0f - std::clamp(static_cast<float>(remaining) /
                                                                       static_cast<float>(cooldown),
                                                                   0.0f, 1.0f);
-            draw_row(row_index, weapon::displayName(arm_weapon), is_active, reload_fraction,
+            draw_row(row_index, row_name, is_active, reload_fraction,
                      arm_dead ? k_item_unavailable_color : imColorForWeapon(arm_weapon),
                      hud_state.weapon_keys.arm,
-                     /*overcharge_overlay=*/true, {}, std::nullopt, arm_readiness);
+                     /*overcharge_overlay=*/true, pip_fills, reload_overlay, arm_readiness);
             return;
         }
 
@@ -1029,29 +1041,30 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
                             ImVec2(bar_w, bar_end.y - bar_origin.y));
     };
 
-    // `weapon_slot_rank` mirrors input/keymap.hpp's numbered-key handling: the r-th (1-based)
-    // OCCUPIED non-melee slot is what `bind_weapon_slot_r` selects (unbound/game/loadout.hpp's
-    // `nthWeaponSlot`), so walking `occupied_slots` in the same ascending order and counting every
-    // non-melee entry reproduces the same ranking here.
-    std::uint8_t weapon_slot_rank = 0;
+    // The r-th (1-based) OCCUPIED non-melee slot is what `bind_weapon_slot_r` selects
+    // (input/keymap.hpp through unbound/game/loadout.hpp's `nthWeaponSlot`); `weaponSlotRank` is
+    // its inverse, so the key label read here is the one that selects the row.
     for (std::size_t i = 0; i < occupied_count; ++i) {
         std::uint8_t const slot = occupied_slots[i];
         weapon::WeaponType const weapon_type = snap.spawn.loadout.weapons[slot];
         bool const is_active = slot == snap.live.slots.current;
-        float const reload_fraction = render::weaponRowFill(snap, slot);
+        float const reload_fraction = render::weaponRowFill(snap, static_cast<InventorySlot>(slot));
         std::string_view key_label;
         if (slot == static_cast<std::uint8_t>(InventorySlot::k_melee)) {
             key_label = hud_state.weapon_keys.melee;
-        } else if (++weapon_slot_rank <= hud_state.weapon_keys.slot.size()) {
-            key_label = hud_state.weapon_keys.slot[weapon_slot_rank - 1];
+        } else if (std::optional<std::uint8_t> const rank =
+                       weaponSlotRank(snap.spawn.loadout.weapons, static_cast<InventorySlot>(slot));
+                   rank.has_value() && *rank <= hud_state.weapon_keys.slot.size()) {
+            key_label = hud_state.weapon_keys.slot[*rank - 1];
         }
         std::vector<float> const pip_fills =
             render::weaponRowPipFills(snap, static_cast<InventorySlot>(slot));
         std::optional<float> const reload_overlay =
             render::weaponRowReloadOverlay(snap, static_cast<InventorySlot>(slot));
-        std::string row_name = render::weaponRowName(snap, slot);
+        std::string row_name = render::weaponRowName(snap, static_cast<InventorySlot>(slot));
         if (pip_fills.empty()) {
-            std::string const magazine_text = render::weaponRowMagazineText(snap, slot);
+            std::string const magazine_text =
+                render::weaponRowMagazineText(snap, static_cast<InventorySlot>(slot));
             if (!magazine_text.empty()) row_name += " " + magazine_text;
         }
         // The melee row reads `imColorForMeleeBlade` (cyan for the shock baton,
@@ -1073,7 +1086,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         }
         draw_row(i, row_name, is_active, reload_fraction, bar_color, key_label,
                  /*overcharge_overlay=*/false, pip_fills, reload_overlay,
-                 render::weaponRowReadiness(snap, slot));
+                 render::weaponRowReadiness(snap, static_cast<InventorySlot>(slot)));
     }
     if (hud_state.hide_arm_slot) return;
     draw_arm_row(occupied_count);

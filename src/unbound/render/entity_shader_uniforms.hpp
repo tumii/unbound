@@ -166,6 +166,7 @@ static_assert(sizeof(EntityFragUniforms) == 176);
 ///   (the written definition of the shader's half-space branch): true when `clip[3] <= 0.5`;
 ///   otherwise true iff `dot(model_position_mm, (clip[0], clip[1], clip[2])) >= 0`. The
 ///   boundary plane is kept. Pure, constexpr.
+/// \todo ISSUE 26-11-19-03 Buckler half-capsule draw path has no caller
 [[nodiscard]] constexpr bool halfSpaceKeeps(std::array<float, 3> const& model_position_mm,
                                             float const clip[4]) {
     if (!(clip[3] > 0.5f)) return true;

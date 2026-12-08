@@ -11,9 +11,9 @@
 #include <string>
 
 #include "src/unbound/render/cutaway.hpp"
+#include "src/unbound/render/depth_convention.hpp"
 #include "src/unbound/render/depth_only_frag.spv.h"
 #include "src/unbound/render/distance_fog.hpp"
-#include "src/unbound/render/gpu_context.hpp"
 #include "src/unbound/render/region_wall_mesh.hpp"
 #include "src/unbound/render/terrain_chunk_cull.hpp"
 #include "src/unbound/render/terrain_frag.spv.h"

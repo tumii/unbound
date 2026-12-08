@@ -462,7 +462,7 @@ TEST(WeaponRowFillTest, MagazineWeaponReloadingAtHalfIsOneHalf) {
     state.spawn.loadout.weapons[slot] = weapon::WeaponType::k_impaler_m;
     state.live.slots.magazine_reload_remaining[slot] =
         magazineReload(weapon::WeaponType::k_impaler_m) / 2;
-    EXPECT_NEAR(weaponRowFill(state, slot), 0.5f, 1e-6f);
+    EXPECT_NEAR(weaponRowFill(state, static_cast<InventorySlot>(slot)), 0.5f, 1e-6f);
 }
 
 TEST(WeaponRowFillTest, MagazineWeaponNotReloadingIsOne) {
@@ -470,7 +470,7 @@ TEST(WeaponRowFillTest, MagazineWeaponNotReloadingIsOne) {
     std::uint8_t const slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_3);
     state.spawn.loadout.weapons[slot] = weapon::WeaponType::k_impaler_m;
     state.live.slots.magazine_reload_remaining[slot] = 0 * ns;
-    EXPECT_NEAR(weaponRowFill(state, slot), 1.0f, 1e-6f);
+    EXPECT_NEAR(weaponRowFill(state, static_cast<InventorySlot>(slot)), 1.0f, 1e-6f);
 }
 
 // A magazine weapon's bar never reflects the burst interval itself -- mid-burst (cooldown
@@ -482,7 +482,7 @@ TEST(WeaponRowFillTest, MagazineWeaponMidBurstWithNoReloadRunningIsStillOne) {
     state.live.slots.cooldown_remaining[slot] =
         weapon::describe(weapon::WeaponType::k_impaler_m).cooldown / 2;
     state.live.slots.magazine_reload_remaining[slot] = 0 * ns;
-    EXPECT_NEAR(weaponRowFill(state, slot), 1.0f, 1e-6f);
+    EXPECT_NEAR(weaponRowFill(state, static_cast<InventorySlot>(slot)), 1.0f, 1e-6f);
 }
 
 // The pistol has a magazine, so k_chaingun_s (a plain cooldown weapon) is the non-magazine
@@ -493,7 +493,7 @@ TEST(WeaponRowFillTest, NonMagazineWeaponReadsTheOrdinaryCooldownFraction) {
     state.spawn.loadout.weapons[slot] = weapon::WeaponType::k_chaingun_s;
     state.live.slots.cooldown_remaining[slot] =
         weapon::describe(weapon::WeaponType::k_chaingun_s).cooldown / 4;
-    EXPECT_NEAR(weaponRowFill(state, slot), 0.75f, 1e-6f);
+    EXPECT_NEAR(weaponRowFill(state, static_cast<InventorySlot>(slot)), 0.75f, 1e-6f);
 }
 
 TEST(WeaponRowFillTest, NonMagazineWeaponAtZeroCooldownIsOne) {
@@ -501,7 +501,7 @@ TEST(WeaponRowFillTest, NonMagazineWeaponAtZeroCooldownIsOne) {
     std::uint8_t const slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     state.spawn.loadout.weapons[slot] = weapon::WeaponType::k_chaingun_s;
     state.live.slots.cooldown_remaining[slot] = 0 * ns;
-    EXPECT_NEAR(weaponRowFill(state, slot), 1.0f, 1e-6f);
+    EXPECT_NEAR(weaponRowFill(state, static_cast<InventorySlot>(slot)), 1.0f, 1e-6f);
 }
 
 // The current chaingun's spin is not part of its bar (it is the grey not-ready overlay); the bar
@@ -515,7 +515,7 @@ TEST(WeaponRowFillTest, CurrentChaingunHalfSpunReadsItsCooldownFill) {
     state.live.slots.spin_ns = weaponSpinup(weapon::WeaponType::k_chaingun_m) / 2;
     state.live.slots.cooldown_remaining[slot] =
         weapon::describe(weapon::WeaponType::k_chaingun_m).cooldown / 4;
-    EXPECT_NEAR(weaponRowFill(state, slot), 0.75f, 1e-6f);
+    EXPECT_NEAR(weaponRowFill(state, static_cast<InventorySlot>(slot)), 0.75f, 1e-6f);
 }
 
 TEST(WeaponRowFillTest, CurrentChaingunAtRestFallsBackToTheCooldownRule) {
@@ -526,7 +526,7 @@ TEST(WeaponRowFillTest, CurrentChaingunAtRestFallsBackToTheCooldownRule) {
     state.live.slots.spin_ns = 0 * ns;
     state.live.slots.cooldown_remaining[slot] =
         weapon::describe(weapon::WeaponType::k_chaingun_s).cooldown / 4;
-    EXPECT_NEAR(weaponRowFill(state, slot), 0.75f, 1e-6f);
+    EXPECT_NEAR(weaponRowFill(state, static_cast<InventorySlot>(slot)), 0.75f, 1e-6f);
 }
 
 TEST(WeaponRowFillTest, ANonCurrentChaingunIgnoresTheSpin) {
@@ -539,7 +539,7 @@ TEST(WeaponRowFillTest, ANonCurrentChaingunIgnoresTheSpin) {
     state.live.slots.spin_ns = weaponSpinup(weapon::WeaponType::k_chaingun_m) / 2;
     state.live.slots.cooldown_remaining[slot] =
         weapon::describe(weapon::WeaponType::k_chaingun_s).cooldown / 4;
-    EXPECT_NEAR(weaponRowFill(state, slot), 0.75f, 1e-6f);
+    EXPECT_NEAR(weaponRowFill(state, static_cast<InventorySlot>(slot)), 0.75f, 1e-6f);
 }
 
 TEST(WeaponRowFillTest, ACurrentWeaponWithoutSpinupIgnoresAStraySpin) {
@@ -552,7 +552,7 @@ TEST(WeaponRowFillTest, ACurrentWeaponWithoutSpinupIgnoresAStraySpin) {
     state.live.slots.spin_ns = 100'000'000 * ns;
     state.live.slots.cooldown_remaining[slot] =
         weapon::describe(weapon::WeaponType::k_disc_launcher_s).cooldown / 4;
-    EXPECT_NEAR(weaponRowFill(state, slot), 0.75f, 1e-6f);
+    EXPECT_NEAR(weaponRowFill(state, static_cast<InventorySlot>(slot)), 0.75f, 1e-6f);
 }
 
 TEST(WeaponRowFillTest, ChaingunMidSpinWithNoCooldownIsOne) {
@@ -561,18 +561,19 @@ TEST(WeaponRowFillTest, ChaingunMidSpinWithNoCooldownIsOne) {
     state.spawn.loadout.weapons[slot] = weapon::WeaponType::k_chaingun_m;
     state.live.slots.current = slot;
     state.live.slots.spin_ns = weaponSpinup(weapon::WeaponType::k_chaingun_m) / 2;
-    EXPECT_FLOAT_EQ(weaponRowFill(state, slot), 1.0f);
+    EXPECT_FLOAT_EQ(weaponRowFill(state, static_cast<InventorySlot>(slot)), 1.0f);
 }
 
 // -- weaponRowReadiness --------------------------------
 
-constexpr std::uint8_t k_readiness_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+constexpr InventorySlot k_readiness_slot = InventorySlot::k_weapon_2;
+constexpr auto k_readiness_index = static_cast<std::uint8_t>(k_readiness_slot);
 constexpr TickPoint k_readiness_t0 = tickFromNanos(1'000'000'000);
 
 PlayerState currentChaingun(NanosecondI64 spin) {
     PlayerState state;
-    state.spawn.loadout.weapons[k_readiness_slot] = weapon::WeaponType::k_chaingun_m;
-    state.live.slots.current = k_readiness_slot;
+    state.spawn.loadout.weapons[k_readiness_index] = weapon::WeaponType::k_chaingun_m;
+    state.live.slots.current = k_readiness_index;
     state.live.slots.spin_ns = spin;
     return state;
 }
@@ -604,19 +605,19 @@ TEST(WeaponRowReadinessTest, ANonCurrentChaingunHasNoOverlay) {
 
 TEST(WeaponRowReadinessTest, ACurrentWeaponWithoutSpinupHasNoOverlay) {
     PlayerState state;
-    state.spawn.loadout.weapons[k_readiness_slot] = weapon::WeaponType::k_disc_launcher_s;
+    state.spawn.loadout.weapons[k_readiness_index] = weapon::WeaponType::k_disc_launcher_s;
     ASSERT_EQ(weaponSpinup(weapon::WeaponType::k_disc_launcher_s), 0 * ns);
-    state.live.slots.current = k_readiness_slot;
+    state.live.slots.current = k_readiness_index;
     EXPECT_FALSE(weaponRowReadiness(state, k_readiness_slot).has_value());
 }
 
 TEST(WeaponRowReadinessTest, AnOrdinaryDrawMidSwitchHasNoOverlay) {
     PlayerState state;
     state.spawn.suit_type = suit::SuitType::k_medium;
-    state.spawn.loadout.weapons[k_readiness_slot] = weapon::WeaponType::k_disc_launcher_s;
-    state.live.slots.current = k_readiness_slot;
+    state.spawn.loadout.weapons[k_readiness_index] = weapon::WeaponType::k_disc_launcher_s;
+    state.live.slots.current = k_readiness_index;
     state.live.slots.switched_at = k_readiness_t0;
-    state.live.slots.cooldown_remaining[k_readiness_slot] =
+    state.live.slots.cooldown_remaining[k_readiness_index] =
         suit::describe(suit::SuitType::k_medium).slot_switch_duration / 2;
     EXPECT_FALSE(weaponRowReadiness(state, k_readiness_slot).has_value());
 }
@@ -691,12 +692,51 @@ TEST(ArmRowReadinessTest, AnIdleArmHasNoOverlay) {
     }
 }
 
+PlayerState armSlotChaingunDrawn(NanosecondI64 spin) {
+    PlayerState state;
+    state.live.arm.item = ArmItem::k_weapon;
+    state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+        weapon::WeaponType::k_chaingun_s;
+    state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
+    state.live.slots.switched_at = k_readiness_t0;
+    state.live.slots.spin_ns = spin;
+    return state;
+}
+
+TEST(ArmRowReadinessTest, ArmSlotChaingunAfterTheDrawReadsItsSpinFraction) {
+    ASSERT_GT(weaponSpinup(weapon::WeaponType::k_chaingun_s), 0 * ns);
+    TickPoint const drawn = k_readiness_t0 + k_robot_arm_draw_duration;
+    std::optional<float> const rest = armRowReadiness(armSlotChaingunDrawn(0 * ns), drawn);
+    ASSERT_TRUE(rest.has_value());
+    EXPECT_FLOAT_EQ(*rest, 0.0f);
+    std::optional<float> const half = armRowReadiness(
+        armSlotChaingunDrawn(weaponSpinup(weapon::WeaponType::k_chaingun_s) / 2), drawn);
+    ASSERT_TRUE(half.has_value());
+    EXPECT_NEAR(*half, 0.5f, 1e-6f);
+    EXPECT_FALSE(
+        armRowReadiness(armSlotChaingunDrawn(weaponSpinup(weapon::WeaponType::k_chaingun_s)), drawn)
+            .has_value());
+}
+
+TEST(ArmRowReadinessTest, ArmSlotChaingunMidDrawReadsTheDrawFraction) {
+    std::optional<float> const half = armRowReadiness(
+        armSlotChaingunDrawn(0 * ns), k_readiness_t0 + k_robot_arm_draw_duration / 2);
+    ASSERT_TRUE(half.has_value());
+    EXPECT_NEAR(*half, 0.5f, 1e-6f);
+}
+
+TEST(ArmRowReadinessTest, ArmSlotChaingunNotCurrentHasNoOverlay) {
+    PlayerState state = armSlotChaingunDrawn(0 * ns);
+    state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+    EXPECT_FALSE(armRowReadiness(state, k_readiness_t0 + k_robot_arm_draw_duration).has_value());
+}
+
 TEST(WeaponRowMagazineTextTest, MagazineWeaponReadsRoundsOverMagazine) {
     PlayerState state;
     std::uint8_t const slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_3);
     state.spawn.loadout.weapons[slot] = weapon::WeaponType::k_impaler_m;
     state.live.slots.magazine_rounds[slot] = 2;
-    EXPECT_EQ(weaponRowMagazineText(state, slot),
+    EXPECT_EQ(weaponRowMagazineText(state, static_cast<InventorySlot>(slot)),
               "2/" + std::to_string(magazineRounds(weapon::WeaponType::k_impaler_m)));
 }
 
@@ -706,7 +746,7 @@ TEST(WeaponRowMagazineTextTest, NonMagazineWeaponIsEmpty) {
     PlayerState state;
     std::uint8_t const slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     state.spawn.loadout.weapons[slot] = weapon::WeaponType::k_chaingun_s;
-    EXPECT_EQ(weaponRowMagazineText(state, slot), "");
+    EXPECT_EQ(weaponRowMagazineText(state, static_cast<InventorySlot>(slot)), "");
 }
 
 // -- Smoke: the path drawHudLayout takes for a `bar`, minus ImGui --------------
@@ -826,7 +866,7 @@ std::string plainName(PlayerState const& p, InventorySlot slot) {
 TEST(WeaponRowNameTest, WithoutTheLatchEveryRowIsTheDisplayName) {
     PlayerState const p = heavyWithMortar();
     for (InventorySlot const s : {InventorySlot::k_weapon_3, InventorySlot::k_weapon_4}) {
-        EXPECT_EQ(weaponRowName(p, static_cast<std::uint8_t>(s)), plainName(p, s));
+        EXPECT_EQ(weaponRowName(p, s), plainName(p, s));
     }
 }
 
@@ -839,9 +879,9 @@ TEST(WeaponRowNameTest, TheLatchMarksOnlyTheLargeCarriersRowCurrentOrNot) {
               weapon::WeaponCategoryType::k_large);
     for (InventorySlot const current : {InventorySlot::k_weapon_4, InventorySlot::k_weapon_3}) {
         p.live.slots.current = static_cast<std::uint8_t>(current);
-        EXPECT_EQ(weaponRowName(p, static_cast<std::uint8_t>(InventorySlot::k_weapon_4)),
+        EXPECT_EQ(weaponRowName(p, InventorySlot::k_weapon_4),
                   plainName(p, InventorySlot::k_weapon_4) + " (dumb fire)");
-        EXPECT_EQ(weaponRowName(p, static_cast<std::uint8_t>(InventorySlot::k_weapon_3)),
+        EXPECT_EQ(weaponRowName(p, InventorySlot::k_weapon_3),
                   plainName(p, InventorySlot::k_weapon_3));
     }
 }

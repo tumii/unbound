@@ -5,7 +5,7 @@
 #include <stdexcept>
 #include <string>
 
-#include "src/unbound/render/gpu_context.hpp"
+#include "src/unbound/render/depth_convention.hpp"
 
 namespace unbound::render3d {
 

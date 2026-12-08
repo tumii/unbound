@@ -121,9 +121,11 @@ struct PairSearch {
     double depth = 0.0;
 };
 
-/// \brief Searches `box` for lattice points strictly inside both `first` and `second`.
+/// \brief Searches `box` for lattice points strictly inside both `first` and `second`, folding
+///   each into `*result` (sets `found`, raises `depth` to the deepest point seen).
+/// \pre `result` non-null.
 void searchPair(PlacedSolid const& first, PlacedSolid const& second, LatticeBox const& box,
-                double lattice_mm, PairSearch& result) {
+                double lattice_mm, PairSearch* result) {
     std::array<std::int64_t, 3> span{};
     std::int64_t count = 1;
     for (std::size_t axis = 0; axis < 3; ++axis) {
@@ -144,8 +146,8 @@ void searchPair(PlacedSolid const& first, PlacedSolid const& second, LatticeBox 
                     double const out_second = outsideOf(second, p);
                     if (!(out_second < 0.0)) continue;
                     double const depth = std::min(-out_first, -out_second);
-                    if (!result.found || depth > result.depth) result.depth = depth;
-                    result.found = true;
+                    if (!result->found || depth > result->depth) result->depth = depth;
+                    result->found = true;
                 }
             }
         }
@@ -224,7 +226,7 @@ std::vector<PartOverlap> bodySelfOverlaps(PlayerState const& state, SkeletonPose
                 continue;
             }
             PairSearch result;
-            searchPair(solids[first], solids[second], box, lattice_mm, result);
+            searchPair(solids[first], solids[second], box, lattice_mm, &result);
             if (result.found) overlaps.push_back({first, second, result.depth});
         }
     }

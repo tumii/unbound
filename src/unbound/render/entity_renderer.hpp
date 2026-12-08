@@ -223,19 +223,6 @@ class EntityRenderer {
                                SDL_FColor const& color, float glow = 0.0f,
                                float rim_exponent = 0.0f);
 
-    /// \brief Submits the half of a TRANSLUCENT capsule shell on the `pole` side: the mesh, anchor
-    ///   and `inflate_scale` of addTranslucentCapsule, keeping exactly the fragments whose
-    ///   model-space position (relative to the capsule centre, feet + half height, before the
-    ///   scale) has `dot(position, pole) >= 0` (EntityFragUniforms::clip). Drawn cull-none in the
-    ///   ghost-shell list like addTranslucentHemisphere, so the cut opening shows the inside and a
-    ///   camera inside the shell sees it. `glow` and `rim_exponent` as for addTranslucentCapsule.
-    /// \pre `pole` unit.
-    /// \detail `suit_index` out of range or `color.a <= 0` draws nothing.
-    /// \todo ISSUE 26-11-19-03 Buckler half-capsule draw path has no caller
-    void addTranslucentHalfCapsule(int suit_index, Vec3 const& feet_pos_mm, double inflate_scale,
-                                   Vec3 const& pole, SDL_FColor const& color, float glow = 0.0f,
-                                   float rim_exponent = 0.0f);
-
     /// \brief Submits an OUTLINE-only capsule shell: same feet anchor/per-suit mesh/`inflate_scale`
     ///   convention as `addTranslucentCapsule`, but through a front-face-culled pipeline instead of
     ///   the ordinary back-face-culled translucent one.
@@ -558,10 +545,10 @@ class EntityRenderer {
     ///   back to front by view depth, orders the opaque list by `opaqueRecordOrder`, packs one
     ///   `EntityInstance` per recorded draw and tube piece (the draw's mvp, normal matrix and
     ///   radius range; its palette, glow and rim, zero while begin()'s `emissive` is false, tone
-    ///   glow, lighting, view direction and skin, clip, then `applyMeshView` of the current mesh
-    ///   view), grows the record
-    ///   buffer by `entityInstanceCapacity`, and records one copy pass on `cmd` (none when nothing
-    ///   is recorded). The records are written straight into the mapped transfer buffer.
+    ///   glow, lighting, view direction and skin, clip zero, then `applyMeshView` of the current
+    ///   mesh view), grows the record buffer by `entityInstanceCapacity`, and records one copy pass
+    ///   on `cmd` (none when nothing is recorded). The records are written straight into the mapped
+    ///   transfer buffer.
     /// \pre Called once per frame after the last add* and before `render`, on the frame's command
     ///   buffer outside any render pass.
     /// \detail Records are written opaque first (in `opaqueRecordOrder`), then one per tube piece
@@ -636,9 +623,6 @@ class EntityRenderer {
         // The pattern on mail-toned vertices, or on every fragment for k_milk_shell and
         // k_glass_orb; written as EntityFragUniforms::view[3] (skinPatternSwitch).
         SkinPattern skin = SkinPattern::k_none;
-        // The half-space clip written as EntityFragUniforms::clip: zero (no clip) for every draw
-        // but addTranslucentHalfCapsule.
-        float clip[4] = {};
     };
 
     // `model` places the mesh (mvp = view_proj * model); `normal_matrix` is what the shader's
@@ -678,7 +662,7 @@ class EntityRenderer {
 
     /// \brief The record `render` draws `draw` with: `vert` its mvp, normal matrix and radius
     ///   range `{start, end, 0, 0}`; `frag` its palette, glow and rim (zero while `!m_emissive`),
-    ///   tone glow, lighting, view with `skinPatternSwitch(skin)` in w and clip, then
+    ///   tone glow, lighting, view with `skinPatternSwitch(skin)` in w and clip zero, then
     ///   `applyMeshView` of `m_mesh_view`.
     [[nodiscard]] EntityInstance drawRecord(PendingDraw const& draw) const;
 

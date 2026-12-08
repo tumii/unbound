@@ -15,10 +15,10 @@
 #include <vector>
 
 #include "src/unbound/render/cutaway.hpp"
+#include "src/unbound/render/depth_convention.hpp"
 #include "src/unbound/render/depth_only_frag.spv.h"
 #include "src/unbound/render/distance_fog.hpp"
 #include "src/unbound/render/feature_mesh.hpp"
-#include "src/unbound/render/gpu_context.hpp"
 #include "src/unbound/render/structure_frag.spv.h"
 #include "src/unbound/render/structure_outline.hpp"
 #include "src/unbound/render/structure_outline_surface_frag.spv.h"

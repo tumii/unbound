@@ -669,7 +669,7 @@ void addSpeedLance(unbound::render3d::EntityRenderer& entity_renderer,
 
 /// \brief The first-person dome's palette: tone `i` is `effect`'s rgb at
 ///   `k_buckler_view_dome_alphas[i] * open * (1 + (k_buckler_flash_view_gain - 1) * flash)`, the
-///   ramp anchors `bucklerViewDomeBandAlpha` reads.
+///   ramp anchors `bucklerViewDomeRampAlpha` reads.
 /// \pre `open` and `flash` in [0, 1].
 /// \detail For `open > 0` the alphas strictly increase with the tone (clear at the view centre,
 ///   strongest toward the edges) for every `flash`; at `open == 1` and `flash == 0` the largest

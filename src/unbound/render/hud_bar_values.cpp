@@ -114,40 +114,46 @@ std::string hudBarUnitCaption(HudBarStat stat, SpeedUnit unit) {
     return std::string(speedUnitCaption(unit));
 }
 
-float weaponRowFill(PlayerState const& snap, std::uint8_t slot) {
-    weapon::WeaponType const weapon = snap.spawn.loadout.weapons[slot];
+float weaponRowFill(PlayerState const& snap, InventorySlot slot) {
+    auto const i = static_cast<std::size_t>(slot);
+    weapon::WeaponType const weapon = snap.spawn.loadout.weapons[i];
     if (hasMagazine(weapon)) {
         std::int64_t const reload = toNanos(magazineReload(weapon));
-        std::int64_t const remaining = toNanos(snap.live.slots.magazine_reload_remaining[slot]);
+        std::int64_t const remaining = toNanos(snap.live.slots.magazine_reload_remaining[i]);
         if (reload <= 0 || remaining <= 0) return 1.0f;
         return std::clamp(1.0f - static_cast<float>(remaining) / static_cast<float>(reload), 0.0f,
                           1.0f);
     }
     std::int64_t const cooldown = toNanos(weapon::describe(weapon).cooldown);
-    std::int64_t const remaining = toNanos(snap.live.slots.cooldown_remaining[slot]);
+    std::int64_t const remaining = toNanos(snap.live.slots.cooldown_remaining[i]);
     if (cooldown <= 0) return 1.0f;
     return std::clamp(1.0f - static_cast<float>(remaining) / static_cast<float>(cooldown), 0.0f,
                       1.0f);
 }
 
-std::optional<float> weaponRowReadiness(PlayerState const& snap, std::uint8_t slot) {
-    if (slot != snap.live.slots.current) return std::nullopt;
-    std::int64_t const spinup = toNanos(weaponSpinup(snap.spawn.loadout.weapons[slot]));
+std::optional<float> weaponRowReadiness(PlayerState const& snap, InventorySlot slot) {
+    if (static_cast<std::uint8_t>(slot) != snap.live.slots.current) return std::nullopt;
+    std::int64_t const spinup =
+        toNanos(weaponSpinup(snap.spawn.loadout.weapons[static_cast<std::size_t>(slot)]));
     std::int64_t const spin = toNanos(snap.live.slots.spin_ns);
     if (spinup <= 0 || spin >= spinup) return std::nullopt;
     return std::clamp(static_cast<float>(spin) / static_cast<float>(spinup), 0.0f, 1.0f);
 }
 
 std::optional<float> armRowReadiness(PlayerState const& snap, TickPoint now) {
-    auto const arm_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
     if (snap.live.arm.item == ArmItem::k_weapon) {
-        if (snap.live.slots.current != arm_slot || !snap.live.slots.switched_at.has_value()) {
+        if (snap.live.slots.current != static_cast<std::uint8_t>(InventorySlot::k_arm)) {
             return std::nullopt;
         }
-        std::int64_t const elapsed = toNanos(now - *snap.live.slots.switched_at);
-        std::int64_t const draw = toNanos(k_robot_arm_draw_duration);
-        if (elapsed >= draw) return std::nullopt;
-        return std::clamp(static_cast<float>(elapsed) / static_cast<float>(draw), 0.0f, 1.0f);
+        if (snap.live.slots.switched_at.has_value()) {
+            std::int64_t const elapsed = toNanos(now - *snap.live.slots.switched_at);
+            std::int64_t const draw = toNanos(k_robot_arm_draw_duration);
+            if (elapsed < draw) {
+                return std::clamp(static_cast<float>(elapsed) / static_cast<float>(draw), 0.0f,
+                                  1.0f);
+            }
+        }
+        return weaponRowReadiness(snap, InventorySlot::k_arm);
     }
     std::int64_t const charge = toNanos(snap.live.arm.charge_ns);
     std::int64_t const spinup = toNanos(armSpinupNs(snap.live.arm.item));
@@ -180,11 +186,12 @@ Color armPipColor(ArmItem item, weapon::WeaponType arm_weapon) {
     }
 }
 
-std::string weaponRowMagazineText(PlayerState const& snap, std::uint8_t slot) {
-    weapon::WeaponType const weapon = snap.spawn.loadout.weapons[slot];
+std::string weaponRowMagazineText(PlayerState const& snap, InventorySlot slot) {
+    auto const i = static_cast<std::size_t>(slot);
+    weapon::WeaponType const weapon = snap.spawn.loadout.weapons[i];
     if (!hasMagazine(weapon)) return "";
     char text[16];
-    std::snprintf(text, sizeof(text), "%d/%d", snap.live.slots.magazine_rounds[slot],
+    std::snprintf(text, sizeof(text), "%d/%d", snap.live.slots.magazine_rounds[i],
                   magazineRounds(weapon));
     return text;
 }
@@ -198,11 +205,11 @@ std::string hudBarLabel(HudBarStat stat, PlayerState const& snap, SpeedUnit unit
     return label;
 }
 
-std::string weaponRowName(PlayerState const& snap, std::uint8_t slot) {
-    std::string name(weapon::displayName(snap.spawn.loadout.weapons[slot]));
-    bool const large =
-        carrierClass(snap.spawn.suit_type, snap.spawn.loadout.weapons,
-                     static_cast<InventorySlot>(slot)) == weapon::WeaponCategoryType::k_large;
+std::string weaponRowName(PlayerState const& snap, InventorySlot slot) {
+    std::string name(
+        weapon::displayName(snap.spawn.loadout.weapons[static_cast<std::size_t>(slot)]));
+    bool const large = carrierClass(snap.spawn.suit_type, snap.spawn.loadout.weapons, slot) ==
+                       weapon::WeaponCategoryType::k_large;
     // ISSUE 26-09-30-04 "(dumb fire)" cue shows on any latched large-carrier weapon
     if (large && snap.live.look.large_laser_off) name += " (dumb fire)";
     return name;

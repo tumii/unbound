@@ -74,9 +74,9 @@ namespace unbound::render3d {
 ///   depth_bias_constant_factor`) of a ground layer above 0, and the magnitude of a ceiling
 ///   layer's.
 /// \detail Positive: camera3d.hpp's depth convention is reversed Z, near -> 1, far -> 0 with a
-///   GREATER compare (`k_depth_compare_op`, gpu_context.hpp), so a LARGER depth value is nearer
-///   and wins a tied compare -- pulling the biased layer's rasterized depth up is what makes it
-///   draw in front of the near-coincident quad below it at the seam, instead of the two swapping
+///   GREATER compare (`k_depth_compare_op`, depth_convention.hpp), so a LARGER depth value is
+///   nearer and wins a tied compare -- pulling the biased layer's rasterized depth up is what makes
+///   it draw in front of the near-coincident quad below it at the seam, instead of the two swapping
 ///   unpredictably frame to frame. Magnitude follows common depth-bias guidance for a
 ///   floating-point depth buffer (this renderer's `k_depth_format` is D32_FLOAT,
 ///   gpu_context.hpp): the factor multiplies the format's own per-fragment resolvable step, not

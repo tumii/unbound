@@ -1,6 +1,6 @@
 # Buckler half-capsule draw path has no caller
 
 Area: render-3d, tech debt
-Where: `render/entity_renderer.hpp` `EntityRenderer::addTranslucentHalfCapsule` (and its `entity.frag` clip branch and uniforms), `render/entity_visual_tuning.hpp` `k_buckler_shell_inflate_scale`, `animation/buckler_pose.hpp` `bucklerEmitter`, `render/glow_tuning.hpp` `k_glow_buckler_emitter`
+Where: `render/shaders/entity.frag` (the half-space clip branch and the `clip` member of its fragment block), `render/entity_shader_uniforms.hpp` `EntityFragUniforms::clip` and `halfSpaceKeeps` (and their tests), `render/entity_instances.hpp` `EntityInstance` layout
 
-The buckler draws a hemisphere dome and a projector bubble; nothing calls the half-capsule draw, the inflate scale, the emitter sphere or its glow constant any more. Done when they are deleted (or reused by a named caller) and the shader branch with them.
+No draw writes a half-space clip any more: EntityRenderer leaves `clip` zero on every record, so the shader's discard branch never fires. Removing the member shrinks the fragment block (176 to 160 bytes) and the instance record (320 to 304), which entity.vert, tube.vert, entity.frag and the `.spv` (tools/shaders/recompile.sh) must follow together. Done when the branch, the member and `halfSpaceKeeps` are gone and the record layout is restated.

@@ -596,6 +596,20 @@ constexpr void setGrenade(Loadout& loadout, weapon::WeaponType throwable) {
     return std::nullopt;
 }
 
+/// \brief The rank of `slot` among the OCCUPIED non-melee, non-arm slots of `weapons` (1-based):
+///   the `n` with `nthWeaponSlot(weapons, n) == slot`, so the numbered key `n` selects it.
+/// \pre `static_cast<std::size_t>(slot) < k_inventory_slot_count`.
+/// \detail nullopt for the melee slot, the arm slot and an empty slot. Pure, constexpr.
+[[nodiscard]] constexpr std::optional<std::uint8_t> weaponSlotRank(
+    std::array<weapon::WeaponType, k_inventory_slot_count> const& weapons, InventorySlot slot) {
+    auto const target = static_cast<std::uint8_t>(slot);
+    for (std::uint8_t n = 1;; ++n) {
+        std::optional<std::uint8_t> const at = nthWeaponSlot(weapons, n);
+        if (!at.has_value()) return std::nullopt;
+        if (*at == target) return n;
+    }
+}
+
 /// \brief The inventory slot a fresh spawn should have equipped: among `weapons`' OCCUPIED
 ///   non-melee, non-arm positions, the one whose weapon's own catalogue category
 ///   (`weapon::describe(...).category`, the sidearm < small < medium < large ladder `slot.hpp`'s

@@ -2,8 +2,8 @@
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 # The slim pack: every suit from behind and the side, 2 m away, mid detail (--suit-model body), only
-# the melee slot (every suit needs it), shot at 100, at 1280x720 only. Output:
-# <out>/<suit>_<size>/<camera>/.
+# the melee slot (the viewer rejects a loadout without one: validateLoadout), shot at 100, at
+# 1280x720 only. Output: <out>/<suit>_<size>/<camera>/.
 # Correct: a slim rounded slab in the undersuit tone on the back, narrower at the bottom, its top at
 # the trapezius, its front on the lower back; the bottom-row mains behind its lower edge with their
 # tops at belt height; in mesh mode each orb held by one plain stalk into the body.

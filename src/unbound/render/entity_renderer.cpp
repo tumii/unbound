@@ -10,12 +10,12 @@
 #include <stdexcept>
 #include <string>
 
+#include "src/unbound/render/depth_convention.hpp"
 #include "src/unbound/render/entity_frag.spv.h"
 #include "src/unbound/render/entity_instances.hpp"
 #include "src/unbound/render/entity_shader_uniforms.hpp"
 #include "src/unbound/render/entity_vert.spv.h"
 #include "src/unbound/render/entity_vertex.hpp"
-#include "src/unbound/render/gpu_context.hpp"
 #include "src/unbound/render/hemisphere_mesh.hpp"
 #include "src/unbound/render/mail_pattern.hpp"
 #include "src/unbound/render/mesh_view_uniforms.hpp"
@@ -400,7 +400,7 @@ EntityRenderer::EntityRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color
         pipe.rasterizer_state.cull_mode = cull_mode;
         pipe.rasterizer_state.front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
         // Depth: reversed Z (camera3d.hpp), k_depth_compare_op and
-        // k_depth_clear (gpu_context.hpp) -- same convention as the terrain pipeline.
+        // k_depth_clear (depth_convention.hpp) -- same convention as the terrain pipeline.
         // Translucents test against the opaque scene but do NOT write, so
         // overlapping effects blend instead of z-fighting each other out.
         pipe.depth_stencil_state.compare_op = k_depth_compare_op;
@@ -569,25 +569,6 @@ void EntityRenderer::addTranslucentCapsule(int suit_index, Vec3 const& feet_pos_
     addDraw(&m_translucent, m_capsule_meshes[static_cast<std::size_t>(suit_index)], model, model,
             color, glow);
     applyRimFalloff(&m_translucent.back(), center, rim_exponent);
-}
-
-void EntityRenderer::addTranslucentHalfCapsule(int suit_index, Vec3 const& feet_pos_mm,
-                                               double inflate_scale, Vec3 const& pole,
-                                               SDL_FColor const& color, float glow,
-                                               float rim_exponent) {
-    if (suit_index < 0 || suit_index >= k_suit_mesh_count) return;
-    if (!(color.a > 0.0f)) return;
-    Vec3 center = feet_pos_mm;
-    center.z += m_capsule_half_height_mm[static_cast<std::size_t>(suit_index)];
-    Mat4 const model = translation(center) * uniformScale(inflate_scale);
-    addDraw(&m_ghost_shell, m_capsule_meshes[static_cast<std::size_t>(suit_index)], model, model,
-            color, glow);
-    PendingDraw& draw = m_ghost_shell.back();
-    draw.clip[0] = static_cast<float>(pole.x);
-    draw.clip[1] = static_cast<float>(pole.y);
-    draw.clip[2] = static_cast<float>(pole.z);
-    draw.clip[3] = 1.0f;
-    applyRimFalloff(&draw, center, rim_exponent);
 }
 
 void EntityRenderer::addOutlineCapsule(int suit_index, Vec3 const& feet_pos_mm,
@@ -970,7 +951,6 @@ EntityInstance EntityRenderer::drawRecord(PendingDraw const& draw) const {
     frag.view[1] = draw.view[1];
     frag.view[2] = draw.view[2];
     frag.view[3] = skinPatternSwitch(draw.skin);
-    std::memcpy(frag.clip, draw.clip, sizeof(frag.clip));
     applyMeshView(frag, m_mesh_view);
     return record;
 }
