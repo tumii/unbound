@@ -1019,6 +1019,7 @@ void putProjectile(Bytes& b, ProjectileState const& p) {
     putU64(b, p.spawn.owner);
     putU8(b, p.spawn.owner_team);
     putTick(b, p.spawn.spawn_timestamp);
+    putPoint(b, p.spawn.origin);
     putPoint(b, p.live.position);
     putPoint(b, p.live.prev_position);
     putVel(b, p.live.velocity);
@@ -1041,6 +1042,7 @@ ProjectileState getProjectile(Reader& r) {
     p.spawn.owner = r.u64();
     p.spawn.owner_team = checkedTeam(r);
     p.spawn.spawn_timestamp = getTick(r);
+    p.spawn.origin = getPoint(r);
     p.live.position = getPoint(r);
     p.live.prev_position = getPoint(r);
     p.live.velocity = getVel(r);

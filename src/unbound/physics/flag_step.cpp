@@ -213,6 +213,7 @@ ProjectileState flagProjectileFromState(WorldState const& world, std::size_t fla
     projectile.spawn.spawn_timestamp = world.tick;
     projectile.live.position = flag.position + flagCentreOffset();
     projectile.live.prev_position = projectile.live.position;
+    projectile.spawn.origin = projectile.live.position;
     projectile.live.velocity = flag.velocity;
     projectile.spawn.weapon = weapon::WeaponType::k_flag_throw;
     return projectile;

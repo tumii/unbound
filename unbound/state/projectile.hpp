@@ -59,6 +59,13 @@ struct ProjectileSpawn {
     /// team.
     std::uint8_t owner_team = 0;
     TickPoint spawn_timestamp = tickFromNanos(0);
+    /// \brief Where the round entered the world, set once where it is created and never changed:
+    ///   for a fired or thrown round the launch position after launch clearance (the `position` of
+    ///   its FireEvent), for a protector round the turret muzzle (also its FireEvent's
+    ///   `position`), for a thrown flag its first position; for a round a client reconstructs from
+    ///   a `k_fire` event that event's `position`. Carried unchanged by stepProjectile, snapshots
+    ///   and replays. Not read by the simulation.
+    Vec3Point<ExactLength> origin;
     /// The firing weapon's own catalogue row (weapon_table.hpp's weapon::WeaponType), set once at
     /// spawn by spawnFiredProjectile/spawnThrownProjectile/the protector -- the projectile's
     /// identity: its body, impact behavior and payload are the weapon's (projectileBody,

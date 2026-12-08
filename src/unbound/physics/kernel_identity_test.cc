@@ -61,7 +61,7 @@ namespace unbound {
 namespace {
 
 // ISSUE 26-10-25-09 The kernel identity scenario never pulls on an attached rope
-constexpr std::uint64_t k_kernel_identity_hash = 0xee984015f120775cULL;
+constexpr std::uint64_t k_kernel_identity_hash = 0x27f4fc62fcbd707eULL;
 
 constexpr std::uint64_t k_fnv_offset_basis = 0xcbf29ce484222325ULL;
 constexpr std::uint64_t k_fnv_prime = 0x100000001b3ULL;
@@ -485,7 +485,7 @@ TEST(KernelIdentityTest, ScenarioHashMatchesCommittedHash) {
 
 TEST(KernelIdentityTest, ScenarioHashIsReproducible) { EXPECT_EQ(run().hash, run().hash); }
 
-constexpr std::uint64_t k_ski_lock_identity_hash = 0xeab0b9a4ca1916aaULL;
+constexpr std::uint64_t k_ski_lock_identity_hash = 0xfb37eaff72c91d7aULL;
 
 constexpr std::array<suit::SuitType, 3> k_ski_suits = {
     suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};

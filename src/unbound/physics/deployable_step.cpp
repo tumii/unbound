@@ -79,6 +79,7 @@ ProjectileState protectorRound(DeployableState const& turret, Vec3<double> const
     fired.live.position = toExactPointMm(center.x + dir.x * muzzle_mm, center.y + dir.y * muzzle_mm,
                                          center.z + dir.z * muzzle_mm);
     fired.live.prev_position = fired.live.position;
+    fired.spawn.origin = fired.live.position;
     Vec3<double> const velocity_mm_s = dir * launchSpeedMmPerSecond(spec.type);
     fired.live.velocity =
         Vec3<ExactSpeed>{static_cast<Millimeters>(std::llround(velocity_mm_s.x)) * (mm / s),
