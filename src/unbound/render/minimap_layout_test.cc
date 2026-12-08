@@ -276,7 +276,8 @@ TEST(MinimapHeadingDirectionTest, YawPathAndVelocityPathAgreeForTheSameWorldDire
 // overviewToScreen mapping the viewer's other symbols use (see minimapHeadingDirection's own
 // \detail). Checked as the "visual" angle atan2(-(dy_screen), dx_screen) -- positive means
 // counter-clockwise from due right, the ordinary way a human reads a turn on screen -- strictly
-// increasing across a swept quarter turn.
+// increasing across a swept left turn whose yaws all lie within (0, pi/2). Each heading direction
+// is scaled to an explicit world offset so overviewToScreen has a real distance to map.
 TEST(MinimapHeadingDirectionTest, LeftTurnSweepsCounterClockwiseOnceMappedToScreen) {
     OverviewView view;
     view.left = 0.0f;
@@ -289,12 +290,10 @@ TEST(MinimapHeadingDirectionTest, LeftTurnSweepsCounterClockwiseOnceMappedToScre
     OverviewScreenPoint const centre = overviewToScreen(view, 0.0, 0.0);
 
     OverviewAgent const agent = makeOverviewAgent();
-    std::vector<double> const yaws = {0.0, 0.4, 0.9,
-                                      1.4};  // a swept left turn, all within (0, pi/2)
+    std::vector<double> const yaws = {0.0, 0.4, 0.9, 1.4};
     double last_visual_angle = -1e9;
     for (double const yaw : yaws) {
         std::pair<double, double> const dir = minimapHeadingDirection(agent, yaw);
-        // Scaled to an explicit world offset so overviewToScreen has a real distance to map.
         OverviewScreenPoint const p = overviewToScreen(view, dir.first * 100.0, dir.second * 100.0);
         double const visual_angle =
             std::atan2(-(static_cast<double>(p.y) - centre.y), static_cast<double>(p.x) - centre.x);
@@ -408,8 +407,6 @@ std::pair<double, double> worldDirection(MinimapFovRay const& ray) {
     return {dx / len, dy / len};
 }
 
-constexpr double k_pi = 3.14159265358979323846;
-
 TEST(MinimapFovRaysTest, RaysSpanInnerToOuterRadius) {
     for (FovCase const& c : fovCases()) {
         auto const rays = minimapFovRays(c.heading_x, c.heading_y, c.fov_deg, 5.0f, 20.0f);
@@ -425,7 +422,7 @@ TEST(MinimapFovRaysTest, AngleBetweenRaysIsTheFov) {
         auto const rays = minimapFovRays(c.heading_x, c.heading_y, c.fov_deg, 5.0f, 20.0f);
         auto const [ax, ay] = worldDirection(rays[0]);
         auto const [bx, by] = worldDirection(rays[1]);
-        double const angle_deg = std::acos(ax * bx + ay * by) * 180.0 / k_pi;
+        double const angle_deg = std::acos(ax * bx + ay * by) * 180.0 / std::numbers::pi;
         EXPECT_NEAR(angle_deg, c.fov_deg, 1e-3);
     }
 }

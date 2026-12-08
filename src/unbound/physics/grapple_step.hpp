@@ -221,7 +221,7 @@ void applyGrappleTethers(WorldState* next, GameMap const& map, SolidSet solids, 
 ///   A touch clears the rope (with the arm floor, as `advanceGrappleHook`). Owner, team and
 ///   friendly fire are not consulted: the rope owner's own rounds cut it. Rubber, shockwave and
 ///   flag rounds never cut.
-/// \todo ISSUE 26-10-25-10 Grapple rope test and contract gaps
+/// \todo ISSUE 26-10-25-10 Grapple rope: owner-end cut rule
 void cutRopesByDamage(WorldState* next, GameMap const& map);
 
 }  // namespace unbound

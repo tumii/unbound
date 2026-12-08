@@ -743,19 +743,19 @@ struct SceneScript {
 ///   required"`, `"unknown --camera 'sideways'"`, `"switch: slot 9 is out of range (0..4)"`, an
 ///   unknown `--agent` key, an out-of-range `--agent` `team`/`loadout`/`flag`, a `<i>:`/`aim_at`
 ///   target naming an agent that doesn't exist by the END of parsing, a malformed `--spawn-xy`, a
-///   negative `--until`, `--verify-determinism` together with `--trace -` (the two runs would
-///   interleave on stdout), `--digest -` together with `--trace -` (`"--digest - and --trace -
-///   both write stdout"`, checked after the whole argv in either order), the `aim_lead` errors in
-///   the order the parser meets them (not 2 or 3 tokens: `"aim_lead needs a target agent
-///   index"`; a target that is not a decimal integer >= 0: `"aim_lead: invalid target '<v>'"`; a
-///   lag that is not a decimal integer in `[0, k_scene_aim_lag_max_ms]`: `"aim_lead: invalid lag
-///   '<v>'"`; by the END of parsing a target outside `0..agents.size()-1`: `"aim_lead: agent <i>
-///   does not exist"`, and a target equal to the acting agent: `"aim_lead: agent <i> aims at
-///   itself"`), a `--predict` value that is not an integer (`"invalid --predict
-///   '<v>'"`), a repeated `--predict` (`"--predict given twice"`), or a `--predict` index naming no
-///   agent by the END of parsing, i.e. outside `0..agents.size()-1` (`"--predict: agent <i> does
-///   not exist"`)). Pure: no filesystem access (`--out`/`--trace`'s values are stored as-is, never
-///   created or checked here).
+///   negative `--until`, a `--fov` that is not a number in (0, 180) (`"invalid --fov '<v>'"`),
+///   `--verify-determinism` together with `--trace -` (the two runs would interleave on stdout),
+///   `--digest -` together with `--trace -` (`"--digest - and --trace - both write stdout"`,
+///   checked after the whole argv in either order), the `aim_lead` errors in the order the parser
+///   meets them (not 2 or 3 tokens: `"aim_lead needs a target agent index"`; a target that is not a
+///   decimal integer >= 0: `"aim_lead: invalid target '<v>'"`; a lag that is not a decimal integer
+///   in `[0, k_scene_aim_lag_max_ms]`: `"aim_lead: invalid lag '<v>'"`; by the END of parsing a
+///   target outside `0..agents.size()-1`: `"aim_lead: agent <i> does not exist"`, and a target
+///   equal to the acting agent: `"aim_lead: agent <i> aims at itself"`), a `--predict` value that
+///   is not an integer (`"invalid --predict '<v>'"`), a repeated `--predict` (`"--predict given
+///   twice"`), or a `--predict` index naming no agent by the END of parsing, i.e. outside
+///   `0..agents.size()-1` (`"--predict: agent <i> does not exist"`)). Pure: no filesystem access
+///   (`--out`/`--trace`'s values are stored as-is, never created or checked here).
 /// \detail A value flag (`--digest`, `--trace`, `--until`, and every other flag documented with a
 ///   value) as the last argument fails with `"'<flag>' needs a value"`, <flag> as typed.
 /// \pre None -- every input, including an empty `args`, either parses (using every default) or

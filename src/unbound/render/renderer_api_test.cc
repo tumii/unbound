@@ -154,4 +154,16 @@ TEST(SceneAgentColorsTest, ANulloptViewerIdNeverClaimsAbsentIdZero) {
                           unbound::renderAgentColorsOf(unbound::paletteTeam(palette, 2))));
 }
 
+TEST(HudOverlaysHiddenTest, HidesForAModalOrAnOverlayFreePictureOnly) {
+    unbound::HudState hud;
+    EXPECT_FALSE(unbound::hudOverlaysHidden(hud));
+
+    hud.modal_open = true;
+    EXPECT_TRUE(unbound::hudOverlaysHidden(hud));
+
+    hud.modal_open = false;
+    hud.overlays_hidden = true;
+    EXPECT_TRUE(unbound::hudOverlaysHidden(hud));
+}
+
 }  // namespace

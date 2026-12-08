@@ -101,6 +101,8 @@ struct FlagProjectionPoint {
 /// \brief `points` (a convex polygon, in order) clipped to the half-plane `signed_distance(p) >=
 ///   0`, cutting each edge that crosses it at the zero of the linear interpolation between its
 ///   two endpoints' own distances -- one Sutherland-Hodgman pass. Empty in, empty out.
+/// \pre `points` is convex and ordered (either winding); `signed_distance` is affine in the
+///   point, so the half-plane boundary is a line.
 template <typename DistanceFn>
 [[nodiscard]] inline std::vector<FlagProjectionPoint> clipConvexPolygon(
     std::vector<FlagProjectionPoint> const& points, DistanceFn signed_distance) {
@@ -124,6 +126,7 @@ template <typename DistanceFn>
 }
 
 /// \brief The shoelace area of `points` (a simple polygon, in order); 0 for fewer than 3 points.
+/// \pre `points` is a simple (non-self-intersecting) polygon, ordered (either winding).
 [[nodiscard]] inline double convexPolygonArea(std::vector<FlagProjectionPoint> const& points) {
     if (points.size() < 3) return 0.0;
     double area = 0.0;
@@ -147,7 +150,8 @@ inline constexpr double k_patch_projection_near_mm = 1.0;
 ///   and world up), clip to the camera's own near plane and then to the frame's own normalized
 ///   device square, and divide the clipped polygon's own area by the frame's (4 in normalized
 ///   device units, [-1, 1] on each axis). 0 when the clip leaves fewer than 3 points (e.g. the
-///   whole patch behind the camera). In [0, 1].
+///   whole patch behind the camera). In [0, 1]. Allocates scratch polygons on every call: a
+///   metric for tests and tools, not for a per-frame render path.
 /// \pre `fov_h_deg` in (0, 180); `aspect > 0`.
 /// \detail `pose` is given, so sweeping `pitch_rad` here moves the camera over a fixed patch (the
 ///   carried idle flag's pose depends on the holder's heading only, not on pitch).

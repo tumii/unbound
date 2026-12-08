@@ -45,4 +45,11 @@ inline constexpr int k_heightfield_refine_iterations = 20;
 [[nodiscard]] HeightfieldHit intersectRayWithHeightfield(Ray const& ray, GameMap const& map,
                                                          double max_distance_mm, double step_mm);
 
+/// \brief The aim point of `ray` over `map`: `intersectRayWithHeightfield(ray, map,
+///   max_distance_mm, step_mm).point` when that hits, else the point `max_distance_mm` from
+///   `ray.origin` along the normalized `ray.direction`. The crosshair pick-or-far-point rule.
+/// \pre `ray.direction` is non-zero; `max_distance_mm > 0`.
+[[nodiscard]] Vec3 heightfieldHitOrFarPoint(Ray const& ray, GameMap const& map,
+                                            double max_distance_mm, double step_mm);
+
 }  // namespace unbound::render3d

@@ -74,13 +74,12 @@ struct SkiDishShape {
 /// \brief `shown` moved toward `target` over `elapsed_ns` of presentation time, in the plane
 ///   perpendicular to `up`; `lift_mm` blends like the radii.
 /// \pre `up` is a unit vector; both radii of both shapes are positive.
-/// \detail share = -expm1(-elapsed_ns / k_ski_dish_shape_time_constant_ns). Radii and `lift_mm`:
-/// shown +
-///   (target - shown) * share. Axis: both axes projected into the plane perpendicular to `up`
-///   and normalized; the target axis is negated when its dot with the shown axis is negative; the
-///   result is the shown axis rotated about `up` toward it by share times the angle between them
-///   (unit, perpendicular to `up`), so axes more than 90 degrees apart turn the short way through
-///   the sign flip. By case:
+/// \detail share = -expm1(-elapsed_ns / k_ski_dish_shape_time_constant_ns). Radii and
+///   `lift_mm`: shown + (target - shown) * share. Axis: both axes projected into the plane
+///   perpendicular to `up` and normalized; the target axis is negated when its dot with the shown
+///   axis is negative; the result is the shown axis rotated about `up` toward it by share times the
+///   angle between them (unit, perpendicular to `up`), so axes more than 90 degrees apart turn the
+///   short way through the sign flip. By case:
 ///   - elapsed_ns <= 0: `shown` with its axis projected.
 ///   - elapsed_ns >= k_ski_dish_shape_snap_ns: `target` with its axis projected.
 ///   - `shown`'s axis parallel to `up` (projection shorter than 1e-6): `target` with its axis

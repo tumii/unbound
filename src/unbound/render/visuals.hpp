@@ -97,12 +97,11 @@ inline constexpr SDL_FColor colorForProjectile(weapon::WeaponType fired_by) {
 
 // --- Weapon box palette ----------------------------------------------------
 
-/// \brief The weapon box's colour per `weapon::WeaponType` -- also the HUD reload bar's and the
-/// melee
-///   swing trail's colour for that weapon: `weapon::color(type)`, the same colour its rounds fly in
-///   (the sword light grey, the shock baton cyan, the speed lance white, a disc launcher blue, a
-///   shuriken launcher white-blue). Size reads from the box silhouette (//unbound/modelling:weapon
-///   `weaponBoxHalfExtents`).
+/// \brief The weapon box's colour per `weapon::WeaponType` -- also the HUD reload bar's and
+///   the melee swing trail's colour for that weapon: `weapon::color(type)`, the same colour its
+///   rounds fly in (the sword light grey, the shock baton cyan, the speed lance white, a disc
+///   launcher blue, a shuriken launcher white-blue). Size reads from the box silhouette
+///   (//unbound/modelling:weapon `weaponBoxHalfExtents`).
 [[nodiscard]] inline constexpr SDL_FColor weaponColor(weapon::WeaponType type) {
     return colorForProjectile(type);
 }
@@ -480,9 +479,8 @@ inline constexpr double k_mine_core_cap_half_thickness_mm = 8.0;
 /// \brief How long a mine flashes k_mine_alert_color right after arming -- engineering value,
 ///   "blink red once".
 inline constexpr std::int64_t k_mine_arm_flash_ns = 200'000'000;
-/// \brief The alert blink's full period (ns): red for its first half, the payload colour for its
-/// second
-///   -- engineering value, a 4Hz blink ("blinking red repeatedly").
+/// \brief The alert blink's full period (ns): red for its first half, the payload colour for
+///   its second -- engineering value, a 4Hz blink ("blinking red repeatedly").
 inline constexpr std::int64_t k_mine_alert_blink_period_ns = 250'000'000;
 
 /// \brief Whether a `k_mine` deployable shows `k_mine_alert_color` at `sim_now_ns`: while

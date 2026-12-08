@@ -184,17 +184,16 @@ namespace detail {
 ///   `state.live.arm.item == k_weapon` (arm slot occupied, weapon `w`) or `k_grapple` (`w =
 ///   k_grapple`): `segment_count 2`, the joints of `armReadyPose(state, aim, +1, w, tau,
 ///   motion).joint` (arm_ready_pose.hpp), `tau` as on `armWeaponBoxPose`
-///   (`detail::armSlotReadyProgress(state, presentation, now)`, or `grappleReadyWeight(state)` for
-///   the
-///   grapple), so the arm and `armWeaponBoxPose`'s gun are one ready pose. At `tau == 0` the arm is
-///   exactly the hang's forward kinematics `armForward(R, Q, armKeyframeDirections(k_weapon_idle,
-///   suit, +1), {l, l}, 2)` (its effector the hanging gun's claw anchor), at `tau == 1` the drawn
-///   pose (`railArmSolve` with the claws at the gun's grip slide `railGripSlide`, clamped into
-///   the comfortable reach, the elbow toward the hold's pole, `railArmHoldHint`), and in between
-///   the effector follows the eased Bezier through the suit's via with the claws on the gun's rail
-///   (`armReadySolve`). The settled ends are the layout's poses (animation/arm_layout.hpp:
-///   `armLayoutDrawn` and `armLayoutHang` in the model frame); the path's clearance is measured,
-///   not met; see `armReadyViolations`.
+///   (`detail::armSlotReadyProgress(state, presentation, now)`, or `grappleReadyWeight(state)`
+///   for the grapple), so the arm and `armWeaponBoxPose`'s gun are one ready pose. At `tau == 0`
+///   the arm is exactly the hang's forward kinematics `armForward(R, Q,
+///   armKeyframeDirections(k_weapon_idle, suit, +1), {l, l}, 2)` (its effector the hanging gun's
+///   claw anchor), at `tau == 1` the drawn pose (`railArmSolve` with the claws at the gun's grip
+///   slide `railGripSlide`, clamped into the comfortable reach, the elbow toward the hold's pole,
+///   `railArmHoldHint`), and in between the effector follows the eased Bezier through the suit's
+///   via with the claws on the gun's rail (`armReadySolve`). The settled ends are the layout's
+///   poses (animation/arm_layout.hpp: `armLayoutDrawn` and `armLayoutHang` in the model frame); the
+///   path's clearance is measured, not met; see `armReadyViolations`.
 ///
 ///   Override. When `motion.utility_arm` is set and the arm has three segments (every item but
 ///   `k_weapon` and `k_grapple`), the result is `armForward(R, Q, {motion.utility_arm->segment},

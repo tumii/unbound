@@ -1645,12 +1645,16 @@ unbound::render3d::Vec3 grappleLauncherFront(unbound::PlayerState const& state,
                                    front.z.numerical_value_in(unbound::mm)};
 }
 
-void addGrappleLine(unbound::render3d::EntityRenderer& entity_renderer,
-                    unbound::PlayerState const& state, unbound::GameMap const& map,
-                    unbound::AgentPresentation const& presentation, unbound::WeaponAim const& aim,
-                    unbound::TickPoint now, unbound::BodyMotion const& motion,
-                    unbound::render3d::Vec3 const& camera_pos_mm, double viewport_px_per_radian) {
-    if (state.live.grapple.phase == unbound::GrapplePhase::k_idle) return;
+namespace {
+
+/// \brief The polyline `addGrappleLine` draws for `state`'s rope: `grappleRopeGeometry` of the
+///   rope path from the launcher muzzle to the anchor, starting at the drawn launcher front.
+unbound::GrappleRope drawnGrappleRope(unbound::PlayerState const& state,
+                                      unbound::GameMap const& map,
+                                      unbound::AgentPresentation const& presentation,
+                                      unbound::WeaponAim const& aim, unbound::TickPoint now,
+                                      unbound::BodyMotion const& motion) {
+    if (state.live.grapple.phase == unbound::GrapplePhase::k_idle) return {};
     unbound::Vec3<unbound::Length> const muzzle = unbound::grappleMuzzlePoint(state, aim.frame);
     unbound::Vec3<double> const owner_end_mm{muzzle.x.numerical_value_in(unbound::mm),
                                              muzzle.y.numerical_value_in(unbound::mm),
@@ -1664,7 +1668,47 @@ void addGrappleLine(unbound::render3d::EntityRenderer& entity_renderer,
         static_cast<double>(state.live.grapple.anchor.z.numerical_value_in(unbound::mm))};
     unbound::RopePath const path =
         unbound::ropePath(state.live.grapple, owner_end_mm, anchor_mm, map.structures);
-    unbound::GrappleRope const rope = unbound::grappleRopeGeometry(state, path.points_mm, hand_mm);
+    return unbound::grappleRopeGeometry(state, path.points_mm, hand_mm);
+}
+
+/// \brief `grappleHookHead` of the already drawn polyline `rope`.
+std::optional<GrappleHookHead> hookHeadOf(unbound::GrapplePhase phase,
+                                          unbound::GrappleRope const& rope,
+                                          unbound::render3d::Vec3 const& camera_pos_mm,
+                                          double viewport_px_per_radian) {
+    bool const hook_out =
+        phase == unbound::GrapplePhase::k_flying || phase == unbound::GrapplePhase::k_attached;
+    if (!hook_out || rope.points_mm.size() < 2) return std::nullopt;
+    unbound::render3d::Vec3 const hook = toRenderVec3(rope.points_mm.back());
+    double const hook_camera_distance_mm = unbound::render3d::length(
+        {camera_pos_mm.x - hook.x, camera_pos_mm.y - hook.y, camera_pos_mm.z - hook.z});
+    double const hook_body_radius_mm =
+        unbound::weapon::describe(unbound::weapon::ProjectileType::k_grapple_hook)
+            .radius.numerical_value_in(unbound::mm);
+    double const hook_radius_mm =
+        std::max(hook_body_radius_mm, hook_camera_distance_mm * (k_grapple_hook_target_px * 0.5) /
+                                          viewport_px_per_radian);
+    return GrappleHookHead{.center_mm = hook, .radius_mm = hook_radius_mm};
+}
+
+}  // namespace
+
+std::optional<GrappleHookHead> grappleHookHead(
+    unbound::PlayerState const& state, unbound::GameMap const& map,
+    unbound::AgentPresentation const& presentation, unbound::WeaponAim const& aim,
+    unbound::TickPoint now, unbound::BodyMotion const& motion,
+    unbound::render3d::Vec3 const& camera_pos_mm, double viewport_px_per_radian) {
+    return hookHeadOf(state.live.grapple.phase,
+                      drawnGrappleRope(state, map, presentation, aim, now, motion), camera_pos_mm,
+                      viewport_px_per_radian);
+}
+
+void addGrappleLine(unbound::render3d::EntityRenderer& entity_renderer,
+                    unbound::PlayerState const& state, unbound::GameMap const& map,
+                    unbound::AgentPresentation const& presentation, unbound::WeaponAim const& aim,
+                    unbound::TickPoint now, unbound::BodyMotion const& motion,
+                    unbound::render3d::Vec3 const& camera_pos_mm, double viewport_px_per_radian) {
+    unbound::GrappleRope const rope = drawnGrappleRope(state, map, presentation, aim, now, motion);
     if (rope.points_mm.size() < 2) return;
 
     SDL_FColor const color = k_grapple_line_color;
@@ -1730,16 +1774,10 @@ void addGrappleLine(unbound::render3d::EntityRenderer& entity_renderer,
         }
     }
 
-    if (!launcher_leg_unpushed) return;
-    unbound::render3d::Vec3 const hook = toRenderVec3(rope.points_mm.back());
-    double const hook_camera_distance_mm = camera_distance(hook);
-    double const hook_body_radius_mm =
-        unbound::weapon::describe(unbound::weapon::ProjectileType::k_grapple_hook)
-            .radius.numerical_value_in(unbound::mm);
-    double const hook_radius_mm =
-        std::max(hook_body_radius_mm, hook_camera_distance_mm * (k_grapple_hook_target_px * 0.5) /
-                                          viewport_px_per_radian);
-    entity_renderer.addSphere(hook, hook_radius_mm, k_grapple_hook_color);
+    if (std::optional<GrappleHookHead> const head =
+            hookHeadOf(phase, rope, camera_pos_mm, viewport_px_per_radian)) {
+        entity_renderer.addSphere(head->center_mm, head->radius_mm, k_grapple_hook_color);
+    }
 }
 
 void addTrajectoryTube(unbound::render3d::EntityRenderer& entity_renderer,

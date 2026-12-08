@@ -146,6 +146,40 @@ cc_library(
     ],
 )
 
+# The player's own crosshair aim while debug spectate shows another camera.
+cc_library(
+    name = "own_look_aim",
+    srcs = ["own_look_aim.cpp"],
+    hdrs = ["own_look_aim.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/render:camera3d",
+        "//src/unbound/render:heightfield_pick",
+        "//src/unbound/render:view_tuning",
+        "//src/unbound/world:map_data",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
+    ],
+)
+
+cc_test(
+    name = "own_look_aim_test",
+    srcs = ["own_look_aim_test.cc"],
+    deps = [
+        ":own_look_aim",
+        "//src/unbound/render:view_tuning",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # A side's knowledge stepped on its own thread (the knowledge worker).
 cc_library(
     name = "knowledge_worker",
@@ -1121,6 +1155,7 @@ cc_binary(
         ":config_menu",
         ":knowledge_worker",
         ":overlays_worker",
+        ":own_look_aim",
         ":world_overlays",
         ":local_knowledge",
         "//src/unbound/replay:time_remap",
@@ -1181,8 +1216,6 @@ cc_binary(
         "//src/unbound/platform:paths",
         "//src/unbound/platform:process",
         "//src/unbound/render:api",
-        "//src/unbound/render:camera3d",
-        "//src/unbound/render:heightfield_pick",
         "//src/unbound/render:hud_common",
         "//src/unbound/render:hud_element_style",
         "//src/unbound/render:hud_layout",
@@ -1231,7 +1264,6 @@ cc_binary(
         "//unbound/game:bot_name",
         "//unbound/kinematics:suit",
         "//unbound/kinematics:tuning",
-        "//unbound/kinematics:weapon_pose",
         "//unbound/state:agent",
         "//unbound/state:agent_identity",
         "//unbound/state:controls",

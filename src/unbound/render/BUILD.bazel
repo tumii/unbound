@@ -869,6 +869,7 @@ cc_test(
         "//src/unbound/animation:tube_switch",
         "//src/unbound/animation:weapon",
         "//src/unbound/animation:weapon_progress",
+        "//src/unbound/world:map_data",
         "//unbound/common:enum",
         "//unbound/common:suit",
         "//unbound/common:units",
