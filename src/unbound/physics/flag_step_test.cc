@@ -4256,5 +4256,72 @@ TEST(StepWorldFlagIntegrationTest, TwoMercAgentsPassAMercFlagByDeathWithoutItGoi
     EXPECT_EQ(second->live.arm.item, ArmItem::k_flag);
 }
 
+// --- unearthPlantedFlags under map cover ---
+
+// A flag planted at (1000, 0, 0) on a flat floor; a box wall across x = 500, taller than the pole.
+Vec3Point<ExactLength> coverFlagBase() { return pointAt(1000.0, 0.0, 0.0); }
+
+GameMap floorWithWallBeforeTheFlag() {
+    GameMap map = flatFloor();
+    StructurePrimitive wall;
+    wall.kind = StructureKind::k_box;
+    wall.center_x_mm = 500.0;
+    wall.half_x_mm = 50.0;
+    wall.half_y_mm = 4000.0;
+    wall.half_z_mm = 0.5 * k_flag_pole_height_mm.numerical_value_in(mm) + 1000.0;
+    wall.center_z_mm = wall.half_z_mm;
+    map.structures.push_back(wall);
+    return map;
+}
+
+TEST(UnearthPlantedFlagsCoverTest, ALaunchingBlastInTheOpenActsAsWithoutACoverMap) {
+    Vec3Point<ExactLength> const base = coverFlagBase();
+    GameMap const open = flatFloor();
+    std::vector<ExplosionEvent> const blast{blastAt(pointAt(0.0, 0.0, 0.0), 11)};
+    WorldState with = plantedFlagWorld(base, 3);
+    WorldState without = with;
+    unearthPlantedFlags(&without, blast);
+    unearthPlantedFlags(&with, blast, {}, &open);
+    ASSERT_EQ(without.flags[0].live.phase, FlagPhase::k_flying) << "setup: the blast launches";
+    EXPECT_EQ(with.flags[0].live.phase, without.flags[0].live.phase);
+    EXPECT_EQ(with.flags[0].live.velocity.x, without.flags[0].live.velocity.x);
+    EXPECT_EQ(with.flags[0].live.velocity.y, without.flags[0].live.velocity.y);
+    EXPECT_EQ(with.flags[0].live.velocity.z, without.flags[0].live.velocity.z);
+    EXPECT_EQ(with.flags[0].live.launches, without.flags[0].live.launches);
+    ASSERT_EQ(with.projectiles.size(), without.projectiles.size());
+    ASSERT_EQ(with.projectiles.size(), 1u);
+    EXPECT_EQ(with.projectiles[0].spawn.owner, without.projectiles[0].spawn.owner);
+}
+
+TEST(UnearthPlantedFlagsCoverTest, TheSameBlastBehindAWallTallerThanThePoleLeavesItPlanted) {
+    Vec3Point<ExactLength> const base = coverFlagBase();
+    GameMap const walled = floorWithWallBeforeTheFlag();
+    std::vector<ExplosionEvent> const blast{blastAt(pointAt(0.0, 0.0, 0.0), 11)};
+    WorldState open_world = plantedFlagWorld(base, 3);
+    unearthPlantedFlags(&open_world, blast);
+    ASSERT_EQ(open_world.flags[0].live.phase, FlagPhase::k_flying) << "setup: launches uncovered";
+
+    WorldState world = plantedFlagWorld(base, 3);
+    WorldState const before = world;
+    unearthPlantedFlags(&world, blast, {}, &walled);
+    EXPECT_EQ(world.flags[0].live.phase, FlagPhase::k_dropped);
+    EXPECT_EQ(world.flags[0].live.launches, before.flags[0].live.launches);
+    EXPECT_TRUE(world.projectiles.empty());
+}
+
+TEST(UnearthPlantedFlagsCoverTest, AFullyCoveredFirstEventDoesNotNameTheOwner) {
+    Vec3Point<ExactLength> const base = coverFlagBase();
+    GameMap const walled = floorWithWallBeforeTheFlag();
+    // Owner 11 behind the wall, owner 12 one metre out on the open side.
+    std::vector<ExplosionEvent> const events{blastAt(pointAt(0.0, 0.0, 0.0), 11),
+                                             blastAt(pointAt(2000.0, 0.0, 0.0), 12)};
+    WorldState world = plantedFlagWorld(base, 3);
+    unearthPlantedFlags(&world, events, {}, &walled);
+    ASSERT_EQ(world.flags[0].live.phase, FlagPhase::k_flying);
+    ProjectileState const* p = findProjectile(world, flagProjectileId(0, 4));
+    ASSERT_NE(p, nullptr);
+    EXPECT_EQ(p->spawn.owner, 12u);
+}
+
 }  // namespace
 }  // namespace unbound

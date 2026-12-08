@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "src/unbound/physics/explosion.hpp"
+#include "src/unbound/physics/flag_hit_volume.hpp"
 #include "src/unbound/world/flat_map.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -23,6 +24,7 @@
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/damage.hpp"
+#include "unbound/game/flag.hpp"
 #include "unbound/game/shield.hpp"
 #include "unbound/game/shock.hpp"
 #include "unbound/kinematics/explosion.hpp"
@@ -296,6 +298,16 @@ ProjectileState freeRoundAt(weapon::WeaponType w, double x, double z, std::uint6
     return p;
 }
 
+V mmV(Vec3<Length> const& v) {
+    return V{v.x.numerical_value_in(mm), v.y.numerical_value_in(mm), v.z.numerical_value_in(mm)};
+}
+
+// The cover column applyExplosionForce documents for a flag round.
+CoverColumn flagColumnOf(ProjectileState const& p) {
+    Vec3Point<ExactLength> const b = flagPoleBaseOf(p.live.position);
+    return flagCoverColumn(Vec3<Length>{Length{b.x}, Length{b.y}, Length{b.z}});
+}
+
 // A wall halfway to the target, wider and taller than any column.
 GameMap walledAt(double x) { return floorWith({wallBox(x, 0, 50, 3000, 0, 4000)}); }
 
@@ -443,7 +455,7 @@ TEST(ApplyExplosionForceCoverTest, ExposedDeployableBesideACoveredOneTakesItsUnc
     EXPECT_EQ(got.deployables[0].live.hitpoints, open.deployables[0].live.hitpoints);
 }
 
-TEST(ApplyExplosionForceCoverTest, FreeRoundsAndFlagsBehindAWallArePushedAsWithoutCover) {
+TEST(ApplyExplosionForceCoverTest, FreeRoundsAndFlagsBehindAWallKeepTheirVelocity) {
     double const x = targetX(k_explosive);
     ASSERT_GT(x, 1200.0);
     GameMap const walled = walledAt(x / 2.0);
@@ -453,16 +465,227 @@ TEST(ApplyExplosionForceCoverTest, FreeRoundsAndFlagsBehindAWallArePushedAsWitho
     std::vector<ProjectileState> const rounds = {
         freeRoundAt(referenceWeapon(weapon::ProjectileType::k_ball), x, 500, 1),
         freeRoundAt(weapon::WeaponType::k_flag_throw, x, flag_r, 2)};
+    ASSERT_FALSE(blastLineClear(walled, V{0, 0, k_blast_z_mm}, V{x, 0, 500}))
+        << "setup: the wall blocks the ball's line";
+    ASSERT_DOUBLE_EQ(blastCoverage(walled, V{0, 0, k_blast_z_mm}, flagColumnOf(rounds[1])), 0.0)
+        << "setup: the wall hides the whole pole";
     Outcome const open = blast(k_explosive, far_agent, nullptr, rounds);
     Outcome const got = blast(k_explosive, far_agent, &walled, rounds);
     for (std::size_t i = 0; i < rounds.size(); ++i) {
         SCOPED_TRACE(i);
         V const v_open = velocityOf(open.projectiles[i].live.velocity);
         ASSERT_GT(std::abs(v_open.x) + std::abs(v_open.z), 0.0) << "setup: the round is pushed";
-        EXPECT_EQ(got.projectiles[i].live.velocity.x, open.projectiles[i].live.velocity.x);
-        EXPECT_EQ(got.projectiles[i].live.velocity.y, open.projectiles[i].live.velocity.y);
-        EXPECT_EQ(got.projectiles[i].live.velocity.z, open.projectiles[i].live.velocity.z);
+        EXPECT_EQ(got.projectiles[i].live.velocity.x, rounds[i].live.velocity.x);
+        EXPECT_EQ(got.projectiles[i].live.velocity.y, rounds[i].live.velocity.y);
+        EXPECT_EQ(got.projectiles[i].live.velocity.z, rounds[i].live.velocity.z);
     }
+}
+
+// --- blastLineClear ---------------------------------------------------------------------------
+
+namespace {
+
+// A slab of `thickness` mm across x = 1500, crossed square-on by a level line along +x.
+GameMap slabOf(double thickness) {
+    return floorWith({wallBox(1500, 0, 0.5 * thickness, 2000, 0, 3000)});
+}
+
+bool lineClearBothWays(GameMap const& map, V const& a, V const& b) {
+    bool const ab = blastLineClear(map, a, b);
+    EXPECT_EQ(ab, blastLineClear(map, b, a)) << "blastLineClear is symmetric";
+    return ab;
+}
+
+}  // namespace
+
+TEST(BlastLineClearTest, OpenLineIsClear) {
+    EXPECT_TRUE(lineClearBothWays(flatGroundMap(), V{0, 0, 1000}, V{k_col_x, 300, 800}));
+}
+
+TEST(BlastLineClearTest, ThickWallAcrossTheLineBlocks) {
+    GameMap const map = slabOf(3.0 * k_cover_min_solid_mm);
+    EXPECT_FALSE(lineClearBothWays(map, V{0, 0, 1000}, V{k_col_x, 0, 1000}));
+}
+
+TEST(BlastLineClearTest, SlabJustThinnerThanTheThresholdIsClearAndJustThickerBlocks) {
+    V const a{0, 0, 1000};
+    V const b{k_col_x, 0, 1000};
+    EXPECT_TRUE(lineClearBothWays(slabOf(k_cover_min_solid_mm - 1.0), a, b));
+    EXPECT_FALSE(lineClearBothWays(slabOf(k_cover_min_solid_mm + 1.0), a, b));
+}
+
+TEST(BlastLineClearTest, CentreSeatedInTheFloorRisingStraightUpIsClear) {
+    EXPECT_TRUE(lineClearBothWays(flatGroundMap(), V{100, 0, -2}, V{100, 0, 2000}));
+}
+
+TEST(BlastLineClearTest, CentreEqualToThePointIsClear) {
+    GameMap const map = slabOf(3.0 * k_cover_min_solid_mm);
+    EXPECT_TRUE(blastLineClear(map, V{0, 0, 1000}, V{0, 0, 1000}));
+    // Even a point inside the wall itself.
+    EXPECT_TRUE(blastLineClear(map, V{1500, 0, 1000}, V{1500, 0, 1000}));
+}
+
+TEST(BlastLineClearTest, BlastCoverageCountsTheClearLinesOverItsNinePoints) {
+    // A pillar hiding the middle lines and a low wall hiding the bottom row.
+    GameMap const map =
+        floorWith({wallBox(1500, 0, 100, 40, 0, 3000), wallBox(2000, 0, 50, 2000, 0, 500)});
+    V const centre{0, 0, 1500};
+    CoverColumn const col = columnAt(k_col_x);
+    // The documented points, with u = (0, 1, 0) for a column straight along +x.
+    int clear = 0;
+    for (int i = 0; i < 3; ++i) {
+        for (int j = 0; j < 3; ++j) {
+            V const p{col.bottom_mm.x, (j - 1) * col.half_width_mm,
+                      col.bottom_mm.z + (col.top_mm.z - col.bottom_mm.z) * i / 2.0};
+            if (blastLineClear(map, centre, p)) ++clear;
+        }
+    }
+    ASSERT_GT(clear, 0) << "setup: some lines are clear";
+    ASSERT_LT(clear, 9) << "setup: some lines are blocked";
+    EXPECT_DOUBLE_EQ(blastCoverage(map, centre, col), clear / 9.0);
+}
+
+// --- flagCoverColumn --------------------------------------------------------------------------
+
+TEST(FlagCoverColumnTest, IsThePoleAboveTheBase) {
+    Vec3<Length> const base{1234.0 * mm, -567.0 * mm, 89.0 * mm};
+    CoverColumn const col = flagCoverColumn(base);
+    V const b = mmV(base);
+    double const r = k_flag_pole_radius_mm.numerical_value_in(mm);
+    double const h = k_flag_pole_height_mm.numerical_value_in(mm);
+    EXPECT_DOUBLE_EQ(col.bottom_mm.x, b.x);
+    EXPECT_DOUBLE_EQ(col.bottom_mm.y, b.y);
+    EXPECT_DOUBLE_EQ(col.top_mm.x, b.x);
+    EXPECT_DOUBLE_EQ(col.top_mm.y, b.y);
+    EXPECT_NEAR(col.bottom_mm.z - b.z, r, 1e-9);
+    EXPECT_NEAR(col.top_mm.z - b.z, h, 1e-9);
+    EXPECT_DOUBLE_EQ(col.half_width_mm, r);
+}
+
+TEST(FlagCoverColumnTest, IsTranslationInvariant) {
+    Vec3<Length> const a{100.0 * mm, 200.0 * mm, 0.0 * mm};
+    Vec3<Length> const shift{-5000.0 * mm, 777.0 * mm, 1500.0 * mm};
+    CoverColumn const ca = flagCoverColumn(a);
+    CoverColumn const cb = flagCoverColumn(a + shift);
+    V const d = mmV(shift);
+    EXPECT_NEAR(cb.bottom_mm.x - ca.bottom_mm.x, d.x, 1e-9);
+    EXPECT_NEAR(cb.bottom_mm.y - ca.bottom_mm.y, d.y, 1e-9);
+    EXPECT_NEAR(cb.bottom_mm.z - ca.bottom_mm.z, d.z, 1e-9);
+    EXPECT_NEAR(cb.top_mm.x - ca.top_mm.x, d.x, 1e-9);
+    EXPECT_NEAR(cb.top_mm.y - ca.top_mm.y, d.y, 1e-9);
+    EXPECT_NEAR(cb.top_mm.z - ca.top_mm.z, d.z, 1e-9);
+    EXPECT_DOUBLE_EQ(cb.half_width_mm, ca.half_width_mm);
+}
+
+// --- applyExplosionForce: free rounds and flags under cover ------------------------------------
+
+namespace {
+
+PlayerState farAgent() { return agentAt(suit::SuitType::k_light, -50'000.0); }
+
+ProjectileState flagRoundAt(double x, std::uint64_t id) {
+    double const flag_r =
+        weapon::describe(weapon::ProjectileType::k_flag).radius.numerical_value_in(mm);
+    return freeRoundAt(weapon::WeaponType::k_flag_throw, x, flag_r, id);
+}
+
+void expectSameVelocity(ProjectileState const& a, ProjectileState const& b) {
+    EXPECT_EQ(a.live.velocity.x, b.live.velocity.x);
+    EXPECT_EQ(a.live.velocity.y, b.live.velocity.y);
+    EXPECT_EQ(a.live.velocity.z, b.live.velocity.z);
+}
+
+double norm(V const& v) { return std::hypot(v.x, v.y, v.z); }
+
+}  // namespace
+
+TEST(ApplyExplosionForceCoverTest, RoundBehindAWallIsPushedWithoutACoverMap) {
+    double const x = targetX(k_explosive);
+    std::vector<ProjectileState> const rounds = {
+        freeRoundAt(referenceWeapon(weapon::ProjectileType::k_ball), x, 500, 1)};
+    Outcome const got = blast(k_explosive, farAgent(), nullptr, rounds);
+    EXPECT_GT(velocityOf(got.projectiles[0].live.velocity).x, 0.0) << "pushed away from the blast";
+}
+
+TEST(ApplyExplosionForceCoverTest, RoundInTheOpenOnAWalledMapGetsTheOpenPush) {
+    double const x = targetX(k_explosive);
+    ASSERT_GT(x, 1200.0);
+    GameMap const walled = walledAt(x / 2.0);  // on the +x side only
+    std::vector<ProjectileState> const rounds = {
+        freeRoundAt(referenceWeapon(weapon::ProjectileType::k_ball), -x, 500, 1)};
+    ASSERT_TRUE(blastLineClear(walled, V{0, 0, k_blast_z_mm}, V{-x, 0, 500}));
+    Outcome const open = blast(k_explosive, farAgent(), nullptr, rounds);
+    Outcome const got = blast(k_explosive, farAgent(), &walled, rounds);
+    ASSERT_LT(velocityOf(open.projectiles[0].live.velocity).x, 0.0) << "setup: pushed";
+    expectSameVelocity(got.projectiles[0], open.projectiles[0]);
+}
+
+TEST(ApplyExplosionForceCoverTest, DeployableBetweenBlastAndRoundDoesNotShieldIt) {
+    double const x = targetX(k_explosive);
+    ASSERT_GT(x, 1200.0);
+    GameMap const open_map = flatGroundMap();
+    std::vector<ProjectileState> const rounds = {
+        freeRoundAt(referenceWeapon(weapon::ProjectileType::k_ball), x, 300, 1)};
+    Outcome const without = blast(k_explosive, farAgent(), nullptr, rounds, {deployableAt(x / 2)});
+    Outcome const with = blast(k_explosive, farAgent(), &open_map, rounds, {deployableAt(x / 2)});
+    ASSERT_GT(velocityOf(without.projectiles[0].live.velocity).x, 0.0) << "setup: pushed";
+    expectSameVelocity(with.projectiles[0], without.projectiles[0]);
+}
+
+TEST(ApplyExplosionForceCoverTest, ArmedShockwaveAndNonFreeRoundsStayUnpushedWithOrWithoutCover) {
+    double const x = targetX(k_explosive);
+    GameMap const open_map = flatGroundMap();
+    GameMap const walled = walledAt(x / 2.0);
+    ProjectileState armed = freeRoundAt(weapon::WeaponType::k_grenade_sticky_shock, x, 500, 1);
+    armed.live.armed_remaining_ns = 500'000'000 * ns;
+    ASSERT_EQ(weapon::projectile(weapon::WeaponType::k_boom_blaster),
+              weapon::ProjectileType::k_shockwave);
+    ProjectileState const wave = freeRoundAt(weapon::WeaponType::k_boom_blaster, x, 500, 2);
+    ProjectileState stuck = freeRoundAt(referenceWeapon(weapon::ProjectileType::k_ball), x, 500, 3);
+    stuck.live.motion = ProjectileMotion::k_stuck;
+    std::vector<ProjectileState> const rounds = {armed, wave, stuck};
+    for (GameMap const* cover : {static_cast<GameMap const*>(nullptr), &open_map, &walled}) {
+        Outcome const got = blast(k_explosive, farAgent(), cover, rounds);
+        for (std::size_t i = 0; i < rounds.size(); ++i) {
+            SCOPED_TRACE(i);
+            expectSameVelocity(got.projectiles[i], rounds[i]);
+        }
+    }
+}
+
+TEST(ApplyExplosionForceCoverTest, FlagInTheOpenGetsTheOpenPush) {
+    double const x = targetX(k_explosive);
+    GameMap const walled = walledAt(x / 2.0);  // on the +x side only
+    std::vector<ProjectileState> const rounds = {flagRoundAt(-x, 1)};
+    ASSERT_DOUBLE_EQ(blastCoverage(walled, V{0, 0, k_blast_z_mm}, flagColumnOf(rounds[0])), 1.0);
+    Outcome const open = blast(k_explosive, farAgent(), nullptr, rounds);
+    Outcome const got = blast(k_explosive, farAgent(), &walled, rounds);
+    ASSERT_GT(norm(velocityOf(open.projectiles[0].live.velocity)), 0.0) << "setup: pushed";
+    expectSameVelocity(got.projectiles[0], open.projectiles[0]);
+}
+
+TEST(ApplyExplosionForceCoverTest, FlagBehindALowWallKeepsTheOpenDirectionAtASmallerPush) {
+    double const x = targetX(k_explosive);
+    ASSERT_GT(x, 1200.0);
+    // A wall halfway that hides the lower part of the pole only.
+    GameMap const low = floorWith({wallBox(x / 2.0, 0, 50, 3000, 0, 1300)});
+    std::vector<ProjectileState> const rounds = {flagRoundAt(x, 1)};
+    double const c = blastCoverage(low, V{0, 0, k_blast_z_mm}, flagColumnOf(rounds[0]));
+    ASSERT_GT(c, 0.0) << "setup: the top of the pole shows";
+    ASSERT_LT(c, 1.0) << "setup: the wall hides part of the pole";
+
+    V const open =
+        velocityOf(blast(k_explosive, farAgent(), nullptr, rounds).projectiles[0].live.velocity);
+    V const got =
+        velocityOf(blast(k_explosive, farAgent(), &low, rounds).projectiles[0].live.velocity);
+    ASSERT_GT(norm(open), 0.0) << "setup: pushed in the open";
+    EXPECT_GT(norm(got), 0.0);
+    EXPECT_LT(norm(got), norm(open));
+    EXPECT_GT(got.x * open.x + got.y * open.y + got.z * open.z, 0.0) << "same direction";
+    V const cross{got.y * open.z - got.z * open.y, got.z * open.x - got.x * open.z,
+                  got.x * open.y - got.y * open.x};
+    EXPECT_LT(norm(cross), 0.02 * norm(got) * norm(open)) << "parallel up to mm/s rounding";
+    EXPECT_NEAR(norm(got), c * norm(open), 2.0) << "c times the open magnitude";
 }
 
 }  // namespace unbound

@@ -143,13 +143,26 @@ void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse, d
             projectileBody(p) == weapon::ProjectileType::k_shockwave) {
             continue;
         }
-        Vec3d const delta =
-            projectileBody(p) == weapon::ProjectileType::k_flag
-                ? flagBlastVelocityDelta(explosion, peak_impulse,
-                                         toLengthVec(flagPoleBaseOf(p.live.position)))
-                : explosionVelocityDelta(explosion, peak_impulse, toVec3d(p.live.position),
-                                         weapon::roundMass(p.spawn.weapon), 1.0);
+        bool const is_flag = projectileBody(p) == weapon::ProjectileType::k_flag;
+        Vec3<Length> const base = toLengthVec(flagPoleBaseOf(p.live.position));
+        Vec3d delta =
+            is_flag ? flagBlastVelocityDelta(explosion, peak_impulse, base)
+                    : explosionVelocityDelta(explosion, peak_impulse, toVec3d(p.live.position),
+                                             weapon::roundMass(p.spawn.weapon), 1.0);
         if (dot(delta, delta) <= 0.0) continue;
+        if (cover_map != nullptr) {
+            if (is_flag) {
+                delta = delta *
+                        blastCoverage(*cover_map, coverCentre(explosion), flagCoverColumn(base));
+                if (dot(delta, delta) <= 0.0) continue;
+            } else {
+                Vec3d const at = toVec3d(p.live.position);
+                if (!blastLineClear(*cover_map, coverCentre(explosion),
+                                    Vec3<double>{at.x, at.y, at.z})) {
+                    continue;
+                }
+            }
+        }
         Vec3d const new_v = toVec3d(p.live.velocity) + delta;
         p.live.velocity = toExactSpeedVec(new_v);
     }

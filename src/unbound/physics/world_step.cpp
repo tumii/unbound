@@ -789,7 +789,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     applyForcedFlagDrops(&next, prev.agents, local_damage, events_out);
     dropFlagsOfOverchargedCarriers(&next, events_out);
     advanceFlags(&next, map, dt, events_out);
-    unearthPlantedFlags(&next, local_explosions, shockwave_flag_pushes);
+    unearthPlantedFlags(&next, local_explosions, shockwave_flag_pushes, &map);
     resolveFlagTouches(map, &next, events_out);
     std::int64_t const finish_start_ns = steadyNs();
 

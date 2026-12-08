@@ -186,16 +186,19 @@ void launchFlag(WorldState* next, PlayerState& agent, LaunchBasis const& basis,
 ///   Per `k_dropped` flag, with `base` its `position` (the pole base), the push is summed over
 ///   every event of `explosions` whose `weapon` has a `weapon::Explosion` with `radius > 0` and
 ///   whose centre lies strictly within that radius of `nearestFlagPoint(base, centre)`
-///   (physics/flag_hit_volume.hpp): each such event adds `plantedFlagBlastVelocityDelta(explosion,
-///   peak_impulse, base)`, `explosion` at the event's position with the event's weapon as source,
-///   `peak_impulse` that weapon's `weapon::Explosion::peak_impulse`. Every `shockwave_pushes`
-///   element (physics/shockwave.hpp, this tick's shockwave parts' pushes) whose `flag_index` names
-///   a `k_dropped` flag then adds its `velocity_delta` to that flag's sum. When
-///   `plantedFlagLaunchVelocity(sum, flag.live.plant_normal)` returns a value, the flag is
-///   launched through `launchFlagProjectile` at its `position` with that velocity, owner the first
-///   contributing event's `owner` (a shockwave push's `owner` when no blast contributed), keeping
-///   the return timer. Every other flag, a planted flag without a contributing event, and one the
-///   rule leaves planted are untouched. No event is emitted.
+///   (physics/flag_hit_volume.hpp): each such event adds c ·
+///   `plantedFlagBlastVelocityDelta(explosion, peak_impulse, base)`, `explosion` at the event's
+///   position with the event's weapon as source, `peak_impulse` that weapon's
+///   `weapon::Explosion::peak_impulse`, and c = blastCoverage(*cover_map, the event's position,
+///   flagCoverColumn(base)) (physics/explosion_cover.hpp, physics/flag_hit_volume.hpp), c = 1 when
+///   `cover_map` is nullptr. An event with c == 0 contributes nothing: no push, and it does not
+///   name the owner. Every `shockwave_pushes` element (physics/shockwave.hpp, this tick's shockwave
+///   parts' pushes) whose `flag_index` names a `k_dropped` flag then adds its `velocity_delta` to
+///   that flag's sum. When `plantedFlagLaunchVelocity(sum, flag.live.plant_normal)` returns a
+///   value, the flag is launched through `launchFlagProjectile` at its `position` with that
+///   velocity, owner the first contributing event's (c > 0) `owner` (a shockwave push's `owner`
+///   when no blast contributed), keeping the return timer. Every other flag, a planted flag without
+///   a contributing event, and one the rule leaves planted are untouched. No event is emitted.
 /// \pre `next->flags.size() < 2^30`.
 /// \detail A planted flag is pushed toward its centre of mass (`k_flag_com_height_mm` above the
 ///   base) with `k_planted_flag_impulse_scale` of a free body's push. Therefore:
@@ -204,12 +207,15 @@ void launchFlag(WorldState* next, PlayerState& agent, LaunchBasis const& basis,
 ///   - A blast level with the centre of mass or above it never launches it on level ground.
 ///   - Two pushes in one tick add before the angle test.
 ///   - An event whose weapon has no `weapon::Explosion` (a chaingun, a bullet) never contributes.
+///   - A blast behind map cover that blocks every line to the pole contributes nothing; partly
+///     covered, its push keeps its direction at c times its size.
 ///   Pure over its inputs; no flags, or neither explosions nor pushes, is a no-op. Direct hits
 ///   never move a planted flag: a planted flag has no projectile, so neither the agent nor the
 ///   pair pass moves it (it is a static obstacle for flying rounds, see
 ///   `resolveProjectileCollisions`).
 void unearthPlantedFlags(WorldState* next, std::vector<ExplosionEvent> const& explosions,
-                         std::span<PlantedFlagPush const> shockwave_pushes = {});
+                         std::span<PlantedFlagPush const> shockwave_pushes = {},
+                         GameMap const* cover_map = nullptr);
 
 /// \brief Forces the flag out of every carrier named by a `damage_events` entry with `flag_drop
 ///   != k_none` (see `FlagDropKind`, state/events.hpp): the carrier's arm is released (as a

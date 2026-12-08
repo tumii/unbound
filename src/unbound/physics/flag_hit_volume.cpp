@@ -52,6 +52,13 @@ Vec3Point<ExactLength> flagPoleBaseOf(Vec3Point<ExactLength> centre) {
     return centre;
 }
 
+CoverColumn flagCoverColumn(Vec3<Length> const& base) {
+    Vec3<double> const b = toMmVec(base);
+    double const r = k_flag_pole_radius_mm.numerical_value_in(mm);
+    double const h = k_flag_pole_height_mm.numerical_value_in(mm);
+    return CoverColumn{b + Vec3<double>{0.0, 0.0, r}, b + Vec3<double>{0.0, 0.0, h}, r};
+}
+
 FlagHitVolume flagHitVolume(Vec3<Length> const& base) {
     FlagPose const pose = flagPoseAt(toMmVec(base));
     FlagHitVolume volume;

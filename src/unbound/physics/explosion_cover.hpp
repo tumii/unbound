@@ -34,6 +34,19 @@ struct CoverColumn {
 ///   c - (0, 0, hz / 2), top = c + (0, 0, hz / 2), half_width = min(hx, hy) / 2. Pure.
 [[nodiscard]] CoverColumn deployableCoverColumn(DeployableState const& deployable);
 
+/// \brief Whether the line from a blast centre to `point_mm` is clear of map cover:
+///   segmentSolidLength(map, centre_mm, point_mm, k_cover_min_solid_mm) < k_cover_min_solid_mm
+///   (world/segment_solid.hpp).
+/// \pre Every coordinate finite; the map as segmentSolidLength.
+/// \detail True with no map solid on the line, and while the solid on it totals less than
+///   k_cover_min_solid_mm (a slab thinner than that crossed square-on, a short stretch at either
+///   end). False once the line crosses k_cover_min_solid_mm or more of terrain, region solid or
+///   structure in total. Deployables are not map solid and never block. centre == point is clear.
+///   Symmetric in its two points. blastCoverage counts its lines with this predicate. Pure; safe
+///   from several threads.
+[[nodiscard]] bool blastLineClear(GameMap const& map, Vec3<double> const& centre_mm,
+                                  Vec3<double> const& point_mm);
+
 /// \brief The share of a target column a blast at `centre_mm` reaches through `map`: the
 ///   number of clear lines out of 9, divided by 9.
 /// \pre `column.bottom_mm` and `column.top_mm` share x and y and bottom.z <= top.z;
@@ -41,9 +54,8 @@ struct CoverColumn {
 /// \detail The 9 cover points are P(i, j) = bottom + (top - bottom) * i / 2 + (j - 1) *
 ///   half_width * u for i, j in {0, 1, 2}. u is the horizontal unit vector perpendicular to
 ///   w = (bottom.x - centre.x, bottom.y - centre.y), u = (-w.y, w.x, 0) / |w|, and (1, 0, 0)
-///   when |w| <= 1 mm. The line to P(i, j) is clear iff
-///   segmentSolidLength(map, centre_mm, P(i, j), k_cover_min_solid_mm) < k_cover_min_solid_mm
-///   (world/segment_solid.hpp). So the result is in {0, 1/9, ..., 1}: 1 with no map solid on any
+///   when |w| <= 1 mm. The line to P(i, j) is clear iff blastLineClear(map, centre_mm, P(i, j)).
+///   So the result is in {0, 1/9, ..., 1}: 1 with no map solid on any
 ///   line, 0 when every line crosses at least k_cover_min_solid_mm of solid. A line whose only
 ///   solid is a stretch shorter than that at either end (a centre seated up to 2 mm in a face, a
 ///   point inside a wall the body leans on) stays clear. Deployables are not map solid and never
