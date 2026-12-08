@@ -22,16 +22,24 @@
 namespace unbound {
 
 /// \brief Applies one blast: an outward push and damage, both scaled by the same falloff f
-///   (`explosionFalloff`).
+///   (`explosionFalloff`; for agents, the falloff of the blast push rule below).
 /// \pre `hasExtension<weapon::Explosion>(explosion.source_weapon)` (see `explosionRadius`).
 /// \detail NOT a two-body contact resolution: no restitution, one-sided (only targets move).
 ///   `peak_impulse` and `blast_yield` are parameters (the caller passes
 ///   `yieldPropertiesForWeapon(source_weapon)`'s `explosion_peak_impulse` and
 ///   `explosion_blast_yield`), keeping this a pure, independently testable function.
-/// \detail Agents (`agents`, every dynamic capsule): f is measured from `explosion.position` to
-///   `AgentLive::body.position` (the feet point). Each agent's velocity changes by
-///   `f·peak_impulse / suit mass` (`suit::describe(suit_type).mass`) along the unit vector from the
-///   centre to the agent (`+z` when they coincide within 1e-6 mm), rounded to mm/s. The push always
+/// \detail Agents (`agents`, every dynamic capsule): the rule is blastPushRule()
+///   (physics/blast_push_rule.hpp).
+///   - k_feet: f is measured from `explosion.position` to `AgentLive::body.position` (the feet
+///     point), and the push runs along the unit vector from the centre to the feet.
+///   - k_tribes2: f = explosionFalloffAt(explosionRadius(explosion),
+///     agentBlastDistanceMm(agent, explosion.position)) (physics/explosion_cover.hpp), the falloff
+///     at the capsule surface (1 on or inside the capsule), and the push runs along the unit
+///     vector from the centre to bucklerCentreMm(agent): a burst below the capsule centre pushes
+///     up, one level with it horizontally, one above it down. f is never smaller than k_feet's.
+///   Either way `+z` when centre and target point coincide within 1e-6 mm, and the velocity
+///   changes by `f·peak_impulse / suit mass` (`suit::describe(suit_type).mass`) along that
+///   direction, rounded to mm/s; "f" below means the rule's f. The push always
 ///   applies; damage only when `damageLands(source_owner, source_team, agent, friendly_fire)` (with
 ///   friendly fire off a teammate is pushed, unhurt). Damage goes through `applyFrontalDamage`
 ///   (physics/buckler_block.hpp; a blocking buckler facing the blast first, then the shield) with
@@ -92,7 +100,8 @@ namespace unbound {
 ///   `ProjectileSpawn::owner_team`.
 /// \detail Cover (`cover_map`): with `cover_map == nullptr` every coverage is 1 and the results
 ///   are exactly the ones below without cover. Otherwise:
-///   - for each agent with f > 0, c = blastCoverage(*cover_map, explosion.position,
+///   - for each agent with f (the rule's falloff) > 0, c = blastCoverage(*cover_map,
+///   explosion.position,
 ///     agentCoverColumn(agent)) (physics/explosion_cover.hpp), and f_eff = f * c replaces f in
 ///     the push (f_eff * peak_impulse / suit mass), in both damage formulas (shockHitpoints
 ///     receives f_eff) and in the overcharge gate (f_eff > 0). A fully covered agent (c = 0) is

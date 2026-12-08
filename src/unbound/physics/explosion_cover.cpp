@@ -23,6 +23,14 @@ CoverColumn agentCoverColumn(PlayerState const& agent) {
     return CoverColumn{feet + Vec3<double>{0.0, 0.0, r}, feet + Vec3<double>{0.0, 0.0, h - r}, r};
 }
 
+double agentBlastDistanceMm(PlayerState const& agent, Vec3<double> const& centre_mm) {
+    CoverColumn const col = agentCoverColumn(agent);
+    Vec3<double> const axis_point{col.bottom_mm.x, col.bottom_mm.y,
+                                  std::clamp(centre_mm.z, col.bottom_mm.z, col.top_mm.z)};
+    Vec3<double> const offset = centre_mm - axis_point;
+    return std::max(0.0, std::sqrt(dot(offset, offset)) - col.half_width_mm);
+}
+
 CoverColumn deployableCoverColumn(DeployableState const& deployable) {
     Vec3<double> const c{static_cast<double>(deployable.live.center.x.numerical_value_in(mm)),
                          static_cast<double>(deployable.live.center.y.numerical_value_in(mm)),
