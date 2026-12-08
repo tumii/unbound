@@ -1,4 +1,4 @@
 # gameplay_scripted_light.track: the light's first person at half speed, the disc launcher S in
 # hand, the second disc leaving at 4100.
-pov     @3800 0
-speed   @3800 50
+pov     @3950 0
+speed   @3950 50

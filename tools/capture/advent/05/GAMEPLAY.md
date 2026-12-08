@@ -38,14 +38,15 @@ The protector stands on the light's roof because a thrown protector lands about 
 |---|---|---|---|---|---|---|
 | `scripted_side` | 0–2200 | `killfeed` | `gameplay_scripted_side.track`: the courtyard from its +y end, eye (168957, −281091, 70000) at (168957, −311091, 60500), fov 70 | 2217 ms | 2210 | 2110 ms |
 | `scripted_turret` | 3150–3900 | `killfeed` | `gameplay_scripted_turret.track`: eye (189405, −304091, 62100) on the roof, 4 m behind and 5 m beside the protector, at (178000, −310500, 60600), fov 70, 40 % speed | 1883 ms | 1880 | 1780 ms |
-| `scripted_light` | 3800–4250 | `ego` | `gameplay_scripted_light.track`: the light's first person, 50 % speed | 917 ms | 910 | 810 ms |
+| `scripted_light` | 3950–4250 | `ego` | `gameplay_scripted_light.track`: the light's first person from 3950, 50 % speed | 617 ms | 610 | 510 ms |
 | `scripted_blast` | 4150–5800 | `killfeed` | `gameplay_scripted_blast.track`: the side eye, 25 % from 4250 (ramp 100), full speed from 4500 (ramp 100) | 2300 ms | 2300 | 2200 ms |
 
-`gameplay_scripted.mp4` is the four clips with hard cuts, 6917 ms by ffprobe.
+`gameplay_scripted.mp4` is the four clips with hard cuts, 6617 ms by ffprobe.
 Raw lengths are measured with ffprobe on the muxed `*_raw.mp4`; every edit list keeps from `in_ms` 100 (the first capture frame misses the match strip) to the raw length floored to 10 ms.
-By the speed rule the raw lengths would be 2200, 1875, 900 and 2220 ms; the blast capture runs 80 ms longer.
+By the speed rule the raw lengths would be 2200, 1875, 600 and 2220 ms; the blast capture runs 80 ms longer.
 
-No framing fallback was used: in the turret shot the light, the medium, the protector and the tracers are all in frame, and the heavy stands beside the light in the side shot (frame 72).
+No framing fallback was used: in the turret shot the light, the medium, the protector and the tracers are all in frame, and the heavy stands beside the light in the side shot (frame 72); it walks in from the left edge, from behind the light.
+The light shot starts at 3950 so that the last impaler bolt's trail, which runs from the medium into the light's hand, has faded before its first frame (clip frame 234).
 
 ## Stills
 
@@ -57,9 +58,9 @@ Frames of `gameplay_scripted.mp4`, measured from the render (ISSUE 26-12-08-03: 
 | side, the protector standing | 1900 | 108 |
 | turret, the first interception | 3320 | 146 |
 | turret, the last interception | 3830 | 223 |
-| light, the second disc leaving | 4100 | 263 |
-| blast, the burst on the medium | 4320 | 288 |
-| blast, the kill feed | 5000 | 361 |
+| light, the second disc leaving | 4100 | 245 |
+| blast, the burst on the medium, debris flying | about 4330 | 285 |
+| blast, the kill feed | 5000 | 343 |
 
 ```sh
 still() { O=generated/advent/05; mkdir -p "$O/stills"; ffmpeg -v error -y -i "$O/gameplay_scripted.mp4" -vf "select=eq(n\,$1)" -frames:v 1 "$O/stills/gameplay_scripted_$2.png"; }
@@ -67,9 +68,9 @@ still 72 side_heavy
 still 108 side_protector
 still 146 turret_first
 still 223 turret_last
-still 263 light_disc2
-still 288 blast_burst
-still 361 blast_killfeed
+still 245 light_disc2
+still 285 blast_burst
+still 343 blast_killfeed
 ```
 
 ## Real scene
