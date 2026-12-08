@@ -14,6 +14,7 @@
 #include <variant>
 #include <vector>
 
+#include "src/unbound/world/map_catalog.hpp"
 #include "tools/scene_viewer/scene_script.hpp"
 #include "unbound/game/game_mode.hpp"
 
@@ -114,7 +115,7 @@ std::variant<SceneReplayArgs, std::string> parseSceneReplayArgs(
         out.options.mode = *mode;
     }
     if (script.map_name.empty() || script.map_name == "flat" ||
-        script.map_name.ends_with(".ubdmap")) {
+        script.map_name.ends_with(k_map_file_extension)) {
         return std::string("--map must be a catalogue map stem");
     }
     if (std::optional<std::string_view> const option = firstStagingOption(script)) {

@@ -11,6 +11,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/platform:paths",
+        "//src/unbound/world:map_catalog",
         "//src/unbound/world:map_data",
         "//src/unbound/world:flat_map",
         "//src/unbound/world:viewer_stage",

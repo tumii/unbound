@@ -1,6 +1,5 @@
 // Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-// ISSUE 26-11-14-18 Terrain refinement leftovers: rescale/resize does not keep cell_size_mm a multiple of refine.
 /* Editor.model: bundle <-> in-memory model, the manifest grammar
  * (map_compile_lib.cpp's parseManifest/serializeManifest), world<->grid
  * mapping and validation. Pure data/logic --
@@ -678,6 +677,11 @@
 
     if (!Number.isInteger(model.cellSizeMm) || model.cellSizeMm <= 0) {
       findings.push("cell_size_mm must be a positive integer");
+    }
+    var refine = model.extra ? model.extra.refine : undefined;
+    if (Number.isInteger(refine) && refine > 1 && Number.isInteger(model.cellSizeMm) &&
+        model.cellSizeMm % refine !== 0) {
+      findings.push("cell_size_mm must be a multiple of refine");
     }
 
     var width = model.layers.length ? model.layers[0].width : 0;

@@ -1429,6 +1429,18 @@ TEST(MapCompileExport, SerializeWritesStarsZeroAsFalseAndRoundTripsIt) {
     EXPECT_EQ(p.skybox->equirect_path, "sky.jpg");
 }
 
+TEST(MapCompileExport, SerializeRoundTripsLayerZExactly) {
+    ManifestSpec const spec =
+        specWithLayers(4000.0, {{-1234.5, 0.25}, {7.0, 3.0}, {1e-3, 1.0 / 3.0}});
+    ManifestSpec const p = parseManifest(serializeManifest(spec));
+    ASSERT_EQ(p.layers.size(), spec.layers.size());
+    for (std::size_t i = 0; i < spec.layers.size(); ++i) {
+        SCOPED_TRACE(::testing::Message() << "layer " << i);
+        EXPECT_EQ(p.layers[i].z_zero_mm, spec.layers[i].z_zero_mm);
+        EXPECT_EQ(p.layers[i].z_step_mm, spec.layers[i].z_step_mm);
+    }
+}
+
 TEST(MapCompileExport, SerializeOmitsSkyboxStarsWhenOn) {
     ManifestSpec spec = specWithLayers(4000.0, {{0.0, 1.0}});
     SkyboxSource src;

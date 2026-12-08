@@ -85,6 +85,7 @@ cc_library(
     name = "build_stamp_text",
     hdrs = ["build_stamp_text.hpp"],
     visibility = ["//visibility:public"],
+    deps = ["//src/unbound/world:map_catalog"],
 )
 
 cc_test(
