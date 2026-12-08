@@ -1385,6 +1385,61 @@ TEST(CutRopesByDamageTest, AnExplosiveBlastCutsWithinItsRadiusOnly) {
     EXPECT_EQ(far.world.agents[0].live.grapple.phase, GrapplePhase::k_attached);
 }
 
+namespace {
+
+// A blast of `w` this tick straight above the rope's middle, `up_share` of its radius up.
+Explosion blastAboveTheRope(CutScene const& scene, weapon::WeaponType w, double up_share) {
+    Explosion blast;
+    blast.source_weapon = w;
+    blast.spawn_timestamp = scene.world.tick;
+    double const radius = explosionRadius(blast).numerical_value_in(mm);
+    blast.position = pointAt(4000.0, 0.0, scene.centre_z_mm + up_share * radius);
+    return blast;
+}
+
+}  // namespace
+
+TEST(CutRopesByDamageTest, AnOpenBlastWithinTheRadiusOfALegCuts) {
+    CutScene scene = cutScene();
+    scene.world.explosions = {blastAboveTheRope(scene, weapon::WeaponType::k_disc_launcher_m, 0.5)};
+    cutRopesByDamage(&scene.world, bigFlatMap());
+    expectRopeCleared(scene.world.agents[0]);
+}
+
+TEST(CutRopesByDamageTest, ASlabBetweenTheBlastAndTheLegsNearestPointKeepsTheRope) {
+    CutScene scene = cutScene();
+    Explosion const blast = blastAboveTheRope(scene, weapon::WeaponType::k_disc_launcher_m, 0.5);
+    double const radius = explosionRadius(blast).numerical_value_in(mm);
+    scene.world.explosions = {blast};
+    GameMap map = bigFlatMap();
+    // A horizontal slab between the centre and the rope point straight below it; the rope
+    // passes beneath without touching it.
+    map.structures.push_back(
+        boxAt(4000.0, 0.0, scene.centre_z_mm + 0.25 * radius, 300.0, 300.0, 50.0));
+    cutRopesByDamage(&scene.world, map);
+    EXPECT_EQ(scene.world.agents[0].live.grapple.phase, GrapplePhase::k_attached);
+}
+
+TEST(CutRopesByDamageTest, ABlastFartherThanItsRadiusFromEveryLegKeepsTheRope) {
+    CutScene scene = cutScene();
+    Explosion blast = blastAboveTheRope(scene, weapon::WeaponType::k_disc_launcher_m, 0.0);
+    double const radius = explosionRadius(blast).numerical_value_in(mm);
+    blast.position = pointAt(4000.0, 0.0, scene.centre_z_mm + radius + 100.0);
+    scene.world.explosions = {blast};
+    cutRopesByDamage(&scene.world, bigFlatMap());
+    EXPECT_EQ(scene.world.agents[0].live.grapple.phase, GrapplePhase::k_attached);
+}
+
+TEST(CutRopesByDamageTest, AnOpenRubberBlastOnTheRopeKeepsIt) {
+    ASSERT_EQ(weapon::payload(weapon::WeaponType::k_grenade_impact_rubber),
+              weapon::PayloadType::k_rubber);
+    CutScene scene = cutScene();
+    scene.world.explosions = {
+        blastAboveTheRope(scene, weapon::WeaponType::k_grenade_impact_rubber, 0.0)};
+    cutRopesByDamage(&scene.world, bigFlatMap());
+    EXPECT_EQ(scene.world.agents[0].live.grapple.phase, GrapplePhase::k_attached);
+}
+
 TEST(CutRopesByDamageTest, RubberAndShockwaveNeverCut) {
     ASSERT_EQ(weapon::payload(weapon::WeaponType::k_grenade_impact_rubber),
               weapon::PayloadType::k_rubber);
