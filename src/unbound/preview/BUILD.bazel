@@ -25,7 +25,6 @@ cc_library(
         "//src/unbound/world:jet_clearance",
         "//src/unbound/world:map_data",
         "//unbound/common:angle",
-        "//unbound/common:extension",
         "//unbound/common:suit",
         "//unbound/common:types",
         "//unbound/common:units",

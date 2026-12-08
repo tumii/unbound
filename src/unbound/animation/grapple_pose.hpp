@@ -47,8 +47,7 @@ struct GrappleRope {
                 static_cast<double>(s.live.grapple.anchor.y.numerical_value_in(mm)),
                 static_cast<double>(s.live.grapple.anchor.z.numerical_value_in(mm))};
             double const remaining_ns = static_cast<double>(toNanos(s.live.grapple.remaining_ns));
-            double const duration_ns = static_cast<double>(
-                toNanos(extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->retract));
+            double const duration_ns = static_cast<double>(toNanos(weapon::k_grapple_spec.retract));
             double const t = std::clamp(1.0 - remaining_ns / duration_ns, 0.0, 1.0);
             return GrappleRope{{hand_mm, anchor_mm + (hand_mm - anchor_mm) * t}};
         }
