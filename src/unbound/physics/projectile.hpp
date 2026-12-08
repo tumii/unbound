@@ -728,6 +728,7 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   skips it. Never changes the agents.
 /// \todo ISSUE 26-09-26-02 Projectile pair/flag passes: terrain clamp, ordering, tunnelling
 /// \todo ISSUE 26-11-09-09 A blocked round's tracer runs through the buckler dome to the body
+/// \todo ISSUE 26-09-03-04 Complete the projectile-resolution Doxygen and the scene trace for mines
 void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now,
                                  std::vector<ProjectileState>* projectiles,
                                  std::vector<DamageEvent>* damage_out = nullptr,

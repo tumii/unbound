@@ -69,7 +69,11 @@ struct DeployPlacement {
 ///   - ground found, placer airborne, ground at or above feet_z: the ground, no fall;
 ///   - ground found below feet_z with the placer airborne, or no ground within the cast (any
 ///     placer): feet_z, and `falls` is true.
-///   Deployables are not ground here (map solids only). Pure; int-mm centre.
+///   Deployables are not ground here (map solids only). The kind enters only through
+///   `deployableHalfExtents(kind)` (kinematics/deployable.hpp): its `x` is the half extent in the
+///   minimum reach and its `z` half the height (the centre sits `z` above the chosen height), so
+///   two kinds with different half extents (e.g. the marker and the protector turret) get
+///   different centres from the same placer and aim. Pure; int-mm centre.
 /// \todo ISSUE 26-10-01-06 No feedback for a refused deployable placement
 /// \todo ISSUE 26-10-01-19 Marker/turret test and script nits
 [[nodiscard]] DeployPlacement deployPlacement(PlayerState const& placer,
@@ -133,7 +137,7 @@ struct DeployPlacement {
 ///   is placed or settles; a falling mine counts down and is stepped in flight) is tracked like
 ///   anyone else and sets the mine off by walking out, so it has to leave before the mine arms.
 ///   `ds` = the smallest `mineSurfaceDistanceMm(mine.live.center, agent)` over the qualifying
-///   agents, int mm, ties toward the lower agent index (or none with no such agent at all). Only
+///   agents, int mm (or none with no such agent at all). Only
 ///   this single nearest agent is tracked: while agent A stays nearest and does not retreat,
 ///   another agent B passing farther out than A neither alerts nor detonates the mine, even if B
 ///   approaches and leaves again (a nearer stationary agent does mask a farther agent's fly-by;
@@ -329,8 +333,11 @@ struct YawStep {
 ///      nullopt (a dead agent or one in spawn hold is never marked, like step 1's candidates). So a
 ///      mark needs the beam to actually rest on an enemy: not while still turning onto it, and not
 ///      through a teammate standing in the way.
+///   Every ray tests the capsule of every agent in `agents`, dead (`armor <= 0`) and spawn-held
+///   ones included: such an agent first on the ray blocks it, so a live enemy behind it is neither
+///   a candidate (step 1) nor marked (step 4).
 ///   Every other field is copied. Pure.
-/// \todo ISSUE 26-09-28-08 Marker contract gaps: basis vs protector, dead agent blocking beam
+/// \todo ISSUE 26-12-08-60 Decide: should a dead or spawn-held agent block the marker's beam
 [[nodiscard]] DeployableState stepMarker(DeployableState const& turret,
                                          std::vector<PlayerState> const& agents, GameMap const& map,
                                          NanosecondI64 dt);

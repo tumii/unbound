@@ -411,14 +411,6 @@ TEST(DeployPlacementTest, StartInsideAStructureKeepsTheFeetHeight) {
     }
 }
 
-TEST(DeployPlacementTest, NoLayerAndNoStructureKeepsTheFeetHeight) {
-    GameMap const map = flatLayers({});
-    for (DeployableKind const kind : k_placed_kinds) {
-        EXPECT_QUANTITY_EQ(restingOn(20'000.0, kind), placeAlongX(map, 20'000.0, kind).z)
-            << static_cast<int>(kind);
-    }
-}
-
 // --- deployPlacement: the five height rows and `falls` ---
 
 // placeAlongX's placement with the placer's `grounded` flag set as given.
@@ -506,10 +498,15 @@ TEST(DeployPlacementTest, CastMissFallsFromTheFeetForEitherPlacer) {
     }
 }
 
-TEST(DeployPlacementTest, NoLayerAndNoStructureFalls) {
+TEST(DeployPlacementTest, NoLayerAndNoStructureFallsFromTheFeetHeight) {
     GameMap const map = flatLayers({});
     for (DeployableKind const kind : k_placed_kinds) {
-        EXPECT_TRUE(placementAlongX(map, 20'000.0, false, kind).falls) << static_cast<int>(kind);
+        for (bool const grounded : {false, true}) {
+            DeployPlacement const placement = placementAlongX(map, 20'000.0, grounded, kind);
+            EXPECT_TRUE(placement.falls) << static_cast<int>(kind) << " grounded " << grounded;
+            EXPECT_QUANTITY_EQ(restingOn(20'000.0, kind), placement.center.z)
+                << static_cast<int>(kind) << " grounded " << grounded;
+        }
     }
 }
 
@@ -2602,6 +2599,20 @@ TEST(StepMarkerTest, ATeammateBetweenTheBeamAndTheEnemyBlocksTheMark) {
         turret = stepMarker(turret, agents, map, k_tick);
         ASSERT_FALSE(turret.live.marked_agent.has_value()) << "tick " << i;
     }
+}
+
+TEST(StepMarkerTest, ADeadAgentBetweenTheBeamAndTheEnemyBlocksIt) {
+    GameMap const map = wideFlatFloor();
+    PlayerState dead = markerAgent(6, 2, 5'000.0, 0.0);
+    dead.live.vitals.armor = 0;
+    expectNeverTargets(makeMarker(1), {dead, markerAgent(9, 2, 10'000.0, 0.0)}, map);
+}
+
+TEST(StepMarkerTest, ASpawnHeldAgentBetweenTheBeamAndTheEnemyBlocksIt) {
+    GameMap const map = wideFlatFloor();
+    PlayerState held = markerAgent(6, 2, 5'000.0, 0.0);
+    held.live.vitals.spawn_hold_remaining_ns = 1'000'000'000 * ns;
+    expectNeverTargets(makeMarker(1), {held, markerAgent(9, 2, 10'000.0, 0.0)}, map);
 }
 
 TEST(StepMarkerTest, AimPitchStaysWithinTheQuarterTurnClampForANearlyOverheadTarget) {

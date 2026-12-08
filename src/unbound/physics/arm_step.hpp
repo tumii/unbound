@@ -111,12 +111,16 @@ struct ArmStep {
 ///     else `max(tick.cooldown, weapon::describe(k_grapple).cooldown - cut_lag)` on a cut tick,
 ///     else `tick.cooldown`; `items_ready` is the running pouch count, plus the refunded item on a
 ///     refund tick, capped at `pouch.full_capacity`.
+///   - Caller-side throw sequence (deciding, a non-grapple item): press `throw_held` on an idle arm
+///     with a pouch item to commit (`committed`); let go of it to launch, on the first tick with
+///     the key up and the charge at or past spin-up (`launched`; a tap shorter than spin-up
+///     launches once spin-up is reached). Holding `throw_held` throughout never launches and never
+///     releases. The launch sets the arm cooldown to `reload`; `releases` comes on a later tick,
+///     when that cooldown crosses `reload - k_arm_throw_swing_ns` (`armThrowGate`).
 ///   Takes and admits on `authored`.
 /// \todo ISSUE 26-11-03-22 overcharge refund leftovers (late throw after a refund)
 /// \todo ISSUE 26-11-05-08 A late arm commit is gated on this tick's refilled pouch, an in-time
 ///   commit on the previous count
-/// \todo ISSUE 26-11-09-08 takeArm: how the throw key drives a release is not stated from the
-///   caller's side
 [[nodiscard]] ArmStep takeArm(PlayerState const& prev, PlayerInputState const& input, bool held,
                               bool overcharged, bool melee_locks_weapons, PouchTick const& pouch,
                               AuthoredActions& authored);

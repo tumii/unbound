@@ -79,6 +79,7 @@ cc_test(
 cc_library(
     name = "types",
     hdrs = [
+        "ballistic_flight.hpp",
         "collision.hpp",
         "constants.hpp",
         "entity.hpp",
@@ -1636,10 +1637,12 @@ cc_test(
 # A performance safeguard probe (see the file's own doc comment), not a
 # correctness test -- tagged manual so `bazel test //...` skips it; the //:smoke
 # suite (tools/run_tests.sh's second stage) runs it after the unit tests pass.
+# Exclusive, so its wall-clock budget is measured without parallel test load.
 cc_test(
     name = "collision_performance_test",
     srcs = ["collision_performance_test.cc"],
     tags = [
+        "exclusive",
         "manual",
         "smoke",
     ],

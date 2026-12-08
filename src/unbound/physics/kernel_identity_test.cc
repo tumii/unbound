@@ -91,8 +91,11 @@ bool isGrenadeLauncher(weapon::WeaponType t) {
 /// \brief Whether `t` is a shotgun: more than one pellet per shot.
 bool isShotgun(weapon::WeaponType t) { return weapon::describe(t).firing.pellets > 1; }
 
-constexpr std::array<WeaponPredicate, 4> k_fired_kinds = {&isDisc, &isChaingun, &isGrenadeLauncher,
-                                                          &isShotgun};
+/// \brief Whether `t` is the boom blaster (fires shockwave parts).
+bool isBoomBlaster(weapon::WeaponType t) { return t == weapon::WeaponType::k_boom_blaster; }
+
+constexpr std::array<WeaponPredicate, 5> k_fired_kinds = {&isDisc, &isChaingun, &isGrenadeLauncher,
+                                                          &isShotgun, &isBoomBlaster};
 
 /// \brief What an agent's arm slot should hold, chosen by property from the weapon table.
 enum class ArmChoice : std::uint8_t {
@@ -356,7 +359,7 @@ std::uint64_t foldFnv1a(std::uint64_t hash, std::vector<std::byte> const& bytes)
 /// \brief The run's hash and which scenario actions were observed at least once.
 struct RunResult {
     std::uint64_t hash = k_fnv_offset_basis;
-    std::array<bool, 4> fired{};
+    std::array<bool, k_fired_kinds.size()> fired{};
     bool thrown_grenade = false;
     bool grapple_cast = false;
     bool protector_placed = false;
@@ -464,6 +467,7 @@ TEST(KernelIdentityTest, ScenarioHashMatchesCommittedHash) {
     EXPECT_TRUE(first.fired[1]) << "no chaingun fired";
     EXPECT_TRUE(first.fired[2]) << "no grenade launcher fired";
     EXPECT_TRUE(first.fired[3]) << "no shotgun fired";
+    EXPECT_TRUE(first.fired[4]) << "no boom blaster fired";
     EXPECT_TRUE(first.thrown_grenade) << "no arm grenade thrown";
     EXPECT_TRUE(first.grapple_cast) << "no grapple cast";
     EXPECT_TRUE(first.protector_placed) << "no protector placed";

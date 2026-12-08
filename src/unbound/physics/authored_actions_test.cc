@@ -958,7 +958,7 @@ TEST(CheckAuthoredActionsTest, AShotsOriginMayLieExactlyAtTheToleranceButNotAMil
 // An authored marker placement is judged against placementLaunchBasis for the
 // marker (checkAuthoredActions/stepAuthored: "placementLaunchBasis ... for a throw by the arm item
 // it holds"), so the decided placement passes, a shifted origin is refused, and the placed
-// turret sits at that basis's origin.
+// turret sits at that basis's origin, which differs from the protector's basis for the same aim.
 TEST(CheckAuthoredActionsTest, AMarkerPlacementIsJudgedAgainstTheMarkersPlacementBasis) {
     GameMap const map = flatFloor();
     WorldState w = loneAuthor();
@@ -988,6 +988,11 @@ TEST(CheckAuthoredActionsTest, AMarkerPlacementIsJudgedAgainstTheMarkersPlacemen
         placementLaunchBasis(author(after), placement->basis.aim_target, placement->basis.yaw, map,
                              DeployableKind::k_marker_turret);
     EXPECT_TRUE(samePoint(placement->basis.origin, expected.origin));
+    LaunchBasis const protector_basis =
+        placementLaunchBasis(author(after), placement->basis.aim_target, placement->basis.yaw, map,
+                             DeployableKind::k_protector_turret);
+    EXPECT_FALSE(samePoint(placement->basis.origin, protector_basis.origin))
+        << "the marker's basis must differ from the protector's";
     bool placed = false;
     for (DeployableState const& d : after.deployables) {
         if (d.spawn.kind != DeployableKind::k_marker_turret) continue;

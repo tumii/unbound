@@ -63,8 +63,10 @@ struct DeployableFallTick {
 ///   Blocked: pointInSolidColumn, or inside a map structure or an `other_solids` box
 ///   (structureContainsPoint). The centre is rounded to whole mm per axis (llround), except that
 ///   a rounded centre that is blocked (a stop just short of a surface-inclusive face) is replaced
-///   by the first unblocked of the eight whole-mm floor/ceil corners around the unrounded centre,
-///   so a stop at a wall never leaves the centre on the face; while still falling,
+///   by the first unblocked of the eight whole-mm floor/ceil corners around the unrounded centre
+///   (x outermost, z innermost, floor before ceil), so a stop at a wall never leaves the centre on
+///   the face; when all eight are blocked too (a centre that starts inside solid), the per-axis
+///   llround is kept. While still falling,
 ///   `fall_velocity` is v1 (with the zeroed axes) rounded per axis to whole mm/s (llround).
 ///   Damage: demand = the sum over this tick's contacts of contactHitpoints(deployableMass(d),
 ///   0, closing speed); removed = min(hitpoints, contactArmorHitpoints(demand)) comes off
@@ -73,7 +75,7 @@ struct DeployableFallTick {
 ///   kind loses the same share of hitpoints_max (up to rounding). Every field not named here is
 ///   copied. Emits nothing. Pure.
 /// \todo ISSUE 26-11-28-13 A fallen deployable can rest half inside a wall or fall past a ledge
-/// \todo ISSUE 26-11-28-14 Deployable fall: header and test leftovers
+/// \todo ISSUE 26-11-28-14 Deployable fall: horizontal blocked-move rule to confirm
 [[nodiscard]] DeployableFallTick stepDeployableFall(
     DeployableState const& d, GameMap const& map, std::span<StructurePrimitive const> other_solids,
     TickPoint now, NanosecondI64 dt);
