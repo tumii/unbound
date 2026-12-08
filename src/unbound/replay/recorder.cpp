@@ -15,6 +15,7 @@ namespace unbound::replay {
 
 namespace {
 
+/// \brief The 8-byte little-endian payload of `agent_id`.
 std::vector<std::byte> agentIdPayload(std::uint64_t agent_id) {
     std::vector<std::byte> payload;
     payload.reserve(8);
@@ -24,6 +25,7 @@ std::vector<std::byte> agentIdPayload(std::uint64_t agent_id) {
     return payload;
 }
 
+/// \brief The message type of `datagram`; nullopt when messageType throws on it.
 std::optional<MessageType> typeOf(std::vector<std::byte> const& datagram) {
     try {
         return messageType(datagram);
