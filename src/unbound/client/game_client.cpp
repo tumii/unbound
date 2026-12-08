@@ -281,6 +281,7 @@ void GameClient::applySnapshot(WorldState const& authoritative, bool full,
     }
 }
 
+// ISSUE 26-12-08-08 a client-rebuilt flag round's origin is its mid-flight position
 std::vector<std::uint64_t> GameClient::rebuildMissingFlagProjectiles(
     WorldState* world, std::vector<ProjectileState> const& preserved) {
     std::vector<std::uint64_t> rebuilt;
