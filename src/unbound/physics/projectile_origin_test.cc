@@ -375,8 +375,7 @@ WorldState carrying(PlayerState author) {
     return w;
 }
 
-// The flag round's first position is where it entered the world: its prev_position in the tick
-// it first appears (it takes its first step in that tick).
+// A thrown flag round's origin is its prev_position at the tick it first appears, kept after.
 TEST(ProjectileOriginTest, AThrownFlagsOriginIsItsFirstPosition) {
     GameMap const map = wideFlatFloor();
     for (suit::SuitType const suit : allSuits()) {

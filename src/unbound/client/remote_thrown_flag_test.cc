@@ -121,6 +121,39 @@ TEST(RemoteThrownFlagTest, LeanSnapshotWithoutTheProjectileLeavesTheFlagFlyingOn
     }
 }
 
+// A flag round rebuilt mid-flight takes a mid-flight position of the flag as its origin, not the
+// throw point: on the flag's straight-up flight, at or above where the snapshot saw it and at or
+// below where the client's flag is after the rebuild. It keeps that origin through prediction.
+TEST(RemoteThrownFlagTest, ARebuiltFlagRoundsOriginIsAMidFlightPositionNotTheThrowPoint) {
+    GameMap const map = makeFlatMap();
+    constexpr std::int64_t k_snapshot_tick = k_launch_tick + 5;
+    WorldState const server = serverWorldAt(map, k_snapshot_tick);
+    ASSERT_EQ(server.flags[0].live.phase, FlagPhase::k_flying) << "test setup";
+    Vec3Point<ExactLength> const seen = server.flags[0].live.position;
+    Vec3Point<ExactLength> const thrown_from = initialWorld().flags[0].live.position;
+    ASSERT_GT(seen.z, thrown_from.z) << "test setup: the flag has risen";
+
+    GameClient client = clientPredicted(map, k_snapshot_tick + 3);
+    client.applySnapshot(withoutProjectiles(server), /*full=*/false);
+    ProjectileState const* rebuilt = flagProjectileOf(client.state(), 0);
+    ASSERT_NE(rebuilt, nullptr);
+    Vec3Point<ExactLength> const origin = rebuilt->spawn.origin;
+    ASSERT_GE(client.state().flags[0].live.position.z, seen.z) << "test setup: still rising";
+    EXPECT_QUANTITY_EQ(origin.x, seen.x);
+    EXPECT_QUANTITY_EQ(origin.y, seen.y);
+    EXPECT_GE(origin.z, seen.z);
+    EXPECT_LE(origin.z, client.state().flags[0].live.position.z);
+    EXPECT_FALSE(origin.z == thrown_from.z) << "not the throw point";
+    for (int t = 0; t < 3; ++t) {
+        client.predict(PlayerInputState{});
+        ProjectileState const* p = flagProjectileOf(client.state(), 0);
+        ASSERT_NE(p, nullptr) << "tick " << t;
+        EXPECT_QUANTITY_EQ(p->spawn.origin.x, origin.x) << "tick " << t;
+        EXPECT_QUANTITY_EQ(p->spawn.origin.y, origin.y) << "tick " << t;
+        EXPECT_QUANTITY_EQ(p->spawn.origin.z, origin.z) << "tick " << t;
+    }
+}
+
 // The next lean snapshot, again without the projectile, keeps exactly one projectile for the flag.
 TEST(RemoteThrownFlagTest, TheNextLeanSnapshotKeepsExactlyOneFlagProjectile) {
     GameMap const map = makeFlatMap();
