@@ -18,7 +18,8 @@ struct StructureBounds {
 
 /// \brief A conservative axis-aligned box around `s`: every point for which
 ///   `structureContainsPoint(s, point)` holds lies inside it, faces inclusive.
-/// \pre as `structureContainsPoint` (a tapered box has `half_z_mm > 0`).
+/// \pre as `structureContainsPoint` (a tapered box has `half_z_mm > 0`), and a capsule
+///   (k_capsule) has `half_z_mm >= 0` (parseManifest and bakeMap guarantee it).
 /// \detail x and y: the min and max over the corners of `structureFootprint(s)`. z, with
 ///   `R_out = radius_mm + (arc_concave ? thickness_mm : 0)`: box and wedge `center_z_mm ±
 ///   half_z_mm`, a tilted one (structureTilted) from the least to the greatest world z of its

@@ -107,9 +107,9 @@ void expectSameSolid(StructurePrimitive const& a, StructurePrimitive const& b) {
     EXPECT_NEAR(a.half_z_mm, b.half_z_mm, 1e-6);
     EXPECT_NEAR(a.radius_mm, b.radius_mm, 1e-6);
     EXPECT_NEAR(a.top_radius_mm, b.top_radius_mm, 1e-6);
-    EXPECT_NEAR(std::remainder(a.yaw_rad - b.yaw_rad, 2.0 * k_pi), 0.0, 1e-9);
-    EXPECT_NEAR(a.pitch_rad, b.pitch_rad, 1e-9);
-    EXPECT_NEAR(a.roll_rad, b.roll_rad, 1e-9);
+    EXPECT_NEAR(std::remainder(a.yaw_rad - b.yaw_rad, 2.0 * k_pi), 0.0, 1e-12);
+    EXPECT_NEAR(a.pitch_rad, b.pitch_rad, 1e-12);
+    EXPECT_NEAR(a.roll_rad, b.roll_rad, 1e-12);
 }
 
 // --- parseManifest: the capsule kind -------------------------------------------------------
@@ -403,6 +403,27 @@ TEST(MapCompileFeatures, CapsuleFormFailuresCarryTheStructureMessage) {
         withFeatures(
             R"({ "look": "crystal", "center_mm": [0, 0, 0], "radius_mm": 1, "tilt_deg": 91 })"),
         "manifest.features[0]: structure.tilt_deg must be in [0, 90]");
+}
+
+TEST(MapCompileFeatures, BadFeatureColourOrMirrorCarriesTheStructureMessage) {
+    std::string const capsule = R"("look": "rock", "center_mm": [0, 0, 0], "radius_mm": 1)";
+    expectParseError(withFeatures("{ " + capsule + R"(, "fill_color": [2, 0, 0, 1] })"),
+                     "manifest.features[0]: structure.fill_color: expected [r, g, b, a] in [0, 1]");
+    expectParseError(withFeatures("{ " + capsule + R"(, "grid_color": "red" })"),
+                     "manifest.features[0]: structure.grid_color: expected [r, g, b, a] in [0, 1]");
+    expectParseError(
+        withFeatures("{ " + capsule + R"(, "outline_color": [0, 0, 0] })"),
+        "manifest.features[0]: structure.outline_color: expected [r, g, b, a] in [0, 1]");
+    expectParseError(withFeatures("{ " + capsule + R"(, "mirror": 1 })"),
+                     "manifest.features[0]: structure.mirror: expected a boolean");
+}
+
+TEST(MapCompileFeatures, RejectsABendBlock) {
+    expectParseError(
+        withFeatures(R"({ "look": "rock", "blocks": [ { "kind": "bend", "center_mm": [0, 0, 0],)"
+                     R"( "radius_mm": 1000, "sweep_deg": 90, "bend_radius_mm": 3000,)"
+                     R"( "bend_deg": 90 } ] })"),
+        "manifest.features[0].blocks[0]: kind bend cannot be a feature block");
 }
 
 std::string cliff(std::string const& points, std::string const& hw, std::string const& z) {

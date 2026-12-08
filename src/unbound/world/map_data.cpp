@@ -94,7 +94,23 @@ namespace {
 //   per objective:
 //     uint8   kind, uint8 team_id
 //     3x double  x/y/z_mm
-//   ISSUE 26-11-24-12 layout comment omits signs, paints and callouts before the features
+//   uint32    sign_count
+//   per sign:
+//     uint8   content source, uint32 text_len; text_len bytes of text (not NUL-terminated)
+//     uint8   weapon, uint8 suit
+//     4x double  x/y/z_mm, height_mm
+//     uint8   has_yaw; double yaw_rad (written always, 0 when has_yaw is 0)
+//     4x float  colour r/g/b/a
+//     double  max_distance_mm
+//   uint32    terrain_paint_count
+//   per paint:
+//     uint32  layer_mask
+//     uint32  vertex_count; per vertex: 3x double x_mm, y_mm, sweep_deg
+//     8x float  fill r/g/b/a, grid r/g/b/a
+//   uint32    callout_count
+//   per callout:
+//     uint32  name_len; name_len bytes of name (not NUL-terminated)
+//     uint32  vertex_count; per vertex: 2x double x_mm, y_mm
 //   uint32    feature_count
 //   per feature: uint8 look, uint32 first_structure, uint32 structure_count, uint32 seed
 //   uint32    skybox_face_size (0 = no skybox, and no bytes follow)

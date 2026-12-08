@@ -401,7 +401,9 @@ struct LayerImage {
 /// structure.tilt_toward_deg apply only to a capsule`; "pitch_deg"/"roll_deg" on a capsule fail
 /// the box-and-wedge tilt rule; `"carve_terrain": true` on a capsule fails
 /// `structure.carve_terrain: not supported for a capsule`. These checks run in the order listed,
-/// after the checks every kind shares. The unknown-kind message reads `structure.kind: unknown
+/// after the checks every kind shares. The tilt-key check on another kind runs after that kind's
+/// own checks (its required keys and value rules), so a frustum with a bad radius and a
+/// "tilt_deg" fails on the radius. The unknown-kind message reads `structure.kind: unknown
 /// value "<v>" (expected box|wedge|arc|frustum|sphere|bend|capsule)`.
 /// An optional top-level "features" array (else `manifest.features must be an array`) fills
 /// `spec.features` in order. Each entry is an object with "look" ("rock", "cliff" or "crystal"),
@@ -956,6 +958,8 @@ QuantizedLayer quantizeLayer(MapLayer const& layer);
 ///   unset; `parseManifest(serializeManifest(spec))` keeps both members equal.
 ///   A layer's `"z_zero_mm"` and `"z_step_mm"` are written as integers when whole and as
 ///   decimals otherwise; `parseManifest(serializeManifest(spec))` keeps both exactly.
+/// \pre Every `spec.features[i].block_placements` is exactly as long as its `blocks`
+///   (parseManifest and exportMap fill them in lockstep; bakeMap rejects a spec that breaks it).
 std::string serializeManifest(ManifestSpec const& spec);
 
 /// \brief Write a 16-bit grayscale PNG from a layer image -- the inverse
