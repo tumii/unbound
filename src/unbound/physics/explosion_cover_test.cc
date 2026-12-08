@@ -443,7 +443,7 @@ TEST(ApplyExplosionForceCoverTest, ExposedDeployableBesideACoveredOneTakesItsUnc
     EXPECT_EQ(got.deployables[0].live.hitpoints, open.deployables[0].live.hitpoints);
 }
 
-TEST(ApplyExplosionForceCoverTest, FreeRoundsAndFlagsBehindAWallArePushedAsWithoutCover) {
+TEST(ApplyExplosionForceCoverTest, FreeRoundsAndFlagsBehindAWallKeepTheirVelocity) {
     double const x = targetX(k_explosive);
     ASSERT_GT(x, 1200.0);
     GameMap const walled = walledAt(x / 2.0);
@@ -459,9 +459,9 @@ TEST(ApplyExplosionForceCoverTest, FreeRoundsAndFlagsBehindAWallArePushedAsWitho
         SCOPED_TRACE(i);
         V const v_open = velocityOf(open.projectiles[i].live.velocity);
         ASSERT_GT(std::abs(v_open.x) + std::abs(v_open.z), 0.0) << "setup: the round is pushed";
-        EXPECT_EQ(got.projectiles[i].live.velocity.x, open.projectiles[i].live.velocity.x);
-        EXPECT_EQ(got.projectiles[i].live.velocity.y, open.projectiles[i].live.velocity.y);
-        EXPECT_EQ(got.projectiles[i].live.velocity.z, open.projectiles[i].live.velocity.z);
+        EXPECT_EQ(got.projectiles[i].live.velocity.x, rounds[i].live.velocity.x);
+        EXPECT_EQ(got.projectiles[i].live.velocity.y, rounds[i].live.velocity.y);
+        EXPECT_EQ(got.projectiles[i].live.velocity.z, rounds[i].live.velocity.z);
     }
 }
 
