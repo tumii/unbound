@@ -10,7 +10,6 @@
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/world_state.hpp"
-#include "src/unbound/render/visuals.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "unbound/common/units.hpp"
@@ -549,46 +548,6 @@ TEST(RemoteProjectileReconstructor, RailSlugRemovedExactlyAtTheLingerBoundary) {
     reconstructor.step(at_boundary, map, constraint, {}, {});
     EXPECT_EQ(reconstructor.projectiles().size(), 0u)
         << "now_tick - finished_at == k_remote_beam_linger must remove it";
-}
-
-// ingest's own SPAWN-TICK CONVENTION doc names
-// render/visuals.hpp's beamMuzzleFromFlight as the reason it seeds a freshly ingested round one
-// tick before its own fire tick, and beamMuzzleFromFlight's own second \pre names this class as
-// the guarantor of that convention for a remote round. This test pins the two headers' mutual
-// promise directly: a reconstructed beam-kind round ingested at tick T with muzzle M, published
-// after step(T+n), feeds its own prev_position/velocity/age back through beamMuzzleFromFlight and
-// recovers M -- for n = 0 and several ticks later.
-TEST(RemoteProjectileReconstructor,
-     ReconstructedBeamRoundFeedsBeamMuzzleFromFlightBackToTheMuzzle) {
-    GameMap const map = makeFlatMap();
-    // Free heading, not the default CLAMPED constraint: stepProjectile's own doc warns that
-    // clamping would silently flatten this fixture's off-slice y position/velocity onto the
-    // x-slice via projectOntoSlice, which is not what this test is pinning.
-    MovementConstraint const constraint = freeHeading();
-    TickPoint const fire_tick = tickFromNanos(40 * k_physics_tick_ns);
-    NetGameEvent const fire =
-        makeFireEvent(fire_tick, k_remote_id, 400, weapon::ProjectileType::k_rail_slug);
-    Vec3<Length> const muzzle{fire.position.x, fire.position.y, fire.position.z};
-    Length const tolerance = 1e-6 * mm;
-
-    for (int const n : {0, 1, 2, 5}) {
-        RemoteProjectileReconstructor reconstructor(k_local_id);
-        reconstructor.ingest({fire}, constraint);
-        TickPoint const now = tickFromNanos(toNanos(fire_tick) + n * k_physics_tick_ns);
-        reconstructor.step(now, map, constraint, {}, {});
-
-        ASSERT_EQ(reconstructor.projectiles().size(), 1u) << "n " << n;
-        ProjectileState const& round = reconstructor.projectiles()[0];
-        Vec3<Length> const prev{round.live.prev_position.x, round.live.prev_position.y,
-                                round.live.prev_position.z};
-        std::int64_t const age_ns = toNanos(now) - toNanos(round.spawn.spawn_timestamp);
-
-        Vec3<Length> const recovered = beamMuzzleFromFlight(prev, round.live.velocity, age_ns);
-
-        EXPECT_QUANTITY_NEAR(muzzle.x, recovered.x, tolerance) << "n " << n;
-        EXPECT_QUANTITY_NEAR(muzzle.y, recovered.y, tolerance) << "n " << n;
-        EXPECT_QUANTITY_NEAR(muzzle.z, recovered.z, tolerance) << "n " << n;
-    }
 }
 
 // A k_attach for a tracked sticky round makes it ride the named
@@ -1518,25 +1477,19 @@ TEST(RemoteSettledMine, NonMineRoundsEndWhereStepProjectileEndsThem) {
     }
 }
 
-// --- step's spawn-tick convention for every published beam round ---------------------------
+// --- every published beam round is drawn from its k_fire position -----------------------------
 //
-// step's \detail: a published beam-kind round's prev_position is such that
-// beamMuzzleFromFlight(prev_position, velocity, now - spawn) is the k_fire position within 1 mm
-// per axis, while it flies, lingers frozen, or was caught up past now.
+// step's \detail: a published beam-kind round's spawn.origin is its k_fire position while it
+// flies, lingers frozen, or was caught up past now.
 
 Vec3<Length> asLength(Vec3Point<ExactLength> const& p) { return {p.x, p.y, p.z}; }
 
 // The one published round is drawn from the fire position at `now`.
-void expectBeamFromFirePosition(ProjectileState const& round, TickPoint now,
+void expectBeamFromFirePosition(ProjectileState const& round, TickPoint /*now*/,
                                 NetGameEvent const& fire, char const* label) {
-    Vec3<Length> const recovered =
-        beamMuzzleFromFlight(asLength(round.live.prev_position), round.live.velocity,
-                             toNanos(now) - toNanos(round.spawn.spawn_timestamp));
-    Vec3<Length> const muzzle = asLength(fire.position);
-    Length const tolerance = 1.0 * mm;
-    EXPECT_QUANTITY_NEAR(recovered.x, muzzle.x, tolerance) << label;
-    EXPECT_QUANTITY_NEAR(recovered.y, muzzle.y, tolerance) << label;
-    EXPECT_QUANTITY_NEAR(recovered.z, muzzle.z, tolerance) << label;
+    EXPECT_QUANTITY_EQ(round.spawn.origin.x, fire.position.x) << label;
+    EXPECT_QUANTITY_EQ(round.spawn.origin.y, fire.position.y) << label;
+    EXPECT_QUANTITY_EQ(round.spawn.origin.z, fire.position.z) << label;
 }
 
 // A railgun k_fire along +x on verticalSideCavern, `standoff_mm` short of its east wall's face
@@ -1781,6 +1734,52 @@ TEST(RemoteRailBeamConvention, NonBeamRoundsArePublishedExactlyAsStepped) {
     }
 }
 
+// A rail round's published copy is its stepped state through flight and the whole linger:
+// prev_position/position equal an independent stepProjectile reference at every tick it flies,
+// stay at the reference's last stepped state while it lingers frozen, and spawn.origin stays the
+// k_fire position throughout.
+TEST(RemoteRailBeamConvention, PublishedRailRoundCarriesItsSteppedStateThroughTheLinger) {
+    GameMap const map = verticalSideCavern();
+    MovementConstraint const constraint = freeHeading();
+    TickPoint const fire_tick = tickFromNanos(40 * k_physics_tick_ns);
+    // 14 m short of the wall at 5 m per tick: a few ticks of flight, then the linger.
+    NetGameEvent const fire = railShotAtWall(fire_tick, 510, 14'000, 500'000);
+
+    ProjectileState ref = firedRound(fire);
+    std::optional<TickPoint> ended_at;
+    RemoteProjectileReconstructor reconstructor(k_local_id);
+    reconstructor.ingest({fire}, constraint);
+
+    bool saw_flight = false;
+    bool saw_linger = false;
+    for (int n = 0; n < 60; ++n) {
+        TickPoint const now = ticksAfter(fire_tick, n);
+        if (!ended_at) {
+            ref = stepProjectile(ref, map, now, constraint);
+            if (ref.live.should_despawn || isProjectileExpired(ref, now)) ended_at = now;
+        }
+        reconstructor.step(now, map, constraint, {}, {});
+        if (ended_at && toNanos(now) - toNanos(*ended_at) >= toNanos(k_remote_beam_linger)) {
+            EXPECT_EQ(reconstructor.projectiles().size(), 0u) << "n " << n;
+            break;
+        }
+        ASSERT_EQ(reconstructor.projectiles().size(), 1u) << "n " << n;
+        ProjectileState const& got = reconstructor.projectiles()[0];
+        (ended_at ? saw_linger : saw_flight) = true;
+
+        EXPECT_QUANTITY_EQ(got.live.prev_position.x, ref.live.prev_position.x) << "n " << n;
+        EXPECT_QUANTITY_EQ(got.live.prev_position.y, ref.live.prev_position.y) << "n " << n;
+        EXPECT_QUANTITY_EQ(got.live.prev_position.z, ref.live.prev_position.z) << "n " << n;
+        EXPECT_QUANTITY_EQ(got.live.position.x, ref.live.position.x) << "n " << n;
+        EXPECT_QUANTITY_EQ(got.live.position.y, ref.live.position.y) << "n " << n;
+        EXPECT_QUANTITY_EQ(got.live.position.z, ref.live.position.z) << "n " << n;
+        EXPECT_FALSE(got.live.should_despawn) << "n " << n;
+        expectBeamFromFirePosition(got, now, fire, "stepped through the linger");
+    }
+    EXPECT_TRUE(saw_flight) << "the fixture must fly at least one tick before it ends";
+    EXPECT_TRUE(saw_linger) << "the fixture must linger at least one tick after it ends";
+}
+
 // Smoke: the client's entry points (ingest, then step every tick) for a remote rail shot into a
 // wall; the beam a renderer builds from each published state starts at the shooter's muzzle,
 // ends at the published position and never points behind the shooter.
@@ -1800,20 +1799,14 @@ TEST(RemoteRailBeamSmoke, ARailShotIntoAWallIsDrawnForwardFromTheMuzzleAtEveryTi
         reconstructor.step(now, map, constraint, {}, {});
         ASSERT_EQ(reconstructor.projectiles().size(), 1u) << "n " << n;
         ProjectileState const& round = reconstructor.projectiles()[0];
-        std::int64_t const age_ns = toNanos(now) - toNanos(round.spawn.spawn_timestamp);
         Vec3<Length> const position = asLength(round.live.position);
-        BeamSegment const segment = beamSegment(
-            beamMuzzleFromFlight(asLength(round.live.prev_position), round.live.velocity, age_ns),
-            position, round.live.velocity);
+        Vec3<Length> const start = asLength(round.spawn.origin);
 
-        EXPECT_QUANTITY_NEAR(segment.start.x, muzzle.x, tolerance) << "n " << n;
-        EXPECT_QUANTITY_NEAR(segment.start.y, muzzle.y, tolerance) << "n " << n;
-        EXPECT_QUANTITY_NEAR(segment.start.z, muzzle.z, tolerance) << "n " << n;
-        EXPECT_QUANTITY_NEAR(segment.end.x, position.x, tolerance) << "n " << n;
-        EXPECT_QUANTITY_NEAR(segment.end.y, position.y, tolerance) << "n " << n;
-        EXPECT_QUANTITY_NEAR(segment.end.z, position.z, tolerance) << "n " << n;
+        EXPECT_QUANTITY_NEAR(start.x, muzzle.x, tolerance) << "n " << n;
+        EXPECT_QUANTITY_NEAR(start.y, muzzle.y, tolerance) << "n " << n;
+        EXPECT_QUANTITY_NEAR(start.z, muzzle.z, tolerance) << "n " << n;
 
-        Vec3<Length> const along = segment.end - segment.start;
+        Vec3<Length> const along = position - start;
         double const forward = along.x.numerical_value_in(mm) *
                                    static_cast<double>(fire.velocity.x.numerical_value_in(mm / s)) +
                                along.y.numerical_value_in(mm) *

@@ -37,7 +37,8 @@ TEST(RemoteProjectileReconstructorSmoke,
 
     // A remote shooter wielding the railgun on its arm slot (arm-exclusive)
     // -- current_slot/arm_item set directly at spawn, same construction the physics layer's own
-    // fixture uses (render/visuals_test.cc's BeamSegmentTest), no loadout-switch tick needed.
+    // fixture uses (tests/render_sim/beam_segment_step_world_test.cc), no loadout-switch tick
+    // needed.
     PlayerState shooter = makeAgent(0.0, 5000.0);
     shooter.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
         weapon::WeaponType::k_railgun;

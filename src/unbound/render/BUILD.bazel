@@ -3238,6 +3238,7 @@ cc_library(
         "//src/unbound/animation:pose",
         "//src/unbound/animation:speed_lance_pose",
         "//src/unbound/animation:thruster_firing",
+        "//src/unbound/overview:beams",
         "//src/unbound/animation:thruster_mount",
         "//src/unbound/ui:flag_highlight",
         "//src/unbound/ui:projectile_tracer",

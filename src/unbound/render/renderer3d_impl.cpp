@@ -28,6 +28,7 @@
 #include "src/unbound/animation/speed_lance_pose.hpp"
 #include "src/unbound/animation/thruster_firing.hpp"
 #include "src/unbound/animation/thruster_mount.hpp"
+#include "src/unbound/overview/beams.hpp"
 #include "src/unbound/render/agent_cull.hpp"
 #include "src/unbound/render/anatomy_mesh.hpp"
 #include "src/unbound/render/arm_mesh.hpp"
@@ -1141,41 +1142,21 @@ class Renderer3d final : public Renderer {
         return p;
     }
 
-    // One beam-kind round's (the railgun's slug) own drawn segment, both endpoints purely in world
-    // mm (`render/visuals.hpp`'s `beamSegment`): `muzzle` is fixed the tick the round is first seen
-    // (see updateBeamTrail's own doc) and never moves again; `start`/`end` are rebuilt from it
-    // every tick this round is live (and once more, frozen, the tick it despawns) rather than
-    // drawing straight to the round's own recorded `position` -- entirely independent of the
-    // general per-kind trail deque (m_projectile_trails), which a beam-kind round never enters at
-    // all.
-    struct BeamCache {
-        unbound::Vec3<Length> muzzle{};
-        Vec3 start{};
-        Vec3 end{};
-        std::int64_t spawn_ns = 0;
-        weapon::ProjectileType kind = weapon::ProjectileType::k_rail_slug;
-        std::uint64_t owner = 0;
-        std::uint8_t owner_team = 0;
-    };
-
-    /// \brief Advances the projectile and beam trail histories to `s`: clears both on a new round
-    ///   epoch, appends one sample per live non-flag projectile once per new snapshot tick (beam
-    ///   kinds update their beam cache instead), merges ended rounds, then drops samples and
-    ///   beams older than `k_trail_history_retention_ns`.
+    /// \brief Advances the projectile trail histories to `s`: clears them on a new round epoch,
+    ///   appends one sample per live non-flag, non-beam projectile once per new snapshot tick,
+    ///   merges non-beam ended rounds, then drops samples older than
+    ///   `k_trail_history_retention_ns`. Beam-kind rounds keep no history: `drawBeamTrail` draws
+    ///   them each frame from `roundBeams`.
     void updateTrails(FrameScene const& s) {
         if (s.round_epoch != m_round_epoch) {
             m_projectile_trails.clear();
-            m_beam_trails.clear();
             render::clearJetTrails(m_jet_trails);
             m_round_epoch = s.round_epoch;
         }
         if (s.snapshot_ns != m_last_projectile_trail_tick_ns) {
             for (ProjectileState const& p : s.projectiles) {
                 if (projectileBody(p) == weapon::ProjectileType::k_flag) continue;
-                if (isBeamTrailProjectile(projectileBody(p))) {
-                    updateBeamTrail(s, p);
-                    continue;
-                }
+                if (isBeamTrailProjectile(projectileBody(p))) continue;
                 auto& trail = m_projectile_trails[p.spawn.id];
                 if (trail.empty()) seedTrail(p, s.snapshot_ns);
                 trail.push_back(
@@ -1184,10 +1165,7 @@ class Renderer3d final : public Renderer {
                                p.spawn.owner, p.spawn.owner_team});
             }
             for (EndedRound const& r : s.ended_rounds) {
-                if (isBeamTrailProjectile(weapon::projectile(r.weapon))) {
-                    addEndedBeamTrail(r);
-                    continue;
-                }
+                if (isBeamTrailProjectile(weapon::projectile(r.weapon))) continue;
                 mergeEndedRound(m_projectile_trails[r.id], r);
             }
             m_last_projectile_trail_tick_ns = s.snapshot_ns;
@@ -1204,84 +1182,6 @@ class Renderer3d final : public Renderer {
                 ++it;
             }
         }
-        for (auto it = m_beam_trails.begin(); it != m_beam_trails.end();) {
-            if (s.snapshot_ns - it->second.spawn_ns >= k_trail_history_retention_ns) {
-                it = m_beam_trails.erase(it);
-            } else {
-                ++it;
-            }
-        }
-    }
-
-    /// \brief `Vec3Point<ExactLength>` (the wire-authoritative fixed-point position) -> the plain
-    ///   double-mm `Vec3<Length>` `render/visuals.hpp`'s `beamSegment` takes.
-    [[nodiscard]] static unbound::Vec3<Length> toPhysicsVec3(Vec3Point<ExactLength> const& p) {
-        return {p.x.numerical_value_in(mm) * mm, p.y.numerical_value_in(mm) * mm,
-                p.z.numerical_value_in(mm) * mm};
-    }
-
-    /// \brief First sight of a beam-kind round (`p`, still live this tick): caches its own muzzle,
-    ///   then (every tick, first sight or not) rebuilds `start`/`end` purely in world mm via
-    ///   `render/visuals.hpp`'s `beamSegment(muzzle, p.live.position, p.live.velocity)`.
-    /// \detail `render/visuals.hpp`'s `beamMuzzleFromFlight(p.live.prev_position, p.live.velocity,
-    ///   age_ns)` recovers the muzzle purely from the round's own recorded flight -- exact for a
-    ///   freshly-fired LOCAL round (age 0: `prev_position` IS the muzzle) and, unlike a firer-pose
-    ///   reconstruction (`beamMuzzlePoint`), independent of whether the firer is still on the field
-    ///   or has moved since firing. `p` here may equally be a LOCAL round (from
-    ///   `WorldState::projectiles`) or a RECONSTRUCTED REMOTE one
-    ///   (`client/remote_projectile_reconstructor.hpp`'s own output, folded into the same
-    ///   `FrameScene::projectiles` upstream): both obey the one spawn-tick convention
-    ///   `beamMuzzleFromFlight`'s own `\pre` names, the remote case by construction of
-    ///   `RemoteProjectileReconstructor::ingest` (see that class's own doc for how), so this call
-    ///   needs no kind of remote-vs-local branch here. `beamSegment` itself, not this cache,
-    ///   guarantees the DRAWN direction is always exactly `normalize(p.live.velocity)` --
-    ///   rebuilding `end` from `muzzle + direction * distance` every tick instead of drawing
-    ///   straight to `p.live.position` means a round whose own collision resolution left its
-    ///   recorded position off the true fired line (e.g. a map-edge wall clamp that clips one axis
-    ///   and leaves the other two at their full travel, which a "nigh-hitscan" round could
-    ///   overshoot far enough to bend the segment noticeably) never shows up as a drawn pitch/drift
-    ///   error, only ever as a (correct) length one. Every later tick this same round is still live
-    ///   (a miss flying its own full lifetime) only grows `end` further along that same fixed
-    ///   direction; the muzzle, once set, never moves again.
-    void updateBeamTrail(FrameScene const& s, ProjectileState const& p) {
-        auto [it, inserted] = m_beam_trails.try_emplace(p.spawn.id);
-        BeamCache& cache = it->second;
-        if (inserted) {
-            std::int64_t const age_ns = s.snapshot_ns - toNanos(p.spawn.spawn_timestamp);
-            cache.muzzle =
-                beamMuzzleFromFlight(toPhysicsVec3(p.live.prev_position), p.live.velocity, age_ns);
-            cache.spawn_ns = toNanos(p.spawn.spawn_timestamp);
-            cache.kind = projectileBody(p);
-            cache.owner = p.spawn.owner;
-            cache.owner_team = p.spawn.owner_team;
-        }
-        BeamSegment const segment =
-            beamSegment(cache.muzzle, toPhysicsVec3(p.live.position), p.live.velocity);
-        cache.start =
-            Vec3{segment.start.x.numerical_value_in(mm), segment.start.y.numerical_value_in(mm),
-                 segment.start.z.numerical_value_in(mm)};
-        cache.end = Vec3{segment.end.x.numerical_value_in(mm), segment.end.y.numerical_value_in(mm),
-                         segment.end.z.numerical_value_in(mm)};
-    }
-
-    /// \brief Creates a beam trail from an ended beam-kind round `r` (muzzle straight to where it
-    ///   ended) when none exists for its id yet, so a slug that spawned and ended between two
-    ///   rendered frames is still drawn; an existing beam trail for that id is left unchanged.
-    void addEndedBeamTrail(EndedRound const& r) {
-        auto [it, inserted] = m_beam_trails.try_emplace(r.id);
-        if (!inserted) return;
-        BeamCache& cache = it->second;
-        cache.muzzle = toPhysicsVec3(r.muzzle);
-        unbound::Vec3<Length> const end = toPhysicsVec3(r.end_position);
-        cache.start =
-            Vec3{cache.muzzle.x.numerical_value_in(mm), cache.muzzle.y.numerical_value_in(mm),
-                 cache.muzzle.z.numerical_value_in(mm)};
-        cache.end = Vec3{end.x.numerical_value_in(mm), end.y.numerical_value_in(mm),
-                         end.z.numerical_value_in(mm)};
-        cache.spawn_ns = toNanos(r.spawn_tick);
-        cache.kind = weapon::projectile(r.weapon);
-        cache.owner = r.owner;
-        cache.owner_team = r.owner_team;
     }
 
     /// \brief Seeds a just-first-seen projectile's (empty) trail so its streak always starts at
@@ -2259,29 +2159,30 @@ class Renderer3d final : public Renderer {
         }
     }
 
-    /// \brief Draws a beam-trail kind's (`isBeamTrailProjectile`) own ONE cylinder from
-    ///   `cache.start` to `cache.end` (both already `render/visuals.hpp`'s `beamSegment`, pure
-    ///   world mm, in every camera through this same call -- no eye-frame transform), full bright
-    ///   at the fire tick and fading to nothing over its own `trailWindowNsForProjectile` --
-    ///   instead of the general dotted streak `drawProjectiles` otherwise builds, which reads as an
-    ///   invisible smudge along the railgun slug's long, perfectly straight near-hitscan path. A
-    ///   no-op once its own alpha has reached 0 or its two endpoints coincide.
+    /// \brief Draws one beam (`overview/beams.hpp`'s `RoundBeam`) as ONE cylinder from
+    ///   `beam.start` to `beam.end` (world mm, the same segment in every camera -- no eye-frame
+    ///   transform), at `beamTrailAlpha(beam.kind, sim_now_ns - beam.spawn_tick)`, radius
+    ///   `describe(beam.kind).radius` and the `roundKindColor` of its owner and team -- instead of
+    ///   the general dotted streak `drawProjectiles` otherwise builds, which reads as an invisible
+    ///   smudge along the railgun slug's long, perfectly straight near-hitscan path. A no-op once
+    ///   its alpha has reached 0 or its two endpoints coincide.
     /// \todo ISSUE 26-09-07-04 Fix bounds grid and beam overlay draw/readability issues
-    void drawBeamTrail(BeamCache const& cache, ColorPalette const& palette,
+    void drawBeamTrail(RoundBeam const& beam, ColorPalette const& palette,
                        std::int64_t sim_now_ns) {
-        std::int64_t const age_ns = sim_now_ns - cache.spawn_ns;
-        float const alpha = beamTrailAlpha(cache.kind, age_ns);
+        std::int64_t const age_ns = sim_now_ns - toNanos(beam.spawn_tick);
+        float const alpha = beamTrailAlpha(beam.kind, age_ns);
         if (alpha <= 0.0f) return;
 
-        Vec3 const diff = cache.end - cache.start;
+        Vec3 const start = toRenderVec3(beam.start);
+        Vec3 const diff = toRenderVec3(beam.end) - start;
         double const length_mm = render3d::length(diff);
         if (length_mm <= 0.0) return;
 
-        SDL_FColor color = roundKindColor(palette, cache.owner, cache.owner_team, cache.kind);
+        SDL_FColor color = roundKindColor(palette, beam.owner, beam.owner_team, beam.kind);
         color.a = alpha;
         m_entity->addTranslucentOrientedCylinder(
-            cache.start + diff * 0.5, diff * (1.0 / length_mm),
-            weapon::describe(cache.kind).radius.numerical_value_in(mm), length_mm * 0.5, color,
+            start + diff * 0.5, diff * (1.0 / length_mm),
+            weapon::describe(beam.kind).radius.numerical_value_in(mm), length_mm * 0.5, color,
             render::glowForAlpha(render::k_glow_beam_trail, 1.0f));
     }
 
@@ -2509,12 +2410,7 @@ class Renderer3d final : public Renderer {
                                         projectileRadius(p, at).numerical_value_in(mm), part_color);
                 continue;
             }
-            if (isBeamTrailProjectile(projectileBody(p))) {
-                if (auto const it = m_beam_trails.find(p.spawn.id); it != m_beam_trails.end()) {
-                    drawBeamTrail(it->second, palette, sim_now_ns);
-                }
-                continue;
-            }
+            if (isBeamTrailProjectile(projectileBody(p))) continue;
             bool const is_disc = isDiscLikeProjectile(projectileBody(p));
             // ISSUE 26-09-19-00 Fix hover mine readability and animation
             bool const is_hover_mine = projectileBehavior(p) == weapon::ImpactBehavior::k_hover;
@@ -2646,12 +2542,8 @@ class Renderer3d final : public Renderer {
                        camera_pos_mm, camera_forward, viewport_px_per_radian);
         }
 
-        // A beam-kind round gone from s.projectiles (despawned, or -- typically -- a one-tick-
-        // lived round whose entire flight/impact resolved within its own spawn tick) still fades
-        // here over its own trailWindowNsForProjectile, from its own frozen BeamCache.
-        for (auto const& [id, cache] : m_beam_trails) {
-            if (live_ids.contains(id)) continue;
-            drawBeamTrail(cache, palette, sim_now_ns);
+        for (RoundBeam const& beam : roundBeams(s.projectiles, s.ended_rounds)) {
+            drawBeamTrail(beam, palette, sim_now_ns);
         }
     }
 
@@ -2787,7 +2679,6 @@ class Renderer3d final : public Renderer {
         m_ego_look_aim = Vec3d{};
         m_projectile_trails.clear();
         m_last_projectile_trail_tick_ns = -1;
-        m_beam_trails.clear();
         m_round_epoch = 0;
         m_override.far_mm = render::k_free_camera_far_mm;
     }
@@ -2853,7 +2744,6 @@ class Renderer3d final : public Renderer {
 
     std::map<std::uint64_t, std::deque<TrailEntry>> m_projectile_trails;
     std::int64_t m_last_projectile_trail_tick_ns = -1;
-    std::map<std::uint64_t, BeamCache> m_beam_trails;
     std::uint64_t m_round_epoch = 0;
 };
 
