@@ -33,7 +33,11 @@ constexpr float k_no_emissive[4] = {0.0f, 0.0f, 0.0f, 0.0f};
 constexpr float k_identity[16] = {1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f,
                                   0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f};
 
-constexpr float k_veil_margin_mm = 1'000'000.0f;
+/// \brief How far the veil reaches past the map edge on every side: 100 km, far past the edge of
+///   the map-select orthographic view on any shipped map at any window aspect the funnel lays out
+///   (about 14 km on a 4 km map at 32:9). Exact in float, and the view is straight down, so the
+///   quad's depth is the same everywhere.
+constexpr float k_veil_margin_mm = 100'000'000.0f;
 constexpr float k_veil_lift_mm = 1'000.0f;
 
 /// \brief The records of a pass over `zone_count` zones: the veil, then one fill and one outline

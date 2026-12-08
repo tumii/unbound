@@ -74,9 +74,11 @@ double seatJoinOutsideMm(suit::SuitType suit, double right, double forward, doub
 }
 
 SeatBounds seatJoinBounds(suit::SuitType suit) {
+    SeatForm const form = seatForm(suit);
+    double const min_radius = std::min({form.radii[0], form.radii[1], form.radii[2]});
     SeatBounds bounds = seatFormBounds(suit);
-    double const grow = k_seat_hip_blend_mm / 4.0;
     for (std::size_t axis = 0; axis < 3; ++axis) {
+        double const grow = form.radii[axis] * k_seat_hip_blend_mm / (4.0 * min_radius);
         bounds.low[axis] -= grow;
         bounds.high[axis] += grow;
     }

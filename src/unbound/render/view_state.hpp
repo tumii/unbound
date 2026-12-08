@@ -332,10 +332,9 @@ struct HudState {
     bool aim_hud = false;
     /// \brief The `crosshair` element's own gate: `aim_hud`, or a first-person follow of another
     ///   player (a spectator's or a replay's `k_follow` camera in its first-person view), where the
-    ///   crosshair shows the followed player's aim. Filled by each backend's drawFrame like
-    ///   `aim_hud`: the 3D backend sets it to `aim_hud || (!hudOverlaysHidden(hud) && playing &&
-    ///   follow_active && follow_first_person)`; the 2D backend, which has no first-person follow,
-    ///   to `aim_hud`.
+    ///   crosshair shows the followed player's aim. Filled by each backend's drawFrame together
+    ///   with `aim_hud`, from render/crosshair_gate.hpp: the 3D backend's `aimHudGates3d`, the 2D
+    ///   backend's `aimHudGates2d` (no first-person follow, so it equals `aim_hud`).
     bool crosshair_hud = false;
     /// \brief How far below the viewport centre (negative = above) the `crosshair` element's
     ///   lines draw this frame, in pixels: the ballistic launch reading of a tilted large weapon
