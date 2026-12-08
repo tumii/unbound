@@ -3,18 +3,19 @@
 // Smoke scenario, through stepWorld, RoundLedger and buildOverviewFrame as the app chains them:
 // one agent with the railgun on the arm fires once, slightly down at a flat floor. From the fire
 // tick until the round is k_trail_history_retention_ns old, the overview holds exactly one beam,
-// starting at the slug's fire origin and pointing along its horizontal velocity, both while the
-// slug flies and after it ended.
+// starting at the shot's FireEvent position to the mm, both while the slug flies and after it
+// ended. Run free-heading, with a late fire (an authored action applied after its tick) and
+// clamped to a slice.
 
 #include <gtest/gtest.h>
 
-#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <numbers>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/physics/world_state.hpp"
@@ -31,6 +32,7 @@
 #include "unbound/state/controls.hpp"
 #include "unbound/state/ended_round.hpp"
 #include "unbound/state/events.hpp"
+#include "unbound/state/rules.hpp"
 #include "unbound/state/world.hpp"
 
 namespace unbound {
@@ -69,14 +71,10 @@ bool isLive(WorldState const& w, std::uint64_t id) {
     return false;
 }
 
-TEST(MinimapBeamSmokeTest, OneRailShotGivesOneBeamFromItsFireOriginAlongItsPathUntilItFades) {
-    GameMap const map = flatFloor();
-    WorldState world;
-    // Free heading, the 3D game's mode: a clamped world projects the slug onto its slice.
-    world.rules.constraint = std::nullopt;
-    world.agents.push_back(railgunner());
-    RoundLedger ledger;
+enum class Scenario : std::uint8_t { k_free, k_late, k_clamped };
 
+// Fire held, aimed 2 degrees down along +x.
+PlayerInputState aimedFire(WorldState const& world) {
     double const pitch = -2.0 * std::numbers::pi / 180.0;
     Vec3<Length> const eye = eyePoint(world.agents.front());
     Vec3<Length> const target = eye + aimDirFromYawPitch(0.0, pitch) * (20'000.0 * mm);
@@ -87,6 +85,52 @@ TEST(MinimapBeamSmokeTest, OneRailShotGivesOneBeamFromItsFireOriginAlongItsPathU
                                std::llround(target.z.numerical_value_in(mm)) * mm};
     in.controls.fire_held = true;
     in.intents.fire_pressed = true;
+    return in;
+}
+
+// The k_fire action the sim decides for `in` stepping a copy of `world`, as an authored action.
+std::optional<AgentAction> decidedFire(WorldState world, PlayerInputState in, GameMap const& map) {
+    for (int t = 0; t < 200; ++t) {
+        in.controls.tick = world.tick + k_physics_tick_ns * ns;
+        WorldInput wi;
+        wi.agent_inputs.push_back(AgentInput(in));
+        WorldStepEvents events;
+        world = stepWorld(world, wi, map, nullptr, &events);
+        for (AgentActionRecord const& r : events.actions) {
+            if (r.agent_id == k_shooter && r.action.kind == ActionKind::k_fire) {
+                AgentAction a = r.action;
+                a.seq = 1;
+                return a;
+            }
+        }
+    }
+    return std::nullopt;
+}
+
+void runScenario(Scenario scenario) {
+    GameMap const map = flatFloor();
+    WorldState world;
+    // Free heading is the 3D game's mode; the clamped run projects the slug onto its slice.
+    world.rules.constraint = scenario == Scenario::k_clamped ? clampedTo(Slice{}) : freeHeading();
+    world.agents.push_back(railgunner());
+    RoundLedger ledger;
+    PlayerInputState in = aimedFire(world);
+
+    std::optional<AgentAction> authored;
+    if (scenario == Scenario::k_late) {
+        authored = decidedFire(world, in, map);
+        ASSERT_TRUE(authored.has_value()) << "setup: the railgun never decided a fire";
+        // The real world idles until the action's tick has passed by two ticks.
+        in.controls.fire_held = false;
+        in.intents.fire_pressed = false;
+        while (toNanos(world.tick) < toNanos(authored->tick) + 2 * k_physics_tick_ns) {
+            in.controls.tick = world.tick + k_physics_tick_ns * ns;
+            WorldInput wi;
+            wi.agent_inputs.push_back(AgentInput(in));
+            world = stepWorld(world, wi, map);
+            ledger.observe(world);
+        }
+    }
 
     std::optional<FireEvent> fire;
     bool saw_live = false;
@@ -94,16 +138,26 @@ TEST(MinimapBeamSmokeTest, OneRailShotGivesOneBeamFromItsFireOriginAlongItsPathU
     for (int t = 0; t < 2000; ++t) {
         in.controls.tick = world.tick + k_physics_tick_ns * ns;
         WorldInput wi;
-        wi.agent_inputs.push_back(AgentInput(in));
+        if (authored && !fire) {
+            wi.agent_inputs.push_back(AgentInput(in.controls, std::vector<AgentAction>{*authored}));
+        } else {
+            wi.agent_inputs.push_back(AgentInput(in));
+        }
         WorldStepEvents events;
         world = stepWorld(world, wi, map, nullptr, &events);
         ledger.observe(world);
         if (!fire) {
+            ASSERT_TRUE(events.rejected_actions.empty()) << "setup: the late fire was refused";
             for (FireEvent const& f : events.fires) {
                 if (f.owner == k_shooter) fire = f;
             }
+            ASSERT_TRUE(fire.has_value() || !authored) << "setup: the late fire did not fire";
             if (!fire) continue;
             ASSERT_EQ(fire->weapon, weapon::WeaponType::k_railgun);
+            if (authored) {
+                ASSERT_LT(toNanos(fire->tick), toNanos(world.tick) - k_physics_tick_ns)
+                    << "setup: the fire was not late";
+            }
             in.controls.fire_held = false;
             in.intents.fire_pressed = false;
         }
@@ -127,29 +181,38 @@ TEST(MinimapBeamSmokeTest, OneRailShotGivesOneBeamFromItsFireOriginAlongItsPathU
         OverviewBeam const& beam = frame.beams.front();
         EXPECT_EQ(beam.round_id, fire->projectile_id);
         EXPECT_EQ(beam.owner, k_shooter);
-        // A live stepWorld slug's position is rounded to whole mm every tick, so beamFireOrigin
-        // recovers its origin within (n + 1) / 2 mm per axis at age n ticks (beam_origin.hpp); an
-        // ended one keeps the muzzle the ledger saw at age 0, within 1 mm.
-        std::int64_t const n = age_ns / k_physics_tick_ns;
-        std::int64_t const tol = live ? std::max<std::int64_t>(1, (n + 1) / 2) : 1;
-        EXPECT_LE(std::abs(beam.start_x_mm - wholeMm(fire->position.x)), tol);
-        EXPECT_LE(std::abs(beam.start_y_mm - wholeMm(fire->position.y)), tol);
+        EXPECT_EQ(beam.start_x_mm, wholeMm(fire->position.x));
+        EXPECT_EQ(beam.start_y_mm, wholeMm(fire->position.y));
 
-        // end - start lies along the horizontal velocity, forwards.
-        double const vx = static_cast<double>(fire->velocity.x.numerical_value_in(mm / s));
-        double const vy = static_cast<double>(fire->velocity.y.numerical_value_in(mm / s));
-        double const v = std::hypot(vx, vy);
-        ASSERT_GT(v, 0.0);
-        double const dx = static_cast<double>(beam.end_x_mm) - beam.start_x_mm;
-        double const dy = static_cast<double>(beam.end_y_mm) - beam.start_y_mm;
-        double const len = std::hypot(dx, dy);
-        ASSERT_GT(len, 0.0);
-        EXPECT_GT((dx * vx + dy * vy) / (v * len), 0.999);  // within ~2.5 degrees
-        EXPECT_LT(std::abs(dx * vy - dy * vx) / (v * len), 1e-3);
+        if (scenario == Scenario::k_free) {
+            // end - start lies along the horizontal velocity, forwards.
+            double const vx = static_cast<double>(fire->velocity.x.numerical_value_in(mm / s));
+            double const vy = static_cast<double>(fire->velocity.y.numerical_value_in(mm / s));
+            double const v = std::hypot(vx, vy);
+            ASSERT_GT(v, 0.0);
+            double const dx = static_cast<double>(beam.end_x_mm) - beam.start_x_mm;
+            double const dy = static_cast<double>(beam.end_y_mm) - beam.start_y_mm;
+            double const len = std::hypot(dx, dy);
+            ASSERT_GT(len, 0.0);
+            EXPECT_GT((dx * vx + dy * vy) / (v * len), 0.999);  // within ~2.5 degrees
+            EXPECT_LT(std::abs(dx * vy - dy * vx) / (v * len), 1e-3);
+        }
     }
     ASSERT_TRUE(fire.has_value()) << "the railgun never fired";
     EXPECT_TRUE(saw_live);
     EXPECT_TRUE(saw_ended);
+}
+
+TEST(MinimapBeamSmokeTest, OneRailShotGivesOneBeamFromItsFirePositionUntilItFades) {
+    runScenario(Scenario::k_free);
+}
+
+TEST(MinimapBeamSmokeTest, ALateRailShotGivesOneBeamFromItsFirePositionUntilItFades) {
+    runScenario(Scenario::k_late);
+}
+
+TEST(MinimapBeamSmokeTest, AClampedRailShotGivesOneBeamFromItsFirePositionUntilItFades) {
+    runScenario(Scenario::k_clamped);
 }
 
 }  // namespace
