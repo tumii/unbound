@@ -95,12 +95,10 @@ class RemoteProjectileReconstructor {
     ///   round takes its own first `stepProjectile` call in its own spawn tick, `now ==
     ///   spawn_timestamp`, before that tick's state is ever published). This is what makes a
     ///   reconstructed remote round's published state at any tick obey the exact same "one step
-    ///   already taken by age 0" convention a local round's own snapshot does -- the precondition
-    ///   `kinematics/beam_origin.hpp`'s `beamFireOrigin` relies on for a REMOTE round specifically
-    ///   (its own `\pre` names this class as the guarantor). Do not seed `stepped_to = e.tick`
-    ///   directly: that skips the round's own spawn-tick step and desyncs the two conventions by
-    ///   exactly one tick. `step` keeps the convention for every published beam round, see its
-    ///   `\detail`.
+    ///   already taken by age 0" convention a local round's own snapshot does, so a reconstructed
+    ///   round's published state matches a local round's at the same age. Do not seed
+    ///   `stepped_to = e.tick` directly: that skips the round's own spawn-tick step and desyncs
+    ///   the two conventions by exactly one tick.
     /// \detail A `k_bounce` event (record-only, never sent by a well-formed peer) and a
     ///   `k_melee_swing` event are ignored.
     void ingest(std::vector<NetGameEvent> const& events, MovementConstraint const& constraint);
@@ -110,7 +108,7 @@ class RemoteProjectileReconstructor {
     ///   TICK CONVENTION note -- every freshly ingested round's own spawn-tick step).
     /// \detail A round that hits a solid or outlives its lifetime is removed immediately, EXCEPT a
     ///   beam kind (`isBeamProjectile`): it instead stays in `projectiles()`, frozen at its last
-    ///   stepped state except its `prev_position` (see below) (`should_despawn` forced to `false`
+    ///   stepped state (`should_despawn` forced to `false`
     ///   in that frozen copy so a renderer never treats it as a fresh despawn event) until
     ///   `now_tick` is `k_remote_beam_linger` or more past the tick it ended, at which point it is
     ///   removed. A tracked beam-kind round for which `ingest` recorded a despawn/explosion
@@ -139,17 +137,12 @@ class RemoteProjectileReconstructor {
     ///   and is removed by the first step() with `now_tick - t >= k_remote_settled_mine_linger`
     ///   (listed in `unseenEnded()` if it was never published; not a detonation). A k_despawn or
     ///   k_explosion for it removes it earlier, as for any published round.
-    /// \detail Every beam-kind round (`isBeamProjectile`) in `projectiles()` after a step(now_tick)
-    ///   is published on the spawn-tick convention `kinematics/beam_origin.hpp`'s `beamFireOrigin`
-    ///   inverts: its `prev_position` is its `k_fire` position plus `beamTravel(velocity, n)`,
-    ///   `n = max(0, whole ticks of now_tick - spawn_timestamp)`; so
-    ///   `beamFireOrigin(prev_position, velocity, spawn_timestamp, now_tick)` is exactly the fire
-    ///   position. This holds while the round flies, while it lingers frozen
-    ///   after its end, and after a catch-up stepped it past `now_tick`. Its `position` (the end
-    ///   point once it has ended), `velocity` and every other field are the stepped state's.
-    ///   Every other round is published exactly as stepped.
+    /// \detail A beam-kind round (`isBeamProjectile`) that hits or outlives its lifetime stays in
+    ///   `projectiles()` frozen at its last stepped state, `should_despawn` false, until `now_tick`
+    ///   is `k_remote_beam_linger` or more past its end. Every published round, beam or not, is
+    ///   its stepped state; its `spawn.origin` is its `k_fire` position.
     /// \detail A round whose fire tick is after `now_tick` is in `projectiles()` unstepped at its
-    ///   fire position (`position == prev_position ==` the `k_fire` position, `n = 0`).
+    ///   fire position (`position == prev_position ==` the `k_fire` position).
     /// \detail A round's `spawn.owner_team` is set when it is first published: the `spawn.team_id`
     ///   of the agent in `agents` whose `spawn.agent_id` equals its `spawn.owner`, else 0; it is
     ///   kept after. A round that ends unseen in the step call that would first publish it gets
