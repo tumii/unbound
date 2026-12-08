@@ -857,12 +857,15 @@ function drawCrosshairShapes(ctx, elements, group, originX, originY, scale, sele
         ctx.arc(ox, oy, radius, 0, Math.PI * 2);
         ctx.fill();
       }
-      ctx.strokeStyle = el.key === selectedKey ? selectedColor
-                                                : hudColorRgba(hudColorHex(t, 'color', '#FFFFFFFF'));
-      ctx.lineWidth = Math.max(1, (Number(t.border) || 0) * scale);
-      ctx.beginPath();
-      ctx.arc(ox, oy, radius, 0, Math.PI * 2);
-      ctx.stroke();
+      const border = Number(t.border) || 0;
+      if (border > 0 || el.key === selectedKey) {
+        ctx.strokeStyle = el.key === selectedKey ? selectedColor
+                                                  : hudColorRgba(hudColorHex(t, 'color', '#FFFFFFFF'));
+        ctx.lineWidth = Math.max(1, border * scale);
+        ctx.beginPath();
+        ctx.arc(ox, oy, radius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
     } else if (t.type === 'text') {
       ctx.fillStyle = el.key === selectedKey ? selectedColor
                                               : hudColorRgba(hudColorHex(t, 'color', '#FFFFFFFF'));
@@ -909,11 +912,14 @@ function renderHudPreview() {
         ctx.arc(anchor.x * scale, anchor.y * scale, radius, 0, Math.PI * 2);
         ctx.fill();
       }
-      ctx.strokeStyle = hudColorRgba(hudColorHex(t, 'color', '#FFFFFFFF'));
-      ctx.lineWidth = Math.max(1, (Number(t.border) || 0) * scale);
-      ctx.beginPath();
-      ctx.arc(anchor.x * scale, anchor.y * scale, radius, 0, Math.PI * 2);
-      ctx.stroke();
+      const border = Number(t.border) || 0;
+      if (border > 0) {
+        ctx.strokeStyle = hudColorRgba(hudColorHex(t, 'color', '#FFFFFFFF'));
+        ctx.lineWidth = Math.max(1, border * scale);
+        ctx.beginPath();
+        ctx.arc(anchor.x * scale, anchor.y * scale, radius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
     } else if (t.type === 'text') {
       const bgHex = hudColorHex(t, 'bg', '#00000000');
       if (hudColorAlpha(bgHex) > 0) {

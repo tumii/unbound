@@ -330,8 +330,8 @@ void drawOverviewSymbolsBirdsEye(SDL_Renderer* renderer, render::OverviewView co
                 SDL_SetRenderDrawColorFloat(renderer, 1.0f, 1.0f, 1.0f, 1.0f);
                 // World (x, y) -> screen offset, the same y-flipped sign convention
                 // overviewToScreen uses for every point this drawer places (world +y is screen up).
-                SDL_RenderLine(renderer, center.x, center.y, center.x + dx * len,
-                               center.y - dy * len);
+                SDL_RenderLine(renderer, center.x + dx * radius_px, center.y - dy * radius_px,
+                               center.x + dx * len, center.y - dy * len);
             }
         }
     };

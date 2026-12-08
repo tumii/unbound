@@ -166,8 +166,7 @@ std::array<float, 3> piecePoint(PieceEnd const& e, double z) {
 // height, sharing the loop's own vertices (and hence its exact z) with the
 // side wall so the cap meets it without a seam. Valid for any convex
 // footprint (circle, wall/capsule) -- a concave polygon's fan could wind
-// wrong on its reflex corners, the same known gap as polygon clipping
-// end-to-end (ISSUE 26-08-03-00).
+// wrong on its reflex corners (ISSUE 26-08-03-00).
 void emitCap(GameMap const& map, Region const& region, std::vector<BoundaryLoopVertex> const& loop,
              bool top, std::vector<CapTriangle>& out) {
     std::size_t const n = loop.size() - 1;

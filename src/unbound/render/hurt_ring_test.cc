@@ -239,6 +239,17 @@ TEST(OverchargeRingVertexAlphaTest, ZeroEverywhereWhenTheRingAlphaIsZero) {
     for (float const t : {0.0f, 0.5f, 1.0f}) EXPECT_EQ(overchargeRingVertexAlpha(0.0f, t), 0.0f);
 }
 
+// --- hurtRingRestOuterPx ---
+
+TEST(HurtRingRestOuterPxTest, IsOneWidthPastTheBorderAndMatchesTheOffArcRadius) {
+    for (float const height : {720.0f, 1080.0f}) {
+        RingLayout const layout = ringLayout(height);
+        EXPECT_FLOAT_EQ(hurtRingRestOuterPx(layout), layout.border_px + layout.width_px);
+        EXPECT_FLOAT_EQ(hurtRingRestOuterPx(layout),
+                        hurtRingOuterPx(layout, std::numbers::pi, 0.0));
+    }
+}
+
 // --- hurtRingOuterPx ---
 
 TEST(HurtRingOuterPxTest, OnTheArcReachesTheFullExtraWidth) {

@@ -43,8 +43,8 @@
 // k_layer_gap solid needs neither (both ends ARE layer surfaces); a
 // k_layer_offset solid needs a top always, a bottom only when z_min_mm != 0;
 // a k_z_span solid needs both. Valid for any convex footprint (circle,
-// wall/capsule); a concave polygon's fan could wind wrong on a reflex corner,
-// the same known gap as polygon clipping end-to-end (ISSUE 26-08-03-00).
+// wall/capsule); a concave polygon's fan could wind wrong on a reflex corner
+// (ISSUE 26-08-03-00).
 //
 // A k_void k_z_span region (a cut into the terrain) contributes the walls of the rock standing
 // outside its loop within its span, its floor where it opens solid ground (facing up) and its

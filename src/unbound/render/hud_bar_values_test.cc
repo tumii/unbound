@@ -21,6 +21,7 @@
 #include "unbound/game/shield.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
+#include "unbound/kinematics/weapon.hpp"
 #include "unbound/state/agent.hpp"
 
 // hudBarFraction/hudBarLabel/armFillFraction: the `bar` element's reading, pure over PlayerState,
@@ -884,6 +885,33 @@ TEST(WeaponRowNameTest, TheLatchMarksOnlyTheLargeCarriersRowCurrentOrNot) {
         EXPECT_EQ(weaponRowName(p, InventorySlot::k_weapon_3),
                   plainName(p, InventorySlot::k_weapon_3));
     }
+}
+
+TEST(WeaponRowNameTest, TheLatchMarksOnlyALargeWeaponWithABallisticAim) {
+    bool saw_ballistic = false;
+    bool saw_plain = false;
+    for (auto w = static_cast<U8>(weapon::WeaponType::k_none);
+         w <= static_cast<U8>(weapon::WeaponType::k_flag_throw); ++w) {
+        auto const type = static_cast<weapon::WeaponType>(w);
+        if (weapon::category(type) != weapon::WeaponCategoryType::k_large) continue;
+        PlayerState p = heavyWithMortar();
+        p.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] = type;
+        p.live.look.large_laser_off = true;
+        ASSERT_EQ(
+            carrierClass(p.spawn.suit_type, p.spawn.loadout.weapons, InventorySlot::k_weapon_4),
+            weapon::WeaponCategoryType::k_large)
+            << weapon::displayName(type);
+        std::string const plain = plainName(p, InventorySlot::k_weapon_4);
+        if (hasBallisticAim(type)) {
+            saw_ballistic = true;
+            EXPECT_EQ(weaponRowName(p, InventorySlot::k_weapon_4), plain + " (dumb fire)");
+        } else {
+            saw_plain = true;
+            EXPECT_EQ(weaponRowName(p, InventorySlot::k_weapon_4), plain);
+        }
+    }
+    EXPECT_TRUE(saw_ballistic);
+    EXPECT_TRUE(saw_plain);
 }
 
 }  // namespace

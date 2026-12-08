@@ -604,12 +604,12 @@ void drawRingMesh(ImDrawList* draw_list, ImVec2 center, Color const& rgb, InnerF
 ///   `render::hurtRingVertexAlpha(hurtRingAlpha(snap.vitals.last_damage, alive, now), weight, t)`,
 ///   `weight` `render::hurtArcWeight` against the bearing `render::hurtArcScreenAngle` derives from
 ///   `yawFromQuantum(presentation.last_damage_yaw)` and `*view_yaw_rad`; without a view yaw (the 2D
-///   slice view) the weight is 1 and the outer radius `border + width` uniformly. It draws nothing
-///   while `hurtRingAlpha` is 0.
+///   slice view) the weight is 1 and the outer radius `render::hurtRingRestOuterPx` uniformly. It
+///   draws nothing while `hurtRingAlpha` is 0.
 /// \todo ISSUE 26-09-20-09 Hurt ring and overcharge ring legibility, colour roles, cleanup
-void drawHurtRing(ImDrawList* draw_list, PlayerState const& snap,
-                  AgentPresentation const& presentation, TickPoint now, ImVec2 center,
-                  float viewport_h, std::optional<double> view_yaw_rad) {
+void drawDamageRings(ImDrawList* draw_list, PlayerState const& snap,
+                     AgentPresentation const& presentation, TickPoint now, ImVec2 center,
+                     float viewport_h, std::optional<double> view_yaw_rad) {
     render::RingLayout const layout = render::ringLayout(viewport_h);
     bool const alive = snap.live.vitals.armor > 0;
     float const overcharge_alpha = render::overchargeRingAlpha(isOvercharged(snap), alive);
@@ -632,7 +632,7 @@ void drawHurtRing(ImDrawList* draw_list, PlayerState const& snap,
         draw_list, center, render::k_hurt_ring_color, [&](double) { return layout.border_px; },
         [&](double angle) {
             return view_yaw_rad.has_value() ? render::hurtRingOuterPx(layout, angle, arc_center_rad)
-                                            : layout.border_px + layout.width_px;
+                                            : render::hurtRingRestOuterPx(layout);
         },
         [&](float t, double angle) {
             float const weight =
@@ -924,7 +924,8 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     // since the arm is inert regardless of what it currently holds.
     // \detail While `isOvercharged(snap)` (the WHOLE overcharge duration, not just the blinking
     // indicator's own ON windows -- steady, so "the arm is dead" reads for the full second), every
-    // pip/bar that would otherwise draw in the item's own colour draws in the same dim grey a
+    // pip/bar and the railgun's active-slot outline that would otherwise draw in the item's own
+    // colour draw in the same dim grey a
     // crossed-out (already-placed) mine pip uses instead -- the blinking cyan `drawOverchargePulse`
     // overlay then reads as a clear, high-contrast accent against a deliberately desaturated row,
     // rather than competing with an already-saturated item colour for the same hue.
@@ -1022,7 +1023,9 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
             if (arm_index == snap.live.slots.current) {
                 draw_list->AddRect(ImVec2(bar_origin.x - 4.0f, row_top - 3.0f),
                                    ImVec2(bar_end.x + 4.0f, bar_end.y + 3.0f),
-                                   imColorForWeapon(weapon::WeaponType::k_railgun), 0.0f, 0, 2.0f);
+                                   arm_dead ? k_item_unavailable_color
+                                            : imColorForWeapon(weapon::WeaponType::k_railgun),
+                                   0.0f, 0, 2.0f);
             }
         } else if (snap.live.arm.item == ArmItem::k_grapple) {
             std::int64_t const cooldown = toNanos(armFireCooldownNs(ArmItem::k_grapple));
@@ -1149,7 +1152,7 @@ void drawCircleElement(render::HudRect const& rect, render::HudElement const& e)
 
 /// \brief Draws the resolved group of `hud_state.crosshair` at `centre =
 ///   render::crosshairCentre(rect, hud_state.crosshair_anchor_override)` (the mouse in the 2D
-///   backend, `rect`'s anchor point otherwise), plus the hurt ring (`drawHurtRing`) centred on
+///   backend, `rect`'s anchor point otherwise), plus the hurt ring (`drawDamageRings`) centred on
 ///   that same point.
 /// \detail A no-op with a null set. Resolves the weapon (`render::crosshairWeapon(
 ///   hud_state.snapshot)` when `has_player_state`, else `std::nullopt`) against
@@ -1159,8 +1162,8 @@ void drawCircleElement(render::HudRect const& rect, render::HudElement const& e)
 ///   drawers an ordinary element uses -- each shape's `offset` is relative to `centre` (viewport
 ///   centre re-based onto `centre.x`/`centre.y`) rather than the viewport itself,
 ///   moved down by `hud_state.crosshair_offset_y_px` (the rings are not moved).
-///   `drawHurtRing` is called with `hud_state.has_player_state`'s own snapshot (this element only
-///   draws while `crosshair_hud` holds: the ego's own body, or the followed player's in a
+///   `drawDamageRings` is called with `hud_state.has_player_state`'s own snapshot (this element
+///   only draws while `crosshair_hud` holds: the ego's own body, or the followed player's in a
 ///   first-person follow, whose snapshot `hud_state.snapshot` then is), viewport_h for sizing, and
 ///   `std::nullopt` for the view yaw while `hud_state.slice_view` (the 2D side view has no
 ///   meaningful yaw- relative bearing) instead of `hud_state.compass_yaw_rad`.
@@ -1177,8 +1180,8 @@ void drawCrosshairElement(HudState const& hud_state, render::HudRect const& rect
         ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
         std::optional<double> const view_yaw_rad =
             hud_state.slice_view ? std::nullopt : hud_state.compass_yaw_rad;
-        drawHurtRing(draw_list, hud_state.snapshot, hud_state.snapshot_presentation, hud_state.now,
-                     ImVec2(centre.x, centre.y), viewport_h, view_yaw_rad);
+        drawDamageRings(draw_list, hud_state.snapshot, hud_state.snapshot_presentation,
+                        hud_state.now, ImVec2(centre.x, centre.y), viewport_h, view_yaw_rad);
     }
     if (group.empty()) return;
     for (render::HudElement const& c : hud_state.crosshair->elements) {
@@ -2173,13 +2176,15 @@ ImU32 scaleAlpha(ImU32 color, float alpha_scale) {
     return (color & ~IM_COL32_A_MASK) | (scaled << IM_COL32_A_SHIFT);
 }
 
-/// \todo ISSUE 26-12-05-01 Voice-timer rows clip long names through a glyph, and a long `what` can
-/// run over the side letter
 /// \brief Draws a `voice_timers` element: the side's rows (`hud_state.offense_timers` or
 ///   `defense_timers` by `e.timers`) in a box as tall as its rows, as drawHudLayout's Doxygen
 ///   describes; nothing without rows or when not one row fits in `rect.h`.
 /// \detail Row pitch `font_px + 3`, padding 4 px; the box fill and outline take the largest
-///   drawn row alpha so the box fades out with its last row.
+///   drawn row alpha so the box fades out with its last row. Each row right-aligns its seconds,
+///   then its call 6 px left of them, then starts the speaker's name after the side letter; the
+///   call and the name are each cut to whole characters with a trailing "..."
+///   (`render::fitTextWithEllipsis`) so the call never reaches left of the text start (over the
+///   side letter) and the name ends at least 6 px before the call.
 void drawVoiceTimersElement(HudState const& hud_state, ColorPalette const& palette,
                             render::HudRect const& rect, render::HudElement const& e) {
     std::vector<HudVoiceTimer> const& rows = e.timers == render::HudTimerSide::k_defense
@@ -2210,6 +2215,9 @@ void drawVoiceTimersElement(HudState const& hud_state, ColorPalette const& palet
               letter, e.font_px);
     float const text_x = rect.x + pad + calcTextSizeAt(letter, e.font_px).x + gap;
     float const right = rect.x + rect.w - pad;
+    auto const text_width = [&](std::string const& text) {
+        return calcTextSizeAt(text.c_str(), e.font_px).x;
+    };
     for (std::size_t i = 0; i < shown; ++i) {
         HudVoiceTimer const& row = rows[i];
         float const y = rect.y + pad + static_cast<float>(i) * pitch;
@@ -2219,14 +2227,13 @@ void drawVoiceTimersElement(HudState const& hud_state, ColorPalette const& palet
         std::string const seconds_text = std::to_string(seconds) + "s";
         float const seconds_x = right - calcTextSizeAt(seconds_text.c_str(), e.font_px).x;
         addTextAt(draw_list, ImVec2(seconds_x, y), white, seconds_text.c_str(), e.font_px);
-        float const what_x = seconds_x - gap - calcTextSizeAt(row.what.c_str(), e.font_px).x;
-        addTextAt(draw_list, ImVec2(what_x, y), white, row.what.c_str(), e.font_px);
-        float const name_right = what_x - gap;
-        if (name_right > text_x) {
-            draw_list->PushClipRect(ImVec2(text_x, y), ImVec2(name_right, y + pitch), true);
-            addTextAt(draw_list, ImVec2(text_x, y), white, row.speaker_name.c_str(), e.font_px);
-            draw_list->PopClipRect();
-        }
+        std::string const what =
+            render::fitTextWithEllipsis(row.what, seconds_x - gap - text_x, text_width);
+        float const what_x = seconds_x - gap - calcTextSizeAt(what.c_str(), e.font_px).x;
+        if (!what.empty()) addTextAt(draw_list, ImVec2(what_x, y), white, what.c_str(), e.font_px);
+        std::string const name =
+            render::fitTextWithEllipsis(row.speaker_name, what_x - gap - text_x, text_width);
+        if (!name.empty()) addTextAt(draw_list, ImVec2(text_x, y), white, name.c_str(), e.font_px);
     }
 }
 
@@ -2667,8 +2674,11 @@ void drawOverviewAgentSymbol(ImDrawList* draw_list, ImVec2 center, float radius_
     if (is_viewer) {
         draw_list->AddCircle(center, radius_px + 1.5f * scale, IM_COL32(255, 255, 255, 255), 0,
                              render::k_overview_viewer_ring_px * scale);
-        if (heading_dx != 0.0f || heading_dy != 0.0f) {
-            draw_list->AddLine(center, ImVec2(center.x + heading_dx, center.y + heading_dy),
+        float const tick_len = std::hypot(heading_dx, heading_dy);
+        if (tick_len > radius_px) {
+            float const rim = radius_px / tick_len;
+            draw_list->AddLine(ImVec2(center.x + heading_dx * rim, center.y + heading_dy * rim),
+                               ImVec2(center.x + heading_dx, center.y + heading_dy),
                                IM_COL32(255, 255, 255, 255), 1.5f * scale);
         }
     }

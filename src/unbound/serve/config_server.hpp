@@ -224,8 +224,11 @@ struct ModelRenderResult {
 //   GET  /crosshair_selectors      JSON {"weapons":[{"token","family","kind"|null,"name",
 //                                 "melee"},…]} for every weapon::WeaponType but none, in enum
 //                                 order -- the browser's copy of the crosshair cascade
-//                                 (unbound/common/weapon/weapon_table.hpp); "melee" is true
-//                                 exactly for weapon::isMeleeWeapon(type), and a melee row's
+//                                 (unbound/common/weapon/weapon_table.hpp); "token" is
+//                                 weapon::name(type), "family" weapon::describe(type).family,
+//                                 "kind" weapon::name(weapon::projectile(type)) for a pellet
+//                                 weapon (null otherwise), "name" its display name; "melee" is
+//                                 true exactly for weapon::isMeleeWeapon(type), and a melee row's
 //                                 cascade has no `default`
 //   GET  /loadout_tables           JSON {"suits":[{"token","name","hitpoints","shield","energy",
 //                                 "regen","mass_kg","thrusters","grenades","slots",
