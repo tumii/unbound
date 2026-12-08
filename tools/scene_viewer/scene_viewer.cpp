@@ -1086,7 +1086,7 @@ int main(int argc, char** argv) {
         unbound::WorldState const before = world;
         world = unbound::stepWorld(world, world_input, map, nullptr, &events, &agent_debug);
         presentation = unbound::foldWorldPresentation(presentation, before, world, events);
-        round_ledger.observe(world, events.fires);
+        round_ledger.observe(world);
         if (!script.trace_path.empty()) unbound::tools::appendTrace(&trace, world, events);
         if (script.knowledge && !world.agents.empty()) {
             std::optional<unbound::KnowledgeSide> const side = unbound::knowledgeSideFor(
