@@ -310,8 +310,9 @@ TEST(LookEyeOffsetTest, IsContinuousAndConstantBeyondTheCap) {
         LookOffset previous = lookEyeOffset(suit, -95.0 * k_deg);
         for (double const d : degrees(-95.0 + 0.01, 95.0, 0.01)) {
             LookOffset const o = lookEyeOffset(suit, d * k_deg);
-            // A 0.01-degree step (under 2e-4 rad) of a body under 2.5 m moves the eye well under 2
-            // mm.
+            // A finite-step proxy for the header's "continuous in view_pitch": a 0.01-degree step
+            // (under 2e-4 rad) of a body under 2.5 m turns the eye by well under 2 mm, so a larger
+            // step is a jump.
             EXPECT_LT(distance(o, previous), 2.0) << suit::name(suit) << " pitch " << d;
             previous = o;
         }

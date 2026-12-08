@@ -1606,7 +1606,10 @@ TEST(SkiLockFaceNearTest, IsEmptyBesideAnUnstructuredWall) {
     GameMap const built = floorWithWall();
     GameMap const rock = floorWithUnstructuredWall();
     PlayerState const body = lightAt(besideWall(100.0));
-    EXPECT_TRUE(skiLockFaceNear(body, built, built.structures).has_value());
+    std::optional<Vec3<double>> const built_face = skiLockFaceNear(body, built, built.structures);
+    ASSERT_TRUE(built_face.has_value());
+    EXPECT_NEAR(built_face->x, -1.0, 1e-3);
+    EXPECT_NEAR(built_face->z, 0.0, 1e-3);
     EXPECT_FALSE(skiLockFaceNear(body, rock, rock.structures).has_value());
 }
 

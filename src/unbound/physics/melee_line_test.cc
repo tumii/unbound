@@ -35,6 +35,7 @@
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/events.hpp"
+#include "unbound/state/rules.hpp"
 #include "unbound/state/world.hpp"
 #include "unbound/structure/structure_primitive.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
@@ -295,9 +296,10 @@ struct MeleeOutcome {
     std::vector<DamageEvent> events;
 };
 
-MeleeOutcome swordSwing(GameMap const& map) {
+MeleeOutcome swordSwing(GameMap const& map, WeaponType melee = WeaponType::k_sword) {
     std::vector<PlayerState> agents = {attackerOf(suit::SuitType::k_light),
                                        targetOf(suit::SuitType::k_light, 2000.0)};
+    agents[0].spawn.loadout.weapons[k_melee_slot] = melee;
     std::vector<AgentStepOutput> outputs(agents.size());
     outputs[0].melee_committed = true;
     MeleeOutcome out;
@@ -317,6 +319,20 @@ TEST(ResolveMeleeHitsLineTest, AWallBetweenStopsTheSwingAndWithoutItTheHitLands)
     EXPECT_EQ(open.events.size(), 1U);
     EXPECT_LT(open.target.live.vitals.armor, before.live.vitals.armor);
     EXPECT_NE(open.target.live.body.velocity.x, before.live.body.velocity.x);
+}
+
+TEST(ResolveMeleeHitsLineTest, AShockBatonSwingStoppedByAWallGivesNoOvercharge) {
+    ASSERT_TRUE(meleeIsShock(WeaponType::k_shock_baton)) << "test setup: a shock melee weapon";
+    MeleeOutcome const open = swordSwing(flatFloor(), WeaponType::k_shock_baton);
+    ASSERT_GT(open.target.live.vitals.overcharge_remaining_ns, 0 * ns)
+        << "test setup: without the wall the shock hit overcharges";
+
+    MeleeOutcome const walled =
+        swordSwing(floorWith({box(1000.0, 0.0, 50.0, 2000.0)}), WeaponType::k_shock_baton);
+    EXPECT_TRUE(walled.events.empty());
+    EXPECT_EQ(walled.target.live.vitals.overcharge_remaining_ns, 0 * ns);
+    EXPECT_EQ(walled.target.live.vitals.armor,
+              targetOf(suit::SuitType::k_light, 2000.0).live.vitals.armor);
 }
 
 struct LanceOutcome {
@@ -402,8 +418,53 @@ std::int32_t stepAndSwing(WorldState* w, GameMap const& map, int ticks, int swin
     return removed;
 }
 
+// Steps with B walking (forward key, view turned toward each waypoint in turn) until it stands
+// within `k_arrive_mm` of the last one, then lets it stop; A stands still facing +x. Returns
+// whether B arrived within `max_ticks`.
+bool walkBTo(WorldState* w, GameMap const& map, std::vector<Vec3<double>> const& waypoints,
+             int max_ticks) {
+    constexpr double k_arrive_mm = 150.0;
+    constexpr int k_settle_ticks = 50;
+    std::size_t next = 0;
+    for (int i = 0; i < max_ticks && next < waypoints.size(); ++i) {
+        PlayerState const* b = findAgent(*w, k_b);
+        Vec3<double> const to = waypoints[next] - feetMm(*b);
+        if (std::hypot(to.x, to.y) < k_arrive_mm) {
+            ++next;
+            continue;
+        }
+        WorldInput input;
+        for (PlayerState const& p : w->agents) {
+            PlayerInputState in;
+            in.controls.tick = w->tick + k_tick;
+            in.controls.view_yaw = k_yaw_plus_x;
+            if (p.spawn.agent_id == k_b) {
+                in.controls.view_yaw = yawToQuantum(std::atan2(to.y, to.x));
+                in.controls.move_forward = true;
+            }
+            input.agent_inputs.push_back(AgentInput(in));
+        }
+        *w = stepWorld(*w, input, map);
+    }
+    if (next < waypoints.size()) return false;
+    for (int i = 0; i < k_settle_ticks; ++i) {
+        WorldInput input;
+        for (PlayerState const& p : w->agents) {
+            PlayerInputState in;
+            in.controls.tick = w->tick + k_tick;
+            in.controls.view_yaw =
+                p.spawn.agent_id == k_a ? k_yaw_plus_x : yawToQuantum(std::numbers::pi);
+            input.agent_inputs.push_back(AgentInput(in));
+        }
+        *w = stepWorld(*w, input, map);
+    }
+    return true;
+}
+
+// A and B on open ground in a free-heading world (so B can walk round a wall across the x axis).
 WorldState swordDuel(double target_x_mm) {
     WorldState w;
+    w.rules.constraint = freeHeading();
     PlayerState a = attackerOf(suit::SuitType::k_light);
     a.live.vitals.armor = suit::describe(a.spawn.suit_type).armor;
     PlayerState b = targetOf(suit::SuitType::k_light, target_x_mm);
@@ -429,12 +490,14 @@ TEST(MeleeLineSmokeTest, ASwordSwingAcrossAWallDealsNothingAndLandsOnceTheTarget
     ASSERT_NE(b, nullptr);
     EXPECT_EQ(b->live.vitals.armor, suit::describe(b->spawn.suit_type).armor);
 
-    // B steps round the wall onto A's side of it.
-    for (PlayerState& p : w.agents) {
-        if (p.spawn.agent_id != k_b) continue;
-        p.live.body.position.x = exactLengthFromMm(std::llround(k_in_front_x));
-        p.live.body.prev_position = p.live.body.position;
-    }
+    // B walks round the wall's +y end onto A's side of it.
+    double const round_y = 2000.0 + 3.0 * radiusMm(*b);
+    ASSERT_TRUE(walkBTo(
+        &w, walled,
+        {{k_behind_x, round_y, 0.0}, {k_in_front_x, round_y, 0.0}, {k_in_front_x, 0.0, 0.0}}, 2000))
+        << "test setup: B walks round the wall";
+    b = findAgent(w, k_b);
+    ASSERT_LT(feetMm(*b).x + radiusMm(*b), k_wall_x - 50.0) << "test setup: B is on A's side";
     EXPECT_GT(stepAndSwing(&w, walled, recover, 2), 0);
 }
 

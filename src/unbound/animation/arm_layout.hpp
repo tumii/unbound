@@ -133,7 +133,6 @@ inline constexpr double k_arm_head_margin_mm = 20.0;
 ///   pitch_deg), pi / 2, p)` (the eye moved by the look, kinematics/weapon_pose.hpp); its `frame`
 ///   is `view` exactly. Pure.
 /// \pre `suit` valid.
-/// \todo ISSUE 26-10-05-04 Look rig limits, eye margins, tests
 [[nodiscard]] WeaponAim armLayoutAim(suit::SuitType suit, double pitch_deg);
 
 /// \brief The arm guns the promises cover on `side`: +1 `k_railgun`, `k_grapple` and every

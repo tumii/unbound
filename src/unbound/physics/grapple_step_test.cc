@@ -22,6 +22,7 @@
 #include "src/unbound/testing/structure_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/grapple.hpp"
@@ -1167,6 +1168,28 @@ TEST(UpdateRopePivotsTest, AnAnchorOnABoxTopWithTheOwnerBelowTheFaceAppendsAnEdg
     EXPECT_EQ(g.pivots[0].structure, 0);
 }
 
+TEST(UpdateRopePivotsTest, AnAnchorOnACapsuleSideWithTheOwnerBehindTheFaceAppendsARoundPivot) {
+    StructurePrimitive capsule;
+    capsule.kind = StructureKind::k_capsule;
+    capsule.center_x_mm = 5000.0;
+    capsule.center_z_mm = 2000.0;
+    capsule.radius_mm = 1000.0;
+    capsule.half_z_mm = 1500.0;
+    GameMap const map = flatMapWith({capsule});
+    double const hook_r =
+        weapon::describe(weapon::ProjectileType::k_grapple_hook).radius.numerical_value_in(mm);
+    AgentGrapple g = fixedRope();
+    g.target_id = 0;
+    // Anchor on the upright capsule's -x side at mid-height; the owner stands beyond its +x side,
+    // so the owner leg (rule 3) skips the anchor's own capsule and only rule 5 can wrap it.
+    ASSERT_EQ(update(&g, mmVec(7000, 3000, 2000), mmVec(4000 - hook_r, 0, 2000), map),
+              RopeUpdate::k_intact);
+    ASSERT_EQ(g.pivot_count, 1);
+    EXPECT_EQ(g.pivots[0].kind, RopePivotKind::k_round);
+    EXPECT_EQ(g.pivots[0].structure, 0);
+    EXPECT_EQ(g.pivots[0].feature, 0);
+}
+
 TEST(UpdateRopePivotsTest, AnAnchorOnAPipeWithTheRopeEnteringItSnaps) {
     GameMap const map = flatMapWith({ringAt(5000.0, 3000.0)});
     double const hook_r =
@@ -1192,6 +1215,35 @@ TEST(UpdateRopePivotsTest, AFlyingHookPassingAPoleAppendsAFarLegPivotAtTheBack) 
     EXPECT_EQ(g.pivots[0].structure, 0);
     EXPECT_EQ(g.pivots[1].kind, RopePivotKind::k_round);
     EXPECT_EQ(g.pivots[1].structure, 1);
+}
+
+// --- grappleOwnerEnd ---
+
+TEST(GrappleOwnerEndTest, UnderThePlaneASteepAimBehindTheViewDiffersFromTheUnclampedMuzzle) {
+    PlayerState owner = makeGrapplerAt(1, 0.0, 0.0, 0.0);
+    Vec3<double> const eye = mmDoubles(eyePoint(owner));
+    owner.live.look.aim_target = pointAt(eye.x - 100.0, eye.y, eye.z + 3000.0);
+    Slice const plane{};
+    Vec3<double> const clamped = mmDoubles(grappleOwnerEnd(owner, plane));
+    Vec3<double> const muzzle =
+        mmDoubles(grappleMuzzlePoint(owner, weaponAimOf(owner, plane).frame));
+    EXPECT_DOUBLE_EQ(clamped.x, muzzle.x);
+    EXPECT_DOUBLE_EQ(clamped.y, muzzle.y);
+    EXPECT_DOUBLE_EQ(clamped.z, muzzle.z);
+    Vec3<double> const unclamped = mmDoubles(grappleOwnerEnd(owner, std::nullopt));
+    EXPECT_GT(magnitude(clamped - unclamped), 10.0)
+        << "the plane keeps the steep heading behind the view, the free heading turns to the view";
+}
+
+TEST(GrappleOwnerEndTest, ASteepAimAlongTheViewIsTheSameWithAndWithoutThePlane) {
+    PlayerState owner = makeGrapplerAt(1, 0.0, 0.0, 0.0);
+    Vec3<double> const eye = mmDoubles(eyePoint(owner));
+    owner.live.look.aim_target = pointAt(eye.x + 100.0, eye.y, eye.z + 3000.0);
+    Vec3<double> const clamped = mmDoubles(grappleOwnerEnd(owner, Slice{}));
+    Vec3<double> const unclamped = mmDoubles(grappleOwnerEnd(owner, std::nullopt));
+    EXPECT_NEAR(clamped.x, unclamped.x, 1e-6);
+    EXPECT_NEAR(clamped.y, unclamped.y, 1e-6);
+    EXPECT_NEAR(clamped.z, unclamped.z, 1e-6);
 }
 
 // --- advanceGrappleHook ---
