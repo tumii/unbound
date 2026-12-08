@@ -79,8 +79,8 @@ namespace unbound::render3d {
 ///   it draw in front of the near-coincident quad below it at the seam, instead of the two swapping
 ///   unpredictably frame to frame. Magnitude follows common depth-bias guidance for a
 ///   floating-point depth buffer (this renderer's `k_depth_format` is D32_FLOAT,
-///   gpu_context.hpp): the factor multiplies the format's own per-fragment resolvable step, not
-///   world millimetres, so a small constant (single digits) is already enough to dominate float
+///   depth_convention.hpp): the factor multiplies the format's own per-fragment resolvable step,
+///   not world millimetres, so a small constant (single digits) is already enough to dominate float
 ///   noise at the seam without visibly detaching anything -- there is no vertex to detach.
 inline constexpr float k_layer_depth_bias_constant_factor = 4.0f;
 
