@@ -13,6 +13,7 @@
 #include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/explosion.hpp"
+#include "src/unbound/physics/explosion_cover.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/flag_hit_volume.hpp"
 #include "src/unbound/physics/flag_line.hpp"
@@ -425,7 +426,7 @@ std::optional<Vec3<ExactSpeed>> plantedFlagLaunchVelocity(Vec3d const& push_mm_s
 
 void unearthPlantedFlags(WorldState* next, std::vector<ExplosionEvent> const& explosions,
                          std::span<PlantedFlagPush const> shockwave_pushes,
-                         [[maybe_unused]] GameMap const* cover_map) {
+                         GameMap const* cover_map) {
     if (explosions.empty() && shockwave_pushes.empty()) return;
     for (std::size_t i = 0; i < next->flags.size(); ++i) {
         FlagState const& flag = next->flags[i];
@@ -441,7 +442,16 @@ void unearthPlantedFlags(WorldState* next, std::vector<ExplosionEvent> const& ex
             Explosion explosion;
             explosion.position = event.position;
             explosion.source_weapon = event.weapon;
-            sum = sum + plantedFlagBlastVelocityDelta(explosion, blast->peak_impulse, base);
+            double const coverage = cover_map != nullptr
+                                        ? blastCoverage(*cover_map,
+                                                        Vec3<double>{toMillimetersF64(centre.x),
+                                                                     toMillimetersF64(centre.y),
+                                                                     toMillimetersF64(centre.z)},
+                                                        flagCoverColumn(base))
+                                        : 1.0;
+            if (coverage <= 0.0) continue;
+            sum = sum +
+                  plantedFlagBlastVelocityDelta(explosion, blast->peak_impulse, base) * coverage;
             if (!owner.has_value()) owner = event.owner;
         }
         for (PlantedFlagPush const& push : shockwave_pushes) {
