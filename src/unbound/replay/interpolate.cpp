@@ -19,16 +19,20 @@ namespace {
 
 constexpr std::int64_t k_yaw_circle = 65536;
 
+/// \brief `a` to `b` by fraction `f`, rounded to the mm/s (an exact .5 away from zero).
 ExactSpeed lerpSpeed(ExactSpeed a, ExactSpeed b, double f) {
     double const a_raw = static_cast<double>(a.numerical_value_in(mm / s));
     double const b_raw = static_cast<double>(b.numerical_value_in(mm / s));
     return std::llround(a_raw + (b_raw - a_raw) * f) * (mm / s);
 }
 
+/// \brief Component-wise lerpSpeed.
 Vec3<ExactSpeed> lerpVelocity(Vec3<ExactSpeed> const& a, Vec3<ExactSpeed> const& b, double f) {
     return Vec3<ExactSpeed>{lerpSpeed(a.x, b.x, f), lerpSpeed(a.y, b.y, f), lerpSpeed(a.z, b.z, f)};
 }
 
+/// \brief Yaw quantum `a` turned toward `b` by fraction `f` the short way round (a half turn
+///   goes the positive way), rounded to the quantum and wrapped into [0, 65536).
 std::uint16_t lerpYaw(std::uint16_t a, std::uint16_t b, double f) {
     std::int64_t delta = static_cast<std::int64_t>(b) - static_cast<std::int64_t>(a);
     if (delta > k_yaw_circle / 2) delta -= k_yaw_circle;
@@ -40,12 +44,15 @@ std::uint16_t lerpYaw(std::uint16_t a, std::uint16_t b, double f) {
     return static_cast<std::uint16_t>(wrapped);
 }
 
+/// \brief Pitch `a` to `b` by fraction `f`, rounded to the quantum (an exact .5 away from zero).
 std::int16_t lerpPitch(std::int16_t a, std::int16_t b, double f) {
     double const a_raw = static_cast<double>(a);
     double const b_raw = static_cast<double>(b);
     return static_cast<std::int16_t>(std::llround(a_raw + (b_raw - a_raw) * f));
 }
 
+/// \brief Moves `out`'s position, velocity, yaw, pitch and (when both have one) aim target the
+///   fraction `f` of the way to `b`'s; every other field stays `out`'s.
 void interpolateAgent(PlayerState& out, PlayerState const& b, double f) {
     out.live.body.position = lerpPoint(out.live.body.position, b.live.body.position, f);
     out.live.body.velocity = lerpVelocity(out.live.body.velocity, b.live.body.velocity, f);

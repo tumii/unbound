@@ -19,11 +19,13 @@ namespace unbound::replay {
 
 namespace {
 
+/// \brief Whether `c` may stay in a file-name stem: [A-Za-z0-9_-].
 bool isNameByte(char c) {
     return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' ||
            c == '-';
 }
 
+/// \brief Writes every byte of `bytes` to `stream`, unflushed.
 void writeBytes(std::ofstream& stream, std::vector<std::byte> const& bytes) {
     stream.write(reinterpret_cast<char const*>(bytes.data()),
                  static_cast<std::streamsize>(bytes.size()));

@@ -8,7 +8,7 @@
 
 #include "src/unbound/audio/sound_queue.hpp"
 #include "src/unbound/net/messages.hpp"
-#include "src/unbound/replay/recording_session.hpp"
+#include "src/unbound/replay/settings.hpp"
 #include "src/unbound/shell/playback_command.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/sync/latched_input_buffer.hpp"

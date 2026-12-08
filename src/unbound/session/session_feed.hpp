@@ -19,6 +19,7 @@
 #include "src/unbound/replay/reader.hpp"
 #include "src/unbound/session/replay_beams.hpp"
 #include "src/unbound/session/session_view.hpp"
+#include "src/unbound/session/spool_state.hpp"
 #include "src/unbound/shell/playback_command.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "unbound/common/vec3.hpp"
@@ -210,34 +211,6 @@ class LiveSoundGate {
 [[nodiscard]] std::vector<std::vector<std::byte>> deducedBounceDatagrams(
     std::vector<BounceEvent> const& own, std::vector<BounceEvent> const& remote,
     std::uint32_t generation);
-
-/// \brief The kill-cam part of a spooled state: where it ends on its own, when the fatal shot was
-///   fired and whether the player has interacted with it.
-/// \todo ISSUE 26-09-30-37 Spooling untested paths and unmeasured tick cost
-struct KillCamSpool {
-    /// The recording time the kill-cam ends at without interaction (death + k_killcam_tail_ns).
-    NanosecondI64 end{};
-    /// Set by the first playback command or `interactKillCam`; an interacted kill-cam never ends
-    /// on its own and its speed is the player's.
-    bool interacted = false;
-    /// The recording time of the fatal shot (`fatalShotTime`; the death time when there is none);
-    /// never after `end - k_killcam_tail_ns`.
-    NanosecondI64 shot_time{};
-};
-
-/// \brief A live thread's spooling state: live when
-///   `clock` is empty, spooled (showing the rewind buffer at the clock's position) otherwise;
-///   a spooled state with `killcam` set is a kill-cam.
-/// \todo ISSUE 26-09-30-24 Replay playback and recording API/doc nits
-struct SpoolState {
-    std::optional<replay::PlaybackClock> clock;
-    /// Set only together with `clock`.
-    std::optional<KillCamSpool> killcam;
-    /// True only in the state returned by the `nextSpoolState` step that ended a kill-cam on its
-    /// own (its end reached without interaction, or the buffer restarted under it); false in every
-    /// other state.
-    bool killcam_ended = false;
-};
 
 /// \brief A kill-cam over the live buffer [start, head] for a death at recording time
 ///   `death_time` that replays `lead` before it (`lead` is `app::killCamLead` of the respawn
