@@ -12,6 +12,7 @@ namespace unbound {
 /// \brief How much solid (mm) a line from a blast centre to a cover point must cross before it
 ///   counts as blocked: more than a blast centre's own seat in a face (up to 2 mm plus
 ///   rounding), less than half the thinnest shipped map structure (28 mm).
+/// \todo ISSUE 26-12-08-10 A blast centre seated in a face blocks far, low cover lines
 inline constexpr double k_cover_min_solid_mm = 10.0;
 
 /// \brief A blast target as a vertical column: the cover points span bottom..top and

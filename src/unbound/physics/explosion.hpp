@@ -94,6 +94,8 @@ namespace unbound {
 ///     llround(f_nearest * c * (bluntHitpoints(peak_impulse) + blast_yield)); a fully covered
 ///     deployable takes no damage and raises no DeployableDamageEvent.
 ///   Free projectiles (flags included) ignore cover.
+/// \todo ISSUE 26-12-08-11 Free rounds, flags and ropes ignore blast cover
+/// \todo ISSUE 26-12-08-13 Agent blast falloff is measured at the feet
 void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse, double blast_yield,
                          std::uint64_t source_owner, std::uint8_t source_team,
                          std::vector<PlayerState>* agents,
