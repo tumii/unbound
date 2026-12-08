@@ -1258,6 +1258,34 @@ cc_test(
 )
 
 cc_test(
+    name = "explosion_cover_test",
+    srcs = ["explosion_cover_test.cc"],
+    deps = [
+        ":explosion_cover",
+        ":sim",
+        ":types",
+        "//src/unbound/world:flat_map",
+        "//src/unbound/world:map_data",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:damage",
+        "//unbound/game:shield",
+        "//unbound/game:shock",
+        "//unbound/kinematics:explosion",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:volume",
+        "//unbound/state:agent",
+        "//unbound/state:deployable",
+        "//unbound/state:events",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "layer_pair_bounded_test",
     srcs = ["layer_pair_bounded_test.cc"],
     deps = [

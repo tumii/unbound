@@ -1,0 +1,468 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
+// Blast cover against its headers: the agent and deployable cover columns, blastCoverage's 9-line
+// share, and applyExplosionForce's `cover_map` (push, damage, overcharge, deployables, free
+// rounds). Walls are boxes on a flat floor; no tuning literal is pinned, only relations to the
+// documented rule and to the same call without cover.
+#include "src/unbound/physics/explosion_cover.hpp"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <vector>
+
+#include "src/unbound/physics/explosion.hpp"
+#include "src/unbound/world/flat_map.hpp"
+#include "src/unbound/world/map_data.hpp"
+#include "unbound/common/suit/suits.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
+#include "unbound/common/weapon/projectile_properties.hpp"
+#include "unbound/common/weapon/weapons.hpp"
+#include "unbound/game/damage.hpp"
+#include "unbound/game/shield.hpp"
+#include "unbound/game/shock.hpp"
+#include "unbound/kinematics/explosion.hpp"
+#include "unbound/kinematics/suit.hpp"
+#include "unbound/kinematics/volume.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/deployable.hpp"
+#include "unbound/state/events.hpp"
+#include "unbound/structure/structure_primitive.hpp"
+
+namespace unbound {
+namespace {
+
+using namespace mp_units::si::unit_symbols;
+using V = Vec3<double>;
+
+constexpr std::array<suit::SuitType, 3> k_all_suits = {
+    suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
+
+// A box wall (axis aligned) standing on the floor or hanging at [z0, z1].
+StructurePrimitive wallBox(double cx, double cy, double half_x, double half_y, double z0,
+                           double z1) {
+    StructurePrimitive s;
+    s.kind = StructureKind::k_box;
+    s.center_x_mm = cx;
+    s.center_y_mm = cy;
+    s.center_z_mm = 0.5 * (z0 + z1);
+    s.half_x_mm = half_x;
+    s.half_y_mm = half_y;
+    s.half_z_mm = 0.5 * (z1 - z0);
+    return s;
+}
+
+GameMap floorWith(std::vector<StructurePrimitive> structures) {
+    GameMap map = flatGroundMap();
+    map.structures = std::move(structures);
+    return map;
+}
+
+void expectNinths(double c) {
+    double const k = c * 9.0;
+    EXPECT_NEAR(k, std::round(k), 1e-9) << "coverage " << c << " is not a multiple of 1/9";
+    EXPECT_GE(c, 0.0);
+    EXPECT_LE(c, 1.0);
+}
+
+double coverage(GameMap const& map, V const& centre, CoverColumn const& column) {
+    double const c = blastCoverage(map, centre, column);
+    expectNinths(c);
+    return c;
+}
+
+Vec3Point<ExactLength> pointAt(double x, double y, double z) {
+    return Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x)),
+                                  exactLengthFromMm(std::llround(y)),
+                                  exactLengthFromMm(std::llround(z))};
+}
+
+double mmOf(ExactLength q) { return static_cast<double>(toMillimeters(q)); }
+
+// A column standing 3 m out along +x from a centre at the origin: bottom 500, top 1500, 300 wide.
+constexpr double k_col_x = 3000.0;
+CoverColumn columnAt(double x, double bottom_z = 500.0, double top_z = 1500.0,
+                     double half_width = 300.0) {
+    return CoverColumn{V{x, 0.0, bottom_z}, V{x, 0.0, top_z}, half_width};
+}
+
+}  // namespace
+
+// --- cover columns ----------------------------------------------------------------------------
+
+TEST(AgentCoverColumnTest, IsTheUprightCapsuleAxisAndRadiusOfEachSuit) {
+    for (suit::SuitType const suit : k_all_suits) {
+        PlayerState agent;
+        agent.spawn.suit_type = suit;
+        agent.live.body.position = pointAt(1234.0, -567.0, 89.0);
+        Capsule const cap = suitCapsule(suit);
+        double const r = toMillimetersF64(cap.radius_mm);
+        double const h = toMillimetersF64(cap.heightMm());
+        CoverColumn const col = agentCoverColumn(agent);
+        EXPECT_DOUBLE_EQ(col.bottom_mm.x, 1234.0);
+        EXPECT_DOUBLE_EQ(col.bottom_mm.y, -567.0);
+        EXPECT_DOUBLE_EQ(col.bottom_mm.z - 89.0, r);
+        EXPECT_DOUBLE_EQ(col.top_mm.x, col.bottom_mm.x);
+        EXPECT_DOUBLE_EQ(col.top_mm.y, col.bottom_mm.y);
+        EXPECT_NEAR(col.top_mm.z - col.bottom_mm.z, h - 2.0 * r, 1e-9);
+        EXPECT_DOUBLE_EQ(col.half_width_mm, r);
+    }
+}
+
+TEST(DeployableCoverColumnTest, SpansHalfTheBoxHeightAndHalfItsNarrowerHalfExtent) {
+    DeployableState d;
+    d.live.center = pointAt(-400.0, 2500.0, 300.0);
+    d.spawn.half_extents = Vec3<ExactLength>{700 * mm, 260 * mm, 300 * mm};
+    CoverColumn const col = deployableCoverColumn(d);
+    double const hz = mmOf(d.spawn.half_extents.z);
+    EXPECT_DOUBLE_EQ(col.bottom_mm.x, mmOf(d.live.center.x));
+    EXPECT_DOUBLE_EQ(col.bottom_mm.y, mmOf(d.live.center.y));
+    EXPECT_DOUBLE_EQ(col.top_mm.x, mmOf(d.live.center.x));
+    EXPECT_DOUBLE_EQ(col.top_mm.y, mmOf(d.live.center.y));
+    EXPECT_DOUBLE_EQ(col.bottom_mm.z, mmOf(d.live.center.z) - hz / 2.0);
+    EXPECT_DOUBLE_EQ(col.top_mm.z, mmOf(d.live.center.z) + hz / 2.0);
+    EXPECT_DOUBLE_EQ(col.half_width_mm,
+                     std::min(mmOf(d.spawn.half_extents.x), mmOf(d.spawn.half_extents.y)) / 2.0);
+    // A box resting on the floor keeps its whole column above the floor.
+    EXPECT_GT(col.bottom_mm.z, mmOf(d.live.center.z) - hz);
+}
+
+// --- blastCoverage ----------------------------------------------------------------------------
+
+TEST(BlastCoverageTest, NoSolidOnAnyLineIsFull) {
+    GameMap const map = flatGroundMap();
+    EXPECT_DOUBLE_EQ(coverage(map, V{0, 0, 1000}, columnAt(k_col_x)), 1.0);
+}
+
+TEST(BlastCoverageTest, WallWiderAndTallerThanTheColumnHidesItAll) {
+    GameMap const map = floorWith({wallBox(1500, 0, 100, 2000, 0, 3000)});
+    EXPECT_DOUBLE_EQ(coverage(map, V{0, 0, 1000}, columnAt(k_col_x)), 0.0);
+}
+
+TEST(BlastCoverageTest, EverySuitIsFullInTheOpenAndNothingBehindAWall) {
+    GameMap const open = flatGroundMap();
+    GameMap const walled = floorWith({wallBox(1500, 0, 100, 3000, 0, 4000)});
+    V const centre{0, 0, 600};
+    for (suit::SuitType const suit : k_all_suits) {
+        PlayerState agent;
+        agent.spawn.suit_type = suit;
+        agent.live.body.position = pointAt(k_col_x, 0, 0);
+        CoverColumn const col = agentCoverColumn(agent);
+        EXPECT_DOUBLE_EQ(coverage(open, centre, col), 1.0) << static_cast<int>(suit);
+        EXPECT_DOUBLE_EQ(coverage(walled, centre, col), 0.0) << static_cast<int>(suit);
+    }
+}
+
+TEST(BlastCoverageTest, WallBelowTheTopRowLeavesOnlyTheTopThreeLines) {
+    // Centre level with the top points; the wall's top sits between the middle and top heights
+    // where the lines cross it.
+    GameMap const map = floorWith({wallBox(1500, 0, 100, 2000, 0, 1400)});
+    EXPECT_NEAR(coverage(map, V{0, 0, 1500}, columnAt(k_col_x)), 3.0 / 9.0, 1e-12);
+}
+
+TEST(BlastCoverageTest, PillarNarrowerThanTheColumnHidesOnlyTheMiddleLines) {
+    // The j = 1 points lie on the centre's own vertical plane (y = 0); the side lines pass the
+    // pillar at |y| = half_width / 2.
+    GameMap const map = floorWith({wallBox(1500, 0, 100, 40, 0, 3000)});
+    EXPECT_NEAR(coverage(map, V{0, 0, 1000}, columnAt(k_col_x)), 6.0 / 9.0, 1e-12);
+}
+
+TEST(BlastCoverageTest, CentreSeatedInTheFloorStillReachesAnOpenColumn) {
+    GameMap const map = flatGroundMap();
+    EXPECT_DOUBLE_EQ(coverage(map, V{0, 0, -2}, columnAt(800.0)), 1.0);
+}
+
+TEST(BlastCoverageTest, ThinWallBelowTheThresholdDoesNotBlockAndAThickOneDoes) {
+    double const thin_half = 0.2 * k_cover_min_solid_mm;  // crossed for well under the threshold
+    double const thick_half = 3.0 * k_cover_min_solid_mm;
+    GameMap const thin = floorWith({wallBox(1500, 0, thin_half, 2000, 0, 3000)});
+    GameMap const thick = floorWith({wallBox(1500, 0, thick_half, 2000, 0, 3000)});
+    EXPECT_DOUBLE_EQ(coverage(thin, V{0, 0, 1000}, columnAt(k_col_x)), 1.0);
+    EXPECT_DOUBLE_EQ(coverage(thick, V{0, 0, 1000}, columnAt(k_col_x)), 0.0);
+}
+
+TEST(BlastCoverageTest, CoverPointInsideAWallTheBodyLeansOnStaysClear) {
+    // The column's back leans 4 mm into a wall behind it: every line enters that wall only for a
+    // few mm at its far end.
+    GameMap const map = floorWith({wallBox(k_col_x + 98.0, 0, 102, 2000, 0, 3000)});
+    EXPECT_DOUBLE_EQ(coverage(map, V{0, 0, 1000}, columnAt(k_col_x)), 1.0);
+}
+
+TEST(BlastCoverageTest, CentreStraightAboveSpreadsThePointsAlongX) {
+    // Centre above the column (|w| = 0): u = +x, so the side points sit at x = col_x -+ 300.
+    // Two hanging blocks hide only the lines to those side points; the middle lines pass between.
+    GameMap const map = floorWith({wallBox(k_col_x - 350, 0, 250, 500, 2000, 2500),
+                                   wallBox(k_col_x + 350, 0, 250, 500, 2000, 2500)});
+    V const above{k_col_x, 0, 4000};
+    EXPECT_NEAR(coverage(map, above, columnAt(k_col_x)), 3.0 / 9.0, 1e-12);
+    // Within 1 mm of straight above it is the same rule.
+    EXPECT_NEAR(coverage(map, V{k_col_x + 0.6, 0.5, 4000}, columnAt(k_col_x)), 3.0 / 9.0, 1e-12);
+}
+
+TEST(BlastCoverageTest, ZeroWidthColumnHasThreeDistinctHeights) {
+    // half_width 0: all three points of a row coincide, so a wall hiding the bottom row hides
+    // 3 lines, never a fraction of a row.
+    GameMap const map = floorWith({wallBox(1500, 0, 100, 2000, 0, 1400)});
+    EXPECT_NEAR(coverage(map, V{0, 0, 1500}, columnAt(k_col_x, 500, 1500, 0.0)), 3.0 / 9.0, 1e-12);
+}
+
+// --- applyExplosionForce with cover_map -------------------------------------------------------
+
+namespace {
+
+constexpr weapon::WeaponType k_explosive = weapon::WeaponType::k_disc_launcher_m;
+constexpr weapon::WeaponType k_shock = weapon::WeaponType::k_grenade_sticky_shock;
+constexpr double k_blast_z_mm = 300.0;
+
+Explosion blastAtOrigin(weapon::WeaponType w) {
+    Explosion e;
+    e.position = pointAt(0, 0, k_blast_z_mm);
+    e.source_weapon = w;
+    e.spawn_timestamp = tickFromNanos(1'000'000'000);
+    return e;
+}
+
+double radiusMm(weapon::WeaponType w) {
+    return toMillimetersF64(explosionRadius(blastAtOrigin(w)));
+}
+
+// A target distance inside the falloff plateau, with room for a wall between.
+double targetX(weapon::WeaponType w) { return std::min(0.45 * radiusMm(w), 3000.0); }
+
+PlayerState agentAt(suit::SuitType suit, double x, std::int32_t energy = 0) {
+    PlayerState a;
+    a.spawn.agent_id = 7;
+    a.spawn.suit_type = suit;
+    a.live.vitals.energy = energy;
+    a.live.vitals.armor = suit::describe(suit).armor;
+    a.live.vitals.shield = k_shield_max_hitpoints;
+    a.live.body.position = pointAt(x, 0, 0);
+    return a;
+}
+
+struct Outcome {
+    PlayerState agent;
+    std::vector<ProjectileState> projectiles;
+    std::vector<DeployableState> deployables;
+    std::vector<DamageEvent> damage;
+    std::vector<DeployableDamageEvent> deployable_damage;
+    std::vector<BucklerBlockEvent> blocks;
+};
+
+Outcome blast(weapon::WeaponType w, PlayerState const& agent, GameMap const* cover,
+              std::vector<ProjectileState> projectiles = {},
+              std::vector<DeployableState> deployables = {}) {
+    auto const yield = yieldPropertiesForWeapon(w);
+    std::vector<PlayerState> agents = {agent};
+    Outcome out;
+    out.projectiles = std::move(projectiles);
+    out.deployables = std::move(deployables);
+    applyExplosionForce(blastAtOrigin(w), yield.explosion_peak_impulse, yield.explosion_blast_yield,
+                        /*source_owner=*/0, /*source_team=*/0, &agents, &out.projectiles,
+                        &out.damage, /*friendly_fire=*/false, &out.deployables,
+                        &out.deployable_damage, &out.blocks, cover);
+    out.agent = agents[0];
+    return out;
+}
+
+V velocityOf(Vec3<ExactSpeed> const& v) {
+    return V{static_cast<double>(v.x.numerical_value_in(mm / s)),
+             static_cast<double>(v.y.numerical_value_in(mm / s)),
+             static_cast<double>(v.z.numerical_value_in(mm / s))};
+}
+
+std::int32_t hitpoints(PlayerState const& p) { return p.live.vitals.shield + p.live.vitals.armor; }
+
+DeployableState deployableAt(double x) {
+    DeployableState d;
+    d.spawn.id = 3;
+    d.live.center = pointAt(x, 0, 300);
+    d.spawn.half_extents = Vec3<ExactLength>{300 * mm, 300 * mm, 300 * mm};
+    d.live.hitpoints = 100'000;
+    d.spawn.hitpoints_max = 100'000;
+    return d;
+}
+
+ProjectileState freeRoundAt(weapon::WeaponType w, double x, double z, std::uint64_t id) {
+    ProjectileState p;
+    p.spawn.id = id;
+    p.spawn.weapon = w;
+    p.live.motion = ProjectileMotion::k_free;
+    p.live.position = pointAt(x, 0, z);
+    return p;
+}
+
+// A wall halfway to the target, wider and taller than any column.
+GameMap walledAt(double x) { return floorWith({wallBox(x, 0, 50, 3000, 0, 4000)}); }
+
+void expectSameAgent(PlayerState const& a, PlayerState const& b) {
+    EXPECT_EQ(a.live.body.velocity.x, b.live.body.velocity.x);
+    EXPECT_EQ(a.live.body.velocity.y, b.live.body.velocity.y);
+    EXPECT_EQ(a.live.body.velocity.z, b.live.body.velocity.z);
+    EXPECT_EQ(a.live.vitals.shield, b.live.vitals.shield);
+    EXPECT_EQ(a.live.vitals.armor, b.live.vitals.armor);
+    EXPECT_EQ(a.live.vitals.overcharge_remaining_ns, b.live.vitals.overcharge_remaining_ns);
+}
+
+}  // namespace
+
+TEST(ApplyExplosionForceCoverTest, NullCoverMapMatchesTheCallWithoutIt) {
+    double const x = targetX(k_explosive);
+    PlayerState const agent = agentAt(suit::SuitType::k_medium, x);
+    auto const yield = yieldPropertiesForWeapon(k_explosive);
+    std::vector<PlayerState> agents = {agent};
+    std::vector<ProjectileState> projectiles = {
+        freeRoundAt(referenceWeapon(weapon::ProjectileType::k_ball), x, 500, 1)};
+    std::vector<DeployableState> deployables = {deployableAt(-x)};
+    std::vector<DamageEvent> damage;
+    std::vector<DeployableDamageEvent> dd;
+    std::vector<BucklerBlockEvent> blocks;
+    applyExplosionForce(blastAtOrigin(k_explosive), yield.explosion_peak_impulse,
+                        yield.explosion_blast_yield, 0, 0, &agents, &projectiles, &damage, false,
+                        &deployables, &dd, &blocks);
+
+    Outcome const got =
+        blast(k_explosive, agent, nullptr,
+              {freeRoundAt(referenceWeapon(weapon::ProjectileType::k_ball), x, 500, 1)},
+              {deployableAt(-x)});
+    expectSameAgent(got.agent, agents[0]);
+    EXPECT_EQ(got.damage.size(), damage.size());
+    EXPECT_EQ(got.blocks.size(), blocks.size());
+    ASSERT_EQ(got.deployable_damage.size(), dd.size());
+    for (std::size_t i = 0; i < dd.size(); ++i) {
+        EXPECT_EQ(got.deployable_damage[i].amount, dd[i].amount);
+    }
+    EXPECT_EQ(got.projectiles[0].live.velocity.x, projectiles[0].live.velocity.x);
+    EXPECT_EQ(got.projectiles[0].live.velocity.z, projectiles[0].live.velocity.z);
+}
+
+TEST(ApplyExplosionForceCoverTest, OpenMapCoverMatchesNoCover) {
+    double const x = targetX(k_explosive);
+    GameMap const open = flatGroundMap();
+    for (suit::SuitType const suit : k_all_suits) {
+        PlayerState const agent = agentAt(suit, x);
+        Outcome const with = blast(k_explosive, agent, &open, {}, {deployableAt(-x)});
+        Outcome const without = blast(k_explosive, agent, nullptr, {}, {deployableAt(-x)});
+        expectSameAgent(with.agent, without.agent);
+        EXPECT_EQ(with.damage.size(), without.damage.size());
+        ASSERT_EQ(with.deployable_damage.size(), without.deployable_damage.size());
+        ASSERT_EQ(with.deployable_damage.size(), 1u) << "setup: the exposed deployable is hit";
+        EXPECT_EQ(with.deployable_damage[0].amount, without.deployable_damage[0].amount);
+    }
+}
+
+TEST(ApplyExplosionForceCoverTest, FullyCoveredAgentIsNeitherPushedNorDamaged) {
+    double const x = targetX(k_explosive);
+    ASSERT_GT(x, 1200.0) << "setup: room for a wall between blast and agent";
+    GameMap const walled = walledAt(x / 2.0);
+    PlayerState const agent = agentAt(suit::SuitType::k_light, x);
+    ASSERT_DOUBLE_EQ(blastCoverage(walled, V{0, 0, k_blast_z_mm}, agentCoverColumn(agent)), 0.0);
+
+    Outcome const open = blast(k_explosive, agent, nullptr);
+    ASSERT_LT(hitpoints(open.agent), hitpoints(agent)) << "setup: the open blast hurts";
+
+    Outcome const got = blast(k_explosive, agent, &walled);
+    expectSameAgent(got.agent, agent);
+    EXPECT_TRUE(got.damage.empty());
+    EXPECT_TRUE(got.blocks.empty());
+}
+
+TEST(ApplyExplosionForceCoverTest, FullyCoveredAgentIsNotOverchargedByAShockBlast) {
+    double const x = targetX(k_shock);
+    ASSERT_GT(x, 1200.0) << "setup: room for a wall between blast and agent";
+    GameMap const walled = walledAt(x / 2.0);
+    PlayerState const agent = agentAt(suit::SuitType::k_medium, x, /*energy=*/800);
+
+    Outcome const open = blast(k_shock, agent, nullptr);
+    ASSERT_EQ(open.agent.live.vitals.overcharge_remaining_ns, k_overcharge_ns)
+        << "setup: the open shock blast overcharges";
+
+    Outcome const got = blast(k_shock, agent, &walled);
+    expectSameAgent(got.agent, agent);
+    EXPECT_EQ(got.agent.live.vitals.overcharge_remaining_ns, 0 * ns);
+    EXPECT_TRUE(got.damage.empty());
+    EXPECT_TRUE(got.blocks.empty());
+}
+
+TEST(ApplyExplosionForceCoverTest, PartialCoverScalesThePushAndTheDemandedDamage) {
+    double const x = targetX(k_explosive);
+    ASSERT_GT(x, 1200.0);
+    // A narrow pillar halfway: hides the middle lines only.
+    GameMap const pillar = floorWith({wallBox(x / 2.0, 0, 50, 30, 0, 4000)});
+    for (suit::SuitType const suit : k_all_suits) {
+        SCOPED_TRACE(static_cast<int>(suit));
+        PlayerState const agent = agentAt(suit, x);
+        double const c = blastCoverage(pillar, V{0, 0, k_blast_z_mm}, agentCoverColumn(agent));
+        ASSERT_GT(c, 0.0);
+        ASSERT_LT(c, 1.0);
+
+        Outcome const open = blast(k_explosive, agent, nullptr);
+        Outcome const got = blast(k_explosive, agent, &pillar);
+        V const dv_open = velocityOf(open.agent.live.body.velocity);
+        V const dv = velocityOf(got.agent.live.body.velocity);
+        EXPECT_NEAR(dv.x, c * dv_open.x, 1.0);
+        EXPECT_NEAR(dv.y, c * dv_open.y, 1.0);
+        EXPECT_NEAR(dv.z, c * dv_open.z, 1.0);
+
+        double const f = explosionFalloff(blastAtOrigin(k_explosive), Vec3d{x, 0.0, 0.0});
+        std::int64_t const demand = std::llround(f * c * blastCentreHitpoints(k_explosive));
+        std::int64_t const overflow = std::max<std::int64_t>(0, demand - k_shield_max_hitpoints);
+        std::int64_t const armor_loss =
+            std::max<std::int64_t>(0, overflow - suit::describe(suit).armor_damage_reduction);
+        EXPECT_EQ(hitpoints(agent) - hitpoints(got.agent), demand - overflow + armor_loss);
+    }
+}
+
+TEST(ApplyExplosionForceCoverTest, CoveredDeployableTakesNoDamageAndRaisesNoEvent) {
+    double const x = targetX(k_explosive);
+    ASSERT_GT(x, 1200.0);
+    GameMap const walled = walledAt(x / 2.0);
+    PlayerState const far_agent = agentAt(suit::SuitType::k_light, -50'000.0);
+    Outcome const open = blast(k_explosive, far_agent, nullptr, {}, {deployableAt(x)});
+    ASSERT_EQ(open.deployable_damage.size(), 1u) << "setup: the open blast damages it";
+
+    Outcome const got = blast(k_explosive, far_agent, &walled, {}, {deployableAt(x)});
+    EXPECT_TRUE(got.deployable_damage.empty());
+    EXPECT_EQ(got.deployables[0].live.hitpoints, deployableAt(x).live.hitpoints);
+}
+
+TEST(ApplyExplosionForceCoverTest, ExposedDeployableBesideACoveredOneTakesItsUncoveredDamage) {
+    double const x = targetX(k_explosive);
+    ASSERT_GT(x, 1200.0);
+    GameMap const walled = walledAt(x / 2.0);  // on the +x side only
+    PlayerState const far_agent = agentAt(suit::SuitType::k_light, -50'000.0);
+    Outcome const open = blast(k_explosive, far_agent, nullptr, {}, {deployableAt(-x)});
+    Outcome const got = blast(k_explosive, far_agent, &walled, {}, {deployableAt(-x)});
+    ASSERT_EQ(open.deployable_damage.size(), 1u);
+    ASSERT_EQ(got.deployable_damage.size(), 1u);
+    EXPECT_EQ(got.deployable_damage[0].amount, open.deployable_damage[0].amount);
+    EXPECT_EQ(got.deployables[0].live.hitpoints, open.deployables[0].live.hitpoints);
+}
+
+TEST(ApplyExplosionForceCoverTest, FreeRoundsAndFlagsBehindAWallArePushedAsWithoutCover) {
+    double const x = targetX(k_explosive);
+    ASSERT_GT(x, 1200.0);
+    GameMap const walled = walledAt(x / 2.0);
+    PlayerState const far_agent = agentAt(suit::SuitType::k_light, -50'000.0);
+    double const flag_r =
+        weapon::describe(weapon::ProjectileType::k_flag).radius.numerical_value_in(mm);
+    std::vector<ProjectileState> const rounds = {
+        freeRoundAt(referenceWeapon(weapon::ProjectileType::k_ball), x, 500, 1),
+        freeRoundAt(weapon::WeaponType::k_flag_throw, x, flag_r, 2)};
+    Outcome const open = blast(k_explosive, far_agent, nullptr, rounds);
+    Outcome const got = blast(k_explosive, far_agent, &walled, rounds);
+    for (std::size_t i = 0; i < rounds.size(); ++i) {
+        SCOPED_TRACE(i);
+        V const v_open = velocityOf(open.projectiles[i].live.velocity);
+        ASSERT_GT(std::abs(v_open.x) + std::abs(v_open.z), 0.0) << "setup: the round is pushed";
+        EXPECT_EQ(got.projectiles[i].live.velocity.x, open.projectiles[i].live.velocity.x);
+        EXPECT_EQ(got.projectiles[i].live.velocity.y, open.projectiles[i].live.velocity.y);
+        EXPECT_EQ(got.projectiles[i].live.velocity.z, open.projectiles[i].live.velocity.z);
+    }
+}
+
+}  // namespace unbound
