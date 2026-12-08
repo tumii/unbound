@@ -1301,7 +1301,7 @@ TEST(SerializationTest, ProjectileOriginRoundTripsForRoundsOfSeveralKinds) {
     }
 }
 
-// The previous format (84, without ProjectileSpawn::origin on the wire) is rejected.
+// A buffer whose version byte is 84, not k_snapshot_format_version, is rejected.
 TEST(SerializationTest, AFormat84BufferIsRejected) {
     std::vector<std::byte> bytes = serializeWorldState(makeVariedWorld(), SnapshotSections::k_full);
     ASSERT_GT(bytes.size(), 4u);
