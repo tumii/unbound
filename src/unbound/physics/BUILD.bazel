@@ -131,7 +131,7 @@ cc_library(
     ],
 )
 
-# The melee cover test: a clear line from the attacker's left shoulder to the target's body.
+# Blast cover: the share of a target column a blast centre reaches through map solid.
 cc_library(
     name = "explosion_cover",
     srcs = ["explosion_cover.cpp"],
@@ -148,6 +148,7 @@ cc_library(
     ],
 )
 
+# The melee cover test: a clear line from the attacker's left shoulder to the target's body.
 cc_library(
     name = "melee_line",
     srcs = ["melee_line.cpp"],
