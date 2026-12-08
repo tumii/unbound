@@ -953,7 +953,10 @@ cc_test(
 cc_binary(
     name = "gen_rolling_hills",
     srcs = ["gen_rolling_hills.cpp"],
-    deps = [":map_data"],
+    deps = [
+        ":map_catalog",
+        ":map_data",
+    ],
 )
 
 # Build-time map authoring tool: bakes a JSON manifest + 16-bit PNG heightmaps

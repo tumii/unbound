@@ -20,6 +20,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":window_mode",
+        "//src/unbound/world:map_catalog",
         "//unbound/game:bot_limit",
         "//unbound/game:game_mode",
         "//unbound/game:offered_modes",

@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <string>
 
+#include "src/unbound/world/map_catalog.hpp"
 #include "src/unbound/world/map_data.hpp"
 
 namespace {
@@ -499,7 +500,8 @@ int main() {
 
     appendStructures(map);
 
-    std::string const out_path = "maps/ubdev_rolling_hills.ubdmap";
+    std::string const out_path =
+        "maps/ubdev_rolling_hills" + std::string(unbound::k_map_file_extension);
     unbound::saveMap(map, out_path);
     std::printf("wrote %s (%u x %u grid, %zu structures)\n", out_path.c_str(),
                 map.layers[0].grid_width, map.layers[0].grid_height, map.structures.size());
