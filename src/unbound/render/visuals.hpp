@@ -296,6 +296,7 @@ inline constexpr float trailHeadAlphaForProjectile(weapon::ProjectileType kind) 
            (1.0f - static_cast<float>(fade_age_ns) / static_cast<float>(k_beam_fade_ns));
 }
 
+/// \todo ISSUE 26-12-08-09 distanceForMiss has no caller
 /// \brief The path length a beam-kind round travels before its own hard lifetime ends, on a miss
 ///   (nothing recorded a `position_at_despawn` -- it simply expired mid-flight):
 ///   `magnitude(velocity) * lifetime`.
