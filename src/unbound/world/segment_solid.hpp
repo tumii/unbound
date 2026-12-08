@@ -30,6 +30,7 @@ namespace unbound {
 ///   their derivative chains. Each piece between two such parameters is wholly inside or wholly
 ///   outside the source, and its midpoint decides which.
 ///   Pure; safe to call from several threads at once.
+/// \todo ISSUE 26-12-08-12 Sampled line tests could use the exact segment query
 [[nodiscard]] double segmentSolidLength(
     GameMap const& map, Vec3<double> const& a_mm, Vec3<double> const& b_mm,
     double stop_at_mm = std::numeric_limits<double>::infinity());
