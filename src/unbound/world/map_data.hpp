@@ -244,6 +244,10 @@ void buildRegionIndex(GameMap* map);
 ///   wrong map. `structure_grid` is `buildStructureGrid(structures)`, so it covers the loaded
 ///   structures. `flag_modes` round-trips with saveMap; its byte follows the 8-byte magic.
 ///   `spawn_layer` and `overview_layer` round-trip with saveMap, absent included.
+///   `region_index_offsets` and `region_index_ids` come back exactly as saveMap wrote them;
+///   loadMap never rebuilds them. A baked map (bakeMap runs buildRegionIndex) therefore loads with
+///   its index built; a map saved with an empty or stale index loads with that index, and a caller
+///   must run buildRegionIndex before topSurfaceHeight or any other index reader.
 /// \throws std::runtime_error on any read/format error. Throws when a layer height is not finite
 ///   (NaN, +infinity or -infinity); that message contains "non-finite height", the layer index and
 ///   the sample index. Throws when a callout's name count exceeds k_max_callout_name_bytes or its
@@ -261,10 +265,6 @@ void buildRegionIndex(GameMap* map);
 ///   Throws when a present spawn_layer is odd or >= the layer count: "bad spawn layer"; the same
 ///   for overview_layer: "bad overview layer" (checked once the layers are read).
 /// \todo ISSUE 26-09-06-00 Stale .ubdmap files fail with bad_alloc / read error
-///   `region_index_offsets` and `region_index_ids` come back exactly as saveMap wrote them;
-///   loadMap never rebuilds them. A baked map (bakeMap runs buildRegionIndex) therefore loads with
-///   its index built; a map saved with an empty or stale index loads with that index, and a caller
-///   must run buildRegionIndex before topSurfaceHeight or any other index reader.
 GameMap loadMap(std::string const& path);
 
 /// \brief Why `map.features` and the structures' surfaces disagree; std::nullopt when they agree.
