@@ -242,7 +242,11 @@ struct ArmMeshDraws {
 ///   (the part) instead, in draw order; `draws` keeps the order of the matched elements.
 /// \detail `presentation` is the agent's (kinematics/presentation_fold.hpp), passed to every pose
 ///   call that reads it.
-/// \detail `flag_presentation` is parallel to `flags` (FrameScene::flag_presentation).
+/// \detail `flag_presentation` is parallel to `flags` (FrameScene::flag_presentation). `flags`
+///   and `flag_presentation` are read for `k_utility` only; `k_large` ignores them.
+/// \detail A matched mesh can differ from its element by up to `k_arm_mesh_match_mm` (a segment
+///   up to that much shorter or longer, a ball's radius or a block's half extent likewise), so
+///   the drawn mesh contains the posed geometry only up to that tolerance.
 [[nodiscard]] ArmMeshDraws armMeshDraws(
     unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
     unbound::WeaponAim const& aim, unbound::TickPoint now,
@@ -855,6 +859,7 @@ void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
 ///   agent, zero with the graphics setting `body_motion` off), passed to every pose call.
 /// \detail `presentation` is the agent's (kinematics/presentation_fold.hpp), passed to every pose
 ///   call that reads it.
+/// \todo ISSUE 26-09-16-06 Render geometry helper gaps
 void addArmWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,
                      unbound::PlayerState const& state,
                      unbound::AgentPresentation const& presentation, unbound::WeaponAim const& aim,
@@ -1139,12 +1144,11 @@ void addMeleeRail(unbound::render3d::EntityRenderer& entity_renderer,
 ///   `model`), then its tubes (`addTubeArms(entity_renderer, state,
 ///   presentation, aim, now, motion, model, armor_color, body_color, aux_style)`), then the heavy's
 ///   large arm when the suit has one (`largeArmPose`, animation/large_arm_pose.hpp) with its
-///   gripper
-///   (`largeGripperPose`, animation/gripper_pose.hpp): in every `model` but `k_mesh` a sphere of
-///   `segment_radius * k_arm_elbow_joint_radius_scale` at `joint[0]` and `joint[1]` and a cylinder
-///   of `segment_radius` from `joint[0]` to `joint[1]` and from `joint[1]` to the gripper's
-///   `hub_center`, then the gripper (a sphere of `hub_radius` at `hub_center` and each of its
-///   `count` digit boxes via `addOrientedBox`), everything in `body_color` darkened by
+///   gripper (`largeGripperPose`, animation/gripper_pose.hpp): in every `model` but `k_mesh` a
+///   sphere of `segment_radius * k_arm_elbow_joint_radius_scale` at `joint[0]` and `joint[1]` and a
+///   cylinder of `segment_radius` from `joint[0]` to `joint[1]` and from `joint[1]` to the
+///   gripper's `hub_center`, then the gripper (a sphere of `hub_radius` at `hub_center` and each of
+///   its `count` digit boxes via `addOrientedBox`), everything in `body_color` darkened by
 ///   `k_arm_darken_scale` (`meshes` and `effect_color` not read); in `k_mesh` as `addArm`'s
 ///   `k_mesh` branch with `armMeshDraws(state, aim, now, {}, motion, meshes, RobotArm::k_large)`
 ///   (meshes in `suitMeshPalette(armor_color, body_color, effect_color)`, fallbacks as primitives
@@ -1180,6 +1184,25 @@ void addCarrierArms(unbound::render3d::EntityRenderer& entity_renderer,
     unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
     unbound::WeaponAim const& aim, unbound::TickPoint now, unbound::BodyMotion const& motion);
 
+/// \brief The hook head `addGrappleLine` draws: its centre and radius (mm).
+struct GrappleHookHead {
+    unbound::render3d::Vec3 center_mm{};
+    double radius_mm = 0.0;
+};
+
+/// \brief The hook head of `state`'s rope as `addGrappleLine` draws it: while the hook flies or
+///   holds (`k_flying`, `k_attached`) and the rope polyline (`grappleRopeGeometry` of the rope
+///   path, as in `addGrappleLine`) has at least two points, centred on that polyline's last point
+///   with radius max(the `k_grapple_hook` body radius, the centre's distance to `camera_pos_mm` *
+///   `k_grapple_hook_target_px` / 2 / `viewport_px_per_radian`); nullopt otherwise (`k_idle`,
+///   `k_retracting`). Pure.
+/// \pre as `addGrappleLine`.
+[[nodiscard]] std::optional<GrappleHookHead> grappleHookHead(
+    unbound::PlayerState const& state, unbound::GameMap const& map,
+    unbound::AgentPresentation const& presentation, unbound::WeaponAim const& aim,
+    unbound::TickPoint now, unbound::BodyMotion const& motion,
+    unbound::render3d::Vec3 const& camera_pos_mm, double viewport_px_per_radian);
+
 /// \brief The grapple rope (a polyline with a screen-space width bound): draws
 ///   `animation/grapple_pose.hpp`'s `grappleRopeGeometry(state, ropePath(state.live.grapple,
 ///   muzzle, state.live.grapple.anchor, map.structures).points_mm, hand)` (kinematics/rope.hpp)
@@ -1189,14 +1212,13 @@ void addCarrierArms(unbound::render3d::EntityRenderer& entity_renderer,
 ///   back on a retract or a stow; at ready weight 1 hand and muzzle coincide. Drawn as opaque
 ///   cylinders in `k_grapple_line_color`. So the rope wraps the same edges and round pivots, with
 ///   their arcs, as the sim's. While the hook flies or holds (`k_flying`, `k_attached`) a hook head
-///   is added at the rope's last point: an opaque sphere in `k_grapple_hook_color` of radius
-///   max(the `k_grapple_hook` body radius, its camera distance * `k_grapple_hook_target_px` / 2 /
-///   `viewport_px_per_radian`). Draws nothing when `grappleRopeGeometry` returns fewer than two
-///   points (a `k_idle` grapple) or for a segment whose own two points coincide (a degenerate,
-///   zero-length leg -- skipped, not a reason to skip the rest of the polyline). From state alone,
-///   so a joined client draws a remote hook in flight, its pivots and its retract identically --
-///   an attached rope's anchor follows a hooked agent/flag every tick (`applyGrappleTethers`), so
-///   the last leg stays attached to it, not a fixed cast point.
+///   is added at the rope's last point: an opaque sphere in `k_grapple_hook_color` of
+///   `grappleHookHead`'s centre and radius. Draws nothing when `grappleRopeGeometry` returns fewer
+///   than two points (a `k_idle` grapple) or for a segment whose own two points coincide (a
+///   degenerate, zero-length leg -- skipped, not a reason to skip the rest of the polyline). From
+///   state alone, so a joined client draws a remote hook in flight, its pivots and its retract
+///   identically -- an attached rope's anchor follows a hooked agent/flag every tick
+///   (`applyGrappleTethers`), so the last leg stays attached to it, not a fixed cast point.
 /// \detail A fixed physical cylinder radius reads as a wide opaque wedge in first person, where
 ///   `camera_pos_mm` can sit right at a segment's own near end and view the cylinder end-on. Two
 ///   corrections per segment, both keyed off `camera_pos_mm`: (1) the near end is pushed out along

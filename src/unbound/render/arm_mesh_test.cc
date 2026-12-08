@@ -287,7 +287,7 @@ std::vector<double> dedupe(std::vector<double> values) {
     std::sort(values.begin(), values.end());
     std::vector<double> kept;
     for (double const v : values) {
-        if (kept.empty() || v - kept.back() >= k_arm_mesh_match_mm) kept.push_back(v);
+        if (kept.empty() || v - kept.back() > k_arm_mesh_match_mm) kept.push_back(v);
     }
     return kept;
 }
@@ -319,7 +319,7 @@ TEST(ArmSegmentDrawnLengthsTest, EqualsTheDocumentedSetAscendingPositiveAndApart
         for (std::size_t i = 0; i < got.size(); ++i) {
             EXPECT_NEAR(got[i], want[i], 1e-9) << i;
             EXPECT_GT(got[i], 0.0);
-            if (i > 0) EXPECT_GE(got[i] - got[i - 1], k_arm_mesh_match_mm);
+            if (i > 0) EXPECT_GT(got[i] - got[i - 1], k_arm_mesh_match_mm);
         }
     }
 }

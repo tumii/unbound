@@ -327,9 +327,8 @@ void projectOntoSlice(Slice const& slice, Vec3<Length>* pos, Vec3<Speed>* vel);
 double shieldRegenRateHpPerSecond(double seconds_since_gate_opened);
 
 /// \brief Applies one damage instance of `damage` hitpoints to `state`: the shield absorbs first
-/// and
-///   unreduced; what overflows loses the suit's `armor_damage_reduction`, at least 0, and comes off
-///   armor (`splitArmorHit`), floored at 0. Armor never regenerates.
+///   and unreduced; what overflows loses the suit's `armor_damage_reduction`, at least 0, and
+///   comes off armor (`splitArmorHit`), floored at 0. Armor never regenerates.
 /// \detail Updates `last_damage` to `now` whenever `damage > 0`, also when the reduction leaves
 ///   nothing, which is what gates shieldRegenRateHpPerSecond's no-damage window. A no-op for
 ///   `damage <= 0`, with no timer reset. A no-op returning 0 -- shield, armor and `last_damage`
@@ -343,16 +342,13 @@ double shieldRegenRateHpPerSecond(double seconds_since_gate_opened);
 ///   0 for a non-positive, fully reduced or fully wasted hit.
 std::int32_t applyDamage(PlayerState& state, std::int32_t damage, TickPoint now);
 
-/// \todo ISSUE 26-10-17-01 Doxygen orphan lines from clang-format reflow
 /// \brief Removes `damage` hitpoints from armor only, unreduced, for landings, crashes, and melee
-///   after `reducedArmorDamage`, floored at 0;
-/// updates
-///   `last_damage` to `now` whenever `damage > 0` (the same no-op-below-zero, always-touch-the-
-///   gate-above-zero rule as `applyDamage`). Never touches the shield, so it can never be what
-///   blocked the hit. A no-op returning 0 -- armor and
-///   `last_damage` untouched -- while `state.live.vitals.spawn_hold_remaining_ns > 0`, for the same
-///   reason as `applyDamage`. Returns the hitpoints actually removed. 0 for a non-positive `damage`
-///   or an already-empty armor.
+///   after `reducedArmorDamage`, floored at 0; updates `last_damage` to `now` whenever
+///   `damage > 0` (the same no-op-below-zero, always-touch-the-gate-above-zero rule as
+///   `applyDamage`). Never touches the shield, so it can never be what blocked the hit. A no-op
+///   returning 0 -- armor and `last_damage` untouched -- while
+///   `state.live.vitals.spawn_hold_remaining_ns > 0`, for the same reason as `applyDamage`. Returns
+///   the hitpoints actually removed. 0 for a non-positive `damage` or an already-empty armor.
 std::int32_t applyArmorDamage(PlayerState& state, std::int32_t damage, TickPoint now);
 
 /// \brief The world yaw quantum (common/angle.hpp convention: 0 = +x, increasing toward +y) of
@@ -430,9 +426,8 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents,
 /// \pre `agents` non-null; `outputs.size() == agents->size()`; every attacker's
 ///   `melee.swing_yaw`/`melee.swing_pitch` were already set by this tick's step().
 /// \detail For each agent `a` in `*agents` (vector order) whose `outputs` entry (same index) has
-///   `melee_committed`, reads
-///   `meleeOf` of the weapon in `a`'s own melee inventory slot, decodes `yaw =
-///   yawFromQuantum(a.live.melee.swing_yaw)` and `pitch =
+///   `melee_committed`, reads `meleeOf` of the weapon in `a`'s own melee inventory slot, decodes
+///   `yaw = yawFromQuantum(a.live.melee.swing_yaw)` and `pitch =
 ///   pitchFromQuantum(a.live.melee.swing_pitch)` (`common/angle.hpp`), and builds the swing frame
 ///   `kinematics/weapon_pose.hpp` also draws from: `f = aimDirFromYawPitch(yaw, pitch)` (the
 ///   latched aim direction) and `n = meleeSwingNormal(yaw, pitch)` (the swing plane's unit normal).
@@ -453,7 +448,7 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents,
 ///      changes relative to an always-horizontal fan's vertical band.
 ///   At `pitch == 0`, `f` and `n` reduce to the horizontal-fan heading and world up, so every
 ///   pitch-0 case is a horizontal fan.
-///   ... and `damageLands(a.agent_id, a.team_id, t, friendly_fire)` holds, and
+///   4. Team: `damageLands(a.agent_id, a.team_id, t, friendly_fire)` holds.
 ///   5. Line: `meleeLineClear(map, a, t)` (physics/melee_line.hpp); a target that fails it takes
 ///      nothing, as a target outside the arc.
 ///   Every `t` that passes all five AND still has `armor > 0` at the moment
@@ -486,10 +481,13 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents,
 ///   never steals the kill's attribution. No branch ever appends a `FlagDropKind`
 ///   -- unlike the two grenades, neither melee weapon ever forces a carried flag out of a target's
 ///   arm. An agent is never tested against itself. Pure over its arguments; deterministic order
-///   (attackers, then targets, both in vector order). An attacker whose melee-slot weapon
+///   (attackers, then targets, both in vector order). Several attackers hitting the same `t` in
+///   one call resolve one after another in attacker order: their armor removals and knockback
+///   velocity changes add up, each appends its own `DamageEvent`, so the last event for `t` (the
+///   one the death sweep attributes the kill to) is the last attacker's in vector order whose hit
+///   removed armor. An attacker whose melee-slot weapon
 ///   `holdsToDeploy` is skipped (the speed lance's hits are `resolveSpeedLanceHits`'; the buckler
 ///   deals none).
-/// \todo ISSUE 26-09-20-16 Hurt ring, minimap and scene_viewer feed test nits
 /// \todo ISSUE 26-09-20-10 A downward melee hit pushes a grounded target into the floor
 void resolveMeleeHits(GameMap const& map, std::vector<PlayerState>* agents,
                       std::span<AgentStepOutput const> outputs, TickPoint now,
@@ -547,9 +545,8 @@ struct MagazineTick {
 ///   empty magazine (`rounds == 0`) keeps reloading, now at the equipped rate. A reload that
 ///   reaches 0 on the swap-in tick itself completes and refills as usual. `swapped_in` with no
 ///   reload running changes nothing.
-/// \pre `dt > 0`; `reload_remaining >= 0`; `rounds <= magazineRounds(spec.type)`; `swapped_in`
-/// implies
-///   `equipped`.
+/// \pre `dt > 0`; `reload_remaining >= 0`; `rounds <= magazineRounds(spec.type)`;
+///   `swapped_in` implies `equipped`.
 [[nodiscard]] MagazineTick stepMagazine(weapon::WeaponDescription const& spec, std::uint8_t rounds,
                                         NanosecondI64 reload_remaining, bool equipped,
                                         bool swapped_in, bool reload_pressed, NanosecondI64 dt);

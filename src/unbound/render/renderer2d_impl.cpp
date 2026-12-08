@@ -233,15 +233,16 @@ class Renderer2d final : public Renderer {
         // camera to narrow it by (renderer3d_impl.cpp does); world_hud is the minimap's own gate,
         // wider than gameplay_hud (a free-flying spectator has no body yet still watches the
         // world). `hud` is `const&`, so a local copy carries them in. All three are additionally
-        // ANDed with `!hud.modal_open`: with a modal window up (settings/loadout/connecting), the
-        // gameplay HUD hides under it rather than draw through it (see HudState::modal_open's own
-        // doc).
+        // ANDed with `!hudOverlaysHidden(hud)`: with a modal window up (settings/loadout/
+        // connecting), the gameplay HUD hides under it rather than draw through it, and an
+        // overlay-free picture (HudState::overlays_hidden) draws none of it.
+        bool const overlays_hidden = hudOverlaysHidden(hud);
         HudState hud_for_layout = hud;
         hud_for_layout.gameplay_hud =
-            !hud.modal_open && playing && (s.ego_has_body || s.follow_active);
-        hud_for_layout.aim_hud = !hud.modal_open && playing && s.ego_has_body;
+            !overlays_hidden && playing && (s.ego_has_body || s.follow_active);
+        hud_for_layout.aim_hud = !overlays_hidden && playing && s.ego_has_body;
         hud_for_layout.crosshair_hud = hud_for_layout.aim_hud;
-        hud_for_layout.world_hud = !hud.modal_open && playing;
+        hud_for_layout.world_hud = !overlays_hidden && playing;
         hud_for_layout.slice_view = true;
         hud_for_layout.crosshair_anchor_override =
             render::HudPoint{.x = s.mouse_x / m_ui.scale, .y = s.mouse_y / m_ui.scale};

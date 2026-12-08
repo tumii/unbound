@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <numbers>
 #include <optional>
@@ -177,9 +178,7 @@ struct RingLayout {
     if (t < 0.0f || t >= 1.0f) return 0.0f;
     double const radial = std::cos(std::numbers::pi / 2.0 * static_cast<double>(t));
     double const alpha = static_cast<double>(damage_alpha) * arc_weight * radial;
-    if (alpha < 0.0) return 0.0f;
-    if (alpha > 1.0) return 1.0f;
-    return static_cast<float>(alpha);
+    return static_cast<float>(std::clamp(alpha, 0.0, 1.0));
 }
 
 }  // namespace unbound::render

@@ -1175,6 +1175,57 @@ TEST(BuildSceneSetupTest, ASlotAppliesWhenOccupiedAndKeepsTheDefaultWhenEmptyFor
     }
 }
 
+TEST(BuildSceneSetupTest, PoleIsAnUprightCylinderAheadOfTheEgoFromItsSpawnHeight) {
+    SceneScript const script = parsedScript({"--pole", "4000,250,6000"});
+    unbound::GameMap const base = flatFloor();
+    SceneSetup const setup = buildSceneSetup(script, base, GameConfig{});
+    ASSERT_EQ(setup.map.structures.size(), base.structures.size() + 1);
+    PlayerState const& ego = setup.world.agents[0];
+    double const ego_x = static_cast<double>(toMillimeters(ego.live.body.position.x));
+    double const ego_y = static_cast<double>(toMillimeters(ego.live.body.position.y));
+    double const ego_z = static_cast<double>(toMillimeters(ego.live.body.position.z));
+
+    unbound::StructurePrimitive const& pole = setup.map.structures.back();
+    EXPECT_EQ(pole.kind, unbound::StructureKind::k_frustum);
+    EXPECT_DOUBLE_EQ(pole.center_x_mm, ego_x + 4000.0);
+    EXPECT_DOUBLE_EQ(pole.center_y_mm, ego_y);
+    EXPECT_DOUBLE_EQ(pole.center_z_mm - pole.half_z_mm, ego_z);
+    EXPECT_DOUBLE_EQ(pole.center_z_mm + pole.half_z_mm, ego_z + 6000.0);
+    EXPECT_DOUBLE_EQ(pole.radius_mm, 250.0);
+    EXPECT_DOUBLE_EQ(pole.top_radius_mm, 250.0);
+}
+
+TEST(BuildSceneSetupTest, PoleWithOnlyADistanceTakesTheDefaultRadiusAndHeight) {
+    SceneScript const script = parsedScript({"--pole", "5000"});
+    SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
+    unbound::StructurePrimitive const& pole = setup.map.structures.back();
+    unbound::tools::PoleSpec const defaults;
+    EXPECT_EQ(pole.kind, unbound::StructureKind::k_frustum);
+    EXPECT_DOUBLE_EQ(pole.radius_mm, defaults.radius_mm);
+    EXPECT_DOUBLE_EQ(pole.top_radius_mm, defaults.radius_mm);
+    EXPECT_DOUBLE_EQ(2.0 * pole.half_z_mm, defaults.height_mm);
+}
+
+TEST(BuildSceneSetupTest, BoxIsATwoMetreCubeAheadOfTheEgoOnItsSpawnHeightYawedAsAsked) {
+    SceneScript const script = parsedScript({"--box", "3000", "--box-yaw", "30"});
+    unbound::GameMap const base = flatFloor();
+    SceneSetup const setup = buildSceneSetup(script, base, GameConfig{});
+    ASSERT_EQ(setup.map.structures.size(), base.structures.size() + 1);
+    PlayerState const& ego = setup.world.agents[0];
+
+    unbound::StructurePrimitive const& box = setup.map.structures.back();
+    EXPECT_EQ(box.kind, unbound::StructureKind::k_box);
+    EXPECT_DOUBLE_EQ(box.center_x_mm,
+                     static_cast<double>(toMillimeters(ego.live.body.position.x)) + 3000.0);
+    EXPECT_DOUBLE_EQ(box.center_y_mm, static_cast<double>(toMillimeters(ego.live.body.position.y)));
+    EXPECT_DOUBLE_EQ(box.half_x_mm, 1000.0);
+    EXPECT_DOUBLE_EQ(box.half_y_mm, 1000.0);
+    EXPECT_DOUBLE_EQ(box.half_z_mm, 1000.0);
+    EXPECT_DOUBLE_EQ(box.center_z_mm - box.half_z_mm,
+                     static_cast<double>(toMillimeters(ego.live.body.position.z)));
+    EXPECT_NEAR(box.yaw_rad, std::numbers::pi / 6.0, 1e-9);
+}
+
 TEST(BuildSceneSetupTest, EachStructureReachesTheMapInOrderAfterTheBox) {
     SceneScript const script = parsedScript({"--box", "3000", "--structure", "box:1,2,3,4,5,6",
                                              "--structure", "wedge:-1,-2,-3,10,20,30,90"});

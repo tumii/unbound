@@ -52,6 +52,7 @@
 #include "src/unbound/app/match_summary_screen.hpp"
 #include "src/unbound/app/model_shot.hpp"
 #include "src/unbound/app/overlays_worker.hpp"
+#include "src/unbound/app/own_look_aim.hpp"
 #include "src/unbound/app/preview_overlays.hpp"
 #include "src/unbound/app/replay_capture.hpp"
 #include "src/unbound/app/screenshot_writer.hpp"
@@ -77,8 +78,6 @@
 #include "src/unbound/physics/solid_set.hpp"
 #include "src/unbound/platform/paths.hpp"
 #include "src/unbound/platform/process.hpp"
-#include "src/unbound/render/camera3d.hpp"
-#include "src/unbound/render/heightfield_pick.hpp"
 #include "src/unbound/render/hud_common.hpp"
 #include "src/unbound/render/hud_element_style.hpp"
 #include "src/unbound/render/hud_layout.hpp"
@@ -164,7 +163,6 @@
 #include "unbound/game/game_mode.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
-#include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/profile/capture_json.hpp"
 #include "unbound/profile/profile_data.hpp"
 #include "unbound/profile/thread_profile.hpp"
@@ -242,33 +240,6 @@ constexpr unbound::CameraPose k_free_camera_start_pose{unbound::Vec3d{0.0, -200'
                                                        std::numbers::pi / 2, -0.6};
 
 constexpr ImU32 k_replay_rec_label_color = IM_COL32(255, 64, 64, 255);
-
-// ISSUE 26-10-18-03 Debug spectate aim helper lives untested in main.cpp
-/// \brief The aim point of the player's own view while debug spectate shows another camera: the
-///   first terrain hit (layer 0, render::k_third_aim_max_distance_mm, k_third_aim_step_mm) of the
-///   ray from `body`'s eye along the live mouselook `yaw_rad`/`pitch_rad`, else the ray's far end.
-/// \detail The spectator camera on screen is not the player's camera, so its crosshair pick would
-///   aim the body along the followed agent's look; this ray is the player's own first-person
-///   crosshair ray, independent of what is drawn.
-unbound::Vec3d ownLookAim(unbound::PlayerState const& body, double yaw_rad, double pitch_rad,
-                          unbound::GameMap const& map) {
-    unbound::Vec3<unbound::Length> const eye = unbound::eyePointForLook(body, yaw_rad, pitch_rad);
-    unbound::Vec3<double> const dir = unbound::aimDirFromYawPitch(yaw_rad, pitch_rad);
-    unbound::render3d::Ray const ray{unbound::render3d::Vec3{eye.x.numerical_value_in(unbound::mm),
-                                                             eye.y.numerical_value_in(unbound::mm),
-                                                             eye.z.numerical_value_in(unbound::mm)},
-                                     unbound::render3d::Vec3{dir.x, dir.y, dir.z}};
-    unbound::render3d::HeightfieldHit const hit = unbound::render3d::intersectRayWithHeightfield(
-        ray, map, unbound::render::k_third_aim_max_distance_mm,
-        unbound::render::k_third_aim_step_mm);
-    double const far = unbound::render::k_third_aim_max_distance_mm;
-    unbound::render3d::Vec3 const aim =
-        hit.hit
-            ? hit.point
-            : unbound::render3d::Vec3{ray.origin.x + (dir.x * far), ray.origin.y + (dir.y * far),
-                                      ray.origin.z + (dir.z * far)};
-    return unbound::Vec3d{aim.x, aim.y, aim.z};
-}
 
 /// \brief The whole file at `path`.
 /// \throws std::runtime_error "cannot open the file" when it cannot be opened for reading.
@@ -1679,16 +1650,18 @@ int main(int argc, char** argv) {
                                        .count();
         if (capture_frame.has_value()) frame.sub_tick_override = capture_frame->sub_tick;
         frame.levels = unbound::sampleActions(bindings, unbound::WheelNotches{});
-        frame.aim_world = renderer->aimWorldPosition(
-            shell.cameras.view_mode,
+        bool const debug_spectate_flying =
             shell.cameras.debug_spectate &&
-                shell.cameras.spectator_camera.mode() != unbound::ui::SpectatorMode::k_follow,
-            shell.active_slice, frame.mouse_x, frame.mouse_y);
+            shell.cameras.spectator_camera.mode() != unbound::ui::SpectatorMode::k_follow;
+        frame.aim_world =
+            renderer->aimWorldPosition(shell.cameras.view_mode, debug_spectate_flying,
+                                       shell.active_slice, frame.mouse_x, frame.mouse_y);
         if (shell.cameras.debug_spectate && view->local.has_body &&
             shell.cameras.view_mode != unbound::ViewMode::k_side &&
             unbound::shell::debugSpectateRoute(shell.cameras) ==
                 unbound::app::BodyInputRoute::k_full) {
-            frame.aim_world = ownLookAim(view->local.state, shell.cameras.look_heading_yaw,
+            frame.aim_world =
+                unbound::app::ownLookAim(view->local.state, shell.cameras.look_heading_yaw,
                                          shell.cameras.look_view_pitch, map);
         }
         phase.reset();

@@ -789,6 +789,25 @@ StructurePrimitive ringAt(double cx, double cz) {
     return r;
 }
 
+// A closed pipe ring revolved a half turn about the vertical axis through (cx, cy): its
+// cross-section at revolution angle pi/2 is centred on (cx, cy + 3000, cz).
+StructurePrimitive bendAt(double cx, double cy, double cz) {
+    StructurePrimitive b = ringAt(cx, cz);
+    b.kind = StructureKind::k_bend;
+    b.center_y_mm = cy;
+    b.length_mm = 0.0;
+    b.bend_radius_mm = 3000.0;
+    b.bend_rad = std::numbers::pi;
+    return b;
+}
+
+// A cylinder of `radius` spanning z = [bottom, top].
+StructurePrimitive floatingPoleAt(double cx, double cy, double bottom, double top, double radius) {
+    StructurePrimitive p = poleAt(cx, cy, (top - bottom) / 2.0, radius);
+    p.center_z_mm = (top + bottom) / 2.0;
+    return p;
+}
+
 // A rope whose far end is immovable and on no map structure (k_world with an out-of-range id).
 AgentGrapple fixedRope() {
     AgentGrapple g;
@@ -1082,6 +1101,66 @@ TEST(UpdateRopePivotsTest, APipeBetweenTheEndsBendsAtAPoint) {
     EXPECT_EQ(pv.wrapped_urad, 0);
     EXPECT_QUANTITY_EQ(pv.far_point.x, pv.owner_point.x);
     EXPECT_QUANTITY_EQ(pv.far_point.z, pv.owner_point.z);
+}
+
+TEST(UpdateRopePivotsTest, APipeBendBetweenTheEndsBendsAtAPoint) {
+    GameMap const map = flatMapWith({bendAt(5000.0, -3000.0, 3000.0)});
+    AgentGrapple g = fixedRope();
+    ASSERT_EQ(update(&g, mmVec(5000, -2500, 3000), mmVec(5000, 4000, 3000), map),
+              RopeUpdate::k_intact);
+    ASSERT_GE(g.pivot_count, 1);
+    RopePivot const& pv = g.pivots[0];
+    EXPECT_EQ(pv.kind, RopePivotKind::k_point);
+    EXPECT_EQ(pv.structure, 0);
+    EXPECT_EQ(pv.winding, 0);
+    EXPECT_EQ(pv.wrapped_urad, 0);
+}
+
+TEST(UpdateRopePivotsTest, ARopeOverAFrustumsTopRimBendsAtAPoint) {
+    GameMap const map = flatMapWith({floatingPoleAt(5000.0, 0.0, 4000.0, 6000.0, 300.0)});
+    AgentGrapple g = fixedRope();
+    ASSERT_EQ(update(&g, mmVec(0, 0, 5995), mmVec(10'000, 0, 5995), map), RopeUpdate::k_intact);
+    ASSERT_GE(g.pivot_count, 1);
+    EXPECT_EQ(g.pivots[0].kind, RopePivotKind::k_point);
+    EXPECT_EQ(g.pivots[0].structure, 0);
+}
+
+TEST(UpdateRopePivotsTest, ARopeUnderAFrustumsBottomRimBendsAtAPoint) {
+    GameMap const map = flatMapWith({floatingPoleAt(5000.0, 0.0, 4000.0, 6000.0, 300.0)});
+    AgentGrapple g = fixedRope();
+    ASSERT_EQ(update(&g, mmVec(0, 0, 4005), mmVec(10'000, 0, 4005), map), RopeUpdate::k_intact);
+    ASSERT_GE(g.pivot_count, 1);
+    EXPECT_EQ(g.pivots[0].kind, RopePivotKind::k_point);
+    EXPECT_EQ(g.pivots[0].structure, 0);
+}
+
+TEST(UpdateRopePivotsTest, EachLapRoundAPoleWindsTwoPiTimesPoleAndRopeRadiusMoreRope) {
+    double const pole_radius = 300.0;
+    GameMap const map = flatMapWith({poleAt(0.0, 0.0, 3000.0, pole_radius)});
+    AgentGrapple g = fixedRope();
+    Vec3<Length> const far = mmVec(0, 8000, 1500);
+    double const orbit = 2500.0;
+    int const ticks_per_lap = 360;
+    auto const owner_at = [&](int t) {
+        double const theta = 2.0 * std::numbers::pi * t / ticks_per_lap;
+        return mmVec(orbit * std::cos(theta), orbit * std::sin(theta), 1500.0);
+    };
+    auto const path_length = [&](int t) {
+        return ropePath(g, mmDoubles(owner_at(t)), mmDoubles(far), map.structures).length_mm;
+    };
+    int t = 0;
+    for (; g.pivot_count == 0 && t < ticks_per_lap; ++t) {
+        ASSERT_EQ(update(&g, owner_at(t), far, map), RopeUpdate::k_intact) << "tick " << t;
+    }
+    ASSERT_EQ(g.pivot_count, 1) << "the rope never wrapped the pole";
+    int const first = t - 1;
+    double const length_at_first = path_length(first);
+    for (; t <= first + ticks_per_lap; ++t) {
+        ASSERT_EQ(update(&g, owner_at(t), far, map), RopeUpdate::k_intact) << "tick " << t;
+    }
+    double const rope_radius = grappleRow().rope_radius.numerical_value_in(mm);
+    EXPECT_NEAR(path_length(first + ticks_per_lap) - length_at_first,
+                2.0 * std::numbers::pi * (pole_radius + rope_radius), 10.0);
 }
 
 TEST(UpdateRopePivotsTest, AStraightenedRopeDropsItsPivot) {

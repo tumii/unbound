@@ -142,9 +142,9 @@ TEST(HurtArcWeightTest, BeyondFeatherIsBaseScale) {
     EXPECT_FLOAT_EQ(hurtArcWeight(beyond, 0.0), static_cast<float>(k_hurt_ring_base_alpha_scale));
 }
 
+// Centre near +pi, sample just past -pi: the true angular gap is small even though the raw
+// difference is not.
 TEST(HurtArcWeightTest, WrapsAcrossPlusMinusPi) {
-    // Centre near +pi, sample just past -pi -- the true angular gap is small even though the raw
-    // difference is not.
     double const arc_center = std::numbers::pi - 0.01;
     double const sample = -std::numbers::pi + 0.01;
     EXPECT_FLOAT_EQ(hurtArcWeight(sample, arc_center), 1.0f);

@@ -610,17 +610,18 @@ class Renderer3d final : public Renderer {
         drawProfilePanel(hud, ui_w, ui_h);
         // World-anchored marks first: the debug vectors, nameplates, knowledge markers and flag
         // markers go into the ImGui background draw list before drawHudLayout, so the HUD covers
-        // them and every ImGui window covers both. Gated on `!hud.modal_open` so a modal hides
-        // them along with the gameplay HUD (HudState::modal_open's own doc). The ego's own
+        // them and every ImGui window covers both. Gated on `!hudOverlaysHidden(hud)` so a modal
+        // or an overlay-free picture hides them along with the gameplay HUD. The ego's own
         // nameplate is never drawn: the status box shows the same vitals. A clean picture (a
         // layout with no enabled element, HudState::layout) draws none of them.
         bool const clean_picture = hud.layout != nullptr && !render::hasEnabledElement(*hud.layout);
-        if (!clean_picture && !hud.modal_open && playing && s.ego_has_body && s.debug_overlay) {
+        bool const overlays_hidden = hudOverlaysHidden(hud);
+        if (!clean_picture && !overlays_hidden && playing && s.ego_has_body && s.debug_overlay) {
             render::drawDebugVectors3d(cam, ui_w, ui_h, snapshot,
                                        agentDebugOf(s.agent_debug, snapshot.spawn.agent_id),
                                        hud.layout);
         }
-        if (!clean_picture && !hud.modal_open && playing) {
+        if (!clean_picture && !overlays_hidden && playing) {
             for (RenderAgent const& agent : s.agents) {
                 if (isFollowedSubject(subject, s, agent.state)) continue;
                 int const quarters =
@@ -698,18 +699,18 @@ class Renderer3d final : public Renderer {
         // world_hud is the minimap's own gate, wider than gameplay_hud: a free-flying spectator has
         // no body yet still watches the world. `hud` is `const&`, so a local copy carries them in
         // -- see view_state.hpp's HudState for what each one means. All three are additionally
-        // ANDed with `!hud.modal_open`: with a modal window up (settings/loadout/connecting), the
-        // gameplay HUD hides under it rather than draw through it (see HudState::modal_open's own
-        // doc).
+        // ANDed with `!hudOverlaysHidden(hud)`: with a modal window up (settings/loadout/
+        // connecting), the gameplay HUD hides under it rather than draw through it, and an
+        // overlay-free picture (HudState::overlays_hidden) draws none of it.
         HudState hud_for_layout = hud;
         hud_for_layout.gameplay_hud =
-            !hud.modal_open && playing && (s.ego_has_body || s.follow_active);
-        hud_for_layout.aim_hud = !hud.modal_open && playing && s.ego_has_body &&
+            !overlays_hidden && playing && (s.ego_has_body || s.follow_active);
+        hud_for_layout.aim_hud = !overlays_hidden && playing && s.ego_has_body &&
                                  s.view_mode != ViewMode::k_side && !s.fly_active;
         hud_for_layout.crosshair_hud =
             hud_for_layout.aim_hud ||
-            (!hud.modal_open && playing && s.follow_active && s.follow_first_person);
-        hud_for_layout.world_hud = !hud.modal_open && playing;
+            (!overlays_hidden && playing && s.follow_active && s.follow_first_person);
+        hud_for_layout.world_hud = !overlays_hidden && playing;
         hud_for_layout.crosshair_offset_y_px =
             hud_for_layout.crosshair_hud && s.crosshair_launch_elevation_rad.has_value()
                 ? static_cast<float>(render::crosshairOffsetYPx(*s.crosshair_launch_elevation_rad,
@@ -737,7 +738,7 @@ class Renderer3d final : public Renderer {
                 : std::nullopt;
         drawHudLayout(hud_for_layout, palette, m_ui.width, m_ui.height);
 
-        if (!hud.modal_open && s.view_mode != ViewMode::k_side && playing && s.ego_has_body &&
+        if (!overlays_hidden && s.view_mode != ViewMode::k_side && playing && s.ego_has_body &&
             !s.fly_active) {
             render::drawAttachIndicator3d(cam, ui_w, ui_h, s.ego_attach_face);
         }
@@ -881,11 +882,11 @@ class Renderer3d final : public Renderer {
     }
 
     /// \brief The jet trail observation of an agent whose thrusters are not drawn this frame
-    ///   (culled, or the first-person self, ego or followed agent, without body effects): nothing
-    ///   unless
-    ///   `thrusterDemand(state, presentation, {0, 0, 1}, constraint).lit`, else `observeThrusters`
-    ///   of `drawnThrusterPodPoses` with the arguments `addThrusters` would take (`constraint`
-    ///   included) and the dash flash at `now`. So an agent that does not jet costs no pose.
+    ///   (culled, or the first-person self, ego or followed agent, without body effects):
+    ///   nothing unless `thrusterDemand(state, presentation, {0, 0, 1}, constraint).lit`, else
+    ///   `observeThrusters` of `drawnThrusterPodPoses` with the arguments `addThrusters` would take
+    ///   (`constraint` included) and the dash flash at `now`. So an agent that does not jet costs
+    ///   no pose.
     void observeUndrawnThrusters(PlayerState const& state, AgentPresentation const& presentation,
                                  WeaponAim const& aim, BodyMotion const& motion, SDL_FColor effect,
                                  std::int64_t pose_ns, unbound::TickPoint now,
@@ -1089,10 +1090,8 @@ class Renderer3d final : public Renderer {
         double const w = static_cast<double>(m_width);
         double const h = static_cast<double>(m_height);
         render3d::Ray const ray = render3d::screenRay(look, w * 0.5, h * 0.5, w, h);
-        render3d::HeightfieldHit const hit = render3d::intersectRayWithHeightfield(
+        Vec3 const aim = render3d::heightfieldHitOrFarPoint(
             ray, *m_map, render::k_third_aim_max_distance_mm, render::k_third_aim_step_mm);
-        Vec3 const aim =
-            hit.hit ? hit.point : ray.origin + ray.direction * render::k_third_aim_max_distance_mm;
         return Vec3d{aim.x, aim.y, aim.z};
     }
 
@@ -2694,8 +2693,8 @@ class Renderer3d final : public Renderer {
     render::JetTrailField m_jet_trails;
     render::DebrisField m_debris;
     std::array<render::SuitMeshTable, render::k_faction_count> m_suit_meshes;
-    /// \brief Each faction's `buildFlagMesh` index in the entity renderer's meshes, `Faction`
-    /// order.
+    /// \brief Each faction's `buildFlagMesh` index in the entity renderer's meshes, in
+    ///   `Faction` order.
     std::array<std::size_t, render::k_faction_count> m_flag_meshes{};
     /// Declared after `m_map`, so it is destroyed (and its thread joined) first.
     std::optional<render::DebrisWorker> m_debris_worker;

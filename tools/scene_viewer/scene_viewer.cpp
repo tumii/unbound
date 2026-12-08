@@ -455,45 +455,40 @@ int main(int argc, char** argv) {
     unbound::ColorPalette const palette = unbound::buildColorPalette(
         unbound::ColorSettings{}, unbound::ColorViewer{std::nullopt, unbound::k_spectator_team});
 
-    // A team's resolved effect colour in the scene's palette (white for a team that is not
-    // numbered): what a scripted "flag" word is tinted in.
-    auto const scripted_flag_color = [&palette](std::uint8_t team) -> unbound::SegmentColor {
-        if (!unbound::isNumberedTeam(team)) return unbound::SegmentColor{255, 255, 255};
-        unbound::Color const c = unbound::paletteTeam(palette, team).effect;
-        return unbound::SegmentColor{c.r, c.g, c.b};
-    };
-    // A scripted actor's name segment: the player colour the palette resolves for an agent on
-    // `team` with no configured colours, outlined in its team colour when `outlined` (the event
-    // log's rule; the announce feed draws names without an outline).
-    auto const scripted_name = [&palette](std::string text, std::uint8_t team,
-                                          bool outlined) -> unbound::HudTextSegment {
-        unbound::ResolvedColors const c = unbound::paletteAgent(
-            palette,
-            unbound::ColorIdentity{std::uint64_t{team} + 100, team, std::nullopt, std::nullopt});
-        unbound::HudTextSegment segment{std::move(text),
-                                        unbound::SegmentColor{c.player.r, c.player.g, c.player.b}};
-        if (outlined) segment.outline = unbound::SegmentColor{c.team.r, c.team.g, c.team.b};
-        return segment;
-    };
-
     // ISSUE 26-11-10-02 Scene viewer: fixed kill feed and flag announcements clutter match shots
-    // --match's own scripted `announce` feed: three lines at decreasing alpha, a team-1 viewer
-    // watching team 2's flag taken, returned and captured by "guy" (team 1) -- "guy"'s name and the
-    // tinted "flag" word are their own segments, exactly how app/main.cpp resolves a real line.
+    // --match's own scripted `announce` feed, staged through ui::announcementsFrom exactly as the
+    // game derives it: a team-1 viewer watching team 2's flag taken (newest, full alpha), returned
+    // by its timer and captured by "guy" (team 1), the older two aged into their fade.
     std::vector<unbound::HudAnnouncement> scripted_announcements;
     if (script.match) {
-        unbound::HudTextSegment const guy = scripted_name("guy", 1, false);
-        unbound::HudTextSegment const team2_flag{"flag", scripted_flag_color(2)};
-        scripted_announcements.push_back(
-            unbound::HudAnnouncement{{{"the "}, team2_flag, {" was taken by "}, guy},
-                                     unbound::AnnouncementTone::k_good,
-                                     1.0f});
-        scripted_announcements.push_back(unbound::HudAnnouncement{
-            {{"the "}, team2_flag, {" was returned"}}, unbound::AnnouncementTone::k_bad, 0.6f});
-        scripted_announcements.push_back(
-            unbound::HudAnnouncement{{{"the "}, team2_flag, {" was captured by "}, guy},
-                                     unbound::AnnouncementTone::k_good,
-                                     0.2f});
+        constexpr std::uint64_t k_guy_id = 101;
+        constexpr std::uint8_t k_guy_team = 1;
+        unbound::ResolvedColors const guy_colors = unbound::paletteAgent(
+            palette, unbound::ColorIdentity{k_guy_id, k_guy_team, std::nullopt, std::nullopt});
+        unbound::AgentIdentity guy;
+        guy.agent_id = k_guy_id;
+        guy.name = "guy";
+        guy.body_color = guy_colors.player;
+        guy.effect_color = guy_colors.effect;
+        unbound::PlayerState guy_state;
+        guy_state.spawn.agent_id = k_guy_id;
+        guy_state.spawn.team_id = k_guy_team;
+        std::vector<unbound::PlayerState> const announce_others{guy_state};
+        auto const flag_event = [](unbound::MatchEventKind kind, std::uint8_t detail) {
+            unbound::MatchEventData data;
+            data.kind = kind;
+            data.subject_agent = k_guy_id;
+            data.detail = detail;
+            data.winner_team = 2;
+            return data;
+        };
+        std::vector<unbound::MatchEventTag> const announce_events{
+            {flag_event(unbound::MatchEventKind::k_flag_captured, 0), -2'400'000'000},
+            {flag_event(unbound::MatchEventKind::k_flag_returned, 1), -2'200'000'000},
+            {flag_event(unbound::MatchEventKind::k_flag_taken, 0), 0},
+        };
+        scripted_announcements = unbound::ui::announcementsFrom(
+            announce_events, {guy}, announce_others, {}, k_guy_team, 0, palette);
     }
 
     // --match's own scripted `eventlog` feed, staged through ui::eventLogFrom exactly as the game

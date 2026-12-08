@@ -46,10 +46,12 @@
 #include "src/unbound/render/tube_path.hpp"
 #include "src/unbound/render/tube_skin.hpp"
 #include "src/unbound/render/visuals.hpp"
+#include "src/unbound/world/map_data.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
+#include "unbound/common/weapon/projectiles.hpp"
 #include "unbound/game/deployable.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/deployable.hpp"
@@ -382,6 +384,62 @@ TEST(GrappleLauncherFrontTest, LiesOnTheMuzzlePointWhileTheHookFlies) {
         EXPECT_NEAR(got.y, muzzle.y.numerical_value_in(mm), 1.0);
         EXPECT_NEAR(got.z, muzzle.z.numerical_value_in(mm), 1.0);
     }
+}
+
+// --- grappleHookHead ---
+
+PlayerState hookOutGrappler(GrapplePhase phase) {
+    PlayerState state = grappler(suit::SuitType::k_medium);
+    state.live.grapple.phase = phase;
+    state.live.grapple.anchor = Vec3Point<ExactLength>{20'000 * mm, 3'000 * mm, 2'500 * mm};
+    return state;
+}
+
+constexpr double k_hook_px_per_radian = 600.0;
+
+double hookBodyRadiusMm() {
+    return weapon::describe(weapon::ProjectileType::k_grapple_hook).radius.numerical_value_in(mm);
+}
+
+std::optional<GrappleHookHead> hookHeadSeenFrom(PlayerState const& state,
+                                                render3d::Vec3 const& camera) {
+    return grappleHookHead(state, GameMap{}, AgentPresentation{}, egoAim(state),
+                           tickFromNanos(k_pose_ns), BodyMotion{}, camera, k_hook_px_per_radian);
+}
+
+TEST(GrappleHookHeadTest, SitsOnTheAnchorWhileTheHookFliesOrHolds) {
+    for (GrapplePhase const phase : {GrapplePhase::k_flying, GrapplePhase::k_attached}) {
+        SCOPED_TRACE(static_cast<int>(phase));
+        std::optional<GrappleHookHead> const head =
+            hookHeadSeenFrom(hookOutGrappler(phase), render3d::Vec3{0.0, 0.0, 2'000.0});
+        ASSERT_TRUE(head.has_value());
+        EXPECT_NEAR(head->center_mm.x, 20'000.0, k_tol_mm);
+        EXPECT_NEAR(head->center_mm.y, 3'000.0, k_tol_mm);
+        EXPECT_NEAR(head->center_mm.z, 2'500.0, k_tol_mm);
+    }
+}
+
+TEST(GrappleHookHeadTest, NoHeadWhileIdleOrRetracting) {
+    render3d::Vec3 const camera{0.0, 0.0, 2'000.0};
+    EXPECT_FALSE(hookHeadSeenFrom(hookOutGrappler(GrapplePhase::k_idle), camera).has_value());
+    EXPECT_FALSE(hookHeadSeenFrom(hookOutGrappler(GrapplePhase::k_retracting), camera).has_value());
+}
+
+TEST(GrappleHookHeadTest, IsTheHookBodyUpCloseAndAFixedScreenWidthFarAway) {
+    PlayerState const state = hookOutGrappler(GrapplePhase::k_flying);
+    std::optional<GrappleHookHead> const near =
+        hookHeadSeenFrom(state, render3d::Vec3{20'000.0, 3'000.0, 2'600.0});
+    ASSERT_TRUE(near.has_value());
+    EXPECT_NEAR(near->radius_mm, hookBodyRadiusMm(), k_tol_mm);
+
+    double const far_distance_mm = 2'000'000.0;
+    std::optional<GrappleHookHead> const far =
+        hookHeadSeenFrom(state, render3d::Vec3{20'000.0, 3'000.0, 2'500.0 + far_distance_mm});
+    ASSERT_TRUE(far.has_value());
+    double const screen_radius_mm =
+        far_distance_mm * (k_grapple_hook_target_px * 0.5) / k_hook_px_per_radian;
+    ASSERT_GT(screen_radius_mm, hookBodyRadiusMm());
+    EXPECT_NEAR(far->radius_mm, screen_radius_mm, 1e-6 * screen_radius_mm);
 }
 
 // --- deployableShieldShellBox ---

@@ -401,6 +401,11 @@ struct HudState {
     ///   window drawn earlier the same frame. False (the default) draws the HUD with no modal
     ///   handling.
     bool modal_open = false;
+    /// \brief True for a picture with no HUD and no world overlay at all (the model shot): each
+    ///   backend's `drawFrame` hides everything it hides for `modal_open` (`hudOverlaysHidden`),
+    ///   without claiming a modal window is open. False (the default) leaves the overlays to the
+    ///   other gates.
+    bool overlays_hidden = false;
     /// \brief The unit speed readings display in (`GameConfig::speed_unit`); default km/h. Read
     ///   by `drawBarElement`'s `k_speed` case for both the inside number and the caption drawn
     ///   below the bar.
@@ -470,6 +475,13 @@ struct HudState {
     ///   first; empty: the box draws nothing. Filled by the app.
     std::vector<HudVoiceTimer> defense_timers;
 };
+
+/// \brief Whether `hud` hides the gameplay HUD and every world-space overlay (nameplates, health
+///   bars, knowledge and flag markers, debug vectors, the attach indicator): `hud.modal_open ||
+///   hud.overlays_hidden`. Both backends gate on this instead of reading either flag alone.
+[[nodiscard]] inline bool hudOverlaysHidden(HudState const& hud) {
+    return hud.modal_open || hud.overlays_hidden;
+}
 
 // One already-joined scoreboard row: the agent's display name (roster name, or
 // a locally-derived bot name) plus its authoritative stats. The render loop
