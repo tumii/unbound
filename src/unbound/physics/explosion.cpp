@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <cstdlib>
 
+#include "src/unbound/physics/blast_push_rule.hpp"
 #include "src/unbound/physics/buckler_block.hpp"
 #include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/explosion_cover.hpp"
@@ -73,6 +74,21 @@ Vec3d explosionVelocityDelta(Explosion const& explosion, MomentumF64 peak_impuls
     return direction * velocity_delta_mm_per_s;
 }
 
+/// \brief Velocity change (mm/s) `explosion` imparts to `agent` under BlastPushRule::k_tribes2:
+///   `falloff · peak_impulse / agent_mass` along the unit vector from the centre to
+///   bucklerCentreMm(agent) (`+z` within 1e-6 mm); zero where `falloff` is 0.
+Vec3d agentTribes2VelocityDelta(Explosion const& explosion, MomentumF64 peak_impulse,
+                                PlayerState const& agent, KilogramF64 agent_mass, double falloff) {
+    if (falloff <= 0.0) return Vec3d{};
+    Vec3<double> const offset = bucklerCentreMm(agent) - coverCentre(explosion);
+    double const distance = std::sqrt(dot(offset, offset));
+    Vec3d const direction = distance > 1e-6 ? Vec3d{offset.x, offset.y, offset.z} * (1.0 / distance)
+                                            : Vec3d{0.0, 0.0, 1.0};
+    double const velocity_delta_mm_per_s =
+        (peak_impulse * falloff / agent_mass).numerical_value_in(mm / s);
+    return direction * velocity_delta_mm_per_s;
+}
+
 }  // namespace
 
 void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse, double blast_yield,
@@ -88,13 +104,19 @@ void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse, d
     for (PlayerState& agent : *agents) {
         KilogramF64 const agent_mass = suit::describe(agent.spawn.suit_type).mass;
         Vec3d const agent_position = toVec3d(agent.live.body.position);
-        double const open_falloff = explosionFalloff(explosion, agent_position);
+        bool const tribes2 = blastPushRule() == BlastPushRule::k_tribes2;
+        double const open_falloff =
+            tribes2 ? explosionFalloffAt(explosionRadius(explosion),
+                                         agentBlastDistanceMm(agent, coverCentre(explosion)) * mm)
+                    : explosionFalloff(explosion, agent_position);
         double const coverage =
             cover_map != nullptr && open_falloff > 0.0
                 ? blastCoverage(*cover_map, coverCentre(explosion), agentCoverColumn(agent))
                 : 1.0;
-        Vec3d const delta =
-            explosionVelocityDelta(explosion, peak_impulse, agent_position, agent_mass, coverage);
+        Vec3d const delta = tribes2 ? agentTribes2VelocityDelta(explosion, peak_impulse, agent,
+                                                                agent_mass, open_falloff * coverage)
+                                    : explosionVelocityDelta(explosion, peak_impulse,
+                                                             agent_position, agent_mass, coverage);
         agent.live.body.velocity = toExactSpeedVec(toVec3d(agent.live.body.velocity) + delta);
 
         if (!damageLands(source_owner, source_team, agent, friendly_fire)) continue;
