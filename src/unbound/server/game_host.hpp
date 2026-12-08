@@ -71,7 +71,8 @@ inline constexpr int k_stale_takeover_ticks = 100;
 ///   k_roster, k_spawn_markers, k_stats, k_session_info, k_match_state and k_sim_rules on every
 ///   tick whose count since construction is a multiple of this, so every one of the six goes out at
 ///   least once in any window of this many consecutive ticks (roster and spawn markers also on
-///   change, sim rules also on a phase flip). A lost datagram heals itself within this bound.
+///   change, sim rules also on a phase flip, match state also on the changes `tick()` lists). A
+///   lost datagram heals itself within this bound.
 ///   k_spawn_markers goes to each peer as `spawnMarkersFor(peer)`, and to the record feed as
 ///   `spawnMarkers()`.
 inline constexpr std::uint64_t k_roster_rebroadcast_ticks = 200;
@@ -226,7 +227,9 @@ struct PendingMapSwitch {
 ///     last_spawn_request is recorded as for any request; then nothing else happens for a
 ///     reserve_only request; any other gets k_pick_team_first_line as one private server line on
 ///     its reliable stream and a Welcome with k_unspawned_agent_id. No spawn marker, no id, no
-///     ladder entry, no team assigned on its behalf. The listen host's ego starts bodiless too:
+///     ladder entry, no team assigned on its behalf. A later k_team_request does not replay that
+///     request: such a joiner gets its body from the first SpawnRequest the host receives after
+///     its team pick. The listen host's ego starts bodiless too:
 ///     the session calls spectateLocal right after construction, and respawnLocal (resetAgent's
 ///     spectator gate) builds no body until requestLocalTeam succeeds. A world pre-composed with
 ///     an ego body keeps it (test scaffolding; neither binary does that without spectateLocal).
@@ -507,7 +510,9 @@ class GameHost {
     ///   identity, and raises the map generation. Every joiner then receives a fresh k_session_info
     ///   and a k_welcome carrying its KEPT agent id (or the unspawned sentinel) and the new map
     ///   generation over the new, bodiless world -- so every screen lands back on the spawn picker
-    ///   with its roster/team assignment intact. No joiner's ready flag survives: the world reset
+    ///   with its roster/team assignment intact. Then one k_match_state (`matchState()` of the
+    ///   new world, with its mode) goes to every peer as a plain datagram. No joiner's ready
+    ///   flag survives: the world reset
     ///   re-seeds the match phase (back to warmup), which clears every ready flag and any forced
     ///   ready.
     /// \detail Both go out twice: once as plain datagrams (the fast path) and once through the
@@ -713,10 +718,12 @@ class GameHost {
     ///   none). A joiner's agent is sent one plain k_welcome (its id, the state after its reset,
     ///   the current map generation). An agent whose spawn spawnRefusalFor refuses keeps its body
     ///   and is sent nothing. Agents without a body stay without one.
-    /// \detail Shootout lines: on a tick whose GameServer::shootoutShownLines() differs from the
-    ///   lines the last k_match_state broadcast carried, a k_match_state goes out at once (to every
-    ///   joiner and the record feed), without waiting for the cadence; outside shootout the lines
-    ///   are always empty, so nothing extra is sent.
+    /// \detail Match state on change: on a tick whose match phase, ready countdown (running or
+    ///   not, MatchState::countdown_left > 0), GameServer::overtime() or
+    ///   GameServer::shootoutShownLines() differs from what the last k_match_state broadcast
+    ///   carried, a k_match_state goes out at once (to every joiner and the record feed), without
+    ///   waiting for the cadence; a phase flip sends k_sim_rules at once too. Outside shootout the
+    ///   lines are always empty, so they never send anything extra.
     void tick(WorldStepTiming* timing_out = nullptr,
               std::vector<AgentDebugSample>* debug_out = nullptr);
 
@@ -735,15 +742,15 @@ class GameHost {
     ///   eliminations, kills, flag grabs/returns/captures/drops (k_flag_dropped for a death, a
     ///   forced drop, or a throw), k_overtime (continuous modes only, see
     ///   GameServer::overtime()), team picks, PLUS this host's own k_player_joined/k_player_left)
-    ///   -- the local ego's source, mirroring events(). Every joiner gets the same set over its own
-    ///   reliable stream as k_match_event.
+    ///   -- the local ego's source, mirroring events(). Every joiner that holds an agent id gets
+    ///   the same set over its own reliable stream as k_match_event, in the same tick; a joiner
+    ///   without one (Hello only, or still without a team or body) gets none of that tick's
+    ///   events, unlike matchSummaries().
     /// \detail A joiner's k_player_joined comes on the first tick() at which it has BOTH an agent
     ///   id (its first non-reserve_only k_spawn_request) and an identity (its own k_player_info),
     ///   whichever arrived last, and never twice for one connection. Its k_player_left comes on the
     ///   tick() that times it out, or on the first tick() after a stale-uid takeover or kick
     ///   released it -- only for a joiner that had an agent id.
-    /// \todo ISSUE 26-12-06-07 matchEvents doc says every joiner gets the events; a joiner without
-    /// an agent gets none
     [[nodiscard]] std::vector<MatchEventData> const& matchEvents() const { return m_match_events; }
 
     /// \brief GameServer::matchSummaries() of the most recent tick(). Each is also encoded once,
@@ -1113,14 +1120,23 @@ class GameHost {
     // reliable stream of the joiner whose agent it names (at most 255 per
     // k_action_verdicts message); a verdict naming no connected joiner is dropped.
     void routeActionVerdicts();
+    // True when the match phase, whether a ready countdown runs, the overtime or the shootout
+    // lines differ from what the last k_match_state broadcast carried.
+    [[nodiscard]] bool matchStateChangedSinceBroadcast() const;
     // Chat lines the local ego may see, awaiting takeLocalChat.
     std::vector<ChatLine> m_local_chat;
     // Voice lines the local ego hears, awaiting takeLocalVoiceLines.
     std::vector<VoiceDelivery> m_local_voice;
-    // The last phase actually broadcast via k_sim_rules -- lets tick() send an
-    // immediate update on a phase flip, on top of the cadence broadcast (a
-    // late flip is a mispredicted tick).
+    // The last phase actually broadcast via k_sim_rules and k_match_state -- lets tick() send
+    // both at once on a phase flip, on top of the cadence broadcast (a late flip is a
+    // mispredicted tick and a stale clock).
     MatchPhase m_last_broadcast_phase = MatchPhase::k_live;
+    // Whether a ready countdown ran at the last k_match_state broadcast -- lets tick() send an
+    // immediate k_match_state when one starts or stops (its phase_ends_ns moves).
+    bool m_last_broadcast_countdown = false;
+    // The overtime the last k_match_state broadcast carried -- lets tick() send an immediate
+    // k_match_state when GameServer::overtime() changes.
+    OvertimeKind m_last_broadcast_overtime = OvertimeKind::k_none;
     // The shootout lines the last k_match_state broadcast carried -- lets tick() send an
     // immediate k_match_state when GameServer::shootoutShownLines() changes.
     std::array<std::vector<std::uint64_t>, k_max_teams + 1> m_last_broadcast_lines{};

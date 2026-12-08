@@ -116,7 +116,7 @@ def main():
     divider_y = -14000.0
     divider_x0, divider_x1 = -9000.0, 9000.0
 
-    # Spawn zones, sized against server/spawn_select.hpp's minEnemyClearanceMm()
+    # Spawn zones, sized against rules/spawn_select.hpp's minEnemyClearanceMm()
     # (currently 6000mm, the mortar's blast radius -- the largest of the three
     # explosive kinds in physics/projectile.hpp): a zone whose radius is at or
     # below that clearance leaves selectSpawn's search zero room to relocate a

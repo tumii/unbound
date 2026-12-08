@@ -1369,6 +1369,16 @@ TEST(RecordingTimeOfTickTest, ProbesStayWithinTheStatedBound) {
     }
 }
 
+TEST(MakeMatchViewTest, CopiesTheOvertime) {
+    for (OvertimeKind const kind :
+         {OvertimeKind::k_none, OvertimeKind::k_sudden_death, OvertimeKind::k_flag_held}) {
+        MatchStateData state;
+        state.mode = ModeKind::k_ctf;
+        state.overtime = kind;
+        EXPECT_EQ(makeMatchView(state, 0, 11, 1, {}).overtime, kind);
+    }
+}
+
 TEST(MakeMatchViewTest, CopiesTheShootoutLines) {
     MatchStateData state;
     state.shootout_lines[1] = {11, 12};

@@ -60,7 +60,7 @@ ZONE_DEPTH_MM = 60000.0
 SPAWN_RADIUS_MM = 8000.0
 SPAWN_X_MM = 40000.0
 
-# server/slice_wars.hpp's k_slice_wars_turret_offset_mm, duplicated here (not read from C++) only
+# rules/slice_wars.hpp's k_slice_wars_turret_offset_mm, duplicated here (not read from C++) only
 # to print a sanity check of the ground under the turret point at generation time.
 TURRET_OFFSET_MM = 3000.0
 
@@ -229,7 +229,7 @@ def main():
     out_dir = os.path.dirname(os.path.abspath(__file__))
 
     # Flatness sanity check, asserted (not just printed) before anything is written: the stand and
-    # the turret point (server/slice_wars.hpp's sliceWarsProtector offset, toward the attacking
+    # the turret point (rules/slice_wars.hpp's sliceWarsProtector offset, toward the attacking
     # team's front-slice spawn anchor) both read back the plateau's own absolute height, and that
     # height clears the rim within OUTER_RADIUS_MM.
     report_hill(
