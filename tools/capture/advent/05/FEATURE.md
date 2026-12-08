@@ -4,60 +4,57 @@
 
 ## Scene
 
-- Map `arx_novena_ta`, mode `tdm`, `--until 4500`. Team-1 stand S = (168957, −311091, 49000); the flag sits in a courtyard between two side houses whose roofs (half extents 12800 × 14050, top z 59600) are centred at rel x ±20443.
+- Map `arx_novena_ta`, mode `tdm`, `--until 5500`. Team-1 stand S = (168957, −311091, 49000); the flag sits in a courtyard between two side houses whose roofs (half extents 12800 × 14050, top z 59600) are centred at rel x ±20443.
 - Agent 0, "deep light" (team 2): light suit at (184957, −311091) on the +x roof; sword, pistol, disc launcher S; slot 1 (pistol); armour 10.
-- Agent 1, "core medium" (team 1): medium suit at (152957, −311091) on the −x roof, 32.0 m away; buckler and impaler M; slot 1 (impaler M); armour 4, energy 14.
-- Keys: `0:aim_at:1@0`, `0:fire_hold:1100@500`, `0:reload@1600`, `1:aim_at:0@0`, `1:melee_hold:1000@600` (raises the buckler with the impaler M in hand), `1:fire_hold:500@1600`.
+- Agent 1, "core medium" (team 1): medium suit at (152957, −311091) on the −x roof, 32.0 m away; buckler and impaler M; slot 1 (impaler M); armour 8, energy 0.
+- Keys: `0:aim_at:1@0`, `0:fire_hold:1100@200`, `0:reload@1300`, `0:fire_hold:1100@2000`, `0:reload@3100`, `1:aim_at:0@0`, `1:melee_hold:1750@1350` (raises the buckler with the impaler M in hand), `1:fire_hold:500@3100`.
 - Seen from the courtyard's +y end, the light stands on the left and the medium on the right.
+
+Why the first magazine starts at 200: a medium's energy regenerates at about 0.70 per ms whatever its starting value, a raised buckler does not regenerate, and each blocked 33-damage pistol round costs about 67 energy. The round on which the buckler breaks therefore depends only on when it is raised. Raised at 1700 it outlasts a whole magazine; raised at 1350 it breaks on round 14 of the second magazine. Starting the first magazine at 200 lets it land in full and end before the raise at 1350.
 
 Timeline (digest ms = recording ms):
 
 | time | event |
 |---|---|
-| 500, 570, …, 1550 | the light's 16 pistol rounds, 70 ms apart; each lands 30 ms after it is fired |
-| 530–740 | rounds 1–4 hit the medium for 33 each (shield 500 → 368) |
-| 600 | the medium raises the buckler |
-| 810–1440 | rounds 5–14 blocked |
-| 1510 | round 15: 14 blocked, 19 through; the buckler's energy gives out and it breaks |
-| 1580 | round 16 hits in full |
-| 1600 | the light reloads (to 2250); the medium releases the buckler and fires the impaler M at 1600, 1750, 1900, 2050 |
-| 1890 | first bolt hits the light: 402 |
-| 2040 | second bolt: 148, the light dies |
+| 200, 270, …, 1250 | the light's first magazine, 16 rounds; each lands 30 ms later |
+| 230 … 1280 | all 16 hit the medium: shield 500 → 0, armour 120 → 94 (6 % of 1500) |
+| 1300 | the light reloads (to 1950) |
+| 1350 | the medium raises the buckler; energy 952 |
+| 2000 … 3050 | the second magazine; blocks from 2030, 70 ms apart |
+| 2940 | round 14: 31 blocked, the buckler breaks |
+| 3010, 3080 | rounds 15 and 16 hit the medium's armour |
+| 3100 | the light reloads (to 3750); the medium fires the impaler M at 3100, 3250, 3400, 3550 |
+| 3390 | first bolt hits the light: 402 |
+| 3540 | second bolt: 148, the light dies |
 
 Checks before any capture (a failure prints `feature: scene: expected '<line>'` and exits non-zero): the digest has lines starting with
 
 ```
-kill t_ms=2040 killer="core medium" victim="deep light" weapon=impaler_m
-hits source="deep light" target="core medium" count=6 damage=184
+kill t_ms=3540 killer="core medium" victim="deep light" weapon=impaler_m
+hits source="deep light" target="core medium" count=18 damage=588
 hits source="core medium" target="deep light" count=2 damage=550
 final agent="deep light" alive=0 armor=0
-final agent="core medium" alive=1 armor=60
+final agent="core medium" alive=1 armor=32
 ```
 
-and the trace has the line `event buckler_block 0 1 14 pistol 152957 -311091 60600 1`.
+and the trace has the line `event buckler_block 0 1 31 pistol 152957 -311091 60600 1`.
 
 ## Captures
 
-| capture | from–to | track | HUD | eye → target |
+The side eye (168957, −281091, 70000) → (168957, −311091, 60500), fov 70, stands 30 m out from the courtyard's +y end. It is the closest eye that holds both agents, 32 m apart; tighter eyes lost them. Agents under 90 px tall are accepted for this view.
+
+| capture | from–to | track | HUD | shows |
 |---|---|---|---|---|
-| `wide` | 0–600 | `feature_wide.track` | `no` | (168957, −281091, 70000) → (168957, −311091, 60500), fov 70; half speed from 400 (ramp 100) |
-| `buckler` | 590–1700 | `feature_buckler.track` | `no` | (158957, −307091, 62100) → (152957, −311091, 60600), fov 60; 40 % speed |
-| `pov` | 1450–2100 | `feature_pov.track` | `ego` | the medium's first person; half speed |
-| `kill` | 1700–4300 | `feature_kill.track` | `killfeed` | (178957, −297591, 62600) → (174000, −311750, 60200), fov 100; quarter speed 1800–2150 (ramps 100) |
+| `side` | 0–300 | `feature_side.track` | `no` | side eye, quarter speed: both facing off; the first round leaves at 200 |
+| `light` | 250–1350 | `feature_light.track` | `ego` | the light's first person: the magazine lands on the medium, the reload at 1300 |
+| `medium` | 1200–2300 | `feature_medium.track` | `ego` | the medium's first person: shield empty, armour 6 %, the buckler raised at 1350, the first blocks |
+| `behind` | 2250–2900 | `feature_behind.track` | `no` | follow agent 1, eye (1200, −3000, 1500) at (0, 10000, 500), fov 70, half speed: rounds on the dome, the light beyond |
+| `fire` | 2850–3150 | `feature_fire.track` | `ego` | the medium's first person at half speed: energy empties, the break at 2940, the first bolt at 3100 |
+| `kill` | 3050–5300 | `feature_kill.track` | `killfeed` | the side eye; quarter speed 3250–3600 (ramps 100): both bolts, the death at 3540, the kill feed |
 
-The track `fov` is horizontal.
+The track `fov` is horizontal; `follow` offsets are (right, forward, up) mm in the agent's frame.
 
-Changes from the first cut, each for what its stills showed:
-- `wide` now ends at 600 (was 1100) and `buckler` starts at 590 (was 900).
-  - Why: from the wide eye both suits are under 90 px tall, and the buckler's raise at 600 is only a faint half-dome.
-  - The raise is now shown close, in `buckler`. Its first frame after `in_ms` is recording 630, and the dome grows on screen.
-  - Two tighter wide eyes were tried and rejected. (168957, −285091, 68500) at fov 70: the 32 m between the agents put both at the frame edges, no larger than before. (168957, −291091, 66000) at fov 60: both agents fell outside the frame.
-- `kill` moved from (190957, −309091, 62100) → (184957, −311091, 60500), fov 60.
-  - Why: the old eye saw the light from behind, so the reload (1600–2250) showed only as a slab at its hip. The medium also stood in the top-right corner, under the kill feed.
-  - The new eye stands on the +x roof, 6 m in front of the light (toward the medium) and 13.5 m to its +y side. It sees the light's front three-quarter with the pistol in hand on the left, and the medium at mid height on the right, clear of the kill feed.
-  - A fov-70 eye over the courtyard, (174957, −295091, 62600), was tried first. It lost both agents behind the side-house edges.
-
-No framing fallback from the plan's list was used.
+No framing fallback was used: the `behind` still shows the dome and the light beyond it, so the eye was neither mirrored nor widened.
 
 ## Lengths
 
@@ -65,38 +62,39 @@ Measured raw lengths (ffprobe), floored to 10 ms as `out_ms`; each clip starts a
 
 | capture | raw | clip |
 |---|---|---|
-| wide | 750 | 650 |
-| buckler | 2783 → 2780 | 2680 |
-| pov | 1316 → 1310 | 1210 |
-| kill | 3550 | 3450 |
-| `feature.mp4` | | 7990 (ffprobe 8000) |
+| side | 1216 → 1210 | 1110 |
+| light | 1116 → 1110 | 1010 |
+| medium | 1116 → 1110 | 1010 |
+| behind | 1316 → 1310 | 1210 |
+| fire | 616 → 610 | 510 |
+| kill | 3200 | 3100 |
+| `feature.mp4` | | 7950 (ffprobe 7983) |
 
-With the 8400 ms opening, the 6933 ms scripted gameplay section and 5500 ms of shenanigans, `final/05.mp4` comes to about 28.8 s.
+The total is above 7820 ms, so the `kill` capture was not extended.
 
 ## Stills
 
-Clip offsets in `feature.mp4`: wide 0, buckler 650, pov 3330, kill 4540.
+Clip offsets in `feature.mp4`: side 0, light 1110, medium 2120, behind 3130, fire 4340, kill 4850.
 
 Rule frame = round(clip ms × 60 / 1000). Clip ms follows the speed rule (a ramp from a to b over d ms of recording takes d / ((a + b) / 2) ms), minus `in_ms`.
-
 On slowed captures the rule can be off by a frame or more (ISSUE 26-12-08-03), so the two event stills were measured:
-- Break: frames 166–169 still show the dome; frame 170 is the first without it.
-- Kill: frame 316 has no kill feed; frame 317 is the first with "core medium — Impaler M → deep light".
+- Break: frame 265 still shows the dome; frame 266 is the first without it.
+- Kill: frame 354 has no kill feed; frame 355 is the first with "core medium — Impaler M → deep light".
 
 | still | recording ms | rule frame | frame used |
 |---|---|---|---|
-| wide, the light firing | 580 | 36 | 36 |
-| buckler, dome going up | 700 | 50 | 49 |
-| buckler, a block | 1440 | 161 | 161 |
-| buckler, the break | 1510 | 171 | 170 (measured) |
-| pov, first bolt leaves | 1600 | 212 | 212 |
-| kill, the light reloading | about 1910 | 285 | 285 |
-| kill, death | 2040 | 316 | 317 (measured) |
+| side, both facing off | 150 | 30 | 30 |
+| light, rounds landing | 900 | 100 | 100 |
+| medium, buckler going up, HUD low | 1450 | 136 | 136 |
+| behind, a block on the dome | 2660 | 231 | 231 |
+| fire, the break | 2940 | 265 | 266 (measured) |
+| fire, the first bolt leaves | 3100 | 284 | 284 |
+| kill, the light dies | 3540 | 352 | 355 (measured) |
 
 ```sh
 cd generated/advent/05
 mkdir -p stills
-for f in 36 49 161 170 212 285 317; do
+for f in 30 100 136 231 266 284 355; do
     ffmpeg -v error -y -i feature.mp4 -vf "select=eq(n\,$f)" -vframes 1 stills/feature_$f.png
 done
 ```
