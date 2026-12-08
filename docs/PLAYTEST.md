@@ -1505,6 +1505,11 @@ Settings: two real machines on a LAN where possible, else `--host` + `--connect 
   2. On the joiner: type `hi`, Enter, and at once `/help`, Enter. Correct: the help lines arrive at once; the field shows no "(wait N s)" while `/help` is typed. Wrong: "chat blocked" or a greyed field for `/help`.
   3. On the joiner: type `hi`, Enter, then `hi` again at once. Correct: the second is held with "(wait 1 s)" (unchanged). Over-corrected: the second `hi` goes through.
   4. On the joiner: send `hi` again each time the shown wait ends, until the field shows "(wait 16 s)" (waits 1, 2, 4, 8, 16 s). Quit the client, start it again and reconnect within about 10 s, type `hi`. Correct: the server answers "chat blocked, wait <n> s". Wrong: the line goes through.
+- P-NET-43 Ready panel survives a map change and a respawn (host + one joiner, `./play --host` and `./play --connect <ip>`, tdm, default warmup, nobody ready):
+  1. Both spawn. Correct: the joiner sees the READY panel.
+  2. The joiner dies (`/kill` or fall) and respawns. Correct: the panel stays without pressing anything. Wrong: it disappears until V W or `/ready`.
+  3. The host types `/map <another map> tdm`. After the 3 s MAP CHANGE countdown and the load, the joiner spawns. Correct: the READY panel shows on the spawn screen and after spawning, nobody ready (a map change clears every ready flag). Wrong: no panel until the joiner readies. Over-corrected: the old map's ready marks carry over.
+  4. Repeat step 3 with `/vote map <map>` passed by both. Same result.
 
 ## MOD Server, modes, tutorial
 - P-NET-42 Replay rounds leave the muzzle (3D, 1280x720).
