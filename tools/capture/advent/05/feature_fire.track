@@ -1,0 +1,4 @@
+# feature_fire.track: the medium's first person (agent 1) at half speed: the buckler breaks and the
+# first impaler bolt leaves.
+pov     @2850 1
+speed   @2850 50
