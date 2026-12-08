@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "src/unbound/render/bounds_grid_tuning.hpp"
+#include "src/unbound/render/crosshair_gate.hpp"
 #include "src/unbound/render/crosshair_weapon.hpp"
 #include "src/unbound/render/hud.hpp"
 #include "src/unbound/render/hud_common.hpp"
@@ -240,8 +241,9 @@ class Renderer2d final : public Renderer {
         HudState hud_for_layout = hud;
         hud_for_layout.gameplay_hud =
             !overlays_hidden && playing && (s.ego_has_body || s.follow_active);
-        hud_for_layout.aim_hud = !overlays_hidden && playing && s.ego_has_body;
-        hud_for_layout.crosshair_hud = hud_for_layout.aim_hud;
+        render::AimHudGates const aim_gates = render::aimHudGates2d(s, overlays_hidden, playing);
+        hud_for_layout.aim_hud = aim_gates.aim_hud;
+        hud_for_layout.crosshair_hud = aim_gates.crosshair_hud;
         hud_for_layout.world_hud = !overlays_hidden && playing;
         hud_for_layout.slice_view = true;
         hud_for_layout.crosshair_anchor_override =
