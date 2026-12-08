@@ -730,6 +730,83 @@ TEST(GameHostPollSendTest, AMapChangeDuringAVoteSendsAStateWithoutTheVote) {
     }
 }
 
+// A map change sends each joiner its current standing again, even one equal to the last sent.
+TEST(GameHostPollSendTest, AMapChangeResendsEachJoinerItsStandingEvenWhenUnchanged) {
+    PollRig p(600);
+    ASSERT_EQ(p.rig.host.match().phase, MatchPhase::k_warmup);
+    p.idle(10);
+    for (Peer* peer : p.peers) {
+        ASSERT_FALSE(peer->polls.empty());
+        ASSERT_TRUE(peer->polls.back().ready.has_value());
+    }
+    p.rig.host.postLocalChat(ChatScope::k_all, "/force map drop");
+    ASSERT_TRUE(p.rig.host.pendingMapSwitch().has_value()) << "/force map was not held";
+    for (int t = 0; t < 100'000 && p.rig.host.pendingMapSwitch().has_value(); ++t) p.idle(1);
+    ASSERT_FALSE(p.rig.host.pendingMapSwitch().has_value());
+    p.idle(2);
+    std::vector<PollState> last_sent;
+    for (Peer* peer : p.peers) {
+        ASSERT_FALSE(peer->polls.empty());
+        last_sent.push_back(peer->polls.back());
+    }
+    p.clearReceived();
+
+    p.rig.host.changeMap("drop", makeFlatMap(), egoWorld());
+    for (std::size_t i = 0; i < p.peers.size(); ++i) {
+        PollState const now = p.rig.host.pollStateFor(p.peers[i]->agent_id);
+        ASSERT_TRUE(now.ready.has_value()) << "test setup: the new map's warmup shows no ready";
+        EXPECT_TRUE(samePollStanding(now, last_sent[i]))
+            << "test setup: the standing changed, so this does not test the unchanged case";
+    }
+    p.idle(5);
+    for (Peer* peer : p.peers) {
+        ASSERT_FALSE(peer->polls.empty()) << "no k_poll_state after the map change";
+        EXPECT_TRUE(samePollStanding(peer->polls.back(), p.rig.host.pollStateFor(peer->agent_id)));
+    }
+}
+
+// changeMap does not reset a joiner's poll-action rate limit.
+TEST(GameHostPollActionTest, AMapChangeDoesNotResetTheActionMinInterval) {
+    int const interval_ticks = static_cast<int>(
+        (k_poll_action_min_interval_ns + k_physics_tick_ns - 1) / k_physics_tick_ns);
+    if (interval_ticks < 4) GTEST_SKIP() << "the interval is too short to act across a changeMap";
+    PollRig p(600);
+    ASSERT_EQ(p.rig.host.match().phase, MatchPhase::k_warmup);
+    p.act(p.b, PollAction::k_toggle_ready);
+    ASSERT_TRUE(isReady(p.rig.host.match(), p.b.agent_id));
+
+    p.rig.host.changeMap("drop", makeFlatMap(), egoWorld());
+    ASSERT_FALSE(isReady(p.rig.host.match(), p.b.agent_id));
+    p.act(p.b, PollAction::k_toggle_ready);
+    EXPECT_FALSE(isReady(p.rig.host.match(), p.b.agent_id))
+        << "an action inside the interval ran after a map change";
+
+    p.idle(interval_ticks + 1);
+    p.act(p.b, PollAction::k_toggle_ready);
+    EXPECT_TRUE(isReady(p.rig.host.match(), p.b.agent_id))
+        << "test control: an action outside the interval did not run";
+}
+
+// No ready flag survives a map change: the match is back in warmup with nobody ready.
+TEST(GameHostPollActionTest, AMapChangeClearsEveryReadyFlag) {
+    PollRig p(600);
+    ASSERT_EQ(p.rig.host.match().phase, MatchPhase::k_warmup);
+    p.rig.host.toggleReady(p.a.agent_id);
+    p.rig.host.toggleReady(p.b.agent_id);
+    ASSERT_TRUE(isReady(p.rig.host.match(), p.a.agent_id));
+    ASSERT_TRUE(isReady(p.rig.host.match(), p.b.agent_id));
+
+    p.rig.host.changeMap("drop", makeFlatMap(), egoWorld());
+    EXPECT_EQ(p.rig.host.match().phase, MatchPhase::k_warmup);
+    for (std::uint64_t const id : {k_ego_agent_id, p.a.agent_id, p.b.agent_id}) {
+        EXPECT_FALSE(isReady(p.rig.host.match(), id)) << id;
+    }
+    std::optional<ReadyPoll> const ready = p.rig.host.pollStateFor(p.a.agent_id).ready;
+    ASSERT_TRUE(ready.has_value());
+    EXPECT_FALSE(ready->own_ready);
+    for (ReadyPollRow const& row : ready->rows) EXPECT_EQ(row.ready, 0) << int(row.team_id);
+}
+
 // A dropped equal ballot is no ballot: the idle close keeps counting from the call.
 TEST(GameHostPollActionTest, ADroppedEqualBallotDoesNotRestartTheIdleClose) {
     PollRig p;

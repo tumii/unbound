@@ -852,6 +852,7 @@ void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) 
         // The event backlog restarts with the new world; a batch still in flight from the old
         // map carries the old generation and the joiner drops it.
         joiner.pending_events.clear();
+        joiner.last_poll = PollState{};
     }
     ++m_map_generation;
     m_local_spawn_marker.reset();
