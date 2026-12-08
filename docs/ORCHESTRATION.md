@@ -160,8 +160,8 @@ Sessions are shared between the two, so`claude --resume` picks up either.
   So is every extra turn: agents batch independent tool calls into one turn, and a coder past about 400k tokens of context hands over at its next commit.
 - Prompt cache: the main session's cache lasts an hour, a subagent's five minutes by default.
   `coder` and `coder_high` set `experimental.cacheTtl: 1h` in their frontmatter, since their fix rounds and long builds idle past five minutes; the other agents stay on the default, where an hour's write price does not pay back.
-- Spend: `scripts/usage_gauge.py` (the `PostToolUse` hook in `.claude/settings.local.json`) prints an advisory figure from local  transcripts.
-  It is a proxy, not a gate.
+- Spend: `/usage` shows the plan's usage and each subagent type's share; `scripts/usage_gauge.py` prints an advisory figure from local transcripts when run by hand.
+  Both are proxies, not gates.
 
 ## Crash survival
 
@@ -176,8 +176,10 @@ The orchestrator folds journals into `STATUS.md`, `docs/status/` / issue files w
 
 ## When something is stuck
 
-- Orphaned worktree: `git worktree list`, then `git worktree remove <path>`, `git branch -D  worktree-<name>`.
+- Orphaned worktree: `git worktree list`, then (outside the sandbox) `git worktree remove <path>`, `git update-ref -d refs/heads/worktree-<name>`.
 A locked worktree needs `git worktree unlock <path>` first.
+Deleting the ref with `update-ref` instead of `git branch -d` keeps git from rewriting `.git/config`, which the sandbox guards.
+- `.git/config.lock`: an empty read-only file there is the sandbox's placeholder guarding `.git/config`; it is expected, and left in place.
 - Red `main` after a merge: the orchestrator's first task is to fix forward or  revert the merge (`git revert -m 1 <merge-commit>`), before any new plan.
 - A guard blocks something legitimate: the agent reports it in its final  message; adjust the regex in the agent's frontmatter rather than routing  around the guard.
 
