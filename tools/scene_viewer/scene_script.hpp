@@ -619,10 +619,9 @@ struct SceneScript {
     ///   the 100 ms warm-up the beam is drawn, the left arm points, and the lasered agent's tube
     ///   shows when the beam ends on one. Off by default.
     bool laser = false;
-    /// `--gpu-debug` (no value): the viewer sets `UNBOUND_GPU_DEBUG=1` for its own process before
-    /// the
-    ///   renderer boots, so the shots run with GPU debug mode (render/gpu_debug.hpp). Off by
-    ///   default.
+    /// `--gpu-debug` (no value): the viewer sets `UNBOUND_GPU_DEBUG=1` for its own process
+    ///   before the renderer boots, so the shots run with GPU debug mode (render/gpu_debug.hpp).
+    ///   Off by default.
     bool gpu_debug = false;
     /// `--knowledge`: the scene's HUD follows the knowledge of agents[0]'s side
     ///   (`knowledgeSideFor(true, agents[0] id, agents[0] team)`), stepped every tick over the

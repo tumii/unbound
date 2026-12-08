@@ -333,8 +333,9 @@ struct HudState {
     /// \brief The `crosshair` element's own gate: `aim_hud`, or a first-person follow of another
     ///   player (a spectator's or a replay's `k_follow` camera in its first-person view), where the
     ///   crosshair shows the followed player's aim. Filled by each backend's drawFrame like
-    ///   `aim_hud`: the 3D backend sets it to `aim_hud || (!modal_open && playing && follow_active
-    ///   && follow_first_person)`; the 2D backend, which has no first-person follow, to `aim_hud`.
+    ///   `aim_hud`: the 3D backend sets it to `aim_hud || (!hudOverlaysHidden(hud) && playing &&
+    ///   follow_active && follow_first_person)`; the 2D backend, which has no first-person follow,
+    ///   to `aim_hud`.
     bool crosshair_hud = false;
     /// \brief How far below the viewport centre (negative = above) the `crosshair` element's
     ///   lines draw this frame, in pixels: the ballistic launch reading of a tilted large weapon
@@ -392,11 +393,12 @@ struct HudState {
     ///   screen, or the `k_connecting` box) -- set straight from `app::HudStateInput::modal_open`
     ///   by `buildHudState`, unlike `gameplay_hud`/`aim_hud`/`world_hud`, so it survives into each
     ///   backend's own local `HudState` copy unchanged.
-    /// \detail Each backend's `drawFrame` ANDs this into `gameplay_hud`/`aim_hud`/`world_hud`
-    ///   before calling `drawHudLayout` (a modal open hides every layout element gated by any of
-    ///   the three, the same way a spectator's missing body already does) and gates its own
-    ///   world-space overlays the layout does not cover (the 3D backend's nameplates and its
-    ///   `debug_vectors` force widget/ground-normal line) on it directly, since those draw to the
+    /// \detail Read through `hudOverlaysHidden`: each backend's `drawFrame` ANDs
+    ///   `!hudOverlaysHidden(hud)` into `gameplay_hud`/`aim_hud`/`world_hud` before calling
+    ///   `drawHudLayout` (a modal open hides every layout element gated by any of the three, the
+    ///   same way a spectator's missing body already does) and gates its own world-space overlays
+    ///   the layout does not cover (the 3D backend's nameplates and its `debug_vectors` force
+    ///   widget/ground-normal line) on the same `!hudOverlaysHidden(hud)`, since those draw to the
     ///   ImGui foreground draw list and would otherwise paint straight through an opaque modal
     ///   window drawn earlier the same frame. False (the default) draws the HUD with no modal
     ///   handling.
