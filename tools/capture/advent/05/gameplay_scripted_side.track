@@ -1,0 +1,4 @@
+# gameplay_scripted_side.track: arx_novena_ta courtyard from its +y end, 30 m out and 10.4 m above
+# the side-house roofs; the light on the left, the medium on the right. The heavy walks in from the
+# right edge, plants the protector beside the light and backs out; the buckler goes up.
+pose    @0 eye 168957,-281091,70000 at 168957,-311091,60500 fov 70
