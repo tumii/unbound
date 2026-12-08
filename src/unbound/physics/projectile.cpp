@@ -735,21 +735,14 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     }
 
     ProjectileState out;
-    out.spawn.id = prev.spawn.id;
-    // Owner must survive stepping (the owner self-collision grace depends on
-    // it): a dropped owner silently reads as the ego's id 0 and only shows up
-    // once a server assigns real ids from 1.
-    out.spawn.owner = prev.spawn.owner;
-    out.spawn.owner_team = prev.spawn.owner_team;
-    out.spawn.spawn_timestamp = prev.spawn.spawn_timestamp;
+    // The whole spawn record is immutable after spawn and must survive every tick's rebuild: a
+    // dropped owner silently reads as the ego's id 0 (breaking the owner self-collision grace), a
+    // dropped weapon resets the round's identity on its very first step.
+    out.spawn = prev.spawn;
     out.live.prev_position = prev.live.position;
     out.live.position = toExactLengthPoint(new_pos);
     out.live.velocity = toExactSpeedVec(new_v);
     out.live.should_despawn = should_despawn;
-    // Set once at spawn (spawnFiredProjectile/spawnThrownProjectile) and otherwise immutable --
-    // must survive every tick's rebuild the same way owner/weapon do, or a projectile's yield
-    // scaling silently resets to 100 on its very first step.
-    out.spawn.weapon = prev.spawn.weapon;
     out.live.motion = motion_out;
     out.live.armed_remaining_ns = armed_remaining_out;
     out.live.attached_agent = prev.live.attached_agent;
@@ -1313,6 +1306,7 @@ ProjectileState projectileFromBasis(LaunchBasis const& basis, Vec3<double> const
     out.live.position = basis.origin;
     out.live.prev_position = out.live.position;
     out.live.velocity = toExactSpeedVec(launch_velocity);
+    out.spawn.origin = basis.origin;
     out.spawn.weapon = weapon;
     return out;
 }

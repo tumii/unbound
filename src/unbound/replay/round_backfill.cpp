@@ -145,6 +145,7 @@ std::optional<Anchor> anchorOf(NetGameEvent const& fire, RecordedEvents const& e
         anchor.round.spawn.owner = fire.owner;
         anchor.round.spawn.spawn_timestamp = fire.tick;
         anchor.round.spawn.weapon = fire.weapon;
+        anchor.round.spawn.origin = anchor.p0;
     }
     std::int64_t const span_ns = toNanos(anchor.ta) - toNanos(anchor.t0);
     if (span_ns <= 0 || span_ns > k_backfill_max_span_ticks * k_physics_tick_ns) {
