@@ -22,7 +22,6 @@
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/debug.hpp"
-#include "unbound/state/events.hpp"
 #include "unbound/state/world.hpp"
 
 // The SessionViewBuilder the three thread mains fill and publish as one SessionView
