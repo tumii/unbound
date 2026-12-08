@@ -1419,22 +1419,6 @@ void drawWeaponBoxRect(SDL_Renderer* renderer, Camera const& camera, Slice const
                        indices.data(), static_cast<int>(indices.size()));
 }
 
-/// \brief One posed weapon part through `drawWeaponBoxRect`: a `k_box`, `k_rounded_box` or
-///   `k_cylinder` part as its own pose; a `k_frustum` part as its bounding box, the pose with
-///   `half_extents.x` and `.y` both set to the larger of its two radii (front `x`, rear `y`).
-void drawWeaponPartRect(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-                        WeaponPartPose const& part, SDL_FColor color) {
-    if (part.shape != WeaponPartShape::k_frustum) {
-        drawWeaponBoxRect(renderer, camera, slice, part.pose, color);
-        return;
-    }
-    WeaponBoxPose bounds = part.pose;
-    Length const radius = std::max(bounds.half_extents.x, bounds.half_extents.y);
-    bounds.half_extents.x = radius;
-    bounds.half_extents.y = radius;
-    drawWeaponBoxRect(renderer, camera, slice, bounds, color);
-}
-
 // Every part of every box of animation/weapon_motion.hpp's weaponBoxPoses(state, aim, now,
 // BodyMotion{}) (the zero body motion) -- the 2D counterpart of entity_effects.cpp's
 // addWeaponBoxes. `aim` is the caller's choice (the ego's own weaponAim of its cursor point,
@@ -1446,7 +1430,7 @@ void drawWeaponPartRect(SDL_Renderer* renderer, Camera const& camera, Slice cons
 // looseReloadParts(state, aim, now) in the colour of the weapon being reloaded; while it is not
 // empty, the current slot's parts are drawn through withoutSeatedReloadPart (the loose parts
 // replace the seated ones). Every part (cylinders included) draws through the same
-// drawWeaponBoxRect projection (drawWeaponPartRect: a frustum as its bounding box), using its own
+// drawWeaponBoxRect projection, using its own
 // half_extents.y/.z as the rect's bounding box. Colour
 // is `weaponColor`, not the plain `weaponColor`: identical to it for every weapon but
 // `k_shock_baton` (which only a melee slot can ever hold), where it reads cyan instead of the
@@ -1475,12 +1459,12 @@ void drawWeaponBoxes(SDL_Renderer* renderer, Camera const& camera, Slice const& 
         }
         SDL_FColor const color = weaponColor(weapon);
         for (std::size_t j = 0; j < parts.count; ++j) {
-            drawWeaponPartRect(renderer, camera, slice, parts.parts[j], color);
+            drawWeaponBoxRect(renderer, camera, slice, parts.parts[j].pose, color);
         }
     }
     for (std::size_t j = 0; j < loose.count; ++j) {
-        drawWeaponPartRect(renderer, camera, slice, loose.parts[j],
-                           weaponColor(state.spawn.loadout.weapons[state.live.slots.current]));
+        drawWeaponBoxRect(renderer, camera, slice, loose.parts[j].pose,
+                          weaponColor(state.spawn.loadout.weapons[state.live.slots.current]));
     }
 }
 
@@ -1609,7 +1593,7 @@ void drawArmWeaponBox(SDL_Renderer* renderer, Camera const& camera, Slice const&
         WeaponPartPoses const parts = weaponPartPoses(pose, weapon::WeaponType::k_grapple, 0.0, 0.0,
                                                       0.0, weapon::WeaponCategoryType::k_arm);
         for (std::size_t i = 0; i < parts.count; ++i) {
-            drawWeaponPartRect(renderer, camera, slice, parts.parts[i], k_grapple_line_color);
+            drawWeaponBoxRect(renderer, camera, slice, parts.parts[i].pose, k_grapple_line_color);
         }
         return;
     }
@@ -1622,7 +1606,7 @@ void drawArmWeaponBox(SDL_Renderer* renderer, Camera const& camera, Slice const&
         weaponPartPoses(pose, weapon, 0.0, 0.0, 0.0, weapon::WeaponCategoryType::k_arm);
     SDL_FColor const color = weaponColor(weapon);
     for (std::size_t i = 0; i < parts.count; ++i) {
-        drawWeaponPartRect(renderer, camera, slice, parts.parts[i], color);
+        drawWeaponBoxRect(renderer, camera, slice, parts.parts[i].pose, color);
     }
 }
 

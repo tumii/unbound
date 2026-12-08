@@ -130,7 +130,7 @@ Part partOf(WeaponPartPose const& pose) {
 }
 
 /// \brief The signed distance (mm, negative inside) of `p` to `part`: a box's exact distance, a
-///   cylinder's exact distance, a frustum as the cylinder of its larger radius.
+///   cylinder's exact distance.
 double partDistanceMm(Part const& part, P const& p) {
     P const d = p - part.center;
     double const z = dot(d, part.forward);
@@ -155,7 +155,7 @@ double partDistanceMm(Part const& part, P const& p) {
 }
 
 /// \brief The surface samples of `part`: a box on a 5 x 5 grid per face (edges included); a
-///   cylinder or frustum 16 around x 9 along its mantle plus each cap's centre.
+///   cylinder 16 around x 9 along its mantle plus each cap's centre.
 std::vector<P> partSamples(Part const& part) {
     std::vector<P> points;
     if (part.shape == WeaponPartShape::k_box) {
@@ -179,12 +179,10 @@ std::vector<P> partSamples(Part const& part) {
         return points;
     }
     points.reserve((k_mantle_around * k_mantle_along) + 2);
-    double const front = part.half.x;
-    double const rear = part.shape == WeaponPartShape::k_frustum ? part.half.y : part.half.x;
+    double const radius = part.half.x;
     for (int k = 0; k < k_mantle_along; ++k) {
         double const share = static_cast<double>(k) / (k_mantle_along - 1);
         double const z = -part.half.z + (2.0 * part.half.z * share);
-        double const radius = rear + ((front - rear) * share);
         for (int i = 0; i < k_mantle_around; ++i) {
             double const angle = 2.0 * std::numbers::pi * i / k_mantle_around;
             points.push_back(part.center + part.forward * z +

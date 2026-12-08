@@ -268,11 +268,11 @@ TEST(ChamferedBoxMeshTest, IsSymmetricUnderEachAxisNegation) {
     }
 }
 
+// Closed, and its volume positive but below the full box's (the chamfers cut volume away).
 TEST(ChamferedBoxMeshTest, IsClosedWithPositiveVolume) {
     EntityMeshData const mesh = buildChamferedBoxMesh(k_half, k_chamfer, MeshTone::k_primary);
     EXPECT_TRUE(closedByPosition(mesh));
     EXPECT_GT(signedVolume(mesh), 0.0);
-    // Below the full box, above the box with every edge region removed.
     double const full = 8.0 * k_half[0] * k_half[1] * k_half[2];
     EXPECT_LT(signedVolume(mesh), full);
 }

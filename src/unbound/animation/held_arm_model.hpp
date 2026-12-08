@@ -227,7 +227,7 @@ struct HeldArmReport {
 ///       interpolated linearly between its two radii) or its `k_elbow_joint` sphere (its centre)
 ///       has a signed box distance below its radius to a part of `weaponPartPoses(H, weapon, 0, 0,
 ///       0, carrier)` (the trigger box included; each part as its oriented box of half extents
-///       `pose.half_extents`, a cylinder's or frustum's radial extents both taken as the larger of
+///       `pose.half_extents`, a cylinder's radial extents both taken as the larger of
 ///       its `x` and `y`); depth the largest radius minus distance. The hands are exempt.
 ///   One violation per (case, arm, kind) that occurs. Both lists sorted by (carrier, weapon,
 ///   family, pitch, label, laser), the violations then by (arm `k_left` before `k_right`, kind in

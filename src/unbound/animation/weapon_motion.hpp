@@ -57,10 +57,9 @@ inline constexpr double k_fold_reload_fraction = 0.2;
 ///   full reach: 1/18 (12.5 ms of the 225 ms arc).
 inline constexpr double k_melee_extend_fraction = 1.0 / 18.0;
 
-/// \brief One posed part: its solid kind (`k_box`, `k_cylinder` or `k_frustum`) and the world pose
-///   of that solid (for a cylinder: `pose.forward` is the axis, `half_extents = (radius, radius,
-///   half_length)`; for a frustum: `pose.forward` is the axis, `half_extents = (front radius, rear
-///   radius, half_length)`, the front end at `+forward`).
+/// \brief One posed part: its solid kind (`k_box`, `k_cylinder` or `k_rounded_box`) and the world
+///   pose of that solid (for a cylinder: `pose.forward` is the axis, `half_extents = (radius,
+///   radius, half_length)`).
 struct WeaponPartPose {
     WeaponPartShape shape;
     WeaponBoxPose pose;
@@ -85,9 +84,7 @@ struct WeaponPartPoses {
 ///   pose's `right`/`up` basis is the envelope's rolled by that same `roll` (`right' =
 ///   right*cos(roll) + up*sin(roll)`, `up' = up*cos(roll) - right*sin(roll)`; a cylinder's shape is
 ///   unaffected, its `half_extents.x == .y`); `forward` is the envelope's; `half_extents` is the
-///   part's own `weaponFrameVec(half_extents)`. A `k_frustum` part is
-///   posed like a box part; its `half_extents` keep the frustum meaning (x front radius, y rear
-///   radius, z half length).
+///   part's own `weaponFrameVec(half_extents)`.
 ///
 ///   A folding part (`folds == true`) with `offset (σ s, f, r)`, `σ = ±1`, `s =
 ///   half_extents.right`, `α = fold * π / 2`, in the unrolled weapon frame: hinge `H = (0, f, r)`,

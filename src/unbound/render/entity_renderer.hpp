@@ -172,9 +172,7 @@ class EntityRenderer {
     ///   `applyMeshView(uniforms, k_wireframe)`; outline and ghost-shell draws are skipped. On a
     ///   device without line fill SDL fills the triangles instead. `k_clay`: the opaque and tube
     ///   draws through their usual pipelines with `applyMeshView(uniforms, k_clay)`; translucent,
-    ///   outline and ghost-shell draws are skipped. The recorded lists are not changed. The
-    ///   backend does not record the mesh-suit contact shadow while the view is `k_wireframe`, so
-    ///   both inspection views show entity geometry only.
+    ///   outline and ghost-shell draws are skipped. The recorded lists are not changed.
     void setMeshView(render::MeshView view);
 
     /// \brief The view `setMeshView` set this frame; `MeshView::k_shaded` after `begin()`.
@@ -253,6 +251,9 @@ class EntityRenderer {
     ///   same ring) but before the ghost-shell pass (which must stay last, see the header's own
     ///   doc). `suit_index` out of range is ignored.
     ///   `rim_exponent` weights the emissive term exactly as for `addTranslucentCapsule`.
+    ///   Limitation: the outline depth-tests against the whole opaque scene, not the body alone,
+    ///   so any opaque geometry nearer than the enlarged mesh's far side (ground under the feet, a
+    ///   wall or slope behind the suit) cuts the ring there.
     void addOutlineCapsule(int suit_index, Vec3 const& feet_pos_mm, double inflate_scale,
                            SDL_FColor const& color, float glow = 0.0f, float rim_exponent = 0.0f);
 
@@ -350,7 +351,6 @@ class EntityRenderer {
     ///   `dot(right, cross(up, forward)) < 0`) and corrected by negating `right` for both matrices
     ///   -- geometrically a no-op, restores the winding. Lit like the capsules; opaque. Any half
     ///   extent `<= 0` is ignored.
-    /// \todo ISSUE 26-09-07-03 Fix held/placed marker and protector deployable look
     void addOrientedBox(Vec3 const& center_mm, Vec3 const& half_extents_mm, Vec3 const& forward,
                         Vec3 const& right, Vec3 const& up, SDL_FColor const& color,
                         float glow = 0.0f);
@@ -431,15 +431,8 @@ class EntityRenderer {
     void addOrientedFrustum(Vec3 const& start_mm, Vec3 const& end_mm, double start_radius_mm,
                             double end_radius_mm, SDL_FColor const& color, float glow = 0.0f);
 
-    /// \brief `addOrientedFrustum` without the end caps, for a piece whose ends something else
-    ///   closes. Same placement, radii and ignore rules.
-    ///   Drawn with the unit mesh of `roundLevel((start_mm + end_mm) / 2, max(start_radius_mm,
-    ///   end_radius_mm))`.
-    /// \todo ISSUE 26-11-10-09 Stripe-piece and frustum helpers without callers
-    void addOrientedFrustumSide(Vec3 const& start_mm, Vec3 const& end_mm, double start_radius_mm,
-                                double end_radius_mm, SDL_FColor const& color, float glow = 0.0f);
-
-    /// \brief `addOrientedFrustumSide`'s translucent twin (the jet trails' segments): the side wall
+    /// \brief The translucent, capless counterpart of `addOrientedFrustum` (the jet trails'
+    ///   segments): the side wall
     ///   of the frustum from `start_mm` (radius `start_radius_mm`) to `end_mm` (radius
     ///   `end_radius_mm`), no end caps, submitted to the translucent pass (alpha-blended, back-face
     ///   culled, depth-sorted back to front by the midpoint). Same placement and ignore rules as
@@ -452,12 +445,6 @@ class EntityRenderer {
     void addTranslucentFrustumSide(Vec3 const& start_mm, Vec3 const& end_mm, double start_radius_mm,
                                    double end_radius_mm, SDL_FColor const& color,
                                    float glow = 0.0f);
-
-    /// \brief `addOrientedCylinder`'s placement and ignore rules on a coarse capless mesh: a thin
-    /// glowing line along a surface.
-    /// \todo ISSUE 26-11-10-09 Stripe-piece and frustum helpers without callers
-    void addOrientedStripe(Vec3 const& center_mm, Vec3 const& axis, double radius_mm,
-                           double half_length_mm, SDL_FColor const& color, float glow = 0.0f);
 
     /// \brief Submits an OPAQUE cylinder of `radius_mm` about `axis` (unit length, either sign),
     ///   spanning `center_mm +- axis * half_length_mm` (weapon barrels, arm segments, discs).
@@ -636,8 +623,7 @@ class EntityRenderer {
         // >= 0 -> end): 1.0/1.0 (a no-op) for every draw except the truncated-cone tracer segments
         // (addTranslucentOrientedCone's 6-argument overload), which is the only shape whose two end
         // rings need independent radii a single affine model matrix cannot express, its opaque
-        // twin addOrientedFrustum and the capless addOrientedFrustumSide and
-        // addTranslucentFrustumSide.
+        // twin addOrientedFrustum and the capless addTranslucentFrustumSide.
         float radius_start_mm = 1.0f;
         float radius_end_mm = 1.0f;
         double view_depth_mm = 0.0;  // dot(camera_forward, center - camera_pos)
@@ -748,7 +734,6 @@ class EntityRenderer {
     std::array<MeshRange, k_round_level_count> m_cylinder_meshes{};
     /// \brief Each level's `m_cylinder_meshes` side quads only (no caps).
     std::array<MeshRange, k_round_level_count> m_cylinder_side_meshes{};
-    MeshRange m_stripe_mesh{};      // unit cylinder of k_entity_stripe_sides, side quads only
     MeshRange m_dish_mesh{};        // unit spherical cap, scaled by addTranslucentDish
     MeshRange m_hemisphere_mesh{};  // banded unit hemisphere, by addTranslucentHemisphere
     /// \brief The tube skin grid (`buildTubeSkinMesh`), placed per draw by shaders/tube.vert.

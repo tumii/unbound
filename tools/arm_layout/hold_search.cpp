@@ -87,7 +87,7 @@ std::vector<Vec3<Length>> boxSamples(WeaponBoxPose const& pose) {
 }
 
 /// \brief The part boxes of `weapon` held as `box` on `carrier`, the trigger box left out when
-///   `drop_trigger` (a cylinder's or frustum's radial extents both the larger of its two).
+///   `drop_trigger` (a cylinder's radial extents both the larger of its two).
 std::vector<WeaponBoxPose> gunParts(WeaponBoxPose const& box, weapon::WeaponType weapon,
                                     Category carrier, bool drop_trigger) {
     WeaponPartPoses poses = weaponPartPoses(box, weapon, 0.0, 0.0, 0.0, carrier);

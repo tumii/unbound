@@ -12,8 +12,9 @@
 # Usage: fidelity_sheet.sh [out] [faction ...], factions merc, core, deep, default all three.
 # Output: <out>/<faction>_<suit>/<shot>_<view>/100.png, <shot> one of front, side, back, head,
 # and for the wireframe view also front_1200 and side_1200; 38 launches per faction.
-# Correct: shaded pictures look like the game; wireframe pictures show the suit as pale triangle
-# edges over the normal sky and ground, back faces hidden; clay pictures show the suit in one grey
+# Correct: shaded pictures look like the game; the 3 m wireframe front, side and back shots show the
+# body as a pale silhouette, while the 1.2 m wireframe shots and the head shot show the suit as pale
+# triangle edges over the normal sky and ground, back faces hidden; clay pictures show the suit in one grey
 # with a lit and a shaded side, no stripes, patterns or glow. Wrong: a wireframe picture with
 # filled pale shapes (the device has no line fill); glow lines or scale patterns in a clay picture;
 # a missing picture; the head shot framing the chest or empty sky. Run
