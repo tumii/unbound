@@ -1734,6 +1734,52 @@ TEST(RemoteRailBeamConvention, NonBeamRoundsArePublishedExactlyAsStepped) {
     }
 }
 
+// A rail round's published copy is its stepped state through flight and the whole linger:
+// prev_position/position equal an independent stepProjectile reference at every tick it flies,
+// stay at the reference's last stepped state while it lingers frozen, and spawn.origin stays the
+// k_fire position throughout.
+TEST(RemoteRailBeamConvention, PublishedRailRoundCarriesItsSteppedStateThroughTheLinger) {
+    GameMap const map = verticalSideCavern();
+    MovementConstraint const constraint = freeHeading();
+    TickPoint const fire_tick = tickFromNanos(40 * k_physics_tick_ns);
+    // 14 m short of the wall at 5 m per tick: a few ticks of flight, then the linger.
+    NetGameEvent const fire = railShotAtWall(fire_tick, 510, 14'000, 500'000);
+
+    ProjectileState ref = firedRound(fire);
+    std::optional<TickPoint> ended_at;
+    RemoteProjectileReconstructor reconstructor(k_local_id);
+    reconstructor.ingest({fire}, constraint);
+
+    bool saw_flight = false;
+    bool saw_linger = false;
+    for (int n = 0; n < 60; ++n) {
+        TickPoint const now = ticksAfter(fire_tick, n);
+        if (!ended_at) {
+            ref = stepProjectile(ref, map, now, constraint);
+            if (ref.live.should_despawn || isProjectileExpired(ref, now)) ended_at = now;
+        }
+        reconstructor.step(now, map, constraint, {}, {});
+        if (ended_at && toNanos(now) - toNanos(*ended_at) >= toNanos(k_remote_beam_linger)) {
+            EXPECT_EQ(reconstructor.projectiles().size(), 0u) << "n " << n;
+            break;
+        }
+        ASSERT_EQ(reconstructor.projectiles().size(), 1u) << "n " << n;
+        ProjectileState const& got = reconstructor.projectiles()[0];
+        (ended_at ? saw_linger : saw_flight) = true;
+
+        EXPECT_QUANTITY_EQ(got.live.prev_position.x, ref.live.prev_position.x) << "n " << n;
+        EXPECT_QUANTITY_EQ(got.live.prev_position.y, ref.live.prev_position.y) << "n " << n;
+        EXPECT_QUANTITY_EQ(got.live.prev_position.z, ref.live.prev_position.z) << "n " << n;
+        EXPECT_QUANTITY_EQ(got.live.position.x, ref.live.position.x) << "n " << n;
+        EXPECT_QUANTITY_EQ(got.live.position.y, ref.live.position.y) << "n " << n;
+        EXPECT_QUANTITY_EQ(got.live.position.z, ref.live.position.z) << "n " << n;
+        EXPECT_FALSE(got.live.should_despawn) << "n " << n;
+        expectBeamFromFirePosition(got, now, fire, "stepped through the linger");
+    }
+    EXPECT_TRUE(saw_flight) << "the fixture must fly at least one tick before it ends";
+    EXPECT_TRUE(saw_linger) << "the fixture must linger at least one tick after it ends";
+}
+
 // Smoke: the client's entry points (ingest, then step every tick) for a remote rail shot into a
 // wall; the beam a renderer builds from each published state starts at the shooter's muzzle,
 // ends at the published position and never points behind the shooter.
