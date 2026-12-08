@@ -739,10 +739,11 @@ int main(int argc, char** argv) {
     std::string const replay_map_name =
         replay_mode ? unbound::mapPathForStem(replay_map_stem) : std::string{};
     std::string const map_path =
-        tutorial_active ? unbound::platform::resolveRuntimePath("maps/ubd_tutorial.ubdmap")
-        : replay_mode   ? unbound::platform::resolveRuntimePath(replay_map_name)
-                        : unbound::platform::resolveRuntimePath(config.map_path);
-    std::string current_map_name = tutorial_active ? "maps/ubd_tutorial.ubdmap"
+        tutorial_active
+            ? unbound::platform::resolveRuntimePath(unbound::mapPathForStem("ubd_tutorial"))
+        : replay_mode ? unbound::platform::resolveRuntimePath(replay_map_name)
+                      : unbound::platform::resolveRuntimePath(config.map_path);
+    std::string current_map_name = tutorial_active ? unbound::mapPathForStem("ubd_tutorial")
                                    : replay_mode   ? replay_map_name
                                                    : config.map_path;
     unbound::shell::MapLoadState map_load_state;

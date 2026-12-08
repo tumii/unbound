@@ -704,8 +704,8 @@ inline constexpr double k_span_cut_slack_mm = 2.0;
 ///   floor of the rectangle's low edge to the ceiling of its high edge, clamped to the grid), the
 ///   bottom outline being a box's yaw-rotated bottom rectangle, a frustum's bottom circle and a
 ///   sphere's circle of radius radius_mm; lo and hi are then clamped to the structure's own z
-///   range (a sphere's centre z -+ radius_mm). When no layer has a sample there (a map without
-///   samples), lo = hi = the structure's lowest z, so a frustum and a tapered box carve their
+///   range (a sphere's centre z -+ radius_mm). When no layer has a finite sample under the
+///   outline, lo = hi = the structure's lowest z, so a frustum and a tapered box carve their
 ///   bottom outline and a sphere's cross-section vanishes. Frustum: the k_circle about the centre
 ///   of radius min(r(lo), r(hi)) - carve_inset_mm, r the radius interpolated linearly from
 ///   radius_mm at the bottom to top_radius_mm at the top. Sphere: likewise with r(z) =
