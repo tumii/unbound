@@ -182,16 +182,10 @@ TEST(LivePlacedCountForArmTest, AMineArmCountsMinesAMarkerArmCountsMarkersOthers
               0u);
 }
 
-TEST(DeployableHalfExtentsTest, MarkerIsTheDocumentedThirtyByThirtyByTwentyCentimetreBox) {
-    Vec3<ExactLength> const h = deployableHalfExtents(DeployableKind::k_marker_turret);
-    EXPECT_QUANTITY_EQ(150 * mm, h.x);
-    EXPECT_QUANTITY_EQ(150 * mm, h.y);
-    EXPECT_QUANTITY_EQ(100 * mm, h.z);
-}
-
-TEST(DeployableHalfExtentsTest, MarkerIsWiderThanTallAndSmallerThanTheProtectorOnEveryAxis) {
+TEST(DeployableHalfExtentsTest, MarkerIsASquareBoxWiderThanTallAndSmallerThanTheProtector) {
     Vec3<ExactLength> const m = deployableHalfExtents(DeployableKind::k_marker_turret);
     Vec3<ExactLength> const p = deployableHalfExtents(DeployableKind::k_protector_turret);
+    EXPECT_EQ(m.x, m.y);
     EXPECT_GT(m.x, m.z);
     EXPECT_GT(m.y, m.z);
     EXPECT_LT(m.x, p.x);

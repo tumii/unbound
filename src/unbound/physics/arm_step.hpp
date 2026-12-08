@@ -28,11 +28,11 @@ struct PouchTick {
 /// \brief One sequential refill step toward the capacity, then one item spent per railgun round.
 /// \detail Starts from `prev.live.arm.items_ready` and `prev.live.arm.refill_remaining_ns`. The
 ///   refill capacity is `full_capacity`, except for a pouch tied to placed items
-///   (`armCarriesMines(prev.live.arm.item, prev.spawn.arm_weapon)` or `prev.live.arm.item ==
-///   k_marker_turret`), whose capacity is `full_capacity - live_owned_placed_count`, floored at 0,
-///   so a placed item still live on the field counts against the pouch exactly like an unspent
-///   slot (see step()'s eight-argument overload for where the count comes from). Below that
-///   capacity: a refill timer at or below 0 starts a fresh `armReloadNs(prev.live.arm.item)`
+///   (`armPouchTiedToPlaced(prev.live.arm.item, prev.spawn.arm_weapon)`,
+///   kinematics/deployable.hpp), whose capacity is `full_capacity - live_owned_placed_count`,
+///   floored at 0, so a placed item still live on the field counts against the pouch exactly like
+///   an unspent slot (see step()'s eight-argument overload for where the count comes from). Below
+///   that capacity: a refill timer at or below 0 starts a fresh `armReloadNs(prev.live.arm.item)`
 ///   countdown (game/arm.hpp; no item granted that tick); a running one decays by one tick, and
 ///   when it reaches 0 the pouch gains one item and the timer stays 0, so the next tick starts the
 ///   next countdown if still short. At or above the capacity the timer is 0 and no item is

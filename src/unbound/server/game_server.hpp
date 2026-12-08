@@ -716,7 +716,9 @@ class GameServer {
     /// Per-team accumulated score (index = team_id; index 0 is the FFA/no-team bucket every
     ///   k_roam/team_count==0 mode scores into -- see game/game_mode.hpp). Sized
     ///   k_max_teams + 1 so every valid team id [1, k_max_teams] has its own slot alongside
-    ///   bucket 0. Fed from the same event stream stats() consumes.
+    ///   bucket 0. Fed from the same event stream stats() consumes. A flag capture (the sim's
+    ///   `FlagEventKind::k_captured`) scores only under `ScoringKind::k_captures`: it adds 1 to the
+    ///   capturing agent's team slot, in every phase (rules/match.hpp stepMatch, step 5).
     std::array<std::int64_t, k_max_teams + 1> const& teamScores() const {
         return m_match.team_scores;
     }

@@ -3834,7 +3834,8 @@ void expectDashFromRestMatchesTheSuit(suit::SuitType suit) {
     PlayerState const next = step(state, dashRightInput(), k_step_now, map).state;
 
     EXPECT_GT(next.live.body.velocity.x, dashImpulse(suit, 0.0) * 0.9) << suit::displayName(suit);
-    EXPECT_LE(next.live.body.velocity.x, dashImpulse(suit, 0.0) + 1.0 * mm / s)
+    EXPECT_LE(next.live.body.velocity.x, dashImpulse(suit, 0.0) + 0.5 * mm / s)
+        << "step() rounds each stored velocity component to the nearest mm/s; "
         << suit::displayName(suit);
     // step() doc: the dash deducts exactly dashEnergyCost() and its own tick still regenerates like
     // any tick whose prev is not overcharged, so the price is the difference from an idle tick,
@@ -8071,7 +8072,7 @@ TEST(StepWorldDeployablesTest, TeammatesChaingunRoundDestroysATeammatesMineWithF
     mine.spawn.id = 7;
     mine.spawn.kind = DeployableKind::k_mine;
     mine.spawn.owner = 1;
-    mine.spawn.team_id = 0;  // The only value placedDeployable ever gives it
+    mine.spawn.team_id = 0;
     mine.live.center = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1000 * mm};
     mine.spawn.half_extents = deployableHalfExtents(DeployableKind::k_mine);
     mine.live.hitpoints = k_mine_hitpoints;
@@ -8080,9 +8081,8 @@ TEST(StepWorldDeployablesTest, TeammatesChaingunRoundDestroysATeammatesMineWithF
 
     PlayerState teammate = freshAgent();
     teammate.spawn.agent_id = 2;
-    teammate.spawn.team_id = 2;  // shares a team with the mine's own (absent) placer
-    teammate.live.body.position =
-        Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};  // far, uninvolved
+    teammate.spawn.team_id = 2;
+    teammate.live.body.position = Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};
     teammate.live.body.prev_position = teammate.live.body.position;
     world.agents = {teammate};
 
@@ -8100,9 +8100,11 @@ TEST(StepWorldDeployablesTest, TeammatesChaingunRoundDestroysATeammatesMineWithF
 }
 
 // Same rule through the splash-damage path instead of a direct hit: a bolt_ex exploding after
-// sticking to the ground near the mine (never touching it directly -- see the x offset below, well
-// within the imploder bolt's own 3000mm blast radius per projectile_properties.hpp) still destroys
-// it via its blast, fired by a fellow team member, with friendly fire off.
+// sticking to the ground near the mine (off the bolt's straight-down flight line at x = y = 0, so
+// never a direct hit, well within the imploder bolt's own 3000mm blast radius per
+// projectile_properties.hpp) still destroys it via its blast, fired by a fellow team member, with
+// friendly fire off. stepWorld (world_state.hpp) gives the destroyed mine its own explosion, so the
+// blast tick has two.
 TEST(StepWorldDeployablesTest, TeammatesBlastDestroysATeammatesMineWithFriendlyFireOff) {
     GameMap const map = makeFlatTestMap();
     ASSERT_TRUE(yieldPropertiesForWeapon(weapon::WeaponType::k_imploder_s).has_explosion);
@@ -8114,8 +8116,6 @@ TEST(StepWorldDeployablesTest, TeammatesBlastDestroysATeammatesMineWithFriendlyF
     mine.spawn.kind = DeployableKind::k_mine;
     mine.spawn.owner = 1;
     mine.spawn.team_id = 0;
-    // Off the bolt's own straight-down flight line (x=y=0), so any damage it takes is splash,
-    // never a direct hit from the bolt itself.
     mine.live.center = Vec3Point<ExactLength>{2000 * mm, 0 * mm, 50 * mm};
     mine.spawn.half_extents = deployableHalfExtents(DeployableKind::k_mine);
     mine.live.hitpoints = k_mine_hitpoints;
@@ -8148,9 +8148,6 @@ TEST(StepWorldDeployablesTest, TeammatesBlastDestroysATeammatesMineWithFriendlyF
         next = stepWorld(next, WorldInput{}, map, nullptr, &events);
     }
 
-    // Two explosions land on the blast tick: the bolt_ex's own blast, and the mine's own
-    // chain-reaction detonation once that blast drives it to 0 hitpoints (TwoMinesOneMeterApart-
-    // ChainReactInTheSameTick below pins the same chain-reaction-within-a-tick behaviour).
     EXPECT_EQ(events.explosions.size(), 2u);
     ASSERT_EQ(events.deployable_damage.size(), 1u);
     EXPECT_EQ(events.deployable_damage.front().deployable_id, mine.spawn.id);

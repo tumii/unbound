@@ -8,6 +8,7 @@
 #include "src/unbound/physics/action_gate.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/arm.hpp"
+#include "unbound/kinematics/deployable.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/weapon.hpp"
 
@@ -19,8 +20,8 @@ PouchTick refillPouch(PlayerState const& prev, std::uint8_t live_owned_placed_co
     std::uint8_t new_items_ready = prev.live.arm.items_ready;
     NanosecondI64 new_refill_remaining = prev.live.arm.refill_remaining_ns;
     std::uint8_t const full_capacity = armCapacity(prev.spawn.suit_type, prev.live.arm.item);
-    bool const pouch_tied_to_placed = armCarriesMines(prev.live.arm.item, prev.spawn.arm_weapon) ||
-                                      prev.live.arm.item == ArmItem::k_marker_turret;
+    bool const pouch_tied_to_placed =
+        armPouchTiedToPlaced(prev.live.arm.item, prev.spawn.arm_weapon);
     std::uint8_t const refill_capacity =
         pouch_tied_to_placed
             ? static_cast<std::uint8_t>(full_capacity > live_owned_placed_count

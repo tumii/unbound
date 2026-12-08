@@ -35,8 +35,7 @@ namespace unbound {
 
 namespace {
 
-constexpr weapon::Grapple const& k_grapple_spec =
-    *extension<weapon::Grapple>(weapon::WeaponType::k_grapple);
+using weapon::k_grapple_spec;
 
 double const k_rope_radius_mm = k_grapple_spec.rope_radius.numerical_value_in(mm);
 

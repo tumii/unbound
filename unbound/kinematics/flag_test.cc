@@ -8,6 +8,9 @@
 #include <cstdint>
 #include <vector>
 
+#include "unbound/common/units.hpp"
+#include "unbound/common/weapon/weapon_table.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
 
@@ -189,6 +192,17 @@ TEST(FlagIndexHeldByTest, HolderOutsideCarriedPhaseDoesNotCount) {
     flags[0].live.holder = 7;
     EXPECT_FALSE(flagIndexHeldBy(flags, 7).has_value());
     EXPECT_FALSE(flagIndexHeldBy({}, 7).has_value());
+}
+
+// --- flagThrowSpeed ---
+
+// The flag body is far heavier than the grenade body, so holding the arm's launch WORK
+// constant necessarily gives the flag a lower launch SPEED than the grenade's own arm-throw;
+// that relation, not a literal number, is what the test pins.
+TEST(FlagThrowSpeedTest, IsBelowTheGrenadesOwnArmThrowLaunchSpeed) {
+    Speed const grenade_launch_speed =
+        launchSpeedMmPerSecond(weapon::k_default_arm_throw) * (mm / s);
+    EXPECT_LT(flagThrowSpeed(), grenade_launch_speed);
 }
 
 }  // namespace

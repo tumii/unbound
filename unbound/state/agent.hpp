@@ -76,14 +76,16 @@ struct AgentLook {
 /// \brief An agent's body in motion: where it is, how it moves, how it touches faces and skis,
 ///   the jet/ski-lock drain accumulators and the jump/dash bookkeeping step() carries across ticks.
 struct AgentBody {
-    /// The feet, mm (typed authoritative affine point).
+    /// The feet, mm (typed authoritative affine point): the bottom of the upright capsule, whose
+    ///   centre is half a body height above. A body standing on the ground has `position.z` at the
+    ///   ground surface's z, never at its capsule centre.
     Vec3Point<ExactLength> position;
     /// The feet before this tick -- the other end of this tick's swept path, set by step() to the
     /// pre-step position. resolveProjectileCollisions sweeps this agent's capsule against fast
     /// projectiles with it (same role as ProjectileLive::prev_position).
     Vec3Point<ExactLength> prev_position;
-    /// mm/s (typed authoritative state).
-    /// \todo ISSUE 26-10-11-06 step(): how the authoritative velocity is quantised is unstated
+    /// mm/s (typed authoritative state): step() stores each component rounded to the nearest whole
+    ///   mm/s, halves away from zero.
     Vec3<ExactSpeed> velocity;
     bool grounded = false;
     /// The outward unit normal of the surface the ski field acted against at the end of this

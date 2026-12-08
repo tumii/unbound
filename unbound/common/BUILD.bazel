@@ -88,6 +88,7 @@ cc_test(
 cc_library(
     name = "angle",
     hdrs = ["angle.hpp"],
+    deps = [":vec3"],
 )
 
 cc_test(

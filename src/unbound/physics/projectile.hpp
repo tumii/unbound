@@ -26,6 +26,7 @@
 #include "unbound/kinematics/projectile.hpp"
 #include "unbound/kinematics/volume.hpp"
 #include "unbound/state/events.hpp"
+#include "unbound/state/flag.hpp"
 #include "unbound/state/projectile.hpp"
 #include "unbound/state/rubber_patch.hpp"
 #include "unbound/state/rules.hpp"
@@ -42,7 +43,6 @@ namespace unbound {
 // access.
 struct PlayerState;
 struct PlayerInputState;
-struct FlagState;
 
 /// \brief CRTP base for TestBall/ChaingunRound/DiscProjectile/GrenadeProjectile, on top of
 ///   PhysicsEntity's generic (mass/airDragCoeff/collisionVolume) contract.

@@ -129,7 +129,9 @@ struct WorldStepTiming {
 ///   `placedDeployable`/`mineFromProjectile` always stamp `0` (a mine is team-less) -- so the
 ///   blast lands on every agent it reaches, including the placer's own teammates, regardless of
 ///   `SessionRules::friendly_fire` (see `applyExplosionForce`'s own doc for the `damageLands` rule
-///   this follows from).
+///   this follows from). Each such mine explodes exactly once, in the tick that drove it to 0, with
+///   its own `ExplosionEvent`: a round's blast that destroys a mine yields two `explosions` that
+///   tick (the round's and the mine's), whoever fired the round.
 /// \detail Deployable passes, in tick order: the fall pass (`stepDeployableFall`, every falling
 ///   live deployable in vector order); the protector pass (`stepProtector`, physics/
 ///   deployable_step.hpp, every live protector turret that is not falling, in vector order, before

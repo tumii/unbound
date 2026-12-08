@@ -327,7 +327,8 @@ struct YawStep {
 ///      bearing being `yawToQuantum(atan2(dy, dx))` of `centre - emitter`, or nullopt (the rate
 ///      decays) without a target. `aim_pitch` snaps to `pitchToQuantum(asin(dz / distance))` of the
 ///      target (so within `+/- k_pitch_quarter_turn_units`), unchanged without a target.
-///   4. Mark: the ray along `markerAimDirection(next)` (the turned barrel); `next.marked_agent` is
+///   4. Mark: the ray along `markerAimDirection(next)` (the turned emitter's aim);
+///   `next.marked_agent` is
 ///      its `agent_id` when that agent is in `agents`, has `vitals.armor > 0` and
 ///      `vitals.spawn_hold_remaining_ns == 0`, and `hostileToDeployable(agent, turret)`, else
 ///      nullopt (a dead agent or one in spawn hold is never marked, like step 1's candidates). So a

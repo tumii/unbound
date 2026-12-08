@@ -34,7 +34,6 @@
 #include "src/unbound/render/suit_model.hpp"
 #include "src/unbound/render/tube_path.hpp"
 #include "src/unbound/render/tube_skin.hpp"
-#include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/protector.hpp"
@@ -62,13 +61,12 @@ namespace unbound::render {
 /// \brief The protector turret's drawn dome radius: `weapon::Protector::radius`, the number the
 ///   physics solid uses.
 inline constexpr double k_protector_dome_radius_mm =
-    toMillimetersF64(extension<weapon::Protector>(weapon::WeaponType::k_protector)->radius);
+    toMillimetersF64(weapon::k_protector_spec.radius);
 
 /// \brief Half the protector's drawn tower height (`weapon::Protector::tower_height / 2`); the
 ///   dome sits above the tower, centred on the turret's centre.
 inline constexpr double k_turret_tower_half_height_mm =
-    toMillimetersF64(extension<weapon::Protector>(weapon::WeaponType::k_protector)->tower_height) *
-    0.5;
+    toMillimetersF64(weapon::k_protector_spec.tower_height) * 0.5;
 
 /// \brief The protector barrel's drawn radius. Thick enough to read at 20-30 m; presentation
 ///   only, not tied to the muzzle spawn point `weapon::Protector::muzzle` uses for the round.
@@ -919,8 +917,9 @@ struct ShieldShellBox {
 ///   protector, whose shell is a capsule).
 /// \pre `deployable.spawn.kind != DeployableKind::k_protector_turret`.
 /// \detail With `h = deployable.spawn.half_extents` (mm) and `i =
-///   k_deployable_shield_shell_inflate_mm`: for `k_box` and `k_mine`, centre
-///   `deployable.live.center` and half extents `(h.x + i, h.y + i, h.z + i)` (as drawn before).
+///   k_deployable_shield_shell_inflate_mm` (`i > 0`): for `k_box` and `k_mine`, centre
+///   `deployable.live.center` and half extents `(h.x + i, h.y + i, h.z + i)`, so the solid lies
+///   strictly inside the shell.
 ///   For `k_marker_turret`, with `r = k_marker_emitter_radius_mm`: centre `deployable.live.center
 ///   + (0, 0, r)` and half extents `(h.x + i, h.y + i, h.z + r + i)`, so the shell's bottom stays
 ///   `i` below the solid's bottom face and its top is `i` above the top of the emitter ball: the

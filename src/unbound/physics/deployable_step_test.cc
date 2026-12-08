@@ -2410,7 +2410,7 @@ double markerRangeMm() {
     return extension<weapon::Marker>(weapon::WeaponType::k_marker)->range.numerical_value_in(mm);
 }
 
-// A team-1 marker owned by agent 4, standing on the floor at the origin, barrel along +x.
+// A team-1 marker owned by agent 4, standing on the floor at the origin, aiming along +x.
 DeployableState makeMarker(std::uint8_t team = 1) {
     DeployableState m;
     m.spawn.id = 2;
@@ -2454,7 +2454,7 @@ DeployableState stepMarkerUntilMarked(DeployableState turret,
     return turret;
 }
 
-// Steps the whole bound and asserts nothing is ever marked and the barrel never turns.
+// Steps the whole bound and asserts nothing is ever marked and the aim never turns.
 void expectNeverTargets(DeployableState turret, std::vector<PlayerState> const& agents,
                         GameMap const& map) {
     std::uint16_t const yaw0 = turret.live.aim_yaw;
@@ -2525,7 +2525,7 @@ TEST(StepMarkerTest, AnEnemyInSpawnHoldIsIgnored) {
     expectNeverTargets(makeMarker(), {held}, map);
 }
 
-// Step 4's own filter: an enemy the barrel already rests on loses its mark on the tick it dies
+// Step 4's own filter: an enemy the aim already rests on loses its mark on the tick it dies
 // or enters spawn hold, even though the beam still hits it.
 TEST(StepMarkerTest, AnEnemyOnTheBeamIsUnmarkedOnceItsArmorIsZero) {
     GameMap const map = wideFlatFloor();
@@ -2556,7 +2556,7 @@ TEST(StepMarkerTest, TheNearerOfTwoVisibleEnemiesWins) {
 
 TEST(StepMarkerTest, AnEqualDistanceTieGoesToTheLowerAgentId) {
     GameMap const map = wideFlatFloor();
-    // Mirror images about the barrel's own axis, so neither side is favoured by the start yaw.
+    // Mirror images about the aim's own axis, so neither side is favoured by the start yaw.
     std::vector<PlayerState> const agents{markerAgent(7, 2, 0.0, 10'000.0),
                                           markerAgent(3, 2, 0.0, -10'000.0)};
     DeployableState const marked = stepMarkerUntilMarked(makeMarker(), agents, map);
@@ -2591,7 +2591,7 @@ TEST(StepMarkerTest, NoMarkWhileTheBarrelStillTurnsOntoATargetBehindIt) {
 
 TEST(StepMarkerTest, ATeammateBetweenTheBeamAndTheEnemyBlocksTheMark) {
     GameMap const map = wideFlatFloor();
-    // Both on the barrel's own +x axis, the teammate nearer.
+    // Both on the aim's own +x axis, the teammate nearer.
     std::vector<PlayerState> const agents{markerAgent(6, 1, 5'000.0, 0.0),
                                           markerAgent(9, 2, 10'000.0, 0.0)};
     DeployableState turret = makeMarker(1);
@@ -2623,7 +2623,7 @@ TEST(StepMarkerTest, AimPitchStaysWithinTheQuarterTurnClampForANearlyOverheadTar
         turret = stepMarker(turret, agents, map, k_tick);
         ASSERT_LE(std::abs(static_cast<int>(turret.live.aim_pitch)), k_pitch_quarter_turn_units);
     }
-    EXPECT_GT(turret.live.aim_pitch, 0) << "an overhead target pitches the barrel up";
+    EXPECT_GT(turret.live.aim_pitch, 0) << "an overhead target pitches the aim up";
 }
 
 TEST(StepMarkerTest, YawRateNeverExceedsTheMarkersTurnRateLimit) {
@@ -2640,8 +2640,8 @@ TEST(StepMarkerTest, YawRateNeverExceedsTheMarkersTurnRateLimit) {
 
 // --- stepMarker: tracked_agent ---
 
-// Step 2 sets tracked_agent to the target on the first tick, before the barrel has turned (the
-// enemy is off the barrel, so it is not yet marked).
+// Step 2 sets tracked_agent to the target on the first tick, before the aim has turned (the
+// enemy is off the aim, so it is not yet marked).
 TEST(StepMarkerTrackedTest, TrackedAgentIsTheNearestVisibleHostileFromTheFirstTick) {
     GameMap const map = wideFlatFloor();
     std::vector<PlayerState> const agents{markerAgent(3, 2, 0.0, 20'000.0),
