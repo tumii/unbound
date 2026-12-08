@@ -16,6 +16,7 @@
 
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/body_motion_drive.hpp"
+#include "src/unbound/animation/buckler_pose.hpp"
 #include "src/unbound/animation/hand_pose.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/thruster_clearance.hpp"
@@ -706,14 +707,28 @@ void addSpeedLance(unbound::render3d::EntityRenderer& entity_renderer,
 ///   a third of the largest step between two anchors.
 [[nodiscard]] float bucklerViewDomeBandAlpha(std::array<SDL_FColor, 4> const& palette, int band);
 
+/// \brief One buckler half-orb as `addTranslucentHemisphere(shell.center, shell.pole,
+///   shell.radius (mm), palette, glow, rim_exponent)` draws it.
+struct BucklerHemisphereDraw {
+    unbound::BucklerShell shell;
+    std::array<SDL_FColor, 4> palette{};
+    float glow = 0.0f;
+    float rim_exponent = 0.0f;
+};
+
 /// \brief `state`'s projector shell over its raised left fist: with `S =
 ///   bucklerProjectorShell(state, humanArmPoses(state, aim, now, motion, presentation).left,
-///   now)` (animation/buckler_pose.hpp), nothing when it is `nullopt`, else
-///   `addTranslucentHemisphere(S.center, S.pole, S.radius (mm),
-///   bucklerProjectorPalette(effect_color))`, without glow: a tinted bubble the fist shows
-///   through. Grows over the setup with the shell's radius. From state alone, so a joined client
-///   draws a remote buckler identically.
-/// \todo ISSUE 26-11-19-04 Buckler dome and projector draws have no GPU-free test seam
+///   now)` (animation/buckler_pose.hpp), `nullopt` when it is `nullopt`, else `{S,
+///   bucklerProjectorPalette(effect_color), 0, 0}`: no glow, no rim, a tinted bubble the fist
+///   shows through. Grows over the setup with the shell's radius. From state alone, so a joined
+///   client draws a remote buckler identically. Pure.
+[[nodiscard]] std::optional<BucklerHemisphereDraw> bucklerProjectorDraw(
+    unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
+    unbound::TickPoint now, unbound::WeaponAim const& aim, SDL_FColor effect_color,
+    unbound::BodyMotion const& motion);
+
+/// \brief Draws `bucklerProjectorDraw(state, presentation, now, aim, effect_color, motion)` with
+///   `addTranslucentHemisphere` when it is set; nothing otherwise.
 void addBucklerProjector(unbound::render3d::EntityRenderer& entity_renderer,
                          unbound::PlayerState const& state,
                          unbound::AgentPresentation const& presentation, unbound::TickPoint now,
@@ -723,18 +738,23 @@ void addBucklerProjector(unbound::render3d::EntityRenderer& entity_renderer,
 /// \brief `state`'s dome as others see it. With `D = bucklerDomeShell(state, now)`,
 ///   `f = bucklerFlash(presentation, now)` and `b = bucklerBreakFlash(presentation, now)`
 ///   (render/buckler_flash.hpp):
-///   - when `D` is set: `addTranslucentHemisphere(D.center, D.pole, D.radius (mm),
-///     bucklerDomePalette(effect_color, D.open, f), bucklerDomeGlow(D.open, f),
-///     k_glow_buckler_rim_exponent)`. That is the half dome the block covers, fading in over the
-///     setup, a thin unbloomed rim at its edge, flaring for `k_buckler_flash_duration_ns` after a
-///     block;
-///   - when `D` is `nullopt` and `b > 0`: with `F = bucklerFullDomeShell(state)`,
-///     `addTranslucentHemisphere(F.center, F.pole, F.radius (mm), bucklerBreakPalette(
-///     effect_color, b), bucklerBreakGlow(b), k_glow_buckler_rim_exponent)`. That is the broken
-///     dome's bright pop, fading to nothing over `k_buckler_break_flash_duration_ns`;
-///   - otherwise nothing.
+///   - when `D` is set: `{D, bucklerDomePalette(effect_color, D.open, f), bucklerDomeGlow(D.open,
+///     f), k_glow_buckler_rim_exponent}`. That is the half dome the block covers, fading in over
+///     the setup, a thin unbloomed rim at its edge, flaring for `k_buckler_flash_duration_ns` after
+///     a block;
+///   - when `D` is `nullopt` and `b > 0`: `{bucklerFullDomeShell(state),
+///     bucklerBreakPalette(effect_color, b), bucklerBreakGlow(b), k_glow_buckler_rim_exponent}`.
+///     That is the broken dome's bright pop, fading to nothing over
+///     `k_buckler_break_flash_duration_ns`;
+///   - otherwise `nullopt`.
 /// \detail The dome's centre is `bucklerCentreMm` and its pole `aimDirFromViewAngles` (committed
-///   look; the ego is passed on the frame's look).
+///   look; the ego is passed on the frame's look). Pure.
+[[nodiscard]] std::optional<BucklerHemisphereDraw> bucklerDomeDraw(
+    unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
+    unbound::TickPoint now, SDL_FColor effect_color);
+
+/// \brief Draws `bucklerDomeDraw(state, presentation, now, effect_color)` with
+///   `addTranslucentHemisphere` when it is set; nothing otherwise.
 void addBucklerDome(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state,
                     unbound::AgentPresentation const& presentation, unbound::TickPoint now,
@@ -774,7 +794,8 @@ void addBucklerViewDome(unbound::render3d::EntityRenderer& entity_renderer,
 ///     (k_protector), k_marker_turret (k_marker) or k_mine (payload weapon::payload, not
 ///     hovering), its own half extents and full hit points, in a frame at `prop.center_mm`
 ///     in coursePropEnvelope(prop, now_ns)'s turning frame with the deployable's own half
-///     extents in place of the envelope's (the turret aimed along its forward), both owner colours
+///     extents `(x, y, z)` as `(x, z, y)` in place of the envelope's (`z` along the frame's up;
+///     the turret aimed along its forward), both owner colours
 ///     k_course_prop_outline_color;
 ///   - k_none: nothing.
 ///   Then every bar of coursePropOutline(prop) as an opaque box in k_course_prop_outline_color
@@ -812,9 +833,7 @@ struct RoundedBoxSolids {
 ///   back (`drawnWeaponParts` is `weaponPartPoses` except the swung shock baton, which comes back
 ///   as a rod and a thicker head, see `animation/baton_parts.hpp`; `k_box` parts via
 ///   `addOrientedBox`, `k_cylinder` parts via `addOrientedCylinder(center, forward, half_extents.x,
-///   half_extents.z, colour)`, `k_frustum` parts via `addOrientedFrustum(center - forward *
-///   half_extents.z, center + forward * half_extents.z, half_extents.y, half_extents.x, colour)`:
-///   rear radius at the rear end, front radius at the front end), plus
+///   half_extents.z, colour)`), plus
 ///   every part of `looseReloadParts(state, aim, now)` in the colour of the weapon being
 ///   reloaded, `color_for_weapon(state.spawn.loadout.weapons[state.live.slots.current])`;
 ///   while it is not empty,
@@ -960,9 +979,11 @@ struct ShieldShellBox {
 ///     `aimDirFromYawPitch(aim_yaw, aim_pitch)` in `weaponColor(k_chaingun_s)`.
 ///   The placed-deployable pass passes the deployable's own centre, its yaw axes (`forward =
 ///   (cos yaw, sin yaw, 0)`, `right = (-sin yaw, cos yaw, 0)`), world up and its `half_extents`
-///   as they are, so it draws exactly the calls it always drew; the shield shell is not part of
-///   the model (the placed pass draws it).
+///   `(x, y, z)` (`z` vertical) as `frame.half_extents = (x, z, y)` along (right, up, forward), as
+///   `heldPlaceablePose` does, so a placed box or marker stands as the held one does; the shield
+///   shell is not part of the model (the placed pass draws it).
 /// \pre `frame`'s axes unit and mutually orthogonal.
+/// \todo ISSUE 26-09-07-03 Fix held/placed marker and protector deployable look
 void addDeployableModel(unbound::render3d::EntityRenderer& entity_renderer,
                         unbound::DeployableState const& deployable,
                         unbound::WeaponBoxPose const& frame, std::int64_t now_ns,

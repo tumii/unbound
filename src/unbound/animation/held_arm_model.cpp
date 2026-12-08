@@ -178,7 +178,7 @@ double boxSignedDistanceMm(WeaponBoxPose const& box, Vec3<double> const& half_mm
 }
 
 /// \brief A gun part as the box the arm-gun check measures against: its pose and half extents
-///   (mm), a cylinder's or frustum's radial extents both the larger of its `x` and `y`.
+///   (mm), a cylinder's radial extents both the larger of its `x` and `y`.
 struct GunBox {
     WeaponBoxPose pose;
     Vec3<double> half_mm;

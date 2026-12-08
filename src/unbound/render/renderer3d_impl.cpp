@@ -1692,8 +1692,8 @@ class Renderer3d final : public Renderer {
                     unbound::Vec3<double>{-std::sin(yaw_rad), std::cos(yaw_rad), 0.0},
                     unbound::Vec3<double>{0.0, 0.0, 1.0},
                     unbound::Vec3<Length>{deployable.spawn.half_extents.x,
-                                          deployable.spawn.half_extents.y,
-                                          deployable.spawn.half_extents.z}};
+                                          deployable.spawn.half_extents.z,
+                                          deployable.spawn.half_extents.y}};
                 RenderAgentColors const owner =
                     sceneAgentColors(s, palette, deployable.spawn.owner, deployable.spawn.team_id);
                 beginPropLighting();

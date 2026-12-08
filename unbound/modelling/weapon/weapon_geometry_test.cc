@@ -1542,8 +1542,7 @@ TEST(WeaponPartTest, CornerRadiusIsPositiveAndFitsExactlyOnRoundedBoxes) {
 
 TEST(WeaponPartTest, CheckersSeeARoundedBoxAsABox) {
     EXPECT_EQ(checkedShape(WeaponPartShape::k_rounded_box), WeaponPartShape::k_box);
-    for (WeaponPartShape const s :
-         {WeaponPartShape::k_box, WeaponPartShape::k_cylinder, WeaponPartShape::k_frustum}) {
+    for (WeaponPartShape const s : {WeaponPartShape::k_box, WeaponPartShape::k_cylinder}) {
         EXPECT_EQ(checkedShape(s), s);
     }
 }

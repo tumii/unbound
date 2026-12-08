@@ -3299,9 +3299,9 @@ TEST(SpawnFiredProjectileTest, SetsWeaponFieldToTheCurrentlyEquippedWeapon) {
     EXPECT_EQ(fired.spawn.weapon, weapon::WeaponType::k_chaingun_s);
 }
 
-// spawnFiredProjectile's own doc comment: for a k_launcher_grenade-kind row, the thumper spawns
-// k_impact/k_impulse specifically -- unlike every other k_launcher_grenade-kind row (a grenade
-// launcher), which spawns k_bouncy/k_impulse (every fired grenade round is kinetic).
+// spawnFiredProjectile's doc: the round's body, behavior and payload are the fired weapon's row.
+// The thumper's row (weapons.hpp) is k_launcher_grenade/k_impact/k_impulse -- unlike every other
+// k_launcher_grenade-kind row (a grenade launcher), which is k_bouncy/k_impulse.
 TEST(SpawnFiredProjectileTest, ThumperSpawnsImpactKineticChassisAndPayload) {
     PlayerState state = freshAgent();
     state.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
