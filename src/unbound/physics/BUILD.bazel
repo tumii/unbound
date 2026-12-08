@@ -253,6 +253,7 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        ":explosion_cover",
         ":solid_set",
         ":flag_line",
         ":melee_line",
