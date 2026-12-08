@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "src/unbound/physics/constants.hpp"
+#include "src/unbound/physics/explosion_cover.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/flag_step.hpp"
 #include "src/unbound/physics/grapple.hpp"
@@ -244,6 +245,15 @@ double segmentDistance(Vec3<double> const& p0, Vec3<double> const& p1, Vec3<doub
 double pointSegmentDistance(Vec3<double> const& point, Vec3<double> const& a,
                             Vec3<double> const& b) {
     return segmentDistance(point, point, a, b);
+}
+
+/// \brief The point of the segment a->b nearest to `point` (a when a == b).
+Vec3<double> nearestSegmentPoint(Vec3<double> const& point, Vec3<double> const& a,
+                                 Vec3<double> const& b) {
+    Vec3<double> const d = b - a;
+    double const len2 = dot(d, d);
+    if (len2 <= 1e-12) return a;
+    return a + d * std::clamp(dot(point - a, d) / len2, 0.0, 1.0);
 }
 
 /// \brief The best-holding insertion solve of a `kind` pivot on feature `feature` of
@@ -869,9 +879,11 @@ void cutRopesByDamage(WorldState* next, GameMap const& map) {
                 continue;
             }
             Vec3<double> const centre = toMm(explosion.position);
-            if (touchesPath(path, centre, centre,
-                            explosionRadius(explosion).numerical_value_in(mm))) {
-                cut = true;
+            double const radius_mm = explosionRadius(explosion).numerical_value_in(mm);
+            for (std::size_t i = 0; i + 1 < path.points_mm.size() && !cut; ++i) {
+                Vec3<double> const q =
+                    nearestSegmentPoint(centre, path.points_mm[i], path.points_mm[i + 1]);
+                cut = length(q - centre) < radius_mm && blastLineClear(map, centre, q);
             }
         }
         if (cut) clearRopeWithArmFloor(owner);
