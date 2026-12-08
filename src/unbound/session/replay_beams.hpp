@@ -3,7 +3,6 @@
 #pragma once
 
 #include <cstdint>
-#include <set>
 #include <span>
 #include <unordered_map>
 #include <vector>
@@ -37,11 +36,16 @@ class ReplayBeamQueue {
     ///   not remembered. Queued rounds keep their queue order.
     void addEvents(std::span<NetGameEvent const> events, std::span<PlayerState const> agents);
     /// \brief Remembers the `spawn.id` of every projectile in `world.projectiles` as held by a
-    /// world.
+    ///   world, seen last at `world.tick`.
     void noteWorld(WorldState const& world);
-    /// \brief Removes every queued round with `end_tick <= tick` and returns those whose id
-    ///   `noteWorld` never saw, in queue order. Rounds whose id was seen are dropped, because the
-    ///   ledger already observes them. Rounds with a later end_tick stay queued.
+    /// \brief Removes every queued round with `end_tick <= tick` and returns those whose id is not
+    ///   a remembered seen id, in queue order. Rounds whose id was seen are
+    ///   dropped, because the ledger already observes them. Rounds with a later end_tick stay
+    ///   queued.
+    /// \detail Then forgets, so memory stays bounded over a long replay: every seen id last seen
+    ///   more than k_trail_history_retention_ns before `tick` that no still-queued round has, and
+    ///   every remembered fire whose tick lies more than k_trail_history_retention_ns before `tick`
+    ///   (its end event never came).
     [[nodiscard]] std::vector<EndedRound> takeDue(TickPoint tick);
     /// \brief Forgets remembered fires, queued rounds and seen ids, as if default-constructed.
     void reset();
@@ -49,8 +53,7 @@ class ReplayBeamQueue {
    private:
     std::unordered_map<std::uint64_t, NetGameEvent> m_fires;
     std::vector<EndedRound> m_queued;
-    // ISSUE 26-12-07-19 ReplayBeamQueue's seen ids and unmatched fires grow until a reset
-    std::set<std::uint64_t> m_seen;
+    std::unordered_map<std::uint64_t, TickPoint> m_seen;
 };
 
 }  // namespace unbound

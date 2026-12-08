@@ -262,5 +262,77 @@ TEST(ReplayBeamQueueTest, SecondFireWithTheSameIdReplacesTheFirst) {
     expectRound(due[0], 7, at(50, 60, 70), 11, at(400, 5, 6), 12, 3, 2);
 }
 
+constexpr std::int64_t k_retention_ticks = k_trail_history_retention_ns / k_physics_tick_ns;
+
+WorldState worldHoldingAt(std::uint64_t id, std::int64_t tick) {
+    WorldState w = worldHolding(id);
+    w.tick = tickAt(tick);
+    return w;
+}
+
+TEST(ReplayBeamQueueTest, ASeenIdIsForgottenOnceItWasLastSeenLongerThanTheRetentionAgo) {
+    ReplayBeamQueue q;
+    q.noteWorld(worldHoldingAt(7, 10));
+    std::int64_t const later = 10 + k_retention_ticks + 1;
+    EXPECT_TRUE(q.takeDue(tickAt(later)).empty());
+    std::vector<NetGameEvent> const batch{fire(7, later, at(0, 0, 0)),
+                                          end(7, later + 2, at(1, 0, 0))};
+    q.addEvents(batch, {});
+    EXPECT_EQ(q.takeDue(tickAt(later + 2)).size(), 1u);
+}
+
+TEST(ReplayBeamQueueTest, ASeenIdWithinTheRetentionStillDropsItsRound) {
+    ReplayBeamQueue q;
+    q.noteWorld(worldHoldingAt(7, 10));
+    std::int64_t const later = 10 + k_retention_ticks;
+    EXPECT_TRUE(q.takeDue(tickAt(later)).empty());
+    std::vector<NetGameEvent> const batch{fire(7, 9, at(0, 0, 0)), end(7, later, at(1, 0, 0))};
+    q.addEvents(batch, {});
+    EXPECT_TRUE(q.takeDue(tickAt(later)).empty());
+}
+
+TEST(ReplayBeamQueueTest, RenotingAnIdRefreshesItsLastSeenTick) {
+    ReplayBeamQueue q;
+    q.noteWorld(worldHoldingAt(7, 10));
+    q.noteWorld(worldHoldingAt(7, 10 + k_retention_ticks));
+    std::int64_t const later = 10 + k_retention_ticks + 1;
+    EXPECT_TRUE(q.takeDue(tickAt(later)).empty());
+    std::vector<NetGameEvent> const batch{fire(7, 9, at(0, 0, 0)), end(7, later, at(1, 0, 0))};
+    q.addEvents(batch, {});
+    EXPECT_TRUE(q.takeDue(tickAt(later)).empty());
+}
+
+TEST(ReplayBeamQueueTest, ASeenIdIsKeptWhileAQueuedRoundHasIt) {
+    ReplayBeamQueue q;
+    std::int64_t const end_tick = 10 + (3 * k_retention_ticks);
+    std::vector<NetGameEvent> const batch{fire(7, 10, at(0, 0, 0)), end(7, end_tick, at(1, 0, 0))};
+    q.addEvents(batch, {});
+    q.noteWorld(worldHoldingAt(7, 10));
+    EXPECT_TRUE(q.takeDue(tickAt(10 + (2 * k_retention_ticks))).empty());
+    EXPECT_TRUE(q.takeDue(tickAt(end_tick)).empty()) << "the ledger already observed this round";
+}
+
+TEST(ReplayBeamQueueTest, AFireWhoseEndNeverCameIsForgottenAfterTheRetention) {
+    ReplayBeamQueue q;
+    std::vector<NetGameEvent> const fires{fire(7, 10, at(0, 0, 0))};
+    q.addEvents(fires, {});
+    std::int64_t const later = 10 + k_retention_ticks + 1;
+    EXPECT_TRUE(q.takeDue(tickAt(later)).empty());
+    std::vector<NetGameEvent> const ends{end(7, later, at(1, 0, 0))};
+    q.addEvents(ends, {});
+    EXPECT_TRUE(q.takeDue(tickAt(later)).empty());
+}
+
+TEST(ReplayBeamQueueTest, AFireWithinTheRetentionStillMatchesItsEnd) {
+    ReplayBeamQueue q;
+    std::vector<NetGameEvent> const fires{fire(7, 10, at(0, 0, 0))};
+    q.addEvents(fires, {});
+    std::int64_t const later = 10 + k_retention_ticks;
+    EXPECT_TRUE(q.takeDue(tickAt(later)).empty());
+    std::vector<NetGameEvent> const ends{end(7, later, at(1, 0, 0))};
+    q.addEvents(ends, {});
+    EXPECT_EQ(q.takeDue(tickAt(later)).size(), 1u);
+}
+
 }  // namespace
 }  // namespace unbound

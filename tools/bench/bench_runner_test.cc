@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -30,6 +31,8 @@
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/profile/capture_json.hpp"
 #include "unbound/profile/thread_profile.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/world.hpp"
 
 namespace unbound::bench {
 namespace {
@@ -190,6 +193,28 @@ replay::DecodedReplay recordedReplay(replay::Role role, std::optional<std::uint6
     return replay::decodeReplay(bytes);
 }
 
+// A non-ego agent id every world `recordedReplay` records holds, stepping the same scene (0 when
+// there is none).
+std::uint64_t agentIdInEveryRecordedWorld() {
+    tools::SceneScript const script = threeAgents();
+    tools::SceneSetup const setup = tools::buildSceneSetup(script, flatFloor(), GameConfig{});
+    WorldState world = setup.world;
+    std::vector<std::uint64_t> ids;
+    for (PlayerState const& agent : world.agents) {
+        if (agent.spawn.agent_id != k_ego_agent_id) ids.push_back(agent.spawn.agent_id);
+    }
+    for (std::int64_t tick = 1; tick < k_replay_ticks; ++tick) {
+        world = stepWorld(world, tools::sceneInputsForTick(script, world, tick), setup.map);
+        std::erase_if(ids, [&](std::uint64_t const id) {
+            return std::ranges::none_of(world.agents, [id](PlayerState const& agent) {
+                return agent.spawn.agent_id == id;
+            });
+        });
+    }
+    EXPECT_FALSE(ids.empty()) << "no agent lives through every recorded tick";
+    return ids.empty() ? 0 : ids.front();
+}
+
 std::size_t simFrames(BenchResult const& r) { return r.threads.at(0).frames.size(); }
 std::size_t mainFrames(BenchResult const& r) { return r.threads.at(1).frames.size(); }
 
@@ -247,11 +272,14 @@ TEST(RunReplayBenchTest, ViewerPayloadThatIsNotEightBytesIsIgnored) {
 
 TEST(RunReplayBenchTest, EightByteViewerPayloadNamesTheAgent) {
     replay::DecodedReplay file = recordedReplay(replay::Role::k_client, 0);
+    std::uint64_t const agent_id = agentIdInEveryRecordedWorld();
+    ASSERT_NE(agent_id, 0u);
     for (replay::Record& record : file.records) {
         if (record.kind == replay::RecordKind::k_viewer) {
-            // Little-endian u64 agent id 1, an agent of every world.
             record.payload.assign(8, std::byte{0});
-            record.payload[0] = std::byte{1};
+            for (std::size_t byte = 0; byte < 8; ++byte) {
+                record.payload[byte] = static_cast<std::byte>((agent_id >> (8 * byte)) & 0xffU);
+            }
         }
     }
     BenchResult const r = runReplayBench(file, flatFloor(), ReplayBenchOptions{});

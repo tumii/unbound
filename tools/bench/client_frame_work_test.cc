@@ -21,9 +21,11 @@
 #include "tools/scene_viewer/scene_runner.hpp"
 #include "tools/scene_viewer/scene_script.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/game/game_mode.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/wrist_laser.hpp"
 #include "unbound/profile/thread_profile.hpp"
+#include "unbound/state/agent.hpp"
 
 namespace unbound::bench {
 namespace {
@@ -133,6 +135,21 @@ TEST_F(ClientFrameWorkTest, RepeatedRunsAtOneTickDoNotStepTheKnowledge) {
     }
     EXPECT_EQ(work.knowledge().steps(), steps);
     EXPECT_NE(work.knowledge().held(), nullptr);
+}
+
+TEST_F(ClientFrameWorkTest, RunsWhoseTeamHasNoSideLeaveTheKnowledgeWorkerUntouched) {
+    SteppedScene s = steppedScene({"--agent", "x=5000,team=2"}, 5);
+    auto const viewer = std::ranges::find_if(
+        s.world.agents, [](PlayerState const& agent) { return agent.spawn.agent_id == 0; });
+    ASSERT_NE(viewer, s.world.agents.end());
+    viewer->spawn.team_id = k_spectator_team;
+    ClientFrameWork work;
+    for (int i = 0; i < 3; ++i) {
+        (void)work.run(s.world, nullptr, 0, PlayerControls{}, s.map);
+        work.settle();
+    }
+    EXPECT_EQ(work.knowledge().held(), nullptr);
+    EXPECT_EQ(work.knowledge().steps(), 0u);
 }
 
 TEST_F(ClientFrameWorkTest, KnowledgeStepsOnceAPeriodHasPassed) {

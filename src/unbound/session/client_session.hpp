@@ -136,7 +136,8 @@ namespace unbound {
 ///   `profile` (nullable): when non-null, installed on this thread until it returns; each loop
 ///   iteration is one frame ending before the pacing sleep, holding the scopes `session.receive`
 ///   (the receive loop with its snapshot applies), `session.client_predict` (the predict step),
-///   `session.publish` (from there through the view publish). Its live(k_live_window_ns,
+///   `session.profile` (the live-profile refresh), `session.publish` (from there through the view
+///   publish). Its live(k_live_window_ns,
 ///   k_live_history_frames) goes to SessionView::session_profile after the first frame and then
 ///   whenever k_live_publish_period_ns of wall time have passed since the last publish. Null: no
 ///   profiling, session_profile stays null.

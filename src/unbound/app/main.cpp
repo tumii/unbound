@@ -2229,11 +2229,13 @@ int main(int argc, char** argv) {
         out.frame.overlays.match = match_view;
 
         // 7. The HUD state and the scene from the shell's frame, then the draw.
+        phase.emplace("main.profile");
+        std::shared_ptr<unbound::profile::LiveProfile const> main_live_profile =
+            main_profile_publisher.refresh(&main_profile, unbound::profile::nowNs());
         phase.emplace("main.scene");
         unbound::HudState hud_state =
             unbound::app::buildHudState(unbound::app::hudStateInputFrom(*view, out.frame.hud));
-        hud_state.main_profile =
-            main_profile_publisher.refresh(&main_profile, unbound::profile::nowNs());
+        hud_state.main_profile = std::move(main_live_profile);
         // A capture or a hidden spectator HUD draws no build stamp and no follow announcement.
         if (capture_mode || out.frame.hud_hidden) {
             hud_state.follow_announcement.reset();

@@ -12,6 +12,7 @@
 #include <deque>
 #include <exception>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <thread>
@@ -1174,6 +1175,11 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 link.send(std::move(outgoing));
             }
         }
+        std::shared_ptr<profile::LiveProfile const> live_profile;
+        {
+            profile::Scope const profile_scope("session.profile");
+            live_profile = profile_publisher.refresh(profile, profile::nowNs());
+        }
         std::optional<profile::Scope> publish_scope;
         publish_scope.emplace("session.publish");
         replay.clientOwnTick(own_controls, own_actions);
@@ -1268,7 +1274,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
 
         // The tick's one atomic publish (see runPhysicsThread's identical tail comment): the live
         // view, or the rewind buffer's while spooled.
-        session_view.setSessionProfile(profile_publisher.refresh(profile, profile::nowNs()));
+        session_view.setSessionProfile(std::move(live_profile));
         publishLiveOrSpooled(&spool, replay, playback_commands, killcam_requests, release_requested,
                              &session_view, std::move(live_scene), session_view_buffer, sound_queue,
                              scene_queue);

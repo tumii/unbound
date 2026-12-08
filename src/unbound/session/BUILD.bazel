@@ -222,6 +222,39 @@ cc_test(
     ],
 )
 
+# What local play publishes for the ego's own admitted, rate-limited or refused voice call.
+cc_library(
+    name = "local_voice",
+    srcs = ["local_voice.cpp"],
+    hdrs = ["local_voice.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":voice_feed",
+        "//src/unbound/audio:sound_types",
+        "//src/unbound/server:game_server",
+        "//src/unbound/world:chat",
+        "//unbound/game:voice_line",
+        "//unbound/state:agent",
+    ],
+)
+
+cc_test(
+    name = "local_voice_test",
+    srcs = ["local_voice_test.cc"],
+    deps = [
+        ":local_voice",
+        "//src/unbound/audio:sound_types",
+        "//src/unbound/server:game_server",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/ui:voice_menu",
+        "//src/unbound/world:chat",
+        "//unbound/game:voice_line",
+        "//unbound/state:agent",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Smoke: a CTF host routes a capper's exit call to its teammate as the filled chat text and
 # drops the same call from the offense.
 cc_test(
@@ -254,6 +287,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/net:game_events",
+        "//unbound/common:units",
         "//unbound/common:weapon",
         "//unbound/state:agent",
         "//unbound/state:ended_round",
@@ -1069,6 +1103,7 @@ cc_library(
         ":session_sounds",
         ":correction_smoother",
         ":local_commands",
+        ":local_voice",
         ":session_agent",
         ":session_feed",
         ":command_rules",
@@ -1085,7 +1120,6 @@ cc_library(
         ":session_view",
         ":sound_feed",
         "//src/unbound/tutorial:channels",
-        ":voice_feed",
         "//src/unbound/audio:sound_queue",
         "//src/unbound/client:game_client",
         "//src/unbound/net",
@@ -1162,6 +1196,7 @@ cc_test(
         "//src/unbound/rules:spawn_state",
         "//src/unbound/shell:session_datums",
         "//src/unbound/tutorial:course",
+        "//src/unbound/world:chat",
         "//src/unbound/world:map_data",
         "//unbound/common:suit",
         "//unbound/common:types",
