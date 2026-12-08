@@ -1,7 +1,0 @@
-map improvements: stalactite "capability" (stated for bottom side, to be point mirrored to top)
-    - left curved ramp shall go from left part of back gangway and turn smoothly to the central plateau, no backwards gangway left anymore. the wall behind the curved ramp shall slope up raggedly, but not too steeply. the ground in front of it /on the inside of the curve is the typical rounded pits.
-    - on the back wall, behind the bastion, there shall be a short (maybe 5m depth) wedge formed by the cave wall that points towards the flag (could be used to redirect oneself towards the flag from a sidewards motion.)
-    - the central plateau may decrease in radius by 10 percent, adapt the number of stones accordingly. Also: there may be gaps between the stones that are traversable, randomize their distance and size a bit more, so they do not form the circle so perfectly -- should still be recognizable as a stone circle, but not as "perfect".
-
-Further, create a scaled down version of the improved map (stalactite_s) that has 2/3 of the width/length and height.
-The elements have the same size (so the gangways, ramps etc. have the same width, but the switchback has less turns), the central plateau is scaled down in size. The bowl keep the same size, just get fewer.
