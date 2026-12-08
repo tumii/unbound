@@ -925,10 +925,10 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     // \detail While `isOvercharged(snap)` (the WHOLE overcharge duration, not just the blinking
     // indicator's own ON windows -- steady, so "the arm is dead" reads for the full second), every
     // pip/bar and the railgun's active-slot outline that would otherwise draw in the item's own
-    // colour draw in the same dim grey a
-    // crossed-out (already-placed) mine pip uses instead -- the blinking cyan `drawOverchargePulse`
-    // overlay then reads as a clear, high-contrast accent against a deliberately desaturated row,
-    // rather than competing with an already-saturated item colour for the same hue.
+    // colour draw in the same dim grey a crossed-out (already-placed) mine pip uses instead -- the
+    // blinking cyan `drawOverchargePulse` overlay then reads as a clear, high-contrast accent
+    // against a deliberately desaturated row, rather than competing with an already-saturated item
+    // colour for the same hue.
     // ISSUE 26-09-04-00 Fix arm-row and weapon pip-row HUD gaps and nits
     // ISSUE 26-09-20-07 Make overcharge HUD cues consistent (arm row, 2D border)
     auto const draw_arm_row = [&](std::size_t row_index) {
