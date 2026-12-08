@@ -296,6 +296,43 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessAfterATeamPickAloneInDue
     EXPECT_FALSE(view.has_body) << "a team pick alone must not skip loadout and spawn-point";
 }
 
+// The offline session's join starts the ego on the spectator team: in a team mode, with no team
+// request ever sent, the published view reports k_spectator_team and no body.
+TEST(JoinFunnelBypassRegressionTest, LocalPlayStartsTheEgoOnTheSpectatorTeamInATeamMode) {
+    GameMap const map = makeFlatMap();
+    PlayerState const initial_state =
+        makeSpawnState(map, 0.0, 0.0, defaultLoadout(suit::SuitType::k_light), 0 * ns);
+    Slice const slice;
+    ModeRules const tdm = rulesFor(ModeKind::k_tdm);
+
+    LatchedInputBuffer input_buffer;
+    SnapshotBuffer<SessionView> session_view_buffer;
+    SnapshotBuffer<RespawnRequest> respawn_buffer;
+    SnapshotBuffer<IdentityRequest> identity_buffer;
+    SnapshotBuffer<ConstraintRequest> constraint_buffer;
+    SnapshotBuffer<TeamRequest> team_buffer;
+    SnapshotBuffer<SuicideRequest> suicide_buffer;
+    SnapshotBuffer<ChatRequest> chat_buffer;
+    SoundQueue sound_queue;
+    SoundSceneQueue scene_queue;
+    PlayerIdentity const identity;
+
+    {
+        std::jthread physics(runPhysicsThread, &input_buffer, &session_view_buffer, &respawn_buffer,
+                             &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer,
+                             &chat_buffer, &sound_queue, &scene_queue, &map, std::string("test"),
+                             initial_state, slice, identity, tdm, /*ctf_overtime_min=*/0,
+                             /*respawn_delay_s=*/1.0, /*bots=*/0, /*bot_team=*/0,
+                             tutorial::TutorialChannels{}, nullptr,
+                             /*spawn_release_buffer=*/nullptr, nullptr, nullptr, nullptr);
+        std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
+    }  // jthread's destructor requests stop and joins
+
+    LocalPlayerView const view = session_view_buffer.read().local;
+    EXPECT_EQ(view.server_team, k_spectator_team);
+    EXPECT_FALSE(view.has_body);
+}
+
 // Regression for "we still spawn with melee equipped, always": nothing is ever published to
 // input_buffer, mirroring a render
 // thread that has not run a single frame since the spawn -- so the input runPhysicsThread

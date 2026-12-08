@@ -234,6 +234,15 @@ TEST_F(HostCommandsTest, ChangeMapWithTheRunningModeStillReportsAModeChange) {
     EXPECT_EQ(m_mode_rules, rulesForCommandedMode(ModeKind::k_tdm, m_configured_rules, 7));
 }
 
+TEST_F(HostCommandsTest, SetModeCtfRunsTheConfiguredCtfOvertime) {
+    ASSERT_NE(rulesFor(ModeKind::k_ctf).overtime_min, 7) << "setup: 7 is not the ctf default";
+    HostCommandOutcome const o = run(SetModeCommand{.kind = ModeKind::k_ctf});
+    ASSERT_TRUE(o.mode_changed);
+    EXPECT_EQ(m_mode_rules.kind, ModeKind::k_ctf);
+    EXPECT_EQ(m_mode_rules.overtime_min, 7);
+    EXPECT_EQ(m_host.match().rules.overtime_min, 7);
+}
+
 TEST_F(HostCommandsTest, ChangeMapToAnUnknownStemChangesNothingAndTellsTheSender) {
     addBots(2);
     (void)localLines();

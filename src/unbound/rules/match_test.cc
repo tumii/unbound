@@ -89,16 +89,31 @@ std::size_t countEdits(std::vector<WorldEdit> const& edits) {
 // DeployableState, AddDeployable and MatchStep have no operator== (Vec3/Vec3Point have none), so
 // WorldEdit and MatchStep equality are compared field by field here.
 bool sameDeployable(DeployableState const& a, DeployableState const& b) {
-    auto same_point = [](auto const& p, auto const& q) {
+    auto same_xyz = [](auto const& p, auto const& q) {
         return p.x == q.x && p.y == q.y && p.z == q.z;
     };
-    return a.spawn.id == b.spawn.id && a.spawn.owner == b.spawn.owner &&
-           a.spawn.team_id == b.spawn.team_id && a.spawn.kind == b.spawn.kind &&
-           same_point(a.live.center, b.live.center) &&
-           same_point(a.spawn.half_extents, b.spawn.half_extents) && a.spawn.yaw == b.spawn.yaw &&
-           a.spawn.hitpoints_max == b.spawn.hitpoints_max &&
-           a.spawn.shield_max == b.spawn.shield_max && a.live.hitpoints == b.live.hitpoints &&
-           a.live.shield == b.live.shield;
+    DeployableSpawn const& sa = a.spawn;
+    DeployableSpawn const& sb = b.spawn;
+    bool const same_spawn = sa.id == sb.id && sa.owner == sb.owner && sa.team_id == sb.team_id &&
+                            same_xyz(sa.half_extents, sb.half_extents) && sa.yaw == sb.yaw &&
+                            sa.hitpoints_max == sb.hitpoints_max &&
+                            sa.shield_max == sb.shield_max && sa.kind == sb.kind &&
+                            sa.payload == sb.payload && sa.mine_hovers == sb.mine_hovers;
+    DeployableLive const& la = a.live;
+    DeployableLive const& lb = b.live;
+    bool const same_live =
+        same_xyz(la.center, lb.center) && la.hitpoints == lb.hitpoints && la.shield == lb.shield &&
+        la.last_damage == lb.last_damage && la.mine_armed == lb.mine_armed &&
+        la.mine_nearest_mm == lb.mine_nearest_mm &&
+        la.mine_arm_remaining_ns == lb.mine_arm_remaining_ns &&
+        la.mine_armed_at == lb.mine_armed_at && la.mine_alert == lb.mine_alert &&
+        la.aim_yaw == lb.aim_yaw && la.aim_pitch == lb.aim_pitch &&
+        la.aim_yaw_rate == lb.aim_yaw_rate &&
+        la.fire_cooldown_remaining_ns == lb.fire_cooldown_remaining_ns &&
+        la.rounds_fired == lb.rounds_fired && la.burst_remaining == lb.burst_remaining &&
+        la.marked_agent == lb.marked_agent && la.tracked_agent == lb.tracked_agent &&
+        la.falling == lb.falling && same_xyz(la.fall_velocity, lb.fall_velocity);
+    return same_spawn && same_live;
 }
 
 bool sameEdit(WorldEdit const& a, WorldEdit const& b) {
@@ -1206,6 +1221,43 @@ TEST(StepMatchTest, ADecidedSuddenDeathAnnouncesTheMatchEndForTheScorer) {
     EXPECT_EQ(end->subject_agent, 0u);
 }
 
+// Three-team CTF: two captures in one sudden-death tick leave the top two teams tied at the score
+// limit. The tie alone would keep the sudden death running; the score limit ends the match, as a
+// draw.
+TEST(StepMatchTest, TheScoreLimitEndsAThreeTeamSuddenDeathThatStaysTied) {
+    GameMap const map = flatFloor();
+    ModeRules rules = timedCaptureRules(1);
+    rules.team_count = 3;
+    WorldState world = worldAt(atSeconds(0), {body(1, 1), body(2, 2), body(3, 3)});
+    MatchState m = recordTeams(withRules(rules, map, world), {{1, 1}, {2, 2}, {3, 3}}, map, world);
+    m = step(m, {}, map, world).next;
+    ASSERT_EQ(m.phase, MatchPhase::k_live);
+    std::int64_t const below_limit = static_cast<std::int64_t>(rules.score_limit) - 1;
+    for (std::uint8_t team = 1; team <= 3; ++team) m.team_scores[team] = below_limit;
+
+    world.tick = atSeconds(1);
+    MatchStep const sudden = step(m, {}, map, world);
+    ASSERT_EQ(sudden.next.phase, MatchPhase::k_live);
+    ASSERT_EQ(sudden.next.overtime, OvertimeKind::k_sudden_death);
+
+    world.tick = oneTickAfter(world.tick);
+    MatchStep const out = step(
+        sudden.next,
+        flagEvents(
+            {FlagEvent{
+                 .kind = FlagEventKind::k_captured, .agent = 1, .flag_team = 3, .agent_team = 1},
+             FlagEvent{
+                 .kind = FlagEventKind::k_captured, .agent = 2, .flag_team = 3, .agent_team = 2}}),
+        map, world);
+    ASSERT_EQ(out.next.team_scores[1], static_cast<std::int64_t>(rules.score_limit));
+    ASSERT_EQ(out.next.team_scores[2], static_cast<std::int64_t>(rules.score_limit));
+    EXPECT_EQ(out.next.phase, MatchPhase::k_intermission);
+    EXPECT_EQ(out.next.overtime, OvertimeKind::k_none);
+    std::optional<MatchEventData> const end = firstOf(out.events, MatchEventKind::k_match_end);
+    ASSERT_TRUE(end.has_value());
+    EXPECT_EQ(end->winner_team, 0);
+}
+
 TEST(StepMatchTest, ADecidingCarriedFlagHoldsTheMatchUntilItIsDropped) {
     GameMap const map = flatFloor();
     WorldState world = worldAt(atSeconds(0), {body(1, 1), body(2, 2)});
@@ -1770,9 +1822,64 @@ TEST(StepMatchTest, ASliceWarsCaptureEndsRoundAndMatchAndResetsTheSlice) {
     ASSERT_NE(at(ClearDeployables{}), edits.end());
     ASSERT_NE(at(RefillPouches{}), edits.end());
     EXPECT_LT(at(RemoveBody{1}), at(ResetFlags{}));
-    // ISSUE 26-10-17-07 Leftovers of the rules module move
     EXPECT_LT(at(RemoveBody{1}), at(RemoveBody{2})) << "duelists in ladder order";
     EXPECT_LT(at(RemoveBody{2}), at(ResetFlags{}));
+    EXPECT_LT(at(ResetFlags{}), at(ClearDeployables{}));
+    EXPECT_LT(at(ClearDeployables{}), at(RefillPouches{}));
+}
+
+// Ladder {2, 1} with the world listing 1 first and agent 2 on team 1: only the ladder order puts
+// agent 2's RemoveBody first.
+TEST(StepMatchTest, ASliceWarsResetRemovesTheDuelistsInLadderOrder) {
+    GameMap const map = sliceWarsMap();
+    std::vector<PlayerState> bodies = {body(1, 2, 1500.0, 0.0), body(2, 1, -1500.0, 0.0)};
+    LiveRound r(sliceWarsRules(), {2, 1}, map, bodies);
+    ASSERT_EQ(teamOf(r.match, 2), 1);
+    ASSERT_EQ(teamOf(r.match, 1), 2);
+
+    FlagState carried;
+    carried.spawn.team_id = 1;
+    carried.live.phase = FlagPhase::k_carried;
+    carried.live.holder = 1;  // team 2, inside its own open spawn zone at the front
+    r.now = oneTickAfter(r.now);
+    WorldState world = r.world();
+    world.flags = {carried};
+    MatchStep const out = step(r.match, {}, map, world);
+    ASSERT_EQ(out.next.phase, MatchPhase::k_intermission);
+
+    std::vector<WorldEdit> const& edits = out.edits;
+    auto const at = [&](WorldEdit const& e) { return findEdit(edits, e); };
+    ASSERT_NE(at(RemoveBody{1}), edits.end());
+    ASSERT_NE(at(RemoveBody{2}), edits.end());
+    EXPECT_LT(at(RemoveBody{2}), at(RemoveBody{1})) << "duelists in ladder order";
+    EXPECT_LT(at(RemoveBody{1}), at(ResetFlags{}));
+}
+
+// A won round moves the front; a duelist leaving in the intermission abandons the match, and the
+// warmup it falls back to resets the slice: owners at the initial front, then ResetFlags,
+// ClearDeployables and RefillPouches.
+TEST(StepMatchTest, AnAbandonedSliceWarsMatchResetsTheSliceToTheInitialFront) {
+    GameMap const map = sliceWarsMap();
+    LiveRound r(sliceWarsRules(), {1, 2}, map);
+    MatchStep const ended = r.advance(deaths({DeathEvent{.killer = 2, .victim = 1}}));
+    ASSERT_EQ(ended.next.phase, MatchPhase::k_intermission);
+    ASSERT_FALSE(ended.next.match_over);
+    std::uint8_t const initial = sliceWarsInitialFront(map.zones.size());
+    ASSERT_NE(sliceWarsFront(ended.next), std::optional<std::uint8_t>{initial})
+        << "setup: the won round moved the front";
+
+    MatchState const left = act(ended.next, LeaveQueue{1}, map, r.world()).next;
+    TickPoint const due = atNs(toNanos(r.now) + sliceWarsRules().intermission_s * k_second_ns);
+    MatchStep const out = step(left, {}, map, worldAt(due, {body(2, 2)}));
+    ASSERT_EQ(out.next.phase, MatchPhase::k_warmup);
+    EXPECT_EQ(out.next.match_winner, std::nullopt);
+    EXPECT_EQ(out.next.zone_owners, sliceWarsZoneOwners(map.zones.size(), initial));
+
+    std::vector<WorldEdit> const& edits = out.edits;
+    auto const at = [&](WorldEdit const& e) { return findEdit(edits, e); };
+    ASSERT_NE(at(ResetFlags{}), edits.end());
+    ASSERT_NE(at(ClearDeployables{}), edits.end());
+    ASSERT_NE(at(RefillPouches{}), edits.end());
     EXPECT_LT(at(ResetFlags{}), at(ClearDeployables{}));
     EXPECT_LT(at(ClearDeployables{}), at(RefillPouches{}));
 }
@@ -3307,7 +3414,7 @@ TEST(StepMatchEgoTest, AgentZeroWinningTheSetStaysAtTheLadderFront) {
     EXPECT_EQ(out.next.queue.back(), 1u) << "the beaten duelist goes behind every other entrant";
 }
 
-TEST(StepMatchEgoTest, AnAbandonedMatchHasNoWinnerAndRotatesEveryDuelist) {
+TEST(StepMatchEgoTest, AnAbandonedMatchHasNoWinnerAndKeepsTheLadder) {
     ModeRules rules = duelRules();
     rules.team_count = 3;
     LiveRound r(rules, {k_ego_agent_id, 1, 2});
@@ -3323,7 +3430,7 @@ TEST(StepMatchEgoTest, AnAbandonedMatchHasNoWinnerAndRotatesEveryDuelist) {
     EXPECT_FALSE(out.next.match_over);
     EXPECT_EQ(out.next.match_winner, std::nullopt);
     EXPECT_EQ(out.next.queue, (std::vector<std::uint64_t>{k_ego_agent_id, 1}))
-        << "every duelist rotates to the back in ladder order";
+        << "the ladder is unchanged";
 }
 
 TEST(StepMatchEgoTest, AgentZeroWinningTheMapIsAnEngagedWinnerWithItsTeam) {

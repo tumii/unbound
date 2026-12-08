@@ -2515,8 +2515,8 @@ TEST(GameHostTest, DuelPutsTheHostAndJoinerOnTheLadderButNotTheBots) {
     EXPECT_TRUE(hasAgent(host.state(), 40));
     EXPECT_TRUE(hasAgent(host.state(), 41));
 
-    // duelistsPresent() now sees both slots filled, so once forced ready the warmup (0s) runs
-    // its ready countdown into a live round.
+    // Both duelist slots now hold a body, so once forced ready the warmup (0s) runs its ready
+    // countdown into a live round.
     host.forceReady(my_id);
     for (int t = 0; t < 400 && host.match().phase != MatchPhase::k_live; ++t) {
         link.advance();
@@ -2736,6 +2736,68 @@ GameHost makeHost(GameMap const& map, WorldState initial, LoopbackLink& link) {
         map, std::move(initial), &link.server(),
         [](Loadout const& loadout, double x, double y) { return makeAgent(x, y, 0, loadout.suit); },
         256, 5);
+}
+
+// changeMap itself sends the joiners the new world's match state (with its mode), without
+// waiting for a tick.
+TEST(GameHostTest, MapChangeSendsTheMatchStateAtOnce) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host(
+        map, initial, &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    host.setModeRules(rulesFor(ModeKind::k_tdm));
+    TestClient joiner{&link.client()};
+    joiner.agent_id = handshakeWithTeamPick(host, link, *joiner.link, joiner.stream, 1);
+    ASSERT_NE(joiner.agent_id, k_unspawned_agent_id);
+    link.advance();
+    pumpClient(joiner);
+    joiner.match_state.reset();
+
+    host.changeMap("ubdev_testbed", makeFlatMap(), initial);
+    link.advance();
+    pumpClient(joiner);
+    ASSERT_TRUE(joiner.match_state.has_value()) << "no k_match_state from changeMap";
+    EXPECT_EQ(joiner.match_state->mode, ModeKind::k_tdm);
+    EXPECT_EQ(joiner.match_state->phase, host.matchState().phase);
+}
+
+// A joiner's k_match_state carries the overtime as soon as a tied CTF clock runs out, without
+// waiting for the cadence re-broadcast.
+TEST(GameHostTest, AJoinerHearsSuddenDeathOnKMatchStateAtOnce) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 0.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host(
+        map, initial, &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    ModeRules rules = rulesFor(ModeKind::k_ctf);
+    rules.time_limit_s = 3;
+    rules.warmup_s = 0;
+    rules.overtime_min = 1;
+    host.setModeRules(rules);
+    ASSERT_TRUE(host.requestLocalTeam(1));
+    TestClient joiner{&link.client()};
+    joiner.agent_id = handshakeWithTeamPick(host, link, *joiner.link, joiner.stream, 2);
+    ASSERT_NE(joiner.agent_id, k_unspawned_agent_id);
+    host.forceReady(k_ego_agent_id);
+    auto const run = [&] {
+        link.advance();
+        host.poll();
+        host.tick();
+        pumpClient(joiner);
+    };
+    for (int t = 0; t < 1000 && host.matchState().overtime == OvertimeKind::k_none; ++t) run();
+    ASSERT_EQ(host.matchState().overtime, OvertimeKind::k_sudden_death)
+        << "setup: the tied clock runs out";
+    run();
+    run();
+    ASSERT_TRUE(joiner.match_state.has_value());
+    EXPECT_EQ(joiner.match_state->overtime, OvertimeKind::k_sudden_death);
+    EXPECT_EQ(joiner.match_state->phase_ends_ns, host.matchState().phase_ends_ns);
 }
 
 // Two clients from one machine must not share a slot (same agent id, each seeing about half
@@ -5299,9 +5361,16 @@ TEST(GameHostSmokeTest, BothSidesTypeReadyAndTheJoinerHearsTheCountdownIntoLive)
 
     int const budget_ticks = static_cast<int>((rules.warmup_s + k_ready_countdown_s + 2) *
                                               1'000'000'000LL / k_physics_tick_ns);
+    for (int t = 0; t < budget_ticks && host.match().countdown_left == 0; ++t) run(1);
+    ASSERT_GT(host.match().countdown_left, 0) << "setup: the ready countdown starts";
+    run(2);
+    ASSERT_TRUE(joiner.match_state.has_value());
+    EXPECT_NE(joiner.match_state->phase_ends_ns, 0);
+    EXPECT_EQ(joiner.match_state->phase_ends_ns, host.matchState().phase_ends_ns)
+        << "the countdown's end reaches the joiner as soon as it starts";
+
     for (int t = 0; t < budget_ticks && host.match().phase != MatchPhase::k_live; ++t) run(1);
-    // k_match_state goes out at least once per rebroadcast window.
-    run(static_cast<int>(k_roster_rebroadcast_ticks) + 50);
+    run(2);
     ASSERT_EQ(host.match().phase, MatchPhase::k_live);
 
     std::vector<std::int32_t> heard;
@@ -5471,6 +5540,42 @@ TEST(GameHostTeamFirstTest, AfterATeamPickTheSameRequestSpawnsOnThePickedTeam) {
     std::uint64_t const id = mintedId(r);
     ASSERT_NE(id, k_unspawned_agent_id);
     EXPECT_EQ(bodyTeam(host.state(), id), std::optional<std::uint8_t>{1});
+}
+
+// The join order in a team mode: a spawn request the host gets before the team pick is refused
+// and only remembered; the team pick that follows builds no body from it, and the next spawn
+// request spawns the joiner on the picked team.
+TEST(GameHostTeamFirstTest, ARequestBeforeTheTeamPickIsNotReplayedByThePick) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host = makeHost(map, initial, link);
+    host.setModeRules(rulesFor(ModeKind::k_tdm));
+    SpawnRequestData const request = requestFor(suit::SuitType::k_light);
+    TestClient a{&link.client()};
+    ProbeResult const refused = probeJoin(host, link, a, {}, request);
+    ASSERT_EQ(countLines(refused.chat, k_pick_team_first_line), 1u);
+    std::size_t const bodies = host.state().agents.size();
+    auto const run = [&](int ticks) {
+        for (int t = 0; t < ticks; ++t) {
+            pumpClient(a);
+            link.advance();
+            host.poll();
+            host.tick();
+        }
+    };
+
+    a.stream.send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, 1}));
+    run(60);
+    EXPECT_EQ(host.state().agents.size(), bodies) << "the team pick built a body";
+    EXPECT_TRUE(host.clientIds().empty()) << "the team pick minted an id";
+
+    a.link->send(encodeSpawnRequest(request));
+    run(60);
+    std::vector<std::uint64_t> const ids = host.clientIds();
+    ASSERT_EQ(ids.size(), 1u);
+    EXPECT_EQ(bodyTeam(host.state(), ids.front()), std::optional<std::uint8_t>{1});
 }
 
 TEST(GameHostTeamFirstTest, ATeamlessModeSpawnsAJoinerWithoutAPickOnTeamZero) {

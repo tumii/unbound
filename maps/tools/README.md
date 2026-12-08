@@ -44,7 +44,7 @@ Manifest keys (see `world/map_compile_lib.cpp` for the full grammar):
 - `flip_x` (bool) and `rotate_quarter_turns` (0..3, CCW seen from +z, applied after the flip): bake-time orientation of the whole map (grid, structures, regions, zones, objectives, signs, skybox yaw). When changing the flag axis, re-derive `k = argmax over {dy, dx, -dy, -dx}` on `flag2 - flag1` so the baked map has team 1 south, team 2 north, `|dy| >= |dx|`.
 - A linked spawn zone (`"zone": i`) means: team 0 = follow the zone's owner, else serve that team while the zone is open.
 
-A map that hosts `slice_wars` must satisfy `server/slice_wars.hpp`'s
+A map that hosts `slice_wars` must satisfy `rules/slice_wars.hpp`'s
 `sliceWarsLayoutError` contract, or `./play --host` / `--serve` refuses to
 start: (1) `zones.size()` is odd and >= 3; (2) exactly one `flag_stand` per
 team; (3) team 1's stand lies inside `zones[0]` and team 2's inside

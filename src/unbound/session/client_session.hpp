@@ -32,8 +32,7 @@ namespace unbound {
 ///   `initial_state`'s own (possibly cleared) arm slot is never read. Pure.
 [[nodiscard]] SpawnRequestData spawnRequestFor(RespawnRequest const& respawn, bool clamped);
 
-/// \todo ISSUE 26-11-11-02 A tdm joiner spawns only after a team request and a later spawn request
-/// (undocumented)
+/// \todo ISSUE 26-11-11-02 A client reconnect publishing an empty poll is untested
 /// \brief Remote client: join a host over UDP, spawn via the bird's-eye picker
 ///   (server-authoritative), then predict locally + reconcile against snapshots.
 /// \detail The hit-marker seam: a client has no per-hit damage events of its own, so the host
@@ -64,7 +63,12 @@ namespace unbound {
 ///   `GameHost::respawnLocal`'s `m_local_last_spawn_request` and a joiner's
 ///   `Joiner::last_spawn_request` (both themselves unconditional), so a promotion landing right
 ///   after an M-while-alive re-pick replays the LATEST pick, never a stale pre-re-pick one; the
-///   replayed request never asks for `hold_until_release`. A
+///   replayed request never asks for `hold_until_release`. Join order in a mode with teams:
+///   the host builds no body before a team pick (GameHost's "No body before a team" rule), so a
+///   k_spawn_request that reaches the host before this client's k_team_request is answered
+///   with k_pick_team_first_line and an unspawned Welcome, is only remembered for a promotion,
+///   and is not replayed by the team pick; the body comes with the first RespawnRequest sent
+///   after the team pick has reached the host. A
 ///   server-administered map change (`/map`) announces a new
 ///   SessionInfo::map_name: the predicting client is dropped (a bodiless LocalPlayerView
 ///   republished immediately) and rebuilt from the fresh k_welcome the host sends the same tick, on

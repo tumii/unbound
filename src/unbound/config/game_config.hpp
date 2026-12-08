@@ -349,6 +349,7 @@ struct GameConfig {
     // config file means "keep the preset", the same zero-means-preset idiom as the other fields
     // above, which here happens to be the same number.
     int flag_return_s = 60;
+    // ISSUE 26-09-28-23 CTF overtime: browser server-tab row and scene-viewer overtime unchecked
     // Minutes of CTF overtime (ModeRules::overtime_min for k_ctf only; every other mode keeps 0):
     // -1 unlimited sudden death, 0 none (the match always ends at the time limit), N > 0 minutes.
     // Always applied for ctf (no "0 keeps the preset": 0 is meaningful). Range -1..600.

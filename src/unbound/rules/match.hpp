@@ -338,8 +338,8 @@ struct MatchStep {
 ///        finished or abandoned round-based match, or any continuous one): warmup, `ready`
 ///        cleared, `ready_forced` false and countdown_left 0, scores = startingScores(rules),
 ///        agent_kills emptied; a ladder mode rotates the ladder (the
-///        duelists other than match_winner move to the back in ladder order; an abandoned match's
-///        nullopt winner rotates every duelist); round-based (shootout included) clears match
+///        duelists other than match_winner move to the back in ladder order; an abandoned
+///        match leaves the ladder unchanged); round-based (shootout included) clears match
 ///        over/winner and the round index; shootout also empties shootout_draw and shootout_line,
 ///        sets every shootout_fighters entry to nullopt and bout_start_tick = now;
 ///        slice wars resets the owners to the initial front with ResetFlags and ClearDeployables;
