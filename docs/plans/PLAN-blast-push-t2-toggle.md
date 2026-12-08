@@ -1,6 +1,6 @@
 # PLAN-blast-push-t2-toggle: dev toggle between today's agent blast push and the Tribes 2 rule (branch only)
 
-Status: ready
+Status: on branch blast-push-t2 (gate green, not merged); waiting for P-WPN-100/101 and the developer's rule decision
 Pair: normal
 Backlog source: docs/issues/nit-26-12-08-13-agent-blast-falloff-at-feet.md (no backlog draft; developer decision: a playtest branch with a dev config toggle)
 Concept sources: guidance/unbound - numbers - weapons.csv row 6 "... Explosive damage falloff linear or invers quadratic in radius." (the falloff shape is unchanged; only where it is measured differs). guidance/deviation-armor-damage-reduction.md counts full splashes (falloff 1); a burst at the feet keeps falloff 1 under both rules.
