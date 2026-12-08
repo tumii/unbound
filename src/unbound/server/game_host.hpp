@@ -507,7 +507,9 @@ class GameHost {
     ///   identity, and raises the map generation. Every joiner then receives a fresh k_session_info
     ///   and a k_welcome carrying its KEPT agent id (or the unspawned sentinel) and the new map
     ///   generation over the new, bodiless world -- so every screen lands back on the spawn picker
-    ///   with its roster/team assignment intact.
+    ///   with its roster/team assignment intact. No joiner's ready flag survives: the world reset
+    ///   re-seeds the match phase (back to warmup), which clears every ready flag and any forced
+    ///   ready.
     /// \detail Both go out twice: once as plain datagrams (the fast path) and once through the
     ///   joiner's reliable stream, so every joiner receives the map-change Welcome, even under
     ///   loss. The reliable copy arrives in stream order, after every old-map k_game_events batch
