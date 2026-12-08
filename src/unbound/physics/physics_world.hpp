@@ -274,6 +274,9 @@ struct AgentStep {
 ///   of the unrounded point instead, so a body the play-area clamp confined ends the tick inside
 ///   the circle exactly, at whole mm. A rectangle ends inside up to rounding of its own bounds
 ///   (exactly inside for whole-mm bounds).
+///   Velocity: the stored velocity is the tick's end velocity, computed in double (a dash adds its
+///   `dashImpulse` unrounded), with each component rounded to the nearest whole mm/s, halves away
+///   from zero (`std::llround`): a stored component is within 0.5 mm/s of the computed one.
 /// \todo ISSUE 26-10-25-03 Attach hum stays silent when the heading turns against the run
 AgentStep step(PlayerState const& prev, AgentInput const& input, TickPoint now, GameMap const& map,
                MovementConstraint const& constraint = MovementConstraint{});

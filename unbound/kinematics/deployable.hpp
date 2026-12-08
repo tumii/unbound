@@ -3,7 +3,6 @@
 #pragma once
 
 #include <algorithm>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -53,16 +52,12 @@ namespace unbound {
         turret.live.center.z + turret.spawn.half_extents.z + k_marker_emitter_radius_mm};
 }
 
-/// \brief The unit direction of the turret's barrel: `(cos p cos y, cos p sin y, sin p)` with
-///   `y = yawFromQuantum(aim_yaw)` and `p = pitchFromQuantum(aim_pitch)` (common/angle.hpp; + pitch
-///   is up). Pure.
-/// \todo ISSUE 26-09-20-13 Deployable/mine physics doc, include and test nits
+/// \brief The unit direction the turret's emitter aims along: `aimDirFromYawPitch(y, p)`
+///   (common/angle.hpp, `(cos p cos y, cos p sin y, sin p)`, + pitch up) with
+///   `y = yawFromQuantum(aim_yaw)` and `p = pitchFromQuantum(aim_pitch)`. Pure.
 [[nodiscard]] inline Vec3<double> markerAimDirection(DeployableState const& turret) {
-    double const yaw_rad = yawFromQuantum(turret.live.aim_yaw);
-    double const pitch_rad = pitchFromQuantum(turret.live.aim_pitch);
-    double const cos_pitch = std::cos(pitch_rad);
-    return Vec3<double>{cos_pitch * std::cos(yaw_rad), cos_pitch * std::sin(yaw_rad),
-                        std::sin(pitch_rad)};
+    return aimDirFromYawPitch(yawFromQuantum(turret.live.aim_yaw),
+                              pitchFromQuantum(turret.live.aim_pitch));
 }
 
 /// \brief Count of live (`hitpoints > 0`) deployables of `kind` in `deployables` owned by
@@ -87,6 +82,14 @@ namespace unbound {
     return liveDeployableCountForOwner(deployables, owner, DeployableKind::k_mine);
 }
 
+/// \brief Whether the pouch of an arm holding `item` with `arm_weapon` is tied to live placed
+///   items: `armCarriesMines(item, arm_weapon) || item == ArmItem::k_marker_turret` -- exactly the
+///   arms for which `livePlacedCountForArm` can be non-zero.
+/// \pre `arm_weapon` is a valid `weapon::WeaponType` (below `k_count`). Pure.
+[[nodiscard]] constexpr bool armPouchTiedToPlaced(ArmItem item, weapon::WeaponType arm_weapon) {
+    return armCarriesMines(item, arm_weapon) || item == ArmItem::k_marker_turret;
+}
+
 /// \brief The live placed items an arm of `owner` holding `item` with `arm_weapon` is tied to:
 ///   `liveDeployableCountForOwner(deployables, owner, k_mine)` while `armCarriesMines(item,
 ///   arm_weapon)`, `liveDeployableCountForOwner(deployables, owner, k_marker_turret)` while
@@ -98,6 +101,7 @@ namespace unbound {
 ///   (`app::HudStateInput::live_owned_placed`) read. The protector is not tied: a new protector
 ///   destroys the owner's old one instead. Pure.
 /// \todo ISSUE 26-09-26-06 Protector mine predicates and arm pouch extension
+/// \todo ISSUE 26-09-20-13 Deployable/mine physics doc, include and test nits
 [[nodiscard]] inline std::uint8_t livePlacedCountForArm(
     std::span<DeployableState const> deployables, std::uint64_t owner, ArmItem item,
     weapon::WeaponType arm_weapon) {

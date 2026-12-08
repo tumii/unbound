@@ -2,18 +2,15 @@
 
 #pragma once
 
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
-#include "unbound/common/weapon/weapon_table.hpp"
-#include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm_item.hpp"
 
-// What a flag is: its phases, projectile id space, geometry, grab and return rules and how hard it
-// is thrown -- the game definitions the sim, the server, the renderers and the serializer share.
+// What a flag is: its phases, projectile id space, geometry, grab and return rules -- the game
+// definitions the sim, the server, the renderers and the serializer share.
 // The runtime state (FlagState) and the predicates over it stay in physics/flag.hpp.
 
 namespace unbound {
@@ -66,9 +63,9 @@ inline constexpr MilliMeterF64 k_flag_socket_radius_mm = 150.0 * mm;
 /// \brief The socket's height (a 0.3m high cylinder).
 inline constexpr MilliMeterF64 k_flag_socket_height_mm = 300.0 * mm;
 
-/// \brief Horizontal touch radius: an agent whose capsule centre is within this many mm of the
-///   pole base (horizontally) touches the flag -- engineering choice, generous enough for a light
-///   suit skiing past at 100 km/h to touch it in one 10 ms tick.
+/// \brief Horizontal touch radius: an agent whose feet (`AgentBody::position`) are within this many
+///   mm of the pole base (horizontally) touches the flag -- engineering choice, generous enough
+///   for a light suit skiing past at 100 km/h to touch it in one 10 ms tick.
 inline constexpr MilliMeterF64 k_flag_grab_radius_mm = 1500.0 * mm;
 /// \brief Vertical touch half-height, the pole's own height -- see `k_flag_grab_radius_mm`.
 inline constexpr MilliMeterF64 k_flag_grab_half_height_mm = 3000.0 * mm;
@@ -99,22 +96,6 @@ static_assert(0.0 < k_planted_flag_impulse_scale &&
 ///   it out (`plantedFlagLaunchVelocity`): 10 degrees. A push into the plane, along it or within
 ///   this angle above it is cancelled whole.
 inline constexpr DegreeI32 k_flag_unearth_min_elevation = 10 * deg;
-
-/// \brief Launch speed of a thrown flag: the throwing arm does the same work on the flag it does on
-///   a grenade (kinetic energy
-///   `1/2 m v^2` held constant across the two masses), so
-///   `launchSpeedMmPerSecond(weapon::k_default_arm_throw) * sqrt(grenade body mass / flag body
-///   mass)`, both masses from `weapon::describe(ProjectileType)` (`k_grenade`, `k_flag`). Lower
-///   than the arm's own throw speed whenever the flag body is heavier than the grenade body.
-/// \detail Pure.
-[[nodiscard]] inline Speed flagThrowSpeed() {
-    double const grenade_mass_kg =
-        weapon::describe(weapon::ProjectileType::k_grenade).mass.numerical_value_in(kg);
-    double const flag_mass_kg =
-        weapon::describe(weapon::ProjectileType::k_flag).mass.numerical_value_in(kg);
-    double const arm_launch_speed_mm_per_s = launchSpeedMmPerSecond(weapon::k_default_arm_throw);
-    return arm_launch_speed_mm_per_s * std::sqrt(grenade_mass_kg / flag_mass_kg) * mm / s;
-}
 
 /// \brief Speed a kinetic ("conc") direct hit adds to a carried flag on top of the carrier's
 ///   velocity before the hit, at `k_flag_conc_elevation_deg` above the grenade's heading: 7200

@@ -435,7 +435,10 @@ inline constexpr SDL_FColor k_structure_slice_outline{0.78f, 0.84f, 0.92f, 0.9f}
 inline constexpr SDL_FColor k_flag_stand_color{0.55f, 0.58f, 0.62f, 1.0f};
 inline constexpr SDL_FColor k_deployable_empty_color{0.85f, 0.20f, 0.15f, 1.0f};
 inline constexpr float k_deployable_shield_shell_alpha = 0.35f;
+/// \brief How far a box-shaped deployable's shield shell stands off its solid on every side
+///   (`deployableShieldShellBox`): positive, so the solid lies strictly inside the shell.
 inline constexpr double k_deployable_shield_shell_inflate_mm = 150.0;
+static_assert(k_deployable_shield_shell_inflate_mm > 0.0, "the shield shell encloses its solid");
 
 /// \brief A deployable's body colour: `base` (its owner's resolved team colour) at full hit
 ///   points, linear in RGB to `k_deployable_empty_color` at 0; `hitpoint_fraction` is clamped to

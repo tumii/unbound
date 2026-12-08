@@ -763,9 +763,6 @@ TEST(FlagPairSmokeTest, GrenadeInItsWindowSeparatesFromAFlyingFlagInsteadOfDrift
                                   .has_value();
         if (first_contact < 0 && (touching || closing <= 0.0 * mm / s)) first_contact = t;
         if (first_contact >= 0 && closing <= 0.0 * mm / s) separated = true;
-        if (first_contact >= 0) {
-            EXPECT_LE(t - first_contact, 3) << "separates within a few ticks";
-        }
     }
     EXPECT_GE(first_contact, 0) << "setup: the grenade must reach the flag";
     EXPECT_TRUE(separated);

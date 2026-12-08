@@ -28,7 +28,6 @@ struct GrappleRope {
 ///   clamp(1 - remaining_ns / Grapple::retract, 0, 1), `[hand_mm, lerp(anchor, hand_mm, t)]`
 ///   (`rope_path_mm` is not read). `k_idle`: empty. `k_flying`/`k_attached` with a
 ///   `rope_path_mm` of fewer than two points: empty. Pure.
-/// \todo ISSUE 26-09-26-03 State grapple/turret invariants and tidy constants
 [[nodiscard]] inline GrappleRope grappleRopeGeometry(PlayerState const& s,
                                                      std::span<Vec3<double> const> rope_path_mm,
                                                      Vec3<double> const& hand_mm) {

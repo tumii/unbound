@@ -7,6 +7,8 @@
 #include <cstdint>
 #include <numbers>
 
+#include "unbound/common/vec3.hpp"
+
 namespace unbound {
 
 // Fixed-point angle quantization for wire-carried view angles (see
@@ -62,6 +64,14 @@ inline constexpr double k_radians_per_unit = k_two_pi / k_angle_units_per_turn;
 /// radians/second.
 [[nodiscard]] constexpr double radiansFromAngleUnitsPerSecond(double units_per_second) {
     return units_per_second * detail::k_radians_per_unit;
+}
+
+/// \brief The unit aim direction of `(yaw, pitch)` radians: `(cos p cos y, cos p sin y, sin p)`,
+///   + pitch up -- the formula `render/camera3d.hpp`'s camera basis and the first-person camera
+///   use.
+[[nodiscard]] inline Vec3<double> aimDirFromYawPitch(double yaw_rad, double pitch_rad) {
+    double const cos_pitch = std::cos(pitch_rad);
+    return {cos_pitch * std::cos(yaw_rad), cos_pitch * std::sin(yaw_rad), std::sin(pitch_rad)};
 }
 
 }  // namespace unbound

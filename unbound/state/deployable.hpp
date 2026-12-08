@@ -126,7 +126,6 @@ struct DeployableLive {
 ///   below `last_damage` up to `tracked_agent` are meaningful only for the kind named in their own
 ///   comment; every other kind leaves them at their default. `falling` and `fall_velocity` apply to
 ///   every kind. `live.center` moves only while `live.falling`.
-/// \todo ISSUE 26-09-26-03 State grapple/turret invariants and tidy constants
 struct DeployableState {
     DeployableSpawn spawn;
     DeployableLive live;

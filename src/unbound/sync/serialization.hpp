@@ -256,6 +256,7 @@ MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& b
 ///     `DeployableSpawn::team_id` and `ProjectileSpawn::owner_team`)
 ///   - a flag `FlagSpawn::team_id` byte above `k_max_teams` (0, the MERC flag, is valid; 255 is
 ///     not), message "deserialize: bad flag team_id"
+///   - a `FlagLive::phase` byte at/past `k_flag_phase_count`, message "deserialize: bad FlagPhase"
 ///   - a `AgentLive::look.aim_target` presence byte other than 0/1
 ///   - a `AgentLive::look.laser_mark` presence byte other than 0/1
 ///   - a decoded `AgentLive::look.view_pitch` or `AgentLive::melee.swing_pitch` outside
