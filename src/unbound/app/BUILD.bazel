@@ -1177,6 +1177,7 @@ cc_binary(
         "//unbound/common:file_kinds",
         "//unbound/common:game_version",
         ":staged_load",
+        "//src/unbound/physics:blast_push_rule",
         "//src/unbound/shell:load_progress",
         "//src/unbound/session:command_rules",
         "//src/unbound/session:host_session",
