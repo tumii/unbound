@@ -186,11 +186,6 @@ cc_test(
         "//src/unbound/net:game_events",
         "//src/unbound/physics:sim",
         "//src/unbound/physics:types",
-        # Test-only: the tie-together test pins
-        # RemoteProjectileReconstructor::ingest's own SPAWN-TICK CONVENTION against
-        # render/visuals.hpp's beamMuzzleFromFlight, which the two headers' own Doxygen names each
-        # other over -- no production :remote_projectile_reconstructor dependency on render.
-        "//src/unbound/render:visuals",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/testing:net_test_util",
         "//src/unbound/world:map_data",

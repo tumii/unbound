@@ -296,92 +296,9 @@ inline constexpr float trailHeadAlphaForProjectile(weapon::ProjectileType kind) 
            (1.0f - static_cast<float>(fade_age_ns) / static_cast<float>(k_beam_fade_ns));
 }
 
-/// \brief The two world-space (mm) endpoints of a beam trail's (`isBeamTrailProjectile`) own
-///   drawn cylinder.
-struct BeamSegment {
-    Vec3<Length> start;
-    Vec3<Length> end;
-};
-
-/// \brief Builds a beam trail's own straight segment purely in world mm, both endpoints and the
-///   direction between them taken from the SAME frame: `start` is `prev_position` (the round's own
-///   muzzle for a freshly-fired LOCAL round -- see `renderer3d_impl.cpp`'s own `updateBeamTrail`),
-///   `end` is `start` moved along `normalize(velocity)` by the round's own actual path length
-///   (`magnitude(position_at_despawn - prev_position)`), NOT `position_at_despawn` itself.
-/// \detail A beam kind's own collision resolution can leave `position_at_despawn` off the round's
-///   true straight line -- e.g. a map-edge wall clamp that clips only the one out-of-bounds axis
-///   and leaves the other two at their full-tick (unclamped) values, which a "nigh-hitscan" round
-///   (tens of metres per tick) could overshoot far enough to bend the recorded impact point
-///   noticeably off `velocity`'s own direction (this builder is defensive: it never trusts
-///   `position_at_despawn`'s own DIRECTION, only its scalar distance from `start`) -- so the drawn
-///   beam's direction is always exactly `normalize(velocity)`, never whatever direction the two raw
-///   endpoints happen to imply. `distance_travelled_mm` on a genuine miss (the round survived its
-///   own full lifetime with no `position_at_despawn` recorded, e.g. a caller that only has the
-///   fired velocity and the projectile kind's own lifetime) is `speed * lifetime` -- see
-///   `distanceForMiss` below.
-/// \pre `velocity` is nonzero.
-/// \detail `velocity` is converted to a plain double `Vec3` (mm/s) before normalizing rather than
-///   calling `normalized`/`magnitude` on the `Vec3<ExactSpeed>` directly: `common/vec3.hpp`'s
-///   generic `normalized`/`magnitude` divide component-by-component (`v.x / len`), and for an
-///   INTEGER-rep quantity like `ExactSpeed` that division truncates in C++'s own integer-division
-///   sense -- `4906584 / 4999999` (a real fired velocity's own x-component over its own magnitude)
-///   is `0`, not `~0.98`, so every component but the (rare) single dominant axis lands on exactly
-///   `0`, collapsing the whole direction to `{0,0,0}` for almost any real velocity (found while
-///   pinning this very function's own test). `weapon_pose.hpp`'s `beamMuzzlePoint` had the
-///   identical latent bug -- fixed alongside this one; see its own doc.
-[[nodiscard]] inline BeamSegment beamSegment(Vec3<Length> const& prev_position,
-                                             Vec3<Length> const& position_at_despawn,
-                                             Vec3<ExactSpeed> const& velocity) {
-    Vec3<double> const velocity_mm_per_s{
-        static_cast<double>(velocity.x.numerical_value_in(mm / s)),
-        static_cast<double>(velocity.y.numerical_value_in(mm / s)),
-        static_cast<double>(velocity.z.numerical_value_in(mm / s))};
-    Vec3<double> const direction = normalized(velocity_mm_per_s);
-    Length const distance = magnitude(position_at_despawn - prev_position);
-    return {prev_position, prev_position + direction * distance};
-}
-
-/// \brief The muzzle a beam-kind round (`isBeamTrailProjectile`) was fired from, recovered from
-///   the round's own state in the snapshot where a renderer first sees it.
-/// \detail Returns `prev_position - velocity * (n * k_physics_tick_ns)` with
-///   `n = max(age_ns, 0) / k_physics_tick_ns` (integer division: whole ticks only). A fired round
-///   is stamped with the tick of the snapshot it first appears in and takes its first step in
-///   that same tick, so at age 0 `prev_position` IS the muzzle (n = 0, returned unchanged), and
-///   at age n ticks `prev_position` is `n` ticks of straight flight downrange of it. Independent
-///   of the firer's current pose, so it is equally right for the ego, a remote shooter and a
-///   firer who has since died -- PROVIDED `prev_position`/`velocity`/`age_ns` obey the ONE
-///   spawn-tick convention this function relies on (see `\pre`). A negative `age_ns` is treated as
-///   0. Pure.
-/// \pre The round's kind has no gravity and no drag (true for every `isBeamTrailProjectile`
-///   kind), so its velocity has been constant since the muzzle. `velocity` may be zero (the
-///   result is then `prev_position`).
-/// \pre `prev_position`/`age_ns` must come from a `ProjectileState` whose own age-0 snapshot
-///   already reflects ONE `stepProjectile` call taken in its own spawn tick (`now ==
-///   spawn_timestamp`), matching `physics/world_step.cpp`'s own spawn sequencing. Guaranteed for
-///   every LOCAL round by `stepWorld` itself (spawn, then step every projectile including the
-///   just-spawned one, same tick); guaranteed for a RECONSTRUCTED REMOTE round by
-///   `client/remote_projectile_reconstructor.hpp`'s `RemoteProjectileReconstructor::ingest`, which
-///   seeds a freshly ingested round so its own catch-up loop's first iteration performs exactly
-///   that spawn-tick step (see that class's own doc for how). A caller reading a `ProjectileState`
-///   from anywhere else must establish the same convention itself, or this function's `n`-tick
-///   arithmetic is off by one tick.
-[[nodiscard]] inline Vec3<Length> beamMuzzleFromFlight(Vec3<Length> const& prev_position,
-                                                       Vec3<ExactSpeed> const& velocity,
-                                                       std::int64_t age_ns) {
-    std::int64_t const clamped_age_ns = age_ns < 0 ? 0 : age_ns;
-    std::int64_t const n = clamped_age_ns / k_physics_tick_ns;
-    double const elapsed_s = static_cast<double>(n) * static_cast<double>(k_physics_tick_ns) * 1e-9;
-    Vec3<Length> const travel{
-        static_cast<double>(velocity.x.numerical_value_in(mm / s)) * elapsed_s * mm,
-        static_cast<double>(velocity.y.numerical_value_in(mm / s)) * elapsed_s * mm,
-        static_cast<double>(velocity.z.numerical_value_in(mm / s)) * elapsed_s * mm};
-    return prev_position - travel;
-}
-
 /// \brief The path length a beam-kind round travels before its own hard lifetime ends, on a miss
 ///   (nothing recorded a `position_at_despawn` -- it simply expired mid-flight):
-///   `magnitude(velocity)
-///   * lifetime` -- the distance form of `beamSegment`'s own doc ("lifetime x speed on a miss").
+///   `magnitude(velocity) * lifetime`.
 [[nodiscard]] inline Length distanceForMiss(Vec3<ExactSpeed> const& velocity,
                                             NanosecondI64 lifetime) {
     Speed const speed = magnitude(velocity);
