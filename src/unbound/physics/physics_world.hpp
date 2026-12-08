@@ -101,8 +101,6 @@ struct AgentStep {
 ///   constants and the derived free functions of kinematics/suit.hpp (`thrustAccel`,
 ///   `groundFrictionCoeff`, `dashImpulse`, `dashOverchargeNs`, `suitCapsule`). The returned state
 ///   keeps `prev.spawn.suit_type`.
-/// \todo ISSUE 26-10-29-20 step() contract: ego-frame axes, slice left/right sign, stored-normal
-/// rounding
 /// \pre `prev.spawn.suit_type` is a valid suit (not `k_count`); `now` is the tick this step
 ///   produces (the previous world tick plus one tick).
 /// \detail `input` holding `PlayerIntents` DECIDES this tick's actions from them (everything
@@ -164,9 +162,12 @@ struct AgentStep {
 ///   slope/gravity interactions would otherwise drift the player off it, silently desyncing from
 ///   the 2D renderer (which only ever draws the ground along the ideal line). This is what lets the
 ///   playable 2D slice be reoriented to any angle while staying internally consistent. Defaults to
-///   the original line: through the origin, along x. UNCLAMPED (free heading) instead drives
-///   movement from the input's quantized view_yaw and skips the slice projection -- see step()'s
-///   body. Jet: `jetEngaged` and `jetThrust` (agent_drive.hpp); every jetting tick drains
+///   the original line: through the origin, along x; a positive `move_x` (right) moves along
+///   +`slice.direction`. UNCLAMPED (free heading) instead drives movement from the input's
+///   quantized view_yaw and skips the slice projection: with `h = yawFromQuantum(view_yaw)`,
+///   forward (`move_f > 0`) is `(cos h, sin h, 0)` and right (`move_x > 0`) is `(sin h, -cos h, 0)`
+///   (`walkDirectionFor`, agent_drive.hpp) -- see step()'s body. Jet: `jetEngaged` and
+///   `jetThrust` (agent_drive.hpp); every jetting tick drains
 ///   `k_energy_drain_per_second` per second times `JetThrust::drain_share` (a hover pays for the
 ///   thrust it uses; a milli-energy remainder carries sub-unit drain
 ///   across ticks). Jump: `takeJumps`, `applyJumps` (`grounded` as in the ski field's step 3
@@ -175,7 +176,10 @@ struct AgentStep {
 ///   (hand_weapons.hpp); melee: `takeMelee` (melee_step.hpp). Buckler: after the melee phase,
 ///   while the melee slot's `k_buckler` is deployed with `deployed_at` set, the passive drain
 ///   `bucklerDrainSince(e) - bucklerDrainSince(e - k_physics_tick)` (game/buckler.hpp,
-///   `e = now - deployed_at`) leaves the pool, floored at 0 (0 on the commit tick). After
+///   `e = now - deployed_at`) leaves the pool, floored at 0 (0 on the commit tick). A late,
+///   back-dated commit (`deployed_at = now - lag`, `takeMelee`) is charged from the applying tick
+///   on, that tick paying `bucklerDrainSince(lag) - bucklerDrainSince(lag - k_physics_tick)`, and
+///   never for the lag ticks before it. After
 ///   `takeFire` and `takeArm`, `bucklerAfterShot` (melee_step.hpp) retracts a deployed buckler on a
 ///   tick a round is fired or an arm item released or the grapple cast, and restarts the melee
 ///   cooldown at `meleeCooldown(k_buckler)`; the drain of that tick is still paid. After the step,
@@ -391,8 +395,9 @@ std::int32_t applyArmorDamage(PlayerState& state, std::int32_t damage, TickPoint
 ///   every crash.
 /// \pre `agents` and `damage_out` non-null.
 /// \detail Pairs (i < j) in `*agents` order; no self-pairing. Purely O(n^2), no broad-phase. Each
-///   agent's upright capsule is sized/massed at runtime from its `suit_type`; `position` is the
-///   feet, the capsule centre half a body up. Each agent's tick-start pose is the `position` of
+///   agent's upright capsule is `suitCapsule(spawn.suit_type)` and its mass
+///   `suit::describe(spawn.suit_type).mass`; `position` is the feet, the capsule centre half a body
+///   up. Each agent's tick-start pose is the `position` of
 ///   the first element of `tick_start` with the same `agent_id`. When BOTH agents of a pair have
 ///   one, the pair is swept first (`sweptCapsuleCapsuleOverlap` from the tick-start to the end
 ///   poses): if the first contact lies strictly inside or at the end of the tick (`hit_t > 0`) and
@@ -400,7 +405,8 @@ std::int32_t applyArmorDamage(PlayerState& state, std::int32_t damage, TickPoint
 ///   decides the normal and penetration and both agents are moved to their poses at `hit_t` (feet
 ///   interpolated linearly between the tick-start and end positions), whether or not the end
 ///   poses overlap -- so a fast pair whose centres cross within the tick is still resolved on the
-///   side it approached from, and two agents never pass through each other. Otherwise (no
+///   side it approached from, and two agents that were apart at tick start never pass through each
+///   other. Otherwise (no
 ///   tick-start pose for one of them, no swept contact, a contact already present at tick start,
 ///   or a pair that is separating) the pair falls back to the end-pose check: overlapping end
 ///   poses are handled normally, anything else is skipped -- so a pair that touched at tick start
@@ -421,7 +427,15 @@ std::int32_t applyArmorDamage(PlayerState& state, std::int32_t damage, TickPoint
 ///   (`applyArmorDamage`'s rule). A pair separating or at relative rest demands nothing.
 ///   Positions are nudged directly here; step()'s projectOntoSlice re-snaps any tiny off-slice
 ///   drift on the following tick. Pure over its arguments.
-/// \todo ISSUE 26-09-23-00 resolveAgentCollisions: touching swap and dead-body window
+///   Limits: a pair already touching at tick start (`hit_t == 0`) takes the end-pose path, so two
+///   touching agents that gain a large closing speed in one tick (a blast) can end the tick on
+///   swapped sides with non-overlapping end poses, so with no contact and unhurt. A swept contact
+///   pose lies on the straight line between the tick-start and end feet, so on a convex crest it
+///   can sit below terrain until the next step() re-clamps it. Every element of `*agents` collides,
+///   including one at 0 armor (e.g. killed by a fall this tick, before stepWorld prunes the dead):
+///   it still exchanges velocity, can damage a live agent and be credited as a `DamageEvent`
+///   source. step() counts the spawn hold down before this pass, so crash damage already lands on
+///   the tick the hold runs out, as for melee and projectiles.
 void resolveAgentCollisions(std::vector<PlayerState>* agents,
                             std::vector<PlayerState> const& tick_start, TickPoint now,
                             std::vector<DamageEvent>* damage_out, bool friendly_fire);

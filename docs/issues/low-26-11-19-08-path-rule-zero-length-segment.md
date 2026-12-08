@@ -1,6 +1,6 @@
-# Path rule divides by a zero-length segment
+# Path rule zero-length guard has no test
 
 Area: physics, determinism
-Where: `src/unbound/physics/projectile.cpp` `stepProjectile`, path-rule block (`path_normal = -seg / seg_len`)
+Where: `src/unbound/physics/projectile.cpp` `stepProjectile`, path-rule block (zero-length `S` hold)
 
-With `seg_len == 0` (a gravity-free `k_free` round at rest pushed more than radius + `k_impact_off_path_mm` by a ground or ceiling clamp, with `prev_pos` solid at tolerance 0 but not at `k_ground_epsilon_mm`) the rule still fires and the solid branch divides by zero; for a bouncing kind the NaN normal becomes a NaN velocity that `toExactSpeedVec` rounds (undefined behaviour in the kernel). No production round is known to reach it. Done when the zero-length case is guarded (no re-take, or the backstop's hold) and covered by a test.
+The path rule holds a round at its start when `S` has zero length and the start centre is inside solid with no tolerance, so `path_normal = -seg / seg_len` is never formed from a zero-length segment; the `stepProjectile` doc states it. No test reaches that branch: a round at rest pushed by a ground or ceiling clamp moves at most its radius plus `k_ground_epsilon_mm` (below the rule's `radius + k_impact_off_path_mm` trigger), and a round already outside the map rectangle (whose `S` is cut to zero at its start) found no holding contact on `flatFloor`. Done when a map state that reaches the guard is found and covered by a test, or the guard is shown unreachable and the hold replaced by an assertion of that.
