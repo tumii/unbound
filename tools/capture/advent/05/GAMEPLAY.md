@@ -1,86 +1,84 @@
 # Advent 05 gameplay: protect a friend
 
-Two candidate renders for the middle section of video 5, both built by `gameplay.sh`: a scripted scene in which a protector turret shoots down three discs aimed at a team-mate who then kills the shooter, and the only protector scene of the 12-02 playtest.
-Both draw the `killfeed` HUD set (the event log with the kill feed only).
-
-| Render | Source | Capture | Raw | `out_ms` | Clip |
-|---|---|---|---|---|---|
-| `gameplay_scripted.mp4` | scene `gameplay_scene.ubreplay` | 1100 to 7800 | 7033 ms | 7030 | 6930 ms |
-| `gameplay_real.mp4`, shot 1 | `20261202-212413-ubd_drop-client-low.ubreplay` | 630200 to 632300 | 3500 ms | 3500 | 3400 ms |
-| `gameplay_real.mp4`, shot 2 | same | 641360 to 643960 | 2983 ms | 2980 | 2880 ms |
-
-`gameplay_real.mp4` is the two shots with a hard cut, 6283 ms.
-Raw lengths are measured with ffprobe on the muxed `*_raw.mp4`; every edit list keeps from `in_ms` 100 (the first capture frame misses the match strip) to the raw length floored to 10 ms.
-The raw captures run about 80 ms (scripted), 80 ms (shot 1) and 17 ms (shot 2) longer than the speed rule gives (6953, 3420, 2966 ms).
+The middle section of video 5, `gameplay_scripted.mp4`, built by `gameplay.sh`: the feature's arx novena duel, plus a friendly heavy whose protector shoots down every bolt the medium fires at the light, which then kills the medium with its disc launcher S.
+`gameplay_real.mp4` in the main checkout is the alternative (see "Real scene").
 
 ## Scripted scene
 
-`scene_replay` on `ubd_drop`, mode tdm, 12000 ms; team 1 is drawn CORE, team 2 DEEP:
-- agent 0, "deep light" (team 2, viewer): light suit, sword, pistol and disc launcher S, armour 20, spawned at (78494, 78781), 40 m north of the turret. It aims at the medium and fires discs at 1500, 2400 and 3300.
-- agent 1, "core heavy" (team 1): at (78494, 36781), places the protector at 500; it lands at (78494, 38781, 2753).
-- agent 2, "core medium" (team 1): at (81494, 30781), 8 m behind the turret and 3 m east; aims at the light and holds chaingun S fire for 5000 ms from 4500.
+`scene_replay` on `arx_novena_ta`, mode tdm, 6000 ms; team 1 is drawn CORE, team 2 DEEP:
+- agent 0, "deep light" (team 2, viewer): light suit at (184957, −311091) on its roof, sword, pistol and disc launcher S, pistol in hand, armour 10. It aims at the medium, empties a magazine (fire held 1100 ms from 200), reloads at 1300, empties the second from 2000, then switches to the disc launcher S at 3100 instead of reloading and taps fire every 200 ms from 3300 to 4300 (the disc launcher S fires on separate taps; a held fire after the switch never fires).
+- agent 1, "core medium" (team 1): medium suit at (152957, −311091), buckler and impaler M, armour 8, no energy. It aims at the light, raises the buckler at 1350 for 1750 ms and fires the impaler for 500 ms from 3100.
+- agent 2, "deep heavy" (team 2): heavy suit at (196957, −309091), facing −x, sword, pistol and disc launcher M (in hand), the protector in the arm slot. It walks forward 1200 ms, throws the protector at 1300 and backs away 2000 ms from 1700.
 
-The turret shoots each disc down about 8.5 m north of itself (1720, 2620, 3520); the light dies at 6050.
-`gameplay.sh` stops before any capture unless the digest has the kill at 6050 by "core medium" with chaingun_s and the final armour lines (light 0, heavy 3500, medium 1500), has no `hits source="deep light"` line, and the trace has `deployable 1 1 protector 78494 38781 2753 1500 0`.
+Keys: `--do '0:aim_at:1@0,0:fire_hold:1100@200,0:reload@1300,0:fire_hold:1100@2000,0:switch:2@3100,0:fire@3300,…,0:fire@4300,1:aim_at:0@0,1:melee_hold:1750@1350,1:fire_hold:500@3100,2:move:f:1200@0,2:throw@1300,2:move:b:2000@1700'`.
 
-`gameplay_scripted.track`: a fixed eye at (100000, 38000, 8000), 21.5 m east of the turret and beside its line of fire, looking west at (81000, 38700, 4000), fov 70, from 1100: the medium left, the heavy and the turret left of centre, the first burst right of centre. Half speed from 1500 (ramp 100) to 1850 (ramp 100 back to full); the medium's first person from 4400. The capture runs to 7800, so the kill feed holds 1.75 s (clip frames 311 to 415).
+Timeline (scene ms = recording ms):
 
-## Real scene
+| time | event |
+|---|---|
+| 0–1300 | the heavy walks −x along y −309091, 2 m to the +y side of the line of fire, from outside the side view's frame to x 187127 |
+| 200 … 1280 | the light's first magazine lands on the medium |
+| 1300 | the heavy throws; the protector stands at (185405, −309091, 60100) from 1850 |
+| 1350 | the medium raises the buckler |
+| 1700–3700 | the heavy backs away along +x and steps off the roof's back edge |
+| 2000 … 3080 | the second magazine; the buckler breaks at 2940 |
+| 3100 | the light switches to the disc launcher S; the medium fires bolts at 3100, 3250, 3400, 3550 |
+| 3300 | the first disc; it bursts mid-courtyard at 3400 |
+| 3320, 3400, 3620, 3830 | the turret shoots down the four bolts |
+| 4100 | the second disc |
+| 4320 | it bursts at the medium: the medium dies |
 
-Replay `20261202-212413-ubd_drop-client-low.ubreplay` from `replays/` of the main checkout; roster imot = 0, tumi = 1, hendrik = 2.
-Tumi fires imploder M rounds at 631010, 631160, 631310 and 631460 toward imot past hendrik's turret at (78494, 38781, 2797); the second round bursts on the turret at 631600.
-Imot kills tumi with the chaingun M at 642960.
-Playback back-fills the late turret rounds when the replay is opened (the client logs `[replay] back-filled 917 rounds (1774 insertions)` for this file).
+The protector stands on the light's roof because a thrown protector lands about 2 m ahead of the thrower at the thrower's height, and the courtyard floor is about 11 m below the line of fire, outside the turret's 10 m track radius.
 
-- `gameplay_real_1.track`: a fixed eye at (98274, 41721, 9797), 20 m east of the turret and square to the salvo's path, looking at the turret (78494, 38781, 3800), fov 60, from 630200; quarter speed from 631300 (ramp 100) to 631800 (ramp 100 back to full).
-- `gameplay_real_2.track`: `look_at` imot from an eye at (154863, 76861, 10169), fov 60, from 641360; half speed from 642760 (ramp 100) to 643160 (ramp 100 back to full). The eye is 25 m to imot's left of the imot-to-tumi line at 642900 and 4 m above imot, 173 m from the map centre (the play bounds are a 200 m circle; imot is at 193 m, so the force field stands behind him). This file is tumi's recording, so imot's view moves in 20 Hz steps; `look_at` follows his body, so the steps do not show.
+`gameplay.sh` stops before any capture unless the digest has the kill at 4320 by "deep light" with disc_launcher_s, 20 hits for 620 damage on the medium, the final lines (light alive armour 50, medium dead, heavy alive armour 3500) and no `hits source="core medium"` line, and the trace has `deployable 1 2 protector 185405 -309091 60100 1500 0` and the line `event buckler_block 0 1 31 pistol 152957 -311091 60600 1`.
 
-## Eyes changed from the plan
+## Captures
 
-Ground under the eyes is not measured; each change was taken from a still of a render.
-- `gameplay_scripted.track`, plan eye (72494, 32781, 6253) at the first burst, fov 65:
-  - it cut the turret at the bottom right edge (clip frame 56), so it moved 4 m back along the eye-to-target line to (70512, 29317, 6523);
-  - that eye sat inside the terrain (frames 50 to 95 showed only the ground's underside), so it was raised 1500 mm to (70512, 29317, 8023);
-  - from there the eye sat nearly behind the turret on its line of fire: the tracer ran along the view axis or behind the blast, and the protected medium was never in frame. The eye moved to the east side of the turret-to-disc line, (100000, 38000, 8000) looking at (81000, 38700, 4000), fov 70, so barrel, disc and burst stand apart and the medium is in frame.
-- `gameplay_scripted.track`, slowed key: at quarter speed the turret's tracer appeared only after the blast opened, so the slow key became 50 % (the ISSUE 26-12-06-05 fallback). At 50 % the tracer still first shows after the blast opens (raw frames 70 to 72, the blast from about 60): barrel, tracer and blast meet on screen in clip frames 60 to 62, the disc alone in flight before that.
-- `gameplay.sh`: the scripted capture ends at 7800 instead of 6600, so the kill feed holds 1.75 s instead of about 0.5 s.
-- `gameplay_real_1.track`, plan eye (60494, 30781, 8797) at (79800, 33000, 3500), fov 70:
-  - a terrain rise hid turret and burst at the turret burst (clip frame 118), so it was raised 1500 mm to (60494, 30781, 10297);
-  - from there the turret stayed about 70 px and never visibly met the round; the eye moved 20 m east of the turret, square to the salvo's path, to (98274, 41721, 6797) looking at the turret, fov 60;
-  - that eye sat inside the terrain (frames 90 to 170), so it was raised by 3000 mm to (98274, 41721, 9797).
-  The round bursts about a turret's height to the right of it in frame 118 and the turret's tracer is short (frame 130); this is the closest the replay allows from one fixed eye.
-- `gameplay_real_2.track`, plan eye (203768, 76856, 10169) lay 211 m from the map centre, outside the 200 m play bounds, so the force-field grid covered the whole frame. The eye moved to the mirror point on imot's left, (154863, 76861, 10169), inside the bounds.
+| Capture | From–to | HUD | Track | Raw | `out_ms` | Clip |
+|---|---|---|---|---|---|---|
+| `scripted_side` | 0–2200 | `killfeed` | `gameplay_scripted_side.track`: the courtyard from its +y end, eye (168957, −281091, 70000) at (168957, −311091, 60500), fov 70 | 2217 ms | 2210 | 2110 ms |
+| `scripted_turret` | 3150–3900 | `killfeed` | `gameplay_scripted_turret.track`: eye (189405, −304091, 62100) on the roof, 4 m behind and 5 m beside the protector, at (178000, −310500, 60600), fov 70, 40 % speed | 1883 ms | 1880 | 1780 ms |
+| `scripted_light` | 3800–4250 | `ego` | `gameplay_scripted_light.track`: the light's first person, 50 % speed | 917 ms | 910 | 810 ms |
+| `scripted_blast` | 4150–5800 | `killfeed` | `gameplay_scripted_blast.track`: the side eye, 25 % from 4250 (ramp 100), full speed from 4500 (ramp 100) | 2300 ms | 2300 | 2200 ms |
+
+`gameplay_scripted.mp4` is the four clips with hard cuts, 6917 ms by ffprobe.
+Raw lengths are measured with ffprobe on the muxed `*_raw.mp4`; every edit list keeps from `in_ms` 100 (the first capture frame misses the match strip) to the raw length floored to 10 ms.
+By the speed rule the raw lengths would be 2200, 1875, 900 and 2220 ms; the blast capture runs 80 ms longer.
+
+No framing fallback was used: in the turret shot the light, the medium, the protector and the tracers are all in frame, and the heavy stands beside the light in the side shot (frame 72).
 
 ## Stills
 
-Frame = round(t × 60) of the clip time t, with t from the speed rule (a ramp from a to b over d ms of recording takes d / ((a + b) / 2) ms), minus the 100 ms `in_ms`:
+Frames of `gameplay_scripted.mp4`, measured from the render (ISSUE 26-12-08-03: the speed rule underestimates slowed captures):
 
-| Still | Recording ms | Clip time by the rule | Frame |
-|---|---|---|---|
-| scripted, intercept (barrel, tracer, burst, medium) | about 1720 | read from the render | 61 |
-| scripted, second burst | 2620 | 1736 ms | 104 |
-| scripted, kill feed | 6050 | 5166 ms | 320 (feed from 311) |
-| scripted, end of kill feed | | | 415 |
-| real, turret burst | 631600 | 1960 ms | 118 |
-| real, turret tracer | | | 130 |
-| real, kill | 642960 | 3400 + 1633 = 5033 ms | 302 |
-
-The raw captures of the scripted render and of real shot 1 run about 80 ms longer than the rule, so a still computed by the rule lands about 5 frames before its event. ISSUE 26-12-08-03 the advent still-frame speed rule underestimates slowed captures.
+| Still | Recording ms | Frame |
+|---|---|---|
+| side, the heavy beside the light | 1300 | 72 |
+| side, the protector standing | 1900 | 108 |
+| turret, the first interception | 3320 | 146 |
+| turret, the last interception | 3830 | 223 |
+| light, the second disc leaving | 4100 | 263 |
+| blast, the burst on the medium | 4320 | 288 |
+| blast, the kill feed | 5000 | 361 |
 
 ```sh
-still() { O=generated/advent/05; mkdir -p "$O/stills"; ffmpeg -v error -y -i "$O/gameplay_$1.mp4" -vf "select=eq(n\,$2)" -frames:v 1 "$O/stills/gameplay_$1_$3.png"; }
-still scripted 61 intercept
-still scripted 104 burst2
-still scripted 320 kill
-still scripted 415 killfeed_end
-still real 118 turret
-still real 130 turret_tracer
-still real 302 kill
+still() { O=generated/advent/05; mkdir -p "$O/stills"; ffmpeg -v error -y -i "$O/gameplay_scripted.mp4" -vf "select=eq(n\,$1)" -frames:v 1 "$O/stills/gameplay_scripted_$2.png"; }
+still 72 side_heavy
+still 108 side_protector
+still 146 turret_first
+still 223 turret_last
+still 263 light_disc2
+still 288 blast_burst
+still 361 blast_killfeed
 ```
+
+## Real scene
+
+`gameplay_real.mp4` in the main checkout's `generated/advent/05/` is the alternative, rendered from a snapshot-84 replay of the 12-02 drop playtest. `main` cannot open that replay and so cannot rebuild it; the branch `feature/advent-videos` holds the scripts that do.
 
 ## Rebuilding
 
-Run from the checkout that should hold the output; it needs a display and the replay in the main checkout's `replays/`:
+Run from the checkout that should hold the output; it needs a display:
 
 ```sh
 tools/capture/advent/05/gameplay.sh
