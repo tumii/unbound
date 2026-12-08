@@ -7,3 +7,4 @@ A round whose contact the path rule re-takes (`physics/projectile.hpp`) can stor
 From that centre a line rising Δz over a horizontal distance L crosses about 2·L/Δz mm of floor, so it counts as blocked once L ≥ 5·Δz: on a flat floor the bottom row is lost beyond about 1.5 m, the middle row beyond about 5 m.
 The header's claim that a seated centre stays clear holds only for lines near the face normal.
 Fix by lifting the cover-query centre off the bearing face, or by ignoring solid within the first few mm of the centre; then reword the `k_cover_min_solid_mm` brief and the `blastCoverage` detail.
+Free rounds, planted and flying flags, and rope cuts use the same lines since they take map cover, so a floor-seated burst can leave them unpushed or uncut in the open too.
