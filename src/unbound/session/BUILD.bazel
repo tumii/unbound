@@ -315,6 +315,17 @@ cc_test(
     ],
 )
 
+# A live thread's spooling state (data leaf).
+cc_library(
+    name = "spool_state",
+    hdrs = ["spool_state.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/replay:playback",
+        "//unbound/common:units",
+    ],
+)
+
 # The view helpers the session thread mains and the replay thread share (live spooling,
 # kill-cam, replay feed).
 cc_library(
@@ -326,6 +337,7 @@ cc_library(
         ":replay_beams",
         ":session_view",
         ":sound_feed",
+        ":spool_state",
         "//src/unbound/audio:sound",
         "//src/unbound/audio:sound_queue",
         "//src/unbound/audio:sound_types",
@@ -727,7 +739,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/platform:socket",
-        "//src/unbound/replay:recording_session",
+        "//src/unbound/replay:settings",
     ],
 )
 
@@ -1440,6 +1452,7 @@ cc_library(
         "//src/unbound/render:api",
         "//src/unbound/replay:format",
         "//src/unbound/replay:recording_session",
+        "//src/unbound/replay:settings",
         "//src/unbound/server:game_host",
         "//src/unbound/server:game_server",
         "//src/unbound/shell:playback_command",

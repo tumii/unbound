@@ -7,7 +7,7 @@
 #include <cstdint>
 #include <string>
 
-#include "src/unbound/replay/recording_session.hpp"
+#include "src/unbound/replay/settings.hpp"
 
 namespace unbound {
 

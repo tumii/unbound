@@ -7,7 +7,9 @@
 
 #include <cstdint>
 #include <map>
+#include <set>
 #include <span>
+#include <tuple>
 #include <unordered_set>
 #include <vector>
 
@@ -58,8 +60,8 @@ class SoundDiffer {
     ///   (toSoundVec3) and the owner's velocity from `agents` (ownerVelocity). An explosion
     ///   carries its source weapon and position and no source_id.
     ///   A projectile is "seen" by its id once offered, whether or not the filter admitted it.
-    ///   An explosion is seen by the key `toNanos(spawn_timestamp) * 31 + x in mm`, so two
-    ///   explosions with the same spawn time and x sound once.
+    ///   An explosion is seen by its spawn time and its x, y and z in mm, so two explosions
+    ///   sound once only when all four match.
     ///   After the call, a seen-set holding more than 4096 entries is cleared.
     void emit(std::vector<ProjectileState> const& projectiles,
               std::vector<Explosion> const& explosions, std::vector<PlayerState> const& agents,
@@ -70,7 +72,8 @@ class SoundDiffer {
 
    private:
     std::unordered_set<std::uint64_t> m_seen_projectiles;
-    std::unordered_set<std::int64_t> m_seen_explosions;
+    /// (spawn ns, x mm, y mm, z mm) of each explosion seen.
+    std::set<std::tuple<std::int64_t, std::int64_t, std::int64_t, std::int64_t>> m_seen_explosions;
 };
 
 /// \brief Whether `event` confirms the LOCAL player's own shot landed on someone else --
