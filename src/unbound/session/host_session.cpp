@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <deque>
 #include <map>
+#include <memory>
 #include <optional>
 #include <random>
 #include <string>
@@ -367,17 +368,19 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         host.setLocalInput(local_input);
         host.poll();  // accept a joiner / ingest its spawn + inputs
         for (PendingCommand const& pending : host.takePendingCommands()) {
-            ChangeMapCommand const* const change_map =
-                std::get_if<ChangeMapCommand>(&pending.command);
-            if (change_map != nullptr) {
-                session_view.setMapLoading(shell::SessionMapLoad{
-                    mapPathForStem(change_map->stem),
-                    std::string(modeName(change_map->mode.value_or(mode_rules.kind)))});
+            std::optional<MapLoadingScope> map_loading;
+            // ISSUE 26-11-14-14 Session map change reads the map file twice
+            if (std::holds_alternative<ChangeMapCommand>(pending.command)) {
+                ChangeMapCommand const& change_map = std::get<ChangeMapCommand>(pending.command);
+                map_loading.emplace(
+                    session_view,
+                    shell::SessionMapLoad{
+                        mapPathForStem(change_map.stem),
+                        std::string(modeName(change_map.mode.value_or(mode_rules.kind)))});
                 session_view.publish(session_view_buffer);
             }
             HostCommandOutcome const outcome = executeHostCommand(command_target, pending);
-            // ISSUE 26-11-14-14 Session map loading: clear on a throwing command, double map read
-            if (change_map != nullptr) session_view.setMapLoading(std::nullopt);
+            map_loading.reset();
             if (outcome.ego_forced) {
                 session_view.setForcedTeamMoves(++forced_team_moves);
                 watching_by_choice = outcome.ego_spectated;
@@ -406,6 +409,11 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
             profile::Scope const record_scope("session.record");
             replay.serverTick(host.state(), host.lastAppliedInput(), host.takeRecordFeed(),
                               host.presentation());
+        }
+        std::shared_ptr<profile::LiveProfile const> live_profile;
+        {
+            profile::Scope const profile_scope("session.profile");
+            live_profile = profile_publisher.refresh(profile, profile::nowNs());
         }
         std::optional<profile::Scope> publish_scope;
         publish_scope.emplace("session.publish");
@@ -489,7 +497,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         session_view.setPresentation(host.presentation());
         // The tick's one atomic publish (see runPhysicsThread's identical tail comment
         // (session/local_session.cpp)): the live view, or the rewind buffer's while spooled.
-        session_view.setSessionProfile(profile_publisher.refresh(profile, profile::nowNs()));
+        session_view.setSessionProfile(std::move(live_profile));
         publishLiveOrSpooled(&spool, replay, playback_commands, killcam_requests, release_requested,
                              &session_view, std::move(live_scene), session_view_buffer, sound_queue,
                              scene_queue);

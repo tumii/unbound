@@ -2,16 +2,19 @@
 
 #include "src/unbound/session/local_session.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <memory>
 #include <string>
 #include <thread>
+#include <vector>
 
 #include "gtest/gtest.h"
 #include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/tutorial/course.hpp"
+#include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/types.hpp"
@@ -180,7 +183,6 @@ TEST(RunPhysicsThreadTimeScaleTest, PauseFreezesTheWorldTickAndResumeAdvancesIt)
 
 // A paused local session still records frames (holding only session.requests) and keeps
 // republishing its live profile, while the world tick stays frozen.
-// ISSUE 26-10-21-07 Profiling tests lean on wall clock and scene assumptions
 TEST(RunPhysicsThreadProfileTest, PausedIterationsKeepPublishingTheLiveProfile) {
     GameMap const map = makeFlatMap();
     PlayerState const initial_state =
@@ -215,14 +217,26 @@ TEST(RunPhysicsThreadProfileTest, PausedIterationsKeepPublishingTheLiveProfile) 
                              /*ctf_overtime_min=*/0, /*respawn_delay_s=*/1.0, /*bots=*/0,
                              /*bot_team=*/0, tutorial::TutorialChannels{}, &time_scale_buffer,
                              /*spawn_release_buffer=*/nullptr, &session_profile, nullptr, nullptr);
-        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        auto const deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+        auto const poll = [&](auto const& done) {
+            while (!done() && std::chrono::steady_clock::now() < deadline) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            }
+            return done();
+        };
+        ASSERT_TRUE(poll([&] { return session_view_buffer.read().session_profile != nullptr; }))
+            << "the running session never published a live profile";
         time_scale_buffer.publish(app::TimeScale{100, true});
-        std::this_thread::sleep_for(std::chrono::milliseconds(30));
+        auto const tick_now = [&] { return toNanos(session_view_buffer.read().world_tick); };
+        ASSERT_TRUE(poll([&] {
+            std::int64_t const before = tick_now();
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            return tick_now() == before;
+        })) << "the pause never took hold";
         SessionView const a = session_view_buffer.read();
         paused_a = a.world_tick;
         profile_a = a.session_profile;
-        // Longer than k_live_publish_period_ns of wall time, all of it paused.
-        std::this_thread::sleep_for(std::chrono::milliseconds(800));
+        poll([&] { return session_view_buffer.read().session_profile != profile_a; });
         SessionView const b = session_view_buffer.read();
         paused_b = b.world_tick;
         profile_b = b.session_profile;
@@ -529,6 +543,62 @@ TEST(RunPhysicsThreadPollTest, APollActionLeavesThePublishedPollEmpty) {
     }  // jthread's destructor requests stop and joins
 
     EXPECT_EQ(session_view_buffer.read().poll.state, PollState{});
+}
+
+// A typed /record reaches runPhysicsThread through the chat buffer and comes back on the
+// session view's chat as a server line: a bare /record reports "not recording", a /record start
+// is answered "local play does not record".
+TEST(RunPhysicsThreadChatTest, RecordLinesAreAnsweredInTheSessionChat) {
+    GameMap const map = makeFlatMap();
+    PlayerState const initial_state =
+        makeSpawnState(map, 0.0, 0.0, defaultLoadout(suit::SuitType::k_light), 0 * ns);
+    Slice const slice;
+    ModeRules const roam = rulesFor(ModeKind::k_roam);
+
+    LatchedInputBuffer input_buffer;
+    SnapshotBuffer<SessionView> session_view_buffer;
+    SnapshotBuffer<RespawnRequest> respawn_buffer;
+    SnapshotBuffer<IdentityRequest> identity_buffer;
+    SnapshotBuffer<ConstraintRequest> constraint_buffer;
+    SnapshotBuffer<TeamRequest> team_buffer;
+    SnapshotBuffer<SuicideRequest> suicide_buffer;
+    SnapshotBuffer<ChatRequest> chat_buffer;
+    SoundQueue sound_queue;
+    SoundSceneQueue scene_queue;
+    PlayerIdentity const identity;
+
+    auto const has_server_line = [&](std::string const& text) {
+        std::shared_ptr<std::vector<ChatLineTag> const> const chat =
+            session_view_buffer.read().chat;
+        return chat != nullptr && std::ranges::any_of(*chat, [&](ChatLineTag const& line) {
+                   return line.from_agent == k_server_chat_agent_id && line.text == text;
+               });
+    };
+    bool status_answered = false;
+    bool start_answered = false;
+    {
+        std::jthread physics(runPhysicsThread, &input_buffer, &session_view_buffer, &respawn_buffer,
+                             &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer,
+                             &chat_buffer, &sound_queue, &scene_queue, &map, std::string("test"),
+                             initial_state, slice, identity, roam, /*ctf_overtime_min=*/0,
+                             /*respawn_delay_s=*/1.0, /*bots=*/0, /*bot_team=*/0,
+                             tutorial::TutorialChannels{}, nullptr,
+                             /*spawn_release_buffer=*/nullptr, nullptr, nullptr, nullptr);
+        auto const deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+        auto const poll = [&](auto const& done) {
+            while (!done() && std::chrono::steady_clock::now() < deadline) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            }
+            return done();
+        };
+        chat_buffer.publish(ChatRequest{1, ChatScope::k_all, "/record"});
+        status_answered = poll([&] { return has_server_line("not recording"); });
+        chat_buffer.publish(ChatRequest{2, ChatScope::k_all, "/record start"});
+        start_answered = poll([&] { return has_server_line("local play does not record"); });
+    }  // jthread's destructor requests stop and joins
+
+    EXPECT_TRUE(status_answered) << "a bare /record must report the recording status";
+    EXPECT_TRUE(start_answered) << "/record start must be answered, not executed";
 }
 
 }  // namespace

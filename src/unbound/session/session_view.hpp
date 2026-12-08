@@ -6,6 +6,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/render/session_types.hpp"
@@ -149,6 +150,30 @@ class SessionViewBuilder {
     RoundLedger m_round_ledger;
     std::uint32_t m_forced_team_moves = 0;
     std::uint32_t m_mode_changes = 0;
+};
+
+/// \brief Holds `SessionView::map_loading` set for its lifetime: the constructor sets it to
+///   `loading` on `builder`, the destructor sets it back to nullopt, also when the scope is left
+///   by an exception.
+/// \detail Publishing stays with the caller: the guard only edits the builder's view. Neither
+///   copyable nor movable; wrap it in `std::optional` for a conditional scope.
+/// \pre `builder` outlives the guard.
+class MapLoadingScope {
+   public:
+    /// \brief Sets `builder`'s `SessionView::map_loading` to `loading`.
+    MapLoadingScope(SessionViewBuilder& builder, shell::SessionMapLoad loading)
+        : m_builder(builder) {
+        m_builder.setMapLoading(std::move(loading));
+    }
+    /// \brief Sets the builder's `SessionView::map_loading` to nullopt.
+    ~MapLoadingScope() { m_builder.setMapLoading(std::nullopt); }
+    MapLoadingScope(MapLoadingScope const&) = delete;
+    MapLoadingScope& operator=(MapLoadingScope const&) = delete;
+    MapLoadingScope(MapLoadingScope&&) = delete;
+    MapLoadingScope& operator=(MapLoadingScope&&) = delete;
+
+   private:
+    SessionViewBuilder& m_builder;
 };
 
 }  // namespace unbound

@@ -93,9 +93,10 @@ namespace unbound {
 ///   iteration is one frame ending before the pacing sleep, holding the scopes `session.requests`
 ///   (iteration start to the input consume), with a simulated ping `session.client_reconcile` (the
 ///   snapshot receive loop) and `session.client_predict` (the predict loop), `session.server_tick`
-///   (`GameServer::tick`, with the nine `sim.*` children from recordStepTiming), `session.publish`
-///   (the tick-budget warning through the view publish); a paused iteration holds only
-///   `session.requests` and republishes the view only when it takes a new live profile. Its
+///   (`GameServer::tick`, with the nine `sim.*` children from recordStepTiming), `session.profile`
+///   (the live-profile refresh), `session.publish` (the tick-budget warning through the view
+///   publish); a paused iteration holds only `session.requests` and republishes the view only
+///   when it takes a new live profile. Its
 ///   live(k_live_window_ns, k_live_history_frames) goes to SessionView::session_profile after the
 ///   first frame and then whenever k_live_publish_period_ns of wall time have passed since the last
 ///   publish. Null: no profiling, session_profile stays null.
