@@ -3861,5 +3861,40 @@ TEST(GameConfigMeshQualityTest, SchemaHasAnEntryWithBothChoices) {
     EXPECT_NE(entry.find("\"ultra\""), std::string::npos) << entry;
 }
 
+// -- dev_blast_push_t2 ---------------------------------
+
+TEST(GameConfigDevBlastPushT2Test, DefaultsOffAndRoundTripsBothValues) {
+    EXPECT_FALSE(GameConfig{}.dev_blast_push_t2);
+    for (bool const value : {true, false}) {
+        std::vector<std::string> warnings;
+        GameConfig const parsed = parseGameConfig(
+            std::string("dev_blast_push_t2 = ") + (value ? "true" : "false") + "\n", &warnings);
+        EXPECT_TRUE(warnings.empty()) << (warnings.empty() ? std::string{} : warnings.front());
+        EXPECT_EQ(parsed.dev_blast_push_t2, value);
+        GameConfig const round = parseGameConfig(serializeGameConfig(parsed), &warnings);
+        EXPECT_TRUE(warnings.empty()) << (warnings.empty() ? std::string{} : warnings.front());
+        EXPECT_EQ(round.dev_blast_push_t2, value);
+    }
+}
+
+TEST(GameConfigDevBlastPushT2Test, NonBoolValueWarnsAndKeepsTheDefault) {
+    std::vector<std::string> warnings;
+    GameConfig const config = parseGameConfig("dev_blast_push_t2 = sometimes\n", &warnings);
+    EXPECT_FALSE(warnings.empty());
+    EXPECT_FALSE(config.dev_blast_push_t2);
+}
+
+TEST(GameConfigDevBlastPushT2Test, IsAGameDomainBool) {
+    auto const& descriptors = fieldDescriptors();
+    auto const it =
+        std::find_if(descriptors.begin(), descriptors.end(),
+                     [](FieldDescriptor const& f) { return f.key == "dev_blast_push_t2"; });
+    ASSERT_NE(it, descriptors.end());
+    EXPECT_EQ(it->section, ConfigSection::k_game);
+    BoolField const* field = std::get_if<BoolField>(&it->spec);
+    ASSERT_NE(field, nullptr);
+    EXPECT_EQ(field->member, &GameConfig::dev_blast_push_t2);
+}
+
 }  // namespace
 }  // namespace unbound
