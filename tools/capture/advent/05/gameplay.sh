@@ -80,7 +80,7 @@ capture() {
 
 capture scripted_side 0 2200 killfeed
 capture scripted_turret 3150 3900 killfeed
-capture scripted_light 3800 4250 ego
+capture scripted_light 3950 4250 ego
 capture scripted_blast 4150 5800 killfeed
 
 python3 tools/clip_edit/edit.py "$here/gameplay_scripted_edit.json" "$out/gameplay_scripted.mp4"

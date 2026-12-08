@@ -3,7 +3,7 @@
   "clips": [
     {"file": "../../../../generated/advent/05/gameplay_scripted_side_raw.mp4", "in_ms": 100, "out_ms": 2210, "audio": true},
     {"file": "../../../../generated/advent/05/gameplay_scripted_turret_raw.mp4", "in_ms": 100, "out_ms": 1880, "audio": true},
-    {"file": "../../../../generated/advent/05/gameplay_scripted_light_raw.mp4", "in_ms": 100, "out_ms": 910, "audio": true},
+    {"file": "../../../../generated/advent/05/gameplay_scripted_light_raw.mp4", "in_ms": 100, "out_ms": 610, "audio": true},
     {"file": "../../../../generated/advent/05/gameplay_scripted_blast_raw.mp4", "in_ms": 100, "out_ms": 2300, "audio": true}
   ]
 }
