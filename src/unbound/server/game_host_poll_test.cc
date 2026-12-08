@@ -776,15 +776,35 @@ TEST(GameHostPollActionTest, AMapChangeDoesNotResetTheActionMinInterval) {
     ASSERT_TRUE(isReady(p.rig.host.match(), p.b.agent_id));
 
     p.rig.host.changeMap("drop", makeFlatMap(), egoWorld());
-    bool const ready_after_change = isReady(p.rig.host.match(), p.b.agent_id);
+    ASSERT_FALSE(isReady(p.rig.host.match(), p.b.agent_id));
     p.act(p.b, PollAction::k_toggle_ready);
-    EXPECT_EQ(isReady(p.rig.host.match(), p.b.agent_id), ready_after_change)
+    EXPECT_FALSE(isReady(p.rig.host.match(), p.b.agent_id))
         << "an action inside the interval ran after a map change";
 
     p.idle(interval_ticks + 1);
     p.act(p.b, PollAction::k_toggle_ready);
-    EXPECT_NE(isReady(p.rig.host.match(), p.b.agent_id), ready_after_change)
+    EXPECT_TRUE(isReady(p.rig.host.match(), p.b.agent_id))
         << "test control: an action outside the interval did not run";
+}
+
+// No ready flag survives a map change: the match is back in warmup with nobody ready.
+TEST(GameHostPollActionTest, AMapChangeClearsEveryReadyFlag) {
+    PollRig p(600);
+    ASSERT_EQ(p.rig.host.match().phase, MatchPhase::k_warmup);
+    p.rig.host.toggleReady(p.a.agent_id);
+    p.rig.host.toggleReady(p.b.agent_id);
+    ASSERT_TRUE(isReady(p.rig.host.match(), p.a.agent_id));
+    ASSERT_TRUE(isReady(p.rig.host.match(), p.b.agent_id));
+
+    p.rig.host.changeMap("drop", makeFlatMap(), egoWorld());
+    EXPECT_EQ(p.rig.host.match().phase, MatchPhase::k_warmup);
+    for (std::uint64_t const id : {k_ego_agent_id, p.a.agent_id, p.b.agent_id}) {
+        EXPECT_FALSE(isReady(p.rig.host.match(), id)) << id;
+    }
+    std::optional<ReadyPoll> const ready = p.rig.host.pollStateFor(p.a.agent_id).ready;
+    ASSERT_TRUE(ready.has_value());
+    EXPECT_FALSE(ready->own_ready);
+    for (ReadyPollRow const& row : ready->rows) EXPECT_EQ(row.ready, 0) << int(row.team_id);
 }
 
 // A dropped equal ballot is no ballot: the idle close keeps counting from the call.
