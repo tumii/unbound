@@ -62,9 +62,12 @@ struct ProjectileSpawn {
     /// \brief Where the round entered the world, set once where it is created and never changed:
     ///   for a fired or thrown round the launch position after launch clearance (the `position` of
     ///   its FireEvent), for a protector round the turret muzzle (also its FireEvent's
-    ///   `position`), for a thrown flag its first position; for a round a client reconstructs from
-    ///   a `k_fire` event that event's `position`. Carried unchanged by stepProjectile, snapshots
-    ///   and replays. Not read by the simulation.
+    ///   `position`), for a thrown flag the flag round's `prev_position` at the tick it first
+    ///   appears; for a round a client reconstructs from a `k_fire` event that event's
+    ///   `position`. Exception: a flag round GameClient::rebuildMissingFlagProjectiles rebuilds
+    ///   mid-flight gets the flag's mid-flight position at the rebuild tick (the rebuilt round's
+    ///   `position` then), not the throw point. Carried unchanged by stepProjectile, snapshots and
+    ///   replays. Not read by the simulation.
     Vec3Point<ExactLength> origin;
     /// The firing weapon's own catalogue row (weapon_table.hpp's weapon::WeaponType), set once at
     /// spawn by spawnFiredProjectile/spawnThrownProjectile/the protector -- the projectile's

@@ -2722,8 +2722,7 @@ cc_test(
     ],
 )
 
-# launch_clearance.hpp: the safe point on the shooter's axis, clearLaunchStart's clear/blocked
-# decision per obstacle and weapon flight, and the stepWorld smoke on the skatepark wall.
+# ProjectileSpawn::origin: set at every spawn site through stepWorld and carried by stepProjectile.
 cc_test(
     name = "projectile_origin_test",
     srcs = ["projectile_origin_test.cc"],
@@ -2755,6 +2754,8 @@ cc_test(
     ],
 )
 
+# launch_clearance.hpp: the safe point on the shooter's axis, clearLaunchStart's clear/blocked
+# decision per obstacle and weapon flight, and the stepWorld smoke on the skatepark wall.
 cc_test(
     name = "launch_clearance_test",
     srcs = ["launch_clearance_test.cc"],
