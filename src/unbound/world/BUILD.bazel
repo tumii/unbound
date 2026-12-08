@@ -311,6 +311,26 @@ cc_library(
     ],
 )
 
+# Exact length of a segment inside the map's solid volume (terrain, regions, structures), by
+# root solves on each boundary: the blast cover line test.
+cc_library(
+    name = "segment_solid",
+    srcs = ["segment_solid.cpp"],
+    hdrs = ["segment_solid.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":map_data",
+        ":structure_bounds",
+        ":structure_contains",
+        ":structure_frame",
+        ":structure_grid",
+        ":volume_sample",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/structure:structure_primitive",
+    ],
+)
+
 # The grid every top-down overview draws, plain data.
 cc_library(
     name = "overview_terrain",
@@ -797,6 +817,25 @@ cc_test(
         ":map_data",
         ":volume_sample",
         "//src/unbound/testing:map_fixtures",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "segment_solid_test",
+    srcs = ["segment_solid_test.cc"],
+    deps = [
+        ":flat_map",
+        ":map_data",
+        ":segment_solid",
+        ":structure_contains",
+        ":structure_grid",
+        ":volume_sample",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/structure:structure_primitive",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

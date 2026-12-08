@@ -10,6 +10,7 @@
 
 #include "src/unbound/physics/buckler_block.hpp"
 #include "src/unbound/physics/deployable_step.hpp"
+#include "src/unbound/physics/explosion_cover.hpp"
 #include "src/unbound/physics/flag_hit_volume.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/surface_contact.hpp"
@@ -49,12 +50,20 @@ Vec3<ExactSpeed> toExactSpeedVec(Vec3d const& v) {
     return {roundToMm(v.x) * (mm / s), roundToMm(v.y) * (mm / s), roundToMm(v.z) * (mm / s)};
 }
 
+/// \brief The blast centre of `explosion` in mm, as the cover query takes it.
+Vec3<double> coverCentre(Explosion const& explosion) {
+    Vec3d const c = toVec3d(explosion.position);
+    return Vec3<double>{c.x, c.y, c.z};
+}
+
 /// \brief Velocity change (mm/s) `explosion` imparts to a body of `target_mass` at
-///   `target_position`: `explosionFalloff · peak_impulse / target_mass` along the unit vector from
-///   the centre to the target (`+z` within 1e-6 mm of the centre); zero where the falloff is 0.
+///   `target_position`: `explosionFalloff · coverage · peak_impulse / target_mass` along the unit
+///   vector from the centre to the target (`+z` within 1e-6 mm of the centre); zero where the
+///   falloff times `coverage` is 0.
 Vec3d explosionVelocityDelta(Explosion const& explosion, MomentumF64 peak_impulse,
-                             Vec3d const& target_position, KilogramF64 target_mass) {
-    double const falloff = explosionFalloff(explosion, target_position);
+                             Vec3d const& target_position, KilogramF64 target_mass,
+                             double coverage) {
+    double const falloff = explosionFalloff(explosion, target_position) * coverage;
     if (falloff <= 0.0) return Vec3d{};
     Vec3d const offset = target_position - toVec3d(explosion.position);
     double const distance = std::sqrt(dot(offset, offset));
@@ -73,18 +82,23 @@ void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse, d
                          std::vector<DamageEvent>* damage_out, bool friendly_fire,
                          std::vector<DeployableState>* deployables,
                          std::vector<DeployableDamageEvent>* deployable_damage_out,
-                         std::vector<BucklerBlockEvent>* block_out) {
+                         std::vector<BucklerBlockEvent>* block_out, GameMap const* cover_map) {
     double const centre_hitpoints = bluntHitpoints(peak_impulse) + blast_yield;
     bool const shock = explosionPayload(explosion) == weapon::PayloadType::k_shock;
     for (PlayerState& agent : *agents) {
         KilogramF64 const agent_mass = suit::describe(agent.spawn.suit_type).mass;
         Vec3d const agent_position = toVec3d(agent.live.body.position);
+        double const open_falloff = explosionFalloff(explosion, agent_position);
+        double const coverage =
+            cover_map != nullptr && open_falloff > 0.0
+                ? blastCoverage(*cover_map, coverCentre(explosion), agentCoverColumn(agent))
+                : 1.0;
         Vec3d const delta =
-            explosionVelocityDelta(explosion, peak_impulse, agent_position, agent_mass);
+            explosionVelocityDelta(explosion, peak_impulse, agent_position, agent_mass, coverage);
         agent.live.body.velocity = toExactSpeedVec(toVec3d(agent.live.body.velocity) + delta);
 
         if (!damageLands(source_owner, source_team, agent, friendly_fire)) continue;
-        double const falloff = explosionFalloff(explosion, agent_position);
+        double const falloff = open_falloff * coverage;
         double damage = 0.0;
         if (shock) {
             if (falloff > 0.0) {
@@ -134,7 +148,7 @@ void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse, d
                 ? flagBlastVelocityDelta(explosion, peak_impulse,
                                          toLengthVec(flagPoleBaseOf(p.live.position)))
                 : explosionVelocityDelta(explosion, peak_impulse, toVec3d(p.live.position),
-                                         weapon::roundMass(p.spawn.weapon));
+                                         weapon::roundMass(p.spawn.weapon), 1.0);
         if (dot(delta, delta) <= 0.0) continue;
         Vec3d const new_v = toVec3d(p.live.velocity) + delta;
         p.live.velocity = toExactSpeedVec(new_v);
@@ -153,8 +167,12 @@ void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse, d
             solid, toLengthVec(explosion.position), explosionRadius(explosion));
         if (!nearest.found) continue;
         if (!damageLands(source_team, deployable.spawn.team_id, friendly_fire)) continue;
-        double const damage =
-            explosionFalloff(explosion, toVec3d(nearest.point)) * centre_hitpoints;
+        double const falloff = explosionFalloff(explosion, toVec3d(nearest.point));
+        double const coverage = cover_map != nullptr && falloff > 0.0
+                                    ? blastCoverage(*cover_map, coverCentre(explosion),
+                                                    deployableCoverColumn(deployable))
+                                    : 1.0;
+        double const damage = falloff * coverage * centre_hitpoints;
         std::int32_t const removed = applyDeployableDamage(
             deployable, static_cast<std::int32_t>(std::llround(damage)), explosion.spawn_timestamp);
         if (deployable_damage_out != nullptr && removed > 0) {

@@ -664,7 +664,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         applyExplosionForce(explosion, yield_props.explosion_peak_impulse,
                             yield_props.explosion_blast_yield, p.spawn.owner, p.spawn.owner_team,
                             &next.agents, &next.projectiles, damage_out, next.rules.friendly_fire,
-                            &next.deployables, deployable_damage_out, &local_blocks);
+                            &next.deployables, deployable_damage_out, &local_blocks, &map);
         if (explosionPayload(explosion) == weapon::PayloadType::k_rubber) {
             next.rubber_patches.push_back(
                 RubberPatch{explosion.position, explosion.source_weapon, next.tick});
@@ -716,10 +716,11 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                 yieldPropertiesForWeapon(explosion.source_weapon);
             std::vector<DeployableDamageEvent>* deployable_damage_out =
                 events_out != nullptr ? &events_out->deployable_damage : nullptr;
-            applyExplosionForce(
-                explosion, mine_yield.explosion_peak_impulse, mine_yield.explosion_blast_yield,
-                mine.spawn.owner, mine.spawn.team_id, &next.agents, &next.projectiles, damage_out,
-                next.rules.friendly_fire, &next.deployables, deployable_damage_out, &local_blocks);
+            applyExplosionForce(explosion, mine_yield.explosion_peak_impulse,
+                                mine_yield.explosion_blast_yield, mine.spawn.owner,
+                                mine.spawn.team_id, &next.agents, &next.projectiles, damage_out,
+                                next.rules.friendly_fire, &next.deployables, deployable_damage_out,
+                                &local_blocks, &map);
             if (explosionPayload(explosion) == weapon::PayloadType::k_rubber) {
                 next.rubber_patches.push_back(
                     RubberPatch{explosion.position, explosion.source_weapon, next.tick});
