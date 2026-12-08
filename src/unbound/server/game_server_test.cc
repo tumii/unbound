@@ -4124,6 +4124,7 @@ TEST(GameServerTest, LightRammingAStandingHeavyDiesCreditedToTheHeavy) {
     for (PlayerState const& a : server.state().agents) {
         if (a.spawn.agent_id != k_heavy) continue;
         EXPECT_GT(a.live.vitals.armor, 0);
+        // ISSUE 26-09-23-01 Midair and physical-damage test gaps
         double const heavy_lost =
             static_cast<double>(suit::describe(suit::SuitType::k_heavy).armor -
                                 a.live.vitals.armor) /

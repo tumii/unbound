@@ -4282,19 +4282,29 @@ PlayerState agentAt(suit::SuitType suit_type, double feet_x_mm) {
     return state;
 }
 
+// `multiple` times k_contact_safe_speed, in mm/s: crash speeds stay relative to the contact rule's
+// safe speed, so a crash test keeps crashing whatever its value.
+double safeSpeedTimes(double multiple) {
+    return multiple * k_contact_safe_speed.numerical_value_in(mm / s);
+}
+
+// `multiple` times k_contact_safe_speed as a whole-mm/s speed.
+ExactSpeed exactSafeSpeedTimes(double multiple) {
+    return static_cast<std::int64_t>(std::llround(safeSpeedTimes(multiple))) * mm / s;
+}
+
 }  // namespace
 
 // A crash takes the contact rule's demand off armor, with no suit reduction.
 TEST(ResolveAgentCollisionsTest, ACrashRemovesImpactHitpointsUnreducedForEverySuit) {
-    auto const second = s;
     for (suit::SuitType const s : k_every_suit) {
         constexpr std::int32_t k_armor = 1'000'000;
         PlayerState a = agentAt(s, 0.0);
         PlayerState b = agentAt(s, 0.0);
         b.spawn.agent_id = a.spawn.agent_id + 1;
         b.live.body.position.x = 2 * suit::describe(s).radius - 100 * mm;
-        a.live.body.velocity.x = 50'000 * mm / second;
-        b.live.body.velocity.x = -50'000 * mm / second;
+        a.live.body.velocity.x = exactSafeSpeedTimes(3.0);
+        b.live.body.velocity.x = -exactSafeSpeedTimes(3.0);
         a.live.vitals.armor = k_armor;
         b.live.vitals.armor = k_armor;
         a.live.vitals.shield = 100;
@@ -4480,7 +4490,7 @@ TEST(ResolveAgentCollisionsTest, ClosingAtOrBelowSafeSpeedDamagesNoSuitPair) {
 TEST(ResolveAgentCollisionsTest, MixedSuitsBothLoseTheReducedMassContactDemand) {
     for (suit::SuitType sa : k_crash_suits) {
         for (suit::SuitType sb : k_crash_suits) {
-            for (double const closing_mm_s : {30'000.0, 60'000.0}) {
+            for (double const closing_mm_s : {safeSpeedTimes(2.0), safeSpeedTimes(4.0)}) {
                 std::vector<PlayerState> agents = {crashAgent(sa, 0.0, 1, closing_mm_s),
                                                    crashAgent(sb, 300.0, 2, 0.0)};
                 std::vector<PlayerState> const before = agents;
@@ -4504,9 +4514,11 @@ TEST(ResolveAgentCollisionsTest, MixedSuitsBothLoseTheReducedMassContactDemand) 
 }
 
 TEST(ResolveAgentCollisionsTest, DamagingCrashReportsEachArmorDropAsOneCollisionEvent) {
-    // Two lights closing at 100 m/s: equal masses, so both sides are hurt under either split.
-    std::vector<PlayerState> agents = {crashAgent(suit::SuitType::k_light, 0.0, 1, 50'000.0),
-                                       crashAgent(suit::SuitType::k_light, 300.0, 2, -50'000.0)};
+    // Two lights closing at six times the safe speed: equal masses, so both sides are hurt under
+    // either split.
+    std::vector<PlayerState> agents = {
+        crashAgent(suit::SuitType::k_light, 0.0, 1, safeSpeedTimes(3.0)),
+        crashAgent(suit::SuitType::k_light, 300.0, 2, -safeSpeedTimes(3.0))};
     std::vector<PlayerState> const before = agents;
     std::vector<DamageEvent> damage;
     resolveAgentCollisions(&agents, before, tickFromNanos(1'000'000), &damage, false);
@@ -4521,7 +4533,8 @@ TEST(ResolveAgentCollisionsTest, LighterSuitLosesAtLeastTheHeaviersArmorFraction
     for (suit::SuitType sa : k_crash_suits) {
         for (suit::SuitType sb : k_crash_suits) {
             if (sa == sb) continue;
-            for (double closing : {40'000.0, 70'000.0, 100'000.0, 200'000.0}) {
+            for (double closing : {safeSpeedTimes(3.0), safeSpeedTimes(5.0), safeSpeedTimes(7.0),
+                                   safeSpeedTimes(13.0)}) {
                 std::vector<PlayerState> agents = {crashAgent(sa, 0.0, 1, closing),
                                                    crashAgent(sb, 300.0, 2, 0.0)};
                 std::vector<PlayerState> const before = agents;
@@ -4540,8 +4553,9 @@ TEST(ResolveAgentCollisionsTest, LighterSuitLosesAtLeastTheHeaviersArmorFraction
         }
     }
     // The scan above is not vacuous: a fast Light into a standing Heavy does hurt the Light.
-    std::vector<PlayerState> agents = {crashAgent(suit::SuitType::k_light, 0.0, 1, 100'000.0),
-                                       crashAgent(suit::SuitType::k_heavy, 300.0, 2, 0.0)};
+    std::vector<PlayerState> agents = {
+        crashAgent(suit::SuitType::k_light, 0.0, 1, safeSpeedTimes(6.0)),
+        crashAgent(suit::SuitType::k_heavy, 300.0, 2, 0.0)};
     std::vector<PlayerState> const before = agents;
     std::vector<DamageEvent> damage;
     resolveAgentCollisions(&agents, before, tickFromNanos(0), &damage, false);
@@ -4577,8 +4591,9 @@ TEST(ResolveAgentCollisionsTest, FastLightDoesNotTunnelThroughAStandingHeavy) {
 }
 
 TEST(ResolveAgentCollisionsTest, FriendlyFireOffTeammatesBounceUnhurt) {
-    std::vector<PlayerState> agents = {crashAgent(suit::SuitType::k_light, 0.0, 1, 50'000.0),
-                                       crashAgent(suit::SuitType::k_light, 300.0, 2, -50'000.0)};
+    std::vector<PlayerState> agents = {
+        crashAgent(suit::SuitType::k_light, 0.0, 1, safeSpeedTimes(3.0)),
+        crashAgent(suit::SuitType::k_light, 300.0, 2, -safeSpeedTimes(3.0))};
     agents[0].spawn.team_id = 1;
     agents[1].spawn.team_id = 1;
     std::vector<PlayerState> const before = agents;
@@ -4599,8 +4614,8 @@ TEST(ResolveAgentCollisionsTest, FriendlyFireOnOrTeamZeroCrashesHurt) {
     };
     for (Case c : {Case{1, true}, Case{0, false}}) {
         std::vector<PlayerState> agents = {
-            crashAgent(suit::SuitType::k_light, 0.0, 1, 50'000.0),
-            crashAgent(suit::SuitType::k_light, 300.0, 2, -50'000.0)};
+            crashAgent(suit::SuitType::k_light, 0.0, 1, safeSpeedTimes(3.0)),
+            crashAgent(suit::SuitType::k_light, 300.0, 2, -safeSpeedTimes(3.0))};
         agents[0].spawn.team_id = c.team;
         agents[1].spawn.team_id = c.team;
         std::vector<PlayerState> const before = agents;
@@ -4614,8 +4629,9 @@ TEST(ResolveAgentCollisionsTest, FriendlyFireOnOrTeamZeroCrashesHurt) {
 }
 
 TEST(ResolveAgentCollisionsTest, SpawnHeldAgentTakesNoCrashDamage) {
-    std::vector<PlayerState> agents = {crashAgent(suit::SuitType::k_light, 0.0, 1, 100'000.0),
-                                       crashAgent(suit::SuitType::k_light, 300.0, 2, 0.0)};
+    std::vector<PlayerState> agents = {
+        crashAgent(suit::SuitType::k_light, 0.0, 1, safeSpeedTimes(6.0)),
+        crashAgent(suit::SuitType::k_light, 300.0, 2, 0.0)};
     agents[1].live.vitals.spawn_hold_remaining_ns = 500'000'000 * ns;
     std::vector<PlayerState> const before = agents;
     std::vector<DamageEvent> damage;
@@ -4745,8 +4761,9 @@ TEST(ResolveAgentCollisionsTest, PairTouchingAtTickStartAndSeparatingIsNotSnappe
 // Coarse hurt direction: each damaged side's DamageEvent::source_yaw points toward the other's
 // side (0 = +x, a half turn = -x), within a quarter turn.
 TEST(ResolveAgentCollisionsTest, CrashHurtDirectionPointsTowardTheOtherAgent) {
-    std::vector<PlayerState> agents = {crashAgent(suit::SuitType::k_light, 0.0, 1, 50'000.0),
-                                       crashAgent(suit::SuitType::k_light, 300.0, 2, -50'000.0)};
+    std::vector<PlayerState> agents = {
+        crashAgent(suit::SuitType::k_light, 0.0, 1, safeSpeedTimes(3.0)),
+        crashAgent(suit::SuitType::k_light, 300.0, 2, -safeSpeedTimes(3.0))};
     std::vector<PlayerState> const before = agents;
     std::vector<DamageEvent> damage;
     resolveAgentCollisions(&agents, before, tickFromNanos(0), &damage, false);
@@ -4755,13 +4772,15 @@ TEST(ResolveAgentCollisionsTest, CrashHurtDirectionPointsTowardTheOtherAgent) {
 
     auto turn_distance = [](std::uint16_t yaw, std::uint16_t target) {
         std::uint16_t const d = static_cast<std::uint16_t>(yaw - target);
-        return std::min<int>(d, 65536 - d);
+        return std::min<int>(d, (1 << 16) - d);
     };
     ASSERT_EQ(damage.size(), 2u);
     for (DamageEvent const& event : damage) {
         ASSERT_TRUE(event.source_yaw.has_value());
-        std::uint16_t const toward = event.target_agent == 1 ? 0 : 32768;
-        EXPECT_LT(turn_distance(*event.source_yaw, toward), 8192) << event.target_agent;
+        std::uint16_t const toward =
+            event.target_agent == 1 ? yawToQuantum(0.0) : yawToQuantum(std::numbers::pi);
+        EXPECT_LT(turn_distance(*event.source_yaw, toward), yawToQuantum(std::numbers::pi / 4.0))
+            << event.target_agent;
     }
 }
 

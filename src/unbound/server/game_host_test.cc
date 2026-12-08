@@ -21,6 +21,7 @@
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/net/snapshot_baselines.hpp"
+#include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/rules/match.hpp"
 #include "src/unbound/rules/shootout.hpp"
 #include "src/unbound/rules/spawn_gate.hpp"
@@ -1638,18 +1639,19 @@ TEST(GameHostTest, JoinersGroundSplashOnAnAirborneTargetIsConfirmedPlain) {
 }
 
 // tick()'s per-joiner damage routing: two joiners spawned by poll alone (A at x = 0, B at
-// x = 20 m), a round owned by B resting on A and a round owned by the ego resting on B. Every
-// tick, each joiner's own datagrams carry exactly the k_hit_confirm and k_damage_taken the
-// contract derives from events() and state() for ITS id, after its k_match_event messages, and
-// the record feed carries neither.
+// x = 20 m), a round owned by `a_round_owner` (B unless stated; A's own is past its owner grace)
+// resting on A and a round owned by the ego resting on B. Every tick, each joiner's own datagrams
+// carry exactly the k_hit_confirm and k_damage_taken the contract derives from events() and state()
+// for ITS id, after its k_match_event messages, and the record feed carries neither.
 struct DamageRoutingSeen {
     bool a_damage_taken = false;
     bool b_hit_confirm = false;
     bool b_damage_taken = false;
     bool a_gone_with_damage = false;
+    bool a_hit_confirm = false;
 };
 
-DamageRoutingSeen runDamageRouting(std::int32_t a_armor) {
+DamageRoutingSeen runDamageRouting(std::int32_t a_armor, std::uint64_t a_round_owner = 2) {
     GameMap const map = makeFlatMap();
     WorldState initial;
     initial.agents = {makeAgent(-50000.0, 5000.0, k_ego_agent_id)};
@@ -1662,7 +1664,11 @@ DamageRoutingSeen runDamageRouting(std::int32_t a_armor) {
         round.live.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
         return round;
     };
-    initial.projectiles = {round_on(2, 0), round_on(k_ego_agent_id, 20000)};
+    initial.projectiles = {round_on(a_round_owner, 0), round_on(k_ego_agent_id, 20000)};
+    if (a_round_owner == 1) {
+        initial.projectiles[0].spawn.spawn_timestamp =
+            initial.tick - k_owner_collision_grace - k_physics_tick_ns * ns;
+    }
 
     LoopbackLink link;
     Channel& b_link = link.addClient();
@@ -1738,8 +1744,13 @@ DamageRoutingSeen runDamageRouting(std::int32_t a_armor) {
                 j.channel->send(std::move(out));
             }
 
-            std::optional<HitConfirmData> const expected_confirm =
-                hitConfirmFor(host.events(), j.id);
+            std::optional<HitConfirmData> expected_confirm;
+            for (DamageEvent const& d : host.events().damage) {
+                if (d.source_owner != j.id || d.target_agent == j.id || d.amount <= 0) continue;
+                if (!expected_confirm || (d.midair && !expected_confirm->midair)) {
+                    expected_confirm = HitConfirmData{d.target_agent, d.midair};
+                }
+            }
             PlayerState const* body = body_of(j.id);
             std::int32_t const pool =
                 body == nullptr ? 0 : body->live.vitals.shield + body->live.vitals.armor;
@@ -1775,6 +1786,7 @@ DamageRoutingSeen runDamageRouting(std::int32_t a_armor) {
             if (first_taken >= 0) EXPECT_LT(last_match, first_taken);
             if (first_confirm >= 0 && first_taken >= 0) EXPECT_LT(first_confirm, first_taken);
 
+            if (j.id == 1 && !confirms.empty()) seen.a_hit_confirm = true;
             if (j.id == 1 && expected_taken) {
                 seen.a_damage_taken = true;
                 if (body == nullptr && !taken.empty()) {
@@ -1797,6 +1809,13 @@ TEST(GameHostTest, HitConfirmAndDamageTakenGoToTheRightJoinerOnlyAndNeverToTheRe
     EXPECT_TRUE(seen.a_damage_taken) << "A was never hurt; the test is vacuous";
     EXPECT_TRUE(seen.b_hit_confirm) << "B never hit A; the test is vacuous";
     EXPECT_TRUE(seen.b_damage_taken) << "the ego never hit B; the test is vacuous";
+}
+
+TEST(GameHostTest, AJoinerHurtOnlyByItsOwnRoundGetsDamageTakenButNoHitConfirm) {
+    DamageRoutingSeen const seen = runDamageRouting(100, 1);
+    EXPECT_TRUE(seen.a_damage_taken) << "A's own round never hurt it; the test is vacuous";
+    EXPECT_FALSE(seen.a_hit_confirm);
+    EXPECT_FALSE(seen.b_hit_confirm);
 }
 
 TEST(GameHostTest, DamageTakenByAJoinerWhoseAgentIsGoneCarriesAnEmptyPool) {

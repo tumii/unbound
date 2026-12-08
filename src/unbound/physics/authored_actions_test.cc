@@ -2255,7 +2255,7 @@ AgentAction boomJumpShot(WorldState const& w, GameMap const& map) {
 
 struct BoomRun {
     Speed author_vz;
-    ExactSpeed author_peak_vz;  // the highest z velocity on the apply tick and after it
+    ExactSpeed author_peak_vz_from_apply_tick;
     std::set<std::uint64_t> parts_listing_author;
 };
 
@@ -2268,9 +2268,10 @@ BoomRun runShot(WorldState const& w0, AgentAction const& shot, int lag, GameMap 
     w = stepAll(w, AgentInput(idleControls(w), {shot}), map, &events);
     EXPECT_TRUE(events.rejected_actions.empty()) << "lag " << lag;
     BoomRun run;
-    run.author_peak_vz = author(w).live.body.velocity.z;
+    run.author_peak_vz_from_apply_tick = author(w).live.body.velocity.z;
     auto record = [&](WorldState const& s) {
-        run.author_peak_vz = std::max(run.author_peak_vz, author(s).live.body.velocity.z);
+        run.author_peak_vz_from_apply_tick =
+            std::max(run.author_peak_vz_from_apply_tick, author(s).live.body.velocity.z);
         for (ProjectileState const& p : s.projectiles) {
             for (std::size_t i = 0; i < p.live.shockwave_hits.agent_count; ++i) {
                 if (p.live.shockwave_hits.agents[i] == k_author)
@@ -2308,8 +2309,9 @@ TEST(BoomJumpTest, AShotAtTheFloorBesideTheFeetLiftsTheShooterBeyondItsRecoilInT
     ASSERT_LE(10, k_action_late_window_ticks);
     for (int const lag : {0, 3, 5, 10}) {
         BoomRun const lifted = runShot(w0, jump, lag, map);
-        EXPECT_GT(static_cast<double>(lifted.author_peak_vz.numerical_value_in(mm / s)),
-                  recoil_up + 1.0)
+        EXPECT_GT(
+            static_cast<double>(lifted.author_peak_vz_from_apply_tick.numerical_value_in(mm / s)),
+            recoil_up + 1.0)
             << "lag " << lag;
         EXPECT_FALSE(lifted.parts_listing_author.empty()) << "lag " << lag;
     }

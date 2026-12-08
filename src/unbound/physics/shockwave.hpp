@@ -50,6 +50,7 @@ struct LateShockwaveSweep {
 
 /// \brief One shot recoil stepWorld applied this tick: agent `agent_id`'s velocity changed by
 ///   `velocity_delta` (whole mm/s).
+/// \detail An element whose `agent_id` names no agent passed to `applyShockwavePushes` is ignored.
 struct ShotRecoil {
     std::uint64_t agent_id = 0;
     Vec3<ExactSpeed> velocity_delta{};

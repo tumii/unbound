@@ -12,6 +12,7 @@
 #include "src/unbound/world/flat_map.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/region.hpp"
+#include "unbound/structure/structure_primitive.hpp"
 
 // Tiny hand-built GameMaps, each exercising one volume-doctrine property as a
 // geometric fundamental rather than a bug coordinate pinned on a shipped map.
@@ -116,6 +117,26 @@ inline MapLayer buildTiltedLayer(std::uint32_t grid_width, std::uint32_t grid_he
 /// default spawn point), where `flatSlabWithShaft`'s void shaft through its slab would otherwise
 /// put the origin in a pit with the slab reading as a ceiling.
 [[nodiscard]] inline GameMap flatFloor() { return flatGroundMap(); }
+
+/// \brief The x of `flatFloorWithWall`'s wall face, mm.
+inline constexpr double k_fixture_wall_face_x_mm = 5500.0;
+
+/// \brief `flatFloor` plus one map structure: a box 2 m thick and 6 m tall standing on the floor,
+///   its -x face at x = `k_fixture_wall_face_x_mm`, spanning y = [-9000, 9000] mm (past the map's
+///   own y extent).
+[[nodiscard]] inline GameMap flatFloorWithWall() {
+    GameMap map = flatFloor();
+    StructurePrimitive wall;
+    wall.kind = StructureKind::k_box;
+    wall.center_x_mm = k_fixture_wall_face_x_mm + 1000.0;
+    wall.center_y_mm = 0.0;
+    wall.center_z_mm = 3000.0;
+    wall.half_x_mm = 1000.0;
+    wall.half_y_mm = 9000.0;
+    wall.half_z_mm = 3000.0;
+    map.structures.push_back(wall);
+    return map;
+}
 
 /// \brief An 80 m x 80 m flat floor at z = 0 centred on the origin, for long fast runs.
 [[nodiscard]] inline GameMap wideFlatFloor() {

@@ -314,6 +314,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                 ProjectileState const fired = clearLaunchStart(
                     spawnFromBasis(agent, *fire, pellet, constraint.plane), agent, map, solids);
                 if (pellet == 0) {
+                    // ISSUE 26-10-19-10 Boom blaster leftovers
                     shot_recoils.push_back(
                         ShotRecoil{.agent_id = agent.spawn.agent_id,
                                    .velocity_delta = applyShotRecoil(agent, fired, fire->basis)});

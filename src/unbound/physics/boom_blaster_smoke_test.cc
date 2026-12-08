@@ -122,7 +122,7 @@ ProjectileState const* flagRound(WorldState const& w);
 Pair run(WorldState const& start, Vec3Point<ExactLength> aim, int ticks) {
     GameMap const map = flatFloor();
     Pair r{start, start};
-    std::map<std::uint64_t, std::size_t> seen_agents;  // part id -> agent count already counted
+    std::map<std::uint64_t, std::size_t> seen_agent_count_by_part;
     for (int t = 0; t < ticks; ++t) {
         PlayerInputState in;
         in.controls.aim_target = aim;
@@ -168,7 +168,7 @@ Pair run(WorldState const& start, Vec3Point<ExactLength> aim, int ticks) {
                         fired_flag->live.velocity.x - control_flag->live.velocity.x;
                 }
             }
-            std::size_t& counted = seen_agents[p.spawn.id];
+            std::size_t& counted = seen_agent_count_by_part[p.spawn.id];
             for (std::size_t i = counted; i < h.agent_count; ++i) {
                 ++r.parts_reaching[h.agents[i]];
                 if (h.agents[i] == k_light) {
@@ -565,7 +565,7 @@ TEST(BoomBlasterRangeTest, APartFliesTheRowsRangeAndThenExpires) {
         static_cast<double>(weapon::describe(k_w).launch_speed.numerical_value_in(mm / s)) *
         static_cast<double>(k_physics_tick_ns) / 1e9;
     double const range_mm = row().range.numerical_value_in(mm);
-    std::map<std::uint64_t, double> flown;  // part id -> summed path length
+    std::map<std::uint64_t, double> flown_mm_by_part;
     std::map<std::uint64_t, bool> alive;
     int const max_ticks = static_cast<int>(std::ceil(range_mm / tick_travel_mm)) + 20;
     for (int t = 0; t < max_ticks; ++t) {
@@ -585,12 +585,12 @@ TEST(BoomBlasterRangeTest, APartFliesTheRowsRangeAndThenExpires) {
             double const dx = (p.live.position.x - p.live.prev_position.x).numerical_value_in(mm);
             double const dy = (p.live.position.y - p.live.prev_position.y).numerical_value_in(mm);
             double const dz = (p.live.position.z - p.live.prev_position.z).numerical_value_in(mm);
-            flown[p.spawn.id] += std::hypot(dx, dy, dz);
+            flown_mm_by_part[p.spawn.id] += std::hypot(dx, dy, dz);
         }
     }
-    ASSERT_EQ(flown.size(), 7U);
+    ASSERT_EQ(flown_mm_by_part.size(), 7U);
     for (auto const& [id, a] : alive) EXPECT_FALSE(a) << "part " << id << " outlived its range";
-    for (auto const& [id, d] : flown) {
+    for (auto const& [id, d] : flown_mm_by_part) {
         // The muzzle tick's travel may be partial; allow one tick's travel each way.
         EXPECT_NEAR(d, range_mm, 2.0 * tick_travel_mm) << "part " << id;
     }

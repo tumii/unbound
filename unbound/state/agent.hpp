@@ -106,7 +106,8 @@ struct AgentBody {
     bool jetting = false;
     /// The unit direction of this tick's jet thrust (the way it pushes the body), on the
     ///   k_attach_normal_scale grid, or zero when `jetting` is false. step() writes
-    ///   `toStoredNormal(normalized(a))` with `a` the jet acceleration it applied this tick:
+    ///   `normalized(a)` with each component rounded to the nearest `1 / k_attach_normal_scale`
+    ///   (1/10000), `a` the jet acceleration it applied this tick:
     ///   for a hover (jet held with no walk direction and no `thrust_z`)
     ///   `normalized(hoverJetAccel)` (kinematics/jet_hover.hpp): `(0, 0, 1)` at rest, tilted
     ///   against the horizontal velocity while moving, possibly downward in a fast climb, and zero

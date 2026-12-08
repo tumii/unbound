@@ -41,7 +41,6 @@ using weapon::WeaponType;
 
 // --- weapon::countsMidair ---
 
-// ISSUE 26-09-23-01 Midair and physical-damage test gaps
 TEST(CountsMidairTest, EqualsTheBodyRowForEveryWeapon) {
     for (std::uint8_t i = 0; i < static_cast<std::uint8_t>(WeaponType::k_count); ++i) {
         auto const w = static_cast<WeaponType>(i);
@@ -545,6 +544,7 @@ TEST(MidairEventTest, KillOfAGroundedTargetIsNotAMidairDeath) {
     EXPECT_FALSE(r.events.deaths[0].midair);
 }
 
+// ISSUE 26-09-23-01 Midair and physical-damage test gaps
 TEST(MidairEventTest, EventsOutDoesNotChangeTheStep) {
     GameMap const map = flatFloor();
     PlayerState const t = agentAt(k_target, suit::SuitType::k_light, 0.0, 0.0, 4000.0, false);
@@ -754,6 +754,23 @@ TEST(JugglingTest, DeployableContactBesideAnAirborneTargetForEverySuitAndSize) {
             WorldState scene = sceneWith(t, p);
             scene.deployables = {box};
             expectAirborneBlastWithoutMidair(runScene(scene, map), label(su, w));
+        }
+    }
+}
+
+TEST(JugglingTest, MapStructureContactBesideAnAirborneTargetForEverySuitAndSize) {
+    GameMap const map = flatFloorWithWall();
+    for (suit::SuitType su : k_suits) {
+        for (WeaponType w : k_discs) {
+            double const radius = toMillimetersF64(suit::describe(su).radius);
+            PlayerState const t = agentAt(k_target, su, k_fixture_wall_face_x_mm - radius - 300.0,
+                                          0.0, 2000.0, false);
+            double const beside_y = radius + 400.0;
+            ProjectileState p = roundSweepingInto(t, w);
+            p.live.position =
+                pointAt(k_fixture_wall_face_x_mm - 1500.0, beside_y, 2000.0 + chestMm(su));
+            p.live.prev_position = p.live.position;
+            expectAirborneBlastWithoutMidair(runScene(sceneWith(t, p), map), label(su, w));
         }
     }
 }
