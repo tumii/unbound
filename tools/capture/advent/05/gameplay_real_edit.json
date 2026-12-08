@@ -1,7 +1,0 @@
-{
-  "output": {"width": 1920, "height": 1080, "fps": 60, "crf": 18},
-  "clips": [
-    {"file": "../../../../generated/advent/05/gameplay_real_1_raw.mp4", "in_ms": 100, "out_ms": 3500, "audio": true},
-    {"file": "../../../../generated/advent/05/gameplay_real_2_raw.mp4", "in_ms": 100, "out_ms": 2980, "audio": true}
-  ]
-}
