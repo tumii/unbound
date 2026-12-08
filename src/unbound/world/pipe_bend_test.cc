@@ -674,15 +674,14 @@ TEST(PipeFootprint, CoversThePlanProjectionAndTopOfEverySampledSolidPoint) {
     }
 }
 
-TEST(PipeMapData, ASpawnOverASlopedArcStandsOnItsLiftedRing) {
+TEST(PipeMapData, ASpawnOverASlopedArcStandsOnItsLiftedRideSurface) {
     GameMap map = flatFloor();
-    StructurePrimitive arc = halfPipe(0.0, 0.0, 2000.0, 0.0);
+    StructurePrimitive arc = halfPipe(0.0, 0.0, 10'000.0, 0.0);
     arc.slope = 1.0 / 3.0;
     map.structures = {arc};
-    double const r_out = k_pipe_r + k_wall;
     for (double y : {-5000.0, 0.0, 5000.0}) {
         EXPECT_QUANTITY_NEAR(spawnSurfaceHeight(map, 0.0 * mm, y * mm),
-                             (2000.0 + arc.slope * y + r_out) * mm, 1.0 * mm)
+                             (10'000.0 + arc.slope * y - k_pipe_r) * mm, 1.0 * mm)
             << y;
     }
     // Stepping uphill raises the spawn.

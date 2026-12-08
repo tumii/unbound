@@ -12,6 +12,7 @@
 #include <fstream>
 #include <iterator>
 #include <limits>
+#include <numbers>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -557,6 +558,48 @@ TEST(SpawnSurfaceHeightTest, ArcOuterRingTopAndAxialBounds) {
     MilliMeterF64 const terrain = sampleGround(map, 0.0 * mm, 6000.0 * mm).height_mm;
     EXPECT_DOUBLE_EQ(spawnSurfaceHeight(map, 0.0 * mm, 6000.0 * mm).numerical_value_in(mm),
                      terrain.numerical_value_in(mm));
+}
+
+// A concave level arc over the origin, axis along world y, whose wall is the band radius 3000 to
+// 3300 around the axis at z = 50 000.
+StructurePrimitive partialArc(double sweep_start_rad, double sweep_rad) {
+    StructurePrimitive pipe;
+    pipe.kind = StructureKind::k_arc;
+    pipe.center_z_mm = 50'000.0;
+    pipe.radius_mm = 3000.0;
+    pipe.thickness_mm = 300.0;
+    pipe.sweep_start_rad = sweep_start_rad;
+    pipe.sweep_rad = sweep_rad;
+    pipe.length_mm = 10'000.0;
+    pipe.arc_concave = true;
+    return pipe;
+}
+
+TEST(SpawnSurfaceHeightTest, HalfPipeSpawnsOnItsRideSurfaceNotItsMissingTop) {
+    GameMap map = makeMap();
+    map.structures.push_back(partialArc(-0.5 * std::numbers::pi, std::numbers::pi));
+
+    // Over the axis: the bottom of the ride surface, not the absent upper shell.
+    EXPECT_NEAR(spawnSurfaceHeight(map, 0.0 * mm, 0.0 * mm).numerical_value_in(mm), 47'000.0, 1e-6);
+    // Off-axis inside the pipe: the ride surface's lower curve.
+    EXPECT_NEAR(spawnSurfaceHeight(map, 1800.0 * mm, 0.0 * mm).numerical_value_in(mm),
+                50'000.0 - std::sqrt(3000.0 * 3000.0 - 1800.0 * 1800.0), 1e-6);
+    // Over the wall between the shells: the flat sweep end at axis height.
+    EXPECT_NEAR(spawnSurfaceHeight(map, -3150.0 * mm, 0.0 * mm).numerical_value_in(mm), 50'000.0,
+                1e-6);
+}
+
+TEST(SpawnSurfaceHeightTest, ASpawnBesideTheUnsweptPartOfAnArcGetsTerrain) {
+    GameMap map = makeMap();
+    // A quarter-pipe on the local +x side below the axis: no wall where local x < 0.
+    map.structures.push_back(partialArc(0.0, 0.5 * std::numbers::pi));
+
+    MilliMeterF64 const terrain = sampleGround(map, -2000.0 * mm, 0.0 * mm).height_mm;
+    EXPECT_DOUBLE_EQ(spawnSurfaceHeight(map, -2000.0 * mm, 0.0 * mm).numerical_value_in(mm),
+                     terrain.numerical_value_in(mm));
+    // The swept side still carries the wall.
+    EXPECT_NEAR(spawnSurfaceHeight(map, 2000.0 * mm, 0.0 * mm).numerical_value_in(mm),
+                50'000.0 - std::sqrt(3000.0 * 3000.0 - 2000.0 * 2000.0), 1e-6);
 }
 
 // ---------------------------------------------------------------------------
