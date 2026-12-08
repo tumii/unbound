@@ -26,6 +26,23 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "beams_test",
+    srcs = ["beams_test.cc"],
+    deps = [
+        ":beams",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:projectile",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:ended_round",
+        "//unbound/state:projectile",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "overview",
     srcs = ["overview.cpp"],
