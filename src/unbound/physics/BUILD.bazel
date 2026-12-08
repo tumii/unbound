@@ -3015,3 +3015,52 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_test(
+    name = "blast_push_rule_test",
+    srcs = ["blast_push_rule_test.cc"],
+    deps = [
+        ":blast_push_rule",
+        ":explosion_cover",
+        ":sim",
+        ":types",
+        "//src/unbound/world:flat_map",
+        "//src/unbound/world:map_data",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:shield",
+        "//unbound/kinematics:explosion",
+        "//unbound/kinematics:suit",
+        "//unbound/state:agent",
+        "//unbound/state:events",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "blast_push_t2_smoke_test",
+    srcs = ["blast_push_t2_smoke_test.cc"],
+    deps = [
+        ":blast_push_rule",
+        ":sim",
+        ":types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:shield",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:projectile",
+        "//unbound/state:rules",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
