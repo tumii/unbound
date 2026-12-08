@@ -2177,7 +2177,7 @@ TEST(BoomBlasterPelletRuleTest, AStraightDownCentreUsesTheFixedBasis) {
     AgentAction shot = decidedBoomShot(w0, map);
     shot.basis.aim_target = Vec3Point<ExactLength>{shot.basis.origin.x, shot.basis.origin.y,
                                                    shot.basis.origin.z - 50'000 * mm};
-    shot.basis.pitch = static_cast<std::int16_t>(-16'000);
+    shot.basis.pitch = static_cast<std::int16_t>(-k_pitch_quarter_turn_units);  // straight down
     expectPelletRule(author(w0), shot, true);
 }
 

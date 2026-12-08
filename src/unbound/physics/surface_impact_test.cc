@@ -325,9 +325,11 @@ TEST(SurfaceImpactTest, HeadOnSkiIntoAWallAtAHardImpactSpeedCostsPartOfTheArmor)
 
 TEST(SurfaceImpactTest, SkiIntoAWallAtTwentyDegreesCostsNothing) {
     double const a20 = 20.0 * std::numbers::pi / 180.0;
+    // The wall-normal component is 0.7 of k_contact_safe_speed: under the safe speed.
+    double const v = 0.7 * k_contact_safe_speed.numerical_value_in(m / s) / std::sin(a20);
     for (suit::SuitType suit : k_suits) {
         PlayerState const body = bodyAt(suit, k_wall_face_x_mm - 1500.0, -6000.0, 0,
-                                        velocityMs(30.0 * std::sin(a20), 30.0 * std::cos(a20), 0));
+                                        velocityMs(v * std::sin(a20), v * std::cos(a20), 0));
         ImpactRun const run = runTicks(freeWorldWith(body), flatFloorWithWall(), 20, skiing);
         PlayerState const* a = findAgent(run.world, k_id);
         ASSERT_NE(a, nullptr);

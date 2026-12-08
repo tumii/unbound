@@ -4583,6 +4583,7 @@ TEST(ResolveAgentCollisionsTest, FastLightDoesNotTunnelThroughAStandingHeavy) {
         crashAgent(suit::SuitType::k_heavy, 0.0, 2, 0.0)};
     std::vector<PlayerState> agents = {crashAgent(suit::SuitType::k_light, 2000.0, 1, 400'000.0),
                                        crashAgent(suit::SuitType::k_heavy, 0.0, 2, 0.0)};
+    ASSERT_GT(400'000.0, safeSpeedTimes(2.0));  // the armor check needs a hard crash
     std::vector<DamageEvent> damage;
     resolveAgentCollisions(&agents, tick_start, tickFromNanos(0), &damage, false);
 
@@ -4691,6 +4692,7 @@ TEST(ResolveAgentCollisionsTest, LightsCrossingCentresWithOverlappingEndPosesKee
         crashAgent(suit::SuitType::k_light, 850.0, 2, -100'000.0)};
     std::vector<PlayerState> agents = {crashAgent(suit::SuitType::k_light, 150.0, 1, 100'000.0),
                                        crashAgent(suit::SuitType::k_light, -150.0, 2, -100'000.0)};
+    ASSERT_GT(200'000.0, safeSpeedTimes(2.0));  // the damage check needs a hard crash
     std::vector<PlayerState> const before = agents;
     std::vector<DamageEvent> damage;
     resolveAgentCollisions(&agents, tick_start, tickFromNanos(0), &damage, false);
@@ -4707,6 +4709,7 @@ TEST(ResolveAgentCollisionsTest, FastLightOverlappingPastAHeavysCentreStaysOnIts
         crashAgent(suit::SuitType::k_heavy, 0.0, 2, 0.0)};
     std::vector<PlayerState> agents = {crashAgent(suit::SuitType::k_light, 300.0, 1, 150'000.0),
                                        crashAgent(suit::SuitType::k_heavy, 0.0, 2, 0.0)};
+    ASSERT_GT(150'000.0, safeSpeedTimes(2.0));  // the armor check needs a hard crash
     std::vector<PlayerState> const before = agents;
     std::vector<DamageEvent> damage;
     resolveAgentCollisions(&agents, tick_start, tickFromNanos(0), &damage, false);
