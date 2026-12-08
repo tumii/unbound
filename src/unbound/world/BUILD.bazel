@@ -822,6 +822,25 @@ cc_test(
     ],
 )
 
+cc_test(
+    name = "segment_solid_test",
+    srcs = ["segment_solid_test.cc"],
+    deps = [
+        ":flat_map",
+        ":map_data",
+        ":segment_solid",
+        ":structure_contains",
+        ":structure_grid",
+        ":volume_sample",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # regionBoundaryLoop of a void z-span region (layer-following, zlo/zhi crossings);
 # solidIntervalsWithout.
 cc_test(
