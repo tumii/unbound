@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -24,7 +25,6 @@
 #include "unbound/common/weapon/projectile_type.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/common/weapon/weapons.hpp"
-#include "unbound/kinematics/beam_origin.hpp"
 #include "unbound/kinematics/projectile.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
@@ -392,6 +392,16 @@ Vec3<ExactSpeed> railVelocity() {
     return Vec3<ExactSpeed>{v * 3 / 13 * mm / s, -v * 4 / 13 * mm / s, v * 12 / 13 * mm / s};
 }
 
+// `velocity` times `ticks` physics ticks, each axis rounded to whole mm.
+Vec3<ExactLength> railTravel(Vec3<ExactSpeed> const& velocity, std::int64_t ticks) {
+    double const elapsed_s =
+        static_cast<double>(ticks) * static_cast<double>(k_physics_tick_ns) * 1e-9;
+    auto const axis = [elapsed_s](ExactSpeed speed) {
+        return std::llround(static_cast<double>(speed.numerical_value_in(mm / s)) * elapsed_s) * mm;
+    };
+    return Vec3<ExactLength>{axis(velocity.x), axis(velocity.y), axis(velocity.z)};
+}
+
 // A rail slug fired at `fire` in tick `spawn_index`, as published at tick `at_index` on the
 // spawn-tick convention.
 ProjectileState railAt(std::uint64_t id, Vec3Point<ExactLength> fire, std::int64_t spawn_index,
@@ -399,7 +409,7 @@ ProjectileState railAt(std::uint64_t id, Vec3Point<ExactLength> fire, std::int64
     Vec3<ExactSpeed> const v = railVelocity();
     std::int64_t const n = at_index - spawn_index;
     ProjectileState p =
-        round(id, fire + beamTravel(v, n), fire + beamTravel(v, n + 1),
+        round(id, fire + railTravel(v, n), fire + railTravel(v, n + 1),
               tickFromNanos(spawn_index * k_physics_tick_ns), weapon::WeaponType::k_railgun);
     p.spawn.origin = fire;
     p.live.velocity = v;
