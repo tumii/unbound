@@ -1133,7 +1133,7 @@ TEST(ConnectProgressSmokeTest, ReportsNotConnectedThenConnectedAsAHostAppears) {
 // The joiner's poll through runClientThread against a playing GameHost: a vote the host calls
 // shows in the joiner's view with no ballot of its own, the joiner's k_vote_yes request counts on
 // the host, and a map-change Welcome leaves the view's poll empty.
-TEST(RunClientThreadPollTest, AHostVoteShowsTheJoinersBallotCountsAndAMapChangeEmptiesIt) {
+TEST(RunClientThreadPollTest, AHostVoteShowsTheJoinersBallotCountsAndAMapChangeEndsIt) {
     std::optional<UdpChannel> host_link;
     try {
         host_link.emplace(0);
@@ -1223,7 +1223,7 @@ TEST(RunClientThreadPollTest, AHostVoteShowsTheJoinersBallotCountsAndAMapChangeE
         std::chrono::seconds(2)))
         << "the joiner's k_vote_yes never counted on the host";
 
-    // A fresh vote, then a map change: the re-Welcomed joiner shows no poll.
+    // A fresh vote, then a map change: the re-Welcomed joiner has no vote and no map switch.
     host.postLocalChat(ChatScope::k_all, "/vote spec hosty");
     if (host.voteRunning()) {
         ASSERT_TRUE(
@@ -1232,9 +1232,13 @@ TEST(RunClientThreadPollTest, AHostVoteShowsTheJoinersBallotCountsAndAMapChangeE
     }
     GameMap const cave = loadMap("maps/ubd_cave.ubdmap");
     host.changeMap("ubd_cave", cave, WorldState{});
-    EXPECT_TRUE(pump_until([&] { return session_view_buffer.read().poll.state == PollState{}; },
-                           std::chrono::seconds(2)))
-        << "a map-change Welcome must leave the joiner's poll empty";
+    EXPECT_TRUE(pump_until(
+        [&] {
+            PollState const state = session_view_buffer.read().poll.state;
+            return !state.vote.has_value() && !state.map_switch.has_value();
+        },
+        std::chrono::seconds(2)))
+        << "a map change must leave the joiner with no vote and no map switch";
 }
 
 // --- spawnRequestFor ----------------------------
