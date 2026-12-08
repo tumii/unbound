@@ -5,6 +5,7 @@
 #include <optional>
 
 #include "src/unbound/physics/explosion.hpp"
+#include "src/unbound/physics/explosion_cover.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
@@ -42,6 +43,12 @@ struct FlagHitVolume {
 ///   body radius rounded to mm (the offset `launchFlagProjectile` raises the pole base by). Pure.
 /// \todo ISSUE 26-09-15-08 Flag step/blast tests and duplicated pole offset
 [[nodiscard]] Vec3Point<ExactLength> flagPoleBaseOf(Vec3Point<ExactLength> centre);
+
+/// \brief The cover column of a flag, free or planted, standing at pole base `base`: its pole.
+/// \detail bottom = base + (0, 0, k_flag_pole_radius_mm), top = base + (0, 0,
+///   k_flag_pole_height_mm), half_width = k_flag_pole_radius_mm (unbound/game/flag.hpp). Bottom
+///   and top share base's x and y. Translation invariant in `base`. Pure.
+[[nodiscard]] CoverColumn flagCoverColumn(Vec3<Length> const& base);
 
 /// \brief The point of `flagHitVolume(base)` nearest to `point`.
 /// \detail The pole part's nearest point is `point` itself when `point` lies within
