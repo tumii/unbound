@@ -13,10 +13,10 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/knowledge.hpp"
-#include "unbound/kinematics/beam_origin.hpp"
 #include "unbound/kinematics/explosion.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
@@ -512,6 +512,16 @@ Vec3Point<ExactLength> pointMm(std::int64_t x_mm, std::int64_t y_mm, std::int64_
 
 Vec3<ExactSpeed> const k_rail_velocity{300'000 * (mm / s), -120'000 * (mm / s), 0 * (mm / s)};
 
+// `velocity` times `ticks` physics ticks, each axis rounded to whole mm.
+Vec3<ExactLength> railTravel(Vec3<ExactSpeed> const& velocity, std::int64_t ticks) {
+    double const elapsed_s =
+        static_cast<double>(ticks) * static_cast<double>(k_physics_tick_ns) * 1e-9;
+    auto const axis = [elapsed_s](ExactSpeed speed) {
+        return std::llround(static_cast<double>(speed.numerical_value_in(mm / s)) * elapsed_s) * mm;
+    };
+    return Vec3<ExactLength>{axis(velocity.x), axis(velocity.y), axis(velocity.z)};
+}
+
 // A live round of body `kind` fired at `fire` and published at `now`, `age_ticks` after its
 // spawn (its stored `spawn.origin`), on the stepping's spawn-tick convention.
 ProjectileState makeLiveRound(std::uint64_t id, Vec3Point<ExactLength> fire, TickPoint now,
@@ -526,8 +536,8 @@ ProjectileState makeLiveRound(std::uint64_t id, Vec3Point<ExactLength> fire, Tic
     p.spawn.spawn_timestamp = tickFromNanos(toNanos(now) - age_ticks * k_physics_tick_ns);
     p.spawn.origin = fire;
     p.live.velocity = k_rail_velocity;
-    p.live.prev_position = fire + beamTravel(k_rail_velocity, age_ticks);
-    p.live.position = p.live.prev_position + beamTravel(k_rail_velocity, 1);
+    p.live.prev_position = fire + railTravel(k_rail_velocity, age_ticks);
+    p.live.position = p.live.prev_position + railTravel(k_rail_velocity, 1);
     return p;
 }
 

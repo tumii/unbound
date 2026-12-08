@@ -9,26 +9,10 @@
 #include "unbound/common/extension.hpp"
 #include "unbound/common/weapon/fuse.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
-#include "unbound/kinematics/beam_origin.hpp"
 #include "unbound/kinematics/projectile.hpp"
 #include "unbound/kinematics/tuning.hpp"
 
 namespace unbound {
-
-namespace {
-
-/// \brief The spawn-tick-convention `prev_position` of the beam-kind round `state` fired at
-///   `muzzle`, published at `now_tick`: `muzzle + beamTravel(state.live.velocity, n)`,
-///   `n = max(0, (now_tick - spawn_timestamp) / k_physics_tick_ns)` whole ticks.
-Vec3Point<ExactLength> beamPublishedPrevPosition(ProjectileState const& state,
-                                                 Vec3Point<ExactLength> const& muzzle,
-                                                 TickPoint now_tick) {
-    std::int64_t const age_ns = toNanos(now_tick) - toNanos(state.spawn.spawn_timestamp);
-    std::int64_t const n = std::max<std::int64_t>(0, age_ns / k_physics_tick_ns);
-    return muzzle + beamTravel(state.live.velocity, n);
-}
-
-}  // namespace
 
 RemoteProjectileReconstructor::RemoteProjectileReconstructor(std::uint64_t local_agent_id)
     : m_local_agent_id(local_agent_id) {}
@@ -59,9 +43,7 @@ void RemoteProjectileReconstructor::ingest(std::vector<NetGameEvent> const& even
                 // tick, before that tick's state is ever published -- see world_step.cpp's "Spawn
                 // any fired projectiles before stepping" comment). Without this, a reconstructed
                 // round's own age-0 state (zero steps taken) would not match a LOCAL round's own
-                // age-0 state (one step already taken), so a beam round's recovered muzzle
-                // (kinematics/beam_origin.hpp's beamFireOrigin, whose \pre names this convention)
-                // would sit one tick of flight behind the true muzzle at every age >= 1 tick.
+                // age-0 state (one step already taken).
                 TickPoint const unstepped_at = tickFromNanos(toNanos(e.tick) - k_physics_tick_ns);
                 m_tracked.push_back(Tracked{.state = ps,
                                             .stepped_to = unstepped_at,
@@ -202,8 +184,6 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
     for (Tracked& t : m_tracked) {
         t.published = true;
         m_output.push_back(t.state);
-        if (!isBeamProjectile(projectileBody(t.state))) continue;
-        m_output.back().live.prev_position = beamPublishedPrevPosition(t.state, t.muzzle, now_tick);
     }
 }
 
