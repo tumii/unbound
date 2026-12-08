@@ -61,7 +61,7 @@ namespace unbound {
 namespace {
 
 // ISSUE 26-10-25-09 The kernel identity scenario never pulls on an attached rope
-constexpr std::uint64_t k_kernel_identity_hash = 0x27f4fc62fcbd707eULL;
+constexpr std::uint64_t k_kernel_identity_hash = 0x044122baea2413feULL;
 
 constexpr std::uint64_t k_fnv_offset_basis = 0xcbf29ce484222325ULL;
 constexpr std::uint64_t k_fnv_prime = 0x100000001b3ULL;
@@ -294,7 +294,9 @@ WorldState makeInitialWorld(GameMap const& map) {
 ///   melee slot swings); the throw key held 60 of every 211 ticks (the arm's 0.5 s spin-up),
 ///   except the grapple agent, which holds it from tick 350 over the grapple's 0.5 s spin-up and
 ///   casts once on its release at tick 408. The ground-mine agent never jets or
-///   jumps, so it stays on the floor it places its mines on. The shock-grenade agent never dashes:
+///   jumps, so it stays on the floor it places its mines on, and holds the throw key on the
+///   unstaggered cycle (the first 60 of every 211 ticks from tick 0), on which one of its
+///   placements stays on the floor past its tick. The shock-grenade agent never dashes:
 ///   a dash's overcharge outlasts the dash cycle
 ///   and would hold its arm inert for the rest of the run. Before `k_hostile_from_tick` every
 ///   agent aims high and down-slice (+x) so nobody dies before the grapple cast; from then on it
@@ -324,6 +326,7 @@ PlayerInputState scriptedInput(int t, std::size_t id) {
         in.controls.thrust_z = 0;
         in.intents.jump_pressed = false;
         in.intents.dash_pressed = false;
+        in.intents.throw_held = t % 211 < 60;
     }
     if ((t + 19 * a) % 97 == 0) {
         in.intents.select_slot = static_cast<std::uint8_t>(

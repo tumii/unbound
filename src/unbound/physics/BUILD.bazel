@@ -131,6 +131,23 @@ cc_library(
     ],
 )
 
+# Blast cover: the share of a target column a blast centre reaches through map solid.
+cc_library(
+    name = "explosion_cover",
+    srcs = ["explosion_cover.cpp"],
+    hdrs = ["explosion_cover.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:segment_solid",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:suit",
+        "//unbound/state:agent",
+        "//unbound/state:deployable",
+    ],
+)
+
 # The melee cover test: a clear line from the attacker's left shoulder to the target's body.
 cc_library(
     name = "melee_line",
@@ -237,6 +254,7 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        ":explosion_cover",
         ":solid_set",
         ":flag_line",
         ":melee_line",
@@ -984,6 +1002,35 @@ cc_test(
 )
 
 cc_test(
+    name = "blast_cover_smoke_test",
+    srcs = ["blast_cover_smoke_test.cc"],
+    deps = [
+        ":explosion_cover",
+        ":sim",
+        ":types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:shield",
+        "//unbound/kinematics:deployable",
+        "//unbound/kinematics:explosion",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:deployable",
+        "//unbound/state:events",
+        "//unbound/state:explosion",
+        "//unbound/state:rules",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "steep_aim_smoke_test",
     srcs = ["steep_aim_smoke_test.cc"],
     deps = [
@@ -1235,6 +1282,34 @@ cc_test(
         "//unbound/game:shock",
         "//unbound/state:events",
         "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "explosion_cover_test",
+    srcs = ["explosion_cover_test.cc"],
+    deps = [
+        ":explosion_cover",
+        ":sim",
+        ":types",
+        "//src/unbound/world:flat_map",
+        "//src/unbound/world:map_data",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:damage",
+        "//unbound/game:shield",
+        "//unbound/game:shock",
+        "//unbound/kinematics:explosion",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:volume",
+        "//unbound/state:agent",
+        "//unbound/state:deployable",
+        "//unbound/state:events",
+        "//unbound/structure:structure_primitive",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

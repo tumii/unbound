@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "src/unbound/physics/projectile.hpp"
+#include "src/unbound/world/map_data.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/weapon/explosion.hpp"
@@ -20,7 +21,6 @@
 
 namespace unbound {
 
-/// \todo ISSUE 26-12-07-04 Decide: explosion splash reaches targets behind solid structure
 /// \brief Applies one blast: an outward push and damage, both scaled by the same falloff f
 ///   (`explosionFalloff`).
 /// \pre `hasExtension<weapon::Explosion>(explosion.source_weapon)` (see `explosionRadius`).
@@ -82,6 +82,18 @@ namespace unbound {
 ///   it touches, teammate or not, regardless of `friendly_fire` -- unlike a fired grenade's own
 ///   splash, which still respects the session's friendly-fire rule via its non-zero
 ///   `ProjectileSpawn::owner_team`.
+/// \detail Cover (`cover_map`): with `cover_map == nullptr` every coverage is 1 and the results
+///   are exactly the ones below without cover. Otherwise:
+///   - for each agent with f > 0, c = blastCoverage(*cover_map, explosion.position,
+///     agentCoverColumn(agent)) (physics/explosion_cover.hpp), and f_eff = f * c replaces f in
+///     the push (f_eff * peak_impulse / suit mass), in both damage formulas (shockHitpoints
+///     receives f_eff) and in the overcharge gate (f_eff > 0). A fully covered agent (c = 0) is
+///     neither pushed, damaged nor overcharged, and gets no DamageEvent or BucklerBlockEvent.
+///   - for each deployable with a nearest point, c = blastCoverage(*cover_map,
+///     explosion.position, deployableCoverColumn(d)) and the damage is
+///     llround(f_nearest * c * (bluntHitpoints(peak_impulse) + blast_yield)); a fully covered
+///     deployable takes no damage and raises no DeployableDamageEvent.
+///   Free projectiles (flags included) ignore cover.
 void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse, double blast_yield,
                          std::uint64_t source_owner, std::uint8_t source_team,
                          std::vector<PlayerState>* agents,
@@ -89,6 +101,7 @@ void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse, d
                          std::vector<DamageEvent>* damage_out = nullptr, bool friendly_fire = false,
                          std::vector<DeployableState>* deployables = nullptr,
                          std::vector<DeployableDamageEvent>* deployable_damage_out = nullptr,
-                         std::vector<BucklerBlockEvent>* block_out = nullptr);
+                         std::vector<BucklerBlockEvent>* block_out = nullptr,
+                         GameMap const* cover_map = nullptr);
 
 }  // namespace unbound
