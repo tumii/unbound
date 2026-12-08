@@ -1,5 +1,0 @@
-# feature_wide.track: arx_novena_ta team-1 stand, from the courtyard's +y end, 30 m out and 10.4 m
-# above the side-house roofs; the light (184957, -311091) on the left, the medium (152957, -311091)
-# on the right, each 28 degrees off centre.
-pose    @0 eye 168957,-281091,70000 at 168957,-311091,60500 fov 70
-speed   @400 50 ramp 100
