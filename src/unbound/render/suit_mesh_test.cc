@@ -4741,6 +4741,63 @@ TEST_P(BuildSuitMeshesTest, ThePelvisCascadeChevronsLapTwoPlatesOutAtTheCentreLi
     }
 }
 
+// The chest's and the abdomen's cascades (the `k_chest` and `k_abdomen` clauses): each lower
+// chevron's top edge lies `2 t` out over the upper one's lower edge, compared at the centre column
+// against the part the cascade is cast onto. The upper one's lower edge is its inner face's row 2,
+// its least offset in the column (the row offsets fall from row 0 to row 2); the lower one's top
+// edge its inner face's row 0. `drawn` is that part, `joint` its bone's rest joint, `m` its armour,
+// the cascade's `n` chevrons starting at vertex `begin`.
+void expectTorsoCascadeLapsTwoPlatesOut(BodyPart const& drawn, FrameOffsetMm const& joint,
+                                        EntityMeshData const& m, std::size_t begin, std::size_t n,
+                                        double t) {
+    double const cx = meshLocal(rfu(drawn.a), joint)[0];
+    auto const column = [&](V3 const& p) { return std::abs(p[0] - cx) < 1.0 ? 0 : -1; };
+    auto const down = [](V3 const& p) { return -p[1]; };
+    auto const out = [&](V3 const& p) { return outside(drawn, bodyOfLocal(p, joint)); };
+    ASSERT_GE(m.vertices.size(), begin + torsoCascadeVertices(n));
+    std::vector<ColumnEdges> centre;
+    std::vector<double> least;
+    std::size_t at = begin;
+    for (std::size_t k = 0; k < n; ++k) {
+        std::size_t const count =
+            k == 0 ? k_torso_first_chevron_vertices : k_torso_chevron_vertices;
+        centre.push_back(columnEdges(m, at, count, column, down, out)[0]);
+        double low = 1e9;
+        for (std::size_t v = at; v < at + count; ++v) {
+            V3 const p = v3(m.vertices[v].position);
+            if (column(p) == 0) low = std::min(low, out(p));
+        }
+        least.push_back(low);
+        at += count;
+    }
+    for (std::size_t k = 0; k + 1 < n; ++k) {
+        SCOPED_TRACE(k);
+        ASSERT_LT(centre[k].top, 1e8) << "empty centre column";
+        ASSERT_LT(centre[k + 1].top, 1e8) << "empty centre column";
+        EXPECT_GT(centre[k].bottom - centre[k + 1].top, 0.0) << "the chevrons lap";
+        EXPECT_NEAR(centre[k + 1].top_inner - least[k], 2.0 * t, 0.5);
+    }
+}
+
+TEST_P(BuildSuitMeshesTest, TheChestCascadeChevronsLapTwoPlatesOutAtTheCentreLine) {
+    std::size_t const n = armorLayout(GetParam()).chest_chevrons;
+    if (n < 2) GTEST_SKIP() << "fewer than two chest chevrons";
+    std::size_t const i = partIndex(body(), BodyPartKind::k_chest);
+    ASSERT_LT(i, k_body_part_max);
+    std::size_t const breastplate = 36 * 5 * 6;
+    expectTorsoCascadeLapsTwoPlatesOut(body()[i], jointOf(body()[i]), m_layers[i].armor,
+                                       breastplate, n, plateThickness(GetParam()));
+}
+
+TEST_P(BuildSuitMeshesTest, TheAbdomenCascadeChevronsLapTwoPlatesOutAtTheCentreLine) {
+    std::size_t const n = armorLayout(GetParam()).abdomen_chevrons;
+    if (n < 2) GTEST_SKIP() << "fewer than two abdomen chevrons";
+    std::size_t const i = partIndex(body(), BodyPartKind::k_abdomen);
+    ASSERT_LT(i, k_body_part_max);
+    expectTorsoCascadeLapsTwoPlatesOut(body()[i], jointOf(body()[i]), m_layers[i].armor, 0, n,
+                                       plateThickness(GetParam()));
+}
+
 // The first pelvis chevron continues the abdomen's cascade: as wide as the abdomen's last chevron
 // `L`, its top edge (row 0, lifted only `r`) runs along `L`'s lower edge at every column, and no
 // pelvis inner-face grid vertex lies above that edge. Compared in the body frame, binned by `x`.
@@ -6225,6 +6282,53 @@ TEST(FacetedShellTest, TheShoulderShellIsOneSlabAParallelGapOffThePlate) {
     CapFrame const cap = capFrame();
     expectSlabOffThePlate(m, k_shoulder_plate_vertices, cap.n, cap.across, 2.0 * t,
                           t + mmOf(k_shell_gap));
+}
+
+// A heavy shell's slab (the `grid` plate's vertices are followed by the slab, then the 144
+// standoff vertices) is lit only as its two faces: every vertex normal leans at least half way
+// toward `n` or `-n`, so its side faces carry the outer face's normal, not a sideways one.
+void expectSlabSidesLitAsAFace(EntityMeshData const& m, V3 const& n) {
+    ASSERT_GE(m.vertices.size(), k_shoulder_plate_vertices + 144u);
+    std::size_t const standoffs = m.vertices.size() - 144u;
+    std::size_t const slab = standoffs - k_shoulder_plate_vertices;
+    for (std::size_t v = slab; v < standoffs; ++v) {
+        EXPECT_GT(std::fabs(dot(v3(m.vertices[v].normal), n)), 0.5) << v;
+    }
+}
+
+TEST(FacetedShellTest, TheChestShellsSideFacesAreLitAsItsOuterFace) {
+    expectSlabSidesLitAsAFace(
+        cachedFaceted(suit::SuitType::k_heavy)[heavyPartIndex(BodyPartKind::k_chest)].armor,
+        {0.0, 0.0, 1.0});
+}
+
+// The shin shell (its `k_primary` vertices without the glow bit; the standoffs are undersuit) runs
+// from `x_0 = 0.2 L` to `x_2 = 0.8 L` along the shin; its end faces, the triangles lying wholly at
+// one of those ends, carry radial normals, as a tube's: none leans along the shin's axis.
+TEST_P(FacetedPlatesTest, TheShinShellsEndFacesCarryRadialNormals) {
+    if (!plates().shin_shell) return;
+    BodyPart const& shin = rightPart(GetParam(), BodyPartKind::k_shin);
+    FrameOffsetMm const joint = jointOf(shin);
+    V3 const a = meshLocal(rfu(shin.a), joint);
+    V3 const u = unit(sub(meshLocal(rfu(shin.b), joint), a));
+    double const length = dist(rfu(shin.a), rfu(shin.b));
+    EntityMeshData const& m = armourOf(BodyPartKind::k_shin);
+    std::size_t end_faces = 0;
+    for (std::size_t v = 0; v + 2 < m.vertices.size(); v += 3) {
+        if (m.vertices[v].tone != k_primary_tone) continue;
+        for (double const end : {0.2 * length, 0.8 * length}) {
+            bool const at_end = std::ranges::all_of(
+                std::span(m.vertices).subspan(v, 3), [&](EntityVertex const& w) {
+                    return std::fabs(dot(sub(v3(w.position), a), u) - end) < 0.05;
+                });
+            if (!at_end) continue;
+            ++end_faces;
+            for (std::size_t c = v; c < v + 3; ++c) {
+                EXPECT_NEAR(dot(v3(m.vertices[c].normal), u), 0.0, 2e-3) << c;
+            }
+        }
+    }
+    EXPECT_GT(end_faces, 0u);
 }
 
 TEST(FacetedChestShellTest, ItsStandoffsArePrimary) {
