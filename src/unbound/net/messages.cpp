@@ -42,6 +42,15 @@ void requireType(std::vector<std::byte> const& datagram, MessageType want) {
     if (messageType(datagram) != want) throw std::runtime_error("net message: unexpected type");
 }
 
+/// \brief `mm` itself; throws std::runtime_error when its magnitude exceeds
+///   `k_max_wire_coordinate_mm`.
+std::int64_t checkedWireMm(std::int64_t const mm) {
+    if (mm > k_max_wire_coordinate_mm || mm < -k_max_wire_coordinate_mm) {
+        throw std::runtime_error("net message: coordinate out of range");
+    }
+    return mm;
+}
+
 }  // namespace
 
 std::vector<std::byte> encodeHello() { return {static_cast<std::byte>(MessageType::k_hello)}; }
@@ -1372,8 +1381,8 @@ void putSpawnMarker(std::vector<std::byte>& out, SpawnMarkerData const& m) {
 
 SpawnMarkerData getSpawnMarker(std::vector<std::byte> const& bytes, std::size_t* pos) {
     SpawnMarkerData m;
-    m.x_mm = static_cast<std::int64_t>(getU64le(bytes, pos));
-    m.y_mm = static_cast<std::int64_t>(getU64le(bytes, pos));
+    m.x_mm = checkedWireMm(static_cast<std::int64_t>(getU64le(bytes, pos)));
+    m.y_mm = checkedWireMm(static_cast<std::int64_t>(getU64le(bytes, pos)));
     auto const get_i32 = [&]() -> std::int32_t {
         if (*pos + 4 > bytes.size())
             throw std::runtime_error("net message: truncated spawn marker");
@@ -1489,11 +1498,7 @@ void putPointMm(std::vector<std::byte>& out, Vec3Point<ExactLength> const& p) {
 /// \brief The next i64 length component (mm); throws when its magnitude exceeds
 ///   `k_max_wire_coordinate_mm`.
 std::int64_t getCheckedMm(std::vector<std::byte> const& b, std::size_t* pos) {
-    std::int64_t const v = getI64le(b, pos);
-    if (v > k_max_wire_coordinate_mm || v < -k_max_wire_coordinate_mm) {
-        throw std::runtime_error("net message: coordinate out of range");
-    }
-    return v;
+    return checkedWireMm(getI64le(b, pos));
 }
 
 /// \brief The next i64 velocity component (mm/s); throws when its magnitude exceeds
@@ -1621,7 +1626,6 @@ std::vector<ActionVerdict> decodeActionVerdicts(std::vector<std::byte> const& da
     return verdicts;
 }
 
-// ISSUE 26-10-26-06 Spawn request coordinates are not range-checked on decode
 SpawnRequestData decodeSpawnRequest(std::vector<std::byte> const& datagram) {
     requireType(datagram, MessageType::k_spawn_request);
     // type(1) + suit(1) + weapons(k_inventory_slot_count, the arm slot included) + x_mm(8) +
@@ -1648,8 +1652,8 @@ SpawnRequestData decodeSpawnRequest(std::vector<std::byte> const& datagram) {
         return static_cast<std::int64_t>(u);
     };
     std::size_t const x_offset = 2 + k_inventory_slot_count;
-    request.x_mm = get_i64(x_offset);
-    request.y_mm = get_i64(x_offset + 8);
+    request.x_mm = checkedWireMm(get_i64(x_offset));
+    request.y_mm = checkedWireMm(get_i64(x_offset + 8));
     auto const get_i32 = [&](std::size_t offset) {
         std::uint32_t u = 0;
         for (int i = 0; i < 4; ++i) {

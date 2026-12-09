@@ -24,8 +24,10 @@ struct PortMappingResult {
         external_address;  ///< dotted quad; empty unless status is k_mapped or k_double_nat.
     std::uint16_t external_port = 0;
     std::uint32_t lease_seconds = 0;  ///< 0 = permanent.
-    std::string detail;  ///< gateway error text (with the raw numeric code) or IGD-state note,
-                         ///< for the log; may be empty -- see requestUdpPortMapping's doc.
+    std::string detail;    ///< gateway error text (with the raw numeric code) or IGD-state note,
+                           ///< for the log; may be empty -- see requestUdpPortMapping's doc.
+    int refusal_code = 0;  ///< the raw UPNP_AddPortMapping return code when status is k_refused;
+                           ///< 0 otherwise.
 };
 
 /// \brief Asks the LAN's UPnP gateway to forward UDP \p port to this machine, same external port.
@@ -45,12 +47,12 @@ struct PortMappingResult {
 ///   this). k_refused's detail is always "<the raw UPNP_AddPortMapping return code> <strupnperror
 ///   text>" (e.g. "725 OnlyPermanentLeasesSupported", or "-1 Miniupnpc Unknown Error" for a code
 ///   strupnperror does not recognize), so a router-specific refusal a human reads in the log can
-///   be told apart from a defect in this call. An existing identical mapping for this machine
-///   (same port/protocol/internal address) counts as k_mapped: AddPortMapping overwriting its own
-///   prior mapping is a router-side no-op, not an error. k_double_nat is decided by fetching the
-///   gateway's own external IP address after a successful mapping and running isPrivateIpv4 on
-///   it; external_address is left empty if that fetch itself fails, even though the mapping
-///   succeeded.
+///   be told apart from a defect in this call; refusal_code holds that same raw code. An existing
+///   identical mapping for this machine (same port/protocol/internal address) counts as k_mapped:
+///   AddPortMapping overwriting its own prior mapping is a router-side no-op, not an error.
+///   k_double_nat is decided by fetching the gateway's own external IP address after a successful
+///   mapping and running isPrivateIpv4 on it; external_address is left empty if that fetch itself
+///   fails, even though the mapping succeeded.
 /// \pre port != 0. Call off the sim and net threads (blocking network I/O).
 [[nodiscard]] PortMappingResult requestUdpPortMapping(std::uint16_t port,
                                                       std::uint32_t lease_seconds,
@@ -63,7 +65,7 @@ struct PortMappingResult {
 ///   requestUdpPortMapping itself acts on (UPNP_CONNECTED_IGD / UPNP_PRIVATEIP_IGD), or the
 ///   gateway refused the deletion (e.g. no such entry). Never throws.
 /// \pre port != 0. Call off the sim and net threads (blocking network I/O).
-/// \todo ISSUE 26-09-21-11 UPnP error hint and port-mapping release on exit
+/// \todo ISSUE 26-09-21-11 UPnP port-mapping release on exit
 bool releaseUdpPortMapping(std::uint16_t port, std::chrono::milliseconds discovery_timeout);
 
 /// \brief True for a dotted-quad IPv4 address in RFC 1918 (10/8, 172.16/12, 192.168/16),
@@ -78,7 +80,9 @@ bool releaseUdpPortMapping(std::uint16_t port, std::chrono::milliseconds discove
 ///   friends"). k_double_nat: says the router's own address is private/behind another NAT and that
 ///   Internet joins will not work without forwarding on that outer router too. k_no_gateway and
 ///   k_refused both say to forward UDP \p port by hand on the router; k_refused additionally
-///   appends result.detail when it is non-empty. Pure; never empty.
+///   appends result.detail when it is non-empty, and, when result.refusal_code is 403 or 606 (the
+///   gateway denies this client the action), the hint "the router does not let this device open
+///   ports". Pure; never empty.
 [[nodiscard]] std::string describePortMapping(PortMappingResult const& result, std::uint16_t port);
 
 }  // namespace unbound

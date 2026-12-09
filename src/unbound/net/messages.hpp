@@ -626,8 +626,9 @@ std::uint64_t decodeSnapshotActionsReceived(std::vector<std::byte> const& datagr
 /// \brief Decodes a k_spawn_request datagram (the layout encodeSpawnRequest writes).
 /// \detail Throws std::runtime_error on a wrong type, a datagram shorter than that layout, a suit
 ///   byte >= `toUnderlying(suit::SuitType::k_count)`, a weapon byte >=
-///   `toUnderlying(weapon::WeaponType::k_count)`, or a hold_until_release byte other than 0 or 1.
-///   A reserve_only byte other than 0 reads as true.
+///   `toUnderlying(weapon::WeaponType::k_count)`, an x_mm or y_mm whose magnitude exceeds
+///   k_max_wire_coordinate_mm ("net message: coordinate out of range"), or a hold_until_release
+///   byte other than 0 or 1. A reserve_only byte other than 0 reads as true.
 SpawnRequestData decodeSpawnRequest(std::vector<std::byte> const& datagram);
 std::int64_t decodePing(std::vector<std::byte> const& datagram);
 std::int64_t decodePong(std::vector<std::byte> const& datagram);
@@ -693,7 +694,12 @@ TeamRequestData decodeTeamRequest(std::vector<std::byte> const& datagram);
 /// \detail Throws std::runtime_error on a wrong type tag, a truncated payload, a team_id that
 /// is neither in [0, k_max_teams] nor k_spectator_team, or a forced byte other than 0 or 1.
 TeamAssignedData decodeTeamAssigned(std::vector<std::byte> const& datagram);
-/// \todo ISSUE 26-11-03-13 Some net decoders have no Doxygen
+/// \brief Decodes a k_chat datagram; the inverse of encodeChat.
+/// \detail Throws std::runtime_error on a wrong type tag, a payload that ends before the scope
+///   byte ("net message: truncated chat") or inside the text ("net message: truncated string"),
+///   a scope byte that names no ChatScope ("net message: bad chat scope"), or a text length above
+///   k_max_chat_text_bytes ("net message: string too long"). Bytes after the text are ignored.
+///   decodeChat(encodeChat(m)) equals `m` field by field for every `m` with text within the cap.
 ChatMessage decodeChat(std::vector<std::byte> const& datagram);
 /// \brief Decodes a k_chat_line datagram; the inverse of encodeChatLine.
 /// \detail Throws std::runtime_error on a wrong type tag, a scope byte that names no ChatScope
@@ -708,6 +714,10 @@ ChatLine decodeChatLine(std::vector<std::byte> const& datagram);
 ///   k_kill value other than 0 or k_kill_value_midair, a k_flag_denial whose detail is above 1
 ///   ("net message: bad flag denial"), and a distance above INT32_MAX.
 MatchEventData decodeMatchEvent(std::vector<std::byte> const& datagram);
+/// \brief Decodes a k_join_refused datagram; the inverse of encodeJoinRefused.
+/// \detail Throws std::runtime_error on a wrong type tag, a datagram shorter than 2 bytes ("net
+///   message: truncated join refusal"), or a reason byte that names no JoinRefusalReason ("net
+///   message: unknown join refusal reason"). Bytes after the reason byte are ignored.
 JoinRefusalReason decodeJoinRefused(std::vector<std::byte> const& datagram);
 /// \brief Decodes a k_overview datagram.
 /// \detail Throws std::runtime_error on a wrong type tag, a truncated payload, a count above its
@@ -751,8 +761,9 @@ std::uint64_t decodeReliableAck(std::vector<std::byte> const& datagram);
 ///   255 rows, one datagram) -- filled from each client's own k_spawn_request, never a separate
 ///   client -> server marker message.
 /// \detail Bounds-checked on decode: `decodeSpawnMarkers` throws std::runtime_error on a wrong type
-///   tag, a truncated payload, or a marker whose suit byte is `>= toUnderlying(suit::SuitType::
-///   k_count)` (the same range check the snapshot and spawn-request decoders apply).
+///   tag, a truncated payload, a marker whose x_mm or y_mm magnitude exceeds
+///   k_max_wire_coordinate_mm, or a marker whose suit byte is `>= toUnderlying(suit::SuitType::
+///   k_count)` (the same range checks the spawn-request decoder applies).
 std::vector<std::byte> encodeSpawnMarkers(std::vector<SpawnMarkerEntryData> const& entries);
 std::vector<SpawnMarkerEntryData> decodeSpawnMarkers(std::vector<std::byte> const& datagram);
 

@@ -428,6 +428,23 @@ TEST(MessagesTest, SpawnRequestDecodeRejectsABadHoldByteAndAShortDatagram) {
     EXPECT_THROW((void)decodeSpawnRequest(short_one), std::runtime_error);
 }
 
+// The spawn point is a decoded wire coordinate: +-k_max_wire_coordinate_mm decodes, one past
+// it on either axis throws.
+TEST(MessagesTest, SpawnRequestDecodeBoundsTheCoordinates) {
+    Loadout const loadout = defaultLoadout(suit::SuitType::k_light);
+    std::int64_t const k_max = k_max_wire_coordinate_mm;
+    SpawnRequestData const edge =
+        decodeSpawnRequest(encodeSpawnRequest(SpawnRequestData{loadout, k_max, -k_max}));
+    EXPECT_EQ(edge.x_mm, k_max);
+    EXPECT_EQ(edge.y_mm, -k_max);
+    EXPECT_THROW(
+        (void)decodeSpawnRequest(encodeSpawnRequest(SpawnRequestData{loadout, k_max + 1, 0})),
+        std::runtime_error);
+    EXPECT_THROW(
+        (void)decodeSpawnRequest(encodeSpawnRequest(SpawnRequestData{loadout, 0, -k_max - 1})),
+        std::runtime_error);
+}
+
 // Loadout::grenade rides the same SpawnRequestData
 // payload -- a non-default chassis/payload must survive the round trip too.
 TEST(MessagesTest, SpawnRequestRoundTripsTheGrenadeChassisAndPayload) {
@@ -1261,6 +1278,22 @@ TEST(MessagesTest, SpawnMarkersRoundTrip) {
     EXPECT_THROW(decodeSpawnMarkers(encodeHello()), std::runtime_error);
     std::vector<std::byte> truncated(list.begin(), list.begin() + 5);
     EXPECT_THROW(decodeSpawnMarkers(truncated), std::runtime_error);
+}
+
+// A marker's point is a decoded wire coordinate: +-k_max_wire_coordinate_mm decodes, one past
+// it on either axis throws.
+TEST(MessagesTest, SpawnMarkersDecodeBoundsTheCoordinates) {
+    std::int64_t const k_max = k_max_wire_coordinate_mm;
+    auto const listOf = [](std::int64_t x_mm, std::int64_t y_mm) {
+        return encodeSpawnMarkers({SpawnMarkerEntryData{
+            7, /*team_id=*/1, SpawnMarkerData{x_mm, y_mm, 1000, 0, suit::SuitType::k_light}}});
+    };
+    std::vector<SpawnMarkerEntryData> const edge = decodeSpawnMarkers(listOf(-k_max, k_max));
+    ASSERT_EQ(edge.size(), 1u);
+    EXPECT_EQ(edge[0].marker.x_mm, -k_max);
+    EXPECT_EQ(edge[0].marker.y_mm, k_max);
+    EXPECT_THROW((void)decodeSpawnMarkers(listOf(-k_max - 1, 0)), std::runtime_error);
+    EXPECT_THROW((void)decodeSpawnMarkers(listOf(0, k_max + 1)), std::runtime_error);
 }
 
 // The retired k_spawn_marker (17) is never reused -- a
