@@ -421,8 +421,8 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
             }
             case RouteStage::k_time_scale: {
                 stage = RouteStage::k_playback;
-                if (session.local_play && fresh_down) {
-                    // ISSUE 26-09-29-18 Time-scale keys in text fields and time-scale nits
+                if (session.net_mode == ShellNetMode::k_local && !in.imgui.want_text_input &&
+                    fresh_down) {
                     std::vector<ShellCommand> commands;
                     if (matches(bindings.time_faster, key_event->key)) {
                         commands.emplace_back(TimeScaleKey{app::TimeScaleCommand::k_faster});
@@ -595,8 +595,6 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
                 break;
             }
             case RouteStage::k_funnel_keys: {
-                // ISSUE 26-11-22-08 A loadout key bound to a top-row digit acts twice on the team
-                // and role steps
                 stage = RouteStage::k_keypad_loadout;
                 if (!session.replay_mode && no_panel &&
                     (!session.tutorial_active || context.tutorial_map_screen) && !connecting &&
@@ -634,7 +632,8 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
                             command.reset();
                         }
                         if (command) {
-                            return fired(RouteConsumer::k_shell, {*command}, stage);
+                            return fired(RouteConsumer::k_shell, {*command},
+                                         RouteStage::k_confirm_spawn);
                         }
                     }
                 }
@@ -685,7 +684,7 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
                     std::vector<ShellCommand> commands;
                     bool const left = button_event->button == k_button_left;
                     if (left && context.spectating && in.supports_mouselook && playing &&
-                        !in.imgui.want_capture_mouse) {
+                        !in.imgui.want_capture_mouse && !context.relative_mouse) {
                         commands.emplace_back(SpectatorClick{button_event->x, button_event->y});
                     }
                     if (left && (context.spectating || session.replay_mode) && playing &&

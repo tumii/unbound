@@ -160,9 +160,9 @@ struct BodyLandmarks {
     /// The stowed guns' seat plane (body frame `forward`, mm): `-(torsoHalfForwardAt(p,
     /// yoke_bottom_up) + inflation / 2)`, the drawn back on the centre plane at the pack's top.
     /// Where the side-profile line is non-decreasing over the pack's height (every shipped row),
-    /// that is the drawn back's deepest point there. Every stow's pack-side face lies `k_stow_gap`
-    /// behind it. On every shipped row it lies strictly in front of `backpack_rear`
-    /// (static_asserted in suit_geometry.hpp).
+    /// that is the drawn back's deepest point there. On every shipped row it lies strictly in front
+    /// of `backpack_rear` (static_asserted in suit_geometry.hpp); the stows themselves seat behind
+    /// `backpack_rear`, their pack-side face `k_stow_gap` behind it (`tubeStowKeyWith`).
     MilliMeterI32 stow_seat;
 };
 

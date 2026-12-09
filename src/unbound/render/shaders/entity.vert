@@ -8,7 +8,7 @@
 // SDL_GPU SPIR-V binding convention (SDL_gpu.h, SDL_CreateGPUShader): vertex
 // storage buffers live in set = 0, vertex uniform buffers in set = 1. The
 // draw's data is one record of the storage buffer `inst`
-// (render/entity_instances.hpp EntityInstance, std430, 320 bytes). Its index
+// (render/entity_instances.hpp EntityInstance, std430, 304 bytes). Its index
 // is `first_record.x` of the DrawParams block, pushed once per batch via
 // SDL_PushGPUVertexUniformData(cmd, /*slot=*/0, ...) (EntityDrawParams), plus
 // the instance index, so the instances of one instanced draw read consecutive
@@ -62,7 +62,7 @@ struct EntityInstance {
     mat4 mvp;             // view_proj * model
     mat4 normal_matrix;   // see above
     vec4 radius_range;    // x = start-ring radius, y = end-ring radius, zw unused
-    vec4 frag[11];        // entity.frag's block, not read here
+    vec4 frag[10];        // entity.frag's block, not read here
 };
 
 layout(std430, set = 0, binding = 0) readonly buffer EntityInstances {

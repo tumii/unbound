@@ -2,7 +2,7 @@
 
 #include "src/unbound/render/overcharge_visual.hpp"
 
-#include "src/unbound/render/visuals.hpp"
+#include "src/unbound/render/shield_blink.hpp"
 
 namespace unbound::render {
 

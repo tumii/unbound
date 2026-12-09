@@ -134,7 +134,7 @@ TEST(SceneReplaySmoke, DemoSceneWritesADecodableFileAndTheLibraryTrace) {
     auto const parsed = parseSceneReplayArgs(views);
     ASSERT_TRUE(std::holds_alternative<SceneReplayArgs>(parsed));
     SceneReplayArgs const& scene = std::get<SceneReplayArgs>(parsed);
-    app::installLoadoutChoices();
+    installLoadoutChoices();
     GameMap const map = resolveSceneMap(scene.script.map_name);
     GameConfig const config = loadSceneConfig(scene.script);
     std::filesystem::path const work = dir / "library";
@@ -172,7 +172,7 @@ TEST(SceneReplaySmoke, DigestFileIsTheLibraryDigest) {
     auto const parsed = parseSceneReplayArgs(views);
     ASSERT_TRUE(std::holds_alternative<SceneReplayArgs>(parsed));
     SceneReplayArgs const& scene = std::get<SceneReplayArgs>(parsed);
-    app::installLoadoutChoices();
+    installLoadoutChoices();
     GameMap const map = resolveSceneMap(scene.script.map_name);
     GameConfig const config = loadSceneConfig(scene.script);
     std::filesystem::path const work = dir / "library";

@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <limits>
 #include <numbers>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -486,7 +487,10 @@ int documentedSteps(StructurePrimitive const& b, int arc_segments) {
     double const thickness = std::max(0.0, b.thickness_mm);
     double const r_hi = b.arc_concave ? b.radius_mm + thickness : b.radius_mm;
     int const n = std::max(2, arc_segments);
-    int const segs = b.bend_radius_mm > 0.0 ? n : (n + 1) / 2;
+    bool const closing_bowl = b.bend_radius_mm == 0.0 &&
+                              std::abs(b.bend_rad - std::numbers::pi) <= 1e-6 &&
+                              std::abs(b.sweep_start_rad) <= 1e-6;
+    int const segs = closing_bowl ? (n + 1) / 2 : n;
     double const c = 2.0 * r_hi * std::sin(b.sweep_rad / (2.0 * segs));
     double const reach = b.bend_radius_mm + r_hi;
     int const by_angle = static_cast<int>(std::ceil(b.bend_rad / k_bend_step_rad));
@@ -524,14 +528,83 @@ TEST(BendRevolutionStepsTest, HugeBendIsCappedAtMaxSteps) {
     EXPECT_EQ(bendRevolutionSteps(b), k_bend_max_steps);
 }
 
-TEST(BendRevolutionStepsTest, BowlUsesTheHalvedSegmentCount) {
+TEST(BendRevolutionStepsTest, ClosingBowlUsesTheHalvedSegmentCount) {
+    StructurePrimitive bowl = cornerBend(0.0);
+    bowl.bend_rad = std::numbers::pi;
+    for (int const n : {1, 2, 7, 24, 25}) {
+        EXPECT_EQ(bendRevolutionSteps(bowl, n), documentedSteps(bowl, n)) << "arc_segments " << n;
+    }
+    StructurePrimitive corner = cornerBend(1.0e-3);
+    corner.bend_rad = std::numbers::pi;
+    EXPECT_EQ(bendRevolutionSteps(corner, 25), documentedSteps(corner, 25));
+    EXPECT_NE(bendRevolutionSteps(bowl, 25), bendRevolutionSteps(corner, 25));
+}
+
+TEST(BendRevolutionStepsTest, AQuarterTurnBowlUsesTheFullSegmentCount) {
     StructurePrimitive const bowl = cornerBend(0.0);
     for (int const n : {1, 2, 7, 24, 25}) {
         EXPECT_EQ(bendRevolutionSteps(bowl, n), documentedSteps(bowl, n)) << "arc_segments " << n;
     }
-    StructurePrimitive const corner = cornerBend(1.0e-3);
-    EXPECT_EQ(bendRevolutionSteps(corner, 25), documentedSteps(corner, 25));
-    EXPECT_NE(bendRevolutionSteps(bowl, 25), bendRevolutionSteps(corner, 25));
+}
+
+// A hand-placed bowl turning a quarter at one end of a quarter-pipe, its phi = 0 half-plane on
+// the pipe's end cross-section: both carry the same shell rim points there, so the join has no
+// crack.
+TEST(StructureMeshTest, ASingleEndBowlOnAQuarterPipeSharesItsEndRimPoints) {
+    double const radius = 6000.0;
+    double const thickness = 300.0;
+    double const length = 4000.0;
+    StructurePrimitive pipe = arcPrim(radius, std::numbers::pi / 2.0, length);
+    pipe.thickness_mm = thickness;
+    pipe.arc_concave = true;
+    pipe.arc_edge = ArcEdge::k_straight;
+    pipe.end_joined = true;
+    StructurePrimitive bowl = pipe;
+    bowl.kind = StructureKind::k_bend;
+    bowl.center_y_mm = 0.5 * length;
+    bowl.length_mm = 0.0;
+    bowl.bend_radius_mm = 0.0;
+    bowl.bend_rad = std::numbers::pi / 2.0;
+    bowl.end_joined = false;
+    bowl.start_joined = true;
+    for (std::optional<int> const segments :
+         {std::optional<int>{}, std::optional<int>{k_fixed_segments}}) {
+        StructureMesh const mesh = buildStructureMesh(mapWith({pipe, bowl}), segments);
+        ASSERT_EQ(mesh.batches.size(), 2u);
+
+        double const tol = 0.5;
+        auto const rim_points = [&](StructureBatch const& batch) {
+            std::vector<Vec3f> out;
+            for (std::uint32_t i = batch.first_index; i < batch.first_index + batch.index_count;
+                 ++i) {
+                Vec3f const p = toVec3f(mesh.vertices[mesh.indices[i]].position);
+                if (std::abs(p.y - 0.5 * length) > tol) continue;
+                double const r = std::hypot(p.x, p.z);
+                if (std::abs(r - radius) > tol && std::abs(r - (radius + thickness)) > tol)
+                    continue;
+                out.push_back(p);
+            }
+            return out;
+        };
+        std::vector<Vec3f> const pipe_rim = rim_points(mesh.batches[0]);
+        std::vector<Vec3f> const bowl_rim = rim_points(mesh.batches[1]);
+        ASSERT_FALSE(pipe_rim.empty());
+        ASSERT_FALSE(bowl_rim.empty());
+        auto const covered = [&](std::vector<Vec3f> const& from, std::vector<Vec3f> const& in) {
+            for (Vec3f const& p : from) {
+                bool const hit = std::ranges::any_of(in, [&](Vec3f const& q) {
+                    return std::abs(p.x - q.x) <= tol && std::abs(p.y - q.y) <= tol &&
+                           std::abs(p.z - q.z) <= tol;
+                });
+                if (!hit) return false;
+            }
+            return true;
+        };
+        EXPECT_TRUE(covered(pipe_rim, bowl_rim))
+            << "a pipe rim point the bowl lacks, segments " << segments.value_or(0);
+        EXPECT_TRUE(covered(bowl_rim, pipe_rim))
+            << "a bowl rim point the pipe lacks, segments " << segments.value_or(0);
+    }
 }
 
 TEST(BendRevolutionStepsTest, ConcaveWallWidensOuterRadiusAndNegativeWallCountsAsZero) {

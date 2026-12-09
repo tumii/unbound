@@ -86,6 +86,29 @@ TEST(ConfigMenuWidgetKindTest, MouseSensitivityFieldsAreInputDomainSliders) {
     EXPECT_EQ(found, 2);
 }
 
+// The FOV mouse-scaling tick is a plain input-domain checkbox in the settings menu and a plain
+// bool in the browser panel's schema.
+TEST(ConfigMenuWidgetKindTest, MouseFovScalingIsACheckboxInTheMenuAndTheSchema) {
+    bool found = false;
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.key != "mouse_fov_scaling") continue;
+        found = true;
+        EXPECT_EQ(field.section, ConfigSection::k_input);
+        EXPECT_EQ(widgetKindForField(field.spec), ConfigWidgetKind::k_checkbox);
+        EXPECT_TRUE(fieldShownInMenu(field, /*show_advanced=*/false));
+    }
+    ASSERT_TRUE(found) << "mouse_fov_scaling missing from the descriptor table";
+
+    std::string const schema = configSchemaJson();
+    std::size_t const pos = schema.find("\"key\":\"mouse_fov_scaling\"");
+    ASSERT_NE(pos, std::string::npos) << schema;
+    std::size_t const next = schema.find("\"key\":\"", pos + 1);
+    std::string const entry =
+        schema.substr(pos, next == std::string::npos ? std::string::npos : next - pos);
+    EXPECT_NE(entry.find("\"kind\":\"bool\""), std::string::npos) << entry;
+    EXPECT_EQ(entry.find("\"hidden\":true"), std::string::npos) << entry;
+}
+
 // "save as" defaults to the currently-selected config name when the user
 // hasn't typed one: selecting `myname` then hitting save overwrites `myname`
 // without retyping it.
@@ -931,6 +954,7 @@ TEST(UnsavedDomainsTest, AChangeThatSerializesTheSameIsNotUnsaved) {
     ASSERT_TRUE(parsed.ok());
     GameConfig round_trip = config;
     round_trip.respawn_delay_s = parsed.config.respawn_delay_s;
+    ASSERT_NE(round_trip.respawn_delay_s, config.respawn_delay_s);
     EXPECT_TRUE(unsavedDomains(config, round_trip).empty());
 }
 
@@ -1014,6 +1038,34 @@ TEST(OpenConfigMenuTest, ADomainActiveCfgDoesNotNameReadsDefault) {
     openConfigMenu(&menu, dir);
     EXPECT_FALSE(domainDiffers(ConfigSection::k_graphics, menu.saved, default_graphics));
     EXPECT_EQ(menu.saved.player_name, "Mine Holder");
+}
+
+TEST(OpenConfigMenuTest, AnActiveNameWithoutItsFileReadsDefaultLikeTheGameLoad) {
+    std::string const dir = tempConfigMenuDir("config_menu_open_missing_named_file");
+    seedNamedSet(dir);
+    GameConfig default_graphics;
+    default_graphics.window_width = GameConfig{}.window_width + 128;
+    std::ofstream(dir + "/" + domainFileName("default", ConfigSection::k_graphics))
+        << serializeGameConfigDomain(ConfigSection::k_graphics, default_graphics);
+    std::filesystem::remove(dir + "/" + domainFileName("mine", ConfigSection::k_graphics));
+    ASSERT_EQ(readActiveSelection(dir).at(ConfigSection::k_graphics), "mine");
+
+    GameConfig const loaded = loadGameConfigFromDomains(dir);
+    ConfigMenuState menu;
+    openConfigMenu(&menu, dir);
+    EXPECT_FALSE(domainDiffers(ConfigSection::k_graphics, menu.saved, default_graphics));
+    EXPECT_TRUE(unsavedDomains(loaded, menu.saved).empty());
+}
+
+TEST(RecordDomainSavedTest, CopiesOnlyThatDomainIntoSaved) {
+    ConfigMenuState menu;
+    menu.saved.player_name = "Kept";
+    GameConfig on_disk;
+    on_disk.window_width = GameConfig{}.window_width + 64;
+    on_disk.player_name = "Not Copied";
+    recordDomainSaved(&menu, ConfigSection::k_graphics, on_disk);
+    EXPECT_FALSE(domainDiffers(ConfigSection::k_graphics, menu.saved, on_disk));
+    EXPECT_EQ(menu.saved.player_name, "Kept");
 }
 
 TEST(OpenConfigMenuTest, AMissingActiveFileGivesSchemaDefaults) {

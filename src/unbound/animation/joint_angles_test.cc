@@ -512,13 +512,34 @@ TEST(LimbBendTest, ASagittalBendHasTheSameRollAtEveryFlexion) {
     }
 }
 
-TEST(LimbBendTest, IsFiniteNextToTheReferencesAntipode) {
+// Outside the precondition, at and next to the reference's antipode, the result stays finite;
+// the samples include upper directions whose `1 + dot(u0, u)` is at most 1e-300 (exactly
+// opposite in floating point), the case where the Rodrigues denominator would vanish.
+TEST(LimbBendTest, IsFiniteAtAndNextToTheReferencesAntipode) {
+    Vec3<double> const x{1.0, 0.0, 0.0};
+    Vec3<double> const y{0.0, 1.0, 0.0};
+    Vec3<double> const z{0.0, 0.0, 1.0};
     for (LimbKind const kind : {LimbKind::k_arm, LimbKind::k_leg}) {
         SphericalDirection const r = rollReference(kind);
-        LimbBend const b =
-            limbBend(kind, LimbDirections{r.theta + 1e-3, r.alpha - 180.0 + 1e-3, 40.0, 10.0});
-        EXPECT_TRUE(std::isfinite(b.phi));
-        if (b.psi) EXPECT_TRUE(std::isfinite(*b.psi));
+        Vec3<double> const u0 = lateralDirection(r.theta, r.alpha, x, y, z);
+        int opposite = 0;
+        for (int k = -200; k <= 200; ++k) {
+            for (double const theta_u : {r.theta, 180.0 - r.theta}) {
+                double const alpha_u = r.alpha - 180.0 + k * 1e-14;
+                double const gap = 1.0 + dot(u0, lateralDirection(theta_u, alpha_u, x, y, z));
+                if (gap <= 1e-300) ++opposite;
+                LimbBend const b = limbBend(kind, LimbDirections{theta_u, alpha_u, 40.0, 10.0});
+                EXPECT_TRUE(std::isfinite(b.phi)) << static_cast<int>(kind) << " " << k;
+                if (b.psi) EXPECT_TRUE(std::isfinite(*b.psi)) << static_cast<int>(kind) << " " << k;
+            }
+        }
+        for (double const offset : {1e-3, 1e-6, 1e-9}) {
+            LimbBend const b = limbBend(
+                kind, LimbDirections{r.theta + offset, r.alpha - 180.0 + offset, 40.0, 10.0});
+            EXPECT_TRUE(std::isfinite(b.phi));
+            if (b.psi) EXPECT_TRUE(std::isfinite(*b.psi));
+        }
+        EXPECT_GT(opposite, 0) << static_cast<int>(kind);
     }
 }
 

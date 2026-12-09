@@ -227,31 +227,7 @@ TEST(ArmMeshSetQualityTest, TheDefaultIsHigh) {
     }
 }
 
-// --- buildTubeMesh, buildArmSocketMesh ---
-
-TEST(TubeMeshQualityTest, TwoRingsOfTheRadiusCountAtBothLevels) {
-    P3 const from{0, 0, 0};
-    P3 const to{0, 0, 80};
-    for (MeshQuality const q : k_qualities) {
-        for (double const radius : {4.0, 15.0, 60.0}) {
-            SCOPED_TRACE(radius);
-            EntityMeshData const m = buildTubeMesh(from, to, radius, k_joint, q);
-            auto const s = static_cast<std::size_t>(render::segmentsAround(radius, q));
-            EXPECT_EQ(m.vertices.size(), (2 * s) + 2);
-            EXPECT_EQ(triangles(m), 4 * s);
-            expectClosedOutward(m);
-        }
-    }
-}
-
-TEST(TubeMeshQualityTest, UltraHasMoreTrianglesAndTheDefaultIsHigh) {
-    P3 const from{10, -200, 1250};
-    P3 const to{60, -230, 1310};
-    EXPECT_GT(triangles(buildTubeMesh(from, to, 15.0, k_joint, MeshQuality::k_ultra)),
-              triangles(buildTubeMesh(from, to, 15.0, k_joint, MeshQuality::k_high)));
-    expectSameMesh(buildTubeMesh(from, to, 15.0, k_joint),
-                   buildTubeMesh(from, to, 15.0, k_joint, MeshQuality::k_high));
-}
+// --- buildArmSocketMesh ---
 
 TEST(ArmSocketMeshQualityTest, UltraIsFinerOnTheSameProfileAndTheDefaultIsHigh) {
     for (suit::SuitType const suit : k_suits) {

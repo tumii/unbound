@@ -238,8 +238,7 @@ int runModelShot(std::vector<std::string> const& args, std::ostream& err) {
 
     HudState hud;
     hud.show_debug_panel = false;
-    // ISSUE 26-10-18-08 Model shot: framing and overlay switch leftovers
-    hud.modal_open = true;
+    hud.overlays_hidden = true;
     if (!offscreen->shoot(scene, hud, palette, out_png)) {
         err << "model-shot: failed to write '" << out_png << "'\n";
         return k_exit_no_render;

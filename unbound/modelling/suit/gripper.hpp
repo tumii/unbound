@@ -26,7 +26,7 @@ inline constexpr std::size_t k_gripper_digit_max = 3;
 /// \brief A gripper in its own frame (origin at the hub centre, `forward` out of the arm, `up`,
 ///   `right = cross(forward, up)`). The first `digit_count` entries of `knuckle` are the digits'
 ///   hinge centres on the hub, the others zero; a digit with `knuckle.up > 0` closes toward `-up`,
-///   one with `knuckle.up < 0` toward `+up`. Every digit has `segment_count` segments of
+///   one with `knuckle.up <= 0` toward `+up`. Every digit has `segment_count` segments of
 ///   `segment_length`, `half_width` along `right`, `half_thickness` across. `grasp_offset` is the
 ///   distance from the hub centre forward to the point the gripper holds.
 /// \todo ISSUE 26-09-30-01 Fix gripper, hand and held-item art
@@ -49,6 +49,10 @@ struct GripperGeometry {
 ///   * 4 / 5)`, `(half_width * 6 / 5, 0, hub_radius * 4 / 5)` (the fingers) and `(0, 0,
 ///   -(hub_radius * 4 / 5))` (the thumb); `grasp_offset = hub_radius + segment_length / 2`.
 ///   Integer arithmetic, each quotient truncated in the order written.
+///   Consequences: every knuckle lies within the hub (`|right| <= hub_radius` and `|up| <=
+///   hub_radius`); for `r >= 5` mm the hub is wider than the arm (`hub_radius > r`); a knuckle's
+///   `up` is 0 only for `r < 2` mm (`hub_radius * 4 / 5` truncates to 0), so every digit closes
+///   toward `+up` there, otherwise the fingers' `up` is positive and the thumb's negative.
 /// \pre `segment_radius > 0`.
 [[nodiscard]] constexpr GripperGeometry handGripper(MilliMeterI32 segment_radius) {
     MilliMeterI32 const hub = segment_radius * 6 / 5;

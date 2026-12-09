@@ -47,4 +47,11 @@ HeightfieldHit intersectRayWithHeightfield(Ray const& ray, GameMap const& map,
     return {};  // never crossed below the terrain within max_distance_mm
 }
 
+Vec3 heightfieldHitOrFarPoint(Ray const& ray, GameMap const& map, double max_distance_mm,
+                              double step_mm) {
+    HeightfieldHit const hit = intersectRayWithHeightfield(ray, map, max_distance_mm, step_mm);
+    if (hit.hit) return hit.point;
+    return ray.origin + normalized(ray.direction) * max_distance_mm;
+}
+
 }  // namespace unbound::render3d

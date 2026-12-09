@@ -137,6 +137,37 @@ TEST(ArmRootStartAdmissibleTest, RejectsARootThatBreaksAConstexprRuleOrSitsInThe
     }
 }
 
+// The posed head clause rejects on its own: at the start's `right`, inside the constexpr
+// relations' bounds, some root keeps `armRootRelationsHold` and has no `armRootViolations` at
+// rest, yet is not admissible, so only the clause on the look-posed head can have refused it.
+// Shown on the light and the medium (on the heavy no root of this scan is refused by the posed
+// clause alone).
+TEST(ArmRootStartAdmissibleTest, ThePosedHeadClauseRejectsARootTheRestChecksAccept) {
+    I64 const r = mmOf(k_utility_arm_segment_radius);
+    for (suit::SuitType const type : {suit::SuitType::k_light, suit::SuitType::k_medium}) {
+        SCOPED_TRACE(suit::name(type));
+        FrameOffsetMm const s = armRootStart(type);
+        BodyProportions const& p = suitGeometry(type).body_proportions;
+        suit::WeaponCapacity const& capacity = suit::describe(type).capacity;
+        I64 const top = mmOf(p.yoke_bottom_up + (2 * p.yoke_half.up) + (p.inflation / 2)) + r;
+        I64 const back = -mmOf(p.neck_radius + (p.inflation / 2)) - r;
+        bool found = false;
+        for (I64 up = top - (top % 5 + 5) % 5; up >= mmOf(s.up) - 400 && !found; up -= 5) {
+            for (I64 f = back - (back % 5 + 5) % 5; f >= back - 400 && !found; f -= 5) {
+                FrameOffsetMm const probe{.right = s.right,
+                                          .forward = static_cast<I32>(f) * mm,
+                                          .up = static_cast<I32>(up) * mm};
+                if (!armRootRelationsHold(p, capacity, probe)) continue;
+                ArmLayout layout = suitArmLayout(type);
+                layout.root = probe;
+                if (!armRootViolations(layout, type).empty()) continue;
+                found = !armRootStartAdmissible(type, probe);
+            }
+        }
+        EXPECT_TRUE(found);
+    }
+}
+
 // The start is admissible, on the centre plane without a large carrier, and at its `right` no
 // admissible root lies higher, nor at its height further forward.
 TEST(ArmRootStartTest, IsAdmissibleAndTheHighestThenForemostAtItsRight) {

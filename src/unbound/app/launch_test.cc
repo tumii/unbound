@@ -17,6 +17,12 @@
 #include "src/unbound/serve/model_shot_spec.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 
+#ifndef _WIN32
+#include <signal.h>
+
+#include <cerrno>
+#endif
+
 // app/launch.hpp's launchArgs: StartAction::Mode::k_tutorial maps to the --tutorial flag.
 namespace unbound::app {
 namespace {
@@ -184,6 +190,26 @@ TEST(PanelChildrenTest, AChildThatExitsByItselfIsDroppedFromTheCount) {
     }
     EXPECT_EQ(children.runningCount(), 0u);
 }
+
+#ifndef _WIN32
+// runningCount reaps what it drops: the exited child's pid no longer names a (zombie) process.
+TEST(PanelChildrenTest, RunningCountReapsAChildThatExitedByItself) {
+    std::string const script = fakeChild("panel_exit_reap.sh", "exit 0");
+    PanelChildren children;
+    std::string const status = children.launch(script, actionOf(StartAction::Mode::k_local));
+    ASSERT_TRUE(endsWithPid(status)) << status;
+    std::size_t const open = status.rfind("(pid ");
+    pid_t const pid = static_cast<pid_t>(std::stol(status.substr(open + 5)));
+    auto const deadline = std::chrono::steady_clock::now() + std::chrono::seconds{5};
+    while (children.runningCount() != 0 && std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds{5});
+    }
+    ASSERT_EQ(children.runningCount(), 0u);
+    errno = 0;
+    EXPECT_EQ(::kill(pid, 0), -1);
+    EXPECT_EQ(errno, ESRCH);
+}
+#endif
 
 std::string shotOut(std::string const& leaf) { return tmpDir() + "/render_" + leaf + "/shot.png"; }
 

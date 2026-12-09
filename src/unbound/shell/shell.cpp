@@ -185,8 +185,7 @@ class Frame {
 
     /// \brief What a published spawn is built against, as of now.
     [[nodiscard]] FunnelContext funnelContext() const {
-        FunnelContext context;
-        context.map = m_in.map.map;
+        FunnelContext context{.map = *m_in.map.map};
         context.active_slice = m_s.active_slice;
         context.free_heading = sessionFreeHeading(m_s.cameras, m_session);
         context.respawn_hold =
@@ -201,7 +200,8 @@ class Frame {
     void applyFunnelEffects() {
         FunnelAppEffects const effects = takeFunnelAppEffects(m_s.funnel);
         if (effects.published_spawn.has_value()) {
-            if (m_session.local_play) m_s.active_slice = *effects.published_spawn;
+            if (m_session.net_mode == ShellNetMode::k_local)
+                m_s.active_slice = *effects.published_spawn;
             m_out.renderer.emplace_back(SliceChanged{m_s.active_slice});
             m_out.renderer.emplace_back(ClearTrails{});
             reseedLook(m_s.cameras, effects.published_spawn->direction);
@@ -302,8 +302,8 @@ class Frame {
             (!m_session.tutorial_active || tutorial_view.gates.side_view ||
              tutorial_view.completed) &&
             app::sliceToggleAllowed(app::ViewPolicyInputs{
-                !m_session.local_play, !sessionFreeHeading(m_s.cameras, m_session),
-                m_view.session.slice_view_allowed});
+                m_session.net_mode != ShellNetMode::k_local,
+                !sessionFreeHeading(m_s.cameras, m_session), m_view.session.slice_view_allowed});
         context.funnel_input_live =
             ui::funnelInputLive(m_s.funnel.join_funnel, m_s.screen.app_mode != AppMode::k_playing);
         ui::FunnelPanels const panels = funnelPanelsOf(m_s.funnel, m_session);
@@ -420,7 +420,7 @@ class Frame {
                     m_out.panels.emplace_back(SelectLoadoutPanelRow{c.row});
                     Loadout const loadout =
                         m_loadout_rows_seeded
-                            ? app::loadoutFromConfig(m_config, c.row)
+                            ? loadoutFromConfig(m_config, c.row)
                             : m_in.loadout_screen_rows[static_cast<std::size_t>(c.row - 1)];
                     static_cast<void>(chooseLoadout(m_s.funnel, m_s.death, m_view, c.row, loadout));
                 } else if constexpr (std::is_same_v<T, Screenshot>) {
@@ -447,8 +447,8 @@ class Frame {
                         funnelPanelsOf(m_s.funnel, m_session).team == ui::PanelState::k_active;
                     if (!team_panel_active) {
                         chooseSavedLoadout(m_s.funnel, m_s.screen, m_s.death, m_view, c.index,
-                                           app::loadoutFromConfig(m_config, c.index),
-                                           app::loadoutName(m_config, c.index), m_in.now_ns,
+                                           loadoutFromConfig(m_config, c.index),
+                                           loadoutName(m_config, c.index), m_in.now_ns,
                                            m_config.auto_close_spawn_screen,
                                            m_session.tutorial_active);
                     }
@@ -652,9 +652,6 @@ class Frame {
         controls_context.panels.loadout_screen_open = m_panels.loadout_screen_open;
         controls_context.panels.match_summary_focused = m_panels.match_summary_focused;
         controls_context.panels.tutorial_dialog_open = m_panels.tutorial_dialog_open;
-        controls_context.view_mode = m_s.cameras.view_mode;
-        controls_context.look =
-            MouseLookAngles{m_s.cameras.look_heading_yaw, m_s.cameras.look_view_pitch};
         // ISSUE 26-09-07-19 Real view_yaw for bots and side-view players
         controls_context.side_view_yaw =
             std::atan2(m_s.active_slice.direction.y, m_s.active_slice.direction.x);
@@ -667,11 +664,11 @@ class Frame {
         controls_context.wheel_fov_step_out = m_wheel_fov_step_out;
         controls_context.body_route = debugSpectateRoute(m_s.cameras);
         controls_context.masked_keys = m_voice_masked_keys;
-        m_out.controls = updateControls(m_s.controls, m_frame_in, controls_context);
+        m_out.controls = updateControls(m_s.controls, m_frame_in, m_s.cameras, controls_context);
 
         CameraRequest const death_camera =
-            updateDeath(m_s.death, m_s.screen, m_s.funnel, m_frame_in, m_s.cameras, funnelContext(),
-                        m_s.request_ids, m_out.requests);
+            updateDeath(m_s.death, m_s.screen, m_s.funnel, m_frame_in, m_s.cameras, m_panels,
+                        funnelContext(), m_s.request_ids, m_out.requests);
         applyFunnelEffects();
         m_top_view_pose = topViewPoseOfFrame();
         std::optional<CameraPose> death_zoom_camera;
@@ -785,11 +782,10 @@ class Frame {
             render::speedUnitFromToken(m_config.speed_unit).value_or(render::SpeedUnit::k_kmh);
         ui::TutorialView const tutorial_view = m_view.tutorial.value_or(ui::TutorialView{});
 
-        AssemblyContext context;
-        context.map = m_in.map.map;
-        context.overview_terrain = m_in.map.overview_terrain;
-        context.overview_structures = m_in.map.overview_structures;
-        context.flag_stands = m_in.map.flag_stands;
+        AssemblyContext context{.map = *m_in.map.map,
+                                .overview_terrain = *m_in.map.overview_terrain,
+                                .overview_structures = *m_in.map.overview_structures,
+                                .flag_stands = *m_in.map.flag_stands};
         context.announcements =
             ui::announcementsFrom(match.events, roster, bots, m_s.assembly.bot_suit_memory,
                                   match.local_team, m_in.epoch_now_ns, m_s.palette);
@@ -983,8 +979,9 @@ ShellState makeShellState(ShellSession const& session, GameConfig const& config)
     ShellState state;
     state.reload = makeHotReloadState(config, session.config_dir, 0);
     state.screen.app_mode = session.tutorial_active || session.replay_mode ? AppMode::k_playing
-                            : session.joined_client ? AppMode::k_connecting
-                                                    : AppMode::k_birds_eye_select_spawn;
+                            : session.net_mode == ShellNetMode::k_joined_client
+                                ? AppMode::k_connecting
+                                : AppMode::k_birds_eye_select_spawn;
     state.funnel = makeFunnelState(session, config);
     state.cameras = makeCameraState(session, config, session.ego_start_mm);
     state.controls = makeControlsState(config);

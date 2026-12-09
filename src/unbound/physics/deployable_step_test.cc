@@ -1398,6 +1398,21 @@ TEST(StepProtectorTest, AShockwavePartIsNeverATarget) {
         << "setup: a hostile disc there is a target";
 }
 
+TEST(StepProtectorTest, HostileLauncherShellWithinRangeIsATarget) {
+    DeployableState const turret = makeTurret();
+    std::vector<ProjectileState> projectiles(1);
+    projectiles[0].spawn.weapon = referenceWeapon(weapon::ProjectileType::k_launcher_grenade);
+    projectiles[0].spawn.owner = 99;
+    projectiles[0].spawn.owner_team = 2;
+    projectiles[0].live.motion = ProjectileMotion::k_free;
+    projectiles[0].live.position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 1000 * mm};
+
+    ProtectorTick const tick =
+        stepProtector(turret, projectiles, tickFromNanos(0), k_physics_tick_ns * ns);
+    ASSERT_TRUE(tick.round.has_value());
+    EXPECT_GT(toMillimeters(tick.round->live.position.x), 0);
+}
+
 TEST(StepProtectorTest, FriendlyDiscIsNeverATarget) {
     DeployableState const turret = makeTurret();
     std::vector<ProjectileState> projectiles(1);

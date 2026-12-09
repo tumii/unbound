@@ -47,7 +47,7 @@ int main(int argc, char** argv) {
     unbound::GameConfig config;
     try {
         map = unbound::tools::resolveSceneMap(script.map_name);
-        unbound::app::installLoadoutChoices();
+        unbound::installLoadoutChoices();
         config = unbound::tools::loadSceneConfig(script);
     } catch (std::exception const& e) {
         std::fprintf(stderr, "scene_trace: %s\n", e.what());

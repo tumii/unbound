@@ -187,7 +187,7 @@ struct KillCamMatch {
     std::int64_t death_ns = 0;
 };
 
-TEST(KillCamSmokeTest, AKillByAnotherPlaysTheLeadThenEndsItselfAndSpawnNowReleasesTheHold) {
+TEST(KillCamSmokeTest, AKillByAnotherPlaysTheLeadThenEndsItselfAndTheReleaseEndsTheHold) {
     KillCamMatch match;
     match.link.client().send(encodeHello());
     // 4 s of match before anyone fires: more than the lead, so the kill-cam is not clamped.
@@ -260,7 +260,7 @@ TEST(KillCamSmokeTest, AKillByAnotherPlaysTheLeadThenEndsItselfAndSpawnNowReleas
         << "ready only once the hold has run";
     ASSERT_TRUE(match.live().spawn_release_ready) << "it waits for the release";
 
-    // SPAWN NOW: k_spawn_release on the joiner's reliable stream.
+    // The release: k_spawn_release on the joiner's reliable stream.
     match.stream.send(encodeSpawnRelease());
     for (std::vector<std::byte>& dg : match.stream.drainOutgoing(++match.stream_ticks))
         match.link.client().send(std::move(dg));

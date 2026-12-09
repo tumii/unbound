@@ -14,8 +14,11 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-out="${1:-/tmp/unbound_sv/mannequin/mannequin_b_heads}"
-shift || true
+out="/tmp/unbound_sv/mannequin/mannequin_b_heads"
+if [[ $# -gt 0 && "$1" != --* ]]; then
+    out="${1:-$out}"
+    shift
+fi
 for suit in light medium heavy; do
     for camera in front side; do
         for size in 1280x720 1920x1080; do

@@ -342,7 +342,8 @@ cc_test(
     ],
 )
 
-# Smoke: a joiner firing while jetting sideways predicts the host's rounds at the first shared tick.
+# Smoke: a joiner firing while jetting sideways, or a heavy firing its mortar with the ballistic
+# aim, predicts the host's rounds at the shared ticks.
 cc_test(
     name = "moving_fire_smoke_test",
     srcs = ["moving_fire_smoke_test.cc"],
@@ -355,6 +356,7 @@ cc_test(
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/testing:net_test_util",
         "//src/unbound/testing:snapshot_receiver",
+        "//unbound/common:angle",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:weapon",
@@ -365,6 +367,7 @@ cc_test(
         "//unbound/state:controls",
         "//unbound/state:events",
         "//unbound/state:projectile",
+        "//unbound/state:rules",
         "//unbound/state:world",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

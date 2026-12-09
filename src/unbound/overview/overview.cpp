@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "src/unbound/overview/beams.hpp"
+#include "unbound/common/angle.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/game/knowledge.hpp"
 #include "unbound/kinematics/explosion.hpp"
@@ -17,15 +18,12 @@ namespace unbound {
 
 namespace {
 
-/// \brief Heading per OverviewAgent's documented rule: unit velocity direction * 1000, or (0, 0)
-///   below the horizontal speed floor.
-std::pair<std::int16_t, std::int16_t> overviewHeading(Vec3<ExactSpeed> const& velocity) {
-    double const vx = static_cast<double>(velocity.x.numerical_value_in(mm / s));
-    double const vy = static_cast<double>(velocity.y.numerical_value_in(mm / s));
-    double const speed = std::sqrt(vx * vx + vy * vy);
-    if (speed < k_overview_heading_min_speed_mm_s) return {0, 0};
-    return {static_cast<std::int16_t>(std::lround(vx / speed * 1000.0)),
-            static_cast<std::int16_t>(std::lround(vy / speed * 1000.0))};
+/// \brief Heading per OverviewAgent's documented rule: the unit direction of the quantized view yaw
+///   `view_yaw` * 1000.
+std::pair<std::int16_t, std::int16_t> overviewHeading(std::uint16_t view_yaw) {
+    double const yaw = yawFromQuantum(view_yaw);
+    return {static_cast<std::int16_t>(std::lround(std::cos(yaw) * 1000.0)),
+            static_cast<std::int16_t>(std::lround(std::sin(yaw) * 1000.0))};
 }
 
 /// \brief Whole-millimetre x/y of a world point (the overview's int32 rounding).
@@ -70,7 +68,7 @@ OverviewFrame buildOverviewFrame(OverviewSource const& source, GameMap const& ma
         out.x_mm = static_cast<std::int32_t>(toMillimeters(agent.live.body.position.x));
         out.y_mm = static_cast<std::int32_t>(toMillimeters(agent.live.body.position.y));
         std::tie(out.heading_milli_x, out.heading_milli_y) =
-            overviewHeading(agent.live.body.velocity);
+            overviewHeading(agent.live.look.view_yaw);
         out.team_id = agent.spawn.team_id;
         out.suit = agent.spawn.suit_type;
         out.is_viewer =

@@ -96,6 +96,27 @@ TEST(DiscDrawRadiusTest, GrowsWithSizeWithinEachFamily) {
               discDrawRadius(weapon::WeaponType::k_shuriken_launcher_l));
 }
 
+// The table's shape: a shuriken draws smaller than the disc of its size, and every weapon that
+// launches neither draws the largest disc (the fallback is disc L's radius).
+TEST(DiscDrawRadiusTest, ShurikensDrawSmallerThanTheirSizesDiscAndOtherWeaponsTheLargestDisc) {
+    EXPECT_LT(discDrawRadius(weapon::WeaponType::k_shuriken_launcher_s),
+              discDrawRadius(weapon::WeaponType::k_disc_launcher_s));
+    EXPECT_LT(discDrawRadius(weapon::WeaponType::k_shuriken_launcher_m),
+              discDrawRadius(weapon::WeaponType::k_disc_launcher_m));
+    EXPECT_LT(discDrawRadius(weapon::WeaponType::k_shuriken_launcher_l),
+              discDrawRadius(weapon::WeaponType::k_disc_launcher_l));
+    Length const largest = discDrawRadius(weapon::WeaponType::k_disc_launcher_l);
+    int checked = 0;
+    for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
+        weapon::WeaponType const type = typeAt(i);
+        if (weapon::describe(type).projectile == weapon::ProjectileType::k_disc) continue;
+        EXPECT_EQ(discDrawRadius(type), largest) << weapon::name(type);
+        ++checked;
+    }
+    EXPECT_EQ(discDrawRadius(weapon::WeaponType::k_none), largest);
+    EXPECT_GT(checked, 0);
+}
+
 TEST(BulletDrawRadiusTest, IsPositiveAndNoLargerThanTheBulletsPhysicsRadius) {
     EXPECT_GT(k_bullet_draw_radius, 0 * mm);
     EXPECT_LE(k_bullet_draw_radius,
@@ -117,10 +138,6 @@ TEST(IsDiscLikeProjectileTest, AgreesWithEveryWeaponsProjectileKind) {
             << weapon::name(typeAt(i));
         if (isDiscLikeProjectile(round)) ++disc_weapons;
     }
-    EXPECT_TRUE(
-        isDiscLikeProjectile(weapon::describe(weapon::WeaponType::k_disc_launcher_s).projectile));
-    EXPECT_TRUE(isDiscLikeProjectile(
-        weapon::describe(weapon::WeaponType::k_shuriken_launcher_s).projectile));
     EXPECT_GT(disc_weapons, 0);
 }
 

@@ -12,7 +12,7 @@
 #include "src/unbound/world/color_scheme.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/suit/suit_type.hpp"
-#include "unbound/common/weapon/projectile_palette.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/bot_name.hpp"
 #include "unbound/game/player_role.hpp"
 #include "unbound/state/agent_identity.hpp"
@@ -90,7 +90,7 @@ std::optional<ResolvedColors> feedAgentColors(std::uint64_t agent_id,
 }
 
 // ui/event_log.hpp's TextSegment::tint resolved to an actual colour: `k_weapon` ->
-// weaponHue(tint_value)'s r, g, b bytes exactly (unbound/common/weapon/projectile_palette.hpp;
+// weapon::color(tint_value)'s r, g, b bytes exactly (unbound/common/weapon/weapons.hpp;
 // the raw weapon::WeaponType byte); `k_team` -> paletteTeam(palette, tint_value).effect for every
 // value (team 0, the spectator sentinel and out-of-range ids read MERC's); `k_none` -> nullopt
 // (the line's own tone colour).
@@ -101,7 +101,7 @@ std::optional<SegmentColor> tintColorFor(SegmentTint tint, std::uint8_t tint_val
             if (tint_value >= toUnderlying(weapon::WeaponType::k_count)) {
                 return SegmentColor{255, 255, 255};
             }
-            Color const c = weaponHue(static_cast<weapon::WeaponType>(tint_value));
+            Color const c = weapon::color(static_cast<weapon::WeaponType>(tint_value));
             return SegmentColor{c.r, c.g, c.b};
         }
         case SegmentTint::k_team: {

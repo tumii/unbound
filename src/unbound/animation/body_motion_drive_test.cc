@@ -1390,8 +1390,7 @@ TEST(BodyMotionTargetTest, AGroundedPlayerAimingStraightDownBendsTheNeckAndMoves
         SCOPED_TRACE(suit::name(suit));
         PlayerState const state = grounded(suit);
         WeaponAim const level_aim = aimAt(0.0);
-        // ISSUE 26-11-18-05 Looking down: support hand, chin on yoke, beard, aim-path eye
-        WeaponAim const down_aim = aimAt(-89.0);
+        WeaponAim const down_aim = aimAt(-k_aim_frame_max_elevation / k_deg);
         BodyMotion const motion = bodyMotionTarget(state, down_aim);
         EXPECT_LT(motion.neck_pitch, 0.0);
         EXPECT_GT(motion.hip_back, 0.0);

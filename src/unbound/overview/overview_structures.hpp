@@ -28,6 +28,21 @@ struct OverviewStructure {
     friend bool operator==(OverviewStructure const&, OverviewStructure const&) = default;
 };
 
+/// \brief The colours a vertical cross-section view (the 2D backend's slice) draws one structure
+///   in.
+struct SliceStructureColors {
+    LayerRgba fill;
+    LayerRgba outline;
+    friend bool operator==(SliceStructureColors const&, SliceStructureColors const&) = default;
+};
+
+/// \brief The slice colours of a structure drawn in `style`, its resolved StructureStyle.
+/// \detail `fill = style.fill_color`. `outline = style.outline_color` when its alpha is above 0
+///   (an authored crease outline); otherwise the overview rim, `{fill.r, fill.g, fill.b} *
+///   k_overview_structure_rim_darken` with alpha 1, so an unoutlined structure still reads against
+///   the ground behind it. Pure.
+[[nodiscard]] SliceStructureColors sliceStructureColors(StructureStyle const& style);
+
 /// \brief The map's once-per-map visible structure footprints; nullptr (as a pointer to this)
 ///   draws none.
 using OverviewStructures = std::vector<OverviewStructure>;

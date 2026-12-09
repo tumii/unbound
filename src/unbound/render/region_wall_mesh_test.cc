@@ -590,6 +590,101 @@ TEST(StyledRegionWallMeshTest, ClockwiseVoidPolygonWallsFaceTheirNormals) {
     }
 }
 
+// Every wall triangle with area (|n_z| < 0.01) has the unit normal of its own plane: each vertex's
+// stored normal equals the triangle's normalised face normal. Returns how many were checked.
+template <typename Vertex>
+std::size_t expectWallTrianglesCarryTheirPlaneNormal(std::vector<Vertex> const& vertices,
+                                                     std::vector<std::uint32_t> const& indices) {
+    std::size_t walls = 0;
+    for (std::size_t t = 0; t + 2 < indices.size(); t += 3) {
+        Vertex const& a = vertices[indices[t]];
+        Vertex const& b = vertices[indices[t + 1]];
+        Vertex const& c = vertices[indices[t + 2]];
+        if (std::abs(a.normal[2]) > 0.01f) continue;
+        Vec3f const face = cross(sub(b.position, a.position), sub(c.position, a.position));
+        float const len = std::sqrt(dot(face, face));
+        if (len < 1e-3f) continue;
+        for (Vertex const* v : {&a, &b, &c}) {
+            EXPECT_NEAR(v->normal[0], face.x / len, 1e-3f) << "triangle " << t / 3;
+            EXPECT_NEAR(v->normal[1], face.y / len, 1e-3f) << "triangle " << t / 3;
+        }
+        ++walls;
+    }
+    return walls;
+}
+
+TEST(RegionWallMeshTest, PolygonWallSegmentsCarryTheirOwnEdgeNormal) {
+    for (RegionSign const sign : {RegionSign::k_solid, RegionSign::k_void}) {
+        for (RegionExtent const extent : {RegionExtent::k_z_span, RegionExtent::k_layer_gap}) {
+            GameMap const map = clockwisePentagonMap(sign, extent, false);
+            RegionWallMesh const mesh = buildRegionWallMesh(map);
+            EXPECT_GT(expectWallTrianglesCarryTheirPlaneNormal(mesh.vertices, mesh.indices), 0u);
+        }
+    }
+}
+
+TEST(StyledRegionWallMeshTest, PolygonWallSegmentsCarryTheirOwnEdgeNormal) {
+    for (RegionSign const sign : {RegionSign::k_solid, RegionSign::k_void}) {
+        GameMap const map = clockwisePentagonMap(sign, RegionExtent::k_z_span, true);
+        StructureMesh const mesh = buildStyledRegionWallMesh(map);
+        EXPECT_GT(expectWallTrianglesCarryTheirPlaneNormal(mesh.vertices, mesh.indices), 0u);
+    }
+}
+
+// --- concave polygon regions ---------------------------------------------------
+
+constexpr double k_l_shape_area_mm2 = 20.0e6;
+
+// The floor and roof of clockwisePentagonMap holding one counter-clockwise L-shaped k_solid
+// k_z_span region (area k_l_shape_area_mm2) whose reflex corner (-1000, -1000) its vertex
+// centroid does not see, optionally styled.
+GameMap concaveLShapeMap(bool styled) {
+    GameMap map = clockwisePentagonMap(RegionSign::k_solid, RegionExtent::k_z_span, styled);
+    map.regions[0].point_count = 6;
+    map.region_points = {{.x_mm = -3000.0, .y_mm = -3000.0}, {.x_mm = 3000.0, .y_mm = -3000.0},
+                         {.x_mm = 3000.0, .y_mm = -1000.0},  {.x_mm = -1000.0, .y_mm = -1000.0},
+                         {.x_mm = -1000.0, .y_mm = 3000.0},  {.x_mm = -3000.0, .y_mm = 3000.0}};
+    buildRegionIndex(&map);
+    return map;
+}
+
+// Sum of |plan area| over the cap triangles whose vertices face +z (`up`) or -z.
+template <typename Vertex>
+double capPlanArea(std::vector<Vertex> const& vertices, std::vector<std::uint32_t> const& indices,
+                   bool up) {
+    double area = 0.0;
+    for (std::size_t t = 0; t + 2 < indices.size(); t += 3) {
+        Vertex const& a = vertices[indices[t]];
+        if (std::abs(a.normal[2]) < 0.99f || (a.normal[2] > 0.0f) != up) continue;
+        Vertex const& b = vertices[indices[t + 1]];
+        Vertex const& c = vertices[indices[t + 2]];
+        double const ux = static_cast<double>(b.position[0]) - a.position[0];
+        double const uy = static_cast<double>(b.position[1]) - a.position[1];
+        double const vx = static_cast<double>(c.position[0]) - a.position[0];
+        double const vy = static_cast<double>(c.position[1]) - a.position[1];
+        area += 0.5 * std::abs((ux * vy) - (uy * vx));
+    }
+    return area;
+}
+
+TEST(RegionWallMeshTest, ConcavePolygonCapsFaceTheirNormalsAndCoverTheFootprint) {
+    RegionWallMesh const mesh = buildRegionWallMesh(concaveLShapeMap(false));
+    auto const [caps, walls] = expectTrianglesFaceTheirNormals(mesh.vertices, mesh.indices);
+    EXPECT_GT(caps, 0u);
+    EXPECT_GT(walls, 0u);
+    EXPECT_NEAR(capPlanArea(mesh.vertices, mesh.indices, true), k_l_shape_area_mm2, 1.0);
+    EXPECT_NEAR(capPlanArea(mesh.vertices, mesh.indices, false), k_l_shape_area_mm2, 1.0);
+}
+
+TEST(StyledRegionWallMeshTest, ConcavePolygonCapsFaceTheirNormalsAndCoverTheFootprint) {
+    StructureMesh const mesh = buildStyledRegionWallMesh(concaveLShapeMap(true));
+    auto const [caps, walls] = expectTrianglesFaceTheirNormals(mesh.vertices, mesh.indices);
+    EXPECT_GT(caps, 0u);
+    EXPECT_GT(walls, 0u);
+    EXPECT_NEAR(capPlanArea(mesh.vertices, mesh.indices, true), k_l_shape_area_mm2, 1.0);
+    EXPECT_NEAR(capPlanArea(mesh.vertices, mesh.indices, false), k_l_shape_area_mm2, 1.0);
+}
+
 TEST(StyledRegionWallMeshTest, WallVerticesCarryTheFlatNormalAsTheirSmoothNormal) {
     StructureMesh const mesh = buildStyledRegionWallMesh(mixedStyledMap());
     ASSERT_FALSE(mesh.vertices.empty());

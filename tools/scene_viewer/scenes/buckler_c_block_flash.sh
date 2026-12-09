@@ -19,8 +19,11 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-out="${1:-/tmp/unbound_sv/buckler_c}"
-shift || true
+out="/tmp/unbound_sv/buckler_c"
+if [[ $# -gt 0 && "$1" != --* ]]; then
+    out="${1:-$out}"
+    shift
+fi
 V=bazel-bin/tools/scene_viewer/scene_viewer
 shooter="suit=light,team=2,x=4240,y=0,yaw=180,weapons=sword;chaingun_s"
 run() {

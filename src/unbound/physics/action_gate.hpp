@@ -263,7 +263,6 @@ struct FireGateInputs {
 ///   grounded for a jump, no charge ready for a release, rounds/arm items/energy short, a second
 ///   action of a kind, ...); `k_implausible_origin`, `k_implausible_velocity` and
 ///   `k_bad_projectile_id` as `stepAuthored` judges a spawn.
-/// \todo ISSUE 26-09-30-33 Laser and ballistic test gaps
 [[nodiscard]] std::vector<std::optional<ActionRejectReason>> checkAuthoredActions(
     PlayerState const& before, PlayerControls const& controls, std::span<AgentAction const> actions,
     GameMap const& map, MovementConstraint const& constraint);

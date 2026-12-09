@@ -343,13 +343,12 @@ std::string_view damageProfileToken(weapon::DamageProfile profile) {
 // unbound/game/loadout_stats.hpp's loadoutStats/weaponStats, the suit table's
 // suit::describe(suit).capacity, unbound/common/weapon/melee_table.hpp's meleeOf and
 // physics/flag.hpp's armCanHandleFlag -- no number typed here.
-// ISSUE 26-09-26-05 Hand-written suit lists should read suit::k_suits
 std::string loadoutTablesJson() {
     std::ostringstream out;
     out << "{\"suits\":[";
     bool first_suit = true;
-    for (suit::SuitType const suit :
-         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+    for (suit::SuitDescription const& suit_row : suit::k_suits) {
+        suit::SuitType const suit = suit_row.type;
         if (!first_suit) out << ",";
         first_suit = false;
         LoadoutStats const stats = loadoutStats(defaultLoadout(suit));
@@ -365,7 +364,7 @@ std::string loadoutTablesJson() {
             << ",\"small\":" << static_cast<int>(cap.small)
             << ",\"medium\":" << static_cast<int>(cap.medium)
             << ",\"large\":" << static_cast<int>(cap.large) << "}";
-        app::LoadoutTokens const defaults = app::loadoutTokens(defaultLoadout(suit));
+        LoadoutTokens const defaults = loadoutTokens(defaultLoadout(suit));
         out << ",\"default_loadout\":{\"melee\":" << jsonString(defaults.melee)
             << ",\"weapon_1\":" << jsonString(defaults.weapon_1)
             << ",\"weapon_2\":" << jsonString(defaults.weapon_2)
@@ -626,13 +625,13 @@ std::string overviewAgentColorHex(std::uint8_t team_id) {
 }
 
 // The page's `overviewProjectileRgb` JS array, one `[r, g, b]` row per weapon::ProjectileType byte
-// in ascending order: unbound/common/weapon/projectile_palette.hpp's projectileHue bytes, the
+// in ascending order: unbound/common/weapon/projectile_palette.hpp's projectileColor bytes, the
 // "0-255 per channel" shape the JS side already expects, never a second, hand-duplicated table.
 std::string overviewProjectileRgbJs() {
     std::ostringstream out;
     for (std::size_t kind = 0; kind < toUnderlying(weapon::ProjectileType::k_count); ++kind) {
         if (kind != 0) out << ", ";
-        Color const c = projectileHue(static_cast<weapon::ProjectileType>(kind));
+        Color const c = projectileColor(static_cast<weapon::ProjectileType>(kind));
         out << "[" << static_cast<int>(c.r) << ", " << static_cast<int>(c.g) << ", "
             << static_cast<int>(c.b) << "]";
     }
@@ -1416,7 +1415,7 @@ void ConfigServer::servePanel(std::string const& config_dir,
                               std::function<std::string(StartAction const&)> launch,
                               std::string const& replays_dir, std::string const& maps_dir,
                               std::function<ModelRenderResult(ModelShotSpec const&)> render_model,
-                              std::string const& routes_dir) {
+                              std::string const& routes_dir, std::function<void()> on_request) {
     ModelViewState model_view;
     ReplayPanel replay_panel;
     replay_panel.replays_dir = replays_dir;
@@ -1428,6 +1427,7 @@ void ConfigServer::servePanel(std::string const& config_dir,
             if (platform::lastSocketError() == platform::SocketError::k_interrupted) continue;
             return;  // listen socket broke
         }
+        if (on_request) on_request();
         // A stuck client must not hang the panel: bounded per-request time.
         (void)platform::setReceiveTimeout(fd, std::chrono::seconds(2));
 

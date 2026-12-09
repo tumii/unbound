@@ -7,8 +7,8 @@
 #include "unbound/common/units.hpp"
 #include "unbound/state/agent.hpp"
 
-// The drawn state between two sim ticks: an agent's
-// animation timers advanced by the elapsed part of the current tick. Presentation only.
+/// The drawn state between two sim ticks: an agent's
+/// animation timers advanced by the elapsed part of the current tick. Presentation only.
 namespace unbound {
 
 // ISSUE 26-12-06-12 a flying grapple hook is drawn at whole-tick positions

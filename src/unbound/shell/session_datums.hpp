@@ -105,7 +105,7 @@ struct SuicideRequest {
 ///   reliably and learns the accepted assignment from the next snapshot.
 struct TeamRequest {
     std::uint64_t request_id = 0;
-    std::uint8_t team_id = 0;  // 0 = no team (FFA); ignored when spectate or auto_pick is set
+    std::uint8_t team_id = 0;  // 0 = MERC (FFA); ignored when spectate or auto_pick is set
     bool spectate = false;     // a distinct request, never a team number
     /// \brief Let the server choose the team; exclusive with spectate.
     bool auto_pick = false;

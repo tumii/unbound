@@ -109,6 +109,7 @@ class RecordingSession {
                     WorldPresentation const& presentation = {});
     /// \brief Server role: the viewer written after each world key (the listen host's ego);
     ///   nullopt clears it.
+    /// \pre a set `agent_id` is not `k_unspawned_agent_id` (nullopt means "no viewer").
     void setServerViewer(std::optional<std::uint64_t> agent_id);
     /// \brief Client role: Recorder::beginClientTick on each recorder.
     void clientTick();

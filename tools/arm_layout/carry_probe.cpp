@@ -194,7 +194,7 @@ Box boxOf(WeaponBoxPose const& pose) {
     return Box{mmOf(pose.center), pose.right, pose.up, pose.forward, h, normOf(h)};
 }
 
-/// \brief `part` as a `Box`: a cylinder's or frustum's radial half extents both the larger of its
+/// \brief `part` as a `Box`: a cylinder's radial half extents both the larger of its
 ///   two, a rounded box its box envelope.
 Box partBoxOf(WeaponPartPose const& part) {
     Box box = boxOf(part.pose);

@@ -254,10 +254,9 @@ static_assert(k_thruster_pod_radius + (k_thruster_pod_radius / 2) + k_thruster_e
 ///   `right` is `hip_half_width ± (foot_half.right + outset)`, their `forward` `foot_forward -
 ///   foot_half.forward - setback` and their `up` `inflation + lift`. An orb may
 ///   lie outside the hit capsule (presentation only; measured, not promised). Pure, constexpr.
-/// \pre `type` valid; `p` is a row's proportions (`k_suit_geometry_inputs`), on which every
-///   `right` is positive and `right + R <= describe(type).radius` (static_asserted per row).
-/// \todo ISSUE 26-10-10-02 Thruster stow-violation and placement-rule tests pass vacuously or
-/// cannot be written
+/// \pre `type` valid; `p` satisfies `bodyLandmarks`' precondition and yields a layout on which
+///   every `right` is positive and `right + R <= describe(type).radius` (static_asserted on every
+///   row's proportions, `k_suit_geometry_inputs`).
 [[nodiscard]] constexpr ThrusterLayout derivedThrusterLayout(suit::SuitType type,
                                                              BodyProportions const& p) {
     using detail::ceilToFive;

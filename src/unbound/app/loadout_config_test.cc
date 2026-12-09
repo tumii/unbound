@@ -304,6 +304,27 @@ TEST(LoadoutFromConfigTest, DefaultLoadoutsFileGivesEveryLoadoutAMeleeWeapon) {
     }
 }
 
+// A file naming a side arm as the arm weapon: with the game's choices installed the parser rejects
+// the line (a warning naming the key, the field keeps its default), so the side arm never reaches
+// the arm slot.
+TEST(LoadoutFromConfigTest, AFilesSideArmAsTheArmWeaponIsRejectedByTheParser) {
+    installLoadoutChoices();
+    DomainParseResult const parsed = parseGameConfigDomain(ConfigSection::k_loadouts,
+                                                           "loadout_1_suit = medium\n"
+                                                           "loadout_1_arm_item = weapon\n"
+                                                           "loadout_1_arm_weapon = pistol\n");
+    ASSERT_TRUE(parsed.ok());
+    ASSERT_EQ(parsed.warnings.size(), 1u);
+    EXPECT_NE(parsed.warnings[0].find("loadout_1_arm_weapon"), std::string::npos)
+        << parsed.warnings[0];
+    EXPECT_EQ(parsed.config.loadout_1_arm_item, "weapon");
+    EXPECT_EQ(parsed.config.loadout_1_arm_weapon, GameConfig{}.loadout_1_arm_weapon);
+    Loadout const loadout = loadoutFromConfig(parsed.config, 1);
+    EXPECT_NE(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)],
+              weapon::WeaponType::k_pistol);
+    EXPECT_TRUE(validateLoadout(loadout));
+}
+
 TEST(LoadoutFromConfigTest, UnrecognizedWeaponTokenMapsToNone) {
     GameConfig config;
     config.loadout_1_suit = "heavy";

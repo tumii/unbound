@@ -75,7 +75,7 @@ int main(int argc, char** argv) {
     std::filesystem::path work_dir;
     try {
         map = unbound::tools::resolveSceneMap(replay_args.script.map_name);
-        unbound::app::installLoadoutChoices();
+        unbound::installLoadoutChoices();
         config = unbound::tools::loadSceneConfig(replay_args.script);
         work_dir = out.parent_path();
         if (work_dir.empty()) work_dir = ".";

@@ -15,6 +15,7 @@
 #include <tuple>
 #include <utility>
 
+#include "src/unbound/render/entity_shader_uniforms.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
 #include "src/unbound/render/glow_tuning.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -529,7 +530,17 @@ TEST(MercArmourReachTest, TheChestAndShoulderAddTheirShellsStackOnlyWithTheShell
 
 TEST(SelfGlowTest, TheWeightedSeamPeakStaysBelowTheBloomThreshold) {
     EXPECT_LT(k_tone_self_glow_weight * render::k_glow_peak_suit_seam, render::k_bloom_threshold);
-    EXPECT_LT(k_tone_ember_weight * render::k_glow_peak_suit_seam, render::k_bloom_threshold)
+}
+
+// An ember fragment is the k_emissive tone lit and glowing, both times the ember weight
+// (entity_shader_uniforms.hpp). Under k_suit_lighting a lit colour within [0, 1] stays at most 1
+// on every face without a highlight, and the emissive tone has none, so the ember's peak is at most
+// the weight times one plus the seam glow peak.
+TEST(SelfGlowTest, AShellsEmberPeakStaysBelowTheBloomThreshold) {
+    auto const emissive = static_cast<std::size_t>(MeshTone::k_emissive);
+    ASSERT_EQ(k_suit_lighting.tone_specular[emissive], 0.0f);
+    EXPECT_LT(k_tone_ember_weight * (1.0f + render::k_glow_peak_suit_seam),
+              render::k_bloom_threshold)
         << "a shell's ember stays dull";
 }
 

@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <string_view>
 
+#include "src/unbound/app/build_note_expected.hpp"
+
 // The stamped values' shape in the default test configuration. Never compared with the live git
 // hash: producing that is the workspace status command's job, not this library's.
 
@@ -24,8 +26,16 @@ TEST(BuildStampTest, CommitIsUnknownOrEightLowercaseHexDigits) {
 
 TEST(BuildStampTest, CommitIsConstantForTheProcess) { EXPECT_EQ(buildCommit(), buildCommit()); }
 
-// ISSUE 26-11-24-06 Build-note test goes red when a note is set in .bazelrc.local
-TEST(BuildStampTest, NoteIsEmptyWithoutTheFlag) { EXPECT_EQ(buildNote(), ""); }
+// The note is whatever the build was configured with (a playtest build may set one in
+// .bazelrc.local); k_expected_build_note is that flag value, generated into a separate header.
+TEST(BuildStampTest, NoteIsTheConfiguredFlagValue) {
+    EXPECT_EQ(buildNote(), k_expected_build_note);
+}
+
+TEST(BuildStampTest, NoteIsConstantForTheProcess) {
+    EXPECT_EQ(buildNote(), buildNote());
+    EXPECT_EQ(buildNote().data(), buildNote().data());
+}
 
 #ifndef _WIN32
 TEST(BuildStampTest, OsTagIsLnxOnLinux) {

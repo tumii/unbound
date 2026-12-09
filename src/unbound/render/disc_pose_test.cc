@@ -132,7 +132,8 @@ TEST(DiscPoseTest, HalfThicknessIsTheDocumentedFractionOfTheRadius) {
         makeDisc(Vec3<ExactSpeed>{1000 * (mm / s), 0 * (mm / s), 0 * (mm / s)},
                  weapon::WeaponType::k_disc_launcher_l);
     DiscPose const pose = discPose(p);
-    EXPECT_DOUBLE_EQ(pose.half_thickness_mm, k_disc_half_thickness_fraction * pose.radius_mm);
+    EXPECT_DOUBLE_EQ(pose.half_thickness_mm,
+                     (static_cast<double>(k_disc_half_thickness_percent) / 100.0) * pose.radius_mm);
 }
 
 TEST(DiscPoseTest, CentreIsTheProjectilesPosition) {

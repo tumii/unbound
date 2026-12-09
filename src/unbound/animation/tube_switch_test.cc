@@ -1334,8 +1334,12 @@ TEST(TubeLayoutTest, LiftArmInsideSamplesCountWithinTheSwitchAndNeverOnTheLight)
                 LiftArmClearance const lift =
                     measureLiftArmClearance(*layout, *tubeSwitchKeys(suit, slot, gun));
                 EXPECT_GE(lift.inside_ms, 0.0);
-                EXPECT_LE(lift.inside_ms, d_ms + 1.0) << "one count per 1 ms sample";
-                EXPECT_EQ(lift.inside_ms, std::round(lift.inside_ms)) << "a sample count";
+                std::printf("[measured] %s lift arm inside %.1f ms\n",
+                            label(suit, slot, gun, 0.0).c_str(), lift.inside_ms);
+                EXPECT_LE(lift.inside_ms, d_ms + k_lift_arm_sample_ms)
+                    << "one sample step per count";
+                double const samples = lift.inside_ms / k_lift_arm_sample_ms;
+                EXPECT_NEAR(samples, std::round(samples), 1e-6) << "a sample count";
                 EXPECT_LE(lift.inside_ms, k_switch_lift_inside_max_ms);
                 EXPECT_GE(lift.return_mm, 0.0);
                 if (suit == suit::SuitType::k_light) EXPECT_EQ(lift.inside_ms, 0.0);

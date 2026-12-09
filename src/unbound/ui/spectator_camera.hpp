@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "src/unbound/render/camera_pose.hpp"
+#include "src/unbound/ui/spectator_camera_data.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/state/agent.hpp"
 
@@ -72,29 +73,6 @@ inline constexpr double k_track_eye_step_mm = 50.0;
 ///   k_free_fly_clearance_mm, k_track_eye_step_mm): `eye` exactly when the segment is clear,
 ///   else a point on the segment, clear, nearer the target. Pure.
 [[nodiscard]] Vec3d clippedTrackEye(GameMap const& map, Vec3d const& eye, Vec3d const& target);
-
-/// \brief The live-tunable camera numbers (graphics config `spectator_*`).
-struct CameraTuning {
-    double fly_speed_mps = 15.0;
-    double fly_boost = 4.0;
-    // Fly-to glide: about 500 km/h top speed, reached after about 2.3 s (engineering).
-    double flyto_max_speed_mps = 139.0;
-    double flyto_accel_mps2 = 60.0;
-    double flyto_turn_dps = 120.0;
-};
-
-/// \brief One frame's free-fly input: axes in {-1, 0, 1} (forward, right, up), boost, look deltas
-///   in radians (already scaled by sensitivity; 0 when the mouse is not captured), wheel notches
-///   (positive = up = faster).
-struct FlyInput {
-    int forward = 0;
-    int right = 0;
-    int up = 0;
-    bool boost = false;
-    double look_yaw_rad = 0.0;
-    double look_pitch_rad = 0.0;
-    double wheel_notches = 0.0;
-};
 
 /// \brief Graceful free fly: velocity ramps toward the input's target and position integrates it.
 class FreeFly {
@@ -184,37 +162,13 @@ class FlyTo {
     std::optional<Vec3d> m_last_target_mm;
 };
 
-// ISSUE 26-12-06-06 the spectator follow camera is not clipped and loses a bot inside a base
-/// \brief How the follow camera frames the followed agent.
-enum class FollowView : std::uint8_t { k_first, k_third, k_freelook };
-/// \brief The spectator camera's mode.
-enum class SpectatorMode : std::uint8_t { k_free_fly, k_top, k_follow, k_flying_to };
-
-/// \brief A follow camera's look: yaw and pitch in radians.
-struct FollowLook {
-    double yaw_rad = 0.0;
-    double pitch_rad = 0.0;
-};
-
-/// \brief What the renderer should show this frame.
-struct SpectatorFrame {
-    /// Set in k_free_fly, k_top and k_flying_to (the camera pose); nullopt in k_follow.
-    std::optional<CameraPose> camera_override;
-    /// Set exactly in k_follow: the followed agent.
-    std::optional<std::uint64_t> follow_id;
-    FollowView view = FollowView::k_first;
-    /// k_follow: the follow camera's look (see SpectatorCamera::followLook); otherwise the
-    /// override pose's yaw and pitch.
-    double look_yaw_rad = 0.0;
-    double look_pitch_rad = 0.0;
-};
-
 /// \brief The spectator's camera mode machine.
 /// \detail Modes: k_free_fly (FreeFly from the current pose), k_top (the fixed top-view pose),
 ///   k_follow (the follow camera on `target()` in `followView()`), k_flying_to (a FlyTo glide
 ///   toward the top-view pose or toward `target()`'s destination pose). `target()` names the agent
 ///   followed, flown to, or awaited.
 /// \todo ISSUE 26-08-04-02 2D backend gaps: spectator camera and marker beams
+/// \todo ISSUE 26-12-06-06 the spectator follow camera is not clipped and loses a bot inside a base
 /// \todo ISSUE 26-09-30-25 Spectator camera/HUD split, dead field and contract docs
 class SpectatorCamera {
    public:

@@ -127,7 +127,10 @@ enum class LimitNodeState : U8 { k_blocked = 0, k_allowed = 1, k_split = 2 };
 ///   `k_alpha_v_domain`. `root_counts`, `root_cell_deg`: the root grid per dimension `(theta_u,
 ///   alpha_u, theta_v, alpha_v)`. `nodes`: the roots first, row-major with `theta_u` slowest and
 ///   `alpha_v` fastest, then the children (`limitNode` encoding). `roll_rest`: `psi_rest`
-///   (degrees), the roll of the suit's rest limb the roll window is centred on.
+///   (degrees), the roll of the suit's rest limb the roll window is centred on. On every suit's
+///   baked table the rest limbs lie inside their anatomy domain (`withinAnatomy` of the upright
+///   rest pose is `all_ok`) and each `roll_rest` lies within 10 degrees of 0 or 180 (the arm's
+///   about -8.7, the leg's 180).
 struct LimbLimitTree {
     AngleRange theta_u;
     AngleRange alpha_u;

@@ -3,7 +3,7 @@
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 load("@rules_python//python:defs.bzl", "py_binary")
-load(":build_stamp.bzl", "build_stamp_cc")
+load(":build_stamp.bzl", "build_note_expected_hdr", "build_stamp_cc")
 
 # Read by the logo generator's tests in //tools/logo.
 exports_files(
@@ -98,19 +98,25 @@ cc_test(
     ],
 )
 
+# build_stamp_test's view of the note flag, written independently of build_stamp.cpp.
+build_note_expected_hdr(
+    name = "build_note_expected",
+    out = "build_note_expected.hpp",
+    note = ":build_note",
+)
+
 cc_test(
     name = "build_stamp_test",
-    srcs = ["build_stamp_test.cc"],
+    srcs = [
+        "build_stamp_test.cc",
+        ":build_note_expected",
+    ],
     deps = [
         ":build_stamp",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
 )
-
-# FOV action-level -> render/fov.hpp FovCommands edge detection: the same
-# header-only shape as :mouselook_pitch, so main.cpp and any test can use it without pulling in a
-# render backend.
 
 # Other agents' predicted paths kept across ticks (the overlays worker's path cache).
 cc_library(
@@ -144,6 +150,40 @@ cc_library(
         "//unbound/kinematics:weapon_pose",
         "//unbound/state:agent",
         "//unbound/state:rules",
+    ],
+)
+
+# The player's own crosshair aim while debug spectate shows another camera.
+cc_library(
+    name = "own_look_aim",
+    srcs = ["own_look_aim.cpp"],
+    hdrs = ["own_look_aim.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/render:camera3d",
+        "//src/unbound/render:heightfield_pick",
+        "//src/unbound/render:view_tuning",
+        "//src/unbound/world:map_data",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
+    ],
+)
+
+cc_test(
+    name = "own_look_aim_test",
+    srcs = ["own_look_aim_test.cc"],
+    deps = [
+        ":own_look_aim",
+        "//src/unbound/render:view_tuning",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
@@ -228,6 +268,33 @@ cc_test(
     ],
 )
 
+# The uncoloured overlay geometry (other agents' wrist beams, marker turret beams, path tubes
+# trimmed at the agent's body) both preview_overlays and world_overlays build from.
+cc_library(
+    name = "overlay_geometry",
+    srcs = ["overlay_geometry.cpp"],
+    hdrs = ["overlay_geometry.hpp"],
+    deps = [
+        "//src/unbound/animation:human_arm",
+        "//src/unbound/physics:sim",
+        "//src/unbound/preview",
+        "//src/unbound/world:map_data",
+        "//unbound/common:extension",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:deployable",
+        "//unbound/kinematics:presentation_fold",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/kinematics:wrist_laser",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+        "//unbound/state:rules",
+        "//unbound/state:world",
+    ],
+)
+
 # The one place that decides what the frame previews (the own path tube,
 # the marker beam and the lasered agent's tube) and converts it to render doubles. main.cpp and
 # tools/scene_viewer both call it.
@@ -237,6 +304,7 @@ cc_library(
     hdrs = ["preview_overlays.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":overlay_geometry",
         "//src/unbound/world:color_palette",
         "//src/unbound/animation:human_arm",
         "//src/unbound/physics:sim",
@@ -247,10 +315,7 @@ cc_library(
         "//src/unbound/render:visuals",
         "//src/unbound/world:map_data",
         "//unbound/common:angle",
-        "//unbound/common:extension",
-        "//unbound/common:suit",
         "//unbound/common:units",
-        "//unbound/common:weapon",
         "//unbound/game:arm_item",
         "//unbound/kinematics:knowledge",
         "//unbound/kinematics:presentation_fold",
@@ -276,8 +341,8 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":agent_path_cache",
+        ":overlay_geometry",
         ":preview_overlays",
-        "//src/unbound/animation:human_arm",
         "//src/unbound/physics:sim",
         "//src/unbound/physics:solid_set",
         "//src/unbound/preview",
@@ -285,15 +350,8 @@ cc_library(
         "//src/unbound/render:entity_visual_tuning",
         "//src/unbound/world:map_data",
         "//src/unbound/world:color_palette",
-        "//unbound/common:extension",
-        "//unbound/common:suit",
         "//unbound/common:units",
-        "//unbound/common:weapon",
-        "//unbound/kinematics:deployable",
         "//unbound/kinematics:knowledge",
-        "//unbound/kinematics:presentation_fold",
-        "//unbound/kinematics:weapon_pose",
-        "//unbound/kinematics:wrist_laser",
         "//unbound/state:agent_presentation",
         "//unbound/state:knowledge",
         "//unbound/state:rules",
@@ -588,6 +646,7 @@ cc_library(
         ":loadout_panel_model",
         ":loadout_screen_row",
         "//src/unbound/config",
+        "//src/unbound/render:hud_overlay_tuning",
         "//src/unbound/render:keycaps",
         "//unbound/common:suit",
         "//unbound/common:weapon",
@@ -789,7 +848,7 @@ cc_test(
 
 # Schema-driven ImGui config menu: walks the game_config_fields.hpp
 # descriptor table into widgets, the two-slot keybind capture (fed raw SDL
-# key/mouse-button events), and per-domain load/save-as controls.
+# key/mouse-button events), and per-domain load and save controls.
 cc_library(
     name = "config_menu",
     srcs = ["config_menu.cpp"],
@@ -1122,6 +1181,7 @@ cc_binary(
         ":config_menu",
         ":knowledge_worker",
         ":overlays_worker",
+        ":own_look_aim",
         ":world_overlays",
         ":local_knowledge",
         "//src/unbound/replay:time_remap",
@@ -1182,8 +1242,6 @@ cc_binary(
         "//src/unbound/platform:paths",
         "//src/unbound/platform:process",
         "//src/unbound/render:api",
-        "//src/unbound/render:camera3d",
-        "//src/unbound/render:heightfield_pick",
         "//src/unbound/render:hud_common",
         "//src/unbound/render:hud_element_style",
         "//src/unbound/render:hud_layout",
@@ -1232,7 +1290,6 @@ cc_binary(
         "//unbound/game:bot_name",
         "//unbound/kinematics:suit",
         "//unbound/kinematics:tuning",
-        "//unbound/kinematics:weapon_pose",
         "//unbound/state:agent",
         "//unbound/state:agent_identity",
         "//unbound/state:controls",
@@ -2051,6 +2108,7 @@ cc_test(
         "//src/unbound/animation:body",
         "//src/unbound/animation:body_motion",
         "//src/unbound/animation:body_motion_drive",
+        "//src/unbound/animation:held_arm_model",
         "//src/unbound/animation:joint_angles",
         "//src/unbound/animation:joint_limit_build",
         "//src/unbound/animation:joint_limits",
@@ -2070,9 +2128,7 @@ cc_test(
         "//unbound/kinematics:suit",
         "//unbound/kinematics:tuning",
         "//unbound/kinematics:weapon_pose",
-        "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
-        "//unbound/modelling:weapon",
         "//unbound/state:agent",
         "//unbound/state:controls",
         "//unbound/state:world",
@@ -2125,6 +2181,7 @@ cc_test(
     size = "medium",
     srcs = ["gripper_pose_test.cc"],
     deps = [
+        "//src/unbound/animation:body_motion",
         "//src/unbound/animation:large_arm",
         "//src/unbound/animation:gripper",
         "//src/unbound/animation:pose",
@@ -2477,15 +2534,13 @@ cc_test(
     ],
 )
 
-# The loadout screen's default key agrees across GameConfig, configs/default.input.cfg and the
-# ui::k_loadout_screen_key_hint.
+# The loadout screen's default key agrees across GameConfig and configs/default.input.cfg.
 cc_test(
     name = "loadout_screen_default_key_test",
     srcs = ["loadout_screen_default_key_test.cc"],
     data = ["//configs:default_cfgs"],
     deps = [
         "//src/unbound/config",
-        "//src/unbound/ui:join_prompt",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

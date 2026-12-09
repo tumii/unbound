@@ -99,6 +99,20 @@ TEST(QueryStructureContactsTest, BroadPhasePrunesFarStructures) {
     EXPECT_EQ(contacts.size(), 1u);
 }
 
+TEST(QueryStructureContactsTest, ReachesTheOverhangOfANegativeInsetTaperedBox) {
+    // The +x side leans out 2000 mm over its height: at z = 900 it stands at x = 2900, far beyond
+    // the box's half extents. A sphere 100 mm out from it there must still touch it.
+    StructurePrimitive overhang = box(0, 0, 0, 1000, 1000, 1000);
+    overhang.top_inset_pos_x_mm = -2000.0;
+    std::vector<StructurePrimitive> const structures = {overhang};
+    Vec3<Length> const c = pos(3000, 0, 900);
+    std::vector<SurfaceContact> const contacts =
+        queryStructureContacts(structures, c, c, 300.0 * mm);
+    ASSERT_EQ(contacts.size(), 1u);
+    EXPECT_GT(contacts[0].normal.x, 0.0);
+    EXPECT_GT(asMm(contacts[0].penetration), 0.0);
+}
+
 TEST(QueryStructureContactsTest, ContactsFollowMapOrder) {
     // A body straddling two overlapping boxes yields contacts in structure order.
     std::vector<StructurePrimitive> const structures = {box(-1100, 0, 0, 1000, 1000, 1000),

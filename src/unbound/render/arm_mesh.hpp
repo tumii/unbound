@@ -70,11 +70,12 @@ inline constexpr double k_arm_mesh_match_mm = 0.5;
 ///   de-duplicated within `k_arm_mesh_match_mm`: every positive `L - o` with `L` an entry of
 ///   `suitGeometry(suit).arm.segment_lengths` or the large arm's `segment_length` (when the suit
 ///   has a large arm, `carriers.large_arm.segment_count > 0`), and `o` one of `0`,
-///   `utilityGripper(suit).grasp_offset`, `largeCarrierGripper(suit).grasp_offset` (large arm
-///   only). Pure.
+///   `utilityGripper(suit).grasp_offset` or, when the suit has a large arm,
+///   `largeCarrierGripper(suit).grasp_offset`: every `L` pairs with every `o`. Pure.
 /// \pre `suit` valid.
-/// \detail De-duplication keeps the first of each run of ascending values closer than
-///   `k_arm_mesh_match_mm` to the last kept one.
+/// \detail De-duplication walks the ascending values and drops each one within (`<=`)
+///   `k_arm_mesh_match_mm` of the last kept one, so consecutive kept values differ by more than
+///   `k_arm_mesh_match_mm`.
 [[nodiscard]] std::vector<double> armSegmentDrawnLengthsMm(suit::SuitType suit);
 
 /// \brief One segment mesh of an `ArmMeshSet`, keyed by its drawn length (mm).

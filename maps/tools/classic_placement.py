@@ -586,7 +586,6 @@ def _disc_hits(structure, fx_mm, fy_mm):
     return False
 
 
-# ISSUE 26-11-22-11 the frustum disc rule is missing from the public docstring
 def clear_flag_headroom(structures, floors_mm, min_height_mm=0.0):
     """\\brief Opens the FLAG_HEADROOM_MM column over each flag's whole stand disc; structures elsewhere are returned unchanged and in order. Pure
     (inputs are not modified).
@@ -597,7 +596,8 @@ def clear_flag_headroom(structures, floors_mm, min_height_mm=0.0):
     FOOTPRINT_TOLERANCE_MM (the floor and everything under it) or whose bottom >= floor_z +
     FLAG_HEADROOM_MM is never touched, and neither is one whose footprint does not reach into the
     stand disc (_disc_hits: the disc of FLAG_STAND_RADIUS_MM about (x, y), tested on
-    stand_disc_samples and by the footprint's centre). Otherwise: an untilted, untapered box gets
+    stand_disc_samples and by the footprint's centre; a frustum reaches into it when its circle of
+    radius max(bottom, top radius) comes within FLAG_STAND_RADIUS_MM of (x, y)). Otherwise: an untilted, untapered box gets
     its bottom raised to floor_z + FLAG_HEADROOM_MM (keeping its x/y centre, footprint, yaw and
     top) and is dropped when that reaches its top; any other structure (wedge, tapered box,
     frustum, tilted structure) is dropped. A structure's z range: a frustum's cz -+

@@ -273,7 +273,6 @@ HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim, Tick
     HandTarget& right = targets.right;
     bool const left_off_ready = left_hold != HandHold::k_ready || targets.left_eased;
 
-    // ISSUE 26-11-28-08 The inner-reach promise for an eased steady hand is untested
     TubeSwitchPoses const tube = tubeSwitchPoses(state, aim, now, motion, presentation);
     TubeGunPaths const tube_paths = tubeGunPaths(state, now, presentation);
     double const stow_progress = slotStowProgress(state, presentation, now);

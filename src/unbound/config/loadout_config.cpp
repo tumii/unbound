@@ -15,7 +15,7 @@
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/loadout.hpp"
 
-namespace unbound::app {
+namespace unbound {
 
 namespace {
 
@@ -311,4 +311,4 @@ std::string loadoutName(GameConfig const& config, int i) {
     return "Loadout " + std::to_string(i);
 }
 
-}  // namespace unbound::app
+}  // namespace unbound

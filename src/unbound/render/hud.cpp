@@ -70,25 +70,25 @@ static_assert(render::k_hud_weapons_max_rows == k_inventory_slot_count);
 
 namespace {
 
-/// \brief `color`'s r, g, b bytes as an ImU32 at `alpha` in [0, 1] (rounded to the nearest byte);
-///   `color.a` is ignored. The palette's own bytes, never a float round trip.
-/// \pre 0 <= alpha <= 1.
-/// \todo ISSUE 26-09-30-19 Palette/Hue cleanup and colour doc nits
+/// \brief `color`'s r, g, b bytes as an ImU32 at `alpha` clamped to [0, 1] (rounded to the
+///   nearest byte); `color.a` is ignored. The palette's own bytes, never a float round trip.
 ImU32 colorU32FromPalette(Color const& color, float alpha) {
-    return IM_COL32(color.r, color.g, color.b, static_cast<int>(alpha * 255.0f + 0.5f));
+    return IM_COL32(color.r, color.g, color.b,
+                    static_cast<int>(std::clamp(alpha, 0.0f, 1.0f) * 255.0f + 0.5f));
 }
 
-/// \brief `weaponHue(weapon_type)` (the colour `render/visuals.hpp`'s `weaponColor` draws) as an
+/// \brief `weapon::color(weapon_type)` (the colour `render/visuals.hpp`'s `weaponColor` draws) as
+/// an
 ///   opaque ImU32 -- the one shared weapon colour table, so the HUD and the world agree.
 /// \todo ISSUE 26-12-08-17 dark weapon hues are hard to read on the HUD's dark strips
 ImU32 imColorForWeapon(weapon::WeaponType weapon_type) {
-    return colorU32FromPalette(weaponHue(weapon_type), 1.0f);
+    return colorU32FromPalette(weapon::color(weapon_type), 1.0f);
 }
 
-/// \brief `weaponHue(weapon_type)` as an opaque ImU32: the melee row's own bar/active-outline
+/// \brief `weapon::color(weapon_type)` as an opaque ImU32: the melee row's own bar/active-outline
 ///   colour -- cyan for the shock baton, `imColorForWeapon`'s light grey for the sword, unchanged.
 ImU32 imColorForMeleeBlade(weapon::WeaponType weapon_type) {
-    return colorU32FromPalette(weaponHue(weapon_type), 1.0f);
+    return colorU32FromPalette(weapon::color(weapon_type), 1.0f);
 }
 
 // The weapon-row dim grey a bar/pip reads while its own item is unavailable: the arm row while
@@ -97,13 +97,14 @@ ImU32 imColorForMeleeBlade(weapon::WeaponType weapon_type) {
 // same reason: the wielder cannot commit a swing right now).
 constexpr ImU32 k_item_unavailable_color = IM_COL32(90, 90, 90, 255);
 
-// The pip rectangle loop the arm row's own grenade/mine pouch pip drawer uses, shared so an
-// ordinary weapon row (a magazine weapon, or the shotgun's fixed two-shell chamber,
-// render/weapon_pips.hpp's weaponRowPipFills) draws the same shape. `fills.size()` pips fill
-// `[bar_origin, bar_end]` left to right (k_pip_gap apart), each pip's own fraction from `fills`,
-// colour from `color_for(pip index)`, outlined when `draw_box`; `after_pip(pip index, pip_origin,
-// pip_end)` runs once per pip after its fill/box draw -- the arm row's own crossed-out
-// (already-placed) mine overlay, a no-op for every other caller.
+/// \brief Draws `fills.size()` pips filling `[bar_origin, bar_end]` left to right (k_pip_gap
+///   apart), each filled to its own fraction from `fills` in `color_for(pip index)` and outlined
+///   when `draw_box`; nothing for an empty `fills`.
+/// \detail The pip rectangle loop the arm row's own grenade/mine pouch pip drawer uses, shared so
+///   an ordinary weapon row (a magazine weapon, or the shotgun's fixed two-shell chamber,
+///   render/weapon_pips.hpp's weaponRowPipFills) draws the same shape. `after_pip(pip index,
+///   pip_origin, pip_end)` runs once per pip after its fill/box draw -- the arm row's own
+///   crossed-out (already-placed) mine overlay, a no-op for every other caller.
 template <typename ColorForPip, typename AfterPip>
 void drawPipRow(ImDrawList* draw_list, ImVec2 bar_origin, ImVec2 bar_end,
                 std::span<float const> fills, ColorForPip&& color_for, bool draw_box,
@@ -125,9 +126,8 @@ void drawPipRow(ImDrawList* draw_list, ImVec2 bar_origin, ImVec2 bar_end,
     }
 }
 
-// Plain-color convenience overload: an ordinary weapon row shares one colour across its whole pip
-// row, with no per-pip override and no after-pip decoration.
-// ISSUE 26-09-04-00 Fix arm-row and weapon pip-row HUD gaps and nits
+/// \brief The plain-colour drawPipRow: every pip in `color`, no after-pip decoration -- an
+///   ordinary weapon row shares one colour across its whole pip row.
 void drawPipRow(ImDrawList* draw_list, ImVec2 bar_origin, ImVec2 bar_end,
                 std::span<float const> fills, ImU32 color, bool draw_box) {
     drawPipRow(
@@ -605,12 +605,12 @@ void drawRingMesh(ImDrawList* draw_list, ImVec2 center, Color const& rgb, InnerF
 ///   `render::hurtRingVertexAlpha(hurtRingAlpha(snap.vitals.last_damage, alive, now), weight, t)`,
 ///   `weight` `render::hurtArcWeight` against the bearing `render::hurtArcScreenAngle` derives from
 ///   `yawFromQuantum(presentation.last_damage_yaw)` and `*view_yaw_rad`; without a view yaw (the 2D
-///   slice view) the weight is 1 and the outer radius `border + width` uniformly. It draws nothing
-///   while `hurtRingAlpha` is 0.
+///   slice view) the weight is 1 and the outer radius `render::hurtRingRestOuterPx` uniformly. It
+///   draws nothing while `hurtRingAlpha` is 0.
 /// \todo ISSUE 26-09-20-09 Hurt ring and overcharge ring legibility, colour roles, cleanup
-void drawHurtRing(ImDrawList* draw_list, PlayerState const& snap,
-                  AgentPresentation const& presentation, TickPoint now, ImVec2 center,
-                  float viewport_h, std::optional<double> view_yaw_rad) {
+void drawDamageRings(ImDrawList* draw_list, PlayerState const& snap,
+                     AgentPresentation const& presentation, TickPoint now, ImVec2 center,
+                     float viewport_h, std::optional<double> view_yaw_rad) {
     render::RingLayout const layout = render::ringLayout(viewport_h);
     bool const alive = snap.live.vitals.armor > 0;
     float const overcharge_alpha = render::overchargeRingAlpha(isOvercharged(snap), alive);
@@ -633,7 +633,7 @@ void drawHurtRing(ImDrawList* draw_list, PlayerState const& snap,
         draw_list, center, render::k_hurt_ring_color, [&](double) { return layout.border_px; },
         [&](double angle) {
             return view_yaw_rad.has_value() ? render::hurtRingOuterPx(layout, angle, arc_center_rad)
-                                            : layout.border_px + layout.width_px;
+                                            : render::hurtRingRestOuterPx(layout);
         },
         [&](float t, double angle) {
             float const weight =
@@ -898,16 +898,18 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     // draws armCapacity(snap.suit_type, snap.arm_item) equal pips (k_pip_gap apart) instead of a
     // single reload bar, each filled per grenadePipFills(snap). The grapple's post-cast reload
     // (arm.cooldown_remaining / armFireCooldownNs(k_grapple)) and the railgun's cook draw a
-    // translucent white overlay spanning the whole row; a charge toward the spin-up and the arm
-    // slot's deploy draw the grey not-ready veil instead (render::armRowReadiness), on every branch
-    // including the ordinary `draw_row` one. While the deploy runs, the arm slot's cooldown holds
-    // the switch gate, not a reload: the railgun's white cook overlay is not drawn and an arm-slot
-    // gun's bar is full, so the row shows the weapon's colour left of the grey edge and one grey
-    // right of it. `k_weapon` with the railgun equipped reuses the same pip row (its own pouch,
-    // slot_cooldown_remaining[k_arm] as the reload), with the active-slot outline `draw_row` uses;
-    // `k_weapon` with any OTHER weapon (a pistol, a chaingun S...) draws through `draw_row` itself,
-    // an ordinary weapon row. The arm's key label draws in the same reserved key column `draw_row`
-    // uses, left of the item name/bar.
+    // translucent white overlay spanning the whole row; a charge toward the spin-up, the arm
+    // slot's deploy and an arm-slot chaingun's spin-up draw the grey not-ready veil instead
+    // (render::armRowReadiness), on every branch including the ordinary `draw_row` one. While the
+    // deploy runs, the arm slot's cooldown holds the switch gate, not a reload: the railgun's white
+    // cook overlay is not drawn and an arm-slot gun's bar is full, so the row shows the weapon's
+    // colour left of the grey edge and one grey right of it. `k_weapon` with the railgun equipped
+    // reuses the same pip row (its own pouch, slot_cooldown_remaining[k_arm] as the reload), with
+    // the active-slot outline `draw_row` uses; `k_weapon` with any OTHER weapon (a pistol, a
+    // chaingun S...) draws through `draw_row` itself, an ordinary weapon row: its pips and reload
+    // overlay (weaponRowPipFills, weaponRowReloadOverlay) or, past the pip cap, its round count
+    // after the name. The arm's key label draws in the same reserved key column `draw_row` uses,
+    // left of the item name/bar.
     // \detail The last `crossed_count` pips (counting back from the full carry capacity) are the
     // ego's own mines currently live on the field, not being regenerated -- always 0 for a non-mine
     // loadout, since a live mine can only outlive a switch away from mines for the rest of that
@@ -923,10 +925,11 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     // since the arm is inert regardless of what it currently holds.
     // \detail While `isOvercharged(snap)` (the WHOLE overcharge duration, not just the blinking
     // indicator's own ON windows -- steady, so "the arm is dead" reads for the full second), every
-    // pip/bar that would otherwise draw in the item's own colour draws in the same dim grey a
-    // crossed-out (already-placed) mine pip uses instead -- the blinking cyan `drawOverchargePulse`
-    // overlay then reads as a clear, high-contrast accent against a deliberately desaturated row,
-    // rather than competing with an already-saturated item colour for the same hue.
+    // pip/bar and the railgun's active-slot outline that would otherwise draw in the item's own
+    // colour draw in the same dim grey a crossed-out (already-placed) mine pip uses instead -- the
+    // blinking cyan `drawOverchargePulse` overlay then reads as a clear, high-contrast accent
+    // against a deliberately desaturated row, rather than competing with an already-saturated item
+    // colour for the same hue.
     // ISSUE 26-09-04-00 Fix arm-row and weapon pip-row HUD gaps and nits
     // ISSUE 26-09-20-07 Make overcharge HUD cues consistent (arm row, 2D border)
     auto const draw_arm_row = [&](std::size_t row_index) {
@@ -936,6 +939,16 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         std::optional<float> const arm_readiness = render::armRowReadiness(snap, hud_state.now);
         if (snap.live.arm.item == ArmItem::k_weapon &&
             arm_weapon != weapon::WeaponType::k_railgun) {
+            std::vector<float> const pip_fills =
+                render::weaponRowPipFills(snap, InventorySlot::k_arm);
+            std::optional<float> const reload_overlay =
+                render::weaponRowReloadOverlay(snap, InventorySlot::k_arm);
+            std::string row_name(weapon::displayName(arm_weapon));
+            if (pip_fills.empty()) {
+                std::string const magazine_text =
+                    render::weaponRowMagazineText(snap, InventorySlot::k_arm);
+                if (!magazine_text.empty()) row_name += " " + magazine_text;
+            }
             bool const is_active = arm_index == snap.live.slots.current;
             std::int64_t const cooldown = toNanos(weapon::describe(arm_weapon).cooldown);
             std::int64_t const remaining = toNanos(snap.live.slots.cooldown_remaining[arm_index]);
@@ -944,10 +957,10 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
                                               : 1.0f - std::clamp(static_cast<float>(remaining) /
                                                                       static_cast<float>(cooldown),
                                                                   0.0f, 1.0f);
-            draw_row(row_index, weapon::displayName(arm_weapon), is_active, reload_fraction,
+            draw_row(row_index, row_name, is_active, reload_fraction,
                      arm_dead ? k_item_unavailable_color : imColorForWeapon(arm_weapon),
                      hud_state.weapon_keys.arm,
-                     /*overcharge_overlay=*/true, {}, std::nullopt, arm_readiness);
+                     /*overcharge_overlay=*/true, pip_fills, reload_overlay, arm_readiness);
             return;
         }
 
@@ -1011,7 +1024,9 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
             if (arm_index == snap.live.slots.current) {
                 draw_list->AddRect(ImVec2(bar_origin.x - 4.0f, row_top - 3.0f),
                                    ImVec2(bar_end.x + 4.0f, bar_end.y + 3.0f),
-                                   imColorForWeapon(weapon::WeaponType::k_railgun), 0.0f, 0, 2.0f);
+                                   arm_dead ? k_item_unavailable_color
+                                            : imColorForWeapon(weapon::WeaponType::k_railgun),
+                                   0.0f, 0, 2.0f);
             }
         } else if (snap.live.arm.item == ArmItem::k_grapple) {
             std::int64_t const cooldown = toNanos(armFireCooldownNs(ArmItem::k_grapple));
@@ -1030,29 +1045,30 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
                             ImVec2(bar_w, bar_end.y - bar_origin.y));
     };
 
-    // `weapon_slot_rank` mirrors input/keymap.hpp's numbered-key handling: the r-th (1-based)
-    // OCCUPIED non-melee slot is what `bind_weapon_slot_r` selects (unbound/game/loadout.hpp's
-    // `nthWeaponSlot`), so walking `occupied_slots` in the same ascending order and counting every
-    // non-melee entry reproduces the same ranking here.
-    std::uint8_t weapon_slot_rank = 0;
+    // The r-th (1-based) OCCUPIED non-melee slot is what `bind_weapon_slot_r` selects
+    // (input/keymap.hpp through unbound/game/loadout.hpp's `nthWeaponSlot`); `weaponSlotRank` is
+    // its inverse, so the key label read here is the one that selects the row.
     for (std::size_t i = 0; i < occupied_count; ++i) {
         std::uint8_t const slot = occupied_slots[i];
         weapon::WeaponType const weapon_type = snap.spawn.loadout.weapons[slot];
         bool const is_active = slot == snap.live.slots.current;
-        float const reload_fraction = render::weaponRowFill(snap, slot);
+        float const reload_fraction = render::weaponRowFill(snap, static_cast<InventorySlot>(slot));
         std::string_view key_label;
         if (slot == static_cast<std::uint8_t>(InventorySlot::k_melee)) {
             key_label = hud_state.weapon_keys.melee;
-        } else if (++weapon_slot_rank <= hud_state.weapon_keys.slot.size()) {
-            key_label = hud_state.weapon_keys.slot[weapon_slot_rank - 1];
+        } else if (std::optional<std::uint8_t> const rank =
+                       weaponSlotRank(snap.spawn.loadout.weapons, static_cast<InventorySlot>(slot));
+                   rank.has_value() && *rank <= hud_state.weapon_keys.slot.size()) {
+            key_label = hud_state.weapon_keys.slot[*rank - 1];
         }
         std::vector<float> const pip_fills =
             render::weaponRowPipFills(snap, static_cast<InventorySlot>(slot));
         std::optional<float> const reload_overlay =
             render::weaponRowReloadOverlay(snap, static_cast<InventorySlot>(slot));
-        std::string row_name = render::weaponRowName(snap, slot);
+        std::string row_name = render::weaponRowName(snap, static_cast<InventorySlot>(slot));
         if (pip_fills.empty()) {
-            std::string const magazine_text = render::weaponRowMagazineText(snap, slot);
+            std::string const magazine_text =
+                render::weaponRowMagazineText(snap, static_cast<InventorySlot>(slot));
             if (!magazine_text.empty()) row_name += " " + magazine_text;
         }
         // The melee row reads `imColorForMeleeBlade` (cyan for the shock baton,
@@ -1074,7 +1090,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         }
         draw_row(i, row_name, is_active, reload_fraction, bar_color, key_label,
                  /*overcharge_overlay=*/false, pip_fills, reload_overlay,
-                 render::weaponRowReadiness(snap, slot));
+                 render::weaponRowReadiness(snap, static_cast<InventorySlot>(slot)));
     }
     if (hud_state.hide_arm_slot) return;
     draw_arm_row(occupied_count);
@@ -1093,7 +1109,7 @@ void drawFpsElement(HudState const& hud_state, render::HudRect const& rect,
         if (frac < 0.5) {
             color = IM_COL32(235, 60, 40, 255);
         } else if (frac < 0.95) {
-            color = IM_COL32(240, 210, 60, 255);
+            color = render::k_hud_warning_amber;
         }
     }
     addTextAt(ImGui::GetBackgroundDrawList(), ImVec2(rect.x, rect.y), color, text, e.font_px);
@@ -1137,7 +1153,7 @@ void drawCircleElement(render::HudRect const& rect, render::HudElement const& e)
 
 /// \brief Draws the resolved group of `hud_state.crosshair` at `centre =
 ///   render::crosshairCentre(rect, hud_state.crosshair_anchor_override)` (the mouse in the 2D
-///   backend, `rect`'s anchor point otherwise), plus the hurt ring (`drawHurtRing`) centred on
+///   backend, `rect`'s anchor point otherwise), plus the hurt ring (`drawDamageRings`) centred on
 ///   that same point.
 /// \detail A no-op with a null set. Resolves the weapon (`render::crosshairWeapon(
 ///   hud_state.snapshot)` when `has_player_state`, else `std::nullopt`) against
@@ -1147,8 +1163,8 @@ void drawCircleElement(render::HudRect const& rect, render::HudElement const& e)
 ///   drawers an ordinary element uses -- each shape's `offset` is relative to `centre` (viewport
 ///   centre re-based onto `centre.x`/`centre.y`) rather than the viewport itself,
 ///   moved down by `hud_state.crosshair_offset_y_px` (the rings are not moved).
-///   `drawHurtRing` is called with `hud_state.has_player_state`'s own snapshot (this element only
-///   draws while `crosshair_hud` holds: the ego's own body, or the followed player's in a
+///   `drawDamageRings` is called with `hud_state.has_player_state`'s own snapshot (this element
+///   only draws while `crosshair_hud` holds: the ego's own body, or the followed player's in a
 ///   first-person follow, whose snapshot `hud_state.snapshot` then is), viewport_h for sizing, and
 ///   `std::nullopt` for the view yaw while `hud_state.slice_view` (the 2D side view has no
 ///   meaningful yaw- relative bearing) instead of `hud_state.compass_yaw_rad`.
@@ -1165,8 +1181,8 @@ void drawCrosshairElement(HudState const& hud_state, render::HudRect const& rect
         ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
         std::optional<double> const view_yaw_rad =
             hud_state.slice_view ? std::nullopt : hud_state.compass_yaw_rad;
-        drawHurtRing(draw_list, hud_state.snapshot, hud_state.snapshot_presentation, hud_state.now,
-                     ImVec2(centre.x, centre.y), viewport_h, view_yaw_rad);
+        drawDamageRings(draw_list, hud_state.snapshot, hud_state.snapshot_presentation,
+                        hud_state.now, ImVec2(centre.x, centre.y), viewport_h, view_yaw_rad);
     }
     if (group.empty()) return;
     for (render::HudElement const& c : hud_state.crosshair->elements) {
@@ -1716,14 +1732,12 @@ void drawCenteredText(ImDrawList* draw_list, float center_x, float y, float font
     addTextWithHalo(draw_list, ImVec2(center_x - size.x * 0.5f, y), color, text.c_str(), font_px);
 }
 
-/// \brief One segment's resolved draw colour: its own `color` (a player's roster/team colour) if
-///   set, else `tone_color` -- both at `alpha`.
+/// \brief One segment's resolved draw colour: its own `color` (a player's roster/team colour,
+///   its bytes exactly) if set, else `tone_color` -- both at `alpha`.
 ImU32 segmentColorU32(HudTextSegment const& segment, SDL_FColor const& tone_color, float alpha) {
     if (segment.color) {
-        SDL_FColor const c{static_cast<float>(segment.color->r) / 255.0f,
-                           static_cast<float>(segment.color->g) / 255.0f,
-                           static_cast<float>(segment.color->b) / 255.0f, 1.0f};
-        return colorU32FromSDL(c, alpha);
+        return colorU32FromPalette(Color{segment.color->r, segment.color->g, segment.color->b, 255},
+                                   alpha);
     }
     return colorU32FromSDL(tone_color, alpha);
 }
@@ -1824,6 +1838,7 @@ float drawTextSegments(ImDrawList* draw_list, std::vector<HudTextSegment> const&
 ///   drawn in the row's grey) then the word "flag" in team `flag_team`'s resolved effect colour
 ///   (white for a team that is not numbered) -- the HUD-side twin of ui::flagWordSegment, never a
 ///   colour word.
+/// \todo ISSUE 26-12-08-21 Decide: the flag word's colour for a team that is not numbered
 std::vector<HudTextSegment> scoreFlagCarriedSegments(ColorPalette const& palette,
                                                      std::uint8_t flag_team) {
     SegmentColor flag_color{255, 255, 255};
@@ -2161,13 +2176,15 @@ ImU32 scaleAlpha(ImU32 color, float alpha_scale) {
     return (color & ~IM_COL32_A_MASK) | (scaled << IM_COL32_A_SHIFT);
 }
 
-/// \todo ISSUE 26-12-05-01 Voice-timer rows clip long names through a glyph, and a long `what` can
-/// run over the side letter
 /// \brief Draws a `voice_timers` element: the side's rows (`hud_state.offense_timers` or
 ///   `defense_timers` by `e.timers`) in a box as tall as its rows, as drawHudLayout's Doxygen
 ///   describes; nothing without rows or when not one row fits in `rect.h`.
 /// \detail Row pitch `font_px + 3`, padding 4 px; the box fill and outline take the largest
-///   drawn row alpha so the box fades out with its last row.
+///   drawn row alpha so the box fades out with its last row. Each row right-aligns its seconds,
+///   then its call 6 px left of them, then starts the speaker's name after the side letter; the
+///   call and the name are each cut to whole characters with a trailing "..."
+///   (`render::fitTextWithEllipsis`) so the call never reaches left of the text start (over the
+///   side letter) and the name ends at least 6 px before the call.
 void drawVoiceTimersElement(HudState const& hud_state, ColorPalette const& palette,
                             render::HudRect const& rect, render::HudElement const& e) {
     std::vector<HudVoiceTimer> const& rows = e.timers == render::HudTimerSide::k_defense
@@ -2198,6 +2215,9 @@ void drawVoiceTimersElement(HudState const& hud_state, ColorPalette const& palet
               letter, e.font_px);
     float const text_x = rect.x + pad + calcTextSizeAt(letter, e.font_px).x + gap;
     float const right = rect.x + rect.w - pad;
+    auto const text_width = [&](std::string const& text) {
+        return calcTextSizeAt(text.c_str(), e.font_px).x;
+    };
     for (std::size_t i = 0; i < shown; ++i) {
         HudVoiceTimer const& row = rows[i];
         float const y = rect.y + pad + static_cast<float>(i) * pitch;
@@ -2207,14 +2227,13 @@ void drawVoiceTimersElement(HudState const& hud_state, ColorPalette const& palet
         std::string const seconds_text = std::to_string(seconds) + "s";
         float const seconds_x = right - calcTextSizeAt(seconds_text.c_str(), e.font_px).x;
         addTextAt(draw_list, ImVec2(seconds_x, y), white, seconds_text.c_str(), e.font_px);
-        float const what_x = seconds_x - gap - calcTextSizeAt(row.what.c_str(), e.font_px).x;
-        addTextAt(draw_list, ImVec2(what_x, y), white, row.what.c_str(), e.font_px);
-        float const name_right = what_x - gap;
-        if (name_right > text_x) {
-            draw_list->PushClipRect(ImVec2(text_x, y), ImVec2(name_right, y + pitch), true);
-            addTextAt(draw_list, ImVec2(text_x, y), white, row.speaker_name.c_str(), e.font_px);
-            draw_list->PopClipRect();
-        }
+        std::string const what =
+            render::fitTextWithEllipsis(row.what, seconds_x - gap - text_x, text_width);
+        float const what_x = seconds_x - gap - calcTextSizeAt(what.c_str(), e.font_px).x;
+        if (!what.empty()) addTextAt(draw_list, ImVec2(what_x, y), white, what.c_str(), e.font_px);
+        std::string const name =
+            render::fitTextWithEllipsis(row.speaker_name, what_x - gap - text_x, text_width);
+        if (!name.empty()) addTextAt(draw_list, ImVec2(text_x, y), white, name.c_str(), e.font_px);
     }
 }
 
@@ -2655,8 +2674,11 @@ void drawOverviewAgentSymbol(ImDrawList* draw_list, ImVec2 center, float radius_
     if (is_viewer) {
         draw_list->AddCircle(center, radius_px + 1.5f * scale, IM_COL32(255, 255, 255, 255), 0,
                              render::k_overview_viewer_ring_px * scale);
-        if (heading_dx != 0.0f || heading_dy != 0.0f) {
-            draw_list->AddLine(center, ImVec2(center.x + heading_dx, center.y + heading_dy),
+        float const tick_len = std::hypot(heading_dx, heading_dy);
+        if (tick_len > radius_px) {
+            float const rim = radius_px / tick_len;
+            draw_list->AddLine(ImVec2(center.x + heading_dx * rim, center.y + heading_dy * rim),
+                               ImVec2(center.x + heading_dx, center.y + heading_dy),
                                IM_COL32(255, 255, 255, 255), 1.5f * scale);
         }
     }
@@ -2699,7 +2721,7 @@ void drawOverviewShotSymbol(ImDrawList* draw_list, ImVec2 center, float radius_p
 
 void drawOverviewBlastSymbol(ImDrawList* draw_list, ImVec2 center, float radius_px,
                              weapon::ProjectileType kind, float alpha) {
-    draw_list->AddCircle(center, radius_px, colorU32FromPalette(projectileHue(kind), alpha));
+    draw_list->AddCircle(center, radius_px, colorU32FromPalette(projectileColor(kind), alpha));
 }
 
 void drawOverviewFlagSymbol(ImDrawList* draw_list, ImVec2 base, float height_px, float scale,

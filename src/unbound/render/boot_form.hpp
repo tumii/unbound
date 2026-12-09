@@ -112,11 +112,13 @@ struct BootRing {
 ///     and `ends` differ by `k` or more.
 ///   So for `k_octagon` every ring point at `t = 2 pi j / 8` of `bootRingAt` at any `along` in
 ///   [0, 1] has value 0 within 1e-9, and for `k_round` every such point of `bootEasedRingAt`
-///   (`bootRingAt`'s at along 0 and 1). For every section the ring centre is inside for `along`
-///   in (0, 1), every point with `|dx| > A` at its `along` is outside, the value is even in
-///   `p[0] - center[0]`, and no point behind the heel face or past the toe face is inside. The
-///   `k_nosed` solid lies inside the `k_round` one and reaches the heel and toe planes at the end
-///   rings' centres. Pure.
+///   (`bootRingAt`'s at along 0 and 1). For every section every point with `|dx| > A` at its
+///   `along` is outside, the value is even in `p[0] - center[0]`, and no point behind the heel
+///   face or past the toe face is inside; for `k_octagon` and `k_round` the ring centre is inside
+///   for `along` in (0, 1). The `k_nosed` solid lies inside the `k_round` one. When `half[0] >=
+///   0.6 half[1]` (every shipped box), the `k_nosed` ring centre is inside for `along` in (0, 1)
+///   too and the `k_nosed` solid reaches the heel and toe planes at the end rings' centres; for a
+///   narrower box neither is claimed. Pure.
 /// \pre every `half` component > 0.
 [[nodiscard]] double bootSolidOutsideMm(BootBox const& box, BootSection section,
                                         std::array<double, 3> const& p);

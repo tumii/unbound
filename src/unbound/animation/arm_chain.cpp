@@ -13,17 +13,6 @@ namespace {
 constexpr double k_two_bone_degenerate_distance_mm = 1e-6;
 constexpr double k_two_bone_parallel_epsilon = 1e-9;
 constexpr double k_antiparallel_epsilon = 1e-9;
-constexpr double k_chain_degenerate_target_mm = 1e-6;
-
-/// \brief `normalized(to - from)`, or `fallback` when `from` and `to` are too close to
-///   normalize -- keeps the chain functions well-defined for a degenerate (coincident-point)
-///   `hint`.
-Vec3<double> safeDirection(Vec3<Length> const& from, Vec3<Length> const& to,
-                           Vec3<double> const& fallback) {
-    Vec3<Length> const delta = to - from;
-    if (magnitude(delta).numerical_value_in(mm) < 1e-9) return fallback;
-    return normalized(delta);
-}
 
 /// \brief A unit vector perpendicular to `axis`, picked deterministically (no dependence on any
 ///   other vector), for the degenerate case where a direction to project has no perpendicular
@@ -66,66 +55,6 @@ Vec3<double> slerpUnit(Vec3<double> const& a, Vec3<double> const& b, double t,
     return normalized(a * w_a + b * w_b);
 }
 
-ChainPosture solveChain(Vec3<Length> const& base, Vec3<Length> const& target,
-                        std::span<Length const> lengths, std::span<Vec3<Length> const> hint) {
-    std::size_t const count = lengths.size();
-    ChainPosture posture;
-    posture.segment_count = static_cast<std::uint8_t>(count);
-    posture.joint[0] = base;
-
-    Length total = 0.0 * mm;
-    for (Length const length : lengths) total += length;
-    Length const distance = magnitude(target - base);
-
-    if (distance >= total) {
-        Vec3<double> const direction = normalized(target - base);
-        for (std::size_t i = 0; i < count; ++i) {
-            posture.joint[i + 1] = posture.joint[i] + direction * lengths[i];
-        }
-        return posture;
-    }
-
-    std::array<Vec3<double>, k_chain_max_segments> hint_direction{};
-    Vec3<double> previous{0.0, 0.0, 1.0};
-    for (std::size_t i = 0; i < count; ++i) {
-        hint_direction[i] = safeDirection(hint[i], hint[i + 1], previous);
-        previous = hint_direction[i];
-        posture.joint[i + 1] = posture.joint[i] + hint_direction[i] * lengths[i];
-    }
-    if (distance.numerical_value_in(mm) < k_chain_degenerate_target_mm) return posture;
-
-    for (int iteration = 0; iteration < k_chain_max_iterations; ++iteration) {
-        std::array<Vec3<Length>, k_chain_max_segments + 1> backward = posture.joint;
-        backward[count] = target;
-        for (std::size_t i = count; i >= 1; --i) {
-            Vec3<double> const direction =
-                safeDirection(backward[i], posture.joint[i - 1], hint_direction[i - 1] * -1.0);
-            backward[i - 1] = backward[i] + direction * lengths[i - 1];
-        }
-        for (std::size_t i = 0; i < count; ++i) {
-            Vec3<double> const direction =
-                safeDirection(posture.joint[i], backward[i + 1], hint_direction[i]);
-            posture.joint[i + 1] = posture.joint[i] + direction * lengths[i];
-        }
-        if (magnitude(posture.joint[count] - target) <= k_arm_chain_target_tolerance_mm) break;
-    }
-    if (count >= 2 && magnitude(posture.joint[count] - target) > k_arm_chain_target_tolerance_mm) {
-        Vec3<Length> const knee_base = posture.joint[count - 2];
-        Length const first = lengths[count - 2];
-        Length const second = lengths[count - 1];
-        Length const knee_reach = magnitude(target - knee_base);
-        if (knee_reach <= first + second && knee_reach >= abs(first - second)) {
-            Vec3<Length> const middle = knee_base + (target - knee_base) * 0.5;
-            TwoBonePosture const finish = solveTwoBone(
-                knee_base, target, first, second,
-                safeDirection(middle, posture.joint[count - 1], hint_direction[count - 2]));
-            posture.joint[count - 1] = finish.joint;
-            posture.joint[count] = finish.effector;
-        }
-    }
-    return posture;
-}
-
 TwoBonePosture solveTwoBone(Vec3<Length> const& root, Vec3<Length> const& target, Length first,
                             Length second, Vec3<double> const& bend_hint) {
     double const first_mm = first.numerical_value_in(mm);
@@ -152,6 +81,16 @@ TwoBonePosture solveTwoBone(Vec3<Length> const& root, Vec3<Length> const& target
     if (straight) {
         Vec3<Length> const joint = root + direction * (first_mm * mm);
         Vec3<Length> const effector = root + direction * ((first_mm + second_mm) * mm);
+        return TwoBonePosture{.root = root, .joint = joint, .effector = effector};
+    }
+    double const inner_mm = std::abs(first_mm - second_mm);
+    bool const folded =
+        inner_mm > 0.0 &&
+        distance_mm <= inner_mm + k_two_bone_inner_reach_tolerance_mm.numerical_value_in(mm);
+    if (folded) {
+        double const joint_along_mm = first_mm > second_mm ? first_mm : -first_mm;
+        Vec3<Length> const joint = root + direction * (joint_along_mm * mm);
+        Vec3<Length> const effector = root + direction * (inner_mm * mm);
         return TwoBonePosture{.root = root, .joint = joint, .effector = effector};
     }
     if (reach_mm > k_two_bone_parallel_epsilon) {

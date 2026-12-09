@@ -11,6 +11,9 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-out="${1:-/tmp/unbound_sv/mannequin/mannequin_f_mesh_mode}"
-shift || true
+out="/tmp/unbound_sv/mannequin/mannequin_f_mesh_mode"
+if [[ $# -gt 0 && "$1" != --* ]]; then
+    out="${1:-$out}"
+    shift
+fi
 tools/scene_viewer/scenes/mannequin_a_lineup.sh "$out" --suit-model mesh "$@"

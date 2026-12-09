@@ -17,8 +17,11 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-out="${1:-/tmp/unbound_sv/far_view_a_overview}"
-shift || true
+out="/tmp/unbound_sv/far_view_a_overview"
+if [[ $# -gt 0 && "$1" != --* ]]; then
+    out="${1:-$out}"
+    shift
+fi
 for shot in katabatic_t2:1280x720 katabatic_t2:1920x1080 katabatic_ta:1280x720 ubd_drop:1280x720 \
     raindance_t1:1920x1080; do
     IFS=: read -r map size <<<"$shot"

@@ -388,7 +388,7 @@ frame: right, forward (the suit's view direction), up, from its feet.</p>
 <option value="capsule">capsule</option><option value="body">body</option><option value="mesh" selected>mesh</option>
 </select></div>
 <div class="row"><label>mesh armour</label><input type="checkbox" id="model-mesh-armor" checked></div>
-<div class="row"><label>body colour</label><input type="color" id="model-body-color" value="#ffffff"></div>
+<div class="row"><label>player colour</label><input type="color" id="model-body-color" value="#ffffff"></div>
 <div class="row"><label>effect colour</label><input type="color" id="model-effect-color" value="#00ffff"></div>
 <div class="row"><label>look yaw</label><input type="number" id="model-look-yaw" value="0" step="1"></div>
 <div class="row"><label>look pitch</label><input type="number" id="model-look-pitch" value="0" min="-89" max="89" step="1"></div>
@@ -857,12 +857,15 @@ function drawCrosshairShapes(ctx, elements, group, originX, originY, scale, sele
         ctx.arc(ox, oy, radius, 0, Math.PI * 2);
         ctx.fill();
       }
-      ctx.strokeStyle = el.key === selectedKey ? selectedColor
-                                                : hudColorRgba(hudColorHex(t, 'color', '#FFFFFFFF'));
-      ctx.lineWidth = Math.max(1, (Number(t.border) || 0) * scale);
-      ctx.beginPath();
-      ctx.arc(ox, oy, radius, 0, Math.PI * 2);
-      ctx.stroke();
+      const border = Number(t.border) || 0;
+      if (border > 0 || el.key === selectedKey) {
+        ctx.strokeStyle = el.key === selectedKey ? selectedColor
+                                                  : hudColorRgba(hudColorHex(t, 'color', '#FFFFFFFF'));
+        ctx.lineWidth = Math.max(1, border * scale);
+        ctx.beginPath();
+        ctx.arc(ox, oy, radius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
     } else if (t.type === 'text') {
       ctx.fillStyle = el.key === selectedKey ? selectedColor
                                               : hudColorRgba(hudColorHex(t, 'color', '#FFFFFFFF'));
@@ -909,11 +912,14 @@ function renderHudPreview() {
         ctx.arc(anchor.x * scale, anchor.y * scale, radius, 0, Math.PI * 2);
         ctx.fill();
       }
-      ctx.strokeStyle = hudColorRgba(hudColorHex(t, 'color', '#FFFFFFFF'));
-      ctx.lineWidth = Math.max(1, (Number(t.border) || 0) * scale);
-      ctx.beginPath();
-      ctx.arc(anchor.x * scale, anchor.y * scale, radius, 0, Math.PI * 2);
-      ctx.stroke();
+      const border = Number(t.border) || 0;
+      if (border > 0) {
+        ctx.strokeStyle = hudColorRgba(hudColorHex(t, 'color', '#FFFFFFFF'));
+        ctx.lineWidth = Math.max(1, border * scale);
+        ctx.beginPath();
+        ctx.arc(anchor.x * scale, anchor.y * scale, radius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
     } else if (t.type === 'text') {
       const bgHex = hudColorHex(t, 'bg', '#00000000');
       if (hudColorAlpha(bgHex) > 0) {
@@ -1796,7 +1802,8 @@ let loadoutTables = { suits: [], categories: [], weapons: [], melee_weapons: [],
                       chassis: [], payloads: [], grenade_blasts: [], default_deployable: '',
                       warning: '' };
 // Card index (1..9) -> the weapon-slot number (1..4) last edited on that card, for the right
-// column's own weapon block -- mirrors the in-game screen's `LoadoutScreen::focused_slot`.
+// column's own weapon block. It follows the last edit only; the in-game screen's
+// `LoadoutScreen::focused_slot` also follows a hovered closed combo.
 let loadoutFocusSlot = {};
 
 async function loadLoadoutTables() {
@@ -1857,7 +1864,7 @@ function savedValue(key) {
 // tokens over the four numbered positions; "none" ignored) must stay within `suitToken`'s sidearm
 // capacity; for each class c from large down to small, the count whose own category ranks >= c
 // must stay within the suit's own capacity summed over classes >= c.
-// ISSUE 26-10-31-02 Browser loadout mirrors and the info page slot sentence have no test
+// ISSUE 26-10-31-02 Browser loadout mirrors have no test
 function loadoutCapacityHolds(suitToken, tokens) {
   const classes = loadoutTables.categories;
   const used = classes.map(() => 0);
@@ -2449,7 +2456,7 @@ async function queryServer() {
 // Low-tick-rate "watch" canvas: a minimap of a running server, polled out-of-band from this
 // panel process -- the browser-side form of the HUD minimap (overview/overview.hpp), same terrain
 // grid, same agent/shot/blast shapes, drawn from JSON instead of ImGui.
-// unbound/common/weapon/projectile_palette.hpp's projectileHue, indexed by the raw weapon::ProjectileType byte
+// unbound/common/weapon/projectile_palette.hpp's projectileColor, indexed by the raw weapon::ProjectileType byte
 // (unbound/common/weapon/projectile_type.hpp) --
 // the browser's own SDL-free read of the same palette the HUD minimap draws its shot dots and
 // blast rings in. Filled in server-side (overviewProjectileRgbJs) so this is never a second,

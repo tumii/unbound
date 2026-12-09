@@ -156,6 +156,33 @@ TEST(MakeMapSelectCameraTest, MapOriginProjectsLeftOfScreenCenterByHalfTheReserv
     EXPECT_NEAR(origin_sp.y, window_height / 2.0, 1e-6);
 }
 
+TEST(MakeMapSelectCameraTest, WithNoColumnReservedTheMapIsCentredAndFitsTheWholeWindow) {
+    GameMap map;
+    map.width_m = 800.0;
+    map.depth_m = 800.0;
+    map.cell_size_m = 4.0;
+    int const window_width = 1200;
+    int const window_height = 2000;
+    for (float const ui_scale : {1.0F, 2.0F}) {
+        render3d::Camera3D const cam =
+            makeMapSelectCamera(map, window_height, ui_scale, window_width, false);
+        render3d::ScreenPoint const origin_sp = render3d::worldToScreen(
+            cam, static_cast<double>(window_width), static_cast<double>(window_height),
+            render3d::Vec3{0.0, 0.0, 0.0});
+        ASSERT_FALSE(origin_sp.behind);
+        EXPECT_NEAR(origin_sp.x, window_width / 2.0, 1e-6) << ui_scale;
+        EXPECT_NEAR(origin_sp.y, window_height / 2.0, 1e-6) << ui_scale;
+        for (double x_m : {-map.width_m / 2.0, map.width_m / 2.0}) {
+            render3d::ScreenPoint const sp = render3d::worldToScreen(
+                cam, static_cast<double>(window_width), static_cast<double>(window_height),
+                render3d::Vec3{x_m * 1000.0, 0.0, 0.0});
+            ASSERT_FALSE(sp.behind);
+            EXPECT_GE(sp.x, -1e-6) << ui_scale;
+            EXPECT_LE(sp.x, window_width + 1e-6) << ui_scale;
+        }
+    }
+}
+
 TEST(MakeMapSelectCameraTest, StaysOrthographicAndStraightDown) {
     GameMap const map = makeSquareTestMap();
     render3d::Camera3D const cam = makeMapSelectCamera(map, 900, 1.0F);

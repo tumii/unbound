@@ -40,7 +40,7 @@
 //   front of the camera has negative view-space z.
 //
 // * Projection: right-handed perspective with reversed clip-space depth in
-//   [0, 1]: near plane -> z=1, far plane -> z=0 (gpu_context.hpp compares
+//   [0, 1]: near plane -> z=1, far plane -> z=0 (depth_convention.hpp compares
 //   GREATER and clears to 0).
 //
 // * NDC handedness / y-flip: there is NO y-flip anywhere in these matrices.

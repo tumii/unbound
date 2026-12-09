@@ -499,7 +499,7 @@ Settings: local or `--host`, `suit_model = body` or `mesh`, third person (C), si
   - Unphotographed: the eased bands themselves (heavy chaingun S near +40, light pistol near -40); the shots jump across them.
 - P-ARM-77 Side-arm magazine and drum (`./play --host` on `drop`, a loadout with the pistol and the revolver; light, medium and heavy):
   1. Pistol, empty the magazine at level aim (third person, or a second player watching). Correct: the magazine slides straight down out of the grip onto the flat left palm, a hand's width below the right fist, and goes back up into the grip; the palm stays just under it until the last 20 mm. Wrong: the magazine floats beside the fist, passes through a finger, or the left hand closes round nothing. Over-corrected: a magazine that leaves the hand and falls.
-  2. Revolver, six shots. Correct: the drum pops out to the right of the frame and drops; the left hand goes to the frame's left side and slides a new drum in from the left. Wrong: a drum floating with no hand near it, the new drum entering from the right, two drums at once. Known: at 0.4 of the reload the old drum vanishes in mid-air as the new one appears in the left hand (ISSUE 26-11-29-03); on the heavy the falling drum may touch the right fist for a frame or two (ISSUE 26-11-29-04).
+  2. Revolver, six shots. Correct: the drum pops out to the right of the frame and drops; the left hand goes to the frame's left side and slides a new drum in from the left. Wrong: a drum floating with no hand near it, the new drum entering from the right, two drums at once. Known: at 0.4 of the reload the old drum vanishes in mid-air as the new one appears in the left hand (ISSUE 26-11-29-03).
   3. Both, looking steeply down: the gun comes up (P-ARM-76) and the same reads.
   4. A second player watches both reloads: they see the same.
 - P-ARM-78 Side-arm ring link (scene viewer, light suit unless named, mesh, 1920x1080; then `./play`, first person).
@@ -2212,7 +2212,6 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - (e) Close the window during the black phase: the game exits without a crash.
   - Wrong: lines out of order, a bar that goes backwards, a step stuck at "[>]", a box cut at the screen edge, no hold.
   - Over-corrected: a box on `/force restart` or `/force mode`.
-  - Known: if a renderer stage fails and the renderer is recreated, the box holds with that step stuck at "[>]" (ISSUE 26-11-30-13).
 - P-SHELL-10 Start-up progress box (unphotographed), 3D, at 1280x720 and 1920x1080 (`window_mode` windowed at both sizes).
   - (a) `./play` (local play) with `map_path = maps/dangerous_crossing_t2.ubdmap`.
     - Correct: the window appears at once, black, with the box "loading dangerous_crossing_t2 (<mode>)", a bar and 6 lines ticking from "[ ]" to "[x]". Then the game.
@@ -2268,7 +2267,7 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Heavy: put chaingun L in a slot and tick it as in hand, render; then the railgun in the arm slot ticked. Correct: the ticked gun is the held one, the others stowed. The options per slot match the loadouts tab's card for the same suit.
   - Team MERC (default), CORE, then DEEP; flag none, CORE and DEEP (no MERC flag). Correct: the flag shows the named team (teal CORE, ochre DEEP). Known: the armour's team colour barely shows (issue 26-10-19-11).
   - Look pitch -89, Render: the suit looks down, its gun follows. Every camera preset matches its name. A bad value (look pitch 95) shows the parser's message and no picture changes; a held arm with a flag shows "in_hand arm needs an arm weapon and no flag". While a render runs the Render button is disabled. Known: back and three-quarter can touch the flag's top edge (issue 26-10-18-08).
-- P-CFG-17 Model viewer without a display (e.g. over SSH without X, or `SDL_VIDEODRIVER=dummy`): Render answers "no GPU: the model viewer needs a display" without hanging. Also launch a game from the panel, quit it while a render is running, then check `ps` for a defunct child (known: issue 26-10-18-06).
+- P-CFG-17 Model viewer without a display (e.g. over SSH without X, or `SDL_VIDEODRIVER=dummy`): Render answers "no GPU: the model viewer needs a display" without hanging. Also launch a game from the panel, quit it while a render is running, then check `ps`: no defunct child remains once the page has made its next request.
 - P-CFG-18 Setup on a small display: windowed 1024x768 is not offered; with the browser on a 1024x768 screen, borderless answers "the display must be between 1280x720 and 7680x4320".
 - P-CFG-19 Rubber in the loadouts (loadout screen at 1280x720 and 1920x1080, and the browser loadouts tab): Rubber is offered for every chassis (impact, bouncy, sticky, mine, ground mine); the arm card shows the rubber line (no damage or push, 5 s bouncy surfaces). Wrong: rubber missing on a chassis, or the tab and the screen disagree.
 - P-CFG-20 Nine config domains, old personal set (a set from before the split, e.g. `tester`, active): start `./play`: the console lists one warning per moved key in the old player and graphics files; the game runs with the default game, sound and recording values. Open `./play --configure`, the player card, select the same player: `tester.game.cfg`, `tester.sound.cfg`, `tester.recording.cfg` appear and `active.cfg` lists nine lines naming `tester` (Wrong: name or colours lost, or a crash).
@@ -2529,7 +2528,7 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
     - a click on empty ground selecting the cliff;
     - a cliff point removable below 2;
     - a capsule structure losing its radius on save.
-  - Also: press Ctrl+C on the canvas and say whether the tool switching to Cliff gets in the way (ISSUE 26-11-25-05).
+  - Also: press Ctrl+C on the canvas: the tool does not change (tool keys ignore Ctrl, Alt and Meta).
 - P-MAP-92 Raindance T1 bases, flag towers, pagodas and bridge. First `bazel build //maps:all && cp -f bazel-bin/maps/*.ubdmap maps/`, then `./play --host`, `/force map raindance_t1`, `bots 0`, 3D at 1280x720, light suit, then heavy. (stills `generated/sv/mapfixes-raindance-t1/`)
   1. Fly round each base:
      - Correct: one block whose back is a half cylinder as wide as the block, standing straight in the ground, no slab under the round part, nothing poking out of the top.

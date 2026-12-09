@@ -32,11 +32,12 @@ inline constexpr std::int64_t k_thruster_slew_snap_ns = 1'000'000'000;
 /// \pre `from` and `to` unit; `max_angle_rad >= 0`.
 /// \detail With `g` the angle between them: `g <= max_angle_rad` returns `to` itself (bit for
 ///   bit). Otherwise the unit vector in the plane of `from` and `to` at `max_angle_rad` from
-///   `from` and `g - max_angle_rad` from `to`. When `from` and `to` are opposite (their cross
-///   product shorter than 1e-9) the plane is fixed by the axis `cross(from, e)`, `e` the
-///   coordinate axis (x, then y, then z on ties) on which `from` has the smallest absolute
-///   component, so the turn is deterministic. `max_angle_rad == 0` with `from != to` returns
-///   `from` (within 1e-12). Pure.
+///   `from` and `g - max_angle_rad` from `to`. When their cross product is shorter than 1e-9
+///   -- `from` and `to` opposite, or nearly equal (`g` below about 1e-9 rad but above
+///   `max_angle_rad`) -- the plane is fixed by the axis `cross(from, e)`, `e` the coordinate axis
+///   (x, then y, then z on ties) on which `from` has the smallest absolute component, so the turn
+///   is deterministic; for nearly equal vectors it turns toward that plane, not toward `to`.
+///   `max_angle_rad == 0` with `from != to` returns `from` (within 1e-12). Pure.
 [[nodiscard]] inline Vec3<double> slewedAxis(Vec3<double> const& from, Vec3<double> const& to,
                                              double max_angle_rad) {
     Vec3<double> const c = cross(from, to);

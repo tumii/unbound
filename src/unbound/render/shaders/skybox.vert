@@ -29,12 +29,12 @@ void main() {
     // ever reaches this vertex (translation is stripped from view_rotation),
     // so the direction out_direction carries is exact regardless of the
     // cube's radius -- overriding just z (never x/y/w) re-places the
-    // surviving, correctly-clipped geometry at the far plane (depth [0, 1],
-    // far -> 1, camera3d.hpp) instead of at its true tiny distance: an
-    // "infinite" background cube, the standard trick. Depth test AND write
-    // are both off (skybox_renderer.cpp), so nothing here has to win a
-    // depth compare -- but sitting at the far plane means it would if they
-    // were ever turned on.
+    // surviving geometry inside the depth range at depth 0.9999 instead of at
+    // its true tiny distance: an "infinite" background cube. Under reversed Z
+    // (near -> 1, far -> 0, camera3d.hpp) that depth sits next to the near
+    // plane, not the far one. Depth test AND write are both off
+    // (skybox_renderer.cpp), so nothing here has to win a depth compare; with
+    // them on, the cube would cover the scene.
     clip_pos.z = clip_pos.w * 0.9999;
     gl_Position = clip_pos;
 }

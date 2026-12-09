@@ -20,6 +20,8 @@
 #include "src/unbound/render/scene_light.hpp"
 #include "src/unbound/render/tube_skin.hpp"
 #include "src/unbound/render/view_cull.hpp"
+#include "unbound/common/enum.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 // Entity draw pass for the 3D render path.
 //
@@ -121,8 +123,7 @@ class EntityRenderer {
 
     /// \brief One canonical capsule mesh per suit type. Indexed by the caller's suit -> slot
     ///   mapping (main.cpp constructs the array in suit::SuitType order).
-    /// \todo ISSUE 26-09-26-05 Hand-written suit lists should read suit::k_suits
-    static constexpr int k_suit_mesh_count = 3;
+    static constexpr int k_suit_mesh_count = toUnderlying(suit::SuitType::k_count);
 
     /// \brief Uploads the shared meshes to GPU buffers and creates the four graphics pipelines
     ///   matching `color_format` (the swapchain format) and `depth_format` (the GpuContext depth
@@ -172,9 +173,7 @@ class EntityRenderer {
     ///   `applyMeshView(uniforms, k_wireframe)`; outline and ghost-shell draws are skipped. On a
     ///   device without line fill SDL fills the triangles instead. `k_clay`: the opaque and tube
     ///   draws through their usual pipelines with `applyMeshView(uniforms, k_clay)`; translucent,
-    ///   outline and ghost-shell draws are skipped. The recorded lists are not changed. The
-    ///   backend does not record the mesh-suit contact shadow while the view is `k_wireframe`, so
-    ///   both inspection views show entity geometry only.
+    ///   outline and ghost-shell draws are skipped. The recorded lists are not changed.
     void setMeshView(render::MeshView view);
 
     /// \brief The view `setMeshView` set this frame; `MeshView::k_shaded` after `begin()`.
@@ -225,19 +224,6 @@ class EntityRenderer {
                                SDL_FColor const& color, float glow = 0.0f,
                                float rim_exponent = 0.0f);
 
-    /// \brief Submits the half of a TRANSLUCENT capsule shell on the `pole` side: the mesh, anchor
-    ///   and `inflate_scale` of addTranslucentCapsule, keeping exactly the fragments whose
-    ///   model-space position (relative to the capsule centre, feet + half height, before the
-    ///   scale) has `dot(position, pole) >= 0` (EntityFragUniforms::clip). Drawn cull-none in the
-    ///   ghost-shell list like addTranslucentHemisphere, so the cut opening shows the inside and a
-    ///   camera inside the shell sees it. `glow` and `rim_exponent` as for addTranslucentCapsule.
-    /// \pre `pole` unit.
-    /// \detail `suit_index` out of range or `color.a <= 0` draws nothing.
-    /// \todo ISSUE 26-11-19-03 Buckler half-capsule draw path has no caller
-    void addTranslucentHalfCapsule(int suit_index, Vec3 const& feet_pos_mm, double inflate_scale,
-                                   Vec3 const& pole, SDL_FColor const& color, float glow = 0.0f,
-                                   float rim_exponent = 0.0f);
-
     /// \brief Submits an OUTLINE-only capsule shell: same feet anchor/per-suit mesh/`inflate_scale`
     ///   convention as `addTranslucentCapsule`, but through a front-face-culled pipeline instead of
     ///   the ordinary back-face-culled translucent one.
@@ -253,6 +239,9 @@ class EntityRenderer {
     ///   same ring) but before the ghost-shell pass (which must stay last, see the header's own
     ///   doc). `suit_index` out of range is ignored.
     ///   `rim_exponent` weights the emissive term exactly as for `addTranslucentCapsule`.
+    ///   Limitation: the outline depth-tests against the whole opaque scene, not the body alone,
+    ///   so any opaque geometry nearer than the enlarged mesh's far side (ground under the feet, a
+    ///   wall or slope behind the suit) cuts the ring there.
     void addOutlineCapsule(int suit_index, Vec3 const& feet_pos_mm, double inflate_scale,
                            SDL_FColor const& color, float glow = 0.0f, float rim_exponent = 0.0f);
 
@@ -350,7 +339,6 @@ class EntityRenderer {
     ///   `dot(right, cross(up, forward)) < 0`) and corrected by negating `right` for both matrices
     ///   -- geometrically a no-op, restores the winding. Lit like the capsules; opaque. Any half
     ///   extent `<= 0` is ignored.
-    /// \todo ISSUE 26-09-07-03 Fix held/placed marker and protector deployable look
     void addOrientedBox(Vec3 const& center_mm, Vec3 const& half_extents_mm, Vec3 const& forward,
                         Vec3 const& right, Vec3 const& up, SDL_FColor const& color,
                         float glow = 0.0f);
@@ -409,8 +397,9 @@ class EntityRenderer {
     ///   `end_radius_mm`) since a single affine model matrix cannot give the mesh's two end rings
     ///   independent radii. `color` is the mean of `start_color` and `end_color` component-wise
     ///   (one alpha per cone, not per vertex -- the segments are short, ~10 per tracer window).
-    ///   Drawn with the unit mesh of `roundLevel((start_mm + end_mm) / 2, max(start_radius_mm,
-    ///   end_radius_mm))`.
+    ///   The side normals are the unit cylinder's radial normals: they ignore the taper, so the
+    ///   frustum is lit as a cylinder. Drawn with the unit mesh of `roundLevel((start_mm + end_mm)
+    ///   / 2, max(start_radius_mm, end_radius_mm))`.
     void addTranslucentOrientedCone(Vec3 const& start_mm, Vec3 const& end_mm,
                                     double start_radius_mm, double end_radius_mm,
                                     SDL_FColor const& start_color, SDL_FColor const& end_color,
@@ -431,15 +420,8 @@ class EntityRenderer {
     void addOrientedFrustum(Vec3 const& start_mm, Vec3 const& end_mm, double start_radius_mm,
                             double end_radius_mm, SDL_FColor const& color, float glow = 0.0f);
 
-    /// \brief `addOrientedFrustum` without the end caps, for a piece whose ends something else
-    ///   closes. Same placement, radii and ignore rules.
-    ///   Drawn with the unit mesh of `roundLevel((start_mm + end_mm) / 2, max(start_radius_mm,
-    ///   end_radius_mm))`.
-    /// \todo ISSUE 26-11-10-09 Stripe-piece and frustum helpers without callers
-    void addOrientedFrustumSide(Vec3 const& start_mm, Vec3 const& end_mm, double start_radius_mm,
-                                double end_radius_mm, SDL_FColor const& color, float glow = 0.0f);
-
-    /// \brief `addOrientedFrustumSide`'s translucent twin (the jet trails' segments): the side wall
+    /// \brief The translucent, capless counterpart of `addOrientedFrustum` (the jet trails'
+    ///   segments): the side wall
     ///   of the frustum from `start_mm` (radius `start_radius_mm`) to `end_mm` (radius
     ///   `end_radius_mm`), no end caps, submitted to the translucent pass (alpha-blended, back-face
     ///   culled, depth-sorted back to front by the midpoint). Same placement and ignore rules as
@@ -452,12 +434,6 @@ class EntityRenderer {
     void addTranslucentFrustumSide(Vec3 const& start_mm, Vec3 const& end_mm, double start_radius_mm,
                                    double end_radius_mm, SDL_FColor const& color,
                                    float glow = 0.0f);
-
-    /// \brief `addOrientedCylinder`'s placement and ignore rules on a coarse capless mesh: a thin
-    /// glowing line along a surface.
-    /// \todo ISSUE 26-11-10-09 Stripe-piece and frustum helpers without callers
-    void addOrientedStripe(Vec3 const& center_mm, Vec3 const& axis, double radius_mm,
-                           double half_length_mm, SDL_FColor const& color, float glow = 0.0f);
 
     /// \brief Submits an OPAQUE cylinder of `radius_mm` about `axis` (unit length, either sign),
     ///   spanning `center_mm +- axis * half_length_mm` (weapon barrels, arm segments, discs).
@@ -521,11 +497,10 @@ class EntityRenderer {
     ///   `mesh_index` out of range or an empty mesh draws nothing, and so does a mesh whose
     ///   bounding sphere (`meshBoundingSphere`) placed on this basis (`placedSphere`) and grown by
     ///   1 mm is outside the view volume of the last `begin()` (`sphereOutside`); before the first
-    ///   `begin()` nothing is outside. `skin`: the pattern
-    ///   drawn on the mesh's mail-toned vertices (`mailTone`), written as
-    ///   `EntityFragUniforms::view[3] = skinPatternSwitch(skin)`; `SkinPattern::k_none` draws them
-    ///   as their palette tone; `k_milk_shell` and `k_glass_orb` shade every fragment of the draw,
-    ///   whatever its tone.
+    ///   `begin()` nothing is outside. `skin`: the pattern drawn on the mesh's mail-toned vertices
+    ///   (`mailTone`), written as `EntityFragUniforms::view[3] = skinPatternSwitch(skin)`;
+    ///   `SkinPattern::k_none` draws them as their palette tone; `k_milk_shell` and `k_glass_orb`
+    ///   shade every fragment of the draw, whatever its tone.
     void addRigidMesh(std::size_t mesh_index, Vec3 const& origin_mm, Vec3 const& right,
                       Vec3 const& up, Vec3 const& forward, std::array<SDL_FColor, 4> const& palette,
                       float emissive_glow = 0.0f, SkinPattern skin = SkinPattern::k_none);
@@ -571,17 +546,17 @@ class EntityRenderer {
     ///   back to front by view depth, orders the opaque list by `opaqueRecordOrder`, packs one
     ///   `EntityInstance` per recorded draw and tube piece (the draw's mvp, normal matrix and
     ///   radius range; its palette, glow and rim, zero while begin()'s `emissive` is false, tone
-    ///   glow, lighting, view direction and skin, clip, then `applyMeshView` of the current mesh
-    ///   view), grows the record
-    ///   buffer by `entityInstanceCapacity`, and records one copy pass on `cmd` (none when nothing
-    ///   is recorded). The records are written straight into the mapped transfer buffer.
+    ///   glow, lighting, view direction and skin, then `applyMeshView` of the current
+    ///   mesh view), grows the record buffer by `entityInstanceCapacity`, and records one copy pass
+    ///   on `cmd` (none when nothing is recorded). The records are written straight into the mapped
+    ///   transfer buffer.
     /// \pre Called once per frame after the last add* and before `render`, on the frame's command
     ///   buffer outside any render pass.
     /// \detail Records are written opaque first (in `opaqueRecordOrder`), then one per tube piece
     ///   in submission order, then the translucent, outline and ghost-shell lists, each in its
     ///   sorted order; each list's `runBatches` batches start at the list's first record. A tube
-    ///   piece's record has the vertex part zero and the fragment part of a rigid draw with no rim,
-    ///   skin or clip.
+    ///   piece's record has the vertex part zero and the fragment part of a rigid draw with no rim
+    ///   and the tube-stripe skin.
     /// \throws std::runtime_error when the record buffer or its transfer buffer cannot be created
     ///   or mapped, or when the grown buffer would exceed 2^32 - 1 bytes (nothing is recorded or
     ///   uploaded then).
@@ -636,8 +611,7 @@ class EntityRenderer {
         // >= 0 -> end): 1.0/1.0 (a no-op) for every draw except the truncated-cone tracer segments
         // (addTranslucentOrientedCone's 6-argument overload), which is the only shape whose two end
         // rings need independent radii a single affine model matrix cannot express, its opaque
-        // twin addOrientedFrustum and the capless addOrientedFrustumSide and
-        // addTranslucentFrustumSide.
+        // twin addOrientedFrustum and the capless addTranslucentFrustumSide.
         float radius_start_mm = 1.0f;
         float radius_end_mm = 1.0f;
         double view_depth_mm = 0.0;  // dot(camera_forward, center - camera_pos)
@@ -650,9 +624,6 @@ class EntityRenderer {
         // The pattern on mail-toned vertices, or on every fragment for k_milk_shell and
         // k_glass_orb; written as EntityFragUniforms::view[3] (skinPatternSwitch).
         SkinPattern skin = SkinPattern::k_none;
-        // The half-space clip written as EntityFragUniforms::clip: zero (no clip) for every draw
-        // but addTranslucentHalfCapsule.
-        float clip[4] = {};
     };
 
     // `model` places the mesh (mvp = view_proj * model); `normal_matrix` is what the shader's
@@ -670,9 +641,8 @@ class EntityRenderer {
     /// \brief Appends a rigid draw of extra mesh `mesh_index` to `list` (see `addRigidMesh`):
     ///   nothing for an index out of range, an empty mesh, or a mesh whose bounding sphere on this
     ///   basis, grown by 1 mm, is outside the view volume of `begin()`; the reversed-winding range
-    ///   for a
-    ///   left-handed basis; `palette` with every alpha times `alpha`, `tone_glow = (0, 0, 0, 1)`,
-    ///   `skin` stored on the draw.
+    ///   for a left-handed basis; `palette` with every alpha times `alpha`, `tone_glow = (0, 0, 0,
+    ///   1)`, `skin` stored on the draw.
     void addRigidDraw(std::vector<PendingDraw>* list, std::size_t mesh_index, Vec3 const& origin_mm,
                       Vec3 const& right, Vec3 const& up, Vec3 const& forward,
                       std::array<SDL_FColor, 4> const& palette, float alpha, float emissive_glow,
@@ -692,13 +662,13 @@ class EntityRenderer {
 
     /// \brief The record `render` draws `draw` with: `vert` its mvp, normal matrix and radius
     ///   range `{start, end, 0, 0}`; `frag` its palette, glow and rim (zero while `!m_emissive`),
-    ///   tone glow, lighting, view with `skinPatternSwitch(skin)` in w and clip, then
+    ///   tone glow, lighting, view with `skinPatternSwitch(skin)` in w, then
     ///   `applyMeshView` of `m_mesh_view`.
     [[nodiscard]] EntityInstance drawRecord(PendingDraw const& draw) const;
 
     /// \brief The record `render` draws tube piece `draw` with: `vert` zero; `frag` its palette,
     ///   glow (zero while `!m_emissive`), tone glow, lighting, view with
-    ///   `skinPatternSwitch(SkinPattern::k_tube_stripe)` in w, rim and clip zero, then
+    ///   `skinPatternSwitch(SkinPattern::k_tube_stripe)` in w, rim zero, then
     ///   `applyMeshView` of `m_mesh_view`.
     [[nodiscard]] EntityInstance tubeRecord(TubeDraw const& draw) const;
 
@@ -748,7 +718,6 @@ class EntityRenderer {
     std::array<MeshRange, k_round_level_count> m_cylinder_meshes{};
     /// \brief Each level's `m_cylinder_meshes` side quads only (no caps).
     std::array<MeshRange, k_round_level_count> m_cylinder_side_meshes{};
-    MeshRange m_stripe_mesh{};      // unit cylinder of k_entity_stripe_sides, side quads only
     MeshRange m_dish_mesh{};        // unit spherical cap, scaled by addTranslucentDish
     MeshRange m_hemisphere_mesh{};  // banded unit hemisphere, by addTranslucentHemisphere
     /// \brief The tube skin grid (`buildTubeSkinMesh`), placed per draw by shaders/tube.vert.

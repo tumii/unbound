@@ -65,7 +65,6 @@ EntityFragUniforms distinctUniforms() {
     for (float& f : u.light) f = next++;
     for (float& f : u.tone_specular) f = next++;
     for (float& f : u.view) f = next++;
-    for (float& f : u.clip) f = next++;
     for (float& f : u.exposure) f = next++;
     return u;
 }
@@ -104,7 +103,6 @@ TEST(ApplyMeshViewTest, ShadedChangesNothing) {
     expectArraysEqual(after.light, before.light, 4, "light");
     expectArraysEqual(after.tone_specular, before.tone_specular, 4, "tone_specular");
     expectArraysEqual(after.view, before.view, 4, "view");
-    expectArraysEqual(after.clip, before.clip, 4, "clip");
     expectArraysEqual(after.exposure, before.exposure, 4, "exposure");
 }
 
@@ -117,7 +115,6 @@ TEST(ApplyMeshViewTest, WireframeIsPaleUnlitAndPatternless) {
     expectAllZero(after.tone_glow, 4, "tone_glow");
     expectLightingIs(after, k_unlit_entity_lighting);
     expectAllZero(after.view, 4, "view");
-    expectArraysEqual(after.clip, before.clip, 4, "clip");
 }
 
 TEST(ApplyMeshViewTest, ClayIsOneLitGreyKeepingTheViewDirection) {
@@ -130,7 +127,6 @@ TEST(ApplyMeshViewTest, ClayIsOneLitGreyKeepingTheViewDirection) {
     expectLightingIs(after, k_clay_entity_lighting);
     expectArraysEqual(after.view, before.view, 3, "view");
     EXPECT_EQ(after.view[3], 0.0f);
-    expectArraysEqual(after.clip, before.clip, 4, "clip");
 }
 
 TEST(ApplyMeshViewTest, IsUsableInConstantExpressions) {

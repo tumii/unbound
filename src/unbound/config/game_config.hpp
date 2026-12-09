@@ -564,8 +564,8 @@ struct GameConfig {
     Binding bind_voice_bot_4{"V", ""};
     Binding bind_voice_bot_5{"B", ""};
     Binding bind_screenshot{"PrintScreen", ""};
-    // The development time scale of a local session (faster / slower by
-    // 5 %, reset to 100 %, pause toggle). Only the bindings are config; the scale itself is not.
+    /// The development time scale of a local session (faster / slower by
+    /// 5 %, reset to 100 %, pause toggle). Only the bindings are config; the scale itself is not.
     Binding bind_time_faster{"Keypad +", ""};
     Binding bind_time_slower{"Keypad -", ""};
     Binding bind_time_reset{"Keypad *", ""};
@@ -621,8 +621,8 @@ struct GameConfig {
     // Up to 64 HUD element lines (src/unbound/render/hud_layout.hpp's grammar: one `type=...
     // anchor=... offset=...` line per element, order = draw order, an empty line = no element), the
     // `hud` domain's whole surface. The running game re-reads its active `.hud.cfg` file about once
-    // a second and reparses it into a render::HudLayout (main.cpp); a line that fails to parse is
-    // reported and the last good layout is kept. hud_element_1..23 default to
+    // a second and reparses it into a render::HudLayout (shell:hot_reload's updateHotReload); a
+    // line that fails to parse contributes an error and no element. hud_element_1..23 default to
     // render::defaultHudLines()'s layout, which is configs/default.hud.cfg's, SPELLED OUT
     // INDEPENDENTLY here (this module stays free of a `render` dependency, world only) -- same
     // reasoning as the loadout defaults below matching unbound/game/loadout.hpp's defaultLoadout
@@ -820,7 +820,7 @@ struct GameConfig {
     // Nine named loadouts (bind_loadout_screen, default L; keys 1-9 pick one on the map screen
     // or inside that screen). Stored here as plain WEAPON/SUIT NAMES rather than game types --
     // this module stays free of a dependency on unbound/game/loadout.hpp -- and mapped
-    // onto unbound/game/loadout.hpp's Loadout at the app edge (config/loadout_config.hpp). Suit
+    // onto unbound/game/loadout.hpp's Loadout by the config:loadout_config bridge. Suit
     // choices
     // are "light"/"medium"/"heavy"; weapon_1..4 are the four numbered POSITIONS (a position carries
     // no size of its own; what a suit may carry is a per-suit

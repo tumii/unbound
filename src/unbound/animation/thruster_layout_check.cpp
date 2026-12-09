@@ -193,6 +193,11 @@ std::vector<FieldViolation> suitThrusterStowViolations(suit::SuitType suit, Mill
     for (ArmLayoutStow const& stow : armLayoutStowsAt(suit, suitGeometry(suit).stow_floor_up)) {
         for (std::size_t j = 0; j < stow.solid_count; ++j) solids.push_back(stow.solids[j]);
     }
+    return suitThrusterStowViolations(suit, length, solids);
+}
+
+std::vector<FieldViolation> suitThrusterStowViolations(suit::SuitType suit, MilliMeterF64 length,
+                                                       std::span<WeaponBoxPose const> solids) {
     std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
     double const reach = length.numerical_value_in(mm);
     auto const last =

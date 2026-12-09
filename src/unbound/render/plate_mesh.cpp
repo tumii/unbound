@@ -242,15 +242,21 @@ EntityMeshData buildShellPlate(ShellPlateShape const& shape) {
         double const side_band = shape.rim_side_band_mm > 0.0f ? shape.rim_side_band_mm : band;
         double const column_limit =
             shape.rim_side_band_mm > 0.0f && cols > 2 ? side_band : 2.0 * side_band;
-        for (int i = 0; i < rows; ++i) {
+        auto const chord = [](P3 const& p, P3 const& q) { return std::sqrt(dotP(q - p, q - p)); };
+        for (int i = 0; i + 1 < rows; ++i) {
             for (int j = 0; j < cols; ++j) {
-                P3 const p = at(shape.inner, i, j);
-                auto const chord = [&](P3 const& q) { return std::sqrt(dotP(q - p, q - p)); };
-                if (i + 1 < rows && chord(at(shape.inner, i + 1, j)) <= 2.0 * band) return {};
-                if (j + 1 < cols && chord(at(shape.inner, i, j + 1)) <= column_limit) return {};
+                if (chord(at(shape.inner, i, j), at(shape.inner, i + 1, j)) <= 2.0 * band)
+                    return {};
             }
         }
-        grid = transposed(withBandRows(transposed(withBandRows(grid, band)), side_band));
+        DrapedGrid const banded = withBandRows(grid, band);
+        for (int i = 0; i < banded.rows; ++i) {
+            for (int j = 0; j + 1 < cols; ++j) {
+                auto const k = static_cast<std::size_t>((i * cols) + j);
+                if (chord(banded.point[k], banded.point[k + 1]) <= column_limit) return {};
+            }
+        }
+        grid = transposed(withBandRows(transposed(banded), side_band));
     }
     double const thickness = shape.thickness;
     bool const bevelled = shape.lip_edge_thickness.has_value();

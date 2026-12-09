@@ -421,6 +421,7 @@ cc_library(
     deps = [
         ":body_solid",
         ":suit",
+        "//unbound/common:fundamental_types",
         "//unbound/common:suit",
         "//unbound/common:units",
     ],

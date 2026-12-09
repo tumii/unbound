@@ -389,11 +389,12 @@ TEST(BallisticTiltCacheTest, ASmallMoveReusesTheStoredSolveButReportsTheFeetNow)
     EXPECT_DOUBLE_EQ(second[0].agent_position_mm.y, asMm(p1.live.body.position).y);
 }
 
-// The reuse check compares tick-start muzzles: a body that moved 30 mm this tick (mark within its
-// tolerance, post-step muzzle beyond it) keeps its tick-start muzzle where the stored solve's was,
-// so the stored solve is reused; the same 30 mm shift of a still body moves the tick-start muzzle
-// past the tolerance, so it solves afresh.
-constexpr std::int64_t k_between_tolerances_mm = 30;
+// The reuse check compares tick-start muzzles: a body that moved this tick by a shift halfway
+// between the muzzle and the mark tolerance (mark within its tolerance, post-step muzzle beyond
+// it) keeps its tick-start muzzle where the stored solve's was, so the stored solve is reused; the
+// same shift of a still body moves the tick-start muzzle past the tolerance, so it solves afresh.
+constexpr std::int64_t k_between_tolerances_mm =
+    static_cast<std::int64_t>((k_tilt_reuse_muzzle_mm + k_tilt_reuse_mark_mm) / 2.0);
 static_assert(k_between_tolerances_mm > k_tilt_reuse_muzzle_mm &&
               k_between_tolerances_mm < k_tilt_reuse_mark_mm);
 

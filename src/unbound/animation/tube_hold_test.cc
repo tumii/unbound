@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <numbers>
 #include <optional>
 #include <span>
@@ -254,6 +255,12 @@ TEST(HumanArmPosesTubeTest, TheLeftHandHoldsTheOutgoingGunsFrontAttachOverItsLeg
                     expectNearDir(f.forward, left.hand_forward, 1e-6);
                 }
                 EXPECT_GT(samples, 0);
+                std::string const where = std::string(suit::name(suit)) + "_gun" +
+                                          std::to_string(static_cast<int>(gun)) + "_pitch" +
+                                          std::to_string(static_cast<int>(pitch));
+                RecordProperty("left_out_of_reach_" + where, samples - on);
+                std::printf("[measured] %s left hand out of reach %d of %d samples\n",
+                            where.c_str(), samples - on, samples);
                 // The tube table keeps the left target in reach at the take-over and hand-back
                 // keys (`TubePathMeasure::left_reach_mm`), so the leg's first sample is on it.
                 EXPECT_GT(on, 0);
@@ -457,7 +464,7 @@ TEST(TubeSlotGunsTest, ASlotCarriesWhatItsCarrierTakesAndAMissingSlotNothing) {
     using Category = weapon::WeaponCategoryType;
     for (suit::SuitType const suit : k_suits) {
         for (StowSlot const slot : k_slots) {
-            std::vector<weapon::WeaponType> guns = tubeSlotGuns(suit, slot);
+            std::vector<weapon::WeaponType> const guns = tubeSlotGuns(suit, slot);
             if (!tubeArm(suit, slot, TubeSide::k_right).has_value()) {
                 EXPECT_TRUE(guns.empty()) << suit::name(suit);
                 continue;
@@ -472,7 +479,6 @@ TEST(TubeSlotGunsTest, ASlotCarriesWhatItsCarrierTakesAndAMissingSlotNothing) {
                 bool const stowable = own == Category::k_small || own == Category::k_medium;
                 if (stowable && carrierTakes(carrier, own)) want.push_back(w);
             }
-            std::sort(guns.begin(), guns.end());
             EXPECT_EQ(guns, want) << suit::name(suit) << " slot " << static_cast<int>(slot);
         }
     }

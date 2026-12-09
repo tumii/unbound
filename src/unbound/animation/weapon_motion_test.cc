@@ -145,6 +145,8 @@ TEST(MeleeSwingProgressTest, RestIsNulloptCommitIsZeroAndItStaysAValueThroughThe
     EXPECT_NEAR(*meleeSwingProgress(state), 1.0, 1e-9);
 }
 
+// Left end at progress 0, right end at 1: the tip's direction from the pivot sweeps from +h
+// to -h about the latched yaw (0 here).
 TEST(MeleeBladePoseTest, SweepsFromTheLeftEndToTheRightEndAndSpansTheLeftHandToTheReachTip) {
     weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_sword);
     double const half_angle = std::acos(std::clamp(spec.half_angle_cos, -1.0, 1.0));
@@ -176,8 +178,6 @@ TEST(MeleeBladePoseTest, SweepsFromTheLeftEndToTheRightEndAndSpansTheLeftHandToT
         EXPECT_NEAR(blade.forward.y, expected_forward.y, 1e-9) << progress;
         EXPECT_NEAR(blade.forward.z, expected_forward.z, 1e-9) << progress;
     }
-    // Left end at progress 0, right end at 1: the tip's direction from the pivot sweeps from +h
-    // to -h about the latched yaw (0 here).
     Vec3<double> const start_dir = normalized(meleeBladeReachPose(state, 0.0).center +
                                               meleeBladeReachPose(state, 0.0).forward *
                                                   meleeBladeReachPose(state, 0.0).half_extents.z -
@@ -319,6 +319,8 @@ TEST(MeleeBladePoseTest, RunsFromTheLeftHandToTheReachTipWithAnOrthonormalBasisA
 
 // --- weaponBoxPoses ---
 
+// On the switch tick, the new slot (small) is at its idle pose and the old one (sidearm) is
+// at its held pose.
 TEST(WeaponBoxPosesTest, EmptySlotsAreNulloptAndSwapInProgressShowsBothEnds) {
     PlayerState state = makeState(suit::SuitType::k_medium);
     ASSERT_EQ(state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)],
@@ -337,8 +339,6 @@ TEST(WeaponBoxPosesTest, EmptySlotsAreNulloptAndSwapInProgressShowsBothEnds) {
     ASSERT_TRUE(poses[static_cast<std::size_t>(InventorySlot::k_weapon_2)].has_value());
     ASSERT_TRUE(poses[static_cast<std::size_t>(InventorySlot::k_weapon_1)].has_value());
 
-    // On the switch tick, the new slot (small) is at its idle pose and the old one (sidearm) is
-    // at its held pose.
     WeaponBoxPose const expected_small_idle = idleWeaponPose(
         state, along(state, aim_dir), k_now, InventorySlot::k_weapon_2, {}, presentation);
     WeaponBoxPose const expected_sidearm_held =
@@ -367,6 +367,7 @@ TEST(WeaponBoxPosesTest, EmptySlotsAreNulloptAndSwapInProgressShowsBothEnds) {
 
 // With the swap complete the current slot's entry is the held pose for the caller's aim, an aim
 // point off the view ray included (the box points from its firing point at the aim point).
+// Off the view ray, the held box does not point along the view.
 TEST(WeaponBoxPosesTest, AfterTheSwapTheCurrentSlotIsTheHeldPoseForAnOffRayAimPoint) {
     for (suit::SuitType const suit :
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
@@ -388,7 +389,6 @@ TEST(WeaponBoxPosesTest, AfterTheSwapTheCurrentSlotIsTheHeldPoseForAnOffRayAimPo
         EXPECT_QUANTITY_NEAR(held.center.z, poses[slot]->center.z, k_tol);
         EXPECT_NEAR(dot(held.forward, poses[slot]->forward), 1.0, 1e-9);
         EXPECT_NEAR(dot(held.right, poses[slot]->right), 1.0, 1e-9);
-        // Off the view ray, the held box does not point along the view.
         EXPECT_LT(dot(held.forward, view), 1.0 - 1e-3);
     }
 }
@@ -557,13 +557,16 @@ TEST(WeaponPartPosesTest, ShotgunWithIdentityEnvelopeAtOriginPlacesTwoMirroredBo
     }
 }
 
-// The ring radius (how far "up" this barrel sits) is a tunable silhouette value
-// (//unbound/modelling:weapon's chaingun s parts) -- pin the relation the design needs (a barrel
-// directly above center,
-// at the cluster's own forward offset, standing proud of the envelope's own center) rather than
-// that exact figure.
-TEST(WeaponPartPosesTest, ChaingunSAtSpinZeroHasABarrelCentreDirectlyAboveAtForward80) {
+// The ring radius (how far "up" this barrel sits) and the cluster's forward offset are tunable
+// silhouette values (//unbound/modelling:weapon's chaingun s parts): pin the relation the design
+// needs, a barrel directly above the centre at the spinning parts' own forward offset, rather
+// than those figures.
+TEST(WeaponPartPosesTest, ChaingunSAtSpinZeroHasABarrelCentreDirectlyAboveAtItsTableForward) {
     WeaponBoxPose const envelope = identityEnvelope(weapon::WeaponType::k_chaingun_s);
+    std::span<WeaponPart const> const parts = weaponParts(weapon::WeaponType::k_chaingun_s);
+    auto const spinning = std::ranges::find_if(parts, [](WeaponPart const& p) { return p.spins; });
+    ASSERT_NE(spinning, parts.end());
+    double const forward_mm = spinning->offset.forward.numerical_value_in(mm);
 
     std::vector<Vec3<Length>> const centers =
         barrelCenters(envelope, weapon::WeaponType::k_chaingun_s, 0.0);
@@ -571,7 +574,7 @@ TEST(WeaponPartPosesTest, ChaingunSAtSpinZeroHasABarrelCentreDirectlyAboveAtForw
     bool found = false;
     for (Vec3<Length> const& c : centers) {
         if (std::abs(c.x.numerical_value_in(mm)) < 1e-6 && c.y.numerical_value_in(mm) > 0.0 &&
-            std::abs(c.z.numerical_value_in(mm) - 80.0) < 1e-6) {
+            std::abs(c.z.numerical_value_in(mm) - forward_mm) < 1e-6) {
             found = true;
             break;
         }
@@ -579,14 +582,14 @@ TEST(WeaponPartPosesTest, ChaingunSAtSpinZeroHasABarrelCentreDirectlyAboveAtForw
     EXPECT_TRUE(found);
 }
 
+// The barrel offsets are whole mm (modelling:weapon rounds the trig-derived ones), so the
+// third-turn symmetry holds to within that rounding.
 TEST(WeaponPartPosesTest, ChaingunSBarrelsMapOntoTheSameSetAtAThirdTurn) {
     WeaponBoxPose const envelope = identityEnvelope(weapon::WeaponType::k_chaingun_s);
     std::vector<Vec3<Length>> const at_zero =
         barrelCenters(envelope, weapon::WeaponType::k_chaingun_s, 0.0);
     std::vector<Vec3<Length>> const at_third = barrelCenters(
         envelope, weapon::WeaponType::k_chaingun_s, 2.0 * std::numbers::pi_v<double> / 3.0);
-    // The barrel offsets are whole mm (modelling:weapon rounds the trig-derived ones), so the
-    // third-turn symmetry holds to within that rounding.
     EXPECT_TRUE(centersMatchAsSet(at_zero, at_third, 1.0 * mm));
 }
 
@@ -612,9 +615,9 @@ TEST(WeaponPartPosesTest, ChaingunLBarrelsMapOntoTheSameSetAtAQuarterTurnAndTheB
                          k_tol);
 }
 
+// forward = +y instead of +z; weaponPartPoses is a pure linear placement, so any orthonormal
+// basis (either handedness) works.
 TEST(WeaponPartPosesTest, RotatedEnvelopeBasisPlacesPartsInThatFrame) {
-    // forward = +y instead of +z; weaponPartPoses is a pure linear placement, so any orthonormal
-    // basis (either handedness) works.
     WeaponBoxPose const envelope{
         Vec3<Length>{500.0 * mm, 0.0 * mm, 0.0 * mm}, Vec3<double>{0.0, 1.0, 0.0},
         Vec3<double>{1.0, 0.0, 0.0}, Vec3<double>{0.0, 0.0, -1.0},
@@ -686,6 +689,8 @@ TEST(WeaponPartPosesTest, EveryImpalerLimbStaysInsideItsEnvelopeAtEverySpinAngle
 // half-limb rolled by pi/2 (no additional spin) has its `right` equal the envelope's own `up`
 // times the half's side sign (the minus half points its `right` outward) (and
 // `up` equal the envelope's own `-right`), the quarter-turn rotation formula applied directly.
+// Find the limb whose own roll is 90 degrees (the M family's second limb, per the design
+// table).
 TEST(WeaponPartPosesTest, RollRotatesTheLimbsOwnRightAndUpBasis) {
     WeaponBoxPose const envelope = identityEnvelope(weapon::WeaponType::k_impaler_m);
     WeaponPartPoses const posed =
@@ -693,8 +698,6 @@ TEST(WeaponPartPosesTest, RollRotatesTheLimbsOwnRightAndUpBasis) {
                         weapon::describe(weapon::WeaponType::k_impaler_m).category);
     std::span<WeaponPart const> const parts = weaponParts(weapon::WeaponType::k_impaler_m);
 
-    // Find the limb whose own roll is 90 degrees (the M family's second limb, per the design
-    // table).
     bool found = false;
     for (std::size_t i = 0; i < parts.size(); ++i) {
         if (!parts[i].spins) continue;
@@ -773,6 +776,8 @@ TEST(ChaingunSpinAngleTest, CyclingChaingunSlotIsWithinAFullTurn) {
     EXPECT_LT(angle, 2.0 * std::numbers::pi_v<double>);
 }
 
+// Half the cooldown truncates to whole ns when C is odd, so the exact rule is checked
+// against the r actually stored, and the half step within that truncation.
 TEST(ChaingunSpinAngleTest, ACooldownRunFromFullToZeroTurnsOneBarrelStepForEverySize) {
     std::array<std::pair<weapon::WeaponType, InventorySlot>, 3> const cases = {{
         {weapon::WeaponType::k_chaingun_s, InventorySlot::k_weapon_2},
@@ -791,8 +796,6 @@ TEST(ChaingunSpinAngleTest, ACooldownRunFromFullToZeroTurnsOneBarrelStepForEvery
         double const step = 2.0 * std::numbers::pi_v<double> / chaingunBarrelCount(type);
 
         EXPECT_DOUBLE_EQ(angle_at(cooldown), 0.0) << static_cast<int>(type);
-        // Half the cooldown truncates to whole ns when C is odd, so the exact rule is checked
-        // against the r actually stored, and the half step within that truncation.
         auto const half = cooldown / 2;
         double const c_ns = static_cast<double>(toNanos(cooldown));
         double const r_ns = static_cast<double>(toNanos(half));
@@ -866,6 +869,7 @@ TEST(ChaingunSpinAngleTest, FullSpinIsTheSameAtEveryTimestampForEverySize) {
     }
 }
 
+// Compare on the circle: a value just below 2*pi and one at 0 are the same angle.
 TEST(ChaingunSpinAngleTest, WindingDownTheAngleIsMinusOmegaSSquaredOverTwoSpinupWrapped) {
     double const two_pi = 2.0 * std::numbers::pi_v<double>;
     for (weapon::WeaponType const w : k_chainguns) {
@@ -885,7 +889,6 @@ TEST(ChaingunSpinAngleTest, WindingDownTheAngleIsMinusOmegaSSquaredOverTwoSpinup
             if (reduced < 0.0) reduced += two_pi;
             double const a = chaingunSpinAngle(state, presentation, InventorySlot::k_weapon_2,
                                                tickFromNanos(4'321));
-            // Compare on the circle: a value just below 2*pi and one at 0 are the same angle.
             double const diff = std::remainder(a - reduced, two_pi);
             EXPECT_NEAR(diff, 0.0, 1e-9) << static_cast<int>(w) << " tick " << ticks;
         }
@@ -1066,13 +1069,13 @@ TEST(ChaingunSpinAngleTest, RisingFromRestTheAngleIsOmegaSSquaredOverTwoSpinup) 
     }
 }
 
+// Few enough ticks that the unwrapped angle stays below a full turn (s << S).
 TEST(ChaingunSpinAngleTest, RisingFromRestEachTickAdvancesAtLeastAsMuchAsTheLast) {
     PlayerState state = chaingunInSlot2(weapon::WeaponType::k_chaingun_l);
     AgentPresentation presentation;
     presentation.spin_rising = true;
     double previous_angle = 0.0;
     double previous_advance = 0.0;
-    // Few enough ticks that the unwrapped angle stays below a full turn (s << S).
     for (std::int64_t t = 1; t <= 4; ++t) {
         state.live.slots.spin_ns = t * k_physics_tick_ns * ns;
         double const angle =
@@ -1188,6 +1191,8 @@ TEST(CrossbowSpinAngleTest, AngleNeverDecreasesWhileFiringThroughAMagazine) {
 
 // Positive is counter-clockwise about `forward` (CSV "ccw"): a small positive advance past a
 // fresh step boundary reads as a small positive angle, not wrapped negative.
+// Just past the fire tick: almost the full cooldown still remaining, i.e. progress just above
+// 0 -- the very start of the first step.
 TEST(CrossbowSpinAngleTest, SignIsPositiveJustAfterAStepBoundary) {
     PlayerState state;
     state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
@@ -1195,8 +1200,6 @@ TEST(CrossbowSpinAngleTest, SignIsPositiveJustAfterAStepBoundary) {
     weapon::WeaponDescription const& spec = weapon::describe(weapon::WeaponType::k_impaler_s);
     state.live.slots.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         magazineRounds(spec.type) - 1;
-    // Just past the fire tick: almost the full cooldown still remaining, i.e. progress just above
-    // 0 -- the very start of the first step.
     state.live.slots.cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         spec.cooldown - NanosecondI64{1'000'000 * ns};
 
@@ -1867,6 +1870,7 @@ TEST(WeaponPartPosesFoldTest, TheSpineOfAnImpalerIgnoresTheFold) {
     }
 }
 
+// An empty table is one box equal to the envelope whatever the fold, then the trigger.
 TEST(WeaponPartPosesFoldTest, CountEqualsThePartTablePlusTheTriggerAtEveryFold) {
     for (weapon::WeaponType const type : k_impalers) {
         for (double const fold : {0.0, 0.5, 1.0}) {
@@ -1877,7 +1881,6 @@ TEST(WeaponPartPosesFoldTest, CountEqualsThePartTablePlusTheTriggerAtEveryFold) 
                 << weapon::name(type);
         }
     }
-    // An empty table is one box equal to the envelope whatever the fold, then the trigger.
     ASSERT_TRUE(weaponParts(weapon::WeaponType::k_disc_launcher_s).empty());
     WeaponBoxPose const envelope = tiltedEnvelope(weapon::WeaponType::k_disc_launcher_s);
     WeaponPartPoses const one =
@@ -1889,6 +1892,7 @@ TEST(WeaponPartPosesFoldTest, CountEqualsThePartTablePlusTheTriggerAtEveryFold) 
 
 // At fold 0 the two halves of a limb share the hinge, point their `right` in opposite directions
 // and have centres `s` either side of it, so together they span one bar of length 4s.
+// The bar lies across the weapon, perpendicular to the envelope's forward.
 TEST(WeaponPartPosesFoldTest, OpenHalvesOfEachLimbMeetAtTheHingeAndSpanTheBar) {
     for (weapon::WeaponType const type : k_impalers) {
         WeaponBoxPose const envelope = tiltedEnvelope(type);
@@ -1904,7 +1908,6 @@ TEST(WeaponPartPosesFoldTest, OpenHalvesOfEachLimbMeetAtTheHingeAndSpanTheBar) {
                 EXPECT_NEAR(dot(a.right, b.right), -1.0, 1e-9);
                 expectNear(hingeOf(a) + a.right * a.half_extents.x, a.center);
                 expectNear(a.center - a.right * (2.0 * a.half_extents.x), b.center);
-                // The bar lies across the weapon, perpendicular to the envelope's forward.
                 EXPECT_NEAR(dot(a.right, envelope.forward), 0.0, 1e-9);
                 EXPECT_NEAR(dot(a.forward, envelope.forward), 1.0, 1e-9);
             }
@@ -2145,14 +2148,14 @@ PlayerState reloadingAt(double elapsed_fraction) {
     return state;
 }
 
+// Just started: still open; half the fold-in edge: half open; the folded middle, both of its
+// boundaries included, closed; then opening again at the end.
 TEST(WeaponOpenFractionTest, AReloadFoldsInAtTheStartStaysFoldedAndOpensAtTheEnd) {
     ASSERT_GT(magazineReload(weapon::WeaponType::k_impaler_s), 0 * ns);
     double const k = k_fold_reload_fraction;
-    // Just started: still open; half the fold-in edge: half open.
     EXPECT_NEAR(weaponOpenFraction(reloadingAt(0.0), AgentPresentation{}, k_now, k_to), 1.0, 1e-6);
     EXPECT_NEAR(weaponOpenFraction(reloadingAt(k / 2.0), AgentPresentation{}, k_now, k_to), 0.5,
                 1e-6);
-    // The folded middle, both of its boundaries included.
     for (double const e : {k, 0.5, 1.0 - k}) {
         EXPECT_NEAR(weaponOpenFraction(reloadingAt(e), AgentPresentation{}, k_now, k_to), 0.0, 1e-6)
             << e;
@@ -2770,8 +2773,9 @@ TEST(WeaponPartPosesTest, BallLauncherIsOneCylinderWithItsHalfExtentsThenTheTrig
 }
 
 // Smoke: a light suit holding each side arm at level aim, posed through the entry points both
-// renderers use. Every part's centre lies within the drawn envelope, and the trigger box and the
-// seated magazine (the trailing underside parts) hang below the envelope's centre.
+// renderers use. Every part's centre lies within the drawn envelope, the trigger box and the
+// seated magazine (the trailing underside parts) hang below the envelope's centre, and one of them
+// is the trigger box at its `weaponTriggerBox` offset in the envelope's frame.
 TEST(SideArmSmokeTest, LightSuitHoldsEverySideArmWithPartsInsideAndTheTriggerBelow) {
     for (weapon::WeaponType const w :
          {weapon::WeaponType::k_pistol, weapon::WeaponType::k_shotgun,
@@ -2797,10 +2801,20 @@ TEST(SideArmSmokeTest, LightSuitHoldsEverySideArmWithPartsInsideAndTheTriggerBel
             EXPECT_LE(abs(dot(d, env->up)), env->half_extents.y + k_tol) << weapon::name(w);
             EXPECT_LE(abs(dot(d, env->forward)), env->half_extents.z + k_tol) << weapon::name(w);
         }
+        Vec3<Length> const trigger_offset =
+            weaponFrameVec(weaponTriggerBox(w, weapon::describe(w).category)->offset);
+        Vec3<Length> const trigger_center = env->center + env->right * trigger_offset.x +
+                                            env->up * trigger_offset.y +
+                                            env->forward * trigger_offset.z;
+        bool trigger_found = false;
         for (std::size_t i = posed.count - trailing; i < posed.count; ++i) {
             Vec3<Length> const t = posed.parts[i].pose.center - env->center;
             EXPECT_LT(dot(t, env->up), 0.0 * mm) << weapon::name(w);
+            if (magnitude(posed.parts[i].pose.center - trigger_center) <= k_tol) {
+                trigger_found = true;
+            }
         }
+        EXPECT_TRUE(trigger_found) << weapon::name(w);
     }
 }
 
@@ -3086,6 +3100,8 @@ TEST(HumanArmPosesTest, NoHandOpensOutsideASideArmSwitch) {
 
 // The right palm does not jump across the draw's and the put-away's phase bounds: no step above
 // 1e-3 mm per 1e-6 of progress.
+// A jump shows as one step far above the steady steps on either side of the
+// bound; a change of speed at the bound does not.
 TEST(HumanArmPosesTest, TheRightPalmIsContinuousAcrossTheSideArmPhaseBounds) {
     int checked = 0;
     for (suit::SuitType const suit : k_suits) {
@@ -3111,8 +3127,6 @@ TEST(HumanArmPosesTest, TheRightPalmIsContinuousAcrossTheSideArmPhaseBounds) {
                     std::int64_t const step = std::max<std::int64_t>(
                         1, std::llround(static_cast<double>(toNanos(d)) * 1e-6));
                     WeaponAim const aim = along(s.state, aimAt(0.0, 0.0));
-                    // A jump shows as one step far above the steady steps on either side of the
-                    // bound; a change of speed at the bound does not.
                     std::optional<Vec3<Length>> previous;
                     std::vector<Length> steps;
                     for (std::int64_t k = -3; k <= 3; ++k) {
@@ -3221,6 +3235,7 @@ TEST(SidearmSnapPoseTest, OnTheGamesRightArmsAtSteepPitchesThePreconditionsHold)
 
 // Drawing from melee and putting away to melee at pitch 89: the right hand turns, it does not
 // flip; its forward never turns by more than 10 degrees per 1/100 of progress.
+// The step's angle, scaled to a step of 1/100 of progress.
 TEST(HumanArmPosesTest, AtPitch89TheRightHandTurnsEvenlyThroughASideArmDrawAndPutAway) {
     int checked = 0;
     for (suit::SuitType const suit : k_suits) {
@@ -3237,7 +3252,6 @@ TEST(HumanArmPosesTest, AtPitch89TheRightHandTurnsEvenlyThroughASideArmDrawAndPu
                                   s.presentation)
                         .right.hand_forward;
                 if (previous) {
-                    // The step's angle, scaled to a step of 1/100 of progress.
                     double const angle = std::acos(std::clamp(dot(*previous, forward), -1.0, 1.0)) *
                                          180.0 / std::numbers::pi * (1.0 / 100.0) / (end / 100.0);
                     worst = std::max(worst, angle);

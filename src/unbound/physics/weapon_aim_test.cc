@@ -714,8 +714,9 @@ Vec3<double> launchDirection(ProjectileState const& p) {
                      static_cast<double>(p.live.velocity.z.numerical_value_in(mm / s))});
 }
 
-// The origin on the drawn muzzle and every round's line passing within 1 mm of the target.
-// ISSUE 26-09-28-17 Muzzle, pellet and folding-weapon test gaps
+// The origin on the drawn muzzle and every round's line passing within 1 mm of the target. The
+// launch direction is checked against the documented one from the (rounded) spawn position; the
+// stored velocity is whole mm/s, so it matches that direction only up to half a mm/s per axis.
 TEST(MuzzleAlignmentSweepTest, EveryCarriedWeaponFiresFromItsMuzzleThroughTheTarget) {
     std::vector<Carried> const carried = carriedProjectileWeapons();
     ASSERT_GT(carried.size(), 20u);
@@ -747,9 +748,6 @@ TEST(MuzzleAlignmentSweepTest, EveryCarriedWeaponFiresFromItsMuzzleThroughTheTar
                     ProjectileState const round =
                         spawnFiredProjectile(fired, input, tickFromNanos(0), 0);
                     Vec3<Length> const origin = toLength(round.live.position);
-                    // The documented launch direction from the (rounded) spawn position; the
-                    // stored velocity is whole mm/s, so it matches that direction only up to half
-                    // a mm/s per axis.
                     Vec3<double> const documented = roundDirection(origin, aim);
                     double const speed = magnitude(Vec3<double>{
                         static_cast<double>(round.live.velocity.x.numerical_value_in(mm / s)),

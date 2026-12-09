@@ -29,7 +29,10 @@ namespace unbound {
 /// \brief The mirror axis (edge) or mirror point (corner) of the authored
 /// image.
 /// \detail k_none is the whole authored extent; the other
-/// values reflect it.
+/// values reflect it. The named edge of the authored image becomes the seam,
+/// and in the baked (centred) map every seam lies at world 0: an east/west
+/// seam is the line x = 0 (a copy at (-x, y)), a north/south seam the line
+/// y = 0 (a copy at (x, -y)); a corner mode has both.
 enum class MirrorMode : std::uint8_t {
     k_none = 0,
     k_n,
@@ -502,24 +505,21 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 /// \pre `quarter_turns` in [0, 3]; otherwise throws std::invalid_argument.
 [[nodiscard]] RegionPoint rotatePointQuarterTurns(RegionPoint p, int quarter_turns);
 
-/// \brief The whole baked map reflected east<->west when `flip_x`, then turned `quarter_turns`
-///   times as rotatePointQuarterTurns turns a point: every layer's grid, heights, normals and
-///   pair_bounded,
-///   width_m/depth_m (swapped on an odd turn count), structures (centre + yaw, yaw wrapped with
-///   std::remainder(yaw, 2*pi) into [-pi, pi]; a quarter turn keeps pitch_rad and roll_rad; a
-///   flip goes through reflectStructureX, which also negates roll_rad, so a box also swaps its
-///   top_inset_neg_y_mm and top_inset_pos_y_mm and a tilted or tapered box's containment mirrors
-///   with it), regions, spawn zones and zones (footprints; polygon
-///   points rewritten in place, a flip
-///   reversing each polygon's own vertex order), objectives (x, y), signs (x, y like an objective;
-///   a set yaw_rad becomes pi - yaw under the flip, then gains pi/2 per quarter turn, wrapped
-///   with std::remainder(yaw, 2*pi) into [-pi, pi]), terrain paints (vertices like points; a
-///   flip negates every sweep_deg, order kept), callouts (vertices like points, order kept),
-///   play_bounds (when set: a
-///   rectangle's two corners (min, min) and (max, max) transformed the same way and re-normalised
-///   per axis with std::minmax; a circle's centre transformed like a point, its radius kept).
-///   Skybox, cell_size_m, bounds_style and every z/height field are untouched; the region index is
-///   rebuilt.
+/// \brief The whole baked map reflected east<->west ((x, y) -> (-x, y)) when `flip_x`, then turned
+///   `quarter_turns` times as rotatePointQuarterTurns turns a point: every layer's grid, heights,
+///   normals and pair_bounded, width_m/depth_m (swapped on an odd turn count), structures (centre +
+///   yaw, yaw wrapped with std::remainder(yaw, 2*pi) into [-pi, pi]; a quarter turn keeps pitch_rad
+///   and roll_rad; a flip goes through reflectStructureX, which also negates roll_rad, so a box
+///   also swaps its top_inset_neg_y_mm and top_inset_pos_y_mm and a tilted or tapered box's
+///   containment mirrors with it), regions, spawn zones and zones (footprints; polygon points
+///   rewritten in place, a flip reversing each polygon's own vertex order), objectives (x, y),
+///   signs (x, y like an objective; a set yaw_rad becomes pi - yaw under the flip, then gains pi/2
+///   per quarter turn, wrapped with std::remainder(yaw, 2*pi) into [-pi, pi]), terrain paints
+///   (vertices like points; a flip negates every sweep_deg, order kept), callouts (vertices like
+///   points, order kept), play_bounds (when set: a rectangle's two corners (min, min) and (max,
+///   max) transformed the same way and re-normalised per axis with std::minmax; a circle's centre
+///   transformed like a point, its radius kept). Skybox, cell_size_m, bounds_style and every
+///   z/height field are untouched; the region index is rebuilt.
 /// \detail Grid rule for one turn on a w x h layer: the result is h wide, w high and
 ///   new[iy'][ix'] = old[h-1-ix'][iy'], normal (nx, ny) -> (-ny, nx); a flip is
 ///   new[iy][ix] = old[iy][w-1-ix], nx -> -nx. Rigid: sampleGround(result, T(p)) equals

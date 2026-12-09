@@ -225,7 +225,8 @@ void GameClient::applySnapshot(WorldState const& authoritative, bool full,
     std::optional<WorldState> previous_authoritative;
     if (!complete) previous_authoritative = std::move(m_last_authoritative);
     foldAuthoritativeChanges(authoritative,
-                             complete ? m_last_authoritative : previous_authoritative, prior.tick);
+                             complete ? m_last_authoritative : previous_authoritative, prior.tick,
+                             complete);
     if (!complete) {
         keepUncoveredAuthoritative(previous_authoritative);
         // ISSUE 26-11-04-10 Uncovered agents replay from their predicted state on a partial
@@ -326,7 +327,7 @@ void GameClient::keepUncoveredAuthoritative(std::optional<WorldState> const& pre
 
 void GameClient::foldAuthoritativeChanges(WorldState const& authoritative,
                                           std::optional<WorldState> const& previous,
-                                          TickPoint present) {
+                                          TickPoint present, bool complete) {
     if (previous.has_value()) {
         for (PlayerState const& now : authoritative.agents) {
             std::uint64_t const id = now.spawn.agent_id;
@@ -368,12 +369,15 @@ void GameClient::foldAuthoritativeChanges(WorldState const& authoritative,
             if (yaw.has_value()) presentation.last_damage_yaw = *yaw;
         }
     }
-    std::erase_if(m_predicted_damage, [&](std::pair<std::uint64_t, TickPoint> const& entry) {
-        return entry.second <= authoritative.tick;
-    });
-    std::erase_if(m_predicted_shield_blocks, [&](std::pair<std::uint64_t, TickPoint> const& entry) {
-        return entry.second <= authoritative.tick;
-    });
+    auto const settled = [&](std::pair<std::uint64_t, TickPoint> const& entry) {
+        if (entry.second > authoritative.tick) return false;
+        if (complete) return true;
+        return std::ranges::any_of(authoritative.agents, [&](PlayerState const& covered) {
+            return covered.spawn.agent_id == entry.first;
+        });
+    };
+    std::erase_if(m_predicted_damage, settled);
+    std::erase_if(m_predicted_shield_blocks, settled);
     m_last_authoritative = authoritative;
 }
 

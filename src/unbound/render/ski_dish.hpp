@@ -55,7 +55,7 @@ struct SkiDishPose {
 ///     thickness: it spans the ski cushion down to just above the ridden surface).
 ///   - bottom_mm = feet - up * height_mm, so the top (`bottom_mm + up * height_mm`) is exactly the
 ///     feet (1e-9 mm) and the lens hangs below them along `-up`.
-///   - There is no terrain lift: on concave terrain the lens may cut the surface.
+///   - There is no floor lift: on a concave floor the lens may cut the surface.
 ///   `presentation` is the agent's (kinematics/presentation_fold.hpp); only its `ski_axis` is
 ///   read, and the default (a zero axis) gives the omnidirectional lens. Pure.
 /// \todo ISSUE 26-10-03-01 Fix ski dish and lens art defects
@@ -74,13 +74,12 @@ struct SkiDishShape {
 /// \brief `shown` moved toward `target` over `elapsed_ns` of presentation time, in the plane
 ///   perpendicular to `up`; `lift_mm` blends like the radii.
 /// \pre `up` is a unit vector; both radii of both shapes are positive.
-/// \detail share = -expm1(-elapsed_ns / k_ski_dish_shape_time_constant_ns). Radii and `lift_mm`:
-/// shown +
-///   (target - shown) * share. Axis: both axes projected into the plane perpendicular to `up`
-///   and normalized; the target axis is negated when its dot with the shown axis is negative; the
-///   result is the shown axis rotated about `up` toward it by share times the angle between them
-///   (unit, perpendicular to `up`), so axes more than 90 degrees apart turn the short way through
-///   the sign flip. By case:
+/// \detail share = -expm1(-elapsed_ns / k_ski_dish_shape_time_constant_ns). Radii and
+///   `lift_mm`: shown + (target - shown) * share. Axis: both axes projected into the plane
+///   perpendicular to `up` and normalized; the target axis is negated when its dot with the shown
+///   axis is negative; the result is the shown axis rotated about `up` toward it by share times the
+///   angle between them (unit, perpendicular to `up`), so axes more than 90 degrees apart turn the
+///   short way through the sign flip. By case:
 ///   - elapsed_ns <= 0: `shown` with its axis projected.
 ///   - elapsed_ns >= k_ski_dish_shape_snap_ns: `target` with its axis projected.
 ///   - `shown`'s axis parallel to `up` (projection shorter than 1e-6): `target` with its axis
@@ -208,6 +207,7 @@ struct SkiDiscLean {
 ///   `k_ski_disc_min_radius_mm`, so `s_min <= 1`). With `max_lift_mm == 0` this is the rule without
 ///   a lift. On flat or convex ground every rim point is at least as high above the ground as `c`,
 ///   so `s = 1`. Structures are not consulted. Pure.
+/// \todo ISSUE 26-11-10-14 Ski dish rim-point no-floor branch untested
 [[nodiscard]] SkiDishPose skiDiscGroundFit(SkiDishPose const& pose, GameMap const& map,
                                            double max_lift_mm);
 

@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "src/unbound/render/bounds_grid_tuning.hpp"
+#include "src/unbound/render/crosshair_gate.hpp"
 #include "src/unbound/render/crosshair_weapon.hpp"
 #include "src/unbound/render/hud.hpp"
 #include "src/unbound/render/hud_common.hpp"
@@ -102,6 +103,8 @@ class Renderer2d final : public Renderer {
         m_ski_dish_hold = {};
         m_camera = makeDefaultCamera(m_width, m_height);
         m_birds_eye_fit = BirdsEyeCamera{};
+        m_birds_eye_fit_unreserved = BirdsEyeCamera{};
+        m_birds_eye_fit_reserves_funnel = true;
         m_birds_eye = BirdsEyeCamera{};
         m_map_view = {};
         m_min_ppm = 0.0;
@@ -172,11 +175,17 @@ class Renderer2d final : public Renderer {
     void onMapWheel(float wheel_y) override { render::zoomMapView(&m_map_view, wheel_y); }
 
     void onMapDrag(float dx_px, float dy_px) override {
-        render::panMapView(&m_map_view, dx_px, dy_px, m_birds_eye_fit.pixels_per_mm,
+        render::panMapView(&m_map_view, dx_px, dy_px, birdsEyeFit().pixels_per_mm,
                            m_map->width_m * 500.0, m_map->depth_m * 500.0);
     }
 
     void resetMapView() override { m_map_view = render::MapViewState{}; }
+
+    /// \brief The whole-map fit the last frame drew with: m_birds_eye_fit, or
+    ///   m_birds_eye_fit_unreserved while connecting.
+    [[nodiscard]] BirdsEyeCamera const& birdsEyeFit() const {
+        return m_birds_eye_fit_reserves_funnel ? m_birds_eye_fit : m_birds_eye_fit_unreserved;
+    }
 
     void onSliceChanged(Slice const& slice) override {
         m_min_ppm = minPixelsPerMm(*m_map, slice, m_width);
@@ -203,7 +212,8 @@ class Renderer2d final : public Renderer {
         // Re-derived every frame from the whole-map fit and the current zoom/pan state, so both
         // drawSpawnMarkers and drawBirdsEyeView below (and the NEXT call to pickSpawnWorld) agree
         // on the exact same camera (render/renderer_api.hpp's one-frame-lag contract).
-        m_birds_eye = applyMapView(m_birds_eye_fit, m_map_view);
+        m_birds_eye_fit_reserves_funnel = hud.app_mode != AppMode::k_connecting;
+        m_birds_eye = applyMapView(birdsEyeFit(), m_map_view);
         PlayerState const& snapshot = s.ego;
         bool const playing = sceneShowsWorldState(s);
         SDL_FColor const player_effect_color = toFColor(s.ego_colors.effect);
@@ -233,15 +243,17 @@ class Renderer2d final : public Renderer {
         // camera to narrow it by (renderer3d_impl.cpp does); world_hud is the minimap's own gate,
         // wider than gameplay_hud (a free-flying spectator has no body yet still watches the
         // world). `hud` is `const&`, so a local copy carries them in. All three are additionally
-        // ANDed with `!hud.modal_open`: with a modal window up (settings/loadout/connecting), the
-        // gameplay HUD hides under it rather than draw through it (see HudState::modal_open's own
-        // doc).
+        // ANDed with `!hudOverlaysHidden(hud)`: with a modal window up (settings/loadout/
+        // connecting), the gameplay HUD hides under it rather than draw through it, and an
+        // overlay-free picture (HudState::overlays_hidden) draws none of it.
+        bool const overlays_hidden = hudOverlaysHidden(hud);
         HudState hud_for_layout = hud;
         hud_for_layout.gameplay_hud =
-            !hud.modal_open && playing && (s.ego_has_body || s.follow_active);
-        hud_for_layout.aim_hud = !hud.modal_open && playing && s.ego_has_body;
-        hud_for_layout.crosshair_hud = hud_for_layout.aim_hud;
-        hud_for_layout.world_hud = !hud.modal_open && playing;
+            !overlays_hidden && playing && (s.ego_has_body || s.follow_active);
+        render::AimHudGates const aim_gates = render::aimHudGates2d(s, overlays_hidden, playing);
+        hud_for_layout.aim_hud = aim_gates.aim_hud;
+        hud_for_layout.crosshair_hud = aim_gates.crosshair_hud;
+        hud_for_layout.world_hud = !overlays_hidden && playing;
         hud_for_layout.slice_view = true;
         hud_for_layout.crosshair_anchor_override =
             render::HudPoint{.x = s.mouse_x / m_ui.scale, .y = s.mouse_y / m_ui.scale};
@@ -287,8 +299,7 @@ class Renderer2d final : public Renderer {
                              s.ego_has_body, mmD(snapshot.live.body.position.x),
                              mmD(snapshot.live.body.position.y),
                              render::boundsGridDrawDistanceMm(s.bounds_grid_distance_m));
-            drawStructureSlices(m_renderer, m_camera, m_map->structures, s.slice,
-                                k_structure_slice_fill, k_structure_slice_outline);
+            drawStyledStructureSlices(m_renderer, m_camera, m_map->structures, s.slice);
             drawDeployableSlices(m_renderer, m_camera, s.deployables, s.slice,
                                  tickFromNanos(s.pose_ns), s, palette);
             drawRubberPatches(m_renderer, m_camera, s.slice, s.rubber_patches, s.pose_ns);
@@ -493,6 +504,7 @@ class Renderer2d final : public Renderer {
     ///   map.
     void buildOverviewStage(GameMap const& map) {
         m_birds_eye_fit = makeBirdsEyeCamera(map, m_width, m_height, m_ui.scale);
+        m_birds_eye_fit_unreserved = makeBirdsEyeCamera(map, m_width, m_height, m_ui.scale, false);
         m_birds_eye = m_birds_eye_fit;
         m_min_ppm = minPixelsPerMm(map, Slice{}, m_width);
         // Zones are static map data: tessellated once per map (the same build the 3D path drapes
@@ -515,8 +527,10 @@ class Renderer2d final : public Renderer {
     int m_height = 0;
     render::UiViewport m_ui;  // the logical UI viewport of the m_width x m_height drawable
     Camera m_camera;
-    BirdsEyeCamera m_birds_eye_fit;  // the whole-map fit, built once per map
-    BirdsEyeCamera m_birds_eye;  // applyMapView(m_birds_eye_fit, m_map_view), refreshed per frame
+    BirdsEyeCamera m_birds_eye_fit;               // the whole-map fit, built once per map
+    BirdsEyeCamera m_birds_eye_fit_unreserved;    // the same fit with no funnel column reserved
+    bool m_birds_eye_fit_reserves_funnel = true;  // false while connecting (no funnel column)
+    BirdsEyeCamera m_birds_eye;  // applyMapView(birdsEyeFit(), m_map_view), refreshed per frame
     render::MapViewState m_map_view;
     double m_min_ppm = 0.0;
     std::vector<render3d::SpawnZoneFill> m_spawn_zone_fills;

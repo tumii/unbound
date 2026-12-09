@@ -32,6 +32,7 @@
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm.hpp"
+#include "unbound/game/arm_item.hpp"
 #include "unbound/game/deployable.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/deployable.hpp"
@@ -191,6 +192,36 @@ TEST(ArmMotionTest, GrappleCooldownReadsTheGrapplesOwnFireCooldownNotTheArmThrow
     ArmMotion const past_swing_motion = armMotion(past_swing);
     EXPECT_EQ(past_swing_motion.phase, ArmPhase::k_return);
     EXPECT_NEAR(past_swing_motion.progress, 0.0, 1e-9);
+}
+
+// "isOvercharged(state) with an item other than k_grapple and k_weapon -> k_idle": no windup,
+// swing or return plays while overcharge refuses the release; the grapple keeps its phases.
+TEST(ArmMotionTest, OverchargeKeepsAThrowableArmIdleButNotTheGrapple) {
+    for (ArmItem const item : {ArmItem::k_grenade, ArmItem::k_protector_turret,
+                               ArmItem::k_marker_turret, ArmItem::k_flag}) {
+        SCOPED_TRACE(::testing::Message() << "item " << static_cast<int>(item));
+        PlayerState charging;
+        charging.live.arm.item = item;
+        charging.live.arm.charge_ns = toNanos(k_arm_spinup_ns) / 2 * ns;
+        PlayerState swinging;
+        swinging.live.arm.item = item;
+        swinging.live.arm.cooldown_remaining = armFireCooldownNs(item);
+        PlayerState returning;
+        returning.live.arm.item = item;
+        returning.live.arm.cooldown_remaining = armFireCooldownNs(item) - k_arm_throw_swing_ns;
+        for (PlayerState state : {charging, swinging, returning}) {
+            ASSERT_NE(armMotion(state).phase, ArmPhase::k_idle) << "test setup: not overcharged";
+            state.live.vitals.overcharge_remaining_ns = 1 * ns;
+            ArmMotion const motion = armMotion(state);
+            EXPECT_EQ(motion.phase, ArmPhase::k_idle);
+            EXPECT_DOUBLE_EQ(motion.progress, 0.0);
+        }
+    }
+    PlayerState grapple;
+    grapple.live.arm.item = ArmItem::k_grapple;
+    grapple.live.arm.cooldown_remaining = weapon::describe(weapon::WeaponType::k_grapple).cooldown;
+    grapple.live.vitals.overcharge_remaining_ns = 1 * ns;
+    EXPECT_EQ(armMotion(grapple).phase, ArmPhase::k_throw);
 }
 
 // "charge wins if a cooldown is also positive."
@@ -1516,6 +1547,32 @@ TEST(ArmPoseRigTest, TheReleaseHandIsOnThrowOriginAcrossThePitchClasses) {
     }
 }
 
+// With the look along the aim and the zero motion, throwOrigin lies within the arm's whole
+// length l1 + l2 + l3 (800 mm) of the root at every whole-degree pitch and yaw quarter on every
+// suit, so the release reach always puts the hand on it.
+TEST(ArmPoseRigTest, ThrowOriginIsWithinTheArmsLengthOfTheRootAtEveryPitch) {
+    for (suit::SuitType const suit : k_suits) {
+        std::array<MilliMeterI32, 3> const& lengths = suitGeometry(suit).arm.segment_lengths;
+        Length const whole = MilliMeterF64{lengths[0] + lengths[1] + lengths[2]};
+        Length farthest = 0.0 * mm;
+        for (double const yaw : k_yaws_deg) {
+            for (int pitch = -89; pitch <= 89; ++pitch) {
+                PlayerState state = returning(suit, 0 * ns);
+                state.live.look.view_yaw = yawToQuantum(radians(yaw));
+                state.live.look.view_pitch = pitchToQuantum(radians(pitch));
+                Vec3<double> const aim = aimDirFromYawPitch(radians(yaw), radians(pitch));
+                ArmPose const pose = armPose(state, along(state, aim), k_now, {});
+                Length const d = magnitude(throwOrigin(state, aim) - pose.joint[0]);
+                farthest = std::max(farthest, d);
+                EXPECT_LT(d, whole)
+                    << static_cast<int>(suit) << " yaw " << yaw << " pitch " << pitch;
+            }
+        }
+        std::printf("[measured] suit %d farthest throwOrigin from the root %.1f mm\n",
+                    static_cast<int>(suit), farthest.numerical_value_in(mm));
+    }
+}
+
 // Over the swing the hand never moves away from the release point, at every yaw and pitch.
 TEST(ArmPoseRigTest, TheSwingNeverMovesTheHandAwayFromThrowOrigin) {
     for (suit::SuitType const suit : k_suits) {
@@ -1940,6 +1997,33 @@ TEST(HeldDeployableStateTest, IsThePlacedKindAtFullHitPointsOnTheHoldersTeam) {
                 case DeployableKind::k_box:
                     ADD_FAILURE() << "no arm item places a box";
                     break;
+            }
+        }
+    }
+}
+
+// `aim_yaw`/`aim_pitch` are the quantized yaw and pitch of the held pose's `forward`, on aims off
+// the world axes.
+TEST(HeldDeployableStateTest, AimYawAndPitchAreTheHeldPosesForwardQuantized) {
+    for (Vec3<double> const& aim :
+         {normalized(Vec3<double>{1.0, 0.6, 0.3}), normalized(Vec3<double>{-0.4, 1.0, -0.5})}) {
+        for (suit::SuitType const suit : k_suits) {
+            for (ArmLoad const& load : k_placing) {
+                if (!carries(suit, load)) continue;
+                PlayerState state = loaded(suit, load);
+                state.live.arm.charge_ns = k_arm_spinup_ns;
+                std::optional<DeployableState> const held =
+                    heldDeployableState(state, along(state, aim), k_now);
+                std::optional<WeaponBoxPose> const pose =
+                    heldPlaceablePose(state, along(state, aim), k_now);
+                ASSERT_TRUE(held.has_value()) << static_cast<int>(load.item);
+                ASSERT_TRUE(pose.has_value()) << static_cast<int>(load.item);
+                Vec3<double> const f = pose->forward;
+                EXPECT_EQ(held->live.aim_yaw, yawToQuantum(std::atan2(f.y, f.x)))
+                    << static_cast<int>(suit) << " item " << static_cast<int>(load.item);
+                EXPECT_EQ(held->live.aim_pitch,
+                          pitchToQuantum(std::atan2(f.z, std::hypot(f.x, f.y))))
+                    << static_cast<int>(suit) << " item " << static_cast<int>(load.item);
             }
         }
     }
