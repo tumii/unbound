@@ -281,6 +281,7 @@ std::vector<FieldDescriptor> spectatorElementFieldDescriptors() {
     return fields;
 }
 
+// ISSUE 26-09-07-15 Config panel page: advanced-key list kept in three places
 // The keys both editors show only behind their "advanced options" tick:
 // fine-tuning and bookkeeping a player rarely touches. Keep in step with the list in
 // FieldDescriptor::advanced's comment (game_config_fields.hpp).

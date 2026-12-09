@@ -76,7 +76,10 @@ struct ModelRenderResult {
 //                                 An `advanced options` checkbox with id `advanced-toggle`
 //                                 ends the sub-tab row; rows of fields whose schema entry has
 //                                 "advanced":true carry the class `advanced` and show only while
-//                                 it is ticked (they stay in the DOM either way); the tick
+//                                 it is ticked (they stay in the DOM either way: the page's CSS
+//                                 rule `.row.advanced { display:none; }` hides them and
+//                                 `body.show-advanced .row.advanced` shows them, the tick
+//                                 toggling the class `show-advanced` on `body`); the tick
 //                                 persists in the browser's localStorage key `unbound.advanced`
 //                                 ('1' on, '0' off, absent = off) and is never a config value.
 //                                 Navigation: a top bar `topbar` holds, in this order, the
@@ -148,6 +151,7 @@ struct ModelRenderResult {
 //                                 follows its label `crosshair-zoom-label`. Model tab:
 //                                 `model-mesh-armor` is an <input type="checkbox">, ticked by
 //                                 default; ticked sends mesh_armor on, unticked off.
+//   GET  /favicon.ico            204 with an empty body (the page sets no icon)
 //   GET  /info                   (any query string ignored) the info page (embedded HTML,
 //                                 served as text/html;
 //                                 charset=utf-8): pages `page-<name>` for home (the logo's
@@ -215,7 +219,8 @@ struct ModelRenderResult {
 //                                dropdown offers "maps/<stem>.ubdmap" for each.
 //   GET  /crosshairs               JSON array of discovered crosshair names (default first)
 //   GET  /crosshairs/<name>        that crosshair file's raw text; 404 on an invalid name or
-//                                 an absent file
+//                                 an absent file, except an absent "default", which answers
+//                                 defaultCrosshairFileText() (the text ensureConfigDir seeds)
 //   POST /crosshairs/<name>        write the body verbatim as configs/<name>.crosshair.cfg;
 //                                 404 on an invalid name; 403 for "default" (read-only, nothing
 //                                 written); else "saved <path>" plus one
@@ -233,6 +238,11 @@ struct ModelRenderResult {
 //                                 "default_loadout":{"melee","weapon_1".."weapon_4","arm_item",
 //                                 "grenade_chassis","grenade_payload","arm_weapon"} (the
 //                                 suit default's loadout tokens, app::loadoutTokens)}…],
+//                                 "categories":[{"token","rank","pips"}…] (the capacity
+//                                 classes sidearm, small, medium, large in that order: "token"
+//                                 as in "capacity" and a weapon's "category", "rank" 0..3 the
+//                                 class order capacityHolds ranks by, "pips"
+//                                 `capacityPipCount`),
 //                                 "weapons":[{"token","name","category","profile","dps",
 //                                 "splash_dps","hits_to_kill","refill_s","shot_damage",
 //                                 "knockback_ns","rate","speed_kph","splash_m",
