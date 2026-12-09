@@ -21,10 +21,10 @@ def literal(text):
 
 
 def write_expected_note(path, note):
-    """Writes the test header declaring `kExpectedBuildNote`, the note as a string literal."""
+    """Writes the test header declaring `k_expected_build_note`, the note as a string literal."""
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write("#pragma once\n\n#include <string_view>\n\nnamespace unbound::app {\n\n")
-        f.write("inline constexpr std::string_view kExpectedBuildNote = %s;\n\n" % literal(note))
+        f.write("inline constexpr std::string_view k_expected_build_note = %s;\n\n" % literal(note))
         f.write("}  // namespace unbound::app\n")
 
 
