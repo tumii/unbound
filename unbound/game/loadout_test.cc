@@ -22,33 +22,30 @@
 namespace unbound {
 namespace {
 
-// --- suitHasSlot / suit::weaponPositionCount: light two
-// positions, medium three, heavy four. ---
+// --- suitHasSlot / suit::weaponPositionCount: relations to the suit table ---
 
-TEST(SuitHasSlotTest, LightHasMeleeAndTwoWeaponPositionsOnly) {
-    EXPECT_TRUE(suitHasSlot(suit::SuitType::k_light, InventorySlot::k_melee));
-    EXPECT_TRUE(suitHasSlot(suit::SuitType::k_light, InventorySlot::k_weapon_1));
-    EXPECT_TRUE(suitHasSlot(suit::SuitType::k_light, InventorySlot::k_weapon_2));
-    EXPECT_FALSE(suitHasSlot(suit::SuitType::k_light, InventorySlot::k_weapon_3));
-    EXPECT_FALSE(suitHasSlot(suit::SuitType::k_light, InventorySlot::k_weapon_4));
-    EXPECT_EQ(suit::weaponPositionCount(suit::SuitType::k_light), 2);
-}
-
-TEST(SuitHasSlotTest, MediumAddsAThirdWeaponPositionOnly) {
-    EXPECT_TRUE(suitHasSlot(suit::SuitType::k_medium, InventorySlot::k_melee));
-    EXPECT_TRUE(suitHasSlot(suit::SuitType::k_medium, InventorySlot::k_weapon_1));
-    EXPECT_TRUE(suitHasSlot(suit::SuitType::k_medium, InventorySlot::k_weapon_2));
-    EXPECT_TRUE(suitHasSlot(suit::SuitType::k_medium, InventorySlot::k_weapon_3));
-    EXPECT_FALSE(suitHasSlot(suit::SuitType::k_medium, InventorySlot::k_weapon_4));
-    EXPECT_EQ(suit::weaponPositionCount(suit::SuitType::k_medium), 3);
-}
-
-TEST(SuitHasSlotTest, HeavyHasAllFiveSlots) {
-    for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
-        EXPECT_TRUE(suitHasSlot(suit::SuitType::k_heavy, static_cast<InventorySlot>(i)))
-            << "slot index " << i;
+TEST(SuitHasSlotTest, MeleeAndArmAlwaysAndTheLowestWeaponPositionsUpToTheSuitsCount) {
+    for (suit::SuitDescription const& row : suit::k_suits) {
+        suit::SuitType const t = row.type;
+        int const positions = suit::weaponPositionCount(t);
+        EXPECT_EQ(positions, row.capacity.sidearm + row.capacity.small + row.capacity.medium +
+                                 row.capacity.large)
+            << row.name;
+        EXPECT_TRUE(suitHasSlot(t, InventorySlot::k_melee)) << row.name;
+        EXPECT_TRUE(suitHasSlot(t, InventorySlot::k_arm)) << row.name;
+        for (int n = 1; n <= 4; ++n) {
+            auto const slot =
+                static_cast<InventorySlot>(static_cast<int>(InventorySlot::k_weapon_1) + n - 1);
+            EXPECT_EQ(suitHasSlot(t, slot), n <= positions) << row.name << " position " << n;
+        }
     }
-    EXPECT_EQ(suit::weaponPositionCount(suit::SuitType::k_heavy), 4);
+}
+
+TEST(SuitHasSlotTest, WeaponPositionsStrictlyIncreaseFromLightToMediumToHeavy) {
+    EXPECT_LT(suit::weaponPositionCount(suit::SuitType::k_light),
+              suit::weaponPositionCount(suit::SuitType::k_medium));
+    EXPECT_LT(suit::weaponPositionCount(suit::SuitType::k_medium),
+              suit::weaponPositionCount(suit::SuitType::k_heavy));
 }
 
 // --- capacityHolds ---

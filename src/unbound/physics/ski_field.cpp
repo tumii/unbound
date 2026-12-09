@@ -114,11 +114,10 @@ SkiSurface skiSurfaceWithin(GameMap const& map, SolidSet solids, Vec3<Length> co
     }
 
     if (candidates.empty()) return SkiSurface{};
-    SkiCandidate const* best = &candidates.front();
-    for (SkiCandidate const& candidate : candidates) {
-        if (beats(candidate, *best, up)) best = &candidate;
-    }
-    return best->surface;
+    return std::ranges::min_element(
+               candidates,
+               [&up](SkiCandidate const& a, SkiCandidate const& b) { return beats(a, b, up); })
+        ->surface;
 }
 
 bool isSkiLockFace(Vec3<double> const& normal, Vec3<double> const& up) {

@@ -11,7 +11,6 @@
 #include <cstdint>
 #include <numbers>
 
-#include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/entity.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/kinematics/tuning.hpp"
@@ -26,33 +25,28 @@ using namespace mp_units::si::unit_symbols;
 constexpr std::array<suit::SuitType, 3> k_all_suits{
     suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
 
-// Stiction is global (constants.hpp), not a suit property -- but still worth pinning against the
-// original ego's values here.
-// ISSUE 26-09-04-01 Physics tests pin literals no header promises
-TEST(StictionConstantsTest, MatchOriginalEgoConstantsExactly) {
-    EXPECT_QUANTITY_EQ(3000.0 * mm / s, k_stiction_speed);
-    EXPECT_QUANTITY_EQ(20000.0 * mm / (s * s), k_stiction_max_decel);
+// thrustAccel is the suit row's thrust over its mass (N/kg is m/s^2): a relation to the table.
+TEST(SuitTest, ThrustAccelIsTheRowsThrustOverItsMassForEverySuit) {
+    for (suit::SuitType const t : k_all_suits) {
+        suit::SuitDescription const& row = suit::describe(t);
+        EXPECT_QUANTITY_NEAR(thrustAccel(t),
+                             row.thruster_count * k_thruster_force_newtons_per_unit /
+                                 row.mass.numerical_value_in(kg) * (m / (s * s)),
+                             1e-9 * m / (s * s))
+            << suit::displayName(t);
+    }
 }
 
-// Heavier suits get *less* acceleration per kg despite more thrusters,
-// since mass grows faster (7x) than thruster count (4x) -- a confirmed,
-// intentional design choice.
-TEST(SuitTest, ThrustAccelDecreasesWithSuitWeight) {
-    EXPECT_GT(thrustAccel(suit::SuitType::k_light), thrustAccel(suit::SuitType::k_medium));
-    EXPECT_GT(thrustAccel(suit::SuitType::k_medium), thrustAccel(suit::SuitType::k_heavy));
-}
-
-// Despite differing drag, the derived ground friction should still let
-// every suit cap out around the same ~10 m/s run top speed (drag's
-// contribution at that speed is deliberately small) -- the payoff of
-// deriving groundFrictionCoeff() per-suit instead of copying one suit's
-// number to the others.
-TEST(SuitTest, GroundFrictionCoeffStaysCloseAcrossSuitsDespiteDifferingDrag) {
-    PerSecondF64 const light = groundFrictionCoeff(suit::SuitType::k_light);
-    PerSecondF64 const medium = groundFrictionCoeff(suit::SuitType::k_medium);
-    PerSecondF64 const heavy = groundFrictionCoeff(suit::SuitType::k_heavy);
-    EXPECT_QUANTITY_NEAR(light, medium, 0.1 / s);
-    EXPECT_QUANTITY_NEAR(medium, heavy, 0.1 / s);
+// groundFrictionCoeff is the rate at which friction alone caps a flat run at k_run_top_speed: at
+// that speed friction and the suit's own air drag together take off exactly k_run_accel.
+TEST(SuitTest, GroundFrictionCoeffCapsAFlatRunAtTheRunTopSpeedForEverySuit) {
+    for (suit::SuitType const t : k_all_suits) {
+        Acceleration const friction = groundFrictionCoeff(t) * k_run_top_speed;
+        Acceleration const drag =
+            suit::airDrag(suit::describe(t)) * k_run_top_speed * k_run_top_speed;
+        EXPECT_QUANTITY_NEAR(friction + drag, k_run_accel, 1e-6 * mm / (s * s))
+            << suit::displayName(t);
+    }
 }
 
 // dashImpulse is k_dash_jet_efficiency times the velocity

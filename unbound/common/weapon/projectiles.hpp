@@ -100,7 +100,7 @@ inline constexpr std::array k_projectiles = std::to_array<ProjectileDescription>
          .air_drag = 1e-3 / mm,
          .affected_by_gravity = false,
          .midair = true},
-        // ISSUE 26-09-20-20 Mortar shell self-splash question and unarmed per-tick hits
+        // ISSUE 26-09-20-20 Mortar shell self-splash question
         {//
          .type = ProjectileType::k_mortar_shell,
          .name = "mortar",

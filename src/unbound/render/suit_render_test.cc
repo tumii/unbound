@@ -9,6 +9,7 @@
 
 #include "src/unbound/render/visuals.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/suit/suits.hpp"
 
 // Pure geometry derivation for the spawn ghost shell: the radius/center must come
 // from the suit's own capsule table, never a hardcoded number. These tests
@@ -17,6 +18,8 @@
 
 namespace unbound::render {
 namespace {
+
+using namespace mp_units::si::unit_symbols;
 
 // A capsule's tightest bounding sphere, computed independently of
 // capsuleCenterUpMm's implementation: half the straight section plus the cap
@@ -34,13 +37,16 @@ TEST(SuitRenderTest, CapsuleCenterUpMatchesEachSuitsOwnTable) {
     }
 }
 
-// Regression pin on the suit table's current numbers (unbound/common/suit/suits.hpp): a
-// silent table change should be visible here, not just in a wrong-looking
-// bubble in the field.
-TEST(SuitRenderTest, CapsuleCenterUpKnownValues) {
-    EXPECT_DOUBLE_EQ(capsuleCenterUpMm(unbound::suit::SuitType::k_light), 900.0);
-    EXPECT_DOUBLE_EQ(capsuleCenterUpMm(unbound::suit::SuitType::k_medium), 1000.0);
-    EXPECT_DOUBLE_EQ(capsuleCenterUpMm(unbound::suit::SuitType::k_heavy), 1100.0);
+// The capsule's centre sits half the suit row's height above the feet
+// (unbound/common/suit/suits.hpp).
+TEST(SuitRenderTest, CapsuleCenterUpIsHalfTheSuitsHeight) {
+    for (unbound::suit::SuitType const suit :
+         {unbound::suit::SuitType::k_light, unbound::suit::SuitType::k_medium,
+          unbound::suit::SuitType::k_heavy}) {
+        double const height_mm =
+            static_cast<double>(unbound::suit::describe(suit).height.numerical_value_in(mm));
+        EXPECT_NEAR(capsuleCenterUpMm(suit), height_mm / 2.0, 1e-6);
+    }
 }
 
 TEST(SuitRenderTest, GhostShellRadiusIsCenterUpTimesMargin) {

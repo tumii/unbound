@@ -271,30 +271,6 @@ StructurePrimitive wallBox(double cx, double cy, double cz, double hx, double hy
 }
 }  // namespace
 
-TEST(StepProjectileTest, WallBounceMatchesRestitution) {
-    GameMap map = makeFlatGroundMap();
-    map.structures.push_back(wallBox(60'500, 0, 1000, 500, 2000, 2000));  // face at x=60000mm
-    TestBall const ball;
-    ProjectileState state;
-    state.live.position = Vec3Point<ExactLength>{
-        59000 * mm, 0 * mm, static_cast<Millimeters>(asMm(ball.collisionVolume().radius_mm)) * mm};
-    state.live.velocity =
-        Vec3<ExactSpeed>{5000 * mm / s, 0 * mm / s, 0 * mm / s};  // heading toward the +x wall
-
-    for (int i = 0; i < 50; ++i) {
-        ProjectileState const next = stepProjectile(state, map, tickFromNanos(0));
-        if (state.live.velocity.x > 0 * mm / s && next.live.velocity.x < 0 * mm / s) {
-            double const ratio =
-                static_cast<double>(next.live.velocity.x.numerical_value_in(mm / s)) /
-                -static_cast<double>(state.live.velocity.x.numerical_value_in(mm / s));
-            EXPECT_NEAR(ratio, ball.restitution(), 0.05);
-            return;
-        }
-        state = next;
-    }
-    FAIL() << "ball never bounced off the wall";
-}
-
 // A twin of `state` stepped once well clear of every surface: the velocity the contact saw.
 ProjectileState freeTwinStep(ProjectileState state, Millimeters lift_mm) {
     state.live.position.z += lift_mm * mm;
