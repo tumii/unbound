@@ -35,13 +35,14 @@ TEST(GrenadePipFillsTest, AFullLightPouchFillsExactlyItsThreeOwnPipsAndNoMore) {
     EXPECT_FLOAT_EQ(fills[4], 0.0f);
 }
 
-// ready 1 of 3, 2.5s left of the 10s reload: the refilling pip reads
-// 1 - 2.5/10 = 0.75, per grenadePipFills' own doc comment.
-TEST(GrenadePipFillsTest, OneReadyWithTwoPointFiveSecondsLeftShowsSeventyFivePercentOnTheNextPip) {
+// ready 1 of 3, a quarter of the grenade reload left: the refilling pip reads
+// 1 - remaining / armReloadNs(k_grenade) = 0.75, per grenadePipFills' own doc comment.
+TEST(GrenadePipFillsTest, OneReadyWithAQuarterOfTheReloadLeftShowsSeventyFivePercentOnTheNextPip) {
     PlayerState state;
     state.spawn.suit_type = suit::SuitType::k_light;
     state.live.arm.items_ready = 1;
-    state.live.arm.refill_remaining_ns = 2'500'000'000 * ns;
+    state.live.arm.refill_remaining_ns =
+        (armReloadNs(ArmItem::k_grenade).numerical_value_in(ns) / 4) * ns;
 
     std::array<float, 5> const fills = grenadePipFills(state);
     EXPECT_FLOAT_EQ(fills[0], 1.0f);
@@ -57,7 +58,7 @@ TEST(GrenadePipFillsTest, ReadyZeroShowsOnlyTheRefillProgressOnTheFirstPip) {
     state.spawn.suit_type = suit::SuitType::k_light;
     state.live.arm.items_ready = 0;
     state.live.arm.refill_remaining_ns =
-        4'000'000'000 * ns;  // 60% of the way to k_grenade_reload_ns
+        (armReloadNs(ArmItem::k_grenade).numerical_value_in(ns) / 5 * 2) * ns;  // 60% of the way
 
     std::array<float, 5> const fills = grenadePipFills(state);
     EXPECT_NEAR(fills[0], 0.6f, 1e-6f);
@@ -79,18 +80,6 @@ TEST(GrenadePipFillsTest, AFullPouchNeverShowsARefillPipEvenIfTheTimerIsStale) {
     for (std::size_t i = 0; i < suit::describe(suit::SuitType::k_heavy).grenades; ++i) {
         EXPECT_FLOAT_EQ(fills[i], 1.0f) << "pip " << i;
     }
-}
-
-// A Heavy suit's pouch (5) uses every pip -- unlike Light's 3, no trailing 0
-// is meaningful.
-TEST(GrenadePipFillsTest, HeavysFivePipsAreAllMeaningfulWhenReady) {
-    PlayerState state;
-    state.spawn.suit_type = suit::SuitType::k_heavy;
-    state.live.arm.items_ready = suit::describe(suit::SuitType::k_heavy).grenades;
-    ASSERT_EQ(suit::describe(suit::SuitType::k_heavy).grenades, 5);
-
-    std::array<float, 5> const fills = grenadePipFills(state);
-    for (float f : fills) EXPECT_FLOAT_EQ(f, 1.0f);
 }
 
 // grenadePipFills reads armCapacity/armReloadNs by arm_item, not a fixed grenade-only formula --

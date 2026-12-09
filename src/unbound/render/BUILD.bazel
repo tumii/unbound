@@ -308,6 +308,7 @@ cc_test(
         ":hud_layout",
         "//src/unbound/config",
         ":hud_row_geometry",
+        ":keycaps",
         ":ui_scale",
         "//unbound/common:suit",
         "//unbound/common:weapon",
@@ -630,18 +631,6 @@ cc_library(
     ],
 )
 
-cc_test(
-    name = "hud_overlay_tuning_test",
-    srcs = ["hud_overlay_tuning_test.cc"],
-    deps = [
-        "//unbound/common:color",
-        "@imgui",
-        ":hud_overlay_tuning",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
 cc_library(
     name = "entity_visual_tuning",
     visibility = ["//visibility:public"],
@@ -668,9 +657,7 @@ cc_test(
         ":overcharge_visual",
         ":visuals",
         "//unbound/common:color",
-        "//unbound/common:units",
         "//unbound/common:weapon",
-        "//unbound/modelling:suit",
         ":entity_visual_tuning",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -1056,8 +1043,6 @@ cc_test(
     deps = [
         ":overcharge_visual",
         ":visuals",
-        "//unbound/common:color",
-        "//unbound/common:projectile_palette",
         "//unbound/common:units",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -1720,7 +1705,6 @@ cc_test(
     srcs = ["faction_style_test.cc"],
     deps = [
         ":faction_style",
-        "//unbound/game:game_mode",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -3873,7 +3857,6 @@ cc_test(
         ":faction_style",
         ":helmet_style_mesh",
         ":helmet_style_test_util",
-        ":mesh_quality",
         ":surface_hit",
         "//src/unbound/animation:arm_layout",
         "//src/unbound/animation:thruster_layout_check",

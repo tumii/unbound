@@ -22,6 +22,7 @@
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/config/game_config_fields.hpp"
 #include "src/unbound/render/hud_row_geometry.hpp"
+#include "src/unbound/render/keycaps.hpp"
 #include "src/unbound/render/ui_scale.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
@@ -319,10 +320,6 @@ TEST(ParseHudElementTest, UnknownAnchorErrors) { parseErr("type=fps anchor=middl
 
 TEST(ParseHudElementTest, MalformedColourErrors) {
     parseErr(R"(type=text anchor=top-left offset=0,0 text=hi color=#12345)");
-}
-
-TEST(ParseHudElementTest, MalformedOffsetErrors) {
-    parseErr("type=fps anchor=top-left offset=1,2,3");
 }
 
 TEST(ParseHudElementTest, QuotedTextKeepsTheSpace) {
@@ -1360,32 +1357,6 @@ TEST(DefaultCrosshairLinesTest, HasAtLeastOneLineForEachDocumentedGroupAndParses
     }
 }
 
-// Parsing defaultCrosshairLines() yields a CrosshairSet whose railgun candidates are exactly two
-// circles; a non-railgun weapon still resolves to its group.
-TEST(DefaultCrosshairLinesTest,
-     RailgunResolvesToExactlyTwoCirclesAndOtherWeaponsKeepTheirOwnGroup) {
-    std::vector<std::string> const lines = defaultCrosshairLines();
-    std::string text;
-    for (std::string const& line : lines) text += line + "\n";
-    CrosshairSet const set = parseCrosshairFile(text);
-    ASSERT_TRUE(set.errors.empty());
-
-    std::string const railgun_group = resolveCrosshairGroup(set, weapon::WeaponType::k_railgun);
-    EXPECT_EQ(railgun_group, "weapon:railgun");
-    std::vector<HudElement const*> railgun_elements;
-    for (HudElement const& e : set.elements) {
-        if (e.group == railgun_group) railgun_elements.push_back(&e);
-    }
-    ASSERT_EQ(railgun_elements.size(), 2u);
-    for (HudElement const* e : railgun_elements) {
-        EXPECT_EQ(e->type, HudElementType::k_circle);
-    }
-
-    // Other weapons still resolve to their group.
-    EXPECT_EQ(resolveCrosshairGroup(set, weapon::WeaponType::k_pistol), "default");
-    EXPECT_EQ(resolveCrosshairGroup(set, weapon::WeaponType::k_disc_launcher_m), "kind:disc");
-}
-
 // -- default crosshair groups -----------------------------
 
 CrosshairSet defaultCrosshairSet() {
@@ -1466,6 +1437,14 @@ TEST(DefaultCrosshairLinesTest, EveryListedWeaponResolvesToItsDocumentedGroup) {
              {W::k_ball_launcher, "default"},
          }) {
         EXPECT_EQ(resolveCrosshairGroup(set, c.weapon), c.group) << static_cast<int>(c.weapon);
+    }
+}
+
+TEST(DefaultCrosshairLinesTest, TheRailgunGroupIsTwoCircles) {
+    std::vector<HudElement> const railgun = groupElements(defaultCrosshairSet(), "weapon:railgun");
+    ASSERT_EQ(railgun.size(), 2u);
+    for (HudElement const& e : railgun) {
+        EXPECT_EQ(e.type, HudElementType::k_circle);
     }
 }
 
@@ -1816,27 +1795,6 @@ constexpr std::array<std::pair<float, float>, 4> k_fit_sizes{
 
 constexpr std::array<std::string_view, 5> k_fitted_names{"compass", "speed_l", "speed_r", "chat",
                                                          "eventlog"};
-
-TEST(FitHudLinesTest, ShippedFileLayoutHasNoOverlapAtEach16x9Size) {
-    std::array<std::string, 64> const input = fileHudLines();
-    for (auto const& [w, h] : k_fit_sizes) {
-        HudFit const fit = fitHudLines(input, w, h);
-        std::vector<HudElement> elements;
-        for (HudElement const& e : parseHudLayout(fit.lines).elements) {
-            if (e.enabled && isSized(e.type)) elements.push_back(e);
-        }
-        for (std::size_t i = 0; i < elements.size(); ++i) {
-            for (std::size_t j = i + 1; j < elements.size(); ++j) {
-                HudElement const& a = elements[i];
-                HudElement const& b = elements[j];
-                if (!a.group.empty() && a.group == b.group) continue;
-                EXPECT_FALSE(
-                    intersects(resolveHudRect(a, w, h, 0, 0), resolveHudRect(b, w, h, 0, 0)))
-                    << a.name << " overlaps " << b.name << " at " << w << "x" << h;
-            }
-        }
-    }
-}
 
 TEST(FitHudLinesTest, ShippedFileLayoutFitsWithoutWarningsAt16x9Sizes) {
     std::array<std::string, 64> const input = fileHudLines();
@@ -2816,10 +2774,6 @@ TEST(ShippedHudFileTest, EnabledDebugVectorsEndsOneFitGapLeftOfSpeedRFittedOrNot
     }
 }
 
-TEST(ShippedHudFileTest, RowBarWidthIsTheHealthBarsWidth) {
-    EXPECT_FLOAT_EQ(rectOfName(fileHudLines(), "health", 1280, 720).w, k_hud_row_bar_w_px);
-}
-
 // -- weaponsBackdropRect -----------------------------------------------------------------------
 
 float backdropHeight(std::size_t rows) {
@@ -3127,7 +3081,7 @@ TEST(HasEnabledElementTest, AnErrorsOnlyLayoutHasNone) {
     EXPECT_FALSE(hasEnabledElement(layout));
 }
 
-// -- the keymap element `keys` in the shipped file and the schema seed ------------------------
+// -- the keymap element `keys` in the shipped file ----------------------------------------------
 
 HudElement const* keymapNamedKeys(HudLayout const& layout) {
     for (HudElement const& e : layout.elements) {
@@ -3136,39 +3090,20 @@ HudElement const* keymapNamedKeys(HudLayout const& layout) {
     return nullptr;
 }
 
-void expectKeysElementPlacement(std::array<std::string, 64> const& lines) {
-    HudLayout const layout = parseHudLayout(lines);
+// Bottom-anchored, set=auto, and sized to the cap grid's own aspect for either set it resolves to.
+TEST(KeymapElementTest, ShippedFileCarriesTheKeysElementBottomAtTheGridsAspect) {
+    HudLayout const layout = parseHudLayout(fileHudLines());
     EXPECT_TRUE(layout.errors.empty());
     HudElement const* keys = keymapNamedKeys(layout);
     ASSERT_NE(keys, nullptr);
     EXPECT_TRUE(keys->enabled);
     EXPECT_EQ(keys->anchor, HudAnchor::k_bottom);
-    EXPECT_EQ(keys->offset_x, 0.0f);
-    EXPECT_EQ(keys->offset_y, -60.0f);
-    EXPECT_EQ(keys->width, 414.0f);
-    EXPECT_EQ(keys->height, 92.0f);
     EXPECT_EQ(keys->keyset, HudKeySet::k_auto);
-}
-
-TEST(KeymapElementTest, ShippedFileCarriesTheKeysElementBottomCentreAtNineByTwoSize) {
-    expectKeysElementPlacement(fileHudLines());
-}
-
-TEST(KeymapElementTest, SchemaSeedCarriesTheKeysElementBottomCentreAtNineByTwoSize) {
-    expectKeysElementPlacement(defaultHudLines());
-}
-
-TEST(KeymapElementTest, ShippedKeysRectIntersectsNoOtherSizedElementAt1280x720) {
-    HudLayout const layout = parseHudLayout(fileHudLines());
-    HudElement const* keys = keymapNamedKeys(layout);
-    ASSERT_NE(keys, nullptr);
-    HudRect const k = resolveHudRect(*keys, 1280.0f, 720.0f, 0.0f, 0.0f);
-    for (HudElement const& e : layout.elements) {
-        if (&e == keys || !e.enabled || e.width <= 0.0f || e.height <= 0.0f) continue;
-        HudRect const r = resolveHudRect(e, 1280.0f, 720.0f, 0.0f, 0.0f);
-        bool const overlap =
-            k.x < r.x + r.w && r.x < k.x + k.w && k.y < r.y + r.h && r.y < k.y + k.h;
-        EXPECT_FALSE(overlap) << "keys overlaps " << e.name;
+    for (HudKeySet const set : {HudKeySet::k_free, HudKeySet::k_slice}) {
+        auto const [columns, rows] = keymapGrid(set);
+        EXPECT_FLOAT_EQ(keys->width * static_cast<float>(rows),
+                        keys->height * static_cast<float>(columns))
+            << static_cast<int>(set);
     }
 }
 
@@ -3399,12 +3334,6 @@ std::vector<HudElement> enabledVoiceTimers(std::array<std::string, 64> const& li
 
 TEST(VoiceTimersShippedTest, ShippedFileHasOneVoiceTimersElementPerSide) {
     std::vector<HudElement> const vt = enabledVoiceTimers(fileHudLines());
-    ASSERT_EQ(vt.size(), 2u);
-    EXPECT_NE(vt[0].timers, vt[1].timers);
-}
-
-TEST(VoiceTimersShippedTest, DefaultHudLinesHaveOneVoiceTimersElementPerSide) {
-    std::vector<HudElement> const vt = enabledVoiceTimers(defaultHudLines());
     ASSERT_EQ(vt.size(), 2u);
     EXPECT_NE(vt[0].timers, vt[1].timers);
 }

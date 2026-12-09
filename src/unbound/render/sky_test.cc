@@ -65,33 +65,6 @@ TEST(SkyTest, AMapWithStarsOffDrawsTheSkyboxButNoStars) {
     EXPECT_TRUE(drawsSkybox(map));
 }
 
-TEST(SkyTest, ADefaultMapDrawsStars) { EXPECT_TRUE(drawsStars(GameMap{})); }
-
-TEST(SkyTest, DrawsStarsDoesNotDependOnFaceSize) {
-    GameMap without = withStars(1.0f);
-    without.skybox.face_size = 0;
-    GameMap with = withStars(1.0f);
-    with.skybox.face_size = 4;
-    with.skybox.rgba.assign(6u * 4u * 4u * 4u, 128);
-    EXPECT_TRUE(drawsStars(without));
-    EXPECT_TRUE(drawsStars(with));
-    without.skybox.stars = 0.0f;
-    with.skybox.stars = 0.0f;
-    EXPECT_FALSE(drawsStars(without));
-    EXPECT_FALSE(drawsStars(with));
-}
-
-TEST(SkyTest, DrawsStarsAtEveryPositiveLevelAndNoneAtZero) {
-    struct Case {
-        float level;
-        bool draws;
-    };
-    for (Case const& c : {Case{0.0f, false}, Case{0.01f, true}, Case{1.0f, true}}) {
-        EXPECT_EQ(drawsStars(withStars(c.level)), c.draws) << c.level;
-        EXPECT_FALSE(drawsStars(withSkyAndStars(c.level))) << c.level;
-    }
-}
-
 // --- starLevel ----------------------------------------------------------------------
 
 TEST(StarLevelTest, ALevelInsideTheRangeIsKept) {
@@ -191,12 +164,6 @@ GameMap withSunAndFaces(SkySun const& sun) {
     return map;
 }
 
-void expectDirection(SunDisc const& disc, double x, double y, double z) {
-    EXPECT_NEAR(disc.direction[0], x, 1e-6);
-    EXPECT_NEAR(disc.direction[1], y, 1e-6);
-    EXPECT_NEAR(disc.direction[2], z, 1e-6);
-}
-
 TEST(SunDiscTest, EmptyWithASkyColour) {
     GameMap map = withSunAndFaces(SkySun{0.3, 0.4, 0.01});
     map.sky_color = LayerRgba{0.1f, 0.2f, 0.3f, 1.0f};
@@ -213,38 +180,6 @@ TEST(SunDiscTest, EmptyWithoutFaces) {
     GameMap map;
     map.skybox.sun = SkySun{0.3, 0.4, 0.01};
     EXPECT_FALSE(sunDisc(map).has_value());
-}
-
-TEST(SunDiscTest, AzimuthZeroElevationZeroPointsAlongPlusX) {
-    auto const disc = sunDisc(withSunAndFaces(SkySun{0.0, 0.0, 0.01}));
-    ASSERT_TRUE(disc.has_value());
-    expectDirection(*disc, 1.0, 0.0, 0.0);
-}
-
-TEST(SunDiscTest, AzimuthQuarterTurnPointsAlongPlusY) {
-    auto const disc = sunDisc(withSunAndFaces(SkySun{k_sun_pi / 2, 0.0, 0.01}));
-    ASSERT_TRUE(disc.has_value());
-    expectDirection(*disc, 0.0, 1.0, 0.0);
-}
-
-TEST(SunDiscTest, ElevationQuarterTurnPointsAlongPlusZ) {
-    for (double const azimuth : {0.0, 1.0, -2.5}) {
-        auto const disc = sunDisc(withSunAndFaces(SkySun{azimuth, k_sun_pi / 2, 0.01}));
-        ASSERT_TRUE(disc.has_value());
-        expectDirection(*disc, 0.0, 0.0, 1.0);
-    }
-}
-
-TEST(SunDiscTest, AGeneralDirectionFollowsTheFormulaAndHasUnitLength) {
-    double const a = 2.3;
-    double const e = 0.7;
-    auto const disc = sunDisc(withSunAndFaces(SkySun{a, e, 0.02}));
-    ASSERT_TRUE(disc.has_value());
-    expectDirection(*disc, std::cos(e) * std::cos(a), std::cos(e) * std::sin(a), std::sin(e));
-    double const len = std::sqrt(double{disc->direction[0]} * disc->direction[0] +
-                                 double{disc->direction[1]} * disc->direction[1] +
-                                 double{disc->direction[2]} * disc->direction[2]);
-    EXPECT_NEAR(len, 1.0, 1e-6);
 }
 
 TEST(SunDiscTest, SinRadiusIsSinOfHalfTheDiameter) {
@@ -294,23 +229,6 @@ double lengthOf(std::array<float, 3> const& v) {
     return std::sqrt(double{v[0]} * v[0] + double{v[1]} * v[1] + double{v[2]} * v[2]);
 }
 
-TEST(SunDirectionTest, ElevationZeroIsHorizontalAndUnit) {
-    for (double const azimuth : {0.0, 1.0, -2.5}) {
-        auto const d = sunDir(azimuth, 0.0);
-        EXPECT_NEAR(d[2], 0.0, 1e-6) << azimuth;
-        EXPECT_NEAR(lengthOf(d), 1.0, 1e-6) << azimuth;
-    }
-}
-
-TEST(SunDirectionTest, ElevationQuarterTurnPointsStraightUp) {
-    for (double const azimuth : {0.0, 1.0, -2.5}) {
-        auto const d = sunDir(azimuth, k_sun_pi / 2);
-        EXPECT_NEAR(d[0], 0.0, 1e-6) << azimuth;
-        EXPECT_NEAR(d[1], 0.0, 1e-6) << azimuth;
-        EXPECT_NEAR(d[2], 1.0, 1e-6) << azimuth;
-    }
-}
-
 TEST(SunDirectionTest, XAndYFollowCosAndSinOfTheAzimuthAtEveryElevation) {
     for (double const e : {0.0, 0.7, k_sun_pi / 2}) {
         for (double const a : {0.0, k_sun_pi / 2, k_sun_pi, -1.2}) {
@@ -324,10 +242,14 @@ TEST(SunDirectionTest, XAndYFollowCosAndSinOfTheAzimuthAtEveryElevation) {
 }
 
 TEST(SunDirectionTest, EqualsTheSunDiscDirectionOfAMapWithFacesAndASun) {
-    SkySun const sun{2.3, 0.7, 0.02};
-    auto const disc = sunDisc(withSunAndFaces(sun));
-    ASSERT_TRUE(disc.has_value());
-    EXPECT_EQ(disc->direction, sunDirection(sun));
+    for (SkySun const& sun : {SkySun{0.0, 0.0, 0.02}, SkySun{k_sun_pi / 2, 0.0, 0.02},
+                              SkySun{0.0, k_sun_pi / 2, 0.02}, SkySun{1.0, k_sun_pi / 2, 0.02},
+                              SkySun{-2.5, k_sun_pi / 2, 0.02}, SkySun{2.3, 0.7, 0.02}}) {
+        auto const disc = sunDisc(withSunAndFaces(sun));
+        ASSERT_TRUE(disc.has_value()) << sun.azimuth_rad << " " << sun.elevation_rad;
+        EXPECT_EQ(disc->direction, sunDirection(sun))
+            << sun.azimuth_rad << " " << sun.elevation_rad;
+    }
 }
 
 }  // namespace

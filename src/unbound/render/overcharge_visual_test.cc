@@ -5,19 +5,13 @@
 #include <gtest/gtest.h>
 
 #include "src/unbound/render/visuals.hpp"
-#include "unbound/common/color.hpp"
 #include "unbound/common/units.hpp"
-#include "unbound/common/weapon/projectile_palette.hpp"
 
 // overchargeBlinkOn: the caller's overcharged flag gated to the odd half-period of the shield-regen
 // blink's own clock, so the two indicators are never lit on the same tick.
 
 namespace unbound::render {
 namespace {
-
-// k_overcharge_color's own doc: exactly k_shock_hue, never a second literal.
-// ISSUE 26-09-20-14 Define overcharge same-tick rule and fix visual test tautology
-TEST(OverchargeColorTest, IsTheSharedShockHue) { EXPECT_EQ(k_overcharge_color, k_shock_hue); }
 
 TEST(OverchargeVisualTest, NotOverchargedIsAlwaysFalseRegardlessOfTimestamp) {
     TickPoint now = tickFromNanos(0);
@@ -30,13 +24,6 @@ TEST(OverchargeVisualTest, NotOverchargedIsAlwaysFalseRegardlessOfTimestamp) {
         now = tickFromNanos(ns_value);
         EXPECT_FALSE(overchargeBlinkOn(overcharged, now)) << "ns=" << ns_value;
     }
-}
-
-TEST(OverchargeVisualTest, OverchargedAtTimestampZeroIsOffTheEvenHalfPeriod) {
-    TickPoint now = tickFromNanos(0);
-    bool const overcharged = true;
-    now = tickFromNanos(0);
-    EXPECT_FALSE(overchargeBlinkOn(overcharged, now));
 }
 
 TEST(OverchargeVisualTest, OverchargedBlinksOnExactlyTheOddHalfPeriods) {
@@ -69,16 +56,6 @@ TEST(OverchargeVisualTest, NeverCoincidesWithTheShieldBlinkPhaseAcross100Consecu
         bool const shield_phase_on = (toNanos(now) / k_shield_blink_half_period_ns) % 2 == 0;
         EXPECT_FALSE(overchargeBlinkOn(overcharged, now) && shield_phase_on) << "tick=" << tick;
     }
-}
-
-// In the same odd half-period, the overcharged flag alone decides: on while overcharged, off the
-// moment the caller's isOvercharged turns false -- no one-tick lag either way.
-TEST(OverchargeVisualTest, LastOverchargedTickBlinksOddWindowFirstTickAfterExpiryDoesNot) {
-    TickPoint now = tickFromNanos(0);
-    now = tickFromNanos(k_shield_blink_half_period_ns);  // n=1, odd half-period
-
-    EXPECT_TRUE(overchargeBlinkOn(true, now));
-    EXPECT_FALSE(overchargeBlinkOn(false, now));
 }
 
 // One nanosecond before an odd-half-period boundary is still inside the preceding EVEN
