@@ -1165,6 +1165,7 @@ cc_binary(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/common:file_kinds",
         ":staged_load",
         "//src/unbound/shell:load_progress",
         "//src/unbound/session:command_rules",
@@ -1325,6 +1326,7 @@ cc_binary(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/common:file_kinds",
         ":cli_args",
         "//src/unbound/config:loadout_config",
         "//src/unbound/session:command_rules",
@@ -2565,6 +2567,7 @@ cc_test(
         "//maps:ubd_rabbit_hole",
     ],
     deps = [
+        "//unbound/common:file_kinds",
         "//src/unbound/config",
         "//src/unbound/net:messages",
         "//src/unbound/render:speed_unit",

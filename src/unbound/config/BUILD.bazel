@@ -19,7 +19,6 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
-        "//unbound/common:file_kinds",
         ":window_mode",
         "//unbound/game:bot_limit",
         "//unbound/game:game_mode",
@@ -67,6 +66,7 @@ cc_test(
     name = "game_config_test",
     srcs = ["game_config_test.cc"],
     deps = [
+        "//unbound/common:file_kinds",
         ":config",
         "//src/unbound/render:hud_layout",
         "//unbound/game:bot_limit",
@@ -86,6 +86,7 @@ cc_test(
         "//maps:all",
     ],
     deps = [
+        "//unbound/common:file_kinds",
         ":config",
         "//unbound/game:game_mode",
         "//unbound/game:rule_settings",
