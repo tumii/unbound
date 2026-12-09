@@ -108,12 +108,14 @@ namespace detail {
 [[nodiscard]] Vec3<Length> revolverDrumSeat(WeaponBoxPose const& box);
 
 /// \todo ISSUE 26-11-29-03 Revolver drum swap reads as a teleport at the 0.4 cut
-/// \todo ISSUE 26-11-29-04 Heavy: the falling revolver drum may graze the right fist
 /// \brief The ejected drum's centre at progress `p`, `nullopt` from 0.4: with `S =
 ///   revolverDrumSeat(box)`, `T = k_revolver_frame_half_width + k_revolver_drum_radius +
 ///   k_revolver_drum_clearance` and `q = max(p, 0)`: `S + box.right * T * q / 0.2` for `q < 0.2`;
 ///   `S + box.right * T * (1 + s) - (0, 0, k_revolver_drum_fall) * s * s` with `s = (q - 0.2) /
-///   0.2` for `0.2 <= q < 0.4`. Continuous on [0, 0.4); `S` at 0.
+///   0.2` for `0.2 <= q < 0.4`. Continuous on [0, 0.4); `S` at 0. On the game's revolver reload
+///   (the gun `heldWeaponPose` at `reloadHoldAim`, any view pitch, every suit) the falling drum's
+///   box (`looseReloadParts`) clears every box of the right hand (`humanHandPoses`) for `0.2 <= p
+///   < 0.4`.
 /// \pre as `revolverDrumSeat`.
 [[nodiscard]] std::optional<Vec3<Length>> revolverOldDrumCenter(WeaponBoxPose const& box, double p);
 

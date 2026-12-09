@@ -362,28 +362,56 @@ TEST(SidearmInHandBoxTest, PutsTheGripOnThePalmWithTheHandsAxes) {
     }
 }
 
+// The promise holds for any body motion: the zero motion and moved bodies. Half extents match
+// wherever the folded envelope is the box envelope.
 TEST(SidearmInHandBoxTest, IsTheHeldPoseOnASettledSideArmHold) {
+    BodyMotion pitched;
+    pitched.root_pitch = 0.12;
+    pitched.torso_pitch = -0.1;
+    BodyMotion rolled;
+    rolled.root_roll = 0.08;
+    rolled.hip_back = 0.03;
+    BodyMotion dropped;
+    dropped.drop = 40.0 * mm;
+    dropped.torso_pitch = 0.08;
+    std::array<BodyMotion, 4> const motions{BodyMotion{}, pitched, rolled, dropped};
     int checked = 0;
+    int same_envelope = 0;
     for (suit::SuitType const suit : k_suits) {
         for (weapon::WeaponType const w : k_side_arms) {
             Posed const p = settledOn(suit, InventorySlot::k_weapon_1, w);
             if (!sidearmSlot(p.state).has_value()) continue;
-            for (double const pitch : k_pitches_deg) {
-                SCOPED_TRACE(std::string(suit::name(suit)) + " " + std::string(weapon::name(w)) +
-                             " pitch " + std::to_string(pitch));
-                WeaponAim const aim = along(p.state, aimAt(0.0, pitch));
-                HumanArmPose const right =
-                    humanArmPoses(p.state, aim, k_now, {}, p.presentation).right;
-                WeaponBoxPose const held = heldWeaponPose(p.state, aim);
-                WeaponBoxPose const in_hand = sidearmInHandBox(suit, w, right);
-                expectNear(held.center, in_hand.center);
-                EXPECT_NEAR(dot(held.forward, in_hand.forward), 1.0, 1e-9);
-                EXPECT_NEAR(dot(held.up, in_hand.up), 1.0, 1e-9);
-                ++checked;
+            for (std::size_t m = 0; m < motions.size(); ++m) {
+                for (double const pitch : k_pitches_deg) {
+                    SCOPED_TRACE(std::string(suit::name(suit)) + " " +
+                                 std::string(weapon::name(w)) + " motion " + std::to_string(m) +
+                                 " pitch " + std::to_string(pitch));
+                    WeaponAim const aim = along(p.state, aimAt(0.0, pitch));
+                    HumanArmPose const right =
+                        humanArmPoses(p.state, aim, k_now, motions[m], p.presentation).right;
+                    WeaponBoxPose const held = heldWeaponPose(p.state, aim);
+                    WeaponBoxPose const in_hand = sidearmInHandBox(suit, w, right);
+                    expectNear(held.center, in_hand.center);
+                    for (auto const& [want, got] :
+                         {std::pair{held.forward, in_hand.forward}, std::pair{held.up, in_hand.up},
+                          std::pair{held.right, in_hand.right}}) {
+                        EXPECT_NEAR(want.x, got.x, 1e-9);
+                        EXPECT_NEAR(want.y, got.y, 1e-9);
+                        EXPECT_NEAR(want.z, got.z, 1e-9);
+                    }
+                    if (weaponFoldedHalfExtents(w) == weaponBoxHalfExtents(w)) {
+                        EXPECT_EQ(held.half_extents.x, in_hand.half_extents.x);
+                        EXPECT_EQ(held.half_extents.y, in_hand.half_extents.y);
+                        EXPECT_EQ(held.half_extents.z, in_hand.half_extents.z);
+                        ++same_envelope;
+                    }
+                    ++checked;
+                }
             }
         }
     }
     EXPECT_GT(checked, 0);
+    EXPECT_GT(same_envelope, 0);
 }
 
 // --- sidearmPivot ---

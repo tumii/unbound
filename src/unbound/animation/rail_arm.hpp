@@ -89,13 +89,14 @@ struct RailReach {
 ///   railReachInterval(root, c, box, rail)`:
 ///   - `I` engaged: `slide = clamp(preferred, I.low, I.high)` (`preferred` itself whenever it lies
 ///     in `I`), `reached` true, the target `T = a(slide)`, and `chain.joint[2]` is on it within
-///     1e-6 mm.
+///     1e-9 mm.
 ///   - `I` empty: `slide = clamp(dot(root - a(0), box.forward), -L, L)` (the `g` in `[-L, L]`
 ///     minimising `|a(g) - root|`), `reached` false, and with `d = |a(slide) - root|` (`> c`) the
 ///     target `T = root + unit(a(slide) - root) * s(d)`, `s(d) = c + (r - c) * (1 - exp(-(d - c) /
 ///     (r - c)))`: on the line from the root to the anchor, short of it by `d - s(d)`, which is at
 ///     most `(r - c) / e` while `d <= r` (the soft band) and grows with `d` beyond full reach; the
-///     arm is never quite straight (`s(d) < r`).
+///     arm is never quite straight in exact arithmetic (`s(d) < r`); in doubles `s(d)` rounds to
+///     `r` from about 0.8 m past comfortable reach, so the effector's reach is below `r + 1e-9` mm.
 ///   - The joints are `solveTwoBone(root, T, l1, l2, hint)`, so the elbow lies on `hint`'s side of
 ///     the chord (`dot(joint[1] - root, n) >= 0`, `n` the part of `hint` orthogonal to `T - root`).
 ///   - `chain.segment_count == 2`, `chain.joint[0] == root`, both segments exactly `l1`, `l2`
