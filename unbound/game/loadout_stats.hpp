@@ -183,7 +183,6 @@ struct LoadoutStats {
 ///   `armCapacity(loadout.suit, armItem(loadout))`; `arm_line` is per `arm_item` as documented on
 ///   the struct field itself; `arm_can_handle_flag` is `armCanHandleFlag(armItem(loadout))`. Pure.
 /// \pre `loadout.suit` is a valid suit (`< suit::SuitType::k_count`, see suit::describe).
-/// \todo ISSUE 26-09-27-03 Comments and Doxygen name old physics paths of moved headers
 [[nodiscard]] LoadoutStats loadoutStats(Loadout const& loadout);
 
 /// \brief `t`'s readout (the `WeaponStats` row documented above), read straight off

@@ -12,7 +12,8 @@
 #include "unbound/game/arm_item.hpp"
 
 // deployable_choice.hpp -- the list and its order, isDeployableArmItem
-// over every ArmItem, deployableSelectable against armCapacity, and the label relation.
+// over every ArmItem, deployableSelectable against armCapacity, the label relation, and their
+// use in constant expressions.
 namespace unbound {
 namespace {
 
@@ -60,12 +61,9 @@ TEST(DeployableChoiceTest, LabelReadsHeavyFormExactlyWhenTheProtectorIsNotSelect
     }
 }
 
-TEST(DeployableChoiceTest, IsUsableInConstantExpressions) {
-    static_assert(isDeployableArmItem(ArmItem::k_marker_turret));
-    static_assert(!isDeployableArmItem(ArmItem::k_grenade));
-    static_assert(deployableLabel(suit::SuitType::k_light, ArmItem::k_marker_turret) == "Marker");
-    SUCCEED();
-}
+static_assert(isDeployableArmItem(ArmItem::k_marker_turret));
+static_assert(!isDeployableArmItem(ArmItem::k_grenade));
+static_assert(deployableLabel(suit::SuitType::k_light, ArmItem::k_marker_turret) == "Marker");
 
 }  // namespace
 }  // namespace unbound

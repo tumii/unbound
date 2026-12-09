@@ -16142,7 +16142,7 @@
     }
   ],
   "skybox": {
-    "equirect": "ubd_skatepark_sky.png",
+    "equirect": "skybox/ubd_skatepark_sky.png",
     "face_size": 128,
     "yaw_deg": 0.0,
     "sun": {

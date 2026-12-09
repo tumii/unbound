@@ -297,6 +297,9 @@ struct Loadout {
 
 }  // namespace game
 
+// `detail` sits in `unbound` itself, outside the inline namespace `game`: a `detail` nested in
+// the inline namespace would be found beside `unbound::detail` (common/angle.hpp,
+// common/vec3.hpp) and make every `detail::` name ambiguous.
 namespace detail {
 
 /// \brief How many distinct values `field` takes over the arm throwables of `weapon::k_weapons`.

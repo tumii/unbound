@@ -817,10 +817,9 @@ struct GameConfig {
     std::string spectator_element_64;
 
     // -- Loadouts --
-    // ISSUE 26-09-27-03 Comments and Doxygen name old physics paths of moved headers
     // Nine named loadouts (bind_loadout_screen, default L; keys 1-9 pick one on the map screen
-    // or inside that screen). Stored here as plain WEAPON/SUIT NAMES rather than physics types --
-    // this module stays free of a `physics` dependency (world only) -- and mapped
+    // or inside that screen). Stored here as plain WEAPON/SUIT NAMES rather than game types --
+    // this module stays free of a dependency on unbound/game/loadout.hpp -- and mapped
     // onto unbound/game/loadout.hpp's Loadout at the app edge (config/loadout_config.hpp). Suit
     // choices
     // are "light"/"medium"/"heavy"; weapon_1..4 are the four numbered POSITIONS (a position carries

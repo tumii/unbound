@@ -247,25 +247,6 @@ TEST(ArmCategoryOfTest, GrenadeTurretsAndFlagAreUtility) {
     }
 }
 
-TEST(DeployableArmItemsTest, ListsProtectorThenMarkerAndAgreesWithIsDeployableArmItem) {
-    std::span<ArmItem const> const items = deployableArmItems();
-    ASSERT_EQ(items.size(), 2U);
-    EXPECT_EQ(items[0], ArmItem::k_protector_turret);
-    EXPECT_EQ(items[1], ArmItem::k_marker_turret);
-    for (std::size_t i = 0; i < k_arm_item_count; ++i) {
-        auto const item = static_cast<ArmItem>(i);
-        bool const listed = std::find(items.begin(), items.end(), item) != items.end();
-        EXPECT_EQ(isDeployableArmItem(item), listed) << armItemToken(item);
-    }
-}
-
-TEST(DefaultDeployableTest, IsADeployableEverySuitCanCarry) {
-    EXPECT_TRUE(isDeployableArmItem(defaultDeployable()));
-    for (suit::SuitType const suit : k_suits) {
-        EXPECT_GE(armCapacity(suit, defaultDeployable()), 1) << suit::displayName(suit);
-    }
-}
-
 TEST(UtilityChassisOptionsTest, OneEntryPerThrowBehaviorInOrderThenDeployableLast) {
     std::vector<UtilityChassisOption> const options = utilityChassisOptions();
     std::span<weapon::ImpactBehavior const> const behaviors = armThrowBehaviors();
@@ -324,25 +305,6 @@ TEST(UtilityChassisOfTest, WeaponOrGrappleArmFallsBackToTheDefaultThrowablesBeha
         EXPECT_EQ(utilityChassisOf(loadout),
                   UtilityChassisOption{weapon::behavior(weapon::k_default_arm_throw)})
             << armItemToken(item);
-    }
-}
-
-TEST(DeployableSelectableTest, MatchesArmCapacityOnEverySuit) {
-    for (suit::SuitType const suit : k_suits) {
-        for (ArmItem const item : deployableArmItems()) {
-            EXPECT_EQ(deployableSelectable(suit, item), armCapacity(suit, item) >= 1)
-                << suit::displayName(suit) << " " << armItemToken(item);
-        }
-    }
-}
-
-TEST(DeployableLabelTest, MarkerReadsMarkerAndProtectorIsTaggedHeavyOnlyWhenUnselectable) {
-    for (suit::SuitType const suit : k_suits) {
-        EXPECT_EQ(deployableLabel(suit, ArmItem::k_marker_turret), "Marker");
-        EXPECT_EQ(deployableLabel(suit, ArmItem::k_protector_turret),
-                  deployableSelectable(suit, ArmItem::k_protector_turret) ? "Protector"
-                                                                          : "Protector (heavy)")
-            << suit::displayName(suit);
     }
 }
 

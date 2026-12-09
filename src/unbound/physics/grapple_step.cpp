@@ -230,12 +230,6 @@ double segmentDistance(Vec3<double> const& p0, Vec3<double> const& p1, Vec3<doub
     return length((p0 + d1 * sc) - (q0 + d2 * tc));
 }
 
-/// \brief The distance from `point` to the segment a->b.
-double pointSegmentDistance(Vec3<double> const& point, Vec3<double> const& a,
-                            Vec3<double> const& b) {
-    return segmentDistance(point, point, a, b);
-}
-
 /// \brief The point of the segment a->b nearest to `point` (a when a == b).
 Vec3<double> nearestSegmentPoint(Vec3<double> const& point, Vec3<double> const& a,
                                  Vec3<double> const& b) {
