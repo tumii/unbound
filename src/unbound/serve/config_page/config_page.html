@@ -1455,6 +1455,13 @@ function titleCaseToken(token) {
   return token.split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
 }
 
+// snake_case token -> its first letter upper-cased, each '_' a space ("ground_mine" ->
+// "Ground mine"): the arm line's chassis/payload spelling, as unbound/game/loadout_stats.cpp's.
+function capitalizedToken(token) {
+  const spaced = token.replace(/_/g, ' ');
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+}
+
 function makeSelectRow(parent, field, key, value) {
   const row = document.createElement('div');
   row.className = 'row';
@@ -1710,6 +1717,7 @@ async function loadConfigsList() {
 // The per-domain selector + "save as" control that sits atop each domain's
 // page: choosing a name loads that saved config's fields in place; typing a
 // name and pressing "save as" writes the CURRENT field values under it.
+// ISSUE 26-11-11-04 Configure page follow-ups: in-game menu parity, unsaved mark
 function renderCfgBar(domain) {
   const bar = document.getElementById('cfg-' + domain);
   if (!bar) return;
@@ -1945,7 +1953,7 @@ function loadoutCapacityPipRows(suit, tokens) {
 // The grenade chassis/payload description lines and the matching blast line -- mirrors
 // app/loadout_panel_model.hpp's `LoadoutPanelModel::grenade_lines` while the arm is the grenade
 // arm, else none.
-// ISSUE 26-09-20-08 Loadout stat text, labels, rounding and blade card lines
+// ISSUE 26-09-20-08 Loadout stat text, labels and card wording
 function loadoutGrenadeLines(armItemToken, chassisToken, payloadToken) {
   if (armItemToken !== 'grenade') return [];
   const chassis = loadoutTables.chassis.find(c => c.token === chassisToken);
@@ -1973,8 +1981,8 @@ function loadoutArmLine(armItemToken, suit, armWeaponToken, chassisToken, payloa
     return 'Arm: ' + (weapon ? weapon.name : 'none');
   }
   if (armItemToken === 'grapple') return 'Arm: ' + suit.grenades + ' x Grapple';
-  return 'Arm: ' + suit.grenades + ' x ' + titleCaseToken(chassisToken) + ' ' +
-         titleCaseToken(payloadToken);
+  return 'Arm: ' + suit.grenades + ' x ' + capitalizedToken(chassisToken) + ' ' +
+         capitalizedToken(payloadToken);
 }
 
 // One "key = value" row reused by every card field: a plain text/select input built directly
@@ -2296,11 +2304,9 @@ function renderLoadoutsTab() {
 // query of the current address answered "full:" (serverFullLock).
 let serverFullLock = false;
 // Wires the freshly built tutorial_completed row to refreshPlayButtons and applies the lock now.
-// ISSUE 26-11-11-04 Configure page follow-ups: mesh-armour spelling, in-game menu parity, unsaved mark
 function hookTutorialLock() {
   const tutorialField = document.getElementById('k_tutorial_completed');
   if (tutorialField) {
-    tutorialField.addEventListener('input', refreshPlayButtons);
     tutorialField.addEventListener('change', refreshPlayButtons);
   }
   refreshPlayButtons();
@@ -3320,7 +3326,7 @@ function modelSpecText() {
   const lines = [
     ['suit', field('model-suit')],
     ['suit_model', field('model-suit-model')],
-    ['mesh_armor', document.getElementById('model-mesh-armor').checked ? 'on' : 'off'],
+    ['mesh_armor', document.getElementById('model-mesh-armor').checked ? 'true' : 'false'],
     ...modelLoadoutKeys.map(key => [key, (modelLoadout && modelLoadout[key]) || 'default']),
     ['in_hand', modelInHand],
     ['team', field('model-team') || 'merc'],

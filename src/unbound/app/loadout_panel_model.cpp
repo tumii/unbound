@@ -103,8 +103,9 @@ std::vector<NumericLine> weaponLines(WeaponStats const& stats) {
                                 static_cast<double>(std::llround(stats.knockback_ns)), 0,
                                 " N\xC2\xB7s", true));
     lines.push_back(numericLine(StatKey::k_rate, "rate ", stats.shots_per_second, 2, "/s", true));
-    lines.push_back(
-        numericLine(StatKey::k_speed, "speed ", stats.muzzle_speed_kph, 0, " km/h", true));
+    lines.push_back(numericLine(StatKey::k_speed, "speed ",
+                                static_cast<double>(std::llround(stats.muzzle_speed_kph)), 0,
+                                " km/h", true));
     if (stats.splash_radius_m > 0.0) {
         lines.push_back(
             numericLine(StatKey::k_splash, "splash ", stats.splash_radius_m, 1, " m", true));

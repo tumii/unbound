@@ -117,7 +117,8 @@ struct UtilityChassisOption {
 [[nodiscard]] std::vector<UtilityChassisOption> utilityChassisOptions();
 
 /// \brief The entry's label: the capitalised `weapon::name` of its behavior (first letter upper
-///   case, the rest as `weapon::name` spells it), or "Deployable" for the entry without one.
+///   case, each '_' spelled as a space, the rest as `weapon::name` spells it, so "ground_mine"
+///   reads "Ground mine"), or "Deployable" for the entry without one.
 [[nodiscard]] std::string utilityChassisLabel(UtilityChassisOption option);
 
 /// \brief The chassis entry the row's arm shows: the Deployable entry when

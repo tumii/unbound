@@ -288,6 +288,16 @@ TEST_P(ShippedServerPresetTest, ListsEveryServerKeyExactlyOnceAndParsesCleanly) 
     EXPECT_EQ(flagHoldScoreWarning(parsed.config), std::nullopt) << path;
 }
 
+// Every shipped preset lists its keys in fieldDescriptors() order, the order the serializer writes.
+TEST_P(ShippedServerPresetTest, ListsItsKeysInDescriptorOrder) {
+    std::string const path = std::string("configs/") + GetParam() + ".server.cfg";
+    std::vector<std::string> descriptor_order;
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.section == ConfigSection::k_server) descriptor_order.emplace_back(field.key);
+    }
+    EXPECT_EQ(keysInText(readFile(path)), descriptor_order) << path;
+}
+
 // Every shipped preset's map_path names a .ubdmap file the build bakes (present in the runfiles
 // through //maps:all_ubdmaps).
 TEST_P(ShippedServerPresetTest, MapPathNamesABakedUbdmap) {

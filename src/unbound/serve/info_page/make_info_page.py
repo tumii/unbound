@@ -718,10 +718,14 @@ TABLE_GROUPS = ('melee', 'arm')
 
 ABSENT_READOUT_NOTES = {'boom_blaster': 'push damage per part, falls with distance flown',
                         'shock_baton': 'damage follows target energy',
-                        'buckler': 'no damage, blocks frontal hits for energy'}
+                        'speed_lance': 'damage grows with closing speed',
+                        'buckler': 'no damage, blocks frontal hits for energy',
+                        'grapple': 'no damage or push, a movement rope'}
+MELEE_NO_DPS_NOTE = 'no DpS: hits only within reach'
+POUCH_NO_DPS_NOTE = 'no DpS or time: the pouch decides'
 
 
-# ISSUE 26-11-03-05 Some info page dashes still do not say why
+# ISSUE 26-11-03-05 Info page: DpP leaves out the shock term; the viewer's delay read is untested
 def weapon_notes(w):
     """The Notes cell of a weapon row, comma-separated in this order, each only when it applies:
     shock (payload shock), N pellets (pellets > 1), automatic, spin-up, magazine and reload,
@@ -730,7 +734,10 @@ def weapon_notes(w):
     damage), then what explains an absent readout: the pouch per suit and its refill for a row with
     pouch_shots, and a fixed reason for boom_blaster (its parts deal their push damage, which falls
     with distance flown), shock_baton (damage follows target energy) and buckler (no damage, blocks
-    frontal hits for energy). Impact behaviour has no note."""
+    frontal hits for energy), speed_lance (damage grows with closing speed) and grapple (no damage
+    or push, a movement rope), with `no DpS: hits only within reach` before that reason for a
+    melee row other than the buckler whose dps is 0 (the sustained DpS model covers slot weapons
+    only). Impact behaviour has no note."""
     notes = []
     if w['payload'] == 'shock':
         notes.append('shock')
@@ -757,7 +764,9 @@ def weapon_notes(w):
         pouch = '/'.join(str(shots) for shots in w['pouch_shots'])
         notes.append(f'pouch {pouch} shots')
         notes.append(f'{number(w["pouch_refill_s"])}&nbsp;s refill per shot')
-        notes.append('no DpS or time: the pouch decides')
+        notes.append(POUCH_NO_DPS_NOTE)
+    if w['category'] == 'melee' and w['name'] != 'buckler' and not w['dps']:
+        notes.append(MELEE_NO_DPS_NOTE)
     if w['name'] in ABSENT_READOUT_NOTES:
         notes.append(ABSENT_READOUT_NOTES[w['name']])
     return ', '.join(notes)
@@ -803,13 +812,14 @@ def weapon_row(w, suit_count):
 def payload_row(rows, suit_count):
     """One grenade/mine payload's row of the unified table, merged over every chassis in `rows`:
     Cat Arm; R, RoF, DpP (blast_hp) and FpP (blast_push) as `value_range`, every cell without a
-    value &ndash;; Notes `shock` for the shock payload, `no damage or push` for the rubber payload,
-    then `grenade: <chassis>; mine: <chassis>` from behavior_display."""
+    value &ndash;; Notes `shock` for the shock payload, then `no damage or push` for the rubber
+    payload or else `no DpS or time: the pouch decides` (DpS, Splash and TTK are &ndash; for every
+    payload: the sustained DpS and time-to-kill models cover slot weapons only, and the arm pouch
+    paces the throws), then `grenade: <chassis>; mine: <chassis>` from behavior_display."""
     first = rows[0]
     rates = [1 / w['cooldown_s'] if w['cooldown_s'] else 0 for w in rows]
     notes = ['shock'] if first['payload'] == 'shock' else []
-    if first['payload'] == 'rubber':
-        notes.append('no damage or push')
+    notes.append('no damage or push' if first['payload'] == 'rubber' else POUCH_NO_DPS_NOTE)
     chassis = []
     for kind in ('grenade', 'mine'):
         names = [esc(w['behavior_display']) for w in rows if w['projectile'] == kind]

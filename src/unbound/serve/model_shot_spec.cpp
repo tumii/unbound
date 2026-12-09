@@ -119,8 +119,8 @@ FieldResult applyField(ModelShotSpec* spec, std::string_view key, std::string_vi
         if (value != "capsule" && value != "body" && value != "mesh") return FieldResult::k_invalid;
         spec->suit_model = std::string(value);
     } else if (key == "mesh_armor") {
-        if (value != "on" && value != "off") return FieldResult::k_invalid;
-        spec->mesh_armor = value == "on";
+        if (value != "true" && value != "false") return FieldResult::k_invalid;
+        spec->mesh_armor = value == "true";
     } else if (auto const token_key = std::ranges::find(k_model_loadout_keys, key);
                token_key != k_model_loadout_keys.end()) {
         if (!isLoadoutToken(value)) return FieldResult::k_invalid;
@@ -234,7 +234,7 @@ std::vector<std::string> modelShotArgs(ModelShotSpec const& spec) {
     std::array<std::string, k_keys.size()> const values{
         std::string(suit::name(spec.suit)),
         spec.suit_model,
-        spec.mesh_armor ? "on" : "off",
+        spec.mesh_armor ? "true" : "false",
         spec.loadout_tokens[0],
         spec.loadout_tokens[1],
         spec.loadout_tokens[2],

@@ -105,10 +105,11 @@ std::optional<std::string> createPlayerSet(std::string const& dir, std::string c
     config.effect_color_b = effect_rgb[2];
     config.player_uid = generatePlayerUid();
     std::string const slug = uniqueConfigName(dir, configNameFromPlayerName(trimmed));
-    std::error_code ec;
-    if (std::filesystem::exists(dir + "/" + domainFileName(slug, ConfigSection::k_player), ec)) {
-        return std::nullopt;
-    }
+    bool const slug_taken = std::ranges::any_of(allConfigSections(), [&](ConfigSection domain) {
+        std::error_code ec;
+        return std::filesystem::exists(dir + "/" + domainFileName(slug, domain), ec);
+    });
+    if (slug_taken) return std::nullopt;
     if (!installPlayerConfig(dir, slug, config)) return std::nullopt;
     return slug;
 }

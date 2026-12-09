@@ -19,7 +19,7 @@
 //   key           value                                              default
 //   suit          light | medium | heavy (suit::suitFromName)         medium
 //   suit_model    capsule | body | mesh                              mesh
-//   mesh_armor    on | off                                           on
+//   mesh_armor    true | false                                       true
 //   melee            a loadout token [a-z0-9_]+                      default
 //   weapon_1..4      a loadout token [a-z0-9_]+                      default
 //   arm_item         a loadout token [a-z0-9_]+                      default
@@ -101,7 +101,7 @@ struct ModelShotSpec {
 
 /// \brief The child's argv for `spec`: `--<key>` followed by its value for every key in table
 ///   order (22 keys, 44 tokens), values printed so parseModelShotArgs returns an equal spec.
-/// \detail suit and suit_model as their words, mesh_armor "on"/"off", loadout tokens as stored,
+/// \detail suit and suit_model as their words, mesh_armor "true"/"false", loadout tokens as stored,
 ///   in_hand as its word, team as its team word (merc | core | deep), flag as its flag
 ///   word (none | core | deep), integers in decimal,
 ///   colours as uppercase RRGGBB without '#', doubles with `%.17g`, points as three `%.17g`

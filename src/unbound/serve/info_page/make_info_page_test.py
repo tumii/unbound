@@ -764,10 +764,22 @@ class WeaponTableTest(unittest.TestCase):
 
     def test_the_named_rows_give_their_fixed_reason_last(self):
         for name, reason in (('boom_blaster', 'push damage per part, falls with distance flown'),
-                             ('shock_baton', 'damage follows target energy')):
+                             ('shock_baton', 'damage follows target energy'),
+                             ('speed_lance', 'damage grows with closing speed'),
+                             ('grapple', 'no damage or push, a movement rope')):
             self.assertEqual(m.weapon_notes(weapon(name, name)), reason)
             self.assertEqual(m.weapon_notes(weapon(name, name, automatic=True)),
                              f'automatic, {reason}')
+
+    def test_a_melee_row_without_dps_says_why_before_its_fixed_reason(self):
+        self.assertTrue(m.weapon_notes(weapon('knife', 'knife', 'melee', dps=0))
+                        .endswith('no DpS: hits only within reach'))
+        self.assertTrue(m.weapon_notes(weapon('shock_baton', 'shock_baton', 'melee', dps=0))
+                        .endswith('no DpS: hits only within reach, damage follows target energy'))
+
+    def test_the_buckler_and_a_melee_row_with_dps_have_no_dps_note(self):
+        self.assertNotIn('no DpS', m.weapon_notes(weapon('buckler', 'buckler', 'melee', dps=0)))
+        self.assertNotIn('no DpS', m.weapon_notes(weapon('knife', 'knife', 'melee', dps=50)))
 
     def test_another_row_has_no_fixed_reason(self):
         self.assertEqual(m.weapon_notes(weapon('blaster_m', 'blaster')), '')
@@ -784,6 +796,14 @@ class WeaponTableTest(unittest.TestCase):
         row = [weapon('grenade_boom', 'grenade_boom', 'arm', projectile='grenade',
                       payload='boom', payload_display='Boom', blast_hp=50)]
         self.assertNotIn('no damage or push', m.payload_row(row, 3))
+
+    def test_a_damaging_payload_says_the_pouch_decides_and_the_rubber_one_does_not(self):
+        boom = [weapon('grenade_boom', 'grenade_boom', 'arm', projectile='grenade',
+                       payload='boom', payload_display='Boom', blast_hp=50)]
+        rubber = [weapon('grenade_rubber', 'grenade_rubber', 'arm', projectile='grenade',
+                         payload='rubber', payload_display='Rubber', blast_hp=0, blast_push=0)]
+        self.assertIn('no DpS or time: the pouch decides', m.payload_row(boom, 3))
+        self.assertNotIn('pouch', m.payload_row(rubber, 3))
 
     def test_raises_as_graph_rows_does(self):
         with self.assertRaises(ValueError):

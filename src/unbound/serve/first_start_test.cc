@@ -267,6 +267,29 @@ TEST(CreatePlayerSetTest, EveryCandidateSlugTakenFailsAndWritesNothing) {
     EXPECT_EQ(after, before);
 }
 
+TEST(CreatePlayerSetTest, ALastSlugHeldOnlyByANonPlayerFileFailsAndWritesNothing) {
+    std::string const dir = seededDir("first_start_create_last_slug_hud_only");
+    std::ofstream(dir + "/" + domainFileName("alice", ConfigSection::k_player)) << "";
+    for (int n = 2; n <= 98; ++n) {
+        std::ofstream(dir + "/" +
+                      domainFileName("alice-" + std::to_string(n), ConfigSection::k_player))
+            << "";
+    }
+    std::ofstream(dir + "/" + domainFileName("alice-99", ConfigSection::k_hud)) << "hud preset\n";
+    std::map<std::string, std::string> before;
+    for (auto const& entry : std::filesystem::directory_iterator(dir)) {
+        before[entry.path().string()] = readFile(entry.path().string());
+    }
+
+    EXPECT_FALSE(createPlayerSet(dir, "Alice", {1, 2, 3}, {4, 5, 6}).has_value());
+
+    std::map<std::string, std::string> after;
+    for (auto const& entry : std::filesystem::directory_iterator(dir)) {
+        after[entry.path().string()] = readFile(entry.path().string());
+    }
+    EXPECT_EQ(after, before);
+}
+
 TEST(CreatePlayerSetTest, AnUnwritableDomainFileFailsAndLeavesActiveCfgUnchanged) {
     std::string const dir = seededDir("first_start_create_unwritable");
     std::optional<std::string> const first = createPlayerSet(dir, "Alice", {1, 2, 3}, {4, 5, 6});

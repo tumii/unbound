@@ -284,6 +284,7 @@ TEST(UtilityChassisLabelTest, DeployableEntryReadsDeployable) {
 TEST(UtilityChassisLabelTest, ThrowableEntryIsTheCapitalisedBehaviorName) {
     for (weapon::ImpactBehavior const b : armThrowBehaviors()) {
         std::string expected{weapon::name(b)};
+        std::ranges::replace(expected, '_', ' ');
         expected[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(expected[0])));
         EXPECT_EQ(utilityChassisLabel(UtilityChassisOption{b}), expected);
     }

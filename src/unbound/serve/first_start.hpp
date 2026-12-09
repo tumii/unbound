@@ -47,14 +47,14 @@ inline constexpr char const* k_setup_display_range_text =
 ///   or empty, is false.
 [[nodiscard]] bool firstStartNeeded(std::string const& dir);
 
-/// \todo ISSUE 26-12-06-33 A new player set can overwrite a non-player config file at the 99th name
 /// \brief Creates a fresh player set and makes it active for all nine domains.
 /// \detail Starts from freshPlayerConfig(dir) (default's domains, the tutorial loadouts), sets
 ///   player_name = `name` with surrounding whitespace (space, tab, CR, LF, VT, FF) trimmed,
 ///   player_color/effect_color from the channels, and player_uid = generatePlayerUid(). The slug is
 ///   uniqueConfigName(dir, configNameFromPlayerName(trimmed name)); an existing set is never
-///   overwritten: when that slug's `<slug>.player.cfg` already exists (the base and all of
-///   `<base>-2`..`<base>-99` are taken) it returns nullopt and writes nothing. installPlayerConfig
+///   overwritten: when any domain file of that slug (`<slug>.<domain>.cfg` for any
+///   allConfigSections() domain) already exists, which happens when the base and all of
+///   `<base>-2`..`<base>-99` are taken, it returns nullopt and writes nothing. installPlayerConfig
 ///   then writes the set. Returns the slug, or nullopt when the trimmed name is empty, a channel is
 ///   outside 0..255, every candidate slug is taken, or installPlayerConfig fails (active.cfg is
 ///   then left as it was; domain files written before the failure stay). Nothing is written on a
