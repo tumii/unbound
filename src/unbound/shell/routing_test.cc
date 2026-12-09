@@ -1069,6 +1069,14 @@ TEST_F(RoutingTest, PressImGuiWantsStartsNoMapPickOrPan) {
     EXPECT_EQ(countOf<MapPanStart>(route(press(k_button_right)).commands), 0u);
 }
 
+TEST_F(RoutingTest, PressOnTheFunnelColumnStartsNoMapPickOrPan) {
+    m_context.app_mode = AppMode::k_birds_eye_select_spawn;
+    m_context.map_active = true;
+    m_context.over_funnel_column = true;
+    EXPECT_EQ(countOf<MapPress>(route(press(k_button_left)).commands), 0u);
+    EXPECT_EQ(countOf<MapPanStart>(route(press(k_button_right)).commands), 0u);
+}
+
 TEST_F(RoutingTest, PickAndPanStartedOffPanelEndOnReleaseOverPanel) {
     m_context.app_mode = AppMode::k_birds_eye_select_spawn;
     m_context.map_active = true;
@@ -1189,17 +1197,22 @@ TEST_F(RoutingTest, KeyInPlayReleasesReadyBodyAndResumes) {
     EXPECT_LT(*now, *respawn);
 }
 
-TEST_F(RoutingTest, EnterOffPlayWithSpawnButtonIsSwallowed) {
+TEST_F(RoutingTest, EnterOnTheSpawnScreenWithAHeldBodyConfirmsTheRememberedSpot) {
     m_context.app_mode = AppMode::k_birds_eye_select_spawn;
     m_context.spawn_button_shown = true;
-    m_context.has_remembered_spawn = true;
-    EXPECT_TRUE(route(down(k_key_return)).commands.empty());
-
     m_context.spawn_release_ready = true;
-    EventRoute r = route(down(k_key_return));
-    ASSERT_EQ(r.commands.size(), 1u);
-    EXPECT_TRUE(std::holds_alternative<SpawnNow>(r.commands[0]));
-    EXPECT_TRUE(route(down(k_key_return, true)).commands.empty());
+    m_context.has_remembered_spawn = true;
+    EventRoute const r = route(down(k_key_return));
+    EXPECT_EQ(countOf<ConfirmRememberedSpawn>(r.commands), 1u);
+    EXPECT_EQ(countOf<SpawnNow>(r.commands), 0u);
+}
+
+TEST_F(RoutingTest, TheRespawnKeyOnTheSpawnScreenWithAHeldBodyIsTheRespawnKey) {
+    m_context.app_mode = AppMode::k_birds_eye_select_spawn;
+    m_context.spawn_button_shown = true;
+    m_context.spawn_release_ready = true;
+    m_context.has_remembered_spawn = true;
+    EXPECT_EQ(countOf<RespawnKey>(route(down(k_k)).commands), 1u);
 }
 
 TEST_F(RoutingTest, SpawnButtonPressNeedsMouseNotRelative) {

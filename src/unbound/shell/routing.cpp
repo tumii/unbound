@@ -291,12 +291,6 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
                     !context.spawn_button_shown || !no_panel) {
                     break;
                 }
-                if (!playing && key_down && !alt && key_event->key == k_key_return) {
-                    if (!key_event->repeat && context.spawn_release_ready) {
-                        return fired(RouteConsumer::k_shell, {SpawnNow{}}, std::nullopt);
-                    }
-                    return fired(RouteConsumer::k_shell, {}, std::nullopt);
-                }
                 if (button_down && button_event->button == k_button_left &&
                     context.spawn_release_ready && !context.relative_mouse &&
                     context.over_spawn_button) {
@@ -692,7 +686,8 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
                         !in.imgui.want_capture_mouse && !context.relative_mouse) {
                         commands.emplace_back(HudPress{button_event->x, button_event->y});
                     }
-                    bool const map_takes_press = on_spawn_screen && !in.imgui.want_capture_mouse;
+                    bool const map_takes_press = on_spawn_screen && !in.imgui.want_capture_mouse &&
+                                                 !context.over_funnel_column;
                     if (button_event->button == k_button_right && map_takes_press) {
                         commands.emplace_back(MapPanStart{});
                     } else if (left && map_takes_press && context.map_active) {

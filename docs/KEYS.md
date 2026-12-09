@@ -111,7 +111,7 @@ spectator third/freelook it dollies.
 |  team step: join team 1-4 (teamless: 1 plays as MERC), 0 auto-join (team modes; server picks the team that needs a player), 8 spectate (a duelist in warmup: forfeit) | 1-4, 0, 8 | while SELECT TEAM is active |
 |  role step (modes with roles): 1 CAPPER, 2 OFFENSE, 3 DEFENSE, 4 ON FLAG, 0 AUTO/FLEX | 1-4, 0 | after a team pick |
 |  loadout step: pick loadout n (1-3 are the suit defaults, 4-9 your own); with the loadout screen open they select its row | 1 .. 9 | otherwise |
-| Confirm spawn at the remembered point; with a held body, Enter (without Alt) releases it once ready | Enter | map/spawn screen |
+| Confirm spawn at the remembered point (also with a held body; K or a click on SPAWN NOW releases that) | Enter | map/spawn screen |
 | Place spawn (press), set heading (drag >= 6 px), confirm (release); a plain click faces the map centre; a press on a UI panel over the map is the panel's | LMB | map/spawn screen |
 | Pan the map (not when the press lands on a UI panel) | RMB drag | map/spawn screen |
 | Close the map screen (back to the capsule without restarting the countdown); without team, loadout or spot it nags and blinks own zones; never opens the settings menu here, repeats ignored. `bind_map` does the same | Escape | map/spawn screen |
@@ -134,7 +134,7 @@ loadout (choosing a suit is the confirmation), then a spawn point. Nothing
 spawns before the last step; switching team destroys the current body and
 rewinds to the loadout step. While dead, a K/M prompt shows the two keycaps
 (from your bindings) with "spawning in x.x s" or "ready". The SPAWN NOW
-`[Enter]` button shows only on the spawn screen.
+button shows only on the spawn screen, with the respawn key (`[K]`) as its hint.
 
 While spectating, `bind_toggle_view` (C) flips the followed player's camera
 between first and third person.

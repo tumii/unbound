@@ -293,6 +293,16 @@ TEST_F(FrameAssemblyTest, KillCamAndDeathZoomGetTheSpectatorHud) {
     EXPECT_FALSE(m_state.spectator_hud_active);
 }
 
+TEST_F(FrameAssemblyTest, AHighlightGetsTheSpectatorHudEvenWithABody) {
+    m_view->local.has_body = true;
+    m_view->highlight.active = true;
+    begin();
+    EXPECT_TRUE(m_state.spectator_hud_active);
+    m_view->highlight.active = false;
+    begin();
+    EXPECT_FALSE(m_state.spectator_hud_active);
+}
+
 // -- updateHudPointer / endHudDrags ---------------------------------------------------------
 
 TEST_F(FrameAssemblyTest, PressDoesNothingWhileTheSpectatorHudIsOff) {
@@ -1389,6 +1399,17 @@ TEST_F(FollowHudTest, TheFollowAnnouncementShowsTheNameUntilItsAlphaReachesZero)
     m_cameras.follow_announcement->started_ns =
         m_in.now_ns - ui::k_follow_announce_hold_ns - ui::k_follow_announce_fade_ns;
     EXPECT_FALSE(assemble().hud.follow_announcement.has_value());
+}
+
+TEST_F(FollowHudTest, NoFollowAnnouncementWhileAModalScreenHasFocus) {
+    watcher();
+    begin();
+    following(ui::FollowView::k_freelook);
+    m_cameras.follow_announcement = ui::FollowAnnouncement{k_followed, m_in.now_ns};
+    m_context.modal_open = true;
+    EXPECT_FALSE(assemble().hud.follow_announcement.has_value());
+    m_context.modal_open = false;
+    EXPECT_TRUE(assemble().hud.follow_announcement.has_value());
 }
 
 // Smoke: a replay followed in first person driven through beginAssemblyFrame, updateHudPointer

@@ -676,14 +676,15 @@ TEST(SpectatorCameraTest, AnExplicitOperationWhileAwaitingClearsTheWait) {
     EXPECT_FALSE(cam.target().has_value());
 }
 
-TEST(SpectatorCameraTest, SetFollowViewWhileAwaitingIsIgnored) {
+TEST(SpectatorCameraTest, SetFollowViewWhileAwaitingChangesTheRememberedView) {
     SpectatorCamera cam(k_start);
     cam.followInstant(3, FollowView::k_third);
     (void)stepCam(cam, {makeAgent(3, 1, 0)});
     ASSERT_TRUE(cam.awaiting());
     cam.setFollowView(FollowView::k_first);
-    EXPECT_EQ(cam.followView(), FollowView::k_third);
+    EXPECT_EQ(cam.followView(), FollowView::k_first);
     EXPECT_TRUE(cam.awaiting());
+    EXPECT_EQ(cam.target(), 3U);
 }
 
 // A seeded, turned freelook orbit on agent 7; returns the agent.
@@ -806,6 +807,12 @@ TEST(NextInTeamTest, AnUnqualifiedCurrentStartsAtTheEnd) {
     auto const agents = teamRoster();
     EXPECT_EQ(nextInTeam(agents, 1, false, 3U, +1), 1U);   // other team
     EXPECT_EQ(nextInTeam(agents, 1, false, 99U, -1), 9U);  // absent
+}
+
+TEST(NextInTeamTest, ADeadCurrentOnTheTeamWalksOnFromItsOwnId) {
+    auto const agents = teamRoster();
+    EXPECT_EQ(nextInTeam(agents, 1, false, 6U, +1), 9U);
+    EXPECT_EQ(nextInTeam(agents, 1, false, 6U, -1), 4U);
 }
 
 TEST(NextInTeamTest, TeamlessCyclesEverySpectatableAgent) {

@@ -9,6 +9,7 @@
 #include <variant>
 
 #include "src/unbound/render/view_state.hpp"
+#include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/shell/loadout_notice.hpp"
 #include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/ui/spawn_marker.hpp"
@@ -105,6 +106,14 @@ void confirmRemembered(FunnelState& state, ScreenState& screen, DeathState& deat
 ui::FunnelPanels funnelPanelsOf(FunnelState const& state, ShellSession const& session) {
     return ui::funnelPanels(
         ui::FunnelPanelInputs{state.join_funnel, state.team_panel_open, !session.tutorial_active});
+}
+
+ui::FunnelColumnLayout funnelColumnLayoutFor(float ui_width, std::uint8_t team_count, bool roles) {
+    return ui::funnelColumnLayout(
+        ui::ColumnFrame{ui_width - render::k_loadout_panel_margin_px,
+                        render::k_loadout_panel_margin_px, render::k_funnel_dialog_width_px,
+                        render::k_loadout_panel_margin_px},
+        team_count, roles);
 }
 
 void beginFunnelFrame(FunnelState& state, ScreenState& screen, DeathState& death,
@@ -266,7 +275,8 @@ void applyFunnelCommand(FunnelState& state, ScreenState& screen, DeathState& dea
                 }
             } else if constexpr (std::is_same_v<T, MapKey>) {
                 openSpawnScreen(death, screen, state);
-                state.map_edit_mode = ui::mapKeyReopen(alive).preserve_body;
+                state.map_edit_mode =
+                    ui::mapKeyReopen(alive && !spawnHeld(view.local)).preserve_body;
                 state.reopen_with_spot =
                     ui::reopenWithSpot(state.join_funnel, state.remembered_spawn.has_value());
                 screen.spawn_screen_by_map_key = true;

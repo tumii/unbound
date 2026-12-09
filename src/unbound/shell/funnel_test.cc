@@ -1107,6 +1107,24 @@ TEST_F(FunnelTest, MapEditPickReservesWithoutARespawn) {
     EXPECT_DOUBLE_EQ(m_funnel.remembered_spawn->origin.x, k_in_one.x);
 }
 
+// A body in its spawn countdown that is not held for release (a first spawn).
+TEST_F(FunnelTest, MapKeyDuringTheSpawnCountdownKeepsTheBodyAndARepickReplacesIt) {
+    walkToSpawnStep();
+    m_screen.app_mode = AppMode::k_playing;
+    setLiveBody();
+    auto view = std::make_shared<SessionView>(*m_in.view);
+    view->local.state.live.vitals.spawn_hold_remaining_ns = 1'000'000 * ns;
+    m_in.view = view;
+    command(MapKey{});
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
+    EXPECT_FALSE(m_requests.respawn.has_value()) << "M alone never drops the body";
+    EXPECT_FALSE(m_requests.suicide.has_value());
+    command(MapPress{100.0F, 100.0F, k_in_one});
+    command(MapRelease{100.0F, 100.0F, k_in_one});
+    ASSERT_TRUE(m_requests.respawn.has_value());
+    EXPECT_FALSE(m_requests.respawn->reserve_only) << "the re-pick restarts the countdown";
+}
+
 // --- the spawn-screen exit ---
 
 TEST_F(FunnelTest, EscapeWithoutASpotNagsAndStays) {

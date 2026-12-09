@@ -380,7 +380,6 @@ void followFromHud(CameraState& state, std::uint64_t agent_id);
 ///   last_followed_id and spectator_look_yaw follow the frame, which is returned. Otherwise the
 ///   follow resets and nothing is returned. The wheel notches clear every call. The announcement
 ///   restarts on every new follow target and ends when the follow ends.
-/// \todo ISSUE 26-09-30-05 Kill-cam and follow announcement UI gaps
 [[nodiscard]] std::optional<ui::SpectatorFrame> stepSpectatorCamera(
     CameraState& state, FrameInputs const& in, SpectatorStepContext const& context);
 

@@ -124,7 +124,8 @@ void beginAssemblyFrame(AssemblyState& state, SessionView const& view, ShellSess
     }
     state.spectator_hud_active =
         ui::usesSpectatorCameras(view.local.has_body, view.local.bodiless_kind) ||
-        session.replay_mode || death.killcam_on || death.death_zoom.has_value() || debug_spectate;
+        session.replay_mode || death.killcam_on || death.death_zoom.has_value() ||
+        view.highlight.active || debug_spectate;
     if (!state.spectator_hud_active) state.hud_hidden = false;
 }
 
@@ -352,7 +353,7 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
     hud.fov_deg = static_cast<double>(config.fov_deg);
     hud.announcements = context.announcements;
     hud.event_log = context.event_log;
-    if (cameras.follow_announcement.has_value() && !hud_hidden) {
+    if (cameras.follow_announcement.has_value() && !hud_hidden && !context.modal_open) {
         float const alpha =
             ui::followAnnouncementAlpha(now_ns - cameras.follow_announcement->started_ns);
         if (alpha > 0.0F) {

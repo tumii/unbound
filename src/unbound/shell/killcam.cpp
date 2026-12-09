@@ -36,7 +36,6 @@ bool isUngatedKeyDown(KillCamInputEvent const& event, KillCamBindings const& bin
 }
 
 /// \brief The kill-cam verdict for a fresh key press (see classifyKillCamInput).
-/// \todo ISSUE 26-09-30-05 Kill-cam and follow announcement UI gaps
 KillCamInput classifyKeyDown(KillCamInputEvent const& event, KillCamBindings const& bindings,
                              bool body_held) {
     int const key = event.scancode;
@@ -198,8 +197,9 @@ bool deathPromptVisible(bool blinking, std::int64_t now_ns) {
     return (now_ns / k_death_prompt_blink_half_period_ns) % 2 == 0;
 }
 
-std::string_view spawnButtonKeyHint(bool on_spawn_screen) {
-    return on_spawn_screen ? "[Enter]" : "[any key]";
+std::string spawnButtonKeyHint(std::string_view respawn_key) {
+    if (respawn_key.empty()) return {};
+    return "[" + std::string(respawn_key) + "]";
 }
 
 ScreenRect spawnButtonRect(int screen_width, int screen_height) {

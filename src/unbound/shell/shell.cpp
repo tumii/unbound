@@ -325,6 +325,12 @@ class Frame {
         context.killcam_bindings = &release.killcam;
         context.play_release_bindings = &release.play_release;
         auto const* const press = std::get_if<MouseButtonEvent>(&routed);
+        if (press != nullptr && press->down) {
+            context.over_funnel_column = ui::panelContains(
+                ui::funnelColumnBounds(funnelColumnLayoutFor(m_in.display_width, m_view.team_count,
+                                                             m_s.funnel.join_funnel.roles)),
+                press->x / m_in.ui_scale, press->y / m_in.ui_scale);
+        }
         if (press != nullptr && press->down && press->button == k_button_left) {
             context.over_spawn_button =
                 m_spawn_button_shown &&
@@ -896,7 +902,8 @@ class Frame {
                 app::spawnButtonText(local_view.spawn_hold_left, local_view.spawn_release_ready),
                 local_view.spawn_release_ready,
                 paletteTeam(m_s.palette, local_view.server_team).effect,
-                std::string(app::spawnButtonKeyHint(on_spawn_screen)), m_spawn_button_rect};
+                app::spawnButtonKeyHint(app::bindingKeyLabel(m_config.bind_respawn)),
+                m_spawn_button_rect};
         }
         std::int64_t const hold_ns = toNanos(snapshot.live.vitals.spawn_hold_remaining_ns);
         if (local_view.has_body && hold_ns > 0 && !m_spawn_button_shown) {
