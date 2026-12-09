@@ -2,7 +2,6 @@
 
 #include <gtest/gtest.h>
 
-#include <cstddef>
 #include <optional>
 #include <string_view>
 
@@ -11,22 +10,6 @@
 
 namespace unbound {
 namespace {
-
-TEST(WeaponTypeFromConfigTokenTest, RoundTripsEveryEnumeratorIncludingNone) {
-    for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
-        auto const type = static_cast<weapon::WeaponType>(i);
-        EXPECT_EQ(weapon::weaponFromName(weapon::name(type)), type);
-    }
-}
-
-TEST(WeaponTypeFromConfigTokenTest, RejectsAFamilyToken) {
-    EXPECT_EQ(weapon::weaponFromName("disc_launcher"), std::nullopt);
-}
-
-TEST(WeaponTypeFromConfigTokenTest, RejectsUnknownToken) {
-    EXPECT_EQ(weapon::weaponFromName(""), std::nullopt);
-    EXPECT_EQ(weapon::weaponFromName("nope"), std::nullopt);
-}
 
 TEST(WeaponFamilyTokenTest, SizedFamiliesShareOneToken) {
     EXPECT_EQ(weapon::describe(weapon::WeaponType::k_disc_launcher_s).family, "disc_launcher");

@@ -91,12 +91,12 @@ struct AccessFan {
 ///   points at feet + 300 mm and feet + 1500 mm on the slice line, and the points 500 mm to each
 ///   side across it at feet + 900 mm. "Solid" means clearanceAlong(map, p, up, 0.5, 1.0, 0.0).hit.
 ///   The flood starts from the free cells with s <= 1 and |dz| <= 3 from whose feet a k_access_suit
-///   agent has a clear flag line to the stand (flagLineClear, the stand point the pole base) and
-///   spreads 4-connected through
-///   free cells. open[k] is true when it reaches s = 80. A stand enclosed except along a tunnel is
-///   open only on bearings whose straight plan line runs out through the tunnel; a stand on open
-///   ground or a roof is open on every bearing; a stand enclosed on every side, or in a pit whose
-///   rim lies more than 50 m above it, is closed on every bearing. Pure, thread-safe.
+///   agent has a clear flag line to the stand (flagLineClear, with the stand point as the pole
+///   base) and spreads 4-connected through free cells. open[k] is true when it reaches s = 80. A
+///   stand enclosed except along a tunnel is open only on bearings whose straight plan line runs
+///   out through the tunnel; a stand on open ground or a roof is open on every bearing; a stand
+///   enclosed on every side, or in a pit whose rim lies more than 50 m above it, is closed on
+///   every bearing. Pure, thread-safe.
 [[nodiscard]] AccessFan accessFan(GameMap const& map, route::StandPoint const& stand,
                                   route::StandPoint const& toward);
 

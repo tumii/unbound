@@ -119,6 +119,7 @@ TEST(WeaponFromNameTest, EveryRowNameRoundTripsToItsType) {
 
 TEST(WeaponFromNameTest, NonWeaponNamesGiveNothing) {
     EXPECT_EQ(weaponFromName(""), std::nullopt);
+    EXPECT_EQ(weaponFromName("nope"), std::nullopt);
     EXPECT_EQ(weaponFromName("disc_launcher"), std::nullopt);
     EXPECT_EQ(weaponFromName("Pistol"), std::nullopt);
     EXPECT_EQ(weaponFromName("PISTOL"), std::nullopt);
