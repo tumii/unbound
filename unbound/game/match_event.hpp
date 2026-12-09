@@ -61,9 +61,11 @@ inline constexpr std::int32_t k_kill_value_midair = 1;
 inline constexpr std::uint8_t k_verdict_detail_winner = 1;
 
 /// \brief One announcement. Which fields carry meaning depends on `kind`.
-/// \detail Server-assigned ids start at 1, so 0 reads as "none" -- with the
-/// listen-server host's own ego (locally id 0) the same standing exception it
-/// is everywhere.
+/// \detail Server-assigned ids start at 1, but the listen-server host's own ego is id 0
+/// (k_ego_agent_id). k_match_end and k_map_end tell a named winner from "none" by
+/// detail == k_verdict_detail_winner, so subject 0 with that detail is the host winning. Where a
+/// kind's line below gives no such rule, subject 0 reads as "none" (k_round_end's draw), the
+/// host's ego being the standing exception.
 ///
 ///   k_round_start  subject/other = the two duelists this round
 ///   k_round_end    subject = the surviving duelist (0 = draw), winner_team its

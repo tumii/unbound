@@ -37,9 +37,26 @@ void initSockets() {
     }();
 }
 
-SocketHandle openTcpSocketNoInherit() { return ::socket(AF_INET, SOCK_STREAM, 0); }
+namespace {
 
-SocketHandle acceptNoInherit(SocketHandle socket) { return ::accept(socket, nullptr, nullptr); }
+SocketHandle openSocketNoInherit(int type, int protocol) {
+    return static_cast<SocketHandle>(::WSASocketW(
+        AF_INET, type, protocol, nullptr, 0, WSA_FLAG_OVERLAPPED | WSA_FLAG_NO_HANDLE_INHERIT));
+}
+
+}  // namespace
+
+SocketHandle openTcpSocketNoInherit() { return openSocketNoInherit(SOCK_STREAM, IPPROTO_TCP); }
+
+SocketHandle openUdpSocketNoInherit() { return openSocketNoInherit(SOCK_DGRAM, IPPROTO_UDP); }
+
+SocketHandle acceptNoInherit(SocketHandle socket) {
+    SOCKET const accepted = ::accept(static_cast<SOCKET>(socket), nullptr, nullptr);
+    if (accepted != INVALID_SOCKET) {
+        ::SetHandleInformation(reinterpret_cast<HANDLE>(accepted), HANDLE_FLAG_INHERIT, 0);
+    }
+    return static_cast<SocketHandle>(accepted);
+}
 
 void closeSocket(SocketHandle socket) {
     if (isValidSocket(socket)) ::closesocket(static_cast<SOCKET>(socket));

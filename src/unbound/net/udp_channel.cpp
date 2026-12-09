@@ -107,7 +107,7 @@ std::vector<std::byte> challengeDatagram(std::uint64_t token) {
 UdpChannel::UdpChannel(std::uint16_t local_port)
     : m_session_secret(randomSessionSecret()), m_next_message_id(randomMessageId()) {
     platform::initSockets();
-    m_fd = ::socket(AF_INET, SOCK_DGRAM, 0);
+    m_fd = platform::openUdpSocketNoInherit();
     if (!platform::isValidSocket(m_fd)) fail("socket");
     if (!platform::setNonBlocking(m_fd)) fail("set O_NONBLOCK");
     // Best-effort (Windows only; a no-op elsewhere): a failed ioctl leaves the socket usable, just

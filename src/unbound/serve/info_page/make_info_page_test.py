@@ -321,6 +321,18 @@ class PatternTtkReductionTest(unittest.TestCase):
         w = weapon('w', impact_hp=50, shot_ticks=[0])
         self.assertIsNone(self.ttk(w, 0, 100, 5))
 
+    def test_the_walk_runs_past_the_reload_when_trailing_blasts_cannot_demand_armor(self):
+        """60 impacts and the first 30 blasts empty the shield of 960 exactly on tick 59; the
+        other blasts sit at the reduction and demand nothing, so each impact of the next magazine,
+        from tick 1000, takes 1 of the 13 armor, the 13th on tick 1012."""
+        w = weapon('w', impact_hp=11, blast_hp=10, blast_delay_ticks=30,
+                   shot_ticks=list(range(60)) + [1000])
+        self.assertAlmostEqual(self.ttk(w, 960, 13, 10), 1012 * TICK_S)
+
+    def test_a_schedule_that_does_not_advance_has_no_time(self):
+        w = weapon('w', impact_hp=50, shot_ticks=[5, 5])
+        self.assertIsNone(self.ttk(w, 0, 100, 5))
+
 
 class ShotTickTest(unittest.TestCase):
     def test_repeats_the_schedule_by_its_period(self):

@@ -1270,7 +1270,6 @@ Explosion getExplosion(Reader& r) {
     return e;
 }
 
-// ISSUE 26-11-18-17 Replays lose the buckler block and break flashes
 void putAgentPresentation(Bytes& b, std::uint64_t agent_id, AgentPresentation const& p) {
     putU64(b, agent_id);
     putNormal(b, p.ski_axis);
@@ -1279,6 +1278,8 @@ void putAgentPresentation(Bytes& b, std::uint64_t agent_id, AgentPresentation co
     putBool(b, p.structure_supported);
     putOptTick(b, p.last_dash_at);
     putOptTick(b, p.last_shield_block);
+    putOptTick(b, p.last_buckler_block);
+    putOptTick(b, p.last_buckler_break);
     putU16(b, p.last_damage_yaw);
     putU8(b, p.previous_slot);
     putU8(b, p.hand_slot.has_value() ? 1 : 0);
@@ -1301,6 +1302,8 @@ AgentPresentation getAgentPresentation(Reader& r) {
     p.structure_supported = r.boolean();
     p.last_dash_at = getOptTick(r);
     p.last_shield_block = getOptTick(r);
+    p.last_buckler_block = getOptTick(r);
+    p.last_buckler_break = getOptTick(r);
     p.last_damage_yaw = r.u16();
     p.previous_slot = checkedInventorySlot(r);
     std::uint8_t const hand_slot_presence = r.u8();

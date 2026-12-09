@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -582,7 +583,9 @@ TEST(WeaponTtk, TimeToKillIsTheFirstTickOfTheDocumentedInstanceWalk) {
                 }
             }
             if (kill_tick < 0) {
-                EXPECT_FALSE(timeToKill(w.type, s.type).has_value()) << w.name << " vs " << s.name;
+                std::optional<NanosecondI64> const late = timeToKill(w.type, s.type);
+                ASSERT_TRUE(late.has_value()) << w.name << " vs " << s.name;
+                EXPECT_GT(nanos(*late), last_tick * k_weapon_tick_ns) << w.name << " vs " << s.name;
                 continue;
             }
             ASSERT_TRUE(timeToKill(w.type, s.type).has_value()) << w.name << " vs " << s.name;
@@ -590,6 +593,57 @@ TEST(WeaponTtk, TimeToKillIsTheFirstTickOfTheDocumentedInstanceWalk) {
                 << w.name << " vs " << s.name;
         }
     }
+}
+
+// One magazine of 60 shots on ticks 0..59, the next magazine from tick 1000. The 60 impacts and the
+// first 30 blasts empty the shield of 960 exactly on tick 59; the remaining blasts (10, at the
+// reduction of 10) demand nothing, so the 13 armor falls by 1 per impact of the next magazine, the
+// 13th landing on tick 1012.
+TEST(WeaponTtk, KillTickWalksPastTheReloadWhenTrailingBlastsCannotDemandArmor) {
+    std::vector<std::int64_t> shot_ticks;
+    for (std::int64_t tick = 0; tick < 60; ++tick) shot_ticks.push_back(tick);
+    shot_ticks.push_back(1000);
+    DirectHit hit;
+    hit.impact_hp = 11;
+    hit.blast_hp = 10;
+    hit.blast_delay = NanosecondI64{30 * k_weapon_tick_ns * ns};
+    hit.pellets = 1;
+    EXPECT_EQ(killTick(shot_ticks, hit, 960, 13, 10), std::optional<std::int64_t>{1012});
+}
+
+TEST(WeaponTtk, KillTickIsEmptyWhenNoInstanceExceedsTheReduction) {
+    std::vector<std::int64_t> const shot_ticks{0, 10};
+    DirectHit hit;
+    hit.impact_hp = 10;
+    hit.blast_hp = 10;
+    hit.pellets = 1;
+    EXPECT_FALSE(killTick(shot_ticks, hit, 0, 10, 10).has_value());
+    hit.impact_hp = 11;
+    EXPECT_EQ(killTick(shot_ticks, hit, 0, 10, 10), std::optional<std::int64_t>{90});
+}
+
+TEST(WeaponTtk, KillTickIsEmptyWithoutAnAdvancingSchedule) {
+    DirectHit hit;
+    hit.impact_hp = 50;
+    hit.pellets = 1;
+    std::vector<std::int64_t> const single{0};
+    std::vector<std::int64_t> const standing{5, 5};
+    EXPECT_FALSE(killTick(single, hit, 0, 100, 0).has_value());
+    EXPECT_FALSE(killTick(standing, hit, 0, 100, 0).has_value());
+    hit.pellets = 0;
+    std::vector<std::int64_t> const plain{0, 10};
+    EXPECT_FALSE(killTick(plain, hit, 0, 100, 0).has_value());
+}
+
+TEST(WeaponTtk, KillTickDelaysImpactsAndBlastsAfterThem) {
+    std::vector<std::int64_t> const shot_ticks{0, 100};
+    DirectHit hit;
+    hit.impact_hp = 1;
+    hit.blast_hp = 99;
+    hit.impact_delay = NanosecondI64{5 * k_weapon_tick_ns * ns};
+    hit.blast_delay = NanosecondI64{3 * k_weapon_tick_ns * ns};
+    hit.pellets = 1;
+    EXPECT_EQ(killTick(shot_ticks, hit, 0, 100, 0), std::optional<std::int64_t>{8});
 }
 
 // With the real table the reductions must move results, or the walks above prove nothing the

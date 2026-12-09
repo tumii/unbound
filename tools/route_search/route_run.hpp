@@ -86,7 +86,6 @@ struct RolloutResult {
 ///   the one before the grab's tick and the home gap the samples from that one on. Tier 5 when
 ///   captured and (start_armor - end_armor) * 100 <= start_armor * armor_budget_pct, else 4.
 ///   Deterministic: equal inputs give equal results.
-/// \todo ISSUE 26-12-01-13 Route search: stall end untested
 [[nodiscard]] RolloutResult rollRoute(GameMap const& map, route::Route const& route,
                                       RolloutOptions const& options);
 

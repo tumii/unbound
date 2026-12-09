@@ -33,6 +33,7 @@
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/events.hpp"
+#include "unbound/structure/structure_primitive.hpp"
 
 namespace unbound::route_search {
 using namespace unbound::route;
@@ -1371,6 +1372,94 @@ TEST(RollRoute, ArmorBudgetSeparatesTierFiveFromFour) {
         EXPECT_EQ(a.tier, 5);
         EXPECT_EQ(n.tier, a.end_armor < a.start_armor ? 4 : 5);
     }
+}
+
+/// Plan half-width of the enclosure's inside, mm: 1.6 m across, so a light body (radius 300 mm)
+/// can shift at most 1 m per axis inside it, well under k_stall_min_motion_mm.
+constexpr double k_cell_half_mm = 800.0;
+/// Height of the enclosure's roof underside, mm: above the 10 m flying start plus a body.
+constexpr double k_cell_roof_mm = 20000.0;
+
+StructurePrimitive cellBox(double cx, double cy, double cz, double hx, double hy, double hz) {
+    StructurePrimitive box;
+    box.kind = StructureKind::k_box;
+    box.center_x_mm = cx;
+    box.center_y_mm = cy;
+    box.center_z_mm = cz;
+    box.half_x_mm = hx;
+    box.half_y_mm = hy;
+    box.half_z_mm = hz;
+    return box;
+}
+
+/// The flat course with team 1's spawn point (-500 m, 0) shut in a closed cell (four 1 m walls and
+/// a roof on the ground); team 1's spawn zone spans only the ground in z, so the body starts
+/// inside the cell, k_spawn_height_above_ground_mm up.
+GameMap enclosedSpawnCourse() {
+    GameMap map = flatFlagCourse();
+    constexpr double k_x = -500000.0;
+    constexpr double k_wall = 1000.0;
+    constexpr double k_outer = k_cell_half_mm + k_wall;
+    constexpr double k_half_height = k_cell_roof_mm / 2.0;
+    map.structures.push_back(cellBox(k_x - k_cell_half_mm - k_wall / 2.0, 0.0, k_half_height,
+                                     k_wall / 2.0, k_outer, k_half_height));
+    map.structures.push_back(cellBox(k_x + k_cell_half_mm + k_wall / 2.0, 0.0, k_half_height,
+                                     k_wall / 2.0, k_outer, k_half_height));
+    map.structures.push_back(cellBox(k_x, -k_cell_half_mm - k_wall / 2.0, k_half_height,
+                                     k_cell_half_mm, k_wall / 2.0, k_half_height));
+    map.structures.push_back(cellBox(k_x, k_cell_half_mm + k_wall / 2.0, k_half_height,
+                                     k_cell_half_mm, k_wall / 2.0, k_half_height));
+    map.structures.push_back(
+        cellBox(k_x, 0.0, k_cell_roof_mm + k_wall / 2.0, k_outer, k_outer, k_wall / 2.0));
+    for (SpawnZone& zone : map.spawn_zones) {
+        if (zone.team_id == 1) zone.z_span = ZSpanMm{-1000.0, 1000.0};
+    }
+    return map;
+}
+
+TEST(RollRouteStall, EnclosedSpawnStartsInsideTheCell) {
+    GameMap const map = enclosedSpawnCourse();
+    Route const r = makeRoute({});
+    RolloutOptions opts;
+    opts.keep_trace = true;
+    RolloutResult const res = rollRoute(map, r, opts);
+    ASSERT_FALSE(res.trace.empty());
+    EXPECT_LT(res.trace[0].z_mm, static_cast<std::int64_t>(k_cell_roof_mm));
+    for (RouteTraceRow const& row : res.trace) {
+        EXPECT_LE(std::abs(row.x_mm - r.spawn_x_mm), static_cast<std::int64_t>(k_cell_half_mm));
+        EXPECT_LE(std::abs(row.y_mm - r.spawn_y_mm), static_cast<std::int64_t>(k_cell_half_mm));
+    }
+}
+
+TEST(RollRouteStall, ARouteShutInACellFarFromItsTargetStallsAfterTheWindow) {
+    GameMap const map = enclosedSpawnCourse();
+    Route const r = makeRoute({});
+    ASSERT_TRUE(spawnPickAllowed(map, r.team, {}, static_cast<double>(r.spawn_x_mm),
+                                 static_cast<double>(r.spawn_y_mm), {}, 0.0));
+    RouteScore const s = rollRoute(map, r, RolloutOptions{}).score;
+    EXPECT_EQ(s.end, RouteEnd::k_stalled);
+    EXPECT_GE(s.ticks, k_stall_window_ticks);
+    EXPECT_LT(s.ticks, k_max_rollout_ticks);
+    EXPECT_LT(s.grab_tick, 0);
+    EXPECT_LT(s.capture_tick, 0);
+}
+
+TEST(RollRouteStall, ARouteShutInACellInsideItsFinalZoneNeverStalls) {
+    GameMap map = enclosedSpawnCourse();
+    for (MapObjective& objective : map.objectives) {
+        if (objective.team_id == 2) {
+            objective.x_mm = -500000.0;
+            objective.y_mm = 60000.0;
+        }
+    }
+    Route const r = makeRoute({});
+    ASSERT_TRUE(spawnPickAllowed(map, r.team, {}, static_cast<double>(r.spawn_x_mm),
+                                 static_cast<double>(r.spawn_y_mm), {}, 0.0));
+    ASSERT_LT(60000, k_final_zone_mm);
+    RouteScore const s = rollRoute(map, r, RolloutOptions{}).score;
+    EXPECT_NE(s.end, RouteEnd::k_stalled);
+    EXPECT_EQ(s.end, RouteEnd::k_timeout);
+    EXPECT_EQ(s.ticks, k_max_rollout_ticks);
 }
 
 }  // namespace

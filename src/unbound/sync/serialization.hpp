@@ -41,7 +41,7 @@ namespace unbound {
 ///   `RopePivot{}`. A flag record ends with `plant_normal` as three `i16` (each component times
 ///   `k_attach_normal_scale`, rounded), decoded as `i16 / k_attach_normal_scale` with no range
 ///   check.
-inline constexpr std::uint8_t k_snapshot_format_version = 85;
+inline constexpr std::uint8_t k_snapshot_format_version = 86;
 
 /// \brief The largest magnitude (mm) a decoded i64 length component may have: every point, offset
 ///   and length deserializeWorldState, deserializeWorldInput, deserializePlayerInput and
@@ -114,8 +114,9 @@ enum class SnapshotSections : std::uint8_t {
 /// With `k_presentation` in `sections`, `*presentation` follows the rubber patches: `u32` agent
 /// count, then
 /// per entry in ascending agent id `u64 agent_id`, `ski_axis` (as `ski_normal`), the
-/// `ski_preparing`, `ski_lock_assisting` and `structure_supported` bytes, `last_dash_at` and
-/// `last_shield_block` (presence byte + tick), `u16 last_damage_yaw`, `u8 previous_slot`,
+/// `ski_preparing`, `ski_lock_assisting` and `structure_supported` bytes, `last_dash_at`,
+/// `last_shield_block`, `last_buckler_block` and `last_buckler_break` (each presence byte +
+/// tick), `u16 last_damage_yaw`, `u8 previous_slot`,
 /// `hand_slot` (presence byte, then `u8` when present), the `spin_rising` byte,
 /// then per inventory slot in index order `slot_paths[i]`: `u8 kind` (0 none, 1 draw, 2 stow)
 /// and, when `kind` is not 0, `u8 reversed` and `i64 at` (ns). A `k_none` record is written as

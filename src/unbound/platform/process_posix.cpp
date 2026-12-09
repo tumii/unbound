@@ -34,7 +34,6 @@ std::string executablePath() {
     return path;
 }
 
-// ISSUE 26-10-29-10 Spawned children inherit the parent's sockets
 std::optional<std::uint64_t> spawnSelf(std::string const& exe_path,
                                        std::vector<std::string> const& args) {
     ignoreChildExits();
