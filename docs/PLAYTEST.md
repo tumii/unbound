@@ -2184,6 +2184,15 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Correct: the line appears in your chat at once during the kill-cam; lines said before the death stay as they were (no swap to the recorded chat for the kill-cam's length).
   - Then the P-REP-17 award highlight with a body: the HUD is the spectator HUD, as in the kill-cam (no own health bar, ammo, crosshair or weapon keys); back on the summary your own HUD returns.
   - Wrong: the chat goes blank or shows older lines during the kill-cam; your own health and crosshair over the highlight.
+- P-REP-61 Joined client replay keys in chat (`./play --host`, a second client via `--connect`, its player config with `replay_ring = false`). On the client press F10, then F9 twice.
+  - Correct: the client's chat overlay shows "replay ring is off", then "recording to <file>", then "saved <file>", each as a server line.
+  - Wrong: nothing in the chat (the lines only on the console).
+- P-REP-62 Replay browser durations (`./play --configure`, replays tab, with a client recording from P-REP-61 and a host recording in `replays/`).
+  - Correct: click each row; the preview's total time (after the slash) equals the row's duration. Press refresh while a preview plays: the preview closes and the play timer stops. A broken row (e.g. an empty `x.replay.ubd` file) shows a plain cursor and does nothing on click.
+  - Wrong: the row and the preview disagree by a second or more; a stale preview keeps playing after refresh.
+- P-REP-63 Client recording after a reconnect (`./play --host`, a second client via `--connect` recording with F9). Quit the host and start it again with `--host` on the same port; let the client reconnect and play on for 10 s, then stop the recording and watch the file.
+  - Correct: around the reconnect the replay leaves the old body at once (free camera) and follows the client's new body once it spawns.
+  - Wrong: for up to 5 s after the reconnect the replay follows a different player.
 - P-FUNNEL-01 `./play --host`, fresh join. Correct: only SELECT TEAM bright; the map dim; the compact scoreboard over the lower two panels. Hover CORE, then DEEP: each lights its own zones only while hovered. Wrong: zones light without a hover, or the map stays bright. Over-corrected: the map so dark the zones are unreadable.
 - P-FUNNEL-02 Pick CORE. Correct: SELECT TEAM collapses to a title at 60 %, SELECT LOADOUT bright, SELECT SPAWN fainter at 20 %. Each loadout row shows H/M/L and `n / m` matching the team (`n / -` where the mode caps nothing). Wrong: counts of the other team.
 - P-FUNNEL-03 Pick a loadout (click and keypad). Correct: it glows, the map brightens, SELECT SPAWN shows the drag hint. Click outside the zone: the map greys briefly and the panel says why. Press-drag-release inside: you spawn facing the drag, the screen gone at once.

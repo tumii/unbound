@@ -110,6 +110,8 @@ void Recorder::recordReceivedMessage(std::vector<std::byte> const& datagram) {
     if (type && isRecordedMessage(m_role, *type)) push(RecordKind::k_message, datagram);
 }
 
+void Recorder::forceWorldKey() { m_world_chain.previous.reset(); }
+
 void Recorder::recordViewer(std::uint64_t agent_id) {
     push(RecordKind::k_viewer, agentIdPayload(agent_id));
 }

@@ -953,14 +953,12 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             link.send(std::move(outgoing));
         }
 
-        // Replay keys (F9 toggle, F10 ring save): reported on the console.
+        // Replay keys (F9 toggle, F10 ring save): answered as a local chat line, like /record.
         if (std::optional<ReplayRequest> const replay_request = replay_cursor.take(replay_buffer)) {
-            if (replay_map_name) {
-                std::printf("[replay] %s\n",
-                            runReplayRequest(replay, replay_request->kind).c_str());
-            } else {
-                std::printf("[replay] no map announced yet\n");
-            }
+            ChatLine const line =
+                clientReplayKeyLine(replay, replay_request->kind, replay_map_name.has_value());
+            std::printf("[replay] %s\n", line.text.c_str());
+            publishChatLine(line, nowNs(), &chat_ring, &session_view);
         }
 
         // Everything below reads/predicts/publishes the predicted client -- absent while a

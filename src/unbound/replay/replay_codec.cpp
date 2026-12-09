@@ -142,6 +142,7 @@ DecodedReplay decodeReplay(std::span<std::byte const> bytes) {
 ReplayScan scanReplay(std::span<std::byte const> bytes) {
     ReplayScan scan;
     bool any = false;
+    bool any_key = false;
     scan.truncated = walkReplay(
         bytes, &scan.header, [&](RecordKind kind, std::int64_t time_ns, std::size_t, std::size_t) {
             if (!any) scan.first_time = time_ns * ns;
@@ -150,43 +151,49 @@ ReplayScan scanReplay(std::span<std::byte const> bytes) {
             if (kind == RecordKind::k_world_key || kind == RecordKind::k_world_delta) {
                 ++scan.world_records;
             }
+            if (kind == RecordKind::k_world_key && !any_key) {
+                any_key = true;
+                scan.world_start = time_ns * ns;
+            }
+            if (any_key && (kind == RecordKind::k_world_key || kind == RecordKind::k_world_delta)) {
+                scan.world_end = time_ns * ns;
+            }
         });
     return scan;
 }
 
 std::optional<std::vector<std::byte>> ChainDecoder::feed(Record const& record) {
-    std::optional<std::vector<std::byte>>* base = nullptr;
+    bool is_world = false;
     bool is_key = false;
     switch (record.kind) {
         case RecordKind::k_world_key:
-            base = &m_world_base;
+            is_world = true;
             is_key = true;
             break;
         case RecordKind::k_world_delta:
-            base = &m_world_base;
+            is_world = true;
             break;
         case RecordKind::k_input_key:
-            base = &m_input_base;
             is_key = true;
             break;
         case RecordKind::k_input_delta:
-            base = &m_input_base;
             break;
         case RecordKind::k_own_controls:
         case RecordKind::k_message:
         case RecordKind::k_viewer:
             return std::nullopt;
     }
+    std::optional<std::vector<std::byte>>& base = is_world ? m_world_base : m_input_base;
     if (is_key) {
-        *base = record.payload;
+        base = record.payload;
         return record.payload;
     }
-    if (!base->has_value()) {
+    if (!base.has_value()) {
         ++m_orphan_deltas;
         return std::nullopt;
     }
-    std::vector<std::byte> full = decodeByteDelta(**base, record.payload);
-    *base = full;
+    std::vector<std::byte> full = decodeByteDelta(*base, record.payload);
+    base = full;
     return full;
 }
 

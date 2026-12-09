@@ -366,7 +366,6 @@ void SpoolPublisher::publish(replay::ReplayReader& reader, replay::PlaybackClock
     }
     observeAgentPositions(world.agents, &m_last_positions);
 
-    // ISSUE 26-09-30-39 Playback command queue and /restart spool buffer
     bool const tick_went_back = m_last_observed_tick && world.tick < *m_last_observed_tick;
     if (jumped || clock.percent() < 0 || tick_went_back) {
         view->resetRounds();

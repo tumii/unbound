@@ -608,6 +608,35 @@ TEST_F(FrameAssemblyTest, ASecondSaveRestartsTheSavedLabel) {
     EXPECT_TRUE(replayLabelFor(m_state, status, t1 + k_saved_label_ms * ms - 1).saved);
 }
 
+TEST_F(FrameAssemblyTest, ANewRecordingSessionsFirstSaveShowsSavedAtTheSameCount) {
+    std::int64_t const ms = 1'000'000;
+    replay::Status first;
+    first.session = 1;
+    first.saves = 1;
+    (void)replayLabelFor(m_state, first, k_second_ns);
+    std::int64_t const later = k_second_ns + 2 * k_saved_label_ms * ms;
+    ASSERT_FALSE(replayLabelFor(m_state, first, later).saved);
+
+    replay::Status second;
+    second.session = 2;
+    (void)replayLabelFor(m_state, second, later + 1);
+    second.saves = 1;
+    EXPECT_TRUE(replayLabelFor(m_state, second, later + 2).saved);
+}
+
+TEST_F(FrameAssemblyTest, ANewRecordingSessionWithoutASaveShowsNoSaved) {
+    std::int64_t const ms = 1'000'000;
+    replay::Status first;
+    first.session = 1;
+    first.saves = 3;
+    (void)replayLabelFor(m_state, first, k_second_ns);
+    std::int64_t const later = k_second_ns + 2 * k_saved_label_ms * ms;
+
+    replay::Status second;
+    second.session = 2;
+    EXPECT_FALSE(replayLabelFor(m_state, second, later).saved);
+}
+
 // -- assembleFrame / buildAssembledScene ----------------------------------------------------
 
 TEST_F(FrameAssemblyTest, EgoWithABodyIsInTheWorldUnlessAKillCamIsOn) {

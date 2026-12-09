@@ -91,6 +91,7 @@ struct AssemblyState {
     /// The snapshot the last drawn sub-tick fraction belongs to, and that fraction.
     std::int64_t sub_tick_frac_snapshot_ns = -1;
     double last_sub_tick_frac = 0.0;
+    std::uint64_t seen_replay_session = 0;   ///< replay::Status::session as last seen
     std::uint32_t seen_replay_saves = 0;     ///< replay::Status::saves as last seen
     std::int64_t replay_saved_until_ns = 0;  ///< the SAVED label shows before this time
     /// This frame: the spectator layout replaces the player layout (set by beginAssemblyFrame).
@@ -290,9 +291,10 @@ void endHudDrags(AssemblyState& state);
                                       std::vector<PlayerState> const& bots, std::uint64_t id);
 
 /// \brief The replay REC/SAVED label of this frame.
-/// \detail A status whose saves count differs from seen_replay_saves remembers it and shows SAVED
-///   until now_ns + k_saved_label_ms. `saved` is status.saves > 0 and now_ns before that time;
-///   `text` is app::replayLabel(status, saved).
+/// \detail A status from another recording session than seen_replay_session remembers it and
+///   counts its saves from 0 (seen_replay_saves = 0). Then a status whose saves count differs from
+///   seen_replay_saves remembers it and shows SAVED until now_ns + k_saved_label_ms. `saved` is
+///   status.saves > 0 and now_ns before that time; `text` is app::replayLabel(status, saved).
 [[nodiscard]] ReplayLabelView replayLabelFor(AssemblyState& state, replay::Status const& status,
                                              std::int64_t now_ns);
 

@@ -2231,6 +2231,43 @@ TEST(ReplayRoutesTest, OverviewAtStartMidAndPastTheEndIsClampedAndMatchesTheRead
     });
 }
 
+TEST(ReplayRoutesTest, TheListedDurationIsThePreviewsSpanNotTheRecordSpan) {
+    ReplayDirs const dirs = replayDirs("replay_routes_duration");
+    replay::Header const header{replay::Role::k_client, replay::Fidelity::k_low, "floor",
+                                1'700'000'000};
+    std::string const name = replay::replayFileName(header, false);
+    std::vector<std::byte> bytes = replay::encodeHeader(header);
+    auto const append = [&](replay::Record const& r) {
+        std::vector<std::byte> const one = replay::encodeRecord(r);
+        bytes.insert(bytes.end(), one.begin(), one.end());
+    };
+    append(replay::Record{replay::RecordKind::k_message, NanosecondI64{0 * ns}, {}});
+    std::vector<std::byte> const worlds = replayFileBytes(header, true);
+    std::size_t const header_size = replay::encodeHeader(header).size();
+    bytes.insert(bytes.end(), worlds.begin() + static_cast<std::ptrdiff_t>(header_size),
+                 worlds.end());
+    std::int64_t const after_last_world =
+        k_replay_origin_ns + (k_replay_worlds + 5) * k_replay_step_ns;
+    append(replay::Record{replay::RecordKind::k_message, NanosecondI64{after_last_world * ns}, {}});
+    writeBytes(dirs.replays + "/" + name, bytes);
+    withReplayPanel(dirs, nullptr, [&](std::uint16_t port) {
+        std::string const listing = responseBody(httpRequest(port, "GET", "/replays"));
+        std::string const key = "\"duration_s\":";
+        std::size_t const at = listing.find(key);
+        ASSERT_NE(at, std::string::npos) << listing;
+        double const listed_s = std::strtod(listing.c_str() + at + key.size(), nullptr);
+
+        std::string const preview = responseBody(httpRequest(
+            port, "POST", "/replay_overview", name + " " + std::to_string(k_replay_ms)));
+        std::string const ms_key = "\"duration_ms\":";
+        std::size_t const ms_at = preview.find(ms_key);
+        ASSERT_NE(ms_at, std::string::npos) << preview;
+        double const preview_s =
+            std::strtod(preview.c_str() + ms_at + ms_key.size(), nullptr) / 1e3;
+        EXPECT_NEAR(listed_s, preview_s, 1e-3);
+    });
+}
+
 TEST(ReplayRoutesTest, OverviewWithAMissingOrNonNumericPositionIsABadPosition) {
     ReplayDirs const dirs = replayDirs("replay_routes_bad_position");
     std::string const name = writeReplay(dirs.replays, "floor", 1'700'000'000);

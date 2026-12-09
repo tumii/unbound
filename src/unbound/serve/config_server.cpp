@@ -979,7 +979,7 @@ std::string replaysJson(ReplayPanel* panel) {
         }
         replay::ReplayScan const& scan = *entry.cached->scan;
         double const duration_s =
-            static_cast<double>(toNanos(scan.last_time - scan.first_time)) / 1e9;
+            static_cast<double>(toNanos(scan.world_end - scan.world_start)) / 1e9;
         out << ",\"ok\":true,\"map\":" << jsonString(scan.header.map_stem)
             << ",\"role\":" << jsonString(std::string(replay::roleName(scan.header.role)))
             << ",\"fidelity\":"
