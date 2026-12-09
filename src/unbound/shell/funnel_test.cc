@@ -945,6 +945,18 @@ TEST_F(FunnelTest, RespawnKeyWithoutABodyOrSpotDoesNothing) {
     EXPECT_FALSE(m_requests.respawn.has_value());
 }
 
+TEST_F(FunnelTest, RespawnKeyWaitsForThePendingAutoTeam) {
+    walkToSpawnStep();
+    m_funnel.remembered_spawn = Slice{k_in_one, Vec3d{1.0, 0.0, 0.0}};
+    m_funnel.team_panel_open = true;
+    command(AutoTeam{});
+    ASSERT_TRUE(m_funnel.join_funnel.auto_pending);
+    m_requests = {};
+    command(RespawnKey{});
+    EXPECT_FALSE(m_requests.respawn.has_value());
+    EXPECT_FALSE(m_requests.suicide.has_value());
+}
+
 TEST_F(FunnelTest, RespawnKeyOnTheSpawnScreenReleasesAReadyHeldBody) {
     walkToSpawnStep();
     setHeldBody(true);

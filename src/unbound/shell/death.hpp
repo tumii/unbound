@@ -151,8 +151,9 @@ void releaseSpawn(DeathState& state, ScreenState& screen, FunnelState& funnel,
 ///   routing applies killcam_skip_allowed before emitting it.
 ///   - KillCamSkip: with a kill-cam on, dismiss it, killcam_on false, land; else the zoom-out
 ///     ends and the death lands.
-///   - KillCamMapKey: a kill-cam on is dismissed, killcam_on false, the spawn screen opens and
-///     spawn_screen_by_map_key is set.
+///   - KillCamMapKey: a kill-cam on is dismissed, killcam_on false, the spawn screen opens,
+///     funnel.reopen_with_spot is ui::reopenWithSpot(join_funnel, remembered spot) (as the funnel's
+///     MapKey sets it) and spawn_screen_by_map_key is set.
 ///   - KillCamSkipAndRelease: a release-ready body is released (releaseSpawn, with the kill-cam's
 ///     death time when one is on); otherwise a kill-cam on is dismissed with the grace ended,
 ///     the picks ended and k_playing, or without one the zoom-out ends and app_mode becomes

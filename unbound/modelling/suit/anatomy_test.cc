@@ -125,7 +125,7 @@ TEST(AnatomyHostTest, IsTheCorePartForEveryKindButNeckAndPelvis) {
     }
 }
 
-TEST(AnatomyHostTest, TheNeckEndNarrowsToSevenTenthsOfTheHelmetHalfWidth) {
+TEST(AnatomyHostTest, TheNeckEndNarrowsToItsShareOfTheHelmetHalfWidth) {
     for (suit::SuitType const suit : k_suit_types) {
         BodyProportions const& p = suitGeometry(suit).body_proportions;
         std::span<BodyPart const> const core = suitCoreBody(suit);
@@ -134,7 +134,8 @@ TEST(AnatomyHostTest, TheNeckEndNarrowsToSevenTenthsOfTheHelmetHalfWidth) {
             if (core[i].kind != BodyPartKind::k_neck) continue;
             ++necks;
             BodyPart expected = core[i];
-            expected.end_radius = std::min(p.neck_radius, p.helmet_half.right * 7 / 10);
+            expected.end_radius = std::min(
+                p.neck_radius, p.helmet_half.right * k_neck_end_numerator / k_neck_end_denominator);
             BodyPart const host = anatomyHost(suit, i);
             EXPECT_EQ(host, expected) << suit::name(suit);
             EXPECT_LT(host.end_radius, p.helmet_half.right) << suit::name(suit);

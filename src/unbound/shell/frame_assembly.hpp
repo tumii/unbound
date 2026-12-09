@@ -116,13 +116,13 @@ struct HudPointerOutput {
 };
 
 /// \brief What the app supplies to the frame's assembly besides the module states.
-/// \detail The pointers are app-owned and outlive the call; `map` is never null. `ego_lock_face`
+/// \detail The references and pointers are app-owned and outlive the call. `ego_lock_face`
 ///   is the physics-derived wall face the ego's ski lock would attach to (app computes it).
 struct AssemblyContext {
-    GameMap const* map = nullptr;
-    OverviewTerrain const* overview_terrain = nullptr;
-    OverviewStructures const* overview_structures = nullptr;
-    std::vector<MapObjective> const* flag_stands = nullptr;
+    GameMap const& map;                             ///< the loaded map
+    OverviewTerrain const& overview_terrain;        ///< the map's overview terrain
+    OverviewStructures const& overview_structures;  ///< the map's overview structures
+    std::vector<MapObjective> const& flag_stands;   ///< the map's flag stands
     /// The match HUD view the app built this frame (its banners need the SDL palette); null when
     /// the app fills it into the result itself.
     MatchHudView const* match = nullptr;
@@ -369,8 +369,7 @@ void endHudDrags(AssemblyState& state);
 ///   and `reload` as this frame left them; spectator_hud_active is the value beginAssemblyFrame
 ///   took from last frame's death state.
 /// \detail `scene.aim_clamp` is `view.constraint.plane`.
-/// \pre in.view, in.config and in.session are non-null; context.map, context.overview_terrain,
-///   context.overview_structures and context.flag_stands are non-null.
+/// \pre in.view, in.config and in.session are non-null.
 [[nodiscard]] FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
                                           AssemblyContext const& context, ScreenState const& screen,
                                           CameraState const& cameras, DeathState const& death,

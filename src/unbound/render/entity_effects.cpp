@@ -2408,6 +2408,8 @@ void addFirstPersonBody(unbound::render3d::EntityRenderer& entity_renderer,
 void addDebris(unbound::render3d::EntityRenderer& entity_renderer,
                std::span<DebrisPiece const> pieces, std::int64_t pose_ns, SuitModel model,
                std::span<SuitMeshTable const, k_faction_count> tables) {
+    std::vector<std::size_t> mesh_indices;
+    mesh_indices.reserve(3);
     for (DebrisPiece const& piece : pieces) {
         float const alpha = debrisAlpha(pose_ns - piece.born_ns);
         if (alpha <= 0.0f) continue;
@@ -2416,7 +2418,7 @@ void addDebris(unbound::render3d::EntityRenderer& entity_renderer,
         bool const mesh_model = model == SuitModel::k_mesh;
         if (!mesh_model && piece.part.kind == unbound::BodyPartKind::k_backpack) continue;
         auto const s = static_cast<std::size_t>(piece.suit_type);
-        std::vector<std::size_t> mesh_indices;
+        mesh_indices.clear();
         if (mesh_model) {
             mesh_indices.push_back(meshes.base_mesh[s][piece.part_index]);
             if (meshes.armor_mesh[s][piece.part_index].has_value()) {

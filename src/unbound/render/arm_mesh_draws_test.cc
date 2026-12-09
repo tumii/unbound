@@ -10,6 +10,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -26,6 +27,7 @@
 #include "unbound/game/arm.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/modelling/suit/rail_claw.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
@@ -297,6 +299,10 @@ bool noFallback(ArmMeshDraws const& d) {
 
 TickPoint t0() { return tickFromNanos(k_t0_ns); }
 
+// The rail claw's parts (railClawPose): the saddle and one box per jaw.
+constexpr std::size_t k_rail_claw_parts =
+    1 + std::tuple_size_v<decltype(RailClawGeometry::jaw_offset)>;
+
 TEST(ArmMeshDrawsTest, ARestingGrenadeArmDrawsJointsSegmentsHubThenTheGrippersParts) {
     SuitMeshTable const table = armTable();
     for (suit::SuitType const suit : k_suits) {
@@ -313,7 +319,7 @@ TEST(ArmMeshDrawsTest, ARestingGrenadeArmDrawsJointsSegmentsHubThenTheGrippersPa
     }
 }
 
-TEST(ArmMeshDrawsTest, ADrawnWeaponArmEndsInTheFiveRailClawParts) {
+TEST(ArmMeshDrawsTest, ADrawnWeaponArmEndsInTheRailClawParts) {
     SuitMeshTable const table = armTable();
     for (suit::SuitType const suit : k_suits) {
         SCOPED_TRACE(suit::name(suit));
@@ -322,9 +328,10 @@ TEST(ArmMeshDrawsTest, ADrawnWeaponArmEndsInTheFiveRailClawParts) {
         WeaponAim const aim = aimAt(state, 0.0);
         ArmMeshDraws const got = armMeshDraws(state, AgentPresentation{}, aim, t0(), {}, {},
                                               BodyMotion{}, table, RobotArm::k_utility);
+        ArmPose const a = armPose(state, aim, t0(), {}, BodyMotion{});
         GripperPose const g = utilityGripperPose(state, aim, t0(), {}, BodyMotion{});
-        ASSERT_EQ(g.count, 5u);
-        EXPECT_EQ(got.draws.size(), 2u + 2u + 1u + 5u);
+        ASSERT_EQ(g.count, k_rail_claw_parts);
+        EXPECT_EQ(got.draws.size(), (2 * std::size_t{a.segment_count}) + 1 + k_rail_claw_parts);
         expectDocumentedDraws(state, aim, t0(), {}, table, RobotArm::k_utility, got, "weapon");
     }
 }
@@ -463,6 +470,40 @@ std::vector<FlagState> flagInReach(PlayerState const& state) {
     flag.live.position = state.live.body.position;
     flag.live.position.x += 1000 * mm;
     return {flag};
+}
+
+// A3, flags: per suit, the carried flag (the flag item with a flag the agent holds) and the
+// reach blend toward an enemy flag dropped or standing at home within reach: no fallback.
+TEST(ArmMeshDrawsTest, A3NoFlagPoseFallsBack) {
+    SuitMeshTable const table = armTable();
+    for (suit::SuitType const suit : k_suits) {
+        std::string const name(suit::name(suit));
+        std::vector<std::pair<PlayerState, std::vector<FlagState>>> scenes;
+        PlayerState const carrier = agent(suit, ArmItem::k_flag, 0.0);
+        FlagState carried;
+        carried.spawn.team_id = 2;
+        carried.live.phase = FlagPhase::k_carried;
+        carried.live.holder = carrier.spawn.agent_id;
+        carried.live.position = carrier.live.body.position;
+        scenes.emplace_back(carrier, std::vector<FlagState>{carried});
+        for (FlagPhase const phase : {FlagPhase::k_dropped, FlagPhase::k_home}) {
+            PlayerState reaching = agent(suit, ArmItem::k_grenade, 0.0);
+            reaching.spawn.team_id = 1;
+            std::vector<FlagState> flags = flagInReach(reaching);
+            flags[0].live.phase = phase;
+            scenes.emplace_back(reaching, flags);
+        }
+        for (auto const& [state, flags] : scenes) {
+            for (RobotArm const arm : {RobotArm::k_utility, RobotArm::k_large}) {
+                ArmMeshDraws const got = armMeshDraws(state, AgentPresentation{}, aimAt(state, 0.0),
+                                                      t0(), flags, {}, BodyMotion{}, table, arm);
+                EXPECT_TRUE(noFallback(got))
+                    << name << " item " << static_cast<int>(state.live.arm.item) << " flag phase "
+                    << static_cast<int>(flags[0].live.phase)
+                    << (arm == RobotArm::k_large ? " large" : " utility");
+            }
+        }
+    }
 }
 
 // Per suit: at rest, reaching for a flag, the windup and return of a throw, the arm gun, and the

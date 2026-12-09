@@ -9,6 +9,7 @@
 #include "src/unbound/shell/killcam.hpp"
 #include "src/unbound/ui/bodiless_kind.hpp"
 #include "src/unbound/ui/death_zoom.hpp"
+#include "src/unbound/ui/funnel_panels.hpp"
 #include "unbound/common/types.hpp"
 
 namespace unbound::shell {
@@ -158,10 +159,11 @@ void applyDeathCommand(DeathState& state, ScreenState& screen, FunnelState& funn
                 }
                 landAfterDeath(state, screen, funnel, has_body, waitingForTurn(view.local));
             } else if constexpr (std::is_same_v<T, KillCamMapKey>) {
-                // ISSUE 26-11-01-00 M during a kill-cam leaves reopen_with_spot false.
                 if (state.killcam_on) dismissKillcam(state, death_ns, ids, requests);
                 state.killcam_on = false;
                 openSpawnScreen(state, screen, funnel);
+                funnel.reopen_with_spot =
+                    ui::reopenWithSpot(funnel.join_funnel, funnel.remembered_spawn.has_value());
                 screen.spawn_screen_by_map_key = true;
             } else if constexpr (std::is_same_v<T, KillCamSkipAndRelease>) {
                 if (view.local.spawn_release_ready) {

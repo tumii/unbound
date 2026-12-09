@@ -154,7 +154,8 @@ void chooseSavedLoadout(FunnelState& state, ScreenState& screen, DeathState& dea
 ///     app_mode becomes k_playing and the release fires (releaseSpawn) when the view says it is
 ///     ready, else it latches (death.spawn_release_latched); in play with a held body nothing
 ///     happens. Not waiting, with a body and off the spawn screen -> a SuicideRequest. Otherwise,
-///     with ui::canRequestSpawn and a remembered spot -> confirmRespawn there.
+///     with ui::canRequestSpawn, no join_funnel.auto_pending (the key waits for the server's
+///     team) and a remembered spot -> confirmRespawn there.
 ///   - MapKey: openSpawnScreen (death), then map_edit_mode is ui::mapKeyReopen(alive)'s
 ///     preserve_body, reopen_with_spot is ui::reopenWithSpot(join_funnel, remembered spot) and
 ///     spawn_screen_by_map_key is set.

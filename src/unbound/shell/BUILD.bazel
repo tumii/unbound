@@ -827,6 +827,7 @@ cc_library(
         "//src/unbound/render:api",
         "//src/unbound/ui:bodiless_kind",
         "//src/unbound/ui:death_zoom",
+        "//src/unbound/ui:funnel_panels",
         "//unbound/common:types",
         "//unbound/common:units",
     ],
