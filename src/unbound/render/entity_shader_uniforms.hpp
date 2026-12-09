@@ -9,10 +9,8 @@
 // vertex part would shift the record and read `radius_range` as zero, collapsing every zone vertex
 // onto x=y=0). Header-only, no deps: a leaf both render3d draw passes can depend on without
 // pulling in either one's own translation unit. The fragment part carries a four-tone palette plus
-// per-tone emissive weights, the per-draw lighting, the view direction and a model-space
-// half-space clip. Both passes write it through this one struct.
-
-#include <array>
+// per-tone emissive weights, the per-draw lighting and the view direction. Both passes write it
+// through this one struct.
 
 namespace unbound::render3d {
 
@@ -78,7 +76,7 @@ inline constexpr EntityLighting k_lit_entity_lighting{0.65f,        0.65f, 0.35f
                                                       {0, 0, 0, 0}, 1.0f,  0.0f,  true};
 
 /// \brief Mirrors `shaders/entity.frag`'s `EntityFragBlock` byte-for-byte (std430: a
-///   `vec4[4]` and seven `vec4`): `palette` (four rgba colours, straight alpha, indexed by the
+///   `vec4[4]` and six `vec4`): `palette` (four rgba colours, straight alpha, indexed by the
 ///   vertex tone's palette index, `paletteToneOf(EntityVertex::tone)`), `glow` (x: emissive peak
 ///   before alpha, the value `glowForAlpha` returns; yzw: the rim falloff, the unit
 ///   camera-to-object direction times the rim exponent, or zero for a uniform emissive),
@@ -87,7 +85,7 @@ inline constexpr EntityLighting k_lit_entity_lighting{0.65f,        0.65f, 0.35f
 ///   (xyz: the unit direction from the draw's centre to the camera, zero when unknown; w:
 ///   `skinPatternSwitch` of the draw's `SkinPattern`, the pattern on mail-toned vertices
 ///   (`mailTone`), or for `k_milk_shell` and `k_glass_orb` the shading of every fragment of the
-///   draw), `clip`, and `exposure` (x: `EntityLighting::exposure`, y: `EntityLighting::white`, z: 1
+///   draw) and `exposure` (x: `EntityLighting::exposure`, y: `EntityLighting::white`, z: 1
 ///   when `EntityLighting::scene_lit`, else 0, w: 0).
 /// \detail The fragment colour is `entityLitColor(lighting, palette[tone].rgb, tone, n,
 ///   light_dir, view.xyz) + hue(palette[tone]) * glow.x * tone_glow[tone] * rim_weight`
@@ -157,23 +155,9 @@ struct EntityFragUniforms {
     float light[4];
     float tone_specular[4];
     float view[4];
-    float clip[4];      ///< xyz: model-space half-space normal; w > 0.5: discard where dot < 0
     float exposure[4];  ///< x: exposure, y: white (0 or less: no soft cap); z: scene_lit; w: 0
 };
-static_assert(sizeof(EntityFragUniforms) == 176);
-
-/// \brief Whether entity.frag keeps a fragment at model-space `model_position_mm` under `clip`
-///   (the written definition of the shader's half-space branch): true when `clip[3] <= 0.5`;
-///   otherwise true iff `dot(model_position_mm, (clip[0], clip[1], clip[2])) >= 0`. The
-///   boundary plane is kept. Pure, constexpr.
-/// \todo ISSUE 26-11-19-03 Buckler half-capsule draw path has no caller
-[[nodiscard]] constexpr bool halfSpaceKeeps(std::array<float, 3> const& model_position_mm,
-                                            float const clip[4]) {
-    if (!(clip[3] > 0.5f)) return true;
-    float const side = model_position_mm[0] * clip[0] + model_position_mm[1] * clip[1] +
-                       model_position_mm[2] * clip[2];
-    return !(side < 0.0f);
-}
+static_assert(sizeof(EntityFragUniforms) == 160);
 
 /// \brief Writes `lighting` into `uniforms`' `light` (ambient_ground, ambient_sky, diffuse,
 ///   shininess), `tone_specular` and `exposure` (x: exposure, y: white, z: 1 when `scene_lit`, else
@@ -194,7 +178,7 @@ constexpr void setFragLighting(EntityFragUniforms& uniforms, EntityLighting cons
 
 /// \brief The fragment uniforms of a one-colour, flat-lit draw: `palette` four copies of `color`
 ///   (rgba), `glow` a copy of `glow`, `tone_glow` all 1, `light` and `tone_specular` those of
-///   `k_flat_entity_lighting`, `exposure` that of `k_flat_entity_lighting`, `view` and `clip` zero.
+///   `k_flat_entity_lighting`, `exposure` that of `k_flat_entity_lighting`, `view` zero.
 ///   Usable in constant expressions.
 [[nodiscard]] constexpr EntityFragUniforms uniformColorFragUniforms(float const color[4],
                                                                     float const glow[4]) {
