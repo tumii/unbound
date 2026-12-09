@@ -15,9 +15,9 @@ namespace unbound::replay {
 /// \brief The bytes of one record's fixed part (`u8 kind | i64 time | u32 payload length`).
 inline constexpr std::size_t k_record_header_bytes = 13;
 
-/// \brief The header bytes: `u32 k_replay_magic | u8 k_replay_format_version |
-///   u8 k_snapshot_format_version | u8 role | u8 fidelity | i64 started_unix_s | u8 stem length |
-///   stem bytes`, little-endian.
+/// \brief The header bytes: `u32 k_replay_magic | u8 k_game_version.year |
+///   u8 k_game_version.week | u8 k_game_version.letter (ASCII) | u8 k_snapshot_format_version |
+///   u8 role | u8 fidelity | i64 started_unix_s | u8 stem length | stem bytes`, little-endian.
 /// \pre `header.map_stem.size() <= 255`.
 [[nodiscard]] std::vector<std::byte> encodeHeader(Header const& header);
 
@@ -35,16 +35,20 @@ struct DecodedReplay {
 };
 
 /// \brief Decodes `encodeHeader` followed by any number of `encodeRecord`s.
-/// \detail Throws std::runtime_error on: fewer bytes than the fixed header part (everything up to
-///   and including the stem length byte), a wrong magic, a format version other than
-///   k_replay_format_version, a snapshot version other than k_snapshot_format_version, a role
-///   byte >= k_role_count, a fidelity byte >= k_fidelity_count, a stem cut short, a record kind
-///   byte >= k_record_kind_count, or a record time smaller than the previous record's (equal
-///   times are accepted). A trailing record with fewer than k_record_header_bytes bytes, or with
-///   fewer payload bytes than its length says, is dropped and sets `truncated`; everything before
-///   it is returned. A header with no records decodes to an empty `records`,
-///   `truncated == false`. The kind and time of a record whose 13-byte fixed part is complete are
-///   checked before its payload length is.
+/// \detail Throws std::runtime_error on, checked in this order: fewer bytes than the fixed header
+///   part (19 bytes: everything up to and including the stem length byte); a wrong magic; version
+///   bytes (offsets 4, 5, 6) that are not a valid GameVersion, with what() ==
+///   "replay: recorded by a build without a game version, this build is " +
+///   formatGameVersion(k_game_version); a valid version other than k_game_version, with what() ==
+///   "replay: recorded with " + formatGameVersion(file's) + ", this build is " +
+///   formatGameVersion(k_game_version); a snapshot version (offset 7) other than
+///   k_snapshot_format_version; then a role byte >= k_role_count, a fidelity byte >=
+///   k_fidelity_count, a stem cut short, a record kind byte >= k_record_kind_count, or a record
+///   time smaller than the previous record's (equal times are accepted). A trailing record with
+///   fewer than k_record_header_bytes bytes, or with fewer payload bytes than its length says, is
+///   dropped and sets `truncated`; everything before it is returned. A header with no records
+///   decodes to an empty `records`, `truncated == false`. The kind and time of a record whose
+///   13-byte fixed part is complete are checked before its payload length is.
 [[nodiscard]] DecodedReplay decodeReplay(std::span<std::byte const> bytes);
 
 /// \brief A file's header and time range, found without copying any payload.

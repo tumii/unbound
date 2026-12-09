@@ -159,6 +159,7 @@
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/file_kinds.hpp"
+#include "unbound/common/game_version.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/game/bot_name.hpp"
@@ -2226,8 +2227,9 @@ int main(int argc, char** argv) {
         if (capture_mode || out.frame.hud_hidden) {
             hud_state.follow_announcement.reset();
         } else {
-            hud_state.build_stamp = unbound::app::buildStampLine(unbound::app::buildCommit(),
-                                                                 unbound::app::buildOsTag());
+            hud_state.build_stamp = unbound::app::buildStampLine(
+                unbound::formatGameVersion(unbound::k_game_version), unbound::app::buildCommit(),
+                unbound::app::buildOsTag());
             hud_state.build_map = unbound::app::buildStampMapLine(
                 current_map_name, view->match.mode_announced ? unbound::modeName(view->match.mode)
                                                              : std::string_view{});

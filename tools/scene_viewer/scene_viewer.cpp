@@ -73,6 +73,7 @@
 #include "tools/scene_viewer/scene_runner.hpp"
 #include "tools/scene_viewer/scene_script.hpp"
 #include "unbound/common/angle.hpp"
+#include "unbound/common/game_version.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/projectile_palette.hpp"
 #include "unbound/common/weapon/projectile_type.hpp"
@@ -912,7 +913,8 @@ int main(int argc, char** argv) {
             unbound::app::hudStateInputFrom(session_view, shell_hud_inputs));
         hud_state.main_profile = scene_profile;
         hud_state.build_stamp =
-            unbound::app::buildStampLine(unbound::app::buildCommit(), unbound::app::buildOsTag());
+            unbound::app::buildStampLine(unbound::formatGameVersion(unbound::k_game_version),
+                                         unbound::app::buildCommit(), unbound::app::buildOsTag());
         hud_state.build_map = unbound::app::buildStampMapLine(
             script.map_name,
             script.match ? unbound::modeName(script.match_mode) : std::string_view{});
