@@ -170,6 +170,22 @@ struct FunnelAppEffects {
                                   Vec3d const& point, Vec3d const& direction, RequestState& ids,
                                   ShellRequests& requests, AfterPick after);
 
+/// \brief Tells the server the loadout the next spawn uses without touching the body: issues one
+///   reserve-only RespawnRequest at the remembered spot; returns whether one was issued.
+/// \pre `in.view`, `in.session`, `context.map` and `context.make_body` are non-null.
+/// \todo ISSUE 26-12-09-01 the `in` parameter and its \pre are unused
+/// \detail Nothing happens (false) when ui::canRequestSpawn refuses the funnel or no spot is
+///   remembered. Otherwise, with s = *remembered_spawn, the request has reserve_only true,
+///   hold_until_release false, direction s.direction, loadout pending_loadout and initial_state
+///   context.make_body(*context.map, s.origin.x, s.origin.y, pending_loadout,
+///   context.respawn_hold); its slice is left default. No spawn-pick check runs (the server
+///   places the spot), and remembered_spawn, published_spawn, map_edit_mode and every other
+///   funnel field are unchanged. The server records the request as the player's last spawn
+///   request and moves its spawn marker; the body stays as it is.
+[[nodiscard]] bool publishLoadoutReservation(FunnelState const& state, FrameInputs const& in,
+                                             FunnelContext const& context, RequestState& ids,
+                                             ShellRequests& requests);
+
 /// \brief Ends the map screen's live spawn pick, its pan, map-edit mode, the spawn veil
 ///   (spawn_veil_at_ns), team_panel_open and reopen_with_spot.
 void leaveSpawnPicks(FunnelState& state);

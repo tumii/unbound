@@ -110,7 +110,9 @@ void confirmRespawn(FunnelState& state, ScreenState& screen, DeathState& death,
 /// \detail Sets pending_loadout and pending_loadout_index, adds one to loadout_picks, confirms the
 /// funnel's loadout step
 ///   (ui::confirmLoadout, a no-op before a team pick or while watching), and sets
-///   death.loadout_repick_pending when spawnHeld(view.local) or death.awaiting_respawn.
+///   death.loadout_repick_pending when spawnHeld(view.local) or death.awaiting_respawn;
+///   otherwise, when view.local has a body with armor above 0, sets
+///   death.loadout_reservation_pending. A refused pick sets neither.
 bool chooseLoadout(FunnelState& state, DeathState& death, SessionView const& view,
                    std::optional<int> index, Loadout const& loadout);
 

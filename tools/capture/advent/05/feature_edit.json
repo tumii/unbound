@@ -1,9 +1,11 @@
 {
   "output": {"width": 1920, "height": 1080, "fps": 60, "crf": 18},
   "clips": [
-    {"file": "../../../../generated/advent/05/feature_wide_raw.mp4", "in_ms": 100, "out_ms": 750, "audio": true},
-    {"file": "../../../../generated/advent/05/feature_buckler_raw.mp4", "in_ms": 100, "out_ms": 2780, "audio": true},
-    {"file": "../../../../generated/advent/05/feature_pov_raw.mp4", "in_ms": 100, "out_ms": 1310, "audio": true},
-    {"file": "../../../../generated/advent/05/feature_kill_raw.mp4", "in_ms": 100, "out_ms": 3550, "audio": true}
+    {"file": "../../../../generated/advent/05/feature_side_raw.mp4", "in_ms": 100, "out_ms": 1210, "audio": true},
+    {"file": "../../../../generated/advent/05/feature_light_raw.mp4", "in_ms": 100, "out_ms": 1110, "audio": true},
+    {"file": "../../../../generated/advent/05/feature_medium_raw.mp4", "in_ms": 100, "out_ms": 1110, "audio": true},
+    {"file": "../../../../generated/advent/05/feature_behind_raw.mp4", "in_ms": 100, "out_ms": 610, "audio": true},
+    {"file": "../../../../generated/advent/05/feature_fire_raw.mp4", "in_ms": 100, "out_ms": 1210, "audio": true},
+    {"file": "../../../../generated/advent/05/feature_kill_raw.mp4", "in_ms": 100, "out_ms": 3200, "audio": true}
   ]
 }

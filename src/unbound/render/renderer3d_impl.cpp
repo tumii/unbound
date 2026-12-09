@@ -1681,6 +1681,7 @@ class Renderer3d final : public Renderer {
         m_entity->setDetailScale(detail_scale);
         std::optional<profile::Scope> phase;
         if (playing) {
+            // ISSUE 26-12-08-15 a thrown protector vanishes for a few frames and jumps on landing
             phase.emplace("render.deployables_flags");
             TickPoint const deployable_now = tickFromNanos(s.pose_ns);
             for (DeployableState const& deployable : s.deployables) {

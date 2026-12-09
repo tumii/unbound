@@ -129,8 +129,10 @@ Order: T1 and V2-asm first (V2 is late), then V3, V4, V5. Status column: open / 
 | V5-feat | "Protect yourself": pistol against buckler on the arx novena side-house roofs, the buckler breaks on round 15, impaler kill in the reload | nothing (probes `advent05-3`, `-5`, `-7`, `-8`) | merged (8.0 s, P-REP-56) |
 | V5-game | "protect a friend" (developer's title): a scripted protector shooting down three discs on drop (`gameplay_scripted.mp4`, 6.93 s, selected), and the real drop 21:24 salvo and kill (`gameplay_real.mp4`); the developer picks one in `series.json` | nothing (probes `advent05-1`, `-2`, `-4`, `-6`) | merged (P-REP-55) |
 | V5-sh | triple grapple merry-go-round | nothing | merged (P-REP-39) |
+| V5-redo-feat | "protect yourself" redone: the first magazine drains the medium, six shots (side, light POV, medium POV, behind the medium, medium POV, side) (`PLAN-advent-05-feature-redo.md`, P-REP-57; owns the 05 re-assembly); Pair normal. Runs on `main` (developer: no replay used; probe `advent05v2-4` checked it there) | nothing (probes `advent05v2-1` to `-4`) | merged on main (7.9 s) |
+| V5-redo-game | "protect a friend" redone as the arx duel with a DEEP heavy's protector and the light's disc kill; the existing `gameplay_real.mp4` stays the alternative, its scripts only on the branch (`PLAN-advent-05-gameplay-redo.md`, P-REP-58); Pair normal. Runs on `main` like V5-redo-feat | nothing (probes `advent05v2-1` to `-4`) | merged on main (6.6 s; the real cut's scripts removed on main) |
 | LOGO-fade | logo fades from a faction palette colour to the unbound green; `series.json` `logo_from` tokens (`PLAN-advent-logo-fade.md`); Pair low | nothing | plan ready |
-| V3..5-asm | no plan of their own: `python3 tools/capture/advent/assemble.py NN` (from `PLAN-advent-assembly.md`) once NN's feature and gameplay sections exist | that video's feature and gameplay sections | done (final 05 28.85 s) |
+| V3..5-asm | no plan of their own: `python3 tools/capture/advent/assemble.py NN` (from `PLAN-advent-assembly.md`) once NN's feature and gameplay sections exist | that video's feature and gameplay sections | done (final 05 28.4 s, re-assembled after both 05 redos) |
 | R-ad | ad card: digits and dash in the lettering, the final ad text, `ad_ms` 4000 ; Pair art-ultra | nothing | merged |
 | R-fix | minimap and compass in a replay follow, corpse debris through capture clock jitter  | nothing | merged |
 | R-02 | `config.sh` with the ego/spot HUD sets, first-person quick kills, 02 shenanigans from 498600 (); Pair low | renders wait for R-fix | merged |
@@ -186,7 +188,7 @@ None of these has a probe yet. Each feature plan is its own plan with its own pr
 
 ## Batch 1 status
 
-- Videos 02–05 are rendered: `generated/advent/final/02.mp4` 31.97 s, `03.mp4` 28.52 s, `04.mp4` 30.68 s, `05.mp4` 28.85 s (main checkout).
+- Videos 02–05 are rendered: `generated/advent/final/02.mp4` 31.97 s, `03.mp4` 28.52 s, `04.mp4` 30.68 s, `05.mp4` 28.4 s (main checkout).
 - No advent plan is open. The batch is not "done" in the merge-back sense: the developer has not yet accepted the videos (P-REP-39, P-REP-48 to 56).
 - **Next fork trigger: `PLAN-projectile-origin`** (snapshot 84 → 85, both hashes). Developer instruction (12-08, relayed by the orchestrator) is to run that chain after video 05 and let it fork the videos. So the orchestrator runs "The fork" before that merge, and the runway enters phase B.
 - From then on, a re-render that P-REP feedback asks for runs on the branch. The developer expects that to touch only the 05 scenes.

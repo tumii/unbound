@@ -80,6 +80,7 @@ ImU32 colorU32FromPalette(Color const& color, float alpha) {
 
 /// \brief `weaponHue(weapon_type)` (the colour `render/visuals.hpp`'s `weaponColor` draws) as an
 ///   opaque ImU32 -- the one shared weapon colour table, so the HUD and the world agree.
+/// \todo ISSUE 26-12-08-17 dark weapon hues are hard to read on the HUD's dark strips
 ImU32 imColorForWeapon(weapon::WeaponType weapon_type) {
     return colorU32FromPalette(weaponHue(weapon_type), 1.0f);
 }
