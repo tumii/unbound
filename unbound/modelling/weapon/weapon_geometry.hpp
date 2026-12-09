@@ -144,8 +144,9 @@ inline constexpr MilliMeterI32 k_boom_blaster_half_thickness = 40 * mm;
 
 }  // namespace modelling
 
-// unbound::detail rather than a nested modelling detail: a second detail namespace inside the
-// inline namespace would make detail:: ambiguous everywhere.
+/// \brief The helpers behind the weapon geometry lookups, not for callers.
+/// \detail `unbound::detail` rather than a nested modelling detail: a second detail namespace
+///   inside the inline namespace would make `detail::` ambiguous everywhere.
 namespace detail {
 
 /// \brief `sin(x)` for any finite `x` (radians), usable in constant expressions: `x` reduced into

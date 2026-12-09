@@ -2002,6 +2002,33 @@ TEST(HeldDeployableStateTest, IsThePlacedKindAtFullHitPointsOnTheHoldersTeam) {
     }
 }
 
+// `aim_yaw`/`aim_pitch` are the quantized yaw and pitch of the held pose's `forward`, on aims off
+// the world axes.
+TEST(HeldDeployableStateTest, AimYawAndPitchAreTheHeldPosesForwardQuantized) {
+    for (Vec3<double> const& aim :
+         {normalized(Vec3<double>{1.0, 0.6, 0.3}), normalized(Vec3<double>{-0.4, 1.0, -0.5})}) {
+        for (suit::SuitType const suit : k_suits) {
+            for (ArmLoad const& load : k_placing) {
+                if (!carries(suit, load)) continue;
+                PlayerState state = loaded(suit, load);
+                state.live.arm.charge_ns = k_arm_spinup_ns;
+                std::optional<DeployableState> const held =
+                    heldDeployableState(state, along(state, aim), k_now);
+                std::optional<WeaponBoxPose> const pose =
+                    heldPlaceablePose(state, along(state, aim), k_now);
+                ASSERT_TRUE(held.has_value()) << static_cast<int>(load.item);
+                ASSERT_TRUE(pose.has_value()) << static_cast<int>(load.item);
+                Vec3<double> const f = pose->forward;
+                EXPECT_EQ(held->live.aim_yaw, yawToQuantum(std::atan2(f.y, f.x)))
+                    << static_cast<int>(suit) << " item " << static_cast<int>(load.item);
+                EXPECT_EQ(held->live.aim_pitch,
+                          pitchToQuantum(std::atan2(f.z, std::hypot(f.x, f.y))))
+                    << static_cast<int>(suit) << " item " << static_cast<int>(load.item);
+            }
+        }
+    }
+}
+
 // Every payload a ground mine can carry reaches the held mine.
 TEST(HeldDeployableStateTest, AHeldMineCarriesItsArmWeaponsPayload) {
     Vec3<double> const aim{1.0, 0.0, 0.0};

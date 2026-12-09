@@ -9,6 +9,7 @@
 
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/render/camera_pose.hpp"
+#include "src/unbound/world/color_palette.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "tools/scene_viewer/scene_aim_lead.hpp"
 #include "tools/scene_viewer/scene_script.hpp"
@@ -38,10 +39,20 @@ inline constexpr double k_aim_distance_mm = 10'000.0;
 
 /// \brief The config a scene runs with; never writes a file and never mints a player uid.
 /// \pre `installLoadoutChoices()` ran.
-/// \detail `GameConfig{}` when every agent has `loadout_index == 0`, with no file read. Otherwise
-///   the `default` set of `sceneConfigDir()` via `loadGameConfigNamedSet`, so `active.cfg` and
-///   personal sets are ignored. A missing domain file falls to schema defaults.
+/// \detail Reads the `default` set of `sceneConfigDir()` via `loadGameConfigNamedSet`, so
+///   `active.cfg` and personal sets are ignored; a missing domain file falls to schema defaults.
+///   When some agent has `loadout_index != 0` that whole set is the result. Otherwise the result
+///   is `GameConfig{}` with only the set's colour keys (every `color_` key: `color_scheme` and
+///   each override colour and percent) copied over.
 [[nodiscard]] GameConfig loadSceneConfig(SceneScript const& script);
+
+/// \brief The palette a scene draws with: `buildColorPalette(shell::colorSettingsFromConfig(
+///   config), viewer)`, the viewer being the ego (`world.agents.front()`'s agent id and team), or
+///   `ColorViewer{nullopt, k_spectator_team}` for a world without agents.
+/// \detail So a scene's rounds, agents and team marks resolve as the ego sees them under the
+///   config's colour scheme and overrides; with default colour settings every colour equals the
+///   spectator palette's.
+[[nodiscard]] ColorPalette scenePalette(GameConfig const& config, WorldState const& world);
 
 /// \brief The loadout agent 0 spawns with: `script.agents[0]` read like any other agent's spec.
 /// \detail The base is `defaultLoadout(suit)` for `loadout_index` 0, else the saved loadout of

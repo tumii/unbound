@@ -161,6 +161,25 @@ TEST(KeyMapperUpJumpJetTest, AttachedButNotGroundedStillJumps) {
     EXPECT_TRUE(out.intents.jump_pressed);
 }
 
+TEST(KeyMapperUpJumpJetTest, WithoutABodyItIsAJetUpEvenWhenGroundedOrAttached) {
+    for (bool const grounded : {false, true}) {
+        for (bool const attached : {false, true}) {
+            KeyMapper mapper;
+            EgoContext ego;
+            ego.has_body = false;
+            ego.grounded = grounded;
+            ego.attached = attached;
+
+            PlayerInputState const out =
+                mapAt(mapper, with({InputAction::k_up_jump_jet}), ego, KeymapSettings{}, 0);
+
+            EXPECT_TRUE(out.controls.jet_held) << grounded << attached;
+            EXPECT_EQ(out.controls.thrust_z, 1) << grounded << attached;
+            EXPECT_FALSE(out.intents.jump_pressed) << grounded << attached;
+        }
+    }
+}
+
 // --------------------------------------------------------------------------
 // Rising-edge behavior: jump_pressed/fire_pressed fire once per press, and
 // reset() suppresses a fresh edge for an action still held across it.

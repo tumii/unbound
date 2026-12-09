@@ -10,22 +10,30 @@
 #include <fstream>
 #include <numbers>
 #include <string>
+#include <string_view>
 #include <system_error>
+#include <type_traits>
+#include <variant>
 
+#include "src/unbound/config/game_config_fields.hpp"
 #include "src/unbound/config/loadout_config.hpp"
 #include "src/unbound/physics/ballistic_aim.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/platform/paths.hpp"
 #include "src/unbound/render/look_at.hpp"
 #include "src/unbound/rules/spawn_state.hpp"
+#include "src/unbound/shell/color_settings.hpp"
 #include "src/unbound/shell/spawn_hold.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/world/color_palette.hpp"
+#include "src/unbound/world/color_scheme.hpp"
 #include "src/unbound/world/spawn_surface.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/flag.hpp"
+#include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/agent_queries.hpp"
 #include "unbound/kinematics/projectile.hpp"
@@ -117,10 +125,29 @@ void appendLine(std::string* out, std::string const& line) {
     *out += '\n';
 }
 
+/// \brief Copies every `color_` key's value (`color_scheme`, each override colour and percent) of
+///   `from` into `to`; every other field of `to` is left as it was.
+void copyColorKeys(GameConfig const& from, GameConfig& to) {
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (!field.key.starts_with("color_")) continue;
+        std::visit(
+            [&](auto const& spec) {
+                using Spec = std::decay_t<decltype(spec)>;
+                if constexpr (std::is_same_v<Spec, ColorField>) {
+                    to.*spec.r = from.*spec.r;
+                    to.*spec.g = from.*spec.g;
+                    to.*spec.b = from.*spec.b;
+                } else if constexpr (!std::is_same_v<Spec, BindingField>) {
+                    to.*spec.member = from.*spec.member;
+                }
+            },
+            field.spec);
+    }
+}
+
 }  // namespace
 
 std::string sceneConfigDir() {
-    // ISSUE 26-12-08-06 the scene viewer cannot show colour-scheme or side tints
     if (char const* env_dir = std::getenv("UNBOUND_CONFIG_DIR");
         env_dir != nullptr && env_dir[0] != '\0') {
         return env_dir;
@@ -131,8 +158,20 @@ std::string sceneConfigDir() {
 GameConfig loadSceneConfig(SceneScript const& script) {
     bool const any_saved_loadout = std::ranges::any_of(
         script.agents, [](SceneAgentSpec const& agent) { return agent.loadout_index != 0; });
-    if (!any_saved_loadout) return GameConfig{};
-    return loadGameConfigNamedSet(sceneConfigDir(), "default");
+    GameConfig const saved_set = loadGameConfigNamedSet(sceneConfigDir(), "default");
+    if (any_saved_loadout) return saved_set;
+    GameConfig config;
+    copyColorKeys(saved_set, config);
+    return config;
+}
+
+ColorPalette scenePalette(GameConfig const& config, WorldState const& world) {
+    ColorViewer viewer{std::nullopt, k_spectator_team};
+    if (!world.agents.empty()) {
+        viewer =
+            ColorViewer{world.agents.front().spawn.agent_id, world.agents.front().spawn.team_id};
+    }
+    return buildColorPalette(shell::colorSettingsFromConfig(config), viewer);
 }
 
 Loadout resolveLoadout(SceneScript const& script, GameConfig const& config) {
