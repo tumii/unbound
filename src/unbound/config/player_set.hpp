@@ -20,7 +20,9 @@ namespace unbound {
 /// \brief A config name in `dir` that no saved set occupies yet.
 /// \detail A name is taken when any of its nine domain files `<name>.<domain>.cfg`
 ///   (allConfigSections()) exists in `dir` -- so the shipped tutorial.loadouts.cfg,
-///   rabbit.server.cfg and the HUD presets count, not only player files. `base` itself when it is
+///   rabbit.server.cfg and the HUD presets count, not only player files -- and a name with any
+///   read-only domain (isReadOnlyConfigFile: "default", "tutorial") is always taken, files or
+///   not. `base` itself when it is
 ///   not taken; otherwise the first free `<base>-<n>` for n = 2..99, `base` truncated (and
 ///   re-trimmed of trailing '-'/'_') so the suffixed name still fits the grammar's 32 bytes. With
 ///   all 99 taken it returns `<base>-99`, which the caller will overwrite. A missing `dir` takes
@@ -53,7 +55,8 @@ namespace unbound {
 /// \detail Creates `dir` if needed, truncates and rewrites each of the nine files from
 ///   `serializeGameConfigDomain`, then calls `writeActiveSelectionForName(dir, name)`. Returns
 ///   false -- leaving active.cfg untouched -- when `name` fails `isValidConfigName`, is the
-///   protected "default" (nothing is written), or any domain file cannot be opened for writing;
+///   protected "default" or has any read-only domain such as "tutorial" (isReadOnlyConfigFile;
+///   nothing is written), or any domain file cannot be opened for writing;
 ///   files written before a failure are left behind (an unwritable config dir is not recoverable
 ///   here and never fatal to the session).
 [[nodiscard]] bool installPlayerConfig(std::string const& dir, std::string const& name,

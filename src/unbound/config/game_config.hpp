@@ -1192,8 +1192,8 @@ inline constexpr std::string_view k_protected_config_name = "default";
 ///   domain of k_tutorial_loadouts_name (the set every fresh player set copies its loadouts
 ///   from). Case-sensitive. Pure.
 /// \detail Every such writer (saveConfigDomain, the loadout screen, the browser panel's POSTs,
-///   ensureNamedConfigFiles) refuses or redirects a read-only file; only ensureConfigDir seeds
-///   them into a config directory that did not exist yet.
+///   ensureNamedConfigFiles, installPlayerConfig) refuses or redirects a read-only file; only
+///   ensureConfigDir seeds them into a config directory that did not exist yet.
 [[nodiscard]] bool isReadOnlyConfigFile(std::string_view name, ConfigSection domain);
 
 /// \brief Whether `a` and `b` differ in `domain`'s fields: serializeGameConfigDomain(domain, a)
