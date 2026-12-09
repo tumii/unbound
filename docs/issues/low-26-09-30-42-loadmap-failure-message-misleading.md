@@ -1,4 +1,4 @@
-# main.cpp map-load error paths untested; replay map reload unconfirmed
+# main.cpp map-load errors untested; replay reload unconfirmed
 
 Area: replay
 Where: app/main.cpp loadMap
