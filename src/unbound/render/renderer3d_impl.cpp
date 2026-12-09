@@ -1165,7 +1165,8 @@ class Renderer3d final : public Renderer {
     }
 
     /// \brief Whether `camera_mm` lies inside `agent`'s capsule as render::cameraInsideSuit
-    ///   counts it, so its body mesh and shield and overcharge shells are skipped.
+    ///   counts it, so its body mesh, shield and overcharge shells and thruster hardware are
+    ///   skipped (its thruster flames still draw).
     [[nodiscard]] static bool cameraInsideAgent(render3d::Vec3 const& camera_mm,
                                                 PlayerState const& agent) {
         suit::SuitDescription const& stats = suit::describe(agent.spawn.suit_type);
@@ -1959,7 +1960,9 @@ class Renderer3d final : public Renderer {
                     render::addThrusters(*m_entity, *m_map, agent.state, agent.presentation,
                                          frame_tick, remote_aim, color, armor, effect, motion,
                                          s.suit_model, meshesFor(agent.state), m_thruster_aim_hold,
-                                         s.pose_ns, steer_constraint),
+                                         s.pose_ns, steer_constraint,
+                                         hide_body ? render::ThrusterParts::k_flames_only
+                                                   : render::ThrusterParts::k_all),
                     unbound::dashFlashActive(agent.presentation, frame_tick));
                 render::addMeleeSwing(*m_entity, agent.state, effect);
                 beginSuitLighting(s.suit_model);
@@ -2049,7 +2052,9 @@ class Renderer3d final : public Renderer {
                                      *m_entity, *m_map, s.ego, s.ego_presentation, frame_tick,
                                      ego_aim, player_color, player_armor_color, player_effect_color,
                                      ego_motion, s.suit_model, meshesFor(s.ego),
-                                     m_thruster_aim_hold, s.pose_ns, steer_constraint),
+                                     m_thruster_aim_hold, s.pose_ns, steer_constraint,
+                                     hide_body ? render::ThrusterParts::k_flames_only
+                                               : render::ThrusterParts::k_all),
                                  unbound::dashFlashActive(s.ego_presentation, frame_tick));
                 render::addMeleeSwing(*m_entity, s.ego, player_effect_color);
                 if (!hide_body) {

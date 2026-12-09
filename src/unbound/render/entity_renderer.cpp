@@ -623,21 +623,12 @@ void EntityRenderer::addTranslucentDish(Vec3 const& bottom_mm, Vec3 const& up,
 }
 
 void EntityRenderer::addTranslucentHemisphere(Vec3 const& center_mm, Vec3 const& pole,
-                                              double radius_mm,
-                                              std::array<SDL_FColor, 4> const& palette, float glow,
+                                              double radius_mm, SDL_FColor const& color, float glow,
                                               float rim_exponent) {
-    if (radius_mm <= 0.0) return;
-    if (std::ranges::none_of(palette, [](SDL_FColor const& c) { return c.a > 0.0f; })) return;
+    if (radius_mm <= 0.0 || !(color.a > 0.0f)) return;
     Mat4 const model = hemisphereModel(center_mm, pole, radius_mm);
-    addDraw(&m_ghost_shell, m_hemisphere_mesh, model, model, palette[0], glow);
-    PendingDraw& draw = m_ghost_shell.back();
-    for (std::size_t tone = 0; tone < palette.size(); ++tone) {
-        draw.palette[tone * 4 + 0] = palette[tone].r;
-        draw.palette[tone * 4 + 1] = palette[tone].g;
-        draw.palette[tone * 4 + 2] = palette[tone].b;
-        draw.palette[tone * 4 + 3] = palette[tone].a;
-    }
-    applyRimFalloff(&draw, center_mm, rim_exponent);
+    addDraw(&m_ghost_shell, m_hemisphere_mesh, model, model, color, glow);
+    applyRimFalloff(&m_ghost_shell.back(), center_mm, rim_exponent);
 }
 
 void EntityRenderer::addTranslucentHemisphereRamp(Vec3 const& center_mm, Vec3 const& pole,
@@ -656,20 +647,6 @@ void EntityRenderer::addTranslucentHemisphereRamp(Vec3 const& center_mm, Vec3 co
     }
     draw.lighting = k_unlit_entity_lighting;
     draw.skin = SkinPattern::k_view_ramp;
-}
-
-void EntityRenderer::addTranslucentHemisphereBand(Vec3 const& center_mm, Vec3 const& pole,
-                                                  double radius_mm, int band,
-                                                  SDL_FColor const& color) {
-    if (band < 0 || band >= k_hemisphere_ring_bands) return;
-    if (radius_mm <= 0.0 || !(color.a > 0.0f)) return;
-    HemisphereIndexRange const indices = hemisphereRingBand(band);
-    MeshRange mesh = m_hemisphere_mesh;
-    mesh.first_index += indices.first;
-    mesh.num_indices = indices.count;
-    Mat4 const model = hemisphereModel(center_mm, pole, radius_mm);
-    addDraw(&m_ghost_shell, mesh, model, model, color, 0.0f);
-    m_ghost_shell.back().lighting = k_unlit_entity_lighting;
 }
 
 Mat4 EntityRenderer::hemisphereModel(Vec3 const& center_mm, Vec3 const& pole, double radius_mm) {

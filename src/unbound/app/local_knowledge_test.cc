@@ -16,9 +16,11 @@
 #include "src/unbound/visibility/knowledge.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/game/deployable.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/profile/thread_profile.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/deployable.hpp"
 #include "unbound/state/knowledge.hpp"
 #include "unbound/state/world.hpp"
 
@@ -191,6 +193,35 @@ TEST(UpdateLocalKnowledgeTest, OutsideAReplayABodilessTeamZeroViewGivesNothingDe
     worker.collect();
     EXPECT_EQ(worker.steps(), 0u);
     EXPECT_EQ(worker.held(), nullptr);
+}
+
+// The spectator view is neutral: a teamless player who spectates while its own marker still marks
+// an enemy gathers no side, so no tracked tube of that marker is drawn for it.
+TEST(UpdateLocalKnowledgeTest, ATeamlessSpectatorOwningALiveMarkerGivesNothing) {
+    std::shared_ptr<GameMap const> const map = flatMap();
+    DeployableState marker;
+    marker.spawn.id = 9;
+    marker.spawn.owner = k_local_id;
+    marker.spawn.team_id = 0;
+    marker.spawn.kind = DeployableKind::k_marker_turret;
+    marker.live.marked_agent = 1;
+    marker.live.tracked_agent = 1;
+    for (std::uint8_t const team : {std::uint8_t{0}, k_spectator_team}) {
+        SessionView view = playView(k_t0);
+        view.local.has_body = false;
+        view.local.server_team = team;
+        view.local.state = agentAt(k_local_id, 0, 0);
+        view.others = std::make_shared<std::vector<PlayerState> const>(
+            std::vector<PlayerState>{agentAt(1, 0, 60'000)});
+        view.deployables = std::make_shared<std::vector<DeployableState> const>(
+            std::vector<DeployableState>{marker});
+        KnowledgeWorker worker(workerSettings());
+        EXPECT_EQ(updateLocalKnowledge(worker, view, map, k_local_id, std::nullopt), nullptr)
+            << static_cast<int>(team);
+        worker.waitIdle();
+        worker.collect();
+        EXPECT_EQ(worker.steps(), 0u) << static_cast<int>(team);
+    }
 }
 
 TEST(UpdateLocalKnowledgeTest, AReplayWithAnUnknownPovGivesNothingAndLeavesTheWorkerUntouched) {

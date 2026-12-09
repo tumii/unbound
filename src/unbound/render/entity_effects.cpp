@@ -40,7 +40,6 @@
 #include "src/unbound/render/glow.hpp"
 #include "src/unbound/render/glow_tuning.hpp"
 #include "src/unbound/render/grapple_aim_mark.hpp"
-#include "src/unbound/render/hemisphere_mesh.hpp"
 #include "src/unbound/render/melee_trail.hpp"
 #include "src/unbound/render/ski_dish.hpp"
 #include "src/unbound/render/suit_mesh.hpp"
@@ -579,7 +578,7 @@ ThrusterPodPoses addThrusters(unbound::render3d::EntityRenderer& entity_renderer
                               SDL_FColor effect_color, unbound::BodyMotion const& motion,
                               SuitModel model, SuitMeshTable const& meshes,
                               unbound::ThrusterAimHold& aim_hold, std::int64_t pose_ns,
-                              unbound::MovementConstraint const& constraint) {
+                              unbound::MovementConstraint const& constraint, ThrusterParts parts) {
     ThrusterPodPoses const poses = drawnThrusterPodPoses(state, presentation, aim, motion, meshes,
                                                          aim_hold, pose_ns, constraint);
     auto const suit_index = static_cast<std::size_t>(state.spawn.suit_type);
@@ -625,8 +624,10 @@ ThrusterPodPoses addThrusters(unbound::render3d::EntityRenderer& entity_renderer
         // ISSUE 26-11-19-15 heel orbs: below the sole, heavy inner orbs merge from behind, boot not
         // carved
         bool const heel = unbound::isHeelThruster(spec.role);
+        bool const draw_hardware = parts == ThrusterParts::k_all;
         switch (heel ? ThrusterStyle::k_orb : style) {
             case ThrusterStyle::k_orb: {
+                if (!draw_hardware) break;
                 if (model == SuitModel::k_mesh && !heel) {
                     entity_renderer.addSphere(toRenderVec3(pod.root_mm),
                                               k_thruster_stilt_root_radius_mm, armor_color);
@@ -645,6 +646,7 @@ ThrusterPodPoses addThrusters(unbound::render3d::EntityRenderer& entity_renderer
                 break;
             }
             case ThrusterStyle::k_tentacle_stalk: {
+                if (!draw_hardware) break;
                 ThrusterStalk const stalk = pod_stalk();
                 unbound::BoneFrame const& root_frame = poses.torso.bones[unbound::toUnderlying(
                     thrusterRoots(state.spawn.suit_type)[index].bone)];
@@ -664,6 +666,7 @@ ThrusterPodPoses addThrusters(unbound::render3d::EntityRenderer& entity_renderer
                 break;
             }
             case ThrusterStyle::k_antenna_stalk: {
+                if (!draw_hardware) break;
                 ThrusterStalk const stalk = pod_stalk();
                 std::array<std::span<TubeSample const>, unbound::k_max_thrusters> others{};
                 std::size_t other_count = 0;
@@ -769,7 +772,8 @@ void addSpeedLance(unbound::render3d::EntityRenderer& entity_renderer,
 
 namespace {
 
-/// \brief Four copies of `effect`'s rgb, tone `i` at `alphas[i]`. Pure.
+/// \brief Four copies of `effect`'s rgb, entry `i` at `alphas[i]`: the view dome's ramp anchors.
+///   Pure.
 std::array<SDL_FColor, 4> tonePalette(SDL_FColor effect, std::array<float, 4> const& alphas) {
     std::array<SDL_FColor, 4> palette{};
     for (std::size_t i = 0; i < palette.size(); ++i) {
@@ -790,22 +794,20 @@ void addBucklerHemisphere(unbound::render3d::EntityRenderer& entity_renderer,
     unbound::BucklerShell const& shell = draw.shell;
     entity_renderer.addTranslucentHemisphere(
         shellPointMm(shell.center), {shell.pole.x, shell.pole.y, shell.pole.z},
-        shell.radius.numerical_value_in(unbound::mm), draw.palette, draw.glow, draw.rim_exponent);
+        shell.radius.numerical_value_in(unbound::mm), draw.color, draw.glow, draw.rim_exponent);
 }
 
 }  // namespace
 
 // ISSUE 26-12-08-04 the buckler dome and the shield capsule are the same translucent cyan
-std::array<SDL_FColor, 4> bucklerProjectorPalette(SDL_FColor effect) {
-    float const a = k_buckler_projector_alpha;
-    return tonePalette(effect, {a, a, a, a});
+SDL_FColor bucklerProjectorColor(SDL_FColor effect) {
+    return withAlpha(effect, k_buckler_projector_alpha);
 }
 
-std::array<SDL_FColor, 4> bucklerDomePalette(SDL_FColor effect, double open, double flash) {
-    auto const a =
-        static_cast<float>(std::lerp(static_cast<double>(k_buckler_dome_alpha) * open,
-                                     static_cast<double>(k_buckler_flash_dome_alpha), flash));
-    return tonePalette(effect, {a, a, a, a});
+SDL_FColor bucklerDomeColor(SDL_FColor effect, double open, double flash) {
+    return withAlpha(effect, static_cast<float>(std::lerp(
+                                 static_cast<double>(k_buckler_dome_alpha) * open,
+                                 static_cast<double>(k_buckler_flash_dome_alpha), flash)));
 }
 
 float bucklerDomeGlow(double open, double flash) {
@@ -817,9 +819,9 @@ float bucklerDomeGlow(double open, double flash) {
     return static_cast<float>(rim / alpha);
 }
 
-std::array<SDL_FColor, 4> bucklerBreakPalette(SDL_FColor effect, double flash) {
-    auto const a = static_cast<float>(static_cast<double>(k_buckler_break_dome_alpha) * flash);
-    return tonePalette(effect, {a, a, a, a});
+SDL_FColor bucklerBreakColor(SDL_FColor effect, double flash) {
+    return withAlpha(effect,
+                     static_cast<float>(static_cast<double>(k_buckler_break_dome_alpha) * flash));
 }
 
 float bucklerBreakGlow(double flash) {
@@ -861,11 +863,6 @@ float bucklerViewDomeRampAlpha(std::array<SDL_FColor, 4> const& palette, double 
     return palette.back().a;
 }
 
-float bucklerViewDomeBandAlpha(std::array<SDL_FColor, 4> const& palette, int band) {
-    double const step = unbound::render3d::k_hemisphere_ring_step_deg;
-    return bucklerViewDomeRampAlpha(palette, step * (static_cast<double>(band) + 0.5));
-}
-
 std::optional<BucklerHemisphereDraw> bucklerProjectorDraw(
     unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
     unbound::TickPoint now, unbound::WeaponAim const& aim, SDL_FColor effect_color,
@@ -874,7 +871,7 @@ std::optional<BucklerHemisphereDraw> bucklerProjectorDraw(
         state, unbound::humanArmPoses(state, aim, now, motion, presentation).left, now);
     if (!shell.has_value()) return std::nullopt;
     return BucklerHemisphereDraw{.shell = *shell,
-                                 .palette = bucklerProjectorPalette(effect_color),
+                                 .color = bucklerProjectorColor(effect_color),
                                  .glow = 0.0f,
                                  .rim_exponent = 0.0f};
 }
@@ -896,16 +893,15 @@ std::optional<BucklerHemisphereDraw> bucklerDomeDraw(unbound::PlayerState const&
     std::optional<unbound::BucklerShell> const shell = unbound::bucklerDomeShell(state, now);
     if (shell.has_value()) {
         double const flash = bucklerFlash(presentation, now);
-        return BucklerHemisphereDraw{
-            .shell = *shell,
-            .palette = bucklerDomePalette(effect_color, shell->open, flash),
-            .glow = bucklerDomeGlow(shell->open, flash),
-            .rim_exponent = k_glow_buckler_rim_exponent};
+        return BucklerHemisphereDraw{.shell = *shell,
+                                     .color = bucklerDomeColor(effect_color, shell->open, flash),
+                                     .glow = bucklerDomeGlow(shell->open, flash),
+                                     .rim_exponent = k_glow_buckler_rim_exponent};
     }
     double const broken = bucklerBreakFlash(presentation, now);
     if (broken <= 0.0) return std::nullopt;
     return BucklerHemisphereDraw{.shell = unbound::bucklerFullDomeShell(state),
-                                 .palette = bucklerBreakPalette(effect_color, broken),
+                                 .color = bucklerBreakColor(effect_color, broken),
                                  .glow = bucklerBreakGlow(broken),
                                  .rim_exponent = k_glow_buckler_rim_exponent};
 }
@@ -919,7 +915,6 @@ void addBucklerDome(unbound::render3d::EntityRenderer& entity_renderer,
     if (draw.has_value()) addBucklerHemisphere(entity_renderer, *draw);
 }
 
-// ISSUE 26-11-07-03 Buckler view dome: an unused per-tone draw path
 void addBucklerViewDome(unbound::render3d::EntityRenderer& entity_renderer,
                         unbound::PlayerState const& state,
                         unbound::AgentPresentation const& presentation, unbound::TickPoint now,

@@ -4547,7 +4547,6 @@ cc_library(
         ":glow",
         ":glow_tuning",
         ":grapple_aim_mark",
-        ":hemisphere_mesh",
         ":hover_mine_pose",
         ":mail_pattern",
         ":melee_trail",

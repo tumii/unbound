@@ -33,7 +33,8 @@ inline constexpr double k_camera_suit_hide_margin_mm = 150.0;
 /// \detail True iff the distance from `camera_mm` to the segment from `feet_mm + (0, 0,
 ///   radius_mm)` to `feet_mm + (0, 0, height_mm - radius_mm)` is strictly less than
 ///   `radius_mm + k_camera_suit_hide_margin_mm`. The 3D renderer skips that suit's body mesh and
-///   shield and overcharge shells while this holds for the active camera. Pure.
+///   shield and overcharge shells and draws only the flames of its thrusters while this holds for
+///   the active camera. Pure.
 [[nodiscard]] bool cameraInsideSuit(unbound::render3d::Vec3 const& camera_mm,
                                     unbound::render3d::Vec3 const& feet_mm, double radius_mm,
                                     double height_mm);

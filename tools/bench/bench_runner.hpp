@@ -17,6 +17,38 @@
 
 namespace unbound::bench {
 
+/// \brief The environment variable that, set to anything but empty or "0", keeps the bench thread
+///   unpinned.
+inline constexpr char const* k_bench_no_pin_env = "UNBOUND_BENCH_NO_PIN";
+
+/// \brief Whether the bench pins its thread: true unless k_bench_no_pin_env is set to a value other
+///   than "" or "0".
+[[nodiscard]] bool benchPinningEnabled();
+
+/// \brief Pins the constructing thread to the one CPU it runs on for its lifetime.
+/// \detail With `enabled` (and on Linux), the constructor saves the thread's CPU affinity mask and
+///   restricts it to the CPU the thread is on at that moment; the destructor restores the saved
+///   mask. Threads started before the pin keep their own masks; threads the pinned thread starts
+///   inherit the one CPU. Without `enabled`, when the platform has no affinity call, or when a
+///   call fails, nothing changes and pinnedCpu() is empty. Sim rows measured on a pinned thread
+///   do not move with the scheduler's core choice after the main frame idles in settle.
+class BenchThreadPin {
+   public:
+    explicit BenchThreadPin(bool enabled);
+    ~BenchThreadPin();
+    BenchThreadPin(BenchThreadPin const&) = delete;
+    BenchThreadPin& operator=(BenchThreadPin const&) = delete;
+    BenchThreadPin(BenchThreadPin&&) = delete;
+    BenchThreadPin& operator=(BenchThreadPin&&) = delete;
+
+    /// \brief The CPU the thread is pinned to; empty when unpinned.
+    [[nodiscard]] std::optional<int> pinnedCpu() const { return m_cpu; }
+
+   private:
+    std::optional<int> m_cpu;
+    std::vector<unsigned char> m_saved_mask;
+};
+
 /// \brief What a bench run measured: threads[0] "sim" (budget k_physics_tick_ns), threads[1]
 ///   "main" (budget k_main_frame_budget_ns), threads[2] "knowledge" (budget k_knowledge_period;
 ///   one frame per knowledge step, each holding one depth-0 "knowledge.step"), threads[3]
@@ -44,7 +76,9 @@ struct BenchResult {
 ///   agents_last = the last stepped world's. The scope names and counts are the same on every run
 ///   of the same script; only durations differ. The calling thread's installed profile is restored
 ///   on return.
-///   The ClientFrameWork is built with `debris` (the "main.debris" scope when enabled).
+///   The ClientFrameWork is built with `debris` (the "main.debris" scope when enabled). Once its
+///   workers run, the calling thread is held by a BenchThreadPin(benchPinningEnabled()) for the
+///   run.
 /// \pre `script` came from parseSceneArgs.
 [[nodiscard]] BenchResult runSceneBench(tools::SceneScript const& script, GameMap const& base_map,
                                         GameConfig const& config, DebrisBenchOptions debris = {});
@@ -74,7 +108,7 @@ struct ReplayBenchOptions {
 ///   records are skipped. A server-high file of N ticks gives N - 1 sim frames; a client file gives
 ///   no sim frames; no viewer gives no main frames. agents_first/last = agent counts of the first
 ///   and last decoded world in the window (0 when none). The calling thread's installed profile is
-///   restored on return.
+///   restored on return. The calling thread is pinned for the run as in runSceneBench.
 /// \pre `replay` decoded from a file of this build (decodeReplay); `map` is the file's map.
 /// \throws std::runtime_error when a record does not decode (ChainDecoder, deserialize*).
 [[nodiscard]] BenchResult runReplayBench(replay::DecodedReplay const& replay, GameMap const& map,

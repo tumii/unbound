@@ -72,7 +72,9 @@ TerrainFragUniforms makeTerrainFragUniforms(float camera_x_mm, float camera_y_mm
     u.camera_pos_mm[0] = camera_x_mm;
     u.camera_pos_mm[1] = camera_y_mm;
     u.camera_pos_mm[2] = camera_z_mm;
-    u.camera_pos_mm[3] = overview ? 0.0f : render::distanceFogWeight(camera_z_mm - range.max_mm);
+    float const high_view_weight =
+        overview ? 0.0f : render::distanceFogWeight(camera_z_mm - range.max_mm);
+    u.camera_pos_mm[3] = high_view_weight;
     u.height_range_mm[0] = range.min_mm;
     u.height_range_mm[1] = range.max_mm;
     u.fill_color[0] = style.fill_color.r;
@@ -82,11 +84,11 @@ TerrainFragUniforms makeTerrainFragUniforms(float camera_x_mm, float camera_y_mm
     u.grid_color[0] = style.grid_color.r;
     u.grid_color[1] = style.grid_color.g;
     u.grid_color[2] = style.grid_color.b;
-    u.grid_color[3] = overview ? 0.0f : style.grid_color.a;
+    u.grid_color[3] = style.grid_color.a * high_view_weight;
     u.height_line_color[0] = style.height_line_color.r;
     u.height_line_color[1] = style.height_line_color.g;
     u.height_line_color[2] = style.height_line_color.b;
-    u.height_line_color[3] = overview ? 0.0f : style.height_line_color.a;
+    u.height_line_color[3] = style.height_line_color.a * high_view_weight;
     for (std::size_t c = 0; c < 3; ++c) {
         u.light_dir[c] = light.direction[c];
         u.light_key[c] = light.key[c];
