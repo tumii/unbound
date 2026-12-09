@@ -10,7 +10,6 @@
 (function () {
   "use strict";
 
-  // ISSUE 26-11-25-05 Map editor tool shortcuts fire with Ctrl held, and a stale grabbed point redirects Delete
   var KEY_TOOL = {
     v: "select", r: "raise", l: "lower", s: "smooth", b: "box", w: "wedge", a: "arc",
     k: "rock", y: "crystal", c: "cliff",
@@ -87,6 +86,7 @@
     if (!state.undoStack.length) return;
     state.redoStack.push(state.model);
     state.model = state.undoStack.pop();
+    state.selectedVertexIndex = null;
     render();
     refreshPanel();
   }
@@ -95,6 +95,7 @@
     if (!state.redoStack.length) return;
     state.undoStack.push(state.model);
     state.model = state.redoStack.pop();
+    state.selectedVertexIndex = null;
     render();
     refreshPanel();
   }
@@ -141,6 +142,7 @@
       return Object.assign({}, model, mkObj(arrayName, array));
     });
     state.selection = null;
+    state.selectedVertexIndex = null;
     refreshPanel();
   }
 
@@ -236,6 +238,7 @@
       if (handle) {
         state.dragState = { mode: "handle", handle: handle, startWorld: world, beforeModel: state.model };
         state.selectedVertexIndex = handle.role === "vertex" ? handle.index : null;
+        render();
         return;
       }
     }
@@ -581,6 +584,7 @@
 
   function setTool(tool) {
     state.tool = tool;
+    state.selectedVertexIndex = null;
     state.wallDraft = null;
     state.polygonDraft = null;
     state.rectDraft = null;
@@ -777,6 +781,10 @@
   function deleteSelectionOrVertex() {
     if (!state.selection) return;
     var record = currentRecord();
+    if (state.selectedVertexIndex !== null &&
+        !(record && record.points_mm && state.selectedVertexIndex < record.points_mm.length)) {
+      state.selectedVertexIndex = null;
+    }
     if (record && state.selection.kind === "feature" && record.form === "cliff" &&
         state.selectedVertexIndex !== null) {
       if (record.points_mm.length <= 2) {
@@ -1617,12 +1625,17 @@
           return Object.assign({}, model, { skybox: Object.assign({}, model.skybox, { yaw_deg: v }) });
         });
       });
-      // ISSUE 26-11-18-13 Map editor: the skybox stars checkbox drops a stars level
-      addCheckboxField("skybox stars", state.model.skybox.stars !== false, function (v) {
+      // skybox.stars level 0..1 (world/map_compile_lib.hpp SkyboxSource): written as no key at 1,
+      // false at 0 and the number otherwise; true reads as 1.
+      var stars = state.model.skybox.stars;
+      addNumberField("skybox stars", stars === false ? 0 : (typeof stars === "number" ? stars : 1), function (v) {
+        if (!isFinite(v)) return;
+        var level = Math.min(1, Math.max(0, v));
         commitChange(function (model) {
           var skybox = Object.assign({}, model.skybox);
-          if (v) delete skybox.stars;
-          else skybox.stars = false;
+          if (level === 1) delete skybox.stars;
+          else if (level === 0) skybox.stars = false;
+          else skybox.stars = level;
           return Object.assign({}, model, { skybox: skybox });
         });
       });
@@ -1740,6 +1753,7 @@
       state.undoStack = [];
       state.redoStack = [];
       state.selection = null;
+      state.selectedVertexIndex = null;
       fitView();
       var layer0 = model.layers[0];
       var summary = (model.name || model.manifestFileName) + ": " + model.layers.length +
@@ -1823,17 +1837,21 @@
     });
   }
 
-  /** \brief Polls GET /api/bake every BAKE_POLL_MS until the bake of `stem` reaches "done", then
-   *   reports the outcome on the status line (full tail to console.error on failure) and
-   *   re-enables #bakeButton. */
-  // ISSUE 26-09-12-02 Map editor JS: shared CRC32, Z-fit caching, pollBake
+  /** \brief Polls GET /api/bake every BAKE_POLL_MS while the bake of `stem` is "running" (the
+   *   server reports "running" before it answers the bake request); on "done" reports the
+   *   outcome on the status line (full tail to console.error on failure), on any other state
+   *   stops and reports that state; either way re-enables #bakeButton. */
   function pollBake(stem) {
     Editor.server.bakeStatus().then(function (status) {
-      if (status.state !== "done") {
+      if (status.state === "running") {
         window.setTimeout(function () { pollBake(stem); }, BAKE_POLL_MS);
         return;
       }
       dom.bakeButton.disabled = false;
+      if (status.state !== "done") {
+        setStatus("bake status: unexpected state \"" + status.state + "\"");
+        return;
+      }
       if (status.exitCode === 0) {
         setStatus("bake ok: //maps:" + stem + "_ubdmap_gen — restart ./play to load it");
       } else {
@@ -1886,6 +1904,7 @@
     state.undoStack = [];
     state.redoStack = [];
     state.selection = null;
+    state.selectedVertexIndex = null;
     fitView();
     setStatus("new map: " + width + "x" + height);
     render();
@@ -1900,15 +1919,32 @@
 
   // --- rendering / input wiring ------------------------------------------------------
 
+  /** Per-layer {zZeroMm, zStepMm, min, max} keyed by the layer's samples array: a brush stroke
+   *   replaces only the stroked layer's samples, so the others are not rescanned. */
+  var layerMinMaxCache = new WeakMap();
+
+  function layerMinMax(layer) {
+    var cached = layerMinMaxCache.get(layer.samples);
+    if (cached && cached.zZeroMm === layer.zZeroMm && cached.zStepMm === layer.zStepMm) return cached;
+    var min = Infinity;
+    var max = -Infinity;
+    for (var i = 0; i < layer.samples.length; i += 1) {
+      var z = layer.zZeroMm + layer.samples[i] * layer.zStepMm;
+      if (z < min) min = z;
+      if (z > max) max = z;
+    }
+    var entry = { zZeroMm: layer.zZeroMm, zStepMm: layer.zStepMm, min: min, max: max };
+    layerMinMaxCache.set(layer.samples, entry);
+    return entry;
+  }
+
   function terrainMinMax(model) {
     var min = Infinity;
     var max = -Infinity;
     model.layers.forEach(function (layer) {
-      for (var i = 0; i < layer.samples.length; i += 1) {
-        var z = layer.zZeroMm + layer.samples[i] * layer.zStepMm;
-        if (z < min) min = z;
-        if (z > max) max = z;
-      }
+      var layerRange = layerMinMax(layer);
+      if (layerRange.min < min) min = layerRange.min;
+      if (layerRange.max > max) max = layerRange.max;
     });
     if (!isFinite(min) || !isFinite(max)) {
       min = 0;
@@ -1918,9 +1954,9 @@
   }
 
   /** \brief Refits both section views' vertical scale to the terrain's min..max height plus 20%
-   *   margin, but only recomputes the terrain scan when the layer set (array identity) or the
-   *   observer position has actually changed since the last call -- cheap on every other frame. */
-  // ISSUE 26-09-12-02 Map editor JS: shared CRC32, Z-fit caching, pollBake
+   *   margin, but only recomputes the fit when the layer set (array identity) or the observer
+   *   position has changed since the last call; the recompute rescans only layers whose samples
+   *   changed (terrainMinMax). */
   function updateSectionZFit() {
     if (!state.model) return;
     var layersChanged = state.sectionZFitLayers !== state.model.layers;
@@ -1952,6 +1988,7 @@
     if (state.model) {
       Editor.views.drawPlan(dom.planCanvas.getContext("2d"), state.view, state.model, {
         selection: state.selection,
+        selectedVertexIndex: state.selectedVertexIndex,
         pointerWorldMm: state.pointerWorldMm,
         brushRadiusCells: state.brush.radiusCells,
         brushActive: state.tool === "raise" || state.tool === "lower" || state.tool === "smooth",
@@ -2095,6 +2132,7 @@
       return;
     }
     if (handleNudgeKey(evt)) return;
+    if (evt.ctrlKey || evt.metaKey || evt.altKey) return;
     var tool = KEY_TOOL[evt.key.toLowerCase()];
     if (tool) setTool(tool);
   }

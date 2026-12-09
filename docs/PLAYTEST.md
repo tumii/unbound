@@ -2523,7 +2523,7 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
     - a click on empty ground selecting the cliff;
     - a cliff point removable below 2;
     - a capsule structure losing its radius on save.
-  - Also: press Ctrl+C on the canvas and say whether the tool switching to Cliff gets in the way (ISSUE 26-11-25-05).
+  - Also: press Ctrl+C on the canvas: the tool does not change (tool keys ignore Ctrl, Alt and Meta).
 - P-MAP-92 Raindance T1 bases, flag towers, pagodas and bridge. First `bazel build //maps:all && cp -f bazel-bin/maps/*.ubdmap maps/`, then `./play --host`, `/force map raindance_t1`, `bots 0`, 3D at 1280x720, light suit, then heavy. (stills `generated/sv/mapfixes-raindance-t1/`)
   1. Fly round each base:
      - Correct: one block whose back is a half cylinder as wide as the block, standing straight in the ground, no slab under the round part, nothing poking out of the top.

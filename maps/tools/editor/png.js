@@ -14,8 +14,7 @@
   var PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
   /** \brief CRC32 (zlib polynomial) of `bytes`, the same algorithm PNG chunks and zip entries
-   *   both use. Pure. */
-  // ISSUE 26-09-12-02 Map editor JS: shared CRC32, Z-fit caching, pollBake
+   *   both use; exported as Editor.png.crc32 for zip.js. Pure. */
   function crc32(bytes) {
     var crc = 0xffffffff;
     for (var i = 0; i < bytes.length; i += 1) {
@@ -224,5 +223,5 @@
   }
 
   window.Editor = window.Editor || {};
-  window.Editor.png = { decodeGray: decodeGray, encodeGray: encodeGray };
+  window.Editor.png = { decodeGray: decodeGray, encodeGray: encodeGray, crc32: crc32 };
 })();

@@ -4,7 +4,8 @@
  * Supports stored (0) and deflate (8) entries only
  * -- the same subset maps/tools/map_pack.py produces and requires. Deflate
  * here is RAW DEFLATE (RFC 1951, zip's own framing), unlike png.js's
- * zlib-wrapped stream. Classic script: attaches Editor.zip, no exports.
+ * zlib-wrapped stream. Classic script: attaches Editor.zip; needs png.js
+ * (Editor.png.crc32) loaded first.
  */
 (function () {
   "use strict";
@@ -105,7 +106,7 @@
       var nameBytes = new TextEncoder().encode(entry.name);
       var data = entry.bytes;
       var compressed = await deflateRaw(data);
-      var crc = crc32(data);
+      var crc = window.Editor.png.crc32(data);
 
       var local = new Uint8Array(30 + nameBytes.length);
       var lv = new DataView(local.buffer);
@@ -173,18 +174,6 @@
       o += parts[q].length;
     }
     return out;
-  }
-
-  function crc32(bytes) {
-    var crc = 0xffffffff;
-    for (var i = 0; i < bytes.length; i += 1) {
-      crc ^= bytes[i];
-      for (var bit = 0; bit < 8; bit += 1) {
-        var mask = -(crc & 1);
-        crc = (crc >>> 1) ^ (0xedb88320 & mask);
-      }
-    }
-    return (crc ^ 0xffffffff) >>> 0;
   }
 
   window.Editor = window.Editor || {};
