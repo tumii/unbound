@@ -309,8 +309,9 @@ struct ModelRenderResult {
 //                                 (`shockHitpoints`), so it is not a number this table can carry.
 //                                 Every "arm_items" entry also carries "deployable" (bool,
 //                                 `isDeployableArmItem`) and, only when true,
-//                                 "deployable_label":{"light","medium","heavy"} (`deployableLabel`
-//                                 per suit, unbound/game/deployable_choice.hpp);
+//                                 "deployable_label":{"light","medium","heavy"}, each value a
+//                                 string
+//                                 (`deployableLabel` per suit, unbound/game/deployable_choice.hpp);
 //                                 "default_deployable" is `armItemToken(defaultDeployable())`.
 //   POST /query                  body "ip[:port]" -> ask that server who it
 //                                 is (k_server_info); two round trips: the

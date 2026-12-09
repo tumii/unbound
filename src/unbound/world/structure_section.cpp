@@ -191,23 +191,16 @@ std::vector<std::pair<double, double>> capsuleSlicePoints(Slice const& slice,
 
 std::optional<ColumnSpan> structureColumnSpan(StructurePrimitive const& s, double x_mm,
                                               double y_mm) {
-    // ISSUE 26-11-21-02 Box and wedge face table lives in two places
-    static constexpr std::array<std::array<int, 4>, 6> k_box_faces{
-        {{0, 3, 2, 1}, {4, 5, 6, 7}, {0, 1, 5, 4}, {1, 2, 6, 5}, {2, 3, 7, 6}, {3, 0, 4, 7}}};
-    static constexpr std::array<std::array<int, 4>, 5> k_wedge_faces{
-        {{0, 3, 2, 1}, {1, 2, 5, 4}, {0, 4, 5, 3}, {0, 1, 4, -1}, {2, 3, 5, -1}}};
     if (s.kind == StructureKind::k_capsule) return capsuleColumnSpan(s, x_mm, y_mm);
     if (s.kind != StructureKind::k_box && s.kind != StructureKind::k_wedge) return std::nullopt;
-    bool const box = s.kind == StructureKind::k_box;
+    std::span<StructureFace const> const faces = structureFaces(s.kind);
     StructureCorners const c = structureCorners(s);
     StructureAxes const axes = structureAxes(s);
     Vec3<double> const base = structureLocalPoint(s, Vec3<double>{x_mm, y_mm, 0.0});
     Vec3<double> const up{axes.x.z, axes.y.z, axes.z.z};
     double bottom = -std::numeric_limits<double>::infinity();
     double top = std::numeric_limits<double>::infinity();
-    std::size_t const n = box ? k_box_faces.size() : k_wedge_faces.size();
-    for (std::size_t f = 0; f < n; ++f) {
-        std::array<int, 4> const& idx = box ? k_box_faces[f] : k_wedge_faces[f];
+    for (StructureFace const& idx : faces) {
         Vec3<double> const& p0 = c.points[static_cast<std::size_t>(idx[0])];
         Vec3<double> const& p1 = c.points[static_cast<std::size_t>(idx[1])];
         Vec3<double> const& p2 = c.points[static_cast<std::size_t>(idx[2])];

@@ -15,6 +15,8 @@
 namespace unbound {
 inline namespace game {
 
+/// \brief The deployables the utility arm can carry instead of grenades, in combo order;
+///   `deployableArmItems()` views it and `isDeployableArmItem` tests membership.
 inline constexpr std::array<ArmItem, 2> k_deployable_arm_items = {ArmItem::k_protector_turret,
                                                                   ArmItem::k_marker_turret};
 

@@ -658,19 +658,14 @@ struct ConvexFaces {
     std::size_t count = 0;
 };
 
-// ISSUE 26-11-21-02 Box and wedge face table lives in two places
 ConvexFaces convexFaces(StructurePrimitive const& s) {
-    static constexpr std::array<std::array<int, 4>, 6> k_box_faces{
-        {{0, 3, 2, 1}, {4, 5, 6, 7}, {0, 1, 5, 4}, {1, 2, 6, 5}, {2, 3, 7, 6}, {3, 0, 4, 7}}};
-    static constexpr std::array<std::array<int, 4>, 5> k_wedge_faces{
-        {{0, 3, 2, 1}, {1, 2, 5, 4}, {0, 4, 5, 3}, {0, 1, 4, -1}, {2, 3, 5, -1}}};
     StructureCorners const c = structureCorners(s);
-    bool const box = s.kind == StructureKind::k_box;
-    std::size_t const n = box ? k_box_faces.size() : k_wedge_faces.size();
+    std::span<StructureFace const> const faces = structureFaces(s.kind);
+    std::size_t const n = faces.size();
     ConvexFaces out;
     out.count = n;
     for (std::size_t f = 0; f < n; ++f) {
-        std::array<int, 4> const& idx = box ? k_box_faces[f] : k_wedge_faces[f];
+        StructureFace const& idx = faces[f];
         ConvexFace& face = out.faces[f];
         face.count = idx[3] < 0 ? 3 : 4;
         for (std::size_t k = 0; k < face.count; ++k) {

@@ -75,7 +75,8 @@ Map contract:
   the pad; four skate pads at (+-95, +-41) m, flattened to the apron within 14 m, blended out by
   24 m.
 - 62 structures (4 x 14 of the skate squares, 2 walls, 4 spheres); only the spheres carry colour
-  keys. Each skate square is halfpipe_square(c, LIFT_M - 3): its lips and table top lie at the
+  keys. Each skate square is halfpipe_square(c, LIFT_M - 3), with c its skate pad centre
+  (+-95, +-41) m (SKATE_CS), so its pit is centred on c: its lips and table top lie at the
   apron height LIFT_M. The spheres are at (+-229.5, +-229.5) m, 35 m over the surface, radius 8 m, in
   the quadrant hues; each lies inside the play bounds with its radius.
 - 6 terrain paints, all on layers 0 and 1 (see paints()): the four cross tunnels in their
@@ -635,8 +636,13 @@ def regions():
     return out
 
 
-# ISSUE 26-11-14-03 the contract does not say where a square sits or what it is made of
 def halfpipe_square(cx, cy, z0):
+    """The 14 primitives of one skate square centred on (cx, cy), metres, its table top and lips at
+    z0 + 3 m: 2 boxes (the table, half extents 4.5 x 3 and 3 x 4.5 m, from z0 to z0 + 3 m),
+    4 frustums (radius 1.5 m, z0 to z0 + 3 m, rounding the table's corners at (cx +- 3, cy +- 3)),
+    4 arcs (180-degree concave half-pipes of radius 3 m, 6 m long, centred 7.5 m out on +-x and
+    +-y at lip height) and 4 bends (the 90-degree corner pipes of bend radius 4.5 m about
+    (cx +- 3, cy +- 3) joining the arcs). Every primitive lies within 11 m of (cx, cy) on each axis."""
     lip = z0 + 3.0
     sec = {"radius_mm": 3000, "sweep_deg": 180, "sweep_start_deg": -90, "concave": True,
            "thickness_mm": 300, "edge": "rounded"}

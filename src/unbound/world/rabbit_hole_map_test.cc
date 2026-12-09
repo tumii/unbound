@@ -1120,7 +1120,7 @@ TEST(RabbitHoleMapTest, OneMetreOutsideACrossPaintsLongSideIsUnpainted) {
 // included, is in some paint or within 1 mm of a paint's outline, where pointInPaintOutline
 // may answer either way. A cell on a seam (the cross tunnels meet the W-E paint at |y| = 5 m)
 // is covered by two paints together.
-TEST(RabbitHoleMapTest, EveryCellWithATunnelCornerLiesInsideOnePaint) {
+TEST(RabbitHoleMapTest, EveryCellWithATunnelCornerLiesInsideThePaints) {
     GameMap const& map = rabbitHole();
     ASSERT_FALSE(map.terrain_paints.empty());
     std::uint32_t const w = map.layers[0].grid_width, h = map.layers[0].grid_height;
