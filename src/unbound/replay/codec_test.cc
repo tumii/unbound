@@ -190,6 +190,21 @@ TEST(ReplayCodecTest, AnInvalidGameVersionThrowsWithoutAVersionText) {
     }
 }
 
+TEST(ScanReplayTest, GivesTheSameVersionTextsAsDecode) {
+    for (GameVersion const version : {GameVersion{0, 1, 'A'}, GameVersion{99, 53, 'Z'},
+                                      GameVersion{26, 0, 'A'}, GameVersion{9, 85, '\x01'}}) {
+        std::vector<std::byte> file = fileOf(sampleHeader(), sampleRecords());
+        setVersionBytes(file, version);
+        std::string scan_what = "no throw";
+        try {
+            (void)scanReplay(file);
+        } catch (std::runtime_error const& error) {
+            scan_what = error.what();
+        }
+        EXPECT_EQ(scan_what, whatOfDecode(file)) << formatGameVersion(version);
+    }
+}
+
 TEST(ReplayCodecTest, AnotherSnapshotVersionThrows) {
     std::vector<std::byte> file = encodeHeader(sampleHeader());
     EXPECT_EQ(file[k_snapshot_offset], std::byte{k_snapshot_format_version});
