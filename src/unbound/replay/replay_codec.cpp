@@ -7,12 +7,13 @@
 
 #include "src/unbound/sync/byte_delta.hpp"
 #include "src/unbound/sync/serialization.hpp"
+#include "unbound/common/game_version.hpp"
 
 namespace unbound::replay {
 
 namespace {
 
-constexpr std::size_t k_fixed_header_bytes = 4 + 1 + 1 + 1 + 1 + 8 + 1;
+constexpr std::size_t k_fixed_header_bytes = 4 + 3 + 1 + 1 + 1 + 8 + 1;
 
 template <typename Unsigned>
 void putLittleEndian(std::vector<std::byte>& out, Unsigned value) {
@@ -38,7 +39,9 @@ std::vector<std::byte> encodeHeader(Header const& header) {
     std::vector<std::byte> out;
     out.reserve(k_fixed_header_bytes + header.map_stem.size());
     putLittleEndian<std::uint32_t>(out, k_replay_magic);
-    out.push_back(static_cast<std::byte>(k_replay_format_version));
+    out.push_back(static_cast<std::byte>(k_game_version.year));
+    out.push_back(static_cast<std::byte>(k_game_version.week));
+    out.push_back(static_cast<std::byte>(k_game_version.letter));
     out.push_back(static_cast<std::byte>(k_snapshot_format_version));
     out.push_back(static_cast<std::byte>(header.role));
     out.push_back(static_cast<std::byte>(header.fidelity));
@@ -68,22 +71,29 @@ template <typename OnRecord>
 bool walkReplay(std::span<std::byte const> bytes, Header* header, OnRecord&& on_record) {
     if (bytes.size() < k_fixed_header_bytes) fail("file shorter than the header");
     if (getLittleEndian<std::uint32_t>(bytes, 0) != k_replay_magic) fail("not a replay file");
-    if (static_cast<std::uint8_t>(bytes[4]) != k_replay_format_version) {
-        fail("replay format version " + std::to_string(static_cast<unsigned>(bytes[4])) +
-             ", this build reads " + std::to_string(k_replay_format_version));
+    GameVersion const file_version{static_cast<std::uint8_t>(bytes[4]),
+                                   static_cast<std::uint8_t>(bytes[5]),
+                                   static_cast<char>(bytes[6])};
+    if (!isValidGameVersion(file_version)) {
+        fail("recorded by a build without a game version, this build is " +
+             formatGameVersion(k_game_version));
     }
-    if (static_cast<std::uint8_t>(bytes[5]) != k_snapshot_format_version) {
-        fail("snapshot format version " + std::to_string(static_cast<unsigned>(bytes[5])) +
+    if (file_version != k_game_version) {
+        fail("recorded with " + formatGameVersion(file_version) + ", this build is " +
+             formatGameVersion(k_game_version));
+    }
+    if (static_cast<std::uint8_t>(bytes[7]) != k_snapshot_format_version) {
+        fail("snapshot format version " + std::to_string(static_cast<unsigned>(bytes[7])) +
              ", this build reads " + std::to_string(k_snapshot_format_version));
     }
-    auto const role_byte = static_cast<std::uint8_t>(bytes[6]);
+    auto const role_byte = static_cast<std::uint8_t>(bytes[8]);
     if (role_byte >= k_role_count) fail("bad role byte");
-    auto const fidelity_byte = static_cast<std::uint8_t>(bytes[7]);
+    auto const fidelity_byte = static_cast<std::uint8_t>(bytes[9]);
     if (fidelity_byte >= k_fidelity_count) fail("bad fidelity byte");
     header->role = static_cast<Role>(role_byte);
     header->fidelity = static_cast<Fidelity>(fidelity_byte);
-    header->started_unix_s = static_cast<std::int64_t>(getLittleEndian<std::uint64_t>(bytes, 8));
-    std::size_t const stem_length = static_cast<std::uint8_t>(bytes[16]);
+    header->started_unix_s = static_cast<std::int64_t>(getLittleEndian<std::uint64_t>(bytes, 10));
+    std::size_t const stem_length = static_cast<std::uint8_t>(bytes[18]);
     if (bytes.size() < k_fixed_header_bytes + stem_length) fail("map stem cut short");
     header->map_stem.clear();
     for (std::size_t i = 0; i < stem_length; ++i) {
