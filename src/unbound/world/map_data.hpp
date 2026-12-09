@@ -175,7 +175,7 @@ struct GameMap {
     std::vector<std::uint32_t> region_index_ids;
 
     // Structure broad phase (world/structure_grid.hpp): built by loadMap from `structures`, not
-    // part of the .ubdmap file. Code that changes `structures` afterwards rebuilds it
+    // part of the .map.ubd file. Code that changes `structures` afterwards rebuilds it
     // (buildStructureGrid) or leaves it not covering, and every consumer then visits every
     // structure. Empty in a default or hand-built map.
     StructureGrid structure_grid;
@@ -238,7 +238,7 @@ struct RegionAabbMm {
 /// map_compile and testing/map_fixtures.hpp both do.
 void buildRegionIndex(GameMap* map);
 
-/// \brief Loads a .ubdmap file written by saveMap().
+/// \brief Loads a .map.ubd file written by saveMap().
 /// \detail A layer round-trips as its grid size, heights, normals, style and `pair_bounded`, each
 ///   bit for bit. A file written by a build with a different layout fails to load or yields a
 ///   wrong map. `structure_grid` is `buildStructureGrid(structures)`, so it covers the loaded
@@ -264,7 +264,7 @@ void buildRegionIndex(GameMap* map);
 ///   Throws when a layer-key presence byte is neither 0 nor 1: message contains "bad layer key".
 ///   Throws when a present spawn_layer is odd or >= the layer count: "bad spawn layer"; the same
 ///   for overview_layer: "bad overview layer" (checked once the layers are read).
-/// \todo ISSUE 26-09-06-00 Stale .ubdmap files fail with bad_alloc / read error
+/// \todo ISSUE 26-09-06-00 Stale .map.ubd files fail with bad_alloc / read error
 GameMap loadMap(std::string const& path);
 
 /// \brief Why `map.features` and the structures' surfaces disagree; std::nullopt when they agree.
@@ -280,7 +280,7 @@ GameMap loadMap(std::string const& path);
 ///   structure index. A map with no features and no unstructured structure agrees. Pure.
 [[nodiscard]] std::optional<std::string> mapFeaturesError(GameMap const& map);
 
-/// \brief Writes a GameMap to disk in the .ubdmap binary format.
+/// \brief Writes a GameMap to disk in the .map.ubd binary format.
 /// \detail Used by map generation tools, not by the running game. Every StructurePrimitive field,
 ///   including the render-only grid_offset_x/y/z_mm, start_joined and end_joined, and the pipe
 ///   fields slope, bend_radius_mm and bend_rad, round-trips through saveMap/loadMap; so does every
