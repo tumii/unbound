@@ -137,10 +137,13 @@ struct PreviewOverlays {
 ///   outside the agent's body: the leading centres closer than
 ///   `suit::describe(agent.spawn.suit_type).height / 2 + tube radius` to the first centre (the
 ///   agent's current capsule centre) are dropped, and with fewer than 2 centres left there is no
-///   tube for that agent (e.g. a standing enemy). None for the agent tube (2) shows
-///   (`lasered_agent`). With null knowledge there are no tracked tubes. Marker turret marks give a
-///   tube only through the knowledge (a side's mark tracks its target).
-/// \todo ISSUE 26-09-30-31 Ground-target prediction jet inference and overlay test
+///   tube for that agent (e.g. a standing enemy). So every tracked tube shown starts at least
+///   `height / 2 + tube radius` from the agent's current centre: only a predicted path that
+///   leaves the agent's body gives one. In a clamped session (`constraint.clamped()`) the
+///   inferred keys are the slice keys (`inferHeldControls` with that same constraint). None for
+///   the agent tube (2) shows (`lasered_agent`). With null knowledge there are no tracked tubes.
+///   Marker turret marks give a tube only through the knowledge (a side's mark tracks its
+///   target).
 [[nodiscard]] PreviewOverlays buildPreviewOverlays(PreviewOverlayInputs const& inputs,
                                                    FrameScene const& scene,
                                                    ColorPalette const& palette);

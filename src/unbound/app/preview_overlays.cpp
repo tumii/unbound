@@ -9,8 +9,8 @@
 #include <vector>
 
 #include "src/unbound/animation/human_arm_pose.hpp"
+#include "src/unbound/app/overlay_geometry.hpp"
 #include "src/unbound/physics/deployable_step.hpp"
-#include "src/unbound/physics/laser_ray.hpp"
 #include "src/unbound/physics/solid_set.hpp"
 #include "src/unbound/preview/grapple_aim.hpp"
 #include "src/unbound/preview/marker_laser.hpp"
@@ -18,10 +18,7 @@
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "unbound/common/angle.hpp"
-#include "unbound/common/extension.hpp"
-#include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
-#include "unbound/common/weapon/marker.hpp"
 #include "unbound/game/arm_item.hpp"
 #include "unbound/kinematics/knowledge.hpp"
 #include "unbound/kinematics/presentation_fold.hpp"
@@ -30,12 +27,6 @@
 
 namespace unbound::app {
 namespace {
-
-/// \brief `v` as render mm doubles.
-Vec3d toRenderMm(Vec3<Length> const& v) {
-    return Vec3d{v.x.numerical_value_in(mm), v.y.numerical_value_in(mm),
-                 v.z.numerical_value_in(mm)};
-}
 
 /// \brief `path` as a tube in `color`'s RGB at the tube alpha.
 TrajectoryTube toTube(TrajectoryPreview const& path, RenderColor color) {
@@ -181,57 +172,38 @@ bool isTracked(TeamKnowledge const& knowledge, PlayerState const& agent) {
 
 /// \brief buildPreviewOverlays' turret beams and tracked tubes, before the tube of the lasered
 ///   agent is dropped.
-// ISSUE 26-10-21-12 World overlay geometry exists twice
 MarkerPart buildMarkerPart(PreviewOverlayInputs const& inputs, FrameScene const& scene,
                            ColorPalette const& palette, SolidSet solids) {
     MarkerPart part;
     WorldState const& world = *inputs.world;
-    double const range_mm =
-        extension<weapon::Marker>(weapon::WeaponType::k_marker)->range.numerical_value_in(mm);
-    for (PlayerState const& agent : world.agents) {
-        if (inputs.ego_has_body && agent.spawn.agent_id == inputs.ego.spawn.agent_id) continue;
-        if (!laserShown(agent)) continue;
-        MarkerLaserHit const hit =
-            castMarkerLaser(world, *inputs.map, agent.spawn.agent_id, eyePoint(agent),
-                            aimDirFromViewAngles(agent), k_marker_laser_range_mm);
+    for (OverlayBeamGeometry const& beam :
+         agentBeamGeometry(world, *inputs.map, inputs.constraint, inputs.ego_has_body,
+                           inputs.ego.spawn.agent_id, inputs.presentation)) {
         RenderColor const color =
-            sceneAgentColors(scene, palette, agent.spawn.agent_id, agent.spawn.team_id).player;
-        part.agent_beams.push_back(MarkerBeam{
-            toRenderMm(wristLaserPoint(agent, weaponAimOf(agent, inputs.constraint.plane),
-                                       world.tick, BodyMotion{},
-                                       presentationIn(inputs, agent.spawn.agent_id))),
-            toRenderMm(hit.end), RenderColor{color.r, color.g, color.b, 1.0f}, agent.spawn.agent_id,
-            hit.hit});
+            sceneAgentColors(scene, palette, beam.owner_id, beam.team_id).player;
+        part.agent_beams.push_back(MarkerBeam{beam.start_mm, beam.end_mm,
+                                              RenderColor{color.r, color.g, color.b, 1.0f},
+                                              beam.owner_id, beam.hit});
     }
-    for (DeployableState const& turret : world.deployables) {
-        if (turret.spawn.kind != DeployableKind::k_marker_turret || turret.live.hitpoints <= 0)
-            continue;
-        RenderColor const color = markerBeamColor(turret, scene, palette);
-        if (turret.live.tracked_agent.has_value()) {
-            Vec3<Length> const emitter = markerEmitterPoint(turret);
-            LaserRayHit const hit =
-                // ISSUE 26-09-28-00 Fix trajectory preview beam visibility, seams and test gaps
-                castLaserRay(world.agents, *inputs.map, std::nullopt, emitter,
-                             markerAimDirection(turret), range_mm, k_marker_laser_solid_step_mm);
-            part.beams.push_back(MarkerBeam{toRenderMm(emitter), toRenderMm(hit.end), color});
-        }
+    for (OverlayBeamGeometry const& beam : turretBeamGeometry(world, *inputs.map)) {
+        part.beams.push_back(
+            MarkerBeam{beam.start_mm, beam.end_mm,
+                       markerBeamColor(beam.owner_id, beam.team_id, scene, palette)});
     }
     if (inputs.knowledge == nullptr) return part;
     for (PlayerState const& agent : world.agents) {
         if (!isTracked(*inputs.knowledge, agent)) continue;
-        TrajectoryPreview path = predictTrajectory(
-            agent, inferHeldControls(agent, inputs.constraint), world.tick, *inputs.map,
-            inputs.constraint, solids, k_trajectory_preview_ticks, k_trajectory_sample_ticks);
-        Length const clearance = suit::describe(agent.spawn.suit_type).height * 0.5 + path.radius;
-        Vec3<Length> const start = path.centers.front();
-        auto const first_clear = std::ranges::find_if(
-            path.centers,
-            [&](Vec3<Length> const& center) { return magnitude(center - start) >= clearance; });
-        if (std::distance(first_clear, path.centers.end()) < 2) continue;
-        path.centers.erase(path.centers.begin(), first_clear);
+        std::optional<OverlayTubeGeometry> const tube = trimmedTubeGeometry(
+            agent, predictTrajectory(agent, inferHeldControls(agent, inputs.constraint), world.tick,
+                                     *inputs.map, inputs.constraint, solids,
+                                     k_trajectory_preview_ticks, k_trajectory_sample_ticks));
+        if (!tube.has_value()) continue;
         RenderColor const color =
             sceneAgentColors(scene, palette, agent.spawn.agent_id, agent.spawn.team_id).effect;
-        part.tubes.emplace_back(agent.spawn.agent_id, toTube(path, color));
+        part.tubes.emplace_back(agent.spawn.agent_id,
+                                TrajectoryTube{tube->centers_mm, tube->radius_mm,
+                                               RenderColor{color.r, color.g, color.b,
+                                                           render::k_trajectory_tube_alpha}});
     }
     return part;
 }

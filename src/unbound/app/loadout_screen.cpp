@@ -136,15 +136,13 @@ std::string weaponOptionLabel(weapon::WeaponType t) {
 }
 
 bool drawSuitRadio(suit::SuitType* suit) {
-    // ISSUE 26-09-26-05 Hand-written suit lists should read suit::k_suits
-    static constexpr std::array<suit::SuitType, 3> k_suits = {
-        suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
     bool changed = false;
-    for (std::size_t i = 0; i < k_suits.size(); ++i) {
+    for (std::size_t i = 0; i < suit::k_suits.size(); ++i) {
         if (i != 0) ImGui::SameLine();
-        std::string const label(suit::displayName(k_suits[i]));
-        if (ImGui::RadioButton(label.c_str(), *suit == k_suits[i])) {
-            *suit = k_suits[i];
+        suit::SuitType const type = suit::k_suits[i].type;
+        std::string const label(suit::k_suits[i].display_name);
+        if (ImGui::RadioButton(label.c_str(), *suit == type)) {
+            *suit = type;
             changed = true;
         }
     }

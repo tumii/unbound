@@ -957,7 +957,8 @@ int main(int argc, char** argv) {
                                   : std::string_view{unbound::modeName(mode_rules.kind)});
         std::vector<std::function<void()>> steps;
         steps.emplace_back([&] {
-            // ISSUE 26-09-30-42 main.cpp reports any loadMap failure as map not found
+            // ISSUE 26-09-30-42 main.cpp map-load error paths untested; replay map reload
+            // unconfirmed
             map = unbound::loadMap(map_path);
             map_read = true;
         });
@@ -984,7 +985,8 @@ int main(int argc, char** argv) {
         } catch (std::exception const& e) {
             failed = true;
             if (!map_read && replay_mode) {
-                std::printf("replay: map '%s' not found\n", replay_map_stem.c_str());
+                std::printf("replay: map '%s' failed to load: %s\n", replay_map_stem.c_str(),
+                            e.what());
             } else if (!map_read) {
                 std::printf("Failed to load map '%s': %s\n", map_path.c_str(), e.what());
                 std::printf(
@@ -1431,9 +1433,6 @@ int main(int argc, char** argv) {
             try {
                 renderer = make_renderer(render3d);
             } catch (std::exception const& e) {
-                // Contract: "any SDL failure: log, fall back to windowed, never abort". Put the
-                // WINDOW back to a known-good windowed state first, then retry inside its OWN
-                // guard so a second failure still can't escape the frame loop.
                 std::printf(
                     "[window] renderer re-init failed after a window-mode switch: %s -- falling "
                     "back to windowed\n",
@@ -1451,9 +1450,6 @@ int main(int argc, char** argv) {
                 try {
                     renderer = make_renderer(render3d);
                 } catch (std::exception const& e2) {
-                    // Every later use of `renderer` is unguarded, so a null renderer can't be
-                    // left standing: quit cleanly instead (`continue` reaches the loop condition
-                    // with nothing touching `renderer`).
                     std::printf(
                         "[window] windowed fallback renderer re-init also failed: %s -- closing\n",
                         e2.what());
@@ -1573,8 +1569,6 @@ int main(int argc, char** argv) {
                         load_progress.reset();
                         failed = true;
                     } else {
-                        // ISSUE 26-11-30-13 Map load: a failed renderer stage leaves the checklist
-                        // running during the hold
                         std::printf("[session] renderer rebuild on '%s' failed: %s -- recreating\n",
                                     announced.map_name.c_str(), e.what());
                         renderer.reset();
@@ -1587,6 +1581,12 @@ int main(int argc, char** argv) {
                             running = false;
                             continue;
                         }
+                        std::int64_t const failed_at_ns = steady_now();
+                        while (!unbound::shell::loadFinished(*load_progress)) {
+                            unbound::shell::finishLoadStep(*load_progress, failed_at_ns);
+                        }
+                        std::printf("%s\n",
+                                    unbound::shell::loadTotalLogLine(*load_progress).c_str());
                     }
                 }
                 if (end == unbound::app::StagedLoadEnd::k_quit) {
@@ -1855,6 +1855,7 @@ int main(int argc, char** argv) {
         unbound::app::TimeScale menu_time_scale = time_scale;
         bool quit_game = false;
         if (unbound::app::drawConfigMenu(&config_menu, &config, shell.reload.hud_layout.errors,
+                                         shell.reload.spectator_hud_layout.errors,
                                          &open_hud_browser, &open_loadout_screen_from_menu,
                                          &menu_time_scale, net.mode == NetMode::k_local,
                                          &quit_game)) {

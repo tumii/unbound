@@ -20,6 +20,8 @@
 #include "src/unbound/render/scene_light.hpp"
 #include "src/unbound/render/tube_skin.hpp"
 #include "src/unbound/render/view_cull.hpp"
+#include "unbound/common/enum.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 // Entity draw pass for the 3D render path.
 //
@@ -121,8 +123,7 @@ class EntityRenderer {
 
     /// \brief One canonical capsule mesh per suit type. Indexed by the caller's suit -> slot
     ///   mapping (main.cpp constructs the array in suit::SuitType order).
-    /// \todo ISSUE 26-09-26-05 Hand-written suit lists should read suit::k_suits
-    static constexpr int k_suit_mesh_count = 3;
+    static constexpr int k_suit_mesh_count = toUnderlying(suit::SuitType::k_count);
 
     /// \brief Uploads the shared meshes to GPU buffers and creates the four graphics pipelines
     ///   matching `color_format` (the swapchain format) and `depth_format` (the GpuContext depth

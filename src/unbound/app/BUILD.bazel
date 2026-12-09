@@ -271,6 +271,33 @@ cc_test(
     ],
 )
 
+# The uncoloured overlay geometry (other agents' wrist beams, marker turret beams, path tubes
+# trimmed at the agent's body) both preview_overlays and world_overlays build from.
+cc_library(
+    name = "overlay_geometry",
+    srcs = ["overlay_geometry.cpp"],
+    hdrs = ["overlay_geometry.hpp"],
+    deps = [
+        "//src/unbound/animation:human_arm",
+        "//src/unbound/physics:sim",
+        "//src/unbound/preview",
+        "//src/unbound/world:map_data",
+        "//unbound/common:extension",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:deployable",
+        "//unbound/kinematics:presentation_fold",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/kinematics:wrist_laser",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+        "//unbound/state:rules",
+        "//unbound/state:world",
+    ],
+)
+
 # The one place that decides what the frame previews (the own path tube,
 # the marker beam and the lasered agent's tube) and converts it to render doubles. main.cpp and
 # tools/scene_viewer both call it.
@@ -280,6 +307,7 @@ cc_library(
     hdrs = ["preview_overlays.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":overlay_geometry",
         "//src/unbound/world:color_palette",
         "//src/unbound/animation:human_arm",
         "//src/unbound/physics:sim",
@@ -290,10 +318,7 @@ cc_library(
         "//src/unbound/render:visuals",
         "//src/unbound/world:map_data",
         "//unbound/common:angle",
-        "//unbound/common:extension",
-        "//unbound/common:suit",
         "//unbound/common:units",
-        "//unbound/common:weapon",
         "//unbound/game:arm_item",
         "//unbound/kinematics:knowledge",
         "//unbound/kinematics:presentation_fold",
@@ -319,8 +344,8 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":agent_path_cache",
+        ":overlay_geometry",
         ":preview_overlays",
-        "//src/unbound/animation:human_arm",
         "//src/unbound/physics:sim",
         "//src/unbound/physics:solid_set",
         "//src/unbound/preview",
@@ -328,15 +353,8 @@ cc_library(
         "//src/unbound/render:entity_visual_tuning",
         "//src/unbound/world:map_data",
         "//src/unbound/world:color_palette",
-        "//unbound/common:extension",
-        "//unbound/common:suit",
         "//unbound/common:units",
-        "//unbound/common:weapon",
-        "//unbound/kinematics:deployable",
         "//unbound/kinematics:knowledge",
-        "//unbound/kinematics:presentation_fold",
-        "//unbound/kinematics:weapon_pose",
-        "//unbound/kinematics:wrist_laser",
         "//unbound/state:agent_presentation",
         "//unbound/state:knowledge",
         "//unbound/state:rules",

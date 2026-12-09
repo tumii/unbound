@@ -2207,7 +2207,6 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - (e) Close the window during the black phase: the game exits without a crash.
   - Wrong: lines out of order, a bar that goes backwards, a step stuck at "[>]", a box cut at the screen edge, no hold.
   - Over-corrected: a box on `/force restart` or `/force mode`.
-  - Known: if a renderer stage fails and the renderer is recreated, the box holds with that step stuck at "[>]" (ISSUE 26-11-30-13).
 - P-SHELL-10 Start-up progress box (unphotographed), 3D, at 1280x720 and 1920x1080 (`window_mode` windowed at both sizes).
   - (a) `./play` (local play) with `map_path = maps/dangerous_crossing_t2.ubdmap`.
     - Correct: the window appears at once, black, with the box "loading dangerous_crossing_t2 (<mode>)", a bar and 6 lines ticking from "[ ]" to "[x]". Then the game.

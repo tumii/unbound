@@ -172,7 +172,9 @@ void recordDomainSaved(ConfigMenuState* menu, ConfigSection domain, GameConfig c
 ///   button. The save writes the domain under resolveSaveAsName(field text, active name), makes
 ///   it active, records the domain in `saved` and writes active.cfg; a protected result opens
 ///   save_prompt for that one domain instead of writing. Then the extras: the hud tab shows
-///   `hud_errors` (the last hud-layout re-parse, main.cpp) as a status line, a staleness hint
+///   `hud_errors` (the last player hud-layout re-parse, main.cpp) as a "layout: N error(s)"
+///   status line and `spectator_hud_errors` (the last spectator-layout re-parse) as a
+///   "spectator layout: N error(s)" line, each followed by its errors' lines, a staleness hint
 ///   when the personal file looks older than render::defaultHudLines() (`hud_element_14`
 ///   missing, or one of the first 14 lines' `type=`/`name=` token differs from the current
 ///   default at the same index; only those two tokens are compared, so restyling or moving a
@@ -208,6 +210,7 @@ void recordDomainSaved(ConfigMenuState* menu, ConfigSection domain, GameConfig c
 /// \todo ISSUE 26-09-30-06 Spectator HUD lists, config menu errors and hit-test size
 bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config,
                     std::vector<render::HudParseError> const& hud_errors,
+                    std::vector<render::HudParseError> const& spectator_hud_errors,
                     bool* out_open_hud_browser, bool* out_open_loadout_screen,
                     TimeScale* time_scale, bool time_scale_allowed, bool* out_quit_game);
 

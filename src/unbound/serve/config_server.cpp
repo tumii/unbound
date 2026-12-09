@@ -331,13 +331,12 @@ std::string_view damageProfileToken(weapon::DamageProfile profile) {
 // unbound/game/loadout_stats.hpp's loadoutStats/weaponStats, the suit table's
 // suit::describe(suit).capacity, unbound/common/weapon/melee_table.hpp's meleeOf and
 // physics/flag.hpp's armCanHandleFlag -- no number typed here.
-// ISSUE 26-09-26-05 Hand-written suit lists should read suit::k_suits
 std::string loadoutTablesJson() {
     std::ostringstream out;
     out << "{\"suits\":[";
     bool first_suit = true;
-    for (suit::SuitType const suit :
-         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+    for (suit::SuitDescription const& suit_row : suit::k_suits) {
+        suit::SuitType const suit = suit_row.type;
         if (!first_suit) out << ",";
         first_suit = false;
         LoadoutStats const stats = loadoutStats(defaultLoadout(suit));
