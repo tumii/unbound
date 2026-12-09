@@ -58,7 +58,7 @@ struct SceneReplayArgs {
 ///   2. Any `parseSceneArgs` error, unchanged (so `"--out is required"` as there).
 ///   3. A mode other than `roam`, `ffa`, `tdm`, `ctf` (exact `modeName` spelling): `"unsupported
 ///      --mode '<v>'"`.
-///   4. `script.map_name` empty, `"flat"` or ending in `.ubdmap`: `"--map must be a catalogue
+///   4. `script.map_name` empty, `"flat"` or ending in `.map.ubd`: `"--map must be a catalogue
 ///      map stem"`. The replay player loads the map by its stem.
 ///   5. The first of these that the script sets, in this order, gives `"scene_replay does not
 ///      take <name>"`. The checks and names: `flags` (`--flags`), `flag_dropped`

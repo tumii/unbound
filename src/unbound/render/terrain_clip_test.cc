@@ -766,11 +766,11 @@ void expectBakedMapClipped(char const* path) {
 }
 
 TEST(TerrainClipSmoke, RabbitHoleClippedLayersStayOutOfEveryClipFootprint) {
-    expectBakedMapClipped("maps/ubd_rabbit_hole.ubdmap");
+    expectBakedMapClipped("maps/ubd_rabbit_hole.map.ubd");
 }
 
 TEST(TerrainClipSmoke, SkateparkClippedLayersStayOutOfEveryClipFootprint) {
-    expectBakedMapClipped("maps/ubd_skatepark.ubdmap");
+    expectBakedMapClipped("maps/ubd_skatepark.map.ubd");
 }
 
 // The span a region's extent resolves to at (x, y), from layerSurfaceAt (regionBoundaryLoop's
@@ -847,11 +847,11 @@ void expectBakedMapSeams(char const* path, std::size_t max_missing_percent) {
 
 TEST(TerrainClipSmoke, RabbitHoleLoopsMeetTheirSpanAndTheTerrainCut) {
     // ISSUE 26-11-09-12 Terrain clip: a few loop vertices on a drawn edge get no terrain vertex
-    expectBakedMapSeams("maps/ubd_rabbit_hole.ubdmap", 2);
+    expectBakedMapSeams("maps/ubd_rabbit_hole.map.ubd", 2);
 }
 
 TEST(TerrainClipSmoke, SkateparkLoopsMeetTheirSpanAndTheTerrainCut) {
-    expectBakedMapSeams("maps/ubd_skatepark.ubdmap", 2);
+    expectBakedMapSeams("maps/ubd_skatepark.map.ubd", 2);
 }
 
 }  // namespace

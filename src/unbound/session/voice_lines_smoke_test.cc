@@ -48,7 +48,7 @@ struct CtfVoiceSession {
         : host(
               mapWithStands(), WorldState{}, &link.server(),
               [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5) {
-        host.configureServerInfo("voice", "maps/ubdev_testbed.ubdmap", 8, false);
+        host.configureServerInfo("voice", "maps/ubdev_testbed.map.ubd", 8, false);
         ModeRules rules = rulesFor(ModeKind::k_ctf);
         rules.kind = ModeKind::k_ctf;
         rules.team_count = 2;

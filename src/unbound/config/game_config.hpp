@@ -9,7 +9,6 @@
 #include <vector>
 
 #include "src/unbound/config/config_section.hpp"
-#include "src/unbound/world/map_catalog.hpp"
 #include "unbound/game/game_mode.hpp"
 
 namespace unbound {
@@ -278,7 +277,8 @@ struct GameConfig {
     bool auto_close_spawn_screen = true;
 
     // -- World / net --
-    std::string map_path = "maps/ubd_drop" + std::string(k_map_file_extension);
+    // A catalogue stem or a map file path ending in .map.ubd; read through mapFilePath.
+    std::string map_path = "ubd_drop";
     // The port a hosted server listens on; the schema accepts 1-65535.
     int net_port = 7777;
     // Whether a hosting session (--host / --serve / the dedicated server) tries a
@@ -1070,7 +1070,7 @@ DomainParseResult parseGameConfigDomain(ConfigSection section, std::string const
 std::string serializeGameConfigDomain(ConfigSection section, GameConfig const& config);
 
 /// \brief Whether `name` matches the saved-config name grammar `[a-z0-9][a-z0-9_-]{0,31}` (matches
-///   maps/*.ubdmap's convention).
+///   maps/*.map.ubd's convention).
 bool isValidConfigName(std::string const& name);
 
 /// \brief The on-disk file name for saved config `name` in `domain`: "<name>.<domain>.cfg".

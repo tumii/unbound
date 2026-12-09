@@ -83,7 +83,7 @@ GameMap makeAllShapesMap() {
 
 TEST(RegionRoundTrip, AllShapesExtentsSignsAndIndexSurviveSaveLoad) {
     GameMap const map = makeAllShapesMap();
-    std::string const path = tempPath("regions_roundtrip.ubdmap");
+    std::string const path = tempPath("regions_roundtrip.map.ubd");
     saveMap(map, path);
     GameMap const loaded = loadMap(path);
 
@@ -140,7 +140,7 @@ TEST(RegionRoundTrip, EmptyRegionsRoundTrip) {
     map.layers.push_back(layer);
     buildRegionIndex(&map);
 
-    std::string const path = tempPath("regions_empty.ubdmap");
+    std::string const path = tempPath("regions_empty.map.ubd");
     saveMap(map, path);
     GameMap const loaded = loadMap(path);
     EXPECT_TRUE(loaded.regions.empty());
@@ -454,7 +454,7 @@ TEST(RegionIndex, BorderVerticesOfEveryFixtureAndRealMapListExactlyTheBoundingBo
     for (GameMap const& map : everyRegionFixture()) {
         EXPECT_EQ(countBorderVerticesBreakingTheBoundingBoxRule(map), 0);
     }
-    for (char const* path : {"maps/ubd_skatepark.ubdmap", "maps/ubd_cave.ubdmap"}) {
+    for (char const* path : {"maps/ubd_skatepark.map.ubd", "maps/ubd_cave.map.ubd"}) {
         SCOPED_TRACE(path);
         GameMap map = loadMap(path);
         ASSERT_FALSE(map.layers.empty());
@@ -465,7 +465,7 @@ TEST(RegionIndex, BorderVerticesOfEveryFixtureAndRealMapListExactlyTheBoundingBo
 }
 
 TEST(RegionIndex, RealMapsFileIndexAndRebuiltIndexAreTightSupersets) {
-    for (char const* path : {"maps/ubd_skatepark.ubdmap", "maps/ubd_cave.ubdmap"}) {
+    for (char const* path : {"maps/ubd_skatepark.map.ubd", "maps/ubd_cave.map.ubd"}) {
         SCOPED_TRACE(path);
         GameMap map = loadMap(path);
         ASSERT_FALSE(map.layers.empty());

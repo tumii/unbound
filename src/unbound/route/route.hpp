@@ -107,7 +107,7 @@ struct HumanLimits {
 /// \detail Legs: approach[0..A-1], the enemy stand (leg A), ret[0..R-1], the own stand (leg A+R+1);
 ///   `policies[i]` belongs to leg i, so a valid route has policies.size() == A + R + 2,
 ///   A, R <= k_max_waypoints, team in {1, 2}, validateLoadout(Loadout{suit, weapons}) and every
-///   policy valid (LegPolicy). `map_name` is the .ubdmap stem (e.g. "katabatic_ta").
+///   policy valid (LegPolicy). `map_name` is the .map.ubd stem (e.g. "katabatic_ta").
 ///   `enemy_arrive_dz_mm` / `home_arrive_dz_mm`: the feet height above the stand the final legs
 ///   climb to (see followRoute).
 struct Route {

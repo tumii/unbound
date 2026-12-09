@@ -16,9 +16,9 @@
 #include "src/unbound/route/route_file.hpp"
 #include "src/unbound/route/route_follow.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
-#include "src/unbound/world/map_catalog.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "tools/route_replay/route_replay.hpp"
+#include "unbound/common/file_kinds.hpp"
 
 // tools/route_replay/route_replay: a route file run through the route stepper and written as a
 // server replay to --out. Exit codes: 0 success, the result line on stdout; 2 bad argument; 1 an
@@ -65,7 +65,7 @@ int run(int argc, char** argv) {
 
     GameMap map;
     try {
-        map = loadMap("maps/" + route.map_name + std::string(k_map_file_extension));
+        map = loadMap(mapFilePath(route.map_name));
     } catch (std::exception const& e) {
         std::cerr << "route_replay: cannot load map '" << route.map_name << "': " << e.what()
                   << "\n";

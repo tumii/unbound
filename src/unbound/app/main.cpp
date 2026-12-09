@@ -158,6 +158,7 @@
 #include "src/unbound/world/spawn_zone.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/angle.hpp"
+#include "unbound/common/file_kinds.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/game/bot_name.hpp"
@@ -714,11 +715,12 @@ int main(int argc, char** argv) {
     std::string const map_path =
         tutorial_active
             ? unbound::platform::resolveRuntimePath(unbound::mapPathForStem("ubd_tutorial"))
-        : replay_mode ? unbound::platform::resolveRuntimePath(replay_map_name)
-                      : unbound::platform::resolveRuntimePath(config.map_path);
+        : replay_mode
+            ? unbound::platform::resolveRuntimePath(replay_map_name)
+            : unbound::platform::resolveRuntimePath(unbound::mapFilePath(config.map_path));
     std::string current_map_name = tutorial_active ? unbound::mapPathForStem("ubd_tutorial")
                                    : replay_mode   ? replay_map_name
-                                                   : config.map_path;
+                                                   : unbound::mapFilePath(config.map_path);
     unbound::shell::MapLoadState map_load_state;
     std::optional<unbound::shell::LoadProgress> load_progress;
     unbound::GameMap map;
@@ -806,14 +808,15 @@ int main(int argc, char** argv) {
                 "check `map_path` in the config.\n");
             return 1;
         }
-        if (auto const refusal =
-                hostedMapRefusal(mode_rules, config.game_mode, config.map_path, map)) {
+        if (auto const refusal = hostedMapRefusal(mode_rules, config.game_mode,
+                                                  unbound::mapFilePath(config.map_path), map)) {
             std::printf("%s\n", refusal->c_str());
             return 1;
         }
         unbound::runDedicatedServer(
             &map,
-            unbound::ServeSettings{config.server_name, config.map_path, config.max_players,
+            unbound::ServeSettings{config.server_name, unbound::mapFilePath(config.map_path),
+                                   config.max_players,
                                    unbound::app::sliceViewAllowedByClamp(config.server_clamp),
                                    server_replay_settings, config.admin_password},
             net.port, server_constraint, mode_rules, config.ctf_overtime_min,
@@ -1008,8 +1011,8 @@ int main(int argc, char** argv) {
         }
     }
     if (net.mode == NetMode::k_host) {
-        if (auto const refusal =
-                hostedMapRefusal(mode_rules, config.game_mode, config.map_path, map)) {
+        if (auto const refusal = hostedMapRefusal(mode_rules, config.game_mode,
+                                                  unbound::mapFilePath(config.map_path), map)) {
             std::printf("%s\n", refusal->c_str());
             renderer.reset();
             ImGui::DestroyContext();
@@ -1167,7 +1170,8 @@ int main(int argc, char** argv) {
                 unbound::runHostThread, &input_buffer, &session_view_buffer, &respawn_buffer,
                 &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
                 &sound_queue, &scene_queue, &map, initial_state, initial_slice, local_identity,
-                unbound::ServeSettings{config.server_name, config.map_path, config.max_players,
+                unbound::ServeSettings{config.server_name, unbound::mapFilePath(config.map_path),
+                                       config.max_players,
                                        unbound::app::sliceViewAllowedByClamp(config.server_clamp),
                                        host_replay_settings, config.admin_password},
                 net.port, server_constraint, mode_rules, config.ctf_overtime_min,
@@ -1183,10 +1187,10 @@ int main(int argc, char** argv) {
             physics_thread = std::jthread(
                 unbound::runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer,
                 &identity_buffer, &team_buffer, &suicide_buffer, &chat_buffer, &sound_queue,
-                &scene_queue, &map, config.map_path, net.host_address, net.port, local_identity,
-                &replay_buffer, client_replay_settings, &playback_command_buffer,
-                &spawn_release_buffer, &killcam_request_buffer, config.kill_cam, &session_profile,
-                &voice_buffer, &poll_buffer);
+                &scene_queue, &map, unbound::mapFilePath(config.map_path), net.host_address,
+                net.port, local_identity, &replay_buffer, client_replay_settings,
+                &playback_command_buffer, &spawn_release_buffer, &killcam_request_buffer,
+                config.kill_cam, &session_profile, &voice_buffer, &poll_buffer);
             break;
         case NetMode::k_serve:
         case NetMode::k_model_shot:

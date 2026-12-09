@@ -20,7 +20,6 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":window_mode",
-        "//src/unbound/world:map_catalog",
         "//unbound/game:bot_limit",
         "//unbound/game:game_mode",
         "//unbound/game:offered_modes",
@@ -67,6 +66,7 @@ cc_test(
     name = "game_config_test",
     srcs = ["game_config_test.cc"],
     deps = [
+        "//unbound/common:file_kinds",
         ":config",
         "//src/unbound/render:hud_layout",
         "//unbound/game:bot_limit",
@@ -83,9 +83,10 @@ cc_test(
     srcs = ["default_config_files_test.cc"],
     data = [
         "//configs:default_cfgs",
-        "//maps:all_ubdmaps",
+        "//maps:all",
     ],
     deps = [
+        "//unbound/common:file_kinds",
         ":config",
         "//unbound/game:game_mode",
         "//unbound/game:rule_settings",

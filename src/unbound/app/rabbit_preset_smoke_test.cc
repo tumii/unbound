@@ -2,7 +2,7 @@
 
 // Smoke test, through the entry points a server start uses: the shipped `rabbit` server preset is
 // loaded as a named set, turned into match rules, handed to a GameServer on the real
-// maps/ubd_rabbit_hole.ubdmap and ticked into the live phase. The running match must be the
+// maps/ubd_rabbit_hole.map.ubd and ticked into the live phase. The running match must be the
 // teamless kill-scoring mode the preset documents, with its score limit and flag score values.
 #include <gtest/gtest.h>
 
@@ -20,6 +20,7 @@
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/ui/match_summary_layout.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/file_kinds.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/game_mode.hpp"
@@ -42,10 +43,10 @@ constexpr int k_score_limit_tick_budget = 200'000;
 TEST(RabbitPresetSmokeTest, TheRabbitPresetRunsAsTeamlessKillScoringOnRabbitHole) {
     std::vector<std::string> warnings;
     GameConfig const config = loadGameConfigNamedSet("configs", "rabbit", &warnings);
-    ASSERT_EQ(config.map_path, "maps/ubd_rabbit_hole.ubdmap");
+    ASSERT_EQ(mapStemOfPath(config.map_path), "ubd_rabbit_hole");
     ModeRules const rules = modeRulesFromConfig(config);
 
-    GameServer server{loadMap(config.map_path), Slice{}, 1024};
+    GameServer server{loadMap(mapFilePath(config.map_path)), Slice{}, 1024};
     server.setModeRules(rules);
     std::uint64_t const a = server.addAgent(makeAgent(0.0, 0.0));
     std::uint64_t const b = server.addAgent(makeAgent(3000.0, 0.0));
@@ -95,7 +96,7 @@ void standOnTheFlag(GameServer& server, std::uint64_t id) {
 TEST(RabbitPresetSmokeTest, TheCarriersBankedPointsLeadTheDecodedSummaryTable) {
     std::vector<std::string> warnings;
     GameConfig const config = loadGameConfigNamedSet("configs", "rabbit", &warnings);
-    GameServer server{loadMap(config.map_path), Slice{}, 1024};
+    GameServer server{loadMap(mapFilePath(config.map_path)), Slice{}, 1024};
     server.setModeRules(modeRulesFromConfig(config));
     std::uint64_t const carrier = server.addAgent(makeAgent(0.0, 0.0));
     std::uint64_t const other = server.addAgent(makeAgent(3000.0, 0.0));
@@ -159,7 +160,7 @@ TEST(RabbitPresetSmokeTest, TheEgoLeadingTheTallyAtTheTimeLimitWinsTheMatch) {
     initial.rules.slice = Slice{};
     initial.agents = {makeAgent(0.0, 0.0)};
     initial.agents[0].spawn.agent_id = k_ego_agent_id;
-    GameServer server{loadMap(config.map_path), initial, 1024};
+    GameServer server{loadMap(mapFilePath(config.map_path)), initial, 1024};
     server.setModeRules(rules);
     std::uint64_t const other = server.addAgent(makeAgent(3000.0, 0.0));
     ASSERT_NE(other, k_ego_agent_id);

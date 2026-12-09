@@ -132,7 +132,7 @@ cc_binary(
     testonly = True,
     srcs = ["gen_skybox_probe.cpp"],
     deps = [
+        "//unbound/common:file_kinds",
         ":equirect_fixture",
-        "//src/unbound/world:map_catalog",
     ],
 )

@@ -21,6 +21,7 @@
 #include "gtest/gtest.h"
 #include "src/unbound/config/game_config_fields.hpp"
 #include "src/unbound/render/hud_layout.hpp"
+#include "unbound/common/file_kinds.hpp"
 #include "unbound/game/bot_limit.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/offered_modes.hpp"
@@ -1398,7 +1399,7 @@ TEST(GameConfigTest, DomainRoundTripEveryDomain) {
     custom.effect_color_r = 40;
     custom.effect_color_g = 50;
     custom.effect_color_b = 60;
-    custom.map_path = "maps/custom.ubdmap";
+    custom.map_path = "maps/custom.map.ubd";
     custom.net_port = 1234;
     custom.server_name = "custom server";
     custom.max_players = 16;
@@ -1847,7 +1848,7 @@ TEST(GameConfigTest, MigrationFromLegacyCoversEveryField) {
     custom.effect_color_r = 44;
     custom.effect_color_g = 55;
     custom.effect_color_b = 66;
-    custom.map_path = "maps/custom.ubdmap";
+    custom.map_path = "maps/custom.map.ubd";
     custom.net_port = 1234;
     custom.server_name = "custom server";
     custom.max_players = 16;
@@ -2150,12 +2151,22 @@ TEST(GameConfigTest, DiscoverConfigNamesFindsMatchingDomainOnly) {
     EXPECT_EQ(std::find(names.begin(), names.end(), "other"), names.end());
 }
 
-// The compiled fallback hosts the 1v1 duel on drop with no bots.
-TEST(GameConfigTest, DefaultMatchIsTheDuelOnDropWithNoBots) {
+// The compiled fallback hosts the 1v1 duel with no bots; which map it names is not pinned here
+// (map_path_resolution_smoke_test loads it).
+TEST(GameConfigTest, DefaultMatchIsTheDuelWithNoBots) {
     GameConfig const config;
-    EXPECT_EQ(config.map_path, "maps/ubd_drop.ubdmap");
     EXPECT_EQ(config.game_mode, "duel");
     EXPECT_EQ(config.bots, 0);
+}
+
+// The compiled map_path is a bare catalogue stem: no directory, no map suffix, so mapFilePath
+// turns it into a catalogue path whose stem is the value itself.
+TEST(GameConfigTest, DefaultMapPathIsABareStem) {
+    std::string const value = GameConfig{}.map_path;
+    ASSERT_FALSE(value.empty());
+    EXPECT_EQ(mapStemOfPath(value), value);
+    EXPECT_NE(mapFilePath(value), value);
+    EXPECT_EQ(mapStemOfPath(mapFilePath(value)), value);
 }
 
 // The server's match rules come from the named preset, with only deliberately

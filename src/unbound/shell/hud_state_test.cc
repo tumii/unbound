@@ -851,7 +851,7 @@ TEST(HudStateInputFromTest, UnsetPlayFieldStaysUnset) {
 // Smoke: drop's round play field reaches the default layout's minimap through the shell entry
 // points.
 TEST(MinimapPlayFieldSmokeTest, DropsCircleFieldDrawsTheDefaultMinimapRoundAndFitted) {
-    GameMap const map = loadMap("maps/ubd_drop.ubdmap");
+    GameMap const map = loadMap("maps/ubd_drop.map.ubd");
     ShellHudInputs shell;
     shell.play_field = effectivePlayBounds(map);
     ASSERT_EQ(shell.play_field->shape, PlayBoundsShape::k_circle);

@@ -244,6 +244,7 @@ cc_library(
     hdrs = ["game_host.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/common:file_kinds",
         "//src/unbound/world:team_palette",
         ":ban_list",
         ":chat_commands",
@@ -1124,7 +1125,7 @@ cc_test(
 cc_test(
     name = "drop_merc_flag_smoke_test",
     srcs = ["drop_merc_flag_smoke_test.cc"],
-    data = ["//maps:ubd_drop_ubdmap"],
+    data = ["//maps:ubd_drop"],
     deps = [
         ":game_server",
         "//src/unbound/testing:net_test_util",

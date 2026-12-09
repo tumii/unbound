@@ -1,6 +1,6 @@
 /// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-// The cave regressions, driven against the real maps/ubd_cave.ubdmap rather
+// The cave regressions, driven against the real maps/ubd_cave.map.ubd rather
 // than a stand-in: the geometric fundamentals behind them are pinned on the
 // fixtures (testing/map_fixtures.hpp, volume_contact_test.cc), and these are
 // the shipped map's own confirmation that the two meet.
@@ -30,7 +30,7 @@ namespace {
 constexpr TickPoint k_step_now = tickFromNanos(k_physics_tick_ns);
 
 GameMap const& cave() {
-    static GameMap const k_map = loadMap("maps/ubd_cave.ubdmap");
+    static GameMap const k_map = loadMap("maps/ubd_cave.map.ubd");
     return k_map;
 }
 

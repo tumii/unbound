@@ -29,6 +29,21 @@ cc_library(
 )
 
 cc_library(
+    name = "file_kinds",
+    hdrs = ["file_kinds.hpp"],
+)
+
+cc_test(
+    name = "file_kinds_test",
+    srcs = ["file_kinds_test.cc"],
+    deps = [
+        ":file_kinds",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
     name = "playback_speed",
     hdrs = ["playback_speed.hpp"],
 )

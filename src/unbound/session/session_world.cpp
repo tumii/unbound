@@ -4,10 +4,10 @@
 
 #include <algorithm>
 #include <array>
-#include <filesystem>
 #include <optional>
 
 #include "src/unbound/rules/spawn_state.hpp"
+#include "unbound/common/file_kinds.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
 
@@ -64,9 +64,7 @@ WorldState makeWorld(PlayerState const& ego, Slice const& slice,
     return world;
 }
 
-std::string stemOfMapPath(std::string const& path) {
-    return std::filesystem::path(path).stem().string();
-}
+std::string stemOfMapPath(std::string const& path) { return std::string(mapStemOfPath(path)); }
 
 WorldState botsOnlyWorld(GameMap const& map, MovementConstraint const& constraint,
                          std::mt19937& bot_rng, std::span<BotEntry const> roster,

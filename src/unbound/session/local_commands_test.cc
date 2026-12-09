@@ -38,7 +38,7 @@
 namespace unbound {
 namespace {
 
-/// A catalogue stem baked into //maps:all_ubdmaps.
+/// A catalogue stem baked into //maps:all.
 constexpr char const* k_catalogue_stem = "ubd_cave";
 // A catalogue map whose flag modes admit the rabbit preset (one_flag).
 constexpr char const* k_one_flag_stem = "ubd_rabbit_hole";

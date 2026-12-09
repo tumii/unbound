@@ -39,7 +39,7 @@
 
 // tutorial/course.hpp's own contract: the phase table's data (loadouts, slot selection,
 // checklist groups, the boss loadout) plus physics checks driven against the real baked
-// maps/ubd_tutorial.ubdmap and its course zones: step/stepWorld directly, scripted inputs,
+// maps/ubd_tutorial.map.ubd and its course zones: step/stepWorld directly, scripted inputs,
 // no director involved.
 namespace unbound::tutorial {
 namespace {
@@ -485,7 +485,7 @@ TEST(BlockerDeployablesTest, TheMinimalLegalWidthPacksTouchingBlocks) {
 // its course zones.
 
 GameMap const& tutorialMap() {
-    static GameMap const k_map = loadMap("maps/ubd_tutorial.ubdmap");
+    static GameMap const k_map = loadMap("maps/ubd_tutorial.map.ubd");
     return k_map;
 }
 

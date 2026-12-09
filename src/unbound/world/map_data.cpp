@@ -20,7 +20,7 @@ namespace unbound {
 
 namespace {
 
-// .ubdmap binary layout (little-endian, native float/double widths):
+// .map.ubd binary layout (little-endian, native float/double widths):
 //   char[8]   magic "UNBNDMAP"
 //   uint8     flag_modes (flagModesByte: bit 0 one_flag, bit 1 two_flag)
 //   uint8     has_spawn_layer (0 or 1), then uint32 spawn_layer when 1

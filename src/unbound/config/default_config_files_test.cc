@@ -13,6 +13,7 @@
 #include "gtest/gtest.h"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/config/game_config_fields.hpp"
+#include "unbound/common/file_kinds.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/rule_settings.hpp"
 
@@ -255,7 +256,7 @@ TEST(DefaultConfigFileTest, ProjectileOverrideColoursDefaultLikeGameConfig) {
 
 TEST(DefaultConfigFileTest, ServerFileHostsTheDefaultDuelOnDropWithNoBots) {
     GameConfig base;
-    base.map_path = "maps/other.ubdmap";
+    base.map_path = "maps/other.map.ubd";
     base.game_mode = "tdm";
     base.bots = GameConfig{}.bots + 4;
     DomainParseResult const server = parseGameConfigDomain(
@@ -298,15 +299,15 @@ TEST_P(ShippedServerPresetTest, ListsItsKeysInDescriptorOrder) {
     EXPECT_EQ(keysInText(readFile(path)), descriptor_order) << path;
 }
 
-// Every shipped preset's map_path names a .ubdmap file the build bakes (present in the runfiles
-// through //maps:all_ubdmaps).
-TEST_P(ShippedServerPresetTest, MapPathNamesABakedUbdmap) {
+// Every shipped preset's map_path names a map the build bakes (present in the runfiles through
+// //maps:all), as a catalogue stem or a .map.ubd path.
+TEST_P(ShippedServerPresetTest, MapPathNamesABakedMap) {
     std::string const path = std::string("configs/") + GetParam() + ".server.cfg";
     DomainParseResult const parsed = parseGameConfigDomain(ConfigSection::k_server, readFile(path));
     ASSERT_TRUE(parsed.ok()) << path;
     std::string const& map_path = parsed.config.map_path;
-    EXPECT_TRUE(map_path.ends_with(".ubdmap")) << path << ": " << map_path;
-    EXPECT_TRUE(std::ifstream(map_path).good()) << path << ": " << map_path << " is not baked";
+    EXPECT_TRUE(std::ifstream(mapFilePath(map_path)).good())
+        << path << ": " << map_path << " is not baked";
 }
 
 INSTANTIATE_TEST_SUITE_P(Presets, ShippedServerPresetTest,

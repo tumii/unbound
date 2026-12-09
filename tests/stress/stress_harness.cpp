@@ -23,10 +23,10 @@
 #include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/shell/spawn_hold.hpp"
-#include "src/unbound/world/map_catalog.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "tests/stress/stress_client.hpp"
 #include "tests/stress/traffic_tally.hpp"
+#include "unbound/common/file_kinds.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/state/agent.hpp"
 
@@ -41,7 +41,7 @@
 namespace {
 
 struct Args {
-    std::string map_path = "maps/ubdev_cave_stress" + std::string(unbound::k_map_file_extension);
+    std::string map_path = unbound::mapFilePath("ubdev_cave_stress");
     int num_clients = 64;
     int duration_s = 60;
     std::uint16_t port = 7777;
@@ -242,7 +242,8 @@ int main(int argc, char** argv) {
     Args const args = parseArgs(argc, argv);
     // The announced name stays the short run-tree-relative one (the wire caps it at 64 bytes and
     // clients resolve it themselves); only the harness's own load uses the resolved path.
-    std::string const map_file = unbound::platform::resolveRuntimePath(args.map_path);
+    std::string const map_file =
+        unbound::platform::resolveRuntimePath(unbound::mapFilePath(args.map_path));
 
     std::printf("[harness] loading map: %s\n", map_file.c_str());
     unbound::GameMap map;
@@ -276,7 +277,8 @@ int main(int argc, char** argv) {
     rules.friendly_fire = true;
     host.setModeRules(rules);
     host.setRespawnDelay(0.0);
-    host.configureServerInfo("stress_test", args.map_path, args.num_clients + 8, false);
+    host.configureServerInfo("stress_test", unbound::mapFilePath(args.map_path),
+                             args.num_clients + 8, false);
     server_link.setQueryResponder(
         static_cast<std::uint8_t>(unbound::MessageType::k_server_info_request),
         [&host] { return unbound::encodeServerInfo(host.serverInfo()); });

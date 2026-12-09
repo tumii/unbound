@@ -54,7 +54,7 @@ TEST(ResolveSceneMapTest, AnUbdmapPathIsLoadedAsIs) {
     box.half_x_mm = box.half_y_mm = box.half_z_mm = 500.0;
     map.structures.push_back(box);
     map.structures.push_back(box);
-    std::string const path = tempPath("scene_map_test.ubdmap");
+    std::string const path = tempPath("scene_map_test.map.ubd");
     saveMap(map, path);
     GameMap const got = resolveSceneMap(path);
     EXPECT_DOUBLE_EQ(got.width_m, 123.0);
@@ -62,14 +62,14 @@ TEST(ResolveSceneMapTest, AnUbdmapPathIsLoadedAsIs) {
 }
 
 TEST(ResolveSceneMapTest, AnyOtherNameIsTheShippedMap) {
-    GameMap const want = loadMap(platform::resolveRuntimePath("maps/ubdev_testbed.ubdmap"));
+    GameMap const want = loadMap(platform::resolveRuntimePath("maps/ubdev_testbed.map.ubd"));
     expectSameShape(want, resolveSceneMap("ubdev_testbed"));
     EXPECT_FALSE(resolveSceneMap("ubdev_testbed").sky_color.has_value());
 }
 
 TEST(ResolveSceneMapTest, AMissingFileThrows) {
     EXPECT_THROW((void)resolveSceneMap("no_such_map_anywhere"), std::runtime_error);
-    EXPECT_THROW((void)resolveSceneMap(tempPath("absent.ubdmap")), std::runtime_error);
+    EXPECT_THROW((void)resolveSceneMap(tempPath("absent.map.ubd")), std::runtime_error);
 }
 
 }  // namespace

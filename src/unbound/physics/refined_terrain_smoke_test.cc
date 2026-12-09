@@ -28,7 +28,7 @@ namespace {
 constexpr double k_on_surface_mm = 100.0;
 
 GameMap const& rollingHills() {
-    static GameMap const k_map = loadMap("maps/ubdev_rolling_hills.ubdmap");
+    static GameMap const k_map = loadMap("maps/ubdev_rolling_hills.map.ubd");
     return k_map;
 }
 
@@ -79,7 +79,7 @@ TEST(RefinedTerrainSmoke, AgentStandsThenWalksOnTheRefinedSurface) {
 }
 
 GameMap const& cave() {
-    static GameMap const k_map = loadMap("maps/ubd_cave.ubdmap");
+    static GameMap const k_map = loadMap("maps/ubd_cave.map.ubd");
     return k_map;
 }
 

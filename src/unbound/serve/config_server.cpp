@@ -54,6 +54,7 @@
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/overview_terrain_build.hpp"
 #include "src/unbound/world/team_palette.hpp"
+#include "unbound/common/file_kinds.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
@@ -915,10 +916,9 @@ std::optional<std::string> replayMapPath(ReplayPanel const& panel, std::string c
         stem.find('\\') != std::string::npos || stem.find("..") != std::string::npos) {
         return std::nullopt;
     }
-    std::string const path =
-        panel.maps_dir.empty()
-            ? platform::resolveRuntimePath("maps/" + stem + std::string(k_map_file_extension))
-            : panel.maps_dir + "/" + stem + std::string(k_map_file_extension);
+    std::string const path = panel.maps_dir.empty()
+                                 ? platform::resolveRuntimePath(mapFilePath(stem))
+                                 : panel.maps_dir + "/" + stem + std::string(k_map_file_suffix);
     std::error_code ec;
     if (!std::filesystem::is_regular_file(path, ec)) return std::nullopt;
     return path;

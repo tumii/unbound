@@ -71,9 +71,10 @@ inline constexpr double k_bot_spawn_separation_mm = 2000.0;
                                    std::mt19937& bot_rng, std::span<BotEntry const> roster,
                                    NanosecondI64 spawn_hold);
 
-/// \brief The catalogue stem of a map path: "maps/ubd_cave.ubdmap" -> "ubd_cave".
-/// \detail `std::filesystem::path(path).stem()`: the file name without its last extension; ""
-///   for an empty path.
+/// \brief The catalogue stem of a map path: "maps/ubd_cave.map.ubd" -> "ubd_cave".
+/// \detail `mapStemOfPath(path)` (unbound/common/file_kinds.hpp) as a string: the text after the
+///   last '/' or '\\' without a trailing ".map.ubd"; "" for an empty path. Any other dot stays:
+///   "maps/a.b" gives "a.b", "a.b.map.ubd" gives "a.b".
 [[nodiscard]] std::string stemOfMapPath(std::string const& path);
 
 /// \brief A bots-only world on `map` for the session's `roster`: the shape every server-side

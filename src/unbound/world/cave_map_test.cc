@@ -2,7 +2,7 @@
 
 // The cave's own baked integration fixture, on the testbed_map_test.cc
 // pattern: an in-test builder of the SAME geometry maps/ubd_cave_source/gen_cave.py
-// authors, checked against the actual compiled maps/ubd_cave.ubdmap -- compiler
+// authors, checked against the actual compiled maps/ubd_cave.map.ubd -- compiler
 // output and runtime queries agreeing with an independent build of the same
 // geometry is itself the property under test.
 #include <algorithm>
@@ -169,7 +169,7 @@ void expectInFixtureCellRange(GameMap const& in_test, double x_mm, double y_mm, 
     EXPECT_LE(baked, hi + slack) << "at (" << x_mm << ", " << y_mm << ")";
 }
 
-constexpr char const* k_cave_path = "maps/ubd_cave.ubdmap";
+constexpr char const* k_cave_path = "maps/ubd_cave.map.ubd";
 
 GameMap const& bakedCave() {
     static GameMap const k_map = loadMap(k_cave_path);

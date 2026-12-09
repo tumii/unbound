@@ -183,7 +183,7 @@ TEST(OverviewSurfaceHeight, OnShippedMapsMatchesTheTopSurfaceOrTheCutFloorAtEver
         "ta_drydock",     "ubd_rabbit_hole",   "ubd_stalactite_s"};
     constexpr int k_cells = 48;
     for (std::string const& name : names) {
-        GameMap const map = loadMap("maps/" + name + ".ubdmap");
+        GameMap const map = loadMap("maps/" + name + ".map.ubd");
         ASSERT_TRUE(map.overview_layer.has_value()) << name;
         bool const upmost = *map.overview_layer == upmostGroundLayer(map);
         if (!upmost && name != "ubd_stalactite" && name != "ubd_stalactite_s") {

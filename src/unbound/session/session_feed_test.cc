@@ -10,6 +10,7 @@
 #include <deque>
 #include <functional>
 #include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -27,6 +28,7 @@
 #include "src/unbound/sync/snapshot_buffer.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/chat.hpp"
+#include "unbound/common/file_kinds.hpp"
 #include "unbound/common/playback_speed.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/match_event.hpp"
@@ -46,6 +48,20 @@ namespace unbound {
 namespace {
 
 constexpr std::int64_t k_stamp = 123'456'789;
+
+// -- mapPathForStem ------------------------------------------------------------
+
+TEST(MapPathForStemTest, IsMapFilePathOfTheStem) {
+    for (std::string const s : {"ubd_cave", "raindance_t2", "a", "x_1_2"}) {
+        EXPECT_EQ(mapPathForStem(s), mapFilePath(s)) << s;
+    }
+}
+
+TEST(MapPathForStemTest, MapStemOfPathGivesTheStemBack) {
+    for (std::string const s : {"ubd_cave", "raindance_t2", "a", "x_1_2", "a.b"}) {
+        EXPECT_EQ(mapStemOfPath(mapPathForStem(s)), s) << s;
+    }
+}
 
 struct Fixture {
     StreamViewState state;

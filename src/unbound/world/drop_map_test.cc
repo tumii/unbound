@@ -1,6 +1,6 @@
 /// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-// The baked maps/ubd_drop.ubdmap (acceptance criteria 17 to 21), checked as relations:
+// The baked maps/ubd_drop.map.ubd (acceptance criteria 17 to 21), checked as relations:
 // the play circle and the structure census use the documented numbers; tower heights are
 // read from one rest level (corner top - 10 m); footprints are sampled on a 0.25 m grid. No tower
 // or sphere centre is pinned -- maps are retuned by hand. The map holds two spawn zones, team 1
@@ -39,7 +39,7 @@ constexpr double k_grid_mm = 250.0;
 constexpr double k_tol_mm = 1.0;  // authored structure numbers
 
 GameMap const& dropMap() {
-    static GameMap const k_map = loadMap("maps/ubd_drop.ubdmap");
+    static GameMap const k_map = loadMap("maps/ubd_drop.map.ubd");
     return k_map;
 }
 

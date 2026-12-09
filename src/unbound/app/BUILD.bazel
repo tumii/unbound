@@ -85,7 +85,9 @@ cc_library(
     name = "build_stamp_text",
     hdrs = ["build_stamp_text.hpp"],
     visibility = ["//visibility:public"],
-    deps = ["//src/unbound/world:map_catalog"],
+    deps = [
+        "//unbound/common:file_kinds",
+    ],
 )
 
 cc_test(
@@ -93,6 +95,7 @@ cc_test(
     srcs = ["build_stamp_text_test.cc"],
     deps = [
         ":build_stamp_text",
+        "//unbound/common:file_kinds",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1157,12 +1160,13 @@ cc_binary(
         "//conditions:default": [],
     }),
     data = [
-        "//maps:all_ubdmaps",
+        "//maps:all",
         "//maps:internal_maps",
         "//sounds:voice_samples",
     ],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/common:file_kinds",
         ":staged_load",
         "//src/unbound/shell:load_progress",
         "//src/unbound/session:command_rules",
@@ -1318,11 +1322,12 @@ cc_binary(
     name = "server_main",
     srcs = ["server_main.cpp"],
     data = [
-        "//maps:all_ubdmaps",
+        "//maps:all",
         "//maps:internal_maps",
     ],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/common:file_kinds",
         ":cli_args",
         "//src/unbound/config:loadout_config",
         "//src/unbound/session:command_rules",
@@ -2438,11 +2443,11 @@ cc_library(
 )
 
 # TutorialFrontEnd::begin course check and player adoption and update name-dialog opening on
-# the real baked maps/ubd_tutorial.ubdmap.
+# the real baked maps/ubd_tutorial.map.ubd.
 cc_test(
     name = "tutorial_front_test",
     srcs = ["tutorial_front_test.cc"],
-    data = ["//maps:ubd_tutorial_ubdmap"],
+    data = ["//maps:ubd_tutorial"],
     deps = [
         ":tutorial_front",
         "//src/unbound/config",
@@ -2462,7 +2467,7 @@ cc_test(
 cc_test(
     name = "tutorial_sign_layout_test",
     srcs = ["tutorial_sign_layout_test.cc"],
-    data = ["//maps:ubd_tutorial_ubdmap"],
+    data = ["//maps:ubd_tutorial"],
     deps = [
         "//src/unbound/render:sign_mesh",
         "//src/unbound/world:map_data",
@@ -2479,7 +2484,7 @@ cc_test(
     name = "attach_flow_test",
     size = "medium",
     srcs = ["attach_flow_test.cc"],
-    data = ["//maps:ubd_tutorial_ubdmap"],
+    data = ["//maps:ubd_tutorial"],
     deps = [
         "//src/unbound/input:keymap",
         "//src/unbound/physics:sim",
@@ -2553,6 +2558,25 @@ cc_test(
     ],
 )
 
+# Smoke test: a config's map_path (the shipped default set's and the compiled fallback's), read
+# through mapFilePath and resolved as a runtime path, loads a baked map.
+cc_test(
+    name = "map_path_resolution_smoke_test",
+    srcs = ["map_path_resolution_smoke_test.cc"],
+    data = [
+        "//configs:default_cfgs",
+        "//maps:ubd_drop",
+    ],
+    deps = [
+        "//src/unbound/config",
+        "//src/unbound/platform:paths",
+        "//src/unbound/world:map_data",
+        "//unbound/common:file_kinds",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Smoke test: the shipped rabbit server preset, loaded as a named set, runs on rabbit_hole as a
 # teamless kill-scoring match with the preset's limit and flag score values.
 cc_test(
@@ -2560,9 +2584,10 @@ cc_test(
     srcs = ["rabbit_preset_smoke_test.cc"],
     data = [
         "//configs:default_cfgs",
-        "//maps:ubd_rabbit_hole_ubdmap",
+        "//maps:ubd_rabbit_hole",
     ],
     deps = [
+        "//unbound/common:file_kinds",
         "//src/unbound/config",
         "//src/unbound/net:messages",
         "//src/unbound/render:speed_unit",
@@ -2722,7 +2747,7 @@ cc_test(
 cc_test(
     name = "structure_grid_overlays_test",
     srcs = ["structure_grid_overlays_test.cc"],
-    data = ["//maps:katabatic_t2_ubdmap"],
+    data = ["//maps:katabatic_t2"],
     deps = [
         ":preview_overlays",
         ":world_overlays",
@@ -2756,8 +2781,8 @@ cc_test(
     name = "renderer_map_swap_test",
     srcs = ["renderer_map_swap_test.cc"],
     data = [
-        "//maps:dangerous_crossing_t2_ubdmap",
-        "//maps:ubdev_rolling_hills_ubdmap",
+        "//maps:dangerous_crossing_t2",
+        "//maps:ubdev_rolling_hills",
     ],
     deps = [
         ":offscreen_renderer",
@@ -2774,7 +2799,7 @@ cc_test(
 cc_test(
     name = "staged_load_test",
     srcs = ["staged_load_test.cc"],
-    data = ["//maps:ubdev_rolling_hills_ubdmap"],
+    data = ["//maps:ubdev_rolling_hills"],
     deps = [
         ":offscreen_renderer",
         ":staged_load",

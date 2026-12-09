@@ -355,7 +355,9 @@ bool isAdvancedKey(std::string_view key) {
 // keys; every server key has one.
 constexpr std::array<std::pair<std::string_view, std::string_view>, 31> k_field_help = {{
     {"server_name", "Name shown to players who query this server."},
-    {"map_path", "Map the server starts on."},
+    {"map_path",
+     "Map the server starts on: a catalogue stem (ubd_drop) or a map file path ending in "
+     ".map.ubd."},
     {"game_mode",
      "Match mode the server starts with. /force mode or a passed vote changes it in game."},
     {"max_players", "Player slots. A full server refuses further joins."},

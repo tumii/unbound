@@ -14,6 +14,8 @@
 #include <string>
 #include <vector>
 
+#include "unbound/common/file_kinds.hpp"
+
 namespace unbound {
 namespace {
 
@@ -45,16 +47,27 @@ class TempMapDir : public ::testing::Test {
 };
 
 TEST_F(TempMapDir, DiscoversRegularUbdmapFilesSortedAndDeduplicated) {
-    touchFile("b.ubdmap");
-    touchFile("a.ubdmap");
-    std::string const duplicate_stem_file = "a.ubdmap";
+    touchFile("b.map.ubd");
+    touchFile("a.map.ubd");
+    std::string const duplicate_stem_file = "a.map.ubd";
     std::string const wrong_extension_file = "c.txt";
-    std::string const directory_not_a_regular_file = "d.ubdmap";
+    std::string const directory_not_a_regular_file = "d.map.ubd";
     touchFile(duplicate_stem_file);
     touchFile(wrong_extension_file);
     touchDir(directory_not_a_regular_file);
 
     EXPECT_EQ(discoverMapNames(dir()), (std::vector<std::string>{"a", "b"}));
+}
+
+TEST_F(TempMapDir, OnlyRegularFilesEndingInTheMapSuffixWithAStemAreListed) {
+    std::string const sfx(k_map_file_suffix);
+    touchFile("a" + sfx);
+    touchFile("b.ubdmap");
+    touchFile(sfx);
+    touchDir("c" + sfx);
+    touchFile("d" + sfx + ".bak");
+
+    EXPECT_EQ(discoverMapNames(dir()), (std::vector<std::string>{"a"}));
 }
 
 TEST_F(TempMapDir, MissingDirectoryYieldsAnEmptyList) {
@@ -150,9 +163,9 @@ TEST(MakeMapCatalogTest, EveryNameInternalListsNothing) {
 // --- discoverMapCatalog ---------------------------------------------------------------------
 
 TEST_F(TempMapDir, CatalogueTakesTheManifestsStemsOutOfTheListedMaps) {
-    touchFile("a.ubdmap");
-    touchFile("b.ubdmap");
-    touchFile("c.ubdmap");
+    touchFile("a.map.ubd");
+    touchFile("b.map.ubd");
+    touchFile("c.map.ubd");
     std::ofstream(dir() + "/" + std::string(k_internal_maps_file_name)) << "# internal\nb\n";
     MapCatalog const c = discoverMapCatalog(dir());
     EXPECT_EQ(c.all, (Names{"a", "b", "c"}));
@@ -160,15 +173,15 @@ TEST_F(TempMapDir, CatalogueTakesTheManifestsStemsOutOfTheListedMaps) {
 }
 
 TEST_F(TempMapDir, WithoutAManifestEveryMapIsListed) {
-    touchFile("a.ubdmap");
-    touchFile("b.ubdmap");
+    touchFile("a.map.ubd");
+    touchFile("b.map.ubd");
     MapCatalog const c = discoverMapCatalog(dir());
     EXPECT_EQ(c.all, (Names{"a", "b"}));
     EXPECT_EQ(c.listed, c.all);
 }
 
 TEST_F(TempMapDir, AManifestThatIsADirectoryCountsAsMissing) {
-    touchFile("a.ubdmap");
+    touchFile("a.map.ubd");
     touchDir(std::string(k_internal_maps_file_name));
     MapCatalog const c = discoverMapCatalog(dir());
     EXPECT_EQ(c.all, (Names{"a"}));
