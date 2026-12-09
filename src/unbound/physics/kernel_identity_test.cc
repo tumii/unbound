@@ -17,7 +17,9 @@
 // Both constants follow one edit rule. Only two kinds of plan may edit either, and each names the
 // change in its commit message: a plan that intends to change simulation behaviour, and a plan
 // that changes the snapshot serialization / wire layout (sync/serialization.hpp) the hashes are
-// taken over. Extraction plans never edit them.
+// taken over. Extraction plans never edit them. A released game version records both values in
+// `k_game_versions` (`unbound/common/game_version.hpp`); edits between releases leave that table
+// alone.
 //
 // The hashes cover double arithmetic and is pinned for the Linux clang toolchain only (BUILD
 // restricts the target to Linux).
