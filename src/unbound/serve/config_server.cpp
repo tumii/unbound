@@ -1524,9 +1524,7 @@ void ConfigServer::servePanel(std::string const& config_dir,
             } else if (request.method == "GET") {
                 std::string const path = config_dir + "/" + domainFileName(config_name, *domain);
                 std::ifstream file(path);
-                if (!file && isProtectedConfigName(crosshair_name)) {
-                    respond(fd, "200 OK", "text/plain", std::string(defaultCrosshairFileText()));
-                } else if (!file) {
+                if (!file) {
                     respond(fd, "404 Not Found", "text/plain", "not found: " + path);
                 } else {
                     std::ostringstream contents;
