@@ -173,6 +173,7 @@ struct FunnelAppEffects {
 /// \brief Tells the server the loadout the next spawn uses without touching the body: issues one
 ///   reserve-only RespawnRequest at the remembered spot; returns whether one was issued.
 /// \pre `in.view`, `in.session`, `context.map` and `context.make_body` are non-null.
+/// \todo ISSUE 26-12-09-01 the `in` parameter and its \pre are unused
 /// \detail Nothing happens (false) when ui::canRequestSpawn refuses the funnel or no spot is
 ///   remembered. Otherwise, with s = *remembered_spawn, the request has reserve_only true,
 ///   hold_until_release false, direction s.direction, loadout pending_loadout and initial_state

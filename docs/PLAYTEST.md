@@ -1705,6 +1705,11 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
     - Wrong: award lines clipped off the window or covering the table.
   - Over-corrected: denials awarded for enemies clearly walking away or 5 m off.
 - P-MOD-90 Denial line in the event log (listen host + one joiner, 1280x720 and 1920x1080; unphotographed: the scene viewer cannot stage the event log): repeat P-MOD-89 (a) and (c). Correct: right after "<joiner> grabbed [MERC FLAG]" the log shows "(N ms) <joiner> denied <host> [MERC FLAG]" in green on the joiner's screen and red on the host's; after the clutch return "(N ms) <host> saved [<TEAM> FLAG] from <joiner>". The line fits the log width at 720p with two 16-character names (a left clip may remove the "(N ms)" part first). Wrong: no line, a line for a far-away return, colours swapped.
+- P-MOD-91 Warmup loadout carries into the live match (`./play --host` plus one `./play --connect 127.0.0.1`; server config `game_mode = ctf`, map `drop`, default `warmup_s`). Spawn both in warmup with saved loadout 1; while alive press Keypad 3 (another suit) on the host and Keypad 2 on the joiner, without dying or pressing M; both type `/ready` and wait for the countdown.
+  - Correct: at go-live each respawns in the spawn hold in the picked loadout (host 3, joiner 2), and each sees the other's suit the same.
+  - Wrong: a go-live body in loadout 1; a body that changes loadout before go-live.
+  - Over-corrected: a second respawn right after go-live, or a respawn at the moment of the pick.
+  - Cap fallback, once more: server config `suit_cap_heavy = 1`, host and joiner on one team, both spawned light, both pick a heavy loadout while alive. Correct: one goes live heavy, the other light in its old loadout, neither left without a body.
 - P-MOD-16 Tutorial map step (continue after P-MOD-15's leg E):
   - The map step appears. Press M: the real spawn screen opens and stays up; the 2D start spots read closed, the roof spot and pillars A-D open (Wrong: the screen flashes and closes; a closed spot accepts a click).
   - The spawn screen shows no team buttons, no "Auto", no "F8: spectate", and no "CHOOSE YOUR TEAM" prompt; F1-F5 and F8 do nothing.
