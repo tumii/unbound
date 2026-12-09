@@ -247,74 +247,6 @@ TEST(SignLines, ShortNameStaysOnOneLine) {
     }
 }
 
-TEST(SignLines, MagazineLineIffWeaponHasMagazine) {
-    bool saw_magazine = false;
-    bool saw_plain = false;
-    for (WeaponType w : allWeapons()) {
-        if (!isFiringNonMelee(w)) {
-            continue;
-        }
-        bool const has_mag = weaponStats(w).magazine > 0;
-        (has_mag ? saw_magazine : saw_plain) = true;
-        EXPECT_EQ(
-            hasLineStartingWith(signLines(weaponSign(SignSource::k_weapon_stats, w)), "MAGAZINE "),
-            has_mag)
-            << weapon::name(w);
-    }
-    EXPECT_TRUE(saw_magazine);
-    EXPECT_TRUE(saw_plain);
-}
-
-TEST(SignLines, ZeroValuedStatsAreOmitted) {
-    struct Field {
-        std::string_view prefix;
-        double (*value)(WeaponStats const&);
-    };
-    std::vector<Field> const fields = {
-        {"DPS ", [](WeaponStats const& s) { return s.dps; }},
-        {"SPLASH DPS ", [](WeaponStats const& s) { return s.splash_dps; }},
-        {"HITS ", [](WeaponStats const& s) { return s.pouch_refill_s; }},
-        {"REFILL ", [](WeaponStats const& s) { return s.pouch_refill_s; }},
-        {"PER HIT ", [](WeaponStats const& s) { return s.shot_damage; }},
-        {"SHOTS/S ", [](WeaponStats const& s) { return s.shots_per_second; }},
-        {"SPEED ", [](WeaponStats const& s) { return s.muzzle_speed_kph; }},
-        {"SPLASH ", [](WeaponStats const& s) { return s.splash_radius_m; }},
-    };
-    bool saw_no_splash = false;
-    for (WeaponType w : allWeapons()) {
-        if (!isFiringNonMelee(w)) {
-            continue;
-        }
-        WeaponStats const stats = weaponStats(w);
-        std::vector<std::string> const lines = signLines(weaponSign(SignSource::k_weapon_stats, w));
-        for (Field const& f : fields) {
-            EXPECT_EQ(hasLineStartingWith(lines, f.prefix), f.value(stats) > 0.0)
-                << weapon::name(w) << " " << f.prefix;
-        }
-        saw_no_splash = saw_no_splash || stats.splash_radius_m <= 0.0;
-    }
-    EXPECT_TRUE(saw_no_splash);
-}
-
-TEST(SignLines, StatLinesFollowDocumentedOrder) {
-    std::vector<std::string_view> const order = {"DPS ",    "SPLASH DPS ", "HITS ",
-                                                 "REFILL ", "PER HIT ",    "SHOTS/S ",
-                                                 "SPEED ",  "SPLASH ",     "MAGAZINE "};
-    for (WeaponType w : allWeapons()) {
-        if (!isFiringNonMelee(w)) {
-            continue;
-        }
-        std::size_t next = 0;
-        for (std::string const& line : signLines(weaponSign(SignSource::k_weapon_stats, w))) {
-            while (next < order.size() && !std::string_view{line}.starts_with(order[next])) {
-                ++next;
-            }
-            EXPECT_LT(next, order.size()) << weapon::name(w) << ": " << line;
-            ++next;
-        }
-    }
-}
-
 std::string oneDecimal(double v) {
     char buf[64];
     std::snprintf(buf, sizeof buf, "%.1f", v);
@@ -352,12 +284,20 @@ std::vector<std::string> documentedStatLines(WeaponStats const& s) {
 }
 
 TEST(SignLines, EveryFiringRowShowsExactlyTheDocumentedStatLines) {
+    bool saw_magazine = false;
+    bool saw_plain = false;
+    bool saw_no_splash = false;
     for (WeaponType w : allWeapons()) {
         if (!isFiringNonMelee(w)) continue;
-        EXPECT_EQ(signLines(weaponSign(SignSource::k_weapon_stats, w)),
-                  documentedStatLines(weaponStats(w)))
+        WeaponStats const stats = weaponStats(w);
+        (stats.magazine > 0 ? saw_magazine : saw_plain) = true;
+        saw_no_splash = saw_no_splash || stats.splash_radius_m <= 0.0;
+        EXPECT_EQ(signLines(weaponSign(SignSource::k_weapon_stats, w)), documentedStatLines(stats))
             << weapon::name(w);
     }
+    EXPECT_TRUE(saw_magazine);
+    EXPECT_TRUE(saw_plain);
+    EXPECT_TRUE(saw_no_splash);
 }
 
 // End to end for a disc: the sign prints the two numbers of the sim's output model, in that order.

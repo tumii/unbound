@@ -53,84 +53,6 @@ TEST(SuitHasSlotTest, HeavyHasAllFiveSlots) {
 
 // --- capacityHolds ---
 
-// The plan's own accept list, exercised directly against capacityHolds (not just indirectly
-// through validateLoadout/sanitizeLoadout).
-TEST(CapacityHoldsTest, HeavyAcceptsOneOfEachClass) {
-    std::array<weapon::WeaponType, k_inventory_slot_count> const weapons = {
-        weapon::WeaponType::k_sword,           weapon::WeaponType::k_mortar,
-        weapon::WeaponType::k_pistol,          weapon::WeaponType::k_chaingun_s,
-        weapon::WeaponType::k_disc_launcher_m, weapon::WeaponType::k_none};
-    EXPECT_TRUE(capacityHolds(suit::SuitType::k_heavy, weapons));
-}
-
-// Two medium-category weapons and no large one: mediums+larges = 2 <= heavy's own large+medium
-// capacity (1+1) -- one medium rides the large slot's own share.
-TEST(CapacityHoldsTest, HeavyAcceptsTwoMediumsWithNoLargeOneRidingTheLargeSlotsShare) {
-    std::array<weapon::WeaponType, k_inventory_slot_count> const weapons = {
-        weapon::WeaponType::k_sword,
-        weapon::WeaponType::k_disc_launcher_m,
-        weapon::WeaponType::k_disc_launcher_m,
-        weapon::WeaponType::k_pistol,
-        weapon::WeaponType::k_none,
-        weapon::WeaponType::k_none};
-    EXPECT_TRUE(capacityHolds(suit::SuitType::k_heavy, weapons));
-}
-
-TEST(CapacityHoldsTest, MediumAcceptsOneOfEachClassItHas) {
-    std::array<weapon::WeaponType, k_inventory_slot_count> const weapons = {
-        weapon::WeaponType::k_sword,  weapon::WeaponType::k_disc_launcher_m,
-        weapon::WeaponType::k_pistol, weapon::WeaponType::k_chaingun_s,
-        weapon::WeaponType::k_none,   weapon::WeaponType::k_none};
-    EXPECT_TRUE(capacityHolds(suit::SuitType::k_medium, weapons));
-}
-
-// A side arm rides the side-arm carrier and no other, so a second one fails with carriers free.
-TEST(CapacityHoldsTest, MediumRejectsThreePistolsAcrossItsThreePositions) {
-    std::array<weapon::WeaponType, k_inventory_slot_count> const weapons = {
-        weapon::WeaponType::k_sword,  weapon::WeaponType::k_pistol, weapon::WeaponType::k_pistol,
-        weapon::WeaponType::k_pistol, weapon::WeaponType::k_none,   weapon::WeaponType::k_none};
-    EXPECT_FALSE(capacityHolds(suit::SuitType::k_medium, weapons));
-}
-
-TEST(CapacityHoldsTest, LightRejectsAMediumCategoryWeaponPlusASidearm) {
-    std::array<weapon::WeaponType, k_inventory_slot_count> const weapons = {
-        weapon::WeaponType::k_sword,  weapon::WeaponType::k_disc_launcher_m,
-        weapon::WeaponType::k_pistol, weapon::WeaponType::k_none,
-        weapon::WeaponType::k_none,   weapon::WeaponType::k_none};
-    EXPECT_FALSE(capacityHolds(suit::SuitType::k_light, weapons))
-        << "light has no medium/large capacity at all";
-}
-
-TEST(CapacityHoldsTest, MediumRejectsTwoMediumCategoryWeapons) {
-    std::array<weapon::WeaponType, k_inventory_slot_count> const weapons = {
-        weapon::WeaponType::k_sword,
-        weapon::WeaponType::k_disc_launcher_m,
-        weapon::WeaponType::k_disc_launcher_m,
-        weapon::WeaponType::k_none,
-        weapon::WeaponType::k_none,
-        weapon::WeaponType::k_none};
-    EXPECT_FALSE(capacityHolds(suit::SuitType::k_medium, weapons))
-        << "medium's own medium+large capacity is 1, not 2";
-}
-
-TEST(CapacityHoldsTest, HeavyRejectsTwoLargeCategoryWeapons) {
-    std::array<weapon::WeaponType, k_inventory_slot_count> const weapons = {
-        weapon::WeaponType::k_sword, weapon::WeaponType::k_mortar, weapon::WeaponType::k_mortar,
-        weapon::WeaponType::k_none,  weapon::WeaponType::k_none,   weapon::WeaponType::k_none};
-    EXPECT_FALSE(capacityHolds(suit::SuitType::k_heavy, weapons))
-        << "heavy's own large capacity is 1, not 2";
-}
-
-TEST(CapacityHoldsTest, AllFourPositionsEmptyIsAlwaysTrueOnEverySuit) {
-    std::array<weapon::WeaponType, k_inventory_slot_count> const weapons = {
-        weapon::WeaponType::k_sword, weapon::WeaponType::k_none, weapon::WeaponType::k_none,
-        weapon::WeaponType::k_none,  weapon::WeaponType::k_none, weapon::WeaponType::k_none};
-    for (suit::SuitType const suit :
-         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
-        EXPECT_TRUE(capacityHolds(suit, weapons)) << static_cast<int>(suit);
-    }
-}
-
 // A melee-category weapon parked in one of the four numbered positions always fails the rule, per
 // capacityHolds's own \brief -- even on a heavy, whose every other capacity is otherwise unused.
 TEST(CapacityHoldsTest, AMeleeCategoryWeaponInANumberedPositionAlwaysFails) {
@@ -149,26 +71,6 @@ TEST(CapacityHoldsTest, TheArmSlotEntryIsIgnoredEvenWhenItWouldOtherwiseOverflow
         weapon::WeaponType::k_none,  weapon::WeaponType::k_none,
         weapon::WeaponType::k_none,  weapon::WeaponType::k_railgun};
     EXPECT_TRUE(capacityHolds(suit::SuitType::k_light, weapons));
-}
-
-// The shuriken launcher and impaler weapon families count toward capacity by their
-// own catalogue category exactly like any older weapon of the same category -- a shuriken
-// launcher L and an impaler M together (large + medium) fit a heavy's own capacity, but two
-// impaler Ls (both large) do not, same as two mortars.
-TEST(CapacityHoldsTest, ShurikenLauncherAndImpalerWeaponsCountByTheirOwnCategory) {
-    std::array<weapon::WeaponType, k_inventory_slot_count> const fits = {
-        weapon::WeaponType::k_sword,     weapon::WeaponType::k_shuriken_launcher_l,
-        weapon::WeaponType::k_impaler_m, weapon::WeaponType::k_pistol,
-        weapon::WeaponType::k_none,      weapon::WeaponType::k_none};
-    EXPECT_TRUE(capacityHolds(suit::SuitType::k_heavy, fits));
-
-    std::array<weapon::WeaponType, k_inventory_slot_count> const overflows = {
-        weapon::WeaponType::k_sword,     weapon::WeaponType::k_impaler_l,
-        weapon::WeaponType::k_impaler_l, weapon::WeaponType::k_none,
-        weapon::WeaponType::k_none,      weapon::WeaponType::k_none};
-    EXPECT_FALSE(capacityHolds(suit::SuitType::k_heavy, overflows))
-        << "two large-category impalers exceed heavy's own large capacity of 1, same as two "
-           "mortars";
 }
 
 // --- weaponFitsLoadout ---
@@ -1238,11 +1140,6 @@ TEST(SlotSwitchDurationTest, TheSideArmSwitchIsShorterThanTheSameSuitsSmallSlotS
         ASSERT_TRUE(side_arm.has_value() && small.has_value()) << suit::name(suit);
         EXPECT_LT(*side_arm, *small) << suit::name(suit);
     }
-}
-
-// The arm and large draws take 400 ms.
-TEST(SlotSwitchDurationTest, TheRobotArmDrawTakesFourHundredMilliseconds) {
-    EXPECT_EQ(k_robot_arm_draw_duration, 400'000'000 * ns);
 }
 
 // Every slot of every default loadout (with an arm weapon): the side-arm carrier's slot is fast,

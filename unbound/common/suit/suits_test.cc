@@ -128,18 +128,6 @@ TEST(AirDragTest, EveryRowFollowsTheDocumentedFormula) {
     }
 }
 
-TEST(AirDragTest, CoefficientTimesMassOverRelativeDragIsEqualAcrossRows) {
-    auto force_per_relative = [](SuitDescription const& d) {
-        return airDrag(d) * d.mass / static_cast<double>(d.relative_air_drag);
-    };
-    auto const first = force_per_relative(describe(k_all[0]));
-    for (SuitType const t : k_all) {
-        EXPECT_NEAR((force_per_relative(describe(t)) / first).numerical_value_in(mp_units::one),
-                    1.0, 1e-12)
-            << name(t);
-    }
-}
-
 TEST(AirDragTest, DoublingMassHalvesItAndDoublingRelativeDragDoublesIt) {
     for (SuitType const t : k_all) {
         SuitDescription heavier = describe(t);

@@ -8,14 +8,8 @@
 namespace unbound {
 namespace {
 
-// The three modes without finished server logic are hidden from every picker.
-TEST(OfferedModesTest, ControlRoughballAndSliceWarsAreNotOffered) {
-    EXPECT_FALSE(isOfferedMode(ModeKind::k_control));
-    EXPECT_FALSE(isOfferedMode(ModeKind::k_roughball));
-    EXPECT_FALSE(isOfferedMode(ModeKind::k_slice_wars));
-}
-
-// Every other declared mode is offered.
+// The three modes without finished server logic (control, roughball, slice wars) are hidden from
+// every picker; every other declared mode is offered.
 TEST(OfferedModesTest, EveryOtherModeIsOffered) {
     for (ModeKind const kind : k_all_mode_kinds) {
         bool const hidden = kind == ModeKind::k_control || kind == ModeKind::k_roughball ||

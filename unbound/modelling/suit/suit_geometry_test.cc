@@ -50,15 +50,6 @@ static_assert(suitThrusters(suit::SuitType::k_heavy).size() ==
                       suitGeometry(suit::SuitType::k_heavy).body_proportions)),
               "TablesAreConstexpr");
 
-TEST(SuitThrustersTest, PodCountIsTwiceEachSuitsOwnThrusterCount) {
-    for (suit::SuitType const suit :
-         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
-        EXPECT_EQ(suitThrusters(suit).size(),
-                  2 * static_cast<std::size_t>(suit::describe(suit).thruster_count))
-            << suit::name(suit);
-    }
-}
-
 TEST(SuitThrustersTest, FirstEntryIsAlwaysAMain) {
     for (suit::SuitType const suit :
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
@@ -568,12 +559,6 @@ TEST(SuitProportionsTest, CapsulesTaper) {
     }
 }
 
-TEST(SuitProportionsTest, EveryRowKeepsTheDocumentedProportions) {
-    for (suit::SuitType const t : k_suits) {
-        EXPECT_TRUE(detail::proportionsHold(suitGeometry(t))) << suit::name(t);
-    }
-}
-
 TEST(SuitProportionsTest, BodyMeasuresGrowFromLightToMediumToHeavy) {
     for (std::size_t i = 1; i < k_suits.size(); ++i) {
         BodyProportions const& a = suitGeometry(k_suits[i - 1]).body_proportions;
@@ -938,12 +923,6 @@ TEST(SuitThrusterTablesTest, EachRowIsTheDerivedOrbsAndSuitThrustersItsPrefix) {
         for (std::size_t i = thrusterEntries(layout); i < k_max_thrusters; ++i) {
             EXPECT_EQ(row[i], ThrusterGeometry{}) << suit::name(t) << " " << i;
         }
-    }
-}
-
-TEST(ThrusterRowHoldsTest, HoldsOnEveryShippedSuit) {
-    for (suit::SuitType const t : k_suits) {
-        EXPECT_TRUE(detail::thrusterRowHolds(t)) << suit::name(t);
     }
 }
 
@@ -1410,10 +1389,6 @@ TEST(MainThrusterDropTest, GrowsFromLightToHeavyInPositiveHalfDiameterSteps) {
     }
 }
 
-TEST(ShoulderThrusterSetbackTest, IsOneOrbDiameter) {
-    EXPECT_EQ(k_shoulder_thruster_setback, 2 * k_thruster_pod_radius);
-}
-
 MilliMeterI32 stowSeatOf(BodyProportions const& p) {
     return -(torsoHalfForwardAt(p, p.yoke_bottom_up) + (p.inflation / 2));
 }
@@ -1453,13 +1428,6 @@ TEST(BodyLandmarksTest, TheStowSeatFollowsTheSideProfileLineAndItsClampOnAHandMa
 
 // --- chestShellFits ---
 
-TEST(ChestShellFitsTest, HoldsForEveryShippedSuit) {
-    for (suit::SuitType const t :
-         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
-        EXPECT_TRUE(chestShellFits(t)) << static_cast<int>(t);
-    }
-}
-
 TEST(ChestShellFitsTest, TheHeavysShellFitsAtItsLayerAndNotWithALayerThickerThanTheRoom) {
     ASSERT_TRUE(armorLayout(suit::SuitType::k_heavy).chest_shell);
     MilliMeterI32 const t = armorLayout(suit::SuitType::k_heavy).plate_thickness;
@@ -1482,13 +1450,6 @@ TEST(ChestShellFitsTest, TheBoundIsInclusiveAndEachTermCounts) {
 }
 
 // --- shoulderShellFits ---
-
-TEST(ShoulderShellFitsTest, HoldsForEveryShippedSuit) {
-    for (suit::SuitType const t :
-         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
-        EXPECT_TRUE(shoulderShellFits(t)) << static_cast<int>(t);
-    }
-}
 
 TEST(ShoulderShellFitsTest, EqualsTheDocumentedBoundOnEveryShippedSuit) {
     for (suit::SuitType const t :

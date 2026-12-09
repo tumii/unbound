@@ -120,26 +120,6 @@ TEST(WeaponRatingTest, AnImpulsePayloadScalesTheTargetOfTheSameSizeAndProfileByI
     }
 }
 
-// An exploding row's one-shot damage is its blast-centre hitpoints, with the direct-hit extras
-// ignored.
-TEST(WeaponRatingTest, NominalShotDamageOfAnExplodingKindIsTheBlastCentre) {
-    for (weapon::WeaponType t :
-         {weapon::WeaponType::k_disc_launcher_s, weapon::WeaponType::k_disc_launcher_m,
-          weapon::WeaponType::k_imploder_s}) {
-        ASSERT_TRUE(yieldPropertiesForWeapon(t).has_explosion);
-        EXPECT_DOUBLE_EQ(nominalShotDamage(t), blastCentreHitpoints(t));
-    }
-}
-
-// A non-exploding row's one-shot damage is its nominal direct hit (a light at rest, launch speed).
-TEST(WeaponRatingTest, NominalShotDamageOfADirectRowIsItsNominalDirectHit) {
-    for (weapon::WeaponType t : {weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_pistol,
-                                 weapon::WeaponType::k_railgun}) {
-        ASSERT_FALSE(yieldPropertiesForWeapon(t).has_explosion);
-        EXPECT_DOUBLE_EQ(nominalShotDamage(t), nominalDirectHitDemand(t));
-    }
-}
-
 TEST(WeaponRatingTest, NominalShotDamageIsZeroWhenPelletsIsZero) {
     ASSERT_EQ(weapon::describe(weapon::WeaponType::k_sword).firing.pellets, 0);
     ASSERT_EQ(weapon::describe(weapon::WeaponType::k_none).firing.pellets, 0);
@@ -267,16 +247,24 @@ TEST(WeaponRatingTest, GrenadeLauncherNominalDpsIsTheImpulseFactorOfTheDiscLaunc
 
 // -- nominalShotImpulse -------------------------------------------------------------------
 
-TEST(NominalShotImpulseTest, NominalShotDamageIsTheBlastOrTheNominalDirectHit) {
+// An exploding row's one-shot damage is its blast-centre hitpoints, a non-exploding row's its
+// nominal direct hit.
+TEST(WeaponRatingTest, NominalShotDamageIsTheBlastOrTheNominalDirectHit) {
+    bool saw_exploding = false;
+    bool saw_direct = false;
     for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
         weapon::WeaponType const t = static_cast<weapon::WeaponType>(i);
         if (weapon::describe(t).firing.pellets == 0) continue;
         if (yieldPropertiesForWeapon(t).has_explosion) {
+            saw_exploding = true;
             EXPECT_DOUBLE_EQ(nominalShotDamage(t), blastCentreHitpoints(t)) << i;
         } else {
+            saw_direct = true;
             EXPECT_DOUBLE_EQ(nominalShotDamage(t), nominalDirectHitDemand(t)) << i;
         }
     }
+    EXPECT_TRUE(saw_exploding);
+    EXPECT_TRUE(saw_direct);
 }
 
 TEST(NominalShotImpulseTest, ExplodingRowIsItsPeakImpulseAndDirectRowItsNominalDirectHitPush) {
