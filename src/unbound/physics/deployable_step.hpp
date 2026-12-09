@@ -69,7 +69,11 @@ struct DeployPlacement {
 ///   - ground found, placer airborne, ground at or above feet_z: the ground, no fall;
 ///   - ground found below feet_z with the placer airborne, or no ground within the cast (any
 ///     placer): feet_z, and `falls` is true.
-///   Deployables are not ground here (map solids only). Pure; int-mm centre.
+///   Deployables are not ground here (map solids only). The kind enters only through
+///   `deployableHalfExtents(kind)` (kinematics/deployable.hpp): its `x` is the half extent in the
+///   minimum reach and its `z` half the height (the centre sits `z` above the chosen height), so
+///   two kinds with different half extents (e.g. the marker and the protector turret) get
+///   different centres from the same placer and aim. Pure; int-mm centre.
 /// \todo ISSUE 26-10-01-06 No feedback for a refused deployable placement
 /// \todo ISSUE 26-10-01-19 Marker/turret test and script nits
 [[nodiscard]] DeployPlacement deployPlacement(PlayerState const& placer,
@@ -133,7 +137,7 @@ struct DeployPlacement {
 ///   is placed or settles; a falling mine counts down and is stepped in flight) is tracked like
 ///   anyone else and sets the mine off by walking out, so it has to leave before the mine arms.
 ///   `ds` = the smallest `mineSurfaceDistanceMm(mine.live.center, agent)` over the qualifying
-///   agents, int mm, ties toward the lower agent index (or none with no such agent at all). Only
+///   agents, int mm (or none with no such agent at all). Only
 ///   this single nearest agent is tracked: while agent A stays nearest and does not retreat,
 ///   another agent B passing farther out than A neither alerts nor detonates the mine, even if B
 ///   approaches and leaves again (a nearer stationary agent does mask a farther agent's fly-by;
@@ -229,12 +233,15 @@ namespace detail {
 /// \detail Candidates: `!isSmall(kind) && !should_despawn && motion == k_free &&
 ///   hostileToDeployable`, a body other than `k_shockwave` (a push wave part is never a target)
 ///   and a behavior other than `k_landing` (a flying flag is never a target); ties by lowest index.
-///   WITH a live target: the yaw turn is a deterministic trapezoidal profile (`turnYawLimited`
-///   toward `yawToQuantum` of the lead bearing): with `Protector::turn_rate_max_rad_per_s` and
-///   `Protector::turn_accel_max_rad_per_s2` (accelerate, cruise, brake on the step-ahead error,
-///   then land exactly on the bearing at rate 0 and hold it while the bearing stands still) --
-///   `aim_yaw_rate` carries the resulting rate forward tick to tick (quantized angle units/second,
-///   `common/angle.hpp`'s `angleUnitsPerSecondFromRadians`); `next.burst_remaining` is set to
+///   Per body kind: every kind but the small ones (bullets and the rail slug) and `k_shockwave` is
+///   a target -- the disc, the bolt, the thrown grenade, the launchers' shell
+///   (`k_launcher_grenade`) and the mortar shell alike. WITH a live target: the yaw turn is a
+///   deterministic trapezoidal profile (`turnYawLimited` toward `yawToQuantum` of the lead
+///   bearing): with `Protector::turn_rate_max_rad_per_s` and `Protector::turn_accel_max_rad_per_s2`
+///   (accelerate, cruise, brake on the step-ahead error, then land exactly on the bearing at rate 0
+///   and hold it while the bearing stands still) -- `aim_yaw_rate` carries the resulting rate
+///   forward tick to tick (quantized angle units/second, `common/angle.hpp`'s
+///   `angleUnitsPerSecondFromRadians`); `next.burst_remaining` is set to
 ///   `Protector::burst_shots_after_target_lost` every such tick, whether or not it fires this tick.
 ///   Reaching the cooldown with the yaw still outside `Protector::fire_cone_rad` withholds the shot
 ///   WITHOUT spending the cooldown (it stays clamped at 0, so the very next tick the aim is within
@@ -253,7 +260,8 @@ struct ProtectorTick {
     DeployableState next;
     std::optional<ProjectileState> round;
 };
-/// \todo ISSUE 26-09-08-00 Turret round leaves along the lead solution, barrel shows current yaw
+/// \note The round leaves along the lead bearing while the drawn barrel shows `aim_yaw`; the two
+///   differ by at most `fire_cone_rad`.
 [[nodiscard]] ProtectorTick stepProtector(DeployableState const& turret,
                                           std::vector<ProjectileState> const& projectiles,
                                           TickPoint now, NanosecondI64 dt);
@@ -319,18 +327,22 @@ struct YawStep {
 ///   2. Target: the candidate with the smallest emitter-to-centre distance (ties: the lower
 ///      `agent_id`). `next.tracked_agent` = the target's `agent_id`, or empty without a target.
 ///   3. Turn: `turnYawLimited(turret.live.aim_yaw, turret.live.aim_yaw_rate, target bearing,
-///      Marker:: turn_rate_max_rad_per_s, Marker::turn_accel_max_rad_per_s2, dt)`, the target
+///      Marker::turn_rate_max_rad_per_s, Marker::turn_accel_max_rad_per_s2, dt)`, the target
 ///      bearing being `yawToQuantum(atan2(dy, dx))` of `centre - emitter`, or nullopt (the rate
 ///      decays) without a target. `aim_pitch` snaps to `pitchToQuantum(asin(dz / distance))` of the
 ///      target (so within `+/- k_pitch_quarter_turn_units`), unchanged without a target.
-///   4. Mark: the ray along `markerAimDirection(next)` (the turned barrel); `next.marked_agent` is
-///      its `agent_id` when that agent is in `agents`, has `vitals.armor > 0` and
-///      `vitals.spawn_hold_remaining_ns == 0`, and `hostileToDeployable(agent, turret)`, else
+///   4. Mark: the ray along `markerAimDirection(next)` (the turned emitter's aim);
+///      `next.marked_agent` is its `agent_id` when that agent is in `agents`, has
+///      `vitals.armor > 0` and `vitals.spawn_hold_remaining_ns == 0`, and
+///      `hostileToDeployable(agent, turret)`, else
 ///      nullopt (a dead agent or one in spawn hold is never marked, like step 1's candidates). So a
 ///      mark needs the beam to actually rest on an enemy: not while still turning onto it, and not
 ///      through a teammate standing in the way.
+///   Every ray tests the capsule of every agent in `agents`, dead (`armor <= 0`) and spawn-held
+///   ones included: such an agent first on the ray blocks it, so a live enemy behind it is neither
+///   a candidate (step 1) nor marked (step 4).
 ///   Every other field is copied. Pure.
-/// \todo ISSUE 26-09-28-08 Marker contract gaps: basis vs protector, dead agent blocking beam
+/// \todo ISSUE 26-12-08-60 Decide: should a dead or spawn-held agent block the marker's beam
 [[nodiscard]] DeployableState stepMarker(DeployableState const& turret,
                                          std::vector<PlayerState> const& agents, GameMap const& map,
                                          NanosecondI64 dt);

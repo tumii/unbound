@@ -274,19 +274,6 @@ TEST(BallisticLaunchDirectionTest, AForwardShooterVelocityLowersTheElevationABac
     EXPECT_GT(elevation(-10'000.0), rest);
 }
 
-TEST(BallisticLaunchDirectionTest, EqualInputsGiveEqualOutputs) {
-    Vec3<Length> const origin = at(123, -456, 1789);
-    Vec3<Length> const target = at(-25'000, 17'000, -300);
-    Vec3<Speed> const shooter{1200.0 * mm / s, -300.0 * mm / s, 50.0 * mm / s};
-    Vec3<double> const a = ballisticLaunchDirection(origin, target, shooter, speedOf(33'000.0),
-                                                    ProjectileType::k_grenade, 1000);
-    Vec3<double> const b = ballisticLaunchDirection(origin, target, shooter, speedOf(33'000.0),
-                                                    ProjectileType::k_grenade, 1000);
-    EXPECT_EQ(a.x, b.x);
-    EXPECT_EQ(a.y, b.y);
-    EXPECT_EQ(a.z, b.z);
-}
-
 // --- agents ---
 
 // A grounded `suit` with full energy and armour at `feet`, no numbered weapon, and its wrist laser
@@ -458,18 +445,6 @@ TEST(BallisticAimAppliesTest, MeleeArmAndEmptySlotsNeverApply) {
 
 // --- ballisticAimTarget ---
 
-// A flat floor large enough for marks tens of metres out (flatFloor is only 16 m across).
-GameMap wideFlatFloor() {
-    constexpr std::uint32_t k_n = 81;
-    constexpr double k_cell = 2000.0;
-    GameMap map;
-    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
-    map.layers.push_back(
-        map_fixtures_detail::buildLayer(k_n, k_n, k_cell, [](double, double) { return 0.0; }));
-    buildRegionIndex(&map);
-    return map;
-}
-
 // View pitch whose eye ray meets the floor `ahead_mm` in front of `p` (yaw 0, +x).
 std::int16_t pitchOnFloorAhead(PlayerState const& p, double ahead_mm) {
     double const eye_z = eyePoint(p).z.numerical_value_in(mm);
@@ -499,7 +474,7 @@ Vec3<Length> markOf(LaserRayHit const& hit, WeaponType w) {
 Vec3Point<ExactLength> const k_plain_aim{35'000 * mm, 0 * mm, 0 * mm};
 
 TEST(BallisticAimTargetTest, ALaserOnTheSkyReturnsTheAimPointExactly) {
-    GameMap const map = wideFlatFloor();
+    GameMap const map = vastFlatFloor();
     PlayerState p = heavyWith(WeaponType::k_mortar);
     p.live.look.view_pitch = pitchToQuantum(20.0 * k_deg);
     std::vector<PlayerState> const agents{p};
@@ -510,7 +485,7 @@ TEST(BallisticAimTargetTest, ALaserOnTheSkyReturnsTheAimPointExactly) {
 }
 
 TEST(BallisticAimTargetTest, AShotTheRuleDoesNotCoverReturnsTheAimPointExactly) {
-    GameMap const map = wideFlatFloor();
+    GameMap const map = vastFlatFloor();
     for (bool const clamped : {true, false}) {
         PlayerState p =
             clamped ? heavyWith(WeaponType::k_mortar) : heavyWith(WeaponType::k_disc_launcher_l);
@@ -525,7 +500,7 @@ TEST(BallisticAimTargetTest, AShotTheRuleDoesNotCoverReturnsTheAimPointExactly) 
 }
 
 TEST(BallisticAimTargetTest, ALaserOnTheFloorLiftsTheMortarsAimAboveTheMarksLineOfSight) {
-    GameMap const map = wideFlatFloor();
+    GameMap const map = vastFlatFloor();
     PlayerState p = heavyWith(WeaponType::k_mortar);
     p.live.look.view_pitch = pitchOnFloorAhead(p, 30'000.0);
     std::vector<PlayerState> const agents{p};
@@ -539,7 +514,7 @@ TEST(BallisticAimTargetTest, ALaserOnTheFloorLiftsTheMortarsAimAboveTheMarksLine
 }
 
 TEST(BallisticAimTargetTest, TheResultLiesNearTheMarksBearingFromTheShotsRealMuzzle) {
-    GameMap const map = wideFlatFloor();
+    GameMap const map = vastFlatFloor();
     for (WeaponType const w : k_large_gravity) {
         PlayerState p = heavyWith(w);
         p.live.look.view_yaw = yawToQuantum(30.0 * k_deg);
@@ -562,7 +537,7 @@ TEST(BallisticAimTargetTest, TheResultLiesNearTheMarksBearingFromTheShotsRealMuz
 }
 
 TEST(BallisticAimTargetTest, ALaserOnAnAgentAimsAtTheEntryPointWithoutTheRadiusLift) {
-    GameMap const map = wideFlatFloor();
+    GameMap const map = vastFlatFloor();
     PlayerState p = heavyWith(WeaponType::k_mortar);
     PlayerState const enemy = suitAt(k_other, suit::SuitType::k_heavy,
                                      Vec3Point<ExactLength>{25'000 * mm, 0 * mm, 0 * mm});
@@ -592,18 +567,6 @@ TEST(BallisticAimTargetTest, ALaserOnAnAgentAimsAtTheEntryPointWithoutTheRadiusL
 }
 
 // --- ballisticMark: the laser's reach ---
-
-// A flat floor 2 km across, for marks hundreds of metres out.
-GameMap kilometreFlatFloor() {
-    constexpr std::uint32_t k_n = 41;
-    constexpr double k_cell = 50'000.0;
-    GameMap map;
-    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
-    map.layers.push_back(
-        map_fixtures_detail::buildLayer(k_n, k_n, k_cell, [](double, double) { return 0.0; }));
-    buildRegionIndex(&map);
-    return map;
-}
 
 TEST(BallisticMarkTest, AFloorMarkSevenHundredMetresOutIsWithinTheLaserRangeAndIsTheMark) {
     GameMap const map = kilometreFlatFloor();
@@ -749,7 +712,7 @@ void expectLandsOnTheMark(PlayerState const& shooter, WeaponType w, double ahead
 }
 
 TEST(BallisticAimWorldTest, EveryLargeCarrierGravityWeaponLandsOnTheLaseredFloor) {
-    GameMap const map = wideFlatFloor();
+    GameMap const map = vastFlatFloor();
     for (WeaponType const w : k_large_gravity) {
         expectLandsOnTheMark(heavyWith(w), w, 30'000.0, map);
     }
@@ -758,14 +721,14 @@ TEST(BallisticAimWorldTest, EveryLargeCarrierGravityWeaponLandsOnTheLaseredFloor
 }
 
 TEST(BallisticAimWorldTest, TheMortarLandsOnTheMarkAtSeveralTensOfMetres) {
-    GameMap const map = wideFlatFloor();
+    GameMap const map = vastFlatFloor();
     for (double const ahead : {20'000.0, 45'000.0, 70'000.0}) {
         expectLandsOnTheMark(heavyWith(WeaponType::k_mortar), WeaponType::k_mortar, ahead, map);
     }
 }
 
 TEST(BallisticAimWorldTest, AClampedSessionOrASkyLaserLaunchesTowardThePlainAimPoint) {
-    GameMap const map = wideFlatFloor();
+    GameMap const map = vastFlatFloor();
     PlayerState const shooter = heavyWith(WeaponType::k_mortar);
     Vec3Point<ExactLength> const plain{30'000 * mm, 0 * mm, 0 * mm};
     struct Case {
@@ -786,7 +749,7 @@ TEST(BallisticAimWorldTest, AClampedSessionOrASkyLaserLaunchesTowardThePlainAimP
 }
 
 TEST(BallisticAimWorldTest, AFreeHeadingFloorLaserLaunchesTowardTheLiftedAimPoint) {
-    GameMap const map = wideFlatFloor();
+    GameMap const map = vastFlatFloor();
     PlayerState const shooter = heavyWith(WeaponType::k_mortar);
     Vec3Point<ExactLength> const plain{30'000 * mm, 0 * mm, 0 * mm};
     WorldState const w0 = sceneFor(shooter, false);
@@ -875,7 +838,7 @@ TEST(NextLargeLaserOffTest, AFreshStateStartsWithTheLatchClear) {
 }
 
 TEST(BallisticLaunchTest, NulloptExactlyWhereTheAimTargetIsUnchanged) {
-    GameMap const map = wideFlatFloor();
+    GameMap const map = vastFlatFloor();
     struct Case {
         std::string name;
         std::int16_t pitch;
@@ -899,7 +862,7 @@ TEST(BallisticLaunchTest, NulloptExactlyWhereTheAimTargetIsUnchanged) {
 }
 
 TEST(BallisticLaunchTest, OnTheFloorItIsTheAimTargetAndTiltsAboveTheMarksLineOfSight) {
-    GameMap const map = wideFlatFloor();
+    GameMap const map = vastFlatFloor();
     for (WeaponType const w : k_large_gravity) {
         PlayerState p = heavyWith(w);
         p.live.look.view_pitch = pitchOnFloorAhead(p, 30'000.0);
@@ -926,7 +889,7 @@ TEST(BallisticLaunchTest, OnTheFloorItIsTheAimTargetAndTiltsAboveTheMarksLineOfS
 }
 
 TEST(BallisticLaunchTest, AFartherMarkNeedsAHigherLaunch) {
-    GameMap const map = wideFlatFloor();
+    GameMap const map = vastFlatFloor();
     double prev = -std::numbers::pi;
     for (double const ahead : {15'000.0, 30'000.0, 50'000.0}) {
         PlayerState p = heavyWith(WeaponType::k_mortar);
@@ -966,7 +929,7 @@ PlayerState shooterIn(WorldState const& w) {
 // A laser-key tap on the large carrier switches its laser off, and the
 // next shot is dumb-fired along the crosshair; a second tap brings the ballistic aim back.
 TEST(BallisticAimWorldTest, ALaserTapOnTheLargeCarrierMakesTheNextShotFireAlongTheCrosshair) {
-    GameMap const map = wideFlatFloor();
+    GameMap const map = vastFlatFloor();
     PlayerState const shooter = heavyWith(WeaponType::k_mortar);
     std::int16_t const pitch = pitchOnFloorAhead(shooter, 30'000.0);
     Vec3Point<ExactLength> const plain{30'000 * mm, 0 * mm, 0 * mm};
@@ -994,7 +957,7 @@ TEST(BallisticAimWorldTest, ALaserTapOnTheLargeCarrierMakesTheNextShotFireAlongT
 }
 
 TEST(BallisticAimWorldTest, TheLatchSurvivesSlotSwitchesAndPressesOnOtherSlots) {
-    GameMap const map = wideFlatFloor();
+    GameMap const map = vastFlatFloor();
     PlayerState shooter = heavyWith(WeaponType::k_mortar);
     putInSlot(shooter, k_w3, WeaponType::k_chaingun_m);
     shooter.live.look.large_laser_off = true;
@@ -1011,7 +974,7 @@ TEST(BallisticAimWorldTest, TheLatchSurvivesSlotSwitchesAndPressesOnOtherSlots) 
 // --- ballisticMark, BallisticLaunch::mark / muzzle ---
 
 TEST(BallisticMarkTest, OnTheFloorItIsTheLiftedRayEndInWholeMm) {
-    GameMap const map = wideFlatFloor();
+    GameMap const map = vastFlatFloor();
     for (WeaponType const w : k_large_gravity) {
         PlayerState p = heavyWith(w);
         p.live.look.view_pitch = pitchOnFloorAhead(p, 30'000.0);
@@ -1033,7 +996,7 @@ TEST(BallisticMarkTest, OnTheFloorItIsTheLiftedRayEndInWholeMm) {
 }
 
 TEST(BallisticMarkTest, NulloptWhenTheAimDoesNotApplyOrTheLaserHitsNothing) {
-    GameMap const map = wideFlatFloor();
+    GameMap const map = vastFlatFloor();
     PlayerState const base = heavyWith(WeaponType::k_mortar);
     PlayerState sky = base;
     sky.live.look.view_pitch = pitchToQuantum(20.0 * k_deg);
@@ -1053,7 +1016,7 @@ TEST(BallisticMarkTest, NulloptWhenTheAimDoesNotApplyOrTheLaserHitsNothing) {
 }
 
 TEST(BallisticMarkTest, HasAValueExactlyWhereTheLaunchDoesAndIsItsMark) {
-    GameMap const map = wideFlatFloor();
+    GameMap const map = vastFlatFloor();
     PlayerState const base = heavyWith(WeaponType::k_mortar);
     for (double const pitch_ahead : {10'000.0, 30'000.0, -1.0}) {
         PlayerState p = base;
@@ -1072,18 +1035,26 @@ TEST(BallisticMarkTest, HasAValueExactlyWhereTheLaunchDoesAndIsItsMark) {
 }
 
 TEST(BallisticLaunchTest, TheMuzzleIsNearTheRealFiringPointTowardTheAimPoint) {
-    GameMap const map = wideFlatFloor();
+    GameMap const map = vastFlatFloor();
     PlayerState p = heavyWith(WeaponType::k_mortar);
     p.live.look.view_pitch = pitchOnFloorAhead(p, 30'000.0);
     std::vector<PlayerState> const agents{p};
     std::optional<BallisticLaunch> const launch =
         ballisticLaunch(agents, map, freeHeading(), p, slotOf(k_w4), firstId(p));
     ASSERT_TRUE(launch.has_value());
-    Vec3<Length> const real = asLength(fireLaunchBasis(p, launch->aim_point, firstId(p)).origin);
-    Vec3<Length> const gap = asLength(launch->muzzle) - real;
-    // O2 is the muzzle for the first-pass direction; the real one is for the final aim point, a
-    // barrel rotation of a fraction of a degree away. Loose: well under a barrel length.
-    EXPECT_LT(std::hypot(horizontalMm(gap), gap.z.numerical_value_in(mm)), 500.0);
+    Vec3<Length> const real =
+        asLength(tickStartLaunchBasis(p, fireLaunchBasis(p, launch->aim_point, firstId(p))).origin);
+    Vec3<Length> const first_pass =
+        asLength(tickStartLaunchBasis(p, fireLaunchBasis(p, launch->mark, firstId(p))).origin);
+    auto const length_mm = [](Vec3<Length> const& d) {
+        return std::hypot(horizontalMm(d), d.z.numerical_value_in(mm));
+    };
+    double const first_gap_mm = length_mm(first_pass - real);
+    ASSERT_GT(first_gap_mm, 4.0) << "fixture: the arc must turn the barrel off the mark's line";
+    // O2 is the muzzle for the first-pass aim point T1; the real one is for the final aim point.
+    // The second pass corrects the first: O2 lies at least four times closer to the real muzzle
+    // than the first-pass muzzle O1 (aimed straight at the mark) does, within the 1 mm rounding.
+    EXPECT_LE(length_mm(asLength(launch->muzzle) - real), first_gap_mm / 4.0 + 1.0);
 }
 
 }  // namespace

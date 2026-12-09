@@ -152,7 +152,7 @@ TEST(RailArmPoseTest, InReachThePreferredSlideIsKeptAndTheClawsHoldTheAnchor) {
         EXPECT_QUANTITY_NEAR(pose.slide, preferred, 1e-9 * mm);
         EXPECT_LT(
             lengthMm(magnitude(pose.chain.joint[2] - railClawAnchor(box, p.rail, pose.slide))),
-            1e-6);
+            1e-9);
     }
 }
 
@@ -178,13 +178,15 @@ TEST(RailArmPoseTest, APreferredSlideOutOfReachClampsToTheReachInterval) {
             if (!at_rail_end) EXPECT_NEAR(d, c, 1e-6);
             EXPECT_LT(
                 lengthMm(magnitude(pose.chain.joint[2] - railClawAnchor(box, rail, pose.slide))),
-                1e-6);
+                1e-9);
         }
     }
 }
 
 // Out of comfortable reach: not reached, the slide is the rail point nearest the root, and the
-// effector sits short of the anchor on the root-to-anchor line, never at full stretch.
+// effector sits short of the anchor on the root-to-anchor line, never at full stretch. The reach
+// bound carries a 1e-9 mm tolerance for double rounding: far beyond full reach `s(d)` rounds to
+// `r`.
 TEST(RailArmPoseTest, OutOfReachTheArmEasesOutOnTheLineToTheNearestAnchor) {
     PlayerState const state = mediumState();
     double const r = reachMm(state);
@@ -270,6 +272,48 @@ TEST(RailArmPoseTest, IsDeterministic) {
     }
 }
 
+// Whenever the reach interval is engaged the claws hold the anchor at the slide within 1e-9 mm,
+// for every suit, both carriers' guns on their side, anchors across the comfortable reach and
+// preferred slides across the rail.
+TEST(RailArmPoseTest, EngagedTheEffectorIsOnTheAnchorWithinANanometre) {
+    struct Carrier {
+        Category category;
+        double side;
+    };
+    std::vector<Vec3<double>> const directions{
+        {0.0, 0.0, -1.0}, {0.0, 1.0, 0.0}, {0.0, -1.0, 0.0}, {0.6, 0.0, -0.8}, {-0.6, 0.48, -0.64}};
+    std::size_t engaged = 0;
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        PlayerState state = mediumState();
+        state.spawn.suit_type = suit;
+        double const c = (1.0 - k_rail_arm_soft_reach_band) * reachMm(state);
+        for (Carrier const carrier :
+             {Carrier{Category::k_arm, 1.0}, Carrier{Category::k_large, -1.0}}) {
+            for (auto const& [w, rail] : railGuns(carrier.category)) {
+                SCOPED_TRACE(std::string(weapon::name(w)));
+                Length const limit = railSlideLimit(rail);
+                for (Vec3<double> const& direction : directions) {
+                    for (double const share : {0.05, 0.5, 0.9, 0.999}) {
+                        WeaponBoxPose const box = boxWithAnchorAt(
+                            state, rail, direction * (share * c * mm), carrier.side);
+                        for (double const slide : {-1.0, -0.3, 0.0, 0.7, 1.0}) {
+                            RailArmPose const pose =
+                                solveAt(state, carrier.side, box, rail, limit * slide);
+                            if (!pose.reached) continue;
+                            ++engaged;
+                            EXPECT_LT(lengthMm(magnitude(pose.chain.joint[2] -
+                                                         railClawAnchor(box, rail, pose.slide))),
+                                      1e-9);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    EXPECT_GT(engaged, 0u);
+}
+
 // --- side -1: the heavy's large arm, mirrored ---
 
 PlayerState heavyState() {
@@ -301,7 +345,7 @@ TEST(RailArmPoseLeftTest, ReachAndSoftBandHoldOnTheLargeArm) {
         EXPECT_NEAR(lengthMm(magnitude(in.chain.joint[2] - in.chain.joint[1])) / lengthMm(l[1]),
                     1.0, 1e-9);
         EXPECT_LT(lengthMm(magnitude(in.chain.joint[2] - railClawAnchor(near, rail, in.slide))),
-                  1e-6);
+                  1e-9);
 
         WeaponBoxPose const far = boxWithAnchorAt(state, rail, sideways(0.5 * (c + r)), -1.0);
         RailArmPose const out = solveAt(state, -1.0, far, rail, 0.0 * mm);

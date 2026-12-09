@@ -20,10 +20,11 @@ namespace unbound::render3d {
 ///   bounds. A shaft (void, layer_gap) carves a hole in both slab faces it connects; a bounded
 ///   pair's footprint (`keep`) marks where the pair's two layers are drawn at all; a void z-span
 ///   region (`span`) cuts a layer only where its surface lies inside the region's z span.
-// ISSUE 26-11-09-10 Terrain clip: Doxygen and test leftovers
 struct LayerClip {
     Region const* region = nullptr;
-    std::vector<BoundaryLoopVertex> loop;  // closed (front == back); empty if unresolvable
+    /// \brief The closed boundary loop (front == back); buildLayerClips stores only loops of at
+    ///   least 4 vertices.
+    std::vector<BoundaryLoopVertex> loop;
     double min_x = 0.0;
     double max_x = 0.0;
     double min_y = 0.0;

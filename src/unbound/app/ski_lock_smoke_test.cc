@@ -37,6 +37,9 @@ using namespace mp_units::si::unit_symbols;
 
 constexpr std::uint64_t k_id = 7;
 constexpr int k_two_seconds = 200;
+// A jump from the lock pushes along the face normal (|n.y| > 0.99 here) with the full jump
+// impulse and drops any velocity into the face, so the y change carries most of that impulse.
+constexpr double k_min_jump_off_speed_mm_s = 0.9 * k_jump_impulse.numerical_value_in(mm / s);
 
 // The ramp (a wedge, descending along -x) ends in a lip 3 m above the floor; the wall runs along
 // x on the +y side of the path, its -y face 250 mm beyond the capsule.
@@ -198,11 +201,11 @@ TEST(SkiLockSmokeTest, SkiOffARampLockOntoTheWallHoldAndJumpAway) {
 
     ASSERT_TRUE(pressed) << "never came within reach of the wall";
     ASSERT_EQ(phase, Phase::k_jumped) << "never locked, or never held for 2 s";
-    // The lock arrests the fall it was entered with (off the lip) during the hold, above the
-    // floor: the entry drop is less than the height it locked at.
+    // The lock arrests the fall it was entered with (off the lip) during the hold, far above the
+    // floor: the entry drop stays within one ski field range.
     ASSERT_TRUE(arrest_z_mm.has_value()) << "the lock never arrested the entry fall";
     double const entry_drop_mm = lock_z_mm - *arrest_z_mm;
-    EXPECT_LT(entry_drop_mm, lock_z_mm);
+    EXPECT_LT(entry_drop_mm, Length{k_ski_range}.numerical_value_in(mm));
     // From the arrest on, the height drops no more than the layer ramp.
     double const hold_drop_mm = *arrest_z_mm - lowest_after_arrest_mm;
     EXPECT_LE(hold_drop_mm, Length{k_ski_layer_ramp}.numerical_value_in(mm));
@@ -214,7 +217,7 @@ TEST(SkiLockSmokeTest, SkiOffARampLockOntoTheWallHoldAndJumpAway) {
     double const dvy =
         static_cast<double>((after_jump.live.body.velocity.y - before_jump.live.body.velocity.y)
                                 .numerical_value_in(mm / s));
-    EXPECT_LT(dvy, -1000.0);
+    EXPECT_LT(dvy, -k_min_jump_off_speed_mm_s);
 }
 
 }  // namespace

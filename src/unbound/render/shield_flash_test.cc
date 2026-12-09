@@ -4,22 +4,13 @@
 
 #include <gtest/gtest.h>
 
+#include "src/unbound/testing/agent_fixtures.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
 
 namespace unbound::render {
 namespace {
-
-// A default-constructed agent with the Light suit's own energy/armor maxima and a full arm pouch
-// -- what a spawn factory gives a fresh body (PlayerState itself defaults all three to 0).
-PlayerState freshAgent() {
-    PlayerState state;
-    state.live.vitals.energy = suit::describe(state.spawn.suit_type).energy;
-    state.live.vitals.armor = suit::describe(state.spawn.suit_type).armor;
-    state.live.arm.items_ready = suit::describe(state.spawn.suit_type).grenades;
-    return state;
-}
 
 // The tick every sample below is evaluated at.
 constexpr TickPoint k_now = tickFromNanos(1'000'000'000);

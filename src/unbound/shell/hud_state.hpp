@@ -11,6 +11,7 @@
 
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/input/keymap.hpp"
+#include "src/unbound/overview/overview_structures.hpp"
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "unbound/common/suit/suit_type.hpp"

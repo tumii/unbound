@@ -7,9 +7,7 @@
 #include <chrono>
 #include <optional>
 #include <string>
-#include <vector>
 
-#include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/platform/process.hpp"
 #include "src/unbound/platform/socket_os.hpp"
 #include "src/unbound/platform/socket_types.hpp"
@@ -29,19 +27,6 @@ TEST(SocketTest, DisableUdpConnectionResetReturnsTrueOnAFreshUdpSocket) {
     closeSocket(fd);
 }
 
-// Every address localIpv4Addresses reports is a dotted-quad IPv4 literal -- the same class
-// UdpChannel::connectTo accepts (net/udp_channel.hpp) -- and never loopback or link-local.
-// Emptiness is allowed (a sandboxed runner with no configured interface); no specific address or
-// count is asserted.
-TEST(SocketTest, LocalIpv4AddressesAreLiteralsExcludingLoopbackAndLinkLocal) {
-    std::vector<std::string> const addresses = localIpv4Addresses();
-    for (std::string const& address : addresses) {
-        EXPECT_TRUE(UdpChannel::isIpv4Literal(address)) << address;
-        EXPECT_FALSE(address.starts_with("127.")) << address;
-        EXPECT_FALSE(address.starts_with("169.254.")) << address;
-    }
-}
-
 // openTcpSocketNoInherit / acceptNoInherit: usable TCP sockets that a spawned child never holds.
 
 #if defined(__linux__)
@@ -59,6 +44,20 @@ TEST(SocketNoInheritTest, OpenTcpSocketGivesAValidSocketAChildDoesNotHold) {
     initSockets();
     SocketHandle const fd = openTcpSocketNoInherit();
     ASSERT_TRUE(isValidSocket(fd)) << lastSocketErrorText();
+#if defined(__linux__)
+    EXPECT_EQ(childHoldsFd(fd), std::optional<bool>{false});
+#endif
+    closeSocket(fd);
+}
+
+TEST(SocketNoInheritTest, OpenUdpSocketGivesAValidDatagramSocketAChildDoesNotHold) {
+    initSockets();
+    SocketHandle const fd = openUdpSocketNoInherit();
+    ASSERT_TRUE(isValidSocket(fd)) << lastSocketErrorText();
+    int type = 0;
+    SocketLen len = sizeof(type);
+    ASSERT_EQ(::getsockopt(fd, SOL_SOCKET, SO_TYPE, recvBuffer(&type), &len), 0);
+    EXPECT_EQ(type, SOCK_DGRAM);
 #if defined(__linux__)
     EXPECT_EQ(childHoldsFd(fd), std::optional<bool>{false});
 #endif

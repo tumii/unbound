@@ -17,6 +17,7 @@
 #include "src/unbound/session/sound_feed.hpp"
 #include "src/unbound/shell/killcam.hpp"
 #include "src/unbound/ui/bodiless_kind.hpp"
+#include "src/unbound/world/map_catalog.hpp"
 #include "unbound/common/playback_speed.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/common/weapon/weapons.hpp"
@@ -189,7 +190,9 @@ std::int64_t nowNs() {
         .count();
 }
 
-std::string mapPathForStem(std::string const& stem) { return "maps/" + stem + ".ubdmap"; }
+std::string mapPathForStem(std::string const& stem) {
+    return "maps/" + stem + std::string(k_map_file_extension);
+}
 
 void publishChatLine(ChatLine const& line, std::int64_t now_ns, std::deque<ChatLineTag>* ring,
                      SessionViewBuilder* session_view, std::optional<VoiceCall> voice_call) {

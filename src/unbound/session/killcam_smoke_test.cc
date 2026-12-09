@@ -187,7 +187,7 @@ struct KillCamMatch {
     std::int64_t death_ns = 0;
 };
 
-TEST(KillCamSmokeTest, AKillByAnotherPlaysTheLeadThenEndsItselfAndSpawnNowReleasesTheHold) {
+TEST(KillCamSmokeTest, AKillByAnotherPlaysTheLeadThenEndsItselfAndTheReleaseEndsTheHold) {
     KillCamMatch match;
     match.link.client().send(encodeHello());
     // 4 s of match before anyone fires: more than the lead, so the kill-cam is not clamped.
@@ -260,7 +260,7 @@ TEST(KillCamSmokeTest, AKillByAnotherPlaysTheLeadThenEndsItselfAndSpawnNowReleas
         << "ready only once the hold has run";
     ASSERT_TRUE(match.live().spawn_release_ready) << "it waits for the release";
 
-    // SPAWN NOW: k_spawn_release on the joiner's reliable stream.
+    // The release: k_spawn_release on the joiner's reliable stream.
     match.stream.send(encodeSpawnRelease());
     for (std::vector<std::byte>& dg : match.stream.drainOutgoing(++match.stream_ticks))
         match.link.client().send(std::move(dg));
@@ -275,9 +275,9 @@ TEST(KillCamSmokeTest, AKillByAnotherPlaysTheLeadThenEndsItselfAndSpawnNowReleas
 }
 
 // The kill-cam a host started ignores a skip key until it has been on screen
-// for killCamSkipDelay, then skips; the death's held re-spawn lands in play. The respawn delay is
-// a stand-in for the server's (3 s, the default); the main.cpp wiring is untested.
-TEST(KillCamSmokeTest, ASkipKeyIsIgnoredUntilTheGateThenSkipsAndTheHeldRespawnLandsInPlay) {
+// for killCamSkipDelay, then skips. The respawn delay is a stand-in for the server's (3 s, the
+// default); the main.cpp wiring is untested.
+TEST(KillCamSmokeTest, ASkipKeyIsIgnoredUntilTheGateThenSkips) {
     KillCamMatch match;
     match.link.client().send(encodeHello());
     while (match.wall_ns < 4 * k_s) match.iterate();
@@ -323,21 +323,6 @@ TEST(KillCamSmokeTest, ASkipKeyIsIgnoredUntilTheGateThenSkipsAndTheHeldRespawnLa
     }
     EXPECT_TRUE(saw_before) << "the kill-cam ran before the gate opened";
     ASSERT_TRUE(skipped) << "the kill-cam ended before the gate opened";
-
-    // ISSUE 26-10-01-17 Respawn flow smoke test: tautological second half
-    // The death's held re-spawn at the remembered spot: published, so the shell lands in play.
-    SpawnRequestData respawn{defaultLoadout(suit::SuitType::k_light), -800, 0};
-    respawn.hold_until_release = true;
-    match.link.client().send(encodeSpawnRequest(respawn));
-    bool held = false;
-    std::int64_t const deadline = match.wall_ns + (3 * k_s);
-    while (!held && match.wall_ns < deadline) {
-        match.iterate();
-        PlayerState const* a = match.agent(match.me);
-        held = a != nullptr && a->spawn.hold_until_release;
-    }
-    ASSERT_TRUE(held) << "the held re-spawn was never published";
-    EXPECT_EQ(app::afterDeathView(held), app::AfterDeathView::k_held_play);
 }
 
 // Smoke: the joiner's own suicide request (K) through

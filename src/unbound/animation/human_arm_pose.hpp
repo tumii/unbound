@@ -656,12 +656,22 @@ inline constexpr double k_tube_lift_hint_back_share = 0.85;
 ///     ease((p - k_melee_stow_slide_end) / (1 - k_melee_stow_slide_end)), K.right)`, `k_melee`,
 ///     grip `L_h.grip`, `open_share = meleeStowOpenShare(p)`.
 ///   Once the put-back ends (`p == 1`, or `meleeStowProgress` `nullopt`) the left arm is `L_h`.
-///   The melee rules override a reload's, a laser's or an outgoing gun's left hand. The left arm
-///   is continuous in time except at `q = k_melee_grab_end` (the hand cuts from the grab pose to
-///   the arc start) and at `p = k_melee_stow_return_end` (the solved elbow may step onto
-///   `L_h`'s); neither is promised otherwise. While the grab runs, and from `p >=
-///   k_melee_stow_return_end`, `forearmBone(T, left, k_left) == Fb` exactly. Outside the lance
-///   rule below the right arm never depends on the melee state.
+///   The melee rules override a reload's, a laser's or an outgoing gun's left hand, except for a
+///   swing started during a switch: while a swing is in flight (`q < 1`) whose elapsed time
+///   (`meleeCooldown(w) - state.live.melee.cooldown_remaining`, `w` the melee slot's occupant) is
+///   at most `now - *state.live.slots.switched_at`, and the rules above put the left hand on an
+///   outgoing tube gun (`L_h.hold == k_grip` with `tubeSwitchPoses(...).outgoing` engaged at path
+///   fraction below `k_melee_outgoing_release`), the left arm stays `L_h`: the swing takes the
+///   left hand only from half the outgoing path on, by the rule of its `q` then (so when the
+///   swing is already past `k_melee_grab_end` there the grab is skipped and the hand cuts into
+///   the arc). A switch started during a swing changes nothing in the melee rules. The
+///   simulation's swing is not delayed. The left arm is continuous in time except at `q =
+///   k_melee_grab_end` (the hand cuts from the grab pose to the arc start), at `p =
+///   k_melee_stow_return_end` (the solved elbow may step onto `L_h`'s) and, for a swing started
+///   during a switch, where the outgoing path fraction reaches `k_melee_outgoing_release` (the
+///   hand cuts from `L_h` to the melee rule of the swing's `q`); none is promised otherwise. While
+///   the grab runs, and from `p >= k_melee_stow_return_end`, `forearmBone(T, left, k_left) == Fb`
+///   exactly. Outside the lance rule below the right arm never depends on the melee state.
 ///
 ///   Lance. While `speedLanceOut(state)` both arms are replaced and no rule above applies
 ///   (switch, tube, side arm, reload, laser, melee): with `H = speedLanceHands(state,
@@ -754,7 +764,6 @@ inline constexpr double k_tube_lift_hint_back_share = 0.85;
 ///   `previous_slot` (the outgoing slot of a swap) and `hand_slot` (the hands' slot, through the
 ///   Carry rule) are read, through the swap and carry rules above. The default is the
 ///   presentation of an agent that never switched (`previous_slot` 0, `hand_slot` empty).
-/// \todo ISSUE 26-09-30-10 Movable body rig: measure from posed body, tests
 /// \todo ISSUE 26-09-20-11 Melee blade art and hand/latch issues
 /// \todo ISSUE 26-09-30-11 Laser arm pops in first person
 /// \todo ISSUE 26-09-30-12 Heavy's right elbow sweeps ~70 degrees while unequipping disc launcher M

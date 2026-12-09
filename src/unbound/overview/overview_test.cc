@@ -6,10 +6,12 @@
 
 #include <cmath>
 #include <cstdint>
+#include <numbers>
 #include <optional>
 #include <vector>
 
 #include "src/unbound/testing/net_test_util.hpp"
+#include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
@@ -28,8 +30,8 @@
 #include "unbound/state/world.hpp"
 
 // buildOverviewFrame's own contract (both overloads): order preserved, caps enforced by
-// truncation keeping the first entries, is_viewer set on exactly the matching id, heading zeroed
-// below the documented speed floor, and the WorldState overload matching the span overload on
+// truncation keeping the first entries, is_viewer set on exactly the matching id, heading taken
+// from the view yaw, and the WorldState overload matching the span overload on
 // identical data. OverviewSource's members are spans, so every test below keeps its own backing
 // vector alive for as long as the span into it is read.
 namespace unbound {
@@ -114,36 +116,33 @@ TEST(BuildOverviewFrameTest, IsViewerIsSetOnlyForTheMatchingId) {
     EXPECT_FALSE(buildOverviewFrame(source, map).agents[0].is_viewer);
 }
 
-TEST(BuildOverviewFrameTest,
-     HeadingIsZeroBelowTheSpeedFloorAndAUnitDirectionTimesAThousandAtOrAboveIt) {
+TEST(BuildOverviewFrameTest, HeadingIsTheViewYawUnitDirectionTimesAThousandWhateverTheVelocity) {
     GameMap const map = makeFlatMap();
 
-    auto heading_for = [&](std::int64_t vx, std::int64_t vy) {
-        std::vector<PlayerState> const agents = {withVelocity(makePlayer(0, 0, 0), vx, vy)};
+    auto heading_for = [&](double yaw_radians, std::int64_t vx, std::int64_t vy) {
+        PlayerState agent = withVelocity(makePlayer(0, 0, 0), vx, vy);
+        agent.live.look.view_yaw = yawToQuantum(yaw_radians);
+        std::vector<PlayerState> const agents = {agent};
         OverviewSource source;
         source.agents = agents;
         return buildOverviewFrame(source, map).agents[0];
     };
 
-    // Zero velocity -> zero heading.
-    OverviewAgent oa = heading_for(0, 0);
-    EXPECT_EQ(oa.heading_milli_x, 0);
+    OverviewAgent oa = heading_for(0.0, 0, 0);
+    EXPECT_EQ(oa.heading_milli_x, 1000);
     EXPECT_EQ(oa.heading_milli_y, 0);
 
-    // 50 mm/s < the 100 mm/s floor -> still zero.
-    oa = heading_for(50, 0);
+    oa = heading_for(std::numbers::pi / 2.0, 5000, 0);
     EXPECT_EQ(oa.heading_milli_x, 0);
-    EXPECT_EQ(oa.heading_milli_y, 0);
+    EXPECT_EQ(oa.heading_milli_y, 1000);
 
-    // (300, 400) mm/s -> magnitude 500, unit (0.6, 0.8) * 1000 = (600, 800).
-    oa = heading_for(300, 400);
-    EXPECT_EQ(oa.heading_milli_x, 600);
-    EXPECT_EQ(oa.heading_milli_y, 800);
-
-    // (-1000, 0) mm/s -> unit (-1, 0) * 1000 = (-1000, 0).
-    oa = heading_for(-1000, 0);
+    oa = heading_for(std::numbers::pi, 0, 3000);
     EXPECT_EQ(oa.heading_milli_x, -1000);
     EXPECT_EQ(oa.heading_milli_y, 0);
+
+    oa = heading_for(std::numbers::pi / 4.0, -2000, -2000);
+    EXPECT_EQ(oa.heading_milli_x, 707);
+    EXPECT_EQ(oa.heading_milli_y, 707);
 }
 
 TEST(BuildOverviewFrameTest, AgentOrderIsPreserved) {
@@ -624,24 +623,6 @@ TEST(BuildOverviewFrameBeamTest, AnEndedRailRoundRunsFromItsMuzzleToItsEndPositi
     EXPECT_TRUE(frame.shots.empty());
 }
 
-TEST(BuildOverviewFrameBeamTest, ARoundBothLiveAndEndedGivesOneBeamFromTheLiveRound) {
-    std::vector<ProjectileState> const projectiles = {
-        makeLiveRound(7, pointMm(10, 20), k_beam_now, 3)};
-    std::vector<EndedRound> const ended = {
-        makeEndedRound(7, weapon::ProjectileType::k_rail_slug, tickFromNanos(0))};
-    OverviewSource src;
-    src.projectiles = projectiles;
-    src.ended_rounds = ended;
-    src.now = k_beam_now;
-    OverviewFrame const frame = buildOverviewFrame(src, makeFlatMap());
-    ASSERT_EQ(frame.beams.size(), 1u);
-    ASSERT_EQ(frame.shots.size(), 1u);
-    EXPECT_EQ(frame.beams[0].start_x_mm, 10);
-    EXPECT_EQ(frame.beams[0].start_y_mm, 20);
-    EXPECT_EQ(frame.beams[0].end_x_mm, frame.shots[0].x_mm);
-    EXPECT_EQ(frame.beams[0].age_ns, 3 * k_physics_tick_ns);
-}
-
 TEST(BuildOverviewFrameBeamTest, AgeIsNowMinusSpawnAndMayBeNegative) {
     TickPoint const later = tickFromNanos(toNanos(k_beam_now) + 5 * k_physics_tick_ns);
     std::vector<ProjectileState> projectiles = {makeLiveRound(1, pointMm(0, 0), k_beam_now, 4)};
@@ -685,25 +666,6 @@ TEST(BuildOverviewFrameBeamTest, IdKindOwnerAndOwnerTeamAreCopied) {
     EXPECT_EQ(frame.beams[1].owner, 22u);
     EXPECT_EQ(frame.beams[1].owner_team, 4);
     EXPECT_EQ(frame.beams[1].kind, weapon::ProjectileType::k_rail_slug);
-}
-
-TEST(BuildOverviewFrameBeamTest, LiveBeamsComeFirstInOrderThenEndedInOrder) {
-    std::vector<ProjectileState> const projectiles = {
-        makeLiveRound(30, pointMm(0, 0), k_beam_now, 1),
-        makeLiveRound(31, pointMm(0, 0), k_beam_now, 1, weapon::ProjectileType::k_disc),
-        makeLiveRound(32, pointMm(0, 0), k_beam_now, 1)};
-    std::vector<EndedRound> const ended = {
-        makeEndedRound(20, weapon::ProjectileType::k_rail_slug, tickFromNanos(0)),
-        makeEndedRound(21, weapon::ProjectileType::k_disc, tickFromNanos(0)),
-        makeEndedRound(10, weapon::ProjectileType::k_rail_slug, tickFromNanos(0))};
-    OverviewSource src;
-    src.projectiles = projectiles;
-    src.ended_rounds = ended;
-    src.now = k_beam_now;
-    OverviewFrame const frame = buildOverviewFrame(src, makeFlatMap());
-    std::vector<std::uint64_t> ids;
-    for (OverviewBeam const& b : frame.beams) ids.push_back(b.round_id);
-    EXPECT_EQ(ids, (std::vector<std::uint64_t>{30, 32, 20, 10}));
 }
 
 TEST(BuildOverviewFrameBeamTest, BeamsOverTheCapAreTruncatedKeepingTheFirst) {

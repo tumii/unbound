@@ -89,16 +89,6 @@ TEST(FlagAnnouncementForTest, ReturnedOwnEnemyNeutralAndSpectatorTexts) {
     EXPECT_EQ(concatText(*spectator), "the flag was returned by guy");
 }
 
-// detail == 1 (the return timer) drops the " by <name>" suffix, own/enemy/neutral alike.
-TEST(FlagAnnouncementForTest, TimedReturnDropsTheBySuffix) {
-    MatchEventData event = makeEvent(MatchEventKind::k_flag_returned, 0, 2);
-    event.detail = 1;
-
-    EXPECT_EQ(concatText(*flagAnnouncementFor(event, 2, "guy")), "the flag was returned");
-    EXPECT_EQ(concatText(*flagAnnouncementFor(event, 1, "guy")), "the flag was returned");
-    EXPECT_EQ(concatText(*flagAnnouncementFor(event, 0, "guy")), "the flag was returned");
-}
-
 // -- wording by detail ------------------------------------------------------------------------
 
 std::optional<FlagAnnouncement> announce(MatchEventKind kind, std::uint64_t subject,
@@ -183,34 +173,12 @@ TEST(FlagAnnouncementForTest, CapturedOwnEnemyNeutralAndSpectatorTexts) {
     EXPECT_EQ(concatText(*spectator), "the flag was captured by guy");
 }
 
-// -- name segment agent id ---------------------------------------------------------------------
-
-// the acting player's name is its OWN segment, carrying
-// event.subject_agent -- what lets the HUD draw it in that player's own roster colour instead of
-// the line's tone colour. True for all three flag kinds, regardless of viewer relation.
-TEST(FlagAnnouncementForTest, NameSegmentCarriesTheEventsSubjectAgentId) {
-    for (MatchEventKind kind : {MatchEventKind::k_flag_taken, MatchEventKind::k_flag_returned,
-                                MatchEventKind::k_flag_captured}) {
-        MatchEventData const event = makeEvent(kind, /*subject_agent=*/7, /*winner_team=*/2);
-        std::optional<FlagAnnouncement> const announcement = flagAnnouncementFor(event, 2, "guy");
-        ASSERT_TRUE(announcement.has_value()) << static_cast<int>(kind);
-
-        bool name_segment_seen = false;
-        for (TextSegment const& segment : announcement->segments) {
-            if (segment.agent == 0) continue;
-            EXPECT_EQ(segment.agent, 7u) << static_cast<int>(kind);
-            EXPECT_EQ(segment.text, "guy") << static_cast<int>(kind);
-            name_segment_seen = true;
-        }
-        EXPECT_TRUE(name_segment_seen)
-            << "no name segment at all for kind " << static_cast<int>(kind);
-    }
-}
-
 // -- segment structure -------------------------------------------------------------------------
 
 // The documented segment order: "the ", flagWordSegment(winner_team), the verb run, the name
 // segment -- identical for every viewer relation, with the flag word the shared constructor's.
+// The name is its own segment carrying event.subject_agent, so the HUD can draw it in that
+// player's roster colour.
 TEST(FlagAnnouncementForTest, SegmentsAreTheFlagWordThenVerbThenNameForEveryViewer) {
     for (MatchEventKind kind : {MatchEventKind::k_flag_taken, MatchEventKind::k_flag_returned,
                                 MatchEventKind::k_flag_captured}) {
@@ -236,16 +204,18 @@ TEST(FlagAnnouncementForTest, SegmentsAreTheFlagWordThenVerbThenNameForEveryView
     }
 }
 
-// A timed return (detail == 1) has no name segment at all, not an empty one.
+// A timed return (detail == 1) has no name segment at all, not an empty one, for every viewer.
 TEST(FlagAnnouncementForTest, TimedReturnHasNoNameSegment) {
     MatchEventData event = makeEvent(MatchEventKind::k_flag_returned, 0, 2);
     event.detail = 1;
-    std::optional<FlagAnnouncement> const a = flagAnnouncementFor(event, 2, "guy");
-    ASSERT_TRUE(a.has_value());
-    ASSERT_EQ(a->segments.size(), 3u);
-    EXPECT_EQ(a->segments[1].tint, SegmentTint::k_team);
-    for (TextSegment const& segment : a->segments) {
-        EXPECT_EQ(segment.text.find("guy"), std::string::npos);
+    for (std::uint8_t const viewer : {std::uint8_t{0}, std::uint8_t{1}, std::uint8_t{2}}) {
+        std::optional<FlagAnnouncement> const a = flagAnnouncementFor(event, viewer, "guy");
+        ASSERT_TRUE(a.has_value()) << int{viewer};
+        ASSERT_EQ(a->segments.size(), 3u) << int{viewer};
+        EXPECT_EQ(a->segments[1].tint, SegmentTint::k_team);
+        for (TextSegment const& segment : a->segments) {
+            EXPECT_EQ(segment.text.find("guy"), std::string::npos);
+        }
     }
 }
 

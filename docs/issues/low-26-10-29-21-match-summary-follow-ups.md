@@ -3,7 +3,7 @@
 Area: ui, shell, app
 Where: `src/unbound/ui/match_summary_layout.hpp`, `src/unbound/app/match_summary_screen.cpp`, `src/unbound/shell/frame_assembly.cpp`
 
-- (a) The player's own HUD (health, ammo, crosshair, weapon keys) stays up during a highlight when the local player has a body; the death kill-cam switches to the spectator HUD instead.
+- (a) The player's own HUD (health, ammo, crosshair, weapon keys) stays up during a highlight when the local player has a body; the death kill-cam switches to the spectator HUD instead. Decided: a highlight switches to the spectator HUD as the kill-cam does.
 - (b) Highlights from a full replay file (local play, `--replay` playback); today only the live buffer.
 - (c) Picture-in-picture highlight player (render-to-texture, a second replay world thread).
 - (d) Grab cam: route fast-forward, then the grab in slow motion.

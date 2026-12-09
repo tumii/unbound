@@ -118,21 +118,26 @@ struct ThrusterCheckFiring {
 /// \pre `suit` valid.
 [[nodiscard]] I64 stowFitDepthMm(suit::SuitType suit);
 
-/// \brief Every exhaust of `suit` at rest that meets a stowed gun: for every orb `i` of
+/// \brief Every exhaust of `suit` at rest that meets one of `solids`: for every orb `i` of
 ///   `suitThrusters(suit)` (centre `c_i` in mm, radius `r`, side `s_i`) and every jet direction `k`
 ///   allowed for its role (bit clear in `thrusterForbiddenMask(suit, role_i)`), with `d =
-///   thrusterJetDirection(k, s_i)`, samples `a_m = min(10 m, length)` for `m = 0, 1, ...` up to and
-///   including `length`, points `p_m = c_i + thrusterJetSlideMm(suit, role_i, s_i, k) + d
-///   (k_pod_outlet_depth_share r + a_m)` (the slid outlet, modelling/suit/thruster_slide.hpp): `{i,
-///   k, k_stow, j}` once per solid `j` (index into the concatenation, in order, of the first
-///   `solid_count` `solids` of every entry of `armLayoutStowsAt(suit,
-///   suitGeometry(suit).stow_floor_up)`) for which some sample has `weaponBoxOutsideMm(solid_j,
-///   p_m) < k_pod_outlet_radius_share * r + k_thruster_clearance_margin_mm` (equality clears).
-///   Sorted by `(pod, direction, obstacle)`. Empty on a suit without stows and on every suit's rows
-///   at `k_thruster_flame_length`. Pure, deterministic.
+///   thrusterJetDirection(k, s_i)`, samples `a_m = min(k_exhaust_sample_step_mm * m, length)` for
+///   `m = 0, 1, ...` up to and including `length`, points `p_m = c_i + thrusterJetSlideMm(suit,
+///   role_i, s_i, k) + d (k_pod_outlet_depth_share r + a_m)` (the slid outlet,
+///   modelling/suit/thruster_slide.hpp): `{i, k, k_stow, j}` once per solid `j` (index into
+///   `solids`) for which some sample has `weaponBoxOutsideMm(solids[j], p_m) <
+///   k_pod_outlet_radius_share * r + k_thruster_clearance_margin_mm` (equality clears). Sorted by
+///   `(pod, direction, obstacle)`; empty when `solids` is empty. Pure, deterministic.
+/// \pre `suit` valid; `length >= 0`; every solid's axes orthonormal and half extents >= 0.
+[[nodiscard]] std::vector<FieldViolation> suitThrusterStowViolations(
+    suit::SuitType suit, MilliMeterF64 length, std::span<WeaponBoxPose const> solids);
+
+/// \brief Every exhaust of `suit` at rest that meets a stowed gun: the overload over `solids` with
+///   `solids` the concatenation, in order, of the first `solid_count` `solids` of every entry of
+///   `armLayoutStowsAt(suit, suitGeometry(suit).stow_floor_up)`, so `obstacle` indexes that
+///   concatenation. Empty on a suit without stows and on every suit's rows at
+///   `k_thruster_flame_length`. Pure, deterministic.
 /// \pre `suit` valid; `length >= 0`.
-/// \todo ISSUE 26-10-10-02 Thruster stow-violation and placement-rule tests pass vacuously or
-/// cannot be written
 [[nodiscard]] std::vector<FieldViolation> suitThrusterStowViolations(suit::SuitType suit,
                                                                      MilliMeterF64 length);
 

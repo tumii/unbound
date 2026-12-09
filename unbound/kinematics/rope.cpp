@@ -233,8 +233,7 @@ PivotSolution solvePivot(RopeAxis const& axis, int winding, double previous_wrap
 
 RopePath ropePath(AgentGrapple const& grapple, Vec3<double> const& owner_end_mm,
                   Vec3<double> const& far_end_mm, std::span<StructurePrimitive const> structures) {
-    double const rope_radius_mm = extension<weapon::Grapple>(weapon::WeaponType::k_grapple)
-                                      ->rope_radius.numerical_value_in(mm);
+    double const rope_radius_mm = weapon::k_grapple_spec.rope_radius.numerical_value_in(mm);
     std::size_t const count = grapple.pivot_count;
     RopePath path;
     path.points_mm.push_back(owner_end_mm);

@@ -29,7 +29,10 @@ namespace unbound {
 /// \brief The mirror axis (edge) or mirror point (corner) of the authored
 /// image.
 /// \detail k_none is the whole authored extent; the other
-/// values reflect it.
+/// values reflect it. The named edge of the authored image becomes the seam,
+/// and in the baked (centred) map every seam lies at world 0: an east/west
+/// seam is the line x = 0 (a copy at (-x, y)), a north/south seam the line
+/// y = 0 (a copy at (x, -y)); a corner mode has both.
 enum class MirrorMode : std::uint8_t {
     k_none = 0,
     k_n,
@@ -95,6 +98,7 @@ struct RegionPlacement {
 /// structures/regions): a team binding is not symmetric, so reflecting a
 /// team's zone onto the other half of a mirrored map would put that team
 /// on both sides. Only an unbound (team 0) zone usually wants it.
+/// \todo ISSUE 26-07-31-04 Map compiler: zone mirroring keeps the team binding
 struct ZonePlacement {
     bool mirror = false;
 };
@@ -229,24 +233,28 @@ struct LayerImage {
 /// (including "show" or "prefix" on a text entry), "prefix needs show name" (a prefix on a stats
 /// entry), "prefix is empty", "prefix holds a character outside printable ASCII" ('\n' included),
 /// "prefix is longer than <k_sign_wrap_columns> characters", or a missing-field / wrong-type
-/// message; height, distance and position are checked by bakeMap. An optional top-level
-/// "terrain_paints" array (else `manifest.terrain_paints must be an array`) fills
-/// `spec.terrain_paints` in order. Each entry is an object with these keys and no others: "layers"
-/// (a non-empty array of distinct integers in [0, k_max_terrain_paint_layer], stored as
-/// `layer_mask` bits), "points_mm" (an array of [x, y]), optional "arc_deg" (an array of numbers
-/// the same length as points_mm, entry i is vertex i's `sweep_deg`; absent = all 0), and required
-/// "fill_color" and "grid_color" ([r, g, b, a] in [0, 1]). Failures read
-/// `manifest.terrain_paints[<i>]: <reason>`: "unknown field \"<key>\"", "layers must be a
-/// non-empty array of distinct integers in [0, 31]", "arc_deg must have one entry per point", or a
-/// missing-field / wrong-type message (a points_mm that is not an array or holds an entry that is
-/// not a two-element array fails `manifest.terrain_paints[<i>].points_mm: expected [x, y] pairs`,
-/// a non-numeric coordinate `manifest.terrain_paints[<i>].points_mm: expected a number`; a
-/// non-object entry `manifest.terrain_paints[<i>]: expected an object`); the outline geometry and
-/// the layers' existence are checked by bakeMap. An optional top-level "callouts" array (else
-/// `manifest.callouts must be an array`) fills `spec.callouts` in order. Each entry is an object
-/// with exactly the keys "name" (a string) and "points_mm" (`[x, y]` pairs) and no others.
-/// Failures, `manifest.callouts[<i>]: <reason>`: "expected an object", "unknown field \"<key>\"",
-/// "name must be a string"; a missing key fails as requireMember does;
+/// message: a missing "position_mm" or "height_mm" fails `manifest.signs[<i>]: missing required
+/// field "position_mm"` (likewise "height_mm"); a "position_mm" that is not an array of 3 numbers
+/// fails `manifest.signs[<i>].position_mm: expected an array of 3 numbers` (`...: expected a
+/// number` for a non-number element); a non-number "height_mm" fails
+/// `manifest.signs[<i>].height_mm: expected a number`. The value ranges of height, distance and
+/// position are checked by bakeMap. An optional top-level "terrain_paints" array (else
+/// `manifest.terrain_paints must be an array`) fills `spec.terrain_paints` in order. Each entry is
+/// an object with these keys and no others: "layers" (a non-empty array of distinct integers in [0,
+/// k_max_terrain_paint_layer], stored as `layer_mask` bits), "points_mm" (an array of [x, y]),
+/// optional "arc_deg" (an array of numbers the same length as points_mm, entry i is vertex i's
+/// `sweep_deg`; absent = all 0), and required "fill_color" and "grid_color" ([r, g, b, a] in [0,
+/// 1]). Failures read `manifest.terrain_paints[<i>]: <reason>`: "unknown field \"<key>\"", "layers
+/// must be a non-empty array of distinct integers in [0, 31]", "arc_deg must have one entry per
+/// point", or a missing-field / wrong-type message (a points_mm that is not an array or holds an
+/// entry that is not a two-element array fails `manifest.terrain_paints[<i>].points_mm: expected
+/// [x, y] pairs`, a non-numeric coordinate `manifest.terrain_paints[<i>].points_mm: expected a
+/// number`; a non-object entry `manifest.terrain_paints[<i>]: expected an object`); the outline
+/// geometry and the layers' existence are checked by bakeMap. An optional top-level "callouts"
+/// array (else `manifest.callouts must be an array`) fills `spec.callouts` in order. Each entry is
+/// an object with exactly the keys "name" (a string) and "points_mm" (`[x, y]` pairs) and no
+/// others. Failures, `manifest.callouts[<i>]: <reason>`: "expected an object", "unknown field
+/// \"<key>\"", "name must be a string"; a missing key fails as requireMember does;
 /// `manifest.callouts[<i>].points_mm: expected [x, y] pairs` for a non-array or an entry not a
 /// two-element array, `... expected a number` for a non-numeric coordinate. Name and vertex-count
 /// rules are bakeMap's. A top-level "skybox" object (optional; absent
@@ -396,7 +404,9 @@ struct LayerImage {
 /// structure.tilt_toward_deg apply only to a capsule`; "pitch_deg"/"roll_deg" on a capsule fail
 /// the box-and-wedge tilt rule; `"carve_terrain": true` on a capsule fails
 /// `structure.carve_terrain: not supported for a capsule`. These checks run in the order listed,
-/// after the checks every kind shares. The unknown-kind message reads `structure.kind: unknown
+/// after the checks every kind shares. The tilt-key check on another kind runs after that kind's
+/// own checks (its required keys and value rules), so a frustum with a bad radius and a
+/// "tilt_deg" fails on the radius. The unknown-kind message reads `structure.kind: unknown
 /// value "<v>" (expected box|wedge|arc|frustum|sphere|bend|capsule)`.
 /// An optional top-level "features" array (else `manifest.features must be an array`) fills
 /// `spec.features` in order. Each entry is an object with "look" ("rock", "cliff" or "crystal"),
@@ -495,24 +505,21 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 /// \pre `quarter_turns` in [0, 3]; otherwise throws std::invalid_argument.
 [[nodiscard]] RegionPoint rotatePointQuarterTurns(RegionPoint p, int quarter_turns);
 
-/// \brief The whole baked map reflected east<->west when `flip_x`, then turned `quarter_turns`
-///   times as rotatePointQuarterTurns turns a point: every layer's grid, heights, normals and
-///   pair_bounded,
-///   width_m/depth_m (swapped on an odd turn count), structures (centre + yaw, yaw wrapped with
-///   std::remainder(yaw, 2*pi) into [-pi, pi]; a quarter turn keeps pitch_rad and roll_rad; a
-///   flip goes through reflectStructureX, which also negates roll_rad, so a box also swaps its
-///   top_inset_neg_y_mm and top_inset_pos_y_mm and a tilted or tapered box's containment mirrors
-///   with it), regions, spawn zones and zones (footprints; polygon
-///   points rewritten in place, a flip
-///   reversing each polygon's own vertex order), objectives (x, y), signs (x, y like an objective;
-///   a set yaw_rad becomes pi - yaw under the flip, then gains pi/2 per quarter turn, wrapped
-///   with std::remainder(yaw, 2*pi) into [-pi, pi]), terrain paints (vertices like points; a
-///   flip negates every sweep_deg, order kept), callouts (vertices like points, order kept),
-///   play_bounds (when set: a
-///   rectangle's two corners (min, min) and (max, max) transformed the same way and re-normalised
-///   per axis with std::minmax; a circle's centre transformed like a point, its radius kept).
-///   Skybox, cell_size_m, bounds_style and every z/height field are untouched; the region index is
-///   rebuilt.
+/// \brief The whole baked map reflected east<->west ((x, y) -> (-x, y)) when `flip_x`, then turned
+///   `quarter_turns` times as rotatePointQuarterTurns turns a point: every layer's grid, heights,
+///   normals and pair_bounded, width_m/depth_m (swapped on an odd turn count), structures (centre +
+///   yaw, yaw wrapped with std::remainder(yaw, 2*pi) into [-pi, pi]; a quarter turn keeps pitch_rad
+///   and roll_rad; a flip goes through reflectStructureX, which also negates roll_rad, so a box
+///   also swaps its top_inset_neg_y_mm and top_inset_pos_y_mm and a tilted or tapered box's
+///   containment mirrors with it), regions, spawn zones and zones (footprints; polygon points
+///   rewritten in place, a flip reversing each polygon's own vertex order), objectives (x, y),
+///   signs (x, y like an objective; a set yaw_rad becomes pi - yaw under the flip, then gains pi/2
+///   per quarter turn, wrapped with std::remainder(yaw, 2*pi) into [-pi, pi]), terrain paints
+///   (vertices like points; a flip negates every sweep_deg, order kept), callouts (vertices like
+///   points, order kept), play_bounds (when set: a rectangle's two corners (min, min) and (max,
+///   max) transformed the same way and re-normalised per axis with std::minmax; a circle's centre
+///   transformed like a point, its radius kept). Skybox, cell_size_m, bounds_style and every
+///   z/height field are untouched; the region index is rebuilt.
 /// \detail Grid rule for one turn on a w x h layer: the result is h wide, w high and
 ///   new[iy'][ix'] = old[h-1-ix'][iy'], normal (nx, ny) -> (-ny, nx); a flip is
 ///   new[iy][ix] = old[iy][w-1-ix], nx -> -nx. Rigid: sampleGround(result, T(p)) equals
@@ -543,14 +550,18 @@ inline constexpr double k_span_cut_slack_mm = 2.0;
 /// \brief Bakes a parsed manifest + its decoded layer images into a
 /// GameMap: decodes heights (finite at every sample of every layer), bakes normals, validates
 /// layer dimensions and order, and copies the flat structure list (absolute z).
-/// \detail `images[i]` pairs with `spec.layers[i]`. Every vertical face is a region's boundary
-/// (world/region.hpp). A box whose placement has `cuts` is first replaced by expandBoxCuts(host,
-/// cuts, authored index) -- after its style and ground_relative z (see ground_relative below)
-/// are resolved -- and each piece is then emitted followed by its own mirror copies; cuts on a
-/// non-box placement fail `structure.cuts: only a box can be cut`. An arc whose placement has
-/// bowl_start / bowl_end is followed, after its own z is resolved, by bowlEndsFor(arc, bowl_start,
-/// bowl_end), each bowl then emitted with its own mirror copies like a cut piece. After mirror
-/// expansion, markJoinedPipeEnds runs over the whole structure list (before
+/// \detail `images[i]` pairs with `spec.layers[i]`. The layer count must be odd: layer 0, then
+/// ceiling/ground pairs (else `bake: layers past 0 must come in ceiling/ground pairs (odd total
+/// layer count)`). Sample (ix, iy) of a `w x h` grid sits in plan at x = ix * cell - (w - 1) *
+/// cell / 2, y = iy * cell - (h - 1) * cell / 2 (cell the baked `cell_size_m`), so the grid is
+/// centred on the origin and `width_m = (w - 1) * cell`, `depth_m = (h - 1) * cell`. Every vertical
+/// face is a region's boundary (world/region.hpp). A box whose placement has `cuts` is first
+/// replaced by expandBoxCuts(host, cuts, authored index) -- after its style and ground_relative z
+/// (see ground_relative below) are resolved -- and each piece is then emitted followed by its own
+/// mirror copies; cuts on a non-box placement fail `structure.cuts: only a box can be cut`. An arc
+/// whose placement has bowl_start / bowl_end is followed, after its own z is resolved, by
+/// bowlEndsFor(arc, bowl_start, bowl_end), each bowl then emitted with its own mirror copies like a
+/// cut piece. After mirror expansion, markJoinedPipeEnds runs over the whole structure list (before
 /// transformMapOrientation, whose reflectStructureX keeps the joined flags and grid offsets
 /// consistent through flipLocalY). Each piece's grid_offset_* is the host's own grid_offset_* plus
 /// the piece's local offset from the host centre; an uncut structure keeps its grid_offset_*
@@ -576,12 +587,13 @@ inline constexpr double k_span_cut_slack_mm = 2.0;
 /// spec.layers[i].style. `map.zones = spec.zones` (copied verbatim -- never mirror-expanded, unlike
 /// spawn zones), then validated (`validateZones`): `owner` in [0, k_max_teams] (else "bake: zone N
 /// names team M, outside [0, k_max_teams]"), a well-formed footprint reaching the map
-/// (validatePlanShape), its anchor inside its own footprint (else "bake: zone N has its anchor
-/// outside its own footprint"), a name unique among `spec.zones` (else "bake: zone N duplicates the
-/// name \"...\""), and a set z_span with min < max (else "bake: zone N z_span_mm needs min < max";
-/// spawn zones likewise, "bake: spawn_zone N z_span_mm needs min < max", checked in
-/// validateSpawnZones; a mirrored spawn-zone copy keeps its span). Each spawn zone's `zone_index`
-/// is then checked against `map.zones.size()` (unlinked
+/// (validatePlanShape), its anchor inside or on its own footprint (`pointInOrOnPlanShape`,
+/// boundary included; the same rule holds for a spawn zone's anchor) (else "bake: zone N has its
+/// anchor outside its own footprint"), a name unique among `spec.zones` (else "bake: zone N
+/// duplicates the name \"...\""), and a set z_span with min < max (else "bake: zone N z_span_mm
+/// needs min < max"; spawn zones likewise, "bake: spawn_zone N z_span_mm needs min < max", checked
+/// in validateSpawnZones; a mirrored spawn-zone copy keeps its span). Each spawn zone's
+/// `zone_index` is then checked against `map.zones.size()` (unlinked
 /// (`k_spawn_zone_unlinked`) always passes; else "bake: spawn_zone N links zone M, but the map
 /// declares K zones" when out of range) alongside its existing team/footprint/anchor checks.
 /// `spec.play_bounds`/`spec.bounds_style` are copied onto the map (bounds_style verbatim); when
@@ -591,7 +603,7 @@ inline constexpr double k_span_cut_slack_mm = 2.0;
 /// its anchor outside the play bounds" / "bake: zone N has its anchor outside the play bounds" /
 /// "bake: objective N stands outside the play bounds") -- checked before transformMapOrientation,
 /// in the authored (pre-flip/rotate) frame. `map.flag_modes = spec.flag_modes`, validated after
-/// the objective play-bounds check against the mirror-expanded objectives: one_flag set and no
+/// the objective play-bounds check against the objectives: one_flag set and no
 /// k_flag_stand with team 0 fails `bake: modes one_flag needs a team-0 flag stand`; two_flag set
 /// and no team-1 or no team-2 k_flag_stand fails `bake: modes two_flag needs a team-1 and a team-2
 /// flag stand`. Flag stands without a declared mode are allowed. `map.signs = spec.signs` (never
@@ -627,7 +639,9 @@ inline constexpr double k_span_cut_slack_mm = 2.0;
 /// N must be a ceiling layer with a layer above (`bake: layer N is bounded but is not a ceiling
 /// layer with a ground layer above it`) and at least one region with sign k_solid, extent
 /// k_layer_gap and base_layer N must exist after mirror expansion (`bake: layer N is bounded but no
-/// solid layer_gap region has base_layer N`). Layer order. At every grid sample the layers present
+/// solid layer_gap region has base_layer N`).
+///
+/// Layer order. At every grid sample the layers present
 /// are compared bottom to top, each with the next present one; the upper may lie at most 1e-4 m
 /// under the lower, else `bake: layer U dips below layer L at pixel (x, y): ...` with U and L the
 /// two compared. Every layer is present at every sample, except the two layers of a bounded pair at
@@ -637,7 +651,9 @@ inline constexpr double k_span_cut_slack_mm = 2.0;
 /// inverted pair samples under a footprint fail the bake. So a bounded pair's samples are
 /// unconstrained far from its footprints, and the layers above and below it must be ordered against
 /// each other there. The check runs after regions are placed and validated, so a region error is
-/// reported before a layer-order error. Normals. A surface sample's normal is `normalize(-sx, -sy,
+/// reported before a layer-order error.
+///
+/// Normals. A surface sample's normal is `normalize(-sx, -sy,
 /// 1)`, where the slope `sx` along x is `(h(x+1) - h(x-1)) / (2 * cell)` over the layer's own
 /// heights, `(h(x+1) - h(x)) / cell` or
 /// `(h(x) - h(x-1)) / cell` when one neighbour is absent, and 0 when both are; `sy` likewise
@@ -690,20 +706,24 @@ inline constexpr double k_span_cut_slack_mm = 2.0;
 ///   floor of the rectangle's low edge to the ceiling of its high edge, clamped to the grid), the
 ///   bottom outline being a box's yaw-rotated bottom rectangle, a frustum's bottom circle and a
 ///   sphere's circle of radius radius_mm; lo and hi are then clamped to the structure's own z
-///   range (a sphere's centre z -+ radius_mm). Frustum: the k_circle about the centre of radius
-///   min(r(lo), r(hi)) - carve_inset_mm, r the radius interpolated linearly from radius_mm at the
-///   bottom to top_radius_mm at the top. Sphere: likewise with r(z) = sqrt(radius_mm^2 - (z -
-///   centre z)^2). Tapered box: the yaw-rotated k_polygon, corners in the same order, with
-///   local sides at x = +(half_x_mm - n(top_inset_pos_x_mm) - carve_inset_mm), x = -(half_x_mm -
-///   n(top_inset_neg_x_mm) - carve_inset_mm), likewise y, where n(inset) = max(t(lo) * inset,
-///   t(hi) * inset) and t(z) = (z - bottom z) / (2 half_z_mm). Frustum and sphere ignore
+///   range (a sphere's centre z -+ radius_mm). When no layer has a finite sample under the
+///   outline, lo = hi = the structure's lowest z, so a frustum and a tapered box carve their
+///   bottom outline and a sphere's cross-section vanishes. Frustum: the k_circle about the centre
+///   of radius min(r(lo), r(hi)) - carve_inset_mm, r the radius interpolated linearly from
+///   radius_mm at the bottom to top_radius_mm at the top. Sphere: likewise with r(z) =
+///   sqrt(radius_mm^2 - (z - centre z)^2). Tapered box: the yaw-rotated k_polygon, corners in the
+///   same order, with local sides at x = +(half_x_mm - n(top_inset_pos_x_mm) - carve_inset_mm), x =
+///   -(half_x_mm - n(top_inset_neg_x_mm) - carve_inset_mm), likewise y, where n(inset) = max(t(lo)
+///   * inset, t(hi) * inset) and t(z) = (z - bottom z) / (2 half_z_mm). Frustum and sphere ignore
 ///   yaw;
 /// - z_min_mm: the structure's lowest z (centre z - half_z_mm, a sphere's centre z - radius_mm,
 ///   after ground_relative) + carve_bottom_mm;
 /// - z_max_mm: the highest finite height of any layer sample of the map (MapLayer::heights_m
 ///   times 1000), + k_carve_sky_margin_mm.
 /// A reduced radius <= 0, or a polygon whose width along a local axis is <= 0, fails
-/// `structure.carve_inset_mm leaves no footprint`;
+/// `structure.carve_inset_mm leaves no footprint`. This check runs first, so it also fires with
+/// carve_inset_mm 0 when the cross-section itself vanishes (a sphere resting on flat terrain or
+/// buried under it, a cone whose tip the terrain reaches); then
 /// z_min_mm >= z_max_mm fails `bake: structure <i> carves nothing: its carve bottom lies above
 /// the terrain` (<i> the authored index); a carving arc or bend fails `structure.carve_terrain:
 /// not supported for an arc or bend`. Carve regions pass the same validation as authored ones
@@ -760,7 +780,6 @@ inline constexpr double k_span_cut_slack_mm = 2.0;
 /// indices as they are.
 /// \pre `1 <= spec.refine <= k_max_refine` (parseManifest guarantees it).
 /// \throws std::runtime_error on any validation failure.
-/// \todo ISSUE 26-11-10-06 bakeMap's Doxygen leaves three rules unstated
 GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
                 std::optional<SkyboxImage> const& skybox_image = std::nullopt,
                 std::ostream& warnings = std::cerr);
@@ -937,7 +956,10 @@ QuantizedLayer quantizeLayer(MapLayer const& layer);
 ///   `parseManifest(serializeManifest(spec)).flag_modes == spec.flag_modes`.
 ///   Writes "spawn_layer" and "overview_layer" when the spec member is set, and nothing when it is
 ///   unset; `parseManifest(serializeManifest(spec))` keeps both members equal.
-/// \todo ISSUE 26-07-31-04 Map compiler: layer-0 placement, zone mirror, z rounding, polygon rule
+///   A layer's `"z_zero_mm"` and `"z_step_mm"` are written as integers when whole and as
+///   decimals otherwise; `parseManifest(serializeManifest(spec))` keeps both exactly.
+/// \pre Every `spec.features[i].block_placements` is exactly as long as its `blocks`
+///   (parseManifest and exportMap fill them in lockstep; bakeMap rejects a spec that breaks it).
 std::string serializeManifest(ManifestSpec const& spec);
 
 /// \brief Write a 16-bit grayscale PNG from a layer image -- the inverse

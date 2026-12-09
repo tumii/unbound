@@ -212,11 +212,6 @@ TEST(ReloadPoseShareTest, IsOneThroughTheHoldWindow) {
     }
 }
 
-TEST(ReloadPoseShareTest, TheWindowsAreTheLeftHandsReloadWindows) {
-    EXPECT_EQ(k_reload_pose_in, k_reload_hand_in);
-    EXPECT_EQ(k_reload_pose_out, k_reload_hand_out);
-}
-
 TEST(ReloadPoseShareTest, IsStrictlyBetweenInTheEaseWindowsAndSymmetric) {
     EXPECT_GT(reloadPoseShare(0.1), 0.0);
     EXPECT_LT(reloadPoseShare(0.1), 1.0);

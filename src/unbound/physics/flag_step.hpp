@@ -26,6 +26,12 @@
 
 namespace unbound {
 
+/// \brief Releases `agent`'s arm from a flag (a grab's inverse): `arm.item =
+///   armItemForWeapon(agent.spawn.arm_weapon)` (unbound/game/arm_item.hpp), `arm.items_ready = 0`
+///   and `arm.refill_remaining_ns = 0`; nothing else changes. Shared by a capture, a throw, every
+///   drop and the server's flag reset. Pure over `agent`.
+void releaseFlagArm(PlayerState& agent);
+
 /// \brief Makes flag `flag_index` of `*next` free as a flag projectile: `phase = k_flying`,
 ///   `holder = 0`, `launches + 1`, `position = pole_base`, `velocity = velocity`, and appends one
 ///   `ProjectileState` to `next->projectiles`: `weapon = k_flag_throw`, `id =
@@ -98,7 +104,10 @@ void launchFlagProjectile(WorldState* next, std::size_t flag_index,
 ///   every other phase none does.
 /// \pre `dt > 0`; `next->flag_return_ns >= 0`; `next->flags.size() < 2^30`.
 /// \detail `events_out` may be null. Pure over its inputs; called by stepWorld after the explosion
-///   passes and the forced/overcharge drops, before the death prune.
+///   passes and the forced/overcharge drops, before the death prune. A planted flag a taut grapple
+///   rope drags along the ground is replanted here on every tick its relaunched projectile has come
+///   to rest, so it moves every other tick, alternating `k_flying` and `k_dropped` (see
+///   `applyGrappleTethers`, physics/grapple_step.hpp).
 void advanceFlags(WorldState* next, GameMap const& map, NanosecondI64 dt,
                   WorldStepEvents* events_out);
 
@@ -239,7 +248,6 @@ void unearthPlantedFlags(WorldState* next, std::vector<ExplosionEvent> const& ex
 ///   `dropFlagsOfOverchargedCarriers`: no blast of the tick pushes the dropped flag, and the
 ///   blasts that move the carrier do not move the flag's launch either. The vertical part of the
 ///   event's velocity never matters. The flag projectile takes its first step on the next tick.
-/// \todo ISSUE 26-09-19-03 Flag pushes: shock drop and grapple drag
 void applyForcedFlagDrops(WorldState* next, std::span<PlayerState const> prev_agents,
                           std::vector<DamageEvent> const& damage_events,
                           WorldStepEvents* events_out);

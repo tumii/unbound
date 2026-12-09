@@ -149,12 +149,10 @@ DeployableState sliceWarsProtector(GameMap const& map, std::uint8_t front) {
         exactLengthFromMm(static_cast<std::int64_t>(std::llround(centre_z_mm)))};
     turret.spawn.half_extents = half_extents;
     turret.spawn.yaw = 0;
-    turret.live.hitpoints =
-        extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints;
-    turret.spawn.hitpoints_max =
-        extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints;
-    turret.live.shield = extension<weapon::Protector>(weapon::WeaponType::k_protector)->shield;
-    turret.spawn.shield_max = extension<weapon::Protector>(weapon::WeaponType::k_protector)->shield;
+    turret.live.hitpoints = weapon::k_protector_spec.hitpoints;
+    turret.spawn.hitpoints_max = weapon::k_protector_spec.hitpoints;
+    turret.live.shield = weapon::k_protector_spec.shield;
+    turret.spawn.shield_max = weapon::k_protector_spec.shield;
     turret.spawn.kind = DeployableKind::k_protector_turret;
     turret.live.aim_yaw = 0;
     return turret;

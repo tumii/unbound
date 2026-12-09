@@ -22,25 +22,21 @@ struct BoltPose {
 
 /// \brief The bolt for `p`: `axis = normalize(velocity)`, falling back to world `+x` when
 ///   `|velocity| < 1 mm/s`; `radius_mm = 15`, `half_length_mm = 200`. Pure; defined for every `p`
-///   (kind is not checked -- the caller only asks for `isBoltProjectile` kinds: `k_bolt` or
-///   the imploder's bolt).
+///   (kind is not checked -- the caller only asks for `isBoltProjectile` kinds, i.e. `k_bolt`).
 /// \todo ISSUE 26-09-16-00 Fix impaler bolt, trail, viewmodel and blast visuals
 /// \todo ISSUE 26-09-25-00 Fix visuals of attached bolts, grenades and blasts
 [[nodiscard]] BoltPose boltPose(unbound::ProjectileState const& p);
 
 /// \brief The drawn launcher shell for `p`: centre the projectile's position, `axis =
 ///   normalize(velocity)`, falling back to world `+x` when `|velocity| < 1 mm/s` (as `boltPose`);
-///   `radius_mm = drawnRoundRadius` of a launcher firing `k_launcher_grenade`
-///   (`weapon::WeaponType::k_grenade_launcher_m`, 40 mm), `half_length_mm =
+///   `radius_mm = drawnRoundRadius(referenceWeapon(k_launcher_grenade))` (40 mm), `half_length_mm =
 ///   k_launcher_grenade_half_length` (105 mm). Pure; defined for every `p` (kind is not checked --
 ///   the caller only asks for `k_launcher_grenade` rounds).
 [[nodiscard]] BoltPose launcherGrenadePose(unbound::ProjectileState const& p);
 
-/// \brief Whether `kind` is drawn with `boltPose`: `k_bolt` or the imploder's bolt.
-/// \todo ISSUE 26-10-19-15 Launcher shell and weapon model leftovers
+/// \brief Whether `kind` is drawn with `boltPose`: true for `k_bolt` only.
 [[nodiscard]] constexpr bool isBoltProjectile(unbound::weapon::ProjectileType kind) {
-    return kind == unbound::weapon::ProjectileType::k_bolt ||
-           kind == unbound::weapon::ProjectileType::k_bolt;
+    return kind == unbound::weapon::ProjectileType::k_bolt;
 }
 
 }  // namespace unbound::render

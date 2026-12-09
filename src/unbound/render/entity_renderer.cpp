@@ -10,12 +10,12 @@
 #include <stdexcept>
 #include <string>
 
+#include "src/unbound/render/depth_convention.hpp"
 #include "src/unbound/render/entity_frag.spv.h"
 #include "src/unbound/render/entity_instances.hpp"
 #include "src/unbound/render/entity_shader_uniforms.hpp"
 #include "src/unbound/render/entity_vert.spv.h"
 #include "src/unbound/render/entity_vertex.hpp"
-#include "src/unbound/render/gpu_context.hpp"
 #include "src/unbound/render/hemisphere_mesh.hpp"
 #include "src/unbound/render/mail_pattern.hpp"
 #include "src/unbound/render/mesh_view_uniforms.hpp"
@@ -40,10 +40,9 @@ constexpr double k_rigid_cull_slack_mm = 1.0;
 // shapes, never these meshes). Chosen so the largest on-screen entities (a
 // 2.2 m heavy capsule up close, a 6 m mortar-blast sphere) still read as
 // round without over-tessellating the mostly-small meshes.
-constexpr int k_capsule_rings = 8;        // latitude bands per hemisphere cap
-constexpr int k_capsule_segments = 24;    // subdivisions around the z axis
-constexpr int k_dish_rings = 6;           // ski dish bands, pole to rim
-constexpr int k_entity_stripe_sides = 6;  // sides of addOrientedStripe's mesh
+constexpr int k_capsule_rings = 8;      // latitude bands per hemisphere cap
+constexpr int k_capsule_segments = 24;  // subdivisions around the z axis
+constexpr int k_dish_rings = 6;         // ski dish bands, pole to rim
 
 // Model-space radius of the shared sphere mesh (mm). Per-draw model matrices
 // scale it uniformly to the requested world radius -- uniform scale keeps
@@ -230,9 +229,6 @@ EntityRenderer::EntityRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color
         m_cylinder_side_meshes[level] = m_cylinder_meshes[level];
         m_cylinder_side_meshes[level].num_indices = static_cast<std::uint32_t>(6 * segments);
     }
-    m_stripe_mesh = append(buildCylinder(k_unit_cylinder_radius_mm, k_unit_cylinder_half_length_mm,
-                                         k_entity_stripe_sides));
-    m_stripe_mesh.num_indices = static_cast<std::uint32_t>(6 * k_entity_stripe_sides);
     m_dish_mesh =
         append(buildSphericalCapMesh(static_cast<float>(unbound::render::k_ski_dish_mesh_height),
                                      k_capsule_segments, k_dish_rings));
@@ -404,7 +400,7 @@ EntityRenderer::EntityRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color
         pipe.rasterizer_state.cull_mode = cull_mode;
         pipe.rasterizer_state.front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
         // Depth: reversed Z (camera3d.hpp), k_depth_compare_op and
-        // k_depth_clear (gpu_context.hpp) -- same convention as the terrain pipeline.
+        // k_depth_clear (depth_convention.hpp) -- same convention as the terrain pipeline.
         // Translucents test against the opaque scene but do NOT write, so
         // overlapping effects blend instead of z-fighting each other out.
         pipe.depth_stencil_state.compare_op = k_depth_compare_op;
@@ -573,25 +569,6 @@ void EntityRenderer::addTranslucentCapsule(int suit_index, Vec3 const& feet_pos_
     addDraw(&m_translucent, m_capsule_meshes[static_cast<std::size_t>(suit_index)], model, model,
             color, glow);
     applyRimFalloff(&m_translucent.back(), center, rim_exponent);
-}
-
-void EntityRenderer::addTranslucentHalfCapsule(int suit_index, Vec3 const& feet_pos_mm,
-                                               double inflate_scale, Vec3 const& pole,
-                                               SDL_FColor const& color, float glow,
-                                               float rim_exponent) {
-    if (suit_index < 0 || suit_index >= k_suit_mesh_count) return;
-    if (!(color.a > 0.0f)) return;
-    Vec3 center = feet_pos_mm;
-    center.z += m_capsule_half_height_mm[static_cast<std::size_t>(suit_index)];
-    Mat4 const model = translation(center) * uniformScale(inflate_scale);
-    addDraw(&m_ghost_shell, m_capsule_meshes[static_cast<std::size_t>(suit_index)], model, model,
-            color, glow);
-    PendingDraw& draw = m_ghost_shell.back();
-    draw.clip[0] = static_cast<float>(pole.x);
-    draw.clip[1] = static_cast<float>(pole.y);
-    draw.clip[2] = static_cast<float>(pole.z);
-    draw.clip[3] = 1.0f;
-    applyRimFalloff(&draw, center, rim_exponent);
 }
 
 void EntityRenderer::addOutlineCapsule(int suit_index, Vec3 const& feet_pos_mm,
@@ -802,22 +779,6 @@ void EntityRenderer::addOrientedFrustum(Vec3 const& start_mm, Vec3 const& end_mm
             glow, start_radius_mm, end_radius_mm);
 }
 
-void EntityRenderer::addOrientedFrustumSide(Vec3 const& start_mm, Vec3 const& end_mm,
-                                            double start_radius_mm, double end_radius_mm,
-                                            SDL_FColor const& color, float glow) {
-    if (start_radius_mm <= 0.0 && end_radius_mm <= 0.0) return;
-    Vec3 const axis_vec = end_mm - start_mm;
-    double const length_mm = std::sqrt(dot(axis_vec, axis_vec));
-    if (length_mm <= 0.0) return;
-    Vec3 const axis = axis_vec * (1.0 / length_mm);
-    OrientedCylinderMatrices const matrices =
-        orientedCylinderMatrices((start_mm + end_mm) * 0.5, axis, 1.0, length_mm * 0.5);
-    std::size_t const level =
-        roundLevel((start_mm + end_mm) * 0.5, std::max(start_radius_mm, end_radius_mm));
-    addDraw(&m_opaque, m_cylinder_side_meshes[level], matrices.model, matrices.normal_matrix, color,
-            glow, start_radius_mm, end_radius_mm);
-}
-
 void EntityRenderer::addTranslucentFrustumSide(Vec3 const& start_mm, Vec3 const& end_mm,
                                                double start_radius_mm, double end_radius_mm,
                                                SDL_FColor const& color, float glow) {
@@ -832,16 +793,6 @@ void EntityRenderer::addTranslucentFrustumSide(Vec3 const& start_mm, Vec3 const&
         roundLevel((start_mm + end_mm) * 0.5, std::max(start_radius_mm, end_radius_mm));
     addDraw(&m_translucent, m_cylinder_side_meshes[level], matrices.model, matrices.normal_matrix,
             color, glow, start_radius_mm, end_radius_mm);
-}
-
-void EntityRenderer::addOrientedStripe(Vec3 const& center_mm, Vec3 const& axis, double radius_mm,
-                                       double half_length_mm, SDL_FColor const& color, float glow) {
-    if (radius_mm <= 0.0 || half_length_mm <= 0.0) return;
-    double const axis_len = std::sqrt(dot(axis, axis));
-    if (axis_len < 0.999 || axis_len > 1.001) return;
-    OrientedCylinderMatrices const matrices =
-        orientedCylinderMatrices(center_mm, axis, radius_mm, half_length_mm);
-    addDraw(&m_opaque, m_stripe_mesh, matrices.model, matrices.normal_matrix, color, glow);
 }
 
 void EntityRenderer::addOrientedCylinder(Vec3 const& center_mm, Vec3 const& axis, double radius_mm,
@@ -1000,7 +951,6 @@ EntityInstance EntityRenderer::drawRecord(PendingDraw const& draw) const {
     frag.view[1] = draw.view[1];
     frag.view[2] = draw.view[2];
     frag.view[3] = skinPatternSwitch(draw.skin);
-    std::memcpy(frag.clip, draw.clip, sizeof(frag.clip));
     applyMeshView(frag, m_mesh_view);
     return record;
 }

@@ -93,9 +93,8 @@ class GameServer {
     ///   `setModeRules(modeRules())`, which re-seeds the phase clock (warmup, or live for k_roam),
     ///   `m_world.rules.friendly_fire`/`flag_return_ns`, the round index and the live zone owners
     ///   against the NEW map's own zones. `initial.rubber_patches` is kept as given (the
-    ///   flags rule above applies to flags only).
+    ///   flags rule above applies to flags only). Erases every pouch record (carriedPouchFor).
     /// \pre Between ticks, same discipline as setConstraint.
-    /// \todo ISSUE 26-09-29-14 Pouch Doxygen, test gaps and ArmPouch placement
     void resetWorld(GameMap map, WorldState initial);
 
     /// \brief Adds an agent (e.g. on connect) with a server-assigned stable id, which is returned
@@ -104,6 +103,8 @@ class GameServer {
     ///   setAgentUid) -- 0 (default) when none was announced yet. `initial.spawn.team_id` is not
     ///   honoured: it is overwritten with `teamOf(id)` for the new id, which is 0 until a team is
     ///   recorded for it (`assignTeam`). `initial.live.body.prev_position` is set to its position.
+    ///   The arm pouch is kept as given (`initial.live.arm.items_ready` and `refill_remaining_ns`;
+    ///   no pouch record is read, unlike resetAgent).
     std::uint64_t addAgent(PlayerState initial, std::uint64_t uid = 0);
     /// \brief `agent_id` leaves the match: its body is removed from the world and its scoreboard
     ///   row departs (or folds into a present twin, below).
@@ -120,6 +121,7 @@ class GameServer {
     ///   fold's survivor. Otherwise the row, name and team stay, `isPresent(agent_id)` turns
     ///   false, and a later `setAgentUid` with the same uid folds it. Without a uid the row stays
     ///   as a departed row for the rest of the match. Removing an unknown id is a no-op.
+    ///   Erases `agent_id`'s pouch record (carriedPouchFor), present twin or not.
     void removeAgent(std::uint64_t agent_id);
 
     /// \brief The pouch `agent_id` would respawn with holding `item` on `suit`: `carriedArmPouch(
@@ -349,9 +351,9 @@ class GameServer {
 
     /// \brief Buffers controls tagged for a future tick, applied at exactly that tick (the last
     ///   applied controls coast otherwise).
-    /// \detail Controls for an already-produced tick are dropped and counted in
-    ///   lateControlsDropped(); a re-send of an already-queued tag overwrites it; at most
-    ///   64 tags are kept per agent (the oldest dropped).
+    /// \detail Controls for an already-produced tick are dropped (that tick, produced without
+    ///   them, is what lateControlsDropped() counts); a re-send of an already-queued tag overwrites
+    ///   it; at most 64 tags are kept per agent (the oldest dropped).
     void queueControls(std::uint64_t agent_id, PlayerControls controls);
 
     /// \brief Takes one tick's authored actions of `agent_id`.
@@ -394,12 +396,12 @@ class GameServer {
     /// \detail Survives resetAgent; removeAgent and resetWorld clear it.
     [[nodiscard]] std::uint64_t highestActionSeq(std::uint64_t agent_id) const;
 
-    /// \brief Tick-tagged controls that arrived too late to be applied (queueControls, and a
-    ///   queued tag whose tick passed while it waited) -- a rising count means the client's lead
-    ///   over the server is too small (or the link stalled). Diagnostic; also steers the future
-    ///   adaptive-lead work.
-    /// \todo ISSUE 26-11-05-05 lateControlsDropped counts redundant copies of inputs that already
-    ///   arrived, so it cannot show a short lead
+    /// \brief How many times tick() produced a tick for an authored agent (setAuthored) that had
+    ///   no controls tagged for it, so the agent coasted (on its last applied controls, or default
+    ///   ones before the first). A copy of controls that arrives after its tick was produced, or a
+    ///   re-send, adds nothing by itself; only the coasting tick counts, once per agent. A rising
+    ///   count means the client's lead over the server is too small (or the link stalled); a
+    ///   correct lead keeps it near zero. Diagnostic; also steers the future adaptive-lead work.
     std::int64_t lateControlsDropped() const { return m_late_controls_dropped; }
     /// \brief How many late actions queueActions scheduled with a `k_applied_late` verdict.
     std::int64_t lateActionsApplied() const { return m_late_actions_applied; }
@@ -413,7 +415,7 @@ class GameServer {
     ///   the app's "re-clamp to the plane through the ego's current position" reaches the sim.
     /// \pre Call between ticks only (the session thread's loop top) -- the constraint must never
     ///   change mid-step.
-    /// \todo ISSUE 26-09-26-14 no_slice listen host swap failure and SessionInfo
+    /// \todo ISSUE 26-09-26-14 no_slice listen host swap failure demotes every joiner
     void setConstraint(MovementConstraint const& constraint) {
         m_world.rules.constraint = constraint;
         if (constraint.clamped()) m_world.rules.slice = constraint.slice();
@@ -441,7 +443,6 @@ class GameServer {
     ///   rules/match.hpp) does the same: carried flags are released and every flag is re-seeded at
     ///   home by `seededFlags(map(), modeRules())` under the rules current at that moment.
     /// \pre Call between ticks only, same discipline as setConstraint.
-    /// \todo ISSUE 26-11-24-04 Slice-wars reset re-seeding flags is untested
     void setModeRules(ModeRules const& rules);
 
     /// \brief The active mode rules.
@@ -468,8 +469,8 @@ class GameServer {
     [[nodiscard]] std::optional<std::uint8_t> sliceWarsFront() const;
 
     /// \brief Assigns `agent_id` to a team, validated against the active ModeRules: exactly
-    ///   [1, team_count] when the mode has teams, and only 0 (no team / FFA) when it has none --
-    ///   so a mode with teams has no "no team" slot to sit in.
+    ///   [1, team_count] when the mode has teams, and only 0 (MERC, `k_merc_team`, the FFA side)
+    ///   when it has none -- so a mode with teams has no MERC slot to sit in.
     /// \detail Returns false and changes nothing on a team the mode has not got, so a hostile or
     ///   stale client cannot land on one. The assignment is server-owned and kept per id, so it
     ///   survives death and respawn like the id itself; it reaches every client on the snapshot.
@@ -489,8 +490,8 @@ class GameServer {
     ///   association are untouched -- only `removeAgent` makes an agent depart.
     void assignSpectator(std::uint64_t agent_id);
 
-    /// The team of `agent_id` as the server has it (0 = no team), including while that agent is
-    ///   dead and has no body in the world.
+    /// The team of `agent_id` as the server has it (0 = MERC, `k_merc_team`), including while
+    ///   that agent is dead and has no body in the world.
     [[nodiscard]] std::uint8_t teamOf(std::uint64_t agent_id) const;
 
     /// \brief Records `role` as the role `agent_id` chose.
@@ -713,10 +714,12 @@ class GameServer {
     ///   that order, after the tick's stepMatch events (so only in the live phase outside roam).
     [[nodiscard]] std::vector<MatchEventData> const& matchEvents() const { return m_match_events; }
 
-    /// Per-team accumulated score (index = team_id; index 0 is the FFA/no-team bucket every
+    /// Per-team accumulated score (index = team_id; index 0 is the MERC/FFA bucket every
     ///   k_roam/team_count==0 mode scores into -- see game/game_mode.hpp). Sized
     ///   k_max_teams + 1 so every valid team id [1, k_max_teams] has its own slot alongside
-    ///   bucket 0. Fed from the same event stream stats() consumes.
+    ///   bucket 0. Fed from the same event stream stats() consumes. A flag capture (the sim's
+    ///   `FlagEventKind::k_captured`) scores only under `ScoringKind::k_captures`: it adds 1 to the
+    ///   capturing agent's team slot, in every phase (rules/match.hpp stepMatch, step 5).
     std::array<std::int64_t, k_max_teams + 1> const& teamScores() const {
         return m_match.team_scores;
     }

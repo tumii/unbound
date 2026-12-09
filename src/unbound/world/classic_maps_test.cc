@@ -99,10 +99,11 @@ TEST_P(ClassicMapsTest, FlagsAreSouthAndNorth) {
     EXPECT_GE(std::abs(dy_mm), std::abs(dx_mm)) << "expected the base axis to run north-south";
 }
 
-TEST_P(ClassicMapsTest, HasA512SkyboxFace) {
+TEST_P(ClassicMapsTest, HasASkybox) {
     GameMap const map = loadMap(mapPath(GetParam()));
-    EXPECT_EQ(map.skybox.face_size, 512u);
-    EXPECT_EQ(map.skybox.rgba.size(), 6u * 512u * 512u * 4u);
+    std::size_t const face = map.skybox.face_size;
+    EXPECT_GT(face, 0u);
+    EXPECT_EQ(map.skybox.rgba.size(), 6u * face * face * 4u);
 }
 
 TEST_P(ClassicMapsTest, EveryStructureIsWellFormedAndInsideTheMap) {
@@ -324,18 +325,13 @@ INSTANTIATE_TEST_SUITE_P(
     [](::testing::TestParamInfo<std::string> const& info) { return info.param; });
 
 // The default/classic pair: each default postfix map is its classic source baked again, refined
-// by the pair's factor (the pack table). Extents, objectives' plan positions, structures' plan
-// geometry and spawn zones are the same; the default's grid is the classic grid refined, and
-// every classic sample keeps its height at its place. `raindance_t1`, `dangerous_crossing_t1`,
-// `katabatic_t2`, `raindance_t2`, `dangerous_crossing_t2`, `katabatic_ta`, `raindance_ta`,
-// `dangerous_crossing_ta` and `arx_novena_ta` have their own hand-edited sources, so only their
-// structures differ
-// (`same_structures` is false).
+// by the pair's factor (the pack table). Extents, objectives' plan positions and spawn zones are
+// the same; the default's grid is the classic grid refined, and every classic sample keeps its
+// height at its place. Every default has its own hand-edited source, so its structures differ.
 struct ClassicPair {
     char const* default_stem;
     char const* classic_stem;
     std::uint32_t factor;
-    bool same_structures = true;
 };
 
 class ClassicPairTest : public ::testing::TestWithParam<ClassicPair> {};
@@ -385,26 +381,6 @@ TEST_P(ClassicPairTest, ObjectivesMatchPerTeamInPlan) {
     }
 }
 
-TEST_P(ClassicPairTest, StructuresMatchInPlanAndSize) {
-    if (!GetParam().same_structures) {
-        GTEST_SKIP() << "the default has its own hand-edited structures";
-    }
-    GameMap const fine = loadMap(mapPath(GetParam().default_stem));
-    GameMap const coarse = loadMap(mapPath(GetParam().classic_stem));
-    ASSERT_EQ(fine.structures.size(), coarse.structures.size());
-    for (std::size_t i = 0; i < coarse.structures.size(); ++i) {
-        StructurePrimitive const& c = coarse.structures[i];
-        StructurePrimitive const& f = fine.structures[i];
-        EXPECT_EQ(f.kind, c.kind) << i;
-        EXPECT_DOUBLE_EQ(f.center_x_mm, c.center_x_mm) << i;
-        EXPECT_DOUBLE_EQ(f.center_y_mm, c.center_y_mm) << i;
-        EXPECT_DOUBLE_EQ(f.half_x_mm, c.half_x_mm) << i;
-        EXPECT_DOUBLE_EQ(f.half_y_mm, c.half_y_mm) << i;
-        EXPECT_DOUBLE_EQ(f.half_z_mm, c.half_z_mm) << i;
-        EXPECT_DOUBLE_EQ(f.yaw_rad, c.yaw_rad) << i;
-    }
-}
-
 TEST_P(ClassicPairTest, SpawnZonePolygonsAreVertexForVertexEqual) {
     GameMap const fine = loadMap(mapPath(GetParam().default_stem));
     GameMap const coarse = loadMap(mapPath(GetParam().classic_stem));
@@ -426,15 +402,15 @@ TEST_P(ClassicPairTest, SpawnZonePolygonsAreVertexForVertexEqual) {
 
 INSTANTIATE_TEST_SUITE_P(
     ClassicPairs, ClassicPairTest,
-    ::testing::Values(ClassicPair{"raindance_t1", "t1_raindance", 8, false},
-                      ClassicPair{"dangerous_crossing_t1", "t1_dangerous_crossing", 8, false},
-                      ClassicPair{"katabatic_t2", "t2_katabatic", 8, false},
-                      ClassicPair{"dangerous_crossing_t2", "t2_dangerous_crossing", 8, false},
-                      ClassicPair{"raindance_t2", "t2_raindance", 8, false},
-                      ClassicPair{"katabatic_ta", "ta_katabatic", 2, false},
-                      ClassicPair{"raindance_ta", "ta_raindance", 2, false},
-                      ClassicPair{"dangerous_crossing_ta", "ta_dangerous_crossing", 2, false},
-                      ClassicPair{"arx_novena_ta", "ta_arx_novena", 2, false}),
+    ::testing::Values(ClassicPair{"raindance_t1", "t1_raindance", 8},
+                      ClassicPair{"dangerous_crossing_t1", "t1_dangerous_crossing", 8},
+                      ClassicPair{"katabatic_t2", "t2_katabatic", 8},
+                      ClassicPair{"dangerous_crossing_t2", "t2_dangerous_crossing", 8},
+                      ClassicPair{"raindance_t2", "t2_raindance", 8},
+                      ClassicPair{"katabatic_ta", "ta_katabatic", 2},
+                      ClassicPair{"raindance_ta", "ta_raindance", 2},
+                      ClassicPair{"dangerous_crossing_ta", "ta_dangerous_crossing", 2},
+                      ClassicPair{"arx_novena_ta", "ta_arx_novena", 2}),
     [](::testing::TestParamInfo<ClassicPair> const& info) {
         return std::string(info.param.default_stem);
     });

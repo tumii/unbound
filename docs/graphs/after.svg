@@ -1,284 +1,1399 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="2380" height="836" font-family="Helvetica" font-size="11">
-<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888888"/></marker></defs>
-<line x1="230" y1="57.0" x2="1190" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="57.0" x2="270" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="57.0" x2="500" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="57.0" x2="2110" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="57.0" x2="270" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="57.0" x2="500" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="57.0" x2="1650" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="57.0" x2="730" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="57.0" x2="1190" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="57.0" x2="270" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="57.0" x2="270" y2="219.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="57.0" x2="730" y2="273.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="57.0" x2="960" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="57.0" x2="730" y2="651.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="57.0" x2="960" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="57.0" x2="270" y2="273.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="57.0" x2="270" y2="327.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="57.0" x2="1420" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="57.0" x2="960" y2="273.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="57.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="1380" y1="57.0" x2="1650" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="1380" y1="57.0" x2="1420" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="460" y1="57.0" x2="2110" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="460" y1="57.0" x2="500" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="460" y1="57.0" x2="1650" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="460" y1="57.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="57.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="460" y1="111.0" x2="2110" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="460" y1="111.0" x2="1650" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="111.0" x2="2110" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="111.0" x2="1650" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="111.0" x2="730" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="111.0" x2="1420" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="111.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="1840" y1="57.0" x2="2110" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="1840" y1="57.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="1380" y1="111.0" x2="2110" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="1380" y1="111.0" x2="1650" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="1380" y1="111.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="460" y1="165.0" x2="2110" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="460" y1="165.0" x2="1650" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="460" y1="165.0" x2="1190" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="460" y1="165.0" x2="500" y2="273.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="460" y1="165.0" x2="730" y2="273.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="460" y1="165.0" x2="730" y2="381.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="460" y1="165.0" x2="960" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="460" y1="165.0" x2="960" y2="219.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="460" y1="165.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="460" y1="219.0" x2="2110" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="460" y1="219.0" x2="1650" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="460" y1="219.0" x2="1190" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="460" y1="219.0" x2="1190" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="460" y1="219.0" x2="500" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="460" y1="219.0" x2="960" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="460" y1="219.0" x2="730" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="460" y1="219.0" x2="500" y2="219.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="460" y1="219.0" x2="730" y2="219.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="460" y1="219.0" x2="500" y2="273.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="460" y1="219.0" x2="730" y2="273.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="460" y1="219.0" x2="960" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="460" y1="219.0" x2="500" y2="327.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="460" y1="219.0" x2="500" y2="381.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="460" y1="219.0" x2="500" y2="435.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="460" y1="219.0" x2="500" y2="489.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="460" y1="219.0" x2="730" y2="651.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="460" y1="219.0" x2="500" y2="543.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="460" y1="219.0" x2="500" y2="597.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="460" y1="219.0" x2="960" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="460" y1="219.0" x2="960" y2="219.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="460" y1="219.0" x2="960" y2="273.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="460" y1="219.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="920" y1="111.0" x2="1190" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="920" y1="111.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="111.0" x2="1190" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="111.0" x2="730" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="111.0" x2="500" y2="273.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="111.0" x2="730" y2="273.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="111.0" x2="960" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="111.0" x2="1190" y2="327.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="111.0" x2="730" y2="327.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="111.0" x2="730" y2="381.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="111.0" x2="730" y2="597.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="111.0" x2="730" y2="651.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="111.0" x2="1420" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="111.0" x2="960" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="111.0" x2="960" y2="219.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="165.0" x2="1650" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="165.0" x2="1190" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="165.0" x2="960" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="165.0" x2="730" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="165.0" x2="730" y2="651.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="1150" y1="57.0" x2="1190" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="1150" y1="57.0" x2="1190" y2="219.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="1150" y1="57.0" x2="1190" y2="273.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="1150" y1="57.0" x2="1190" y2="327.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="1150" y1="57.0" x2="1420" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="920" y1="165.0" x2="960" y2="219.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="920" y1="219.0" x2="1190" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="920" y1="219.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="273.0" x2="1650" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="273.0" x2="1190" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="273.0" x2="960" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="273.0" x2="960" y2="219.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="920" y1="273.0" x2="1190" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="920" y1="273.0" x2="960" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="920" y1="273.0" x2="960" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="920" y1="273.0" x2="960" y2="219.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="920" y1="273.0" x2="960" y2="273.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="1150" y1="111.0" x2="2110" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="1150" y1="111.0" x2="1650" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="327.0" x2="1650" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="327.0" x2="960" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="327.0" x2="730" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="327.0" x2="730" y2="273.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="327.0" x2="960" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="327.0" x2="730" y2="651.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="327.0" x2="960" y2="219.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="327.0" x2="960" y2="273.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="327.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="1380" y1="327.0" x2="1420" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="920" y1="327.0" x2="1420" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="920" y1="327.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="920" y1="381.0" x2="1420" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="920" y1="381.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="381.0" x2="1190" y2="219.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="381.0" x2="1190" y2="273.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="381.0" x2="730" y2="381.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="381.0" x2="1420" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="381.0" x2="960" y2="219.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="381.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="435.0" x2="1190" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="435.0" x2="730" y2="435.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="435.0" x2="730" y2="489.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="920" y1="597.0" x2="1420" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="920" y1="597.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="489.0" x2="730" y2="543.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="489.0" x2="730" y2="597.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="489.0" x2="1420" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="489.0" x2="730" y2="759.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="489.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="920" y1="651.0" x2="2110" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="920" y1="651.0" x2="1650" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="920" y1="651.0" x2="1190" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="920" y1="651.0" x2="960" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="920" y1="651.0" x2="960" y2="219.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="1610" y1="57.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="543.0" x2="730" y2="327.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="543.0" x2="730" y2="705.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="543.0" x2="1420" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="543.0" x2="730" y2="759.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="543.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="597.0" x2="2110" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="597.0" x2="1650" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="597.0" x2="1190" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="597.0" x2="730" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="597.0" x2="960" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="597.0" x2="730" y2="219.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="597.0" x2="730" y2="651.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="597.0" x2="960" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="690" y1="597.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="1150" y1="219.0" x2="1650" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="1150" y1="219.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="460" y1="273.0" x2="500" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="460" y1="273.0" x2="500" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="460" y1="273.0" x2="730" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="460" y1="327.0" x2="2110" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="460" y1="327.0" x2="500" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="460" y1="327.0" x2="1650" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="460" y1="327.0" x2="1420" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="460" y1="327.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="1610" y1="111.0" x2="1650" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="1610" y1="111.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="165.0" x2="2110" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="165.0" x2="1650" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="165.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="1150" y1="273.0" x2="1190" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="1150" y1="273.0" x2="1650" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="1150" y1="273.0" x2="1190" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="1150" y1="273.0" x2="1190" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="1150" y1="273.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="2070" y1="57.0" x2="2110" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<rect x="40" y="40" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="135.0" y="61.0" text-anchor="middle">app</text>
-<rect x="1190" y="40" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="1285.0" y="61.0" text-anchor="middle">audio</text>
-<rect x="270" y="40" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="365.0" y="61.0" text-anchor="middle">client</text>
-<rect x="500" y="40" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="595.0" y="61.0" text-anchor="middle">config</text>
-<rect x="2110" y="40" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="2205.0" y="61.0" text-anchor="middle">core</text>
-<rect x="270" y="94" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="365.0" y="115.0" text-anchor="middle">input</text>
-<rect x="500" y="94" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="595.0" y="115.0" text-anchor="middle">net</text>
-<rect x="1650" y="40" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="1745.0" y="61.0" text-anchor="middle">physics</text>
-<rect x="730" y="40" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="825.0" y="61.0" text-anchor="middle">platform</text>
-<rect x="1190" y="94" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="1285.0" y="115.0" text-anchor="middle">render:api</text>
-<rect x="270" y="148" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="365.0" y="169.0" text-anchor="middle">render:backend_2d</text>
-<rect x="270" y="202" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="365.0" y="223.0" text-anchor="middle">render:backend_3d</text>
-<rect x="1190" y="148" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="1285.0" y="169.0" text-anchor="middle">render:camera3d</text>
-<rect x="730" y="94" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="825.0" y="115.0" text-anchor="middle">render:camera_arm</text>
-<rect x="40" y="94" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="135.0" y="115.0" text-anchor="middle">render:common</text>
-<rect x="500" y="148" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="595.0" y="169.0" text-anchor="middle">render:entity_effects</text>
-<rect x="1190" y="202" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="1285.0" y="223.0" text-anchor="middle">render:entity_frag</text>
-<rect x="960" y="40" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="1055.0" y="61.0" text-anchor="middle">render:entity_renderer</text>
-<rect x="1190" y="256" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="1285.0" y="277.0" text-anchor="middle">render:entity_vert</text>
-<rect x="730" y="148" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="825.0" y="169.0" text-anchor="middle">render:entity_visual_tuning</text>
-<rect x="500" y="202" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="595.0" y="223.0" text-anchor="middle">render:gpu_context</text>
-<rect x="730" y="202" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="825.0" y="223.0" text-anchor="middle">render:heightfield_pick</text>
-<rect x="500" y="256" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="595.0" y="277.0" text-anchor="middle">render:hud</text>
-<rect x="730" y="256" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="825.0" y="277.0" text-anchor="middle">render:hud_common</text>
-<rect x="960" y="94" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="1055.0" y="115.0" text-anchor="middle">render:hud_overlay_tuning</text>
-<rect x="500" y="310" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="595.0" y="331.0" text-anchor="middle">render:hud_overlays_3d</text>
-<rect x="1190" y="310" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="1285.0" y="331.0" text-anchor="middle">render:primitives</text>
-<rect x="730" y="310" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="825.0" y="331.0" text-anchor="middle">render:region_wall_mesh</text>
-<rect x="730" y="364" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="825.0" y="385.0" text-anchor="middle">render:spawn_zone_mesh</text>
-<rect x="500" y="364" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="595.0" y="385.0" text-anchor="middle">render:spawn_zone_renderer</text>
-<rect x="730" y="418" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="825.0" y="439.0" text-anchor="middle">render:star_frag</text>
-<rect x="500" y="418" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="595.0" y="439.0" text-anchor="middle">render:star_renderer</text>
-<rect x="730" y="472" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="825.0" y="493.0" text-anchor="middle">render:star_vert</text>
-<rect x="730" y="526" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="825.0" y="547.0" text-anchor="middle">render:structure_frag</text>
-<rect x="730" y="580" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="825.0" y="601.0" text-anchor="middle">render:structure_mesh</text>
-<rect x="500" y="472" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="595.0" y="493.0" text-anchor="middle">render:structure_renderer</text>
-<rect x="730" y="634" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="825.0" y="655.0" text-anchor="middle">render:suit_render</text>
-<rect x="730" y="688" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="825.0" y="709.0" text-anchor="middle">render:terrain_frag</text>
-<rect x="1420" y="40" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="1515.0" y="61.0" text-anchor="middle">render:terrain_mesh</text>
-<rect x="500" y="526" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="595.0" y="547.0" text-anchor="middle">render:terrain_renderer</text>
-<rect x="730" y="742" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="825.0" y="763.0" text-anchor="middle">render:terrain_vert</text>
-<rect x="500" y="580" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="595.0" y="601.0" text-anchor="middle">render:view_cameras</text>
-<rect x="960" y="148" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="1055.0" y="169.0" text-anchor="middle">render:view_tuning</text>
-<rect x="960" y="202" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="1055.0" y="223.0" text-anchor="middle">render:visuals</text>
-<rect x="270" y="256" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="365.0" y="277.0" text-anchor="middle">serve</text>
-<rect x="270" y="310" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="365.0" y="331.0" text-anchor="middle">server</text>
-<rect x="1420" y="94" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="1515.0" y="115.0" text-anchor="middle">sync</text>
-<rect x="40" y="148" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="135.0" y="169.0" text-anchor="middle">testing</text>
-<rect x="960" y="256" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="1055.0" y="277.0" text-anchor="middle">ui</text>
-<rect x="1880" y="40" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="1975.0" y="61.0" text-anchor="middle">world</text>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 16.1.1 (0)
+ -->
+<!-- Title: deps Pages: 1 -->
+<svg width="4062pt" height="692pt"
+ viewBox="0.00 0.00 4062.00 692.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 688)">
+<title>deps</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-688 4058,-688 4058,4 -4,4"/>
+<!-- app -->
+<g id="node1" class="node">
+<title>app</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="1372,-684 1318,-684 1318,-648 1372,-648 1372,-684"/>
+<text xml:space="preserve" text-anchor="middle" x="1345" y="-661.33" font-family="Helvetica,sans-Serif" font-size="14.00">app</text>
+</g>
+<!-- audio -->
+<g id="node2" class="node">
+<title>audio</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="1057.12,-324 1002.88,-324 1002.88,-288 1057.12,-288 1057.12,-324"/>
+<text xml:space="preserve" text-anchor="middle" x="1030" y="-301.32" font-family="Helvetica,sans-Serif" font-size="14.00">audio</text>
+</g>
+<!-- app&#45;&gt;audio -->
+<g id="edge1" class="edge">
+<title>app&#45;&gt;audio</title>
+<path fill="none" stroke="#888888" d="M1317.64,-664.59C1188.25,-662.44 641.41,-651.1 577,-612 480.83,-553.62 475.47,-504.3 445,-396 440.67,-380.6 434.16,-371.77 445,-360 477.85,-324.32 831.73,-328.73 880,-324 917.76,-320.3 960.79,-315.35 991.05,-311.74"/>
+<polygon fill="#888888" stroke="#888888" points="991.36,-315.23 1000.88,-310.56 990.53,-308.28 991.36,-315.23"/>
+</g>
+<!-- client -->
+<g id="node3" class="node">
+<title>client</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="3629,-396 3575,-396 3575,-360 3629,-360 3629,-396"/>
+<text xml:space="preserve" text-anchor="middle" x="3602" y="-373.32" font-family="Helvetica,sans-Serif" font-size="14.00">client</text>
+</g>
+<!-- app&#45;&gt;client -->
+<g id="edge2" class="edge">
+<title>app&#45;&gt;client</title>
+<path fill="none" stroke="#888888" d="M1372.27,-664.85C1624.08,-663.43 3535.43,-651.33 3578,-612 3634.56,-559.73 3620.57,-457.28 3609.46,-407.5"/>
+<polygon fill="#888888" stroke="#888888" points="3612.87,-406.72 3607.16,-397.79 3606.06,-408.33 3612.87,-406.72"/>
+</g>
+<!-- config -->
+<g id="node4" class="node">
+<title>config</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="3950.38,-324 3891.62,-324 3891.62,-288 3950.38,-288 3950.38,-324"/>
+<text xml:space="preserve" text-anchor="middle" x="3921" y="-301.32" font-family="Helvetica,sans-Serif" font-size="14.00">config</text>
+</g>
+<!-- app&#45;&gt;config -->
+<g id="edge3" class="edge">
+<title>app&#45;&gt;config</title>
+<path fill="none" stroke="#888888" d="M1372.37,-664.89C1633.58,-663.76 3679.27,-653.6 3800,-612 3862.44,-590.48 3919,-589.04 3919,-523 3919,-523 3919,-523 3919,-449 3919,-409.74 3919.77,-364.37 3920.36,-335.69"/>
+<polygon fill="#888888" stroke="#888888" points="3923.85,-336.07 3920.56,-326 3916.85,-335.92 3923.85,-336.07"/>
+</g>
+<!-- core -->
+<g id="node5" class="node">
+<title>core</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="1096,-36 1042,-36 1042,0 1096,0 1096,-36"/>
+<text xml:space="preserve" text-anchor="middle" x="1069" y="-13.32" font-family="Helvetica,sans-Serif" font-size="14.00">core</text>
+</g>
+<!-- app&#45;&gt;core -->
+<g id="edge4" class="edge">
+<title>app&#45;&gt;core</title>
+<path fill="none" stroke="#888888" d="M1317.58,-664.68C1134.78,-662.45 98.18,-648.21 43,-612 6.27,-587.9 0,-566.93 0,-523 0,-523 0,-523 0,-161 0,-111.75 22.61,-95.3 66,-72 152.12,-25.76 856.9,-19.86 1030.48,-19.11"/>
+<polygon fill="#888888" stroke="#888888" points="1030.32,-22.61 1040.3,-19.07 1030.29,-15.61 1030.32,-22.61"/>
+</g>
+<!-- input -->
+<g id="node6" class="node">
+<title>input</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="82,-252 28,-252 28,-216 82,-216 82,-252"/>
+<text xml:space="preserve" text-anchor="middle" x="55" y="-229.32" font-family="Helvetica,sans-Serif" font-size="14.00">input</text>
+</g>
+<!-- app&#45;&gt;input -->
+<g id="edge5" class="edge">
+<title>app&#45;&gt;input</title>
+<path fill="none" stroke="#888888" d="M1317.78,-664.77C1137.42,-663.17 120.45,-652.34 70,-612 38,-586.42 46,-563.97 46,-523 46,-523 46,-523 46,-377 46,-337.66 49.48,-292.32 52.12,-263.66"/>
+<polygon fill="#888888" stroke="#888888" points="55.57,-264.26 53.04,-253.97 48.61,-263.6 55.57,-264.26"/>
+</g>
+<!-- net -->
+<g id="node7" class="node">
+<title>net</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="3798,-324 3744,-324 3744,-288 3798,-288 3798,-324"/>
+<text xml:space="preserve" text-anchor="middle" x="3771" y="-301.32" font-family="Helvetica,sans-Serif" font-size="14.00">net</text>
+</g>
+<!-- app&#45;&gt;net -->
+<g id="edge6" class="edge">
+<title>app&#45;&gt;net</title>
+<path fill="none" stroke="#888888" d="M1372.46,-664.83C1624.09,-663.23 3522.4,-649.91 3635,-612 3698.95,-590.47 3758,-590.48 3758,-523 3758,-523 3758,-523 3758,-449 3758,-409.58 3763.03,-364.25 3766.83,-335.62"/>
+<polygon fill="#888888" stroke="#888888" points="3770.27,-336.32 3768.16,-325.94 3763.33,-335.37 3770.27,-336.32"/>
+</g>
+<!-- physics -->
+<g id="node8" class="node">
+<title>physics</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="1060.25,-180 991.75,-180 991.75,-144 1060.25,-144 1060.25,-180"/>
+<text xml:space="preserve" text-anchor="middle" x="1026" y="-157.32" font-family="Helvetica,sans-Serif" font-size="14.00">physics</text>
+</g>
+<!-- app&#45;&gt;physics -->
+<g id="edge7" class="edge">
+<title>app&#45;&gt;physics</title>
+<path fill="none" stroke="#888888" d="M1317.78,-664.63C1178.41,-662.55 548.15,-651.03 471,-612 433.83,-593.2 429.12,-577.51 411,-540 348.35,-410.32 299.74,-301 416,-216 461.24,-182.92 845.89,-168.38 980.06,-164.28"/>
+<polygon fill="#888888" stroke="#888888" points="980.1,-167.78 989.99,-163.98 979.89,-160.78 980.1,-167.78"/>
+</g>
+<!-- platform -->
+<g id="node9" class="node">
+<title>platform</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="3932.25,-252 3857.75,-252 3857.75,-216 3932.25,-216 3932.25,-252"/>
+<text xml:space="preserve" text-anchor="middle" x="3895" y="-229.32" font-family="Helvetica,sans-Serif" font-size="14.00">platform</text>
+</g>
+<!-- app&#45;&gt;platform -->
+<g id="edge8" class="edge">
+<title>app&#45;&gt;platform</title>
+<path fill="none" stroke="#888888" d="M1372.2,-664.82C1636.2,-662.98 3735.78,-647.28 3862,-612 3938.13,-590.72 4016,-602.05 4016,-523 4016,-523 4016,-523 4016,-377 4016,-325.56 3969.44,-283.3 3934.08,-258.62"/>
+<polygon fill="#888888" stroke="#888888" points="3936.41,-255.97 3926.16,-253.28 3932.5,-261.77 3936.41,-255.97"/>
+</g>
+<!-- render:api -->
+<g id="node10" class="node">
+<title>render:api</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="871.25,-324 784.75,-324 784.75,-288 871.25,-288 871.25,-324"/>
+<text xml:space="preserve" text-anchor="middle" x="828" y="-301.32" font-family="Helvetica,sans-Serif" font-size="14.00">render:api</text>
+</g>
+<!-- app&#45;&gt;render:api -->
+<g id="edge9" class="edge">
+<title>app&#45;&gt;render:api</title>
+<path fill="none" stroke="#888888" d="M1317.65,-664.63C1183.11,-662.65 595.34,-651.73 525,-612 421.45,-553.51 356.73,-449.54 435,-360 456.92,-334.92 670.32,-317.47 773.15,-310.45"/>
+<polygon fill="#888888" stroke="#888888" points="773.27,-313.95 783.02,-309.78 772.8,-306.96 773.27,-313.95"/>
+</g>
+<!-- render:backend_2d -->
+<g id="node11" class="node">
+<title>render:backend_2d</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="779.38,-540 630.62,-540 630.62,-504 779.38,-504 779.38,-540"/>
+<text xml:space="preserve" text-anchor="middle" x="705" y="-517.33" font-family="Helvetica,sans-Serif" font-size="14.00">render:backend_2d</text>
+</g>
+<!-- app&#45;&gt;render:backend_2d -->
+<g id="edge10" class="edge">
+<title>app&#45;&gt;render:backend_2d</title>
+<path fill="none" stroke="#888888" d="M1317.54,-663.81C1225.72,-659.58 930.2,-643.77 841,-612 800.1,-597.43 759.24,-568.23 733.14,-547.24"/>
+<polygon fill="#888888" stroke="#888888" points="735.67,-544.79 725.72,-541.16 731.24,-550.21 735.67,-544.79"/>
+</g>
+<!-- render:backend_3d -->
+<g id="node12" class="node">
+<title>render:backend_3d</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="1576.38,-612 1427.62,-612 1427.62,-576 1576.38,-576 1576.38,-612"/>
+<text xml:space="preserve" text-anchor="middle" x="1502" y="-589.33" font-family="Helvetica,sans-Serif" font-size="14.00">render:backend_3d</text>
+</g>
+<!-- app&#45;&gt;render:backend_3d -->
+<g id="edge11" class="edge">
+<title>app&#45;&gt;render:backend_3d</title>
+<path fill="none" stroke="#888888" d="M1372.35,-652.81C1394.45,-642.95 1426.14,-628.82 1452.66,-617"/>
+<polygon fill="#888888" stroke="#888888" points="1453.82,-620.32 1461.52,-613.05 1450.97,-613.92 1453.82,-620.32"/>
+</g>
+<!-- render:hud_common -->
+<g id="node24" class="node">
+<title>render:hud_common</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="917.62,-468 758.38,-468 758.38,-432 917.62,-432 917.62,-468"/>
+<text xml:space="preserve" text-anchor="middle" x="838" y="-445.32" font-family="Helvetica,sans-Serif" font-size="14.00">render:hud_common</text>
+</g>
+<!-- app&#45;&gt;render:hud_common -->
+<g id="edge12" class="edge">
+<title>app&#45;&gt;render:hud_common</title>
+<path fill="none" stroke="#888888" d="M1317.54,-663.14C1244.44,-657.02 1041.42,-632.22 906,-540 882.87,-524.25 864.26,-498.08 852.39,-478.18"/>
+<polygon fill="#888888" stroke="#888888" points="855.57,-476.69 847.56,-469.75 849.49,-480.17 855.57,-476.69"/>
+</g>
+<!-- render:hud_overlay_tuning -->
+<g id="node25" class="node">
+<title>render:hud_overlay_tuning</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="656,-396 454,-396 454,-360 656,-360 656,-396"/>
+<text xml:space="preserve" text-anchor="middle" x="555" y="-373.32" font-family="Helvetica,sans-Serif" font-size="14.00">render:hud_overlay_tuning</text>
+</g>
+<!-- app&#45;&gt;render:hud_overlay_tuning -->
+<g id="edge13" class="edge">
+<title>app&#45;&gt;render:hud_overlay_tuning</title>
+<path fill="none" stroke="#888888" d="M1317.64,-664.15C1194.25,-660.16 692.91,-642.21 630,-612 563.41,-580.02 555.06,-541.43 547,-468 544.79,-447.83 546.92,-425.03 549.54,-407.56"/>
+<polygon fill="#888888" stroke="#888888" points="552.96,-408.35 551.14,-397.91 546.05,-407.2 552.96,-408.35"/>
+</g>
+<!-- render:suit_render -->
+<g id="node37" class="node">
+<title>render:suit_render</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="1677.75,-468 1534.25,-468 1534.25,-432 1677.75,-432 1677.75,-468"/>
+<text xml:space="preserve" text-anchor="middle" x="1606" y="-445.32" font-family="Helvetica,sans-Serif" font-size="14.00">render:suit_render</text>
+</g>
+<!-- app&#45;&gt;render:suit_render -->
+<g id="edge14" class="edge">
+<title>app&#45;&gt;render:suit_render</title>
+<path fill="none" stroke="#888888" d="M1336.54,-647.63C1322.18,-615.33 1297.73,-545.53 1332,-504 1344.25,-489.15 1446.9,-472.31 1522.98,-461.68"/>
+<polygon fill="#888888" stroke="#888888" points="1523.07,-465.2 1532.5,-460.36 1522.11,-458.26 1523.07,-465.2"/>
+</g>
+<!-- render:view_tuning -->
+<g id="node43" class="node">
+<title>render:view_tuning</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="2216.38,-396 2067.62,-396 2067.62,-360 2216.38,-360 2216.38,-396"/>
+<text xml:space="preserve" text-anchor="middle" x="2142" y="-373.32" font-family="Helvetica,sans-Serif" font-size="14.00">render:view_tuning</text>
+</g>
+<!-- app&#45;&gt;render:view_tuning -->
+<g id="edge15" class="edge">
+<title>app&#45;&gt;render:view_tuning</title>
+<path fill="none" stroke="#888888" d="M1372.24,-664.41C1540.79,-660.49 2442.58,-635.26 2699,-540 2750.68,-520.8 2774.75,-517.01 2800,-468 2807.33,-453.78 2810.85,-443.76 2800,-432 2790.41,-421.61 2404.31,-395.73 2228.1,-384.42"/>
+<polygon fill="#888888" stroke="#888888" points="2228.52,-380.94 2218.31,-383.8 2228.07,-387.93 2228.52,-380.94"/>
+</g>
+<!-- serve -->
+<g id="node45" class="node">
+<title>serve</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="3850.12,-396 3795.88,-396 3795.88,-360 3850.12,-360 3850.12,-396"/>
+<text xml:space="preserve" text-anchor="middle" x="3823" y="-373.32" font-family="Helvetica,sans-Serif" font-size="14.00">serve</text>
+</g>
+<!-- app&#45;&gt;serve -->
+<g id="edge16" class="edge">
+<title>app&#45;&gt;serve</title>
+<path fill="none" stroke="#888888" d="M1372.09,-664.87C1634.97,-663.59 3723.21,-652.15 3772,-612 3832.7,-562.05 3831.42,-458.04 3826.7,-407.63"/>
+<polygon fill="#888888" stroke="#888888" points="3830.2,-407.39 3825.66,-397.82 3823.24,-408.13 3830.2,-407.39"/>
+</g>
+<!-- server -->
+<g id="node46" class="node">
+<title>server</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="3712.12,-396 3651.88,-396 3651.88,-360 3712.12,-360 3712.12,-396"/>
+<text xml:space="preserve" text-anchor="middle" x="3682" y="-373.32" font-family="Helvetica,sans-Serif" font-size="14.00">server</text>
+</g>
+<!-- app&#45;&gt;server -->
+<g id="edge17" class="edge">
+<title>app&#45;&gt;server</title>
+<path fill="none" stroke="#888888" d="M1372.15,-664.79C1624.83,-662.78 3557.37,-646.28 3605,-612 3670.81,-564.64 3681.32,-458.93 3682.39,-407.8"/>
+<polygon fill="#888888" stroke="#888888" points="3685.89,-407.87 3682.47,-397.84 3678.89,-407.81 3685.89,-407.87"/>
+</g>
+<!-- sync -->
+<g id="node47" class="node">
+<title>sync</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="3492,-252 3438,-252 3438,-216 3492,-216 3492,-252"/>
+<text xml:space="preserve" text-anchor="middle" x="3465" y="-229.32" font-family="Helvetica,sans-Serif" font-size="14.00">sync</text>
+</g>
+<!-- app&#45;&gt;sync -->
+<g id="edge18" class="edge">
+<title>app&#45;&gt;sync</title>
+<path fill="none" stroke="#888888" d="M1372.4,-664.48C1617.49,-659.7 3425.6,-621.75 3502,-540 3578.47,-458.17 3535.6,-394.84 3502,-288 3499,-278.46 3493.6,-269.14 3487.84,-261.04"/>
+<polygon fill="#888888" stroke="#888888" points="3490.82,-259.17 3481.96,-253.36 3485.26,-263.42 3490.82,-259.17"/>
+</g>
+<!-- ui -->
+<g id="node49" class="node">
+<title>ui</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="1019,-396 965,-396 965,-360 1019,-360 1019,-396"/>
+<text xml:space="preserve" text-anchor="middle" x="992" y="-373.32" font-family="Helvetica,sans-Serif" font-size="14.00">ui</text>
+</g>
+<!-- app&#45;&gt;ui -->
+<g id="edge19" class="edge">
+<title>app&#45;&gt;ui</title>
+<path fill="none" stroke="#888888" d="M1317.52,-665.21C1192.3,-665.52 677.95,-659.44 588,-540 559.06,-501.58 549.24,-468.12 581,-432 605.43,-404.22 855.89,-386.87 953.42,-381.12"/>
+<polygon fill="#888888" stroke="#888888" points="953.51,-384.62 963.29,-380.55 953.11,-377.63 953.51,-384.62"/>
+</g>
+<!-- world -->
+<g id="node50" class="node">
+<title>world</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="2753.12,-108 2698.88,-108 2698.88,-72 2753.12,-72 2753.12,-108"/>
+<text xml:space="preserve" text-anchor="middle" x="2726" y="-85.33" font-family="Helvetica,sans-Serif" font-size="14.00">world</text>
+</g>
+<!-- app&#45;&gt;world -->
+<g id="edge20" class="edge">
+<title>app&#45;&gt;world</title>
+<path fill="none" stroke="#888888" d="M1372.24,-664.94C1641.18,-664.29 3813.61,-657.6 3941,-612 4001.19,-590.45 4054,-586.93 4054,-523 4054,-523 4054,-523 4054,-377 4054,-229.29 3959.73,-182.02 3817,-144 3612.33,-89.48 2934.11,-89.75 2764.64,-90.71"/>
+<polygon fill="#888888" stroke="#888888" points="2764.82,-87.21 2754.84,-90.77 2764.86,-94.21 2764.82,-87.21"/>
+</g>
+<!-- audio&#45;&gt;physics -->
+<g id="edge21" class="edge">
+<title>audio&#45;&gt;physics</title>
+<path fill="none" stroke="#888888" d="M1029.51,-287.59C1028.83,-263.61 1027.61,-220.14 1026.8,-191.42"/>
+<polygon fill="#888888" stroke="#888888" points="1030.3,-191.52 1026.52,-181.62 1023.31,-191.72 1030.3,-191.52"/>
+</g>
+<!-- audio&#45;&gt;sync -->
+<g id="edge22" class="edge">
+<title>audio&#45;&gt;sync</title>
+<path fill="none" stroke="#888888" d="M1057.59,-304.07C1136.13,-301.45 1367.68,-293.76 1560,-288 2310.7,-265.52 3227.91,-241.23 3426.09,-236.02"/>
+<polygon fill="#888888" stroke="#888888" points="3426.17,-239.52 3436.08,-235.76 3425.99,-232.52 3426.17,-239.52"/>
+</g>
+<!-- client&#45;&gt;core -->
+<g id="edge23" class="edge">
+<title>client&#45;&gt;core</title>
+<path fill="none" stroke="#888888" d="M3618.49,-359.77C3640.84,-334.53 3678,-285.05 3678,-235 3678,-235 3678,-235 3678,-161 3678,-26.22 1428.91,-19.31 1107.14,-19.01"/>
+<polygon fill="#888888" stroke="#888888" points="1107.62,-15.51 1097.62,-19 1107.61,-22.51 1107.62,-15.51"/>
+</g>
+<!-- client&#45;&gt;net -->
+<g id="edge24" class="edge">
+<title>client&#45;&gt;net</title>
+<path fill="none" stroke="#888888" d="M3629.35,-365.66C3633.91,-363.77 3638.59,-361.83 3643,-360 3673.33,-347.43 3707.71,-333.2 3733.19,-322.65"/>
+<polygon fill="#888888" stroke="#888888" points="3734.23,-326.01 3742.13,-318.95 3731.56,-319.54 3734.23,-326.01"/>
+</g>
+<!-- client&#45;&gt;physics -->
+<g id="edge25" class="edge">
+<title>client&#45;&gt;physics</title>
+<path fill="none" stroke="#888888" d="M3574.64,-366.08C3524.48,-346.59 3414.06,-306.19 3317,-288 2863.48,-203 1354.54,-169.47 1071.85,-163.87"/>
+<polygon fill="#888888" stroke="#888888" points="1072.01,-160.37 1061.95,-163.67 1071.88,-167.37 1072.01,-160.37"/>
+</g>
+<!-- client&#45;&gt;world -->
+<g id="edge26" class="edge">
+<title>client&#45;&gt;world</title>
+<path fill="none" stroke="#888888" d="M3610.46,-359.66C3624.29,-328.58 3647.68,-262.34 3621,-216 3589.2,-160.77 3557.93,-162.67 3497,-144 3358,-101.41 2901.84,-92.95 2765.09,-91.35"/>
+<polygon fill="#888888" stroke="#888888" points="2765.15,-87.85 2755.11,-91.24 2765.07,-94.85 2765.15,-87.85"/>
+</g>
+<!-- config&#45;&gt;world -->
+<g id="edge27" class="edge">
+<title>config&#45;&gt;world</title>
+<path fill="none" stroke="#888888" d="M3932.17,-287.79C3943.01,-268.69 3955.82,-237.71 3941,-216 3937.91,-211.47 3762.37,-145.16 3757,-144 3562.35,-102.07 2928.93,-93 2765.01,-91.34"/>
+<polygon fill="#888888" stroke="#888888" points="2765.15,-87.84 2755.12,-91.24 2765.08,-94.84 2765.15,-87.84"/>
+</g>
+<!-- input&#45;&gt;core -->
+<g id="edge28" class="edge">
+<title>input&#45;&gt;core</title>
+<path fill="none" stroke="#888888" d="M53.46,-215.76C51.51,-182.05 52.66,-107.62 96,-72 132.69,-41.84 853.88,-23.81 1030.31,-19.84"/>
+<polygon fill="#888888" stroke="#888888" points="1030.16,-23.34 1040.08,-19.62 1030,-16.34 1030.16,-23.34"/>
+</g>
+<!-- input&#45;&gt;physics -->
+<g id="edge29" class="edge">
+<title>input&#45;&gt;physics</title>
+<path fill="none" stroke="#888888" d="M82.3,-229.09C109.72,-225.28 153.21,-219.56 191,-216 491.16,-187.74 853.48,-170.47 979.86,-164.94"/>
+<polygon fill="#888888" stroke="#888888" points="979.99,-168.44 989.83,-164.51 979.69,-161.44 979.99,-168.44"/>
+</g>
+<!-- net&#45;&gt;core -->
+<g id="edge30" class="edge">
+<title>net&#45;&gt;core</title>
+<path fill="none" stroke="#888888" d="M3774.63,-287.53C3777.85,-269.54 3781.53,-240.7 3778,-216 3767.46,-142.2 3759.81,-102.96 3692,-72 3569.15,-15.91 1422.06,-18.26 1107.37,-18.91"/>
+<polygon fill="#888888" stroke="#888888" points="1107.66,-15.41 1097.66,-18.93 1107.67,-22.41 1107.66,-15.41"/>
+</g>
+<!-- net&#45;&gt;physics -->
+<g id="edge31" class="edge">
+<title>net&#45;&gt;physics</title>
+<path fill="none" stroke="#888888" d="M3743.64,-303.41C3698.52,-299.81 3606.75,-288.27 3539,-252 3518.49,-241.02 3522.52,-224.84 3501,-216 3384.36,-168.07 1400.9,-163.48 1072.03,-163.04"/>
+<polygon fill="#888888" stroke="#888888" points="1072.12,-159.54 1062.11,-163.03 1072.11,-166.54 1072.12,-159.54"/>
+</g>
+<!-- net&#45;&gt;platform -->
+<g id="edge32" class="edge">
+<title>net&#45;&gt;platform</title>
+<path fill="none" stroke="#888888" d="M3798.21,-289.64C3814.69,-280.33 3836.03,-268.29 3854.47,-257.88"/>
+<polygon fill="#888888" stroke="#888888" points="3856.06,-261 3863.05,-253.04 3852.62,-254.91 3856.06,-261"/>
+</g>
+<!-- net&#45;&gt;sync -->
+<g id="edge33" class="edge">
+<title>net&#45;&gt;sync</title>
+<path fill="none" stroke="#888888" d="M3743.86,-301.37C3695.4,-294.48 3591.06,-277.87 3506,-252 3504.86,-251.65 3503.7,-251.28 3502.54,-250.9"/>
+<polygon fill="#888888" stroke="#888888" points="3504.09,-247.74 3493.5,-247.61 3501.7,-254.32 3504.09,-247.74"/>
+</g>
+<!-- net&#45;&gt;world -->
+<g id="edge34" class="edge">
+<title>net&#45;&gt;world</title>
+<path fill="none" stroke="#888888" d="M3772.55,-287.75C3774.51,-254.03 3773.37,-179.58 3730,-144 3692.04,-112.85 2944.79,-95.51 2764.77,-91.77"/>
+<polygon fill="#888888" stroke="#888888" points="2765.09,-88.28 2755.02,-91.57 2764.95,-95.27 2765.09,-88.28"/>
+</g>
+<!-- physics&#45;&gt;core -->
+<g id="edge35" class="edge">
+<title>physics&#45;&gt;core</title>
+<path fill="none" stroke="#888888" d="M1031.27,-143.59C1038.57,-119.5 1051.81,-75.75 1060.51,-47.03"/>
+<polygon fill="#888888" stroke="#888888" points="1063.83,-48.14 1063.38,-37.56 1057.13,-46.12 1063.83,-48.14"/>
+</g>
+<!-- physics&#45;&gt;world -->
+<g id="edge36" class="edge">
+<title>physics&#45;&gt;world</title>
+<path fill="none" stroke="#888888" d="M1060.53,-152.84C1076.16,-149.5 1094.91,-145.96 1112,-144 1431.33,-107.44 2473.41,-93.85 2687.39,-91.42"/>
+<polygon fill="#888888" stroke="#888888" points="2687.15,-94.92 2697.11,-91.31 2687.07,-87.92 2687.15,-94.92"/>
+</g>
+<!-- render:api&#45;&gt;core -->
+<g id="edge37" class="edge">
+<title>render:api&#45;&gt;core</title>
+<path fill="none" stroke="#888888" d="M825.38,-287.74C823.28,-269.41 821.87,-239.84 830,-216 842.82,-178.39 854.31,-171.49 883,-144 928.9,-100.02 991.99,-61.26 1031.61,-38.97"/>
+<polygon fill="#888888" stroke="#888888" points="1033.28,-42.05 1040.32,-34.13 1029.88,-35.93 1033.28,-42.05"/>
+</g>
+<!-- render:api&#45;&gt;physics -->
+<g id="edge38" class="edge">
+<title>render:api&#45;&gt;physics</title>
+<path fill="none" stroke="#888888" d="M835.08,-287.55C843.98,-267.66 861.04,-235.39 885,-216 912.67,-193.61 950.78,-180.04 980.4,-172.25"/>
+<polygon fill="#888888" stroke="#888888" points="980.97,-175.72 989.83,-169.91 979.28,-168.92 980.97,-175.72"/>
+</g>
+<!-- render:api&#45;&gt;world -->
+<g id="edge39" class="edge">
+<title>render:api&#45;&gt;world</title>
+<path fill="none" stroke="#888888" d="M828.47,-287.83C829.82,-268.49 834.61,-237.02 851,-216 892.09,-163.3 918.5,-161.49 983,-144 1152.44,-98.04 2445.83,-91.85 2687.26,-91.1"/>
+<polygon fill="#888888" stroke="#888888" points="2687.07,-94.6 2697.06,-91.07 2687.05,-87.6 2687.07,-94.6"/>
+</g>
+<!-- render:backend_2d&#45;&gt;core -->
+<g id="edge40" class="edge">
+<title>render:backend_2d&#45;&gt;core</title>
+<path fill="none" stroke="#888888" d="M630.32,-512.76C576.41,-505.2 502.58,-491.51 441,-468 309.04,-417.62 167,-448.24 167,-307 167,-307 167,-307 167,-161 167,-60.45 277.34,-95.93 375,-72 500.92,-41.15 903.33,-24.78 1030.26,-20.29"/>
+<polygon fill="#888888" stroke="#888888" points="1030.28,-23.79 1040.15,-19.95 1030.04,-16.8 1030.28,-23.79"/>
+</g>
+<!-- render:backend_2d&#45;&gt;physics -->
+<g id="edge41" class="edge">
+<title>render:backend_2d&#45;&gt;physics</title>
+<path fill="none" stroke="#888888" d="M630.23,-514.77C547.59,-503.32 426,-470.85 426,-379 426,-379 426,-379 426,-305 426,-191.12 840.46,-168.45 980.45,-164.04"/>
+<polygon fill="#888888" stroke="#888888" points="980.18,-167.55 990.07,-163.75 979.97,-160.55 980.18,-167.55"/>
+</g>
+<!-- render:backend_2d&#45;&gt;render:api -->
+<g id="edge42" class="edge">
+<title>render:backend_2d&#45;&gt;render:api</title>
+<path fill="none" stroke="#888888" d="M645.29,-503.58C628.35,-495.57 611.85,-484.14 602,-468 593.67,-454.34 593.87,-445.78 602,-432 603.32,-429.76 721.48,-365.08 786.4,-329.67"/>
+<polygon fill="#888888" stroke="#888888" points="787.9,-332.83 795,-324.97 784.55,-326.69 787.9,-332.83"/>
+</g>
+<!-- render:hud -->
+<g id="node23" class="node">
+<title>render:hud</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="1028.25,-468 935.75,-468 935.75,-432 1028.25,-432 1028.25,-468"/>
+<text xml:space="preserve" text-anchor="middle" x="982" y="-445.32" font-family="Helvetica,sans-Serif" font-size="14.00">render:hud</text>
+</g>
+<!-- render:backend_2d&#45;&gt;render:hud -->
+<g id="edge43" class="edge">
+<title>render:backend_2d&#45;&gt;render:hud</title>
+<path fill="none" stroke="#888888" d="M779.82,-504.42C820.23,-495.17 871.2,-483.02 924.26,-468.67"/>
+<polygon fill="#888888" stroke="#888888" points="925.07,-472.08 933.79,-466.08 923.22,-465.33 925.07,-472.08"/>
+</g>
+<!-- render:backend_2d&#45;&gt;render:hud_common -->
+<g id="edge44" class="edge">
+<title>render:backend_2d&#45;&gt;render:hud_common</title>
+<path fill="none" stroke="#888888" d="M738.22,-503.52C755.49,-494.43 776.79,-483.22 795.27,-473.49"/>
+<polygon fill="#888888" stroke="#888888" points="796.65,-476.72 803.87,-468.97 793.39,-470.53 796.65,-476.72"/>
+</g>
+<!-- render:spawn_zone_mesh -->
+<g id="node29" class="node">
+<title>render:spawn_zone_mesh</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="1630.62,-396 1435.38,-396 1435.38,-360 1630.62,-360 1630.62,-396"/>
+<text xml:space="preserve" text-anchor="middle" x="1533" y="-373.32" font-family="Helvetica,sans-Serif" font-size="14.00">render:spawn_zone_mesh</text>
+</g>
+<!-- render:backend_2d&#45;&gt;render:spawn_zone_mesh -->
+<g id="edge45" class="edge">
+<title>render:backend_2d&#45;&gt;render:spawn_zone_mesh</title>
+<path fill="none" stroke="#888888" d="M708.23,-503.5C713.1,-482.59 724.5,-448.39 749,-432 762.83,-422.75 1211.21,-396.8 1423.55,-384.99"/>
+<polygon fill="#888888" stroke="#888888" points="1423.72,-388.49 1433.51,-384.44 1423.33,-381.5 1423.72,-388.49"/>
+</g>
+<!-- render:backend_2d&#45;&gt;render:view_tuning -->
+<g id="edge46" class="edge">
+<title>render:backend_2d&#45;&gt;render:view_tuning</title>
+<path fill="none" stroke="#888888" d="M779.79,-516.24C839.62,-512.54 925.67,-507.47 1001,-504 1115.84,-498.7 1927.59,-508.96 2035,-468 2069.33,-454.91 2100.62,-425.97 2120.38,-404.63"/>
+<polygon fill="#888888" stroke="#888888" points="2122.77,-407.21 2126.86,-397.43 2117.57,-402.53 2122.77,-407.21"/>
+</g>
+<!-- render:visuals -->
+<g id="node44" class="node">
+<title>render:visuals</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="1188.75,-396 1075.25,-396 1075.25,-360 1188.75,-360 1188.75,-396"/>
+<text xml:space="preserve" text-anchor="middle" x="1132" y="-373.32" font-family="Helvetica,sans-Serif" font-size="14.00">render:visuals</text>
+</g>
+<!-- render:backend_2d&#45;&gt;render:visuals -->
+<g id="edge47" class="edge">
+<title>render:backend_2d&#45;&gt;render:visuals</title>
+<path fill="none" stroke="#888888" d="M701.44,-503.53C698.44,-483.31 697.22,-450.43 716,-432 771.02,-378.01 985.02,-409 1061,-396 1061.84,-395.86 1062.69,-395.71 1063.54,-395.55"/>
+<polygon fill="#888888" stroke="#888888" points="1064.14,-399 1073.3,-393.67 1062.81,-392.13 1064.14,-399"/>
+</g>
+<!-- render:backend_2d&#45;&gt;world -->
+<g id="edge48" class="edge">
+<title>render:backend_2d&#45;&gt;world</title>
+<path fill="none" stroke="#888888" d="M696.64,-503.56C688.48,-483.67 679.6,-451.4 697,-432 746.41,-376.93 960.85,-427.07 1028,-396 1049.11,-386.23 1048.91,-375.78 1066,-360 1136.29,-295.1 1154.31,-279.35 1226,-216 1262.6,-183.66 1263.58,-161.93 1309,-144 1440.26,-92.19 2473.13,-90.67 2687.23,-90.92"/>
+<polygon fill="#888888" stroke="#888888" points="2686.96,-94.42 2696.97,-90.93 2686.97,-87.42 2686.96,-94.42"/>
+</g>
+<!-- render:backend_3d&#45;&gt;core -->
+<g id="edge49" class="edge">
+<title>render:backend_3d&#45;&gt;core</title>
+<path fill="none" stroke="#888888" d="M1427.37,-593.52C1217.76,-594.31 626.89,-591.74 441,-540 310.74,-503.74 250.23,-506.99 173,-396 90.72,-277.74 65.57,-155.46 183,-72 252.77,-22.41 868.85,-18.98 1030.37,-18.93"/>
+<polygon fill="#888888" stroke="#888888" points="1030.11,-22.43 1040.11,-18.94 1030.11,-15.43 1030.11,-22.43"/>
+</g>
+<!-- render:backend_3d&#45;&gt;physics -->
+<g id="edge50" class="edge">
+<title>render:backend_3d&#45;&gt;physics</title>
+<path fill="none" stroke="#888888" d="M1427.29,-592.26C1208.27,-589.65 577.9,-578.81 494,-540 454.05,-521.52 444.22,-508.07 426,-468 379.13,-364.96 365,-272.66 463,-216 550.51,-165.41 861.53,-161.91 979.85,-162.48"/>
+<polygon fill="#888888" stroke="#888888" points="979.81,-165.98 989.83,-162.54 979.85,-158.98 979.81,-165.98"/>
+</g>
+<!-- render:backend_3d&#45;&gt;render:api -->
+<g id="edge51" class="edge">
+<title>render:backend_3d&#45;&gt;render:api</title>
+<path fill="none" stroke="#888888" d="M1427.13,-592.3C1217.54,-589.85 635.18,-579.53 559,-540 474.95,-496.39 382.8,-431.4 445,-360 486.85,-311.96 677.23,-306.02 772.85,-306.16"/>
+<polygon fill="#888888" stroke="#888888" points="772.78,-309.66 782.79,-306.2 772.81,-302.66 772.78,-309.66"/>
+</g>
+<!-- render:camera3d -->
+<g id="node13" class="node">
+<title>render:camera3d</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="2248.62,-324 2113.38,-324 2113.38,-288 2248.62,-288 2248.62,-324"/>
+<text xml:space="preserve" text-anchor="middle" x="2181" y="-301.32" font-family="Helvetica,sans-Serif" font-size="14.00">render:camera3d</text>
+</g>
+<!-- render:backend_3d&#45;&gt;render:camera3d -->
+<g id="edge52" class="edge">
+<title>render:backend_3d&#45;&gt;render:camera3d</title>
+<path fill="none" stroke="#888888" d="M1576.44,-588.78C1696.61,-581.37 1927.8,-564.44 2006,-540 2133.2,-500.25 2201.07,-510.65 2269,-396 2277.16,-382.24 2276.87,-373.93 2269,-360 2261.94,-347.5 2250.62,-337.63 2238.42,-329.96"/>
+<polygon fill="#888888" stroke="#888888" points="2240.23,-326.96 2229.82,-325.02 2236.75,-333.03 2240.23,-326.96"/>
+</g>
+<!-- render:entity_effects -->
+<g id="node16" class="node">
+<title>render:entity_effects</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="1668.25,-540 1509.75,-540 1509.75,-504 1668.25,-504 1668.25,-540"/>
+<text xml:space="preserve" text-anchor="middle" x="1589" y="-517.33" font-family="Helvetica,sans-Serif" font-size="14.00">render:entity_effects</text>
+</g>
+<!-- render:backend_3d&#45;&gt;render:entity_effects -->
+<g id="edge53" class="edge">
+<title>render:backend_3d&#45;&gt;render:entity_effects</title>
+<path fill="none" stroke="#888888" d="M1523.51,-575.7C1534.07,-567.2 1546.98,-556.81 1558.53,-547.51"/>
+<polygon fill="#888888" stroke="#888888" points="1560.66,-550.29 1566.26,-541.3 1556.28,-544.84 1560.66,-550.29"/>
+</g>
+<!-- render:entity_renderer -->
+<g id="node18" class="node">
+<title>render:entity_renderer</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="2011.62,-396 1840.38,-396 1840.38,-360 2011.62,-360 2011.62,-396"/>
+<text xml:space="preserve" text-anchor="middle" x="1926" y="-373.32" font-family="Helvetica,sans-Serif" font-size="14.00">render:entity_renderer</text>
+</g>
+<!-- render:backend_3d&#45;&gt;render:entity_renderer -->
+<g id="edge54" class="edge">
+<title>render:backend_3d&#45;&gt;render:entity_renderer</title>
+<path fill="none" stroke="#888888" d="M1576.65,-589.16C1720.77,-579.92 2028.25,-550.74 2086,-468 2109.38,-434.51 2068.98,-412.22 2022.94,-398.32"/>
+<polygon fill="#888888" stroke="#888888" points="2024.14,-395.02 2013.56,-395.64 2022.21,-401.75 2024.14,-395.02"/>
+</g>
+<!-- render:entity_visual_tuning -->
+<g id="node20" class="node">
+<title>render:entity_visual_tuning</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="1440.12,-468 1235.88,-468 1235.88,-432 1440.12,-432 1440.12,-468"/>
+<text xml:space="preserve" text-anchor="middle" x="1338" y="-445.32" font-family="Helvetica,sans-Serif" font-size="14.00">render:entity_visual_tuning</text>
+</g>
+<!-- render:backend_3d&#45;&gt;render:entity_visual_tuning -->
+<g id="edge55" class="edge">
+<title>render:backend_3d&#45;&gt;render:entity_visual_tuning</title>
+<path fill="none" stroke="#888888" d="M1427.22,-589.24C1392.39,-583.28 1353.89,-569.76 1332,-540 1319.31,-522.75 1322.08,-498.16 1327.31,-479.2"/>
+<polygon fill="#888888" stroke="#888888" points="1330.64,-480.27 1330.32,-469.68 1323.97,-478.16 1330.64,-480.27"/>
+</g>
+<!-- render:gpu_context -->
+<g id="node21" class="node">
+<title>render:gpu_context</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="1491.5,-540 1340.5,-540 1340.5,-504 1491.5,-504 1491.5,-540"/>
+<text xml:space="preserve" text-anchor="middle" x="1416" y="-517.33" font-family="Helvetica,sans-Serif" font-size="14.00">render:gpu_context</text>
+</g>
+<!-- render:backend_3d&#45;&gt;render:gpu_context -->
+<g id="edge56" class="edge">
+<title>render:backend_3d&#45;&gt;render:gpu_context</title>
+<path fill="none" stroke="#888888" d="M1480.74,-575.7C1470.3,-567.2 1457.54,-556.81 1446.12,-547.51"/>
+<polygon fill="#888888" stroke="#888888" points="1448.45,-544.9 1438.49,-541.3 1444.03,-550.33 1448.45,-544.9"/>
+</g>
+<!-- render:heightfield_pick -->
+<g id="node22" class="node">
+<title>render:heightfield_pick</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="3194.5,-468 3019.5,-468 3019.5,-432 3194.5,-432 3194.5,-468"/>
+<text xml:space="preserve" text-anchor="middle" x="3107" y="-445.32" font-family="Helvetica,sans-Serif" font-size="14.00">render:heightfield_pick</text>
+</g>
+<!-- render:backend_3d&#45;&gt;render:heightfield_pick -->
+<g id="edge57" class="edge">
+<title>render:backend_3d&#45;&gt;render:heightfield_pick</title>
+<path fill="none" stroke="#888888" d="M1576.85,-592.85C1881.83,-591.96 3017.42,-585.55 3078,-540 3096.48,-526.1 3103.38,-500.16 3105.86,-479.86"/>
+<polygon fill="#888888" stroke="#888888" points="3109.34,-480.18 3106.74,-469.9 3102.37,-479.55 3109.34,-480.18"/>
+</g>
+<!-- render:backend_3d&#45;&gt;render:hud -->
+<g id="edge58" class="edge">
+<title>render:backend_3d&#45;&gt;render:hud</title>
+<path fill="none" stroke="#888888" d="M1427.25,-589.88C1295.3,-583.67 1032.02,-567.92 1001,-540 984.39,-525.05 980.34,-499.45 980.03,-479.53"/>
+<polygon fill="#888888" stroke="#888888" points="983.53,-479.87 980.21,-469.81 976.53,-479.75 983.53,-479.87"/>
+</g>
+<!-- render:backend_3d&#45;&gt;render:hud_common -->
+<g id="edge59" class="edge">
+<title>render:backend_3d&#45;&gt;render:hud_common</title>
+<path fill="none" stroke="#888888" d="M1427.57,-589.66C1303.49,-583.4 1059.99,-567.93 979,-540 936.89,-525.48 894.47,-496.27 867.32,-475.26"/>
+<polygon fill="#888888" stroke="#888888" points="869.59,-472.6 859.57,-469.15 865.25,-478.09 869.59,-472.6"/>
+</g>
+<!-- render:backend_3d&#45;&gt;render:hud_overlay_tuning -->
+<g id="edge60" class="edge">
+<title>render:backend_3d&#45;&gt;render:hud_overlay_tuning</title>
+<path fill="none" stroke="#888888" d="M1427.13,-591.13C1214.38,-585.48 619.55,-567.3 588,-540 550.39,-507.46 548.7,-444.6 551.45,-407.79"/>
+<polygon fill="#888888" stroke="#888888" points="554.93,-408.17 552.36,-397.89 547.96,-407.52 554.93,-408.17"/>
+</g>
+<!-- render:hud_overlays_3d -->
+<g id="node26" class="node">
+<title>render:hud_overlays_3d</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="1192.25,-540 1009.75,-540 1009.75,-504 1192.25,-504 1192.25,-540"/>
+<text xml:space="preserve" text-anchor="middle" x="1101" y="-517.33" font-family="Helvetica,sans-Serif" font-size="14.00">render:hud_overlays_3d</text>
+</g>
+<!-- render:backend_3d&#45;&gt;render:hud_overlays_3d -->
+<g id="edge61" class="edge">
+<title>render:backend_3d&#45;&gt;render:hud_overlays_3d</title>
+<path fill="none" stroke="#888888" d="M1427.51,-580C1364.52,-569 1273.62,-553.13 1203.72,-540.93"/>
+<polygon fill="#888888" stroke="#888888" points="1204.63,-537.54 1194.18,-539.27 1203.43,-544.43 1204.63,-537.54"/>
+</g>
+<!-- render:spawn_zone_renderer -->
+<g id="node30" class="node">
+<title>render:spawn_zone_renderer</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="2026.12,-468 1809.88,-468 1809.88,-432 2026.12,-432 2026.12,-468"/>
+<text xml:space="preserve" text-anchor="middle" x="1918" y="-445.32" font-family="Helvetica,sans-Serif" font-size="14.00">render:spawn_zone_renderer</text>
+</g>
+<!-- render:backend_3d&#45;&gt;render:spawn_zone_renderer -->
+<g id="edge62" class="edge">
+<title>render:backend_3d&#45;&gt;render:spawn_zone_renderer</title>
+<path fill="none" stroke="#888888" d="M1576.61,-589.02C1667.16,-582.98 1813.4,-569 1859,-540 1881.67,-525.58 1897.59,-498.96 1907.13,-478.57"/>
+<polygon fill="#888888" stroke="#888888" points="1910.22,-480.24 1911.04,-469.68 1903.81,-477.42 1910.22,-480.24"/>
+</g>
+<!-- render:star_renderer -->
+<g id="node32" class="node">
+<title>render:star_renderer</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="2612.25,-540 2453.75,-540 2453.75,-504 2612.25,-504 2612.25,-540"/>
+<text xml:space="preserve" text-anchor="middle" x="2533" y="-517.33" font-family="Helvetica,sans-Serif" font-size="14.00">render:star_renderer</text>
+</g>
+<!-- render:backend_3d&#45;&gt;render:star_renderer -->
+<g id="edge63" class="edge">
+<title>render:backend_3d&#45;&gt;render:star_renderer</title>
+<path fill="none" stroke="#888888" d="M1576.6,-590.64C1731.95,-585.29 2101.39,-570.29 2410,-540 2420.43,-538.98 2431.33,-537.73 2442.16,-536.38"/>
+<polygon fill="#888888" stroke="#888888" points="2442.41,-539.88 2451.88,-535.13 2441.52,-532.93 2442.41,-539.88"/>
+</g>
+<!-- render:structure_renderer -->
+<g id="node36" class="node">
+<title>render:structure_renderer</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="2923.25,-396 2728.75,-396 2728.75,-360 2923.25,-360 2923.25,-396"/>
+<text xml:space="preserve" text-anchor="middle" x="2826" y="-373.32" font-family="Helvetica,sans-Serif" font-size="14.00">render:structure_renderer</text>
+</g>
+<!-- render:backend_3d&#45;&gt;render:structure_renderer -->
+<g id="edge64" class="edge">
+<title>render:backend_3d&#45;&gt;render:structure_renderer</title>
+<path fill="none" stroke="#888888" d="M1576.69,-593.06C1873.12,-592.95 2957.66,-589.17 3103,-540 3155.22,-522.33 3178.75,-517.01 3204,-468 3211.33,-453.78 3214.55,-444.03 3204,-432 3165.86,-388.47 3009.41,-403.1 2934.83,-396.08"/>
+<polygon fill="#888888" stroke="#888888" points="2935.44,-392.63 2925.1,-394.93 2934.62,-399.58 2935.44,-392.63"/>
+</g>
+<!-- render:backend_3d&#45;&gt;render:suit_render -->
+<g id="edge65" class="edge">
+<title>render:backend_3d&#45;&gt;render:suit_render</title>
+<path fill="none" stroke="#888888" d="M1576.68,-590.2C1613.1,-584.6 1653.92,-571.1 1677,-540 1686.53,-527.15 1684.17,-518.3 1677,-504 1671.13,-492.3 1661.33,-482.52 1650.84,-474.68"/>
+<polygon fill="#888888" stroke="#888888" points="1653.01,-471.93 1642.79,-469.15 1649.05,-477.7 1653.01,-471.93"/>
+</g>
+<!-- render:terrain_renderer -->
+<g id="node40" class="node">
+<title>render:terrain_renderer</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="3118.62,-396 2941.38,-396 2941.38,-360 3118.62,-360 3118.62,-396"/>
+<text xml:space="preserve" text-anchor="middle" x="3030" y="-373.32" font-family="Helvetica,sans-Serif" font-size="14.00">render:terrain_renderer</text>
+</g>
+<!-- render:backend_3d&#45;&gt;render:terrain_renderer -->
+<g id="edge66" class="edge">
+<title>render:backend_3d&#45;&gt;render:terrain_renderer</title>
+<path fill="none" stroke="#888888" d="M1576.84,-592.21C1890.01,-588.72 3082.51,-573.29 3155,-540 3206.12,-516.53 3255.05,-476.78 3221,-432 3209.13,-416.38 3169.93,-404.16 3130.12,-395.41"/>
+<polygon fill="#888888" stroke="#888888" points="3130.88,-391.99 3120.37,-393.35 3129.43,-398.84 3130.88,-391.99"/>
+</g>
+<!-- render:view_cameras -->
+<g id="node42" class="node">
+<title>render:view_cameras</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="3068.5,-540 2905.5,-540 2905.5,-504 3068.5,-504 3068.5,-540"/>
+<text xml:space="preserve" text-anchor="middle" x="2987" y="-517.33" font-family="Helvetica,sans-Serif" font-size="14.00">render:view_cameras</text>
+</g>
+<!-- render:backend_3d&#45;&gt;render:view_cameras -->
+<g id="edge67" class="edge">
+<title>render:backend_3d&#45;&gt;render:view_cameras</title>
+<path fill="none" stroke="#888888" d="M1576.83,-592.35C1781.49,-590.07 2367.6,-580.23 2853,-540 2866.24,-538.9 2880.18,-537.46 2893.86,-535.88"/>
+<polygon fill="#888888" stroke="#888888" points="2894.25,-539.35 2903.77,-534.7 2893.42,-532.4 2894.25,-539.35"/>
+</g>
+<!-- render:backend_3d&#45;&gt;render:view_tuning -->
+<g id="edge68" class="edge">
+<title>render:backend_3d&#45;&gt;render:view_tuning</title>
+<path fill="none" stroke="#888888" d="M1576.61,-593.07C1793.64,-592.7 2421.88,-587.45 2621,-540 2697.25,-521.83 2739.36,-533.77 2782,-468 2790.7,-454.57 2792.84,-443.77 2782,-432 2763.51,-411.92 2398.64,-391.54 2228.27,-383.07"/>
+<polygon fill="#888888" stroke="#888888" points="2228.51,-379.58 2218.35,-382.58 2228.17,-386.57 2228.51,-379.58"/>
+</g>
+<!-- render:backend_3d&#45;&gt;render:visuals -->
+<g id="edge69" class="edge">
+<title>render:backend_3d&#45;&gt;render:visuals</title>
+<path fill="none" stroke="#888888" d="M1427.43,-578.25C1393.23,-569.78 1352.86,-557.33 1319,-540 1250.97,-505.19 1186.95,-440.72 1154.39,-404.83"/>
+<polygon fill="#888888" stroke="#888888" points="1157.09,-402.6 1147.81,-397.48 1151.87,-407.26 1157.09,-402.6"/>
+</g>
+<!-- render:backend_3d&#45;&gt;ui -->
+<g id="edge70" class="edge">
+<title>render:backend_3d&#45;&gt;ui</title>
+<path fill="none" stroke="#888888" d="M1427.32,-593.39C1226.14,-593.76 683.89,-590.04 622,-540 584.04,-509.3 569.89,-468.77 602,-432 624.95,-405.72 859.57,-387.63 953.46,-381.4"/>
+<polygon fill="#888888" stroke="#888888" points="953.45,-384.91 963.2,-380.76 953,-377.92 953.45,-384.91"/>
+</g>
+<!-- render:backend_3d&#45;&gt;world -->
+<g id="edge71" class="edge">
+<title>render:backend_3d&#45;&gt;world</title>
+<path fill="none" stroke="#888888" d="M1576.59,-593.29C1861.14,-594.01 2878.4,-592.73 3197,-540 3330.43,-517.91 3488,-586.25 3488,-451 3488,-451 3488,-451 3488,-377 3488,-302.19 3315.37,-169.41 3245,-144 3044.36,-71.54 2969.1,-164.9 2764.08,-109.44"/>
+<polygon fill="#888888" stroke="#888888" points="2765.3,-106.15 2754.73,-106.82 2763.41,-112.89 2765.3,-106.15"/>
+</g>
+<!-- render:camera_arm -->
+<g id="node14" class="node">
+<title>render:camera_arm</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="2710.5,-396 2559.5,-396 2559.5,-360 2710.5,-360 2710.5,-396"/>
+<text xml:space="preserve" text-anchor="middle" x="2635" y="-373.32" font-family="Helvetica,sans-Serif" font-size="14.00">render:camera_arm</text>
+</g>
+<!-- render:camera_arm&#45;&gt;render:camera3d -->
+<g id="edge72" class="edge">
+<title>render:camera_arm&#45;&gt;render:camera3d</title>
+<path fill="none" stroke="#888888" d="M2559.44,-362.37C2554.56,-361.54 2549.71,-360.74 2545,-360 2421.17,-340.58 2386.06,-345.78 2260.13,-324.46"/>
+<polygon fill="#888888" stroke="#888888" points="2260.83,-321.02 2250.38,-322.78 2259.64,-327.92 2260.83,-321.02"/>
+</g>
+<!-- render:camera_arm&#45;&gt;world -->
+<g id="edge73" class="edge">
+<title>render:camera_arm&#45;&gt;world</title>
+<path fill="none" stroke="#888888" d="M2569.32,-359.56C2551.94,-351.63 2535.21,-340.24 2525,-324 2516.49,-310.45 2518.8,-302.75 2525,-288 2558.29,-208.77 2640.71,-145.42 2689.04,-113.53"/>
+<polygon fill="#888888" stroke="#888888" points="2690.76,-116.59 2697.25,-108.21 2686.95,-110.71 2690.76,-116.59"/>
+</g>
+<!-- render:common -->
+<g id="node15" class="node">
+<title>render:common</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="1849.75,-540 1724.25,-540 1724.25,-504 1849.75,-504 1849.75,-540"/>
+<text xml:space="preserve" text-anchor="middle" x="1787" y="-517.33" font-family="Helvetica,sans-Serif" font-size="14.00">render:common</text>
+</g>
+<!-- render:common&#45;&gt;render:api -->
+<g id="edge74" class="edge">
+<title>render:common&#45;&gt;render:api</title>
+<path fill="none" stroke="#888888" d="M1763.3,-503.72C1750.13,-493.76 1733.69,-480.73 1720,-468 1704.1,-453.22 1706.3,-441.93 1687,-432 1569.95,-371.75 1523.12,-415.96 1393,-396 1305.89,-382.64 1284.97,-374.25 1198,-360 1086.31,-341.7 955.06,-323.73 882.75,-314.14"/>
+<polygon fill="#888888" stroke="#888888" points="883.53,-310.71 873.16,-312.87 882.62,-317.65 883.53,-310.71"/>
+</g>
+<!-- render:common&#45;&gt;render:entity_visual_tuning -->
+<g id="edge75" class="edge">
+<title>render:common&#45;&gt;render:entity_visual_tuning</title>
+<path fill="none" stroke="#888888" d="M1724.1,-511.19C1653.58,-500.2 1537.8,-482.15 1451.39,-468.68"/>
+<polygon fill="#888888" stroke="#888888" points="1452.12,-465.25 1441.7,-467.17 1451.04,-472.17 1452.12,-465.25"/>
+</g>
+<!-- render:common&#45;&gt;render:hud -->
+<g id="edge76" class="edge">
+<title>render:common&#45;&gt;render:hud</title>
+<path fill="none" stroke="#888888" d="M1724,-510.41C1708.65,-508.06 1692.26,-505.76 1677,-504 1614.51,-496.8 1195.07,-466.33 1039.72,-455.14"/>
+<polygon fill="#888888" stroke="#888888" points="1040.3,-451.68 1030.07,-454.45 1039.8,-458.66 1040.3,-451.68"/>
+</g>
+<!-- render:common&#45;&gt;render:hud_common -->
+<g id="edge77" class="edge">
+<title>render:common&#45;&gt;render:hud_common</title>
+<path fill="none" stroke="#888888" d="M1724.03,-510.1C1708.68,-507.77 1692.28,-505.54 1677,-504 1348.7,-470.85 1260.36,-506.58 929.34,-468.16"/>
+<polygon fill="#888888" stroke="#888888" points="929.81,-464.69 919.47,-467 929,-471.65 929.81,-464.69"/>
+</g>
+<!-- render:common&#45;&gt;render:hud_overlay_tuning -->
+<g id="edge78" class="edge">
+<title>render:common&#45;&gt;render:hud_overlay_tuning</title>
+<path fill="none" stroke="#888888" d="M1723.75,-509.96C1708.49,-507.64 1692.2,-505.46 1677,-504 1471.57,-484.21 949.73,-515.94 749,-468 733.71,-464.35 653.45,-426.43 601.07,-401.28"/>
+<polygon fill="#888888" stroke="#888888" points="602.89,-398.27 592.36,-397.09 599.86,-404.58 602.89,-398.27"/>
+</g>
+<!-- render:primitives -->
+<g id="node27" class="node">
+<title>render:primitives</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="2057.25,-324 1922.75,-324 1922.75,-288 2057.25,-288 2057.25,-324"/>
+<text xml:space="preserve" text-anchor="middle" x="1990" y="-301.32" font-family="Helvetica,sans-Serif" font-size="14.00">render:primitives</text>
+</g>
+<!-- render:common&#45;&gt;render:primitives -->
+<g id="edge79" class="edge">
+<title>render:common&#45;&gt;render:primitives</title>
+<path fill="none" stroke="#888888" d="M1850.01,-520.71C1951.86,-518.98 2146.54,-510.08 2199,-468 2237.51,-437.11 2255.83,-398.56 2225,-360 2222.46,-356.82 2135.94,-337.87 2068.62,-323.53"/>
+<polygon fill="#888888" stroke="#888888" points="2069.56,-320.16 2059.05,-321.5 2068.11,-327 2069.56,-320.16"/>
+</g>
+<!-- render:region_wall_mesh -->
+<g id="node28" class="node">
+<title>render:region_wall_mesh</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="3307.88,-324 3120.12,-324 3120.12,-288 3307.88,-288 3307.88,-324"/>
+<text xml:space="preserve" text-anchor="middle" x="3214" y="-301.32" font-family="Helvetica,sans-Serif" font-size="14.00">render:region_wall_mesh</text>
+</g>
+<!-- render:common&#45;&gt;render:region_wall_mesh -->
+<g id="edge80" class="edge">
+<title>render:common&#45;&gt;render:region_wall_mesh</title>
+<path fill="none" stroke="#888888" d="M1850.12,-517.09C1950.78,-510.32 2153.68,-494.57 2324,-468 2399.45,-456.23 2416.32,-442.19 2492,-432 2632.29,-413.11 2999.3,-454.95 3128,-396 3157.01,-382.71 3181.3,-354.9 3196.58,-333.88"/>
+<polygon fill="#888888" stroke="#888888" points="3199.42,-335.93 3202.28,-325.73 3193.68,-331.92 3199.42,-335.93"/>
+</g>
+<!-- render:common&#45;&gt;render:spawn_zone_mesh -->
+<g id="edge81" class="edge">
+<title>render:common&#45;&gt;render:spawn_zone_mesh</title>
+<path fill="none" stroke="#888888" d="M1778.39,-503.55C1767.52,-483.35 1746.96,-450.48 1720,-432 1696.78,-416.09 1668.83,-404.91 1641.71,-397.09"/>
+<polygon fill="#888888" stroke="#888888" points="1642.99,-393.81 1632.42,-394.54 1641.14,-400.56 1642.99,-393.81"/>
+</g>
+<!-- render:structure_mesh -->
+<g id="node35" class="node">
+<title>render:structure_mesh</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="2439.75,-324 2266.25,-324 2266.25,-288 2439.75,-288 2439.75,-324"/>
+<text xml:space="preserve" text-anchor="middle" x="2353" y="-301.32" font-family="Helvetica,sans-Serif" font-size="14.00">render:structure_mesh</text>
+</g>
+<!-- render:common&#45;&gt;render:structure_mesh -->
+<g id="edge82" class="edge">
+<title>render:common&#45;&gt;render:structure_mesh</title>
+<path fill="none" stroke="#888888" d="M1850.17,-518.17C1978.74,-511.86 2261.63,-495.07 2296,-468 2336.6,-436.02 2348.34,-372.96 2351.69,-335.96"/>
+<polygon fill="#888888" stroke="#888888" points="2355.18,-336.23 2352.43,-326 2348.2,-335.72 2355.18,-336.23"/>
+</g>
+<!-- render:common&#45;&gt;render:suit_render -->
+<g id="edge83" class="edge">
+<title>render:common&#45;&gt;render:suit_render</title>
+<path fill="none" stroke="#888888" d="M1741.79,-503.52C1717.51,-494.13 1687.37,-482.47 1661.66,-472.53"/>
+<polygon fill="#888888" stroke="#888888" points="1662.95,-469.27 1652.36,-468.93 1660.42,-475.8 1662.95,-469.27"/>
+</g>
+<!-- render:terrain_mesh -->
+<g id="node39" class="node">
+<title>render:terrain_mesh</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="2249.12,-252 2092.88,-252 2092.88,-216 2249.12,-216 2249.12,-252"/>
+<text xml:space="preserve" text-anchor="middle" x="2171" y="-229.32" font-family="Helvetica,sans-Serif" font-size="14.00">render:terrain_mesh</text>
+</g>
+<!-- render:common&#45;&gt;render:terrain_mesh -->
+<g id="edge84" class="edge">
+<title>render:common&#45;&gt;render:terrain_mesh</title>
+<path fill="none" stroke="#888888" d="M1849.86,-521.93C1958.27,-522.2 2174.07,-516.43 2229,-468 2265.5,-435.82 2276.92,-398.38 2247,-360 2206.71,-308.31 2144.29,-375.69 2104,-324 2094.16,-311.38 2097.03,-302.4 2104,-288 2109.49,-276.65 2118.72,-267 2128.6,-259.17"/>
+<polygon fill="#888888" stroke="#888888" points="2130.52,-262.1 2136.54,-253.38 2126.4,-256.44 2130.52,-262.1"/>
+</g>
+<!-- render:common&#45;&gt;render:view_tuning -->
+<g id="edge85" class="edge">
+<title>render:common&#45;&gt;render:view_tuning</title>
+<path fill="none" stroke="#888888" d="M1850,-517.04C1955.98,-509.72 2160.5,-492.57 2182,-468 2197.98,-449.73 2183.54,-424.02 2167.72,-404.93"/>
+<polygon fill="#888888" stroke="#888888" points="2170.46,-402.74 2161.22,-397.55 2165.2,-407.37 2170.46,-402.74"/>
+</g>
+<!-- render:common&#45;&gt;render:visuals -->
+<g id="edge86" class="edge">
+<title>render:common&#45;&gt;render:visuals</title>
+<path fill="none" stroke="#888888" d="M1723.8,-510.04C1658.48,-498.38 1561.11,-480.01 1525,-468 1489.53,-456.21 1484.66,-443.19 1449,-432 1403.84,-417.83 1279.31,-399.16 1200.45,-388.18"/>
+<polygon fill="#888888" stroke="#888888" points="1201.04,-384.73 1190.66,-386.83 1200.08,-391.67 1201.04,-384.73"/>
+</g>
+<!-- render:entity_effects&#45;&gt;physics -->
+<g id="edge87" class="edge">
+<title>render:entity_effects&#45;&gt;physics</title>
+<path fill="none" stroke="#888888" d="M1566.48,-503.52C1539.8,-483.58 1493.38,-451.28 1449,-432 1390.47,-406.57 1366.89,-424.92 1310,-396 1200.55,-340.37 1095.1,-236.64 1049.54,-188.61"/>
+<polygon fill="#888888" stroke="#888888" points="1052.18,-186.31 1042.78,-181.42 1047.08,-191.11 1052.18,-186.31"/>
+</g>
+<!-- render:entity_effects&#45;&gt;render:camera3d -->
+<g id="edge88" class="edge">
+<title>render:entity_effects&#45;&gt;render:camera3d</title>
+<path fill="none" stroke="#888888" d="M1668.59,-509.8C1683.98,-507.77 1699.98,-505.74 1715,-504 1756.14,-499.23 2058.16,-498.67 2086,-468 2096.75,-456.15 2091.06,-447.18 2086,-432 2079.68,-413.03 2065.32,-414.97 2059,-396 2053.94,-380.82 2050.23,-373.38 2059,-360 2069.38,-344.18 2085.6,-333.06 2102.88,-325.25"/>
+<polygon fill="#888888" stroke="#888888" points="2103.82,-328.64 2111.73,-321.6 2101.15,-322.17 2103.82,-328.64"/>
+</g>
+<!-- render:entity_effects&#45;&gt;render:entity_renderer -->
+<g id="edge89" class="edge">
+<title>render:entity_effects&#45;&gt;render:entity_renderer</title>
+<path fill="none" stroke="#888888" d="M1668.6,-509.86C1683.98,-507.82 1699.98,-505.78 1715,-504 1754.15,-499.36 2041.57,-497.26 2068,-468 2094.54,-438.62 2052.73,-415.32 2007.75,-399.95"/>
+<polygon fill="#888888" stroke="#888888" points="2008.93,-396.65 1998.34,-396.87 2006.76,-403.31 2008.93,-396.65"/>
+</g>
+<!-- render:entity_effects&#45;&gt;render:entity_visual_tuning -->
+<g id="edge90" class="edge">
+<title>render:entity_effects&#45;&gt;render:entity_visual_tuning</title>
+<path fill="none" stroke="#888888" d="M1526.31,-503.52C1491.44,-493.79 1447.85,-481.64 1411.39,-471.47"/>
+<polygon fill="#888888" stroke="#888888" points="1412.36,-468.1 1401.78,-468.79 1410.48,-474.85 1412.36,-468.1"/>
+</g>
+<!-- render:entity_effects&#45;&gt;render:suit_render -->
+<g id="edge91" class="edge">
+<title>render:entity_effects&#45;&gt;render:suit_render</title>
+<path fill="none" stroke="#888888" d="M1593.2,-503.7C1594.99,-496.32 1597.13,-487.52 1599.14,-479.25"/>
+<polygon fill="#888888" stroke="#888888" points="1602.53,-480.12 1601.49,-469.58 1595.73,-478.47 1602.53,-480.12"/>
+</g>
+<!-- render:entity_frag -->
+<g id="node17" class="node">
+<title>render:entity_frag</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="1709.25,-324 1568.75,-324 1568.75,-288 1709.25,-288 1709.25,-324"/>
+<text xml:space="preserve" text-anchor="middle" x="1639" y="-301.32" font-family="Helvetica,sans-Serif" font-size="14.00">render:entity_frag</text>
+</g>
+<!-- render:entity_renderer&#45;&gt;render:camera3d -->
+<g id="edge92" class="edge">
+<title>render:entity_renderer&#45;&gt;render:camera3d</title>
+<path fill="none" stroke="#888888" d="M1989.69,-359.52C2025.27,-349.75 2069.78,-337.53 2106.92,-327.34"/>
+<polygon fill="#888888" stroke="#888888" points="2107.5,-330.8 2116.22,-324.78 2105.65,-324.05 2107.5,-330.8"/>
+</g>
+<!-- render:entity_renderer&#45;&gt;render:entity_frag -->
+<g id="edge93" class="edge">
+<title>render:entity_renderer&#45;&gt;render:entity_frag</title>
+<path fill="none" stroke="#888888" d="M1854.32,-359.52C1813.62,-349.59 1762.55,-337.13 1720.36,-326.84"/>
+<polygon fill="#888888" stroke="#888888" points="1721.29,-323.47 1710.74,-324.5 1719.63,-330.27 1721.29,-323.47"/>
+</g>
+<!-- render:entity_vert -->
+<g id="node19" class="node">
+<title>render:entity_vert</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="1866.88,-324 1727.12,-324 1727.12,-288 1866.88,-288 1866.88,-324"/>
+<text xml:space="preserve" text-anchor="middle" x="1797" y="-301.32" font-family="Helvetica,sans-Serif" font-size="14.00">render:entity_vert</text>
+</g>
+<!-- render:entity_renderer&#45;&gt;render:entity_vert -->
+<g id="edge94" class="edge">
+<title>render:entity_renderer&#45;&gt;render:entity_vert</title>
+<path fill="none" stroke="#888888" d="M1893.78,-359.52C1877.11,-350.47 1856.56,-339.32 1838.69,-329.62"/>
+<polygon fill="#888888" stroke="#888888" points="1840.6,-326.68 1830.14,-324.98 1837.26,-332.83 1840.6,-326.68"/>
+</g>
+<!-- render:entity_renderer&#45;&gt;render:primitives -->
+<g id="edge95" class="edge">
+<title>render:entity_renderer&#45;&gt;render:primitives</title>
+<path fill="none" stroke="#888888" d="M1941.82,-359.7C1949.34,-351.47 1958.47,-341.48 1966.76,-332.42"/>
+<polygon fill="#888888" stroke="#888888" points="1969.18,-334.96 1973.34,-325.22 1964.01,-330.24 1969.18,-334.96"/>
+</g>
+<!-- render:entity_renderer&#45;&gt;render:terrain_mesh -->
+<g id="edge96" class="edge">
+<title>render:entity_renderer&#45;&gt;render:terrain_mesh</title>
+<path fill="none" stroke="#888888" d="M1916.69,-359.53C1907.67,-339.91 1897.55,-308.19 1914,-288 1935.05,-262.17 2015.96,-248.55 2081.45,-241.63"/>
+<polygon fill="#888888" stroke="#888888" points="2081.54,-245.13 2091.14,-240.64 2080.84,-238.17 2081.54,-245.13"/>
+</g>
+<!-- render:entity_visual_tuning&#45;&gt;render:visuals -->
+<g id="edge97" class="edge">
+<title>render:entity_visual_tuning&#45;&gt;render:visuals</title>
+<path fill="none" stroke="#888888" d="M1286.55,-431.52C1258.42,-421.96 1223.39,-410.05 1193.79,-400"/>
+<polygon fill="#888888" stroke="#888888" points="1195.18,-396.77 1184.58,-396.87 1192.93,-403.4 1195.18,-396.77"/>
+</g>
+<!-- render:heightfield_pick&#45;&gt;render:camera3d -->
+<g id="edge98" class="edge">
+<title>render:heightfield_pick&#45;&gt;render:camera3d</title>
+<path fill="none" stroke="#888888" d="M3019.3,-437.88C3001.98,-435.82 2983.93,-433.76 2967,-432 2874.71,-422.41 2636.96,-430.94 2551,-396 2527.59,-386.49 2530.13,-370.17 2507,-360 2407.55,-316.26 2369.85,-342.45 2260.11,-324.41"/>
+<polygon fill="#888888" stroke="#888888" points="2260.84,-320.99 2250.39,-322.72 2259.64,-327.88 2260.84,-320.99"/>
+</g>
+<!-- render:heightfield_pick&#45;&gt;world -->
+<g id="edge99" class="edge">
+<title>render:heightfield_pick&#45;&gt;world</title>
+<path fill="none" stroke="#888888" d="M3176.87,-431.55C3230.55,-414.06 3301.07,-381.29 3335,-324 3362.24,-277.99 3325.72,-246.77 3282,-216 3090.59,-81.28 2987.87,-176.86 2764.05,-109.64"/>
+<polygon fill="#888888" stroke="#888888" points="2765.34,-106.37 2754.75,-106.76 2763.27,-113.06 2765.34,-106.37"/>
+</g>
+<!-- render:hud&#45;&gt;physics -->
+<g id="edge100" class="edge">
+<title>render:hud&#45;&gt;physics</title>
+<path fill="none" stroke="#888888" d="M953.89,-431.64C942.01,-422.63 929.45,-410.46 923,-396 890.42,-322.94 881.34,-284.29 923,-216 935.58,-195.39 959.01,-182.45 980.36,-174.52"/>
+<polygon fill="#888888" stroke="#888888" points="981.48,-177.84 989.83,-171.31 979.23,-171.21 981.48,-177.84"/>
+</g>
+<!-- render:hud&#45;&gt;render:api -->
+<g id="edge101" class="edge">
+<title>render:hud&#45;&gt;render:api</title>
+<path fill="none" stroke="#888888" d="M939.86,-431.71C921.62,-422.85 900.86,-410.79 885,-396 866.18,-378.45 850.87,-353.41 840.88,-334.36"/>
+<polygon fill="#888888" stroke="#888888" points="844.07,-332.91 836.43,-325.56 837.82,-336.07 844.07,-332.91"/>
+</g>
+<!-- render:hud&#45;&gt;render:view_tuning -->
+<g id="edge102" class="edge">
+<title>render:hud&#45;&gt;render:view_tuning</title>
+<path fill="none" stroke="#888888" d="M1028.49,-445.44C1077.76,-441.75 1157.83,-435.97 1227,-432 1579.67,-411.77 1669.26,-428.61 2021,-396 2032.36,-394.95 2044.3,-393.58 2056.06,-392.09"/>
+<polygon fill="#888888" stroke="#888888" points="2056.29,-395.59 2065.75,-390.82 2055.38,-388.65 2056.29,-395.59"/>
+</g>
+<!-- render:hud&#45;&gt;render:visuals -->
+<g id="edge103" class="edge">
+<title>render:hud&#45;&gt;render:visuals</title>
+<path fill="none" stroke="#888888" d="M1019.46,-431.52C1039.14,-422.34 1063.45,-410.99 1084.44,-401.2"/>
+<polygon fill="#888888" stroke="#888888" points="1085.8,-404.42 1093.38,-397.02 1082.84,-398.08 1085.8,-404.42"/>
+</g>
+<!-- render:hud_common&#45;&gt;render:api -->
+<g id="edge104" class="edge">
+<title>render:hud_common&#45;&gt;render:api</title>
+<path fill="none" stroke="#888888" d="M836.77,-431.59C835.09,-407.61 832.02,-364.14 830,-335.42"/>
+<polygon fill="#888888" stroke="#888888" points="833.51,-335.35 829.31,-325.62 826.52,-335.84 833.51,-335.35"/>
+</g>
+<!-- render:hud_common&#45;&gt;render:hud_overlay_tuning -->
+<g id="edge105" class="edge">
+<title>render:hud_common&#45;&gt;render:hud_overlay_tuning</title>
+<path fill="none" stroke="#888888" d="M767.32,-431.52C727.58,-421.69 677.79,-409.37 636.42,-399.14"/>
+<polygon fill="#888888" stroke="#888888" points="637.29,-395.75 626.74,-396.75 635.61,-402.54 637.29,-395.75"/>
+</g>
+<!-- render:hud_common&#45;&gt;render:view_tuning -->
+<g id="edge106" class="edge">
+<title>render:hud_common&#45;&gt;render:view_tuning</title>
+<path fill="none" stroke="#888888" d="M917.96,-433.12C921.01,-432.71 924.03,-432.33 927,-432 1410.5,-378.2 1536.32,-437.9 2021,-396 2032.37,-395.02 2044.31,-393.7 2056.07,-392.22"/>
+<polygon fill="#888888" stroke="#888888" points="2056.3,-395.72 2065.77,-390.96 2055.4,-388.78 2056.3,-395.72"/>
+</g>
+<!-- render:hud_common&#45;&gt;render:visuals -->
+<g id="edge107" class="edge">
+<title>render:hud_common&#45;&gt;render:visuals</title>
+<path fill="none" stroke="#888888" d="M911.58,-431.55C955.05,-421.22 1011.16,-407.89 1061,-396 1062,-395.76 1063,-395.52 1064.02,-395.28"/>
+<polygon fill="#888888" stroke="#888888" points="1064.65,-398.73 1073.56,-393 1063.02,-391.92 1064.65,-398.73"/>
+</g>
+<!-- render:hud_common&#45;&gt;ui -->
+<g id="edge108" class="edge">
+<title>render:hud_common&#45;&gt;ui</title>
+<path fill="none" stroke="#888888" d="M876.46,-431.52C900.26,-420.7 930.67,-406.88 954.32,-396.13"/>
+<polygon fill="#888888" stroke="#888888" points="955.63,-399.38 963.28,-392.05 952.73,-393.01 955.63,-399.38"/>
+</g>
+<!-- render:hud_overlay_tuning&#45;&gt;core -->
+<g id="edge109" class="edge">
+<title>render:hud_overlay_tuning&#45;&gt;core</title>
+<path fill="none" stroke="#888888" d="M453.75,-365.61C375.7,-350.54 281,-315.64 281,-235 281,-235 281,-235 281,-161 281,-83.95 872.11,-33.85 1030.4,-21.81"/>
+<polygon fill="#888888" stroke="#888888" points="1030.66,-25.3 1040.37,-21.06 1030.13,-18.32 1030.66,-25.3"/>
+</g>
+<!-- render:hud_overlay_tuning&#45;&gt;physics -->
+<g id="edge110" class="edge">
+<title>render:hud_overlay_tuning&#45;&gt;physics</title>
+<path fill="none" stroke="#888888" d="M582.22,-359.72C633.29,-327.87 747.65,-259.22 851,-216 893.68,-198.15 944.48,-183.45 980.32,-174.09"/>
+<polygon fill="#888888" stroke="#888888" points="981.12,-177.5 989.94,-171.62 979.38,-170.72 981.12,-177.5"/>
+</g>
+<!-- render:hud_overlays_3d&#45;&gt;physics -->
+<g id="edge111" class="edge">
+<title>render:hud_overlays_3d&#45;&gt;physics</title>
+<path fill="none" stroke="#888888" d="M1092.3,-503.83C1081.62,-484.2 1061.81,-452.17 1037,-432 1006.44,-407.14 977.47,-429.03 956,-396 912.7,-329.38 970.84,-234.85 1004.71,-189.41"/>
+<polygon fill="#888888" stroke="#888888" points="1007.32,-191.76 1010.61,-181.68 1001.76,-187.51 1007.32,-191.76"/>
+</g>
+<!-- render:hud_overlays_3d&#45;&gt;render:entity_renderer -->
+<g id="edge112" class="edge">
+<title>render:hud_overlays_3d&#45;&gt;render:entity_renderer</title>
+<path fill="none" stroke="#888888" d="M1192.59,-513.79C1234.99,-510.57 1286.05,-506.87 1332,-504 1371.03,-501.56 2008.06,-496.35 2035,-468 2046.02,-456.4 2043.49,-445.56 2035,-432 2026.83,-418.94 2014.41,-409.01 2000.85,-401.5"/>
+<polygon fill="#888888" stroke="#888888" points="2002.67,-398.5 1992.17,-397.12 1999.52,-404.75 2002.67,-398.5"/>
+</g>
+<!-- render:hud_overlays_3d&#45;&gt;render:entity_visual_tuning -->
+<g id="edge113" class="edge">
+<title>render:hud_overlays_3d&#45;&gt;render:entity_visual_tuning</title>
+<path fill="none" stroke="#888888" d="M1160.19,-503.52C1192.98,-493.83 1233.92,-481.74 1268.25,-471.6"/>
+<polygon fill="#888888" stroke="#888888" points="1269.1,-475 1277.7,-468.81 1267.12,-468.29 1269.1,-475"/>
+</g>
+<!-- render:hud_overlays_3d&#45;&gt;render:hud_common -->
+<g id="edge114" class="edge">
+<title>render:hud_overlays_3d&#45;&gt;render:hud_common</title>
+<path fill="none" stroke="#888888" d="M1035.31,-503.52C998.62,-493.75 952.71,-481.53 914.41,-471.34"/>
+<polygon fill="#888888" stroke="#888888" points="915.33,-467.96 904.77,-468.77 913.53,-474.73 915.33,-467.96"/>
+</g>
+<!-- render:hud_overlays_3d&#45;&gt;render:hud_overlay_tuning -->
+<g id="edge115" class="edge">
+<title>render:hud_overlays_3d&#45;&gt;render:hud_overlay_tuning</title>
+<path fill="none" stroke="#888888" d="M1009.68,-514.89C903.86,-506.87 736.53,-491.07 678,-468 640.82,-453.34 604.53,-424.83 581.12,-404.01"/>
+<polygon fill="#888888" stroke="#888888" points="583.68,-401.61 573.93,-397.47 578.97,-406.79 583.68,-401.61"/>
+</g>
+<!-- render:hud_overlays_3d&#45;&gt;render:suit_render -->
+<g id="edge116" class="edge">
+<title>render:hud_overlays_3d&#45;&gt;render:suit_render</title>
+<path fill="none" stroke="#888888" d="M1192.74,-508.28C1286.83,-495.24 1431.88,-475.14 1522.74,-462.54"/>
+<polygon fill="#888888" stroke="#888888" points="1523.17,-466.01 1532.6,-461.17 1522.21,-459.08 1523.17,-466.01"/>
+</g>
+<!-- render:hud_overlays_3d&#45;&gt;render:visuals -->
+<g id="edge117" class="edge">
+<title>render:hud_overlays_3d&#45;&gt;render:visuals</title>
+<path fill="none" stroke="#888888" d="M1104.8,-503.59C1110.06,-479.5 1119.61,-435.75 1125.88,-407.03"/>
+<polygon fill="#888888" stroke="#888888" points="1129.23,-408.11 1127.94,-397.59 1122.39,-406.61 1129.23,-408.11"/>
+</g>
+<!-- render:hud_overlays_3d&#45;&gt;ui -->
+<g id="edge118" class="edge">
+<title>render:hud_overlays_3d&#45;&gt;ui</title>
+<path fill="none" stroke="#888888" d="M1098.33,-503.72C1094.66,-484.57 1086.54,-453.55 1070,-432 1059.15,-417.86 1043.42,-406.16 1028.92,-397.38"/>
+<polygon fill="#888888" stroke="#888888" points="1030.89,-394.48 1020.47,-392.53 1027.4,-400.55 1030.89,-394.48"/>
+</g>
+<!-- render:hud_overlays_3d&#45;&gt;world -->
+<g id="edge119" class="edge">
+<title>render:hud_overlays_3d&#45;&gt;world</title>
+<path fill="none" stroke="#888888" d="M1114.21,-503.92C1169.21,-433.06 1379.1,-164.88 1422,-144 1538.22,-87.42 2483.44,-89.6 2687.33,-90.74"/>
+<polygon fill="#888888" stroke="#888888" points="2687.09,-94.24 2697.11,-90.8 2687.13,-87.24 2687.09,-94.24"/>
+</g>
+<!-- render:primitives&#45;&gt;render:terrain_mesh -->
+<g id="edge120" class="edge">
+<title>render:primitives&#45;&gt;render:terrain_mesh</title>
+<path fill="none" stroke="#888888" d="M2035.21,-287.52C2059.49,-278.13 2089.63,-266.47 2115.34,-256.53"/>
+<polygon fill="#888888" stroke="#888888" points="2116.58,-259.8 2124.64,-252.93 2114.05,-253.27 2116.58,-259.8"/>
+</g>
+<!-- render:region_wall_mesh&#45;&gt;render:terrain_mesh -->
+<g id="edge121" class="edge">
+<title>render:region_wall_mesh&#45;&gt;render:terrain_mesh</title>
+<path fill="none" stroke="#888888" d="M3119.76,-289.03C3116.81,-288.66 3113.88,-288.32 3111,-288 2800.07,-253.68 2428.69,-241.05 2261.01,-236.86"/>
+<polygon fill="#888888" stroke="#888888" points="2261.13,-233.37 2251.05,-236.62 2260.96,-240.36 2261.13,-233.37"/>
+</g>
+<!-- render:region_wall_mesh&#45;&gt;world -->
+<g id="edge122" class="edge">
+<title>render:region_wall_mesh&#45;&gt;world</title>
+<path fill="none" stroke="#888888" d="M3174.48,-287.67C3082.36,-247.27 2854.33,-147.28 2763.87,-107.6"/>
+<polygon fill="#888888" stroke="#888888" points="2765.48,-104.49 2754.92,-103.68 2762.67,-110.9 2765.48,-104.49"/>
+</g>
+<!-- render:spawn_zone_mesh&#45;&gt;render:terrain_mesh -->
+<g id="edge123" class="edge">
+<title>render:spawn_zone_mesh&#45;&gt;render:terrain_mesh</title>
+<path fill="none" stroke="#888888" d="M1525.25,-359.82C1517.56,-339.87 1509.27,-307.25 1527,-288 1563.78,-248.07 1913.07,-238.22 2081.3,-235.8"/>
+<polygon fill="#888888" stroke="#888888" points="2081.14,-239.3 2091.09,-235.66 2081.04,-232.3 2081.14,-239.3"/>
+</g>
+<!-- render:spawn_zone_mesh&#45;&gt;world -->
+<g id="edge124" class="edge">
+<title>render:spawn_zone_mesh&#45;&gt;world</title>
+<path fill="none" stroke="#888888" d="M1489.52,-359.51C1474.54,-351.13 1459.43,-339.48 1451,-324 1412.75,-253.74 1395.62,-201.73 1451,-144 1494.86,-98.27 2478.85,-91.95 2687.39,-91.12"/>
+<polygon fill="#888888" stroke="#888888" points="2687.14,-94.62 2697.13,-91.08 2687.11,-87.62 2687.14,-94.62"/>
+</g>
+<!-- render:spawn_zone_renderer&#45;&gt;render:entity_frag -->
+<g id="edge125" class="edge">
+<title>render:spawn_zone_renderer&#45;&gt;render:entity_frag</title>
+<path fill="none" stroke="#888888" d="M1880.56,-431.6C1858.95,-421.44 1831.32,-408.24 1807,-396 1763.72,-374.21 1714.82,-348.14 1680.99,-329.87"/>
+<polygon fill="#888888" stroke="#888888" points="1682.79,-326.86 1672.33,-325.18 1679.46,-333.02 1682.79,-326.86"/>
+</g>
+<!-- render:spawn_zone_renderer&#45;&gt;render:entity_vert -->
+<g id="edge126" class="edge">
+<title>render:spawn_zone_renderer&#45;&gt;render:entity_vert</title>
+<path fill="none" stroke="#888888" d="M1877.53,-431.54C1861.26,-422.84 1843.45,-410.95 1831,-396 1816.52,-378.61 1807.81,-354.38 1802.83,-335.6"/>
+<polygon fill="#888888" stroke="#888888" points="1806.24,-334.81 1800.49,-325.91 1799.44,-336.45 1806.24,-334.81"/>
+</g>
+<!-- render:spawn_zone_renderer&#45;&gt;render:spawn_zone_mesh -->
+<g id="edge127" class="edge">
+<title>render:spawn_zone_renderer&#45;&gt;render:spawn_zone_mesh</title>
+<path fill="none" stroke="#888888" d="M1821.84,-431.52C1766.61,-421.48 1697.13,-408.84 1640.15,-398.48"/>
+<polygon fill="#888888" stroke="#888888" points="1640.89,-395.06 1630.42,-396.71 1639.63,-401.95 1640.89,-395.06"/>
+</g>
+<!-- render:spawn_zone_renderer&#45;&gt;render:terrain_mesh -->
+<g id="edge128" class="edge">
+<title>render:spawn_zone_renderer&#45;&gt;render:terrain_mesh</title>
+<path fill="none" stroke="#888888" d="M1840.37,-431.59C1806.67,-422.81 1767.17,-410.84 1733,-396 1704.48,-383.61 1701.34,-372.81 1673,-360 1624.97,-338.29 1591.1,-366.55 1560,-324 1550.56,-311.08 1549.19,-299.79 1560,-288 1594.48,-250.4 1919.77,-239.39 2081.13,-236.24"/>
+<polygon fill="#888888" stroke="#888888" points="2081.01,-239.74 2090.94,-236.05 2080.88,-232.74 2081.01,-239.74"/>
+</g>
+<!-- render:spawn_zone_renderer&#45;&gt;render:visuals -->
+<g id="edge129" class="edge">
+<title>render:spawn_zone_renderer&#45;&gt;render:visuals</title>
+<path fill="none" stroke="#888888" d="M1809.54,-439.34C1644.87,-424.68 1336.56,-397.22 1200.04,-385.06"/>
+<polygon fill="#888888" stroke="#888888" points="1200.72,-381.61 1190.45,-384.21 1200.1,-388.58 1200.72,-381.61"/>
+</g>
+<!-- render:spawn_zone_renderer&#45;&gt;world -->
+<g id="edge130" class="edge">
+<title>render:spawn_zone_renderer&#45;&gt;world</title>
+<path fill="none" stroke="#888888" d="M1809.4,-432.14C1755.32,-422.44 1696.54,-409.51 1673,-396 1654.17,-385.2 1657.9,-372.27 1640,-360 1603.78,-335.17 1572.75,-360.27 1548,-324 1538.98,-310.78 1537.81,-300.33 1548,-288 1697.24,-107.48 2500.47,-92.15 2687.2,-91.04"/>
+<polygon fill="#888888" stroke="#888888" points="2687.1,-94.54 2697.08,-91 2687.06,-87.54 2687.1,-94.54"/>
+</g>
+<!-- render:star_frag -->
+<g id="node31" class="node">
+<title>render:star_frag</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="2772.88,-468 2645.12,-468 2645.12,-432 2772.88,-432 2772.88,-468"/>
+<text xml:space="preserve" text-anchor="middle" x="2709" y="-445.32" font-family="Helvetica,sans-Serif" font-size="14.00">render:star_frag</text>
+</g>
+<!-- render:star_renderer&#45;&gt;render:camera3d -->
+<g id="edge131" class="edge">
+<title>render:star_renderer&#45;&gt;render:camera3d</title>
+<path fill="none" stroke="#888888" d="M2519.67,-503.84C2511.63,-493.48 2501.2,-480 2492,-468 2455.34,-420.16 2460.6,-392.75 2410,-360 2408.35,-358.93 2325.72,-339.95 2260.2,-325"/>
+<polygon fill="#888888" stroke="#888888" points="2261.02,-321.6 2250.49,-322.79 2259.46,-328.43 2261.02,-321.6"/>
+</g>
+<!-- render:star_renderer&#45;&gt;render:star_frag -->
+<g id="edge132" class="edge">
+<title>render:star_renderer&#45;&gt;render:star_frag</title>
+<path fill="none" stroke="#888888" d="M2576.96,-503.52C2600.57,-494.13 2629.87,-482.47 2654.88,-472.53"/>
+<polygon fill="#888888" stroke="#888888" points="2655.89,-475.89 2663.89,-468.94 2653.31,-469.38 2655.89,-475.89"/>
+</g>
+<!-- render:star_vert -->
+<g id="node33" class="node">
+<title>render:star_vert</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="2627.5,-468 2500.5,-468 2500.5,-432 2627.5,-432 2627.5,-468"/>
+<text xml:space="preserve" text-anchor="middle" x="2564" y="-445.32" font-family="Helvetica,sans-Serif" font-size="14.00">render:star_vert</text>
+</g>
+<!-- render:star_renderer&#45;&gt;render:star_vert -->
+<g id="edge133" class="edge">
+<title>render:star_renderer&#45;&gt;render:star_vert</title>
+<path fill="none" stroke="#888888" d="M2540.66,-503.7C2544.04,-496.07 2548.09,-486.92 2551.87,-478.4"/>
+<polygon fill="#888888" stroke="#888888" points="2554.96,-480.05 2555.81,-469.49 2548.56,-477.21 2554.96,-480.05"/>
+</g>
+<!-- render:structure_frag -->
+<g id="node34" class="node">
+<title>render:structure_frag</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="2697.88,-324 2534.12,-324 2534.12,-288 2697.88,-288 2697.88,-324"/>
+<text xml:space="preserve" text-anchor="middle" x="2616" y="-301.32" font-family="Helvetica,sans-Serif" font-size="14.00">render:structure_frag</text>
+</g>
+<!-- render:structure_mesh&#45;&gt;render:terrain_mesh -->
+<g id="edge134" class="edge">
+<title>render:structure_mesh&#45;&gt;render:terrain_mesh</title>
+<path fill="none" stroke="#888888" d="M2307.54,-287.52C2283.02,-278.08 2252.55,-266.37 2226.62,-256.39"/>
+<polygon fill="#888888" stroke="#888888" points="2228.2,-253.25 2217.61,-252.93 2225.68,-259.78 2228.2,-253.25"/>
+</g>
+<!-- render:structure_mesh&#45;&gt;world -->
+<g id="edge135" class="edge">
+<title>render:structure_mesh&#45;&gt;world</title>
+<path fill="none" stroke="#888888" d="M2362.7,-287.73C2382.42,-254.32 2430.58,-180.87 2492,-144 2553.7,-106.96 2638.69,-95.78 2687.43,-92.42"/>
+<polygon fill="#888888" stroke="#888888" points="2687.44,-95.92 2697.21,-91.83 2687.02,-88.94 2687.44,-95.92"/>
+</g>
+<!-- render:structure_renderer&#45;&gt;render:structure_frag -->
+<g id="edge136" class="edge">
+<title>render:structure_renderer&#45;&gt;render:structure_frag</title>
+<path fill="none" stroke="#888888" d="M2773.55,-359.52C2744.88,-349.96 2709.16,-338.05 2678.99,-328"/>
+<polygon fill="#888888" stroke="#888888" points="2680.17,-324.7 2669.58,-324.86 2677.96,-331.34 2680.17,-324.7"/>
+</g>
+<!-- render:structure_renderer&#45;&gt;render:structure_mesh -->
+<g id="edge137" class="edge">
+<title>render:structure_renderer&#45;&gt;render:structure_mesh</title>
+<path fill="none" stroke="#888888" d="M2728.4,-361.26C2725.57,-360.83 2722.77,-360.41 2720,-360 2601.98,-342.55 2571.95,-341.9 2454,-324 2453,-323.85 2451.99,-323.69 2450.98,-323.54"/>
+<polygon fill="#888888" stroke="#888888" points="2451.93,-320.15 2441.51,-322.06 2450.85,-327.06 2451.93,-320.15"/>
+</g>
+<!-- render:structure_renderer&#45;&gt;render:terrain_mesh -->
+<g id="edge138" class="edge">
+<title>render:structure_renderer&#45;&gt;render:terrain_mesh</title>
+<path fill="none" stroke="#888888" d="M2728.42,-361.16C2648.08,-347.89 2544.34,-330.16 2525,-324 2489.39,-312.66 2484.53,-299.59 2449,-288 2387.49,-267.93 2315.71,-254.49 2260.49,-246.16"/>
+<polygon fill="#888888" stroke="#888888" points="2261.23,-242.73 2250.82,-244.73 2260.2,-249.66 2261.23,-242.73"/>
+</g>
+<!-- render:terrain_vert -->
+<g id="node41" class="node">
+<title>render:terrain_vert</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="2899.88,-324 2754.12,-324 2754.12,-288 2899.88,-288 2899.88,-324"/>
+<text xml:space="preserve" text-anchor="middle" x="2827" y="-301.32" font-family="Helvetica,sans-Serif" font-size="14.00">render:terrain_vert</text>
+</g>
+<!-- render:structure_renderer&#45;&gt;render:terrain_vert -->
+<g id="edge139" class="edge">
+<title>render:structure_renderer&#45;&gt;render:terrain_vert</title>
+<path fill="none" stroke="#888888" d="M2826.25,-359.7C2826.35,-352.41 2826.48,-343.73 2826.59,-335.54"/>
+<polygon fill="#888888" stroke="#888888" points="2830.09,-335.67 2826.73,-325.62 2823.09,-335.57 2830.09,-335.67"/>
+</g>
+<!-- render:structure_renderer&#45;&gt;world -->
+<g id="edge140" class="edge">
+<title>render:structure_renderer&#45;&gt;world</title>
+<path fill="none" stroke="#888888" d="M2784.54,-359.51C2769.56,-351.03 2754.1,-339.31 2745,-324 2706.54,-259.31 2713.83,-166.09 2720.77,-119.61"/>
+<polygon fill="#888888" stroke="#888888" points="2724.21,-120.25 2722.35,-109.82 2717.3,-119.13 2724.21,-120.25"/>
+</g>
+<!-- render:suit_render&#45;&gt;core -->
+<g id="edge141" class="edge">
+<title>render:suit_render&#45;&gt;core</title>
+<path fill="none" stroke="#888888" d="M1534.05,-436.9C1499.59,-428.9 1458.78,-416.08 1426,-396 1384.93,-370.85 1163.63,-124.95 1091.64,-44.4"/>
+<polygon fill="#888888" stroke="#888888" points="1094.66,-42.53 1085.39,-37.4 1089.44,-47.19 1094.66,-42.53"/>
+</g>
+<!-- render:suit_render&#45;&gt;physics -->
+<g id="edge142" class="edge">
+<title>render:suit_render&#45;&gt;physics</title>
+<path fill="none" stroke="#888888" d="M1533.93,-436.37C1465.28,-423.92 1370.21,-405.44 1355,-396 1268.42,-342.26 1298.34,-271.68 1213,-216 1159.56,-181.13 1135.02,-198.67 1074,-180 1073.19,-179.75 1072.38,-179.5 1071.56,-179.24"/>
+<polygon fill="#888888" stroke="#888888" points="1072.78,-175.96 1062.19,-176.18 1070.6,-182.61 1072.78,-175.96"/>
+</g>
+<!-- render:suit_render&#45;&gt;render:camera3d -->
+<g id="edge143" class="edge">
+<title>render:suit_render&#45;&gt;render:camera3d</title>
+<path fill="none" stroke="#888888" d="M1642.55,-431.56C1686.36,-411.35 1762.46,-378.49 1831,-360 1837.53,-358.24 2000.78,-333.81 2101.99,-318.74"/>
+<polygon fill="#888888" stroke="#888888" points="2102.22,-322.24 2111.6,-317.31 2101.19,-315.32 2102.22,-322.24"/>
+</g>
+<!-- render:suit_render&#45;&gt;render:entity_renderer -->
+<g id="edge144" class="edge">
+<title>render:suit_render&#45;&gt;render:entity_renderer</title>
+<path fill="none" stroke="#888888" d="M1678.21,-433.2C1724.66,-423.04 1785.39,-409.76 1835.11,-398.88"/>
+<polygon fill="#888888" stroke="#888888" points="1835.69,-402.34 1844.71,-396.78 1834.19,-395.5 1835.69,-402.34"/>
+</g>
+<!-- render:suit_render&#45;&gt;render:visuals -->
+<g id="edge145" class="edge">
+<title>render:suit_render&#45;&gt;render:visuals</title>
+<path fill="none" stroke="#888888" d="M1533.8,-434.4C1529.13,-433.56 1524.5,-432.75 1520,-432 1408.31,-413.35 1277.71,-396.53 1200.09,-387.06"/>
+<polygon fill="#888888" stroke="#888888" points="1200.88,-383.63 1190.53,-385.9 1200.04,-390.58 1200.88,-383.63"/>
+</g>
+<!-- render:terrain_frag -->
+<g id="node38" class="node">
+<title>render:terrain_frag</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="3102.25,-324 2955.75,-324 2955.75,-288 3102.25,-288 3102.25,-324"/>
+<text xml:space="preserve" text-anchor="middle" x="3029" y="-301.32" font-family="Helvetica,sans-Serif" font-size="14.00">render:terrain_frag</text>
+</g>
+<!-- render:terrain_mesh&#45;&gt;world -->
+<g id="edge146" class="edge">
+<title>render:terrain_mesh&#45;&gt;world</title>
+<path fill="none" stroke="#888888" d="M2211.01,-215.51C2258.05,-195.57 2338.87,-163.26 2411,-144 2508.95,-117.85 2627.64,-102.02 2687.5,-95.11"/>
+<polygon fill="#888888" stroke="#888888" points="2687.62,-98.62 2697.16,-94.01 2686.83,-91.66 2687.62,-98.62"/>
+</g>
+<!-- render:terrain_renderer&#45;&gt;render:region_wall_mesh -->
+<g id="edge147" class="edge">
+<title>render:terrain_renderer&#45;&gt;render:region_wall_mesh</title>
+<path fill="none" stroke="#888888" d="M3075.96,-359.52C3100.75,-350.08 3131.55,-338.37 3157.76,-328.39"/>
+<polygon fill="#888888" stroke="#888888" points="3158.79,-331.75 3166.9,-324.92 3156.31,-325.2 3158.79,-331.75"/>
+</g>
+<!-- render:terrain_renderer&#45;&gt;render:terrain_frag -->
+<g id="edge148" class="edge">
+<title>render:terrain_renderer&#45;&gt;render:terrain_frag</title>
+<path fill="none" stroke="#888888" d="M3029.75,-359.7C3029.65,-352.41 3029.52,-343.73 3029.41,-335.54"/>
+<polygon fill="#888888" stroke="#888888" points="3032.91,-335.57 3029.27,-325.62 3025.91,-335.67 3032.91,-335.57"/>
+</g>
+<!-- render:terrain_renderer&#45;&gt;render:terrain_mesh -->
+<g id="edge149" class="edge">
+<title>render:terrain_renderer&#45;&gt;render:terrain_mesh</title>
+<path fill="none" stroke="#888888" d="M2999.88,-359.67C2983.7,-349.9 2963.7,-337.05 2947,-324 2928.67,-309.68 2930.29,-297.38 2909,-288 2851.03,-262.46 2444.28,-244.81 2260.62,-238.06"/>
+<polygon fill="#888888" stroke="#888888" points="2261.02,-234.57 2250.89,-237.7 2260.76,-241.57 2261.02,-234.57"/>
+</g>
+<!-- render:terrain_renderer&#45;&gt;render:terrain_vert -->
+<g id="edge150" class="edge">
+<title>render:terrain_renderer&#45;&gt;render:terrain_vert</title>
+<path fill="none" stroke="#888888" d="M2979.3,-359.52C2951.7,-350 2917.36,-338.16 2888.27,-328.13"/>
+<polygon fill="#888888" stroke="#888888" points="2889.43,-324.83 2878.84,-324.88 2887.15,-331.44 2889.43,-324.83"/>
+</g>
+<!-- render:terrain_renderer&#45;&gt;world -->
+<g id="edge151" class="edge">
+<title>render:terrain_renderer&#45;&gt;world</title>
+<path fill="none" stroke="#888888" d="M3118.86,-372.72C3193.57,-367.03 3292.08,-353.94 3317,-324 3327.24,-311.7 3326.27,-301.04 3317,-288 3204.12,-129.22 3089.73,-199.53 2903,-144 2842.83,-126.11 2822.26,-131.1 2763.9,-110.02"/>
+<polygon fill="#888888" stroke="#888888" points="2765.39,-106.84 2754.8,-106.62 2762.94,-113.4 2765.39,-106.84"/>
+</g>
+<!-- render:view_cameras&#45;&gt;core -->
+<g id="edge152" class="edge">
+<title>render:view_cameras&#45;&gt;core</title>
+<path fill="none" stroke="#888888" d="M3068.95,-514.28C3257.34,-498.03 3716,-453.65 3859,-396 3909.79,-375.52 3934.03,-372.74 3959,-324 3965.47,-311.36 3969.39,-238.75 3958,-216 3911.03,-122.2 3869.97,-106.78 3771,-72 3639.68,-25.86 1429.71,-19.72 1107.95,-19.07"/>
+<polygon fill="#888888" stroke="#888888" points="1108,-15.57 1098,-19.05 1107.99,-22.57 1108,-15.57"/>
+</g>
+<!-- render:view_cameras&#45;&gt;physics -->
+<g id="edge153" class="edge">
+<title>render:view_cameras&#45;&gt;physics</title>
+<path fill="none" stroke="#888888" d="M2905.24,-517.14C2831.06,-513.66 2718.7,-508.41 2621,-504 2438.79,-495.77 1978.74,-508.97 1801,-468 1761.82,-458.97 1756.8,-442.57 1718,-432 1591.84,-397.63 1543.43,-453.51 1426,-396 1324.68,-346.38 1345.37,-271.25 1247,-216 1191.66,-184.92 1118.6,-171.97 1071.95,-166.64"/>
+<polygon fill="#888888" stroke="#888888" points="1072.5,-163.18 1062.19,-165.6 1071.76,-170.14 1072.5,-163.18"/>
+</g>
+<!-- render:view_cameras&#45;&gt;render:camera3d -->
+<g id="edge154" class="edge">
+<title>render:view_cameras&#45;&gt;render:camera3d</title>
+<path fill="none" stroke="#888888" d="M2980.6,-503.78C2971.8,-482.83 2953.83,-448.23 2926,-432 2845.26,-384.93 2596.31,-423.53 2507,-396 2475.81,-386.39 2473.64,-371.25 2443,-360 2367.2,-332.18 2341.53,-340.42 2259.74,-324.48"/>
+<polygon fill="#888888" stroke="#888888" points="2260.91,-321.15 2250.42,-322.6 2259.52,-328.01 2260.91,-321.15"/>
+</g>
+<!-- render:view_cameras&#45;&gt;render:camera_arm -->
+<g id="edge155" class="edge">
+<title>render:view_cameras&#45;&gt;render:camera_arm</title>
+<path fill="none" stroke="#888888" d="M2988.43,-503.81C2989.09,-483.54 2986.75,-450.3 2967,-432 2928.54,-396.36 2790.91,-404.37 2722.17,-396.02"/>
+<polygon fill="#888888" stroke="#888888" points="2722.86,-392.59 2712.46,-394.62 2721.86,-399.51 2722.86,-392.59"/>
+</g>
+<!-- render:view_cameras&#45;&gt;render:entity_renderer -->
+<g id="edge156" class="edge">
+<title>render:view_cameras&#45;&gt;render:entity_renderer</title>
+<path fill="none" stroke="#888888" d="M2956.6,-503.63C2917.59,-482.35 2847.17,-447.24 2782,-432 2625.36,-395.38 2219.24,-410.21 2059,-396 2047.49,-394.98 2035.44,-393.72 2023.5,-392.34"/>
+<polygon fill="#888888" stroke="#888888" points="2023.95,-388.87 2013.61,-391.17 2023.13,-395.82 2023.95,-388.87"/>
+</g>
+<!-- render:view_cameras&#45;&gt;render:heightfield_pick -->
+<g id="edge157" class="edge">
+<title>render:view_cameras&#45;&gt;render:heightfield_pick</title>
+<path fill="none" stroke="#888888" d="M3016.97,-503.52C3032.26,-494.6 3051.06,-483.63 3067.52,-474.03"/>
+<polygon fill="#888888" stroke="#888888" points="3069.23,-477.09 3076.1,-469.02 3065.7,-471.04 3069.23,-477.09"/>
+</g>
+<!-- render:view_cameras&#45;&gt;render:suit_render -->
+<g id="edge158" class="edge">
+<title>render:view_cameras&#45;&gt;render:suit_render</title>
+<path fill="none" stroke="#888888" d="M2905.24,-517.1C2831.07,-513.59 2718.7,-508.33 2621,-504 2241.92,-487.2 2146.43,-495.81 1768,-468 1742.44,-466.12 1714.68,-463.44 1689.47,-460.77"/>
+<polygon fill="#888888" stroke="#888888" points="1689.91,-457.29 1679.59,-459.7 1689.16,-464.25 1689.91,-457.29"/>
+</g>
+<!-- render:view_cameras&#45;&gt;render:view_tuning -->
+<g id="edge159" class="edge">
+<title>render:view_cameras&#45;&gt;render:view_tuning</title>
+<path fill="none" stroke="#888888" d="M2971.23,-503.88C2949.16,-480.38 2909.66,-440.09 2891,-432 2861.02,-419 2418.44,-393.85 2228.04,-383.56"/>
+<polygon fill="#888888" stroke="#888888" points="2228.38,-380.07 2218.2,-383.03 2228,-387.06 2228.38,-380.07"/>
+</g>
+<!-- render:view_cameras&#45;&gt;world -->
+<g id="edge160" class="edge">
+<title>render:view_cameras&#45;&gt;world</title>
+<path fill="none" stroke="#888888" d="M3068.88,-507.42C3186.63,-483.12 3386.34,-421.69 3354,-288 3330.64,-191.43 3278.24,-172.3 3183,-144 3004.92,-91.1 2942.35,-158.74 2764.33,-109.55"/>
+<polygon fill="#888888" stroke="#888888" points="2765.31,-106.19 2754.73,-106.81 2763.38,-112.92 2765.31,-106.19"/>
+</g>
+<!-- render:visuals&#45;&gt;physics -->
+<g id="edge161" class="edge">
+<title>render:visuals&#45;&gt;physics</title>
+<path fill="none" stroke="#888888" d="M1123.5,-359.85C1105.17,-322.83 1061.75,-235.18 1039.57,-190.39"/>
+<polygon fill="#888888" stroke="#888888" points="1042.78,-189 1035.21,-181.59 1036.51,-192.1 1042.78,-189"/>
+</g>
+<!-- render:visuals&#45;&gt;world -->
+<g id="edge162" class="edge">
+<title>render:visuals&#45;&gt;world</title>
+<path fill="none" stroke="#888888" d="M1143.28,-359.53C1173.93,-313.86 1263.92,-191.2 1375,-144 1498.51,-91.52 2479.44,-90.51 2687.36,-90.89"/>
+<polygon fill="#888888" stroke="#888888" points="2687.06,-94.39 2697.07,-90.91 2687.08,-87.39 2687.06,-94.39"/>
+</g>
+<!-- serve&#45;&gt;config -->
+<g id="edge163" class="edge">
+<title>serve&#45;&gt;config</title>
+<path fill="none" stroke="#888888" d="M3847.48,-359.52C3859.61,-350.85 3874.45,-340.25 3887.61,-330.85"/>
+<polygon fill="#888888" stroke="#888888" points="3889.5,-333.8 3895.6,-325.14 3885.43,-328.1 3889.5,-333.8"/>
+</g>
+<!-- serve&#45;&gt;net -->
+<g id="edge164" class="edge">
+<title>serve&#45;&gt;net</title>
+<path fill="none" stroke="#888888" d="M3810.15,-359.7C3804.23,-351.73 3797.07,-342.1 3790.51,-333.26"/>
+<polygon fill="#888888" stroke="#888888" points="3793.38,-331.26 3784.61,-325.32 3787.76,-335.43 3793.38,-331.26"/>
+</g>
+<!-- serve&#45;&gt;platform -->
+<g id="edge165" class="edge">
+<title>serve&#45;&gt;platform</title>
+<path fill="none" stroke="#888888" d="M3831.83,-359.59C3844.15,-335.29 3866.62,-290.97 3881.17,-262.27"/>
+<polygon fill="#888888" stroke="#888888" points="3884.24,-263.96 3885.64,-253.46 3878,-260.8 3884.24,-263.96"/>
+</g>
+<!-- server&#45;&gt;core -->
+<g id="edge166" class="edge">
+<title>server&#45;&gt;core</title>
+<path fill="none" stroke="#888888" d="M3712.49,-373.55C3742.28,-368.37 3786.11,-355.54 3807,-324 3871.59,-226.46 3834.37,-126.77 3731,-72 3670.35,-39.87 1429.87,-21.73 1107.48,-19.29"/>
+<polygon fill="#888888" stroke="#888888" points="1107.96,-15.79 1097.93,-19.21 1107.91,-22.79 1107.96,-15.79"/>
+</g>
+<!-- server&#45;&gt;net -->
+<g id="edge167" class="edge">
+<title>server&#45;&gt;net</title>
+<path fill="none" stroke="#888888" d="M3704,-359.7C3714.91,-351.11 3728.27,-340.61 3740.18,-331.24"/>
+<polygon fill="#888888" stroke="#888888" points="3742.06,-334.22 3747.75,-325.28 3737.73,-328.71 3742.06,-334.22"/>
+</g>
+<!-- server&#45;&gt;physics -->
+<g id="edge168" class="edge">
+<title>server&#45;&gt;physics</title>
+<path fill="none" stroke="#888888" d="M3651.81,-364.99C3647.21,-363.26 3642.49,-361.54 3638,-360 3533.07,-323.98 3507.57,-310.8 3399,-288 3140.47,-233.7 3072.41,-235.95 2809,-216 2119.44,-163.79 1276.24,-162.34 1072.09,-162.82"/>
+<polygon fill="#888888" stroke="#888888" points="1072.16,-159.32 1062.17,-162.84 1072.18,-166.32 1072.16,-159.32"/>
+</g>
+<!-- server&#45;&gt;sync -->
+<g id="edge169" class="edge">
+<title>server&#45;&gt;sync</title>
+<path fill="none" stroke="#888888" d="M3664.77,-359.67C3645.03,-340.46 3611.14,-309.39 3578,-288 3564.78,-279.47 3530.2,-263.56 3502.74,-251.39"/>
+<polygon fill="#888888" stroke="#888888" points="3504.2,-248.21 3493.63,-247.38 3501.37,-254.61 3504.2,-248.21"/>
+</g>
+<!-- server&#45;&gt;world -->
+<g id="edge170" class="edge">
+<title>server&#45;&gt;world</title>
+<path fill="none" stroke="#888888" d="M3688.14,-359.52C3693.61,-341.27 3699.64,-312 3692,-288 3665.48,-204.69 3638.89,-177.16 3558,-144 3484.09,-113.7 2919,-96.25 2764.78,-92.01"/>
+<polygon fill="#888888" stroke="#888888" points="2765.18,-88.52 2755.09,-91.75 2764.99,-95.52 2765.18,-88.52"/>
+</g>
+<!-- sync&#45;&gt;physics -->
+<g id="edge171" class="edge">
+<title>sync&#45;&gt;physics</title>
+<path fill="none" stroke="#888888" d="M3437.62,-229.28C3406.7,-225.24 3354.84,-218.97 3310,-216 2851.8,-185.61 1353.93,-166.84 1071.99,-163.53"/>
+<polygon fill="#888888" stroke="#888888" points="1072.15,-160.03 1062.11,-163.41 1072.07,-167.03 1072.15,-160.03"/>
+</g>
+<!-- sync&#45;&gt;world -->
+<g id="edge172" class="edge">
+<title>sync&#45;&gt;world</title>
+<path fill="none" stroke="#888888" d="M3462.34,-215.57C3458.16,-194.74 3447.89,-160.6 3424,-144 3369.7,-106.26 2903.17,-94.38 2764.63,-91.67"/>
+<polygon fill="#888888" stroke="#888888" points="2764.95,-88.18 2754.89,-91.49 2764.82,-95.17 2764.95,-88.18"/>
+</g>
+<!-- testing -->
+<g id="node48" class="node">
+<title>testing</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="3612,-252 3548,-252 3548,-216 3612,-216 3612,-252"/>
+<text xml:space="preserve" text-anchor="middle" x="3580" y="-229.32" font-family="Helvetica,sans-Serif" font-size="14.00">testing</text>
+</g>
+<!-- testing&#45;&gt;core -->
+<g id="edge173" class="edge">
+<title>testing&#45;&gt;core</title>
+<path fill="none" stroke="#888888" d="M3569.58,-215.74C3555.85,-194.74 3529.58,-160.1 3497,-144 3202.74,1.41 3089.55,-93.15 2762,-72 2100.83,-29.31 1292.11,-20.71 1107.67,-19.26"/>
+<polygon fill="#888888" stroke="#888888" points="1107.97,-15.76 1097.95,-19.19 1107.92,-22.76 1107.97,-15.76"/>
+</g>
+<!-- testing&#45;&gt;physics -->
+<g id="edge174" class="edge">
+<title>testing&#45;&gt;physics</title>
+<path fill="none" stroke="#888888" d="M3547.71,-219.55C3543.18,-218.11 3538.52,-216.86 3534,-216 3283.31,-168.42 1389.8,-163.54 1071.38,-163.05"/>
+<polygon fill="#888888" stroke="#888888" points="1071.83,-159.55 1061.82,-163.04 1071.82,-166.55 1071.83,-159.55"/>
+</g>
+<!-- testing&#45;&gt;world -->
+<g id="edge175" class="edge">
+<title>testing&#45;&gt;world</title>
+<path fill="none" stroke="#888888" d="M3561.71,-215.56C3538.2,-194.37 3495.14,-159.54 3451,-144 3322.72,-98.84 2896.58,-92.16 2765.02,-91.17"/>
+<polygon fill="#888888" stroke="#888888" points="2765.12,-87.67 2755.1,-91.1 2765.07,-94.67 2765.12,-87.67"/>
+</g>
+<!-- ui&#45;&gt;audio -->
+<g id="edge176" class="edge">
+<title>ui&#45;&gt;audio</title>
+<path fill="none" stroke="#888888" d="M1001.39,-359.7C1005.58,-351.98 1010.61,-342.71 1015.28,-334.11"/>
+<polygon fill="#888888" stroke="#888888" points="1018.3,-335.89 1019.99,-325.43 1012.15,-332.55 1018.3,-335.89"/>
+</g>
+<!-- ui&#45;&gt;physics -->
+<g id="edge177" class="edge">
+<title>ui&#45;&gt;physics</title>
+<path fill="none" stroke="#888888" d="M991.22,-359.51C990.7,-341.5 990.61,-312.65 994,-288 998.66,-254.09 1009.16,-216.13 1016.86,-191.03"/>
+<polygon fill="#888888" stroke="#888888" points="1020.17,-192.18 1019.83,-181.59 1013.49,-190.08 1020.17,-192.18"/>
+</g>
+<!-- ui&#45;&gt;render:api -->
+<g id="edge178" class="edge">
+<title>ui&#45;&gt;render:api</title>
+<path fill="none" stroke="#888888" d="M964.55,-365.28C941.34,-355.38 907.47,-340.92 879.27,-328.88"/>
+<polygon fill="#888888" stroke="#888888" points="880.74,-325.7 870.16,-325 877.99,-332.14 880.74,-325.7"/>
+</g>
+<!-- ui&#45;&gt;render:camera3d -->
+<g id="edge179" class="edge">
+<title>ui&#45;&gt;render:camera3d</title>
+<path fill="none" stroke="#888888" d="M1019.19,-369.45C1033.08,-365.93 1050.32,-362.06 1066,-360 1506.93,-301.95 1623.12,-364.58 2066,-324 2077.58,-322.94 2089.76,-321.5 2101.7,-319.89"/>
+<polygon fill="#888888" stroke="#888888" points="2102.12,-323.37 2111.54,-318.53 2101.16,-316.44 2102.12,-323.37"/>
+</g>
+<!-- ui&#45;&gt;world -->
+<g id="edge180" class="edge">
+<title>ui&#45;&gt;world</title>
+<path fill="none" stroke="#888888" d="M1019.31,-362.17C1034.58,-352.81 1053.08,-339.56 1066,-324 1122.4,-256.08 1076.34,-192.67 1150,-144 1216.09,-100.33 2451.17,-92.3 2687.2,-91.16"/>
+<polygon fill="#888888" stroke="#888888" points="2687.1,-94.66 2697.08,-91.12 2687.06,-87.66 2687.1,-94.66"/>
+</g>
+<!-- world&#45;&gt;core -->
+<g id="edge181" class="edge">
+<title>world&#45;&gt;core</title>
+<path fill="none" stroke="#888888" d="M2698.62,-87.84C2504.43,-79.64 1336.34,-30.29 1107.78,-20.64"/>
+<polygon fill="#888888" stroke="#888888" points="1108.07,-17.15 1097.93,-20.22 1107.78,-24.14 1108.07,-17.15"/>
+</g>
+</g>
 </svg>

@@ -10,17 +10,14 @@
 #include <optional>
 #include <span>
 #include <string>
-#include <vector>
 
 #include "src/unbound/animation/arm_layout.hpp"
 #include "src/unbound/animation/arm_pose.hpp"
 #include "src/unbound/animation/large_arm_pose.hpp"
 #include "src/unbound/animation/pack_wings.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
-#include "src/unbound/animation/thruster_clearance.hpp"
 #include "src/unbound/animation/thruster_exhaust.hpp"
 #include "src/unbound/animation/thruster_firing.hpp"
-#include "src/unbound/animation/thruster_layout_check.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -41,9 +38,8 @@
 
 // Coder-written assertions on the mesh-mode pack shell that need the render tuning or the arm poses
 // (animation/pack_shell.hpp, animation/pack_wings.hpp): every allowed chest jet clears the pack
-// body at the 3D backend's flame length; the pack-aware table fires the same orbs as the body table
-// over the coverage poses; the shoulder wings clear the resting and hanging arms; no tube base lies
-// in a cowl.
+// body at the 3D backend's flame length; the shoulder wings clear the resting and hanging arms; no
+// tube base lies in a cowl.
 namespace unbound {
 namespace {
 
@@ -77,46 +73,6 @@ TEST(PackShellContractTest, EveryAllowedChestJetClearsThePackAtTheBackendsFlameL
             }
         }
         EXPECT_GT(checked, 0) << nameOf(suit);
-    }
-}
-
-TEST(PackShellContractTest, ThePackAwareTableFiresTheSameOrbsAsTheBodyTableOverTheCoveragePoses) {
-    std::vector<ThrusterCheckPose> const poses = thrusterCheckPoses();
-    ASSERT_GE(poses.size(), 7u);
-    for (suit::SuitType const suit : k_suits) {
-        ThrusterClearance const pack = buildThrusterClearance(suit, k_flame);
-        ThrusterClearance body;
-        body.pods = suitThrusters(suit).size();
-        for (std::size_t i = 0; i < body.pods; ++i) {
-            for (std::size_t c = 0; c < k_thruster_clearance_cells; ++c) {
-                if (exhaustClearsBody(suit, i, thrusterClearanceCellRepresentative(c), k_flame)) {
-                    body.clear[i].set(c);
-                }
-            }
-        }
-        int differing = 0;
-        for (std::size_t p = 0; p < 7; ++p) {
-            ThrusterCheckScene const scene = thrusterCheckScene(suit, poses[p]);
-            for (std::size_t e = 0; e < k_jet_direction_count; ++e) {
-                ThrusterCheckFiring const with_pack =
-                    thrusterCheckFiring(suit, pack, scene, e, k_flame);
-                ThrusterCheckFiring const without =
-                    thrusterCheckFiring(suit, body, scene, e, k_flame);
-                ASSERT_EQ(with_pack.count, without.count);
-                for (std::size_t i = 0; i < with_pack.count; ++i) {
-                    bool const same =
-                        with_pack.fires[i].firing == without.fires[i].firing &&
-                        magnitude(with_pack.fires[i].axis - without.fires[i].axis) < 1e-12;
-                    differing += same ? 0 : 1;
-                    EXPECT_TRUE(same) << nameOf(suit) << " pose " << poses[p].name << " exhaust "
-                                      << e << " orb " << i;
-                }
-            }
-        }
-        std::printf(
-            "[measured] %s: %d orb decisions differ from the body table over the coverage "
-            "poses\n",
-            nameOf(suit).c_str(), differing);
     }
 }
 

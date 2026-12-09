@@ -290,6 +290,19 @@ TEST(BucklerBlockEventTest, APistolDirectHitRaisesOneEventWithTheDocumentedField
         ASSERT_TRUE(ref.has_value()) << row.name;
         EXPECT_EQ(sword.ticks[*ref].damage_on_a.front().source_owner, k_b) << row.name;
     }
+    // The event's absorbed hitpoints are what the pool paid, and the fold stamps the block tick.
+    Trace const quiet = runOf({.b_fires = false});
+    Trace const facing = runOf({});
+    std::optional<std::size_t> const i = firstBlockTick(facing);
+    ASSERT_TRUE(i.has_value());
+    Tick const& t = facing.ticks[*i];
+    ASSERT_EQ(t.blocks.size(), 1U);
+    ASSERT_TRUE(t.a_after.has_value());
+    ASSERT_TRUE(quiet.ticks[*i].a_after.has_value());
+    EXPECT_EQ(quiet.ticks[*i].a_after->live.vitals.energy - t.a_after->live.vitals.energy,
+              t.blocks.front().absorbed * k_per_hp);
+    EXPECT_EQ(presentationOf(facing.presentation, k_a).last_buckler_block, t.now);
+    EXPECT_FALSE(presentationOf(quiet.presentation, k_a).last_buckler_block.has_value());
 }
 
 TEST(BucklerBlockEventTest, ADiscSplashRaisesOneEventWithTheDocumentedFields) {
@@ -493,30 +506,6 @@ TEST(BucklerBlockEventTest, StepWorldWithoutEventsReturnsTheSameWorld) {
         Trace const without = runOf(s);
         EXPECT_EQ(serializeWorldState(with.world), serializeWorldState(without.world));
     }
-}
-
-// --- Smoke: one pistol round at a raised, facing buckler ---
-
-TEST(BucklerBlockEventSmokeTest, APistolRoundAtAFacingBucklerIsOneBlockEventAndAPresentationStamp) {
-    Trace const quiet = runOf({.b_fires = false});
-    Trace const facing = runOf({});
-    std::optional<std::size_t> const i = firstBlockTick(facing);
-    ASSERT_TRUE(i.has_value());
-    Tick const& t = facing.ticks[*i];
-    ASSERT_EQ(t.blocks.size(), 1U);
-    EXPECT_EQ(t.blocks.front().source_owner, k_b);
-    EXPECT_EQ(t.blocks.front().target_agent, k_a);
-    EXPECT_EQ(t.blocks.front().weapon, WeaponType::k_pistol);
-    EXPECT_TRUE(t.damage_on_a.empty());
-    EXPECT_EQ(damageCount(facing), 0U);
-    ASSERT_TRUE(t.a_after.has_value());
-    ASSERT_TRUE(quiet.ticks[*i].a_after.has_value());
-    EXPECT_EQ(t.a_after->live.vitals.shield, quiet.ticks[*i].a_after->live.vitals.shield);
-    EXPECT_EQ(t.a_after->live.vitals.armor, quiet.ticks[*i].a_after->live.vitals.armor);
-    EXPECT_EQ(quiet.ticks[*i].a_after->live.vitals.energy - t.a_after->live.vitals.energy,
-              t.blocks.front().absorbed * k_per_hp);
-    EXPECT_EQ(presentationOf(facing.presentation, k_a).last_buckler_block, t.now);
-    EXPECT_FALSE(presentationOf(quiet.presentation, k_a).last_buckler_block.has_value());
 }
 
 // --- buckler_broke: the pool against the hit ---

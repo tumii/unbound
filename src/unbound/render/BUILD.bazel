@@ -50,6 +50,25 @@ cc_test(
     ],
 )
 
+# The crosshair-family HUD gates (aim_hud, crosshair_hud) each backend's drawFrame writes. Pure.
+cc_library(
+    name = "crosshair_gate",
+    hdrs = ["crosshair_gate.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [":api"],
+)
+
+cc_test(
+    name = "crosshair_gate_test",
+    srcs = ["crosshair_gate_test.cc"],
+    deps = [
+        ":api",
+        ":crosshair_gate",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "self_view_test",
     srcs = ["self_view_test.cc"],
@@ -83,7 +102,6 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
-        "//unbound/state:ended_round",
         ":feed_glyph",
         ":hud_layout",
         ":mesh_quality",
@@ -98,28 +116,29 @@ cc_library(
         "//src/unbound/world:chat",
         "//src/unbound/world:color_palette",
         "//src/unbound/world:map_data",
-        "//unbound/game:game_mode",
-        "//unbound/game:match_event",
-        "//unbound/game:player_role",
-        "//unbound/game:voice_line",
         "//src/unbound/world:overview_terrain",
         "//unbound/common:color",
         "//unbound/common:suit",
-        "//unbound/profile:data",
         "//unbound/common:types",
         "//unbound/common:weapon",
         "//unbound/game:flag",
+        "//unbound/game:game_mode",
+        "//unbound/game:match_event",
         "//unbound/game:match_phase",
+        "//unbound/game:player_role",
+        "//unbound/game:voice_line",
         "//unbound/kinematics:tuning",
+        "//unbound/profile:data",
         "//unbound/state:agent",
-        "//unbound/state:match_stats",
         "//unbound/state:agent_identity",
         "//unbound/state:agent_presentation",
         "//unbound/state:debug",
         "//unbound/state:deployable",
+        "//unbound/state:ended_round",
         "//unbound/state:explosion",
         "//unbound/state:flag",
         "//unbound/state:knowledge",
+        "//unbound/state:match_stats",
         "//unbound/state:projectile",
         "//unbound/state:rubber_patch",
     ],
@@ -306,9 +325,10 @@ cc_test(
     data = ["//configs:default_cfgs"],
     deps = [
         ":hud_layout",
-        "//src/unbound/config",
         ":hud_row_geometry",
+        ":keycaps",
         ":ui_scale",
+        "//src/unbound/config",
         "//unbound/common:suit",
         "//unbound/common:weapon",
         "@googletest//:gtest",
@@ -356,9 +376,9 @@ cc_library(
     deps = [
         ":hud_layout",
         "//src/unbound/overview",
+        "//src/unbound/world:map_data",
         "//unbound/common:angle",
         "//unbound/common:suit",
-        "//src/unbound/world:map_data",
     ],
 )
 
@@ -417,6 +437,7 @@ cc_library(
         "//unbound/game:loadout",
         "//unbound/game:shield",
         "//unbound/kinematics:tuning",
+        "//unbound/kinematics:weapon",
         "//unbound/state:agent",
     ],
 )
@@ -464,6 +485,7 @@ cc_test(
         "//unbound/game:shield",
         "//unbound/kinematics:suit",
         "//unbound/kinematics:tuning",
+        "//unbound/kinematics:weapon",
         "//unbound/state:agent",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -539,6 +561,14 @@ cc_test(
     ],
 )
 
+# The shield blink's half period: a dependency-free leaf for the HUD pulse, the overcharge blink
+# and the deployable shield shell.
+cc_library(
+    name = "shield_blink",
+    hdrs = ["shield_blink.hpp"],
+    visibility = ["//visibility:public"],
+)
+
 # The one team/entity palette both render paths draw from. SDL-free (SDL_FColor
 # is a plain-old-data struct, not a live SDL resource).
 cc_library(
@@ -546,22 +576,22 @@ cc_library(
     hdrs = ["visuals.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        "//unbound/state:ended_round",
+        ":shield_blink",
         "//src/unbound/world:chat",
         "//src/unbound/world:color_palette",
-        "//unbound/game:game_mode",
-        "//unbound/game:match_event",
         "//src/unbound/world:team_palette",
         "//third_party/sdl3",
         "//unbound/common:color",
         "//unbound/common:projectile_palette",
         "//unbound/common:types",
         "//unbound/common:units",
-        "//unbound/common:vec3",
         "//unbound/common:weapon",
+        "//unbound/game:game_mode",
+        "//unbound/game:match_event",
         "//unbound/kinematics:tuning",
         "//unbound/modelling:weapon",
         "//unbound/state:deployable",
+        "//unbound/state:ended_round",
     ],
 )
 
@@ -570,12 +600,12 @@ cc_test(
     srcs = ["visuals_test.cc"],
     deps = [
         ":visuals",
-        "//unbound/game:game_mode",
         "//src/unbound/world:team_palette",
         "//unbound/common:color",
         "//unbound/common:projectile_palette",
         "//unbound/common:suit",
         "//unbound/common:weapon",
+        "//unbound/game:game_mode",
         "//unbound/game:loadout",
         "//unbound/kinematics:suit",
         "//unbound/kinematics:tuning",
@@ -630,18 +660,6 @@ cc_library(
     ],
 )
 
-cc_test(
-    name = "hud_overlay_tuning_test",
-    srcs = ["hud_overlay_tuning_test.cc"],
-    deps = [
-        "//unbound/common:color",
-        "@imgui",
-        ":hud_overlay_tuning",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
 cc_library(
     name = "entity_visual_tuning",
     visibility = ["//visibility:public"],
@@ -663,15 +681,13 @@ cc_test(
     srcs = ["entity_visual_tuning_test.cc"],
     deps = [
         ":entity_vertex",
+        ":entity_visual_tuning",
         ":faction_style",
         ":mail_pattern",
         ":overcharge_visual",
         ":visuals",
         "//unbound/common:color",
-        "//unbound/common:units",
         "//unbound/common:weapon",
-        "//unbound/modelling:suit",
-        ":entity_visual_tuning",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -693,6 +709,7 @@ cc_library(
         "disc_pose.hpp",
     ],
     deps = [
+        "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/common:weapon",
         "//unbound/kinematics:weapon_pose",
@@ -817,8 +834,8 @@ cc_test(
         ":tube_path",
         "//src/unbound/animation:arm_layout",
         "//src/unbound/animation:body_motion",
-        "//src/unbound/animation:large_arm",
         "//src/unbound/animation:gripper",
+        "//src/unbound/animation:large_arm",
         "//src/unbound/animation:pose",
         "//unbound/common:suit",
         "//unbound/common:units",
@@ -844,8 +861,8 @@ cc_test(
         ":entity_visual_tuning",
         ":faction_style",
         ":glow_tuning",
-        ":hemisphere_mesh",
         ":helmet_style_mesh",
+        ":hemisphere_mesh",
         ":jet_trail",
         ":mail_pattern",
         ":thruster_root",
@@ -856,6 +873,7 @@ cc_test(
         "//src/unbound/animation:body",
         "//src/unbound/animation:body_motion",
         "//src/unbound/animation:body_motion_drive",
+        "//src/unbound/animation:buckler_pose",
         "//src/unbound/animation:forearm_mount",
         "//src/unbound/animation:hand",
         "//src/unbound/animation:human_arm",
@@ -869,10 +887,12 @@ cc_test(
         "//src/unbound/animation:tube_switch",
         "//src/unbound/animation:weapon",
         "//src/unbound/animation:weapon_progress",
+        "//src/unbound/world:map_data",
         "//unbound/common:enum",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:weapon",
+        "//unbound/game:buckler",
         "//unbound/game:deployable",
         "//unbound/game:loadout",
         "//unbound/kinematics:deployable",
@@ -988,6 +1008,7 @@ cc_test(
     srcs = ["shield_flash_test.cc"],
     deps = [
         ":shield_flash",
+        "//src/unbound/testing:agent_fixtures",
         "//unbound/common:units",
         "//unbound/state:agent",
         "//unbound/state:agent_presentation",
@@ -1033,17 +1054,17 @@ cc_test(
 
 # Pure overcharge-blink gate: the caller's isOvercharged(state) plus the shield-regen blink's
 # OPPOSITE half-period, so a suit that is both regenerating shield and overcharged alternates
-# blue/cyan instead of the two colours ever lighting the same frame. :visuals (the shared
+# blue/cyan instead of the two colours ever lighting the same frame. :shield_blink (the shared
 # blink-period constant) plus //unbound/common only, so both renderer backends and the HUD
 # can depend on it without pulling in the 3D mesh/GPU leaves suit_render carries.
-# //unbound/common:projectile_palette is the k_shock_hue source k_overcharge_color derives from.
+# //unbound/common:projectile_palette is the k_shock_color source k_overcharge_color derives from.
 cc_library(
     name = "overcharge_visual",
     visibility = ["//visibility:public"],
     srcs = ["overcharge_visual.cpp"],
     hdrs = ["overcharge_visual.hpp"],
     deps = [
-        ":visuals",
+        ":shield_blink",
         "//unbound/common:color",
         "//unbound/common:projectile_palette",
         "//unbound/common:units",
@@ -1056,8 +1077,6 @@ cc_test(
     deps = [
         ":overcharge_visual",
         ":visuals",
-        "//unbound/common:color",
-        "//unbound/common:projectile_palette",
         "//unbound/common:units",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -1073,8 +1092,6 @@ cc_library(
     hdrs = ["hud_common.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        "//src/unbound/world:color_palette",
-        "//src/unbound/world:team_palette",
         ":api",
         ":hud_overlay_tuning",
         ":view_tuning",
@@ -1082,10 +1099,12 @@ cc_library(
         "//src/unbound/ui:scoreboard_layout",
         "//src/unbound/ui:spawn_marker",
         "//src/unbound/ui:tutorial_view",
+        "//src/unbound/world:color_palette",
+        "//src/unbound/world:team_palette",
+        "//third_party/sdl3",
         "//unbound/common:color",
         "//unbound/common:weapon",
         "//unbound/game:game_mode",
-        "//third_party/sdl3",
         "@imgui",
     ],
 )
@@ -1100,9 +1119,9 @@ cc_test(
         "//unbound/common:color",
         "//unbound/common:units",
         "//unbound/common:weapon",
-        "@imgui",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "@imgui",
     ],
 )
 
@@ -1258,6 +1277,7 @@ cc_test(
         "//src/unbound/world:map_data",
         "//src/unbound/world:volume_sample",
         "//unbound/common:units",
+        "//unbound/structure:structure_primitive",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1575,7 +1595,6 @@ cc_library(
     hdrs = ["terrain_chunk_cull.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        ":camera3d",
         ":terrain_mesh",
         ":view_cull",
     ],
@@ -1720,7 +1739,6 @@ cc_test(
     srcs = ["faction_style_test.cc"],
     deps = [
         ":faction_style",
-        "//unbound/game:game_mode",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -2325,6 +2343,7 @@ cc_test(
     name = "merc_armour_mesh_test",
     srcs = ["merc_armour_mesh_test.cc"],
     deps = [
+        ":entity_shader_uniforms",
         ":entity_vertex",
         ":glow_tuning",
         ":merc_armour_mesh",
@@ -2644,7 +2663,7 @@ cc_test(
     ],
 )
 
-# The thruster mounts as meshes (arm sockets, the pack shell, the orb housings; a tube builder).
+# The thruster mounts as meshes (arm sockets, the pack shell, the orb housings).
 cc_library(
     name = "mount_mesh",
     srcs = ["mount_mesh.cpp"],
@@ -2722,9 +2741,9 @@ cc_library(
         ":mesh_quality",
         ":mount_mesh",
         ":pack_ridge",
+        ":plate_mesh",
         ":rigid_plate",
         ":seat_form",
-        ":plate_mesh",
         ":skin_plane",
         ":spine_foot",
         ":surface_hit",
@@ -2767,9 +2786,9 @@ cc_test(
         ":merc_armour_mesh",
         ":mesh_quality",
         ":mount_mesh",
+        ":neck_form",
         ":pack_ridge",
         ":rigid_plate",
-        ":neck_form",
         ":seat_form",
         ":skin_plane",
         ":spine_foot",
@@ -2886,7 +2905,6 @@ cc_library(
     hdrs = ["hud.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        "//src/unbound/world:color_palette",
         ":api",
         ":build_stamp_layout",
         ":compass_layout",
@@ -2894,7 +2912,6 @@ cc_library(
         ":feed_glyph",
         ":hud_bar_values",
         ":hud_element_style",
-        ":timeline_marker",
         ":hud_layout",
         ":hud_overlay_tuning",
         ":hud_row_geometry",
@@ -2906,12 +2923,12 @@ cc_library(
         ":score_clock",
         ":shield_regen",
         ":spectator_hud_geometry",
+        ":timeline_marker",
         ":view_tuning",
         ":visuals",
         ":weapon_pips",
         "//src/unbound/overview",
-        "//unbound/game:loadout",
-        "//unbound/game:game_mode",
+        "//src/unbound/world:color_palette",
         "//src/unbound/world:map_data",
         "//src/unbound/world:overview_terrain",
         "//src/unbound/world:team_palette",
@@ -2920,10 +2937,12 @@ cc_library(
         "//unbound/common:projectile_palette",
         "//unbound/common:suit",
         "//unbound/common:weapon",
-        "//unbound/profile:data",
         "//unbound/game:arm",
+        "//unbound/game:game_mode",
+        "//unbound/game:loadout",
         "//unbound/kinematics:agent_queries",
         "//unbound/kinematics:tuning",
+        "//unbound/profile:data",
         "//unbound/state:agent",
         "//unbound/state:agent_presentation",
         "//unbound/structure:layer_style",
@@ -2970,6 +2989,7 @@ cc_library(
         ":api",
         ":bounds_grid_tuning",
         ":buckler_flash",
+        ":crosshair_gate",
         ":crosshair_weapon",
         ":entity_visual_tuning",
         ":hover_mine_pose",
@@ -2992,8 +3012,8 @@ cc_library(
         ":view_tuning",
         ":visuals",
         "//src/unbound/animation:baton_parts",
-        "//src/unbound/animation:buckler_pose",
         "//src/unbound/animation:body_motion",
+        "//src/unbound/animation:buckler_pose",
         "//src/unbound/animation:gripper",
         "//src/unbound/animation:pose",
         "//src/unbound/animation:speed_lance_pose",
@@ -3051,13 +3071,13 @@ cc_test(
         ":rubber_patch_visual",
         ":view_tuning",
         ":visuals",
-        "//unbound/game:game_mode",
-        "//unbound/game:match_event",
         "//third_party/sdl3",
         "//unbound/common:suit",
         "//unbound/common:types",
         "//unbound/common:units",
         "//unbound/common:weapon",
+        "//unbound/game:game_mode",
+        "//unbound/game:match_event",
         "//unbound/kinematics:rubber_patch",
         "//unbound/state:rubber_patch",
         "@googletest//:gtest",
@@ -3101,6 +3121,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":bloom_renderer",
+        ":depth_convention",
         ":glow_tuning",
         ":gpu_debug",
         ":present_mode",
@@ -3175,6 +3196,7 @@ cc_library(
         ":camera3d",
         ":contact_shadow",
         ":core_beard",
+        ":crosshair_gate",
         ":cutaway",
         ":debris",
         ":debris_worker",
@@ -3208,18 +3230,18 @@ cc_library(
         ":pose_fraction",
         ":rubber_patch_visual",
         ":scene_light",
-        ":shadow_fit",
-        ":shadow_map",
         ":screen_edge_beam",
         ":self_view",
+        ":shadow_fit",
+        ":shadow_map",
         ":shield_flash",
         ":sign_mesh",
         ":ski_dish",
         ":sky",
         ":skybox_renderer",
         ":spawn_zone_renderer",
-        ":step_dip_view",
         ":star_renderer",
+        ":step_dip_view",
         ":structure_renderer",
         ":suit_mesh",
         ":suit_render",
@@ -3238,8 +3260,8 @@ cc_library(
         "//src/unbound/animation:pose",
         "//src/unbound/animation:speed_lance_pose",
         "//src/unbound/animation:thruster_firing",
-        "//src/unbound/overview:beams",
         "//src/unbound/animation:thruster_mount",
+        "//src/unbound/overview:beams",
         "//src/unbound/ui:flag_highlight",
         "//src/unbound/ui:projectile_tracer",
         "//src/unbound/world:map_data",
@@ -3296,9 +3318,9 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":cutaway",
+        ":depth_convention",
         ":depth_only_frag",
         ":distance_fog",
-        ":gpu_context",
         ":local_light",
         ":region_wall_mesh",
         ":rubber_patch_visual",
@@ -3463,11 +3485,11 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":cutaway",
+        ":depth_convention",
         ":depth_only_frag",
         ":detail_level",
         ":distance_fog",
         ":feature_mesh",
-        ":gpu_context",
         ":local_light",
         ":rubber_patch_visual",
         ":scene_light",
@@ -3519,10 +3541,10 @@ cc_library(
     hdrs = ["bounds_grid_renderer.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        ":gpu_context",
         ":bounds_grid_frag",
         ":bounds_grid_mesh",
         ":bounds_grid_tuning",
+        ":depth_convention",
         ":terrain_mesh",
         ":terrain_vert",
         "//src/unbound/world:map_data",
@@ -3755,12 +3777,12 @@ cc_library(
     hdrs = ["anatomy_mesh.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        "//src/unbound/animation:hand",
         ":entity_vertex",
         ":mannequin_mesh",
         ":neck_form",
         ":seat_form",
         ":surface_nets",
+        "//src/unbound/animation:hand",
         "//unbound/common:enum",
         "//unbound/common:suit",
         "//unbound/common:units",
@@ -3873,7 +3895,6 @@ cc_test(
         ":faction_style",
         ":helmet_style_mesh",
         ":helmet_style_test_util",
-        ":mesh_quality",
         ":surface_hit",
         "//src/unbound/animation:arm_layout",
         "//src/unbound/animation:thruster_layout_check",
@@ -4163,8 +4184,8 @@ cc_library(
     hdrs = ["entity_renderer.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        ":gpu_context",
         ":camera3d",
+        ":depth_convention",
         ":detail_level",
         ":entity_frag",
         ":entity_instances",
@@ -4183,6 +4204,8 @@ cc_library(
         ":tube_vert",
         ":view_cull",
         "//third_party/sdl3",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
     ],
 )
 
@@ -4314,7 +4337,7 @@ cc_test(
 )
 
 # Pure view-volume culling math: mesh bounding sphere, the six planes of a view-projection matrix
-# and the sphere-outside test. Standard library only.
+# and the sphere-outside test. No third-party code (no SDL, no mp-units).
 cc_library(
     name = "view_cull",
     srcs = ["view_cull.cpp"],
@@ -4509,12 +4532,11 @@ cc_library(
         "entity_effects.hpp",
     ],
     deps = [
-        ":grapple_aim_mark",
         ":api",
         ":arm_mesh",
-        ":core_beard",
         ":buckler_flash",
         ":camera3d",
+        ":core_beard",
         ":debris",
         ":detail_level",
         ":entity_renderer",
@@ -4522,6 +4544,7 @@ cc_library(
         ":faction_style",
         ":glow",
         ":glow_tuning",
+        ":grapple_aim_mark",
         ":hemisphere_mesh",
         ":hover_mine_pose",
         ":mail_pattern",
@@ -4538,8 +4561,8 @@ cc_library(
         "//src/unbound/animation:baton_parts",
         "//src/unbound/animation:body",
         "//src/unbound/animation:body_motion",
-        "//src/unbound/animation:buckler_pose",
         "//src/unbound/animation:body_motion_drive",
+        "//src/unbound/animation:buckler_pose",
         "//src/unbound/animation:forearm_mount",
         "//src/unbound/animation:gripper",
         "//src/unbound/animation:hand",
@@ -4550,10 +4573,10 @@ cc_library(
         "//src/unbound/animation:skeleton_frame",
         "//src/unbound/animation:speed_lance_pose",
         "//src/unbound/animation:thruster_clearance",
-        "//src/unbound/animation:thruster_hover_fan",
-        "//src/unbound/animation:thruster_slew",
         "//src/unbound/animation:thruster_exhaust",
         "//src/unbound/animation:thruster_firing",
+        "//src/unbound/animation:thruster_hover_fan",
+        "//src/unbound/animation:thruster_slew",
         "//src/unbound/animation:tube_switch",
         "//src/unbound/animation:weapon",
         "//src/unbound/animation:weapon_parts",
@@ -4594,9 +4617,9 @@ cc_library(
     srcs = ["hud_overlays_3d.cpp"],
     hdrs = ["hud_overlays_3d.hpp"],
     deps = [
-        ":grapple_aim_mark",
         ":camera3d",
         ":entity_renderer",
+        ":grapple_aim_mark",
         ":hud_common",
         ":hud_layout",
         ":hud_overlay_tuning",
@@ -4668,8 +4691,8 @@ cc_library(
     hdrs = ["star_renderer.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        ":gpu_context",
         ":camera3d",
+        ":depth_convention",
         ":star_frag",
         ":star_vert",
         "//third_party/sdl3",
@@ -4966,6 +4989,25 @@ cc_test(
     ],
 )
 
+# The scene pass's reversed-Z depth convention: format, compare op and clear value (leaf).
+cc_library(
+    name = "depth_convention",
+    hdrs = ["depth_convention.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//third_party/sdl3"],
+)
+
+cc_test(
+    name = "depth_convention_test",
+    srcs = ["depth_convention_test.cc"],
+    deps = [
+        ":depth_convention",
+        "//third_party/sdl3",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The swapchain present mode chosen from the vsync setting and driver support (SDL-free leaf).
 cc_library(
     name = "present_mode",
@@ -5096,7 +5138,7 @@ cc_library(
     hdrs = ["shadow_map.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        ":gpu_context",
+        ":depth_convention",
         ":shadow_fit",
         "//third_party/sdl3",
     ],

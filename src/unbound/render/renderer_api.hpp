@@ -268,6 +268,17 @@ struct BallisticTilt {
     Vec3d agent_position_mm;
 };
 
+/// \brief The launch aim point the renderer tilts `tilt`'s agent's barrel onto when that agent's
+///   feet are drawn at `drawn_feet_mm` (world mm): `tilt.aim_point_mm` moved by `drawn_feet_mm -
+///   tilt.agent_position_mm`, so the aim point keeps its offset from the drawn feet. Equals
+///   `tilt.aim_point_mm` when the feet are drawn where the tilt was listed. Pure.
+[[nodiscard]] constexpr Vec3d ballisticTiltDrawnAimPointMm(BallisticTilt const& tilt,
+                                                           Vec3d const& drawn_feet_mm) {
+    return {tilt.aim_point_mm.x + drawn_feet_mm.x - tilt.agent_position_mm.x,
+            tilt.aim_point_mm.y + drawn_feet_mm.y - tilt.agent_position_mm.y,
+            tilt.aim_point_mm.z + drawn_feet_mm.z - tilt.agent_position_mm.z};
+}
+
 /// \brief The grapple aim help drawn this frame: the hook's predicted flight and, when it holds or
 ///   lands, the hit orb.
 struct GrappleAimOverlay {

@@ -66,11 +66,11 @@ inline constexpr double k_attach_work_reference_mm_s = 1'500.0;
 
 /// \brief `world` with every remote agent's loop inputs from `snapshot`.
 /// \detail For each agent of `world` whose agent_id != local_agent and that `snapshot` holds
-///   under the same agent_id: body.jetting, body.skiing, body.ski_locked, body.attach_work_mm_s,
+///   under the same agent_id: body.skiing, body.ski_locked, body.attach_work_mm_s,
 ///   vitals.overcharge_remaining_ns, slots.current and slots.spin_ns become the snapshot agent's;
-///   every other field stays `world`'s. The local agent and agents absent from `snapshot` are
+///   every other field stays `world`'s, body.jetting included (the client's prediction already
+///   carries each remote's jet bit). The local agent and agents absent from `snapshot` are
 ///   unchanged; a null `snapshot` returns `world` unchanged. Pure.
-/// \todo ISSUE 26-10-29-19 Sound feed copies `jetting` the client already carries
 [[nodiscard]] WorldState withSnapshotLoopFields(WorldState world, WorldState const* snapshot,
                                                 std::uint64_t local_agent);
 

@@ -14,9 +14,7 @@
 #include "src/unbound/render/overcharge_visual.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "unbound/common/color.hpp"
-#include "unbound/common/units.hpp"
 #include "unbound/common/weapon/projectile_type.hpp"
-#include "unbound/modelling/suit/thruster.hpp"
 
 // A bullet body (`isBullet`) switches to the cone tracer with its own brighter head alpha and
 // point-tail radius scale; every other kind keeps the general sphere-streak table. The exact
@@ -29,12 +27,6 @@ namespace {
 // Scale mail draws between the plates and the undersuit (render/mail_pattern.hpp).
 static_assert(k_undersuit_tone_scale < render3d::k_mail_primary_shade);
 static_assert(render3d::k_mail_primary_shade < 1.0f);
-
-// The drawn flame cone is as long as the exhaust every layout check sweeps.
-TEST(ThrusterFlameLengthTest, IsTheModellingFlameLength) {
-    EXPECT_DOUBLE_EQ(k_thruster_flame_length_mm,
-                     static_cast<double>(k_thruster_flame_length.numerical_value_in(mm)));
-}
 
 TEST(UsesConeTracerTest, TrueOnlyForBulletsAcrossEveryKind) {
     for (std::size_t i = 0; i < toUnderlying(weapon::ProjectileType::k_count); ++i) {
@@ -176,8 +168,6 @@ TEST(MannequinPaletteTest, TheUndersuitIsTheSuitMeshPalettesUndersuit) {
                   "undersuit");
 }
 
-}  // namespace
-// ISSUE 26-10-05-05 Mannequin and compact-pod body test/doc nits
 TEST(EyeOrbColorTest, ScalesRgbByTheCoreShadeAndKeepsAlpha) {
     SDL_FColor const body{0.9f, 0.4f, 0.1f, 0.75f};
     SDL_FColor const eye = eyeOrbColor(body);
@@ -197,12 +187,5 @@ TEST(EyeOrbColorTest, IsDarkerThanThePlayerColourAndKeepsItsHueOrder) {
     EXPECT_GT(eye.b, eye.r);
 }
 
-TEST(EyeOrbColorTest, BlackStaysBlack) {
-    SDL_FColor const eye = eyeOrbColor(SDL_FColor{0.0f, 0.0f, 0.0f, 1.0f});
-    EXPECT_FLOAT_EQ(eye.r, 0.0f);
-    EXPECT_FLOAT_EQ(eye.g, 0.0f);
-    EXPECT_FLOAT_EQ(eye.b, 0.0f);
-    EXPECT_FLOAT_EQ(eye.a, 1.0f);
-}
-
+}  // namespace
 }  // namespace unbound::render

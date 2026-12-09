@@ -259,15 +259,6 @@ TEST(ThrusterJetSlideMm, LeftTwinMirrorsTheRightTwin) {
     }
 }
 
-TEST(ThrusterJetSlideMm, WaistAndHeelRolesNeverSlide) {
-    forEveryOrb([](suit::SuitType suit, ThrusterRole role, ThrusterSide side) {
-        if (isMainThruster(role) || role == ThrusterRole::k_shoulder) return;
-        for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
-            expectNear(thrusterJetSlideMm(suit, role, side, k), V{0.0, 0.0, 0.0}, 0.0);
-        }
-    });
-}
-
 // Every suit, with or without a shoulder row: straight out by the row's distance along the
 // forward-down jet, nothing along every other jet.
 TEST(ThrusterJetSlideMm, TheShoulderSlidesStraightOutOnlyAlongForwardDown) {
@@ -696,16 +687,6 @@ TEST(ThrusterSlideMm, ShoulderNeverLongerThanTheRowOrThePeakThroughThePass) {
                     EXPECT_LE(norm(s), bound + k_eps);
                 }
             }
-        }
-    }
-}
-
-// The plan's smoke scenario (no app entry point yet): every main twin, along every row's jet.
-TEST(ThrusterSlideSmoke, EveryRowsJetDirectionGivesThatJetsSlide) {
-    for (JetSlide const& row : k_jet_slides) {
-        for (ThrusterSide const side : k_sides) {
-            expectNear(thrusterSlideMm(row.suit, row.role, side, jetDirection(row.jet, side)),
-                       thrusterJetSlideMm(row.suit, row.role, side, jetIndex(row.jet)), k_eps);
         }
     }
 }

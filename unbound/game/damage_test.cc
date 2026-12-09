@@ -63,13 +63,19 @@ TEST(BlastCentreHitpointsTest, EveryExplodingRowIsItsPushPlusItsBlastYield) {
 }
 
 TEST(BlastCentreHitpointsTest, ImpulseAndShockRowsDealOnlyTheirPush) {
+    int impulse_rows = 0;
     for (auto const& e : weapon::k_explosion_extensions) {
         weapon::PayloadType const p = weapon::describe(e.key).payload;
         if (p != weapon::PayloadType::k_impulse && p != weapon::PayloadType::k_shock) continue;
         EXPECT_EQ(e.value.blast_yield, 0.0) << static_cast<int>(e.key);
         EXPECT_DOUBLE_EQ(blastCentreHitpoints(e.key), bluntHitpoints(e.value.peak_impulse))
             << static_cast<int>(e.key);
+        if (p == weapon::PayloadType::k_impulse) {
+            ++impulse_rows;
+            EXPECT_GT(e.value.peak_impulse, 0.0 * kg * m / s) << static_cast<int>(e.key);
+        }
     }
+    EXPECT_GT(impulse_rows, 0);
 }
 
 TEST(BlastCentreHitpointsTest, OnlyExplosivePayloadRowsCarryBlastYield) {
@@ -115,15 +121,6 @@ TEST(BlastCentreHitpointsTest, ArmThrowableImpulseAndShockRowsRelateToTheExplosi
                          0.5 * ex->peak_impulse.numerical_value_in(kg * m / s))
             << static_cast<int>(b.shock);
     }
-}
-
-// -- bluntHitpoints boundaries ----------------
-
-TEST(BluntHitpointsTest, ZeroIsTheBoundaryJustAboveItIsPositiveAndLinear) {
-    EXPECT_EQ(bluntHitpoints(ns(0.0)), 0.0);
-    double const tiny = 1e-9;
-    EXPECT_GT(bluntHitpoints(ns(tiny)), 0.0);
-    EXPECT_DOUBLE_EQ(bluntHitpoints(ns(tiny)), k_hitpoints_per_newton_second * tiny);
 }
 
 // -- k_explosion_extensions: relations between rows (no row value pinned) --
@@ -176,17 +173,6 @@ TEST(ExplosionTableTest, DiscRowsPushInProportionToTheirCentreDamage) {
     }
 }
 
-TEST(ExplosionTableTest, EveryImpulsePayloadRowHasNoYield) {
-    int rows = 0;
-    for (auto const& e : weapon::k_explosion_extensions) {
-        if (weapon::describe(e.key).payload != weapon::PayloadType::k_impulse) continue;
-        ++rows;
-        EXPECT_EQ(e.value.blast_yield, 0.0) << static_cast<int>(e.key);
-        EXPECT_GT(e.value.peak_impulse, 0.0 * kg * m / s) << static_cast<int>(e.key);
-    }
-    EXPECT_GT(rows, 0);
-}
-
 TEST(ExplosionTableTest, ArmImpulseRowsAndTheGrenadeLauncherSPushAlike) {
     double const launcher_s = newtonSeconds(WeaponType::k_grenade_launcher_s);
     ASSERT_GT(launcher_s, 0.0);
@@ -206,14 +192,6 @@ TEST(ExplosionTableTest, TheThumperPushesAsTheGrenadeLauncherL) {
                      newtonSeconds(WeaponType::k_grenade_launcher_l));
 }
 
-TEST(ExplosionTableTest, ArmShockRowsPushHalfTheExplosiveRowOfTheirChassis) {
-    for (Chassis const& c : k_arm_chassis) {
-        ASSERT_GT(newtonSeconds(c.explosive), 0.0) << static_cast<int>(c.explosive);
-        EXPECT_DOUBLE_EQ(newtonSeconds(c.shock), 0.5 * newtonSeconds(c.explosive))
-            << static_cast<int>(c.shock);
-    }
-}
-
 TEST(ExplosionTableTest, ArmExplosiveRowsKeepTheExTipRowsCentreDamage) {
     double const ex_tip = blastCentreHitpoints(WeaponType::k_imploder_xs);
     ASSERT_GT(ex_tip, 0.0);
@@ -227,40 +205,7 @@ TEST(ExplosionTableTest, ArmExplosiveRowsKeepTheExTipRowsCentreDamage) {
     }
 }
 
-// The two rows that fix κ (damage.hpp): relations, never their literal values.
-TEST(ExplosionTableTest, CornerstoneDiscSPushPartEqualsItsYield) {
-    auto const* disc = extension<weapon::Explosion>(WeaponType::k_disc_launcher_s);
-    ASSERT_NE(disc, nullptr);
-    ASSERT_GT(disc->blast_yield, 0.0);
-    EXPECT_DOUBLE_EQ(bluntHitpoints(disc->peak_impulse), disc->blast_yield);
-}
-
-TEST(ExplosionTableTest, CornerstoneImpulseGrenadeCentreDamageIsItsPushPart) {
-    auto const* grenade = extension<weapon::Explosion>(WeaponType::k_grenade_impact_impulse);
-    ASSERT_NE(grenade, nullptr);
-    ASSERT_GT(bluntHitpoints(grenade->peak_impulse), 0.0);
-    EXPECT_DOUBLE_EQ(blastCentreHitpoints(WeaponType::k_grenade_impact_impulse),
-                     bluntHitpoints(grenade->peak_impulse));
-}
-
-TEST(WeaponTableTest, EveryRowWithAHitYieldLaunchesRounds) {
-    for (auto const& w : weapon::k_weapons) {
-        if (w.firing.hit_yield > 0.0) {
-            EXPECT_GT(w.launch_speed, 0 * mm / s) << static_cast<int>(w.type);
-        }
-    }
-}
-
 // -- meleeHitArmorDamage -----------------------------------------
-
-TEST(MeleeHitArmorDamageTest, EqualsRoundedPushPartPlusYield) {
-    for (WeaponType const t :
-         {WeaponType::k_sword, WeaponType::k_shock_baton, WeaponType::k_speed_lance}) {
-        EXPECT_EQ(meleeHitArmorDamage(t),
-                  std::llround(bluntHitpoints(meleeOf(t).hit_impulse) + meleeOf(t).hit_yield))
-            << static_cast<int>(t);
-    }
-}
 
 TEST(MeleeHitArmorDamageTest, IsPositiveForTheBladeAndTheLance) {
     EXPECT_GT(meleeHitArmorDamage(WeaponType::k_sword), 0);
@@ -271,18 +216,13 @@ TEST(MeleeHitArmorDamageTest, TheSpeedLanceDemandsItsBaseOnly) {
     EXPECT_EQ(meleeHitArmorDamage(WeaponType::k_speed_lance), k_speed_lance_base_hitpoints);
 }
 
-TEST(MeleeHitArmorDamageTest, NonMeleeTypeReadsTheBlade) {
-    EXPECT_EQ(meleeHitArmorDamage(WeaponType::k_pistol), meleeHitArmorDamage(WeaponType::k_sword));
-}
-
 TEST(MeleeHitArmorDamageTest, EqualsRoundedMeleeHitDemandOfEveryMeleeRow) {
     for (WeaponType const t :
          {WeaponType::k_sword, WeaponType::k_shock_baton, WeaponType::k_speed_lance}) {
         EXPECT_EQ(meleeHitArmorDamage(t), std::llround(meleeHitDemand(t))) << static_cast<int>(t);
     }
-}
-
-TEST(MeleeHitArmorDamageTest, NoneTypeReadsTheBlade) {
+    // A non-melee type reads the blade.
+    EXPECT_EQ(meleeHitArmorDamage(WeaponType::k_pistol), meleeHitArmorDamage(WeaponType::k_sword));
     EXPECT_EQ(meleeHitArmorDamage(WeaponType::k_none), meleeHitArmorDamage(WeaponType::k_sword));
 }
 

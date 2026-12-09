@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "src/unbound/render/session_types.hpp"
+#include "src/unbound/ui/bodiless_kind.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_phase.hpp"
@@ -249,17 +250,10 @@ TEST(JoinFlowTest, TheMapKeyPreservesOnlyWhenThereIsABodyToPreserve) {
     EXPECT_FALSE(bodiless.preserve_body);
 }
 
-// The spectator camera set belongs to a deliberate watch alone. A funnel step
-// still owed is bodiless too, but must land on the map screen instead --
+// The spectator camera set belongs to a bodiless watch: a deliberate one or a shootout turn.
+// A funnel step still owed is bodiless too, but must land on the map screen instead --
 // this is a distinct fact from is_spectator
 // (see shell/session_datums.hpp's LocalPlayerView / ui/bodiless_kind.hpp).
-TEST(JoinFlowTest, SpectatorCamerasBelongToADeliberateWatchAlone) {
-    EXPECT_TRUE(usesSpectatorCameras(/*has_body=*/false, BodilessKind::k_watching));
-    EXPECT_FALSE(usesSpectatorCameras(/*has_body=*/false, BodilessKind::k_owed));
-    EXPECT_FALSE(usesSpectatorCameras(/*has_body=*/true, BodilessKind::k_watching))
-        << "a body makes the question moot";
-}
-
 TEST(JoinFlowTest, SpectatorCamerasCoverTheWholeBodyByKindGrid) {
     EXPECT_TRUE(usesSpectatorCameras(/*has_body=*/false, BodilessKind::k_watching));
     EXPECT_TRUE(usesSpectatorCameras(/*has_body=*/false, BodilessKind::k_waiting_turn))
@@ -267,7 +261,8 @@ TEST(JoinFlowTest, SpectatorCamerasCoverTheWholeBodyByKindGrid) {
     EXPECT_FALSE(usesSpectatorCameras(/*has_body=*/false, BodilessKind::k_owed));
     for (BodilessKind const kind :
          {BodilessKind::k_owed, BodilessKind::k_watching, BodilessKind::k_waiting_turn}) {
-        EXPECT_FALSE(usesSpectatorCameras(/*has_body=*/true, kind)) << int(kind);
+        EXPECT_FALSE(usesSpectatorCameras(/*has_body=*/true, kind))
+            << int(kind) << ": a body makes the question moot";
     }
 }
 

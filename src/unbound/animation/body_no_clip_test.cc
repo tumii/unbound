@@ -93,7 +93,6 @@ TEST(BodyNoClipTest, TheDrivenWalkersSweepTheSteadyGait) {
 }
 
 // ISSUE 26-09-29-13 Heavy large-arm root joint dips into chest box; no body test
-// ISSUE 26-10-05-06 Joint limits constants, helpers and smoke nits
 TEST(BodyNoClipTest, TheCoreMannequinNeverClipsItselfOverTheDrivenSetWithTheArmsAtRest) {
     for (suit::SuitType const suit : k_suits) {
         std::vector<DrivenMotion> const set =
@@ -115,45 +114,6 @@ TEST(BodyNoClipTest, TheCoreMannequinNeverClipsItselfOverTheDrivenSetWithTheArms
     }
 }
 
-int carriersOf(suit::SuitType suit, Category c) {
-    suit::WeaponCapacity const& cap = suit::describe(suit).capacity;
-    switch (c) {
-        case Category::k_side_arm:
-            return cap.sidearm;
-        case Category::k_small:
-            return cap.small;
-        case Category::k_medium:
-            return cap.medium;
-        case Category::k_large:
-            return cap.large;
-        default:
-            return 0;
-    }
-}
-
-struct Held {
-    weapon::WeaponType weapon;
-    Category carrier;
-    std::string name;
-};
-
-// The largest gun of every carrier class `suit` has, each on a carrier of its own class, then the
-// pistol on the side-arm carrier.
-std::vector<Held> heldGuns(suit::SuitType suit) {
-    std::vector<Held> guns;
-    for (Category const c :
-         {Category::k_side_arm, Category::k_small, Category::k_medium, Category::k_large}) {
-        if (carriersOf(suit, c) == 0) continue;
-        weapon::WeaponType const w = largestWeaponOf(c);
-        if (w == weapon::WeaponType::k_none) continue;
-        guns.push_back({w, c, std::string(weapon::name(w))});
-    }
-    if (carriersOf(suit, Category::k_side_arm) > 0) {
-        guns.push_back({weapon::WeaponType::k_pistol, Category::k_side_arm, "pistol"});
-    }
-    return guns;
-}
-
 bool armPart(BodyPartKind kind) {
     return kind == BodyPartKind::k_upper_arm || kind == BodyPartKind::k_elbow_joint ||
            kind == BodyPartKind::k_forearm || kind == BodyPartKind::k_hand;
@@ -165,11 +125,11 @@ bool armPart(BodyPartKind kind) {
 // measured, not asserted.
 TEST(BodyNoClipTest, NoArmClipsWithAHandHeldGunAndTheLargeSetIsMeasured) {
     for (suit::SuitType const suit : k_suits) {
-        for (Held const& gun : heldGuns(suit)) {
+        for (CarriedGun const& gun : largestCarriedGuns(suit)) {
             auto const [weapons, slot] = placedOn(suit, gun.weapon, gun.carrier);
             bool const hand_held = gun.carrier != Category::k_large;
             ASSERT_EQ(carrierClass(suit, weapons, slot), gun.carrier)
-                << suit::name(suit) << " " << gun.name;
+                << suit::name(suit) << " " << weapon::name(gun.weapon);
             std::vector<DrivenMotion> const set = drivenMotionSet(suit, weapons, slot);
             std::vector<double> worst(k_family_count, 0.0);
             std::vector<std::string> worst_where(k_family_count);
@@ -187,8 +147,8 @@ TEST(BodyNoClipTest, NoArmClipsWithAHandHeldGunAndTheLargeSetIsMeasured) {
                     if (hand_held && !heldArmRecordedDeviation(suit, gun.weapon, gun.carrier, d) &&
                         (armPart(parts.parts[o.first].kind) ||
                          armPart(parts.parts[o.second].kind))) {
-                        ADD_FAILURE() << suit::name(suit) << " " << gun.name << " " << d.label
-                                      << ": " << pairName(parts, o);
+                        ADD_FAILURE() << suit::name(suit) << " " << weapon::name(gun.weapon) << " "
+                                      << d.label << ": " << pairName(parts, o);
                     }
                     if (o.depth_mm > worst[f]) {
                         worst[f] = o.depth_mm;
@@ -200,9 +160,9 @@ TEST(BodyNoClipTest, NoArmClipsWithAHandHeldGunAndTheLargeSetIsMeasured) {
                 std::printf(
                     "[measured] A7 %s %s carrier %d %s: worst depth %.2f mm, %d poses "
                     "clip (%s)\n",
-                    std::string(suit::name(suit)).c_str(), gun.name.c_str(),
-                    static_cast<int>(gun.carrier), k_family_names[f], worst[f], clipped[f],
-                    worst_where[f].c_str());
+                    std::string(suit::name(suit)).c_str(),
+                    std::string(weapon::name(gun.weapon)).c_str(), static_cast<int>(gun.carrier),
+                    k_family_names[f], worst[f], clipped[f], worst_where[f].c_str());
                 EXPECT_TRUE(std::isfinite(worst[f]));
             }
         }

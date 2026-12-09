@@ -60,8 +60,7 @@ struct SkiSurface {
 ///   `solids` is the same set `step()` receives (`SolidSet{map, deployableSolids(...)}`: the map
 ///   structures first, then the deployables). Equals `skiSurfaceWithin` at
 ///   `k_ski_range`.
-/// \todo ISSUE 26-09-21-06 Document jump level, ski hover band and state.hpp nits
-/// \todo ISSUE 26-10-01-08 Ski remodel test gaps and nits
+/// \todo ISSUE 26-09-21-06 Ski hover band and downhill test
 [[nodiscard]] SkiSurface skiSurface(GameMap const& map, SolidSet solids, Vec3<Length> const& feet,
                                     Capsule const& volume, Vec3<double> const& up);
 
@@ -122,7 +121,13 @@ struct SkiSurface {
 ///   feet, so a half pipe whose wall curves into the floor only asks for the clearance the leaned
 ///   board itself needs. step() applies it only to a structure or region lock face: a terrain lock
 ///   face is exempt, because the face is the ground the board rides and a half pipe is not
-///   affected. Structures are not consulted. A map without terrain layers gives `+infinity`. Pure.
+///   affected. Structures are not consulted. A map without terrain layers gives `+infinity`.
+///   `E` depends only on `feet`, `normal` and `radius`: the presentation's lock body lean
+///   (animation/body_motion_drive.hpp `k_ski_lock_body_lean`, 6 degrees away from the face) moves
+///   the drawn sole about 150 to 190 mm toward the face, and the probe ignores that shift, so the
+///   drawn outer edge sits nearer the wall than `E`. On ground falling toward the face the ground
+///   under `E` is the higher one, so the result never exceeds the clearance under the drawn edge
+///   there (conservative). Pure.
 /// \todo ISSUE 26-10-01-07 Ski lock behaviour: heading slide, jump-off, edge cases
 [[nodiscard]] Length skiLockBoardClearance(GameMap const& map, Vec3<Length> const& feet,
                                            Vec3<double> const& normal, Length radius);

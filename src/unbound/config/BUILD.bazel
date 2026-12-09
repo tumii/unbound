@@ -20,6 +20,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":window_mode",
+        "//src/unbound/world:map_catalog",
         "//unbound/game:bot_limit",
         "//unbound/game:game_mode",
         "//unbound/game:offered_modes",
@@ -27,8 +28,8 @@ cc_library(
     ],
 )
 
-# The loadouts config domain <-> unbound/game/loadout.hpp bridge: config stays free of a physics
-# dependency, so the bridge sits beside it where serve and shell both reach it. Shared by both binaries (the
+# The loadouts config domain <-> unbound/game/loadout.hpp bridge: config stays free of a
+# dependency on unbound/game/loadout.hpp, so the bridge sits beside it where serve and shell both reach it. Shared by both binaries (the
 # dedicated server needs installLoadoutChoices too, to validate a hand-edited loadouts file).
 cc_library(
     name = "loadout_config",

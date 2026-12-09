@@ -8,3 +8,5 @@ No step in the build or the suite parses the inline `<script>` of the configure 
 Wanted: a hermetic parse of each embedded script at build or test time (for example a pinned JS parser as a Bazel tool, or the browser panel's own engine in a smoke), failing on a syntax error.
 
 Done when a syntax error in either page script fails `tools/run_tests.sh`.
+
+Decided (plan-sized): QuickJS as a hermetic `cc_binary` tool parses each embedded script.

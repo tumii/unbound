@@ -16,6 +16,7 @@
 
 #include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/flag.hpp"
+#include "src/unbound/physics/flag_step.hpp"
 #include "src/unbound/rules/awards.hpp"
 #include "src/unbound/rules/shootout.hpp"
 #include "src/unbound/rules/spot_report.hpp"
@@ -122,12 +123,8 @@ void GameServer::resetWorld(GameMap map, WorldState initial) {
 
 void GameServer::resetFlags() {
     m_world.flags = seededFlags(m_map, m_match.rules);
-    // ISSUE 26-11-03-19 flag arm release written twice (also physics/flag_step.cpp).
     for (PlayerState& agent : m_world.agents) {
-        if (agent.live.arm.item != ArmItem::k_flag) continue;
-        agent.live.arm.item = armItemForWeapon(agent.spawn.arm_weapon);
-        agent.live.arm.items_ready = 0;
-        agent.live.arm.refill_remaining_ns = 0 * ns;
+        if (agent.live.arm.item == ArmItem::k_flag) releaseFlagArm(agent);
     }
 }
 
@@ -799,8 +796,8 @@ void GameServer::queueControls(std::uint64_t agent_id, PlayerControls controls) 
     std::int64_t const tag_ns = toNanos(controls.tick);
     if (tag_ns <= toNanos(m_world.tick)) {
         // That tick has already been produced -- applying them now would place the controls at
-        // a different tick than the client predicted with them.
-        ++m_late_controls_dropped;
+        // a different tick than the client predicted with them. A coast on that tick was
+        // counted when it was produced (authoredInput).
         return;
     }
     auto& queue = m_queued_controls[agent_id];
@@ -874,18 +871,21 @@ void GameServer::queueActions(std::uint64_t agent_id, std::vector<AgentAction> a
 }
 
 AgentInput GameServer::authoredInput(std::uint64_t agent_id, std::int64_t produced_ns) {
+    bool tagged = false;
     auto const controls_it = m_queued_controls.find(agent_id);
     if (controls_it != m_queued_controls.end()) {
         auto& queue = controls_it->second;
         while (!queue.empty() && queue.begin()->first < produced_ns) {
             queue.erase(queue.begin());
-            ++m_late_controls_dropped;
         }
         if (!queue.empty() && queue.begin()->first == produced_ns) {
             m_controls[agent_id] = queue.begin()->second;
             queue.erase(queue.begin());
+            tagged = true;
         }
     }
+    // No controls tagged for this tick: the agent coasts, an input that was never applied.
+    if (!tagged) ++m_late_controls_dropped;
     auto const applied_it = m_controls.find(agent_id);
     PlayerControls const controls =
         applied_it != m_controls.end() ? applied_it->second : PlayerControls{};
@@ -951,9 +951,11 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
     m_presentation = foldWorldPresentation(m_presentation, m_world, next, events);
     collectSpotLines(next);
     if (m_match.phase == MatchPhase::k_live && m_match.rules.kind != ModeKind::k_roam) {
-        std::map<std::uint64_t, PlayerRole> roles;
-        for (auto const& [id, record] : m_roles) roles[id] = record.role;
         bool const with_roles = modeHasRoles(m_match.rules.kind);
+        std::map<std::uint64_t, PlayerRole> roles;
+        if (with_roles) {
+            for (auto const& [id, record] : m_roles) roles[id] = record.role;
+        }
         m_flag_denials = findFlagDenials(m_map, m_world, next, events, m_match);
         foldMatchStatsStep(m_match_stats,
                            StatsStepInputs{m_world, next, events, m_match,
@@ -1097,6 +1099,7 @@ void GameServer::foldMatchStatsRows(std::uint64_t into, std::uint64_t from) {
     }
 }
 
+/// \todo ISSUE 26-11-17-11 Role scoring doc leftovers
 std::int64_t GameServer::scoreboardScore(std::uint64_t agent_id) const {
     if (m_match.rules.team_count == 0 && m_match.rules.scoring == ScoringKind::k_kills) {
         auto const it = m_match.agent_kills.find(agent_id);

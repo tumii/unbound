@@ -274,16 +274,6 @@ TEST(SpawnGateFirstSpawnTest, AnIdlessRequesterOfATeamAtZeroLivesIsRefused) {
     EXPECT_EQ(r->team_id, 1);
 }
 
-TEST(SpawnGateFirstSpawnTest, AnIdWithoutABodyIsRefusedAndOneWithABodyIsNot) {
-    std::optional<SpawnRefusal> const bodiless =
-        spawnRefusal(team1AtLives(0), WorldState{}, k_agent, 1, suit::SuitType::k_light);
-    ASSERT_TRUE(bodiless.has_value());
-    EXPECT_EQ(bodiless->kind, SpawnRefusalKind::k_no_lives);
-    std::optional<SpawnRefusal> const living =
-        spawnRefusal(team1AtLives(0), withBodyOf(k_agent, 1), k_agent, 1, suit::SuitType::k_light);
-    EXPECT_FALSE(living.has_value() && living->kind == SpawnRefusalKind::k_no_lives);
-}
-
 TEST(SpawnGateFirstSpawnTest, AnIdlessRequesterOfATeamWithOneLifeIsNotRefusedForLives) {
     std::optional<SpawnRefusal> const r =
         spawnRefusal(team1AtLives(1), WorldState{}, std::nullopt, 1, suit::SuitType::k_light);

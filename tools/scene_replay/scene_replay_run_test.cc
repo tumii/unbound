@@ -116,7 +116,7 @@ std::vector<std::byte> readBytes(std::filesystem::path const& path) {
 
 // One run, with the documented map and config preconditions.
 SceneReplayResult run(SceneReplayArgs const& args, std::string const& dir_name) {
-    app::installLoadoutChoices();
+    installLoadoutChoices();
     GameMap const map = resolveSceneMap(args.script.map_name);
     GameConfig const config = loadSceneConfig(args.script);
     return runSceneReplay(args, map, config, freshDir(dir_name), {});
@@ -440,7 +440,7 @@ TEST(RunSceneReplay, StagingRecordsNoChatLineOrMatchEvent) {
 TEST(RunSceneReplay, StagedArmorIsExactAndEnergyAtLeastStagedInTheFirstWorld) {
     SceneReplayArgs const full_args = parsed(stagedArgs(ModeKind::k_ctf, {}));
     GameMap const map = resolveSceneMap(full_args.script.map_name);
-    app::installLoadoutChoices();
+    installLoadoutChoices();
     GameConfig const config = loadSceneConfig(full_args.script);
     SceneSetup const full = buildSceneSetup(full_args.script, map, config);
 
@@ -814,7 +814,7 @@ struct RouteRunOut {
 };
 
 RouteRunOut runRouteScene(Args const& extra, std::string const& dir_name) {
-    app::installLoadoutChoices();
+    installLoadoutChoices();
     GameMap const map = resolveSceneMap(std::string(k_route_map));
     route::Route const r = handRoute(map);
     SceneReplayArgs args = parsed(with({"--out", "route.ubreplay", "--map", k_route_map, "--mode",

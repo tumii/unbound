@@ -16,6 +16,7 @@
 #include "src/unbound/route/route_file.hpp"
 #include "src/unbound/route/route_follow.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
+#include "src/unbound/world/map_catalog.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "tools/route_replay/route_replay.hpp"
 
@@ -64,7 +65,7 @@ int run(int argc, char** argv) {
 
     GameMap map;
     try {
-        map = loadMap("maps/" + route.map_name + ".ubdmap");
+        map = loadMap("maps/" + route.map_name + std::string(k_map_file_extension));
     } catch (std::exception const& e) {
         std::cerr << "route_replay: cannot load map '" << route.map_name << "': " << e.what()
                   << "\n";

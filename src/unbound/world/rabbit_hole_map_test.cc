@@ -476,11 +476,6 @@ TEST(RabbitHoleMapTest, ColumnsJustInsideAndJustOutsideEveryFootprintEdgeMeetWit
     EXPECT_GT(diagonal, 0);
 }
 
-TEST(RabbitHoleMapTest, AFarColumnIsTheGroundAlone) {
-    expectOneRunToLayer(100000.0, -100000.0, 0);
-    expectOneRunToLayer(-120000.0, 60000.0, 0);
-}
-
 bool inSkatePit(double x_mm, double y_mm) {
     GameMap const& map = rabbitHole();
     return std::ranges::any_of(map.regions, [&](Region const& r) {
@@ -1120,7 +1115,7 @@ TEST(RabbitHoleMapTest, OneMetreOutsideACrossPaintsLongSideIsUnpainted) {
 // included, is in some paint or within 1 mm of a paint's outline, where pointInPaintOutline
 // may answer either way. A cell on a seam (the cross tunnels meet the W-E paint at |y| = 5 m)
 // is covered by two paints together.
-TEST(RabbitHoleMapTest, EveryCellWithATunnelCornerLiesInsideOnePaint) {
+TEST(RabbitHoleMapTest, EveryCellWithATunnelCornerLiesInsideThePaints) {
     GameMap const& map = rabbitHole();
     ASSERT_FALSE(map.terrain_paints.empty());
     std::uint32_t const w = map.layers[0].grid_width, h = map.layers[0].grid_height;

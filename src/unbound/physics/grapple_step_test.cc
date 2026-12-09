@@ -19,9 +19,11 @@
 #include "src/unbound/physics/flag_step.hpp"
 #include "src/unbound/physics/solid_set.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/testing/agent_fixtures.hpp"
 #include "src/unbound/testing/structure_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/grapple.hpp"
@@ -49,16 +51,6 @@
 // property under test is the FORMULA that uses it, not the number itself.
 namespace unbound {
 namespace {
-
-// A default-constructed agent with the Light suit's own energy/armor maxima and a full arm pouch
-// -- what a spawn factory gives a fresh body (PlayerState itself defaults all three to 0).
-PlayerState freshAgent() {
-    PlayerState state;
-    state.live.vitals.energy = suit::describe(state.spawn.suit_type).energy;
-    state.live.vitals.armor = suit::describe(state.spawn.suit_type).armor;
-    state.live.arm.items_ready = suit::describe(state.spawn.suit_type).grenades;
-    return state;
-}
 
 using namespace mp_units::si::unit_symbols;
 
@@ -178,19 +170,38 @@ TEST(GrappleMaxLengthTest, ZeroRestUsesTheMinimumStretch) {
                          grappleMaxLength(0.0 * m), 1e-6 * mm);
 }
 
-// 3 m rest: 20% = 0.6 m, under the 1 m floor -- max = 3 + 1 = 4 m.
+namespace {
+
+// The rest length where the percentage stretch equals the floor: min_stretch / stretch_ratio.
+Length grappleCrossoverRest() {
+    weapon::Grapple const* const g = extension<weapon::Grapple>(weapon::WeaponType::k_grapple);
+    return Length{g->min_stretch / g->stretch_ratio};
+}
+
+}  // namespace
+
+// Below the crossover the percentage is under the floor: max = rest + min_stretch.
 TEST(GrappleMaxLengthTest, SmallRestUsesTheAbsoluteFloorNotThePercentage) {
-    EXPECT_QUANTITY_NEAR(4.0 * m, grappleMaxLength(3.0 * m), 1e-6 * m);
+    Length const min_stretch =
+        extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->min_stretch;
+    Length const rest = 0.5 * grappleCrossoverRest();
+    EXPECT_QUANTITY_NEAR(rest + min_stretch, grappleMaxLength(rest), 1e-6 * m);
 }
 
-// 20 m rest: 20% = 4 m, over the 1 m floor -- max = 24 m.
+// Above the crossover the percentage is over the floor: max = rest * (1 + stretch_ratio).
 TEST(GrappleMaxLengthTest, LargeRestUsesThePercentageNotTheFloor) {
-    EXPECT_QUANTITY_NEAR(24.0 * m, grappleMaxLength(20.0 * m), 1e-6 * m);
+    double const ratio = extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->stretch_ratio;
+    Length const rest = 2.0 * grappleCrossoverRest();
+    EXPECT_QUANTITY_NEAR(rest * (1.0 + ratio), grappleMaxLength(rest), 1e-6 * m);
 }
 
-// 5 m rest: 20% == 1 m == the floor exactly -- max = 6 m, the boundary.
-TEST(GrappleMaxLengthTest, FiveMetreRestIsTheExactBoundaryWhereBothTermsAgree) {
-    EXPECT_QUANTITY_NEAR(6.0 * m, grappleMaxLength(5.0 * m), 1e-6 * m);
+// At the crossover both terms agree: max = rest + min_stretch = rest * (1 + stretch_ratio).
+TEST(GrappleMaxLengthTest, TheCrossoverRestIsTheExactBoundaryWhereBothTermsAgree) {
+    weapon::Grapple const* const g = extension<weapon::Grapple>(weapon::WeaponType::k_grapple);
+    Length const rest = grappleCrossoverRest();
+    Length const min_stretch = g->min_stretch;
+    EXPECT_QUANTITY_NEAR(rest + min_stretch, grappleMaxLength(rest), 1e-6 * m);
+    EXPECT_QUANTITY_NEAR(rest * (1.0 + g->stretch_ratio), grappleMaxLength(rest), 1e-6 * m);
 }
 
 TEST(GrappleMaxLengthTest, AlwaysStrictlyGreaterThanRest) {
@@ -789,6 +800,25 @@ StructurePrimitive ringAt(double cx, double cz) {
     return r;
 }
 
+// A closed pipe ring revolved a half turn about the vertical axis through (cx, cy): its
+// cross-section at revolution angle pi/2 is centred on (cx, cy + 3000, cz).
+StructurePrimitive bendAt(double cx, double cy, double cz) {
+    StructurePrimitive b = ringAt(cx, cz);
+    b.kind = StructureKind::k_bend;
+    b.center_y_mm = cy;
+    b.length_mm = 0.0;
+    b.bend_radius_mm = 3000.0;
+    b.bend_rad = std::numbers::pi;
+    return b;
+}
+
+// A cylinder of `radius` spanning z = [bottom, top].
+StructurePrimitive floatingPoleAt(double cx, double cy, double bottom, double top, double radius) {
+    StructurePrimitive p = poleAt(cx, cy, (top - bottom) / 2.0, radius);
+    p.center_z_mm = (top + bottom) / 2.0;
+    return p;
+}
+
 // A rope whose far end is immovable and on no map structure (k_world with an out-of-range id).
 AgentGrapple fixedRope() {
     AgentGrapple g;
@@ -1084,6 +1114,66 @@ TEST(UpdateRopePivotsTest, APipeBetweenTheEndsBendsAtAPoint) {
     EXPECT_QUANTITY_EQ(pv.far_point.z, pv.owner_point.z);
 }
 
+TEST(UpdateRopePivotsTest, APipeBendBetweenTheEndsBendsAtAPoint) {
+    GameMap const map = flatMapWith({bendAt(5000.0, -3000.0, 3000.0)});
+    AgentGrapple g = fixedRope();
+    ASSERT_EQ(update(&g, mmVec(5000, -2500, 3000), mmVec(5000, 4000, 3000), map),
+              RopeUpdate::k_intact);
+    ASSERT_GE(g.pivot_count, 1);
+    RopePivot const& pv = g.pivots[0];
+    EXPECT_EQ(pv.kind, RopePivotKind::k_point);
+    EXPECT_EQ(pv.structure, 0);
+    EXPECT_EQ(pv.winding, 0);
+    EXPECT_EQ(pv.wrapped_urad, 0);
+}
+
+TEST(UpdateRopePivotsTest, ARopeOverAFrustumsTopRimBendsAtAPoint) {
+    GameMap const map = flatMapWith({floatingPoleAt(5000.0, 0.0, 4000.0, 6000.0, 300.0)});
+    AgentGrapple g = fixedRope();
+    ASSERT_EQ(update(&g, mmVec(0, 0, 5995), mmVec(10'000, 0, 5995), map), RopeUpdate::k_intact);
+    ASSERT_GE(g.pivot_count, 1);
+    EXPECT_EQ(g.pivots[0].kind, RopePivotKind::k_point);
+    EXPECT_EQ(g.pivots[0].structure, 0);
+}
+
+TEST(UpdateRopePivotsTest, ARopeUnderAFrustumsBottomRimBendsAtAPoint) {
+    GameMap const map = flatMapWith({floatingPoleAt(5000.0, 0.0, 4000.0, 6000.0, 300.0)});
+    AgentGrapple g = fixedRope();
+    ASSERT_EQ(update(&g, mmVec(0, 0, 4005), mmVec(10'000, 0, 4005), map), RopeUpdate::k_intact);
+    ASSERT_GE(g.pivot_count, 1);
+    EXPECT_EQ(g.pivots[0].kind, RopePivotKind::k_point);
+    EXPECT_EQ(g.pivots[0].structure, 0);
+}
+
+TEST(UpdateRopePivotsTest, EachLapRoundAPoleWindsTwoPiTimesPoleAndRopeRadiusMoreRope) {
+    double const pole_radius = 300.0;
+    GameMap const map = flatMapWith({poleAt(0.0, 0.0, 3000.0, pole_radius)});
+    AgentGrapple g = fixedRope();
+    Vec3<Length> const far = mmVec(0, 8000, 1500);
+    double const orbit = 2500.0;
+    int const ticks_per_lap = 360;
+    auto const owner_at = [&](int t) {
+        double const theta = 2.0 * std::numbers::pi * t / ticks_per_lap;
+        return mmVec(orbit * std::cos(theta), orbit * std::sin(theta), 1500.0);
+    };
+    auto const path_length = [&](int t) {
+        return ropePath(g, mmDoubles(owner_at(t)), mmDoubles(far), map.structures).length_mm;
+    };
+    int t = 0;
+    for (; g.pivot_count == 0 && t < ticks_per_lap; ++t) {
+        ASSERT_EQ(update(&g, owner_at(t), far, map), RopeUpdate::k_intact) << "tick " << t;
+    }
+    ASSERT_EQ(g.pivot_count, 1) << "the rope never wrapped the pole";
+    int const first = t - 1;
+    double const length_at_first = path_length(first);
+    for (; t <= first + ticks_per_lap; ++t) {
+        ASSERT_EQ(update(&g, owner_at(t), far, map), RopeUpdate::k_intact) << "tick " << t;
+    }
+    double const rope_radius = grappleRow().rope_radius.numerical_value_in(mm);
+    EXPECT_NEAR(path_length(first + ticks_per_lap) - length_at_first,
+                2.0 * std::numbers::pi * (pole_radius + rope_radius), 10.0);
+}
+
 TEST(UpdateRopePivotsTest, AStraightenedRopeDropsItsPivot) {
     GameMap const map = flatMapWith({poleAt(0.0, 0.0, 3000.0, 300.0)});
     AgentGrapple g = fixedRope();
@@ -1167,6 +1257,28 @@ TEST(UpdateRopePivotsTest, AnAnchorOnABoxTopWithTheOwnerBelowTheFaceAppendsAnEdg
     EXPECT_EQ(g.pivots[0].structure, 0);
 }
 
+TEST(UpdateRopePivotsTest, AnAnchorOnACapsuleSideWithTheOwnerBehindTheFaceAppendsARoundPivot) {
+    StructurePrimitive capsule;
+    capsule.kind = StructureKind::k_capsule;
+    capsule.center_x_mm = 5000.0;
+    capsule.center_z_mm = 2000.0;
+    capsule.radius_mm = 1000.0;
+    capsule.half_z_mm = 1500.0;
+    GameMap const map = flatMapWith({capsule});
+    double const hook_r =
+        weapon::describe(weapon::ProjectileType::k_grapple_hook).radius.numerical_value_in(mm);
+    AgentGrapple g = fixedRope();
+    g.target_id = 0;
+    // Anchor on the upright capsule's -x side at mid-height; the owner stands beyond its +x side,
+    // so the owner leg (rule 3) skips the anchor's own capsule and only rule 5 can wrap it.
+    ASSERT_EQ(update(&g, mmVec(7000, 3000, 2000), mmVec(4000 - hook_r, 0, 2000), map),
+              RopeUpdate::k_intact);
+    ASSERT_EQ(g.pivot_count, 1);
+    EXPECT_EQ(g.pivots[0].kind, RopePivotKind::k_round);
+    EXPECT_EQ(g.pivots[0].structure, 0);
+    EXPECT_EQ(g.pivots[0].feature, 0);
+}
+
 TEST(UpdateRopePivotsTest, AnAnchorOnAPipeWithTheRopeEnteringItSnaps) {
     GameMap const map = flatMapWith({ringAt(5000.0, 3000.0)});
     double const hook_r =
@@ -1192,6 +1304,35 @@ TEST(UpdateRopePivotsTest, AFlyingHookPassingAPoleAppendsAFarLegPivotAtTheBack) 
     EXPECT_EQ(g.pivots[0].structure, 0);
     EXPECT_EQ(g.pivots[1].kind, RopePivotKind::k_round);
     EXPECT_EQ(g.pivots[1].structure, 1);
+}
+
+// --- grappleOwnerEnd ---
+
+TEST(GrappleOwnerEndTest, UnderThePlaneASteepAimBehindTheViewDiffersFromTheUnclampedMuzzle) {
+    PlayerState owner = makeGrapplerAt(1, 0.0, 0.0, 0.0);
+    Vec3<double> const eye = mmDoubles(eyePoint(owner));
+    owner.live.look.aim_target = pointAt(eye.x - 100.0, eye.y, eye.z + 3000.0);
+    Slice const plane{};
+    Vec3<double> const clamped = mmDoubles(grappleOwnerEnd(owner, plane));
+    Vec3<double> const muzzle =
+        mmDoubles(grappleMuzzlePoint(owner, weaponAimOf(owner, plane).frame));
+    EXPECT_DOUBLE_EQ(clamped.x, muzzle.x);
+    EXPECT_DOUBLE_EQ(clamped.y, muzzle.y);
+    EXPECT_DOUBLE_EQ(clamped.z, muzzle.z);
+    Vec3<double> const unclamped = mmDoubles(grappleOwnerEnd(owner, std::nullopt));
+    EXPECT_GT(magnitude(clamped - unclamped), 10.0)
+        << "the plane keeps the steep heading behind the view, the free heading turns to the view";
+}
+
+TEST(GrappleOwnerEndTest, ASteepAimAlongTheViewIsTheSameWithAndWithoutThePlane) {
+    PlayerState owner = makeGrapplerAt(1, 0.0, 0.0, 0.0);
+    Vec3<double> const eye = mmDoubles(eyePoint(owner));
+    owner.live.look.aim_target = pointAt(eye.x + 100.0, eye.y, eye.z + 3000.0);
+    Vec3<double> const clamped = mmDoubles(grappleOwnerEnd(owner, Slice{}));
+    Vec3<double> const unclamped = mmDoubles(grappleOwnerEnd(owner, std::nullopt));
+    EXPECT_NEAR(clamped.x, unclamped.x, 1e-6);
+    EXPECT_NEAR(clamped.y, unclamped.y, 1e-6);
+    EXPECT_NEAR(clamped.z, unclamped.z, 1e-6);
 }
 
 // --- advanceGrappleHook ---

@@ -67,10 +67,10 @@ TEST(ArmFireCooldownNsTest, WeaponIsZero) {
 }
 
 TEST(ArmUsesThrowKeyTest, FalseOnlyForWeaponTrueForEveryOtherItem) {
-    EXPECT_FALSE(armUsesThrowKey(ArmItem::k_weapon));
-    EXPECT_TRUE(armUsesThrowKey(ArmItem::k_grenade));
-    EXPECT_TRUE(armUsesThrowKey(ArmItem::k_protector_turret));
-    EXPECT_TRUE(armUsesThrowKey(ArmItem::k_grapple));
+    for (std::size_t i = 0; i < k_arm_item_count; ++i) {
+        auto const item = static_cast<ArmItem>(i);
+        EXPECT_EQ(armUsesThrowKey(item), item != ArmItem::k_weapon) << i;
+    }
 }
 
 TEST(ArmCapacityTest, WeaponAndGrappleShareTheGrenadePouchSizeLadder) {
@@ -79,6 +79,14 @@ TEST(ArmCapacityTest, WeaponAndGrappleShareTheGrenadePouchSizeLadder) {
         EXPECT_EQ(armCapacity(suit, ArmItem::k_weapon), suit::describe(suit).grenades)
             << static_cast<int>(suit);
         EXPECT_EQ(armCapacity(suit, ArmItem::k_grapple), suit::describe(suit).grenades)
+            << static_cast<int>(suit);
+    }
+}
+
+TEST(ArmCapacityTest, AGrenadePouchHoldsTheSuitsGrenades) {
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        EXPECT_EQ(armCapacity(suit, ArmItem::k_grenade), suit::describe(suit).grenades)
             << static_cast<int>(suit);
     }
 }
@@ -92,7 +100,7 @@ TEST(ArmReloadNsTest, WeaponAndGrappleShareTheirOwnDedicatedReload) {
 }
 
 // --- the flag's own six-table row (armCapacity/armReloadNs/armSpinupNs/
-// armFireCooldownNs/armPlaces/armCarriesMines/armUsesThrowKey) ---
+// armFireCooldownNs/armPlaces/armCarriesMines) ---
 
 TEST(ArmCapacityTest, FlagCapacityIsExactlyOneOnEverySuit) {
     for (suit::SuitType const suit :
@@ -108,10 +116,6 @@ TEST(ArmSpinupNsTest, FlagSharesTheGrenadeAndProtectorsSpinup) {
 TEST(ArmFireCooldownNsTest, FlagSharesTheArmThrowsOwnFireCooldownLikeGrenadeAndProtector) {
     EXPECT_EQ(armFireCooldownNs(ArmItem::k_flag),
               weapon::describe(weapon::k_default_arm_throw).cooldown);
-}
-
-TEST(ArmUsesThrowKeyTest, FlagUsesTheThrowKeyLikeEveryNonWeaponItem) {
-    EXPECT_TRUE(armUsesThrowKey(ArmItem::k_flag));
 }
 
 TEST(ArmPlacesTest, FlagNeverPlacesRegardlessOfTheCarriedGrenadeChassis) {
@@ -163,6 +167,11 @@ TEST(ArmCarriesMinesTest, FalseForEveryNonGrenadeItemEvenWithAMineChassis) {
     EXPECT_FALSE(armCarriesMines(ArmItem::k_protector_turret, mine_spec));
     EXPECT_FALSE(armCarriesMines(ArmItem::k_weapon, mine_spec));
     EXPECT_FALSE(armCarriesMines(ArmItem::k_grapple, mine_spec));
+}
+
+TEST(ArmCarriesMinesTest, AGrenadeItemWithTheProtectorNeitherPlacesNorCarriesMines) {
+    EXPECT_FALSE(armPlaces(ArmItem::k_grenade, weapon::WeaponType::k_protector));
+    EXPECT_FALSE(armCarriesMines(ArmItem::k_grenade, weapon::WeaponType::k_protector));
 }
 
 // The payload never matters, only the chassis.
@@ -219,10 +228,6 @@ TEST(ArmSpinupNsTest, TheMarkerSpinsUpLikeTheProtector) {
     EXPECT_EQ(armSpinupNs(ArmItem::k_marker_turret), armSpinupNs(ArmItem::k_protector_turret));
     EXPECT_EQ(armFireCooldownNs(ArmItem::k_marker_turret),
               armFireCooldownNs(ArmItem::k_protector_turret));
-}
-
-TEST(ArmUsesThrowKeyTest, TheMarkerUsesTheThrowKey) {
-    EXPECT_TRUE(armUsesThrowKey(ArmItem::k_marker_turret));
 }
 
 TEST(ArmItemNameTest, TheMarkerIsNamedMarker) {
@@ -321,9 +326,7 @@ TEST(CarriedArmPouchTest, ChangeToASmallerCapacityClampsToFull) {
     EXPECT_EQ(got, (ArmPouch{marker_cap, 0 * ns}));
 }
 
-// ISSUE 26-09-29-14 Pouch Doxygen, test gaps and ArmPouch placement
-TEST(CarriedArmPouchTest, ChangeToALargerCapacityKeepsTheCountAndTheRunningRefill) {
-    ASSERT_GT(grenadeCap(), armCapacity(k_pouch_suit, ArmItem::k_marker_turret));
+TEST(CarriedArmPouchTest, DeadShorterThanTheRunningRefillKeepsTheCountAndTheRestOfTheRefill) {
     NanosecondI64 const left = grenadeReload() / 2;
     ArmPouch const got =
         carriedArmPouch(ArmPouch{1, left}, left / 2, k_pouch_suit, ArmItem::k_grenade);

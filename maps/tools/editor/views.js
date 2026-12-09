@@ -556,7 +556,9 @@
     return handles;
   }
 
-  function drawSelection(ctx, view, model, selection) {
+  /** \brief The selection's AABB rect and drag handles; the vertex handle at
+   *   `selectedVertexIndex` (the point Delete removes; null for none) is drawn larger and white. */
+  function drawSelection(ctx, view, model, selection, selectedVertexIndex) {
     var aabb = selectionAabb(model, selection);
     if (!aabb) return;
     var min = worldToScreen(view, aabb.minX, aabb.minY);
@@ -577,6 +579,11 @@
         ctx.beginPath();
         ctx.arc(s[0], s[1], 4, 0, Math.PI * 2);
         ctx.fill();
+      } else if (handle.role === "vertex" && handle.index === selectedVertexIndex) {
+        var grabbedSize = 10;
+        ctx.fillStyle = "rgb(255,255,255)";
+        ctx.fillRect(s[0] - grabbedSize / 2, s[1] - grabbedSize / 2, grabbedSize, grabbedSize);
+        ctx.fillStyle = "rgb(255,220,0)";
       } else {
         ctx.fillRect(s[0] - handleSize / 2, s[1] - handleSize / 2, handleSize, handleSize);
       }
@@ -676,7 +683,7 @@
   /** \brief Renders the plan view: terrain shading of the active layer, play bounds, regions,
    *   capture zones, spawn zones, structures, features, objectives, the observer crosshair, the current
    *   selection, the in-progress draft (polygon/rectangle/wall) and the brush cursor, in that draw
-   *   order. `ui` carries {selection, pointerWorldMm, brushRadiusCells, brushActive, polygonDraft,
+   *   order. `ui` carries {selection, selectedVertexIndex, pointerWorldMm, brushRadiusCells, brushActive, polygonDraft,
    *   rectDraft, wallDraft}. */
   function drawPlan(ctx, view, model, ui) {
     ctx.clearRect(0, 0, view.width, view.height);
@@ -691,7 +698,7 @@
     drawFeatures(ctx, view, model);
     drawObjectives(ctx, view, model);
     drawObserver(ctx, view, model);
-    drawSelection(ctx, view, model, ui.selection);
+    drawSelection(ctx, view, model, ui.selection, ui.selectedVertexIndex);
     drawPolygonDraft(ctx, view, ui.polygonDraft, ui.pointerWorldMm);
     drawRectDraft(ctx, view, ui.rectDraft);
     drawWallDraft(ctx, view, ui.wallDraft, ui.pointerWorldMm);
@@ -773,6 +780,7 @@
     ctx.restore();
   }
 
+  // ISSUE 26-10-11-08 Tapered box: untested paths and small leftovers
   function drawSectionObjects(ctx, view, model, axis, atMm, selection) {
     var terrainAt = function (x, y) { return Editor.model.heightMmAt(model.layers[0], model.cellSizeMm, x, y); };
     var terrainAtLayer = function (layerIndex, x, y) {

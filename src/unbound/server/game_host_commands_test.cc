@@ -40,9 +40,11 @@
 namespace unbound {
 namespace {
 
+constexpr std::int64_t k_second_ns = 1'000'000'000;
+
 /// \brief Ticks `host` through a held map switch, so a queued ChangeMapCommand is released.
 void runOutMapSwitchHold(GameHost& host) {
-    for (std::int64_t t = 0; t < k_map_switch_hold_s * 1'000'000'000LL / k_physics_tick_ns; ++t) {
+    for (std::int64_t t = 0; t < k_map_switch_hold_s * k_second_ns / k_physics_tick_ns; ++t) {
         host.tick();
     }
 }
@@ -860,13 +862,23 @@ TEST(GameHostReadyTest, TheTallyNamesBothTeamsInAscendingOrder) {
     EXPECT_TRUE(heard(w.a, w.rig.player(w.b.agent_id)->name + " is ready (" + text + ")"));
 }
 
-// ISSUE 26-11-03-16 Ready gate test leftovers
+// A warmup as long as the ready countdown goes live once the countdown a forced ready starts runs
+// out; the budget covers that countdown with a margin.
+int const k_ready_live_budget_ticks =
+    static_cast<int>(k_ready_countdown_s * k_second_ns / k_physics_tick_ns) + 20;
+
 TEST(GameHostReadyTest, ToggleReadyOutsideWarmupIsRefusedPrivately) {
-    WarmupRig w(0);
-    for (int t = 0; t < 20 && w.rig.host.match().phase != MatchPhase::k_live; ++t) {
+    WarmupRig w(static_cast<std::uint32_t>(k_ready_countdown_s));
+    ASSERT_EQ(w.rig.host.match().phase, MatchPhase::k_warmup);
+    w.rig.host.forceReady(w.b.agent_id);
+    for (int t = 0; t < k_ready_live_budget_ticks && w.rig.host.match().phase != MatchPhase::k_live;
+         ++t) {
         w.rig.pump(w.both);
     }
     ASSERT_EQ(w.rig.host.match().phase, MatchPhase::k_live);
+    w.rig.pump(w.both, 4);
+    w.a.chat.clear();
+    w.b.chat.clear();
     (void)w.rig.host.takeLocalChat();
 
     w.rig.host.toggleReady(w.a.agent_id);
@@ -905,11 +917,17 @@ TEST(GameHostReadyTest, ForceReadyInWarmupPassesTheReadyAndIsAnnounced) {
 }
 
 TEST(GameHostReadyTest, ForceReadyWhenLiveIsRefusedPrivately) {
-    WarmupRig w(0);
-    for (int t = 0; t < 20 && w.rig.host.match().phase != MatchPhase::k_live; ++t) {
+    WarmupRig w(static_cast<std::uint32_t>(k_ready_countdown_s));
+    ASSERT_EQ(w.rig.host.match().phase, MatchPhase::k_warmup);
+    w.rig.host.forceReady(w.b.agent_id);
+    for (int t = 0; t < k_ready_live_budget_ticks && w.rig.host.match().phase != MatchPhase::k_live;
+         ++t) {
         w.rig.pump(w.both);
     }
     ASSERT_EQ(w.rig.host.match().phase, MatchPhase::k_live);
+    w.rig.pump(w.both, 4);
+    w.a.chat.clear();
+    w.b.chat.clear();
     std::string const announced = w.rig.player(w.a.agent_id)->name + " forced ready";
 
     w.rig.host.forceReady(w.a.agent_id);
@@ -975,8 +993,9 @@ struct VoteRig {
 
     std::string name(std::uint64_t id) const { return rig.player(id)->name; }
 
-    // A joiner's next line only after its chat cooldown window has fully lapsed.
-    // ISSUE 26-12-06-08 the vote test rig still waits out the chat cooldown before every command
+    // A joiner's next rated (non-command) line only after its chat cooldown window has fully
+    // lapsed; command lines neither wait for nor advance the cooldown, so they go out through
+    // rig.say directly.
     void sayLater(Peer& peer, std::string const& text) {
         rig.pump(peers, static_cast<int>(2 * k_chat_base_cooldown_ns / k_physics_tick_ns) + 1);
         rig.say(peer, peers, text);
@@ -1043,7 +1062,7 @@ TEST(GameHostVoteTest, TwoNoBallotsFailItAtOnce) {
     EXPECT_TRUE(v.rig.host.voteRunning()) << "one no still leaves a second yes reachable";
     EXPECT_TRUE(heard(v.b, v.name(k_ego_agent_id) + " votes no: 1/2 yes, 1 no"));
 
-    v.sayLater(v.b, "/no");
+    v.rig.say(v.b, v.peers, "/no");
     EXPECT_FALSE(v.rig.host.voteRunning());
     EXPECT_TRUE(v.rig.host.takePendingCommands().empty());
     EXPECT_TRUE(heard(v.a, "vote failed: " + question));
@@ -1098,7 +1117,7 @@ TEST(GameHostVoteTest, ASecondCallIsRefusedPrivatelyAndLeavesTheRunningVote) {
     EXPECT_TRUE(v.rig.host.voteRunning());
     EXPECT_TRUE(v.rig.host.takePendingCommands().empty());
 
-    v.sayLater(v.b, "/y");
+    v.rig.say(v.b, v.peers, "/y");
     runOutMapSwitchHold(v.rig.host);
     std::vector<PendingCommand> const pending = v.rig.host.takePendingCommands();
     ASSERT_EQ(pending.size(), 1u);
@@ -1145,7 +1164,7 @@ TEST(GameHostVoteTest, ALeaversBallotStopsCountingAndNeededShrinks) {
 
     // Four humans: needed 3.
     v.rig.say(v.a, all, "/vote map cave");
-    v.sayLater(v.b, "/y");
+    v.rig.say(v.b, v.peers, "/y");
     ASSERT_TRUE(v.rig.host.voteRunning()) << "2 of 4 passed";
 
     // bravo leaves: three humans, needed 2, and only alpha's yes still counts.
@@ -1172,7 +1191,7 @@ TEST(GameHostVoteTest, SmokeAJoinersMapVotePassesOnTheSecondYes) {
     ASSERT_TRUE(v.rig.host.voteRunning());
     EXPECT_TRUE(v.rig.host.takePendingCommands().empty());
 
-    v.sayLater(v.b, "/y");
+    v.rig.say(v.b, v.peers, "/y");
     EXPECT_FALSE(v.rig.host.voteRunning());
     std::string const question = "map drop (" + modeText(ModeKind::k_ctf) + ")";
     std::string const ballot = v.name(v.b.agent_id) + " votes yes: 2/2 yes, 0 no";
@@ -1219,7 +1238,7 @@ TEST(GameHostAdminTest, AWrongPasswordIsAnsweredPrivatelyAndChangesNothing) {
     EXPECT_FALSE(v.rig.host.isAdmin(v.a.agent_id));
     EXPECT_TRUE(heard(v.a, "wrong admin password"));
     EXPECT_FALSE(heard(v.b, "wrong admin password"));
-    v.sayLater(v.a, "/admin PW");
+    v.rig.say(v.a, v.peers, "/admin PW");
     EXPECT_FALSE(v.rig.host.isAdmin(v.a.agent_id)) << "the password is case-sensitive";
 }
 
@@ -1285,7 +1304,7 @@ TEST(GameHostAdminTest, AJoinersForceRunsOnlyAfterTheGrant) {
     EXPECT_TRUE(v.rig.host.takePendingCommands().empty());
 
     v.hostSays("/force admin " + std::to_string(v.a.agent_id));
-    v.sayLater(v.a, "/force restart");
+    v.rig.say(v.a, v.peers, "/force restart");
     std::vector<PendingCommand> const pending = v.rig.host.takePendingCommands();
     ASSERT_EQ(pending.size(), 1u);
     EXPECT_EQ(pending[0].from_agent, v.a.agent_id);
@@ -1340,13 +1359,13 @@ TEST(GameHostAdminTest, SmokeAHostGrantedAdminForcesARestartAndFindsItsNumber) {
     v.hostSays("/force admin " + name);
     for (Peer const* peer : v.peers) EXPECT_TRUE(heard(*peer, name + " is admin"));
 
-    v.sayLater(v.a, "/force restart");
+    v.rig.say(v.a, v.peers, "/force restart");
     std::vector<PendingCommand> const pending = v.rig.host.takePendingCommands();
     ASSERT_EQ(pending.size(), 1u);
     EXPECT_EQ(pending[0].from_agent, v.a.agent_id);
     EXPECT_TRUE(std::holds_alternative<RestartCommand>(pending[0].command));
 
-    v.sayLater(v.a, "/list players");
+    v.rig.say(v.a, v.peers, "/list players");
     std::string const entry = "#" + std::to_string(v.a.agent_id) + " " + name;
     EXPECT_TRUE(std::any_of(v.a.chat.begin(), v.a.chat.end(), [&](ChatLine const& l) {
         return l.from_agent == k_server_chat_agent_id && l.text.starts_with("players: ") &&
@@ -1543,7 +1562,7 @@ TEST(GameHostMuteTest, AMutedJoinersLineReachesNobodyAndItIsToldSo) {
 TEST(GameHostMuteTest, AMutedJoinersCommandsStillRun) {
     ModRig v;
     ASSERT_TRUE(v.rig.host.setMuted(v.a.agent_id, true));
-    v.sayLater(v.a, "/list players");
+    v.rig.say(v.a, v.peers, "/list players");
     EXPECT_TRUE(std::any_of(v.a.chat.begin(), v.a.chat.end(), [](ChatLine const& l) {
         return l.from_agent == k_server_chat_agent_id && l.text.starts_with("players: ");
     }));
@@ -1590,7 +1609,7 @@ TEST(GameHostMuteTest, PassedKickbanAndMuteVotesQueueTheirCommands) {
     EXPECT_EQ(std::get<MuteCommand>(mute[0].command).agent_id, v.b.agent_id);
     EXPECT_TRUE(std::get<MuteCommand>(mute[0].command).muted);
 
-    v.sayLater(v.a, "/vote kickban bravo");
+    v.rig.say(v.a, v.peers, "/vote kickban bravo");
     v.hostSays("/y");
     std::vector<PendingCommand> const kickban = v.rig.host.takePendingCommands();
     ASSERT_EQ(kickban.size(), 1u);

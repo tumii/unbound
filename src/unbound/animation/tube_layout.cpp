@@ -13,6 +13,7 @@
 #include <span>
 #include <vector>
 
+#include "src/unbound/animation/arm_follow.hpp"
 #include "src/unbound/animation/arm_rig.hpp"
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/human_arm_pose.hpp"
@@ -921,7 +922,7 @@ LiftArmClearance measureLiftArmClearance(TubeLayoutState const& layout,
         static_cast<double>(suitGeometry(suit).arm.segment_radius.numerical_value_in(mm));
     double const duration_ms =
         static_cast<double>(toNanos(suit::describe(suit).slot_switch_duration)) / 1e6;
-    std::int64_t const steps = std::llround(duration_ms);
+    std::int64_t const steps = std::llround(duration_ms / k_lift_arm_sample_ms);
     auto const distance = [&](Vec3<double> const& hand, double p) {
         ArmDirections directions = idle;
         directions.segment[2] = hand;
@@ -941,12 +942,31 @@ LiftArmClearance measureLiftArmClearance(TubeLayoutState const& layout,
         }
         return least;
     };
+    TickPoint const t0 = tickFromNanos(2'000'000'000);
+    PlayerState rest = state;
+    rest.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
+    rest.live.slots.switched_at.reset();
+    PlayerState drawing = rest;
+    drawing.live.slots.current = static_cast<std::uint8_t>(layout.slot);
+    drawing.live.slots.switched_at = t0;
+    AgentPresentation const presentation = foldPresentation({}, rest, drawing, nullptr, t0);
     LiftArmClearance result{.inside_ms = 0.0, .return_mm = std::numeric_limits<double>::infinity()};
+    std::int64_t inside_samples = 0;
+    Vec3<double> hand = h0;
     for (std::int64_t k = 0; k <= steps; ++k) {
-        double const t = static_cast<double>(k);
-        Vec3<double> const hand = slewedAxis(h0, h1, k_switch_lift_turn_rad_s * t / 1000.0);
-        if (distance(hand, t / static_cast<double>(steps)) < 0.0) result.inside_ms += 1.0;
+        TickPoint const now =
+            t0 + std::llround(static_cast<double>(k) * k_lift_arm_sample_ms * 1e6) * ns;
+        double const lift = tubeLiftWeight(drawing, now, presentation);
+        Vec3<double> const target = normalized((h0 * (1.0 - lift)) + (h1 * lift));
+        double const rate = lift > 0.0
+                                ? std::max(k_switch_lift_turn_rad_s, k_arm_follow_floor_rad_s)
+                                : k_arm_follow_floor_rad_s;
+        if (k > 0) hand = slewedAxis(hand, target, rate * k_lift_arm_sample_ms / 1000.0);
+        if (distance(hand, static_cast<double>(k) / static_cast<double>(steps)) < 0.0) {
+            ++inside_samples;
+        }
     }
+    result.inside_ms = static_cast<double>(inside_samples) * k_lift_arm_sample_ms;
     double const angle = std::atan2(magnitude(cross(h0, h1)), dot(h0, h1));
     for (int i = 0; i <= 40; ++i) {
         Vec3<double> const hand = slewedAxis(h1, h0, (i / 40.0) * angle);

@@ -44,6 +44,7 @@
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/suit/suit_thrusters.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
+#include "unbound/modelling/suit/thruster_mount.hpp"
 #include "unbound/modelling/suit/tube_arms.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
@@ -106,23 +107,44 @@ V restBodyPoint(suit::SuitType suit, BoneFrame const& chest, V const& p) {
 }
 
 /// \brief The smallest value of the pack body and of the wings over some samples, each less a
-///   radius.
+///   radius. `body_floored`: a sample at the smallest body value sits on packBodyOutsideMm's floor
+///   (-k_pack_shell_mm), so the true depth there is that value or deeper.
 struct Clearance {
     double body = std::numeric_limits<double>::infinity();
     double wings = std::numeric_limits<double>::infinity();
+    bool body_floored = false;
 
     /// \brief Takes the sample `p` (rest body frame) with `radius`.
     void add(suit::SuitType suit, V const& p, double radius) {
-        body = std::min(body, packBodyOutsideMm(suit, p.x, p.y, p.z) - radius);
+        double const value = packBodyOutsideMm(suit, p.x, p.y, p.z);
+        takeBody(value - radius, value <= -k_pack_shell_mm);
         wings = std::min(wings, packWingsOutsideMm(suit, p.x, p.y, p.z) - radius);
     }
 
     /// \brief Takes `other`'s minima.
     void add(Clearance const& other) {
-        body = std::min(body, other.body);
+        takeBody(other.body, other.body_floored);
         wings = std::min(wings, other.wings);
     }
+
+   private:
+    void takeBody(double value, bool floored) {
+        if (value < body) {
+            body = value;
+            body_floored = floored;
+        } else if (value == body) {
+            body_floored = body_floored || floored;
+        }
+    }
 };
+
+/// \brief `clearance`'s body value as text, "<value> floored" when it sits on the floor.
+std::string bodyText(Clearance const& clearance) {
+    std::array<char, 40> buffer{};
+    std::snprintf(buffer.data(), buffer.size(), "%.2f%s", clearance.body,
+                  clearance.body_floored ? " floored" : "");
+    return buffer.data();
+}
 
 /// \brief The chain `joints` (model frame) against the shell, less `radius`: over every sample
 ///   (`all`) and over the samples more than two radii from the root `joints[0]` (`past_root`; the
@@ -155,17 +177,18 @@ ChainClearance chainClearance(suit::SuitType suit, BoneFrame const& chest,
 
 /// \brief `chain` as text.
 std::string text(ChainClearance const& chain) {
-    std::array<char, 160> buffer{};
+    std::array<char, 192> buffer{};
     std::snprintf(buffer.data(), buffer.size(),
-                  "body %.2f / wings %.2f (past the root: body %.2f / wings %.2f)", chain.all.body,
-                  chain.all.wings, chain.past_root.body, chain.past_root.wings);
+                  "body %s / wings %.2f (past the root: body %s / wings %.2f)",
+                  bodyText(chain.all).c_str(), chain.all.wings, bodyText(chain.past_root).c_str(),
+                  chain.past_root.wings);
     return buffer.data();
 }
 
 /// \brief `clearance` as text.
 std::string text(Clearance const& clearance) {
-    std::array<char, 80> buffer{};
-    std::snprintf(buffer.data(), buffer.size(), "body %.2f / wings %.2f", clearance.body,
+    std::array<char, 96> buffer{};
+    std::snprintf(buffer.data(), buffer.size(), "body %s / wings %.2f", bodyText(clearance).c_str(),
                   clearance.wings);
     return buffer.data();
 }

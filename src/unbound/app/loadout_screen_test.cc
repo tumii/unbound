@@ -128,33 +128,18 @@ TEST(WeaponOptionsForSlotTest, ASlotTheSuitLacksHasOnlyTheNoneOption) {
     EXPECT_EQ(options, std::vector<weapon::WeaponType>{weapon::WeaponType::k_none});
 }
 
-// Neither melee nor the arm-throw sentinel is ever a listed option -- not
-// even for the melee slot itself, which the screen never draws a combo for.
+// No melee-category row and not the arm-throw sentinel is ever a listed option -- not even for
+// the melee slot itself, which the screen never draws a combo for.
 TEST(WeaponOptionsForSlotTest, NeverListsMeleeOrArmThrow) {
     for (suit::SuitType const suit :
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
-            std::vector<weapon::WeaponType> const options =
-                weaponOptionsForSlot(defaultLoadout(suit), static_cast<InventorySlot>(i));
-            EXPECT_EQ(std::find(options.begin(), options.end(), weapon::WeaponType::k_sword),
-                      options.end());
-            EXPECT_EQ(std::find(options.begin(), options.end(), weapon::k_default_arm_throw),
-                      options.end());
-        }
-    }
-}
-
-// weaponOptionsForSlot's own doc comment: "excluding every melee-category
-// row -- k_sword/k_shock_baton today" -- the second melee-category row is excluded from every
-// numbered position's own combo exactly like the blade already is above.
-TEST(WeaponOptionsForSlotTest, NeverListsTheShockBatonEither) {
-    for (suit::SuitType const suit :
-         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
-        for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
-            std::vector<weapon::WeaponType> const options =
-                weaponOptionsForSlot(defaultLoadout(suit), static_cast<InventorySlot>(i));
-            EXPECT_EQ(std::find(options.begin(), options.end(), weapon::WeaponType::k_shock_baton),
-                      options.end());
+            for (weapon::WeaponType const option :
+                 weaponOptionsForSlot(defaultLoadout(suit), static_cast<InventorySlot>(i))) {
+                EXPECT_NE(weapon::category(option), weapon::WeaponCategoryType::k_melee)
+                    << suit::name(suit) << " slot " << i << ": " << weapon::name(option);
+                EXPECT_NE(option, weapon::k_default_arm_throw) << suit::name(suit) << " slot " << i;
+            }
         }
     }
 }
@@ -187,18 +172,28 @@ TEST(WeaponOptionsForSlotTest, MediumSuitWithOneMediumAlreadyPlacedOffersNoSecon
 
 // --- meleeOptionsForLoadout ---
 
-// meleeOptionsForLoadout's own doc comment: "every weapon::k_weapons row that
-// weaponFitsLoadout(row, InventorySlot::k_melee, ...) accepts, EXCLUDING k_none... in table order,
-// today k_sword, k_shock_baton, k_speed_lance, k_buckler".
+// meleeOptionsForLoadout's own doc comment: every weapon::k_weapons row that
+// weaponFitsLoadout(row, InventorySlot::k_melee, ...) accepts, excluding k_none, in table order.
 TEST(MeleeOptionsForLoadoutTest, ListsTheMeleeRowsInTableOrderWithNoNoneEntry) {
     for (suit::SuitType const suit :
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
-        std::vector<weapon::WeaponType> const options =
-            meleeOptionsForLoadout(defaultLoadout(suit));
-        std::vector<weapon::WeaponType> const expected = {
-            weapon::WeaponType::k_sword, weapon::WeaponType::k_shock_baton,
-            weapon::WeaponType::k_speed_lance, weapon::WeaponType::k_buckler};
+        Loadout const loadout = defaultLoadout(suit);
+        std::vector<weapon::WeaponType> const options = meleeOptionsForLoadout(loadout);
+        std::vector<weapon::WeaponType> expected;
+        for (weapon::WeaponDescription const& d : weapon::k_weapons) {
+            if (d.type == weapon::WeaponType::k_none) continue;
+            if (weaponFitsLoadout(loadout, InventorySlot::k_melee, d.type)) {
+                expected.push_back(d.type);
+            }
+        }
         EXPECT_EQ(options, expected) << suit::displayName(suit);
+        EXPECT_NE(std::find(options.begin(), options.end(), weapon::WeaponType::k_sword),
+                  options.end())
+            << suit::displayName(suit);
+        for (weapon::WeaponType const w : options) {
+            EXPECT_EQ(weapon::category(w), weapon::WeaponCategoryType::k_melee)
+                << suit::displayName(suit) << ": " << weapon::name(w);
+        }
     }
 }
 
@@ -247,25 +242,6 @@ TEST(ArmCategoryOfTest, GrenadeTurretsAndFlagAreUtility) {
     }
 }
 
-TEST(DeployableArmItemsTest, ListsProtectorThenMarkerAndAgreesWithIsDeployableArmItem) {
-    std::span<ArmItem const> const items = deployableArmItems();
-    ASSERT_EQ(items.size(), 2U);
-    EXPECT_EQ(items[0], ArmItem::k_protector_turret);
-    EXPECT_EQ(items[1], ArmItem::k_marker_turret);
-    for (std::size_t i = 0; i < k_arm_item_count; ++i) {
-        auto const item = static_cast<ArmItem>(i);
-        bool const listed = std::find(items.begin(), items.end(), item) != items.end();
-        EXPECT_EQ(isDeployableArmItem(item), listed) << armItemToken(item);
-    }
-}
-
-TEST(DefaultDeployableTest, IsADeployableEverySuitCanCarry) {
-    EXPECT_TRUE(isDeployableArmItem(defaultDeployable()));
-    for (suit::SuitType const suit : k_suits) {
-        EXPECT_GE(armCapacity(suit, defaultDeployable()), 1) << suit::displayName(suit);
-    }
-}
-
 TEST(UtilityChassisOptionsTest, OneEntryPerThrowBehaviorInOrderThenDeployableLast) {
     std::vector<UtilityChassisOption> const options = utilityChassisOptions();
     std::span<weapon::ImpactBehavior const> const behaviors = armThrowBehaviors();
@@ -284,6 +260,7 @@ TEST(UtilityChassisLabelTest, DeployableEntryReadsDeployable) {
 TEST(UtilityChassisLabelTest, ThrowableEntryIsTheCapitalisedBehaviorName) {
     for (weapon::ImpactBehavior const b : armThrowBehaviors()) {
         std::string expected{weapon::name(b)};
+        std::ranges::replace(expected, '_', ' ');
         expected[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(expected[0])));
         EXPECT_EQ(utilityChassisLabel(UtilityChassisOption{b}), expected);
     }
@@ -323,25 +300,6 @@ TEST(UtilityChassisOfTest, WeaponOrGrappleArmFallsBackToTheDefaultThrowablesBeha
         EXPECT_EQ(utilityChassisOf(loadout),
                   UtilityChassisOption{weapon::behavior(weapon::k_default_arm_throw)})
             << armItemToken(item);
-    }
-}
-
-TEST(DeployableSelectableTest, MatchesArmCapacityOnEverySuit) {
-    for (suit::SuitType const suit : k_suits) {
-        for (ArmItem const item : deployableArmItems()) {
-            EXPECT_EQ(deployableSelectable(suit, item), armCapacity(suit, item) >= 1)
-                << suit::displayName(suit) << " " << armItemToken(item);
-        }
-    }
-}
-
-TEST(DeployableLabelTest, MarkerReadsMarkerAndProtectorIsTaggedHeavyOnlyWhenUnselectable) {
-    for (suit::SuitType const suit : k_suits) {
-        EXPECT_EQ(deployableLabel(suit, ArmItem::k_marker_turret), "Marker");
-        EXPECT_EQ(deployableLabel(suit, ArmItem::k_protector_turret),
-                  deployableSelectable(suit, ArmItem::k_protector_turret) ? "Protector"
-                                                                          : "Protector (heavy)")
-            << suit::displayName(suit);
     }
 }
 

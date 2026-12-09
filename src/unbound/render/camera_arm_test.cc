@@ -6,6 +6,7 @@
 
 #include <cmath>
 
+#include "src/unbound/render/camera3d.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/structure/structure_primitive.hpp"

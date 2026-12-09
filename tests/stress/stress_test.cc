@@ -14,11 +14,14 @@
 #include "gtest/gtest.h"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/udp_channel.hpp"
+#include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "tests/stress/stress_client.hpp"
 #include "tests/stress/traffic_tally.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/rules.hpp"
@@ -28,6 +31,17 @@ namespace {
 
 constexpr int k_tick_ns = 10'000'000;
 constexpr int k_snapshot_period = 5;
+
+/// \brief The host's spawn factory: `makeSpawnStateOnSurface`'s state for `loadout` (its suit,
+///   weapons, spawn slot and full magazines, as the real host spawns it), standing on the flat
+///   map's ground where `makeAgent(x, y)` stands instead of at the flying-start height.
+PlayerState groundSpawn(Loadout const& loadout, double x, double y) {
+    PlayerState p = makeSpawnStateOnSurface(x, y, 0.0, loadout, 0 * ns);
+    PlayerState const ground = makeAgent(x, y);
+    p.live.body.position = ground.live.body.position;
+    p.live.body.prev_position = ground.live.body.prev_position;
+    return p;
+}
 
 struct TestHarness {
     std::optional<UdpChannel> host_link;
@@ -48,14 +62,7 @@ struct TestHarness {
         world.rules.slice = Slice{};
         world.rules.constraint = freeHeading();
 
-        auto spawn_factory = [](Loadout const& loadout, double x, double y) {
-            PlayerState p = makeAgent(x, y, 0);
-            p.spawn.suit_type = loadout.suit;
-            p.live.vitals.energy = suit::describe(loadout.suit).energy;
-            p.live.vitals.armor = suit::describe(loadout.suit).armor;
-            return p;
-        };
-        host = std::make_unique<GameHost>(map, std::move(world), &*host_link, spawn_factory, 256,
+        host = std::make_unique<GameHost>(map, std::move(world), &*host_link, groundSpawn, 256,
                                           k_snapshot_period);
 
         ModeRules rules;
@@ -305,14 +312,7 @@ TEST(StressTest, EightClientsConnectPlayAndRespawn) {
     world.rules.slice = Slice{};
     world.rules.constraint = freeHeading();
 
-    auto spawn_factory = [](Loadout const& loadout, double x, double y) {
-        PlayerState p = makeAgent(x, y, 0);
-        p.spawn.suit_type = loadout.suit;
-        p.live.vitals.energy = suit::describe(loadout.suit).energy;
-        p.live.vitals.armor = suit::describe(loadout.suit).armor;
-        return p;
-    };
-    GameHost host(map, std::move(world), &*host_link, spawn_factory, 256, k_snapshot_period);
+    GameHost host(map, std::move(world), &*host_link, groundSpawn, 256, k_snapshot_period);
 
     ModeRules rules;
     rules.team_count = 2;

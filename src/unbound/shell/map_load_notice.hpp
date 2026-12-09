@@ -7,6 +7,8 @@
 #include <string>
 #include <string_view>
 
+#include "src/unbound/world/map_catalog.hpp"
+
 // The "loading <map> (<mode>)" box the client shows around its blocking session-map load
 // (app/shell_panels.hpp's drawMapLoadBox): its text and the state machine that defers the load by
 // one presented frame and keeps the box up for a hold afterwards. Pure leaf: no SDL, no ImGui.
@@ -21,13 +23,9 @@ inline constexpr std::int64_t k_map_load_box_hold_ns = 1'000'000'000;
 ///   gives "";
 ///   ".ubdmap" gives "".
 [[nodiscard]] inline std::string mapStemOf(std::string_view map_name) {
-    constexpr std::string_view k_extension = ".ubdmap";
     std::size_t const slash = map_name.rfind('/');
     std::string_view stem = slash == std::string_view::npos ? map_name : map_name.substr(slash + 1);
-    if (stem.size() >= k_extension.size() &&
-        stem.substr(stem.size() - k_extension.size()) == k_extension) {
-        stem.remove_suffix(k_extension.size());
-    }
+    if (stem.ends_with(k_map_file_extension)) stem.remove_suffix(k_map_file_extension.size());
     return std::string(stem);
 }
 

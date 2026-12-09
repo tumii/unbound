@@ -26,6 +26,7 @@
 #include "unbound/kinematics/projectile.hpp"
 #include "unbound/kinematics/volume.hpp"
 #include "unbound/state/events.hpp"
+#include "unbound/state/flag.hpp"
 #include "unbound/state/projectile.hpp"
 #include "unbound/state/rubber_patch.hpp"
 #include "unbound/state/rules.hpp"
@@ -42,7 +43,6 @@ namespace unbound {
 // access.
 struct PlayerState;
 struct PlayerInputState;
-struct FlagState;
 
 /// \brief CRTP base for TestBall/ChaingunRound/DiscProjectile/GrenadeProjectile, on top of
 ///   PhysicsEntity's generic (mass/airDragCoeff/collisionVolume) contract.
@@ -126,7 +126,6 @@ class TestBall : public ProjectileEntity<TestBall> {
 ///   "yellow tracer" rounds.
 /// \detail Its 60 mm sphere is a hit volume sized to be seen and hit, not the bullet's size; its
 ///   mass is the `k_bullet_light` body's, the ejected projectile's (`weapon::describe`).
-/// \todo ISSUE 26-09-19-09 Projectile, tracer and rail-beam doc/test nits
 class ChaingunRound : public ProjectileEntity<ChaingunRound> {
    public:
     static constexpr weapon::ProjectileType projectileKind() {
@@ -213,7 +212,7 @@ class GrenadeProjectile : public ProjectileEntity<GrenadeProjectile> {
 ///   impact after a minimum time), just heavier, duller, and with a far huger blast: invented,
 ///   clearly-flagged assumptions, tune later. The shell arms at 0.5 s and bounces for 1 s
 ///   (weapon::Fuse).
-/// \todo ISSUE 26-09-20-20 Mortar shell self-splash question and unarmed per-tick hits
+/// \todo ISSUE 26-09-20-20 Mortar shell self-splash question
 class MortarShell : public ProjectileEntity<MortarShell> {
    public:
     static constexpr weapon::ProjectileType projectileKind() {
@@ -435,14 +434,16 @@ struct ContactRule {
 ///   scaled back to its first crossing, and the contact bounces or lands them as above; they are
 ///   never stamped.
 /// \todo ISSUE 26-11-19-07 Path rule can put the flag beyond the map-edge wall
-/// \todo ISSUE 26-11-19-08 Path rule divides by a zero-length segment
+/// \todo ISSUE 26-11-19-08 Path rule zero-length guard has no test
 /// \detail Path rule (a `k_free` round without `left_map_at`, after the containment backstop and
 ///   before structures and deployables): with `S` the segment from the tick-start centre to the
 ///   tick's unconstrained end (cut at the map exit) and `p` the centre the map edge, region, pinch,
 ///   ground, ceiling and rock resolution produced, a tick with such a contact whose `p` lies
 ///   farther than `radius + k_impact_off_path_mm` from `S` is resolved along `S` instead, dropping
 ///   every effect of those contacts on velocity and landing. A start centre inside solid
-///   (`insideSolid` with `k_ground_epsilon_mm`) holds the round there, as the rock backstop does.
+///   (`insideSolid` with `k_ground_epsilon_mm`), or a zero-length `S` (a round that does not move
+///   this tick) whose start centre is inside solid with no tolerance, holds the round there, as
+///   the rock backstop does.
 ///   Otherwise the centre becomes the last point of `S` before its first point inside solid (no
 ///   tolerance), found by marching `S` in steps of at most `max(radius, 10 mm)` and bisecting to
 ///   1 mm, then stepped back along `S` in 1 mm steps only while its whole-millimetre rounding is
@@ -468,7 +469,9 @@ struct ContactRule {
 ///   horizontal normal is found), not its growing push radius. A part is a `k_bouncy` round
 ///   without a `Fuse`, so it bounces for its whole life and never despawns on a contact; each
 ///   bounce is a pure mirror reflection, `v - 2 (v . n) n` for a velocity into the face (`v . n <
-///   0`, unchanged otherwise): speed kept exactly, no friction or wall-damping rule. Every
+///   0`, unchanged otherwise): speed kept exactly, no friction or wall-damping rule. The
+///   exceptions are the holds: the containment backstop and the path rule's hold keep a part at
+///   its start with zero velocity, as they do every bouncing round. Every
 ///   tick on which it touches a solid adds one to `live.shockwave_hits.bounces` (saturating at
 ///   255); `bounced_this_tick` stays false for a part (no bounce cue). Every other round carries
 ///   `live.shockwave_hits` through unchanged.
@@ -728,6 +731,7 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   skips it. Never changes the agents.
 /// \todo ISSUE 26-09-26-02 Projectile pair/flag passes: terrain clamp, ordering, tunnelling
 /// \todo ISSUE 26-11-09-09 A blocked round's tracer runs through the buckler dome to the body
+/// \todo ISSUE 26-09-03-04 Complete the projectile-resolution Doxygen and the scene trace for mines
 void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now,
                                  std::vector<ProjectileState>* projectiles,
                                  std::vector<DamageEvent>* damage_out = nullptr,

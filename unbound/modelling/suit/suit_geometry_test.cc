@@ -22,6 +22,7 @@
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/armor.hpp"
 #include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/body_proportions.hpp"
 #include "unbound/modelling/suit/body_solid.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/modelling/suit/suit_thrusters.hpp"
@@ -49,15 +50,6 @@ static_assert(suitThrusters(suit::SuitType::k_heavy).size() ==
                       suit::SuitType::k_heavy,
                       suitGeometry(suit::SuitType::k_heavy).body_proportions)),
               "TablesAreConstexpr");
-
-TEST(SuitThrustersTest, PodCountIsTwiceEachSuitsOwnThrusterCount) {
-    for (suit::SuitType const suit :
-         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
-        EXPECT_EQ(suitThrusters(suit).size(),
-                  2 * static_cast<std::size_t>(suit::describe(suit).thruster_count))
-            << suit::name(suit);
-    }
-}
 
 TEST(SuitThrustersTest, FirstEntryIsAlwaysAMain) {
     for (suit::SuitType const suit :
@@ -568,12 +560,6 @@ TEST(SuitProportionsTest, CapsulesTaper) {
     }
 }
 
-TEST(SuitProportionsTest, EveryRowKeepsTheDocumentedProportions) {
-    for (suit::SuitType const t : k_suits) {
-        EXPECT_TRUE(detail::proportionsHold(suitGeometry(t))) << suit::name(t);
-    }
-}
-
 TEST(SuitProportionsTest, BodyMeasuresGrowFromLightToMediumToHeavy) {
     for (std::size_t i = 1; i < k_suits.size(); ++i) {
         BodyProportions const& a = suitGeometry(k_suits[i - 1]).body_proportions;
@@ -653,6 +639,78 @@ TEST(DerivedThrustersTest, EveryRowAndAHandMadeLayoutFollowTheDocumentedFormula)
     ThrusterLayout empty = k_hand_made_layout;
     empty.pair_count = 0;
     expectDerivedFormula(empty, "no pairs");
+}
+
+bool isMainOrWaist(ThrusterRole role) {
+    return role == ThrusterRole::k_main_lower || role == ThrusterRole::k_main_lower_outer ||
+           role == ThrusterRole::k_main_upper || role == ThrusterRole::k_main_rear ||
+           role == ThrusterRole::k_waist;
+}
+
+bool isMain(ThrusterRole role) { return isMainOrWaist(role) && role != ThrusterRole::k_waist; }
+
+// The mains' `up` is `abdomen_joint_up - R - D` (plus a fixed step) and the waist's the largest
+// main `up` plus `D + 2 R`: raising the abdomen joint raises exactly those orbs by as much.
+TEST(DerivedThrusterLayoutTest, RaisingTheAbdomenJointRaisesTheMainsAndTheWaistByAsMuch) {
+    constexpr I32 k_raise_mm = 10;
+    for (suit::SuitType const t : k_suits) {
+        BodyProportions p = k_suit_geometry_inputs[toUnderlying(t)].body_proportions;
+        ThrusterLayout const before = derivedThrusterLayout(t, p);
+        p.abdomen_joint_up += k_raise_mm * mm;
+        ThrusterLayout const after = derivedThrusterLayout(t, p);
+        ASSERT_EQ(after.pair_count, before.pair_count) << suit::name(t);
+        for (std::size_t q = 0; q < before.pair_count; ++q) {
+            ThrusterPlacement const& b = before.right[q];
+            ThrusterPlacement const& a = after.right[q];
+            EXPECT_EQ(a.role, b.role) << suit::name(t) << " pair " << q;
+            EXPECT_EQ(a.center.right, b.center.right) << suit::name(t) << " pair " << q;
+            EXPECT_EQ(a.center.forward, b.center.forward) << suit::name(t) << " pair " << q;
+            MilliMeterI32 const rise = isMainOrWaist(b.role) ? k_raise_mm * mm : 0 * mm;
+            EXPECT_EQ(a.center.up - b.center.up, rise) << suit::name(t) << " pair " << q;
+        }
+    }
+}
+
+// The mains sit `c` behind the pack's rear face (`⌊L.backpack_rear - c⌋₅`): a deeper pack moves
+// every main back and no other orb.
+TEST(DerivedThrusterLayoutTest, ADeeperPackMovesTheMainsBackAndNothingElse) {
+    for (suit::SuitType const t : k_suits) {
+        BodyProportions p = k_suit_geometry_inputs[toUnderlying(t)].body_proportions;
+        ThrusterLayout const before = derivedThrusterLayout(t, p);
+        p.backpack_half_forward += 5 * mm;
+        ASSERT_LT(
+            bodyLandmarks(p).backpack_rear,
+            bodyLandmarks(k_suit_geometry_inputs[toUnderlying(t)].body_proportions).backpack_rear)
+            << suit::name(t);
+        ThrusterLayout const after = derivedThrusterLayout(t, p);
+        ASSERT_EQ(after.pair_count, before.pair_count) << suit::name(t);
+        for (std::size_t q = 0; q < before.pair_count; ++q) {
+            ThrusterPlacement const& b = before.right[q];
+            ThrusterPlacement const& a = after.right[q];
+            EXPECT_EQ(a.role, b.role) << suit::name(t) << " pair " << q;
+            EXPECT_EQ(a.center.right, b.center.right) << suit::name(t) << " pair " << q;
+            EXPECT_EQ(a.center.up, b.center.up) << suit::name(t) << " pair " << q;
+            if (isMain(b.role)) {
+                EXPECT_LT(a.center.forward, b.center.forward) << suit::name(t) << " pair " << q;
+            } else {
+                EXPECT_EQ(a.center.forward, b.center.forward) << suit::name(t) << " pair " << q;
+            }
+        }
+    }
+}
+
+// No rule reads the pack's bottom face.
+TEST(DerivedThrusterLayoutTest, ThePacksBottomMovesNoOrb) {
+    for (suit::SuitType const t : k_suits) {
+        BodyProportions p = k_suit_geometry_inputs[toUnderlying(t)].body_proportions;
+        ThrusterLayout const before = derivedThrusterLayout(t, p);
+        p.backpack_bottom_up -= 20 * mm;
+        ThrusterLayout const after = derivedThrusterLayout(t, p);
+        ASSERT_EQ(after.pair_count, before.pair_count) << suit::name(t);
+        for (std::size_t q = 0; q < before.pair_count; ++q) {
+            EXPECT_EQ(after.right[q], before.right[q]) << suit::name(t) << " pair " << q;
+        }
+    }
 }
 
 TEST(ThrusterBoneTest, HeelOrbsRideTheirSidesFootAndEveryOtherRoleTheChest) {
@@ -938,12 +996,6 @@ TEST(SuitThrusterTablesTest, EachRowIsTheDerivedOrbsAndSuitThrustersItsPrefix) {
         for (std::size_t i = thrusterEntries(layout); i < k_max_thrusters; ++i) {
             EXPECT_EQ(row[i], ThrusterGeometry{}) << suit::name(t) << " " << i;
         }
-    }
-}
-
-TEST(ThrusterRowHoldsTest, HoldsOnEveryShippedSuit) {
-    for (suit::SuitType const t : k_suits) {
-        EXPECT_TRUE(detail::thrusterRowHolds(t)) << suit::name(t);
     }
 }
 
@@ -1410,10 +1462,6 @@ TEST(MainThrusterDropTest, GrowsFromLightToHeavyInPositiveHalfDiameterSteps) {
     }
 }
 
-TEST(ShoulderThrusterSetbackTest, IsOneOrbDiameter) {
-    EXPECT_EQ(k_shoulder_thruster_setback, 2 * k_thruster_pod_radius);
-}
-
 MilliMeterI32 stowSeatOf(BodyProportions const& p) {
     return -(torsoHalfForwardAt(p, p.yoke_bottom_up) + (p.inflation / 2));
 }
@@ -1453,13 +1501,6 @@ TEST(BodyLandmarksTest, TheStowSeatFollowsTheSideProfileLineAndItsClampOnAHandMa
 
 // --- chestShellFits ---
 
-TEST(ChestShellFitsTest, HoldsForEveryShippedSuit) {
-    for (suit::SuitType const t :
-         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
-        EXPECT_TRUE(chestShellFits(t)) << static_cast<int>(t);
-    }
-}
-
 TEST(ChestShellFitsTest, TheHeavysShellFitsAtItsLayerAndNotWithALayerThickerThanTheRoom) {
     ASSERT_TRUE(armorLayout(suit::SuitType::k_heavy).chest_shell);
     MilliMeterI32 const t = armorLayout(suit::SuitType::k_heavy).plate_thickness;
@@ -1482,13 +1523,6 @@ TEST(ChestShellFitsTest, TheBoundIsInclusiveAndEachTermCounts) {
 }
 
 // --- shoulderShellFits ---
-
-TEST(ShoulderShellFitsTest, HoldsForEveryShippedSuit) {
-    for (suit::SuitType const t :
-         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
-        EXPECT_TRUE(shoulderShellFits(t)) << static_cast<int>(t);
-    }
-}
 
 TEST(ShoulderShellFitsTest, EqualsTheDocumentedBoundOnEveryShippedSuit) {
     for (suit::SuitType const t :

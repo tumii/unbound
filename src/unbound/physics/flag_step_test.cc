@@ -18,6 +18,7 @@
 #include "src/unbound/physics/flag_hit_volume.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/sync/serialization.hpp"
+#include "src/unbound/testing/agent_fixtures.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/angle.hpp"
@@ -50,16 +51,6 @@
 // flag projectile.
 namespace unbound {
 namespace {
-
-// A default-constructed agent with the Light suit's own energy/armor maxima and a full arm pouch
-// -- what a spawn factory gives a fresh body (PlayerState itself defaults all three to 0).
-PlayerState freshAgent() {
-    PlayerState state;
-    state.live.vitals.energy = suit::describe(state.spawn.suit_type).energy;
-    state.live.vitals.armor = suit::describe(state.spawn.suit_type).armor;
-    state.live.arm.items_ready = armCapacity(state.spawn.suit_type, state.live.arm.item);
-    return state;
-}
 
 constexpr NanosecondI64 k_dt = 10'000'000 * ns;  // one 100 Hz tick
 
@@ -793,29 +784,6 @@ TEST(ResolveFlagTouchesTest, OwnTeamReturnsItsOwnDroppedFlagByTouch) {
     ASSERT_EQ(events.flags.size(), 1u);
     EXPECT_EQ(events.flags[0].kind, FlagEventKind::k_returned);
     EXPECT_EQ(events.flags[0].agent, 7u);
-}
-
-// (g) an enemy standing on a flying flag with no projectile catches it.
-TEST(ResolveFlagTouchesTest, FlyingFlagIsCaughtByAnEnemy) {
-    WorldState next;
-    PlayerState enemy = agentAt(1, 0.0, 0.0, 0.0);
-    enemy.spawn.team_id = 2;
-    enemy.live.arm.item = ArmItem::k_grenade;
-    next.agents = {enemy};
-    FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
-    flag.live.phase = FlagPhase::k_flying;
-    next.flags = {flag};
-
-    WorldStepEvents events;
-    resolveFlagTouches(flatFloor(), &next, &events);
-
-    EXPECT_EQ(next.flags[0].live.phase, FlagPhase::k_carried);
-    EXPECT_EQ(next.flags[0].live.holder, 1u);
-    EXPECT_EQ(next.agents[0].live.arm.item, ArmItem::k_flag);
-    ASSERT_EQ(events.flags.size(), 1u);
-    EXPECT_EQ(events.flags[0].kind, FlagEventKind::k_grabbed);
-    EXPECT_EQ(events.flags[0].origin, FlagEventOrigin::k_air);
-    EXPECT_EQ(events.flag_presentation.size(), 1u);
 }
 
 // (h) a dead agent, and a spawn-held one, both do nothing.
@@ -2253,6 +2221,58 @@ TEST(StepWorldFlagIntegrationTest, ACtfCaptureRunCompletesWithTheCarrierNeverFas
     EXPECT_LT(carrier_top_speed_mm_s, twin_top_speed_mm_s);
 }
 
+TEST(StepWorldFlagIntegrationTest,
+     ACtfCaptureRunWithAJetClimbAndAFallCompletesWithTheCarrierNeverFasterThanItsTwin) {
+    GameMap const map = flatFloor();
+    constexpr double k_enemy_stand_x = 6000.0;
+    constexpr double k_twin_offset_y = 3000.0;
+    constexpr int k_jet_ticks = 30;
+
+    WorldState world;
+    world.flags = {homeFlag(1, 0.0, 0.0, 0.0), homeFlag(2, k_enemy_stand_x, 0.0, 0.0)};
+
+    PlayerState carrier = agentAt(1, k_enemy_stand_x, 0.0, 0.0);
+    carrier.spawn.team_id = 1;
+    PlayerState twin = agentAt(2, k_enemy_stand_x, k_twin_offset_y, 0.0);
+    twin.spawn.team_id = 1;
+    world.agents = {carrier, twin};
+
+    PlayerInputState run_toward_home;
+    run_toward_home.controls.move_left = true;
+    PlayerInputState jet_climb_toward_home = run_toward_home;
+    jet_climb_toward_home.controls.jet_held = true;
+    jet_climb_toward_home.controls.thrust_z = 1;
+
+    double carrier_top_speed_mm_s = 0.0;
+    double twin_top_speed_mm_s = 0.0;
+    std::int64_t carrier_peak_z_mm = 0;
+    bool captured = false;
+    for (int t = 0; t < 1500 && !captured; ++t) {
+        PlayerInputState const& step_input =
+            t < k_jet_ticks ? jet_climb_toward_home : run_toward_home;
+        WorldInput input;
+        input.agent_inputs = {step_input, step_input};
+        WorldStepEvents events;
+        world = stepWorld(world, input, map, nullptr, &events);
+        ASSERT_EQ(world.agents.size(), 2u) << "tick " << t;
+        carrier_peak_z_mm =
+            std::max(carrier_peak_z_mm, toMillimeters(world.agents[0].live.body.position.z));
+        carrier_top_speed_mm_s = std::max(
+            carrier_top_speed_mm_s,
+            magnitude(Vec3<Speed>{world.agents[0].live.body.velocity}).numerical_value_in(mm / s));
+        twin_top_speed_mm_s = std::max(
+            twin_top_speed_mm_s,
+            magnitude(Vec3<Speed>{world.agents[1].live.body.velocity}).numerical_value_in(mm / s));
+        for (FlagEvent const& e : events.flags) {
+            if (e.kind == FlagEventKind::k_captured) captured = true;
+        }
+    }
+
+    EXPECT_GT(carrier_peak_z_mm, 300) << "setup: the jet climb lifts the carrier off the floor";
+    EXPECT_TRUE(captured) << "the ctf scene never completed a capture within the tick budget";
+    EXPECT_LT(carrier_top_speed_mm_s, twin_top_speed_mm_s);
+}
+
 // Whatever the arm weapon, a grab then a throw restores
 // arm_item to armItemForWeapon(arm_weapon) (resolveFlagTouches' arm release), and arm_weapon is
 // untouched throughout.
@@ -2348,6 +2368,31 @@ WorldState plantedFlagWorld(Vec3Point<ExactLength> const& at, std::uint32_t laun
     flag.live.return_remaining_ns = 7'000'000'000 * ns;
     world.flags = {flag};
     return world;
+}
+
+TEST(ReleaseFlagArmTest, RestoresTheOwnArmItemAndClearsThePouchOnly) {
+    for (weapon::WeaponType const arm_weapon :
+         {weapon::WeaponType::k_grapple, weapon::WeaponType::k_marker,
+          weapon::armThrowWeapon(weapon::ImpactBehavior::k_hover,
+                                 weapon::PayloadType::k_explosive)}) {
+        PlayerState agent;
+        agent.spawn.agent_id = 7;
+        agent.spawn.arm_weapon = arm_weapon;
+        agent.live.arm.item = ArmItem::k_flag;
+        agent.live.arm.items_ready = 1;
+        agent.live.arm.refill_remaining_ns = 1'500'000'000 * ns;
+        agent.live.arm.cooldown_remaining = 40'000'000 * ns;
+        agent.live.vitals.energy = 123;
+
+        releaseFlagArm(agent);
+
+        EXPECT_EQ(agent.live.arm.item, armItemForWeapon(arm_weapon));
+        EXPECT_EQ(agent.live.arm.items_ready, 0);
+        EXPECT_EQ(agent.live.arm.refill_remaining_ns, 0 * ns);
+        EXPECT_EQ(agent.live.arm.cooldown_remaining, 40'000'000 * ns);
+        EXPECT_EQ(agent.live.vitals.energy, 123);
+        EXPECT_EQ(agent.spawn.arm_weapon, arm_weapon);
+    }
 }
 
 TEST(LaunchFlagProjectileTest, MakesTheFlagFlyingAndAppendsItsDocumentedProjectile) {
@@ -2471,6 +2516,31 @@ TEST(AdvanceFlagsTest, ReturnTimerRunningOutMidFlightRemovesTheProjectileAndSend
     ASSERT_EQ(events.flags.size(), 1u);
     EXPECT_EQ(events.flags[0].kind, FlagEventKind::k_returned);
     EXPECT_EQ(events.flags[0].agent, 0u);
+}
+
+TEST(AdvanceFlagsTest, ReturnTimerDecaysEveryTickWhileAFlyingFlagSlidesAlongTheGround) {
+    GameMap const map = flatFloor();
+    WorldState world = flyingFlagWorld(
+        pointAt(0.0, 0.0, 0.0), Vec3<ExactSpeed>{1500 * (mm / s), 0 * (mm / s), 0 * (mm / s)});
+    NanosecondI64 const start = 5'000'000'000 * ns;
+    world.flags[0].live.return_remaining_ns = start;
+    std::uint64_t const id = flagProjectileId(0, world.flags[0].live.launches);
+
+    for (int tick = 1; tick <= 3; ++tick) {
+        auto const round = std::ranges::find(world.projectiles, id,
+                                             [](ProjectileState const& p) { return p.spawn.id; });
+        ASSERT_NE(round, world.projectiles.end()) << "tick " << tick;
+        round->live.motion = ProjectileMotion::k_free;
+        round->live.position = pointAt(15.0 * tick, 0.0, static_cast<double>(flagRadiusMm()));
+
+        advanceFlags(&world, map, k_dt, nullptr);
+
+        FlagState const& flag = world.flags[0];
+        ASSERT_EQ(flag.live.phase, FlagPhase::k_flying) << "tick " << tick;
+        EXPECT_EQ(toMillimeters(flag.live.position.x), 15 * tick);
+        EXPECT_EQ(toMillimeters(flag.live.position.z), 0);
+        EXPECT_EQ(flag.live.return_remaining_ns, start - tick * k_dt) << "tick " << tick;
+    }
 }
 
 TEST(AdvanceFlagsTest, FlyingFlagWithoutItsProjectileIsHeldStillFlying) {
@@ -2611,15 +2681,16 @@ TEST(UnearthPlantedFlagsTest, ABlastAtTheFlagsPointUnearthsItWithTheDocumentedVe
     EXPECT_EQ(toMillimeters(p->live.position.x), 1000);
 }
 
-// The strictly-within-radius boundary, straight below the pole base (nearest point: the bottom
-// cap). Each case pairs the boundary blast (owner 11, first) with a blast at the pole base that
-// unearths on its own (owner 12); the launched round's owner is the first contributing event's.
-std::uint64_t unearthOwnerWithABoundaryBlastBelow(Length below_cap) {
+/// \brief The owner of the round a planted flag at pole base z 0 launches when a blast
+/// `below_base_mm`
+///   (whole mm) straight below its pole base (nearest point: the bottom cap) is paired with a blast
+///   at the pole base that unearths on its own (owner 12); the boundary blast is owner 11 and comes
+///   first, and the launched round's owner is the first contributing event's.
+std::uint64_t unearthOwnerWithABoundaryBlastBelow(double below_base_mm) {
     Vec3Point<ExactLength> const base = pointAt(1000.0, 0.0, 0.0);
     WorldState world = plantedFlagWorld(base, 3);
-    Vec3<Length> const at{Length{base.x}, Length{base.y},
-                          Length{base.z} - k_flag_pole_radius_mm - below_cap};
-    unearthPlantedFlags(&world, {blastAt(pointFromLength(at), 11), blastAt(base, 12)});
+    unearthPlantedFlags(&world,
+                        {blastAt(pointAt(1000.0, 0.0, -below_base_mm), 11), blastAt(base, 12)});
     EXPECT_EQ(world.flags[0].live.phase, FlagPhase::k_flying);
     if (world.projectiles.empty()) return 0;
     return world.projectiles[0].spawn.owner;
@@ -2628,13 +2699,16 @@ std::uint64_t unearthOwnerWithABoundaryBlastBelow(Length below_cap) {
 TEST(UnearthPlantedFlagsTest, ABlastExactlyItsRadiusFromTheBottomCapDoesNotContribute) {
     weapon::Explosion const& ex =
         *extension<weapon::Explosion>(weapon::WeaponType::k_disc_launcher_s);
-    EXPECT_EQ(unearthOwnerWithABoundaryBlastBelow(ex.radius), 12u);
+    double const below_mm = std::ceil((k_flag_pole_radius_mm + ex.radius).numerical_value_in(mm));
+    EXPECT_EQ(unearthOwnerWithABoundaryBlastBelow(below_mm), 12u);
 }
 
 TEST(UnearthPlantedFlagsTest, ABlastOneMillimetreInsideItsRadiusContributes) {
     weapon::Explosion const& ex =
         *extension<weapon::Explosion>(weapon::WeaponType::k_disc_launcher_s);
-    EXPECT_EQ(unearthOwnerWithABoundaryBlastBelow(ex.radius - 1.0 * mm), 11u);
+    double const below_mm =
+        std::floor((k_flag_pole_radius_mm + ex.radius - 1.0 * mm).numerical_value_in(mm));
+    EXPECT_EQ(unearthOwnerWithABoundaryBlastBelow(below_mm), 11u);
 }
 
 TEST(UnearthPlantedFlagsTest, AStrongSidewaysPushWithTooLittleLiftDoesNothing) {

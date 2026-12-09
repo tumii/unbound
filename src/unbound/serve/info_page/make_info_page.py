@@ -570,45 +570,39 @@ def take_instances(pools, damage, count, reduction):
 
 def pattern_ttk(weapon, suit, shield, tick_s):
     """Seconds until `weapon` (every projectile hits, distance 0) kills `suit` from full `shield`
-    and full `suit['armor']`: shot k deals `pellets` separate impacts of impact_hp
-    impact_delay_ticks after its tick and, when blast_hp > 0, `pellets` separate blasts of blast_hp
-    blast_delay_ticks after those, impacts first within a tick. Each instance goes to the shield
-    first; what overflows loses suit['armor_damage_reduction'], at least 0, and comes off armor.
-    The result is the first event
-    tick on which armor reaches 0, times tick_s; None when no instance exceeds the reduction, or
-    the schedule has fewer than two entries."""
+    and full `suit['armor']`: shot k (on shot_tick(weapon['shot_ticks'], k)) deals `pellets`
+    separate impacts of impact_hp impact_delay_ticks after its tick and, when blast_hp > 0,
+    `pellets` separate blasts of blast_hp blast_delay_ticks after those, impacts first within a
+    tick. Each instance goes to the shield first; what overflows loses
+    suit['armor_damage_reduction'], at least 0, and comes off armor. The walk has no cut-off: the
+    result is the first event tick on which armor reaches 0, times tick_s; None when no instance
+    exceeds the reduction, or the schedule has fewer than two entries or does not advance (its last
+    entry not after its first)."""
     schedule = weapon['shot_ticks']
     pellets = weapon['pellets']
     impact = weapon['impact_hp']
     blast = weapon['blast_hp']
-    armor = suit['armor']
     reduction = suit['armor_damage_reduction']
-    if pellets <= 0 or max(impact, blast) <= reduction or len(schedule) < 2:
+    if (pellets <= 0 or max(impact, blast) <= reduction or len(schedule) < 2
+            or schedule[-1] <= schedule[0]):
         return None
-    pools = [shield, armor]
-    shots = 0
-    while pools[1] > 0:
-        shots += 1
-        take_instances(pools, impact, pellets, reduction)
-        take_instances(pools, blast, pellets, reduction)
     impact_delay = weapon['impact_delay_ticks']
     blast_delay = weapon['blast_delay_ticks']
-    deadline = shot_tick(schedule, shots) + impact_delay + blast_delay
-    instances = {}
+    pools = [shield, suit['armor']]
+    pending = {}
     k = 0
-    while shot_tick(schedule, k) + impact_delay <= deadline:
-        tick = shot_tick(schedule, k) + impact_delay
-        instances.setdefault(tick, [0, 0])[0] += pellets
+    while True:
+        impact_tick = shot_tick(schedule, k) + impact_delay
+        for tick in sorted(t for t in pending if t < impact_tick):
+            impacts, blasts = pending.pop(tick)
+            take_instances(pools, impact, impacts, reduction)
+            take_instances(pools, blast, blasts, reduction)
+            if pools[1] <= 0:
+                return tick * tick_s
+        pending.setdefault(impact_tick, [0, 0])[0] += pellets
         if blast > 0:
-            instances.setdefault(tick + blast_delay, [0, 0])[1] += pellets
+            pending.setdefault(impact_tick + blast_delay, [0, 0])[1] += pellets
         k += 1
-    pools = [shield, armor]
-    for tick in sorted(instances):
-        take_instances(pools, impact, instances[tick][0], reduction)
-        take_instances(pools, blast, instances[tick][1], reduction)
-        if pools[1] <= 0:
-            return tick * tick_s
-    return None
 
 
 HIDDEN_WEAPONS = frozenset({'ball_launcher'})
@@ -718,10 +712,14 @@ TABLE_GROUPS = ('melee', 'arm')
 
 ABSENT_READOUT_NOTES = {'boom_blaster': 'push damage per part, falls with distance flown',
                         'shock_baton': 'damage follows target energy',
-                        'buckler': 'no damage, blocks frontal hits for energy'}
+                        'speed_lance': 'damage grows with closing speed',
+                        'buckler': 'no damage, blocks frontal hits for energy',
+                        'grapple': 'no damage or push, a movement rope'}
+MELEE_NO_DPS_NOTE = 'no DpS: hits only within reach'
+POUCH_NO_DPS_NOTE = 'no DpS or time: the pouch decides'
 
 
-# ISSUE 26-11-03-05 Some info page dashes still do not say why
+# ISSUE 26-11-03-05 Info page: DpP leaves out the shock term; the viewer's delay read is untested
 def weapon_notes(w):
     """The Notes cell of a weapon row, comma-separated in this order, each only when it applies:
     shock (payload shock), N pellets (pellets > 1), automatic, spin-up, magazine and reload,
@@ -730,7 +728,10 @@ def weapon_notes(w):
     damage), then what explains an absent readout: the pouch per suit and its refill for a row with
     pouch_shots, and a fixed reason for boom_blaster (its parts deal their push damage, which falls
     with distance flown), shock_baton (damage follows target energy) and buckler (no damage, blocks
-    frontal hits for energy). Impact behaviour has no note."""
+    frontal hits for energy), speed_lance (damage grows with closing speed) and grapple (no damage
+    or push, a movement rope), with `no DpS: hits only within reach` before that reason for a
+    melee row other than the buckler whose dps is 0 (the sustained DpS model covers slot weapons
+    only). Impact behaviour has no note."""
     notes = []
     if w['payload'] == 'shock':
         notes.append('shock')
@@ -757,7 +758,9 @@ def weapon_notes(w):
         pouch = '/'.join(str(shots) for shots in w['pouch_shots'])
         notes.append(f'pouch {pouch} shots')
         notes.append(f'{number(w["pouch_refill_s"])}&nbsp;s refill per shot')
-        notes.append('no DpS or time: the pouch decides')
+        notes.append(POUCH_NO_DPS_NOTE)
+    if w['category'] == 'melee' and w['name'] != 'buckler' and not w['dps']:
+        notes.append(MELEE_NO_DPS_NOTE)
     if w['name'] in ABSENT_READOUT_NOTES:
         notes.append(ABSENT_READOUT_NOTES[w['name']])
     return ', '.join(notes)
@@ -803,13 +806,14 @@ def weapon_row(w, suit_count):
 def payload_row(rows, suit_count):
     """One grenade/mine payload's row of the unified table, merged over every chassis in `rows`:
     Cat Arm; R, RoF, DpP (blast_hp) and FpP (blast_push) as `value_range`, every cell without a
-    value &ndash;; Notes `shock` for the shock payload, `no damage or push` for the rubber payload,
-    then `grenade: <chassis>; mine: <chassis>` from behavior_display."""
+    value &ndash;; Notes `shock` for the shock payload, then `no damage or push` for the rubber
+    payload or else `no DpS or time: the pouch decides` (DpS, Splash and TTK are &ndash; for every
+    payload: the sustained DpS and time-to-kill models cover slot weapons only, and the arm pouch
+    paces the throws), then `grenade: <chassis>; mine: <chassis>` from behavior_display."""
     first = rows[0]
     rates = [1 / w['cooldown_s'] if w['cooldown_s'] else 0 for w in rows]
     notes = ['shock'] if first['payload'] == 'shock' else []
-    if first['payload'] == 'rubber':
-        notes.append('no damage or push')
+    notes.append('no damage or push' if first['payload'] == 'rubber' else POUCH_NO_DPS_NOTE)
     chassis = []
     for kind in ('grenade', 'mine'):
         names = [esc(w['behavior_display']) for w in rows if w['projectile'] == kind]

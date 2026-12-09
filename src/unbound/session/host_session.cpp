@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <deque>
 #include <map>
+#include <memory>
 #include <optional>
 #include <random>
 #include <string>
@@ -78,7 +79,6 @@ constexpr std::int64_t k_tick_ns = k_physics_tick_ns;
 // height); the joiner picks a spot via the bird's-eye picker and SpawnRequests
 // it. The host's own respawn resets its ego in place, keeping the world (bots,
 // joiner) intact so the joiner isn't disturbed.
-// ISSUE 26-09-26-14 no_slice listen host swap failure and SessionInfo
 void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                    SnapshotBuffer<SessionView>* session_view_buffer,
                    SnapshotBuffer<RespawnRequest>* respawn_buffer,
@@ -184,24 +184,41 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                                      serve_settings.replay.fidelity};
     std::uint32_t forced_team_moves = 0;
     std::uint32_t mode_changes = 0;
-    session_view.setSession(
-        SessionInfo{!session_constraint.clamped(), respawn_delay_s, spawn_reservation_distance_m,
-                    serve_settings.map_name, serve_settings.slice_view_allowed},
-        mode_rules.team_count);
+    // The host's own SessionInfo, stamped as GameHost stamps the one its joiners receive: the
+    // live constraint's free heading, and the slice view allowed whenever the session is
+    // clamped. Republished on every world rebuild and every applied constraint change.
+    std::string local_map_name = serve_settings.map_name;
+    auto const publish_local_session = [&] {
+        MovementConstraint const& constraint = host.state().rules.constraint;
+        session_view.setSession(
+            SessionInfo{!constraint.clamped(), respawn_delay_s, spawn_reservation_distance_m,
+                        local_map_name, serve_settings.slice_view_allowed || constraint.clamped()},
+            mode_rules.team_count);
+    };
+    publish_local_session();
     link.setQueryResponder(static_cast<std::uint8_t>(MessageType::k_server_info_request),
                            [&host] { return encodeServerInfo(host.serverInfo()); });
-    // The minimap watch queries, same standing as server info above: the terrain shading is
-    // built and pre-encoded ONCE here (never per query); the overview reads the host's live
-    // authoritative world on every query.
-    OverviewTerrain const overview_terrain =
-        buildOverviewTerrain(*map, k_overview_terrain_cells, k_overview_terrain_cells);
-    std::vector<std::byte> const overview_terrain_bytes = encodeOverviewTerrain(overview_terrain);
+    // The minimap watch queries (browser panel, out-of-band like server info above), answered on
+    // this thread inside host.poll(). Both read the current map (active_map, which a /map
+    // replaces): the overview reads the host's live authoritative world on every query; the
+    // terrain shading never changes within one map generation, so it is built and pre-encoded
+    // once per generation, never per query.
+    std::optional<std::uint32_t> overview_terrain_generation;
+    std::vector<std::byte> overview_terrain_bytes;
     link.setQueryResponder(
-        static_cast<std::uint8_t>(MessageType::k_overview_request), [&host, map] {
-            return encodeOverview(buildOverviewFrame(host.state(), *map, std::nullopt));
+        static_cast<std::uint8_t>(MessageType::k_overview_request), [&host, &active_map] {
+            return encodeOverview(buildOverviewFrame(host.state(), *active_map, std::nullopt));
         });
-    link.setQueryResponder(static_cast<std::uint8_t>(MessageType::k_overview_terrain_request),
-                           [&overview_terrain_bytes] { return overview_terrain_bytes; });
+    link.setQueryResponder(
+        static_cast<std::uint8_t>(MessageType::k_overview_terrain_request),
+        [&host, &active_map, &overview_terrain_generation, &overview_terrain_bytes] {
+            if (overview_terrain_generation != host.mapGeneration()) {
+                overview_terrain_bytes = encodeOverviewTerrain(buildOverviewTerrain(
+                    *active_map, k_overview_terrain_cells, k_overview_terrain_cells));
+                overview_terrain_generation = host.mapGeneration();
+            }
+            return overview_terrain_bytes;
+        });
     RequestCursor respawn_cursor;
     RequestCursor constraint_cursor;
     RequestCursor identity_cursor;
@@ -268,7 +285,6 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
             // reserve_only, resets the body.
             PlayerState spawn = respawn->initial_state;
             spawn.spawn.hold_until_release = respawn->hold_until_release;
-            // ISSUE 26-09-30-36 Kill-cam thread paths untested
             host.respawnLocal(std::move(spawn), respawn->direction, respawn->reserve_only);
         }
 
@@ -278,6 +294,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         if (std::optional<ConstraintRequest> const constraint_request =
                 constraint_cursor.take(constraint_buffer)) {
             host.setConstraint(constraint_request->constraint);
+            publish_local_session();
         }
 
         // Live identity edit (config menu): re-applying it marks the host's
@@ -350,17 +367,18 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         host.setLocalInput(local_input);
         host.poll();  // accept a joiner / ingest its spawn + inputs
         for (PendingCommand const& pending : host.takePendingCommands()) {
-            ChangeMapCommand const* const change_map =
-                std::get_if<ChangeMapCommand>(&pending.command);
-            if (change_map != nullptr) {
-                session_view.setMapLoading(shell::SessionMapLoad{
-                    mapPathForStem(change_map->stem),
-                    std::string(modeName(change_map->mode.value_or(mode_rules.kind)))});
+            std::optional<MapLoadingScope> map_loading;
+            if (std::holds_alternative<ChangeMapCommand>(pending.command)) {
+                ChangeMapCommand const& change_map = std::get<ChangeMapCommand>(pending.command);
+                map_loading.emplace(
+                    session_view,
+                    shell::SessionMapLoad{
+                        mapPathForStem(change_map.stem),
+                        std::string(modeName(change_map.mode.value_or(mode_rules.kind)))});
                 session_view.publish(session_view_buffer);
             }
             HostCommandOutcome const outcome = executeHostCommand(command_target, pending);
-            // ISSUE 26-11-14-14 Session map loading: clear on a throwing command, double map read
-            if (change_map != nullptr) session_view.setMapLoading(std::nullopt);
+            map_loading.reset();
             if (outcome.ego_forced) {
                 session_view.setForcedTeamMoves(++forced_team_moves);
                 watching_by_choice = outcome.ego_spectated;
@@ -373,11 +391,8 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                 session_view.resetRounds();
                 session_view.clearMatchSummaries();
                 kill_positions.clear();
-                session_view.setSession(
-                    SessionInfo{!session_constraint.clamped(), respawn_delay_s,
-                                spawn_reservation_distance_m, mapPathForStem(map_stem),
-                                serve_settings.slice_view_allowed},
-                    mode_rules.team_count);
+                local_map_name = mapPathForStem(map_stem);
+                publish_local_session();
             }
         }
         poll_scope.reset();
@@ -392,6 +407,11 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
             profile::Scope const record_scope("session.record");
             replay.serverTick(host.state(), host.lastAppliedInput(), host.takeRecordFeed(),
                               host.presentation());
+        }
+        std::shared_ptr<profile::LiveProfile const> live_profile;
+        {
+            profile::Scope const profile_scope("session.profile");
+            live_profile = profile_publisher.refresh(profile, profile::nowNs());
         }
         std::optional<profile::Scope> publish_scope;
         publish_scope.emplace("session.publish");
@@ -475,7 +495,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         session_view.setPresentation(host.presentation());
         // The tick's one atomic publish (see runPhysicsThread's identical tail comment
         // (session/local_session.cpp)): the live view, or the rewind buffer's while spooled.
-        session_view.setSessionProfile(profile_publisher.refresh(profile, profile::nowNs()));
+        session_view.setSessionProfile(std::move(live_profile));
         publishLiveOrSpooled(&spool, replay, playback_commands, killcam_requests, release_requested,
                              &session_view, std::move(live_scene), session_view_buffer, sound_queue,
                              scene_queue);

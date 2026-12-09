@@ -72,18 +72,9 @@ TEST(BoxSectionAtTest, TopIsInsetPerSide) {
     expectSectionNear(boxSectionAt(b, 1000.0), {-1600.0, 1800.0, -900.0, 700.0});
 }
 
-TEST(BoxSectionAtTest, MidpointIsTheAverageOfBottomAndTop) {
-    StructurePrimitive const b = tapered(400.0, -200.0, 100.0, 300.0);
-    BoxSectionMm const lo = boxSectionAt(b, -1000.0);
-    BoxSectionMm const hi = boxSectionAt(b, 1000.0);
-    expectSectionNear(boxSectionAt(b, 0.0),
-                      {(lo.min_x_mm + hi.min_x_mm) / 2.0, (lo.max_x_mm + hi.max_x_mm) / 2.0,
-                       (lo.min_y_mm + hi.min_y_mm) / 2.0, (lo.max_y_mm + hi.max_y_mm) / 2.0});
-}
-
 TEST(BoxSectionAtTest, MatchesTheLinearFormulaAtSampledHeights) {
     StructurePrimitive const b = tapered(400.0, -200.0, 100.0, 300.0);
-    for (double z : {-1000.0, -731.0, -250.0, 0.0, 333.0, 999.0}) {
+    for (double z : {-1000.0, -731.0, -250.0, 0.0, 333.0, 999.0, 1000.0}) {
         expectSectionNear(boxSectionAt(b, z), expectedSection(b, z));
     }
 }

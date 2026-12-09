@@ -33,16 +33,15 @@ inline constexpr std::size_t k_overview_shot_cap = 128;
 inline constexpr std::size_t k_overview_blast_cap = 32;
 inline constexpr std::size_t k_overview_flag_cap = 8;
 inline constexpr std::size_t k_overview_beam_cap = 64;
-/// \brief Horizontal speed below which an agent's overview heading is reported as (0, 0).
-inline constexpr double k_overview_heading_min_speed_mm_s = 100.0;
 
 /// \brief One agent with a body, as the overview shows it.
 struct OverviewAgent {
     std::uint64_t agent_id = 0;
     std::int32_t x_mm = 0;
     std::int32_t y_mm = 0;
-    /// Unit horizontal velocity direction * 1000, or (0, 0) when the horizontal speed is below
-    /// `k_overview_heading_min_speed_mm_s`.
+    /// Unit direction of the agent's replicated view yaw (`AgentLook::view_yaw`, world yaw: 0 =>
+    /// world +x, increasing toward world +y) * 1000: `(cos(yaw), sin(yaw)) * 1000` rounded to the
+    /// nearest integer, so never (0, 0).
     std::int16_t heading_milli_x = 0;
     std::int16_t heading_milli_y = 0;
     std::uint8_t team_id = 0;
@@ -75,10 +74,9 @@ struct OverviewBlast {
     std::int32_t y_mm = 0;
     std::int32_t radius_mm = 0;
     std::int64_t age_ns = 0;
-    // ISSUE 26-12-08-07 the OverviewBlast::kind doc says shot dots use colorForProjectileKind
     /// The body of the blast's source weapon (`weapon::projectile(Explosion::source_weapon)`), so
-    /// the ring draws in that projectile's colour -- the same colorForProjectileKind lookup a
-    /// shot's dot uses.
+    /// the ring draws in that projectile kind's colour (`projectileColor`, the 2D renderer's
+    /// `colorForProjectileKind`).
     weapon::ProjectileType kind = weapon::ProjectileType::k_ball;
     friend bool operator==(OverviewBlast const&, OverviewBlast const&) = default;
 };

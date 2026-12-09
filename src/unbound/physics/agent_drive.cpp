@@ -225,7 +225,6 @@ Vec3<Speed> flagCarryLoad(PlayerState const& prev, Vec3<Speed> const& prev_veloc
     Vec3<Acceleration> const gravity_accel{0.0 * (mm / (s * s)), 0.0 * (mm / (s * s)), -k_gravity};
     Vec3<Speed> const dv = velocity - prev_velocity;
     Vec3<Speed> const gravity_dv = gravity_accel * k_physics_tick;
-    // ISSUE 26-09-02-02 Jet gravity gating: record it once, document it, test it
     Vec3<Speed> const dv_non_gravity = dv - gravity_dv * gravity_carried;
     NanosecondI64 const tick_dt = k_physics_tick_ns * ns;
     return velocity +

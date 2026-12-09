@@ -3,19 +3,19 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <exception>
 #include <filesystem>
 #include <fstream>
-#include <iterator>
 #include <optional>
 #include <string>
 #include <thread>
 
 #include "src/unbound/app/launch.hpp"
-#include "src/unbound/platform/process.hpp"
 #include "src/unbound/serve/config_server.hpp"
+#include "src/unbound/serve/http_test_client.hpp"
 
 // The configure panel's quit flow end to end, wired as main.cpp's --configure branch is: a
 // ConfigServer whose start actions go to PanelChildren::launch, children started from the page,
@@ -28,24 +28,14 @@ std::string tmpDir() {
     return tmp != nullptr ? tmp : "/tmp";
 }
 
-// ISSUE 26-10-29-11 Panel quit smoke test talks HTTP through host python3
-// One POST against 127.0.0.1:port through a python3 subprocess (this package has no socket
-// headers); the response body, or nullopt when the request failed or python3 is missing.
+// One POST against 127.0.0.1:port; the response body, or nullopt when the request failed.
 std::optional<std::string> post(std::uint16_t port, std::string const& target,
                                 std::string const& body) {
-    std::string const out = tmpDir() + "/panel_smoke_response.txt";
-    std::filesystem::remove(out);
-    std::string const code =
-        "import sys, urllib.request as u; "
-        "r = u.urlopen(u.Request(sys.argv[1], data=sys.argv[2].encode(), method='POST'), "
-        "timeout=60); open(sys.argv[3], 'wb').write(r.read())";
-    std::optional<int> const exit_code = platform::runAndWait(
-        "/usr/bin/env",
-        {"python3", "-c", code, "http://127.0.0.1:" + std::to_string(port) + target, body, out},
-        std::chrono::seconds{90});
-    if (exit_code != 0) return std::nullopt;
-    std::ifstream in(out);
-    return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    std::optional<std::string> const response = httpRequest(port, "POST", target, body);
+    if (!response.has_value()) return std::nullopt;
+    std::size_t const body_start = response->find("\r\n\r\n");
+    if (body_start == std::string::npos) return std::nullopt;
+    return response->substr(body_start + 4);
 }
 
 TEST(PanelQuitSmokeTest, QuitEndsServingAndStopAllStopsEveryLaunchedChild) {
@@ -54,10 +44,6 @@ TEST(PanelQuitSmokeTest, QuitEndsServingAndStopAllStopsEveryLaunchedChild) {
     std::filesystem::permissions(script, std::filesystem::perms::owner_all);
     std::string const config_dir = tmpDir() + "/panel_smoke_configs";
 
-    if (platform::runAndWait("/usr/bin/env", {"python3", "-c", "pass"}, std::chrono::seconds{30}) !=
-        0) {
-        GTEST_SKIP() << "no python3 here to act as the browser";
-    }
     std::optional<ConfigServer> server;
     try {
         server.emplace(0);

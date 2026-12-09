@@ -145,6 +145,26 @@ TEST(DescribePortMappingTest, RefusedWithEmptyDetailStillNamesThePort) {
     EXPECT_NE(text.find("54321"), std::string::npos);
 }
 
+// A 403 or 606 refusal (the gateway denies this client the action) carries the hint that the
+// router does not let this device open ports; any other refusal code does not.
+TEST(DescribePortMappingTest, RefusedWith403Or606AddsTheNotAllowedHint) {
+    constexpr char const* k_hint = "the router does not let this device open ports";
+    for (int const code : {403, 606}) {
+        PortMappingResult result;
+        result.status = PortMappingStatus::k_refused;
+        result.refusal_code = code;
+        result.detail = std::to_string(code) + " UnknownError";
+        std::string const text = describePortMapping(result, /*port=*/54321);
+        EXPECT_NE(text.find("54321"), std::string::npos) << code;
+        EXPECT_NE(text.find(k_hint), std::string::npos) << code;
+    }
+    PortMappingResult other;
+    other.status = PortMappingStatus::k_refused;
+    other.refusal_code = 718;
+    other.detail = "718 ConflictInMappingEntry";
+    EXPECT_EQ(describePortMapping(other, /*port=*/54321).find(k_hint), std::string::npos);
+}
+
 // k_double_nat: the doc promises no particular substring, only that a line is produced ("Pure;
 // never empty").
 TEST(DescribePortMappingTest, DoubleNatMessageIsNeverEmpty) {

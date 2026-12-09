@@ -21,13 +21,10 @@ namespace {
 
 // --- makeStructureFragUniforms: the host-side packing pinned against the GLSL layout ----------
 
-TEST(MakeStructureFragUniformsTest, StructSizeIsTenVec4PlusTheShadowBlock) {
-    EXPECT_EQ(sizeof(StructureFragUniforms), 10 * 16 + sizeof(render::ShadowFragUniforms));
-}
-
-TEST(MakeStructureFragUniformsTest, TheBlockIs240BytesWithFeatureAtOffset208) {
-    EXPECT_EQ(sizeof(StructureFragUniforms), 240u);
+// The block's size is a static_assert in the header; the member offsets the GLSL reads are here.
+TEST(MakeStructureFragUniformsTest, FeatureAndOutlineParamsSitAtTheirGlslOffsets) {
     EXPECT_EQ(offsetof(StructureFragUniforms, feature), 208u);
+    EXPECT_EQ(offsetof(StructureFragUniforms, outline_params), 224u);
 }
 
 TEST(MakeStructureFragUniformsTest, DefaultsPackANonFeatureDraw) {
@@ -387,10 +384,6 @@ TEST(MergeStructureBatchesTest, DifferentFeatureLookOrEmissiveStayApart) {
 }
 
 // --- outline parameters ---
-
-TEST(MakeStructureFragUniformsTest, OutlineParamsSitAtOffset224) {
-    EXPECT_EQ(offsetof(StructureFragUniforms, outline_params), 224u);
-}
 
 TEST(MakeStructureFragUniformsTest, OutlineParamsAreCopiedInEveryOverviewAndFeatureCombination) {
     StructureOutlineParams const o{3.0f, 0.002f, 4.0f, 0.9f};

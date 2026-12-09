@@ -29,9 +29,10 @@ struct WallQuad {
 };
 
 /// \brief One cap triangle, wound CCW seen from the cap's normal (0, 0, nz).
-/// \detail For a k_solid region's fan, corner 0 is the loop's centroid and 1-2 the boundary
-///   edge. For a k_void k_z_span region's floor or ceiling the corners are any three points of
-///   the cap.
+/// \detail For a k_solid region's cap fanned from the loop's vertex centroid, corner 0 is that
+///   centroid and 1-2 the boundary edge; for an ear-clipped cap all three corners are loop
+///   vertices (see emitRegionFaces). For a k_void k_z_span region's floor or ceiling the corners
+///   are any three points of the cap.
 struct CapTriangle {
     std::array<std::array<float, 3>, 3> position{};
     float nz = 1.0f;
@@ -59,8 +60,17 @@ struct RegionFaces {
 ///   coincide (corners 0 and 3, or corners 1 and 2), i.e. a triangle. Each corner's z is its own
 ///   loop vertex's z_bottom_mm or z_top_mm. A k_void region's walls face inward, a k_solid region's
 ///   outward. Caps exist only for k_solid regions: k_layer_gap none; k_layer_offset a top always
-///   and a bottom when z_min_mm is not 0; k_z_span both. A cap whose centre height is unresolvable
-///   is omitted.
+///   and a bottom when z_min_mm is not 0; k_z_span both. A cap whose centre height (at the
+///   loop's vertex centroid) is unresolvable is omitted. Each loop vertex appears in a cap at its
+///   own z_top_mm (top) or z_bottom_mm (bottom). When every triangle (centroid, loop[i],
+///   loop[i + 1]) is counter-clockwise in plan view (or has two coinciding loop vertices), the cap
+///   is that fan, its centroid at the cap's height there, one triangle per loop segment;
+///   otherwise (a polygon with a reflex corner) the cap is the loop ear-clipped: n - 2 triangles
+///   of loop vertices only, counter-clockwise in plan, covering exactly the polygon. A top cap's
+///   triangles wind counter-clockwise seen from above, a bottom cap's seen from below.
+///   A k_polygon region's wall quad carries the normal of its own loop segment (the outgoing edge
+///   normal of the segment's first loop vertex); a k_circle or k_wall region's carries the mean of
+///   its two loop vertices' normals.
 ///   With `pair_clips`, each segment with height is first split at every point where it crosses
 ///   a loop segment of `pair_clips` (another loop of the pair: a shaft or another footprint;
 ///   crossings within 1e-6 mm of the segment's ends do not split). Each piece emits a quad only
@@ -102,7 +112,6 @@ struct RegionFaces {
 ///     is decided whole at its vertex average.
 ///   `pair_clips` is ignored for such a region. Pure.
 /// \pre Every layer height of `map` is finite (MapLayer).
-/// \todo ISSUE 26-10-11-13 Polygon region walls shaded with the next edge's normal
 [[nodiscard]] RegionFaces emitRegionFaces(GameMap const& map, Region const& region,
                                           std::vector<BoundaryLoopVertex> const& loop,
                                           std::vector<LayerClip> const* pair_clips = nullptr);

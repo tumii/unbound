@@ -143,7 +143,10 @@ class GameClient {
     ///   `authoritative` and to the world during the replay is an approximation this contract
     ///   does not specify (for example, an uncovered local agent's logged actions may have no
     ///   effect); they themselves end exactly as before the call. The authoritative changes
-    ///   (presentation()) are folded for the agents of `authoritative` only. The input and action
+    ///   (presentation()) are folded for the agents of `authoritative` only, and only their
+    ///   predicted hits at or before `authoritative.tick` are forgotten: an uncovered agent's
+    ///   predicted damage yaw or shield block still counts as predicted when a later snapshot
+    ///   reveals that hit (see presentation()). The input and action
     ///   logs are pruned by `authoritative.tick` as for a complete snapshot. With `complete` true
     ///   (default) the behaviour is the one described above, unchanged.
     void applySnapshot(WorldState const& authoritative, bool full = true,
@@ -208,7 +211,10 @@ class GameClient {
     ///     with a `damage_yaw` at the tick `*now.live.vitals.last_damage`) sets `last_damage_yaw =
     ///     damageYawToward(was.velocity - now.velocity)` (mm/s, physics_world.hpp), the horizontal
     ///     velocity loss the way stepWorld's environment damage points its yaw; unchanged when that
-    ///     loss has no horizontal length. Every agent.
+    ///     loss has no horizontal length. Every agent. Accepted approximation: a hit the armour
+    ///     reduction removes whole (applyDamage moves `last_damage` but no `DamageEvent` and no
+    ///     `damage_yaw` follow) counts here as an unreported hit, so the client flashes the hurt
+    ///     ring with a velocity-derived yaw where the host flashes it with the last real hit's yaw.
     /// \detail So for another agent a joined client shows: a dash and a shield block when a
     ///   snapshot reveals them (stamped at the client's present, so the whole flash
     ///   shows at any render lead), a hit's direction approximated from the velocity it lost unless
@@ -244,9 +250,12 @@ class GameClient {
 
     // Folds the authoritative changes between `previous` and `authoritative` into m_presentation
     // and sets m_last_authoritative to `authoritative` -- see presentation().
-    // `present` is state().tick before the applySnapshot call.
+    // `present` is state().tick before the applySnapshot call. Drops the m_predicted_damage and
+    // m_predicted_shield_blocks entries at or before `authoritative.tick`: all of them when
+    // `complete`, otherwise only those of agents `authoritative` carries.
     void foldAuthoritativeChanges(WorldState const& authoritative,
-                                  std::optional<WorldState> const& previous, TickPoint present);
+                                  std::optional<WorldState> const& previous, TickPoint present,
+                                  bool complete);
 
     // Appends to m_last_authoritative every agent of `previous` whose id m_last_authoritative
     // lacks, in their order in `previous` -- see lastSnapshot().
@@ -263,10 +272,10 @@ class GameClient {
     // The snapshot applySnapshot last adopted, for deriving what the next one changed.
     std::optional<WorldState> m_last_authoritative;
     // (agent id, tick) of every damage yaw a predicted or replayed step reported after the last
-    // adopted snapshot's tick.
+    // adopted snapshot's tick that carried that agent.
     std::vector<std::pair<std::uint64_t, TickPoint>> m_predicted_damage;
     // (agent id, tick) of every shield block a predicted or replayed step sampled after the last
-    // adopted snapshot's tick.
+    // adopted snapshot's tick that carried that agent.
     std::vector<std::pair<std::uint64_t, TickPoint>> m_predicted_shield_blocks;
     // Sticky session constraint (nullopt = never overridden: snapshots rule,
     // i.e. today's always-clamped default). See setConstraintOverride.

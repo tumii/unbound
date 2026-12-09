@@ -42,9 +42,11 @@ inline constexpr double k_body_side_z_mm = 900.0;
 inline constexpr double k_body_side_mm = 500.0;
 /// \brief Flood seed cells have s at most this many cells.
 inline constexpr int k_seed_cells_s = 1;
-// ISSUE 26-12-06-24 the access-fan flood ignores the flag line rule
 /// \brief Flood seed cells have |dz| at most this many cells (the touch cylinder).
 inline constexpr int k_seed_cells_dz = 3;
+/// \brief The suit whose capsule a flood seed cell's flag line (flagLineClear) starts from: the
+///   route search's default runner.
+inline constexpr suit::SuitType k_access_suit = suit::SuitType::k_light;
 /// \brief Most bearings one gate sector covers (90 deg).
 inline constexpr int k_sector_max_bearings = 8;
 /// \brief Distance of a gate point from its stand, mm (where the final leg's zone starts).
@@ -88,11 +90,13 @@ struct AccessFan {
 ///   (1 m, feet height relative to stand.z_mm). A cell is free when none of these is solid: the
 ///   points at feet + 300 mm and feet + 1500 mm on the slice line, and the points 500 mm to each
 ///   side across it at feet + 900 mm. "Solid" means clearanceAlong(map, p, up, 0.5, 1.0, 0.0).hit.
-///   The flood starts from the free cells with s <= 1 and |dz| <= 3 and spreads 4-connected through
-///   free cells. open[k] is true when it reaches s = 80. A stand enclosed except along a tunnel is
-///   open only on bearings whose straight plan line runs out through the tunnel; a stand on open
-///   ground or a roof is open on every bearing; a stand enclosed on every side, or in a pit whose
-///   rim lies more than 50 m above it, is closed on every bearing. Pure, thread-safe.
+///   The flood starts from the free cells with s <= 1 and |dz| <= 3 from whose feet a k_access_suit
+///   agent has a clear flag line to the stand (flagLineClear, with the stand point as the pole
+///   base) and spreads 4-connected through free cells. open[k] is true when it reaches s = 80. A
+///   stand enclosed except along a tunnel is open only on bearings whose straight plan line runs
+///   out through the tunnel; a stand on open ground or a roof is open on every bearing; a stand
+///   enclosed on every side, or in a pit whose rim lies more than 50 m above it, is closed on
+///   every bearing. Pure, thread-safe.
 [[nodiscard]] AccessFan accessFan(GameMap const& map, route::StandPoint const& stand,
                                   route::StandPoint const& toward);
 

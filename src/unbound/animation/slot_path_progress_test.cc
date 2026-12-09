@@ -6,6 +6,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -65,7 +66,14 @@ void checkLoadout(SuitType suit, SlotWeapons const& w) {
                 bool const kept =
                     carriedHandSlot(s, p) ==
                     std::optional<InventorySlot>{static_cast<InventorySlot>(previous)};
-                for (std::int64_t ms = 0; ms <= 500; ms += 10) {
+                InventorySlot const current_slot = static_cast<InventorySlot>(current);
+                InventorySlot const previous_slot = static_cast<InventorySlot>(previous);
+                NanosecondI64 const longest = std::max({slotSwitchDuration(suit, w, current_slot),
+                                                        slotStowDuration(suit, w, current_slot),
+                                                        slotSwitchDuration(suit, w, previous_slot),
+                                                        slotStowDuration(suit, w, previous_slot)});
+                std::int64_t const end_ms = (longest.numerical_value_in(ns) + 999'999) / 1'000'000;
+                for (std::int64_t ms = 0; ms <= end_ms + 10; ms += 10) {
                     NanosecondI64 const e = ms * 1'000'000 * ns;
                     TickPoint const now = t0 + e;
                     SCOPED_TRACE(::testing::Message()

@@ -9,6 +9,7 @@
 
 #include "src/unbound/physics/solid_set.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/state/agent.hpp"
@@ -20,8 +21,8 @@
 // (grappleMaxLength/ropeImpulse/updateRopePivots) are pure and independently testable.
 //
 // Two owner ends: the rope's geometry (wrapping, flight range, cuts, drawing) starts at the
-// launcher muzzle, `grappleMuzzlePoint(owner, weaponAimOf(owner, clamp).frame)` with `clamp` =
-// `effectiveConstraint(world).plane`, which moves with the view. The band (its attach length, the
+// launcher muzzle, `grappleOwnerEnd(owner, effectiveConstraint(world).plane)`, which moves with
+// the view. The band (its attach length, the
 // length ropeImpulse sees and the owner's pull direction) is measured from the owner's capsule
 // centre (`position + (0,0,suit height/2)`) through the same stored pivots, which does not turn
 // with the view: a view flick never changes the band's length or pull, only a change of pivots
@@ -29,6 +30,18 @@
 namespace unbound {
 
 struct GameMap;
+
+/// \brief The rope's owner end: the grapple launcher's muzzle, `grappleMuzzlePoint(owner,
+///   weaponAimOf(owner, clamp).frame)` (kinematics/weapon_pose.hpp), with `clamp` the plane of the
+///   owner's world (`effectiveConstraint(world).plane`; none in a free-heading world).
+/// \detail Where the hook launches from and where both renderers draw the rope from. Wrapping,
+///   flight range and cuts measure the rope from it; the band does not (its length would follow
+///   the view), it measures from the capsule centre. Under a clamp a steep aim behind the view
+///   keeps its heading in the plane (`weaponAim`), so the owner end differs from the unclamped
+///   muzzle point there. Pure.
+/// \pre `owner.spawn.suit_type` valid; with a clamp, as `detail::steepBlendYaw`.
+[[nodiscard]] Vec3<Length> grappleOwnerEnd(PlayerState const& owner,
+                                           std::optional<Slice> const& clamp);
 
 /// \brief The hard stop of a rope attached at `attach_length`: `attach_length + max(attach_length
 ///   * Grapple::stretch_ratio, Grapple::min_stretch)`. Strictly greater than `attach_length` for
@@ -148,10 +161,9 @@ enum class GrappleFlightOutcome : std::uint8_t { k_flying, k_attached, k_retract
 /// \pre `owner_index < world->agents.size()`; that agent's `grapple.phase == k_flying`; `solids`
 ///   is `SolidSet{map, deployableSolids(world->deployables)}`: the map structures first, then the
 ///   deployables.
-/// \detail With g = the owner's grapple and the owner end the rope's owner end, the launcher
-///   muzzle `grappleMuzzlePoint(owner, weaponAimOf(owner,
-///   effectiveConstraint(*world).plane).frame)` (kinematics/weapon_pose.hpp, the point the hook
-///   launches from and both renderers draw the rope from): (1) `g.remaining_ns == 0`: retract
+/// \detail With g = the owner's grapple and the owner end the rope's owner end
+///   `grappleOwnerEnd(owner, effectiveConstraint(*world).plane)`: (1) `g.remaining_ns == 0`:
+///   retract
 ///   (`phase k_retracting`, `remaining_ns =
 ///       Grapple::retract`, `hook_velocity` zero, pivots cleared, anchor kept) -> `k_retracting`.
 ///   (2) `stepHookFlight(g.anchor, g.hook_velocity, map, solids, world->agents, owner id,
@@ -197,8 +209,12 @@ GrappleFlightOutcome advanceGrappleHook(WorldState* world, std::size_t owner_ind
 ///   flag's pulled velocity (far-end velocity plus its delta) goes to a `k_flying` flag's
 ///   `velocity` and to its flag projectile's (when present); a `k_dropped` flag receiving a
 ///   non-zero delta is launched with it through `launchFlagProjectile` (physics/flag_step.hpp) at
-///   its `position`, owner the grappling agent, keeping the return timer. Then `anchor` = the far
-///   end's live centre rounded to mm. Positions are never written. `k_idle`/`k_retracting`:
+///   its `position`, owner the grappling agent, keeping the return timer. A flag dragged along the
+///   ground therefore moves every other tick: the launch tick ends `k_flying` with an unstepped
+///   projectile; on the next tick the projectile takes its step, comes to rest on the ground and
+///   `advanceFlags` plants the flag (`k_dropped`); the tick after relaunches it. While the pull
+///   lasts the flag's phase alternates `k_flying` and `k_dropped` tick by tick. Then `anchor` = the
+///   far end's live centre rounded to mm. Positions are never written. `k_idle`/`k_retracting`:
 ///   nothing. No grappling agent: byte-identical no-op.
 void applyGrappleTethers(WorldState* next, GameMap const& map, SolidSet solids, SecondF64 dt);
 
@@ -219,9 +235,8 @@ void applyGrappleTethers(WorldState* next, GameMap const& map, SolidSet solids, 
 ///     the blast and that point keeps the rope even when another, covered part of the leg is
 ///     nearer than the radius.
 ///   A touch clears the rope (with the arm floor, as `advanceGrappleHook`). Owner, team and
-///   friendly fire are not consulted: the rope owner's own rounds cut it. Rubber, shockwave and
-///   flag rounds never cut.
-/// \todo ISSUE 26-10-25-10 Grapple rope test and contract gaps
+///   friendly fire are not consulted: the rope owner's own rounds cut it, including a round that
+///   starts near the owner end (wanted). Rubber, shockwave and flag rounds never cut.
 void cutRopesByDamage(WorldState* next, GameMap const& map);
 
 }  // namespace unbound

@@ -79,6 +79,7 @@ cc_test(
 cc_library(
     name = "types",
     hdrs = [
+        "ballistic_flight.hpp",
         "collision.hpp",
         "constants.hpp",
         "entity.hpp",
@@ -336,6 +337,7 @@ cc_test(
     deps = [
         ":sim",
         ":types",
+        "//src/unbound/testing:agent_fixtures",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/world:map_data",
         "//unbound/common:angle",
@@ -369,6 +371,7 @@ cc_test(
     deps = [
         ":sim",
         ":types",
+        "//src/unbound/testing:agent_fixtures",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/world:structure_contains",
         "//unbound/common:angle",
@@ -399,6 +402,7 @@ cc_test(
     deps = [
         ":sim",
         ":types",
+        "//src/unbound/testing:agent_fixtures",
         "//unbound/common:suit",
         "//unbound/kinematics:jet_ground_effect",
         "//unbound/kinematics:presentation_fold",
@@ -672,6 +676,7 @@ cc_test(
     deps = [
         ":sim",
         ":types",
+        "//src/unbound/testing:agent_fixtures",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/world:structure_contains",
         "//unbound/common:angle",
@@ -1225,6 +1230,7 @@ cc_test(
         ":types",
         "//src/unbound/testing:map_fixtures",
         "//unbound/common:suit",
+        "//unbound/game:contact",
         "//unbound/kinematics:suit",
         "//unbound/kinematics:tuning",
         "//unbound/state:agent",
@@ -1266,6 +1272,7 @@ cc_test(
         ":sim",
         ":types",
         "//src/unbound/sync:serialization",
+        "//src/unbound/testing:agent_fixtures",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/world:map_data",
         "//unbound/common:angle",
@@ -1300,6 +1307,7 @@ cc_test(
     srcs = ["explosion_test.cc"],
     deps = [
         ":sim",
+        "//src/unbound/testing:agent_fixtures",
         "//unbound/common:angle",
         "//unbound/common:suit",
         "//unbound/common:weapon",
@@ -1430,12 +1438,14 @@ cc_test(
     srcs = ["grapple_step_test.cc"],
     data = ["//maps:katabatic_t2_ubdmap"],
     deps = [
+        "//src/unbound/testing:agent_fixtures",
         "//src/unbound/testing:structure_fixtures",
         ":sim",
         ":solid_set",
         ":types",
         "//src/unbound/world:map_data",
         "//unbound/common:suit",
+        "//unbound/common:types",
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/common:weapon",
@@ -1463,6 +1473,7 @@ cc_test(
     deps = [
         ":sim",
         ":types",
+        "//src/unbound/testing:agent_fixtures",
         "//src/unbound/testing:net_test_util",
         "//src/unbound/world:map_data",
         "//unbound/common:angle",
@@ -1636,10 +1647,12 @@ cc_test(
 # A performance safeguard probe (see the file's own doc comment), not a
 # correctness test -- tagged manual so `bazel test //...` skips it; the //:smoke
 # suite (tools/run_tests.sh's second stage) runs it after the unit tests pass.
+# Exclusive, so its wall-clock budget is measured without parallel test load.
 cc_test(
     name = "collision_performance_test",
     srcs = ["collision_performance_test.cc"],
     tags = [
+        "exclusive",
         "manual",
         "smoke",
     ],
@@ -2746,6 +2759,7 @@ cc_test(
         "//unbound/state:agent",
         "//unbound/state:controls",
         "//unbound/state:events",
+        "//unbound/state:rules",
         "//unbound/state:world",
         "//unbound/structure:structure_primitive",
         "//unbound/test_support:quantity_matchers",

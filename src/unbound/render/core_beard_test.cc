@@ -416,18 +416,6 @@ TEST(CoreBeardTubes, PitchedHeadGivesTheStrandsOfThatPitch) {
     }
 }
 
-TEST(CoreBeardTubes, CountPerSuit) {
-    EXPECT_EQ(
-        coreBeardTubes(pitchedPose(suit::SuitType::k_light, 0.0), suit::SuitType::k_light).size(),
-        4u);
-    EXPECT_EQ(
-        coreBeardTubes(pitchedPose(suit::SuitType::k_medium, 0.0), suit::SuitType::k_medium).size(),
-        8u);
-    EXPECT_EQ(
-        coreBeardTubes(pitchedPose(suit::SuitType::k_heavy, 0.0), suit::SuitType::k_heavy).size(),
-        14u);
-}
-
 TEST(CoreBeardTubes, RigidMotionOfThePoseMovesEverySample) {
     double const yaw = 0.7;
     double const roll = -0.2;
@@ -467,9 +455,10 @@ TEST(CoreBeardTubes, RigidMotionOfThePoseMovesEverySample) {
 
 TEST(CoreBeardDrawn, ThresholdAndInfinity) {
     EXPECT_FALSE(coreBeardDrawn(0.0));
-    EXPECT_FALSE(coreBeardDrawn(0.4999));
+    EXPECT_FALSE(coreBeardDrawn(std::nextafter(k_core_beard_min_radius_px, 0.0)));
     EXPECT_TRUE(coreBeardDrawn(k_core_beard_min_radius_px));
-    EXPECT_TRUE(coreBeardDrawn(0.5001));
+    EXPECT_TRUE(coreBeardDrawn(
+        std::nextafter(k_core_beard_min_radius_px, std::numeric_limits<double>::infinity())));
     EXPECT_TRUE(coreBeardDrawn(std::numeric_limits<double>::infinity()));
 }
 

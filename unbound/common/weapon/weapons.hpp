@@ -17,6 +17,10 @@ namespace unbound {
 inline namespace common {
 namespace weapon {
 
+/// \brief Cooldown between two throws of the arm: every arm throwable row (grenades and mines) and
+///   the flag throw share it.
+inline constexpr NanosecondI64 k_arm_throw_cooldown = 300'000'000 * ns;
+
 /// @brief Container for all weapons and their properties, indexed by \ref WeaponType
 /// @details per-concern data lives in the extension tables (melee.hpp, explosion.hpp,
 ///          magazine.hpp, fuse.hpp)
@@ -502,7 +506,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .projectile = ProjectileType::k_grenade,
          .behavior = ImpactBehavior::k_impact,
          .payload = PayloadType::k_explosive,
-         .cooldown = 300'000'000 * ns,
+         .cooldown = k_arm_throw_cooldown,
          .launch_speed = 41'667 * mm / s,
          .lifetime = 6'000'000'000 * ns},
         {//
@@ -514,7 +518,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .projectile = ProjectileType::k_grenade,
          .behavior = ImpactBehavior::k_impact,
          .payload = PayloadType::k_impulse,
-         .cooldown = 300'000'000 * ns,
+         .cooldown = k_arm_throw_cooldown,
          .launch_speed = 41'667 * mm / s,
          .lifetime = 6'000'000'000 * ns,
          .firing = {}},
@@ -527,7 +531,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .projectile = ProjectileType::k_grenade,
          .behavior = ImpactBehavior::k_impact,
          .payload = PayloadType::k_shock,
-         .cooldown = 300'000'000 * ns,
+         .cooldown = k_arm_throw_cooldown,
          .launch_speed = 41'667 * mm / s,
          .lifetime = 6'000'000'000 * ns},
         {//
@@ -539,7 +543,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .projectile = ProjectileType::k_grenade,
          .behavior = ImpactBehavior::k_impact,
          .payload = PayloadType::k_rubber,
-         .cooldown = 300'000'000 * ns,
+         .cooldown = k_arm_throw_cooldown,
          .launch_speed = 41'667 * mm / s,
          .lifetime = 6'000'000'000 * ns},
         {//
@@ -551,7 +555,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .projectile = ProjectileType::k_grenade,
          .behavior = ImpactBehavior::k_bouncy,
          .payload = PayloadType::k_explosive,
-         .cooldown = 300'000'000 * ns,
+         .cooldown = k_arm_throw_cooldown,
          .launch_speed = 41'667 * mm / s,
          .lifetime = 3'000'000'000 * ns},
         {//
@@ -563,7 +567,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .projectile = ProjectileType::k_grenade,
          .behavior = ImpactBehavior::k_bouncy,
          .payload = PayloadType::k_impulse,
-         .cooldown = 300'000'000 * ns,
+         .cooldown = k_arm_throw_cooldown,
          .launch_speed = 41'667 * mm / s,
          .lifetime = 3'000'000'000 * ns,
          .firing = {}},
@@ -576,7 +580,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .projectile = ProjectileType::k_grenade,
          .behavior = ImpactBehavior::k_bouncy,
          .payload = PayloadType::k_shock,
-         .cooldown = 300'000'000 * ns,
+         .cooldown = k_arm_throw_cooldown,
          .launch_speed = 41'667 * mm / s,
          .lifetime = 3'000'000'000 * ns},
         {//
@@ -588,7 +592,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .projectile = ProjectileType::k_grenade,
          .behavior = ImpactBehavior::k_bouncy,
          .payload = PayloadType::k_rubber,
-         .cooldown = 300'000'000 * ns,
+         .cooldown = k_arm_throw_cooldown,
          .launch_speed = 41'667 * mm / s,
          .lifetime = 3'000'000'000 * ns},
         {//
@@ -600,7 +604,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .projectile = ProjectileType::k_grenade,
          .behavior = ImpactBehavior::k_sticky,
          .payload = PayloadType::k_explosive,
-         .cooldown = 300'000'000 * ns,
+         .cooldown = k_arm_throw_cooldown,
          .launch_speed = 41'667 * mm / s,
          .lifetime = 6'000'000'000 * ns},
         {//
@@ -612,7 +616,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .projectile = ProjectileType::k_grenade,
          .behavior = ImpactBehavior::k_sticky,
          .payload = PayloadType::k_impulse,
-         .cooldown = 300'000'000 * ns,
+         .cooldown = k_arm_throw_cooldown,
          .launch_speed = 41'667 * mm / s,
          .lifetime = 6'000'000'000 * ns,
          .firing = {}},
@@ -625,7 +629,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .projectile = ProjectileType::k_grenade,
          .behavior = ImpactBehavior::k_sticky,
          .payload = PayloadType::k_shock,
-         .cooldown = 300'000'000 * ns,
+         .cooldown = k_arm_throw_cooldown,
          .launch_speed = 41'667 * mm / s,
          .lifetime = 6'000'000'000 * ns},
         {//
@@ -637,7 +641,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .projectile = ProjectileType::k_grenade,
          .behavior = ImpactBehavior::k_sticky,
          .payload = PayloadType::k_rubber,
-         .cooldown = 300'000'000 * ns,
+         .cooldown = k_arm_throw_cooldown,
          .launch_speed = 41'667 * mm / s,
          .lifetime = 6'000'000'000 * ns},
         {//
@@ -649,7 +653,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .projectile = ProjectileType::k_mine,
          .behavior = ImpactBehavior::k_hover,
          .payload = PayloadType::k_explosive,
-         .cooldown = 300'000'000 * ns,
+         .cooldown = k_arm_throw_cooldown,
          .launch_speed = 41'667 * mm / s,
          .lifetime = k_infinite_lifetime},
         {//
@@ -661,7 +665,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .projectile = ProjectileType::k_mine,
          .behavior = ImpactBehavior::k_hover,
          .payload = PayloadType::k_impulse,
-         .cooldown = 300'000'000 * ns,
+         .cooldown = k_arm_throw_cooldown,
          .launch_speed = 41'667 * mm / s,
          .lifetime = k_infinite_lifetime,
          .firing = {}},
@@ -674,7 +678,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .projectile = ProjectileType::k_mine,
          .behavior = ImpactBehavior::k_hover,
          .payload = PayloadType::k_shock,
-         .cooldown = 300'000'000 * ns,
+         .cooldown = k_arm_throw_cooldown,
          .launch_speed = 41'667 * mm / s,
          .lifetime = k_infinite_lifetime},
         {//
@@ -686,7 +690,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .projectile = ProjectileType::k_mine,
          .behavior = ImpactBehavior::k_hover,
          .payload = PayloadType::k_rubber,
-         .cooldown = 300'000'000 * ns,
+         .cooldown = k_arm_throw_cooldown,
          .launch_speed = 41'667 * mm / s,
          .lifetime = k_infinite_lifetime},
         {//
@@ -698,7 +702,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .projectile = ProjectileType::k_mine,
          .behavior = ImpactBehavior::k_placed,
          .payload = PayloadType::k_explosive,
-         .cooldown = 300'000'000 * ns,
+         .cooldown = k_arm_throw_cooldown,
          .lifetime = k_infinite_lifetime,
          .firing = {.pellets = 0}},
         {//
@@ -710,7 +714,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .projectile = ProjectileType::k_mine,
          .behavior = ImpactBehavior::k_placed,
          .payload = PayloadType::k_impulse,
-         .cooldown = 300'000'000 * ns,
+         .cooldown = k_arm_throw_cooldown,
          .lifetime = k_infinite_lifetime,
          .firing = {.pellets = 0}},
         {//
@@ -722,7 +726,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .projectile = ProjectileType::k_mine,
          .behavior = ImpactBehavior::k_placed,
          .payload = PayloadType::k_shock,
-         .cooldown = 300'000'000 * ns,
+         .cooldown = k_arm_throw_cooldown,
          .lifetime = k_infinite_lifetime,
          .firing = {.pellets = 0}},
         {//
@@ -734,10 +738,9 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .projectile = ProjectileType::k_mine,
          .behavior = ImpactBehavior::k_placed,
          .payload = PayloadType::k_rubber,
-         .cooldown = 300'000'000 * ns,
+         .cooldown = k_arm_throw_cooldown,
          .lifetime = k_infinite_lifetime,
          .firing = {.pellets = 0}},
-        // ISSUE 26-09-26-09 Flag throw cooldown literal and rail slug vs flag slab
         {//
          // the free flag: launched by the flag pass, never equipped; its throw speed is derived
          // from the arm's throw energy
@@ -749,7 +752,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .projectile = ProjectileType::k_flag,
          .behavior = ImpactBehavior::k_landing,
          .payload = PayloadType::k_none,
-         .cooldown = 300'000'000 * ns,
+         .cooldown = k_arm_throw_cooldown,
          .lifetime = k_infinite_lifetime,
          .firing = {.pellets = 0}},
     });

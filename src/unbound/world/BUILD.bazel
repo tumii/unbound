@@ -366,8 +366,7 @@ cc_library(
     ],
 )
 
-# ISSUE 26-11-10-14 the next comment belongs to spawn_surface below, not floor_under
-# The surface a spawn stands on: a column query over terrain, solid runs and structure tops.
+# The floor under a point: the top of the highest solid run beginning at or below a height.
 cc_library(
     name = "floor_under",
     srcs = ["floor_under.cpp"],
@@ -395,6 +394,7 @@ cc_test(
     ],
 )
 
+# The surface a spawn stands on: a column query over terrain, solid runs and structure tops.
 cc_library(
     name = "spawn_surface",
     srcs = ["spawn_surface.cpp"],
@@ -477,9 +477,11 @@ cc_test(
     ],
 )
 
-# ISSUE 26-09-19-08 the real-maps index test times out under the parallel uncached smoke run
+# Sized large: the real-maps index check takes about 70 s alone and runs beside the rest of the
+# uncached smoke stage.
 cc_test(
     name = "region_test",
+    size = "large",
     srcs = ["region_test.cc"],
     data = [
         "//maps:ubd_cave_ubdmap",
@@ -951,7 +953,10 @@ cc_test(
 cc_binary(
     name = "gen_rolling_hills",
     srcs = ["gen_rolling_hills.cpp"],
-    deps = [":map_data"],
+    deps = [
+        ":map_catalog",
+        ":map_data",
+    ],
 )
 
 # Build-time map authoring tool: bakes a JSON manifest + 16-bit PNG heightmaps
@@ -986,7 +991,10 @@ cc_binary(
     # //maps bakes the shipped assets with it; deliberately not public, so the
     # tool's stb/json deps stay out of the game graph.
     visibility = ["//maps:__pkg__"],
-    deps = [":map_compile_lib"],
+    deps = [
+        ":map_catalog",
+        ":map_compile_lib",
+    ],
 )
 
 # Inverse of map_compile: bakes an existing .ubdmap back to editable source
@@ -1267,8 +1275,6 @@ cc_test(
     name = "map_compile_test",
     srcs = ["map_compile_test.cc"],
     data = [
-        "//maps:ubdev_testbed_ubdmap",
-        "//maps:ubd_tutorial_ubdmap",
         "testdata/converted_t2_manifest.json",
         "testdata/editor_saved_manifest.json",
     ],
@@ -1396,6 +1402,9 @@ cc_test(
     srcs = ["play_bounds_test.cc"],
     deps = [
         ":map_data",
+        ":team_palette",
+        "//unbound/common:color",
+        "//unbound/game:game_mode",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1619,21 +1628,39 @@ cc_test(
     ],
 )
 
-# Every shipped map whose manifest refines its grid bakes at 1 m cells.
+# Every shipped single-layer map whose manifest refines its grid: the 1 m ones bake at 1 m cells,
+# and every one keeps its authored samples against an in-test bake of its source.
 cc_test(
     name = "refined_maps_test",
     srcs = ["refined_maps_test.cc"],
     data = [
-        "//maps:ubdev_carve_slope_ubdmap",
+        "//maps:arx_novena_ta_ubdmap",
+        "//maps:arx_novena_ta_source_files",
         "//maps:dangerous_crossing_t1_ubdmap",
+        "//maps:dangerous_crossing_t1_source_files",
         "//maps:dangerous_crossing_t2_ubdmap",
+        "//maps:dangerous_crossing_t2_source_files",
+        "//maps:dangerous_crossing_ta_ubdmap",
+        "//maps:dangerous_crossing_ta_source_files",
         "//maps:katabatic_t2_ubdmap",
+        "//maps:katabatic_t2_source_files",
+        "//maps:katabatic_ta_ubdmap",
+        "//maps:katabatic_ta_source_files",
         "//maps:raindance_t1_ubdmap",
+        "//maps:raindance_t1_source_files",
         "//maps:raindance_t2_ubdmap",
-        "//maps:ubdev_rolling_hills_ubdmap",
+        "//maps:raindance_t2_source_files",
+        "//maps:raindance_ta_ubdmap",
+        "//maps:raindance_ta_source_files",
         "//maps:ubd_slice_valley_ubdmap",
+        "//maps:ubd_slice_valley_source_files",
+        "//maps:ubdev_carve_slope_ubdmap",
+        "//maps:ubdev_carve_slope_source_files",
+        "//maps:ubdev_rolling_hills_ubdmap",
+        "//maps:ubdev_rolling_hills_source_files",
     ],
     deps = [
+        ":map_compile_lib",
         ":map_data",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

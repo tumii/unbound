@@ -28,7 +28,7 @@ import struct
 import sys
 import zipfile
 
-_PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 
 def manifest_entry_name(names):
@@ -51,7 +51,7 @@ def manifest_entry_name(names):
 def read_png_header(data):
     """(width, height, bit_depth, color_type) from a PNG's IHDR. Raises
     ValueError('not a PNG') on a bad signature or a first chunk that is not IHDR."""
-    if len(data) < 8 + 8 + 13 or data[:8] != _PNG_SIGNATURE:
+    if len(data) < 8 + 8 + 13 or data[:8] != PNG_SIGNATURE:
         raise ValueError("not a PNG")
     length = struct.unpack(">I", data[8:12])[0]
     tag = data[12:16]

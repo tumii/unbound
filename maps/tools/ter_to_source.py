@@ -1135,7 +1135,6 @@ def _self_check_flags(mission, grid, origin_m, cell_m=CELL_M,
     return True
 
 
-# ISSUE 26-09-04-04 ter_to_source.py: PNG16 input and upsample test
 def main(argv=None):
     """CLI. Exit 0 on success, 2 on any usage/validation/self-check error
     (message on stderr). Route selection: exactly one of --mis+--ter,

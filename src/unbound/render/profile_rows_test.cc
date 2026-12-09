@@ -72,17 +72,20 @@ TEST(ProfileHeaderTest, ExactString) {
               "main: mean 1.50 ms, p99 2.50 ms, max 3.00 ms, slow 2, over budget 1");
 }
 
-void expectRect(ProfileWindowRect r, float x, float y, float w, float h) {
-    EXPECT_FLOAT_EQ(r.x, x);
-    EXPECT_FLOAT_EQ(r.y, y);
-    EXPECT_FLOAT_EQ(r.w, w);
-    EXPECT_FLOAT_EQ(r.h, h);
+// Standard screens anchor the window to the right edge: the same width and the same right margin.
+TEST(ProfileWindowRectTest, StandardScreensKeepTheSameWidthAndRightMargin) {
+    ProfileWindowRect const small = profileWindowRect(1280, 720);
+    ProfileWindowRect const large = profileWindowRect(1920, 1080);
+    EXPECT_FLOAT_EQ(small.w, large.w);
+    EXPECT_FLOAT_EQ(1280.0f - (small.x + small.w), 1920.0f - (large.x + large.w));
 }
 
-TEST(ProfileWindowRectTest, StandardAndTinyScreens) {
-    expectRect(profileWindowRect(1280, 720), 804, 16, 460, 640);
-    expectRect(profileWindowRect(1920, 1080), 1444, 16, 460, 640);
-    expectRect(profileWindowRect(400, 50), 0, 16, 460, 18);
+// A screen narrower and shorter than the window clamps x to 0 and shrinks the height to fit.
+TEST(ProfileWindowRectTest, ATinyScreenClampsXAndHeight) {
+    ProfileWindowRect const r = profileWindowRect(400, 50);
+    EXPECT_FLOAT_EQ(r.x, 0.0f);
+    EXPECT_GE(r.h, 0.0f);
+    EXPECT_LE(r.y + r.h, 50.0f);
 }
 
 TEST(ProfileWindowRectTest, StandardRectsLieOnScreenRightOfThePlayerDebugPanel) {

@@ -265,6 +265,51 @@ TEST(ExpandBoxCutsTest, PiecesComeByBandBottomUpThenXThenY) {
     }
 }
 
+TEST(ExpandBoxCutsTest, ASecondCutReplacesEachPieceItSplitsInPlaceWithItsSubPieces) {
+    StructurePrimitive const h = standardHost();
+    BoxCut const first = cut(0.0, 0.0, 0.0, 500.0, 3000.0, 400.0);
+    BoxCut const second = cut(-1200.0, 0.0, 500.0, 300.0, 3000.0, 200.0);
+    std::vector<StructurePrimitive> const once = expandBoxCuts(h, {first}, k_index);
+    std::vector<StructurePrimitive> const twice = expandBoxCuts(h, {first, second}, k_index);
+
+    auto const overlaps_second = [&](StructurePrimitive const& p) {
+        double const lx = p.center_x_mm - h.center_x_mm;
+        double const ly = p.center_y_mm - h.center_y_mm;
+        double const lz = p.center_z_mm - h.center_z_mm;
+        return std::abs(lx - second.center_mm[0]) < p.half_x_mm + second.half_mm[0] &&
+               std::abs(ly - second.center_mm[1]) < p.half_y_mm + second.half_mm[1] &&
+               std::abs(lz - second.center_mm[2]) < p.half_z_mm + second.half_mm[2];
+    };
+    std::vector<StructurePrimitive> expected;
+    std::size_t split = 0;
+    for (StructurePrimitive const& p : once) {
+        if (!overlaps_second(p)) {
+            expected.push_back(p);
+            continue;
+        }
+        ++split;
+        BoxCut const in_piece = cut(second.center_mm[0] - (p.center_x_mm - h.center_x_mm),
+                                    second.center_mm[1] - (p.center_y_mm - h.center_y_mm),
+                                    second.center_mm[2] - (p.center_z_mm - h.center_z_mm),
+                                    second.half_mm[0], second.half_mm[1], second.half_mm[2]);
+        std::vector<StructurePrimitive> const sub = expandBoxCuts(p, {in_piece}, k_index);
+        expected.insert(expected.end(), sub.begin(), sub.end());
+    }
+    ASSERT_GT(split, 0u);
+    ASSERT_LT(split, once.size());
+    ASSERT_EQ(twice.size(), expected.size());
+    for (std::size_t i = 0; i < twice.size(); ++i) {
+        SCOPED_TRACE(i);
+        EXPECT_NEAR(twice[i].center_x_mm, expected[i].center_x_mm, 1e-6);
+        EXPECT_NEAR(twice[i].center_y_mm, expected[i].center_y_mm, 1e-6);
+        EXPECT_NEAR(twice[i].center_z_mm, expected[i].center_z_mm, 1e-6);
+        EXPECT_NEAR(twice[i].half_x_mm, expected[i].half_x_mm, 1e-6);
+        EXPECT_NEAR(twice[i].half_y_mm, expected[i].half_y_mm, 1e-6);
+        EXPECT_NEAR(twice[i].half_z_mm, expected[i].half_z_mm, 1e-6);
+    }
+    expectTiles(h, {first, second}, twice);
+}
+
 TEST(ExpandBoxCutsTest, GridOffsetIsThePiecesLocalCentreFromTheHostsPlusTheHostsOwn) {
     StructurePrimitive h = standardHost();
     h.center_x_mm = 3000.0;

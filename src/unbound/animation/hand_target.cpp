@@ -41,7 +41,7 @@ Length fingerForwardReach(DigitGeometry const& finger, DigitCurl curl) {
 Length handForwardReach(suit::SuitType suit, HandGrip grip) {
     HandGeometry const& g = suitHand(suit);
     Length reach = MilliMeterF64{
-        std::max(g.palm_half.forward, g.digits[toUnderlying(Digit::k_thumb)].half_thickness)};
+        std::max(g.palm_half.forward, g.digits[toUnderlying(Digit::k_thumb)].half_width)};
     for (Digit const digit : {Digit::k_index, Digit::k_mitt}) {
         reach = std::max(reach,
                          fingerForwardReach(g.digits[toUnderlying(digit)], digitCurl(grip, digit)));

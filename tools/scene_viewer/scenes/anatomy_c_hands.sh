@@ -11,8 +11,11 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-out="${1:-/tmp/unbound_sv/anatomy/anatomy_c_hands}"
-shift || true
+out="/tmp/unbound_sv/anatomy/anatomy_c_hands"
+if [[ $# -gt 0 && "$1" != --* ]]; then
+    out="${1:-$out}"
+    shift
+fi
 weapons=sword,pistol,chaingun_s,chaingun_m,none,none
 for camera in side front; do
     for slot in 1 2 3; do

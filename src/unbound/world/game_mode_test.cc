@@ -55,8 +55,8 @@ TEST(GameModeTest, SliceWarsIsDuelsLadderWithScoreLimitZero) {
     EXPECT_EQ(rules.scoring, ScoringKind::k_rounds);
     EXPECT_EQ(rules.life, LifeKind::k_round_based);
     EXPECT_EQ(rules.score_limit, 0u);
-    EXPECT_EQ(rules.warmup_s, 10u);
-    EXPECT_EQ(rules.intermission_s, 5u);
+    EXPECT_EQ(rules.warmup_s, rulesFor(ModeKind::k_duel).warmup_s);
+    EXPECT_EQ(rules.intermission_s, rulesFor(ModeKind::k_duel).intermission_s);
     EXPECT_FALSE(rules.friendly_fire);
 }
 

@@ -10,6 +10,7 @@
 #include "src/unbound/server/bot_roster.hpp"
 #include "src/unbound/world/command_grammar.hpp"
 #include "src/unbound/world/team_palette.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/team_playable.hpp"
 
 namespace unbound {
@@ -88,9 +89,12 @@ std::string joinArgsFrom(std::vector<std::string> const& args, std::size_t first
     return joined;
 }
 
-CommandPlayer const* playerById(std::span<CommandPlayer const> players, std::uint64_t agent_id) {
+/// \brief The entry of `players` with `agent_id`, or nullopt when none has it.
+std::optional<CommandPlayer> playerById(std::span<CommandPlayer const> players,
+                                        std::uint64_t agent_id) {
     auto const found = std::ranges::find(players, agent_id, &CommandPlayer::agent_id);
-    return found == players.end() ? nullptr : &*found;
+    if (found == players.end()) return std::nullopt;
+    return *found;
 }
 
 std::optional<suit::SuitType> suitFromToken(std::string_view token) {
@@ -225,6 +229,7 @@ ChangeResult changeMode(std::vector<std::string> const& args, CommandContext con
             return refusedChange("slice_wars needs a slice-wars map");
         }
     }
+    // ISSUE 26-11-28-16 Flag mode gate announces a mode change before refusing it
     return ChangeResult{
         accepted("changing mode to " + name, SetModeCommand{chosen.kind, chosen.preset}),
         "mode " + name};
@@ -321,11 +326,16 @@ ChangeResult changeBot(std::vector<std::string> const& args, CommandContext cons
  * \brief Resolves the player needle (every arg joined by single spaces).
  * \return The chosen player, or resolvePlayer's lines as a reply with no command.
  */
-std::variant<CommandPlayer const*, CommandReply> neededPlayer(std::vector<std::string> const& args,
-                                                              CommandContext const& context) {
+std::variant<CommandPlayer, CommandReply> neededPlayer(std::vector<std::string> const& args,
+                                                       CommandContext const& context) {
     PlayerResolution const resolution = resolvePlayer(context.players, joinArgsFrom(args, 0));
-    if (!resolution.agent_id) return CommandReply{resolution.lines, std::nullopt};
-    return playerById(context.players, *resolution.agent_id);
+    if (resolution.agent_id) {
+        if (std::optional<CommandPlayer> player =
+                playerById(context.players, *resolution.agent_id)) {
+            return *std::move(player);
+        }
+    }
+    return CommandReply{resolution.lines, std::nullopt};
 }
 
 /**
@@ -348,7 +358,7 @@ ChangeResult changePlayer(std::string const& word, std::vector<std::string> cons
     }
     auto const chosen = neededPlayer(args, context);
     if (auto const* refused = std::get_if<CommandReply>(&chosen)) return listedChange(*refused);
-    CommandPlayer const& player = *std::get<CommandPlayer const*>(chosen);
+    CommandPlayer const& player = std::get<CommandPlayer>(chosen);
     if (team) {
         if (player.team == *team)
             return refusedChange(player.name + " is already on " + team_label);
@@ -380,7 +390,7 @@ ChangeResult changeModeration(std::string const& word, std::vector<std::string> 
     if (args.empty()) return refusedChange("usage: /" + word + " <player>");
     auto const chosen = neededPlayer(args, context);
     if (auto const* refused = std::get_if<CommandReply>(&chosen)) return listedChange(*refused);
-    CommandPlayer const& player = *std::get<CommandPlayer const*>(chosen);
+    CommandPlayer const& player = std::get<CommandPlayer>(chosen);
     if (word == "kickban") {
         if (player.is_host) return refusedChange("cannot kick the host");
         if (player.is_bot) return refusedChange("bots cannot be banned; use kick");
@@ -404,7 +414,7 @@ ChangeResult changeGrantAdmin(std::vector<std::string> const& args, CommandConte
     if (args.empty()) return refusedChange("usage: /force admin <player>");
     auto const chosen = neededPlayer(args, context);
     if (auto const* refused = std::get_if<CommandReply>(&chosen)) return listedChange(*refused);
-    CommandPlayer const& player = *std::get<CommandPlayer const*>(chosen);
+    CommandPlayer const& player = std::get<CommandPlayer>(chosen);
     if (player.is_bot) return refusedChange("bots cannot be admin");
     if (player.is_host) return refusedChange(player.name + " is the host");
     if (player.is_admin) return refusedChange(player.name + " is already admin");
@@ -597,7 +607,7 @@ CommandReply runList(ChatCommand const& command, CommandContext const& context) 
     return listing(all.prefix, kept);
 }
 
-// ISSUE 26-09-30-43 Local-play recording, /record reply tests and file start order
+// ISSUE 26-09-30-43 Local-play recording, client record failures and file start order
 CommandReply runRecord(ChatCommand const& command, CommandContext const& context) {
     std::string const usage = "usage: /record [start [low|high] | stop]";
     std::vector<std::string> const& args = command.args;
@@ -661,7 +671,7 @@ PlayerResolution resolvePlayer(std::span<CommandPlayer const> players, std::stri
     if (needle.empty()) return PlayerResolution{std::nullopt, {"no player matches ''"}};
     std::string_view const digits = needle.starts_with('#') ? needle.substr(1) : needle;
     if (std::optional<std::uint32_t> const number = parseDecimal(digits)) {
-        if (CommandPlayer const* player = playerById(players, *number)) {
+        if (std::optional<CommandPlayer> const player = playerById(players, *number)) {
             return PlayerResolution{player->agent_id, {}};
         }
     }

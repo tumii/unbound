@@ -20,6 +20,7 @@
 #include "src/unbound/route/route.hpp"
 #include "src/unbound/route/route_file.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
+#include "src/unbound/world/map_catalog.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "tools/route_search/route_io.hpp"
 #include "tools/route_search/route_run.hpp"
@@ -137,7 +138,7 @@ int run(int argc, char** argv) {
 
     GameMap map;
     try {
-        map = loadMap("maps/" + args.map + ".ubdmap");
+        map = loadMap("maps/" + args.map + std::string(k_map_file_extension));
     } catch (std::exception const& e) {
         std::cerr << "route_search: cannot load map '" << args.map << "': " << e.what() << "\n";
         return 1;
@@ -199,10 +200,9 @@ int run(int argc, char** argv) {
         options.max_rollouts_per_start = args.max_rollouts_per_start;
         options.rollout = rollout;
         options.depth_bases = args.depth_bases;
-        options.on_start_done = [&args](StartProgress const& p) {
+        options.on_start_done = [](StartProgress const& p) {
             std::cerr << "route_search: ";
-            // ISSUE 26-12-03-05 Route search: the depth progress line overstates the base count
-            if (p.base > 0) std::cerr << "depth base " << p.base << "/" << args.depth_bases << " ";
+            if (p.base > 0) std::cerr << "depth base " << p.base << "/" << p.bases << " ";
             std::cerr << "start " << p.index << "/" << p.starts << " seeds " << familyName(p.family)
                       << " grid " << (p.grid == SpawnGrid::k_high ? "high" : "even") << " tier "
                       << p.score.tier << " return_ms " << returnMs(p.score) << "; best tier "
@@ -218,7 +218,7 @@ int run(int argc, char** argv) {
             searchRouteVariants(map, args.map, options, args.seed_families, args.spawn_grids);
         std::cerr << "route_search: seeds " << familyName(result.family) << " grid "
                   << (result.grid == SpawnGrid::k_high ? "high" : "even") << " won; depth base "
-                  << result.depth_base << "; seed tiers";
+                  << result.depth_base << "; seed tiers (sum over all searches)";
         for (std::size_t t = 0; t < result.seed_tiers.size(); ++t)
             std::cerr << " t" << t << "=" << result.seed_tiers[t];
         std::cerr << "; best seed tier " << result.best_seed_score.tier << " return_ticks "

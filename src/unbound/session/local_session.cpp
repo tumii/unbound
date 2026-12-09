@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <deque>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <thread>
@@ -33,6 +34,7 @@
 #include "src/unbound/session/local_commands.hpp"
 #include "src/unbound/session/local_death.hpp"
 #include "src/unbound/session/local_respawn.hpp"
+#include "src/unbound/session/local_voice.hpp"
 #include "src/unbound/session/mine_sound_edges.hpp"
 #include "src/unbound/session/request_cursor.hpp"
 #include "src/unbound/session/session_agent.hpp"
@@ -43,7 +45,6 @@
 #include "src/unbound/session/session_world.hpp"
 #include "src/unbound/session/sound_feed.hpp"
 #include "src/unbound/session/step_timing_scopes.hpp"
-#include "src/unbound/session/voice_feed.hpp"
 #include "src/unbound/shell/spawn_hold.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/tutorial/channels.hpp"
@@ -128,7 +129,7 @@ PlayerScore tutorScoreRow() {
 }
 
 // ISSUE 26-08-04-07 Simulated-ping local mode lacks the reliable event channel
-// ISSUE 26-09-30-43 Local-play recording, /record reply tests and file start order
+// ISSUE 26-09-30-43 Local-play recording, client record failures and file start order
 void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                       SnapshotBuffer<SessionView>* session_view_buffer,
                       SnapshotBuffer<RespawnRequest>* respawn_buffer,
@@ -361,8 +362,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
     bool loops_silenced_for_pause = false;
     app::ProfileInstall const profile_install(profile);
     app::LiveProfilePublisher profile_publisher;
-    // ISSUE 26-10-21-06 Live profile publishing: first paused publish, profiler cost inside scopes
-    std::shared_ptr<profile::LiveProfile const> paused_published_profile;
+    std::shared_ptr<profile::LiveProfile const> published_profile;
     while (!stop_token.stop_requested()) {
         std::optional<profile::FrameScope> frame_scope;
         frame_scope.emplace();
@@ -383,8 +383,8 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             frame_scope.reset();
             std::shared_ptr<profile::LiveProfile const> paused_profile =
                 profile_publisher.refresh(profile, profile::nowNs());
-            if (paused_profile != paused_published_profile) {
-                paused_published_profile = paused_profile;
+            if (paused_profile != published_profile) {
+                published_profile = paused_profile;
                 session_view.setSessionProfile(std::move(paused_profile));
                 session_view.publish(session_view_buffer);
             }
@@ -408,7 +408,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             } else if (session_team == k_spectator_team || respawn->reserve_only) {
             } else {
                 last_spawn_state = respawn->initial_state;  // what a promotion respawns us at
-                // ISSUE 26-11-03-18 bots never respawn: only the ego's request is served here.
+                // Bots never respawn: only the ego's request is served here.
                 // ISSUE 26-11-08-02 Local play does not run shootout: no fighter call-ups here.
                 // Clamped re-points at the freshly picked slice, unclamped stays
                 // unclamped so a third-person player respawns still free-heading.
@@ -512,34 +512,29 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
 
         static_cast<void>(poll_cursor.take(poll_buffer));
         if (std::optional<VoiceRequest> const voice_request = voice_cursor.take(voice_buffer)) {
-            // ISSUE 26-10-25-14 Local-play voice delivery in the physics thread has no test
-            // seam
-            GameServer::VoiceAdmission const admission =
-                server.admitVoiceCall(k_ego_agent_id, voice_request->call);
-            if (admission.kind == GameServer::VoiceAdmissionKind::k_said) {
-                VoiceDelivery const delivery{k_ego_agent_id, voice_request->call};
-                publishChatLine(voiceChatLine(delivery), nowNs(), &chat_ring, &session_view,
-                                delivery.call);
-                sound_queue->push(
-                    voiceLineSound(delivery, server.state().agents, nowNs(), sound_epoch_ns));
-            } else if (admission.kind == GameServer::VoiceAdmissionKind::k_rate_limited) {
-                publishChatLine(ChatLine{k_server_chat_agent_id, ChatScope::k_all,
-                                         GameServer::voiceBlockedLine(admission.wait_ns)},
-                                nowNs(), &chat_ring, &session_view);
+            std::int64_t const now_ns = nowNs();
+            LocalVoiceOutcome const outcome = localVoiceOutcome(
+                server.admitVoiceCall(k_ego_agent_id, voice_request->call), k_ego_agent_id,
+                voice_request->call, server.state().agents, now_ns, sound_epoch_ns);
+            if (outcome.chat_line) {
+                publishChatLine(*outcome.chat_line, now_ns, &chat_ring, &session_view,
+                                outcome.chat_call);
             }
+            if (outcome.sound) sound_queue->push(*outcome.sound);
         }
 
         for (PendingCommand& pending : std::exchange(pending_commands, {})) {
-            ChangeMapCommand const* const change_map =
-                std::get_if<ChangeMapCommand>(&pending.command);
-            if (change_map != nullptr) {
-                session_view.setMapLoading(shell::SessionMapLoad{
-                    mapPathForStem(change_map->stem),
-                    std::string(modeName(change_map->mode.value_or(mode_rules.kind)))});
+            std::optional<MapLoadingScope> map_loading;
+            if (std::holds_alternative<ChangeMapCommand>(pending.command)) {
+                ChangeMapCommand const& change_map = std::get<ChangeMapCommand>(pending.command);
+                map_loading.emplace(
+                    session_view,
+                    shell::SessionMapLoad{
+                        mapPathForStem(change_map.stem),
+                        std::string(modeName(change_map.mode.value_or(mode_rules.kind)))});
                 session_view.publish(session_view_buffer);
             }
             execute_local_command(pending.command);
-            if (change_map != nullptr) session_view.setMapLoading(std::nullopt);
         }
 
         // Live identity edit (config menu): re-publish the roster tag so the
@@ -669,6 +664,11 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         // No `else` branch: SessionView::tutorial defaults to (and stays) nullopt outside a
         // tutorial session -- runHostThread/runClientThread never touch it either.
 
+        std::shared_ptr<profile::LiveProfile const> live_profile;
+        {
+            profile::Scope const profile_scope("session.profile");
+            live_profile = profile_publisher.refresh(profile, profile::nowNs());
+        }
         std::optional<profile::Scope> publish_scope;
         publish_scope.emplace("session.publish");
 
@@ -774,7 +774,8 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         // The tick's one atomic publish: every setter this iteration called (world, roster,
         // stats, match, chat, session info, ping, session profile, hit, tutorial) lands on the
         // render thread together.
-        session_view.setSessionProfile(profile_publisher.refresh(profile, profile::nowNs()));
+        published_profile = live_profile;
+        session_view.setSessionProfile(std::move(live_profile));
         session_view.publish(session_view_buffer);
         publish_scope.reset();
         frame_scope.reset();

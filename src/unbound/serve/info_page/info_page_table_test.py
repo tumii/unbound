@@ -1,11 +1,13 @@
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 """Tests the weapon table of the generated info page against the info_stats JSON it was built
-from: the end-to-end form of make_info_page.py's weapon_table docstring."""
+from (the end-to-end form of make_info_page.py's weapon_table docstring), and its Slots card
+against the suits' slot capacities."""
 
 import html.parser
 import json
 import os
+import re
 import unittest
 
 
@@ -72,6 +74,12 @@ class WeaponTableTest(unittest.TestCase):
         for title, reason in ((weapon_display('boom_blaster'), 'push damage per part'),
                               (weapon_display('shock_baton'), 'target energy'),
                               (weapon_display('railgun'), 'the pouch decides'),
+                              (weapon_display('sword'), 'no DpS: hits only within reach'),
+                              (weapon_display('speed_lance'), 'closing speed'),
+                              (weapon_display('grapple'), 'no damage or push'),
+                              ('Explosive payload', 'the pouch decides'),
+                              ('Impulse payload', 'the pouch decides'),
+                              ('Shock payload', 'the pouch decides'),
                               ('Rubber payload', 'no damage or push')):
             self.assertIn(reason, notes_of(title), title)
 
@@ -100,6 +108,38 @@ class WeaponGraphTest(unittest.TestCase):
         boxes = SuitBoxes()
         boxes.feed(self.page())
         self.assertEqual(sorted(boxes.suits), sorted(s['name'] for s in STATS['suits']))
+
+
+class SlotsCardTest(unittest.TestCase):
+    """The equipment tab's Slots card states the slot rule; the JSON's suit capacities keep it
+    true."""
+
+    def card_text(self):
+        with open(generated('info.html')) as f:
+            text = f.read()
+        start = text.index('id="equipment-stat-slots"')
+        card = text[start:text.index('</article>', start)]
+        return ' '.join(re.sub(r'<[^>]+>', ' ', card).split())
+
+    def test_the_card_states_the_slot_rule(self):
+        text = self.card_text()
+        self.assertIn('Every suit carries a sidearm and a small weapon', text)
+        self.assertIn('larger suits add medium and large slots', text)
+        self.assertIn('a larger slot also takes a smaller weapon, except a sidearm: it fits the '
+                      'sidearm slot only', text)
+        self.assertIn('Utility Arm is a slot of its own', text)
+
+    def test_every_suit_has_a_sidearm_and_a_small_slot(self):
+        for suit in STATS['suits']:
+            self.assertGreaterEqual(suit['slots']['sidearm'], 1, suit['name'])
+            self.assertGreaterEqual(suit['slots']['small'], 1, suit['name'])
+
+    def test_larger_suits_add_medium_and_large_slots(self):
+        slots = [suit['slots'] for suit in STATS['suits']]
+        for size in ('medium', 'large'):
+            counts = [s[size] for s in slots]
+            self.assertEqual(counts, sorted(counts), size)
+            self.assertGreater(counts[-1], 0, size)
 
 
 class SuitBoxes(html.parser.HTMLParser):

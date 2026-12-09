@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <vector>
 
+#include "unbound/common/fundamental_types.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/modelling/suit/body.hpp"
 
@@ -26,10 +27,16 @@ inline namespace modelling {
            kind == BodyPartKind::k_shin;
 }
 
+/// \brief The neck end radius share of the helmet's half width, as numerator over denominator:
+///   the heavy's neck narrows visibly under its helmet.
+inline constexpr I32 k_neck_end_numerator = 7;
+inline constexpr I32 k_neck_end_denominator = 10;
+
 /// \brief The part of `suitCoreBody(suit)` at `part_index` as the mesh-mode undersuit builds on it:
-///   the core part, except `k_neck` with `end_radius = min(neck_radius, helmet_half.right * 7 /
-///   10)` (integer mm, `/` truncating) and `k_pelvis` with `taper_bottom_half_right =
-///   min(bottom, hip_half_width)`, `bottom` the core pelvis's bottom half width
+///   the core part, except `k_neck` with `end_radius = min(neck_radius, helmet_half.right *
+///   k_neck_end_numerator / k_neck_end_denominator)` (integer mm, `/` truncating) and `k_pelvis`
+///   with `taper_bottom_half_right = min(bottom, hip_half_width)`, `bottom` the core pelvis's
+///   bottom half width
 ///   (`taper_bottom_half_right`, or `half_extents.right` when that is 0); every other field equal
 ///   to the core part's. Never larger than the core part (contained in it). Pure.
 /// \pre `suit` valid; `part_index < k_body_part_max`.

@@ -19,6 +19,7 @@
 #include <string>
 
 #include "src/unbound/animation/arm_pose.hpp"
+#include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/flag_pose.hpp"
 #include "src/unbound/animation/large_arm_pose.hpp"
 #include "src/unbound/animation/rail_arm.hpp"
@@ -457,6 +458,14 @@ void expectDocumentedCarrierGrippers(PlayerState const& state, WeaponAim const& 
     ASSERT_EQ(gripper.has_value(), arm.has_value());
     if (!arm.has_value()) return;
     GripperPose const& g = *gripper;
+    // The overload on the solved arm gives the same gripper.
+    GripperPose const shared = largeGripperPose(*arm, state, aim, k_now);
+    EXPECT_EQ(shared.count, g.count);
+    EXPECT_EQ(shared.grip, g.grip);
+    EXPECT_LT(lengthMm(magnitude(shared.hub_center - g.hub_center)), k_tol_mm);
+    for (std::size_t k = 0; k < g.count && k < shared.count; ++k) {
+        EXPECT_LT(lengthMm(magnitude(shared.parts[k].center - g.parts[k].center)), k_tol_mm);
+    }
     if (clampsARail(state, Category::k_large)) {
         std::optional<WeaponBoxPose> const box = carriedBox(state, aim, Category::k_large);
         ASSERT_TRUE(box.has_value());
@@ -756,6 +765,59 @@ TEST(LargeGripperPoseTest, AMediumGunOnTheLargeCarrierRidesTheClaws) {
         EXPECT_EQ(got->first.grip, GripperGrip::k_closed);
         EXPECT_LT(lengthMm(magnitude(got->first.hub_center - got->second)), k_tol_mm);
         expectDocumentedCarrierGrippers(state, aim);
+    }
+}
+
+// The claws stay on the gun they hold when the body moves: the large arm's claws (and the
+// utility arm's around the grapple launcher) are railClawPose on the moved arm's effector and the
+// moved gun box.
+void expectClawsOn(GripperPose const& g, Vec3<Length> const& effector, WeaponBoxPose const& box) {
+    GripperPose const claws = railClawPose(
+        railClaw(k_utility_arm_segment_radius, k_weapon_rail_half_section), effector, box);
+    EXPECT_EQ(g.count, 5u);
+    EXPECT_EQ(g.grip, GripperGrip::k_closed);
+    EXPECT_LT(lengthMm(magnitude(g.hub_center - effector)), k_tol_mm);
+    for (std::size_t k = 0; k < claws.count && k < g.count; ++k) {
+        SCOPED_TRACE("part " + std::to_string(k));
+        EXPECT_LT(lengthMm(magnitude(g.parts[k].center - claws.parts[k].center)), k_tol_mm);
+        EXPECT_LT(magnitude(g.parts[k].forward - claws.parts[k].forward), 1e-9);
+        EXPECT_LT(magnitude(g.parts[k].right - claws.parts[k].right), 1e-9);
+    }
+}
+
+BodyMotion const k_moved_body{.root_pitch = 0.12, .root_roll = -0.08, .torso_pitch = 0.05};
+
+TEST(LargeGripperPoseTest, UnderBodyMotionTheClawsHoldTheMovedLargeCarrierGun) {
+    suit::SuitType const suit = suit::SuitType::k_heavy;
+    PlayerState const state = loadoutState(suit, InventorySlot::k_melee);
+    std::optional<std::size_t> const slot = largeCarrierSlot(state);
+    ASSERT_TRUE(slot.has_value());
+    for (Vec3<double> const dir :
+         {Vec3<double>{1.0, 0.0, 0.0}, normalized(Vec3<double>{0.0, 1.0, -0.5})}) {
+        WeaponAim const aim = aimOf(state, dir);
+        std::optional<LargeArmPose> const arm = largeArmPose(state, aim, k_now, k_moved_body);
+        std::optional<GripperPose> const g = largeGripperPose(state, aim, k_now, k_moved_body);
+        ASSERT_TRUE(arm.has_value());
+        ASSERT_TRUE(g.has_value());
+        std::optional<WeaponBoxPose> const moved =
+            weaponBoxPoses(state, aim, k_now, k_moved_body)[*slot];
+        std::optional<WeaponBoxPose> const rest = weaponBoxPoses(state, aim, k_now)[*slot];
+        ASSERT_TRUE(moved.has_value());
+        ASSERT_TRUE(rest.has_value());
+        EXPECT_GT(lengthMm(magnitude(moved->center - rest->center)), 1.0) << "the motion moves it";
+        expectClawsOn(*g, arm->joint[2], *moved);
+    }
+}
+
+TEST(UtilityGripperPoseTest, UnderBodyMotionTheClawsHoldTheMovedGrappleLauncher) {
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(std::string(suit::name(suit)));
+        PlayerState state = stateOf(suit);
+        state.live.arm.item = ArmItem::k_grapple;
+        WeaponAim const aim = aimOf(state, Vec3<double>{0.0, 1.0, 0.0});
+        ArmPose const arm = armPose(state, aim, k_now, {}, k_moved_body);
+        GripperPose const g = utilityGripperPose(state, aim, k_now, {}, k_moved_body);
+        expectClawsOn(g, arm.joint[2], armWeaponBoxPose(state, aim, k_now, k_moved_body));
     }
 }
 

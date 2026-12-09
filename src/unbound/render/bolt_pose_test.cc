@@ -73,22 +73,6 @@ TEST(BoltPoseTest, RadiusAndHalfLengthMatchTheDocumentedSize) {
     EXPECT_DOUBLE_EQ(pose.half_length_mm, 200.0);
 }
 
-// boltPose's own kind is never checked -- the caller only ever asks for isBoltProjectile kinds --
-// so a the imploder bolt projectile is posed identically to a k_bolt one at the same velocity.
-TEST(BoltPoseTest, BoltExUsesTheSamePoseShapeAsBolt) {
-    unbound::Vec3<unbound::ExactSpeed> const velocity{2000 * (mm / s), 0 * (mm / s),
-                                                      -1000 * (mm / s)};
-    BoltPose const bolt_pose =
-        boltPose(makeBolt(velocity, unbound::weapon::ProjectileType::k_bolt));
-    BoltPose const bolt_ex_pose =
-        boltPose(makeBolt(velocity, unbound::weapon::ProjectileType::k_bolt));
-    EXPECT_DOUBLE_EQ(bolt_pose.axis.x, bolt_ex_pose.axis.x);
-    EXPECT_DOUBLE_EQ(bolt_pose.axis.y, bolt_ex_pose.axis.y);
-    EXPECT_DOUBLE_EQ(bolt_pose.axis.z, bolt_ex_pose.axis.z);
-    EXPECT_DOUBLE_EQ(bolt_pose.radius_mm, bolt_ex_pose.radius_mm);
-    EXPECT_DOUBLE_EQ(bolt_pose.half_length_mm, bolt_ex_pose.half_length_mm);
-}
-
 // --- launcherGrenadePose ---
 
 unbound::ProjectileState makeShell(unbound::Vec3<unbound::ExactSpeed> velocity) {
@@ -137,11 +121,10 @@ TEST(LauncherGrenadePoseTest, SizeIsTheLaunchersDrawnRoundAndTheShellsHalfLength
 
 // --- isBoltProjectile ---
 
-TEST(IsBoltProjectileTest, TrueOnlyForBoltAndBoltEx) {
+TEST(IsBoltProjectileTest, TrueOnlyForBolt) {
     for (std::size_t i = 0; i < toUnderlying(weapon::ProjectileType::k_count); ++i) {
         auto const kind = static_cast<unbound::weapon::ProjectileType>(i);
-        bool const expected = kind == unbound::weapon::ProjectileType::k_bolt ||
-                              kind == unbound::weapon::ProjectileType::k_bolt;
+        bool const expected = kind == unbound::weapon::ProjectileType::k_bolt;
         EXPECT_EQ(isBoltProjectile(kind), expected) << static_cast<int>(kind);
     }
 }

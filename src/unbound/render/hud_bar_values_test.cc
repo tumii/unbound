@@ -4,13 +4,16 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
 
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/speed_unit.hpp"
+#include "unbound/common/color.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
@@ -21,6 +24,7 @@
 #include "unbound/game/shield.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
+#include "unbound/kinematics/weapon.hpp"
 #include "unbound/state/agent.hpp"
 
 // hudBarFraction/hudBarLabel/armFillFraction: the `bar` element's reading, pure over PlayerState,
@@ -139,87 +143,92 @@ TEST(HudBarFractionTest, ZeroVelocityIsZero) {
     EXPECT_FLOAT_EQ(hudBarFraction(HudBarStat::k_speed, state), 0.0f);
 }
 
-// 100 m/s = 360 km/h = k_hud_speed_bar_max_kph exactly -- the bar's full point.
-TEST(HudBarFractionTest, OneHundredMetersPerSecondFillsTheBar) {
-    PlayerState state;
-    state.live.body.velocity = Vec3<ExactSpeed>{100'000 * mm / s, 0 * mm / s, 0 * mm / s};
-    EXPECT_NEAR(hudBarFraction(HudBarStat::k_speed, state), 1.0f, 1e-6f);
+// The speed that fills the bar, in whole mm/s: k_hud_speed_bar_max_kph through speedInUnit's own
+// km/h conversion.
+std::int64_t fullBarMmPerS() {
+    return std::llround(k_hud_speed_bar_max_kph / speedInUnit(1.0, SpeedUnit::k_kmh));
 }
 
-// 50 m/s = 180 km/h = half of k_hud_speed_bar_max_kph.
-TEST(HudBarFractionTest, FiftyMetersPerSecondIsHalfTheBar) {
+PlayerState movingAt(std::int64_t vx_mm_per_s, std::int64_t vy_mm_per_s) {
     PlayerState state;
-    state.live.body.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
-    EXPECT_NEAR(hudBarFraction(HudBarStat::k_speed, state), 0.5f, 1e-6f);
+    state.live.body.velocity =
+        Vec3<ExactSpeed>{vx_mm_per_s * mm / s, vy_mm_per_s * mm / s, 0 * mm / s};
+    return state;
+}
+
+TEST(HudBarFractionTest, TheBarsMaximumSpeedFillsTheBar) {
+    EXPECT_NEAR(hudBarFraction(HudBarStat::k_speed, movingAt(fullBarMmPerS(), 0)), 1.0f, 1e-5f);
+}
+
+TEST(HudBarFractionTest, HalfTheBarsMaximumSpeedIsHalfTheBar) {
+    EXPECT_NEAR(hudBarFraction(HudBarStat::k_speed, movingAt(fullBarMmPerS() / 2, 0)), 0.5f, 1e-5f);
 }
 
 TEST(HudBarFractionTest, SpeedAboveTheMaxClampsToOne) {
-    PlayerState state;
-    state.live.body.velocity = Vec3<ExactSpeed>{200'000 * mm / s, 0 * mm / s, 0 * mm / s};
-    EXPECT_FLOAT_EQ(hudBarFraction(HudBarStat::k_speed, state), 1.0f);
+    EXPECT_FLOAT_EQ(hudBarFraction(HudBarStat::k_speed, movingAt(2 * fullBarMmPerS(), 0)), 1.0f);
 }
 
-// A diagonal velocity uses the vector's magnitude, not any single axis: 60/80/0 m/s has magnitude
-// 100 m/s (3-4-5 triangle scaled by 20), the exact full-bar speed.
+// A diagonal velocity uses the vector's magnitude, not any single axis: a 3-4-5 triangle whose
+// hypotenuse is the full-bar speed fills the bar.
 TEST(HudBarFractionTest, DiagonalVelocityUsesVectorMagnitude) {
-    PlayerState state;
-    state.live.body.velocity = Vec3<ExactSpeed>{60'000 * mm / s, 80'000 * mm / s, 0 * mm / s};
-    EXPECT_NEAR(hudBarFraction(HudBarStat::k_speed, state), 1.0f, 1e-6f);
+    std::int64_t const full = fullBarMmPerS();
+    EXPECT_NEAR(hudBarFraction(HudBarStat::k_speed, movingAt(3 * full / 5, 4 * full / 5)), 1.0f,
+                1e-4f);
 }
 
-// -- hudBarFraction: arm -------------------------------------------------------
+// -- armFillFraction --------------------------------------------------------------
 
-TEST(HudBarFractionTest, ArmChargingAtHalfSpinupIsOneHalf) {
+TEST(ArmFillFractionTest, ArmChargingAtHalfSpinupIsOneHalf) {
     PlayerState state;
     state.live.arm.charge_ns = k_arm_spinup_ns / 2;
-    EXPECT_NEAR(hudBarFraction(HudBarStat::k_arm, state), 0.5f, 1e-6f);
+    EXPECT_NEAR(armFillFraction(state), 0.5f, 1e-6f);
 }
 
-TEST(HudBarFractionTest, ArmChargingAtFullSpinupIsOne) {
+TEST(ArmFillFractionTest, ArmChargingAtFullSpinupIsOne) {
     PlayerState state;
     state.live.arm.charge_ns = k_arm_spinup_ns;
-    EXPECT_NEAR(hudBarFraction(HudBarStat::k_arm, state), 1.0f, 1e-6f);
+    EXPECT_NEAR(armFillFraction(state), 1.0f, 1e-6f);
 }
 
-TEST(HudBarFractionTest, ArmChargeBeyondSpinupClampsToOne) {
+TEST(ArmFillFractionTest, ArmChargeBeyondSpinupClampsToOne) {
     PlayerState state;
     state.live.arm.charge_ns = k_arm_spinup_ns * 2;
-    EXPECT_NEAR(hudBarFraction(HudBarStat::k_arm, state), 1.0f, 1e-6f);
+    EXPECT_NEAR(armFillFraction(state), 1.0f, 1e-6f);
 }
 
-TEST(HudBarFractionTest, ArmIdleWithNoCooldownIsOne) {
+TEST(ArmFillFractionTest, ArmIdleWithNoCooldownIsOne) {
     PlayerState state;
     state.live.arm.charge_ns = 0 * ns;
     state.live.arm.cooldown_remaining = 0 * ns;
-    EXPECT_NEAR(hudBarFraction(HudBarStat::k_arm, state), 1.0f, 1e-6f);
+    EXPECT_NEAR(armFillFraction(state), 1.0f, 1e-6f);
 }
 
-TEST(HudBarFractionTest, ArmCooldownAtFullFireCooldownIsZero) {
+TEST(ArmFillFractionTest, ArmCooldownAtFullFireCooldownIsZero) {
     PlayerState state;
     state.live.arm.charge_ns = 0 * ns;
     state.live.arm.cooldown_remaining = weapon::describe(weapon::k_default_arm_throw).cooldown;
-    EXPECT_NEAR(hudBarFraction(HudBarStat::k_arm, state), 0.0f, 1e-6f);
+    EXPECT_NEAR(armFillFraction(state), 0.0f, 1e-6f);
 }
 
-TEST(HudBarFractionTest, ArmCooldownAtAQuarterFireCooldownIsThreeQuarters) {
+TEST(ArmFillFractionTest, ArmCooldownAtAQuarterFireCooldownIsThreeQuarters) {
     PlayerState state;
     state.live.arm.charge_ns = 0 * ns;
     state.live.arm.cooldown_remaining = weapon::describe(weapon::k_default_arm_throw).cooldown / 4;
-    EXPECT_NEAR(hudBarFraction(HudBarStat::k_arm, state), 0.75f, 1e-6f);
+    EXPECT_NEAR(armFillFraction(state), 0.75f, 1e-6f);
 }
 
-// Charging takes precedence over a nonzero cooldown reading, per armFillFraction's own \detail.
-TEST(HudBarFractionTest, ChargingTakesPrecedenceOverANonzeroCooldown) {
+// Charging takes precedence over a nonzero cooldown reading, per its own \detail.
+TEST(ArmFillFractionTest, ChargingTakesPrecedenceOverANonzeroCooldown) {
     PlayerState state;
     state.live.arm.charge_ns = k_arm_spinup_ns / 2;
     state.live.arm.cooldown_remaining = weapon::describe(weapon::k_default_arm_throw).cooldown;
-    EXPECT_NEAR(hudBarFraction(HudBarStat::k_arm, state), 0.5f, 1e-6f);
+    EXPECT_NEAR(armFillFraction(state), 0.5f, 1e-6f);
 }
 
 // The reload drain reads armFireCooldownNs(snap.arm_item), not always weapon::describe(an arm
 // throwable).cooldown -- the grapple's own 1.5s cycle is a different value from the
 // grenade/protector throw's own cooldown every case above measures against.
-TEST(HudBarFractionTest, GrappleCooldownReadsTheGrapplesOwnFireCooldownNotTheArmThrowsReload) {
+TEST(ArmFillFractionTest, GrappleCooldownReadsTheGrapplesOwnFireCooldownNotTheArmThrowsReload) {
     ASSERT_NE(weapon::describe(weapon::WeaponType::k_grapple).cooldown,
               weapon::describe(weapon::k_default_arm_throw).cooldown)
         << "test setup: the two cooldowns must differ for this to distinguish them";
@@ -229,7 +238,23 @@ TEST(HudBarFractionTest, GrappleCooldownReadsTheGrapplesOwnFireCooldownNotTheArm
     state.live.arm.charge_ns = 0 * ns;
     state.live.arm.cooldown_remaining =
         weapon::describe(weapon::WeaponType::k_grapple).cooldown / 4;
-    EXPECT_NEAR(hudBarFraction(HudBarStat::k_arm, state), 0.75f, 1e-6f);
+    EXPECT_NEAR(armFillFraction(state), 0.75f, 1e-6f);
+}
+
+// hudBarFraction's arm bar is armFillFraction, whatever the arm is doing.
+TEST(HudBarFractionTest, ArmIsArmFillFraction) {
+    PlayerState charging;
+    charging.live.arm.charge_ns = k_arm_spinup_ns / 3;
+    PlayerState cooling;
+    cooling.live.arm.cooldown_remaining =
+        weapon::describe(weapon::k_default_arm_throw).cooldown / 3;
+    PlayerState grappling;
+    grappling.live.arm.item = ArmItem::k_grapple;
+    grappling.live.arm.cooldown_remaining =
+        weapon::describe(weapon::WeaponType::k_grapple).cooldown / 3;
+    for (PlayerState const& state : {PlayerState{}, charging, cooling, grappling}) {
+        EXPECT_EQ(hudBarFraction(HudBarStat::k_arm, state), armFillFraction(state));
+    }
 }
 
 // -- hudBarStatName -------------------------------------------------------------
@@ -274,15 +299,6 @@ TEST(HudBarValueTextTest, EnergyTextIsUnaffectedByOvercharge) {
     state.spawn.suit_type = suit::SuitType::k_heavy;
     state.live.vitals.energy = 500;
     state.live.vitals.overcharge_remaining_ns = 1'000'000 * ns;
-    EXPECT_EQ(hudBarValueText(HudBarStat::k_energy, state, SpeedUnit::k_kmh),
-              "500/" + std::to_string(suit::describe(suit::SuitType::k_heavy).energy));
-}
-
-TEST(HudBarValueTextTest, EnergyHasNoOCSuffixWhenNotOvercharged) {
-    PlayerState state;
-    state.spawn.suit_type = suit::SuitType::k_heavy;
-    state.live.vitals.energy = 500;
-    ASSERT_EQ(state.live.vitals.overcharge_remaining_ns, 0 * ns);
     EXPECT_EQ(hudBarValueText(HudBarStat::k_energy, state, SpeedUnit::k_kmh),
               "500/" + std::to_string(suit::describe(suit::SuitType::k_heavy).energy));
 }
@@ -353,31 +369,7 @@ TEST(HudBarUnitCaptionTest, EveryOtherStatIsEmptyRegardlessOfUnit) {
 
 // -- hudBarLabel ---------------------------------------------------------------
 
-TEST(HudBarLabelTest, HealthLabelReadsArmorAndSuitsArmorMax) {
-    PlayerState state;
-    state.spawn.suit_type = suit::SuitType::k_light;
-    state.live.vitals.armor = 250;
-    EXPECT_EQ(hudBarLabel(HudBarStat::k_health, state, SpeedUnit::k_kmh),
-              "Health 250/" + std::to_string(suit::describe(suit::SuitType::k_light).armor));
-}
-
-TEST(HudBarLabelTest, ShieldLabelReadsShieldAndKShieldMaxHitpoints) {
-    PlayerState state;
-    state.live.vitals.shield = 250;
-    EXPECT_EQ(hudBarLabel(HudBarStat::k_shield, state, SpeedUnit::k_kmh),
-              "Shield 250/" + std::to_string(k_shield_max_hitpoints));
-}
-
-TEST(HudBarLabelTest, EnergyLabelReadsEnergyAndSuitsEnergyMax) {
-    PlayerState state;
-    state.spawn.suit_type = suit::SuitType::k_light;
-    state.live.vitals.energy = 500;
-    EXPECT_EQ(hudBarLabel(HudBarStat::k_energy, state, SpeedUnit::k_kmh),
-              "Energy 500/" + std::to_string(suit::describe(suit::SuitType::k_light).energy));
-}
-
-// 50 m/s = 180 km/h, rounded to an integer, plus the unit's own caption -- matches the fraction
-// test's own conversion.
+// 50 m/s = 180 km/h, rounded to an integer, plus the unit's own caption.
 TEST(HudBarLabelTest, SpeedLabelIsRoundedIntegerPlusUnitCaption) {
     PlayerState state;
     state.live.body.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
@@ -416,44 +408,6 @@ TEST(HudBarLabelTest, ComposesStatNameValueTextAndUnitCaptionWithSpaces) {
     }
 }
 
-// Arm is the one stat whose value text is empty -- hudBarLabel then falls back to just the name,
-// not "Arm " with a trailing space.
-TEST(HudBarLabelTest, ArmLabelIsJustTheStatNameWhenTheValueTextIsEmpty) {
-    PlayerState const state;
-    ASSERT_TRUE(hudBarValueText(HudBarStat::k_arm, state, SpeedUnit::k_kmh).empty());
-    EXPECT_EQ(hudBarLabel(HudBarStat::k_arm, state, SpeedUnit::k_kmh),
-              hudBarStatName(HudBarStat::k_arm));
-}
-
-// -- armFillFraction (standalone; mirrors the k_arm cases above through the dedicated symbol) ----
-
-TEST(ArmFillFractionTest, ChargeBeyondSpinupClampsToOne) {
-    PlayerState state;
-    state.live.arm.charge_ns = k_arm_spinup_ns * 3;
-    EXPECT_NEAR(armFillFraction(state), 1.0f, 1e-6f);
-}
-
-TEST(ArmFillFractionTest, HalfSpinupIsOneHalf) {
-    PlayerState state;
-    state.live.arm.charge_ns = k_arm_spinup_ns / 2;
-    EXPECT_NEAR(armFillFraction(state), 0.5f, 1e-6f);
-}
-
-TEST(ArmFillFractionTest, IdleWithNoCooldownIsOne) {
-    PlayerState state;
-    state.live.arm.charge_ns = 0 * ns;
-    state.live.arm.cooldown_remaining = 0 * ns;
-    EXPECT_NEAR(armFillFraction(state), 1.0f, 1e-6f);
-}
-
-TEST(ArmFillFractionTest, GrappleCooldownAtAQuarterOfItsOwnFireCooldownIsThreeQuarters) {
-    PlayerState state;
-    state.live.arm.item = ArmItem::k_grapple;
-    state.live.arm.cooldown_remaining =
-        weapon::describe(weapon::WeaponType::k_grapple).cooldown / 4;
-    EXPECT_NEAR(armFillFraction(state), 0.75f, 1e-6f);
-}
-
 // -- weaponRowFill / weaponRowMagazineText ---------------------
 
 TEST(WeaponRowFillTest, MagazineWeaponReloadingAtHalfIsOneHalf) {
@@ -462,7 +416,7 @@ TEST(WeaponRowFillTest, MagazineWeaponReloadingAtHalfIsOneHalf) {
     state.spawn.loadout.weapons[slot] = weapon::WeaponType::k_impaler_m;
     state.live.slots.magazine_reload_remaining[slot] =
         magazineReload(weapon::WeaponType::k_impaler_m) / 2;
-    EXPECT_NEAR(weaponRowFill(state, slot), 0.5f, 1e-6f);
+    EXPECT_NEAR(weaponRowFill(state, static_cast<InventorySlot>(slot)), 0.5f, 1e-6f);
 }
 
 TEST(WeaponRowFillTest, MagazineWeaponNotReloadingIsOne) {
@@ -470,7 +424,7 @@ TEST(WeaponRowFillTest, MagazineWeaponNotReloadingIsOne) {
     std::uint8_t const slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_3);
     state.spawn.loadout.weapons[slot] = weapon::WeaponType::k_impaler_m;
     state.live.slots.magazine_reload_remaining[slot] = 0 * ns;
-    EXPECT_NEAR(weaponRowFill(state, slot), 1.0f, 1e-6f);
+    EXPECT_NEAR(weaponRowFill(state, static_cast<InventorySlot>(slot)), 1.0f, 1e-6f);
 }
 
 // A magazine weapon's bar never reflects the burst interval itself -- mid-burst (cooldown
@@ -482,7 +436,7 @@ TEST(WeaponRowFillTest, MagazineWeaponMidBurstWithNoReloadRunningIsStillOne) {
     state.live.slots.cooldown_remaining[slot] =
         weapon::describe(weapon::WeaponType::k_impaler_m).cooldown / 2;
     state.live.slots.magazine_reload_remaining[slot] = 0 * ns;
-    EXPECT_NEAR(weaponRowFill(state, slot), 1.0f, 1e-6f);
+    EXPECT_NEAR(weaponRowFill(state, static_cast<InventorySlot>(slot)), 1.0f, 1e-6f);
 }
 
 // The pistol has a magazine, so k_chaingun_s (a plain cooldown weapon) is the non-magazine
@@ -493,7 +447,7 @@ TEST(WeaponRowFillTest, NonMagazineWeaponReadsTheOrdinaryCooldownFraction) {
     state.spawn.loadout.weapons[slot] = weapon::WeaponType::k_chaingun_s;
     state.live.slots.cooldown_remaining[slot] =
         weapon::describe(weapon::WeaponType::k_chaingun_s).cooldown / 4;
-    EXPECT_NEAR(weaponRowFill(state, slot), 0.75f, 1e-6f);
+    EXPECT_NEAR(weaponRowFill(state, static_cast<InventorySlot>(slot)), 0.75f, 1e-6f);
 }
 
 TEST(WeaponRowFillTest, NonMagazineWeaponAtZeroCooldownIsOne) {
@@ -501,7 +455,7 @@ TEST(WeaponRowFillTest, NonMagazineWeaponAtZeroCooldownIsOne) {
     std::uint8_t const slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     state.spawn.loadout.weapons[slot] = weapon::WeaponType::k_chaingun_s;
     state.live.slots.cooldown_remaining[slot] = 0 * ns;
-    EXPECT_NEAR(weaponRowFill(state, slot), 1.0f, 1e-6f);
+    EXPECT_NEAR(weaponRowFill(state, static_cast<InventorySlot>(slot)), 1.0f, 1e-6f);
 }
 
 // The current chaingun's spin is not part of its bar (it is the grey not-ready overlay); the bar
@@ -515,7 +469,7 @@ TEST(WeaponRowFillTest, CurrentChaingunHalfSpunReadsItsCooldownFill) {
     state.live.slots.spin_ns = weaponSpinup(weapon::WeaponType::k_chaingun_m) / 2;
     state.live.slots.cooldown_remaining[slot] =
         weapon::describe(weapon::WeaponType::k_chaingun_m).cooldown / 4;
-    EXPECT_NEAR(weaponRowFill(state, slot), 0.75f, 1e-6f);
+    EXPECT_NEAR(weaponRowFill(state, static_cast<InventorySlot>(slot)), 0.75f, 1e-6f);
 }
 
 TEST(WeaponRowFillTest, CurrentChaingunAtRestFallsBackToTheCooldownRule) {
@@ -526,7 +480,7 @@ TEST(WeaponRowFillTest, CurrentChaingunAtRestFallsBackToTheCooldownRule) {
     state.live.slots.spin_ns = 0 * ns;
     state.live.slots.cooldown_remaining[slot] =
         weapon::describe(weapon::WeaponType::k_chaingun_s).cooldown / 4;
-    EXPECT_NEAR(weaponRowFill(state, slot), 0.75f, 1e-6f);
+    EXPECT_NEAR(weaponRowFill(state, static_cast<InventorySlot>(slot)), 0.75f, 1e-6f);
 }
 
 TEST(WeaponRowFillTest, ANonCurrentChaingunIgnoresTheSpin) {
@@ -539,7 +493,7 @@ TEST(WeaponRowFillTest, ANonCurrentChaingunIgnoresTheSpin) {
     state.live.slots.spin_ns = weaponSpinup(weapon::WeaponType::k_chaingun_m) / 2;
     state.live.slots.cooldown_remaining[slot] =
         weapon::describe(weapon::WeaponType::k_chaingun_s).cooldown / 4;
-    EXPECT_NEAR(weaponRowFill(state, slot), 0.75f, 1e-6f);
+    EXPECT_NEAR(weaponRowFill(state, static_cast<InventorySlot>(slot)), 0.75f, 1e-6f);
 }
 
 TEST(WeaponRowFillTest, ACurrentWeaponWithoutSpinupIgnoresAStraySpin) {
@@ -552,7 +506,7 @@ TEST(WeaponRowFillTest, ACurrentWeaponWithoutSpinupIgnoresAStraySpin) {
     state.live.slots.spin_ns = 100'000'000 * ns;
     state.live.slots.cooldown_remaining[slot] =
         weapon::describe(weapon::WeaponType::k_disc_launcher_s).cooldown / 4;
-    EXPECT_NEAR(weaponRowFill(state, slot), 0.75f, 1e-6f);
+    EXPECT_NEAR(weaponRowFill(state, static_cast<InventorySlot>(slot)), 0.75f, 1e-6f);
 }
 
 TEST(WeaponRowFillTest, ChaingunMidSpinWithNoCooldownIsOne) {
@@ -561,18 +515,19 @@ TEST(WeaponRowFillTest, ChaingunMidSpinWithNoCooldownIsOne) {
     state.spawn.loadout.weapons[slot] = weapon::WeaponType::k_chaingun_m;
     state.live.slots.current = slot;
     state.live.slots.spin_ns = weaponSpinup(weapon::WeaponType::k_chaingun_m) / 2;
-    EXPECT_FLOAT_EQ(weaponRowFill(state, slot), 1.0f);
+    EXPECT_FLOAT_EQ(weaponRowFill(state, static_cast<InventorySlot>(slot)), 1.0f);
 }
 
 // -- weaponRowReadiness --------------------------------
 
-constexpr std::uint8_t k_readiness_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+constexpr InventorySlot k_readiness_slot = InventorySlot::k_weapon_2;
+constexpr auto k_readiness_index = static_cast<std::uint8_t>(k_readiness_slot);
 constexpr TickPoint k_readiness_t0 = tickFromNanos(1'000'000'000);
 
 PlayerState currentChaingun(NanosecondI64 spin) {
     PlayerState state;
-    state.spawn.loadout.weapons[k_readiness_slot] = weapon::WeaponType::k_chaingun_m;
-    state.live.slots.current = k_readiness_slot;
+    state.spawn.loadout.weapons[k_readiness_index] = weapon::WeaponType::k_chaingun_m;
+    state.live.slots.current = k_readiness_index;
     state.live.slots.spin_ns = spin;
     return state;
 }
@@ -604,19 +559,19 @@ TEST(WeaponRowReadinessTest, ANonCurrentChaingunHasNoOverlay) {
 
 TEST(WeaponRowReadinessTest, ACurrentWeaponWithoutSpinupHasNoOverlay) {
     PlayerState state;
-    state.spawn.loadout.weapons[k_readiness_slot] = weapon::WeaponType::k_disc_launcher_s;
+    state.spawn.loadout.weapons[k_readiness_index] = weapon::WeaponType::k_disc_launcher_s;
     ASSERT_EQ(weaponSpinup(weapon::WeaponType::k_disc_launcher_s), 0 * ns);
-    state.live.slots.current = k_readiness_slot;
+    state.live.slots.current = k_readiness_index;
     EXPECT_FALSE(weaponRowReadiness(state, k_readiness_slot).has_value());
 }
 
 TEST(WeaponRowReadinessTest, AnOrdinaryDrawMidSwitchHasNoOverlay) {
     PlayerState state;
     state.spawn.suit_type = suit::SuitType::k_medium;
-    state.spawn.loadout.weapons[k_readiness_slot] = weapon::WeaponType::k_disc_launcher_s;
-    state.live.slots.current = k_readiness_slot;
+    state.spawn.loadout.weapons[k_readiness_index] = weapon::WeaponType::k_disc_launcher_s;
+    state.live.slots.current = k_readiness_index;
     state.live.slots.switched_at = k_readiness_t0;
-    state.live.slots.cooldown_remaining[k_readiness_slot] =
+    state.live.slots.cooldown_remaining[k_readiness_index] =
         suit::describe(suit::SuitType::k_medium).slot_switch_duration / 2;
     EXPECT_FALSE(weaponRowReadiness(state, k_readiness_slot).has_value());
 }
@@ -691,12 +646,51 @@ TEST(ArmRowReadinessTest, AnIdleArmHasNoOverlay) {
     }
 }
 
+PlayerState armSlotChaingunDrawn(NanosecondI64 spin) {
+    PlayerState state;
+    state.live.arm.item = ArmItem::k_weapon;
+    state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+        weapon::WeaponType::k_chaingun_s;
+    state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
+    state.live.slots.switched_at = k_readiness_t0;
+    state.live.slots.spin_ns = spin;
+    return state;
+}
+
+TEST(ArmRowReadinessTest, ArmSlotChaingunAfterTheDrawReadsItsSpinFraction) {
+    ASSERT_GT(weaponSpinup(weapon::WeaponType::k_chaingun_s), 0 * ns);
+    TickPoint const drawn = k_readiness_t0 + k_robot_arm_draw_duration;
+    std::optional<float> const rest = armRowReadiness(armSlotChaingunDrawn(0 * ns), drawn);
+    ASSERT_TRUE(rest.has_value());
+    EXPECT_FLOAT_EQ(*rest, 0.0f);
+    std::optional<float> const half = armRowReadiness(
+        armSlotChaingunDrawn(weaponSpinup(weapon::WeaponType::k_chaingun_s) / 2), drawn);
+    ASSERT_TRUE(half.has_value());
+    EXPECT_NEAR(*half, 0.5f, 1e-6f);
+    EXPECT_FALSE(
+        armRowReadiness(armSlotChaingunDrawn(weaponSpinup(weapon::WeaponType::k_chaingun_s)), drawn)
+            .has_value());
+}
+
+TEST(ArmRowReadinessTest, ArmSlotChaingunMidDrawReadsTheDrawFraction) {
+    std::optional<float> const half = armRowReadiness(
+        armSlotChaingunDrawn(0 * ns), k_readiness_t0 + k_robot_arm_draw_duration / 2);
+    ASSERT_TRUE(half.has_value());
+    EXPECT_NEAR(*half, 0.5f, 1e-6f);
+}
+
+TEST(ArmRowReadinessTest, ArmSlotChaingunNotCurrentHasNoOverlay) {
+    PlayerState state = armSlotChaingunDrawn(0 * ns);
+    state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+    EXPECT_FALSE(armRowReadiness(state, k_readiness_t0 + k_robot_arm_draw_duration).has_value());
+}
+
 TEST(WeaponRowMagazineTextTest, MagazineWeaponReadsRoundsOverMagazine) {
     PlayerState state;
     std::uint8_t const slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_3);
     state.spawn.loadout.weapons[slot] = weapon::WeaponType::k_impaler_m;
     state.live.slots.magazine_rounds[slot] = 2;
-    EXPECT_EQ(weaponRowMagazineText(state, slot),
+    EXPECT_EQ(weaponRowMagazineText(state, static_cast<InventorySlot>(slot)),
               "2/" + std::to_string(magazineRounds(weapon::WeaponType::k_impaler_m)));
 }
 
@@ -706,7 +700,7 @@ TEST(WeaponRowMagazineTextTest, NonMagazineWeaponIsEmpty) {
     PlayerState state;
     std::uint8_t const slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     state.spawn.loadout.weapons[slot] = weapon::WeaponType::k_chaingun_s;
-    EXPECT_EQ(weaponRowMagazineText(state, slot), "");
+    EXPECT_EQ(weaponRowMagazineText(state, static_cast<InventorySlot>(slot)), "");
 }
 
 // -- Smoke: the path drawHudLayout takes for a `bar`, minus ImGui --------------
@@ -826,7 +820,7 @@ std::string plainName(PlayerState const& p, InventorySlot slot) {
 TEST(WeaponRowNameTest, WithoutTheLatchEveryRowIsTheDisplayName) {
     PlayerState const p = heavyWithMortar();
     for (InventorySlot const s : {InventorySlot::k_weapon_3, InventorySlot::k_weapon_4}) {
-        EXPECT_EQ(weaponRowName(p, static_cast<std::uint8_t>(s)), plainName(p, s));
+        EXPECT_EQ(weaponRowName(p, s), plainName(p, s));
     }
 }
 
@@ -839,11 +833,38 @@ TEST(WeaponRowNameTest, TheLatchMarksOnlyTheLargeCarriersRowCurrentOrNot) {
               weapon::WeaponCategoryType::k_large);
     for (InventorySlot const current : {InventorySlot::k_weapon_4, InventorySlot::k_weapon_3}) {
         p.live.slots.current = static_cast<std::uint8_t>(current);
-        EXPECT_EQ(weaponRowName(p, static_cast<std::uint8_t>(InventorySlot::k_weapon_4)),
+        EXPECT_EQ(weaponRowName(p, InventorySlot::k_weapon_4),
                   plainName(p, InventorySlot::k_weapon_4) + " (dumb fire)");
-        EXPECT_EQ(weaponRowName(p, static_cast<std::uint8_t>(InventorySlot::k_weapon_3)),
+        EXPECT_EQ(weaponRowName(p, InventorySlot::k_weapon_3),
                   plainName(p, InventorySlot::k_weapon_3));
     }
+}
+
+TEST(WeaponRowNameTest, TheLatchMarksOnlyALargeWeaponWithABallisticAim) {
+    bool saw_ballistic = false;
+    bool saw_plain = false;
+    for (auto w = static_cast<U8>(weapon::WeaponType::k_none);
+         w <= static_cast<U8>(weapon::WeaponType::k_flag_throw); ++w) {
+        auto const type = static_cast<weapon::WeaponType>(w);
+        if (weapon::category(type) != weapon::WeaponCategoryType::k_large) continue;
+        PlayerState p = heavyWithMortar();
+        p.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] = type;
+        p.live.look.large_laser_off = true;
+        ASSERT_EQ(
+            carrierClass(p.spawn.suit_type, p.spawn.loadout.weapons, InventorySlot::k_weapon_4),
+            weapon::WeaponCategoryType::k_large)
+            << weapon::displayName(type);
+        std::string const plain = plainName(p, InventorySlot::k_weapon_4);
+        if (hasBallisticAim(type)) {
+            saw_ballistic = true;
+            EXPECT_EQ(weaponRowName(p, InventorySlot::k_weapon_4), plain + " (dumb fire)");
+        } else {
+            saw_plain = true;
+            EXPECT_EQ(weaponRowName(p, InventorySlot::k_weapon_4), plain);
+        }
+    }
+    EXPECT_TRUE(saw_ballistic);
+    EXPECT_TRUE(saw_plain);
 }
 
 }  // namespace

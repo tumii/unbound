@@ -148,8 +148,8 @@ std::uint8_t checkedInventorySlot(Reader& r) {
     if (raw >= k_inventory_slot_count) throw std::runtime_error("deserialize: bad inventory slot");
     return raw;
 }
-// A team byte off the wire is either a numbered team in [0, k_max_teams] (0 =
-// no team) or the spectator sentinel -- anything else is corrupt/forged.
+// A team byte off the wire is either a team in [0, k_max_teams] (0 = MERC,
+// k_merc_team) or the spectator sentinel -- anything else is corrupt/forged.
 std::uint8_t checkedTeam(Reader& r) {
     std::uint8_t const raw = r.u8();
     if (raw > k_max_teams && raw != k_spectator_team)
@@ -162,7 +162,8 @@ ArmItem checkedArmItem(Reader& r) {
     return static_cast<ArmItem>(raw);
 }
 /// \brief Reads a `weapon::PayloadType` byte.
-/// \pre none; throws `std::runtime_error` for a byte at/past `weapon::PayloadType::k_count`.
+/// \return The payload the byte names.
+/// \detail Throws `std::runtime_error` for a byte at/past `weapon::PayloadType::k_count`.
 weapon::PayloadType checkedPayload(Reader& r) {
     std::uint8_t const raw = r.u8();
     if (raw >= toUnderlying(weapon::PayloadType::k_count))
@@ -1170,8 +1171,7 @@ DeployableState getDeployable(Reader& r) {
     double const turn_rate_max_rad_per_s =
         d.spawn.kind == DeployableKind::k_marker_turret
             ? extension<weapon::Marker>(weapon::WeaponType::k_marker)->turn_rate_max_rad_per_s
-            : extension<weapon::Protector>(weapon::WeaponType::k_protector)
-                  ->turn_rate_max_rad_per_s;
+            : weapon::k_protector_spec.turn_rate_max_rad_per_s;
     double const max_aim_yaw_rate_units =
         2.0 * angleUnitsPerSecondFromRadians(turn_rate_max_rad_per_s);
     if (static_cast<double>(std::abs(d.live.aim_yaw_rate)) > max_aim_yaw_rate_units) {
@@ -1182,8 +1182,7 @@ DeployableState getDeployable(Reader& r) {
     d.live.fire_cooldown_remaining_ns = fromNanos(cooldown_raw);
     d.live.rounds_fired = r.u32();
     d.live.burst_remaining = r.u8();
-    if (d.live.burst_remaining > extension<weapon::Protector>(weapon::WeaponType::k_protector)
-                                     ->burst_shots_after_target_lost) {
+    if (d.live.burst_remaining > weapon::k_protector_spec.burst_shots_after_target_lost) {
         throw std::runtime_error("deserialize: bad deployable burst_remaining");
     }
     std::uint8_t const marked_raw = r.u8();

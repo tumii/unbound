@@ -134,7 +134,7 @@ WebSocketChannel::WebSocketChannel(std::uint16_t listen_port,
                                    std::chrono::milliseconds handshake_deadline)
     : m_handshake_deadline(handshake_deadline) {
     platform::initSockets();
-    m_listen_fd = ::socket(AF_INET, SOCK_STREAM, 0);
+    m_listen_fd = platform::openTcpSocketNoInherit();
     if (!platform::isValidSocket(m_listen_fd)) fail("socket");
     int const on = 1;
     ::setsockopt(m_listen_fd, SOL_SOCKET, SO_REUSEADDR, platform::sendBuffer(&on),
@@ -220,7 +220,7 @@ void WebSocketChannel::connectTo(std::string const& host, std::uint16_t port) {
     m_conns.clear();
     Conn conn;
     conn.id = k_server_peer;  // a client has exactly one counterpart
-    conn.fd = ::socket(AF_INET, SOCK_STREAM, 0);
+    conn.fd = platform::openTcpSocketNoInherit();
     if (!platform::isValidSocket(conn.fd)) fail("socket");
     int const on = 1;
     ::setsockopt(conn.fd, IPPROTO_TCP, TCP_NODELAY, platform::sendBuffer(&on),
@@ -325,7 +325,7 @@ void WebSocketChannel::pumpAccept() {
     // has the same job). A connection that never completes its handshake is
     // reclaimed by receive()'s deadline check below, not here.
     while (m_conns.size() < k_max_peers) {
-        platform::SocketHandle const fd = ::accept(m_listen_fd, nullptr, nullptr);
+        platform::SocketHandle const fd = platform::acceptNoInherit(m_listen_fd);
         if (!platform::isValidSocket(fd)) return;  // nothing pending
         int const on = 1;
         ::setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, platform::sendBuffer(&on),

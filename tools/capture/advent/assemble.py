@@ -5,7 +5,8 @@
 Usage: python3 tools/capture/advent/assemble.py NN [--sections DIR] [--work DIR] [--out FILE]
                                                 [--dry-run]
 
-Reads series.json next to the script, measures the file of each of NN's feature, gameplay and
+Reads SERIES_PATH (series.json next to the script; main looks the module attribute up on every
+call, so a caller may point it at another file), measures the file of each of NN's feature, gameplay and
 shenanigans sections (<name>.mp4, or the file series.json "sections" names for it) with ffprobe,
 renders the two logo stills (the start colour and the unbound green), three title cards and the
 ad still into --work, writes
@@ -17,7 +18,7 @@ Defaults: --sections is <main>/generated/advent/NN, --work is <checkout>/generat
 checkout the command runs in. Every tool runs without a shell as [sys.executable, <repo>/tools/...]
 with <repo> the checkout the script lies in.
 
-Public API: SECTIONS, OUTPUT, LOGO_FROM, SeriesError, load_series, expected_length_ms,
+Public API: SECTIONS, OUTPUT, LOGO_FROM, SERIES_PATH, SeriesError, load_series, expected_length_ms,
 build_edit, main.
 """
 
@@ -32,7 +33,6 @@ SECTIONS = ("feature", "gameplay", "shenanigans")
 OUTPUT = {"width": 1920, "height": 1080, "fps": 60, "crf": 18}
 
 USAGE = "usage: assemble.py NN [--sections DIR] [--work DIR] [--out FILE] [--dry-run]"
-# ISSUE 26-12-07-06 assemble.py always reads the committed series.json
 SERIES_PATH = pathlib.Path(__file__).resolve().parent / "series.json"
 REPO = pathlib.Path(__file__).resolve().parents[3]
 LOGO_FROM = ("core.effect", "core.player", "deep.effect", "deep.player", "merc.effect",
@@ -300,7 +300,8 @@ def _measure_ms(path):
 
 def main(argv):
     r"""\brief The command line; returns the exit code.
-    \detail argv = [NN] [--sections DIR] [--work DIR] [--out FILE] [--dry-run]. Exit codes:
+    \detail argv = [NN] [--sections DIR] [--work DIR] [--out FILE] [--dry-run]. The series is
+    load_series(SERIES_PATH), the module attribute read at the call. Exit codes:
     0 done (or the dry run printed); 1 an external tool failed (ffprobe, make_logo_anim,
     make_title, make_ad, edit.py; its stderr is passed through and "assemble: <tool> failed" printed);
     2 a bad command line ("usage: assemble.py NN [--sections DIR] [--work DIR] [--out FILE]

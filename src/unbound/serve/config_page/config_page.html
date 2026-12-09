@@ -388,7 +388,7 @@ frame: right, forward (the suit's view direction), up, from its feet.</p>
 <option value="capsule">capsule</option><option value="body">body</option><option value="mesh" selected>mesh</option>
 </select></div>
 <div class="row"><label>mesh armour</label><input type="checkbox" id="model-mesh-armor" checked></div>
-<div class="row"><label>body colour</label><input type="color" id="model-body-color" value="#ffffff"></div>
+<div class="row"><label>player colour</label><input type="color" id="model-body-color" value="#ffffff"></div>
 <div class="row"><label>effect colour</label><input type="color" id="model-effect-color" value="#00ffff"></div>
 <div class="row"><label>look yaw</label><input type="number" id="model-look-yaw" value="0" step="1"></div>
 <div class="row"><label>look pitch</label><input type="number" id="model-look-pitch" value="0" min="-89" max="89" step="1"></div>
@@ -857,12 +857,15 @@ function drawCrosshairShapes(ctx, elements, group, originX, originY, scale, sele
         ctx.arc(ox, oy, radius, 0, Math.PI * 2);
         ctx.fill();
       }
-      ctx.strokeStyle = el.key === selectedKey ? selectedColor
-                                                : hudColorRgba(hudColorHex(t, 'color', '#FFFFFFFF'));
-      ctx.lineWidth = Math.max(1, (Number(t.border) || 0) * scale);
-      ctx.beginPath();
-      ctx.arc(ox, oy, radius, 0, Math.PI * 2);
-      ctx.stroke();
+      const border = Number(t.border) || 0;
+      if (border > 0 || el.key === selectedKey) {
+        ctx.strokeStyle = el.key === selectedKey ? selectedColor
+                                                  : hudColorRgba(hudColorHex(t, 'color', '#FFFFFFFF'));
+        ctx.lineWidth = Math.max(1, border * scale);
+        ctx.beginPath();
+        ctx.arc(ox, oy, radius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
     } else if (t.type === 'text') {
       ctx.fillStyle = el.key === selectedKey ? selectedColor
                                               : hudColorRgba(hudColorHex(t, 'color', '#FFFFFFFF'));
@@ -909,11 +912,14 @@ function renderHudPreview() {
         ctx.arc(anchor.x * scale, anchor.y * scale, radius, 0, Math.PI * 2);
         ctx.fill();
       }
-      ctx.strokeStyle = hudColorRgba(hudColorHex(t, 'color', '#FFFFFFFF'));
-      ctx.lineWidth = Math.max(1, (Number(t.border) || 0) * scale);
-      ctx.beginPath();
-      ctx.arc(anchor.x * scale, anchor.y * scale, radius, 0, Math.PI * 2);
-      ctx.stroke();
+      const border = Number(t.border) || 0;
+      if (border > 0) {
+        ctx.strokeStyle = hudColorRgba(hudColorHex(t, 'color', '#FFFFFFFF'));
+        ctx.lineWidth = Math.max(1, border * scale);
+        ctx.beginPath();
+        ctx.arc(anchor.x * scale, anchor.y * scale, radius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
     } else if (t.type === 'text') {
       const bgHex = hudColorHex(t, 'bg', '#00000000');
       if (hudColorAlpha(bgHex) > 0) {
@@ -1455,6 +1461,13 @@ function titleCaseToken(token) {
   return token.split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
 }
 
+// snake_case token -> its first letter upper-cased, each '_' a space ("ground_mine" ->
+// "Ground mine"): the arm line's chassis/payload spelling, as unbound/game/loadout_stats.cpp's.
+function capitalizedToken(token) {
+  const spaced = token.replace(/_/g, ' ');
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+}
+
 function makeSelectRow(parent, field, key, value) {
   const row = document.createElement('div');
   row.className = 'row';
@@ -1581,8 +1594,16 @@ function makeBindRow(parent, key, value) {
   parent.append(row);
 }
 
-// Reloads everything the page holds from disk but the crosshair editor.
+// The hud domain's current values as one comparable string; null before the first load.
+function hudLayoutSnapshot() {
+  if (schema.fields.length === 0) return null;
+  return JSON.stringify(fieldsForDomain('hud').map(f => [f.key, values[f.key]]));
+}
+
+// Reloads everything the page holds from disk but the crosshair editor. The HUD editor's undo
+// history and selection survive a reload that leaves the HUD layout unchanged.
 async function loadConfigState() {
+  const hudBefore = hudLayoutSnapshot();
   schema = await (await fetch('/schema')).json();
   fieldsByKey = {};
   for (const field of schema.fields) fieldsByKey[field.key] = field;
@@ -1620,12 +1641,18 @@ async function loadConfigState() {
     makeFieldRow(parent, field, key, values[key]);
   }
   applyModeRows();
-  // ISSUE 26-10-29-13 Panel refresh on focus clears the HUD editor's undo history
-  hudResetUndoAndSelection();
+  if (hudBefore === null || hudBefore !== hudLayoutSnapshot()) {
+    hudResetUndoAndSelection();
+  } else {
+    hudUpdateUndoButton();
+    selectHudElement(hudSelectedKey, false);  // the rebuilt rows lost the highlight
+  }
   applyHudLayoutKind();
   renderHudPreview();
   setupHudPreviewDrag();
 
+  // Before loadedText: serializeDomain writes the loadout keys through the tables (savedValue).
+  await loadLoadoutTables();
   const activeResponse = await fetch('/configs/active');
   const active = activeResponse.ok ? await activeResponse.json() : {};
   for (const domain of domains) {
@@ -1635,7 +1662,6 @@ async function loadConfigState() {
   await loadConfigsList();
   for (const domain of domains) renderCfgBar(domain);
 
-  await loadLoadoutTables();
   renderLoadoutsTab();
   hookTutorialLock();
 }
@@ -1697,6 +1723,7 @@ async function loadConfigsList() {
 // The per-domain selector + "save as" control that sits atop each domain's
 // page: choosing a name loads that saved config's fields in place; typing a
 // name and pressing "save as" writes the CURRENT field values under it.
+// ISSUE 26-11-11-04 Configure page follow-ups: in-game menu parity, unsaved mark
 function renderCfgBar(domain) {
   const bar = document.getElementById('cfg-' + domain);
   if (!bar) return;
@@ -1771,10 +1798,12 @@ function renderDomainForm(domain) {
 // `loadout_N_...` schema fields/`values` every other page uses, so save/load/`values[]` are
 // untouched), stats right, computed from `/loadout_tables` -- the same tables the in-game screen
 // reads through unbound/game/loadout_stats.hpp, so the two never show different numbers.
-let loadoutTables = { suits: [], weapons: [], melee_weapons: [], arm_items: [], chassis: [],
-                      payloads: [], grenade_blasts: [], default_deployable: '', warning: '' };
+let loadoutTables = { suits: [], categories: [], weapons: [], melee_weapons: [], arm_items: [],
+                      chassis: [], payloads: [], grenade_blasts: [], default_deployable: '',
+                      warning: '' };
 // Card index (1..9) -> the weapon-slot number (1..4) last edited on that card, for the right
-// column's own weapon block -- mirrors the in-game screen's `LoadoutScreen::focused_slot`.
+// column's own weapon block. It follows the last edit only; the in-game screen's
+// `LoadoutScreen::focused_slot` also follows a hovered closed combo.
 let loadoutFocusSlot = {};
 
 async function loadLoadoutTables() {
@@ -1800,26 +1829,57 @@ function loadoutArmItemInfo(token) {
   return loadoutTables.arm_items.find(a => a.token === token);
 }
 
+// The capacity class `token` names ({token, rank, pips} from /loadout_tables "categories"), or
+// undefined for a token that is not a capacity class.
+function loadoutCategoryInfo(token) {
+  return loadoutTables.categories.find(c => c.token === token);
+}
+
+// The chassis and payload the game reads for the stored tokens: an unknown one falls back to
+// bouncy / explosive, as unbound/game/loadout.hpp's armThrowFromNames does.
+function loadoutKnownChassis(token) {
+  return loadoutTables.chassis.some(c => c.token === token) ? token : 'bouncy';
+}
+function loadoutKnownPayload(token) {
+  return loadoutTables.payloads.some(p => p.token === token) ? token : 'explosive';
+}
+
+// The value a save writes for `key`: the stored value, except that the loadout keys the game
+// canonicalises on its own save (app::loadoutTokens) are written the same way -- the grenade
+// chassis/payload as the game reads them while the arm is the grenade, else bouncy/explosive;
+// arm_weapon as shown while the arm is Weapon, else none.
+function savedValue(key) {
+  const value = values[key] || '';
+  const m = /^loadout_(\d+)_(grenade_chassis|grenade_payload|arm_weapon)$/.exec(key);
+  if (!m || loadoutTables.suits.length === 0) return value;
+  const armItem = values['loadout_' + m[1] + '_arm_item'] || 'grenade';
+  if (m[2] === 'arm_weapon') return armItem === 'weapon' ? loadoutArmWeaponShown(value || 'none')
+                                                         : 'none';
+  if (m[2] === 'grenade_chassis') return armItem === 'grenade' ? loadoutKnownChassis(value)
+                                                               : 'bouncy';
+  return armItem === 'grenade' ? loadoutKnownPayload(value) : 'explosive';
+}
+
 // Mirrors unbound/game/loadout.hpp's capacityHolds: the sidearm count of `tokens` (weapon config
 // tokens over the four numbered positions; "none" ignored) must stay within `suitToken`'s sidearm
 // capacity; for each class c from large down to small, the count whose own category ranks >= c
 // must stay within the suit's own capacity summed over classes >= c.
-// ISSUE 26-10-31-02 Browser loadout mirrors and the info page slot sentence have no test
+// ISSUE 26-10-31-02 Browser loadout mirrors have no test
 function loadoutCapacityHolds(suitToken, tokens) {
-  const rank = { sidearm: 0, small: 1, medium: 2, large: 3 };
-  const used = [0, 0, 0, 0];
+  const classes = loadoutTables.categories;
+  const used = classes.map(() => 0);
   for (const token of tokens) {
     if (token === 'none') continue;
     const weapon = loadoutWeaponInfo(token);
-    if (!weapon || !(weapon.category in rank)) continue;
-    used[rank[weapon.category]]++;
+    const category = weapon ? loadoutCategoryInfo(weapon.category) : undefined;
+    if (!category) continue;
+    used[category.rank]++;
   }
   const suit = loadoutSuitInfo(suitToken);
-  const capacity = [suit.capacity.sidearm, suit.capacity.small, suit.capacity.medium,
-                    suit.capacity.large];
+  const capacity = classes.map(c => suit.capacity[c.token]);
   if (used[0] > capacity[0]) return false;
   let usedSum = 0, capacitySum = 0;
-  for (let c = 3; c >= 1; c--) {
+  for (let c = classes.length - 1; c >= 1; c--) {
     usedSum += used[c];
     capacitySum += capacity[c];
     if (usedSum > capacitySum) return false;
@@ -1867,14 +1927,13 @@ function loadoutArmWeaponShown(token) {
 // 1-4, not "none", not melee), class descending and ties by position ascending, each take the
 // smallest-class free row whose class is at least their own; a weapon left without a row is absent.
 // `tokens[i]` is position i + 1's weapon token.
-// ISSUE 26-09-07-13 Browser loadout panel: live refresh, tables, sanitising, cards
 function loadoutCapacityPipRows(suit, tokens) {
-  const categories = ['sidearm', 'small', 'medium', 'large'];
-  const pipCount = { sidearm: 1, small: 2, medium: 3, large: 4 };
+  const pipCount = {};
+  for (const c of loadoutTables.categories) pipCount[c.token] = c.pips;
   const rows = [];
-  for (const category of categories) {
-    for (let n = 0; n < suit.capacity[category]; n++) {
-      rows.push({ category, pips: pipCount[category], filled: 0, position: null });
+  for (const c of loadoutTables.categories) {
+    for (let n = 0; n < suit.capacity[c.token]; n++) {
+      rows.push({ category: c.token, pips: c.pips, filled: 0, position: null });
     }
   }
   const carried = [];
@@ -1901,7 +1960,7 @@ function loadoutCapacityPipRows(suit, tokens) {
 // The grenade chassis/payload description lines and the matching blast line -- mirrors
 // app/loadout_panel_model.hpp's `LoadoutPanelModel::grenade_lines` while the arm is the grenade
 // arm, else none.
-// ISSUE 26-09-20-08 Loadout stat text, labels, rounding and blade card lines
+// ISSUE 26-09-20-08 Loadout stat text, labels and card wording
 function loadoutGrenadeLines(armItemToken, chassisToken, payloadToken) {
   if (armItemToken !== 'grenade') return [];
   const chassis = loadoutTables.chassis.find(c => c.token === chassisToken);
@@ -1929,8 +1988,8 @@ function loadoutArmLine(armItemToken, suit, armWeaponToken, chassisToken, payloa
     return 'Arm: ' + (weapon ? weapon.name : 'none');
   }
   if (armItemToken === 'grapple') return 'Arm: ' + suit.grenades + ' x Grapple';
-  return 'Arm: ' + suit.grenades + ' x ' + titleCaseToken(chassisToken) + ' ' +
-         titleCaseToken(payloadToken);
+  return 'Arm: ' + suit.grenades + ' x ' + capitalizedToken(chassisToken) + ' ' +
+         capitalizedToken(payloadToken);
 }
 
 // One "key = value" row reused by every card field: a plain text/select input built directly
@@ -2004,6 +2063,7 @@ function loadoutIsDeployable(token) {
   return !!(info && info.deployable);
 }
 
+// ISSUE 26-09-07-13 Browser loadout panel: a deployable the suit cannot carry
 function loadoutDeployableSelectable(suitToken, token) {
   const info = loadoutArmItemInfo(token);
   return !!(info && info.capacity[suitToken] >= 1);
@@ -2127,7 +2187,8 @@ function renderLoadoutCard(i) {
   const suitToken = values[suitKey] || 'light';
   const suit = loadoutSuitInfo(suitToken);
   const armItemToken = values[armItemKey] || 'grenade';
-  const currentTokens = slotKeys.map(key => values[key] || 'none');
+  // A position the suit lacks carries nothing (sanitizeLoadout clears it).
+  const currentTokens = slotKeys.map((key, s) => s < suit.slots ? values[key] || 'none' : 'none');
 
   const card = document.createElement('div');
   card.className = 'loadout-card';
@@ -2146,6 +2207,8 @@ function renderLoadoutCard(i) {
   loadoutSelectRow(left, 'suit', suitKey,
                    loadoutTables.suits.map(s => ({ value: s.token, label: s.name })),
                    () => {
+                     const slots = loadoutSuitInfo(values[suitKey] || 'light').slots;
+                     for (let s = slots; s < slotKeys.length; s++) values[slotKeys[s]] = 'none';
                      const held = values[armItemKey] || 'grenade';
                      if (loadoutIsDeployable(held) &&
                          !loadoutDeployableSelectable(values[suitKey] || 'light', held)) {
@@ -2195,7 +2258,7 @@ function renderLoadoutCard(i) {
         loadoutTables.chassis.map(c => ({ value: c.token, label: titleCaseToken(c.token) }));
     chassisOptions.push({ value: 'deployable', label: 'Deployable' });
     const shownChassis = deployableHeld ? 'deployable'
-                                        : (values[chassisKey] || chassisOptions[0].value);
+                                        : loadoutKnownChassis(values[chassisKey]);
     loadoutChoiceRow(left, 'chassis', 'k_' + chassisKey, chassisOptions, shownChassis, value => {
       if (value === 'deployable') {
         if (!deployableHeld) values[armItemKey] = loadoutTables.default_deployable;
@@ -2224,7 +2287,8 @@ function renderLoadoutCard(i) {
   }
 
   renderLoadoutRightColumn(right, suit, currentTokens, armItemToken, values[armWeaponKey] || 'none',
-                           values[chassisKey] || 'bouncy', values[payloadKey] || 'explosive',
+                           loadoutKnownChassis(values[chassisKey]),
+                           loadoutKnownPayload(values[payloadKey]),
                            loadoutFocusSlot[i], values[meleeKey] || 'sword');
   return card;
 }
@@ -2247,11 +2311,9 @@ function renderLoadoutsTab() {
 // query of the current address answered "full:" (serverFullLock).
 let serverFullLock = false;
 // Wires the freshly built tutorial_completed row to refreshPlayButtons and applies the lock now.
-// ISSUE 26-11-11-04 Configure page follow-ups: mesh-armour spelling, in-game menu parity, unsaved mark
 function hookTutorialLock() {
   const tutorialField = document.getElementById('k_tutorial_completed');
   if (tutorialField) {
-    tutorialField.addEventListener('input', refreshPlayButtons);
     tutorialField.addEventListener('change', refreshPlayButtons);
   }
   refreshPlayButtons();
@@ -2295,13 +2357,18 @@ async function loadDomainConfig(domain, name) {
 // Serializes just one domain's current field values as `key = value` text
 // (the body /configs/<domain>/<name> expects).
 function serializeDomain(domain) {
-  return fieldsForDomain(domain).map(f => f.key + ' = ' + (values[f.key] || '')).join('\n') + '\n';
+  return fieldsForDomain(domain).map(f => f.key + ' = ' + savedValue(f.key)).join('\n') + '\n';
 }
 
-// The default config is read-only: asks for a new name for `domains`' changes. Returns the
+// Whether `name`'s file of `domain` is a shipped read-only one: every domain of `default`, and
+// the loadouts of `tutorial` (the server's isReadOnlyConfigFile).
+function isReadOnlyConfig(domain, name) {
+  return name === 'default' || (domain === 'loadouts' && name === 'tutorial');
+}
+// The selected config is read-only: asks for a new name for `domains`' changes. Returns the
 // trimmed name, or null (status "not saved") on cancel or an empty answer.
 function promptReadOnlyName(domains) {
-  const answer = prompt('The default config is read-only. Save your changes to ' +
+  const answer = prompt('The selected config is read-only. Save your changes to ' +
                         domains.join(', ') + ' as:');
   const name = answer === null ? '' : answer.trim();
   if (!name) {
@@ -2324,10 +2391,10 @@ async function saveDomainsUnder(domains, name) {
   return true;
 }
 // The bar's save: under `name`, or over the domain's selected config when `name` is empty; a
-// resulting name `default` (read-only) asks for another name first and saves nothing on cancel.
+// resulting read-only name asks for another name first and saves nothing on cancel.
 async function saveDomainConfigAs(domain, name) {
   if (!name) name = activeSelection[domain];
-  if (name === 'default') {
+  if (isReadOnlyConfig(domain, name)) {
     name = promptReadOnlyName([domain]);
     if (name === null) return;
   }
@@ -2338,7 +2405,7 @@ async function saveDomainConfigAs(domain, name) {
 }
 
 function serialize() {
-  return keyOrder.map(k => k + ' = ' + (values[k] || '')).join('\n') + '\n';
+  return keyOrder.map(k => k + ' = ' + savedValue(k)).join('\n') + '\n';
 }
 // The active-selection file (domain = name per line): which saved config each
 // domain launches with. Persisted before every start so a spawned child
@@ -2350,13 +2417,14 @@ function activeSelectionText() {
   for (const domain of domains) out += domain + ' = ' + activeSelection[domain] + '\n';
   return out;
 }
-// save(): domains changed on top of the read-only default are first saved under a prompted name
+// save(): domains changed on top of a read-only config are first saved under a prompted name
 // (and made active), then active.cfg is written BEFORE the merged /config, so the server resolves
 // the new names and never writes a default file. Resolves true only when everything was saved.
 async function save() {
   const protectedChanged = [];
   for (const domain of domains) {
-    if (activeSelection[domain] === 'default' && serializeDomain(domain) !== loadedText[domain])
+    if (isReadOnlyConfig(domain, activeSelection[domain]) &&
+        serializeDomain(domain) !== loadedText[domain])
       protectedChanged.push(domain);
   }
   if (protectedChanged.length > 0) {
@@ -2388,7 +2456,7 @@ async function queryServer() {
 // Low-tick-rate "watch" canvas: a minimap of a running server, polled out-of-band from this
 // panel process -- the browser-side form of the HUD minimap (overview/overview.hpp), same terrain
 // grid, same agent/shot/blast shapes, drawn from JSON instead of ImGui.
-// unbound/common/weapon/projectile_palette.hpp's projectileHue, indexed by the raw weapon::ProjectileType byte
+// unbound/common/weapon/projectile_palette.hpp's projectileColor, indexed by the raw weapon::ProjectileType byte
 // (unbound/common/weapon/projectile_type.hpp) --
 // the browser's own SDL-free read of the same palette the HUD minimap draws its shot dots and
 // blast rings in. Filled in server-side (overviewProjectileRgbJs) so this is never a second,
@@ -2996,14 +3064,16 @@ function clearRoutesRollout() {
   routesRollout = null;
   document.getElementById('routes-rollout').style.display = 'none';
 }
-// ISSUE 26-12-03-02 Route viewer: a late rollout answer can replace a newer one
+// Counts rollout requests so only the answer to the latest one is shown.
+let routesRolloutRequest = 0;
 async function rolloutRoute(file) {
   clearRoutesRollout();
   const info = document.getElementById('routes-rollout-info');
   document.getElementById('routes-info').textContent = 'rolling out ' + file + ' ...';
   const stem = routesMapStem;
+  const request = ++routesRolloutRequest;
   const r = await (await fetch('/route_rollout', { method: 'POST', body: file })).json();
-  if (stem !== routesMapStem) return;
+  if (stem !== routesMapStem || request !== routesRolloutRequest) return;
   if (!r.ok || r.samples.length === 0) {
     document.getElementById('routes-info').textContent = r.ok ? file + ': no samples' : r.error;
     return;
@@ -3269,7 +3339,7 @@ function modelSpecText() {
   const lines = [
     ['suit', field('model-suit')],
     ['suit_model', field('model-suit-model')],
-    ['mesh_armor', document.getElementById('model-mesh-armor').checked ? 'on' : 'off'],
+    ['mesh_armor', document.getElementById('model-mesh-armor').checked ? 'true' : 'false'],
     ...modelLoadoutKeys.map(key => [key, (modelLoadout && modelLoadout[key]) || 'default']),
     ['in_hand', modelInHand],
     ['team', field('model-team') || 'merc'],

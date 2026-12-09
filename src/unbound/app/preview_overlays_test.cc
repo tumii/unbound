@@ -17,10 +17,12 @@
 #include "src/unbound/preview/grapple_aim.hpp"
 #include "src/unbound/preview/marker_laser.hpp"
 #include "src/unbound/preview/trajectory.hpp"
+#include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/color_palette.hpp"
 #include "src/unbound/world/color_scheme.hpp"
+#include "src/unbound/world/map_data.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/color.hpp"
 #include "unbound/common/extension.hpp"
@@ -146,7 +148,17 @@ TEST(BuildPreviewOverlaysTest, ShowPathWithoutASubjectGivesNoTube) {
     EXPECT_TRUE(buildPreviewOverlays(in, egoColorScene(), k_palette).tubes.empty());
 }
 
-// ISSUE 26-09-30-33 Laser and ballistic test gaps
+TEST(BuildPreviewOverlaysTest, AnUnwarmedLaserKeyGivesNoBeamAndNoTube) {
+    Scene const scene;
+    PreviewOverlayInputs in = scene.inputs();
+    in.ego.live.look.laser_on = true;
+    in.ego.live.look.laser_warmup_ns = k_laser_warmup_ns - std::int64_t{1} * ns;
+    PreviewOverlays const out = buildPreviewOverlays(in, egoColorScene(), k_palette);
+    EXPECT_FALSE(out.beam.has_value());
+    EXPECT_TRUE(out.tubes.empty());
+    EXPECT_FALSE(out.lasered_agent.has_value());
+}
+
 TEST(BuildPreviewOverlaysTest, TheLaserWithoutABodyGivesNoBeamAndNoTube) {
     Scene const scene;
     PreviewOverlayInputs in = scene.inputs();
@@ -538,6 +550,27 @@ TEST(PreviewOverlayCacheTest, AHiddenPartIsNeitherBuiltNorDrawn) {
     EXPECT_FALSE(out.lasered_agent.has_value());
     EXPECT_EQ(cache.pathBuilds(), 0u);
     EXPECT_EQ(cache.laserCasts(), 0u);
+}
+
+TEST(PreviewOverlayCacheTest, AHiddenPathSurvivesOnlyWithinItsTick) {
+    CacheScene const scene;
+    PreviewFrame f = scene.frame();
+    PreviewOverlayCache cache;
+    f.show_path = true;
+    (void)cache.update(f, egoColorScene(), k_palette);
+    f.show_path = false;
+    EXPECT_TRUE(cache.update(f, egoColorScene(), k_palette).tubes.empty());
+    f.show_path = true;
+    EXPECT_EQ(cache.update(f, egoColorScene(), k_palette).tubes.size(), 1u);
+    EXPECT_EQ(cache.pathBuilds(), 1u) << "re-shown within the same tick";
+
+    f.show_path = false;
+    (void)cache.update(f, egoColorScene(), k_palette);
+    f.tick = nextTick(f.tick);
+    (void)cache.update(f, egoColorScene(), k_palette);
+    f.show_path = true;
+    EXPECT_EQ(cache.update(f, egoColorScene(), k_palette).tubes.size(), 1u);
+    EXPECT_EQ(cache.pathBuilds(), 2u) << "re-shown after the tick advanced while hidden";
 }
 
 TEST(PreviewOverlayCacheTest, HidingOnePartDropsItFromTheOutputAndKeepsTheOther) {
@@ -987,6 +1020,32 @@ TEST(BuildPreviewOverlaysMarkerTest, AStandingTrackedEnemyGetsNoTubeButATurretSt
     PreviewOverlays const out = buildPreviewOverlays(in, egoColorScene(), k_palette);
     EXPECT_TRUE(out.tubes.empty());
     EXPECT_EQ(out.turret_beams.size(), 1u);
+}
+
+// A grounded runner along the slice in a clamped session: its tracked tube is predicted with the
+// keys inferHeldControls gives under that clamped constraint (move_right along +x), not the
+// free-heading keys.
+TEST(BuildPreviewOverlaysMarkerTest, ATrackedRunnerInAClampedSessionIsPredictedWithTheSliceKeys) {
+    Scene scene;
+    PlayerState& runner = scene.world.agents[1];
+    runner.live.body.velocity = Vec3<ExactSpeed>{3000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    MovementConstraint const clamped = clampedTo(Slice{});
+    PlayerControls const slice_keys = inferHeldControls(runner, clamped);
+    ASSERT_TRUE(slice_keys.move_right);
+    ASSERT_FALSE(slice_keys.move_forward);
+    ASSERT_TRUE(inferHeldControls(runner, freeHeading()).move_forward);
+
+    PreviewOverlayInputs in = scene.inputs();
+    in.constraint = clamped;
+    TeamKnowledge const tracked = knowledgeOf(scene.world.tick, 1);
+    in.knowledge = &tracked;
+    PreviewOverlays const out = buildPreviewOverlays(in, egoColorScene(), k_palette);
+    ASSERT_EQ(out.tubes.size(), 1u);
+    std::vector<StructurePrimitive> const solids = worldSolids(scene.map, scene.world.deployables);
+    TrajectoryPreview const expected =
+        predictTrajectory(runner, slice_keys, scene.world.tick, scene.map, clamped, solids,
+                          k_trajectory_preview_ticks, k_trajectory_sample_ticks);
+    expectTubeMatches(withoutBodyCentres(expected, runner), out.tubes[0]);
 }
 
 TEST(BuildPreviewOverlaysMarkerTest, TheAgentTheVLaserAlreadyTubesGetsNoTrackedTube) {

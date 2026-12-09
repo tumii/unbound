@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <limits>
 #include <numbers>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -486,7 +487,10 @@ int documentedSteps(StructurePrimitive const& b, int arc_segments) {
     double const thickness = std::max(0.0, b.thickness_mm);
     double const r_hi = b.arc_concave ? b.radius_mm + thickness : b.radius_mm;
     int const n = std::max(2, arc_segments);
-    int const segs = b.bend_radius_mm > 0.0 ? n : (n + 1) / 2;
+    bool const closing_bowl = b.bend_radius_mm == 0.0 &&
+                              std::abs(b.bend_rad - std::numbers::pi) <= 1e-6 &&
+                              std::abs(b.sweep_start_rad) <= 1e-6;
+    int const segs = closing_bowl ? (n + 1) / 2 : n;
     double const c = 2.0 * r_hi * std::sin(b.sweep_rad / (2.0 * segs));
     double const reach = b.bend_radius_mm + r_hi;
     int const by_angle = static_cast<int>(std::ceil(b.bend_rad / k_bend_step_rad));
@@ -524,14 +528,83 @@ TEST(BendRevolutionStepsTest, HugeBendIsCappedAtMaxSteps) {
     EXPECT_EQ(bendRevolutionSteps(b), k_bend_max_steps);
 }
 
-TEST(BendRevolutionStepsTest, BowlUsesTheHalvedSegmentCount) {
+TEST(BendRevolutionStepsTest, ClosingBowlUsesTheHalvedSegmentCount) {
+    StructurePrimitive bowl = cornerBend(0.0);
+    bowl.bend_rad = std::numbers::pi;
+    for (int const n : {1, 2, 7, 24, 25}) {
+        EXPECT_EQ(bendRevolutionSteps(bowl, n), documentedSteps(bowl, n)) << "arc_segments " << n;
+    }
+    StructurePrimitive corner = cornerBend(1.0e-3);
+    corner.bend_rad = std::numbers::pi;
+    EXPECT_EQ(bendRevolutionSteps(corner, 25), documentedSteps(corner, 25));
+    EXPECT_NE(bendRevolutionSteps(bowl, 25), bendRevolutionSteps(corner, 25));
+}
+
+TEST(BendRevolutionStepsTest, AQuarterTurnBowlUsesTheFullSegmentCount) {
     StructurePrimitive const bowl = cornerBend(0.0);
     for (int const n : {1, 2, 7, 24, 25}) {
         EXPECT_EQ(bendRevolutionSteps(bowl, n), documentedSteps(bowl, n)) << "arc_segments " << n;
     }
-    StructurePrimitive const corner = cornerBend(1.0e-3);
-    EXPECT_EQ(bendRevolutionSteps(corner, 25), documentedSteps(corner, 25));
-    EXPECT_NE(bendRevolutionSteps(bowl, 25), bendRevolutionSteps(corner, 25));
+}
+
+// A hand-placed bowl turning a quarter at one end of a quarter-pipe, its phi = 0 half-plane on
+// the pipe's end cross-section: both carry the same shell rim points there, so the join has no
+// crack.
+TEST(StructureMeshTest, ASingleEndBowlOnAQuarterPipeSharesItsEndRimPoints) {
+    double const radius = 6000.0;
+    double const thickness = 300.0;
+    double const length = 4000.0;
+    StructurePrimitive pipe = arcPrim(radius, std::numbers::pi / 2.0, length);
+    pipe.thickness_mm = thickness;
+    pipe.arc_concave = true;
+    pipe.arc_edge = ArcEdge::k_straight;
+    pipe.end_joined = true;
+    StructurePrimitive bowl = pipe;
+    bowl.kind = StructureKind::k_bend;
+    bowl.center_y_mm = 0.5 * length;
+    bowl.length_mm = 0.0;
+    bowl.bend_radius_mm = 0.0;
+    bowl.bend_rad = std::numbers::pi / 2.0;
+    bowl.end_joined = false;
+    bowl.start_joined = true;
+    for (std::optional<int> const segments :
+         {std::optional<int>{}, std::optional<int>{k_fixed_segments}}) {
+        StructureMesh const mesh = buildStructureMesh(mapWith({pipe, bowl}), segments);
+        ASSERT_EQ(mesh.batches.size(), 2u);
+
+        double const tol = 0.5;
+        auto const rim_points = [&](StructureBatch const& batch) {
+            std::vector<Vec3f> out;
+            for (std::uint32_t i = batch.first_index; i < batch.first_index + batch.index_count;
+                 ++i) {
+                Vec3f const p = toVec3f(mesh.vertices[mesh.indices[i]].position);
+                if (std::abs(p.y - 0.5 * length) > tol) continue;
+                double const r = std::hypot(p.x, p.z);
+                if (std::abs(r - radius) > tol && std::abs(r - (radius + thickness)) > tol)
+                    continue;
+                out.push_back(p);
+            }
+            return out;
+        };
+        std::vector<Vec3f> const pipe_rim = rim_points(mesh.batches[0]);
+        std::vector<Vec3f> const bowl_rim = rim_points(mesh.batches[1]);
+        ASSERT_FALSE(pipe_rim.empty());
+        ASSERT_FALSE(bowl_rim.empty());
+        auto const covered = [&](std::vector<Vec3f> const& from, std::vector<Vec3f> const& in) {
+            for (Vec3f const& p : from) {
+                bool const hit = std::ranges::any_of(in, [&](Vec3f const& q) {
+                    return std::abs(p.x - q.x) <= tol && std::abs(p.y - q.y) <= tol &&
+                           std::abs(p.z - q.z) <= tol;
+                });
+                if (!hit) return false;
+            }
+            return true;
+        };
+        EXPECT_TRUE(covered(pipe_rim, bowl_rim))
+            << "a pipe rim point the bowl lacks, segments " << segments.value_or(0);
+        EXPECT_TRUE(covered(bowl_rim, pipe_rim))
+            << "a bowl rim point the pipe lacks, segments " << segments.value_or(0);
+    }
 }
 
 TEST(BendRevolutionStepsTest, ConcaveWallWidensOuterRadiusAndNegativeWallCountsAsZero) {
@@ -652,21 +725,9 @@ TEST(StructureArcSegmentsTest, HugeRadiusOrSweepIsCapped) {
     EXPECT_EQ(structureArcSegments(1.0e12, 1000.0), k_structure_max_segments);
 }
 
-TEST(StructureArcSegmentsTest, QuarterHalfAndFullCircleSweepsKeepTheBounds) {
-    for (double radius : {300.0, 2500.0, 6000.0, 20000.0}) {
-        int const quarter = structureArcSegments(radius, std::numbers::pi / 2.0);
-        int const half = structureArcSegments(radius, std::numbers::pi);
-        int const full = structureArcSegments(radius, 2.0 * std::numbers::pi);
-        EXPECT_LE(quarter, half) << radius;
-        EXPECT_LE(half, full) << radius;
-        for (double sweep : {std::numbers::pi / 2.0, std::numbers::pi, 2.0 * std::numbers::pi}) {
-            expectRuleCount(radius, sweep);
-        }
-    }
-}
-
 TEST(StructureArcSegmentsTest, NeverFallsWhenRadiusOrSweepGrows) {
-    for (double sweep : {0.05, 0.7, std::numbers::pi, 2.0 * std::numbers::pi, 9.0}) {
+    for (double sweep :
+         {0.05, 0.7, std::numbers::pi / 2.0, std::numbers::pi, 2.0 * std::numbers::pi, 9.0}) {
         int previous = 0;
         for (double radius = 0.5; radius < 1.0e8; radius = radius * 1.17 + 0.3) {
             int const n = structureArcSegments(radius, sweep);
@@ -765,12 +826,25 @@ TEST(StructureMeshRuleTest, FrustumUsesTheRuleCountOfItsWiderRim) {
     }
 }
 
+// Corners of one cross-section, and an arc of that cross-section, all use its one rule count,
+// whatever their bend radius, yaw, place or joined ends.
 TEST(StructureMeshRuleTest, CornerAndBowlUseTheirRuleCounts) {
     StructurePrimitive corner = cornerBend(3000.0);
     corner.thickness_mm = 400.0;
     int const corner_n = structureArcSegments(rHi(corner), corner.sweep_rad);
-    expectSameMesh(buildStructureMesh(mapWith({corner})),
-                   buildStructureMesh(mapWith({corner}), corner_n));
+    StructurePrimitive moved = corner;
+    moved.bend_radius_mm = 3500.0;
+    moved.center_x_mm = 50000.0;
+    moved.yaw_rad = 0.9;
+    StructurePrimitive joined = corner;
+    joined.start_joined = joined.end_joined = true;
+    StructurePrimitive arc = arcPrim(corner.radius_mm, corner.sweep_rad, 9000.0);
+    arc.thickness_mm = corner.thickness_mm;
+    arc.arc_concave = corner.arc_concave;
+    for (StructurePrimitive const& s : {corner, moved, joined, arc}) {
+        expectSameMesh(buildStructureMesh(mapWith({s})),
+                       buildStructureMesh(mapWith({s}), corner_n));
+    }
 
     StructurePrimitive bowl = cornerBend(0.0);
     bowl.thickness_mm = 400.0;
@@ -779,21 +853,6 @@ TEST(StructureMeshRuleTest, CornerAndBowlUseTheirRuleCounts) {
     int const bowl_n = structureArcSegments(rHi(bowl), 2.0 * bowl.sweep_rad);
     expectSameMesh(buildStructureMesh(mapWith({bowl})),
                    buildStructureMesh(mapWith({bowl}), bowl_n));
-}
-
-TEST(StructureMeshRuleTest, AnArcAndACornerOfEqualCrossSectionShareTheirCount) {
-    StructurePrimitive a = arcPrim(2500.0, 1.7, 9000.0);
-    a.thickness_mm = 300.0;
-    a.arc_concave = true;
-    StructurePrimitive c = cornerBend(7000.0);
-    c.radius_mm = a.radius_mm;
-    c.sweep_rad = a.sweep_rad;
-    c.thickness_mm = a.thickness_mm;
-    c.arc_concave = a.arc_concave;
-    int const n = structureArcSegments(rHi(a), a.sweep_rad);
-    // Each built in rule mode is the mesh built with the one count n.
-    expectSameMesh(buildStructureMesh(mapWith({a})), buildStructureMesh(mapWith({a}), n));
-    expectSameMesh(buildStructureMesh(mapWith({c})), buildStructureMesh(mapWith({c}), n));
 }
 
 TEST(StructureMeshRuleTest, EqualCrossSectionsGiveEqualCountsWhateverTheRest) {
@@ -808,20 +867,6 @@ TEST(StructureMeshRuleTest, EqualCrossSectionsGiveEqualCountsWhateverTheRest) {
     ASSERT_EQ(mesh.batches.size(), 2u);
     EXPECT_GT(mesh.batches[0].index_count, 0u);
     EXPECT_EQ(mesh.batches[0].index_count, mesh.batches[1].index_count);
-}
-
-TEST(StructureMeshRuleTest, TwoCornersOfEqualCrossSectionGetEqualCounts) {
-    StructurePrimitive a = cornerBend(3000.0);
-    a.thickness_mm = 300.0;
-    a.start_joined = a.end_joined = true;
-    StructurePrimitive b = a;
-    b.bend_radius_mm = 3500.0;  // another bend radius and place
-    b.center_x_mm = 50000.0;
-    b.yaw_rad = 0.9;
-    // The section count is what each is built with, so each equals its build at the one count.
-    int const n = structureArcSegments(rHi(a), a.sweep_rad);
-    expectSameMesh(buildStructureMesh(mapWith({a})), buildStructureMesh(mapWith({a}), n));
-    expectSameMesh(buildStructureMesh(mapWith({b})), buildStructureMesh(mapWith({b}), n));
 }
 
 // An arc swept past 2 pi keeps the full-circle count over its whole sweep, so its facets turn

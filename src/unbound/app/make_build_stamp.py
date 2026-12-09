@@ -1,6 +1,7 @@
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-"""Writes build_stamp.cpp from Bazel's stable status file and the build note."""
+"""Writes build_stamp.cpp from Bazel's stable status file and the build note, or the test header
+that holds the note alone."""
 
 import argparse
 
@@ -19,13 +20,28 @@ def literal(text):
     return '"' + "".join(out) + '"'
 
 
+def write_expected_note(path, note):
+    """Writes the test header declaring `k_expected_build_note`, the note as a string literal."""
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write("#pragma once\n\n#include <string_view>\n\nnamespace unbound::app {\n\n")
+        f.write("inline constexpr std::string_view k_expected_build_note = %s;\n\n" % literal(note))
+        f.write("}  // namespace unbound::app\n")
+
+
 def main():
-    """Reads STABLE_GIT_COMMIT from --status and writes buildCommit/buildNote to --out."""
+    """Reads STABLE_GIT_COMMIT from --status and writes buildCommit/buildNote to --out; with
+    --expected-header instead, writes only the note's test header there."""
     p = argparse.ArgumentParser()
-    p.add_argument("--status", required=True)
+    p.add_argument("--status")
     p.add_argument("--note", required=True)
-    p.add_argument("--out", required=True)
+    p.add_argument("--out")
+    p.add_argument("--expected-header")
     a = p.parse_args()
+    if a.expected_header:
+        write_expected_note(a.expected_header, a.note)
+        return
+    if not a.status or not a.out:
+        p.error("--status and --out are required without --expected-header")
     commit = ""
     with open(a.status, encoding="utf-8") as f:
         for line in f:

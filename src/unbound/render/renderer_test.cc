@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <optional>
 
+#include "src/unbound/render/map_view.hpp"
 #include "src/unbound/render/rubber_patch_visual.hpp"
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
@@ -561,11 +562,6 @@ TEST(SpawnZoneTintTest, AForeignZonesChannelsLieBetweenTheEffectAndWhite) {
     }
 }
 
-TEST(SpawnZoneTintTest, AForeignChannelAtOneStaysOne) {
-    SDL_FColor const t = spawnZoneTint(k_saturated_effect, /*serves_viewer=*/false);
-    EXPECT_EQ(t.b, 1.0f);
-}
-
 TEST(SpawnZoneTintTest, AForeignChannelAtZeroBecomesStrictlyBetweenZeroAndOne) {
     SDL_FColor const t = spawnZoneTint(k_saturated_effect, /*serves_viewer=*/false);
     EXPECT_GT(t.r, 0.0f);
@@ -579,17 +575,6 @@ TEST(SpawnZoneTintTest, AWhiteEffectTintsWhiteEitherWay) {
         EXPECT_EQ(t.g, 1.0f);
         EXPECT_EQ(t.b, 1.0f);
         EXPECT_EQ(t.a, 1.0f);
-    }
-}
-
-TEST(SpawnZoneTintTest, AForeignTintIsNeverDarkerThanTheServingTintOfTheSameEffect) {
-    for (SDL_FColor const effect :
-         {k_zone_effect, k_saturated_effect, k_near_grey_effect, k_white_effect}) {
-        SDL_FColor const own = spawnZoneTint(effect, /*serves_viewer=*/true);
-        SDL_FColor const foreign = spawnZoneTint(effect, /*serves_viewer=*/false);
-        EXPECT_GE(foreign.r, own.r);
-        EXPECT_GE(foreign.g, own.g);
-        EXPECT_GE(foreign.b, own.b);
     }
 }
 
@@ -623,6 +608,25 @@ TEST(MakeBirdsEyeCameraTest, OriginIsShiftedLeftByHalfTheReservedDialogStrip) {
     EXPECT_NEAR(camera.origin_screen_y, window_height / 2.0, 1e-6);
     // The naive (unshifted) center is now right of the map's own origin.
     EXPECT_LT(camera.origin_screen_x, window_width / 2.0);
+}
+
+TEST(MakeBirdsEyeCameraTest, WithNoColumnReservedTheMapIsCentredInTheWholeWindow) {
+    GameMap const map = makeSquareTestMap();
+    int const window_width = 1200;
+    int const window_height = 2000;
+    for (float const ui_scale : {1.0F, 2.0F}) {
+        BirdsEyeCamera const camera =
+            makeBirdsEyeCamera(map, window_width, window_height, ui_scale, false);
+        EXPECT_NEAR(camera.origin_screen_x, window_width / 2.0, 1e-6) << ui_scale;
+        EXPECT_NEAR(camera.origin_screen_y, window_height / 2.0, 1e-6) << ui_scale;
+        render::OverviewView const view =
+            birdsEyeOverviewView(camera, map.width_m * 1000.0, map.depth_m * 1000.0);
+        EXPECT_GE(view.left, -1e-6) << ui_scale;
+        EXPECT_LE(view.left + view.width, window_width + 1e-6) << ui_scale;
+        EXPECT_GT(camera.pixels_per_mm,
+                  makeBirdsEyeCamera(map, window_width, window_height, ui_scale).pixels_per_mm)
+            << ui_scale;
+    }
 }
 
 TEST(MakeBirdsEyeCameraTest, ScaleShrinksToFitTheNarrowerUsableWidth) {

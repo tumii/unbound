@@ -25,14 +25,22 @@ void closeSocket(SocketHandle socket);
 
 /// \brief A new IPv4 TCP socket that child processes never inherit.
 /// \detail POSIX: socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0), closed on exec. Windows:
-///   socket(AF_INET, SOCK_STREAM, 0); children spawned without handle inheritance never get it.
+///   WSASocketW with WSA_FLAG_NO_HANDLE_INHERIT (and WSA_FLAG_OVERLAPPED, as socket() sets).
 ///   k_invalid_socket on failure (lastSocketError() says why).
 [[nodiscard]] SocketHandle openTcpSocketNoInherit();
 
+/// \brief A new IPv4 UDP socket that child processes never inherit.
+/// \detail POSIX: socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0), closed on exec. Windows:
+///   WSASocketW with WSA_FLAG_NO_HANDLE_INHERIT (and WSA_FLAG_OVERLAPPED, as socket() sets).
+///   k_invalid_socket on failure (lastSocketError() says why).
+[[nodiscard]] SocketHandle openUdpSocketNoInherit();
+
 /// \brief Accepts the next connection on the listening `socket`, as a socket child processes
-///   never inherit (POSIX: accept4 with SOCK_CLOEXEC; Windows: accept, inheritance as for
-///   openTcpSocketNoInherit). Blocks like accept; k_invalid_socket on failure (lastSocketError()
-///   says why).
+///   never inherit (POSIX: accept4 with SOCK_CLOEXEC; Windows: accept, then the handle's
+///   HANDLE_FLAG_INHERIT cleared, and the socket closed with k_invalid_socket returned when that
+///   fails; a process spawned by another thread between the two calls can still inherit it).
+///   Blocks like accept on a blocking listener and fails with k_would_block on a non-blocking one
+///   with nothing pending; k_invalid_socket on failure (lastSocketError() says why).
 /// \pre `socket` is a listening TCP socket.
 [[nodiscard]] SocketHandle acceptNoInherit(SocketHandle socket);
 

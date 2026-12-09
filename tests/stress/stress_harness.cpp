@@ -23,10 +23,11 @@
 #include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/shell/spawn_hold.hpp"
+#include "src/unbound/world/map_catalog.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "tests/stress/stress_client.hpp"
 #include "tests/stress/traffic_tally.hpp"
-#include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/suit/suits.hpp"
 #include "unbound/state/agent.hpp"
 
 #ifdef __linux__
@@ -40,7 +41,7 @@
 namespace {
 
 struct Args {
-    std::string map_path = "maps/ubdev_cave_stress.ubdmap";
+    std::string map_path = "maps/ubdev_cave_stress" + std::string(unbound::k_map_file_extension);
     int num_clients = 64;
     int duration_s = 60;
     std::uint16_t port = 7777;
@@ -296,17 +297,15 @@ int main(int argc, char** argv) {
     std::vector<unbound::StressClient> clients;
     clients.reserve(args.num_clients);
 
-    // ISSUE 26-09-26-05 Hand-written suit lists should read suit::k_suits
-    unbound::suit::SuitType const suits[] = {unbound::suit::SuitType::k_light,
-                                             unbound::suit::SuitType::k_medium,
-                                             unbound::suit::SuitType::k_heavy};
     for (int i = 0; i < args.num_clients; ++i) {
         unbound::StressClientConfig cfg;
         cfg.map = shared_map;
         cfg.host_address = "127.0.0.1";
         cfg.port = args.port;
         cfg.team_id = static_cast<std::uint8_t>((i % 2) + 1);
-        cfg.suit = suits[i % 3];
+        cfg.suit =
+            unbound::suit::k_suits[static_cast<std::size_t>(i) % unbound::suit::k_suits.size()]
+                .type;
         cfg.link = unbound::LinkConditions{args.ping_ms, args.jitter_ms, args.loss_pct};
         cfg.tally = args.tally;
         cfg.input_seed = static_cast<std::uint32_t>(i * 1000);

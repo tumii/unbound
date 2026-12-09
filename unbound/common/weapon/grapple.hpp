@@ -16,6 +16,7 @@ namespace weapon {
 ///        hook's launch speed \ref WeaponDescription::launch_speed (engineering choice: 40 m in
 ///        the 0.5 s spin-up), its flight time limit \ref WeaponDescription::lifetime, the hook
 ///        radius \ref ProjectileType::k_grapple_hook's radius
+/// \invariant `range > flag_hit_radius` (a static_assert on \ref k_grapple_spec).
 struct Grapple {
     /// refill of one pouch shot, as the railgun (30 s)
     NanosecondI64 pouch_reload = 0 * ns;
@@ -92,6 +93,11 @@ consteval bool exactlyTheGrappleHasGrapple() {
 }
 }  // namespace detail
 static_assert(detail::exactlyTheGrappleHasGrapple(), "exactly k_grapple has Grapple");
+
+/// @brief The grapple's one \ref Grapple row (\ref WeaponType::k_grapple's extension).
+inline constexpr Grapple const& k_grapple_spec = *extension<Grapple>(WeaponType::k_grapple);
+static_assert(k_grapple_spec.range > k_grapple_spec.flag_hit_radius,
+              "the grapple reaches farther than its flag hit radius");
 
 }  // namespace weapon
 }  // namespace common

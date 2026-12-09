@@ -12,12 +12,9 @@ inline namespace modelling {
 
 /// \brief A weapon part's solid: a box (half extents along right/up/forward), a cylinder whose
 ///   axis is the weapon's `forward` (`half_extents = {.right = radius, .forward = half_length,
-///   .up = radius}`), or a frustum (truncated cone) about `forward`: `half_extents.right` is its
-///   radius at the front end (`+forward`), `half_extents.up` its radius at the rear end,
-///   `half_extents.forward` its half length; or a rounded box: a box whose four edges parallel to
-///   `forward` are rounded by the part's `corner_radius` (a rounded-rectangle section, flat front
-///   and rear faces).
-enum class WeaponPartShape : U8 { k_box, k_cylinder, k_frustum, k_rounded_box };
+///   .up = radius}`), or a rounded box: a box whose four edges parallel to `forward` are rounded by
+///   the part's `corner_radius` (a rounded-rectangle section, flat front and rear faces).
+enum class WeaponPartShape : U8 { k_box, k_cylinder, k_rounded_box };
 
 /// \brief The shape every clearance and cover checker treats `shape` as: `k_box` for
 ///   `k_rounded_box` (its box envelope, conservative), `shape` itself otherwise. Pure.

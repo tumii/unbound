@@ -95,20 +95,20 @@ namespace unbound {
 ///   iteration is one frame ending before the pacing sleep, holding the scopes `session.requests`
 ///   (iteration start to the input consume), `session.poll` (`GameHost::poll` and the pending
 ///   commands), `session.server_tick` (`GameHost::tick`, with the nine `sim.*` children from
-///   recordStepTiming), `session.record` (the recording session's server tick), `session.publish`
-///   (from there through the view publish). Its live(k_live_window_ns, k_live_history_frames) goes
-///   to SessionView::session_profile after the first frame and then whenever
-///   k_live_publish_period_ns of wall time have passed since the last publish. Null: no profiling,
-///   session_profile stays null.
-///   `voice_buffer` (nullable: no voice requests) carries the player's VoiceRequests; a new
-///   request_id is handled once. It goes to GameHost::postLocalVoiceCall; every iteration, each
-///   VoiceDelivery of GameHost::takeLocalVoiceLines publishes voiceChatLine through publishChatLine
-///   and pushes its voiceLineSound over the host's agents to the live spool's sounds.
-///   `poll_buffer` (nullable: no poll actions) carries the player's PollActionRequests; a new
-///   request_id is handled once and applied with GameHost::localPollAction. Before each publish
-///   the view's poll becomes GameHost::pollStateFor(k_ego_agent_id) stamped with the current time
-///   when its standing (samePollStanding) differs from the published one; otherwise the published
-///   poll is kept, so `received_at_ns` marks when `idle_remaining_ms` was read.
+///   recordStepTiming), `session.record` (the recording session's server tick), `session.profile`
+///   (the live-profile refresh), `session.publish` (from there through the view publish). Its
+///   live(k_live_window_ns, k_live_history_frames) goes to SessionView::session_profile after the
+///   first frame and then whenever k_live_publish_period_ns of wall time have passed since the last
+///   publish. Null: no profiling, session_profile stays null. `voice_buffer` (nullable: no voice
+///   requests) carries the player's VoiceRequests; a new request_id is handled once. It goes to
+///   GameHost::postLocalVoiceCall; every iteration, each VoiceDelivery of
+///   GameHost::takeLocalVoiceLines publishes voiceChatLine through publishChatLine and pushes its
+///   voiceLineSound over the host's agents to the live spool's sounds. `poll_buffer` (nullable: no
+///   poll actions) carries the player's PollActionRequests; a new request_id is handled once and
+///   applied with GameHost::localPollAction. Before each publish the view's poll becomes
+///   GameHost::pollStateFor(k_ego_agent_id) stamped with the current time when its standing
+///   (samePollStanding) differs from the published one; otherwise the published poll is kept, so
+///   `received_at_ns` marks when `idle_remaining_ms` was read.
 void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                    SnapshotBuffer<SessionView>* session_view_buffer,
                    SnapshotBuffer<RespawnRequest>* respawn_buffer,

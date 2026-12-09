@@ -83,14 +83,13 @@ void expectDirection(Vec3d const& got, Vec3d const& want) {
 class FunnelTest : public ::testing::Test {
    protected:
     FunnelTest() {
-        m_session.local_play = true;
+        m_session.net_mode = ShellNetMode::k_local;
         m_config.spawn_reservation_distance_m = 3.0;
         m_in.config = &m_config;
         m_in.bindings = &m_bindings;
         m_in.input_bindings = &m_input_bindings;
         m_in.session = &m_session;
         m_in.now_ns = 5 * k_second_ns;
-        m_context.map = &m_map;
         m_context.make_body = &countingBody;
         g_bodies_made = 0;
         m_funnel = makeFunnelState(m_session, m_config);
@@ -146,7 +145,7 @@ class FunnelTest : public ::testing::Test {
     ShellSession m_session;
     FrameInputs m_in;
     GameMap m_map = twoTeamFloor();
-    FunnelContext m_context;
+    FunnelContext m_context{.map = m_map};
     FunnelState m_funnel;
     DeathState m_death;
     ScreenState m_screen;
@@ -202,6 +201,17 @@ TEST_F(FunnelTest, ForcedTeamMoveIsAdoptedFromTheView) {
     syncFunnelFromView(m_funnel, *view);
     EXPECT_EQ(m_funnel.join_funnel.team, std::optional<std::uint8_t>{2});
     EXPECT_FALSE(m_funnel.join_funnel.loadout_confirmed);
+}
+
+TEST_F(FunnelTest, ServerTeamKeepsTheLastPlayableTeamWhileTheViewSpectates) {
+    auto view = freshView();
+    view->local.server_team = 2;
+    syncFunnelFromView(m_funnel, *view);
+    ASSERT_EQ(m_funnel.server_team, 2);
+    view = freshView();
+    view->local.server_team = k_spectator_team;
+    syncFunnelFromView(m_funnel, *view);
+    EXPECT_EQ(m_funnel.server_team, 2);
 }
 
 TEST_F(FunnelTest, ModeChangeReturnsToTheTeamStepAndForgetsTheRealSpawn) {
@@ -587,11 +597,31 @@ TEST_F(FunnelTest, TutorialMapEditPublishIsReserveOnlyAndEndsMapEdit) {
     EXPECT_FALSE(takeFunnelAppEffects(m_funnel).published_spawn.has_value());
 }
 
+TEST_F(FunnelTest, NetworkedPublishCarriesTheSessionsActiveSliceAndPublishesTheSpawn) {
+    m_session.net_mode = ShellNetMode::k_joined_client;
+    m_funnel.client_reservation_distance_m = m_config.spawn_reservation_distance_m;
+    m_context.active_slice = Slice{Vec3d{10.0, 20.0, 30.0}, Vec3d{0.0, 0.0, 1.0}};
+    walkToSpawnStep();
+    Vec3d const direction{1.0, 0.0, 0.0};
+    bool const published = publishRespawn(m_funnel, m_screen, m_in, m_context, false, k_in_one,
+                                          direction, m_ids, m_requests, AfterPick::k_close);
+    EXPECT_TRUE(published);
+    ASSERT_TRUE(m_requests.respawn.has_value());
+    EXPECT_FALSE(m_requests.respawn->reserve_only);
+    EXPECT_DOUBLE_EQ(m_requests.respawn->slice.origin.x, m_context.active_slice.origin.x);
+    EXPECT_DOUBLE_EQ(m_requests.respawn->slice.origin.y, m_context.active_slice.origin.y);
+    EXPECT_DOUBLE_EQ(m_requests.respawn->slice.origin.z, m_context.active_slice.origin.z);
+    expectDirection(m_requests.respawn->slice.direction, m_context.active_slice.direction);
+    std::optional<Slice> const published_spawn = takeFunnelAppEffects(m_funnel).published_spawn;
+    ASSERT_TRUE(published_spawn.has_value());
+    EXPECT_DOUBLE_EQ(published_spawn->origin.x, k_in_one.x);
+    expectDirection(published_spawn->direction, direction);
+}
+
 // --- session values ---
 
 TEST_F(FunnelTest, JoinedClientUsesTheServersAnnouncedRespawnDelayAndReservation) {
-    m_session.local_play = false;
-    m_session.joined_client = true;
+    m_session.net_mode = ShellNetMode::k_joined_client;
     auto view = freshView();
     view->session.respawn_delay_s = m_config.respawn_delay_s + 4.0;
     view->session.spawn_reservation_distance_m = m_config.spawn_reservation_distance_m + 2.0;
@@ -726,8 +756,7 @@ TEST_F(FunnelTest, AcceptedPickClearsAnEarlierRefusal) {
 }
 
 TEST_F(FunnelTest, NetworkedSessionWithoutFreeHeadingFlattensThePickOntoTheSlice) {
-    m_session.local_play = false;
-    m_session.joined_client = true;
+    m_session.net_mode = ShellNetMode::k_joined_client;
     m_funnel.client_reservation_distance_m = m_config.spawn_reservation_distance_m;
     m_context.free_heading = false;
     walkToSpawnStep();
@@ -741,7 +770,7 @@ TEST_F(FunnelTest, PressDragReleaseConfirmsFacingTheDrag) {
     walkToSpawnStep();
     command(MapPress{100.0F, 100.0F, k_in_one});
     Vec3d const release{k_in_one.x, k_in_one.y + 1000.0, 0.0};
-    command(MapRelease{100.0F, 160.0F, release});
+    command(MapRelease{100.0F, 100.0F + ui::k_spawn_drag_threshold_px, release});
     EXPECT_FALSE(m_funnel.have_live_pick);
     ASSERT_TRUE(m_requests.respawn.has_value());
     EXPECT_FALSE(m_requests.respawn->reserve_only);
@@ -752,6 +781,27 @@ TEST_F(FunnelTest, PressDragReleaseConfirmsFacingTheDrag) {
     ASSERT_TRUE(m_funnel.remembered_spawn.has_value());
     EXPECT_DOUBLE_EQ(m_funnel.remembered_spawn->origin.x, k_in_one.x);
     expectDirection(m_funnel.remembered_spawn->direction, Vec3d{0.0, 1.0, 0.0});
+}
+
+TEST_F(FunnelTest, DragDistanceIsTheEuclideanPixelDistanceFromThePressAnchor) {
+    walkToSpawnStep();
+    float const axis_px = 0.75F * ui::k_spawn_drag_threshold_px;
+    ASSERT_GE(std::sqrt(2.0F) * axis_px, ui::k_spawn_drag_threshold_px);
+    command(MapPress{100.0F, 200.0F, k_in_one});
+    Vec3d const release{k_in_one.x, k_in_one.y + 1000.0, 0.0};
+    command(MapRelease{100.0F + axis_px, 200.0F + axis_px, release});
+    ASSERT_TRUE(m_requests.respawn.has_value());
+    expectDirection(m_requests.respawn->direction, Vec3d{0.0, 1.0, 0.0});
+}
+
+TEST_F(FunnelTest, ReleaseBelowTheThresholdFromTheAnchorIsAPlainClick) {
+    walkToSpawnStep();
+    float const short_px = 0.5F * ui::k_spawn_drag_threshold_px;
+    command(MapPress{100.0F, 200.0F, k_in_one});
+    Vec3d const release{k_in_one.x, k_in_one.y + 1000.0, 0.0};
+    command(MapRelease{100.0F + short_px, 200.0F, release});
+    ASSERT_TRUE(m_requests.respawn.has_value());
+    expectDirection(m_requests.respawn->direction, ui::directionTowardMapCentre(k_in_one));
 }
 
 TEST_F(FunnelTest, PlainClickConfirmsFacingTheMapCentre) {
@@ -943,6 +993,18 @@ TEST_F(FunnelTest, RespawnKeyWithoutABodyOrSpotDoesNothing) {
     command(RespawnKey{});
     EXPECT_FALSE(m_requests.suicide.has_value());
     EXPECT_FALSE(m_requests.respawn.has_value());
+}
+
+TEST_F(FunnelTest, RespawnKeyWaitsForThePendingAutoTeam) {
+    walkToSpawnStep();
+    m_funnel.remembered_spawn = Slice{k_in_one, Vec3d{1.0, 0.0, 0.0}};
+    m_funnel.team_panel_open = true;
+    command(AutoTeam{});
+    ASSERT_TRUE(m_funnel.join_funnel.auto_pending);
+    m_requests = {};
+    command(RespawnKey{});
+    EXPECT_FALSE(m_requests.respawn.has_value());
+    EXPECT_FALSE(m_requests.suicide.has_value());
 }
 
 TEST_F(FunnelTest, RespawnKeyOnTheSpawnScreenReleasesAReadyHeldBody) {
@@ -1775,6 +1837,23 @@ TEST_F(FunnelTest, OpenTeamPanelIsIgnoredInATutorial) {
     EXPECT_FALSE(m_funnel.team_panel_open);
 }
 
+TEST_F(FunnelTest, OpenTeamPanelRunsBeforeTheTeamButton) {
+    walkToSpawnStep();
+    m_in.panel_actions.open_team_panel = true;
+    m_in.panel_actions.pick_team = 1;
+    panels();
+    EXPECT_FALSE(m_funnel.team_panel_open);
+}
+
+TEST_F(FunnelTest, TeamButtonRunsBeforeTheSavedLoadoutRow) {
+    m_in.panel_actions.pick_team = 1;
+    m_in.panel_actions.funnel_loadout = PanelLoadoutPick{1, Loadout{}, "row"};
+    panels();
+    EXPECT_EQ(m_funnel.join_funnel.team, std::optional<std::uint8_t>{1});
+    EXPECT_TRUE(m_funnel.join_funnel.loadout_confirmed);
+    EXPECT_TRUE(m_funnel.loadout_notice.has_value());
+}
+
 TEST_F(FunnelTest, HoveredTeamFollowsEveryPanelActionSet) {
     m_in.panel_actions.hovered_team = 2;
     panels();
@@ -2316,9 +2395,8 @@ TEST_F(FunnelTest, NotFollowingAnyMapLeavesThePanelAndTheReopen) {
 }
 
 TEST_F(FunnelTest, StartWatchingEndsTheSpawnScreen) {
-    m_funnel.map_edit_mode = true;
+    m_screen.app_mode = AppMode::k_birds_eye_select_spawn;
     startWatching(m_funnel, m_screen);
-    EXPECT_FALSE(m_funnel.map_edit_mode);
     EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
 }
 

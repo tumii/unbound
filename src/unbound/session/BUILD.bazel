@@ -222,6 +222,39 @@ cc_test(
     ],
 )
 
+# What local play publishes for the ego's own admitted, rate-limited or refused voice call.
+cc_library(
+    name = "local_voice",
+    srcs = ["local_voice.cpp"],
+    hdrs = ["local_voice.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":voice_feed",
+        "//src/unbound/audio:sound_types",
+        "//src/unbound/server:game_server",
+        "//src/unbound/world:chat",
+        "//unbound/game:voice_line",
+        "//unbound/state:agent",
+    ],
+)
+
+cc_test(
+    name = "local_voice_test",
+    srcs = ["local_voice_test.cc"],
+    deps = [
+        ":local_voice",
+        "//src/unbound/audio:sound_types",
+        "//src/unbound/server:game_server",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/ui:voice_menu",
+        "//src/unbound/world:chat",
+        "//unbound/game:voice_line",
+        "//unbound/state:agent",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Smoke: a CTF host routes a capper's exit call to its teammate as the filled chat text and
 # drops the same call from the offense.
 cc_test(
@@ -254,6 +287,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/net:game_events",
+        "//unbound/common:units",
         "//unbound/common:weapon",
         "//unbound/state:agent",
         "//unbound/state:ended_round",
@@ -281,6 +315,17 @@ cc_test(
     ],
 )
 
+# A live thread's spooling state (data leaf).
+cc_library(
+    name = "spool_state",
+    hdrs = ["spool_state.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/replay:playback",
+        "//unbound/common:units",
+    ],
+)
+
 # The view helpers the session thread mains and the replay thread share (live spooling,
 # kill-cam, replay feed).
 cc_library(
@@ -292,6 +337,7 @@ cc_library(
         ":replay_beams",
         ":session_view",
         ":sound_feed",
+        ":spool_state",
         "//src/unbound/audio:sound",
         "//src/unbound/audio:sound_queue",
         "//src/unbound/audio:sound_types",
@@ -303,6 +349,7 @@ cc_library(
         "//src/unbound/shell:playback_command",
         "//src/unbound/ui:bodiless_kind",
         "//src/unbound/world:chat",
+        "//src/unbound/world:map_catalog",
         "//unbound/common:playback_speed",
         "//unbound/common:vec3",
         "//unbound/common:weapon",
@@ -663,9 +710,9 @@ cc_library(
     deps = ["//src/unbound/net:port_mapping"],
 )
 
-# Test contract: HostPortMapping(false, port) is a no-op (no thread, no network) -- the true path
-# is exercised end to end by session_test.cc's host/dedicated-server threads and by
-# playtest, not repeated here.
+# Test contract: HostPortMapping(false, port) is a no-op (no thread, no network), and
+# renewPeriodFor's half-lease, permanent-lease fallback and floor -- the true path is exercised
+# end to end by session_test.cc's host/dedicated-server threads and by playtest, not repeated here.
 cc_test(
     name = "host_port_mapping_test",
     srcs = ["host_port_mapping_test.cc"],
@@ -693,7 +740,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/platform:socket",
-        "//src/unbound/replay:recording_session",
+        "//src/unbound/replay:settings",
     ],
 )
 
@@ -1069,6 +1116,7 @@ cc_library(
         ":session_sounds",
         ":correction_smoother",
         ":local_commands",
+        ":local_voice",
         ":session_agent",
         ":session_feed",
         ":command_rules",
@@ -1085,7 +1133,6 @@ cc_library(
         ":session_view",
         ":sound_feed",
         "//src/unbound/tutorial:channels",
-        ":voice_feed",
         "//src/unbound/audio:sound_queue",
         "//src/unbound/client:game_client",
         "//src/unbound/net",
@@ -1162,6 +1209,7 @@ cc_test(
         "//src/unbound/rules:spawn_state",
         "//src/unbound/shell:session_datums",
         "//src/unbound/tutorial:course",
+        "//src/unbound/world:chat",
         "//src/unbound/world:map_data",
         "//unbound/common:suit",
         "//unbound/common:types",
@@ -1180,7 +1228,7 @@ cc_test(
 )
 
 # The flag-mode gate end to end in local play: typed lines through the chat entry point and the
-# local executor on the catalogue maps.
+# local executor on the catalogue maps; and the flags catalogue maps seed per mode.
 cc_test(
     name = "flag_mode_gate_smoke_test",
     srcs = ["flag_mode_gate_smoke_test.cc"],
@@ -1193,6 +1241,7 @@ cc_test(
         "//src/unbound/platform:paths",
         "//src/unbound/server:bot_roster",
         "//src/unbound/server:chat_commands",
+        "//src/unbound/server:flag_presence",
         "//src/unbound/server:game_server",
         "//src/unbound/testing:net_test_util",
         "//src/unbound/world:chat",
@@ -1404,6 +1453,7 @@ cc_library(
         "//src/unbound/render:api",
         "//src/unbound/replay:format",
         "//src/unbound/replay:recording_session",
+        "//src/unbound/replay:settings",
         "//src/unbound/server:game_host",
         "//src/unbound/server:game_server",
         "//src/unbound/shell:playback_command",
@@ -1441,6 +1491,7 @@ cc_test(
     ],
     deps = [
         "//src/unbound/shell:session_datums",
+        "//src/unbound/testing:agent_fixtures",
         "//unbound/common:angle",
         ":client_session",
         "//src/unbound/client:game_client",

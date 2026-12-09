@@ -84,7 +84,7 @@ struct HeldViewSolids {
 
 /// \brief The held set of a posed hold of `suit`: when `gun` is engaged (the held box of `weapon`
 ///   on `carrier`), the parts of `weaponPartPoses(*gun, weapon, 0, 0, 0, carrier)` (the trigger box
-///   or the rail included), each as its oriented box, a cylinder's or frustum's two radial extents
+///   or the rail included), each as its oriented box, a cylinder's two radial extents
 ///   both the larger of them (the drawn gun, not its envelope: an impaler's envelope bounds its
 ///   limbs at every roll); both arms of `arms` as their upper arm (shoulder to elbow) and forearm
 ///   (elbow to wrist) capsules, each grown by its core radius' larger end plus half the suit's

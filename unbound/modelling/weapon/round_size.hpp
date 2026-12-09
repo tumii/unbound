@@ -21,9 +21,8 @@ inline namespace modelling {
 ///   sphere and the trail read it.
 inline constexpr MilliMeterI32 k_bullet_draw_radius = 12 * mm;
 
-/// \brief A drawn disc's half thickness as a fraction of its drawn radius (12/100).
-/// \todo ISSUE 26-09-30-22 modelling round_size.hpp holds floating point
-inline constexpr double k_disc_half_thickness_fraction = 0.12;
+/// \brief A drawn disc's half thickness in percent of its drawn radius.
+inline constexpr I32 k_disc_half_thickness_percent = 12;
 
 /// \brief The drawn radius of the disc or shuriken `weapon` launches: disc S/M/L 100/130/160,
 ///   shuriken S/M/L 90/115/140, 160 for any other weapon. Never above
@@ -58,6 +57,8 @@ inline constexpr double k_disc_half_thickness_fraction = 0.12;
 ///   weapon whose body is a bullet (`weapon::isBullet`); `discDrawRadius(type)` for a `k_disc`
 ///   weapon; otherwise the physics radius of `weapon::describe(type).projectile`, rounded up to
 ///   whole mm; 0 for a weapon without a projectile (`k_none`, melee, protector, marker).
+///   The source of truth is the common projectile table, whose radius is a double; modelling
+///   only rounds it up once, at compile time.
 [[nodiscard]] constexpr MilliMeterI32 drawnRoundRadius(weapon::WeaponType type) {
     weapon::ProjectileType const round = weapon::describe(type).projectile;
     switch (round) {

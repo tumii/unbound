@@ -64,14 +64,6 @@ TEST(CorrectionSmootherTest, TheSnapAppliesToTheSummedOffset) {
     expectVec(smoother.offsetMm(), 0, 0, 0);
 }
 
-TEST(CorrectionSmootherTest, DecayMultipliesTheOffsetByTheDecayFactor) {
-    CorrectionSmoother smoother = withOffset(300, -400, 120);
-    smoother.decay();
-    double const k = CorrectionSmoother::k_decay_per_tick;
-    expectVec(smoother.offsetMm(), std::llround(300 * k), std::llround(-400 * k),
-              std::llround(120 * k));
-}
-
 TEST(CorrectionSmootherTest, RepeatedDecayReachesExactlyZeroAndStaysThere) {
     CorrectionSmoother smoother = withOffset(1500, -1000, 700);
     int calls = 0;

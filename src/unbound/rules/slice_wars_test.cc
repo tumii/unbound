@@ -27,55 +27,9 @@
 namespace unbound {
 namespace {
 
-// A minimal 3-slice slice-wars-legal map, built on flatFloor() (9x9 cells, 2000mm apart, so x/y
-// each span [-8000, 8000] mm): zones[0]/[1]/[2] are 2500mm-radius circles centered at
-// y = -6000/0/6000 mm (x = 0) -- team 1's end, the front, team 2's end -- team 1's flag stand sits
-// at zones[0]'s center and team 2's at zones[2]'s, and every zone has one linked spawn zone per
-// team: 400mm-radius circles at x = -1500 (team 1) / +1500 (team 2) mm, same y as their own zone.
-// Satisfies every rule sliceWarsLayoutError checks.
-GameMap sliceWarsValidMap() {
-    GameMap map = flatFloor();
-    double const rows_mm[3] = {-6000.0, 0.0, 6000.0};
-    for (std::size_t i = 0; i < 3; ++i) {
-        MapZone zone;
-        zone.kind = MapZoneKind::k_capture;
-        zone.footprint.shape = RegionShape::k_circle;
-        zone.footprint.center_x_mm = 0.0;
-        zone.footprint.center_y_mm = rows_mm[i];
-        zone.footprint.radius_mm = 2500.0;
-        zone.name = "zone" + std::to_string(i);
-        map.zones.push_back(zone);
-
-        SpawnZone team1;
-        team1.footprint.shape = RegionShape::k_circle;
-        team1.footprint.center_x_mm = -1500.0;
-        team1.footprint.center_y_mm = rows_mm[i];
-        team1.footprint.radius_mm = 400.0;
-        team1.team_id = 1;
-        team1.zone_index = static_cast<std::int32_t>(i);
-        map.spawn_zones.push_back(team1);
-
-        SpawnZone team2 = team1;
-        team2.footprint.center_x_mm = 1500.0;
-        team2.team_id = 2;
-        map.spawn_zones.push_back(team2);
-    }
-
-    MapObjective stand1;
-    stand1.kind = ObjectiveKind::k_flag_stand;
-    stand1.team_id = 1;
-    stand1.x_mm = 0.0;
-    stand1.y_mm = rows_mm[0];
-    stand1.z_mm = 0.0;
-    map.objectives.push_back(stand1);
-
-    MapObjective stand2 = stand1;
-    stand2.team_id = 2;
-    stand2.y_mm = rows_mm[2];
-    map.objectives.push_back(stand2);
-
-    return map;
-}
+// The fixture's spawn circles sit at x = -1500 (team 1) / +1500 (team 2) mm, inside their own
+// capture zones; the tests below place agents at those points.
+constexpr double k_spawn_x_mm = 1500.0;
 
 // -- sliceWarsInitialFront ---------------------------------------------------
 
@@ -129,39 +83,39 @@ TEST(SliceWarsTest, FrontOfIsTheFirstOpenEntryOrNulloptWhenNoneIs) {
 // -- sliceWarsLayoutError -------------------------------------------------------
 
 TEST(SliceWarsTest, LayoutErrorAcceptsTheValidThreeZoneFixture) {
-    EXPECT_FALSE(sliceWarsLayoutError(sliceWarsValidMap()).has_value());
+    EXPECT_FALSE(sliceWarsLayoutError(sliceWarsValidMap(k_spawn_x_mm)).has_value());
 }
 
 TEST(SliceWarsTest, LayoutErrorRejectsAnEvenZoneCount) {
-    GameMap two_zones = sliceWarsValidMap();
+    GameMap two_zones = sliceWarsValidMap(k_spawn_x_mm);
     two_zones.zones.resize(2);
     EXPECT_TRUE(sliceWarsLayoutError(two_zones).has_value());
 
-    GameMap four_zones = sliceWarsValidMap();
+    GameMap four_zones = sliceWarsValidMap(k_spawn_x_mm);
     four_zones.zones.push_back(four_zones.zones.back());
     EXPECT_TRUE(sliceWarsLayoutError(four_zones).has_value());
 }
 
 TEST(SliceWarsTest, LayoutErrorRejectsAnOtherwiseValidMapCarryingACourseZone) {
-    GameMap map = sliceWarsValidMap();
+    GameMap map = sliceWarsValidMap(k_spawn_x_mm);
     map.zones[1].kind = MapZoneKind::k_course;
     EXPECT_TRUE(sliceWarsLayoutError(map).has_value());
 }
 
 TEST(SliceWarsTest, LayoutErrorRejectsAMissingTeamTwoStand) {
-    GameMap map = sliceWarsValidMap();
+    GameMap map = sliceWarsValidMap(k_spawn_x_mm);
     map.objectives.resize(1);  // only team 1's stand survives
     EXPECT_TRUE(sliceWarsLayoutError(map).has_value());
 }
 
 TEST(SliceWarsTest, LayoutErrorRejectsTeamOnesStandOutsideZoneZero) {
-    GameMap map = sliceWarsValidMap();
+    GameMap map = sliceWarsValidMap(k_spawn_x_mm);
     map.objectives[0].y_mm = map.objectives[1].y_mm;  // moved to zones[2], team 2's end
     EXPECT_TRUE(sliceWarsLayoutError(map).has_value());
 }
 
 TEST(SliceWarsTest, LayoutErrorRejectsAZoneMissingOneTeamsLinkedSpawnZone) {
-    GameMap map = sliceWarsValidMap();
+    GameMap map = sliceWarsValidMap(k_spawn_x_mm);
     // Drops zones[1]'s team-2 entry (pushed as spawn_zones[3]), leaving that zone linked to
     // team 1 only.
     map.spawn_zones.erase(map.spawn_zones.begin() + 3);
@@ -169,7 +123,7 @@ TEST(SliceWarsTest, LayoutErrorRejectsAZoneMissingOneTeamsLinkedSpawnZone) {
 }
 
 TEST(SliceWarsTest, LayoutErrorRejectsAZoneLinkWithTeamIdZero) {
-    GameMap map = sliceWarsValidMap();
+    GameMap map = sliceWarsValidMap(k_spawn_x_mm);
     // zones[1]'s team-1 entry (spawn_zones[2]) is retargeted to the unbound team 0 -- an unbound
     // link does not satisfy "a linked spawn zone with team_id == 1".
     map.spawn_zones[2].team_id = 0;
@@ -181,7 +135,7 @@ TEST(SliceWarsTest, LayoutErrorRejectsAZoneLinkWithTeamIdZero) {
 // The team-1 flag (flags[0], home at zones[0]) carried by a team-2 agent, standing inside the
 // team-2 spawn zone of zones[0] (spawn_zones[1]), with the live owners open at the front (0).
 TEST(SliceWarsTest, CapturerFindsAHolderStandingInsideItsOwnOpenSpawnZone) {
-    GameMap const map = sliceWarsValidMap();
+    GameMap const map = sliceWarsValidMap(k_spawn_x_mm);
     WorldState world;
     world.flags = initialFlags(map);
     world.flags[0].live.phase = FlagPhase::k_carried;
@@ -200,7 +154,7 @@ TEST(SliceWarsTest, CapturerFindsAHolderStandingInsideItsOwnOpenSpawnZone) {
 }
 
 TEST(SliceWarsTest, CapturerIsNulloptStandingInTheWrongTeamsZone) {
-    GameMap const map = sliceWarsValidMap();
+    GameMap const map = sliceWarsValidMap(k_spawn_x_mm);
     WorldState world;
     world.flags = initialFlags(map);
     world.flags[0].live.phase = FlagPhase::k_carried;
@@ -217,7 +171,7 @@ TEST(SliceWarsTest, CapturerIsNulloptStandingInTheWrongTeamsZone) {
 }
 
 TEST(SliceWarsTest, CapturerIsNulloptWhileTheFlagIsDropped) {
-    GameMap const map = sliceWarsValidMap();
+    GameMap const map = sliceWarsValidMap(k_spawn_x_mm);
     WorldState world;
     world.flags = initialFlags(map);
     world.flags[0].live.phase = FlagPhase::k_dropped;
@@ -233,7 +187,7 @@ TEST(SliceWarsTest, CapturerIsNulloptWhileTheFlagIsDropped) {
 }
 
 TEST(SliceWarsTest, CapturerIsNulloptWhenTheHolderHasNoBody) {
-    GameMap const map = sliceWarsValidMap();
+    GameMap const map = sliceWarsValidMap(k_spawn_x_mm);
     WorldState world;
     world.flags = initialFlags(map);
     world.flags[0].live.phase = FlagPhase::k_carried;
@@ -244,7 +198,7 @@ TEST(SliceWarsTest, CapturerIsNulloptWhenTheHolderHasNoBody) {
 }
 
 TEST(SliceWarsTest, CapturerIsNulloptWhenTheHolderIsOnTheFlagsOwnTeam) {
-    GameMap const map = sliceWarsValidMap();
+    GameMap const map = sliceWarsValidMap(k_spawn_x_mm);
     WorldState world;
     world.flags = initialFlags(map);
     world.flags[0].live.phase = FlagPhase::k_carried;
@@ -260,7 +214,7 @@ TEST(SliceWarsTest, CapturerIsNulloptWhenTheHolderIsOnTheFlagsOwnTeam) {
 }
 
 TEST(SliceWarsTest, CapturerIsNulloptWhenTheOwnersCloseTheHoldersZone) {
-    GameMap const map = sliceWarsValidMap();
+    GameMap const map = sliceWarsValidMap(k_spawn_x_mm);
     WorldState world;
     world.flags = initialFlags(map);
     world.flags[0].live.phase = FlagPhase::k_carried;
@@ -278,7 +232,7 @@ TEST(SliceWarsTest, CapturerIsNulloptWhenTheOwnersCloseTheHoldersZone) {
 // Empty owners fall back to the AUTHORED owner_team (0 = neutral/open for every team) on every
 // zone of this fixture, so the same holder/position captures regardless of the "front".
 TEST(SliceWarsTest, CapturerUsesTheAuthoredOwnerWhenLiveOwnersAreEmpty) {
-    GameMap const map = sliceWarsValidMap();
+    GameMap const map = sliceWarsValidMap(k_spawn_x_mm);
     WorldState world;
     world.flags = initialFlags(map);
     world.flags[0].live.phase = FlagPhase::k_carried;
@@ -298,7 +252,7 @@ TEST(SliceWarsTest, CapturerUsesTheAuthoredOwnerWhenLiveOwnersAreEmpty) {
 // -- sliceWarsProtector -------------------------------------------------------
 
 TEST(SliceWarsTest, ProtectorAtTheFirstSliceDefendsTeamOneAndFacesTheAttackersAnchor) {
-    GameMap const map = sliceWarsValidMap();
+    GameMap const map = sliceWarsValidMap(k_spawn_x_mm);
     DeployableState const turret = sliceWarsProtector(map, 0);
 
     EXPECT_EQ(turret.spawn.team_id, 1);
@@ -320,7 +274,7 @@ TEST(SliceWarsTest, ProtectorAtTheFirstSliceDefendsTeamOneAndFacesTheAttackersAn
 }
 
 TEST(SliceWarsTest, ProtectorAtTheLastSliceDefendsTeamTwo) {
-    GameMap const map = sliceWarsValidMap();
+    GameMap const map = sliceWarsValidMap(k_spawn_x_mm);
     DeployableState const turret = sliceWarsProtector(map, 2);
     EXPECT_EQ(turret.spawn.team_id, 2);
 }

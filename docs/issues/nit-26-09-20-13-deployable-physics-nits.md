@@ -1,10 +1,9 @@
 # Deployable/mine physics doc, include and test nits
 
 Area: build/hygiene
-Where: physics_world_test.cc; unbound/kinematics/deployable.hpp, markerAimDirection, physics_world.cpp; `markerAimDirection` in unbound/kinematics/deployable.hpp, deployable_step.hpp, deployable_step_test.cc, unbound/game/deployable.hpp
+Where: unbound/kinematics/deployable.hpp (`livePlacedCountForArm`, the `game/arm.hpp` include); the marker tube in teamless mode
 
-Done when each item below is fixed.
+Done when each item below is fixed or decided.
 
-- [ ] (a) Two stepWorld tests pin behaviour no header promised (`explosions.size() == 2` on a teammate blast rests on the chain-reaction sibling test), and new test code in `physics_world_test.cc` carries inline comments. Document the behaviour in the header and drop the comments.
-- [ ] (b) `unbound/kinematics/deployable.hpp` (data leaf) now includes `unbound/game/arm.hpp`; `markerAimDirection` re-spells `aimDirFromYawPitch`; `physics_world.cpp` repeats the pouch-tie gate instead of deriving it; a spectator who still owns a live marker sees its tube (teamless mode).
-- [ ] (c) "barrel" wording remains in `markerAimDirection` (`unbound/kinematics/deployable.hpp`), `deployable_step.hpp` and `deployable_step_test.cc` comments; `k_marker_emitter_radius_mm` sits without a blank line before the next block in `unbound/game/deployable.hpp`; the box/mine shell test relies on a positive inflate the header does not state; `MarkerIsTheDocumentedThirtyByThirtyByTwentyCentimetreBox` pins 150/150/100.
+- [ ] (b) `unbound/kinematics/deployable.hpp` (data leaf) includes `unbound/game/arm.hpp` only for `livePlacedCountForArm`/`armPouchTiedToPlaced` (`armCarriesMines`). Move them into an algorithm header, or accept the include. Decided: move `livePlacedCountForArm` (and `armPouchTiedToPlaced`) into an algorithm header.
+- [ ] (c) A spectator who still owns a live marker sees its tube (teamless mode). Decide whether that is intended; hide it if the spectator view should be neutral. Decided: hide the tube: the spectator view is neutral.

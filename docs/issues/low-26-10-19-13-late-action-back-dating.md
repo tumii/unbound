@@ -5,6 +5,6 @@ Where: `src/unbound/physics/world_step.cpp` (`catchUpLateRound`, the late-action
 
 Late impulses (dash, jump, recoil, shockwave pushes) take effect at the produced tick; nothing is back-propagated into the ticks a late action was authored for. So a lagged boom jump lifts as much as an in-time one but starts lag-ticks later on the server (the client predicts it at once and reconciles).
 
-- [ ] (a) Decide: back-date late impulses or keep them at the produced tick. Weigh it with live server tick times on minimal hardware (e.g. a Raspberry Pi), which information is withheld from clients that cannot see it yet, and whether far-away events can travel at lower fidelity.
+- [ ] (a) Decide: back-date late impulses or keep them at the produced tick. Weigh it with live server tick times on minimal hardware (e.g. a Raspberry Pi), which information is withheld from clients that cannot see it yet, and whether far-away events can travel at lower fidelity. Decided (plan-sized): back-date late impulses into the ticks they were authored for.
 
 Done when the developer has decided and the decision is implemented or recorded.

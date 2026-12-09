@@ -127,7 +127,8 @@ double orthoHalfHeightMmToFit(double map_width_m, double map_depth_m, double usa
 }
 
 unbound::render3d::Camera3D makeMapSelectCamera(unbound::GameMap const& map, int window_height,
-                                                float ui_scale, std::optional<int> window_width) {
+                                                float ui_scale, std::optional<int> window_width,
+                                                bool reserve_funnel_column) {
     unbound::render3d::Camera3D cam;
     cam.yaw = k_map_cam_yaw;
     cam.pitch = k_map_cam_pitch;
@@ -141,7 +142,9 @@ unbound::render3d::Camera3D makeMapSelectCamera(unbound::GameMap const& map, int
     // (an effectively-infinite usable width degenerates to the diagonal-only
     // term).
     double const reserved_px =
-        static_cast<double>(k_funnel_dialog_reserved_width_px) * static_cast<double>(ui_scale);
+        reserve_funnel_column
+            ? static_cast<double>(k_funnel_dialog_reserved_width_px) * static_cast<double>(ui_scale)
+            : 0.0;
     double const usable_width_px = window_width.has_value()
                                        ? static_cast<double>(*window_width) - reserved_px
                                        : std::numeric_limits<double>::max();

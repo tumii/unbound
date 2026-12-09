@@ -431,6 +431,53 @@ class TotalMsTest(_TmpCase):
         self.assertEqual(edit.total_ms(e), 6000 - 500)
 
 
+class TotalFramesTest(_TmpCase):
+    def test_on_grid_clip_is_its_length_in_frames(self):
+        e = self.load({"clips": [_clip(in_ms=1000, out_ms=2000)]})
+        self.assertEqual(edit.total_frames(e), 60)
+
+    def test_counts_source_frames_inside_the_window(self):
+        e = self.load({"clips": [_clip(in_ms=5, out_ms=1003)]})
+        self.assertEqual(edit.total_frames(e), 60)
+        e = self.load({"clips": [_clip(in_ms=0, out_ms=1003)]})
+        self.assertEqual(edit.total_frames(e), 61)
+
+    def test_follows_output_fps(self):
+        e = self.load({"output": {"fps": 30}, "clips": [_clip(in_ms=0, out_ms=1010)]})
+        self.assertEqual(edit.total_frames(e), 31)
+
+    def test_hard_cut_adds_frames(self):
+        e = self.load({"clips": [_clip(in_ms=5, out_ms=1003), _clip(in_ms=0, out_ms=1003)]})
+        self.assertEqual(edit.total_frames(e), 121)
+
+    def test_crossfade_keeps_frames_before_the_offset(self):
+        e = self.load({"clips": [_clip(in_ms=5, out_ms=1003),
+                                 _clip(in_ms=2005, out_ms=3003, xfade_ms=300)]})
+        self.assertEqual(edit.total_frames(e), 42 + 60)
+        e = self.load({"clips": [_clip(in_ms=5, out_ms=1003),
+                                 _clip(in_ms=2005, out_ms=3003, xfade_ms=310)]})
+        self.assertEqual(edit.total_frames(e), 41 + 60)
+
+    def test_image_rounds_to_nearest_frame(self):
+        for duration, frames in ((1008, 60), (1010, 61), (1025, 62)):
+            with self.subTest(duration):
+                e = self.load({"clips": [_image(duration_ms=duration)]})
+                self.assertEqual(edit.total_frames(e), frames)
+
+    def test_sped_up_clip(self):
+        for out_ms, speed, frames in ((1017, 300, 21), (1067, 300, 21), (1017, 250, 24)):
+            with self.subTest((out_ms, speed)):
+                e = self.load({"clips": [_clip(in_ms=0, out_ms=out_ms, speed_percent=speed)]})
+                self.assertEqual(edit.total_frames(e), frames)
+
+    def test_mixed_list_matches_measured_encodes(self):
+        e = self.load({"clips": [_image(duration_ms=1013),
+                                 _clip(in_ms=11, out_ms=1999, speed_percent=175, xfade_ms=222),
+                                 _clip(in_ms=2009, out_ms=3001, xfade_ms=133, transition="black"),
+                                 _image(duration_ms=777)]})
+        self.assertEqual(edit.total_frames(e), 215)
+
+
 def _filtergraph(argv):
     return argv[argv.index("-filter_complex") + 1]
 
@@ -575,18 +622,34 @@ class BuildCommandCardsTest(_TmpCase):
         self.assertNotIn("*100/", g)
         self.assertNotIn("trim=duration", g)
 
-    def test_fadeblack_only_on_black_joins(self):
+    def test_black_expr_only_on_black_joins(self):
         g = _filtergraph(self.cmd({"clips": [
             _clip(), _clip(xfade_ms=100, transition="black"), _clip(xfade_ms=100),
             _clip(xfade_ms=100, transition="fade"), _image(xfade_ms=100, transition="black")]}))
-        self.assertEqual(g.count("xfade=transition=fadeblack"), 2)
+        self.assertEqual(g.count(f"xfade=transition=custom:expr='{edit.BLACK_EXPR}'"), 2)
         self.assertEqual(g.count("xfade=transition=fade:"), 2)
+        self.assertNotIn("fadeblack", g)
 
-    def test_fadeblack_offset_follows_lengths(self):
+    def test_black_offset_follows_lengths(self):
         g = _filtergraph(self.cmd({"clips": [_clip(out_ms=2000, speed_percent=200),
                                              _image(duration_ms=800, xfade_ms=300,
                                                     transition="black")]}))
-        self.assertIn("xfade=transition=fadeblack:duration=0.300:offset=0.700", g)
+        self.assertIn(f"expr='{edit.BLACK_EXPR}':duration=0.300:offset=0.700", g)
+
+    def test_black_expr_is_symmetric_through_black(self):
+        def value(p, plane, a, b):
+            expr = (edit.BLACK_EXPR.replace("if(", "_if(").replace("gt(", "_gt(")
+                    .replace("PLANE", str(plane)).replace("P", str(p))
+                    .replace("A", str(a)).replace("B", str(b)))
+            return eval(expr, {"_if": lambda c, t, f: t if c else f,
+                               "_gt": lambda x, y: x > y})
+        for plane, black in ((0, 16), (1, 128), (2, 128)):
+            with self.subTest(plane=plane):
+                self.assertAlmostEqual(value(1.0, plane, 200, 50), 200)
+                self.assertAlmostEqual(value(0.0, plane, 200, 50), 50)
+                self.assertAlmostEqual(value(0.5, plane, 200, 50), black)
+                self.assertAlmostEqual(value(0.75, plane, 200, 200) - black,
+                                       value(0.25, plane, 200, 200) - black)
 
     def test_anullsrc_for_image_and_speed_clips(self):
         g = _filtergraph(self.cmd({"clips": [_clip(), _image(), _clip(speed_percent=200),
@@ -638,7 +701,8 @@ class MainTest(_TmpCase):
         boom.assert_not_called()
         lines = out.splitlines()
         self.assertEqual(lines[0], "# total_ms 3900")
-        self.assertEqual(lines[1], "ffmpeg")
+        self.assertEqual(lines[1], "# total_frames 234")
+        self.assertEqual(lines[2], "ffmpeg")
         self.assertIn("<fc-match>", out)
 
     def test_bad_edit_list_exits_2_with_message(self):
@@ -736,7 +800,7 @@ class MainTest(_TmpCase):
         self.assertEqual(code, 0)
         self.assertEqual(out.splitlines()[0], f"# total_ms {expected}")
         self.assertIn("-loop\n1\n", out)
-        self.assertIn("fadeblack", out)
+        self.assertIn("transition=custom", out)
         self.assertIn("setpts=(PTS-STARTPTS)*100/400", out)
 
     def test_example_dry_run_total(self):

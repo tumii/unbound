@@ -20,6 +20,8 @@ namespace unbound {
 namespace {
 
 constexpr int k_upnp_error_only_permanent_leases_supported = 725;
+constexpr int k_upnp_error_forbidden = 403;
+constexpr int k_upnp_error_action_not_authorized = 606;
 constexpr unsigned char k_search_ttl = 2;  ///< UDA 1.1's advised SSDP multicast TTL.
 
 /// \brief The four decimal parts of \p dotted_quad, or std::nullopt if it is not exactly four
@@ -126,6 +128,7 @@ PortMappingResult requestUdpPortMapping(std::uint16_t port, std::uint32_t lease_
     }
     if (rc != UPNPCOMMAND_SUCCESS) {
         result.status = PortMappingStatus::k_refused;
+        result.refusal_code = rc;
         char const* const message = strupnperror(rc);
         result.detail = std::to_string(rc) + " " + (message != nullptr ? message : "(no text)");
         std::fprintf(stderr,
@@ -201,10 +204,14 @@ std::string describePortMapping(PortMappingResult const& result, std::uint16_t p
         case PortMappingStatus::k_no_gateway:
             return "UPnP: no gateway answered -- forward udp/" + port_text +
                    " by hand on your router for friends to join over the Internet";
-        case PortMappingStatus::k_refused:
+        case PortMappingStatus::k_refused: {
+            bool const not_allowed = result.refusal_code == k_upnp_error_forbidden ||
+                                     result.refusal_code == k_upnp_error_action_not_authorized;
             return "UPnP: the router refused udp/" + port_text +
                    " -- forward it by hand on your router for friends to join over the Internet" +
-                   (result.detail.empty() ? "" : (" (" + result.detail + ")"));
+                   (result.detail.empty() ? "" : (" (" + result.detail + ")")) +
+                   (not_allowed ? "; the router does not let this device open ports" : "");
+        }
     }
     return {};
 }

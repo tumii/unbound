@@ -91,10 +91,11 @@ TEST(HurtArcScreenAngleTest, SourceBehindIsPi) {
     EXPECT_NEAR(hurtArcScreenAngle(std::numbers::pi, 0.0), std::numbers::pi, 1e-9);
 }
 
+// The raw yaw difference is 2*pi - 0.02, which wraps to a relative yaw of -0.02 (just right of
+// ahead), so the arc sits just right of the top instead of jumping to the bottom.
 TEST(HurtArcScreenAngleTest, YawsNearPositiveAndNegativePiAreContinuous) {
     double const angle = hurtArcScreenAngle(std::numbers::pi - 0.01, -(std::numbers::pi - 0.01));
-    EXPECT_GE(angle, -std::numbers::pi);
-    EXPECT_LE(angle, std::numbers::pi);
+    EXPECT_NEAR(angle, 0.02, 1e-9);
 }
 
 // Every other hurtArcScreenAngle case above holds view_yaw at 0, which can't distinguish "the
@@ -142,9 +143,9 @@ TEST(HurtArcWeightTest, BeyondFeatherIsBaseScale) {
     EXPECT_FLOAT_EQ(hurtArcWeight(beyond, 0.0), static_cast<float>(k_hurt_ring_base_alpha_scale));
 }
 
+// Centre near +pi, sample just past -pi: the true angular gap is small even though the raw
+// difference is not.
 TEST(HurtArcWeightTest, WrapsAcrossPlusMinusPi) {
-    // Centre near +pi, sample just past -pi -- the true angular gap is small even though the raw
-    // difference is not.
     double const arc_center = std::numbers::pi - 0.01;
     double const sample = -std::numbers::pi + 0.01;
     EXPECT_FLOAT_EQ(hurtArcWeight(sample, arc_center), 1.0f);
@@ -162,14 +163,6 @@ TEST(OverchargeRingAlphaTest, TruthTable) {
     EXPECT_EQ(overchargeRingAlpha(false, true), 0.0f);
     EXPECT_EQ(overchargeRingAlpha(true, false), 0.0f);
     EXPECT_EQ(overchargeRingAlpha(false, false), 0.0f);
-}
-
-TEST(OverchargeRingAlphaTest, SymmetricInItsArguments) {
-    for (bool const a : {false, true}) {
-        for (bool const b : {false, true}) {
-            EXPECT_EQ(overchargeRingAlpha(a, b), overchargeRingAlpha(b, a));
-        }
-    }
 }
 
 // --- ringLayout ---
@@ -237,6 +230,17 @@ TEST(OverchargeRingVertexAlphaTest, ScalesLinearlyWithTheRingAlpha) {
 
 TEST(OverchargeRingVertexAlphaTest, ZeroEverywhereWhenTheRingAlphaIsZero) {
     for (float const t : {0.0f, 0.5f, 1.0f}) EXPECT_EQ(overchargeRingVertexAlpha(0.0f, t), 0.0f);
+}
+
+// --- hurtRingRestOuterPx ---
+
+TEST(HurtRingRestOuterPxTest, IsOneWidthPastTheBorderAndMatchesTheOffArcRadius) {
+    for (float const height : {720.0f, 1080.0f}) {
+        RingLayout const layout = ringLayout(height);
+        EXPECT_FLOAT_EQ(hurtRingRestOuterPx(layout), layout.border_px + layout.width_px);
+        EXPECT_FLOAT_EQ(hurtRingRestOuterPx(layout),
+                        hurtRingOuterPx(layout, std::numbers::pi, 0.0));
+    }
 }
 
 // --- hurtRingOuterPx ---

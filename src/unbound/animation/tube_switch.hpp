@@ -85,6 +85,11 @@ inline constexpr double k_tube_in_end = 13.0 / 30.0;
 ///   key: 17/30 (85 ms of the 150 ms switch).
 inline constexpr double k_hand_back_end = 17.0 / 30.0;
 
+/// \brief Outgoing path fraction before which the left hand keeps its hold on an outgoing tube
+///   gun through a melee swing (`humanArmPoses`' melee rule): half the path, so the gun is never
+///   left floating while it still travels on the left hand's hold.
+inline constexpr double k_melee_outgoing_release = 1.0 / 2.0;
+
 /// \brief Shares of a tube leg (engineering, probe-measured): the pivot pulls back over
 ///   `[0, k_tube_lift_end]`, the gun turns over `[k_tube_turn_start, k_tube_turn_end]`, the pivot
 ///   arcs to the hand key over `[k_tube_arc_start, 1]` (`tubeSwitchPosesAt`).

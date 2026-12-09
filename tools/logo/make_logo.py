@@ -122,7 +122,7 @@ SAMPLE_STEP = 0.5
 # standard deviation and the margin round the shield in the view box.
 ICON_U_SCALE = 2.8
 ICON_GAP = 25.8
-# ISSUE 26-11-25-20 Decide: the window icon's U reads filled, not hollow
+# The glow fills the U's core, so the icon's U reads as a glowing letter, not a hollow outline.
 ICON_OUTLINE = 9.0
 ICON_GLOW_SIGMA = 6.0
 ICON_PAD = 3 * ICON_GLOW_SIGMA

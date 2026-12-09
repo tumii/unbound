@@ -267,6 +267,7 @@ TEST(SessionViewBuilderSetKillCamTest, ReplacesTheKillCamView) {
     view.death_time_ns = 5;
     view.end_ns = 7;
     view.ends = 3;
+    view.cause = app::DeathCause::k_crater;
     builder.setKillCam(view);
     KillCamView const got = builder.current().killcam;
     EXPECT_TRUE(got.active);
@@ -274,17 +275,9 @@ TEST(SessionViewBuilderSetKillCamTest, ReplacesTheKillCamView) {
     EXPECT_EQ(got.death_time_ns, 5);
     EXPECT_EQ(got.end_ns, 7);
     EXPECT_EQ(got.ends, 3u);
+    EXPECT_EQ(got.cause, app::DeathCause::k_crater);
     builder.setKillCam(KillCamView{});
     EXPECT_FALSE(builder.current().killcam.active);
-}
-
-TEST(SessionViewBuilderSetKillCamTest, KeepsTheCause) {
-    SessionViewBuilder builder;
-    KillCamView view;
-    view.active = true;
-    view.cause = app::DeathCause::k_crater;
-    builder.setKillCam(view);
-    EXPECT_EQ(builder.current().killcam.cause, app::DeathCause::k_crater);
 }
 
 TEST(SessionViewBuilderSetLocalDeathTest, ReplacesTheLocalDeathView) {

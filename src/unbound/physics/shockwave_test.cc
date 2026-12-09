@@ -226,6 +226,21 @@ std::int32_t bluntDamageOf(MomentumF64 j) {
 }
 }  // namespace
 
+TEST(ApplyShockwavePushesTest, TheHeavyTakesTheSameBluntShareLessItsOwnArmorReduction) {
+    std::vector<ProjectileState> parts{partSweeping(-1000, 0)};
+    std::vector<PlayerState> agents{agentAt(7, 0)};
+    agents[0].spawn.suit_type = suit::SuitType::k_heavy;
+    std::int32_t const expected = bluntDamageOf(shockwavePush(parts[0], now()));
+    std::int32_t const reduction = suit::describe(suit::SuitType::k_heavy).armor_damage_reduction;
+    ASSERT_GT(expected, reduction);
+    PushOutput const r = push(parts, agents);
+    ASSERT_EQ(r.damage.size(), 1U);
+    EXPECT_EQ(r.damage[0].target_agent, 7U);
+    EXPECT_EQ(r.damage[0].amount, expected - reduction);
+    EXPECT_EQ(agents[0].live.vitals.armor, 1'000 - (expected - reduction));
+    EXPECT_GT(agents[0].live.body.velocity.x, 0 * mm / s);
+}
+
 TEST(ApplyShockwavePushesTest, TeammateWithFriendlyFireOnTakesThePushDamageAndIsPushed) {
     std::vector<ProjectileState> parts{partSweeping(-1000, 0)};
     parts[0].spawn.owner_team = 1;

@@ -213,7 +213,7 @@ CameraEffects enterMouselook(CameraState& state, int target, CameraContext const
 /// \detail In play with no respawn awaited the slice re-clamps to the vertical plane through
 ///   `last_ego_pos_mm` along the heading (returned in effects.slice); otherwise the active slice
 ///   stays. The clamp to the resulting slice is issued when the session owns the clamp.
-/// \todo ISSUE 26-09-26-14 no_slice listen host swap failure and SessionInfo
+/// \todo ISSUE 26-09-26-14 no_slice listen host swap failure demotes every joiner
 [[nodiscard]] CameraEffects leaveMouselook(CameraState& state, CameraContext const& context,
                                            ShellSession const& session, RequestState& ids,
                                            ShellRequests& requests);
@@ -239,13 +239,14 @@ void followTutorialRespawn(CameraState& state, ui::TutorialView const& view);
 
 /// \brief The cameras at the top of a frame, after the session view `view` is read.
 /// \detail client_session_unclamped takes `view.session.unclamped`. The view policy is
-///   app::forcesMouselook with networked = !session.local_play, clamped = !sessionFreeHeading
-///   (after that update) and `view.session.slice_view_allowed`. When it does not force mouselook,
-///   mouselook_swap_failed clears. While it forces it and view_mode is k_side, not spectating and
-///   pending_backend_swap is false: with context.supports_mouselook, enterMouselook(
-///   last_mouselook_view) runs (issuing the free-heading constraint as enterMouselook says);
-///   else, when context.can_hot_swap and not mouselook_swap_failed, pending_backend_swap is set
-///   and enterMouselook(last_mouselook_view) runs; otherwise nothing changes.
+///   app::forcesMouselook with networked = session.net_mode != k_local,
+///   clamped = !sessionFreeHeading (after that update) and `view.session.slice_view_allowed`. When
+///   it does not force mouselook, mouselook_swap_failed clears. While it forces it and view_mode is
+///   k_side, not spectating and pending_backend_swap is false: with context.supports_mouselook,
+///   enterMouselook( last_mouselook_view) runs (issuing the free-heading constraint as
+///   enterMouselook says); else, when context.can_hot_swap and not mouselook_swap_failed,
+///   pending_backend_swap is set and enterMouselook(last_mouselook_view) runs; otherwise nothing
+///   changes.
 [[nodiscard]] CameraEffects beginCameraFrame(CameraState& state, SessionView const& view,
                                              ShellSession const& session,
                                              CameraContext const& context, RequestState& ids,

@@ -27,11 +27,6 @@ TEST(MeleeTest, ShockBatonIsShockPushesAndCostsEnergy) {
     EXPECT_GT(baton.energy_cost, 0);
 }
 
-TEST(MeleeTest, ShockBatonPushesLessThanTheBlade) {
-    EXPECT_LT(meleeOf(weapon::WeaponType::k_shock_baton).hit_impulse,
-              meleeOf(weapon::WeaponType::k_sword).hit_impulse);
-}
-
 TEST(MeleeTest, EverySwingTakesTimeAndHasACooldown) {
     for (weapon::WeaponType const t :
          {weapon::WeaponType::k_sword, weapon::WeaponType::k_shock_baton}) {

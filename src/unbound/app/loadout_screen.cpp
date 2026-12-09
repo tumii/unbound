@@ -22,6 +22,7 @@
 
 #include "src/unbound/app/loadout_panel_model.hpp"
 #include "src/unbound/config/loadout_config.hpp"
+#include "src/unbound/render/hud_overlay_tuning.hpp"
 #include "src/unbound/render/keycaps.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
@@ -86,10 +87,10 @@ constexpr float k_left_column_fraction = 0.55f;
 // (ImGui's combo box has no public "size to content" helper).
 constexpr float k_weapon_combo_chrome_px = 40.0f;
 // Weapon card colours: an improving delta, a worsening one, and a
-// preview card's title (amber, the HUD's warning-yellow tone from render/hud.cpp's fps readout).
+// preview card's title (the HUD's warning amber).
 constexpr ImU32 k_delta_better_color = IM_COL32(110, 220, 110, 255);
 constexpr ImU32 k_delta_worse_color = IM_COL32(235, 90, 80, 255);
-constexpr ImU32 k_preview_title_color = IM_COL32(240, 210, 60, 255);
+constexpr ImU32 k_preview_title_color = render::k_hud_warning_amber;
 // The focused card's full-width background tint, under its NavHighlight frame.
 constexpr ImU32 k_focused_card_tint = IM_COL32(255, 255, 255, 18);
 
@@ -116,6 +117,7 @@ float weaponComboWidthPx() {
 
 std::string capitalizedToken(std::string_view token) {
     std::string out(token);
+    std::ranges::replace(out, '_', ' ');
     if (!out.empty()) out[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(out[0])));
     return out;
 }
@@ -135,15 +137,13 @@ std::string weaponOptionLabel(weapon::WeaponType t) {
 }
 
 bool drawSuitRadio(suit::SuitType* suit) {
-    // ISSUE 26-09-26-05 Hand-written suit lists should read suit::k_suits
-    static constexpr std::array<suit::SuitType, 3> k_suits = {
-        suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
     bool changed = false;
-    for (std::size_t i = 0; i < k_suits.size(); ++i) {
+    for (std::size_t i = 0; i < suit::k_suits.size(); ++i) {
         if (i != 0) ImGui::SameLine();
-        std::string const label(suit::displayName(k_suits[i]));
-        if (ImGui::RadioButton(label.c_str(), *suit == k_suits[i])) {
-            *suit = k_suits[i];
+        suit::SuitType const type = suit::k_suits[i].type;
+        std::string const label(suit::k_suits[i].display_name);
+        if (ImGui::RadioButton(label.c_str(), *suit == type)) {
+            *suit = type;
             changed = true;
         }
     }
@@ -237,7 +237,7 @@ bool drawGrenadePayloadCombo(weapon::PayloadType* payload) {
         for (weapon::PayloadType const option : armThrowPayloads()) {
             bool const selected = option == *payload;
             std::string const label = capitalizedToken(weapon::name(option));
-            if (ImGui::Selectable(label.c_str(), selected)) {
+            if (ImGui::Selectable(label.c_str(), selected) && !selected) {
                 *payload = option;
                 changed = true;
             }
@@ -563,7 +563,7 @@ void applyRowsToConfig(LoadoutScreen* screen, GameConfig* config) {
 // Writes `config`'s loadouts domain to `<name>.loadouts.cfg` under `config_dir`.
 void writeLoadoutsFile(std::string const& config_dir, std::string const& name,
                        GameConfig const& config) {
-    if (isProtectedConfigName(name)) return;
+    if (isReadOnlyConfigFile(name, ConfigSection::k_loadouts)) return;
     std::error_code ec;
     std::filesystem::create_directories(config_dir, ec);
     std::ofstream file(config_dir + "/" + domainFileName(name, ConfigSection::k_loadouts),
@@ -571,19 +571,18 @@ void writeLoadoutsFile(std::string const& config_dir, std::string const& name,
     file << serializeGameConfigDomain(ConfigSection::k_loadouts, config);
 }
 
-// Save: writes the active loadouts file, or -- over the protected default -- opens the "Save
-// loadouts as" prompt when the rows changed and only clears `dirty` when they did not.
+// Save: writes the active loadouts file, or -- over a read-only one -- opens the "Save loadouts
+// as" prompt when the rows changed and only clears `dirty` when they did not.
 void saveLoadoutScreen(LoadoutScreen* screen, GameConfig* config, std::string const& config_dir) {
     std::map<ConfigSection, std::string> const selection = readActiveSelection(config_dir);
     auto const it = selection.find(ConfigSection::k_loadouts);
     std::string const name =
         it != selection.end() ? it->second : std::string(k_protected_config_name);
-    if (isProtectedConfigName(name)) {
+    if (isReadOnlyConfigFile(name, ConfigSection::k_loadouts)) {
         GameConfig candidate = *config;
         applyRowsToConfig(screen, &candidate);
-        GameConfig const default_config =
-            loadGameConfigNamedSet(config_dir, std::string(k_protected_config_name));
-        if (domainDiffers(ConfigSection::k_loadouts, candidate, default_config)) {
+        GameConfig const read_only_config = loadGameConfigNamedSet(config_dir, name);
+        if (domainDiffers(ConfigSection::k_loadouts, candidate, read_only_config)) {
             screen->save_prompt = std::string();
             screen->save_error.clear();
             return;
@@ -597,14 +596,15 @@ void saveLoadoutScreen(LoadoutScreen* screen, GameConfig* config, std::string co
     screen->dirty = false;
 }
 
-// The "Save loadouts as" modal: OK with a valid, unprotected name writes and activates it.
+// The "Save loadouts as" modal: OK with a valid name that is not read-only writes and activates
+// it.
 void drawSaveLoadoutsPrompt(LoadoutScreen* screen, GameConfig* config,
                             std::string const& config_dir) {
     if (!screen->save_prompt.has_value()) return;
     char const* const title = "Save loadouts as";
     if (!ImGui::IsPopupOpen(title)) ImGui::OpenPopup(title);
     if (!ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
-    ImGui::TextUnformatted("The default config is read-only. Name for your loadouts:");
+    ImGui::TextUnformatted("These loadouts are read-only. Name for your loadouts:");
     char buf[64];
     std::strncpy(buf, screen->save_prompt->c_str(), sizeof(buf) - 1);
     buf[sizeof(buf) - 1] = '\0';
@@ -616,8 +616,8 @@ void drawSaveLoadoutsPrompt(LoadoutScreen* screen, GameConfig* config,
         std::string const name = *screen->save_prompt;
         if (!isValidConfigName(name)) {
             screen->save_error = "'" + name + "' is not a valid name (a-z, 0-9, _ and -)";
-        } else if (isProtectedConfigName(name)) {
-            screen->save_error = "default is read-only; choose another name";
+        } else if (isReadOnlyConfigFile(name, ConfigSection::k_loadouts)) {
+            screen->save_error = name + " is read-only; choose another name";
         } else {
             applyRowsToConfig(screen, config);
             writeLoadoutsFile(config_dir, name, *config);

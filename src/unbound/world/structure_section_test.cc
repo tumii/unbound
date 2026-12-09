@@ -105,7 +105,8 @@ struct Angles {
     double roll;
 };
 
-// Random angles over the authored ranges, plus the range boundaries.
+// Random angles over the authored ranges, plus the range boundaries and one untilted yaw (the
+// 2D slice view cuts an untilted tapered box through structureSlicePoints too).
 std::vector<Angles> sampleAngles(unsigned seed, int n) {
     std::mt19937 rng(seed);
     std::uniform_real_distribution<double> yaw(-2 * k_pi, 2 * k_pi);
@@ -113,7 +114,7 @@ std::vector<Angles> sampleAngles(unsigned seed, int n) {
     std::uniform_real_distribution<double> roll(-k_pi, k_pi);
     std::vector<Angles> out = {{0.3, k_pi / 2, 0.0}, {0.3, -k_pi / 2, 0.0}, {-1.1, 0.0, k_pi},
                                {-1.1, 0.0, -k_pi},   {2.0, k_pi / 2, k_pi}, {0.0, -k_pi / 2, -k_pi},
-                               {0.7, 0.4, -1.3}};
+                               {0.7, 0.4, -1.3},     {0.5, 0.0, 0.0}};
     for (int i = 0; i < n; ++i) {
         out.push_back({yaw(rng), pitch(rng), roll(rng)});
     }

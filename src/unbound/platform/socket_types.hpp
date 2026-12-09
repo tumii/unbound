@@ -23,18 +23,24 @@ inline constexpr SocketHandle k_invalid_socket = -1;
     return socket != k_invalid_socket;
 }
 
-// The failures a transport branches on; anything else is k_other, which always
-// means "this socket is dead".
+/// \brief The failures a transport branches on; anything else is k_other, which always means
+///   "this socket is dead".
 enum class SocketError {
+    /// \brief No error.
     k_none,
-    k_would_block,       // EWOULDBLOCK / EAGAIN / WSAEWOULDBLOCK: nothing queued
-    k_interrupted,       // EINTR: retry (no Winsock counterpart)
-    k_in_progress,       // EINPROGRESS / EALREADY: a non-blocking connect is still running
-    k_not_connected,     // ENOTCONN: that connect has not completed yet
-    k_connection_reset,  // WSAECONNRESET / WSAENETRESET (Windows, after an ICMP port-unreachable
-                         // on a UDP socket) / ECONNREFUSED (POSIX, only ever seen on a
-                         // connect()ed UDP socket -- harmless here): a benign receive error on
-                         // one datagram, not a dead socket
+    /// \brief EWOULDBLOCK / EAGAIN / WSAEWOULDBLOCK: nothing queued.
+    k_would_block,
+    /// \brief EINTR: retry (no Winsock counterpart).
+    k_interrupted,
+    /// \brief EINPROGRESS / EALREADY: a non-blocking connect is still running.
+    k_in_progress,
+    /// \brief ENOTCONN: that connect has not completed yet.
+    k_not_connected,
+    /// \brief WSAECONNRESET / WSAENETRESET (Windows, after an ICMP port-unreachable on a UDP
+    ///   socket) / ECONNREFUSED (POSIX, only ever seen on a connect()ed UDP socket, harmless
+    ///   here): a benign receive error on one datagram, not a dead socket.
+    k_connection_reset,
+    /// \brief Any other failure: the socket is dead.
     k_other,
 };
 

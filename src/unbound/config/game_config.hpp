@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "src/unbound/config/config_section.hpp"
+#include "src/unbound/world/map_catalog.hpp"
 #include "unbound/game/game_mode.hpp"
 
 namespace unbound {
@@ -277,7 +278,8 @@ struct GameConfig {
     bool auto_close_spawn_screen = true;
 
     // -- World / net --
-    std::string map_path = "maps/ubd_drop.ubdmap";
+    std::string map_path = "maps/ubd_drop" + std::string(k_map_file_extension);
+    // The port a hosted server listens on; the schema accepts 1-65535.
     int net_port = 7777;
     // Whether a hosting session (--host / --serve / the dedicated server) tries a
     // UPnP IGD port forward for net_port on start: true = try, releasing the mapping on a
@@ -348,6 +350,7 @@ struct GameConfig {
     // config file means "keep the preset", the same zero-means-preset idiom as the other fields
     // above, which here happens to be the same number.
     int flag_return_s = 60;
+    // ISSUE 26-09-28-23 CTF overtime: browser server-tab row and scene-viewer overtime unchecked
     // Minutes of CTF overtime (ModeRules::overtime_min for k_ctf only; every other mode keeps 0):
     // -1 unlimited sudden death, 0 none (the match always ends at the time limit), N > 0 minutes.
     // Always applied for ctf (no "0 keeps the preset": 0 is meaningful). Range -1..600.
@@ -384,9 +387,10 @@ struct GameConfig {
     // per frame, so both apply live.
     int mouse_dpi = 800;
     double mouse_cm_per_360 = 30.0;
-    // Scale mouse look by fovSensitivityScale(current FOV, fov_deg)
-    // (shell/mouse_sensitivity.hpp): zoomed in turns slower, zoomed out faster.
-    // Applies live.
+    // Input domain. Scale mouse look by fovSensitivityScale(the FOV target the controls set
+    // last frame, the rest FOV fov_deg as normalizeFovRange orders it)
+    // (shell/mouse_sensitivity.hpp): zoomed in turns slower, zoomed out faster. Every look site
+    // of a frame uses the same scale. Applies live.
     bool mouse_fov_scaling = true;
     // Up to two names per action ("bind_x = Name, Name" in the file; names may
     // contain spaces, hence the comma separator). A name is either an SDL
@@ -560,8 +564,8 @@ struct GameConfig {
     Binding bind_voice_bot_4{"V", ""};
     Binding bind_voice_bot_5{"B", ""};
     Binding bind_screenshot{"PrintScreen", ""};
-    // The development time scale of a local session (faster / slower by
-    // 5 %, reset to 100 %, pause toggle). Only the bindings are config; the scale itself is not.
+    /// The development time scale of a local session (faster / slower by
+    /// 5 %, reset to 100 %, pause toggle). Only the bindings are config; the scale itself is not.
     Binding bind_time_faster{"Keypad +", ""};
     Binding bind_time_slower{"Keypad -", ""};
     Binding bind_time_reset{"Keypad *", ""};
@@ -595,7 +599,6 @@ struct GameConfig {
     Binding bind_spec_speed_reset{"Z", ""};
     Binding bind_spec_hud{"R", ""};
     Binding bind_spec_fly_boost{"Left Alt", ""};
-    // ISSUE 26-09-30-29 Keypad loadout picks: gate lag, unearth test, refusal notice
     // Pick saved loadout i for the next spawn while alive
     // and on the map screen. Inert while spectating or watching (Spectate), in a replay or live
     // rewind, and in the kill-cam: there the spectator camera keys and the playback keys above own
@@ -617,8 +620,8 @@ struct GameConfig {
     // Up to 64 HUD element lines (src/unbound/render/hud_layout.hpp's grammar: one `type=...
     // anchor=... offset=...` line per element, order = draw order, an empty line = no element), the
     // `hud` domain's whole surface. The running game re-reads its active `.hud.cfg` file about once
-    // a second and reparses it into a render::HudLayout (main.cpp); a line that fails to parse is
-    // reported and the last good layout is kept. hud_element_1..23 default to
+    // a second and reparses it into a render::HudLayout (shell:hot_reload's updateHotReload); a
+    // line that fails to parse contributes an error and no element. hud_element_1..23 default to
     // render::defaultHudLines()'s layout, which is configs/default.hud.cfg's, SPELLED OUT
     // INDEPENDENTLY here (this module stays free of a `render` dependency, world only) -- same
     // reasoning as the loadout defaults below matching unbound/game/loadout.hpp's defaultLoadout
@@ -813,11 +816,10 @@ struct GameConfig {
     std::string spectator_element_64;
 
     // -- Loadouts --
-    // ISSUE 26-09-27-03 Comments and Doxygen name old physics paths of moved headers
     // Nine named loadouts (bind_loadout_screen, default L; keys 1-9 pick one on the map screen
-    // or inside that screen). Stored here as plain WEAPON/SUIT NAMES rather than physics types --
-    // this module stays free of a `physics` dependency (world only) -- and mapped
-    // onto unbound/game/loadout.hpp's Loadout at the app edge (config/loadout_config.hpp). Suit
+    // or inside that screen). Stored here as plain WEAPON/SUIT NAMES rather than game types --
+    // this module stays free of a dependency on unbound/game/loadout.hpp -- and mapped
+    // onto unbound/game/loadout.hpp's Loadout by the config:loadout_config bridge. Suit
     // choices
     // are "light"/"medium"/"heavy"; weapon_1..4 are the four numbered POSITIONS (a position carries
     // no size of its own; what a suit may carry is a per-suit
@@ -1098,8 +1100,23 @@ std::vector<std::string> discoverConfigNames(std::string const& dir, ConfigSecti
 ///   mortar, railgun), each preceded by its own `#` comment line, `\n`-terminated.
 [[nodiscard]] std::string_view defaultCrosshairFileText();
 
-/// \todo ISSUE 26-12-06-34 A config dir not copied from configs/ gives newcomers the schema
-/// loadouts with the pistol
+/// \brief The saved-config name of the shipped newcomer loadouts, configs/tutorial.loadouts.cfg.
+/// \detail Only its loadouts domain exists; no other domain file of this name ships.
+inline constexpr std::string_view k_tutorial_loadouts_name = "tutorial";
+
+/// \brief The text of the shipped configs/tutorial.loadouts.cfg, spelled out here so a config
+///   dir that was not copied from configs/ still has the newcomer loadouts (game_config's tests
+///   pin the two equal): ensureConfigDir seeds it, and readConfigDomainFile reads it for a
+///   missing tutorial.loadouts.cfg. `\n`-terminated lines.
+[[nodiscard]] std::string_view tutorialLoadoutsFileText();
+
+/// \brief The text of `dir`/<name>.<domain>.cfg, or std::nullopt when that file cannot be read.
+/// \detail The one exception: a missing loadouts file of k_tutorial_loadouts_name reads as
+///   tutorialLoadoutsFileText(). Writes nothing.
+[[nodiscard]] std::optional<std::string> readConfigDomainFile(std::string const& dir,
+                                                              std::string const& name,
+                                                              ConfigSection domain);
+
 /// \brief One-time setup for `dir`.
 /// \detail If `dir` doesn't exist yet and `legacy_cfg_path` does: parses the legacy single-file
 ///   config, re-serializes it through every domain serializer into `dir`/migrated.<domain>.cfg,
@@ -1107,8 +1124,9 @@ std::vector<std::string> discoverConfigNames(std::string const& dir, ConfigSecti
 ///   to "<legacy_cfg_path>.migrated-backup" (kept, never deleted). If neither `dir` nor the legacy
 ///   file exists: seeds `dir`/default.<domain>.cfg from schema defaults. Either branch also writes
 ///   `dir`/default.crosshair.cfg (`defaultCrosshairFileText()`) -- as "default", not "migrated",
-///   since there was no legacy crosshair file to migrate. No-op if `dir` already exists. Returns a
-///   one-line human-readable note, or empty if nothing happened.
+///   since there was no legacy crosshair file to migrate -- and `dir`/tutorial.loadouts.cfg
+///   (`tutorialLoadoutsFileText()`). No-op if `dir` already exists. Returns a one-line
+///   human-readable note, or empty if nothing happened.
 std::string ensureConfigDir(std::string const& dir, std::string const& legacy_cfg_path);
 
 /// \brief `dir`/active.cfg read back as domain -> saved-config name.
@@ -1143,13 +1161,14 @@ GameConfig loadGameConfigFromDomains(std::string const& dir,
 
 /// \brief Loads every domain of the saved set `name` from `dir` (`<name>.<domain>.cfg`),
 ///   ignoring active.cfg.
-/// \detail Each domain is parsed onto the schema defaults with parseGameConfigDomain. A missing
-///   domain file yields that domain's schema defaults (no fallback to default.<domain>.cfg) and
-///   warns. An unknown key, a bad value or a key of another domain warns (each
-///   parseGameConfigDomain warning and error is appended to `warnings` when non-null) and only
-///   that line is skipped: the rest of the domain's lines apply. Writes nothing -- unlike
-///   loadGameConfigFromDomains it never mints or persists a player_uid; `player_uid` is whatever
-///   the player file holds (empty when absent).
+/// \detail Each domain's text (readConfigDomainFile, so a missing tutorial.loadouts.cfg reads as
+///   the shipped newcomer loadouts) is parsed onto the schema defaults with
+///   parseGameConfigDomain. A domain with no text yields that domain's schema defaults (no
+///   fallback to default.<domain>.cfg) and warns. An unknown key, a bad value or a key of another
+///   domain warns (each parseGameConfigDomain warning and error is appended to `warnings` when
+///   non-null) and only that line is skipped: the rest of the domain's lines apply. Writes nothing
+///   -- unlike loadGameConfigFromDomains it never mints or persists a player_uid; `player_uid` is
+///   whatever the player file holds (empty when absent).
 /// \pre isValidConfigName(name).
 [[nodiscard]] GameConfig loadGameConfigNamedSet(std::string const& dir, std::string const& name,
                                                 std::vector<std::string>* warnings = nullptr);
@@ -1166,6 +1185,15 @@ inline constexpr std::string_view k_protected_config_name = "default";
 ///   "Default", "default2" and "" are not). Pure.
 [[nodiscard]] bool isProtectedConfigName(std::string_view name);
 
+/// \brief Whether `<name>.<domain>.cfg` is a shipped file that no writer taking a hand-picked name
+///   may write: every domain of the protected name (isProtectedConfigName), and the loadouts
+///   domain of k_tutorial_loadouts_name (the set every fresh player set copies its loadouts
+///   from). Case-sensitive. Pure.
+/// \detail Every such writer (saveConfigDomain, the loadout screen, the browser panel's POSTs,
+///   ensureNamedConfigFiles, installPlayerConfig) refuses or redirects a read-only file; only
+///   ensureConfigDir seeds them into a config directory that did not exist yet.
+[[nodiscard]] bool isReadOnlyConfigFile(std::string_view name, ConfigSection domain);
+
 /// \brief Whether `a` and `b` differ in `domain`'s fields: serializeGameConfigDomain(domain, a)
 ///   != serializeGameConfigDomain(domain, b). Fields of other domains are ignored. Pure.
 /// \detail Comparing canonical serializations means formatting and comments of the file a config
@@ -1178,7 +1206,8 @@ inline constexpr std::string_view k_protected_config_name = "default";
 ///   serialized with serializeGameConfigDomain; the player domain's player_uid is a fresh
 ///   generatePlayerUid() instead of default's. Existing files are never touched. Returns the
 ///   number of files written (0..9).
-/// \detail A protected name or one failing isValidConfigName writes nothing and returns 0. `dir`
+/// \detail A protected name or one failing isValidConfigName writes nothing and returns 0; a
+///   read-only file (isReadOnlyConfigFile) is never written. `dir`
 ///   is created when missing. After it, discoverConfigNames(dir, d) contains `name` for every
 ///   domain d. A file that cannot be opened for writing is not counted.
 int ensureNamedConfigFiles(std::string const& dir, std::string const& name);

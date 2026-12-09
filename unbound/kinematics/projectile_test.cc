@@ -62,19 +62,8 @@ ProjectileState roundOf(weapon::WeaponType w, ProjectileMotion motion) {
     return p;
 }
 
-constexpr weapon::WeaponType k_hover_mine =
-    weapon::armThrowWeapon(weapon::ImpactBehavior::k_hover, weapon::PayloadType::k_explosive);
 constexpr weapon::WeaponType k_sticky_round =
     weapon::armThrowWeapon(weapon::ImpactBehavior::k_sticky, weapon::PayloadType::k_explosive);
-
-TEST(SettledHoverMineTest, AHoverRoundHoveringIsSettled) {
-    ASSERT_NE(k_hover_mine, weapon::WeaponType::k_none);
-    EXPECT_TRUE(settledHoverMine(roundOf(k_hover_mine, ProjectileMotion::k_hover)));
-}
-
-TEST(SettledHoverMineTest, AHoverRoundInFlightIsNotSettled) {
-    EXPECT_FALSE(settledHoverMine(roundOf(k_hover_mine, ProjectileMotion::k_free)));
-}
 
 TEST(SettledHoverMineTest, ANonHoverRoundIsNeverSettledInAnyMotion) {
     ASSERT_NE(k_sticky_round, weapon::WeaponType::k_none);
@@ -85,13 +74,16 @@ TEST(SettledHoverMineTest, ANonHoverRoundIsNeverSettledInAnyMotion) {
 }
 
 TEST(SettledHoverMineTest, EveryWeaponFollowsItsBehaviourAndMotion) {
+    int hover_rows = 0;
     for (std::size_t i = 1; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
         auto const w = static_cast<weapon::WeaponType>(i);
         if (weapon::projectile(w) == weapon::ProjectileType::k_none) continue;
         bool const hover = weapon::behavior(w) == weapon::ImpactBehavior::k_hover;
+        if (hover) ++hover_rows;
         EXPECT_EQ(settledHoverMine(roundOf(w, ProjectileMotion::k_hover)), hover) << i;
         EXPECT_FALSE(settledHoverMine(roundOf(w, ProjectileMotion::k_free))) << i;
     }
+    EXPECT_GT(hover_rows, 0);
 }
 
 }  // namespace

@@ -61,7 +61,10 @@ struct MoveKeys {
 
 /// \brief The tick's move keys from `controls`: the axes by the rule of `steerAxes`, the view
 ///   heading by the rule of `steerViewForward` and the walk direction by the rule of
-///   `steerWalkDirection` (kinematics/steer.hpp); `engaged` is `!jetHovers(walk, 0)`. Pure.
+///   `steerWalkDirection` (kinematics/steer.hpp); `engaged` is `!jetHovers(walk, 0)`. So
+///   unclamped, with `h = yawFromQuantum(controls.view_yaw)`, `walk = (cos h, sin h, 0) * f +
+///   (sin h, -cos h, 0) * x`; clamped, `walk = slice.direction * x` (right is +`slice.direction`).
+///   Pure.
 [[nodiscard]] MoveKeys moveKeys(PlayerControls const& controls,
                                 MovementConstraint const& constraint);
 
@@ -226,7 +229,6 @@ struct JumpTake {
 ///   layer fade while skiing, 0 airborne or jetting), so jetting with a direction held (the first
 ///   ticks of a jet-off the ground) still has the full `g * k_physics_tick` subtracted although
 ///   `grounded` reads true. Pure.
-/// \todo ISSUE 26-09-02-02 Jet gravity gating: record it once, document it, test it
 [[nodiscard]] Vec3<Speed> flagCarryLoad(PlayerState const& prev, Vec3<Speed> const& prev_velocity,
                                         Vec3<Speed> const& velocity, double gravity_carried);
 

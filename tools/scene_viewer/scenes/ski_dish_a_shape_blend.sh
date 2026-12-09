@@ -20,8 +20,11 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-out="${1:-/tmp/unbound_sv/ski_dish_a_shape_blend}"
-shift || true
+out="/tmp/unbound_sv/ski_dish_a_shape_blend"
+if [[ $# -gt 0 && "$1" != --* ]]; then
+    out="${1:-$out}"
+    shift
+fi
 shots="1300,1500,1700,1790"
 for start in 1800 2200 2600 3000; do
     for offset in 0 10 20 30 40 50 60 70 80 90 100; do

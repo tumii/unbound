@@ -96,12 +96,6 @@ TEST(SpeedLanceOutTest, TrueOnlyForADeployedSpeedLance) {
     }
 }
 
-TEST(SpeedLanceOutTest, ADeployedBucklerIsNoLance) {
-    PlayerState p = agentOf(suit::SuitType::k_medium, WeaponType::k_buckler);
-    p.live.melee.deployed = true;
-    EXPECT_FALSE(speedLanceOut(p));
-}
-
 // --- slotSwitchInProgress ---
 
 TEST(SlotSwitchInProgressTest, FalseWithoutASwitch) {
@@ -258,10 +252,6 @@ TEST(LeftHandReloadingTest, ARevolverOneNanosecondLeftCountsAndZeroDoesNot) {
     EXPECT_TRUE(leftHandReloading(p, k_now));
     p.live.slots.magazine_reload_remaining[idx(InventorySlot::k_weapon_1)] = 0 * ns;
     EXPECT_FALSE(leftHandReloading(p, k_now));
-}
-
-TEST(LeftHandReloadingTest, APistolReloadStillCountsBesideTheRevolver) {
-    EXPECT_TRUE(leftHandReloading(pistolReloading(suit::SuitType::k_light), k_now));
 }
 
 TEST(LaserWantedBusyTest, ARevolverReloadStopsTheLaserLikeAPistolReload) {

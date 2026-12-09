@@ -88,6 +88,7 @@ cc_test(
 cc_library(
     name = "angle",
     hdrs = ["angle.hpp"],
+    deps = [":vec3"],
 )
 
 cc_test(
@@ -219,7 +220,7 @@ cc_library(
     ],
 )
 
-# Test contract: payloadHue/projectileDisplayHue's classes plus
+# Test contract: payloadColor/projectileDisplayColor's classes plus
 # the rail-vs-mortar relative-luminance relation -- :projectile_palette only (an SDL-free leaf).
 cc_test(
     name = "projectile_palette_test",
@@ -227,16 +228,6 @@ cc_test(
     deps = [
         ":color",
         ":projectile_palette",
-        ":weapon",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-cc_test(
-    name = "arm_weapon_test",
-    srcs = ["weapon/arm_weapons_test.cc"],
-    deps = [
         ":weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

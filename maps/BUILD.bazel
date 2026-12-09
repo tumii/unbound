@@ -1,6 +1,7 @@
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 load("@rules_python//python:defs.bzl", "py_test")
+load(":maps.bzl", "maps_sources")
 
 # Map assets are BUILD PRODUCTS, not checked-in binaries: `<name>_source/` (a
 # JSON manifest + 16-bit PNG layers) is the source of truth and map_compile
@@ -174,7 +175,8 @@ genrule(
 )
 
 # Tribes: Ascend: converted from the extracted level bundles by ta_to_source.py;
-# defaults --refine 2. See maps/tools/README.md.
+# each default variant bakes its own source folder, whose manifest carries
+# "refine": 2. See maps/tools/README.md.
 genrule(
     name = "ta_katabatic_ubdmap_gen",
     srcs = glob(["ta_katabatic_source/**"]),
@@ -259,8 +261,16 @@ genrule(
     tools = ["//src/unbound/world:map_compile"],
 )
 
-# maps/tools/map_pack_test.py's smoke scenario: pack_dir/check_bundle
-# exercised against a real map source directory, not a synthetic fixture.
+# Every map source directory, for maps/tools/map_pack_test.py's byte-exact
+# pack_dir/unpack_bytes round trip over each real source.
+filegroup(
+    name = "map_source_files",
+    srcs = glob(["*_source/**"]),
+    visibility = ["//maps/tools:__pkg__"],
+)
+
+# The testbed source, a real map source directory for the map tools' and the
+# world compiler's tests.
 filegroup(
     name = "ubdev_testbed_source_files",
     srcs = glob(["ubdev_testbed_source/**"]),
@@ -392,7 +402,7 @@ genrule(
     tools = ["//src/unbound/world:map_compile"],
 )
 
-# "ubd_drop": a frozen drop-impact ripple field in a round 200 m play area, with
+# "ubd_drop": a frozen drop-impact ripple field in a round play area of 200 m radius, with
 # frustum towers and sphere structures. See maps/ubd_drop_source/gen_drop.py.
 genrule(
     name = "ubd_drop_ubdmap_gen",
@@ -589,6 +599,10 @@ py_test(
     legacy_create_init = False,
     main = "katabatic_t2_source/gen_katabatic_t2.py",
 )
+
+# Every `<stem>_source/<stem>.json` without a hand-written genrule above (a map made with the
+# editor's New, say) gets its `<stem>_ubdmap_gen` here, so it bakes without a BUILD edit.
+AUTO_REGISTERED_UBDMAPS = maps_sources()
 
 # Exposed so tests can drive the simulation against the real geometry the game
 # ships, not a hand-built stand-in.
@@ -934,15 +948,39 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
-# Every baked map, as `data` for a binary that must be able to load any of
+# Every baked map (the auto-registered ones included), as `data` for a binary that must be able to load any of
 # them by name (config.map_path, --map) without a maps/ directory checked
 # into the run tree -- see the file header note above.
-# ISSUE 26-09-15-13 Map created in the editor cannot be baked until BUILD edited by hand
 filegroup(
     name = "all_ubdmaps",
-    srcs = [":all"],
+    srcs = [":all"] + AUTO_REGISTERED_UBDMAPS,
     visibility = ["//visibility:public"],
 )
+
+# The refined single-layer maps' sources, baked in-test at their authored cell.
+REFINED_SINGLE_LAYER_MAPS = [
+    "arx_novena_ta",
+    "dangerous_crossing_t1",
+    "dangerous_crossing_t2",
+    "dangerous_crossing_ta",
+    "katabatic_t2",
+    "katabatic_ta",
+    "raindance_t1",
+    "raindance_t2",
+    "raindance_ta",
+    "ubd_slice_valley",
+    "ubdev_carve_slope",
+    "ubdev_rolling_hills",
+]
+
+[
+    filegroup(
+        name = name + "_source_files",
+        srcs = glob([name + "_source/**"]),
+        visibility = ["//src/unbound/world:__pkg__"],
+    )
+    for name in REFINED_SINGLE_LAYER_MAPS
+]
 
 # The internal-testing-only manifest (world/map_catalog.hpp's k_internal_maps_file_name):
 # shipped beside the baked maps so discoverMapCatalog keeps these stems out of the

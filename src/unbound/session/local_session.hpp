@@ -93,9 +93,10 @@ namespace unbound {
 ///   iteration is one frame ending before the pacing sleep, holding the scopes `session.requests`
 ///   (iteration start to the input consume), with a simulated ping `session.client_reconcile` (the
 ///   snapshot receive loop) and `session.client_predict` (the predict loop), `session.server_tick`
-///   (`GameServer::tick`, with the nine `sim.*` children from recordStepTiming), `session.publish`
-///   (the tick-budget warning through the view publish); a paused iteration holds only
-///   `session.requests` and republishes the view only when it takes a new live profile. Its
+///   (`GameServer::tick`, with the nine `sim.*` children from recordStepTiming), `session.profile`
+///   (the live-profile refresh), `session.publish` (the tick-budget warning through the view
+///   publish); a paused iteration holds only `session.requests` and republishes the view only
+///   when it takes a new live profile. Its
 ///   live(k_live_window_ns, k_live_history_frames) goes to SessionView::session_profile after the
 ///   first frame and then whenever k_live_publish_period_ns of wall time have passed since the last
 ///   publish. Null: no profiling, session_profile stays null.
@@ -120,8 +121,8 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                       SoundSceneQueue* scene_queue, GameMap const* map, std::string map_name,
                       PlayerState initial_state, Slice initial_slice, PlayerIdentity local_identity,
                       ModeRules mode_rules, std::int32_t ctf_overtime_min, double respawn_delay_s,
-                      int bots, int bot_team, tutorial::TutorialChannels tutorial = {},
-                      SnapshotBuffer<app::TimeScale> const* time_scale_buffer = nullptr,
+                      int bots, int bot_team, tutorial::TutorialChannels tutorial,
+                      SnapshotBuffer<app::TimeScale> const* time_scale_buffer,
                       SnapshotBuffer<SpawnReleaseRequest> const* spawn_release_buffer = nullptr,
                       profile::ThreadProfile* profile = nullptr,
                       SnapshotBuffer<VoiceRequest> const* voice_buffer = nullptr,

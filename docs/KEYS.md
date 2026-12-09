@@ -49,8 +49,8 @@ Two mechanisms exist:
 | Match summary: a passive screen opens itself at a match or map end; the key focuses it (passive -> focused), closes it (focused -> closed) or reopens the newest summary focused. Escape closes a focused screen. A click on a replayable award plays its highlight; during a highlight Escape, N or a left click returns to the summary | `bind_match_summary` | N |
 | Chat (all) / chat (team) | `bind_chat` / `bind_chat_team` | Y / U |
 | Screenshot | `bind_screenshot` | PrintScreen |
-| Time scale faster / slower by 5 % of normal (max 400 %, min 5 %); local sessions only | `bind_time_faster` / `bind_time_slower` | Keypad + / Keypad - |
-| Time scale reset to 100 % and running / pause and resume; local only | `bind_time_reset` / `bind_time_pause` | Keypad * / Keypad / |
+| Time scale faster / slower by 5 % of normal (max 400 %, min 5 %); local sessions only, not while a text field has focus | `bind_time_faster` / `bind_time_slower` | Keypad + / Keypad - |
+| Time scale reset to 100 % and running / pause and resume; local only, not while a text field has focus | `bind_time_reset` / `bind_time_pause` | Keypad * / Keypad / |
 | Pick saved loadout 1..9 for the next spawn; alive or on the map screen. Inert while spectating or watching, in a replay or live rewind, and in the kill-cam | `bind_loadout_1` .. `_9` | Keypad 1 .. Keypad 9 |
 | Trajectory preview: your own path for the next 2 s as a translucent tube (hold; toggle with input setting `trajectory_preview_toggle = true`) | `bind_trajectory_preview` | Left Alt |
 | Marker laser: a beam from the left wrist to the crosshair point (hold; toggle with `marker_laser_toggle = true`). With the large weapon current, a press toggles its always-on laser (dumb fire) whatever `marker_laser_toggle` says | `bind_marker_laser` | Mouse Middle |
@@ -120,7 +120,7 @@ spectator third/freelook it dollies.
 | Debug spectate: the spectator camera set and HUD on your own match, starting on a third-person follow of yourself; the spectator keys, F6/F7, top view, Shift fly-to and the view key (C) act on every agent including you, and the mouse turns free fly and freelook without RMB. Your body keeps playing: in a first/third-person follow your keys and mouse drive it, in freelook the keys drive it and the mouse orbits, in free fly, top view and flights it gets no input and holds its aim. F5 again, the kill-cam, the death zoom or watching ends it | F5 | in game only, 3D; ignored while spectating and in the tutorial |
 | Force widget / debug overlay, the Player Debug window and the Profile window (start hidden; also the 2D force arrows) | F3 | in game only |
 | Spectator HUD: click a player row to glide to them; click or drag the timeline to seek, hover a highlight tick for its label; transport buttons and speed dial (drag the bar under it for -400..+400 % in 5 % steps; live watching ignores 100 % and above) | LMB | spectating or replay, cursor free |
-| Spectator: look around (free fly, freelook orbit) | hold RMB | spectating or replay; LMB picks in top view or free fly |
+| Spectator: look around (free fly, freelook orbit) | hold RMB | spectating or replay; LMB picks in top view or free fly (not while RMB is held) |
 
 F5 in game (`app_mode == k_playing`) is debug spectate and F3 the debug overlay; neither acts on the spawn screen. Funnel digits are gated by `join_flow.hpp`'s `funnelInputLive` (the map
 screen or a deliberate watch), because the app's render mode reads `k_playing`

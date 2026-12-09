@@ -53,11 +53,13 @@ cc_test(
     ],
 )
 
-# A wall-time probe of stepKnowledge's cost bound, run by //:smoke only.
+# A wall-time probe of stepKnowledge's cost bound, run by //:smoke only; exclusive, so the bound
+# is measured without parallel test load.
 cc_test(
     name = "knowledge_performance_test",
     srcs = ["knowledge_performance_test.cc"],
     tags = [
+        "exclusive",
         "manual",
         "smoke",
     ],

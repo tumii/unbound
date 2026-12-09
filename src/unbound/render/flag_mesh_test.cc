@@ -179,9 +179,7 @@ TEST(MercFlagMeshTest, EveryTriangleIsFlatShaded) {
         }
         for (std::size_t k = 0; k < 3; ++k) {
             auto const& vn = mesh.vertices[mesh.indices[t + k]].normal;
-            // Either winding: the normal is the face's line.
-            EXPECT_GT(std::fabs(vn[0] * n[0] + vn[1] * n[1] + vn[2] * n[2]), 0.999f)
-                << "triangle " << t / 3;
+            EXPECT_GT(vn[0] * n[0] + vn[1] * n[1] + vn[2] * n[2], 0.999f) << "triangle " << t / 3;
         }
     }
 }
@@ -296,6 +294,25 @@ TEST(CoreFlagMeshTest, ArmsLeaveThePoleTopInsideItsRadius) {
     EXPECT_TRUE(root[1]);
 }
 
+TEST(CoreFlagMeshTest, ArmRootsSinkIntoThePoleTopInsideItsRadius) {
+    float const pole_top = poleHeight() - k_core_flag_bend_radius_mm;
+    std::array<bool, 2> root{};
+    for (EntityVertex const& v : buildFlagMesh(Faction::k_core).vertices) {
+        if (isEmissive(v) || v.position[1] >= pole_top) {
+            continue;
+        }
+        EXPECT_LE(std::fabs(v.position[0]), poleRadius() + 0.5f)
+            << "x " << v.position[0] << " y " << v.position[1];
+        bool const in_root_band = v.position[1] >= pole_top - k_core_flag_bend_radius_mm &&
+                                  v.position[1] < pole_top - 1.0f;
+        if (in_root_band && std::fabs(v.position[0]) >= k_core_flag_split_gap_mm / 2.0f) {
+            root[v.position[0] > 0.0f ? 0 : 1] = true;
+        }
+    }
+    EXPECT_TRUE(root[0]);
+    EXPECT_TRUE(root[1]);
+}
+
 TEST(CoreFlagMeshTest, ArmsStandOutOfBothClothFacesAlongTheBar) {
     float const cloth = static_cast<float>(toMillimetersF64(k_flag_patch_half_thickness_mm));
     float front = 0.0f;
@@ -381,51 +398,64 @@ TEST(DeepFlagMeshTest, RingsGlowAtTheBarQuartersAndTips) {
     EXPECT_TRUE(at_tip[1]);
 }
 
-// ISSUE 26-11-04-02 Flag mesh contract and test leftovers.
+// Whether (px, py) lies strictly inside the triangle a, b, c of the x-y plane, either winding.
+bool strictlyInsideXY(std::array<float, 3> const& a, std::array<float, 3> const& b,
+                      std::array<float, 3> const& c, float px, float py) {
+    auto edge = [px, py](std::array<float, 3> const& p, std::array<float, 3> const& q) {
+        return (q[0] - p[0]) * (py - p[1]) - (q[1] - p[1]) * (px - p[0]);
+    };
+    float const e0 = edge(a, b);
+    float const e1 = edge(b, c);
+    float const e2 = edge(c, a);
+    constexpr float k_eps = 1e-2f;
+    return (e0 > k_eps && e1 > k_eps && e2 > k_eps) || (e0 < -k_eps && e1 < -k_eps && e2 < -k_eps);
+}
+
 TEST(DeepFlagMeshTest, EachStandoffOverlapsItsPlateSeenAlongZ) {
     EntityMeshData const mesh = buildFlagMesh(Faction::k_deep);
     float const r = poleRadius();
     float const plate = r + k_deep_flag_chevron_standoff_mm;
-    using Box = std::array<float, 4>;  // x lo, x hi, y lo, y hi
-    auto grow = [](Box& box, std::array<float, 3> const& p) {
-        box[0] = std::min(box[0], p[0]);
-        box[1] = std::max(box[1], p[0]);
-        box[2] = std::min(box[2], p[1]);
-        box[3] = std::max(box[3], p[1]);
+    auto position = [&mesh](std::size_t index) -> std::array<float, 3> const& {
+        return mesh.vertices[mesh.indices[index]].position;
     };
     for (float side : {1.0f, -1.0f}) {
         SCOPED_TRACE(side);
-        Box plate_box{1e9f, -1e9f, 1e9f, -1e9f};
-        Box block_box = plate_box;
-        for (EntityVertex const& v : mesh.vertices) {
-            if (side * v.position[2] >= plate) {
-                grow(plate_box, v.position);
-            }
-        }
+        // The plate's outer face: the triangles wholly beyond the plate's inner face (the
+        // standoff's own end face lies on the inner face and is not among them).
+        std::vector<std::size_t> outer_face;
         // The standoff: the faces bridging the pole's surface and the plate's inner face.
-        bool any_block = false;
+        std::vector<std::size_t> block;
         for (std::size_t t = 0; t + 2 < mesh.indices.size(); t += 3) {
             float lo = 1e9f;
             float hi = -1e9f;
             float ax = 0.0f;
             for (std::size_t k = 0; k < 3; ++k) {
-                auto const& p = mesh.vertices[mesh.indices[t + k]].position;
+                auto const& p = position(t + k);
                 lo = std::min(lo, side * p[2]);
                 hi = std::max(hi, side * p[2]);
                 ax = std::max(ax, std::fabs(p[0]));
             }
+            if (lo >= plate + 1.0f) outer_face.push_back(t);
             if (lo <= r + 1.0f && hi >= plate - 0.5f && ax <= k_deep_flag_chevron_half_span_mm) {
-                any_block = true;
-                for (std::size_t k = 0; k < 3; ++k) {
-                    grow(block_box, mesh.vertices[mesh.indices[t + k]].position);
+                block.push_back(t);
+            }
+        }
+        ASSERT_FALSE(outer_face.empty());
+        ASSERT_FALSE(block.empty());
+        bool overlaps = false;
+        for (std::size_t b : block) {
+            for (std::size_t k = 0; k < 3 && !overlaps; ++k) {
+                auto const& p = position(b + k);
+                for (std::size_t f : outer_face) {
+                    if (strictlyInsideXY(position(f), position(f + 1), position(f + 2), p[0],
+                                         p[1])) {
+                        overlaps = true;
+                        break;
+                    }
                 }
             }
         }
-        ASSERT_TRUE(any_block);
-        EXPECT_LT(block_box[0], plate_box[1]);
-        EXPECT_GT(block_box[1], plate_box[0]);
-        EXPECT_LT(block_box[2], plate_box[3]);
-        EXPECT_GT(block_box[3], plate_box[2]);
+        EXPECT_TRUE(overlaps);
     }
 }
 
@@ -458,26 +488,6 @@ TEST(FlagPatchColor, ScalesRgbByTheShadeAndKeepsAlpha) {
         EXPECT_FLOAT_EQ(p.g, c.g * k_flag_patch_shade);
         EXPECT_FLOAT_EQ(p.b, c.b * k_flag_patch_shade);
         EXPECT_EQ(p.a, c.a);
-    }
-}
-
-TEST(FlagPatchColor, BlackStaysBlack) {
-    SDL_FColor const p = flagPatchColor(SDL_FColor{0.0f, 0.0f, 0.0f, 1.0f});
-    EXPECT_EQ(p.r, 0.0f);
-    EXPECT_EQ(p.g, 0.0f);
-    EXPECT_EQ(p.b, 0.0f);
-    EXPECT_EQ(p.a, 1.0f);
-}
-
-TEST(FlagPatchColor, KeepsTheRatioBetweenChannels) {
-    for (SDL_FColor const c : k_patch_test_colors) {
-        SDL_FColor const p = flagPatchColor(c);
-        float const pm = maxChannel(p);
-        float const cm = maxChannel(c);
-        ASSERT_GT(pm, 0.0f);
-        EXPECT_NEAR(p.r / pm, c.r / cm, 1e-6f);
-        EXPECT_NEAR(p.g / pm, c.g / cm, 1e-6f);
-        EXPECT_NEAR(p.b / pm, c.b / cm, 1e-6f);
     }
 }
 

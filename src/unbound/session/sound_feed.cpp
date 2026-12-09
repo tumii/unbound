@@ -128,7 +128,6 @@ WorldState withSnapshotLoopFields(WorldState world, WorldState const* snapshot,
             return other.spawn.agent_id == agent.spawn.agent_id;
         });
         if (found == snapshot->agents.end()) continue;
-        agent.live.body.jetting = found->live.body.jetting;
         agent.live.body.skiing = found->live.body.skiing;
         agent.live.body.ski_locked = found->live.body.ski_locked;
         agent.live.body.attach_work_mm_s = found->live.body.attach_work_mm_s;

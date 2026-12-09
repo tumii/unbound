@@ -31,19 +31,22 @@
 //   millimetres, matching world/map_data.hpp's sampleGround().
 //
 // * Heights and cell size are stored in metres in GameMap; this builder
-//   converts to millimetres for the vertex data. Normals are used exactly as
-//   stored (normalize-free passthrough) -- they are not re-derived from the
-//   heightfield here.
+//   converts to millimetres for the vertex data. Lattice vertices use their
+//   normals exactly as stored (normalize-free passthrough) -- they are not
+//   re-derived from the heightfield here. The extra vertices of a region-clipped
+//   cell carry `layerSurfaceAt`'s normal or a renormalised blend of the stored
+//   ones (buildTerrainChunks, "On a clipped layer").
 //
 // * Winding: counter-clockwise when viewed from +z (i.e. looking down the
 //   -z axis at the x/y plane with x right, y "up" in the 2D sense). Each
-//   grid cell (the quad between four adjacent samples) becomes two
-//   triangles, split on Torque's least-deviation diagonal (world/
+//   grid cell (the quad between four adjacent samples) that no region clip
+//   cuts becomes two triangles, split on Torque's least-deviation diagonal (world/
 //   terrain_square.hpp `terrainSquareSplit45`) rather than a fixed corner -- vertices are true
 //   heightfield sample points, never a flat cell. The geometric face normal
 //   (cross product of the first two edges in index order) points the same
 //   way as the stored vertex normals for ordinary up-facing terrain, for
-//   either diagonal.
+//   either diagonal. A cell a region clip cuts is drawn as triangles of its
+//   cut pieces instead (buildTerrainChunks, "On a clipped layer").
 //
 // * Chunking: each layer's grid is split into tiles of at most
 //   cells_per_chunk x cells_per_chunk cells (edge chunks are smaller when the
@@ -64,7 +67,7 @@ namespace unbound::render3d {
 ///   interleaved layout described above.
 struct TerrainVertex {
     std::array<float, 3> position{};  // world millimetres (x, y, z)
-    std::array<float, 3> normal{};    // unit vector, passthrough from map data
+    std::array<float, 3> normal{};    // unit vector (see the header comment)
 };
 
 /// \brief One terrain chunk: an independent, self-contained mesh (own vertex/index buffers)
@@ -90,22 +93,24 @@ struct TerrainChunk {
 ///   least 2x2 samples.
 ///
 ///   Hidden faces. In a cell, two layers have met when at all four corners their heights differ
-///   by at most 0.1 mm. A layer is whole in a cell when no loop segment of its clip polygons comes
-///   within 0.1 mm of the cell and the cell's centre lies in its drawn area, absent when none comes
-///   that near and the centre lies outside (a layer of a bounded pair without footprint polygon is
-///   absent everywhere), and partial otherwise. The group of a layer L that is whole in a cell is
-///   built by walking down and up from L: the next layer that is not absent joins when it is whole
-///   and has met the group's member next to it, and the walk ends at the first that does not. L
-///   draws the cell only when it is the group's lowest layer and the group's lowest and highest
-///   layer index are both even or both odd. So of layers that have met, one face is drawn where
-///   they bound the solid from one side (ground under open space, or a ceiling), and none where the
-///   solid continues through them or they enclose a slab of no thickness; an absent pair is looked
-///   through, and a partial layer ends the group. This rule holds in a cell where L is whole, every
-///   layer has layer 0's grid size, and the region index lists no k_void region other than a
-///   k_layer_gap one at any of the cell's four corners (a map with regions but without a usable
-///   region index counts as listed). In every other cell L draws nothing when its four corners are
-///   within 0.1 mm of the layer directly below (a layer with the same grid size and a surface at
-///   those corners), and is drawn otherwise.
+///   by at most 0.1 mm. A loop segment comes within 0.1 mm of a cell, throughout this comment,
+///   when it enters the cell's square grown by 0.1 mm on each side (a margin per axis, so up to
+///   about 0.141 mm off a corner). A layer is whole in a cell when no loop segment of its clip
+///   polygons comes within 0.1 mm of the cell and the cell's centre lies in its drawn area, absent
+///   when none comes that near and the centre lies outside (a layer of a bounded pair without
+///   footprint polygon is absent everywhere), and partial otherwise. The group of a layer L that is
+///   whole in a cell is built by walking down and up from L: the next layer that is not absent
+///   joins when it is whole and has met the group's member next to it, and the walk ends at the
+///   first that does not. L draws the cell only when it is the group's lowest layer and the group's
+///   lowest and highest layer index are both even or both odd. So of layers that have met, one face
+///   is drawn where they bound the solid from one side (ground under open space, or a ceiling), and
+///   none where the solid continues through them or they enclose a slab of no thickness; an absent
+///   pair is looked through, and a partial layer ends the group. This rule holds in a cell where L
+///   is whole, every layer has layer 0's grid size, and the region index lists no k_void region
+///   other than a k_layer_gap one at any of the cell's four corners (a map with regions but without
+///   a usable region index counts as listed). In every other cell L draws nothing when its four
+///   corners are within 0.1 mm of the layer directly below (a layer with the same grid size and a
+///   surface at those corners), and is drawn otherwise.
 ///
 ///   Region clipping. A region gives a layer a cut polygon when `base_layer + 1` is a layer, the
 ///   layer is `base_layer` or `base_layer + 1`, `regionBoundaryLoop(map, region, 300.0)` is not
@@ -153,10 +158,12 @@ struct TerrainChunk {
 ///   pieces of that cell and of the cells sharing an edge with it (drawn or not) that lies within
 ///   0.05 mm of an edge of a drawn piece, farther than 0.05 mm from both ends of that edge,
 ///   becomes a vertex of that piece; a span-near cell drawn whole gets such vertices on its
-///   lattice edges the same way (its drawn area and triangle planes unchanged), and a piece of
-///   more than three vertices is triangulated as a fan from its vertex average (a point of the
-///   third kind). So among the drawn triangles of one layer, for any two in the same cell or in
-///   two cells sharing an edge, at least one of the cells span-near: no corner of one lies within
+///   lattice edges the same way (its drawn area and triangle planes unchanged to within the
+///   0.05 mm weld: such a vertex keeps its own position, up to 0.05 mm off the edge), and a
+///   piece of more than three vertices is triangulated as a fan from its vertex average (a point
+///   of the third kind), every fan triangle of positive plan area emitted however thin. So
+///   among the drawn triangles of one layer, for any two in the same cell or in two cells
+///   sharing an edge, at least one of the cells span-near: no corner of one lies within
 ///   1e-3 mm of an edge of the other farther than 1e-2 mm from that edge's ends, measured on the
 ///   emitted float positions, for positions within 131 m of the map's centre (where a float
 ///   coordinate's spacing stays below the 0.05 mm weld). The terrain beside a span cut has no
@@ -174,13 +181,16 @@ struct TerrainChunk {
 ///     segment touches, has plan twice-area above 1 mm^2.
 ///   - A cell that no loop segment comes within 0.1 mm of is drawn exactly as on an unclipped
 ///     layer (its two triangles on the chunk's shared lattice vertices) when its centre lies
-///     in the drawn area, and not at all otherwise. So a clip
+///     in the drawn area, and not at all otherwise. A cell a loop segment touches draws on
+///     vertices of its own: its lattice vertices are copies at the same positions, not the
+///     chunk's shared ones. So a clip
 ///     polygon lying wholly inside one cell still cuts it, and a cell beside a loop edge that
 ///     runs along a lattice line is drawn whole.
 ///   - In a cell a loop segment touches, every vertex is one of: a lattice vertex of the cell,
 ///     unchanged; a loop vertex, at the loop vertex's x and y with the layer's `layerSurfaceAt`
 ///     height and normal there (the height the region wall's rim has at that vertex): every loop
-///     vertex where the cut turns, and every loop vertex lying on an edge of a drawn part (within
+///     vertex where the cut turns (unless every part it would bound is a dropped sliver), and
+///     every loop vertex lying on an edge of a drawn part (within
 ///     1e-4 mm of the exact double-precision edge, judged before positions are rounded to float,
 ///     so an emitted float position can lie further off than 1e-4 mm), so the terrain's cut edge
 ///     has a vertex where the wall's rim has one; or a point on one of the cell's two terrain

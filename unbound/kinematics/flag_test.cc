@@ -8,6 +8,9 @@
 #include <cstdint>
 #include <vector>
 
+#include "unbound/common/units.hpp"
+#include "unbound/common/weapon/weapon_table.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
 
@@ -33,25 +36,6 @@ std::int64_t mmOf(MilliMeterF64 v) { return static_cast<std::int64_t>(v.numerica
 
 Vec3<Speed> speedMmS(double x, double y, double z) {
     return Vec3<Speed>{x * mm / s, y * mm / s, z * mm / s};
-}
-
-TEST(FlagHandleableTest, OtherTeamMayHandleHomeAndDroppedOnly) {
-    EXPECT_TRUE(flagHandleable(flagOf(1, FlagPhase::k_home), 2));
-    EXPECT_TRUE(flagHandleable(flagOf(1, FlagPhase::k_dropped), 2));
-    EXPECT_FALSE(flagHandleable(flagOf(1, FlagPhase::k_carried), 2));
-    EXPECT_FALSE(flagHandleable(flagOf(1, FlagPhase::k_flying), 2));
-}
-
-TEST(FlagHandleableTest, TeamZeroIsAnotherTeamToEveryFlag) {
-    EXPECT_TRUE(flagHandleable(flagOf(1, FlagPhase::k_home), 0));
-    EXPECT_TRUE(flagHandleable(flagOf(2, FlagPhase::k_dropped), 0));
-}
-
-TEST(FlagHandleableTest, OwnTeamMayHandleOnlyItsDroppedFlag) {
-    EXPECT_FALSE(flagHandleable(flagOf(1, FlagPhase::k_home), 1));
-    EXPECT_TRUE(flagHandleable(flagOf(1, FlagPhase::k_dropped), 1));
-    EXPECT_FALSE(flagHandleable(flagOf(1, FlagPhase::k_carried), 1));
-    EXPECT_FALSE(flagHandleable(flagOf(1, FlagPhase::k_flying), 1));
 }
 
 constexpr std::array<FlagPhase, 4> k_all_phases{FlagPhase::k_home, FlagPhase::k_dropped,
@@ -103,10 +87,6 @@ TEST(FlagHandleableTest, OwnFlagIsHandleableOnlyWhileDropped) {
                 << int{team} << " " << static_cast<int>(phase);
         }
     }
-}
-
-TEST(FlagHandleableTest, MercAgentMayTakeAMercFlagFromItsStand) {
-    EXPECT_TRUE(flagHandleable(flagOf(0, FlagPhase::k_home), k_merc_team));
 }
 
 TEST(FlagCarryVelocityCorrectionTest, ZeroInputsGiveZero) {
@@ -189,6 +169,17 @@ TEST(FlagIndexHeldByTest, HolderOutsideCarriedPhaseDoesNotCount) {
     flags[0].live.holder = 7;
     EXPECT_FALSE(flagIndexHeldBy(flags, 7).has_value());
     EXPECT_FALSE(flagIndexHeldBy({}, 7).has_value());
+}
+
+// --- flagThrowSpeed ---
+
+// The flag body is far heavier than the grenade body, so holding the arm's launch WORK
+// constant necessarily gives the flag a lower launch SPEED than the grenade's own arm-throw;
+// that relation, not a literal number, is what the test pins.
+TEST(FlagThrowSpeedTest, IsBelowTheGrenadesOwnArmThrowLaunchSpeed) {
+    Speed const grenade_launch_speed =
+        launchSpeedMmPerSecond(weapon::k_default_arm_throw) * (mm / s);
+    EXPECT_LT(flagThrowSpeed(), grenade_launch_speed);
 }
 
 }  // namespace

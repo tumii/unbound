@@ -7,11 +7,14 @@
 #include <cstdint>
 #include <functional>
 #include <limits>
+#include <string>
 #include <vector>
 
 #include "src/unbound/world/flat_map.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/region.hpp"
+#include "src/unbound/world/spawn_zone.hpp"
+#include "unbound/structure/structure_primitive.hpp"
 
 // Tiny hand-built GameMaps, each exercising one volume-doctrine property as a
 // geometric fundamental rather than a bug coordinate pinned on a shipped map.
@@ -20,7 +23,6 @@
 // BUILD).
 namespace unbound {
 
-// ISSUE 26-09-13-06 Share duplicated test fixtures and helpers
 namespace map_fixtures_detail {
 
 // A grid_width x grid_height MapLayer, cell_size_mm apart, height(x_mm, y_mm)
@@ -117,10 +119,56 @@ inline MapLayer buildTiltedLayer(std::uint32_t grid_width, std::uint32_t grid_he
 /// put the origin in a pit with the slab reading as a ceiling.
 [[nodiscard]] inline GameMap flatFloor() { return flatGroundMap(); }
 
+/// \brief The x of `flatFloorWithWall`'s wall face, mm.
+inline constexpr double k_fixture_wall_face_x_mm = 5500.0;
+
+/// \brief `flatFloor` plus one map structure: a box 2 m thick and 6 m tall standing on the floor,
+///   its -x face at x = `k_fixture_wall_face_x_mm`, spanning y = [-9000, 9000] mm (past the map's
+///   own y extent).
+[[nodiscard]] inline GameMap flatFloorWithWall() {
+    GameMap map = flatFloor();
+    StructurePrimitive wall;
+    wall.kind = StructureKind::k_box;
+    wall.center_x_mm = k_fixture_wall_face_x_mm + 1000.0;
+    wall.center_y_mm = 0.0;
+    wall.center_z_mm = 3000.0;
+    wall.half_x_mm = 1000.0;
+    wall.half_y_mm = 9000.0;
+    wall.half_z_mm = 3000.0;
+    map.structures.push_back(wall);
+    return map;
+}
+
 /// \brief An 80 m x 80 m flat floor at z = 0 centred on the origin, for long fast runs.
 [[nodiscard]] inline GameMap wideFlatFloor() {
     constexpr std::uint32_t k_n = 41;
     constexpr double k_cell = 2000.0;
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
+    map.layers.push_back(
+        map_fixtures_detail::buildLayer(k_n, k_n, k_cell, [](double, double) { return 0.0; }));
+    buildRegionIndex(&map);
+    return map;
+}
+
+/// \brief A 160 m x 160 m flat floor at z = 0 centred on the origin (81 x 81 cells, 2000 mm
+///   apart), for marks tens of metres out.
+[[nodiscard]] inline GameMap vastFlatFloor() {
+    constexpr std::uint32_t k_n = 81;
+    constexpr double k_cell = 2000.0;
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
+    map.layers.push_back(
+        map_fixtures_detail::buildLayer(k_n, k_n, k_cell, [](double, double) { return 0.0; }));
+    buildRegionIndex(&map);
+    return map;
+}
+
+/// \brief A 2 km x 2 km flat floor at z = 0 centred on the origin (41 x 41 cells, 50 m apart),
+///   for marks hundreds of metres out.
+[[nodiscard]] inline GameMap kilometreFlatFloor() {
+    constexpr std::uint32_t k_n = 41;
+    constexpr double k_cell = 50'000.0;
     GameMap map;
     map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
     map.layers.push_back(
@@ -758,6 +806,66 @@ inline bool pointInPolygonClosed(Vec2 p, std::vector<RegionPoint> const& poly) {
         }
     }
     return true;
+}
+
+/// \brief The x of `sliceWarsValidMap`'s team 2 spawn zones by default (team 1's sit at the
+///   negative), mm: well clear of `k_flag_grab_radius_mm` (1500 mm) from either flag stand, so an
+///   ordinary respawn at an end slice never auto-grabs a flag, and clear of the protector turret's
+///   footprint (3000 mm from the stand toward that same spawn point).
+inline constexpr double k_slice_wars_fixture_spawn_x_mm = 5000.0;
+
+/// \brief A minimal 3-slice slice-wars-legal map on `flatFloor()` (x and y each span
+///   [-8000, 8000] mm). `zones[0]`/`[1]`/`[2]` are 2500 mm-radius capture circles named
+///   "zone0".."zone2", centered at y = -6000 / 0 / 6000 mm (x = 0): team 1's end, the front, team
+///   2's end. Team 1's flag stand sits at `zones[0]`'s center and team 2's at `zones[2]`'s (z = 0).
+///   Every zone has one linked 400 mm-radius spawn circle per team, at x = -`spawn_x_mm` (team 1)
+///   and +`spawn_x_mm` (team 2), the same y as its zone; `spawn_zones` is ordered [zone0/team1,
+///   zone0/team2, zone1/team1, zone1/team2, zone2/team1, zone2/team2].
+/// \pre `0 < spawn_x_mm <= 7600` (the spawn circles stay on the floor).
+/// \detail Satisfies every rule `sliceWarsLayoutError` checks.
+[[nodiscard]] inline GameMap sliceWarsValidMap(
+    double spawn_x_mm = k_slice_wars_fixture_spawn_x_mm) {
+    GameMap map = flatFloor();
+    double const rows_mm[3] = {-6000.0, 0.0, 6000.0};
+    for (std::size_t i = 0; i < 3; ++i) {
+        MapZone zone;
+        zone.kind = MapZoneKind::k_capture;
+        zone.footprint.shape = RegionShape::k_circle;
+        zone.footprint.center_x_mm = 0.0;
+        zone.footprint.center_y_mm = rows_mm[i];
+        zone.footprint.radius_mm = 2500.0;
+        zone.name = "zone" + std::to_string(i);
+        map.zones.push_back(zone);
+
+        SpawnZone team1;
+        team1.footprint.shape = RegionShape::k_circle;
+        team1.footprint.center_x_mm = -spawn_x_mm;
+        team1.footprint.center_y_mm = rows_mm[i];
+        team1.footprint.radius_mm = 400.0;
+        team1.team_id = 1;
+        team1.zone_index = static_cast<std::int32_t>(i);
+        map.spawn_zones.push_back(team1);
+
+        SpawnZone team2 = team1;
+        team2.footprint.center_x_mm = spawn_x_mm;
+        team2.team_id = 2;
+        map.spawn_zones.push_back(team2);
+    }
+
+    MapObjective stand1;
+    stand1.kind = ObjectiveKind::k_flag_stand;
+    stand1.team_id = 1;
+    stand1.x_mm = 0.0;
+    stand1.y_mm = rows_mm[0];
+    stand1.z_mm = 0.0;
+    map.objectives.push_back(stand1);
+
+    MapObjective stand2 = stand1;
+    stand2.team_id = 2;
+    stand2.y_mm = rows_mm[2];
+    map.objectives.push_back(stand2);
+
+    return map;
 }
 
 }  // namespace unbound

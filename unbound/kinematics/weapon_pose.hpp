@@ -154,13 +154,6 @@ inline AimBasis aimBasis(Vec3<double> const& aim_dir, Vec3<double> const& headin
 
 }  // namespace detail
 
-/// \brief The unit aim direction of `(yaw, pitch)` radians: `(cos p cos y, cos p sin y, sin p)` --
-///   the formula `render/camera3d.hpp`'s camera basis and the first-person camera use.
-[[nodiscard]] inline Vec3<double> aimDirFromYawPitch(double yaw_rad, double pitch_rad) {
-    double const cos_pitch = std::cos(pitch_rad);
-    return {cos_pitch * std::cos(yaw_rad), cos_pitch * std::sin(yaw_rad), std::sin(pitch_rad)};
-}
-
 /// \brief `aimDirFromYawPitch(yawFromQuantum(state.live.look.view_yaw),
 ///   pitchFromQuantum(state.live.look.view_pitch))` -- a remote agent's authoritative aim for every
 ///   presentation pose.

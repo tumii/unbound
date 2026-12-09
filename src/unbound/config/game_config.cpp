@@ -257,6 +257,19 @@ bool applyField(FieldSpec const& spec, std::string const& value, GameConfig* con
         spec);
 }
 
+// The warning for a value applyField refused: the key and the value, and for a bounded number
+// field its allowed range "[min, max]".
+std::string badValueNote(FieldSpec const& spec, std::string const& key, std::string const& value) {
+    std::ostringstream range;
+    if (auto const* int_field = std::get_if<IntField>(&spec)) {
+        range << ", allowed [" << int_field->min << ", " << int_field->max << "]";
+    } else if (auto const* double_field = std::get_if<DoubleField>(&spec)) {
+        range << ", allowed [" << double_field->min << ", " << double_field->max << "]";
+    }
+    return "config: bad value for '" + key + "' ('" + value + "'" + range.str() +
+           ") -- keeping the default";
+}
+
 std::string formatField(FieldSpec const& spec, GameConfig const& config) {
     return std::visit(
         [&](auto const& field) -> std::string {
@@ -442,8 +455,7 @@ GameConfig parseGameConfig(std::string const& text, std::vector<std::string>* wa
             continue;
         }
         if (!applyField(field->spec, value, &config)) {
-            warn(warnings,
-                 "config: bad value for '" + key + "' ('" + value + "') -- keeping the default");
+            warn(warnings, badValueNote(field->spec, key, value));
         }
     }
     return config;
@@ -554,8 +566,7 @@ DomainParseResult parseGameConfigDomain(ConfigSection section, std::string const
                 continue;
             }
             if (!applyField(field->spec, value, &result.config)) {
-                result.warnings.push_back("config: bad value for '" + key + "' ('" + value +
-                                          "') -- keeping the default");
+                result.warnings.push_back(badValueNote(field->spec, key, value));
             }
             exactly_set_keys.insert(key);
             continue;
@@ -586,8 +597,7 @@ DomainParseResult parseGameConfigDomain(ConfigSection section, std::string const
             continue;
         }
         if (!applyField(field->spec, value, &result.config)) {
-            result.warnings.push_back("config: bad value for '" + original_key + "' ('" + value +
-                                      "') -- keeping the default");
+            result.warnings.push_back(badValueNote(field->spec, original_key, value));
         }
     }
     return result;
@@ -662,6 +672,112 @@ std::vector<std::string> discoverCrosshairNames(std::string const& dir) {
         }
     }
     return std::vector<std::string>(names.begin(), names.end());
+}
+
+std::string_view tutorialLoadoutsFileText() {
+    static std::string const k_text =
+        "# unbound newcomer loadouts -- a fresh player set starts with these; edited by hand or "
+        "via the browser config UI.\n"
+        "loadout_1_name = Light\n"
+        "loadout_1_suit = light\n"
+        "loadout_1_melee = sword\n"
+        "loadout_1_weapon_1 = revolver\n"
+        "loadout_1_weapon_2 = disc_launcher_s\n"
+        "loadout_1_weapon_3 = none\n"
+        "loadout_1_weapon_4 = none\n"
+        "loadout_1_grenade_chassis = bouncy\n"
+        "loadout_1_grenade_payload = explosive\n"
+        "loadout_1_arm_item = grenade\n"
+        "loadout_1_arm_weapon = none\n"
+        "loadout_2_name = Medium\n"
+        "loadout_2_suit = medium\n"
+        "loadout_2_melee = sword\n"
+        "loadout_2_weapon_1 = revolver\n"
+        "loadout_2_weapon_2 = chaingun_s\n"
+        "loadout_2_weapon_3 = disc_launcher_m\n"
+        "loadout_2_weapon_4 = none\n"
+        "loadout_2_grenade_chassis = bouncy\n"
+        "loadout_2_grenade_payload = explosive\n"
+        "loadout_2_arm_item = grenade\n"
+        "loadout_2_arm_weapon = none\n"
+        "loadout_3_name = Heavy\n"
+        "loadout_3_suit = heavy\n"
+        "loadout_3_melee = sword\n"
+        "loadout_3_weapon_1 = shotgun\n"
+        "loadout_3_weapon_2 = chaingun_s\n"
+        "loadout_3_weapon_3 = disc_launcher_m\n"
+        "loadout_3_weapon_4 = mortar\n"
+        "loadout_3_grenade_chassis = bouncy\n"
+        "loadout_3_grenade_payload = explosive\n"
+        "loadout_3_arm_item = grenade\n"
+        "loadout_3_arm_weapon = none\n"
+        "loadout_4_name = Loadout4\n"
+        "loadout_4_suit = light\n"
+        "loadout_4_melee = sword\n"
+        "loadout_4_weapon_1 = revolver\n"
+        "loadout_4_weapon_2 = disc_launcher_s\n"
+        "loadout_4_weapon_3 = none\n"
+        "loadout_4_weapon_4 = none\n"
+        "loadout_4_grenade_chassis = bouncy\n"
+        "loadout_4_grenade_payload = explosive\n"
+        "loadout_4_arm_item = grenade\n"
+        "loadout_4_arm_weapon = none\n"
+        "loadout_5_name = Loadout5\n"
+        "loadout_5_suit = medium\n"
+        "loadout_5_melee = sword\n"
+        "loadout_5_weapon_1 = revolver\n"
+        "loadout_5_weapon_2 = chaingun_s\n"
+        "loadout_5_weapon_3 = disc_launcher_m\n"
+        "loadout_5_weapon_4 = none\n"
+        "loadout_5_grenade_chassis = bouncy\n"
+        "loadout_5_grenade_payload = explosive\n"
+        "loadout_5_arm_item = grenade\n"
+        "loadout_5_arm_weapon = none\n"
+        "loadout_6_name = Loadout6\n"
+        "loadout_6_suit = heavy\n"
+        "loadout_6_melee = sword\n"
+        "loadout_6_weapon_1 = shotgun\n"
+        "loadout_6_weapon_2 = chaingun_s\n"
+        "loadout_6_weapon_3 = disc_launcher_m\n"
+        "loadout_6_weapon_4 = mortar\n"
+        "loadout_6_grenade_chassis = bouncy\n"
+        "loadout_6_grenade_payload = explosive\n"
+        "loadout_6_arm_item = grenade\n"
+        "loadout_6_arm_weapon = none\n"
+        "loadout_7_name = Loadout7\n"
+        "loadout_7_suit = light\n"
+        "loadout_7_melee = sword\n"
+        "loadout_7_weapon_1 = revolver\n"
+        "loadout_7_weapon_2 = disc_launcher_s\n"
+        "loadout_7_weapon_3 = none\n"
+        "loadout_7_weapon_4 = none\n"
+        "loadout_7_grenade_chassis = bouncy\n"
+        "loadout_7_grenade_payload = explosive\n"
+        "loadout_7_arm_item = grenade\n"
+        "loadout_7_arm_weapon = none\n"
+        "loadout_8_name = Loadout8\n"
+        "loadout_8_suit = medium\n"
+        "loadout_8_melee = sword\n"
+        "loadout_8_weapon_1 = revolver\n"
+        "loadout_8_weapon_2 = chaingun_s\n"
+        "loadout_8_weapon_3 = disc_launcher_m\n"
+        "loadout_8_weapon_4 = none\n"
+        "loadout_8_grenade_chassis = bouncy\n"
+        "loadout_8_grenade_payload = explosive\n"
+        "loadout_8_arm_item = grenade\n"
+        "loadout_8_arm_weapon = none\n"
+        "loadout_9_name = Loadout9\n"
+        "loadout_9_suit = heavy\n"
+        "loadout_9_melee = sword\n"
+        "loadout_9_weapon_1 = shotgun\n"
+        "loadout_9_weapon_2 = chaingun_s\n"
+        "loadout_9_weapon_3 = disc_launcher_m\n"
+        "loadout_9_weapon_4 = mortar\n"
+        "loadout_9_grenade_chassis = bouncy\n"
+        "loadout_9_grenade_payload = explosive\n"
+        "loadout_9_arm_item = grenade\n"
+        "loadout_9_arm_weapon = none\n";
+    return k_text;
 }
 
 std::string_view defaultCrosshairFileText() {
@@ -836,6 +952,22 @@ std::map<ConfigSection, std::string> readActiveSelection(std::string const& dir)
     return selection;
 }
 
+namespace {
+
+// Writes the shipped files every new config dir holds besides its domain files:
+// default.crosshair.cfg and tutorial.loadouts.cfg.
+void seedShippedFiles(std::string const& dir) {
+    std::ofstream crosshair_file(dir + "/" + crosshairFileName("default"), std::ios::trunc);
+    crosshair_file << defaultCrosshairFileText();
+    std::ofstream tutorial_file(
+        dir + "/" +
+            domainFileName(std::string(k_tutorial_loadouts_name), ConfigSection::k_loadouts),
+        std::ios::trunc);
+    tutorial_file << tutorialLoadoutsFileText();
+}
+
+}  // namespace
+
 std::string ensureConfigDir(std::string const& dir, std::string const& legacy_cfg_path) {
     namespace fs = std::filesystem;
     std::error_code ec;
@@ -853,10 +985,7 @@ std::string ensureConfigDir(std::string const& dir, std::string const& legacy_cf
         writeActiveSelection(dir, selection);
         std::string const backup_path = legacy_cfg_path + ".migrated-backup";
         fs::rename(legacy_cfg_path, backup_path, ec);
-        {
-            std::ofstream crosshair_file(dir + "/" + crosshairFileName("default"), std::ios::trunc);
-            crosshair_file << defaultCrosshairFileText();
-        }
+        seedShippedFiles(dir);
         return "migrated legacy '" + legacy_cfg_path + "' into '" + dir + "' (backup: '" +
                backup_path + "')";
     }
@@ -867,10 +996,7 @@ std::string ensureConfigDir(std::string const& dir, std::string const& legacy_cf
         std::ofstream file(dir + "/" + domainFileName("default", domain), std::ios::trunc);
         file << serializeGameConfigDomain(domain, defaults);
     }
-    {
-        std::ofstream crosshair_file(dir + "/" + crosshairFileName("default"), std::ios::trunc);
-        crosshair_file << defaultCrosshairFileText();
-    }
+    seedShippedFiles(dir);
     return "seeded default configs in '" + dir + "'";
 }
 
@@ -952,20 +1078,32 @@ GameConfig loadGameConfigFromDomains(std::string const& dir, std::vector<std::st
     return config;
 }
 
+std::optional<std::string> readConfigDomainFile(std::string const& dir, std::string const& name,
+                                                ConfigSection domain) {
+    std::ifstream file(dir + "/" + domainFileName(name, domain));
+    if (!file) {
+        if (name == k_tutorial_loadouts_name && domain == ConfigSection::k_loadouts) {
+            return std::string(tutorialLoadoutsFileText());
+        }
+        return std::nullopt;
+    }
+    std::ostringstream contents;
+    contents << file.rdbuf();
+    return contents.str();
+}
+
 GameConfig loadGameConfigNamedSet(std::string const& dir, std::string const& name,
                                   std::vector<std::string>* warnings) {
     GameConfig config;
     for (ConfigSection const domain : allConfigSections()) {
-        std::string const path = dir + "/" + domainFileName(name, domain);
-        std::ifstream file(path);
-        if (!file) {
-            warn(warnings, "config: '" + path + "' not found -- using schema defaults for '" +
+        std::optional<std::string> const text = readConfigDomainFile(dir, name, domain);
+        if (!text) {
+            warn(warnings, "config: '" + dir + "/" + domainFileName(name, domain) +
+                               "' not found -- using schema defaults for '" +
                                std::string(configSectionName(domain)) + "'");
             continue;
         }
-        std::ostringstream contents;
-        contents << file.rdbuf();
-        DomainParseResult result = parseGameConfigDomain(domain, contents.str(), config);
+        DomainParseResult result = parseGameConfigDomain(domain, *text, config);
         for (std::string& w : result.warnings) warn(warnings, std::move(w));
         for (std::string& e : result.errors) warn(warnings, std::move(e));
         config = std::move(result.config);
@@ -979,6 +1117,11 @@ GameConfig loadGameConfigNamedSet(std::string const& dir, std::string const& nam
 
 bool isProtectedConfigName(std::string_view name) { return name == k_protected_config_name; }
 
+bool isReadOnlyConfigFile(std::string_view name, ConfigSection domain) {
+    return isProtectedConfigName(name) ||
+           (name == k_tutorial_loadouts_name && domain == ConfigSection::k_loadouts);
+}
+
 bool domainDiffers(ConfigSection domain, GameConfig const& a, GameConfig const& b) {
     return serializeGameConfigDomain(domain, a) != serializeGameConfigDomain(domain, b);
 }
@@ -991,6 +1134,7 @@ int ensureNamedConfigFiles(std::string const& dir, std::string const& name) {
     source.player_uid = generatePlayerUid();
     int written = 0;
     for (ConfigSection const domain : allConfigSections()) {
+        if (isReadOnlyConfigFile(name, domain)) continue;
         std::string const path = dir + "/" + domainFileName(name, domain);
         if (std::filesystem::exists(path, ec)) continue;
         std::ofstream out(path, std::ios::trunc);

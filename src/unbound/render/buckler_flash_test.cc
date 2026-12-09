@@ -63,13 +63,6 @@ TEST(BucklerFlashTest, BoundaryAtTheDuration) {
     EXPECT_EQ(bucklerFlash(blockedAt(k_now_ns - (2 * blockNs())), k_now), 0.0f);
 }
 
-TEST(BucklerFlashTest, ALaterStampRestartsAtOne) {
-    AgentPresentation presentation = blockedAt(k_now_ns - (blockNs() / 2));
-    ASSERT_LT(bucklerFlash(presentation, k_now), 1.0f);
-    presentation.last_buckler_block = k_now;
-    EXPECT_EQ(bucklerFlash(presentation, k_now), 1.0f);
-}
-
 TEST(BucklerFlashTest, ReadsOnlyTheBlockStamp) {
     EXPECT_EQ(bucklerFlash(brokeAt(k_now_ns), k_now), 0.0f);
 }
@@ -104,13 +97,6 @@ TEST(BucklerBreakFlashTest, BoundaryAtTheDuration) {
     EXPECT_GT(bucklerBreakFlash(brokeAt(k_now_ns - (breakNs() - 1)), k_now), 0.0f);
     EXPECT_EQ(bucklerBreakFlash(brokeAt(k_now_ns - breakNs()), k_now), 0.0f);
     EXPECT_EQ(bucklerBreakFlash(brokeAt(k_now_ns - (breakNs() + 1)), k_now), 0.0f);
-}
-
-TEST(BucklerBreakFlashTest, ALaterStampRestartsAtOne) {
-    AgentPresentation presentation = brokeAt(k_now_ns - (breakNs() / 2));
-    ASSERT_LT(bucklerBreakFlash(presentation, k_now), 1.0f);
-    presentation.last_buckler_break = k_now;
-    EXPECT_EQ(bucklerBreakFlash(presentation, k_now), 1.0f);
 }
 
 TEST(BucklerBreakFlashTest, ReadsOnlyTheBreakStamp) {

@@ -87,7 +87,6 @@ PlayerInputState KeyMapper::map(ActionLevels const& levels, EgoContext const& eg
     liftRearmBlock(face, engage_rose);
     if (settings.attach_mode == AttachMode::k_toggle) {
         if (engage_rose) m_attach_toggled = !m_attach_toggled;
-        if (ego.has_body && lock_lost) m_attach_toggled = false;
     }
     if (lock_lost || jump_off) {
         setRearmBlock(face);
@@ -220,7 +219,6 @@ std::optional<KeyMapper::FaceDir> KeyMapper::horizontalFaceDir(EgoContext const&
     return FaceDir{ego.facing_face_normal->x / horizontal, ego.facing_face_normal->y / horizontal};
 }
 
-// ISSUE 26-10-27-08 Attach flow leftovers: test strength, toggle guard, attach-key re-arm
 void KeyMapper::setRearmBlock(std::optional<FaceDir> const& face) {
     m_rearm_block = true;
     m_rearm_face = face.has_value() ? face : m_last_face;

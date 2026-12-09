@@ -89,10 +89,27 @@ class AdLayoutTest(unittest.TestCase):
             self.assertNear(widest, ad.BODY_MAX_SHARE * width)
 
     def test_wide_signature_also_shrinks_the_body(self):
-        short = ad.ad_layout(HEADING, ["a"], "", 1920, 1080)
-        wide = ad.ad_layout(HEADING, ["a"], LINES[0], 1920, 1080)
+        line, signature = LINES[1], LINES[0]
+        short = ad.ad_layout(HEADING, [line], "", 1920, 1080)
+        wide = ad.ad_layout(HEADING, [line], signature, 1920, 1080)
         self.assertLess(wide["body_scale"], short["body_scale"])
+        self.assertGreater(visible(wide["signature"]), max(visible(x) for x in wide["lines"]))
         self.assertNear(visible(wide["signature"]), ad.BODY_MAX_SHARE * 1920)
+        self.assertGreaterEqual(wide["signature"]["left"], 0.0)
+
+    def test_a_signature_reaching_left_of_the_frame_is_an_error(self):
+        self.assertRegex(
+            self.error(HEADING, ["a"], LINES[0], 1920, 1080),
+            r"^signature's left edge is at -\d+ px, left of the frame$",
+        )
+
+    def test_a_stack_taller_than_the_frame_is_an_error(self):
+        for signature in ("", SIGNATURE):
+            with self.subTest(signature=signature):
+                self.assertRegex(
+                    self.error(HEADING, ["stay tuned."] * 40, signature, 1920, 1080),
+                    r"^card is \d+ px tall, more than the frame's 1080 px$",
+                )
 
     def test_heading_is_drawn_at_scale(self):
         lay = ad.ad_layout(HEADING, ["stay tuned."], "", 1920, 1080)

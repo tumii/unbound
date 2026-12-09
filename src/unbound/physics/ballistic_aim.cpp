@@ -14,6 +14,7 @@
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/tuning.hpp"
+#include "unbound/kinematics/weapon.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/kinematics/wrist_laser.hpp"
 
@@ -181,9 +182,7 @@ bool ballisticAimApplies(PlayerState const& author, std::uint8_t slot,
         weapon::WeaponCategoryType::k_large) {
         return false;
     }
-    weapon::WeaponType const weapon = author.spawn.loadout.weapons[slot];
-    if (launchSpeedMmPerSecond(weapon) <= 0.0) return false;
-    return weapon::describe(weapon::projectile(weapon)).affected_by_gravity;
+    return hasBallisticAim(author.spawn.loadout.weapons[slot]);
 }
 
 std::optional<Vec3Point<ExactLength>> ballisticMark(std::span<PlayerState const> agents,

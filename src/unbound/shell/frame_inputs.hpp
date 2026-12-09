@@ -178,21 +178,27 @@ struct CameraTrack;  // shell/camera_track.hpp
 using KnowledgeFor =
     std::function<TeamKnowledge const*(std::optional<std::uint64_t> knowledge_pov)>;
 
+/// \brief Which live game session this process runs.
+enum class ShellNetMode : std::uint8_t {
+    k_none,           ///< no live session (a replay or a model shot)
+    k_local,          ///< the in-process local session (no network)
+    k_listen_host,    ///< this process hosts the networked session
+    k_joined_client,  ///< this process joined a session hosted elsewhere
+};
+
 /// \brief Launch-time constants the frame logic reads, built once by the app before the frame loop.
 struct ShellSession {
-    bool local_play = false;              ///< the in-process local session (no network)
-    bool listen_host = false;             ///< this process hosts the networked session
-    bool joined_client = false;           ///< this process joined a session hosted elsewhere
-    bool replay_mode = false;             ///< playing back a replay file
-    bool tutorial_active = false;         ///< the tutorial course runs
-    bool killcam_possible = false;        ///< a host or client session with kill_cam on
-    bool host_session_unclamped = false;  ///< the served session has a free heading
-    std::int64_t replay_start_ns = 0;     ///< the replay file's first recording time
-    std::int64_t replay_end_ns = 0;       ///< the replay file's last recording time
-    CameraPose free_camera_start_pose;    ///< where the free spectator and fly cameras start
-    bool can_hot_swap = false;            ///< this build links both render backends
-    std::string config_dir;               ///< the config directory (the hud and crosshair files)
-    Vec3d ego_start_mm{};                 ///< the placeholder body's feet before any spawn (mm)
+    ShellNetMode net_mode = ShellNetMode::k_none;  ///< the live session this process runs
+    bool replay_mode = false;                      ///< playing back a replay file
+    bool tutorial_active = false;                  ///< the tutorial course runs
+    bool killcam_possible = false;                 ///< a host or client session with kill_cam on
+    bool host_session_unclamped = false;           ///< the served session has a free heading
+    std::int64_t replay_start_ns = 0;              ///< the replay file's first recording time
+    std::int64_t replay_end_ns = 0;                ///< the replay file's last recording time
+    CameraPose free_camera_start_pose;  ///< where the free spectator and fly cameras start
+    bool can_hot_swap = false;          ///< this build links both render backends
+    std::string config_dir;             ///< the config directory (the hud and crosshair files)
+    Vec3d ego_start_mm{};               ///< the placeholder body's feet before any spawn (mm)
     /// A replay's start camera follows its recorded viewer in third person instead of first.
     bool replay_follow_third = false;
     /// In a replay with active playback (`view.replay_playback.active`), the authored camera track

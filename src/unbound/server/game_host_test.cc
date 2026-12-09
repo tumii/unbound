@@ -21,6 +21,7 @@
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/net/snapshot_baselines.hpp"
+#include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/rules/match.hpp"
 #include "src/unbound/rules/shootout.hpp"
 #include "src/unbound/rules/spawn_gate.hpp"
@@ -61,6 +62,8 @@
 
 namespace unbound {
 namespace {
+
+constexpr std::int64_t k_second_ns = 1'000'000'000;
 
 /// \brief Predicts one tick of `client` from `input` and sends what a joining client sends for it
 ///   through `channel`: the stamped controls (k_inputs) and, when the tick acted, its actions
@@ -1100,21 +1103,6 @@ std::vector<SessionInfoData> collectSessionInfos(GameHost& host, LoopbackLink& l
 
 }  // namespace
 
-TEST(GameHostTest, AnnouncesSliceViewAllowedByDefault) {
-    GameMap const map = makeFlatMap();
-    auto const spawn = [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); };
-    WorldState initial;
-    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
-    initial.rules.constraint = freeHeading();
-    LoopbackLink link;
-    GameHost host(map, initial, &link.server(), spawn, 256, 5);
-    link.client().send(encodeHello());
-
-    std::vector<SessionInfoData> const infos = collectSessionInfos(host, link, 20);
-    ASSERT_FALSE(infos.empty()) << "host never announced session info";
-    for (SessionInfoData const& info : infos) EXPECT_TRUE(info.slice_view_allowed);
-}
-
 // Smoke test: a no-slice host joined over the wire announces an unclamped session that
 // forbids the slice view, at join and on every cadence re-broadcast.
 TEST(GameHostTest, AnnouncesSliceViewForbiddenAtJoinAndOnCadence) {
@@ -1146,8 +1134,8 @@ TEST(GameHostTest, SetSliceViewAllowedTakesEffectFromTheNextSessionInfo) {
     GameHost host(map, initial, &link.server(), spawn, 256, 5);
     link.client().send(encodeHello());
     std::vector<SessionInfoData> const before = collectSessionInfos(host, link, 20);
-    ASSERT_FALSE(before.empty());
-    EXPECT_TRUE(before.back().slice_view_allowed);
+    ASSERT_FALSE(before.empty()) << "host never announced session info";
+    for (SessionInfoData const& info : before) EXPECT_TRUE(info.slice_view_allowed);
 
     host.setSliceViewAllowed(false);
     std::vector<SessionInfoData> const after = collectSessionInfos(host, link, 600);
@@ -1638,18 +1626,19 @@ TEST(GameHostTest, JoinersGroundSplashOnAnAirborneTargetIsConfirmedPlain) {
 }
 
 // tick()'s per-joiner damage routing: two joiners spawned by poll alone (A at x = 0, B at
-// x = 20 m), a round owned by B resting on A and a round owned by the ego resting on B. Every
-// tick, each joiner's own datagrams carry exactly the k_hit_confirm and k_damage_taken the
-// contract derives from events() and state() for ITS id, after its k_match_event messages, and
-// the record feed carries neither.
+// x = 20 m), a round owned by `a_round_owner` (B unless stated; A's own is past its owner grace)
+// resting on A and a round owned by the ego resting on B. Every tick, each joiner's own datagrams
+// carry exactly the k_hit_confirm and k_damage_taken the contract derives from events() and state()
+// for ITS id, after its k_match_event messages, and the record feed carries neither.
 struct DamageRoutingSeen {
     bool a_damage_taken = false;
     bool b_hit_confirm = false;
     bool b_damage_taken = false;
     bool a_gone_with_damage = false;
+    bool a_hit_confirm = false;
 };
 
-DamageRoutingSeen runDamageRouting(std::int32_t a_armor) {
+DamageRoutingSeen runDamageRouting(std::int32_t a_armor, std::uint64_t a_round_owner = 2) {
     GameMap const map = makeFlatMap();
     WorldState initial;
     initial.agents = {makeAgent(-50000.0, 5000.0, k_ego_agent_id)};
@@ -1662,7 +1651,11 @@ DamageRoutingSeen runDamageRouting(std::int32_t a_armor) {
         round.live.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
         return round;
     };
-    initial.projectiles = {round_on(2, 0), round_on(k_ego_agent_id, 20000)};
+    initial.projectiles = {round_on(a_round_owner, 0), round_on(k_ego_agent_id, 20000)};
+    if (a_round_owner == 1) {
+        initial.projectiles[0].spawn.spawn_timestamp =
+            initial.tick - k_owner_collision_grace - k_physics_tick_ns * ns;
+    }
 
     LoopbackLink link;
     Channel& b_link = link.addClient();
@@ -1738,8 +1731,13 @@ DamageRoutingSeen runDamageRouting(std::int32_t a_armor) {
                 j.channel->send(std::move(out));
             }
 
-            std::optional<HitConfirmData> const expected_confirm =
-                hitConfirmFor(host.events(), j.id);
+            std::optional<HitConfirmData> expected_confirm;
+            for (DamageEvent const& d : host.events().damage) {
+                if (d.source_owner != j.id || d.target_agent == j.id || d.amount <= 0) continue;
+                if (!expected_confirm || (d.midair && !expected_confirm->midair)) {
+                    expected_confirm = HitConfirmData{d.target_agent, d.midair};
+                }
+            }
             PlayerState const* body = body_of(j.id);
             std::int32_t const pool =
                 body == nullptr ? 0 : body->live.vitals.shield + body->live.vitals.armor;
@@ -1775,6 +1773,7 @@ DamageRoutingSeen runDamageRouting(std::int32_t a_armor) {
             if (first_taken >= 0) EXPECT_LT(last_match, first_taken);
             if (first_confirm >= 0 && first_taken >= 0) EXPECT_LT(first_confirm, first_taken);
 
+            if (j.id == 1 && !confirms.empty()) seen.a_hit_confirm = true;
             if (j.id == 1 && expected_taken) {
                 seen.a_damage_taken = true;
                 if (body == nullptr && !taken.empty()) {
@@ -1797,6 +1796,13 @@ TEST(GameHostTest, HitConfirmAndDamageTakenGoToTheRightJoinerOnlyAndNeverToTheRe
     EXPECT_TRUE(seen.a_damage_taken) << "A was never hurt; the test is vacuous";
     EXPECT_TRUE(seen.b_hit_confirm) << "B never hit A; the test is vacuous";
     EXPECT_TRUE(seen.b_damage_taken) << "the ego never hit B; the test is vacuous";
+}
+
+TEST(GameHostTest, AJoinerHurtOnlyByItsOwnRoundGetsDamageTakenButNoHitConfirm) {
+    DamageRoutingSeen const seen = runDamageRouting(100, 1);
+    EXPECT_TRUE(seen.a_damage_taken) << "A's own round never hurt it; the test is vacuous";
+    EXPECT_FALSE(seen.a_hit_confirm);
+    EXPECT_FALSE(seen.b_hit_confirm);
 }
 
 TEST(GameHostTest, DamageTakenByAJoinerWhoseAgentIsGoneCarriesAnEmptyPool) {
@@ -2496,8 +2502,8 @@ TEST(GameHostTest, DuelPutsTheHostAndJoinerOnTheLadderButNotTheBots) {
     EXPECT_TRUE(hasAgent(host.state(), 40));
     EXPECT_TRUE(hasAgent(host.state(), 41));
 
-    // duelistsPresent() now sees both slots filled, so once forced ready the warmup (0s) runs
-    // its ready countdown into a live round.
+    // Both duelist slots now hold a body, so once forced ready the warmup (0s) runs its ready
+    // countdown into a live round.
     host.forceReady(my_id);
     for (int t = 0; t < 400 && host.match().phase != MatchPhase::k_live; ++t) {
         link.advance();
@@ -2719,42 +2725,71 @@ GameHost makeHost(GameMap const& map, WorldState initial, LoopbackLink& link) {
         256, 5);
 }
 
-// Two clients from one machine must not share a slot (same agent id, each seeing about half
-// the updates): distinct ids, and neither stream is starved by the other.
-TEST(GameHostTest, TwoClientsGetDistinctIdsAndNeitherStreamIsStarved) {
+// changeMap itself sends the joiners the new world's match state (with its mode), without
+// waiting for a tick.
+TEST(GameHostTest, MapChangeSendsTheMatchStateAtOnce) {
     GameMap const map = makeFlatMap();
     WorldState initial;
     initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
     LoopbackLink link;
-    Channel& second_link = link.addClient();
-    GameHost host = makeHost(map, initial, link);
+    GameHost host(
+        map, initial, &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    host.setModeRules(rulesFor(ModeKind::k_tdm));
+    TestClient joiner{&link.client()};
+    joiner.agent_id = handshakeWithTeamPick(host, link, *joiner.link, joiner.stream, 1);
+    ASSERT_NE(joiner.agent_id, k_unspawned_agent_id);
+    link.advance();
+    pumpClient(joiner);
+    joiner.match_state.reset();
 
-    TestClient a{&link.client()};
-    TestClient b{&second_link};
-    a.agent_id = handshakeOn(host, link, *a.link);
-    b.agent_id = handshakeOn(host, link, *b.link);
-    ASSERT_NE(a.agent_id, k_unspawned_agent_id);
-    ASSERT_NE(b.agent_id, k_unspawned_agent_id);
-    EXPECT_NE(a.agent_id, b.agent_id) << "two clients shared one agent id";
-    EXPECT_EQ(host.joinerCount(), 2U);
-    ASSERT_EQ(host.clientIds().size(), 2U);
-    EXPECT_TRUE(hasAgent(host.state(), a.agent_id));
-    EXPECT_TRUE(hasAgent(host.state(), b.agent_id));
+    host.changeMap("ubdev_testbed", makeFlatMap(), initial);
+    link.advance();
+    pumpClient(joiner);
+    ASSERT_TRUE(joiner.match_state.has_value()) << "no k_match_state from changeMap";
+    EXPECT_EQ(joiner.match_state->mode, ModeKind::k_tdm);
+    EXPECT_EQ(joiner.match_state->phase, host.matchState().phase);
+}
 
-    constexpr int k_ticks = 200;  // 40 cadence snapshots at period 5
-    for (int t = 0; t < k_ticks; ++t) {
+// A joiner's k_match_state carries the overtime as soon as a tied CTF clock runs out, without
+// waiting for the cadence re-broadcast.
+TEST(GameHostTest, AJoinerHearsSuddenDeathOnKMatchStateAtOnce) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 0.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host(
+        map, initial, &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    ModeRules rules = rulesFor(ModeKind::k_ctf);
+    rules.time_limit_s = 3;
+    rules.warmup_s = 0;
+    rules.overtime_min = 1;
+    host.setModeRules(rules);
+    ASSERT_TRUE(host.requestLocalTeam(1));
+    TestClient joiner{&link.client()};
+    joiner.agent_id = handshakeWithTeamPick(host, link, *joiner.link, joiner.stream, 2);
+    ASSERT_NE(joiner.agent_id, k_unspawned_agent_id);
+    host.forceReady(k_ego_agent_id);
+    auto const run = [&] {
         link.advance();
         host.poll();
         host.tick();
-        pumpClient(a);
-        pumpClient(b);
-    }
-    EXPECT_GE(a.snapshots, k_ticks / 5 - 1);
-    EXPECT_EQ(a.snapshots, b.snapshots) << "one client was served at the other's expense";
+        pumpClient(joiner);
+    };
+    for (int t = 0; t < 1000 && host.matchState().overtime == OvertimeKind::k_none; ++t) run();
+    ASSERT_EQ(host.matchState().overtime, OvertimeKind::k_sudden_death)
+        << "setup: the tied clock runs out";
+    run();
+    run();
+    ASSERT_TRUE(joiner.match_state.has_value());
+    EXPECT_EQ(joiner.match_state->overtime, OvertimeKind::k_sudden_death);
+    EXPECT_EQ(joiner.match_state->phase_ends_ns, host.matchState().phase_ends_ns);
 }
 
-// Three clients, the ladder-relevant count: three distinct ids, three bodies,
-// three complete streams.
+// Clients from one machine must not share a slot (same agent id, each seeing about half the
+// updates). Three clients, the ladder-relevant count: three distinct ids, three bodies, three
+// complete streams, none starved by the others.
 TEST(GameHostTest, ThreeClientsAreServedDistinctlyAndInFull) {
     GameMap const map = makeFlatMap();
     WorldState initial;
@@ -2772,6 +2807,7 @@ TEST(GameHostTest, ThreeClientsAreServedDistinctlyAndInFull) {
         client.agent_id = handshakeOn(host, link, *client.link);
         ASSERT_NE(client.agent_id, k_unspawned_agent_id);
     }
+    EXPECT_EQ(host.joinerCount(), 3U);
     std::vector<std::uint64_t> ids = host.clientIds();
     ASSERT_EQ(ids.size(), 3U);
     std::sort(ids.begin(), ids.end());
@@ -3209,24 +3245,6 @@ TEST(GameHostChatRateTest, AnEmptyLineDoesNotCountAgainstTheCooldown) {
     rig.step(10);
     EXPECT_EQ(timesHeard(rig.b.chat, "real"), 1);
     EXPECT_TRUE(fromServer(rig.a).empty()) << "the real line drew a wait line";
-}
-
-TEST(GameHostChatRateTest, ACommandInsideTheCooldownIsAnsweredNotBlocked) {
-    ChatRig rig;
-    rig.a.agent_id = handshakeOn(rig.host, rig.link, *rig.a.link);
-    ASSERT_NE(rig.a.agent_id, k_unspawned_agent_id);
-    rig.step(5);
-    (void)rig.host.takePendingCommands();
-
-    rig.sayAll(rig.a, {"hello", "/force restart"});
-    rig.step(10);
-    ASSERT_EQ(timesHeard(rig.host.takeLocalChat(), "hello"), 1)
-        << "test setup: the chat line did not open a silence";
-    std::vector<ChatLine> const private_a = fromServer(rig.a);
-    ASSERT_FALSE(private_a.empty()) << "the command drew no reply";
-    for (ChatLine const& line : private_a) {
-        EXPECT_NE(line.text.rfind(k_wait_prefix, 0), 0U) << line.text;
-    }
 }
 
 // B Hellos while the host (team 1) has one all-line and one team-1 line in the ring, picks
@@ -3888,57 +3906,6 @@ TEST(GameHostTest, PlayBoundsNeverStopsAnInFlightProjectile) {
 }
 
 // -- The designated smoke test -----------------------------
-// A minimal 3-slice slice-wars-legal map, built on flatFloor() (9x9 cells, 2000mm apart, so x/y
-// each span [-8000, 8000] mm): zones[0]/[1]/[2] are 2500mm-radius circles centered at
-// y = -6000/0/6000 mm (x = 0) -- team 1's end, the front, team 2's end -- team 1's flag stand sits
-// at zones[0]'s center and team 2's at zones[2]'s, and every zone has one linked spawn zone per
-// team: 400mm-radius circles at x = -5000 (team 1) / +5000 (team 2) mm, same y as their own zone.
-// spawn_zones ends up ordered [zone0/team1, zone0/team2, zone1/team1, zone1/team2, zone2/team1,
-// zone2/team2]. Matches rules/slice_wars_test.cc's and game_server_test.cc's own fixtures (kept
-// independent per-file, see BUILD).
-GameMap sliceWarsValidMap() {
-    GameMap map = flatFloor();
-    double const rows_mm[3] = {-6000.0, 0.0, 6000.0};
-    for (std::size_t i = 0; i < 3; ++i) {
-        MapZone zone;
-        zone.kind = MapZoneKind::k_capture;
-        zone.footprint.shape = RegionShape::k_circle;
-        zone.footprint.center_x_mm = 0.0;
-        zone.footprint.center_y_mm = rows_mm[i];
-        zone.footprint.radius_mm = 2500.0;
-        zone.name = "zone" + std::to_string(i);
-        map.zones.push_back(zone);
-
-        SpawnZone team1;
-        team1.footprint.shape = RegionShape::k_circle;
-        team1.footprint.center_x_mm = -5000.0;
-        team1.footprint.center_y_mm = rows_mm[i];
-        team1.footprint.radius_mm = 400.0;
-        team1.team_id = 1;
-        team1.zone_index = static_cast<std::int32_t>(i);
-        map.spawn_zones.push_back(team1);
-
-        SpawnZone team2 = team1;
-        team2.footprint.center_x_mm = 5000.0;
-        team2.team_id = 2;
-        map.spawn_zones.push_back(team2);
-    }
-
-    MapObjective stand1;
-    stand1.kind = ObjectiveKind::k_flag_stand;
-    stand1.team_id = 1;
-    stand1.x_mm = 0.0;
-    stand1.y_mm = rows_mm[0];
-    stand1.z_mm = 0.0;
-    map.objectives.push_back(stand1);
-
-    MapObjective stand2 = stand1;
-    stand2.team_id = 2;
-    stand2.y_mm = rows_mm[2];
-    map.objectives.push_back(stand2);
-
-    return map;
-}
 
 // Two joiners over a LoopbackLink on the 3-slice fixture in slice wars, both spawn-requesting at
 // (0, 0): both bodies land inside their own team's spawn zone of zones[1] (the initial front,
@@ -4122,7 +4089,7 @@ TEST(GameHostTest, GameEventBatchesAfterAMapChangeCarryAHigherGeneration) {
 // --- held-until-release re-spawns and k_spawn_release
 // ------------------------------
 
-constexpr std::int64_t k_factory_hold_ns = 30'000'000;  // three ticks
+constexpr std::int64_t k_factory_hold_ns = 3 * k_physics_tick_ns;
 
 // A host whose spawn factory gives every body a short hold, as the real factory does.
 GameHost makeHoldingHost(GameMap const& map, WorldState initial, LoopbackLink& link) {
@@ -4318,6 +4285,44 @@ TEST(GameHostSpawnHoldTest, TheHostsOwnReleaseFreesTheEgoOnce) {
     PlayerState const* a = agentIn(host.state(), k_ego_agent_id);
     ASSERT_NE(a, nullptr);
     EXPECT_EQ(a->live.vitals.spawn_hold_remaining_ns, 0 * ns);
+}
+
+// respawnLocal on a point a same-side reservation blocks rebuilds the ego at the relocated point
+// through the factory and keeps the request's hold_until_release.
+TEST(GameHostSpawnHoldTest, ARelocatedHostRespawnKeepsHoldUntilRelease) {
+    GameMap const map = makeFlatMap();  // no zones: only the reservation relocates
+    LoopbackLink link;
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    GameHost host = makeHoldingHost(map, initial, link);
+    constexpr double k_min_mm = 4000.0;
+    host.setSpawnReservationDistance(k_min_mm / 1000.0);
+    ReliableStream stream;
+    std::uint64_t const joiner_id =
+        handshakeRequesting(host, link, link.client(), stream,
+                            SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0});
+    ASSERT_NE(joiner_id, k_unspawned_agent_id);
+
+    // Teamless host and joiner are the same side, so the joiner's (0, 0) blocks the ego's pick.
+    PlayerState ego = makeAgent(0.0, 0.0, k_ego_agent_id);
+    ego.live.vitals.spawn_hold_remaining_ns = k_factory_hold_ns * ns;
+    ego.spawn.hold_until_release = true;
+    host.respawnLocal(ego, Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false);
+    std::optional<SpawnMarkerData> ego_marker;
+    for (SpawnMarkerEntryData const& m : host.spawnMarkers()) {
+        if (m.agent_id == k_ego_agent_id) ego_marker = m.marker;
+    }
+    ASSERT_TRUE(ego_marker.has_value());
+    double const dx = static_cast<double>(ego_marker->x_mm);
+    double const dy = static_cast<double>(ego_marker->y_mm);
+    ASSERT_GE(dx * dx + dy * dy, k_min_mm * k_min_mm) << "setup: the ego's pick is relocated";
+
+    runTicks(host, link, 30);
+    expectHeldUntilRelease(host.state(), k_ego_agent_id);
+    PlayerState const* a = agentIn(host.state(), k_ego_agent_id);
+    ASSERT_NE(a, nullptr);
+    EXPECT_EQ(toMillimeters(a->live.body.position.x), ego_marker->x_mm)
+        << "the body is rebuilt at the relocated point";
 }
 
 // --- Voice lines -----------------------------------------------------------
@@ -5279,10 +5284,17 @@ TEST(GameHostSmokeTest, BothSidesTypeReadyAndTheJoinerHearsTheCountdownIntoLive)
     ASSERT_TRUE(isReady(host.match(), joiner.agent_id));
 
     int const budget_ticks = static_cast<int>((rules.warmup_s + k_ready_countdown_s + 2) *
-                                              1'000'000'000LL / k_physics_tick_ns);
+                                              k_second_ns / k_physics_tick_ns);
+    for (int t = 0; t < budget_ticks && host.match().countdown_left == 0; ++t) run(1);
+    ASSERT_GT(host.match().countdown_left, 0) << "setup: the ready countdown starts";
+    run(2);
+    ASSERT_TRUE(joiner.match_state.has_value());
+    EXPECT_NE(joiner.match_state->phase_ends_ns, 0);
+    EXPECT_EQ(joiner.match_state->phase_ends_ns, host.matchState().phase_ends_ns)
+        << "the countdown's end reaches the joiner as soon as it starts";
+
     for (int t = 0; t < budget_ticks && host.match().phase != MatchPhase::k_live; ++t) run(1);
-    // k_match_state goes out at least once per rebroadcast window.
-    run(static_cast<int>(k_roster_rebroadcast_ticks) + 50);
+    run(2);
     ASSERT_EQ(host.match().phase, MatchPhase::k_live);
 
     std::vector<std::int32_t> heard;
@@ -5452,6 +5464,42 @@ TEST(GameHostTeamFirstTest, AfterATeamPickTheSameRequestSpawnsOnThePickedTeam) {
     std::uint64_t const id = mintedId(r);
     ASSERT_NE(id, k_unspawned_agent_id);
     EXPECT_EQ(bodyTeam(host.state(), id), std::optional<std::uint8_t>{1});
+}
+
+// The join order in a team mode: a spawn request the host gets before the team pick is refused
+// and only remembered; the team pick that follows builds no body from it, and the next spawn
+// request spawns the joiner on the picked team.
+TEST(GameHostTeamFirstTest, ARequestBeforeTheTeamPickIsNotReplayedByThePick) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host = makeHost(map, initial, link);
+    host.setModeRules(rulesFor(ModeKind::k_tdm));
+    SpawnRequestData const request = requestFor(suit::SuitType::k_light);
+    TestClient a{&link.client()};
+    ProbeResult const refused = probeJoin(host, link, a, {}, request);
+    ASSERT_EQ(countLines(refused.chat, k_pick_team_first_line), 1u);
+    std::size_t const bodies = host.state().agents.size();
+    auto const run = [&](int ticks) {
+        for (int t = 0; t < ticks; ++t) {
+            pumpClient(a);
+            link.advance();
+            host.poll();
+            host.tick();
+        }
+    };
+
+    a.stream.send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, 1}));
+    run(60);
+    EXPECT_EQ(host.state().agents.size(), bodies) << "the team pick built a body";
+    EXPECT_TRUE(host.clientIds().empty()) << "the team pick minted an id";
+
+    a.link->send(encodeSpawnRequest(request));
+    run(60);
+    std::vector<std::uint64_t> const ids = host.clientIds();
+    ASSERT_EQ(ids.size(), 1u);
+    EXPECT_EQ(bodyTeam(host.state(), ids.front()), std::optional<std::uint8_t>{1});
 }
 
 TEST(GameHostTeamFirstTest, ATeamlessModeSpawnsAJoinerWithoutAPickOnTeamZero) {

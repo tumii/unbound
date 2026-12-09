@@ -15,6 +15,7 @@
 #include "src/unbound/replay/recorder.hpp"
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/replay/ring.hpp"
+#include "src/unbound/replay/settings.hpp"
 #include "src/unbound/replay/status.hpp"
 #include "src/unbound/replay/stream_memory.hpp"
 #include "unbound/state/agent_presentation.hpp"
@@ -25,15 +26,6 @@ namespace unbound::replay {
 
 /// \brief Flush the open file at least this often, in recording ticks.
 inline constexpr std::int64_t k_flush_period_ticks = 100;
-
-/// \brief How a RecordingSession records.
-struct Settings {
-    Fidelity fidelity = Fidelity::k_low;  ///< used by start() without an explicit fidelity
-    bool record_on_start = false;         ///< auto-record: the first beginMap opens a file
-    bool ring = false;                    ///< keep a k_high Ring of k_ring_span_ticks
-    std::filesystem::path directory;      ///< created on the first file open
-    bool live_buffer = false;  ///< keep the whole map in memory as a readable k_low replay
-};
 
 /// \brief `<YYYYMMDD-HHMMSS>-<stem>-<role>-<fidelity>[-ring].ubreplay`, the time being
 ///   `header.started_unix_s` in UTC (proleptic Gregorian, so 0 is `19700101-000000`); every stem
@@ -64,7 +56,6 @@ struct Settings {
 ///   by a fresh one whenever the ring is cleared. A name that already exists in `directory` gets
 ///   "-2", "-3", ... before
 ///   ".ubreplay". Written files are left in `directory`; nothing is ever deleted.
-/// \todo ISSUE 26-09-30-24 Replay playback and recording API/doc nits
 class RecordingSession {
    public:
     /// \brief A session for `role` with no map begun, no file open, "wanted" =
@@ -118,6 +109,7 @@ class RecordingSession {
                     WorldPresentation const& presentation = {});
     /// \brief Server role: the viewer written after each world key (the listen host's ego);
     ///   nullopt clears it.
+    /// \pre a set `agent_id` is not `k_unspawned_agent_id` (nullopt means "no viewer").
     void setServerViewer(std::optional<std::uint64_t> agent_id);
     /// \brief Client role: Recorder::beginClientTick on each recorder.
     void clientTick();

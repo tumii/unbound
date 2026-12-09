@@ -18,10 +18,10 @@
 #include "unbound/state/flag.hpp"
 
 // The flags a map starts with (one per ObjectiveKind::k_flag_stand). The flag's definitions
-// (phases, geometry, grab/return rules, throw speed) live in unbound/game/flag.hpp, its datum in
+// (phases, geometry, grab/return rules) live in unbound/game/flag.hpp, its datum in
 // unbound/state/flag.hpp and the pure flag rules every consumer (the sim, the server, both
-// renderers) shares in unbound/kinematics/flag.hpp; the algorithm that steps a flag through a
-// tick lives in flag_step.hpp/.cpp (:sim).
+// renderers) shares, the throw speed among them, in unbound/kinematics/flag.hpp; the algorithm that
+// steps a flag through a tick lives in flag_step.hpp/.cpp (:sim).
 
 namespace unbound {
 

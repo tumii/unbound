@@ -1,7 +1,9 @@
 /// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <map>
@@ -21,10 +23,14 @@ namespace unbound::render3d {
 namespace {
 
 // End to end through the renderer's entry points on the shipped map: loadMap, buildStructureMesh,
-// appendFeatureMeshes and featureLights.
-TEST(FeatureMeshSmokeTest, RockGardenBuildsBoundedFeatureMeshesAndOneCrystalLight) {
+// appendFeatureMeshes and featureLights. The map carries both a crystal and a non-crystal feature,
+// so both mesh paths and the light path run.
+TEST(FeatureMeshSmokeTest, RockGardenBuildsBoundedFeatureMeshesAndOneLightPerCrystal) {
     GameMap const map = loadMap("maps/ubdev_rock_garden.ubdmap");
-    ASSERT_EQ(map.features.size(), 12u);
+    auto const crystal_count = static_cast<std::size_t>(std::ranges::count_if(
+        map.features, [](MapFeature const& f) { return f.look == FeatureLook::k_crystal; }));
+    ASSERT_GT(crystal_count, 0u);
+    ASSERT_LT(crystal_count, map.features.size());
 
     auto const start = std::chrono::steady_clock::now();
     StructureMesh mesh = buildStructureMesh(map);
@@ -72,7 +78,7 @@ TEST(FeatureMeshSmokeTest, RockGardenBuildsBoundedFeatureMeshesAndOneCrystalLigh
                     uses.size());
         EXPECT_LE(open * 100, static_cast<int>(uses.size())) << "feature " << k;
     }
-    EXPECT_EQ(featureLights(map).size(), 1u);
+    EXPECT_EQ(featureLights(map).size(), crystal_count);
 }
 
 }  // namespace

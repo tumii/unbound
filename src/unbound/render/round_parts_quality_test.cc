@@ -227,31 +227,7 @@ TEST(ArmMeshSetQualityTest, TheDefaultIsHigh) {
     }
 }
 
-// --- buildTubeMesh, buildArmSocketMesh ---
-
-TEST(TubeMeshQualityTest, TwoRingsOfTheRadiusCountAtBothLevels) {
-    P3 const from{0, 0, 0};
-    P3 const to{0, 0, 80};
-    for (MeshQuality const q : k_qualities) {
-        for (double const radius : {4.0, 15.0, 60.0}) {
-            SCOPED_TRACE(radius);
-            EntityMeshData const m = buildTubeMesh(from, to, radius, k_joint, q);
-            auto const s = static_cast<std::size_t>(render::segmentsAround(radius, q));
-            EXPECT_EQ(m.vertices.size(), (2 * s) + 2);
-            EXPECT_EQ(triangles(m), 4 * s);
-            expectClosedOutward(m);
-        }
-    }
-}
-
-TEST(TubeMeshQualityTest, UltraHasMoreTrianglesAndTheDefaultIsHigh) {
-    P3 const from{10, -200, 1250};
-    P3 const to{60, -230, 1310};
-    EXPECT_GT(triangles(buildTubeMesh(from, to, 15.0, k_joint, MeshQuality::k_ultra)),
-              triangles(buildTubeMesh(from, to, 15.0, k_joint, MeshQuality::k_high)));
-    expectSameMesh(buildTubeMesh(from, to, 15.0, k_joint),
-                   buildTubeMesh(from, to, 15.0, k_joint, MeshQuality::k_high));
-}
+// --- buildArmSocketMesh ---
 
 TEST(ArmSocketMeshQualityTest, UltraIsFinerOnTheSameProfileAndTheDefaultIsHigh) {
     for (suit::SuitType const suit : k_suits) {
@@ -354,7 +330,7 @@ TEST(FlagMeshQualityTest, TheDefaultIsHigh) {
 
 // --- Smoke: the round parts as the renderer's mesh upload builds them, at k_high ---
 
-TEST(RoundPartsSmokeTest, EverySuitsArmsAndOrbAndEveryFlagBuildNonEmptyAndClosed) {
+TEST(RoundPartsSmokeTest, EverySuitsArmsAndOrbBuildNonEmptyAndClosed) {
     for (suit::SuitType const suit : k_suits) {
         SCOPED_TRACE(suit::name(suit));
         ArmMeshSet const arms = armMeshSet(suit, MeshQuality::k_high);
@@ -373,12 +349,6 @@ TEST(RoundPartsSmokeTest, EverySuitsArmsAndOrbAndEveryFlagBuildNonEmptyAndClosed
         EntityMeshData const orb = buildThrusterOrb(r, MeshQuality::k_high);
         expectValidIndices(orb);
         EXPECT_TRUE(closedByPosition(orb));
-    }
-    for (Faction const f : k_factions) {
-        SCOPED_TRACE(static_cast<int>(f));
-        EntityMeshData const flag = buildFlagMesh(f, MeshQuality::k_high);
-        expectValidIndices(flag);
-        EXPECT_TRUE(closedByPosition(flag));
     }
 }
 

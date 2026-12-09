@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -80,16 +81,14 @@ NumericLine hitsLine(WeaponStats const& stats) {
 }
 
 /// \brief The card lines of a non-melee weapon, per `loadoutPanelModel`'s own \detail.
-/// \todo ISSUE 26-11-03-03 Loadout readout leftovers
 std::vector<NumericLine> weaponLines(WeaponStats const& stats) {
     std::vector<NumericLine> lines;
-    if (stats.dps > 0.0) {
-        lines.push_back(numericLine(StatKey::k_dps, "dps ",
-                                    static_cast<double>(shownDps(stats.dps)), 0, "", true));
+    if (std::int64_t const dps = shownDps(stats.dps); dps > 0) {
+        lines.push_back(numericLine(StatKey::k_dps, "dps ", static_cast<double>(dps), 0, "", true));
     }
-    if (stats.splash_dps > 0.0) {
+    if (std::int64_t const splash_dps = shownDps(stats.splash_dps); splash_dps > 0) {
         lines.push_back(numericLine(StatKey::k_splash_dps, "splash dps ",
-                                    static_cast<double>(shownDps(stats.splash_dps)), 0, "", true));
+                                    static_cast<double>(splash_dps), 0, "", true));
     }
     if (stats.pouch_refill_s > 0.0) {
         lines.push_back(hitsLine(stats));
@@ -103,8 +102,9 @@ std::vector<NumericLine> weaponLines(WeaponStats const& stats) {
                                 static_cast<double>(std::llround(stats.knockback_ns)), 0,
                                 " N\xC2\xB7s", true));
     lines.push_back(numericLine(StatKey::k_rate, "rate ", stats.shots_per_second, 2, "/s", true));
-    lines.push_back(
-        numericLine(StatKey::k_speed, "speed ", stats.muzzle_speed_kph, 0, " km/h", true));
+    lines.push_back(numericLine(StatKey::k_speed, "speed ",
+                                static_cast<double>(std::llround(stats.muzzle_speed_kph)), 0,
+                                " km/h", true));
     if (stats.splash_radius_m > 0.0) {
         lines.push_back(
             numericLine(StatKey::k_splash, "splash ", stats.splash_radius_m, 1, " m", true));

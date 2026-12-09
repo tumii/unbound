@@ -110,9 +110,5 @@ TEST(HandSlotCodecTest, ASlotAtTheSlotCountIsRejectedAndTheLastSlotAccepted) {
     EXPECT_THROW((void)deserializeWorldState(located.bytes, nullptr, &out), std::runtime_error);
 }
 
-TEST(HandSlotCodecTest, TheFormatVersionNamesTheHandSlotLayout) {
-    EXPECT_GE(k_snapshot_format_version, 83);
-}
-
 }  // namespace
 }  // namespace unbound

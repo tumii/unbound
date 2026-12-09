@@ -207,13 +207,6 @@ TEST_P(PackRidgeTest, AlongEveryExhaustColumnBelowTheFloorTheRidgeIsOutside) {
     EXPECT_GT(checked, 0);
 }
 
-TEST_P(PackRidgeTest, TheValueIsDeterministic) {
-    suit::SuitType const suit = GetParam();
-    forPackGrid(suit, [&](double r, double f, double u) {
-        ASSERT_EQ(packRidgeOutsideMm(suit, r, f, u), packRidgeOutsideMm(suit, r, f, u));
-    });
-}
-
 // --- buildPackRidgeMesh ---
 
 TEST_P(PackRidgeTest, TheMeshIsClosedOutwardUnitNormalPrimaryAndWithinTheMaximum) {

@@ -142,7 +142,6 @@ struct RebuildMatch {
     SoundSceneQueue scene_queue;
 };
 
-// ISSUE 26-11-05-12 The rebuild-recording smoke passes without the fix it guards
 TEST(RebuildRecordingSmokeTest, AHighlightOfTheRebuiltWorldStartsAndItsAwardIsReplayable) {
     RebuildMatch match;
     (void)match.run(SpawnBotsCommand{.team = 1, .count = 1, .suit = std::nullopt});
@@ -158,14 +157,17 @@ TEST(RebuildRecordingSmokeTest, AHighlightOfTheRebuiltWorldStartsAndItsAwardIsRe
     ASSERT_EQ(match.host.state().agents.size(), 1U);
     std::uint64_t const agent = match.host.state().agents[0].spawn.agent_id;
 
-    TickPoint const mark = match.play(4, 2);
+    std::int64_t const played_since_restart_s = 4;
+    TickPoint const mark = match.play(played_since_restart_s, 2);
     ASSERT_GT(mark, rebuilt);
 
     replay::ReplayReader* reader = match.replay.liveReader();
     ASSERT_NE(reader, nullptr);
-    EXPECT_GE(reader->worldAt(reader->start()).tick, rebuilt)
-        << "the buffer holds only the rebuilt world";
+    EXPECT_GE(reader->worldAt(reader->start()).tick, rebuilt);
     NanosecondI64 const head = match.replay.liveHead();
+    EXPECT_LE(toNanos(head) - toNanos(reader->start()),
+              (played_since_restart_s * k_one_second_ns) + k_physics_tick_ns)
+        << "the buffer holds only the rebuilt world";
     std::optional<SpoolState> const highlight = startHighlight(*reader, head, agent, mark);
     ASSERT_TRUE(highlight.has_value());
     EXPECT_TRUE(highlight->killcam.has_value());

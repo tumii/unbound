@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-# ISSUE 26-09-21-09 dependency-graph.sh cannot see third-party edges
 # Thin wrapper: the graph logic lives in scripts/depgraph.py (unit-tested by
 # scripts/depgraph_test.py). See depgraph.py's module docstring for usage.
+# Limit: the graph holds only this repo's cc_library/cc_binary targets, so
+# external repos (@repo//...) and aliases are invisible to it and to --check;
+# it cannot count or verify third-party edges.
 # With --check it runs three checks, each to completion whatever the others
 # report: depgraph.py --check (the rules file), scripts/check_structural_deps.sh
 # (raw bazel-query assertions: label existence, intra-target reachability,

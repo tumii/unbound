@@ -8,3 +8,5 @@ Where: `src/unbound/physics/agent_drive.cpp` (`takeJumps`: `new_jump_cooldown` s
 Unverified whether this matters in play: if an applying host receives controls with `jump_pressed` but no admitted jump action (a refused or lost action), its cooldown runs while the client's does not, and a following in-time jump may be refused on the host. The behaviour predates the move into `agent_drive`; the kernel identity hash pins it.
 
 Done when either the cooldown in an applied step changes only through an admitted jump (with the kernel hash re-pinned on purpose), or the current rule is confirmed as intended and documented as such on `takeJumps`.
+
+Decided (plan-sized): only an admitted jump sets the cooldown; re-pin the kernel hash on purpose.

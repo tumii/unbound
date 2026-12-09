@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -21,16 +22,11 @@
 #include "src/unbound/world/region.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/structure/structure_primitive.hpp"
 
 namespace unbound {
 namespace {
 
-// The tunnel's centre line and its cavity's half width (TUNNEL_X, TUNNEL_HALF_W + CELL_M in
-// gen_tutorial.py), metres.
-// ISSUE 26-11-10-15 these copy gen_tutorial.py's constants instead of reading the baked map
-constexpr double k_tunnel_x = -254.0;
-constexpr double k_cavity_half_w = 7.0;
-constexpr double k_cell = 2.0;
 constexpr double k_quantum_mm = 3.0;
 
 GameMap const& tutorialMap() {
@@ -70,6 +66,41 @@ Box roofBox() {
              std::max(b.max_y, y)};
     }
     return b;
+}
+
+/// \brief The tunnel as the baked map holds it, metres: its centre line midway between the inner
+///   faces of its two side walls, its cavity reaching one map cell past each inner face, and the
+///   map's cell size.
+struct Tunnel {
+    double x = 0.0;
+    double cavity_half_w = 0.0;
+    double cell = 0.0;
+};
+
+/// \brief The tunnel's side walls are the two upright boxes whose south face lies on the roof's
+///   south border and whose north face lies north of the roof. \pre They exist.
+Tunnel const& tunnel() {
+    static Tunnel const k_tunnel = [] {
+        GameMap const& map = tutorialMap();
+        Box const b = roofBox();
+        std::vector<StructurePrimitive const*> walls;
+        for (StructurePrimitive const& s : map.structures) {
+            bool const upright_box = s.kind == StructureKind::k_box && s.yaw_rad == 0.0 &&
+                                     s.pitch_rad == 0.0 && s.roll_rad == 0.0;
+            if (upright_box && std::abs(s.center_y_mm - s.half_y_mm - b.min_y) <= 1.0 &&
+                s.center_y_mm + s.half_y_mm > b.max_y) {
+                walls.push_back(&s);
+            }
+        }
+        EXPECT_EQ(walls.size(), 2U);
+        if (walls.size() != 2) return Tunnel{};
+        if (walls[0]->center_x_mm > walls[1]->center_x_mm) std::swap(walls[0], walls[1]);
+        double const inner_west = walls[0]->center_x_mm + walls[0]->half_x_mm;
+        double const inner_east = walls[1]->center_x_mm - walls[1]->half_x_mm;
+        return Tunnel{(inner_west + inner_east) / 2000.0,
+                      (inner_east - inner_west) / 2000.0 + map.cell_size_m, map.cell_size_m};
+    }();
+    return k_tunnel;
 }
 
 /// \brief Expects the column at (x, y) to be the ground alone: one interval topping at layer 0.
@@ -115,26 +146,26 @@ TEST(TutorialTunnelRoof, LayerOneAloneIsBoundedAndTheRoofIsTheOnlySolidLayerGapR
 
 TEST(TutorialTunnelRoof, TheTunnelInteriorIsAVoidUnderTheSlab) {
     for (double y : {0.0, 95.0, 150.0}) {
-        for (double dx : {-4.0, 0.0, 4.0}) expectTunnelUnderTheSlab(k_tunnel_x + dx, y);
+        for (double dx : {-4.0, 0.0, 4.0}) expectTunnelUnderTheSlab(tunnel().x + dx, y);
     }
 }
 
 TEST(TutorialTunnelRoof, TheSouthMouthCellIsAVoidUnderTheSlab) {
-    expectTunnelUnderTheSlab(k_tunnel_x, roofBox().min_y / 1000.0 + k_cell / 2.0);
+    expectTunnelUnderTheSlab(tunnel().x, roofBox().min_y / 1000.0 + tunnel().cell / 2.0);
 }
 
 TEST(TutorialTunnelRoof, TheCellUnderTheSillIsTheGroundAloneOpenAbove) {
-    expectGroundAlone(k_tunnel_x, roofBox().min_y / 1000.0 - k_cell / 2.0);
+    expectGroundAlone(tunnel().x, roofBox().min_y / 1000.0 - tunnel().cell / 2.0);
 }
 
 // North of the roof the pair is gone: the floor is layer 0 and any solid above it is the crater
 // wall's, starting no lower than the tunnel's ceiling.
 TEST(TutorialTunnelRoof, TheLastCellPastTheRoofHasNoSlabOnlyTheFloorAndWhatLiesAboveTheCeiling) {
-    double const y = roofBox().max_y / 1000.0 + k_cell / 2.0;
-    double const ceiling = layerMm(1, k_tunnel_x, roofBox().max_y / 1000.0 - k_cell / 2.0);
-    std::vector<SolidInterval> const c = column(k_tunnel_x, y);
+    double const y = roofBox().max_y / 1000.0 + tunnel().cell / 2.0;
+    double const ceiling = layerMm(1, tunnel().x, roofBox().max_y / 1000.0 - tunnel().cell / 2.0);
+    std::vector<SolidInterval> const c = column(tunnel().x, y);
     ASSERT_FALSE(c.empty());
-    EXPECT_NEAR(heightOf(c[0].upper), layerMm(0, k_tunnel_x, y), 1e-6);
+    EXPECT_NEAR(heightOf(c[0].upper), layerMm(0, tunnel().x, y), 1e-6);
     for (std::size_t k = 1; k < c.size(); ++k) {
         ASSERT_TRUE(c[k].lower.has_value());
         EXPECT_GE(heightOf(c[k].lower), ceiling - k_quantum_mm) << k;
@@ -144,13 +175,13 @@ TEST(TutorialTunnelRoof, TheLastCellPastTheRoofHasNoSlabOnlyTheFloorAndWhatLiesA
 TEST(TutorialTunnelRoof, ColumnsOneCellOutsideEachBorderAreTheGroundAlone) {
     Box const b = roofBox();
     double const mid_y = (b.min_y + b.max_y) / 2000.0;
-    expectGroundAlone(b.min_x / 1000.0 - k_cell, mid_y);
-    expectGroundAlone(b.max_x / 1000.0 + k_cell, mid_y);
-    expectGroundAlone(k_tunnel_x, b.min_y / 1000.0 - k_cell);
+    expectGroundAlone(b.min_x / 1000.0 - tunnel().cell, mid_y);
+    expectGroundAlone(b.max_x / 1000.0 + tunnel().cell, mid_y);
+    expectGroundAlone(tunnel().x, b.min_y / 1000.0 - tunnel().cell);
     // North of the roof only the pair is absent: layers 1 and 2 add no slab there.
-    double const north = b.max_y / 1000.0 + k_cell;
-    for (SolidInterval const& iv : column(k_tunnel_x, north)) {
-        if (iv.lower) EXPECT_GT(std::abs(heightOf(iv.lower) - layerMm(1, k_tunnel_x, north)), 1.0);
+    double const north = b.max_y / 1000.0 + tunnel().cell;
+    for (SolidInterval const& iv : column(tunnel().x, north)) {
+        if (iv.lower) EXPECT_GT(std::abs(heightOf(iv.lower) - layerMm(1, tunnel().x, north)), 1.0);
     }
 }
 
@@ -161,8 +192,8 @@ TEST(TutorialTunnelRoof, AFarColumnIsTheGroundAlone) {
 
 TEST(TutorialTunnelRoof, TheRoofCoversTheCavity) {
     Box const b = roofBox();
-    EXPECT_LT(b.min_x, (k_tunnel_x - k_cavity_half_w) * 1000.0);
-    EXPECT_GT(b.max_x, (k_tunnel_x + k_cavity_half_w) * 1000.0);
+    EXPECT_LT(b.min_x, (tunnel().x - tunnel().cavity_half_w) * 1000.0);
+    EXPECT_GT(b.max_x, (tunnel().x + tunnel().cavity_half_w) * 1000.0);
 }
 
 /// \brief The baked normal of `layer` at the lattice vertex nearest (x, y) in mm.
@@ -257,16 +288,16 @@ TEST(TutorialTunnelRoof, TheSouthWallSpansFromTheCeilingToTheRoofsLipOverTheCavi
             double const ceiling = layerMm(1, x / 1000.0, b.min_y / 1000.0);
             double const lip = layerMm(2, x / 1000.0, b.min_y / 1000.0);
             EXPECT_TRUE(std::abs(z - ceiling) <= 1.0 || std::abs(z - lip) <= 1.0) << x << "," << z;
-            if (std::abs(x - k_tunnel_x * 1000.0) <= 1.0) {
+            if (std::abs(x - tunnel().x * 1000.0) <= 1.0) {
                 low_at_centre = std::min(low_at_centre, z);
                 high_at_centre = std::max(high_at_centre, z);
             }
         }
     }
-    EXPECT_LE(min_x, (k_tunnel_x - k_cavity_half_w) * 1000.0);
-    EXPECT_GE(max_x, (k_tunnel_x + k_cavity_half_w) * 1000.0);
-    double const ceiling = layerMm(1, k_tunnel_x, b.min_y / 1000.0);
-    double const lip = layerMm(2, k_tunnel_x, b.min_y / 1000.0);
+    EXPECT_LE(min_x, (tunnel().x - tunnel().cavity_half_w) * 1000.0);
+    EXPECT_GE(max_x, (tunnel().x + tunnel().cavity_half_w) * 1000.0);
+    double const ceiling = layerMm(1, tunnel().x, b.min_y / 1000.0);
+    double const lip = layerMm(2, tunnel().x, b.min_y / 1000.0);
     EXPECT_LT(ceiling, lip);
     EXPECT_NEAR(low_at_centre, ceiling, 1.0);
     EXPECT_NEAR(high_at_centre, lip, 1.0);

@@ -136,14 +136,6 @@ class GraphRowsTest(unittest.TestCase):
                              {'SA': key, 'S': f'{target}_s', 'M': f'{target}_m',
                               'L': f'{target}_l'})
 
-    def test_thumper_and_grenade_launcher_share_a_row(self):
-        weapons = family('grenade_launcher') + [sidearm('thumper')]
-        with patched({'thumper': 'grenade_launcher'}):
-            rows = m.graph_rows(weapons)
-        self.assertEqual([names(r) for r in rows],
-                         [{'SA': 'thumper', 'S': 'grenade_launcher_s',
-                           'M': 'grenade_launcher_m', 'L': 'grenade_launcher_l'}])
-
     def test_a_sidearm_keyed_by_family_joins_too(self):
         weapons = family('blaster') + [sidearm('pea_shooter', 'peas')]
         with patched({'peas': 'blaster'}):
@@ -319,6 +311,18 @@ class PatternTtkReductionTest(unittest.TestCase):
 
     def test_a_schedule_of_one_entry_has_no_time_with_a_reduction_too(self):
         w = weapon('w', impact_hp=50, shot_ticks=[0])
+        self.assertIsNone(self.ttk(w, 0, 100, 5))
+
+    def test_the_walk_runs_past_the_reload_when_trailing_blasts_cannot_demand_armor(self):
+        """60 impacts and the first 30 blasts empty the shield of 960 exactly on tick 59; the
+        other blasts sit at the reduction and demand nothing, so each impact of the next magazine,
+        from tick 1000, takes 1 of the 13 armor, the 13th on tick 1012."""
+        w = weapon('w', impact_hp=11, blast_hp=10, blast_delay_ticks=30,
+                   shot_ticks=list(range(60)) + [1000])
+        self.assertAlmostEqual(self.ttk(w, 960, 13, 10), 1012 * TICK_S)
+
+    def test_a_schedule_that_does_not_advance_has_no_time(self):
+        w = weapon('w', impact_hp=50, shot_ticks=[5, 5])
         self.assertIsNone(self.ttk(w, 0, 100, 5))
 
 
@@ -567,21 +571,6 @@ class CardSlugTest(unittest.TestCase):
         self.assertEqual(len(ids), len(set(ids)))
 
 
-class ImploderNamesTest(unittest.TestCase):
-    """The renamed display names as the game prints them, through the page's title and card."""
-
-    def imploders(self):
-        return [weapon(f'imploder_{c.lower()}', 'imploder', SIZES[c], display_name=f'Imploder {c}')
-                for c in 'SML']
-
-    def test_the_imploder_familys_graph_row_is_titled_imploder(self):
-        self.assertEqual(m.family_title(self.imploders()), 'Imploder')
-
-    def test_the_impaler_xs_sidearm_card_reads_its_display_name(self):
-        card = m.weapon_card([sidearm('impaler_xs', 'impaler', display_name='Impaler XS')])
-        self.assertIn('Impaler XS', card)
-
-
 class WeaponCardTest(unittest.TestCase):
     def test_a_card_has_its_title_and_no_table(self):
         card = m.weapon_card(family('blaster'))
@@ -764,10 +753,22 @@ class WeaponTableTest(unittest.TestCase):
 
     def test_the_named_rows_give_their_fixed_reason_last(self):
         for name, reason in (('boom_blaster', 'push damage per part, falls with distance flown'),
-                             ('shock_baton', 'damage follows target energy')):
+                             ('shock_baton', 'damage follows target energy'),
+                             ('speed_lance', 'damage grows with closing speed'),
+                             ('grapple', 'no damage or push, a movement rope')):
             self.assertEqual(m.weapon_notes(weapon(name, name)), reason)
             self.assertEqual(m.weapon_notes(weapon(name, name, automatic=True)),
                              f'automatic, {reason}')
+
+    def test_a_melee_row_without_dps_says_why_before_its_fixed_reason(self):
+        self.assertTrue(m.weapon_notes(weapon('knife', 'knife', 'melee', dps=0))
+                        .endswith('no DpS: hits only within reach'))
+        self.assertTrue(m.weapon_notes(weapon('shock_baton', 'shock_baton', 'melee', dps=0))
+                        .endswith('no DpS: hits only within reach, damage follows target energy'))
+
+    def test_the_buckler_and_a_melee_row_with_dps_have_no_dps_note(self):
+        self.assertNotIn('no DpS', m.weapon_notes(weapon('buckler', 'buckler', 'melee', dps=0)))
+        self.assertNotIn('no DpS', m.weapon_notes(weapon('knife', 'knife', 'melee', dps=50)))
 
     def test_another_row_has_no_fixed_reason(self):
         self.assertEqual(m.weapon_notes(weapon('blaster_m', 'blaster')), '')
@@ -784,6 +785,14 @@ class WeaponTableTest(unittest.TestCase):
         row = [weapon('grenade_boom', 'grenade_boom', 'arm', projectile='grenade',
                       payload='boom', payload_display='Boom', blast_hp=50)]
         self.assertNotIn('no damage or push', m.payload_row(row, 3))
+
+    def test_a_damaging_payload_says_the_pouch_decides_and_the_rubber_one_does_not(self):
+        boom = [weapon('grenade_boom', 'grenade_boom', 'arm', projectile='grenade',
+                       payload='boom', payload_display='Boom', blast_hp=50)]
+        rubber = [weapon('grenade_rubber', 'grenade_rubber', 'arm', projectile='grenade',
+                         payload='rubber', payload_display='Rubber', blast_hp=0, blast_push=0)]
+        self.assertIn('no DpS or time: the pouch decides', m.payload_row(boom, 3))
+        self.assertNotIn('pouch', m.payload_row(rubber, 3))
 
     def test_raises_as_graph_rows_does(self):
         with self.assertRaises(ValueError):

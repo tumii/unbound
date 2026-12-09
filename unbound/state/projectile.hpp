@@ -55,8 +55,8 @@ struct ProjectileSpawn {
     /// unchanged by every stepProjectile call after -- unlike `owner` (looked up live against
     /// `agents` by resolveProjectileCollisions to attribute a direct hit), applyExplosionForce
     /// reads this field directly so a splash still resolves the correct friendly-fire team even
-    /// once its firer has been pruned from the agent list. 0 (no team / FFA) for an owner with no
-    /// team.
+    /// once its firer has been pruned from the agent list. 0 (MERC, `k_merc_team`, the FFA side)
+    /// for an owner on team 0.
     std::uint8_t owner_team = 0;
     TickPoint spawn_timestamp = tickFromNanos(0);
     /// \brief Where the round entered the world, set once where it is created and never changed:

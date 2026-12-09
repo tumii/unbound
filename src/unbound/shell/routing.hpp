@@ -272,7 +272,7 @@ struct RoutingState {
 ///   Terms the handler list of routeEventStep uses: "in play" is app_mode == k_playing, "on the
 ///   spawn screen" is k_birds_eye_select_spawn, "connecting" is k_connecting; "a mouselook
 ///   backend" is in.supports_mouselook; "in a replay" is session->replay_mode, "the tutorial"
-///   session->tutorial_active, "local play" session->local_play; "the body is ready" is
+///   session->tutorial_active, "local play" session->net_mode == k_local; "the body is ready" is
 ///   spawn_release_ready; "no kill-cam shown" tests killcam_on only; "any playback" is
 ///   replay_playback_active; "the after-death view" is killcam_on || death_zoom_active; "ImGui
 ///   wanting the mouse" is in.imgui.want_capture_mouse and "ImGui text input" is
@@ -291,7 +291,7 @@ struct RouteContext {
     bool over_hud_action = false;
     bool over_spawn_button = false;
     bool relative_mouse = false;
-    bool spectating = false;      ///< the local player watches (no body of its own)
+    bool spectating = false;      ///< the local player watches; stepShell: as of last frame
     bool debug_spectate = false;  ///< F5's debug spectate is on (CameraState::debug_spectate)
     bool replay_playback_active = false;
     bool live_playback = false;
@@ -476,8 +476,8 @@ void beginRouteFrame(RoutingState& state);
 ///   - k_screenshot: the screenshot key down: Screenshot.
 ///   - k_replay_keys: outside a replay, no ImGui text input, a non-repeat down: ReplayKey per
 ///     matching replay binding.
-///   - k_time_scale: local play, a non-repeat down: TimeScaleKey per matching time-scale
-///     binding.
+///   - k_time_scale: local play, no ImGui text input, a non-repeat down: TimeScaleKey per
+///     matching time-scale binding.
 ///   - k_playback: in a replay or while live_playback (a live rewind buffer plays outside a
 ///     replay), settings closed, no ImGui text input, a non-repeat down: PlaybackKey per matching
 ///     playback binding, in this order: time_faster k_faster, time_slower k_slower, time_reset
@@ -512,7 +512,8 @@ void beginRouteFrame(RoutingState& state);
 ///     k_auto_team AutoTeam, k_spectate Spectate, k_role PickRole{role}; k_none and every other
 ///     key emit nothing here. In a tutorial only k_loadout fires: team, auto-team, spectate and
 ///     role digits stay inert at every phase, completed included. No function key is a funnel
-///     key.
+///     key. A digit that fires resumes at k_confirm_spawn, so the same key never also reaches
+///     k_keypad_loadout (a ShellBindings::loadout key bound to a top-row digit acts once).
 ///   - k_keypad_loadout: a non-repeat down outside a replay and any playback, outside the
 ///     tutorial or with tutorial_loadout_screen, not
 ///     spectating, not in debug spectate, no kill-cam shown, no panel or chat field open, not
@@ -522,7 +523,9 @@ void beginRouteFrame(RoutingState& state);
 ///     panel open: ConfirmRememberedSpawn.
 ///   - k_wheel: the wheel with no panel open: MapWheel on the spawn screen, Wheel elsewhere.
 ///   - k_button_down: a button press with no panel open: SpectatorClick for a left press while
-///     spectating in play on a mouselook backend without ImGui wanting the mouse; HudPress for a
+///     spectating in play on a mouselook backend without ImGui wanting the mouse and with the
+///     mouse not relative (a held look button in free fly grabs it, so the cursor position
+///     means nothing); HudPress for a
 ///     left press while spectating or in a replay, in play, without ImGui wanting the mouse and
 ///     with the mouse not relative; then MapPanStart for a right press on the spawn screen, or
 ///     MapPress (with the event's world_pick) for a left press there with map_active; both
@@ -551,7 +554,7 @@ void beginRouteFrame(RoutingState& state);
 ///   ToggleLoadoutScreen flips and CloseLoadoutScreen clears loadout_screen_open,
 ///   ToggleMatchSummary flips and CloseMatchSummary clears match_summary_focused); every other
 ///   context field stays as given. One route per event, same index.
-///   Unlike the app, which rebuilds the whole context before every step, this form freezes every
+///   Unlike stepShell, which rebuilds the whole context before every step, this form freezes every
 ///   RouteContext field except panels.settings_open, panels.loadout_screen_open and
 ///   panels.match_summary_focused for the whole frame: app_mode, killcam_on, death_zoom_active,
 ///   spawn_button_shown, body_waiting, killcam_skip_allowed, spawn_release_ready, over_hud_action,

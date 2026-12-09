@@ -103,24 +103,6 @@ DrivenMotion driven(HeldMotionFamily family, PlayerState const& state, double pi
                         .label = label.str()};
 }
 
-/// \brief The number of carriers of class `c` `suit` has.
-int carriersOf(suit::SuitType suit, Category c) {
-    suit::WeaponCapacity const& cap = suit::describe(suit).capacity;
-    switch (c) {
-        case Category::k_side_arm:
-            return cap.sidearm;
-        case Category::k_small:
-            return cap.small;
-        case Category::k_medium:
-            return cap.medium;
-        case Category::k_large:
-            return cap.large;
-        default:
-            break;
-    }
-    return 0;
-}
-
 /// \brief Whether `c` is a hand-held class (`k_side_arm`, `k_small`, `k_medium`).
 bool handHeld(Category c) {
     return c == Category::k_side_arm || c == Category::k_small || c == Category::k_medium;
@@ -178,7 +160,7 @@ double boxSignedDistanceMm(WeaponBoxPose const& box, Vec3<double> const& half_mm
 }
 
 /// \brief A gun part as the box the arm-gun check measures against: its pose and half extents
-///   (mm), a cylinder's or frustum's radial extents both the larger of its `x` and `y`.
+///   (mm), a cylinder's radial extents both the larger of its `x` and `y`.
 struct GunBox {
     WeaponBoxPose pose;
     Vec3<double> half_mm;
@@ -512,6 +494,37 @@ weapon::WeaponType largestWeaponOf(Category category) {
     return best;
 }
 
+int carrierCount(suit::SuitType suit, Category carrier) {
+    suit::WeaponCapacity const& cap = suit::describe(suit).capacity;
+    switch (carrier) {
+        case Category::k_side_arm:
+            return cap.sidearm;
+        case Category::k_small:
+            return cap.small;
+        case Category::k_medium:
+            return cap.medium;
+        case Category::k_large:
+            return cap.large;
+        default:
+            break;
+    }
+    return 0;
+}
+
+std::vector<CarriedGun> largestCarriedGuns(suit::SuitType suit) {
+    std::vector<CarriedGun> guns;
+    for (Category const c :
+         {Category::k_side_arm, Category::k_small, Category::k_medium, Category::k_large}) {
+        if (carrierCount(suit, c) == 0) continue;
+        weapon::WeaponType const w = largestWeaponOf(c);
+        if (w != weapon::WeaponType::k_none) guns.push_back({.weapon = w, .carrier = c});
+    }
+    if (carrierCount(suit, Category::k_side_arm) > 0) {
+        guns.push_back({.weapon = weapon::WeaponType::k_pistol, .carrier = Category::k_side_arm});
+    }
+    return guns;
+}
+
 std::pair<SlotWeapons, InventorySlot> placedOn(suit::SuitType suit, weapon::WeaponType weapon,
                                                Category carrier) {
     SlotWeapons weapons{};
@@ -521,7 +534,7 @@ std::pair<SlotWeapons, InventorySlot> placedOn(suit::SuitType suit, weapon::Weap
     for (Category const c : {Category::k_side_arm, Category::k_small, Category::k_medium}) {
         if (toUnderlying(c) < toUnderlying(weapon::category(weapon))) continue;
         if (toUnderlying(c) >= toUnderlying(carrier)) break;
-        taken += static_cast<std::size_t>(carriersOf(suit, c));
+        taken += static_cast<std::size_t>(carrierCount(suit, c));
     }
     std::size_t const first = toUnderlying(InventorySlot::k_weapon_1);
     for (std::size_t i = 0; i <= taken; ++i) weapons[first + i] = weapon;
@@ -532,7 +545,7 @@ std::vector<HeldArmCase> heldCases(suit::SuitType suit, HeldCaseSet set,
                                    std::span<SteadyPitchEntry const> steady) {
     std::vector<HeldArmCase> cases;
     for (Category const carrier : {Category::k_side_arm, Category::k_small, Category::k_medium}) {
-        if (carriersOf(suit, carrier) == 0) continue;
+        if (carrierCount(suit, carrier) == 0) continue;
         for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
             auto const w = static_cast<weapon::WeaponType>(i);
             Category const own = weapon::category(w);
@@ -543,7 +556,7 @@ std::vector<HeldArmCase> heldCases(suit::SuitType suit, HeldCaseSet set,
     }
     if (set == HeldCaseSet::k_search) return cases;
     for (Category const carrier : {Category::k_small, Category::k_medium}) {
-        if (carriersOf(suit, carrier) == 0) continue;
+        if (carrierCount(suit, carrier) == 0) continue;
         for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
             auto const w = static_cast<weapon::WeaponType>(i);
             Category const own = weapon::category(w);
@@ -563,16 +576,8 @@ std::vector<HeldArmCase> heldCases(suit::SuitType suit, HeldCaseSet set,
             appendCases(cases, band, carrier, w);
         }
     }
-    std::vector<std::pair<weapon::WeaponType, Category>> driven_guns;
-    for (Category const carrier : {Category::k_side_arm, Category::k_small, Category::k_medium}) {
-        if (carriersOf(suit, carrier) == 0) continue;
-        weapon::WeaponType const w = largestWeaponOf(carrier);
-        if (w != weapon::WeaponType::k_none) driven_guns.emplace_back(w, carrier);
-    }
-    if (carriersOf(suit, Category::k_side_arm) > 0) {
-        driven_guns.emplace_back(weapon::WeaponType::k_pistol, Category::k_side_arm);
-    }
-    for (auto const& [w, carrier] : driven_guns) {
+    for (auto const& [w, carrier] : largestCarriedGuns(suit)) {
+        if (carrier == Category::k_large) continue;
         auto const [weapons, slot] = placedOn(suit, w, carrier);
         std::vector<DrivenMotion> moving;
         for (DrivenMotion const& d : drivenMotionSet(suit, weapons, slot)) {

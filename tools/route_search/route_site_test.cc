@@ -129,6 +129,26 @@ TEST(AccessFan, PitShallowerThanTheBandIsOpenOnEveryBearing) {
     for (int k = 0; k < k_access_bearings; ++k) EXPECT_TRUE(fan.open[k]) << "bearing " << k;
 }
 
+TEST(AccessFan, SeedCellsWithoutAFlagLineToTheStandDoNotStartTheFlood) {
+    // The stand sits on a wide deck (3.5..4 m) inside a corridor along x (6 m wide, 6 m high).
+    // Under the deck the ground is open in every direction, and the touch band's lowest cells
+    // (feet 3 m below the stand) are free there, but the deck blocks their flag line to the stand.
+    GameMap map = flatFlagCourse();
+    addStructures(&map, {
+                            solid(-100000.0, 100000.0, -100000.0, 100000.0, 3500.0, 4000.0),
+                            solid(-100000.0, 100000.0, 3000.0, 13000.0, 4000.0, 70000.0),
+                            solid(-100000.0, 100000.0, -13000.0, -3000.0, 4000.0, 70000.0),
+                            solid(-100000.0, 100000.0, -3000.0, 3000.0, 10000.0, 70000.0),
+                        });
+    StandPoint const stand{0, 0, 4000};
+    // Front is +y: the corridor runs along bearings 8 and 24; every other bearing would open
+    // only through the free cells under the deck.
+    AccessFan const fan = accessFan(map, stand, StandPoint{0, 10000, 4000});
+    for (int k = 0; k < k_access_bearings; ++k) {
+        EXPECT_EQ(fan.open[k], k == 8 || k == 24) << "bearing " << k;
+    }
+}
+
 // accessGates on team 1: the enemy stand is team 2's, front toward team 1's stand (-x).
 StandPoint enemyOf1(GameMap const& map) { return routeStands(map, 1)->enemy; }
 

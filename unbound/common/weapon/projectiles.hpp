@@ -15,10 +15,13 @@ namespace unbound {
 inline namespace common {
 namespace weapon {
 
-/// \brief The grenade body's flight numbers, shared by `k_grenade` and `k_launcher_grenade`:
-///   mass 1.2 kg, restitution 0.5, air drag 1e-6 / mm.
+/// \brief The grenade body's mass, shared by `k_grenade` and `k_launcher_grenade`: 1.2 kg.
 inline constexpr KilogramF64 k_grenade_mass = 1.2 * kg;
+/// \brief The grenade body's bounce restitution, shared by `k_grenade` and `k_launcher_grenade`:
+///   0.5.
 inline constexpr double k_grenade_restitution = 0.5;
+/// \brief The grenade body's air-drag coefficient, shared by `k_grenade` and
+///   `k_launcher_grenade`: 1e-6 / mm.
 inline constexpr PerMilliMeterF64 k_grenade_air_drag = 1e-6 / mm;
 
 /// @brief All projectiles and their properties, indexed by \ref ProjectileType
@@ -100,7 +103,7 @@ inline constexpr std::array k_projectiles = std::to_array<ProjectileDescription>
          .air_drag = 1e-3 / mm,
          .affected_by_gravity = false,
          .midair = true},
-        // ISSUE 26-09-20-20 Mortar shell self-splash question and unarmed per-tick hits
+        // ISSUE 26-09-20-20 Mortar shell self-splash question
         {//
          .type = ProjectileType::k_mortar_shell,
          .name = "mortar",

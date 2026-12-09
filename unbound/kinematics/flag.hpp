@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -11,13 +12,31 @@
 #include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
+#include "unbound/common/weapon/weapon_table.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/state/flag.hpp"
 
 // The flag rules over the flag datum that the sim and presentation both read: who may handle a
-// flag, the touch test, the carried flag's drag on its carrier and the held-flag lookup.
+// flag, the touch test, the carried flag's drag on its carrier, the held-flag lookup and how hard a
+// flag is thrown.
 namespace unbound {
+
+/// \brief Launch speed of a thrown flag: the throwing arm does the same work on the flag it does on
+///   a grenade (kinetic energy `1/2 m v^2` held constant across the two masses), so
+///   `launchSpeedMmPerSecond(weapon::k_default_arm_throw) * sqrt(grenade body mass / flag body
+///   mass)`, both masses from `weapon::describe(ProjectileType)` (`k_grenade`, `k_flag`). Lower
+///   than the arm's own throw speed whenever the flag body is heavier than the grenade body.
+/// \detail Pure.
+[[nodiscard]] inline Speed flagThrowSpeed() {
+    double const grenade_mass_kg =
+        weapon::describe(weapon::ProjectileType::k_grenade).mass.numerical_value_in(kg);
+    double const flag_mass_kg =
+        weapon::describe(weapon::ProjectileType::k_flag).mass.numerical_value_in(kg);
+    double const arm_launch_speed_mm_per_s = launchSpeedMmPerSecond(weapon::k_default_arm_throw);
+    return arm_launch_speed_mm_per_s * std::sqrt(grenade_mass_kg / flag_mass_kg) * mm / s;
+}
 
 /// \brief Whether `flag` is the own flag of an agent on `agent_team`: `agent_team` is a numbered
 ///   team (not `k_merc_team`) and equals `flag.spawn.team_id`. A team 0 agent has no own flag: to
@@ -28,8 +47,9 @@ namespace unbound {
 
 /// \brief Whether an agent on `agent_team` may grab or return `flag` by touch: a flag that is not
 ///   its own (`!flagIsOwn`) while `k_home` or `k_dropped`; its own flag while `k_dropped`. False
-///   for `k_carried` and `k_flying` whatever the team. The GRAB-or-RETURN target rule of
-///   `resolveFlagTouches`. Pure.
+///   for `k_carried` and `k_flying` whatever the team. It covers the GRAB-or-RETURN targets of
+///   `resolveFlagTouches` that rest (`k_home`, `k_dropped`); a `k_flying` flag is grabbed or
+///   returned there by its own catch rule (physics/flag_step.hpp). Pure.
 [[nodiscard]] constexpr bool flagHandleable(FlagState const& flag, std::uint8_t agent_team) {
     bool const free =
         flag.live.phase == FlagPhase::k_home || flag.live.phase == FlagPhase::k_dropped;
@@ -64,9 +84,10 @@ namespace unbound {
     return (dv_non_gravity + drag_dv) * (-share);
 }
 
-/// \brief Whether an agent whose capsule centre is at `agent_position` touches `flag`: the
-///   horizontal distance from `flag.live.position` is `<= k_flag_grab_radius_mm` AND the vertical
-///   distance is `<= k_flag_grab_half_height_mm`. Both bounds inclusive. Pure; ignores phase.
+/// \brief Whether an agent whose feet (`AgentBody::position`) are at `agent_position` touches
+///   `flag`: the horizontal distance from `flag.live.position` is `<= k_flag_grab_radius_mm` AND
+///   the vertical distance is `<= k_flag_grab_half_height_mm`. Both bounds inclusive. Pure;
+///   ignores phase.
 [[nodiscard]] inline bool flagTouches(FlagState const& flag,
                                       Vec3Point<ExactLength> const& agent_position) {
     Vec3<Length> const flag_pos{flag.live.position.x, flag.live.position.y, flag.live.position.z};

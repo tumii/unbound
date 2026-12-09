@@ -273,7 +273,6 @@ HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim, Tick
     HandTarget& right = targets.right;
     bool const left_off_ready = left_hold != HandHold::k_ready || targets.left_eased;
 
-    // ISSUE 26-11-28-08 The inner-reach promise for an eased steady hand is untested
     TubeSwitchPoses const tube = tubeSwitchPoses(state, aim, now, motion, presentation);
     TubeGunPaths const tube_paths = tubeGunPaths(state, now, presentation);
     double const stow_progress = slotStowProgress(state, presentation, now);
@@ -614,6 +613,15 @@ HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim, Tick
         return arms;
     }
     if (!swinging && !stowing) return arms;
+    if (swinging && left_hold == HandHold::k_grip && tube.outgoing.has_value() &&
+        tube.outgoing->p < k_melee_outgoing_release && state.live.slots.switched_at.has_value()) {
+        weapon::WeaponType const blade =
+            state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
+        std::int64_t const swing_elapsed_ns =
+            toNanos(meleeCooldown(blade) - state.live.melee.cooldown_remaining);
+        std::int64_t const switch_elapsed_ns = toNanos(now - *state.live.slots.switched_at);
+        if (swing_elapsed_ns <= switch_elapsed_ns) return arms;
+    }
     HumanArmPose const hold = arms.left;
     HandAxes const grab_axes = meleeGrabHandAxes(suit, forearmBone(torso, hold, BodySide::k_left));
     HandTarget const grab{.palm = hold.wrist + grab_axes.forward * to_palm,

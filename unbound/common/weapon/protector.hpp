@@ -15,6 +15,9 @@ inline namespace common {
 namespace weapon {
 
 /// @brief The protector turret
+/// \invariant `gun` is a weapon that fires a projectile (`projectile(gun) !=
+///   ProjectileType::k_none`) and `track_radius > radius` (static_asserts on \ref
+///   k_protector_spec).
 struct Protector {
     /// refill of the pouch: 5 x the 10 s grenade reload (50 s), one refill per grenade slot it
     /// occupies
@@ -92,6 +95,15 @@ consteval bool exactlyTheProtectorHasProtector() {
 }
 }  // namespace detail
 static_assert(detail::exactlyTheProtectorHasProtector(), "exactly k_protector has Protector");
+
+/// @brief The protector's one \ref Protector row (\ref WeaponType::k_protector's extension).
+/// \todo ISSUE 26-09-16-10 Protector turret chaingun damage and arm_only small-category check
+inline constexpr Protector const& k_protector_spec = *extension<Protector>(WeaponType::k_protector);
+static_assert(k_protector_spec.gun != WeaponType::k_none &&
+                  projectile(k_protector_spec.gun) != ProjectileType::k_none,
+              "the protector's gun fires a projectile");
+static_assert(k_protector_spec.track_radius > k_protector_spec.radius,
+              "the protector tracks farther than its own radius");
 
 }  // namespace weapon
 }  // namespace common

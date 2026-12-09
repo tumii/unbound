@@ -44,7 +44,6 @@ namespace unbound {
 ///   did. `melee_held`: the direct-use melee key's level this tick (`InputAction::k_melee_attack`);
 ///   its rising edge is `PlayerIntents::melee_pressed`. On the wire every tick, like `fire_held`;
 ///   false for every producer without a melee key (bots, scripted agents).
-/// \todo ISSUE 26-09-02-02 Jet gravity gating: record it once, document it, test it
 struct PlayerControls {
     TickPoint tick = tickFromNanos(0);
     bool move_left = false;
@@ -118,7 +117,7 @@ struct PlayerControls {
 ///   edge: a press still asserted on the tick the jump cooldown clears fires then. The keymap
 ///   asserts it for one tick per key press (the rising edge), so in play the level and the edge
 ///   coincide.
-/// \todo ISSUE 26-09-21-06 Document jump level, ski hover band and state.hpp nits
+/// \todo ISSUE 26-09-21-06 Ski hover band and downhill test
 struct PlayerIntents {
     bool jump_pressed = false;
     bool dash_pressed = false;

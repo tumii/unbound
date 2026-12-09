@@ -57,7 +57,8 @@ struct PollPanelView {
 ///   own_counts: "<key> <ready_key> unready" or "<key> <ready_key> ready" by own_ready when
 ///   `menu_reachable`, else "/ready"; without own_counts the hint is empty.
 ///   <key> is `menu_key_name` verbatim, <ready_key> `ready_key_name` verbatim (the key of the
-///   voice menu's Ready entry). Pure.
+///   voice menu's Ready entry). An empty `menu_key_name` (the voice menu is unbound) counts as
+///   `menu_reachable` false, so both hints fall back to the chat form. Pure.
 [[nodiscard]] std::optional<PollPanelView> pollPanelView(PollState const& state,
                                                          std::int64_t age_ns, bool menu_reachable,
                                                          std::string_view menu_key_name,

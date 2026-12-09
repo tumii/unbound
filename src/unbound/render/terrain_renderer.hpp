@@ -21,7 +21,10 @@
 
 // Terrain draw pass for the 3D render path.
 //
-// Owns the terrain graphics pipeline plus one vertex + one index GPU buffer
+// Owns four colour pipelines -- unbiased for layer 0, back-culled for region
+// walls, depth-biased for the other layers above 0 and front-culled with the
+// opposite bias for ceilings -- plus a depth-only shadow-map pipeline, and
+// one vertex + one index GPU buffer
 // holding every chunk from buildTerrainChunks(map), uploaded once at
 // construction. render() records the per-chunk indexed draws into a caller-
 // provided render pass (the GpuContext owns the pass/depth lifecycle).
@@ -74,13 +77,13 @@ namespace unbound::render3d {
 ///   depth_bias_constant_factor`) of a ground layer above 0, and the magnitude of a ceiling
 ///   layer's.
 /// \detail Positive: camera3d.hpp's depth convention is reversed Z, near -> 1, far -> 0 with a
-///   GREATER compare (`k_depth_compare_op`, gpu_context.hpp), so a LARGER depth value is nearer
-///   and wins a tied compare -- pulling the biased layer's rasterized depth up is what makes it
-///   draw in front of the near-coincident quad below it at the seam, instead of the two swapping
+///   GREATER compare (`k_depth_compare_op`, depth_convention.hpp), so a LARGER depth value is
+///   nearer and wins a tied compare -- pulling the biased layer's rasterized depth up is what makes
+///   it draw in front of the near-coincident quad below it at the seam, instead of the two swapping
 ///   unpredictably frame to frame. Magnitude follows common depth-bias guidance for a
 ///   floating-point depth buffer (this renderer's `k_depth_format` is D32_FLOAT,
-///   gpu_context.hpp): the factor multiplies the format's own per-fragment resolvable step, not
-///   world millimetres, so a small constant (single digits) is already enough to dominate float
+///   depth_convention.hpp): the factor multiplies the format's own per-fragment resolvable step,
+///   not world millimetres, so a small constant (single digits) is already enough to dominate float
 ///   noise at the seam without visibly detaching anything -- there is no vertex to detach.
 inline constexpr float k_layer_depth_bias_constant_factor = 4.0f;
 

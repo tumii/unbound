@@ -958,7 +958,7 @@ TEST(CheckAuthoredActionsTest, AShotsOriginMayLieExactlyAtTheToleranceButNotAMil
 // An authored marker placement is judged against placementLaunchBasis for the
 // marker (checkAuthoredActions/stepAuthored: "placementLaunchBasis ... for a throw by the arm item
 // it holds"), so the decided placement passes, a shifted origin is refused, and the placed
-// turret sits at that basis's origin.
+// turret sits at that basis's origin, which differs from the protector's basis for the same aim.
 TEST(CheckAuthoredActionsTest, AMarkerPlacementIsJudgedAgainstTheMarkersPlacementBasis) {
     GameMap const map = flatFloor();
     WorldState w = loneAuthor();
@@ -988,6 +988,11 @@ TEST(CheckAuthoredActionsTest, AMarkerPlacementIsJudgedAgainstTheMarkersPlacemen
         placementLaunchBasis(author(after), placement->basis.aim_target, placement->basis.yaw, map,
                              DeployableKind::k_marker_turret);
     EXPECT_TRUE(samePoint(placement->basis.origin, expected.origin));
+    LaunchBasis const protector_basis =
+        placementLaunchBasis(author(after), placement->basis.aim_target, placement->basis.yaw, map,
+                             DeployableKind::k_protector_turret);
+    EXPECT_FALSE(samePoint(placement->basis.origin, protector_basis.origin))
+        << "the marker's basis must differ from the protector's";
     bool placed = false;
     for (DeployableState const& d : after.deployables) {
         if (d.spawn.kind != DeployableKind::k_marker_turret) continue;
@@ -2172,7 +2177,7 @@ TEST(BoomBlasterPelletRuleTest, AStraightDownCentreUsesTheFixedBasis) {
     AgentAction shot = decidedBoomShot(w0, map);
     shot.basis.aim_target = Vec3Point<ExactLength>{shot.basis.origin.x, shot.basis.origin.y,
                                                    shot.basis.origin.z - 50'000 * mm};
-    shot.basis.pitch = static_cast<std::int16_t>(-16'000);
+    shot.basis.pitch = static_cast<std::int16_t>(-k_pitch_quarter_turn_units);  // straight down
     expectPelletRule(author(w0), shot, true);
 }
 
@@ -2250,7 +2255,7 @@ AgentAction boomJumpShot(WorldState const& w, GameMap const& map) {
 
 struct BoomRun {
     Speed author_vz;
-    ExactSpeed author_peak_vz;  // the highest z velocity on the apply tick and after it
+    ExactSpeed author_peak_vz_from_apply_tick;
     std::set<std::uint64_t> parts_listing_author;
 };
 
@@ -2263,9 +2268,10 @@ BoomRun runShot(WorldState const& w0, AgentAction const& shot, int lag, GameMap 
     w = stepAll(w, AgentInput(idleControls(w), {shot}), map, &events);
     EXPECT_TRUE(events.rejected_actions.empty()) << "lag " << lag;
     BoomRun run;
-    run.author_peak_vz = author(w).live.body.velocity.z;
+    run.author_peak_vz_from_apply_tick = author(w).live.body.velocity.z;
     auto record = [&](WorldState const& s) {
-        run.author_peak_vz = std::max(run.author_peak_vz, author(s).live.body.velocity.z);
+        run.author_peak_vz_from_apply_tick =
+            std::max(run.author_peak_vz_from_apply_tick, author(s).live.body.velocity.z);
         for (ProjectileState const& p : s.projectiles) {
             for (std::size_t i = 0; i < p.live.shockwave_hits.agent_count; ++i) {
                 if (p.live.shockwave_hits.agents[i] == k_author)
@@ -2303,8 +2309,9 @@ TEST(BoomJumpTest, AShotAtTheFloorBesideTheFeetLiftsTheShooterBeyondItsRecoilInT
     ASSERT_LE(10, k_action_late_window_ticks);
     for (int const lag : {0, 3, 5, 10}) {
         BoomRun const lifted = runShot(w0, jump, lag, map);
-        EXPECT_GT(static_cast<double>(lifted.author_peak_vz.numerical_value_in(mm / s)),
-                  recoil_up + 1.0)
+        EXPECT_GT(
+            static_cast<double>(lifted.author_peak_vz_from_apply_tick.numerical_value_in(mm / s)),
+            recoil_up + 1.0)
             << "lag " << lag;
         EXPECT_FALSE(lifted.parts_listing_author.empty()) << "lag " << lag;
     }

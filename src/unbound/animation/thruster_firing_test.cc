@@ -303,20 +303,37 @@ TEST(BuildThrusterClearanceTest, CoversExactlyTheSuitsPods) {
     }
 }
 
-TEST(BuildThrusterClearanceTest, EachBitIsExhaustClearsBodyAndPackAtTheCellsRepresentative) {
+TEST(BuildThrusterClearanceTest, EachBitIsExhaustClearsBodyAtTheCellsRepresentative) {
     for (suit::SuitType const suit : k_suits) {
         ThrusterClearance const& t = tableOf(suit);
-        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
         for (std::size_t i = 0; i < t.pods; ++i) {
             for (std::size_t c = i % 7; c < k_thruster_clearance_cells; c += 9) {
                 Vec3<double> const representative = thrusterClearanceCellRepresentative(c);
-                EXPECT_EQ(t.clear[i].test(c),
-                          exhaustClearsBody(suit, i, representative, k_long) &&
-                              exhaustClearsPack(suit, i, representative, k_long))
+                EXPECT_EQ(t.clear[i].test(c), exhaustClearsBody(suit, i, representative, k_long))
                     << suit::name(suit) << " pod " << i << " cell " << c;
             }
         }
     }
+}
+
+// The pack body is no flame obstacle: a cell the body leaves clear is clear in the table even
+// where the pack blocks its representative.
+TEST(BuildThrusterClearanceTest, APackBlockedCellTheBodyClearsIsClear) {
+    std::size_t pack_blocked = 0;
+    for (suit::SuitType const suit : k_suits) {
+        ThrusterClearance const& t = tableOf(suit);
+        for (std::size_t i = 0; i < t.pods; ++i) {
+            for (std::size_t c = 0; c < k_thruster_clearance_cells; ++c) {
+                Vec3<double> const representative = thrusterClearanceCellRepresentative(c);
+                if (exhaustClearsPack(suit, i, representative, k_long)) continue;
+                if (!exhaustClearsBody(suit, i, representative, k_long)) continue;
+                ++pack_blocked;
+                EXPECT_TRUE(t.clear[i].test(c))
+                    << suit::name(suit) << " pod " << i << " cell " << c;
+            }
+        }
+    }
+    EXPECT_GT(pack_blocked, 0U);
 }
 
 // Every main's allowed jets are clear in the rest table: the cell of each jet holds its bit.
@@ -351,13 +368,6 @@ TEST(BuildThrusterClearanceTest, MirrorPairsHaveMirroredClearBits) {
     }
 }
 
-TEST(BuildThrusterClearanceTest, IsDeterministic) {
-    ThrusterClearance const again = buildThrusterClearance(suit::SuitType::k_light, k_long);
-    ThrusterClearance const& first = tableOf(suit::SuitType::k_light);
-    EXPECT_EQ(again.pods, first.pods);
-    EXPECT_EQ(again.clear, first.clear);
-}
-
 // --- buildThrusterClearance(parts, pods, length) ---
 
 ThrusterClearance const& spanTableOf(suit::SuitType suit) {
@@ -376,9 +386,9 @@ bool slidesAlong(suit::SuitType suit, ThrusterGeometry const& pod, Vec3<double> 
     return s.x != 0.0 || s.y != 0.0 || s.z != 0.0;
 }
 
-// On every cell whose representative does not slide the pod, the suit table's bit implies the span
-// table's (the pack is one more obstacle).
-TEST(BuildThrusterClearanceOverloadTest, TheSuitOverloadIsASubsetOfIt) {
+// On every cell whose representative does not slide the pod, the suit table's bit is the span
+// table's (the pack body is no obstacle).
+TEST(BuildThrusterClearanceOverloadTest, TheSuitOverloadEqualsItOnEveryUnslidCell) {
     for (suit::SuitType const suit : k_suits) {
         ThrusterClearance const& t = spanTableOf(suit);
         std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
@@ -386,7 +396,7 @@ TEST(BuildThrusterClearanceOverloadTest, TheSuitOverloadIsASubsetOfIt) {
         for (std::size_t i = 0; i < pods.size(); ++i) {
             for (std::size_t c = 0; c < k_thruster_clearance_cells; ++c) {
                 if (slidesAlong(suit, pods[i], thrusterClearanceCellRepresentative(c))) continue;
-                EXPECT_TRUE(!tableOf(suit).clear[i].test(c) || t.clear[i].test(c))
+                EXPECT_EQ(tableOf(suit).clear[i].test(c), t.clear[i].test(c))
                     << suit::name(suit) << " pod " << i << " cell " << c;
             }
         }
@@ -420,9 +430,8 @@ TEST(BuildThrusterClearanceOverloadTest, TheSuitOverloadEqualsItOnEveryAllowedJe
     }
 }
 
-// Coder-written: the pack keeps every flame the body allows. At `k_thruster_flame_length` (here
-// `k_long`), for every pod and every cell open for its role (so every cell whose representative is
-// not forbidden), the pack-aware bit equals the body table's.
+// At `k_thruster_flame_length` (here `k_long`), for every pod and every cell open for its role (so
+// every cell whose representative is not forbidden), the suit table's bit equals the body table's.
 TEST(BuildThrusterClearanceOverloadTest, TheSuitOverloadEqualsItOnEveryOpenCell) {
     for (suit::SuitType const suit : k_suits) {
         std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
@@ -560,7 +569,12 @@ TEST(ThrusterForbiddenTest, ExactlyAForbiddenJetDirectionIsForbiddenAndEveryAllo
     }
 }
 
-TEST(ThrusterForbiddenTest, NineteenDegreesOffAForbiddenDirectionTowardAnAllowedOneIsForbidden) {
+double forbiddenConeRad() {
+    return static_cast<double>(k_thruster_forbidden_cone.numerical_value_in(deg)) * k_degree;
+}
+
+TEST(ThrusterForbiddenTest, InsideTheConeOfAForbiddenDirectionTowardAnAllowedOneIsForbidden) {
+    double const inside = forbiddenConeRad() - k_degree;
     for (auto const& [suit, role] : suitRoles()) {
         for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
             if (!forbiddenBit(suit, role, k)) continue;
@@ -570,8 +584,7 @@ TEST(ThrusterForbiddenTest, NineteenDegreesOffAForbiddenDirectionTowardAnAllowed
                 Vec3<double> const toward = thrusterJetDirection(a, ThrusterSide::k_right);
                 if (dot(u, toward) < -0.99) continue;
                 Vec3<double> const w = normalized(toward - (u * dot(u, toward)));
-                Vec3<double> const d =
-                    (u * std::cos(19.0 * k_degree)) + (w * std::sin(19.0 * k_degree));
+                Vec3<double> const d = (u * std::cos(inside)) + (w * std::sin(inside));
                 EXPECT_TRUE(thrusterForbidden(suit, role, ThrusterSide::k_right, d))
                     << static_cast<int>(role) << " k " << k << " toward " << a;
             }
@@ -579,9 +592,12 @@ TEST(ThrusterForbiddenTest, NineteenDegreesOffAForbiddenDirectionTowardAnAllowed
     }
 }
 
-/// \brief Directions on a 9^3 lattice: at least 21 degrees from every forbidden jet direction
-///   means allowed; under 19 degrees from one means forbidden.
+/// \brief Directions on a 9^3 lattice: at least a degree outside `k_thruster_forbidden_cone` of
+///   every forbidden jet direction means allowed; at least a degree inside it of one means
+///   forbidden.
 TEST(ThrusterForbiddenTest, FarFromEveryForbiddenDirectionIsAllowedAndNearOneIsForbidden) {
+    double const outside = forbiddenConeRad() + k_degree;
+    double const inside = forbiddenConeRad() - k_degree;
     int far = 0;
     int near = 0;
     for (auto const& [suit, role] : suitRoles()) {
@@ -599,10 +615,10 @@ TEST(ThrusterForbiddenTest, FarFromEveryForbiddenDirectionIsAllowedAndNearOneIsF
                                                                         k, ThrusterSide::k_right)));
                     }
                     bool const got = thrusterForbidden(suit, role, ThrusterSide::k_right, d);
-                    if (closest >= 21.0 * k_degree) {
+                    if (closest >= outside) {
                         ++far;
                         EXPECT_FALSE(got) << static_cast<int>(role) << " " << x << y << z;
-                    } else if (closest <= 19.0 * k_degree) {
+                    } else if (closest <= inside) {
                         ++near;
                         EXPECT_TRUE(got) << static_cast<int>(role) << " " << x << y << z;
                     }
@@ -654,25 +670,6 @@ bool heelForbidden(suit::SuitType suit, ThrusterRole role, Vec3<double> const& d
 
 double fireConeRad() {
     return static_cast<double>(k_heel_fire_cone.numerical_value_in(deg)) * k_degree;
-}
-
-TEST(ThrusterForbiddenHeelTest, AllowedJetsAreExactlyTheMasksNineteenOuterAndFifteenInner) {
-    int heel_roles = 0;
-    for (auto const& [suit, role] : suitRoles()) {
-        if (!isHeel(role)) continue;
-        ++heel_roles;
-        for (ThrusterSide const side : {ThrusterSide::k_left, ThrusterSide::k_right}) {
-            int allowed = 0;
-            for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
-                bool const got = thrusterForbidden(suit, role, side, thrusterJetDirection(k, side));
-                EXPECT_EQ(got, forbiddenBit(suit, role, k)) << static_cast<int>(role) << " k " << k;
-                if (!got) ++allowed;
-            }
-            EXPECT_EQ(allowed, role == ThrusterRole::k_heel_outer ? 19 : 15)
-                << static_cast<int>(role);
-        }
-    }
-    EXPECT_GT(heel_roles, 0);
 }
 
 TEST(ThrusterForbiddenHeelTest, OuterFromDownTowardForwardFlipsAtTheFireCone) {

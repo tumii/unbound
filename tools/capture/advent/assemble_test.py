@@ -593,12 +593,16 @@ class MainTest(unittest.TestCase):
         self.assertIn(str(self.work.resolve() / "ad.png"), tools[5])
 
     def video_with_gameplay_file(self):
-        """A committed video naming its gameplay file, and that file name, or skips."""
-        for number, video in assemble.load_series(SERIES_JSON)["videos"].items():
-            name = video.get("sections", {}).get("gameplay")
-            if name and name != "gameplay.mp4":
-                return number, name
-        self.skipTest("no committed video names a gameplay file")
+        """Points SERIES_PATH at a fixture whose video 02 names its gameplay file; returns both."""
+        name = "gameplay_take2.mp4"
+        series = valid_series()
+        series["videos"]["02"]["sections"] = {"gameplay": name}
+        path = pathlib.Path(self.dir.name) / "series.json"
+        path.write_text(json.dumps(series), encoding="utf-8")
+        patcher = unittest.mock.patch.object(assemble, "SERIES_PATH", path)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return "02", name
 
     def test_sections_file_missing_is_reported_by_its_given_name(self):
         video, name = self.video_with_gameplay_file()

@@ -133,7 +133,6 @@ inline constexpr double k_arm_head_margin_mm = 20.0;
 ///   pitch_deg), pi / 2, p)` (the eye moved by the look, kinematics/weapon_pose.hpp); its `frame`
 ///   is `view` exactly. Pure.
 /// \pre `suit` valid.
-/// \todo ISSUE 26-10-05-04 Look rig limits, eye margins, tests
 [[nodiscard]] WeaponAim armLayoutAim(suit::SuitType suit, double pitch_deg);
 
 /// \brief The arm guns the promises cover on `side`: +1 `k_railgun`, `k_grapple` and every
@@ -328,7 +327,7 @@ struct ArmLayoutHang {
 ///   its chain's segment axes sampled at 41 points each (ends included), the gun's parts
 ///   `weaponPartPoses(D.held, w, 0, 0, 0, c)` (`c = k_arm` or `k_large`; fold 0, a settled draw's
 ///   `1 - weaponOpenFraction`; the rail last) sampled on their surfaces (a `k_box` part on a 5 x 5
-///   grid on each face, edges included; a `k_cylinder` or `k_frustum` part on 16 around x 9 along
+///   grid on each face, edges included; a `k_cylinder` part on 16 around x 9 along
 ///   its mantle plus each cap's centre), the body `B` the parts of `suitBody(suit)` without the
 ///   human arm kinds (`k_upper_arm`, `k_elbow_joint`, `k_forearm`, `k_hand`), each placed on
 ///   `armLayoutTorso(suit, p)` (`bodyPartPosesOn`) and measured as `posedBodyPartOutsideMm` of
@@ -347,7 +346,7 @@ struct ArmLayoutHang {
 ///   - `k_arm_head`: a segment sample lies within `r` of `k_head` or `k_jaw` (never exempt);
 ///   - `k_arm_orb`: a segment sample lies within `r + orb radius` of an orb's centre;
 ///   - `k_arm_gun`: a segment sample lies within `r` of a gun part (a box's exact distance, a
-///     cylinder's exact distance, a frustum as the cylinder of its larger radius), samples within
+///     cylinder's exact distance), samples within
 ///     `2 r` of the effector ignored (the claws' region);
 ///   - `k_gun_body`: a gun sample lies inside a part of `B` other than `k_head` and `k_jaw`
 ///     (`outside < 0`), `k_backpack` included;

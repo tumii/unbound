@@ -148,26 +148,6 @@ std::optional<Arrival> nextSnapshot(GameHost& host, LoopbackLink& link, Joiner& 
     return stepUntil(host, link, joiner, 4 * k_period, [](Arrival const&) { return true; });
 }
 
-TEST(SnapshotDeltaTest, AckedLeanSnapshotIsTheBaseOfTheNextDelta) {
-    GameMap const map = makeFlatMap();
-    LoopbackLink link;
-    std::unique_ptr<GameHost> const owned = makeDeltaHost(map, oneAgentWorld(), link);
-    GameHost& host = *owned;
-    Joiner joiner{&link.client()};
-    ASSERT_NE(join(host, link, *joiner.link), k_unspawned_agent_id);
-
-    std::optional<Arrival> const lean =
-        stepUntil(host, link, joiner, 20 * k_period, [](Arrival const& a) { return !a.full(); });
-    ASSERT_TRUE(lean.has_value()) << "no lean snapshot arrived";
-    joiner.accept(*lean);
-
-    std::optional<Arrival> const next = nextSnapshot(host, link, joiner);
-    ASSERT_TRUE(next.has_value());
-    EXPECT_TRUE(next->delta);
-    EXPECT_EQ(next->base_ns, lean->tickNs());
-    EXPECT_TRUE(next->matches_host) << "rebuilt world differs from the host's";
-}
-
 TEST(SnapshotDeltaTest, AckingEachRebuiltSnapshotKeepsEveryLaterOneADeltaOnThePrevious) {
     GameMap const map = makeFlatMap();
     LoopbackLink link;
@@ -187,7 +167,11 @@ TEST(SnapshotDeltaTest, AckingEachRebuiltSnapshotKeepsEveryLaterOneADeltaOnThePr
         EXPECT_TRUE(next->delta) << "snapshot " << n;
         EXPECT_EQ(next->base_ns, previous->tickNs()) << "snapshot " << n;
         EXPECT_TRUE(next->matches_host) << "snapshot " << n;
-        (next->full() ? saw_full : saw_lean) = true;
+        if (next->full()) {
+            saw_full = true;
+        } else if (n + 1 < 8) {
+            saw_lean = true;  // a lean snapshot the next round checks as the delta base
+        }
         joiner.accept(*next);
         previous = next;
     }
@@ -320,8 +304,8 @@ TEST(SnapshotPartGenerationTest, PartsCarryTheHostsMapGenerationBeforeAndAfterCh
 }
 
 // Smoke: an old-map part held back across changeMap and delivered after the new Welcome is
-// ignored, and the receiver applies the new map's snapshots.
-// ISSUE 26-11-04-13 Old-map part tests that do not isolate the generation check
+// ignored, and the receiver applies the new map's snapshots. The held-back part is a whole
+// snapshot with no base, so only its map generation keeps it from decoding after the Welcome.
 TEST(SnapshotPartGenerationSmokeTest, AnOldMapPartAfterTheNewWelcomeIsNeverApplied) {
     GameMap const map = makeFlatMap();
     WorldState const initial = oneAgentWorld();
@@ -339,16 +323,23 @@ TEST(SnapshotPartGenerationSmokeTest, AnOldMapPartAfterTheNewWelcomeIsNeverAppli
         host.tick();
         for (auto const& [from, dg] : client.receive()) {
             if (messageType(dg) == MessageType::k_snapshot_part) {
-                // Every part's predecessor goes in; the newest stays back.
+                // The newest single-part snapshot without a base stays back; every other part
+                // goes in.
+                SnapshotPartHeader const header = decodeSnapshotPartHeader(dg);
+                if (header.base_tick_ns.has_value() || header.count != 1) {
+                    (void)receiver.receive(dg);
+                    continue;
+                }
                 if (held_back) (void)receiver.receive(*held_back);
                 held_back = dg;
             } else {
                 (void)receiver.receive(dg);
             }
         }
-        for (std::int64_t const tick : receiver.takeAcks()) client.send(encodeSnapshotAck(tick));
+        // No acks: the host keeps sending whole snapshots without a base.
+        (void)receiver.takeAcks();
     }
-    ASSERT_TRUE(held_back.has_value());
+    ASSERT_TRUE(held_back.has_value()) << "precondition: a full old-map part was sent";
     std::int64_t const old_tick = decodeSnapshotPartHeader(*held_back).tick_ns;
 
     host.changeMap("testbed", makeFlatMap(), initial);
@@ -438,74 +429,6 @@ TEST(SnapshotDeltaTest, AckOlderThanTheLast64CadenceTicksGivesARawSnapshot) {
         ASSERT_TRUE(next.has_value());
         EXPECT_FALSE(next->delta) << "a delta on a base the host no longer holds";
     }
-}
-
-// End to end: a moving joiner over a lossy link decodes, applies, remembers and acks like the
-// joining client; deltas carry most of the stream and the last applied world is the host's.
-TEST(SnapshotDeltaSmokeTest, LossyLinkStreamsDeltasThatRebuildTheHostWorld) {
-    GameMap const map = makeFlatMap();
-    WorldState initial;
-    initial.agents.push_back(makeAgent(0.0, 5000.0, k_ego_agent_id));
-    for (std::uint64_t i = 0; i < 6; ++i) {
-        initial.agents.push_back(
-            makeAgent(-6000.0 + 1500.0 * static_cast<double>(i), 5000.0, 100 + i));
-    }
-    LinkConditions conditions;
-    conditions.drop_probability = 0.05;
-    LoopbackLink link(conditions);
-    std::unique_ptr<GameHost> const owned = makeDeltaHost(map, initial, link);
-    GameHost& host = *owned;
-    Channel& channel = link.client();
-    std::uint64_t const my_id = join(host, link, channel);
-    ASSERT_NE(my_id, k_unspawned_agent_id);
-    ASSERT_EQ(host.state().agents.size(), 8U);
-
-    GameClient client(map, my_id, host.state(), 64);
-    TestSnapshotReceiver receiver;
-    std::map<std::int64_t, std::vector<std::int64_t>> host_at;
-    std::optional<std::int64_t> last_applied_ns;
-    std::vector<std::int64_t> last_applied_sig;
-    std::vector<int> applied_at;
-    int applied_deltas = 0;
-    for (int t = 0; t < 400; ++t) {
-        PredictedTick const predicted = client.predict(egoInput(t));
-        channel.send(encodeInputs({predicted.controls}));
-        if (!predicted.actions.empty()) channel.send(encodeActions(predicted.actions));
-        link.advance();
-        host.poll();
-        host.tick();
-        host_at[toNanos(host.state().tick)] = worldSignature(host.state());
-        for (auto const& [from, dg] : channel.receive()) {
-            std::optional<ReceivedSnapshot> const got = receiver.receive(dg);
-            if (!got) continue;
-            bool const delta = decodeSnapshotPartHeader(dg).base_tick_ns.has_value();
-            std::int64_t const tick_ns = toNanos(got->world.tick);
-            if (last_applied_ns && tick_ns <= *last_applied_ns) continue;
-            bool const full =
-                (got->sections & SnapshotSections::k_full) == SnapshotSections::k_full;
-            client.applySnapshot(got->world, full, got->actions_received);
-            for (std::int64_t const tick : receiver.takeAcks()) {
-                channel.send(encodeSnapshotAck(tick));
-            }
-            last_applied_ns = tick_ns;
-            last_applied_sig = worldSignature(got->world);
-            applied_at.push_back(t);
-            if (delta) ++applied_deltas;
-        }
-    }
-
-    int const applied = static_cast<int>(applied_at.size());
-    ASSERT_GT(applied, 0);
-    // At least one applied snapshot in every 20-tick window after the first second.
-    for (int window = 100; window + 20 <= 400; window += 20) {
-        bool any = false;
-        for (int const at : applied_at) any = any || (at >= window && at < window + 20);
-        EXPECT_TRUE(any) << "no snapshot applied in ticks [" << window << ", " << window + 20
-                         << ")";
-    }
-    EXPECT_GE(2 * applied_deltas, applied) << applied_deltas << " deltas of " << applied;
-    ASSERT_TRUE(host_at.contains(*last_applied_ns));
-    EXPECT_EQ(last_applied_sig, host_at[*last_applied_ns]);
 }
 
 // --- Per-viewer snapshots (k_full_snapshot_period, "Per viewer") ------------------------------
@@ -844,8 +767,9 @@ TEST(SnapshotPerViewerTest, EightCadenceSnapshotsAfterOneAckAreAllExactDeltasLea
     EXPECT_TRUE(saw_lean);
 }
 
-// End to end: the lossy-link smoke with an aiming client; what it applies last is the host's
-// world as that client's viewer sees it.
+// End to end: a moving, aiming joiner over a lossy link decodes, applies, remembers and acks like
+// the joining client; snapshots keep arriving, deltas carry most of the stream, and what it
+// applies last is the host's world as that client's viewer sees it.
 TEST(SnapshotPerViewerSmokeTest, LossyLinkAppliesTheHostWorldAsItsViewerSeesIt) {
     GameMap const map = makeFlatMap();
     WorldState initial;
@@ -868,6 +792,7 @@ TEST(SnapshotPerViewerSmokeTest, LossyLinkAppliesTheHostWorldAsItsViewerSeesIt) 
     TestSnapshotReceiver receiver;
     HostHistory history;
     std::optional<ReceivedSnapshot> last;
+    std::vector<int> applied_at;
     int applied = 0;
     int applied_deltas = 0;
     bool applied_running_cooldown = false;
@@ -901,12 +826,20 @@ TEST(SnapshotPerViewerSmokeTest, LossyLinkAppliesTheHostWorldAsItsViewerSeesIt) 
                 channel.send(encodeSnapshotAck(tick));
             }
             last = got;
+            applied_at.push_back(t);
             ++applied;
             if (delta) ++applied_deltas;
         }
     }
 
     ASSERT_TRUE(last.has_value());
+    // At least one applied snapshot in every 20-tick window after the first second.
+    for (int window = 100; window + 20 <= 400; window += 20) {
+        bool any = false;
+        for (int const at : applied_at) any = any || (at >= window && at < window + 20);
+        EXPECT_TRUE(any) << "no snapshot applied in ticks [" << window << ", " << window + 20
+                         << ")";
+    }
     EXPECT_GE(2 * applied_deltas, applied) << applied_deltas << " deltas of " << applied;
     EXPECT_EQ(last->owner, std::optional<std::uint64_t>(my_id));
     EXPECT_TRUE(applied_running_cooldown)

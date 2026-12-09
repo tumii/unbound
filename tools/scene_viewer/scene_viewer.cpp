@@ -41,11 +41,14 @@
 #include "src/unbound/render/hud_element_style.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/renderer_api.hpp"
+#include "src/unbound/render/speed_unit.hpp"
 #include "src/unbound/render/ui_scale.hpp"
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/session/round_ledger.hpp"
 #include "src/unbound/session/session_view.hpp"
+#include "src/unbound/shell/cameras.hpp"
+#include "src/unbound/shell/connect_progress.hpp"
 #include "src/unbound/shell/frame_scene.hpp"
 #include "src/unbound/shell/hud_state.hpp"
 #include "src/unbound/shell/hud_weapon_keys.hpp"
@@ -242,23 +245,6 @@ struct HudLayoutResolution {
     return set;
 }
 
-// `--camera third`'s framing: `GameConfig{}`'s default rig for view port `port` (1..3), metres
-// converted to mm, the same values the game's own third-person ports start from.
-// ISSUE 26-09-13-08 Port-to-rig conversion written three times
-[[nodiscard]] unbound::ThirdPersonRig defaultThirdPortRig(int port) {
-    unbound::GameConfig const defaults{};
-    double const distance_m = port == 1   ? defaults.third_1_distance_m
-                              : port == 2 ? defaults.third_2_distance_m
-                                          : defaults.third_3_distance_m;
-    double const height_m = port == 1   ? defaults.third_1_height_m
-                            : port == 2 ? defaults.third_2_height_m
-                                        : defaults.third_3_height_m;
-    double const side_m = port == 1   ? defaults.third_1_side_m
-                          : port == 2 ? defaults.third_2_side_m
-                                      : defaults.third_3_side_m;
-    return unbound::ThirdPersonRig{distance_m * 1000.0, height_m * 1000.0, side_m * 1000.0};
-}
-
 /// \brief The render view of `camera`: first-person for `k_first`, else third-person, under which
 ///   the orbit and free cameras' `camera_override` draws the ego's body.
 [[nodiscard]] unbound::ViewMode viewModeFor(SceneCamera camera) {
@@ -361,7 +347,7 @@ int main(int argc, char** argv) {
     }
 
     std::string const config_dir = unbound::tools::sceneConfigDir();
-    unbound::app::installLoadoutChoices();
+    unbound::installLoadoutChoices();
     unbound::GameConfig config = unbound::tools::loadSceneConfig(script);
 
     std::variant<HudLayoutResolution, std::string> hud_resolved = resolveHudLayout(script);
@@ -452,55 +438,51 @@ int main(int argc, char** argv) {
         scene_flag_stands.push_back(home_stand);
     }
 
-    unbound::ColorPalette const palette = unbound::buildColorPalette(
-        unbound::ColorSettings{}, unbound::ColorViewer{std::nullopt, unbound::k_spectator_team});
+    unbound::ColorPalette const palette = unbound::tools::scenePalette(config, world);
 
-    // A team's resolved effect colour in the scene's palette (white for a team that is not
-    // numbered): what a scripted "flag" word is tinted in.
-    auto const scripted_flag_color = [&palette](std::uint8_t team) -> unbound::SegmentColor {
-        if (!unbound::isNumberedTeam(team)) return unbound::SegmentColor{255, 255, 255};
-        unbound::Color const c = unbound::paletteTeam(palette, team).effect;
-        return unbound::SegmentColor{c.r, c.g, c.b};
-    };
-    // A scripted actor's name segment: the player colour the palette resolves for an agent on
-    // `team` with no configured colours, outlined in its team colour when `outlined` (the event
-    // log's rule; the announce feed draws names without an outline).
-    auto const scripted_name = [&palette](std::string text, std::uint8_t team,
-                                          bool outlined) -> unbound::HudTextSegment {
-        unbound::ResolvedColors const c = unbound::paletteAgent(
-            palette,
-            unbound::ColorIdentity{std::uint64_t{team} + 100, team, std::nullopt, std::nullopt});
-        unbound::HudTextSegment segment{std::move(text),
-                                        unbound::SegmentColor{c.player.r, c.player.g, c.player.b}};
-        if (outlined) segment.outline = unbound::SegmentColor{c.team.r, c.team.g, c.team.b};
-        return segment;
-    };
-
-    // ISSUE 26-11-10-02 Scene viewer: fixed kill feed and flag announcements clutter match shots
-    // --match's own scripted `announce` feed: three lines at decreasing alpha, a team-1 viewer
-    // watching team 2's flag taken, returned and captured by "guy" (team 1) -- "guy"'s name and the
-    // tinted "flag" word are their own segments, exactly how app/main.cpp resolves a real line.
+    // --match's own scripted `announce` feed in a scene with flags, staged through
+    // ui::announcementsFrom exactly as the game derives it: the ego (under its scene name) seen by
+    // its own team, taking the enemy team's flag (newest, full alpha) after that flag returned by
+    // its timer and the ego captured it, the older two aged into their fade. A scene without flags
+    // has no announcements.
     std::vector<unbound::HudAnnouncement> scripted_announcements;
-    if (script.match) {
-        unbound::HudTextSegment const guy = scripted_name("guy", 1, false);
-        unbound::HudTextSegment const team2_flag{"flag", scripted_flag_color(2)};
-        scripted_announcements.push_back(
-            unbound::HudAnnouncement{{{"the "}, team2_flag, {" was taken by "}, guy},
-                                     unbound::AnnouncementTone::k_good,
-                                     1.0f});
-        scripted_announcements.push_back(unbound::HudAnnouncement{
-            {{"the "}, team2_flag, {" was returned"}}, unbound::AnnouncementTone::k_bad, 0.6f});
-        scripted_announcements.push_back(
-            unbound::HudAnnouncement{{{"the "}, team2_flag, {" was captured by "}, guy},
-                                     unbound::AnnouncementTone::k_good,
-                                     0.2f});
+    if (script.match && !world.flags.empty() && !world.agents.empty()) {
+        unbound::PlayerState const& ego = world.agents.front();
+        std::uint64_t const ego_id = ego.spawn.agent_id;
+        std::uint8_t const ego_team = ego.spawn.team_id;
+        std::uint8_t const enemy_team = ego_team == 1 ? 2 : 1;
+        unbound::ResolvedColors const ego_colors = unbound::paletteAgent(
+            palette, unbound::ColorIdentity{ego_id, ego_team, std::nullopt, std::nullopt});
+        unbound::AgentIdentity ego_tag;
+        ego_tag.agent_id = ego_id;
+        ego_tag.name = unbound::tools::sceneAgentName(script, ego);
+        ego_tag.body_color = ego_colors.player;
+        ego_tag.effect_color = ego_colors.effect;
+        std::vector<unbound::PlayerState> const announce_others{ego};
+        auto const flag_event = [ego_id, enemy_team](unbound::MatchEventKind kind,
+                                                     std::uint8_t detail) {
+            unbound::MatchEventData data;
+            data.kind = kind;
+            data.subject_agent = ego_id;
+            data.detail = detail;
+            data.winner_team = enemy_team;
+            return data;
+        };
+        std::vector<unbound::MatchEventTag> const announce_events{
+            {flag_event(unbound::MatchEventKind::k_flag_captured, 0), -2'400'000'000},
+            {flag_event(unbound::MatchEventKind::k_flag_returned, 1), -2'200'000'000},
+            {flag_event(unbound::MatchEventKind::k_flag_taken, 0), 0},
+        };
+        scripted_announcements = unbound::ui::announcementsFrom(
+            announce_events, {ego_tag}, announce_others, {}, ego_team, 0, palette);
     }
 
     // --match's own scripted `eventlog` feed, staged through ui::eventLogFrom exactly as the game
     // derives it: the ego (agent 0) and the first two `--agent`s under their scene names, each
     // team from its spawn, seen by the ego. Newest first: a midair kill with a distance, a plain
     // kill, a ram, a crater, a k'ed-out, a grab with speed, a catch with a distance and a return
-    // with a distance; a line whose actors the scene lacks is left out.
+    // with a distance; a line whose actors the scene lacks is left out, and so is every flag line
+    // in a scene without flags.
     std::vector<unbound::HudAnnouncement> scripted_event_log;
     if (script.match) {
         std::vector<unbound::AgentIdentity> log_roster;
@@ -568,6 +550,9 @@ int main(int argc, char** argv) {
         for (ScriptedEvent const& entry : scripted) {
             received_at_ns += 1'000'000'000;
             if (entry.needs_agents > agent_count) continue;
+            bool const flag_line = entry.data.kind == unbound::MatchEventKind::k_flag_returned ||
+                                   entry.data.kind == unbound::MatchEventKind::k_flag_taken;
+            if (flag_line && world.flags.empty()) continue;
             log_events.push_back(unbound::MatchEventTag{entry.data, received_at_ns});
         }
         scripted_event_log =
@@ -595,7 +580,7 @@ int main(int argc, char** argv) {
         }
         loadout_screen.focused_slot = script.menu_focus;
         if (script.weapons.has_value() || script.grenade.has_value() ||
-            script.arm_item != unbound::ArmItem::k_grenade) {
+            script.arm_item.has_value()) {
             std::size_t const row = static_cast<std::size_t>(std::max(script.loadout_index, 1));
             loadout_screen.rows[row - 1].loadout = unbound::tools::resolveLoadout(script, config);
         }
@@ -676,7 +661,8 @@ int main(int argc, char** argv) {
         scene_input.fov_target_deg = script.fov_deg;
         scene_input.fov_transition_ms = 0.0;
         if (script.camera == unbound::tools::SceneCamera::k_third) {
-            scene_input.third_person_rig = defaultThirdPortRig(script.third_port);
+            scene_input.third_person_rig =
+                unbound::shell::thirdPortRig(unbound::GameConfig{}, script.third_port);
         }
         scene_input.ego_has_body = !world.agents.empty();
         if (!world.agents.empty()) {
@@ -717,8 +703,7 @@ int main(int argc, char** argv) {
         scene_input.presentation = presentation;
         scene_input.agent_debug = agent_debug;
         scene_input.flag_stands = scene_flag_stands;
-        // ISSUE 26-11-05-02 bodies drawn at the tick's end hide a moving shooter's muzzle alignment
-        scene_input.agent_frac = 1.0;
+        scene_input.agent_frac = script.agent_frac;
 
         // --match: the staged match state (scene_fixtures.hpp's sceneMatchView) through the game's
         // own derivation, once per rendered tick, for the `score` element, the match strip, the
@@ -961,7 +946,7 @@ int main(int argc, char** argv) {
                 bool open_loadout_screen_unused = false;
                 unbound::app::TimeScale time_scale_unused;
                 bool quit_game_unused = false;
-                unbound::app::drawConfigMenu(&config_menu, &config, hud.layout.errors,
+                unbound::app::drawConfigMenu(&config_menu, &config, hud.layout.errors, {},
                                              &open_hud_browser, &open_loadout_screen_unused,
                                              &time_scale_unused, false, &quit_game_unused);
                 break;
@@ -1105,6 +1090,7 @@ int main(int argc, char** argv) {
     }
 
     offscreen.reset();
+    // ISSUE 26-10-30-02 Scene viewer leftovers
     if (!script.trace_path.empty() &&
         !unbound::tools::writeSceneTrace("scene_viewer", script.trace_path, trace)) {
         return 5;

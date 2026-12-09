@@ -113,7 +113,7 @@ std::pair<double, double> terrainRangeInDisc(double cx, double cy, double radius
 
 // --- what the map holds ---
 
-// A 200 m play circle.
+// A play circle of 200 m radius.
 TEST(DropMapTest, PlayAreaIsTheTwoHundredMetreCircleAtTheCentre) {
     ASSERT_TRUE(dropMap().play_bounds.has_value());
     EXPECT_EQ(dropMap().play_bounds->shape, PlayBoundsShape::k_circle);

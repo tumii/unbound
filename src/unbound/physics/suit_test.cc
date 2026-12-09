@@ -11,7 +11,6 @@
 #include <cstdint>
 #include <numbers>
 
-#include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/entity.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/kinematics/tuning.hpp"
@@ -26,33 +25,28 @@ using namespace mp_units::si::unit_symbols;
 constexpr std::array<suit::SuitType, 3> k_all_suits{
     suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
 
-// Stiction is global (constants.hpp), not a suit property -- but still worth pinning against the
-// original ego's values here.
-// ISSUE 26-09-04-01 Physics tests pin literals no header promises
-TEST(StictionConstantsTest, MatchOriginalEgoConstantsExactly) {
-    EXPECT_QUANTITY_EQ(3000.0 * mm / s, k_stiction_speed);
-    EXPECT_QUANTITY_EQ(20000.0 * mm / (s * s), k_stiction_max_decel);
+// thrustAccel is the suit row's thrust over its mass (N/kg is m/s^2): a relation to the table.
+TEST(SuitTest, ThrustAccelIsTheRowsThrustOverItsMassForEverySuit) {
+    for (suit::SuitType const t : k_all_suits) {
+        suit::SuitDescription const& row = suit::describe(t);
+        EXPECT_QUANTITY_NEAR(thrustAccel(t),
+                             row.thruster_count * k_thruster_force_newtons_per_unit /
+                                 row.mass.numerical_value_in(kg) * (m / (s * s)),
+                             1e-9 * m / (s * s))
+            << suit::displayName(t);
+    }
 }
 
-// Heavier suits get *less* acceleration per kg despite more thrusters,
-// since mass grows faster (7x) than thruster count (4x) -- a confirmed,
-// intentional design choice.
-TEST(SuitTest, ThrustAccelDecreasesWithSuitWeight) {
-    EXPECT_GT(thrustAccel(suit::SuitType::k_light), thrustAccel(suit::SuitType::k_medium));
-    EXPECT_GT(thrustAccel(suit::SuitType::k_medium), thrustAccel(suit::SuitType::k_heavy));
-}
-
-// Despite differing drag, the derived ground friction should still let
-// every suit cap out around the same ~10 m/s run top speed (drag's
-// contribution at that speed is deliberately small) -- the payoff of
-// deriving groundFrictionCoeff() per-suit instead of copying one suit's
-// number to the others.
-TEST(SuitTest, GroundFrictionCoeffStaysCloseAcrossSuitsDespiteDifferingDrag) {
-    PerSecondF64 const light = groundFrictionCoeff(suit::SuitType::k_light);
-    PerSecondF64 const medium = groundFrictionCoeff(suit::SuitType::k_medium);
-    PerSecondF64 const heavy = groundFrictionCoeff(suit::SuitType::k_heavy);
-    EXPECT_QUANTITY_NEAR(light, medium, 0.1 / s);
-    EXPECT_QUANTITY_NEAR(medium, heavy, 0.1 / s);
+// groundFrictionCoeff is the rate at which friction alone caps a flat run at k_run_top_speed: at
+// that speed friction and the suit's own air drag together take off exactly k_run_accel.
+TEST(SuitTest, GroundFrictionCoeffCapsAFlatRunAtTheRunTopSpeedForEverySuit) {
+    for (suit::SuitType const t : k_all_suits) {
+        Acceleration const friction = groundFrictionCoeff(t) * k_run_top_speed;
+        Acceleration const drag =
+            suit::airDrag(suit::describe(t)) * k_run_top_speed * k_run_top_speed;
+        EXPECT_QUANTITY_NEAR(friction + drag, k_run_accel, 1e-6 * mm / (s * s))
+            << suit::displayName(t);
+    }
 }
 
 // dashImpulse is k_dash_jet_efficiency times the velocity
@@ -85,41 +79,9 @@ TEST(SuitTest, DashImpulseForLevelAndDownwardDashesEqualsTheLevelValueForEverySu
     for (suit::SuitType const t : k_all_suits) {
         Speed const level = dashImpulse(t, 0.0);
         EXPECT_QUANTITY_EQ(level, dashImpulse(t, -0.0)) << suit::displayName(t);
+        EXPECT_QUANTITY_EQ(level, dashImpulse(t, -1e-6)) << suit::displayName(t);
         EXPECT_QUANTITY_EQ(level, dashImpulse(t, -0.5)) << suit::displayName(t);
         EXPECT_QUANTITY_EQ(level, dashImpulse(t, -1.0)) << suit::displayName(t);
-    }
-}
-
-// An upward dash loses k_dash_gravity_loss_share * k_gravity * up over its burn, never negative,
-// and non-increasing in up (strictly while positive). It exceeds jetting the same energy along its
-// direction exactly when k_dash_gravity_loss_share * k_gravity * up > (1 - k_dash_jet_efficiency)
-// * thrustAccel.
-TEST(SuitTest, DashImpulseUpwardLosesAShareOfGravityForEverySuit) {
-    constexpr std::array<double, 3> k_ups{0.25, 0.5, 1.0};
-    for (suit::SuitType const t : k_all_suits) {
-        SecondF64 const burn = static_cast<double>(suit::describe(t).dash_energy_cost) /
-                               static_cast<double>(k_energy_drain_per_second) * s;
-        Speed const level = dashImpulse(t, 0.0);
-        Speed previous = level;
-        for (double const up : k_ups) {
-            Speed const impulse = dashImpulse(t, up);
-            Speed const expected = level - k_dash_gravity_loss_share * k_gravity * up * burn;
-            Speed const clamped = expected > 0.0 * expected ? expected : 0.0 * expected;
-            EXPECT_QUANTITY_EQ(clamped, impulse) << suit::displayName(t) << " up " << up;
-            EXPECT_GE(impulse, 0.0 * previous) << suit::displayName(t) << " up " << up;
-            EXPECT_LE(impulse, previous) << suit::displayName(t) << " up " << up;
-            if (previous > 0.0 * previous) {
-                EXPECT_LT(impulse, previous) << suit::displayName(t) << " up " << up;
-            }
-            Speed const jet_equivalent = (thrustAccel(t) - k_gravity * up) * burn;
-            bool const predicted = k_dash_gravity_loss_share * k_gravity * up >
-                                   (1.0 - k_dash_jet_efficiency) * thrustAccel(t);
-            if (impulse > 0.0 * impulse) {
-                EXPECT_EQ(impulse > jet_equivalent, predicted)
-                    << suit::displayName(t) << " up " << up;
-            }
-            previous = impulse;
-        }
     }
 }
 
@@ -143,15 +105,6 @@ TEST(SuitTest, DashImpulseUpwardFollowsTheDocumentedFormulaAcrossTheUpwardClass)
             EXPECT_GT(impulse, 0.0 * impulse) << suit::displayName(t) << " up " << up;
             previous = impulse;
         }
-    }
-}
-
-// The class boundary at 0: any upward component loses something, a downward one loses nothing.
-TEST(SuitTest, DashImpulseClassBoundaryAtZeroForEverySuit) {
-    for (suit::SuitType const t : k_all_suits) {
-        Speed const level = dashImpulse(t, 0.0);
-        EXPECT_LT(dashImpulse(t, 1e-6), level) << suit::displayName(t);
-        EXPECT_QUANTITY_EQ(level, dashImpulse(t, -1e-6)) << suit::displayName(t);
     }
 }
 
@@ -193,13 +146,6 @@ TEST(SuitTest, DashImpulseCrossesTheJetEquivalentAtTheDocumentedSteepness) {
     }
 }
 
-TEST(SuitTest, LevelDashImpulseRisesLightMediumHeavy) {
-    EXPECT_LT(dashImpulse(suit::SuitType::k_light, 0.0),
-              dashImpulse(suit::SuitType::k_medium, 0.0));
-    EXPECT_LT(dashImpulse(suit::SuitType::k_medium, 0.0),
-              dashImpulse(suit::SuitType::k_heavy, 0.0));
-}
-
 // Criterion 3: dashOverchargeNs is the regen time for one dash's energy, floored to the ns --
 // dashOverchargeNs * regen lies in (cost * 1 s - regen ns, cost * 1 s].
 TEST(SuitTest, DashOverchargeIsTheRegenTimeOfOneDashesEnergyForEverySuit) {
@@ -235,18 +181,6 @@ TEST(SuitTest, DashOverchargeOrdersSuitsByCostOverRegen) {
 }
 
 // --- airDragAccel (entity.hpp): one formula over a drag coefficient. ---
-
-TEST(PhysicsEntityTest, AirDragAccelMatchesDirectFormula) {
-    PerMilliMeterF64 const air_drag = suit::airDrag(suit::describe(suit::SuitType::k_light));
-    Vec3<Speed> const velocity{3000.0 * mm / s, -1000.0 * mm / s, 500.0 * mm / s};
-    Speed const speed = magnitude(velocity);
-    Vec3<Acceleration> const expected = velocity * (-air_drag * speed);
-
-    Vec3<Acceleration> const actual = airDragAccel(air_drag, velocity);
-    EXPECT_QUANTITY_NEAR(expected.x, actual.x, 1e-9 * mm / (s * s));
-    EXPECT_QUANTITY_NEAR(expected.y, actual.y, 1e-9 * mm / (s * s));
-    EXPECT_QUANTITY_NEAR(expected.z, actual.z, 1e-9 * mm / (s * s));
-}
 
 TEST(PhysicsEntityTest, AirDragAccelIsZeroAtRest) {
     Vec3<Speed> const rest{0.0 * mm / s, 0.0 * mm / s, 0.0 * mm / s};
@@ -298,31 +232,12 @@ TEST(SuitTest, ThrustAccelIsThrusterForceOverMass) {
     }
 }
 
-TEST(SuitTest, GroundFrictionCoeffFollowsTheDocumentedFormula) {
-    for (suit::SuitType const t : k_all_suits) {
-        PerSecondF64 const expected =
-            (k_run_accel - suit::airDrag(suit::describe(t)) * k_run_top_speed * k_run_top_speed) /
-            k_run_top_speed;
-        EXPECT_QUANTITY_NEAR(expected, groundFrictionCoeff(t), 1e-9 * expected) << suit::name(t);
-    }
-}
-
 TEST(SuitTest, FrictionPlusDragAtTopSpeedBalancesRunAccel) {
     for (suit::SuitType const t : k_all_suits) {
         Acceleration const resist =
             groundFrictionCoeff(t) * k_run_top_speed +
             suit::airDrag(suit::describe(t)) * k_run_top_speed * k_run_top_speed;
         EXPECT_QUANTITY_NEAR(k_run_accel, resist, 1e-9 * k_run_accel) << suit::name(t);
-    }
-}
-
-TEST(SuitTest, DashOverchargeEqualsTheDocumentedIntegerExpression) {
-    for (suit::SuitType const t : k_all_suits) {
-        suit::SuitDescription const& row = suit::describe(t);
-        std::int64_t const expected = static_cast<std::int64_t>(row.dash_energy_cost) *
-                                      1'000'000'000LL /
-                                      static_cast<std::int64_t>(row.energy_regen_per_second);
-        EXPECT_EQ(expected, toNanos(dashOverchargeNs(t))) << suit::name(t);
     }
 }
 

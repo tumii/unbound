@@ -41,9 +41,10 @@ namespace unbound {
 ///      team_count 0 (so a type with no record at or before the position shows its default,
 ///      also after a backward jump), then every `convergentAt(position)` datagram through
 ///      applyViewMessage, then every `oneShotsBetween(position - k_one_shot_window_ns, position)`
-///      datagram stamped `now - (position - its time)`; then `setMatch(makeMatchView(latest match
-///      state (default when none), world.tick, k_unspawned_agent_id, k_spectator_team, the rebuilt
-///      match-event ring))`.
+///      datagram stamped `now - (position - its time)`, `now` being this iteration's nowNs()
+///      (the process-monotonic steady clock chat lines and sounds share); then
+///      `setMatch(makeMatchView(latest match state (default when none), world.tick,
+///      k_unspawned_agent_id, k_spectator_team, the rebuilt match-event ring))`.
 ///   4. Tape and sounds as `SpoolPublisher::publish` step 3 (the previous position of the
 ///      first iteration being `reader.start()`, so it plays what the first advance passed
 ///      over): forward one-shots play at their recording time, reversed ones end at it; the

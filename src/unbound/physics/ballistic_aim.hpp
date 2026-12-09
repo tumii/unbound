@@ -6,6 +6,7 @@
 #include <optional>
 #include <span>
 
+#include "src/unbound/physics/ballistic_flight.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
@@ -17,23 +18,12 @@ namespace unbound {
 
 /// \brief Elevation scan of the ballistic solve: candidates every `k_ballistic_scan_step_deg`
 ///   from `-k_ballistic_scan_limit_deg` to `+k_ballistic_scan_limit_deg`. Engineering choices.
-/// \todo ISSUE 26-09-30-16 Ballistic aim nits: data placement, tolerances, Doxygen pointer
 inline constexpr int k_ballistic_scan_step_deg = 2;
 inline constexpr int k_ballistic_scan_limit_deg = 88;
 /// \brief Bisection steps between two neighbouring candidates. Engineering choice.
 inline constexpr int k_ballistic_bisect_steps = 16;
 /// \brief Longest simulated flight, in physics ticks (10 s). Engineering choice.
 inline constexpr int k_ballistic_max_ticks = 1000;
-
-/// \brief One simulated free flight, judged against a target.
-struct BallisticFlight {
-    /// The round came level with the target horizontally (see `ballisticFlight`).
-    bool reaches = false;
-    /// Height of the path above the target where it comes level, mm; 0 when `!reaches`.
-    double height_error_mm = 0.0;
-    /// Smallest distance to the target in the vertical launch plane over the flight, mm.
-    double closest_mm = 0.0;
-};
 
 /// \brief Simulates the free flight of a round of `body` launched from `origin` at
 ///   `elevation_rad` toward `target`'s bearing and reports how it passes the target.
@@ -99,20 +89,6 @@ struct BallisticFlight {
 [[nodiscard]] bool ballisticAimApplies(PlayerState const& author, std::uint8_t slot,
                                        MovementConstraint const& constraint);
 
-/// \brief A solved ballistic launch: the aim point a shot is launched toward and the elevation
-///   of its launch direction.
-/// \todo ISSUE 26-09-30-33 Laser and ballistic test gaps
-struct BallisticLaunch {
-    /// `O2 + d2 * |Q - O2|` rounded to mm (see `ballisticLaunch`).
-    Vec3Point<ExactLength> aim_point;
-    /// `asin(d2.z)`, radians in (-pi/2, pi/2): the solved launch elevation above the horizontal.
-    double elevation_rad = 0.0;
-    /// The mark `Q` the launch aims onto (`ballisticMark`).
-    Vec3Point<ExactLength> mark;
-    /// The second-pass muzzle `O2` (at the tick's start, `tickStartLaunchBasis`), whole mm.
-    Vec3Point<ExactLength> muzzle;
-};
-
 /// \brief The mark `Q` a ballistic launch of `author`'s shot from `slot` aims onto, or `nullopt`
 ///   when `ballisticAimApplies(author, slot, constraint)` is false or the laser ray ends on
 ///   neither an agent nor a solid.
@@ -158,6 +134,7 @@ struct BallisticLaunch {
 /// \detail The shot's real origin is `tickStartLaunchBasis(author, fireLaunchBasis(author, result,
 ///   first_projectile_id)).origin`, a third muzzle point near `O2`, so the real flight passes the
 ///   mark only approximately. Pure.
+/// \todo ISSUE 26-09-30-16 Ballistic aim test tolerances have no header anchor
 [[nodiscard]] Vec3Point<ExactLength> ballisticAimTarget(
     std::span<PlayerState const> agents, GameMap const& map, MovementConstraint const& constraint,
     PlayerState const& author, std::uint8_t slot, Vec3Point<ExactLength> aim_target,

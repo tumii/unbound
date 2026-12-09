@@ -200,6 +200,7 @@ inline constexpr std::array<WeaponPart, 5> k_revolver_parts = revolverParts();
 ///   half length `forward * 3 / 5`, front ends at `+forward`, on a ring of
 ///   `chaingunRingRadius(type)` about the cluster axis: barrel `k` at angle `2 pi k / n` from `+up`
 ///   toward `-right` (the first at the top), offsets rounded to whole mm.
+/// \todo ISSUE 26-09-28-17 Chaingun L placement and round colour
 template <std::size_t N>
 [[nodiscard]] constexpr std::array<WeaponPart, N> chaingunParts(weapon::WeaponType type) {
     FrameOffsetMm const envelope = weaponBoxHalfExtents(type);

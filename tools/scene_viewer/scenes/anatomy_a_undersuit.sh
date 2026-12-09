@@ -14,8 +14,11 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-out="${1:-/tmp/unbound_sv/anatomy/anatomy_a_undersuit}"
-shift || true
+out="/tmp/unbound_sv/anatomy/anatomy_a_undersuit"
+if [[ $# -gt 0 && "$1" != --* ]]; then
+    out="${1:-$out}"
+    shift
+fi
 for camera in front side back; do
     light_at="y=2500"
     heavy_at="y=-2500"

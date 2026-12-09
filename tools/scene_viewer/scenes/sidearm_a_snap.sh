@@ -31,8 +31,11 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-out="${1:-generated/sv/sidearm-snap}"
-shift || true
+out="generated/sv/sidearm-snap"
+if [[ $# -gt 0 && "$1" != --* ]]; then
+    out="${1:-$out}"
+    shift
+fi
 V=bazel-bin/tools/scene_viewer/scene_viewer
 
 draw_at="310,312,314,316,318,320,322,324,326,328,330"
