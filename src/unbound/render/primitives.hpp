@@ -95,7 +95,9 @@ struct MeshData {
 ///   between side and caps -- weapon barrels, arm segments, discs).
 /// \detail Closed form: `vertices = 4*segments + 2*(segments + 1)`, `triangles = 2*segments +
 ///   2*segments` (`indices = 12*segments`). Outward CCW winding, matching primitives.hpp's
-///   convention.
+///   convention. The side comes first: the first `6*segments` indices are the side quads' two
+///   triangles each and reference only side vertices, the caps' `6*segments` follow, so drawing
+///   the first `6*segments` indices draws the open tube without its caps.
 /// \pre `radius_mm > 0`, `half_length_mm > 0`, `segments >= 3` -- returns an empty mesh otherwise.
 [[nodiscard]] MeshData buildCylinder(float radius_mm, float half_length_mm, int segments);
 

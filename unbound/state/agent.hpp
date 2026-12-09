@@ -170,7 +170,10 @@ struct AgentVitals {
     /// (`resolveProjectileCollisions`) or a splash (`applyExplosionForce`) -- see
     /// `weapon::PayloadType::k_shock` -- taking the max of itself and `k_overcharge_ns` (never
     /// lowered by a hit); or the agent's OWN dash (`step()`), which raises it to at least the
-    /// suit's `dashOverchargeNs()` (never lowering it).
+    /// suit's `dashOverchargeNs()` (never lowering it). Sources on one tick never stack: `step()`
+    /// decays the timer and applies the dashes first, every hit pass of `stepWorld` runs after it,
+    /// and each source only raises the timer to its own duration, so the timer after the tick is
+    /// the largest of the decayed value and every source's duration (the longest wins).
     NanosecondI64 overcharge_remaining_ns = 0 * ns;
     /// Remaining spawn hold: while > 0 this body is materialising -- frozen in place,
     /// invulnerable, every command but the weapon-slot selection ignored (physics_world.hpp step /
