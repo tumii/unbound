@@ -65,7 +65,9 @@ struct AgentLook {
     ///   agent is dead, or the ray ends on a solid or nothing. Written by stepWorld's marker pass
     ///   from this tick's post-step agents, before projectiles, damage and the death prune, so it
     ///   may name an agent killed and pruned later in the same tick; replicated, so every viewer
-    ///   and the server read the same mark.
+    ///   and the server read the same mark. Releasing the laser key off the large carrier
+    ///   (`laser_on` false) makes `laserShown` false on the step that applies the release, so the
+    ///   mark is empty from that step on.
     std::optional<std::uint64_t> laser_mark;
     /// This tick's held control levels (heldOf of the controls step() applied: all false and
     ///   thrust 0 while the body is spawn-held), replicated so every viewer can step this agent

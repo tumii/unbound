@@ -586,8 +586,7 @@ std::array<StatHighlight*, 10> highlightsOf(MatchStatsRow& row) {
             &row.closest_clutch_return};
 }
 
-/// \todo ISSUE 26-11-17-11 Role scoring doc leftovers
-/// \brief The twelve counts of a MatchStatsRow, in declaration order.
+/// \brief The thirteen counts of a MatchStatsRow, in declaration order.
 std::array<std::int64_t*, 13> countsOf(MatchStatsRow& row) {
     return {&row.assists,
             &row.grabs,

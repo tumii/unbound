@@ -3,7 +3,8 @@
 // GameHost's delivery of GameServer::spotLines() over the loopback link (game_host.hpp class
 // Doxygen): in TDM the host's ego (team 1) holds its wrist laser on joiner B (team 2); joiner A
 // (team 1) hears the spot line, B never does, and the ego's own queue has it. Positions are setup
-// only: B stands in the ego's line of sight, A off to the side.
+// only: B stands in the ego's line of sight, A off to the side. The spot point shows in the ego's
+// GameHost::scores() row.
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -19,6 +20,7 @@
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
+#include "src/unbound/rules/role_points.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/chat.hpp"
@@ -26,6 +28,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/game/game_mode.hpp"
+#include "unbound/game/match_phase.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/state/agent.hpp"
@@ -149,12 +152,12 @@ bool isSpotFrom(ChatLine const& l, std::uint64_t from) {
 }
 
 // The ego (team 1) lasers joiner `b` (team 2) until marked, with joiner `a` on team 1, then
-// pumps a few more ticks so the line is delivered.
+// pumps a few more ticks so the line is delivered. TDM keeps its score_limit (the lives each team
+// starts with): at 0 lives the match would leave live on its first tick and fold no stats.
 void spotFromEgo(Rig& rig, Peer& a, Peer& b) {
     ModeRules rules = rulesFor(ModeKind::k_tdm);
     rules.warmup_s = 0;
     rules.time_limit_s = 0;
-    rules.score_limit = 0;
     rig.host.setModeRules(rules);
     EXPECT_TRUE(rig.host.requestLocalTeam(1));
     rig.host.respawnLocal(makeAgent(k_ego_x_mm, 0.0, k_ego_agent_id), Vec3d{1.0, 0.0, 0.0},
@@ -241,6 +244,34 @@ TEST(GameHostSpotTest, TypedLinesInTheSameMatchNameNoTarget) {
         }
         EXPECT_GT(typed, 0) << "test setup: a typed line must reach each team-1 listener";
     }
+}
+
+ScoreEntryData const* rowOf(std::vector<ScoreEntryData> const& rows, std::uint64_t id) {
+    for (ScoreEntryData const& row : rows) {
+        if (row.agent_id == id) return &row;
+    }
+    return nullptr;
+}
+
+TEST(GameHostSpotTest, TheSpotPointShowsInTheSpottersScoreRow) {
+    Rig rig;
+    Peer a{&rig.link.client()};
+    Peer b{&rig.link.addClient()};
+    spotFromEgo(rig, a, b);
+    ASSERT_FALSE(::testing::Test::HasFailure());
+    ASSERT_EQ(rig.host.match().phase, MatchPhase::k_live) << "test setup: stats fold in live only";
+    std::vector<ScoreEntryData> const rows = rig.host.scores();
+    ScoreEntryData const* ego = rowOf(rows, k_ego_agent_id);
+    ScoreEntryData const* mate = rowOf(rows, a.agent_id);
+    ASSERT_NE(ego, nullptr);
+    ASSERT_NE(mate, nullptr);
+    ASSERT_EQ(ego->kills, mate->kills) << "test setup: neither team-1 player scores otherwise";
+    ASSERT_EQ(ego->damage_dealt, mate->damage_dealt);
+    ASSERT_EQ(ego->captures, mate->captures);
+    ASSERT_EQ(ego->returns, mate->returns);
+    std::int64_t const spot_points =
+        k_base_actions[static_cast<std::size_t>(BaseAction::k_spot_other)] / 1000;
+    EXPECT_EQ(ego->score - mate->score, spot_points) << "the spotter's row carries the spot point";
 }
 
 }  // namespace

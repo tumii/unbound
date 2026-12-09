@@ -951,9 +951,11 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
     m_presentation = foldWorldPresentation(m_presentation, m_world, next, events);
     collectSpotLines(next);
     if (m_match.phase == MatchPhase::k_live && m_match.rules.kind != ModeKind::k_roam) {
-        std::map<std::uint64_t, PlayerRole> roles;
-        for (auto const& [id, record] : m_roles) roles[id] = record.role;
         bool const with_roles = modeHasRoles(m_match.rules.kind);
+        std::map<std::uint64_t, PlayerRole> roles;
+        if (with_roles) {
+            for (auto const& [id, record] : m_roles) roles[id] = record.role;
+        }
         m_flag_denials = findFlagDenials(m_map, m_world, next, events, m_match);
         foldMatchStatsStep(m_match_stats,
                            StatsStepInputs{m_world, next, events, m_match,
@@ -1097,6 +1099,7 @@ void GameServer::foldMatchStatsRows(std::uint64_t into, std::uint64_t from) {
     }
 }
 
+/// \todo ISSUE 26-11-17-11 Role scoring doc leftovers
 std::int64_t GameServer::scoreboardScore(std::uint64_t agent_id) const {
     if (m_match.rules.team_count == 0 && m_match.rules.scoring == ScoringKind::k_kills) {
         auto const it = m_match.agent_kills.find(agent_id);

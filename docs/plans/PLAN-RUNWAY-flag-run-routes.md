@@ -30,7 +30,7 @@ Today's objective is pure min-max of the quickest return (grab to capture). Hidd
   - `src/unbound/route/` (`:route`, `:follow` with `stepRouteRun`, `:file`) is not testonly, and nothing in the game links it yet.
   - `tools/route_replay` records a route file as a `.ubreplay`. On katabatic_ta its grab, capture and return times equal the search's (return 25.6 s).
   - P-MOV-35 (route video) and P-MOV-34 are open.
-  - Nits filed: ISSUE 26-12-02-01 (stepRouteRun "equal" undefined), ISSUE 26-12-02-02 (trace row position point). Also, a capture within the tail of the 12000-tick cap is labelled timeout (documented in maps status).
+  - Nit filed: ISSUE 26-12-02-02 (trace row position point). Also, a capture within the tail of the 12000-tick cap is labelled timeout (documented in maps status).
 - **Spawn-height heuristic and map runs:** probe route-spawn-height-1 (BASE `868a7e4`, sanity passed), full default search, team 1, light:
 
   | Map | Old 4x2 grid | High grid (top 20 % of 8x8) |

@@ -590,6 +590,27 @@ TEST(FollowRoute, DiscJumpRunsTheFlickOnceThenResumes) {
     }
 }
 
+TEST(FollowRoute, AJumpPendingMidFlickRestartsTheFlickWhenGrounded) {
+    Route r = makeRoute({{0, 0}});
+    r.limits.min_leg_ticks = 1;
+    r.policies[0].jump = LegJump::k_disc_45_behind;
+    r.policies[1].jump = LegJump::k_disc_45_behind;
+    FollowerState f = startFollower(r);
+    PlayerInputState const first =
+        followRoute(r, stands(), course(), groundedAt(r, -500000, 0), k_max_energy, &f);
+    ASSERT_TRUE(first.intents.jump_pressed) << "test setup: leg 0's flick starts";
+    ASSERT_EQ(f.flick_tick, 1);
+    ASSERT_EQ(f.leg, 0U);
+
+    PlayerInputState const in =
+        followRoute(r, stands(), course(), groundedAt(r, -1000, 0), k_max_energy, &f);
+    EXPECT_EQ(f.leg, 1U) << "the leg advances mid-flick";
+    EXPECT_TRUE(in.intents.jump_pressed) << "the new leg's jump starts at once";
+    EXPECT_EQ(in.controls.view_pitch, k_flick_pitches[0]) << "the flick restarts at tick 0";
+    EXPECT_EQ(f.flick_tick, 1);
+    EXPECT_FALSE(f.jump_pending);
+}
+
 TEST(FollowRoute, DiscJumpWaitsForTheShieldThreshold) {
     Route r = makeRoute({{0, 300000}});
     r.policies[0].jump = LegJump::k_disc_45_behind;

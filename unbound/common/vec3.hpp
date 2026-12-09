@@ -109,23 +109,38 @@ template <typename T>
 constexpr bool isZero(T const& v) {
     return v == v - v;
 }
+// Whether `T` is a floating-point type or an mp-units quantity with a floating-point rep.
+template <typename T>
+consteval bool hasFloatingRep() {
+    if constexpr (std::is_arithmetic_v<T>) {
+        return std::is_floating_point_v<T>;
+    } else {
+        return std::is_floating_point_v<typename T::rep>;
+    }
+}
 }  // namespace detail
 
 /// Magnitude of the vector (sqrt(dot(v, v))); component type is Q's "square
 /// root" (a Length for Vec3<Length>, a plain double for Vec3<double>).
-/// \todo ISSUE 26-09-08-01 vec3 normalized()/magnitude() truncate for integer reps
+/// Q must be floating point or a quantity with a floating-point rep (a
+/// compile error otherwise): an integer rep would truncate; convert first.
 template <typename Q>
 constexpr auto magnitude(Vec3<Q> const& v) {
+    static_assert(detail::hasFloatingRep<Q>(),
+                  "magnitude() needs a floating-point rep; convert integer quantities first");
     return detail::scalarSqrt(dot(v, v));
 }
 
 /// Unit vector along `v` as a dimensionless Vec3<double>, or the zero vector
 /// if `v` is too close to zero to normalize (avoids NaN). Returns double
 /// components (not Q) so the result composes as a pure direction that can be
-/// scaled by any quantity (direction * Speed -> Vec3<Speed>).
-/// \todo ISSUE 26-09-08-01 vec3 normalized()/magnitude() truncate for integer reps
+/// scaled by any quantity (direction * Speed -> Vec3<Speed>). Q must be
+/// floating point or a quantity with a floating-point rep (a compile error
+/// otherwise): integer division would collapse the result to zero.
 template <typename Q>
 Vec3<double> normalized(Vec3<Q> const& v) {
+    static_assert(detail::hasFloatingRep<Q>(),
+                  "normalized() needs a floating-point rep; convert integer quantities first");
     auto const len = magnitude(v);
     if (detail::isZero(len)) return {};
     return Vec3<double>{detail::asDouble(v.x / len), detail::asDouble(v.y / len),
