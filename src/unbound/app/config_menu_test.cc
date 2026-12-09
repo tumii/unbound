@@ -535,13 +535,12 @@ TEST(MeshQualityTokensTest, ConfigChoicesAreTheRenderTokensInOrder) {
 // -- The live rule: every restart-only field is in the documented restart set --
 
 TEST(ConfigMenuFieldAppliesLiveTest, EveryRestartFieldIsInTheDocumentedSet) {
-    std::set<std::string_view> const restart = {"view_mode",        "window_width", "window_height",
-                                                "ui_scale_percent", "render_mode",  "mesh_quality",
-                                                "voice_pack"};
+    std::set<std::string_view> const restart = {
+        "view_mode",        "simulated_ping_ms", "window_width", "window_height",
+        "ui_scale_percent", "render_mode",       "mesh_quality", "voice_pack"};
     for (FieldDescriptor const& field : fieldDescriptors()) {
-        bool const server_restart = field.section == ConfigSection::k_server &&
-                                    field.key != "respawn_delay_s" &&
-                                    field.key != "spawn_reservation_distance_m";
+        bool const server_restart =
+            field.section == ConfigSection::k_server && field.key != "spawn_reservation_distance_m";
         bool const expected_live = !restart.contains(field.key) && !server_restart;
         EXPECT_EQ(fieldAppliesLive(field), expected_live) << field.key;
     }
@@ -552,17 +551,16 @@ TEST(ConfigMenuFieldAppliesLiveTest, NamedLiveFieldsOfMixedDomainsAreLive) {
     for (std::string_view const key :
          {"window_mode", "suit_model", "body_motion", "death_debris", "glow_percent",
           "local_lights", "bounds_grid_distance_m", "self_view", "vsync", "max_render_fps",
-          "screenshot_dir", "respawn_delay_s", "spawn_reservation_distance_m",
-          "voice_line_sound_percent", "fov_deg", "auto_close_spawn_screen", "third_2_side_m",
-          "spectator_fly_boost"}) {
+          "screenshot_dir", "spawn_reservation_distance_m", "voice_line_sound_percent", "fov_deg",
+          "auto_close_spawn_screen", "third_2_side_m", "spectator_fly_boost"}) {
         EXPECT_TRUE(fieldAppliesLive(descriptorFor(key))) << key;
     }
 }
 
 TEST(ConfigMenuFieldAppliesLiveTest, NamedRestartFieldsAreNotLive) {
     for (std::string_view const key :
-         {"view_mode", "window_width", "window_height", "ui_scale_percent", "render_mode",
-          "mesh_quality", "voice_pack", "game_mode"}) {
+         {"view_mode", "simulated_ping_ms", "window_width", "window_height", "ui_scale_percent",
+          "render_mode", "mesh_quality", "voice_pack", "game_mode", "respawn_delay_s"}) {
         EXPECT_FALSE(fieldAppliesLive(descriptorFor(key))) << key;
     }
 }
@@ -748,6 +746,84 @@ TEST(OpenConfigMenuTest, KeepsSelectTab) {
     menu.select_tab = "graphics";
     openConfigMenu(&menu, dir);
     EXPECT_EQ(menu.select_tab, "graphics");
+}
+
+// The startup's window-mode fallback rewrites config.window_mode without a save; while the
+// active graphics file still holds the requested token, the menu counts it as saved.
+TEST(OpenConfigMenuTest, AWindowModeFallbackIsNoUnsavedEdit) {
+    std::string const dir = tempConfigMenuDir("config_menu_open_window_mode_fallback");
+    seedNamedSet(dir);
+    ASSERT_TRUE(
+        writeConfigKey(dir, "mine", ConfigSection::k_graphics, "window_mode", "fullscreen"));
+    GameConfig config = loadGameConfigFromDomains(dir);
+    ASSERT_EQ(config.window_mode, "fullscreen");
+    config.window_mode = "windowed";
+    ConfigMenuState menu;
+    menu.window_mode_fallback = WindowModeFallback{"fullscreen", "windowed"};
+    openConfigMenu(&menu, dir);
+    EXPECT_TRUE(unsavedDomains(config, menu.saved).empty());
+    EXPECT_TRUE(menu.window_mode_fallback.has_value());
+}
+
+// A fallback whose requested token the active file no longer holds (another graphics config was
+// loaded or saved since) leaves `saved` as the file reads.
+TEST(OpenConfigMenuTest, AStaleWindowModeFallbackIsIgnored) {
+    std::string const dir = tempConfigMenuDir("config_menu_open_stale_window_mode_fallback");
+    seedNamedSet(dir);
+    ASSERT_TRUE(
+        writeConfigKey(dir, "mine", ConfigSection::k_graphics, "window_mode", "borderless"));
+    ConfigMenuState menu;
+    menu.window_mode_fallback = WindowModeFallback{"fullscreen", "windowed"};
+    openConfigMenu(&menu, dir);
+    EXPECT_EQ(menu.saved.window_mode, "borderless");
+}
+
+// -- domainSaveAction: an unchanged domain saved over its own file does nothing --
+
+TEST(DomainSaveActionTest, AnUnchangedDomainOverItsActiveFileIsIgnored) {
+    EXPECT_EQ(domainSaveAction("mine", "mine", ConfigSection::k_graphics, false),
+              DomainSaveAction::k_ignore);
+    EXPECT_EQ(domainSaveAction("default", "default", ConfigSection::k_graphics, false),
+              DomainSaveAction::k_ignore);
+    EXPECT_EQ(domainSaveAction("tutorial", "tutorial", ConfigSection::k_loadouts, false),
+              DomainSaveAction::k_ignore);
+}
+
+TEST(DomainSaveActionTest, AnEditedReadOnlyDomainPrompts) {
+    EXPECT_EQ(domainSaveAction("default", "default", ConfigSection::k_graphics, true),
+              DomainSaveAction::k_prompt);
+    EXPECT_EQ(domainSaveAction("tutorial", "mine", ConfigSection::k_loadouts, false),
+              DomainSaveAction::k_prompt);
+}
+
+TEST(DomainSaveActionTest, AnEditedDomainOrANewNameWrites) {
+    EXPECT_EQ(domainSaveAction("mine", "mine", ConfigSection::k_graphics, true),
+              DomainSaveAction::k_write);
+    EXPECT_EQ(domainSaveAction("copy", "mine", ConfigSection::k_graphics, false),
+              DomainSaveAction::k_write);
+}
+
+TEST(DomainSaveActionTest, AnInvalidNameIsIgnored) {
+    EXPECT_EQ(domainSaveAction("Bad Name", "mine", ConfigSection::k_graphics, true),
+              DomainSaveAction::k_ignore);
+}
+
+// -- tab labels ----------------------------------------------------------------
+
+TEST(ConfigTabLabelTest, EveryTabHasItsOwnNonEmptyLabel) {
+    std::set<std::string_view> labels = {k_development_tab_label};
+    for (ConfigSection const section : allConfigSections()) {
+        EXPECT_FALSE(configTabLabel(section).empty()) << configSectionName(section);
+        labels.insert(configTabLabel(section));
+    }
+    EXPECT_EQ(labels.size(), allConfigSections().size() + 1);
+}
+
+TEST(ConfigTabLabelTest, NoLabelIsLongerThanItsSectionName) {
+    for (ConfigSection const section : allConfigSections()) {
+        EXPECT_LE(configTabLabel(section).size(), configSectionName(section).size());
+    }
+    EXPECT_LT(k_development_tab_label.size(), k_development_tab_name.size());
 }
 
 // -- commitSaveAsPrompt leaves other domains' files and saved state alone --

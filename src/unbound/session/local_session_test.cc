@@ -76,17 +76,13 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessUntilAConfirmedSpawn) {
     PlayerIdentity const identity;
 
     {
-        // k_simulated_ping_ms (session/local_session.cpp) is nonzero, so this exercises
-        // the client-predicted "simulated-ping local" path -- the only local
-        // behavior actually compiled in today (see the report accompanying
-        // this test for why "local, zero latency" is not separately
-        // reachable).
+        // A nonzero simulated_ping_ms exercises the client-predicted simulated-ping path.
         std::jthread physics(runPhysicsThread, &input_buffer, &session_view_buffer, &respawn_buffer,
                              &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer,
                              &chat_buffer, &sound_queue, &scene_queue, &map, std::string("test"),
                              initial_state, slice, identity, duel, /*ctf_overtime_min=*/0,
                              /*respawn_delay_s=*/1.0, /*bots=*/0, /*bot_team=*/0,
-                             tutorial::TutorialChannels{}, nullptr,
+                             /*simulated_ping_ms=*/60, tutorial::TutorialChannels{}, nullptr,
                              /*spawn_release_buffer=*/nullptr, nullptr, nullptr, nullptr);
         std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
     }  // jthread's destructor requests stop and joins
@@ -94,6 +90,50 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessUntilAConfirmedSpawn) {
     LocalPlayerView const view = session_view_buffer.read().local;
     EXPECT_FALSE(view.has_body)
         << "no TeamRequest/RespawnRequest was ever sent -- the funnel was never walked";
+}
+
+// The configured simulated ping reaches the published SessionView: 0 renders the server
+// directly (ping unavailable, the HUD's "local"), a positive value is the round-trip shown.
+NetworkPing publishedPingFor(int simulated_ping_ms) {
+    GameMap const map = makeFlatMap();
+    PlayerState const initial_state =
+        makeSpawnState(map, 0.0, 0.0, defaultLoadout(suit::SuitType::k_light), 0 * ns);
+    LatchedInputBuffer input_buffer;
+    SnapshotBuffer<SessionView> session_view_buffer;
+    SnapshotBuffer<RespawnRequest> respawn_buffer;
+    SnapshotBuffer<IdentityRequest> identity_buffer;
+    SnapshotBuffer<ConstraintRequest> constraint_buffer;
+    SnapshotBuffer<TeamRequest> team_buffer;
+    SnapshotBuffer<SuicideRequest> suicide_buffer;
+    SnapshotBuffer<ChatRequest> chat_buffer;
+    SoundQueue sound_queue;
+    SoundSceneQueue scene_queue;
+    {
+        std::jthread physics(runPhysicsThread, &input_buffer, &session_view_buffer, &respawn_buffer,
+                             &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer,
+                             &chat_buffer, &sound_queue, &scene_queue, &map, std::string("test"),
+                             initial_state, Slice{}, PlayerIdentity{}, rulesFor(ModeKind::k_ffa),
+                             /*ctf_overtime_min=*/0, /*respawn_delay_s=*/1.0, /*bots=*/0,
+                             /*bot_team=*/0, simulated_ping_ms, tutorial::TutorialChannels{},
+                             nullptr, nullptr, nullptr, nullptr, nullptr);
+        auto const deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        std::int64_t const first = toNanos(session_view_buffer.read().world_tick);
+        while (toNanos(session_view_buffer.read().world_tick) == first &&
+               std::chrono::steady_clock::now() < deadline) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+    }
+    return session_view_buffer.read().ping;
+}
+
+TEST(RunPhysicsThreadPingTest, ZeroPingPublishesNoPing) {
+    EXPECT_FALSE(publishedPingFor(0).available);
+}
+
+TEST(RunPhysicsThreadPingTest, PositivePingPublishesTheConfiguredRoundTrip) {
+    NetworkPing const ping = publishedPingFor(80);
+    EXPECT_TRUE(ping.available);
+    EXPECT_EQ(ping.rtt_ms, 80.0);
 }
 
 // The time-scale smoke scenario through runPhysicsThread itself: a paused time scale stops
@@ -132,7 +172,8 @@ TEST(RunPhysicsThreadTimeScaleTest, PauseFreezesTheWorldTickAndResumeAdvancesIt)
                              &chat_buffer, &sound_queue, &scene_queue, &map, std::string("test"),
                              initial_state, slice, identity, duel,
                              /*ctf_overtime_min=*/0, /*respawn_delay_s=*/1.0, /*bots=*/0,
-                             /*bot_team=*/0, tutorial::TutorialChannels{}, &time_scale_buffer,
+                             /*bot_team=*/0, /*simulated_ping_ms=*/60, tutorial::TutorialChannels{},
+                             &time_scale_buffer,
                              /*spawn_release_buffer=*/nullptr, nullptr, nullptr, nullptr);
         // Deadline polling (5 s cap) instead of fixed waits, so a loaded machine cannot flake it.
         auto const deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
@@ -215,7 +256,8 @@ TEST(RunPhysicsThreadProfileTest, PausedIterationsKeepPublishingTheLiveProfile) 
                              &chat_buffer, &sound_queue, &scene_queue, &map, std::string("test"),
                              initial_state, slice, identity, duel,
                              /*ctf_overtime_min=*/0, /*respawn_delay_s=*/1.0, /*bots=*/0,
-                             /*bot_team=*/0, tutorial::TutorialChannels{}, &time_scale_buffer,
+                             /*bot_team=*/0, /*simulated_ping_ms=*/60, tutorial::TutorialChannels{},
+                             &time_scale_buffer,
                              /*spawn_release_buffer=*/nullptr, &session_profile, nullptr, nullptr);
         auto const deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
         auto const poll = [&](auto const& done) {
@@ -283,7 +325,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessAfterATeamPickAloneInDue
                              &chat_buffer, &sound_queue, &scene_queue, &map, std::string("test"),
                              initial_state, slice, identity, duel, /*ctf_overtime_min=*/0,
                              /*respawn_delay_s=*/1.0, /*bots=*/0, /*bot_team=*/0,
-                             tutorial::TutorialChannels{}, nullptr,
+                             /*simulated_ping_ms=*/60, tutorial::TutorialChannels{}, nullptr,
                              /*spawn_release_buffer=*/nullptr, nullptr, nullptr, nullptr);
         std::this_thread::sleep_for(std::chrono::milliseconds(50));  // let the session settle
         // The funnel's team step alone -- the exact click reported in (b),
@@ -323,7 +365,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlayStartsTheEgoOnTheSpectatorTeamInAT
                              &chat_buffer, &sound_queue, &scene_queue, &map, std::string("test"),
                              initial_state, slice, identity, tdm, /*ctf_overtime_min=*/0,
                              /*respawn_delay_s=*/1.0, /*bots=*/0, /*bot_team=*/0,
-                             tutorial::TutorialChannels{}, nullptr,
+                             /*simulated_ping_ms=*/60, tutorial::TutorialChannels{}, nullptr,
                              /*spawn_release_buffer=*/nullptr, nullptr, nullptr, nullptr);
         std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
     }  // jthread's destructor requests stop and joins
@@ -365,7 +407,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlaySpawnsOnTheLoadoutsDefaultSlotNotM
                              &chat_buffer, &sound_queue, &scene_queue, &map, std::string("test"),
                              initial_state, slice, identity, duel, /*ctf_overtime_min=*/0,
                              /*respawn_delay_s=*/1.0, /*bots=*/0, /*bot_team=*/0,
-                             tutorial::TutorialChannels{}, nullptr,
+                             /*simulated_ping_ms=*/60, tutorial::TutorialChannels{}, nullptr,
                              /*spawn_release_buffer=*/nullptr, nullptr, nullptr, nullptr);
         std::this_thread::sleep_for(std::chrono::milliseconds(50));  // let the session settle
         team_buffer.publish(TeamRequest{/*request_id=*/1, /*team_id=*/1, /*spectate=*/false});
@@ -421,7 +463,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlaySpawnsOnTheLoadoutsDefaultSlotOnAS
                              &chat_buffer, &sound_queue, &scene_queue, &map, std::string("test"),
                              spawn_a, slice, identity, duel, /*ctf_overtime_min=*/0,
                              /*respawn_delay_s=*/1.0, /*bots=*/0, /*bot_team=*/0,
-                             tutorial::TutorialChannels{}, nullptr,
+                             /*simulated_ping_ms=*/60, tutorial::TutorialChannels{}, nullptr,
                              /*spawn_release_buffer=*/nullptr, nullptr, nullptr, nullptr);
         std::this_thread::sleep_for(std::chrono::milliseconds(50));  // let the session settle
         team_buffer.publish(TeamRequest{/*request_id=*/1, /*team_id=*/1, /*spectate=*/false});
@@ -490,7 +532,7 @@ TEST(RunPhysicsThreadPouchTest, RespawnAfterASuicideKeepsTheSpentPouch) {
                              &chat_buffer, &sound_queue, &scene_queue, &map, std::string("test"),
                              spawn, slice, identity, roam, /*ctf_overtime_min=*/0,
                              /*respawn_delay_s=*/0.0, /*bots=*/0, /*bot_team=*/0,
-                             tutorial::TutorialChannels{}, nullptr,
+                             /*simulated_ping_ms=*/60, tutorial::TutorialChannels{}, nullptr,
                              /*spawn_release_buffer=*/nullptr, nullptr, nullptr, nullptr);
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
         team_buffer.publish(TeamRequest{/*request_id=*/1, /*team_id=*/0, /*spectate=*/false});
@@ -568,7 +610,7 @@ TEST(RunPhysicsThreadPollTest, APollActionLeavesThePublishedPollEmpty) {
                              &chat_buffer, &sound_queue, &scene_queue, &map, std::string("test"),
                              initial_state, slice, identity, tdm, /*ctf_overtime_min=*/0,
                              /*respawn_delay_s=*/1.0, /*bots=*/0, /*bot_team=*/0,
-                             tutorial::TutorialChannels{}, nullptr,
+                             /*simulated_ping_ms=*/60, tutorial::TutorialChannels{}, nullptr,
                              /*spawn_release_buffer=*/nullptr, nullptr, nullptr, &poll_buffer);
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
         poll_buffer.publish(
@@ -619,7 +661,7 @@ TEST(RunPhysicsThreadChatTest, RecordLinesAreAnsweredInTheSessionChat) {
                              &chat_buffer, &sound_queue, &scene_queue, &map, std::string("test"),
                              initial_state, slice, identity, roam, /*ctf_overtime_min=*/0,
                              /*respawn_delay_s=*/1.0, /*bots=*/0, /*bot_team=*/0,
-                             tutorial::TutorialChannels{}, nullptr,
+                             /*simulated_ping_ms=*/60, tutorial::TutorialChannels{}, nullptr,
                              /*spawn_release_buffer=*/nullptr, nullptr, nullptr, nullptr);
         auto const deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
         auto const poll = [&](auto const& done) {

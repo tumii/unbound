@@ -626,8 +626,7 @@ TEST_F(FunnelTest, JoinedClientUsesTheServersAnnouncedRespawnDelayAndReservation
     view->session.respawn_delay_s = m_config.respawn_delay_s + 4.0;
     view->session.spawn_reservation_distance_m = m_config.spawn_reservation_distance_m + 2.0;
     beginFunnelFrame(m_funnel, m_screen, m_death, *view, m_session);
-    EXPECT_DOUBLE_EQ(sessionRespawnDelayS(m_funnel, m_session, m_config),
-                     view->session.respawn_delay_s);
+    EXPECT_DOUBLE_EQ(sessionRespawnDelayS(m_funnel, m_session), view->session.respawn_delay_s);
     EXPECT_DOUBLE_EQ(sessionReservationDistanceMm(m_funnel, m_session, m_config),
                      view->session.spawn_reservation_distance_m * 1000.0);
 }
@@ -637,9 +636,18 @@ TEST_F(FunnelTest, LocalPlayUsesTheConfigsRespawnDelayAndReservation) {
     view->session.respawn_delay_s = m_config.respawn_delay_s + 4.0;
     view->session.spawn_reservation_distance_m = m_config.spawn_reservation_distance_m + 2.0;
     beginFunnelFrame(m_funnel, m_screen, m_death, *view, m_session);
-    EXPECT_DOUBLE_EQ(sessionRespawnDelayS(m_funnel, m_session, m_config), m_config.respawn_delay_s);
+    EXPECT_DOUBLE_EQ(sessionRespawnDelayS(m_funnel, m_session), m_config.respawn_delay_s);
     EXPECT_DOUBLE_EQ(sessionReservationDistanceMm(m_funnel, m_session, m_config),
                      m_config.spawn_reservation_distance_m * 1000.0);
+}
+
+// respawn_delay_s is restart-to-apply: a settings edit after launch leaves local play's delay at
+// the launch value the session thread was started with.
+TEST_F(FunnelTest, LocalPlayKeepsTheLaunchRespawnDelayAfterAConfigEdit) {
+    double const launch_delay_s = m_config.respawn_delay_s;
+    m_config.respawn_delay_s = launch_delay_s + 4.0;
+    beginFunnelFrame(m_funnel, m_screen, m_death, *freshView(), m_session);
+    EXPECT_DOUBLE_EQ(sessionRespawnDelayS(m_funnel, m_session), launch_delay_s);
 }
 
 TEST_F(FunnelTest, PickingTeamIsThePickElseTheServerTeam) {

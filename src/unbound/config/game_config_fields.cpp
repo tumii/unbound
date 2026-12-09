@@ -285,9 +285,10 @@ std::vector<FieldDescriptor> spectatorElementFieldDescriptors() {
 // The keys both editors show only behind their "advanced options" tick:
 // fine-tuning and bookkeeping a player rarely touches. Keep in step with the list in
 // FieldDescriptor::advanced's comment (game_config_fields.hpp).
-constexpr std::array<std::string_view, 55> k_advanced_keys = {
+constexpr std::array<std::string_view, 56> k_advanced_keys = {
     "tutorial_completed",
     "auto_close_spawn_screen",
+    "simulated_ping_ms",
     "spectator_fly_speed_mps",
     "spectator_fly_boost",
     "spectator_flyto_max_speed_mps",
@@ -500,10 +501,9 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
              &GameConfig::window_mode,
              {windowModeToken(WindowMode::k_borderless), windowModeToken(WindowMode::k_fullscreen),
               windowModeToken(WindowMode::k_windowed)}}},
-        // ISSUE 26-09-07-14 FOV hard limits
-        {"fov_min_deg", ConfigSection::k_game, IntField{&GameConfig::fov_min_deg, 20, 120}},
-        {"fov_deg", ConfigSection::k_game, IntField{&GameConfig::fov_deg, 20, 120}},
-        {"fov_max_deg", ConfigSection::k_game, IntField{&GameConfig::fov_max_deg, 20, 120}},
+        {"fov_min_deg", ConfigSection::k_game, IntField{&GameConfig::fov_min_deg, 10, 170}},
+        {"fov_deg", ConfigSection::k_game, IntField{&GameConfig::fov_deg, 10, 170}},
+        {"fov_max_deg", ConfigSection::k_game, IntField{&GameConfig::fov_max_deg, 10, 170}},
         {"fov_step_deg", ConfigSection::k_game, IntField{&GameConfig::fov_step_deg, 1, 100}},
         {"fov_transition_ms", ConfigSection::k_game,
          IntField{&GameConfig::fov_transition_ms, 0, 5000}},
@@ -581,6 +581,8 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
         {"kill_cam", ConfigSection::k_game, BoolField{&GameConfig::kill_cam}},
         {"auto_close_spawn_screen", ConfigSection::k_game,
          BoolField{&GameConfig::auto_close_spawn_screen}},
+        {"simulated_ping_ms", ConfigSection::k_game,
+         IntField{&GameConfig::simulated_ping_ms, 0, 1000}},
 
         {"server_name", ConfigSection::k_server, StringField{&GameConfig::server_name}},
         {"map_path", ConfigSection::k_server, StringField{&GameConfig::map_path}},

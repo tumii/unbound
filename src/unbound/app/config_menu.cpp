@@ -59,7 +59,7 @@ bool fieldAppliesLive(FieldDescriptor const& field) {
         case ConfigSection::k_sound:
             return field.key != "voice_pack";
         case ConfigSection::k_game:
-            return field.key != "view_mode";
+            return field.key != "view_mode" && field.key != "simulated_ping_ms";
         case ConfigSection::k_graphics:
             return field.key == "window_mode" || field.key == "suit_model" ||
                    field.key == "body_motion" || field.key == "death_debris" ||
@@ -68,9 +68,28 @@ bool fieldAppliesLive(FieldDescriptor const& field) {
                    field.key == "vsync" || field.key == "max_render_fps" ||
                    field.key == "screenshot_dir";
         case ConfigSection::k_server:
-            return field.key == "respawn_delay_s" || field.key == "spawn_reservation_distance_m";
+            return field.key == "spawn_reservation_distance_m";
     }
     return false;
+}
+
+DomainSaveAction domainSaveAction(std::string_view resolved_name, std::string_view active_name,
+                                  ConfigSection domain, bool domain_unsaved) {
+    if (resolved_name == active_name && !domain_unsaved) return DomainSaveAction::k_ignore;
+    if (isReadOnlyConfigFile(resolved_name, domain)) return DomainSaveAction::k_prompt;
+    if (isValidConfigName(std::string(resolved_name))) return DomainSaveAction::k_write;
+    return DomainSaveAction::k_ignore;
+}
+
+std::string_view configTabLabel(ConfigSection section) {
+    switch (section) {
+        case ConfigSection::k_graphics:
+            return "gfx";
+        case ConfigSection::k_recording:
+            return "rec";
+        default:
+            return configSectionName(section);
+    }
 }
 
 bool fieldShownInMenu(FieldDescriptor const& field, bool show_advanced) {
@@ -326,10 +345,13 @@ void drawDomainBar(ConfigMenuState* menu, GameConfig* config, ConfigSection doma
     // prefills this text; this also covers a fresh menu open before any
     // selection is made).
     std::string const resolved_name = resolveSaveAsName(menu->save_as_name[domain], active);
-    bool const save_as_clicked = ImGui::Button("save");
-    if (save_as_clicked && isReadOnlyConfigFile(resolved_name, domain)) {
+    DomainSaveAction const save_action =
+        ImGui::Button("save") ? domainSaveAction(resolved_name, active, domain,
+                                                 domainDiffers(domain, *config, menu->saved))
+                              : DomainSaveAction::k_ignore;
+    if (save_action == DomainSaveAction::k_prompt) {
         menu->save_prompt = SaveAsPrompt{{domain}, {}, {}};
-    } else if (save_as_clicked && isValidConfigName(resolved_name)) {
+    } else if (save_action == DomainSaveAction::k_write) {
         saveConfigDomain(menu->config_dir, domain, resolved_name, *config);
         menu->discovered_names[domain] = discoverConfigNames(menu->config_dir, domain);
         active = resolved_name;
@@ -492,6 +514,10 @@ void openConfigMenu(ConfigMenuState* menu, std::string const& config_dir) {
         }
         loadDomainInto(config_dir, domain, name, &menu->saved);
     }
+    if (menu->window_mode_fallback.has_value() &&
+        menu->saved.window_mode == menu->window_mode_fallback->requested) {
+        menu->saved.window_mode = menu->window_mode_fallback->applied;
+    }
     menu->capturing.reset();
     menu->quit_confirm_open = false;
 }
@@ -651,19 +677,21 @@ bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config,
     if (ImGui::BeginTabBar("##config_tabs", ImGuiTabBarFlags_FittingPolicyScroll)) {
         for (ConfigSection const section : allConfigSections()) {
             std::string const name(configSectionName(section));
+            std::string const label(configTabLabel(section));
             ImGuiTabItemFlags flags = ImGuiTabItemFlags_None;
             if (std::ranges::find(unsaved, section) != unsaved.end())
                 flags |= ImGuiTabItemFlags_UnsavedDocument;
             if (select_tab == name) flags |= ImGuiTabItemFlags_SetSelected;
-            if (!ImGui::BeginTabItem(name.c_str(), nullptr, flags)) continue;
+            if (!ImGui::BeginTabItem(label.c_str(), nullptr, flags)) continue;
             drawSectionTab(menu, config, section, hud_errors, spectator_hud_errors,
                            out_open_hud_browser, out_open_loadout_screen, &input_domain_loaded);
             ImGui::EndTabItem();
         }
-        ImGuiTabItemFlags const dev_flags = select_tab == std::string_view("development")
+        ImGuiTabItemFlags const dev_flags = select_tab == k_development_tab_name
                                                 ? ImGuiTabItemFlags_SetSelected
                                                 : ImGuiTabItemFlags_None;
-        if (ImGui::BeginTabItem("development", nullptr, dev_flags)) {
+        std::string const dev_label(k_development_tab_label);
+        if (ImGui::BeginTabItem(dev_label.c_str(), nullptr, dev_flags)) {
             drawDevelopmentSection(time_scale, time_scale_allowed);
             ImGui::EndTabItem();
         }

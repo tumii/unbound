@@ -87,7 +87,10 @@ struct FunnelState {
     bool map_edit_mode = false;
     std::optional<LoadoutNotice> loadout_notice;  ///< the notice on screen, if any
     double client_respawn_delay_s = 0.0;          ///< the server's announced respawn delay
-    double client_reservation_distance_m = 0.0;   ///< the server's announced reservation distance
+    /// `config.respawn_delay_s` at launch: the delay local play and a listen host announced, so a
+    /// later settings edit applies only after a restart.
+    double launch_respawn_delay_s = 0.0;
+    double client_reservation_distance_m = 0.0;  ///< the server's announced reservation distance
     /// The frame time (FrameInputs::now_ns, the steady clock since start) M or Escape last tried
     /// to leave the spawn screen with nothing to confirm: the owed panel's blinking border and the
     /// own zones' blink run from it.
@@ -126,13 +129,15 @@ struct FunnelAppEffects {
 };
 
 /// \brief The funnel at launch: a replay watches from the start (ui::pickWatch); the announced
-///   respawn delay and reservation distance start at `config`'s.
+///   respawn delay and reservation distance start at `config`'s, and `launch_respawn_delay_s` is
+///   `config.respawn_delay_s`.
 [[nodiscard]] FunnelState makeFunnelState(ShellSession const& session, GameConfig const& config);
 
 /// \brief The respawn delay this session uses: the server's announced one for a joined client,
-///   `config.respawn_delay_s` for local play and a listen host.
-[[nodiscard]] double sessionRespawnDelayS(FunnelState const& state, ShellSession const& session,
-                                          GameConfig const& config);
+///   `state.launch_respawn_delay_s` (`config.respawn_delay_s` at launch, what the session thread
+///   was started with) for local play and a listen host, so an edit of `respawn_delay_s` after
+///   launch applies on the next start.
+[[nodiscard]] double sessionRespawnDelayS(FunnelState const& state, ShellSession const& session);
 
 /// \brief The spawn-reservation separation in mm the picker refuses against: the server's
 ///   announced distance for a joined client, `config.spawn_reservation_distance_m` otherwise,

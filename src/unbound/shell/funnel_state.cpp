@@ -14,14 +14,14 @@ FunnelState makeFunnelState(ShellSession const& session, GameConfig const& confi
     FunnelState state;
     if (session.replay_mode) ui::pickWatch(&state.join_funnel);
     state.client_respawn_delay_s = config.respawn_delay_s;
+    state.launch_respawn_delay_s = config.respawn_delay_s;
     state.client_reservation_distance_m = config.spawn_reservation_distance_m;
     return state;
 }
 
-double sessionRespawnDelayS(FunnelState const& state, ShellSession const& session,
-                            GameConfig const& config) {
+double sessionRespawnDelayS(FunnelState const& state, ShellSession const& session) {
     if (session.net_mode == ShellNetMode::k_joined_client) return state.client_respawn_delay_s;
-    return config.respawn_delay_s;
+    return state.launch_respawn_delay_s;
 }
 
 double sessionReservationDistanceMm(FunnelState const& state, ShellSession const& session,

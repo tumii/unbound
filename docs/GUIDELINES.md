@@ -67,7 +67,7 @@ and hard rules that matter to the maintainer.
 
 - **Naming** (clang-tidy): functions `camelBack`; types `CamelCase`; variables/ params `snake_case`; constants `k_snake_case`; private members `m_snake_case`.
 - **Verification:** unit tests (gtest `*_test.cc`) are the safety net — add/adjust them with logic changes.
-  Use the game's built-in screenshot key (`bind_screenshot`, default PrintScreen) to capture visual state for review.
+  Use the game's built-in screenshot key (`bind_screenshot`, default PrintScreen or P) to capture visual state for review.
 - **Data, one source of truth.** Values shown in UI/tools (suit stats, etc.) must read from the game's own tables, never be duplicated.
 - **On-disk formats are unversioned in dev.** Binary/asset formats (`.ubdmap`,…) carry a single current layout — the repo (git) is the version of record.
   Do **not** add in-file version numbers or backward-compat readers for old dev files: nothing is released.

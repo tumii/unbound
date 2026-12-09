@@ -5,10 +5,12 @@
 #include <sstream>
 #include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "gtest/gtest.h"
 #include "src/unbound/config/game_config.hpp"
+#include "src/unbound/config/game_config_fields.hpp"
 
 // The default input layout is named twice: the schema defaults (GameConfig{}) and the shipped
 // configs/default.input.cfg. The schema carries the designed layout, the shipped file agrees with
@@ -124,6 +126,28 @@ TEST(DefaultInputKeysTest, ShippedInputFileMatchesTheSchemaForTheScreenKeys) {
     GameConfig const d{};
     expectBinding(parsed.config.bind_map, d.bind_map, "bind_map");
     expectBinding(parsed.config.bind_loadout_screen, d.bind_loadout_screen, "bind_loadout_screen");
+}
+
+// Every binding of the shipped input file, parsed over a base with every binding scrambled,
+// equals the schema default: the compiled layout and the shipped file name the same keys.
+TEST(DefaultInputKeysTest, ShippedInputFileMatchesTheSchemaForEveryBinding) {
+    std::string const text = readFile("configs/default.input.cfg");
+    ASSERT_FALSE(text.empty());
+    GameConfig scrambled;
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (auto const* binding = std::get_if<BindingField>(&field.spec)) {
+            scrambled.*binding->member = {"F12", "F11"};
+        }
+    }
+    DomainParseResult const parsed = parseGameConfigDomain(ConfigSection::k_input, text, scrambled);
+    ASSERT_TRUE(parsed.ok());
+    GameConfig const d{};
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (auto const* binding = std::get_if<BindingField>(&field.spec)) {
+            std::string const key(field.key);
+            expectBinding(parsed.config.*binding->member, d.*binding->member, key.c_str());
+        }
+    }
 }
 
 std::vector<NamedBinding> voiceGridBindings() {

@@ -745,17 +745,17 @@ TEST(GameConfigTest, FovDefaultsAreOrderedAndTheOtherFovBindingsUnbound) {
 
 TEST(GameConfigTest, FovDegParsesAtTheHardBoundsAndWarnsJustOutsideThem) {
     std::vector<std::string> warnings;
-    EXPECT_EQ(parseGameConfig("fov_deg = 20\n", &warnings).fov_deg, 20);
+    EXPECT_EQ(parseGameConfig("fov_deg = 10\n", &warnings).fov_deg, 10);
     EXPECT_TRUE(warnings.empty());
-    EXPECT_EQ(parseGameConfig("fov_deg = 120\n", &warnings).fov_deg, 120);
+    EXPECT_EQ(parseGameConfig("fov_deg = 170\n", &warnings).fov_deg, 170);
     EXPECT_TRUE(warnings.empty());
 
-    GameConfig const too_low = parseGameConfig("fov_deg = 19\n", &warnings);
+    GameConfig const too_low = parseGameConfig("fov_deg = 9\n", &warnings);
     EXPECT_EQ(too_low.fov_deg, 90);  // default kept
     ASSERT_EQ(warnings.size(), 1u);
     warnings.clear();
 
-    GameConfig const too_high = parseGameConfig("fov_deg = 121\n", &warnings);
+    GameConfig const too_high = parseGameConfig("fov_deg = 171\n", &warnings);
     EXPECT_EQ(too_high.fov_deg, 90);
     EXPECT_EQ(warnings.size(), 1u);
 }
@@ -1104,11 +1104,12 @@ TEST(GameConfigTest, HiddenPlayerUidStillSerializesAndParsesInThePlayerDomain) {
 
 // -- Advanced fields ---------------------------------
 
-// The 55 keys FieldDescriptor::advanced's own doc lists ("exactly these 55 keys, no others").
+// The 56 keys FieldDescriptor::advanced's own doc lists ("exactly these 56 keys, no others").
 TEST(GameConfigTest, ExactlyTheListedKeysAreAdvanced) {
     std::set<std::string_view> const expected = {
         "tutorial_completed",
         "auto_close_spawn_screen",
+        "simulated_ping_ms",
         "spectator_fly_speed_mps",
         "spectator_fly_boost",
         "spectator_flyto_max_speed_mps",
@@ -1821,6 +1822,142 @@ TEST(GameConfigTest, EnsureNamedConfigFilesRefusesTheProtectedName) {
     for (ConfigSection const domain : allConfigSections()) {
         EXPECT_FALSE(std::filesystem::exists(dir + "/" + domainFileName("default", domain)));
     }
+}
+
+// -- Key-level writes (withConfigKeyValue, writeConfigKey) --
+
+TEST(WithConfigKeyValueTest, ReplacesTheKeysLineAndKeepsEveryOtherLine) {
+    std::string const text =
+        "# comment\nwindow_width = 800\n  window_mode =  fullscreen \nvsync = true\n";
+    EXPECT_EQ(withConfigKeyValue(text, "window_mode", "windowed"),
+              "# comment\nwindow_width = 800\nwindow_mode = windowed\nvsync = true\n");
+}
+
+TEST(WithConfigKeyValueTest, AppendsAMissingKey) {
+    EXPECT_EQ(withConfigKeyValue("vsync = true", "window_mode", "windowed"),
+              "vsync = true\nwindow_mode = windowed\n");
+    EXPECT_EQ(withConfigKeyValue("", "window_mode", "windowed"), "window_mode = windowed\n");
+}
+
+TEST(WithConfigKeyValueTest, CommentsAndSimilarKeysAreNotTheKey) {
+    std::string const text = "# window_mode = fullscreen\nwindow_mode_x = 1\n";
+    EXPECT_EQ(withConfigKeyValue(text, "window_mode", "windowed"),
+              text + "window_mode = windowed\n");
+}
+
+TEST(WithConfigKeyValueTest, ARepeatedKeyIsSetOnce) {
+    EXPECT_EQ(withConfigKeyValue("a = 1\nwindow_mode = x\nb = 2\nwindow_mode = y\n", "window_mode",
+                                 "windowed"),
+              "a = 1\nwindow_mode = windowed\nb = 2\n");
+}
+
+// A key-level write changes only that key: every other graphics field of the file reads back as
+// it was written, whatever a caller holds in memory.
+TEST(WriteConfigKeyTest, ChangesOnlyTheKeyInTheFile) {
+    std::string const dir = tempPath("config_dir_write_key");
+    removeAllIfExists(dir);
+    std::filesystem::create_directories(dir);
+    GameConfig on_disk;
+    on_disk.window_width = GameConfig{}.window_width + 64;
+    on_disk.window_mode = "fullscreen";
+    std::ofstream(dir + "/" + domainFileName("mine", ConfigSection::k_graphics))
+        << serializeGameConfigDomain(ConfigSection::k_graphics, on_disk);
+    ASSERT_TRUE(writeConfigKey(dir, "mine", ConfigSection::k_graphics, "window_mode", "windowed"));
+    GameConfig const read_back = loadGameConfigNamedSet(dir, "mine");
+    EXPECT_EQ(read_back.window_mode, "windowed");
+    EXPECT_EQ(read_back.window_width, on_disk.window_width);
+}
+
+TEST(WriteConfigKeyTest, AMissingFileStartsFromTheDefaultFile) {
+    std::string const dir = tempPath("config_dir_write_key_missing");
+    removeAllIfExists(dir);
+    std::filesystem::create_directories(dir);
+    GameConfig default_graphics;
+    default_graphics.window_width = GameConfig{}.window_width + 128;
+    std::ofstream(dir + "/" + domainFileName("default", ConfigSection::k_graphics))
+        << serializeGameConfigDomain(ConfigSection::k_graphics, default_graphics);
+    ASSERT_TRUE(writeConfigKey(dir, "mine", ConfigSection::k_graphics, "window_mode", "windowed"));
+    GameConfig const read_back = loadGameConfigNamedSet(dir, "mine");
+    EXPECT_EQ(read_back.window_mode, "windowed");
+    EXPECT_EQ(read_back.window_width, default_graphics.window_width);
+}
+
+TEST(WriteConfigKeyTest, ReadOnlyAndInvalidNamesWriteNothing) {
+    std::string const dir = tempPath("config_dir_write_key_refused");
+    removeAllIfExists(dir);
+    EXPECT_FALSE(
+        writeConfigKey(dir, "default", ConfigSection::k_graphics, "window_mode", "windowed"));
+    EXPECT_FALSE(
+        writeConfigKey(dir, "tutorial", ConfigSection::k_loadouts, "loadout_1_suit", "light"));
+    EXPECT_FALSE(
+        writeConfigKey(dir, "Bad Name", ConfigSection::k_graphics, "window_mode", "windowed"));
+    EXPECT_FALSE(std::filesystem::exists(dir));
+}
+
+// -- The one-time spectator queue migration --
+
+// A personal hud file holding the default spectator layout with element 14 empty, as files saved
+// before the queue element were.
+GameConfig layoutBeforeTheQueue() {
+    GameConfig config;
+    config.spectator_element_14.clear();
+    return config;
+}
+
+TEST(SpectatorLayoutPredatesQueueTest, TheDefaultLayoutWithoutElement14Predates) {
+    EXPECT_TRUE(spectatorLayoutPredatesQueue(layoutBeforeTheQueue()));
+    EXPECT_FALSE(spectatorLayoutPredatesQueue(GameConfig{}));
+}
+
+TEST(SpectatorLayoutPredatesQueueTest, ARestyledDefaultElementStillPredates) {
+    GameConfig config = layoutBeforeTheQueue();
+    config.spectator_element_1 = "type=score name=score anchor=bottom offset=0,-40 size=400,40";
+    EXPECT_TRUE(spectatorLayoutPredatesQueue(config));
+}
+
+TEST(SpectatorLayoutPredatesQueueTest, ALayoutWithoutTheDefaultElementsDoesNotPredate) {
+    GameConfig config = layoutBeforeTheQueue();
+    config.spectator_element_13.clear();
+    EXPECT_FALSE(spectatorLayoutPredatesQueue(config));
+}
+
+void writeHudFile(std::string const& dir, std::string const& name, GameConfig const& config) {
+    std::ofstream(dir + "/" + domainFileName(name, ConfigSection::k_hud))
+        << serializeGameConfigDomain(ConfigSection::k_hud, config);
+}
+
+TEST(MigrateSpectatorQueueElementTest, FillsElement14OfAnOldPersonalLayoutOnce) {
+    std::string const dir = tempPath("config_dir_queue_migration");
+    removeAllIfExists(dir);
+    std::filesystem::create_directories(dir);
+    GameConfig old_layout = layoutBeforeTheQueue();
+    old_layout.hud_element_1 = "type=bar name=health anchor=top offset=0,0 size=10,10 stat=health";
+    writeHudFile(dir, "mine", old_layout);
+    GameConfig no_hud = layoutBeforeTheQueue();
+    no_hud.spectator_element_13.clear();
+    writeHudFile(dir, "bare", no_hud);
+
+    EXPECT_EQ(migrateSpectatorQueueElement(dir), 1);
+    GameConfig const migrated = loadGameConfigNamedSet(dir, "mine");
+    EXPECT_EQ(migrated.spectator_element_14, GameConfig{}.spectator_element_14);
+    EXPECT_EQ(migrated.hud_element_1, old_layout.hud_element_1);
+    EXPECT_TRUE(loadGameConfigNamedSet(dir, "bare").spectator_element_14.empty());
+
+    // Once run, the migration leaves an emptied element 14 alone.
+    writeHudFile(dir, "mine", old_layout);
+    EXPECT_EQ(migrateSpectatorQueueElement(dir), 0);
+    EXPECT_TRUE(loadGameConfigNamedSet(dir, "mine").spectator_element_14.empty());
+}
+
+TEST(MigrateSpectatorQueueElementTest, NeverWritesTheDefaultFileOrAMissingDirectory) {
+    std::string const dir = tempPath("config_dir_queue_migration_default");
+    removeAllIfExists(dir);
+    EXPECT_EQ(migrateSpectatorQueueElement(dir), 0);
+    EXPECT_FALSE(std::filesystem::exists(dir));
+    std::filesystem::create_directories(dir);
+    writeHudFile(dir, "default", layoutBeforeTheQueue());
+    EXPECT_EQ(migrateSpectatorQueueElement(dir), 0);
+    EXPECT_TRUE(loadGameConfigNamedSet(dir, "default").spectator_element_14.empty());
 }
 
 // The migration tripwire: every field of a hand-tuned legacy unbound.cfg must

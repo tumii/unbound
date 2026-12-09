@@ -19,9 +19,9 @@
 namespace unbound {
 
 // The joining client's session thread: the k_spawn_request it sends for a pick, and its thread
-// main. Session tuning constants (k_simulated_ping_ms in session/local_session.cpp, the client lead
-// in runClientThread, client_session.cpp, k_snapshot_hz in session/session_tuning.hpp); folding
-// them into GameConfig is tracked in ISSUE 26-07-03-00.
+// main. The session tuning constants (the client lead in runClientThread, client_session.cpp,
+// k_snapshot_hz in session/session_tuning.hpp) are compile-time; local play's simulated ping is
+// GameConfig::simulated_ping_ms.
 
 /// \brief The k_spawn_request a joining client sends for `respawn`: `loadout = respawn.loadout`,
 ///   `x_mm` = the initial state's body x (rounded to mm, as toMillimeters), `y_mm` = 0 when

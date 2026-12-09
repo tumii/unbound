@@ -4,6 +4,7 @@
 
 #include <SDL3/SDL.h>
 
+#include <cstdint>
 #include <map>
 #include <optional>
 #include <span>
@@ -42,12 +43,14 @@ enum class ConfigWidgetKind {
 /// \brief Whether an edit to this field takes effect in the running game with no restart.
 /// \detail True for every field of the input, player, hud, recording and loadouts domains; in
 ///   sound for every field except voice_pack (the voice bank is loaded once at start); in game for
-///   every field except view_mode (the view the game starts in); in graphics for
-///   window_mode, suit_model, body_motion, death_debris, glow_percent, local_lights,
-///   bounds_grid_distance_m, self_view, vsync, max_render_fps and screenshot_dir; in server for
-///   respawn_delay_s and spawn_reservation_distance_m (local play and hosting; a joined client uses
-///   the host's value). False for every other field: voice_pack, view_mode, window_width,
-///   window_height, ui_scale_percent, render_mode, mesh_quality and the rest of server. main.cpp
+///   every field except view_mode (the view the game starts in) and simulated_ping_ms (read at
+///   session start); in graphics for window_mode, suit_model, body_motion, death_debris,
+///   glow_percent, local_lights, bounds_grid_distance_m, self_view, vsync, max_render_fps and
+///   screenshot_dir; in server for spawn_reservation_distance_m only (local play and hosting; a
+///   joined client uses the host's value). False for every other field: voice_pack, view_mode,
+///   simulated_ping_ms, window_width, window_height, ui_scale_percent, render_mode, mesh_quality
+///   and the rest of server (respawn_delay_s included: the host announces it to joiners once at
+///   start). main.cpp
 ///   republishes the volumes to the sound thread on change; window_mode is re-applied to the live
 ///   SDL_Window* and written back to the active graphics config the moment it changes
 ///   (app/window_mode_apply.hpp); the other live keys are read off `config` where they are used.
@@ -84,9 +87,41 @@ void saveConfigDomain(std::string const& config_dir, ConfigSection domain, std::
 
 /// \brief The domains, in allConfigSections() order, whose fields differ between `config` and
 ///   `saved` (domainDiffers). Pure.
-/// \todo ISSUE 26-11-18-03 Settings tabs: false unsaved dots on first open, clipped last tab
 [[nodiscard]] std::vector<ConfigSection> unsavedDomains(GameConfig const& config,
                                                         GameConfig const& saved);
+
+/// \brief What a domain bar's "save" click does.
+enum class DomainSaveAction : std::uint8_t {
+    k_ignore,  ///< nothing is written and no prompt opens
+    k_prompt,  ///< the "Save as new config" prompt opens for the domain
+    k_write,   ///< the domain is written under the resolved name
+};
+
+/// \brief The action of a "save" click on `domain`'s bar that resolved to `resolved_name`
+///   (resolveSaveAsName) while `active_name` is the domain's active config.
+/// \detail In this order: k_ignore when `resolved_name == active_name` and `!domain_unsaved` (an
+///   unchanged domain saved over its own file: nothing to save, so a read-only active file asks
+///   for no new name); k_prompt when isReadOnlyConfigFile(resolved_name, domain); k_write when
+///   isValidConfigName(resolved_name); k_ignore otherwise. Pure.
+[[nodiscard]] DomainSaveAction domainSaveAction(std::string_view resolved_name,
+                                                std::string_view active_name, ConfigSection domain,
+                                                bool domain_unsaved);
+
+/// \brief The settings menu's tab label for `section`: configSectionName, except "gfx" for
+///   graphics and "rec" for recording, so every tab of the bar is readable at the default width.
+///   Pure.
+[[nodiscard]] std::string_view configTabLabel(ConfigSection section);
+
+/// \brief The development tab's label and its `ConfigMenuState::select_tab` name.
+inline constexpr std::string_view k_development_tab_label = "dev";
+inline constexpr std::string_view k_development_tab_name = "development";
+
+/// \brief A window_mode the startup could not show: `requested` is the token the active graphics
+///   file holds, `applied` the mode the window shows instead (written into `config`, not saved).
+struct WindowModeFallback {
+    std::string requested;
+    std::string applied;
+};
 
 /// \brief The open "save as new config" prompt: which domains it saves, the typed name, and the
 ///   last rejection message (empty when none).
@@ -115,9 +150,12 @@ struct ConfigMenuState {
     /// What the active files hold, per domain: filled by openConfigMenu, updated by every save
     /// and load the menu does. unsavedDomains(config, saved) drives the tab dots and the quit text.
     GameConfig saved;
-    /// A tab to select on the next drawConfigMenu frame (a configSectionName or "development");
-    /// cleared once applied. The scene viewer's --menu-tab sets it.
+    /// A tab to select on the next drawConfigMenu frame (a configSectionName or
+    /// k_development_tab_name); cleared once applied. The scene viewer's --menu-tab sets it.
     std::optional<std::string> select_tab;
+    /// The startup's window-mode fallback, if any (main.cpp sets it once and clears it when a
+    /// window-mode change is saved); openConfigMenu reads it.
+    std::optional<WindowModeFallback> window_mode_fallback;
 };
 
 /// \brief The quit confirm's text: "Quit the game?"; then, when `hosting`, a line "Players
@@ -145,14 +183,16 @@ bool commitSaveAsPrompt(ConfigMenuState* menu, GameConfig const& config);
 ///   names none, names an invalid name, or names one whose file is missing, as
 ///   loadGameConfigFromDomains falls back; a missing default file gives that domain's schema
 ///   defaults).
-/// \detail Call once on the toggle-open edge, not every frame. Clears quit_confirm_open;
-///   hosting, show_advanced and select_tab are kept.
+/// \detail When `window_mode_fallback` is set and the graphics file just read holds its
+///   `requested` token, `saved.window_mode` becomes its `applied` token: the window-mode fallback
+///   is no unsaved edit. Call once on the toggle-open edge, not every frame. Clears
+///   quit_confirm_open; hosting, show_advanced, select_tab and window_mode_fallback are kept.
 void openConfigMenu(ConfigMenuState* menu, std::string const& config_dir);
 
 /// \brief Records that `domain`'s active file now holds `on_disk`'s fields of that domain: copies
 ///   them into `menu->saved`, leaving every other domain of `saved` unchanged.
-/// \detail For writes and reads of an active file outside the menu (main.cpp's window_mode
-///   auto-save, a HUD hot reload), so the tab's unsaved dot stays true.
+/// \detail For reads of an active file outside the menu (a HUD hot reload), so the tab's unsaved
+///   dot stays true.
 void recordDomainSaved(ConfigMenuState* menu, ConfigSection domain, GameConfig const& on_disk);
 
 /// \brief Renders the modal window: every descriptor field in one tab per ConfigSection, each tab
@@ -164,17 +204,19 @@ void recordDomainSaved(ConfigMenuState* menu, ConfigSection domain, GameConfig c
 ///   "advanced options" tick (edits `menu->show_advanced`; UI state only: never written to a
 ///   config file, never reset by `openConfigMenu`). Below, a tab bar (scroll arrows when the tabs
 ///   do not fit): one tab per ConfigSection in allConfigSections() order, labelled
-///   configSectionName, marked unsaved (ImGui's unsaved dot) while the domain is in
-///   unsavedDomains(*config, menu->saved), then a "development" tab. `menu->select_tab`, when
-///   set, selects the tab of that name on this frame and is cleared. There is no global Save.
+///   configTabLabel, marked unsaved (ImGui's unsaved dot) while the domain is in
+///   unsavedDomains(*config, menu->saved), then the development tab, labelled
+///   k_development_tab_label. `menu->select_tab`, when set, selects the tab whose
+///   configSectionName (or k_development_tab_name) it is on this frame and is cleared. There is
+///   no global Save.
 ///
 ///   A section tab shows its domain bar: a "config:" load combo (loading a name replaces that
 ///   domain's fields, makes it active, records it in `saved` and writes active.cfg; loading
 ///   "default" is allowed), a name field with the hint "new name (optional)" and a "save"
-///   button. The save writes the domain under resolveSaveAsName(field text, active name), makes
-///   it active, records the domain in `saved` and writes active.cfg; a result naming a
-///   read-only file (isReadOnlyConfigFile) opens save_prompt for that one domain instead of
-///   writing. Then the extras: the hud tab shows
+///   button. The save acts by domainSaveAction(resolveSaveAsName(field text, active name),
+///   active name, domain, domain in unsavedDomains): k_write writes the domain under that name,
+///   makes it active, records the domain in `saved` and writes active.cfg; k_prompt opens
+///   save_prompt for that one domain; k_ignore does nothing. Then the extras: the hud tab shows
 ///   `hud_errors` (the last player hud-layout re-parse, main.cpp) as a "layout: N error(s)"
 ///   status line and `spectator_hud_errors` (the last spectator-layout re-parse) as a
 ///   "spectator layout: N error(s)" line, each followed by its errors' lines, a staleness hint

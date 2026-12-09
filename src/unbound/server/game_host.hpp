@@ -374,7 +374,6 @@ class GameHost {
 
     /// The announced respawn countdown (GameConfig::respawn_delay_s), captured once like
     ///   setModeRules -- a match rule, not something a live edit re-broadcasts mid-session.
-    /// \todo ISSUE 26-08-08-00 Live edit of respawn_delay_s desyncs listen-host from joiners
     void setRespawnDelay(double respawn_delay_s) { m_respawn_delay_s = respawn_delay_s; }
 
     /// \brief The session's reservation distance (GameConfig::spawn_reservation_distance_m,

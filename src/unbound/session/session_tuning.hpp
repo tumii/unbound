@@ -13,7 +13,6 @@ namespace unbound {
 ///   ticks.
 inline constexpr int k_snapshot_hz = 20;
 
-// ISSUE 26-07-03-00 Move session tuning constants into GameConfig
 static_assert(toNanos(app::k_killcam_round_end_slack_ns) == 1'000'000'000 / k_snapshot_hz);
 
 }  // namespace unbound
