@@ -194,8 +194,7 @@ std::optional<HandOffsets> resolveHandFollow(HandFollowHold& hold, PlayerState c
     }
     bool const changed = stamp.has_value() && stamp != entry.switched_at;
     bool const stale = changed && toNanos(now - *stamp) > k_hand_follow_window_ns;
-    bool const new_stamp = changed && !stale;
-    if (entry.offsets == HandOffsets{} && (stamp == entry.switched_at || stale) &&
+    if (entry.offsets == HandOffsets{} && stamp == entry.switched_at &&
         (!stamp.has_value() || toNanos(now - *stamp) > k_hand_follow_window_ns)) {
         entry.authored = target;
         entry.switched_at = stamp;
@@ -208,8 +207,8 @@ std::optional<HandOffsets> resolveHandFollow(HandFollowHold& hold, PlayerState c
     std::array<bool, 2> turned{false, false};
     TickPoint t = stale ? now : now - elapsed_ns * ns;
     std::array<ChestHand, 2> from{};
-    if (new_stamp) {
-        t = *stamp;
+    if (changed) {
+        t = stale ? now : *stamp;
         from = t == now ? target : authored_at(t);
         for (std::size_t i = 0; i < 2; ++i) {
             ChestHand const& p = entry.authored[i];

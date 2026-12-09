@@ -1008,6 +1008,7 @@ Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model
   - Judge the stub of the back bar between the armour and the leg on the outer (narrow) side; it is the hidden joint's axle.
   - Known and accepted: on the arc the legs pass through the thumper and shotgun for about three frames, and through the impaler XS limbs while they fold after a put-away.
   - Also judge ISSUE 26-12-01-08: does the fork read as a part or as an outline box, and does it shimmer in motion?
+- P-ARM-84 Melee during a tube switch: `./play`, `suit_model = mesh`, third person from the front quarter, each suit with its default loadout; in a replay at 25 %, switch from the small (and the medium) tube gun to another slot and press melee right after the switch starts. Correct: the left hand stays on the outgoing gun's barrel until the gun is about halfway home, then goes to the melee grip and swings. Wrong: the outgoing gun floating with no hand on it early in the switch. Known: if the swing is already in its arc at the halfway point, the left hand cuts into the arc there.
 - P-REN-102 Tube arms as skins (target machine, 1920x1080, `suit_model = mesh`; chat `/force bot spawn 0 4 h` and `/force bot spawn 1 4 h`, MERC and CORE heavies):
   - Look at the tube arms from 2 m, 5 m and 20 m, at rest and through a weapon switch.
   - Correct: smooth tubes with three thin glowing bands in the player's body colour; the root sits closed on the pack; the tip is round; the bands stay visible at 20 m in the bloom.

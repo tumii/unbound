@@ -303,20 +303,37 @@ TEST(BuildThrusterClearanceTest, CoversExactlyTheSuitsPods) {
     }
 }
 
-TEST(BuildThrusterClearanceTest, EachBitIsExhaustClearsBodyAndPackAtTheCellsRepresentative) {
+TEST(BuildThrusterClearanceTest, EachBitIsExhaustClearsBodyAtTheCellsRepresentative) {
     for (suit::SuitType const suit : k_suits) {
         ThrusterClearance const& t = tableOf(suit);
-        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
         for (std::size_t i = 0; i < t.pods; ++i) {
             for (std::size_t c = i % 7; c < k_thruster_clearance_cells; c += 9) {
                 Vec3<double> const representative = thrusterClearanceCellRepresentative(c);
-                EXPECT_EQ(t.clear[i].test(c),
-                          exhaustClearsBody(suit, i, representative, k_long) &&
-                              exhaustClearsPack(suit, i, representative, k_long))
+                EXPECT_EQ(t.clear[i].test(c), exhaustClearsBody(suit, i, representative, k_long))
                     << suit::name(suit) << " pod " << i << " cell " << c;
             }
         }
     }
+}
+
+// The pack body is no flame obstacle: a cell the body leaves clear is clear in the table even
+// where the pack blocks its representative.
+TEST(BuildThrusterClearanceTest, APackBlockedCellTheBodyClearsIsClear) {
+    std::size_t pack_blocked = 0;
+    for (suit::SuitType const suit : k_suits) {
+        ThrusterClearance const& t = tableOf(suit);
+        for (std::size_t i = 0; i < t.pods; ++i) {
+            for (std::size_t c = 0; c < k_thruster_clearance_cells; ++c) {
+                Vec3<double> const representative = thrusterClearanceCellRepresentative(c);
+                if (exhaustClearsPack(suit, i, representative, k_long)) continue;
+                if (!exhaustClearsBody(suit, i, representative, k_long)) continue;
+                ++pack_blocked;
+                EXPECT_TRUE(t.clear[i].test(c))
+                    << suit::name(suit) << " pod " << i << " cell " << c;
+            }
+        }
+    }
+    EXPECT_GT(pack_blocked, 0U);
 }
 
 // Every main's allowed jets are clear in the rest table: the cell of each jet holds its bit.
@@ -369,9 +386,9 @@ bool slidesAlong(suit::SuitType suit, ThrusterGeometry const& pod, Vec3<double> 
     return s.x != 0.0 || s.y != 0.0 || s.z != 0.0;
 }
 
-// On every cell whose representative does not slide the pod, the suit table's bit implies the span
-// table's (the pack is one more obstacle).
-TEST(BuildThrusterClearanceOverloadTest, TheSuitOverloadIsASubsetOfIt) {
+// On every cell whose representative does not slide the pod, the suit table's bit is the span
+// table's (the pack body is no obstacle).
+TEST(BuildThrusterClearanceOverloadTest, TheSuitOverloadEqualsItOnEveryUnslidCell) {
     for (suit::SuitType const suit : k_suits) {
         ThrusterClearance const& t = spanTableOf(suit);
         std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
@@ -379,7 +396,7 @@ TEST(BuildThrusterClearanceOverloadTest, TheSuitOverloadIsASubsetOfIt) {
         for (std::size_t i = 0; i < pods.size(); ++i) {
             for (std::size_t c = 0; c < k_thruster_clearance_cells; ++c) {
                 if (slidesAlong(suit, pods[i], thrusterClearanceCellRepresentative(c))) continue;
-                EXPECT_TRUE(!tableOf(suit).clear[i].test(c) || t.clear[i].test(c))
+                EXPECT_EQ(tableOf(suit).clear[i].test(c), t.clear[i].test(c))
                     << suit::name(suit) << " pod " << i << " cell " << c;
             }
         }
@@ -413,9 +430,8 @@ TEST(BuildThrusterClearanceOverloadTest, TheSuitOverloadEqualsItOnEveryAllowedJe
     }
 }
 
-// Coder-written: the pack keeps every flame the body allows. At `k_thruster_flame_length` (here
-// `k_long`), for every pod and every cell open for its role (so every cell whose representative is
-// not forbidden), the pack-aware bit equals the body table's.
+// At `k_thruster_flame_length` (here `k_long`), for every pod and every cell open for its role (so
+// every cell whose representative is not forbidden), the suit table's bit equals the body table's.
 TEST(BuildThrusterClearanceOverloadTest, TheSuitOverloadEqualsItOnEveryOpenCell) {
     for (suit::SuitType const suit : k_suits) {
         std::span<ThrusterGeometry const> const pods = suitThrusters(suit);

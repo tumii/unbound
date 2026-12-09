@@ -1982,6 +1982,86 @@ TEST(HumanArmInnerReachTest, AMeleeSwingTurnsAtMostThePromisedAngle) {
     EXPECT_GT(swings, 0);
 }
 
+// A melee swing started mid-switch leaves the left hand on the outgoing tube gun until half the
+// outgoing path, then takes it (the arc's `k_melee` hold); a switch started mid-swing leaves the
+// swing's left hand alone.
+TEST(HumanArmMeleeTest, ASwingMidSwitchKeepsTheOutgoingGunsLeftHoldUntilHalfThePath) {
+    int kept = 0;
+    int taken = 0;
+    int swung_on = 0;
+    for (suit::SuitType const suit : k_suits) {
+        SlotWeapons const weapons = defaultLoadout(suit).weapons;
+        weapon::WeaponType const blade = weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
+        std::int64_t const swing_ns = toNanos(meleeOf(blade).swing);
+        for (std::size_t from = 0; from < k_inventory_slot_count; ++from) {
+            auto const previous = static_cast<InventorySlot>(from);
+            if (!suitHasSlot(suit, previous)) continue;
+            Category const outgoing = carrierClass(suit, weapons, previous);
+            if (outgoing != Category::k_small && outgoing != Category::k_medium) continue;
+            for (std::size_t to = 0; to < k_inventory_slot_count; ++to) {
+                auto const current = static_cast<InventorySlot>(to);
+                if (to == from || !suitHasSlot(suit, current)) continue;
+                PlayerState state = holding(suit, weapons, current);
+                AgentPresentation presentation;
+                presentation.previous_slot = static_cast<std::uint8_t>(from);
+                if (carriedHandSlot(state, presentation) == previous) continue;
+                std::int64_t const duration = toNanos(suit::describe(suit).slot_switch_duration);
+                for (int k = 1; k < 48; ++k) {
+                    std::int64_t const switch_elapsed_ns = duration * k / 48;
+                    state.live.slots.switched_at = k_now - switch_elapsed_ns * ns;
+                    double const t = tubeOutgoingProgress(state, k_now);
+                    if (t <= 0.0 || t >= 1.0) continue;
+                    WeaponAim const aim = aimAlong(state, aimDirFromYawPitch(0.0, 0.0));
+                    PlayerState idle = state;
+                    idle.live.melee.cooldown_remaining = 0 * ns;
+                    HumanArmPose const hold =
+                        humanArmPoses(idle, aim, k_now, {}, presentation).left;
+                    auto const swinging_for = [&](std::int64_t swing_elapsed_ns) {
+                        PlayerState swing = state;
+                        swing.live.melee.swing_yaw = yawToQuantum(0.0);
+                        swing.live.melee.swing_pitch = pitchToQuantum(0.0);
+                        swing.live.melee.cooldown_remaining =
+                            meleeCooldown(blade) - swing_elapsed_ns * ns;
+                        return swing;
+                    };
+                    SCOPED_TRACE(::testing::Message() << suit::name(suit) << " from " << from
+                                                      << " to " << to << " t " << t);
+                    PlayerState const after_switch = swinging_for(switch_elapsed_ns / 2);
+                    std::optional<double> const q = meleeSwingProgress(after_switch);
+                    if (q.has_value() && *q < 1.0) {
+                        HumanArmPose const left =
+                            humanArmPoses(after_switch, aim, k_now, {}, presentation).left;
+                        if (t < k_melee_outgoing_release && hold.hold == HandHold::k_grip) {
+                            EXPECT_EQ(left.hold, HandHold::k_grip);
+                            EXPECT_LE(magnitude(palmCenter(suit, left) - palmCenter(suit, hold))
+                                          .numerical_value_in(mm),
+                                      1e-9);
+                            ++kept;
+                        } else if (t >= k_melee_outgoing_release) {
+                            EXPECT_EQ(left.hold, HandHold::k_melee);
+                            ++taken;
+                        }
+                    }
+                    if (switch_elapsed_ns >= swing_ns) continue;
+                    PlayerState const before_switch =
+                        swinging_for((switch_elapsed_ns + swing_ns) / 2 + 1);
+                    std::optional<double> const q_before = meleeSwingProgress(before_switch);
+                    if (!q_before.has_value() || *q_before >= 1.0) continue;
+                    if (t < k_melee_outgoing_release && hold.hold == HandHold::k_grip) {
+                        HumanArmPose const left =
+                            humanArmPoses(before_switch, aim, k_now, {}, presentation).left;
+                        EXPECT_EQ(left.hold, HandHold::k_melee);
+                        ++swung_on;
+                    }
+                }
+            }
+        }
+    }
+    EXPECT_GT(kept, 0);
+    EXPECT_GT(taken, 0);
+    EXPECT_GT(swung_on, 0);
+}
+
 // A hand holding an outgoing tube-stowed gun by its grip during a switch has its palm on the gun's
 // grip (the right hand until the take-over); where
 // the hand turns at the inner reach its wrist lies exactly on `r_in` from the shoulder and the turn

@@ -11,11 +11,11 @@
 
 // The mesh-mode pack shell of a suit at rest in the body frame `(right, forward, up)`, mm, origin
 // at the feet: a spine on the back, cowls over the chest mains, a boss under each exposed arm
-// socket (together the pack body, a flame obstacle of `buildThrusterClearance`,
-// animation/thruster_firing.hpp), and the brackets that carry the shoulder orbs (never obstacles).
-// Every solid rides the chest bone. The drawn shell, the pack body joined to the shoulder wings
-// built on these brackets, is `packShellOutsideMm` (animation/pack_wings.hpp). Pure; presentation
-// only.
+// socket (together the pack body, measured against the flames by `exhaustClearsPack`,
+// animation/thruster_firing.hpp, but no flame obstacle), and the brackets that carry the shoulder
+// orbs (never obstacles). Every solid rides the chest bone. The drawn shell, the pack body joined
+// to the shoulder wings built on these brackets, is `packShellOutsideMm`
+// (animation/pack_wings.hpp). Pure; presentation only.
 //
 // Notation of the solids below, for a suit `s`: `P = suitGeometry(s).body_proportions`, `L =
 // bodyLandmarks(P)`, `pods = suitThrusters(s)`; orb `i` has centre `c_i` (mm), ball radius `R_i`
