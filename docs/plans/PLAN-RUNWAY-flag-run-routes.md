@@ -23,7 +23,6 @@ Today's objective is pure min-max of the quickest return (grab to capture). Hidd
 - **Part 1, route search: merged** (`f19163c`, docs `9242b73`). Testonly package `tools/route_search/` (`route_run.hpp`, `route_search.hpp`, `route_io.hpp`, CLI `route_search`); the route data moved to `src/unbound/route/` with RR-1.
   - katabatic_ta, team 1 light: full capture, return 25.6 s, armor 500 -> 277, peak 60.1 m/s (216 km/h), 1625 rollouts in about 25 s with 16 jobs (`docs/status/maps.md`).
   - CLI: `--map <stem> [--team 1|2] [--suit light|medium|heavy] [--jobs N] [--starts N] [--max-rollouts-per-start N] [--armor-budget-pct 0..100] [--route FILE] [--out FILE] [--trace FILE]`.
-  - Open: ISSUE 26-12-01-13 (stall end untested), ISSUE 26-12-01-14 (seed waypoints not bounds-checked).
   - P-MOV-34 verdict (developer, 2026-12-02, on `generated/probe/route-spawn-height-1/high_katabatic_ta.json`): plausible, but the route uses no disc jumps and does not use the bowls (no smooth landings on downslopes, no high jetting). Cause: the controller does not look at the terrain (see RR-10). More search cannot fix it.
 - Orchestrator hand-off done (status line, P-MOV-34).
 - **RR-1, video: merged.** Library `dfac64b`, replay `4f6e46e`, docs `868a7e4`.

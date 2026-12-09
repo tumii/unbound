@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
@@ -133,20 +134,34 @@ struct DirectHit {
 /// \pre `t < weapon::WeaponType::k_count`; `suit < suit::SuitType::k_count`.
 [[nodiscard]] std::int32_t hitsToKill(weapon::WeaponType t, suit::SuitType suit);
 
+/// \brief The first tick on which a target with `shield` and `armor` reaches armor 0 under the
+///   shots of `shot_ticks`, each dealing `hit`; empty when `shot_ticks` has fewer than two entries,
+///   `shot_ticks.back() <= shot_ticks.front()`, `hit.pellets == 0`, or neither `hit.impact_hp` nor
+///   `hit.blast_hp` exceeds `reduction`.
+/// \detail `shot_ticks` is one period of the schedule plus the first tick of the next: with
+///   `N = shot_ticks.size() - 1`, shot k leaves on
+///   `shot_ticks[k % N] + (k / N) * (shot_ticks[N] - shot_ticks[0])`. Shot k's `pellets` impacts of
+///   `impact_hp` land on its tick plus `ticksCovering(hit.impact_delay)`, and, when
+///   `blast_hp > 0`, its `pellets` blasts of `blast_hp` land `ticksCovering(hit.blast_delay)`
+///   after those; within one tick all impacts before all blasts. Every instance goes through
+///   `splitArmorHit` with `reduction` on the shield left, its armor demand coming off armor. The
+///   walk has no cut-off: it runs until armor reaches 0, which it does because the shield is
+///   finite and, once it is empty, every instance above `reduction` demands armor. Pure.
+/// \pre `shot_ticks` is non-decreasing; `shield >= 0`, `armor > 0`, `reduction >= 0`.
+[[nodiscard]] std::optional<std::int64_t> killTick(std::span<std::int64_t const> shot_ticks,
+                                                   DirectHit const& hit, std::int32_t shield,
+                                                   std::int32_t armor, std::int32_t reduction);
+
 /// \brief Time from the first tick the trigger is pulled until a fresh `suit` dies to `t`, flight
 ///   excluded beyond the row's `impact_delay`; empty unless `hitsToKill(t, suit) > 0` and either
 ///   `isSlotDamageRow(t)` or `t == k_sword`.
-/// \detail For a slot row, applies instances tick by tick through `splitArmorHit` on a full shield
-///   and full armor: shot k's `pellets` impacts on tick
-///   `shotTick(t, k) + ceil(impact_delay / tick)`, its `pellets` blasts (when `blast_hp > 0`)
-///   `ceil(blast_delay / tick)` after those; within one tick impacts before blasts. The result is
-///   the first tick armor reaches 0, times the tick. The walk ends at the last event of the shot
-///   after the `hitsToKill(t, suit)`-th, because the timed order can move which instance straddles
-///   the shield; every shot hitting by then counts, and the result is empty if armor is left.
-///   Without a blast delay the timed order is `hitsToKill`'s walk at any reduction, so the result
-///   is `(shotTick(t, hitsToKill(t, suit) - 1) + ceil(impact_delay / tick)) * tick`. With one,
-///   impacts of later shots can land before earlier blasts; on today's rows the result is at most
-///   that plus `ceil(blast_delay / tick) * tick`, which is no general bound (ISSUE 26-11-03-00).
+/// \detail For a slot row: `killTick` times the tick, on the schedule of `shotTick(t, k)` for
+///   `k` in `0..max(1, magazineRounds(t))`, with `directHit(t)`, a full shield
+///   (`k_shield_max_hitpoints`), the suit's full armor and its `armor_damage_reduction`. Without a
+///   blast delay the timed order is `hitsToKill`'s walk at any reduction, so the result is
+///   `(shotTick(t, hitsToKill(t, suit) - 1) + ceil(impact_delay / tick)) * tick`. With one,
+///   impacts of later shots can land before earlier blasts, which can move which instance
+///   straddles the shield, so the killing shot can differ from the `hitsToKill`-th.
 ///   For `k_sword`:
 ///   `(hitsToKill(k_sword, suit) - 1) * ceil(meleeCooldown(k_sword) / tick) * tick`, the first
 ///   swing landing on tick 0 and the shield ignored. Empty for `k_shock_baton`, `k_speed_lance` (no
@@ -154,7 +169,6 @@ struct DirectHit {
 ///   Shield regeneration never enters: for every slot row the longest gap between two consecutive
 ///   damage events is below `k_shield_regen_delay` (the leaf test checks it). Pure.
 /// \pre `t < weapon::WeaponType::k_count`; `suit < suit::SuitType::k_count`.
-/// \todo ISSUE 26-11-03-00 TTK walk's cut-off is not a bound once a reduction is above 0
 [[nodiscard]] std::optional<NanosecondI64> timeToKill(weapon::WeaponType t, suit::SuitType suit);
 
 }  // namespace unbound

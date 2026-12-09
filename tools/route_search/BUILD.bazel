@@ -138,6 +138,7 @@ cc_test(
         "//unbound/state:agent",
         "//unbound/state:controls",
         "//unbound/state:events",
+        "//unbound/structure:structure_primitive",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

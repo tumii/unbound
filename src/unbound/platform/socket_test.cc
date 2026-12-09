@@ -50,6 +50,20 @@ TEST(SocketNoInheritTest, OpenTcpSocketGivesAValidSocketAChildDoesNotHold) {
     closeSocket(fd);
 }
 
+TEST(SocketNoInheritTest, OpenUdpSocketGivesAValidDatagramSocketAChildDoesNotHold) {
+    initSockets();
+    SocketHandle const fd = openUdpSocketNoInherit();
+    ASSERT_TRUE(isValidSocket(fd)) << lastSocketErrorText();
+    int type = 0;
+    SocketLen len = sizeof(type);
+    ASSERT_EQ(::getsockopt(fd, SOL_SOCKET, SO_TYPE, recvBuffer(&type), &len), 0);
+    EXPECT_EQ(type, SOCK_DGRAM);
+#if defined(__linux__)
+    EXPECT_EQ(childHoldsFd(fd), std::optional<bool>{false});
+#endif
+    closeSocket(fd);
+}
+
 TEST(SocketNoInheritTest, AcceptGivesTheConnectionAsASocketAChildDoesNotHold) {
     initSockets();
     SocketHandle const listener = openTcpSocketNoInherit();

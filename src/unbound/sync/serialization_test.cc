@@ -2588,6 +2588,8 @@ TEST(SerializationTest, PresentationSectionRoundTrips) {
     alpha.structure_supported = true;
     alpha.last_dash_at = tickFromNanos(1'200'000'000);
     alpha.last_shield_block = tickFromNanos(1'150'000'000);
+    alpha.last_buckler_block = tickFromNanos(1'100'000'000);
+    alpha.last_buckler_break = tickFromNanos(1'050'000'000);
     alpha.last_damage_yaw = yawToQuantum(std::numbers::pi / 3.0);
     alpha.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     alpha.spin_rising = true;
@@ -2614,6 +2616,8 @@ TEST(SerializationTest, PresentationSectionRoundTrips) {
     EXPECT_TRUE(got.structure_supported);
     EXPECT_EQ(got.last_dash_at, alpha.last_dash_at);
     EXPECT_EQ(got.last_shield_block, alpha.last_shield_block);
+    EXPECT_EQ(got.last_buckler_block, alpha.last_buckler_block);
+    EXPECT_EQ(got.last_buckler_break, alpha.last_buckler_break);
     EXPECT_EQ(got.last_damage_yaw, alpha.last_damage_yaw);
     EXPECT_EQ(got.previous_slot, alpha.previous_slot);
     EXPECT_TRUE(got.spin_rising);
@@ -2621,6 +2625,8 @@ TEST(SerializationTest, PresentationSectionRoundTrips) {
     EXPECT_TRUE(got_beta.ski_lock_assisting);
     EXPECT_FALSE(got_beta.last_dash_at.has_value());
     EXPECT_FALSE(got_beta.last_shield_block.has_value());
+    EXPECT_FALSE(got_beta.last_buckler_block.has_value());
+    EXPECT_FALSE(got_beta.last_buckler_break.has_value());
     ASSERT_EQ(restored.flags.size(), 2u);
     ASSERT_TRUE(restored.flags[0].grabbed_at.has_value());
     EXPECT_EQ(*restored.flags[0].grabbed_at, *presentation.flags[0].grabbed_at);

@@ -1722,7 +1722,6 @@ TEST_F(ArxNovenaTaTest, MinusXTownIsThePointImageOfThePlusXTown) {
 /// Floor of the town alley ramp at manifest y (metres): rises from the plaza edge to the deck.
 double alleyRampFloor(double y) { return 58.0 + (y - 9.0) * 0.625; }
 
-// ISSUE 26-12-01-10 Arx town alley lintel stops 1 m short of the east wall
 TEST_F(ArxNovenaTaTest, TownAlleyRampFillsTheAlleyFromWallToWall) {
     struct Column {
         double x;
@@ -1743,6 +1742,13 @@ TEST_F(ArxNovenaTaTest, TownAlleyRampFillsTheAlleyFromWallToWall) {
                 EXPECT_FALSE(solidManifest(sg * c.x, sg * y, s + 2.0)) << "above the ramp";
             }
         }
+    }
+}
+
+TEST_F(ArxNovenaTaTest, TownAlleyLintelReachesTheEastWall) {
+    for (double sg : {1.0, -1.0}) {
+        EXPECT_TRUE(solidManifest(sg * 367.25, sg * 9.5, 68.5)) << sg << " west end";
+        EXPECT_TRUE(solidManifest(sg * 374.9, sg * 9.5, 68.5)) << sg << " east end";
     }
 }
 

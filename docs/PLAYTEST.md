@@ -2684,7 +2684,9 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - (c) From the same tower look N at the aqueduct bend.
     - Correct: the cut hill face beside the bend's far ledge is unbroken, and no brown stripes run across the trough.
     - Repeat at the team-1 plaza bend: `scene_viewer --map arx_novena_ta --spawn-xy 0,0 --camera free --camera-frame world --camera-at 330297,-398687,59000 --look-at 335877,-400998,56000 --at 100 --size 1280x720`.
-  - (d) Walking up the ramp and looking back south: does the lintel stopping 1 m short of the east wall read (ISSUE 26-12-01-10)?
+  - (d) Walking up the ramp, look back south.
+    - Correct: the lintel over the alley entry runs from the west wall to the east wall.
+    - Wrong: the lintel stops short of the east wall, leaving a notch.
 - P-MAP-118 Tutorial leg A wall, A's ring and B's stopper (stills `generated/sv/tutorial-pillars/`; the join is unphotographed from on A): Run `./play --tutorial` and pick pillar A on the map screen; 3D, 1280x720; light suit, then heavy.
   - On A, look SSE.
     - Correct: the wall comes out of A's ring as one continuous 10 m wall standing on the rim, the ring's north half the same height, nothing floating and no lone slab south of the opening.

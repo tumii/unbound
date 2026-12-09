@@ -5427,12 +5427,13 @@ std::optional<MatchEventData> matchEndOf(GameServer const& server) {
     return std::nullopt;
 }
 
-TEST(GameServerMatchStatsTest, ATeamlessMatchEndNamesTheTopScorer) {
+TEST(GameServerMatchStatsTest, ATeamlessScoreLimitEndNamesTheAgentReachingTheLimit) {
     FfaStats f(1, 0);
     ASSERT_TRUE(tickUntilKilled(f.server, f.a, f.b, 400));
     std::optional<MatchEventData> const end = matchEndOf(f.server);
     ASSERT_TRUE(end.has_value());
     EXPECT_EQ(end->subject_agent, f.a);
+    EXPECT_EQ(end->detail, k_verdict_detail_winner);
     EXPECT_EQ(end->winner_team, 0);
     ASSERT_EQ(f.server.matchSummaries().size(), 1u);
     EXPECT_EQ(f.server.matchSummaries()[0].winner_agent, f.a);
@@ -5569,7 +5570,7 @@ TEST(GameServerMatchStatsTest, TheEgoReachingATeamlessScoreLimitIsTheWinnerOverA
     EXPECT_EQ(server.matchSummaries()[0].winner_agent, k_ego_agent_id);
 }
 
-TEST(GameServerMatchStatsTest, ATeamlessTimeLimitEndNamesTheTopScorer) {
+TEST(GameServerMatchStatsTest, ATeamlessTimeLimitEndNamesTheBankedLeader) {
     FfaStats f(0, 2);
     ASSERT_TRUE(tickUntilKilled(f.server, f.a, f.b, 400));
     ASSERT_EQ(f.server.match().phase, MatchPhase::k_live);
@@ -5580,6 +5581,7 @@ TEST(GameServerMatchStatsTest, ATeamlessTimeLimitEndNamesTheTopScorer) {
     }
     ASSERT_TRUE(end.has_value());
     EXPECT_EQ(end->subject_agent, f.a);
+    EXPECT_EQ(end->detail, k_verdict_detail_winner);
     EXPECT_EQ(end->winner_team, 0);
 }
 
