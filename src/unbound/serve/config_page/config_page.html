@@ -2353,10 +2353,15 @@ function serializeDomain(domain) {
   return fieldsForDomain(domain).map(f => f.key + ' = ' + savedValue(f.key)).join('\n') + '\n';
 }
 
-// The default config is read-only: asks for a new name for `domains`' changes. Returns the
+// Whether `name`'s file of `domain` is a shipped read-only one: every domain of `default`, and
+// the loadouts of `tutorial` (the server's isReadOnlyConfigFile).
+function isReadOnlyConfig(domain, name) {
+  return name === 'default' || (domain === 'loadouts' && name === 'tutorial');
+}
+// The selected config is read-only: asks for a new name for `domains`' changes. Returns the
 // trimmed name, or null (status "not saved") on cancel or an empty answer.
 function promptReadOnlyName(domains) {
-  const answer = prompt('The default config is read-only. Save your changes to ' +
+  const answer = prompt('The selected config is read-only. Save your changes to ' +
                         domains.join(', ') + ' as:');
   const name = answer === null ? '' : answer.trim();
   if (!name) {
@@ -2379,10 +2384,10 @@ async function saveDomainsUnder(domains, name) {
   return true;
 }
 // The bar's save: under `name`, or over the domain's selected config when `name` is empty; a
-// resulting name `default` (read-only) asks for another name first and saves nothing on cancel.
+// resulting read-only name asks for another name first and saves nothing on cancel.
 async function saveDomainConfigAs(domain, name) {
   if (!name) name = activeSelection[domain];
-  if (name === 'default') {
+  if (isReadOnlyConfig(domain, name)) {
     name = promptReadOnlyName([domain]);
     if (name === null) return;
   }
@@ -2405,13 +2410,14 @@ function activeSelectionText() {
   for (const domain of domains) out += domain + ' = ' + activeSelection[domain] + '\n';
   return out;
 }
-// save(): domains changed on top of the read-only default are first saved under a prompted name
+// save(): domains changed on top of a read-only config are first saved under a prompted name
 // (and made active), then active.cfg is written BEFORE the merged /config, so the server resolves
 // the new names and never writes a default file. Resolves true only when everything was saved.
 async function save() {
   const protectedChanged = [];
   for (const domain of domains) {
-    if (activeSelection[domain] === 'default' && serializeDomain(domain) !== loadedText[domain])
+    if (isReadOnlyConfig(domain, activeSelection[domain]) &&
+        serializeDomain(domain) !== loadedText[domain])
       protectedChanged.push(domain);
   }
   if (protectedChanged.length > 0) {

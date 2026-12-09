@@ -67,10 +67,11 @@ enum class ConfigWidgetKind {
 ///   `serializeGameConfigDomain`), so it never disturbs another domain's saved file with the
 ///   same `name`. The in-game menu's "save as" and the tutorial's completion write
 ///   (main.cpp) both go through this.
-/// \detail A protected `name` ("default") writes nothing and gives no signal (void): callers
-///   gate on `isProtectedConfigName` first; main.cpp's tutorial saves only
-///   run with a non-protected player set (`tutorial_config_name` is set only for one).
-///   The shipped default config is read-only input.
+/// \detail A read-only file (`isReadOnlyConfigFile(name, domain)`: any domain of "default", the
+///   loadouts of "tutorial") writes nothing and gives no signal (void): callers gate on
+///   `isReadOnlyConfigFile` first; main.cpp's tutorial saves only run with a non-protected
+///   player set (`tutorial_config_name` is set only for one). The shipped files are read-only
+///   input.
 void saveConfigDomain(std::string const& config_dir, ConfigSection domain, std::string const& name,
                       GameConfig const& config);
 
@@ -126,11 +127,12 @@ struct ConfigMenuState {
 [[nodiscard]] std::string quitConfirmText(bool hosting, std::span<ConfigSection const> unsaved);
 
 /// \brief Commits `menu->save_prompt`: rejects (sets its `error` non-empty, writes nothing,
-///   returns false) a name that fails isValidConfigName or is protected; otherwise writes each
-///   prompt domain of `config` to `<name>.<domain>.cfg` under menu->config_dir, makes `name`
-///   those domains' active selection, copies those domains of `config` into `menu->saved`, writes
-///   active.cfg, refreshes discovered_names, clears save_prompt and returns true. No other domain
-///   file is written.
+///   returns false) a name that fails isValidConfigName or names a read-only file in any prompt
+///   domain (isReadOnlyConfigFile; error "<name> is read-only; choose another name"); otherwise
+///   writes each prompt domain of `config` to `<name>.<domain>.cfg` under menu->config_dir,
+///   makes `name` those domains' active selection, copies those domains of `config` into
+///   `menu->saved`, writes active.cfg, refreshes discovered_names, clears save_prompt and returns
+///   true. No other domain file is written.
 /// \detail The whole active.cfg it writes comes from `menu->active_selection` (the snapshot
 ///   openConfigMenu took, plus this menu's own loads and saves), never re-read from the file: a
 ///   change to active.cfg made elsewhere (the browser panel) while the menu is open is
@@ -162,8 +164,9 @@ void openConfigMenu(ConfigMenuState* menu, std::string const& config_dir);
 ///   domain's fields, makes it active, records it in `saved` and writes active.cfg; loading
 ///   "default" is allowed), a name field with the hint "new name (optional)" and a "save"
 ///   button. The save writes the domain under resolveSaveAsName(field text, active name), makes
-///   it active, records the domain in `saved` and writes active.cfg; a protected result opens
-///   save_prompt for that one domain instead of writing. Then the extras: the hud tab shows
+///   it active, records the domain in `saved` and writes active.cfg; a result naming a
+///   read-only file (isReadOnlyConfigFile) opens save_prompt for that one domain instead of
+///   writing. Then the extras: the hud tab shows
 ///   `hud_errors` (the last hud-layout re-parse, main.cpp) as a status line, a staleness hint
 ///   when the personal file looks older than render::defaultHudLines() (`hud_element_14`
 ///   missing, or one of the first 14 lines' `type=`/`name=` token differs from the current
@@ -188,8 +191,8 @@ void openConfigMenu(ConfigMenuState* menu, std::string const& config_dir);
 ///   `!time_scale_allowed`. Writes the edited value into `*time_scale`; the caller publishes a
 ///   change. `*time_scale` is untouched while the menu is closed.
 ///
-///   The save prompt is a modal "Save as new config" (the text "The default config is
-///   read-only. Name for your changes to: <domains>", a name field, OK -> commitSaveAsPrompt,
+///   The save prompt is a modal "Save as new config" (the text "This config is read-only. Name
+///   for your changes to: <domains>", a name field, OK -> commitSaveAsPrompt,
 ///   Cancel -> close with nothing written, the in-memory edits kept); a rejection's error shows
 ///   under it. Quit confirm: a modal "Quit game" with quitConfirmText(menu->hosting,
 ///   unsavedDomains(*config, menu->saved)), "Quit" and "Cancel". `*out_quit_game` is set true on

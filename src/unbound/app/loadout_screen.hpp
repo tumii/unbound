@@ -164,21 +164,21 @@ void applyUtilityChassis(Loadout& loadout, UtilityChassisOption option,
 ///   `sanitizeLoadout(row)` (repairing any row still invalid, e.g. one seeded from a hand-edited
 ///   file) into `config` (`loadoutToConfig`) and the active loadouts config file under
 ///   `config_dir` (the same domain writer `app/config_menu.hpp`'s Save uses), clearing `dirty`.
-///   The shipped default config is never written: Save, while the active loadouts name is
-///   protected (isProtectedConfigName) and the sanitized rows differ from the default loadouts
-///   (domainDiffers against loadGameConfigNamedSet(config_dir, "default")), opens the "Save
-///   loadouts as" modal (`save_prompt`) instead of writing, `config` untouched; OK with a valid
-///   (isValidConfigName), unprotected name applies the rows to `config`, writes
-///   <name>.loadouts.cfg, makes it the active loadouts selection in active.cfg and clears `dirty`
-///   and the prompt; OK with the protected name sets `save_error` "default is read-only; choose
-///   another name" and writes nothing; OK with any other invalid name sets `save_error` and keeps
-///   the prompt open; Cancel closes it with nothing written and keeps `dirty`. Unchanged rows over
-///   the protected name apply to `config` and clear `dirty` without writing. Revert reloads
-///   `screen`'s rows from `config`, discarding unsaved edits. Each frame starts with no hover;
-///   while a melee, numbered-position or arm-weapon combo's list is open, the option under the
-///   mouse becomes the frame's `SlotPreview{slot, option}`, and hovering a closed one of those
-///   combos sets `focused_slot` to its slot. Right, in a child window that scrolls vertically and
-///   fills the remaining height: `loadoutPanelModel(screen->rows[ selected_row - 1],
+///   A read-only loadouts file (isReadOnlyConfigFile: the shipped "default" and "tutorial" sets)
+///   is never written: Save, while the active loadouts name is read-only and the sanitized rows
+///   differ from that set's loadouts (domainDiffers against loadGameConfigNamedSet(config_dir,
+///   name)), opens the "Save loadouts as" modal (`save_prompt`) instead of writing, `config`
+///   untouched; OK with a valid (isValidConfigName) name that is not read-only applies the rows to
+///   `config`, writes <name>.loadouts.cfg, makes it the active loadouts selection in active.cfg
+///   and clears `dirty` and the prompt; OK with a read-only name sets `save_error` "<name> is
+///   read-only; choose another name" and writes nothing; OK with any other invalid name sets
+///   `save_error` and keeps the prompt open; Cancel closes it with nothing written and keeps
+///   `dirty`. Unchanged rows over a read-only name apply to `config` and clear `dirty` without
+///   writing. Revert reloads `screen`'s rows from `config`, discarding unsaved edits. Each frame
+///   starts with no hover; while a melee, numbered-position or arm-weapon combo's list is open, the
+///   option under the mouse becomes the frame's `SlotPreview{slot, option}`, and hovering a closed
+///   one of those combos sets `focused_slot` to its slot. Right, in a child window that scrolls
+///   vertically and fills the remaining height: `loadoutPanelModel(screen->rows[ selected_row - 1],
 ///   screen->focused_slot, hover)`, built after the left column in the same frame -- suit lines,
 ///   capacity pip rows, one weapon card per entry of `weapon_cards` (title, lines, each delta after
 ///   its line in green for `k_better` and red for `k_worse`, a preview card's title in amber; the

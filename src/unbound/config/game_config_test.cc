@@ -126,6 +126,57 @@ TEST(GameConfigTest, AttachModeSideWarnsAndKeepsTheDefault) {
     EXPECT_EQ(config.attach_mode, "hold");
 }
 
+// IntField / DoubleField: an out-of-range value's one note names the field's allowed range.
+TEST(GameConfigTest, OutOfRangeNumberNoteNamesTheAllowedRange) {
+    std::optional<IntField> int_field;
+    std::string int_key;
+    std::optional<DoubleField> double_field;
+    std::string double_key;
+    for (FieldDescriptor const& descriptor : fieldDescriptors()) {
+        if (auto const* field = std::get_if<IntField>(&descriptor.spec); field && !int_field) {
+            int_field = *field;
+            int_key = std::string(descriptor.key);
+        }
+        if (auto const* field = std::get_if<DoubleField>(&descriptor.spec);
+            field && !double_field) {
+            double_field = *field;
+            double_key = std::string(descriptor.key);
+        }
+    }
+    ASSERT_TRUE(int_field.has_value());
+    ASSERT_TRUE(double_field.has_value());
+
+    std::vector<std::string> warnings;
+    static_cast<void>(parseGameConfig(
+        int_key + " = " + std::to_string(static_cast<long long>(int_field->max) + 1) + "\n",
+        &warnings));
+    ASSERT_EQ(warnings.size(), 1U);
+    std::string const int_range =
+        "allowed [" + std::to_string(int_field->min) + ", " + std::to_string(int_field->max) + "]";
+    EXPECT_NE(warnings.front().find(int_key), std::string::npos) << warnings.front();
+    EXPECT_NE(warnings.front().find(int_range), std::string::npos) << warnings.front();
+
+    warnings.clear();
+    static_cast<void>(parseGameConfig(double_key + " = nan\n", &warnings));
+    ASSERT_EQ(warnings.size(), 1U);
+    std::ostringstream double_range;
+    double_range << "allowed [" << double_field->min << ", " << double_field->max << "]";
+    EXPECT_NE(warnings.front().find(double_key), std::string::npos) << warnings.front();
+    EXPECT_NE(warnings.front().find(double_range.str()), std::string::npos) << warnings.front();
+}
+
+// StringField: an empty value parses to the empty string without a note.
+TEST(GameConfigTest, EmptyStringFieldValueParsesWithoutANote) {
+    for (FieldDescriptor const& descriptor : fieldDescriptors()) {
+        auto const* field = std::get_if<StringField>(&descriptor.spec);
+        if (field == nullptr) continue;
+        std::vector<std::string> warnings;
+        GameConfig const config = parseGameConfig(std::string(descriptor.key) + " =\n", &warnings);
+        EXPECT_TRUE(warnings.empty()) << descriptor.key;
+        EXPECT_EQ(config.*field->member, "") << descriptor.key;
+    }
+}
+
 TEST(GameConfigTest, OverridesParse) {
     std::string const text =
         "# my setup\n"
@@ -3055,6 +3106,18 @@ TEST(ProtectedConfigNameTest, OnlyTheExactWordDefaultIsProtected) {
     EXPECT_FALSE(isProtectedConfigName("myset"));
 }
 
+TEST(ReadOnlyConfigFileTest, EveryDefaultFileAndOnlyTheTutorialLoadoutsAreReadOnly) {
+    for (ConfigSection const domain : allConfigSections()) {
+        EXPECT_TRUE(isReadOnlyConfigFile(k_protected_config_name, domain))
+            << configSectionName(domain);
+        EXPECT_EQ(isReadOnlyConfigFile(k_tutorial_loadouts_name, domain),
+                  domain == ConfigSection::k_loadouts)
+            << configSectionName(domain);
+        EXPECT_FALSE(isReadOnlyConfigFile("myset", domain)) << configSectionName(domain);
+        EXPECT_FALSE(isReadOnlyConfigFile("Tutorial", domain)) << configSectionName(domain);
+    }
+}
+
 TEST(DomainDiffersTest, EqualConfigsDifferInNoDomain) {
     GameConfig const a;
     GameConfig const b;
@@ -3179,6 +3242,14 @@ TEST(EnsureNamedConfigFilesTest, ProtectedOrInvalidNameWritesNothing) {
     EXPECT_EQ(ensureNamedConfigFiles(dir, "Bad Name!"), 0);
     EXPECT_EQ(ensureNamedConfigFiles(dir, ""), 0);
     EXPECT_TRUE(snapshotDir(dir).empty());
+}
+
+TEST(EnsureNamedConfigFilesTest, NeverWritesTheTutorialLoadouts) {
+    std::string const dir = freshNamedSetDir("ensure_named_tutorial");
+    std::string const name(k_tutorial_loadouts_name);
+    EXPECT_EQ(ensureNamedConfigFiles(dir, name), static_cast<int>(allConfigSections().size()) - 1);
+    EXPECT_FALSE(
+        std::filesystem::exists(dir + "/" + domainFileName(name, ConfigSection::k_loadouts)));
 }
 
 TEST(EnsureNamedConfigFilesTest, PlayerFileGetsItsOwnFreshUid) {

@@ -209,8 +209,10 @@ class Frame {
         if (effects.reset_map_view) m_out.renderer.emplace_back(ResetMapView{});
     }
 
-    /// \brief The mouse sensitivity in radians per pixel, scaled by the FOV the controls last
-    ///   targeted when mouse_fov_scaling is on.
+    /// \brief The mouse sensitivity in radians per pixel, scaled when mouse_fov_scaling is on by
+    ///   fovSensitivityScale(the FOV target the controls set last frame, the normalised rest FOV).
+    /// \detail frameTop takes it once into m_look_radians_per_pixel, so every look site of the
+    ///   frame (the play look and the spectator step) turns at the same rate.
     [[nodiscard]] double lookRadiansPerPixel() const {
         double const base =
             app::mouseRadiansPerPixel(m_config.mouse_dpi, m_config.mouse_cm_per_360);
@@ -224,6 +226,7 @@ class Frame {
     /// \brief The frame top: the death and funnel frame starts, the backend swap, the map change,
     ///   the session's map and clamp.
     void frameTop() {
+        m_look_radians_per_pixel = lookRadiansPerPixel();
         refreshColorPalette(
             m_s.palette, colorSettingsFromConfig(m_config),
             colorViewerOf(m_session, m_view.local.agent_id, m_view.local.server_team));
@@ -634,7 +637,7 @@ class Frame {
         look_context.relative_mouse = m_relative_mouse;
         look_context.mouse_dx = mode_switched ? 0.0F : m_in.mouse_dx;
         look_context.mouse_dy = mode_switched ? 0.0F : m_in.mouse_dy;
-        look_context.radians_per_pixel = lookRadiansPerPixel();
+        look_context.radians_per_pixel = m_look_radians_per_pixel;
         if (m_session.tutorial_active && m_view.tutorial.has_value()) {
             followTutorialRespawn(m_s.cameras, *m_view.tutorial);
         }
@@ -737,7 +740,7 @@ class Frame {
         step_context.look_held = m_spectator_look_held;
         step_context.relative_mouse = m_relative_mouse;
         step_context.mouse = m_mouse_left;
-        step_context.radians_per_pixel = lookRadiansPerPixel();
+        step_context.radians_per_pixel = m_look_radians_per_pixel;
         ActionLevels fly_levels = m_out.controls.levels;
         bool const live_playback =
             !m_session.replay_mode && m_view.replay_playback.active && m_view.replay_playback.live;
@@ -969,6 +972,7 @@ class Frame {
     std::vector<KeyCode> m_voice_masked_keys;
     bool m_relative_mouse = false;
     MouseDelta m_mouse_left;
+    double m_look_radians_per_pixel = 0.0;
     bool m_playing = false;
     bool m_connecting = false;
 };

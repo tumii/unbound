@@ -2672,6 +2672,67 @@ TEST(ConfigServerDefaultGuardTest, PostConfigChangingADefaultDomainIs409AndWrite
     EXPECT_EQ(snapshotConfigFiles(config_dir), before);
 }
 
+TEST(ConfigServerDefaultGuardTest, PostNamedTutorialLoadoutsIs403AndWritesNothing) {
+    std::string const config_dir = seededConfigDir("config_server_test_tutorial_403");
+    auto const before = snapshotConfigFiles(config_dir);
+    std::string const name(k_tutorial_loadouts_name);
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const rejected = httpRequest(port, "POST", "/configs/loadouts/" + name,
+                                          "loadout_1_name = Overwritten\n");
+        ASSERT_TRUE(rejected.has_value());
+        EXPECT_NE(rejected->find("403"), std::string::npos) << *rejected;
+        EXPECT_NE(rejected->find(name + " is read-only; save under another name"),
+                  std::string::npos)
+            << *rejected;
+    });
+    EXPECT_EQ(snapshotConfigFiles(config_dir), before);
+}
+
+// The active loadouts on the shipped tutorial set, every other domain on "mine".
+std::string tutorialLoadoutsActiveDir(char const* name) {
+    std::string const config_dir = seededConfigDir(name);
+    std::map<ConfigSection, std::string> selection;
+    for (ConfigSection const domain : allConfigSections()) selection[domain] = "mine";
+    selection[ConfigSection::k_loadouts] = std::string(k_tutorial_loadouts_name);
+    writeActiveSelection(config_dir, selection);
+    return config_dir;
+}
+
+TEST(ConfigServerDefaultGuardTest, PostConfigChangingTheTutorialLoadoutsIs409AndWritesNothing) {
+    std::string const config_dir =
+        tutorialLoadoutsActiveDir("config_server_test_config_409_tutorial");
+    auto const before = snapshotConfigFiles(config_dir);
+    GameConfig edited =
+        withLoadoutsOf(GameConfig{}, config_dir, std::string(k_tutorial_loadouts_name));
+    edited.loadout_1_name = "Changed";
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const rejected = httpRequest(port, "POST", "/config", serializeGameConfig(edited));
+        ASSERT_TRUE(rejected.has_value());
+        EXPECT_NE(rejected->find("409"), std::string::npos) << *rejected;
+        EXPECT_NE(rejected->find(std::string(k_tutorial_loadouts_name) +
+                                 " is read-only: loadouts changed; save under another name"),
+                  std::string::npos)
+            << *rejected;
+    });
+    EXPECT_EQ(snapshotConfigFiles(config_dir), before);
+}
+
+TEST(ConfigServerDefaultGuardTest, PostConfigWithUnchangedTutorialLoadoutsLeavesThemAlone) {
+    std::string const config_dir =
+        tutorialLoadoutsActiveDir("config_server_test_config_tutorial_unchanged");
+    std::string const tutorial_file =
+        domainFileName(std::string(k_tutorial_loadouts_name), ConfigSection::k_loadouts);
+    std::string const tutorial_text = snapshotConfigFiles(config_dir).at(tutorial_file);
+    GameConfig const edited =
+        withLoadoutsOf(GameConfig{}, config_dir, std::string(k_tutorial_loadouts_name));
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const saved = httpRequest(port, "POST", "/config", serializeGameConfig(edited));
+        ASSERT_TRUE(saved.has_value());
+        EXPECT_NE(saved->find("200 OK"), std::string::npos) << *saved;
+    });
+    EXPECT_EQ(snapshotConfigFiles(config_dir).at(tutorial_file), tutorial_text);
+}
+
 TEST(ConfigServerDefaultGuardTest, PostConfig409ListsTheNewDomainsInCanonicalOrder) {
     std::string const config_dir = seededConfigDir("config_server_test_config_409_new_domains");
     GameConfig const original = loadGameConfigNamedSet(config_dir, "default");

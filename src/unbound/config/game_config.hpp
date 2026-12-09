@@ -387,9 +387,10 @@ struct GameConfig {
     // per frame, so both apply live.
     int mouse_dpi = 800;
     double mouse_cm_per_360 = 30.0;
-    // Scale mouse look by fovSensitivityScale(current FOV, fov_deg)
-    // (shell/mouse_sensitivity.hpp): zoomed in turns slower, zoomed out faster.
-    // Applies live.
+    // Input domain. Scale mouse look by fovSensitivityScale(the FOV target the controls set
+    // last frame, the rest FOV fov_deg as normalizeFovRange orders it)
+    // (shell/mouse_sensitivity.hpp): zoomed in turns slower, zoomed out faster. Every look site
+    // of a frame uses the same scale. Applies live.
     bool mouse_fov_scaling = true;
     // Up to two names per action ("bind_x = Name, Name" in the file; names may
     // contain spaces, hence the comma separator). A name is either an SDL
@@ -1101,8 +1102,23 @@ std::vector<std::string> discoverConfigNames(std::string const& dir, ConfigSecti
 ///   mortar, railgun), each preceded by its own `#` comment line, `\n`-terminated.
 [[nodiscard]] std::string_view defaultCrosshairFileText();
 
-/// \todo ISSUE 26-12-06-34 A config dir not copied from configs/ gives newcomers the schema
-/// loadouts with the pistol
+/// \brief The saved-config name of the shipped newcomer loadouts, configs/tutorial.loadouts.cfg.
+/// \detail Only its loadouts domain exists; no other domain file of this name ships.
+inline constexpr std::string_view k_tutorial_loadouts_name = "tutorial";
+
+/// \brief The text of the shipped configs/tutorial.loadouts.cfg, spelled out here so a config
+///   dir that was not copied from configs/ still has the newcomer loadouts (game_config's tests
+///   pin the two equal): ensureConfigDir seeds it, and readConfigDomainFile reads it for a
+///   missing tutorial.loadouts.cfg. `\n`-terminated lines.
+[[nodiscard]] std::string_view tutorialLoadoutsFileText();
+
+/// \brief The text of `dir`/<name>.<domain>.cfg, or std::nullopt when that file cannot be read.
+/// \detail The one exception: a missing loadouts file of k_tutorial_loadouts_name reads as
+///   tutorialLoadoutsFileText(). Writes nothing.
+[[nodiscard]] std::optional<std::string> readConfigDomainFile(std::string const& dir,
+                                                              std::string const& name,
+                                                              ConfigSection domain);
+
 /// \brief One-time setup for `dir`.
 /// \detail If `dir` doesn't exist yet and `legacy_cfg_path` does: parses the legacy single-file
 ///   config, re-serializes it through every domain serializer into `dir`/migrated.<domain>.cfg,
@@ -1110,8 +1126,9 @@ std::vector<std::string> discoverConfigNames(std::string const& dir, ConfigSecti
 ///   to "<legacy_cfg_path>.migrated-backup" (kept, never deleted). If neither `dir` nor the legacy
 ///   file exists: seeds `dir`/default.<domain>.cfg from schema defaults. Either branch also writes
 ///   `dir`/default.crosshair.cfg (`defaultCrosshairFileText()`) -- as "default", not "migrated",
-///   since there was no legacy crosshair file to migrate. No-op if `dir` already exists. Returns a
-///   one-line human-readable note, or empty if nothing happened.
+///   since there was no legacy crosshair file to migrate -- and `dir`/tutorial.loadouts.cfg
+///   (`tutorialLoadoutsFileText()`). No-op if `dir` already exists. Returns a one-line
+///   human-readable note, or empty if nothing happened.
 std::string ensureConfigDir(std::string const& dir, std::string const& legacy_cfg_path);
 
 /// \brief `dir`/active.cfg read back as domain -> saved-config name.
@@ -1146,13 +1163,14 @@ GameConfig loadGameConfigFromDomains(std::string const& dir,
 
 /// \brief Loads every domain of the saved set `name` from `dir` (`<name>.<domain>.cfg`),
 ///   ignoring active.cfg.
-/// \detail Each domain is parsed onto the schema defaults with parseGameConfigDomain. A missing
-///   domain file yields that domain's schema defaults (no fallback to default.<domain>.cfg) and
-///   warns. An unknown key, a bad value or a key of another domain warns (each
-///   parseGameConfigDomain warning and error is appended to `warnings` when non-null) and only
-///   that line is skipped: the rest of the domain's lines apply. Writes nothing -- unlike
-///   loadGameConfigFromDomains it never mints or persists a player_uid; `player_uid` is whatever
-///   the player file holds (empty when absent).
+/// \detail Each domain's text (readConfigDomainFile, so a missing tutorial.loadouts.cfg reads as
+///   the shipped newcomer loadouts) is parsed onto the schema defaults with
+///   parseGameConfigDomain. A domain with no text yields that domain's schema defaults (no
+///   fallback to default.<domain>.cfg) and warns. An unknown key, a bad value or a key of another
+///   domain warns (each parseGameConfigDomain warning and error is appended to `warnings` when
+///   non-null) and only that line is skipped: the rest of the domain's lines apply. Writes nothing
+///   -- unlike loadGameConfigFromDomains it never mints or persists a player_uid; `player_uid` is
+///   whatever the player file holds (empty when absent).
 /// \pre isValidConfigName(name).
 [[nodiscard]] GameConfig loadGameConfigNamedSet(std::string const& dir, std::string const& name,
                                                 std::vector<std::string>* warnings = nullptr);
@@ -1169,6 +1187,15 @@ inline constexpr std::string_view k_protected_config_name = "default";
 ///   "Default", "default2" and "" are not). Pure.
 [[nodiscard]] bool isProtectedConfigName(std::string_view name);
 
+/// \brief Whether `<name>.<domain>.cfg` is a shipped file that no writer taking a hand-picked name
+///   may write: every domain of the protected name (isProtectedConfigName), and the loadouts
+///   domain of k_tutorial_loadouts_name (the set every fresh player set copies its loadouts
+///   from). Case-sensitive. Pure.
+/// \detail Every such writer (saveConfigDomain, the loadout screen, the browser panel's POSTs,
+///   ensureNamedConfigFiles) refuses or redirects a read-only file; only ensureConfigDir seeds
+///   them into a config directory that did not exist yet.
+[[nodiscard]] bool isReadOnlyConfigFile(std::string_view name, ConfigSection domain);
+
 /// \brief Whether `a` and `b` differ in `domain`'s fields: serializeGameConfigDomain(domain, a)
 ///   != serializeGameConfigDomain(domain, b). Fields of other domains are ignored. Pure.
 /// \detail Comparing canonical serializations means formatting and comments of the file a config
@@ -1181,7 +1208,8 @@ inline constexpr std::string_view k_protected_config_name = "default";
 ///   serialized with serializeGameConfigDomain; the player domain's player_uid is a fresh
 ///   generatePlayerUid() instead of default's. Existing files are never touched. Returns the
 ///   number of files written (0..9).
-/// \detail A protected name or one failing isValidConfigName writes nothing and returns 0. `dir`
+/// \detail A protected name or one failing isValidConfigName writes nothing and returns 0; a
+///   read-only file (isReadOnlyConfigFile) is never written. `dir`
 ///   is created when missing. After it, discoverConfigNames(dir, d) contains `name` for every
 ///   domain d. A file that cannot be opened for writing is not counted.
 int ensureNamedConfigFiles(std::string const& dir, std::string const& name);

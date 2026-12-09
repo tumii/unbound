@@ -2,10 +2,12 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cctype>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <string>
@@ -286,6 +288,42 @@ TEST(FreshPlayerConfigTest, ItsLoadoutsAreTheShippedTutorialFileNotDefaults) {
     EXPECT_FALSE(domainDiffers(ConfigSection::k_loadouts, fresh, shippedTutorial()));
     EXPECT_TRUE(domainDiffers(ConfigSection::k_loadouts, fresh,
                               loadGameConfigNamedSet(k_shipped_dir, "default")));
+}
+
+// -- the embedded copy and a config dir without the shipped file -------------------------------
+
+TEST(TutorialLoadoutsFileTextTest, EqualsTheShippedFile) {
+    EXPECT_EQ(std::string(tutorialLoadoutsFileText()), readFile(tutorialPath()));
+}
+
+TEST(TutorialLoadoutsFileTextTest, AMissingTutorialLoadoutsFileReadsAsTheEmbeddedText) {
+    std::string const dir = tempDir("tutorial_loadouts_read_missing");
+    std::optional<std::string> const text =
+        readConfigDomainFile(dir, std::string(k_tutorial_loadouts_name), ConfigSection::k_loadouts);
+    ASSERT_TRUE(text.has_value());
+    EXPECT_EQ(*text, std::string(tutorialLoadoutsFileText()));
+    EXPECT_FALSE(
+        readConfigDomainFile(dir, std::string(k_tutorial_loadouts_name), ConfigSection::k_player)
+            .has_value());
+    EXPECT_FALSE(readConfigDomainFile(dir, "nobody", ConfigSection::k_loadouts).has_value());
+}
+
+TEST(TutorialLoadoutsFileTextTest, EnsureConfigDirSeedsTheTutorialLoadouts) {
+    std::string const dir = tempDir("tutorial_loadouts_seeded") + "/fresh";
+    ASSERT_FALSE(ensureConfigDir(dir, dir + "-no-legacy.cfg").empty());
+    EXPECT_EQ(
+        readFile(dir + "/" +
+                 domainFileName(std::string(k_tutorial_loadouts_name), ConfigSection::k_loadouts)),
+        std::string(tutorialLoadoutsFileText()));
+}
+
+TEST(FreshPlayerConfigTest, ANewcomerInAnEmptyDirGetsTheShippedTutorialLoadouts) {
+    std::string const dir = tempDir("tutorial_loadouts_fresh_empty_dir");
+    GameConfig const fresh = freshPlayerConfig(dir);
+    EXPECT_FALSE(domainDiffers(ConfigSection::k_loadouts, fresh, shippedTutorial()));
+    Loadout const light = loadoutFromConfig(fresh, 1);
+    EXPECT_NE(std::ranges::find(light.weapons, weapon::WeaponType::k_revolver),
+              light.weapons.end());
 }
 
 }  // namespace

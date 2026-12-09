@@ -88,7 +88,7 @@ std::string loadoutHintText(GameConfig const& config) {
 
 void saveConfigDomain(std::string const& config_dir, ConfigSection domain, std::string const& name,
                       GameConfig const& config) {
-    if (isProtectedConfigName(name)) return;
+    if (isReadOnlyConfigFile(name, domain)) return;
     std::error_code ec;
     std::filesystem::create_directories(config_dir, ec);
     std::ofstream file(config_dir + "/" + domainFileName(name, domain), std::ios::trunc);
@@ -308,7 +308,7 @@ void drawDomainBar(ConfigMenuState* menu, GameConfig* config, ConfigSection doma
     // selection is made).
     std::string const resolved_name = resolveSaveAsName(menu->save_as_name[domain], active);
     bool const save_as_clicked = ImGui::Button("save");
-    if (save_as_clicked && isProtectedConfigName(resolved_name)) {
+    if (save_as_clicked && isReadOnlyConfigFile(resolved_name, domain)) {
         menu->save_prompt = SaveAsPrompt{{domain}, {}, {}};
     } else if (save_as_clicked && isValidConfigName(resolved_name)) {
         saveConfigDomain(menu->config_dir, domain, resolved_name, *config);
@@ -376,7 +376,7 @@ void drawSaveAsPrompt(ConfigMenuState* menu, GameConfig const& config) {
         if (!domains.empty()) domains += ", ";
         domains += configSectionName(domain);
     }
-    ImGui::Text("The default config is read-only. Name for your changes to: %s", domains.c_str());
+    ImGui::Text("This config is read-only. Name for your changes to: %s", domains.c_str());
     char buf[64];
     std::strncpy(buf, menu->save_prompt->name.c_str(), sizeof(buf) - 1);
     buf[sizeof(buf) - 1] = '\0';
@@ -435,8 +435,10 @@ bool commitSaveAsPrompt(ConfigMenuState* menu, GameConfig const& config) {
         prompt.error = "'" + prompt.name + "' is not a valid name (a-z, 0-9, _ and -)";
         return false;
     }
-    if (isProtectedConfigName(prompt.name)) {
-        prompt.error = "default is read-only; choose another name";
+    if (std::ranges::any_of(prompt.domains, [&](ConfigSection domain) {
+            return isReadOnlyConfigFile(prompt.name, domain);
+        })) {
+        prompt.error = prompt.name + " is read-only; choose another name";
         return false;
     }
     for (ConfigSection const domain : prompt.domains) {

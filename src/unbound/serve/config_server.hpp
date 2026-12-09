@@ -182,19 +182,22 @@ struct ModelRenderResult {
 //                                 as its schema value (a partial body over a
 //                                 protected domain whose default file differs
 //                                 from the schema answers 409).
-//                                 Domains whose active name is protected
-//                                 (isProtectedConfigName) are compared with
-//                                 default.<domain>.cfg (domainDiffers): any
-//                                 difference answers 409 with body
-//                                 "default is read-only: <domains> changed;
-//                                 save under another name\n" (domains joined
-//                                 by ", " in allConfigSections() order; the
-//                                 session's in-memory player_uid, which
-//                                 GET /config emits under "default", never
-//                                 counts as a difference) and
-//                                 writes nothing at all; unchanged protected
+//                                 Domains whose active file is read-only
+//                                 (isReadOnlyConfigFile: any domain of
+//                                 "default", the loadouts of "tutorial") are
+//                                 compared with that set
+//                                 (loadGameConfigNamedSet, domainDiffers):
+//                                 any difference answers 409 with one line
+//                                 "<name> is read-only: <domains> changed;
+//                                 save under another name\n" per changed
+//                                 read-only name, names ascending (domains
+//                                 joined by ", " in allConfigSections()
+//                                 order; the session's in-memory player_uid,
+//                                 which GET /config emits under "default",
+//                                 never counts as a difference) and
+//                                 writes nothing at all; unchanged read-only
 //                                 domains are skipped, not rewritten, so no
-//                                 default.<domain>.cfg is ever written
+//                                 read-only file is ever written
 //   GET  /schema                 field key/section/kind/constraints/default
 //                                 as JSON, so the page renders itself
 //   GET  /configs                JSON {domain: [discovered names...]}
@@ -203,8 +206,10 @@ struct ModelRenderResult {
 //   GET  /configs/active          JSON {domain: active name} with all nine
 //                                 keys, from readActiveSelection (a missing
 //                                 entry reads "default")
-//   POST /configs/<domain>/default  403, body "default is read-only; save
-//                                 under another name\n"; nothing written
+//   POST /configs/<domain>/<name>   for a read-only file (isReadOnlyConfigFile:
+//                                 any domain of "default", loadouts/tutorial)
+//                                 403, body "<name> is read-only; save under
+//                                 another name\n"; nothing written
 //   POST /configs/<domain>/<name>   validate name/domain/body, write the
 //                                 file; 400 on a cross-domain key, else parse
 //                                 warnings (same response shape as /config; a
