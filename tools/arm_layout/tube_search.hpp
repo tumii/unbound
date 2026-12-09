@@ -25,7 +25,7 @@ inline constexpr double k_tube_report_mm = 15.0;
 ///   gun against the suit's rest thruster trunks (`trunkObstacles(restThrusterTrunks(suit))`,
 ///   field `trunk`) and the other stowed guns (`stowed`), its share count (`shares`), and the tubes
 ///   against the trunks per path (`trunk`), stowed (`stow trunk`) and at rest (`rest trunk`). Then
-///   one line per gun: `measureLiftArmClearance`, how many 1 ms samples of the switch the utility
+///   one line per gun: `measureLiftArmClearance`, how long (ms) over the switch the utility
 ///   arm turning into `k_switch_lift` is inside the gun box and the least distance of its turn
 ///   back, and the right arm (`measureTubeRightArm` on `row`'s keys at `k_tube_report_mm`, fields
 ///   `right arm upper` and `forearm`) (measured, not promised).

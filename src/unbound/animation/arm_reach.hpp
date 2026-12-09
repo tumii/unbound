@@ -252,7 +252,6 @@ struct FlagReach {
 
 /// \brief The first flag of `flags` that `state` carries (`phase == k_carried`, `holder ==
 ///   state.spawn.agent_id`); `nullptr` when none.
-/// \todo ISSUE 26-09-15-09 Carrier, gripper and utility arm rig nits
 [[nodiscard]] FlagState const* carriedFlag(PlayerState const& state,
                                            std::span<FlagState const> flags);
 
@@ -308,7 +307,6 @@ struct FlagReach {
 ///   capsule) and do not depend on it; only the end `G1` is body-attached, so the pull-in ends on
 ///   the moved carry hand and hands over to `armPose` without a step. With the zero motion `G1` is
 ///   the upright carry hand and every statement above holds as written.
-/// \todo ISSUE 26-09-30-10 Movable body rig: measure from posed body, tests
 /// \todo ISSUE 26-11-23-03 Flag pull-in: the flag flies beside the claw, not in it
 [[nodiscard]] std::optional<Vec3<Length>> flagPullInGrip(PlayerState const& state,
                                                          WeaponAim const& aim, TickPoint now,

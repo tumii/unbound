@@ -2180,6 +2180,7 @@ cc_test(
     size = "medium",
     srcs = ["gripper_pose_test.cc"],
     deps = [
+        "//src/unbound/animation:body_motion",
         "//src/unbound/animation:large_arm",
         "//src/unbound/animation:gripper",
         "//src/unbound/animation:pose",

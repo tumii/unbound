@@ -80,7 +80,7 @@ std::vector<std::string> tubeReport(suit::SuitType suit, TubeSuitRow const& row)
                 *layout, tubeSwitchKeysOf(row, suit, slot, gun), k_tube_report_mm);
             std::snprintf(
                 buffer, sizeof(buffer),
-                "%s %-20.*s lift arm inside %.0f ms, return %.1f mm, right arm upper %.1f (%s "
+                "%s %-20.*s lift arm inside %.1f ms, return %.1f mm, right arm upper %.1f (%s "
                 "%5.1f ms) forearm %.1f (%s %5.1f ms)",
                 slot == StowSlot::k_small ? "small " : "medium", static_cast<int>(name.size()),
                 name.data(), lift.inside_ms, lift.return_mm, arm.upper_arm_mm,

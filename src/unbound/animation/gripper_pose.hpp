@@ -48,8 +48,8 @@ namespace unbound {
 ///   the hub.
 enum class GripperGrip : std::uint8_t { k_open, k_cradle, k_closed };
 
-/// \brief Most boxes a posed gripper has (3 digits of 2 segments).
-inline constexpr std::size_t k_gripper_part_max = 6;
+/// \brief Most boxes a posed gripper has (`k_gripper_digit_max` digits of 2 segments).
+inline constexpr std::size_t k_gripper_part_max = k_gripper_digit_max * 2;
 
 /// \brief One posed gripper in world space: the hub sphere (`hub_center`, `hub_radius`) and the
 ///   first `count` entries of `parts`, digit by digit in `knuckle` order, within a digit root to
@@ -229,7 +229,9 @@ struct GripperAxes {
 }
 
 /// \brief The utility arm's gripper for `state`.
-/// \pre as `armPose` (`aim.frame` unit; every field of `motion` finite).
+/// \pre `aim.frame` unit; `state.spawn.suit_type` valid; every field of `motion` finite;
+///   `motion.utility_arm`, when set, holds three unit vectors (`armPose`'s); when
+///   `state.live.arm.item` is `k_weapon` the arm slot is occupied (`armWeaponBoxPose`'s).
 /// \detail With `A = armPose(state, aim, now, flags, motion)`, `n = A.segment_count`:
 ///   `state.live.arm.item` is `k_weapon` (arm slot occupied) or `k_grapple`: the rail claws,
 ///   `railClawPose(railClaw(k_utility_arm_segment_radius, k_weapon_rail_half_section), A.joint[2],

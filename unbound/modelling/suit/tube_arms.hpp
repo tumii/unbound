@@ -157,8 +157,8 @@ inline constexpr MilliMeterI32 k_tube_hand_back_out = 60 * mm;
 ///   the outgoing left-hand and tube legs) at most 35 mm per ms (pitches -60, 0, 60; measured 31.5,
 ///   heavy medium chaingun S). Asserted: a switching gun is inside the utility arm, which turns
 ///   into `k_switch_lift` at `k_switch_lift_turn_rad_s`, for at most `k_switch_lift_inside_max_ms`
-///   samples of a switch, and the arm's turn back clears the gun
-///   (`measureLiftArmClearance`); measured: light 0 ms, medium 0 ms, heavy 13 ms.
+///   of a switch, and the arm's turn back clears the gun
+///   (`measureLiftArmClearance`); measured: light 0 ms, medium 0 ms, heavy at most 13.1 ms.
 /// \todo ISSUE 26-10-19-02 Tube clearance residuals
 inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
     {.slots = {{TubeSlotRow{

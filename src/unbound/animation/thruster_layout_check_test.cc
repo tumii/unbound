@@ -231,11 +231,16 @@ TEST(StowFitDepthTest, IsZeroOnASuitWithoutBothCarriers) {
 // --- suitThrusterStowViolations ---
 
 /// \brief The documented sampling recomputed through the public pieces.
-std::vector<FieldViolation> recomputedStowViolations(suit::SuitType suit, double length) {
+std::vector<WeaponBoxPose> rowStowSolids(suit::SuitType suit) {
     std::vector<WeaponBoxPose> solids;
     for (ArmLayoutStow const& stow : armLayoutStowsAt(suit, suitGeometry(suit).stow_floor_up)) {
         for (std::size_t j = 0; j < stow.solid_count; ++j) solids.push_back(stow.solids[j]);
     }
+    return solids;
+}
+
+std::vector<FieldViolation> recomputedStowViolations(suit::SuitType suit, double length,
+                                                     std::span<WeaponBoxPose const> solids) {
     std::vector<FieldViolation> out;
     std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
     for (std::size_t i = 0; i < pods.size(); ++i) {
@@ -264,13 +269,74 @@ std::vector<FieldViolation> recomputedStowViolations(suit::SuitType suit, double
     return out;
 }
 
+constexpr double k_column_solid_out_mm = 200.0;
+constexpr double k_column_solid_half_mm = 15.0;
+
+// One axis-aligned cube per orb of `suit`, centred `k_column_solid_out_mm` along the flame of the
+// orb's first allowed jet direction, out of its slid outlet. `directions` receives that direction.
+std::vector<WeaponBoxPose> columnSolids(suit::SuitType suit, std::vector<std::size_t>* directions) {
+    std::vector<WeaponBoxPose> solids;
+    for (ThrusterGeometry const& pod : suitThrusters(suit)) {
+        U32 const mask = thrusterForbiddenMask(suit, pod.role);
+        std::size_t k = 0;
+        while (k < k_jet_direction_count && ((mask >> k) & 1U) != 0) ++k;
+        if (k == k_jet_direction_count) {
+            ADD_FAILURE() << suit::name(suit) << " orb without an allowed direction";
+            k = 0;
+        }
+        Vec3<double> const d = thrusterJetDirection(k, pod.side);
+        Vec3<double> const c =
+            Vec3<double>{toMm(pod.center.right), toMm(pod.center.forward), toMm(pod.center.up)} +
+            thrusterJetSlideMm(suit, pod.role, pod.side, k) +
+            (d * ((k_pod_outlet_depth_share * toMm(pod.radius)) + k_column_solid_out_mm));
+        solids.push_back(WeaponBoxPose{
+            .center = Vec3<Length>{c.x * mm, c.y * mm, c.z * mm},
+            .forward = {0.0, 0.0, 1.0},
+            .right = {1.0, 0.0, 0.0},
+            .up = {0.0, 1.0, 0.0},
+            .half_extents = Vec3<Length>{k_column_solid_half_mm * mm, k_column_solid_half_mm * mm,
+                                         k_column_solid_half_mm * mm}});
+        directions->push_back(k);
+    }
+    return solids;
+}
+
 TEST(SuitThrusterStowViolationsTest, IsTheDocumentedSamplingOverTheRowsStows) {
     for (suit::SuitType const suit : k_suits) {
+        std::vector<WeaponBoxPose> const solids = rowStowSolids(suit);
         for (double const length : {0.0, 250.0, 3000.0}) {
             std::vector<FieldViolation> const got = suitThrusterStowViolations(suit, length * mm);
-            EXPECT_EQ(got, recomputedStowViolations(suit, length))
+            EXPECT_EQ(got, recomputedStowViolations(suit, length, solids))
                 << suit::name(suit) << " length " << length;
         }
+    }
+}
+
+TEST(SuitThrusterStowViolationsTest, IsTheDocumentedSamplingOverInjectedSolids) {
+    for (suit::SuitType const suit : k_suits) {
+        std::vector<std::size_t> directions;
+        std::vector<WeaponBoxPose> const solids = columnSolids(suit, &directions);
+        for (double const length : {0.0, 250.0, 3000.0}) {
+            std::vector<FieldViolation> const got =
+                suitThrusterStowViolations(suit, length * mm, solids);
+            EXPECT_EQ(got, recomputedStowViolations(suit, length, solids))
+                << suit::name(suit) << " length " << length;
+        }
+    }
+}
+
+TEST(SuitThrusterStowViolationsTest, ASolidInAFlameColumnIsMet) {
+    for (suit::SuitType const suit : k_suits) {
+        std::vector<std::size_t> directions;
+        std::vector<WeaponBoxPose> const solids = columnSolids(suit, &directions);
+        std::vector<FieldViolation> const got = suitThrusterStowViolations(suit, k_len, solids);
+        EXPECT_FALSE(got.empty()) << suit::name(suit);
+        for (std::size_t i = 0; i < solids.size(); ++i) {
+            FieldViolation const expected{i, directions[i], FieldObstacleKind::k_stow, i};
+            EXPECT_NE(std::find(got.begin(), got.end(), expected), got.end())
+                << suit::name(suit) << " orb " << i;
+        }
+        EXPECT_TRUE(suitThrusterStowViolations(suit, k_len, {}).empty()) << suit::name(suit);
     }
 }
 
@@ -279,8 +345,11 @@ TEST(SuitThrusterStowViolationsTest, IsSortedAndDeterministic) {
         return std::tuple{v.pod, v.direction, v.obstacle};
     };
     for (suit::SuitType const suit : k_suits) {
-        std::vector<FieldViolation> const v = suitThrusterStowViolations(suit, k_len);
-        EXPECT_EQ(v, suitThrusterStowViolations(suit, k_len)) << suit::name(suit);
+        std::vector<std::size_t> directions;
+        std::vector<WeaponBoxPose> const solids = columnSolids(suit, &directions);
+        std::vector<FieldViolation> const v = suitThrusterStowViolations(suit, k_len, solids);
+        EXPECT_GT(v.size(), 1u) << suit::name(suit);
+        EXPECT_EQ(v, suitThrusterStowViolations(suit, k_len, solids)) << suit::name(suit);
         for (std::size_t i = 1; i < v.size(); ++i) {
             EXPECT_LT(key(v[i - 1]), key(v[i])) << suit::name(suit) << " " << i;
         }
@@ -290,8 +359,18 @@ TEST(SuitThrusterStowViolationsTest, IsSortedAndDeterministic) {
 
 TEST(SuitThrusterStowViolationsTest, ALongerFlameNeverMeetsFewerStows) {
     for (suit::SuitType const suit : k_suits) {
-        std::vector<FieldViolation> const shorter = suitThrusterStowViolations(suit, 250.0 * mm);
-        std::vector<FieldViolation> const longer = suitThrusterStowViolations(suit, k_len);
+        std::vector<std::size_t> directions;
+        std::vector<WeaponBoxPose> const solids = columnSolids(suit, &directions);
+        std::vector<FieldViolation> const shortest =
+            suitThrusterStowViolations(suit, 0.0 * mm, solids);
+        std::vector<FieldViolation> const shorter =
+            suitThrusterStowViolations(suit, 250.0 * mm, solids);
+        std::vector<FieldViolation> const longer = suitThrusterStowViolations(suit, k_len, solids);
+        EXPECT_FALSE(shorter.empty()) << suit::name(suit);
+        for (FieldViolation const& f : shortest) {
+            EXPECT_NE(std::find(shorter.begin(), shorter.end(), f), shorter.end())
+                << suit::name(suit) << " pod " << f.pod << " direction " << f.direction;
+        }
         for (FieldViolation const& f : shorter) {
             EXPECT_NE(std::find(longer.begin(), longer.end(), f), longer.end())
                 << suit::name(suit) << " pod " << f.pod << " direction " << f.direction;

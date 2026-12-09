@@ -102,11 +102,11 @@
 //      reaches the grip of every gun with at least 20 mm to spare (measured: at least 176 mm, the
 //      light leaning right 8 degrees; on the diagonals at least 186 mm).
 // E and A/D for walkers, measured (weapon_clearance_test's walking sweeps: speeds 2 mm/s above
-// `k_walk_min_speed` and `k_run_top_speed`, gait phases in 1/16 steps; E forward,
-// backward, both sideways and diagonally at view pitches -45 to +45 in 15-degree steps, A/D
-// forward and sideways at the 5-degree grid plus the ends and every whole degree of both tapers,
-// -88 left out): on the
-// shipped hold rows no gun enters the body, and the right hand reaches the grip with at least
+// `k_walk_min_speed` and `k_run_top_speed`, view yaw 0; E forward, backward, both sideways and
+// diagonally at gait phases in 1/16 steps and view pitches -45 to +45 in 15-degree steps, A/D
+// forward and sideways at gait phases in 1/4 steps and the 5-degree grid plus the ends and every
+// whole degree of both tapers, -88 left out): on the shipped hold rows no gun enters the body,
+// and the right hand reaches the grip with at least
 // 230 mm to spare in E and 171 mm in A/D (the light's pistol at -89).
 // The attached extension of A, B and D is why the body does not lean onto a face it stands
 // against with `presentation.structure_supported` (a ski lock is exempt from B and D and leans,

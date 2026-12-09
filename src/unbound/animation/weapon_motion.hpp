@@ -703,7 +703,7 @@ struct WeaponPartPoses {
 ///   `k_melee_folded_length` long from the hand, its length is non-decreasing in the arc progress
 ///   while `full` is, and at `arc_progress >= k_melee_extend_fraction` the result is exactly `P`
 ///   (tip on the sim's `resolveMeleeHits` range).
-/// \todo ISSUE 26-09-30-10 Movable body rig: measure from posed body, tests
+/// \todo ISSUE 26-09-30-10 Movable body rig: meleeBladePose has no body motion
 [[nodiscard]] inline WeaponBoxPose meleeBladePose(PlayerState const& state, double arc_progress) {
     WeaponBoxPose pose = meleeBladeReachPose(state, arc_progress);
     double const extension = std::min(1.0, arc_progress / k_melee_extend_fraction);

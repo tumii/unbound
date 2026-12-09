@@ -908,6 +908,7 @@ TEST(BodyMotionPromisesTest, WalkingNoGunEntersTheBodyAndTheRightHandReachesTheG
 // scaled by walkLookScale. Pitches: the 5-degree grid plus the ends of promise A and every whole
 // degree of both tapers. -88 is left out (a defect of promise A,
 // not of the stride). Measured, not promised where `report` does not assert.
+// ISSUE 26-09-30-20 Reorganise animation tests
 TEST(BodyMotionPromisesTest, WalkingAtEveryPitchNoGunEntersTheBodyAndTheRightHandReachesTheGrip) {
     Tally tally{};
     std::vector<int> pitches = pitchesDeg(89);

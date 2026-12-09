@@ -42,12 +42,4 @@ inline constexpr double k_arm_root_joint_radius_scale = 1.1;
 ///   at the elbow.
 inline constexpr double k_arm_elbow_joint_radius_scale = k_arm_root_joint_radius_scale;
 
-/// \brief How far a point on an arm segment may sit inside the suit's body (every `suitBody` part
-///   except the backpack the arm is mounted on, grown by `segment_radius`) before `armPose` is
-///   considered to be clipping it. Slight clipping is accepted, but against the
-///   body no dip needs absorbing: for grenade, protector and flag, every
-///   suit, phase and progress at the four cardinal aims, every segment point clears those parts by
-///   at least `segment_radius`, so the tolerance is 0.
-inline constexpr MilliMeterF64 k_arm_body_clip_tolerance_mm = 0.0 * mm;
-
 }  // namespace unbound

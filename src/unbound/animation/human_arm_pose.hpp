@@ -754,7 +754,6 @@ inline constexpr double k_tube_lift_hint_back_share = 0.85;
 ///   `previous_slot` (the outgoing slot of a swap) and `hand_slot` (the hands' slot, through the
 ///   Carry rule) are read, through the swap and carry rules above. The default is the
 ///   presentation of an agent that never switched (`previous_slot` 0, `hand_slot` empty).
-/// \todo ISSUE 26-09-30-10 Movable body rig: measure from posed body, tests
 /// \todo ISSUE 26-09-20-11 Melee blade art and hand/latch issues
 /// \todo ISSUE 26-09-30-11 Laser arm pops in first person
 /// \todo ISSUE 26-09-30-12 Heavy's right elbow sweeps ~70 degrees while unequipping disc launcher M
