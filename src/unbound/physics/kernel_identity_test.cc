@@ -5,9 +5,11 @@
 // committed constant. They turn "the kernel did not change" into a checked fact.
 //
 // The first, k_kernel_identity_hash, is a 1,000-tick, six-agent, two-team scenario on a flat floor
-// with a structure wall, a floating structure ball, two flag stands, a seeded box, a seeded mine
-// and a seeded marker turret. Its grapple agent hooks the ball, the band pulls it in and the rope
-// wraps the wall's top edge, so a change to the band or the rope pivots moves the hash. The second,
+// with a structure wall, a floating structure ball, three flag stands (one flag starts planted), a
+// seeded box, a seeded mine and a seeded marker turret. Its grapple agent hooks the ball, the band
+// pulls it in and the rope wraps the wall's top edge, so a change to the band or the rope pivots
+// moves the hash; the seeded mine's blast unearths the planted flag, so a change to the unearth
+// rule moves it too. The second,
 // k_ski_lock_identity_hash, is a 450-tick, three-suit scenario on a stacked map: each suit locks
 // onto a region wall standing on a pair-bounded slab, rides, climbs, descends onto the lock line,
 // jumps off and falls into a shaft.
@@ -62,7 +64,7 @@
 namespace unbound {
 namespace {
 
-constexpr std::uint64_t k_kernel_identity_hash = 0xf1b17e76d444d854ULL;
+constexpr std::uint64_t k_kernel_identity_hash = 0xe873cc075fe586f1ULL;
 
 constexpr std::uint64_t k_fnv_offset_basis = 0xcbf29ce484222325ULL;
 constexpr std::uint64_t k_fnv_prime = 0x100000001b3ULL;
@@ -180,6 +182,17 @@ constexpr std::array<AgentSetup, 6> k_setups = {
 constexpr std::int64_t k_team_2_stand_x_mm = 7000;
 constexpr std::int64_t k_team_1_stand_x_mm = 7800;
 
+/// \brief A third stand, team 1's, on the floor beside the seeded mine (same x) and off the lane
+///   by more than the grab radius (y = 2000 mm), so no agent walking the lane touches it. Its flag
+///   starts planted there (`k_dropped`), and the seeded mine's floor-level blast unearths it.
+///   Listed after the other two stands, so a capture still reads team 1's first flag.
+constexpr std::int64_t k_planted_stand_x_mm = 3000;
+constexpr std::int64_t k_planted_stand_y_mm = 2000;
+
+/// \brief The planted flag's starting return timer: longer than the seeded mine's arming time,
+///   so the blast unearths it before it returns home.
+constexpr NanosecondI64 k_planted_flag_return_ns = 5'000'000'000 * ns;
+
 /// \brief Where a ground mine of the mine agent is seeded at tick 0 (y = 0, on the floor), near
 ///   the heavy agent's spawn, so it arms and is then triggered or destroyed.
 constexpr std::int64_t k_seeded_mine_x_mm = 3000;
@@ -221,8 +234,8 @@ constexpr std::array<InventorySlot, 5> k_slot_cycle = {
 
 /// \brief The scenario map: `flatFloor` (16 m x 16 m at z = 0) plus a 0.6 m x 4 m x 3 m
 ///   structure wall at x = -4500 mm, the grapple ball (`k_hook_ball_x_mm`, `k_hook_ball_z_mm`,
-///   `k_hook_ball_radius_mm`) and two flag stands at `k_team_2_stand_x_mm` and
-///   `k_team_1_stand_x_mm`.
+///   `k_hook_ball_radius_mm`) and three flag stands: at `k_team_2_stand_x_mm`,
+///   `k_team_1_stand_x_mm` and (`k_planted_stand_x_mm`, `k_planted_stand_y_mm`).
 GameMap makeScenarioMap() {
     GameMap map = flatFloor();
     StructurePrimitive wall;
@@ -245,14 +258,18 @@ GameMap makeScenarioMap() {
                                           static_cast<double>(k_team_2_stand_x_mm), 0.0, 0.0});
     map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 1,
                                           static_cast<double>(k_team_1_stand_x_mm), 0.0, 0.0});
+    map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 1,
+                                          static_cast<double>(k_planted_stand_x_mm),
+                                          static_cast<double>(k_planted_stand_y_mm), 0.0});
     return map;
 }
 
 /// \brief The initial world: one agent per `k_setups` entry (`agent_id` = its index), spawned by
 ///   `makeAgent` with its loadout, arm state and default slot set the way a spawn sets them; the
-///   map's flags at home (returning after `k_flag_return_ns`); one seeded 1 m box deployable at
-///   x = 1500 mm, one seeded ground mine of agent 3 at `k_seeded_mine_x_mm` and one seeded marker
-///   turret of agent 0 at `k_seeded_marker_x_mm`.
+///   map's flags at home (returning after `k_flag_return_ns`) except the planted stand's, which
+///   starts `k_dropped` on its stand with `k_planted_flag_return_ns` left; one seeded 1 m box
+///   deployable at x = 1500 mm, one seeded ground mine of agent 3 at `k_seeded_mine_x_mm` and one
+///   seeded marker turret of agent 0 at `k_seeded_marker_x_mm`.
 WorldState makeInitialWorld(GameMap const& map) {
     WorldState w;
     w.rules.slice = Slice{};
@@ -280,6 +297,9 @@ WorldState makeInitialWorld(GameMap const& map) {
     }
     w.flags = initialFlags(map);
     w.rules.flag_return_ns = k_flag_return_ns;
+    FlagState& planted_flag = w.flags.back();
+    planted_flag.live.phase = FlagPhase::k_dropped;
+    planted_flag.live.return_remaining_ns = k_planted_flag_return_ns;
     DeployableState box;
     box.spawn.id = w.next_deployable_id++;
     EXPECT_EQ(box.spawn.id, k_box_id);
@@ -403,6 +423,7 @@ struct RunResult {
     bool flag_left_home = false;
     bool flag_flying = false;
     bool flag_dropped = false;
+    bool flag_unearthed = false;
     bool flag_returned = false;
     bool flag_captured = false;
     bool shock_hit = false;
@@ -430,8 +451,21 @@ RunResult run() {
         for (DeployableState const& d : world.deployables) {
             if (d.spawn.kind == DeployableKind::k_mine) mines_before.push_back(d.spawn.id);
         }
+        std::vector<FlagPhase> flag_phases_before;
+        for (FlagState const& flag : world.flags) flag_phases_before.push_back(flag.live.phase);
+        bool flag_grappled = false;
         WorldStepEvents events;
         world = stepWorld(world, input, map, nullptr, &events);
+        for (PlayerState const& agent : world.agents) {
+            if (agent.live.grapple.target == GrappleTargetKind::k_flag) flag_grappled = true;
+        }
+        for (std::size_t f = 0; f < world.flags.size(); ++f) {
+            if (!flag_grappled && !events.explosions.empty() &&
+                flag_phases_before[f] == FlagPhase::k_dropped &&
+                world.flags[f].live.phase == FlagPhase::k_flying) {
+                result.flag_unearthed = true;
+            }
+        }
         for (FlagEvent const& e : events.flags) {
             if (e.kind == FlagEventKind::k_captured) result.flag_captured = true;
             if (e.kind == FlagEventKind::k_returned) result.flag_returned = true;
@@ -517,6 +551,7 @@ TEST(KernelIdentityTest, ScenarioHashMatchesCommittedHash) {
     EXPECT_TRUE(first.flag_left_home) << "no flag touched";
     EXPECT_TRUE(first.flag_flying) << "no flag flying";
     EXPECT_TRUE(first.flag_dropped) << "no flag dropped";
+    EXPECT_TRUE(first.flag_unearthed) << "no planted flag unearthed by a blast";
     EXPECT_TRUE(first.flag_returned) << "no flag returned";
     EXPECT_TRUE(first.flag_captured) << "no flag captured";
     EXPECT_TRUE(first.shock_hit) << "no shock-payload damage";
