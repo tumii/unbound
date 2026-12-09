@@ -21,6 +21,7 @@
 #include "gtest/gtest.h"
 #include "src/unbound/config/game_config_fields.hpp"
 #include "src/unbound/render/hud_layout.hpp"
+#include "unbound/common/file_kinds.hpp"
 #include "unbound/game/bot_limit.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/offered_modes.hpp"
@@ -2153,7 +2154,7 @@ TEST(GameConfigTest, DiscoverConfigNamesFindsMatchingDomainOnly) {
 // The compiled fallback hosts the 1v1 duel on drop with no bots.
 TEST(GameConfigTest, DefaultMatchIsTheDuelOnDropWithNoBots) {
     GameConfig const config;
-    EXPECT_EQ(config.map_path, "maps/ubd_drop.map.ubd");
+    EXPECT_EQ(mapStemOfPath(config.map_path), "ubd_drop");
     EXPECT_EQ(config.game_mode, "duel");
     EXPECT_EQ(config.bots, 0);
 }

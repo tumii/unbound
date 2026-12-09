@@ -221,7 +221,8 @@ struct ModelRenderResult {
 //                                discoverMapCatalog(maps_dir, or the runtime maps dir when
 //                                maps_dir is empty): every *.map.ubd stem not named in
 //                                internal_maps.txt, ascending. The host tab's map_path
-//                                dropdown offers "maps/<stem>.map.ubd" for each.
+//                                dropdown offers each stem as the value; a stored
+//                                "maps/<stem>.map.ubd" selects that stem's entry.
 //   GET  /crosshairs               JSON array of discovered crosshair names (default first)
 //   GET  /crosshairs/<name>        that crosshair file's raw text; 404 on an invalid name or
 //                                 an absent file, except an absent "default", which answers

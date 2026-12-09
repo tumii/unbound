@@ -19,6 +19,7 @@
 #include "src/unbound/session/session_world.hpp"
 #include "src/unbound/shell/view_policy.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/file_kinds.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/state/rules.hpp"
 
@@ -61,7 +62,8 @@ int main(int argc, char** argv) {
         std::printf("[config] %s\n", warning.c_str());
     }
 
-    std::string const map_path = unbound::platform::resolveRuntimePath(config.map_path);
+    std::string const map_path =
+        unbound::platform::resolveRuntimePath(unbound::mapFilePath(config.map_path));
     unbound::GameMap map;
     try {
         map = unbound::loadMap(map_path);
@@ -85,8 +87,9 @@ int main(int argc, char** argv) {
             return 1;
         }
     }
-    if (auto const refusal = unbound::flagModeRefusal(mode_rules, config.game_mode, map.flag_modes,
-                                                      unbound::stemOfMapPath(config.map_path))) {
+    if (auto const refusal = unbound::flagModeRefusal(
+            mode_rules, config.game_mode, map.flag_modes,
+            unbound::stemOfMapPath(unbound::mapFilePath(config.map_path)))) {
         std::printf("%s\n", refusal->c_str());
         return 1;
     }
@@ -102,7 +105,8 @@ int main(int argc, char** argv) {
         config.record_replays, false, unbound::platform::resolveRuntimePath("replays")};
     unbound::runDedicatedServer(
         &map,
-        unbound::ServeSettings{config.server_name, config.map_path, config.max_players,
+        unbound::ServeSettings{config.server_name, unbound::mapFilePath(config.map_path),
+                               config.max_players,
                                unbound::app::sliceViewAllowedByClamp(config.server_clamp),
                                replay_settings, config.admin_password},
         args.port, session_constraint, mode_rules, config.ctf_overtime_min, config.respawn_delay_s,
