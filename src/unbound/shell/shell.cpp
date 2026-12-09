@@ -649,9 +649,6 @@ class Frame {
         controls_context.panels.loadout_screen_open = m_panels.loadout_screen_open;
         controls_context.panels.match_summary_focused = m_panels.match_summary_focused;
         controls_context.panels.tutorial_dialog_open = m_panels.tutorial_dialog_open;
-        controls_context.view_mode = m_s.cameras.view_mode;
-        controls_context.look =
-            MouseLookAngles{m_s.cameras.look_heading_yaw, m_s.cameras.look_view_pitch};
         // ISSUE 26-09-07-19 Real view_yaw for bots and side-view players
         controls_context.side_view_yaw =
             std::atan2(m_s.active_slice.direction.y, m_s.active_slice.direction.x);
@@ -664,11 +661,11 @@ class Frame {
         controls_context.wheel_fov_step_out = m_wheel_fov_step_out;
         controls_context.body_route = debugSpectateRoute(m_s.cameras);
         controls_context.masked_keys = m_voice_masked_keys;
-        m_out.controls = updateControls(m_s.controls, m_frame_in, controls_context);
+        m_out.controls = updateControls(m_s.controls, m_frame_in, m_s.cameras, controls_context);
 
         CameraRequest const death_camera =
-            updateDeath(m_s.death, m_s.screen, m_s.funnel, m_frame_in, m_s.cameras, funnelContext(),
-                        m_s.request_ids, m_out.requests);
+            updateDeath(m_s.death, m_s.screen, m_s.funnel, m_frame_in, m_s.cameras, m_panels,
+                        funnelContext(), m_s.request_ids, m_out.requests);
         applyFunnelEffects();
         m_top_view_pose = topViewPoseOfFrame();
         std::optional<CameraPose> death_zoom_camera;

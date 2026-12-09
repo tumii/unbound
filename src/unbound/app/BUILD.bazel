@@ -117,10 +117,6 @@ cc_test(
     ],
 )
 
-# FOV action-level -> render/fov.hpp FovCommands edge detection: the same
-# header-only shape as :mouselook_pitch, so main.cpp and any test can use it without pulling in a
-# render backend.
-
 # Other agents' predicted paths kept across ticks (the overlays worker's path cache).
 cc_library(
     name = "agent_path_cache",

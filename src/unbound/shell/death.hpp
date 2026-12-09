@@ -98,7 +98,6 @@ struct DeathState {
 /// \detail True when local.has_body, local.state.spawn.hold_until_release and
 ///   local.state.live.vitals.spawn_hold_remaining_ns > 0; LocalPlayerView::spawn_hold_left is not
 ///   read.
-/// \todo ISSUE 26-09-30-03 Spawn-hold latch in menus and kill-cam test gaps
 [[nodiscard]] bool heldForRelease(LocalPlayerView const& local);
 
 /// \brief The death state at the top of a frame, after the session view is read.
@@ -133,8 +132,8 @@ void forgetSpawnPicks(FunnelState& funnel, DeathState& death);
 /// \brief SPAWN NOW: issues a SpawnReleaseRequest and returns to play at once.
 /// \detail A set `killcam_death_ns` is recorded as dismissed; the death zoom-out, a waiting crater
 ///   zoom and the start grace end; app_mode becomes k_playing and the funnel's picks end
-///   (leaveSpawnPicks). spawn_release_latched is left as it is (updateDeath clears it when its
-///   latch fires).
+///   (leaveSpawnPicks). spawn_release_latched is cleared: the release it waited for is this one,
+///   so a still-held, ready next view fires no second SpawnReleaseRequest.
 void releaseSpawn(DeathState& state, ScreenState& screen, FunnelState& funnel,
                   std::optional<std::int64_t> killcam_death_ns, RequestState& ids,
                   ShellRequests& requests);
@@ -202,16 +201,19 @@ void applyDeathCommand(DeathState& state, ScreenState& screen, FunnelState& funn
 ///     mode and, not waiting, after a real spawn with a remembered spot, publishes the held
 ///     re-spawn; a published respawn is noted (noteRespawnPublished) and becomes the automatic one
 ///     in flight and death_respawn_published. In play with no kill-cam on, a published held
-///     re-spawn with in.session->killcam_possible and a positive
-///     app::killCamLead(context.respawn_hold) starts the grace (app::k_killcam_start_grace_ns);
-///     otherwise the death lands.
+///     re-spawn with in.session->killcam_possible, a positive
+///     app::killCamLead(context.respawn_hold) and no rise of the local death count with cause
+///     k_suicide this frame (a suicide has no replay) starts the grace
+///     (app::k_killcam_start_grace_ns); otherwise the death lands.
 ///   - A rise of the local death count, outside a tutorial, a replay and watching, with
 ///     in.supports_mouselook and app::deathZoomFollows(cause, kill_cam): a suicide starts the
 ///     zoom-out from ui::deathZoomStartPose(cameras.last_ego_pos_mm, cameras.last_body_yaw) at
-///     once (k_start_death_zoom); a crater keeps that pose waiting.
+///     once (k_start_death_zoom); a crater keeps that pose waiting when app_mode is k_playing at
+///     this point and drops it otherwise (no zoom starts on a later return to play).
 ///   - A latched release lapses when nothing is held or in flight, off k_playing or with a
-///     kill-cam on; else, once the body is release-ready, the latch clears and it fires
-///     (releaseSpawn).
+///     kill-cam on; else, once the body is release-ready and neither panels.settings_open nor
+///     panels.loadout_screen_open, it fires (releaseSpawn, which clears the latch); while one of
+///     those menus is open it stays latched.
 ///   - A pending loadout re-pick clears the frame the pick was made and, as described above,
 ///     re-spawns a spawn-held body or an awaited respawn at the remembered spot with the new
 ///     loadout.
@@ -231,7 +233,7 @@ void applyDeathCommand(DeathState& state, ScreenState& screen, FunnelState& funn
 /// \todo ISSUE 26-10-17-15 The death module's interim hand-offs to main
 [[nodiscard]] CameraRequest updateDeath(DeathState& state, ScreenState& screen, FunnelState& funnel,
                                         FrameInputs const& in, CameraState const& cameras,
-                                        FunnelContext const& context, RequestState& ids,
-                                        ShellRequests& requests);
+                                        PanelFlags const& panels, FunnelContext const& context,
+                                        RequestState& ids, ShellRequests& requests);
 
 }  // namespace unbound::shell

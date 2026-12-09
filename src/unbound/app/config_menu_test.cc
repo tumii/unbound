@@ -86,6 +86,29 @@ TEST(ConfigMenuWidgetKindTest, MouseSensitivityFieldsAreInputDomainSliders) {
     EXPECT_EQ(found, 2);
 }
 
+// The FOV mouse-scaling tick is a plain input-domain checkbox in the settings menu and a plain
+// bool in the browser panel's schema.
+TEST(ConfigMenuWidgetKindTest, MouseFovScalingIsACheckboxInTheMenuAndTheSchema) {
+    bool found = false;
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.key != "mouse_fov_scaling") continue;
+        found = true;
+        EXPECT_EQ(field.section, ConfigSection::k_input);
+        EXPECT_EQ(widgetKindForField(field.spec), ConfigWidgetKind::k_checkbox);
+        EXPECT_TRUE(fieldShownInMenu(field, /*show_advanced=*/false));
+    }
+    ASSERT_TRUE(found) << "mouse_fov_scaling missing from the descriptor table";
+
+    std::string const schema = configSchemaJson();
+    std::size_t const pos = schema.find("\"key\":\"mouse_fov_scaling\"");
+    ASSERT_NE(pos, std::string::npos) << schema;
+    std::size_t const next = schema.find("\"key\":\"", pos + 1);
+    std::string const entry =
+        schema.substr(pos, next == std::string::npos ? std::string::npos : next - pos);
+    EXPECT_NE(entry.find("\"kind\":\"bool\""), std::string::npos) << entry;
+    EXPECT_EQ(entry.find("\"hidden\":true"), std::string::npos) << entry;
+}
+
 // "save as" defaults to the currently-selected config name when the user
 // hasn't typed one: selecting `myname` then hitting save overwrites `myname`
 // without retyping it.

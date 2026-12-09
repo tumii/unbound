@@ -47,7 +47,7 @@ ControlsState makeControlsState(GameConfig const& config) {
 }
 
 ControlsOutput updateControls(ControlsState& state, FrameInputs const& in,
-                              ControlsContext const& context) {
+                              CameraState const& cameras, ControlsContext const& context) {
     SessionView const& view = *in.view;
     GameConfig const& config = *in.config;
     LocalPlayerView const& local = view.local;
@@ -76,9 +76,7 @@ ControlsOutput updateControls(ControlsState& state, FrameInputs const& in,
         render::applyFovCommands(&state.fov_state, fov_range, config.fov_step_deg, fov_commands);
     state.look_fov_deg = out.fov_target_deg;
 
-    if (context.app_mode != AppMode::k_playing || context.funnel_watching) {
-        dropWeaponSelect(levels);
-    }
+    if (context.funnel_watching) dropWeaponSelect(levels);
     if (in.session != nullptr && in.session->tutorial_active) {
         ui::TutorialView const tutorial = view.tutorial.value_or(ui::TutorialView{});
         levels = app::applyTutorialGates(levels, tutorial.gates, tutorial.completed);
@@ -90,9 +88,10 @@ ControlsOutput updateControls(ControlsState& state, FrameInputs const& in,
     bool const laser_key_held =
         app::updateLaserKey(&state.marker_laser_key, level(levels, InputAction::k_marker_laser),
                             config.marker_laser_toggle, largeCarrierCurrent(local.state));
-    MouseLookAngles const view_angles = context.view_mode != ViewMode::k_side
-                                            ? context.look
-                                            : MouseLookAngles{context.side_view_yaw, 0.0};
+    MouseLookAngles const view_angles =
+        cameras.view_mode != ViewMode::k_side
+            ? MouseLookAngles{cameras.look_heading_yaw, cameras.look_view_pitch}
+            : MouseLookAngles{context.side_view_yaw, 0.0};
     out.input = state.key_mapper.map(levels, ego, context.keymap_settings, tickFromNanos(in.now_ns),
                                      in.aim_world.value_or(Vec3d{}), view_angles);
     out.input.controls.laser_held = out.input_live && laser_key_held;
