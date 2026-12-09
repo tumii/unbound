@@ -58,6 +58,7 @@ cc_test(
         "//src/unbound/world:map_data",
         "//tools/route_search:route_run",
         "//tools/route_search:route_search_lib",
+        "//unbound/common:file_kinds",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/kinematics:tuning",

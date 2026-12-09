@@ -12,6 +12,7 @@
 #include <variant>
 #include <vector>
 
+#include "unbound/common/file_kinds.hpp"
 #include "unbound/game/game_mode.hpp"
 
 // parseSceneReplayArgs: the bridge's options, the scene grammar beneath them and the refusals.
@@ -124,6 +125,19 @@ TEST(ParseSceneReplayArgs, FirstStagedThingInDocumentedOrderWins) {
 TEST(ParseSceneReplayArgs, OutMustEndInUbreplay) {
     EXPECT_EQ(errorOf({"--out", "out/scene.replay", "--map", "t2_katabatic"}),
               "--out must end in .replay.ubd");
+}
+
+TEST(ParseSceneReplayArgs, AnOutEndingInTheReplaySuffixParses) {
+    std::string const out = "out/scene" + std::string(k_replay_file_suffix);
+    Args args = base();
+    args[1] = out;
+    EXPECT_EQ(parsed(args).script.out_dir, out);
+}
+
+TEST(ParseSceneReplayArgs, AnOldUbreplayOutIsRefusedNamingTheReplaySuffix) {
+    Args args = base();
+    args[1] = "out/scene.ubreplay";
+    EXPECT_EQ(errorOf(args), "--out must end in " + std::string(k_replay_file_suffix));
 }
 
 // Error 7 and its boundary.
