@@ -101,7 +101,8 @@ void expectSamePoses(render::ThrusterPodPoses const& a, render::ThrusterPodPoses
     }
 }
 
-/// \brief Every non-axis, non-firing field of the result is the input's.
+/// \brief Every pod field but the axis, `firing` and `arrival_reach_mm` of the result is the
+///   input's, and so is every field of every torso bone.
 void expectOtherFieldsKept(render::ThrusterPodPoses const& in,
                            render::ThrusterPodPoses const& out) {
     ASSERT_EQ(in.count, out.count);
@@ -110,8 +111,15 @@ void expectOtherFieldsKept(render::ThrusterPodPoses const& in,
         EXPECT_TRUE(same(in.pods[i].idle_axis, out.pods[i].idle_axis)) << i;
         EXPECT_TRUE(same(in.pods[i].root_mm, out.pods[i].root_mm)) << i;
         EXPECT_TRUE(same(in.pods[i].root_tangent, out.pods[i].root_tangent)) << i;
+        EXPECT_EQ(in.pods[i].arrival_reach_long_mm, out.pods[i].arrival_reach_long_mm) << i;
     }
     for (std::size_t k = 0; k < in.torso.bones.size(); ++k) {
+        EXPECT_TRUE(in.torso.bones[k].origin.x == out.torso.bones[k].origin.x &&
+                    in.torso.bones[k].origin.y == out.torso.bones[k].origin.y &&
+                    in.torso.bones[k].origin.z == out.torso.bones[k].origin.z)
+            << k;
+        EXPECT_TRUE(same(in.torso.bones[k].right, out.torso.bones[k].right)) << k;
+        EXPECT_TRUE(same(in.torso.bones[k].forward, out.torso.bones[k].forward)) << k;
         EXPECT_TRUE(same(in.torso.bones[k].up, out.torso.bones[k].up)) << k;
     }
 }
@@ -185,13 +193,14 @@ TEST(SlewedThrusterPodPosesTest, ADemandChangeTurnsThePodsDarkTowardTheNewAxis) 
         render::ThrusterPodPoses prev_in;
         render::ThrusterPodPoses prev_out;
         int turning_checked = 0;
-        while (run.frame() < k_stand_frames + 1) {
+        while (run.frame() < k_stand_frames) {
             prev_in = run.step();
             prev_out = render::slewedThrusterPodPoses(hold, run.state(), prev_in, run.poseNs());
         }
-        // Frames after the jet starts: wherever the input axis moved (in its bone) by more than a
-        // frame's reach, the drawn pod is dark and between where it was and where it goes.
-        for (int n = 0; n < 3; ++n) {
+        // The first jetting frame and the frames after it: wherever the input axis moved (in its
+        // bone) by more than a frame's reach, the drawn pod is dark and between where it was and
+        // where it goes.
+        for (int n = 0; n < 4; ++n) {
             render::ThrusterPodPoses const in = run.step();
             render::ThrusterPodPoses const out =
                 render::slewedThrusterPodPoses(hold, run.state(), in, run.poseNs());
@@ -258,6 +267,10 @@ TEST(SlewedThrusterPodPosesTest, JettingUpANewHeadingLeavesEveryPodOnItsBone) {
 /// \brief Smoke: an agent that starts jetting up, frame by frame at 10 ms: no pod fires before its
 ///   drawn axis is thrusterPodPoses', and within 250 ms of the change every pod thrusterPodPoses
 ///   fires is firing.
+/// \detail A pod may have to turn up to 180 degrees, so the 250 ms bound implicitly requires
+///   `k_thruster_slew_rate_rad_s` of at least about 720 degrees per second. The snap boundary
+///   (`k_thruster_slew_snap_ns`) has no test: the rate times that gap exceeds pi, so a turn
+///   continued over the longest gap and a snap land on the same axis.
 TEST(ThrusterSlewStepWorldTest, StartingToJetUpNoPodFiresEarlyAndAllFireWithin250Ms) {
     for (suit::SuitType const suit : k_suits) {
         SCOPED_TRACE(suit::name(suit));

@@ -59,20 +59,6 @@ Vec3<ExactSpeed> toExactSpeedVec(Vec3<Speed> const& v) {
             roundToMm(v.z.numerical_value_in(mm / s)) * (mm / s)};
 }
 
-// Bounded-iteration bisection search for where a projectile's swept segment first crosses a
-// ground/ceiling face: a slope's height varies with (x, y), so the naive component-wise end-of-tick
-// z clamp (still what a caller falls back to via GroundCrossing's value_or below) leaves the wrong
-// x/y at the clamped z -- whatever the tick's END x/y happened to be, not where the sphere's
-// surface actually first touched the slope -- visibly off-target for an exploding kind's blast,
-// and skips any agent between the tick's start and the true crossing in
-// resolveProjectileCollisions's swept capsule test, since that test reads exactly this function's
-// (or the clamp's) x/y. `seg_start`/`seg_end` are the tick's segment already resolved against
-// every OTHER this-tick clamp (walls, regions, pinch), so only the vertical face is left; every
-// candidate column is queried at the fixed `seg_start.z` height with the same `prev_face`
-// classifyVolumeContact was already given for `seg_end`'s own contact, so the search stays on the
-// one bearing face throughout -- exactly the convention the single-point clamp it replaces already
-// used (see stepProjectile's own "classified at the START-of-tick z" comment). `is_ceiling` selects
-// VolumeContact::ceiling over ::ground and flips the penetration test's sign.
 /// \brief One vertical-face crossing point found by findGroundCrossing: the swept segment's
 ///   position there and the ground/ceiling plane (height + normal) it crossed.
 struct GroundCrossing {
@@ -80,16 +66,32 @@ struct GroundCrossing {
     VolumePlane plane;
 };
 
-// Halves the remaining segment each iteration, so after N iterations the reported point is within
-// segment_length / 2^N of the true crossing; 20 keeps even the chaingun round's ~8.3 m/tick (the
-// fastest kind) well under a micrometre of it -- far inside the millimetre stepProjectile's own
-// fixed-point rounding keeps anyway -- for 20 bounded classifyVolumeContact calls per crossing
-// search (plus the one to test seg_end up front), independent of map complexity.
+/// \brief findGroundCrossing's bisection iteration count.
+/// \detail Each iteration halves the remaining segment, so after N iterations the reported point
+///   is within segment_length / 2^N of the true crossing; 20 keeps even the chaingun round's
+///   ~8.3 m/tick (the fastest kind) well under a micrometre of it -- far inside the millimetre
+///   stepProjectile's own fixed-point rounding keeps anyway -- for 20 bounded
+///   classifyVolumeContact calls per crossing search (plus the one to test seg_end up front),
+///   independent of map complexity.
 constexpr int k_ground_crossing_bisection_iterations = 20;
 
 /// \brief Bisects `seg_start` -> `seg_end` for where it first penetrates the ground (`is_ceiling ==
 ///   false`) or ceiling (`true`) face classifyVolumeContact reports at `seg_start.z`/`prev_face`,
 ///   to `k_ground_crossing_bisection_iterations` bounded iterations.
+/// \detail A slope's height varies with (x, y), so the naive component-wise end-of-tick z clamp
+///   (still what a caller falls back to via GroundCrossing's value_or below) leaves the wrong x/y
+///   at the clamped z -- whatever the tick's END x/y happened to be, not where the sphere's surface
+///   actually first touched the slope -- visibly off-target for an exploding kind's blast, and
+///   skips any agent between the tick's start and the true crossing in
+///   resolveProjectileCollisions's swept capsule test, since that test reads exactly this
+///   function's (or the clamp's) x/y. `seg_start`/`seg_end` are the tick's segment already resolved
+///   against every OTHER this-tick clamp (walls, regions, pinch), so only the vertical face is
+///   left; every candidate column is queried at the fixed `seg_start.z` height with the same
+///   `prev_face` classifyVolumeContact was already given for `seg_end`'s own contact, so the search
+///   stays on the one bearing face throughout -- exactly the convention the single-point clamp
+///   uses (see stepProjectile's own "classified at the START-of-tick z" comment).
+///   `is_ceiling` selects VolumeContact::ceiling over ::ground and flips the penetration test's
+///   sign.
 /// \pre `seg_end`'s own column is expected to already penetrate that face (every call site has just
 ///   established this from its own classifyVolumeContact query); returns std::nullopt if it turns
 ///   out not to (defensive only) so the caller can fall back to the plain end-of-segment clamp.

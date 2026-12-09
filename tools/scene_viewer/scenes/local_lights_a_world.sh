@@ -15,8 +15,11 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-out="${1:-/tmp/unbound_sv/local_lights_a_world}"
-shift || true
+out="/tmp/unbound_sv/local_lights_a_world"
+if [[ $# -gt 0 && "$1" != --* ]]; then
+    out="${1:-$out}"
+    shift
+fi
 for map in default flat; do
     map_args=()
     if [ "$map" != default ]; then

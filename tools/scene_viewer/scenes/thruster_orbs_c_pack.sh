@@ -15,8 +15,11 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-out="${1:-/tmp/unbound_sv/thruster_orbs/thruster_orbs_c_pack}"
-shift || true
+out="/tmp/unbound_sv/thruster_orbs/thruster_orbs_c_pack"
+if [[ $# -gt 0 && "$1" != --* ]]; then
+    out="${1:-$out}"
+    shift
+fi
 V=bazel-bin/tools/scene_viewer/scene_viewer
 
 for suit in light medium heavy; do

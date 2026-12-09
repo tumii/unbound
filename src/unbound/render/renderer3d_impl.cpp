@@ -2241,6 +2241,8 @@ class Renderer3d final : public Renderer {
     ///   apart its samples land on screen. A
     ///   disc-like kind's tracer glows at `k_glow_disc_tracer` with every alpha also scaled by
     ///   `k_disc_tracer_alpha_scale`; every other kind's at `k_glow_projectile_tracer`.
+    /// \pre `radius_mm >= 0`; `fade` in [0, 1]; `camera_forward` unit length;
+    ///   `viewport_px_per_radian > 0`.
     /// \todo ISSUE 26-09-07-01 Fix tracer readability (thickness, contrast, defects)
     /// \todo ISSUE 26-09-19-09 Projectile, tracer and rail-beam doc/test nits
     void drawTracer(std::vector<ui::TracerPathPoint> const& path_head_first,

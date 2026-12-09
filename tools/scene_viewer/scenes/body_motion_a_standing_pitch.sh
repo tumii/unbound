@@ -16,8 +16,11 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-out="${1:-/tmp/unbound_sv/body_motion_a_standing_pitch}"
-shift || true
+out="/tmp/unbound_sv/body_motion_a_standing_pitch"
+if [[ $# -gt 0 && "$1" != --* ]]; then
+    out="${1:-$out}"
+    shift
+fi
 looks="look:0,-89@200,look:0,-45@600,look:0,0@1000,look:0,45@1400,look:0,89@1800"
 at="550,950,1350,1750,2150"
 for suit in light medium heavy; do

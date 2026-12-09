@@ -35,8 +35,11 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-out="${1:-/tmp/unbound_sv/outline_a_maps}"
-shift || true
+out="/tmp/unbound_sv/outline_a_maps"
+if [[ $# -gt 0 && "$1" != --* ]]; then
+    out="${1:-$out}"
+    shift
+fi
 for shot in \
     a_pillars:arx_novena_ta:-24600,-88500,14000:-24600,-80300,18500 \
     b_arcade:arx_novena_ta:-61440,-36560,34000:-61440,-10560,38000 \

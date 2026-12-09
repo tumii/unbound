@@ -20,8 +20,11 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-out="${1:-generated/sv/fold-b-melee}"
-shift || true
+out="generated/sv/fold-b-melee"
+if [[ $# -gt 0 && "$1" != --* ]]; then
+    out="${1:-$out}"
+    shift
+fi
 V=bazel-bin/tools/scene_viewer/scene_viewer
 
 at="300,305,310,315,320,325,330,335,340,360,450,550,555,560,570,580,590,595,600,620"

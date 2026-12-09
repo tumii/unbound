@@ -126,7 +126,6 @@ class TestBall : public ProjectileEntity<TestBall> {
 ///   "yellow tracer" rounds.
 /// \detail Its 60 mm sphere is a hit volume sized to be seen and hit, not the bullet's size; its
 ///   mass is the `k_bullet_light` body's, the ejected projectile's (`weapon::describe`).
-/// \todo ISSUE 26-09-19-09 Projectile, tracer and rail-beam doc/test nits
 class ChaingunRound : public ProjectileEntity<ChaingunRound> {
    public:
     static constexpr weapon::ProjectileType projectileKind() {

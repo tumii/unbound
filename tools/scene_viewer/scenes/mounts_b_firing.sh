@@ -14,8 +14,11 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-out="${1:-/tmp/unbound_sv/compact-pods/mounts_b_firing}"
-shift || true
+out="/tmp/unbound_sv/compact-pods/mounts_b_firing"
+if [[ $# -gt 0 && "$1" != --* ]]; then
+    out="${1:-$out}"
+    shift
+fi
 V=bazel-bin/tools/scene_viewer/scene_viewer
 
 cases=(

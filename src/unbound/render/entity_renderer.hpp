@@ -397,8 +397,9 @@ class EntityRenderer {
     ///   `end_radius_mm`) since a single affine model matrix cannot give the mesh's two end rings
     ///   independent radii. `color` is the mean of `start_color` and `end_color` component-wise
     ///   (one alpha per cone, not per vertex -- the segments are short, ~10 per tracer window).
-    ///   Drawn with the unit mesh of `roundLevel((start_mm + end_mm) / 2, max(start_radius_mm,
-    ///   end_radius_mm))`.
+    ///   The side normals are the unit cylinder's radial normals: they ignore the taper, so the
+    ///   frustum is lit as a cylinder. Drawn with the unit mesh of `roundLevel((start_mm + end_mm)
+    ///   / 2, max(start_radius_mm, end_radius_mm))`.
     void addTranslucentOrientedCone(Vec3 const& start_mm, Vec3 const& end_mm,
                                     double start_radius_mm, double end_radius_mm,
                                     SDL_FColor const& start_color, SDL_FColor const& end_color,
