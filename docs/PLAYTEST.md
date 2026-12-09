@@ -1278,6 +1278,7 @@ Settings: local `./play`, default `hud` config (delete the personal hud file so 
 ## VIS Enemy information (sensors, sight, lasers)
 Settings: `./play --host`, `game_mode = ctf`, map `katabatic_t2` (any two-stand map), `bots = 2`, `bot_team = 2`, you on team 1, 3D, default HUD with minimap; 720p and 1080p.
 
+- P-HUD-62 Version on the build stamp (`./play --host`, 3D, any map, default HUD, 1280x720 and 1920x1080): correct: the stamp's first line reads `2650A_<8 hex>_lnx` (or the then-current version), white with a black outline, right of the score. Wrong: the old `<commit>_lnx`, a missing version, or a line clipped at the viewport. At 1280x720 it does not cross event-log text (scene-viewer shots showed it clear of a right-aligned log line).
 - P-HUD-61 Side tint of rounds (`./play --host`, 3D, `/force map ubdev_rolling_hills`, `/force mode tdm`, you on team 1; a second client `./play --connect 127.0.0.1` on team 2 with the railgun and a disc launcher; colour settings scheme `override`, own and enemy projectile at 40 %; default HUD; 1920x1080). The scene viewer cannot show this (it views as a spectator with default colours).
   - Correct: your own rail beam and discs lean cyan-blue, the other client's lean orange-red, in 3D and as minimap lines and dots; a far enemy rail beam (30 m or more) reads orange along its whole length, not only at its halo; at 0 % every round shows its plain weapon colour; the same mirrored on the second client.
   - Wrong: an enemy beam drawn white or teal at 40 %; minimap lines and dots of both sides one colour; any tint at 0 %.
@@ -2159,9 +2160,10 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Wrong: corners already showing at the first frame of a POV shot; no marker; the heavy looking away from the light; a spotter shot from inside the terrain.
   - Known: the medium is half cut off at the left edge in shot (1) (ISSUE 26-12-07-08); the spotter shots show the callout before the POV rewinds, so it arrives twice.
   - Decide: whether the turret POV (light 640 m away, barely a dot) reads, or the heavy should stand nearer the field in a later round; whether the "knows nothing" moment (about 0.25 s per POV) is long enough.
-- P-REP-59 Replay suffix: first rename old recordings (`for f in replays/*.ubreplay; do mv "$f" "${f%.ubreplay}.replay.ubd"; done`). `./play`, record a short match (default recording config), quit.
-  - Correct: `replays/` holds a new `<date>-<time>-<map>-client-low.replay.ubd`; `./play --replay replays/<that file>` plays it; `./play --configure`, Replays tab lists it and its route view opens; renamed old files of the current format version are listed too.
-  - Wrong: the file is missing from the list, or a name ends in `.replay.ubd.replay.ubd`, or a first save gets `-2.replay.ubd`.
+- P-REP-59 Replay suffix and version: `./play`, record a short match (default recording config), quit.
+  - Correct: `replays/` holds a new `<date>-<time>-<map>-client-low.replay.ubd`; `./play --replay replays/<that file>` plays it; `./play --configure`, Replays tab lists it and its route view opens.
+  - An old recording renamed to `.replay.ubd` (`for f in replays/*.ubreplay; do mv "$f" "${f%.ubreplay}.replay.ubd"; done`) lists with "replay: recorded by a build without a game version, this build is 2650A".
+  - Wrong: the new file is missing from the list, a name ends in `.replay.ubd.replay.ubd`, or a first save gets `-2.replay.ubd`.
 - P-FUNNEL-01 `./play --host`, fresh join. Correct: only SELECT TEAM bright; the map dim; the compact scoreboard over the lower two panels. Hover CORE, then DEEP: each lights its own zones only while hovered. Wrong: zones light without a hover, or the map stays bright. Over-corrected: the map so dark the zones are unreadable.
 - P-FUNNEL-02 Pick CORE. Correct: SELECT TEAM collapses to a title at 60 %, SELECT LOADOUT bright, SELECT SPAWN fainter at 20 %. Each loadout row shows H/M/L and `n / m` matching the team (`n / -` where the mode caps nothing). Wrong: counts of the other team.
 - P-FUNNEL-03 Pick a loadout (click and keypad). Correct: it glows, the map brightens, SELECT SPAWN shows the drag hint. Click outside the zone: the map greys briefly and the panel says why. Press-drag-release inside: you spawn facing the drag, the screen gone at once.

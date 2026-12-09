@@ -250,3 +250,11 @@ The planner checks `guidance/deviation-*.md` and `guidance/under-playtest-*.md` 
 
 After every merge the orchestrator reports one line per owned artefact as "touched" or "unchanged: reason": STATUS (affected bullets rewritten in place), issues (leftovers filed with code links; closed ones deleted), PLAYTEST, KEYS, MAP, plan file, worktree and branch, journals.
 MAP is prompted mechanically from the merge's added, moved and deleted headers.
+
+## Game version cut
+
+The game version (`unbound/common/game_version.hpp`, format YYCWA: `date +%g%V` plus a letter A, B, ... for the week's releases) is cut only at the end of a plan series or feature branch, never at an in-between merge.
+At a series end the orchestrator appends a row to `k_game_versions` (version, both `kernel_identity_test` hashes, `k_snapshot_format_version`) only if one of these differs from the newest row: the two kernel hashes, the snapshot format version, or the replay header or record layout (`replay_codec.cpp`, `replay_format.hpp` changed since that row).
+A series that changed none of these keeps the version.
+In mid-series `main` keeps the newest row's name even after a sim merge re-pinned the hashes; the snapshot byte and the HUD commit tell such builds apart.
+
